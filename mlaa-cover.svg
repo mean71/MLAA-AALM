@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 445" role="img" aria-labelledby="title description">
+  <title id="title">MLAA · AALM(Agentic Application Lifecycle Management)</title>
+  <desc id="description">기획에서 운영으로 이어지는 프로젝트 흐름과, 그 안에서 실행되는 에이전트 지원을 그린 표지</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#121d32"/>
+      <stop offset="1" stop-color="#0b1121"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#487b8c" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#487b8c" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M28 0H0V28" fill="none" stroke="#6b91ad" stroke-opacity=".14"/>
+    </pattern>
+    <clipPath id="panel">
+      <rect x="1" y="1" width="1198" height="443" rx="32"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#panel)">
+    <rect width="1200" height="445" fill="url(#background)"/>
+    <ellipse cx="925" cy="193" rx="365" ry="280" fill="url(#glow)"/>
+    <rect x="570" width="630" height="445" fill="url(#grid)"/>
+    <path d="M575 56V389" stroke="#394960"/>
+    <path d="M58 386H526M624 386H1142" stroke="#38485d"/>
+  </g>
+  <rect x="1" y="1" width="1198" height="443" rx="32" fill="none" stroke="#43536b" stroke-width="2"/>
+
+  <g font-family="Segoe UI, Malgun Gothic, Apple SD Gothic Neo, sans-serif">
+    <rect x="58" y="65" width="44" height="44" rx="12" fill="#9cf2dc"/>
+    <path d="M68 94l12-14 11 14M74 87h12" fill="none" stroke="#153834" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="117" y="94" fill="#b9d0dd" font-size="22" font-weight="600">소프트웨어 생애주기 관리</text>
+    <text x="52" y="224" fill="#f5f8ff" font-size="104" font-weight="750" letter-spacing="-5">MLAA</text>
+    <text x="59" y="269" fill="#b9d0dd" font-size="22">AALM · Agentic Application Lifecycle Management</text>
+    <text x="59" y="337" fill="#9cf2dc" font-size="24" font-weight="600">프로젝트 현황부터 출시 근거까지</text>
+
+    <text x="626" y="94" fill="#d1dceb" font-size="20" font-weight="600">프로젝트 흐름</text>
+    <g fill="none" stroke="#8bc9c4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M856 152h25m-6-6 6 6-6 6"/>
+      <path d="M1018 194v13m-6-6 6 6 6-6"/>
+      <path d="M881 251h-25m6-6-6 6 6 6"/>
+    </g>
+    <g fill="#17243a" stroke="#4c6177" stroke-width="1.5">
+      <rect x="625" y="117" width="225" height="72" rx="14"/>
+      <rect x="887" y="117" width="250" height="72" rx="14"/>
+      <rect x="887" y="215" width="250" height="72" rx="14"/>
+      <rect x="625" y="215" width="225" height="72" rx="14"/>
+    </g>
+    <g font-size="16" font-weight="700" fill="#9cf2dc">
+      <text x="643" y="159">01</text>
+      <text x="905" y="159">02</text>
+      <text x="905" y="257">03</text>
+      <text x="643" y="257">04</text>
+    </g>
+    <g fill="#f5f8ff" font-size="24" font-weight="600">
+      <text x="677" y="160">기획·설계</text>
+      <text x="939" y="160">개발</text>
+      <text x="939" y="258">검증</text>
+      <text x="677" y="258">출시·운영</text>
+    </g>
+    <rect x="625" y="315" width="512" height="48" rx="12" fill="#222842" stroke="#686993"/>
+    <text x="645" y="345" fill="#ddd6ff" font-size="17" font-weight="700">에이전트 지원</text>
+    <text x="785" y="345" fill="#d1dceb" font-size="17">자료 조사 · 대안 비교 · 작업 실행</text>
+  </g>
+</svg>

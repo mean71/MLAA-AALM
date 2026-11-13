@@ -1,0 +1,16 @@
+#!/bin/sh
+# 커밋 메시지·브랜치 규약 검사(CONTRIBUTING.md "커밋 규칙 검사")
+# 켜기(저장소마다 한 번): git config core.hooksPath .githooks
+root=$(git rev-parse --show-toplevel) || exit 1
+py=""
+for c in python3 python py; do
+  if "$c" -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then py=$c; break; fi
+done
+if [ -z "$py" ]; then
+  echo "commit-msg: 파이썬 3.9 이상을 찾지 못해 검사하지 못함 — 커밋을 멈춤" >&2
+  exit 1
+fi
+merge=""
+if [ -f "$(git rev-parse --git-dir)/MERGE_HEAD" ]; then merge="--merge"; fi
+branch=$(git symbolic-ref --quiet --short HEAD || true)
+exec "$py" "$root/tools/commit_rules.py" --message-file "$1" --branch "$branch" $merge

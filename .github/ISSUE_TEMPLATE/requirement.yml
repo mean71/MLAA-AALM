@@ -1,0 +1,45 @@
+name: 요구 후보
+description: 새 요구나 기존 요구의 변경 후보. 승인되면 요구 문서(docs/requirements/)에 들어간다
+title: "요구 후보: "
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: 왜 필요한가
+      description: 실제 있었던 일·사례. 대화 원문은 옮기지 않고 요지만
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 원하는 동작
+      description: 누가, 언제, 무엇을 할 수 있어야 하나
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 수용 기준 초안
+      description: 시험할 수 있는 문장으로. 하나씩 번호를 붙인다
+    validations:
+      required: true
+  - type: input
+    id: related
+    attributes:
+      label: 관련 요구·결정
+      placeholder: "예: 요구 0001(변경), D-0012"
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 종류
+      options:
+        - 새 요구
+        - 기존 요구 변경
+        - 기존 요구 폐기
+    validations:
+      required: true
+  - type: textarea
+    id: work
+    attributes:
+      label: 맡을 작업
+      description: 이 요구를 맡을 WBS 요소, 없으면 "나중 — 이유·시점". 맡는 작업이 없으면 승인하지 않는다

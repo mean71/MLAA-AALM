@@ -1,0 +1,2 @@
+# 커밋 훅은 sh가 읽으므로 받는 쪽 설정과 관계없이 LF로 둔다
+.githooks/* text eol=lf

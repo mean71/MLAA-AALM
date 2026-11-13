@@ -1,0 +1,56 @@
+name: 결함
+description: 동작·문서·검사·과정이 정한 것과 다르게 된 것
+title: "결함: "
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 무엇이 잘못됐나
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 재현 조건
+      description: 판(커밋)·환경·입력·순서. 재현이 어려우면 그 이유와 대신 쓸 확인 방법
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대한 것과 실제
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 어디서
+      options:
+        - 제품 동작
+        - 문서(요구·결정·설계)
+        - 검사·시험
+        - 작업 과정
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: 영향 범위와 위험
+      description: 영향받는 요구·작업·데이터. 보안·데이터 손실이 있으면 먼저 적는다
+    validations:
+      required: true
+  - type: input
+    id: related
+    attributes:
+      label: 관련 요구·결정·시험
+      placeholder: "예: 요구 0003 시험 4, D-0011"
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 증거
+      description: 로그 요지와 증거 식별자(해시). 비밀값·개인정보는 넣지 않는다
+  - type: textarea
+    id: prevent
+    attributes:
+      label: 재발을 막는 방법
+      description: 이 결함을 앞으로 막거나 드러나게 할 동작·화면·강제 규칙(검사·시험)

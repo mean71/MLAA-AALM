@@ -1,0 +1,205 @@
+# 저장소 규약 검사(CONTRIBUTING.md "커밋 규칙 검사")
+# - PR과 push마다 새로 올린 범위의 커밋 메시지, Req·Task 줄, 브랜치 이름, main·develop 직접 커밋, AI 자기 표기를 본다
+# - 이 검사는 조기 알림이다. 무료 비공개 저장소는 보호 브랜치·필수 검사가 없고, 이 워크플로 파일 자체는 검사받는 커밋의 것이
+#   돈다(같은 변경에서 고칠 수 있음). 그래서 보장은 사람의 병합 승인이 하고, 이 검사는 그 승인에 정직한 결과를 보인다
+# - 규칙 스크립트와 시험은 검사받는 커밋이 아니라 승인된 쪽의 끝에서 꺼내 작업 폴더 밖에서 돌린다
+#   PR = 대상 브랜치(main·develop만)의 PR 기준(base.sha), main·develop push = 그 브랜치의 직전 끝(before),
+#   그 밖의 push = 통합 기준(develop, 없으면 main)의 지금 끝. 갈라진 점(merge-base)은 쓰지 않는다 — 병합된 중간 커밋일 수 있다
+# - 믿을 규칙이 없으면(그 끝에 규칙 스크립트가 없음, 직전 끝을 받을 수 없음, PR 대상이 main·develop이 아님) 검사받는 커밋의
+#   코드를 돌리지 않고 실패한다 — "검사를 마침"과 "믿을 검사가 없음"을 같은 초록으로 보이지 않는다
+# - 검사받는 커밋의 코드는 이 job에서 실행하지 않는다(파이썬은 -I로 — 작업 폴더의 파일이 표준 모듈을 가로채지 못하게)
+# - 시험은 tools/tests/에 있다. 옮기는 동안(규칙 판에 옛 자리 tests/만 있을 때)은 그 자리의 시험을 쓴다 — 옮김이 develop에 들어간 뒤 이 갈래를 지운다
+# - 규칙 파일(검사 스크립트·시험·이 워크플로·로컬 훅·CONTRIBUTING.md)이 범위 안 어느 커밋에서든 바뀌었으면 "검사 규칙 바뀜 —
+#   사람 확인"을 표시한다(바꿨다가 되돌린 것도)
+# - 규칙이 생기기 전 커밋은 첫 출시 병합(main에 규칙이 들어감) 전까지 main에서 갈라진 범위에 섞일 수 있다 — 그때는 사람이 확인한다
+# - 커밋 제목·파일 이름처럼 믿을 수 없는 글을 로그에 낼 때는 워크플로 명령 해석을 멈춘다(stop-commands)
+# - 외부 Action을 쓰지 않는다(git과 파이썬만). 권한은 저장소 읽기뿐, id-token 없음, pull_request_target 안 씀
+# - 이벤트 값은 스크립트 글자에 끼우지 않고 환경 변수로만 넘긴다. 다음 단계로는 커밋 해시·경로·고정 낱말만 넘긴다
+name: 저장소 규약 검사
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    # 대상 브랜치를 바꾸는 편집(edited)에도 다시 돈다
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    # 브랜치를 지운 push는 볼 커밋이 없다
+    if: ${{ !(github.event_name == 'push' && github.event.deleted) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 저장소 받기(git만)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$SERVER/$REPO.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --no-tags origin \
+            '+refs/heads/*:refs/remotes/origin/*' "$HEAD_SHA"
+          # 기준 쪽 커밋은 브랜치 끝에서 사라졌을 수 있다(강제 push 등) — 받을 수 있을 때만 받는다
+          for s in "$PR_BASE" "$BEFORE"; do
+            case "$s" in ''|0000000000000000000000000000000000000000) continue ;; esac
+            git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --no-tags origin "$s" 2>/dev/null \
+              || echo "기준 쪽 커밋을 받지 못함(사라졌을 수 있음): $s"
+          done
+          git checkout -q --detach "$HEAD_SHA"
+
+      - name: 검사 범위와 규칙 판 고르기
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_TARGET: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          zero=0000000000000000000000000000000000000000
+          stop() { echo "::error title=검사할 수 없음::$1"; echo "- 검사할 수 없음: $1" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          have() { git cat-file -e "$1^{commit}" 2>/dev/null; }
+          has_rules() { git cat-file -e "$1:tools/commit_rules.py" 2>/dev/null; }
+          # 공통 조상이 꼭 하나일 때만 쓴다(교차 병합 이력에서 여럿이면 어느 것을 고를지 추측하지 않음)
+          one_base() { local b; b=$(git merge-base --all "$1" "$2") || return 1; [ "$(printf '%s\n' "$b" | wc -l)" -eq 1 ] || return 1; printf '%s\n' "$b"; }
+          integ=origin/develop
+          have "$integ" || integ=origin/main
+          before_ok=""
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != "$zero" ] && have "$BEFORE"; then before_ok="$BEFORE"; fi
+
+          # 1) 검사 범위(새로 올린 커밋)와 규칙 판(승인된 쪽의 끝)
+          if [ "$EVENT" = "pull_request" ]; then
+            case "$PR_TARGET" in main|develop) ;; *) stop "PR 대상은 main·develop만 검사한다(대상 브랜치의 규칙을 믿을 수 없음)" ;; esac
+            head="$PR_HEAD"
+            range="$PR_BASE..$PR_HEAD"
+            diff_from=$(one_base "$PR_BASE" "$PR_HEAD") || stop "PR 기준과 PR 끝의 공통 조상이 하나가 아님"
+            src="$PR_BASE"; why="PR 기준(대상 브랜치)"
+            change_from="$diff_from"
+          else
+            head="$AFTER"
+            if [ "$BRANCH" = "main" ] || [ "$BRANCH" = "develop" ]; then
+              # 통합 브랜치는 직전 끝이 있어야 범위와 규칙이 정해진다 — 없으면 빈 범위로 통과시키지 않는다
+              [ -n "$before_ok" ] || stop "$BRANCH의 직전 끝이 없거나 받을 수 없음(첫 만들기·강제 push) — 사람이 확인한다"
+              start="$before_ok"
+              src="$before_ok"; why="이 브랜치의 직전 끝"
+              change_from="$start"
+            else
+              if [ -n "$before_ok" ]; then
+                start="$before_ok"
+              else
+                # 새 브랜치이거나 직전 끝을 받지 못함: 통합 기준에서 갈라진 뒤의 커밋을 모두 본다
+                start=$(one_base "$integ" "$AFTER") || stop "통합 기준과 갈라진 점이 하나가 아님"
+              fi
+              src=$(git rev-parse "$integ"); why="통합 기준의 지금 끝(${integ#origin/})"
+              # 규칙 바뀜은 이번 push만이 아니라 통합 기준에서 갈라진 뒤 전체에서 본다(앞 push에서 바꾼 것도 남게)
+              change_from=$(one_base "$integ" "$AFTER" 2>/dev/null) || change_from="$start"
+            fi
+            range="$start..$AFTER"
+          fi
+          has_rules "$src" || stop "규칙 판($why)에 규칙 스크립트가 없음 — 검사받는 커밋의 규칙으로는 돌리지 않는다"
+
+          # 2) 규칙 스크립트와 시험을 작업 폴더 밖으로 꺼낸다
+          rules="$RUNNER_TEMP/rules"
+          rm -rf "$rules"; mkdir -p "$rules"
+          git archive "$src" tools/commit_rules.py | tar -x -C "$rules"
+          tests_dir=""
+          if git cat-file -e "$src:tools/tests" 2>/dev/null; then git archive "$src" tools/tests | tar -x -C "$rules"; tests_dir="$rules/tools/tests"
+          elif git cat-file -e "$src:tests" 2>/dev/null; then git archive "$src" tests | tar -x -C "$rules"; tests_dir="$rules/tests"; fi
+
+          src=$(git rev-parse "$src")
+          {
+            echo "RANGE=$range"
+            echo "CHANGE_FROM=$change_from"
+            echo "HEAD_N=$head"
+            echo "RULES_DIR=$rules"
+            echo "RULES_SRC=$src"
+            echo "RULES_TESTS=$tests_dir"
+          } >> "$GITHUB_ENV"
+          echo "검사 범위: $range"
+          echo "쓴 규칙 판: $src ($why)"
+          {
+            echo "### 저장소 규약 검사"
+            echo
+            echo "- 사건: $EVENT, 끝 커밋 \`$head\`"
+            if [ "$EVENT" = "pull_request" ]; then echo "- PR 대상: $PR_TARGET, 기준 \`$PR_BASE\`"; fi
+            echo "- 검사 범위: \`$range\`"
+            echo "- 쓴 규칙 판: \`$src\` — $why"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 커밋·브랜치 규약
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BRANCH: ${{ github.head_ref }}
+          PR_TARGET: ${{ github.base_ref }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # 커밋 제목은 믿을 수 없는 글이다 — 출력하는 동안 워크플로 명령 해석을 멈춘다
+          tok=$(python3 -I -c 'import secrets; print(secrets.token_hex(16))')
+          echo "::stop-commands::$tok"
+          set +e
+          if [ "$EVENT" = "pull_request" ]; then
+            python3 -I "$RULES_DIR/tools/commit_rules.py" --range "$RANGE" --branch "$PR_BRANCH" --target "$PR_TARGET"
+          else
+            python3 -I "$RULES_DIR/tools/commit_rules.py" --range "$RANGE" --branch "$BRANCH"
+          fi
+          rc=$?
+          set -e
+          echo "::$tok::"
+          exit $rc
+
+      - name: 검사 규칙 바뀜 표시
+        # 앞 단계가 규약 위반으로 실패해도 표시는 보인다
+        if: ${{ !cancelled() && env.RULES_DIR != '' }}
+        run: |
+          set -euo pipefail
+          paths="tools/commit_rules.py tools/tests tests/test_commit_rules.py .github/workflows .githooks CONTRIBUTING.md"
+          # 커밋마다 바뀐 규칙 경로의 합집합 — PR이면 PR 전체, 작업 브랜치 push면 통합 기준에서 갈라진 뒤 전체.
+          # 바꿨다가 되돌린 것과 앞 push에서 바꾼 것도 남는다
+          # shellcheck disable=SC2086
+          changed=$({ git log --format= --name-only "$CHANGE_FROM..$HEAD_N" -- $paths; git diff --name-only "$CHANGE_FROM" "$HEAD_N" -- $paths; } | sort -u | sed '/^$/d')
+          if [ -z "$changed" ]; then
+            echo "검사 규칙 그대로"
+            exit 0
+          fi
+          n=$(printf '%s\n' "$changed" | wc -l)
+          echo "::warning title=검사 규칙 바뀜 — 사람 확인::갈라진 뒤 규칙 파일 ${n}개가 바뀌었다. 이 검사는 승인된 쪽의 규칙(${RULES_SRC})으로 돌았다 — 바뀐 규칙은 병합 승인 때 사람이 직접 본다"
+          tok=$(python3 -I -c 'import secrets; print(secrets.token_hex(16))')
+          echo "::stop-commands::$tok"
+          echo "바뀐 규칙 파일:"
+          printf '%s\n' "$changed" | sed 's/^/  - /'
+          echo "::$tok::"
+          {
+            echo
+            echo "#### 검사 규칙 바뀜 — 사람 확인"
+            echo
+            printf '%s\n' "$changed" | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 검사 스크립트 시험(쓴 규칙 판의 시험)
+        run: |
+          set -euo pipefail
+          if [ -n "$RULES_TESTS" ]; then
+            tok=$(python3 -I -c 'import secrets; print(secrets.token_hex(16))')
+            echo "::stop-commands::$tok"
+            set +e
+            python3 -I -m unittest discover -s "$RULES_TESTS"
+            rc=$?
+            set -e
+            echo "::$tok::"
+            exit $rc
+          else
+            echo "쓴 규칙 판에 시험이 없음"
+          fi

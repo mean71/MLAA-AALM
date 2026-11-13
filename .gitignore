@@ -1,0 +1,13 @@
+# 빌드·설치 결과(다시 만들 수 있는 것)
+node_modules/
+dist/
+build/
+.gradle/
+.pnpm-store/
+coverage/
+__pycache__/
+out/
+# 편집기
+.idea/
+*.iml
+.vscode/

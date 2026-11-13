@@ -1,0 +1,40 @@
+name: 결정 필요
+description: 사람이 정해야 할 것. 정하면 결정 기록(docs/decisions.md 색인 + 결정 파일)에 새 번호로 남긴다
+title: "결정 필요: "
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: 무엇을 정해야 하나
+      description: 질문 하나. 결정하면 무엇이 달라지는지
+    validations:
+      required: true
+  - type: textarea
+    id: blocks
+    attributes:
+      label: 이 결정이 막는 것
+      description: 기다리는 요구·작업(WBS 요소 ID)·병합
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: 선택지와 결과
+      description: 선택지마다 얻는 것·잃는 것·되돌리기 비용. 실질 대안이 하나뿐이면 그 이유
+    validations:
+      required: true
+  - type: textarea
+    id: recommendation
+    attributes:
+      label: 추천과 그 이유
+      description: 이유는 판단 데이터(요구·품질 시나리오·제약·측정값·기록된 사람 선호)를 가리킨다. 예시·관행은 후보의 출처일 뿐 이유가 아니다
+  - type: input
+    id: refs
+    attributes:
+      label: 관련 요구·결정·작업
+      placeholder: "예: 요구 0019, D-0012, B2"
+  - type: textarea
+    id: revisit
+    attributes:
+      label: 다시 볼 조건
+      description: 이 결정을 다시 봐야 하는 상황

@@ -127,6 +127,11 @@
   - 형식만 고치기: `./gradlew spotlessApply`
   - Java 21(JDK)과 Docker가 있어야 한다. 시험이 운영과 같은 PostgreSQL 컨테이너를 띄운다
   - 의존성 판을 바꾸면 `./gradlew dependencies --write-locks`로 잠금 파일을 다시 쓰고 함께 커밋한다
+- 서버 로컬 실행: `apps/api`에서 `./gradlew bootTestRun` — DB 컨테이너(PostgreSQL 18)를 같이 띄워 앱을 켠다. 끄면 그 DB의 자료는 사라진다
+- DB 변경 파일: `apps/api/src/main/resources/db/migration`에 둔다
+  - 이미 적용한 파일은 고치지 않는다(도구가 거부한다). 고칠 것은 다음 번호의 파일로 낸다
+  - 되돌리는 파일은 쓰지 않는다. 넓히는 변경을 먼저 내고 줄이는 변경은 나중에 낸다. 모든 변경은 직전 앱 판과 호환되어야 한다
+  - 파일 이름 규칙은 물리 설계 규칙이 정해지면 여기에 적는다
 - 화면(`apps/web`): 저장소 맨 위에서 `pnpm install --frozen-lockfile` 뒤 `pnpm web:check` — 형식 검사(Prettier), 린트(ESLint), 시험(Vitest), 형 검사와 빌드
   - 형식만 고치기: `pnpm web:format`
   - 화면 코드(`apps/web/src`)는 TypeScript 파일만 쓴다

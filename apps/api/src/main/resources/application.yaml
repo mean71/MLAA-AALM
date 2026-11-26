@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: mlaa-api
+  modulith:
+    # 표시가 붙은 패키지만 모듈로 읽는다(묶음 패키지 foundation·alm 등은 모듈이 아님). 모듈 목록은 MlaaModuleSources
+    detection-strategy: explicitly-annotated

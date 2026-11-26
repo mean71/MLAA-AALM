@@ -1,0 +1,16 @@
+{
+  "name": "mlaa",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "web:dev": "pnpm --filter @mlaa/web dev",
+    "web:build": "pnpm --filter @mlaa/web build",
+    "web:lint": "pnpm --filter @mlaa/web lint",
+    "web:test": "pnpm --filter @mlaa/web test",
+    "web:format": "pnpm --filter @mlaa/web format",
+    "web:check": "pnpm --filter @mlaa/web check"
+  }
+}

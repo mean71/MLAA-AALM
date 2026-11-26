@@ -9,11 +9,49 @@ spring:
     locations: classpath:db/migration
     validate-on-migrate: true
     out-of-order: false
-    # 자료를 모두 지우는 명령은 어느 환경에서도 끈다
+    # 자료를 모두 지우는 명령은 어느 환경에서도 끈다 (설정 값 목록 S-15 ✱)
     clean-disabled: true
+    # 변경 이력 표도 업무 표와 같은 스키마에 둔다 — 변경 파일용 계정이 주인이다
+    default-schema: mlaa
+    schemas: mlaa
+    # enabled는 환경 파일에서만 정한다 — local만 true (설정 값 목록 S-14 ✱)
+  datasource:
+    # 앱이 붙는 로그인(앱용 — 구조 변경 권한 없음, 설정 값 목록 S-11). 변경 파일용 로그인은 앱 설정에 없다
+    username: ${SPRING_DATASOURCE_USERNAME:mlaa_app}
+    # url·password는 여기 두지 않는다 — 환경변수(SPRING_DATASOURCE_URL·SPRING_DATASOURCE_PASSWORD) 또는 local의 개발용 컨테이너가 채움 (설정 값 목록 S-10·S-12 ✱)
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  port: 8080
+  shutdown: graceful
+  # forward-headers-strategy는 환경 파일에서 정한다 (설정 값 목록 S-02)
 
 logging:
   structured:
     format:
       # 로그는 한 줄에 하나씩 정해진 칸(JSON)으로 낸다. 요청 번호(request_id)가 줄마다 들어간다
       console: ecs
+    json:
+      add:
+        env: ${MK1_ENV}
+
+management:
+  metrics:
+    tags:
+      env: ${MK1_ENV}
+  # endpoints.web.exposure.include는 환경 파일에서 정한다 (설정 값 목록 S-53 ✱)
+
+mlaa:
+  env:
+    # 환경 표지 검사는 끌 수 없다(항상 true) — DB의 env_marker와 MK1_ENV·계정 ID를 대조 (설정 값 목록 S-16 ✱)
+    marker-check: true
+  aws:
+    region: ${MLAA_AWS_REGION:ap-northeast-2}
+    # endpoint-override·credentials-mode는 환경 파일에서 정한다 (설정 값 목록 S-21·S-22 ✱, 로컬 대역은 별도 설명)
+  storage:
+    # 시연 범위에는 파일 기능이 없다 — 켜는 날 환경마다 true로 바꾼다 (설정 값 목록 S-30)
+    enabled: false
+    presign-ttl-download: 5m
+    presign-ttl-upload: 10m
+  # 나머지(http · session · auth · mail · seed · payment · storage 버킷)는 환경 파일에만 둔다 — 공통에 두면 환경이 섞인다

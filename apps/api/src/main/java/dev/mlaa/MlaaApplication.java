@@ -3,12 +3,14 @@ package dev.mlaa;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.modulith.Modulithic;
 
 @Modulithic(
     systemName = "MLAA",
     sharedModules = {"global"})
 @SpringBootApplication
+@ConfigurationPropertiesScan
 public class MlaaApplication {
   public static void main(String[] args) {
     SpringApplication.run(MlaaApplication.class, args);

@@ -1,0 +1,51 @@
+# local — 개발 PC. AWS 없이 돈다. 값의 뜻·출처는 설정 값 목록의 local 칸.
+spring:
+  flyway:
+    # 로컬만 앱이 시동 때 변경 파일을 적용한다 (설정 값 목록 S-14). 쓰는 로그인(spring.flyway.user·password)은 개발용 컨테이너 초기화가 주입한다 (설정 값 목록 S-19)
+    enabled: true
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+
+server:
+  forward-headers-strategy: none
+
+logging:
+  level:
+    root: INFO
+    dev.mlaa: DEBUG
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+mlaa:
+  env:
+    account-id: local
+  http:
+    public-base-url: ${MLAA_PUBLIC_BASE_URL:http://localhost:5173}
+    allowed-hosts: ${MLAA_HTTP_ALLOWED_HOSTS:localhost}
+  session:
+    cookie-name: mlaa_sid
+    cookie-secure: false
+  auth:
+    rp-id: localhost
+    rp-name: MLAA (local)
+    allowed-origins: ${mlaa.http.public-base-url}
+  aws:
+    # 대역을 쓰는 날만 MLAA_AWS_ENDPOINT_URL을 준다(로컬 대역 설명 참고). 비어 있으면 AWS 호출이 없다(시연 범위는 호출 없음)
+    endpoint-override: ${MLAA_AWS_ENDPOINT_URL:}
+    credentials-mode: static-fake
+  storage:
+    bucket: mlaa-local-files
+    path-style: true
+  mail:
+    mode: log
+    from-address: no-reply@localhost
+  seed:
+    enabled: true
+    dataset: dev-small
+  payment:
+    mode: "off"

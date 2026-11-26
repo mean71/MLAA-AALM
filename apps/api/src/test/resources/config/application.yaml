@@ -1,0 +1,5 @@
+# 시험과 로컬 실행(./gradlew bootTestRun)의 환경 — local. 운영 설정 파일 위에 얹힌다
+spring:
+  profiles:
+    active: local
+MK1_ENV: local

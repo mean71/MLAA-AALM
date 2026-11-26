@@ -2,5 +2,12 @@ spring:
   application:
     name: mlaa-api
   modulith:
-    # 표시가 붙은 패키지만 모듈로 읽는다(묶음 패키지 foundation·alm 등은 모듈이 아님). 모듈 목록은 MlaaModuleSources
+    # 표시가 붙은 패키지만 모듈로 읽는다(묶음 패키지 foundation·alm 등은 모듈이 아님). 모듈 자리는 시험 쪽의 MlaaModuleSources
     detection-strategy: explicitly-annotated
+  flyway:
+    # DB 변경 파일은 db/migration에 둔다. 적용한 파일은 고치지 않고 다음 번호로 고친다(되돌리는 파일은 쓰지 않는다)
+    locations: classpath:db/migration
+    validate-on-migrate: true
+    out-of-order: false
+    # 자료를 모두 지우는 명령은 어느 환경에서도 끈다
+    clean-disabled: true

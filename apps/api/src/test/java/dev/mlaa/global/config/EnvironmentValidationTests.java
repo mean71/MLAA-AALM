@@ -1,0 +1,172 @@
+package dev.mlaa.global.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.ClassPathResource;
+
+/**
+ * 시동 검사 — 저장소의 환경 파일 셋이 그대로 통과하는지, 값 하나가 빠지거나 틀리면 잡는지.
+ *
+ * <p>환경 파일(application-*.yaml)을 실제로 읽어 검사에 넣는다. 배포 때 밖에서 주는 값(계정 ID · 메일 허용 목록)만 시험이 채운다.
+ */
+class EnvironmentValidationTests {
+
+  private static final Map<String, String> NO_VARIABLES = Map.of();
+
+  /** 공통 파일 + 그 환경 파일 + 덮어쓸 값으로 설정을 읽는다 */
+  private static StandardEnvironment load(String env, Map<String, String> overrides)
+      throws IOException {
+    StandardEnvironment environment = new StandardEnvironment();
+    environment
+        .getPropertySources()
+        .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+    environment
+        .getPropertySources()
+        .remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+    Map<String, Object> given = new HashMap<>();
+    given.put("MK1_ENV", env);
+    given.put("MLAA_AWS_ACCOUNT_ID", "000000000000");
+    given.put("MLAA_MAIL_ALLOWLIST", "someone@example.com");
+    given.putAll(overrides);
+    environment.getPropertySources().addFirst(new MapPropertySource("given", given));
+    YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
+    for (String file : List.of("application-" + env + ".yaml", "application.yaml")) {
+      for (PropertySource<?> source : loader.load(file, new ClassPathResource(file))) {
+        environment.getPropertySources().addLast(source);
+      }
+    }
+    return environment;
+  }
+
+  private static List<String> check(
+      String env, Map<String, String> overrides, Map<String, String> variables) throws IOException {
+    StandardEnvironment environment = load(env, overrides);
+    return StartupChecks.violations(environment::getProperty, variables::get, List.of(env));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"local", "test", "prod"})
+  void 저장소의_환경_파일은_그대로_통과한다(String env) throws IOException {
+    assertThat(check(env, Map.of(), NO_VARIABLES)).isEmpty();
+  }
+
+  @Test
+  void 환경_이름이_없거나_집합_밖이면_잡는다() throws IOException {
+    assertThat(check("local", Map.of("MK1_ENV", ""), NO_VARIABLES)).hasSize(1);
+    assertThat(check("local", Map.of("MK1_ENV", "staging"), NO_VARIABLES)).hasSize(1);
+  }
+
+  @Test
+  void 프로필과_환경_이름이_다르면_잡는다() throws IOException {
+    StandardEnvironment environment = load("test", Map.of());
+
+    List<String> found =
+        StartupChecks.violations(environment::getProperty, NO_VARIABLES::get, List.of("prod"));
+
+    assertThat(found).singleElement().asString().contains("프로필");
+  }
+
+  /** 배포 환경(test · prod)에 개발용 값이 하나 들어오면 그 하나를 잡는다 */
+  @ParameterizedTest
+  @CsvSource({
+    "mlaa.aws.endpoint-override, http://localhost:4566, 대역 주소",
+    "mlaa.aws.credentials-mode, static-fake, default-chain",
+    "spring.flyway.enabled, true, 변경 파일",
+    "spring.flyway.user, mlaa_migrator, 변경 파일",
+    "spring.datasource.username, postgres, 앱용 DB 계정",
+    "mlaa.session.cookie-secure, false, 세션 쿠키",
+    "mlaa.session.cookie-name, mlaa_sid, 세션 쿠키",
+    "mlaa.mail.mode, log, mlaa.mail.mode",
+    "management.endpoints.web.exposure.include, 'health,info', 관측 입구",
+    "mlaa.auth.rp-id, localhost, rp-id",
+    "mlaa.auth.allowed-origins, https://elsewhere.example, allowed-origins",
+    "mlaa.http.public-base-url, not-an-address, 주소",
+  })
+  void 배포_환경에_개발용_값이_들어오면_잡는다(String key, String value, String expected) throws IOException {
+    for (String env : List.of("test", "prod")) {
+      assertThat(check(env, Map.of(key, value), NO_VARIABLES))
+          .as(env + " · " + key)
+          .singleElement()
+          .asString()
+          .contains(expected);
+    }
+  }
+
+  @Test
+  void 배포_환경에서_허용_호스트에_localhost가_있으면_잡는다() throws IOException {
+    assertThat(
+            check("prod", Map.of("MLAA_HTTP_ALLOWED_HOSTS", "kr.mlaa.dev,localhost"), NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("localhost");
+  }
+
+  @Test
+  void 공개_주소의_호스트가_허용_호스트에_없으면_잡는다() throws IOException {
+    assertThat(check("local", Map.of("MLAA_HTTP_ALLOWED_HOSTS", "elsewhere"), NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("allowed-hosts");
+  }
+
+  @Test
+  void 배포_환경에_AWS_키_환경변수가_있으면_잡는다() throws IOException {
+    assertThat(check("test", Map.of(), Map.of("AWS_ACCESS_KEY_ID", "x")))
+        .singleElement()
+        .asString()
+        .contains("AWS 키");
+  }
+
+  @Test
+  void 시험_환경에_메일_허용_목록이_없으면_잡는다() throws IOException {
+    assertThat(check("test", Map.of("MLAA_MAIL_ALLOWLIST", ""), NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("허용 목록");
+  }
+
+  @Test
+  void 운영에서_시험_자료를_켜면_잡는다() throws IOException {
+    assertThat(check("prod", Map.of("mlaa.seed.enabled", "true"), NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("시험 자료");
+  }
+
+  @Test
+  void 파일_기능을_켰는데_버킷이_없으면_잡는다() throws IOException {
+    assertThat(check("test", Map.of("mlaa.storage.enabled", "true"), NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("bucket");
+  }
+
+  @Test
+  void 어긋난_것이_여럿이면_모두_돌려준다() throws IOException {
+    assertThat(
+            check(
+                "prod",
+                Map.of("mlaa.seed.enabled", "true", "spring.flyway.enabled", "true"),
+                NO_VARIABLES))
+        .hasSize(2);
+  }
+
+  @Test
+  void 결제_비밀_키는_글로_바꿀_때_가려진다() {
+    PaymentProperties payment = new PaymentProperties("demo", "sk-do-not-print");
+
+    assertThat(payment.toString()).doesNotContain("sk-do-not-print").contains("가림");
+  }
+}

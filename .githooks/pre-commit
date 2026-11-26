@@ -1,0 +1,8 @@
+#!/bin/sh
+# 비밀값 검사(CONTRIBUTING.md "빌드·시험 검사") — 커밋에 올린(staged) 변경에서 비밀값을 찾으면 커밋을 멈춘다
+# gitleaks가 이 PC에 없으면 검사하지 못했다고 알리고 커밋은 진행한다. 그때는 GitHub 검사가 push 뒤에 본다
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks가 없어 비밀값 검사를 하지 못함 — 설치하면 커밋 전에 막는다(GitHub 검사는 그대로 돈다)" >&2
+  exit 0
+fi
+exec gitleaks git --pre-commit --staged --redact --no-banner

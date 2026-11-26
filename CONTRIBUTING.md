@@ -121,6 +121,23 @@
   - 외부 Action을 쓰지 않고 git과 파이썬만 쓴다. 외부 Action을 들일 때는 전체 커밋 SHA로 고정한다. 권한은 저장소 읽기(`contents: read`)만 준다
 - 이 규칙이 생기기 전의 커밋은 고치지 않는다. 검사는 새로 올리는 범위만 본다
 
+### 빌드·시험 검사
+
+- 서버(`apps/api`): `./gradlew cleanTest build` — 컴파일, 형식 검사(Spotless), 린터(Error Prone — 경고도 빌드를 멈춘다), 시험
+  - 형식만 고치기: `./gradlew spotlessApply`
+  - Java 21(JDK)과 Docker가 있어야 한다. 시험이 운영과 같은 PostgreSQL 컨테이너를 띄운다
+  - 의존성 판을 바꾸면 `./gradlew dependencies --write-locks`로 잠금 파일을 다시 쓰고 함께 커밋한다
+- 화면(`apps/web`): 저장소 맨 위에서 `pnpm install --frozen-lockfile` 뒤 `pnpm web:check` — 형식 검사(Prettier), 린트(ESLint), 시험(Vitest), 형 검사와 빌드
+  - 형식만 고치기: `pnpm web:format`
+  - 화면 코드(`apps/web/src`)는 TypeScript 파일만 쓴다
+- 비밀값 검사(gitleaks)
+  - 로컬 훅(`.githooks/pre-commit`): 커밋에 올린 변경에서 비밀값을 찾으면 커밋을 멈춘다. gitleaks가 PC에 없으면 검사하지 못했다고 알리고 커밋은 진행한다
+  - GitHub 검사: 올라온 커밋까지의 이력 전체를 본다
+- GitHub 검사: push와 PR마다 위 셋을 따로 돌린다 — 서버 `.github/workflows/api-ci.yml`, 화면 `web-ci.yml`, 비밀값 `secret-scan.yml`
+  - **이 검사들도 조기 알림이다.** 병합을 막지 못하고 결과만 표시한다. 병합 승인 때 그 결과를 확인한다
+  - 서버·화면 검사는 검사받는 커밋의 코드를 돌린다. 그래서 권한은 저장소 읽기만 주고 비밀값을 넘기지 않는다
+  - 외부 Action은 Node 설치 하나만 쓰고 전체 커밋 SHA로 고정한다. 비밀값 검사 도구는 이미지 지문(digest)으로 고정한다
+
 ## 원격 저장소
 
 - 원격은 GitHub 비공개 저장소다
@@ -133,6 +150,5 @@
 |---|---|---|
 | 원격 저장소의 초대·협업 권한 | 초대 | 소유자 혼자 쓴다 |
 | 조건부 자동 병합의 위임 | 승인 없이 병합 | 모든 병합은 건별 승인 |
-| 배포·테스트 환경과 그 시점 | 배포·환경 관련 브랜치·워크플로 | 만들지 않음. GitHub 검사는 저장소 규약 검사 하나(결과 표시만) |
-| 제품 서버 스택 | 제품 코드 착수 | 스택과 무관한 설계·실증 |
+| 배포·테스트 환경과 그 시점 | 배포·환경 관련 브랜치·워크플로 | 만들지 않음. GitHub 검사는 저장소 규약 검사와 서버·화면·비밀값 검사(결과 표시만) |
 | 서비스가 생기기 전 프로젝트 운영 데이터의 보관 위치 | 공유가 필요한 운영 데이터 | 저장소 밖 보관본 |

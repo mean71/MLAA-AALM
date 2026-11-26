@@ -128,6 +128,10 @@
   - Java 21(JDK)과 Docker가 있어야 한다. 시험이 운영과 같은 PostgreSQL 컨테이너를 띄운다
   - 의존성 판을 바꾸면 `./gradlew dependencies --write-locks`로 잠금 파일을 다시 쓰고 함께 커밋한다
 - 서버 로컬 실행: `apps/api`에서 `./gradlew bootTestRun` — DB 컨테이너(PostgreSQL 18)를 같이 띄워 앱을 켠다. 끄면 그 DB의 자료는 사라진다
+- 환경은 local · test · prod 셋이다. 환경마다 다른 값과 비밀의 이름은 `docs/config/설정-값-목록.md` 한 장에 모은다(원천 `docs/config/config-catalog.json`). 설정 키나 환경변수를 더하면 목록부터 고친다 — 어긋남은 `python scripts/check_config_catalog.py --catalog docs/config/config-catalog.json --root .`가 본다
+- 비밀값과 환경변수 실제 값 파일(`.env` · `.env.local`)은 저장소에 올리지 않는다. 본보기(`.env.example`)에는 이름과 뜻만 둔다
+- 서버는 설정이 어긋나면 뜨지 않는다(환경 이름과 프로필, 배포 환경에 들어온 개발용 값, 주소와 허용 호스트). 검사를 더하면 시험(`EnvironmentValidationTests`)도 함께 더한다
+- DB 접속 계정은 셋으로 가른다: 변경 파일용 `mlaa_migrator` · 앱용 `mlaa_app` · 일괄 처리용 `mlaa_maintenance`. 시험 컨테이너도 같은 셋으로 접속하고, 앱은 관리자나 표 주인 계정으로 뜨지 않는다
 - DB 변경 파일: `apps/api/src/main/resources/db/migration`에 둔다
   - 이미 적용한 파일은 고치지 않는다(도구가 거부한다). 고칠 것은 다음 번호의 파일로 낸다
   - 되돌리는 파일은 쓰지 않는다. 넓히는 변경을 먼저 내고 줄이는 변경은 나중에 낸다. 모든 변경은 직전 앱 판과 호환되어야 한다

@@ -11,3 +11,9 @@ spring:
     out-of-order: false
     # 자료를 모두 지우는 명령은 어느 환경에서도 끈다
     clean-disabled: true
+
+logging:
+  structured:
+    format:
+      # 로그는 한 줄에 하나씩 정해진 칸(JSON)으로 낸다. 요청 번호(request_id)가 줄마다 들어간다
+      console: ecs

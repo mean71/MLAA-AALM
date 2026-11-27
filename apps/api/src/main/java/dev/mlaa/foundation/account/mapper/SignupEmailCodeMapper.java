@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.account.mapper;
 
+import dev.mlaa.foundation.account.domain.ActivationTarget;
 import dev.mlaa.foundation.account.domain.EmailCode;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -19,6 +20,35 @@ public interface SignupEmailCodeMapper {
       @Param("sentAt") OffsetDateTime sentAt,
       @Param("intent") UUID intent,
       @Param("flowHash") byte[] flowHash);
+
+  /** 조직이 있는 용도(활성화)의 번호를 넣는다 — 조직 맥락에서 */
+  void insertForMember(
+      @Param("id") UUID id,
+      @Param("organizationId") UUID organizationId,
+      @Param("memberId") UUID memberId,
+      @Param("addressHash") byte[] addressHash,
+      @Param("codeHash") byte[] codeHash,
+      @Param("expiresAt") OffsetDateTime expiresAt,
+      @Param("sentAt") OffsetDateTime sentAt,
+      @Param("intent") UUID intent,
+      @Param("flowHash") byte[] flowHash);
+
+  /** 그 흐름의 가장 새 번호(잠그지 않음 — 인증 범위에서 조직을 알아내려고) */
+  @Nullable EmailCode peek(@Param("flowHash") byte[] flowHash);
+
+  /** 그 줄을 잠그고 읽는다 */
+  @Nullable EmailCode byIdForUpdate(@Param("id") UUID id);
+
+  /** 활성화 코드 해시로 대상을 찾는다(인증 범위) */
+  @Nullable ActivationTarget activationTarget(
+      @Param("hash") byte[] hash, @Param("now") OffsetDateTime now);
+
+  @Nullable String memberEmail(@Param("memberId") UUID memberId);
+
+  void markEmailVerified(
+      @Param("memberId") UUID memberId,
+      @Param("at") OffsetDateTime at,
+      @Param("addressHash") byte[] addressHash);
 
   /** 그 흐름의 가장 새 번호를 잠그고 읽는다. 없으면 null */
   @Nullable EmailCode latestForUpdate(@Param("flowHash") byte[] flowHash);

@@ -3,8 +3,9 @@
 <mapper namespace="dev.mlaa.foundation.audit.mapper.AuditLogMapper">
 
   <insert id="insert">
-    insert into mlaa.audit_log (id, org_id, acc_id, action_id, target_id, origin, at, decision, src_ver)
-    values (#{id}, #{organizationId}, #{accountId}, #{actionId}, #{targetId}, '웹', clock_timestamp(), #{decision}, 1)
+    insert into mlaa.audit_log (id, org_id, acc_id, action_id, target_id, origin, at, decision, reason, src_ver)
+    values (#{id}, #{organizationId}, #{accountId}, #{actionId}, #{targetId}, '웹', clock_timestamp(), #{decision},
+            #{reason,jdbcType=VARCHAR}, 1)
   </insert>
 
 </mapper>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.permission.mapper.PermissionMapper">
+
+  <select id="allowed" resultType="boolean">
+    select exists (
+      select 1
+      from mlaa.v_effective_grant g
+      join mlaa.role_allowed_action ra on ra.role_id = g.role_id and ra.ver = g.role_ver
+      where g.subject_id = #{accountId} and ra.action_id = #{actionId}
+        and (g.scope_kind = '조직'
+          <if test="projectId != null">or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId})</if>))
+  </select>
+
+</mapper>

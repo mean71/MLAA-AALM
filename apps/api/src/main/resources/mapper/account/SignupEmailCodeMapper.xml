@@ -23,6 +23,39 @@
       (#{id}, null, null, #{addressHash}, #{codeHash}, #{expiresAt}, 0, #{sentAt}, '보냄', #{intent}, '가입', #{flowHash})
   </insert>
 
+  <insert id="insertForMember">
+    insert into mlaa.email_code
+      (id, org_id, mem_id, addr_hash, code_hash, expire, tries, sent_at, mail_state, intent, purpose, flow_hash)
+    values
+      (#{id}, #{organizationId}, #{memberId}, #{addressHash}, #{codeHash}, #{expiresAt}, 0, #{sentAt}, '보냄',
+       #{intent}, '활성화', #{flowHash})
+  </insert>
+
+  <select id="peek" resultMap="emailCode">
+    select id, org_id, mem_id, encode(addr_hash, 'hex') as addr_hash, encode(code_hash, 'hex') as code_hash, expire, tries, used_at, purpose
+    from mlaa.email_code where flow_hash = #{flowHash} order by sent_at desc limit 1
+  </select>
+
+  <select id="byIdForUpdate" resultMap="emailCode">
+    select id, org_id, mem_id, encode(addr_hash, 'hex') as addr_hash, encode(code_hash, 'hex') as code_hash, expire, tries, used_at, purpose
+    from mlaa.email_code where id = #{id} for update
+  </select>
+
+  <select id="activationTarget" resultType="dev.mlaa.foundation.account.domain.ActivationTarget">
+    select org_id as organizationId, mem_id as memberId,
+           (expire &gt; #{now} and used_at is null and revoked_at is null and origin = '연결 발급') as usable
+    from mlaa.activation_code where hash = #{hash}
+  </select>
+
+  <select id="memberEmail" resultType="string">
+    select email from mlaa.member where id = #{memberId} and left_at is null
+  </select>
+
+  <update id="markEmailVerified">
+    update mlaa.member set email_verified_at = #{at}, email_verified_hash = #{addressHash}, ver = ver + 1
+    where id = #{memberId}
+  </update>
+
   <select id="latestForUpdate" resultMap="emailCode">
     select id, org_id, mem_id, encode(addr_hash, 'hex') as addr_hash, encode(code_hash, 'hex') as code_hash, expire, tries, used_at, purpose
     from mlaa.email_code

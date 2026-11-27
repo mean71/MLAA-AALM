@@ -10,6 +10,13 @@ import org.jspecify.annotations.Nullable;
  */
 public interface AuditLog {
 
+  /**
+   * 거부된 일 한 건 — 본 처리가 되돌려져도 남도록 따로 된 트랜잭션에 넣는다(조직 맥락도 여기서 건다).
+   *
+   * @param reason 거부한 까닭(행위_권한_없음 · 범위_밖 등)
+   */
+  void denied(UUID organizationId, UUID accountId, String actionId, String reason);
+
   /** 허용된 일 한 건 */
   void allowed(
       UUID organizationId, @Nullable UUID accountId, String actionId, @Nullable UUID targetId);

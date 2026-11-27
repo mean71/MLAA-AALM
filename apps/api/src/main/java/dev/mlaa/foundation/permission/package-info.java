@@ -3,5 +3,11 @@
 @org.springframework.modulith.ApplicationModule(
     id = "permission",
     displayName = "권한·환경 범위",
-    allowedDependencies = {"records :: api", "group :: api", "account :: api"})
+    allowedDependencies = {
+      "records :: api",
+      "group :: api",
+      "account :: api",
+      "audit :: api",
+      "global :: common"
+    })
 package dev.mlaa.foundation.permission;

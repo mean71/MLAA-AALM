@@ -1,0 +1,14 @@
+{
+  "BudgetName": "mk1-test-monthly",
+  "BudgetType": "COST",
+  "TimeUnit": "MONTHLY",
+  "BudgetLimit": {
+    "Amount": "71",
+    "Unit": "USD"
+  },
+  "CostFilters": {
+    "TagKeyValue": [
+      "user:mk1:env$test"
+    ]
+  }
+}

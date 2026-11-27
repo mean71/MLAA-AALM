@@ -102,3 +102,27 @@ export async function saveRequirementVersion(
     throwOnError: true,
   });
 }
+
+/** 기능 영역을 나누지 않았을 때 요구가 드는 곳 */
+export const COMMON_AREA = '공통';
+
+/**
+ * 기록 상세의 버전과 상태를 읽는다.
+ * 서버는 version · state로 주고, 계약의 기록 상세는 version_file_ver · shown으로 적혀 있다 — 둘 다 받는다.
+ */
+export function readRecordHead(data: {
+  version?: number;
+  version_file_ver?: number;
+  state?: string;
+  shown?: string;
+}): { version: number; state: string } {
+  return {
+    version: data.version ?? data.version_file_ver ?? 1,
+    state: data.state ?? data.shown ?? '',
+  };
+}
+
+/** 지금 버전이 승인본인가 — 승인본은 고칠 수 없고 변경 요청으로 바꾼다 */
+export function isApprovedState(state: string): boolean {
+  return state === '승인' || state === '승인됨';
+}

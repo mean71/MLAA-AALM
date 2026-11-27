@@ -123,3 +123,71 @@ export function collectFailures(page: Page): string[] {
   });
   return failed;
 }
+
+export interface Issued {
+  memberEmail: string;
+  memberName: string;
+  activationCode: string;
+}
+
+/** 소유자로 로그인한 창에서 사용자 관리 → 사용자 발급. 끝나면 목록에 새 계정이 있다 */
+export async function issueMember(page: Page, tag: string, roleLabel: string): Promise<Issued> {
+  await page.getByRole('link', { name: '사용자 관리' }).click();
+  const table = page.getByRole('table', { name: '계정 표' });
+  await expect(table.getByText('소유자 계정')).toBeVisible();
+  const memberEmail = `writer-${tag}@example.com`;
+  const memberName = `작성자 ${tag.slice(-6)}`;
+  await page.getByRole('button', { name: '사용자 발급' }).click();
+  await expect(page.getByRole('heading', { name: '사용자 발급' })).toBeVisible();
+  await page.getByLabel('구성원 이름').fill(memberName);
+  await page.getByLabel('이메일').fill(memberEmail);
+  const role = page.getByLabel('권한 역할');
+  await expect(role.getByRole('option', { name: roleLabel, exact: true })).toBeAttached();
+  await role.selectOption({ label: roleLabel });
+  await page.getByLabel(/다른 길로 확인함/).check();
+  // 서버가 아직 활성화 링크 메일을 내지 않아(로그에 없음) 연결 응답에서 코드를 읽는다 — 메일이 생기면 로그에서 읽게 바꾼다
+  const linked = page.waitForResponse((response) =>
+    /\/org\/accounts\/[^/]+\/link$/.test(new URL(response.url()).pathname),
+  );
+  await page.getByRole('button', { name: '발급', exact: true }).click();
+  const body = (await (await linked).json()) as { activation_code: string };
+  await expect(page.getByText('계정을 발급했습니다')).toBeVisible();
+  await expect(table.getByText(memberName)).toBeVisible();
+  return { memberEmail, memberName, activationCode: body.activation_code };
+}
+
+/**
+ * 받은 사람의 창에서 활성화 → 패스키 등록 → 로그인. 끝나면 로그인 뒤 첫 화면이다.
+ * standInForCheck: 서버에 활성화 코드 확인 연산이 아직 없을 때, 그 한 요청만 시험이 대신 답한다
+ * (나머지 — 인증번호 · 패스키 등록 · 로그인 — 는 진짜 서버다). 서버에 그 연산이 오면 false로 돌린다.
+ */
+export async function activateMember(
+  page: Page,
+  issued: Issued,
+  options: { standInForCheck: boolean },
+): Promise<void> {
+  if (options.standInForCheck) {
+    await page.route('**/api/v1/auth/activation/check', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          valid: true,
+          account_display: `${issued.memberName} (시험이 대신 답함)`,
+        }),
+      }),
+    );
+  }
+  await page.goto(`/activate#${issued.activationCode}`);
+  await expect(page.getByRole('heading', { name: '첫 접속(활성화)' })).toBeVisible();
+  await page.getByRole('button', { name: '다음' }).click();
+  await page.getByRole('button', { name: '번호 받기' }).click();
+  await expect(page.getByText('번호를 보냈습니다')).toBeVisible();
+  await page.getByLabel('인증번호').fill(await codeFor(issued.memberEmail));
+  await page.getByRole('button', { name: '번호 확인' }).click();
+  await expect(page.getByRole('heading', { name: '패스키 등록' })).toBeVisible();
+  await page.getByRole('button', { name: '패스키 등록' }).click();
+  await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
+  await page.getByRole('button', { name: '패스키로 로그인' }).click();
+  await expect(page.getByRole('button', { name: '내 계정 메뉴' })).toBeVisible();
+}

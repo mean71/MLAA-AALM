@@ -10,6 +10,7 @@ import { Button } from '../../../shared/ui/base/button';
 import { TextField } from '../../../shared/ui/base/field';
 import { Icon } from '../../../shared/ui/icon/icon';
 import {
+  COMMON_AREA,
   createRequirement,
   saveRequirementVersion,
   toFieldValues,
@@ -154,6 +155,10 @@ export function RequirementEditor({
             })}
           >
             <option value="">{t('req.field.area.pick')}</option>
+            {/* 기능 영역을 나누지 않았으면(또는 목록을 읽지 못하면) 요구는 「공통」에 든다 */}
+            {(areas.data?.items ?? []).length === 0 ? (
+              <option value={COMMON_AREA}>{COMMON_AREA}</option>
+            ) : null}
             {(areas.data?.items ?? []).map((area) => (
               <option key={area.id} value={area.id}>
                 {area.title ?? area.no}

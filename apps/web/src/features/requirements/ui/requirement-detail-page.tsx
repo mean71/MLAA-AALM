@@ -17,8 +17,10 @@ import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 import {
+  isApprovedState,
   newCriteriaLine,
   readFieldValues,
+  readRecordHead,
   saveRequirementVersion,
   toFieldValues,
   type CriteriaLine,
@@ -99,8 +101,9 @@ export function RequirementDetailPage({
   const data = record.data;
   const values = readFieldValues(data.field_values);
   const lines: readonly CriteriaLine[] = values['aci_lines'] ?? [];
-  const version = data.version_file_ver ?? 1;
-  const approved = data.shown === '승인';
+  const head = readRecordHead(data);
+  const version = head.version;
+  const approved = isApprovedState(head.state);
   const reload = () => {
     void queryClient.invalidateQueries();
   };
@@ -223,7 +226,7 @@ export function RequirementDetailPage({
         </p>
       ) : null}
       <p className="mb-4 flex flex-wrap gap-3 text-md text-text-muted">
-        <span>{t('req.detail.state', { state: data.shown ?? values['req.status'] ?? '' })}</span>
+        <span>{t('req.detail.state', { state: head.state || (values['req.status'] ?? '') })}</span>
         <span>{t('req.detail.version', { version })}</span>
         <span>{when(data.record_version_at)}</span>
       </p>

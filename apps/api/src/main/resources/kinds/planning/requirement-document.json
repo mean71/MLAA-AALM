@@ -29,7 +29,8 @@
    "key": "rg.parent",
    "type": "id",
    "required": false,
-   "ref_kind": "요구사항 문서"
+   "ref_kind": "요구사항 문서",
+   "link_kind": "관련"
   },
   {
    "key": "rg.order",

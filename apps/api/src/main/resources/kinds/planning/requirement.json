@@ -25,7 +25,8 @@
    "key": "req.group",
    "type": "id",
    "required": true,
-   "ref_kind": "요구사항 문서"
+   "ref_kind": "요구사항 문서",
+   "link_kind": "관련"
   },
   {
    "key": "req.order",

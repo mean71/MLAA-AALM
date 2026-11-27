@@ -27,6 +27,7 @@ public record KindDefinition(
    * @param values 코드 값(형이 code · code-list일 때)
    * @param max 글의 최대 길이
    * @param refKind 가리키는 기록의 종류(형이 id일 때 — 같은 프로젝트의 그 종류 기록이어야 한다)
+   * @param linkKind 이 칸이 가리켜서 생기는 추적 링크의 종류(형이 id일 때)
    */
   public record Field(
       String key,
@@ -34,7 +35,8 @@ public record KindDefinition(
       boolean required,
       @Nullable List<String> values,
       @Nullable Integer max,
-      @JsonProperty("ref_kind") @Nullable String refKind) {}
+      @JsonProperty("ref_kind") @Nullable String refKind,
+      @JsonProperty("link_kind") @Nullable String linkKind) {}
 
   /**
    * 딸린 줄 배열.

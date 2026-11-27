@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.changerequest.mapper.TraceLinkMapper">
+
+  <resultMap id="row" type="dev.mlaa.foundation.changerequest.domain.TraceLinkRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="from_id" javaType="java.util.UUID"/>
+      <arg column="to_id" javaType="java.util.UUID"/>
+      <arg column="to_ver" javaType="_int"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="from_field" javaType="string"/>
+      <arg column="ended_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="to_latest" javaType="_int"/>
+      <arg column="to_archived" javaType="_boolean"/>
+      <arg column="other_id" javaType="java.util.UUID"/>
+      <arg column="other_kind" javaType="string"/>
+      <arg column="other_no" javaType="string"/>
+      <arg column="other_title" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="insert">
+    insert into mlaa.trace_link (id, org_id, from_id, to_id, to_ver, kind, to_clause, reason, from_field, from_ver)
+    values (#{id}, #{organizationId}, #{fromId}, #{toId}, #{toVersion}, #{kind}, #{toClause,jdbcType=VARCHAR},
+            #{reason,jdbcType=VARCHAR}, #{fromField,jdbcType=VARCHAR}, #{fromVersion,jdbcType=INTEGER})
+  </insert>
+
+  <select id="openExists" resultType="boolean">
+    select exists (
+      select 1 from mlaa.trace_link
+      where from_id = #{fromId} and to_id = #{toId} and kind = #{kind}
+        and from_field is null and from_item is null and to_item is null and ended_at is null)
+  </select>
+
+  <update id="end">
+    update mlaa.trace_link set ended_at = clock_timestamp()
+    where id = #{id} and ended_at is null and from_field is null
+  </update>
+
+  <update id="endFieldReferences">
+    update mlaa.trace_link set ended_at = clock_timestamp()
+    where from_id = #{fromId} and from_field is not null and ended_at is null
+      <if test="keep.size() > 0">
+        and (from_field || chr(1) || to_id::text || chr(1) || kind) not in
+        <foreach collection="keep" item="key" open="(" separator="," close=")">#{key}</foreach>
+      </if>
+  </update>
+
+  <select id="fieldReferenceExists" resultType="boolean">
+    select exists (
+      select 1 from mlaa.trace_link
+      where from_id = #{fromId} and from_field = #{field} and to_id = #{toId} and kind = #{kind}
+        and ended_at is null)
+  </select>
+
+  <select id="latestVersion" resultType="java.lang.Integer">
+    select max(ver)::int from mlaa.record_version where rec_id = #{recordId}
+  </select>
+
+  <select id="find" resultMap="row">
+    select l.id, l.from_id, l.to_id, l.to_ver, l.kind, l.from_field, l.ended_at,
+           (select max(x.ver) from mlaa.record_version x where x.rec_id = l.to_id)::int as to_latest,
+           coalesce((select x.archived from mlaa.record_version x
+                      where x.rec_id = l.to_id
+                      order by x.ver desc limit 1), false) as to_archived,
+           o.id as other_id, o.kind as other_kind, o.no as other_no,
+           (select x.title from mlaa.record_version x where x.rec_id = o.id order by x.ver desc limit 1) as other_title
+    from mlaa.trace_link l
+    join mlaa.record o on o.id = l.to_id
+    where l.id = #{id}
+  </select>
+
+  <select id="ofRecord" resultMap="row">
+    select * from (
+    select l.id, l.from_id, l.to_id, l.to_ver, l.kind, l.from_field, l.ended_at,
+           (select max(x.ver) from mlaa.record_version x where x.rec_id = l.to_id)::int as to_latest,
+           coalesce((select x.archived from mlaa.record_version x
+                      where x.rec_id = l.to_id
+                      order by x.ver desc limit 1), false) as to_archived,
+           o.id as other_id, o.kind as other_kind, o.no as other_no,
+           (select x.title from mlaa.record_version x where x.rec_id = o.id order by x.ver desc limit 1) as other_title
+    from mlaa.trace_link l
+    join mlaa.record o on o.id = l.to_id
+    where l.from_id = #{recordId}
+    union all
+    select l.id, l.from_id, l.to_id, l.to_ver, l.kind, l.from_field, l.ended_at,
+           (select max(x.ver) from mlaa.record_version x where x.rec_id = l.to_id)::int as to_latest,
+           coalesce((select x.archived from mlaa.record_version x
+                      where x.rec_id = l.to_id
+                      order by x.ver desc limit 1), false) as to_archived,
+           o.id as other_id, o.kind as other_kind, o.no as other_no,
+           (select x.title from mlaa.record_version x where x.rec_id = o.id order by x.ver desc limit 1) as other_title
+    from mlaa.trace_link l
+    join mlaa.record o on o.id = l.from_id
+    where l.to_id = #{recordId} and l.from_id &lt;&gt; #{recordId}
+    ) t
+    <if test="!withEnded">where t.ended_at is null</if>
+    order by t.id
+  </select>
+
+</mapper>

@@ -3,6 +3,7 @@ package dev.mlaa.global.security;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -34,6 +35,9 @@ public class SecurityConfig {
     http.authorizeHttpRequests(requests ->
             requests
                 .requestMatchers("/actuator/health/**", "/api/v1/public/**")
+                .permitAll()
+                .requestMatchers(
+                    HttpMethod.POST, "/api/v1/auth/email-codes", "/api/v1/auth/email-codes/verify")
                 .permitAll()
                 .anyRequest()
                 .authenticated())

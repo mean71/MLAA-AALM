@@ -182,6 +182,20 @@
   "fail": true
  },
  {
+  "id": "S-09a",
+  "area": "서버",
+  "key": "mlaa.auth.code-hash-key",
+  "env": "MLAA_AUTH_CODE_HASH_KEY",
+  "mean": "인증번호 · 복구 코드 · 보내기 제한 키를 해시할 때 섞는 서버 비밀(32자 이상). 바꾸면 쓰지 않은 인증번호와 복구 코드가 모두 무효가 된다",
+  "local": "(개발용 고정 값 — 비밀 아님)",
+  "test": "(비밀 저장소)",
+  "prod": "(비밀 저장소)",
+  "kind": "비밀",
+  "who": "환경변수(비밀 저장소에서)",
+  "missing": "서버가 뜨지 않음",
+  "fail": true
+ },
+ {
   "id": "S-10",
   "area": "서버",
   "key": "spring.datasource.url",
@@ -291,6 +305,20 @@
   "kind": "공개 설정",
   "who": "저장소(공통 파일)",
   "missing": "매퍼의 SQL을 찾지 못해 그 연산이 실패함",
+  "fail": false
+ },
+ {
+  "id": "S-15c",
+  "area": "서버",
+  "key": "mybatis.configuration.local-cache-scope",
+  "env": "—",
+  "mean": "SQL 매퍼의 조회 캐시 범위 — 문장 단위(트랜잭션 중간에 조직 맥락을 걸기 전의 결과를 다시 쓰지 않게)",
+  "local": "statement",
+  "test": "statement",
+  "prod": "statement",
+  "kind": "공개 설정",
+  "who": "저장소(공통 파일)",
+  "missing": "범위를 걸기 전의 조회 결과가 같은 트랜잭션에서 다시 쓰여 로그인 검증이 실패함",
   "fail": false
  },
  {

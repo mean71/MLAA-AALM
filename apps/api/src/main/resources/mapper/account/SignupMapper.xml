@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.account.mapper.SignupMapper">
+
+  <select id="lockSignups" resultType="string">
+    select pg_advisory_xact_lock(hashtext('mlaa.signup'))::text
+  </select>
+
+  <update id="useInvitation">
+    update mlaa.signup_invitation set used_at = #{now}
+    where code = #{codeHash} and expire &gt; #{now} and revoked_at is null and used_at is null
+  </update>
+
+  <update id="claimEmailCode">
+    update mlaa.email_code set mem_id = #{memberId} where id = #{id} and mem_id is null
+  </update>
+
+  <select id="ownerRole" resultType="dev.mlaa.foundation.account.domain.BaseRole">
+    select id, cur_ver as version from mlaa.access_role
+    where org_id is null and class = '주인' and archived_at is null
+    order by id limit 1
+  </select>
+
+  <insert id="insertOrganization">
+    insert into mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver, signup_addr_hash)
+    values (#{id}, #{name}, '고객 조직', #{ownerId}, 'Asia/Seoul', 1, 1, #{addressHash})
+  </insert>
+
+  <insert id="insertPolicy">
+    insert into mlaa.org_policy_version (org_id, ver, selfapprove, session_ttl, idle_ttl, groupview, conn_kinds)
+    values (#{organizationId}, 1, true, interval '12 hours', interval '30 minutes', false, '{}'::jsonb)
+  </insert>
+
+  <insert id="insertConfirmPolicies">
+    insert into mlaa.approval_confirm_policy (org_id, ver, type, method)
+    select #{organizationId}, 1, t, '패스키(같은 패스키 재확인)'
+    from unnest(array['승인본 변경', '요구 승인', '역할 할당·역할 변경', '정책 바꾸기', '에이전트 연결 만들기']) as t
+  </insert>
+
+  <insert id="insertOwnerAccount">
+    insert into mlaa.account (id, org_id, kind, ver) values (#{id}, #{organizationId}, '소유자', 1)
+  </insert>
+
+  <insert id="insertMember">
+    insert into mlaa.member (id, org_id, email, name, ver, email_verified_at, email_verified_hash)
+    values (#{id}, #{organizationId}, #{email}, #{name}, 1, #{verifiedAt}, #{verifiedHash})
+  </insert>
+
+  <insert id="insertLink">
+    insert into mlaa.account_link (id, org_id, acc_id, mem_id, start)
+    values (#{id}, #{organizationId}, #{accountId}, #{memberId}, clock_timestamp())
+  </insert>
+
+  <insert id="insertOwnerGrant">
+    insert into mlaa.role_grant
+      (id, subject_id, role_id, role_ver, scope_kind, org_id, basis_kind, at, same_person, role_class, subject_kind)
+    values
+      (#{id}, #{accountId}, #{roleId}, #{roleVersion}, '조직', #{organizationId}, '가입', clock_timestamp(), false, '주인', '소유자')
+  </insert>
+
+  <insert id="insertConsent">
+    insert into mlaa.consent_record (mem_id, item, recorded_at, org_id, ldv_kind, ldv_ver, basis, choice)
+    values (#{memberId}, #{item}, clock_timestamp(), #{organizationId}, #{legalKind}, #{legalVersion}, #{basis}, #{choice})
+  </insert>
+
+  <insert id="insertRegistrationCode">
+    insert into mlaa.activation_code (id, org_id, hash, link_id, expire, mem_id, origin)
+    values (#{id}, #{organizationId}, #{hash}, #{linkId}, #{expiresAt}, #{memberId}, '가입')
+  </insert>
+
+  <insert id="insertRecoveryCode">
+    insert into mlaa.recovery_code (id, org_id, link_id, hash, issued_at)
+    values (#{id}, #{organizationId}, #{linkId}, #{hash}, clock_timestamp())
+  </insert>
+
+</mapper>

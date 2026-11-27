@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.audit.mapper.AuditLogMapper">
+
+  <insert id="insert">
+    insert into mlaa.audit_log (id, org_id, acc_id, action_id, target_id, origin, at, decision, src_ver)
+    values (#{id}, #{organizationId}, #{accountId}, #{actionId}, #{targetId}, '웹', clock_timestamp(), #{decision}, 1)
+  </insert>
+
+</mapper>

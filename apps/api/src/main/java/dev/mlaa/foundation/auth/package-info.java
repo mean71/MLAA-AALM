@@ -3,5 +3,11 @@
 @org.springframework.modulith.ApplicationModule(
     id = "auth",
     displayName = "로그인·세션·확인 수단·에이전트 연결",
-    allowedDependencies = {"audit :: api", "records :: api", "group :: api", "account :: api"})
+    allowedDependencies = {
+      "audit :: api",
+      "records :: api",
+      "group :: api",
+      "account :: api",
+      "global :: common"
+    })
 package dev.mlaa.foundation.auth;

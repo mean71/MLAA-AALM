@@ -15,6 +15,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionItem;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
+import dev.mlaa.foundation.records.spi.FieldReferences;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
@@ -55,6 +56,7 @@ public class RecordService implements RecordAccess {
 
   private final RecordMapper mapper;
   private final KindRegistry kinds;
+  private final FieldReferences references;
   private final PermissionPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
@@ -64,12 +66,14 @@ public class RecordService implements RecordAccess {
   RecordService(
       RecordMapper mapper,
       KindRegistry kinds,
+      FieldReferences references,
       PermissionPort permissions,
       AuditLog audit,
       DbScope scope,
       Clock clock) {
     this.mapper = mapper;
     this.kinds = kinds;
+    this.references = references;
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
@@ -196,6 +200,15 @@ public class RecordService implements RecordAccess {
         current.accountId(),
         json.writeValueAsString(values.scalars()),
         changeRequestId);
+    // 칸이 다른 기록을 가리키면 그것도 추적 링크다 — 같은 트랜잭션에서 맞춘다
+    List<FieldReferences.Reference> refs = new ArrayList<>();
+    for (KindDefinition.Field field : definition.fields()) {
+      String linkKind = field.linkKind();
+      if (linkKind != null && values.scalars().get(field.key()) instanceof String id) {
+        refs.add(new FieldReferences.Reference(field.key(), UUID.fromString(id), linkKind));
+      }
+    }
+    references.sync(current.organizationId(), recordId, version, refs);
     List<Map<String, Object>> lines = values.lines().getOrDefault(LINES, List.of());
     List<LineKey> keys = new ArrayList<>();
     if (lines.isEmpty()) {

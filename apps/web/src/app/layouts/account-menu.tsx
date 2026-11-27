@@ -89,7 +89,9 @@ export function AccountMenu({ me }: { me: Me | null }) {
                 <Avatar name={name} />
                 <span className="min-w-0">
                   <b className="block truncate text-lg text-text-strong">{name}</b>
-                  {kind ? <span className="block text-sm text-text-subtle">{t(kind)}</span> : null}
+                  <span className="block text-sm text-text-subtle">
+                    {[me?.org_name, kind ? t(kind) : null].filter(Boolean).join(' · ')}
+                  </span>
                 </span>
               </>
             )}

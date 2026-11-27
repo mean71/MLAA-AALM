@@ -1,0 +1,125 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+// 진짜 서버로 도는 첫 줄 — 가입 문 → 인증번호 → 가입 → 패스키 등록 → 복구 코드 → 로그인 → 내 계정 → 로그아웃.
+// 패스키는 브라우저의 가상 인증기(소프트웨어)로 한다. 인증번호는 서버가 메일을 보내지 않고 로그에 찍으므로
+// 서버 로그 파일(MLAA_E2E_SERVER_LOG)에서 읽는다.
+
+const SERVER_LOG = process.env.MLAA_E2E_SERVER_LOG;
+const SHOTS = process.env.MLAA_E2E_SHOTS;
+
+async function shot(page: Page, name: string) {
+  if (SHOTS) {
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+  }
+}
+
+/** 서버 로그에서 그 주소로 간 마지막 메일의 인증번호를 읽는다 */
+async function codeFor(email: string): Promise<string> {
+  if (!SERVER_LOG) {
+    throw new Error('MLAA_E2E_SERVER_LOG(서버 로그 파일)를 주어야 인증번호를 읽는다');
+  }
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const line = readFileSync(SERVER_LOG, 'utf8')
+      .split('\n')
+      .filter((text) => text.includes('메일(보내지 않음)') && text.includes(email))
+      .at(-1);
+    const code = line?.slice(line.indexOf('본문=')).match(/\d{6,}/)?.[0];
+    if (code) {
+      return code;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`서버 로그에 ${email}의 인증번호가 없다`);
+}
+
+test('가입해 패스키를 등록하고 로그인한 뒤 로그아웃한다', async ({ page, context }) => {
+  // 가상 인증기 — 기기가 계정을 찾아 주는 패스키, 사용자 확인됨
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+
+  const stamp = Date.now();
+  const email = `e2e-${stamp}@example.com`;
+  const name = `시험 ${String(stamp).slice(-6)}`;
+  const failed: string[] = [];
+  page.on('response', (response) => {
+    if (response.url().includes('/api/') && response.status() >= 400) {
+      failed.push(`${response.status()} ${response.request().method()} ${response.url()}`);
+    }
+  });
+
+  // ① 가입 양식
+  await page.goto('/signup');
+  await expect(page.getByRole('heading', { name: '가입', exact: true })).toBeVisible();
+  await expect(page.getByLabel('이메일')).toBeVisible();
+  await shot(page, '진짜-01-가입-양식');
+  await page.getByLabel('이메일').fill(email);
+  await page.getByRole('button', { name: '번호 받기' }).click();
+  await expect(page.getByText('번호를 보냈습니다')).toBeVisible();
+  await page.getByLabel('인증번호').fill(await codeFor(email));
+  await page.getByRole('button', { name: '번호 확인' }).click();
+  await expect(page.getByText('확인됨')).toBeVisible();
+  await page.getByLabel('조직 이름').fill(`시험 조직 ${String(stamp).slice(-6)}`);
+  await page.getByLabel('내 표시 이름').fill(name);
+  await page.getByLabel('이용약관에 동의합니다').check();
+  await page.getByLabel('만 14세 이상입니다').check();
+  await shot(page, '진짜-02-가입-확인됨');
+  await page.getByRole('button', { name: '가입', exact: true }).click();
+
+  // ② 소유자 계정 패스키
+  await expect(page.getByRole('heading', { name: '소유자 계정 패스키 등록' })).toBeVisible();
+  await shot(page, '진짜-03-패스키-등록');
+  await page.getByRole('button', { name: '소유자 계정 패스키 등록' }).click();
+
+  // ③ 복구 코드
+  await expect(page.getByRole('heading', { name: '복구 코드 보관' })).toBeVisible();
+  await shot(page, '진짜-04-복구-코드');
+  await page.getByLabel('복구 코드를 보관했습니다').check();
+  await page.getByRole('button', { name: '다음' }).click();
+
+  // 로그인
+  await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
+  await shot(page, '진짜-05-로그인');
+  await page.getByRole('button', { name: '패스키로 로그인' }).click();
+
+  // 로그인 뒤 — 상단 바에 내 계정
+  const account = page.getByRole('button', { name: '내 계정 메뉴' });
+  await expect(account).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await account.click();
+  await expect(page.getByText(name).first()).toBeVisible();
+  await expect(page.getByText(/시험 조직 \d+ · 소유자 계정/)).toBeVisible();
+  await shot(page, '진짜-06-로그인-뒤-내-계정-메뉴');
+
+  // 새로 고쳐도 로그인이 남는다(세션 쿠키)
+  await page.reload();
+  await expect(page.getByRole('button', { name: '내 계정 메뉴' })).toBeVisible();
+
+  // 로그아웃
+  await page.getByRole('button', { name: '내 계정 메뉴' }).click();
+  await page.getByRole('button', { name: '로그아웃' }).click();
+  await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
+  // 로그아웃 뒤 보호 화면은 로그인으로 돌려보낸다
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
+  await shot(page, '진짜-07-로그아웃-뒤');
+
+  // 화면과 서버가 어긋난 곳을 찾기 위해 실패한 API 응답을 적는다(아직 없는 연산의 404 · 로그인 전의 401은 빼고)
+  const unexpected = failed.filter(
+    (line) => !/ 401 GET .*\/api\/v1\/me$/.test(` ${line}`) && !/\/api\/v1\/projects/.test(line),
+  );
+  console.log(`실패한 API 응답(전부): ${JSON.stringify(failed, null, 1)}`);
+  expect(unexpected).toEqual([]);
+});

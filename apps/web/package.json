@@ -16,6 +16,7 @@
     "depcheck": "depcruise src --config .dependency-cruiser.json",
     "pretest": "pnpm gen:tokens",
     "test": "vitest run",
+    "e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "pnpm format:check && pnpm lint && pnpm depcheck && pnpm test && pnpm build && pnpm check:no-stub"
@@ -32,6 +33,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@hey-api/openapi-ts": "0.99.0",
+    "@playwright/test": "1.65.1",
     "@react-router/dev": "8.5.3",
     "@react-router/node": "8.5.3",
     "@tailwindcss/vite": "4.3.5",

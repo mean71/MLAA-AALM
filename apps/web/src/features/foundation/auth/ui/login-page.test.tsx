@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { client } from '../../../../shared/api/client';
 import { getMeQueryKey } from '../../../../shared/api/generated/@tanstack/react-query.gen';
 import { createQueryClient } from '../../../../shared/api/query-client';
+import { useSession } from '../model/session';
 import { LoginPage } from './login-page';
 
 const originalAdapter = client.defaults.adapter;
@@ -173,4 +174,44 @@ test('속도 제한에 걸리면 다시 시도할 수 있는 때를 알린다', 
   screen.getByRole('button', { name: '패스키로 로그인' }).click();
 
   expect(await screen.findByRole('alert')).toHaveTextContent('45초 뒤에 다시 시도해 주세요');
+});
+
+test('로그인하면 세션을 보고 있던 바깥 틀이 새 계정을 받는다 — 로그인 화면에 머물지 않는다', async () => {
+  // 로그인 전: 내 계정 조회는 401
+  let signedIn = false;
+  const inner = client.defaults.adapter as AxiosAdapter;
+  client.defaults.adapter = (config) => {
+    if (config.url === '/api/v1/me' && !signedIn) {
+      return Promise.reject(
+        new AxiosError('실패', 'ERR_BAD_REQUEST', config, null, {
+          status: 401,
+          statusText: '',
+          data: {},
+          headers: new AxiosHeaders(),
+          config,
+        }),
+      );
+    }
+    if (config.url === '/api/v1/auth/sessions') {
+      signedIn = true;
+    }
+    return inner(config);
+  };
+  stubPasskey(() => Promise.resolve(assertion));
+
+  /** 배치 틀처럼 세션을 보고 있다가, 로그인되면 안쪽 화면 대신 다른 것을 그린다 */
+  function Frame() {
+    const session = useSession();
+    return session.status === 'signed-in' ? <p>로그인 뒤 화면</p> : <LoginPage />;
+  }
+  const Stub = createRoutesStub([{ path: '/login', Component: Frame }]);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <Stub initialEntries={['/login']} />
+    </QueryClientProvider>,
+  );
+
+  (await screen.findByRole('button', { name: '패스키로 로그인' })).click();
+
+  expect(await screen.findByText('로그인 뒤 화면')).toBeInTheDocument();
 });

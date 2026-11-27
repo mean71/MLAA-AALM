@@ -16,6 +16,8 @@ const ME = {
   kind: '소유자',
   member_name: '정하람',
   email: 'haram@example.com',
+  org_id: '019ac0de-0000-7000-8000-0000000000aa',
+  org_name: '하람 공방',
 } as const;
 
 const originalAdapter = client.defaults.adapter;
@@ -174,7 +176,9 @@ test('내 계정 메뉴는 지금 쓰는 계정을 보이고, 로그아웃하면
   const opener = screen.getByRole('button', { name: '내 계정 메뉴' });
   expect(opener).toHaveAttribute('aria-expanded', 'false');
   opener.click();
-  expect(await screen.findByText('소유자 계정')).toBeInTheDocument();
+  expect(await screen.findByText('하람 공방 · 소유자 계정')).toBeInTheDocument();
+  // 왼쪽 위는 조직 이름이다
+  expect(screen.getByRole('link', { name: /하람 공방/ })).toHaveAttribute('href', '/');
 
   screen.getByRole('button', { name: '로그아웃' }).click();
 

@@ -1,0 +1,125 @@
+import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+// 흐름 시험의 도우미 — 진짜 서버(8080)와 화면 개발 서버(5173)에 붙는다.
+// 서버는 메일을 보내지 않고 로그에 찍으므로, 인증번호와 활성화 링크는 서버 로그 파일(MLAA_E2E_SERVER_LOG)에서 읽는다.
+
+const SERVER_LOG = process.env.MLAA_E2E_SERVER_LOG;
+const SHOTS = process.env.MLAA_E2E_SHOTS;
+
+export async function shot(page: Page, name: string) {
+  if (SHOTS) {
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+  }
+}
+
+/** 가상 인증기 — 기기가 계정을 찾아 주는 패스키, 사용자 확인됨. 창(브라우저 맥락)마다 따로 가진다 */
+export async function addVirtualAuthenticator(context: BrowserContext, page: Page) {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+}
+
+/** 서버 로그에서 그 주소로 간 메일의 본문들(보낸 차례대로) */
+function mailBodies(email: string): string[] {
+  if (!SERVER_LOG) {
+    throw new Error('MLAA_E2E_SERVER_LOG(서버 로그 파일)를 주어야 메일을 읽는다');
+  }
+  return readFileSync(SERVER_LOG, 'utf8')
+    .split('\n')
+    .filter((text) => text.includes('메일(보내지 않음)') && text.includes(email))
+    .map((line) => line.slice(line.indexOf('본문=')));
+}
+
+/** 그 주소로 간 메일 가운데 조건에 맞는 마지막 것에서 값을 꺼낸다 — 올 때까지 잠깐 기다린다 */
+async function fromMail(
+  email: string,
+  pick: (body: string) => string | undefined,
+): Promise<string> {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const found = mailBodies(email)
+      .map(pick)
+      .filter((value): value is string => Boolean(value))
+      .at(-1);
+    if (found) {
+      return found;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(
+    `서버 로그에 ${email}로 간 메일에서 값을 찾지 못했다: ${mailBodies(email).join(' / ')}`,
+  );
+}
+
+/** 마지막 인증번호(여섯 자리 넘는 수). 이미 쓴 번호를 다시 읽지 않게 건너뛸 개수를 준다 */
+export function codeFor(email: string, skip = 0): Promise<string> {
+  return fromMail(email, (body) => {
+    const codes = mailBodies(email)
+      .map((text) => text.match(/(?<![\w#/-])\d{6,8}(?![\w-])/)?.[0])
+      .filter(Boolean);
+    return codes.length > skip && body.includes(codes.at(-1)!) ? codes.at(-1) : undefined;
+  });
+}
+
+/** 활성화 링크의 # 뒤 코드 */
+export function activationCodeFor(email: string): Promise<string> {
+  return fromMail(email, (body) => body.match(/activate#([^\s"\\]+)/)?.[1]);
+}
+
+export interface Owner {
+  email: string;
+  name: string;
+  organization: string;
+}
+
+/** 가입해 소유자 계정의 패스키를 등록하고 로그인까지 한다 — 끝나면 로그인 뒤 첫 화면이다 */
+export async function signupOwnerAndLogin(page: Page, tag: string): Promise<Owner> {
+  const owner: Owner = {
+    email: `owner-${tag}@example.com`,
+    name: `주인 ${tag.slice(-6)}`,
+    organization: `시험 조직 ${tag.slice(-6)}`,
+  };
+  await page.goto('/signup');
+  await page.getByLabel('이메일').fill(owner.email);
+  await page.getByRole('button', { name: '번호 받기' }).click();
+  await expect(page.getByText('번호를 보냈습니다')).toBeVisible();
+  await page.getByLabel('인증번호').fill(await codeFor(owner.email));
+  await page.getByRole('button', { name: '번호 확인' }).click();
+  await expect(page.getByText('확인됨')).toBeVisible();
+  await page.getByLabel('조직 이름').fill(owner.organization);
+  await page.getByLabel('내 표시 이름').fill(owner.name);
+  await page.getByLabel('이용약관에 동의합니다').check();
+  await page.getByLabel('만 14세 이상입니다').check();
+  await page.getByRole('button', { name: '가입', exact: true }).click();
+  await page.getByRole('button', { name: '소유자 계정 패스키 등록' }).click();
+  await page.getByLabel('복구 코드를 보관했습니다').check();
+  await page.getByRole('button', { name: '다음' }).click();
+  await page.getByRole('button', { name: '패스키로 로그인' }).click();
+  await expect(page.getByRole('button', { name: '내 계정 메뉴' })).toBeVisible();
+  return owner;
+}
+
+/** 그 화면에서 실패한 API 응답을 모은다 — 화면과 서버가 어긋난 곳을 찾으려고 */
+export function collectFailures(page: Page): string[] {
+  const failed: string[] = [];
+  page.on('response', async (response) => {
+    if (response.url().includes('/api/') && response.status() >= 400) {
+      const body = await response.text().catch(() => '');
+      failed.push(
+        `${response.status()} ${response.request().method()} ${new URL(response.url()).pathname} ${body.slice(0, 300)}`,
+      );
+    }
+  });
+  return failed;
+}

@@ -20,7 +20,7 @@ function MenuLink({
   return (
     <NavLink
       to={fillPath(item.to, params)}
-      end
+      end={item.to === '/'}
       onClick={onNavigate}
       title={rail ? label : undefined}
       aria-label={rail ? label : undefined}

@@ -29,19 +29,31 @@ export interface NavTree {
 /** 프로젝트를 열지 않은 화면의 메뉴 */
 export const APP_NAV: NavTree = {
   top: { id: 'PG-HOME-01', label: 'nav.dashboard', icon: 'dashboard', to: '/' },
-  groups: [],
+  groups: [
+    {
+      label: 'nav.group.org',
+      items: [{ id: 'PG-ORG-01', label: 'nav.orgUsers', icon: 'users', to: '/org/users' }],
+    },
+  ],
   bottom: null,
 };
 
 /** 프로젝트를 연 동안의 메뉴 */
 export const PROJECT_NAV: NavTree = {
-  top: {
-    id: 'PG-PRJ-01',
-    label: 'nav.projectDashboard',
-    icon: 'dashboard',
-    to: '/projects/:projectId',
-  },
-  groups: [],
+  top: { id: 'PG-HOME-01', label: 'nav.dashboard', icon: 'dashboard', to: '/' },
+  groups: [
+    {
+      label: 'nav.group.plan',
+      items: [
+        {
+          id: 'PG-REQ-01',
+          label: 'nav.requirements',
+          icon: 'document',
+          to: '/projects/:projectId/requirements',
+        },
+      ],
+    },
+  ],
   bottom: null,
 };
 
@@ -58,8 +70,9 @@ export function fillPath(
 
 /** 빵부스러기의 단 이름 — 라우트 ID → 화면 이름 */
 const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
-  'PG-HOME-01': 'page.dashboard.title',
-  'PG-PRJ-01': 'page.projectDashboard.title',
+  'PG-HOME-01': 'page.projects.title',
+  'PG-ORG-01': 'page.orgUsers.title',
+  'PG-REQ-01': 'page.requirements.title',
 };
 
 export interface Crumb {

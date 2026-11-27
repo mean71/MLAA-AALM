@@ -7,15 +7,21 @@ export default [
   layout('app/layouts/auth-layout.tsx', [
     route('login', 'pages/foundation/auth/pg-auth-01.route.tsx', { id: 'PG-AUTH-01' }),
     route('signup', 'pages/foundation/auth/pg-auth-02.route.tsx', { id: 'PG-AUTH-02' }),
+    route('activate', 'pages/foundation/auth/pg-auth-03.route.tsx', { id: 'PG-AUTH-03' }),
   ]),
   // 로그인 뒤 — 상단 바
   layout('app/layouts/app-shell.tsx', [
     index('pages/overview/pg-home-01.route.tsx', { id: 'PG-HOME-01' }),
+    route('org/users', 'pages/foundation/org/pg-org-01.route.tsx', { id: 'PG-ORG-01' }),
   ]),
   // 프로젝트 — 상단 바 + 왼쪽 메뉴
   layout('app/layouts/project-shell.tsx', [
     route('projects/:projectId', 'app/layouts/project-scope.tsx', { id: 'PG-COM-10--scope' }, [
       index('pages/overview/pg-prj-01.route.tsx', { id: 'PG-PRJ-01' }),
+      route('requirements', 'pages/requirements/pg-req-01.route.tsx', { id: 'PG-REQ-01' }),
+      route('requirements/:requirementId', 'pages/requirements/pg-req-03.route.tsx', {
+        id: 'PG-REQ-03',
+      }),
     ]),
   ]),
   // 없음 · 권한 없음 — 맞는 화면이 없는 모든 주소

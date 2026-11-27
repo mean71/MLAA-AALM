@@ -145,11 +145,191 @@ export type Problem = {
      */
     code?: string;
     /**
-     * 422일 때 칸별 오류(추천 — 구현 준비 PLAN-2 E절의 빈 곳)
+     * 422일 때 칸별 오류(추천 — E절의 빈 곳)
      */
     errors?: Array<{
         field?: string;
         code?: string;
+        message?: string;
+    }>;
+};
+
+export type FieldPath = unknown & {
+    /**
+     * 속성 이름(데이터 항목의 키)
+     */
+    field?: string;
+    /**
+     * 줄의 칸이면 그 배열 이름
+     */
+    array?: string;
+    /**
+     * 줄의 칸이면 줄 ID — 줄 ID가 없는 배열은 비우고 배열 전체를 한 칸으로 바꾼다
+     */
+    line_id?: number;
+    /**
+     * 새 줄을 더할 때 — line_id 대신 붙이는 임시 열쇠(응답의 line_keys로 짝짓는다)
+     */
+    client_line_key?: string;
+};
+
+/**
+ * 새 줄의 짝짓기 — 요청의 client_line_key → 서버가 매긴 줄 ID. 기록 만들기 · 고치기의 응답에도 같은 모양으로 싣는다
+ */
+export type LineKeyMap = Array<{
+    /**
+     * 배열 이름(예: aci_lines)
+     */
+    array: string;
+    client_line_key: string;
+    line_id: number;
+}>;
+
+/**
+ * 문서 보기 — 양식 하나를 지금 기록에서 그린 것. 저장하지 않는다(발행해야 확정본이 된다)
+ */
+export type DocumentView = {
+    /**
+     * 양식(경로의 값 그대로)
+     */
+    form: string;
+    form_name: string;
+    project_name: string;
+    /**
+     * 조회 시각
+     */
+    generated_at: string;
+    /**
+     * 어느 칸의 어느 원천이든 초안 · 미승인 버전이 하나라도 들었는가 — 참이면 머리에 「검토본 — 확정 아님」
+     */
+    review_copy: boolean;
+    /**
+     * 적용한 거르기(목록 화면에서 고른 것 그대로)
+     */
+    filters?: {
+        [key: string]: string;
+    };
+    /**
+     * 머리의 셈(양식마다 — 예: 검증 방법별 수용 기준 수, 추적표의 공백 수). 이름 → 수
+     */
+    summary?: {
+        [key: string]: number;
+    };
+    sections: Array<{
+        id: string;
+        title: string;
+        /**
+         * 절의 깊이
+         */
+        level?: number;
+        kind: '글' | '표' | '그림';
+        /**
+         * 글 절의 본문
+         */
+        text?: string;
+        /**
+         * 글 절의 원천(여럿일 수 있다)
+         */
+        text_sources?: Array<{
+            record_id: string;
+            /**
+             * 기록 종류
+             */
+            kind: string;
+            /**
+             * 기록 번호
+             */
+            no: string;
+            version: number;
+            /**
+             * 그 버전이 승인본인가 — 아니면 문서 머리에 「검토본 — 확정 아님」
+             */
+            approved?: boolean;
+            path?: FieldPath;
+        }>;
+        /**
+         * 표 절의 열
+         */
+        columns?: Array<{
+            key: string;
+            title: string;
+        }>;
+        /**
+         * 표 절의 줄
+         */
+        rows?: Array<{
+            /**
+             * 열 key → 값(글)
+             */
+            cells: {
+                [key: string]: string;
+            };
+            /**
+             * 열 key → 원천 배열(하나여도 길이 1). 여러 기록이 모이는 칸(추적표의 시험 케이스 칸 등)은 cells의 글에 적힌 차례가 이 배열의 차례다
+             */
+            sources?: {
+                [key: string]: Array<{
+                    record_id: string;
+                    /**
+                     * 기록 종류
+                     */
+                    kind: string;
+                    /**
+                     * 기록 번호
+                     */
+                    no: string;
+                    version: number;
+                    /**
+                     * 그 버전이 승인본인가 — 아니면 문서 머리에 「검토본 — 확정 아님」
+                     */
+                    approved?: boolean;
+                    path?: FieldPath;
+                }>;
+            };
+            /**
+             * 열 key → 값이 없는 이유
+             */
+            empty_reasons?: {
+                [key: string]: '미정' | '미연결' | '해당 없음(검토함)';
+            };
+        }>;
+        /**
+         * 표 절의 줄이 더 있으면 다음 쪽 열쇠 — 같은 연산에 section과 cursor로 다시 부른다(없으면 끝)
+         */
+        next_cursor?: string;
+        /**
+         * 그림 절 — 그때 저장한 배치의 그림 파일
+         */
+        file_id?: string;
+        /**
+         * 이 문서를 「해당 없음(검토함)」으로 정했으면 그 이유
+         */
+        not_applicable_reason?: string;
+    }>;
+    /**
+     * 발행 전 필수 데이터 검사 — 비어 있는 필수 칸
+     */
+    publish_checks?: Array<{
+        /**
+         * 칸의 원천 — 어느 기록의 어느 버전 어느 칸
+         */
+        source?: {
+            record_id: string;
+            /**
+             * 기록 종류
+             */
+            kind: string;
+            /**
+             * 기록 번호
+             */
+            no: string;
+            version: number;
+            /**
+             * 그 버전이 승인본인가 — 아니면 문서 머리에 「검토본 — 확정 아님」
+             */
+            approved?: boolean;
+            path?: FieldPath;
+        };
         message?: string;
     }>;
 };
@@ -1304,36 +1484,6 @@ export type FieldValuesCap = {
  * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
  */
 export type FieldValues2a = FieldValuesReq | FieldValuesRg | FieldValuesDgm | FieldValuesMig | FieldValuesMrun | FieldValuesCht | FieldValuesGoal | FieldValuesKpi | FieldValuesStk | FieldValuesPer | FieldValuesOreq | FieldValuesBpf | FieldValuesBpa | FieldValuesIss | FieldValuesImpv | FieldValuesUcs | FieldValuesMpol | FieldValuesIntr | FieldValuesTbl | FieldValuesCol | FieldValuesTrl | FieldValuesIdx | FieldValuesTcn | FieldValuesCap;
-
-/**
- * 새 줄의 짝짓기 — 요청의 client_line_key → 서버가 매긴 줄 ID. 기록 만들기 · 고치기의 응답에도 같은 모양으로 싣는다
- */
-export type LineKeyMap = Array<{
-    /**
-     * 배열 이름(예: aci_lines)
-     */
-    array: string;
-    client_line_key: string;
-    line_id: number;
-}>;
-
-/**
- * 칸 하나를 가리키는 구조 — 변경 요청의 바뀌는 칸 · 버전 비교의 달라진 것 · 추적 링크의 출발 칸이 같은 모양을 쓴다. 속성 이름에 점이 들어 있어 글 한 줄로 잇지 않는다. 글로 적어야 하는 곳(추적 링크의 출발 칸 등)은 「배열 이름#줄 ID#속성」으로 적는다 — #은 속성 이름에 쓰지 않는 글자다
- */
-export type FieldPath = {
-    /**
-     * 속성 이름(데이터 항목의 키)
-     */
-    field: string;
-    /**
-     * 줄의 칸이면 그 배열 이름
-     */
-    array?: string;
-    /**
-     * 줄의 칸이면 줄 ID — 줄 ID가 없는 배열은 비우고 배열 전체를 한 칸으로 바꾼다
-     */
-    line_id?: number;
-};
 
 /**
  * API 밖 쓰기 조사 결론의 지금 값(가장 큰 변경 번호)
@@ -3064,6 +3214,14 @@ export type GetMeResponses = {
          * 프로젝트 이름
          */
         project_name?: string;
+        /**
+         * 지금 계정의 조직
+         */
+        org_id?: string;
+        /**
+         * 조직 이름 — 조직 표지 글자는 화면이 이 이름에서 만든다(따로 저장하는 값이 없다). 이름을 바꾸면 다음 읽기부터 바뀐다
+         */
+        org_name?: string;
     };
 };
 
@@ -6425,11 +6583,15 @@ export type GetProjectsProjectIdRecordsResponse = GetProjectsProjectIdRecordsRes
 export type PostProjectsProjectIdRecordsData = {
     body: {
         /**
+         * 새 기록의 ID — 클라이언트가 UUIDv7로 정해 보낼 수 있다(비우면 서버가 매긴다). 서버는 꼴(UUIDv7)과 겹침만 검사한다: 시각 부분이 서버 시각에서 하루 넘게 벗어나면 422, 겹치면 409(다른 조직의 ID와 겹쳐도 같은 409이고 본문은 「이 ID는 쓸 수 없음」만)
+         */
+        id?: string;
+        /**
          * 기록 종류
          */
         kind: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
         /**
-         * 종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: 검증 방법 · 검토한 대안 · 결과 · 결정 담당 · 결정 상태 · 결정일 · 등급 판단 이유 · 릴리스 배정 이유 · 마감 · 맥락 · 묶음 안 순서 · 수용 기준 항목 ID · 수용 기준 항목 본문 · 시작 예정 · 요구 ID 하위 번호 · 요구 분류 · 요구 상태 · 요구 항목 구분 · 요구사항 문서 번호 · 요구사항 문서 상태 · 요구의 묶음 · 적용 분야 · 조항 번호 · 조항 본문 · 줄 MoSCoW 우선순위 · 줄 릴리스 · 추정 크기 · 형제 안 순서
+         * 종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: 검증 방법 · 검토한 대안 · 결과 · 결정 담당 · 결정 상태 · 결정일 · 등급 판단 이유 · 릴리스 배정 이유 · 마감 · 맥락 · 묶음 안 순서 · 수용 기준 항목 ID · 수용 기준 항목 본문 · 시작 예정 · 요구 ID 하위 번호 · 요구 분류 · 요구 상태 · 요구 항목 구분 · 요구사항 문서 번호 · 요구사항 문서 상태 · 요구의 묶음 · 적용 분야 · 조항 번호 · 조항 본문 · 줄 MoSCoW 우선순위 · 줄 릴리스 · 추정 크기 · 형제 안 순서 딸린 줄은 배열로 보낸다 — 있던 줄은 line_id를 그대로, 새 줄은 line_id를 비우고 client_line_key를 붙인다(응답의 line_keys가 임시 열쇠 → 매긴 줄 ID). 그 기록에 없던 line_id · 한 요청 안에서 겹친 line_id는 422
          */
         field_values?: {
             [key: string]: unknown;
@@ -6520,6 +6682,7 @@ export type PostProjectsProjectIdRecordsResponses = {
     201: {
         id?: string;
         version?: number;
+        line_keys?: LineKeyMap;
     };
 };
 
@@ -6755,7 +6918,7 @@ export type GetRecordsRecordIdResponse = GetRecordsRecordIdResponses[keyof GetRe
 export type PutRecordsRecordIdData = {
     body: {
         /**
-         * 종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: 검증 방법 · 검토한 대안 · 결과 · 결정 담당 · 결정 상태 · 결정일 · 등급 판단 이유 · 릴리스 배정 이유 · 마감 · 맥락 · 묶음 안 순서 · 수용 기준 항목 ID · 수용 기준 항목 본문 · 시작 예정 · 요구 ID 하위 번호 · 요구 분류 · 요구 상태 · 요구 항목 구분 · 요구사항 문서 번호 · 요구사항 문서 상태 · 요구의 묶음 · 적용 분야 · 조항 번호 · 조항 본문 · 줄 MoSCoW 우선순위 · 줄 릴리스 · 추정 크기 · 형제 안 순서
+         * 종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: 검증 방법 · 검토한 대안 · 결과 · 결정 담당 · 결정 상태 · 결정일 · 등급 판단 이유 · 릴리스 배정 이유 · 마감 · 맥락 · 묶음 안 순서 · 수용 기준 항목 ID · 수용 기준 항목 본문 · 시작 예정 · 요구 ID 하위 번호 · 요구 분류 · 요구 상태 · 요구 항목 구분 · 요구사항 문서 번호 · 요구사항 문서 상태 · 요구의 묶음 · 적용 분야 · 조항 번호 · 조항 본문 · 줄 MoSCoW 우선순위 · 줄 릴리스 · 추정 크기 · 형제 안 순서 딸린 줄은 배열로 보낸다 — 있던 줄은 line_id를 그대로, 새 줄은 line_id를 비우고 client_line_key를 붙인다(응답의 line_keys가 임시 열쇠 → 매긴 줄 ID). 그 기록에 없던 line_id · 한 요청 안에서 겹친 line_id는 422
          */
         field_values?: {
             [key: string]: unknown;
@@ -6850,6 +7013,7 @@ export type PutRecordsRecordIdResponses = {
     200: {
         id?: string;
         version?: number;
+        line_keys?: LineKeyMap;
     };
 };
 
@@ -7011,6 +7175,21 @@ export type GetRecordsRecordIdVersionsCompareResponses = {
      * 성공
      */
     200: {
+        /**
+         * 달라진 것 — 칸 경로마다 한 줄. 줄은 line_id로 짝지어 더함 · 지움 · 고침 · 옮김을 낸다(줄 ID가 없는 배열은 차례로 짝짓는다)
+         */
+        changes?: Array<{
+            path?: FieldPath;
+            kind?: '더함' | '지움' | '고침' | '옮김';
+            /**
+             * 이전 값
+             */
+            old?: unknown;
+            /**
+             * 새 값
+             */
+            new?: unknown;
+        }>;
         /**
          * 종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: CHECK 식 · 구성원 기록 · 구성원 버전 · 구성의 테이블 버전 · 물리 데이터 타입 · 부모 쪽 컬럼 · 색인 컬럼 · 자식 쪽 컬럼 · 제약 종류 · 제약 컬럼 · 제약 컬럼 순서 · 지연 검사 · 컬럼 물리 이름 · 컬럼 짝 순서 · 테이블 구성 ID
          */
@@ -7548,33 +7727,33 @@ export type GetProjectsProjectIdChangeRequestsResponses = {
     200: {
         items?: Array<{
             /**
+             * 대상별 바뀌는 칸
+             */
+            targets?: Array<{
+                /**
+                 * 대상 기록
+                 */
+                target_id?: string;
+                /**
+                 * 제안의 본 버전
+                 */
+                seen_ver?: number;
+                changes?: Array<{
+                    path?: FieldPath;
+                    /**
+                     * 이전 값(계산 — 대상의 본 버전에서 읽음)
+                     */
+                    readonly old?: unknown;
+                    /**
+                     * 새 값
+                     */
+                    new_value?: unknown;
+                }>;
+            }>;
+            /**
              * 변경 요청 ID
              */
             id?: string;
-            /**
-             * 대상 기록
-             */
-            target_id?: string;
-            /**
-             * 제안의 본 버전
-             */
-            seen_ver?: number;
-            /**
-             * 대상의 변경 요청
-             */
-            cp_id?: string;
-            /**
-             * 바뀌는 칸
-             */
-            field?: string;
-            /**
-             * 이전 값 — 계산 값(저장 안 함)
-             */
-            readonly old?: string;
-            /**
-             * 새 값
-             */
-            new_value?: string;
             /**
              * 제안 상태 — 계산 값(저장 안 함)
              */
@@ -7645,29 +7824,25 @@ export type GetProjectsProjectIdChangeRequestsResponse = GetProjectsProjectIdCha
 export type PostProjectsProjectIdChangeRequestsData = {
     body: {
         /**
-         * 대상 기록
+         * 대상 기록 목록 — 대상마다 ID · 내가 본 버전 · 바뀌는 칸(같은 프로젝트, 기록 종류는 섞어도 된다)
          */
-        target_id: string;
-        /**
-         * 대상의 변경 요청
-         */
-        cp_id: string;
-        /**
-         * 칸의 대상 기록
-         */
-        change_request_field_target_id?: string;
-        /**
-         * 바뀌는 칸
-         */
-        field?: string;
-        /**
-         * 새 값
-         */
-        new_value?: string;
-        /**
-         * 제안의 본 버전
-         */
-        seen_ver: number;
+        targets: Array<{
+            /**
+             * 대상 기록
+             */
+            target_id: string;
+            /**
+             * 내가 본 버전 — 지금 버전과 다르면 409
+             */
+            seen_ver: number;
+            changes: Array<{
+                path: FieldPath;
+                /**
+                 * 새 값 — 그 칸의 형 그대로(글 · 수 · 예 아니오 · 배열 · 묶음). 줄 단위 경로({array, line_id} 또는 {array, client_line_key})면: 더하기는 줄 전체를 값으로, 빼기는 null. 한 대상 안에서 같은 경로를 두 번 쓰거나 줄을 빼면서 그 줄의 칸을 고치면 422
+                 */
+                new_value: unknown;
+            }>;
+        }>;
         /**
          * 제안의 지침 버전
          */
@@ -7783,33 +7958,29 @@ export type GetChangeRequestsChangeRequestIdResponses = {
      */
     200: {
         /**
-         * 대상 기록
+         * 대상별 바뀌는 칸
          */
-        target_id?: string;
-        /**
-         * 제안의 본 버전
-         */
-        seen_ver?: number;
-        /**
-         * 바뀌는 칸
-         */
-        field?: string;
-        /**
-         * 대상의 변경 요청
-         */
-        cp_id?: string;
-        /**
-         * 칸의 대상 기록
-         */
-        change_request_field_target_id?: string;
-        /**
-         * 이전 값 — 계산 값(저장 안 함)
-         */
-        readonly old?: string;
-        /**
-         * 새 값
-         */
-        new_value?: string;
+        targets?: Array<{
+            /**
+             * 대상 기록
+             */
+            target_id?: string;
+            /**
+             * 제안의 본 버전
+             */
+            seen_ver?: number;
+            changes?: Array<{
+                path?: FieldPath;
+                /**
+                 * 이전 값(계산 — 대상의 본 버전에서 읽음)
+                 */
+                readonly old?: unknown;
+                /**
+                 * 새 값
+                 */
+                new_value?: unknown;
+            }>;
+        }>;
         /**
          * 제안 상태 — 계산 값(저장 안 함)
          */
@@ -9180,9 +9351,21 @@ export type GetProjectsProjectIdDocumentsFormData = {
     body?: never;
     path: {
         project_id: string;
+        /**
+         * 양식 — 양식 목록의 값(예: 요구사항 정의서). 모르는 양식은 404
+         */
         form: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * 절 하나의 다음 쪽을 읽을 때 그 절의 id
+         */
+        section?: string;
+        /**
+         * 그 절의 next_cursor
+         */
+        cursor?: string;
+    };
     url: '/api/v1/projects/{project_id}/documents/{form}';
 };
 
@@ -9215,68 +9398,7 @@ export type GetProjectsProjectIdDocumentsFormResponses = {
     /**
      * 성공
      */
-    200: {
-        /**
-         * 프로젝트 이름
-         */
-        name?: string;
-        /**
-         * 고른 양식
-         */
-        form?: string;
-        /**
-         * 종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: 가진 계층 버전 · 검증 방법 · 상자 가로 위치 · 상자 세로 위치 · 해당 없음 이유
-         */
-        field_values?: {
-            [key: string]: unknown;
-        };
-        /**
-         * 기록 종류
-         */
-        record_kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
-        /**
-         * 버전 번호
-         */
-        version_file_ver?: number;
-        /**
-         * 기록 번호
-         */
-        no?: string;
-        /**
-         * 종류별 칸 값 묶음 — 기록 종류 정의로 검증
-         */
-        rv_field_values?: {
-            [key: string]: unknown;
-        };
-        /**
-         * 이어진 시험 케이스 수 — 계산 값(저장 안 함)
-         */
-        readonly case_count?: number;
-        /**
-         * 승인 대상 종류
-         */
-        target_kind?: '변경 요청' | '요구' | '역할 할당' | '권한 역할' | '조직 정책' | '에이전트 연결' | '기록(종류 무관)' | '기준선' | '가져오기 회차' | '역할 할당 회수' | '소유권 이전' | '정본 전환' | '주인 이메일 바꾸기' | '인증 수단 복구' | '소유자 계정 바꾸기' | '확인 수단 추가·삭제' | '복구 코드 다시 발급' | '가져오기 회차 되돌리기' | '복구 신고 기각' | '현행 구조 확인' | '탈퇴' | '권리 요청 처리' | '운영 제어' | '조직 정지' | '조직 정지 해제' | '조직 상한' | '조직 폐쇄' | '조직 폐쇄 요청' | '조직 폐쇄 취소' | '고지 게시' | '공개 승인' | '종료 기준 예외' | '테이블 구성';
-        /**
-         * 승인 대상 버전
-         */
-        target_ver?: number;
-        /**
-         * 기록 ID
-         */
-        record_id?: string;
-        /**
-         * 상대 기록의 그때 버전
-         */
-        to_ver?: number;
-        /**
-         * 승인본 여부 — 계산 값(저장 안 함)
-         */
-        readonly approved?: boolean;
-        /**
-         * 승인 대상 여부
-         */
-        approvable?: boolean;
-    };
+    200: DocumentView;
 };
 
 export type GetProjectsProjectIdDocumentsFormResponse = GetProjectsProjectIdDocumentsFormResponses[keyof GetProjectsProjectIdDocumentsFormResponses];
@@ -9602,6 +9724,191 @@ export type PostMePasskeysAuthenticatorIdRemoveResponses = {
 };
 
 export type PostMePasskeysAuthenticatorIdRemoveResponse = PostMePasskeysAuthenticatorIdRemoveResponses[keyof PostMePasskeysAuthenticatorIdRemoveResponses];
+
+export type PostProjectsProjectIdRecordsBatchData = {
+    body: {
+        /**
+         * 전부 아니면 없음: 한 건이라도 거부되면 아무것도 저장하지 않는다(ERD 편집) / 되는 것만: 건마다 결과를 낸다(여러 줄 한 번에)
+         */
+        mode: '전부 아니면 없음' | '되는 것만';
+        items: Array<{
+            /**
+             * 만들기 · 고치기는 field_values가 있어야 한다(없으면 422). 범위에서 빼기는 승인된 적이 있는 기록에(폐기 버전 — 지금 승인본이면 변경 요청으로), 휴지통으로는 승인된 적이 없는 기록에만 — 맞지 않으면 그 건은 422
+             */
+            op: '만들기' | '고치기' | '범위에서 빼기' | '휴지통으로';
+            /**
+             * 범위에서 빼기 · 휴지통으로의 이유(선택)
+             */
+            reason?: string;
+            /**
+             * 요청 안에서 이 건을 가리키는 열쇠 — 응답의 결과와 짝짓는 데만 쓴다(기록을 가리키는 데는 쓰지 않는다)
+             */
+            client_key: string;
+            /**
+             * 그 기록의 ID. 만들기면 클라이언트가 UUIDv7로 정해 보낼 수 있다(비우면 서버가 매긴다) — 서버는 꼴(UUIDv7)과 겹침만 검사한다 — 시각 부분이 서버 시각에서 하루 넘게 벗어나면 422, 겹치면 그 건은 409(다른 조직의 ID와 겹쳐도 같은 409이고 본문은 「이 ID는 쓸 수 없음」만 — 있는지 알려 주지 않는다). 새 기록끼리 서로 가리키면 기록 · 버전을 다 넣은 뒤 추적 링크를 넣는다. 같은 요청의 다른 건이 이 값으로 새 기록을 가리킨다(참조 칸의 형은 그대로 uuid). 서버는 가리킴이 풀리는 차례로 넣는다
+             */
+            record_id?: string;
+            /**
+             * 새로 만들 때의 기록 종류
+             */
+            kind?: string;
+            /**
+             * 고치기면 내가 본 버전 — 다르면 그 건은 409
+             */
+            base_version?: number;
+            title?: string;
+            /**
+             * 종류별 칸 값 묶음 — 기록 종류 정의로 검증
+             */
+            field_values?: {
+                [key: string]: unknown;
+            };
+        }>;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/records:batch';
+};
+
+export type PostProjectsProjectIdRecordsBatchErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostProjectsProjectIdRecordsBatchError = PostProjectsProjectIdRecordsBatchErrors[keyof PostProjectsProjectIdRecordsBatchErrors];
+
+export type PostProjectsProjectIdRecordsBatchResponses = {
+    /**
+     * 성공
+     */
+    201: {
+        results: Array<{
+            client_key: string;
+            record_id?: string;
+            version?: number;
+            /**
+             * 승인본을 고치거나 범위에서 빼는 건은 저장하지 않고 변경 요청으로 묶는다. 승인된 적이 없는 기록을 빼면 휴지통으로 옮긴다
+             */
+            status: '저장됨' | '변경 요청으로' | '휴지통으로' | '거부';
+            line_keys?: LineKeyMap;
+            problem?: Problem;
+        }>;
+        /**
+         * 승인본을 고치는 줄이 있었으면 그 줄들을 묶은 변경 요청 하나
+         */
+        change_request_id?: string;
+    };
+};
+
+export type PostProjectsProjectIdRecordsBatchResponse = PostProjectsProjectIdRecordsBatchResponses[keyof PostProjectsProjectIdRecordsBatchResponses];
+
+export type GetApiV1MePermissionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 프로젝트 범위 — 비우면 조직 범위. 볼 수 없는 프로젝트는 없는 프로젝트와 같이 404(있는지 알려 주지 않는다)
+         */
+        project_id?: string;
+    };
+    url: '/api/v1/me/permissions';
+};
+
+export type GetApiV1MePermissionsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetApiV1MePermissionsError = GetApiV1MePermissionsErrors[keyof GetApiV1MePermissionsErrors];
+
+export type GetApiV1MePermissionsResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        scope_kind: '조직' | '프로젝트';
+        /**
+         * 프로젝트 범위일 때
+         */
+        project_id?: string;
+        /**
+         * 조직 권한 버전 — 값이 바뀌면 다시 읽는다(역할 · 역할 할당 · 담당이 바뀔 때 오른다)
+         */
+        authz_version: number;
+        /**
+         * 이 범위에서 허용된 행위 ID(겹침 없음). 권한 판정과 같은 원천(끊지 않은 역할 할당 → 역할 버전의 행위)에서 요청 때 계산한다 — 따로 저장하지 않는다. 대상 기록의 상태 · 담당 · 직무 분리처럼 대상마다 달라지는 조건은 들어 있지 않다(그 판정은 연산을 부를 때 서버가 한다)
+         */
+        actions: Array<string>;
+        /**
+         * 기록 종류 → 그 종류의 쓰기 행위 ID(프로젝트의 기록 종류 규칙에서). 「만들기」 단추를 종류마다 켜고 끄는 데 쓴다
+         */
+        record_kind_actions?: {
+            [key: string]: string;
+        };
+    };
+};
+
+export type GetApiV1MePermissionsResponse = GetApiV1MePermissionsResponses[keyof GetApiV1MePermissionsResponses];
 
 export type GetProjectsProjectIdRequirementAreasData = {
     body?: never;
@@ -11577,120 +11884,6 @@ export type GetRecordsRecordIdMigrationGapsResponses = {
 };
 
 export type GetRecordsRecordIdMigrationGapsResponse = GetRecordsRecordIdMigrationGapsResponses[keyof GetRecordsRecordIdMigrationGapsResponses];
-
-export type PostProjectsProjectIdRecordsBatchData = {
-    body: {
-        /**
-         * 전부 아니면 없음: 한 건이라도 거부되면 아무것도 저장하지 않는다(ERD 편집) / 되는 것만: 건마다 결과를 낸다(여러 줄 한 번에)
-         */
-        mode: '전부 아니면 없음' | '되는 것만';
-        items: Array<{
-            /**
-             * 만들기 · 고치기는 field_values가 있어야 한다(없으면 422). 범위에서 빼기는 승인된 적이 있는 기록에(폐기 버전 — 지금 승인본이면 변경 요청으로), 휴지통으로는 승인된 적이 없는 기록에만 — 맞지 않으면 그 건은 422
-             */
-            op: '만들기' | '고치기' | '범위에서 빼기' | '휴지통으로';
-            /**
-             * 범위에서 빼기 · 휴지통으로의 이유(선택)
-             */
-            reason?: string;
-            /**
-             * 요청 안에서 이 건을 가리키는 열쇠 — 응답의 결과와 짝짓는 데만 쓴다(기록을 가리키는 데는 쓰지 않는다)
-             */
-            client_key: string;
-            /**
-             * 그 기록의 ID. 만들기면 클라이언트가 UUIDv7로 정해 보낼 수 있다(비우면 서버가 매긴다) — 서버는 꼴(UUIDv7)과 겹침만 검사한다 — 시각 부분이 서버 시각에서 하루 넘게 벗어나면 422, 겹치면 그 건은 409(다른 조직의 ID와 겹쳐도 같은 409이고 본문은 「이 ID는 쓸 수 없음」만 — 있는지 알려 주지 않는다). 새 기록끼리 서로 가리키면 기록 · 버전을 다 넣은 뒤 추적 링크를 넣는다. 같은 요청의 다른 건이 이 값으로 새 기록을 가리킨다(참조 칸의 형은 그대로 uuid). 서버는 가리킴이 풀리는 차례로 넣는다
-             */
-            record_id?: string;
-            /**
-             * 새로 만들 때의 기록 종류
-             */
-            kind?: string;
-            /**
-             * 고치기면 내가 본 버전 — 다르면 그 건은 409
-             */
-            base_version?: number;
-            title?: string;
-            field_values?: FieldValues2aWritable;
-        }>;
-    };
-    headers: {
-        /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
-         */
-        'Idempotency-Key': string;
-        /**
-         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
-         */
-        'X-XSRF-TOKEN': string;
-    };
-    path: {
-        project_id: string;
-    };
-    query?: never;
-    url: '/api/v1/projects/{project_id}/records:batch';
-};
-
-export type PostProjectsProjectIdRecordsBatchErrors = {
-    /**
-     * 실패 — 문제 응답
-     */
-    400: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    401: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    403: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    404: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    409: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    422: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    429: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    503: Problem;
-};
-
-export type PostProjectsProjectIdRecordsBatchError = PostProjectsProjectIdRecordsBatchErrors[keyof PostProjectsProjectIdRecordsBatchErrors];
-
-export type PostProjectsProjectIdRecordsBatchResponses = {
-    /**
-     * 성공
-     */
-    201: {
-        results: Array<{
-            client_key: string;
-            record_id?: string;
-            version?: number;
-            /**
-             * 승인본을 고치거나 범위에서 빼는 건은 저장하지 않고 변경 요청으로 묶는다. 승인된 적이 없는 기록을 빼면 휴지통으로 옮긴다
-             */
-            status: '저장됨' | '변경 요청으로' | '휴지통으로' | '거부';
-            line_keys?: LineKeyMap;
-            problem?: Problem;
-        }>;
-        /**
-         * 승인본을 고치는 줄이 있었으면 그 줄들을 묶은 변경 요청 하나
-         */
-        change_request_id?: string;
-    };
-};
-
-export type PostProjectsProjectIdRecordsBatchResponse = PostProjectsProjectIdRecordsBatchResponses[keyof PostProjectsProjectIdRecordsBatchResponses];
 
 export type GetProjectsProjectIdDataDesignModelingPoliciesData = {
     body?: never;

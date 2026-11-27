@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { DeleteAuthSessionsCurrentData, DeleteAuthSessionsCurrentErrors, DeleteAuthSessionsCurrentResponses, GetApprovalsData, GetApprovalsErrors, GetApprovalsResponses, GetAuditLogsData, GetAuditLogsErrors, GetAuditLogsResponses, GetBaselinesBaselineIdData, GetBaselinesBaselineIdErrors, GetBaselinesBaselineIdResponses, GetChangeRequestsChangeRequestIdData, GetChangeRequestsChangeRequestIdErrors, GetChangeRequestsChangeRequestIdResponses, GetMeAccountsData, GetMeAccountsErrors, GetMeAccountsResponses, GetMeData, GetMeDataData, GetMeDataErrors, GetMeDataResponses, GetMeErrors, GetMeResponses, GetMeSecurityData, GetMeSecurityErrors, GetMeSecurityResponses, GetOrgAccountsAccountIdActivationCodesData, GetOrgAccountsAccountIdActivationCodesErrors, GetOrgAccountsAccountIdActivationCodesResponses, GetOrgAccountsAccountIdData, GetOrgAccountsAccountIdErrors, GetOrgAccountsAccountIdResponses, GetOrgAccountsData, GetOrgAccountsErrors, GetOrgAccountsResponses, GetOrgPolicyData, GetOrgPolicyErrors, GetOrgPolicyResponses, GetOrgRoleGrantsData, GetOrgRoleGrantsErrors, GetOrgRoleGrantsResponses, GetOrgRolesData, GetOrgRolesErrors, GetOrgRolesResponses, GetOrgTeamsData, GetOrgTeamsErrors, GetOrgTeamsResponses, GetProjectsData, GetProjectsErrors, GetProjectsProjectIdBaselinesData, GetProjectsProjectIdBaselinesErrors, GetProjectsProjectIdBaselinesPreviewData, GetProjectsProjectIdBaselinesPreviewErrors, GetProjectsProjectIdBaselinesPreviewResponses, GetProjectsProjectIdBaselinesResponses, GetProjectsProjectIdBusinessFlowsData, GetProjectsProjectIdBusinessFlowsErrors, GetProjectsProjectIdBusinessFlowsResponses, GetProjectsProjectIdChangeRequestsData, GetProjectsProjectIdChangeRequestsErrors, GetProjectsProjectIdChangeRequestsResponses, GetProjectsProjectIdCharterData, GetProjectsProjectIdCharterErrors, GetProjectsProjectIdCharterResponses, GetProjectsProjectIdDataDesignErdData, GetProjectsProjectIdDataDesignErdErrors, GetProjectsProjectIdDataDesignErdResponses, GetProjectsProjectIdDataDesignIntegrityRulesData, GetProjectsProjectIdDataDesignIntegrityRulesErrors, GetProjectsProjectIdDataDesignIntegrityRulesResponses, GetProjectsProjectIdDataDesignLoadOrderData, GetProjectsProjectIdDataDesignLoadOrderErrors, GetProjectsProjectIdDataDesignLoadOrderResponses, GetProjectsProjectIdDataDesignModelingPoliciesData, GetProjectsProjectIdDataDesignModelingPoliciesErrors, GetProjectsProjectIdDataDesignModelingPoliciesResponses, GetProjectsProjectIdDataDesignTablesData, GetProjectsProjectIdDataDesignTablesErrors, GetProjectsProjectIdDataDesignTablesResponses, GetProjectsProjectIdDocumentsFormData, GetProjectsProjectIdDocumentsFormErrors, GetProjectsProjectIdDocumentsFormExportData, GetProjectsProjectIdDocumentsFormExportErrors, GetProjectsProjectIdDocumentsFormExportResponses, GetProjectsProjectIdDocumentsFormResponses, GetProjectsProjectIdGoalsData, GetProjectsProjectIdGoalsErrors, GetProjectsProjectIdGoalsResponses, GetProjectsProjectIdIssuesImprovementsData, GetProjectsProjectIdIssuesImprovementsErrors, GetProjectsProjectIdIssuesImprovementsResponses, GetProjectsProjectIdMembersData, GetProjectsProjectIdMembersErrors, GetProjectsProjectIdMembersResponses, GetProjectsProjectIdOriginalRequirementsData, GetProjectsProjectIdOriginalRequirementsErrors, GetProjectsProjectIdOriginalRequirementsResponses, GetProjectsProjectIdPersonasData, GetProjectsProjectIdPersonasErrors, GetProjectsProjectIdPersonasResponses, GetProjectsProjectIdRecheckTargetsData, GetProjectsProjectIdRecheckTargetsErrors, GetProjectsProjectIdRecheckTargetsResponses, GetProjectsProjectIdRecordsData, GetProjectsProjectIdRecordsErrors, GetProjectsProjectIdRecordsResponses, GetProjectsProjectIdRequirementAreasData, GetProjectsProjectIdRequirementAreasErrors, GetProjectsProjectIdRequirementAreasResponses, GetProjectsProjectIdRequirementsData, GetProjectsProjectIdRequirementsErrors, GetProjectsProjectIdRequirementsResponses, GetProjectsProjectIdStakeholdersData, GetProjectsProjectIdStakeholdersErrors, GetProjectsProjectIdStakeholdersResponses, GetProjectsProjectIdTraceMatrixData, GetProjectsProjectIdTraceMatrixErrors, GetProjectsProjectIdTraceMatrixResponses, GetProjectsProjectIdUseCasesData, GetProjectsProjectIdUseCasesErrors, GetProjectsProjectIdUseCasesResponses, GetProjectsResponses, GetPublicLegalDocumentsData, GetPublicLegalDocumentsErrors, GetPublicLegalDocumentsResponses, GetPublicSignupGateData, GetPublicSignupGateErrors, GetPublicSignupGateResponses, GetRecordsRecordIdCapacityResultData, GetRecordsRecordIdCapacityResultErrors, GetRecordsRecordIdCapacityResultResponses, GetRecordsRecordIdData, GetRecordsRecordIdErrors, GetRecordsRecordIdMeasurementsData, GetRecordsRecordIdMeasurementsErrors, GetRecordsRecordIdMeasurementsResponses, GetRecordsRecordIdMigrationGapsData, GetRecordsRecordIdMigrationGapsErrors, GetRecordsRecordIdMigrationGapsResponses, GetRecordsRecordIdReferrersData, GetRecordsRecordIdReferrersErrors, GetRecordsRecordIdReferrersResponses, GetRecordsRecordIdResponses, GetRecordsRecordIdStaleLinksData, GetRecordsRecordIdStaleLinksErrors, GetRecordsRecordIdStaleLinksResponses, GetRecordsRecordIdTableCompositionPreviewData, GetRecordsRecordIdTableCompositionPreviewErrors, GetRecordsRecordIdTableCompositionPreviewResponses, GetRecordsRecordIdTableDetailData, GetRecordsRecordIdTableDetailErrors, GetRecordsRecordIdTableDetailResponses, GetRecordsRecordIdTraceLinksData, GetRecordsRecordIdTraceLinksErrors, GetRecordsRecordIdTraceLinksResponses, GetRecordsRecordIdVersionsCompareData, GetRecordsRecordIdVersionsCompareErrors, GetRecordsRecordIdVersionsCompareResponses, GetRecordsRecordIdVersionsData, GetRecordsRecordIdVersionsErrors, GetRecordsRecordIdVersionsResponses, PatchProjectsProjectIdData, PatchProjectsProjectIdErrors, PatchProjectsProjectIdResponses, PostApprovalChallengesData, PostApprovalChallengesErrors, PostApprovalChallengesResponses, PostApprovalsData, PostApprovalsErrors, PostApprovalsResponses, PostAuthActivationCheckData, PostAuthActivationCheckErrors, PostAuthActivationCheckResponses, PostAuthEmailCodesData, PostAuthEmailCodesErrors, PostAuthEmailCodesResponses, PostAuthEmailCodesVerifyData, PostAuthEmailCodesVerifyErrors, PostAuthEmailCodesVerifyResponses, PostAuthPasskeysData, PostAuthPasskeysErrors, PostAuthPasskeysOptionsData, PostAuthPasskeysOptionsErrors, PostAuthPasskeysOptionsResponses, PostAuthPasskeysResponses, PostAuthSessionsData, PostAuthSessionsErrors, PostAuthSessionsOptionsData, PostAuthSessionsOptionsErrors, PostAuthSessionsOptionsResponses, PostAuthSessionsResponses, PostAuthSignupActivationCodeData, PostAuthSignupActivationCodeErrors, PostAuthSignupActivationCodeResponses, PostAuthSignupData, PostAuthSignupErrors, PostAuthSignupResponses, PostChangeRequestsChangeRequestIdApplyData, PostChangeRequestsChangeRequestIdApplyErrors, PostChangeRequestsChangeRequestIdApplyResponses, PostChangeRequestsChangeRequestIdRejectData, PostChangeRequestsChangeRequestIdRejectErrors, PostChangeRequestsChangeRequestIdRejectResponses, PostMeConsentsData, PostMeConsentsErrors, PostMeConsentsResponses, PostMePasskeysAuthenticatorIdRemoveData, PostMePasskeysAuthenticatorIdRemoveErrors, PostMePasskeysAuthenticatorIdRemoveResponses, PostMePasskeysData, PostMePasskeysErrors, PostMePasskeysOptionsData, PostMePasskeysOptionsErrors, PostMePasskeysOptionsResponses, PostMePasskeysResponses, PostOrgAccountsAccountIdLinkData, PostOrgAccountsAccountIdLinkErrors, PostOrgAccountsAccountIdLinkResponses, PostOrgAccountsAccountIdRetireData, PostOrgAccountsAccountIdRetireErrors, PostOrgAccountsAccountIdRetireResponses, PostOrgAccountsAccountIdUnlinkData, PostOrgAccountsAccountIdUnlinkErrors, PostOrgAccountsAccountIdUnlinkResponses, PostOrgAccountsData, PostOrgAccountsErrors, PostOrgAccountsResponses, PostOrgActivationCodesCodeIdResendData, PostOrgActivationCodesCodeIdResendErrors, PostOrgActivationCodesCodeIdResendResponses, PostOrgActivationCodesCodeIdRevokeData, PostOrgActivationCodesCodeIdRevokeErrors, PostOrgActivationCodesCodeIdRevokeResponses, PostOrgMembersData, PostOrgMembersErrors, PostOrgMembersResponses, PostOrgRoleGrantsData, PostOrgRoleGrantsErrors, PostOrgRoleGrantsGrantIdReplaceData, PostOrgRoleGrantsGrantIdReplaceErrors, PostOrgRoleGrantsGrantIdReplaceResponses, PostOrgRoleGrantsGrantIdRevokeData, PostOrgRoleGrantsGrantIdRevokeErrors, PostOrgRoleGrantsGrantIdRevokeResponses, PostOrgRoleGrantsResponses, PostOrgRolesData, PostOrgRolesErrors, PostOrgRolesImpactPreviewData, PostOrgRolesImpactPreviewErrors, PostOrgRolesImpactPreviewResponses, PostOrgRolesResponses, PostOrgTeamMembershipsMembershipIdLeaveData, PostOrgTeamMembershipsMembershipIdLeaveErrors, PostOrgTeamMembershipsMembershipIdLeaveResponses, PostOrgTeamsData, PostOrgTeamsErrors, PostOrgTeamsResponses, PostOrgTeamsTeamIdMembershipsData, PostOrgTeamsTeamIdMembershipsErrors, PostOrgTeamsTeamIdMembershipsResponses, PostProjectsData, PostProjectsErrors, PostProjectsProjectIdBaselinesData, PostProjectsProjectIdBaselinesErrors, PostProjectsProjectIdBaselinesResponses, PostProjectsProjectIdChangeRequestsData, PostProjectsProjectIdChangeRequestsErrors, PostProjectsProjectIdChangeRequestsResponses, PostProjectsProjectIdRecordsBatchData, PostProjectsProjectIdRecordsBatchErrors, PostProjectsProjectIdRecordsBatchResponses, PostProjectsProjectIdRecordsData, PostProjectsProjectIdRecordsErrors, PostProjectsProjectIdRecordsResponses, PostProjectsResponses, PostPublicInvitationsCheckData, PostPublicInvitationsCheckErrors, PostPublicInvitationsCheckResponses, PostRecheckTargetsCloseData, PostRecheckTargetsCloseErrors, PostRecheckTargetsCloseResponses, PostRecordsRecordIdDeleteData, PostRecordsRecordIdDeleteErrors, PostRecordsRecordIdDeleteResponses, PostRecordsRecordIdMeasurementsData, PostRecordsRecordIdMeasurementsErrors, PostRecordsRecordIdMeasurementsResponses, PostRecordsRecordIdOutsideUsesData, PostRecordsRecordIdOutsideUsesErrors, PostRecordsRecordIdOutsideUsesResponses, PostRecordsRecordIdOutsideWriteFindingsData, PostRecordsRecordIdOutsideWriteFindingsErrors, PostRecordsRecordIdOutsideWriteFindingsResponses, PostRecordsRecordIdRestoreData, PostRecordsRecordIdRestoreErrors, PostRecordsRecordIdRestoreResponses, PostTraceLinksData, PostTraceLinksErrors, PostTraceLinksResponses, PutAuthSessionsCurrentAccountData, PutAuthSessionsCurrentAccountErrors, PutAuthSessionsCurrentAccountResponses, PutOrgMembersMemberIdData, PutOrgMembersMemberIdErrors, PutOrgMembersMemberIdResponses, PutOrgPolicyData, PutOrgPolicyErrors, PutOrgPolicyResponses, PutOrgRolesRoleIdData, PutOrgRolesRoleIdErrors, PutOrgRolesRoleIdResponses, PutOrgTeamsTeamIdData, PutOrgTeamsTeamIdErrors, PutOrgTeamsTeamIdResponses, PutRecordsRecordIdData, PutRecordsRecordIdErrors, PutRecordsRecordIdResponses } from './types.gen';
+import type { DeleteAuthSessionsCurrentData, DeleteAuthSessionsCurrentErrors, DeleteAuthSessionsCurrentResponses, GetApiV1MePermissionsData, GetApiV1MePermissionsErrors, GetApiV1MePermissionsResponses, GetApprovalsData, GetApprovalsErrors, GetApprovalsResponses, GetAuditLogsData, GetAuditLogsErrors, GetAuditLogsResponses, GetBaselinesBaselineIdData, GetBaselinesBaselineIdErrors, GetBaselinesBaselineIdResponses, GetChangeRequestsChangeRequestIdData, GetChangeRequestsChangeRequestIdErrors, GetChangeRequestsChangeRequestIdResponses, GetMeAccountsData, GetMeAccountsErrors, GetMeAccountsResponses, GetMeData, GetMeDataData, GetMeDataErrors, GetMeDataResponses, GetMeErrors, GetMeResponses, GetMeSecurityData, GetMeSecurityErrors, GetMeSecurityResponses, GetOrgAccountsAccountIdActivationCodesData, GetOrgAccountsAccountIdActivationCodesErrors, GetOrgAccountsAccountIdActivationCodesResponses, GetOrgAccountsAccountIdData, GetOrgAccountsAccountIdErrors, GetOrgAccountsAccountIdResponses, GetOrgAccountsData, GetOrgAccountsErrors, GetOrgAccountsResponses, GetOrgPolicyData, GetOrgPolicyErrors, GetOrgPolicyResponses, GetOrgRoleGrantsData, GetOrgRoleGrantsErrors, GetOrgRoleGrantsResponses, GetOrgRolesData, GetOrgRolesErrors, GetOrgRolesResponses, GetOrgTeamsData, GetOrgTeamsErrors, GetOrgTeamsResponses, GetProjectsData, GetProjectsErrors, GetProjectsProjectIdBaselinesData, GetProjectsProjectIdBaselinesErrors, GetProjectsProjectIdBaselinesPreviewData, GetProjectsProjectIdBaselinesPreviewErrors, GetProjectsProjectIdBaselinesPreviewResponses, GetProjectsProjectIdBaselinesResponses, GetProjectsProjectIdBusinessFlowsData, GetProjectsProjectIdBusinessFlowsErrors, GetProjectsProjectIdBusinessFlowsResponses, GetProjectsProjectIdChangeRequestsData, GetProjectsProjectIdChangeRequestsErrors, GetProjectsProjectIdChangeRequestsResponses, GetProjectsProjectIdCharterData, GetProjectsProjectIdCharterErrors, GetProjectsProjectIdCharterResponses, GetProjectsProjectIdDataDesignErdData, GetProjectsProjectIdDataDesignErdErrors, GetProjectsProjectIdDataDesignErdResponses, GetProjectsProjectIdDataDesignIntegrityRulesData, GetProjectsProjectIdDataDesignIntegrityRulesErrors, GetProjectsProjectIdDataDesignIntegrityRulesResponses, GetProjectsProjectIdDataDesignLoadOrderData, GetProjectsProjectIdDataDesignLoadOrderErrors, GetProjectsProjectIdDataDesignLoadOrderResponses, GetProjectsProjectIdDataDesignModelingPoliciesData, GetProjectsProjectIdDataDesignModelingPoliciesErrors, GetProjectsProjectIdDataDesignModelingPoliciesResponses, GetProjectsProjectIdDataDesignTablesData, GetProjectsProjectIdDataDesignTablesErrors, GetProjectsProjectIdDataDesignTablesResponses, GetProjectsProjectIdDocumentsFormData, GetProjectsProjectIdDocumentsFormErrors, GetProjectsProjectIdDocumentsFormExportData, GetProjectsProjectIdDocumentsFormExportErrors, GetProjectsProjectIdDocumentsFormExportResponses, GetProjectsProjectIdDocumentsFormResponses, GetProjectsProjectIdGoalsData, GetProjectsProjectIdGoalsErrors, GetProjectsProjectIdGoalsResponses, GetProjectsProjectIdIssuesImprovementsData, GetProjectsProjectIdIssuesImprovementsErrors, GetProjectsProjectIdIssuesImprovementsResponses, GetProjectsProjectIdMembersData, GetProjectsProjectIdMembersErrors, GetProjectsProjectIdMembersResponses, GetProjectsProjectIdOriginalRequirementsData, GetProjectsProjectIdOriginalRequirementsErrors, GetProjectsProjectIdOriginalRequirementsResponses, GetProjectsProjectIdPersonasData, GetProjectsProjectIdPersonasErrors, GetProjectsProjectIdPersonasResponses, GetProjectsProjectIdRecheckTargetsData, GetProjectsProjectIdRecheckTargetsErrors, GetProjectsProjectIdRecheckTargetsResponses, GetProjectsProjectIdRecordsData, GetProjectsProjectIdRecordsErrors, GetProjectsProjectIdRecordsResponses, GetProjectsProjectIdRequirementAreasData, GetProjectsProjectIdRequirementAreasErrors, GetProjectsProjectIdRequirementAreasResponses, GetProjectsProjectIdRequirementsData, GetProjectsProjectIdRequirementsErrors, GetProjectsProjectIdRequirementsResponses, GetProjectsProjectIdStakeholdersData, GetProjectsProjectIdStakeholdersErrors, GetProjectsProjectIdStakeholdersResponses, GetProjectsProjectIdTraceMatrixData, GetProjectsProjectIdTraceMatrixErrors, GetProjectsProjectIdTraceMatrixResponses, GetProjectsProjectIdUseCasesData, GetProjectsProjectIdUseCasesErrors, GetProjectsProjectIdUseCasesResponses, GetProjectsResponses, GetPublicLegalDocumentsData, GetPublicLegalDocumentsErrors, GetPublicLegalDocumentsResponses, GetPublicSignupGateData, GetPublicSignupGateErrors, GetPublicSignupGateResponses, GetRecordsRecordIdCapacityResultData, GetRecordsRecordIdCapacityResultErrors, GetRecordsRecordIdCapacityResultResponses, GetRecordsRecordIdData, GetRecordsRecordIdErrors, GetRecordsRecordIdMeasurementsData, GetRecordsRecordIdMeasurementsErrors, GetRecordsRecordIdMeasurementsResponses, GetRecordsRecordIdMigrationGapsData, GetRecordsRecordIdMigrationGapsErrors, GetRecordsRecordIdMigrationGapsResponses, GetRecordsRecordIdReferrersData, GetRecordsRecordIdReferrersErrors, GetRecordsRecordIdReferrersResponses, GetRecordsRecordIdResponses, GetRecordsRecordIdStaleLinksData, GetRecordsRecordIdStaleLinksErrors, GetRecordsRecordIdStaleLinksResponses, GetRecordsRecordIdTableCompositionPreviewData, GetRecordsRecordIdTableCompositionPreviewErrors, GetRecordsRecordIdTableCompositionPreviewResponses, GetRecordsRecordIdTableDetailData, GetRecordsRecordIdTableDetailErrors, GetRecordsRecordIdTableDetailResponses, GetRecordsRecordIdTraceLinksData, GetRecordsRecordIdTraceLinksErrors, GetRecordsRecordIdTraceLinksResponses, GetRecordsRecordIdVersionsCompareData, GetRecordsRecordIdVersionsCompareErrors, GetRecordsRecordIdVersionsCompareResponses, GetRecordsRecordIdVersionsData, GetRecordsRecordIdVersionsErrors, GetRecordsRecordIdVersionsResponses, PatchProjectsProjectIdData, PatchProjectsProjectIdErrors, PatchProjectsProjectIdResponses, PostApprovalChallengesData, PostApprovalChallengesErrors, PostApprovalChallengesResponses, PostApprovalsData, PostApprovalsErrors, PostApprovalsResponses, PostAuthActivationCheckData, PostAuthActivationCheckErrors, PostAuthActivationCheckResponses, PostAuthEmailCodesData, PostAuthEmailCodesErrors, PostAuthEmailCodesResponses, PostAuthEmailCodesVerifyData, PostAuthEmailCodesVerifyErrors, PostAuthEmailCodesVerifyResponses, PostAuthPasskeysData, PostAuthPasskeysErrors, PostAuthPasskeysOptionsData, PostAuthPasskeysOptionsErrors, PostAuthPasskeysOptionsResponses, PostAuthPasskeysResponses, PostAuthSessionsData, PostAuthSessionsErrors, PostAuthSessionsOptionsData, PostAuthSessionsOptionsErrors, PostAuthSessionsOptionsResponses, PostAuthSessionsResponses, PostAuthSignupActivationCodeData, PostAuthSignupActivationCodeErrors, PostAuthSignupActivationCodeResponses, PostAuthSignupData, PostAuthSignupErrors, PostAuthSignupResponses, PostChangeRequestsChangeRequestIdApplyData, PostChangeRequestsChangeRequestIdApplyErrors, PostChangeRequestsChangeRequestIdApplyResponses, PostChangeRequestsChangeRequestIdRejectData, PostChangeRequestsChangeRequestIdRejectErrors, PostChangeRequestsChangeRequestIdRejectResponses, PostMeConsentsData, PostMeConsentsErrors, PostMeConsentsResponses, PostMePasskeysAuthenticatorIdRemoveData, PostMePasskeysAuthenticatorIdRemoveErrors, PostMePasskeysAuthenticatorIdRemoveResponses, PostMePasskeysData, PostMePasskeysErrors, PostMePasskeysOptionsData, PostMePasskeysOptionsErrors, PostMePasskeysOptionsResponses, PostMePasskeysResponses, PostOrgAccountsAccountIdLinkData, PostOrgAccountsAccountIdLinkErrors, PostOrgAccountsAccountIdLinkResponses, PostOrgAccountsAccountIdRetireData, PostOrgAccountsAccountIdRetireErrors, PostOrgAccountsAccountIdRetireResponses, PostOrgAccountsAccountIdUnlinkData, PostOrgAccountsAccountIdUnlinkErrors, PostOrgAccountsAccountIdUnlinkResponses, PostOrgAccountsData, PostOrgAccountsErrors, PostOrgAccountsResponses, PostOrgActivationCodesCodeIdResendData, PostOrgActivationCodesCodeIdResendErrors, PostOrgActivationCodesCodeIdResendResponses, PostOrgActivationCodesCodeIdRevokeData, PostOrgActivationCodesCodeIdRevokeErrors, PostOrgActivationCodesCodeIdRevokeResponses, PostOrgMembersData, PostOrgMembersErrors, PostOrgMembersResponses, PostOrgRoleGrantsData, PostOrgRoleGrantsErrors, PostOrgRoleGrantsGrantIdReplaceData, PostOrgRoleGrantsGrantIdReplaceErrors, PostOrgRoleGrantsGrantIdReplaceResponses, PostOrgRoleGrantsGrantIdRevokeData, PostOrgRoleGrantsGrantIdRevokeErrors, PostOrgRoleGrantsGrantIdRevokeResponses, PostOrgRoleGrantsResponses, PostOrgRolesData, PostOrgRolesErrors, PostOrgRolesImpactPreviewData, PostOrgRolesImpactPreviewErrors, PostOrgRolesImpactPreviewResponses, PostOrgRolesResponses, PostOrgTeamMembershipsMembershipIdLeaveData, PostOrgTeamMembershipsMembershipIdLeaveErrors, PostOrgTeamMembershipsMembershipIdLeaveResponses, PostOrgTeamsData, PostOrgTeamsErrors, PostOrgTeamsResponses, PostOrgTeamsTeamIdMembershipsData, PostOrgTeamsTeamIdMembershipsErrors, PostOrgTeamsTeamIdMembershipsResponses, PostProjectsData, PostProjectsErrors, PostProjectsProjectIdBaselinesData, PostProjectsProjectIdBaselinesErrors, PostProjectsProjectIdBaselinesResponses, PostProjectsProjectIdChangeRequestsData, PostProjectsProjectIdChangeRequestsErrors, PostProjectsProjectIdChangeRequestsResponses, PostProjectsProjectIdRecordsBatchData, PostProjectsProjectIdRecordsBatchErrors, PostProjectsProjectIdRecordsBatchResponses, PostProjectsProjectIdRecordsData, PostProjectsProjectIdRecordsErrors, PostProjectsProjectIdRecordsResponses, PostProjectsResponses, PostPublicInvitationsCheckData, PostPublicInvitationsCheckErrors, PostPublicInvitationsCheckResponses, PostRecheckTargetsCloseData, PostRecheckTargetsCloseErrors, PostRecheckTargetsCloseResponses, PostRecordsRecordIdDeleteData, PostRecordsRecordIdDeleteErrors, PostRecordsRecordIdDeleteResponses, PostRecordsRecordIdMeasurementsData, PostRecordsRecordIdMeasurementsErrors, PostRecordsRecordIdMeasurementsResponses, PostRecordsRecordIdOutsideUsesData, PostRecordsRecordIdOutsideUsesErrors, PostRecordsRecordIdOutsideUsesResponses, PostRecordsRecordIdOutsideWriteFindingsData, PostRecordsRecordIdOutsideWriteFindingsErrors, PostRecordsRecordIdOutsideWriteFindingsResponses, PostRecordsRecordIdRestoreData, PostRecordsRecordIdRestoreErrors, PostRecordsRecordIdRestoreResponses, PostTraceLinksData, PostTraceLinksErrors, PostTraceLinksResponses, PutAuthSessionsCurrentAccountData, PutAuthSessionsCurrentAccountErrors, PutAuthSessionsCurrentAccountResponses, PutOrgMembersMemberIdData, PutOrgMembersMemberIdErrors, PutOrgMembersMemberIdResponses, PutOrgPolicyData, PutOrgPolicyErrors, PutOrgPolicyResponses, PutOrgRolesRoleIdData, PutOrgRolesRoleIdErrors, PutOrgRolesRoleIdResponses, PutOrgTeamsTeamIdData, PutOrgTeamsTeamIdErrors, PutOrgTeamsTeamIdResponses, PutRecordsRecordIdData, PutRecordsRecordIdErrors, PutRecordsRecordIdResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -52,7 +52,7 @@ export const postPublicInvitationsCheck = <ThrowOnError extends boolean = false>
 });
 
 /**
- * 그 구성원의 이메일 주소로 인증번호를 보낸다 — 번호는 해시만 남기고(한 번만·짧은 기한·시도 수 상한 — 6자리·10분·5회 가설), 보낼 주소의 해시·보낸 시각·발송 상태·발행 의도 ID를 남긴다. 같은 구성원의 쓰지 않은 옛 번호는 쓰지 못하게 한다(작성 쪽) 6.12판: 인증번호
+ * 그 구성원의 이메일 주소로 인증번호를 보낸다 — 번호는 해시만 남기고(한 번만·짧은 기한·시도 수 상한 — 6자리·10분·5회 가설), 보낼 주소의 해시·보낸 시각·발송 상태·발행 의도 ID를 남긴다. 같은 구성원의 쓰지 않은 옛 번호는 쓰지 못하게 한다(작성 쪽) 인증번호
  *
  * 보냈든 보내지 않았든(없는 계정 · 주인 아님 · 가입 문 닫힘) 같은 모양으로 답한다 — 계정이 있는지 드러내지 않는다. 보내기 제한에 걸리면 429와 Retry-After
  */
@@ -67,7 +67,7 @@ export const postAuthEmailCodes = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * 맞으면 그 번호를 쓴 것으로 하고 구성원의 이메일 인증 시각과 인증한 주소의 해시를 남긴다(인증 상태 = 인증됨 — 이메일을 바꾸면 미인증으로 돌아감). 이제 같은 화면에서 패스키 등록(CMD-0019-02)으로 간다. 감사에 인증 한 건 6.12판: 용도 활성화·주소 바꾸기면 구성원의
+ * 맞으면 그 번호를 쓴 것으로 하고 구성원의 이메일 인증 시각과 인증한 주소의 해시를 남긴다(인증 상태 = 인증됨 — 이메일을 바꾸면 미인증으로 돌아감). 이제 같은 화면에서 패스키 등록(CMD-0019-02)으로 간다. 감사에 인증 한 건 용도 활성화·주소 바꾸기면 구성원의
  *
  * 틀림 · 기한 지남 · 시도 수 넘김 · 보내지 않은 흐름은 모두 422 value_check_failed(code = email_code_rejected) 한 모양
  */
@@ -97,7 +97,7 @@ export const postAuthSignup = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
- * 가입 등록 코드 다시 받기(가입 화면 — 가입 응답을 잃었을 때): 같은 흐름 값 ∧ 가입 뒤 짧은 창 안(정책 값 — 가설) ∧ 그 번호 기록의 구성원(가입이 적음)이 연결된 소유자 계정의 연결에 지우지 않은 패스키가 없을 때만 새 가입 등록 코드(활성화
+ * 가입 등록 코드 다시 받기(가입 화면 — 가입 응답을 잃었을 때, 검토): 같은 흐름 값 ∧ 가입 뒤 짧은 창 안(정책 값 — 가설) ∧ 그 번호 기록의 구성원(가입이 적음)이 연결된 소유자 계정의 연결에 지우지 않은 패스키가 없을 때만 새 가입 등록 코드(활성화
  *
  * 가입 응답을 잃었을 때 — 다시 받기 창 · 횟수 안에서만. 쓰지 않은 옛 가입 등록 코드는 철회된다
  */
@@ -188,7 +188,7 @@ export const getMeAccounts = <ThrowOnError extends boolean = false>(options?: Op
 });
 
 /**
- * 이후 모든 일을 고른 계정의 유효 권한으로 판정하게 한다(세션의 현재 계정을 바꿈) 6.4판: 계정 바꾸기를 감사 한 건으로 남긴다(어느 계정에서 어느 계정으로 — 보안 쓰기는 모두 감사, 담당 2026-11-15). 6.10판: 승인 기록을 만들지 않고 받는다 — 사
+ * 이후 모든 일을 고른 계정의 유효 권한으로 판정하게 한다(세션의 현재 계정을 바꿈) 계정 바꾸기를 감사 한 건으로 남긴다(어느 계정에서 어느 계정으로 — 보안 쓰기는 모두 감사, 담당 2026-11-15). 승인 기록을 만들지 않고 받는다 — 사
  */
 export const putAuthSessionsCurrentAccount = <ThrowOnError extends boolean = false>(options: Options<PutAuthSessionsCurrentAccountData, ThrowOnError>): RequestResult<PutAuthSessionsCurrentAccountResponses, PutAuthSessionsCurrentAccountErrors, ThrowOnError> => (options.client ?? client).put<PutAuthSessionsCurrentAccountResponses, PutAuthSessionsCurrentAccountErrors, ThrowOnError>({
     responseType: 'json',
@@ -534,7 +534,7 @@ export const putOrgTeamsTeamId = <ThrowOnError extends boolean = false>(options:
 });
 
 /**
- * 구성원을 팀에 넣고 소속을 이력으로 남긴다. 팀은 권한을 갖지 않으므로 권한 판정은 바뀌지 않는다. 소속 바뀜을 감사에 남긴다 6.49판: 구성원은 여러 팀에 들어갈 수 있다 — 팀 소속 줄 하나(팀 · 구성원 · 넣은 때)를 더한다. 이미 들어 있는(뺀 때가 빈) 팀에는 다시 넣지 못
+ * 구성원을 팀에 넣고 소속을 이력으로 남긴다. 팀은 권한을 갖지 않으므로 권한 판정은 바뀌지 않는다. 소속 바뀜을 감사에 남긴다 구성원은 여러 팀에 들어갈 수 있다 — 팀 소속 줄 하나(팀 · 구성원 · 넣은 때)를 더한다. 이미 들어 있는(뺀 때가 빈) 팀에는 다시 넣지 못
  *
  * 이미 들어 있는(뺀 때가 빈) 팀에는 다시 넣지 못한다(422)
  */
@@ -554,7 +554,7 @@ export const postOrgTeamsTeamIdMemberships = <ThrowOnError extends boolean = fal
 });
 
 /**
- * 구성원을 팀에서 빼고 소속의 끝을 이력으로 남긴다. 팀은 권한을 갖지 않으므로 권한 판정은 바뀌지 않는다. 소속 바뀜을 감사에 남긴다 6.49판: 그 팀 소속 줄에 뺀 때를 적는다 — 줄은 지우지 않는다(이력). 뺀 뒤 같은 팀에 다시 넣으면 새 줄이다.
+ * 구성원을 팀에서 빼고 소속의 끝을 이력으로 남긴다. 팀은 권한을 갖지 않으므로 권한 판정은 바뀌지 않는다. 소속 바뀜을 감사에 남긴다 그 팀 소속 줄에 뺀 때를 적는다 — 줄은 지우지 않는다(이력). 뺀 뒤 같은 팀에 다시 넣으면 새 줄이다.
  *
  * 뺀 때를 적는다 — 줄은 남는다
  */
@@ -638,7 +638,7 @@ export const postProjects = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * 프로젝트의 보관 상태를 바꾸고 프로젝트 버전을 올린다(지우지 않음). 보관한 프로젝트의 요구·WBS·결정은 읽기만 되고 고치기·변경 요청이 막힌다 — 되살리면 다시 고친다. 에이전트 연결은 그대로 남지만 제안은 막힌다. 감사 기록에 남긴다 6.36판: 이름 바꾸기 — 프로젝트 이름을 바
+ * 프로젝트의 보관 상태를 바꾸고 프로젝트 버전을 올린다(지우지 않음). 보관한 프로젝트의 요구·WBS·결정은 읽기만 되고 고치기·변경 요청이 막힌다 — 되살리면 다시 고친다. 에이전트 연결은 그대로 남지만 제안은 막힌다. 감사 기록에 남긴다 이름 바꾸기 — 프로젝트 이름을 바
  */
 export const patchProjectsProjectId = <ThrowOnError extends boolean = false>(options: Options<PatchProjectsProjectIdData, ThrowOnError>): RequestResult<PatchProjectsProjectIdResponses, PatchProjectsProjectIdErrors, ThrowOnError> => (options.client ?? client).patch<PatchProjectsProjectIdResponses, PatchProjectsProjectIdErrors, ThrowOnError>({
     responseType: 'json',
@@ -770,7 +770,7 @@ export const postOrgRoleGrants = <ThrowOnError extends boolean = false>(options:
 });
 
 /**
- * 그 역할 할당의 회수 행 하나(회수자·회수 근거 할당·근거 판정 버전·회수 승인·시각)를 더한다 — 역할 할당 행은 고치지 않고, 회수는 할당마다 하나. 다음 호출부터 그 역할 할당을 거부하고, 이미 끝난 호출은 되돌리지 않는다. 회수를 감사에 남긴다 6.10판: 승인 기록을 만들지 않
+ * 그 역할 할당의 회수 행 하나(회수자·회수 근거 할당·근거 판정 버전·회수 승인·시각)를 더한다 — 역할 할당 행은 고치지 않고, 회수는 할당마다 하나. 다음 호출부터 그 역할 할당을 거부하고, 이미 끝난 호출은 되돌리지 않는다. 회수를 감사에 남긴다 승인 기록을 만들지 않
  */
 export const postOrgRoleGrantsGrantIdRevoke = <ThrowOnError extends boolean = false>(options: Options<PostOrgRoleGrantsGrantIdRevokeData, ThrowOnError>): RequestResult<PostOrgRoleGrantsGrantIdRevokeResponses, PostOrgRoleGrantsGrantIdRevokeErrors, ThrowOnError> => (options.client ?? client).post<PostOrgRoleGrantsGrantIdRevokeResponses, PostOrgRoleGrantsGrantIdRevokeErrors, ThrowOnError>({
     responseType: 'json',
@@ -788,7 +788,7 @@ export const postOrgRoleGrantsGrantIdRevoke = <ThrowOnError extends boolean = fa
 });
 
 /**
- * 옛 역할 할당의 회수 행을 더하고 같은 받는 계정에 새 역할 할당을 한 번에 만든다(새 역할 할당은 옛 역할 할당을 대체한 것으로 가리킴). 다음 판정부터 새 역할 할당으로 계산. 감사에 고침 한 건 6.10판: 승인 기록을 만들지 않고 받는다 — 사람 승인(CMD-0
+ * 옛 역할 할당의 회수 행을 더하고 같은 받는 계정에 새 역할 할당을 한 번에 만든다(새 역할 할당은 옛 역할 할당을 대체한 것으로 가리킴). 다음 판정부터 새 역할 할당으로 계산. 감사에 고침 한 건 승인 기록을 만들지 않고 받는다 — 사람 승인(CMD-0
  */
 export const postOrgRoleGrantsGrantIdReplace = <ThrowOnError extends boolean = false>(options: Options<PostOrgRoleGrantsGrantIdReplaceData, ThrowOnError>): RequestResult<PostOrgRoleGrantsGrantIdReplaceResponses, PostOrgRoleGrantsGrantIdReplaceErrors, ThrowOnError> => (options.client ?? client).post<PostOrgRoleGrantsGrantIdReplaceResponses, PostOrgRoleGrantsGrantIdReplaceErrors, ThrowOnError>({
     responseType: 'json',
@@ -912,7 +912,7 @@ export const getRecordsRecordIdVersionsCompare = <ThrowOnError extends boolean =
 });
 
 /**
- * 지우지 않고 버전을 하나 더 쌓아 "보관" 상태로 둔다. 이 기록을 가리키던 추적 링크는 "보관된 기록 참조"로 보이게 한다. 감사 기록에 남긴다 6.49판: 삭제는 둘로 갈린다(0023 2-4 · 요구 11) — 승인된 적이 있는 기록은 지우지 않고 「폐기」 상태의 새 버전을 만든다(
+ * 지우지 않고 버전을 하나 더 쌓아 "보관" 상태로 둔다. 이 기록을 가리키던 추적 링크는 "보관된 기록 참조"로 보이게 한다. 감사 기록에 남긴다 삭제는 둘로 갈린다(0023 2-4 · 요구 11) — 승인된 적이 있는 기록은 지우지 않고 「폐기」 상태의 새 버전을 만든다(
  */
 export const postRecordsRecordIdDelete = <ThrowOnError extends boolean = false>(options: Options<PostRecordsRecordIdDeleteData, ThrowOnError>): RequestResult<PostRecordsRecordIdDeleteResponses, PostRecordsRecordIdDeleteErrors, ThrowOnError> => (options.client ?? client).post<PostRecordsRecordIdDeleteResponses, PostRecordsRecordIdDeleteErrors, ThrowOnError>({
     responseType: 'json',
@@ -930,7 +930,7 @@ export const postRecordsRecordIdDelete = <ThrowOnError extends boolean = false>(
 });
 
 /**
- * 보관된 기록을 새 버전으로 되살리고 감사 기록에 남긴다. 되살리기를 따로 정한 수용 기준은 없음 — "보관 처리(버전을 하나 더 쌓는다)"의 짝으로 UC 2판이 둔 단계 6.49판: 휴지통의 기록을 [복원]하면 휴지통 칸을 비운다(새 버전을 만들지 않음 — 옮기고 되돌린 일은 감사에 남
+ * 보관된 기록을 새 버전으로 되살리고 감사 기록에 남긴다. 되살리기를 따로 정한 수용 기준은 없음 — "보관 처리(버전을 하나 더 쌓는다)"의 짝으로 UC 2판이 둔 단계 휴지통의 기록을 [복원]하면 휴지통 칸을 비운다(새 버전을 만들지 않음 — 옮기고 되돌린 일은 감사에 남
  */
 export const postRecordsRecordIdRestore = <ThrowOnError extends boolean = false>(options: Options<PostRecordsRecordIdRestoreData, ThrowOnError>): RequestResult<PostRecordsRecordIdRestoreResponses, PostRecordsRecordIdRestoreErrors, ThrowOnError> => (options.client ?? client).post<PostRecordsRecordIdRestoreResponses, PostRecordsRecordIdRestoreErrors, ThrowOnError>({
     responseType: 'json',
@@ -948,7 +948,7 @@ export const postRecordsRecordIdRestore = <ThrowOnError extends boolean = false>
 });
 
 /**
- * 승인 화면을 열 때 일회용 도전값을 만들어 승인 대상 버전과 묶어 저장한다(서명이 이 도전값에 대한 것일 때만 승인으로 기록하기 위한 선행 쓰기) 6판: 대상 종류를 할당·회수·역할·정책·이전으로 넓히고 요청자를 남긴다. 6.9판: 대상 종류 "에이전트 연결"의 두 모양 — 맺기는 대상
+ * 승인 화면을 열 때 일회용 도전값을 만들어 승인 대상 버전과 묶어 저장한다(서명이 이 도전값에 대한 것일 때만 승인으로 기록하기 위한 선행 쓰기) 6판: 대상 종류를 할당·회수·역할·정책·이전으로 넓히고 요청자를 남긴다. 대상 종류 "에이전트 연결"의 두 모양 — 맺기는 대상
  *
  * 승인 의식의 시작 — 도전값을 승인 대상 버전과 묶어 저장한다(로그인 도전값과 달리 저장 엔티티). 에이전트 토큰으로는 부르지 못한다
  */
@@ -1066,7 +1066,7 @@ export const postChangeRequestsChangeRequestIdApply = <ThrowOnError extends bool
 });
 
 /**
- * 제안을 반려로 닫는다 — 반려 시각을 남긴다(제안 상태는 저장하지 않고 반려 시각·승인 기록에서 계산). "약한 확인으로 처리됨" 표시를 팀원 화면·감사 기록에 남긴다. 대상 기록은 바뀌지 않는다 6.34판: 반려 사유를 적으면 함께 남긴다(대조표 U-17).
+ * 제안을 반려로 닫는다 — 반려 시각을 남긴다(제안 상태는 저장하지 않고 반려 시각·승인 기록에서 계산). "약한 확인으로 처리됨" 표시를 팀원 화면·감사 기록에 남긴다. 대상 기록은 바뀌지 않는다 반려 사유를 적으면 함께 남긴다.
  */
 export const postChangeRequestsChangeRequestIdReject = <ThrowOnError extends boolean = false>(options: Options<PostChangeRequestsChangeRequestIdRejectData, ThrowOnError>): RequestResult<PostChangeRequestsChangeRequestIdRejectResponses, PostChangeRequestsChangeRequestIdRejectErrors, ThrowOnError> => (options.client ?? client).post<PostChangeRequestsChangeRequestIdRejectResponses, PostChangeRequestsChangeRequestIdRejectErrors, ThrowOnError>({
     responseType: 'json',
@@ -1098,7 +1098,7 @@ export const getProjectsProjectIdRecheckTargets = <ThrowOnError extends boolean 
 });
 
 /**
- * 재확인 대상(결정이 추적 링크로 올린 영향 산출물, 버전이 바뀌어 생긴 재확인 대상)을 항목마다 해결 유형 하나로 닫고, 닫은 계정·시각을 남긴다. 목록과 남긴 값을 감사 기록에 남긴다 6.36판: 닫기 권한은 처리 정의대로(그 기록 종류의 쓰기 권한자 — 담당으로 한정하지 않음, 작은
+ * 재확인 대상(결정이 추적 링크로 올린 영향 산출물, 버전이 바뀌어 생긴 재확인 대상)을 항목마다 해결 유형 하나로 닫고, 닫은 계정·시각을 남긴다. 목록과 남긴 값을 감사 기록에 남긴다 닫기 권한은 처리 정의대로(그 기록 종류의 쓰기 권한자 — 담당으로 한정하지 않음, 작은
  */
 export const postRecheckTargetsClose = <ThrowOnError extends boolean = false>(options: Options<PostRecheckTargetsCloseData, ThrowOnError>): RequestResult<PostRecheckTargetsCloseResponses, PostRecheckTargetsCloseErrors, ThrowOnError> => (options.client ?? client).post<PostRecheckTargetsCloseResponses, PostRecheckTargetsCloseErrors, ThrowOnError>({
     responseType: 'json',
@@ -1116,7 +1116,7 @@ export const postRecheckTargetsClose = <ThrowOnError extends boolean = false>(op
 });
 
 /**
- * 상대 기록의 ID와 그때의 버전을 추적 링크로 저장한다. 감사 기록에 남긴다. 상대가 보관돼 있으면 "보관된 기록 참조"로 보인다. 추적 링크를 끊으면 지우지 않고 끊은 시각을 남긴다 — 끊긴 추적 링크는 버전 비교·영향 추적에 남고 지금 추적 링크 목록에서는 빠진다 6.19판: 소유(
+ * 상대 기록의 ID와 그때의 버전을 추적 링크로 저장한다. 감사 기록에 남긴다. 상대가 보관돼 있으면 "보관된 기록 참조"로 보인다. 추적 링크를 끊으면 지우지 않고 끊은 시각을 남긴다 — 끊긴 추적 링크는 버전 비교·영향 추적에 남고 지금 추적 링크 목록에서는 빠진다 소유(
  */
 export const postTraceLinks = <ThrowOnError extends boolean = false>(options: Options<PostTraceLinksData, ThrowOnError>): RequestResult<PostTraceLinksResponses, PostTraceLinksErrors, ThrowOnError> => (options.client ?? client).post<PostTraceLinksResponses, PostTraceLinksErrors, ThrowOnError>({
     responseType: 'json',
@@ -1204,7 +1204,7 @@ export const getProjectsProjectIdBaselines = <ThrowOnError extends boolean = fal
 });
 
 /**
- * 그 순간 범위 안 기록마다 승인본 버전을 묶은 기준선을 만든다 — 고치거나 지울 수 없음. "승인본 없음" 기록은 목록으로 함께 남김. 감사 6.6판: 승인 시각은 사람 승인(0019-09)이 승인 기록에 적는다(6.10판에서 고침). 6.10판: 승인 기록을 만들지
+ * 그 순간 범위 안 기록마다 승인본 버전을 묶은 기준선을 만든다 — 고치거나 지울 수 없음. "승인본 없음" 기록은 목록으로 함께 남김. 감사 승인 시각은 사람 승인(0019-09)이 승인 기록에 적는다(에서 고침). 승인 기록을 만들지
  */
 export const postProjectsProjectIdBaselines = <ThrowOnError extends boolean = false>(options: Options<PostProjectsProjectIdBaselinesData, ThrowOnError>): RequestResult<PostProjectsProjectIdBaselinesResponses, PostProjectsProjectIdBaselinesErrors, ThrowOnError> => (options.client ?? client).post<PostProjectsProjectIdBaselinesResponses, PostProjectsProjectIdBaselinesErrors, ThrowOnError>({
     responseType: 'json',
@@ -1337,6 +1337,38 @@ export const postMePasskeysAuthenticatorIdRemove = <ThrowOnError extends boolean
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * 기록 여러 건을 한 처리로 만들기 · 고치기 · 범위에서 빼기 · 휴지통으로 옮기기(ERD 편집 · 여러 줄 한 번에 — 요구 0023 11-12 · 11-13). 일부만 성공할 수 있으니 201이어도 건마다 status를 본다
+ */
+export const postProjectsProjectIdRecordsBatch = <ThrowOnError extends boolean = false>(options: Options<PostProjectsProjectIdRecordsBatchData, ThrowOnError>): RequestResult<PostProjectsProjectIdRecordsBatchResponses, PostProjectsProjectIdRecordsBatchErrors, ThrowOnError> => (options.client ?? client).post<PostProjectsProjectIdRecordsBatchResponses, PostProjectsProjectIdRecordsBatchErrors, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: '__Host-MLAA_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/projects/{project_id}/records:batch',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * 내 유효 권한 — 범위(조직 또는 프로젝트 하나)에서 지금 계정이 할 수 있는 행위 목록. 메뉴 숨김 · 단추 비활성의 입력이다(막는 것은 언제나 서버의 판정이고 이 값은 보이기용)
+ */
+export const getApiV1MePermissions = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1MePermissionsData, ThrowOnError>): RequestResult<GetApiV1MePermissionsResponses, GetApiV1MePermissionsErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1MePermissionsResponses, GetApiV1MePermissionsErrors, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: '__Host-MLAA_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/me/permissions',
+    ...options
 });
 
 /**
@@ -1643,24 +1675,6 @@ export const getRecordsRecordIdMigrationGaps = <ThrowOnError extends boolean = f
         }],
     url: '/api/v1/records/{record_id}/migration-gaps',
     ...options
-});
-
-/**
- * 기록 여러 건을 한 처리로 만들기 · 고치기 · 범위에서 빼기 · 휴지통으로 옮기기(ERD 편집 · 여러 줄 한 번에 — 요구 0023 11-12 · 11-13). 일부만 성공할 수 있으니 201이어도 건마다 status를 본다
- */
-export const postProjectsProjectIdRecordsBatch = <ThrowOnError extends boolean = false>(options: Options<PostProjectsProjectIdRecordsBatchData, ThrowOnError>): RequestResult<PostProjectsProjectIdRecordsBatchResponses, PostProjectsProjectIdRecordsBatchErrors, ThrowOnError> => (options.client ?? client).post<PostProjectsProjectIdRecordsBatchResponses, PostProjectsProjectIdRecordsBatchErrors, ThrowOnError>({
-    responseType: 'json',
-    security: [{
-            in: 'cookie',
-            name: '__Host-MLAA_SESSION',
-            type: 'apiKey'
-        }],
-    url: '/api/v1/projects/{project_id}/records:batch',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
 });
 
 /**

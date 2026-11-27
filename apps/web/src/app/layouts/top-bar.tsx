@@ -57,7 +57,8 @@ function Breadcrumb() {
 /** 상단 바 — 왼쪽은 조직과 지금 있는 곳, 오른쪽은 프로필 */
 export function TopBar({ menuOpen, onToggleMenu, me }: TopBarProps) {
   const { applied, setAppearance } = useTheme();
-  const appName = t('app.name');
+  // 왼쪽 위는 조직의 정체성이다 — 조직 이름과 이름에서 만든 글자 표지. 아직 모르면 서비스 이름
+  const appName = me?.org_name ?? t('app.name');
   return (
     <header className="relative z-sticky flex h-12 shrink-0 items-center gap-2 bg-frame-bg px-3 shadow-topbar">
       <IconButton
@@ -77,7 +78,7 @@ export function TopBar({ menuOpen, onToggleMenu, me }: TopBarProps) {
           aria-hidden="true"
           className="grid size-6 place-items-center rounded-md bg-brand-primary text-md text-brand-on-primary"
         >
-          {appName[0]}
+          {[...appName][0]}
         </span>
         <span>{appName}</span>
       </Link>

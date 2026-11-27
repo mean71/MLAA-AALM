@@ -16,6 +16,8 @@ const ME = {
   kind: '소유자',
   member_name: '정하람',
   email: 'haram@example.com',
+  org_id: '019ac0de-0000-7000-8000-0000000000aa',
+  org_name: '하람 공방',
 } as const;
 
 const originalAdapter = client.defaults.adapter;
@@ -86,9 +88,9 @@ test('로그인했으면 상단 바 · 왼쪽 메뉴 · 본문을 그리고 지�
   expect(screen.getByText('정하람')).toBeInTheDocument();
   const menu = screen.getByRole('navigation', { name: '왼쪽 메뉴' });
   expect(menu).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: '대시보드' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: '프로젝트' })).toHaveAttribute('aria-current', 'page');
   // 지금 위치 — 메뉴와 같은 자료에서 나온다
-  expect(screen.getByRole('navigation', { name: '지금 위치' })).toHaveTextContent('대시보드');
+  expect(screen.getByRole('navigation', { name: '지금 위치' })).toHaveTextContent('프로젝트');
 });
 
 test('세션을 확인하는 동안에는 뼈대를 보이고 본문을 그리지 않는다', () => {
@@ -130,7 +132,7 @@ test('메뉴 단추는 메뉴를 접고 펴며 이름이 상태를 따라 바뀌
     ),
   );
   // 아이콘 줄에서도 메뉴는 이름으로 찾을 수 있다
-  expect(screen.getByRole('link', { name: '대시보드' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '프로젝트' })).toBeInTheDocument();
   expect(window.localStorage.getItem('mlaa.menu.collapsed')).toBe('1');
 });
 
@@ -174,7 +176,9 @@ test('내 계정 메뉴는 지금 쓰는 계정을 보이고, 로그아웃하면
   const opener = screen.getByRole('button', { name: '내 계정 메뉴' });
   expect(opener).toHaveAttribute('aria-expanded', 'false');
   opener.click();
-  expect(await screen.findByText('소유자 계정')).toBeInTheDocument();
+  expect(await screen.findByText('하람 공방 · 소유자 계정')).toBeInTheDocument();
+  // 왼쪽 위는 조직 이름이다
+  expect(screen.getByRole('link', { name: /하람 공방/ })).toHaveAttribute('href', '/');
 
   screen.getByRole('button', { name: '로그아웃' }).click();
 

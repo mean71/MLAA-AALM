@@ -97,6 +97,88 @@ export const zProblem = z.object({
     })).optional()
 });
 
+export const zFieldPath = z.intersection(z.unknown(), z.object({
+    field: z.string().optional(),
+    array: z.string().optional(),
+    line_id: z.int().optional(),
+    client_line_key: z.string().max(100).optional()
+}));
+
+/**
+ * 새 줄의 짝짓기 — 요청의 client_line_key → 서버가 매긴 줄 ID. 기록 만들기 · 고치기의 응답에도 같은 모양으로 싣는다
+ */
+export const zLineKeyMap = z.array(z.object({
+    array: z.string(),
+    client_line_key: z.string(),
+    line_id: z.int()
+}));
+
+/**
+ * 문서 보기 — 양식 하나를 지금 기록에서 그린 것. 저장하지 않는다(발행해야 확정본이 된다)
+ */
+export const zDocumentView = z.object({
+    form: z.string(),
+    form_name: z.string(),
+    project_name: z.string(),
+    generated_at: z.iso.datetime(),
+    review_copy: z.boolean(),
+    filters: z.record(z.string(), z.string()).optional(),
+    summary: z.record(z.string(), z.int()).optional(),
+    sections: z.array(z.object({
+        id: z.string(),
+        title: z.string(),
+        level: z.int().gte(1).optional(),
+        kind: z.enum([
+            '글',
+            '표',
+            '그림'
+        ]),
+        text: z.string().optional(),
+        text_sources: z.array(z.object({
+            record_id: z.uuid(),
+            kind: z.string(),
+            no: z.string(),
+            version: z.int(),
+            approved: z.boolean().optional(),
+            path: zFieldPath.optional()
+        })).optional(),
+        columns: z.array(z.object({
+            key: z.string(),
+            title: z.string()
+        })).optional(),
+        rows: z.array(z.object({
+            cells: z.record(z.string(), z.string()),
+            sources: z.record(z.string(), z.array(z.object({
+                record_id: z.uuid(),
+                kind: z.string(),
+                no: z.string(),
+                version: z.int(),
+                approved: z.boolean().optional(),
+                path: zFieldPath.optional()
+            }))).optional(),
+            empty_reasons: z.record(z.string(), z.enum([
+                '미정',
+                '미연결',
+                '해당 없음(검토함)'
+            ])).optional()
+        })).optional(),
+        next_cursor: z.string().optional(),
+        file_id: z.uuid().optional(),
+        not_applicable_reason: z.string().optional()
+    })),
+    publish_checks: z.array(z.object({
+        source: z.object({
+            record_id: z.uuid(),
+            kind: z.string(),
+            no: z.string(),
+            version: z.int(),
+            approved: z.boolean().optional(),
+            path: zFieldPath.optional()
+        }).optional(),
+        message: z.string().optional()
+    })).optional()
+});
+
 /**
  * 요구 버전의 종류별 칸 값
  */
@@ -674,24 +756,6 @@ export const zFieldValues2a = z.union([
     zFieldValuesTcn,
     zFieldValuesCap
 ]);
-
-/**
- * 새 줄의 짝짓기 — 요청의 client_line_key → 서버가 매긴 줄 ID. 기록 만들기 · 고치기의 응답에도 같은 모양으로 싣는다
- */
-export const zLineKeyMap = z.array(z.object({
-    array: z.string(),
-    client_line_key: z.string(),
-    line_id: z.int()
-}));
-
-/**
- * 칸 하나를 가리키는 구조 — 변경 요청의 바뀌는 칸 · 버전 비교의 달라진 것 · 추적 링크의 출발 칸이 같은 모양을 쓴다. 속성 이름에 점이 들어 있어 글 한 줄로 잇지 않는다. 글로 적어야 하는 곳(추적 링크의 출발 칸 등)은 「배열 이름#줄 ID#속성」으로 적는다 — #은 속성 이름에 쓰지 않는 글자다
- */
-export const zFieldPath = z.object({
-    field: z.string(),
-    array: z.string().optional(),
-    line_id: z.int().optional()
-});
 
 /**
  * API 밖 쓰기 조사 결론의 지금 값(가장 큰 변경 번호)
@@ -1329,7 +1393,9 @@ export const zGetMeResponse = z.object({
         '서비스'
     ]).optional(),
     scope_prj_id: z.uuid().optional(),
-    project_name: z.string().max(200).optional()
+    project_name: z.string().max(200).optional(),
+    org_id: z.uuid().optional(),
+    org_name: z.string().max(200).optional()
 });
 
 export const zGetMeSecurityQuery = z.object({
@@ -2678,6 +2744,7 @@ export const zGetProjectsProjectIdRecordsResponse = z.object({
 });
 
 export const zPostProjectsProjectIdRecordsBody = z.object({
+    id: z.uuid().optional(),
     kind: z.enum([
         '요구',
         '결정',
@@ -2761,7 +2828,8 @@ export const zPostProjectsProjectIdRecordsPath = z.object({
  */
 export const zPostProjectsProjectIdRecordsResponse = z.object({
     id: z.uuid().optional(),
-    version: z.int().optional()
+    version: z.int().optional(),
+    line_keys: zLineKeyMap.optional()
 });
 
 export const zGetRecordsRecordIdPath = z.object({
@@ -2877,7 +2945,8 @@ export const zPutRecordsRecordIdPath = z.object({
  */
 export const zPutRecordsRecordIdResponse = z.object({
     id: z.uuid().optional(),
-    version: z.int().optional()
+    version: z.int().optional(),
+    line_keys: zLineKeyMap.optional()
 });
 
 export const zGetRecordsRecordIdVersionsPath = z.object({
@@ -2936,6 +3005,17 @@ export const zGetRecordsRecordIdVersionsCompareQuery = z.object({
  * 성공
  */
 export const zGetRecordsRecordIdVersionsCompareResponse = z.object({
+    changes: z.array(z.object({
+        path: zFieldPath.optional(),
+        kind: z.enum([
+            '더함',
+            '지움',
+            '고침',
+            '옮김'
+        ]).optional(),
+        old: z.unknown().optional(),
+        new: z.unknown().optional()
+    })).optional(),
     field_values: z.record(z.string(), z.unknown()).optional(),
     rv_field_values: z.record(z.string(), z.unknown()).optional(),
     file_id: z.uuid().optional(),
@@ -3181,13 +3261,16 @@ export const zGetProjectsProjectIdChangeRequestsQuery = z.object({
  */
 export const zGetProjectsProjectIdChangeRequestsResponse = z.object({
     items: z.array(z.object({
+        targets: z.array(z.object({
+            target_id: z.uuid().optional(),
+            seen_ver: z.int().optional(),
+            changes: z.array(z.object({
+                path: zFieldPath.optional(),
+                old: z.unknown().optional(),
+                new_value: z.unknown().optional()
+            })).optional()
+        })).optional(),
         id: z.uuid().optional(),
-        target_id: z.uuid().optional(),
-        seen_ver: z.int().optional(),
-        cp_id: z.uuid().optional(),
-        field: z.string().max(200).optional(),
-        old: z.string().readonly().optional(),
-        new_value: z.string().max(4000).optional(),
         status: z.string().readonly().optional(),
         acc_id: z.uuid().optional(),
         guide_ver: z.string().max(500).optional(),
@@ -3209,12 +3292,14 @@ export const zGetProjectsProjectIdChangeRequestsResponse = z.object({
 });
 
 export const zPostProjectsProjectIdChangeRequestsBody = z.object({
-    target_id: z.uuid(),
-    cp_id: z.uuid(),
-    change_request_field_target_id: z.uuid().optional(),
-    field: z.string().max(200).optional(),
-    new_value: z.string().max(4000).optional(),
-    seen_ver: z.int(),
+    targets: z.array(z.object({
+        target_id: z.uuid(),
+        seen_ver: z.int().gte(1),
+        changes: z.array(z.object({
+            path: zFieldPath,
+            new_value: z.unknown()
+        })).min(1)
+    })).min(1),
     guide_ver: z.string().max(500).optional(),
     reason: z.string().max(4000).optional()
 });
@@ -3244,13 +3329,15 @@ export const zGetChangeRequestsChangeRequestIdPath = z.object({
  * 성공
  */
 export const zGetChangeRequestsChangeRequestIdResponse = z.object({
-    target_id: z.uuid().optional(),
-    seen_ver: z.int().optional(),
-    field: z.string().max(200).optional(),
-    cp_id: z.uuid().optional(),
-    change_request_field_target_id: z.uuid().optional(),
-    old: z.string().readonly().optional(),
-    new_value: z.string().max(4000).optional(),
+    targets: z.array(z.object({
+        target_id: z.uuid().optional(),
+        seen_ver: z.int().optional(),
+        changes: z.array(z.object({
+            path: zFieldPath.optional(),
+            old: z.unknown().optional(),
+            new_value: z.unknown().optional()
+        })).optional()
+    })).optional(),
     status: z.string().readonly().optional(),
     acc_id: z.uuid().optional(),
     reason: z.string().max(4000).optional(),
@@ -4175,121 +4262,18 @@ export const zGetBaselinesBaselineIdResponse = z.object({
 
 export const zGetProjectsProjectIdDocumentsFormPath = z.object({
     project_id: z.uuid(),
-    form: z.string()
+    form: z.string().max(100)
+});
+
+export const zGetProjectsProjectIdDocumentsFormQuery = z.object({
+    section: z.string().optional(),
+    cursor: z.string().optional()
 });
 
 /**
  * 성공
  */
-export const zGetProjectsProjectIdDocumentsFormResponse = z.object({
-    name: z.string().max(200).optional(),
-    form: z.string().optional(),
-    field_values: z.record(z.string(), z.unknown()).optional(),
-    record_kind: z.enum([
-        '요구',
-        '결정',
-        'WBS 요소',
-        '결정 요청',
-        '요구사항 문서',
-        '화면',
-        '화면 흐름',
-        '화면 이동',
-        '테이블',
-        '컬럼',
-        '테이블 관계',
-        '색인',
-        '전환 계획',
-        '전환 회차',
-        'API',
-        'API 칸',
-        '오류 코드',
-        '외부 연계',
-        '전문 항목',
-        '아키텍처 요소',
-        '아키텍처 관계',
-        '자산',
-        '신뢰 경계',
-        '위협',
-        '대응책',
-        '시퀀스',
-        '상태 전이',
-        '프로그램 설계',
-        '품질 속성 시나리오',
-        '제약',
-        '정의서 절 글',
-        '그림',
-        '시험 계획',
-        '시험 시나리오',
-        '시험 케이스',
-        '시험 회차',
-        '결함',
-        '헌장',
-        '목표',
-        '성과 지표',
-        '이해관계자',
-        '페르소나',
-        '원 요구',
-        '업무 흐름',
-        '활동',
-        '문제점',
-        '개선',
-        '유스케이스',
-        '위험',
-        '기술 부채',
-        '화면 설계서',
-        '용량 산정',
-        '조회 정의',
-        '조회 항목',
-        '보존 정책 항목',
-        '테이블 제약',
-        '모델링 방침',
-        '무결성 규칙'
-    ]).optional(),
-    version_file_ver: z.int().optional(),
-    no: z.string().max(500).optional(),
-    rv_field_values: z.record(z.string(), z.unknown()).optional(),
-    case_count: z.int().readonly().optional(),
-    target_kind: z.enum([
-        '변경 요청',
-        '요구',
-        '역할 할당',
-        '권한 역할',
-        '조직 정책',
-        '에이전트 연결',
-        '기록(종류 무관)',
-        '기준선',
-        '가져오기 회차',
-        '역할 할당 회수',
-        '소유권 이전',
-        '정본 전환',
-        '주인 이메일 바꾸기',
-        '인증 수단 복구',
-        '소유자 계정 바꾸기',
-        '확인 수단 추가·삭제',
-        '복구 코드 다시 발급',
-        '가져오기 회차 되돌리기',
-        '복구 신고 기각',
-        '현행 구조 확인',
-        '탈퇴',
-        '권리 요청 처리',
-        '운영 제어',
-        '조직 정지',
-        '조직 정지 해제',
-        '조직 상한',
-        '조직 폐쇄',
-        '조직 폐쇄 요청',
-        '조직 폐쇄 취소',
-        '고지 게시',
-        '공개 승인',
-        '종료 기준 예외',
-        '테이블 구성'
-    ]).optional(),
-    target_ver: z.int().optional(),
-    record_id: z.uuid().optional(),
-    to_ver: z.int().optional(),
-    approved: z.boolean().readonly().optional(),
-    approvable: z.boolean().optional()
-});
+export const zGetProjectsProjectIdDocumentsFormResponse = zDocumentView;
 
 export const zGetProjectsProjectIdDocumentsFormExportPath = z.object({
     project_id: z.uuid(),
@@ -4369,6 +4353,69 @@ export const zPostMePasskeysAuthenticatorIdRemovePath = z.object({
  */
 export const zPostMePasskeysAuthenticatorIdRemoveResponse = z.object({
     id: z.uuid()
+});
+
+export const zPostProjectsProjectIdRecordsBatchBody = z.object({
+    mode: z.enum(['전부 아니면 없음', '되는 것만']),
+    items: z.array(z.object({
+        op: z.enum([
+            '만들기',
+            '고치기',
+            '범위에서 빼기',
+            '휴지통으로'
+        ]),
+        reason: z.string().optional(),
+        client_key: z.string().max(100),
+        record_id: z.uuid().optional(),
+        kind: z.string().optional(),
+        base_version: z.int().gte(1).optional(),
+        title: z.string().optional(),
+        field_values: z.record(z.string(), z.unknown()).optional()
+    })).min(1).max(500)
+});
+
+export const zPostProjectsProjectIdRecordsBatchHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostProjectsProjectIdRecordsBatchPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zPostProjectsProjectIdRecordsBatchResponse = z.object({
+    results: z.array(z.object({
+        client_key: z.string(),
+        record_id: z.uuid().optional(),
+        version: z.int().optional(),
+        status: z.enum([
+            '저장됨',
+            '변경 요청으로',
+            '휴지통으로',
+            '거부'
+        ]),
+        line_keys: zLineKeyMap.optional(),
+        problem: zProblem.optional()
+    })),
+    change_request_id: z.uuid().optional()
+});
+
+export const zGetApiV1MePermissionsQuery = z.object({
+    project_id: z.uuid().optional()
+});
+
+/**
+ * 성공
+ */
+export const zGetApiV1MePermissionsResponse = z.object({
+    scope_kind: z.enum(['조직', '프로젝트']),
+    project_id: z.uuid().optional(),
+    authz_version: z.int(),
+    actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)),
+    record_kind_actions: z.record(z.string(), z.string()).optional()
 });
 
 export const zGetProjectsProjectIdRequirementAreasPath = z.object({
@@ -5150,54 +5197,6 @@ export const zGetRecordsRecordIdMigrationGapsResponse = z.object({
     unmapped_target_columns: z.array(z.uuid()).optional(),
     unmapped_source_columns: z.array(z.string()).optional(),
     open_cycles: z.array(z.array(z.uuid())).optional()
-});
-
-export const zPostProjectsProjectIdRecordsBatchBody = z.object({
-    mode: z.enum(['전부 아니면 없음', '되는 것만']),
-    items: z.array(z.object({
-        op: z.enum([
-            '만들기',
-            '고치기',
-            '범위에서 빼기',
-            '휴지통으로'
-        ]),
-        reason: z.string().optional(),
-        client_key: z.string().max(100),
-        record_id: z.uuid().optional(),
-        kind: z.string().optional(),
-        base_version: z.int().gte(1).optional(),
-        title: z.string().optional(),
-        field_values: zFieldValues2aWritable.optional()
-    })).min(1).max(500)
-});
-
-export const zPostProjectsProjectIdRecordsBatchHeaders = z.object({
-    'Idempotency-Key': z.string().max(200),
-    'X-XSRF-TOKEN': z.string()
-});
-
-export const zPostProjectsProjectIdRecordsBatchPath = z.object({
-    project_id: z.uuid()
-});
-
-/**
- * 성공
- */
-export const zPostProjectsProjectIdRecordsBatchResponse = z.object({
-    results: z.array(z.object({
-        client_key: z.string(),
-        record_id: z.uuid().optional(),
-        version: z.int().optional(),
-        status: z.enum([
-            '저장됨',
-            '변경 요청으로',
-            '휴지통으로',
-            '거부'
-        ]),
-        line_keys: zLineKeyMap.optional(),
-        problem: zProblem.optional()
-    })),
-    change_request_id: z.uuid().optional()
 });
 
 export const zGetProjectsProjectIdDataDesignModelingPoliciesPath = z.object({

@@ -308,6 +308,20 @@
   "fail": false
  },
  {
+  "id": "S-15c",
+  "area": "서버",
+  "key": "mybatis.configuration.local-cache-scope",
+  "env": "—",
+  "mean": "SQL 매퍼의 조회 캐시 범위 — 문장 단위(트랜잭션 중간에 조직 맥락을 걸기 전의 결과를 다시 쓰지 않게)",
+  "local": "statement",
+  "test": "statement",
+  "prod": "statement",
+  "kind": "공개 설정",
+  "who": "저장소(공통 파일)",
+  "missing": "범위를 걸기 전의 조회 결과가 같은 트랜잭션에서 다시 쓰여 로그인 검증이 실패함",
+  "fail": false
+ },
+ {
   "id": "S-16",
   "area": "서버",
   "key": "mlaa.env.marker-check",

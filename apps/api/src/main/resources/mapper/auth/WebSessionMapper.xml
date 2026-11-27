@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.auth.mapper.WebSessionMapper">
+
+  <resultMap id="session" type="dev.mlaa.foundation.auth.domain.StoredSession">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="org_id" javaType="java.util.UUID"/>
+      <arg column="link_id" javaType="java.util.UUID"/>
+      <arg column="start" javaType="java.time.OffsetDateTime"/>
+      <arg column="last" javaType="java.time.OffsetDateTime"/>
+      <arg column="revoked_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="me" type="dev.mlaa.foundation.auth.domain.MyAccount">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="name" javaType="string"/>
+      <arg column="mem_id" javaType="java.util.UUID"/>
+      <arg column="email" javaType="string"/>
+      <arg column="role_id" javaType="java.util.UUID"/>
+      <arg column="org_id" javaType="java.util.UUID"/>
+      <arg column="org_name" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="kindAction" type="dev.mlaa.foundation.auth.mapper.WebSessionMapper$KindAction">
+    <constructor>
+      <arg column="kind" javaType="string"/>
+      <arg column="action" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="byToken" resultMap="session">
+    select id, org_id, link_id, start, last, revoked_at from mlaa.login_session where token = #{tokenHash}
+  </select>
+
+  <insert id="insert">
+    insert into mlaa.login_session (id, org_id, token, link_id, start, last)
+    values (#{id}, #{organizationId}, #{tokenHash}, #{linkId}, #{at}, #{at})
+  </insert>
+
+  <update id="touch">
+    update mlaa.login_session set last = #{at} where id = #{id}
+  </update>
+
+  <update id="revoke">
+    update mlaa.login_session set revoked_at = #{at} where id = #{id} and revoked_at is null
+  </update>
+
+  <select id="me" resultMap="me">
+    select a.id, a.kind, m.name, m.id as mem_id, m.email,
+           (select g.role_id from mlaa.v_effective_grant g
+             where g.org_id = a.org_id and g.subject_id = a.id and g.scope_kind = '조직'
+             order by g.at desc limit 1) as role_id,
+           o.id as org_id, o.name as org_name
+    from mlaa.account a
+    join mlaa.account_link l on l.org_id = a.org_id and l.acc_id = a.id and l.unlinked_at is null
+    join mlaa.member m on m.org_id = l.org_id and m.id = l.mem_id
+    join mlaa.organization o on o.id = a.org_id
+    where a.id = #{accountId}
+  </select>
+
+  <select id="authzVersion" resultType="int">
+    select auth_ver from mlaa.organization where id = #{organizationId}
+  </select>
+
+  <select id="allowedActions" resultType="string">
+    select distinct ra.action_id
+    from mlaa.v_effective_grant g
+    join mlaa.role_allowed_action ra on ra.role_id = g.role_id and ra.ver = g.role_ver
+    where g.subject_id = #{accountId}
+      and (g.scope_kind = '조직'
+        <if test="projectId != null">or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId})</if>)
+    order by ra.action_id
+  </select>
+
+  <select id="projectVisible" resultType="boolean">
+    select exists (select 1 from mlaa.project where id = #{projectId})
+  </select>
+
+  <select id="kindActions" resultMap="kindAction">
+    select kind, action from mlaa.record_kind_rule where project_id = #{projectId} order by kind
+  </select>
+
+</mapper>

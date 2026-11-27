@@ -25,6 +25,10 @@ spring:
 mybatis:
   # SQL은 매퍼 XML에 둔다(모듈마다 mapper/<모듈>/)
   mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    # 같은 트랜잭션 안에서도 조회 결과를 붙들지 않는다 — 조직 맥락 · 인증 범위를 트랜잭션 중간에 걸기 때문에,
+    # 범위를 걸기 전의 결과(0줄 · 빈 칸)가 그대로 돌아오면 안 된다 (설정 값 목록 S-15c)
+    local-cache-scope: statement
 
 server:
   port: 8080

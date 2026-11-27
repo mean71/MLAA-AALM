@@ -11,9 +11,11 @@ import dev.mlaa.foundation.auth.dto.SessionCreateRequest;
 import dev.mlaa.foundation.auth.dto.SessionResponse;
 import dev.mlaa.foundation.auth.mapper.PasskeyMapper;
 import dev.mlaa.global.common.CodeHasher;
+import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.common.PasskeyPort;
 import dev.mlaa.global.common.RelyingParty;
 import java.time.Clock;
 import java.time.Instant;
@@ -55,7 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 실패는 까닭을 가르지 않고 한 모양(401)으로 답한다 — 그 계정이 있는지 드러내지 않는다.
  */
 @Service
-public class PasskeyService {
+public class PasskeyService implements PasskeyPort {
 
   private static final Logger log = LoggerFactory.getLogger(PasskeyService.class);
   private static final Set<String> FIRST_REGISTRATION_ORIGINS = Set.of("가입", "연결 발급");
@@ -220,6 +222,44 @@ public class PasskeyService {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 패스키가 등록된 계정입니다");
     }
     return new Registration(code, account);
+  }
+
+  // ---------------------------------------------------------------- 재확인(로그인한 사람의 패스키를 한 번 더)
+
+  @Override
+  public Started start(CurrentAccount current) {
+    PublicKeyCredentialRequestOptions options =
+        operations.createCredentialRequestOptions(
+            new ImmutablePublicKeyCredentialRequestOptionsRequest(null));
+    String challenge = HexFormat.of().formatHex(options.getChallenge().getBytes());
+    Instant expiresAt =
+        ceremonies.put("confirm:" + challenge, options, current.linkId().toString());
+    return new Started(challenge, json.writeValueAsString(options), expiresAt);
+  }
+
+  @Override
+  public boolean confirm(CurrentAccount current, String challenge, String credentialJson) {
+    CeremonyStore.Entry ceremony = ceremonies.take("confirm:" + challenge);
+    if (ceremony == null
+        || !(ceremony.options() instanceof PublicKeyCredentialRequestOptions options)
+        || !current.linkId().toString().equals(ceremony.binding())) {
+      return false;
+    }
+    try {
+      PublicKeyCredential<AuthenticatorAssertionResponse> credential =
+          json.readValue(credentialJson, new TypeReference<>() {});
+      StoredCredential stored = mapper.credentialById(credential.getRawId().getBytes());
+      // 지금 로그인한 그 계정 연결에 등록된 패스키여야 한다 — 같은 조직의 다른 사람의 패스키는 통하지 않는다
+      if (stored == null || !stored.linkId().equals(current.linkId())) {
+        return false;
+      }
+      PublicKeyCredentialUserEntity user =
+          operations.authenticate(new RelyingPartyAuthenticationRequest(options, credential));
+      return user != null && user.getName().equals(current.accountId().toString());
+    } catch (RuntimeException e) {
+      log.info("패스키 재확인 실패: {}", e.toString());
+      return false;
+    }
   }
 
   // ---------------------------------------------------------------- 로그인

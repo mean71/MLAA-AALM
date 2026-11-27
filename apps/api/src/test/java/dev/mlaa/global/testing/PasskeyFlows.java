@@ -58,6 +58,7 @@ public final class PasskeyFlows {
   private final String origin;
   private final String cookieName;
   private final JsonMapper json = JsonMapper.builder().build();
+  private @Nullable ClientPlatform lastDevice;
 
   public PasskeyFlows(MockMvc mvc, CapturingMail.Outbox outbox, String origin, String cookieName) {
     this.mvc = mvc;
@@ -181,6 +182,7 @@ public final class PasskeyFlows {
                         code,
                         created(device, options.path("public_key")))))
         .andExpect(status().isCreated());
+    lastDevice = device;
     return device;
   }
 
@@ -287,6 +289,19 @@ public final class PasskeyFlows {
     result.put("response", response);
     result.put("clientExtensionResults", Map.of());
     return json.writeValueAsString(result);
+  }
+
+  /** 방금 패스키를 등록한 기기 */
+  public ClientPlatform lastDevice() {
+    if (lastDevice == null) {
+      throw new IllegalStateException("아직 등록한 기기가 없다");
+    }
+    return lastDevice;
+  }
+
+  /** 그 기기가 서버의 선택지(도전값)에 패스키로 서명한 결과(JSON) — 로그인과 재확인에 쓴다 */
+  public String assertion(ClientPlatform device, JsonNode publicKey) {
+    return asserted(device, publicKey);
   }
 
   private String asserted(ClientPlatform device, JsonNode publicKey) {

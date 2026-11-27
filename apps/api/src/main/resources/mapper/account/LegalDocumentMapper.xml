@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.account.mapper.LegalDocumentMapper">
+
+  <resultMap id="version" type="dev.mlaa.foundation.account.domain.LegalNoticeVersion">
+    <constructor>
+      <arg column="kind" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="body" javaType="string"/>
+      <arg column="effective_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="summary" javaType="string"/>
+      <arg column="posted_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <select id="versions" resultMap="version">
+    select kind, ver, body, effective_at, summary, posted_at
+    from mlaa.legal_notice_version
+    where kind = #{kind}
+    order by ver desc
+  </select>
+
+</mapper>

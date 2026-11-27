@@ -3,5 +3,11 @@
 @org.springframework.modulith.ApplicationModule(
     id = "account",
     displayName = "계정·구성원",
-    allowedDependencies = {"audit :: api", "records :: api", "files :: api", "group :: api"})
+    allowedDependencies = {
+      "audit :: api",
+      "records :: api",
+      "files :: api",
+      "group :: api",
+      "global :: common"
+    })
 package dev.mlaa.foundation.account;

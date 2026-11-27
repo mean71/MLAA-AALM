@@ -280,6 +280,20 @@
   "fail": false
  },
  {
+  "id": "S-15b",
+  "area": "서버",
+  "key": "mybatis.mapper-locations",
+  "env": "—",
+  "mean": "SQL 매퍼 파일을 찾는 자리 — 모듈마다 mapper/<모듈>/",
+  "local": "classpath:mapper/**/*.xml",
+  "test": "classpath:mapper/**/*.xml",
+  "prod": "classpath:mapper/**/*.xml",
+  "kind": "공개 설정",
+  "who": "저장소(공통 파일)",
+  "missing": "매퍼의 SQL을 찾지 못해 그 연산이 실패함",
+  "fail": false
+ },
+ {
   "id": "S-16",
   "area": "서버",
   "key": "mlaa.env.marker-check",

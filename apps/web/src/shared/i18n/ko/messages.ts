@@ -16,7 +16,6 @@ export const messages = {
   'shell.breadcrumb.label': '지금 위치',
   'shell.theme.toLight': '밝게 바꾸기',
   'shell.theme.toDark': '어둡게 바꾸기',
-  'shell.account.label': '내 계정',
   'shell.topbar.error': '상단 바를 그리지 못했습니다',
 
   'nav.dashboard': '대시보드',
@@ -34,6 +33,26 @@ export const messages = {
   'state.error.rateLimitedNoTime': '요청이 많아 잠시 막혔습니다. 잠시 뒤 다시 시도해 주세요',
   'state.error.generic':
     '요청을 처리하지 못했습니다. 다시 시도해도 안 되면 요청 번호와 함께 문의해 주세요',
+
+  'auth.side.passkey':
+    '비밀번호가 없습니다 — 기기의 지문 · 얼굴 · PIN으로 확인합니다. 생체 정보는 기기 안에서만 확인되고, 서버에는 패스키의 공개 쪽만 남습니다',
+  'auth.toLogin': '로그인',
+  'auth.rateLimited': '시도가 많아 잠시 막혔습니다. {seconds}초 뒤에 다시 시도해 주세요',
+  'auth.rateLimitedNoTime': '시도가 많아 잠시 막혔습니다. 잠시 뒤 다시 시도해 주세요',
+
+  'login.how': '패스키로 로그인합니다 — 계정이나 이메일을 넣지 않습니다. 비밀번호는 없습니다',
+  'login.submit': '패스키로 로그인',
+  'login.busy': '확인 중',
+  'login.failed': '로그인하지 못했습니다',
+  'login.signup': '가입',
+
+  'account.menu.open': '내 계정 메뉴',
+  'account.kind.owner': '소유자 계정',
+  'account.kind.issued': '발급받은 계정',
+  'account.kind.admin': '서비스 관리자 계정',
+  'account.logout': '로그아웃',
+  'account.logout.busy': '로그아웃 중',
+  'account.logout.failed': '로그아웃하지 못했습니다. 다시 시도해 주세요',
 
   'session.ended.title': '로그인이 끝났습니다',
   'session.ended.message': '다시 로그인하면 이 화면으로 돌아옵니다',

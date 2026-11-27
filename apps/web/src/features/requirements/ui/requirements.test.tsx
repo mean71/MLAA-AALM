@@ -10,6 +10,7 @@ import { RequirementDetailPage } from './requirement-detail-page';
 import { RequirementsPage } from './requirements-page';
 
 const originalAdapter = client.defaults.adapter;
+const originalCredentials = navigator.credentials;
 const AREA = '019ac0de-0000-7000-8000-0000000000a1';
 
 interface Stored {
@@ -113,6 +114,18 @@ const adapter: AxiosAdapter = (config) => {
       size: 25,
     });
   }
+  if (call === 'POST /api/v1/approval-challenges') {
+    return ok(201, {
+      id: 'ch-1',
+      expires_at: '2026-11-27T05:05:00Z',
+      public_key: { challenge: 'AQID', rpId: 'localhost', userVerification: 'required' },
+    });
+  }
+  if (call === 'POST /api/v1/approvals') {
+    const target = store.find((item) => item.id === 'r1')!;
+    target.shown = '승인';
+    return ok(201, { id: 'ap-1', approved_at: '2026-11-27T05:01:00Z' });
+  }
   return Promise.reject(new AxiosError('모르는 호출 ' + call, 'ERR_BAD_REQUEST', config));
 };
 
@@ -150,7 +163,26 @@ beforeEach(() => {
 
 afterEach(() => {
   client.defaults.adapter = originalAdapter;
+  Object.defineProperty(navigator, 'credentials', {
+    configurable: true,
+    value: originalCredentials,
+  });
 });
+
+function stubPasskey(get: () => Promise<unknown>) {
+  Object.defineProperty(navigator, 'credentials', { configurable: true, value: { get } });
+}
+
+const assertion = {
+  id: 'cred',
+  rawId: new Uint8Array([1]).buffer,
+  getClientExtensionResults: () => ({}),
+  response: {
+    clientDataJSON: new Uint8Array([2]).buffer,
+    authenticatorData: new Uint8Array([3]).buffer,
+    signature: new Uint8Array([4]).buffer,
+  },
+};
 
 function Detail() {
   const { requirementId = '' } = useParams();
@@ -335,4 +367,47 @@ test('패널이 다루지 않는 칸은 앞 버전의 값을 그대로 싣는다
   expect(values['req.solution']).toBe('풀이');
   expect(values['req.memo']).toBeUndefined();
   expect(values.aci_lines).toEqual([]);
+});
+
+test('승인 — 내가 본 버전으로 도전값을 받고 패스키로 다시 확인한 뒤 승인 기록을 남긴다', async () => {
+  stubPasskey(() => Promise.resolve(assertion));
+  renderApp('/projects/p1/requirements/r1');
+  (await screen.findByRole('button', { name: '승인' })).click();
+
+  expect(await screen.findByRole('status')).toHaveTextContent('버전 1이 승인본입니다');
+  expect(bodyOf('POST /api/v1/approval-challenges')).toEqual({
+    target_kind: '요구',
+    target_id: 'r1',
+    target_version: 1,
+    project_id: 'p1',
+  });
+  expect(bodyOf('POST /api/v1/approvals')).toMatchObject({
+    challenge_id: 'ch-1',
+    credential: { id: 'cred', response: { signature: 'BA' } },
+  });
+  // 승인본이 되면 편집과 승인 단추가 사라진다
+  await waitFor(() => expect(screen.queryByRole('button', { name: '승인' })).toBeNull());
+  expect(screen.queryByRole('button', { name: '편집' })).toBeNull();
+  expect(await screen.findByText('승인본')).toBeInTheDocument();
+});
+
+test('승인 권한이 없으면 까닭과 다음 행동을 알리고 요구는 그대로다', async () => {
+  fail['POST /api/v1/approval-challenges'] = { status: 403, code: 'action_not_permitted' };
+  stubPasskey(() => Promise.resolve(assertion));
+  renderApp('/projects/p1/requirements/r1');
+  (await screen.findByRole('button', { name: '승인' })).click();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('승인 권한이 없습니다');
+  expect(screen.getByRole('button', { name: '편집' })).toBeInTheDocument();
+  expect(seen.map((item) => item.call)).not.toContain('POST /api/v1/approvals');
+});
+
+test('패스키 확인을 끝내지 못하면 승인되지 않는다', async () => {
+  stubPasskey(() => Promise.reject(new DOMException('취소', 'NotAllowedError')));
+  renderApp('/projects/p1/requirements/r1');
+  (await screen.findByRole('button', { name: '승인' })).click();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('승인하지 못했습니다');
+  expect(seen.map((item) => item.call)).not.toContain('POST /api/v1/approvals');
+  await waitFor(() => expect(screen.getByRole('button', { name: '승인' })).toBeEnabled());
 });

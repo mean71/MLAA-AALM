@@ -248,6 +248,13 @@ export const messages = {
   'req.versions.approved': '승인본',
   'req.versions.empty': '버전이 없습니다',
 
+  'req.approve': '승인',
+  'req.approve.busy': '확인 중',
+  'req.approve.failed': '승인하지 못했습니다. 다시 해 보세요',
+  'req.approve.forbidden': '승인 권한이 없습니다 — 조직 관리자에게 승인자 역할을 요청하세요',
+  'req.approve.stale': '그 사이 요구가 바뀌었습니다 — 새로 불러온 뒤 다시 승인해 주세요',
+  'req.approve.done': '승인했습니다 — 버전 {version}이 승인본입니다',
+
   'session.ended.title': '로그인이 끝났습니다',
   'session.ended.message': '다시 로그인하면 이 화면으로 돌아옵니다',
   'session.ended.login': '다시 로그인',

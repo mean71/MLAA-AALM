@@ -6,6 +6,7 @@ import {
   getRecordsRecordIdOptions,
   getRecordsRecordIdVersionsOptions,
 } from '../../../shared/api/generated/@tanstack/react-query.gen';
+import { approveWithPasskey } from '../../foundation/auth';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -71,6 +72,8 @@ export function RequirementDetailPage({
   const [lineBusy, setLineBusy] = useState(false);
   const [lineFailure, setLineFailure] = useState<string | null>(null);
   const lineKey = useRef<string | null>(null);
+  const [approving, setApproving] = useState(false);
+  const [approveNote, setApproveNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   if (record.isError && !record.data) {
     if (record.error instanceof HttpError && problemShape(record.error) === 'not-found') {
@@ -100,6 +103,35 @@ export function RequirementDetailPage({
   const approved = data.shown === '승인';
   const reload = () => {
     void queryClient.invalidateQueries();
+  };
+
+  // 승인 — 내가 본 버전을 도전값에 묶고, 패스키로 본인임을 다시 확인한다
+  const onApprove = async () => {
+    setApproving(true);
+    setApproveNote(null);
+    try {
+      await approveWithPasskey({
+        target_kind: '요구',
+        target_id: requirementId,
+        target_version: version,
+        project_id: projectId,
+      });
+      setApproveNote({ ok: true, text: t('req.approve.done', { version }) });
+      reload();
+    } catch (error) {
+      const shape = error instanceof HttpError ? problemShape(error) : null;
+      setApproveNote({
+        ok: false,
+        text:
+          shape === 'action-blocked'
+            ? t('req.approve.forbidden')
+            : shape === 'stale-version'
+              ? t('req.approve.stale')
+              : t('req.approve.failed'),
+      });
+    } finally {
+      setApproving(false);
+    }
   };
 
   const onAddLine = lineForm.handleSubmit(async ({ text }) => {
@@ -168,10 +200,28 @@ export function RequirementDetailPage({
           approved ? (
             <span className="text-md text-text-muted">{t('req.detail.approvedNote')}</span>
           ) : (
-            <Button onClick={() => setEditing(true)}>{t('req.detail.edit')}</Button>
+            <>
+              <Button onClick={() => setEditing(true)}>{t('req.detail.edit')}</Button>
+              <Button
+                variant="primary"
+                busy={approving}
+                busyLabel={t('req.approve.busy')}
+                onClick={() => void onApprove()}
+              >
+                {t('req.approve')}
+              </Button>
+            </>
           )
         }
       />
+      {approveNote ? (
+        <p
+          role={approveNote.ok ? 'status' : 'alert'}
+          className={approveNote.ok ? 'mb-2 text-tone-success-fg' : 'mb-2 text-tone-danger-fg'}
+        >
+          {approveNote.text}
+        </p>
+      ) : null}
       <p className="mb-4 flex flex-wrap gap-3 text-md text-text-muted">
         <span>{t('req.detail.state', { state: data.shown ?? values['req.status'] ?? '' })}</span>
         <span>{t('req.detail.version', { version })}</span>

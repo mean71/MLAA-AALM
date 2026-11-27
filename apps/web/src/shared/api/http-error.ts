@@ -1,5 +1,3 @@
-import { isAxiosError } from 'axios';
-
 /** 서버가 내는 문제 종류의 주소 앞부분 — 뒤에 이유 코드가 붙는다 */
 const PROBLEM_BASE = 'https://mlaa.dev/problems/';
 
@@ -50,13 +48,30 @@ function header(headers: object, name: string): string | null {
   return null;
 }
 
+/** 실패 응답의 모양 — HTTP 라이브러리의 형에 기대지 않고 모양만 본다(라이브러리 가져오기는 client.ts만) */
+function failedResponse(error: unknown): { status: number; data: unknown; headers: object } | null {
+  if (typeof error !== 'object' || error === null || !('response' in error)) {
+    return null;
+  }
+  const response = error.response;
+  if (typeof response !== 'object' || response === null) {
+    return null;
+  }
+  const { status, data, headers } = response as Record<string, unknown>;
+  if (typeof status !== 'number' || typeof headers !== 'object' || headers === null) {
+    return null;
+  }
+  return { status, data, headers };
+}
+
 /** 무엇이 던져졌든 HttpError로 바꾼다 */
 export function toHttpError(error: unknown): HttpError {
   if (error instanceof HttpError) {
     return error;
   }
-  if (isAxiosError(error) && error.response) {
-    const { status, data, headers } = error.response;
+  const response = failedResponse(error);
+  if (response) {
+    const { status, data, headers } = response;
     const body: Record<string, unknown> =
       typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
     const type = text(body.type);

@@ -1,0 +1,136 @@
+{
+ "kind": "요구",
+ "def_ver": "1",
+ "fields": [
+  {
+   "key": "req.class",
+   "type": "code",
+   "required": true,
+   "values": [
+    "기능",
+    "비기능"
+   ]
+  },
+  {
+   "key": "req.status",
+   "type": "code",
+   "required": true,
+   "values": [
+    "후보",
+    "보류",
+    "폐기"
+   ]
+  },
+  {
+   "key": "req.group",
+   "type": "text",
+   "required": true,
+   "max": 500
+  },
+  {
+   "key": "req.order",
+   "type": "integer",
+   "required": true
+  },
+  {
+   "key": "req.solution",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "req.memo",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  }
+ ],
+ "line_arrays": [
+  {
+   "name": "aci_lines",
+   "unique": [
+    "aci.line_no"
+   ],
+   "fields": [
+    {
+     "key": "aci.text",
+     "type": "text",
+     "required": true,
+     "max": 20000
+    },
+    {
+     "key": "aci.line_no",
+     "type": "text",
+     "required": true,
+     "max": 500
+    },
+    {
+     "key": "aci.line_kind",
+     "type": "code",
+     "required": true,
+     "values": [
+      "수용 기준",
+      "업무 규칙",
+      "설계 결정",
+      "추적 연결",
+      "메모"
+     ]
+    },
+    {
+     "key": "aci.release",
+     "type": "code",
+     "required": true,
+     "values": [
+      "R1",
+      "R2",
+      "나중",
+      "제외"
+     ]
+    },
+    {
+     "key": "aci.moscow",
+     "type": "code",
+     "required": true,
+     "values": [
+      "필수",
+      "권장",
+      "선택",
+      "제외"
+     ]
+    },
+    {
+     "key": "aci.cleanup",
+     "type": "code",
+     "required": true,
+     "values": [
+      "정리됨",
+      "정리 전"
+     ]
+    },
+    {
+     "key": "aci.release_reason",
+     "type": "text",
+     "required": false,
+     "max": 20000
+    },
+    {
+     "key": "aci.moscow_reason",
+     "type": "text",
+     "required": false,
+     "max": 20000
+    },
+    {
+     "key": "verify_methods",
+     "type": "code-list",
+     "required": false,
+     "values": [
+      "시험",
+      "검토(인스펙션)",
+      "시연",
+      "분석"
+     ]
+    }
+   ]
+  }
+ ]
+}

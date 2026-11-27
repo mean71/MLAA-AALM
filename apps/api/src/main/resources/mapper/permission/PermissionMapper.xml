@@ -8,6 +8,9 @@
       from mlaa.v_effective_grant g
       join mlaa.role_allowed_action ra on ra.role_id = g.role_id and ra.ver = g.role_ver
       where g.subject_id = #{accountId} and ra.action_id = #{actionId}
+        <if test="projectId != null">
+          and exists (select 1 from mlaa.project p where p.id = #{projectId})
+        </if>
         and (g.scope_kind = '조직'
           <if test="projectId != null">or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId})</if>))
   </select>

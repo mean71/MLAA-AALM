@@ -88,6 +88,16 @@ public final class PasskeyFlows {
     return session == null ? request : request.cookie(session);
   }
 
+  /** 고치기(PUT) — 세션 쿠키와 함께 */
+  public MockHttpServletRequestBuilder put(String path, String body, Cookie session) {
+    return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path)
+        .with(csrf())
+        .header("Idempotency-Key", UUID.randomUUID().toString())
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body)
+        .cookie(session);
+  }
+
   public JsonNode body(ResultActions result) throws Exception {
     return json.readTree(result.andReturn().getResponse().getContentAsString());
   }

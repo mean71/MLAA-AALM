@@ -139,6 +139,18 @@ class ProjectRoleIntegrationTests {
   }
 
   @Test
+  void 다른_조직의_주인에게도_남의_프로젝트는_없는_것으로_보인다() throws Exception {
+    String project = createProject(admin, "우리 프로젝트");
+    Cookie stranger = flows.ownerSession("stranger@example.test", "남의 조직");
+
+    mvc.perform(get("/api/v1/projects/" + project + "/members").cookie(stranger))
+        .andExpect(status().isNotFound());
+    mvc.perform(get("/api/v1/me/permissions").param("project_id", project).cookie(stranger))
+        .andExpect(status().isNotFound());
+    mvc.perform(get("/api/v1/projects").cookie(stranger)).andExpect(jsonPath("$.total").value(0));
+  }
+
+  @Test
   void 프로젝트는_권한이_있는_업무_계정만_만들고_같은_이름은_받지_않는다() throws Exception {
     mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"소유자가\"}", owner))
         .andExpect(status().isForbidden());

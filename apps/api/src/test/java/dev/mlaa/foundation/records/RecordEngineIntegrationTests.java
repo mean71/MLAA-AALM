@@ -1,0 +1,293 @@
+package dev.mlaa.foundation.records;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import dev.mlaa.global.config.AuthProperties;
+import dev.mlaa.global.config.SessionProperties;
+import dev.mlaa.global.testing.CapturingMail;
+import dev.mlaa.global.testing.LocalContainers;
+import dev.mlaa.global.testing.PasskeyFlows;
+import dev.mlaa.global.testing.Seeds;
+import jakarta.servlet.http.Cookie;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+
+/** 요구 한 건을 쓰고 고친다 — 종류 정의로 검증, 고치면 새 버전, 수용 기준 줄의 줄 ID, 본 버전이 다르면 충돌. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({LocalContainers.class, CapturingMail.class})
+class RecordEngineIntegrationTests {
+
+  private static final String LINE =
+      """
+      {%s"aci.text":"%s","aci.line_no":"%s","aci.line_kind":"수용 기준","aci.release":"R1",
+       "aci.moscow":"필수","aci.cleanup":"정리됨","verify_methods":["시험"]}
+      """;
+
+  @Autowired MockMvc mvc;
+  @Autowired PostgreSQLContainer postgres;
+  @Autowired CapturingMail.Outbox outbox;
+  @Autowired AuthProperties auth;
+  @Autowired SessionProperties sessionProperties;
+
+  private PasskeyFlows flows;
+  private Cookie owner;
+  private Cookie admin;
+  private String project;
+
+  @BeforeEach
+  void seed() throws Exception {
+    Seeds.reset(postgres);
+    Seeds.signupBase(postgres);
+    Seeds.gate(postgres, "열림");
+    flows =
+        new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
+    owner = flows.ownerSession("owner@example.test", "시연 조직");
+    admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    project =
+        flows
+            .body(
+                mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"요구 프로젝트\"}", admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+  }
+
+  private long count(String sql) throws Exception {
+    return Seeds.count(postgres, sql);
+  }
+
+  private static String newLine(String key, String text, String lineNo) {
+    return LINE.formatted("\"client_line_key\":\"" + key + "\",", text, lineNo);
+  }
+
+  private static String keptLine(int lineId, String text, String lineNo) {
+    return LINE.formatted("\"line_id\":" + lineId + ",", text, lineNo);
+  }
+
+  private static String body(String title, String lines) {
+    return """
+    {"kind":"요구","title":"%s","field_values":{"req.class":"기능","req.status":"후보","req.group":"로그인",
+     "req.order":1,"aci_lines":[%s]}}
+    """
+        .formatted(title, lines);
+  }
+
+  private static String update(int baseVersion, String title, String lines) {
+    return """
+    {"base_version":%d,"title":"%s","field_values":{"req.class":"기능","req.status":"후보","req.group":"로그인",
+     "req.order":1,"aci_lines":[%s]}}
+    """
+        .formatted(baseVersion, title, lines);
+  }
+
+  private String records() {
+    return "/api/v1/projects/" + project + "/records";
+  }
+
+  private JsonNode created() throws Exception {
+    return flows.body(
+        mvc.perform(
+                flows.write(
+                    records(),
+                    body(
+                        "패스키로 로그인한다",
+                        newLine("k1", "등록한 패스키로 로그인된다", "4-1")
+                            + ","
+                            + newLine("k2", "실패는 한 모양으로 답한다", "4-2")),
+                    admin))
+            .andExpect(status().isCreated()));
+  }
+
+  @Test
+  void 요구를_만들면_번호와_첫_버전과_줄_ID가_생긴다() throws Exception {
+    JsonNode saved = created();
+    String id = saved.path("id").asString();
+
+    assertThat(saved.path("version").asInt()).isEqualTo(1);
+    assertThat(saved.path("line_keys").size()).isEqualTo(2);
+    assertThat(saved.path("line_keys").get(0).path("client_line_key").asString()).isEqualTo("k1");
+    assertThat(saved.path("line_keys").get(0).path("line_id").asInt()).isEqualTo(1);
+    assertThat(saved.path("line_keys").get(1).path("line_id").asInt()).isEqualTo(2);
+    mvc.perform(get("/api/v1/records/" + id).cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.no").value("REQ-0001"))
+        .andExpect(jsonPath("$.kind").value("요구"))
+        .andExpect(jsonPath("$.title").value("패스키로 로그인한다"))
+        .andExpect(jsonPath("$.version").value(1))
+        .andExpect(jsonPath("$.state").value("초안"))
+        .andExpect(jsonPath("$.field_values['req.class']").value("기능"))
+        .andExpect(jsonPath("$.field_values.aci_lines.length()").value(2))
+        .andExpect(jsonPath("$.field_values.aci_lines[0].line_id").value(1))
+        .andExpect(jsonPath("$.field_values.aci_lines[0]['aci.line_no']").value("4-1"))
+        .andExpect(jsonPath("$.field_values.aci_lines[0].verify_methods[0]").value("시험"));
+    mvc.perform(get("/api/v1/projects/" + project + "/requirements").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].aci_line_count").value(2));
+    // 값 묶음에는 줄이 들어가지 않는다(줄은 줄 표에), 쓰기마다 감사 한 줄
+    assertThat(
+            count(
+                "select count(*) from mlaa.record_version where rec_id = '%s' and not (field_values ? 'aci_lines')"
+                    .formatted(id)))
+        .isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-REQ' and target_id = '"
+                    + id
+                    + "'"))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void 고치면_새_버전이_되고_줄_ID는_그대로이며_지운_ID는_다른_줄에_다시_쓰이지_않는다() throws Exception {
+    String id = created().path("id").asString();
+
+    // 첫 줄의 표시 번호를 바꾸고, 둘째 줄을 빼고, 새 줄을 넣는다
+    JsonNode second =
+        flows.body(
+            mvc.perform(
+                    flows.put(
+                        "/api/v1/records/" + id,
+                        update(
+                            1,
+                            "패스키로 로그인한다",
+                            keptLine(1, "등록한 패스키로 로그인된다", "4-1-a")
+                                + ","
+                                + newLine("k3", "세션은 쿠키로만 나간다", "4-1-b")),
+                        admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2)));
+    assertThat(second.path("line_keys").get(0).path("line_id").asInt()).isEqualTo(3);
+    mvc.perform(get("/api/v1/records/" + id).cookie(admin))
+        .andExpect(jsonPath("$.version").value(2))
+        .andExpect(jsonPath("$.field_values.aci_lines.length()").value(2))
+        .andExpect(
+            jsonPath("$.field_values.aci_lines[?(@.line_id == 1)]['aci.line_no']").value("4-1-a"));
+    // 첫 버전은 그대로 남아 있다
+    assertThat(
+            count(
+                "select count(*) from mlaa.acceptance_criterion where rec_id = '"
+                    + id
+                    + "' and ver = 1"))
+        .isEqualTo(2);
+
+    // 뺐던 줄(2)은 같은 ID로 되살릴 수 있고, 한 번도 없던 번호는 받지 않는다
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + id,
+                update(2, "패스키로 로그인한다", keptLine(9, "없는 줄", "4-9")),
+                admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + id,
+                update(
+                    2,
+                    "패스키로 로그인한다",
+                    keptLine(1, "등록한 패스키로 로그인된다", "4-1-a")
+                        + ","
+                        + keptLine(2, "실패는 한 모양으로 답한다", "4-2")
+                        + ","
+                        + newLine("k4", "또 새 줄", "4-3")),
+                admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.line_keys[0].line_id").value(4));
+    mvc.perform(get("/api/v1/records/" + id + "/versions").cookie(admin))
+        .andExpect(jsonPath("$.total").value(3))
+        .andExpect(jsonPath("$.items[0].ver").value(3))
+        .andExpect(jsonPath("$.items[0].approved").value(false));
+  }
+
+  @Test
+  void 본_버전이_지금_버전과_다르면_저장하지_않는다() throws Exception {
+    String id = created().path("id").asString();
+    mvc.perform(flows.put("/api/v1/records/" + id, update(1, "먼저 고침", ""), admin))
+        .andExpect(status().isOk());
+
+    mvc.perform(flows.put("/api/v1/records/" + id, update(1, "늦게 고침", ""), admin))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/version_conflict"));
+
+    mvc.perform(get("/api/v1/records/" + id).cookie(admin))
+        .andExpect(jsonPath("$.title").value("먼저 고침"))
+        .andExpect(jsonPath("$.version").value(2));
+  }
+
+  @Test
+  void 종류_정의에_맞지_않는_값은_저장하지_않는다() throws Exception {
+    String ok = body("제목", "");
+    String[] bad = {
+      ok.replace("\"req.class\":\"기능\"", "\"req.class\":\"아무거나\""),
+      ok.replace("\"req.order\":1", "\"req.order\":\"하나\""),
+      ok.replace("\"req.group\":\"로그인\",", ""),
+      ok.replace("\"req.order\":1", "\"req.order\":1,\"req.unknown\":\"x\""),
+      ok.replace("\"title\":\"제목\",", ""),
+      body("제목", newLine("a", "첫 줄", "4-1") + "," + newLine("b", "겹친 번호", "4-1")),
+      body("제목", LINE.formatted("\"line_id\":1,\"client_line_key\":\"a\",", "둘 다", "4-1")),
+      body("제목", newLine("a", "첫 줄", "4-1").replace("\"필수\"", "\"아주 중요\"")),
+      ok.replace("\"kind\":\"요구\"", "\"kind\":\"결정\"")
+    };
+
+    for (String body : bad) {
+      mvc.perform(flows.write(records(), body, admin)).andExpect(status().isUnprocessableContent());
+    }
+
+    assertThat(count("select count(*) from mlaa.record")).isZero();
+    // 번호도 쓰이지 않았다 — 다음 요구가 첫 번호를 받는다
+    mvc.perform(flows.write(records(), ok, admin)).andExpect(status().isCreated());
+    assertThat(count("select count(*) from mlaa.record where no = 'REQ-0001'")).isEqualTo(1);
+  }
+
+  @Test
+  void 화면이_정한_새_기록_ID는_맞는_꼴일_때만_받고_겹치면_거부한다() throws Exception {
+    long millis = System.currentTimeMillis();
+    UUID v7 = new UUID((millis << 16) | 0x7000L | 0x123L, 0x8000000000000000L | 0x1234L);
+    String withId = body("ID를 정한 요구", "").replace("{\"kind\"", "{\"id\":\"" + v7 + "\",\"kind\"");
+
+    mvc.perform(flows.write(records(), withId, admin))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.id").value(v7.toString()));
+    mvc.perform(flows.write(records(), withId, admin))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/id_unavailable"));
+    mvc.perform(
+            flows.write(
+                records(),
+                body("꼴이 다른 ID", "")
+                    .replace("{\"kind\"", "{\"id\":\"" + UUID.randomUUID() + "\",\"kind\""),
+                admin))
+        .andExpect(status().isUnprocessableContent());
+
+    assertThat(count("select count(*) from mlaa.record")).isEqualTo(1);
+  }
+
+  @Test
+  void 프로젝트의_역할이_없으면_기록은_없는_것으로_보이고_쓰지도_못한다() throws Exception {
+    String id = created().path("id").asString();
+    Cookie outsider = flows.workSession(owner, "outsider@example.test", Seeds.MEMBER_ROLE);
+    Cookie other = flows.ownerSession("other@example.test", "다른 조직");
+
+    for (Cookie session : new Cookie[] {outsider, other}) {
+      mvc.perform(get("/api/v1/records/" + id).cookie(session)).andExpect(status().isNotFound());
+      mvc.perform(get(records()).cookie(session)).andExpect(status().isNotFound());
+      mvc.perform(flows.write(records(), body("남의 프로젝트에", ""), session))
+          .andExpect(status().isNotFound());
+      mvc.perform(flows.put("/api/v1/records/" + id, update(1, "남의 기록을", ""), session))
+          .andExpect(status().isNotFound());
+    }
+
+    assertThat(count("select count(*) from mlaa.record_version")).isEqualTo(1);
+  }
+}

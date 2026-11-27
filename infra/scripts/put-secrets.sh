@@ -20,7 +20,7 @@ for name in "${names[@]}"; do
   # 값은 변수에만 잠깐 있고 출력하지 않는다. 문자 집합은 DB·nginx 설정에 안전한 것만.
   value="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40)"
   aws ssm put-parameter --name "${PREFIX}/${name}" --type SecureString --value "$value" \
-    --region "$REGION" --no-overwrite >/dev/null
+    --region "$REGION" --no-overwrite \n    --tags "Key=mk1:project,Value=mlaa" "Key=mk1:env,Value=${ENV_NAME}" "Key=mk1:managed-by,Value=script" >/dev/null
   unset value
   echo "만듦: ${PREFIX}/${name}"
 done

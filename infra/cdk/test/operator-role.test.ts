@@ -7,7 +7,7 @@ const tpl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'scripts
 const role = tpl.Resources.OperatorRole.Properties;
 const statements: any[] = role.Policies[0].PolicyDocument.Statement;
 const asList = (v: unknown): string[] => (Array.isArray(v) ? v : [v]) as string[];
-const WRITE = /:(sts:AssumeRole|ssm:PutParameter|ssm:SendCommand|s3:PutObject|s3:DeleteObject|cloudfront:CreateInvalidation)$/;
+const WRITE = /:(sts:AssumeRole|ssm:PutParameter|ssm:SendCommand|s3:PutObject|s3:DeleteObject|s3:DeleteBucket|ssm:DeleteParameters?|logs:DeleteLogGroup|cloudfront:CreateInvalidation)$/;
 
 describe('좁은 실행 역할', () => {
   test('허용 줄에 전체 허용(*)이나 서비스 전체(service:*)가 없다', () => {
@@ -27,6 +27,10 @@ describe('좁은 실행 역할', () => {
       .sort();
     expect(writes).toEqual([
       'AssumeCdkBootstrapRoles:sts:AssumeRole',
+      'CleanupOwnBuckets:s3:DeleteBucket',
+      'CleanupOwnLogGroups:logs:DeleteLogGroup',
+      'CleanupOwnParameters:ssm:DeleteParameter',
+      'CleanupOwnParameters:ssm:DeleteParameters',
       'CopyWebBundles:s3:DeleteObject',
       'CopyWebBundles:s3:PutObject',
       'InvalidateCdn:cloudfront:CreateInvalidation',
@@ -45,7 +49,7 @@ describe('좁은 실행 역할', () => {
       for (const r of asList(s.Resource)) expect(r).not.toBe('*');
       const text = JSON.stringify(s.Resource) + JSON.stringify(s.Condition ?? {});
       // 이름 앞머리(mk1- · cdk-<구분자>- · /mlaa/ 경로 · 정해진 이름)나 태그 조건 가운데 하나는 있어야 한다
-      expect(text).toMatch(/mk1-|cdk-|\/config\/|ResourceTag|resourceTag/);
+      expect(text).toMatch(/mk1-|cdk-|\/config\/|\/mlaa\/|SsmPrefix|ResourceTag|resourceTag/);
     }
     // 서버·배포대상은 환경 이름표와 프로젝트 이름표를 함께 요구한다
     const tagged = JSON.stringify(statements.filter((s) => ['RunOnTaggedServer', 'InvalidateCdn'].includes(s.Sid)).map((s) => s.Condition));

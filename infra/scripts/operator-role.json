@@ -135,6 +135,7 @@
                     "route53:GetHostedZone",
                     "route53:ListResourceRecordSets",
                     "iam:ListOpenIDConnectProviders",
+                    "s3:ListAllMyBuckets",
                     "cloudfront:GetDistribution",
                     "cloudfront:ListDistributions",
                     "cloudformation:ListStacks",
@@ -285,6 +286,44 @@
                         "Ref": "ProjectTag"
                       }
                     }
+                  }
+                },
+                {
+                  "Sid": "CleanupOwnParameters",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:DeleteParameter",
+                    "ssm:DeleteParameters"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/*"
+                  }
+                },
+                {
+                  "Sid": "CleanupOwnLogGroups",
+                  "Effect": "Allow",
+                  "Action": "logs:DeleteLogGroup",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:logs:*:${AWS::AccountId}:log-group:/mlaa/${EnvName}/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:logs:*:${AWS::AccountId}:log-group:/mlaa/${EnvName}/*:*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/mk1-${EnvName}-*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/mk1-${EnvName}-*:*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "CleanupOwnBuckets",
+                  "Effect": "Allow",
+                  "Action": "s3:DeleteBucket",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:s3:::mk1-${EnvName}-*"
                   }
                 },
                 {

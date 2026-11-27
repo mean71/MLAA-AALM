@@ -39,10 +39,17 @@ jobs:
           auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
           git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --no-tags --depth=1 origin "$HEAD_SHA"
           git checkout -q --detach "$HEAD_SHA"
-      - name: Node 24 설치
+      - name: pnpm 캐시 준비(실행기에 깔린 Node)
+        run: |
+          set -euo pipefail
+          corepack enable
+          pnpm --version
+      - name: Node 24 설치·pnpm 캐시
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
       - name: pnpm 켜기(package.json에 적힌 판)
         run: |
           set -euo pipefail

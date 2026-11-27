@@ -1,4 +1,22 @@
-import { type RouteConfig, index } from '@react-router/dev/routes';
+// 생성 대상 — 손으로 둔 임시. 라우트 표는 정보 구조에서 만드는 것이고, 생성기가 저장소에 오면 생성물로 바뀐다.
+// 지금은 구현된 화면만 적는다. 화면 하나가 라우트 모듈 하나이고, 라우트 ID는 화면 번호다.
+import { type RouteConfig, index, layout, route } from '@react-router/dev/routes';
 
-// 라우트 표 — 화면 하나가 라우트 모듈 하나다. 지금은 빌드 확인용 빈 화면뿐이다
-export default [index('pages/start.tsx')] satisfies RouteConfig;
+export default [
+  // 로그인 전 — 상단 바 · 메뉴 없음
+  layout('app/layouts/auth-layout.tsx', [
+    route('login', 'pages/foundation/auth/pg-auth-01.route.tsx', { id: 'PG-AUTH-01' }),
+  ]),
+  // 로그인 뒤 — 상단 바
+  layout('app/layouts/app-shell.tsx', [
+    index('pages/overview/pg-home-01.route.tsx', { id: 'PG-HOME-01' }),
+  ]),
+  // 프로젝트 — 상단 바 + 왼쪽 메뉴
+  layout('app/layouts/project-shell.tsx', [
+    route('projects/:projectId', 'app/layouts/project-scope.tsx', { id: 'PG-COM-10--scope' }, [
+      index('pages/overview/pg-prj-01.route.tsx', { id: 'PG-PRJ-01' }),
+    ]),
+  ]),
+  // 없음 · 권한 없음 — 맞는 화면이 없는 모든 주소
+  route('*', 'pages/shared/pg-com-20.route.tsx', { id: 'PG-COM-20' }),
+] satisfies RouteConfig;

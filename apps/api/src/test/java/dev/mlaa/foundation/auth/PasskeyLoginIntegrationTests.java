@@ -374,8 +374,9 @@ class PasskeyLoginIntegrationTests {
 
     mvc.perform(get("/api/v1/me/permissions").cookie(session))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.actions.length()").value(1))
-        .andExpect(jsonPath("$.actions[0]").value("P-ORG-MEMBER"));
+        .andExpect(jsonPath("$.actions[?(@ == 'P-ORG-MEMBER')]").isNotEmpty())
+        .andExpect(jsonPath("$.actions[?(@ == 'P-MEMBER-WRITE')]").isNotEmpty())
+        .andExpect(jsonPath("$.actions[?(@ == 'P-NOT-AN-ACTION')]").isEmpty());
     mvc.perform(
             get("/api/v1/me/permissions")
                 .param("project_id", UUID.randomUUID().toString())

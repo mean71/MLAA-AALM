@@ -1,0 +1,112 @@
+package dev.mlaa.foundation.project.service;
+
+import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.project.dto.ProjectDtos.Created;
+import dev.mlaa.foundation.project.dto.ProjectDtos.MemberItem;
+import dev.mlaa.foundation.project.dto.ProjectDtos.MemberPage;
+import dev.mlaa.foundation.project.dto.ProjectDtos.ProjectCreate;
+import dev.mlaa.foundation.project.dto.ProjectDtos.ProjectItem;
+import dev.mlaa.foundation.project.dto.ProjectDtos.ProjectPage;
+import dev.mlaa.foundation.project.mapper.ProjectMapper;
+import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.common.DbScope;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.common.PermissionPort;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 프로젝트 — 만들기와 목록.
+ *
+ * <p>새 프로젝트는 만든 사람과 따로 역할을 받은 사람만 본다. 만든 계정은 그 프로젝트의 관리 역할을 저절로 받는다. 프로젝트는 업무 계정으로만 만든다(소유자 계정은 조직을
+ * 관리하는 계정이고 프로젝트의 일을 하지 않는다). 만들 때 기록 종류 규칙과 번호 발급 줄을 함께 넣는다.
+ */
+@Service
+public class ProjectService {
+
+  private static final Set<String> TYPES = Set.of("공공", "제품 회사");
+
+  private final ProjectMapper mapper;
+  private final PermissionPort permissions;
+  private final AuditLog audit;
+  private final DbScope scope;
+
+  ProjectService(ProjectMapper mapper, PermissionPort permissions, AuditLog audit, DbScope scope) {
+    this.mapper = mapper;
+    this.permissions = permissions;
+    this.audit = audit;
+    this.scope = scope;
+  }
+
+  @Transactional
+  public Created create(CurrentAccount current, ProjectCreate request) {
+    scope.organization(current.organizationId());
+    permissions.require(current, "P-PROJECT", null);
+    if (!current.kind().equals("작업")) {
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "프로젝트는 업무 계정으로 만듭니다");
+    }
+    String type = request.type();
+    if (type != null && !TYPES.contains(type)) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "프로젝트 유형이 아닙니다");
+    }
+    String name = request.name().strip();
+    if (mapper.nameTaken(name)) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "같은 이름의 프로젝트가 있습니다");
+    }
+    String creatorRole = mapper.creatorRole();
+    if (creatorRole == null) {
+      throw new MlaaException(ErrorCode.TEMPORARILY_UNAVAILABLE, "제품 기본 역할이 준비되지 않았습니다");
+    }
+    UUID projectId = Ids.next();
+    mapper.insert(projectId, current.organizationId(), name, current.accountId(), type);
+    String[] role = creatorRole.split(":", -1);
+    mapper.grantCreator(
+        Ids.next(),
+        current.organizationId(),
+        current.accountId(),
+        UUID.fromString(role[0]),
+        Integer.parseInt(role[1]),
+        projectId);
+    // 기록 종류 규칙 — 지금 서버가 다루는 종류만 넣는다(종류가 늘면 여기와 종류 정의를 함께 늘린다)
+    mapper.insertKindRule(projectId, current.organizationId(), "요구", "REQ-", "P-REQ");
+    mapper.insertCounter(projectId, current.organizationId(), "요구");
+    audit.allowed(current.organizationId(), current.accountId(), "P-PROJECT", projectId);
+    return new Created(projectId, 1);
+  }
+
+  @Transactional(readOnly = true)
+  public ProjectPage list(CurrentAccount current) {
+    scope.organization(current.organizationId());
+    permissions.require(current, "P-VIEW-META", null);
+    List<ProjectItem> items =
+        mapper.visible(current.accountId()).stream()
+            .map(row -> new ProjectItem(row.id(), row.name(), row.type()))
+            .toList();
+    return new ProjectPage(items, items.size(), 1, Math.max(items.size(), 1));
+  }
+
+  @Transactional(readOnly = true)
+  public MemberPage members(CurrentAccount current, UUID projectId) {
+    scope.organization(current.organizationId());
+    if (!permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    List<MemberItem> items =
+        mapper.members(projectId).stream()
+            .map(row ->
+                new MemberItem(
+                    row.id(),
+                    row.kind(),
+                    row.memberName(),
+                    row.memberId(),
+                    row.roleId(),
+                    row.projectId()))
+            .toList();
+    return new MemberPage(items, items.size(), 1, Math.max(items.size(), 1));
+  }
+}

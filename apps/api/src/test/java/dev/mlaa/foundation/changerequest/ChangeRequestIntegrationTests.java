@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.changerequest;
 
+import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -288,12 +289,14 @@ class ChangeRequestIntegrationTests {
         .andExpect(jsonPath("$.reason").value("문구를 다듬는다"))
         .andExpect(jsonPath("$.targets[0].seen_ver").value(1))
         .andExpect(jsonPath("$.targets[0].changes.length()").value(2));
+    checkReadSchemas(request);
     // 제안자는 반영 권한이 없다
     apply(member, request, "00000000-0000-7000-8000-000000000001")
         .andExpect(status().isForbidden());
 
     String approvalId = approval(admin, adminDevice, "변경 요청", request, 0);
     apply(admin, request, approvalId).andExpect(status().isOk());
+    checkReadSchemas(request);
 
     mvc.perform(get("/api/v1/records/" + record).cookie(admin))
         .andExpect(jsonPath("$.version").value(2))
@@ -303,16 +306,17 @@ class ChangeRequestIntegrationTests {
         .andExpect(jsonPath("$.approved_version").value(2));
     mvc.perform(get("/api/v1/records/" + record + "/versions").cookie(admin))
         .andExpect(status().isOk())
+        .andExpect(responseSchema("/api/v1/records/{record_id}/versions"))
         .andExpect(jsonPath("$.items[0].ver").value(2))
         .andExpect(jsonPath("$.items[0].approved").value(true))
         .andExpect(jsonPath("$.items[0].proposal_id").value(request))
         .andExpect(jsonPath("$.items[1].approved").value(true));
     mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
         .andExpect(jsonPath("$.status").value("반영됨"))
-        .andExpect(jsonPath("$.apply_kind").value("승인본 변경"))
         .andExpect(jsonPath("$.approval_id").value(approvalId));
     mvc.perform(get("/api/v1/projects/" + project + "/change-requests").cookie(admin))
         .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].apply_kind").value("승인본 변경"))
         .andExpect(jsonPath("$.items[0].id").value(request));
     assertThat(count("select count(*) from mlaa.record_version where proposal_id is not null"))
         .isEqualTo(1);
@@ -376,7 +380,10 @@ class ChangeRequestIntegrationTests {
 
     mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
         .andExpect(jsonPath("$.status").value("반려됨"))
-        .andExpect(jsonPath("$.reject_reason").value("범위 밖"));
+        .andExpect(jsonPath("$.reject_reason").doesNotExist());
+    checkReadSchemas(request);
+    mvc.perform(get("/api/v1/projects/" + project + "/change-requests").cookie(admin))
+        .andExpect(jsonPath("$.items[0].reject_reason").value("범위 밖"));
     apply(admin, request, approvalId).andExpect(status().isUnprocessableContent());
     challenge(admin, "변경 요청", request, 0).andExpect(status().isUnprocessableContent());
     mvc.perform(get("/api/v1/records/" + record).cookie(admin))
@@ -413,5 +420,24 @@ class ChangeRequestIntegrationTests {
     mvc.perform(get("/api/v1/projects/" + project + "/change-requests").cookie(member))
         .andExpect(status().isNotFound());
     assertThat(count("select count(*) from mlaa.change_request")).isEqualTo(1);
+  }
+
+  private void checkReadSchemas(String request) throws Exception {
+    JsonNode list =
+        flows.body(
+            mvc.perform(get("/api/v1/projects/" + project + "/change-requests").cookie(admin))
+                .andExpect(responseSchema("/api/v1/projects/{project_id}/change-requests"))
+                .andExpect(jsonPath("$.items[0].id").value(request))
+                .andExpect(jsonPath("$.items[0].at").isString())
+                .andExpect(jsonPath("$.items[0].change_request_at").doesNotExist()));
+    mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
+        .andExpect(responseSchema("/api/v1/change-requests/{change_request_id}"))
+        .andExpect(
+            jsonPath("$.change_request_at").value(list.path("items").get(0).path("at").asString()))
+        .andExpect(jsonPath("$.at").doesNotExist())
+        .andExpect(jsonPath("$.id").doesNotExist())
+        .andExpect(jsonPath("$.targets[0].changes[?(@.path.field == 'title')].old").value("첫 요구"))
+        .andExpect(
+            jsonPath("$.targets[0].changes[?(@.path.field == 'title')].new_value").isNotEmpty());
   }
 }

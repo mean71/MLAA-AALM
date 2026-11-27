@@ -2,12 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
-import {
-  getRecordsRecordIdOptions,
-  getRecordsRecordIdVersionsOptions,
-} from '../../../shared/api/generated/@tanstack/react-query.gen';
+import { getRecordsRecordIdOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
 import { approveWithPasskey } from '../../foundation/auth';
 import { TraceLinksPanel } from '../../trace';
+import { RecordHistoryPanel } from '../../overview';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -77,10 +75,6 @@ export function RequirementDetailPage({
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const record = useQuery(getRecordsRecordIdOptions({ path: { record_id: requirementId } }));
-  const versions = useQuery({
-    ...getRecordsRecordIdVersionsOptions({ path: { record_id: requirementId } }),
-    enabled: tab === 'history',
-  });
   const lineForm = useForm<{ text: string }>({ defaultValues: { text: '' } });
   const [lineBusy, setLineBusy] = useState(false);
   const [lineFailure, setLineFailure] = useState<string | null>(null);
@@ -361,40 +355,7 @@ export function RequirementDetailPage({
               </Section>
             ) : null}
             {tab === 'history' ? (
-              <Section title={t('req.detail.versions')}>
-                <DataTable
-                  label={t('req.detail.versions')}
-                  columns={[
-                    {
-                      key: 'ver',
-                      header: t('req.versions.ver'),
-                      cell: (item) => (
-                        <span className="font-mono">
-                          {item.ver}
-                          {item.approved ? (
-                            <span className="ml-2 rounded-sm bg-tone-success-bg px-1 font-sans text-sm text-tone-success-fg">
-                              {t('req.versions.approved')}
-                            </span>
-                          ) : null}
-                        </span>
-                      ),
-                    },
-                    {
-                      key: 'at',
-                      header: t('req.versions.at'),
-                      cell: (item) => when(item.record_version_at),
-                    },
-                    {
-                      key: 'origin',
-                      header: t('req.versions.origin'),
-                      cell: (item) => item.origin,
-                    },
-                  ]}
-                  rows={versions.data ? (versions.data.items ?? []) : undefined}
-                  rowKey={(item) => String(item.ver)}
-                  emptyText={t('req.versions.empty')}
-                />
-              </Section>
+              <RecordHistoryPanel key={requirementId} recordId={requirementId} kind="요구" />
             ) : null}
             {tab === 'trace' ? (
               <TraceLinksPanel key={requirementId} projectId={projectId} recordId={requirementId} />

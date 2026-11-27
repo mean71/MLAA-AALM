@@ -32,7 +32,10 @@ export const APP_NAV: NavTree = {
   groups: [
     {
       label: 'nav.group.org',
-      items: [{ id: 'PG-ORG-01', label: 'nav.orgUsers', icon: 'users', to: '/org/users' }],
+      items: [
+        { id: 'PG-ORG-01', label: 'nav.orgUsers', icon: 'users', to: '/org/users' },
+        { id: 'PG-ORG-07', label: 'nav.orgAudit', icon: 'document', to: '/org/audit' },
+      ],
     },
   ],
   bottom: null,
@@ -56,6 +59,12 @@ export const PROJECT_NAV: NavTree = {
     {
       label: 'nav.group.change',
       items: [
+        {
+          id: 'PG-PRJ-02',
+          label: 'nav.projectAudit',
+          icon: 'document',
+          to: '/projects/:projectId/history',
+        },
         {
           id: 'PG-CHG-01',
           label: 'nav.changes',
@@ -82,6 +91,8 @@ export function fillPath(
 /** 빵부스러기의 단 이름 — 라우트 ID → 화면 이름 */
 const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-HOME-01': 'page.projects.title',
+  'PG-ORG-07': 'page.orgAudit.title',
+  'PG-PRJ-02': 'page.projectAudit.title',
   'PG-ORG-01': 'page.orgUsers.title',
   'PG-REQ-01': 'page.requirements.title',
   'PG-CHG-01': 'page.changes.title',

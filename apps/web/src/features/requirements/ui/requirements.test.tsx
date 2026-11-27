@@ -24,6 +24,12 @@ interface Stored {
 }
 
 let store: Stored[] = [];
+let areaStore: Array<{
+  id: string;
+  no: string;
+  title: string;
+  field_values: Record<string, unknown>;
+}> = [];
 let seen: Array<{ call: string; body: Record<string, unknown> }> = [];
 let fail: Record<string, { status: number; code?: string }> = {};
 
@@ -71,12 +77,28 @@ const adapter: AxiosAdapter = (config) => {
   }
   if (call === 'GET /api/v1/projects/p1/records') {
     return ok(200, {
-      items: [{ id: AREA, no: 'RG-0001', title: '공통', version: 1, state: '초안' }],
-      total: 1,
+      items: areaStore.map((area) => ({
+        ...area,
+        kind: '요구사항 문서',
+        version: 1,
+        state: '초안',
+      })),
+      total: areaStore.length,
       page: 1,
       size: 25,
     });
   }
+  if (call === 'POST /api/v1/projects/p1/records' && body.kind === '요구사항 문서') {
+    const area = {
+      id: 'area-new',
+      no: 'RG-0002',
+      title: body.title,
+      field_values: body.field_values,
+    };
+    areaStore.push(area);
+    return ok(201, { id: area.id, version: 1 });
+  }
+  if (call === 'GET /api/v1/audit-logs') return ok(200, { items: [], total: 0, page: 1, size: 50 });
   if (call === 'POST /api/v1/projects/p1/records') {
     const created: Stored = {
       id: `r${store.length + 1}`,
@@ -143,6 +165,14 @@ const adapter: AxiosAdapter = (config) => {
 };
 
 beforeEach(() => {
+  areaStore = [
+    {
+      id: AREA,
+      no: 'RG-0001',
+      title: '공통',
+      field_values: { 'rg.no': 'RG-0001', 'rg.status': '후보' },
+    },
+  ];
   seen = [];
   fail = {};
   store = [
@@ -447,4 +477,45 @@ test('추적 탭을 열 때만 연결을 조회하고 선택한 탭만 보인다
   expect(await screen.findByText('이어진 기록이 없습니다')).toBeInTheDocument();
   expect(screen.queryByRole('table', { name: '수용 기준' })).not.toBeInTheDocument();
   expect(screen.getByRole('tab', { name: '추적 링크' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('빈 프로젝트에 기능 영역을 이름만으로 만들고 새 요구의 기능 영역으로 고른다', async () => {
+  areaStore = [];
+  store = [];
+  renderApp('/projects/p1/requirements');
+  fireEvent.click(await screen.findByRole('button', { name: '기능 영역 추가' }));
+  const panel = await screen.findByRole('complementary', { name: '기능 영역 만들기' });
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  expect(await within(panel).findByText('이름을 적어 주세요')).toBeInTheDocument();
+  expect(seen.some((item) => item.call.startsWith('POST'))).toBe(false);
+  expect(within(panel).queryByLabelText('번호')).toBeNull();
+  fireEvent.change(within(panel).getByLabelText('이름'), { target: { value: ' 회원 관리 ' } });
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  expect(await screen.findByText('기능 영역을 저장했습니다')).toBeInTheDocument();
+  expect(bodyOf('POST /api/v1/projects/p1/records')).toEqual({
+    kind: '요구사항 문서',
+    title: '회원 관리',
+    field_values: { 'rg.no': 'RG-0001', 'rg.status': '후보' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '요구 만들기' }));
+  const editor = await screen.findByRole('complementary', { name: '요구 만들기' });
+  await within(editor).findByRole('option', { name: '회원 관리' });
+  expect(within(editor).getByLabelText('기능 영역')).toHaveValue('area-new');
+});
+
+test('기능 영역을 만들 권한이 없으면 추가 단추가 꺼진다', async () => {
+  renderApp('/projects/p1/requirements', false);
+  expect(await screen.findByRole('button', { name: '기능 영역 추가' })).toBeDisabled();
+});
+
+test('기능 영역 저장 거부는 서버 오류를 보이고 입력을 남긴다', async () => {
+  fail['POST /api/v1/projects/p1/records'] = { status: 403, code: 'action_not_permitted' };
+  renderApp('/projects/p1/requirements');
+  fireEvent.click(await screen.findByRole('button', { name: '기능 영역 추가' }));
+  const panel = await screen.findByRole('complementary', { name: '기능 영역 만들기' });
+  fireEvent.change(within(panel).getByLabelText('이름'), { target: { value: '남길 이름' } });
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  expect(await within(panel).findByRole('alert')).toBeInTheDocument();
+  expect(within(panel).getByLabelText('이름')).toHaveValue('남길 이름');
+  expect(seen.filter((item) => item.call.startsWith('POST'))).toHaveLength(1);
 });

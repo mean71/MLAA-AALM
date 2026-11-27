@@ -46,17 +46,21 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(member.getByText('아직 요구가 없습니다')).toBeVisible();
   await shot(member, '진짜-21-요구-목록-빈');
 
-  // 요구 만들기 — 목록 옆 패널
-  const areaResponse = member.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return url.pathname.endsWith('/records') && url.searchParams.get('kind') === '요구사항 문서';
-  });
+  // 기능 영역 만들기 — 빈 프로젝트에서도 요구 작성까지 이어진다
+  await member.getByRole('button', { name: '기능 영역 추가' }).click();
+  const areaPanel = member.getByRole('complementary', { name: '기능 영역 만들기' });
+  await areaPanel.getByLabel('이름').fill('회원 관리');
+  await shot(member, '기능-영역-만들기');
+  await areaPanel.getByRole('button', { name: '저장' }).click();
+  await expect(member.getByText('기능 영역을 저장했습니다')).toBeVisible();
+
+  // 요구 만들기 — 방금 만든 기능 영역이 골라져 있다
   await member.getByRole('button', { name: '요구 만들기' }).click();
-  const areas = (await (await areaResponse).json()) as { items: Array<{ id: string }> };
-  test.skip(areas.items.length === 0, '기능 영역 기록을 미리 준비해야 합니다');
   const panel = member.getByRole('complementary', { name: '요구 만들기' });
   await panel.getByLabel('이름').fill('초대로만 가입한다');
-  await panel.getByLabel('기능 영역', { exact: true }).selectOption(areas.items[0].id);
+  await expect(panel.getByLabel('기능 영역', { exact: true }).locator('option:checked')).toHaveText(
+    '회원 관리',
+  );
   await shot(member, '진짜-22-요구-만들기-패널');
   await panel.getByRole('button', { name: '저장' }).click();
 
@@ -93,6 +97,21 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(versions.getByText('승인본')).toBeVisible();
   await expect(member.getByRole('button', { name: '편집' })).toHaveCount(0);
   await shot(member, '진짜-24-요구-승인-뒤');
+
+  // 기록 감사는 이 요구만 조회한다
+  const recordId = new URL(member.url()).pathname.split('/').at(-1)!;
+  const auditResponse = member.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname.endsWith('/audit-logs') &&
+      url.searchParams.get('target_id') === recordId &&
+      url.searchParams.get('target_kind') === '요구'
+    );
+  });
+  await member.getByRole('button', { name: '감사', exact: true }).click();
+  expect((await auditResponse).status()).toBe(200);
+  await expect(member.getByRole('table', { name: '감사 기록 표' })).toBeVisible();
+  await shot(member, '요구-감사');
 
   // 목록으로 돌아가면 그 요구가 한 줄로 보인다
   await member.getByRole('link', { name: '요구사항' }).first().click();

@@ -12,6 +12,7 @@ export default [
   // 로그인 뒤 — 상단 바
   layout('app/layouts/app-shell.tsx', [
     index('pages/overview/pg-home-01.route.tsx', { id: 'PG-HOME-01' }),
+    route('org/audit', 'pages/foundation/org/pg-org-07.route.tsx', { id: 'PG-ORG-07' }),
     route('org/users', 'pages/foundation/org/pg-org-01.route.tsx', { id: 'PG-ORG-01' }),
     route('org/users/:accountId', 'pages/foundation/org/pg-org-02.route.tsx', {
       id: 'PG-ORG-02',
@@ -21,6 +22,7 @@ export default [
   layout('app/layouts/project-shell.tsx', [
     route('projects/:projectId', 'app/layouts/project-scope.tsx', { id: 'PG-COM-10--scope' }, [
       index('pages/overview/pg-prj-01.route.tsx', { id: 'PG-PRJ-01' }),
+      route('history', 'pages/history/pg-prj-02.route.tsx', { id: 'PG-PRJ-02' }),
       route('requirements', 'pages/requirements/pg-req-01.route.tsx', { id: 'PG-REQ-01' }),
       route('requirements/:requirementId', 'pages/requirements/pg-req-03.route.tsx', {
         id: 'PG-REQ-03',

@@ -247,6 +247,16 @@ test('역할 목록 응답(역할 × 행위 줄)을 역할마다 하나로 접�
       ],
     }),
   ).toEqual([{ id: 'a', name: '편집자', scope: '프로젝트' }]);
+  // 진짜 서버의 모양 — 범위 칸이 없고 갈래와 「줄 수 있는가」가 온다
+  expect(
+    roleOptions({
+      items: [
+        { id: 'm', access_role_version_name: '구성원', role_class: '일반', grantable: true },
+        { id: 'o', access_role_version_name: '주인', role_class: '주인', grantable: false },
+        { id: 'x', access_role_version_name: '승인자', role_class: '승인 전용', grantable: false },
+      ] as never,
+    }),
+  ).toEqual([{ id: 'm', name: '구성원', scope: null }]);
   expect(roleOptions(undefined)).toEqual([]);
 });
 

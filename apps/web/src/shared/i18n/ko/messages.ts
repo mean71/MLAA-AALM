@@ -147,6 +147,7 @@ export const messages = {
   'org.issue.role.required': '권한 역할을 골라 주세요',
   'org.issue.scope': '범위',
   'org.issue.scope.pick': '프로젝트를 고르세요',
+  'org.issue.scope.org': '조직 전체',
   'org.issue.scope.required': '프로젝트를 골라 주세요',
   'org.issue.confirmed': '다른 길로 확인함',
   'org.issue.confirmed.hint': '다른 연락처나 대면으로 본인을 확인했습니다',

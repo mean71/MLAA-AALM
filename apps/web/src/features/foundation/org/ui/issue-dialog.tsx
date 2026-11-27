@@ -161,19 +161,22 @@ export function IssueDialog({ onClose, onIssued }: { onClose: () => void; onIssu
           <option value="">{t('org.issue.role.pick')}</option>
           {options.map((option) => (
             <option key={option.id} value={option.id}>
-              {option.name} ({option.scope})
+              {option.scope ? `${option.name} (${option.scope})` : option.name}
             </option>
           ))}
         </SelectField>
-        {role?.scope === '프로젝트' ? (
+        {role && role.scope !== '조직' ? (
           <SelectField
             label={t('org.issue.scope')}
             error={errors.projectId?.message}
             {...register('projectId', {
-              validate: (value) => value !== '' || t('org.issue.scope.required'),
+              validate: (value) =>
+                role.scope !== '프로젝트' || value !== '' || t('org.issue.scope.required'),
             })}
           >
-            <option value="">{t('org.issue.scope.pick')}</option>
+            <option value="">
+              {t(role.scope === '프로젝트' ? 'org.issue.scope.pick' : 'org.issue.scope.org')}
+            </option>
             {(projects.data?.items ?? []).map((project) => (
               <option key={project.id} value={project.id}>
                 {project.name}

@@ -17,24 +17,40 @@ export type AccountRow = GetOrgAccountsResponse['items'][number];
 export interface RoleOption {
   id: string;
   name: string;
-  /** 이 역할이 걸리는 범위 — 프로젝트면 발급할 때 프로젝트를 고른다 */
-  scope: '조직' | '프로젝트';
+  /**
+   * 이 역할이 걸리는 범위 — 프로젝트면 발급할 때 프로젝트를 고른다.
+   * 서버가 범위를 알려 주지 않으면 null: 그때는 발급하는 사람이 범위(조직 전체 또는 프로젝트 하나)를 고른다
+   */
+  scope: '조직' | '프로젝트' | null;
 }
 
+/** 역할 목록의 한 줄 — 계약의 칸에 더해 서버가 주는 갈래와 「내가 줄 수 있는가」를 읽는다 */
+type RoleRow = NonNullable<GetOrgRolesResponse['items']>[number] & {
+  role_class?: string;
+  grantable?: boolean;
+};
+
 /**
- * 역할 목록 응답은 역할 × 행위의 줄이다 — 역할마다 하나로 접는다.
- * 서비스 범위의 역할은 조직이 주는 것이 아니라 뺀다.
+ * 역할 목록을 고를 수 있는 것만 남겨 역할마다 하나로 접는다.
+ * - 주인 역할 · 서비스 역할은 조직이 주는 것이 아니라 뺀다
+ * - 내가 줄 수 없는 역할은 뺀다(서버가 알려 줄 때)
  */
 export function roleOptions(response: GetOrgRolesResponse | undefined): RoleOption[] {
   const byId = new Map<string, RoleOption>();
-  for (const row of response?.items ?? []) {
-    if (!row.id || byId.has(row.id) || (row.scope !== '조직' && row.scope !== '프로젝트')) {
+  for (const row of (response?.items ?? []) as RoleRow[]) {
+    if (!row.id || byId.has(row.id)) {
+      continue;
+    }
+    if (row.scope === '서비스' || row.role_class === '주인' || row.role_class === '서비스') {
+      continue;
+    }
+    if (row.grantable === false) {
       continue;
     }
     byId.set(row.id, {
       id: row.id,
       name: row.access_role_version_name ?? row.id,
-      scope: row.scope,
+      scope: row.scope === '조직' || row.scope === '프로젝트' ? row.scope : null,
     });
   }
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
@@ -69,6 +85,17 @@ export function validPhone(value: string): boolean {
   return digits === '' || (/^\d+$/.test(digits) && digits.length >= 10 && digits.length <= 11);
 }
 
+/** 역할 할당의 범위 — 프로젝트를 골랐으면 그 프로젝트, 아니면 조직 전체 */
+export function grantScope(
+  role: RoleOption,
+  projectId: string | null,
+): { scope_kind: '조직' | '프로젝트'; scope_project_id?: string } {
+  const kind = role.scope ?? (projectId ? '프로젝트' : '조직');
+  return kind === '프로젝트' && projectId
+    ? { scope_kind: '프로젝트', scope_project_id: projectId }
+    : { scope_kind: '조직' };
+}
+
 export interface IssueInput {
   name: string;
   email: string;
@@ -98,10 +125,7 @@ export async function issueAccount(input: IssueInput, requestKey: string): Promi
       role_grants: [
         {
           role_id: input.role.id,
-          scope_kind: input.role.scope,
-          ...(input.role.scope === '프로젝트' && input.projectId
-            ? { scope_project_id: input.projectId }
-            : {}),
+          ...grantScope(input.role, input.projectId),
         },
       ],
     },

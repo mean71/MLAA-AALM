@@ -37,7 +37,10 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health/**", "/api/v1/public/**")
                 .permitAll()
                 .requestMatchers(
-                    HttpMethod.POST, "/api/v1/auth/email-codes", "/api/v1/auth/email-codes/verify")
+                    HttpMethod.POST,
+                    "/api/v1/auth/email-codes",
+                    "/api/v1/auth/email-codes/verify",
+                    "/api/v1/auth/signup")
                 .permitAll()
                 .anyRequest()
                 .authenticated())

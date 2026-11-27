@@ -129,7 +129,13 @@ public final class Seeds {
         "프로젝트",
         "P-VIEW-CONTENT,P-PROJECT,P-GRANT,P-REQ,P-CHANGE-PROPOSE,P-BASELINE-CHANGE,P-BASELINE-REJECT",
         "P-VIEW-CONTENT,P-REQ,P-CHANGE-PROPOSE");
-    role(postgres, PROJECT_MEMBER_ROLE, "프로젝트 구성원", "프로젝트", "P-VIEW-CONTENT,P-REQ", "");
+    role(
+        postgres,
+        PROJECT_MEMBER_ROLE,
+        "프로젝트 구성원",
+        "프로젝트",
+        "P-VIEW-CONTENT,P-REQ,P-CHANGE-PROPOSE",
+        "");
   }
 
   /** 제품 기본 역할 하나(일반) — 허용 행위와 남에게 줄 수 있는 행위 */

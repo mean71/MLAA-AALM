@@ -46,7 +46,8 @@ public interface RecordMapper {
       @Param("title") String title,
       @Param("defVer") String defVer,
       @Param("accountId") UUID accountId,
-      @Param("fieldValues") String fieldValues);
+      @Param("fieldValues") String fieldValues,
+      @Param("changeRequestId") @Nullable UUID changeRequestId);
 
   void insertLine(@Param("organizationId") UUID organizationId, @Param("line") CriterionLine line);
 

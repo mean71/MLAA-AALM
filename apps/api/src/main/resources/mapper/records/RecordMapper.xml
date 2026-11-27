@@ -85,9 +85,10 @@
   </select>
 
   <insert id="insertVersion">
-    insert into mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values)
+    insert into mlaa.record_version
+      (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values, proposal_id)
     values (#{id}, #{version}, #{organizationId}, false, #{title}, '웹', clock_timestamp(), #{defVer}, #{accountId},
-            #{fieldValues}::jsonb)
+            #{fieldValues}::jsonb, #{changeRequestId,jdbcType=OTHER})
   </insert>
 
   <insert id="insertLine">

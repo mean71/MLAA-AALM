@@ -2,6 +2,7 @@ package dev.mlaa.foundation.approval.service;
 
 import dev.mlaa.foundation.approval.domain.ApprovalTarget;
 import dev.mlaa.foundation.approval.domain.ChallengeRow;
+import dev.mlaa.foundation.approval.domain.ChangeRequestTarget;
 import dev.mlaa.foundation.approval.dto.ApprovalDtos.ApprovalCreate;
 import dev.mlaa.foundation.approval.dto.ApprovalDtos.ApprovalItem;
 import dev.mlaa.foundation.approval.dto.ApprovalDtos.ApprovalPage;
@@ -40,6 +41,7 @@ public class ApprovalService {
   static final String ACTION = "P-BASELINE-CHANGE";
   private static final Duration CHALLENGE_LIFETIME = Duration.ofMinutes(5);
   private static final Set<String> RECORD_KINDS = Set.of("요구", "기록(종류 무관)");
+  private static final String CHANGE_REQUEST = "변경 요청";
 
   private final ApprovalMapper mapper;
   private final PermissionPort permissions;
@@ -67,18 +69,27 @@ public class ApprovalService {
   @Transactional
   public Challenge open(CurrentAccount current, ChallengeCreate request) {
     scope.organization(current.organizationId());
-    if (!RECORD_KINDS.contains(request.targetKind())) {
+    UUID projectId;
+    int version;
+    if (request.targetKind().equals(CHANGE_REQUEST)) {
+      projectId = approvableChangeRequest(current, request.targetId()).projectId();
+      version = 1;
+    } else if (RECORD_KINDS.contains(request.targetKind())) {
+      ApprovalTarget target = approvable(current, request.targetId(), request.targetVersion());
+      projectId = target.projectId();
+      version = target.latestVersion();
+    } else {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "아직 승인하지 않는 대상입니다");
     }
-    ApprovalTarget target = approvable(current, request.targetId(), request.targetVersion());
     PasskeyPort.Started started = passkeys.start(current);
     mapper.insertChallenge(
         HexFormat.of().parseHex(started.challenge()),
         current.organizationId(),
-        target.recordId(),
-        target.latestVersion(),
+        request.targetKind().equals(CHANGE_REQUEST) ? CHANGE_REQUEST : "기록(종류 무관)",
+        request.targetId(),
+        version,
         current.accountId(),
-        target.projectId());
+        projectId);
     return new Challenge(
         started.challenge(), started.expiresAt(), json.readTree(started.publicKeyJson()));
   }
@@ -100,29 +111,39 @@ public class ApprovalService {
         || row.issuedAt().plus(CHALLENGE_LIFETIME).isBefore(now)) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인 화면을 다시 열어 주세요");
     }
-    // 실행 직전에 다시 판정한다 — 화면을 연 뒤 기록이나 권한이 바뀌었으면 승인하지 않는다
-    ApprovalTarget target = approvable(current, row.targetId(), row.targetVersion());
+    // 실행 직전에 다시 판정한다 — 화면을 연 뒤 대상이나 권한이 바뀌었으면 승인하지 않는다
+    boolean changeRequest = row.targetKind().equals(CHANGE_REQUEST);
+    ApprovalTarget target = null;
+    UUID authorId;
+    if (changeRequest) {
+      authorId = approvableChangeRequest(current, row.targetId()).requesterId();
+    } else {
+      target = approvable(current, row.targetId(), row.targetVersion());
+      authorId = target.authorId();
+    }
     if (!passkeys.confirm(
         current, request.challengeId(), json.writeValueAsString(request.credential()))) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "패스키 확인에 실패했습니다");
     }
     UUID approvalId = Ids.next();
-    boolean self = target.authorId().equals(current.accountId());
+    boolean self = authorId.equals(current.accountId());
     mapper.insertApproval(
         approvalId,
         current.organizationId(),
         challenge,
         current.linkId(),
-        target.latestVersion(),
+        row.targetVersion(),
         self,
         ACTION,
-        mapper.basisGrant(current.accountId(), ACTION, target.projectId()),
+        mapper.basisGrant(current.accountId(), ACTION, row.projectId()),
         request.confirmBasis());
     mapper.markChallengeUsed(challenge);
-    if (mapper.markApproved(target.recordId(), target.latestVersion(), approvalId) != 1) {
+    // 기록의 승인은 그 버전에 바로 붙는다. 변경 요청의 승인은 반영할 때 쓰인다(반영이 새 버전을 만든다)
+    if (target != null
+        && mapper.markApproved(target.recordId(), target.latestVersion(), approvalId) != 1) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 승인된 버전입니다");
     }
-    audit.allowed(current.organizationId(), current.accountId(), ACTION, target.recordId());
+    audit.allowed(current.organizationId(), current.accountId(), ACTION, row.targetId());
     return new Approved(approvalId, now, self);
   }
 
@@ -144,6 +165,22 @@ public class ApprovalService {
     }
     if (target.approved()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 승인된 버전입니다");
+    }
+    return target;
+  }
+
+  /** 지금 승인할 수 있는 변경 요청인지 본다 */
+  private ChangeRequestTarget approvableChangeRequest(CurrentAccount current, UUID id) {
+    ChangeRequestTarget target = mapper.changeRequest(id);
+    if (target == null || !permissions.allowed(current, "P-VIEW-CONTENT", target.projectId())) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    if (!current.kind().equals("작업")) {
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "업무 기록의 승인은 업무 계정으로 합니다");
+    }
+    permissions.require(current, ACTION, target.projectId());
+    if (!target.open()) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
     return target;
   }

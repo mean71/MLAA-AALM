@@ -23,6 +23,7 @@
       <arg column="issued_at" javaType="java.time.OffsetDateTime"/>
       <arg column="requester_id" javaType="java.util.UUID"/>
       <arg column="scope" javaType="java.util.UUID"/>
+      <arg column="target_kind" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -49,14 +50,20 @@
     where r.id = #{recordId} and r.purged_at is null
   </select>
 
+  <select id="changeRequest" resultType="dev.mlaa.foundation.approval.domain.ChangeRequestTarget">
+    select id, project_id as projectId, acc_id as requesterId,
+           (approval_id is null and rejected_at is null) as open
+    from mlaa.change_request where id = #{id}
+  </select>
+
   <insert id="insertChallenge">
     insert into mlaa.approval_challenge (id, org_id, target_kind, target_id, target_ver, issued_at, requester_id, scope)
-    values (#{challenge}, #{organizationId}, '기록(종류 무관)', #{targetId}, #{targetVersion}, clock_timestamp(),
+    values (#{challenge}, #{organizationId}, #{targetKind}, #{targetId}, #{targetVersion}, clock_timestamp(),
             #{requesterId}, #{projectId})
   </insert>
 
   <select id="challengeForUpdate" resultMap="challenge">
-    select target_id, target_ver, used_at, issued_at, requester_id, scope
+    select target_id, target_ver, used_at, issued_at, requester_id, scope, target_kind
     from mlaa.approval_challenge where id = #{challenge} for update
   </select>
 

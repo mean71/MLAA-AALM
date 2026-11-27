@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.changerequest.mapper.ChangeRequestMapper">
+
+  <resultMap id="row" type="dev.mlaa.foundation.changerequest.domain.ChangeRequestRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="project_id" javaType="java.util.UUID"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="reason" javaType="string"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="approval_id" javaType="java.util.UUID"/>
+      <arg column="rejected_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="reject_reason" javaType="string"/>
+      <arg column="apply_kind" javaType="string"/>
+      <arg column="approval_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="line" type="dev.mlaa.foundation.changerequest.domain.ChangeLine">
+    <constructor>
+      <arg column="cp_id" javaType="java.util.UUID"/>
+      <arg column="target_id" javaType="java.util.UUID"/>
+      <arg column="seen_ver" javaType="_int"/>
+      <arg column="field" javaType="string"/>
+      <arg column="new_value" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="approval" type="dev.mlaa.foundation.changerequest.domain.UsableApproval">
+    <constructor>
+      <arg column="target_kind" javaType="string"/>
+      <arg column="target_id" javaType="java.util.UUID"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="used" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="insert">
+    insert into mlaa.change_request (id, org_id, acc_id, origin, reason, at, project_id)
+    values (#{id}, #{organizationId}, #{accountId}, '웹', #{reason,jdbcType=VARCHAR}, clock_timestamp(), #{projectId})
+  </insert>
+
+  <insert id="insertTarget">
+    insert into mlaa.change_request_target (cp_id, target_id, org_id, seen_ver)
+    values (#{id}, #{targetId}, #{organizationId}, #{seenVersion})
+  </insert>
+
+  <insert id="insertField">
+    insert into mlaa.change_request_field (cp_id, target_id, field, org_id, new_value)
+    values (#{id}, #{targetId}, #{field}, #{organizationId}, #{newValue})
+  </insert>
+
+  <select id="forUpdate" resultMap="row">
+    select c.id, c.project_id, c.acc_id, c.reason, c.at, c.approval_id, c.rejected_at, c.reject_reason, c.apply_kind,
+           (select a.at from mlaa.approval a where a.org_id = c.org_id and a.id = c.approval_id) as approval_at
+    from mlaa.change_request c
+    where c.id = #{id} for update of c
+  </select>
+
+  <select id="find" resultMap="row">
+    select c.id, c.project_id, c.acc_id, c.reason, c.at, c.approval_id, c.rejected_at, c.reject_reason, c.apply_kind,
+           (select a.at from mlaa.approval a where a.org_id = c.org_id and a.id = c.approval_id) as approval_at
+    from mlaa.change_request c
+    where c.id = #{id}
+  </select>
+
+  <select id="list" resultMap="row">
+    select c.id, c.project_id, c.acc_id, c.reason, c.at, c.approval_id, c.rejected_at, c.reject_reason, c.apply_kind,
+           (select a.at from mlaa.approval a where a.org_id = c.org_id and a.id = c.approval_id) as approval_at
+    from mlaa.change_request c
+    where c.project_id = #{projectId}
+    order by c.at desc
+  </select>
+
+  <select id="lines" resultMap="line">
+    select t.cp_id, t.target_id, t.seen_ver, f.field, f.new_value
+    from mlaa.change_request_target t
+    join mlaa.change_request_field f on f.cp_id = t.cp_id and f.target_id = t.target_id
+    where t.cp_id = #{id}
+    order by t.target_id, f.field
+  </select>
+
+  <select id="approval" resultMap="approval">
+    select ch.target_kind, ch.target_id, l.acc_id, a.at,
+           exists (select 1 from mlaa.approval_use u where u.apr_id = a.id) as used
+    from mlaa.approval a
+    join mlaa.approval_challenge ch on ch.org_id = a.org_id and ch.id = a.challenge
+    join mlaa.account_link l on l.org_id = a.org_id and l.id = a.link_id
+    where a.id = #{approvalId}
+  </select>
+
+  <update id="markApplied">
+    update mlaa.change_request set approval_id = #{approvalId}, apply_kind = #{applyKind}, end_kind = '사람 심사'
+    where id = #{id} and approval_id is null and rejected_at is null
+  </update>
+
+  <insert id="insertApprovalUse">
+    insert into mlaa.approval_use (apr_id, org_id, action_id, rq, target, at)
+    values (#{approvalId}, #{organizationId}, 'P-BASELINE-CHANGE', #{requestKey}, #{targetId}, clock_timestamp())
+  </insert>
+
+  <update id="markRejected">
+    update mlaa.change_request
+    set rejected_at = clock_timestamp(), reject_reason = #{reason,jdbcType=VARCHAR}, end_kind = '사람 심사'
+    where id = #{id} and approval_id is null and rejected_at is null
+  </update>
+
+</mapper>

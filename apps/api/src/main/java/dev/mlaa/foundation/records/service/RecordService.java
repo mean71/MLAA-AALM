@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.records.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.domain.CriterionLine;
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
@@ -14,6 +15,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionItem;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
+import dev.mlaa.foundation.records.spi.FieldReferences;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
@@ -33,6 +35,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,7 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 않는다.
  */
 @Service
-public class RecordService {
+public class RecordService implements RecordAccess {
 
   private static final String LINES = "aci_lines";
   private static final int MAX_PAGE_SIZE = 100;
@@ -53,6 +56,7 @@ public class RecordService {
 
   private final RecordMapper mapper;
   private final KindRegistry kinds;
+  private final FieldReferences references;
   private final PermissionPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
@@ -62,12 +66,14 @@ public class RecordService {
   RecordService(
       RecordMapper mapper,
       KindRegistry kinds,
+      FieldReferences references,
       PermissionPort permissions,
       AuditLog audit,
       DbScope scope,
       Clock clock) {
     this.mapper = mapper;
     this.kinds = kinds;
+    this.references = references;
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
@@ -88,6 +94,7 @@ public class RecordService {
     permissions.require(current, rule.action(), projectId);
     String title = title(request.title());
     KindValidator.Validated values = KindValidator.validate(definition, request.fieldValues());
+    requireRefs(projectId, definition, values);
     UUID id = newId(request.id());
     Integer number = mapper.takeNumber(projectId, request.kind());
     if (number == null) {
@@ -100,7 +107,7 @@ public class RecordService {
       // 다른 조직의 기록과 겹쳐도 같은 답이다 — 있는지 알려 주지 않는다
       throw new MlaaException(ErrorCode.ID_UNAVAILABLE);
     }
-    List<LineKey> keys = writeVersion(current, id, 1, title, definition, values);
+    List<LineKey> keys = writeVersion(current, id, 1, title, definition, values, null);
     audit.allowed(current.organizationId(), current.accountId(), rule.action(), id);
     return new Saved(id, 1, keys);
   }
@@ -128,12 +135,31 @@ public class RecordService {
     if (approved != null && approved == latest.latestVersion()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 바꿉니다");
     }
-    String title = title(request.title());
-    KindValidator.Validated values = KindValidator.validate(definition, request.fieldValues());
+    // 보낸 칸만 바꾼다 — 제목이나 값 묶음을 안 보내면 그대로 두고, 보낸 값 묶음은 통째로 바꾼다
+    String title = title(request.title() == null ? latest.title() : request.title());
+    Map<String, Object> given =
+        request.fieldValues() == null ? view(latest, true).fieldValues() : request.fieldValues();
+    KindValidator.Validated values = KindValidator.validate(definition, given);
+    requireRefs(latest.projectId(), definition, values);
     int version = latest.latestVersion() + 1;
-    List<LineKey> keys = writeVersion(current, recordId, version, title, definition, values);
+    List<LineKey> keys = writeVersion(current, recordId, version, title, definition, values, null);
     audit.allowed(current.organizationId(), current.accountId(), rule.action(), recordId);
     return new Saved(recordId, version, keys);
+  }
+
+  /** 다른 기록을 가리키는 칸은 같은 프로젝트의, 정해진 종류의, 휴지통에 없는 기록이어야 한다 */
+  private void requireRefs(
+      UUID projectId, KindDefinition definition, KindValidator.Validated values) {
+    for (KindDefinition.Field field : definition.fields()) {
+      String refKind = field.refKind();
+      Object value = values.scalars().get(field.key());
+      if (refKind != null
+          && value instanceof String id
+          && !mapper.refExists(projectId, UUID.fromString(id), refKind)) {
+        throw new MlaaException(
+            ErrorCode.VALUE_CHECK_FAILED, field.key() + ": 이 프로젝트의 " + refKind + " 기록이어야 합니다");
+      }
+    }
   }
 
   private static String title(@Nullable String title) {
@@ -163,7 +189,8 @@ public class RecordService {
       int version,
       String title,
       KindDefinition definition,
-      KindValidator.Validated values) {
+      KindValidator.Validated values,
+      @Nullable UUID changeRequestId) {
     mapper.insertVersion(
         recordId,
         version,
@@ -171,7 +198,17 @@ public class RecordService {
         title,
         definition.defVer(),
         current.accountId(),
-        json.writeValueAsString(values.scalars()));
+        json.writeValueAsString(values.scalars()),
+        changeRequestId);
+    // 칸이 다른 기록을 가리키면 그것도 추적 링크다 — 같은 트랜잭션에서 맞춘다
+    List<FieldReferences.Reference> refs = new ArrayList<>();
+    for (KindDefinition.Field field : definition.fields()) {
+      String linkKind = field.linkKind();
+      if (linkKind != null && values.scalars().get(field.key()) instanceof String id) {
+        refs.add(new FieldReferences.Reference(field.key(), UUID.fromString(id), linkKind));
+      }
+    }
+    references.sync(current.organizationId(), recordId, version, refs);
     List<Map<String, Object>> lines = values.lines().getOrDefault(LINES, List.of());
     List<LineKey> keys = new ArrayList<>();
     if (lines.isEmpty()) {
@@ -236,6 +273,67 @@ public class RecordService {
     return value == null ? null : String.valueOf(value);
   }
 
+  // ---------------------------------------------------------------- 다른 모듈이 쓰는 면
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public @Nullable Snapshot find(UUID recordId, @Nullable Integer version) {
+    RecordRow row = mapper.record(recordId, version);
+    KindRule rule = row == null ? null : mapper.kindRule(row.projectId(), row.kind());
+    if (row == null || rule == null) {
+      return null;
+    }
+    RecordView view = view(row, true);
+    return new Snapshot(
+        row.id(),
+        row.projectId(),
+        row.kind(),
+        row.version(),
+        row.latestVersion(),
+        row.approvedVersion(),
+        row.trashedAt() != null,
+        row.title(),
+        view.fieldValues(),
+        rule.action());
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void validate(
+      UUID projectId, String kind, @Nullable String title, Map<String, Object> values) {
+    KindDefinition definition = kinds.find(kind);
+    if (definition == null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "쓰지 않는 기록 종류입니다");
+    }
+    title(title);
+    requireRefs(projectId, definition, KindValidator.validate(definition, values));
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public int writeFromChangeRequest(
+      CurrentAccount current,
+      UUID recordId,
+      int baseVersion,
+      @Nullable String title,
+      Map<String, Object> values,
+      UUID changeRequestId) {
+    mapper.lineSeqForUpdate(recordId);
+    RecordRow latest = mapper.record(recordId, null);
+    KindDefinition definition = latest == null ? null : kinds.find(latest.kind());
+    if (latest == null || definition == null) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    if (latest.latestVersion() != baseVersion) {
+      throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+    }
+    int version = latest.latestVersion() + 1;
+    KindValidator.Validated validated = KindValidator.validate(definition, values);
+    requireRefs(latest.projectId(), definition, validated);
+    writeVersion(current, recordId, version, title(title), definition, validated, changeRequestId);
+    return version;
+  }
+
   // ---------------------------------------------------------------- 읽기
 
   @Transactional(readOnly = true)
@@ -246,14 +344,19 @@ public class RecordService {
 
   @Transactional(readOnly = true)
   public RecordPage list(
-      CurrentAccount current, UUID projectId, @Nullable String kind, int page, int size) {
+      CurrentAccount current,
+      UUID projectId,
+      @Nullable String kind,
+      boolean withLines,
+      int page,
+      int size) {
     scope.organization(current.organizationId());
     requireVisible(current, projectId);
     int limit = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
     int number = Math.max(1, page);
     List<RecordView> items =
         mapper.records(projectId, kind, limit, (number - 1) * limit).stream()
-            .map(row -> view(row, true))
+            .map(row -> view(row, withLines))
             .toList();
     return new RecordPage(items, mapper.countRecords(projectId, kind), number, limit);
   }
@@ -319,7 +422,7 @@ public class RecordService {
     Integer approved = row.approvedVersion();
     String state = "초안";
     if (approved != null) {
-      state = approved == row.latestVersion() ? "승인됨" : "승인 뒤 고침";
+      state = approved == row.latestVersion() ? "승인" : "승인 뒤 고침";
     }
     return new RecordView(
         row.id(),
@@ -332,6 +435,20 @@ public class RecordService {
         values,
         row.at(),
         row.accountId(),
-        row.lineCount());
+        lineCounts(row));
+  }
+
+  /** 딸린 줄의 수 — 그 종류에 줄 배열이 있을 때만 싣는다 */
+  private Map<String, Integer> lineCounts(RecordRow row) {
+    KindDefinition definition = kinds.find(row.kind());
+    Map<String, Integer> counts = new LinkedHashMap<>();
+    if (definition != null && definition.lineArrays() != null) {
+      for (KindDefinition.LineArray array : definition.lineArrays()) {
+        if (array.name().equals(LINES)) {
+          counts.put(LINES, row.lineCount());
+        }
+      }
+    }
+    return counts;
   }
 }

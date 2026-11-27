@@ -72,11 +72,11 @@ public final class RecordDtos {
    * @param title 제목
    * @param version 지금 버전
    * @param approvedVersion 승인본 버전
-   * @param state 상태(초안 · 승인됨 · 승인 뒤 고침)
+   * @param state 상태(초안 · 승인 · 승인 뒤 고침 — 계산)
    * @param fieldValues 값 묶음(딸린 줄 배열 포함)
    * @param at 그 버전을 넣은 때
    * @param accountId 그 버전을 넣은 계정
-   * @param lineCount 수용 기준 줄 수
+   * @param lineCounts 딸린 줄의 수(배열 이름 → 수)
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record RecordView(
@@ -90,7 +90,7 @@ public final class RecordDtos {
       @JsonProperty("field_values") Map<String, Object> fieldValues,
       @JsonProperty("record_version_at") OffsetDateTime at,
       @JsonProperty("acc_id") UUID accountId,
-      @JsonProperty("aci_line_count") int lineCount) {}
+      @JsonProperty("line_counts") Map<String, Integer> lineCounts) {}
 
   /**
    * 기록 목록.

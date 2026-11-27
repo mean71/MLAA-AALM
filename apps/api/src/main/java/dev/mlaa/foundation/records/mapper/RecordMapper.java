@@ -46,7 +46,8 @@ public interface RecordMapper {
       @Param("title") String title,
       @Param("defVer") String defVer,
       @Param("accountId") UUID accountId,
-      @Param("fieldValues") String fieldValues);
+      @Param("fieldValues") String fieldValues,
+      @Param("changeRequestId") @Nullable UUID changeRequestId);
 
   void insertLine(@Param("organizationId") UUID organizationId, @Param("line") CriterionLine line);
 
@@ -64,4 +65,8 @@ public interface RecordMapper {
   List<RecordRow> versions(@Param("id") UUID id);
 
   List<CriterionLine> lines(@Param("id") UUID id, @Param("version") int version);
+
+  /** 같은 프로젝트에 그 종류의, 휴지통에 없는 기록이 있는가 */
+  boolean refExists(
+      @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("kind") String kind);
 }

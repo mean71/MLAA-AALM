@@ -1,0 +1,51 @@
+package dev.mlaa.foundation.changerequest.mapper;
+
+import dev.mlaa.foundation.changerequest.domain.TraceLinkRow;
+import java.util.List;
+import java.util.UUID;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.jspecify.annotations.Nullable;
+
+/** 추적 링크 — 잇기 · 끊기(지우지 않고 끊은 때를 적는다) · 읽기 */
+@Mapper
+public interface TraceLinkMapper {
+
+  void insert(
+      @Param("id") UUID id,
+      @Param("organizationId") UUID organizationId,
+      @Param("fromId") UUID fromId,
+      @Param("toId") UUID toId,
+      @Param("toVersion") int toVersion,
+      @Param("kind") String kind,
+      @Param("toClause") @Nullable String toClause,
+      @Param("reason") @Nullable String reason,
+      @Param("fromField") @Nullable String fromField,
+      @Param("fromVersion") @Nullable Integer fromVersion);
+
+  /** 끊지 않은 같은 연결(사람이 이은 것)이 있는가 */
+  boolean openExists(
+      @Param("fromId") UUID fromId, @Param("toId") UUID toId, @Param("kind") String kind);
+
+  /** 끊는다 — 사람이 이은, 아직 끊지 않은 연결만. 바뀐 줄 수 */
+  int end(@Param("id") UUID id);
+
+  /** 그 기록의 칸 참조 연결 가운데, 이번 버전이 가리키지 않는 것을 끊는다 */
+  int endFieldReferences(@Param("fromId") UUID fromId, @Param("keep") List<String> keep);
+
+  /** 그 칸이 그 기록을 그 종류로 가리키는, 끊지 않은 연결이 있는가 */
+  boolean fieldReferenceExists(
+      @Param("fromId") UUID fromId,
+      @Param("field") String field,
+      @Param("toId") UUID toId,
+      @Param("kind") String kind);
+
+  /** 기록의 지금 버전 */
+  @Nullable Integer latestVersion(@Param("recordId") UUID recordId);
+
+  @Nullable TraceLinkRow find(@Param("id") UUID id);
+
+  /** 그 기록에서 나가는 연결과 들어오는 연결 */
+  List<TraceLinkRow> ofRecord(
+      @Param("recordId") UUID recordId, @Param("withEnded") boolean withEnded);
+}

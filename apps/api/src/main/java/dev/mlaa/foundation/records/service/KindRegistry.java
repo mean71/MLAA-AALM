@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class KindRegistry {
 
-  private static final Set<String> TYPES = Set.of("text", "integer", "code", "code-list");
+  private static final Set<String> TYPES = Set.of("text", "integer", "code", "code-list", "id");
 
   private final Map<String, KindDefinition> kinds = new LinkedHashMap<>();
 
@@ -64,6 +64,10 @@ public class KindRegistry {
       }
       if (!TYPES.contains(field.type())) {
         throw new IllegalStateException(where + ": 모르는 형 — " + field.type());
+      }
+      if (field.type().equals("id") != (field.refKind() != null)
+          || field.type().equals("id") != (field.linkKind() != null)) {
+        throw new IllegalStateException(where + ": 다른 기록을 가리키는 칸은 가리키는 종류와 링크 종류를 함께 적는다");
       }
       boolean coded = field.type().startsWith("code");
       if (coded && (field.values() == null || field.values().isEmpty())) {

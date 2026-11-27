@@ -1,0 +1,41 @@
+{
+ "kind": "요구사항 문서",
+ "def_ver": "1",
+ "fields": [
+  {
+   "key": "rg.no",
+   "type": "text",
+   "required": true,
+   "max": 50
+  },
+  {
+   "key": "rg.status",
+   "type": "code",
+   "required": true,
+   "values": [
+    "후보",
+    "승인",
+    "보류",
+    "폐기"
+   ]
+  },
+  {
+   "key": "rg.abbr",
+   "type": "text",
+   "required": false,
+   "max": 50
+  },
+  {
+   "key": "rg.parent",
+   "type": "id",
+   "required": false,
+   "ref_kind": "요구사항 문서",
+   "link_kind": "관련"
+  },
+  {
+   "key": "rg.order",
+   "type": "integer",
+   "required": false
+  }
+ ]
+}

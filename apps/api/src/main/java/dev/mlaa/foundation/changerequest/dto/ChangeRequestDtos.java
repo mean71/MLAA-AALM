@@ -1,0 +1,129 @@
+package dev.mlaa.foundation.changerequest.dto;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/** 변경 요청 연산의 본문 형 */
+public final class ChangeRequestDtos {
+
+  private ChangeRequestDtos() {}
+
+  /**
+   * 칸 하나를 가리키는 경로.
+   *
+   * @param field 속성 이름(제목은 title)
+   * @param array 줄의 칸이면 그 배열 이름
+   * @param lineId 줄의 칸이면 줄 ID
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record FieldPath(
+      @NotBlank @Size(max = 200) String field,
+      @Nullable @Size(max = 100) String array,
+      @JsonProperty("line_id") @Nullable Integer lineId) {}
+
+  /**
+   * 바뀌는 칸 하나.
+   *
+   * @param path 칸 경로
+   * @param old 지금 값(응답에만)
+   * @param newValue 새 값
+   */
+  public record Change(
+      @NotNull @Valid FieldPath path,
+      @Nullable Object old,
+      @JsonProperty("new_value") @Nullable Object newValue) {}
+
+  /**
+   * 대상 기록 하나와 그 기록의 바뀌는 칸.
+   *
+   * @param targetId 대상 기록
+   * @param seenVersion 제안이 본 버전
+   * @param changes 바뀌는 칸
+   */
+  public record Target(
+      @JsonProperty("target_id") @NotNull UUID targetId,
+      @JsonProperty("seen_ver") @Min(1) int seenVersion,
+      @NotEmpty @Size(max = 200) List<@Valid Change> changes) {}
+
+  /**
+   * 변경 요청 만들기.
+   *
+   * @param targets 대상들
+   * @param reason 올리는 까닭
+   */
+  public record Create(
+      @NotEmpty @Size(max = 50) List<@Valid Target> targets,
+      @Nullable @Size(max = 2000) String reason) {}
+
+  /**
+   * 반영 — 이 변경 요청에 대해 받은 승인을 낸다.
+   *
+   * @param approvalId 승인
+   */
+  public record Apply(@JsonProperty("approval_id") @NotNull UUID approvalId) {}
+
+  /**
+   * 반려.
+   *
+   * @param rejectReason 반려하는 까닭
+   */
+  public record Reject(
+      @JsonProperty("reject_reason") @Nullable @Size(max = 2000) String rejectReason) {}
+
+  /**
+   * 만들거나 바꾼 것.
+   *
+   * @param id ID
+   * @param version 버전
+   */
+  public record Changed(UUID id, int version) {}
+
+  /**
+   * 변경 요청 한 건.
+   *
+   * @param id 변경 요청
+   * @param status 상태(열림 · 반영됨 · 반려됨)
+   * @param accountId 올린 계정
+   * @param reason 올린 까닭
+   * @param at 올린 때
+   * @param approvalId 반영에 쓴 승인
+   * @param approvalAt 승인한 때
+   * @param doneAt 닫힌 때
+   * @param rejectReason 반려한 까닭
+   * @param applyKind 반영의 갈래
+   * @param targets 대상과 바뀌는 칸
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record View(
+      UUID id,
+      String status,
+      @JsonProperty("acc_id") UUID accountId,
+      @Nullable String reason,
+      @JsonProperty("change_request_at") OffsetDateTime at,
+      @JsonProperty("approval_id") @Nullable UUID approvalId,
+      @JsonProperty("approval_at") @Nullable OffsetDateTime approvalAt,
+      @JsonProperty("done_at") @Nullable OffsetDateTime doneAt,
+      @JsonProperty("reject_reason") @Nullable String rejectReason,
+      @JsonProperty("apply_kind") @Nullable String applyKind,
+      List<Target> targets) {}
+
+  /**
+   * 변경 요청 목록.
+   *
+   * @param items 줄
+   * @param total 전체 수
+   * @param page 쪽 번호
+   * @param size 쪽 크기
+   */
+  public record Page(List<View> items, int total, int page, int size) {}
+}

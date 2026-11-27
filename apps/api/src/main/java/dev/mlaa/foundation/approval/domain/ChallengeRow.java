@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
  * @param issuedAt 만든 때
  * @param requesterId 요청한 계정
  * @param projectId 범위(프로젝트)
+ * @param targetKind 대상 종류
  */
 public record ChallengeRow(
     UUID targetId,
@@ -20,4 +21,5 @@ public record ChallengeRow(
     @Nullable OffsetDateTime usedAt,
     OffsetDateTime issuedAt,
     UUID requesterId,
-    UUID projectId) {}
+    UUID projectId,
+    String targetKind) {}

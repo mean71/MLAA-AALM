@@ -75,6 +75,9 @@ public class ProjectService {
     // 기록 종류 규칙 — 지금 서버가 다루는 종류만 넣는다(종류가 늘면 여기와 종류 정의를 함께 늘린다)
     mapper.insertKindRule(projectId, current.organizationId(), "요구", "REQ-", "P-REQ");
     mapper.insertCounter(projectId, current.organizationId(), "요구");
+    // 기능 영역(요구사항 문서) — 요구가 가리키는 묶음. 번호 머리 글자는 임시 값이다(설계가 정하면 바꾼다)
+    mapper.insertKindRule(projectId, current.organizationId(), "요구사항 문서", "RG-", "P-REQ");
+    mapper.insertCounter(projectId, current.organizationId(), "요구사항 문서");
     audit.allowed(current.organizationId(), current.accountId(), "P-PROJECT", projectId);
     return new Created(projectId, 1);
   }

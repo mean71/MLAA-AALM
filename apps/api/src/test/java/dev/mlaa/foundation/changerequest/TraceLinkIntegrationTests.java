@@ -1,0 +1,240 @@
+package dev.mlaa.foundation.changerequest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import dev.mlaa.global.config.AuthProperties;
+import dev.mlaa.global.config.SessionProperties;
+import dev.mlaa.global.testing.CapturingMail;
+import dev.mlaa.global.testing.LocalContainers;
+import dev.mlaa.global.testing.PasskeyFlows;
+import dev.mlaa.global.testing.Seeds;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/** 추적 링크 — 기록을 ID와 그때의 버전으로 잇고, 끊으면 지우지 않는다. 칸이 가리키는 것도 추적 링크다. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({LocalContainers.class, CapturingMail.class})
+class TraceLinkIntegrationTests {
+
+  @Autowired MockMvc mvc;
+  @Autowired PostgreSQLContainer postgres;
+  @Autowired CapturingMail.Outbox outbox;
+  @Autowired AuthProperties auth;
+  @Autowired SessionProperties sessionProperties;
+
+  private PasskeyFlows flows;
+  private Cookie owner;
+  private Cookie admin;
+  private String project;
+  private String area;
+  private String first;
+  private String second;
+
+  @BeforeEach
+  void seed() throws Exception {
+    Seeds.reset(postgres);
+    Seeds.signupBase(postgres);
+    Seeds.gate(postgres, "열림");
+    flows =
+        new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
+    owner = flows.ownerSession("owner@example.test", "시연 조직");
+    admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    project =
+        flows
+            .body(
+                mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"추적 프로젝트\"}", admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    area = flows.functionArea(admin, project);
+    first = requirement("첫 요구", area);
+    second = requirement("둘째 요구", area);
+  }
+
+  private String requirement(String title, String group) throws Exception {
+    return flows
+        .body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/projects/" + project + "/records",
+                        """
+                        {"kind":"요구","title":"%s","field_values":{"req.class":"기능","req.status":"후보",
+                         "req.group":"%s","req.order":1}}
+                        """
+                            .formatted(title, group),
+                        admin))
+                .andExpect(status().isCreated()))
+        .path("id")
+        .asString();
+  }
+
+  private ResultActions link(Cookie session, String from, String to, String kind) throws Exception {
+    return mvc.perform(
+        flows.write(
+            "/api/v1/trace-links",
+            "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"kind\":\"%s\",\"reason\":\"함께 본다\"}"
+                .formatted(from, to, kind),
+            session));
+  }
+
+  private ResultActions end(Cookie session, String id) throws Exception {
+    return mvc.perform(
+        flows.write("/api/v1/trace-links", "{\"id\":\"%s\"}".formatted(id), session));
+  }
+
+  private long count(String sql) throws Exception {
+    return Seeds.count(postgres, sql);
+  }
+
+  @Test
+  void 이으면_그때의_상대_버전이_남고_상대가_바뀌면_낡은_참조로_보이며_끊어도_지워지지_않는다() throws Exception {
+    String id =
+        flows
+            .body(link(admin, first, second, "관련").andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+
+    // 출발 쪽에서는 나가는 연결(사람이 이은 것 + 기능 영역을 가리키는 칸), 상대 쪽에서는 들어오는 연결
+    mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].direction").value("나가는 연결"))
+        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].to_ver").value(1))
+        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].stale").value(false))
+        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].record_title").value("둘째 요구"))
+        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].record_kind").value("요구"));
+    mvc.perform(get("/api/v1/records/" + second + "/trace-links").cookie(admin))
+        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].direction").value("들어오는 연결"))
+        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].record_id").value(first));
+
+    // 같은 연결을 두 번 잇지 못한다
+    link(admin, first, second, "관련").andExpect(status().isUnprocessableContent());
+
+    // 상대가 새 버전이 되면 낡은 버전 참조로 보인다(이을 때의 버전은 그대로)
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + second, "{\"base_version\":1,\"title\":\"둘째 요구(고침)\"}", admin))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(admin))
+        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].to_ver").value(1))
+        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].stale").value(true))
+        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].record_title").value("둘째 요구(고침)"));
+
+    // 끊으면 지금 목록에서 빠지고, 끊은 것까지 청하면 끊은 때와 함께 보인다
+    end(admin, id).andExpect(status().isCreated());
+    end(admin, id).andExpect(status().isUnprocessableContent());
+    mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1));
+    mvc.perform(
+            get("/api/v1/records/" + first + "/trace-links")
+                .param("include", "ended")
+                .cookie(admin))
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].ended_at").isNotEmpty());
+    assertThat(count("select count(*) from mlaa.trace_link where id = '" + id + "'")).isEqualTo(1);
+    // 끊은 뒤에는 다시 이을 수 있다
+    link(admin, first, second, "관련").andExpect(status().isCreated());
+  }
+
+  @Test
+  void 칸이_가리키는_기록도_추적_링크이고_칸을_고치면_따라_바뀌며_사람이_끊지는_못한다() throws Exception {
+    String fieldLink =
+        flows
+            .body(mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(admin)))
+            .path("items")
+            .get(0)
+            .path("id")
+            .asString();
+    mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].from_field").value("req.group"))
+        .andExpect(jsonPath("$.items[0].to_id").value(area))
+        .andExpect(jsonPath("$.items[0].record_kind").value("요구사항 문서"));
+    // 기능 영역 쪽에서는 그 영역을 쓰는 요구가 들어오는 연결로 보인다
+    mvc.perform(get("/api/v1/records/" + area + "/trace-links").cookie(admin))
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.items[0].direction").value("들어오는 연결"));
+    end(admin, fieldLink).andExpect(status().isUnprocessableContent());
+
+    // 같은 대상을 그대로 둔 새 버전은 연결을 다시 만들지 않는다
+    mvc.perform(
+            flows.put("/api/v1/records/" + first, "{\"base_version\":1,\"title\":\"제목만\"}", admin))
+        .andExpect(status().isOk());
+    assertThat(count("select count(*) from mlaa.trace_link where from_id = '" + first + "'"))
+        .isEqualTo(1);
+
+    // 다른 기능 영역을 가리키게 고치면 옛 연결은 끊기고 새 연결이 생긴다
+    String other =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            "{\"kind\":\"요구사항 문서\",\"title\":\"결제\","
+                                + "\"field_values\":{\"rg.no\":\"2\",\"rg.status\":\"후보\"}}",
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + first,
+                """
+                {"base_version":2,"field_values":{"req.class":"기능","req.status":"후보","req.group":"%s",
+                 "req.order":1}}
+                """
+                    .formatted(other),
+                admin))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].to_id").value(other));
+    assertThat(
+            count(
+                "select count(*) from mlaa.trace_link where from_id = '"
+                    + first
+                    + "' and ended_at is not null and from_ver = 1"))
+        .isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.trace_link where from_id = '"
+                    + first
+                    + "' and ended_at is null and from_ver = 3"))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void 볼_수_없는_기록과는_잇지_못하고_쓰기_권한이_없으면_잇지도_끊지도_못한다() throws Exception {
+    Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
+    String id =
+        flows
+            .body(link(admin, first, second, "근거").andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+
+    link(member, first, second, "관련").andExpect(status().isNotFound());
+    end(member, id).andExpect(status().isNotFound());
+    mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(member))
+        .andExpect(status().isNotFound());
+    link(owner, first, second, "관련").andExpect(status().isForbidden());
+
+    // 자기 자신 · 없는 기록 · 아직 받지 않는 종류
+    link(admin, first, first, "관련").andExpect(status().isUnprocessableContent());
+    link(admin, first, "00000000-0000-7000-8000-00000000abcd", "관련")
+        .andExpect(status().isUnprocessableContent());
+    link(admin, first, second, "소유").andExpect(status().isUnprocessableContent());
+    assertThat(count("select count(*) from mlaa.trace_link where from_field is null")).isEqualTo(1);
+  }
+}

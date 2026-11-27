@@ -3,5 +3,11 @@
 @org.springframework.modulith.ApplicationModule(
     id = "changerequest",
     displayName = "공유 기준·변경 제안·영향·연관",
-    allowedDependencies = {"records :: api", "records :: spi", "events :: api"})
+    allowedDependencies = {
+      "records :: api",
+      "records :: spi",
+      "events :: api",
+      "audit :: api",
+      "global :: common"
+    })
 package dev.mlaa.foundation.changerequest;

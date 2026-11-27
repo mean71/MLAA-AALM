@@ -291,6 +291,19 @@ public final class PasskeyFlows {
     return json.writeValueAsString(result);
   }
 
+  /** 기능 영역(요구사항 문서) 하나를 만들고 그 ID를 돌려준다 — 요구는 기능 영역을 가리켜야 한다 */
+  public String functionArea(Cookie session, String project) throws Exception {
+    return body(mvc.perform(
+                write(
+                    "/api/v1/projects/" + project + "/records",
+                    "{\"kind\":\"요구사항 문서\",\"title\":\"로그인\","
+                        + "\"field_values\":{\"rg.no\":\"1\",\"rg.status\":\"후보\"}}",
+                    session))
+            .andExpect(status().isCreated()))
+        .path("id")
+        .asString();
+  }
+
   /** 방금 패스키를 등록한 기기 */
   public ClientPlatform lastDevice() {
     if (lastDevice == null) {

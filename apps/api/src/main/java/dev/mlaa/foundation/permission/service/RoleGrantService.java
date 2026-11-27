@@ -54,9 +54,12 @@ public class RoleGrantService {
                     role.id(),
                     role.name(),
                     role.version(),
-                    role.scope(),
                     role.roleClass(),
-                    grantable(role)))
+                    role.productRole(),
+                    role.scope(),
+                    grantable(role),
+                    mapper.roleActions(role.id(), role.version()),
+                    mapper.grantableActions(role.id(), role.version())))
             .toList();
     return new RolePage(items, items.size(), 1, Math.max(items.size(), 1));
   }

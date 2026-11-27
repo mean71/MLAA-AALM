@@ -52,6 +52,12 @@
     select exists (select 1 from mlaa.project where id = #{projectId})
   </select>
 
+  <select id="refExists" resultType="boolean">
+    select exists (
+      select 1 from mlaa.record
+      where id = #{id} and project_id = #{projectId} and kind = #{kind} and trashed_at is null)
+  </select>
+
   <select id="kindRule" resultMap="rule">
     select prefix, digits, action, approvable from mlaa.record_kind_rule
     where project_id = #{projectId} and kind = #{kind}
@@ -85,9 +91,10 @@
   </select>
 
   <insert id="insertVersion">
-    insert into mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values)
+    insert into mlaa.record_version
+      (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values, proposal_id)
     values (#{id}, #{version}, #{organizationId}, false, #{title}, '웹', clock_timestamp(), #{defVer}, #{accountId},
-            #{fieldValues}::jsonb)
+            #{fieldValues}::jsonb, #{changeRequestId,jdbcType=OTHER})
   </insert>
 
   <insert id="insertLine">

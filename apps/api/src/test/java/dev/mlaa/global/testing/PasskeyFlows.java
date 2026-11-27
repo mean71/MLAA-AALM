@@ -200,6 +200,49 @@ public final class PasskeyFlows {
     return login(registerPasskey(signedUp.path("registration_code").asString()));
   }
 
+  /**
+   * 소유자가 구성원을 등록하고 그 역할의 업무 계정을 발급 · 연결한 뒤, 그 사람이 첫 접속을 마치고 로그인한 세션.
+   *
+   * @param roleId 조직 범위로 붙일 역할
+   */
+  public Cookie workSession(Cookie owner, String email, UUID roleId) throws Exception {
+    String member =
+        body(mvc.perform(
+                    write(
+                        "/api/v1/org/members",
+                        "{\"name\":\""
+                            + email.substring(0, email.indexOf('@'))
+                            + "\",\"email\":\""
+                            + email
+                            + "\"}",
+                        owner))
+                .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String account =
+        body(mvc.perform(
+                    write(
+                        "/api/v1/org/accounts",
+                        "{\"role_grants\":[{\"role_id\":\""
+                            + roleId
+                            + "\",\"scope_kind\":\"조직\"}]}",
+                        owner))
+                .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String code =
+        body(mvc.perform(
+                    write(
+                        "/api/v1/org/accounts/" + account + "/link",
+                        "{\"member_id\":\"" + member + "\"}",
+                        owner))
+                .andExpect(status().isCreated()))
+            .path("activation_code")
+            .asString();
+    verifyEmailForActivation(code);
+    return login(registerPasskey(code));
+  }
+
   private String created(ClientPlatform device, JsonNode publicKey) {
     var credential =
         device.create(

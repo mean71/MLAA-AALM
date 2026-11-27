@@ -48,10 +48,11 @@ public final class PolicyScript {
 
   private PolicyScript() {}
 
-  /** 클래스패스의 db/policy/*.sql을 이름 차례로 읽는다. */
-  public static List<Step> load() throws IOException {
+  /** 클래스패스의 db/policy에서 이름이 prefix로 시작하는 파일을 이름 차례로 읽는다. */
+  public static List<Step> load(String prefix) throws IOException {
     Resource[] files =
-        new PathMatchingResourcePatternResolver().getResources("classpath:db/policy/*.sql");
+        new PathMatchingResourcePatternResolver()
+            .getResources("classpath:db/policy/" + prefix + "*.sql");
     List<Resource> sorted = new ArrayList<>(List.of(files));
     sorted.sort(
         (a, b) -> String.valueOf(a.getFilename()).compareTo(String.valueOf(b.getFilename())));

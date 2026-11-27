@@ -1,1 +1,46 @@
 @import 'tailwindcss';
+@import '../../shared/styles/generated/tokens.css';
+
+/* 어두운 모양은 문서 뿌리의 클래스로 건다 — 값은 토큰이 가진다. 이 파일에는 값을 적지 않는다 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  body {
+    margin: 0;
+    background: var(--mlaa-color-frame-bg);
+    color: var(--mlaa-color-text-default);
+    font-family: var(--mlaa-font-family-sans);
+    font-size: var(--mlaa-font-size-lg);
+    line-height: var(--mlaa-font-line-body);
+  }
+
+  :focus-visible {
+    outline: var(--mlaa-size-focus-width) solid var(--mlaa-color-focus-ring);
+    outline-offset: var(--mlaa-size-focus-offset);
+  }
+}
+
+@layer components {
+  /* 뼈대 — 불러오는 동안 자리를 지킨다 */
+  .skeleton {
+    background: var(--mlaa-color-surface-divider);
+    animation: skeleton-pulse var(--mlaa-motion-duration-skeleton)
+      var(--mlaa-motion-easing-standard) infinite;
+  }
+
+  /* 서랍 · 대화 상자 뒤의 가림막 */
+  .scrim,
+  .dialog::backdrop {
+    background: color-mix(in srgb, var(--mlaa-color-surface-overlay) 55%, transparent);
+  }
+
+  .dialog {
+    width: min(var(--mlaa-size-dialog-max), calc(100vw - var(--mlaa-space-6)));
+  }
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}

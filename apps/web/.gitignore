@@ -1,2 +1,5 @@
 # React Router가 만드는 형 정의(다시 만들 수 있는 것)
 .react-router/
+
+# 토큰에서 만든 CSS(다시 만들 수 있는 것)
+src/shared/styles/generated/

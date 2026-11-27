@@ -69,3 +69,59 @@ test('응답을 받지 못하면 상태 0으로 남는다', async () => {
   expect(error.status).toBe(0);
   expect(error.code).toBeNull();
 });
+
+test('칸별 오류와 다시 시도할 시각을 읽는다', async () => {
+  const error = await caught(
+    failing(
+      422,
+      {
+        type: 'about:blank',
+        title: '입력을 확인해 주세요',
+        status: 422,
+        code: 'value_check_failed',
+        errors: [{ field: 'name', code: 'too_long', message: '이름이 너무 깁니다' }, { nope: 1 }],
+      },
+      { 'Retry-After': '30' },
+    ),
+  );
+
+  expect(error.code).toBe('value_check_failed');
+  expect(error.errors).toEqual([
+    { field: 'name', code: 'too_long', message: '이름이 너무 깁니다' },
+  ]);
+  expect(error.retryAfterSeconds).toBe(30);
+});
+
+/** 요청을 받아 적고 성공으로 답하는 어댑터 */
+function recording(seen: Array<{ method?: string; key: unknown }>): AxiosAdapter {
+  return (config) => {
+    seen.push({ method: config.method, key: config.headers.get('Idempotency-Key') });
+    return Promise.resolve({ status: 204, statusText: '', data: null, headers: {}, config });
+  };
+}
+
+test('쓰기 요청에는 요청 번호가 실리고 읽기에는 실리지 않는다', async () => {
+  const seen: Array<{ method?: string; key: unknown }> = [];
+  await client.get('/anything', { adapter: recording(seen) });
+  await client.post('/anything', {}, { adapter: recording(seen) });
+
+  expect(seen[0].key).toBeUndefined();
+  expect(seen[1].key).toMatch(/^[0-9a-f-]{36}$/);
+});
+
+test('이미 있는 요청 번호는 바꾸지 않는다 — 다시 보낼 때 같은 값', async () => {
+  const seen: Array<{ method?: string; key: unknown }> = [];
+  await client.post(
+    '/anything',
+    {},
+    { adapter: recording(seen), headers: { 'Idempotency-Key': 'same-key' } },
+  );
+
+  expect(seen[0].key).toBe('same-key');
+});
+
+test('위조 방지 쿠키와 머리 이름은 서버와 같다', () => {
+  expect(client.defaults.xsrfCookieName).toBe('XSRF-TOKEN');
+  expect(client.defaults.xsrfHeaderName).toBe('X-XSRF-TOKEN');
+  expect(client.defaults.withCredentials).toBe(true);
+});

@@ -2,3 +2,5 @@ build/
 .react-router/
 coverage/
 src/shared/api/generated/
+src/shared/styles/generated/
+pnpm-lock.yaml

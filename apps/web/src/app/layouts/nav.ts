@@ -1,0 +1,84 @@
+import type { MessageKey } from '../../shared/i18n/t';
+import type { IconName } from '../../shared/ui/icon/icon';
+
+// 생성 대상 — 손으로 둔 임시. 메뉴의 항목 · 순서 · 묶음과 빵부스러기는 정보 구조에서 계산하는 것이고,
+// 생성기가 저장소에 오면 생성물로 바뀐다. 지금은 구현된 화면만 적는다.
+
+export interface NavItem {
+  /** 라우트 ID(화면 번호) */
+  id: string;
+  label: MessageKey;
+  icon: IconName;
+  /** 주소 — 프로젝트 메뉴는 :projectId 자리를 가진다 */
+  to: string;
+}
+
+export interface NavGroup {
+  label: MessageKey;
+  items: readonly NavItem[];
+}
+
+export interface NavTree {
+  /** 맨 위에 늘 있는 자리 */
+  top: NavItem;
+  groups: readonly NavGroup[];
+  /** 맨 아래에 늘 있는 자리(없을 수 있다) */
+  bottom: NavItem | null;
+}
+
+/** 프로젝트를 열지 않은 화면의 메뉴 */
+export const APP_NAV: NavTree = {
+  top: { id: 'PG-HOME-01', label: 'nav.dashboard', icon: 'dashboard', to: '/' },
+  groups: [],
+  bottom: null,
+};
+
+/** 프로젝트를 연 동안의 메뉴 */
+export const PROJECT_NAV: NavTree = {
+  top: {
+    id: 'PG-PRJ-01',
+    label: 'nav.projectDashboard',
+    icon: 'dashboard',
+    to: '/projects/:projectId',
+  },
+  groups: [],
+  bottom: null,
+};
+
+/** 주소의 :이름 자리를 채운다 */
+export function fillPath(
+  pattern: string,
+  params: Readonly<Record<string, string | undefined>>,
+): string {
+  return pattern.replace(/:(\w+)/g, (whole, name: string) => {
+    const value = params[name];
+    return value === undefined ? whole : encodeURIComponent(value);
+  });
+}
+
+/** 빵부스러기의 단 이름 — 라우트 ID → 화면 이름 */
+const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
+  'PG-HOME-01': 'page.dashboard.title',
+  'PG-PRJ-01': 'page.projectDashboard.title',
+};
+
+export interface Crumb {
+  id: string;
+  label: MessageKey;
+  to: string;
+}
+
+/**
+ * 지금 위치 — 맞은 라우트를 뿌리부터 따라 내려가며 화면 이름이 있는 것만 단으로 삼는다(네 단까지).
+ * 같은 화면의 기본 탭(…--index)은 단을 늘리지 않는다.
+ */
+export function crumbs(matches: ReadonlyArray<{ id: string; pathname: string }>): Crumb[] {
+  const result: Crumb[] = [];
+  for (const match of matches) {
+    const label = ROUTE_TITLES[match.id];
+    if (label) {
+      result.push({ id: match.id, label, to: match.pathname });
+    }
+  }
+  return result.slice(-4);
+}

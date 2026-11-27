@@ -146,13 +146,30 @@
       <if test="kind != null">and r.kind = #{kind}</if>
   </select>
 
-  <select id="versions" resultMap="row">
-    select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
-           (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id) as latest_ver,
-           (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
-           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin,
-           (v.approval_id is not null) as approved,
-           (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
+  <resultMap id="version" type="dev.mlaa.foundation.records.domain.VersionRow">
+    <constructor>
+      <arg column="ver" javaType="_int"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="origin" javaType="string"/>
+      <arg column="proposal_id" javaType="java.util.UUID"/>
+      <arg column="import_run_id" javaType="java.util.UUID"/>
+      <arg column="approved" javaType="_boolean"/>
+      <arg column="archived" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <select id="versions" resultMap="version">
+    select v.ver, v.acc_id, v.at, v.origin, v.proposal_id, v.import_run_id,
+           (v.approval_id is not null
+             or exists (select 1 from mlaa.change_request c
+                        where c.id = v.proposal_id and c.approval_id is not null
+                          and c.apply_kind = '승인본 변경')
+             or exists (select 1 from mlaa.approval a join mlaa.table_composition c on c.id = a.tcmp_id
+                        where c.table_id = v.rec_id and c.table_ver = v.ver)
+             or exists (select 1 from mlaa.approval a join mlaa.table_composition_member m on m.cmp_id = a.tcmp_id
+                        where m.rec_id = v.rec_id and m.ver = v.ver and not m.ref)) as approved,
+           v.archived
     from mlaa.record r
     join mlaa.record_version v on v.rec_id = r.id
     where r.id = #{id} and r.purged_at is null

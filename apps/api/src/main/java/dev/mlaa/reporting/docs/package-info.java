@@ -7,6 +7,7 @@
       "records :: api",
       "records :: spi",
       "project :: api",
-      "permission :: api"
+      "permission :: api",
+      "global :: common"
     })
 package dev.mlaa.reporting.docs;

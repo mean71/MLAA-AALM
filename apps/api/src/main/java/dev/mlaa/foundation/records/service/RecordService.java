@@ -369,7 +369,14 @@ public class RecordService implements RecordAccess {
         mapper.versions(recordId).stream()
             .map(row ->
                 new VersionItem(
-                    row.version(), row.accountId(), row.at(), row.origin(), row.approved(), false))
+                    row.version(),
+                    row.accountId(),
+                    row.at(),
+                    row.origin(),
+                    row.proposalId(),
+                    row.importRunId(),
+                    row.approved(),
+                    row.archived()))
             .toList();
     return new VersionPage(items, items.size(), 1, Math.max(items.size(), 1));
   }

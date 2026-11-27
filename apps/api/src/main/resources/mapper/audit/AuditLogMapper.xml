@@ -8,4 +8,74 @@
             #{reason,jdbcType=VARCHAR}, 1)
   </insert>
 
+  <resultMap id="auditRow" type="dev.mlaa.foundation.audit.domain.AuditRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="conn_id" javaType="java.util.UUID"/>
+      <arg column="actor_name" javaType="string"/>
+      <arg column="origin" javaType="string"/>
+      <arg column="action_id" javaType="string"/>
+      <arg column="target_kind" javaType="string"/>
+      <arg column="target_id" javaType="java.util.UUID"/>
+      <arg column="from_ver" javaType="java.lang.Integer"/>
+      <arg column="to_ver" javaType="java.lang.Integer"/>
+      <arg column="basis" javaType="string"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="decision" javaType="string"/>
+      <arg column="reason" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="recordProject" resultType="java.util.UUID">
+    select project_id from mlaa.record where id = #{targetId}
+    union all
+    select id from mlaa.project where id = #{targetId}
+    limit 1
+  </select>
+
+  <select id="projects" resultType="java.util.UUID">
+    select id from mlaa.project
+  </select>
+
+  <sql id="visibleAudits">
+    <where>
+      <if test="targetId != null">a.target_id = #{targetId}</if>
+      <if test="targetKind != null">and coalesce(a.target_kind, r.kind) = #{targetKind}</if>
+      and (
+        (r.id is null and p.id is null and a.target_kind is null)
+        <if test="!projects.isEmpty()">
+          or coalesce(r.project_id, p.id) in
+          <foreach collection="projects" item="project" open="(" separator="," close=")">
+            #{project}
+          </foreach>
+        </if>
+      )
+    </where>
+  </sql>
+
+  <select id="list" resultMap="auditRow">
+    select a.id, a.acc_id, a.conn_id,
+           (select m.name from mlaa.account_link k
+              join mlaa.member m on m.id = k.mem_id
+             where k.acc_id = a.acc_id and k.unlinked_at is null
+             limit 1) as actor_name,
+           a.origin, a.action_id, coalesce(a.target_kind, r.kind) as target_kind,
+           a.target_id, a.from_ver, a.to_ver, a.basis, a.at,
+           a.decision, a.reason
+    from mlaa.audit_log a
+    left join mlaa.record r on r.id = a.target_id
+    left join mlaa.project p on p.id = a.target_id
+    <include refid="visibleAudits"/>
+    order by a.at desc, a.id desc
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="count" resultType="int">
+    select count(*)::int from mlaa.audit_log a
+    left join mlaa.record r on r.id = a.target_id
+    left join mlaa.project p on p.id = a.target_id
+    <include refid="visibleAudits"/>
+  </select>
+
 </mapper>

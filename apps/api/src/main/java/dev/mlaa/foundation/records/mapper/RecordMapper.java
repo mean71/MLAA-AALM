@@ -3,6 +3,7 @@ package dev.mlaa.foundation.records.mapper;
 import dev.mlaa.foundation.records.domain.CriterionLine;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
+import dev.mlaa.foundation.records.domain.VersionRow;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -62,7 +63,7 @@ public interface RecordMapper {
 
   int countRecords(@Param("projectId") UUID projectId, @Param("kind") @Nullable String kind);
 
-  List<RecordRow> versions(@Param("id") UUID id);
+  List<VersionRow> versions(@Param("id") UUID id);
 
   List<CriterionLine> lines(@Param("id") UUID id, @Param("version") int version);
 

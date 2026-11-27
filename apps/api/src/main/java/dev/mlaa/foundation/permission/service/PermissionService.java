@@ -2,6 +2,7 @@ package dev.mlaa.foundation.permission.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.permission.mapper.PermissionMapper;
+import dev.mlaa.foundation.permission.mapper.RoleGrantMapper;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
@@ -23,10 +24,12 @@ class PermissionService implements PermissionPort {
 
   private final PermissionMapper mapper;
   private final AuditLog audit;
+  private final RoleGrantMapper grants;
 
-  PermissionService(PermissionMapper mapper, AuditLog audit) {
+  PermissionService(PermissionMapper mapper, AuditLog audit, RoleGrantMapper grants) {
     this.mapper = mapper;
     this.audit = audit;
+    this.grants = grants;
   }
 
   @Override
@@ -42,5 +45,26 @@ class PermissionService implements PermissionPort {
   @Transactional(propagation = Propagation.MANDATORY)
   public boolean allowed(CurrentAccount current, String actionId, @Nullable UUID projectId) {
     return mapper.allowed(current.accountId(), actionId, projectId);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void requireForAccount(
+      CurrentAccount current,
+      UUID accountId,
+      String actionId,
+      UUID projectId,
+      String attemptedAction) {
+    if (!mapper.allowed(accountId, actionId, projectId)) {
+      audit.denied(current.organizationId(), current.accountId(), attemptedAction, "행위_권한_없음");
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "제안자의 지금 쓰기 권한을 확인해 주세요");
+    }
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public @Nullable GrantBasis delegationBasis(
+      CurrentAccount current, UUID roleId, String scopeKind, @Nullable UUID projectId) {
+    return grants.delegationBasis(current.accountId(), roleId, scopeKind, projectId);
   }
 }

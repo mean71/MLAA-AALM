@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.permission.domain;
 
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 역할 한 줄과, 주는 계정 쪽에서 본 값.
@@ -10,5 +11,12 @@ import java.util.UUID;
  * @param version 지금 버전
  * @param roleClass 갈래
  * @param outsideLimit 주는 계정의 위임 상한 밖인 행위 수
+ * @param scope 이 역할의 허용 행위가 통하는 범위(조직 · 프로젝트 · 서비스)
  */
-public record RoleRow(UUID id, String name, int version, String roleClass, int outsideLimit) {}
+public record RoleRow(
+    UUID id,
+    String name,
+    int version,
+    String roleClass,
+    int outsideLimit,
+    @Nullable String scope) {}

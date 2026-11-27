@@ -2,13 +2,13 @@
  "openapi": "3.1.0",
  "info": {
   "title": "MLAA API 계약",
-  "version": "wave01-5+wave2a-1",
-  "description": "조회 · 쓰기 정의 에서 생성. 공통 규약: 응답마다 X-Request-Id · 실패는 RFC 9457 문제 응답(application/problem+json) · 형식과 필수 칸 어긋남은 422 schema_violation, 업무 값 검사는 422 value_check_failed · 쓰기는 Idempotency-Key로 한 번만 · 고치기는 base_version을 함께 보내고 다르면 409 version_conflict · 목록은 q · filter · sort · group · page · size. 호스트 이름은 박지 않는다(servers 없음). 4판: 물결 2-가에서 정한 꼴(칸 경로 FieldPath · 새 줄 짝짓기 LineKeyMap · 클라이언트가 정하는 새 기록 ID · 여러 기록 한 처리)과 내 유효 권한 읽기를 얹었다. 5판: 내 계정 응답에 조직 이름, 문서 보기 응답을 구조로. 설계에서 받은 계약 둘(바탕 · 기획과 데이터 설계 조각)을 합친 파일이다 — 손으로 고치지 않고 설계에서 다시 받아 바꾼다. 두 계약에 다 있는 경로는 바탕 계약의 것을 쓴다.",
+  "version": "wave01-6+wave2a-1",
+  "description": "조회 · 쓰기 정의 에서 생성. 공통 규약: 응답마다 X-Request-Id · 실패는 RFC 9457 문제 응답(application/problem+json) · 형식과 필수 칸 어긋남은 422 schema_violation, 업무 값 검사는 422 value_check_failed · 쓰기는 Idempotency-Key로 한 번만 · 고치기는 base_version을 함께 보내고 다르면 409 version_conflict · 목록은 q · filter · sort · group · page · size. 호스트 이름은 박지 않는다(servers 없음). 4판: 물결 2-가에서 정한 꼴(칸 경로 FieldPath · 새 줄 짝짓기 LineKeyMap · 클라이언트가 정하는 새 기록 ID · 여러 기록 한 처리)과 내 유효 권한 읽기를 얹었다. 5판: 내 계정 응답에 조직 이름, 문서 보기 응답을 구조로. 6판: 역할 · 역할 할당 · 프로젝트 · 기록의 조회 응답을 하나 = 한 줄로(딸린 것은 줄 안의 배열), 기록 목록의 include=lines. 설계에서 받은 계약 둘(바탕 · 기획과 데이터 설계 조각)을 합친 파일이다 — 손으로 고치지 않고 설계에서 다시 받아 바꾼다. 두 계약에 다 있는 경로는 바탕 계약의 것을 쓴다.",
   "x-mlaa-sources": [
    {
     "name": "wave01",
-    "version": "wave01-5",
-    "sha256": "3378f892d7f82d592bf6d900bc66d08b032a283d3c073b85f8d0bbadc27906cc"
+    "version": "wave01-6",
+    "sha256": "5c69d3121ed8876fc593ff121a8dd1b2092ef13ea1b0da9b854eb1f1fcd07100"
    },
    {
     "name": "wave2a",
@@ -7493,67 +7493,17 @@
        "application/json": {
         "schema": {
          "type": "object",
+         "required": [
+          "items",
+          "total",
+          "page",
+          "size"
+         ],
          "properties": {
           "items": {
            "type": "array",
            "items": {
-            "type": "object",
-            "properties": {
-             "id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "프로젝트 ID",
-              "x-mlaa-item": "DI-136",
-              "x-mlaa-field": "내 프로젝트 줄(진척·막힘·재확인 수 — Q-0047-04와 같은 계산을 프로젝트마다)"
-             },
-             "name": {
-              "type": "string",
-              "maxLength": 200,
-              "description": "프로젝트 이름",
-              "x-mlaa-item": "DI-138",
-              "x-mlaa-field": "내 프로젝트 줄(진척·막힘·재확인 수 — Q-0047-04와 같은 계산을 프로젝트마다)"
-             },
-             "record_id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "기록 ID",
-              "x-mlaa-item": "DI-141",
-              "x-mlaa-field": "내용(기획 기록)"
-             },
-             "target_id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "영향받는 기록",
-              "x-mlaa-item": "DI-253",
-              "x-mlaa-field": "내 프로젝트 줄(진척·막힘·재확인 수 — Q-0047-04와 같은 계산을 프로젝트마다)"
-             },
-             "close": {
-              "type": "string",
-              "enum": [
-               "갱신함",
-               "영향 없음",
-               "보류",
-               "취소"
-              ],
-              "description": "재확인 대상 해결 유형",
-              "x-mlaa-item": "DI-256",
-              "x-mlaa-field": "내 프로젝트 줄(진척·막힘·재확인 수 — Q-0047-04와 같은 계산을 프로젝트마다)"
-             },
-             "type": {
-              "type": "string",
-              "enum": [
-               "공공",
-               "제품 회사"
-              ],
-              "description": "프로젝트 유형",
-              "x-mlaa-item": "DI-1368",
-              "x-mlaa-field": "프로젝트 유형(요구 보완 대기 — 화면 설계 PG-SET-01-T1 f-ptype)"
-             },
-             "field_values": {
-              "type": "object",
-              "description": "종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: 결정 요청 닫음 · 고른 작업 상태 · 막는 WBS 요소"
-             }
-            }
+            "$ref": "#/components/schemas/ProjectItem"
            }
           },
           "total": {
@@ -8300,116 +8250,17 @@
        "application/json": {
         "schema": {
          "type": "object",
+         "required": [
+          "items",
+          "total",
+          "page",
+          "size"
+         ],
          "properties": {
           "items": {
            "type": "array",
            "items": {
-            "type": "object",
-            "properties": {
-             "id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "권한 역할 ID",
-              "x-mlaa-item": "DI-093",
-              "x-mlaa-field": "권한 역할(ID·이름)"
-             },
-             "access_role_version_name": {
-              "type": "string",
-              "maxLength": 200,
-              "description": "역할 이름",
-              "x-mlaa-item": "DI-097",
-              "x-mlaa-field": "권한 역할(ID·이름)"
-             },
-             "role_grantable_action_ver": {
-              "type": "integer",
-              "description": "역할 버전",
-              "x-mlaa-item": "DI-096",
-              "x-mlaa-field": "역할 버전"
-             },
-             "action_id": {
-              "type": "string",
-              "description": "허용 행위",
-              "x-mlaa-item": "DI-100",
-              "x-mlaa-field": "허용 값(계산 — 허용 줄이 없으면 허용 안 함 · 줄이 있고 그 행위에 제품이 정한 조건이 있으면 조건부 허용 · 아니면 허용, 저장 안 함 · 화면 PG-ORG-01-T1 f-"
-             },
-             "scope": {
-              "type": "string",
-              "enum": [
-               "조직",
-               "프로젝트",
-               "서비스"
-              ],
-              "description": "행위의 범위 종류",
-              "x-mlaa-item": "DI-101",
-              "x-mlaa-field": "허용 행위(권한 ID)와 각 범위"
-             },
-             "by_id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "역할 버전을 만든 계정",
-              "x-mlaa-item": "DI-098",
-              "x-mlaa-field": "만든 사람·시각"
-             },
-             "access_role_version_at": {
-              "type": "string",
-              "format": "date-time",
-              "description": "역할 버전을 만든 시각",
-              "x-mlaa-item": "DI-099",
-              "x-mlaa-field": "만든 사람·시각"
-             },
-             "org_id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "역할의 조직",
-              "x-mlaa-item": "DI-094",
-              "x-mlaa-field": "제품 기본 역할 / 조직이 고친 역할"
-             },
-             "role_grantable_action_action_id": {
-              "type": "string",
-              "description": "줄 수 있는 행위",
-              "x-mlaa-item": "DI-388",
-              "x-mlaa-field": "줄 수 있는 행위(권한 ID)·범위"
-             },
-             "role_grantable_action_scope": {
-              "type": "string",
-              "enum": [
-               "조직",
-               "프로젝트",
-               "서비스"
-              ],
-              "description": "줄 수 있는 범위 종류",
-              "x-mlaa-item": "DI-389",
-              "x-mlaa-field": "줄 수 있는 행위(권한 ID)·범위"
-             },
-             "cond": {
-              "type": "string",
-              "maxLength": 20000,
-              "description": "행위 조건",
-              "x-mlaa-item": "DI-1369",
-              "x-mlaa-field": "행위 이름 · 묶음 · 조건(매트릭스의 줄 이름 · 접고 펴는 묶음 · 제품이 정한 조건 글 — 제품 기준 자료라 조직이 고치지 못함 · 화면 PG-ORG-01-T1 d-mx)"
-             },
-             "allow": {
-              "type": "string",
-              "readOnly": true,
-              "description": "허용 값 — 계산 값(저장 안 함)",
-              "x-mlaa-item": "DI-1370",
-              "x-mlaa-field": "허용 값(계산 — 허용 줄이 없으면 허용 안 함 · 줄이 있고 그 행위에 제품이 정한 조건이 있으면 조건부 허용 · 아니면 허용, 저장 안 함 · 화면 PG-ORG-01-T1 f-"
-             },
-             "action_name": {
-              "type": "string",
-              "maxLength": 200,
-              "description": "행위 이름",
-              "x-mlaa-item": "DI-1371",
-              "x-mlaa-field": "행위 이름 · 묶음 · 조건(매트릭스의 줄 이름 · 접고 펴는 묶음 · 제품이 정한 조건 글 — 제품 기준 자료라 조직이 고치지 못함 · 화면 PG-ORG-01-T1 d-mx)"
-             },
-             "action_group": {
-              "type": "string",
-              "maxLength": 500,
-              "description": "행위 묶음",
-              "x-mlaa-item": "DI-1372",
-              "x-mlaa-field": "행위 이름 · 묶음 · 조건(매트릭스의 줄 이름 · 접고 펴는 묶음 · 제품이 정한 조건 글 — 제품 기준 자료라 조직이 고치지 못함 · 화면 PG-ORG-01-T1 d-mx)"
-             }
-            }
+            "$ref": "#/components/schemas/RoleItem"
            }
           },
           "total": {
@@ -9228,98 +9079,17 @@
        "application/json": {
         "schema": {
          "type": "object",
+         "required": [
+          "items",
+          "total",
+          "page",
+          "size"
+         ],
          "properties": {
           "items": {
            "type": "array",
            "items": {
-            "type": "object",
-            "properties": {
-             "id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "역할 할당 ID",
-              "x-mlaa-item": "DI-103",
-              "x-mlaa-field": "역할 할당 ID"
-             },
-             "subject_id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "역할 할당 받는 계정",
-              "x-mlaa-item": "DI-104",
-              "x-mlaa-field": "주체"
-             },
-             "role_id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "부여한 역할",
-              "x-mlaa-item": "DI-105",
-              "x-mlaa-field": "권한 역할 ID·버전"
-             },
-             "role_ver": {
-              "type": "integer",
-              "description": "역할 할당 때 역할 버전",
-              "x-mlaa-item": "DI-106",
-              "x-mlaa-field": "권한 역할 ID·버전"
-             },
-             "scope_kind": {
-              "type": "string",
-              "enum": [
-               "조직",
-               "프로젝트",
-               "서비스"
-              ],
-              "description": "역할 할당 범위 종류",
-              "x-mlaa-item": "DI-107",
-              "x-mlaa-field": "범위"
-             },
-             "scope_prj_id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "범위 프로젝트",
-              "x-mlaa-item": "DI-108",
-              "x-mlaa-field": "범위"
-             },
-             "by_id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "할당자",
-              "x-mlaa-item": "DI-950",
-              "x-mlaa-field": "할당자"
-             },
-             "grant_id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "회수한 할당",
-              "x-mlaa-item": "DI-957",
-              "x-mlaa-field": "할당 상태(회수 행 유무 — 계산)"
-             },
-             "basis_kind": {
-              "type": "string",
-              "enum": [
-               "가입",
-               "주인 넘기기",
-               "명시 할당",
-               "가입 — 첫 업무 계정",
-               "프로젝트 만든 사람"
-              ],
-              "description": "할당 근거 종류",
-              "x-mlaa-item": "DI-951",
-              "x-mlaa-field": "근거 종류·근거 할당"
-             },
-             "basis_grant_id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "할당 근거 할당",
-              "x-mlaa-item": "DI-952",
-              "x-mlaa-field": "근거 종류·근거 할당"
-             },
-             "same_person": {
-              "type": "boolean",
-              "description": "같은 사람 표지",
-              "x-mlaa-item": "DI-956",
-              "x-mlaa-field": "같은 사람 표지"
-             }
-            }
+            "$ref": "#/components/schemas/RoleGrantItem"
            }
           },
           "total": {
@@ -10452,230 +10222,17 @@
        "application/json": {
         "schema": {
          "type": "object",
+         "required": [
+          "items",
+          "total",
+          "page",
+          "size"
+         ],
          "properties": {
           "items": {
            "type": "array",
            "items": {
-            "type": "object",
-            "properties": {
-             "id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "기록 ID",
-              "x-mlaa-item": "DI-141",
-              "x-mlaa-field": "ID"
-             },
-             "version_file_ver": {
-              "type": "integer",
-              "description": "버전 번호",
-              "x-mlaa-item": "DI-145",
-              "x-mlaa-field": "버전 번호"
-             },
-             "archived": {
-              "type": "boolean",
-              "description": "보관 상태",
-              "x-mlaa-item": "DI-146",
-              "x-mlaa-field": "보관 상태"
-             },
-             "kind": {
-              "type": "string",
-              "enum": [
-               "요구",
-               "결정",
-               "WBS 요소",
-               "결정 요청",
-               "요구사항 문서",
-               "화면",
-               "화면 흐름",
-               "화면 이동",
-               "테이블",
-               "컬럼",
-               "테이블 관계",
-               "색인",
-               "전환 계획",
-               "전환 회차",
-               "API",
-               "API 칸",
-               "오류 코드",
-               "외부 연계",
-               "전문 항목",
-               "아키텍처 요소",
-               "아키텍처 관계",
-               "자산",
-               "신뢰 경계",
-               "위협",
-               "대응책",
-               "시퀀스",
-               "상태 전이",
-               "프로그램 설계",
-               "품질 속성 시나리오",
-               "제약",
-               "정의서 절 글",
-               "그림",
-               "시험 계획",
-               "시험 시나리오",
-               "시험 케이스",
-               "시험 회차",
-               "결함",
-               "헌장",
-               "목표",
-               "성과 지표",
-               "이해관계자",
-               "페르소나",
-               "원 요구",
-               "업무 흐름",
-               "활동",
-               "문제점",
-               "개선",
-               "유스케이스",
-               "위험",
-               "기술 부채",
-               "화면 설계서",
-               "용량 산정",
-               "조회 정의",
-               "조회 항목",
-               "보존 정책 항목",
-               "테이블 제약",
-               "모델링 방침",
-               "무결성 규칙"
-              ],
-              "description": "기록 종류",
-              "x-mlaa-item": "DI-142",
-              "x-mlaa-field": "기록 종류"
-             },
-             "title": {
-              "type": "string",
-              "maxLength": 200,
-              "description": "제목·이름",
-              "x-mlaa-item": "DI-147",
-              "x-mlaa-field": "요구사항 문서(번호·이름)"
-             },
-             "git_link": {
-              "type": "string",
-              "maxLength": 2048,
-              "description": "Git 링크",
-              "x-mlaa-item": "DI-149",
-              "x-mlaa-field": "Git 링크(기록 버전마다 하나 — 손으로 붙인 커밋·PR·이슈 주소)"
-             },
-             "shown": {
-              "type": "string",
-              "readOnly": true,
-              "description": "보이는 요구 상태 — 계산 값(저장 안 함)",
-              "x-mlaa-item": "DI-1057",
-              "x-mlaa-field": "요구 상태(후보·승인·보류·폐기)"
-             },
-             "moscow": {
-              "type": "string",
-              "readOnly": true,
-              "description": "MoSCoW 우선순위 — 계산 값(저장 안 함)",
-              "x-mlaa-item": "DI-160",
-              "x-mlaa-field": "요구 MoSCoW 우선순위(수용 기준 줄에서 계산)"
-             },
-             "release": {
-              "type": "string",
-              "readOnly": true,
-              "description": "요구 릴리스 — 계산 값(저장 안 함)",
-              "x-mlaa-item": "DI-329",
-              "x-mlaa-field": "요구 릴리스(수용 기준 줄에서 계산)"
-             },
-             "no": {
-              "type": "string",
-              "maxLength": 500,
-              "description": "기록 번호",
-              "x-mlaa-item": "DI-324",
-              "x-mlaa-field": "결정 번호(다시 쓰지 않음)"
-             },
-             "trace_link_kind": {
-              "type": "string",
-              "enum": [
-               "요구–WBS 연결",
-               "근거",
-               "대체",
-               "만족",
-               "근거 결정",
-               "만듦",
-               "시험함",
-               "대응",
-               "해결",
-               "관련",
-               "부름",
-               "다룸",
-               "포함",
-               "확장",
-               "출처",
-               "기여",
-               "드라이버 다룸",
-               "드라이버",
-               "소유",
-               "보완",
-               "본문 인용",
-               "넘겨받은 확정본",
-               "쓰는 조회",
-               "보존 적용",
-               "파기 실행",
-               "검토 의존 범위",
-               "방침 예외",
-               "무결성 대상",
-               "지키는 제약"
-              ],
-              "description": "추적 링크 종류",
-              "x-mlaa-item": "DI-230",
-              "x-mlaa-field": "대체 표시(일부 대체·전부 대체 — 계산)"
-             },
-             "supersede": {
-              "type": "string",
-              "readOnly": true,
-              "description": "대체 표시 — 계산 값(저장 안 함)",
-              "x-mlaa-item": "DI-344",
-              "x-mlaa-field": "대체 표시(일부 대체·전부 대체 — 계산)"
-             },
-             "to_clause": {
-              "type": "string",
-              "maxLength": 500,
-              "description": "대상 조항",
-              "x-mlaa-item": "DI-349",
-              "x-mlaa-field": "대체 표시(일부 대체·전부 대체 — 계산)"
-             },
-             "wbs_no": {
-              "type": "string",
-              "readOnly": true,
-              "description": "WBS 번호 — 계산 값(저장 안 함)",
-              "x-mlaa-item": "DI-354",
-              "x-mlaa-field": "WBS 번호(계층 번호 — 계산)"
-             },
-             "baseline_name": {
-              "type": "string",
-              "maxLength": 200,
-              "description": "기준선 이름",
-              "x-mlaa-item": "DI-421",
-              "x-mlaa-field": "휴지통 줄(조건이 「휴지통」일 때 — 옮긴 때 · 옮긴 사람 · 영구 삭제가 막혔으면 막은 확정본 · 기준선)"
-             },
-             "trashed_at": {
-              "type": "string",
-              "format": "date-time",
-              "description": "휴지통에 옮긴 때",
-              "x-mlaa-item": "DI-1377",
-              "x-mlaa-field": "휴지통 줄(조건이 「휴지통」일 때 — 옮긴 때 · 옮긴 사람 · 영구 삭제가 막혔으면 막은 확정본 · 기준선)"
-             },
-             "trashed_by_id": {
-              "type": "string",
-              "format": "uuid",
-              "description": "휴지통에 옮긴 계정",
-              "x-mlaa-item": "DI-1378",
-              "x-mlaa-field": "휴지통 줄(조건이 「휴지통」일 때 — 옮긴 때 · 옮긴 사람 · 영구 삭제가 막혔으면 막은 확정본 · 기준선)"
-             },
-             "purge_blocked": {
-              "type": "boolean",
-              "readOnly": true,
-              "description": "영구 삭제 막힘 — 계산 값(저장 안 함)",
-              "x-mlaa-item": "DI-1380",
-              "x-mlaa-field": "휴지통 줄(조건이 「휴지통」일 때 — 옮긴 때 · 옮긴 사람 · 영구 삭제가 막혔으면 막은 확정본 · 기준선)"
-             },
-             "field_values": {
-              "type": "object",
-              "description": "종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: 결정 상태 · 마감 · 묶음 안 순서 · 요구 분류 · 요구 상태 · 요구사항 문서 번호 · 요구의 묶음 · 적용 분야 · 확정본 번호"
-             }
-            }
+            "$ref": "#/components/schemas/RecordView"
            }
           },
           "total": {
@@ -10967,6 +10524,17 @@
      },
      {
       "$ref": "#/components/parameters/size"
+     },
+     {
+      "name": "include",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "lines"
+       ]
+      },
+      "description": "줄 포함 — lines를 주면 딸린 줄을 field_values 안에 함께 낸다. 기본은 줄 수만(line_counts)"
      }
     ]
    },
@@ -11241,7 +10809,8 @@
          }
         },
         "required": [
-         "kind"
+         "kind",
+         "title"
         ]
        }
       }
@@ -11317,334 +10886,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "properties": {
-          "id": {
-           "type": "string",
-           "format": "uuid",
-           "description": "기록 ID",
-           "x-mlaa-item": "DI-141",
-           "x-mlaa-field": "ID"
-          },
-          "version_file_ver": {
-           "type": "integer",
-           "description": "버전 번호",
-           "x-mlaa-item": "DI-145",
-           "x-mlaa-field": "줄의 판단 이유(줄마다 릴리스 배정 이유·등급 판단 이유 · 근거 결정 내용 항목(근거 결정 링크 — 출발 줄·이유 종류·조항·그때 버전) — 변경 전 이유는 앞 버전·끊은 링크에"
-          },
-          "archived": {
-           "type": "boolean",
-           "description": "보관 상태",
-           "x-mlaa-item": "DI-146",
-           "x-mlaa-field": "보관 상태"
-          },
-          "field_values": {
-           "type": "object",
-           "description": "종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: 검토한 대안 · 결과 · 결정 담당 · 결정 상태 · 결정 요청 닫음 · 결정일 · 근거 글 · 등급 판단 이유 · 릴리스 배정 이유 · 마감 · 맥락 · 묶음 안 순서 · 발행 시각 · 수용 기준 항목 ID · 시작 예정 · 요구 분류 · 요구 상태 · 요구사항 문서 번호 · 요구의 묶음 · 조항 번호 · 조항 본문 · 종류 · 줄 MoSCoW 우선순위 · 줄 릴리스 · 추정 크기 · 항목의 요구 · 항목의 요구 버전 · 형제 안 순서 · 확정본 번호 · 확정본 양식"
-          },
-          "git_link": {
-           "type": "string",
-           "maxLength": 2048,
-           "description": "Git 링크",
-           "x-mlaa-item": "DI-149",
-           "x-mlaa-field": "Git 링크(기록 버전마다 하나 — 손으로 붙인 커밋·PR·이슈 주소)"
-          },
-          "shown": {
-           "type": "string",
-           "readOnly": true,
-           "description": "보이는 요구 상태 — 계산 값(저장 안 함)",
-           "x-mlaa-item": "DI-1057",
-           "x-mlaa-field": "요구 상태(후보·승인·보류·폐기)"
-          },
-          "title": {
-           "type": "string",
-           "maxLength": 200,
-           "description": "제목·이름",
-           "x-mlaa-item": "DI-147",
-           "x-mlaa-field": "요구사항 문서(번호·이름)"
-          },
-          "moscow": {
-           "type": "string",
-           "readOnly": true,
-           "description": "MoSCoW 우선순위 — 계산 값(저장 안 함)",
-           "x-mlaa-item": "DI-160",
-           "x-mlaa-field": "요구 MoSCoW 우선순위(수용 기준 줄에서 계산)"
-          },
-          "release": {
-           "type": "string",
-           "readOnly": true,
-           "description": "요구 릴리스 — 계산 값(저장 안 함)",
-           "x-mlaa-item": "DI-329",
-           "x-mlaa-field": "요구 릴리스(수용 기준 줄에서 계산)"
-          },
-          "no": {
-           "type": "string",
-           "maxLength": 500,
-           "description": "기록 번호",
-           "x-mlaa-item": "DI-324",
-           "x-mlaa-field": "보이는 번호(항목 유형 접두 — 다시 쓰지 않음)"
-          },
-          "member_name": {
-           "type": "string",
-           "maxLength": 200,
-           "description": "표시 이름 · 개인정보",
-           "x-mlaa-item": "DI-025",
-           "x-mlaa-field": "담당(결정한 구성원)"
-          },
-          "basis": {
-           "type": "string",
-           "maxLength": 20000,
-           "description": "승인 근거 요지",
-           "x-mlaa-item": "DI-339",
-           "x-mlaa-field": "승인 근거"
-          },
-          "supersede": {
-           "type": "string",
-           "readOnly": true,
-           "description": "대체 표시 — 계산 값(저장 안 함)",
-           "x-mlaa-item": "DI-344",
-           "x-mlaa-field": "대체 표시(일부 대체·전부 대체 — 계산)"
-          },
-          "to_id": {
-           "type": "string",
-           "format": "uuid",
-           "description": "상대 기록",
-           "x-mlaa-item": "DI-228",
-           "x-mlaa-field": "줄 추적(줄마다 \"그 줄 직접 연결\"과 \"상위 요구 연결\"을 가름 — 상대 기록·종류·참조 버전, 줄 ID·버전이 안 맞으면 표지, D1)"
-          },
-          "trace_link_kind": {
-           "type": "string",
-           "enum": [
-            "요구–WBS 연결",
-            "근거",
-            "대체",
-            "만족",
-            "근거 결정",
-            "만듦",
-            "시험함",
-            "대응",
-            "해결",
-            "관련",
-            "부름",
-            "다룸",
-            "포함",
-            "확장",
-            "출처",
-            "기여",
-            "드라이버 다룸",
-            "드라이버",
-            "소유",
-            "보완",
-            "본문 인용",
-            "넘겨받은 확정본",
-            "쓰는 조회",
-            "보존 적용",
-            "파기 실행",
-            "검토 의존 범위",
-            "방침 예외",
-            "무결성 대상",
-            "지키는 제약"
-           ],
-           "description": "추적 링크 종류",
-           "x-mlaa-item": "DI-230",
-           "x-mlaa-field": "줄 추적(줄마다 \"그 줄 직접 연결\"과 \"상위 요구 연결\"을 가름 — 상대 기록·종류·참조 버전, 줄 ID·버전이 안 맞으면 표지, D1)"
-          },
-          "to_clause": {
-           "type": "string",
-           "maxLength": 500,
-           "description": "대상 조항",
-           "x-mlaa-item": "DI-349",
-           "x-mlaa-field": "줄의 판단 이유(줄마다 릴리스 배정 이유·등급 판단 이유 · 근거 결정 내용 항목(근거 결정 링크 — 출발 줄·이유 종류·조항·그때 버전) — 변경 전 이유는 앞 버전·끊은 링크에"
-          },
-          "wbs_no": {
-           "type": "string",
-           "readOnly": true,
-           "description": "WBS 번호 — 계산 값(저장 안 함)",
-           "x-mlaa-item": "DI-354",
-           "x-mlaa-field": "WBS 번호(계층 번호 — 계산)"
-          },
-          "actual_start": {
-           "type": "string",
-           "readOnly": true,
-           "description": "실제 시작 — 계산 값(저장 안 함)",
-           "x-mlaa-item": "DI-355",
-           "x-mlaa-field": "실제 시작(계산)"
-          },
-          "actual_end": {
-           "type": "string",
-           "readOnly": true,
-           "description": "실제 끝 — 계산 값(저장 안 함)",
-           "x-mlaa-item": "DI-356",
-           "x-mlaa-field": "실제 끝(계산)"
-          },
-          "overdue": {
-           "type": "boolean",
-           "readOnly": true,
-           "description": "마감 지남 — 계산 값(저장 안 함)",
-           "x-mlaa-item": "DI-357",
-           "x-mlaa-field": "마감 지남(계산)"
-          },
-          "child_counts": {
-           "type": "integer",
-           "readOnly": true,
-           "description": "완료·남은 하위 작업 수 — 계산 값(저장 안 함)",
-           "x-mlaa-item": "DI-358",
-           "x-mlaa-field": "완료·남은 하위 작업 수(계산)"
-          },
-          "by_id": {
-           "type": "string",
-           "format": "uuid",
-           "description": "올린 계정",
-           "x-mlaa-item": "DI-432",
-           "x-mlaa-field": "붙인 파일(그 버전에 묶인 파일 — 이름·종류·크기·해시·올린 사람·시각, 여는 주소는 열 때 짧은 기한 서명 주소로 발급)"
-          },
-          "file_object_name": {
-           "type": "string",
-           "maxLength": 200,
-           "description": "파일 이름",
-           "x-mlaa-item": "DI-433",
-           "x-mlaa-field": "붙인 파일(그 버전에 묶인 파일 — 이름·종류·크기·해시·올린 사람·시각, 여는 주소는 열 때 짧은 기한 서명 주소로 발급)"
-          },
-          "type": {
-           "type": "string",
-           "maxLength": 500,
-           "description": "파일 종류",
-           "x-mlaa-item": "DI-434",
-           "x-mlaa-field": "붙인 파일(그 버전에 묶인 파일 — 이름·종류·크기·해시·올린 사람·시각, 여는 주소는 열 때 짧은 기한 서명 주소로 발급)"
-          },
-          "size": {
-           "type": "integer",
-           "description": "파일 크기",
-           "x-mlaa-item": "DI-435",
-           "x-mlaa-field": "붙인 파일(그 버전에 묶인 파일 — 이름·종류·크기·해시·올린 사람·시각, 여는 주소는 열 때 짧은 기한 서명 주소로 발급)"
-          },
-          "hash": {
-           "type": "string",
-           "contentEncoding": "base64url",
-           "description": "파일 해시",
-           "x-mlaa-item": "DI-436",
-           "x-mlaa-field": "붙인 파일(그 버전에 묶인 파일 — 이름·종류·크기·해시·올린 사람·시각, 여는 주소는 열 때 짧은 기한 서명 주소로 발급)"
-          },
-          "file_object_at": {
-           "type": "string",
-           "format": "date-time",
-           "description": "올린 시각",
-           "x-mlaa-item": "DI-440",
-           "x-mlaa-field": "붙인 파일(그 버전에 묶인 파일 — 이름·종류·크기·해시·올린 사람·시각, 여는 주소는 열 때 짧은 기한 서명 주소로 발급)"
-          },
-          "file_id": {
-           "type": "string",
-           "format": "uuid",
-           "description": "버전에 묶인 파일",
-           "x-mlaa-item": "DI-441",
-           "x-mlaa-field": "붙인 파일(그 버전에 묶인 파일 — 이름·종류·크기·해시·올린 사람·시각, 여는 주소는 열 때 짧은 기한 서명 주소로 발급)"
-          },
-          "target_id": {
-           "type": "string",
-           "format": "uuid",
-           "description": "인용 대상 기록",
-           "x-mlaa-item": "DI-444",
-           "x-mlaa-field": "미해결 인용 — 해결 안 된 이유(없는 번호 / 대상이 둘 이상 / 승인된 버전이라 연결하지 않음 — 계산)"
-          },
-          "target_item": {
-           "type": "string",
-           "maxLength": 500,
-           "description": "인용 대상 줄",
-           "x-mlaa-item": "DI-445",
-           "x-mlaa-field": "미해결 인용 — 해결 안 된 이유(없는 번호 / 대상이 둘 이상 / 승인된 버전이라 연결하지 않음 — 계산)"
-          },
-          "prefix": {
-           "type": "string",
-           "maxLength": 500,
-           "description": "번호 접두어",
-           "x-mlaa-item": "DI-448",
-           "x-mlaa-field": "보이는 번호(항목 유형 접두 — 다시 쓰지 않음)"
-          },
-          "to_ver": {
-           "type": "integer",
-           "description": "상대 기록의 그때 버전",
-           "x-mlaa-item": "DI-229",
-           "x-mlaa-field": "줄 추적(줄마다 \"그 줄 직접 연결\"과 \"상위 요구 연결\"을 가름 — 상대 기록·종류·참조 버전, 줄 ID·버전이 안 맞으면 표지, D1)"
-          },
-          "to_pub_id": {
-           "type": "string",
-           "format": "uuid",
-           "description": "넘겨받은 확정본",
-           "x-mlaa-item": "DI-1227",
-           "x-mlaa-field": "넘겨받은 확정본(작업일 때 — 번호·양식·발행 시각)"
-          },
-          "body_citation_no": {
-           "type": "integer",
-           "description": "인용 순번",
-           "x-mlaa-item": "DI-442",
-           "x-mlaa-field": "미해결 인용 — 위치(칸·순번, 그 본문으로 이동)"
-          },
-          "field": {
-           "type": "string",
-           "maxLength": 200,
-           "description": "인용이 든 칸",
-           "x-mlaa-item": "DI-443",
-           "x-mlaa-field": "미해결 인용 — 위치(칸·순번, 그 본문으로 이동)"
-          },
-          "raw": {
-           "type": "string",
-           "maxLength": 500,
-           "description": "입력한 인용 표기",
-           "x-mlaa-item": "DI-1223",
-           "x-mlaa-field": "미해결 인용 — 입력한 번호(원래 표기)"
-          },
-          "record_version_at": {
-           "type": "string",
-           "format": "date-time",
-           "description": "버전 만든 시각(마지막 갱신 시각)",
-           "x-mlaa-item": "DI-155",
-           "x-mlaa-field": "만든 사람·시각(구성원 계정 — 버전을 쓸 때 박음, 에이전트 연결로 들어와도 그 연결의 책임 구성원 · 들어온 경로는 감사 기록과 승인 확인 상자에만)"
-          },
-          "acc_id": {
-           "type": "string",
-           "format": "uuid",
-           "description": "만든 구성원 계정",
-           "x-mlaa-item": "DI-1347",
-           "x-mlaa-field": "만든 사람·시각(구성원 계정 — 버전을 쓸 때 박음, 에이전트 연결로 들어와도 그 연결의 책임 구성원 · 들어온 경로는 감사 기록과 승인 확인 상자에만)"
-          },
-          "from_item": {
-           "type": "string",
-           "maxLength": 500,
-           "description": "출발 줄",
-           "x-mlaa-item": "DI-1317",
-           "x-mlaa-field": "줄 추적(줄마다 \"그 줄 직접 연결\"과 \"상위 요구 연결\"을 가름 — 상대 기록·종류·참조 버전, 줄 ID·버전이 안 맞으면 표지, D1)"
-          },
-          "reason_kind": {
-           "type": "string",
-           "enum": [
-            "릴리스 배정 이유",
-            "등급 판단 이유"
-           ],
-           "description": "이유 종류",
-           "x-mlaa-item": "DI-1320",
-           "x-mlaa-field": "줄의 판단 이유(줄마다 릴리스 배정 이유·등급 판단 이유 · 근거 결정 내용 항목(근거 결정 링크 — 출발 줄·이유 종류·조항·그때 버전) — 변경 전 이유는 앞 버전·끊은 링크에"
-          },
-          "from_id": {
-           "type": "string",
-           "format": "uuid",
-           "description": "출발 기록",
-           "x-mlaa-item": "DI-227",
-           "x-mlaa-field": "줄 추적(줄마다 \"그 줄 직접 연결\"과 \"상위 요구 연결\"을 가름 — 상대 기록·종류·참조 버전, 줄 ID·버전이 안 맞으면 표지, D1)"
-          },
-          "from_ver": {
-           "type": "integer",
-           "description": "출발 기록의 그때 버전",
-           "x-mlaa-item": "DI-1318",
-           "x-mlaa-field": "줄 추적(줄마다 \"그 줄 직접 연결\"과 \"상위 요구 연결\"을 가름 — 상대 기록·종류·참조 버전, 줄 ID·버전이 안 맞으면 표지, D1)"
-          },
-          "to_item": {
-           "type": "string",
-           "maxLength": 500,
-           "description": "상대 줄",
-           "x-mlaa-item": "DI-1319",
-           "x-mlaa-field": "줄 추적(줄마다 \"그 줄 직접 연결\"과 \"상위 요구 연결\"을 가름 — 상대 기록·종류·참조 버전, 줄 ID·버전이 안 맞으면 표지, D1)"
-          }
-         }
+         "$ref": "#/components/schemas/RecordView"
         }
        }
       }
@@ -11988,7 +11230,8 @@
      "줄의 판단 이유: 릴리스 배정 이유와 등급 판단 이유를 따로 — 제외·연기(릴리스가 R1이 아님)·등급 변경(앞 버전과 다름)이면 그 판단의 이유 필수, 한 글 칸에 두 판단을 섞지 않고 결정 본문을 복사하지 않음(근거가 결정이면 추적 링크 근거 결정 — 출발 줄 + 이유 종류 + 상대 조항·그때 버전, CMD-0023-08), 변경 전 이유는 요구 버전마다 남아 이력으로 보임(D2)",
      "열린 결정 요청·수정 요청의 검토 의존 범위 안에서 바뀐 것이 있으면(그 대상·항목 종류·조회 범위 안의 바뀜·추가·삭제 — 범위가 비면 그 대상 전체) 같은 처리에서 그 요청에 재확인 대상을 만듦(원인 = 바뀐 기록·버전·항목) — 판정 데이터 \"재확인 제외 칸\"에 든 칸만 바뀌었으면 만들지 않음, 같은 원인·대상의 열린 항목이 있으면 더하지 않음. 승인·발행은 이 규칙 밖(대상 버전 고정 그대로)",
      "그 기록의 프로젝트가 보관 상태면 거부 — 보관한 프로젝트는 읽기만 되고 복원해야 다시 고친다(거부도 감사에 남김)",
-     "휴지통에 있거나 영구 삭제된 기록에는 쓰지 못함 — 휴지통의 기록은 복원한 뒤에"
+     "휴지통에 있거나 영구 삭제된 기록에는 쓰지 못함 — 휴지통의 기록은 복원한 뒤에",
+     "고치기는 보낸 칸만 바꾼다 — 보내지 않은 칸(제목 · Git 링크 · field_values)은 그대로 둔다. 보낸 칸은 통째로 바꾼다: field_values를 보내면 그 묶음 전체가 새 값이다(빠진 속성은 비운 것, 딸린 줄 배열에서 빠진 줄은 뺀 것)"
     ],
     "parameters": [
      {
@@ -24581,6 +23824,294 @@
          "type": "string"
         }
        }
+      }
+     }
+    }
+   },
+   "RoleItem": {
+    "type": "object",
+    "description": "역할 하나 = 한 줄(역할의 지금 버전)",
+    "required": [
+     "id",
+     "name",
+     "version",
+     "role_class",
+     "product_role",
+     "grantable",
+     "actions"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "역할 이름"
+     },
+     "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "역할의 지금 버전"
+     },
+     "role_class": {
+      "type": "string",
+      "enum": [
+       "일반",
+       "승인 전용",
+       "주인",
+       "서비스"
+      ],
+      "description": "역할의 갈래"
+     },
+     "product_role": {
+      "type": "boolean",
+      "description": "제품 기본 역할인가(조직이 고치지 못한다)"
+     },
+     "scope": {
+      "type": "string",
+      "enum": [
+       "조직",
+       "프로젝트",
+       "서비스"
+      ],
+      "description": "이 역할이 통하는 범위 — 허용 행위의 범위가 하나일 때만. 섞여 있으면 빈다(actions의 scope를 본다)"
+     },
+     "grantable": {
+      "type": "boolean",
+      "description": "지금 계정이 이 역할을 어느 범위에서든 남에게 줄 수 있는가(계산 — 내 위임 상한 안의 행위만 든 역할이고 주인 · 서비스 갈래가 아닐 때). 어느 범위에 줄 수 있는지는 할당할 때 서버가 판정한다"
+     },
+     "actions": {
+      "type": "array",
+      "description": "허용 행위",
+      "items": {
+       "type": "object",
+       "required": [
+        "action_id",
+        "scope"
+       ],
+       "properties": {
+        "action_id": {
+         "type": "string",
+         "pattern": "^P-[A-Z0-9-]+$"
+        },
+        "scope": {
+         "type": "string",
+         "enum": [
+          "조직",
+          "프로젝트",
+          "서비스"
+         ]
+        }
+       }
+      }
+     },
+     "grantable_actions": {
+      "type": "array",
+      "description": "이 역할을 가진 계정이 남에게 줄 수 있는 행위(위임 상한)",
+      "items": {
+       "type": "string",
+       "pattern": "^P-[A-Z0-9-]+$"
+      }
+     }
+    }
+   },
+   "RoleGrantItem": {
+    "type": "object",
+    "description": "역할 할당 하나 = 한 줄",
+    "required": [
+     "id",
+     "subject_id",
+     "role_id",
+     "role_ver",
+     "scope_kind",
+     "basis_kind",
+     "state"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "subject_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "받은 계정"
+     },
+     "role_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "role_ver": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "할당 때 고정한 역할 버전"
+     },
+     "role_name": {
+      "type": "string",
+      "description": "역할 이름(표시)"
+     },
+     "subject_name": {
+      "type": "string",
+      "description": "받은 계정의 표시(구성원 이름 + 계정 종류)"
+     },
+     "scope_kind": {
+      "type": "string",
+      "enum": [
+       "조직",
+       "프로젝트",
+       "서비스"
+      ]
+     },
+     "scope_prj_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "프로젝트 범위일 때"
+     },
+     "by_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "준 계정(가입 · 제품이 준 것은 빔)"
+     },
+     "basis_kind": {
+      "type": "string",
+      "enum": [
+       "가입",
+       "주인 넘기기",
+       "명시 할당",
+       "가입 — 첫 업무 계정",
+       "프로젝트 만든 사람"
+      ],
+      "description": "할당의 근거"
+     },
+     "granted_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "유효",
+       "회수됨"
+      ],
+      "description": "계산 — 회수 줄이 있으면 회수됨"
+     }
+    }
+   },
+   "ProjectItem": {
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "공공",
+       "제품 회사"
+      ],
+      "description": "프로젝트 유형(고르지 않았으면 빔)"
+     }
+    }
+   },
+   "RecordView": {
+    "type": "object",
+    "description": "기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다",
+    "required": [
+     "id",
+     "kind",
+     "no",
+     "version",
+     "state",
+     "field_values",
+     "record_version_at",
+     "acc_id"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "kind": {
+      "type": "string",
+      "description": "기록 종류"
+     },
+     "no": {
+      "type": "string",
+      "description": "기록 번호(다시 쓰지 않음)"
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "버전 번호 — 고칠 때 base_version으로 돌려보낸다"
+     },
+     "approved_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "승인본 버전(승인된 적이 없으면 빔)"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "초안",
+       "승인",
+       "승인 뒤 고침",
+       "폐기"
+      ],
+      "readOnly": true,
+      "description": "계산 값(저장 안 함). 차례대로 판정: 폐기 = 지금 버전이 범위에서 뺀 버전 / 초안 = 승인본이 없음 / 승인 = 지금 버전이 승인본 / 승인 뒤 고침 = 승인본이 있고 지금 버전이 더 새로움 — 그 사이의 바뀜은 승인되지 않은 것이다. approved_version과 version이 다르면 화면은 둘을 함께 보이고, 확정된 내용은 승인본 버전에서 읽는다(지금 버전을 확정 내용처럼 그리지 않는다)"
+     },
+     "archived": {
+      "type": "boolean",
+      "description": "보관 상태"
+     },
+     "trashed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "휴지통으로 옮긴 때(휴지통에 있을 때만)"
+     },
+     "trashed_by_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "휴지통으로 옮긴 계정"
+     },
+     "field_values": {
+      "type": "object",
+      "description": "종류별 칸 값 묶음 — 기록 종류 정의로 검증"
+     },
+     "git_link": {
+      "type": "string",
+      "maxLength": 2048
+     },
+     "record_version_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "이 버전을 만든 시각"
+     },
+     "acc_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "이 버전을 만든 계정"
+     },
+     "line_counts": {
+      "type": "object",
+      "description": "딸린 줄의 수 — 배열 이름 → 수(예: aci_lines). 목록은 기본으로 줄을 싣지 않고 수만 싣는다(include=lines일 때만 field_values 안에 줄)",
+      "additionalProperties": {
+       "type": "integer"
       }
      }
     }

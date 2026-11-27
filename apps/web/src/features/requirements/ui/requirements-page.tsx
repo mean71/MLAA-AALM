@@ -2,8 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
-  getProjectsProjectIdRequirementsOptions,
-  getProjectsProjectIdRequirementsQueryKey,
+  getProjectsProjectIdRecordsOptions,
+  getProjectsProjectIdRecordsQueryKey,
 } from '../../../shared/api/generated/@tanstack/react-query.gen';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
@@ -12,7 +12,12 @@ import { Button } from '../../../shared/ui/base/button';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
-import { readFieldValues, type RequirementRow } from '../model/requirements';
+import {
+  criteriaCount,
+  fieldValuesOf,
+  readFieldValues,
+  type RequirementRow,
+} from '../model/requirements';
 import { RequirementEditor } from './requirement-editor';
 
 const PAGE_SIZE = 25;
@@ -40,7 +45,7 @@ function columns(projectId: string): ReadonlyArray<Column<RequirementRow>> {
     {
       key: 'class',
       header: t('req.col.kind'),
-      cell: (row) => readFieldValues(row.field_values)['req.class'] ?? '',
+      cell: (row) => readFieldValues(fieldValuesOf(row))['req.class'] ?? '',
     },
     { key: 'state', header: t('req.col.state'), cell: (row) => row.state },
     {
@@ -51,7 +56,7 @@ function columns(projectId: string): ReadonlyArray<Column<RequirementRow>> {
     {
       key: 'criteria',
       header: t('req.col.criteria'),
-      cell: (row) => <span className="font-mono">{row.aci_line_count ?? 0}</span>,
+      cell: (row) => <span className="font-mono">{criteriaCount(row)}</span>,
     },
   ];
 }
@@ -73,9 +78,9 @@ export function RequirementsPage({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const requirements = useQuery(
-    getProjectsProjectIdRequirementsOptions({
+    getProjectsProjectIdRecordsOptions({
       path: { project_id: projectId },
-      query: { page, size: PAGE_SIZE },
+      query: { kind: '요구', page, size: PAGE_SIZE },
     }),
   );
   const editing = search.get('panel') === PANEL;
@@ -113,6 +118,15 @@ export function RequirementsPage({
         title={t('page.requirements.title')}
         actions={
           <>
+            <Button
+              onClick={() =>
+                void navigate(
+                  '/projects/' + encodeURIComponent(projectId) + '/documents/requirements',
+                )
+              }
+            >
+              {t('req.document')}
+            </Button>
             {blocked ? (
               <span id="req-new-why" className="text-md text-text-muted">
                 {t('req.new.blocked')}
@@ -156,7 +170,7 @@ export function RequirementsPage({
             onClose={() => setPanel(false)}
             onSaved={(recordId) => {
               void queryClient.invalidateQueries({
-                queryKey: getProjectsProjectIdRequirementsQueryKey({
+                queryKey: getProjectsProjectIdRecordsQueryKey({
                   path: { project_id: projectId },
                 }),
               });

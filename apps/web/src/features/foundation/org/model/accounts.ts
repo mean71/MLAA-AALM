@@ -22,13 +22,9 @@ export interface RoleOption {
    * 서버가 범위를 알려 주지 않으면 null: 그때는 발급하는 사람이 범위(조직 전체 또는 프로젝트 하나)를 고른다
    */
   scope: '조직' | '프로젝트' | null;
+  /** 지금 버전 — 역할을 줄 때 화면이 본 버전을 함께 보낸다 */
+  version: number;
 }
-
-/** 역할 목록의 한 줄 — 계약의 칸에 더해 서버가 주는 갈래와 「내가 줄 수 있는가」를 읽는다 */
-type RoleRow = NonNullable<GetOrgRolesResponse['items']>[number] & {
-  role_class?: string;
-  grantable?: boolean;
-};
 
 /**
  * 역할 목록을 고를 수 있는 것만 남겨 역할마다 하나로 접는다.
@@ -37,7 +33,7 @@ type RoleRow = NonNullable<GetOrgRolesResponse['items']>[number] & {
  */
 export function roleOptions(response: GetOrgRolesResponse | undefined): RoleOption[] {
   const byId = new Map<string, RoleOption>();
-  for (const row of (response?.items ?? []) as RoleRow[]) {
+  for (const row of response?.items ?? []) {
     if (!row.id || byId.has(row.id)) {
       continue;
     }
@@ -49,8 +45,9 @@ export function roleOptions(response: GetOrgRolesResponse | undefined): RoleOpti
     }
     byId.set(row.id, {
       id: row.id,
-      name: row.access_role_version_name ?? row.id,
+      name: row.name,
       scope: row.scope === '조직' || row.scope === '프로젝트' ? row.scope : null,
+      version: row.version,
     });
   }
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko'));

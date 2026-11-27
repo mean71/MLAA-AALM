@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import {
   getOrgAccountsOptions,
   getOrgAccountsQueryKey,
@@ -24,7 +24,9 @@ const COLUMNS: ReadonlyArray<Column<AccountRow>> = [
     header: t('org.users.col.account'),
     cell: (row) => (
       <span className="font-semibold text-text-strong">
-        {accountLabel(row)}
+        <Link to={`/org/users/${row.id}`} className="text-text-link underline">
+          {accountLabel(row)}
+        </Link>
         {/* 계정 종류 표지는 예외에만 — 기본인 업무 계정에는 붙이지 않는다 */}
         {row.kind === '소유자' ? (
           <span className="ml-2 rounded-sm bg-tone-neutral-bg px-1 text-sm font-medium text-tone-neutral-fg">

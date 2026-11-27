@@ -180,6 +180,96 @@ export const zDocumentView = z.object({
 });
 
 /**
+ * 역할 하나 = 한 줄(역할의 지금 버전)
+ */
+export const zRoleItem = z.object({
+    id: z.uuid(),
+    name: z.string().max(200),
+    version: z.int().gte(1),
+    role_class: z.enum([
+        '일반',
+        '승인 전용',
+        '주인',
+        '서비스'
+    ]),
+    product_role: z.boolean(),
+    scope: z.enum([
+        '조직',
+        '프로젝트',
+        '서비스'
+    ]).optional(),
+    grantable: z.boolean(),
+    actions: z.array(z.object({
+        action_id: z.string().regex(/^P-[A-Z0-9-]+$/),
+        scope: z.enum([
+            '조직',
+            '프로젝트',
+            '서비스'
+        ])
+    })),
+    grantable_actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).optional()
+});
+
+/**
+ * 역할 할당 하나 = 한 줄
+ */
+export const zRoleGrantItem = z.object({
+    id: z.uuid(),
+    subject_id: z.uuid(),
+    role_id: z.uuid(),
+    role_ver: z.int().gte(1),
+    role_name: z.string().optional(),
+    subject_name: z.string().optional(),
+    scope_kind: z.enum([
+        '조직',
+        '프로젝트',
+        '서비스'
+    ]),
+    scope_prj_id: z.uuid().optional(),
+    by_id: z.uuid().optional(),
+    basis_kind: z.enum([
+        '가입',
+        '주인 넘기기',
+        '명시 할당',
+        '가입 — 첫 업무 계정',
+        '프로젝트 만든 사람'
+    ]),
+    granted_at: z.iso.datetime().optional(),
+    state: z.enum(['유효', '회수됨'])
+});
+
+export const zProjectItem = z.object({
+    id: z.uuid(),
+    name: z.string().max(200),
+    type: z.enum(['공공', '제품 회사']).optional()
+});
+
+/**
+ * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
+ */
+export const zRecordView = z.object({
+    id: z.uuid(),
+    kind: z.string(),
+    no: z.string(),
+    title: z.string().max(200).optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    state: z.enum([
+        '초안',
+        '승인',
+        '승인 뒤 고침',
+        '폐기'
+    ]).readonly(),
+    archived: z.boolean().optional(),
+    trashed_at: z.iso.datetime().optional(),
+    trashed_by_id: z.uuid().optional(),
+    git_link: z.string().max(2048).optional(),
+    record_version_at: z.iso.datetime(),
+    acc_id: z.uuid(),
+    line_counts: z.record(z.string(), z.int()).optional()
+});
+
+/**
  * 요구 버전의 종류별 칸 값
  */
 export const zFieldValuesReq = z.object({
@@ -805,6 +895,25 @@ export const zOutsideUse = z.object({
     ]).optional(),
     by_id: z.uuid().optional(),
     at: z.iso.datetime().optional()
+});
+
+/**
+ * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
+ */
+export const zRecordViewWritable = z.object({
+    id: z.uuid(),
+    kind: z.string(),
+    no: z.string(),
+    title: z.string().max(200).optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    archived: z.boolean().optional(),
+    trashed_at: z.iso.datetime().optional(),
+    trashed_by_id: z.uuid().optional(),
+    git_link: z.string().max(2048).optional(),
+    record_version_at: z.iso.datetime(),
+    acc_id: z.uuid(),
+    line_counts: z.record(z.string(), z.int()).optional()
 });
 
 /**
@@ -2003,23 +2112,10 @@ export const zGetProjectsQuery = z.object({
  * 성공
  */
 export const zGetProjectsResponse = z.object({
-    items: z.array(z.object({
-        id: z.uuid().optional(),
-        name: z.string().max(200).optional(),
-        record_id: z.uuid().optional(),
-        target_id: z.uuid().optional(),
-        close: z.enum([
-            '갱신함',
-            '영향 없음',
-            '보류',
-            '취소'
-        ]).optional(),
-        type: z.enum(['공공', '제품 회사']).optional(),
-        field_values: z.record(z.string(), z.unknown()).optional()
-    })).optional(),
-    total: z.int().optional(),
-    page: z.int().optional(),
-    size: z.int().optional()
+    items: z.array(zProjectItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
 });
 
 export const zPostProjectsBody = z.object({
@@ -2124,33 +2220,10 @@ export const zGetOrgRolesQuery = z.object({
  * 성공
  */
 export const zGetOrgRolesResponse = z.object({
-    items: z.array(z.object({
-        id: z.uuid().optional(),
-        access_role_version_name: z.string().max(200).optional(),
-        role_grantable_action_ver: z.int().optional(),
-        action_id: z.string().optional(),
-        scope: z.enum([
-            '조직',
-            '프로젝트',
-            '서비스'
-        ]).optional(),
-        by_id: z.uuid().optional(),
-        access_role_version_at: z.iso.datetime().optional(),
-        org_id: z.uuid().optional(),
-        role_grantable_action_action_id: z.string().optional(),
-        role_grantable_action_scope: z.enum([
-            '조직',
-            '프로젝트',
-            '서비스'
-        ]).optional(),
-        cond: z.string().max(20000).optional(),
-        allow: z.string().readonly().optional(),
-        action_name: z.string().max(200).optional(),
-        action_group: z.string().max(500).optional()
-    })).optional(),
-    total: z.int().optional(),
-    page: z.int().optional(),
-    size: z.int().optional()
+    items: z.array(zRoleItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
 });
 
 export const zPostOrgRolesBody = z.object({
@@ -2268,32 +2341,10 @@ export const zGetOrgRoleGrantsQuery = z.object({
  * 성공
  */
 export const zGetOrgRoleGrantsResponse = z.object({
-    items: z.array(z.object({
-        id: z.uuid().optional(),
-        subject_id: z.uuid().optional(),
-        role_id: z.uuid().optional(),
-        role_ver: z.int().optional(),
-        scope_kind: z.enum([
-            '조직',
-            '프로젝트',
-            '서비스'
-        ]).optional(),
-        scope_prj_id: z.uuid().optional(),
-        by_id: z.uuid().optional(),
-        grant_id: z.uuid().optional(),
-        basis_kind: z.enum([
-            '가입',
-            '주인 넘기기',
-            '명시 할당',
-            '가입 — 첫 업무 계정',
-            '프로젝트 만든 사람'
-        ]).optional(),
-        basis_grant_id: z.uuid().optional(),
-        same_person: z.boolean().optional()
-    })).optional(),
-    total: z.int().optional(),
-    page: z.int().optional(),
-    size: z.int().optional()
+    items: z.array(zRoleGrantItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
 });
 
 export const zPostOrgRoleGrantsBody = z.object({
@@ -2621,126 +2672,18 @@ export const zGetProjectsProjectIdRecordsQuery = z.object({
         z.literal(25),
         z.literal(50),
         z.literal(100)
-    ]).optional().default(50)
+    ]).optional().default(50),
+    include: z.enum(['lines']).optional()
 });
 
 /**
  * 성공
  */
 export const zGetProjectsProjectIdRecordsResponse = z.object({
-    items: z.array(z.object({
-        id: z.uuid().optional(),
-        version_file_ver: z.int().optional(),
-        archived: z.boolean().optional(),
-        kind: z.enum([
-            '요구',
-            '결정',
-            'WBS 요소',
-            '결정 요청',
-            '요구사항 문서',
-            '화면',
-            '화면 흐름',
-            '화면 이동',
-            '테이블',
-            '컬럼',
-            '테이블 관계',
-            '색인',
-            '전환 계획',
-            '전환 회차',
-            'API',
-            'API 칸',
-            '오류 코드',
-            '외부 연계',
-            '전문 항목',
-            '아키텍처 요소',
-            '아키텍처 관계',
-            '자산',
-            '신뢰 경계',
-            '위협',
-            '대응책',
-            '시퀀스',
-            '상태 전이',
-            '프로그램 설계',
-            '품질 속성 시나리오',
-            '제약',
-            '정의서 절 글',
-            '그림',
-            '시험 계획',
-            '시험 시나리오',
-            '시험 케이스',
-            '시험 회차',
-            '결함',
-            '헌장',
-            '목표',
-            '성과 지표',
-            '이해관계자',
-            '페르소나',
-            '원 요구',
-            '업무 흐름',
-            '활동',
-            '문제점',
-            '개선',
-            '유스케이스',
-            '위험',
-            '기술 부채',
-            '화면 설계서',
-            '용량 산정',
-            '조회 정의',
-            '조회 항목',
-            '보존 정책 항목',
-            '테이블 제약',
-            '모델링 방침',
-            '무결성 규칙'
-        ]).optional(),
-        title: z.string().max(200).optional(),
-        git_link: z.string().max(2048).optional(),
-        shown: z.string().readonly().optional(),
-        moscow: z.string().readonly().optional(),
-        release: z.string().readonly().optional(),
-        no: z.string().max(500).optional(),
-        trace_link_kind: z.enum([
-            '요구–WBS 연결',
-            '근거',
-            '대체',
-            '만족',
-            '근거 결정',
-            '만듦',
-            '시험함',
-            '대응',
-            '해결',
-            '관련',
-            '부름',
-            '다룸',
-            '포함',
-            '확장',
-            '출처',
-            '기여',
-            '드라이버 다룸',
-            '드라이버',
-            '소유',
-            '보완',
-            '본문 인용',
-            '넘겨받은 확정본',
-            '쓰는 조회',
-            '보존 적용',
-            '파기 실행',
-            '검토 의존 범위',
-            '방침 예외',
-            '무결성 대상',
-            '지키는 제약'
-        ]).optional(),
-        supersede: z.string().readonly().optional(),
-        to_clause: z.string().max(500).optional(),
-        wbs_no: z.string().readonly().optional(),
-        baseline_name: z.string().max(200).optional(),
-        trashed_at: z.iso.datetime().optional(),
-        trashed_by_id: z.uuid().optional(),
-        purge_blocked: z.boolean().readonly().optional(),
-        field_values: z.record(z.string(), z.unknown()).optional()
-    })).optional(),
-    total: z.int().optional(),
-    page: z.int().optional(),
-    size: z.int().optional()
+    items: z.array(zRecordView),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
 });
 
 export const zPostProjectsProjectIdRecordsBody = z.object({
@@ -2808,7 +2751,7 @@ export const zPostProjectsProjectIdRecordsBody = z.object({
     field_values: z.record(z.string(), z.unknown()).optional(),
     warn_ack: z.boolean().optional(),
     git_link: z.string().max(2048).optional(),
-    title: z.string().max(200).optional(),
+    title: z.string().max(200),
     field: z.string().max(200).optional(),
     target_id: z.uuid().optional(),
     target_item: z.string().max(500).optional()
@@ -2844,81 +2787,7 @@ export const zGetRecordsRecordIdQuery = z.object({
 /**
  * 성공
  */
-export const zGetRecordsRecordIdResponse = z.object({
-    id: z.uuid().optional(),
-    version_file_ver: z.int().optional(),
-    archived: z.boolean().optional(),
-    field_values: z.record(z.string(), z.unknown()).optional(),
-    git_link: z.string().max(2048).optional(),
-    shown: z.string().readonly().optional(),
-    title: z.string().max(200).optional(),
-    moscow: z.string().readonly().optional(),
-    release: z.string().readonly().optional(),
-    no: z.string().max(500).optional(),
-    member_name: z.string().max(200).optional(),
-    basis: z.string().max(20000).optional(),
-    supersede: z.string().readonly().optional(),
-    to_id: z.uuid().optional(),
-    trace_link_kind: z.enum([
-        '요구–WBS 연결',
-        '근거',
-        '대체',
-        '만족',
-        '근거 결정',
-        '만듦',
-        '시험함',
-        '대응',
-        '해결',
-        '관련',
-        '부름',
-        '다룸',
-        '포함',
-        '확장',
-        '출처',
-        '기여',
-        '드라이버 다룸',
-        '드라이버',
-        '소유',
-        '보완',
-        '본문 인용',
-        '넘겨받은 확정본',
-        '쓰는 조회',
-        '보존 적용',
-        '파기 실행',
-        '검토 의존 범위',
-        '방침 예외',
-        '무결성 대상',
-        '지키는 제약'
-    ]).optional(),
-    to_clause: z.string().max(500).optional(),
-    wbs_no: z.string().readonly().optional(),
-    actual_start: z.string().readonly().optional(),
-    actual_end: z.string().readonly().optional(),
-    overdue: z.boolean().readonly().optional(),
-    child_counts: z.int().readonly().optional(),
-    by_id: z.uuid().optional(),
-    file_object_name: z.string().max(200).optional(),
-    type: z.string().max(500).optional(),
-    size: z.int().optional(),
-    hash: z.string().optional(),
-    file_object_at: z.iso.datetime().optional(),
-    file_id: z.uuid().optional(),
-    target_id: z.uuid().optional(),
-    target_item: z.string().max(500).optional(),
-    prefix: z.string().max(500).optional(),
-    to_ver: z.int().optional(),
-    to_pub_id: z.uuid().optional(),
-    body_citation_no: z.int().optional(),
-    field: z.string().max(200).optional(),
-    raw: z.string().max(500).optional(),
-    record_version_at: z.iso.datetime().optional(),
-    acc_id: z.uuid().optional(),
-    from_item: z.string().max(500).optional(),
-    reason_kind: z.enum(['릴리스 배정 이유', '등급 판단 이유']).optional(),
-    from_id: z.uuid().optional(),
-    from_ver: z.int().optional(),
-    to_item: z.string().max(500).optional()
-});
+export const zGetRecordsRecordIdResponse = zRecordView;
 
 export const zPutRecordsRecordIdBody = z.object({
     field_values: z.record(z.string(), z.unknown()).optional(),

@@ -18,6 +18,7 @@ interface Stored {
   no: string;
   title: string;
   version: number;
+  approvedVersion?: number;
   shown: string;
   field_values: Record<string, unknown>;
 }
@@ -29,6 +30,7 @@ let fail: Record<string, { status: number; code?: string }> = {};
 /** 계약 모양의 대역 응답 — 요구 목록 · 기능 영역 · 기록 만들기와 고치기 · 상세 · 버전 목록 */
 const adapter: AxiosAdapter = (config) => {
   const [path] = (config.url ?? '').split('?');
+  const query = new URL(config.url ?? '', 'http://localhost').searchParams;
   const call = `${config.method?.toUpperCase()} ${path}`;
   const body = typeof config.data === 'string' ? JSON.parse(config.data) : {};
   seen.push({ call, body });
@@ -46,23 +48,28 @@ const adapter: AxiosAdapter = (config) => {
       }),
     );
   }
-  if (call === 'GET /api/v1/projects/p1/requirements') {
+  if (call === 'GET /api/v1/projects/p1/records' && query.get('kind') === '요구') {
     return ok(200, {
       items: store.map((item) => ({
         id: item.id,
+        kind: '요구',
+        record_version_at: '2026-11-27T05:00:00Z',
+        acc_id: 'a1',
         no: item.no,
         title: item.title,
         version: item.version,
         state: item.shown,
-        field_values: item.field_values,
-        aci_line_count: ((item.field_values.aci_lines as unknown[]) ?? []).length,
+        field_values: Object.fromEntries(
+          Object.entries(item.field_values).filter(([, value]) => !Array.isArray(value)),
+        ),
+        line_counts: { aci_lines: ((item.field_values.aci_lines as unknown[]) ?? []).length },
       })),
       total: store.length,
       page: 1,
       size: 25,
     });
   }
-  if (call === 'GET /api/v1/projects/p1/requirement-areas') {
+  if (call === 'GET /api/v1/projects/p1/records') {
     return ok(200, {
       items: [{ id: AREA, no: 'RG-0001', title: '공통', version: 1, state: '초안' }],
       total: 1,
@@ -82,14 +89,20 @@ const adapter: AxiosAdapter = (config) => {
     store.push(created);
     return ok(201, { id: created.id, version: 1 });
   }
+  if (call === 'GET /api/v1/records/r1/trace-links')
+    return ok(200, { items: [], total: 0, page: 1, size: 50 });
   const record = store.find((item) => path === `/api/v1/records/${item.id}`);
   if (record && config.method === 'get') {
     return ok(200, {
       id: record.id,
       no: record.no,
       title: record.title,
-      version_file_ver: record.version,
-      shown: record.shown,
+      kind: '요구',
+      version: record.version,
+      state: record.shown,
+      approved_version:
+        record.approvedVersion ?? (record.shown === '승인' ? record.version : undefined),
+      acc_id: 'a1',
       field_values: record.field_values,
       record_version_at: '2026-11-27T05:00:00Z',
     });
@@ -302,7 +315,8 @@ test('편집해 저장하면 내가 본 버전을 함께 보내고 새 버전이
   expect(values['req.order']).toBe(3);
   expect(values.aci_lines).toHaveLength(1);
   // 버전 이력에 두 줄 — 옛 버전이 그대로 남는다
-  const versions = screen.getByRole('table', { name: '버전 이력' });
+  fireEvent.click(screen.getByRole('tab', { name: '이력' }));
+  const versions = await screen.findByRole('table', { name: '버전 이력' });
   await waitFor(() => expect(within(versions).getAllByRole('row')).toHaveLength(3));
 });
 
@@ -320,6 +334,7 @@ test('다른 사람이 먼저 고쳤으면 덮어쓰지 않고 새로 불러오�
 
 test('수용 기준 줄을 더하면 있던 줄 뒤에 붙어 새 버전으로 저장된다', async () => {
   renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('tab', { name: '수용 기준' }));
   const criteria = await screen.findByRole('table', { name: '수용 기준' });
   expect(within(criteria).getByText('초대 코드 없이 가입하면 거부한다')).toBeInTheDocument();
 
@@ -346,6 +361,7 @@ test('승인된 요구에는 편집과 줄 더하기가 없다 — 변경 요청
   expect(screen.queryByRole('button', { name: '편집' })).toBeNull();
   expect(screen.queryByRole('button', { name: '줄 더하기' })).toBeNull();
   expect(screen.getByText(/승인된 요구는 고칠 수 없습니다/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '이력' }));
   expect(await screen.findByText('승인본')).toBeInTheDocument();
 });
 
@@ -388,6 +404,7 @@ test('승인 — 내가 본 버전으로 도전값을 받고 패스키로 다시
   // 승인본이 되면 편집과 승인 단추가 사라진다
   await waitFor(() => expect(screen.queryByRole('button', { name: '승인' })).toBeNull());
   expect(screen.queryByRole('button', { name: '편집' })).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: '이력' }));
   expect(await screen.findByText('승인본')).toBeInTheDocument();
 });
 
@@ -410,4 +427,24 @@ test('패스키 확인을 끝내지 못하면 승인되지 않는다', async () 
   expect(await screen.findByRole('alert')).toHaveTextContent('승인하지 못했습니다');
   expect(seen.map((item) => item.call)).not.toContain('POST /api/v1/approvals');
   await waitFor(() => expect(screen.getByRole('button', { name: '승인' })).toBeEnabled());
+});
+
+test('지금 버전이 승인본보다 새로우면 두 버전을 함께 보인다', async () => {
+  store[0].version = 2;
+  store[0].approvedVersion = 1;
+  store[0].shown = '승인 뒤 고침';
+  renderApp('/projects/p1/requirements/r1');
+  expect(await screen.findByText('승인본 버전 1')).toBeInTheDocument();
+  expect(screen.getByText('버전 2')).toBeInTheDocument();
+  expect(screen.getByText('상태 승인 뒤 고침')).toBeInTheDocument();
+});
+
+test('추적 탭을 열 때만 연결을 조회하고 선택한 탭만 보인다', async () => {
+  renderApp('/projects/p1/requirements/r1');
+  await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
+  expect(seen.some((call) => call.call.endsWith('/trace-links'))).toBe(false);
+  fireEvent.click(screen.getByRole('tab', { name: '추적 링크' }));
+  expect(await screen.findByText('이어진 기록이 없습니다')).toBeInTheDocument();
+  expect(screen.queryByRole('table', { name: '수용 기준' })).not.toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: '추적 링크' })).toHaveAttribute('aria-selected', 'true');
 });

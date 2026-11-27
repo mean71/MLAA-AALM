@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { attachAuthTransport } from '../../../../shared/api/auth-transport';
 import { client } from '../../../../shared/api/client';
 import { getMeOptions } from '../../../../shared/api/generated/@tanstack/react-query.gen';
@@ -34,16 +35,27 @@ export function statusFromError(error: unknown): 'signed-out' | 'error' {
  * 세션 — 내 계정 조회 하나로 로그인 여부를 안다(쿠키는 화면 코드가 읽지 못한다).
  * 한 번 읽은 계정은 다시 읽기가 실패해도 그대로 둔다: 쓰던 중 로그인이 끝나면
  * 보던 화면을 지우지 않고 그 위에 덮개를 띄우기 때문이다.
+ * 한 번 정해진 「로그인하지 않음 · 확인하지 못함」도 다시 읽는 동안 그대로 둔다:
+ * 창에 초점이 돌아와 다시 읽을 때 화면을 「읽는 중」으로 갈아 끼우면
+ * 가입 · 활성화 화면이 내려갔다 올라와 넣던 값과 단계가 사라진다.
  */
 export function useSession(): Session {
   const query = useQuery({ ...getMeOptions(), retry: false });
   const retry = () => void query.refetch();
+  // 마지막으로 정해진 상태(계정이 없을 때) — 렌더 중에 맞춘다
+  const [settled, setSettled] = useState<'signed-out' | 'error' | null>(null);
+  const now = query.data ? null : query.isPending ? settled : statusFromError(query.error);
+  if (now !== settled) {
+    setSettled(now);
+  }
 
   if (query.data) {
     return { status: 'signed-in', me: query.data, error: null, retry, retrying: false };
   }
   if (query.isPending) {
-    return { status: 'loading', me: null, error: null, retry, retrying: false };
+    return settled
+      ? { status: settled, me: null, error: null, retry, retrying: true }
+      : { status: 'loading', me: null, error: null, retry, retrying: false };
   }
   return {
     status: statusFromError(query.error),

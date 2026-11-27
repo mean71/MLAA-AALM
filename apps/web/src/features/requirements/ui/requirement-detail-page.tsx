@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
 import {
@@ -7,6 +7,7 @@ import {
   getRecordsRecordIdVersionsOptions,
 } from '../../../shared/api/generated/@tanstack/react-query.gen';
 import { approveWithPasskey } from '../../foundation/auth';
+import { TraceLinksPanel } from '../../trace';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -17,6 +18,8 @@ import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 import {
+  fieldValuesOf,
+  isApprovedState,
   newCriteriaLine,
   readFieldValues,
   saveRequirementVersion,
@@ -24,6 +27,13 @@ import {
   type CriteriaLine,
 } from '../model/requirements';
 import { RequirementEditor } from './requirement-editor';
+
+const DETAIL_TABS = [
+  { id: 'body', label: 'req.detail.body' },
+  { id: 'criteria', label: 'req.detail.criteria' },
+  { id: 'trace', label: 'req.detail.trace' },
+  { id: 'history', label: 'req.detail.history' },
+] as const;
 
 /** 버전을 만든 시각 — 날짜와 시 · 분 */
 function when(iso: string | undefined): string {
@@ -62,12 +72,15 @@ export function RequirementDetailPage({
   requirementId: string;
 }) {
   const navigate = useNavigate();
+  const tabId = useId();
+  const [tab, setTab] = useState<(typeof DETAIL_TABS)[number]['id']>('body');
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const record = useQuery(getRecordsRecordIdOptions({ path: { record_id: requirementId } }));
-  const versions = useQuery(
-    getRecordsRecordIdVersionsOptions({ path: { record_id: requirementId } }),
-  );
+  const versions = useQuery({
+    ...getRecordsRecordIdVersionsOptions({ path: { record_id: requirementId } }),
+    enabled: tab === 'history',
+  });
   const lineForm = useForm<{ text: string }>({ defaultValues: { text: '' } });
   const [lineBusy, setLineBusy] = useState(false);
   const [lineFailure, setLineFailure] = useState<string | null>(null);
@@ -97,10 +110,10 @@ export function RequirementDetailPage({
   }
 
   const data = record.data;
-  const values = readFieldValues(data.field_values);
+  const values = readFieldValues(fieldValuesOf(data));
   const lines: readonly CriteriaLine[] = values['aci_lines'] ?? [];
-  const version = data.version_file_ver ?? 1;
-  const approved = data.shown === '승인';
+  const version = data.version;
+  const approved = isApprovedState(data.state);
   const reload = () => {
     void queryClient.invalidateQueries();
   };
@@ -198,7 +211,12 @@ export function RequirementDetailPage({
         title={`${data.no ?? ''} ${data.title ?? ''}`.trim()}
         actions={
           approved ? (
-            <span className="text-md text-text-muted">{t('req.detail.approvedNote')}</span>
+            <>
+              <span className="text-md text-text-muted">{t('req.detail.approvedNote')}</span>
+              <Button variant="primary" onClick={() => setEditing(true)}>
+                {t('req.propose')}
+              </Button>
+            </>
           ) : (
             <>
               <Button onClick={() => setEditing(true)}>{t('req.detail.edit')}</Button>
@@ -223,119 +241,189 @@ export function RequirementDetailPage({
         </p>
       ) : null}
       <p className="mb-4 flex flex-wrap gap-3 text-md text-text-muted">
-        <span>{t('req.detail.state', { state: data.shown ?? values['req.status'] ?? '' })}</span>
+        <span>{t('req.detail.state', { state: data.state })}</span>
         <span>{t('req.detail.version', { version })}</span>
+        {data.approved_version ? (
+          <span>{t('req.detail.approvedVersion', { version: data.approved_version })}</span>
+        ) : null}
         <span>{when(data.record_version_at)}</span>
       </p>
-      <div className="flex flex-col items-start gap-4 desktop:flex-row">
-        <div className="w-full min-w-0 flex-1">
-          <Section title={t('req.detail.spec')}>
-            <dl>
-              <Row label={t('req.field.kind')} value={values['req.class'] ?? ''} />
-              <Row label={t('req.field.solution')} value={values['req.solution'] ?? ''} />
-              <Row label={t('req.field.memo')} value={values['req.memo'] ?? ''} />
-            </dl>
-          </Section>
-          <Section title={t('req.detail.criteria')}>
-            <DataTable
-              label={t('req.detail.criteria')}
-              columns={[
-                {
-                  key: 'no',
-                  header: t('req.criteria.no'),
-                  cell: (line) => <span className="font-mono">{line['aci.line_no']}</span>,
-                },
-                { key: 'text', header: t('req.criteria.text'), cell: (line) => line['aci.text'] },
-                {
-                  key: 'kind',
-                  header: t('req.criteria.kind'),
-                  cell: (line) => line['aci.line_kind'],
-                },
-              ]}
-              rows={lines}
-              rowKey={(line) => `${line.line_id ?? ''}-${line['aci.line_no']}`}
-              emptyText={t('req.criteria.empty')}
-            />
-            {approved ? null : (
-              <form
-                noValidate
-                onSubmit={(event) => void onAddLine(event)}
-                className="mt-3 flex flex-col gap-2"
-              >
-                {lineFailure ? (
-                  <p role="alert" className="text-tone-danger-fg">
-                    {lineFailure}
-                  </p>
-                ) : null}
-                <TextField
-                  label={t('req.criteria.new')}
-                  autoComplete="off"
-                  error={lineForm.formState.errors.text?.message}
-                  action={
-                    <Button
-                      type="submit"
-                      className="h-10"
-                      busy={lineBusy}
-                      busyLabel={t('req.edit.busy')}
-                    >
-                      {t('req.criteria.add')}
-                    </Button>
-                  }
-                  {...lineForm.register('text', {
-                    validate: (value) => value.trim().length > 0 || t('req.criteria.required'),
-                  })}
+      <div
+        role="tablist"
+        aria-label={t('req.detail.tabs')}
+        className="mb-4 flex border-b border-surface-border"
+      >
+        {DETAIL_TABS.map((item, index) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            id={tabId + '-' + item.id}
+            aria-controls={tabId + '-panel'}
+            aria-selected={tab === item.id}
+            tabIndex={tab === item.id ? 0 : -1}
+            className={
+              tab === item.id
+                ? 'border-b-2 border-brand-primary px-3 py-2 font-semibold text-text-strong'
+                : 'px-3 py-2 text-text-muted'
+            }
+            onClick={() => setTab(item.id)}
+            onKeyDown={(event) => {
+              const next =
+                event.key === 'ArrowRight'
+                  ? (index + 1) % DETAIL_TABS.length
+                  : event.key === 'ArrowLeft'
+                    ? (index + DETAIL_TABS.length - 1) % DETAIL_TABS.length
+                    : event.key === 'Home'
+                      ? 0
+                      : event.key === 'End'
+                        ? DETAIL_TABS.length - 1
+                        : null;
+              if (next !== null) {
+                event.preventDefault();
+                setTab(DETAIL_TABS[next].id);
+                document.getElementById(tabId + '-' + DETAIL_TABS[next].id)?.focus();
+              }
+            }}
+          >
+            {t(item.label)}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={tabId + '-panel'} aria-labelledby={tabId + '-' + tab} tabIndex={0}>
+        <div className="flex flex-col items-start gap-4 desktop:flex-row">
+          <div className="w-full min-w-0 flex-1">
+            {tab === 'body' ? (
+              <Section title={t('req.detail.spec')}>
+                <dl>
+                  <Row label={t('req.field.kind')} value={values['req.class'] ?? ''} />
+                  <Row label={t('req.field.solution')} value={values['req.solution'] ?? ''} />
+                  <Row label={t('req.field.memo')} value={values['req.memo'] ?? ''} />
+                </dl>
+              </Section>
+            ) : null}
+            {tab === 'criteria' ? (
+              <Section title={t('req.detail.criteria')}>
+                <DataTable
+                  label={t('req.detail.criteria')}
+                  columns={[
+                    {
+                      key: 'no',
+                      header: t('req.criteria.no'),
+                      cell: (line) => <span className="font-mono">{line['aci.line_no']}</span>,
+                    },
+                    {
+                      key: 'text',
+                      header: t('req.criteria.text'),
+                      cell: (line) => line['aci.text'],
+                    },
+                    {
+                      key: 'kind',
+                      header: t('req.criteria.kind'),
+                      cell: (line) => line['aci.line_kind'],
+                    },
+                  ]}
+                  rows={lines}
+                  rowKey={(line) => `${line.line_id ?? ''}-${line['aci.line_no']}`}
+                  emptyText={t('req.criteria.empty')}
                 />
-              </form>
-            )}
-          </Section>
-          <Section title={t('req.detail.versions')}>
-            <DataTable
-              label={t('req.detail.versions')}
-              columns={[
-                {
-                  key: 'ver',
-                  header: t('req.versions.ver'),
-                  cell: (item) => (
-                    <span className="font-mono">
-                      {item.ver}
-                      {item.approved ? (
-                        <span className="ml-2 rounded-sm bg-tone-success-bg px-1 font-sans text-sm text-tone-success-fg">
-                          {t('req.versions.approved')}
+                {approved ? null : (
+                  <form
+                    noValidate
+                    onSubmit={(event) => void onAddLine(event)}
+                    className="mt-3 flex flex-col gap-2"
+                  >
+                    {lineFailure ? (
+                      <p role="alert" className="text-tone-danger-fg">
+                        {lineFailure}
+                      </p>
+                    ) : null}
+                    <TextField
+                      label={t('req.criteria.new')}
+                      autoComplete="off"
+                      error={lineForm.formState.errors.text?.message}
+                      action={
+                        <Button
+                          type="submit"
+                          className="h-10"
+                          busy={lineBusy}
+                          busyLabel={t('req.edit.busy')}
+                        >
+                          {t('req.criteria.add')}
+                        </Button>
+                      }
+                      {...lineForm.register('text', {
+                        validate: (value) => value.trim().length > 0 || t('req.criteria.required'),
+                      })}
+                    />
+                  </form>
+                )}
+              </Section>
+            ) : null}
+            {tab === 'history' ? (
+              <Section title={t('req.detail.versions')}>
+                <DataTable
+                  label={t('req.detail.versions')}
+                  columns={[
+                    {
+                      key: 'ver',
+                      header: t('req.versions.ver'),
+                      cell: (item) => (
+                        <span className="font-mono">
+                          {item.ver}
+                          {item.approved ? (
+                            <span className="ml-2 rounded-sm bg-tone-success-bg px-1 font-sans text-sm text-tone-success-fg">
+                              {t('req.versions.approved')}
+                            </span>
+                          ) : null}
                         </span>
-                      ) : null}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'at',
-                  header: t('req.versions.at'),
-                  cell: (item) => when(item.record_version_at),
-                },
-                { key: 'origin', header: t('req.versions.origin'), cell: (item) => item.origin },
-              ]}
-              rows={versions.data ? (versions.data.items ?? []) : undefined}
-              rowKey={(item) => String(item.ver)}
-              emptyText={t('req.versions.empty')}
+                      ),
+                    },
+                    {
+                      key: 'at',
+                      header: t('req.versions.at'),
+                      cell: (item) => when(item.record_version_at),
+                    },
+                    {
+                      key: 'origin',
+                      header: t('req.versions.origin'),
+                      cell: (item) => item.origin,
+                    },
+                  ]}
+                  rows={versions.data ? (versions.data.items ?? []) : undefined}
+                  rowKey={(item) => String(item.ver)}
+                  emptyText={t('req.versions.empty')}
+                />
+              </Section>
+            ) : null}
+            {tab === 'trace' ? (
+              <TraceLinksPanel key={requirementId} projectId={projectId} recordId={requirementId} />
+            ) : null}
+          </div>
+          {editing ? (
+            <RequirementEditor
+              projectId={projectId}
+              propose={approved}
+              editing={{
+                id: requirementId,
+                no: data.no ?? '',
+                version,
+                title: data.title ?? '',
+                fieldValues: values,
+              }}
+              onClose={() => setEditing(false)}
+              onSaved={(savedId) => {
+                setEditing(false);
+                if (approved) {
+                  // 올린 변경 요청의 상세로 — 거기서 견주어 보고 승인한다
+                  void navigate(`/projects/${projectId}/changes/${savedId}`);
+                } else {
+                  reload();
+                }
+              }}
             />
-          </Section>
+          ) : null}
         </div>
-        {editing && !approved ? (
-          <RequirementEditor
-            projectId={projectId}
-            editing={{
-              id: requirementId,
-              no: data.no ?? '',
-              version,
-              title: data.title ?? '',
-              fieldValues: values,
-            }}
-            onClose={() => setEditing(false)}
-            onSaved={() => {
-              setEditing(false);
-              reload();
-            }}
-          />
-        ) : null}
       </div>
     </>
   );

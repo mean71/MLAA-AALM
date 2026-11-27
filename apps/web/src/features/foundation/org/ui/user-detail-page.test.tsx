@@ -1,0 +1,240 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
+import { createRoutesStub } from 'react-router';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { client } from '../../../../shared/api/client';
+import type { RoleItem } from '../../../../shared/api/generated/types.gen';
+import { createQueryClient } from '../../../../shared/api/query-client';
+import { UserDetailPage } from './user-detail-page';
+
+const originalAdapter = client.defaults.adapter;
+
+const ME = '019ac0de-0000-7000-8000-000000000001';
+const TARGET = '019ac0de-0000-7000-8000-000000000002';
+const ROLE_PM = '019ac0de-0000-7000-8000-0000000000e1';
+const ROLE_ORG = '019ac0de-0000-7000-8000-0000000000e2';
+const PROJECT = '019ac0de-0000-7000-8000-0000000000f1';
+
+let seen: Array<{ call: string; body: Record<string, unknown>; key: unknown }> = [];
+let fail: Record<string, number> = {};
+let detail: Record<string, unknown> = {};
+
+const adapter: AxiosAdapter = (config) => {
+  const [path] = (config.url ?? '').split('?');
+  const call = `${config.method?.toUpperCase()} ${path}`;
+  seen.push({
+    call,
+    body: typeof config.data === 'string' && config.data ? JSON.parse(config.data) : {},
+    key: config.headers.get('Idempotency-Key'),
+  });
+  const ok = (status: number, data: unknown) =>
+    Promise.resolve({ status, statusText: '', data, headers: {}, config });
+  if (fail[call]) {
+    return Promise.reject(
+      new AxiosError('실패', 'ERR_BAD_REQUEST', config, null, {
+        status: fail[call],
+        statusText: '',
+        data: {},
+        headers: new AxiosHeaders(),
+        config,
+      }),
+    );
+  }
+  switch (call) {
+    case 'GET /api/v1/me':
+      return ok(200, { id: ME, kind: '소유자', member_name: '정하람' });
+    case `GET /api/v1/org/accounts/${TARGET}`:
+    case `GET /api/v1/org/accounts/${ME}`:
+      return ok(200, detail);
+    case 'GET /api/v1/org/roles':
+      return ok(200, {
+        items: [
+          {
+            id: ROLE_PM,
+            name: '프로젝트 관리자',
+            version: 3,
+            scope: '프로젝트',
+            role_class: '일반',
+            product_role: true,
+            actions: [],
+            grantable: true,
+          },
+          {
+            id: ROLE_ORG,
+            name: '조직 관리자',
+            version: 1,
+            scope: '조직',
+            role_class: '일반',
+            product_role: true,
+            actions: [],
+            grantable: true,
+          },
+          {
+            id: 'owner-role',
+            name: '소유자',
+            version: 1,
+            scope: '조직',
+            role_class: '주인',
+            product_role: true,
+            actions: [],
+            grantable: false,
+          },
+        ] satisfies RoleItem[],
+        total: 3,
+        page: 1,
+        size: 25,
+      });
+    case 'GET /api/v1/projects':
+      return ok(200, { items: [{ id: PROJECT, name: 'MLAA' }], total: 1, page: 1, size: 25 });
+    case 'POST /api/v1/org/role-grants':
+      return ok(201, { id: 'grant-new', version: 1 });
+    case 'POST /api/v1/org/role-grants/grant-1/revoke':
+      return ok(200, { id: 'grant-1', version: 1 });
+    default:
+      return Promise.reject(new AxiosError('모르는 호출 ' + call, 'ERR_BAD_REQUEST', config));
+  }
+};
+
+beforeEach(() => {
+  seen = [];
+  fail = {};
+  detail = {
+    id: TARGET,
+    kind: '작업',
+    display: '기획 A',
+    linked: true,
+    member_name: '기획 A',
+    email_state: '인증됨',
+    team_memberships: [],
+    role_grants: [
+      { id: 'grant-1', role_id: 'r1', role_name: '구성원', scope_kind: '조직', state: '유효' },
+      {
+        id: 'grant-0',
+        role_id: ROLE_PM,
+        role_name: '프로젝트 관리자',
+        scope_kind: '프로젝트',
+        scope_project_id: PROJECT,
+        state: '회수됨',
+      },
+    ],
+  };
+  client.defaults.adapter = adapter;
+});
+
+afterEach(() => {
+  client.defaults.adapter = originalAdapter;
+});
+
+function renderDetail(accountId = TARGET) {
+  const Stub = createRoutesStub([
+    { path: '/org/users/:accountId', Component: UserDetailPage },
+    { path: '/org/users', Component: () => null },
+  ]);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <Stub initialEntries={[`/org/users/${accountId}`]} />
+    </QueryClientProvider>,
+  );
+}
+
+function post(path: string) {
+  return seen.filter((item) => item.call === `POST ${path}`);
+}
+
+test('받은 역할을 줄로 보인다 — 회수된 할당은 기본으로 감추고 체크하면 보인다', async () => {
+  renderDetail();
+
+  expect(await screen.findByRole('heading', { name: '기획 A' })).toBeInTheDocument();
+  expect(screen.getByText('활성')).toBeInTheDocument();
+  const table = screen.getByRole('table', { name: '역할 할당 표' });
+  expect(within(table).getByText('구성원')).toBeInTheDocument();
+  expect(within(table).getByText('조직 전체')).toBeInTheDocument();
+  expect(within(table).queryByText('프로젝트 관리자')).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByLabelText('회수된 할당도 보기'));
+  expect(within(table).getByText('프로젝트 관리자')).toBeInTheDocument();
+  expect(within(table).getByText('MLAA')).toBeInTheDocument();
+  expect(within(table).getByText('회수됨')).toBeInTheDocument();
+});
+
+test('프로젝트 범위의 역할은 프로젝트를 골라야 저장된다 — 화면이 본 역할 버전이 함께 간다', async () => {
+  renderDetail();
+  fireEvent.click(await screen.findByRole('button', { name: '역할 주기' }));
+  const card = screen.getByRole('region', { name: '역할 주기' });
+  const role = within(card).getByLabelText('권한 역할');
+  await within(role).findByRole('option', { name: '프로젝트 관리자' });
+  // 주인 역할은 선택지에 없다
+  expect(within(role).queryByRole('option', { name: '소유자' })).not.toBeInTheDocument();
+
+  fireEvent.change(role, { target: { value: ROLE_PM } });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  expect(await within(card).findByText('프로젝트를 골라 주세요')).toBeInTheDocument();
+  expect(post('/api/v1/org/role-grants')).toHaveLength(0);
+
+  fireEvent.change(within(card).getByLabelText('범위'), { target: { value: PROJECT } });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  expect(await screen.findByText('역할을 주었습니다')).toBeInTheDocument();
+  const sent = post('/api/v1/org/role-grants');
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.body).toEqual({
+    subject_id: TARGET,
+    role_id: ROLE_PM,
+    role_ver: 3,
+    scope_kind: '프로젝트',
+    scope_prj_id: PROJECT,
+  });
+  expect(sent[0]?.key).toBeTruthy();
+});
+
+test('조직 범위의 역할은 프로젝트를 고르지 않는다', async () => {
+  renderDetail();
+  fireEvent.click(await screen.findByRole('button', { name: '역할 주기' }));
+  const card = screen.getByRole('region', { name: '역할 주기' });
+  const role = within(card).getByLabelText('권한 역할');
+  await within(role).findByRole('option', { name: '조직 관리자' });
+  fireEvent.change(role, { target: { value: ROLE_ORG } });
+  expect(within(card).queryByLabelText('범위')).not.toBeInTheDocument();
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(post('/api/v1/org/role-grants')).toHaveLength(1));
+  expect(post('/api/v1/org/role-grants')[0]?.body).toEqual({
+    subject_id: TARGET,
+    role_id: ROLE_ORG,
+    role_ver: 1,
+    scope_kind: '조직',
+  });
+});
+
+test('줄 수 없는 범위면 까닭을 보이고 고른 값은 그대로 둔다', async () => {
+  fail['POST /api/v1/org/role-grants'] = 403;
+  renderDetail();
+  fireEvent.click(await screen.findByRole('button', { name: '역할 주기' }));
+  const card = screen.getByRole('region', { name: '역할 주기' });
+  const role = within(card).getByLabelText('권한 역할');
+  await within(role).findByRole('option', { name: '조직 관리자' });
+  fireEvent.change(role, { target: { value: ROLE_ORG } });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  expect(
+    await within(card).findByText('내가 줄 수 있는 범위 밖의 역할이라 주지 못했습니다'),
+  ).toBeInTheDocument();
+  expect(role).toHaveValue(ROLE_ORG);
+});
+
+test('회수는 한 번 확인을 거친다', async () => {
+  renderDetail();
+  fireEvent.click(await screen.findByRole('button', { name: '구성원 회수' }));
+  expect(screen.getByText('회수할까요? 다음 판정부터 효력이 없습니다')).toBeInTheDocument();
+  expect(post('/api/v1/org/role-grants/grant-1/revoke')).toHaveLength(0);
+
+  fireEvent.click(screen.getByRole('button', { name: '회수' }));
+  expect(await screen.findByText('역할을 회수했습니다')).toBeInTheDocument();
+  expect(post('/api/v1/org/role-grants/grant-1/revoke')).toHaveLength(1);
+});
+
+test('자기 계정에는 역할 주기 단추가 꺼져 있고 까닭이 보인다', async () => {
+  detail = { ...detail, id: ME, kind: '소유자', display: '정하람', member_name: '정하람' };
+  renderDetail(ME);
+  expect(await screen.findByText('자기 계정에는 역할을 줄 수 없습니다')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '역할 주기' })).toBeDisabled();
+  expect(screen.getByText('소유자 계정')).toBeInTheDocument();
+});

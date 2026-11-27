@@ -107,13 +107,18 @@ function readBody(req) {
 function requirementRow(record) {
   return {
     id: record.id,
+    kind: '요구',
+    record_version_at: later(),
+    acc_id: 'acc-writer',
     no: record.no,
     title: record.title,
     version: record.versions,
     state: record.shown,
     approved_version: record.approvedVersion ?? undefined,
-    field_values: record.field_values,
-    aci_line_count: (record.field_values.aci_lines ?? []).length,
+    field_values: Object.fromEntries(
+      Object.entries(record.field_values).filter(([, value]) => !Array.isArray(value)),
+    ),
+    line_counts: { aci_lines: (record.field_values.aci_lines ?? []).length },
   };
 }
 
@@ -228,9 +233,36 @@ async function route(method, path, query, req) {
     return [
       200,
       page([
-        { id: 'role-editor', access_role_version_name: '편집자', scope: '프로젝트' },
-        { id: 'role-approver', access_role_version_name: '승인자', scope: '프로젝트' },
-        { id: 'role-org-admin', access_role_version_name: '조직 관리자', scope: '조직' },
+        {
+          id: 'role-editor',
+          version: 1,
+          name: '편집자',
+          scope: '프로젝트',
+          role_class: '일반',
+          product_role: true,
+          grantable: true,
+          actions: [{ action_id: 'P-REQ', scope: '프로젝트' }],
+        },
+        {
+          id: 'role-approver',
+          version: 1,
+          name: '승인자',
+          scope: '프로젝트',
+          role_class: '승인 전용',
+          product_role: true,
+          grantable: true,
+          actions: [{ action_id: 'P-BASELINE-CHANGE', scope: '프로젝트' }],
+        },
+        {
+          id: 'role-org-admin',
+          version: 1,
+          name: '조직 관리자',
+          scope: '조직',
+          role_class: '일반',
+          product_role: true,
+          grantable: true,
+          actions: [{ action_id: 'P-GRANT', scope: '조직' }],
+        },
       ]),
     ];
   if (call === 'POST /api/v1/org/members')
@@ -272,18 +304,38 @@ async function route(method, path, query, req) {
     state.projects.push(project);
     return [201, { id: project.id, version: 1 }];
   }
-  const inProject = api.match(/^\/projects\/([^/]+)\/(requirements|requirement-areas|records)$/);
+  const inProject = api.match(/^\/projects\/([^/]+)\/(requirements|records)$/);
   if (inProject) {
     const [, projectId, what] = inProject;
     const records =
       projectId === 'prj-1'
         ? state.records
         : state.records.filter((item) => item.projectId === projectId);
-    if (what === 'requirement-areas')
-      return [200, page([{ id: AREA, no: 'RG-0001', title: '공통', version: 1, state: '초안' }])];
+    if (what === 'records' && method === 'GET') {
+      if (query.get('kind') === '요구사항 문서')
+        return [
+          200,
+          page([
+            {
+              id: AREA,
+              kind: '요구사항 문서',
+              no: 'RG-0001',
+              title: '공통',
+              version: 1,
+              state: '초안',
+              record_version_at: later(),
+              acc_id: 'acc-writer',
+              field_values: { 'rg.no': '공통', 'rg.status': '후보' },
+            },
+          ]),
+        ];
+      return [200, page(records.map(requirementRow))];
+    }
     if (what === 'requirements') return [200, page(records.map(requirementRow))];
     if (what === 'records' && method === 'POST') {
       const body = await readBody(req);
+      // 기능 영역(요구사항 문서)은 하나만 둔다 — 새로 만들어도 그 하나를 돌려준다
+      if (body.kind === '요구사항 문서') return [201, { id: AREA, version: 1 }];
       const record = {
         id: `req-${state.records.length + 1}`,
         no: `REQ-${String(state.records.length + 1).padStart(4, '0')}`,
@@ -322,8 +374,9 @@ async function route(method, path, query, req) {
           id: record.id,
           no: record.no,
           title: record.title,
-          version_file_ver: record.versions,
-          shown: record.shown,
+          kind: '요구',
+          version: record.versions,
+          state: record.shown,
           field_values: record.field_values,
           record_version_at: later(0),
         },

@@ -1,4 +1,4 @@
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page, type Locator } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -131,6 +131,15 @@ export interface Issued {
 }
 
 /** 소유자로 로그인한 창에서 사용자 관리 → 사용자 발급. 끝나면 목록에 새 계정이 있다 */
+/** 역할 고르기 — 선택지 글은 「이름 (범위)」 모양이라 이름으로 시작하는 것을 고른다. */
+async function pickRole(role: Locator, roleLabel: string) {
+  const option = role
+    .locator('option')
+    .filter({ hasText: new RegExp('^' + roleLabel + '( [(]|$)') });
+  await expect(option).toHaveCount(1);
+  await role.selectOption((await option.getAttribute('value')) ?? '');
+}
+
 export async function issueMember(page: Page, tag: string, roleLabel: string): Promise<Issued> {
   await page.getByRole('link', { name: '사용자 관리' }).click();
   const table = page.getByRole('table', { name: '계정 표' });
@@ -142,8 +151,7 @@ export async function issueMember(page: Page, tag: string, roleLabel: string): P
   await page.getByLabel('구성원 이름').fill(memberName);
   await page.getByLabel('이메일').fill(memberEmail);
   const role = page.getByLabel('권한 역할');
-  await expect(role.getByRole('option', { name: roleLabel, exact: true })).toBeAttached();
-  await role.selectOption({ label: roleLabel });
+  await pickRole(role, roleLabel);
   await page.getByLabel(/다른 길로 확인함/).check();
   await page.getByRole('button', { name: '발급', exact: true }).click();
   await expect(page.getByText('계정을 발급했습니다')).toBeVisible();
@@ -199,8 +207,7 @@ export async function grantOrgRole(page: Page, memberName: string, roleLabel: st
   await page.getByRole('button', { name: '역할 주기' }).click();
   const card = page.getByRole('region', { name: '역할 주기' });
   const role = card.getByLabel('권한 역할');
-  await expect(role.getByRole('option', { name: roleLabel, exact: true })).toBeAttached();
-  await role.selectOption({ label: roleLabel });
+  await pickRole(role, roleLabel);
   await card.getByRole('button', { name: '저장' }).click();
   await expect(page.getByText('역할을 주었습니다')).toBeVisible();
   await expect(

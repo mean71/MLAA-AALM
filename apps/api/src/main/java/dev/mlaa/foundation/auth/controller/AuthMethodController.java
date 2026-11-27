@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.auth.controller;
 
+import dev.mlaa.foundation.auth.dto.ActivationCheck;
 import dev.mlaa.foundation.auth.dto.CeremonyResponse;
 import dev.mlaa.foundation.auth.dto.PasskeyOptionsRequest;
 import dev.mlaa.foundation.auth.dto.PasskeyRegisterRequest;
@@ -24,6 +25,12 @@ class AuthMethodController {
 
   AuthMethodController(PasskeyService passkeys) {
     this.passkeys = passkeys;
+  }
+
+  /** 활성화 코드 확인 — 첫 접속 화면의 첫 단계(계약: post_auth_activation_check) */
+  @PostMapping("/api/v1/auth/activation/check")
+  ActivationCheck.Response check(@Valid @RequestBody ActivationCheck.Request request) {
+    return passkeys.checkActivation(request.activationCode());
   }
 
   /** 패스키 등록 시작(계약: post_auth_passkeys_options) */

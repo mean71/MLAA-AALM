@@ -218,6 +218,10 @@ class ProjectRoleIntegrationTests {
             jsonPath("$.items[?(@.id == '" + Seeds.PROJECT_MEMBER_ROLE + "')].grantable")
                 .value(true))
         .andExpect(
-            jsonPath("$.items[?(@.id == '" + Seeds.OWNER_ROLE + "')].grantable").value(false));
+            jsonPath("$.items[?(@.id == '" + Seeds.OWNER_ROLE + "')].grantable").value(false))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + Seeds.PROJECT_MEMBER_ROLE + "')].scope").value("프로젝트"))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + Seeds.ORG_ADMIN_ROLE + "')].scope").value("조직"));
   }
 }

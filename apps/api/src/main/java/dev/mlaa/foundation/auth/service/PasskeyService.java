@@ -4,6 +4,7 @@ import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.auth.domain.ActivationCode;
 import dev.mlaa.foundation.auth.domain.LinkedAccount;
 import dev.mlaa.foundation.auth.domain.StoredCredential;
+import dev.mlaa.foundation.auth.dto.ActivationCheck;
 import dev.mlaa.foundation.auth.dto.CeremonyResponse;
 import dev.mlaa.foundation.auth.dto.PasskeyRegisterRequest;
 import dev.mlaa.foundation.auth.dto.PasskeyRegisterResponse;
@@ -110,6 +111,34 @@ public class PasskeyService implements PasskeyPort {
                 .build()));
     this.operations.setCustomizeRequestOptions(
         options -> options.userVerification(UserVerificationRequirement.REQUIRED));
+  }
+
+  // ---------------------------------------------------------------- 활성화 코드 확인
+
+  /** 첫 접속 화면이 코드를 받아 열 때 — 쓸 수 있는 코드인지와, 열릴 계정 · 이메일 인증 여부 */
+  @Transactional(readOnly = true)
+  public ActivationCheck.Response checkActivation(String activationCode) {
+    byte[] codeHash = hasher.plain(activationCode.strip());
+    scope.authLookup(codeHash);
+    ActivationCode code = mapper.activationByHash(codeHash);
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    if (code == null
+        || code.usedAt() != null
+        || code.revokedAt() != null
+        || !code.expiresAt().isAfter(now)
+        || !FIRST_REGISTRATION_ORIGINS.contains(code.origin())) {
+      return new ActivationCheck.Response(false, null, null, null);
+    }
+    scope.organization(code.organizationId());
+    LinkedAccount account = mapper.linkedAccount(code.linkId());
+    if (account == null || !account.usable()) {
+      return new ActivationCheck.Response(false, null, null, null);
+    }
+    return new ActivationCheck.Response(
+        true,
+        account.memberName() + " · " + account.kind(),
+        account.kind(),
+        account.emailVerifiedAt() != null);
   }
 
   // ---------------------------------------------------------------- 등록

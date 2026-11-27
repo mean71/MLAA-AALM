@@ -20,13 +20,16 @@ public final class RoleGrantDtos {
    * @param id 역할
    * @param name 이름
    * @param version 지금 버전
+   * @param scope 이 역할이 통하는 범위(조직 · 프로젝트 · 서비스)
    * @param roleClass 갈래
    * @param grantable 내가 줄 수 있는 역할인가
    */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
   public record RoleItem(
       UUID id,
       @JsonProperty("access_role_version_name") String name,
       @JsonProperty("role_grantable_action_ver") int version,
+      @Nullable String scope,
       @JsonProperty("role_class") String roleClass,
       boolean grantable) {}
 

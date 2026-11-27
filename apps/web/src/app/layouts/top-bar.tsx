@@ -1,19 +1,19 @@
 import { Link, useMatches } from 'react-router';
+import type { Me } from '../../features/foundation/auth';
 import { t } from '../../shared/i18n/t';
 import { useTheme } from '../../shared/theme/use-theme';
 import { toggledAppearance } from '../../shared/theme/theme-resolver';
-import { Avatar } from '../../shared/ui/base/avatar';
 import { IconButton } from '../../shared/ui/base/button';
-import { Skeleton } from '../../shared/ui/base/skeleton';
 import { Icon } from '../../shared/ui/icon/icon';
+import { AccountMenu } from './account-menu';
 import { crumbs } from './nav';
 
 export interface TopBarProps {
   /** 왼쪽 메뉴가 펴져 있는가 — 메뉴 단추의 이름이 따라 바뀐다 */
   menuOpen: boolean;
   onToggleMenu: () => void;
-  /** 지금 쓰는 계정의 이름 — 아직 읽는 중이면 null */
-  accountName: string | null;
+  /** 지금 쓰는 계정 — 아직 읽는 중이거나 읽지 못했으면 null */
+  me: Me | null;
 }
 
 /** 지금 위치 — 앞 단을 누르면 그리로 간다 */
@@ -55,7 +55,7 @@ function Breadcrumb() {
 }
 
 /** 상단 바 — 왼쪽은 조직과 지금 있는 곳, 오른쪽은 프로필 */
-export function TopBar({ menuOpen, onToggleMenu, accountName }: TopBarProps) {
+export function TopBar({ menuOpen, onToggleMenu, me }: TopBarProps) {
   const { applied, setAppearance } = useTheme();
   const appName = t('app.name');
   return (
@@ -89,18 +89,7 @@ export function TopBar({ menuOpen, onToggleMenu, accountName }: TopBarProps) {
         >
           <Icon name={applied === 'dark' ? 'sun' : 'moon'} />
         </IconButton>
-        <div className="flex items-center gap-2 pl-2" aria-label={t('shell.account.label')}>
-          {accountName === null ? (
-            <Skeleton className="h-4 w-24" />
-          ) : (
-            <>
-              <Avatar name={accountName} />
-              <span className="hidden text-md font-bold text-text-strong desktop:inline">
-                {accountName}
-              </span>
-            </>
-          )}
-        </div>
+        <AccountMenu me={me} />
       </div>
     </header>
   );

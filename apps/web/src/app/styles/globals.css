@@ -34,6 +34,15 @@
     background: color-mix(in srgb, var(--mlaa-color-surface-overlay) 55%, transparent);
   }
 
+  /* 입력 칸 — 좁은 화면에서 눌렀을 때 확대되지 않는 글자 크기 */
+  .input {
+    font-size: var(--mlaa-size-text-input-min);
+  }
+
+  .checkbox {
+    accent-color: var(--mlaa-color-brand-primary);
+  }
+
   .dialog {
     width: min(var(--mlaa-size-dialog-max), calc(100vw - var(--mlaa-space-6)));
   }

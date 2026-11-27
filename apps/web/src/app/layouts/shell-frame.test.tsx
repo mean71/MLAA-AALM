@@ -20,8 +20,16 @@ const ME = {
 
 const originalAdapter = client.defaults.adapter;
 let meStatus: 200 | 401 | 503 = 200;
+let logoutFails = false;
 
 const adapter: AxiosAdapter = (config) => {
+  if (config.method === 'delete' && config.url === '/api/v1/auth/sessions/current') {
+    if (logoutFails) {
+      return Promise.reject(new AxiosError('끊김', 'ERR_NETWORK', config));
+    }
+    meStatus = 401;
+    return Promise.resolve({ status: 204, statusText: '', data: null, headers: {}, config });
+  }
   if (config.url === '/api/v1/me' && meStatus === 200) {
     return Promise.resolve({ status: 200, statusText: 'OK', data: ME, headers: {}, config });
   }
@@ -38,6 +46,7 @@ const adapter: AxiosAdapter = (config) => {
 
 beforeEach(() => {
   meStatus = 200;
+  logoutFails = false;
   window.localStorage.clear();
   client.defaults.adapter = adapter;
 });
@@ -156,4 +165,46 @@ test('쓰던 중 로그인이 끝나면 보던 화면 위에 덮개를 띄우고
   for (const query of queryClient.getQueryCache().getAll()) {
     expect(query.state.data).toBeUndefined();
   }
+});
+
+test('내 계정 메뉴는 지금 쓰는 계정을 보이고, 로그아웃하면 로그인 화면으로 간다', async () => {
+  const queryClient = renderShell();
+  await screen.findByText('본문');
+
+  const opener = screen.getByRole('button', { name: '내 계정 메뉴' });
+  expect(opener).toHaveAttribute('aria-expanded', 'false');
+  opener.click();
+  expect(await screen.findByText('소유자 계정')).toBeInTheDocument();
+
+  screen.getByRole('button', { name: '로그아웃' }).click();
+
+  expect(await screen.findByText('로그인 화면')).toBeInTheDocument();
+  // 덮개(로그인이 끝났습니다)는 뜨지 않는다 — 스스로 나간 것이다
+  expect(screen.queryByRole('heading', { name: '로그인이 끝났습니다' })).toBeNull();
+  for (const query of queryClient.getQueryCache().getAll()) {
+    expect(query.state.data).toBeUndefined();
+  }
+});
+
+test('로그아웃하지 못하면 까닭을 알리고 로그인한 채로 둔다', async () => {
+  logoutFails = true;
+  renderShell();
+  await screen.findByText('본문');
+
+  screen.getByRole('button', { name: '내 계정 메뉴' }).click();
+  (await screen.findByRole('button', { name: '로그아웃' })).click();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('로그아웃하지 못했습니다');
+  expect(screen.getByText('본문')).toBeInTheDocument();
+});
+
+test('내 계정 메뉴는 Esc로 닫힌다', async () => {
+  renderShell();
+  await screen.findByText('본문');
+
+  screen.getByRole('button', { name: '내 계정 메뉴' }).click();
+  await screen.findByRole('button', { name: '로그아웃' });
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+  await waitFor(() => expect(screen.queryByRole('button', { name: '로그아웃' })).toBeNull());
 });

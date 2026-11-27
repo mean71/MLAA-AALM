@@ -31,11 +31,7 @@ export function ShellFrame({ nav }: { nav: NavTree }) {
       >
         {t('shell.skip')}
       </a>
-      <TopBar
-        menuOpen={menuOpen}
-        onToggleMenu={menu.toggle}
-        accountName={session.me?.member_name ?? null}
-      />
+      <TopBar menuOpen={menuOpen} onToggleMenu={menu.toggle} me={session.me} />
       <div className="flex min-h-0 flex-1">
         {decision === 'render' ? (
           <SideMenu tree={nav} mode={menu.mode} onCloseDrawer={menu.closeDrawer} />

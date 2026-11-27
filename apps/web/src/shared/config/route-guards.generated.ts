@@ -11,6 +11,7 @@ export type RouteAccess = 'pre-auth' | 'signed-in' | readonly string[];
 
 export const ROUTE_ACCESS = {
   'PG-AUTH-01': 'pre-auth',
+  'PG-AUTH-02': 'pre-auth',
   'PG-HOME-01': 'signed-in',
   'PG-PRJ-01': ['P-VIEW-CONTENT'],
 } as const satisfies Record<string, RouteAccess>;

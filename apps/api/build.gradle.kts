@@ -30,13 +30,16 @@ dependencyLocking {
 
 dependencies {
     // Spring Boot가 관리하는 판(Security·Flyway·PostgreSQL 드라이버·Testcontainers·Micrometer 등)은 Boot 판을 따른다
-    implementation(platform(SpringBootPlugin.BOM_COORDINATES))
+    // 강제 플랫폼 — 전이 의존성이 더 높은 판을 요구해도 Boot가 시험한 조합에 묶어 둔다(패스키 검증 라이브러리가 Jackson을 올리려 함)
+    implementation(enforcedPlatform(SpringBootPlugin.BOM_COORDINATES))
     // Boot 관리 밖
     implementation(platform("org.springframework.modulith:spring-modulith-bom:2.1.2"))
     implementation("org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0")
 
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-security")
+    // 패스키 검증 부품 — 필터는 쓰지 않고 검증 부품만 쓴다(경로 · 본문은 API 계약대로)
+    implementation("org.springframework.security:spring-security-webauthn")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
@@ -46,7 +49,7 @@ dependencies {
 
     errorprone("com.google.errorprone:error_prone_core:2.53.0")
 
-    testImplementation(platform(SpringBootPlugin.BOM_COORDINATES))
+    testImplementation(enforcedPlatform(SpringBootPlugin.BOM_COORDINATES))
     testImplementation(platform("org.springframework.modulith:spring-modulith-bom:2.1.2"))
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
@@ -56,6 +59,8 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.springframework.modulith:spring-modulith-core")
     testImplementation("org.springframework.modulith:spring-modulith-docs")
+    // 소프트웨어 인증 기기 — 진짜 기기 없이 패스키 등록 · 로그인 자료를 만든다
+    testImplementation("com.webauthn4j:webauthn4j-test:0.31.10.RELEASE")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

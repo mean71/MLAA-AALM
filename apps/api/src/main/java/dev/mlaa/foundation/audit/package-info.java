@@ -3,5 +3,5 @@
 @org.springframework.modulith.ApplicationModule(
     id = "audit",
     displayName = "감사",
-    allowedDependencies = {})
+    allowedDependencies = {"global :: common"})
 package dev.mlaa.foundation.audit;

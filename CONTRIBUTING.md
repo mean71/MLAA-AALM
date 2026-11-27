@@ -109,6 +109,11 @@
 
 같은 규칙을 로컬 커밋 훅과 GitHub 검사가 본다. 규칙의 정본은 이 문서이고, 검사는 `tools/commit_rules.py`(시험은 `tools/tests/test_commit_rules.py`)다.
 
+- 공유 파일에 새로 들어오는 글은 `python tools/check_repo_text.py --base <기준 커밋> --head <끝 커밋>`으로 검사한다.
+  - 개인 작업 경로, 내부 관리 번호, 도구·모델 자기 표기를 막고 파일·줄·위반 종류만 출력한다.
+  - 기존 기준의 글은 소급 수정하지 않고 두 커밋 사이에 추가된 줄을 본다.
+  - CI는 승인된 기준에 있는 검사기를 쓴다. 첫 도입 때 그 기준에 검사기가 없으면 실패로 표시하므로 병합 승인 때 새 검사기를 직접 확인한다.
+
 - 로컬 훅 켜기(저장소를 받을 때마다 한 번): `git config core.hooksPath .githooks`
   - 커밋할 때 메시지 형식, `Req:`·`Task:` 줄, 브랜치 이름, `main`·`develop` 직접 커밋, AI 자기 표기를 검사하고 어기면 커밋을 멈춘다
   - 파이썬(3.9 이상)이 있어야 한다. 시험: `python -m unittest discover -s tools/tests`

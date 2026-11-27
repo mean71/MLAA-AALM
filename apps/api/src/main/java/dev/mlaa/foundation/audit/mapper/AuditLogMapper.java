@@ -15,5 +15,6 @@ public interface AuditLogMapper {
       @Param("accountId") @Nullable UUID accountId,
       @Param("actionId") String actionId,
       @Param("targetId") @Nullable UUID targetId,
-      @Param("decision") String decision);
+      @Param("decision") String decision,
+      @Param("reason") @Nullable String reason);
 }

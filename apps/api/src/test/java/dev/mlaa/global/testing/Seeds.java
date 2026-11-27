@@ -19,6 +19,16 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 public final class Seeds {
 
   public static final UUID OWNER_ROLE = UUID.fromString("00000000-0000-7000-8000-0000000000a1");
+  public static final UUID MEMBER_ROLE = UUID.fromString("00000000-0000-7000-8000-0000000000a2");
+
+  /** 행위 목록 — API 계약의 행위 ID(이름 · 묶음 · 갈래는 개발용 값이다. 정본은 설계의 권한 표) */
+  private static final String ACTIONS =
+      "P-ACCOUNT-ISSUE,P-ACCOUNT-LINK,P-AUTH-METHOD,P-BASELINE-CHANGE,P-BASELINE-REJECT,P-CHANGE-PROPOSE,"
+          + "P-DATA-DESIGN-WRITE,P-GRANT,P-IMPACT-CLOSE,P-MEMBER-WRITE,P-OP-INVITE,P-PLANNING-WRITE,"
+          + "P-POLICY-CHANGE,P-PREAUTH-CONTACT,P-PREAUTH-ENROLL,P-PREAUTH-LOGIN,P-PREAUTH-SIGNUP,P-PROJECT,"
+          + "P-PUBLIC,P-REQ,P-REVIEW-EXPORT,P-ROLE-WRITE,P-SELF,P-TEAM-WRITE,P-VIEW-CONTENT,P-VIEW-META,"
+          + "P-ARCH-WRITE,P-DECISION-WRITE,P-INTERFACE-WRITE,P-RISK-WRITE,P-SCREEN-DESIGN-WRITE,P-TASK,"
+          + "P-TEST-WRITE";
 
   private Seeds() {}
 
@@ -68,7 +78,7 @@ public final class Seeds {
             .formatted(value, value));
   }
 
-  /** 가입에 필요한 바탕: 고지 문서 둘의 첫 버전, 로그인 전 행위, 제품 기본 주인 역할 */
+  /** 바탕 자료: 고지 문서 둘의 첫 버전, 행위 목록, 제품 기본 역할 둘(주인 — 모든 행위 · 구성원 — 보기만) */
   public static void signupBase(PostgreSQLContainer postgres) throws SQLException {
     run(
         postgres,
@@ -77,14 +87,29 @@ public final class Seeds {
         values ('이용약관', 1, '약관 본문', now() - interval '1 day', null, false, now() - interval '2 days'),
                ('개인정보 처리방침', 1, '처리방침 본문', now() - interval '1 day', null, false, now() - interval '2 days');
         insert into mlaa.action (id, agent_ok, mcp_ok, class, name, action_group)
-        values ('P-PREAUTH-SIGNUP', false, false, '일반', '가입', '로그인 전'),
-               ('P-PREAUTH-LOGIN', false, false, '일반', '로그인', '로그인 전'),
-               ('P-SELF', false, false, '일반', '본인', '본인');
+        select a, false, false, '일반', a, '개발용' from unnest(string_to_array('%s', ',')) as a;
         insert into mlaa.access_role (id, org_id, class, cur_ver) values ('%s', null, '주인', 1);
         insert into mlaa.access_role_version (role_id, ver, org_id, name, at, self_widen)
         values ('%s', 1, null, '주인', now(), '없음');
+        insert into mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class)
+        select '%s', 1, id, null, '조직', '주인', '일반' from mlaa.action;
+        insert into mlaa.role_grantable_action (role_id, ver, action_id, org_id, scope)
+        select '%s', 1, id, null, '조직' from mlaa.action;
+        insert into mlaa.access_role (id, org_id, class, cur_ver) values ('%s', null, '일반', 1);
+        insert into mlaa.access_role_version (role_id, ver, org_id, name, at, self_widen)
+        values ('%s', 1, null, '구성원', now(), '없음');
+        insert into mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class)
+        select '%s', 1, a, null, '조직', '일반', '일반' from unnest(array['P-VIEW-META', 'P-VIEW-CONTENT']) as a;
         """
-            .formatted(OWNER_ROLE, OWNER_ROLE));
+            .formatted(
+                ACTIONS,
+                OWNER_ROLE,
+                OWNER_ROLE,
+                OWNER_ROLE,
+                OWNER_ROLE,
+                MEMBER_ROLE,
+                MEMBER_ROLE,
+                MEMBER_ROLE));
   }
 
   /** 가입 초대 하나 — 발급자 계정 없이 넣으려고 참조 검사를 잠깐 끈다 */

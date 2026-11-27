@@ -109,14 +109,19 @@ public final class RecordDtos {
    * @param accountId 넣은 계정
    * @param at 넣은 때
    * @param origin 들어온 길
+   * @param proposalId 버전을 만든 변경 요청
+   * @param importRunId 버전을 만든 가져오기 회차
    * @param approved 승인됐는가
    * @param archived 보관됐는가
    */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
   public record VersionItem(
       int ver,
       @JsonProperty("acc_id") UUID accountId,
       @JsonProperty("record_version_at") OffsetDateTime at,
       String origin,
+      @JsonProperty("proposal_id") @Nullable UUID proposalId,
+      @JsonProperty("import_run_id") @Nullable UUID importRunId,
       boolean approved,
       boolean archived) {}
 

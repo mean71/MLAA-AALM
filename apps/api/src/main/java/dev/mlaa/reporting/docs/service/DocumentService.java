@@ -1,0 +1,194 @@
+package dev.mlaa.reporting.docs.service;
+
+import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.common.DbScope;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.common.PermissionPort;
+import dev.mlaa.reporting.docs.domain.AreaLine;
+import dev.mlaa.reporting.docs.domain.RequirementLine;
+import dev.mlaa.reporting.docs.dto.DocumentDtos.Column;
+import dev.mlaa.reporting.docs.dto.DocumentDtos.DocumentView;
+import dev.mlaa.reporting.docs.dto.DocumentDtos.FieldPath;
+import dev.mlaa.reporting.docs.dto.DocumentDtos.Row;
+import dev.mlaa.reporting.docs.dto.DocumentDtos.Section;
+import dev.mlaa.reporting.docs.dto.DocumentDtos.Source;
+import dev.mlaa.reporting.docs.mapper.DocumentMapper;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 문서 보기 — 양식 하나를 그 프로젝트의 지금 기록으로 그린다.
+ *
+ * <p>따로 저장한 사본이 아니다. 기록을 고친 뒤 다시 열면 고친 값이 보인다. 칸마다 그 값이 온 기록 · 버전 · 칸을 함께 싣고, 승인되지 않은 버전이 하나라도 들었으면
+ * 검토본이다. 지금은 요구사항 정의서 하나만 그린다(모르는 양식은 없는 것으로 답한다).
+ */
+@Service
+public class DocumentService {
+
+  private static final String REQUIREMENTS = "요구사항 정의서";
+  private static final String REQUIREMENT = "요구";
+  private static final String NOT_SET = "미정";
+  private static final String NOT_LINKED = "미연결";
+
+  private static final List<Column> COLUMNS =
+      List.of(
+          new Column("no", "요구 번호"),
+          new Column("title", "제목"),
+          new Column("class", "분류"),
+          new Column("domain", "적용 분야"),
+          new Column("moscow", "MoSCoW"),
+          new Column("release", "릴리스"),
+          new Column("status", "상태"),
+          new Column("version", "버전"),
+          new Column("criteria", "수용 기준 수"),
+          new Column("tasks", "연결 작업 수"),
+          new Column("decisions", "관련 결정 수"),
+          new Column("open_change_requests", "열린 변경 요청 수"),
+          new Column("stale_links", "재확인 대상 수"),
+          new Column("updated_at", "마지막 갱신"));
+
+  private final DocumentMapper mapper;
+  private final PermissionPort permissions;
+  private final DbScope scope;
+  private final Clock clock;
+
+  DocumentService(DocumentMapper mapper, PermissionPort permissions, DbScope scope, Clock clock) {
+    this.mapper = mapper;
+    this.permissions = permissions;
+    this.scope = scope;
+    this.clock = clock;
+  }
+
+  @Transactional(readOnly = true)
+  public DocumentView view(CurrentAccount current, UUID projectId, String form) {
+    scope.organization(current.organizationId());
+    String projectName = mapper.projectName(projectId);
+    if (projectName == null
+        || !permissions.allowed(current, "P-VIEW-CONTENT", projectId)
+        || !form.equals(REQUIREMENTS)) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    List<RequirementLine> requirements = mapper.requirements(projectId);
+    List<Section> sections = new ArrayList<>();
+    int criteria = 0;
+    int approved = 0;
+    // 기본 보기: 요구사항 문서(기능 영역)별로 묶고 묶음 안은 요구 번호 순, 묶음마다 요구 수
+    for (AreaLine area : mapper.areas(projectId)) {
+      List<Row> rows = new ArrayList<>();
+      for (RequirementLine line : requirements) {
+        if (area.id().equals(line.areaId())) {
+          rows.add(row(line));
+          criteria += line.criteria();
+          approved += line.approved() ? 1 : 0;
+        }
+      }
+      String name = area.title() == null ? area.no() : area.title();
+      sections.add(
+          new Section(
+              area.id().toString(), name + " (" + rows.size() + ")", 1, "표", null, COLUMNS, rows));
+    }
+    Map<String, Integer> summary = new LinkedHashMap<>();
+    summary.put("요구 수", requirements.size());
+    summary.put("승인된 요구 수", approved);
+    summary.put("수용 기준 수", criteria);
+    return new DocumentView(
+        form,
+        REQUIREMENTS,
+        projectName,
+        OffsetDateTime.now(clock),
+        approved < requirements.size(),
+        Map.of(),
+        summary,
+        sections,
+        List.of());
+  }
+
+  private static Row row(RequirementLine line) {
+    Map<String, String> cells = new LinkedHashMap<>();
+    Map<String, List<Source>> sources = new LinkedHashMap<>();
+    Map<String, String> empty = new LinkedHashMap<>();
+    put(line, cells, sources, empty, "no", line.no(), null, NOT_SET);
+    put(line, cells, sources, empty, "title", line.title(), "title", NOT_SET);
+    put(line, cells, sources, empty, "class", line.requirementClass(), "req.class", NOT_SET);
+    // 적용 분야는 아직 요구의 칸으로 받지 않는다 — 값이 없는 이유와 함께 빈칸으로 보인다
+    put(line, cells, sources, empty, "domain", null, null, NOT_SET);
+    put(line, cells, sources, empty, "moscow", line.moscow(), "aci.moscow", NOT_SET);
+    put(line, cells, sources, empty, "release", line.release(), "aci.release", NOT_SET);
+    put(line, cells, sources, empty, "status", line.status(), "req.status", NOT_SET);
+    put(line, cells, sources, empty, "version", String.valueOf(line.version()), null, NOT_SET);
+    put(line, cells, sources, empty, "criteria", String.valueOf(line.criteria()), null, NOT_SET);
+    // 작업 · 결정은 아직 기록 종류로 쓰지 않는다 — 이어진 것이 없다
+    put(line, cells, sources, empty, "tasks", null, null, NOT_LINKED);
+    put(line, cells, sources, empty, "decisions", null, null, NOT_LINKED);
+    put(
+        line,
+        cells,
+        sources,
+        empty,
+        "open_change_requests",
+        String.valueOf(line.openChangeRequests()),
+        null,
+        NOT_SET);
+    put(
+        line,
+        cells,
+        sources,
+        empty,
+        "stale_links",
+        String.valueOf(line.staleLinks()),
+        null,
+        NOT_SET);
+    put(
+        line,
+        cells,
+        sources,
+        empty,
+        "updated_at",
+        line.at().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+        null,
+        NOT_SET);
+    return new Row(cells, sources, empty);
+  }
+
+  /** 값이 있으면 칸과 원천을, 없으면 빈칸과 그 이유를 싣는다 */
+  private static void put(
+      RequirementLine line,
+      Map<String, String> cells,
+      Map<String, List<Source>> sources,
+      Map<String, String> empty,
+      String key,
+      @Nullable String value,
+      @Nullable String field,
+      String emptyReason) {
+    if (value == null || value.isBlank()) {
+      cells.put(key, "");
+      empty.put(key, emptyReason);
+      return;
+    }
+    cells.put(key, value);
+    sources.put(
+        key,
+        List.of(
+            new Source(
+                line.id(),
+                REQUIREMENT,
+                line.no(),
+                line.version(),
+                line.approved(),
+                field == null
+                    ? null
+                    : field.startsWith("aci.")
+                        ? new FieldPath(null, "aci_lines")
+                        : new FieldPath(field, null))));
+  }
+}

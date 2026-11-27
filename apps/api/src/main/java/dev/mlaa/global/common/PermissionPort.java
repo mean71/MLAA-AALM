@@ -15,4 +15,19 @@ public interface PermissionPort {
 
   /** 판정만 한다(감사에 남기지 않는다) */
   boolean allowed(CurrentAccount current, String actionId, @Nullable UUID projectId);
+
+  /** 다른 계정이 지금도 그 행위를 할 수 있는지 확인한다. 거부 감사의 주체는 실행을 요청한 계정이다. */
+  void requireForAccount(
+      CurrentAccount current,
+      UUID accountId,
+      String actionId,
+      UUID projectId,
+      String attemptedAction);
+
+  /** 역할 할당의 근거와 판정에 쓴 그 역할의 지금 버전 */
+  record GrantBasis(UUID id, int version) {}
+
+  /** 새 역할 전체를 혼자 덮는 근거. 없으면 null. projectId 없는 프로젝트 범위는 목록 미리 보기다. */
+  @Nullable GrantBasis delegationBasis(
+      CurrentAccount current, UUID roleId, String scopeKind, @Nullable UUID projectId);
 }

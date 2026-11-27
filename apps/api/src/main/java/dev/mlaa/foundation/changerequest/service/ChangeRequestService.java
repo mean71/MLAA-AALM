@@ -151,6 +151,8 @@ public class ChangeRequestService {
       if (snapshot == null || snapshot.trashed()) {
         throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "대상 기록이 없어졌습니다");
       }
+      permissions.requireForAccount(
+          current, row.accountId(), snapshot.writeAction(), row.projectId(), APPLY);
       Integer approved = snapshot.approvedVersion();
       overApproved = overApproved || (approved != null && approved == snapshot.latestVersion());
       Map<String, Object> parsed = new LinkedHashMap<>();

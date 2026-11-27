@@ -48,7 +48,7 @@ public class RoleGrantService {
     scope.organization(current.organizationId());
     permissions.require(current, "P-VIEW-META", null);
     List<RoleItem> items =
-        mapper.roles(current.accountId()).stream()
+        mapper.roles().stream()
             .map(role ->
                 new RoleItem(
                     role.id(),
@@ -57,17 +57,17 @@ public class RoleGrantService {
                     role.roleClass(),
                     role.productRole(),
                     role.scope(),
-                    grantable(role),
+                    grantable(current, role),
                     mapper.roleActions(role.id(), role.version()),
                     mapper.grantableActions(role.id(), role.version())))
             .toList();
     return new RolePage(items, items.size(), 1, Math.max(items.size(), 1));
   }
 
-  private static boolean grantable(RoleRow role) {
-    return role.outsideLimit() == 0
-        && !role.roleClass().equals("주인")
-        && !role.roleClass().equals("서비스");
+  private boolean grantable(CurrentAccount current, RoleRow role) {
+    String roleScope = role.scope();
+    return roleScope != null
+        && permissions.delegationBasis(current, role.id(), roleScope, null) != null;
   }
 
   @Transactional
@@ -78,7 +78,6 @@ public class RoleGrantService {
     if (!(project || request.scopeKind().equals("조직")) || project != (projectId != null)) {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "역할의 범위가 맞지 않습니다");
     }
-    permissions.require(current, "P-GRANT", projectId);
     if (projectId != null && !mapper.projectExists(projectId)) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "프로젝트를 찾을 수 없습니다");
     }
@@ -86,16 +85,23 @@ public class RoleGrantService {
     if (subjectKind == null || !subjectKind.equals("작업")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "역할을 받을 수 없는 계정입니다");
     }
-    RoleRow role = mapper.role(request.roleId(), current.accountId());
+    RoleRow role = mapper.role(request.roleId());
     if (role == null || role.roleClass().equals("주인") || role.roleClass().equals("서비스")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "줄 수 없는 역할입니다");
     }
     if (role.version() != request.roleVersion()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "역할이 바뀌었습니다 — 다시 읽어 주세요");
     }
-    UUID basis = mapper.grantingBasis(current.accountId(), projectId);
-    if (role.outsideLimit() > 0 || basis == null) {
-      audit.denied(current.organizationId(), current.accountId(), "P-GRANT", "범위_밖");
+    String action = role.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
+    permissions.require(current, action, projectId);
+    if (request.subjectId().equals(current.accountId())) {
+      audit.denied(current.organizationId(), current.accountId(), action, "행위_권한_없음");
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "자기 계정에는 역할을 부여하지 못합니다");
+    }
+    PermissionPort.GrantBasis basis =
+        permissions.delegationBasis(current, role.id(), request.scopeKind(), projectId);
+    if (basis == null) {
+      audit.denied(current.organizationId(), current.accountId(), action, "범위_밖");
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 줄 수 있는 범위 밖의 역할입니다");
     }
     UUID id = Ids.next();
@@ -109,9 +115,10 @@ public class RoleGrantService {
         request.scopeKind(),
         projectId,
         current.accountId(),
-        basis);
+        basis.id(),
+        basis.version());
     mapper.bumpAuthzVersion(current.organizationId());
-    audit.allowed(current.organizationId(), current.accountId(), "P-GRANT", id);
+    audit.allowed(current.organizationId(), current.accountId(), action, id);
     return new Changed(id, 1);
   }
 
@@ -122,7 +129,8 @@ public class RoleGrantService {
     if (target == null) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
-    permissions.require(current, "P-GRANT", target.projectId());
+    String action = target.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
+    permissions.require(current, action, target.projectId());
     if (target.roleClass().equals("주인")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "주인 역할은 회수하지 못합니다");
     }
@@ -131,14 +139,14 @@ public class RoleGrantService {
       return new Changed(grantId, 1);
     }
     // 회수하는 사람의 할당 하나가 대상의 범위를 혼자 덮어야 한다
-    UUID basis = mapper.grantingBasis(current.accountId(), target.projectId());
+    UUID basis = mapper.grantingBasis(current.accountId(), target.projectId(), action);
     if (basis == null) {
-      audit.denied(current.organizationId(), current.accountId(), "P-GRANT", "범위_밖");
+      audit.denied(current.organizationId(), current.accountId(), action, "범위_밖");
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED);
     }
     mapper.insertRevocation(grantId, current.organizationId(), current.accountId(), basis);
     mapper.bumpAuthzVersion(current.organizationId());
-    audit.allowed(current.organizationId(), current.accountId(), "P-GRANT", grantId);
+    audit.allowed(current.organizationId(), current.accountId(), action, grantId);
     return new Changed(grantId, 1);
   }
 

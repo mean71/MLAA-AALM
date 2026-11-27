@@ -8,7 +8,6 @@
       <arg column="name" javaType="string"/>
       <arg column="cur_ver" javaType="_int"/>
       <arg column="class" javaType="string"/>
-      <arg column="outside_limit" javaType="_int"/>
       <arg column="scope" javaType="string"/>
       <arg column="product_role" javaType="_boolean"/>
     </constructor>
@@ -50,12 +49,6 @@
 
   <select id="roles" resultMap="role">
     select r.id, v.name, r.cur_ver, r.class,
-           (select count(*) from mlaa.role_allowed_action ra
-             where ra.role_id = r.id and ra.ver = r.cur_ver
-               and not exists (
-                 select 1 from mlaa.v_effective_grant g
-                 join mlaa.role_grantable_action ga on ga.role_id = g.role_id and ga.ver = g.role_ver
-                 where g.subject_id = #{grantorId} and ga.action_id = ra.action_id))::int as outside_limit,
            (select case when count(distinct ra.scope) = 1 then min(ra.scope) end
               from mlaa.role_allowed_action ra
              where ra.role_id = r.id and ra.ver = r.cur_ver) as scope,
@@ -68,12 +61,6 @@
 
   <select id="role" resultMap="role">
     select r.id, v.name, r.cur_ver, r.class,
-           (select count(*) from mlaa.role_allowed_action ra
-             where ra.role_id = r.id and ra.ver = r.cur_ver
-               and not exists (
-                 select 1 from mlaa.v_effective_grant g
-                 join mlaa.role_grantable_action ga on ga.role_id = g.role_id and ga.ver = g.role_ver
-                 where g.subject_id = #{grantorId} and ga.action_id = ra.action_id))::int as outside_limit,
            (select case when count(distinct ra.scope) = 1 then min(ra.scope) end
               from mlaa.role_allowed_action ra
              where ra.role_id = r.id and ra.ver = r.cur_ver) as scope,
@@ -94,11 +81,54 @@
   <select id="grantingBasis" resultType="java.util.UUID">
     select g.id
     from mlaa.v_effective_grant g
-    join mlaa.role_allowed_action ra on ra.role_id = g.role_id and ra.ver = g.role_ver
-    where g.subject_id = #{accountId} and ra.action_id = 'P-GRANT'
+    join mlaa.access_role r on r.id = g.role_id and r.archived_at is null
+    join mlaa.role_allowed_action ra on ra.role_id = r.id and ra.ver = r.cur_ver
+    where g.subject_id = #{accountId} and ra.action_id = #{actionId}
+      and (ra.scope = '조직'
+        <if test="projectId != null">or ra.scope = '프로젝트'</if>)
       and (g.scope_kind = '조직'
         <if test="projectId != null">or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId})</if>)
     order by (g.scope_kind = '조직') desc, g.at
+    limit 1
+  </select>
+
+  <resultMap id="basis" type="dev.mlaa.global.common.PermissionPort$GrantBasis">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="cur_ver" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <select id="delegationBasis" resultMap="basis">
+    select g.id, basis.cur_ver
+    from mlaa.v_effective_grant g
+    join mlaa.access_role basis on basis.id = g.role_id and basis.archived_at is null
+    join mlaa.access_role target on target.id = #{roleId} and target.archived_at is null
+    where g.subject_id = #{accountId}
+      and target.class in ('일반', '승인 전용')
+      and (g.scope_kind = '조직'
+        <if test="scopeKind == '프로젝트'">
+          or (g.scope_kind = '프로젝트'
+            <if test="projectId != null">and g.scope_prj_id = #{projectId}</if>)
+        </if>)
+      and exists (select 1 from mlaa.role_allowed_action authority
+        where authority.role_id = basis.id and authority.ver = basis.cur_ver
+          and authority.action_id = case when target.class = '승인 전용' then 'P-APPROVER-GRANT' else 'P-GRANT' end
+          and (authority.scope = '조직' or authority.scope = #{scopeKind}))
+      and (target.class = '승인 전용' or not exists (
+        select 1 from (
+          select action_id, scope from mlaa.role_allowed_action where role_id = target.id and ver = target.cur_ver
+          union
+          select action_id, scope from mlaa.role_grantable_action where role_id = target.id and ver = target.cur_ver
+        ) wanted
+        where not exists (
+          select 1 from mlaa.role_allowed_action held
+          join mlaa.role_grantable_action ceiling on ceiling.role_id = held.role_id
+            and ceiling.ver = held.ver and ceiling.action_id = held.action_id
+          where held.role_id = basis.id and held.ver = basis.cur_ver and held.action_id = wanted.action_id
+            and (held.scope = '조직' or (held.scope = wanted.scope and held.scope = #{scopeKind}))
+            and (ceiling.scope = '조직' or (ceiling.scope = wanted.scope and ceiling.scope = #{scopeKind})))))
+    order by (g.scope_kind = '조직') desc, g.at, g.id
     limit 1
   </select>
 
@@ -109,8 +139,11 @@
     values
       (#{id}, #{subjectId}, #{roleId}, #{roleVersion}, #{scopeKind}, #{projectId,jdbcType=OTHER}, #{organizationId},
        #{grantorId}, '명시 할당', #{basisGrantId},
-       (select auth_ver from mlaa.organization where id = #{organizationId}),
-       clock_timestamp(), false, #{roleClass}, '작업')
+       #{basisVersion},
+       clock_timestamp(), exists (select 1 from mlaa.account_link giver join mlaa.account_link receiver
+         on receiver.mem_id = giver.mem_id and receiver.unlinked_at is null
+         where giver.acc_id = #{grantorId} and giver.unlinked_at is null and receiver.acc_id = #{subjectId}),
+       #{roleClass}, '작업')
   </insert>
 
   <select id="grants" resultMap="grant">
@@ -129,7 +162,8 @@
   <insert id="insertRevocation">
     insert into mlaa.role_grant_revocation (grant_id, org_id, by_id, basis_grant_id, basis_judged_ver, at)
     values (#{grantId}, #{organizationId}, #{byId}, #{basisGrantId},
-            (select auth_ver from mlaa.organization where id = #{organizationId}), clock_timestamp())
+            (select r.cur_ver from mlaa.role_grant g join mlaa.access_role r on r.id = g.role_id
+              where g.id = #{basisGrantId}), clock_timestamp())
   </insert>
 
   <update id="bumpAuthzVersion">

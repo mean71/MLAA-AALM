@@ -138,18 +138,126 @@ class ChangeRequestIntegrationTests {
             session));
   }
 
-  private void grantProjectRole(Cookie target, java.util.UUID role) throws Exception {
+  private String grantProjectRole(Cookie target, java.util.UUID role) throws Exception {
     String account =
         flows.body(mvc.perform(get("/api/v1/me").cookie(target))).path("id").asString();
-    mvc.perform(
-            flows.write(
-                "/api/v1/org/role-grants",
-                """
-                {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
-                """
-                    .formatted(account, role, project),
-                owner))
-        .andExpect(status().isCreated());
+    return flows
+        .body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/org/role-grants",
+                        """
+                        {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
+                        """
+                            .formatted(account, role, project),
+                        owner))
+                .andExpect(status().isCreated()))
+        .path("id")
+        .asString();
+  }
+
+  @Test
+  void 제안_후_쓰기_권한을_잃으면_반영과_승인_소비를_모두_거부한다() throws Exception {
+    proposerLostAuthority("회수");
+  }
+
+  @Test
+  void 제안_후_계정_연결이_해제되면_반영하지_못한다() throws Exception {
+    proposerLostAuthority("연결 해제");
+  }
+
+  @Test
+  void 제안_후_역할_정의에서_쓰기_권한이_빠지면_반영하지_못한다() throws Exception {
+    proposerLostAuthority("역할 변경");
+  }
+
+  private void proposerLostAuthority(String change) throws Exception {
+    Cookie proposer = flows.workSession(owner, "proposer@example.test", Seeds.MEMBER_ROLE);
+    String grant = grantProjectRole(proposer, Seeds.PROJECT_MEMBER_ROLE);
+    String account =
+        flows.body(mvc.perform(get("/api/v1/me").cookie(proposer))).path("id").asString();
+    String request =
+        flows
+            .body(propose(proposer, 1, titleChange("권한을 잃은 제안")).andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String approvalId = approval(admin, adminDevice, "변경 요청", request, 0);
+    if (change.equals("회수")) {
+      mvc.perform(flows.write("/api/v1/org/role-grants/" + grant + "/revoke", "{}", owner))
+          .andExpect(status().isOk());
+    } else if (change.equals("연결 해제")) {
+      Seeds.run(
+          postgres,
+          "update mlaa.account_link set unlinked_at = clock_timestamp() where acc_id = '"
+              + account
+              + "'");
+    } else {
+      Seeds.run(
+          postgres,
+          """
+          insert into mlaa.access_role_version (role_id, ver, name, at, self_widen)
+            values ('%1$s', 2, '쓰기 권한 없는 역할', now(), '없음');
+          insert into mlaa.role_allowed_action (role_id, ver, action_id, scope, role_class, act_class)
+            values ('%1$s', 2, 'P-VIEW-CONTENT', '프로젝트', '일반', '일반');
+          update mlaa.access_role set cur_ver = 2 where id = '%1$s';
+          """
+              .formatted(Seeds.PROJECT_MEMBER_ROLE));
+    }
+    apply(admin, request, approvalId)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"));
+    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+        .andExpect(jsonPath("$.version").value(1));
+    mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
+        .andExpect(jsonPath("$.status").value("열림"));
+    assertThat(count("select count(*) from mlaa.approval_use")).isZero();
+    assertThat(count("select count(*) from mlaa.record_version where proposal_id is not null"))
+        .isZero();
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-BASELINE-CHANGE' and decision = '거부'"
+                    + " and reason = '행위_권한_없음'"))
+        .isEqualTo(1);
+  }
+
+  @org.junit.jupiter.api.Disabled("대상별 승인 효과를 보존할 설계가 확정된 뒤 실행한다")
+  @Test
+  void 승인본과_초안을_함께_반영해도_초안은_승인본이_되지_않는다() throws Exception {
+    approval(admin, adminDevice, "요구", record, 1);
+    String draft =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            requirement("초안 요구"),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String request =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/change-requests",
+                            """
+                            {"targets":[{"target_id":"%s","seen_ver":1,"changes":[%s]},
+                              {"target_id":"%s","seen_ver":1,"changes":[%s]}]}
+                            """
+                                .formatted(
+                                    record, titleChange("승인본 수정"), draft, titleChange("초안 수정")),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    apply(admin, request, approval(admin, adminDevice, "변경 요청", request, 0))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+        .andExpect(jsonPath("$.approved_version").value(2));
+    mvc.perform(get("/api/v1/records/" + draft).cookie(admin))
+        .andExpect(jsonPath("$.version").value(2))
+        .andExpect(jsonPath("$.approved_version").doesNotExist());
   }
 
   @Test

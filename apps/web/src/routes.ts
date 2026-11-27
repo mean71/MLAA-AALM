@@ -6,6 +6,7 @@ export default [
   // 로그인 전 — 상단 바 · 메뉴 없음
   layout('app/layouts/auth-layout.tsx', [
     route('login', 'pages/foundation/auth/pg-auth-01.route.tsx', { id: 'PG-AUTH-01' }),
+    route('signup', 'pages/foundation/auth/pg-auth-02.route.tsx', { id: 'PG-AUTH-02' }),
   ]),
   // 로그인 뒤 — 상단 바
   layout('app/layouts/app-shell.tsx', [

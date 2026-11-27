@@ -34,6 +34,8 @@ mlaa:
     rp-id: localhost
     rp-name: MLAA (local)
     allowed-origins: ${mlaa.http.public-base-url}
+    # 개발용 고정 값 — 비밀이 아니다. 배포 환경은 환경변수로만 받는다 (설정 값 목록 S-09a)
+    code-hash-key: local-only-code-hash-key-not-a-secret-0000
   aws:
     # 대역을 쓰는 날만 MLAA_AWS_ENDPOINT_URL을 준다(로컬 대역 설명 참고). 비어 있으면 AWS 호출이 없다(시연 범위는 호출 없음)
     endpoint-override: ${MLAA_AWS_ENDPOINT_URL:}

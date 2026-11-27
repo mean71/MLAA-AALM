@@ -35,6 +35,8 @@ mlaa:
     rp-id: test.kr.mlaa.dev
     rp-name: MLAA (test)
     allowed-origins: ${mlaa.http.public-base-url}
+    # 인증번호 · 복구 코드를 해시할 때 섞는 서버 비밀 — 없으면 시동 실패 (설정 값 목록 S-09a ✱)
+    code-hash-key: ${MLAA_AUTH_CODE_HASH_KEY:}
   aws:
     # endpoint-override는 두지 않는다 — 실제 AWS (설정 값 목록 S-21 ✱: 값이 있으면 시동 실패)
     credentials-mode: default-chain

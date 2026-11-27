@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.records.mapper.RecordMapper">
+
+  <resultMap id="row" type="dev.mlaa.foundation.records.domain.RecordRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="project_id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="no" javaType="string"/>
+      <arg column="trashed_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="latest_ver" javaType="_int"/>
+      <arg column="approved_ver" javaType="java.lang.Integer"/>
+      <arg column="title" javaType="string"/>
+      <arg column="field_values" javaType="string"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="origin" javaType="string"/>
+      <arg column="approved" javaType="_boolean"/>
+      <arg column="line_count" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="line" type="dev.mlaa.foundation.records.domain.CriterionLine">
+    <constructor>
+      <arg column="rec_id" javaType="java.util.UUID"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="no" javaType="_int"/>
+      <arg column="text" javaType="string"/>
+      <arg column="line_no" javaType="string"/>
+      <arg column="line_kind" javaType="string"/>
+      <arg column="release" javaType="string"/>
+      <arg column="moscow" javaType="string"/>
+      <arg column="cleanup" javaType="string"/>
+      <arg column="release_reason" javaType="string"/>
+      <arg column="moscow_reason" javaType="string"/>
+      <arg column="verify_methods" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="rule" type="dev.mlaa.foundation.records.domain.KindRule">
+    <constructor>
+      <arg column="prefix" javaType="string"/>
+      <arg column="digits" javaType="_int"/>
+      <arg column="action" javaType="string"/>
+      <arg column="approvable" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <select id="projectExists" resultType="boolean">
+    select exists (select 1 from mlaa.project where id = #{projectId})
+  </select>
+
+  <select id="kindRule" resultMap="rule">
+    select prefix, digits, action, approvable from mlaa.record_kind_rule
+    where project_id = #{projectId} and kind = #{kind}
+  </select>
+
+  <select id="takeNumber" resultType="java.lang.Integer">
+    update mlaa.record_number_counter set next_no = next_no + 1
+    where project_id = #{projectId} and kind = #{kind}
+    returning next_no - 1
+  </select>
+
+  <select id="idTaken" resultType="boolean">
+    select exists (select 1 from mlaa.record where id = #{id})
+  </select>
+
+  <insert id="insertRecord">
+    insert into mlaa.record (id, org_id, kind, project_id, no)
+    values (#{id}, #{organizationId}, #{kind}, #{projectId}, #{no})
+  </insert>
+
+  <select id="lineSeqForUpdate" resultType="java.lang.Integer">
+    select coalesce(line_seq, 1) from mlaa.record where id = #{id} for update
+  </select>
+
+  <update id="setLineSeq">
+    update mlaa.record set line_seq = #{lineSeq} where id = #{id}
+  </update>
+
+  <select id="lineIdsEver" resultType="java.lang.Integer">
+    select distinct no from mlaa.acceptance_criterion where rec_id = #{id}
+  </select>
+
+  <insert id="insertVersion">
+    insert into mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values)
+    values (#{id}, #{version}, #{organizationId}, false, #{title}, '웹', clock_timestamp(), #{defVer}, #{accountId},
+            #{fieldValues}::jsonb)
+  </insert>
+
+  <insert id="insertLine">
+    insert into mlaa.acceptance_criterion
+      (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup, release_reason, moscow_reason,
+       verify_methods)
+    values
+      (#{line.recordId}, #{line.version}, #{line.lineId}, #{organizationId}, #{line.text}, #{line.lineNo},
+       #{line.lineKind}, #{line.release}, #{line.moscow}, #{line.cleanup}, #{line.releaseReason,jdbcType=VARCHAR},
+       #{line.moscowReason,jdbcType=VARCHAR},
+       coalesce(string_to_array(nullif(#{line.verifyMethods,jdbcType=VARCHAR}, ''), ','), '{}'::text[]))
+  </insert>
+
+  <select id="record" resultMap="row">
+    select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
+           (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id) as latest_ver,
+           (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
+           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin,
+           (v.approval_id is not null) as approved,
+           (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+    where r.id = #{id} and r.purged_at is null
+      and v.ver = <choose>
+        <when test="version != null">#{version}</when>
+        <otherwise>(select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)</otherwise>
+      </choose>
+  </select>
+
+  <select id="records" resultMap="row">
+    select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
+           (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id) as latest_ver,
+           (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
+           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin,
+           (v.approval_id is not null) as approved,
+           (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+     and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.project_id = #{projectId} and r.trashed_at is null and r.purged_at is null
+      <if test="kind != null">and r.kind = #{kind}</if>
+    order by r.no
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countRecords" resultType="int">
+    select count(*) from mlaa.record r
+    where r.project_id = #{projectId} and r.trashed_at is null and r.purged_at is null
+      <if test="kind != null">and r.kind = #{kind}</if>
+  </select>
+
+  <select id="versions" resultMap="row">
+    select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
+           (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id) as latest_ver,
+           (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
+           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin,
+           (v.approval_id is not null) as approved,
+           (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+    where r.id = #{id} and r.purged_at is null
+    order by v.ver desc
+  </select>
+
+  <select id="lines" resultMap="line">
+    select rec_id, ver, no, text, line_no, line_kind, release, moscow, cleanup, release_reason, moscow_reason,
+           array_to_string(verify_methods, ',') as verify_methods
+    from mlaa.acceptance_criterion
+    where rec_id = #{id} and ver = #{version}
+    order by line_no, no
+  </select>
+
+</mapper>

@@ -13,6 +13,9 @@ export default [
   layout('app/layouts/app-shell.tsx', [
     index('pages/overview/pg-home-01.route.tsx', { id: 'PG-HOME-01' }),
     route('org/users', 'pages/foundation/org/pg-org-01.route.tsx', { id: 'PG-ORG-01' }),
+    route('org/users/:accountId', 'pages/foundation/org/pg-org-02.route.tsx', {
+      id: 'PG-ORG-02',
+    }),
   ]),
   // 프로젝트 — 상단 바 + 왼쪽 메뉴
   layout('app/layouts/project-shell.tsx', [

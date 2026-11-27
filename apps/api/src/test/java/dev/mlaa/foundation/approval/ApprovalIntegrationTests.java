@@ -1,0 +1,222 @@
+package dev.mlaa.foundation.approval;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.webauthn4j.test.client.ClientPlatform;
+import dev.mlaa.global.config.AuthProperties;
+import dev.mlaa.global.config.SessionProperties;
+import dev.mlaa.global.testing.CapturingMail;
+import dev.mlaa.global.testing.LocalContainers;
+import dev.mlaa.global.testing.PasskeyFlows;
+import dev.mlaa.global.testing.Seeds;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+
+/** 요구 승인 — 승인 화면을 열 때의 도전값에 대한, 그 사람의 패스키 서명일 때만 승인된다. 승인된 버전은 직접 고치지 못한다. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({LocalContainers.class, CapturingMail.class})
+class ApprovalIntegrationTests {
+
+  @Autowired MockMvc mvc;
+  @Autowired PostgreSQLContainer postgres;
+  @Autowired CapturingMail.Outbox outbox;
+  @Autowired AuthProperties auth;
+  @Autowired SessionProperties sessionProperties;
+
+  private PasskeyFlows flows;
+  private Cookie owner;
+  private Cookie admin;
+  private ClientPlatform adminDevice;
+  private String project;
+  private String record;
+
+  @BeforeEach
+  void seed() throws Exception {
+    Seeds.reset(postgres);
+    Seeds.signupBase(postgres);
+    Seeds.gate(postgres, "열림");
+    flows =
+        new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
+    owner = flows.ownerSession("owner@example.test", "시연 조직");
+    admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    adminDevice = flows.lastDevice();
+    project =
+        flows
+            .body(
+                mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"승인 프로젝트\"}", admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    record =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records", requirement("첫 요구"), admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+  }
+
+  private static String requirement(String title) {
+    return """
+    {"kind":"요구","title":"%s","field_values":{"req.class":"기능","req.status":"후보","req.group":"로그인",
+     "req.order":1}}
+    """
+        .formatted(title);
+  }
+
+  private long count(String sql) throws Exception {
+    return Seeds.count(postgres, sql);
+  }
+
+  private ResultActions open(Cookie session, int version) throws Exception {
+    return mvc.perform(
+        flows.write(
+            "/api/v1/approval-challenges",
+            "{\"target_kind\":\"요구\",\"target_id\":\"%s\",\"target_version\":%d}"
+                .formatted(record, version),
+            session));
+  }
+
+  private ResultActions approve(Cookie session, JsonNode challenge, ClientPlatform device)
+      throws Exception {
+    return mvc.perform(
+        flows.write(
+            "/api/v1/approvals",
+            "{\"challenge_id\":\"%s\",\"credential\":%s}"
+                .formatted(
+                    challenge.path("id").asString(),
+                    flows.assertion(device, challenge.path("public_key"))),
+            session));
+  }
+
+  @Test
+  void 패스키를_다시_확인하면_그_버전이_승인되고_승인된_버전은_직접_고치지_못한다() throws Exception {
+    JsonNode challenge =
+        flows.body(
+            open(admin, 1)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isString())
+                .andExpect(jsonPath("$.expires_at").isString())
+                .andExpect(jsonPath("$.public_key.userVerification").value("required")));
+
+    approve(admin, challenge, adminDevice)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.id").isString())
+        .andExpect(jsonPath("$.approved_at").isString())
+        .andExpect(jsonPath("$.self_approval").value(true));
+
+    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+        .andExpect(jsonPath("$.state").value("승인됨"))
+        .andExpect(jsonPath("$.approved_version").value(1));
+    mvc.perform(get("/api/v1/records/" + record + "/versions").cookie(admin))
+        .andExpect(jsonPath("$.items[0].approved").value(true));
+    mvc.perform(get("/api/v1/approvals").param("target_id", record).cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].target_ver").value(1))
+        .andExpect(jsonPath("$.items[0].same_person").value(true))
+        .andExpect(jsonPath("$.items[0].action_id").value("P-BASELINE-CHANGE"));
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record,
+                requirement("승인 뒤 직접 고침").replace("{\"kind\":\"요구\",", "{\"base_version\":1,"),
+                admin))
+        .andExpect(status().isUnprocessableContent());
+    assertThat(count("select count(*) from mlaa.approval_challenge where used_at is not null"))
+        .isEqualTo(1);
+    assertThat(count("select count(*) from mlaa.audit_log where action_id = 'P-BASELINE-CHANGE'"))
+        .isEqualTo(1);
+    // 같은 도전값과 같은 서명을 다시 내도, 다시 열어도 승인은 한 번이다
+    approve(admin, challenge, adminDevice).andExpect(status().isUnprocessableContent());
+    open(admin, 1).andExpect(status().isUnprocessableContent());
+    assertThat(count("select count(*) from mlaa.approval")).isEqualTo(1);
+  }
+
+  @Test
+  void 화면을_연_뒤_기록이_바뀌었으면_승인되지_않는다() throws Exception {
+    JsonNode challenge = flows.body(open(admin, 1).andExpect(status().isCreated()));
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record,
+                requirement("그 사이 고침").replace("{\"kind\":\"요구\",", "{\"base_version\":1,"),
+                admin))
+        .andExpect(status().isOk());
+
+    approve(admin, challenge, adminDevice).andExpect(status().isConflict());
+    // 낡은 버전으로는 화면도 열리지 않는다
+    open(admin, 1).andExpect(status().isConflict());
+
+    assertThat(count("select count(*) from mlaa.approval")).isZero();
+    assertThat(count("select count(*) from mlaa.record_version where approval_id is not null"))
+        .isZero();
+  }
+
+  @Test
+  void 다른_사람의_패스키나_다른_사람이_연_도전값으로는_승인되지_않는다() throws Exception {
+    Cookie second = flows.workSession(owner, "second@example.test", Seeds.ORG_ADMIN_ROLE);
+    ClientPlatform secondDevice = flows.lastDevice();
+    String secondAccount =
+        flows.body(mvc.perform(get("/api/v1/me").cookie(second))).path("id").asString();
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants",
+                """
+                {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
+                """
+                    .formatted(secondAccount, Seeds.PROJECT_ADMIN_ROLE, project),
+                owner))
+        .andExpect(status().isCreated());
+
+    JsonNode challenge = flows.body(open(admin, 1).andExpect(status().isCreated()));
+    // 내가 연 도전값에 남의 패스키로 서명한 것
+    approve(admin, challenge, secondDevice).andExpect(status().isUnprocessableContent());
+    // 남이 연 도전값을 내 세션으로 내는 것
+    JsonNode theirs = flows.body(open(second, 1).andExpect(status().isCreated()));
+    approve(admin, theirs, adminDevice).andExpect(status().isUnprocessableContent());
+    assertThat(count("select count(*) from mlaa.approval")).isZero();
+
+    // 다른 사람이 자기 패스키로 승인하면 자기 승인이 아니다
+    approve(second, theirs, secondDevice)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.self_approval").value(false));
+  }
+
+  @Test
+  void 승인은_권한이_있는_업무_계정만_한다() throws Exception {
+    Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
+    String memberAccount =
+        flows.body(mvc.perform(get("/api/v1/me").cookie(member))).path("id").asString();
+
+    // 프로젝트를 볼 수 없으면 없는 것으로, 소유자 계정은 업무 기록을 승인하지 않는다
+    open(member, 1).andExpect(status().isNotFound());
+    open(owner, 1).andExpect(status().isForbidden());
+
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants",
+                """
+                {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
+                """
+                    .formatted(memberAccount, Seeds.PROJECT_MEMBER_ROLE, project),
+                admin))
+        .andExpect(status().isCreated());
+    // 볼 수는 있어도 승인 행위가 없으면 403
+    open(member, 1).andExpect(status().isForbidden());
+
+    assertThat(count("select count(*) from mlaa.approval_challenge")).isZero();
+  }
+}

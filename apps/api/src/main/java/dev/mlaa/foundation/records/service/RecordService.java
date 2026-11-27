@@ -1,0 +1,337 @@
+package dev.mlaa.foundation.records.service;
+
+import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.records.domain.CriterionLine;
+import dev.mlaa.foundation.records.domain.KindDefinition;
+import dev.mlaa.foundation.records.domain.KindRule;
+import dev.mlaa.foundation.records.domain.RecordRow;
+import dev.mlaa.foundation.records.dto.RecordDtos.LineKey;
+import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
+import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
+import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
+import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
+import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
+import dev.mlaa.foundation.records.dto.RecordDtos.VersionItem;
+import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
+import dev.mlaa.foundation.records.mapper.RecordMapper;
+import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.common.DbScope;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.common.PermissionPort;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 기록 엔진 — 종류가 달라도 같은 틀로 쓴다: 권한 판정 → 종류 정의로 검증 → 새 버전 넣기 → 감사.
+ *
+ * <p>버전은 고치지 않는다. 고치면 새 버전을 넣는다. 화면이 본 버전이 지금 버전과 다르면 저장하지 않는다(덮어쓰지 않는다). 승인된 버전은 직접 고치지 못하고 변경
+ * 요청으로만 바뀐다. 딸린 줄(요구의 수용 기준 줄)에는 줄 ID가 있다 — 순서를 바꾸거나 표시 번호를 다시 매겨도 그대로이고, 지운 줄의 ID는 다른 줄에 다시 쓰지
+ * 않는다.
+ */
+@Service
+public class RecordService {
+
+  private static final String LINES = "aci_lines";
+  private static final int MAX_PAGE_SIZE = 100;
+  private static final Duration CLIENT_ID_SKEW = Duration.ofDays(1);
+
+  private final RecordMapper mapper;
+  private final KindRegistry kinds;
+  private final PermissionPort permissions;
+  private final AuditLog audit;
+  private final DbScope scope;
+  private final Clock clock;
+  private final JsonMapper json = JsonMapper.builder().build();
+
+  RecordService(
+      RecordMapper mapper,
+      KindRegistry kinds,
+      PermissionPort permissions,
+      AuditLog audit,
+      DbScope scope,
+      Clock clock) {
+    this.mapper = mapper;
+    this.kinds = kinds;
+    this.permissions = permissions;
+    this.audit = audit;
+    this.scope = scope;
+    this.clock = clock;
+  }
+
+  // ---------------------------------------------------------------- 쓰기
+
+  @Transactional
+  public Saved create(CurrentAccount current, UUID projectId, RecordCreate request) {
+    scope.organization(current.organizationId());
+    requireVisible(current, projectId);
+    KindDefinition definition = kinds.find(request.kind());
+    KindRule rule = definition == null ? null : mapper.kindRule(projectId, request.kind());
+    if (definition == null || rule == null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
+    }
+    permissions.require(current, rule.action(), projectId);
+    String title = title(request.title());
+    KindValidator.Validated values = KindValidator.validate(definition, request.fieldValues());
+    UUID id = newId(request.id());
+    Integer number = mapper.takeNumber(projectId, request.kind());
+    if (number == null) {
+      throw new IllegalStateException("번호 발급 줄이 없다 — " + request.kind());
+    }
+    String no = rule.prefix() + String.format("%0" + Math.max(rule.digits(), 1) + "d", number);
+    try {
+      mapper.insertRecord(id, current.organizationId(), request.kind(), projectId, no);
+    } catch (DuplicateKeyException e) {
+      // 다른 조직의 기록과 겹쳐도 같은 답이다 — 있는지 알려 주지 않는다
+      throw new MlaaException(ErrorCode.ID_UNAVAILABLE);
+    }
+    List<LineKey> keys = writeVersion(current, id, 1, title, definition, values);
+    audit.allowed(current.organizationId(), current.accountId(), rule.action(), id);
+    return new Saved(id, 1, keys);
+  }
+
+  @Transactional
+  public Saved update(CurrentAccount current, UUID recordId, RecordUpdate request) {
+    scope.organization(current.organizationId());
+    RecordRow row = visible(current, recordId, null);
+    KindDefinition definition = kinds.find(row.kind());
+    KindRule rule = mapper.kindRule(row.projectId(), row.kind());
+    if (definition == null || rule == null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
+    }
+    permissions.require(current, rule.action(), row.projectId());
+    if (row.trashedAt() != null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 고치지 못합니다");
+    }
+    // 줄 ID를 매기는 동안 같은 기록의 다른 저장이 끼어들지 못하게 기록 줄을 먼저 잠근다
+    mapper.lineSeqForUpdate(recordId);
+    RecordRow latest = visible(current, recordId, null);
+    if (latest.latestVersion() != request.baseVersion()) {
+      throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+    }
+    Integer approved = latest.approvedVersion();
+    if (approved != null && approved == latest.latestVersion()) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 바꿉니다");
+    }
+    String title = title(request.title());
+    KindValidator.Validated values = KindValidator.validate(definition, request.fieldValues());
+    int version = latest.latestVersion() + 1;
+    List<LineKey> keys = writeVersion(current, recordId, version, title, definition, values);
+    audit.allowed(current.organizationId(), current.accountId(), rule.action(), recordId);
+    return new Saved(recordId, version, keys);
+  }
+
+  private static String title(@Nullable String title) {
+    if (title == null || title.isBlank()) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "제목이 필요합니다");
+    }
+    return title.strip();
+  }
+
+  /** 화면이 정한 ID는 시각이 앞에 든 꼴(v7)이고 그 시각이 지금에서 하루 안이어야 한다 */
+  private UUID newId(@Nullable UUID requested) {
+    if (requested == null) {
+      return Ids.next();
+    }
+    long millis = requested.getMostSignificantBits() >>> 16;
+    long skew = Math.abs(clock.millis() - millis);
+    if (requested.version() != 7 || skew > CLIENT_ID_SKEW.toMillis()) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "새 기록의 ID가 맞는 꼴이 아닙니다");
+    }
+    return requested;
+  }
+
+  /** 버전 한 줄과 그 버전의 수용 기준 줄을 넣는다 — 새 줄의 짝을 돌려준다 */
+  private List<LineKey> writeVersion(
+      CurrentAccount current,
+      UUID recordId,
+      int version,
+      String title,
+      KindDefinition definition,
+      KindValidator.Validated values) {
+    mapper.insertVersion(
+        recordId,
+        version,
+        current.organizationId(),
+        title,
+        definition.defVer(),
+        current.accountId(),
+        json.writeValueAsString(values.scalars()));
+    List<Map<String, Object>> lines = values.lines().getOrDefault(LINES, List.of());
+    List<LineKey> keys = new ArrayList<>();
+    if (lines.isEmpty()) {
+      return keys;
+    }
+    Integer seq = mapper.lineSeqForUpdate(recordId);
+    if (seq == null) {
+      throw new IllegalStateException("기록 줄이 없다");
+    }
+    Set<Integer> known = new HashSet<>(mapper.lineIdsEver(recordId));
+    int next = seq;
+    List<CriterionLine> rows = new ArrayList<>();
+    for (Map<String, Object> line : lines) {
+      Object given = line.get(KindValidator.LINE_ID);
+      int lineId;
+      if (given instanceof Integer id) {
+        // 이미 있던 줄만 같은 ID로 온다 — 쓰지 않은 번호나 앞으로 매길 번호는 받지 않는다
+        if (!known.contains(id)) {
+          throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "없는 줄 ID입니다 — " + id);
+        }
+        lineId = id;
+      } else {
+        lineId = next++;
+        Object clientKey = line.get(KindValidator.CLIENT_KEY);
+        if (clientKey instanceof String key) {
+          keys.add(new LineKey(LINES, key, lineId));
+        }
+      }
+      rows.add(criterion(recordId, version, lineId, line));
+    }
+    if (next != seq) {
+      // 다음 줄 ID를 먼저 올리고 줄을 넣는다(DB가 「줄 ID < 다음 줄 ID」를 본다)
+      mapper.setLineSeq(recordId, next);
+    }
+    rows.forEach(row -> mapper.insertLine(current.organizationId(), row));
+    return keys;
+  }
+
+  private static CriterionLine criterion(
+      UUID recordId, int version, int lineId, Map<String, Object> line) {
+    Object methods = line.get("verify_methods");
+    String joined = null;
+    if (methods instanceof List<?> list && !list.isEmpty()) {
+      joined = String.join(",", list.stream().map(String::valueOf).toList());
+    }
+    return new CriterionLine(
+        recordId,
+        version,
+        lineId,
+        String.valueOf(line.get("aci.text")),
+        String.valueOf(line.get("aci.line_no")),
+        String.valueOf(line.get("aci.line_kind")),
+        String.valueOf(line.get("aci.release")),
+        String.valueOf(line.get("aci.moscow")),
+        String.valueOf(line.get("aci.cleanup")),
+        text(line.get("aci.release_reason")),
+        text(line.get("aci.moscow_reason")),
+        joined);
+  }
+
+  private static @Nullable String text(@Nullable Object value) {
+    return value == null ? null : String.valueOf(value);
+  }
+
+  // ---------------------------------------------------------------- 읽기
+
+  @Transactional(readOnly = true)
+  public RecordView get(CurrentAccount current, UUID recordId) {
+    scope.organization(current.organizationId());
+    return view(visible(current, recordId, null), true);
+  }
+
+  @Transactional(readOnly = true)
+  public RecordPage list(
+      CurrentAccount current, UUID projectId, @Nullable String kind, int page, int size) {
+    scope.organization(current.organizationId());
+    requireVisible(current, projectId);
+    int limit = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
+    int number = Math.max(1, page);
+    List<RecordView> items =
+        mapper.records(projectId, kind, limit, (number - 1) * limit).stream()
+            .map(row -> view(row, true))
+            .toList();
+    return new RecordPage(items, mapper.countRecords(projectId, kind), number, limit);
+  }
+
+  @Transactional(readOnly = true)
+  public VersionPage versions(CurrentAccount current, UUID recordId) {
+    scope.organization(current.organizationId());
+    visible(current, recordId, null);
+    List<VersionItem> items =
+        mapper.versions(recordId).stream()
+            .map(row ->
+                new VersionItem(
+                    row.version(), row.accountId(), row.at(), row.origin(), row.approved(), false))
+            .toList();
+    return new VersionPage(items, items.size(), 1, Math.max(items.size(), 1));
+  }
+
+  /** 기록이 든 프로젝트의 내용을 볼 수 없으면 없는 것으로 답한다 */
+  private RecordRow visible(CurrentAccount current, UUID recordId, @Nullable Integer version) {
+    RecordRow row = mapper.record(recordId, version);
+    if (row == null || !permissions.allowed(current, "P-VIEW-CONTENT", row.projectId())) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    return row;
+  }
+
+  /** 프로젝트가 이 조직에 없거나 내용을 볼 수 없으면 없는 것으로 답한다 */
+  private void requireVisible(CurrentAccount current, UUID projectId) {
+    if (!mapper.projectExists(projectId)
+        || !permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+  }
+
+  private RecordView view(RecordRow row, boolean withLines) {
+    Map<String, Object> values =
+        new LinkedHashMap<>(json.readValue(row.fieldValues(), new TypeReference<>() {}));
+    if (withLines) {
+      List<Map<String, Object>> lines = new ArrayList<>();
+      for (CriterionLine line : mapper.lines(row.id(), row.version())) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put(KindValidator.LINE_ID, line.lineId());
+        item.put("aci.text", line.text());
+        item.put("aci.line_no", line.lineNo());
+        item.put("aci.line_kind", line.lineKind());
+        item.put("aci.release", line.release());
+        item.put("aci.moscow", line.moscow());
+        item.put("aci.cleanup", line.cleanup());
+        if (line.releaseReason() != null) {
+          item.put("aci.release_reason", line.releaseReason());
+        }
+        if (line.moscowReason() != null) {
+          item.put("aci.moscow_reason", line.moscowReason());
+        }
+        String methods = line.verifyMethods();
+        item.put(
+            "verify_methods",
+            methods == null || methods.isBlank() ? List.of() : Arrays.asList(methods.split(",")));
+        lines.add(item);
+      }
+      values.put(LINES, lines);
+    }
+    Integer approved = row.approvedVersion();
+    String state = "초안";
+    if (approved != null) {
+      state = approved == row.latestVersion() ? "승인됨" : "승인 뒤 고침";
+    }
+    return new RecordView(
+        row.id(),
+        row.kind(),
+        row.no(),
+        row.title(),
+        row.version(),
+        approved,
+        state,
+        values,
+        row.at(),
+        row.accountId(),
+        row.lineCount());
+  }
+}

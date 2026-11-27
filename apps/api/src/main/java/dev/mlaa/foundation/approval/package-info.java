@@ -9,6 +9,8 @@
       "auth :: api",
       "permission :: api",
       "notification :: api",
-      "notification :: spi"
+      "notification :: spi",
+      "audit :: api",
+      "global :: common"
     })
 package dev.mlaa.foundation.approval;

@@ -1,0 +1,67 @@
+package dev.mlaa.foundation.records.mapper;
+
+import dev.mlaa.foundation.records.domain.CriterionLine;
+import dev.mlaa.foundation.records.domain.KindRule;
+import dev.mlaa.foundation.records.domain.RecordRow;
+import java.util.List;
+import java.util.UUID;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.jspecify.annotations.Nullable;
+
+/** 기록 · 버전 · 수용 기준 줄 */
+@Mapper
+public interface RecordMapper {
+
+  /** 이 조직에 그 프로젝트가 있는가(다른 조직의 프로젝트는 보이지 않는다) */
+  boolean projectExists(@Param("projectId") UUID projectId);
+
+  @Nullable KindRule kindRule(@Param("projectId") UUID projectId, @Param("kind") String kind);
+
+  /** 번호 하나를 받아 간다(그 종류의 다음 번호를 올린다) */
+  @Nullable Integer takeNumber(@Param("projectId") UUID projectId, @Param("kind") String kind);
+
+  /** 어느 조직의 것이든 그 ID의 기록이 있는가(수만 돌려주는 조회 — 있는지만 본다) */
+  boolean idTaken(@Param("id") UUID id);
+
+  void insertRecord(
+      @Param("id") UUID id,
+      @Param("organizationId") UUID organizationId,
+      @Param("kind") String kind,
+      @Param("projectId") UUID projectId,
+      @Param("no") String no);
+
+  /** 기록 줄을 잠그고 다음 줄 ID를 읽는다 */
+  @Nullable Integer lineSeqForUpdate(@Param("id") UUID id);
+
+  void setLineSeq(@Param("id") UUID id, @Param("lineSeq") int lineSeq);
+
+  /** 이 기록의 어느 버전에든 있었던 줄 ID */
+  List<Integer> lineIdsEver(@Param("id") UUID id);
+
+  void insertVersion(
+      @Param("id") UUID id,
+      @Param("version") int version,
+      @Param("organizationId") UUID organizationId,
+      @Param("title") String title,
+      @Param("defVer") String defVer,
+      @Param("accountId") UUID accountId,
+      @Param("fieldValues") String fieldValues);
+
+  void insertLine(@Param("organizationId") UUID organizationId, @Param("line") CriterionLine line);
+
+  /** 지금 버전(version이 없으면)이나 그 버전의 기록 한 줄 */
+  @Nullable RecordRow record(@Param("id") UUID id, @Param("version") @Nullable Integer version);
+
+  List<RecordRow> records(
+      @Param("projectId") UUID projectId,
+      @Param("kind") @Nullable String kind,
+      @Param("limit") int limit,
+      @Param("offset") int offset);
+
+  int countRecords(@Param("projectId") UUID projectId, @Param("kind") @Nullable String kind);
+
+  List<RecordRow> versions(@Param("id") UUID id);
+
+  List<CriterionLine> lines(@Param("id") UUID id, @Param("version") int version);
+}

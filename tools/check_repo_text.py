@@ -14,9 +14,21 @@ RULES = (
     (re.compile(r"\b(?:" + "|".join(TOOL_NAMES) + r")\b", re.I), "도구·모델 이름"),
 )
 
+JAVA_IDENTIFIER = r"[A-Za-z_$][A-Za-z0-9_$]*"
+JAVA_PACKAGE = JAVA_IDENTIFIER + r"(?:\." + JAVA_IDENTIFIER + r")+"
+DEPENDENCY_COORDINATE = JAVA_PACKAGE + r":[A-Za-z0-9_][A-Za-z0-9_.-]*(?::[A-Za-z0-9_][A-Za-z0-9_.+~-]*)?"
+TECHNICAL_LITERAL = re.compile(
+    r"(?P<quote>[\"'])(?:" + JAVA_PACKAGE + r"\.\.|" + DEPENDENCY_COORDINATE + r")(?P=quote)"
+)
+
 
 def violations(line):
-    return [label for pattern, label in RULES if pattern.search(line)]
+    # 코드 형태의 완전한 문자열에서 이름만 가린다. 다른 규칙은 원래 줄을 검사한다.
+    tool_text = TECHNICAL_LITERAL.sub(lambda match: " " * len(match.group()), line)
+    return [
+        label for pattern, label in RULES
+        if pattern.search(tool_text if label == "도구·모델 이름" else line)
+    ]
 
 
 def check_patch(patch):

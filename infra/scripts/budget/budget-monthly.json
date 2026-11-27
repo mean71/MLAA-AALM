@@ -1,0 +1,6 @@
+{
+  "BudgetName": "mlaa-monthly",
+  "BudgetType": "COST",
+  "TimeUnit": "MONTHLY",
+  "BudgetLimit": { "Amount": "71", "Unit": "USD" }
+}

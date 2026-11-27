@@ -17,6 +17,23 @@ export default tseslint.config(
     },
   },
   {
+    // HTTP 라이브러리 가져오기는 shared/api/client.ts만 — 다른 곳은 client가 만든 인스턴스를 받아 쓴다(시험은 예외)
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/shared/api/client.ts', 'src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: 'axios', message: 'axios는 shared/api/client.ts에서만 가져온다.' }],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { name: 'fetch', message: 'HTTP 호출은 shared/api/client.ts의 client로 한다.' },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.{js,jsx,mjs,cjs}'],
     rules: {
       'no-restricted-syntax': [

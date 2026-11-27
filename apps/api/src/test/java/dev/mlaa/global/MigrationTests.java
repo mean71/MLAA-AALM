@@ -13,6 +13,8 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.Test;
@@ -41,9 +43,33 @@ class MigrationTests {
         .load();
   }
 
+  /** 저장소의 변경 파일 — 운영과 같이 스키마 mlaa에, 변경 파일용 계정으로 넣는다(여러 번 불러도 한 번만 적용된다) */
+  private static Flyway repoFiles() {
+    return flyway("mlaa", "classpath:db/migration");
+  }
+
+  private static List<String> names(Connection connection, String sql) throws SQLException {
+    List<String> names = new ArrayList<>();
+    try (Statement statement = connection.createStatement();
+        ResultSet rows = statement.executeQuery(sql)) {
+      while (rows.next()) {
+        names.add(rows.getString(1));
+      }
+    }
+    return names;
+  }
+
+  private static long count(Connection connection, String sql) throws SQLException {
+    try (Statement statement = connection.createStatement();
+        ResultSet row = statement.executeQuery(sql)) {
+      row.next();
+      return row.getLong(1);
+    }
+  }
+
   @Test
   void 저장소의_변경_파일은_빈_DB에_끝까지_적용된다() {
-    Flyway flyway = flyway("repo_files", "classpath:db/migration");
+    Flyway flyway = repoFiles();
 
     flyway.migrate();
 
@@ -107,6 +133,79 @@ class MigrationTests {
       DbAccountCheck.verify(app);
       assertThatThrownBy(() -> DbAccountCheck.verify(owner)).hasMessageContaining("표의 주인");
       assertThatThrownBy(() -> DbAccountCheck.verify(admin)).hasMessageContaining("관리자");
+    }
+  }
+
+  @Test
+  void 스키마의_표와_함수는_모두_변경_파일용_계정이_주인이다() throws SQLException {
+    repoFiles().migrate();
+
+    try (Connection connection = DbAccounts.connect(postgres, DbAccounts.APP)) {
+      assertThat(count(connection, "select count(*) from pg_tables where schemaname = 'mlaa'"))
+          .isGreaterThan(40);
+      assertThat(
+              names(
+                  connection,
+                  "select tablename from pg_tables"
+                      + " where schemaname = 'mlaa' and tableowner <> 'mlaa_migrator'"))
+          .isEmpty();
+      assertThat(
+              names(
+                  connection,
+                  """
+                  select p.proname
+                  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'mlaa' and pg_get_userbyid(p.proowner) <> 'mlaa_migrator'
+                  """))
+          .isEmpty();
+    }
+  }
+
+  @Test
+  void 조직_칸이_있는_표는_모두_행_단위_격리가_강제된다() throws SQLException {
+    repoFiles().migrate();
+
+    try (Connection connection = DbAccounts.connect(postgres, DbAccounts.APP)) {
+      assertThat(
+              names(
+                  connection,
+                  """
+                  select c.relname
+                  from pg_class c
+                  join pg_namespace n on n.oid = c.relnamespace
+                  join pg_attribute a on a.attrelid = c.oid and a.attname = 'org_id'
+                  where n.nspname = 'mlaa' and c.relkind = 'r' and not a.attisdropped
+                    and not (c.relrowsecurity and c.relforcerowsecurity)
+                  """))
+          .isEmpty();
+    }
+  }
+
+  @Test
+  void 표_주인도_조직_맥락_없이는_한_줄도_못_본다() throws SQLException {
+    repoFiles().migrate();
+
+    try (Connection connection = DbAccounts.connect(postgres, DbAccounts.MIGRATOR)) {
+      assertThat(count(connection, "select count(*) from mlaa.organization")).isZero();
+      assertThat(count(connection, "select count(*) from mlaa.account")).isZero();
+    }
+  }
+
+  @Test
+  void 앱용_계정은_조직_맥락_없이는_한_줄도_못_보고_지우지도_못한다() throws SQLException {
+    repoFiles().migrate();
+
+    try (Connection connection = DbAccounts.connect(postgres, DbAccounts.APP);
+        Statement statement = connection.createStatement()) {
+      assertThat(count(connection, "select count(*) from mlaa.organization")).isZero();
+      assertThatThrownBy(() -> statement.execute("delete from mlaa.organization"))
+          .isInstanceOf(SQLException.class)
+          .extracting(e -> ((SQLException) e).getSQLState())
+          .isEqualTo("42501");
+      assertThatThrownBy(() -> statement.execute("create table mlaa.not_allowed (id int)"))
+          .isInstanceOf(SQLException.class)
+          .extracting(e -> ((SQLException) e).getSQLState())
+          .isEqualTo("42501");
     }
   }
 }

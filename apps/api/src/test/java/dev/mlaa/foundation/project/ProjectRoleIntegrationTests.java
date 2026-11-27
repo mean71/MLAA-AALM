@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.project;
 
+import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -105,7 +106,10 @@ class ProjectRoleIntegrationTests {
     mvc.perform(get("/api/v1/projects/" + project + "/members").cookie(member))
         .andExpect(status().isNotFound());
 
-    JsonNode before = flows.body(mvc.perform(get("/api/v1/me/permissions").cookie(member)));
+    JsonNode before =
+        flows.body(
+            mvc.perform(get("/api/v1/me/permissions").cookie(member))
+                .andExpect(responseSchema("/api/v1/me/permissions")));
     String grant =
         flows
             .body(
@@ -119,6 +123,7 @@ class ProjectRoleIntegrationTests {
     mvc.perform(get("/api/v1/projects").cookie(member)).andExpect(jsonPath("$.total").value(1));
     mvc.perform(get("/api/v1/me/permissions").param("project_id", project).cookie(member))
         .andExpect(status().isOk())
+        .andExpect(responseSchema("/api/v1/me/permissions"))
         .andExpect(jsonPath("$.scope_kind").value("프로젝트"))
         .andExpect(jsonPath("$.actions[?(@ == 'P-REQ')]").isNotEmpty())
         .andExpect(jsonPath("$.record_kind_actions.요구").value("P-REQ"))
@@ -127,6 +132,8 @@ class ProjectRoleIntegrationTests {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items[?(@.id == '" + me(member) + "')]").isNotEmpty());
 
+    mvc.perform(get("/api/v1/org/role-grants").cookie(admin))
+        .andExpect(responseSchema("/api/v1/org/role-grants"));
     mvc.perform(flows.write("/api/v1/org/role-grants/" + grant + "/revoke", "{}", admin))
         .andExpect(status().isOk());
     mvc.perform(get("/api/v1/projects").cookie(member)).andExpect(jsonPath("$.total").value(0));
@@ -135,6 +142,7 @@ class ProjectRoleIntegrationTests {
         .andExpect(status().isOk());
     assertThat(count("select count(*) from mlaa.role_grant_revocation")).isEqualTo(1);
     mvc.perform(get("/api/v1/org/role-grants").cookie(admin))
+        .andExpect(responseSchema("/api/v1/org/role-grants"))
         .andExpect(jsonPath("$.items[?(@.id == '" + grant + "')].state").value("회수됨"));
   }
 

@@ -8,6 +8,7 @@ import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Change;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Changed;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Create;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.FieldPath;
+import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Item;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Page;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Target;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.View;
@@ -196,7 +197,7 @@ public class ChangeRequestService {
     if (!permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
-    List<View> items = mapper.list(projectId).stream().map(this::view).toList();
+    List<Item> items = mapper.list(projectId).stream().map(this::item).toList();
     return new Page(items, items.size(), 1, Math.max(items.size(), 1));
   }
 
@@ -235,8 +236,19 @@ public class ChangeRequestService {
       }
       targets.add(new Target(entry.getKey(), seenVersion, changes));
     }
-    OffsetDateTime doneAt = row.rejectedAt() != null ? row.rejectedAt() : row.approvalAt();
     return new View(
+        row.status(),
+        row.accountId(),
+        row.reason(),
+        row.at(),
+        row.approvalId(),
+        row.approvalAt(),
+        doneAt(row),
+        targets);
+  }
+
+  private Item item(ChangeRequestRow row) {
+    return new Item(
         row.id(),
         row.status(),
         row.accountId(),
@@ -244,10 +256,14 @@ public class ChangeRequestService {
         row.at(),
         row.approvalId(),
         row.approvalAt(),
-        doneAt,
+        doneAt(row),
         row.rejectReason(),
         row.applyKind(),
-        targets);
+        view(row).targets());
+  }
+
+  private static @Nullable OffsetDateTime doneAt(ChangeRequestRow row) {
+    return row.rejectedAt() != null ? row.rejectedAt() : row.approvalAt();
   }
 
   // ---------------------------------------------------------------- 칸 경로와 값 얹기

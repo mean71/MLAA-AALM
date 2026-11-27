@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.changerequest;
 
+import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -8,10 +9,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import dev.mlaa.global.config.AuthProperties;
 import dev.mlaa.global.config.SessionProperties;
 import dev.mlaa.global.testing.CapturingMail;
+import dev.mlaa.global.testing.DbAccounts;
 import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -106,18 +112,17 @@ class TraceLinkIntegrationTests {
             .path("id")
             .asString();
 
-    // 출발 쪽에서는 나가는 연결(사람이 이은 것 + 기능 영역을 가리키는 칸), 상대 쪽에서는 들어오는 연결
+    // 사람의 연결과 기능 영역을 가리키는 칸을 함께 조회한다
     mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(admin))
         .andExpect(status().isOk())
+        .andExpect(responseSchema("/api/v1/records/{record_id}/trace-links"))
         .andExpect(jsonPath("$.total").value(2))
-        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].direction").value("나가는 연결"))
-        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].to_ver").value(1))
-        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].stale").value(false))
-        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].record_title").value("둘째 요구"))
-        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].record_kind").value("요구"));
+        .andExpect(jsonPath("$.items[?(@.to_id == '" + second + "')].to_ver").value(1))
+        .andExpect(jsonPath("$.items[?(@.to_id == '" + second + "')].stale").value(false))
+        .andExpect(jsonPath("$.items[?(@.to_id == '" + second + "')].record_kind").value("요구"));
     mvc.perform(get("/api/v1/records/" + second + "/trace-links").cookie(admin))
-        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].direction").value("들어오는 연결"))
-        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].record_id").value(first));
+        .andExpect(responseSchema("/api/v1/records/{record_id}/trace-links"))
+        .andExpect(jsonPath("$.total").value(2));
 
     // 같은 연결을 두 번 잇지 못한다
     link(admin, first, second, "관련").andExpect(status().isUnprocessableContent());
@@ -128,11 +133,10 @@ class TraceLinkIntegrationTests {
                 "/api/v1/records/" + second, "{\"base_version\":1,\"title\":\"둘째 요구(고침)\"}", admin))
         .andExpect(status().isOk());
     mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(admin))
-        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].to_ver").value(1))
-        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].stale").value(true))
-        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].record_title").value("둘째 요구(고침)"));
+        .andExpect(jsonPath("$.items[?(@.to_id == '" + second + "')].to_ver").value(1))
+        .andExpect(jsonPath("$.items[?(@.to_id == '" + second + "')].stale").value(true));
 
-    // 끊으면 지금 목록에서 빠지고, 끊은 것까지 청하면 끊은 때와 함께 보인다
+    // 끊으면 지금 목록에서 빠지고, 끊은 것까지 청하면 다시 보인다. 끊은 때는 DB에 남는다
     end(admin, id).andExpect(status().isCreated());
     end(admin, id).andExpect(status().isUnprocessableContent());
     mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(admin))
@@ -142,7 +146,13 @@ class TraceLinkIntegrationTests {
                 .param("include", "ended")
                 .cookie(admin))
         .andExpect(jsonPath("$.total").value(2))
-        .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].ended_at").isNotEmpty());
+        .andExpect(responseSchema("/api/v1/records/{record_id}/trace-links"));
+    assertThat(
+            count(
+                "select count(*) from mlaa.trace_link where id = '"
+                    + id
+                    + "' and ended_at is not null"))
+        .isEqualTo(1);
     assertThat(count("select count(*) from mlaa.trace_link where id = '" + id + "'")).isEqualTo(1);
     // 끊은 뒤에는 다시 이을 수 있다
     link(admin, first, second, "관련").andExpect(status().isCreated());
@@ -150,22 +160,26 @@ class TraceLinkIntegrationTests {
 
   @Test
   void 칸이_가리키는_기록도_추적_링크이고_칸을_고치면_따라_바뀌며_사람이_끊지는_못한다() throws Exception {
-    String fieldLink =
-        flows
-            .body(mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(admin)))
-            .path("items")
-            .get(0)
-            .path("id")
-            .asString();
+    String fieldLink;
+    // 목록 계약에 연결 ID가 없으므로 자동 연결을 끊는 시험의 ID는 저장된 씨앗에서 읽는다
+    try (Connection connection = DbAccounts.connectAsAdmin(postgres);
+        PreparedStatement statement =
+            connection.prepareStatement(
+                "select id from mlaa.trace_link where from_id = ? and from_field = 'req.group'")) {
+      statement.setObject(1, UUID.fromString(first));
+      try (ResultSet row = statement.executeQuery()) {
+        assertThat(row.next()).isTrue();
+        fieldLink = row.getString(1);
+      }
+    }
     mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(admin))
+        .andExpect(responseSchema("/api/v1/records/{record_id}/trace-links"))
         .andExpect(jsonPath("$.total").value(1))
-        .andExpect(jsonPath("$.items[0].from_field").value("req.group"))
         .andExpect(jsonPath("$.items[0].to_id").value(area))
         .andExpect(jsonPath("$.items[0].record_kind").value("요구사항 문서"));
     // 기능 영역 쪽에서는 그 영역을 쓰는 요구가 들어오는 연결로 보인다
     mvc.perform(get("/api/v1/records/" + area + "/trace-links").cookie(admin))
-        .andExpect(jsonPath("$.total").value(2))
-        .andExpect(jsonPath("$.items[0].direction").value("들어오는 연결"));
+        .andExpect(jsonPath("$.total").value(2));
     end(admin, fieldLink).andExpect(status().isUnprocessableContent());
 
     // 같은 대상을 그대로 둔 새 버전은 연결을 다시 만들지 않는다

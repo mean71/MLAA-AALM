@@ -63,7 +63,7 @@ export function fillPath(
 
 /** 빵부스러기의 단 이름 — 라우트 ID → 화면 이름 */
 const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
-  'PG-HOME-01': 'page.dashboard.title',
+  'PG-HOME-01': 'page.projects.title',
   'PG-ORG-01': 'page.orgUsers.title',
   'PG-PRJ-01': 'page.projectDashboard.title',
 };

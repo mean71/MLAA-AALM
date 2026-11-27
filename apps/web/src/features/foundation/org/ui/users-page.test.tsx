@@ -218,7 +218,7 @@ test('발급 — 구성원 등록 → 계정 발급(역할과 범위) → 연결
       before,
     ),
   );
-  expect(screen.queryByRole('heading', { name: '사용자 발급' })).toBeNull();
+  await waitFor(() => expect(screen.queryByRole('heading', { name: '사용자 발급' })).toBeNull());
 });
 
 test('발급하지 못하면 까닭을 양식 위에 보이고 적은 값은 그대로 둔다', async () => {

@@ -18,11 +18,10 @@ export const messages = {
   'shell.theme.toDark': '어둡게 바꾸기',
   'shell.topbar.error': '상단 바를 그리지 못했습니다',
 
-  'nav.dashboard': '대시보드',
+  'nav.dashboard': '프로젝트',
   'nav.projectDashboard': '프로젝트 대시보드',
 
   'page.login.title': '로그인',
-  'page.dashboard.title': '대시보드',
   'page.projectDashboard.title': '프로젝트 대시보드',
 
   'state.notFound.title': '찾는 화면이 없습니다',
@@ -180,6 +179,25 @@ export const messages = {
     '인증번호는 주소를 확인할 뿐입니다 — 번호만으로 로그인하거나 패스키를 되찾지 못합니다',
   'activate.passkey.title': '패스키 등록',
   'activate.passkey.submit': '패스키 등록',
+
+  'page.projects.title': '프로젝트',
+  'projects.table': '프로젝트 표',
+  'projects.col.name': '프로젝트 이름',
+  'projects.empty':
+    '볼 수 있는 프로젝트가 없습니다 — 프로젝트를 등록하거나 프로젝트의 역할을 받으면 여기에 보입니다',
+  'project.create.title': '프로젝트 만들기',
+  'project.create.name': '프로젝트 이름',
+  'project.create.name.hint': '메뉴와 문서 머리에 보이는 이름입니다',
+  'project.create.name.required': '프로젝트 이름을 적어 주세요',
+  'project.create.name.rejected':
+    '이 이름으로는 만들 수 없습니다 — 같은 이름의 프로젝트가 있는지 확인해 주세요',
+  'project.create.who':
+    '새 프로젝트는 만든 사람과 역할을 따로 받은 사람만 봅니다. 다른 구성원에게 보이게 하려면 조직 관리에서 그 프로젝트의 역할을 줍니다',
+  'project.create.submit': '만들기',
+  'project.create.busy': '만드는 중',
+  'project.create.failed':
+    '프로젝트를 만들지 못했습니다. 적은 값은 그대로 두었으니 다시 시도해 주세요',
+  'project.create.forbidden': '프로젝트를 만들 권한이 없습니다',
 
   'session.ended.title': '로그인이 끝났습니다',
   'session.ended.message': '다시 로그인하면 이 화면으로 돌아옵니다',

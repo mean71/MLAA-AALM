@@ -18,6 +18,8 @@ export interface EnvContext {
   expires?: string;
   sizing: string;
   githubRepo: string;
+  /** 계정에 이미 GitHub OIDC 신원이 있으면 그 ARN(새로 만들지도 지우지도 않는다). 없으면 undefined — 이 환경이 만든다 */
+  githubOidcProviderArn?: string;
   cloudfrontPrefixListId: string;
   db: {
     engineMajor: string;
@@ -59,7 +61,7 @@ export function loadEnvContext(app: cdk.App, opts: LoadOptions = {}): EnvContext
   };
 
   const account = accounts[envName] as string | null;
-  if (!account) errors.push(`account-map.json의 ${envName} 계정 ID가 비어 있다 — 계정을 만든 뒤 한 번 적는다`);
+  if (!account) errors.push(`account-map.json의 ${envName} 계정 ID가 비어 있다 — 담당이 쓰는 계정의 ID를 신원 조회로 확인해 한 번 적는다`);
 
   if (raw['mk1:env'] !== envName) errors.push(`env 파일의 mk1:env(${raw['mk1:env']})가 요청한 환경(${envName})과 다르다`);
 
@@ -75,6 +77,7 @@ export function loadEnvContext(app: cdk.App, opts: LoadOptions = {}): EnvContext
     expires: raw['mk1:expires'] ?? undefined,
     sizing: need<string>('mk1:sizing'),
     githubRepo: need<string>('mk1:githubRepo'),
+    githubOidcProviderArn: raw['mk1:githubOidcProviderArn'] ? String(raw['mk1:githubOidcProviderArn']) : undefined,
     cloudfrontPrefixListId: need<string>('mk1:cloudfrontPrefixListId'),
     db: {
       engineMajor: need<string>('mk1:db.engineMajor'),
@@ -91,6 +94,9 @@ export function loadEnvContext(app: cdk.App, opts: LoadOptions = {}): EnvContext
 
   // 환경 사이 어긋남 — 공통 규칙
   if (ctx.sizing !== 'demo-min') errors.push(`mk1:sizing은 지금 demo-min뿐이다(받은 값: ${ctx.sizing})`);
+  if (ctx.githubOidcProviderArn && !/^arn:aws:iam::\d{12}:oidc-provider\/token\.actions\.githubusercontent\.com$/.test(ctx.githubOidcProviderArn)) {
+    errors.push('mk1:githubOidcProviderArn은 token.actions.githubusercontent.com 신원의 ARN이어야 한다');
+  }
   if (ctx.ssmPrefix !== `/mlaa/${envName}`) errors.push(`mk1:ssmPrefix는 /mlaa/${envName}여야 한다(받은 값: ${ctx.ssmPrefix})`);
   if (ctx.zone && ctx.domain && !ctx.zone.endsWith(`.${ctx.domain}`)) errors.push(`zone(${ctx.zone})이 domain(${ctx.domain}) 아래가 아니다`);
   if (ctx.host && ctx.zone && ctx.host !== ctx.zone) errors.push(`host(${ctx.host})와 zone(${ctx.zone})이 다르다 — 지금은 같은 이름만 지원`);
@@ -114,7 +120,7 @@ export function loadEnvContext(app: cdk.App, opts: LoadOptions = {}): EnvContext
   const synthOnly = opts.synthOnly ?? process.env.MK1_SYNTH_ONLY === '1';
   if (!synthOnly) {
     const caller = opts.callerAccount ?? process.env.CDK_DEFAULT_ACCOUNT;
-    if (!caller) errors.push('자격이 가리키는 계정을 알 수 없다 — aws sso login 뒤에 다시 실행(합성만 할 때는 MK1_SYNTH_ONLY=1)');
+    if (!caller) errors.push('자격이 가리키는 계정을 알 수 없다 — 담당이 로그인(aws login)한 프로필로 다시 실행(합성만 할 때는 MK1_SYNTH_ONLY=1)');
     else if (account && caller !== account) errors.push(`자격의 계정(${caller})이 ${envName} 계정(account-map)과 다르다 — 올리지 않는다`);
   }
 

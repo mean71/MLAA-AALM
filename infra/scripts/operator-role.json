@@ -1,6 +1,6 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
-  "Description": "mk1 test operator role - a narrow role for running the demo infrastructure (replaces the administrator role for day-to-day commands)",
+  "Description": "mk1 test operator role - a narrow role for running the demo environment inside a shared account (only demo-labelled resources can be changed)",
   "Parameters": {
     "EnvName": {
       "Type": "String",
@@ -10,6 +10,16 @@
       ],
       "Description": "Environment name. Only test."
     },
+    "ProjectTag": {
+      "Type": "String",
+      "Default": "mlaa",
+      "Description": "Value of the mk1:project tag that marks demo resources"
+    },
+    "OperatorUserName": {
+      "Type": "String",
+      "MinLength": 1,
+      "Description": "IAM user name that may assume this role (no default - read from sts get-caller-identity at approval time)"
+    },
     "SsmPrefix": {
       "Type": "String",
       "Default": "/mlaa/test",
@@ -17,8 +27,8 @@
     },
     "CdkQualifier": {
       "Type": "String",
-      "Default": "hnb659fds",
-      "Description": "CDK bootstrap qualifier"
+      "Default": "mk1test",
+      "Description": "CDK bootstrap qualifier dedicated to the demo (never the account default)"
     },
     "ExpiresAfter": {
       "Type": "String",
@@ -33,8 +43,32 @@
         "RoleName": {
           "Fn::Sub": "mk1-${EnvName}-operator"
         },
-        "Description": "Narrow operator role for the demo environment - no organization, billing, user, domain or secret access",
+        "Description": "Narrow operator role for the demo environment - demo-labelled resources only, no organization, billing, user, domain or secret access",
         "MaxSessionDuration": 14400,
+        "Tags": [
+          {
+            "Key": "mk1:env",
+            "Value": {
+              "Ref": "EnvName"
+            }
+          },
+          {
+            "Key": "mk1:project",
+            "Value": {
+              "Ref": "ProjectTag"
+            }
+          },
+          {
+            "Key": "mk1:managed-by",
+            "Value": "cloudformation"
+          },
+          {
+            "Key": "mk1:expires",
+            "Value": {
+              "Ref": "ExpiresAfter"
+            }
+          }
+        ],
         "AssumeRolePolicyDocument": {
           "Version": "2012-10-17",
           "Statement": [
@@ -42,16 +76,11 @@
               "Effect": "Allow",
               "Principal": {
                 "AWS": {
-                  "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:root"
+                  "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:user/${OperatorUserName}"
                 }
               },
               "Action": "sts:AssumeRole",
               "Condition": {
-                "ArnLike": {
-                  "aws:PrincipalArn": {
-                    "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_*"
-                  }
-                },
                 "DateLessThan": {
                   "aws:CurrentTime": {
                     "Ref": "ExpiresAfter"
@@ -84,7 +113,7 @@
                   }
                 },
                 {
-                  "Sid": "ReadOnlyChecks",
+                  "Sid": "ReadListsAccountWide",
                   "Effect": "Allow",
                   "Resource": "*",
                   "Action": [
@@ -100,29 +129,75 @@
                     "cloudwatch:DescribeAlarms",
                     "cloudwatch:GetMetricData",
                     "logs:DescribeLogGroups",
-                    "logs:DescribeLogStreams",
-                    "logs:GetLogEvents",
-                    "logs:FilterLogEvents",
                     "tag:GetResources",
-                    "ecr:DescribeRepositories",
-                    "ecr:DescribeImages",
                     "route53:ListHostedZones",
+                    "route53:ListHostedZonesByName",
                     "route53:GetHostedZone",
                     "route53:ListResourceRecordSets",
                     "iam:ListOpenIDConnectProviders",
                     "cloudfront:GetDistribution",
                     "cloudfront:ListDistributions",
-                    "cloudformation:DescribeStacks",
-                    "cloudformation:DescribeStackEvents",
-                    "cloudformation:DescribeStackResources",
-                    "cloudformation:ListStackResources",
-                    "cloudformation:GetTemplate",
                     "cloudformation:ListStacks",
                     "ssm:DescribeParameters",
                     "ssm:ListCommandInvocations",
                     "ssm:GetCommandInvocation",
                     "ssm:DescribeInstanceInformation"
                   ]
+                },
+                {
+                  "Sid": "ReadScopedByName",
+                  "Effect": "Allow",
+                  "Action": [
+                    "cloudformation:DescribeStacks",
+                    "cloudformation:DescribeStackEvents",
+                    "cloudformation:DescribeStackResources",
+                    "cloudformation:ListStackResources",
+                    "cloudformation:GetTemplate"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:cloudformation:*:${AWS::AccountId}:stack/mk1-${EnvName}-*/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:cloudformation:*:${AWS::AccountId}:stack/${CdkQualifier}-*/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ReadOwnRolesByName",
+                  "Effect": "Allow",
+                  "Action": "iam:GetRole",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/mk1-${EnvName}-*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ReadOwnLogs",
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:DescribeLogStreams",
+                    "logs:GetLogEvents",
+                    "logs:FilterLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:logs:*:${AWS::AccountId}:log-group:/mlaa/${EnvName}/*:*"
+                  }
+                },
+                {
+                  "Sid": "ReadOwnRegistry",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecr:DescribeRepositories",
+                    "ecr:DescribeImages"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ecr:*:${AWS::AccountId}:repository/mk1-${EnvName}-*"
+                  }
                 },
                 {
                   "Sid": "ReadConfigValues",
@@ -168,6 +243,9 @@
                     "StringEquals": {
                       "ssm:resourceTag/mk1:env": {
                         "Ref": "EnvName"
+                      },
+                      "ssm:resourceTag/mk1:project": {
+                        "Ref": "ProjectTag"
                       }
                     }
                   }
@@ -197,6 +275,16 @@
                   "Action": "cloudfront:CreateInvalidation",
                   "Resource": {
                     "Fn::Sub": "arn:aws:cloudfront::${AWS::AccountId}:distribution/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/mk1:env": {
+                        "Ref": "EnvName"
+                      },
+                      "aws:ResourceTag/mk1:project": {
+                        "Ref": "ProjectTag"
+                      }
+                    }
                   }
                 },
                 {
@@ -245,6 +333,7 @@
                     "billing:*",
                     "aws-portal:*",
                     "budgets:*",
+                    "ce:*",
                     "route53domains:*",
                     "sso:*",
                     "sso-directory:*",

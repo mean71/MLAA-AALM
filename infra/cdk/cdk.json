@@ -1,8 +1,10 @@
 {
   "app": "npx ts-node --prefer-ts-exts bin/mlaa-infra.ts",
+  "toolkitStackName": "mk1-test-toolkit",
   "watch": { "include": ["**"], "exclude": ["node_modules", "cdk.out", "test"] },
   "context": {
     "@aws-cdk/core:newStyleStackSynthesis": true,
+    "@aws-cdk/core:bootstrapQualifier": "mk1test",
     "@aws-cdk/core:defaultCrossStackReferences": "strong"
   }
 }

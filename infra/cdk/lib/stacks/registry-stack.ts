@@ -18,7 +18,7 @@ export class RegistryStack extends cdk.Stack {
     const destroy = ctx.env === 'test' ? cdk.RemovalPolicy.DESTROY : cdk.RemovalPolicy.RETAIN;
 
     this.repo = new ecr.Repository(this, 'Api', {
-      repositoryName: 'mlaa-api',
+      repositoryName: `mk1-${ctx.env}-api`, // 한 계정을 함께 쓰므로 이름 앞머리를 시연 것으로 둔다
       imageTagMutability: ecr.TagMutability.IMMUTABLE,
       imageScanOnPush: true,
       removalPolicy: destroy,
@@ -35,11 +35,14 @@ export class RegistryStack extends cdk.Stack {
       lifecycleRules: [{ expiration: cdk.Duration.days(30) }],
     });
 
-    // 계정마다 하나뿐인 자원이다. 이미 있으면 이 줄을 빼고 ARN을 직접 받는다 [확인 필요 — 새 계정은 없음]
-    const provider = new iam.OpenIdConnectProvider(this, 'GitHubOidc', {
-      url: 'https://token.actions.githubusercontent.com',
-      clientIds: ['sts.amazonaws.com'],
-    });
+    // 계정마다 하나뿐인 자원이다. 쓰던 계정에 이미 있으면 ARN을 환경 파일(mk1:githubOidcProviderArn)에 적어 가져다 쓴다 —
+    // 가져온 신원은 이 스택이 만들지 않았으므로 내릴 때도 지우지 않는다(다른 용도가 쓸 수 있음).
+    const provider = ctx.githubOidcProviderArn
+      ? iam.OpenIdConnectProvider.fromOpenIdConnectProviderArn(this, 'GitHubOidc', ctx.githubOidcProviderArn)
+      : new iam.OpenIdConnectProvider(this, 'GitHubOidc', {
+          url: 'https://token.actions.githubusercontent.com',
+          clientIds: ['sts.amazonaws.com'],
+        });
 
     this.publishRole = new iam.Role(this, 'PublishRole', {
       roleName: `mk1-${ctx.env}-publish`,

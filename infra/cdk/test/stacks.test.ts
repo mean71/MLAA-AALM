@@ -5,7 +5,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as cdk from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
-import { EnvContext, loadEnvContext } from '../lib/context';
+import { EnvContext, loadEnvContext, stackName } from '../lib/context';
+import { RegistryStack } from '../lib/stacks/registry-stack';
 import { applyTags } from '../lib/tags';
 import { NetworkStack } from '../lib/stacks/network-stack';
 import { DatabaseStack } from '../lib/stacks/database-stack';
@@ -91,6 +92,51 @@ describe('태그', () => {
     Template.fromStack(stack).hasResourceProperties('AWS::Route53::HostedZone', {
       HostedZoneTags: Match.arrayWith([{ Key: 'mk1:env', Value: 'test' }, { Key: 'mk1:expires', Value: '2026-12-20T00:00:00+09:00' }]),
     });
+  });
+});
+
+describe('한 계정 공유 — 이름과 가져오기', () => {
+  test('시연 이름표(프로젝트 · 환경)가 달린다', () => {
+    const app = new cdk.App();
+    const stack = new DnsStack(app, 'dns', { ctx: testCtx, env, crossRegionReferences: true });
+    applyTags(app, testCtx);
+    const t = Template.fromStack(stack);
+    for (const tag of [{ Key: 'mk1:project', Value: 'mlaa' }, { Key: 'mk1:env', Value: 'test' }]) {
+      t.hasResourceProperties('AWS::Route53::HostedZone', { HostedZoneTags: Match.arrayWith([tag]) });
+    }
+  });
+
+  test('올라가는 스택 이름은 모두 stackName()에서 나와 mk1-test- 로 시작한다(손으로 쓴 이름 없음)', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'bin', 'mlaa-infra.ts'), 'utf-8');
+    const calls = src.match(/new \w+Stack\(app, [^,]+,/g) ?? [];
+    expect(calls.length).toBe(10);
+    for (const c of calls) expect(c).toContain('stackName(ctx,');
+    expect(stackName(testCtx, 'dns')).toBe('mk1-test-dns');
+  });
+
+  test('이미지 저장소 이름은 시연 앞머리를 가진다', () => {
+    const app = new cdk.App();
+    const t = Template.fromStack(new RegistryStack(app, 'reg', { ctx: testCtx, env }));
+    t.hasResourceProperties('AWS::ECR::Repository', { RepositoryName: 'mk1-test-api' });
+  });
+
+  test('GitHub 신원: 환경 파일에 ARN이 없으면 만들고, 있으면 만들지 않고 가져다 쓴다', () => {
+    const made = Template.fromStack(new RegistryStack(new cdk.App(), 'reg', { ctx: testCtx, env }));
+    expect(Object.keys(made.findResources('AWS::IAM::OIDCProvider')).length + Object.keys(made.findResources('Custom::AWSCDKOpenIdConnectProvider')).length).toBe(1);
+    const arn = `arn:aws:iam::${ACCOUNT}:oidc-provider/token.actions.githubusercontent.com`;
+    const reused = Template.fromStack(new RegistryStack(new cdk.App(), 'reg', { ctx: { ...testCtx, githubOidcProviderArn: arn }, env }));
+    expect(Object.keys(reused.findResources('AWS::IAM::OIDCProvider')).length + Object.keys(reused.findResources('Custom::AWSCDKOpenIdConnectProvider')).length).toBe(0);
+    expect(JSON.stringify(reused.toJSON())).toContain(arn);
+  });
+
+  test('test 자원은 지워도 되는 모양이다 — DB 삭제 보호 없음 · 자동 백업도 같이 삭제 · 저장소 · 버킷 비우고 삭제', () => {
+    const app = new cdk.App();
+    const net = new NetworkStack(app, 'net', { ctx: testCtx, env });
+    const db = Template.fromStack(new DatabaseStack(app, 'db', { ctx: testCtx, env, network: net }));
+    db.hasResource('AWS::RDS::DBInstance', { DeletionPolicy: 'Delete', Properties: { DeletionProtection: false, DeleteAutomatedBackups: true } });
+    const reg = Template.fromStack(new RegistryStack(new cdk.App(), 'reg', { ctx: testCtx, env }));
+    reg.hasResource('AWS::S3::Bucket', { DeletionPolicy: 'Delete' });
+    reg.hasResource('AWS::ECR::Repository', { DeletionPolicy: 'Delete' });
   });
 });
 

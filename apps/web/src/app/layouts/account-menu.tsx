@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useLogout, type Me } from '../../features/foundation/auth';
 import type { MessageKey } from '../../shared/i18n/t';
 import { t } from '../../shared/i18n/t';
@@ -94,6 +94,15 @@ export function AccountMenu({ me }: { me: Me | null }) {
               </>
             )}
           </div>
+          {me?.kind === '소유자' ? (
+            <Link
+              to="/org/users"
+              onClick={() => setOpen(false)}
+              className="rounded-row px-2 py-1 text-lg text-text-default hover:bg-state-hover"
+            >
+              {t('account.toOrg')}
+            </Link>
+          ) : null}
           {failed ? (
             <p role="alert" className="text-md text-tone-danger-fg">
               {t('account.logout.failed')}

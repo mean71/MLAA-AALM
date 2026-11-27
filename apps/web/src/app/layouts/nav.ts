@@ -29,7 +29,12 @@ export interface NavTree {
 /** 프로젝트를 열지 않은 화면의 메뉴 */
 export const APP_NAV: NavTree = {
   top: { id: 'PG-HOME-01', label: 'nav.dashboard', icon: 'dashboard', to: '/' },
-  groups: [],
+  groups: [
+    {
+      label: 'nav.group.org',
+      items: [{ id: 'PG-ORG-01', label: 'nav.orgUsers', icon: 'users', to: '/org/users' }],
+    },
+  ],
   bottom: null,
 };
 
@@ -59,6 +64,7 @@ export function fillPath(
 /** 빵부스러기의 단 이름 — 라우트 ID → 화면 이름 */
 const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-HOME-01': 'page.dashboard.title',
+  'PG-ORG-01': 'page.orgUsers.title',
   'PG-PRJ-01': 'page.projectDashboard.title',
 };
 

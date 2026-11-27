@@ -193,6 +193,12 @@ class ChangeRequestIntegrationTests {
         .andExpect(jsonPath("$.field_values['req.order']").value(7))
         .andExpect(jsonPath("$.field_values['req.class']").value("기능"))
         .andExpect(jsonPath("$.approved_version").value(2));
+    mvc.perform(get("/api/v1/records/" + record + "/versions").cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].ver").value(2))
+        .andExpect(jsonPath("$.items[0].approved").value(true))
+        .andExpect(jsonPath("$.items[0].proposal_id").value(request))
+        .andExpect(jsonPath("$.items[1].approved").value(true));
     mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
         .andExpect(jsonPath("$.status").value("반영됨"))
         .andExpect(jsonPath("$.apply_kind").value("승인본 변경"))

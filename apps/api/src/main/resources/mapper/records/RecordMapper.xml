@@ -52,6 +52,12 @@
     select exists (select 1 from mlaa.project where id = #{projectId})
   </select>
 
+  <select id="refExists" resultType="boolean">
+    select exists (
+      select 1 from mlaa.record
+      where id = #{id} and project_id = #{projectId} and kind = #{kind} and trashed_at is null)
+  </select>
+
   <select id="kindRule" resultMap="rule">
     select prefix, digits, action, approvable from mlaa.record_kind_rule
     where project_id = #{projectId} and kind = #{kind}

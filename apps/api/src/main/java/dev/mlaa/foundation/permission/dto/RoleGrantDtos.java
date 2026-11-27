@@ -20,18 +20,32 @@ public final class RoleGrantDtos {
    * @param id 역할
    * @param name 이름
    * @param version 지금 버전
-   * @param scope 이 역할이 통하는 범위(조직 · 프로젝트 · 서비스)
    * @param roleClass 갈래
+   * @param productRole 제품 기본 역할인가(조직이 고치지 못한다)
+   * @param scope 이 역할이 통하는 범위 — 허용 행위의 범위가 하나일 때만(섞이면 비우고 actions를 본다)
    * @param grantable 내가 줄 수 있는 역할인가
+   * @param actions 허용 행위
+   * @param grantableActions 이 역할을 가진 계정이 남에게 줄 수 있는 행위
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record RoleItem(
       UUID id,
-      @JsonProperty("access_role_version_name") String name,
-      @JsonProperty("role_grantable_action_ver") int version,
-      @Nullable String scope,
+      String name,
+      int version,
       @JsonProperty("role_class") String roleClass,
-      boolean grantable) {}
+      @JsonProperty("product_role") boolean productRole,
+      @Nullable String scope,
+      boolean grantable,
+      List<RoleAction> actions,
+      @JsonProperty("grantable_actions") List<String> grantableActions) {}
+
+  /**
+   * 역할의 허용 행위 하나.
+   *
+   * @param actionId 행위
+   * @param scope 그 행위가 통하는 범위
+   */
+  public record RoleAction(@JsonProperty("action_id") String actionId, String scope) {}
 
   /**
    * 역할 목록.

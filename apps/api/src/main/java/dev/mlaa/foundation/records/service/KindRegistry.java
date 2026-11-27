@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class KindRegistry {
 
-  private static final Set<String> TYPES = Set.of("text", "integer", "code", "code-list");
+  private static final Set<String> TYPES = Set.of("text", "integer", "code", "code-list", "id");
 
   private final Map<String, KindDefinition> kinds = new LinkedHashMap<>();
 

@@ -41,6 +41,7 @@ class ChangeRequestIntegrationTests {
   private Cookie admin;
   private ClientPlatform adminDevice;
   private String project;
+  private String area;
   private String record;
 
   @BeforeEach
@@ -60,6 +61,7 @@ class ChangeRequestIntegrationTests {
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
+    area = flows.functionArea(admin, project);
     record =
         flows
             .body(
@@ -71,12 +73,12 @@ class ChangeRequestIntegrationTests {
             .asString();
   }
 
-  private static String requirement(String title) {
+  private String requirement(String title) {
     return """
-    {"kind":"요구","title":"%s","field_values":{"req.class":"기능","req.status":"후보","req.group":"로그인",
+    {"kind":"요구","title":"%s","field_values":{"req.class":"기능","req.status":"후보","req.group":"%s",
      "req.order":1}}
     """
-        .formatted(title);
+        .formatted(title, area);
   }
 
   private long count(String sql) throws Exception {

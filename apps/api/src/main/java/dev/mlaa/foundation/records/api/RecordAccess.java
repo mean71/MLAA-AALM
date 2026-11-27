@@ -42,7 +42,7 @@ public interface RecordAccess {
   @Nullable Snapshot find(UUID recordId, @Nullable Integer version);
 
   /** 그 종류의 정의로 값을 검증한다 — 맞지 않으면 422로 실패 */
-  void validate(String kind, @Nullable String title, Map<String, Object> values);
+  void validate(UUID projectId, String kind, @Nullable String title, Map<String, Object> values);
 
   /** 변경 요청이 만든 새 버전을 넣는다 — 새 버전 번호를 돌려준다. 그 사이 버전이 올랐으면 409 */
   int writeFromChangeRequest(

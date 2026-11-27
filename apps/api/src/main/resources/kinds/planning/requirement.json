@@ -23,9 +23,9 @@
   },
   {
    "key": "req.group",
-   "type": "text",
+   "type": "id",
    "required": true,
-   "max": 500
+   "ref_kind": "요구사항 문서"
   },
   {
    "key": "req.order",

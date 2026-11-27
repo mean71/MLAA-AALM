@@ -7,8 +7,10 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,6 +23,9 @@ final class KindValidator {
 
   static final String LINE_ID = "line_id";
   static final String CLIENT_KEY = "client_line_key";
+  private static final Pattern UUID_FORM =
+      Pattern.compile(
+          "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
   /**
    * 검증한 값.
@@ -134,6 +139,12 @@ final class KindValidator {
         throw invalid(at + ": 정수여야 합니다");
       }
       return value;
+    }
+    if (type.equals("id")) {
+      if (!(value instanceof String id) || !UUID_FORM.matcher(id).matches()) {
+        throw invalid(at + ": 기록의 ID여야 합니다");
+      }
+      return id.toLowerCase(Locale.ROOT);
     }
     if (type.equals("code")) {
       if (!(value instanceof String code) || !codes.contains(code)) {

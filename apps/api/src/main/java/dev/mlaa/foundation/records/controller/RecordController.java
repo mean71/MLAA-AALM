@@ -63,9 +63,10 @@ class RecordController {
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("projectId") UUID projectId,
       @RequestParam(name = "kind", required = false) @Nullable String kind,
+      @RequestParam(name = "include", required = false) @Nullable String include,
       @RequestParam(name = "page", defaultValue = "1") int page,
       @RequestParam(name = "size", defaultValue = "50") int size) {
-    return records.list(current, projectId, kind, page, size);
+    return records.list(current, projectId, kind, "lines".equals(include), page, size);
   }
 
   /** 요구 목록 — 요구와 수용 기준 줄 수(계약: get_projects_project_id_requirements) */
@@ -75,7 +76,7 @@ class RecordController {
       @PathVariable("projectId") UUID projectId,
       @RequestParam(name = "page", defaultValue = "1") int page,
       @RequestParam(name = "size", defaultValue = "50") int size) {
-    return records.list(current, projectId, "요구", page, size);
+    return records.list(current, projectId, "요구", false, page, size);
   }
 
   /** 기록 상세(계약: get_records_record_id) */

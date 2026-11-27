@@ -3,6 +3,7 @@ package dev.mlaa.foundation.permission.mapper;
 import dev.mlaa.foundation.permission.domain.GrantTarget;
 import dev.mlaa.foundation.permission.domain.RoleRow;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos;
+import dev.mlaa.global.common.PermissionPort.GrantBasis;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -13,10 +14,10 @@ import org.jspecify.annotations.Nullable;
 @Mapper
 public interface RoleGrantMapper {
 
-  /** 보이는 역할 전부(제품 기본 역할 + 이 조직의 역할) — 주는 계정의 위임 상한 밖인 행위 수와 함께 */
-  List<RoleRow> roles(@Param("grantorId") UUID grantorId);
+  /** 보이는 역할 전부(제품 기본 역할 + 이 조직의 역할) */
+  List<RoleRow> roles();
 
-  @Nullable RoleRow role(@Param("roleId") UUID roleId, @Param("grantorId") UUID grantorId);
+  @Nullable RoleRow role(@Param("roleId") UUID roleId);
 
   /** 받는 계정의 종류(없으면 null — 다른 조직의 계정은 보이지 않는다) */
   @Nullable String accountKind(@Param("accountId") UUID accountId);
@@ -25,7 +26,15 @@ public interface RoleGrantMapper {
 
   /** 이 계정의 끊지 않은 할당 가운데 그 범위에서 역할 할당 행위를 허용하는 것 하나 */
   @Nullable UUID grantingBasis(
-      @Param("accountId") UUID accountId, @Param("projectId") @Nullable UUID projectId);
+      @Param("accountId") UUID accountId,
+      @Param("projectId") @Nullable UUID projectId,
+      @Param("actionId") String actionId);
+
+  @Nullable GrantBasis delegationBasis(
+      @Param("accountId") UUID accountId,
+      @Param("roleId") UUID roleId,
+      @Param("scopeKind") String scopeKind,
+      @Param("projectId") @Nullable UUID projectId);
 
   void insert(
       @Param("id") UUID id,
@@ -37,7 +46,8 @@ public interface RoleGrantMapper {
       @Param("scopeKind") String scopeKind,
       @Param("projectId") @Nullable UUID projectId,
       @Param("grantorId") UUID grantorId,
-      @Param("basisGrantId") UUID basisGrantId);
+      @Param("basisGrantId") UUID basisGrantId,
+      @Param("basisVersion") int basisVersion);
 
   List<GrantTarget> grants();
 

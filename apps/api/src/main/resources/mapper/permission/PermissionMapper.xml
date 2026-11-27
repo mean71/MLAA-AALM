@@ -6,7 +6,11 @@
     select exists (
       select 1
       from mlaa.v_effective_grant g
-      join mlaa.role_allowed_action ra on ra.role_id = g.role_id and ra.ver = g.role_ver
+      join mlaa.access_role r on r.id = g.role_id and r.archived_at is null
+      join mlaa.role_allowed_action ra on ra.role_id = r.id and ra.ver = r.cur_ver
+      join mlaa.account a on a.id = g.subject_id and a.retired_at is null
+      join mlaa.account_link l on l.acc_id = a.id and l.unlinked_at is null
+      join mlaa.member m on m.id = l.mem_id and m.left_at is null and m.held_at is null
       where g.subject_id = #{accountId} and ra.action_id = #{actionId}
         <if test="projectId != null">
           and exists (select 1 from mlaa.project p where p.id = #{projectId})

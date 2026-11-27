@@ -26,8 +26,8 @@ public interface OrgAccountMapper {
       @Param("organizationId") UUID organizationId,
       @Param("issuerId") UUID issuerId);
 
-  /** 역할의 지금 모습과, 주는 계정의 위임 상한 밖인 행위 수 */
-  @Nullable RoleRef role(@Param("roleId") UUID roleId, @Param("grantorId") UUID grantorId);
+  /** 역할의 지금 모습. 위임 판정은 공통 권한 판정 면을 쓴다. */
+  @Nullable RoleRef role(@Param("roleId") UUID roleId);
 
   boolean projectExists(@Param("projectId") UUID projectId);
 
@@ -40,7 +40,9 @@ public interface OrgAccountMapper {
       @Param("roleClass") String roleClass,
       @Param("scopeKind") String scopeKind,
       @Param("projectId") @Nullable UUID projectId,
-      @Param("grantorId") UUID grantorId);
+      @Param("grantorId") UUID grantorId,
+      @Param("basisGrantId") UUID basisGrantId,
+      @Param("basisVersion") int basisVersion);
 
   /** 계정 한 줄을 잠그고 읽는다 */
   @Nullable OrgAccountRow accountForUpdate(@Param("accountId") UUID accountId);

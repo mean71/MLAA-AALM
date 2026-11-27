@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.mlaa.global.config.DbAccountCheck;
+import dev.mlaa.global.testing.DbAccounts;
+import dev.mlaa.global.testing.LocalContainers;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -30,7 +32,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * 파일(db/fixture)로 확인한다 — 적용한 파일은 고치지 않고 다음 번호로 고친다는 규칙의 근거다.
  */
 @Testcontainers
-class MigrationTests {
+class MigrationDbPolicyTests {
 
   @Container static PostgreSQLContainer postgres = LocalContainers.newPostgres();
 

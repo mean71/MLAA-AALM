@@ -1,4 +1,4 @@
-package dev.mlaa.global;
+package dev.mlaa.global.testing;
 
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -32,7 +32,7 @@ public class LocalContainers {
   }
 
   /** DB 역할 셋을 먼저 만든 빈 PostgreSQL. 역할은 변경 파일이 아니라 DB를 세울 때 한 번 만든다. */
-  static PostgreSQLContainer newPostgres() {
+  public static PostgreSQLContainer newPostgres() {
     return new PostgreSQLContainer("postgres:18.6")
         .withCopyFileToContainer(
             MountableFile.forClasspathResource("db/bootstrap/roles.sql"),

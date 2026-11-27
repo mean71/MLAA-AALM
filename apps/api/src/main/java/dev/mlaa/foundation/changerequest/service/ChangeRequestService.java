@@ -100,7 +100,7 @@ public class ChangeRequestService {
       }
       // 새 버전이 될 값을 미리 검증한다 — 반영할 때 실패할 제안은 받지 않는다
       Applied applied = apply(snapshot, changes(target));
-      records.validate(snapshot.kind(), applied.title(), applied.values());
+      records.validate(projectId, snapshot.kind(), applied.title(), applied.values());
       mapper.insertTarget(id, current.organizationId(), target.targetId(), target.seenVersion());
       Set<String> fields = new HashSet<>();
       for (Change change : target.changes()) {

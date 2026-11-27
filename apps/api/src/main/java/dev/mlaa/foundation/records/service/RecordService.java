@@ -90,6 +90,7 @@ public class RecordService implements RecordAccess {
     permissions.require(current, rule.action(), projectId);
     String title = title(request.title());
     KindValidator.Validated values = KindValidator.validate(definition, request.fieldValues());
+    requireRefs(projectId, definition, values);
     UUID id = newId(request.id());
     Integer number = mapper.takeNumber(projectId, request.kind());
     if (number == null) {
@@ -130,12 +131,31 @@ public class RecordService implements RecordAccess {
     if (approved != null && approved == latest.latestVersion()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 바꿉니다");
     }
-    String title = title(request.title());
-    KindValidator.Validated values = KindValidator.validate(definition, request.fieldValues());
+    // 보낸 칸만 바꾼다 — 제목이나 값 묶음을 안 보내면 그대로 두고, 보낸 값 묶음은 통째로 바꾼다
+    String title = title(request.title() == null ? latest.title() : request.title());
+    Map<String, Object> given =
+        request.fieldValues() == null ? view(latest, true).fieldValues() : request.fieldValues();
+    KindValidator.Validated values = KindValidator.validate(definition, given);
+    requireRefs(latest.projectId(), definition, values);
     int version = latest.latestVersion() + 1;
     List<LineKey> keys = writeVersion(current, recordId, version, title, definition, values, null);
     audit.allowed(current.organizationId(), current.accountId(), rule.action(), recordId);
     return new Saved(recordId, version, keys);
+  }
+
+  /** 다른 기록을 가리키는 칸은 같은 프로젝트의, 정해진 종류의, 휴지통에 없는 기록이어야 한다 */
+  private void requireRefs(
+      UUID projectId, KindDefinition definition, KindValidator.Validated values) {
+    for (KindDefinition.Field field : definition.fields()) {
+      String refKind = field.refKind();
+      Object value = values.scalars().get(field.key());
+      if (refKind != null
+          && value instanceof String id
+          && !mapper.refExists(projectId, UUID.fromString(id), refKind)) {
+        throw new MlaaException(
+            ErrorCode.VALUE_CHECK_FAILED, field.key() + ": 이 프로젝트의 " + refKind + " 기록이어야 합니다");
+      }
+    }
   }
 
   private static String title(@Nullable String title) {
@@ -265,13 +285,15 @@ public class RecordService implements RecordAccess {
   }
 
   @Override
-  public void validate(String kind, @Nullable String title, Map<String, Object> values) {
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void validate(
+      UUID projectId, String kind, @Nullable String title, Map<String, Object> values) {
     KindDefinition definition = kinds.find(kind);
     if (definition == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "쓰지 않는 기록 종류입니다");
     }
     title(title);
-    KindValidator.validate(definition, values);
+    requireRefs(projectId, definition, KindValidator.validate(definition, values));
   }
 
   @Override
@@ -293,14 +315,9 @@ public class RecordService implements RecordAccess {
       throw new MlaaException(ErrorCode.VERSION_CONFLICT);
     }
     int version = latest.latestVersion() + 1;
-    writeVersion(
-        current,
-        recordId,
-        version,
-        title(title),
-        definition,
-        KindValidator.validate(definition, values),
-        changeRequestId);
+    KindValidator.Validated validated = KindValidator.validate(definition, values);
+    requireRefs(latest.projectId(), definition, validated);
+    writeVersion(current, recordId, version, title(title), definition, validated, changeRequestId);
     return version;
   }
 
@@ -314,14 +331,19 @@ public class RecordService implements RecordAccess {
 
   @Transactional(readOnly = true)
   public RecordPage list(
-      CurrentAccount current, UUID projectId, @Nullable String kind, int page, int size) {
+      CurrentAccount current,
+      UUID projectId,
+      @Nullable String kind,
+      boolean withLines,
+      int page,
+      int size) {
     scope.organization(current.organizationId());
     requireVisible(current, projectId);
     int limit = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
     int number = Math.max(1, page);
     List<RecordView> items =
         mapper.records(projectId, kind, limit, (number - 1) * limit).stream()
-            .map(row -> view(row, true))
+            .map(row -> view(row, withLines))
             .toList();
     return new RecordPage(items, mapper.countRecords(projectId, kind), number, limit);
   }
@@ -387,7 +409,7 @@ public class RecordService implements RecordAccess {
     Integer approved = row.approvedVersion();
     String state = "초안";
     if (approved != null) {
-      state = approved == row.latestVersion() ? "승인됨" : "승인 뒤 고침";
+      state = approved == row.latestVersion() ? "승인" : "승인 뒤 고침";
     }
     return new RecordView(
         row.id(),
@@ -400,6 +422,20 @@ public class RecordService implements RecordAccess {
         values,
         row.at(),
         row.accountId(),
-        row.lineCount());
+        lineCounts(row));
+  }
+
+  /** 딸린 줄의 수 — 그 종류에 줄 배열이 있을 때만 싣는다 */
+  private Map<String, Integer> lineCounts(RecordRow row) {
+    KindDefinition definition = kinds.find(row.kind());
+    Map<String, Integer> counts = new LinkedHashMap<>();
+    if (definition != null && definition.lineArrays() != null) {
+      for (KindDefinition.LineArray array : definition.lineArrays()) {
+        if (array.name().equals(LINES)) {
+          counts.put(LINES, row.lineCount());
+        }
+      }
+    }
+    return counts;
   }
 }

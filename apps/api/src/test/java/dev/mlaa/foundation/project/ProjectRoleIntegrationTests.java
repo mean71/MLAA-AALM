@@ -90,13 +90,13 @@ class ProjectRoleIntegrationTests {
     assertThat(
             count(
                 "select count(*) from mlaa.record_kind_rule where project_id = '" + project + "'"))
-        .isEqualTo(1);
+        .isEqualTo(2);
     assertThat(
             count(
                 "select count(*) from mlaa.record_number_counter where project_id = '"
                     + project
                     + "'"))
-        .isEqualTo(1);
+        .isEqualTo(2);
     mvc.perform(get("/api/v1/projects").cookie(admin))
         .andExpect(jsonPath("$.items.length()").value(1))
         .andExpect(jsonPath("$.items[0].name").value("첫 프로젝트"));
@@ -221,7 +221,22 @@ class ProjectRoleIntegrationTests {
             jsonPath("$.items[?(@.id == '" + Seeds.OWNER_ROLE + "')].grantable").value(false))
         .andExpect(
             jsonPath("$.items[?(@.id == '" + Seeds.PROJECT_MEMBER_ROLE + "')].scope").value("프로젝트"))
+        .andExpect(jsonPath("$.items[?(@.id == '" + Seeds.ORG_ADMIN_ROLE + "')].scope").value("조직"))
         .andExpect(
-            jsonPath("$.items[?(@.id == '" + Seeds.ORG_ADMIN_ROLE + "')].scope").value("조직"));
+            jsonPath("$.items[?(@.id == '" + Seeds.ORG_ADMIN_ROLE + "')].name").value("조직 관리자"))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + Seeds.ORG_ADMIN_ROLE + "')].product_role").value(true))
+        .andExpect(jsonPath("$.items[?(@.id == '" + Seeds.ORG_ADMIN_ROLE + "')].version").value(1))
+        .andExpect(
+            jsonPath(
+                    "$.items[?(@.id == '"
+                        + Seeds.PROJECT_MEMBER_ROLE
+                        + "')].actions[?(@.action_id == 'P-REQ')].scope")
+                .value("프로젝트"))
+        .andExpect(
+            jsonPath(
+                    "$.items[?(@.id == '" + Seeds.ORG_ADMIN_ROLE + "')].grantable_actions.length()")
+                .value(7))
+        .andExpect(jsonPath("$.items[0].access_role_version_name").doesNotExist());
   }
 }

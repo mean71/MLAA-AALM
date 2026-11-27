@@ -41,6 +41,7 @@ class ApprovalIntegrationTests {
   private Cookie admin;
   private ClientPlatform adminDevice;
   private String project;
+  private String area;
   private String record;
 
   @BeforeEach
@@ -60,6 +61,7 @@ class ApprovalIntegrationTests {
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
+    area = flows.functionArea(admin, project);
     record =
         flows
             .body(
@@ -71,12 +73,12 @@ class ApprovalIntegrationTests {
             .asString();
   }
 
-  private static String requirement(String title) {
+  private String requirement(String title) {
     return """
-    {"kind":"요구","title":"%s","field_values":{"req.class":"기능","req.status":"후보","req.group":"로그인",
+    {"kind":"요구","title":"%s","field_values":{"req.class":"기능","req.status":"후보","req.group":"%s",
      "req.order":1}}
     """
-        .formatted(title);
+        .formatted(title, area);
   }
 
   private long count(String sql) throws Exception {
@@ -121,7 +123,7 @@ class ApprovalIntegrationTests {
         .andExpect(jsonPath("$.self_approval").value(true));
 
     mvc.perform(get("/api/v1/records/" + record).cookie(admin))
-        .andExpect(jsonPath("$.state").value("승인됨"))
+        .andExpect(jsonPath("$.state").value("승인"))
         .andExpect(jsonPath("$.approved_version").value(1));
     mvc.perform(get("/api/v1/records/" + record + "/versions").cookie(admin))
         .andExpect(jsonPath("$.items[0].approved").value(true));

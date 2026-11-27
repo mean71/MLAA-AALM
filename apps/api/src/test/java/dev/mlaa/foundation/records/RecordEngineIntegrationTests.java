@@ -45,6 +45,7 @@ class RecordEngineIntegrationTests {
   private Cookie owner;
   private Cookie admin;
   private String project;
+  private String area;
 
   @BeforeEach
   void seed() throws Exception {
@@ -62,6 +63,7 @@ class RecordEngineIntegrationTests {
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
+    area = flows.functionArea(admin, project);
   }
 
   private long count(String sql) throws Exception {
@@ -76,20 +78,20 @@ class RecordEngineIntegrationTests {
     return LINE.formatted("\"line_id\":" + lineId + ",", text, lineNo);
   }
 
-  private static String body(String title, String lines) {
+  private String body(String title, String lines) {
     return """
-    {"kind":"요구","title":"%s","field_values":{"req.class":"기능","req.status":"후보","req.group":"로그인",
+    {"kind":"요구","title":"%s","field_values":{"req.class":"기능","req.status":"후보","req.group":"%s",
      "req.order":1,"aci_lines":[%s]}}
     """
-        .formatted(title, lines);
+        .formatted(title, area, lines);
   }
 
-  private static String update(int baseVersion, String title, String lines) {
+  private String update(int baseVersion, String title, String lines) {
     return """
-    {"base_version":%d,"title":"%s","field_values":{"req.class":"기능","req.status":"후보","req.group":"로그인",
+    {"base_version":%d,"title":"%s","field_values":{"req.class":"기능","req.status":"후보","req.group":"%s",
      "req.order":1,"aci_lines":[%s]}}
     """
-        .formatted(baseVersion, title, lines);
+        .formatted(baseVersion, title, area, lines);
   }
 
   private String records() {
@@ -134,7 +136,8 @@ class RecordEngineIntegrationTests {
         .andExpect(jsonPath("$.field_values.aci_lines[0].verify_methods[0]").value("시험"));
     mvc.perform(get("/api/v1/projects/" + project + "/requirements").cookie(admin))
         .andExpect(jsonPath("$.total").value(1))
-        .andExpect(jsonPath("$.items[0].aci_line_count").value(2));
+        .andExpect(jsonPath("$.items[0].line_counts.aci_lines").value(2))
+        .andExpect(jsonPath("$.items[0].field_values.aci_lines").doesNotExist());
     // 값 묶음에는 줄이 들어가지 않는다(줄은 줄 표에), 쓰기마다 감사 한 줄
     assertThat(
             count(
@@ -231,7 +234,9 @@ class RecordEngineIntegrationTests {
     String[] bad = {
       ok.replace("\"req.class\":\"기능\"", "\"req.class\":\"아무거나\""),
       ok.replace("\"req.order\":1", "\"req.order\":\"하나\""),
-      ok.replace("\"req.group\":\"로그인\",", ""),
+      ok.replace("\"req.group\":\"" + area + "\",", ""),
+      ok.replace(area, "로그인"),
+      ok.replace(area, "00000000-0000-7000-8000-00000000abcd"),
       ok.replace("\"req.order\":1", "\"req.order\":1,\"req.unknown\":\"x\""),
       ok.replace("\"title\":\"제목\",", ""),
       body("제목", newLine("a", "첫 줄", "4-1") + "," + newLine("b", "겹친 번호", "4-1")),
@@ -244,7 +249,7 @@ class RecordEngineIntegrationTests {
       mvc.perform(flows.write(records(), body, admin)).andExpect(status().isUnprocessableContent());
     }
 
-    assertThat(count("select count(*) from mlaa.record")).isZero();
+    assertThat(count("select count(*) from mlaa.record where kind = '요구'")).isZero();
     // 번호도 쓰이지 않았다 — 다음 요구가 첫 번호를 받는다
     mvc.perform(flows.write(records(), ok, admin)).andExpect(status().isCreated());
     assertThat(count("select count(*) from mlaa.record where no = 'REQ-0001'")).isEqualTo(1);
@@ -270,7 +275,7 @@ class RecordEngineIntegrationTests {
                 admin))
         .andExpect(status().isUnprocessableContent());
 
-    assertThat(count("select count(*) from mlaa.record")).isEqualTo(1);
+    assertThat(count("select count(*) from mlaa.record where kind = '요구'")).isEqualTo(1);
   }
 
   @Test
@@ -288,6 +293,68 @@ class RecordEngineIntegrationTests {
           .andExpect(status().isNotFound());
     }
 
-    assertThat(count("select count(*) from mlaa.record_version")).isEqualTo(1);
+    // 기능 영역 한 건과 요구 한 건 — 남의 쓰기는 하나도 들어가지 않았다
+    assertThat(count("select count(*) from mlaa.record_version")).isEqualTo(2);
+  }
+
+  @Test
+  void 목록은_청할_때만_줄을_싣고_고치기는_보낸_칸만_바꾼다() throws Exception {
+    String id =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(records(), body("패스키로 로그인", newLine("a", "첫 줄", "4-1")), admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+
+    mvc.perform(get(records()).param("kind", "요구").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].line_counts.aci_lines").value(1))
+        .andExpect(jsonPath("$.items[0].field_values.aci_lines").doesNotExist());
+    mvc.perform(get(records()).param("kind", "요구").param("include", "lines").cookie(admin))
+        .andExpect(jsonPath("$.items[0].field_values.aci_lines.length()").value(1));
+    // 기능 영역은 기록 종류 하나다 — 줄 배열이 없는 종류는 줄 수를 싣지 않는다
+    mvc.perform(get(records()).param("kind", "요구사항 문서").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(area))
+        .andExpect(jsonPath("$.items[0].no").value("RG-0001"))
+        .andExpect(jsonPath("$.items[0].line_counts.aci_lines").doesNotExist());
+
+    // 제목만 보내면 값 묶음과 줄은 그대로, 값 묶음만 보내면 제목은 그대로
+    mvc.perform(
+            flows.put("/api/v1/records/" + id, "{\"base_version\":1,\"title\":\"제목만 고침\"}", admin))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/records/" + id).cookie(admin))
+        .andExpect(jsonPath("$.version").value(2))
+        .andExpect(jsonPath("$.title").value("제목만 고침"))
+        .andExpect(jsonPath("$.field_values['req.order']").value(1))
+        .andExpect(jsonPath("$.field_values.aci_lines[0].line_id").value(1));
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + id,
+                """
+                {"base_version":2,"field_values":{"req.class":"비기능","req.status":"후보","req.group":"%s",
+                 "req.order":3}}
+                """
+                    .formatted(area),
+                admin))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/records/" + id).cookie(admin))
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.title").value("제목만 고침"))
+        .andExpect(jsonPath("$.field_values['req.class']").value("비기능"))
+        .andExpect(jsonPath("$.field_values.aci_lines.length()").value(0));
+    // 요구는 기능 영역이 아닌 기록을 묶음으로 가리키지 못한다
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + id,
+                """
+                {"base_version":3,"field_values":{"req.class":"기능","req.status":"후보","req.group":"%s",
+                 "req.order":3}}
+                """
+                    .formatted(id),
+                admin))
+        .andExpect(status().isUnprocessableContent());
   }
 }

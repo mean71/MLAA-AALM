@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { getProjectsProjectIdRecordsOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
+import { areaQueryKey, listAreas } from '../model/areas';
 import type { FieldValuesReq } from '../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
@@ -41,30 +41,30 @@ function Label({ htmlFor, children }: { htmlFor?: string; children: string }) {
 export function RequirementEditor({
   projectId,
   editing,
+  initialAreaId = '',
   propose = false,
   onClose,
   onSaved,
 }: {
   projectId: string;
   editing: EditingRequirement | null;
+  initialAreaId?: string;
   /** 승인된 요구일 때 — 직접 고치지 않고 바뀌는 칸을 변경 요청으로 올린다 */
   propose?: boolean;
   onClose: () => void;
   onSaved: (recordId: string) => void;
 }) {
-  const areas = useQuery(
-    getProjectsProjectIdRecordsOptions({
-      path: { project_id: projectId },
-      query: { kind: '요구사항 문서' },
-    }),
-  );
+  const areas = useQuery({
+    queryKey: areaQueryKey(projectId),
+    queryFn: () => listAreas(projectId),
+  });
   const before = editing?.fieldValues ?? {};
   const form = useForm<RequirementDraft & { reason: string }>({
     mode: 'onBlur',
     defaultValues: {
       title: editing?.title ?? '',
       kind: before['req.class'] ?? '기능',
-      areaId: before['req.group'] ?? '',
+      areaId: before['req.group'] ?? initialAreaId,
       status: before['req.status'] ?? '후보',
       solution: before['req.solution'] ?? '',
       memo: before['req.memo'] ?? '',
@@ -183,12 +183,18 @@ export function RequirementEditor({
             })}
           >
             <option value="">{t('req.field.area.pick')}</option>
-            {(areas.data?.items ?? []).map((area) => (
+            {(areas.data ?? []).map((area) => (
               <option key={area.id} value={area.id}>
                 {area.title ?? area.no}
               </option>
             ))}
           </select>
+          {areas.isError ? (
+            <p role="alert" className="text-tone-danger-fg">
+              {t('area.loadFailed')}{' '}
+              <Button onClick={() => void areas.refetch()}>{t('common.retry')}</Button>
+            </p>
+          ) : null}
           {errors.areaId ? (
             <p role="alert" className="flex items-center gap-1 text-md text-tone-danger-fg">
               <Icon name="alert" size="sm" />

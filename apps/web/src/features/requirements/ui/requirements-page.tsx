@@ -18,10 +18,13 @@ import {
   readFieldValues,
   type RequirementRow,
 } from '../model/requirements';
+import { areaQueryKey, listAreas } from '../model/areas';
+import { AreaEditor } from './area-editor';
 import { RequirementEditor } from './requirement-editor';
 
 const PAGE_SIZE = 25;
 const PANEL = 'new-requirement';
+const AREA_PANEL = 'new-area';
 
 function columns(projectId: string): ReadonlyArray<Column<RequirementRow>> {
   return [
@@ -83,7 +86,14 @@ export function RequirementsPage({
       query: { kind: '요구', page, size: PAGE_SIZE },
     }),
   );
+  const areas = useQuery({
+    queryKey: areaQueryKey(projectId),
+    queryFn: () => listAreas(projectId),
+  });
+  const [selectedArea, setSelectedArea] = useState('');
+  const [areaSaved, setAreaSaved] = useState(false);
   const editing = search.get('panel') === PANEL;
+  const addingArea = search.get('panel') === AREA_PANEL;
 
   const setPanel = (open: boolean) => {
     const next = new URLSearchParams(search);
@@ -148,7 +158,54 @@ export function RequirementsPage({
           </>
         }
       />
+      {areaSaved ? (
+        <p role="status" className="mb-3 text-tone-success-fg">
+          {t('area.saved')}
+        </p>
+      ) : null}
       <div className="flex flex-col items-start gap-4 desktop:flex-row">
+        <section
+          aria-label={t('area.toc')}
+          className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-3 desktop:w-48"
+        >
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <h2 className="font-semibold text-text-strong">{t('req.field.area')}</h2>
+            <Button
+              disabled={blocked}
+              aria-describedby={blocked ? 'req-new-why' : undefined}
+              onClick={() => {
+                setAreaSaved(false);
+                const next = new URLSearchParams(search);
+                next.set('panel', AREA_PANEL);
+                setSearch(next);
+              }}
+            >
+              {t('area.add')}
+            </Button>
+          </div>
+          {areas.isError ? (
+            <ErrorState
+              error={areas.error}
+              onRetry={() => void areas.refetch()}
+              retrying={areas.isFetching}
+            />
+          ) : null}
+          {areas.data ? (
+            areas.data.length ? (
+              <ul className="flex flex-col gap-1">
+                {areas.data.map((area) => (
+                  <li key={area.id} className="break-words text-md text-text-default">
+                    {area.title ?? area.no}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-md text-text-muted">{t('area.empty')}</p>
+            )
+          ) : !areas.isError ? (
+            <p role="status">{t('common.loading')}</p>
+          ) : null}
+        </section>
         <div className="w-full min-w-0 flex-1">
           <DataTable
             label={t('req.table')}
@@ -163,10 +220,23 @@ export function RequirementsPage({
             }
           />
         </div>
+        {addingArea && !blocked ? (
+          <AreaEditor
+            projectId={projectId}
+            onClose={() => setPanel(false)}
+            onSaved={(id) => {
+              setSelectedArea(id);
+              setAreaSaved(true);
+              setPanel(false);
+              void queryClient.invalidateQueries({ queryKey: areaQueryKey(projectId) });
+            }}
+          />
+        ) : null}
         {editing && !blocked ? (
           <RequirementEditor
             projectId={projectId}
             editing={null}
+            initialAreaId={selectedArea}
             onClose={() => setPanel(false)}
             onSaved={(recordId) => {
               void queryClient.invalidateQueries({

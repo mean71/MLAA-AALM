@@ -1,1 +1,4 @@
 export { DashboardPage } from './ui/dashboard-page';
+
+export { AuditPage } from './ui/audit-page';
+export { RecordHistoryPanel } from './ui/record-history-panel';

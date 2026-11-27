@@ -21,8 +21,10 @@ import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.MailPort;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.common.PermissionPort;
+import dev.mlaa.global.common.PublicLinks;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -31,6 +33,8 @@ import java.util.Locale;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 조직의 구성원과 업무 계정 — 사람(구성원)과 로그인 주체(계정)는 따로 등록하고 연결로 잇는다.
@@ -52,6 +56,8 @@ public class OrgAccountService {
   private final CodeHasher hasher;
   private final DbScope scope;
   private final Clock clock;
+  private final MailPort mail;
+  private final PublicLinks links;
 
   OrgAccountService(
       OrgAccountMapper mapper,
@@ -59,13 +65,17 @@ public class OrgAccountService {
       AuditLog audit,
       CodeHasher hasher,
       DbScope scope,
-      Clock clock) {
+      Clock clock,
+      MailPort mail,
+      PublicLinks links) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;
     this.hasher = hasher;
     this.scope = scope;
     this.clock = clock;
+    this.mail = mail;
+    this.links = links;
   }
 
   @Transactional
@@ -142,7 +152,8 @@ public class OrgAccountService {
     if (account.linkId() != null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 사람이 연결된 계정입니다");
     }
-    if (mapper.memberEmail(request.memberId()) == null) {
+    String memberEmail = mapper.memberEmail(request.memberId());
+    if (memberEmail == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "구성원을 찾을 수 없습니다");
     }
     UUID linkId = Ids.next();
@@ -164,6 +175,25 @@ public class OrgAccountService {
         request.memberId(),
         expiresAt);
     audit.allowed(current.organizationId(), current.accountId(), "P-ACCOUNT-LINK", accountId);
+    if (Boolean.TRUE.equals(request.sendLinkMail())) {
+      // 연결이 실제로 저장된 뒤에만 보낸다 — 되돌려진 연결의 링크가 나가지 않게
+      MailPort.Message message =
+          new MailPort.Message(
+              memberEmail,
+              "MLAA 첫 접속 안내",
+              "아래 링크에서 첫 접속을 마쳐 주세요(이메일 인증 → 패스키 등록). "
+                  + links.activation(code)
+                  + " 이 링크는 한 번만 쓸 수 있고 "
+                  + ACTIVATION_CODE_LIFETIME.toDays()
+                  + "일 뒤에는 쓸 수 없습니다.");
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              mail.send(message);
+            }
+          });
+    }
     return new Linked(linkId, codeId, code, expiresAt);
   }
 

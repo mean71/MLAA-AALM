@@ -54,6 +54,7 @@ public class SecurityConfig {
                     "/api/v1/auth/email-codes",
                     "/api/v1/auth/email-codes/verify",
                     "/api/v1/auth/signup",
+                    "/api/v1/auth/activation/check",
                     "/api/v1/auth/passkeys/options",
                     "/api/v1/auth/passkeys",
                     "/api/v1/auth/sessions/options",

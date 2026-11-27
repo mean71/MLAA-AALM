@@ -141,6 +141,83 @@ class OrgAccountIntegrationTests {
   }
 
   @Test
+  void 첫_접속_화면은_활성화_코드로_열릴_계정을_확인하고_링크_메일은_청할_때만_나간다() throws Exception {
+    Cookie owner = flows.ownerSession("owner4@example.test", "넷째 조직");
+    JsonNode issued = issueLinked(owner, "invited@example.test");
+    String code = issued.path("activation_code").asString();
+    // 메일을 청하지 않은 연결은 메일을 내지 않는다
+    assertThat(outbox.messages().stream().filter(m -> m.body().contains("/activate#"))).isEmpty();
+
+    mvc.perform(
+            flows.write("/api/v1/auth/activation/check", "{\"activation_code\":\"" + code + "\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true))
+        .andExpect(jsonPath("$.account_kind").value("작업"))
+        .andExpect(jsonPath("$.account_display").value("김업무 · 작업"))
+        .andExpect(jsonPath("$.email_verified").value(false));
+    mvc.perform(
+            flows.write("/api/v1/auth/activation/check", "{\"activation_code\":\"no-such-code\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(jsonPath("$.account_display").doesNotExist());
+
+    flows.verifyEmailForActivation(code);
+    mvc.perform(
+            flows.write("/api/v1/auth/activation/check", "{\"activation_code\":\"" + code + "\"}"))
+        .andExpect(jsonPath("$.email_verified").value(true));
+    flows.registerPasskey(code);
+    // 쓴 코드는 더 열리지 않는다
+    mvc.perform(
+            flows.write("/api/v1/auth/activation/check", "{\"activation_code\":\"" + code + "\"}"))
+        .andExpect(jsonPath("$.valid").value(false));
+
+    // 링크 메일을 청하면 그 구성원의 주소로, 화면의 첫 접속 주소와 코드가 든 메일이 나간다
+    String member =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/org/members",
+                            "{\"name\":\"박링크\",\"email\":\"link@example.test\"}",
+                            owner))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String account =
+        flows
+            .body(
+                mvc.perform(flows.write("/api/v1/org/accounts", memberRoleGrant(), owner))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    outbox.clear();
+    String mailed =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/org/accounts/" + account + "/link",
+                            "{\"member_id\":\"" + member + "\",\"send_link_mail\":true}",
+                            owner))
+                    .andExpect(status().isCreated()))
+            .path("activation_code")
+            .asString();
+    assertThat(outbox.messages()).hasSize(1);
+    assertThat(outbox.messages().get(0).to()).isEqualTo("link@example.test");
+    assertThat(outbox.messages().get(0).body())
+        .contains(auth.allowedOrigins().get(0) + "/activate#" + mailed);
+    // 거부된 연결(이미 연결된 계정)은 메일을 내지 않는다
+    outbox.clear();
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/accounts/" + account + "/link",
+                "{\"member_id\":\"" + member + "\",\"send_link_mail\":true}",
+                owner))
+        .andExpect(status().isUnprocessableContent());
+    assertThat(outbox.messages()).isEmpty();
+  }
+
+  @Test
   void 권한이_없는_계정의_쓰기는_403이고_거부가_감사에_남는다() throws Exception {
     Cookie owner = flows.ownerSession("owner2@example.test", "둘째 조직");
     JsonNode issued = issueLinked(owner, "viewer@example.test");

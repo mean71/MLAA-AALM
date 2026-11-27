@@ -51,7 +51,12 @@ public class RoleGrantService {
         mapper.roles(current.accountId()).stream()
             .map(role ->
                 new RoleItem(
-                    role.id(), role.name(), role.version(), role.roleClass(), grantable(role)))
+                    role.id(),
+                    role.name(),
+                    role.version(),
+                    role.scope(),
+                    role.roleClass(),
+                    grantable(role)))
             .toList();
     return new RolePage(items, items.size(), 1, Math.max(items.size(), 1));
   }

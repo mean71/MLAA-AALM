@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { getProjectsProjectIdRequirementAreasOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
+import { getProjectsProjectIdRecordsOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
 import type { FieldValuesReq } from '../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
@@ -9,8 +9,8 @@ import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
 import { TextField } from '../../../shared/ui/base/field';
 import { Icon } from '../../../shared/ui/icon/icon';
+import { diffFields, proposeChange } from '../../change';
 import {
-  COMMON_AREA,
   createRequirement,
   saveRequirementVersion,
   toFieldValues,
@@ -41,19 +41,25 @@ function Label({ htmlFor, children }: { htmlFor?: string; children: string }) {
 export function RequirementEditor({
   projectId,
   editing,
+  propose = false,
   onClose,
   onSaved,
 }: {
   projectId: string;
   editing: EditingRequirement | null;
+  /** 승인된 요구일 때 — 직접 고치지 않고 바뀌는 칸을 변경 요청으로 올린다 */
+  propose?: boolean;
   onClose: () => void;
   onSaved: (recordId: string) => void;
 }) {
   const areas = useQuery(
-    getProjectsProjectIdRequirementAreasOptions({ path: { project_id: projectId } }),
+    getProjectsProjectIdRecordsOptions({
+      path: { project_id: projectId },
+      query: { kind: '요구사항 문서' },
+    }),
   );
   const before = editing?.fieldValues ?? {};
-  const form = useForm<RequirementDraft>({
+  const form = useForm<RequirementDraft & { reason: string }>({
     mode: 'onBlur',
     defaultValues: {
       title: editing?.title ?? '',
@@ -62,6 +68,7 @@ export function RequirementEditor({
       status: before['req.status'] ?? '후보',
       solution: before['req.solution'] ?? '',
       memo: before['req.memo'] ?? '',
+      reason: '',
     },
   });
   const { register, formState } = form;
@@ -71,12 +78,29 @@ export function RequirementEditor({
   const requestKey = useRef<string | null>(null);
   const ids = { kind: useId(), area: useId(), status: useId(), solution: useId() };
 
-  const onSave = form.handleSubmit(async (draft) => {
+  const onSave = form.handleSubmit(async ({ reason, ...draft }) => {
     setBusy(true);
     setFailure(null);
     requestKey.current ??= crypto.randomUUID();
     try {
-      if (editing) {
+      if (editing && propose) {
+        const changes = diffFields(
+          { title: editing.title, ...before },
+          { title: draft.title.trim(), ...toFieldValues(draft, before) },
+        );
+        if (changes.length === 0) {
+          setFailure(t('req.propose.nothing'));
+          return;
+        }
+        onSaved(
+          await proposeChange(
+            projectId,
+            { target_id: editing.id, seen_ver: editing.version, changes },
+            reason,
+            requestKey.current,
+          ),
+        );
+      } else if (editing) {
         await saveRequirementVersion(
           editing.id,
           editing.version,
@@ -97,8 +121,8 @@ export function RequirementEditor({
         shape === 'stale-version'
           ? t('req.edit.stale')
           : shape === 'action-blocked'
-            ? t('req.edit.forbidden')
-            : t('req.edit.failed'),
+            ? t(propose ? 'req.propose.forbidden' : 'req.edit.forbidden')
+            : t(propose ? 'req.propose.failed' : 'req.edit.failed'),
       );
     } finally {
       setBusy(false);
@@ -107,12 +131,16 @@ export function RequirementEditor({
 
   return (
     <aside
-      aria-label={t(editing ? 'req.edit.title.edit' : 'req.edit.title.new')}
+      aria-label={t(
+        propose ? 'req.propose.title' : editing ? 'req.edit.title.edit' : 'req.edit.title.new',
+      )}
       className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4 desktop:w-84"
     >
       <form noValidate onSubmit={(event) => void onSave(event)} className="flex flex-col gap-3">
         <h2 className="text-xl font-bold text-text-strong">
-          {t(editing ? 'req.edit.title.edit' : 'req.edit.title.new')}
+          {t(
+            propose ? 'req.propose.title' : editing ? 'req.edit.title.edit' : 'req.edit.title.new',
+          )}
         </h2>
         <p className="font-mono text-md text-text-subtle">
           {editing ? editing.no : t('req.edit.no.pending')}
@@ -155,10 +183,6 @@ export function RequirementEditor({
             })}
           >
             <option value="">{t('req.field.area.pick')}</option>
-            {/* 기능 영역을 나누지 않았으면(또는 목록을 읽지 못하면) 요구는 「공통」에 든다 */}
-            {(areas.data?.items ?? []).length === 0 ? (
-              <option value={COMMON_AREA}>{COMMON_AREA}</option>
-            ) : null}
             {(areas.data?.items ?? []).map((area) => (
               <option key={area.id} value={area.id}>
                 {area.title ?? area.no}
@@ -199,10 +223,18 @@ export function RequirementEditor({
           />
         </div>
         <TextField label={t('req.field.memo')} optional autoComplete="off" {...register('memo')} />
+        {propose ? (
+          <TextField
+            label={t('req.propose.reason')}
+            optional
+            autoComplete="off"
+            {...register('reason')}
+          />
+        ) : null}
         <div className="mt-2 flex justify-end gap-2">
           <Button onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" variant="primary" busy={busy} busyLabel={t('req.edit.busy')}>
-            {t('req.edit.save')}
+            {t(propose ? 'req.propose.submit' : 'req.edit.save')}
           </Button>
         </div>
       </form>

@@ -25,6 +25,11 @@ export default [
       route('requirements/:requirementId', 'pages/requirements/pg-req-03.route.tsx', {
         id: 'PG-REQ-03',
       }),
+      route('documents/requirements', 'pages/documents/pg-req-12.route.tsx', { id: 'PG-REQ-12' }),
+      route('changes', 'pages/change/pg-chg-01.route.tsx', { id: 'PG-CHG-01' }),
+      route('changes/:changeRequestId', 'pages/change/pg-chg-02.route.tsx', {
+        id: 'PG-CHG-02',
+      }),
     ]),
   ]),
   // 없음 · 권한 없음 — 맞는 화면이 없는 모든 주소

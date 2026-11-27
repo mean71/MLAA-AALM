@@ -3,15 +3,15 @@ import {
   activateMember,
   addVirtualAuthenticator,
   collectFailures,
+  grantOrgRole,
   issueMember,
   shot,
   signupOwnerAndLogin,
 } from './helpers';
 
-// 진짜 서버로 도는 셋째 줄 — (업무 계정) 프로젝트 만들기 → 요구 만들기 → 수용 기준 줄 → 고치기 · 버전 이력 → 승인.
-// 프로젝트 만들기와 승인은 업무 계정으로만 된다. 프로젝트를 만들려면 조직 관리자 역할이 있어야 한다(구성원 역할로는 거부된다).
-// **대신 답하는 것 하나**: 활성화 코드 확인(첫 접속 화면의 첫 조회)은 서버에 아직 없어 시험이 그 한 요청만 대신 답한다.
-// 인증번호 · 패스키 등록 · 로그인 · 프로젝트 · 요구 · 승인은 모두 진짜 서버다.
+// 진짜 서버로 도는 셋째 줄 — 발급 → 역할 주기 → (받은 사람) 활성화 · 로그인 → 프로젝트 만들기 →
+// 요구 만들기 → 수용 기준 줄 → 고치기 · 버전 이력 → 승인. 시험이 대신 답하는 요청은 없다.
+// 프로젝트 만들기와 승인은 업무 계정으로만 되고, 프로젝트를 만들려면 조직 관리자 역할이 있어야 한다.
 
 const ROLE = process.env.MLAA_E2E_MEMBER_ROLE ?? '조직 관리자';
 
@@ -23,13 +23,16 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, page);
   await signupOwnerAndLogin(page, tag);
-  const issued = await issueMember(page, tag, ROLE);
+  // 구성원 역할로 발급한 뒤, 사용자 상세에서 조직 관리자 역할을 더 준다
+  const issued = await issueMember(page, tag, '구성원');
+  await grantOrgRole(page, issued.memberName, ROLE);
+  await shot(page, '진짜-14-역할-주기-뒤');
 
   const memberContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const member = await memberContext.newPage();
   await addVirtualAuthenticator(memberContext, member);
   const failures = collectFailures(member);
-  await activateMember(member, issued, { standInForCheck: true });
+  await activateMember(member, issued, { standInForCheck: false });
 
   // 프로젝트 만들기 — 업무 계정에는 단추가 있다
   await expect(member.getByRole('heading', { name: '프로젝트' })).toBeVisible();
@@ -44,10 +47,16 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await shot(member, '진짜-21-요구-목록-빈');
 
   // 요구 만들기 — 목록 옆 패널
+  const areaResponse = member.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith('/records') && url.searchParams.get('kind') === '요구사항 문서';
+  });
   await member.getByRole('button', { name: '요구 만들기' }).click();
+  const areas = (await (await areaResponse).json()) as { items: Array<{ id: string }> };
+  test.skip(areas.items.length === 0, '기능 영역 기록을 미리 준비해야 합니다');
   const panel = member.getByRole('complementary', { name: '요구 만들기' });
   await panel.getByLabel('이름').fill('초대로만 가입한다');
-  await panel.getByLabel('기능 영역').selectOption({ label: '공통' });
+  await panel.getByLabel('기능 영역', { exact: true }).selectOption(areas.items[0].id);
   await shot(member, '진짜-22-요구-만들기-패널');
   await panel.getByRole('button', { name: '저장' }).click();
 
@@ -56,6 +65,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(member.getByText('버전 1', { exact: true })).toBeVisible();
 
   // 수용 기준 줄 더하기 → 버전 2
+  await member.getByRole('tab', { name: '수용 기준', exact: true }).click();
   await member.getByLabel('새 수용 기준 줄').fill('초대 코드 없이 가입하면 거부한다');
   await member.getByRole('button', { name: '줄 더하기' }).click();
   await expect(
@@ -72,6 +82,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
     member.getByRole('heading', { name: /^REQ-\d+ 초대받은 사람만 가입한다$/ }),
   ).toBeVisible();
   await expect(member.getByText('버전 3', { exact: true })).toBeVisible();
+  await member.getByRole('tab', { name: '이력', exact: true }).click();
   const versions = member.getByRole('table', { name: '버전 이력' });
   await expect(versions.getByRole('row')).toHaveCount(4);
   await shot(member, '진짜-23-요구-상세-버전-3');

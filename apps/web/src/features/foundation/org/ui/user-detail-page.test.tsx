@@ -4,6 +4,7 @@ import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
 import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { client } from '../../../../shared/api/client';
+import type { RoleItem } from '../../../../shared/api/generated/types.gen';
 import { createQueryClient } from '../../../../shared/api/query-client';
 import { UserDetailPage } from './user-detail-page';
 
@@ -51,29 +52,35 @@ const adapter: AxiosAdapter = (config) => {
         items: [
           {
             id: ROLE_PM,
-            access_role_version_name: '프로젝트 관리자',
-            role_grantable_action_ver: 3,
+            name: '프로젝트 관리자',
+            version: 3,
             scope: '프로젝트',
             role_class: '일반',
+            product_role: true,
+            actions: [],
             grantable: true,
           },
           {
             id: ROLE_ORG,
-            access_role_version_name: '조직 관리자',
-            role_grantable_action_ver: 1,
+            name: '조직 관리자',
+            version: 1,
             scope: '조직',
             role_class: '일반',
+            product_role: true,
+            actions: [],
             grantable: true,
           },
           {
             id: 'owner-role',
-            access_role_version_name: '소유자',
-            role_grantable_action_ver: 1,
+            name: '소유자',
+            version: 1,
             scope: '조직',
             role_class: '주인',
+            product_role: true,
+            actions: [],
             grantable: false,
           },
-        ],
+        ] satisfies RoleItem[],
         total: 3,
         page: 1,
         size: 25,

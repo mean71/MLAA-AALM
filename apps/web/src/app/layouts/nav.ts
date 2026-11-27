@@ -53,6 +53,17 @@ export const PROJECT_NAV: NavTree = {
         },
       ],
     },
+    {
+      label: 'nav.group.change',
+      items: [
+        {
+          id: 'PG-CHG-01',
+          label: 'nav.changes',
+          icon: 'document',
+          to: '/projects/:projectId/changes',
+        },
+      ],
+    },
   ],
   bottom: null,
 };
@@ -73,6 +84,8 @@ const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-HOME-01': 'page.projects.title',
   'PG-ORG-01': 'page.orgUsers.title',
   'PG-REQ-01': 'page.requirements.title',
+  'PG-CHG-01': 'page.changes.title',
+  'PG-REQ-12': 'page.requirementsDocument.title',
 };
 
 export interface Crumb {

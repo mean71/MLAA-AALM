@@ -26,12 +26,6 @@ export interface RoleOption {
   version: number;
 }
 
-/** 역할 목록의 한 줄 — 계약의 칸에 더해 서버가 주는 갈래와 「내가 줄 수 있는가」를 읽는다 */
-type RoleRow = NonNullable<GetOrgRolesResponse['items']>[number] & {
-  role_class?: string;
-  grantable?: boolean;
-};
-
 /**
  * 역할 목록을 고를 수 있는 것만 남겨 역할마다 하나로 접는다.
  * - 주인 역할 · 서비스 역할은 조직이 주는 것이 아니라 뺀다
@@ -39,7 +33,7 @@ type RoleRow = NonNullable<GetOrgRolesResponse['items']>[number] & {
  */
 export function roleOptions(response: GetOrgRolesResponse | undefined): RoleOption[] {
   const byId = new Map<string, RoleOption>();
-  for (const row of (response?.items ?? []) as RoleRow[]) {
+  for (const row of response?.items ?? []) {
     if (!row.id || byId.has(row.id)) {
       continue;
     }
@@ -51,9 +45,9 @@ export function roleOptions(response: GetOrgRolesResponse | undefined): RoleOpti
     }
     byId.set(row.id, {
       id: row.id,
-      name: row.access_role_version_name ?? row.id,
+      name: row.name,
       scope: row.scope === '조직' || row.scope === '프로젝트' ? row.scope : null,
-      version: row.role_grantable_action_ver ?? 1,
+      version: row.version,
     });
   }
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko'));

@@ -42,11 +42,6 @@ test('받은 사람이 메일의 링크로 활성화해 로그인한다 — 대�
   context,
   browser,
 }) => {
-  // 서버에 아직 없는 것 둘 때문에 끊긴다(2026-11-27 확인):
-  //  - 활성화 코드 확인(POST /api/v1/auth/activation/check)이 없다 — 404라 화면이 「쓸 수 없습니다」를 보인다
-  //  - 연결할 때 활성화 링크 메일을 내지 않는다(send_link_mail을 보내도 서버 로그에 메일이 없다)
-  // 서버에 둘이 들어오면 이 표시를 떼고 돌린다(메일은 서버 로그에서 읽게 도우미도 바꾼다).
-  test.fixme(true, '서버에 활성화 코드 확인과 활성화 링크 메일이 아직 없다');
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, page);
   await signupOwnerAndLogin(page, tag);
@@ -55,5 +50,8 @@ test('받은 사람이 메일의 링크로 활성화해 로그인한다 — 대�
   const memberPage = await memberContext.newPage();
   await addVirtualAuthenticator(memberContext, memberPage);
   await activateMember(memberPage, issued, { standInForCheck: false });
+  await expect(memberPage.getByRole('button', { name: '내 계정 메뉴' })).toContainText(
+    issued.memberName,
+  );
   await memberContext.close();
 });

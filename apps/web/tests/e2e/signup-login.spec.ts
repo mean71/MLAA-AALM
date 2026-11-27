@@ -73,6 +73,15 @@ test('가입해 패스키를 등록하고 로그인한 뒤 로그아웃한다', 
   await expect(page.getByText('확인됨')).toBeVisible();
   await page.getByLabel('조직 이름').fill(`시험 조직 ${String(stamp).slice(-6)}`);
   await page.getByLabel('내 표시 이름').fill(name);
+
+  // 다른 창에 갔다 돌아온다 — 내 계정 조회를 다시 읽어도 넣던 값과 단계가 남아야 한다
+  const meAgain = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/v1/me',
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await meAgain;
+  await expect(page.getByLabel('내 표시 이름')).toHaveValue(name);
+  await expect(page.getByText('확인됨')).toBeVisible();
   await page.getByLabel('이용약관에 동의합니다').check();
   await page.getByLabel('만 14세 이상입니다').check();
   await shot(page, '진짜-02-가입-확인됨');

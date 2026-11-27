@@ -2,14 +2,11 @@ import {
   postProjectsProjectIdRecords,
   putRecordsRecordId,
 } from '../../../shared/api/generated/sdk.gen';
-import type {
-  FieldValuesReq,
-  GetProjectsProjectIdRequirementsResponse,
-} from '../../../shared/api/generated/types.gen';
+import type { FieldValuesReq, RecordView } from '../../../shared/api/generated/types.gen';
 import { writeHeaders } from '../../../shared/api/write-headers';
 
 /** 요구 표의 한 줄 */
-export type RequirementRow = GetProjectsProjectIdRequirementsResponse['items'][number];
+export type RequirementRow = RecordView;
 
 /** 수용 기준 줄 */
 export type CriteriaLine = NonNullable<FieldValuesReq['aci_lines']>[number];
@@ -103,26 +100,17 @@ export async function saveRequirementVersion(
   });
 }
 
-/** 기능 영역을 나누지 않았을 때 요구가 드는 곳 */
-export const COMMON_AREA = '공통';
+/** 생성기가 비어 있는 object 형을 생략하므로 계약의 값 묶음을 따로 읽는다 */
+export function fieldValuesOf(record: object): unknown {
+  return (record as { field_values?: unknown }).field_values;
+}
 
-/**
- * 기록 상세의 버전과 상태를 읽는다.
- * 서버는 version · state로 주고, 계약의 기록 상세는 version_file_ver · shown으로 적혀 있다 — 둘 다 받는다.
- */
-export function readRecordHead(data: {
-  version?: number;
-  version_file_ver?: number;
-  state?: string;
-  shown?: string;
-}): { version: number; state: string } {
-  return {
-    version: data.version ?? data.version_file_ver ?? 1,
-    state: data.state ?? data.shown ?? '',
-  };
+/** 수용 기준 줄 수 — 목록은 줄을 싣지 않고 수만 싣는다 */
+export function criteriaCount(row: Pick<RecordView, 'line_counts'>): number {
+  return row.line_counts?.['aci_lines'] ?? 0;
 }
 
 /** 지금 버전이 승인본인가 — 승인본은 고칠 수 없고 변경 요청으로 바꾼다 */
 export function isApprovedState(state: string): boolean {
-  return state === '승인' || state === '승인됨';
+  return state === '승인';
 }

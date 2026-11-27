@@ -145,15 +145,11 @@ export async function issueMember(page: Page, tag: string, roleLabel: string): P
   await expect(role.getByRole('option', { name: roleLabel, exact: true })).toBeAttached();
   await role.selectOption({ label: roleLabel });
   await page.getByLabel(/다른 길로 확인함/).check();
-  // 서버가 아직 활성화 링크 메일을 내지 않아(로그에 없음) 연결 응답에서 코드를 읽는다 — 메일이 생기면 로그에서 읽게 바꾼다
-  const linked = page.waitForResponse((response) =>
-    /\/org\/accounts\/[^/]+\/link$/.test(new URL(response.url()).pathname),
-  );
   await page.getByRole('button', { name: '발급', exact: true }).click();
-  const body = (await (await linked).json()) as { activation_code: string };
   await expect(page.getByText('계정을 발급했습니다')).toBeVisible();
   await expect(table.getByText(memberName)).toBeVisible();
-  return { memberEmail, memberName, activationCode: body.activation_code };
+  // 활성화 링크는 받은 사람의 메일로 간다(로컬은 서버 로그) — 화면은 코드를 보이지 않는다
+  return { memberEmail, memberName, activationCode: await activationCodeFor(memberEmail) };
 }
 
 /**
@@ -190,4 +186,24 @@ export async function activateMember(
   await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
   await page.getByRole('button', { name: '패스키로 로그인' }).click();
   await expect(page.getByRole('button', { name: '내 계정 메뉴' })).toBeVisible();
+}
+
+/** 소유자의 창에서 그 계정의 사용자 상세 → 역할 주기(조직 범위의 역할). 끝나면 표에 그 역할이 있다 */
+export async function grantOrgRole(page: Page, memberName: string, roleLabel: string) {
+  await page.getByRole('link', { name: '사용자 관리' }).click();
+  await page
+    .getByRole('table', { name: '계정 표' })
+    .getByRole('link', { name: memberName })
+    .click();
+  await expect(page.getByRole('heading', { name: memberName })).toBeVisible();
+  await page.getByRole('button', { name: '역할 주기' }).click();
+  const card = page.getByRole('region', { name: '역할 주기' });
+  const role = card.getByLabel('권한 역할');
+  await expect(role.getByRole('option', { name: roleLabel, exact: true })).toBeAttached();
+  await role.selectOption({ label: roleLabel });
+  await card.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByText('역할을 주었습니다')).toBeVisible();
+  await expect(
+    page.getByRole('table', { name: '역할 할당 표' }).getByText(roleLabel, { exact: true }),
+  ).toBeVisible();
 }

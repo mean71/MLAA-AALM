@@ -4,6 +4,7 @@ import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
 import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { client } from '../../../../shared/api/client';
+import type { RoleItem } from '../../../../shared/api/generated/types.gen';
 import { createQueryClient } from '../../../../shared/api/query-client';
 import { roleOptions, validPhone } from '../model/accounts';
 import { UsersPage } from './users-page';
@@ -13,6 +14,13 @@ const originalAdapter = client.defaults.adapter;
 const OWNER = '019ac0de-0000-7000-8000-000000000001';
 const ROLE_EDITOR = '019ac0de-0000-7000-8000-0000000000e1';
 const ROLE_ORG = '019ac0de-0000-7000-8000-0000000000e2';
+const ROLE_DEFAULTS = {
+  version: 1,
+  role_class: '일반',
+  product_role: true,
+  grantable: true,
+  actions: [],
+} satisfies Pick<RoleItem, 'version' | 'role_class' | 'product_role' | 'grantable' | 'actions'>;
 const PROJECT = '019ac0de-0000-7000-8000-0000000000f1';
 
 let seen: Array<{ call: string; body: Record<string, unknown>; key: unknown }> = [];
@@ -48,25 +56,24 @@ const adapter: AxiosAdapter = (config) => {
       return ok(200, {
         items: [
           {
+            ...ROLE_DEFAULTS,
             id: ROLE_EDITOR,
-            access_role_version_name: '편집자',
+            name: '편집자',
             scope: '프로젝트',
-            action_id: 'P-REQ',
+            actions: [
+              { action_id: 'P-REQ', scope: '프로젝트' },
+              { action_id: 'P-TASK', scope: '프로젝트' },
+            ],
           },
           {
-            id: ROLE_EDITOR,
-            access_role_version_name: '편집자',
-            scope: '프로젝트',
-            action_id: 'P-TASK',
-          },
-          {
+            ...ROLE_DEFAULTS,
             id: ROLE_ORG,
-            access_role_version_name: '조직 관리자',
+            name: '조직 관리자',
             scope: '조직',
-            action_id: 'P-GRANT',
+            actions: [{ action_id: 'P-GRANT', scope: '조직' }],
           },
-        ],
-        total: 3,
+        ] satisfies RoleItem[],
+        total: 2,
         page: 1,
         size: 25,
       });
@@ -237,24 +244,26 @@ test('발급하지 못하면 까닭을 양식 위에 보이고 적은 값은 그
   expect(screen.queryByLabelText('범위')).toBeNull();
 });
 
-test('역할 목록 응답(역할 × 행위 줄)을 역할마다 하나로 접는다', () => {
+test('역할마다 한 줄인 응답에서 이름과 버전, 줄 수 있는 범위를 읽는다', () => {
   expect(
     roleOptions({
       items: [
-        { id: 'a', access_role_version_name: '편집자', scope: '프로젝트' },
-        { id: 'a', access_role_version_name: '편집자', scope: '프로젝트' },
-        { id: 'b', access_role_version_name: '운영자', scope: '서비스' },
+        { ...ROLE_DEFAULTS, id: 'a', name: '편집자', version: 3, scope: '프로젝트' },
+        { ...ROLE_DEFAULTS, id: 'b', name: '운영자', scope: '서비스' },
+        { ...ROLE_DEFAULTS, id: 'o', name: '주인', role_class: '주인', grantable: false },
+        { ...ROLE_DEFAULTS, id: 'x', name: '승인자', role_class: '승인 전용', grantable: false },
       ],
+      total: 4,
+      page: 1,
+      size: 25,
     }),
-  ).toEqual([{ id: 'a', name: '편집자', scope: '프로젝트', version: 1 }]);
-  // 진짜 서버의 모양 — 범위 칸이 없고 갈래와 「줄 수 있는가」가 온다
+  ).toEqual([{ id: 'a', name: '편집자', scope: '프로젝트', version: 3 }]);
   expect(
     roleOptions({
-      items: [
-        { id: 'm', access_role_version_name: '구성원', role_class: '일반', grantable: true },
-        { id: 'o', access_role_version_name: '주인', role_class: '주인', grantable: false },
-        { id: 'x', access_role_version_name: '승인자', role_class: '승인 전용', grantable: false },
-      ] as never,
+      items: [{ ...ROLE_DEFAULTS, id: 'm', name: '구성원' }],
+      total: 1,
+      page: 1,
+      size: 25,
     }),
   ).toEqual([{ id: 'm', name: '구성원', scope: null, version: 1 }]);
   expect(roleOptions(undefined)).toEqual([]);

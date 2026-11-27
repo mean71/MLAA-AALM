@@ -335,6 +335,154 @@ export type DocumentView = {
 };
 
 /**
+ * 역할 하나 = 한 줄(역할의 지금 버전)
+ */
+export type RoleItem = {
+    id: string;
+    /**
+     * 역할 이름
+     */
+    name: string;
+    /**
+     * 역할의 지금 버전
+     */
+    version: number;
+    /**
+     * 역할의 갈래
+     */
+    role_class: '일반' | '승인 전용' | '주인' | '서비스';
+    /**
+     * 제품 기본 역할인가(조직이 고치지 못한다)
+     */
+    product_role: boolean;
+    /**
+     * 이 역할이 통하는 범위 — 허용 행위의 범위가 하나일 때만. 섞여 있으면 빈다(actions의 scope를 본다)
+     */
+    scope?: '조직' | '프로젝트' | '서비스';
+    /**
+     * 지금 계정이 이 역할을 어느 범위에서든 남에게 줄 수 있는가(계산 — 내 위임 상한 안의 행위만 든 역할이고 주인 · 서비스 갈래가 아닐 때). 어느 범위에 줄 수 있는지는 할당할 때 서버가 판정한다
+     */
+    grantable: boolean;
+    /**
+     * 허용 행위
+     */
+    actions: Array<{
+        action_id: string;
+        scope: '조직' | '프로젝트' | '서비스';
+    }>;
+    /**
+     * 이 역할을 가진 계정이 남에게 줄 수 있는 행위(위임 상한)
+     */
+    grantable_actions?: Array<string>;
+};
+
+/**
+ * 역할 할당 하나 = 한 줄
+ */
+export type RoleGrantItem = {
+    id: string;
+    /**
+     * 받은 계정
+     */
+    subject_id: string;
+    role_id: string;
+    /**
+     * 할당 때 고정한 역할 버전
+     */
+    role_ver: number;
+    /**
+     * 역할 이름(표시)
+     */
+    role_name?: string;
+    /**
+     * 받은 계정의 표시(구성원 이름 + 계정 종류)
+     */
+    subject_name?: string;
+    scope_kind: '조직' | '프로젝트' | '서비스';
+    /**
+     * 프로젝트 범위일 때
+     */
+    scope_prj_id?: string;
+    /**
+     * 준 계정(가입 · 제품이 준 것은 빔)
+     */
+    by_id?: string;
+    /**
+     * 할당의 근거
+     */
+    basis_kind: '가입' | '주인 넘기기' | '명시 할당' | '가입 — 첫 업무 계정' | '프로젝트 만든 사람';
+    granted_at?: string;
+    /**
+     * 계산 — 회수 줄이 있으면 회수됨
+     */
+    state: '유효' | '회수됨';
+};
+
+export type ProjectItem = {
+    id: string;
+    name: string;
+    /**
+     * 프로젝트 유형(고르지 않았으면 빔)
+     */
+    type?: '공공' | '제품 회사';
+};
+
+/**
+ * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
+ */
+export type RecordView = {
+    id: string;
+    /**
+     * 기록 종류
+     */
+    kind: string;
+    /**
+     * 기록 번호(다시 쓰지 않음)
+     */
+    no: string;
+    title?: string;
+    /**
+     * 버전 번호 — 고칠 때 base_version으로 돌려보낸다
+     */
+    version: number;
+    /**
+     * 승인본 버전(승인된 적이 없으면 빔)
+     */
+    approved_version?: number;
+    /**
+     * 계산 값(저장 안 함). 차례대로 판정: 폐기 = 지금 버전이 범위에서 뺀 버전 / 초안 = 승인본이 없음 / 승인 = 지금 버전이 승인본 / 승인 뒤 고침 = 승인본이 있고 지금 버전이 더 새로움 — 그 사이의 바뀜은 승인되지 않은 것이다. approved_version과 version이 다르면 화면은 둘을 함께 보이고, 확정된 내용은 승인본 버전에서 읽는다(지금 버전을 확정 내용처럼 그리지 않는다)
+     */
+    readonly state: '초안' | '승인' | '승인 뒤 고침' | '폐기';
+    /**
+     * 보관 상태
+     */
+    archived?: boolean;
+    /**
+     * 휴지통으로 옮긴 때(휴지통에 있을 때만)
+     */
+    trashed_at?: string;
+    /**
+     * 휴지통으로 옮긴 계정
+     */
+    trashed_by_id?: string;
+    git_link?: string;
+    /**
+     * 이 버전을 만든 시각
+     */
+    record_version_at: string;
+    /**
+     * 이 버전을 만든 계정
+     */
+    acc_id: string;
+    /**
+     * 딸린 줄의 수 — 배열 이름 → 수(예: aci_lines). 목록은 기본으로 줄을 싣지 않고 수만 싣는다(include=lines일 때만 field_values 안에 줄)
+     */
+    line_counts?: {
+        [key: string]: number;
+    };
+};
+
+/**
  * 요구 버전의 종류별 칸 값
  */
 export type FieldValuesReq = {
@@ -1567,6 +1715,57 @@ export type OutsideUse = {
      * 사용처 변경 시각
      */
     at?: string;
+};
+
+/**
+ * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
+ */
+export type RecordViewWritable = {
+    id: string;
+    /**
+     * 기록 종류
+     */
+    kind: string;
+    /**
+     * 기록 번호(다시 쓰지 않음)
+     */
+    no: string;
+    title?: string;
+    /**
+     * 버전 번호 — 고칠 때 base_version으로 돌려보낸다
+     */
+    version: number;
+    /**
+     * 승인본 버전(승인된 적이 없으면 빔)
+     */
+    approved_version?: number;
+    /**
+     * 보관 상태
+     */
+    archived?: boolean;
+    /**
+     * 휴지통으로 옮긴 때(휴지통에 있을 때만)
+     */
+    trashed_at?: string;
+    /**
+     * 휴지통으로 옮긴 계정
+     */
+    trashed_by_id?: string;
+    git_link?: string;
+    /**
+     * 이 버전을 만든 시각
+     */
+    record_version_at: string;
+    /**
+     * 이 버전을 만든 계정
+     */
+    acc_id: string;
+    /**
+     * 딸린 줄의 수 — 배열 이름 → 수(예: aci_lines). 목록은 기본으로 줄을 싣지 않고 수만 싣는다(include=lines일 때만 field_values 안에 줄)
+     */
+    line_counts?: {
+        [key: string]: number;
+    };
 };
 
 /**
@@ -5197,41 +5396,10 @@ export type GetProjectsResponses = {
      * 성공
      */
     200: {
-        items?: Array<{
-            /**
-             * 프로젝트 ID
-             */
-            id?: string;
-            /**
-             * 프로젝트 이름
-             */
-            name?: string;
-            /**
-             * 기록 ID
-             */
-            record_id?: string;
-            /**
-             * 영향받는 기록
-             */
-            target_id?: string;
-            /**
-             * 재확인 대상 해결 유형
-             */
-            close?: '갱신함' | '영향 없음' | '보류' | '취소';
-            /**
-             * 프로젝트 유형
-             */
-            type?: '공공' | '제품 회사';
-            /**
-             * 종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: 결정 요청 닫음 · 고른 작업 상태 · 막는 WBS 요소
-             */
-            field_values?: {
-                [key: string]: unknown;
-            };
-        }>;
-        total?: number;
-        page?: number;
-        size?: number;
+        items: Array<ProjectItem>;
+        total: number;
+        page: number;
+        size: number;
     };
 };
 
@@ -5561,67 +5729,10 @@ export type GetOrgRolesResponses = {
      * 성공
      */
     200: {
-        items?: Array<{
-            /**
-             * 권한 역할 ID
-             */
-            id?: string;
-            /**
-             * 역할 이름
-             */
-            access_role_version_name?: string;
-            /**
-             * 역할 버전
-             */
-            role_grantable_action_ver?: number;
-            /**
-             * 허용 행위
-             */
-            action_id?: string;
-            /**
-             * 행위의 범위 종류
-             */
-            scope?: '조직' | '프로젝트' | '서비스';
-            /**
-             * 역할 버전을 만든 계정
-             */
-            by_id?: string;
-            /**
-             * 역할 버전을 만든 시각
-             */
-            access_role_version_at?: string;
-            /**
-             * 역할의 조직
-             */
-            org_id?: string;
-            /**
-             * 줄 수 있는 행위
-             */
-            role_grantable_action_action_id?: string;
-            /**
-             * 줄 수 있는 범위 종류
-             */
-            role_grantable_action_scope?: '조직' | '프로젝트' | '서비스';
-            /**
-             * 행위 조건
-             */
-            cond?: string;
-            /**
-             * 허용 값 — 계산 값(저장 안 함)
-             */
-            readonly allow?: string;
-            /**
-             * 행위 이름
-             */
-            action_name?: string;
-            /**
-             * 행위 묶음
-             */
-            action_group?: string;
-        }>;
-        total?: number;
-        page?: number;
-        size?: number;
+        items: Array<RoleItem>;
+        total: number;
+        page: number;
+        size: number;
     };
 };
 
@@ -5961,55 +6072,10 @@ export type GetOrgRoleGrantsResponses = {
      * 성공
      */
     200: {
-        items?: Array<{
-            /**
-             * 역할 할당 ID
-             */
-            id?: string;
-            /**
-             * 역할 할당 받는 계정
-             */
-            subject_id?: string;
-            /**
-             * 부여한 역할
-             */
-            role_id?: string;
-            /**
-             * 역할 할당 때 역할 버전
-             */
-            role_ver?: number;
-            /**
-             * 역할 할당 범위 종류
-             */
-            scope_kind?: '조직' | '프로젝트' | '서비스';
-            /**
-             * 범위 프로젝트
-             */
-            scope_prj_id?: string;
-            /**
-             * 할당자
-             */
-            by_id?: string;
-            /**
-             * 회수한 할당
-             */
-            grant_id?: string;
-            /**
-             * 할당 근거 종류
-             */
-            basis_kind?: '가입' | '주인 넘기기' | '명시 할당' | '가입 — 첫 업무 계정' | '프로젝트 만든 사람';
-            /**
-             * 할당 근거 할당
-             */
-            basis_grant_id?: string;
-            /**
-             * 같은 사람 표지
-             */
-            same_person?: boolean;
-        }>;
-        total?: number;
-        page?: number;
-        size?: number;
+        items: Array<RoleGrantItem>;
+        total: number;
+        page: number;
+        size: number;
     };
 };
 
@@ -6458,6 +6524,10 @@ export type GetProjectsProjectIdRecordsData = {
         sort?: string;
         page?: number;
         size?: 25 | 50 | 100;
+        /**
+         * 줄 포함 — lines를 주면 딸린 줄을 field_values 안에 함께 낸다. 기본은 줄 수만(line_counts)
+         */
+        include?: 'lines';
     };
     url: '/api/v1/projects/{project_id}/records';
 };
@@ -6492,89 +6562,10 @@ export type GetProjectsProjectIdRecordsResponses = {
      * 성공
      */
     200: {
-        items?: Array<{
-            /**
-             * 기록 ID
-             */
-            id?: string;
-            /**
-             * 버전 번호
-             */
-            version_file_ver?: number;
-            /**
-             * 보관 상태
-             */
-            archived?: boolean;
-            /**
-             * 기록 종류
-             */
-            kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
-            /**
-             * 제목·이름
-             */
-            title?: string;
-            /**
-             * Git 링크
-             */
-            git_link?: string;
-            /**
-             * 보이는 요구 상태 — 계산 값(저장 안 함)
-             */
-            readonly shown?: string;
-            /**
-             * MoSCoW 우선순위 — 계산 값(저장 안 함)
-             */
-            readonly moscow?: string;
-            /**
-             * 요구 릴리스 — 계산 값(저장 안 함)
-             */
-            readonly release?: string;
-            /**
-             * 기록 번호
-             */
-            no?: string;
-            /**
-             * 추적 링크 종류
-             */
-            trace_link_kind?: '요구–WBS 연결' | '근거' | '대체' | '만족' | '근거 결정' | '만듦' | '시험함' | '대응' | '해결' | '관련' | '부름' | '다룸' | '포함' | '확장' | '출처' | '기여' | '드라이버 다룸' | '드라이버' | '소유' | '보완' | '본문 인용' | '넘겨받은 확정본' | '쓰는 조회' | '보존 적용' | '파기 실행' | '검토 의존 범위' | '방침 예외' | '무결성 대상' | '지키는 제약';
-            /**
-             * 대체 표시 — 계산 값(저장 안 함)
-             */
-            readonly supersede?: string;
-            /**
-             * 대상 조항
-             */
-            to_clause?: string;
-            /**
-             * WBS 번호 — 계산 값(저장 안 함)
-             */
-            readonly wbs_no?: string;
-            /**
-             * 기준선 이름
-             */
-            baseline_name?: string;
-            /**
-             * 휴지통에 옮긴 때
-             */
-            trashed_at?: string;
-            /**
-             * 휴지통에 옮긴 계정
-             */
-            trashed_by_id?: string;
-            /**
-             * 영구 삭제 막힘 — 계산 값(저장 안 함)
-             */
-            readonly purge_blocked?: boolean;
-            /**
-             * 종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: 결정 상태 · 마감 · 묶음 안 순서 · 요구 분류 · 요구 상태 · 요구사항 문서 번호 · 요구의 묶음 · 적용 분야 · 확정본 번호
-             */
-            field_values?: {
-                [key: string]: unknown;
-            };
-        }>;
-        total?: number;
-        page?: number;
-        size?: number;
+        items: Array<RecordView>;
+        total: number;
+        page: number;
+        size: number;
     };
 };
 
@@ -6607,7 +6598,7 @@ export type PostProjectsProjectIdRecordsData = {
         /**
          * 제목·이름
          */
-        title?: string;
+        title: string;
         /**
          * 인용이 든 칸
          */
@@ -6735,182 +6726,7 @@ export type GetRecordsRecordIdResponses = {
     /**
      * 성공
      */
-    200: {
-        /**
-         * 기록 ID
-         */
-        id?: string;
-        /**
-         * 버전 번호
-         */
-        version_file_ver?: number;
-        /**
-         * 보관 상태
-         */
-        archived?: boolean;
-        /**
-         * 종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: 검토한 대안 · 결과 · 결정 담당 · 결정 상태 · 결정 요청 닫음 · 결정일 · 근거 글 · 등급 판단 이유 · 릴리스 배정 이유 · 마감 · 맥락 · 묶음 안 순서 · 발행 시각 · 수용 기준 항목 ID · 시작 예정 · 요구 분류 · 요구 상태 · 요구사항 문서 번호 · 요구의 묶음 · 조항 번호 · 조항 본문 · 종류 · 줄 MoSCoW 우선순위 · 줄 릴리스 · 추정 크기 · 항목의 요구 · 항목의 요구 버전 · 형제 안 순서 · 확정본 번호 · 확정본 양식
-         */
-        field_values?: {
-            [key: string]: unknown;
-        };
-        /**
-         * Git 링크
-         */
-        git_link?: string;
-        /**
-         * 보이는 요구 상태 — 계산 값(저장 안 함)
-         */
-        readonly shown?: string;
-        /**
-         * 제목·이름
-         */
-        title?: string;
-        /**
-         * MoSCoW 우선순위 — 계산 값(저장 안 함)
-         */
-        readonly moscow?: string;
-        /**
-         * 요구 릴리스 — 계산 값(저장 안 함)
-         */
-        readonly release?: string;
-        /**
-         * 기록 번호
-         */
-        no?: string;
-        /**
-         * 표시 이름 · 개인정보
-         */
-        member_name?: string;
-        /**
-         * 승인 근거 요지
-         */
-        basis?: string;
-        /**
-         * 대체 표시 — 계산 값(저장 안 함)
-         */
-        readonly supersede?: string;
-        /**
-         * 상대 기록
-         */
-        to_id?: string;
-        /**
-         * 추적 링크 종류
-         */
-        trace_link_kind?: '요구–WBS 연결' | '근거' | '대체' | '만족' | '근거 결정' | '만듦' | '시험함' | '대응' | '해결' | '관련' | '부름' | '다룸' | '포함' | '확장' | '출처' | '기여' | '드라이버 다룸' | '드라이버' | '소유' | '보완' | '본문 인용' | '넘겨받은 확정본' | '쓰는 조회' | '보존 적용' | '파기 실행' | '검토 의존 범위' | '방침 예외' | '무결성 대상' | '지키는 제약';
-        /**
-         * 대상 조항
-         */
-        to_clause?: string;
-        /**
-         * WBS 번호 — 계산 값(저장 안 함)
-         */
-        readonly wbs_no?: string;
-        /**
-         * 실제 시작 — 계산 값(저장 안 함)
-         */
-        readonly actual_start?: string;
-        /**
-         * 실제 끝 — 계산 값(저장 안 함)
-         */
-        readonly actual_end?: string;
-        /**
-         * 마감 지남 — 계산 값(저장 안 함)
-         */
-        readonly overdue?: boolean;
-        /**
-         * 완료·남은 하위 작업 수 — 계산 값(저장 안 함)
-         */
-        readonly child_counts?: number;
-        /**
-         * 올린 계정
-         */
-        by_id?: string;
-        /**
-         * 파일 이름
-         */
-        file_object_name?: string;
-        /**
-         * 파일 종류
-         */
-        type?: string;
-        /**
-         * 파일 크기
-         */
-        size?: number;
-        /**
-         * 파일 해시
-         */
-        hash?: string;
-        /**
-         * 올린 시각
-         */
-        file_object_at?: string;
-        /**
-         * 버전에 묶인 파일
-         */
-        file_id?: string;
-        /**
-         * 인용 대상 기록
-         */
-        target_id?: string;
-        /**
-         * 인용 대상 줄
-         */
-        target_item?: string;
-        /**
-         * 번호 접두어
-         */
-        prefix?: string;
-        /**
-         * 상대 기록의 그때 버전
-         */
-        to_ver?: number;
-        /**
-         * 넘겨받은 확정본
-         */
-        to_pub_id?: string;
-        /**
-         * 인용 순번
-         */
-        body_citation_no?: number;
-        /**
-         * 인용이 든 칸
-         */
-        field?: string;
-        /**
-         * 입력한 인용 표기
-         */
-        raw?: string;
-        /**
-         * 버전 만든 시각(마지막 갱신 시각)
-         */
-        record_version_at?: string;
-        /**
-         * 만든 구성원 계정
-         */
-        acc_id?: string;
-        /**
-         * 출발 줄
-         */
-        from_item?: string;
-        /**
-         * 이유 종류
-         */
-        reason_kind?: '릴리스 배정 이유' | '등급 판단 이유';
-        /**
-         * 출발 기록
-         */
-        from_id?: string;
-        /**
-         * 출발 기록의 그때 버전
-         */
-        from_ver?: number;
-        /**
-         * 상대 줄
-         */
-        to_item?: string;
-    };
+    200: RecordView;
 };
 
 export type GetRecordsRecordIdResponse = GetRecordsRecordIdResponses[keyof GetRecordsRecordIdResponses];

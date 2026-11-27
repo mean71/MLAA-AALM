@@ -7,8 +7,10 @@
     "gen:api": "openapi-ts",
     "predev": "pnpm gen:tokens",
     "dev": "react-router dev",
+    "dev:stub": "node scripts/dev-stub.mjs",
     "prebuild": "pnpm gen:tokens",
     "build": "react-router typegen && tsc --noEmit && react-router build",
+    "check:no-stub": "node scripts/check-no-dev-stub.mjs",
     "preview": "vite preview --outDir build/client",
     "lint": "eslint .",
     "depcheck": "depcruise src --config .dependency-cruiser.json",
@@ -16,7 +18,7 @@
     "test": "vitest run",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm format:check && pnpm lint && pnpm depcheck && pnpm test && pnpm build"
+    "check": "pnpm format:check && pnpm lint && pnpm depcheck && pnpm test && pnpm build && pnpm check:no-stub"
   },
   "dependencies": {
     "@tanstack/react-query": "5.107.1",

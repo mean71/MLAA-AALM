@@ -22,6 +22,10 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
+mybatis:
+  # SQL은 매퍼 XML에 둔다(모듈마다 mapper/<모듈>/)
+  mapper-locations: classpath:mapper/**/*.xml
+
 server:
   port: 8080
   shutdown: graceful

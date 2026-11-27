@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.account.mapper.SignupGateMapper">
+
+  <select id="currentValue" resultType="string">
+    select ctrl_value from mlaa.service_control_current where ctrl = #{control}
+  </select>
+
+  <select id="outsideEventCount" resultType="long">
+    select mlaa.outside_event_count(#{kind}, #{since})
+  </select>
+
+</mapper>

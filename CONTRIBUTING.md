@@ -133,10 +133,11 @@
 - 서버는 설정이 어긋나면 뜨지 않는다(환경 이름과 프로필, 배포 환경에 들어온 개발용 값, 주소와 허용 호스트). 검사를 더하면 시험(`EnvironmentValidationTests`)도 함께 더한다
 - DB 접속 계정은 셋으로 가른다: 변경 파일용 `mlaa_migrator` · 앱용 `mlaa_app` · 일괄 처리용 `mlaa_maintenance`. 시험 컨테이너도 같은 셋으로 접속하고, 앱은 관리자나 표 주인 계정으로 뜨지 않는다
 - 서버 시험은 이름 끝으로 단계를 가른다: `*Tests`(단위) · `*IntegrationTests`(앱을 띄우는 통합) · `*DbPolicyTests`(DB 구조와 정책). 시험 도우미는 `dev.mlaa.global.testing`에 둔다
-- DB 정책 시험의 단계는 `apps/api/src/test/resources/db/policy/*.sql`에 둔다(머리 줄 `@test` · `@as` · `@expect` · `@want`). DB 변경 파일을 더하면 그 규칙의 단계도 함께 더한다
+- DB 정책 시험의 단계는 `apps/api/src/test/resources/db/policy/*.sql`에 둔다(머리 줄 `@test` · `@as` · `@expect` · `@want`). DB 변경 파일을 더하면 그 규칙의 단계도 함께 더한다. 파일 이름 앞머리로 묶음을 가르고(`w01-` · `w2a-`) 묶음마다 실행기(`*DbPolicyTests`)를 하나 둔다 — 모두 변경 파일을 끝까지 넣은 DB에서 돈다
 - DB 변경 파일: `apps/api/src/main/resources/db/migration`에 둔다
   - 이미 적용한 파일은 고치지 않는다(도구가 거부한다). 고칠 것은 다음 번호의 파일로 낸다
   - 되돌리는 파일은 쓰지 않는다. 넓히는 변경을 먼저 내고 줄이는 변경은 나중에 낸다. 모든 변경은 직전 앱 판과 호환되어야 한다
+  - 이미 있는 줄을 읽거나 고치는 변경 파일은 그 표의 행 단위 격리 강제를 문장 앞에서 풀고 끝에서 다시 건다(변경 파일용 계정도 조직 맥락 없이는 0줄을 본다 — 오류 없이 지나간다). 그런 파일에는 트랜잭션 밖에서 도는 문장을 섞지 않는다(멈추면 함께 되돌려져야 한다)
   - 파일 이름 규칙은 물리 설계 규칙이 정해지면 여기에 적는다
 - 화면(`apps/web`): 저장소 맨 위에서 `pnpm install --frozen-lockfile` 뒤 `pnpm web:check` — 형식 검사(Prettier), 린트(ESLint), 시험(Vitest), 형 검사와 빌드
   - 형식만 고치기: `pnpm web:format`

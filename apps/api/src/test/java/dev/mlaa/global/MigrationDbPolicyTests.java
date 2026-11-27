@@ -80,6 +80,87 @@ class MigrationDbPolicyTests {
   }
 
   @Test
+  void 추적_링크의_줄_칸은_정수다() throws SQLException {
+    repoFiles().migrate();
+
+    try (Connection connection = DbAccounts.connect(postgres, DbAccounts.APP)) {
+      assertThat(
+              names(
+                  connection,
+                  """
+                  select column_name || ' ' || data_type
+                  from information_schema.columns
+                  where table_schema = 'mlaa' and table_name = 'trace_link'
+                    and column_name in ('from_item', 'to_item')
+                  order by column_name
+                  """))
+          .containsExactly("from_item integer", "to_item integer");
+    }
+  }
+
+  /** 줄 칸에 글 값이 든 DB에서는 형을 바꾸는 변경 파일이 값을 조용히 비우지 않고 멈춘다. 멈추면 그 파일이 한 일은 모두 되돌려진다. */
+  @Test
+  void 추적_링크의_줄_칸에_글_값이_있으면_형을_바꾸는_변경_파일이_멈추고_되돌린다() throws SQLException {
+    String url = postgres.getJdbcUrl().replace("/" + postgres.getDatabaseName(), "/guard");
+    try (Connection admin = DbAccounts.connectAsAdmin(postgres);
+        Statement statement = admin.createStatement()) {
+      statement.execute("create database guard");
+      statement.execute("grant create on database guard to " + DbAccounts.MIGRATOR);
+    }
+    Flyway.configure()
+        .dataSource(url, DbAccounts.MIGRATOR, DbAccounts.password(postgres))
+        .schemas("mlaa")
+        .locations("classpath:db/migration")
+        .target("3")
+        .cleanDisabled(true)
+        .load()
+        .migrate();
+    try (Connection admin =
+            DriverManager.getConnection(url, postgres.getUsername(), postgres.getPassword());
+        Statement statement = admin.createStatement()) {
+      statement.execute(
+          """
+          set session_replication_role = replica;
+          insert into mlaa.trace_link (id, org_id, from_id, to_id, to_ver, kind, from_item)
+          values (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
+                  1, '관련', '4-1-a')
+          """);
+    }
+    Flyway rest =
+        Flyway.configure()
+            .dataSource(url, DbAccounts.MIGRATOR, DbAccounts.password(postgres))
+            .schemas("mlaa")
+            .locations("classpath:db/migration")
+            .cleanDisabled(true)
+            .load();
+
+    assertThatThrownBy(rest::migrate)
+        .isInstanceOf(FlywayException.class)
+        .hasMessageContaining("숫자가 아닌 값이 1 줄");
+
+    try (Connection admin =
+        DriverManager.getConnection(url, postgres.getUsername(), postgres.getPassword())) {
+      assertThat(
+              names(
+                  admin,
+                  """
+                  select data_type || ' ' || (
+                    select relforcerowsecurity from pg_class where oid = 'mlaa.trace_link'::regclass)
+                  from information_schema.columns
+                  where table_schema = 'mlaa' and table_name = 'trace_link'
+                    and column_name = 'from_item'
+                  """))
+          .containsExactly("text true");
+      assertThat(
+              names(
+                  admin,
+                  "select version from mlaa.flyway_schema_history"
+                      + " where version is not null and success order by installed_rank"))
+          .containsExactly("1", "2", "3");
+    }
+  }
+
+  @Test
   void 다시_돌려도_바뀌지_않는다() {
     Flyway flyway = flyway("repeat", "classpath:db/fixture");
 

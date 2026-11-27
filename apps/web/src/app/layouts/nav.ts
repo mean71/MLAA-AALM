@@ -40,13 +40,20 @@ export const APP_NAV: NavTree = {
 
 /** 프로젝트를 연 동안의 메뉴 */
 export const PROJECT_NAV: NavTree = {
-  top: {
-    id: 'PG-PRJ-01',
-    label: 'nav.projectDashboard',
-    icon: 'dashboard',
-    to: '/projects/:projectId',
-  },
-  groups: [],
+  top: { id: 'PG-HOME-01', label: 'nav.dashboard', icon: 'dashboard', to: '/' },
+  groups: [
+    {
+      label: 'nav.group.plan',
+      items: [
+        {
+          id: 'PG-REQ-01',
+          label: 'nav.requirements',
+          icon: 'document',
+          to: '/projects/:projectId/requirements',
+        },
+      ],
+    },
+  ],
   bottom: null,
 };
 
@@ -65,7 +72,7 @@ export function fillPath(
 const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-HOME-01': 'page.projects.title',
   'PG-ORG-01': 'page.orgUsers.title',
-  'PG-PRJ-01': 'page.projectDashboard.title',
+  'PG-REQ-01': 'page.requirements.title',
 };
 
 export interface Crumb {

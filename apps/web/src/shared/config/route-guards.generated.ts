@@ -25,6 +25,8 @@ export const ROUTE_ACCESS = {
     'P-GROUP-WRITE',
   ],
   'PG-PRJ-01': ['P-VIEW-CONTENT'],
+  'PG-REQ-01': ['P-VIEW-CONTENT'],
+  'PG-REQ-03': ['P-VIEW-CONTENT'],
 } as const satisfies Record<string, RouteAccess>;
 
 export type RouteId = keyof typeof ROUTE_ACCESS;

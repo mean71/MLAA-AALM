@@ -12,9 +12,11 @@ describe('메뉴 주소와 지금 위치', () => {
       crumbs([
         { id: 'root', pathname: '/' },
         { id: 'PG-COM-10--scope', pathname: '/projects/p1' },
-        { id: 'PG-PRJ-01', pathname: '/projects/p1' },
+        { id: 'PG-REQ-01', pathname: '/projects/p1/requirements' },
       ]),
-    ).toEqual([{ id: 'PG-PRJ-01', label: 'page.projectDashboard.title', to: '/projects/p1' }]);
+    ).toEqual([
+      { id: 'PG-REQ-01', label: 'page.requirements.title', to: '/projects/p1/requirements' },
+    ]);
   });
 
   it('모르는 라우트뿐이면 비운다 — 없음 화면에서는 지금 위치를 그리지 않는다', () => {

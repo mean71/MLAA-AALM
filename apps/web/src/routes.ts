@@ -18,6 +18,10 @@ export default [
   layout('app/layouts/project-shell.tsx', [
     route('projects/:projectId', 'app/layouts/project-scope.tsx', { id: 'PG-COM-10--scope' }, [
       index('pages/overview/pg-prj-01.route.tsx', { id: 'PG-PRJ-01' }),
+      route('requirements', 'pages/requirements/pg-req-01.route.tsx', { id: 'PG-REQ-01' }),
+      route('requirements/:requirementId', 'pages/requirements/pg-req-03.route.tsx', {
+        id: 'PG-REQ-03',
+      }),
     ]),
   ]),
   // 없음 · 권한 없음 — 맞는 화면이 없는 모든 주소

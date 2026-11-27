@@ -1,0 +1,348 @@
+package dev.mlaa.foundation.changerequest.service;
+
+import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.changerequest.domain.ChangeLine;
+import dev.mlaa.foundation.changerequest.domain.ChangeRequestRow;
+import dev.mlaa.foundation.changerequest.domain.UsableApproval;
+import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Change;
+import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Changed;
+import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Create;
+import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.FieldPath;
+import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Page;
+import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Target;
+import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.View;
+import dev.mlaa.foundation.changerequest.mapper.ChangeRequestMapper;
+import dev.mlaa.foundation.records.api.RecordAccess;
+import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.common.DbScope;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.common.PermissionPort;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 변경 요청 — 승인된 기록을 바꾸는 유일한 길.
+ *
+ * <p>올릴 때는 대상 기록이 바뀌지 않는다. 바뀌는 칸마다 새 값을 담아 두고, 승인자가 패스키를 다시 확인해 받은 승인으로 반영하면 그때 대상마다 새 버전이 생긴다. 반영할
+ * 때 대상의 버전이 제안이 본 버전과 다르면 반영하지 않는다(덮어쓰지 않는다). 승인 하나는 한 번의 반영에만 쓰인다.
+ */
+@Service
+public class ChangeRequestService {
+
+  private static final String PROPOSE = "P-CHANGE-PROPOSE";
+  private static final String APPLY = "P-BASELINE-CHANGE";
+  private static final String REJECT = "P-BASELINE-REJECT";
+  private static final String TITLE = "title";
+
+  /** 승인을 받은 뒤 이 시간 안에 반영해야 한다(정책 값 — 가설) */
+  private static final Duration APPROVAL_USABLE = Duration.ofMinutes(10);
+
+  private final ChangeRequestMapper mapper;
+  private final RecordAccess records;
+  private final PermissionPort permissions;
+  private final AuditLog audit;
+  private final DbScope scope;
+  private final Clock clock;
+  private final JsonMapper json = JsonMapper.builder().build();
+
+  ChangeRequestService(
+      ChangeRequestMapper mapper,
+      RecordAccess records,
+      PermissionPort permissions,
+      AuditLog audit,
+      DbScope scope,
+      Clock clock) {
+    this.mapper = mapper;
+    this.records = records;
+    this.permissions = permissions;
+    this.audit = audit;
+    this.scope = scope;
+    this.clock = clock;
+  }
+
+  @Transactional
+  public Changed create(CurrentAccount current, UUID projectId, Create request) {
+    scope.organization(current.organizationId());
+    if (!permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    workAccount(current);
+    permissions.require(current, PROPOSE, projectId);
+    UUID id = Ids.next();
+    mapper.insert(id, current.organizationId(), projectId, current.accountId(), request.reason());
+    Set<UUID> seen = new HashSet<>();
+    for (Target target : request.targets()) {
+      if (!seen.add(target.targetId())) {
+        throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "같은 기록을 두 번 넣을 수 없습니다");
+      }
+      RecordAccess.Snapshot snapshot = records.find(target.targetId(), null);
+      if (snapshot == null || !snapshot.projectId().equals(projectId) || snapshot.trashed()) {
+        throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "대상 기록을 찾을 수 없습니다");
+      }
+      // 제안자는 그 종류의 쓰기 권한이 있어야 한다 — 보기 권한만으로는 제안하지 못한다
+      permissions.require(current, snapshot.writeAction(), projectId);
+      if (snapshot.latestVersion() != target.seenVersion()) {
+        throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+      }
+      // 새 버전이 될 값을 미리 검증한다 — 반영할 때 실패할 제안은 받지 않는다
+      Applied applied = apply(snapshot, changes(target));
+      records.validate(snapshot.kind(), applied.title(), applied.values());
+      mapper.insertTarget(id, current.organizationId(), target.targetId(), target.seenVersion());
+      Set<String> fields = new HashSet<>();
+      for (Change change : target.changes()) {
+        String field = path(change.path());
+        if (!fields.add(field)) {
+          throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "같은 칸을 두 번 넣을 수 없습니다");
+        }
+        mapper.insertField(
+            id,
+            current.organizationId(),
+            target.targetId(),
+            field,
+            json.writeValueAsString(change.newValue()));
+      }
+    }
+    audit.allowed(current.organizationId(), current.accountId(), PROPOSE, id);
+    return new Changed(id, 1);
+  }
+
+  @Transactional
+  public Changed applyRequest(CurrentAccount current, UUID id, UUID approvalId, String requestKey) {
+    scope.organization(current.organizationId());
+    ChangeRequestRow row = visible(current, mapper.forUpdate(id));
+    workAccount(current);
+    permissions.require(current, APPLY, row.projectId());
+    if (!row.status().equals("열림")) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
+    }
+    // 받은 승인이 이 변경 요청에 대한, 지금 계정의, 아직 쓰지 않은 승인인가
+    UsableApproval approval = mapper.approval(approvalId);
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    if (approval == null
+        || !approval.targetKind().equals("변경 요청")
+        || !approval.targetId().equals(id)
+        || !approval.accountId().equals(current.accountId())
+        || approval.used()
+        || approval.at().plus(APPROVAL_USABLE).isBefore(now)) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 변경 요청의 승인을 다시 받아 주세요");
+    }
+    Map<UUID, List<ChangeLine>> byTarget = new LinkedHashMap<>();
+    for (ChangeLine line : mapper.lines(id)) {
+      byTarget.computeIfAbsent(line.targetId(), key -> new ArrayList<>()).add(line);
+    }
+    boolean overApproved = false;
+    for (Map.Entry<UUID, List<ChangeLine>> entry : byTarget.entrySet()) {
+      int seenVersion = entry.getValue().get(0).seenVersion();
+      RecordAccess.Snapshot snapshot = records.find(entry.getKey(), null);
+      if (snapshot == null || snapshot.trashed()) {
+        throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "대상 기록이 없어졌습니다");
+      }
+      Integer approved = snapshot.approvedVersion();
+      overApproved = overApproved || (approved != null && approved == snapshot.latestVersion());
+      Map<String, Object> parsed = new LinkedHashMap<>();
+      entry
+          .getValue()
+          .forEach(line -> parsed.put(line.field(), json.readValue(line.newValue(), Object.class)));
+      Applied applied = apply(snapshot, parsed);
+      // 그 사이 대상의 버전이 올랐으면 기록 엔진이 409로 막는다
+      records.writeFromChangeRequest(
+          current, entry.getKey(), seenVersion, applied.title(), applied.values(), id);
+    }
+    mapper.markApplied(id, approvalId, overApproved ? "승인본 변경" : "제안 반영");
+    mapper.insertApprovalUse(approvalId, current.organizationId(), requestKey, id);
+    audit.allowed(current.organizationId(), current.accountId(), APPLY, id);
+    return new Changed(id, 1);
+  }
+
+  @Transactional
+  public Changed reject(CurrentAccount current, UUID id, @Nullable String reason) {
+    scope.organization(current.organizationId());
+    ChangeRequestRow row = visible(current, mapper.forUpdate(id));
+    workAccount(current);
+    permissions.require(current, REJECT, row.projectId());
+    if (!row.status().equals("열림")) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
+    }
+    mapper.markRejected(id, reason == null || reason.isBlank() ? null : reason.strip());
+    audit.allowed(current.organizationId(), current.accountId(), REJECT, id);
+    return new Changed(id, 1);
+  }
+
+  @Transactional(readOnly = true)
+  public View get(CurrentAccount current, UUID id) {
+    scope.organization(current.organizationId());
+    return view(visible(current, mapper.find(id)));
+  }
+
+  @Transactional(readOnly = true)
+  public Page list(CurrentAccount current, UUID projectId) {
+    scope.organization(current.organizationId());
+    if (!permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    List<View> items = mapper.list(projectId).stream().map(this::view).toList();
+    return new Page(items, items.size(), 1, Math.max(items.size(), 1));
+  }
+
+  /** 업무 기록의 변경은 업무 계정으로 한다 — 소유자 계정이 직접 하는 것은 조직 관리 행위뿐이다 */
+  private static void workAccount(CurrentAccount current) {
+    if (!current.kind().equals("작업")) {
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "업무 기록의 변경 요청은 업무 계정으로 합니다");
+    }
+  }
+
+  private ChangeRequestRow visible(CurrentAccount current, @Nullable ChangeRequestRow row) {
+    if (row == null || !permissions.allowed(current, "P-VIEW-CONTENT", row.projectId())) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    return row;
+  }
+
+  private View view(ChangeRequestRow row) {
+    Map<UUID, List<ChangeLine>> byTarget = new LinkedHashMap<>();
+    for (ChangeLine line : mapper.lines(row.id())) {
+      byTarget.computeIfAbsent(line.targetId(), key -> new ArrayList<>()).add(line);
+    }
+    List<Target> targets = new ArrayList<>();
+    for (Map.Entry<UUID, List<ChangeLine>> entry : byTarget.entrySet()) {
+      int seenVersion = entry.getValue().get(0).seenVersion();
+      // 지금 값은 제안이 본 버전에서 읽는다 — 반영된 뒤에도 「무엇에서 무엇으로」가 그대로 보인다
+      RecordAccess.Snapshot seen = records.find(entry.getKey(), seenVersion);
+      List<Change> changes = new ArrayList<>();
+      for (ChangeLine line : entry.getValue()) {
+        FieldPath path = parse(line.field());
+        changes.add(
+            new Change(
+                path,
+                seen == null ? null : read(seen, path),
+                json.readValue(line.newValue(), Object.class)));
+      }
+      targets.add(new Target(entry.getKey(), seenVersion, changes));
+    }
+    OffsetDateTime doneAt = row.rejectedAt() != null ? row.rejectedAt() : row.approvalAt();
+    return new View(
+        row.id(),
+        row.status(),
+        row.accountId(),
+        row.reason(),
+        row.at(),
+        row.approvalId(),
+        row.approvalAt(),
+        doneAt,
+        row.rejectReason(),
+        row.applyKind(),
+        targets);
+  }
+
+  // ---------------------------------------------------------------- 칸 경로와 값 얹기
+
+  /**
+   * 바뀐 값을 얹은 결과.
+   *
+   * @param title 제목
+   * @param values 값 묶음
+   */
+  private record Applied(@Nullable String title, Map<String, Object> values) {}
+
+  private static Map<String, Object> changes(Target target) {
+    Map<String, Object> changes = new LinkedHashMap<>();
+    target.changes().forEach(change -> changes.put(path(change.path()), change.newValue()));
+    return changes;
+  }
+
+  /** 글로 적은 칸 경로 — 줄의 칸은 「배열#줄 ID#속성」(#은 속성 이름에 쓰지 않는 글자다) */
+  private static String path(FieldPath path) {
+    String array = path.array();
+    Integer lineId = path.lineId();
+    if ((array == null) != (lineId == null) || path.field().contains("#")) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "칸 경로가 맞지 않습니다");
+    }
+    return array == null ? path.field() : array + "#" + lineId + "#" + path.field();
+  }
+
+  private static FieldPath parse(String field) {
+    String[] parts = field.split("#", -1);
+    return parts.length == 3
+        ? new FieldPath(parts[2], parts[0], Integer.valueOf(parts[1]))
+        : new FieldPath(field, null, null);
+  }
+
+  /** 기록의 지금 값에 바뀌는 칸을 얹는다 — 줄의 칸은 그 줄 ID의 줄에만(없는 줄이면 받지 않는다) */
+  private static Applied apply(RecordAccess.Snapshot snapshot, Map<String, Object> changes) {
+    String title = snapshot.title();
+    Map<String, Object> values = new LinkedHashMap<>(snapshot.values());
+    for (Map.Entry<String, Object> change : changes.entrySet()) {
+      FieldPath path = parse(change.getKey());
+      Object value = change.getValue();
+      String array = path.array();
+      if (array != null) {
+        Map<String, Object> line = line(values, array, path.lineId());
+        put(line, path.field(), value);
+      } else if (path.field().equals(TITLE)) {
+        title = value == null ? null : String.valueOf(value);
+      } else {
+        put(values, path.field(), value);
+      }
+    }
+    return new Applied(title, values);
+  }
+
+  private static void put(Map<String, Object> target, String field, @Nullable Object value) {
+    if (value == null) {
+      target.remove(field);
+    } else {
+      target.put(field, value);
+    }
+  }
+
+  /** 그 배열에서 그 줄 ID의 줄을 찾아, 고칠 수 있는 사본으로 바꿔 끼우고 돌려준다 */
+  private static Map<String, Object> line(
+      Map<String, Object> values, String array, @Nullable Integer lineId) {
+    if (values.get(array) instanceof List<?> list) {
+      List<Object> copy = new ArrayList<>(list);
+      for (int i = 0; i < copy.size(); i++) {
+        if (copy.get(i) instanceof Map<?, ?> map
+            && lineId != null
+            && lineId.equals(map.get("line_id"))) {
+          Map<String, Object> line = new LinkedHashMap<>();
+          map.forEach((key, value) -> line.put(String.valueOf(key), value));
+          copy.set(i, line);
+          values.put(array, copy);
+          return line;
+        }
+      }
+    }
+    throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "바꾸려는 줄이 없습니다");
+  }
+
+  private static @Nullable Object read(RecordAccess.Snapshot snapshot, FieldPath path) {
+    String array = path.array();
+    if (array == null) {
+      return path.field().equals(TITLE) ? snapshot.title() : snapshot.values().get(path.field());
+    }
+    if (snapshot.values().get(array) instanceof List<?> list) {
+      for (Object item : list) {
+        if (item instanceof Map<?, ?> map
+            && path.lineId() != null
+            && path.lineId().equals(map.get("line_id"))) {
+          return map.get(path.field());
+        }
+      }
+    }
+    return null;
+  }
+}

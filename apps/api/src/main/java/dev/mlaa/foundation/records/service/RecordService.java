@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.records.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.domain.CriterionLine;
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
@@ -33,6 +34,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,7 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 않는다.
  */
 @Service
-public class RecordService {
+public class RecordService implements RecordAccess {
 
   private static final String LINES = "aci_lines";
   private static final int MAX_PAGE_SIZE = 100;
@@ -100,7 +102,7 @@ public class RecordService {
       // 다른 조직의 기록과 겹쳐도 같은 답이다 — 있는지 알려 주지 않는다
       throw new MlaaException(ErrorCode.ID_UNAVAILABLE);
     }
-    List<LineKey> keys = writeVersion(current, id, 1, title, definition, values);
+    List<LineKey> keys = writeVersion(current, id, 1, title, definition, values, null);
     audit.allowed(current.organizationId(), current.accountId(), rule.action(), id);
     return new Saved(id, 1, keys);
   }
@@ -131,7 +133,7 @@ public class RecordService {
     String title = title(request.title());
     KindValidator.Validated values = KindValidator.validate(definition, request.fieldValues());
     int version = latest.latestVersion() + 1;
-    List<LineKey> keys = writeVersion(current, recordId, version, title, definition, values);
+    List<LineKey> keys = writeVersion(current, recordId, version, title, definition, values, null);
     audit.allowed(current.organizationId(), current.accountId(), rule.action(), recordId);
     return new Saved(recordId, version, keys);
   }
@@ -163,7 +165,8 @@ public class RecordService {
       int version,
       String title,
       KindDefinition definition,
-      KindValidator.Validated values) {
+      KindValidator.Validated values,
+      @Nullable UUID changeRequestId) {
     mapper.insertVersion(
         recordId,
         version,
@@ -171,7 +174,8 @@ public class RecordService {
         title,
         definition.defVer(),
         current.accountId(),
-        json.writeValueAsString(values.scalars()));
+        json.writeValueAsString(values.scalars()),
+        changeRequestId);
     List<Map<String, Object>> lines = values.lines().getOrDefault(LINES, List.of());
     List<LineKey> keys = new ArrayList<>();
     if (lines.isEmpty()) {
@@ -234,6 +238,70 @@ public class RecordService {
 
   private static @Nullable String text(@Nullable Object value) {
     return value == null ? null : String.valueOf(value);
+  }
+
+  // ---------------------------------------------------------------- 다른 모듈이 쓰는 면
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public @Nullable Snapshot find(UUID recordId, @Nullable Integer version) {
+    RecordRow row = mapper.record(recordId, version);
+    KindRule rule = row == null ? null : mapper.kindRule(row.projectId(), row.kind());
+    if (row == null || rule == null) {
+      return null;
+    }
+    RecordView view = view(row, true);
+    return new Snapshot(
+        row.id(),
+        row.projectId(),
+        row.kind(),
+        row.version(),
+        row.latestVersion(),
+        row.approvedVersion(),
+        row.trashedAt() != null,
+        row.title(),
+        view.fieldValues(),
+        rule.action());
+  }
+
+  @Override
+  public void validate(String kind, @Nullable String title, Map<String, Object> values) {
+    KindDefinition definition = kinds.find(kind);
+    if (definition == null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "쓰지 않는 기록 종류입니다");
+    }
+    title(title);
+    KindValidator.validate(definition, values);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public int writeFromChangeRequest(
+      CurrentAccount current,
+      UUID recordId,
+      int baseVersion,
+      @Nullable String title,
+      Map<String, Object> values,
+      UUID changeRequestId) {
+    mapper.lineSeqForUpdate(recordId);
+    RecordRow latest = mapper.record(recordId, null);
+    KindDefinition definition = latest == null ? null : kinds.find(latest.kind());
+    if (latest == null || definition == null) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    if (latest.latestVersion() != baseVersion) {
+      throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+    }
+    int version = latest.latestVersion() + 1;
+    writeVersion(
+        current,
+        recordId,
+        version,
+        title(title),
+        definition,
+        KindValidator.validate(definition, values),
+        changeRequestId);
+    return version;
   }
 
   // ---------------------------------------------------------------- 읽기

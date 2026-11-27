@@ -3,6 +3,7 @@ package dev.mlaa.foundation.approval.mapper;
 import dev.mlaa.foundation.approval.domain.ApprovalRow;
 import dev.mlaa.foundation.approval.domain.ApprovalTarget;
 import dev.mlaa.foundation.approval.domain.ChallengeRow;
+import dev.mlaa.foundation.approval.domain.ChangeRequestTarget;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -15,9 +16,12 @@ public interface ApprovalMapper {
 
   @Nullable ApprovalTarget target(@Param("recordId") UUID recordId);
 
+  @Nullable ChangeRequestTarget changeRequest(@Param("id") UUID id);
+
   void insertChallenge(
       @Param("challenge") byte[] challenge,
       @Param("organizationId") UUID organizationId,
+      @Param("targetKind") String targetKind,
       @Param("targetId") UUID targetId,
       @Param("targetVersion") int targetVersion,
       @Param("requesterId") UUID requesterId,

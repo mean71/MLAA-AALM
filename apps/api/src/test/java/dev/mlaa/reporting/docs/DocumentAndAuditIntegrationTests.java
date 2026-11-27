@@ -1,6 +1,6 @@
 package dev.mlaa.reporting.docs;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,9 +13,6 @@ import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,7 +22,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /** 문서 보기(요구사항 정의서)와 감사 보기 — 지금 기록에서 그리고, 볼 수 있는 사람에게만 보인다. */
 @SpringBootTest
@@ -205,7 +201,6 @@ class DocumentAndAuditIntegrationTests {
         .andExpect(jsonPath("$.items[0].decision").value("허용"))
         .andExpect(jsonPath("$.items[0].origin").value("웹"))
         .andExpect(jsonPath("$.items[0].acc_id").isString())
-        .andExpect(jsonPath("$.items[0].actor_name").isString())
         .andExpect(jsonPath("$.items[0].at").isString());
 
     // 조직의 일과 내용 보기 권한이 있는 프로젝트의 감사가 함께 보인다
@@ -231,6 +226,7 @@ class DocumentAndAuditIntegrationTests {
         .andExpect(status().isForbidden());
     mvc.perform(get("/api/v1/audit-logs").cookie(owner))
         .andExpect(status().isOk())
+        .andExpect(responseSchema("/api/v1/audit-logs"))
         .andExpect(jsonPath("$.items[?(@.decision == '거부')]").isNotEmpty())
         .andExpect(
             jsonPath("$.items[?(@.decision == '거부')].action_id")
@@ -292,25 +288,12 @@ class DocumentAndAuditIntegrationTests {
         .andExpect(jsonPath("$.items[1].approved").value(false));
     Cookie member = flows.workSession(owner, "hidden@example.test", Seeds.MEMBER_ROLE);
     mvc.perform(get(versions).cookie(member)).andExpect(status().isNotFound());
-    JsonNode contract =
-        JsonMapper.builder()
-            .build()
-            .readTree(Files.readString(Path.of("src/main/resources/openapi/mlaa.json")));
-    checkSchema(
-        contract,
-        contract.at("/components/schemas/DocumentView"),
-        flows.body(mvc.perform(get(document()).cookie(admin)).andExpect(status().isOk())));
-    checkSchema(
-        contract,
-        contract.at(
-            "/paths/~1api~1v1~1audit-logs/get/responses/200/content/application~1json/schema"),
-        flows.body(
-            mvc.perform(get("/api/v1/audit-logs").cookie(admin)).andExpect(status().isOk())));
-    checkSchema(
-        contract,
-        contract.at(
-            "/paths/~1api~1v1~1records~1{record_id}~1versions/get/responses/200/content/application~1json/schema"),
-        flows.body(mvc.perform(get(versions).cookie(admin)).andExpect(status().isOk())));
+    mvc.perform(get(document()).cookie(admin))
+        .andExpect(responseSchema("/api/v1/projects/{project_id}/documents/{form}"));
+    mvc.perform(get("/api/v1/audit-logs").cookie(admin))
+        .andExpect(responseSchema("/api/v1/audit-logs"));
+    mvc.perform(get(versions).cookie(admin))
+        .andExpect(responseSchema("/api/v1/records/{record_id}/versions"));
   }
 
   @Test
@@ -329,46 +312,5 @@ class DocumentAndAuditIntegrationTests {
         .andExpect(jsonPath("$.items[0].ver").value(2))
         .andExpect(jsonPath("$.items[0].archived").value(true))
         .andExpect(jsonPath("$.items[1].archived").value(false));
-  }
-
-  private static void checkSchema(JsonNode contract, JsonNode schema, JsonNode value) {
-    if (schema.has("$ref")) {
-      checkSchema(contract, contract.at(schema.path("$ref").asString().substring(1)), value);
-      return;
-    }
-    assertThat(schema.isMissingNode()).isFalse();
-    switch (schema.path("type").asString()) {
-      case "object" -> {
-        assertThat(value.isObject()).isTrue();
-        for (JsonNode required : schema.path("required")) {
-          assertThat(value.has(required.asString())).as(required.asString()).isTrue();
-        }
-        for (Map.Entry<String, JsonNode> field : schema.path("properties").properties()) {
-          if (value.has(field.getKey())) {
-            checkSchema(contract, field.getValue(), value.path(field.getKey()));
-          }
-        }
-        if (schema.path("additionalProperties").isObject()) {
-          for (Map.Entry<String, JsonNode> field : value.properties()) {
-            if (!schema.path("properties").has(field.getKey())) {
-              checkSchema(contract, schema.path("additionalProperties"), field.getValue());
-            }
-          }
-        }
-      }
-      case "array" -> {
-        assertThat(value.isArray()).isTrue();
-        for (JsonNode item : value) {
-          checkSchema(contract, schema.path("items"), item);
-        }
-      }
-      case "string" -> assertThat(value.isString()).isTrue();
-      case "integer" -> assertThat(value.isIntegralNumber()).isTrue();
-      case "boolean" -> assertThat(value.isBoolean()).isTrue();
-      default -> {}
-    }
-    if (schema.path("enum").isArray()) {
-      assertThat(schema.path("enum").valueStream().toList()).contains(value);
-    }
   }
 }

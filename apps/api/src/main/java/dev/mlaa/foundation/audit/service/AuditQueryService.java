@@ -59,10 +59,8 @@ public class AuditQueryService {
         mapper.list(targetKind, targetId, projects, limit, (long) (number - 1) * limit).stream()
             .map(row ->
                 new Item(
-                    row.id(),
                     row.accountId(),
                     row.connectionId(),
-                    row.actorName(),
                     row.origin(),
                     row.actionId(),
                     row.targetKind(),
@@ -71,8 +69,7 @@ public class AuditQueryService {
                     row.toVersion(),
                     row.basis(),
                     row.at(),
-                    row.decision(),
-                    row.reason()))
+                    row.decision()))
             .toList();
     return new Page(items, mapper.count(targetKind, targetId, projects), number, limit);
   }

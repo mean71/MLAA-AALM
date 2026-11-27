@@ -140,20 +140,12 @@ public class TraceLinkService implements FieldReferences {
     for (TraceLinkRow row : mapper.ofRecord(recordId, withEnded)) {
       items.add(
           new Item(
-              row.id(),
-              row.fromId().equals(recordId) ? "나가는 연결" : "들어오는 연결",
-              row.fromId(),
               row.toId(),
               row.toVersion(),
               row.kind(),
               row.toLatest() > row.toVersion(),
               row.toArchived(),
-              row.fromField(),
-              row.endedAt(),
-              row.otherId(),
-              row.otherKind(),
-              row.otherNo(),
-              row.otherTitle()));
+              row.otherKind()));
     }
     return new Page(items, items.size(), 1, Math.max(items.size(), 1));
   }

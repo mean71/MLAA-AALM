@@ -19,7 +19,7 @@
     "e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm gen:front:check && pnpm test:front && pnpm format:check && pnpm lint && pnpm depcheck && pnpm test && pnpm build && pnpm check:no-stub",
+    "check": "pnpm gen:tokens && pnpm gen:front:check && pnpm test:front && pnpm format:check && pnpm lint && pnpm depcheck && pnpm test && pnpm build && pnpm check:no-stub",
     "gen:front": "node scripts/gen-front.mjs",
     "gen:front:check": "node scripts/gen-front.mjs --check",
     "test:front": "node --test scripts/gen-front.test.mjs"

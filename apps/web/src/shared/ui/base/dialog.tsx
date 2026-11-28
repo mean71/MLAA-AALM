@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useDismissLayer } from '../shell/dismiss-layer';
+import { useCallback, useEffect, useId, useRef, type ReactNode } from 'react';
 
 export interface DialogProps {
   open: boolean;
@@ -23,6 +24,13 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
+  const dismiss = useCallback(() => {
+    if (dismissible) {
+      if (typeof ref.current?.close === 'function') ref.current.close();
+      else onClose?.();
+    }
+  }, [dismissible, onClose]);
+  useDismissLayer(open, dismiss, 50);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) {

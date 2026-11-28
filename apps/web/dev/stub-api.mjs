@@ -87,7 +87,7 @@ const b64 = (n) =>
   Buffer.from(Array.from({ length: n }, () => Math.floor(Math.random() * 256))).toString(
     'base64url',
   );
-const later = (minutes) => new Date(Date.now() + minutes * 60000).toISOString();
+const later = (minutes = 0) => new Date(Date.now() + minutes * 60000).toISOString();
 const page = (items) => ({ items, total: items.length, page: 1, size: 25 });
 
 function readBody(req) {

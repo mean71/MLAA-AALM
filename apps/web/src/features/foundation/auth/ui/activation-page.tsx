@@ -250,7 +250,7 @@ export function ActivationPage() {
   }
 
   return (
-    <section className="flex w-full max-w-140 flex-col gap-4">
+    <section className="flex w-full max-w-(--mlaa-size-auth-form-wide) flex-col gap-4">
       <h1 className="text-2xl font-bold text-text-strong">{t(TITLES[step])}</h1>
       <Steps current={step} />
       {body}

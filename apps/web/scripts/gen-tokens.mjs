@@ -56,6 +56,17 @@ function shadcnVars() {
     .join('\n')}\n}\n`;
 }
 
+// 컨테이너 질의에서는 CSS 변수를 쓸 수 없어 같은 토큰에서 경계값을 계산한다.
+function bodySplit() {
+  const min = parseFloat(data.base['size.panel.side-min']);
+  const gap = parseFloat(data.base['space.4']);
+  return `@container body-split (min-width: ${min * 2 + gap}px) {
+  .split-pair { grid-template-columns: minmax(0, 1fr) minmax(0, min(var(--mlaa-size-panel-side), calc(100% - var(--mlaa-size-panel-side-min) - var(--mlaa-space-4)))); }
+  .split-pair.split-toc { grid-template-columns: minmax(${min}px, ${min}px) minmax(0, 1fr); }
+}
+`;
+}
+
 export function render() {
   return [
     '/* 생성물 — scripts/gen-tokens.mjs가 design/tokens.json에서 만든다. 손으로 고치지 않는다 */',
@@ -64,6 +75,7 @@ export function render() {
     `@media (prefers-reduced-motion: reduce) {\n${block(':root', data.reducedMotion).replace(/^/gm, '  ')}}\n`,
     shadcnVars(),
     tailwindTheme(),
+    bodySplit(),
   ].join('\n');
 }
 
@@ -75,6 +87,23 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const out = resolve(here, '../src/shared/styles/generated/tokens.css');
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, css);
+    const sizes = Object.fromEntries(
+      Object.entries(data.base)
+        .filter(([key]) => key.startsWith('size.') || key === 'space.4')
+        .map(([key, value]) => [key, parseFloat(value)]),
+    );
+    const screens = Object.fromEntries(
+      Object.entries(data.screens).map(([key, value]) => [
+        key,
+        value.endsWith('rem') ? parseFloat(value) * 16 : parseFloat(value),
+      ]),
+    );
+    writeFileSync(
+      resolve(dirname(out), 'layout-tokens.ts'),
+      '// 토큰 생성물 — 직접 고치지 않는다.\nexport const layoutTokens = ' +
+        JSON.stringify({ sizes, screens }, null, 2) +
+        ' as const;\n',
+    );
     console.log(`토큰 CSS ${Object.keys(data.base).length}개 → ${out}`);
   }
 }

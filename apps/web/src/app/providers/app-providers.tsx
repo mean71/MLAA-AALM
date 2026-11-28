@@ -11,8 +11,12 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <DevStubBanner />
-        <SessionBootstrap>{children}</SessionBootstrap>
+        <div className="app-host">
+          <div className="shell-notices">
+            <DevStubBanner />
+          </div>
+          <SessionBootstrap>{children}</SessionBootstrap>
+        </div>
       </ThemeProvider>
     </QueryClientProvider>
   );

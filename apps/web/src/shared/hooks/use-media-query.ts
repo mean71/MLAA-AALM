@@ -1,9 +1,10 @@
+import { layoutTokens } from '../styles/generated/layout-tokens';
 import { useSyncExternalStore } from 'react';
 
 /** 폭 구간 — 토큰의 중단점과 같은 값(최소 폭 기준) */
 export const MEDIA = {
-  tablet: '(min-width: 47.5625rem)',
-  desktop: '(min-width: 64rem)',
+  tablet: `(min-width: ${layoutTokens.screens.tablet}px)`,
+  desktop: `(min-width: ${layoutTokens.screens.desktop}px)`,
 } as const;
 
 /** 미디어 질의가 지금 맞는지 — 창 크기가 바뀌면 다시 그린다 */

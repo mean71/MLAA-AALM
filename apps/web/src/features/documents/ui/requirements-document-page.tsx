@@ -147,53 +147,55 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
         {t('page.requirements.title')}
       </Link>
       <PageHead title={data.form_name} />
-      <div className="flex flex-col items-start gap-4 desktop:flex-row">
-        <nav aria-label={t('doc.toc')} className="w-full shrink-0 desktop:w-56">
-          <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.toc')}</h2>
-          <ul className="space-y-2">
-            {data.sections.map((section) => (
-              <li key={section.id}>
-                <a href={'#document-' + section.id} className="text-text-link underline">
-                  {section.title}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <article
-          aria-label={data.form_name}
-          className="w-full min-w-0 max-w-5xl border border-gray-300 bg-white p-5 text-black shadow-sm tablet:p-8"
-          style={{ colorScheme: 'light' }}
-        >
-          <header className="mb-8 border-b-2 border-black pb-4">
-            <h2 className="mb-3 text-2xl font-bold">{data.form_name}</h2>
-            <p className="font-semibold">{t('doc.review')}</p>
-            {data.review_copy ? <p>{t('doc.unapproved')}</p> : null}
-            <dl className="mt-3 grid grid-cols-[6rem_1fr] gap-1 text-md">
-              <dt>{t('doc.project')}</dt>
-              <dd>{data.project_name}</dd>
-              <dt>{t('doc.generated')}</dt>
-              <dd>{new Date(data.generated_at).toLocaleString('ko-KR')}</dd>
-              {Object.entries(data.filters ?? {}).map(([name, value]) => (
-                <div key={name} className="col-span-2 flex gap-2">
-                  <dt>{name}</dt>
-                  <dd>{value}</dd>
-                </div>
+      <div className="body-split">
+        <div className="split-pair split-toc">
+          <nav aria-label={t('doc.toc')} className="w-full shrink-0 ">
+            <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.toc')}</h2>
+            <ul className="space-y-2">
+              {data.sections.map((section) => (
+                <li key={section.id}>
+                  <a href={'#document-' + section.id} className="text-text-link underline">
+                    {section.title}
+                  </a>
+                </li>
               ))}
-            </dl>
-          </header>
-          {data.sections.length ? (
-            data.sections.map((section) => (
-              <DocumentSection
-                key={section.id + ':' + data.generated_at}
-                initial={section}
-                projectId={projectId}
-              />
-            ))
-          ) : (
-            <p>{t('doc.unwritten')}</p>
-          )}
-        </article>
+            </ul>
+          </nav>
+          <article
+            aria-label={data.form_name}
+            className="w-full min-w-0 max-w-5xl border border-gray-300 bg-white p-5 text-black shadow-sm tablet:p-8"
+            style={{ colorScheme: 'light' }}
+          >
+            <header className="mb-8 border-b-2 border-black pb-4">
+              <h2 className="mb-3 text-2xl font-bold">{data.form_name}</h2>
+              <p className="font-semibold">{t('doc.review')}</p>
+              {data.review_copy ? <p>{t('doc.unapproved')}</p> : null}
+              <dl className="mt-3 grid grid-cols-[6rem_1fr] gap-1 text-md">
+                <dt>{t('doc.project')}</dt>
+                <dd>{data.project_name}</dd>
+                <dt>{t('doc.generated')}</dt>
+                <dd>{new Date(data.generated_at).toLocaleString('ko-KR')}</dd>
+                {Object.entries(data.filters ?? {}).map(([name, value]) => (
+                  <div key={name} className="col-span-2 flex gap-2">
+                    <dt>{name}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </header>
+            {data.sections.length ? (
+              data.sections.map((section) => (
+                <DocumentSection
+                  key={section.id + ':' + data.generated_at}
+                  initial={section}
+                  projectId={projectId}
+                />
+              ))
+            ) : (
+              <p>{t('doc.unwritten')}</p>
+            )}
+          </article>
+        </div>
       </div>
     </>
   );

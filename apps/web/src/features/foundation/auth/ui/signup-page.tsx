@@ -465,7 +465,7 @@ export function SignupPage() {
   }
 
   return (
-    <section className="flex w-full max-w-140 flex-col gap-4">
+    <section className="flex w-full max-w-(--mlaa-size-auth-form-wide) flex-col gap-4">
       <h1 className="text-2xl font-bold text-text-strong">{t(TITLES[stage.step])}</h1>
       <Steps current={stage.step} />
       {body}

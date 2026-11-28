@@ -155,7 +155,7 @@ export function RequirementEditor({
         propose ? 'req.propose.title' : editing ? 'req.edit.title.edit' : 'req.edit.title.new',
       )}
       data-screen-id="PG-REQ-04"
-      className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4 desktop:w-84"
+      className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4"
     >
       <form noValidate onSubmit={(e) => void onSave(e)} className="flex flex-col gap-3">
         <h2 className="text-xl font-bold text-text-strong">

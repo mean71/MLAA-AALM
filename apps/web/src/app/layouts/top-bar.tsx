@@ -60,7 +60,11 @@ export function TopBar({ menuOpen, onToggleMenu, me }: TopBarProps) {
   // 왼쪽 위는 조직의 정체성이다 — 조직 이름과 이름에서 만든 글자 표지. 아직 모르면 서비스 이름
   const appName = me?.org_name ?? t('app.name');
   return (
-    <header className="relative z-sticky flex h-12 shrink-0 items-center gap-2 bg-frame-bg px-3 shadow-topbar">
+    <header
+      tabIndex={-1}
+      data-shell-region="topbar"
+      className="shell-topbar relative z-sticky flex shrink-0 items-center gap-2 bg-frame-bg px-3 shadow-topbar"
+    >
       <IconButton
         label={t(menuOpen ? 'shell.menu.collapse' : 'shell.menu.expand')}
         aria-expanded={menuOpen}
@@ -72,7 +76,7 @@ export function TopBar({ menuOpen, onToggleMenu, me }: TopBarProps) {
       <Link
         to="/"
         title={t('shell.org.home', { org: appName })}
-        className="hidden items-center gap-2 rounded-md px-1 font-mono text-xl font-bold text-text-strong tablet:flex"
+        className="hidden min-w-0 items-center gap-2 rounded-md px-1 font-mono text-xl font-bold text-text-strong tablet:flex"
       >
         <span
           aria-hidden="true"
@@ -80,7 +84,7 @@ export function TopBar({ menuOpen, onToggleMenu, me }: TopBarProps) {
         >
           {[...appName][0]}
         </span>
-        <span>{appName}</span>
+        <span className="break-words">{appName}</span>
       </Link>
       <Breadcrumb />
       <div className="ml-auto flex items-center gap-1">

@@ -21,7 +21,7 @@ export function loginFailureText(failure: LoginFailure): string {
 export function LoginPage() {
   const { login, busy, failure } = useLogin();
   return (
-    <section className="flex w-full max-w-100 flex-col gap-4">
+    <section className="flex w-full max-w-(--mlaa-size-auth-form) flex-col gap-4">
       <h1 className="text-2xl font-bold text-text-strong">{t('page.login.title')}</h1>
       <p className="text-md text-text-muted">{t('login.how')}</p>
       {failure ? (

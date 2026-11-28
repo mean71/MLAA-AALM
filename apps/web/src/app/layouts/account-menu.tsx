@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useDismissLayer } from '../../shared/ui/shell/dismiss-layer';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useLogout, type Me } from '../../features/foundation/auth';
 import type { MessageKey } from '../../shared/i18n/t';
@@ -28,24 +29,19 @@ export function AccountMenu({ me }: { me: Me | null }) {
   const name = me?.member_name ?? null;
   const kind = me?.kind ? KIND_LABEL[me.kind] : undefined;
 
+  const closeMenu = useCallback(() => setOpen(false), []);
+  useDismissLayer(open, closeMenu, 20);
   useEffect(() => {
     if (!open) {
       return;
     }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpen(false);
-      }
-    };
     const onPointer = (event: PointerEvent) => {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         setOpen(false);
       }
     };
-    window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onPointer);
     return () => {
-      window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onPointer);
     };
   }, [open]);

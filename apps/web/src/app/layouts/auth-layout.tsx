@@ -30,8 +30,8 @@ export default function AuthLayout() {
           </Link>
         )}
       </header>
-      <div className="mx-auto flex w-full max-w-240 flex-1 flex-col gap-6 px-4 py-8 tablet:flex-row">
-        <aside className="hidden w-64 shrink-0 text-md leading-body text-text-muted tablet:block">
+      <div className="mx-auto flex w-full max-w-(--mlaa-size-auth-max) flex-1 flex-col gap-6 px-4 py-8 tablet:flex-row">
+        <aside className="hidden w-(--mlaa-size-auth-guide) shrink-0 text-md leading-body text-text-muted tablet:block">
           {t('auth.side.passkey')}
         </aside>
         <main

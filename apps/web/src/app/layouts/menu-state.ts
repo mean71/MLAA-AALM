@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { MEDIA, useMediaQuery } from '../../shared/hooks/use-media-query';
 
 /**
@@ -18,7 +18,7 @@ const STORAGE_KEY = 'mlaa.menu.collapsed';
 /**
  * 폭 구간과 사용자가 둔 상태에서 메뉴 모양을 고른다.
  * - PC: 기억한 상태대로(처음에는 펼침)
- * - 태블릿: 처음에는 아이콘 줄, 펴면 본문 옆에 놓인다(기억하지 않는다)
+ * - 태블릿: 처음에는 아이콘 줄, 펴면 본문 옆에 놓인다(이 기기에 기억한다)
  * - 휴대폰: 숨김, 열면 서랍
  */
 export function menuMode(
@@ -48,7 +48,13 @@ export function useMenuState(): { mode: MenuMode; toggle: () => void; closeDrawe
   const band: WidthBand = isDesktop ? 'desktop' : isTablet ? 'tablet' : 'phone';
 
   const [collapsedOnDesktop, setCollapsed] = useState<boolean>(readCollapsed);
-  const [openedOnTablet, setOpenedOnTablet] = useState(false);
+  const [openedOnTablet, setOpenedOnTablet] = useState(() => {
+    try {
+      return localStorage.getItem('mlaa.menu.tablet.open') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const toggle = useCallback(() => {
@@ -63,12 +69,30 @@ export function useMenuState(): { mode: MenuMode; toggle: () => void; closeDrawe
         return next;
       });
     } else if (band === 'tablet') {
-      setOpenedOnTablet((before) => !before);
+      setOpenedOnTablet((before) => {
+        const next = !before;
+        try {
+          localStorage.setItem('mlaa.menu.tablet.open', next ? '1' : '0');
+        } catch {
+          /* 이번 선택 유지 */
+        }
+        return next;
+      });
     } else {
       setDrawerOpen((before) => !before);
     }
   }, [band]);
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.key.toLowerCase() === 'b') {
+        event.preventDefault();
+        toggle();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggle]);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   return {

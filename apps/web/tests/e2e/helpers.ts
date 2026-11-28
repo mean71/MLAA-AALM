@@ -141,7 +141,10 @@ async function pickRole(role: Locator, roleLabel: string) {
 }
 
 export async function issueMember(page: Page, tag: string, roleLabel: string): Promise<Issued> {
-  await page.getByRole('link', { name: '사용자 관리' }).click();
+  await page
+    .getByRole('navigation', { name: '왼쪽 메뉴' })
+    .getByRole('link', { name: '사용자 관리' })
+    .click();
   const table = page.getByRole('table', { name: '계정 표' });
   await expect(table.getByText('소유자 계정')).toBeVisible();
   const memberEmail = `writer-${tag}@example.com`;
@@ -198,7 +201,24 @@ export async function activateMember(
 
 /** 소유자의 창에서 그 계정의 사용자 상세 → 역할 주기(조직 범위의 역할). 끝나면 표에 그 역할이 있다 */
 export async function grantOrgRole(page: Page, memberName: string, roleLabel: string) {
-  await page.getByRole('link', { name: '사용자 관리' }).click();
+  await grantRole(page, memberName, roleLabel);
+}
+
+/** 사용자 상세에서 프로젝트 범위 역할을 준다. */
+export async function grantProjectRole(
+  page: Page,
+  memberName: string,
+  roleLabel: string,
+  projectId: string,
+) {
+  await grantRole(page, memberName, roleLabel, projectId);
+}
+
+async function grantRole(page: Page, memberName: string, roleLabel: string, projectId?: string) {
+  await page
+    .getByRole('navigation', { name: '왼쪽 메뉴' })
+    .getByRole('link', { name: '사용자 관리' })
+    .click();
   await page
     .getByRole('table', { name: '계정 표' })
     .getByRole('link', { name: memberName })
@@ -208,6 +228,9 @@ export async function grantOrgRole(page: Page, memberName: string, roleLabel: st
   const card = page.getByRole('region', { name: '역할 주기' });
   const role = card.getByLabel('권한 역할');
   await pickRole(role, roleLabel);
+  if (projectId) {
+    await card.getByLabel('범위', { exact: true }).selectOption(projectId);
+  }
   await card.getByRole('button', { name: '저장' }).click();
   await expect(page.getByText('역할을 주었습니다')).toBeVisible();
   await expect(

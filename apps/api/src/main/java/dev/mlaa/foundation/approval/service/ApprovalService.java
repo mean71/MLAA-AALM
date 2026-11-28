@@ -25,6 +25,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -42,6 +43,7 @@ public class ApprovalService {
   private static final Duration CHALLENGE_LIFETIME = Duration.ofMinutes(5);
   private static final Set<String> RECORD_KINDS = Set.of("요구", "기록(종류 무관)");
   private static final String CHANGE_REQUEST = "변경 요청";
+  private static final Set<String> MANAGEMENT = Set.of("역할 할당", "역할 할당 회수");
 
   private final ApprovalMapper mapper;
   private final AuthorizationPort permissions;
@@ -68,10 +70,36 @@ public class ApprovalService {
 
   @Transactional
   public Challenge open(CurrentAccount current, ChallengeCreate request) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        MANAGEMENT.contains(request.targetKind()) ? "P-GRANT" : ACTION,
+        request.targetId(),
+        () -> openWork(current, request));
+  }
+
+  private Challenge openWork(CurrentAccount current, ChallengeCreate request) {
     scope.organization(current.organizationId());
     UUID projectId;
     int version;
-    if (request.targetKind().equals(CHANGE_REQUEST)) {
+    boolean management = MANAGEMENT.contains(request.targetKind());
+    byte[] digest = null;
+    if (management) {
+      projectId = request.projectId() == null ? current.organizationId() : request.projectId();
+      managementPermission(current, request.targetKind(), request.targetId(), request.projectId());
+      version = 1;
+      try {
+        digest =
+            HexFormat.of().parseHex(request.requestDigest() == null ? "" : request.requestDigest());
+      } catch (IllegalArgumentException e) {
+        throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "입력 지문의 꼴이 맞지 않습니다");
+      }
+      if (digest.length != 32 || (request.targetVersion() != 0 && request.targetVersion() != 1)) {
+        throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "입력 지문과 대상 버전을 확인해 주세요");
+      }
+    } else if (request.targetId() == null) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "대상이 필요합니다");
+    } else if (request.targetKind().equals(CHANGE_REQUEST)) {
       projectId = approvableChangeRequest(current, request.targetId()).projectId();
       version = 1;
     } else if (RECORD_KINDS.contains(request.targetKind())) {
@@ -85,17 +113,35 @@ public class ApprovalService {
     mapper.insertChallenge(
         HexFormat.of().parseHex(started.challenge()),
         current.organizationId(),
-        request.targetKind().equals(CHANGE_REQUEST) ? CHANGE_REQUEST : "기록(종류 무관)",
+        management
+            ? request.targetKind()
+            : request.targetKind().equals(CHANGE_REQUEST) ? CHANGE_REQUEST : "기록(종류 무관)",
         request.targetId(),
         version,
         current.accountId(),
-        projectId);
+        projectId,
+        digest);
+    audit.allowed(
+        current.organizationId(),
+        current.accountId(),
+        management ? "P-GRANT" : ACTION,
+        request.targetId());
     return new Challenge(
         started.challenge(), started.expiresAt(), json.readTree(started.publicKeyJson()));
   }
 
   @Transactional
   public Approved approve(CurrentAccount current, ApprovalCreate request) {
+    scope.organization(current.organizationId());
+    return AuditLog.attempt(
+        audit,
+        current,
+        attemptedAction(request),
+        attemptedTarget(request),
+        () -> approveWork(current, request));
+  }
+
+  private Approved approveWork(CurrentAccount current, ApprovalCreate request) {
     scope.organization(current.organizationId());
     byte[] challenge;
     try {
@@ -113,9 +159,17 @@ public class ApprovalService {
     }
     // 실행 직전에 다시 판정한다 — 화면을 연 뒤 대상이나 권한이 바뀌었으면 승인하지 않는다
     boolean changeRequest = row.targetKind().equals(CHANGE_REQUEST);
+    boolean management = MANAGEMENT.contains(row.targetKind());
+    String action = ACTION;
     ApprovalTarget target = null;
     UUID authorId;
-    if (changeRequest) {
+    if (management) {
+      UUID projectId = row.projectId().equals(current.organizationId()) ? null : row.projectId();
+      action = managementPermission(current, row.targetKind(), row.targetId(), projectId);
+      authorId = current.accountId();
+    } else if (row.targetId() == null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED);
+    } else if (changeRequest) {
       authorId = approvableChangeRequest(current, row.targetId()).requesterId();
     } else {
       target = approvable(current, row.targetId(), row.targetVersion());
@@ -134,8 +188,8 @@ public class ApprovalService {
         current.linkId(),
         row.targetVersion(),
         self,
-        ACTION,
-        mapper.basisGrant(current.accountId(), ACTION, row.projectId()),
+        action,
+        mapper.basisGrant(current.accountId(), action, row.projectId()),
         request.confirmBasis());
     mapper.markChallengeUsed(challenge);
     // 기록의 승인은 그 버전에 바로 붙는다. 변경 요청의 승인은 반영할 때 쓰인다(반영이 새 버전을 만든다)
@@ -143,8 +197,38 @@ public class ApprovalService {
         && mapper.markApproved(target.recordId(), target.latestVersion(), approvalId) != 1) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 승인된 버전입니다");
     }
-    audit.allowed(current.organizationId(), current.accountId(), ACTION, row.targetId());
+    audit.allowed(current.organizationId(), current.accountId(), action, row.targetId());
     return new Approved(approvalId, now, self);
+  }
+
+  private @Nullable ChallengeRow attemptedChallenge(ApprovalCreate request) {
+    try {
+      return mapper.challengeForUpdate(HexFormat.of().parseHex(request.challengeId()));
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
+  }
+
+  private String attemptedAction(ApprovalCreate request) {
+    ChallengeRow row = attemptedChallenge(request);
+    return row != null && MANAGEMENT.contains(row.targetKind()) ? "P-GRANT" : ACTION;
+  }
+
+  private @Nullable UUID attemptedTarget(ApprovalCreate request) {
+    ChallengeRow row = attemptedChallenge(request);
+    return row == null ? null : row.targetId();
+  }
+
+  private String managementPermission(
+      CurrentAccount current,
+      String targetKind,
+      @Nullable UUID targetId,
+      @Nullable UUID projectId) {
+    if (targetKind.equals("역할 할당 회수") && targetId == null) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "회수할 할당이 필요합니다");
+    }
+    permissions.require(current, "P-GRANT", projectId);
+    return "P-GRANT";
   }
 
   /** 지금 승인할 수 있는 대상인지 본다 — 볼 수 없으면 없는 것으로, 할 수 없으면 까닭과 함께 */
@@ -156,7 +240,7 @@ public class ApprovalService {
     if (!current.kind().equals("작업")) {
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "업무 기록의 승인은 업무 계정으로 합니다");
     }
-    permissions.require(current, ACTION, target.projectId());
+    permissions.require(current, ACTION, target.projectId(), target.recordId());
     if (!target.approvable() || target.trashed()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인할 수 없는 기록입니다");
     }
@@ -178,7 +262,7 @@ public class ApprovalService {
     if (!current.kind().equals("작업")) {
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "업무 기록의 승인은 업무 계정으로 합니다");
     }
-    permissions.require(current, ACTION, target.projectId());
+    permissions.require(current, ACTION, target.projectId(), target.id());
     if (!target.open()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
@@ -187,11 +271,16 @@ public class ApprovalService {
 
   @Transactional(readOnly = true)
   public ApprovalPage list(CurrentAccount current, UUID recordId) {
+    return AuditLog.attempt(audit, current, ACTION, recordId, () -> listWork(current, recordId));
+  }
+
+  private ApprovalPage listWork(CurrentAccount current, UUID recordId) {
     scope.organization(current.organizationId());
     ApprovalTarget target = mapper.target(recordId);
     if (target == null || !permissions.allowed(current, "P-VIEW-CONTENT", target.projectId())) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
+    permissions.require(current, ACTION, target.projectId(), target.recordId());
     List<ApprovalItem> items =
         mapper.approvals(recordId).stream()
             .map(row ->

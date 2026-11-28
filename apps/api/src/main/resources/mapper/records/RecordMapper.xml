@@ -184,4 +184,80 @@
     order by line_no, no
   </select>
 
+
+  <sql id="requirementState">
+    case when v.field_values ->> 'req.status' = '폐기' then '폐기'
+         when a.approved_ver = v.ver then '승인' else '초안' end
+  </sql>
+  <sql id="requirementFrom">
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+      and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    left join mlaa.v_record_approved a on a.rec_id = r.id
+    where r.project_id = #{projectId} and r.kind = '요구'
+      and r.trashed_at is null and r.purged_at is null
+    <if test="query.classification != null">and v.field_values ->> 'req.class' = #{query.classification}</if>
+    <choose>
+      <when test="query.state != null">and (<include refid="requirementState"/>) = #{query.state}</when>
+      <when test="!query.includeDiscarded">and v.field_values ->> 'req.status' is distinct from '폐기'</when>
+    </choose>
+    <if test="query.release != null or query.moscow != null">
+      and exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
+        <if test="query.release != null">and c.release = #{query.release}</if>
+        <if test="query.moscow != null">and c.moscow = #{query.moscow}</if>)
+    </if>
+    <if test="query.search != null and query.search != ''">
+      and (strpos(lower(concat_ws(' ', r.no, v.title, v.field_values ->> 'req.class',
+             v.field_values ->> 'req.status', v.field_values ->> 'req.order',
+             (<include refid="requirementState"/>))), lower(#{query.search})) > 0
+        or exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
+          and strpos(lower(concat_ws(' ', c.text, c.line_no, c.line_kind, c.release, c.moscow,
+                        array_to_string(c.verify_methods, ' '))), lower(#{query.search})) > 0))
+    </if>
+    <if test="query.only == '검증 방법 없음'">
+      and exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
+        and c.line_kind = '수용 기준' and cardinality(c.verify_methods) = 0)
+    </if>
+    <if test="query.only == '시험 케이스 없음'">
+      and exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
+        and c.line_kind = '수용 기준' and '시험' = any(c.verify_methods)
+        and not exists (select 1 from mlaa.trace_link l join mlaa.record t on t.id = l.from_id
+          where l.to_id = r.id and l.to_item = c.no and l.kind = '시험함' and l.ended_at is null
+            and t.kind = '시험 케이스' and t.trashed_at is null and t.purged_at is null))
+    </if>
+    <if test="query.only == '받은 설계 없음'">
+      and not exists (select 1 from mlaa.trace_link l join mlaa.record d on d.id = l.from_id
+        where l.to_id = r.id and l.kind = '만족' and l.ended_at is null
+          and d.trashed_at is null and d.purged_at is null)
+    </if>
+  </sql>
+  <select id="requirements" resultMap="row">
+    select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver, v.ver as latest_ver,
+           a.approved_ver, v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin,
+           (v.approval_id is not null) as approved,
+           (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
+    <include refid="requirementFrom"/>
+    order by
+    <foreach collection="query.orders" item="order" separator=",">
+      <choose>
+        <when test="order.field == 'no'">
+          array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
+                from regexp_matches(r.no, '([0-9]+|[^0-9]+)', 'g') parts(part))
+        </when>
+        <when test="order.field == 'title'">v.title</when>
+        <when test="order.field == 'version'">v.ver</when>
+        <when test="order.field == 'state'"><include refid="requirementState"/></when>
+        <when test="order.field == 'req.class'">v.field_values ->> 'req.class'</when>
+        <when test="order.field == 'req.status'">v.field_values ->> 'req.status'</when>
+        <when test="order.field == 'req.order'">(v.field_values ->> 'req.order')::integer</when>
+        <otherwise>v.at</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc</when><otherwise>asc</otherwise></choose>
+    </foreach>, r.id
+    limit #{limit} offset #{offset}
+  </select>
+  <select id="countRequirements" resultType="int">
+    select count(*) <include refid="requirementFrom"/>
+  </select>
+
 </mapper>

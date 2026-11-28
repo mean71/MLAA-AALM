@@ -59,6 +59,7 @@ public final class PasskeyFlows {
   private final String cookieName;
   private final JsonMapper json = JsonMapper.builder().build();
   private @Nullable ClientPlatform lastDevice;
+  private final Map<String, ClientPlatform> sessionDevices = new java.util.HashMap<>();
 
   public PasskeyFlows(MockMvc mvc, CapturingMail.Outbox outbox, String origin, String cookieName) {
     this.mvc = mvc;
@@ -203,6 +204,7 @@ public final class PasskeyFlows {
             .getResponse()
             .getCookie(cookieName);
     assertThat(cookie).isNotNull();
+    sessionDevices.put(cookie.getValue(), device);
     return cookie;
   }
 
@@ -302,6 +304,64 @@ public final class PasskeyFlows {
             .andExpect(status().isCreated()))
         .path("id")
         .asString();
+  }
+
+  /** 관리 승인에 묶일 입력은 키 순서의 JSON을 SHA-256으로 계산한다. */
+  public String managementApproval(
+      Cookie session,
+      String kind,
+      @Nullable String target,
+      @Nullable String project,
+      Map<String, Object> inputs)
+      throws Exception {
+    byte[] digest =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(
+                json.writeValueAsString(new java.util.TreeMap<>(inputs))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    String request =
+        "{\"target_kind\":\"%s\",\"target_version\":1,\"request_digest\":\"%s\"%s%s}"
+            .formatted(
+                kind,
+                java.util.HexFormat.of().formatHex(digest),
+                target == null ? "" : ",\"target_id\":\"" + target + "\"",
+                project == null ? "" : ",\"project_id\":\"" + project + "\"");
+    JsonNode challenge =
+        body(
+            mvc.perform(write("/api/v1/approval-challenges", request, session))
+                .andExpect(status().isCreated()));
+    return body(mvc.perform(
+                write(
+                    "/api/v1/approvals",
+                    "{\"challenge_id\":\"%s\",\"credential\":%s}"
+                        .formatted(
+                            challenge.path("id").asString(),
+                            assertion(
+                                java.util.Objects.requireNonNull(
+                                    sessionDevices.get(session.getValue())),
+                                challenge.path("public_key"))),
+                    session))
+            .andExpect(status().isCreated()))
+        .path("id")
+        .asString();
+  }
+
+  public String grantWithApproval(String body, Cookie session) throws Exception {
+    Map<String, Object> inputs =
+        json.readValue(body, new tools.jackson.core.type.TypeReference<>() {});
+    inputs.remove("approval_id");
+    inputs.putIfAbsent("scope_prj_id", null);
+    String approval =
+        managementApproval(session, "역할 할당", null, (String) inputs.get("scope_prj_id"), inputs);
+    inputs.put("approval_id", approval);
+    return json.writeValueAsString(inputs);
+  }
+
+  public String revokeWithApproval(String target, @Nullable String project, Cookie session)
+      throws Exception {
+    return "{\"approval_id\":\""
+        + managementApproval(session, "역할 할당 회수", target, project, Map.of())
+        + "\"}";
   }
 
   /** 방금 패스키를 등록한 기기 */

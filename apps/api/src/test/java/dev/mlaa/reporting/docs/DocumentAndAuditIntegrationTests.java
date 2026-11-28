@@ -1,6 +1,7 @@
 package dev.mlaa.reporting.docs;
 
 import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,6 +14,7 @@ import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -236,15 +238,67 @@ class DocumentAndAuditIntegrationTests {
   @Test
   void 다른_조직의_문서와_버전은_404이고_감사는_0줄이다() throws Exception {
     Cookie other = flows.ownerSession("other@example.test", "다른 조직");
+    JsonNode otherAccount = flows.body(mvc.perform(get("/api/v1/me").cookie(other)));
     mvc.perform(get(document()).cookie(other)).andExpect(status().isNotFound());
     mvc.perform(get("/api/v1/records/" + first + "/versions").cookie(other))
         .andExpect(status().isNotFound());
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.audit_log where org_id = '%s' and acc_id = '%s' and target_id = '%s' and decision = '거부'"
+                    .formatted(
+                        otherAccount.path("org_id").asString(),
+                        otherAccount.path("id").asString(),
+                        first)))
+        .isEqualTo(1);
     mvc.perform(get("/api/v1/audit-logs").param("target_id", first).cookie(other))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(0))
         .andExpect(jsonPath("$.items").isEmpty());
     mvc.perform(get("/api/v1/audit-logs").param("target_kind", "요구").cookie(other))
         .andExpect(jsonPath("$.total").value(0));
+    mvc.perform(get("/api/v1/audit-logs").cookie(other))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[?(@.target_id == '" + first + "')]").isEmpty());
+    // 원래 조직의 성공 감사는 여전히 보인다. 다른 조직의 거부 감사와 섞이지 않는다.
+    mvc.perform(get("/api/v1/audit-logs").param("target_id", first).cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].decision").value("허용"));
+  }
+
+  @Test
+  void 미해석_대상의_거부는_보존하되_대상_없는_조직_사건과_섞어_보이지_않는다() throws Exception {
+    String unknown = UUID.randomUUID().toString();
+    JsonNode account = flows.body(mvc.perform(get("/api/v1/me").cookie(admin)));
+    mvc.perform(get("/api/v1/records/" + unknown).cookie(admin)).andExpect(status().isNotFound());
+    Seeds.run(
+        postgres,
+        """
+        insert into mlaa.audit_log (id, org_id, acc_id, action_id, origin, at, decision, src_ver)
+        values ('%s', '%s', '%s', 'P-ACCOUNT-ISSUE', '웹', now(), '거부', 1)
+        """
+            .formatted(
+                UUID.randomUUID(),
+                account.path("org_id").asString(),
+                account.path("id").asString()));
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.audit_log where target_id = '"
+                    + unknown
+                    + "' and decision = '거부'"))
+        .isEqualTo(1);
+    mvc.perform(get("/api/v1/audit-logs").param("target_id", unknown).cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(0))
+        .andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(get("/api/v1/audit-logs").cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[?(@.target_id == '" + unknown + "')]").isEmpty())
+        .andExpect(
+            jsonPath("$.items[?(@.action_id == 'P-ACCOUNT-ISSUE' && @.decision == '거부')]")
+                .isNotEmpty());
   }
 
   @Test

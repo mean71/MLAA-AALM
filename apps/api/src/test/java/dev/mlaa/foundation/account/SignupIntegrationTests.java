@@ -121,6 +121,109 @@ class SignupIntegrationTests {
   }
 
   @Test
+  void 동시에_완료하는_가입은_하루_상한을_넘지_않고_거부된_셈은_되돌린다() throws Exception {
+    Seeds.gate(postgres, "열림");
+    Verified first = verifiedEmail("first-limit@example.test", null);
+    Verified second = verifiedEmail("second-limit@example.test", null);
+    Seeds.dailySignupLimit(postgres, 1);
+    var ready = new java.util.concurrent.CountDownLatch(2);
+    var start = new java.util.concurrent.CountDownLatch(1);
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      var a =
+          pool.submit(() -> {
+            ready.countDown();
+            start.await();
+            return signup(body("first-limit@example.test", first, null, CONSENTS))
+                .andReturn()
+                .getResponse();
+          });
+      var b =
+          pool.submit(() -> {
+            ready.countDown();
+            start.await();
+            return signup(body("second-limit@example.test", second, null, CONSENTS))
+                .andReturn()
+                .getResponse();
+          });
+      try {
+        assertThat(ready.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+      } finally {
+        start.countDown();
+      }
+      var replies =
+          java.util.List.of(
+              a.get(20, java.util.concurrent.TimeUnit.SECONDS),
+              b.get(20, java.util.concurrent.TimeUnit.SECONDS));
+      assertThat(
+              replies.stream()
+                  .map(org.springframework.mock.web.MockHttpServletResponse::getStatus)
+                  .toList())
+          .containsExactlyInAnyOrder(201, 429);
+      for (var reply : replies) {
+        if (reply.getStatus() == 429) {
+          JsonNode problem = json.readTree(reply.getContentAsString());
+          assertThat(problem.path("type").asString())
+              .isEqualTo("https://mlaa.dev/problems/rate_limited");
+          assertThat(problem.has("code")).isFalse();
+        }
+      }
+    } finally {
+      start.countDown();
+    }
+    assertThat(count("select count(*) from mlaa.organization")).isEqualTo(1);
+    assertThat(count("select hits from mlaa.rate_counter where bucket = '가입(하루)'")).isEqualTo(1);
+    assertThat(count("select count(*) from mlaa.outside_event where kind = '가입 상한 닿음'"))
+        .isEqualTo(1);
+    assertThat(count("select count(*) from mlaa.email_code where mem_id is not null")).isEqualTo(1);
+  }
+
+  @Test
+  void 가입_상한_정책이_없으면_조직을_만들지_않는다() throws Exception {
+    Seeds.gate(postgres, "열림");
+    Verified verified = verifiedEmail("no-limit-policy@example.test", null);
+    Seeds.run(postgres, "delete from mlaa.service_control_current where ctrl = '하루 가입 상한'");
+    signup(body("no-limit-policy@example.test", verified, null, CONSENTS))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/temporarily_unavailable"))
+        .andExpect(jsonPath("$.code").doesNotExist());
+    assertThat(count("select count(*) from mlaa.organization")).isZero();
+  }
+
+  @Test
+  void 양식_오류는_자바_이름을_JSON_원천_이름으로_돌려준다() throws Exception {
+    Verified input = new Verified("잘못된 흐름", UUID.randomUUID().toString());
+    signup(
+            body("field@example.test", input, null, CONSENTS)
+                .replace("\"display_name\":\"민기\"", "\"display_name\":\"\""))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/schema_violation"))
+        .andExpect(jsonPath("$.code").doesNotExist())
+        .andExpect(jsonPath("$.errors[0].field").value("/display_name"));
+  }
+
+  @Test
+  void 지난날의_가입_셈은_오늘_상한에서_빠진다() throws Exception {
+    Seeds.gate(postgres, "열림");
+    Seeds.dailySignupLimit(postgres, 1);
+    String key =
+        java.util.HexFormat.of()
+            .formatHex(
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest("signup-daily".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    Seeds.run(
+        postgres,
+        "insert into mlaa.rate_counter (bucket, key_hash, window_start, hits) "
+            + "values ('가입(하루)', decode('"
+            + key
+            + "', 'hex'), "
+            + "(date_trunc('day', now() at time zone 'Asia/Seoul') - interval '1 day') at time zone 'Asia/Seoul', 1)");
+    Verified verified = verifiedEmail("new-day@example.test", null);
+    signup(body("new-day@example.test", verified, null, CONSENTS)).andExpect(status().isCreated());
+    assertThat(count("select count(*) from mlaa.rate_counter where bucket = '가입(하루)' and hits = 1"))
+        .isEqualTo(2);
+  }
+
+  @Test
   void 가입하면_한_번에_조직과_소유자_계정과_구성원과_주인_역할이_생긴다() throws Exception {
     Seeds.gate(postgres, "열림");
     Verified verified = verifiedEmail("owner@example.test", null);

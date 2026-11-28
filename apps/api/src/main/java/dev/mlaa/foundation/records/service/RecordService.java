@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.records.service;
 
+import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.api.WriteCommand;
 import dev.mlaa.foundation.records.api.WriteStep;
@@ -8,6 +9,7 @@ import dev.mlaa.foundation.records.domain.CriterionLine;
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
+import dev.mlaa.foundation.records.domain.RequirementQuery;
 import dev.mlaa.foundation.records.dto.RecordDtos.LineKey;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
@@ -63,6 +65,7 @@ public class RecordService implements RecordAccess {
   private final WriteTemplate writes;
   private final DbScope scope;
   private final Clock clock;
+  private final AuditLog audit;
   private final JsonMapper json = JsonMapper.builder().build();
 
   RecordService(
@@ -72,7 +75,8 @@ public class RecordService implements RecordAccess {
       AuthorizationPort permissions,
       WriteTemplate writes,
       DbScope scope,
-      Clock clock) {
+      Clock clock,
+      AuditLog audit) {
     this.mapper = mapper;
     this.kinds = kinds;
     this.references = references;
@@ -80,6 +84,7 @@ public class RecordService implements RecordAccess {
     this.writes = writes;
     this.scope = scope;
     this.clock = clock;
+    this.audit = audit;
   }
 
   // ---------------------------------------------------------------- 쓰기
@@ -100,7 +105,8 @@ public class RecordService implements RecordAccess {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
     }
     return writes.execute(
-        new WriteCommand(current, projectId, rule.action(), request.id(), requestKey),
+        // 새 기록은 아직 커밋되지 않았으므로 거부 감사의 대상으로 넘기지 않는다.
+        new WriteCommand(current, projectId, rule.action(), null, requestKey),
         new WriteStep<Saved>() {
           private String checkedTitle;
           private KindValidator.Validated checkedValues;
@@ -219,15 +225,17 @@ public class RecordService implements RecordAccess {
       if (refKind != null
           && value instanceof String id
           && !mapper.refExists(projectId, UUID.fromString(id), refKind)) {
-        throw new MlaaException(
-            ErrorCode.VALUE_CHECK_FAILED, field.key() + ": 이 프로젝트의 " + refKind + " 기록이어야 합니다");
+        throw MlaaException.field(
+            ErrorCode.VALUE_CHECK_FAILED,
+            "/field_values/" + field.key(),
+            "이 프로젝트의 " + refKind + " 기록이어야 합니다");
       }
     }
   }
 
   private static String title(@Nullable String title) {
     if (title == null || title.isBlank()) {
-      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "제목이 필요합니다");
+      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/title", "제목이 필요합니다");
     }
     return title.strip();
   }
@@ -407,6 +415,11 @@ public class RecordService implements RecordAccess {
 
   @Transactional(readOnly = true)
   public RecordView get(CurrentAccount current, UUID recordId) {
+    return AuditLog.attempt(
+        audit, current, "P-VIEW-CONTENT", recordId, () -> getWork(current, recordId));
+  }
+
+  private RecordView getWork(CurrentAccount current, UUID recordId) {
     scope.organization(current.organizationId());
     return view(visible(current, recordId, null), true);
   }
@@ -428,6 +441,98 @@ public class RecordService implements RecordAccess {
             .map(row -> view(row, withLines))
             .toList();
     return new RecordPage(items, mapper.countRecords(projectId, kind), number, limit);
+  }
+
+  @Transactional(readOnly = true)
+  public RecordPage requirements(
+      CurrentAccount current,
+      UUID projectId,
+      @Nullable String classification,
+      @Nullable String areaId,
+      @Nullable String release,
+      @Nullable String moscow,
+      @Nullable String state,
+      boolean includeDiscarded,
+      @Nullable String only,
+      @Nullable String include,
+      @Nullable String search,
+      @Nullable String sort,
+      int page,
+      int size) {
+    scope.organization(current.organizationId());
+    requireVisible(current, projectId);
+    choice(classification, Set.of("기능", "비기능"));
+    choice(release, Set.of("R1", "R2", "나중", "제외"));
+    choice(moscow, Set.of("필수", "권장", "선택", "제외"));
+    choice(state, Set.of("초안", "승인", "폐기"));
+    choice(include, Set.of("lines"));
+    choice(only, Set.of("검증 방법 없음", "시험 케이스 없음", "받은 설계 없음"));
+    if (areaId != null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "기능 영역의 저장 연결이 정의되지 않았습니다");
+    }
+    if (page < 1
+        || !Set.of(25, 50, 100).contains(size)
+        || (search != null && search.length() > 200)) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "목록 조건의 값이 맞지 않습니다");
+    }
+    List<RequirementQuery.Order> orders = new ArrayList<>();
+    for (String value : (sort == null || sort.isBlank() ? "no" : sort).split(",", -1)) {
+      boolean descending = value.startsWith("-");
+      String field = descending ? value.substring(1) : value;
+      choice(
+          field,
+          Set.of(
+              "no",
+              "title",
+              "version",
+              "state",
+              "req.class",
+              "req.status",
+              "req.order",
+              "record_version_at"));
+      orders.add(new RequirementQuery.Order(field, descending));
+    }
+    RequirementQuery query =
+        new RequirementQuery(
+            classification, release, moscow, state, includeDiscarded, only, search, orders);
+    List<RecordView> items =
+        mapper.requirements(projectId, query, size, (long) (page - 1) * size).stream()
+            .map(row -> requirementView(row, "lines".equals(include)))
+            .toList();
+    Map<String, Integer> gaps = new LinkedHashMap<>();
+    for (String gap : List.of("검증 방법 없음", "시험 케이스 없음", "받은 설계 없음")) {
+      RequirementQuery condition =
+          new RequirementQuery(
+              classification, release, moscow, state, includeDiscarded, gap, search, orders);
+      gaps.put(gap, mapper.countRequirements(projectId, condition));
+    }
+    return new RecordPage(items, mapper.countRequirements(projectId, query), page, size, gaps);
+  }
+
+  private static void choice(@Nullable String value, Set<String> allowed) {
+    if (value != null && !allowed.contains(value)) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "목록 조건의 값이 맞지 않습니다");
+    }
+  }
+
+  private RecordView requirementView(RecordRow row, boolean withLines) {
+    RecordView item = view(row, withLines);
+    String state =
+        "폐기".equals(item.fieldValues().get("req.status"))
+            ? "폐기"
+            : row.approvedVersion() != null && row.approvedVersion() == row.version() ? "승인" : "초안";
+    return new RecordView(
+        item.id(),
+        item.kind(),
+        item.no(),
+        item.title(),
+        item.version(),
+        item.approvedVersion(),
+        state,
+        item.fieldValues(),
+        item.at(),
+        item.accountId(),
+        item.lineCounts());
   }
 
   @Transactional(readOnly = true)
@@ -454,7 +559,9 @@ public class RecordService implements RecordAccess {
   private RecordRow visible(CurrentAccount current, UUID recordId, @Nullable Integer version) {
     RecordRow row = mapper.record(recordId, version);
     if (row == null || !permissions.allowed(current, "P-VIEW-CONTENT", row.projectId())) {
-      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+      audit.denied(
+          current.organizationId(), current.accountId(), "P-VIEW-CONTENT", recordId, "볼_권한_없음");
+      throw new MlaaException(ErrorCode.NOT_VISIBLE).audited();
     }
     return row;
   }
@@ -463,7 +570,9 @@ public class RecordService implements RecordAccess {
   private void requireVisible(CurrentAccount current, UUID projectId) {
     if (!mapper.projectExists(projectId)
         || !permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
-      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+      audit.denied(
+          current.organizationId(), current.accountId(), "P-VIEW-CONTENT", projectId, "볼_권한_없음");
+      throw new MlaaException(ErrorCode.NOT_VISIBLE).audited();
     }
   }
 

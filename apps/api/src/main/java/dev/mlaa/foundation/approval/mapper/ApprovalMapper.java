@@ -4,6 +4,7 @@ import dev.mlaa.foundation.approval.domain.ApprovalRow;
 import dev.mlaa.foundation.approval.domain.ApprovalTarget;
 import dev.mlaa.foundation.approval.domain.ChallengeRow;
 import dev.mlaa.foundation.approval.domain.ChangeRequestTarget;
+import dev.mlaa.foundation.approval.domain.ConsumableApproval;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -22,10 +23,11 @@ public interface ApprovalMapper {
       @Param("challenge") byte[] challenge,
       @Param("organizationId") UUID organizationId,
       @Param("targetKind") String targetKind,
-      @Param("targetId") UUID targetId,
+      @Param("targetId") @Nullable UUID targetId,
       @Param("targetVersion") int targetVersion,
       @Param("requesterId") UUID requesterId,
-      @Param("projectId") UUID projectId);
+      @Param("projectId") UUID projectId,
+      @Param("digest") byte @Nullable [] digest);
 
   /** 도전값 한 줄을 잠그고 읽는다 */
   @Nullable ChallengeRow challengeForUpdate(@Param("challenge") byte[] challenge);
@@ -54,6 +56,16 @@ public interface ApprovalMapper {
       @Param("recordId") UUID recordId,
       @Param("version") int version,
       @Param("approvalId") UUID approvalId);
+
+  @Nullable ConsumableApproval consumable(@Param("id") UUID id);
+
+  int consume(
+      @Param("id") UUID id,
+      @Param("orgId") UUID orgId,
+      @Param("action") String action,
+      @Param("requestKey") String requestKey,
+      @Param("targetId") @Nullable UUID targetId,
+      @Param("version") int version);
 
   List<ApprovalRow> approvals(@Param("recordId") UUID recordId);
 }

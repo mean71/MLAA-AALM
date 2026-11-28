@@ -36,22 +36,29 @@ public class WriteTemplateService implements WriteTemplate {
 
   @Override
   public <T> T execute(WriteCommand command, WriteStep<T> step) {
-    return Objects.requireNonNull(
-        transactions.execute(status -> {
-          var current = command.current();
-          scope.organization(current.organizationId());
-          ledger.begin(command);
-          permissions.require(current, command.actionId(), command.projectId());
-          step.checkVersion();
-          step.validate();
-          T result = step.apply();
-          audit.allowed(
-              current.organizationId(),
-              current.accountId(),
-              command.actionId(),
-              step.targetId(result));
-          ledger.complete(command, result);
-          return result;
-        }));
+    return AuditLog.attempt(
+        audit,
+        command.current(),
+        command.actionId(),
+        command.targetId(),
+        () ->
+            Objects.requireNonNull(
+                transactions.execute(status -> {
+                  var current = command.current();
+                  scope.organization(current.organizationId());
+                  ledger.begin(command);
+                  permissions.require(
+                      current, command.actionId(), command.projectId(), command.targetId());
+                  step.checkVersion();
+                  step.validate();
+                  T result = step.apply();
+                  audit.allowed(
+                      current.organizationId(),
+                      current.accountId(),
+                      command.actionId(),
+                      step.targetId(result));
+                  ledger.complete(command, result);
+                  return result;
+                })));
   }
 }

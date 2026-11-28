@@ -2,4 +2,8 @@
 spring:
   profiles:
     active: local
+  datasource:
+    hikari:
+      # 새 연결마다 적용하므로 REQUIRES_NEW로 빌린 연결에도 같은 상한이 걸린다.
+      connection-init-sql: "SET lock_timeout = '5s'; SET statement_timeout = '30s'"
 MK1_ENV: local

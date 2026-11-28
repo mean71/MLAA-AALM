@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
@@ -58,7 +59,8 @@ class RecordServiceTests {
           permissions,
           new WriteTemplateService(permissions, audit, scope, ledger, manager),
           scope,
-          Clock.systemUTC());
+          Clock.systemUTC(),
+          audit);
 
   @BeforeEach
   void 준비() {
@@ -93,19 +95,37 @@ class RecordServiceTests {
         .isInstanceOfSatisfying(
             MlaaException.class,
             e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.VERSION_CONFLICT));
-    verifyNoInteractions(references, audit);
+    verifyNoInteractions(references);
+    verify(audit, never()).allowed(any(), any(), any(), any());
     verify(manager).rollback(status);
     verify(mapper, never())
         .insertVersion(any(), anyInt(), any(), any(), any(), any(), any(), any());
   }
 
   @Test
-  void 최신_버전의_잘못된_값은_저장과_감사_없이_거부한다() {
+  void 최신_버전의_잘못된_값은_저장_없이_거부하고_거부_감사만_남긴다() {
     assertThatThrownBy(() -> records.update(current, id, new RecordUpdate(2, " ", Map.of()), "key"))
         .isInstanceOfSatisfying(
             MlaaException.class,
             e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.SCHEMA_VIOLATION));
-    verifyNoInteractions(references, audit);
+    verifyNoInteractions(references);
+    verify(audit).denied(id, id, "P-REQ-WRITE", id, null);
+    verify(audit, never()).allowed(any(), any(), any(), any());
+    verifyNoMoreInteractions(audit);
+    verify(mapper, never())
+        .insertVersion(any(), anyInt(), any(), any(), any(), any(), any(), any());
+    verify(manager).rollback(status);
+  }
+
+  @Test
+  void 새_기록의_거부_감사는_요청의_미커밋_대상_ID를_넘기지_않는다() {
+    when(mapper.projectExists(id)).thenReturn(true);
+    var request = new RecordCreate(dev.mlaa.global.common.Ids.next(), "요구", " ", Map.of());
+    assertThatThrownBy(() -> records.create(current, id, request, "key"))
+        .isInstanceOf(MlaaException.class);
+    verify(audit).denied(id, id, "P-REQ-WRITE", null, null);
+    verify(audit, never()).allowed(any(), any(), any(), any());
+    verifyNoMoreInteractions(audit);
     verify(manager).rollback(status);
   }
 

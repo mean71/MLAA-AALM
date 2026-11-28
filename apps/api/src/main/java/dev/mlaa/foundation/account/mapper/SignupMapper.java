@@ -14,6 +14,10 @@ public interface SignupMapper {
   /** 가입 판정을 한 줄로 세운다 — 이 트랜잭션이 끝날 때까지 다른 가입은 기다린다 */
   @Nullable String lockSignups();
 
+  @Nullable String dailyLimit();
+
+  int takeDailySlot(@Param("keyHash") byte[] keyHash, @Param("start") OffsetDateTime start);
+
   /** 초대를 쓴 것으로 적는다. 쓸 수 있는 초대였으면 1 */
   int useInvitation(@Param("codeHash") byte[] codeHash, @Param("now") OffsetDateTime now);
 

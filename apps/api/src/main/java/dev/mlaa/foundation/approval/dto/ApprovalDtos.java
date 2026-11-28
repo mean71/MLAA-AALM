@@ -27,8 +27,10 @@ public final class ApprovalDtos {
    */
   public record ChallengeCreate(
       @JsonProperty("target_kind") @NotBlank String targetKind,
-      @JsonProperty("target_id") @NotNull UUID targetId,
-      @JsonProperty("target_version") @Min(0) int targetVersion) {}
+      @JsonProperty("target_id") @Nullable UUID targetId,
+      @JsonProperty("target_version") @Min(0) int targetVersion,
+      @JsonProperty("project_id") @Nullable UUID projectId,
+      @JsonProperty("request_digest") @Nullable @Size(max = 200) String requestDigest) {}
 
   /**
    * 승인 도전값 — 이 값에 대한 패스키 서명만 승인으로 기록된다.

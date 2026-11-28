@@ -17,7 +17,10 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
+import dev.mlaa.global.port.ConfirmationPort;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,13 +38,19 @@ public class RoleGrantService {
   private final AuthorizationPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
+  private final ConfirmationPort confirmations;
 
   RoleGrantService(
-      RoleGrantMapper mapper, AuthorizationPort permissions, AuditLog audit, DbScope scope) {
+      RoleGrantMapper mapper,
+      AuthorizationPort permissions,
+      AuditLog audit,
+      DbScope scope,
+      ConfirmationPort confirmations) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
+    this.confirmations = confirmations;
   }
 
   @Transactional(readOnly = true)
@@ -74,7 +83,24 @@ public class RoleGrantService {
   }
 
   @Transactional
-  public Changed grant(CurrentAccount current, GrantCreate request) {
+  public Changed grant(CurrentAccount current, GrantCreate request, String requestKey) {
+    scope.organization(current.organizationId());
+    RoleRow role = mapper.role(request.roleId());
+    String action =
+        role != null && role.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
+    return AuditLog.attempt(
+        audit,
+        current,
+        action,
+        request.subjectId(),
+        () -> grant(current, request, requestKey, null));
+  }
+
+  private Changed grant(
+      CurrentAccount current,
+      GrantCreate request,
+      String requestKey,
+      @org.jspecify.annotations.Nullable UUID replaces) {
     scope.organization(current.organizationId());
     boolean project = request.scopeKind().equals("프로젝트");
     UUID projectId = request.projectId();
@@ -96,17 +122,27 @@ public class RoleGrantService {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "역할이 바뀌었습니다 — 다시 읽어 주세요");
     }
     String action = role.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
-    permissions.require(current, action, projectId);
+    permissions.require(current, action, projectId, request.subjectId());
     if (request.subjectId().equals(current.accountId())) {
-      audit.denied(current.organizationId(), current.accountId(), action, "행위_권한_없음");
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "자기 계정에는 역할을 부여하지 못합니다");
+      audit.denied(
+          current.organizationId(), current.accountId(), action, request.subjectId(), "행위_권한_없음");
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "자기 계정에는 역할을 부여하지 못합니다").audited();
     }
     AuthorizationPort.GrantBasis basis =
         permissions.delegationBasis(current, role.id(), request.scopeKind(), projectId);
     if (basis == null) {
-      audit.denied(current.organizationId(), current.accountId(), action, "범위_밖");
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 줄 수 있는 범위 밖의 역할입니다");
+      audit.denied(
+          current.organizationId(), current.accountId(), action, request.subjectId(), "범위_밖");
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 줄 수 있는 범위 밖의 역할입니다").audited();
     }
+    Map<String, Object> inputs = new LinkedHashMap<>();
+    inputs.put("subject_id", request.subjectId().toString());
+    inputs.put("role_id", request.roleId().toString());
+    inputs.put("role_ver", request.roleVersion());
+    inputs.put("scope_kind", request.scopeKind());
+    inputs.put("scope_prj_id", projectId == null ? null : projectId.toString());
+    confirmations.consume(
+        current, request.approvalId(), action, "역할 할당", replaces, 1, projectId, inputs, requestKey);
     UUID id = Ids.next();
     mapper.insert(
         id,
@@ -119,38 +155,113 @@ public class RoleGrantService {
         projectId,
         current.accountId(),
         basis.id(),
-        basis.version());
+        basis.version(),
+        request.approvalId(),
+        replaces);
     mapper.bumpAuthzVersion(current.organizationId());
     audit.allowed(current.organizationId(), current.accountId(), action, id);
     return new Changed(id, 1);
   }
 
   @Transactional
-  public Changed revoke(CurrentAccount current, UUID grantId) {
+  public Changed revoke(CurrentAccount current, UUID grantId, UUID approvalId, String requestKey) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        "P-GRANT",
+        grantId,
+        () -> revokeWork(current, grantId, approvalId, requestKey));
+  }
+
+  private Changed revokeWork(
+      CurrentAccount current, UUID grantId, UUID approvalId, String requestKey) {
     scope.organization(current.organizationId());
     GrantTarget target = mapper.grant(grantId);
     if (target == null) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
     String action = target.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
-    permissions.require(current, action, target.projectId());
+    permissions.require(current, action, target.projectId(), grantId);
     if (target.roleClass().equals("주인")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "주인 역할은 회수하지 못합니다");
     }
     if (target.revoked()) {
-      // 회수는 할당마다 하나 — 이미 회수된 것은 그대로 끝난 것으로 답한다
-      return new Changed(grantId, 1);
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 회수된 할당입니다");
     }
     // 회수하는 사람의 할당 하나가 대상의 범위를 혼자 덮어야 한다
     UUID basis = mapper.grantingBasis(current.accountId(), target.projectId(), action);
     if (basis == null) {
-      audit.denied(current.organizationId(), current.accountId(), action, "범위_밖");
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED);
+      audit.denied(current.organizationId(), current.accountId(), action, grantId, "범위_밖");
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED).audited();
     }
-    mapper.insertRevocation(grantId, current.organizationId(), current.accountId(), basis);
+    confirmations.consume(
+        current,
+        approvalId,
+        action,
+        "역할 할당 회수",
+        grantId,
+        1,
+        target.projectId(),
+        Map.of(),
+        requestKey);
+    if (mapper.insertRevocation(
+            grantId, current.organizationId(), current.accountId(), basis, approvalId)
+        != 1) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 회수된 할당입니다");
+    }
     mapper.bumpAuthzVersion(current.organizationId());
     audit.allowed(current.organizationId(), current.accountId(), action, grantId);
     return new Changed(grantId, 1);
+  }
+
+  @Transactional
+  public Changed replace(
+      CurrentAccount current,
+      UUID grantId,
+      dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantReplace request,
+      String requestKey) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        "P-GRANT",
+        grantId,
+        () -> replaceWork(current, grantId, request, requestKey));
+  }
+
+  private Changed replaceWork(
+      CurrentAccount current,
+      UUID grantId,
+      dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantReplace request,
+      String requestKey) {
+    scope.organization(current.organizationId());
+    GrantTarget target = mapper.grant(grantId);
+    if (target == null) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    String action = target.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
+    permissions.require(current, action, target.projectId(), grantId);
+    UUID basis = mapper.grantingBasis(current.accountId(), target.projectId(), action);
+    if (target.roleClass().equals("주인") || target.revoked() || basis == null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "바꿀 수 없는 할당입니다");
+    }
+    Changed result =
+        grant(
+            current,
+            new GrantCreate(
+                target.subjectId(),
+                request.roleId(),
+                request.roleVersion(),
+                request.scopeKind(),
+                request.projectId(),
+                request.approvalId()),
+            requestKey,
+            grantId);
+    if (mapper.insertRevocation(
+            grantId, current.organizationId(), current.accountId(), basis, request.approvalId())
+        != 1) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 회수된 할당입니다");
+    }
+    return result;
   }
 
   @Transactional(readOnly = true)

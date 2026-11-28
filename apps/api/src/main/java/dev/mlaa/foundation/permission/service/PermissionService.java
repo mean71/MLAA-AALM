@@ -35,9 +35,16 @@ class PermissionService implements AuthorizationPort {
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public void require(CurrentAccount current, String actionId, @Nullable UUID projectId) {
+    require(current, actionId, projectId, null);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void require(
+      CurrentAccount current, String actionId, @Nullable UUID projectId, @Nullable UUID targetId) {
     if (!mapper.allowed(current.accountId(), actionId, projectId)) {
-      audit.denied(current.organizationId(), current.accountId(), actionId, "행위_권한_없음");
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED);
+      audit.denied(current.organizationId(), current.accountId(), actionId, targetId, "행위_권한_없음");
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED).audited();
     }
   }
 
@@ -57,7 +64,7 @@ class PermissionService implements AuthorizationPort {
       String attemptedAction) {
     if (!mapper.allowed(accountId, actionId, projectId)) {
       audit.denied(current.organizationId(), current.accountId(), attemptedAction, "행위_권한_없음");
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "제안자의 지금 쓰기 권한을 확인해 주세요");
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "제안자의 지금 쓰기 권한을 확인해 주세요").audited();
     }
   }
 

@@ -1,14 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
-import { useId, useRef, useState } from 'react';
+﻿import { useQuery } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { areaQueryKey, listAreas } from '../model/areas';
+import { getRecordsRecordId } from '../../../shared/api/generated/sdk.gen';
 import type { FieldValuesReq } from '../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
-import { TextField } from '../../../shared/ui/base/field';
-import { Icon } from '../../../shared/ui/icon/icon';
+import { Checkbox, SelectField, TextareaField, TextField } from '../../../shared/ui/base/field';
+import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { diffFields, proposeChange } from '../../change';
 import {
   createRequirement,
@@ -17,27 +18,16 @@ import {
   type RequirementDraft,
 } from '../model/requirements';
 
-/** 편집할 요구 — 없으면 새로 만든다 */
 export interface EditingRequirement {
   id: string;
   no: string;
   version: number;
   title: string;
   fieldValues: Partial<FieldValuesReq>;
+  gitLink?: string;
 }
 
-function Label({ htmlFor, children }: { htmlFor?: string; children: string }) {
-  return (
-    <label htmlFor={htmlFor} className="text-md font-semibold text-text-strong">
-      {children}
-    </label>
-  );
-}
-
-/**
- * 요구 만들기 · 편집 — 연 화면 옆에 붙는 패널이다(그 화면을 덮지 않는다).
- * 저장하면 덮어쓰지 않고 새 버전이 된다. 번호는 시스템이 매긴다.
- */
+/** 저장 전 비교와 충돌 때도 적은 값을 남기는 요구 편집 패널. */
 export function RequirementEditor({
   projectId,
   editing,
@@ -49,7 +39,6 @@ export function RequirementEditor({
   projectId: string;
   editing: EditingRequirement | null;
   initialAreaId?: string;
-  /** 승인된 요구일 때 — 직접 고치지 않고 바뀌는 칸을 변경 요청으로 올린다 */
   propose?: boolean;
   onClose: () => void;
   onSaved: (recordId: string) => void;
@@ -68,27 +57,33 @@ export function RequirementEditor({
       status: before['req.status'] ?? '후보',
       solution: before['req.solution'] ?? '',
       memo: before['req.memo'] ?? '',
+      order: before['req.order'],
+      gitLink: editing?.gitLink ?? '',
+      warnAck: false,
       reason: '',
     },
   });
-  const { register, formState } = form;
-  const errors = formState.errors;
+  const { register, formState, watch } = form;
+  const { errors, isDirty } = formState;
+  const draft = watch();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  const [latest, setLatest] = useState<{ version: number; title: string } | null>(null);
+  const [latestBusy, setLatestBusy] = useState(false);
   const requestKey = useRef<string | null>(null);
-  const ids = { kind: useId(), area: useId(), status: useId(), solution: useId() };
-
-  const onSave = form.handleSubmit(async ({ reason, ...draft }) => {
+  const onSave = form.handleSubmit(async ({ reason, ...value }) => {
     setBusy(true);
     setFailure(null);
+    setStale(false);
     requestKey.current ??= crypto.randomUUID();
     try {
       if (editing && propose) {
         const changes = diffFields(
           { title: editing.title, ...before },
-          { title: draft.title.trim(), ...toFieldValues(draft, before) },
+          { title: value.title.trim(), ...toFieldValues(value, before) },
         );
-        if (changes.length === 0) {
+        if (!changes.length) {
           setFailure(t('req.propose.nothing'));
           return;
         }
@@ -104,19 +99,29 @@ export function RequirementEditor({
         await saveRequirementVersion(
           editing.id,
           editing.version,
-          draft.title,
-          toFieldValues(draft, before),
+          value.title,
+          toFieldValues(value, before),
           requestKey.current,
+          {
+            ...(value.gitLink !== (editing.gitLink ?? '')
+              ? { git_link: value.gitLink?.trim() ?? '' }
+              : {}),
+            ...(value.warnAck ? { warn_ack: true } : {}),
+          },
         );
         onSaved(editing.id);
-      } else {
-        onSaved(await createRequirement(projectId, draft, requestKey.current));
-      }
+      } else onSaved(await createRequirement(projectId, value, requestKey.current));
     } catch (error) {
-      if (error instanceof HttpError && error.status !== 0) {
-        requestKey.current = null;
-      }
+      if (error instanceof HttpError && error.status !== 0) requestKey.current = null;
       const shape = error instanceof HttpError ? problemShape(error) : null;
+      setStale(shape === 'stale-version');
+      if (error instanceof HttpError) {
+        for (const item of error.errors) {
+          const field =
+            item.field === 'title' ? 'title' : item.field === 'git_link' ? 'gitLink' : null;
+          if (field) form.setError(field, { message: item.message ?? undefined });
+        }
+      }
       setFailure(
         shape === 'stale-version'
           ? t('req.edit.stale')
@@ -128,15 +133,37 @@ export function RequirementEditor({
       setBusy(false);
     }
   });
-
+  const compare = editing
+    ? [
+        { label: '이름', before: editing.title, after: draft.title },
+        { label: '분류', before: before['req.class'] ?? '', after: draft.kind },
+        {
+          label: '기능 영역',
+          before:
+            areas.data?.find((a) => a.id === before['req.group'])?.title ??
+            before['req.group'] ??
+            '',
+          after: areas.data?.find((a) => a.id === draft.areaId)?.title ?? draft.areaId,
+        },
+        { label: '해결 방안', before: before['req.solution'] ?? '', after: draft.solution },
+        { label: '비고', before: before['req.memo'] ?? '', after: draft.memo },
+        {
+          label: '순서',
+          before: String(before['req.order'] ?? ''),
+          after: String(draft.order ?? ''),
+        },
+        { label: '상태', before: before['req.status'] ?? '', after: draft.status },
+      ].filter((row) => row.before !== row.after)
+    : [];
   return (
     <aside
       aria-label={t(
         propose ? 'req.propose.title' : editing ? 'req.edit.title.edit' : 'req.edit.title.new',
       )}
+      data-screen-id="PG-REQ-04"
       className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4 desktop:w-84"
     >
-      <form noValidate onSubmit={(event) => void onSave(event)} className="flex flex-col gap-3">
+      <form noValidate onSubmit={(e) => void onSave(e)} className="flex flex-col gap-3">
         <h2 className="text-xl font-bold text-text-strong">
           {t(
             propose ? 'req.propose.title' : editing ? 'req.edit.title.edit' : 'req.edit.title.new',
@@ -146,99 +173,147 @@ export function RequirementEditor({
           {editing ? editing.no : t('req.edit.no.pending')}
         </p>
         {failure ? (
-          <p role="alert" className="flex items-center gap-2 text-tone-danger-fg">
-            <Icon name="alert" size="sm" />
+          <p role="alert" className="text-tone-danger-fg">
             {failure}
+          </p>
+        ) : null}
+        {stale && editing ? (
+          <Button
+            busy={latestBusy}
+            onClick={() => {
+              setLatestBusy(true);
+              void getRecordsRecordId({ path: { record_id: editing.id }, throwOnError: true })
+                .then(({ data }) => setLatest({ version: data.version, title: data.title ?? '' }))
+                .catch(() => setFailure(t('req.edit.failed')))
+                .finally(() => setLatestBusy(false));
+            }}
+          >
+            새 버전 보기
+          </Button>
+        ) : null}
+        {latest ? (
+          <p role="status" className="text-md text-text-muted">
+            새 버전 {latest.version}: {latest.title} — 적은 값은 그대로입니다. 취소 후 편집을 다시
+            열어 새 버전에서 고쳐 주세요.
           </p>
         ) : null}
         <TextField
           label={t('req.field.name')}
           autoComplete="off"
+          maxLength={200}
           error={errors.title?.message}
           {...register('title', {
-            validate: (value) => value.trim().length > 0 || t('req.field.name.required'),
+            validate: (value) => !!value.trim() || t('req.field.name.required'),
           })}
         />
-        <fieldset className="flex flex-col gap-1">
-          <legend id={ids.kind} className="text-md font-semibold text-text-strong">
-            {t('req.field.kind')}
-          </legend>
-          <div className="flex gap-4" role="radiogroup" aria-labelledby={ids.kind}>
-            {(['기능', '비기능'] as const).map((kind) => (
-              <label key={kind} className="flex items-center gap-1 text-lg">
-                <input type="radio" value={kind} className="checkbox" {...register('kind')} />
-                {kind}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={ids.area}>{t('req.field.area')}</Label>
-          <select
-            id={ids.area}
-            aria-invalid={errors.areaId ? true : undefined}
-            className="input h-10 rounded-md border border-surface-border-strong bg-surface-raised px-2 text-text-strong"
-            {...register('areaId', {
-              validate: (value) => value !== '' || t('req.field.area.required'),
-            })}
-          >
-            <option value="">{t('req.field.area.pick')}</option>
-            {(areas.data ?? []).map((area) => (
-              <option key={area.id} value={area.id}>
-                {area.title ?? area.no}
-              </option>
-            ))}
-          </select>
-          {areas.isError ? (
-            <p role="alert" className="text-tone-danger-fg">
-              {t('area.loadFailed')}{' '}
-              <Button onClick={() => void areas.refetch()}>{t('common.retry')}</Button>
-            </p>
-          ) : null}
-          {errors.areaId ? (
-            <p role="alert" className="flex items-center gap-1 text-md text-tone-danger-fg">
-              <Icon name="alert" size="sm" />
-              {errors.areaId.message}
-            </p>
-          ) : null}
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={ids.status}>{t('req.field.status')}</Label>
-          <select
-            id={ids.status}
-            className="input h-10 rounded-md border border-surface-border-strong bg-surface-raised px-2 text-text-strong"
-            {...register('status')}
-          >
-            {(['후보', '보류', '폐기'] as const).map((status) => (
-              <option key={status} value={status}>
-                {status}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor={ids.solution} className="text-md font-semibold text-text-strong">
-            {t('req.field.solution')}
-            <span className="ml-1 font-regular text-text-subtle">{t('field.optional')}</span>
-          </label>
-          <textarea
-            id={ids.solution}
-            rows={3}
-            className="input rounded-md border border-surface-border-strong bg-surface-raised p-2 text-text-strong"
-            {...register('solution')}
-          />
-        </div>
-        <TextField label={t('req.field.memo')} optional autoComplete="off" {...register('memo')} />
+        <SelectField label={t('req.field.kind')} {...register('kind')}>
+          <option>기능</option>
+          <option>비기능</option>
+        </SelectField>
+        <SelectField
+          label={t('req.field.area')}
+          error={errors.areaId?.message}
+          {...register('areaId', { validate: (value) => !!value || t('req.field.area.required') })}
+        >
+          <option value="">{t('req.field.area.pick')}</option>
+          {areas.data?.map((area) => (
+            <option key={area.id} value={area.id}>
+              {area.title ?? area.no}
+            </option>
+          ))}
+        </SelectField>
+        {areas.isError ? (
+          <p role="alert" className="text-tone-danger-fg">
+            {t('area.loadFailed')}{' '}
+            <Button onClick={() => void areas.refetch()}>{t('common.retry')}</Button>
+          </p>
+        ) : null}
+        <TextareaField
+          label={t('req.field.solution')}
+          optional
+          rows={3}
+          {...register('solution')}
+        />
+        <TextareaField label={t('req.field.memo')} optional rows={2} {...register('memo')} />
+        <TextField
+          label="순서"
+          type="number"
+          min={1}
+          optional
+          error={errors.order?.message}
+          {...register('order', {
+            setValueAs: (value) => (value === '' ? undefined : Number(value)),
+            validate: (value) =>
+              value === undefined ||
+              (Number.isInteger(value) && value >= 1) ||
+              '1 이상의 수를 적어 주세요',
+          })}
+        />
+        <SelectField label={t('req.field.status')} {...register('status')}>
+          {(['후보', '보류', '폐기'] as const).map((status) => (
+            <option key={status}>{status}</option>
+          ))}
+        </SelectField>
+        {!propose ? (
+          <>
+            <TextField
+              label="바깥 링크"
+              disabled
+              hint="바깥 링크는 아직 저장할 수 없습니다"
+              optional
+              type="url"
+              maxLength={2048}
+              error={errors.gitLink?.message}
+              {...register('gitLink', {
+                validate: (value) => {
+                  if (!value) return true;
+                  try {
+                    const url = new URL(value);
+                    return (
+                      ['http:', 'https:'].includes(url.protocol) || '주소 모양으로 적어 주세요'
+                    );
+                  } catch {
+                    return '주소 모양으로 적어 주세요';
+                  }
+                },
+              })}
+            />
+            <Checkbox
+              disabled
+              hint="경고 확인은 아직 사용할 수 없습니다"
+              label="경로나 코드 조각이 들어 있어도 저장"
+              {...register('warnAck')}
+            />
+          </>
+        ) : null}
+        {compare.length ? (
+          <details open>
+            <summary className="text-md font-semibold text-text-strong">작업 중 비교</summary>
+            <DataTable
+              label="작업 중 비교"
+              columns={[
+                { key: 'label', header: '칸', cell: (row) => row.label },
+                { key: 'before', header: '저장된 값', cell: (row) => row.before || '해당 없음' },
+                { key: 'after', header: '적은 값', cell: (row) => row.after || '해당 없음' },
+              ]}
+              rows={compare}
+              rowKey={(row) => row.label}
+              emptyText="바뀐 칸이 없습니다"
+            />
+          </details>
+        ) : null}
         {propose ? (
-          <TextField
-            label={t('req.propose.reason')}
-            optional
-            autoComplete="off"
-            {...register('reason')}
-          />
+          <TextField label={t('req.propose.reason')} optional {...register('reason')} />
         ) : null}
         <div className="mt-2 flex justify-end gap-2">
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              if (!isDirty || window.confirm('적은 것을 버릴까요?')) onClose();
+            }}
+          >
+            {t('common.cancel')}
+          </Button>
           <Button type="submit" variant="primary" busy={busy} busyLabel={t('req.edit.busy')}>
             {t(propose ? 'req.propose.submit' : 'req.edit.save')}
           </Button>

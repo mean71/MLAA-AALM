@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+﻿import { Fragment, type ReactNode } from 'react';
 import { t } from '../../i18n/t';
 import { Button } from '../base/button';
 import { Skeleton } from '../base/skeleton';
@@ -7,6 +7,7 @@ export interface Column<Row> {
   key: string;
   header: string;
   cell: (row: Row) => ReactNode;
+  className?: string;
 }
 
 export interface DataTableProps<Row> {
@@ -19,7 +20,17 @@ export interface DataTableProps<Row> {
   /** 조건에 맞는 줄이 없을 때의 글 */
   emptyText: string;
   /** 쪽 나누기 — 줄이 많은 목록은 한 번에 다 그리지 않는다 */
-  paging?: { page: number; size: number; total: number; onPage: (page: number) => void };
+  paging?: {
+    page: number;
+    size: number;
+    total: number;
+    showRange?: boolean;
+    onPage: (page: number) => void;
+  };
+  onRowClick?: (row: Row) => void;
+  selectedKey?: string;
+  rowId?: (row: Row) => string;
+  expandedRow?: (row: Row) => ReactNode;
 }
 
 /** 목록 표 — 머리 줄 · 줄 · 빈 상태 · 뼈대 · 쪽 넘김 */
@@ -30,6 +41,10 @@ export function DataTable<Row>({
   rowKey,
   emptyText,
   paging,
+  onRowClick,
+  selectedKey,
+  rowId,
+  expandedRow,
 }: DataTableProps<Row>) {
   const pages = paging ? Math.max(1, Math.ceil(paging.total / paging.size)) : 1;
   return (
@@ -72,16 +87,51 @@ export function DataTable<Row>({
               </tr>
             ) : (
               rows.map((row) => (
-                <tr key={rowKey(row)} className="hover:bg-table-row-hover">
-                  {columns.map((column) => (
-                    <td
-                      key={column.key}
-                      className="border-b border-surface-divider px-3 py-2 align-top text-text-default"
-                    >
-                      {column.cell(row)}
-                    </td>
-                  ))}
-                </tr>
+                <Fragment key={rowKey(row)}>
+                  <tr
+                    id={rowId?.(row)}
+                    aria-selected={onRowClick ? selectedKey === rowKey(row) : undefined}
+                    className={
+                      selectedKey === rowKey(row)
+                        ? 'border-l-2 border-state-selected-border bg-state-selected'
+                        : 'hover:bg-table-row-hover'
+                    }
+                    onClick={
+                      onRowClick
+                        ? (event) => {
+                            if (
+                              !(event.target as HTMLElement).closest(
+                                'form,button,a,input,select,textarea,summary,label',
+                              )
+                            )
+                              onRowClick(row);
+                          }
+                        : undefined
+                    }
+                  >
+                    {columns.map((column) => (
+                      <td
+                        key={column.key}
+                        className={
+                          'border-b border-surface-divider px-3 py-2 align-top text-text-default ' +
+                          (column.className ?? '')
+                        }
+                      >
+                        {column.cell(row)}
+                      </td>
+                    ))}
+                  </tr>
+                  {expandedRow?.(row) ? (
+                    <tr>
+                      <td
+                        colSpan={columns.length}
+                        className="border-b border-surface-divider bg-surface-raised p-3"
+                      >
+                        {expandedRow(row)}
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
               ))
             )}
           </tbody>
@@ -89,9 +139,22 @@ export function DataTable<Row>({
       </div>
       {paging && rows !== undefined ? (
         <div className="flex items-center justify-between gap-2 text-md text-text-muted">
-          <span aria-live="polite">{t('grid.count', { total: paging.total })}</span>
+          <span aria-live="polite">
+            {paging.showRange ? (
+              <>
+                {paging.total}건 가운데{' '}
+                {paging.total === 0 ? 0 : (paging.page - 1) * paging.size + 1}–
+                {Math.min(paging.page * paging.size, paging.total)}
+              </>
+            ) : (
+              t('grid.count', { total: paging.total })
+            )}
+          </span>
           {pages > 1 ? (
             <span className="flex items-center gap-2">
+              <Button disabled={paging.page <= 1} onClick={() => paging.onPage(1)}>
+                처음
+              </Button>
               <Button disabled={paging.page <= 1} onClick={() => paging.onPage(paging.page - 1)}>
                 {t('grid.prev')}
               </Button>
@@ -101,6 +164,9 @@ export function DataTable<Row>({
                 onClick={() => paging.onPage(paging.page + 1)}
               >
                 {t('grid.next')}
+              </Button>
+              <Button disabled={paging.page >= pages} onClick={() => paging.onPage(pages)}>
+                끝
               </Button>
             </span>
           ) : null}

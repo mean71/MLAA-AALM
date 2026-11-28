@@ -1,6 +1,7 @@
 import {
   getProjectsProjectIdRecords,
   postProjectsProjectIdRecords,
+  putRecordsRecordId,
 } from '../../../shared/api/generated/sdk.gen';
 import type { FieldValuesRg, RecordView } from '../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../shared/api/http-error';
@@ -8,6 +9,55 @@ import { writeHeaders } from '../../../shared/api/write-headers';
 import { fieldValuesOf } from './requirements';
 
 export const areaQueryKey = (projectId: string) => ['requirement-areas', projectId] as const;
+
+export function readAreaValues(area: RecordView): Partial<FieldValuesRg> {
+  return (fieldValuesOf(area) ?? {}) as Partial<FieldValuesRg>;
+}
+
+export interface AreaDraft {
+  name: string;
+  abbr?: string;
+  parent?: string;
+  order?: number;
+}
+
+export function areaAncestors(areas: readonly RecordView[], parent: string): string[] {
+  const result: string[] = [];
+  let current = parent;
+  while (current && !result.includes(current)) {
+    result.push(current);
+    current =
+      readAreaValues(areas.find((area) => area.id === current) ?? ({} as RecordView))[
+        'rg.parent'
+      ] ?? '';
+  }
+  return result;
+}
+
+function areaFields(draft: AreaDraft) {
+  return {
+    'rg.abbr': draft.abbr?.trim() || undefined,
+    'rg.parent': draft.parent || undefined,
+    'rg.order': draft.order,
+  };
+}
+
+export async function saveArea(
+  area: RecordView,
+  draft: AreaDraft,
+  requestKey: string,
+): Promise<void> {
+  await putRecordsRecordId({
+    path: { record_id: area.id },
+    headers: writeHeaders(requestKey),
+    body: {
+      base_version: area.version,
+      title: draft.name.trim(),
+      field_values: { ...readAreaValues(area), ...areaFields(draft) },
+    },
+    throwOnError: true,
+  });
+}
 
 /** 번호 계산과 고르기에 쓸 프로젝트의 모든 기능 영역을 읽는다. */
 export async function listAreas(projectId: string): Promise<RecordView[]> {
@@ -34,7 +84,11 @@ export function nextAreaNumber(areas: readonly RecordView[]): string {
 }
 
 /** 번호 충돌이면 목록을 새로 읽어 한 번만 다시 보낸다. */
-export async function createArea(projectId: string, name: string): Promise<string> {
+export async function createArea(
+  projectId: string,
+  name: string,
+  draft?: AreaDraft,
+): Promise<string> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const areas = await listAreas(projectId);
     try {
@@ -44,7 +98,11 @@ export async function createArea(projectId: string, name: string): Promise<strin
         body: {
           kind: '요구사항 문서',
           title: name.trim(),
-          field_values: { 'rg.no': nextAreaNumber(areas), 'rg.status': '후보' },
+          field_values: {
+            'rg.no': nextAreaNumber(areas),
+            'rg.status': '후보',
+            ...(draft ? areaFields(draft) : {}),
+          },
         },
         throwOnError: true,
       });

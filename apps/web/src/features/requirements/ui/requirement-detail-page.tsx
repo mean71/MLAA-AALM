@@ -1,7 +1,7 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId, useRef, useState } from 'react';
+﻿import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { getRecordsRecordIdOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
 import { approveWithPasskey } from '../../foundation/auth';
 import { TraceLinksPanel } from '../../trace';
@@ -25,6 +25,8 @@ import {
   type CriteriaLine,
 } from '../model/requirements';
 import { RequirementEditor } from './requirement-editor';
+import { areaQueryKey, listAreas } from '../model/areas';
+import { Tabs } from '../../../shared/ui/base/tabs';
 
 const DETAIL_TABS = [
   { id: 'body', label: 'req.detail.body' },
@@ -70,10 +72,22 @@ export function RequirementDetailPage({
   requirementId: string;
 }) {
   const navigate = useNavigate();
-  const tabId = useId();
-  const [tab, setTab] = useState<(typeof DETAIL_TABS)[number]['id']>('body');
+  const [search, setSearch] = useSearchParams();
+  const tab = DETAIL_TABS.find((item) => item.id === search.get('tab'))?.id ?? 'body';
+  const setTab = (value: (typeof DETAIL_TABS)[number]['id']) => {
+    const next = new URLSearchParams(search);
+    if (value === 'body') next.delete('tab');
+    else next.set('tab', value);
+    setSearch(next);
+  };
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
+  const areas = useQuery({
+    queryKey: areaQueryKey(projectId),
+    queryFn: () => listAreas(projectId),
+  });
+  const [lineEditing, setLineEditing] = useState<number | null>(null);
+  const [lineKind, setLineKind] = useState<'수용 기준' | '업무 규칙'>('수용 기준');
   const record = useQuery(getRecordsRecordIdOptions({ path: { record_id: requirementId } }));
   const lineForm = useForm<{ text: string }>({ defaultValues: { text: '' } });
   const [lineBusy, setLineBusy] = useState(false);
@@ -165,7 +179,12 @@ export function RequirementDetailPage({
           },
           values,
         ),
-        aci_lines: [...lines, newCriteriaLine(text, lines)],
+        aci_lines:
+          lineEditing === null
+            ? [...lines, { ...newCriteriaLine(text, lines), 'aci.line_kind': lineKind }]
+            : lines.map((line, index) =>
+                index === lineEditing ? { ...line, 'aci.text': text.trim() } : line,
+              ),
       };
       await saveRequirementVersion(
         requirementId,
@@ -176,6 +195,7 @@ export function RequirementDetailPage({
       );
       lineKey.current = null;
       lineForm.reset();
+      setLineEditing(null);
       reload();
     } catch (error) {
       if (error instanceof HttpError && error.status !== 0) {
@@ -192,7 +212,7 @@ export function RequirementDetailPage({
   });
 
   return (
-    <>
+    <div data-screen-id="PG-REQ-03">
       <p className="mb-2 text-md">
         <Link
           to={`/projects/${encodeURIComponent(projectId)}/requirements`}
@@ -242,85 +262,116 @@ export function RequirementDetailPage({
         ) : null}
         <span>{when(data.record_version_at)}</span>
       </p>
-      <div
-        role="tablist"
-        aria-label={t('req.detail.tabs')}
-        className="mb-4 flex border-b border-surface-border"
+      <Tabs
+        label={t('req.detail.tabs')}
+        items={DETAIL_TABS.map((item) => ({
+          id: item.id,
+          label: t(item.label),
+          count: item.id === 'criteria' ? lines.length : undefined,
+        }))}
+        value={tab}
+        onChange={setTab}
       >
-        {DETAIL_TABS.map((item, index) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            id={tabId + '-' + item.id}
-            aria-controls={tabId + '-panel'}
-            aria-selected={tab === item.id}
-            tabIndex={tab === item.id ? 0 : -1}
-            className={
-              tab === item.id
-                ? 'border-b-2 border-brand-primary px-3 py-2 font-semibold text-text-strong'
-                : 'px-3 py-2 text-text-muted'
-            }
-            onClick={() => setTab(item.id)}
-            onKeyDown={(event) => {
-              const next =
-                event.key === 'ArrowRight'
-                  ? (index + 1) % DETAIL_TABS.length
-                  : event.key === 'ArrowLeft'
-                    ? (index + DETAIL_TABS.length - 1) % DETAIL_TABS.length
-                    : event.key === 'Home'
-                      ? 0
-                      : event.key === 'End'
-                        ? DETAIL_TABS.length - 1
-                        : null;
-              if (next !== null) {
-                event.preventDefault();
-                setTab(DETAIL_TABS[next].id);
-                document.getElementById(tabId + '-' + DETAIL_TABS[next].id)?.focus();
-              }
-            }}
-          >
-            {t(item.label)}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id={tabId + '-panel'} aria-labelledby={tabId + '-' + tab} tabIndex={0}>
         <div className="flex flex-col items-start gap-4 desktop:flex-row">
           <div className="w-full min-w-0 flex-1">
             {tab === 'body' ? (
               <Section title={t('req.detail.spec')}>
                 <dl>
-                  <Row label={t('req.field.kind')} value={values['req.class'] ?? ''} />
-                  <Row label={t('req.field.solution')} value={values['req.solution'] ?? ''} />
-                  <Row label={t('req.field.memo')} value={values['req.memo'] ?? ''} />
+                  <Row
+                    label={t('req.field.kind')}
+                    value={values['req.class'] ?? '미정 — 분류를 아직 정하지 않은 요구'}
+                  />
+                  <Row
+                    label="기능 영역"
+                    value={
+                      areas.data?.find((area) => area.id === values['req.group'])?.title ??
+                      values['req.group'] ??
+                      '미정'
+                    }
+                  />
+                  <Row label="순서" value={String(values['req.order'] ?? '')} />
+                  <Row
+                    label={t('req.field.solution')}
+                    value={
+                      values['req.solution'] || '해당 없음 — 적지 않은 요구는 실현으로 갈음한다'
+                    }
+                  />
+                  <Row
+                    label={t('req.field.memo')}
+                    value={values['req.memo'] || '해당 없음 — 덧붙인 말이 없음'}
+                  />
                 </dl>
+                {data.git_link && /^https?:\/\//i.test(data.git_link) ? (
+                  <a
+                    href={data.git_link}
+                    className="mt-3 inline-block rounded-sm text-text-link underline"
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    바깥 링크
+                  </a>
+                ) : null}
               </Section>
             ) : null}
             {tab === 'criteria' ? (
               <Section title={t('req.detail.criteria')}>
-                <DataTable
-                  label={t('req.detail.criteria')}
-                  columns={[
-                    {
-                      key: 'no',
-                      header: t('req.criteria.no'),
-                      cell: (line) => <span className="font-mono">{line['aci.line_no']}</span>,
-                    },
-                    {
-                      key: 'text',
-                      header: t('req.criteria.text'),
-                      cell: (line) => line['aci.text'],
-                    },
-                    {
-                      key: 'kind',
-                      header: t('req.criteria.kind'),
-                      cell: (line) => line['aci.line_kind'],
-                    },
-                  ]}
-                  rows={lines}
-                  rowKey={(line) => `${line.line_id ?? ''}-${line['aci.line_no']}`}
-                  emptyText={t('req.criteria.empty')}
-                />
+                <p className="mb-3 text-md text-text-muted">
+                  수용 기준 {lines.filter((line) => line['aci.line_kind'] === '수용 기준').length} ·
+                  업무 규칙 {lines.filter((line) => line['aci.line_kind'] === '업무 규칙').length}
+                </p>
+                {(['수용 기준', '업무 규칙'] as const).map((kind) => (
+                  <div key={kind} className="mb-4">
+                    <h3 className="mb-2 font-semibold text-text-strong">{kind}</h3>
+                    <DataTable
+                      label={kind}
+                      columns={[
+                        {
+                          key: 'no',
+                          header: '번호',
+                          cell: (line) => <span className="font-mono">{line['aci.line_no']}</span>,
+                        },
+                        { key: 'text', header: '내용', cell: (line) => line['aci.text'] },
+                        ...(kind === '수용 기준'
+                          ? [
+                              {
+                                key: 'verify',
+                                header: '검증 방법',
+                                cell: (line: CriteriaLine) =>
+                                  line.verify_methods?.join(' · ') || '미정',
+                              },
+                            ]
+                          : []),
+                        ...(!approved
+                          ? [
+                              {
+                                key: 'edit',
+                                header: '편집',
+                                cell: (line: CriteriaLine) => (
+                                  <Button
+                                    aria-label={`${kind} ${line['aci.line_no']} 편집`}
+                                    onClick={() => {
+                                      setLineEditing(lines.indexOf(line));
+                                      setLineKind(kind);
+                                      lineForm.setValue('text', line['aci.text']);
+                                    }}
+                                  >
+                                    편집
+                                  </Button>
+                                ),
+                              },
+                            ]
+                          : []),
+                      ]}
+                      rows={lines.filter((line) => line['aci.line_kind'] === kind)}
+                      rowKey={(line) => String(line.line_id ?? line['aci.line_no'])}
+                      emptyText={
+                        kind === '수용 기준'
+                          ? '수용 기준이 없습니다 — 수용 기준 더하기'
+                          : '업무 규칙이 없습니다 — 업무 규칙 더하기'
+                      }
+                    />
+                  </div>
+                ))}
                 {approved ? null : (
                   <form
                     noValidate
@@ -332,8 +383,30 @@ export function RequirementDetailPage({
                         {lineFailure}
                       </p>
                     ) : null}
+                    <div className="flex gap-2">
+                      <Button
+                        aria-pressed={lineKind === '수용 기준'}
+                        onClick={() => {
+                          setLineKind('수용 기준');
+                          setLineEditing(null);
+                          lineForm.reset();
+                        }}
+                      >
+                        수용 기준 더하기
+                      </Button>
+                      <Button
+                        aria-pressed={lineKind === '업무 규칙'}
+                        onClick={() => {
+                          setLineKind('업무 규칙');
+                          setLineEditing(null);
+                          lineForm.reset();
+                        }}
+                      >
+                        업무 규칙 더하기
+                      </Button>
+                    </div>
                     <TextField
-                      label={t('req.criteria.new')}
+                      label={lineKind === '업무 규칙' ? '새 업무 규칙 줄' : t('req.criteria.new')}
                       autoComplete="off"
                       error={lineForm.formState.errors.text?.message}
                       action={
@@ -343,7 +416,11 @@ export function RequirementDetailPage({
                           busy={lineBusy}
                           busyLabel={t('req.edit.busy')}
                         >
-                          {t('req.criteria.add')}
+                          {lineEditing === null
+                            ? lineKind === '수용 기준'
+                              ? '수용 기준 저장'
+                              : '업무 규칙 저장'
+                            : '줄 저장'}
                         </Button>
                       }
                       {...lineForm.register('text', {
@@ -371,6 +448,7 @@ export function RequirementDetailPage({
                 version,
                 title: data.title ?? '',
                 fieldValues: values,
+                gitLink: data.git_link,
               }}
               onClose={() => setEditing(false)}
               onSaved={(savedId) => {
@@ -385,7 +463,7 @@ export function RequirementDetailPage({
             />
           ) : null}
         </div>
-      </div>
-    </>
+      </Tabs>
+    </div>
   );
 }

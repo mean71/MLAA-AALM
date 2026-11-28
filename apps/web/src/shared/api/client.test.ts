@@ -75,11 +75,10 @@ test('칸별 오류와 다시 시도할 시각을 읽는다', async () => {
     failing(
       422,
       {
-        type: 'about:blank',
+        type: 'https://mlaa.dev/problems/value_check_failed',
         title: '입력을 확인해 주세요',
         status: 422,
-        code: 'value_check_failed',
-        errors: [{ field: 'name', code: 'too_long', message: '이름이 너무 깁니다' }, { nope: 1 }],
+        errors: [{ field: '/name', code: 'too_long', message: '이름이 너무 깁니다' }, { nope: 1 }],
       },
       { 'Retry-After': '30' },
     ),
@@ -87,7 +86,7 @@ test('칸별 오류와 다시 시도할 시각을 읽는다', async () => {
 
   expect(error.code).toBe('value_check_failed');
   expect(error.errors).toEqual([
-    { field: 'name', code: 'too_long', message: '이름이 너무 깁니다' },
+    { field: '/name', code: 'too_long', message: '이름이 너무 깁니다' },
   ]);
   expect(error.retryAfterSeconds).toBe(30);
 });
@@ -124,4 +123,12 @@ test('위조 방지 쿠키와 머리 이름은 서버와 같다', () => {
   expect(client.defaults.xsrfCookieName).toBe('XSRF-TOKEN');
   expect(client.defaults.xsrfHeaderName).toBe('X-XSRF-TOKEN');
   expect(client.defaults.withCredentials).toBe(true);
+});
+
+test('최상위 code가 섞여 있어도 문제 type이 이유를 결정한다', async () => {
+  const error = await caught(
+    failing(409, { type: 'https://mlaa.dev/problems/version_conflict', code: 'not_visible' }, {}),
+  );
+  expect(error.code).toBe('version_conflict');
+  expect((await caught(failing(422, { code: 'value_check_failed' }, {}))).code).toBeNull();
 });

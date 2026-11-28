@@ -15,6 +15,8 @@ let gate: '열림' | '초대만' | '닫힘' = '초대만';
 let seen: Array<{ call: string; body: Record<string, unknown>; key: unknown }> = [];
 /** 연산마다 실패시킬 상태(없으면 성공) */
 let fail: Record<string, number> = {};
+let problem: Record<string, unknown> = {};
+let retryAfter: string | null = null;
 
 function bytes(...values: number[]): ArrayBuffer {
   return new Uint8Array(values).buffer;
@@ -40,8 +42,8 @@ const adapter: AxiosAdapter = (config) => {
       new AxiosError('실패', 'ERR_BAD_REQUEST', config, null, {
         status: fail[call],
         statusText: '',
-        data: {},
-        headers: new AxiosHeaders(),
+        data: problem,
+        headers: new AxiosHeaders(retryAfter ? { 'Retry-After': retryAfter } : {}),
         config,
       }),
     );
@@ -111,6 +113,8 @@ beforeEach(() => {
   gate = '초대만';
   seen = [];
   fail = {};
+  problem = {};
+  retryAfter = null;
   client.defaults.adapter = adapter;
   window.history.replaceState(null, '', '/signup');
   Object.defineProperty(navigator, 'credentials', {
@@ -364,4 +368,54 @@ test('# 조각에서 코드를 읽는다', () => {
   expect(readFragmentCode('#INVITE-ABC')).toBe('INVITE-ABC');
   expect(readFragmentCode('')).toBeNull();
   expect(readFragmentCode('#')).toBeNull();
+});
+
+async function readyJoin() {
+  renderSignup();
+  await screen.findByLabelText('이메일');
+  type('초대 코드', 'INVITE-ABC');
+  await verifyEmail();
+  type('조직 이름', '하람 공방');
+  type('내 표시 이름', '정하람');
+  fireEvent.click(screen.getByLabelText('이용약관에 동의합니다'));
+  fireEvent.click(screen.getByLabelText('만 14세 이상입니다'));
+}
+
+test('가입 하루 상한 429는 서버의 이유·재시도 시간을 알리고 입력을 지키며 다음 단계로 가지 않는다', async () => {
+  await readyJoin();
+  fail['POST /api/v1/auth/signup'] = 429;
+  problem = {
+    type: 'https://mlaa.dev/problems/rate_limited',
+    detail: '오늘 가입 상한에 닿았습니다',
+  };
+  retryAfter = '30';
+  fireEvent.click(screen.getByRole('button', { name: '가입' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('오늘 가입 상한에 닿았습니다');
+  expect(screen.getByRole('alert')).toHaveTextContent('30초 뒤에 다시 시도');
+  expect(screen.getByLabelText('조직 이름')).toHaveValue('하람 공방');
+  expect(screen.queryByRole('heading', { name: '소유자 계정 패스키 등록' })).toBeNull();
+});
+
+test('가입 503은 잠시 뒤 재시도를 안내하고 입력을 남긴다', async () => {
+  await readyJoin();
+  fail['POST /api/v1/auth/signup'] = 503;
+  problem = { type: 'https://mlaa.dev/problems/temporarily_unavailable' };
+  fireEvent.click(screen.getByRole('button', { name: '가입' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('잠시 뒤 다시 시도해 주세요');
+  expect(screen.getByLabelText('내 표시 이름')).toHaveValue('정하람');
+});
+
+test('가입 응답의 원천 JSON Pointer 오류를 해당 입력 칸에 붙인다', async () => {
+  await readyJoin();
+  fail['POST /api/v1/auth/signup'] = 422;
+  problem = {
+    type: 'https://mlaa.dev/problems/value_check_failed',
+    errors: [
+      { field: '/organization_name', code: 'invalid', message: '조직 이름을 확인해 주세요' },
+    ],
+  };
+  fireEvent.click(screen.getByRole('button', { name: '가입' }));
+  expect(await screen.findByText('조직 이름을 확인해 주세요')).toBeInTheDocument();
+  expect(screen.getByLabelText('조직 이름')).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByLabelText('내 표시 이름')).not.toHaveAttribute('aria-invalid', 'true');
 });

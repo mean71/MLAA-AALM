@@ -1,10 +1,11 @@
 import { readLatestRequirement } from '../api/requirements';
 import { useAreas } from '../api/areas';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import type { FieldValuesReq } from '../../../shared/api/generated/types.gen';
+import { applyFormErrors } from '../../../shared/api/form-errors';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -60,6 +61,17 @@ export function RequirementEditor({
   const { register, formState, watch } = form;
   const { errors, isDirty } = formState;
   const draft = watch();
+  // 선택지가 늦게 도착해도 목차에서 넘긴 초기 선택을 잃지 않는다. 사용자가 바꾼 칸은 건드리지 않는다.
+  useEffect(() => {
+    if (
+      !editing &&
+      initialAreaId &&
+      areas.data?.some((area) => area.id === initialAreaId) &&
+      !form.getFieldState('areaId').isDirty
+    ) {
+      form.setValue('areaId', initialAreaId);
+    }
+  }, [areas.data, editing, form, initialAreaId]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
@@ -109,13 +121,18 @@ export function RequirementEditor({
       if (error instanceof HttpError && error.status !== 0) requestKey.current = null;
       const shape = error instanceof HttpError ? problemShape(error) : null;
       setStale(shape === 'stale-version');
-      if (error instanceof HttpError) {
-        for (const item of error.errors) {
-          const field =
-            item.field === 'title' ? 'title' : item.field === 'git_link' ? 'gitLink' : null;
-          if (field) form.setError(field, { message: item.message ?? undefined });
-        }
-      }
+      applyFormErrors(error, form.setError, {
+        '/title': 'title',
+        '/git_link': 'gitLink',
+        '/field_values/req.class': 'kind',
+        '/field_values/req.group': 'areaId',
+        '/field_values/req.status': 'status',
+        '/field_values/req.solution': 'solution',
+        '/field_values/req.memo': 'memo',
+        '/field_values/req.order': 'order',
+        '/warn_ack': 'warnAck',
+        '/reason': 'reason',
+      });
       setFailure(
         shape === 'stale-version'
           ? t('req.edit.stale')
@@ -200,7 +217,7 @@ export function RequirementEditor({
             validate: (value) => !!value.trim() || t('req.field.name.required'),
           })}
         />
-        <SelectField label={t('req.field.kind')} {...register('kind')}>
+        <SelectField error={errors.kind?.message} label={t('req.field.kind')} {...register('kind')}>
           <option>기능</option>
           <option>비기능</option>
         </SelectField>
@@ -224,11 +241,18 @@ export function RequirementEditor({
         ) : null}
         <TextareaField
           label={t('req.field.solution')}
+          error={errors.solution?.message}
           optional
           rows={3}
           {...register('solution')}
         />
-        <TextareaField label={t('req.field.memo')} optional rows={2} {...register('memo')} />
+        <TextareaField
+          error={errors.memo?.message}
+          label={t('req.field.memo')}
+          optional
+          rows={2}
+          {...register('memo')}
+        />
         <TextField
           label="순서"
           type="number"
@@ -243,7 +267,11 @@ export function RequirementEditor({
               '1 이상의 수를 적어 주세요',
           })}
         />
-        <SelectField label={t('req.field.status')} {...register('status')}>
+        <SelectField
+          error={errors.status?.message}
+          label={t('req.field.status')}
+          {...register('status')}
+        >
           {(['후보', '보류', '폐기'] as const).map((status) => (
             <option key={status}>{status}</option>
           ))}
@@ -297,7 +325,12 @@ export function RequirementEditor({
           </details>
         ) : null}
         {propose ? (
-          <TextField label={t('req.propose.reason')} optional {...register('reason')} />
+          <TextField
+            error={errors.reason?.message}
+            label={t('req.propose.reason')}
+            optional
+            {...register('reason')}
+          />
         ) : null}
         <div className="mt-2 flex justify-end gap-2">
           <Button

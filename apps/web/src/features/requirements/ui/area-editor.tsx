@@ -3,6 +3,7 @@ import { useAreas } from '../api/areas';
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { RecordView } from '../../../shared/api/generated/types.gen';
+import { applyFormErrors } from '../../../shared/api/form-errors';
 import { HttpError } from '../../../shared/api/http-error';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
@@ -72,6 +73,12 @@ export function AreaEditor({
         onSaved(editing.id);
       } else onSaved(await createArea(projectId, draft.name, draft));
     } catch (error) {
+      applyFormErrors(error, form.setError, {
+        '/title': 'name',
+        '/field_values/rg.abbr': 'abbr',
+        '/field_values/rg.parent': 'parent',
+        '/field_values/rg.order': 'order',
+      });
       if (error instanceof HttpError && error.status !== 0) requestKey.current = null;
       setFailure(
         error instanceof HttpError && error.status === 409

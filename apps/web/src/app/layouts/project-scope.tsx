@@ -1,9 +1,25 @@
-import { Outlet } from 'react-router';
+import { Outlet, useNavigate, useParams } from 'react-router';
+import { HttpError } from '../../shared/api/http-error';
+import { useProjectPermissions } from '../../shared/api/use-project-permissions';
+import { t } from '../../shared/i18n/t';
+import { ErrorState, NotFoundState } from '../../shared/ui/state/state-panel';
 
-/**
- * 프로젝트 범위 — 주소의 프로젝트를 아래 화면들의 맥락으로 삼는다.
- * 볼 권한은 서버가 판정한다: 아래 화면의 조회가 「없음」으로 답하면 그 화면이 이 주소 그대로 없음 화면을 보인다.
- */
+/** 권한 조회가 실패한 프로젝트는 하위 화면이나 종류 규칙으로 존재를 추측하지 않는다. */
 export default function ProjectScope() {
+  const { projectId = '' } = useParams();
+  const navigate = useNavigate();
+  const permissions = useProjectPermissions(projectId);
+  if (permissions.isError) {
+    if (permissions.error instanceof HttpError && permissions.error.status === 404)
+      return <NotFoundState onHome={() => navigate('/')} />;
+    return (
+      <ErrorState
+        error={permissions.error}
+        onRetry={() => void permissions.refetch()}
+        retrying={permissions.isFetching}
+      />
+    );
+  }
+  if (!permissions.data) return <p role="status">{t('common.loading')}</p>;
   return <Outlet />;
 }

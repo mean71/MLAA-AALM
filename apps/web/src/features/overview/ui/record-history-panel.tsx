@@ -6,16 +6,20 @@ import { useSearchParams } from 'react-router';
 import { t } from '../../../shared/i18n/t';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
+import { ApprovalsPanel } from './approvals-panel';
 import { AuditPanel, type AuditTarget } from './audit-panel';
 
 export function RecordHistoryPanel({
   recordId,
   kind,
+  projectId,
 }: {
   recordId: string;
+  projectId?: string;
   kind: AuditTarget['target_kind'];
 }) {
   const [search, setSearch] = useSearchParams();
+  const approval = !!projectId && search.get('history') === 'approvals';
   const audit = search.get('history') === 'audit';
   const [page, setPage] = useState(1);
   const id = useId();
@@ -25,7 +29,7 @@ export function RecordHistoryPanel({
       path: { record_id: recordId },
       query: { page, size: 25 },
     },
-    { enabled: !audit },
+    { enabled: !audit && !approval },
   );
   return (
     <section className="rounded-card border border-surface-border bg-surface-raised p-4">
@@ -34,7 +38,7 @@ export function RecordHistoryPanel({
           <button
             key={String(value)}
             type="button"
-            aria-pressed={audit === value}
+            aria-pressed={!approval && audit === value}
             className={
               audit === value
                 ? 'rounded-md bg-state-selected px-3 py-2 font-bold text-text-strong'
@@ -51,9 +55,25 @@ export function RecordHistoryPanel({
             {t(value ? 'history.audit' : 'history.versions')}
           </button>
         ))}
+        {projectId ? (
+          <button
+            type="button"
+            aria-pressed={approval}
+            className="rounded-md px-3 py-2 text-text-muted"
+            onClick={() => {
+              const next = new URLSearchParams(search);
+              next.set('history', 'approvals');
+              setSearch(next, { replace: true });
+            }}
+          >
+            승인 기록
+          </button>
+        ) : null}
       </div>
       <div id={id}>
-        {audit ? (
+        {approval && projectId ? (
+          <ApprovalsPanel projectId={projectId} targetId={recordId} />
+        ) : audit ? (
           <AuditPanel key={recordId} target={{ target_id: recordId, target_kind: kind }} />
         ) : (
           <>

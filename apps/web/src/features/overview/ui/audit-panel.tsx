@@ -41,7 +41,11 @@ const columns: readonly Column<AuditRow>[] = [
     header: t('audit.target'),
     cell: (row) => (
       <span className="break-all">
-        {row.target_kind ? <span className="block">{row.target_kind}</span> : null}
+        {row.target_kind ? (
+          <span className="block">{row.target_kind}</span>
+        ) : (
+          <span className="block text-text-muted">종류 정보 없음</span>
+        )}
         {row.target_id ?? t('audit.none')}
       </span>
     ),
@@ -92,6 +96,10 @@ export function AuditPanel({ target }: { target: AuditTarget }) {
   }
   return (
     <div className="flex flex-col gap-3">
+      <p className="text-md text-text-muted">
+        대상 종류나 프로젝트 정보가 없는 사건도 있습니다. 대상 ID만으로 종류나 프로젝트를 판단할 수
+        없습니다.
+      </p>
       {audits.isError ? (
         <ErrorState
           error={audits.error}

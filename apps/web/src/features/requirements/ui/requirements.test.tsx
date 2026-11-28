@@ -7,6 +7,7 @@ import { client } from '../../../shared/api/client';
 import { createQueryClient } from '../../../shared/api/query-client';
 import { newCriteriaLine, toFieldValues } from '../model/requirements';
 import { RequirementDetailPage } from './requirement-detail-page';
+import { RequirementEditor } from './requirement-editor';
 import { RequirementsPage } from './requirements-page';
 
 const originalAdapter = client.defaults.adapter;
@@ -31,7 +32,14 @@ let areaStore: Array<{
   field_values: Record<string, unknown>;
 }> = [];
 let seen: Array<{ call: string; body: Record<string, unknown>; query: URLSearchParams }> = [];
-let fail: Record<string, { status: number; code?: string }> = {};
+let fail: Record<
+  string,
+  {
+    status: number;
+    code?: string;
+    errors?: Array<{ field: string; code?: string; message: string }>;
+  }
+> = {};
 
 /** 계약 모양의 대역 응답 — 요구 목록 · 기능 영역 · 기록 만들기와 고치기 · 상세 · 버전 목록 */
 const adapter: AxiosAdapter = (config) => {
@@ -48,13 +56,16 @@ const adapter: AxiosAdapter = (config) => {
       new AxiosError('실패', 'ERR_BAD_REQUEST', config, null, {
         status: rule.status,
         statusText: '',
-        data: rule.code ? { code: rule.code } : {},
+        data: {
+          type: 'https://mlaa.dev/problems/' + (rule.code ?? 'value_check_failed'),
+          errors: rule.errors,
+        },
         headers: new AxiosHeaders(),
         config,
       }),
     );
   }
-  if (call === 'GET /api/v1/projects/p1/records' && query.get('kind') === '요구') {
+  if (call === 'GET /api/v1/projects/p1/requirements') {
     return ok(200, {
       items: store.map((item) => ({
         id: item.id,
@@ -68,8 +79,9 @@ const adapter: AxiosAdapter = (config) => {
         field_values: Object.fromEntries(
           Object.entries(item.field_values).filter(([, value]) => !Array.isArray(value)),
         ),
-        line_counts: { aci_lines: ((item.field_values.aci_lines as unknown[]) ?? []).length },
+        aci_line_count: ((item.field_values.aci_lines as unknown[]) ?? []).length,
       })),
+      gaps: { '검증 방법 없음': 7, '시험 케이스 없음': 3, '받은 설계 없음': 4 },
       total: store.length,
       page: 1,
       size: 25,
@@ -534,21 +546,41 @@ test('기능 영역 저장 거부는 서버 오류를 보이고 입력을 남긴
   expect(seen.filter((item) => item.call.startsWith('POST'))).toHaveLength(1);
 });
 
-test('미지원 검색·거르기는 적용됐다고 보이지 않고 쪽 주소만 서버에 보낸다', async () => {
-  renderApp('/projects/p1/requirements?q=초대&class=기능&page=3&size=25&shown=초안');
+test('검색·거르기·정렬·쪽을 서버 조건으로 보내고 기능 영역만 막는다', async () => {
+  renderApp(
+    '/projects/p1/requirements?q=초대&class=기능&page=3&size=25&state=초안&release=R1&moscow=필수&only=검증 방법 없음&include_discarded=true&sort=-no&area=area-x',
+  );
   await screen.findByRole('button', { name: '초대로만 가입한다' });
-  expect(screen.getByLabelText('검색어')).toBeDisabled();
-  expect(
-    screen.getByText('검색·거르기는 아직 사용할 수 없습니다. 전체 목록을 보여 줍니다.'),
-  ).toBeInTheDocument();
-  const call = seen.findLast(
-    (item) => item.call === 'GET /api/v1/projects/p1/records' && item.query.get('kind') === '요구',
-  )!;
-  expect(Object.fromEntries(call.query)).toMatchObject({ page: '3', size: '25' });
-  expect(call.query.has('q')).toBe(false);
-  expect(call.query.has('class')).toBe(false);
+  expect(screen.getByLabelText('검색어')).toBeEnabled();
+  expect(screen.getByText(/기능 영역으로 거르기는 아직 사용할 수 없습니다/)).toBeInTheDocument();
+  const call = seen.findLast((item) => item.call === 'GET /api/v1/projects/p1/requirements')!;
+  expect(Object.fromEntries(call.query)).toEqual({
+    page: '3',
+    size: '25',
+    q: '초대',
+    class: '기능',
+    state: '초안',
+    release: 'R1',
+    moscow: '필수',
+    only: '검증 방법 없음',
+    include_discarded: 'true',
+    sort: '-no',
+    include: 'lines',
+  });
+  expect(call.query.has('area_id')).toBe(false);
+  expect(screen.getByRole('button', { name: '검증 방법 없음 7' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^조건 더 보기/ }));
+  for (const label of ['분류', '기록 상태', '릴리스', '줄 등급', '빠진 것만'])
+    expect(screen.getByLabelText(label)).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: '거르기 풀기' }));
   expect(screen.getByLabelText('검색어')).toHaveValue('');
+  await waitFor(() =>
+    expect(
+      Object.fromEntries(
+        seen.findLast((item) => item.call === 'GET /api/v1/projects/p1/requirements')!.query,
+      ),
+    ).toEqual({ page: '1', size: '25', include_discarded: 'false', sort: 'no', include: 'lines' }),
+  );
 });
 
 test('수용 기준은 누른 요구만 조회하고 열 고르기로 버전을 꺼낸다', async () => {
@@ -700,4 +732,75 @@ test('목록보다 새 버전을 읽으면 제자리 편집은 자동으로 덮�
   expect(await within(form).findByRole('alert')).toHaveTextContent('다른 사람이 먼저 고쳤습니다');
   expect(within(form).getByRole('button', { name: '저장' })).toBeDisabled();
   expect(seen.some((item) => item.call === 'PUT /api/v1/records/r1')).toBe(false);
+});
+
+test('요구 편집의 원천 JSON Pointer 오류는 분류와 기능 영역 칸에 붙고 입력은 남는다', async () => {
+  fail['PUT /api/v1/records/r1'] = {
+    status: 422,
+    code: 'value_check_failed',
+    errors: [
+      { field: '/field_values/req.class', message: '분류를 확인해 주세요' },
+      { field: '/field_values/req.group', message: '기능 영역을 확인해 주세요' },
+    ],
+  };
+  renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('button', { name: '편집' }));
+  const panel = screen.getByRole('complementary', { name: '요구 편집' });
+  fireEvent.change(within(panel).getByLabelText('이름'), { target: { value: '고친 요구' } });
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  await within(panel).findByText('분류를 확인해 주세요');
+  expect(within(panel).getByLabelText('분류')).toHaveAttribute('aria-invalid', 'true');
+  expect(within(panel).getByLabelText('기능 영역')).toHaveAttribute('aria-invalid', 'true');
+  expect(within(panel).getByLabelText('이름')).toHaveValue('고친 요구');
+});
+
+test('수용 기준 배열의 0번 칸 오류는 편집 중인 문장 입력에 붙는다', async () => {
+  fail['PUT /api/v1/records/r1'] = {
+    status: 422,
+    code: 'value_check_failed',
+    errors: [
+      { field: '/field_values/aci_lines/0/aci.text', message: '수용 기준 문장을 확인해 주세요' },
+    ],
+  };
+  renderApp('/projects/p1/requirements/r1?tab=criteria');
+  const table = await screen.findByRole('table', { name: /^수용 기준(?: \d+)?$/ });
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 편집' }));
+  type('새 수용 기준 줄', '고친 수용 기준');
+  fireEvent.click(screen.getByRole('button', { name: '줄 저장' }));
+  expect(await screen.findByText('수용 기준 문장을 확인해 주세요')).toBeInTheDocument();
+  expect(screen.getByLabelText('새 수용 기준 줄')).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByLabelText('새 수용 기준 줄')).toHaveValue('고친 수용 기준');
+});
+
+test('기능 영역 선택지가 늦게 도착해도 새 요구의 초기 선택과 적던 이름을 지킨다', async () => {
+  let release: (() => void) | undefined;
+  client.defaults.adapter = (config) => {
+    const url = new URL(config.url ?? '', 'http://localhost');
+    if (
+      url.pathname === '/api/v1/projects/p1/records' &&
+      url.searchParams.get('kind') === '요구사항 문서'
+    )
+      return new Promise((resolve) => {
+        release = () => {
+          void Promise.resolve(adapter(config)).then(resolve);
+        };
+      });
+    return adapter(config);
+  };
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RequirementEditor
+        projectId="p1"
+        editing={null}
+        initialAreaId={AREA}
+        onClose={() => {}}
+        onSaved={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText('이름'), { target: { value: '적던 이름' } });
+  await waitFor(() => expect(release).toBeDefined());
+  release!();
+  await waitFor(() => expect(screen.getByLabelText('기능 영역')).toHaveValue(AREA));
+  expect(screen.getByLabelText('이름')).toHaveValue('적던 이름');
 });

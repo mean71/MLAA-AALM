@@ -231,9 +231,43 @@ async function grantRole(page: Page, memberName: string, roleLabel: string, proj
   if (projectId) {
     await card.getByLabel('범위', { exact: true }).selectOption(projectId);
   }
-  await card.getByRole('button', { name: '저장' }).click();
+  await saveRoleWithPasskey(page, card, '/api/v1/org/role-grants');
   await expect(page.getByText('역할을 주었습니다')).toBeVisible();
   await expect(
     page.getByRole('table', { name: '역할 할당 표' }).getByText(roleLabel, { exact: true }),
   ).toBeVisible();
+}
+
+/** 역할 저장은 도전값 → 패스키 승인 → 같은 입력과 승인 ID의 순서로 보낸다. */
+export async function saveRoleWithPasskey(
+  page: Page,
+  card: Locator,
+  endpoint: string,
+  button = '저장',
+) {
+  const challenge = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/v1/approval-challenges' &&
+      response.request().method() === 'POST',
+  );
+  const approval = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/v1/approvals' &&
+      response.request().method() === 'POST',
+  );
+  const write = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === endpoint && response.request().method() === 'POST',
+  );
+  await card.getByRole('button', { name: button, exact: true }).click();
+  const challenged = await challenge;
+  expect(challenged.status()).toBe(201);
+  expect(challenged.request().postDataJSON().request_digest).toMatch(/^[a-f0-9]{64}$/);
+  const confirmed = await approval;
+  expect(confirmed.status()).toBe(201);
+  const saved = await write;
+  expect(saved.status()).toBe(
+    endpoint.endsWith('/revoke') || endpoint.endsWith('/replace') ? 200 : 201,
+  );
+  expect(saved.request().postDataJSON().approval_id).toBe((await confirmed.json()).id);
 }

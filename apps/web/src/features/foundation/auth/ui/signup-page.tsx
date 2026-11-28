@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 
 import type { PostAuthSignupResponse } from '../../../../shared/api/generated/types.gen';
+import { applyFormErrors } from '../../../../shared/api/form-errors';
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
 import { t } from '../../../../shared/i18n/t';
@@ -26,10 +27,15 @@ import { sendSignupCode, signup, verifySignupCode } from '../api/signup';
 
 /** 속도 제한이면 다시 시도할 수 있는 때를, 아니면 넘겨받은 글을 돌려준다 */
 function failureText(error: unknown, fallback: string): string {
+  if (error instanceof HttpError && error.status === 503) {
+    return '지금은 가입을 준비하지 못했습니다 — 잠시 뒤 다시 시도해 주세요.';
+  }
   if (error instanceof HttpError && problemShape(error) === 'rate-limited') {
-    return error.retryAfterSeconds === null
-      ? t('auth.rateLimitedNoTime')
-      : t('auth.rateLimited', { seconds: error.retryAfterSeconds });
+    const next =
+      error.retryAfterSeconds === null
+        ? t('auth.rateLimitedNoTime')
+        : t('auth.rateLimited', { seconds: error.retryAfterSeconds });
+    return error.detail ? error.detail + ' — ' + next : next;
   }
   return fallback;
 }
@@ -116,6 +122,19 @@ function SignupForm({
   // 가입 요청 번호 — 끊겨서 다시 누를 때 같은 값을 보내 두 번 가입되지 않게 한다
   const requestKey = useRef<string | null>(null);
 
+  const showFieldErrors = (error: unknown) =>
+    applyFormErrors(error, setError, {
+      '/email': 'email',
+      '/invitation_code': 'invite',
+      '/code': 'code',
+      '/organization_name': 'org',
+      '/display_name': 'name',
+      '/age_confirmed': 'age',
+      '/consents/0/choice': 'terms',
+      '/consents/1/choice': 'terms',
+      '/consents/2/choice': 'age',
+      '/consents/3/choice': 'news',
+    });
   const invite = () => (inviteOnly ? getValues('invite').trim() : null);
 
   const onSend = async () => {
@@ -128,6 +147,7 @@ function SignupForm({
       const result = await sendSignupCode(getValues('email'), invite());
       setSent({ flowToken: result.flow_token, resendAfter: result.resend_after });
     } catch (error) {
+      showFieldErrors(error);
       setFailure(failureText(error, t('signup.send.failed')));
     } finally {
       setBusy(null);
@@ -143,7 +163,12 @@ function SignupForm({
     try {
       setEmailCodeId(await verifySignupCode(sent.flowToken, getValues('code')));
     } catch (error) {
-      if (error instanceof HttpError && problemShape(error) === 'rate-limited') {
+      if (showFieldErrors(error)) {
+        setFailure(t('signup.failed'));
+      } else if (
+        error instanceof HttpError &&
+        (problemShape(error) === 'rate-limited' || error.status === 503)
+      ) {
         setFailure(failureText(error, ''));
       } else {
         setError('code', { message: t('signup.code.wrong') });
@@ -180,6 +205,7 @@ function SignupForm({
       if (error instanceof HttpError && error.status !== 0) {
         requestKey.current = null;
       }
+      showFieldErrors(error);
       setFailure(failureText(error, t('signup.failed')));
     } finally {
       setBusy(null);

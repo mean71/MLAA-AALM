@@ -102,10 +102,59 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(writer.getByText('버전 2', { exact: true })).toBeVisible();
     });
 
+    await test.step('요구 목록 조건·줄 수·공백 수는 서버 응답으로 보인다', async () => {
+      const query = new URLSearchParams({
+        q: before,
+        class: '기능',
+        release: 'R1',
+        moscow: '필수',
+        state: '초안',
+        include_discarded: 'true',
+        only: '검증 방법 없음',
+        sort: '-no',
+        page: '1',
+        size: '25',
+      });
+      const loaded = writer.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === '/api/v1/projects/' + projectId + '/requirements' &&
+          url.searchParams.get('q') === before
+        );
+      });
+      await writer.goto('/projects/' + projectId + '/requirements?' + query);
+      const filtered = await loaded;
+      expect(filtered.status()).toBe(200);
+      const data = await filtered.json();
+      expect(data.total).toBe(0);
+      expect(data.gaps).toEqual(expect.objectContaining({ '검증 방법 없음': 0 }));
+      await expect(writer.getByLabel('검색어')).toBeEnabled();
+      await expect(
+        writer.getByText(/기능 영역으로 거르기는 아직 사용할 수 없습니다/),
+      ).toBeVisible();
+      const all = writer.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === '/api/v1/projects/' + projectId + '/requirements' &&
+          !url.searchParams.has('q')
+        );
+      });
+      await writer.getByRole('button', { name: '거르기 풀기' }).click();
+      const result = await (await all).json();
+      expect(result.total).toBe(1);
+      expect(result.items[0].aci_line_count).toBe(0);
+      await expect(writer.getByRole('button', { name: before, exact: true })).toBeVisible();
+      await writer.goto(recordPath);
+    });
+
     await test.step('권한 없는 조회가 거부되고 프로젝트 역할을 받은 뒤 열린다', async () => {
-      const refused = approver.waitForResponse(
-        (response) => new URL(response.url()).pathname === `/api/v1/records/${recordId}`,
-      );
+      const refused = approver.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === '/api/v1/me/permissions' &&
+          url.searchParams.get('project_id') === projectId
+        );
+      });
       await approver.goto(recordPath);
       expect((await refused).status()).toBe(404);
       await grantProjectRole(owner, approverAccount.memberName, '프로젝트 관리자', projectId);

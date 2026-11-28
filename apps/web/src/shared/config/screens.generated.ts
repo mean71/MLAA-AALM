@@ -36,9 +36,9 @@ export const SCREEN_DATA = {
     actions: ['P-ACCOUNT-ISSUE'],
   },
   'PG-ORG-02': {
-    queries: ['Q-0019-17'],
+    queries: ['Q-0019-17', 'Q-0019-13', 'Q-0019-08'],
     ownerQueries: ['Q-0019-17'],
-    actions: [],
+    actions: ['P-GRANT'],
   },
   'PG-ORG-07': {
     queries: ['Q-0019-09'],
@@ -61,13 +61,13 @@ export const SCREEN_DATA = {
     actions: [],
   },
   'PG-REQ-01': {
-    queries: ['Q-0023-01'],
-    ownerQueries: ['Q-0023-01'],
+    queries: ['Q-0023-08'],
+    ownerQueries: ['Q-0023-08'],
     actions: ['P-REQ'],
   },
   'PG-REQ-03': {
-    queries: ['Q-0023-02', 'Q-0023-09'],
-    ownerQueries: ['Q-0023-02'],
+    queries: ['Q-0023-02', 'Q-0023-09', 'Q-0019-01'],
+    ownerQueries: ['Q-0023-02', 'Q-0019-01'],
     actions: ['P-REQ', 'P-BASELINE-CHANGE', 'P-CHANGE-PROPOSE', 'P-JUDGMENT-DRAFT'],
   },
   'PG-COM-20': {

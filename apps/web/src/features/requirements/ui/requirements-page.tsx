@@ -148,7 +148,7 @@ function InlineRequirementField({
   onSaved,
   onClose,
 }: {
-  row: RecordView;
+  row: RequirementRow;
   field: 'title' | 'req.class' | 'req.group' | 'req.status';
   label: string;
   areas: RecordView[];
@@ -295,7 +295,16 @@ export function RequirementsPage({
   const size: 25 | 50 | 100 = rawSize === 25 || rawSize === 100 ? rawSize : 50;
   const keyword = search.get('q') ?? '';
   const kind = search.get('class') ?? '';
-  const shown = search.get('shown') ?? '';
+  const shown = search.get('state') ?? search.get('shown') ?? '';
+  const release = search.get('release') ?? '';
+  const moscow = search.get('moscow') ?? '';
+  const only = search.get('only') ?? '';
+  const sort = search.get('sort') ?? 'no';
+  const includeDiscarded = search.get('include_discarded') === 'true';
+  const state = (['초안', '승인', '폐기'] as const).find((value) => value === shown);
+  const gap = (['검증 방법 없음', '시험 케이스 없음', '받은 설계 없음'] as const).find(
+    (value) => value === only,
+  );
   const areaFilter = search.get('area') ?? '';
   const [inline, setInline] = useState<{
     id: string;
@@ -308,20 +317,29 @@ export function RequirementsPage({
   const [expanded, setExpanded] = useState<string[]>([]);
   const [selectedArea, setSelectedArea] = useState('');
   const [areaSaved, setAreaSaved] = useState(false);
-  const [editingRecord, setEditingRecord] = useState<RecordView | null>(null);
+  const [editingRecord, setEditingRecord] = useState<RequirementRow | null>(null);
   const [editingArea, setEditingArea] = useState<RecordView | null>(null);
   const blocked = canWrite === false;
   const update = (key: string, value: string, resetPage = true) => {
     const next = new URLSearchParams(search);
     if (value) next.set(key, value);
     else next.delete(key);
+    if (key === 'state') next.delete('shown');
     if (resetPage) next.delete('page');
     setSearch(next, { replace: key === 'q' });
   };
-  const requirements = useQ('Q-0023-01', {
+  const requirements = useQ('Q-0023-08', {
     path: { project_id: projectId },
     query: {
-      kind: '요구',
+      ...(keyword ? { q: keyword } : {}),
+      ...(kind ? { class: kind } : {}),
+      ...(release ? { release } : {}),
+      ...(moscow ? { moscow } : {}),
+      ...(state ? { state } : {}),
+      ...(gap ? { only: gap } : {}),
+      include_discarded: includeDiscarded,
+      sort,
+      include: 'lines',
       page,
       size,
     },
@@ -350,18 +368,30 @@ export function RequirementsPage({
     else next.set('selected', row.id);
     setSearch(next);
   };
-  const openEdit = (row: RecordView) => {
+  const openEdit = (row: RequirementRow) => {
     setEditingRecord(row);
     update('panel', PANEL, false);
   };
   const reload = () => void refresh();
   const clearFilters = () => {
     const next = new URLSearchParams(search);
-    ['q', 'class', 'shown', 'area', 'page'].forEach((key) => next.delete(key));
+    [
+      'q',
+      'class',
+      'shown',
+      'state',
+      'release',
+      'moscow',
+      'include_discarded',
+      'only',
+      'sort',
+      'area',
+      'page',
+    ].forEach((key) => next.delete(key));
     setSearch(next);
   };
   const editCell = (
-    row: RecordView,
+    row: RequirementRow,
     field: 'title' | 'req.class' | 'req.group' | 'req.status',
     label: string,
   ) =>
@@ -458,7 +488,7 @@ export function RequirementsPage({
       },
     },
     { key: 'version', header: '버전', cell: (row) => row.version },
-    { key: 'criteria', header: '수용 기준 · 규칙 수', cell: criteriaCount },
+    { key: 'criteria', header: '수용 기준 · 규칙 수', cell: (row) => criteriaCount(row) },
     {
       key: 'order',
       header: '순서',
@@ -614,7 +644,8 @@ export function RequirementsPage({
         role="status"
         className="mb-2 text-md text-text-muted"
       >
-        검색·거르기는 아직 사용할 수 없습니다. 전체 목록을 보여 줍니다.
+        기능 영역으로 거르기는 아직 사용할 수 없습니다 — 기능 영역과 요구를 잇는 조회가 준비되지
+        않았습니다.
       </p>
       <form
         role="search"
@@ -624,8 +655,6 @@ export function RequirementsPage({
       >
         <TextField
           label="검색어"
-          disabled
-          aria-describedby="requirements-filter-unavailable"
           type="search"
           maxLength={200}
           value={keyword}
@@ -633,34 +662,63 @@ export function RequirementsPage({
         />
         <Button aria-expanded={more} onClick={() => setMore(!more)}>
           조건 더 보기
-          {[kind, shown, areaFilter].filter(Boolean).length
-            ? ` (${[kind, shown, areaFilter].filter(Boolean).length})`
+          {[kind, shown, release, moscow, only, includeDiscarded].filter(Boolean).length
+            ? ` (${[kind, shown, release, moscow, only, includeDiscarded].filter(Boolean).length})`
             : ''}
         </Button>
         <Button onClick={clearFilters}>거르기 풀기</Button>
       </form>
       {more ? (
         <section aria-label="더 보는 조건" className="mb-3 flex flex-wrap items-end gap-3">
-          <SelectField
-            disabled
-            label="분류"
-            value={kind}
-            onChange={(e) => update('class', e.target.value)}
-          >
+          <SelectField label="분류" value={kind} onChange={(e) => update('class', e.target.value)}>
             <option value="">전부</option>
             <option>기능</option>
             <option>비기능</option>
           </SelectField>
           <SelectField
-            disabled
             label="기록 상태"
             value={shown}
-            onChange={(e) => update('shown', e.target.value)}
+            onChange={(e) => update('state', e.target.value)}
           >
             <option value="">전부</option>
             <option>초안</option>
             <option>승인</option>
             <option>폐기</option>
+          </SelectField>
+          <SelectField
+            label="릴리스"
+            value={release}
+            onChange={(e) => update('release', e.target.value)}
+          >
+            <option value="">전부</option>
+            {['R1', 'R2', '나중', '제외'].map((value) => (
+              <option key={value}>{value}</option>
+            ))}
+          </SelectField>
+          <SelectField
+            label="줄 등급"
+            value={moscow}
+            onChange={(e) => update('moscow', e.target.value)}
+          >
+            <option value="">전부</option>
+            {['필수', '권장', '선택', '제외'].map((value) => (
+              <option key={value}>{value}</option>
+            ))}
+          </SelectField>
+          <Checkbox
+            label="폐기 포함"
+            checked={includeDiscarded}
+            onChange={(e) => update('include_discarded', String(e.target.checked))}
+          />
+          <SelectField
+            label="빠진 것만"
+            value={only}
+            onChange={(e) => update('only', e.target.value)}
+          >
+            <option value="">전부</option>
+            {['검증 방법 없음', '시험 케이스 없음', '받은 설계 없음'].map((value) => (
+              <option key={value}>{value}</option>
+            ))}
           </SelectField>
         </section>
       ) : null}
@@ -672,6 +730,25 @@ export function RequirementsPage({
           {[25, 50, 100].map((n) => (
             <option key={n} value={n}>
               {n}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField label="정렬" value={sort} onChange={(e) => update('sort', e.target.value)}>
+          {[
+            ['no', '번호 오름차순'],
+            ['-no', '번호 내림차순'],
+            ['title', '이름 오름차순'],
+            ['-title', '이름 내림차순'],
+            ['state,no', '상태 · 번호 오름차순'],
+            ['version', '버전 오름차순'],
+            ['-version', '버전 내림차순'],
+            ['req.class,no', '분류 · 번호 오름차순'],
+            ['req.status,no', '요구 상태 · 번호 오름차순'],
+            ['req.order,no', '순서 · 번호 오름차순'],
+            ['-record_version_at', '최근 편집순'],
+          ].map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
             </option>
           ))}
         </SelectField>
@@ -695,6 +772,19 @@ export function RequirementsPage({
           </div>
         </details>
       </div>
+      {requirements.data?.gaps ? (
+        <div aria-label="빠진 것 수" className="mb-3 flex flex-wrap gap-2">
+          {Object.entries(requirements.data.gaps).map(([name, count]) => (
+            <Button
+              key={name}
+              aria-pressed={only === name}
+              onClick={() => update('only', only === name ? '' : name)}
+            >
+              {name} {count}
+            </Button>
+          ))}
+        </div>
+      ) : null}
       {areaSaved ? (
         <p role="status" className="mb-3 text-tone-success-fg">
           {t('area.saved')}
@@ -745,8 +835,6 @@ export function RequirementsPage({
                     )}
                   </details>
                   <button
-                    disabled
-                    aria-describedby="requirements-filter-unavailable"
                     type="button"
                     className="mt-2 rounded-sm text-md font-semibold text-text-link"
                     onClick={() => update('class', '비기능')}
@@ -774,7 +862,7 @@ export function RequirementsPage({
                     expanded.includes(row.id) ? <RequirementLines recordId={row.id} /> : null
                   }
                   emptyText={
-                    keyword || kind || shown || areaFilter
+                    keyword || kind || shown || release || moscow || only || includeDiscarded
                       ? '거른 조건에 맞는 것이 없습니다 — 거르기 풀기를 눌러 주세요'
                       : t('req.empty')
                   }
@@ -827,7 +915,6 @@ export function RequirementsPage({
                           version: editingRecord.version,
                           title: editingRecord.title ?? '',
                           fieldValues: readFieldValues(fieldValuesOf(editingRecord)),
-                          gitLink: editingRecord.git_link,
                         }
                       : null
                   }

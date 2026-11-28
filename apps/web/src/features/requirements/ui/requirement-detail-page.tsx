@@ -9,6 +9,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { approveWithPasskey } from '../../foundation/auth';
 import { TraceLinksPanel } from '../../trace';
 import { RecordHistoryPanel } from '../../overview';
+import { applyFormErrors } from '../../../shared/api/form-errors';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -201,6 +202,9 @@ export function RequirementDetailPage({
       if (error instanceof HttpError && error.status !== 0) {
         lineKey.current = null;
       }
+      applyFormErrors(error, lineForm.setError, {
+        ['/field_values/aci_lines/' + (lineEditing ?? lines.length) + '/aci.text']: 'text',
+      });
       setLineFailure(
         error instanceof HttpError && problemShape(error) === 'stale-version'
           ? t('req.edit.stale')
@@ -437,7 +441,12 @@ export function RequirementDetailPage({
                 </Section>
               ) : null}
               {tab === 'history' ? (
-                <RecordHistoryPanel key={requirementId} recordId={requirementId} kind="요구" />
+                <RecordHistoryPanel
+                  projectId={projectId}
+                  key={requirementId}
+                  recordId={requirementId}
+                  kind="요구"
+                />
               ) : null}
               {tab === 'trace' ? (
                 <TraceLinksPanel

@@ -3,6 +3,7 @@ import { useQ } from '../../../../shared/api/queries.generated';
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
+import { applyFormErrors } from '../../../../shared/api/form-errors';
 import { HttpError } from '../../../../shared/api/http-error';
 import { t } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
@@ -61,6 +62,14 @@ export function IssueDialog({ onClose, onIssued }: { onClose: () => void; onIssu
       );
       onIssued();
     } catch (error) {
+      applyFormErrors(error, form.setError, {
+        '/name': 'name',
+        '/email': 'email',
+        '/phone': 'phone',
+        '/role_id': 'roleId',
+        '/scope_prj_id': 'projectId',
+        '/out_of_band_confirmed': 'confirmed',
+      });
       // 권한이 없어 막힌 것은 서버가 준 까닭을 그대로 보인다
       setFailure(
         error instanceof HttpError && error.status === 403

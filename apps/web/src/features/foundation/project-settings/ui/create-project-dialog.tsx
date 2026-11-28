@@ -4,6 +4,7 @@ export { validProjectName } from '../model/project';
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
+import { applyFormErrors } from '../../../../shared/api/form-errors';
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
 
@@ -39,7 +40,9 @@ export function CreateProjectDialog({
       if (error instanceof HttpError && error.status !== 0) {
         requestKey.current = null;
       }
-      if (error instanceof HttpError && problemShape(error) === 'form-error') {
+      if (applyFormErrors(error, form.setError, { '/name': 'name' })) {
+        setFailure(t('project.create.failed'));
+      } else if (error instanceof HttpError && problemShape(error) === 'form-error') {
         // 같은 이름이 이미 있을 때를 포함해, 이름 칸 아래에 알린다
         form.setError('name', { message: t('project.create.name.rejected') });
       } else if (error instanceof HttpError && error.status === 403) {

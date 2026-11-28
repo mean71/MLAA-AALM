@@ -120,10 +120,8 @@ export function toHttpError(error: unknown): HttpError {
     const type = text(body.type);
     return new HttpError({
       status,
-      // 이유 코드는 본문의 code 칸이 먼저, 없으면 문제 종류 주소의 끝
-      code:
-        text(body.code) ??
-        (type?.startsWith(PROBLEM_BASE) ? type.slice(PROBLEM_BASE.length) : null),
+      // 이유는 계약의 type 주소에서만 읽는다.
+      code: type?.startsWith(PROBLEM_BASE) ? type.slice(PROBLEM_BASE.length) : null,
       title: text(body.title) ?? `요청이 실패했습니다(${status})`,
       detail: text(body.detail),
       errors: fieldErrors(body.errors),

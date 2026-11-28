@@ -5,6 +5,7 @@ import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { client } from '../../../shared/api/client';
 import { createQueryClient } from '../../../shared/api/query-client';
+import { ApprovalsPanel } from './approvals-panel';
 import { AuditPage } from './audit-page';
 import { RecordHistoryPanel } from './record-history-panel';
 
@@ -13,21 +14,66 @@ let seen: URL[] = [];
 let auditStatus = 200;
 let versionStatus = 200;
 let empty = false;
+let permissionActions = ['P-VIEW-CONTENT'];
+let permissionStatus = 200;
+let approvalStatus = 200;
 const adapter: AxiosAdapter = (config) => {
   const url = new URL(config.url ?? '', 'http://localhost');
   seen.push(url);
   const versions = url.pathname.endsWith('/versions');
-  const status = versions ? versionStatus : auditStatus;
+  const permission = url.pathname.endsWith('/me/permissions');
+  const approval = url.pathname.endsWith('/approvals');
+  const status = permission
+    ? permissionStatus
+    : approval
+      ? approvalStatus
+      : versions
+        ? versionStatus
+        : auditStatus;
   if (status !== 200)
     return Promise.reject(
       new AxiosError('실패', 'ERR_BAD_REQUEST', config, null, {
         status,
         statusText: '',
-        data: { code: status === 403 ? 'action_not_permitted' : 'temporarily_unavailable' },
+        data: {
+          type:
+            'https://mlaa.dev/problems/' +
+            (status === 403
+              ? 'action_not_permitted'
+              : status === 404
+                ? 'not_visible'
+                : 'temporarily_unavailable'),
+        },
         headers: new AxiosHeaders(),
         config,
       }),
     );
+  if (permission)
+    return Promise.resolve({
+      status: 200,
+      statusText: '',
+      data: {
+        scope_kind: '프로젝트',
+        project_id: 'p1',
+        authz_version: 1,
+        actions: permissionActions,
+      },
+      headers: {},
+      config,
+    });
+  if (approval)
+    return Promise.resolve({
+      status: 200,
+      statusText: '',
+      data: {
+        items: [{ method: '패스키(같은 패스키 재확인)', target_ver: 1 }],
+        total: 1,
+        page: 1,
+        size: 25,
+      },
+      headers: {},
+      config,
+    });
   const page = Number(url.searchParams.get('page') ?? 1);
   const target = url.searchParams.get('target_id');
   const data = versions
@@ -70,6 +116,9 @@ beforeEach(() => {
   auditStatus = 200;
   versionStatus = 200;
   empty = false;
+  permissionActions = ['P-VIEW-CONTENT'];
+  permissionStatus = 200;
+  approvalStatus = 200;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -155,4 +204,27 @@ test('버전 목록은 다음 쪽을 서버에서 읽는다', async () => {
   fireEvent.click(await screen.findByRole('button', { name: '다음 쪽' }));
   await waitFor(() => expect(seen.at(-1)?.searchParams.get('page')).toBe('2'));
   expect(seen.at(-1)?.pathname).toBe('/api/v1/records/r1/versions');
+});
+
+test('내용 보기만 있으면 승인 목록을 요청하지 않는다', async () => {
+  show(<ApprovalsPanel projectId="p1" targetId="r1" />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('승인 권한이 필요합니다');
+  expect(seen.some((url) => url.pathname.endsWith('/approvals'))).toBe(false);
+});
+
+test('승인 권한을 읽었어도 서버가 403이면 목록 대신 권한 상태를 보인다', async () => {
+  permissionActions.push('P-BASELINE-CHANGE');
+  approvalStatus = 403;
+  show(<ApprovalsPanel projectId="p1" targetId="r1" />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('승인 기록을 볼 수 없습니다');
+  expect(screen.queryByRole('table', { name: '승인 기록 표' })).toBeNull();
+  expect(seen.some((url) => url.pathname.endsWith('/approvals'))).toBe(true);
+});
+
+test('내 권한의 404에서 승인 목록이나 빈 목록을 보이지 않는다', async () => {
+  permissionStatus = 404;
+  show(<ApprovalsPanel projectId="p1" targetId="r1" />);
+  expect(await screen.findByRole('heading', { name: '찾는 화면이 없습니다' })).toBeInTheDocument();
+  expect(seen.some((url) => url.pathname.endsWith('/approvals'))).toBe(false);
+  expect(screen.queryByText('승인 기록이 없습니다')).toBeNull();
 });

@@ -114,9 +114,9 @@
         "P-POLICY-CHANGE",
         "P-GROUP-WRITE"
       ],
-      "queries": ["Q-0019-17"],
+      "queries": ["Q-0019-17", "Q-0019-13", "Q-0019-08"],
       "ownerQueries": ["Q-0019-17"],
-      "actions": []
+      "actions": ["P-GRANT"]
     },
     {
       "id": "PG-ORG-07",
@@ -173,8 +173,8 @@
       "file": "pages/requirements/pg-req-01.route.tsx",
       "layout": "project",
       "access": ["P-VIEW-CONTENT"],
-      "queries": ["Q-0023-01"],
-      "ownerQueries": ["Q-0023-01"],
+      "queries": ["Q-0023-08"],
+      "ownerQueries": ["Q-0023-08"],
       "actions": ["P-REQ"]
     },
     {
@@ -183,8 +183,8 @@
       "file": "pages/requirements/pg-req-03.route.tsx",
       "layout": "project",
       "access": ["P-VIEW-CONTENT"],
-      "queries": ["Q-0023-02", "Q-0023-09"],
-      "ownerQueries": ["Q-0023-02"],
+      "queries": ["Q-0023-02", "Q-0023-09", "Q-0019-01"],
+      "ownerQueries": ["Q-0023-02", "Q-0019-01"],
       "actions": ["P-REQ", "P-BASELINE-CHANGE", "P-CHANGE-PROPOSE", "P-JUDGMENT-DRAFT"]
     },
     {

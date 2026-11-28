@@ -8,6 +8,7 @@
       "group :: api",
       "account :: api",
       "audit :: api",
-      "global :: common"
+      "global :: common",
+      "global :: port"
     })
 package dev.mlaa.foundation.permission;

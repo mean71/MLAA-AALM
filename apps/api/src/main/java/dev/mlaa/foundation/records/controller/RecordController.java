@@ -44,7 +44,7 @@ class RecordController {
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("projectId") UUID projectId,
       @Valid @RequestBody RecordCreate request) {
-    return records.create(current, projectId, request);
+    return records.create(current, projectId, request, idempotencyKey);
   }
 
   /** 기록 고치기 — 새 버전(계약: put_records_record_id) */
@@ -54,7 +54,7 @@ class RecordController {
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("recordId") UUID recordId,
       @Valid @RequestBody RecordUpdate request) {
-    return records.update(current, recordId, request);
+    return records.update(current, recordId, request, idempotencyKey);
   }
 
   /** 기록 목록(계약: get_projects_project_id_records) */

@@ -11,6 +11,7 @@
       "notification :: api",
       "notification :: spi",
       "audit :: api",
-      "global :: common"
+      "global :: common",
+      "global :: port"
     })
 package dev.mlaa.foundation.approval;

@@ -1,7 +1,7 @@
 package dev.mlaa.global.security;
 
-import dev.mlaa.global.common.SessionPort;
 import dev.mlaa.global.config.SessionProperties;
+import dev.mlaa.global.port.SessionPort;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

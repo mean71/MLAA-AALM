@@ -1,9 +1,12 @@
 package dev.mlaa.global;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.assertj.core.api.Assertions.assertThat;
 
+import architecture.fixture.mapper.HttpDtoMapper;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.Test;
 
 /** 모듈 안 계층 규칙 — controller → service → domain, service → mapper → domain. 공개 면(api)은 안쪽 계층을 모른다. */
@@ -52,16 +55,30 @@ class LayerRulesTests {
         .check(CLASSES);
   }
 
-  @Test
-  void 매퍼는_입구와_업무_흐름을_모른다() {
-    noClasses()
+  private static ArchRule mapperRule() {
+    return noClasses()
         .that()
-        .resideInAPackage("dev.mlaa..mapper..")
+        .resideInAPackage("..mapper..")
         .should()
         .dependOnClassesThat()
-        .resideInAnyPackage("dev.mlaa..controller..", "dev.mlaa..service..")
-        .allowEmptyShould(true)
-        .check(CLASSES);
+        .resideInAnyPackage(
+            "dev.mlaa..controller..",
+            "dev.mlaa..service..",
+            "dev.mlaa..dto..",
+            "dev.mlaa..api..",
+            "dev.mlaa..spi..")
+        .allowEmptyShould(true);
+  }
+
+  @Test
+  void 매퍼는_입구와_업무_흐름과_HTTP_본문을_모른다() {
+    mapperRule().check(CLASSES);
+  }
+
+  @Test
+  void HTTP_DTO를_돌려주는_매퍼를_계층_규칙이_거부한다() {
+    var fixture = new ClassFileImporter().importClasses(HttpDtoMapper.class);
+    assertThat(mapperRule().evaluate(fixture).hasViolation()).isTrue();
   }
 
   @Test

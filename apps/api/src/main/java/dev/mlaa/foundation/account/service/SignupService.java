@@ -8,6 +8,7 @@ import dev.mlaa.foundation.account.dto.SignupResponse;
 import dev.mlaa.foundation.account.mapper.SignupEmailCodeMapper;
 import dev.mlaa.foundation.account.mapper.SignupMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.group.api.GroupApi;
 import dev.mlaa.global.common.CodeHasher;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
@@ -46,6 +47,7 @@ public class SignupService {
       Map.of(TERMS, "동의", PRIVACY, "고지 확인", AGE, "자기 확인", MARKETING, "동의");
 
   private final SignupMapper mapper;
+  private final GroupApi groups;
   private final SignupEmailCodeMapper codes;
   private final SignupGateService gates;
   private final LegalDocumentService documents;
@@ -56,6 +58,7 @@ public class SignupService {
 
   SignupService(
       SignupMapper mapper,
+      GroupApi groups,
       SignupEmailCodeMapper codes,
       SignupGateService gates,
       LegalDocumentService documents,
@@ -64,6 +67,7 @@ public class SignupService {
       DbScope scope,
       Clock clock) {
     this.mapper = mapper;
+    this.groups = groups;
     this.codes = codes;
     this.gates = gates;
     this.documents = documents;
@@ -107,10 +111,10 @@ public class SignupService {
     if (ownerRole == null) {
       throw new MlaaException(ErrorCode.TEMPORARILY_UNAVAILABLE, "제품 기본 역할이 준비되지 않았습니다");
     }
-    mapper.insertOrganization(
+    groups.createForSignup(
         organizationId, request.organizationName().strip(), accountId, addressHash);
     mapper.insertOwnerAccount(accountId, organizationId);
-    mapper.insertPolicy(organizationId);
+    groups.initializePolicyForSignup(organizationId);
     mapper.insertConfirmPolicies(organizationId);
     mapper.insertMember(
         memberId, organizationId, address, request.displayName().strip(), now, addressHash);

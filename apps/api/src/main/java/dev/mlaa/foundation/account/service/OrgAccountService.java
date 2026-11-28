@@ -23,8 +23,8 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MailPort;
 import dev.mlaa.global.common.MlaaException;
-import dev.mlaa.global.common.PermissionPort;
 import dev.mlaa.global.common.PublicLinks;
+import dev.mlaa.global.port.AuthorizationPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -51,7 +51,7 @@ public class OrgAccountService {
   private static final int MAX_PAGE_SIZE = 100;
 
   private final OrgAccountMapper mapper;
-  private final PermissionPort permissions;
+  private final AuthorizationPort permissions;
   private final AuditLog audit;
   private final CodeHasher hasher;
   private final DbScope scope;
@@ -61,7 +61,7 @@ public class OrgAccountService {
 
   OrgAccountService(
       OrgAccountMapper mapper,
-      PermissionPort permissions,
+      AuthorizationPort permissions,
       AuditLog audit,
       CodeHasher hasher,
       DbScope scope,
@@ -123,7 +123,7 @@ public class OrgAccountService {
     }
     String action = role.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
     permissions.require(current, action, projectId);
-    PermissionPort.GrantBasis basis =
+    AuthorizationPort.GrantBasis basis =
         permissions.delegationBasis(current, role.id(), grant.scopeKind(), projectId);
     if (basis == null) {
       audit.denied(current.organizationId(), current.accountId(), action, "범위_밖");

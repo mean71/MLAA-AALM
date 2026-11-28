@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.auth.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.auth.domain.KindAction;
 import dev.mlaa.foundation.auth.domain.LinkedAccount;
 import dev.mlaa.foundation.auth.domain.MyAccount;
 import dev.mlaa.foundation.auth.domain.StoredSession;
@@ -14,7 +15,7 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
-import dev.mlaa.global.common.SessionPort;
+import dev.mlaa.global.port.SessionPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -145,7 +146,7 @@ public class WebSessionService implements SessionPort {
     Map<String, String> kinds = null;
     if (projectId != null) {
       kinds = new LinkedHashMap<>();
-      for (WebSessionMapper.KindAction rule : sessions.kindActions(projectId)) {
+      for (KindAction rule : sessions.kindActions(projectId)) {
         kinds.put(rule.kind(), rule.action());
       }
     }

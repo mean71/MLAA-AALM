@@ -13,7 +13,7 @@ import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
-import dev.mlaa.global.common.PermissionPort;
+import dev.mlaa.global.port.AuthorizationPort;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 /** 감사 조회 권한과 목록·건수의 내용 보기 범위를 함께 검증한다. */
 class AuditQueryServiceTests {
   private final AuditLogMapper mapper = mock(AuditLogMapper.class);
-  private final PermissionPort permissions = mock(PermissionPort.class);
+  private final AuthorizationPort permissions = mock(AuthorizationPort.class);
   private final DbScope scope = mock(DbScope.class);
   private final AuditQueryService service = new AuditQueryService(mapper, permissions, scope);
   private final UUID id = UUID.fromString("00000000-0000-7000-8000-000000000001");

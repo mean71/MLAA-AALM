@@ -1,7 +1,7 @@
 package dev.mlaa.global.security;
 
 import dev.mlaa.global.common.CurrentAccount;
-import dev.mlaa.global.common.SessionPort;
+import dev.mlaa.global.port.SessionPort;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;

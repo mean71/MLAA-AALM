@@ -1,9 +1,9 @@
 package dev.mlaa.foundation.permission.mapper;
 
 import dev.mlaa.foundation.permission.domain.GrantTarget;
+import dev.mlaa.foundation.permission.domain.RoleActionRow;
 import dev.mlaa.foundation.permission.domain.RoleRow;
-import dev.mlaa.foundation.permission.dto.RoleGrantDtos;
-import dev.mlaa.global.common.PermissionPort.GrantBasis;
+import dev.mlaa.global.port.AuthorizationPort.GrantBasis;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -64,8 +64,7 @@ public interface RoleGrantMapper {
   void bumpAuthzVersion(@Param("organizationId") UUID organizationId);
 
   /** 그 역할 버전의 허용 행위 */
-  List<RoleGrantDtos.RoleAction> roleActions(
-      @Param("roleId") UUID roleId, @Param("version") int version);
+  List<RoleActionRow> roleActions(@Param("roleId") UUID roleId, @Param("version") int version);
 
   /** 그 역할 버전을 가진 계정이 남에게 줄 수 있는 행위 */
   List<String> grantableActions(@Param("roleId") UUID roleId, @Param("version") int version);

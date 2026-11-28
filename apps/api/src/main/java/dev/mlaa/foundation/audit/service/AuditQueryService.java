@@ -7,7 +7,7 @@ import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
-import dev.mlaa.global.common.PermissionPort;
+import dev.mlaa.global.port.AuthorizationPort;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -25,10 +25,10 @@ public class AuditQueryService {
   private static final int MAX_PAGE_SIZE = 100;
 
   private final AuditLogMapper mapper;
-  private final PermissionPort permissions;
+  private final AuthorizationPort permissions;
   private final DbScope scope;
 
-  AuditQueryService(AuditLogMapper mapper, PermissionPort permissions, DbScope scope) {
+  AuditQueryService(AuditLogMapper mapper, AuthorizationPort permissions, DbScope scope) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.scope = scope;

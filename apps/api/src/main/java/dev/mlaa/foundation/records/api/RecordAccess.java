@@ -41,6 +41,9 @@ public interface RecordAccess {
   /** 지금 버전(version이 없으면)이나 그 버전. 없으면 null */
   @Nullable Snapshot find(UUID recordId, @Nullable Integer version);
 
+  /** 기록을 현재 트랜잭션이 끝날 때까지 잠근다. 여러 대상은 ID 순서로 모두 잠근 뒤 읽고 판정한다. */
+  void lock(UUID recordId);
+
   /** 그 종류의 정의로 값을 검증한다 — 맞지 않으면 422로 실패 */
   void validate(UUID projectId, String kind, @Nullable String title, Map<String, Object> values);
 

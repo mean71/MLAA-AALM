@@ -340,6 +340,12 @@ public class RecordService implements RecordAccess {
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
+  public void lock(UUID recordId) {
+    mapper.lineSeqForUpdate(recordId);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
   public @Nullable Snapshot find(UUID recordId, @Nullable Integer version) {
     RecordRow row = mapper.record(recordId, version);
     KindRule rule = row == null ? null : mapper.kindRule(row.projectId(), row.kind());

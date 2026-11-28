@@ -992,5 +992,19 @@
   "who": "코드(스크립트 기본값) · 비밀번호는 P-02",
   "missing": "이전 중단 — 앱은 영향 없음",
   "fail": true
+ },
+ {
+  "id": "T-01",
+  "area": "시험",
+  "key": "spring.datasource.hikari.connection-init-sql",
+  "env": "—",
+  "mean": "시험 소스의 앱 DB 연결마다 잠금 대기 5초·문 실행 30초 상한 적용",
+  "local": "시험 소스·bootTestRun만 적용",
+  "test": "JUnit 컨테이너 시험만 적용. 배포 test 설정에는 없음",
+  "prod": "없음",
+  "kind": "시험 설정",
+  "who": "src/test/resources/config/application.yaml",
+  "missing": "잠금·문 실행 무제한 대기 위험",
+  "fail": false
  }
 ]

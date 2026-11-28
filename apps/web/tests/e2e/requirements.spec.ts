@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+﻿import { expect, test } from '@playwright/test';
 import {
   activateMember,
   addVirtualAuthenticator,
@@ -54,6 +54,13 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await areaPanel.getByRole('button', { name: '저장' }).click();
   await expect(member.getByText('기능 영역을 저장했습니다')).toBeVisible();
 
+  await member.getByRole('button', { name: '기능 영역 편집 — 회원 관리' }).click();
+  const areaEdit = member.getByRole('complementary', { name: '기능 영역 편집' });
+  await areaEdit.getByLabel(/^약칭/).fill('MB');
+  await areaEdit.getByLabel(/^순서/).fill('1');
+  await shot(member, '기능-영역-기존-편집');
+  await areaEdit.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(areaEdit).toHaveCount(0);
   // 요구 만들기 — 방금 만든 기능 영역이 골라져 있다
   await member.getByRole('button', { name: '요구 만들기' }).click();
   const panel = member.getByRole('complementary', { name: '요구 만들기' });
@@ -69,16 +76,18 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(member.getByText('버전 1', { exact: true })).toBeVisible();
 
   // 수용 기준 줄 더하기 → 버전 2
-  await member.getByRole('tab', { name: '수용 기준', exact: true }).click();
+  await member.getByRole('tab', { name: /^수용 기준(?: \d+)?$/, exact: true }).click();
   await member.getByLabel('새 수용 기준 줄').fill('초대 코드 없이 가입하면 거부한다');
-  await member.getByRole('button', { name: '줄 더하기' }).click();
+  await member.getByRole('button', { name: '수용 기준 저장' }).click();
   await expect(
-    member.getByRole('table', { name: '수용 기준' }).getByText('초대 코드 없이 가입하면 거부한다'),
+    member
+      .getByRole('table', { name: /^수용 기준(?: \d+)?$/ })
+      .getByText('초대 코드 없이 가입하면 거부한다'),
   ).toBeVisible();
   await expect(member.getByText('버전 2', { exact: true })).toBeVisible();
 
   // 고치기 → 버전 3, 옛 버전은 이력에 그대로
-  await member.getByRole('button', { name: '편집' }).click();
+  await member.getByRole('button', { name: '편집', exact: true }).click();
   const editor = member.getByRole('complementary', { name: '요구 편집' });
   await editor.getByLabel('이름').fill('초대받은 사람만 가입한다');
   await editor.getByRole('button', { name: '저장' }).click();
@@ -95,7 +104,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await member.getByRole('button', { name: '승인', exact: true }).click();
   await expect(member.getByText(/버전 3이 승인본입니다/)).toBeVisible();
   await expect(versions.getByText('승인본')).toBeVisible();
-  await expect(member.getByRole('button', { name: '편집' })).toHaveCount(0);
+  await expect(member.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
   await shot(member, '진짜-24-요구-승인-뒤');
 
   // 기록 감사는 이 요구만 조회한다
@@ -118,6 +127,21 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   const row = member.getByRole('row', { name: /초대받은 사람만 가입한다/ });
   await expect(row).toBeVisible();
   await shot(member, '진짜-25-요구-목록');
+  await expect(member.getByLabel('검색어', { exact: true })).toBeDisabled();
+  await expect(
+    member.getByText('검색·거르기는 아직 사용할 수 없습니다. 전체 목록을 보여 줍니다.'),
+  ).toBeVisible();
+  await row.getByRole('button', { name: '초대받은 사람만 가입한다', exact: true }).click();
+  const peek = member.getByRole('complementary', { name: '고른 요구' });
+  await expect(peek.getByRole('button', { name: '자세히' })).toBeVisible();
+  await shot(member, '요구-목록-옆상세');
+  await member.setViewportSize({ width: 1024, height: 900 });
+  await shot(member, '요구-목록-옆상세-1024');
+  await member.setViewportSize({ width: 768, height: 900 });
+  await shot(member, '요구-목록-옆상세-768');
+  await member.setViewportSize({ width: 1440, height: 900 });
+  await member.evaluate(() => document.documentElement.classList.add('dark'));
+  await shot(member, '요구-목록-옆상세-어두움');
   console.log(`목록의 그 줄: ${(await row.innerText()).replace(/\s+/g, ' ')}`);
   console.log(`실패한 API 응답(전부): ${JSON.stringify(failures, null, 1)}`);
   await memberContext.close();

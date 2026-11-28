@@ -1,8 +1,8 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+﻿import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
 import { createRoutesStub, useParams } from 'react-router';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { client } from '../../../shared/api/client';
 import { createQueryClient } from '../../../shared/api/query-client';
 import { newCriteriaLine, toFieldValues } from '../model/requirements';
@@ -30,7 +30,7 @@ let areaStore: Array<{
   title: string;
   field_values: Record<string, unknown>;
 }> = [];
-let seen: Array<{ call: string; body: Record<string, unknown> }> = [];
+let seen: Array<{ call: string; body: Record<string, unknown>; query: URLSearchParams }> = [];
 let fail: Record<string, { status: number; code?: string }> = {};
 
 /** 계약 모양의 대역 응답 — 요구 목록 · 기능 영역 · 기록 만들기와 고치기 · 상세 · 버전 목록 */
@@ -39,7 +39,7 @@ const adapter: AxiosAdapter = (config) => {
   const query = new URL(config.url ?? '', 'http://localhost').searchParams;
   const call = `${config.method?.toUpperCase()} ${path}`;
   const body = typeof config.data === 'string' ? JSON.parse(config.data) : {};
-  seen.push({ call, body });
+  seen.push({ call, body, query });
   const ok = (status: number, data: unknown) =>
     Promise.resolve({ status, statusText: '', data, headers: {}, config });
   const rule = fail[call];
@@ -113,6 +113,12 @@ const adapter: AxiosAdapter = (config) => {
   }
   if (call === 'GET /api/v1/records/r1/trace-links')
     return ok(200, { items: [], total: 0, page: 1, size: 50 });
+  const area = areaStore.find((item) => path === `/api/v1/records/${item.id}`);
+  if (area && config.method === 'put') {
+    area.title = body.title;
+    area.field_values = body.field_values;
+    return ok(200, { id: area.id, version: 2 });
+  }
   const record = store.find((item) => path === `/api/v1/records/${item.id}`);
   if (record && config.method === 'get') {
     return ok(200, {
@@ -257,16 +263,24 @@ function bodyOf(call: string) {
   return seen.filter((item) => item.call === call).at(-1)!.body;
 }
 
-test('요구 한 줄에 하나 — 번호 · 이름 · 분류 · 상태 · 버전 · 수용 기준 수', async () => {
+test('요구 기본 열과 옆 상세 — 자세히에서 전체 화면으로 간다', async () => {
   renderApp('/projects/p1/requirements');
 
   const table = await screen.findByRole('table', { name: '요구 표' });
-  const link = await within(table).findByRole('link', { name: '초대로만 가입한다' });
-  expect(link).toHaveAttribute('href', '/projects/p1/requirements/r1');
+  const link = await within(table).findByRole('button', { name: '초대로만 가입한다' });
   const row = link.closest('tr')!;
   expect(within(row).getByText('REQ-0001')).toBeInTheDocument();
   expect(within(row).getByText('기능')).toBeInTheDocument();
   expect(within(row).getByText('초안')).toBeInTheDocument();
+  expect(within(table).queryByRole('columnheader', { name: '버전' })).toBeNull();
+  fireEvent.click(link);
+  const peek = await screen.findByRole('complementary', { name: '고른 요구' });
+  expect(screen.getByRole('table', { name: '요구 표' })).toBeInTheDocument();
+  expect(await within(peek).findByText('초대 코드 없이 가입하면 거부한다')).toBeInTheDocument();
+  fireEvent.click(within(peek).getByRole('button', { name: '자세히' }));
+  expect(
+    await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' }),
+  ).toBeInTheDocument();
 });
 
 test('요구가 없으면 빈 상태 글을 보인다', async () => {
@@ -303,7 +317,7 @@ test('요구 만들기 — 목록 옆 패널에서 이름 · 분류 · 기능 �
   expect(within(panel).getByText('기능 영역을 고르세요', { selector: 'p' })).toBeInTheDocument();
 
   type('이름', ' 패스키로만 로그인한다 ');
-  within(panel).getByLabelText('비기능').click();
+  fireEvent.change(within(panel).getByLabelText('분류'), { target: { value: '비기능' } });
   await within(panel).findByRole('option', { name: '공통' });
   fireEvent.change(within(panel).getByLabelText('기능 영역'), { target: { value: AREA } });
   within(panel).getByRole('button', { name: '저장' }).click();
@@ -364,14 +378,14 @@ test('다른 사람이 먼저 고쳤으면 덮어쓰지 않고 새로 불러오�
 
 test('수용 기준 줄을 더하면 있던 줄 뒤에 붙어 새 버전으로 저장된다', async () => {
   renderApp('/projects/p1/requirements/r1');
-  fireEvent.click(await screen.findByRole('tab', { name: '수용 기준' }));
-  const criteria = await screen.findByRole('table', { name: '수용 기준' });
+  fireEvent.click(await screen.findByRole('tab', { name: /^수용 기준(?: \d+)?$/ }));
+  const criteria = await screen.findByRole('table', { name: /^수용 기준(?: \d+)?$/ });
   expect(within(criteria).getByText('초대 코드 없이 가입하면 거부한다')).toBeInTheDocument();
 
-  screen.getByRole('button', { name: '줄 더하기' }).click();
+  screen.getByRole('button', { name: '수용 기준 저장' }).click();
   expect(await screen.findByText('수용 기준의 내용을 적어 주세요')).toBeInTheDocument();
   type('새 수용 기준 줄', '쓴 초대 코드는 다시 쓰지 못한다');
-  screen.getByRole('button', { name: '줄 더하기' }).click();
+  screen.getByRole('button', { name: '수용 기준 저장' }).click();
 
   expect(await within(criteria).findByText('쓴 초대 코드는 다시 쓰지 못한다')).toBeInTheDocument();
   const lines = (bodyOf('PUT /api/v1/records/r1').field_values as Record<string, unknown>)
@@ -389,7 +403,7 @@ test('승인된 요구에는 편집과 줄 더하기가 없다 — 변경 요청
   await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
 
   expect(screen.queryByRole('button', { name: '편집' })).toBeNull();
-  expect(screen.queryByRole('button', { name: '줄 더하기' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '수용 기준 저장' })).toBeNull();
   expect(screen.getByText(/승인된 요구는 고칠 수 없습니다/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '이력' }));
   expect(await screen.findByText('승인본')).toBeInTheDocument();
@@ -475,7 +489,7 @@ test('추적 탭을 열 때만 연결을 조회하고 선택한 탭만 보인다
   expect(seen.some((call) => call.call.endsWith('/trace-links'))).toBe(false);
   fireEvent.click(screen.getByRole('tab', { name: '추적 링크' }));
   expect(await screen.findByText('이어진 기록이 없습니다')).toBeInTheDocument();
-  expect(screen.queryByRole('table', { name: '수용 기준' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('table', { name: /^수용 기준(?: \d+)?$/ })).not.toBeInTheDocument();
   expect(screen.getByRole('tab', { name: '추적 링크' })).toHaveAttribute('aria-selected', 'true');
 });
 
@@ -518,4 +532,172 @@ test('기능 영역 저장 거부는 서버 오류를 보이고 입력을 남긴
   expect(await within(panel).findByRole('alert')).toBeInTheDocument();
   expect(within(panel).getByLabelText('이름')).toHaveValue('남길 이름');
   expect(seen.filter((item) => item.call.startsWith('POST'))).toHaveLength(1);
+});
+
+test('미지원 검색·거르기는 적용됐다고 보이지 않고 쪽 주소만 서버에 보낸다', async () => {
+  renderApp('/projects/p1/requirements?q=초대&class=기능&page=3&size=25&shown=초안');
+  await screen.findByRole('button', { name: '초대로만 가입한다' });
+  expect(screen.getByLabelText('검색어')).toBeDisabled();
+  expect(
+    screen.getByText('검색·거르기는 아직 사용할 수 없습니다. 전체 목록을 보여 줍니다.'),
+  ).toBeInTheDocument();
+  const call = seen.findLast(
+    (item) => item.call === 'GET /api/v1/projects/p1/records' && item.query.get('kind') === '요구',
+  )!;
+  expect(Object.fromEntries(call.query)).toMatchObject({ page: '3', size: '25' });
+  expect(call.query.has('q')).toBe(false);
+  expect(call.query.has('class')).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: '거르기 풀기' }));
+  expect(screen.getByLabelText('검색어')).toHaveValue('');
+});
+
+test('수용 기준은 누른 요구만 조회하고 열 고르기로 버전을 꺼낸다', async () => {
+  renderApp('/projects/p1/requirements');
+  const table = await screen.findByRole('table', { name: '요구 표' });
+  await within(table).findByRole('button', { name: '초대로만 가입한다' });
+  expect(seen.some((item) => item.call === 'GET /api/v1/records/r1')).toBe(false);
+  fireEvent.click(within(table).getByRole('button', { name: 'REQ-0001 수용 기준 · 규칙 펴기' }));
+  expect(await screen.findByText('초대 코드 없이 가입하면 거부한다')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('열 고르기'));
+  fireEvent.click(screen.getByRole('checkbox', { name: '버전' }));
+  expect(within(table).getByRole('columnheader', { name: '버전' })).toBeInTheDocument();
+});
+
+test('기능 영역 편집은 본 버전과 약칭·상위·순서를 보내고 기존 상태를 보존한다', async () => {
+  renderApp('/projects/p1/requirements');
+  fireEvent.click(await screen.findByRole('button', { name: '기능 영역 편집 — 공통' }));
+  const panel = await screen.findByRole('complementary', { name: '기능 영역 편집' });
+  type(/^약칭/, 'CO');
+  fireEvent.change(within(panel).getByRole('spinbutton'), { target: { value: '2' } });
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  await screen.findByText('기능 영역을 저장했습니다');
+  expect(bodyOf('PUT /api/v1/records/' + AREA)).toEqual({
+    base_version: 1,
+    title: '공통',
+    field_values: { 'rg.no': 'RG-0001', 'rg.status': '후보', 'rg.abbr': 'CO', 'rg.order': 2 },
+  });
+});
+
+test('기능 영역의 자기·아래 마디는 상위 선택지에서 빠지고 약칭 오류는 입력을 남긴다', async () => {
+  areaStore.push({
+    id: 'child',
+    no: 'RG-0002',
+    title: '아래',
+    field_values: { 'rg.no': 'RG-0002', 'rg.status': '후보', 'rg.parent': AREA },
+  });
+  renderApp('/projects/p1/requirements');
+  fireEvent.click(await screen.findByRole('button', { name: '기능 영역 편집 — 공통' }));
+  const panel = await screen.findByRole('complementary', { name: '기능 영역 편집' });
+  expect(within(panel).getByLabelText(/^상위 영역/)).toBeInTheDocument();
+  expect(within(panel).queryByRole('option', { name: '공통' })).toBeNull();
+  expect(within(panel).queryByRole('option', { name: '아래' })).toBeNull();
+  fireEvent.change(within(panel).getByLabelText(/^약칭/), { target: { value: '1234' } });
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  expect(await within(panel).findByRole('alert')).toHaveTextContent('영문 두세 글자');
+  expect(within(panel).getByLabelText(/^약칭/)).toHaveValue('1234');
+});
+
+test('409에서 새 버전을 조회해도 적던 값을 바꾸지 않는다', async () => {
+  fail['PUT /api/v1/records/r1'] = { status: 409, code: 'version_conflict' };
+  renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('button', { name: '편집' }));
+  const panel = await screen.findByRole('complementary', { name: '요구 편집' });
+  type('이름', '유지할 값');
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  fireEvent.click(await within(panel).findByRole('button', { name: '새 버전 보기' }));
+  expect(await within(panel).findByRole('status')).toHaveTextContent('새 버전 1');
+  expect(within(panel).getByLabelText('이름')).toHaveValue('유지할 값');
+});
+
+test('저장할 수 없는 링크·경고 확인은 막고 입력 변경 뒤 취소를 거부하면 패널이 남는다', async () => {
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  try {
+    renderApp('/projects/p1/requirements/r1');
+    fireEvent.click(await screen.findByRole('button', { name: '편집' }));
+    const panel = await screen.findByRole('complementary', { name: '요구 편집' });
+    expect(within(panel).getByLabelText(/^바깥 링크/)).toBeDisabled();
+    expect(within(panel).getByLabelText(/경로나 코드 조각이 들어 있어도 저장/)).toBeDisabled();
+    fireEvent.change(within(panel).getByLabelText('이름'), { target: { value: '남길 이름' } });
+    fireEvent.click(within(panel).getByRole('button', { name: '취소' }));
+    expect(confirm).toHaveBeenCalled();
+    expect(panel).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+    await waitFor(() =>
+      expect(bodyOf('PUT /api/v1/records/r1')).toMatchObject({ title: '남길 이름' }),
+    );
+    expect(bodyOf('PUT /api/v1/records/r1')).not.toHaveProperty('git_link');
+    expect(bodyOf('PUT /api/v1/records/r1')).not.toHaveProperty('warn_ack');
+  } finally {
+    confirm.mockRestore();
+  }
+});
+
+test('수용 기준 문장 편집은 줄 ID와 검증 방법·등급·릴리스를 보존한다', async () => {
+  (store[0].field_values.aci_lines as Array<Record<string, unknown>>)[0].verify_methods = [
+    'inspection',
+  ];
+  renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('tab', { name: /^수용 기준(?: \d+)?$/ }));
+  const table = await screen.findByRole('table', { name: /^수용 기준(?: \d+)?$/ });
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 편집' }));
+  type('새 수용 기준 줄', '바뀐 수용 기준');
+  fireEvent.click(screen.getByRole('button', { name: '줄 저장' }));
+  await waitFor(() => expect(within(table).getByText('바뀐 수용 기준')).toBeInTheDocument());
+  expect(
+    (bodyOf('PUT /api/v1/records/r1').field_values as Record<string, unknown>).aci_lines,
+  ).toEqual([
+    expect.objectContaining({
+      line_id: 1,
+      verify_methods: ['inspection'],
+      'aci.moscow': '필수',
+      'aci.release': 'R1',
+    }),
+  ]);
+});
+
+test('업무 규칙은 수용 기준과 나눠 보이고 같은 기록의 새 줄로 저장한다', async () => {
+  renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('tab', { name: /^수용 기준(?: \d+)?$/ }));
+  fireEvent.click(screen.getByRole('button', { name: '업무 규칙 더하기' }));
+  type('새 업무 규칙 줄', '회원은 초대로만 가입한다');
+  fireEvent.click(screen.getByRole('button', { name: '업무 규칙 저장' }));
+  expect(
+    await within(screen.getByRole('table', { name: '업무 규칙' })).findByText(
+      '회원은 초대로만 가입한다',
+    ),
+  ).toBeInTheDocument();
+  expect(
+    (bodyOf('PUT /api/v1/records/r1').field_values as Record<string, unknown>).aci_lines,
+  ).toEqual([
+    expect.objectContaining({ line_id: 1 }),
+    expect.objectContaining({ 'aci.line_kind': '업무 규칙' }),
+  ]);
+});
+
+test('목록의 제자리 편집은 딸린 줄 전체를 읽고 내가 본 버전으로 문장만 바꾼다', async () => {
+  renderApp('/projects/p1/requirements');
+  fireEvent.click(await screen.findByRole('button', { name: '이름 편집 — REQ-0001' }));
+  const form = await screen.findByRole('form', { name: '이름 제자리 편집' });
+  fireEvent.change(within(form).getByLabelText('이름'), {
+    target: { value: '제자리에서 고친 이름' },
+  });
+  await waitFor(() => expect(within(form).getByRole('button', { name: '저장' })).toBeEnabled());
+  fireEvent.click(within(form).getByRole('button', { name: '저장' }));
+  expect(await screen.findByRole('button', { name: '제자리에서 고친 이름' })).toBeInTheDocument();
+  expect(bodyOf('PUT /api/v1/records/r1')).toMatchObject({
+    base_version: 1,
+    title: '제자리에서 고친 이름',
+    field_values: { 'req.order': 3, aci_lines: [expect.objectContaining({ line_id: 1 })] },
+  });
+});
+
+test('목록보다 새 버전을 읽으면 제자리 편집은 자동으로 덮어쓰지 않는다', async () => {
+  renderApp('/projects/p1/requirements');
+  const edit = await screen.findByRole('button', { name: '이름 편집 — REQ-0001' });
+  store[0].version = 2;
+  fireEvent.click(edit);
+  const form = await screen.findByRole('form', { name: '이름 제자리 편집' });
+  expect(await within(form).findByRole('alert')).toHaveTextContent('다른 사람이 먼저 고쳤습니다');
+  expect(within(form).getByRole('button', { name: '저장' })).toBeDisabled();
+  expect(seen.some((item) => item.call === 'PUT /api/v1/records/r1')).toBe(false);
 });

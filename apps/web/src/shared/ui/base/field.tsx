@@ -1,4 +1,11 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type Ref } from 'react';
+import {
+  useId,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type Ref,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from 'react';
 import { cn } from '../../lib/cn';
 import { t } from '../../i18n/t';
 import { Icon } from '../icon/icon';
@@ -13,6 +20,73 @@ function FieldError({ id, message }: { id: string; message?: string }) {
       <Icon name="alert" size="sm" />
       {message}
     </p>
+  );
+}
+
+export function SelectField({
+  label,
+  error,
+  optional,
+  children,
+  ...rest
+}: SelectHTMLAttributes<HTMLSelectElement> & {
+  label: string;
+  error?: string;
+  optional?: boolean;
+  ref?: Ref<HTMLSelectElement>;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-md font-semibold text-text-strong">
+        {label}
+        {optional ? (
+          <span className="ml-1 font-regular text-text-subtle">{t('field.optional')}</span>
+        ) : null}
+      </label>
+      <select
+        {...rest}
+        id={id}
+        aria-invalid={!!error || undefined}
+        aria-describedby={error ? id + '-error' : undefined}
+        className="input h-10 min-w-0 rounded-md border border-surface-border-strong bg-surface-raised px-2 text-text-strong"
+      >
+        {children}
+      </select>
+      <FieldError id={id + '-error'} message={error} />
+    </div>
+  );
+}
+
+export function TextareaField({
+  label,
+  error,
+  optional,
+  ...rest
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  label: string;
+  error?: string;
+  optional?: boolean;
+  ref?: Ref<HTMLTextAreaElement>;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-md font-semibold text-text-strong">
+        {label}
+        {optional ? (
+          <span className="ml-1 font-regular text-text-subtle">{t('field.optional')}</span>
+        ) : null}
+      </label>
+      <textarea
+        {...rest}
+        id={id}
+        aria-invalid={!!error || undefined}
+        aria-describedby={error ? id + '-error' : undefined}
+        className="input rounded-md border border-surface-border-strong bg-surface-raised p-2 text-text-strong"
+      />
+      <FieldError id={id + '-error'} message={error} />
+    </div>
   );
 }
 

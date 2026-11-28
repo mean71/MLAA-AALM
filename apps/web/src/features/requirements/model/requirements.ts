@@ -23,6 +23,9 @@ export interface RequirementDraft {
   status: RequirementStatus;
   solution: string;
   memo: string;
+  order?: number;
+  gitLink?: string;
+  warnAck?: boolean;
 }
 
 /** 서버가 준 값 묶음을 요구 종류의 모양으로 읽는다 — 모르는 값이면 기본값 */
@@ -45,7 +48,7 @@ export function toFieldValues(
     'req.class': draft.kind,
     'req.status': draft.status,
     'req.group': draft.areaId,
-    'req.order': before['req.order'] ?? 1,
+    'req.order': draft.order ?? before['req.order'] ?? 1,
     'req.solution': solution || undefined,
     'req.memo': memo || undefined,
   };
@@ -72,7 +75,13 @@ export async function createRequirement(
   const { data } = await postProjectsProjectIdRecords({
     headers: writeHeaders(requestKey),
     path: { project_id: projectId },
-    body: { kind: '요구', title: draft.title.trim(), field_values: toFieldValues(draft) },
+    body: {
+      kind: '요구',
+      title: draft.title.trim(),
+      field_values: toFieldValues(draft),
+      ...(draft.gitLink ? { git_link: draft.gitLink.trim() } : {}),
+      ...(draft.warnAck ? { warn_ack: true } : {}),
+    },
     throwOnError: true,
   });
   if (!data.id) {
@@ -91,11 +100,12 @@ export async function saveRequirementVersion(
   title: string,
   fieldValues: FieldValuesReq,
   requestKey: string,
+  options: { git_link?: string; warn_ack?: boolean } = {},
 ): Promise<void> {
   await putRecordsRecordId({
     headers: writeHeaders(requestKey),
     path: { record_id: recordId },
-    body: { base_version: baseVersion, title: title.trim(), field_values: fieldValues },
+    body: { base_version: baseVersion, title: title.trim(), field_values: fieldValues, ...options },
     throwOnError: true,
   });
 }

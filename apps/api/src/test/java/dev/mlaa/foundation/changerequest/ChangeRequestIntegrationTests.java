@@ -3,6 +3,7 @@ package dev.mlaa.foundation.changerequest;
 import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,10 +17,13 @@ import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -221,9 +225,9 @@ class ChangeRequestIntegrationTests {
         .isEqualTo(1);
   }
 
-  @org.junit.jupiter.api.Disabled("대상별 승인 효과를 보존할 설계가 확정된 뒤 실행한다")
-  @Test
-  void 승인본과_초안을_함께_반영해도_초안은_승인본이_되지_않는다() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void 승인본과_초안이_섞이면_반영을_거부하고_대상과_승인을_그대로_둔다(boolean draftFirst) throws Exception {
     approval(admin, adminDevice, "요구", record, 1);
     String draft =
         flows
@@ -247,18 +251,49 @@ class ChangeRequestIntegrationTests {
                               {"target_id":"%s","seen_ver":1,"changes":[%s]}]}
                             """
                                 .formatted(
-                                    record, titleChange("승인본 수정"), draft, titleChange("초안 수정")),
+                                    draftFirst ? draft : record,
+                                    titleChange("첫 대상 수정"),
+                                    draftFirst ? record : draft,
+                                    titleChange("둘째 대상 수정")),
                             admin))
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
-    apply(admin, request, approval(admin, adminDevice, "변경 요청", request, 0))
-        .andExpect(status().isOk());
+    String approvalId = approval(admin, adminDevice, "변경 요청", request, 0);
+    String allowedAudits =
+        "select count(*) from mlaa.audit_log where target_id = '"
+            + request
+            + "' and action_id = 'P-BASELINE-CHANGE' and decision = '허용'";
+    long allowedBeforeApply = count(allowedAudits);
+    apply(admin, request, approvalId)
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.status").value(422))
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"))
+        .andExpect(jsonPath("$.title").isString())
+        .andExpect(jsonPath("$.detail").value("승인본이 있는 대상과 초안 대상이 섞인 변경 요청은 지금 반영할 수 없습니다"));
     mvc.perform(get("/api/v1/records/" + record).cookie(admin))
-        .andExpect(jsonPath("$.approved_version").value(2));
+        .andExpect(jsonPath("$.version").value(1))
+        .andExpect(jsonPath("$.title").value("첫 요구"))
+        .andExpect(jsonPath("$.approved_version").value(1));
     mvc.perform(get("/api/v1/records/" + draft).cookie(admin))
-        .andExpect(jsonPath("$.version").value(2))
+        .andExpect(jsonPath("$.version").value(1))
+        .andExpect(jsonPath("$.title").value("초안 요구"))
         .andExpect(jsonPath("$.approved_version").doesNotExist());
+    mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
+        .andExpect(jsonPath("$.status").value("열림"))
+        .andExpect(jsonPath("$.approval_id").doesNotExist());
+    assertThat(count("select count(*) from mlaa.record_version where proposal_id is not null"))
+        .isZero();
+    assertThat(count("select count(*) from mlaa.approval where id = '" + approvalId + "'"))
+        .isEqualTo(1);
+    assertThat(count("select count(*) from mlaa.approval_use")).isZero();
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-BASELINE-CHANGE'"
+                    + " and decision = '거부' and reason is null"))
+        .isEqualTo(1);
+    assertThat(count(allowedAudits)).isEqualTo(allowedBeforeApply);
   }
 
   @Test

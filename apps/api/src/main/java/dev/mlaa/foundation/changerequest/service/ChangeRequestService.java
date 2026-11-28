@@ -145,7 +145,13 @@ public class ChangeRequestService {
     for (ChangeLine line : mapper.lines(id)) {
       byTarget.computeIfAbsent(line.targetId(), key -> new ArrayList<>()).add(line);
     }
-    boolean overApproved = false;
+    // 대상 전체를 같은 순서로 잠근 뒤 승인본 유무를 판정한다. 판정 전에는 새 버전을 쓰지 않는다.
+    for (UUID targetId : byTarget.keySet().stream().sorted().toList()) {
+      records.lock(targetId);
+    }
+    Map<UUID, RecordAccess.Snapshot> snapshots = new LinkedHashMap<>();
+    boolean hasApproved = false;
+    boolean hasDraft = false;
     for (Map.Entry<UUID, List<ChangeLine>> entry : byTarget.entrySet()) {
       int seenVersion = entry.getValue().get(0).seenVersion();
       RecordAccess.Snapshot snapshot = records.find(entry.getKey(), null);
@@ -154,18 +160,32 @@ public class ChangeRequestService {
       }
       permissions.requireForAccount(
           current, row.accountId(), snapshot.writeAction(), row.projectId(), APPLY);
-      Integer approved = snapshot.approvedVersion();
-      overApproved = overApproved || (approved != null && approved == snapshot.latestVersion());
+      if (snapshot.latestVersion() != seenVersion) {
+        throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+      }
+      hasApproved = hasApproved || snapshot.approvedVersion() != null;
+      hasDraft = hasDraft || snapshot.approvedVersion() == null;
+      snapshots.put(entry.getKey(), snapshot);
+    }
+    if (hasApproved && hasDraft) {
+      // 감사 까닭의 기존 허용 값에는 혼합 반영 제한이 없어 비워 둔다.
+      audit.denied(current.organizationId(), current.accountId(), APPLY, null);
+      throw new MlaaException(
+          ErrorCode.VALUE_CHECK_FAILED, "승인본이 있는 대상과 초안 대상이 섞인 변경 요청은 지금 반영할 수 없습니다");
+    }
+    for (Map.Entry<UUID, RecordAccess.Snapshot> entry : snapshots.entrySet()) {
+      List<ChangeLine> lines = byTarget.get(entry.getKey());
+      int seenVersion = lines.get(0).seenVersion();
+      RecordAccess.Snapshot snapshot = entry.getValue();
       Map<String, Object> parsed = new LinkedHashMap<>();
-      entry
-          .getValue()
-          .forEach(line -> parsed.put(line.field(), json.readValue(line.newValue(), Object.class)));
+      lines.forEach(
+          line -> parsed.put(line.field(), json.readValue(line.newValue(), Object.class)));
       Applied applied = apply(snapshot, parsed);
       // 그 사이 대상의 버전이 올랐으면 기록 엔진이 409로 막는다
       records.writeFromChangeRequest(
           current, entry.getKey(), seenVersion, applied.title(), applied.values(), id);
     }
-    mapper.markApplied(id, approvalId, overApproved ? "승인본 변경" : "제안 반영");
+    mapper.markApplied(id, approvalId, hasApproved ? "승인본 변경" : "제안 반영");
     mapper.insertApprovalUse(approvalId, current.organizationId(), requestKey, id);
     audit.allowed(current.organizationId(), current.accountId(), APPLY, id);
     return new Changed(id, 1);

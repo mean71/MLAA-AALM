@@ -1,9 +1,4 @@
-import {
-  postProjectsProjectIdRecords,
-  putRecordsRecordId,
-} from '../../../shared/api/generated/sdk.gen';
 import type { FieldValuesReq, RecordView } from '../../../shared/api/generated/types.gen';
-import { writeHeaders } from '../../../shared/api/write-headers';
 
 /** 요구 표의 한 줄 */
 export type RequirementRow = RecordView;
@@ -64,50 +59,6 @@ export function newCriteriaLine(text: string, existing: readonly CriteriaLine[])
     'aci.moscow': '필수',
     'aci.cleanup': '정리 전',
   };
-}
-
-/** 요구 만들기 — 버전 1, 번호는 서버가 매긴다 */
-export async function createRequirement(
-  projectId: string,
-  draft: RequirementDraft,
-  requestKey: string,
-): Promise<string> {
-  const { data } = await postProjectsProjectIdRecords({
-    headers: writeHeaders(requestKey),
-    path: { project_id: projectId },
-    body: {
-      kind: '요구',
-      title: draft.title.trim(),
-      field_values: toFieldValues(draft),
-      ...(draft.gitLink ? { git_link: draft.gitLink.trim() } : {}),
-      ...(draft.warnAck ? { warn_ack: true } : {}),
-    },
-    throwOnError: true,
-  });
-  if (!data.id) {
-    throw new Error('만든 요구의 ID가 응답에 없다');
-  }
-  return data.id;
-}
-
-/**
- * 요구 고치기 — 덮어쓰지 않고 새 버전이 된다.
- * 내가 본 버전을 함께 보낸다: 그 사이 다른 사람이 고쳤으면 서버가 거부한다.
- */
-export async function saveRequirementVersion(
-  recordId: string,
-  baseVersion: number,
-  title: string,
-  fieldValues: FieldValuesReq,
-  requestKey: string,
-  options: { git_link?: string; warn_ack?: boolean } = {},
-): Promise<void> {
-  await putRecordsRecordId({
-    headers: writeHeaders(requestKey),
-    path: { record_id: recordId },
-    body: { base_version: baseVersion, title: title.trim(), field_values: fieldValues, ...options },
-    throwOnError: true,
-  });
 }
 
 /** 생성기가 비어 있는 object 형을 생략하므로 계약의 값 묶음을 따로 읽는다 */

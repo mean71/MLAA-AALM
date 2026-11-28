@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQ } from '../../../../shared/api/queries.generated';
+
 import { useState } from 'react';
 import { attachAuthTransport } from '../../../../shared/api/auth-transport';
 import { client } from '../../../../shared/api/client';
-import { getMeOptions } from '../../../../shared/api/generated/@tanstack/react-query.gen';
+
 import type { GetMeResponse } from '../../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../../shared/api/http-error';
 
@@ -40,7 +41,7 @@ export function statusFromError(error: unknown): 'signed-out' | 'error' {
  * 가입 · 활성화 화면이 내려갔다 올라와 넣던 값과 단계가 사라진다.
  */
 export function useSession(): Session {
-  const query = useQuery({ ...getMeOptions(), retry: false });
+  const query = useQ('Q-0019-18', undefined, { retry: false });
   const retry = () => void query.refetch();
   // 마지막으로 정해진 상태(계정이 없을 때) — 렌더 중에 맞춘다
   const [settled, setSettled] = useState<'signed-out' | 'error' | null>(null);

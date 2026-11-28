@@ -1,4 +1,8 @@
-import type { RouteAccess } from '../../shared/config/route-guards.generated';
+import {
+  ROUTE_ACCESS,
+  type RouteAccess,
+  type RouteId,
+} from '../../shared/config/route-guards.generated';
 
 /** 세션 확인의 지금 상태 */
 export type SessionStatus = 'loading' | 'signed-in' | 'signed-out' | 'error';
@@ -18,6 +22,7 @@ export type GuardDecision = 'wait' | 'render' | 'to-login' | 'to-home' | 'error'
  * 화면은 서버의 「없음」 · 「권한 없음」 응답을 받아 그 주소 그대로 없음 화면을 보인다.
  */
 export function decideRoute(access: RouteAccess, session: SessionStatus): GuardDecision {
+  if (access === 'public') return 'render';
   if (session === 'loading') {
     return 'wait';
   }
@@ -55,4 +60,15 @@ export function nextPath(search: string): string {
     return '/';
   }
   return next;
+}
+
+/** 중첩 라우트에서 마지막 화면의 생성 접근 조건을 읽는다. */
+export function routeAccess(
+  matches: readonly { id: string }[],
+  fallback: RouteAccess,
+): RouteAccess {
+  for (const match of [...matches].reverse()) {
+    if (Object.hasOwn(ROUTE_ACCESS, match.id)) return ROUTE_ACCESS[match.id as RouteId];
+  }
+  return fallback;
 }

@@ -1,9 +1,7 @@
+import { qOptions } from '../../../../shared/api/queries.generated';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
-import {
-  getMeOptions,
-  getMeQueryKey,
-} from '../../../../shared/api/generated/@tanstack/react-query.gen';
+
 import { deleteAuthSessionsCurrent } from '../../../../shared/api/generated/sdk.gen';
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
@@ -41,11 +39,11 @@ export function useLogin(): {
       await loginWithPasskey();
       // 내 계정 조회는 지우지 않고 다시 읽는다 — 지우면 그 조회를 보고 있던 배치 틀이 새 값을 받지 못해
       // 로그인하고도 로그인 화면에 머문다. 그 밖에 읽어 둔 것은 모두 버린다
-      const meKey = getMeQueryKey();
+      const meKey = qOptions('Q-0019-18', undefined).queryKey;
       queryClient.removeQueries({
         predicate: (query) => JSON.stringify(query.queryKey) !== JSON.stringify(meKey),
       });
-      await queryClient.fetchQuery({ ...getMeOptions(), staleTime: 0 });
+      await queryClient.fetchQuery({ ...qOptions('Q-0019-18', undefined), staleTime: 0 });
       return true;
     } catch (error) {
       setFailure(loginFailure(error));

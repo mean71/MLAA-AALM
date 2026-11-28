@@ -1,10 +1,9 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useChangeRefresh } from '../api/refresh';
+import { useQ } from '../../../shared/api/queries.generated';
+
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import {
-  getChangeRequestsChangeRequestIdOptions,
-  getRecordsRecordIdOptions,
-} from '../../../shared/api/generated/@tanstack/react-query.gen';
+
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -13,19 +12,18 @@ import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 import {
-  approveAndApply,
   asChangeRequest,
   fieldLabelKey,
   isOpen,
-  rejectChange,
   valueText,
   type ChangeTarget,
 } from '../model/change-requests';
+import { approveAndApply, rejectChange } from '../api/change-requests';
 import { formatWhen } from './change-requests-page';
 
 /** 대상 기록 하나의 비교 — 칸마다 이전 값과 새 값을 나란히 */
 function TargetCompare({ projectId, target }: { projectId: string; target: ChangeTarget }) {
-  const record = useQuery(getRecordsRecordIdOptions({ path: { record_id: target.target_id } }));
+  const record = useQ('Q-0023-02', { path: { record_id: target.target_id } });
   const head = record.data ? `${record.data.no} ${record.data.title ?? ''}`.trim() : '';
   return (
     <section className="rounded-card border border-surface-border bg-surface-raised p-4">
@@ -102,10 +100,8 @@ export function ChangeRequestDetailPage({
   projectId: string;
   changeRequestId: string;
 }) {
-  const queryClient = useQueryClient();
-  const query = useQuery(
-    getChangeRequestsChangeRequestIdOptions({ path: { change_request_id: changeRequestId } }),
-  );
+  const refresh = useChangeRefresh(projectId);
+  const query = useQ('Q-0023-03', { path: { change_request_id: changeRequestId } });
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
   const [reason, setReason] = useState('');
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -154,7 +150,7 @@ export function ChangeRequestDetailPage({
       }
       requestKey.current = null;
       setNote({ ok: true, text: t(kind === 'approve' ? 'chg.approve.done' : 'chg.reject.done') });
-      void queryClient.invalidateQueries();
+      void refresh();
     } catch (error) {
       if (error instanceof HttpError && error.status !== 0) {
         requestKey.current = null;

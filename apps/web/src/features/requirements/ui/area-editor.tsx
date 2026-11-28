@@ -1,4 +1,5 @@
-﻿import { useQuery } from '@tanstack/react-query';
+import { useAreas } from '../api/areas';
+
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { RecordView } from '../../../shared/api/generated/types.gen';
@@ -6,15 +7,8 @@ import { HttpError } from '../../../shared/api/http-error';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
 import { SelectField, TextField } from '../../../shared/ui/base/field';
-import {
-  areaAncestors,
-  areaQueryKey,
-  createArea,
-  listAreas,
-  readAreaValues,
-  saveArea,
-  type AreaDraft,
-} from '../model/areas';
+import { areaAncestors, readAreaValues, type AreaDraft } from '../model/areas';
+import { createArea, saveArea } from '../api/areas';
 
 export function AreaEditor({
   projectId,
@@ -27,10 +21,7 @@ export function AreaEditor({
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
-  const areas = useQuery({
-    queryKey: areaQueryKey(projectId),
-    queryFn: () => listAreas(projectId),
-  });
+  const areas = useAreas(projectId);
   const before = editing ? readAreaValues(editing) : {};
   const form = useForm<AreaDraft>({
     defaultValues: {

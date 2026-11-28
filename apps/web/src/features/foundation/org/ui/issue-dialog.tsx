@@ -1,10 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQ } from '../../../../shared/api/queries.generated';
+
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import {
-  getOrgRolesOptions,
-  getProjectsOptions,
-} from '../../../../shared/api/generated/@tanstack/react-query.gen';
+
 import { HttpError } from '../../../../shared/api/http-error';
 import { t } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
@@ -12,13 +10,8 @@ import { Dialog } from '../../../../shared/ui/base/dialog';
 import { Checkbox, TextField } from '../../../../shared/ui/base/field';
 import { SelectField } from '../../../../shared/ui/base/select-field';
 import { Icon } from '../../../../shared/ui/icon/icon';
-import {
-  issueAccount,
-  roleOptions,
-  validMemberEmail,
-  validMemberName,
-  validPhone,
-} from '../model/accounts';
+import { roleOptions, validMemberEmail, validMemberName, validPhone } from '../model/accounts';
+import { issueAccount } from '../api/accounts';
 
 interface FormValues {
   name: string;
@@ -34,8 +27,8 @@ interface FormValues {
  * 발급하면 계정은 확인 대기로 생기고 활성화 링크가 메일로 간다.
  */
 export function IssueDialog({ onClose, onIssued }: { onClose: () => void; onIssued: () => void }) {
-  const roles = useQuery(getOrgRolesOptions());
-  const projects = useQuery(getProjectsOptions());
+  const roles = useQ('Q-0019-13', undefined);
+  const projects = useQ('Q-0019-08', undefined);
   const options = roleOptions(roles.data);
   const form = useForm<FormValues>({
     mode: 'onBlur',

@@ -1,8 +1,11 @@
-﻿import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRequirementRefresh } from '../api/refresh';
+import { useAreas } from '../api/areas';
+import { useQ } from '../../../shared/api/queries.generated';
+
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { getRecordsRecordIdOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
+
 import { approveWithPasskey } from '../../foundation/auth';
 import { TraceLinksPanel } from '../../trace';
 import { RecordHistoryPanel } from '../../overview';
@@ -20,12 +23,12 @@ import {
   isApprovedState,
   newCriteriaLine,
   readFieldValues,
-  saveRequirementVersion,
   toFieldValues,
   type CriteriaLine,
 } from '../model/requirements';
+import { saveRequirementVersion } from '../api/requirements';
 import { RequirementEditor } from './requirement-editor';
-import { areaQueryKey, listAreas } from '../model/areas';
+
 import { Tabs } from '../../../shared/ui/base/tabs';
 
 const DETAIL_TABS = [
@@ -80,15 +83,12 @@ export function RequirementDetailPage({
     else next.set('tab', value);
     setSearch(next);
   };
-  const queryClient = useQueryClient();
+  const refresh = useRequirementRefresh(projectId, requirementId);
   const [editing, setEditing] = useState(false);
-  const areas = useQuery({
-    queryKey: areaQueryKey(projectId),
-    queryFn: () => listAreas(projectId),
-  });
+  const areas = useAreas(projectId);
   const [lineEditing, setLineEditing] = useState<number | null>(null);
   const [lineKind, setLineKind] = useState<'수용 기준' | '업무 규칙'>('수용 기준');
-  const record = useQuery(getRecordsRecordIdOptions({ path: { record_id: requirementId } }));
+  const record = useQ('Q-0023-02', { path: { record_id: requirementId } });
   const lineForm = useForm<{ text: string }>({ defaultValues: { text: '' } });
   const [lineBusy, setLineBusy] = useState(false);
   const [lineFailure, setLineFailure] = useState<string | null>(null);
@@ -123,7 +123,7 @@ export function RequirementDetailPage({
   const version = data.version;
   const approved = isApprovedState(data.state);
   const reload = () => {
-    void queryClient.invalidateQueries();
+    void refresh();
   };
 
   // 승인 — 내가 본 버전을 도전값에 묶고, 패스키로 본인임을 다시 확인한다

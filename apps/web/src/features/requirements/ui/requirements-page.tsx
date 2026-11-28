@@ -1,11 +1,10 @@
-﻿import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRequirementRefresh } from '../api/refresh';
+import { useAreas } from '../api/areas';
+import { useQ } from '../../../shared/api/queries.generated';
+
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import {
-  getProjectsProjectIdRecordsOptions,
-  getProjectsProjectIdRecordsQueryKey,
-  getRecordsRecordIdOptions,
-} from '../../../shared/api/generated/@tanstack/react-query.gen';
+
 import type { RecordView } from '../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
@@ -20,11 +19,12 @@ import {
   fieldValuesOf,
   isApprovedState,
   readFieldValues,
-  saveRequirementVersion,
   toFieldValues,
   type RequirementRow,
 } from '../model/requirements';
-import { areaQueryKey, listAreas, readAreaValues } from '../model/areas';
+import { saveRequirementVersion } from '../api/requirements';
+import { readAreaValues } from '../model/areas';
+
 import { AreaEditor } from './area-editor';
 import { RequirementEditor } from './requirement-editor';
 
@@ -45,11 +45,8 @@ function RequirementPeek({
   onEdit: (row: RecordView) => void;
 }) {
   const navigate = useNavigate();
-  const record = useQuery(getRecordsRecordIdOptions({ path: { record_id: recordId } }));
-  const areas = useQuery({
-    queryKey: areaQueryKey(projectId),
-    queryFn: () => listAreas(projectId),
-  });
+  const record = useQ('Q-0023-02', { path: { record_id: recordId } });
+  const areas = useAreas(projectId);
   const values = readFieldValues(record.data ? fieldValuesOf(record.data) : undefined);
   return (
     <aside
@@ -158,7 +155,7 @@ function InlineRequirementField({
   onSaved: () => void;
   onClose: () => void;
 }) {
-  const record = useQuery(getRecordsRecordIdOptions({ path: { record_id: row.id } }));
+  const record = useQ('Q-0023-02', { path: { record_id: row.id } });
   const [value, setValue] = useState(
     field === 'title'
       ? (row.title ?? '')
@@ -291,7 +288,7 @@ export function RequirementsPage({
 }) {
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const refresh = useRequirementRefresh(projectId);
   const rawPage = Number(search.get('page'));
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   const rawSize = Number(search.get('size'));
@@ -321,20 +318,15 @@ export function RequirementsPage({
     if (resetPage) next.delete('page');
     setSearch(next, { replace: key === 'q' });
   };
-  const requirements = useQuery(
-    getProjectsProjectIdRecordsOptions({
-      path: { project_id: projectId },
-      query: {
-        kind: '요구',
-        page,
-        size,
-      },
-    }),
-  );
-  const areas = useQuery({
-    queryKey: areaQueryKey(projectId),
-    queryFn: () => listAreas(projectId),
+  const requirements = useQ('Q-0023-01', {
+    path: { project_id: projectId },
+    query: {
+      kind: '요구',
+      page,
+      size,
+    },
   });
+  const areas = useAreas(projectId);
   const editing = search.get('panel') === PANEL;
   const addingArea = search.get('panel') === AREA_PANEL;
   const peekId = search.get('selected');
@@ -362,10 +354,7 @@ export function RequirementsPage({
     setEditingRecord(row);
     update('panel', PANEL, false);
   };
-  const reload = () =>
-    void queryClient.invalidateQueries({
-      queryKey: getProjectsProjectIdRecordsQueryKey({ path: { project_id: projectId } }),
-    });
+  const reload = () => void refresh();
   const clearFilters = () => {
     const next = new URLSearchParams(search);
     ['q', 'class', 'shown', 'area', 'page'].forEach((key) => next.delete(key));
@@ -819,7 +808,7 @@ export function RequirementsPage({
               setSelectedArea(id);
               setAreaSaved(true);
               setPanel(false);
-              void queryClient.invalidateQueries({ queryKey: areaQueryKey(projectId) });
+              void refresh();
             }}
           />
         ) : null}
@@ -860,7 +849,7 @@ export function RequirementsPage({
 }
 
 function RequirementLines({ recordId }: { recordId: string }) {
-  const record = useQuery(getRecordsRecordIdOptions({ path: { record_id: recordId } }));
+  const record = useQ('Q-0023-02', { path: { record_id: recordId } });
   const lines = record.data ? readFieldValues(fieldValuesOf(record.data)).aci_lines : undefined;
   return record.isError ? (
     <ErrorState

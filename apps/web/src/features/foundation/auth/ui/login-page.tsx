@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { t } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
 import { Icon } from '../../../../shared/ui/icon/icon';
-import { useLogin, type LoginFailure } from '../model/use-auth';
+import { useLogin, type LoginFailure } from '../api/use-auth';
 
 /** 실패 글 — 까닭을 가르지 않는 한 문구, 속도 제한만 다시 시도할 수 있는 때를 알린다 */
 export function loginFailureText(failure: LoginFailure): string {

@@ -1,21 +1,18 @@
-import { useQuery } from '@tanstack/react-query';
+import { useActivationCheck, sendActivationCode, verifyActivationCode } from '../api/activation';
+
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
-import {
-  postAuthActivationCheck,
-  postAuthEmailCodes,
-  postAuthEmailCodesVerify,
-} from '../../../../shared/api/generated/sdk.gen';
+
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
-import { writeHeaders } from '../../../../shared/api/write-headers';
+
 import { t } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
 import { TextField } from '../../../../shared/ui/base/field';
 import { Skeleton } from '../../../../shared/ui/base/skeleton';
 import { Icon } from '../../../../shared/ui/icon/icon';
-import { registerFirstPasskey } from '../model/passkey';
+import { registerFirstPasskey } from '../api/passkey';
 import { readFragmentCode } from '../model/signup';
 
 function failureText(error: unknown, fallback: string): string {
@@ -55,20 +52,7 @@ function Steps({ current }: { current: 1 | 2 | 3 }) {
 
 /** ① 활성화할 계정 확인 — 여는 것만으로는 코드가 쓰이지 않고 인증번호도 보내지 않는다 */
 function CheckStep({ code, onNext }: { code: string; onNext: () => void }) {
-  const check = useQuery({
-    queryKey: ['activation-check', code],
-    queryFn: async () =>
-      (
-        await postAuthActivationCheck({
-          headers: writeHeaders(),
-          body: { activation_code: code },
-          throwOnError: true,
-        })
-      ).data,
-    retry: false,
-    staleTime: Infinity,
-    gcTime: 0,
-  });
+  const check = useActivationCheck(code);
 
   if (check.isPending) {
     return (
@@ -104,11 +88,7 @@ function EmailStep({ code, onNext }: { code: string; onNext: () => void }) {
     setBusy('send');
     setFailure(null);
     try {
-      const { data } = await postAuthEmailCodes({
-        headers: writeHeaders(),
-        body: { purpose: '활성화', activation_code: code },
-        throwOnError: true,
-      });
+      const { data } = await sendActivationCode(code);
       setFlowToken(data.flow_token);
     } catch (error) {
       setFailure(failureText(error, t('signup.send.failed')));
@@ -124,11 +104,7 @@ function EmailStep({ code, onNext }: { code: string; onNext: () => void }) {
     setBusy('verify');
     setFailure(null);
     try {
-      await postAuthEmailCodesVerify({
-        headers: writeHeaders(),
-        body: { flow_token: flowToken, code: number.trim(), activation_code: code },
-        throwOnError: true,
-      });
+      await verifyActivationCode(flowToken, number, code);
       onNext();
     } catch (error) {
       if (error instanceof HttpError && problemShape(error) === 'rate-limited') {

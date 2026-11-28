@@ -9,7 +9,8 @@ import type {
   GetChangeRequestsChangeRequestIdResponse,
 } from '../../../shared/api/generated/types.gen';
 import { createQueryClient } from '../../../shared/api/query-client';
-import { diffFields, proposeChange } from '../model/change-requests';
+import { diffFields } from '../model/change-requests';
+import { proposeChange } from '../api/change-requests';
 import { ChangeRequestDetailPage } from './change-request-detail-page';
 import { ChangeRequestsPage } from './change-requests-page';
 

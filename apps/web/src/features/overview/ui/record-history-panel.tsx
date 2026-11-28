@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQ } from '../../../shared/api/queries.generated';
+
 import { useId, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { getRecordsRecordIdVersionsOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
+
 import { t } from '../../../shared/i18n/t';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
@@ -18,13 +19,14 @@ export function RecordHistoryPanel({
   const audit = search.get('history') === 'audit';
   const [page, setPage] = useState(1);
   const id = useId();
-  const versions = useQuery({
-    ...getRecordsRecordIdVersionsOptions({
+  const versions = useQ(
+    'Q-0023-14',
+    {
       path: { record_id: recordId },
       query: { page, size: 25 },
-    }),
-    enabled: !audit,
-  });
+    },
+    { enabled: !audit },
+  );
   return (
     <section className="rounded-card border border-surface-border bg-surface-raised p-4">
       <div role="group" aria-label={t('history.kind')} className="mb-3 flex gap-2">

@@ -88,7 +88,9 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await writer.getByRole('button', { name: '요구 만들기' }).click();
       const create = writer.getByRole('complementary', { name: '요구 만들기' });
       await create.getByLabel('이름').fill('초대로 가입한다');
-      areaId = await create.getByLabel('기능 영역', { exact: true }).inputValue();
+      const areaSelect = create.getByLabel('기능 영역', { exact: true });
+      await expect(areaSelect).not.toHaveValue('');
+      areaId = await areaSelect.inputValue();
       await create.getByRole('button', { name: '저장' }).click();
       await expect(writer.getByText('버전 1', { exact: true })).toBeVisible();
       recordPath = new URL(writer.url()).pathname;

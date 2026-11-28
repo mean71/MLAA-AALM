@@ -23,14 +23,6 @@ public interface SignupMapper {
   /** 조직에 속하지 않는 주인 역할. 없으면 null */
   @Nullable BaseRole ownerRole();
 
-  void insertOrganization(
-      @Param("id") UUID id,
-      @Param("name") String name,
-      @Param("ownerId") UUID ownerId,
-      @Param("addressHash") byte[] addressHash);
-
-  void insertPolicy(@Param("organizationId") UUID organizationId);
-
   void insertConfirmPolicies(@Param("organizationId") UUID organizationId);
 
   void insertOwnerAccount(@Param("id") UUID id, @Param("organizationId") UUID organizationId);

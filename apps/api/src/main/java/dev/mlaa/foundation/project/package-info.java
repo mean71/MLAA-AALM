@@ -3,5 +3,11 @@
 @org.springframework.modulith.ApplicationModule(
     id = "project",
     displayName = "프로젝트·프로필",
-    allowedDependencies = {"records :: api", "group :: api", "audit :: api", "global :: common"})
+    allowedDependencies = {
+      "records :: api",
+      "group :: api",
+      "audit :: api",
+      "global :: common",
+      "global :: port"
+    })
 package dev.mlaa.foundation.project;

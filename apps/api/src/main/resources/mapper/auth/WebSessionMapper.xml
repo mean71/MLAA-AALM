@@ -26,7 +26,7 @@
     </constructor>
   </resultMap>
 
-  <resultMap id="kindAction" type="dev.mlaa.foundation.auth.mapper.WebSessionMapper$KindAction">
+  <resultMap id="kindAction" type="dev.mlaa.foundation.auth.domain.KindAction">
     <constructor>
       <arg column="kind" javaType="string"/>
       <arg column="action" javaType="string"/>

@@ -14,7 +14,7 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
-import dev.mlaa.global.common.PermissionPort;
+import dev.mlaa.global.port.AuthorizationPort;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -39,14 +39,14 @@ public class TraceLinkService implements FieldReferences {
 
   private final TraceLinkMapper mapper;
   private final RecordAccess records;
-  private final PermissionPort permissions;
+  private final AuthorizationPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
 
   TraceLinkService(
       TraceLinkMapper mapper,
       @Lazy RecordAccess records,
-      PermissionPort permissions,
+      AuthorizationPort permissions,
       AuditLog audit,
       DbScope scope) {
     this.mapper = mapper;

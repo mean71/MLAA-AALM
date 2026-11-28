@@ -4,7 +4,7 @@ import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
-import dev.mlaa.global.common.PermissionPort;
+import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.reporting.docs.domain.AreaLine;
 import dev.mlaa.reporting.docs.domain.RequirementLine;
 import dev.mlaa.reporting.docs.dto.DocumentDtos.Column;
@@ -58,11 +58,12 @@ public class DocumentService {
           new Column("updated_at", "마지막 갱신"));
 
   private final DocumentMapper mapper;
-  private final PermissionPort permissions;
+  private final AuthorizationPort permissions;
   private final DbScope scope;
   private final Clock clock;
 
-  DocumentService(DocumentMapper mapper, PermissionPort permissions, DbScope scope, Clock clock) {
+  DocumentService(
+      DocumentMapper mapper, AuthorizationPort permissions, DbScope scope, Clock clock) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.scope = scope;

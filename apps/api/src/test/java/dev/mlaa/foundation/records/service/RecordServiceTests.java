@@ -1,0 +1,141 @@
+package dev.mlaa.foundation.records.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.records.api.WriteCommand;
+import dev.mlaa.foundation.records.domain.KindDefinition;
+import dev.mlaa.foundation.records.domain.KindRule;
+import dev.mlaa.foundation.records.domain.RecordRow;
+import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
+import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
+import dev.mlaa.foundation.records.mapper.RecordMapper;
+import dev.mlaa.foundation.records.spi.FieldReferences;
+import dev.mlaa.foundation.records.spi.RequestLedger;
+import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.common.DbScope;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.port.AuthorizationPort;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+
+/** 실제 단건 쓰기가 공통 틀에 연결되고 기존 충돌 응답·저장 결과를 유지하는지 검사한다. */
+class RecordServiceTests {
+  private final UUID id = UUID.fromString("00000000-0000-7000-8000-000000000001");
+  private final CurrentAccount current = new CurrentAccount(id, id, id, id, id, "작업");
+  private final RecordMapper mapper = mock(RecordMapper.class);
+  private final KindRegistry kinds = mock(KindRegistry.class);
+  private final FieldReferences references = mock(FieldReferences.class);
+  private final AuthorizationPort permissions = mock(AuthorizationPort.class);
+  private final AuditLog audit = mock(AuditLog.class);
+  private final DbScope scope = mock(DbScope.class);
+  private final RequestLedger ledger = mock(RequestLedger.class);
+  private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
+  private final TransactionStatus status = mock(TransactionStatus.class);
+  private final RecordService records =
+      new RecordService(
+          mapper,
+          kinds,
+          references,
+          permissions,
+          new WriteTemplateService(permissions, audit, scope, ledger, manager),
+          scope,
+          Clock.systemUTC());
+
+  @BeforeEach
+  void 준비() {
+    when(manager.getTransaction(any())).thenReturn(status);
+    when(kinds.find("요구")).thenReturn(new KindDefinition("요구", "1", List.of(), null));
+    when(mapper.kindRule(id, "요구")).thenReturn(new KindRule("REQ-", 3, "P-REQ-WRITE", true));
+    when(permissions.allowed(current, "P-VIEW-CONTENT", id)).thenReturn(true);
+    when(mapper.record(id, null))
+        .thenReturn(
+            new RecordRow(
+                id,
+                id,
+                "요구",
+                "REQ-001",
+                null,
+                2,
+                2,
+                null,
+                "기존 제목",
+                "{}",
+                OffsetDateTime.now(ZoneOffset.UTC),
+                id,
+                "사람",
+                false,
+                0));
+  }
+
+  @Test
+  void 본_버전이_낡으면_잘못된_값보다_기존_충돌을_먼저_돌려준다() {
+    var request = new RecordUpdate(1, " ", Map.of("unknown", "잘못된 칸"));
+    assertThatThrownBy(() -> records.update(current, id, request, "key"))
+        .isInstanceOfSatisfying(
+            MlaaException.class,
+            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.VERSION_CONFLICT));
+    verifyNoInteractions(references, audit);
+    verify(manager).rollback(status);
+    verify(mapper, never())
+        .insertVersion(any(), anyInt(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
+  void 최신_버전의_잘못된_값은_저장과_감사_없이_거부한다() {
+    assertThatThrownBy(() -> records.update(current, id, new RecordUpdate(2, " ", Map.of()), "key"))
+        .isInstanceOfSatisfying(
+            MlaaException.class,
+            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.SCHEMA_VIOLATION));
+    verifyNoInteractions(references, audit);
+    verify(manager).rollback(status);
+  }
+
+  @Test
+  void 수정은_새_버전과_감사를_한_번_쓰고_요청_열쇠를_전달한다() {
+    var saved = records.update(current, id, new RecordUpdate(2, " 새 제목 ", Map.of()), "key");
+    assertThat(saved.id()).isEqualTo(id);
+    assertThat(saved.version()).isEqualTo(3);
+    assertThat(saved.lineKeys()).isEmpty();
+    verify(mapper).insertVersion(id, 3, id, "새 제목", "1", id, "{}", null);
+    verify(references).sync(id, id, 3, List.of());
+    verify(audit).allowed(id, id, "P-REQ-WRITE", id);
+    var command = ArgumentCaptor.forClass(WriteCommand.class);
+    verify(ledger).begin(command.capture());
+    assertThat(command.getValue().requestKey()).isEqualTo("key");
+    verify(ledger).complete(command.getValue(), saved);
+    verify(manager).commit(status);
+  }
+
+  @Test
+  void 만들기는_번호와_첫_버전을_유지하고_같은_틀을_탄다() {
+    when(mapper.projectExists(id)).thenReturn(true);
+    when(mapper.takeNumber(id, "요구")).thenReturn(1);
+    var saved =
+        records.create(current, id, new RecordCreate(null, "요구", " 새 요구 ", Map.of()), "create-key");
+    assertThat(saved.version()).isEqualTo(1);
+    assertThat(saved.lineKeys()).isEmpty();
+    verify(mapper).insertRecord(saved.id(), id, "요구", id, "REQ-001");
+    verify(mapper).insertVersion(saved.id(), 1, id, "새 요구", "1", id, "{}", null);
+    verify(audit).allowed(id, id, "P-REQ-WRITE", saved.id());
+    verify(manager).commit(status);
+  }
+}

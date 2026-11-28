@@ -13,7 +13,7 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
-import dev.mlaa.global.common.PermissionPort;
+import dev.mlaa.global.port.AuthorizationPort;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -32,11 +32,12 @@ public class ProjectService {
   private static final Set<String> TYPES = Set.of("공공", "제품 회사");
 
   private final ProjectMapper mapper;
-  private final PermissionPort permissions;
+  private final AuthorizationPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
 
-  ProjectService(ProjectMapper mapper, PermissionPort permissions, AuditLog audit, DbScope scope) {
+  ProjectService(
+      ProjectMapper mapper, AuthorizationPort permissions, AuditLog audit, DbScope scope) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;

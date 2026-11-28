@@ -1,5 +1,6 @@
-package dev.mlaa.global.common;
+package dev.mlaa.global.port;
 
+import dev.mlaa.global.common.CurrentAccount;
 import java.util.Optional;
 
 /** 세션 쿠키의 값으로 지금 계정을 찾는 자리. 인증 모듈이 채운다. */

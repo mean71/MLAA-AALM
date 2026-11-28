@@ -7,6 +7,7 @@ import dev.mlaa.foundation.permission.dto.RoleGrantDtos.Changed;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantCreate;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantItem;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantPage;
+import dev.mlaa.foundation.permission.dto.RoleGrantDtos.RoleAction;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.RoleItem;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.RolePage;
 import dev.mlaa.foundation.permission.mapper.RoleGrantMapper;
@@ -15,7 +16,7 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
-import dev.mlaa.global.common.PermissionPort;
+import dev.mlaa.global.port.AuthorizationPort;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -31,12 +32,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class RoleGrantService {
 
   private final RoleGrantMapper mapper;
-  private final PermissionPort permissions;
+  private final AuthorizationPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
 
   RoleGrantService(
-      RoleGrantMapper mapper, PermissionPort permissions, AuditLog audit, DbScope scope) {
+      RoleGrantMapper mapper, AuthorizationPort permissions, AuditLog audit, DbScope scope) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;
@@ -58,7 +59,9 @@ public class RoleGrantService {
                     role.productRole(),
                     role.scope(),
                     grantable(current, role),
-                    mapper.roleActions(role.id(), role.version()),
+                    mapper.roleActions(role.id(), role.version()).stream()
+                        .map(action -> new RoleAction(action.actionId(), action.scope()))
+                        .toList(),
                     mapper.grantableActions(role.id(), role.version())))
             .toList();
     return new RolePage(items, items.size(), 1, Math.max(items.size(), 1));
@@ -98,7 +101,7 @@ public class RoleGrantService {
       audit.denied(current.organizationId(), current.accountId(), action, "행위_권한_없음");
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "자기 계정에는 역할을 부여하지 못합니다");
     }
-    PermissionPort.GrantBasis basis =
+    AuthorizationPort.GrantBasis basis =
         permissions.delegationBasis(current, role.id(), request.scopeKind(), projectId);
     if (basis == null) {
       audit.denied(current.organizationId(), current.accountId(), action, "범위_밖");

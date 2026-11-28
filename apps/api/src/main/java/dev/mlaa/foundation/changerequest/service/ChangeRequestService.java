@@ -19,7 +19,7 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
-import dev.mlaa.global.common.PermissionPort;
+import dev.mlaa.global.port.AuthorizationPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -54,7 +54,7 @@ public class ChangeRequestService {
 
   private final ChangeRequestMapper mapper;
   private final RecordAccess records;
-  private final PermissionPort permissions;
+  private final AuthorizationPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
   private final Clock clock;
@@ -63,7 +63,7 @@ public class ChangeRequestService {
   ChangeRequestService(
       ChangeRequestMapper mapper,
       RecordAccess records,
-      PermissionPort permissions,
+      AuthorizationPort permissions,
       AuditLog audit,
       DbScope scope,
       Clock clock) {

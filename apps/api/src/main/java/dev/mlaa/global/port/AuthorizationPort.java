@@ -1,5 +1,6 @@
-package dev.mlaa.global.common;
+package dev.mlaa.global.port;
 
+import dev.mlaa.global.common.CurrentAccount;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -8,7 +9,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>쓰기와 조회의 첫 줄에서 부른다. 부르는 쪽이 조직 맥락을 건 트랜잭션 안이어야 한다. 원천은 내 유효 권한과 같다(끊지 않은 역할 할당 → 역할 버전의 허용 행위).
  */
-public interface PermissionPort {
+public interface AuthorizationPort {
 
   /** 할 수 없으면 403(권한 없음)으로 실패하고 감사에 거부 한 줄을 남긴다. projectId가 없으면 조직 범위 */
   void require(CurrentAccount current, String actionId, @Nullable UUID projectId);

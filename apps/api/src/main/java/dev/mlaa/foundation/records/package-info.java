@@ -3,5 +3,5 @@
 @org.springframework.modulith.ApplicationModule(
     id = "records",
     displayName = "일반 기록 엔진",
-    allowedDependencies = {"audit :: api", "events :: api", "global :: common"})
+    allowedDependencies = {"audit :: api", "events :: api", "global :: common", "global :: port"})
 package dev.mlaa.foundation.records;

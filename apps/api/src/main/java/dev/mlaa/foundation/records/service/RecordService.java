@@ -1,7 +1,9 @@
 package dev.mlaa.foundation.records.service;
 
-import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.records.api.RecordAccess;
+import dev.mlaa.foundation.records.api.WriteCommand;
+import dev.mlaa.foundation.records.api.WriteStep;
+import dev.mlaa.foundation.records.api.WriteTemplate;
 import dev.mlaa.foundation.records.domain.CriterionLine;
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
@@ -21,7 +23,7 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
-import dev.mlaa.global.common.PermissionPort;
+import dev.mlaa.global.port.AuthorizationPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -57,8 +59,8 @@ public class RecordService implements RecordAccess {
   private final RecordMapper mapper;
   private final KindRegistry kinds;
   private final FieldReferences references;
-  private final PermissionPort permissions;
-  private final AuditLog audit;
+  private final AuthorizationPort permissions;
+  private final WriteTemplate writes;
   private final DbScope scope;
   private final Clock clock;
   private final JsonMapper json = JsonMapper.builder().build();
@@ -67,15 +69,15 @@ public class RecordService implements RecordAccess {
       RecordMapper mapper,
       KindRegistry kinds,
       FieldReferences references,
-      PermissionPort permissions,
-      AuditLog audit,
+      AuthorizationPort permissions,
+      WriteTemplate writes,
       DbScope scope,
       Clock clock) {
     this.mapper = mapper;
     this.kinds = kinds;
     this.references = references;
     this.permissions = permissions;
-    this.audit = audit;
+    this.writes = writes;
     this.scope = scope;
     this.clock = clock;
   }
@@ -84,6 +86,12 @@ public class RecordService implements RecordAccess {
 
   @Transactional
   public Saved create(CurrentAccount current, UUID projectId, RecordCreate request) {
+    return create(current, projectId, request, null);
+  }
+
+  @Transactional
+  public Saved create(
+      CurrentAccount current, UUID projectId, RecordCreate request, @Nullable String requestKey) {
     scope.organization(current.organizationId());
     requireVisible(current, projectId);
     KindDefinition definition = kinds.find(request.kind());
@@ -91,29 +99,59 @@ public class RecordService implements RecordAccess {
     if (definition == null || rule == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
     }
-    permissions.require(current, rule.action(), projectId);
-    String title = title(request.title());
-    KindValidator.Validated values = KindValidator.validate(definition, request.fieldValues());
-    requireRefs(projectId, definition, values);
-    UUID id = newId(request.id());
-    Integer number = mapper.takeNumber(projectId, request.kind());
-    if (number == null) {
-      throw new IllegalStateException("번호 발급 줄이 없다 — " + request.kind());
-    }
-    String no = rule.prefix() + String.format("%0" + Math.max(rule.digits(), 1) + "d", number);
-    try {
-      mapper.insertRecord(id, current.organizationId(), request.kind(), projectId, no);
-    } catch (DuplicateKeyException e) {
-      // 다른 조직의 기록과 겹쳐도 같은 답이다 — 있는지 알려 주지 않는다
-      throw new MlaaException(ErrorCode.ID_UNAVAILABLE);
-    }
-    List<LineKey> keys = writeVersion(current, id, 1, title, definition, values, null);
-    audit.allowed(current.organizationId(), current.accountId(), rule.action(), id);
-    return new Saved(id, 1, keys);
+    return writes.execute(
+        new WriteCommand(current, projectId, rule.action(), request.id(), requestKey),
+        new WriteStep<Saved>() {
+          private String checkedTitle;
+          private KindValidator.Validated checkedValues;
+          private UUID id;
+
+          @Override
+          public void validate() {
+            checkedTitle = title(request.title());
+            checkedValues = KindValidator.validate(definition, request.fieldValues());
+            requireRefs(projectId, definition, checkedValues);
+            id = newId(request.id());
+          }
+
+          @Override
+          public void checkVersion() {
+            // 새 기록에는 비교할 앞 버전이 없다.
+          }
+
+          @Override
+          public Saved apply() {
+            Integer number = mapper.takeNumber(projectId, request.kind());
+            if (number == null) {
+              throw new IllegalStateException("번호 발급 줄이 없다 — " + request.kind());
+            }
+            String no =
+                rule.prefix() + String.format("%0" + Math.max(rule.digits(), 1) + "d", number);
+            try {
+              mapper.insertRecord(id, current.organizationId(), request.kind(), projectId, no);
+            } catch (DuplicateKeyException e) {
+              throw new MlaaException(ErrorCode.ID_UNAVAILABLE);
+            }
+            List<LineKey> keys =
+                writeVersion(current, id, 1, checkedTitle, definition, checkedValues, null);
+            return new Saved(id, 1, keys);
+          }
+
+          @Override
+          public UUID targetId(Saved result) {
+            return result.id();
+          }
+        });
   }
 
   @Transactional
   public Saved update(CurrentAccount current, UUID recordId, RecordUpdate request) {
+    return update(current, recordId, request, null);
+  }
+
+  @Transactional
+  public Saved update(
+      CurrentAccount current, UUID recordId, RecordUpdate request, @Nullable String requestKey) {
     scope.organization(current.organizationId());
     RecordRow row = visible(current, recordId, null);
     KindDefinition definition = kinds.find(row.kind());
@@ -121,30 +159,55 @@ public class RecordService implements RecordAccess {
     if (definition == null || rule == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
     }
-    permissions.require(current, rule.action(), row.projectId());
-    if (row.trashedAt() != null) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 고치지 못합니다");
-    }
-    // 줄 ID를 매기는 동안 같은 기록의 다른 저장이 끼어들지 못하게 기록 줄을 먼저 잠근다
-    mapper.lineSeqForUpdate(recordId);
-    RecordRow latest = visible(current, recordId, null);
-    if (latest.latestVersion() != request.baseVersion()) {
-      throw new MlaaException(ErrorCode.VERSION_CONFLICT);
-    }
-    Integer approved = latest.approvedVersion();
-    if (approved != null && approved == latest.latestVersion()) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 바꿉니다");
-    }
-    // 보낸 칸만 바꾼다 — 제목이나 값 묶음을 안 보내면 그대로 두고, 보낸 값 묶음은 통째로 바꾼다
-    String title = title(request.title() == null ? latest.title() : request.title());
-    Map<String, Object> given =
-        request.fieldValues() == null ? view(latest, true).fieldValues() : request.fieldValues();
-    KindValidator.Validated values = KindValidator.validate(definition, given);
-    requireRefs(latest.projectId(), definition, values);
-    int version = latest.latestVersion() + 1;
-    List<LineKey> keys = writeVersion(current, recordId, version, title, definition, values, null);
-    audit.allowed(current.organizationId(), current.accountId(), rule.action(), recordId);
-    return new Saved(recordId, version, keys);
+    return writes.execute(
+        new WriteCommand(current, row.projectId(), rule.action(), recordId, requestKey),
+        new WriteStep<Saved>() {
+          private RecordRow latest = row;
+          private String checkedTitle;
+          private KindValidator.Validated checkedValues;
+
+          @Override
+          public void validate() {
+            checkedTitle = title(request.title() == null ? latest.title() : request.title());
+            Map<String, Object> given =
+                request.fieldValues() == null
+                    ? view(latest, true).fieldValues()
+                    : request.fieldValues();
+            checkedValues = KindValidator.validate(definition, given);
+            requireRefs(latest.projectId(), definition, checkedValues);
+          }
+
+          @Override
+          public void checkVersion() {
+            if (row.trashedAt() != null) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 고치지 못합니다");
+            }
+            // 줄 ID와 생략된 칸은 잠근 최신 기록에서 읽는다.
+            mapper.lineSeqForUpdate(recordId);
+            latest = visible(current, recordId, null);
+            if (latest.latestVersion() != request.baseVersion()) {
+              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+            }
+            Integer approved = latest.approvedVersion();
+            if (approved != null && approved == latest.latestVersion()) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 바꿉니다");
+            }
+          }
+
+          @Override
+          public Saved apply() {
+            int version = latest.latestVersion() + 1;
+            List<LineKey> keys =
+                writeVersion(
+                    current, recordId, version, checkedTitle, definition, checkedValues, null);
+            return new Saved(recordId, version, keys);
+          }
+
+          @Override
+          public UUID targetId(Saved result) {
+            return result.id();
+          }
+        });
   }
 
   /** 다른 기록을 가리키는 칸은 같은 프로젝트의, 정해진 종류의, 휴지통에 없는 기록이어야 한다 */

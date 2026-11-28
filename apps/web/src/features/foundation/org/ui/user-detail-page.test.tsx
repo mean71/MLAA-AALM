@@ -1,13 +1,15 @@
+import { createHash, webcrypto } from 'node:crypto';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
 import { createRoutesStub } from 'react-router';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { client } from '../../../../shared/api/client';
 import type { RoleItem } from '../../../../shared/api/generated/types.gen';
 import { createQueryClient } from '../../../../shared/api/query-client';
 import { UserDetailPage } from './user-detail-page';
 
+const originalCredentials = navigator.credentials;
 const originalAdapter = client.defaults.adapter;
 
 const ME = '019ac0de-0000-7000-8000-000000000001';
@@ -71,6 +73,16 @@ const adapter: AxiosAdapter = (config) => {
             grantable: true,
           },
           {
+            id: 'approval-role',
+            name: '승인 담당',
+            version: 1,
+            scope: '프로젝트',
+            role_class: '승인 전용',
+            product_role: true,
+            actions: [],
+            grantable: false,
+          },
+          {
             id: 'owner-role',
             name: '소유자',
             version: 1,
@@ -85,6 +97,18 @@ const adapter: AxiosAdapter = (config) => {
         page: 1,
         size: 25,
       });
+    case 'POST /api/v1/approval-challenges':
+      return ok(201, {
+        id: 'challenge-1',
+        public_key: { challenge: 'AQID', rpId: 'localhost', userVerification: 'required' },
+      });
+    case 'POST /api/v1/approvals':
+      return ok(201, {
+        id: 'approval-' + seen.filter((item) => item.call === 'POST /api/v1/approvals').length,
+        approved_at: '2026-11-28T00:00:00Z',
+      });
+    case 'POST /api/v1/org/role-grants/grant-1/replace':
+      return ok(200, { id: 'grant-new', version: 1 });
     case 'GET /api/v1/projects':
       return ok(200, { items: [{ id: PROJECT, name: 'MLAA' }], total: 1, page: 1, size: 25 });
     case 'POST /api/v1/org/role-grants':
@@ -99,6 +123,24 @@ const adapter: AxiosAdapter = (config) => {
 beforeEach(() => {
   seen = [];
   fail = {};
+  Object.defineProperty(crypto, 'subtle', { configurable: true, value: webcrypto.subtle });
+  Object.defineProperty(navigator, 'credentials', {
+    configurable: true,
+    value: {
+      get: vi.fn(async () => ({
+        id: 'cred',
+        rawId: new Uint8Array([1]).buffer,
+        type: 'public-key',
+        getClientExtensionResults: () => ({}),
+        response: {
+          clientDataJSON: new Uint8Array([2]).buffer,
+          authenticatorData: new Uint8Array([3]).buffer,
+          signature: new Uint8Array([4]).buffer,
+          userHandle: null,
+        },
+      })),
+    },
+  });
   detail = {
     id: TARGET,
     kind: '작업',
@@ -124,6 +166,10 @@ beforeEach(() => {
 
 afterEach(() => {
   client.defaults.adapter = originalAdapter;
+  Object.defineProperty(navigator, 'credentials', {
+    configurable: true,
+    value: originalCredentials,
+  });
 });
 
 function renderDetail(accountId = TARGET) {
@@ -178,6 +224,7 @@ test('프로젝트 범위의 역할은 프로젝트를 골라야 저장된다 �
   const sent = post('/api/v1/org/role-grants');
   expect(sent).toHaveLength(1);
   expect(sent[0]?.body).toEqual({
+    approval_id: 'approval-1',
     subject_id: TARGET,
     role_id: ROLE_PM,
     role_ver: 3,
@@ -198,6 +245,7 @@ test('조직 범위의 역할은 프로젝트를 고르지 않는다', async () 
   fireEvent.click(within(card).getByRole('button', { name: '저장' }));
   await waitFor(() => expect(post('/api/v1/org/role-grants')).toHaveLength(1));
   expect(post('/api/v1/org/role-grants')[0]?.body).toEqual({
+    approval_id: 'approval-1',
     subject_id: TARGET,
     role_id: ROLE_ORG,
     role_ver: 1,
@@ -237,4 +285,102 @@ test('자기 계정에는 역할 주기 단추가 꺼져 있고 까닭이 보인
   expect(await screen.findByText('자기 계정에는 역할을 줄 수 없습니다')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '역할 주기' })).toBeDisabled();
   expect(screen.getByText('소유자 계정')).toBeInTheDocument();
+});
+
+test('역할 주기는 같은 중요 입력 지문을 승인하고 그 승인만 전달한다', async () => {
+  renderDetail();
+  fireEvent.click(await screen.findByRole('button', { name: '역할 주기' }));
+  const card = screen.getByRole('region', { name: '역할 주기' });
+  await within(card).findByRole('option', { name: '조직 관리자' });
+  fireEvent.change(within(card).getByLabelText('권한 역할'), { target: { value: ROLE_ORG } });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  await screen.findByText('역할을 주었습니다');
+  const canonical = JSON.stringify({
+    role_id: ROLE_ORG,
+    role_ver: 1,
+    scope_kind: '조직',
+    scope_prj_id: null,
+    subject_id: TARGET,
+  });
+  expect(post('/api/v1/approval-challenges')[0].body).toEqual({
+    target_kind: '역할 할당',
+    target_version: 1,
+    request_digest: createHash('sha256').update(canonical).digest('hex'),
+  });
+  expect(navigator.credentials.get).toHaveBeenCalledTimes(1);
+  expect(seen.filter((item) => item.call.startsWith('POST')).map((item) => item.call)).toEqual([
+    'POST /api/v1/approval-challenges',
+    'POST /api/v1/approvals',
+    'POST /api/v1/org/role-grants',
+  ]);
+});
+
+test('패스키를 취소하면 역할을 저장하지 않고 고른 값을 남긴다', async () => {
+  vi.mocked(navigator.credentials.get).mockRejectedValueOnce(
+    new DOMException('취소', 'NotAllowedError'),
+  );
+  renderDetail();
+  fireEvent.click(await screen.findByRole('button', { name: '역할 주기' }));
+  const card = screen.getByRole('region', { name: '역할 주기' });
+  await within(card).findByRole('option', { name: '조직 관리자' });
+  fireEvent.change(within(card).getByLabelText('권한 역할'), { target: { value: ROLE_ORG } });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  await within(card).findByRole('alert');
+  expect(post('/api/v1/org/role-grants')).toHaveLength(0);
+  expect(within(card).getByLabelText('권한 역할')).toHaveValue(ROLE_ORG);
+});
+
+test('저장 거부 뒤 입력을 바꾸면 새 지문과 새 승인을 받는다', async () => {
+  fail['POST /api/v1/org/role-grants'] = 403;
+  renderDetail();
+  fireEvent.click(await screen.findByRole('button', { name: '역할 주기' }));
+  const card = screen.getByRole('region', { name: '역할 주기' });
+  await within(card).findByRole('option', { name: '조직 관리자' });
+  fireEvent.change(within(card).getByLabelText('권한 역할'), { target: { value: ROLE_ORG } });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  await within(card).findByRole('alert');
+  fail = {};
+  fireEvent.change(within(card).getByLabelText('권한 역할'), { target: { value: ROLE_PM } });
+  fireEvent.change(within(card).getByLabelText('범위'), { target: { value: PROJECT } });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  await screen.findByText('역할을 주었습니다');
+  const challenges = post('/api/v1/approval-challenges');
+  expect(challenges).toHaveLength(2);
+  expect(challenges[1].body.request_digest).not.toBe(challenges[0].body.request_digest);
+  expect(challenges[1].body.project_id).toBe(PROJECT);
+  expect(post('/api/v1/org/role-grants')[1].body.approval_id).toBe('approval-2');
+});
+
+test('역할 바꾸기는 옛 할당을 대상으로 승인하고 원자 바꾸기 연산을 쓴다', async () => {
+  renderDetail();
+  fireEvent.click(await screen.findByRole('button', { name: '역할 바꾸기 — 구성원' }));
+  const card = screen.getByRole('region', { name: '역할 바꾸기' });
+  await within(card).findByRole('option', { name: '조직 관리자' });
+  fireEvent.change(within(card).getByLabelText('권한 역할'), { target: { value: ROLE_ORG } });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  await screen.findByText('역할을 바꾸었습니다');
+  expect(post('/api/v1/approval-challenges')[0].body).toMatchObject({
+    target_kind: '역할 할당',
+    target_id: 'grant-1',
+    target_version: 1,
+  });
+  expect(post('/api/v1/org/role-grants/grant-1/replace')[0].body).toMatchObject({
+    role_id: ROLE_ORG,
+    approval_id: 'approval-1',
+  });
+  expect(post('/api/v1/org/role-grants')).toHaveLength(0);
+  expect(post('/api/v1/org/role-grants/grant-1/revoke')).toHaveLength(0);
+});
+
+test('승인 전용 역할은 선택해도 저장을 막고 계약 공백의 까닭을 보인다', async () => {
+  renderDetail();
+  fireEvent.click(await screen.findByRole('button', { name: '역할 주기' }));
+  const card = screen.getByRole('region', { name: '역할 주기' });
+  await within(card).findByRole('option', { name: '승인 담당' });
+  fireEvent.change(within(card).getByLabelText('권한 역할'), {
+    target: { value: 'approval-role' },
+  });
+  expect(within(card).getByRole('button', { name: '저장' })).toBeDisabled();
+  expect(within(card).getByText(/승인 행위를 선택하는 기능이 준비되지 않았습니다/)).toBeVisible();
+  expect(post('/api/v1/approval-challenges')).toHaveLength(0);
 });

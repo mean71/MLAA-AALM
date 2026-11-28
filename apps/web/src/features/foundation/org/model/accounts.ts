@@ -18,6 +18,7 @@ export interface RoleOption {
   scope: '조직' | '프로젝트' | null;
   /** 지금 버전 — 역할을 줄 때 화면이 본 버전을 함께 보낸다 */
   version: number;
+  roleClass?: GetOrgRolesResponse['items'][number]['role_class'];
 }
 
 /**
@@ -25,7 +26,10 @@ export interface RoleOption {
  * - 주인 역할 · 서비스 역할은 조직이 주는 것이 아니라 뺀다
  * - 내가 줄 수 없는 역할은 뺀다(서버가 알려 줄 때)
  */
-export function roleOptions(response: GetOrgRolesResponse | undefined): RoleOption[] {
+export function roleOptions(
+  response: GetOrgRolesResponse | undefined,
+  includeApproval = false,
+): RoleOption[] {
   const byId = new Map<string, RoleOption>();
   for (const row of response?.items ?? []) {
     if (!row.id || byId.has(row.id)) {
@@ -34,7 +38,7 @@ export function roleOptions(response: GetOrgRolesResponse | undefined): RoleOpti
     if (row.scope === '서비스' || row.role_class === '주인' || row.role_class === '서비스') {
       continue;
     }
-    if (row.grantable === false) {
+    if (row.grantable === false && !(includeApproval && row.role_class === '승인 전용')) {
       continue;
     }
     byId.set(row.id, {
@@ -42,6 +46,7 @@ export function roleOptions(response: GetOrgRolesResponse | undefined): RoleOpti
       name: row.name,
       scope: row.scope === '조직' || row.scope === '프로젝트' ? row.scope : null,
       version: row.version,
+      ...(row.role_class === '승인 전용' ? { roleClass: row.role_class } : {}),
     });
   }
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko'));

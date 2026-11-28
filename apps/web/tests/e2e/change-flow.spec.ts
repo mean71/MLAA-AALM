@@ -1,0 +1,309 @@
+import { expect, test } from '@playwright/test';
+import type { DocumentView } from '../../src/shared/api/generated/types.gen';
+import {
+  activateMember,
+  addVirtualAuthenticator,
+  grantOrgRole,
+  grantProjectRole,
+  issueMember,
+  shot,
+  signupOwnerAndLogin,
+} from './helpers';
+
+// 한 조직과 두 업무 계정을 끝까지 재사용한다. 재시도와 응답 대역 없이 시연 순서로 돈다.
+test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 감사를 확인한다', async ({
+  page: owner,
+  context,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const tag = String(Date.now());
+  await addVirtualAuthenticator(context, owner);
+  await signupOwnerAndLogin(owner, tag);
+  const writerAccount = await issueMember(owner, `${tag}-w`, '구성원');
+  const approverAccount = await issueMember(owner, `${tag}-a`, '구성원');
+  await grantOrgRole(owner, writerAccount.memberName, '조직 관리자');
+
+  const writerContext = await browser.newContext();
+  const approverContext = await browser.newContext();
+  const writer = await writerContext.newPage();
+  const approver = await approverContext.newPage();
+  for (const page of [owner, writer, approver]) {
+    page.on('response', async (response) => {
+      const url = new URL(response.url());
+      if (/^\/api\/v1\/(records|projects|change-requests|audit-logs)(\/|$)/.test(url.pathname)) {
+        console.log(
+          JSON.stringify({
+            method: response.request().method(),
+            path: url.pathname + url.search,
+            sent: response.request().postDataJSON(),
+            status: response.status(),
+            received: await response.json().catch(() => null),
+          }),
+        );
+      }
+    });
+  }
+  try {
+    await addVirtualAuthenticator(writerContext, writer);
+    await activateMember(writer, writerAccount, { standInForCheck: false });
+    await addVirtualAuthenticator(approverContext, approver);
+    await activateMember(approver, approverAccount, { standInForCheck: false });
+
+    let projectId = '';
+    let recordPath = '';
+    let recordId = '';
+    let changePath = '';
+    let approverId = '';
+    let areaId = '';
+    const before = '초대를 확인하고 가입한다';
+    const after = '유효한 초대를 확인하고 가입한다';
+
+    await test.step('권한 없는 프로젝트 생성 시도가 거부된다', async () => {
+      await approver.getByRole('button', { name: '프로젝트 만들기' }).click();
+      const dialog = approver.getByRole('dialog', { name: '프로젝트 만들기' });
+      await dialog.getByLabel('프로젝트 이름').fill('권한 없는 생성 시도');
+      const denied = approver.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/api/v1/projects',
+      );
+      await dialog.getByRole('button', { name: '만들기', exact: true }).click();
+      expect((await denied).status()).toBe(403);
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await dialog.getByRole('button', { name: '취소' }).click();
+    });
+
+    await test.step('프로젝트와 요구를 만들고 버전 2로 고친다', async () => {
+      await writer.getByRole('button', { name: '프로젝트 만들기' }).click();
+      await writer.getByLabel('프로젝트 이름').fill(`변경 시험 ${tag.slice(-6)}`);
+      await writer.getByRole('button', { name: '만들기', exact: true }).click();
+      await expect(writer).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+      projectId = new URL(writer.url()).pathname.split('/')[2];
+      await writer.getByRole('button', { name: '기능 영역 추가' }).click();
+      const area = writer.getByRole('complementary', { name: '기능 영역 만들기' });
+      await area.getByLabel('이름').fill('회원 관리');
+      await area.getByRole('button', { name: '저장' }).click();
+      await expect(writer.getByText('기능 영역을 저장했습니다')).toBeVisible();
+      await writer.getByRole('button', { name: '요구 만들기' }).click();
+      const create = writer.getByRole('complementary', { name: '요구 만들기' });
+      await create.getByLabel('이름').fill('초대로 가입한다');
+      areaId = await create.getByLabel('기능 영역', { exact: true }).inputValue();
+      await create.getByRole('button', { name: '저장' }).click();
+      await expect(writer.getByText('버전 1', { exact: true })).toBeVisible();
+      recordPath = new URL(writer.url()).pathname;
+      recordId = recordPath.split('/').at(-1)!;
+      await writer.getByRole('button', { name: '편집', exact: true }).click();
+      const edit = writer.getByRole('complementary', { name: '요구 편집' });
+      await edit.getByLabel('이름').fill(before);
+      await edit.getByRole('button', { name: '저장' }).click();
+      await expect(writer.getByText('버전 2', { exact: true })).toBeVisible();
+    });
+
+    await test.step('권한 없는 조회가 거부되고 프로젝트 역할을 받은 뒤 열린다', async () => {
+      const refused = approver.waitForResponse(
+        (response) => new URL(response.url()).pathname === `/api/v1/records/${recordId}`,
+      );
+      await approver.goto(recordPath);
+      expect((await refused).status()).toBe(404);
+      await grantProjectRole(owner, approverAccount.memberName, '프로젝트 관리자', projectId);
+      approverId = new URL(owner.url()).pathname.split('/').at(-1)!;
+      await approver.reload();
+      await expect(approver.getByRole('heading', { name: new RegExp(before) })).toBeVisible();
+      await shot(owner, '프로젝트-역할-부여');
+    });
+
+    await test.step('다른 계정이 버전 2를 패스키로 승인한다', async () => {
+      await approver.getByRole('button', { name: '승인', exact: true }).click();
+      await expect(approver.getByText('승인했습니다 — 버전 2이 승인본입니다')).toBeVisible();
+      await writer.reload();
+      await expect(writer.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
+    });
+
+    await test.step('작성자가 변경 요청을 올려도 승인본은 그대로다', async () => {
+      await writer.getByRole('button', { name: '변경 요청으로 올리기' }).click();
+      const proposal = writer.getByRole('complementary', { name: '변경 요청 올리기' });
+      await proposal.getByLabel('이름').fill(after);
+      await proposal
+        .getByLabel('바꾸려는 이유')
+        .fill('만료된 초대는 가입에 쓸 수 없도록 명확히 한다');
+      const created = writer.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname.endsWith('/change-requests'),
+      );
+      await proposal.getByRole('button', { name: '올리기' }).click();
+      const response = await created;
+      expect(response.status()).toBe(201);
+      await expect(writer).toHaveURL(/\/changes\/[^/]+$/);
+      changePath = new URL(writer.url()).pathname;
+      const compare = writer.getByRole('table', { name: '바뀌는 것 비교' });
+      await expect(compare.getByRole('cell', { name: before, exact: true })).toBeVisible();
+      await expect(compare.getByRole('cell', { name: after, exact: true })).toBeVisible();
+      await writer.goto(recordPath);
+      await expect(writer.getByRole('heading', { name: new RegExp(before) })).toBeVisible();
+      await expect(writer.getByText('버전 2', { exact: true })).toBeVisible();
+    });
+
+    await test.step('다른 계정이 목록에서 비교하고 패스키 승인으로 반영한다', async () => {
+      const listResponse = approver.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname.endsWith('/change-requests') && url.searchParams.get('status') === '열림'
+        );
+      });
+      await approver.getByRole('link', { name: '변경 요청', exact: true }).click();
+      const list = await listResponse;
+      expect(list.status()).toBe(200);
+      const item = (await list.json()).items.find((row: { id: string }) =>
+        changePath.endsWith('/' + row.id),
+      );
+      expect
+        .soft(item?.at, '계약의 목록 시각 at이 있어야 상세 링크를 누를 수 있다')
+        .toEqual(expect.any(String));
+      if (item?.at) {
+        await approver.locator(`a[href="${changePath}"]`).click();
+      } else {
+        test.info().annotations.push({
+          type: '우회',
+          description:
+            '서버 목록이 at 대신 change_request_at을 보내 링크가 빈칸이다. 생성된 상세 주소로 이동해 뒤 흐름만 검증한다.',
+        });
+        await shot(approver, '변경-요청-목록-빈-시각');
+        await approver.goto(changePath);
+      }
+      await expect(approver.getByRole('table', { name: '바뀌는 것 비교' })).toBeVisible();
+      const applied = approver.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname.endsWith('/apply'),
+      );
+      await approver.getByRole('button', { name: '승인', exact: true }).click();
+      const response = await applied;
+      console.log(`변경 반영: ${response.status()} ${await response.text()}`);
+      expect(response.status()).toBe(200);
+      await expect(
+        approver.getByText('승인했습니다 — 대상 기록에 새 버전으로 반영했습니다'),
+      ).toBeVisible();
+      await shot(approver, '변경-반영');
+      await writer.reload();
+      await expect(writer.getByRole('heading', { name: new RegExp(after) })).toBeVisible();
+      await expect(writer.getByText('버전 3', { exact: true })).toBeVisible();
+      await writer.getByRole('tab', { name: '이력', exact: true }).click();
+      await expect(writer.getByRole('table', { name: '버전 이력' }).getByRole('row')).toHaveCount(
+        4,
+      );
+      await shot(writer, '반영-뒤-버전-이력');
+    });
+
+    await test.step('추적 링크 탭을 실제 서버에서 읽는다', async () => {
+      const links = writer.waitForResponse((response) =>
+        new URL(response.url()).pathname.endsWith('/trace-links'),
+      );
+      await writer.getByRole('tab', { name: '추적 링크', exact: true }).click();
+      const response = await links;
+      expect(response.status()).toBe(200);
+      const body = await response.json();
+      expect(body.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ to_id: areaId, kind: '관련', to_ver: 1, stale: false }),
+        ]),
+      );
+      await expect(
+        writer.getByRole('table', { name: '추적 링크 표' }).getByText('RG-0001 회원 관리'),
+      ).toBeVisible();
+      test.info().annotations.push({
+        type: '범위 제한',
+        description:
+          '기능 영역 자동 연결을 조회한다. 링크 쓰기 계약 공백으로 낡은 참조·재확인 닫기는 검증하지 않았다.',
+      });
+      await shot(writer, '추적-링크-탭');
+    });
+
+    await test.step('요구사항 정의서에 반영된 요구와 원천 버전이 보인다', async () => {
+      await writer.getByRole('link', { name: '요구사항', exact: true }).first().click();
+      const document = writer.waitForResponse(
+        (response) =>
+          decodeURIComponent(new URL(response.url()).pathname) ===
+          `/api/v1/projects/${projectId}/documents/요구사항 정의서`,
+      );
+      await writer.getByRole('button', { name: '문서로 보기' }).click();
+      const response = await document;
+      expect(response.status()).toBe(200);
+      const article = writer.getByRole('article', { name: '요구사항 정의서' });
+      const body: DocumentView = await response.json();
+      const section = body.sections.find((section) =>
+        section.rows?.some((row) => row.cells.title === after),
+      );
+      expect(section).toBeDefined();
+      const row = section!.rows!.find((row) => row.cells.title === after)!;
+      expect(row.sources?.title).toEqual([
+        expect.objectContaining({ record_id: recordId, version: 3, approved: true }),
+      ]);
+      const table = article.getByRole('table', { name: section!.title, exact: true });
+      const requirement = table.getByRole('row').filter({
+        has: writer.getByRole('cell', { name: new RegExp('^' + after) }),
+      });
+      await expect(requirement).toHaveCount(1);
+      const title = requirement
+        .getByRole('cell')
+        .nth(section!.columns!.findIndex((column) => column.key === 'title'));
+      // 제목과 원천 목록이 같은 칸에 있으므로 칸 안의 두 내용을 따로 확인한다.
+      await expect(title).toContainText(after);
+      await expect(title.getByRole('list', { name: '원천 버전' })).toContainText(
+        'REQ-0001 · 버전 3 · 승인본',
+      );
+      const status = requirement
+        .getByRole('cell')
+        .nth(section!.columns!.findIndex((column) => column.key === 'status'));
+      await expect(status).toContainText(row.cells.status);
+      expect(row.sources?.status).toEqual([
+        expect.objectContaining({
+          record_id: recordId,
+          version: 3,
+          approved: true,
+          path: expect.objectContaining({ field: 'req.status' }),
+        }),
+      ]);
+      await shot(writer, '요구사항-정의서');
+    });
+
+    await test.step('프로젝트 직접 이력과 조직 감사의 거부 사건을 구분해 읽는다', async () => {
+      const projectAudit = writer.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname.endsWith('/audit-logs') && url.searchParams.get('target_id') === projectId
+        );
+      });
+      await writer.getByRole('link', { name: '이력 · 감사', exact: true }).click();
+      const response = await projectAudit;
+      expect(response.status()).toBe(200);
+      await expect(writer.getByRole('table', { name: '감사 기록 표' })).toBeVisible();
+      await shot(writer, '프로젝트-직접-이력');
+      const orgAudit = owner.waitForResponse((result) => {
+        const url = new URL(result.url());
+        return url.pathname.endsWith('/audit-logs') && !url.searchParams.has('target_id');
+      });
+      await owner.getByRole('link', { name: '감사 로그', exact: true }).click();
+      const organizationResponse = await orgAudit;
+      expect(organizationResponse.status()).toBe(200);
+      const organization = await organizationResponse.json();
+      expect(
+        organization.items.some(
+          (row: { acc_id?: string; decision?: string }) =>
+            row.acc_id === approverId && row.decision === '거부',
+        ),
+      ).toBe(true);
+      await expect(
+        owner
+          .getByRole('table', { name: '감사 기록 표' })
+          .getByRole('cell', { name: '거부', exact: true })
+          .first(),
+      ).toBeVisible();
+      await shot(owner, '조직-감사-거부');
+    });
+  } finally {
+    await writerContext.close();
+    await approverContext.close();
+  }
+});

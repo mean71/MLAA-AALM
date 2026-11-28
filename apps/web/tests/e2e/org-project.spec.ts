@@ -4,6 +4,8 @@ import {
   addVirtualAuthenticator,
   collectFailures,
   issueMember,
+  grantOrgRole,
+  saveRoleWithPasskey,
   shot,
   signupOwnerAndLogin,
 } from './helpers';
@@ -33,6 +35,40 @@ test('소유자가 사용자 관리에서 구성원을 발급한다', async ({ p
   await expect(page.getByText(issued.activationCode)).toHaveCount(0);
   await shot(page, '진짜-13-발급-뒤-목록');
 
+  await test.step('역할 주기·바꾸기·회수는 매번 패스키로 다시 확인한다', async () => {
+    const granted = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/v1/org/role-grants' &&
+        response.request().method() === 'POST',
+    );
+    await grantOrgRole(page, issued.memberName, '조직 관리자');
+    const grantId = (await (await granted).json()).id;
+    const table = page.getByRole('table', { name: '역할 할당 표' });
+    await table.getByRole('button', { name: '역할 바꾸기 — 조직 관리자' }).click();
+    const edit = page.getByRole('region', { name: '역할 바꾸기' });
+    const replaced = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/v1/org/role-grants/' + grantId + '/replace' &&
+        response.request().method() === 'POST',
+    );
+    await saveRoleWithPasskey(page, edit, '/api/v1/org/role-grants/' + grantId + '/replace');
+    const replacementId = (await (await replaced).json()).id;
+    await expect(page.getByText('역할을 바꾸었습니다')).toBeVisible();
+    await page
+      .locator('[id="role-grant-' + replacementId + '"]')
+      .getByRole('button', { name: '조직 관리자 회수' })
+      .click();
+    const row = table.getByRole('row').filter({
+      has: page.getByText('회수할까요? 다음 판정부터 효력이 없습니다', { exact: true }),
+    });
+    await saveRoleWithPasskey(
+      page,
+      row,
+      '/api/v1/org/role-grants/' + replacementId + '/revoke',
+      '회수',
+    );
+    await expect(page.getByText('역할을 회수했습니다')).toBeVisible();
+  });
   // 이 줄에서 실패한 응답은 로그인 전의 내 계정 조회(401)뿐이어야 한다
   expect(failures.filter((line) => !line.startsWith('401 GET /api/v1/me'))).toEqual([]);
 });

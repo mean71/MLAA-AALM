@@ -21,6 +21,25 @@ async function start(page: Page, width: number, rail = false) {
       body: readFileSync(new URL('./fixtures/shell.html', import.meta.url), 'utf8'),
     }),
   );
+  // 틀 전용 시험은 로그인·목록 대역을 스스로 준비한다. 실제 서버 흐름과 세션을 공유하지 않는다.
+  await page.route('**/api/v1/**', (route) => {
+    const url = new URL(route.request().url());
+    const data =
+      url.pathname === '/api/v1/me'
+        ? {
+            id: 'account-1',
+            kind: '작업',
+            member_name: '시험 사용자',
+            organization_id: 'org-1',
+            organization_name: '시험 조직',
+          }
+        : { items: [], total: 0, page: 1, size: 50, gaps: {} };
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(data),
+    });
+  });
   await page.goto(fixture);
   await expect(page.getByRole('button', { name: '에이전트 열기', exact: true })).toBeVisible();
   if (

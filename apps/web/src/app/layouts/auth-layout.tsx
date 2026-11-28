@@ -1,7 +1,7 @@
 import { Link, Navigate, Outlet, useLocation, useMatches } from 'react-router';
 import { useSession } from '../../features/foundation/auth';
 import { t } from '../../shared/i18n/t';
-import { decideRoute, nextPath } from '../router/guard';
+import { decideRoute, nextPath, routeAccess } from '../router/guard';
 
 /**
  * 배치 틀 — 로그인 전(상단 바 · 메뉴 없음, 자기 머리를 쓴다).
@@ -10,8 +10,9 @@ import { decideRoute, nextPath } from '../router/guard';
 export default function AuthLayout() {
   const session = useSession();
   const location = useLocation();
-  const onLogin = useMatches().some((match) => match.id === 'PG-AUTH-01');
-  const decision = decideRoute('pre-auth', session.status);
+  const matches = useMatches();
+  const onLogin = matches.some((match) => match.id === 'PG-AUTH-01');
+  const decision = decideRoute(routeAccess(matches, 'pre-auth'), session.status);
 
   if (decision === 'to-home') {
     return <Navigate to={nextPath(location.search)} replace />;

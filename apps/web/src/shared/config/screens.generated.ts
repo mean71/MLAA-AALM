@@ -1,0 +1,78 @@
+// 자동 생성 — design/front.json · 현재 API 계약 → scripts/gen-front.mjs. 손으로 고치지 않음.
+export const SCREEN_DATA = {
+  'PG-CHG-01': {
+    queries: ['Q-0023-07', 'Q-0023-03'],
+    ownerQueries: ['Q-0023-07', 'Q-0023-03'],
+    actions: ['P-CHANGE-PROPOSE'],
+  },
+  'PG-CHG-02': {
+    queries: ['Q-0023-04', 'Q-0019-01', 'Q-0023-03'],
+    ownerQueries: ['Q-0023-04', 'Q-0019-01'],
+    actions: ['P-BASELINE-CHANGE', 'P-BASELINE-REJECT'],
+  },
+  'PG-REQ-12': {
+    queries: ['Q-0046-01'],
+    ownerQueries: ['Q-0046-01'],
+    actions: [],
+  },
+  'PG-AUTH-01': {
+    queries: [],
+    ownerQueries: [],
+    actions: ['P-PREAUTH-LOGIN'],
+  },
+  'PG-AUTH-02': {
+    queries: ['Q-0040-09'],
+    ownerQueries: ['Q-0040-09'],
+    actions: ['P-PREAUTH-SIGNUP', 'P-ACCOUNT-ISSUE'],
+  },
+  'PG-AUTH-03': {
+    queries: ['Q-0019-06'],
+    ownerQueries: ['Q-0019-06'],
+    actions: ['P-PREAUTH-ENROLL'],
+  },
+  'PG-ORG-01': {
+    queries: ['Q-0019-03', 'Q-0019-16'],
+    ownerQueries: ['Q-0019-03', 'Q-0019-16'],
+    actions: ['P-ACCOUNT-ISSUE'],
+  },
+  'PG-ORG-02': {
+    queries: ['Q-0019-17'],
+    ownerQueries: ['Q-0019-17'],
+    actions: [],
+  },
+  'PG-ORG-07': {
+    queries: ['Q-0019-09'],
+    ownerQueries: ['Q-0019-09'],
+    actions: [],
+  },
+  'PG-PRJ-02': {
+    queries: ['Q-0019-09', 'Q-0019-01'],
+    ownerQueries: [],
+    actions: [],
+  },
+  'PG-HOME-01': {
+    queries: ['Q-0019-08', 'Q-0047-03'],
+    ownerQueries: ['Q-0019-08'],
+    actions: [],
+  },
+  'PG-PRJ-01': {
+    queries: ['Q-0047-04', 'Q-0012-03'],
+    ownerQueries: ['Q-0047-04'],
+    actions: [],
+  },
+  'PG-REQ-01': {
+    queries: ['Q-0023-01'],
+    ownerQueries: ['Q-0023-01'],
+    actions: ['P-REQ'],
+  },
+  'PG-REQ-03': {
+    queries: ['Q-0023-02', 'Q-0023-09'],
+    ownerQueries: ['Q-0023-02'],
+    actions: ['P-REQ', 'P-BASELINE-CHANGE', 'P-CHANGE-PROPOSE', 'P-JUDGMENT-DRAFT'],
+  },
+  'PG-COM-20': {
+    queries: [],
+    ownerQueries: [],
+    actions: [],
+  },
+} as const;

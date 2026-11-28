@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideRoute, loginPath, nextPath } from './guard';
+import { decideRoute, loginPath, nextPath, routeAccess } from './guard';
 
 describe('가드 판정', () => {
   it('세션을 확인하는 동안에는 기다린다', () => {
@@ -49,5 +49,19 @@ describe('로그인 뒤 돌아갈 주소', () => {
   it('로그인 전 화면으로는 돌아가지 않는다', () => {
     expect(nextPath('?next=%2Flogin')).toBe('/');
     expect(nextPath('?next=%2Fsignup')).toBe('/');
+  });
+});
+
+describe('생성 접근 표 연결', () => {
+  it('중첩 경로의 마지막 화면 접근을 읽는다', () => {
+    expect(
+      routeAccess([{ id: 'layout' }, { id: 'PG-REQ-01' }, { id: 'PG-PRJ-02' }], 'signed-in'),
+    ).toEqual(['P-VIEW-META']);
+  });
+  it('화면 번호가 없는 시험·외곽 경로는 틀의 조건을 쓴다', () => {
+    expect(routeAccess([{ id: 'unknown' }], 'pre-auth')).toBe('pre-auth');
+  });
+  it('공용 없음 화면은 세션 확인 중에도 접근 가능하다', () => {
+    expect(decideRoute(routeAccess([{ id: 'PG-COM-20' }], 'signed-in'), 'loading')).toBe('render');
   });
 });

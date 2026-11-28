@@ -1,9 +1,9 @@
-import { Navigate, Outlet, useLocation } from 'react-router';
+import { Navigate, Outlet, useLocation, useMatches } from 'react-router';
 import { useSession } from '../../features/foundation/auth';
 import { t } from '../../shared/i18n/t';
 import { Skeleton } from '../../shared/ui/base/skeleton';
 import { ErrorState } from '../../shared/ui/state/state-panel';
-import { decideRoute, loginPath } from '../router/guard';
+import { decideRoute, loginPath, routeAccess } from '../router/guard';
 import { useMenuState } from './menu-state';
 import type { NavTree } from './nav';
 import { SideMenu } from './side-menu';
@@ -17,7 +17,7 @@ export function ShellFrame({ nav }: { nav: NavTree }) {
   const session = useSession();
   const location = useLocation();
   const menu = useMenuState();
-  const decision = decideRoute('signed-in', session.status);
+  const decision = decideRoute(routeAccess(useMatches(), 'signed-in'), session.status);
 
   if (decision === 'to-login') {
     return <Navigate to={loginPath(location)} replace />;

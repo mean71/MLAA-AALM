@@ -8,6 +8,7 @@
       "records :: api",
       "group :: api",
       "account :: api",
-      "global :: common"
+      "global :: common",
+      "global :: port"
     })
 package dev.mlaa.foundation.auth;

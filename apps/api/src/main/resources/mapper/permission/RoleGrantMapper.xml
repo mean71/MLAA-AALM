@@ -13,7 +13,7 @@
     </constructor>
   </resultMap>
 
-  <resultMap id="roleAction" type="dev.mlaa.foundation.permission.dto.RoleGrantDtos$RoleAction">
+  <resultMap id="roleAction" type="dev.mlaa.foundation.permission.domain.RoleActionRow">
     <constructor>
       <arg column="action_id" javaType="string"/>
       <arg column="scope" javaType="string"/>
@@ -92,7 +92,7 @@
     limit 1
   </select>
 
-  <resultMap id="basis" type="dev.mlaa.global.common.PermissionPort$GrantBasis">
+  <resultMap id="basis" type="dev.mlaa.global.port.AuthorizationPort$GrantBasis">
     <constructor>
       <arg column="id" javaType="java.util.UUID"/>
       <arg column="cur_ver" javaType="_int"/>

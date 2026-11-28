@@ -17,7 +17,7 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.common.PasskeyPort;
-import dev.mlaa.global.common.PermissionPort;
+import dev.mlaa.global.port.AuthorizationPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -44,7 +44,7 @@ public class ApprovalService {
   private static final String CHANGE_REQUEST = "변경 요청";
 
   private final ApprovalMapper mapper;
-  private final PermissionPort permissions;
+  private final AuthorizationPort permissions;
   private final PasskeyPort passkeys;
   private final AuditLog audit;
   private final DbScope scope;
@@ -53,7 +53,7 @@ public class ApprovalService {
 
   ApprovalService(
       ApprovalMapper mapper,
-      PermissionPort permissions,
+      AuthorizationPort permissions,
       PasskeyPort passkeys,
       AuditLog audit,
       DbScope scope,

@@ -6,7 +6,7 @@ import dev.mlaa.foundation.permission.mapper.RoleGrantMapper;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
-import dev.mlaa.global.common.PermissionPort;
+import dev.mlaa.global.port.AuthorizationPort;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 허용한다 — 조직 범위의 권한이 있어도 남의 조직의 프로젝트 ID로는 아무것도 열리지 않는다.
  */
 @Service
-class PermissionService implements PermissionPort {
+class PermissionService implements AuthorizationPort {
 
   private final PermissionMapper mapper;
   private final AuditLog audit;

@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.auth.mapper;
 
+import dev.mlaa.foundation.auth.domain.KindAction;
 import dev.mlaa.foundation.auth.domain.MyAccount;
 import dev.mlaa.foundation.auth.domain.StoredSession;
 import java.time.OffsetDateTime;
@@ -39,12 +40,4 @@ public interface WebSessionMapper {
 
   /** 프로젝트의 기록 종류 규칙 — 종류와 쓰기 행위 */
   List<KindAction> kindActions(@Param("projectId") UUID projectId);
-
-  /**
-   * 기록 종류 하나의 쓰기 행위.
-   *
-   * @param kind 기록 종류
-   * @param action 쓰기 행위
-   */
-  record KindAction(String kind, String action) {}
 }

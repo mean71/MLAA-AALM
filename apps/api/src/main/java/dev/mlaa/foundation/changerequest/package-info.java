@@ -8,6 +8,7 @@
       "records :: spi",
       "events :: api",
       "audit :: api",
-      "global :: common"
+      "global :: common",
+      "global :: port"
     })
 package dev.mlaa.foundation.changerequest;

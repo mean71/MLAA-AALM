@@ -21,16 +21,6 @@
     order by id limit 1
   </select>
 
-  <insert id="insertOrganization">
-    insert into mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver, signup_addr_hash)
-    values (#{id}, #{name}, '고객 조직', #{ownerId}, 'Asia/Seoul', 1, 1, #{addressHash})
-  </insert>
-
-  <insert id="insertPolicy">
-    insert into mlaa.org_policy_version (org_id, ver, selfapprove, session_ttl, idle_ttl, groupview, conn_kinds)
-    values (#{organizationId}, 1, true, interval '12 hours', interval '30 minutes', false, '{}'::jsonb)
-  </insert>
-
   <insert id="insertConfirmPolicies">
     insert into mlaa.approval_confirm_policy (org_id, ver, type, method)
     select #{organizationId}, 1, t, '패스키(같은 패스키 재확인)'

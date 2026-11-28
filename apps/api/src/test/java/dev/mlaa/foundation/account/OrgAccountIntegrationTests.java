@@ -36,8 +36,27 @@ class OrgAccountIntegrationTests {
   @Autowired CapturingMail.Outbox outbox;
   @Autowired AuthProperties auth;
   @Autowired SessionProperties sessionProperties;
+  @Autowired javax.sql.DataSource dataSource;
 
   private PasskeyFlows flows;
+
+  @Test
+  void 별도_감사용_연결에도_DB_대기_상한이_걸린다() throws Exception {
+    // 동시에 두 연결을 빌려 본 처리와 REQUIRES_NEW 양쪽의 초기 설정을 확인한다.
+    try (var outer = dataSource.getConnection();
+        var audit = dataSource.getConnection()) {
+      for (var connection : java.util.List.of(outer, audit)) {
+        try (var statement = connection.createStatement();
+            var result =
+                statement.executeQuery(
+                    "select current_setting('lock_timeout'), current_setting('statement_timeout')")) {
+          assertThat(result.next()).isTrue();
+          assertThat(result.getString(1)).isEqualTo("5s");
+          assertThat(result.getString(2)).isEqualTo("30s");
+        }
+      }
+    }
+  }
 
   @BeforeEach
   void seed() throws Exception {
@@ -264,6 +283,21 @@ class OrgAccountIntegrationTests {
                 "{\"member_id\":\"" + member + "\"}",
                 owner))
         .andExpect(status().isUnprocessableContent());
+    // 대상과 주체가 같은 계정이다. 연결 잠금을 잡은 채 독립 감사가 끝나야 한다.
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where decision = '거부'"
+                    + " and action_id = 'P-ACCOUNT-LINK' and acc_id = '"
+                    + ownerAccount
+                    + "' and target_id = '"
+                    + ownerAccount
+                    + "'"))
+        .isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where decision = '거부'"
+                    + " and action_id = 'P-ACCOUNT-ISSUE' and target_id is null"))
+        .isEqualTo(1);
     mvc.perform(
             flows.write(
                 "/api/v1/org/accounts/" + issued.path("id").asString() + "/link",

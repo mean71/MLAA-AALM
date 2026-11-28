@@ -3,6 +3,7 @@ package dev.mlaa.foundation.records.mapper;
 import dev.mlaa.foundation.records.domain.CriterionLine;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
+import dev.mlaa.foundation.records.domain.RequirementQuery;
 import dev.mlaa.foundation.records.domain.VersionRow;
 import java.util.List;
 import java.util.UUID;
@@ -62,6 +63,14 @@ public interface RecordMapper {
       @Param("offset") int offset);
 
   int countRecords(@Param("projectId") UUID projectId, @Param("kind") @Nullable String kind);
+
+  List<RecordRow> requirements(
+      @Param("projectId") UUID projectId,
+      @Param("query") RequirementQuery query,
+      @Param("limit") int limit,
+      @Param("offset") long offset);
+
+  int countRequirements(@Param("projectId") UUID projectId, @Param("query") RequirementQuery query);
 
   List<VersionRow> versions(@Param("id") UUID id);
 

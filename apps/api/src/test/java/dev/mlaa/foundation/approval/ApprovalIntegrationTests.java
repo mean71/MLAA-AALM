@@ -122,12 +122,20 @@ class ApprovalIntegrationTests {
         .andExpect(jsonPath("$.approved_at").isString())
         .andExpect(jsonPath("$.self_approval").value(true));
 
+    mvc.perform(
+            get("/api/v1/projects/" + project + "/requirements").param("state", "승인").cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(1));
+    mvc.perform(
+            get("/api/v1/projects/" + project + "/requirements").param("state", "초안").cookie(admin))
+        .andExpect(jsonPath("$.total").value(0));
     mvc.perform(get("/api/v1/records/" + record).cookie(admin))
         .andExpect(jsonPath("$.state").value("승인"))
         .andExpect(jsonPath("$.approved_version").value(1));
     mvc.perform(get("/api/v1/records/" + record + "/versions").cookie(admin))
         .andExpect(jsonPath("$.items[0].approved").value(true));
     mvc.perform(get("/api/v1/approvals").param("target_id", record).cookie(admin))
+        .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(1))
         .andExpect(jsonPath("$.items[0].target_ver").value(1))
         .andExpect(jsonPath("$.items[0].same_person").value(true))
@@ -140,12 +148,15 @@ class ApprovalIntegrationTests {
         .andExpect(status().isUnprocessableContent());
     assertThat(count("select count(*) from mlaa.approval_challenge where used_at is not null"))
         .isEqualTo(1);
-    assertThat(count("select count(*) from mlaa.audit_log where action_id = 'P-BASELINE-CHANGE'"))
-        .isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-BASELINE-CHANGE' and decision = '허용'"))
+        .isEqualTo(2);
     // 같은 도전값과 같은 서명을 다시 내도, 다시 열어도 승인은 한 번이다
     approve(admin, challenge, adminDevice).andExpect(status().isUnprocessableContent());
     open(admin, 1).andExpect(status().isUnprocessableContent());
-    assertThat(count("select count(*) from mlaa.approval")).isEqualTo(1);
+    assertThat(count("select count(*) from mlaa.approval where action_id = 'P-BASELINE-CHANGE'"))
+        .isEqualTo(1);
   }
 
   @Test
@@ -162,7 +173,8 @@ class ApprovalIntegrationTests {
     // 낡은 버전으로는 화면도 열리지 않는다
     open(admin, 1).andExpect(status().isConflict());
 
-    assertThat(count("select count(*) from mlaa.approval")).isZero();
+    assertThat(count("select count(*) from mlaa.approval where action_id = 'P-BASELINE-CHANGE'"))
+        .isZero();
     assertThat(count("select count(*) from mlaa.record_version where approval_id is not null"))
         .isZero();
   }
@@ -176,10 +188,12 @@ class ApprovalIntegrationTests {
     mvc.perform(
             flows.write(
                 "/api/v1/org/role-grants",
-                """
-                {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
-                """
-                    .formatted(secondAccount, Seeds.PROJECT_ADMIN_ROLE, project),
+                flows.grantWithApproval(
+                    """
+                    {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
+                    """
+                        .formatted(secondAccount, Seeds.PROJECT_ADMIN_ROLE, project),
+                    owner),
                 owner))
         .andExpect(status().isCreated());
 
@@ -189,7 +203,8 @@ class ApprovalIntegrationTests {
     // 남이 연 도전값을 내 세션으로 내는 것
     JsonNode theirs = flows.body(open(second, 1).andExpect(status().isCreated()));
     approve(admin, theirs, adminDevice).andExpect(status().isUnprocessableContent());
-    assertThat(count("select count(*) from mlaa.approval")).isZero();
+    assertThat(count("select count(*) from mlaa.approval where action_id = 'P-BASELINE-CHANGE'"))
+        .isZero();
 
     // 다른 사람이 자기 패스키로 승인하면 자기 승인이 아니다
     approve(second, theirs, secondDevice)
@@ -210,15 +225,23 @@ class ApprovalIntegrationTests {
     mvc.perform(
             flows.write(
                 "/api/v1/org/role-grants",
-                """
-                {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
-                """
-                    .formatted(memberAccount, Seeds.PROJECT_MEMBER_ROLE, project),
+                flows.grantWithApproval(
+                    """
+                    {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
+                    """
+                        .formatted(memberAccount, Seeds.PROJECT_MEMBER_ROLE, project),
+                    admin),
                 admin))
         .andExpect(status().isCreated());
     // 볼 수는 있어도 승인 행위가 없으면 403
     open(member, 1).andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/approvals").param("target_id", record).cookie(member))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"))
+        .andExpect(jsonPath("$.code").doesNotExist());
 
-    assertThat(count("select count(*) from mlaa.approval_challenge")).isZero();
+    assertThat(
+            count("select count(*) from mlaa.approval_challenge where target_kind = '기록(종류 무관)'"))
+        .isZero();
   }
 }

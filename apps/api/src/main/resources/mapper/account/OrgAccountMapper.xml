@@ -72,7 +72,8 @@
              where l.org_id = a.org_id and l.acc_id = a.id and l.unlinked_at is null) as link_id,
            null::uuid as mem_id, null::text as name, null::text as email, null::text as phone,
            null::timestamptz as email_verified_at
-    from mlaa.account a where a.id = #{accountId} for update
+    <!-- 연결 요청끼리는 직렬화하되, 독립 거부 감사의 주체 외래 키 검사는 막지 않는다. -->
+    from mlaa.account a where a.id = #{accountId} for no key update
   </select>
 
   <select id="memberEmail" resultType="string">

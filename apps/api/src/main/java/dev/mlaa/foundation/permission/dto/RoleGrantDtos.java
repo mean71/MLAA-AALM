@@ -82,6 +82,14 @@ public final class RoleGrantDtos {
    */
   public record GrantRevoke(@JsonProperty("approval_id") @Nullable UUID approvalId) {}
 
+  /** 같은 계정의 역할과 범위를 바꾸기 위한 입력. */
+  public record GrantReplace(
+      @JsonProperty("role_id") @NotNull UUID roleId,
+      @JsonProperty("role_ver") @Min(1) int roleVersion,
+      @JsonProperty("scope_kind") @NotBlank String scopeKind,
+      @JsonProperty("scope_prj_id") @Nullable UUID projectId,
+      @JsonProperty("approval_id") @NotNull UUID approvalId) {}
+
   /**
    * 만들거나 바꾼 것.
    *

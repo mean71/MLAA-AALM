@@ -435,6 +435,8 @@ class PasskeyLoginIntegrationTests {
         .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/unauthenticated"));
 
     assertThat(count("select count(*) from mlaa.login_session")).isEqualTo(1);
+    assertThat(count("select count(*) from mlaa.outside_event where kind = '로그인 실패(계정 모름)'"))
+        .isEqualTo(1);
   }
 
   @Test

@@ -83,8 +83,25 @@ public final class Seeds {
             .formatted(value, value));
   }
 
+  /** 시험에서 사용할 상한은 제품 기본값과 구별한다. */
+  public static void dailySignupLimit(PostgreSQLContainer postgres, int limit) throws SQLException {
+    run(
+        postgres,
+        """
+        insert into mlaa.outside_event (id, kind, at, ctrl, ctrl_value)
+        values (gen_random_uuid(), '운영 제어 바꿈', clock_timestamp(), '하루 가입 상한', '%1$s');
+        insert into mlaa.service_control_current (ctrl, ctrl_value, changed_event_id, changed_at)
+        select '하루 가입 상한', '%1$s', id, at from mlaa.outside_event
+          where ctrl = '하루 가입 상한' order by at desc limit 1
+        on conflict (ctrl) do update set ctrl_value = excluded.ctrl_value,
+          changed_event_id = excluded.changed_event_id, changed_at = excluded.changed_at;
+        """
+            .formatted(limit));
+  }
+
   /** 바탕 자료: 고지 문서 둘의 첫 버전, 행위 목록, 제품 기본 역할(주인 · 구성원 · 조직 관리자 · 프로젝트 관리자 · 프로젝트 구성원) */
   public static void signupBase(PostgreSQLContainer postgres) throws SQLException {
+    dailySignupLimit(postgres, 1000);
     run(
         postgres,
         """

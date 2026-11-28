@@ -81,4 +81,7 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.test {
     useJUnitPlatform()
+    // DB 대기는 연결별 제한으로 먼저 끊고, 시험·준비·정리 단계에도 마지막 시간 상한을 둔다.
+    systemProperty("junit.jupiter.execution.timeout.default", "2 m")
+    systemProperty("junit.jupiter.execution.timeout.thread.mode.default", "SAME_THREAD")
 }

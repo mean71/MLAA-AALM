@@ -32,7 +32,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
   @ExceptionHandler(MlaaException.class)
   ResponseEntity<ProblemDetail> onProblem(MlaaException ex) {
-    return respond(ex.errorCode(), ex.detail());
+    ProblemDetail body = ProblemWriter.body(ex.errorCode(), ex.detail());
+    if (!ex.errors().isEmpty()) {
+      body.setProperty("errors", ex.errors());
+    }
+    return ResponseEntity.status(ex.errorCode().status()).body(body);
   }
 
   @ExceptionHandler(AuthenticationException.class)
@@ -70,8 +74,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       HttpStatusCode status,
       WebRequest request) {
     ErrorCode code = ErrorCode.SCHEMA_VIOLATION;
-    return handleExceptionInternal(
-        ex, ProblemWriter.body(code, null), headers, code.status(), request);
+    ProblemDetail body = ProblemWriter.body(code, null);
+    body.setProperty(
+        "errors",
+        ex.getBindingResult().getFieldErrors().stream()
+            .map(error ->
+                new MlaaException.FieldIssue(
+                    InputFieldPaths.pointer(ex.getParameter().getParameterType(), error.getField()),
+                    code.code(),
+                    error.getDefaultMessage() == null ? code.title() : error.getDefaultMessage()))
+            .toList());
+    return handleExceptionInternal(ex, body, headers, code.status(), request);
   }
 
   private static ResponseEntity<ProblemDetail> respond(ErrorCode code, @Nullable String detail) {

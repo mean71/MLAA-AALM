@@ -99,7 +99,9 @@ class RoleDelegationIntegrationTests {
         .body(
             mvc.perform(
                     flows.write(
-                        "/api/v1/org/role-grants", body(me(subject), role, targetProject), owner))
+                        "/api/v1/org/role-grants",
+                        flows.grantWithApproval(body(me(subject), role, targetProject), owner),
+                        owner))
                 .andExpect(status().isCreated()))
         .path("id")
         .asString();
@@ -216,7 +218,7 @@ class RoleDelegationIntegrationTests {
                 mvc.perform(
                         flows.write(
                             "/api/v1/org/role-grants",
-                            body(me(recipient), target, project),
+                            flows.grantWithApproval(body(me(recipient), target, project), manager),
                             manager))
                     .andExpect(status().isCreated()))
             .path("id")
@@ -257,6 +259,10 @@ class RoleDelegationIntegrationTests {
         .andExpect(status().isUnprocessableContent())
         .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/schema_violation"));
     assertThat(Seeds.count(postgres, "select count(*) from mlaa.account")).isEqualTo(accounts);
+    long issuanceDenials =
+        Seeds.count(
+            postgres,
+            "select count(*) from mlaa.audit_log where action_id = 'P-ACCOUNT-ISSUE' and decision = '거부'");
     forbidden(
         mvc.perform(
             flows.write(
@@ -266,6 +272,11 @@ class RoleDelegationIntegrationTests {
                 manager)),
         "P-GRANT");
     assertThat(Seeds.count(postgres, "select count(*) from mlaa.account")).isEqualTo(accounts);
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.audit_log where action_id = 'P-ACCOUNT-ISSUE' and decision = '거부'"))
+        .isEqualTo(issuanceDenials);
   }
 
   @Test
@@ -293,7 +304,31 @@ class RoleDelegationIntegrationTests {
                     .formatted(approver, project),
                 manager)),
         "P-APPROVER-GRANT");
-    String grant = give(recipient, approver, project);
+    // 새 승인 전용 할당의 행위 선택 입력은 아직 없다. 일반 부여 승인을 대신 소비하지 않는다.
+    long before = Seeds.count(postgres, "select count(*) from mlaa.role_grant");
+    long uses = Seeds.count(postgres, "select count(*) from mlaa.approval_use");
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants",
+                flows.grantWithApproval(body(me(recipient), approver, project), owner),
+                owner))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"));
+    assertThat(Seeds.count(postgres, "select count(*) from mlaa.role_grant")).isEqualTo(before);
+    assertThat(Seeds.count(postgres, "select count(*) from mlaa.approval_use")).isEqualTo(uses);
+    // 회수 권한 검사는 이미 존재하는 할당으로 준비한다. 새 할당 성공의 검증과 구별한다.
+    String grant = UUID.randomUUID().toString();
+    Seeds.run(
+        postgres,
+        """
+        insert into mlaa.role_grant
+          (id, subject_id, role_id, role_ver, scope_kind, scope_prj_id, org_id, by_id,
+           basis_kind, basis_grant_id, basis_judged_ver, at, same_person, role_class, subject_kind)
+          select '%s', g.subject_id, '%s', 1, '프로젝트', '%s', g.org_id, g.by_id,
+                 '명시 할당', g.basis_grant_id, g.basis_judged_ver, now(), false, '승인 전용', '작업'
+          from mlaa.role_grant g where g.subject_id = '%s' and g.role_id = '%s';
+        """
+            .formatted(grant, approver, project, me(recipient), Seeds.MEMBER_ROLE));
     forbidden(
         mvc.perform(flows.write("/api/v1/org/role-grants/" + grant + "/revoke", "{}", manager)),
         "P-APPROVER-GRANT");

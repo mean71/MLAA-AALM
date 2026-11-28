@@ -15,6 +15,7 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.SessionPort;
 import java.time.Clock;
 import java.time.Duration;
@@ -44,6 +45,7 @@ public class WebSessionService implements SessionPort {
   private final CodeHasher hasher;
   private final DbScope scope;
   private final Clock clock;
+  private final AuthorizationPort permissions;
 
   WebSessionService(
       WebSessionMapper sessions,
@@ -51,13 +53,15 @@ public class WebSessionService implements SessionPort {
       AuditLog audit,
       CodeHasher hasher,
       DbScope scope,
-      Clock clock) {
+      Clock clock,
+      AuthorizationPort permissions) {
     this.sessions = sessions;
     this.accounts = accounts;
     this.audit = audit;
     this.hasher = hasher;
     this.scope = scope;
     this.clock = clock;
+    this.permissions = permissions;
   }
 
   /**
@@ -140,8 +144,11 @@ public class WebSessionService implements SessionPort {
   @Transactional(readOnly = true)
   public PermissionsResponse permissions(CurrentAccount current, @Nullable UUID projectId) {
     scope.organization(current.organizationId());
-    if (projectId != null && !sessions.projectVisible(projectId)) {
-      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    if (projectId != null
+        && (!sessions.projectVisible(projectId)
+            || !permissions.allowed(current, "P-VIEW-CONTENT", projectId))) {
+      audit.denied(current.organizationId(), current.accountId(), "P-SELF", projectId, "볼_권한_없음");
+      throw new MlaaException(ErrorCode.NOT_VISIBLE).audited();
     }
     Map<String, String> kinds = null;
     if (projectId != null) {

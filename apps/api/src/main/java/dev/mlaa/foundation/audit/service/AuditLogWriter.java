@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 감사 기록 쓰기 — 부른 쪽의 트랜잭션 안에서만 돈다(따로 열지 않는다). */
+/** 성공 감사는 본 처리에 참여하고, 거부·조직 밖 사건은 독립 트랜잭션에 쓴다. */
 @Service
 class AuditLogWriter implements AuditLog {
 
@@ -33,7 +33,30 @@ class AuditLogWriter implements AuditLog {
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public void denied(
       UUID organizationId, UUID accountId, String actionId, @Nullable String reason) {
+    denied(organizationId, accountId, actionId, null, reason);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void denied(
+      UUID organizationId,
+      UUID accountId,
+      String actionId,
+      @Nullable UUID targetId,
+      @Nullable String reason) {
     scope.organization(organizationId);
-    mapper.insert(Ids.next(), organizationId, accountId, actionId, null, "거부", reason);
+    mapper.insert(Ids.next(), organizationId, accountId, actionId, targetId, "거부", reason);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void unknownLoginDenied() {
+    mapper.unknownLoginDenied(Ids.next());
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void signupLimitReached() {
+    mapper.signupLimitReached(Ids.next());
   }
 }

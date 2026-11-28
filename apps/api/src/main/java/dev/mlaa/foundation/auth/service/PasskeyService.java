@@ -291,6 +291,20 @@ public class PasskeyService implements PasskeyPort {
     }
   }
 
+  private MlaaException unknownLogin() {
+    audit.unknownLoginDenied();
+    return new MlaaException(ErrorCode.UNAUTHENTICATED).audited();
+  }
+
+  private MlaaException loginDenied(StoredCredential stored, @Nullable LinkedAccount account) {
+    if (account == null) {
+      return unknownLogin();
+    }
+    audit.denied(
+        stored.organizationId(), account.accountId(), "P-PREAUTH-LOGIN", stored.id(), null);
+    return new MlaaException(ErrorCode.UNAUTHENTICATED).audited();
+  }
+
   // ---------------------------------------------------------------- 로그인
 
   public CeremonyResponse startLogin() {
@@ -316,32 +330,32 @@ public class PasskeyService implements PasskeyPort {
     CeremonyStore.Entry ceremony = ceremonies.take(request.ceremonyId());
     if (ceremony == null
         || !(ceremony.options() instanceof PublicKeyCredentialRequestOptions options)) {
-      throw new MlaaException(ErrorCode.UNAUTHENTICATED);
+      throw unknownLogin();
     }
     PublicKeyCredential<AuthenticatorAssertionResponse> credential;
     try {
       credential = json.treeToValue(request.credential(), new TypeReference<>() {});
     } catch (RuntimeException e) {
-      throw new MlaaException(ErrorCode.UNAUTHENTICATED);
+      throw unknownLogin();
     }
     byte[] credentialId = credential.getRawId().getBytes();
     // 조직을 아직 모른다 — 자격 ID에 묶인 한 줄만 읽고, 그 줄의 조직으로 맥락을 건 뒤에 쓴다
     scope.authLookup(credentialId);
     StoredCredential stored = mapper.credentialById(credentialId);
     if (stored == null) {
-      throw new MlaaException(ErrorCode.UNAUTHENTICATED);
+      throw unknownLogin();
     }
     scope.organization(stored.organizationId());
     LinkedAccount account = mapper.linkedAccount(stored.linkId());
     if (account == null || !account.usable()) {
-      throw new MlaaException(ErrorCode.UNAUTHENTICATED);
+      throw loginDenied(stored, account);
     }
     @Nullable PublicKeyCredentialUserEntity user;
     try {
       user = operations.authenticate(new RelyingPartyAuthenticationRequest(options, credential));
     } catch (RuntimeException e) {
       log.info("패스키 로그인 검증 실패: {}", e.toString());
-      throw new MlaaException(ErrorCode.UNAUTHENTICATED);
+      throw loginDenied(stored, account);
     }
     // 기기가 돌려준 사용자 핸들이 있으면 자격의 계정과 같아야 한다
     var handle = credential.getResponse().getUserHandle();
@@ -349,7 +363,7 @@ public class PasskeyService implements PasskeyPort {
         || !user.getName().equals(account.accountId().toString())
         || (handle != null
             && !HexFormat.of().formatHex(handle.getBytes()).equals(account.userHandle()))) {
-      throw new MlaaException(ErrorCode.UNAUTHENTICATED);
+      throw loginDenied(stored, account);
     }
     WebSessionService.Created session = sessions.create(stored.organizationId(), account);
     audit.allowed(stored.organizationId(), account.accountId(), "P-PREAUTH-LOGIN", stored.id());

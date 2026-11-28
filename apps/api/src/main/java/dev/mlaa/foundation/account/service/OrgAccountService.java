@@ -80,6 +80,11 @@ public class OrgAccountService {
 
   @Transactional
   public Created createMember(CurrentAccount current, MemberCreate request) {
+    return AuditLog.attempt(
+        audit, current, "P-MEMBER-WRITE", null, () -> createMemberWork(current, request));
+  }
+
+  private Created createMemberWork(CurrentAccount current, MemberCreate request) {
     scope.organization(current.organizationId());
     permissions.require(current, "P-MEMBER-WRITE", null);
     UUID id = Ids.next();
@@ -96,6 +101,11 @@ public class OrgAccountService {
 
   @Transactional
   public Created issueAccount(CurrentAccount current, AccountCreate request) {
+    return AuditLog.attempt(
+        audit, current, "P-ACCOUNT-ISSUE", null, () -> issueAccountWork(current, request));
+  }
+
+  private Created issueAccountWork(CurrentAccount current, AccountCreate request) {
     scope.organization(current.organizationId());
     permissions.require(current, "P-ACCOUNT-ISSUE", null);
     UUID accountId = Ids.next();
@@ -127,7 +137,7 @@ public class OrgAccountService {
         permissions.delegationBasis(current, role.id(), grant.scopeKind(), projectId);
     if (basis == null) {
       audit.denied(current.organizationId(), current.accountId(), action, "범위_밖");
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 줄 수 있는 범위 밖의 역할입니다");
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 줄 수 있는 범위 밖의 역할입니다").audited();
     }
     UUID grantId = Ids.next();
     mapper.insertGrant(
@@ -147,6 +157,11 @@ public class OrgAccountService {
 
   @Transactional
   public Linked link(CurrentAccount current, UUID accountId, LinkCreate request) {
+    return AuditLog.attempt(
+        audit, current, "P-ACCOUNT-LINK", accountId, () -> linkWork(current, accountId, request));
+  }
+
+  private Linked linkWork(CurrentAccount current, UUID accountId, LinkCreate request) {
     scope.organization(current.organizationId());
     permissions.require(current, "P-ACCOUNT-LINK", null);
     OrgAccountRow account = mapper.accountForUpdate(accountId);
@@ -234,6 +249,11 @@ public class OrgAccountService {
 
   @Transactional(readOnly = true)
   public AccountDetail account(CurrentAccount current, UUID accountId) {
+    return AuditLog.attempt(
+        audit, current, "P-VIEW-META", accountId, () -> accountWork(current, accountId));
+  }
+
+  private AccountDetail accountWork(CurrentAccount current, UUID accountId) {
     scope.organization(current.organizationId());
     permissions.require(current, "P-VIEW-META", null);
     OrgAccountRow row = mapper.account(accountId);

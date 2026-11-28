@@ -58,6 +58,15 @@ public class TraceLinkService implements FieldReferences {
 
   @Transactional
   public Changed write(CurrentAccount current, Write request) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        attemptAction(current, request),
+        request.fromId() == null ? request.id() : request.fromId(),
+        () -> writeWork(current, request));
+  }
+
+  private Changed writeWork(CurrentAccount current, Write request) {
     scope.organization(current.organizationId());
     if (!current.kind().equals("작업")) {
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "업무 기록의 추적 링크는 업무 계정으로 다룹니다");
@@ -66,6 +75,17 @@ public class TraceLinkService implements FieldReferences {
       return end(current, request.id());
     }
     return link(current, request);
+  }
+
+  private String attemptAction(CurrentAccount current, Write request) {
+    scope.organization(current.organizationId());
+    UUID fromId = request.fromId();
+    if (fromId == null && request.id() != null) {
+      TraceLinkRow link = mapper.find(request.id());
+      fromId = link == null ? null : link.fromId();
+    }
+    RecordAccess.Snapshot from = fromId == null ? null : records.find(fromId, null);
+    return from == null ? "P-VIEW-CONTENT" : from.writeAction();
   }
 
   private Changed link(CurrentAccount current, Write request) {
@@ -77,7 +97,7 @@ public class TraceLinkService implements FieldReferences {
     }
     RecordAccess.Snapshot from = visible(current, fromId);
     // 출발 기록의 고치기 규칙으로 판정한다. 상대 기록을 볼 수 없으면 잇지 못한다
-    permissions.require(current, from.writeAction(), from.projectId());
+    permissions.require(current, from.writeAction(), from.projectId(), from.id());
     RecordAccess.Snapshot to = records.find(toId, null);
     if (to == null
         || to.trashed()
@@ -121,7 +141,7 @@ public class TraceLinkService implements FieldReferences {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
     RecordAccess.Snapshot from = visible(current, row.fromId());
-    permissions.require(current, from.writeAction(), from.projectId());
+    permissions.require(current, from.writeAction(), from.projectId(), from.id());
     if (row.fromField() != null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "칸이 가리켜서 생긴 연결은 그 칸을 고쳐서 끊습니다");
     }
@@ -134,6 +154,11 @@ public class TraceLinkService implements FieldReferences {
 
   @Transactional(readOnly = true)
   public Page list(CurrentAccount current, UUID recordId, boolean withEnded) {
+    return AuditLog.attempt(
+        audit, current, "P-VIEW-CONTENT", recordId, () -> listWork(current, recordId, withEnded));
+  }
+
+  private Page listWork(CurrentAccount current, UUID recordId, boolean withEnded) {
     scope.organization(current.organizationId());
     visible(current, recordId);
     List<Item> items = new ArrayList<>();

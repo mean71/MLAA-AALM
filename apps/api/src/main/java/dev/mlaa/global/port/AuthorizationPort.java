@@ -14,6 +14,12 @@ public interface AuthorizationPort {
   /** 할 수 없으면 403(권한 없음)으로 실패하고 감사에 거부 한 줄을 남긴다. projectId가 없으면 조직 범위 */
   void require(CurrentAccount current, String actionId, @Nullable UUID projectId);
 
+  /** 대상이 알려진 호출은 거부 감사에도 그 ID를 남긴다. */
+  default void require(
+      CurrentAccount current, String actionId, @Nullable UUID projectId, @Nullable UUID targetId) {
+    require(current, actionId, projectId);
+  }
+
   /** 판정만 한다(감사에 남기지 않는다) */
   boolean allowed(CurrentAccount current, String actionId, @Nullable UUID projectId);
 

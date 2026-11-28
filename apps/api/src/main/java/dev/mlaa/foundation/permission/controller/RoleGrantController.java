@@ -3,6 +3,7 @@ package dev.mlaa.foundation.permission.controller;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.Changed;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantCreate;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantPage;
+import dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantReplace;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantRevoke;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.RolePage;
 import dev.mlaa.foundation.permission.service.RoleGrantService;
@@ -10,7 +11,6 @@ import dev.mlaa.global.common.CurrentAccount;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
@@ -52,7 +52,7 @@ class RoleGrantController {
       @RequestHeader("Idempotency-Key") @NotBlank String idempotencyKey,
       @AuthenticationPrincipal CurrentAccount current,
       @Valid @RequestBody GrantCreate request) {
-    return grants.grant(current, request);
+    return grants.grant(current, request, idempotencyKey);
   }
 
   /** 역할 할당 회수(계약: post_org_role_grants_grant_id_revoke) */
@@ -61,7 +61,16 @@ class RoleGrantController {
       @RequestHeader("Idempotency-Key") @NotBlank String idempotencyKey,
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("grantId") UUID grantId,
-      @RequestBody(required = false) @Nullable GrantRevoke request) {
-    return grants.revoke(current, grantId);
+      @Valid @RequestBody GrantRevoke request) {
+    return grants.revoke(current, grantId, request.approvalId(), idempotencyKey);
+  }
+
+  @PostMapping("/api/v1/org/role-grants/{grantId}/replace")
+  Changed replace(
+      @RequestHeader("Idempotency-Key") @NotBlank String idempotencyKey,
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("grantId") UUID grantId,
+      @Valid @RequestBody GrantReplace request) {
+    return grants.replace(current, grantId, request, idempotencyKey);
   }
 }

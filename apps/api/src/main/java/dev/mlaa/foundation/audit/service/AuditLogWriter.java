@@ -31,7 +31,8 @@ class AuditLogWriter implements AuditLog {
 
   @Override
   @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public void denied(UUID organizationId, UUID accountId, String actionId, String reason) {
+  public void denied(
+      UUID organizationId, UUID accountId, String actionId, @Nullable String reason) {
     scope.organization(organizationId);
     mapper.insert(Ids.next(), organizationId, accountId, actionId, null, "거부", reason);
   }

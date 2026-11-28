@@ -47,18 +47,21 @@ public interface RoleGrantMapper {
       @Param("projectId") @Nullable UUID projectId,
       @Param("grantorId") UUID grantorId,
       @Param("basisGrantId") UUID basisGrantId,
-      @Param("basisVersion") int basisVersion);
+      @Param("basisVersion") int basisVersion,
+      @Param("approvalId") @Nullable UUID approvalId,
+      @Param("replaces") @Nullable UUID replaces);
 
   List<GrantTarget> grants();
 
   /** 할당 한 줄 — 추가만 되는 표라 잠그지 않는다(회수 줄의 기본 키가 할당마다 하나를 지킨다) */
   @Nullable GrantTarget grant(@Param("grantId") UUID grantId);
 
-  void insertRevocation(
+  int insertRevocation(
       @Param("grantId") UUID grantId,
       @Param("organizationId") UUID organizationId,
       @Param("byId") UUID byId,
-      @Param("basisGrantId") UUID basisGrantId);
+      @Param("basisGrantId") UUID basisGrantId,
+      @Param("approvalId") @Nullable UUID approvalId);
 
   /** 권한이 바뀌었음을 알린다 — 조직 권한 버전을 올린다 */
   void bumpAuthzVersion(@Param("organizationId") UUID organizationId);

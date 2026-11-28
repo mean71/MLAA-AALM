@@ -11,6 +11,10 @@ import org.jspecify.annotations.Nullable;
 @Mapper
 public interface AuditLogMapper {
 
+  void unknownLoginDenied(@Param("id") UUID id);
+
+  void signupLimitReached(@Param("id") UUID id);
+
   void insert(
       @Param("id") UUID id,
       @Param("organizationId") UUID organizationId,

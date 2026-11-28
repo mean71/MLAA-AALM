@@ -90,7 +90,12 @@ public final class RecordDtos {
       @JsonProperty("field_values") Map<String, Object> fieldValues,
       @JsonProperty("record_version_at") OffsetDateTime at,
       @JsonProperty("acc_id") UUID accountId,
-      @JsonProperty("line_counts") Map<String, Integer> lineCounts) {}
+      @JsonProperty("line_counts") Map<String, Integer> lineCounts) {
+    @JsonProperty("aci_line_count")
+    public @Nullable Integer aciLineCount() {
+      return lineCounts.get("aci_lines");
+    }
+  }
 
   /**
    * 기록 목록.
@@ -100,7 +105,13 @@ public final class RecordDtos {
    * @param page 쪽 번호
    * @param size 쪽 크기
    */
-  public record RecordPage(List<RecordView> items, int total, int page, int size) {}
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record RecordPage(
+      List<RecordView> items, int total, int page, int size, @Nullable Map<String, Integer> gaps) {
+    public RecordPage(List<RecordView> items, int total, int page, int size) {
+      this(items, total, page, size, null);
+    }
+  }
 
   /**
    * 버전 목록의 한 줄.

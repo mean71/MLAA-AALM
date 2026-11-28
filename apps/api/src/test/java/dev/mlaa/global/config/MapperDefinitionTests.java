@@ -2,6 +2,7 @@ package dev.mlaa.global.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.mlaa.foundation.records.domain.RequirementQuery;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.List;
@@ -59,6 +60,66 @@ class MapperDefinitionTests {
       String condition = list.substring(list.indexOf("WHERE"), list.indexOf("order by a.at"));
       assertThat(count.substring(count.indexOf("WHERE")).strip()).isEqualTo(condition.strip());
       assertThat(list).doesNotContain("in ()");
+    }
+  }
+
+  @Test
+  void 요구_목록의_모든_정렬과_조건은_드라이버가_파싱하고_매개변수를_보존한다() throws Exception {
+    Configuration configuration = configuration();
+    String resource = "mapper/records/RecordMapper.xml";
+    try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource)) {
+      new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+    }
+    // 드라이버는 실행 시 의존성이므로 반사로 부른다. DB 연결 없이 실제 드라이버의 문자열 검사를 거친다.
+    var parser =
+        Class.forName("org.postgresql.core.Parser")
+            .getMethod(
+                "parseJdbcSql",
+                String.class,
+                boolean.class,
+                boolean.class,
+                boolean.class,
+                boolean.class,
+                boolean.class,
+                String[].class);
+    for (String field :
+        List.of(
+            "no",
+            "title",
+            "version",
+            "state",
+            "req.class",
+            "req.status",
+            "req.order",
+            "record_version_at")) {
+      for (boolean descending : List.of(false, true)) {
+        var orders = List.of(new RequirementQuery.Order(field, descending));
+        for (RequirementQuery query :
+            List.of(
+                new RequirementQuery(null, null, null, null, false, null, null, orders),
+                new RequirementQuery("비기능", "R2", "필수", "초안", false, "검증 방법 없음", "분석", orders),
+                new RequirementQuery(null, null, null, null, true, "시험 케이스 없음", "%", orders),
+                new RequirementQuery(null, null, null, "폐기", true, "받은 설계 없음", null, orders))) {
+          var params =
+              Map.of("projectId", UUID.randomUUID(), "query", query, "limit", 25, "offset", 0L);
+          for (String statement : List.of("requirements", "countRequirements")) {
+            var bound =
+                configuration
+                    .getMappedStatement(
+                        "dev.mlaa.foundation.records.mapper.RecordMapper." + statement)
+                    .getBoundSql(params);
+            List<?> parsed =
+                (List<?>)
+                    parser.invoke(
+                        null, bound.getSql(), true, true, false, false, false, new String[0]);
+            assertThat(parsed).hasSize(1);
+            int[] positions =
+                (int[])
+                    parsed.getFirst().getClass().getField("bindPositions").get(parsed.getFirst());
+            assertThat(positions).hasSize(bound.getParameterMappings().size());
+          }
+        }
+      }
     }
   }
 }

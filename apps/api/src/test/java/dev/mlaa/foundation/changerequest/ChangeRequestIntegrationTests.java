@@ -151,10 +151,12 @@ class ChangeRequestIntegrationTests {
             mvc.perform(
                     flows.write(
                         "/api/v1/org/role-grants",
-                        """
-                        {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
-                        """
-                            .formatted(account, role, project),
+                        flows.grantWithApproval(
+                            """
+                            {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
+                            """
+                                .formatted(account, role, project),
+                            owner),
                         owner))
                 .andExpect(status().isCreated()))
         .path("id")
@@ -188,7 +190,11 @@ class ChangeRequestIntegrationTests {
             .asString();
     String approvalId = approval(admin, adminDevice, "변경 요청", request, 0);
     if (change.equals("회수")) {
-      mvc.perform(flows.write("/api/v1/org/role-grants/" + grant + "/revoke", "{}", owner))
+      mvc.perform(
+              flows.write(
+                  "/api/v1/org/role-grants/" + grant + "/revoke",
+                  flows.revokeWithApproval(grant, project, owner),
+                  owner))
           .andExpect(status().isOk());
     } else if (change.equals("연결 해제")) {
       Seeds.run(
@@ -215,7 +221,9 @@ class ChangeRequestIntegrationTests {
         .andExpect(jsonPath("$.version").value(1));
     mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
         .andExpect(jsonPath("$.status").value("열림"));
-    assertThat(count("select count(*) from mlaa.approval_use")).isZero();
+    assertThat(
+            count("select count(*) from mlaa.approval_use where action_id = 'P-BASELINE-CHANGE'"))
+        .isZero();
     assertThat(count("select count(*) from mlaa.record_version where proposal_id is not null"))
         .isZero();
     assertThat(
@@ -287,7 +295,9 @@ class ChangeRequestIntegrationTests {
         .isZero();
     assertThat(count("select count(*) from mlaa.approval where id = '" + approvalId + "'"))
         .isEqualTo(1);
-    assertThat(count("select count(*) from mlaa.approval_use")).isZero();
+    assertThat(
+            count("select count(*) from mlaa.approval_use where action_id = 'P-BASELINE-CHANGE'"))
+        .isZero();
     assertThat(
             count(
                 "select count(*) from mlaa.audit_log where action_id = 'P-BASELINE-CHANGE'"
@@ -355,7 +365,9 @@ class ChangeRequestIntegrationTests {
         .andExpect(jsonPath("$.items[0].id").value(request));
     assertThat(count("select count(*) from mlaa.record_version where proposal_id is not null"))
         .isEqualTo(1);
-    assertThat(count("select count(*) from mlaa.approval_use")).isEqualTo(1);
+    assertThat(
+            count("select count(*) from mlaa.approval_use where action_id = 'P-BASELINE-CHANGE'"))
+        .isEqualTo(1);
 
     // 승인 하나는 한 번의 반영에만 쓰인다 — 닫힌 요청에도, 다른 요청에도 다시 쓰지 못한다
     apply(admin, request, approvalId).andExpect(status().isUnprocessableContent());
@@ -394,7 +406,9 @@ class ChangeRequestIntegrationTests {
         .andExpect(jsonPath("$.title").value("그 사이 고침"));
     mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
         .andExpect(jsonPath("$.status").value("열림"));
-    assertThat(count("select count(*) from mlaa.approval_use")).isZero();
+    assertThat(
+            count("select count(*) from mlaa.approval_use where action_id = 'P-BASELINE-CHANGE'"))
+        .isZero();
   }
 
   @Test

@@ -135,7 +135,7 @@
   <insert id="insert">
     insert into mlaa.role_grant
       (id, subject_id, role_id, role_ver, scope_kind, scope_prj_id, org_id, by_id, basis_kind, basis_grant_id,
-       basis_judged_ver, at, same_person, role_class, subject_kind)
+       basis_judged_ver, at, same_person, role_class, subject_kind, approval_id, replaces_id)
     values
       (#{id}, #{subjectId}, #{roleId}, #{roleVersion}, #{scopeKind}, #{projectId,jdbcType=OTHER}, #{organizationId},
        #{grantorId}, '명시 할당', #{basisGrantId},
@@ -143,7 +143,7 @@
        clock_timestamp(), exists (select 1 from mlaa.account_link giver join mlaa.account_link receiver
          on receiver.mem_id = giver.mem_id and receiver.unlinked_at is null
          where giver.acc_id = #{grantorId} and giver.unlinked_at is null and receiver.acc_id = #{subjectId}),
-       #{roleClass}, '작업')
+       #{roleClass}, '작업', #{approvalId,jdbcType=OTHER}, #{replaces,jdbcType=OTHER})
   </insert>
 
   <select id="grants" resultMap="grant">
@@ -160,10 +160,11 @@
   </select>
 
   <insert id="insertRevocation">
-    insert into mlaa.role_grant_revocation (grant_id, org_id, by_id, basis_grant_id, basis_judged_ver, at)
+    insert into mlaa.role_grant_revocation (grant_id, org_id, by_id, basis_grant_id, basis_judged_ver, at, approval_id)
     values (#{grantId}, #{organizationId}, #{byId}, #{basisGrantId},
             (select r.cur_ver from mlaa.role_grant g join mlaa.access_role r on r.id = g.role_id
-              where g.id = #{basisGrantId}), clock_timestamp())
+              where g.id = #{basisGrantId}), clock_timestamp(), #{approvalId,jdbcType=OTHER})
+    on conflict (grant_id) do nothing
   </insert>
 
   <update id="bumpAuthzVersion">

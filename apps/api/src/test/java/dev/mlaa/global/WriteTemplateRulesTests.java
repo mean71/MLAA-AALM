@@ -51,7 +51,7 @@ class WriteTemplateRulesTests {
               return null;
             })
         .when(permissions)
-        .require(current, command.actionId(), id);
+        .require(current, command.actionId(), id, id);
     doAnswer(
             invocation -> {
               stage("audit", failAt);
@@ -102,7 +102,7 @@ class WriteTemplateRulesTests {
     order.verify(manager).getTransaction(any());
     order.verify(scope).organization(id);
     order.verify(ledger).begin(command);
-    order.verify(permissions).require(current, command.actionId(), id);
+    order.verify(permissions).require(current, command.actionId(), id, id);
     order.verify(audit).allowed(id, id, command.actionId(), id);
     order.verify(ledger).complete(command, id);
     order.verify(manager).commit(status);

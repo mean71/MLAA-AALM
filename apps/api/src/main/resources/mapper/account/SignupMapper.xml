@@ -6,6 +6,17 @@
     select pg_advisory_xact_lock(hashtext('mlaa.signup'))::text
   </select>
 
+  <select id="dailyLimit" resultType="string">
+    select ctrl_value from mlaa.service_control_current where ctrl = '하루 가입 상한'
+  </select>
+
+  <select id="takeDailySlot" resultType="int">
+    insert into mlaa.rate_counter (bucket, key_hash, window_start, hits)
+    values ('가입(하루)', #{keyHash}, #{start}, 1)
+    on conflict (bucket, key_hash, window_start) do update set hits = mlaa.rate_counter.hits + 1
+    returning hits
+  </select>
+
   <update id="useInvitation">
     update mlaa.signup_invitation set used_at = #{now}
     where code = #{codeHash} and expire &gt; #{now} and revoked_at is null and used_at is null

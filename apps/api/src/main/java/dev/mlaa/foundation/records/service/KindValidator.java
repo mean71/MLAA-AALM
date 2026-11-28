@@ -45,7 +45,8 @@ final class KindValidator {
     }
     Map<String, Object> scalarInput = new LinkedHashMap<>(input);
     arrays.keySet().forEach(scalarInput::remove);
-    Map<String, Object> scalars = fields(definition.fields(), scalarInput, Set.of(), "");
+    Map<String, Object> scalars =
+        fields(definition.fields(), scalarInput, Set.of(), "/field_values/");
     Map<String, List<Map<String, Object>>> lines = new LinkedHashMap<>();
     for (KindDefinition.LineArray array : arrays.values()) {
       lines.put(array.name(), lines(array, input.get(array.name())));
@@ -60,29 +61,28 @@ final class KindValidator {
       return result;
     }
     if (!(raw instanceof List<?> list)) {
-      throw invalid(array.name() + ": 줄의 목록이어야 합니다");
+      throw invalid("/field_values/" + array.name(), "줄의 목록이어야 합니다");
     }
     Set<String> seenUnique = new HashSet<>();
     Set<Object> seenIds = new HashSet<>();
     int index = 0;
     for (Object item : list) {
-      index++;
-      String where = array.name() + "[" + index + "].";
+      String where = "/field_values/" + array.name() + "/" + index++ + "/";
       if (!(item instanceof Map<?, ?> map)) {
-        throw invalid(where + " 줄은 칸의 묶음이어야 합니다");
+        throw invalid(where.substring(0, where.length() - 1), "줄은 칸의 묶음이어야 합니다");
       }
       Map<String, Object> line = new LinkedHashMap<>();
       map.forEach((key, value) -> line.put(String.valueOf(key), value));
       Object lineId = line.get(LINE_ID);
       Object clientKey = line.get(CLIENT_KEY);
       if (lineId != null && clientKey != null) {
-        throw invalid(where + "line_id와 client_line_key를 함께 낼 수 없습니다");
+        throw invalid(where + LINE_ID, "line_id와 client_line_key를 함께 낼 수 없습니다");
       }
       if (lineId != null && (!(lineId instanceof Integer) || !seenIds.add(lineId))) {
-        throw invalid(where + "line_id는 겹치지 않는 정수여야 합니다");
+        throw invalid(where + LINE_ID, "line_id는 겹치지 않는 정수여야 합니다");
       }
       if (clientKey != null && !(clientKey instanceof String)) {
-        throw invalid(where + "client_line_key는 글이어야 합니다");
+        throw invalid(where + CLIENT_KEY, "client_line_key는 글이어야 합니다");
       }
       Map<String, Object> checked =
           fields(array.fields(), line, Set.of(LINE_ID, CLIENT_KEY), where);
@@ -96,7 +96,7 @@ final class KindValidator {
         StringBuilder key = new StringBuilder();
         array.unique().forEach(field -> key.append(checked.get(field)).append('\u0000'));
         if (!seenUnique.add(key.toString())) {
-          throw invalid(where + String.join(" · ", array.unique()) + " 값이 다른 줄과 겹칩니다");
+          throw invalid(where + pointerPart(array.unique().getFirst()), "값이 다른 줄과 겹칩니다");
         }
       }
       result.add(checked);
@@ -116,7 +116,7 @@ final class KindValidator {
       Object value = input.get(field.key());
       if (value == null || (value instanceof String text && text.isBlank())) {
         if (field.required()) {
-          throw invalid(where + field.key() + ": 꼭 있어야 하는 값입니다");
+          throw invalid(where + pointerPart(field.key()), "꼭 있어야 하는 값입니다");
         }
         continue;
       }
@@ -124,51 +124,55 @@ final class KindValidator {
     }
     for (String key : input.keySet()) {
       if (!known.contains(key)) {
-        throw invalid(where + key + ": 이 종류에 없는 칸입니다");
+        throw invalid(where + pointerPart(key), "이 종류에 없는 칸입니다");
       }
     }
     return result;
   }
 
   private static Object value(KindDefinition.Field field, Object value, String where) {
-    String at = where + field.key();
+    String at = where + pointerPart(field.key());
     List<String> codes = field.values() == null ? List.of() : field.values();
     String type = field.type();
     if (type.equals("integer")) {
       if (!(value instanceof Integer)) {
-        throw invalid(at + ": 정수여야 합니다");
+        throw invalid(at, "정수여야 합니다");
       }
       return value;
     }
     if (type.equals("id")) {
       if (!(value instanceof String id) || !UUID_FORM.matcher(id).matches()) {
-        throw invalid(at + ": 기록의 ID여야 합니다");
+        throw invalid(at, "기록의 ID여야 합니다");
       }
       return id.toLowerCase(Locale.ROOT);
     }
     if (type.equals("code")) {
       if (!(value instanceof String code) || !codes.contains(code)) {
-        throw invalid(at + ": 정해진 값 가운데 하나여야 합니다");
+        throw invalid(at, "정해진 값 가운데 하나여야 합니다");
       }
       return value;
     }
     if (type.equals("code-list")) {
       if (!(value instanceof List<?> list) || !list.stream().allMatch(codes::contains)) {
-        throw invalid(at + ": 정해진 값들만 받습니다");
+        throw invalid(at, "정해진 값들만 받습니다");
       }
       return List.copyOf(list);
     }
     if (!(value instanceof String text)) {
-      throw invalid(at + ": 글이어야 합니다");
+      throw invalid(at, "글이어야 합니다");
     }
     Integer max = field.max();
     if (max != null && text.length() > max) {
-      throw invalid(at + ": 너무 깁니다(최대 " + max + "자)");
+      throw invalid(at, "너무 깁니다(최대 " + max + "자)");
     }
     return text;
   }
 
-  private static MlaaException invalid(String detail) {
-    return new MlaaException(ErrorCode.SCHEMA_VIOLATION, detail);
+  private static String pointerPart(String key) {
+    return key.replace("~", "~0").replace("/", "~1");
+  }
+
+  private static MlaaException invalid(String field, String detail) {
+    return MlaaException.field(ErrorCode.SCHEMA_VIOLATION, field, detail);
   }
 }

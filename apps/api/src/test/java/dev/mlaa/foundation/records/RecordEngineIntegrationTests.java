@@ -113,6 +113,141 @@ class RecordEngineIntegrationTests {
   }
 
   @Test
+  void 요구_조건과_줄_포함을_쪽_나누기_전에_적용한다() throws Exception {
+    created();
+    mvc.perform(
+            flows.write(
+                records(),
+                body("보류 품질 요구", newLine("k", "분석한다", "1"))
+                    .replace("기능\"", "비기능\"")
+                    .replace("후보", "보류")
+                    .replace("R1", "R2"),
+                admin))
+        .andExpect(status().isCreated());
+    mvc.perform(flows.write(records(), body("폐기 요구", "").replace("후보", "폐기"), admin))
+        .andExpect(status().isCreated());
+    String url = "/api/v1/projects/" + project + "/requirements";
+    mvc.perform(
+            get(url)
+                .cookie(admin)
+                .param("class", "비기능")
+                .param("release", "R2")
+                .param("moscow", "필수")
+                .param("state", "초안")
+                .param("q", "분석")
+                .param("include", "lines")
+                .param("sort", "-title,no")
+                .param("size", "25"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].title").value("보류 품질 요구"))
+        .andExpect(jsonPath("$.items[0].field_values.aci_lines.length()").value(1));
+    mvc.perform(get(url).cookie(admin)).andExpect(jsonPath("$.total").value(2));
+    mvc.perform(get(url).cookie(admin).param("include_discarded", "true"))
+        .andExpect(jsonPath("$.total").value(3));
+    mvc.perform(get(url).cookie(admin).param("state", "폐기"))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].state").value("폐기"));
+    mvc.perform(get(url).cookie(admin).param("page", "2").param("size", "25"))
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.items.length()").value(0));
+    mvc.perform(get(url).cookie(flows.workSession(owner, "hidden@example.test", Seeds.MEMBER_ROLE)))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/not_visible"))
+        .andExpect(jsonPath("$.code").doesNotExist());
+    for (String bad : new String[] {"unknown", "title desc;select"}) {
+      mvc.perform(get(url).cookie(admin).param("sort", bad))
+          .andExpect(status().isUnprocessableContent())
+          .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/schema_violation"))
+          .andExpect(jsonPath("$.code").doesNotExist());
+    }
+    mvc.perform(get(url).cookie(admin).param("q", "%")).andExpect(jsonPath("$.total").value(0));
+  }
+
+  @Test
+  void 버전_충돌과_보기_거부는_대상을_남기고_업무_변경은_하지_않는다() throws Exception {
+    String id = created().path("id").asString();
+    mvc.perform(flows.put("/api/v1/records/" + id, update(2, "낡은 본 판", ""), admin))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/version_conflict"))
+        .andExpect(jsonPath("$.code").doesNotExist());
+    Cookie hidden = flows.workSession(owner, "audit-hidden@example.test", Seeds.MEMBER_ROLE);
+    mvc.perform(get("/api/v1/records/" + id).cookie(hidden)).andExpect(status().isNotFound());
+    assertThat(count("select count(*) from mlaa.record_version where rec_id = '" + id + "'"))
+        .isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where target_id = '"
+                    + id
+                    + "' and decision = '거부' and reason = '버전 불일치'"))
+        .isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where target_id = '"
+                    + id
+                    + "' and decision = '거부' and reason = '볼_권한_없음'"))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void 칸별_오류는_원천_키와_배열_위치를_가리킨다() throws Exception {
+    mvc.perform(flows.write(records(), body("잘못된 분류", "").replace("기능", "분류 아님"), admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/schema_violation"))
+        .andExpect(jsonPath("$.code").doesNotExist())
+        .andExpect(jsonPath("$.errors[0].field").value("/field_values/req.class"));
+    mvc.perform(
+            flows.write(
+                records(), body("잘못된 줄", newLine("k", "기준", "1").replace("필수", "등급 아님")), admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/field_values/aci_lines/0/aci.moscow"));
+  }
+
+  @Test
+  void 번호를_사람_순서로_정렬하고_공백_조건을_센다() throws Exception {
+    String ten =
+        flows
+            .body(
+                mvc.perform(flows.write(records(), body("가", newLine("k", "줄", "1")), admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String two =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            records(),
+                            body("나", newLine("k", "줄", "1").replace("[\"시험\"]", "[]")),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    Seeds.run(
+        postgres,
+        "update mlaa.record set no = 'REQ-10' where id = '"
+            + ten
+            + "';"
+            + "update mlaa.record set no = 'REQ-2' where id = '"
+            + two
+            + "'");
+    String url = "/api/v1/projects/" + project + "/requirements";
+    mvc.perform(get(url).cookie(admin).param("sort", "no"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].no").value("REQ-2"))
+        .andExpect(jsonPath("$.items[1].no").value("REQ-10"))
+        .andExpect(jsonPath("$.gaps['검증 방법 없음']").value(1));
+    mvc.perform(get(url).cookie(admin).param("sort", "-no"))
+        .andExpect(jsonPath("$.items[0].no").value("REQ-10"));
+    mvc.perform(get(url).cookie(admin).param("only", "검증 방법 없음"))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(two));
+    mvc.perform(get(url).cookie(admin).param("area_id", area))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"));
+  }
+
+  @Test
   void 요구를_만들면_번호와_첫_버전과_줄_ID가_생긴다() throws Exception {
     JsonNode saved = created();
     String id = saved.path("id").asString();
@@ -135,7 +270,11 @@ class RecordEngineIntegrationTests {
         .andExpect(jsonPath("$.field_values.aci_lines[0]['aci.line_no']").value("4-1"))
         .andExpect(jsonPath("$.field_values.aci_lines[0].verify_methods[0]").value("시험"));
     mvc.perform(get("/api/v1/projects/" + project + "/requirements").cookie(admin))
+        .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].aci_line_count").value(2))
+        .andExpect(jsonPath("$.gaps['검증 방법 없음']").value(0))
+        .andExpect(jsonPath("$.gaps['시험 케이스 없음']").value(1))
         .andExpect(jsonPath("$.items[0].line_counts.aci_lines").value(2))
         .andExpect(jsonPath("$.items[0].field_values.aci_lines").doesNotExist());
     // 값 묶음에는 줄이 들어가지 않는다(줄은 줄 표에), 쓰기마다 감사 한 줄

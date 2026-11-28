@@ -17,6 +17,7 @@ import dev.mlaa.global.common.MlaaException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
@@ -111,6 +112,7 @@ public class SignupService {
     if (ownerRole == null) {
       throw new MlaaException(ErrorCode.TEMPORARILY_UNAVAILABLE, "제품 기본 역할이 준비되지 않았습니다");
     }
+    reserveDailySlot();
     groups.createForSignup(
         organizationId, request.organizationName().strip(), accountId, addressHash);
     mapper.insertOwnerAccount(accountId, organizationId);
@@ -138,6 +140,30 @@ public class SignupService {
     audit.allowed(organizationId, accountId, ACTION, organizationId);
     return new SignupResponse(
         organizationId, accountId, memberId, registrationCode, registrationExpires, recoveryCode);
+  }
+
+  private void reserveDailySlot() {
+    String value = mapper.dailyLimit();
+    int limit;
+    try {
+      limit = Integer.parseInt(value == null ? "" : value);
+    } catch (NumberFormatException e) {
+      throw new MlaaException(ErrorCode.TEMPORARILY_UNAVAILABLE, "가입 상한이 준비되지 않았습니다");
+    }
+    if (limit < 0) {
+      throw new MlaaException(ErrorCode.TEMPORARILY_UNAVAILABLE, "가입 상한이 준비되지 않았습니다");
+    }
+    OffsetDateTime start =
+        clock
+            .instant()
+            .atZone(ZoneId.of("Asia/Seoul"))
+            .toLocalDate()
+            .atStartOfDay(ZoneId.of("Asia/Seoul"))
+            .toOffsetDateTime();
+    if (mapper.takeDailySlot(hasher.plain("signup-daily"), start) > limit) {
+      audit.signupLimitReached();
+      throw new MlaaException(ErrorCode.RATE_LIMITED, "오늘 가입 상한에 닿았습니다");
+    }
   }
 
   /** 필수 동의가 다 있는지 보고 이용약관의 지금 버전을 돌려준다 */

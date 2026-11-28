@@ -87,7 +87,7 @@ class ChangeRequestRulesTests {
     order.verify(records).lock(approved);
     order.verify(records).find(approved, null);
     order.verify(records).find(draft, null);
-    order.verify(audit).denied(id, id, "P-BASELINE-CHANGE", null);
+    order.verify(audit).denied(id, id, "P-BASELINE-CHANGE", id, null);
     verify(records, never()).writeFromChangeRequest(any(), any(), anyInt(), any(), anyMap(), any());
     verify(mapper, never()).markApplied(any(), any(), any());
     verify(mapper, never()).insertApprovalUse(any(), any(), any(), any());

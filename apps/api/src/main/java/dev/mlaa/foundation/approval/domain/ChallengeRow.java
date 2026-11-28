@@ -16,10 +16,11 @@ import org.jspecify.annotations.Nullable;
  * @param targetKind 대상 종류
  */
 public record ChallengeRow(
-    UUID targetId,
+    @Nullable UUID targetId,
     int targetVersion,
     @Nullable OffsetDateTime usedAt,
     OffsetDateTime issuedAt,
     UUID requesterId,
     UUID projectId,
-    String targetKind) {}
+    String targetKind,
+    @Nullable String digest) {}

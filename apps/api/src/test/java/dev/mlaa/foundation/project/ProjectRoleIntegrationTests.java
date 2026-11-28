@@ -78,6 +78,133 @@ class ProjectRoleIntegrationTests {
   }
 
   @Test
+  void 동시에_온_두_요청은_같은_승인을_한_번만_소비한다() throws Exception {
+    String project = createProject(admin, "동시 승인");
+    String approved = flows.grantWithApproval(grantBody(me(member), project), admin);
+    String approvalId =
+        tools.jackson.databind.json.JsonMapper.builder()
+            .build()
+            .readTree(approved)
+            .path("approval_id")
+            .asString();
+    var start = new java.util.concurrent.CountDownLatch(1);
+    var ready = new java.util.concurrent.CountDownLatch(2);
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      java.util.concurrent.Callable<org.springframework.mock.web.MockHttpServletResponse> send =
+          () -> {
+            ready.countDown();
+            start.await();
+            return mvc.perform(flows.write("/api/v1/org/role-grants", approved, admin))
+                .andReturn()
+                .getResponse();
+          };
+      var a = pool.submit(send);
+      var b = pool.submit(send);
+      try {
+        assertThat(ready.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+      } finally {
+        start.countDown();
+      }
+      var replies =
+          java.util.List.of(
+              a.get(20, java.util.concurrent.TimeUnit.SECONDS),
+              b.get(20, java.util.concurrent.TimeUnit.SECONDS));
+      assertThat(
+              replies.stream()
+                  .map(org.springframework.mock.web.MockHttpServletResponse::getStatus)
+                  .toList())
+          .containsExactlyInAnyOrder(201, 422);
+      for (var reply : replies) {
+        if (reply.getStatus() == 422) {
+          var problem =
+              tools.jackson.databind.json.JsonMapper.builder()
+                  .build()
+                  .readTree(reply.getContentAsString());
+          assertThat(problem.path("type").asString())
+              .isEqualTo("https://mlaa.dev/problems/value_check_failed");
+          assertThat(problem.has("code")).isFalse();
+        }
+      }
+    }
+    assertThat(count("select count(*) from mlaa.approval_use where apr_id = '" + approvalId + "'"))
+        .isEqualTo(1);
+    assertThat(
+            count("select count(*) from mlaa.role_grant where approval_id = '" + approvalId + "'"))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void 역할_쓰기의_승인은_같은_입력과_계정에_한_번만_쓰인다() throws Exception {
+    String project = createProject(admin, "승인 검사");
+    String body = grantBody(me(member), project);
+    mvc.perform(flows.write("/api/v1/org/role-grants", body, admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"))
+        .andExpect(jsonPath("$.code").doesNotExist());
+    String approved = flows.grantWithApproval(body, admin);
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants",
+                approved.replace(project, createProject(admin, "다른 범위")),
+                admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(flows.write("/api/v1/org/role-grants", approved, owner))
+        .andExpect(status().isUnprocessableContent());
+    String id =
+        flows
+            .body(
+                mvc.perform(flows.write("/api/v1/org/role-grants", approved, admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    mvc.perform(flows.write("/api/v1/org/role-grants", approved, admin))
+        .andExpect(status().isUnprocessableContent());
+    java.util.Map<String, Object> replacement =
+        java.util.Map.of(
+            "subject_id",
+            me(member),
+            "role_id",
+            Seeds.PROJECT_MEMBER_ROLE.toString(),
+            "role_ver",
+            1,
+            "scope_kind",
+            "프로젝트",
+            "scope_prj_id",
+            project);
+    String replaceApproval = flows.managementApproval(admin, "역할 할당", id, project, replacement);
+    String replaceBody =
+        "{\"role_id\":\"%s\",\"role_ver\":1,\"scope_kind\":\"프로젝트\",\"scope_prj_id\":\"%s\",\"approval_id\":\"%s\"}"
+            .formatted(Seeds.PROJECT_MEMBER_ROLE, project, replaceApproval);
+    String replaced =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/org/role-grants/" + id + "/replace", replaceBody, admin))
+                    .andExpect(status().isOk()))
+            .path("id")
+            .asString();
+    assertThat(
+            count(
+                "select count(*) from mlaa.role_grant where id = '"
+                    + replaced
+                    + "' and replaces_id = '"
+                    + id
+                    + "'"))
+        .isEqualTo(1);
+    String revoke = flows.revokeWithApproval(replaced, project, admin);
+    mvc.perform(flows.write("/api/v1/org/role-grants/" + replaced + "/revoke", "{}", admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(flows.write("/api/v1/org/role-grants/" + replaced + "/revoke", revoke, admin))
+        .andExpect(status().isOk());
+    assertThat(count("select count(*) from mlaa.approval_use where action_id = 'P-GRANT'"))
+        .isEqualTo(3);
+    assertThat(
+            count("select count(*) from mlaa.role_grant_revocation where grant_id = '" + id + "'"))
+        .isEqualTo(1);
+  }
+
+  @Test
   void 프로젝트는_만든_사람과_역할을_받은_사람만_보고_회수하면_다음_요청부터_안_보인다() throws Exception {
     String project = createProject(admin, "첫 프로젝트");
 
@@ -105,6 +232,11 @@ class ProjectRoleIntegrationTests {
     mvc.perform(get("/api/v1/projects").cookie(member)).andExpect(jsonPath("$.total").value(0));
     mvc.perform(get("/api/v1/projects/" + project + "/members").cookie(member))
         .andExpect(status().isNotFound());
+    mvc.perform(get("/api/v1/me/permissions").param("project_id", project).cookie(member))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/not_visible"))
+        .andExpect(jsonPath("$.code").doesNotExist())
+        .andExpect(jsonPath("$.record_kind_actions").doesNotExist());
 
     JsonNode before =
         flows.body(
@@ -115,7 +247,9 @@ class ProjectRoleIntegrationTests {
             .body(
                 mvc.perform(
                         flows.write(
-                            "/api/v1/org/role-grants", grantBody(me(member), project), admin))
+                            "/api/v1/org/role-grants",
+                            flows.grantWithApproval(grantBody(me(member), project), admin),
+                            admin))
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
@@ -134,12 +268,20 @@ class ProjectRoleIntegrationTests {
 
     mvc.perform(get("/api/v1/org/role-grants").cookie(admin))
         .andExpect(responseSchema("/api/v1/org/role-grants"));
-    mvc.perform(flows.write("/api/v1/org/role-grants/" + grant + "/revoke", "{}", admin))
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + grant + "/revoke",
+                flows.revokeWithApproval(grant, project, admin),
+                admin))
         .andExpect(status().isOk());
     mvc.perform(get("/api/v1/projects").cookie(member)).andExpect(jsonPath("$.total").value(0));
-    // 회수는 할당마다 하나 — 다시 내도 같은 답이고 줄은 하나다
-    mvc.perform(flows.write("/api/v1/org/role-grants/" + grant + "/revoke", "{}", admin))
-        .andExpect(status().isOk());
+    // 다른 요청의 중복 회수는 거부하고 회수 줄은 하나다
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + grant + "/revoke",
+                flows.revokeWithApproval(grant, project, admin),
+                admin))
+        .andExpect(status().isUnprocessableContent());
     assertThat(count("select count(*) from mlaa.role_grant_revocation")).isEqualTo(1);
     mvc.perform(get("/api/v1/org/role-grants").cookie(admin))
         .andExpect(responseSchema("/api/v1/org/role-grants"))

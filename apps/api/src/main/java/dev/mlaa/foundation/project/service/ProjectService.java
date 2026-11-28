@@ -46,6 +46,10 @@ public class ProjectService {
 
   @Transactional
   public Created create(CurrentAccount current, ProjectCreate request) {
+    return AuditLog.attempt(audit, current, "P-PROJECT", null, () -> createWork(current, request));
+  }
+
+  private Created createWork(CurrentAccount current, ProjectCreate request) {
     scope.organization(current.organizationId());
     permissions.require(current, "P-PROJECT", null);
     if (!current.kind().equals("작업")) {
@@ -96,6 +100,11 @@ public class ProjectService {
 
   @Transactional(readOnly = true)
   public MemberPage members(CurrentAccount current, UUID projectId) {
+    return AuditLog.attempt(
+        audit, current, "P-VIEW-CONTENT", projectId, () -> membersWork(current, projectId));
+  }
+
+  private MemberPage membersWork(CurrentAccount current, UUID projectId) {
     scope.organization(current.organizationId());
     if (!permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);

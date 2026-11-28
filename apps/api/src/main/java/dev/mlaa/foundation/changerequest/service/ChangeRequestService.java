@@ -77,6 +77,11 @@ public class ChangeRequestService {
 
   @Transactional
   public Changed create(CurrentAccount current, UUID projectId, Create request) {
+    return AuditLog.attempt(
+        audit, current, PROPOSE, projectId, () -> createWork(current, projectId, request));
+  }
+
+  private Changed createWork(CurrentAccount current, UUID projectId, Create request) {
     scope.organization(current.organizationId());
     if (!permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
@@ -123,6 +128,12 @@ public class ChangeRequestService {
 
   @Transactional
   public Changed applyRequest(CurrentAccount current, UUID id, UUID approvalId, String requestKey) {
+    return AuditLog.attempt(
+        audit, current, APPLY, id, () -> applyRequestWork(current, id, approvalId, requestKey));
+  }
+
+  private Changed applyRequestWork(
+      CurrentAccount current, UUID id, UUID approvalId, String requestKey) {
     scope.organization(current.organizationId());
     ChangeRequestRow row = visible(current, mapper.forUpdate(id));
     workAccount(current);
@@ -169,7 +180,6 @@ public class ChangeRequestService {
     }
     if (hasApproved && hasDraft) {
       // 감사 까닭의 기존 허용 값에는 혼합 반영 제한이 없어 비워 둔다.
-      audit.denied(current.organizationId(), current.accountId(), APPLY, null);
       throw new MlaaException(
           ErrorCode.VALUE_CHECK_FAILED, "승인본이 있는 대상과 초안 대상이 섞인 변경 요청은 지금 반영할 수 없습니다");
     }
@@ -193,6 +203,10 @@ public class ChangeRequestService {
 
   @Transactional
   public Changed reject(CurrentAccount current, UUID id, @Nullable String reason) {
+    return AuditLog.attempt(audit, current, REJECT, id, () -> rejectWork(current, id, reason));
+  }
+
+  private Changed rejectWork(CurrentAccount current, UUID id, @Nullable String reason) {
     scope.organization(current.organizationId());
     ChangeRequestRow row = visible(current, mapper.forUpdate(id));
     workAccount(current);
@@ -207,12 +221,21 @@ public class ChangeRequestService {
 
   @Transactional(readOnly = true)
   public View get(CurrentAccount current, UUID id) {
+    return AuditLog.attempt(audit, current, "P-VIEW-CONTENT", id, () -> getWork(current, id));
+  }
+
+  private View getWork(CurrentAccount current, UUID id) {
     scope.organization(current.organizationId());
     return view(visible(current, mapper.find(id)));
   }
 
   @Transactional(readOnly = true)
   public Page list(CurrentAccount current, UUID projectId) {
+    return AuditLog.attempt(
+        audit, current, "P-VIEW-CONTENT", projectId, () -> listWork(current, projectId));
+  }
+
+  private Page listWork(CurrentAccount current, UUID projectId) {
     scope.organization(current.organizationId());
     if (!permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);

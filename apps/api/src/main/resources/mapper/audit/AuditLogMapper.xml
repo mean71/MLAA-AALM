@@ -2,6 +2,16 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="dev.mlaa.foundation.audit.mapper.AuditLogMapper">
 
+  <insert id="unknownLoginDenied">
+    insert into mlaa.outside_event (id, kind, action_id, at)
+    values (#{id}, '로그인 실패(계정 모름)', 'P-PREAUTH-LOGIN', clock_timestamp())
+  </insert>
+
+  <insert id="signupLimitReached">
+    insert into mlaa.outside_event (id, kind, action_id, at)
+    values (#{id}, '가입 상한 닿음', 'P-PREAUTH-SIGNUP', clock_timestamp())
+  </insert>
+
   <insert id="insert">
     insert into mlaa.audit_log (id, org_id, acc_id, action_id, target_id, origin, at, decision, reason, src_ver)
     values (#{id}, #{organizationId}, #{accountId}, #{actionId}, #{targetId}, '웹', clock_timestamp(), #{decision},
@@ -31,6 +41,13 @@
     select project_id from mlaa.record where id = #{targetId}
     union all
     select id from mlaa.project where id = #{targetId}
+    union all
+    select project_id from mlaa.change_request where id = #{targetId}
+    union all
+    select scope_prj_id from mlaa.role_grant where id = #{targetId} and scope_kind = '프로젝트'
+    union all
+    select r.project_id from mlaa.trace_link l join mlaa.record r on r.id = l.from_id
+      where l.id = #{targetId}
     limit 1
   </select>
 
@@ -43,9 +60,19 @@
       <if test="targetId != null">a.target_id = #{targetId}</if>
       <if test="targetKind != null">and coalesce(a.target_kind, r.kind) = #{targetKind}</if>
       and (
-        (r.id is null and p.id is null and a.target_kind is null)
+        <!-- 대상 없는 사건과 이 조직의 관리 대상을 구별한다. 미해석 ID를 조직 사건으로 승격하지 않는다. -->
+        (a.target_kind is null and (
+          a.target_id is null
+          or exists (select 1 from mlaa.organization o where o.id = a.target_id and o.id = a.org_id)
+          or exists (select 1 from mlaa.account x where x.id = a.target_id and x.org_id = a.org_id)
+          or exists (select 1 from mlaa.member m where m.id = a.target_id and m.org_id = a.org_id)
+          or exists (select 1 from mlaa.account_link k where k.id = a.target_id and k.org_id = a.org_id)
+          or exists (select 1 from mlaa.authenticator h where h.id = a.target_id and h.org_id = a.org_id)
+          or exists (select 1 from mlaa.login_session s where s.id = a.target_id and s.org_id = a.org_id)
+        ))
+        or (g.id is not null and g.scope_kind = '조직')
         <if test="!projects.isEmpty()">
-          or coalesce(r.project_id, p.id) in
+          or coalesce(r.project_id, p.id, c.project_id, g.scope_prj_id, lr.project_id) in
           <foreach collection="projects" item="project" open="(" separator="," close=")">
             #{project}
           </foreach>
@@ -66,6 +93,10 @@
     from mlaa.audit_log a
     left join mlaa.record r on r.id = a.target_id
     left join mlaa.project p on p.id = a.target_id
+    left join mlaa.change_request c on c.id = a.target_id
+    left join mlaa.role_grant g on g.id = a.target_id
+    left join mlaa.trace_link l on l.id = a.target_id
+    left join mlaa.record lr on lr.id = l.from_id
     <include refid="visibleAudits"/>
     order by a.at desc, a.id desc
     limit #{limit} offset #{offset}
@@ -75,6 +106,10 @@
     select count(*)::int from mlaa.audit_log a
     left join mlaa.record r on r.id = a.target_id
     left join mlaa.project p on p.id = a.target_id
+    left join mlaa.change_request c on c.id = a.target_id
+    left join mlaa.role_grant g on g.id = a.target_id
+    left join mlaa.trace_link l on l.id = a.target_id
+    left join mlaa.record lr on lr.id = l.from_id
     <include refid="visibleAudits"/>
   </select>
 

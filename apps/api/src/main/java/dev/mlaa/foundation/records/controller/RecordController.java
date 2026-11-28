@@ -74,9 +74,33 @@ class RecordController {
   RecordPage requirements(
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("projectId") UUID projectId,
+      @RequestParam(name = "class", required = false) @Nullable String classification,
+      @RequestParam(name = "area_id", required = false) @Nullable String areaId,
+      @RequestParam(name = "release", required = false) @Nullable String release,
+      @RequestParam(name = "moscow", required = false) @Nullable String moscow,
+      @RequestParam(name = "state", required = false) @Nullable String state,
+      @RequestParam(name = "include_discarded", defaultValue = "false") boolean includeDiscarded,
+      @RequestParam(name = "only", required = false) @Nullable String only,
+      @RequestParam(name = "include", required = false) @Nullable String include,
+      @RequestParam(name = "q", required = false) @Nullable String search,
+      @RequestParam(name = "sort", required = false) @Nullable String sort,
       @RequestParam(name = "page", defaultValue = "1") int page,
       @RequestParam(name = "size", defaultValue = "50") int size) {
-    return records.list(current, projectId, "요구", false, page, size);
+    return records.requirements(
+        current,
+        projectId,
+        classification,
+        areaId,
+        release,
+        moscow,
+        state,
+        includeDiscarded,
+        only,
+        include,
+        search,
+        sort,
+        page,
+        size);
   }
 
   /** 기록 상세(계약: get_records_record_id) */

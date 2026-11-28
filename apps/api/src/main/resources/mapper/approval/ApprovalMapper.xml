@@ -24,6 +24,7 @@
       <arg column="requester_id" javaType="java.util.UUID"/>
       <arg column="scope" javaType="java.util.UUID"/>
       <arg column="target_kind" javaType="string"/>
+      <arg column="digest" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -57,13 +58,13 @@
   </select>
 
   <insert id="insertChallenge">
-    insert into mlaa.approval_challenge (id, org_id, target_kind, target_id, target_ver, issued_at, requester_id, scope)
-    values (#{challenge}, #{organizationId}, #{targetKind}, #{targetId}, #{targetVersion}, clock_timestamp(),
-            #{requesterId}, #{projectId})
+    insert into mlaa.approval_challenge (id, org_id, target_kind, target_id, target_ver, issued_at, requester_id, scope, digest)
+    values (#{challenge}, #{organizationId}, #{targetKind}, #{targetId,jdbcType=OTHER}, #{targetVersion}, clock_timestamp(),
+            #{requesterId}, #{projectId}, #{digest,jdbcType=BINARY})
   </insert>
 
   <select id="challengeForUpdate" resultMap="challenge">
-    select target_id, target_ver, used_at, issued_at, requester_id, scope, target_kind
+    select target_id, target_ver, used_at, issued_at, requester_id, scope, target_kind, encode(digest, 'hex') as digest
     from mlaa.approval_challenge where id = #{challenge} for update
   </select>
 
@@ -106,4 +107,21 @@
     order by a.at desc
   </select>
 
+
+  <select id="consumable" resultType="dev.mlaa.foundation.approval.domain.ConsumableApproval">
+    select c.target_kind as targetKind, c.target_id as targetId, c.target_ver as targetVersion,
+           c.requester_id as requesterId, l.acc_id as accountId, a.link_id as linkId, c.scope,
+           a.action_id as actionId, encode(c.digest, 'hex') as digest, a.at,
+           exists (select 1 from mlaa.approval_use u where u.apr_id = a.id) as used,
+           (l.unlinked_at is null) as activeLink
+    from mlaa.approval a
+    join mlaa.approval_challenge c on c.org_id = a.org_id and c.id = a.challenge
+    join mlaa.account_link l on l.org_id = a.org_id and l.id = a.link_id
+    where a.id = #{id}
+  </select>
+  <insert id="consume">
+    insert into mlaa.approval_use (apr_id, org_id, action_id, rq, target, target_ver, at)
+    values (#{id}, #{orgId}, #{action}, #{requestKey}, #{targetId,jdbcType=OTHER}, #{version}, clock_timestamp())
+    on conflict (apr_id) do nothing
+  </insert>
 </mapper>

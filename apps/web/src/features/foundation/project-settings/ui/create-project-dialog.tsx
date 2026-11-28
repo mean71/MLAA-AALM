@@ -1,21 +1,17 @@
+import { createProject } from '../api/projects';
+import { validProjectName } from '../model/project';
+export { validProjectName } from '../model/project';
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { postProjects } from '../../../../shared/api/generated/sdk.gen';
-import { zPostProjectsBody } from '../../../../shared/api/generated/zod.gen';
+
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
-import { writeHeaders } from '../../../../shared/api/write-headers';
+
 import { t } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
 import { Dialog } from '../../../../shared/ui/base/dialog';
 import { TextField } from '../../../../shared/ui/base/field';
 import { Icon } from '../../../../shared/ui/icon/icon';
-
-/** 프로젝트 이름 — 앞뒤 빈칸은 떼고 본다. 비우지 않고 계약의 길이 한도 안 */
-export function validProjectName(value: string): boolean {
-  const name = value.trim();
-  return name.length > 0 && zPostProjectsBody.shape.name.safeParse(name).success;
-}
 
 /**
  * 프로젝트 만들기 — 이름만 적어 만든다. 팀이나 권한 역할을 먼저 만들지 않아도 된다.
@@ -38,15 +34,7 @@ export function CreateProjectDialog({
     setFailure(null);
     requestKey.current ??= crypto.randomUUID();
     try {
-      const { data } = await postProjects({
-        headers: writeHeaders(requestKey.current),
-        body: { name: name.trim() },
-        throwOnError: true,
-      });
-      if (!data.id) {
-        throw new Error('만든 프로젝트의 ID가 응답에 없다');
-      }
-      onCreated(data.id);
+      onCreated(await createProject(name, requestKey.current));
     } catch (error) {
       if (error instanceof HttpError && error.status !== 0) {
         requestKey.current = null;

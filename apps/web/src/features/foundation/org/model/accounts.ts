@@ -1,14 +1,8 @@
-import {
-  postOrgAccounts,
-  postOrgAccountsAccountIdLink,
-  postOrgMembers,
-} from '../../../../shared/api/generated/sdk.gen';
 import type {
   GetOrgAccountsResponse,
   GetOrgRolesResponse,
 } from '../../../../shared/api/generated/types.gen';
 import { zPostOrgMembersBody } from '../../../../shared/api/generated/zod.gen';
-import { writeHeaders } from '../../../../shared/api/write-headers';
 
 /** 계정 표의 한 줄 */
 export type AccountRow = GetOrgAccountsResponse['items'][number];
@@ -100,38 +94,4 @@ export interface IssueInput {
   role: RoleOption;
   /** 프로젝트 범위의 역할일 때 고른 프로젝트 */
   projectId: string | null;
-}
-
-/**
- * 사용자 발급 — 구성원 등록 → 계정 발급(역할을 붙여) → 계정에 구성원 연결(활성화 링크를 메일로).
- * 세 요청은 차례로 간다. 요청 번호를 넘겨받아, 중간에 끊겨 다시 누르면 이미 된 단계는 같은 결과를 받는다.
- */
-export async function issueAccount(input: IssueInput, requestKey: string): Promise<void> {
-  const member = await postOrgMembers({
-    headers: writeHeaders(`${requestKey}-member`),
-    body: {
-      name: input.name.trim(),
-      email: input.email.trim(),
-      ...(input.phone.trim() ? { phone: input.phone.trim() } : {}),
-    },
-    throwOnError: true,
-  });
-  const account = await postOrgAccounts({
-    headers: writeHeaders(`${requestKey}-account`),
-    body: {
-      role_grants: [
-        {
-          role_id: input.role.id,
-          ...grantScope(input.role, input.projectId),
-        },
-      ],
-    },
-    throwOnError: true,
-  });
-  await postOrgAccountsAccountIdLink({
-    headers: writeHeaders(`${requestKey}-link`),
-    path: { account_id: account.data.id },
-    body: { member_id: member.data.id, confirmed_out_of_band: true, send_link_mail: true },
-    throwOnError: true,
-  });
 }

@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQ } from '../../../shared/api/queries.generated';
+
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { getProjectsProjectIdChangeRequestsOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
+
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -20,18 +21,14 @@ export function formatWhen(value: string | undefined): string {
 export function ChangeRequestsPage({ projectId }: { projectId: string }) {
   const [all, setAll] = useState(false);
   const [page, setPage] = useState(1);
-  const allList = useQuery(
-    getProjectsProjectIdChangeRequestsOptions({
-      path: { project_id: projectId },
-      query: { page: all ? page : 1, size: 50 },
-    }),
-  );
-  const openList = useQuery(
-    getProjectsProjectIdChangeRequestsOptions({
-      path: { project_id: projectId },
-      query: { status: '열림', page: all ? 1 : page, size: 50 },
-    }),
-  );
+  const allList = useQ('Q-0023-07', {
+    path: { project_id: projectId },
+    query: { page: all ? page : 1, size: 50 },
+  });
+  const openList = useQ('Q-0023-07', {
+    path: { project_id: projectId },
+    query: { status: '열림', page: all ? 1 : page, size: 50 },
+  });
   const list = all ? allList : openList;
 
   if (list.isError && !list.data) {

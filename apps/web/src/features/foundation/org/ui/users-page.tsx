@@ -1,10 +1,9 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAccountRefresh } from '../api/refresh';
+import { useQ } from '../../../../shared/api/queries.generated';
+
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import {
-  getOrgAccountsOptions,
-  getOrgAccountsQueryKey,
-} from '../../../../shared/api/generated/@tanstack/react-query.gen';
+
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
 import { t } from '../../../../shared/i18n/t';
@@ -75,8 +74,8 @@ export function UsersPage() {
   const [page, setPage] = useState(1);
   const [issued, setIssued] = useState(false);
   const [search, setSearch] = useSearchParams();
-  const queryClient = useQueryClient();
-  const accounts = useQuery(getOrgAccountsOptions({ query: { page, size: PAGE_SIZE } }));
+  const refresh = useAccountRefresh();
+  const accounts = useQ('Q-0019-03', { query: { page, size: PAGE_SIZE } });
 
   const setDialog = (open: boolean) => {
     const next = new URLSearchParams(search);
@@ -144,7 +143,7 @@ export function UsersPage() {
           onIssued={() => {
             setIssued(true);
             setDialog(false);
-            void queryClient.invalidateQueries({ queryKey: getOrgAccountsQueryKey() });
+            void refresh();
           }}
         />
       ) : null}

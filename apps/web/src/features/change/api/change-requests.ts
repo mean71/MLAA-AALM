@@ -1,0 +1,71 @@
+import {
+  postChangeRequestsChangeRequestIdApply,
+  postChangeRequestsChangeRequestIdReject,
+  postProjectsProjectIdChangeRequests,
+} from '../../../shared/api/generated/sdk.gen';
+
+import { writeHeaders } from '../../../shared/api/write-headers';
+
+import { approveWithPasskey } from '../../foundation/auth';
+import type { ChangeTarget } from '../model/change-requests';
+
+/** 변경 요청 올리기 — 승인된 기록은 직접 고치지 않고 바꾸려는 칸을 요청으로 올린다 */
+export async function proposeChange(
+  projectId: string,
+  target: ChangeTarget,
+  reason: string,
+  requestKey: string,
+): Promise<string> {
+  const { data } = await postProjectsProjectIdChangeRequests({
+    headers: writeHeaders(requestKey),
+    path: { project_id: projectId },
+    body: {
+      targets: [
+        { ...target, changes: target.changes.map(({ path, new_value }) => ({ path, new_value })) },
+      ],
+      ...(reason.trim() ? { reason: reason.trim() } : {}),
+    },
+    throwOnError: true,
+  });
+  const id = data.id;
+  if (!id) {
+    throw new Error('올린 변경 요청의 ID가 응답에 없다');
+  }
+  return id;
+}
+
+/**
+ * 승인하고 반영 — 패스키로 본인임을 다시 확인해 승인을 받고, 그 승인으로 대상마다 새 버전을 만든다.
+ */
+export async function approveAndApply(
+  projectId: string,
+  changeRequestId: string,
+  requestKey: string,
+): Promise<void> {
+  const approval = await approveWithPasskey({
+    target_kind: '변경 요청',
+    target_id: changeRequestId,
+    target_version: 1,
+    project_id: projectId,
+  });
+  await postChangeRequestsChangeRequestIdApply({
+    headers: writeHeaders(requestKey),
+    path: { change_request_id: changeRequestId },
+    body: { approval_id: approval.id },
+    throwOnError: true,
+  });
+}
+
+/** 반려 — 까닭을 남긴다 */
+export async function rejectChange(
+  changeRequestId: string,
+  reason: string,
+  requestKey: string,
+): Promise<void> {
+  await postChangeRequestsChangeRequestIdReject({
+    headers: writeHeaders(requestKey),
+    path: { change_request_id: changeRequestId },
+    body: { reject_reason: reason.trim() },
+    throwOnError: true,
+  });
+}

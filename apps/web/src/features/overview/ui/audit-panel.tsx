@@ -1,6 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQ } from '../../../shared/api/queries.generated';
+
 import { useState } from 'react';
-import { getAuditLogsOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
+
 import type {
   GetAuditLogsData,
   GetAuditLogsResponse,
@@ -77,7 +78,7 @@ const columns: readonly Column<AuditRow>[] = [
 /** 대상이 없는 조회는 조직 화면에서만 쓴다. */
 export function AuditPanel({ target }: { target: AuditTarget }) {
   const [page, setPage] = useState(1);
-  const audits = useQuery(getAuditLogsOptions({ query: { ...target, page, size: SIZE } }));
+  const audits = useQ('Q-0019-09', { query: { ...target, page, size: SIZE } });
   if (
     audits.isError &&
     audits.error instanceof HttpError &&

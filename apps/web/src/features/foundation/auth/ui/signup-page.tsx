@@ -1,11 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQ } from '../../../../shared/api/queries.generated';
+
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
-import {
-  getPublicLegalDocumentsOptions,
-  getPublicSignupGateOptions,
-} from '../../../../shared/api/generated/@tanstack/react-query.gen';
+
 import type { PostAuthSignupResponse } from '../../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
@@ -15,18 +13,16 @@ import { Checkbox, TextField } from '../../../../shared/ui/base/field';
 import { Skeleton } from '../../../../shared/ui/base/skeleton';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { ErrorState } from '../../../../shared/ui/state/state-panel';
-import { registerFirstPasskey } from '../model/passkey';
+import { registerFirstPasskey } from '../api/passkey';
 import {
   readFragmentCode,
-  sendSignupCode,
-  signup,
   validDisplayName,
   validEmail,
   validOrganizationName,
-  verifySignupCode,
   type LegalVersions,
   type SignupGate,
 } from '../model/signup';
+import { sendSignupCode, signup, verifySignupCode } from '../api/signup';
 
 /** 속도 제한이면 다시 시도할 수 있는 때를, 아니면 넘겨받은 글을 돌려준다 */
 function failureText(error: unknown, fallback: string): string {
@@ -417,11 +413,9 @@ export function SignupPage() {
     }
   }, []);
 
-  const gate = useQuery(getPublicSignupGateOptions());
-  const terms = useQuery(getPublicLegalDocumentsOptions({ query: { kind: '이용약관' } }));
-  const privacy = useQuery(
-    getPublicLegalDocumentsOptions({ query: { kind: '개인정보 처리방침' } }),
-  );
+  const gate = useQ('Q-0040-09', undefined);
+  const terms = useQ('Q-0010-01', { query: { kind: '이용약관' } });
+  const privacy = useQ('Q-0010-01', { query: { kind: '개인정보 처리방침' } });
 
   const queries = [gate, terms, privacy];
   const failed = queries.find((query) => query.isError);

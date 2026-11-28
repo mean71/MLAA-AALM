@@ -5,7 +5,8 @@ import {
 } from '../../../shared/api/generated/sdk.gen';
 import type { RecordView } from '../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../shared/api/http-error';
-import { createArea, listAreas, nextAreaNumber } from './areas';
+import { nextAreaNumber } from './areas';
+import { createArea, listAreas } from '../api/areas';
 vi.mock('../../../shared/api/generated/sdk.gen', () => ({
   getProjectsProjectIdRecords: vi.fn(),
   postProjectsProjectIdRecords: vi.fn(),

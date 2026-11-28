@@ -1,8 +1,9 @@
-﻿import { useQuery } from '@tanstack/react-query';
+import { readLatestRequirement } from '../api/requirements';
+import { useAreas } from '../api/areas';
+
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { areaQueryKey, listAreas } from '../model/areas';
-import { getRecordsRecordId } from '../../../shared/api/generated/sdk.gen';
+
 import type { FieldValuesReq } from '../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
@@ -11,12 +12,8 @@ import { Button } from '../../../shared/ui/base/button';
 import { Checkbox, SelectField, TextareaField, TextField } from '../../../shared/ui/base/field';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { diffFields, proposeChange } from '../../change';
-import {
-  createRequirement,
-  saveRequirementVersion,
-  toFieldValues,
-  type RequirementDraft,
-} from '../model/requirements';
+import { toFieldValues, type RequirementDraft } from '../model/requirements';
+import { createRequirement, saveRequirementVersion } from '../api/requirements';
 
 export interface EditingRequirement {
   id: string;
@@ -43,10 +40,7 @@ export function RequirementEditor({
   onClose: () => void;
   onSaved: (recordId: string) => void;
 }) {
-  const areas = useQuery({
-    queryKey: areaQueryKey(projectId),
-    queryFn: () => listAreas(projectId),
-  });
+  const areas = useAreas(projectId);
   const before = editing?.fieldValues ?? {};
   const form = useForm<RequirementDraft & { reason: string }>({
     mode: 'onBlur',
@@ -182,7 +176,7 @@ export function RequirementEditor({
             busy={latestBusy}
             onClick={() => {
               setLatestBusy(true);
-              void getRecordsRecordId({ path: { record_id: editing.id }, throwOnError: true })
+              void readLatestRequirement(editing.id)
                 .then(({ data }) => setLatest({ version: data.version, title: data.title ?? '' }))
                 .catch(() => setFailure(t('req.edit.failed')))
                 .finally(() => setLatestBusy(false));

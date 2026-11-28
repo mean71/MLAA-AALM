@@ -1,10 +1,9 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useProjectRefresh } from '../api/projects';
+import { useQ } from '../../../shared/api/queries.generated';
+
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import {
-  getProjectsOptions,
-  getProjectsQueryKey,
-} from '../../../shared/api/generated/@tanstack/react-query.gen';
+
 import type { GetProjectsResponse } from '../../../shared/api/generated/types.gen';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
@@ -41,8 +40,8 @@ export function DashboardPage({ canCreate }: { canCreate: boolean }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const projects = useQuery(getProjectsOptions({ query: { page, size: PAGE_SIZE } }));
+  const refresh = useProjectRefresh();
+  const projects = useQ('Q-0019-08', { query: { page, size: PAGE_SIZE } });
 
   const setDialog = (open: boolean) => {
     const next = new URLSearchParams(search);
@@ -92,7 +91,7 @@ export function DashboardPage({ canCreate }: { canCreate: boolean }) {
         <CreateProjectDialog
           onClose={() => setDialog(false)}
           onCreated={(projectId) => {
-            void queryClient.invalidateQueries({ queryKey: getProjectsQueryKey() });
+            void refresh();
             navigate(`/projects/${encodeURIComponent(projectId)}`);
           }}
         />

@@ -1,8 +1,8 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useDocumentSection, FORM, type Section } from '../api/document';
+import { useQ } from '../../../shared/api/queries.generated';
+
 import { Link } from 'react-router';
-import { getProjectsProjectIdDocumentsFormOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
-import type { DocumentView } from '../../../shared/api/generated/types.gen';
+
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -11,9 +11,7 @@ import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 
-type Section = DocumentView['sections'][number];
 type Source = NonNullable<NonNullable<Section['rows']>[number]['sources']>[string][number];
-const FORM = '요구사항 정의서';
 
 function Sources({ sources }: { sources: readonly Source[] | undefined }) {
   return sources?.length ? (
@@ -37,34 +35,7 @@ function Sources({ sources }: { sources: readonly Source[] | undefined }) {
 
 /** 긴 표는 해당 절의 커서로만 더 읽는다. 문서의 원천 버전을 지금 기록으로 바꾸지 않는다. */
 function DocumentSection({ initial, projectId }: { initial: Section; projectId: string }) {
-  const queryClient = useQueryClient();
-  const [section, setSection] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const more = async () => {
-    if (!section.next_cursor || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const page = await queryClient.fetchQuery(
-        getProjectsProjectIdDocumentsFormOptions({
-          path: { project_id: projectId, form: FORM },
-          query: { section: section.id, cursor: section.next_cursor },
-        }),
-      );
-      const next = page.sections.find((item) => item.id === section.id);
-      if (!next || next.next_cursor === section.next_cursor) throw new Error(t('doc.more.failed'));
-      setSection({
-        ...section,
-        rows: [...(section.rows ?? []), ...(next.rows ?? [])],
-        next_cursor: next.next_cursor,
-      });
-    } catch (cause) {
-      setError(cause);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { section, busy, error, more } = useDocumentSection(initial, projectId);
   return (
     <section id={'document-' + section.id} className="mb-8 scroll-mt-4" aria-busy={busy}>
       <h2 className="mb-3 border-b border-gray-300 pb-2 text-xl font-bold">{section.title}</h2>
@@ -144,9 +115,7 @@ function DocumentSection({ initial, projectId }: { initial: Section; projectId: 
 
 /** 요구 기록을 서버가 계산한 문서로 읽는다. 문서 보기에는 저장 동작을 두지 않는다. */
 export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
-  const document = useQuery(
-    getProjectsProjectIdDocumentsFormOptions({ path: { project_id: projectId, form: FORM } }),
-  );
+  const document = useQ('Q-0046-01', { path: { project_id: projectId, form: FORM } });
   if (document.isError && !document.data) {
     if (
       document.error instanceof HttpError &&

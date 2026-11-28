@@ -1,13 +1,9 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAccountRefresh } from '../api/refresh';
+import { useQ } from '../../../../shared/api/queries.generated';
+
 import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import {
-  getOrgAccountsAccountIdOptions,
-  getOrgAccountsAccountIdQueryKey,
-  getOrgAccountsQueryKey,
-  getOrgRolesOptions,
-  getProjectsOptions,
-} from '../../../../shared/api/generated/@tanstack/react-query.gen';
+
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
 import { t } from '../../../../shared/i18n/t';
@@ -23,13 +19,12 @@ import {
   accountState,
   accountTitle,
   grantBlockedReason,
-  grantRole,
   isRevoked,
-  revokeGrant,
   shownGrants,
   type AccountDetail,
   type GrantLine,
 } from '../model/grants';
+import { grantRole, revokeGrant } from '../api/grants';
 
 const STATE_TONE = {
   active: 'bg-tone-success-bg text-tone-success-fg',
@@ -54,8 +49,8 @@ function GrantCard({
   onClose: () => void;
   onGranted: () => void;
 }) {
-  const roles = useQuery(getOrgRolesOptions());
-  const projects = useQuery(getProjectsOptions());
+  const roles = useQ('Q-0019-13', undefined);
+  const projects = useQ('Q-0019-08', undefined);
   const options = roleOptions(roles.data);
   const [roleId, setRoleId] = useState('');
   const [projectId, setProjectId] = useState('');
@@ -169,7 +164,7 @@ function GrantCard({
 /** 역할 탭 — 이 계정이 어디서 무슨 역할을 받았는지 보고, 주고, 회수한다 */
 function RolesTab({ account, onChanged }: { account: AccountDetail; onChanged: () => void }) {
   const session = useSession();
-  const projects = useQuery(getProjectsOptions());
+  const projects = useQ('Q-0019-08', undefined);
   const [giving, setGiving] = useState(false);
   const [withRevoked, setWithRevoked] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
@@ -315,9 +310,9 @@ function RolesTab({ account, onChanged }: { account: AccountDetail; onChanged: (
 /** 사용자 상세 — 한 계정의 구성원 · 역할을 본다. 지금은 역할 탭만 있다 */
 export function UserDetailPage() {
   const { accountId = '' } = useParams();
-  const queryClient = useQueryClient();
+  const refresh = useAccountRefresh(accountId);
   const options = { path: { account_id: accountId } };
-  const account = useQuery(getOrgAccountsAccountIdOptions(options));
+  const account = useQ('Q-0019-17', options);
 
   if (account.isError && !account.data) {
     if (account.error instanceof HttpError) {
@@ -379,10 +374,7 @@ export function UserDetailPage() {
       <RolesTab
         account={data}
         onChanged={() => {
-          void queryClient.invalidateQueries({
-            queryKey: getOrgAccountsAccountIdQueryKey(options),
-          });
-          void queryClient.invalidateQueries({ queryKey: getOrgAccountsQueryKey() });
+          void refresh();
         }}
       />
     </>

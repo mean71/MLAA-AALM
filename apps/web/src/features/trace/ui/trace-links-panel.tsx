@@ -1,10 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQ } from '../../../shared/api/queries.generated';
+
 import { useState } from 'react';
 import { Link } from 'react-router';
-import {
-  getRecordsRecordIdOptions,
-  getRecordsRecordIdTraceLinksOptions,
-} from '../../../shared/api/generated/@tanstack/react-query.gen';
+
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -13,7 +11,7 @@ import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 
 function ReferencedRecord({ projectId, recordId }: { projectId: string; recordId: string }) {
-  const record = useQuery(getRecordsRecordIdOptions({ path: { record_id: recordId } }));
+  const record = useQ('Q-0023-02', { path: { record_id: recordId } });
   if (record.isError && !record.data)
     return (
       <span>
@@ -50,12 +48,10 @@ function ReferencedRecord({ projectId, recordId }: { projectId: string; recordId
 /** 계약의 출발 기록 조건으로 나가는 링크를 읽는다. 낡음은 서버가 계산한 값을 표시한다. */
 export function TraceLinksPanel({ projectId, recordId }: { projectId: string; recordId: string }) {
   const [page, setPage] = useState(1);
-  const links = useQuery(
-    getRecordsRecordIdTraceLinksOptions({
-      path: { record_id: recordId },
-      query: { from_id: recordId, page, size: 50 },
-    }),
-  );
+  const links = useQ('Q-0023-05', {
+    path: { record_id: recordId },
+    query: { from_id: recordId, page, size: 50 },
+  });
   if (links.isError && !links.data) {
     if (
       links.error instanceof HttpError &&

@@ -20,6 +20,28 @@ public interface AuthorizationPort {
     require(current, actionId, projectId);
   }
 
+  /**
+   * 감사 부작용 없는 판정과 그 근거 — 공통 쓰기 틀이 쓴다. 거부 감사는 부르는 쪽이 한 곳에서 남긴다.
+   *
+   * <p>{@link #require}와 한 경로에서 섞어 쓰지 않는다(거부 감사가 두 번 남는다).
+   */
+  Judgement judge(CurrentAccount current, String actionId, @Nullable UUID projectId);
+
+  /**
+   * 판정 결과.
+   *
+   * @param allowed 허용인가
+   * @param grant 허용한 할당과 그 역할의 버전 — 거부면 없음
+   * @param sourceVersion 판정 때 조직의 권한 판
+   */
+  record Judgement(boolean allowed, @Nullable GrantBasis grant, @Nullable Integer sourceVersion) {
+
+    /** 감사 근거 요약 — 고정 키와 ID · 판만 */
+    public @Nullable String basis() {
+      return grant == null ? null : "할당=" + grant.id() + ";역할판=" + grant.version();
+    }
+  }
+
   /** 판정만 한다(감사에 남기지 않는다) */
   boolean allowed(CurrentAccount current, String actionId, @Nullable UUID projectId);
 

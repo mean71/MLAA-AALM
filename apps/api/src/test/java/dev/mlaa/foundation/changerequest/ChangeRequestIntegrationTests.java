@@ -489,4 +489,67 @@ class ChangeRequestIntegrationTests {
         .andExpect(
             jsonPath("$.targets[0].changes[?(@.path.field == 'title')].new_value").isNotEmpty());
   }
+
+  private String proposeId(String title) throws Exception {
+    return flows
+        .body(propose(admin, 1, titleChange(title)).andExpect(status().isCreated()))
+        .path("id")
+        .asString();
+  }
+
+  @Test
+  void 승인은_다른_변경_요청에_넘기거나_다시_쓰지_못하고_숨긴_프로젝트의_요청_감사는_보이지_않는다() throws Exception {
+    String first = proposeId("첫 제안");
+    String second = proposeId("둘째 제안");
+    String forFirst = approval(admin, adminDevice, "변경 요청", first, 0);
+
+    // 다른 대상으로 넘긴 승인은 효과 · 사용 없이 거부한다
+    apply(admin, second, forFirst)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"));
+    assertThat(count("select count(*) from mlaa.approval_use where apr_id = '" + forFirst + "'"))
+        .isZero();
+    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+        .andExpect(jsonPath("$.version").value(1));
+
+    // 원래 대상에는 한 번 쓰인다
+    apply(admin, first, forFirst).andExpect(status().isOk());
+    assertThat(count("select count(*) from mlaa.approval_use where apr_id = '" + forFirst + "'"))
+        .isEqualTo(1);
+    // 쓴 승인을 다시 쓰지 못한다
+    apply(admin, second, forFirst).andExpect(status().isUnprocessableEntity());
+    assertThat(count("select count(*) from mlaa.approval_use where apr_id = '" + forFirst + "'"))
+        .isEqualTo(1);
+
+    // 감사: 허용과 거부 모두 인증된 사람 세션의 출처 · 근거 · 권한 판으로 남는다
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log a where a.target_id = '"
+                    + second
+                    + "' and a.action_id = 'P-BASELINE-CHANGE' and a.decision = '거부'"
+                    + " and a.origin = '웹' and a.conn_id is null and a.basis = '주체=사람 세션'"
+                    + " and a.src_ver = (select o.auth_ver from mlaa.organization o where o.id = a.org_id)"))
+        .isEqualTo(2);
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where target_id = '"
+                    + first
+                    + "' and action_id = 'P-BASELINE-CHANGE' and decision = '허용'"
+                    + " and origin = '웹' and basis = '주체=사람 세션'"))
+        // 승인 화면 열기 · 승인 · 반영 한 건씩
+        .isEqualTo(3);
+
+    // 이 프로젝트의 내용을 볼 수 없는 같은 조직 사람에게 요청 감사는 목록 · 건수 · 직접 조회 어디에도 없다
+    Cookie member = flows.workSession(owner, "reader@example.test", Seeds.MEMBER_ROLE);
+    mvc.perform(get("/api/v1/audit-logs").param("target_id", second).cookie(member))
+        .andExpect(status().isNotFound());
+    mvc.perform(get("/api/v1/audit-logs").param("size", "100").cookie(member))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[?(@.target_id == '" + first + "')]").isEmpty())
+        .andExpect(jsonPath("$.items[?(@.target_id == '" + second + "')]").isEmpty());
+    // 올리기 허용 1 + 반영 거부 2
+    mvc.perform(get("/api/v1/audit-logs").param("target_id", second).cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(3));
+  }
 }

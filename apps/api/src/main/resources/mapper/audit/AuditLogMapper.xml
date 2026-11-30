@@ -13,9 +13,15 @@
   </insert>
 
   <insert id="insert">
-    insert into mlaa.audit_log (id, org_id, acc_id, action_id, target_id, origin, at, decision, reason, src_ver)
-    values (#{id}, #{organizationId}, #{accountId}, #{actionId}, #{targetId}, '웹', clock_timestamp(), #{decision},
-            #{reason,jdbcType=VARCHAR}, 1)
+    insert into mlaa.audit_log
+      (id, org_id, acc_id, conn_id, action_id, target_kind, target_id, from_ver, to_ver, basis, origin, at,
+       decision, reason, src_ver)
+    values (#{id}, #{organizationId}, #{accountId,jdbcType=OTHER}, #{connectionId,jdbcType=OTHER}, #{actionId},
+            #{targetKind,jdbcType=VARCHAR}, #{targetId,jdbcType=OTHER}, #{fromVersion,jdbcType=INTEGER},
+            #{toVersion,jdbcType=INTEGER}, #{basis,jdbcType=VARCHAR}, #{origin}, clock_timestamp(), #{decision},
+            #{reason,jdbcType=VARCHAR},
+            coalesce(#{sourceVersion,jdbcType=INTEGER},
+                     (select o.auth_ver from mlaa.organization o where o.id = #{organizationId}), 1))
   </insert>
 
   <resultMap id="auditRow" type="dev.mlaa.foundation.audit.domain.AuditRow">

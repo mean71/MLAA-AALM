@@ -131,7 +131,7 @@ public class TraceLinkService implements FieldReferences {
         blankToNull(request.reason()),
         null,
         null);
-    audit.allowed(current.organizationId(), current.accountId(), from.writeAction(), id);
+    audit.allowed(current, from.writeAction(), id);
     return new Changed(id);
   }
 
@@ -148,7 +148,7 @@ public class TraceLinkService implements FieldReferences {
     if (mapper.end(id) != 1) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 끊은 연결입니다");
     }
-    audit.allowed(current.organizationId(), current.accountId(), from.writeAction(), id);
+    audit.allowed(current, from.writeAction(), id);
     return new Changed(id);
   }
 

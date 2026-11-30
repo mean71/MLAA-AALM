@@ -83,7 +83,7 @@ public class ProjectService {
     // 기능 영역(요구사항 문서) — 요구가 가리키는 묶음. 번호 머리 글자는 임시 값이다(설계가 정하면 바꾼다)
     mapper.insertKindRule(projectId, current.organizationId(), "요구사항 문서", "RG-", "P-REQ");
     mapper.insertCounter(projectId, current.organizationId(), "요구사항 문서");
-    audit.allowed(current.organizationId(), current.accountId(), "P-PROJECT", projectId);
+    audit.allowed(current, "P-PROJECT", projectId);
     return new Created(projectId, 1);
   }
 

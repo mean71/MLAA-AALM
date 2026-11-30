@@ -1,6 +1,9 @@
 package dev.mlaa.foundation.auth.service;
 
+import dev.mlaa.foundation.audit.api.AuditActor;
+import dev.mlaa.foundation.audit.api.AuditEntry;
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.audit.api.ConfirmedActor;
 import dev.mlaa.foundation.auth.domain.ActivationCode;
 import dev.mlaa.foundation.auth.domain.LinkedAccount;
 import dev.mlaa.foundation.auth.domain.StoredCredential;
@@ -212,7 +215,8 @@ public class PasskeyService implements PasskeyPort {
       mapper.markSignupDone(organizationId, now);
     }
     audit.allowed(
-        organizationId, registration.account().accountId(), "P-PREAUTH-SIGNUP", authenticatorId);
+        AuditActor.beforeSession(organizationId, registration.account().accountId()),
+        AuditEntry.of("P-PREAUTH-SIGNUP", authenticatorId));
     return new PasskeyRegisterResponse(authenticatorId, registration.account().accountId());
   }
 
@@ -301,7 +305,9 @@ public class PasskeyService implements PasskeyPort {
       return unknownLogin();
     }
     audit.denied(
-        stored.organizationId(), account.accountId(), "P-PREAUTH-LOGIN", stored.id(), null);
+        ConfirmedActor.storedAccount(stored.organizationId(), account.accountId()),
+        AuditEntry.of("P-PREAUTH-LOGIN", stored.id()),
+        null);
     return new MlaaException(ErrorCode.UNAUTHENTICATED).audited();
   }
 
@@ -366,7 +372,9 @@ public class PasskeyService implements PasskeyPort {
       throw loginDenied(stored, account);
     }
     WebSessionService.Created session = sessions.create(stored.organizationId(), account);
-    audit.allowed(stored.organizationId(), account.accountId(), "P-PREAUTH-LOGIN", stored.id());
+    audit.allowed(
+        AuditActor.beforeSession(stored.organizationId(), account.accountId()),
+        AuditEntry.of("P-PREAUTH-LOGIN", stored.id()));
     return new LoggedIn(
         new SessionResponse(
             account.accountId(),

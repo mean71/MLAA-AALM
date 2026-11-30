@@ -16,6 +16,7 @@ import dev.mlaa.foundation.account.dto.OrgAccountDtos.RoleGrant;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.RoleLine;
 import dev.mlaa.foundation.account.mapper.OrgAccountMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.global.common.CodeHasher;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
@@ -95,7 +96,7 @@ public class OrgAccountService {
         request.email().strip().toLowerCase(Locale.ROOT),
         request.name().strip(),
         phone == null || phone.isBlank() ? null : phone.strip());
-    audit.allowed(current.organizationId(), current.accountId(), "P-MEMBER-WRITE", id);
+    audit.allowed(current, "P-MEMBER-WRITE", id);
     return new Created(id);
   }
 
@@ -113,7 +114,7 @@ public class OrgAccountService {
     for (RoleGrant grant : request.roleGrants()) {
       grant(current, accountId, grant);
     }
-    audit.allowed(current.organizationId(), current.accountId(), "P-ACCOUNT-ISSUE", accountId);
+    audit.allowed(current, "P-ACCOUNT-ISSUE", accountId);
     return new Created(accountId);
   }
 
@@ -136,7 +137,7 @@ public class OrgAccountService {
     AuthorizationPort.GrantBasis basis =
         permissions.delegationBasis(current, role.id(), grant.scopeKind(), projectId);
     if (basis == null) {
-      audit.denied(current.organizationId(), current.accountId(), action, "범위_밖");
+      audit.denied(current, action, null, DenyReason.OUT_OF_SCOPE);
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 줄 수 있는 범위 밖의 역할입니다").audited();
     }
     UUID grantId = Ids.next();
@@ -152,7 +153,7 @@ public class OrgAccountService {
         current.accountId(),
         basis.id(),
         basis.version());
-    audit.allowed(current.organizationId(), current.accountId(), action, grantId);
+    audit.allowed(current, action, grantId);
   }
 
   @Transactional
@@ -196,7 +197,7 @@ public class OrgAccountService {
         current.accountId(),
         request.memberId(),
         expiresAt);
-    audit.allowed(current.organizationId(), current.accountId(), "P-ACCOUNT-LINK", accountId);
+    audit.allowed(current, "P-ACCOUNT-LINK", accountId);
     if (Boolean.TRUE.equals(request.sendLinkMail())) {
       // 연결이 실제로 저장된 뒤에만 보낸다 — 되돌려진 연결의 링크가 나가지 않게
       MailPort.Message message =

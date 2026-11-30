@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.permission.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.permission.domain.GrantTarget;
 import dev.mlaa.foundation.permission.domain.RoleRow;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.Changed;
@@ -124,15 +125,13 @@ public class RoleGrantService {
     String action = role.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
     permissions.require(current, action, projectId, request.subjectId());
     if (request.subjectId().equals(current.accountId())) {
-      audit.denied(
-          current.organizationId(), current.accountId(), action, request.subjectId(), "행위_권한_없음");
+      audit.denied(current, action, request.subjectId(), DenyReason.ACTION_NOT_PERMITTED);
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "자기 계정에는 역할을 부여하지 못합니다").audited();
     }
     AuthorizationPort.GrantBasis basis =
         permissions.delegationBasis(current, role.id(), request.scopeKind(), projectId);
     if (basis == null) {
-      audit.denied(
-          current.organizationId(), current.accountId(), action, request.subjectId(), "범위_밖");
+      audit.denied(current, action, request.subjectId(), DenyReason.OUT_OF_SCOPE);
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 줄 수 있는 범위 밖의 역할입니다").audited();
     }
     Map<String, Object> inputs = new LinkedHashMap<>();
@@ -142,7 +141,10 @@ public class RoleGrantService {
     inputs.put("scope_kind", request.scopeKind());
     inputs.put("scope_prj_id", projectId == null ? null : projectId.toString());
     confirmations.consume(
-        current, request.approvalId(), action, "역할 할당", replaces, 1, projectId, inputs, requestKey);
+        current,
+        request.approvalId(),
+        new ConfirmationPort.Binding(action, "역할 할당", replaces, 1, projectId, inputs),
+        requestKey);
     UUID id = Ids.next();
     mapper.insert(
         id,
@@ -159,7 +161,7 @@ public class RoleGrantService {
         request.approvalId(),
         replaces);
     mapper.bumpAuthzVersion(current.organizationId());
-    audit.allowed(current.organizationId(), current.accountId(), action, id);
+    audit.allowed(current, action, id);
     return new Changed(id, 1);
   }
 
@@ -191,18 +193,13 @@ public class RoleGrantService {
     // 회수하는 사람의 할당 하나가 대상의 범위를 혼자 덮어야 한다
     UUID basis = mapper.grantingBasis(current.accountId(), target.projectId(), action);
     if (basis == null) {
-      audit.denied(current.organizationId(), current.accountId(), action, grantId, "범위_밖");
+      audit.denied(current, action, grantId, DenyReason.OUT_OF_SCOPE);
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED).audited();
     }
     confirmations.consume(
         current,
         approvalId,
-        action,
-        "역할 할당 회수",
-        grantId,
-        1,
-        target.projectId(),
-        Map.of(),
+        new ConfirmationPort.Binding(action, "역할 할당 회수", grantId, 1, target.projectId(), Map.of()),
         requestKey);
     if (mapper.insertRevocation(
             grantId, current.organizationId(), current.accountId(), basis, approvalId)
@@ -210,7 +207,7 @@ public class RoleGrantService {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 회수된 할당입니다");
     }
     mapper.bumpAuthzVersion(current.organizationId());
-    audit.allowed(current.organizationId(), current.accountId(), action, grantId);
+    audit.allowed(current, action, grantId);
     return new Changed(grantId, 1);
   }
 

@@ -10,10 +10,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import dev.mlaa.foundation.audit.api.AuditActor;
+import dev.mlaa.foundation.audit.api.AuditEntry;
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.changerequest.domain.ChangeLine;
 import dev.mlaa.foundation.changerequest.domain.ChangeRequestRow;
-import dev.mlaa.foundation.changerequest.domain.UsableApproval;
 import dev.mlaa.foundation.changerequest.mapper.ChangeRequestMapper;
 import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.global.common.CurrentAccount;
@@ -21,7 +22,7 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
-import java.time.Clock;
+import dev.mlaa.global.port.ConfirmationPort;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -37,18 +38,17 @@ class ChangeRequestRulesTests {
     UUID draft = UUID.fromString("00000000-0000-7000-8000-000000000001");
     UUID approved = UUID.fromString("00000000-0000-7000-8000-000000000002");
     UUID id = UUID.fromString("00000000-0000-7000-8000-000000000003");
-    CurrentAccount current = new CurrentAccount(id, id, id, id, id, "작업");
+    CurrentAccount current = CurrentAccount.humanSession(id, id, id, id, id, "작업");
     ChangeRequestMapper mapper = mock(ChangeRequestMapper.class);
     RecordAccess records = mock(RecordAccess.class);
     AuthorizationPort permissions = mock(AuthorizationPort.class);
     AuditLog audit = mock(AuditLog.class);
     DbScope scope = mock(DbScope.class);
-    Clock clock = Clock.systemUTC();
-    OffsetDateTime now = OffsetDateTime.now(clock);
+    ConfirmationPort confirmations = mock(ConfirmationPort.class);
+    OffsetDateTime now = OffsetDateTime.now(java.time.ZoneOffset.UTC);
     when(mapper.forUpdate(id))
         .thenReturn(new ChangeRequestRow(id, id, id, null, now, null, null, null, null, null));
     when(permissions.allowed(current, "P-VIEW-CONTENT", id)).thenReturn(true);
-    when(mapper.approval(id)).thenReturn(new UsableApproval("변경 요청", id, id, now, false));
     // 조회 순서와 달라도 잠금 순서는 ID 오름차순이다.
     when(mapper.lines(id))
         .thenReturn(
@@ -73,7 +73,7 @@ class ChangeRequestRulesTests {
             new RecordAccess.Snapshot(
                 draft, id, "요구", 1, 1, null, false, "초안", Map.of(), "P-REQ-WRITE"));
     ChangeRequestService service =
-        new ChangeRequestService(mapper, records, permissions, audit, scope, clock);
+        new ChangeRequestService(mapper, records, permissions, audit, scope, confirmations);
 
     assertThatThrownBy(() -> service.applyRequest(current, id, id, "request-key"))
         .isInstanceOfSatisfying(
@@ -82,15 +82,19 @@ class ChangeRequestRulesTests {
                 org.assertj.core.api.Assertions.assertThat(failure.errorCode())
                     .isEqualTo(ErrorCode.VALUE_CHECK_FAILED));
 
-    var order = inOrder(records, audit);
+    var binding = new ConfirmationPort.Binding("P-BASELINE-CHANGE", "변경 요청", id, 1, id, null);
+    var order = inOrder(confirmations, records, audit);
+    // 승인 결속은 효과 없이 먼저 확인하고, 소비는 혼합 판정 뒤로 미룬다
+    order.verify(confirmations).verify(current, id, binding);
     order.verify(records).lock(draft);
     order.verify(records).lock(approved);
     order.verify(records).find(approved, null);
     order.verify(records).find(draft, null);
-    order.verify(audit).denied(id, id, "P-BASELINE-CHANGE", id, null);
+    order.verify(audit).denied(current, "P-BASELINE-CHANGE", id, null);
     verify(records, never()).writeFromChangeRequest(any(), any(), anyInt(), any(), anyMap(), any());
     verify(mapper, never()).markApplied(any(), any(), any());
-    verify(mapper, never()).insertApprovalUse(any(), any(), any(), any());
-    verify(audit, never()).allowed(any(), any(), any(), any());
+    verify(confirmations, never()).consume(any(), any(), any(), any());
+    verify(audit, never()).allowed(any(AuditActor.class), any(AuditEntry.class));
+    verify(audit, never()).allowed(any(CurrentAccount.class), any(), any());
   }
 }

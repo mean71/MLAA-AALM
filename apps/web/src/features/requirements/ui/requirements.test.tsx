@@ -92,7 +92,14 @@ const adapter: AxiosAdapter = (config) => {
     const open = approvalRequests.filter((item) => item.status === '열림');
     return ok(200, { items: open, total: open.length, page: 1, size: 25 });
   }
-  const requested = store.find((item) => path === `/api/v1/records/${item.id}/approval-requests`);
+  if (path.endsWith('/assignment') && config.method === 'get')
+    return ok(200, {
+      shown_assignee: { member_id: 'm-2', source_record_id: AREA, inherited: false },
+      direct_assignment: { id: 'asg-1', member_id: 'm-2' },
+    });
+  const requested = [...store, ...areaStore].find(
+    (item) => path === `/api/v1/records/${item.id}/approval-requests`,
+  );
   if (requested && config.method === 'post') {
     const created = {
       id: 'apr-' + (approvalRequests.length + 1),
@@ -1114,4 +1121,18 @@ test('하위 요구 — 상위 링크 잇기만 실패하면 다시 저장할 �
       (item) => item.call === 'POST /api/v1/projects/p1/records' && item.body.kind === '요구',
     ),
   ).toHaveLength(1);
+});
+
+test('기능 영역 편집 — 담당 칸(요구 상세와 같은 부품)과 [결재 요청]', async () => {
+  permitted = ['P-REQ', 'P-ASSIGN'];
+  renderApp('/projects/p1/requirements');
+  fireEvent.click(await screen.findByRole('button', { name: '기능 영역 편집 — 공통' }));
+  const panel = await screen.findByRole('complementary', { name: '기능 영역 편집' });
+  expect(await within(panel).findByText('김결재')).toBeInTheDocument();
+  expect(await within(panel).findByRole('button', { name: '담당 정하기' })).toBeInTheDocument();
+  fireEvent.click(await within(panel).findByRole('button', { name: '결재 요청' }));
+  expect(await within(panel).findByText(/결재를 요청했습니다/)).toBeInTheDocument();
+  expect(bodyOf(`POST /api/v1/records/${AREA}/approval-requests`)).toEqual({ target_version: 1 });
+  // 패널 안의 단추는 기능 영역 저장을 일으키지 않는다
+  expect(seen.some((item) => item.call === `PUT /api/v1/records/${AREA}`)).toBe(false);
 });

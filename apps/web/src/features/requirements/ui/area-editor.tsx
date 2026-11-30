@@ -10,6 +10,7 @@ import { TextField } from '../../../shared/ui/base/field';
 import { AREA_STATUSES, readAreaValues, type AreaDraft, type AreaItem } from '../model/areas';
 import { createArea, saveArea } from '../api/areas';
 import { ApprovalRequestAction } from './approval-request-action';
+import { AssignmentField } from './assignment-field';
 
 export function AreaEditor({
   projectId,
@@ -160,6 +161,11 @@ export function AreaEditor({
               : '범위 밖 — 기능 영역은 평면으로 둡니다'}
           </span>
         </div>
+        {editing ? (
+          <div className="flex flex-col gap-1 text-lg">
+            <AssignmentField projectId={projectId} recordId={editing.id} />
+          </div>
+        ) : null}
         {areas.isError ? (
           <p role="alert" className="text-tone-danger-fg">
             {t('area.loadFailed')}{' '}

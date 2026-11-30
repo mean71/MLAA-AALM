@@ -94,9 +94,15 @@ const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-ORG-07': 'page.orgAudit.title',
   'PG-PRJ-02': 'page.projectAudit.title',
   'PG-ORG-01': 'page.orgUsers.title',
+  'PG-ORG-02': 'page.orgUser.title',
   'PG-REQ-01': 'page.requirements.title',
   'PG-CHG-01': 'page.changes.title',
   'PG-REQ-12': 'page.requirementsDocument.title',
+};
+
+/** 주소로는 겹치지 않는 상세 화면의 위 단 — 정보 구조의 부모(상세 › 그 목록) */
+const ROUTE_PARENTS: Readonly<Record<string, { id: string; to: string }>> = {
+  'PG-ORG-02': { id: 'PG-ORG-01', to: '/org/users' },
 };
 
 export interface Crumb {
@@ -113,6 +119,11 @@ export function crumbs(matches: ReadonlyArray<{ id: string; pathname: string }>)
   const result: Crumb[] = [];
   for (const match of matches) {
     const label = ROUTE_TITLES[match.id];
+    const parent = ROUTE_PARENTS[match.id];
+    const parentLabel = parent ? ROUTE_TITLES[parent.id] : undefined;
+    if (parent && parentLabel && !result.some((crumb) => crumb.id === parent.id)) {
+      result.push({ id: parent.id, label: parentLabel, to: parent.to });
+    }
     if (label) {
       result.push({ id: match.id, label, to: match.pathname });
     }

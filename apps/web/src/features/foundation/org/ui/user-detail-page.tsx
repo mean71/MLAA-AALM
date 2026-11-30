@@ -1,382 +1,145 @@
 import { useAccountRefresh } from '../api/refresh';
 import { useQ } from '../../../../shared/api/queries.generated';
 
-import { useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import type { ReactNode } from 'react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
 import { t } from '../../../../shared/i18n/t';
-import { Button } from '../../../../shared/ui/base/button';
-import { SelectField } from '../../../../shared/ui/base/select-field';
 import { Skeleton } from '../../../../shared/ui/base/skeleton';
-import { DataTable, type Column } from '../../../../shared/ui/data-grid/data-table';
-import { Icon } from '../../../../shared/ui/icon/icon';
+import { StatusBadge } from '../../../../shared/ui/base/status-badge';
+import { Tabs } from '../../../../shared/ui/base/tabs';
+import { DataTable } from '../../../../shared/ui/data-grid/data-table';
 import { ErrorState, NotFoundState } from '../../../../shared/ui/state/state-panel';
-import { useSession } from '../../auth';
-import { roleOptions } from '../model/accounts';
-import {
-  accountState,
-  accountTitle,
-  grantBlockedReason,
-  isRevoked,
-  shownGrants,
-  type AccountDetail,
-  type GrantLine,
-} from '../model/grants';
-import { grantRole, revokeGrant } from '../api/grants';
+import { STATE_TONE, accountState, kindBadge } from '../model/accounts';
+import { accountTitle, isRevoked, type AccountDetail } from '../model/grants';
+import { RolesTab } from './roles-tab';
 
-const STATE_TONE = {
-  active: 'bg-tone-success-bg text-tone-success-fg',
-  pending: 'bg-tone-warning-bg text-tone-warning-fg',
-  unlinked: 'bg-tone-neutral-bg text-tone-neutral-fg',
-  deleted: 'bg-tone-neutral-bg text-tone-neutral-fg',
-} as const;
+const TABS = ['info', 'roles', 'activation', 'audit'] as const;
+type TabId = (typeof TABS)[number];
 
-function failureText(error: unknown, forbidden: string, failed: string): string {
-  return error instanceof HttpError && problemShape(error) === 'action-blocked'
-    ? forbidden
-    : failed;
+function day(value: string | undefined): string {
+  return value ? new Date(value).toLocaleDateString('ko-KR') : t('org.info.none');
 }
 
-/** 역할 주기 카드 — 표 위에 펼친다. 범위 종류는 역할에서 오고, 프로젝트 범위의 역할이면 프로젝트를 고른다 */
-function GrantCard({
-  account,
-  onClose,
-  onGranted,
-  replacing,
-  onBusyChange,
-}: {
-  account: AccountDetail;
-  replacing?: GrantLine;
-  onBusyChange: (busy: boolean) => void;
-  onClose: () => void;
-  onGranted: () => Promise<void>;
-}) {
-  const roles = useQ('Q-0019-13', undefined);
-  const projects = useQ('Q-0019-08', undefined);
-  const options = roleOptions(roles.data, true);
-  const [roleId, setRoleId] = useState(replacing?.role_id ?? '');
-  const [projectId, setProjectId] = useState(replacing?.scope_project_id ?? '');
-  const [errors, setErrors] = useState<{ role?: string; scope?: string }>({});
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const requestKey = useRef<string | null>(null);
-  const role = options.find((option) => option.id === roleId);
-  // 범위를 알려 주지 않는 역할이면 주는 사람이 고른다 — 프로젝트를 비우면 조직 전체
-  const unsupported = role?.roleClass === '승인 전용';
-  const needsProject = role?.scope === '프로젝트';
-  const showsProject = role !== undefined && role.scope !== '조직';
+/** 휴대폰 번호는 가운데를 가려 보인다 — 앞 셋과 끝 넷만 */
+export function maskPhone(phone: string): string {
+  if (phone.length <= 7) {
+    return '*'.repeat(phone.length);
+  }
+  return phone.slice(0, 3) + '*'.repeat(phone.length - 7) + phone.slice(-4);
+}
 
-  const onSave = async () => {
-    const next = {
-      role: role ? undefined : t('org.issue.role.required'),
-      scope: needsProject && projectId === '' ? t('org.issue.scope.required') : undefined,
-    };
-    setErrors(next);
-    if (!role || next.scope || unsupported) {
-      return;
-    }
-    setBusy(true);
-    onBusyChange(true);
-    setFailure(null);
-    requestKey.current ??= crypto.randomUUID();
-    try {
-      await grantRole(account.id, role, projectId || null, requestKey.current, replacing?.id);
-      await onGranted();
-    } catch (error) {
-      if (error instanceof HttpError && error.status !== 0) {
-        requestKey.current = null;
-      }
-      setFailure(failureText(error, t('org.grant.forbidden'), t('org.grant.failed')));
-    } finally {
-      setBusy(false);
-      onBusyChange(false);
-    }
-  };
+/** 이름 · 값 한 줄 */
+function Item({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-1 tablet:grid-cols-4">
+      <dt className="text-md font-semibold text-text-muted">{name}</dt>
+      <dd className="text-text-strong tablet:col-span-3">{children}</dd>
+    </div>
+  );
+}
 
+/** 발급한 계정 — 누르면 그 계정으로 간다. 볼 권한이 없으면 열지 않고 까닭을 보인다 */
+function Issuer({ issuerId }: { issuerId: string }) {
+  const issuer = useQ('Q-0019-17', { path: { account_id: issuerId } }, { retry: false });
+  if (issuer.isError) {
+    return <span className="text-text-muted">{t('org.user.issuer.hidden')}</span>;
+  }
+  if (!issuer.data) {
+    return <Skeleton className="h-5 w-32" />;
+  }
+  return (
+    <Link to={`/org/users/${issuerId}`} className="text-text-link underline">
+      {accountTitle(issuer.data)}
+    </Link>
+  );
+}
+
+/** 사용자 정보 — 구성원 이름 · 이메일 · 휴대폰과 팀 소속. 이 판에서는 읽기만 한다 */
+function InfoTab({ account }: { account: AccountDetail }) {
+  if (!account.linked) {
+    return <p className="py-8 text-center text-text-muted">{t('org.info.noMember')}</p>;
+  }
+  const teams = (account.team_memberships ?? []).filter((team) => !team.left_at);
+  return (
+    <div className="flex flex-col gap-4">
+      <section
+        aria-label={t('org.user.tab.info')}
+        className="rounded-card border border-surface-border bg-surface-raised p-4"
+      >
+        <dl className="flex flex-col gap-3">
+          <Item name={t('org.info.name')}>{account.member_name ?? t('org.info.none')}</Item>
+          <Item name={t('org.info.email')}>{account.email ?? t('org.info.none')}</Item>
+          <Item name={t('org.info.phone')}>
+            {account.phone ? maskPhone(account.phone) : t('org.info.none')}
+          </Item>
+          <Item name={t('org.info.emailSource')}>
+            {account.email_state === '인증됨'
+              ? t('org.info.verified', { at: day(account.email_verified_at) })
+              : t('org.info.unverified')}
+          </Item>
+        </dl>
+      </section>
+      <section aria-label={t('org.info.teams')} className="flex flex-col gap-2">
+        <h2 className="text-lg font-bold text-text-strong">{t('org.info.teams')}</h2>
+        <DataTable
+          label={t('org.info.teamsTable')}
+          columns={[
+            {
+              key: 'team',
+              header: t('org.info.team'),
+              cell: (team) => team.team_name ?? t('org.info.none'),
+            },
+            { key: 'joined', header: t('org.info.joined'), cell: (team) => day(team.joined_at) },
+          ]}
+          rows={teams}
+          rowKey={(team) => team.id}
+          emptyText={t('org.info.teamsEmpty')}
+        />
+      </section>
+    </div>
+  );
+}
+
+/** 활성화 코드 · 로그인 수단 — 지금 연결 상태. 코드 목록과 로그인 수단은 아직 읽을 수 없다 */
+function ActivationTab({ account }: { account: AccountDetail }) {
+  const state = accountState(account);
   return (
     <section
-      aria-label={replacing ? '역할 바꾸기' : t('org.grant.give')}
-      className="mb-3 flex flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4"
+      aria-label={t('org.link.title')}
+      className="flex flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4"
     >
-      <h3 className="text-lg font-bold text-text-strong">
-        {replacing ? '역할 바꾸기' : t('org.grant.give')}
-      </h3>
-      {failure ? (
-        <p role="alert" className="flex items-center gap-2 text-tone-danger-fg">
-          <Icon name="alert" size="sm" />
-          {failure}
-        </p>
+      <h2 className="text-lg font-bold text-text-strong">{t('org.link.title')}</h2>
+      <dl className="flex flex-col gap-3">
+        <Item name={t('org.link.state')}>
+          {account.linked && account.member_name
+            ? t('org.link.linked', { name: account.member_name })
+            : t('org.link.none')}
+        </Item>
+      </dl>
+      {state === 'pending' ? (
+        <p className="text-md text-text-muted">{t('org.link.pending')}</p>
       ) : null}
-      <div className="grid gap-3 tablet:grid-cols-2">
-        <SelectField
-          label={t('org.issue.role')}
-          disabled={busy}
-          value={roleId}
-          error={errors.role}
-          onChange={(event) => {
-            setRoleId(event.target.value);
-            setProjectId('');
-            setErrors({});
-          }}
-        >
-          <option value="">{t('org.issue.role.pick')}</option>
-          {options.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.name}
-            </option>
-          ))}
-        </SelectField>
-        {showsProject ? (
-          <SelectField
-            label={t('org.issue.scope')}
-            disabled={busy}
-            value={projectId}
-            error={errors.scope}
-            onChange={(event) => {
-              setProjectId(event.target.value);
-              setErrors({});
-            }}
-          >
-            <option value="">
-              {needsProject ? t('org.issue.scope.pick') : t('org.issue.scope.org')}
-            </option>
-            {(projects.data?.items ?? []).map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
-              </option>
-            ))}
-          </SelectField>
-        ) : role ? (
-          <div className="flex flex-col gap-1">
-            <span className="text-md font-semibold text-text-strong">{t('org.issue.scope')}</span>
-            <span className="flex h-10 items-center text-text-strong">
-              {t('org.issue.scope.org')}
-            </span>
-          </div>
-        ) : null}
-      </div>
-      {unsupported ? (
-        <p role="status" id="grant-unavailable" className="text-md text-text-muted">
-          승인 전용 역할은 아직 줄 수 없습니다 — 이 역할의 주기를 확인할 승인 행위를 선택하는 기능이
-          준비되지 않았습니다.
-        </p>
-      ) : null}
-      <div className="flex justify-end gap-2">
-        <Button disabled={busy} onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
-        <Button
-          variant="primary"
-          busy={busy}
-          disabled={unsupported}
-          aria-describedby={unsupported ? 'grant-unavailable' : undefined}
-          busyLabel={t('org.issue.busy')}
-          onClick={() => void onSave()}
-        >
-          {t('org.grant.save')}
-        </Button>
-      </div>
+      <p className="text-md text-text-muted">{t('org.link.later')}</p>
     </section>
   );
 }
 
-/** 역할 탭 — 이 계정이 어디서 무슨 역할을 받았는지 보고, 주고, 회수한다 */
-function RolesTab({
-  account,
-  onChanged,
-}: {
-  account: AccountDetail;
-  onChanged: () => Promise<void>;
-}) {
-  const session = useSession();
-  const projects = useQ('Q-0019-08', undefined);
-  const [giving, setGiving] = useState(false);
-  const [replacing, setReplacing] = useState<GrantLine | undefined>();
-  const [withRevoked, setWithRevoked] = useState(false);
-  const [asking, setAsking] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
-  const requestKey = useRef<string | null>(null);
-  const blocked = grantBlockedReason(account, session.me?.id);
-
-  const scopeText = (grant: GrantLine) =>
-    grant.scope_kind === '프로젝트'
-      ? ((projects.data?.items ?? []).find((project) => project.id === grant.scope_project_id)
-          ?.name ?? t('org.grant.scope.project'))
-      : t('org.issue.scope.org');
-
-  const onRevoke = async (grant: GrantLine) => {
-    setBusy(true);
-    setNotice(null);
-    requestKey.current ??= crypto.randomUUID();
-    try {
-      await revokeGrant(grant.id, requestKey.current, grant.scope_project_id);
-      requestKey.current = null;
-      await onChanged();
-      setAsking(null);
-      setNotice({ tone: 'ok', text: t('org.grant.revoke.done') });
-    } catch (error) {
-      if (error instanceof HttpError && error.status !== 0) {
-        requestKey.current = null;
-      }
-      setNotice({
-        tone: 'bad',
-        text: failureText(error, t('org.grant.revoke.forbidden'), t('org.grant.revoke.failed')),
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const columns: ReadonlyArray<Column<GrantLine>> = [
-    {
-      key: 'role',
-      header: t('org.issue.role'),
-      cell: (grant) => (
-        <span className="font-semibold text-text-strong">{grant.role_name ?? ''}</span>
-      ),
-    },
-    { key: 'scope', header: t('org.issue.scope'), cell: scopeText },
-    {
-      key: 'state',
-      header: t('org.grant.col.state'),
-      cell: (grant) => (isRevoked(grant) ? t('org.grant.state.revoked') : t('org.grant.state.on')),
-    },
-    {
-      key: 'actions',
-      header: t('org.grant.col.actions'),
-      cell: (grant) =>
-        isRevoked(grant) ? null : asking === grant.id ? (
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="text-md text-text-strong">{t('org.grant.revoke.ask')}</span>
-            <Button
-              variant="danger"
-              busy={busy}
-              busyLabel={t('org.issue.busy')}
-              onClick={() => void onRevoke(grant)}
-            >
-              {t('org.grant.revoke')}
-            </Button>
-            <Button disabled={busy} onClick={() => setAsking(null)}>
-              {t('common.cancel')}
-            </Button>
-          </span>
-        ) : (
-          <span className="flex gap-2">
-            <Button
-              disabled={busy || blocked !== null}
-              aria-label={`역할 바꾸기 — ${grant.role_name ?? ''}`}
-              onClick={() => {
-                setGiving(false);
-                setAsking(null);
-                setReplacing(grant);
-              }}
-            >
-              편집
-            </Button>
-            <Button
-              disabled={busy || blocked !== null}
-              aria-label={t('org.grant.revoke.of', { role: grant.role_name ?? '' })}
-              onClick={() => {
-                setNotice(null);
-                setAsking(grant.id);
-              }}
-            >
-              {t('org.grant.revoke')}
-            </Button>
-          </span>
-        ),
-    },
-  ];
-
-  return (
-    <section aria-label={t('org.user.tab.roles')}>
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-md text-text-strong">
-          <input
-            type="checkbox"
-            className="checkbox"
-            checked={withRevoked}
-            onChange={(event) => setWithRevoked(event.target.checked)}
-          />
-          {t('org.grant.showRevoked')}
-        </label>
-        <div className="ml-auto flex items-center gap-3">
-          {blocked ? (
-            <span className="text-md text-text-subtle">{t(`org.grant.blocked.${blocked}`)}</span>
-          ) : null}
-          <Button
-            variant="primary"
-            disabled={blocked !== null || giving || busy}
-            onClick={() => {
-              setNotice(null);
-              setReplacing(undefined);
-              setAsking(null);
-              setGiving(true);
-            }}
-          >
-            {t('org.grant.give')}
-          </Button>
-        </div>
-      </div>
-      {notice ? (
-        <p
-          role={notice.tone === 'ok' ? 'status' : 'alert'}
-          className={
-            notice.tone === 'ok' ? 'mb-3 text-tone-success-fg' : 'mb-3 text-tone-danger-fg'
-          }
-        >
-          {notice.text}
-        </p>
-      ) : null}
-      {giving ? (
-        <GrantCard
-          account={account}
-          onBusyChange={setBusy}
-          onClose={() => setGiving(false)}
-          onGranted={async () => {
-            await onChanged();
-            setGiving(false);
-            setNotice({ tone: 'ok', text: t('org.grant.done') });
-          }}
-        />
-      ) : null}
-      <DataTable
-        expandedRow={(grant) =>
-          replacing?.id === grant.id ? (
-            <GrantCard
-              key={grant.id}
-              account={account}
-              replacing={grant}
-              onBusyChange={setBusy}
-              onClose={() => setReplacing(undefined)}
-              onGranted={async () => {
-                await onChanged();
-                setReplacing(undefined);
-                setNotice({ tone: 'ok', text: '역할을 바꾸었습니다' });
-              }}
-            />
-          ) : null
-        }
-        label={t('org.grant.table')}
-        columns={columns}
-        rows={shownGrants(account, withRevoked)}
-        rowKey={(grant) => grant.id}
-        rowId={(grant) => 'role-grant-' + grant.id}
-        emptyText={t('org.grant.empty')}
-      />
-    </section>
-  );
-}
-
-/** 사용자 상세 — 한 계정의 구성원 · 역할을 본다. 지금은 역할 탭만 있다 */
-export function UserDetailPage() {
+/**
+ * 사용자 상세 — 한 계정의 구성원 · 역할 · 로그인 수단 · 기록을 탭으로 본다.
+ * 감사 탭의 내용은 감사 보기를 가진 쪽이 넣는다(기반 모듈은 업무 모듈을 가져오지 않는다).
+ */
+export function UserDetailPage({ auditPanel }: { auditPanel?: (accountId: string) => ReactNode }) {
   const { accountId = '' } = useParams();
+  const [search, setSearch] = useSearchParams();
+  const location = useLocation();
+  const issued = (location.state as { issued?: boolean } | null)?.issued === true;
   const refresh = useAccountRefresh(accountId);
-  const options = { path: { account_id: accountId } };
-  const account = useQ('Q-0019-17', options);
+  const account = useQ('Q-0019-17', { path: { account_id: accountId } });
+  const asked = search.get('tab');
+  const tab: TabId = TABS.find((id) => id === asked) ?? 'info';
 
   if (account.isError && !account.data) {
     if (account.error instanceof HttpError) {
@@ -388,6 +151,7 @@ export function UserDetailPage() {
     return (
       <ErrorState
         error={account.error}
+        title={t('org.user.error')}
         onRetry={() => void account.refetch()}
         retrying={account.isFetching}
       />
@@ -397,6 +161,7 @@ export function UserDetailPage() {
     return (
       <div role="status" aria-label={t('common.loading')} className="flex flex-col gap-3">
         <Skeleton className="h-8 w-60" />
+        <Skeleton className="h-6 w-80" />
         <Skeleton className="h-40 w-full" />
       </div>
     );
@@ -404,38 +169,55 @@ export function UserDetailPage() {
 
   const data = account.data;
   const state = accountState(data);
+  const badge = kindBadge(data.kind);
+  const validGrants = data.role_grants.filter((grant) => !isRevoked(grant)).length;
+  const onTab = (id: TabId) => {
+    const next = new URLSearchParams();
+    next.set('tab', id);
+    setSearch(next, { replace: true });
+  };
+
   return (
     <>
-      <Link to="/org/users" className="text-md text-text-link underline">
-        {t('page.orgUsers.title')}
-      </Link>
-      <header className="mt-2 mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold text-text-strong">{accountTitle(data)}</h1>
-        {/* 계정 종류 표지는 예외에만 — 기본인 업무 계정에는 붙이지 않는다 */}
-        {data.kind === '소유자' ? (
-          <span className="rounded-sm bg-tone-neutral-bg px-1 text-sm font-medium text-tone-neutral-fg">
-            {t('account.kind.owner')}
-          </span>
-        ) : null}
-        <span className={`rounded-sm px-2 text-md font-medium ${STATE_TONE[state]}`}>
-          {t(`org.user.state.${state}`)}
-        </span>
+      <header className="mb-4 flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold text-text-strong">{accountTitle(data)}</h1>
+          {/* 계정 종류 표지는 예외에만 — 기본인 업무 계정에는 붙이지 않는다 */}
+          {badge ? <StatusBadge tone="neutral">{t(badge)}</StatusBadge> : null}
+          <StatusBadge tone={STATE_TONE[state]}>{t(`org.user.state.${state}`)}</StatusBadge>
+        </div>
+        <p className="flex flex-wrap items-center gap-2 text-md">
+          <span className="font-semibold text-text-muted">{t('org.user.issuer')}</span>
+          {data.issuer_id ? (
+            <Issuer issuerId={data.issuer_id} />
+          ) : (
+            <span className="text-text-muted">{t('org.user.issuer.none')}</span>
+          )}
+        </p>
       </header>
-      <div
-        role="tablist"
-        aria-label={t('org.user.tabs')}
-        className="mb-4 flex border-b border-surface-border"
+      {issued ? (
+        <p role="status" className="mb-3 text-tone-success-fg">
+          {t('org.issue.done')}
+        </p>
+      ) : null}
+      <Tabs
+        label={t('org.user.tabs')}
+        value={tab}
+        onChange={onTab}
+        items={[
+          { id: 'info', label: t('org.user.tab.info') },
+          { id: 'roles', label: t('org.user.tab.roles'), count: validGrants },
+          { id: 'activation', label: t('org.user.tab.activation') },
+          { id: 'audit', label: t('org.user.tab.audit'), hidden: !auditPanel },
+        ]}
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected="true"
-          className="border-b-2 border-brand-primary px-3 py-2 text-lg font-semibold text-text-strong"
-        >
-          {t('org.user.tab.roles')}
-        </button>
-      </div>
-      <RolesTab account={data} onChanged={refresh} />
+        {tab === 'info' ? <InfoTab account={data} /> : null}
+        {tab === 'roles' ? (
+          <RolesTab account={data} onChanged={refresh} startGiving={search.get('give') === '1'} />
+        ) : null}
+        {tab === 'activation' ? <ActivationTab account={data} /> : null}
+        {tab === 'audit' && auditPanel ? auditPanel(data.id) : null}
+      </Tabs>
     </>
   );
 }

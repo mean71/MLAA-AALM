@@ -130,7 +130,7 @@ export interface Issued {
   activationCode: string;
 }
 
-/** 소유자로 로그인한 창에서 사용자 관리 → 사용자 발급. 끝나면 목록에 새 계정이 있다 */
+/** 소유자로 로그인한 창에서 사용자 관리 → 사용자 발급. 끝나면 새 계정의 사용자 상세(활성화 탭)에 있다 */
 /** 역할 고르기 — 선택지 글은 「이름 (범위)」 모양이라 이름으로 시작하는 것을 고른다. */
 async function pickRole(role: Locator, roleLabel: string) {
   const option = role
@@ -158,7 +158,11 @@ export async function issueMember(page: Page, tag: string, roleLabel: string): P
   await page.getByLabel(/다른 길로 확인함/).check();
   await page.getByRole('button', { name: '발급', exact: true }).click();
   await expect(page.getByText('계정을 발급했습니다')).toBeVisible();
-  await expect(table.getByText(memberName)).toBeVisible();
+  await expect(page.getByRole('heading', { name: memberName })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '활성화 코드 · 로그인 수단' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   // 활성화 링크는 받은 사람의 메일로 간다(로컬은 서버 로그) — 화면은 코드를 보이지 않는다
   return { memberEmail, memberName, activationCode: await activationCodeFor(memberEmail) };
 }
@@ -224,6 +228,7 @@ async function grantRole(page: Page, memberName: string, roleLabel: string, proj
     .getByRole('link', { name: memberName })
     .click();
   await expect(page.getByRole('heading', { name: memberName })).toBeVisible();
+  await page.getByRole('tab', { name: /^역할/ }).click();
   await page.getByRole('button', { name: '역할 주기' }).click();
   const card = page.getByRole('region', { name: '역할 주기' });
   const role = card.getByLabel('권한 역할');

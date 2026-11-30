@@ -26,8 +26,15 @@ interface FormValues {
 /**
  * 사용자 발급 — 새 사람에게 업무 계정을 내준다. 구성원 · 역할 · 범위를 함께 정한다.
  * 발급하면 계정은 확인 대기로 생기고 활성화 링크가 메일로 간다.
+ * 편집 방식은 대화 상자 — 값이 적고 한 번에 끝나며, 끝나면 새 계정의 활성화 탭으로 간다.
  */
-export function IssueDialog({ onClose, onIssued }: { onClose: () => void; onIssued: () => void }) {
+export function IssueDialog({
+  onClose,
+  onIssued,
+}: {
+  onClose: () => void;
+  onIssued: (accountId: string) => void;
+}) {
   const roles = useQ('Q-0019-13', undefined);
   const projects = useQ('Q-0019-08', undefined);
   const options = roleOptions(roles.data);
@@ -40,6 +47,9 @@ export function IssueDialog({ onClose, onIssued }: { onClose: () => void; onIssu
   const role = options.find((option) => option.id === watch('roleId'));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // 적은 값이 있을 때 취소하면 한 번 묻는다
+  const [asking, setAsking] = useState(false);
+  const dirty = formState.isDirty;
   const requestKey = useRef<string | null>(null);
 
   const onIssue = form.handleSubmit(async (values) => {
@@ -50,7 +60,7 @@ export function IssueDialog({ onClose, onIssued }: { onClose: () => void; onIssu
     setFailure(null);
     requestKey.current ??= crypto.randomUUID();
     try {
-      await issueAccount(
+      const accountId = await issueAccount(
         {
           name: values.name,
           email: values.email,
@@ -60,7 +70,7 @@ export function IssueDialog({ onClose, onIssued }: { onClose: () => void; onIssu
         },
         requestKey.current,
       );
-      onIssued();
+      onIssued(accountId);
     } catch (error) {
       applyFormErrors(error, form.setError, {
         '/name': 'name',
@@ -82,7 +92,7 @@ export function IssueDialog({ onClose, onIssued }: { onClose: () => void; onIssu
   });
 
   return (
-    <Dialog open title={t('org.issue.title')} onClose={onClose}>
+    <Dialog open title={t('org.issue.title')} dismissible={!dirty} onClose={onClose}>
       <form noValidate onSubmit={(event) => void onIssue(event)} className="flex flex-col gap-3">
         {failure ? (
           <p role="alert" className="flex items-center gap-2 text-tone-danger-fg">
@@ -133,6 +143,14 @@ export function IssueDialog({ onClose, onIssued }: { onClose: () => void; onIssu
             </option>
           ))}
         </SelectField>
+        {role?.scope === '조직' ? (
+          <div className="flex flex-col gap-1">
+            <span className="text-md font-semibold text-text-strong">{t('org.issue.scope')}</span>
+            <span className="flex h-10 items-center text-text-strong">
+              {t('org.issue.scope.org')}
+            </span>
+          </div>
+        ) : null}
         {role && role.scope !== '조직' ? (
           <SelectField
             label={t('org.issue.scope')}
@@ -160,12 +178,37 @@ export function IssueDialog({ onClose, onIssued }: { onClose: () => void; onIssu
             validate: (value) => value || t('org.issue.confirmed.required'),
           })}
         />
-        <div className="mt-3 flex flex-wrap justify-end gap-2">
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" variant="primary" busy={busy} busyLabel={t('org.issue.busy')}>
-            {t('org.issue.submit')}
-          </Button>
-        </div>
+        {asking ? (
+          <div
+            role="group"
+            aria-label={t('common.discardAsk')}
+            className="mt-3 flex flex-wrap items-center justify-end gap-2"
+          >
+            <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
+            <Button variant="danger" onClick={onClose}>
+              {t('common.discard')}
+            </Button>
+            <Button onClick={() => setAsking(false)}>{t('common.keepEditing')}</Button>
+          </div>
+        ) : (
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
+            <Button
+              disabled={busy}
+              onClick={() => {
+                if (dirty) {
+                  setAsking(true);
+                } else {
+                  onClose();
+                }
+              }}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" variant="primary" busy={busy} busyLabel={t('org.issue.busy')}>
+              {t('org.issue.submit')}
+            </Button>
+          </div>
+        )}
       </form>
     </Dialog>
   );

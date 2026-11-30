@@ -17,6 +17,7 @@ const TARGET = '019ac0de-0000-7000-8000-000000000002';
 const ROLE_PM = '019ac0de-0000-7000-8000-0000000000e1';
 const ROLE_ORG = '019ac0de-0000-7000-8000-0000000000e2';
 const PROJECT = '019ac0de-0000-7000-8000-0000000000f1';
+const ISSUER = '019ac0de-0000-7000-8000-000000000009';
 
 let seen: Array<{ call: string; body: Record<string, unknown>; key: unknown }> = [];
 let fail: Record<string, number> = {};
@@ -49,6 +50,14 @@ const adapter: AxiosAdapter = (config) => {
     case `GET /api/v1/org/accounts/${TARGET}`:
     case `GET /api/v1/org/accounts/${ME}`:
       return ok(200, detail);
+    case `GET /api/v1/org/accounts/${ISSUER}`:
+      return ok(200, {
+        ...detail,
+        id: ISSUER,
+        kind: '소유자',
+        member_name: '정하람',
+        role_grants: [],
+      });
     case 'GET /api/v1/org/roles':
       return ok(200, {
         items: [
@@ -70,6 +79,20 @@ const adapter: AxiosAdapter = (config) => {
             role_class: '일반',
             product_role: true,
             actions: [],
+            grantable: true,
+          },
+          {
+            id: 'r1',
+            name: '구성원',
+            version: 1,
+            scope: '조직',
+            role_class: '일반',
+            product_role: true,
+            actions: [
+              { action_id: 'P-VIEW-META', scope: '조직' },
+              { action_id: 'P-VIEW-CONTENT', scope: '조직' },
+            ],
+            grantable_actions: ['P-VIEW-CONTENT'],
             grantable: true,
           },
           {
@@ -148,6 +171,10 @@ beforeEach(() => {
     linked: true,
     member_name: '기획 A',
     email_state: '인증됨',
+    email_verified_at: '2026-11-18T03:00:00Z',
+    email: 'plan-a@example.com',
+    phone: '01012345678',
+    issuer_id: ISSUER,
     team_memberships: [],
     role_grants: [
       { id: 'grant-1', role_id: 'r1', role_name: '구성원', scope_kind: '조직', state: '유효' },
@@ -172,14 +199,14 @@ afterEach(() => {
   });
 });
 
-function renderDetail(accountId = TARGET) {
+function renderDetail(accountId = TARGET, query = '?tab=roles', state?: unknown) {
   const Stub = createRoutesStub([
     { path: '/org/users/:accountId', Component: UserDetailPage },
     { path: '/org/users', Component: () => null },
   ]);
   render(
     <QueryClientProvider client={createQueryClient()}>
-      <Stub initialEntries={[`/org/users/${accountId}`]} />
+      <Stub initialEntries={[{ pathname: `/org/users/${accountId}`, search: query, state }]} />
     </QueryClientProvider>,
   );
 }
@@ -188,7 +215,58 @@ function post(path: string) {
   return seen.filter((item) => item.call === `POST ${path}`);
 }
 
-test('받은 역할을 줄로 보인다 — 회수된 할당은 기본으로 감추고 체크하면 보인다', async () => {
+test('기본 탭은 사용자 정보 — 이름 · 이메일 · 가린 휴대폰 · 인증 출처, 발급한 계정은 그 계정으로 이어진다', async () => {
+  renderDetail(TARGET, '');
+
+  expect(await screen.findByRole('heading', { name: '기획 A' })).toBeInTheDocument();
+  const tabs = screen.getByRole('tablist', { name: '계정의 무엇을 볼지' });
+  expect(
+    within(tabs)
+      .getAllByRole('tab')
+      .map((tab) => tab.textContent),
+  ).toEqual(['사용자 정보', '역할1', '활성화 코드 · 로그인 수단']);
+  expect(within(tabs).getByRole('tab', { name: '사용자 정보' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  expect(screen.getByText('plan-a@example.com')).toBeInTheDocument();
+  expect(screen.getByText('010****5678')).toBeInTheDocument();
+  expect(screen.queryByText('01012345678')).toBeNull();
+  expect(screen.getByText(/^본인 인증 · /)).toBeInTheDocument();
+  expect(screen.getByText('들어 있는 팀이 없습니다')).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: '정하람' })).toHaveAttribute(
+    'href',
+    `/org/users/${ISSUER}`,
+  );
+});
+
+test('발급 뒤에는 활성화 탭에서 연결 상태와 발급 알림을 보인다 — 코드 값은 보이지 않는다', async () => {
+  detail = { ...detail, email_state: '미인증', email_verified_at: undefined };
+  renderDetail(TARGET, '?tab=activation', { issued: true });
+
+  expect(await screen.findByText('기획 A 연결됨')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('계정을 발급했습니다');
+  expect(screen.getByText('확인 대기')).toBeInTheDocument();
+  expect(screen.getByText(/첫 접속을 마치면 활성이 됩니다/)).toBeInTheDocument();
+});
+
+test('감사 탭은 넣어 준 내용을 그 계정 ID로 그린다', async () => {
+  const Stub = createRoutesStub([
+    {
+      path: '/org/users/:accountId',
+      Component: () => <UserDetailPage auditPanel={(id) => <p>감사 대상 {id}</p>} />,
+    },
+  ]);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <Stub initialEntries={[`/org/users/${TARGET}?tab=audit`]} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText(`감사 대상 ${TARGET}`)).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: '감사' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('받은 역할을 줄로 보인다 — 회수된 할당은 기본으로 감추고 상태 조건으로 보인다', async () => {
   renderDetail();
 
   expect(await screen.findByRole('heading', { name: '기획 A' })).toBeInTheDocument();
@@ -198,10 +276,42 @@ test('받은 역할을 줄로 보인다 — 회수된 할당은 기본으로 감
   expect(within(table).getByText('조직 전체')).toBeInTheDocument();
   expect(within(table).queryByText('프로젝트 관리자')).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByLabelText('회수된 할당도 보기'));
+  fireEvent.change(screen.getByLabelText('상태'), { target: { value: '' } });
   expect(within(table).getByText('프로젝트 관리자')).toBeInTheDocument();
   expect(within(table).getByText('MLAA')).toBeInTheDocument();
   expect(within(table).getByText('회수됨')).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('범위 종류'), { target: { value: '프로젝트' } });
+  expect(within(table).queryByText('구성원')).not.toBeInTheDocument();
+  expect(within(table).getByText('프로젝트 관리자')).toBeInTheDocument();
+});
+
+test('유효 권한은 유효한 할당의 역할에서 센다', async () => {
+  renderDetail();
+  const eff = await screen.findByRole('region', { name: '유효 권한' });
+  expect(
+    await within(eff).findByText('할 수 있는 행위 2 · 남에게 줄 수 있는 행위 1'),
+  ).toBeInTheDocument();
+});
+
+test('적은 값이 있을 때 취소하면 한 번 묻는다', async () => {
+  renderDetail();
+  fireEvent.click(await screen.findByRole('button', { name: '역할 주기' }));
+  const card = screen.getByRole('region', { name: '역할 주기' });
+  await within(card).findByRole('option', { name: '조직 관리자' });
+  fireEvent.change(within(card).getByLabelText('권한 역할'), { target: { value: ROLE_ORG } });
+  fireEvent.click(within(card).getByRole('button', { name: '취소' }));
+  expect(within(card).getByText('적은 것을 버릴까요?')).toBeInTheDocument();
+  fireEvent.click(within(card).getByRole('button', { name: '계속 적기' }));
+  expect(within(card).getByLabelText('권한 역할')).toHaveValue(ROLE_ORG);
+  fireEvent.click(within(card).getByRole('button', { name: '취소' }));
+  fireEvent.click(within(card).getByRole('button', { name: '버리기' }));
+  expect(screen.queryByRole('region', { name: '역할 주기' })).toBeNull();
+});
+
+test('사용자 관리의 줄 동작으로 오면 역할 주기 카드가 펼쳐져 있다', async () => {
+  renderDetail(TARGET, '?tab=roles&give=1');
+  expect(await screen.findByRole('region', { name: '역할 주기' })).toBeInTheDocument();
 });
 
 test('프로젝트 범위의 역할은 프로젝트를 골라야 저장된다 — 화면이 본 역할 버전이 함께 간다', async () => {
@@ -351,14 +461,14 @@ test('저장 거부 뒤 입력을 바꾸면 새 지문과 새 승인을 받는�
   expect(post('/api/v1/org/role-grants')[1].body.approval_id).toBe('approval-2');
 });
 
-test('역할 바꾸기는 옛 할당을 대상으로 승인하고 원자 바꾸기 연산을 쓴다', async () => {
+test('역할 편집은 옛 할당을 대상으로 승인하고 원자 바꾸기 연산을 쓴다', async () => {
   renderDetail();
-  fireEvent.click(await screen.findByRole('button', { name: '역할 바꾸기 — 구성원' }));
-  const card = screen.getByRole('region', { name: '역할 바꾸기' });
+  fireEvent.click(await screen.findByRole('button', { name: '구성원 편집' }));
+  const card = screen.getByRole('region', { name: '역할 편집' });
   await within(card).findByRole('option', { name: '조직 관리자' });
   fireEvent.change(within(card).getByLabelText('권한 역할'), { target: { value: ROLE_ORG } });
   fireEvent.click(within(card).getByRole('button', { name: '저장' }));
-  await screen.findByText('역할을 바꾸었습니다');
+  await screen.findByText('역할을 주었습니다');
   expect(post('/api/v1/approval-challenges')[0].body).toMatchObject({
     target_kind: '역할 할당',
     target_id: 'grant-1',

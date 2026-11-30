@@ -31,7 +31,8 @@ test('소유자가 사용자 관리에서 구성원을 발급한다', async ({ p
   await page.getByRole('button', { name: '취소' }).click();
 
   const issued = await issueMember(page, tag, '구성원');
-  // 활성화 코드는 화면에 보이지 않는다
+  // 발급하면 새 계정의 활성화 탭 — 연결 상태가 보이고 활성화 코드는 보이지 않는다
+  await expect(page.getByText(issued.memberName + ' 연결됨')).toBeVisible();
   await expect(page.getByText(issued.activationCode)).toHaveCount(0);
   await shot(page, '진짜-13-발급-뒤-목록');
 
@@ -44,8 +45,8 @@ test('소유자가 사용자 관리에서 구성원을 발급한다', async ({ p
     await grantOrgRole(page, issued.memberName, '조직 관리자');
     const grantId = (await (await granted).json()).id;
     const table = page.getByRole('table', { name: '역할 할당 표' });
-    await table.getByRole('button', { name: '역할 바꾸기 — 조직 관리자' }).click();
-    const edit = page.getByRole('region', { name: '역할 바꾸기' });
+    await table.getByRole('button', { name: '조직 관리자 편집' }).click();
+    const edit = page.getByRole('region', { name: '역할 편집' });
     const replaced = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === '/api/v1/org/role-grants/' + grantId + '/replace' &&
@@ -53,7 +54,7 @@ test('소유자가 사용자 관리에서 구성원을 발급한다', async ({ p
     );
     await saveRoleWithPasskey(page, edit, '/api/v1/org/role-grants/' + grantId + '/replace');
     const replacementId = (await (await replaced).json()).id;
-    await expect(page.getByText('역할을 바꾸었습니다')).toBeVisible();
+    await expect(page.getByText('역할을 주었습니다')).toBeVisible();
     await page
       .locator('[id="role-grant-' + replacementId + '"]')
       .getByRole('button', { name: '조직 관리자 회수' })

@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
-import { createRoutesStub } from 'react-router';
+import { createRoutesStub, useLocation } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { client } from '../../../../shared/api/client';
 import type { RoleItem } from '../../../../shared/api/generated/types.gen';
@@ -23,7 +23,8 @@ const ROLE_DEFAULTS = {
 } satisfies Pick<RoleItem, 'version' | 'role_class' | 'product_role' | 'grantable' | 'actions'>;
 const PROJECT = '019ac0de-0000-7000-8000-0000000000f1';
 
-let seen: Array<{ call: string; body: Record<string, unknown>; key: unknown }> = [];
+let seen: Array<{ call: string; url: string; body: Record<string, unknown>; key: unknown }> = [];
+let myActions: string[] = [];
 let accounts: unknown[] = [];
 let fail: Record<string, number> = {};
 
@@ -33,6 +34,7 @@ const adapter: AxiosAdapter = (config) => {
   const call = `${config.method?.toUpperCase()} ${path}`;
   seen.push({
     call,
+    url: config.url ?? '',
     body: typeof config.data === 'string' ? JSON.parse(config.data) : {},
     key: config.headers.get('Idempotency-Key'),
   });
@@ -50,6 +52,10 @@ const adapter: AxiosAdapter = (config) => {
     );
   }
   switch (call) {
+    case 'GET /api/v1/me':
+      return ok(200, { id: OWNER, kind: '소유자', member_name: '정하람' });
+    case 'GET /api/v1/me/permissions':
+      return ok(200, { scope_kind: '조직', authz_version: 1, actions: myActions });
     case 'GET /api/v1/org/accounts':
       return ok(200, { items: accounts, total: accounts.length, page: 1, size: 25 });
     case 'GET /api/v1/org/roles':
@@ -98,6 +104,7 @@ const adapter: AxiosAdapter = (config) => {
 beforeEach(() => {
   seen = [];
   fail = {};
+  myActions = ['P-ACCOUNT-ISSUE', 'P-GRANT'];
   accounts = [
     {
       id: OWNER,
@@ -109,9 +116,9 @@ beforeEach(() => {
       roles: [{ role_id: 'r0', role_name: '소유자', scope_kind: '조직' }],
     },
     {
-      id: 'acc-2',
+      id: '7f3a0000-0000-7000-8000-000000000002',
       kind: '작업',
-      display: '연결 없음 · 업무 계정 · 7f3a',
+      display: '연결 없음 · 작업',
       linked: false,
       roles: [],
     },
@@ -124,7 +131,21 @@ afterEach(() => {
 });
 
 function renderUsers(entry = '/org/users') {
-  const Stub = createRoutesStub([{ path: '/org/users', Component: UsersPage }]);
+  const Stub = createRoutesStub([
+    { path: '/org/users', Component: UsersPage },
+    {
+      path: '/org/users/:accountId',
+      Component: () => {
+        const location = useLocation();
+        return (
+          <p>
+            상세 {location.pathname}
+            {location.search} {JSON.stringify(location.state)}
+          </p>
+        );
+      },
+    },
+  ]);
   render(
     <QueryClientProvider client={createQueryClient()}>
       <Stub initialEntries={[entry]} />
@@ -142,19 +163,67 @@ function posts(): string[] {
   return seen.map((item) => item.call).filter((call) => call.startsWith('POST'));
 }
 
-test('계정마다 한 줄 — 연결 없는 계정은 서버가 준 표시로, 소유자 계정에만 표지가 붙는다', async () => {
+test('계정마다 한 줄 — 설계의 여섯 열, 연결 없는 계정은 짧은 번호까지, 소유자 계정에만 표지가 붙는다', async () => {
   renderUsers();
 
   const table = await screen.findByRole('table', { name: '계정 표' });
   await within(table).findByText('소유자 계정');
+  expect(
+    within(table)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent),
+  ).toEqual(['계정', '연결된 구성원', '받은 역할(범위마다)', '이메일 인증', '계정 상태', '동작']);
   const rows = within(table).getAllByRole('row');
   expect(rows).toHaveLength(3);
   expect(within(rows[1]).getByText('소유자 계정')).toBeInTheDocument();
-  expect(within(rows[1]).getByText('조직 · 소유자')).toBeInTheDocument();
+  expect(within(rows[1]).getByText('조직 전체 · 소유자')).toBeInTheDocument();
   expect(within(rows[1]).getByText('인증됨')).toBeInTheDocument();
-  expect(within(rows[2]).getByText('연결 없음 · 업무 계정 · 7f3a')).toBeInTheDocument();
-  expect(within(rows[2]).getByText('연결 없음')).toBeInTheDocument();
+  expect(within(rows[1]).getByText('활성')).toBeInTheDocument();
+  // 자기 계정 · 소유자 계정에는 역할 주기가 없다
+  expect(within(rows[1]).queryByRole('button', { name: /역할 주기/ })).toBeNull();
+  expect(within(rows[2]).getByText('연결 없음 · 작업 · 7f3a0000')).toBeInTheDocument();
+  expect(within(rows[2]).getAllByText('연결 없음')).toHaveLength(2);
+  expect(within(rows[2]).getByText('해당 없음')).toBeInTheDocument();
   expect(screen.getByText('2건')).toBeInTheDocument();
+
+  fireEvent.click(within(rows[2]).getByRole('button', { name: /에게 역할 주기$/ }));
+  expect(
+    await screen.findByText(
+      /상세 \/org\/users\/7f3a0000-0000-7000-8000-000000000002\?tab=roles&give=1/,
+    ),
+  ).toBeInTheDocument();
+});
+
+test('쪽 크기는 50으로 시작하고 25 · 50 · 100에서 고르면 1쪽부터 다시 읽는다', async () => {
+  renderUsers();
+  await screen.findByText('2건');
+  expect(seen.find((item) => item.call === 'GET /api/v1/org/accounts')?.url).toMatch(/size=50/);
+  fireEvent.change(screen.getByLabelText('쪽마다'), { target: { value: '100' } });
+  await waitFor(() =>
+    expect(seen.filter((item) => item.call === 'GET /api/v1/org/accounts').at(-1)?.url).toMatch(
+      /page=1.*size=100|size=100.*page=1/,
+    ),
+  );
+});
+
+test('계정 발급 권한이 없으면 발급 단추가 꺼져 있고 까닭이 보인다', async () => {
+  myActions = [];
+  renderUsers();
+  expect(await screen.findByText('계정 발급 권한이 없습니다')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '사용자 발급' })).toBeDisabled();
+});
+
+test('적은 값이 있을 때 취소하면 버릴지 한 번 묻는다', async () => {
+  renderUsers('/org/users?dialog=issue');
+  await screen.findByRole('heading', { name: '사용자 발급' });
+  type('구성원 이름', '김작성');
+  fireEvent.click(screen.getByRole('button', { name: '취소' }));
+  expect(screen.getByText('적은 것을 버릴까요?')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '계속 적기' }));
+  expect(screen.getByLabelText('구성원 이름')).toHaveValue('김작성');
+  fireEvent.click(screen.getByRole('button', { name: '취소' }));
+  fireEvent.click(screen.getByRole('button', { name: '버리기' }));
+  await waitFor(() => expect(screen.queryByRole('heading', { name: '사용자 발급' })).toBeNull());
 });
 
 test('조건에 맞는 계정이 없으면 빈 상태 글을 보인다', async () => {
@@ -186,9 +255,10 @@ test('필수 칸과 본인 확인 표시가 없으면 발급하지 않고 칸 �
   expect(posts()).toEqual([]);
 });
 
-test('발급 — 구성원 등록 → 계정 발급(역할과 범위) → 연결 차례로 보내고 목록을 다시 읽는다', async () => {
+test('발급 — 구성원 등록 → 계정 발급(역할과 범위) → 연결 차례로 보내고 새 계정의 활성화 탭으로 간다', async () => {
   renderUsers();
   await screen.findByRole('table', { name: '계정 표' });
+  await waitFor(() => expect(screen.getByRole('button', { name: '사용자 발급' })).toBeEnabled());
   screen.getByRole('button', { name: '사용자 발급' }).click();
   await screen.findByRole('heading', { name: '사용자 발급' });
   await screen.findByRole('option', { name: '편집자 (프로젝트)' });
@@ -199,10 +269,11 @@ test('발급 — 구성원 등록 → 계정 발급(역할과 범위) → 연결
   // 프로젝트 범위의 역할이면 프로젝트를 고른다
   fireEvent.change(await screen.findByLabelText('범위'), { target: { value: PROJECT } });
   screen.getByLabelText(/다른 길로 확인함/).click();
-  const before = seen.filter((item) => item.call === 'GET /api/v1/org/accounts').length;
   screen.getByRole('button', { name: '발급' }).click();
 
-  expect(await screen.findByRole('status')).toHaveTextContent('계정을 발급했습니다');
+  expect(
+    await screen.findByText('상세 /org/users/account-1?tab=activation {"issued":true}'),
+  ).toBeInTheDocument();
   expect(posts()).toEqual([
     'POST /api/v1/org/members',
     'POST /api/v1/org/accounts',
@@ -218,14 +289,8 @@ test('발급 — 구성원 등록 → 계정 발급(역할과 범위) → 연결
     confirmed_out_of_band: true,
     send_link_mail: true,
   });
-  // 활성화 코드는 화면에 보이지 않는다
+  // 활성화 코드는 화면에 보이지 않는다 — 받은 사람의 메일로만 간다
   expect(screen.queryByText(/ACT-ONCE/)).toBeNull();
-  await waitFor(() =>
-    expect(seen.filter((item) => item.call === 'GET /api/v1/org/accounts').length).toBeGreaterThan(
-      before,
-    ),
-  );
-  await waitFor(() => expect(screen.queryByRole('heading', { name: '사용자 발급' })).toBeNull());
 });
 
 test('발급하지 못하면 까닭을 양식 위에 보이고 적은 값은 그대로 둔다', async () => {
@@ -240,8 +305,9 @@ test('발급하지 못하면 까닭을 양식 위에 보이고 적은 값은 그
 
   expect(await screen.findByRole('alert')).toHaveTextContent('이 역할을 줄 권한이 없어');
   expect(screen.getByLabelText('구성원 이름')).toHaveValue('김작성');
-  // 조직 범위의 역할이면 범위 칸이 없다
+  // 조직 범위의 역할이면 범위를 고르지 않는다 — 「조직 전체」로 보인다
   expect(screen.queryByLabelText('범위')).toBeNull();
+  expect(screen.getByText('조직 전체')).toBeInTheDocument();
 });
 
 test('역할마다 한 줄인 응답에서 이름과 버전, 줄 수 있는 범위를 읽는다', () => {

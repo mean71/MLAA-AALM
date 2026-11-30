@@ -26,6 +26,9 @@ export interface DataTableProps<Row> {
     total: number;
     showRange?: boolean;
     onPage: (page: number) => void;
+    /** 고를 수 있는 쪽 크기 — 주면 쪽 크기 고르기를 보인다 */
+    sizes?: readonly number[];
+    onSize?: (size: number) => void;
   };
   onRowClick?: (row: Row) => void;
   selectedKey?: string;
@@ -150,6 +153,23 @@ export function DataTable<Row>({
               t('grid.count', { total: paging.total })
             )}
           </span>
+          {paging.sizes && paging.onSize ? (
+            <span className="ml-auto flex items-center gap-2">
+              <span aria-hidden="true">{t('grid.size')}</span>
+              <select
+                aria-label={t('grid.size')}
+                className="input h-8 rounded-md border border-surface-border-strong bg-surface-raised px-2 text-text-strong"
+                value={paging.size}
+                onChange={(event) => paging.onSize?.(Number(event.target.value))}
+              >
+                {paging.sizes.map((size) => (
+                  <option key={size} value={size}>
+                    {t('grid.sizeOption', { size })}
+                  </option>
+                ))}
+              </select>
+            </span>
+          ) : null}
           {pages > 1 ? (
             <span className="flex items-center gap-2">
               <Button disabled={paging.page <= 1} onClick={() => paging.onPage(1)}>

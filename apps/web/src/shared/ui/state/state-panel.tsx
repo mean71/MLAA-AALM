@@ -70,10 +70,13 @@ export function errorMessage(error: unknown): string {
 /** 오류 — 이유와 다음 조치, [다시 시도] */
 export function ErrorState({
   error,
+  title,
   onRetry,
   retrying = false,
 }: {
   error: unknown;
+  /** 화면이 정한 제목 — 없으면 공통 제목 */
+  title?: string;
   onRetry?: () => void;
   retrying?: boolean;
 }) {
@@ -81,7 +84,7 @@ export function ErrorState({
   return (
     <StatePanel
       role="alert"
-      title={t('state.error.title')}
+      title={title ?? t('state.error.title')}
       message={errorMessage(error)}
       note={requestId ? t('common.requestId', { id: requestId }) : undefined}
       actions={

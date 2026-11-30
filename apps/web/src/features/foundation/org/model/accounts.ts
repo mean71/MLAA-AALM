@@ -52,15 +52,71 @@ export function roleOptions(
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 }
 
-/** 계정 표의 「계정」 칸 — 연결이 없으면 서버가 준 표시(연결 없음 · 계정 종류 · 짧은 번호)를 그대로 쓴다 */
+/** 계정 표의 「계정」 칸 — 연결이 있으면 구성원 이름, 없으면 「연결 없음 · 계정 종류 · 짧은 계정 번호」 */
 export function accountLabel(row: AccountRow): string {
-  return row.linked && row.member_name ? row.member_name : row.display;
+  return row.linked && row.member_name ? row.member_name : `${row.display} · ${shortId(row.id)}`;
+}
+
+/** 짧은 계정 번호 — 계정 ID의 앞 여덟 글자 */
+export function shortId(id: string): string {
+  return id.slice(0, 8);
+}
+
+/** 계정 종류 표지 — 예외에만(소유자 · 서비스 관리자). 기본인 업무 계정은 표지 없음 */
+export function kindBadge(
+  kind: AccountRow['kind'],
+): 'account.kind.owner' | 'account.kind.admin' | null {
+  return kind === '소유자'
+    ? 'account.kind.owner'
+    : kind === '서비스 관리자'
+      ? 'account.kind.admin'
+      : null;
+}
+
+export type AccountState = 'deleted' | 'unlinked' | 'active' | 'pending';
+
+/** 계정 상태 — 삭제됨 › 연결 없음 › 활성(이메일 인증됨) › 확인 대기 */
+export function accountState(account: {
+  linked: boolean;
+  email_state?: string;
+  retired_at?: string;
+}): AccountState {
+  if (account.retired_at) {
+    return 'deleted';
+  }
+  if (!account.linked) {
+    return 'unlinked';
+  }
+  return account.email_state === '인증됨' ? 'active' : 'pending';
+}
+
+export const STATE_TONE = {
+  active: 'success',
+  pending: 'warning',
+  unlinked: 'neutral',
+  deleted: 'neutral',
+} as const;
+
+/** 범위의 이름 — 조직 범위면 「조직 전체」, 프로젝트 범위면 그 프로젝트 이름(모르면 「프로젝트」) */
+export function scopeName(
+  scope: { scope_kind: string; scope_project_id?: string },
+  projects: ReadonlyArray<{ id: string; name: string }> | undefined,
+  orgLabel: string,
+  projectLabel: string,
+): string {
+  if (scope.scope_kind !== '프로젝트') {
+    return orgLabel;
+  }
+  return projects?.find((project) => project.id === scope.scope_project_id)?.name ?? projectLabel;
 }
 
 /** 받은 역할 — 범위와 역할의 짝. 많으면 앞의 셋과 나머지 수 */
-export function roleSummary(row: AccountRow): { shown: string[]; more: number } {
+export function roleSummary(
+  row: AccountRow,
+  scopeText: (scope: { scope_kind: string; scope_project_id?: string }) => string,
+): { shown: string[]; more: number } {
   const all = (row.roles ?? []).map((role) =>
-    `${role.scope_kind} · ${role.role_name ?? ''}`.trim(),
+    `${scopeText(role)} · ${role.role_name ?? ''}`.trim(),
   );
   return { shown: all.slice(0, 3), more: Math.max(0, all.length - 3) };
 }

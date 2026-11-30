@@ -13,6 +13,8 @@ import org.jspecify.annotations.Nullable;
  * @param scopeKind 범위
  * @param projectId 프로젝트 범위일 때
  * @param revoked 회수됐는가
+ * @param samePerson 같은 사람 표지
+ * @param basisGrantId 근거 할당
  */
 public record GrantRow(
     UUID id,
@@ -21,4 +23,6 @@ public record GrantRow(
     @Nullable String roleName,
     String scopeKind,
     @Nullable UUID projectId,
-    boolean revoked) {}
+    boolean revoked,
+    boolean samePerson,
+    @Nullable UUID basisGrantId) {}

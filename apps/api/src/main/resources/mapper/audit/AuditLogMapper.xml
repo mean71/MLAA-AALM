@@ -75,6 +75,9 @@
           or exists (select 1 from mlaa.account_link k where k.id = a.target_id and k.org_id = a.org_id)
           or exists (select 1 from mlaa.authenticator h where h.id = a.target_id and h.org_id = a.org_id)
           or exists (select 1 from mlaa.login_session s where s.id = a.target_id and s.org_id = a.org_id)
+          or exists (select 1 from mlaa.team t where t.id = a.target_id and t.org_id = a.org_id)
+          or exists (select 1 from mlaa.team_membership tm where tm.id = a.target_id and tm.org_id = a.org_id)
+          or exists (select 1 from mlaa.activation_code ac where ac.id = a.target_id and ac.org_id = a.org_id)
         ))
         or (g.id is not null and g.scope_kind = '조직')
         <if test="!projects.isEmpty()">
@@ -84,6 +87,10 @@
           </foreach>
         </if>
       )
+      <if test="conditions.search != null">
+        and position(lower(#{conditions.search}) in lower(concat_ws(' ',
+          a.action_id, coalesce(a.target_kind, r.kind), a.basis, a.origin, a.decision))) > 0
+      </if>
     </where>
   </sql>
 
@@ -104,8 +111,20 @@
     left join mlaa.trace_link l on l.id = a.target_id
     left join mlaa.record lr on lr.id = l.from_id
     <include refid="visibleAudits"/>
-    order by a.at desc, a.id desc
-    limit #{limit} offset #{offset}
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'action_id'">a.action_id</when>
+        <when test="order.field == 'target_kind'">coalesce(a.target_kind, r.kind)</when>
+        <when test="order.field == 'origin'">a.origin</when>
+        <when test="order.field == 'decision'">a.decision</when>
+        <otherwise>a.at</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    <if test="conditions.orders.isEmpty()">a.at desc,</if>
+    a.id desc
+    limit #{conditions.size} offset #{conditions.offset}
   </select>
 
   <select id="count" resultType="int">

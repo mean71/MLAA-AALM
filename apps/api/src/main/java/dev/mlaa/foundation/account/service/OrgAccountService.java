@@ -1,17 +1,26 @@
 package dev.mlaa.foundation.account.service;
 
+import dev.mlaa.foundation.account.domain.ActivationCodeRow;
 import dev.mlaa.foundation.account.domain.GrantRow;
+import dev.mlaa.foundation.account.domain.MemberRef;
 import dev.mlaa.foundation.account.domain.OrgAccountRow;
 import dev.mlaa.foundation.account.domain.RoleRef;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.AccountCreate;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.AccountDetail;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.AccountItem;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.AccountPage;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.ActivationCodeItem;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.ActivationCodePage;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.Created;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.EffectiveAction;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.GrantLine;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.LinkCreate;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.Linked;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.MemberCreate;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.MemberUpdate;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.MembershipLine;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.Resend;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.Resent;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.RoleGrant;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.RoleLine;
 import dev.mlaa.foundation.account.mapper.OrgAccountMapper;
@@ -22,16 +31,20 @@ import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MailPort;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.common.PublicLinks;
 import dev.mlaa.global.port.AuthorizationPort;
+import dev.mlaa.global.port.LinkCredentialsPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -41,7 +54,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 조직의 구성원과 업무 계정 — 사람(구성원)과 로그인 주체(계정)는 따로 등록하고 연결로 잇는다.
  *
  * <p>계정은 연결 전에는 아무도 로그인하지 못한다. 연결하면 한 번 쓰는 활성화 코드가 나오고, 받은 사람이 그 코드로 이메일 인증과 패스키 등록을 마쳐야 로그인된다. 소유자
- * 계정은 여기서 만들지도 연결하지도 못한다(가입과 소유권 이전에서만).
+ * 계정은 여기서 만들지도 연결하지도 못한다(가입과 소유권 이전에서만). 지금 소유자 계정은 해제 · 폐기하지 못한다.
  */
 @Service
 public class OrgAccountService {
@@ -49,7 +62,10 @@ public class OrgAccountService {
   /** 정책 값(가설 — 측정 뒤 다시 정함) */
   static final Duration ACTIVATION_CODE_LIFETIME = Duration.ofDays(3);
 
-  private static final int MAX_PAGE_SIZE = 100;
+  private static final Set<String> ACCOUNT_SORT =
+      Set.of("display", "kind", "member_name", "linked", "email_state", "email_verified_at");
+  private static final Set<String> CODE_SORT =
+      Set.of("delivery", "mail_state", "used_at", "revoked_at", "expires_at");
 
   private final OrgAccountMapper mapper;
   private final AuthorizationPort permissions;
@@ -59,6 +75,7 @@ public class OrgAccountService {
   private final Clock clock;
   private final MailPort mail;
   private final PublicLinks links;
+  private final LinkCredentialsPort credentials;
 
   OrgAccountService(
       OrgAccountMapper mapper,
@@ -68,7 +85,8 @@ public class OrgAccountService {
       DbScope scope,
       Clock clock,
       MailPort mail,
-      PublicLinks links) {
+      PublicLinks links,
+      LinkCredentialsPort credentials) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;
@@ -77,6 +95,7 @@ public class OrgAccountService {
     this.clock = clock;
     this.mail = mail;
     this.links = links;
+    this.credentials = credentials;
   }
 
   @Transactional
@@ -98,6 +117,41 @@ public class OrgAccountService {
         phone == null || phone.isBlank() ? null : phone.strip());
     audit.allowed(current, "P-MEMBER-WRITE", id);
     return new Created(id);
+  }
+
+  /** 구성원 고치기 — 이메일을 바꾸면 인증 상태가 미인증으로 돌아간다. 주인 구성원의 이메일은 주인 본인만 바꾼다. */
+  @Transactional
+  public Created updateMember(CurrentAccount current, UUID memberId, MemberUpdate request) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        "P-MEMBER-WRITE",
+        memberId,
+        () -> updateMemberWork(current, memberId, request));
+  }
+
+  private Created updateMemberWork(CurrentAccount current, UUID memberId, MemberUpdate request) {
+    scope.organization(current.organizationId());
+    permissions.require(current, "P-MEMBER-WRITE", null, memberId);
+    mapper.ownerAccountForShare(current.organizationId());
+    MemberRef member = mapper.memberForUpdate(memberId);
+    if (member == null) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    String email = request.email().strip().toLowerCase(Locale.ROOT);
+    boolean emailChanged = !email.equals(member.email());
+    if (emailChanged && member.ownerMember()) {
+      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/email", "주인 본인이 바꿔야 합니다");
+    }
+    String phone = request.phone();
+    mapper.updateMember(
+        memberId,
+        request.name().strip(),
+        email,
+        phone == null || phone.isBlank() ? null : phone.strip(),
+        emailChanged);
+    audit.allowed(current, "P-MEMBER-WRITE", memberId);
+    return new Created(memberId);
   }
 
   @Transactional
@@ -186,6 +240,20 @@ public class OrgAccountService {
         accountId,
         request.memberId(),
         request.confirmedOutOfBand());
+    Resent code =
+        issueCode(current, linkId, request.memberId(), memberEmail, request.sendLinkMail());
+    audit.allowed(current, "P-ACCOUNT-LINK", accountId);
+    return new Linked(linkId, code.activationCodeId(), code.activationCode(), code.expiresAt());
+  }
+
+  /** 새 일회용 활성화 코드 — 원문은 응답에만. 링크 메일은 처리가 커밋된 뒤에만 나간다. */
+  private Resent issueCode(
+      CurrentAccount current,
+      UUID linkId,
+      UUID memberId,
+      String memberEmail,
+      @Nullable Boolean sendLinkMail) {
+    boolean mailed = Boolean.TRUE.equals(sendLinkMail);
     UUID codeId = Ids.next();
     String code = hasher.randomToken();
     OffsetDateTime expiresAt = OffsetDateTime.now(clock).plus(ACTIVATION_CODE_LIFETIME);
@@ -195,10 +263,10 @@ public class OrgAccountService {
         hasher.plain(code),
         linkId,
         current.accountId(),
-        request.memberId(),
-        expiresAt);
-    audit.allowed(current, "P-ACCOUNT-LINK", accountId);
-    if (Boolean.TRUE.equals(request.sendLinkMail())) {
+        memberId,
+        expiresAt,
+        mailed ? Ids.next() : null);
+    if (mailed) {
       // 연결이 실제로 저장된 뒤에만 보낸다 — 되돌려진 연결의 링크가 나가지 않게
       MailPort.Message message =
           new MailPort.Message(
@@ -217,18 +285,88 @@ public class OrgAccountService {
             }
           });
     }
-    return new Linked(linkId, codeId, code, expiresAt);
+    return new Resent(codeId, code, expiresAt);
+  }
+
+  /** 연결 해제 — 계정과 역할 할당은 남고, 그 연결의 패스키 · 열린 세션 · 쓰지 않은 활성화 코드가 무효가 된다. */
+  @Transactional
+  public Created unlink(CurrentAccount current, UUID accountId) {
+    return AuditLog.attempt(
+        audit, current, "P-ACCOUNT-LINK", accountId, () -> unlinkWork(current, accountId));
+  }
+
+  private Created unlinkWork(CurrentAccount current, UUID accountId) {
+    scope.organization(current.organizationId());
+    permissions.require(current, "P-ACCOUNT-LINK", null, accountId);
+    OrgAccountRow account = lockRemovable(current, accountId);
+    if (account.linkId() == null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "연결된 사람이 없는 계정입니다");
+    }
+    cut(account.linkId());
+    mapper.bumpAuthzVersion(current.organizationId());
+    audit.allowed(current, "P-ACCOUNT-LINK", accountId);
+    return new Created(accountId);
+  }
+
+  /** 계정 폐기 — 지우지 않고 폐기 시각을 남긴다. 지금 연결이 있으면 같은 처리에서 끊는다. */
+  @Transactional
+  public Created retire(CurrentAccount current, UUID accountId) {
+    return AuditLog.attempt(
+        audit, current, "P-ACCOUNT-ISSUE", accountId, () -> retireWork(current, accountId));
+  }
+
+  private Created retireWork(CurrentAccount current, UUID accountId) {
+    scope.organization(current.organizationId());
+    permissions.require(current, "P-ACCOUNT-ISSUE", null, accountId);
+    OrgAccountRow account = lockRemovable(current, accountId);
+    if (account.retiredAt() != null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 폐기된 계정입니다");
+    }
+    if (account.linkId() != null) {
+      cut(account.linkId());
+      audit.allowed(current, "P-ACCOUNT-LINK", accountId);
+    }
+    mapper.retire(accountId);
+    mapper.bumpAuthzVersion(current.organizationId());
+    audit.allowed(current, "P-ACCOUNT-ISSUE", accountId);
+    return new Created(accountId);
+  }
+
+  /** 해제 · 폐기 대상 — 조직 줄을 잡은 뒤 다시 읽는다. 지금 소유자 계정은 거부한다. */
+  private OrgAccountRow lockRemovable(CurrentAccount current, UUID accountId) {
+    UUID owner = mapper.ownerAccountForShare(current.organizationId());
+    OrgAccountRow account = mapper.accountForUpdate(accountId);
+    if (account == null) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    if (account.id().equals(owner)) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "지금 소유자 계정은 해제하거나 폐기할 수 없습니다");
+    }
+    return account;
+  }
+
+  private void cut(UUID linkId) {
+    mapper.unlink(linkId);
+    credentials.revoke(linkId);
+    mapper.revokeUnusedCodes(linkId);
   }
 
   @Transactional(readOnly = true)
-  public AccountPage accounts(CurrentAccount current, int page, int size) {
+  public AccountPage accounts(
+      CurrentAccount current,
+      @Nullable String search,
+      @Nullable List<String> filter,
+      @Nullable String sort,
+      @Nullable String group,
+      int page,
+      int size) {
     scope.organization(current.organizationId());
     permissions.require(current, "P-VIEW-META", null);
-    int limit = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
-    int number = Math.max(1, page);
+    ListConditions conditions =
+        ListConditions.of(search, filter, sort, group, page, size, ACCOUNT_SORT);
     List<GrantRow> grants = mapper.grants(null);
     List<AccountItem> items =
-        mapper.accounts(limit, (number - 1) * limit).stream()
+        mapper.accounts(conditions).stream()
             .map(row ->
                 new AccountItem(
                     row.id(),
@@ -245,7 +383,8 @@ public class OrgAccountService {
                             new RoleLine(g.roleId(), g.roleName(), g.scopeKind(), g.projectId()))
                         .toList()))
             .toList();
-    return new AccountPage(items, mapper.countAccounts(), number, limit);
+    return new AccountPage(
+        items, mapper.countAccounts(conditions), conditions.page(), conditions.size());
   }
 
   @Transactional(readOnly = true)
@@ -261,19 +400,33 @@ public class OrgAccountService {
     if (row == null) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
+    UUID memberId = row.memberId();
     return new AccountDetail(
         row.id(),
         row.kind(),
         display(row),
         row.linkId() != null,
-        row.memberId(),
+        memberId,
         row.memberName(),
         emailState(row),
         row.emailVerifiedAt(),
         row.retiredAt(),
+        row.linkId() == null ? row.unlinkedAt() : null,
         row.email(),
         row.phone(),
-        List.of(),
+        memberId == null
+            ? List.of()
+            : mapper.memberships(memberId).stream()
+                .map(m ->
+                    new MembershipLine(
+                        m.id(),
+                        m.teamId(),
+                        m.teamName(),
+                        m.memberId(),
+                        m.memberName(),
+                        m.joinedAt(),
+                        m.leftAt()))
+                .toList(),
         mapper.grants(accountId).stream()
             .map(g ->
                 new GrantLine(
@@ -282,17 +435,131 @@ public class OrgAccountService {
                     g.roleName(),
                     g.scopeKind(),
                     g.projectId(),
-                    g.revoked() ? "회수됨" : "유효"))
+                    g.revoked() ? "회수됨" : "유효",
+                    g.samePerson(),
+                    g.basisGrantId()))
+            .toList(),
+        mapper.effectiveActions(accountId).stream()
+            .map(a -> new EffectiveAction(a.actionId(), a.scopeKind(), a.projectId()))
             .toList(),
         row.issuerId());
   }
 
-  private static String display(OrgAccountRow row) {
-    String name = row.memberName();
-    return name == null ? "연결 없음 · " + row.kind() : name + " · " + row.kind();
+  /** 내가 발급한 그 계정의 활성화 코드 — 코드 원문과 해시는 돌려주지 않는다. */
+  @Transactional(readOnly = true)
+  public ActivationCodePage activationCodes(
+      CurrentAccount current,
+      UUID accountId,
+      @Nullable String search,
+      @Nullable List<String> filter,
+      @Nullable String sort,
+      @Nullable String group,
+      int page,
+      int size) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        "P-ACCOUNT-LINK",
+        accountId,
+        () -> {
+          scope.organization(current.organizationId());
+          permissions.require(current, "P-ACCOUNT-LINK", null, accountId);
+          if (mapper.account(accountId) == null) {
+            throw new MlaaException(ErrorCode.NOT_VISIBLE);
+          }
+          ListConditions conditions =
+              ListConditions.of(search, filter, sort, group, page, size, CODE_SORT);
+          List<ActivationCodeItem> items =
+              mapper.myCodes(accountId, current.accountId(), conditions).stream()
+                  .map(c ->
+                      new ActivationCodeItem(
+                          c.id(),
+                          c.delivery(),
+                          c.mailState(),
+                          c.usedAt(),
+                          c.usedDevice(),
+                          c.usedAuthenticatorId(),
+                          c.revokedAt(),
+                          c.expiresAt()))
+                  .toList();
+          return new ActivationCodePage(
+              items,
+              mapper.countMyCodes(accountId, current.accountId(), conditions),
+              conditions.page(),
+              conditions.size());
+        });
   }
 
-  private static @org.jspecify.annotations.Nullable String emailState(OrgAccountRow row) {
+  /** 활성화 코드 철회 — 발급자만, 쓰지 않은 코드만 */
+  @Transactional
+  public Created revokeCode(CurrentAccount current, UUID codeId) {
+    return AuditLog.attempt(
+        audit, current, "P-ACCOUNT-LINK", codeId, () -> revokeCodeWork(current, codeId));
+  }
+
+  private Created revokeCodeWork(CurrentAccount current, UUID codeId) {
+    scope.organization(current.organizationId());
+    permissions.require(current, "P-ACCOUNT-LINK", null, codeId);
+    ActivationCodeRow code = issuedByMe(current, codeId);
+    if (mapper.revokeCode(codeId) == 0) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 쓰였거나 철회된 코드입니다");
+    }
+    audit.allowed(current, "P-ACCOUNT-LINK", code.id());
+    return new Created(codeId);
+  }
+
+  /** 활성화 코드 다시 보내기 — 그 연결의 쓰지 않은 코드를 모두 철회하고 새 코드를 낸다. */
+  @Transactional
+  public Resent resendCode(CurrentAccount current, UUID codeId, Resend request) {
+    return AuditLog.attempt(
+        audit, current, "P-ACCOUNT-LINK", codeId, () -> resendWork(current, codeId, request));
+  }
+
+  private Resent resendWork(CurrentAccount current, UUID codeId, Resend request) {
+    scope.organization(current.organizationId());
+    permissions.require(current, "P-ACCOUNT-LINK", null, codeId);
+    ActivationCodeRow code = issuedByMe(current, codeId);
+    if (!code.origin().equals("연결 발급") || code.accountKind().equals("소유자")) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 코드는 다시 보낼 수 없습니다");
+    }
+    if (code.unlinkedAt() != null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "해제된 연결의 코드입니다");
+    }
+    if (mapper.linkHasPasskey(code.linkId())) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 패스키를 등록한 연결입니다");
+    }
+    String memberEmail = mapper.memberEmail(code.memberId());
+    if (memberEmail == null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "구성원을 찾을 수 없습니다");
+    }
+    mapper.revokeUnusedCodes(code.linkId());
+    Resent resent =
+        issueCode(current, code.linkId(), code.memberId(), memberEmail, request.sendLinkMail());
+    audit.allowed(current, "P-ACCOUNT-LINK", resent.activationCodeId());
+    return resent;
+  }
+
+  /** 코드를 잠그고 읽는다 — 없으면 404, 내가 발급한 것이 아니면 403(범위 밖) */
+  private ActivationCodeRow issuedByMe(CurrentAccount current, UUID codeId) {
+    ActivationCodeRow code = mapper.codeForUpdate(codeId);
+    if (code == null) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    if (!current.accountId().equals(code.issuerId())) {
+      audit.denied(current, "P-ACCOUNT-LINK", codeId, DenyReason.OUT_OF_SCOPE);
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 발급한 코드가 아닙니다").audited();
+    }
+    return code;
+  }
+
+  private static String display(OrgAccountRow row) {
+    String name = row.memberName();
+    return row.linkId() == null || name == null
+        ? "연결 없음 · " + row.kind()
+        : name + " · " + row.kind();
+  }
+
+  private static @Nullable String emailState(OrgAccountRow row) {
     if (row.memberId() == null) {
       return null;
     }

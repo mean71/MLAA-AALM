@@ -3,6 +3,7 @@ package dev.mlaa.global.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.mlaa.foundation.records.domain.RequirementQuery;
+import dev.mlaa.global.common.ListConditions;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.List;
@@ -46,21 +47,26 @@ class MapperDefinitionTests {
     try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource)) {
       new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
     }
-    for (List<UUID> projects : List.of(List.<UUID>of(), List.of(UUID.randomUUID()))) {
-      Map<String, Object> params = new HashMap<>();
-      params.put("projects", projects);
-      params.put("targetKind", "요구");
-      params.put("targetId", UUID.randomUUID());
-      params.put("limit", 50);
-      params.put("offset", 0L);
-      String prefix = "dev.mlaa.foundation.audit.mapper.AuditLogMapper.";
-      String list = configuration.getMappedStatement(prefix + "list").getBoundSql(params).getSql();
-      String count =
-          configuration.getMappedStatement(prefix + "count").getBoundSql(params).getSql();
-      String condition = list.substring(list.indexOf("WHERE"), list.indexOf("order by a.at"));
-      assertThat(count.substring(count.indexOf("WHERE")).strip()).isEqualTo(condition.strip());
-      assertThat(list).doesNotContain("in ()");
-    }
+    for (List<UUID> projects : List.of(List.<UUID>of(), List.of(UUID.randomUUID())))
+      for (ListConditions conditions :
+          List.of(
+              new ListConditions(null, List.of(), 1, 50),
+              new ListConditions(
+                  "허용", List.of(new ListConditions.Order("decision", true)), 1, 50))) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("projects", projects);
+        params.put("targetKind", "요구");
+        params.put("targetId", UUID.randomUUID());
+        params.put("conditions", conditions);
+        String prefix = "dev.mlaa.foundation.audit.mapper.AuditLogMapper.";
+        String list =
+            configuration.getMappedStatement(prefix + "list").getBoundSql(params).getSql();
+        String count =
+            configuration.getMappedStatement(prefix + "count").getBoundSql(params).getSql();
+        String condition = list.substring(list.indexOf("WHERE"), list.indexOf("order by"));
+        assertThat(count.substring(count.indexOf("WHERE")).strip()).isEqualTo(condition.strip());
+        assertThat(list).doesNotContain("in ()");
+      }
   }
 
   @Test

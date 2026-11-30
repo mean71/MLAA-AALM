@@ -33,7 +33,7 @@ class AuditQueryServiceTests {
     doThrow(new MlaaException(ErrorCode.ACTION_NOT_PERMITTED))
         .when(permissions)
         .require(current, "P-VIEW-META", null);
-    assertThatThrownBy(() -> service.list(current, null, null, null, null, null, null, 1, 50))
+    assertThatThrownBy(() -> service.list(current, null, null, null, null, null, null, null, 1, 50))
         .isInstanceOf(MlaaException.class);
     verify(scope).organization(current.organizationId());
     verifyNoInteractions(mapper);
@@ -45,18 +45,18 @@ class AuditQueryServiceTests {
     when(mapper.projects()).thenReturn(List.of(id, hidden));
     when(permissions.allowed(current, "P-VIEW-CONTENT", id)).thenReturn(true);
     ListConditions first = new ListConditions(null, List.of(), 1, 50);
-    when(mapper.list("요구", null, List.of(id), first)).thenReturn(List.of());
-    when(mapper.count("요구", null, List.of(id), first)).thenReturn(7);
-    var result = service.list(current, "요구", null, null, null, null, null, 1, 50);
+    when(mapper.list("요구", null, null, List.of(id), first)).thenReturn(List.of());
+    when(mapper.count("요구", null, null, List.of(id), first)).thenReturn(7);
+    var result = service.list(current, "요구", null, null, null, null, null, null, 1, 50);
     assertThat(result.total()).isEqualTo(7);
-    verify(mapper).list("요구", null, List.of(id), first);
-    verify(mapper).count("요구", null, List.of(id), first);
+    verify(mapper).list("요구", null, null, List.of(id), first);
+    verify(mapper).count("요구", null, null, List.of(id), first);
   }
 
   @Test
   void 대상_프로젝트의_내용을_볼_수_없으면_거부한다() {
     when(mapper.recordProject(id)).thenReturn(id);
-    assertThatThrownBy(() -> service.list(current, null, id, null, null, null, null, 1, 50))
+    assertThatThrownBy(() -> service.list(current, null, id, null, null, null, null, null, 1, 50))
         .isInstanceOf(MlaaException.class);
     verify(permissions).allowed(current, "P-VIEW-CONTENT", id);
   }
@@ -66,28 +66,33 @@ class AuditQueryServiceTests {
     when(mapper.projects()).thenReturn(List.of());
     long offset = (Integer.MAX_VALUE - 1L) * 100;
     ListConditions last = new ListConditions(null, List.of(), Integer.MAX_VALUE, 100);
-    when(mapper.list(null, null, List.of(), last)).thenReturn(List.of());
-    var result = service.list(current, null, null, null, null, null, null, Integer.MAX_VALUE, 1000);
+    when(mapper.list(null, null, null, List.of(), last)).thenReturn(List.of());
+    var result =
+        service.list(current, null, null, null, null, null, null, null, Integer.MAX_VALUE, 1000);
     assertThat(result.size()).isEqualTo(100);
     assertThat(last.offset()).isEqualTo(offset);
-    verify(mapper).list(null, null, List.of(), last);
+    verify(mapper).list(null, null, null, List.of(), last);
   }
 
   @Test
   void 열_규칙_거르기와_묶기는_받지_않고_정렬은_허용한_열만_받는다() {
     assertThatThrownBy(() ->
-            service.list(current, null, null, null, List.of("decision:eq:허용"), null, null, 1, 50))
+            service.list(
+                current, null, null, null, null, List.of("decision:eq:허용"), null, null, 1, 50))
         .isInstanceOf(MlaaException.class)
         .extracting(e -> ((MlaaException) e).errorCode())
         .isEqualTo(ErrorCode.VALUE_CHECK_FAILED);
-    assertThatThrownBy(() -> service.list(current, null, null, null, null, null, "origin", 1, 50))
+    assertThatThrownBy(
+            () -> service.list(current, null, null, null, null, null, null, "origin", 1, 50))
         .isInstanceOf(MlaaException.class);
-    assertThatThrownBy(() -> service.list(current, null, null, null, null, "basis", null, 1, 50))
+    assertThatThrownBy(
+            () -> service.list(current, null, null, null, null, null, "basis", null, 1, 50))
         .isInstanceOf(MlaaException.class);
     when(mapper.projects()).thenReturn(List.of());
-    service.list(current, null, null, " 허용 ", null, "-decision,at", null, 1, 25);
+    service.list(current, null, null, null, " 허용 ", null, "-decision,at", null, 1, 25);
     verify(mapper)
         .list(
+            null,
             null,
             null,
             List.of(),

@@ -3,6 +3,7 @@ package dev.mlaa.foundation.records.mapper;
 import dev.mlaa.foundation.records.domain.CriterionLine;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
+import dev.mlaa.foundation.records.domain.RequirementExtra;
 import dev.mlaa.foundation.records.domain.RequirementQuery;
 import dev.mlaa.foundation.records.domain.VersionRow;
 import dev.mlaa.global.common.ListConditions;
@@ -50,7 +51,9 @@ public interface RecordMapper {
       @Param("defVer") String defVer,
       @Param("accountId") UUID accountId,
       @Param("fieldValues") String fieldValues,
-      @Param("changeRequestId") @Nullable UUID changeRequestId);
+      @Param("changeRequestId") @Nullable UUID changeRequestId,
+      @Param("description") @Nullable String description,
+      @Param("gitLink") @Nullable String gitLink);
 
   void insertLine(@Param("organizationId") UUID organizationId, @Param("line") CriterionLine line);
 
@@ -84,4 +87,19 @@ public interface RecordMapper {
   /** 같은 프로젝트에 그 종류의, 휴지통에 없는 기록이 있는가 */
   boolean refExists(
       @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("kind") String kind);
+
+  /** 그 기록이 어느 프로젝트의 공통 기능 영역인가 */
+  boolean isCommonArea(@Param("recordId") UUID recordId);
+
+  /** 프로젝트의 공통 기능 영역(없으면 null) */
+  @Nullable UUID commonArea(@Param("projectId") UUID projectId);
+
+  /** 프로젝트의 기능 영역(요구사항 문서) — 휴지통 · 영구 삭제 빼고, 지금 판 */
+  List<RecordRow> areas(@Param("projectId") UUID projectId);
+
+  /** 영역마다 그 영역을 가리키는 요구 수(휴지통 · 영구 삭제 빼고, 지금 판) — 「영역 ID:수」 */
+  List<String> requirementCounts(@Param("projectId") UUID projectId);
+
+  /** 요구 목록 줄의 계산 재료 — 지금 상위와 R1 수용 기준 줄의 가장 높은 등급 */
+  List<RequirementExtra> requirementExtras(@Param("ids") List<UUID> ids);
 }

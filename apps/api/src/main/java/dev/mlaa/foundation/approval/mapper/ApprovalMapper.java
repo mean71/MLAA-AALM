@@ -28,7 +28,8 @@ public interface ApprovalMapper {
       @Param("targetVersion") int targetVersion,
       @Param("requesterId") UUID requesterId,
       @Param("projectId") UUID projectId,
-      @Param("digest") byte @Nullable [] digest);
+      @Param("digest") byte @Nullable [] digest,
+      @Param("requestId") @Nullable UUID requestId);
 
   /** 도전값 한 줄을 잠그고 읽는다 */
   @Nullable ChallengeRow challengeForUpdate(@Param("challenge") byte[] challenge);

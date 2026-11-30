@@ -19,6 +19,7 @@ import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ConfirmationPort;
+import dev.mlaa.global.port.RequestLedgerPort;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,18 +41,21 @@ public class RoleGrantService {
   private final AuditLog audit;
   private final DbScope scope;
   private final ConfirmationPort confirmations;
+  private final RequestLedgerPort ledger;
 
   RoleGrantService(
       RoleGrantMapper mapper,
       AuthorizationPort permissions,
       AuditLog audit,
       DbScope scope,
-      ConfirmationPort confirmations) {
+      ConfirmationPort confirmations,
+      RequestLedgerPort ledger) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
     this.confirmations = confirmations;
+    this.ledger = ledger;
   }
 
   @Transactional(readOnly = true)
@@ -84,7 +88,8 @@ public class RoleGrantService {
   }
 
   @Transactional
-  public Changed grant(CurrentAccount current, GrantCreate request, String requestKey) {
+  public Changed grant(
+      CurrentAccount current, GrantCreate request, RequestLedgerPort.Key requestKey) {
     scope.organization(current.organizationId());
     RoleRow role = mapper.role(request.roleId());
     String action =
@@ -94,7 +99,17 @@ public class RoleGrantService {
         current,
         action,
         request.subjectId(),
-        () -> grant(current, request, requestKey, null));
+        () -> {
+          Changed earlier = ledger.begin(current, requestKey, Changed.class);
+          if (earlier != null) {
+            // 같은 요청이 다시 와도 권한은 지금 판정한다
+            permissions.require(current, action, request.projectId(), request.subjectId());
+            return earlier;
+          }
+          Changed result = grant(current, request, requestKey.value(), null);
+          ledger.complete(current, requestKey, result);
+          return result;
+        });
   }
 
   private Changed grant(
@@ -166,13 +181,34 @@ public class RoleGrantService {
   }
 
   @Transactional
-  public Changed revoke(CurrentAccount current, UUID grantId, UUID approvalId, String requestKey) {
+  public Changed revoke(
+      CurrentAccount current, UUID grantId, UUID approvalId, RequestLedgerPort.Key requestKey) {
     return AuditLog.attempt(
         audit,
         current,
         "P-GRANT",
         grantId,
-        () -> revokeWork(current, grantId, approvalId, requestKey));
+        () -> {
+          scope.organization(current.organizationId());
+          Changed earlier = ledger.begin(current, requestKey, Changed.class);
+          if (earlier != null) {
+            rejudge(current, grantId);
+            return earlier;
+          }
+          Changed result = revokeWork(current, grantId, approvalId, requestKey.value());
+          ledger.complete(current, requestKey, result);
+          return result;
+        });
+  }
+
+  /** 같은 요청이 다시 왔을 때 — 그 할당을 다루는 권한을 지금 다시 판정한다 */
+  private void rejudge(CurrentAccount current, UUID grantId) {
+    GrantTarget target = mapper.grant(grantId);
+    if (target == null) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    String action = target.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
+    permissions.require(current, action, target.projectId(), grantId);
   }
 
   private Changed revokeWork(
@@ -216,13 +252,23 @@ public class RoleGrantService {
       CurrentAccount current,
       UUID grantId,
       dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantReplace request,
-      String requestKey) {
+      RequestLedgerPort.Key requestKey) {
     return AuditLog.attempt(
         audit,
         current,
         "P-GRANT",
         grantId,
-        () -> replaceWork(current, grantId, request, requestKey));
+        () -> {
+          scope.organization(current.organizationId());
+          Changed earlier = ledger.begin(current, requestKey, Changed.class);
+          if (earlier != null) {
+            rejudge(current, grantId);
+            return earlier;
+          }
+          Changed result = replaceWork(current, grantId, request, requestKey.value());
+          ledger.complete(current, requestKey, result);
+          return result;
+        });
   }
 
   private Changed replaceWork(

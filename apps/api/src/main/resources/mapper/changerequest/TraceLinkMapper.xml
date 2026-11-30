@@ -9,11 +9,17 @@
       <arg column="to_id" javaType="java.util.UUID"/>
       <arg column="to_ver" javaType="_int"/>
       <arg column="kind" javaType="string"/>
+      <arg column="from_ver" javaType="java.lang.Integer"/>
+      <arg column="to_pub_id" javaType="java.util.UUID"/>
+      <arg column="from_item" javaType="java.lang.Integer"/>
+      <arg column="to_item" javaType="java.lang.Integer"/>
+      <arg column="to_clause" javaType="string"/>
       <arg column="from_field" javaType="string"/>
       <arg column="ended_at" javaType="java.time.OffsetDateTime"/>
-      <arg column="to_latest" javaType="_int"/>
-      <arg column="to_archived" javaType="_boolean"/>
+      <arg column="other_latest" javaType="_int"/>
+      <arg column="other_archived" javaType="_boolean"/>
       <arg column="other_id" javaType="java.util.UUID"/>
+      <arg column="other_project_id" javaType="java.util.UUID"/>
       <arg column="other_kind" javaType="string"/>
       <arg column="other_no" javaType="string"/>
       <arg column="other_title" javaType="string"/>
@@ -33,10 +39,11 @@
         and from_field is null and from_item is null and to_item is null and ended_at is null)
   </select>
 
-  <update id="end">
+  <select id="end" resultType="java.time.OffsetDateTime" flushCache="true" useCache="false">
     update mlaa.trace_link set ended_at = clock_timestamp()
     where id = #{id} and ended_at is null and from_field is null
-  </update>
+    returning ended_at
+  </select>
 
   <update id="endFieldReferences">
     update mlaa.trace_link set ended_at = clock_timestamp()
@@ -58,45 +65,50 @@
     select max(ver)::int from mlaa.record_version where rec_id = #{recordId}
   </select>
 
+  <!-- 표시 상대(o)의 지금 판 · 보관 · 종류 · 번호 · 제목 -->
+  <sql id="columns">
+    l.id, l.from_id, l.to_id, l.to_ver, l.kind, l.from_ver, l.to_pub_id, l.from_item, l.to_item,
+    l.to_clause, l.from_field, l.ended_at,
+    (select max(x.ver) from mlaa.record_version x where x.rec_id = o.id)::int as other_latest,
+    coalesce((select x.archived from mlaa.record_version x
+               where x.rec_id = o.id
+               order by x.ver desc limit 1), false) as other_archived,
+    o.id as other_id, o.project_id as other_project_id, o.kind as other_kind, o.no as other_no,
+    (select x.title from mlaa.record_version x where x.rec_id = o.id order by x.ver desc limit 1) as other_title
+  </sql>
+
   <select id="find" resultMap="row">
-    select l.id, l.from_id, l.to_id, l.to_ver, l.kind, l.from_field, l.ended_at,
-           (select max(x.ver) from mlaa.record_version x where x.rec_id = l.to_id)::int as to_latest,
-           coalesce((select x.archived from mlaa.record_version x
-                      where x.rec_id = l.to_id
-                      order by x.ver desc limit 1), false) as to_archived,
-           o.id as other_id, o.kind as other_kind, o.no as other_no,
-           (select x.title from mlaa.record_version x where x.rec_id = o.id order by x.ver desc limit 1) as other_title
+    select <include refid="columns"/>
     from mlaa.trace_link l
     join mlaa.record o on o.id = l.to_id
     where l.id = #{id}
   </select>
 
+  <!-- 나감: 표시 상대 = 상대 끝. 들어옴: 표시 상대 = 출발 끝(영구 삭제된 출발 기록은 뺀다) -->
   <select id="ofRecord" resultMap="row">
-    select * from (
-    select l.id, l.from_id, l.to_id, l.to_ver, l.kind, l.from_field, l.ended_at,
-           (select max(x.ver) from mlaa.record_version x where x.rec_id = l.to_id)::int as to_latest,
-           coalesce((select x.archived from mlaa.record_version x
-                      where x.rec_id = l.to_id
-                      order by x.ver desc limit 1), false) as to_archived,
-           o.id as other_id, o.kind as other_kind, o.no as other_no,
-           (select x.title from mlaa.record_version x where x.rec_id = o.id order by x.ver desc limit 1) as other_title
+    select <include refid="columns"/>
     from mlaa.trace_link l
-    join mlaa.record o on o.id = l.to_id
-    where l.from_id = #{recordId}
-    union all
-    select l.id, l.from_id, l.to_id, l.to_ver, l.kind, l.from_field, l.ended_at,
-           (select max(x.ver) from mlaa.record_version x where x.rec_id = l.to_id)::int as to_latest,
-           coalesce((select x.archived from mlaa.record_version x
-                      where x.rec_id = l.to_id
-                      order by x.ver desc limit 1), false) as to_archived,
-           o.id as other_id, o.kind as other_kind, o.no as other_no,
-           (select x.title from mlaa.record_version x where x.rec_id = o.id order by x.ver desc limit 1) as other_title
-    from mlaa.trace_link l
-    join mlaa.record o on o.id = l.from_id
-    where l.to_id = #{recordId} and l.from_id &lt;&gt; #{recordId}
-    ) t
-    <if test="!withEnded">where t.ended_at is null</if>
-    order by t.id
+    <choose>
+      <when test="incoming">
+        join mlaa.record o on o.id = l.from_id and o.purged_at is null
+        where l.to_id = #{recordId} and l.from_id &lt;&gt; #{recordId}
+      </when>
+      <otherwise>
+        join mlaa.record o on o.id = l.to_id
+        where l.from_id = #{recordId}
+      </otherwise>
+    </choose>
+    <if test="!withEnded">and l.ended_at is null</if>
+    order by l.id
   </select>
+
+  <select id="currentParent" resultType="java.util.UUID">
+    select to_id from mlaa.trace_link where from_id = #{recordId} and kind = '상위' and ended_at is null
+  </select>
+
+  <update id="endParent">
+    update mlaa.trace_link set ended_at = clock_timestamp()
+    where from_id = #{recordId} and kind = '상위' and ended_at is null
+  </update>
 
 </mapper>

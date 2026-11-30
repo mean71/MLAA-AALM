@@ -134,6 +134,7 @@ class DocumentAndAuditIntegrationTests {
         .andExpect(jsonPath("$.summary['승인된 요구 수']").value(0))
         .andExpect(jsonPath("$.summary['수용 기준 수']").value(2))
         // 기능 영역별로 묶이고 묶음마다 요구 수, 묶음 안은 요구 번호 순
+        // 요구가 없는 기능 영역(공통)은 절로 넣지 않는다
         .andExpect(jsonPath("$.sections.length()").value(1))
         .andExpect(jsonPath("$.sections[0].id").value(area))
         .andExpect(jsonPath("$.sections[0].title").value("로그인 (2)"))

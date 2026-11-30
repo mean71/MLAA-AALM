@@ -22,4 +22,12 @@ public interface WriteStep<T> {
   default @Nullable Integer newVersion(T result) {
     return null;
   }
+
+  /**
+   * 결과 요지의 형 — 결과가 곧 요지(ID · 버전 · 줄 열쇠처럼 응답을 다시 만들 칸만, 비밀값 · 본문 글 없음)인 쓰기가 정한다. 같은 요청이 다시 오면 요청 기록의
+   * 요지를 이 형으로 읽어 응답을 다시 만든다. 없으면 요청 기록을 쓰지 않는다.
+   */
+  default @Nullable Class<T> resultType() {
+    return null;
+  }
 }

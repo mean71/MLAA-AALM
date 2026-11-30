@@ -21,6 +21,7 @@ import dev.mlaa.foundation.records.spi.RequestLedger;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.port.AuthorizationPort;
+import dev.mlaa.global.port.RequestLedgerPort;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -37,7 +38,8 @@ class WriteTemplateRulesTests {
   private final UUID id = UUID.fromString("00000000-0000-7000-8000-000000000001");
   private final CurrentAccount current = CurrentAccount.humanSession(id, id, id, id, id, "작업");
   private final WriteCommand command =
-      new WriteCommand(current, id, "P-REQ-WRITE", id, "request-key");
+      new WriteCommand(
+          current, id, "P-REQ-WRITE", id, RequestLedgerPort.Key.of("request-key", "write", 200));
   private final AuthorizationPort permissions = mock(AuthorizationPort.class);
   private final AuditLog audit = mock(AuditLog.class);
   private final DbScope scope = mock(DbScope.class);
@@ -95,6 +97,11 @@ class WriteTemplateRulesTests {
       public UUID targetId(UUID result) {
         return result;
       }
+
+      @Override
+      public Class<UUID> resultType() {
+        return UUID.class;
+      }
     };
   }
 
@@ -105,7 +112,7 @@ class WriteTemplateRulesTests {
     var order = org.mockito.Mockito.inOrder(manager, scope, ledger, permissions, audit);
     order.verify(manager).getTransaction(any());
     order.verify(scope).organization(id);
-    order.verify(ledger).begin(command);
+    order.verify(ledger).begin(command, UUID.class);
     order.verify(permissions).judge(current, command.actionId(), id);
     order
         .verify(audit)

@@ -24,6 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuditQueryService {
 
+  /** 판정 결과 — 감사 표 제약의 허용 값 */
+  private static final java.util.Set<String> DECISIONS = java.util.Set.of("허용", "거부", "버전 불일치");
+
   private static final Set<String> AUDIT_SORT =
       Set.of("at", "action_id", "target_kind", "origin", "decision");
 
@@ -42,6 +45,7 @@ public class AuditQueryService {
       CurrentAccount current,
       @Nullable String targetKind,
       @Nullable UUID targetId,
+      @Nullable String decision,
       @Nullable String search,
       @Nullable List<String> filter,
       @Nullable String sort,
@@ -50,6 +54,9 @@ public class AuditQueryService {
       int size) {
     scope.organization(current.organizationId());
     permissions.require(current, "P-VIEW-META", null);
+    if (decision != null && !DECISIONS.contains(decision)) {
+      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/decision", "허용 · 거부 · 버전 불일치 가운데 하나");
+    }
     UUID projectId = targetId == null ? null : mapper.recordProject(targetId);
     if (projectId != null) {
       if (!permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
@@ -63,7 +70,7 @@ public class AuditQueryService {
     ListConditions conditions =
         ListConditions.of(search, filter, sort, group, page, size, AUDIT_SORT);
     List<Item> items =
-        mapper.list(targetKind, targetId, projects, conditions).stream()
+        mapper.list(targetKind, targetId, decision, projects, conditions).stream()
             .map(row ->
                 new Item(
                     row.accountId(),
@@ -80,7 +87,7 @@ public class AuditQueryService {
             .toList();
     return new Page(
         items,
-        mapper.count(targetKind, targetId, projects, conditions),
+        mapper.count(targetKind, targetId, decision, projects, conditions),
         conditions.page(),
         conditions.size());
   }

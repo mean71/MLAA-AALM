@@ -1,7 +1,11 @@
 package dev.mlaa.foundation.changerequest.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -12,47 +16,105 @@ public final class TraceLinkDtos {
   private TraceLinkDtos() {}
 
   /**
-   * 잇기 또는 끊기 — 계약이 한 연산에 둘을 담았다. 상대 기록(to_id)이 있으면 잇기, 없고 추적 링크 ID만 있으면 끊기다.
+   * 잇기 — 링크 ID는 서버가 만든다. 끊기는 …/end.
    *
-   * @param id 끊을 추적 링크(끊을 때)
-   * @param fromId 출발 기록(이을 때)
-   * @param toId 상대 기록(이을 때)
-   * @param kind 링크 종류(이을 때)
+   * @param id 폐지된 끊기 꼴의 링크 ID — 보내면 422
+   * @param fromId 출발 기록
+   * @param fromVersion 출발 기록의 본 버전(주면 지금 버전과 같아야 한다)
+   * @param toId 상대 기록
+   * @param toVersion 상대 기록의 본 버전(상대 기록이 있으면 필수 — 지금 버전과 같아야 한다)
+   * @param toPubId 상대 확정본
+   * @param fromItem 출발 줄 ID
+   * @param toItem 상대 줄 ID
+   * @param kind 링크 종류
    * @param toClause 대상 조항
    * @param reason 링크 이유
    */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
   public record Write(
       @Nullable UUID id,
       @JsonProperty("from_id") @Nullable UUID fromId,
+      @JsonProperty("from_ver") @Nullable Integer fromVersion,
       @JsonProperty("to_id") @Nullable UUID toId,
+      @JsonProperty("to_ver") @Nullable Integer toVersion,
+      @JsonProperty("to_pub_id") @Nullable UUID toPubId,
+      @JsonProperty("from_item") @Nullable Integer fromItem,
+      @JsonProperty("to_item") @Nullable Integer toItem,
       @Nullable @Size(max = 100) String kind,
       @JsonProperty("to_clause") @Nullable @Size(max = 500) String toClause,
       @Nullable @Size(max = 20000) String reason) {}
 
   /**
-   * 바뀐 추적 링크.
+   * 이은 링크 — 링크 ID와 양 끝 · 고정 판 · 종류.
    *
    * @param id 추적 링크
-   */
-  public record Changed(UUID id) {}
-
-  /**
-   * 기록의 추적 링크 한 줄.
-   *
+   * @param fromId 출발 기록
+   * @param fromVersion 출발 기록의 그때 버전
    * @param toId 상대 기록
-   * @param toVersion 이을 때의 상대 버전
+   * @param toVersion 상대 기록의 그때 버전
    * @param kind 링크 종류
-   * @param stale 낡은 버전 참조인가
-   * @param archivedReference 보관된 기록 참조인가
-   * @param recordKind 상대 기록의 종류
    */
-  public record Item(
+  public record Linked(
+      UUID id,
+      @JsonProperty("from_id") UUID fromId,
+      @JsonProperty("from_ver") int fromVersion,
       @JsonProperty("to_id") UUID toId,
       @JsonProperty("to_ver") int toVersion,
+      String kind) {}
+
+  /**
+   * 끊기.
+   *
+   * @param baseVersion 출발 기록의 내가 본 버전
+   */
+  public record End(@JsonProperty("base_version") @NotNull @Min(1) Integer baseVersion) {}
+
+  /**
+   * 끊은 링크.
+   *
+   * @param id 추적 링크
+   * @param endedAt 끊은 시각
+   */
+  public record Ended(UUID id, @JsonProperty("ended_at") OffsetDateTime endedAt) {}
+
+  /**
+   * 기록의 추적 링크 한 줄 — 저장된 출발 → 상대 방향 그대로. 빈 값은 칸을 보내지 않는다.
+   *
+   * @param id 추적 링크
+   * @param kind 링크 종류
+   * @param fromId 출발 기록
+   * @param fromVersion 출발 기록의 그때 버전(옛 링크는 빔 — 판 미확인)
+   * @param toId 상대 기록
+   * @param toVersion 이을 때의 상대 버전
+   * @param toPubId 상대 확정본
+   * @param fromItem 출발 줄 ID
+   * @param toItem 상대 줄 ID
+   * @param toClause 상대 조항
+   * @param fromField 칸이 가리켜서 생긴 연결이면 그 칸
+   * @param endedAt 끊은 때
+   * @param stale 낡은 버전 참조인가(판 미확인이면 빔)
+   * @param archivedReference 보관된 기록 참조인가
+   * @param recordKind 표시 상대 기록의 종류
+   * @param toLatest 표시 상대 기록의 지금 버전
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record Item(
+      UUID id,
       String kind,
-      boolean stale,
+      @JsonProperty("from_id") UUID fromId,
+      @JsonProperty("from_ver") @Nullable Integer fromVersion,
+      @JsonProperty("to_id") @Nullable UUID toId,
+      @JsonProperty("to_ver") @Nullable Integer toVersion,
+      @JsonProperty("to_pub_id") @Nullable UUID toPubId,
+      @JsonProperty("from_item") @Nullable Integer fromItem,
+      @JsonProperty("to_item") @Nullable Integer toItem,
+      @JsonProperty("to_clause") @Nullable String toClause,
+      @JsonProperty("from_field") @Nullable String fromField,
+      @JsonProperty("ended_at") @Nullable OffsetDateTime endedAt,
+      @Nullable Boolean stale,
       @JsonProperty("archref") boolean archivedReference,
-      @JsonProperty("record_kind") String recordKind) {}
+      @JsonProperty("record_kind") String recordKind,
+      @JsonProperty("to_latest") int toLatest) {}
 
   /**
    * 추적 링크 목록.

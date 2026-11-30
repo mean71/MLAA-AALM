@@ -38,4 +38,6 @@ public record RecordRow(
     UUID accountId,
     String origin,
     boolean approved,
-    int lineCount) {}
+    int lineCount,
+    @Nullable String description,
+    @Nullable String gitLink) {}

@@ -8,6 +8,7 @@ import dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantRevoke;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.RolePage;
 import dev.mlaa.foundation.permission.service.RoleGrantService;
 import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.port.RequestLedgerPort;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.UUID;
@@ -52,7 +53,10 @@ class RoleGrantController {
       @RequestHeader("Idempotency-Key") @NotBlank String idempotencyKey,
       @AuthenticationPrincipal CurrentAccount current,
       @Valid @RequestBody GrantCreate request) {
-    return grants.grant(current, request, idempotencyKey);
+    return grants.grant(
+        current,
+        request,
+        RequestLedgerPort.Key.of(idempotencyKey, "post_org_role_grants", 201, request));
   }
 
   /** 역할 할당 회수(계약: post_org_role_grants_grant_id_revoke) */
@@ -62,7 +66,12 @@ class RoleGrantController {
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("grantId") UUID grantId,
       @Valid @RequestBody GrantRevoke request) {
-    return grants.revoke(current, grantId, request.approvalId(), idempotencyKey);
+    return grants.revoke(
+        current,
+        grantId,
+        request.approvalId(),
+        RequestLedgerPort.Key.of(
+            idempotencyKey, "post_org_role_grants_grant_id_revoke", 200, grantId, request));
   }
 
   @PostMapping("/api/v1/org/role-grants/{grantId}/replace")
@@ -71,6 +80,11 @@ class RoleGrantController {
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("grantId") UUID grantId,
       @Valid @RequestBody GrantReplace request) {
-    return grants.replace(current, grantId, request, idempotencyKey);
+    return grants.replace(
+        current,
+        grantId,
+        request,
+        RequestLedgerPort.Key.of(
+            idempotencyKey, "post_org_role_grants_grant_id_replace", 200, grantId, request));
   }
 }

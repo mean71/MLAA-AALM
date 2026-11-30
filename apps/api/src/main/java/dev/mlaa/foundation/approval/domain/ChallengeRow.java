@@ -14,6 +14,8 @@ import org.jspecify.annotations.Nullable;
  * @param requesterId 요청한 계정
  * @param projectId 범위(프로젝트)
  * @param targetKind 대상 종류
+ * @param digest 요청 내용 지문
+ * @param requestId 이 도전값을 연 결재 요청(바로 승인이면 빔)
  */
 public record ChallengeRow(
     @Nullable UUID targetId,
@@ -23,4 +25,5 @@ public record ChallengeRow(
     UUID requesterId,
     UUID projectId,
     String targetKind,
-    @Nullable String digest) {}
+    @Nullable String digest,
+    @Nullable UUID requestId) {}

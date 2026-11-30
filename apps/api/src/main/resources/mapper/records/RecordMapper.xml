@@ -19,6 +19,8 @@
       <arg column="origin" javaType="string"/>
       <arg column="approved" javaType="_boolean"/>
       <arg column="line_count" javaType="_int"/>
+      <arg column="description" javaType="string"/>
+      <arg column="git_link" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -92,9 +94,11 @@
 
   <insert id="insertVersion">
     insert into mlaa.record_version
-      (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values, proposal_id)
+      (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values, proposal_id,
+       description, git_link)
     values (#{id}, #{version}, #{organizationId}, false, #{title}, '웹', clock_timestamp(), #{defVer}, #{accountId},
-            #{fieldValues}::jsonb, #{changeRequestId,jdbcType=OTHER})
+            #{fieldValues}::jsonb, #{changeRequestId,jdbcType=OTHER}, #{description,jdbcType=VARCHAR},
+            #{gitLink,jdbcType=VARCHAR})
   </insert>
 
   <insert id="insertLine">
@@ -112,7 +116,7 @@
     select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
            (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id) as latest_ver,
            (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
-           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin,
+           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin, v.description, v.git_link,
            (v.approval_id is not null) as approved,
            (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
     from mlaa.record r
@@ -128,7 +132,7 @@
     select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
            (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id) as latest_ver,
            (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
-           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin,
+           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin, v.description, v.git_link,
            (v.approval_id is not null) as approved,
            (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
     from mlaa.record r
@@ -255,8 +259,17 @@
         <if test="query.release != null">and c.release = #{query.release}</if>
         <if test="query.moscow != null">and c.moscow = #{query.moscow}</if>)
     </if>
+    <if test="!query.qualityAreas.isEmpty()">
+      and exists (select 1 from jsonb_array_elements_text(coalesce(v.field_values -> 'rqa.area', '[]'::jsonb)) qa(code)
+                   where qa.code in
+        <foreach collection="query.qualityAreas" item="code" open="(" separator="," close=")">#{code}</foreach>)
+    </if>
+    <if test="query.parentId != null">
+      and exists (select 1 from mlaa.trace_link pl where pl.from_id = r.id and pl.kind = '상위'
+                   and pl.ended_at is null and pl.to_id = #{query.parentId})
+    </if>
     <if test="query.search != null and query.search != ''">
-      and (strpos(lower(concat_ws(' ', r.no, v.title, v.field_values ->> 'req.class',
+      and (strpos(lower(concat_ws(' ', r.no, v.title, v.description, v.field_values ->> 'req.class',
              v.field_values ->> 'req.status', v.field_values ->> 'req.order',
              (<include refid="requirementState"/>))), lower(#{query.search})) > 0
         or exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
@@ -282,7 +295,7 @@
   </sql>
   <select id="requirements" resultMap="row">
     select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver, v.ver as latest_ver,
-           a.approved_ver, v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin,
+           a.approved_ver, v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin, v.description, v.git_link,
            (v.approval_id is not null) as approved,
            (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
     <include refid="requirementFrom"/>
@@ -305,8 +318,57 @@
     </foreach>, r.id
     limit #{limit} offset #{offset}
   </select>
+  <!-- 요구 목록의 계산 재료 — 지금 상위, 지금 판의 R1 수용 기준 줄 가운데 가장 높은 등급(필수 > 권장 > 선택 > 제외) -->
+  <select id="requirementExtras" resultType="dev.mlaa.foundation.records.domain.RequirementExtra">
+    select r.id,
+           (select l.to_id from mlaa.trace_link l
+             where l.from_id = r.id and l.kind = '상위' and l.ended_at is null limit 1) as parentId,
+           (select c.moscow from mlaa.acceptance_criterion c
+             where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준' and c.release = 'R1'
+             order by array_position(array['필수', '권장', '선택', '제외']::text[], c.moscow) limit 1) as moscow
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+     and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.id in
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+
   <select id="countRequirements" resultType="int">
     select count(*) <include refid="requirementFrom"/>
+  </select>
+
+  <select id="isCommonArea" resultType="boolean">
+    select exists (select 1 from mlaa.project p where p.common_area_id = #{recordId})
+  </select>
+
+  <select id="commonArea" resultType="java.util.UUID">
+    select common_area_id from mlaa.project where id = #{projectId}
+  </select>
+
+  <select id="areas" resultMap="row">
+    select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
+           v.ver as latest_ver,
+           (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
+           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin, v.description, v.git_link,
+           (v.approval_id is not null) as approved,
+           0 as line_count
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+     and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.project_id = #{projectId} and r.kind = '요구사항 문서'
+      and r.trashed_at is null and r.purged_at is null
+    order by <include refid="numberOrder"/>, r.id
+  </select>
+
+  <select id="requirementCounts" resultType="string">
+    select (v.field_values ->> 'req.group') || ':' || count(*)
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+     and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.project_id = #{projectId} and r.kind = '요구'
+      and r.trashed_at is null and r.purged_at is null
+      and v.field_values ->> 'req.group' is not null
+    group by v.field_values ->> 'req.group'
   </select>
 
 </mapper>

@@ -25,6 +25,8 @@ public interface RecordAccess {
    * @param title 제목
    * @param values 값 묶음(딸린 줄 배열 포함 — 줄마다 line_id)
    * @param writeAction 그 종류의 쓰기 행위
+   * @param description 설명(없으면 null) — 값 묶음 밖의 버전 칸
+   * @param gitLink Git 링크(없으면 null) — 값 묶음 밖의 버전 칸
    */
   record Snapshot(
       UUID id,
@@ -36,10 +38,18 @@ public interface RecordAccess {
       boolean trashed,
       @Nullable String title,
       Map<String, Object> values,
-      String writeAction) {}
+      String writeAction,
+      @Nullable String description,
+      @Nullable String gitLink) {}
 
   /** 지금 버전(version이 없으면)이나 그 버전. 없으면 null */
   @Nullable Snapshot find(UUID recordId, @Nullable Integer version);
+
+  /**
+   * 프로젝트의 공통 기능 영역(요구사항 문서, 제목 「공통」, 상태 후보)을 만든다 — 프로젝트 만들기와 같은 트랜잭션에서 부른다. 권한 · 감사는 프로젝트 만들기가 한다.
+   * 새 기록 ID를 돌려준다
+   */
+  UUID createCommonArea(CurrentAccount current, UUID projectId);
 
   /** 기록을 현재 트랜잭션이 끝날 때까지 잠근다. 여러 대상은 ID 순서로 모두 잠근 뒤 읽고 판정한다. */
   void lock(UUID recordId);

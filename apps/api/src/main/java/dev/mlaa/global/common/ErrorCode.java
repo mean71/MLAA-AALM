@@ -16,6 +16,7 @@ public enum ErrorCode {
   SCHEMA_VIOLATION("schema_violation", HttpStatus.UNPROCESSABLE_CONTENT, "입력 값이 형식에 맞지 않습니다"),
   VERSION_CONFLICT("version_conflict", HttpStatus.CONFLICT, "그 사이 다른 저장이 있었습니다 — 다시 읽어 주세요"),
   ID_UNAVAILABLE("id_unavailable", HttpStatus.CONFLICT, "이 ID는 쓸 수 없습니다"),
+  REQUEST_IN_PROGRESS("request_in_progress", HttpStatus.CONFLICT, "같은 요청을 처리하는 중입니다"),
   VALUE_CHECK_FAILED("value_check_failed", HttpStatus.UNPROCESSABLE_CONTENT, "입력 값이 조건에 맞지 않습니다"),
   RATE_LIMITED("rate_limited", HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 잦습니다"),
   TEMPORARILY_UNAVAILABLE(

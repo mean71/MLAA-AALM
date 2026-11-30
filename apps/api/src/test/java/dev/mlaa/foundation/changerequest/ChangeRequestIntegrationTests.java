@@ -552,4 +552,102 @@ class ChangeRequestIntegrationTests {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(3));
   }
+
+  private String proposeOn(String target, String reason, String title) throws Exception {
+    return flows
+        .body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/projects/" + project + "/change-requests",
+                        """
+                        {"reason":"%s","targets":[{"target_id":"%s","seen_ver":1,"changes":[%s]}]}
+                        """
+                            .formatted(reason, target, titleChange(title)),
+                        admin))
+                .andExpect(status().isCreated()))
+        .path("id")
+        .asString();
+  }
+
+  @Test
+  void 변경_요청_목록은_상태_대상_찾기_정렬_쪽을_서버에서_처리한다() throws Exception {
+    String other =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            requirement("둘째 요구"),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String first = proposeOn(record, "첫 제안의 이유", "가");
+    String rejected = proposeOn(record, "반려할 제안", "나");
+    String special = proposeOn(other, "특별한 까닭", "다");
+    mvc.perform(
+            flows.write(
+                "/api/v1/change-requests/" + rejected + "/reject",
+                "{\"reject_reason\":\"범위 밖\"}",
+                admin))
+        .andExpect(status().isOk());
+    String list = "/api/v1/projects/" + project + "/change-requests";
+
+    // 상태 — 서버가 계산하는 값으로 거른다
+    mvc.perform(get(list).param("status", "열림").cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(responseSchema("/api/v1/projects/{project_id}/change-requests"))
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.items[?(@.id == '" + rejected + "')]").isEmpty());
+    mvc.perform(get(list).param("status", "반려됨").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(rejected));
+    mvc.perform(get(list).param("status", "승인").cookie(admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"))
+        .andExpect(jsonPath("$.code").doesNotExist());
+
+    // 대상 기록 · 대상 종류
+    mvc.perform(get(list).param("target_id", other).cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(special));
+    mvc.perform(get(list).param("kind", "요구").cookie(admin))
+        .andExpect(jsonPath("$.total").value(3));
+    mvc.perform(get(list).param("kind", "결정").cookie(admin))
+        .andExpect(jsonPath("$.total").value(0))
+        .andExpect(jsonPath("$.items").isEmpty());
+
+    // 찾기 글자 — 이유 · 반려 사유
+    mvc.perform(get(list).param("q", "특별").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(special));
+    mvc.perform(get(list).param("q", "범위 밖").cookie(admin))
+        .andExpect(jsonPath("$.items[0].id").value(rejected));
+
+    // 정렬과 쪽 — 쪽을 넘겨도 전체 수는 같다
+    mvc.perform(get(list).param("sort", "at").param("size", "25").cookie(admin))
+        .andExpect(jsonPath("$.items[0].id").value(first))
+        .andExpect(jsonPath("$.items[2].id").value(special))
+        .andExpect(jsonPath("$.page").value(1))
+        .andExpect(jsonPath("$.size").value(25));
+    mvc.perform(get(list).cookie(admin)).andExpect(jsonPath("$.items[0].id").value(special));
+    mvc.perform(get(list).param("page", "2").param("size", "25").cookie(admin))
+        .andExpect(jsonPath("$.total").value(3))
+        .andExpect(jsonPath("$.page").value(2))
+        .andExpect(jsonPath("$.items").isEmpty());
+
+    // 받지 않는 조건은 조용히 무시하지 않는다
+    mvc.perform(get(list).param("sort", "reason").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(get(list).param("filter", "status:eq:열림").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(get(list).param("group", "status").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+
+    // 다른 조직에는 프로젝트가 없는 것으로 보인다
+    Cookie stranger = flows.ownerSession("stranger@example.test", "다른 조직");
+    Cookie strangerWork = flows.workSession(stranger, "worker@example.test", Seeds.ORG_ADMIN_ROLE);
+    mvc.perform(get(list).param("status", "열림").cookie(strangerWork))
+        .andExpect(status().isNotFound());
+  }
 }

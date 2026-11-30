@@ -12,11 +12,13 @@ import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class ProjectService {
+
+  /** 프로젝트 목록에서 정렬할 수 있는 열 */
+  private static final Set<String> PROJECT_SORT = Set.of("name", "type");
 
   private static final Set<String> TYPES = Set.of("공공", "제품 회사");
 
@@ -88,14 +93,27 @@ public class ProjectService {
   }
 
   @Transactional(readOnly = true)
-  public ProjectPage list(CurrentAccount current) {
+  public ProjectPage list(
+      CurrentAccount current,
+      @Nullable String search,
+      @Nullable List<String> filter,
+      @Nullable String sort,
+      @Nullable String group,
+      int page,
+      int size) {
     scope.organization(current.organizationId());
     permissions.require(current, "P-VIEW-META", null);
+    ListConditions conditions =
+        ListConditions.of(search, filter, sort, group, page, size, PROJECT_SORT);
     List<ProjectItem> items =
-        mapper.visible(current.accountId()).stream()
+        mapper.visiblePage(current.accountId(), conditions).stream()
             .map(row -> new ProjectItem(row.id(), row.name(), row.type()))
             .toList();
-    return new ProjectPage(items, items.size(), 1, Math.max(items.size(), 1));
+    return new ProjectPage(
+        items,
+        mapper.countVisible(current.accountId(), conditions),
+        conditions.page(),
+        conditions.size());
   }
 
   @Transactional(readOnly = true)

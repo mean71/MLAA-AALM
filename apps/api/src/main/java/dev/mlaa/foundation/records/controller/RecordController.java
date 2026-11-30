@@ -10,6 +10,9 @@ import dev.mlaa.foundation.records.service.RecordService;
 import dev.mlaa.global.common.CurrentAccount;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -64,9 +67,47 @@ class RecordController {
       @PathVariable("projectId") UUID projectId,
       @RequestParam(name = "kind", required = false) @Nullable String kind,
       @RequestParam(name = "include", required = false) @Nullable String include,
+      @RequestParam(name = "archived", required = false) @Nullable String archived,
+      @RequestParam(name = "acc_id", required = false) @Nullable String accountId,
+      @RequestParam(name = "target_id", required = false) @Nullable String targetId,
+      @RequestParam(name = "class", required = false) @Nullable String classification,
+      @RequestParam(name = "release", required = false) @Nullable String release,
+      @RequestParam(name = "moscow", required = false) @Nullable String moscow,
+      @RequestParam(name = "verify", required = false) @Nullable String verify,
+      @RequestParam(name = "shown", required = false) @Nullable String shown,
+      @RequestParam(name = "area", required = false) @Nullable String area,
+      @RequestParam(name = "trashed_at", required = false) @Nullable String trashedAt,
+      @RequestParam(name = "purged_at", required = false) @Nullable String purgedAt,
+      @RequestParam(name = "q", required = false) @Nullable String search,
+      @RequestParam(name = "filter", required = false) @Nullable List<String> filter,
+      @RequestParam(name = "sort", required = false) @Nullable String sort,
+      @RequestParam(name = "group", required = false) @Nullable String group,
       @RequestParam(name = "page", defaultValue = "1") int page,
       @RequestParam(name = "size", defaultValue = "50") int size) {
-    return records.list(current, projectId, kind, "lines".equals(include), page, size);
+    Map<String, @Nullable String> unsupported = new LinkedHashMap<>();
+    unsupported.put("archived", archived);
+    unsupported.put("acc_id", accountId);
+    unsupported.put("target_id", targetId);
+    unsupported.put("class", classification);
+    unsupported.put("release", release);
+    unsupported.put("moscow", moscow);
+    unsupported.put("verify", verify);
+    unsupported.put("shown", shown);
+    unsupported.put("area", area);
+    unsupported.put("trashed_at", trashedAt);
+    unsupported.put("purged_at", purgedAt);
+    return records.list(
+        current,
+        projectId,
+        kind,
+        "lines".equals(include),
+        unsupported,
+        search,
+        filter,
+        sort,
+        group,
+        page,
+        size);
   }
 
   /** 요구 목록 — 요구와 수용 기준 줄 수(계약: get_projects_project_id_requirements) */
@@ -113,7 +154,16 @@ class RecordController {
   /** 버전 목록(계약: get_records_record_id_versions) */
   @GetMapping("/api/v1/records/{recordId}/versions")
   VersionPage versions(
-      @AuthenticationPrincipal CurrentAccount current, @PathVariable("recordId") UUID recordId) {
-    return records.versions(current, recordId);
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("recordId") UUID recordId,
+      @RequestParam(name = "rec_id", required = false) @Nullable UUID versionRecordId,
+      @RequestParam(name = "q", required = false) @Nullable String search,
+      @RequestParam(name = "filter", required = false) @Nullable List<String> filter,
+      @RequestParam(name = "sort", required = false) @Nullable String sort,
+      @RequestParam(name = "group", required = false) @Nullable String group,
+      @RequestParam(name = "page", defaultValue = "1") int page,
+      @RequestParam(name = "size", defaultValue = "50") int size) {
+    return records.versions(
+        current, recordId, versionRecordId, search, filter, sort, group, page, size);
   }
 }

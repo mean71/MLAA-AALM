@@ -5,6 +5,7 @@ import dev.mlaa.foundation.approval.domain.ApprovalTarget;
 import dev.mlaa.foundation.approval.domain.ChallengeRow;
 import dev.mlaa.foundation.approval.domain.ChangeRequestTarget;
 import dev.mlaa.foundation.approval.domain.ConsumableApproval;
+import dev.mlaa.global.common.ListConditions;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -67,5 +68,11 @@ public interface ApprovalMapper {
       @Param("targetId") @Nullable UUID targetId,
       @Param("version") int version);
 
-  List<ApprovalRow> approvals(@Param("recordId") UUID recordId);
+  /** 그 대상의 승인 한 쪽 — 찾기 글자로 좁히고 정한 차례로 놓는다 */
+  List<ApprovalRow> approvals(
+      @Param("recordId") UUID recordId, @Param("conditions") ListConditions conditions);
+
+  /** 같은 조건의 전체 수 */
+  int countApprovals(
+      @Param("recordId") UUID recordId, @Param("conditions") ListConditions conditions);
 }

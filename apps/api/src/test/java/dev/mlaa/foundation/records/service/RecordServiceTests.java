@@ -28,6 +28,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
 import dev.mlaa.foundation.records.spi.FieldReferences;
 import dev.mlaa.foundation.records.spi.RequestLedger;
+import dev.mlaa.foundation.records.spi.VersionFollowers;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
@@ -52,6 +53,7 @@ class RecordServiceTests {
   private final RecordMapper mapper = mock(RecordMapper.class);
   private final KindRegistry kinds = mock(KindRegistry.class);
   private final FieldReferences references = mock(FieldReferences.class);
+  private final VersionFollowers followers = mock(VersionFollowers.class);
   private final AuthorizationPort permissions = mock(AuthorizationPort.class);
   private final AuditLog audit = mock(AuditLog.class);
   private final DbScope scope = mock(DbScope.class);
@@ -63,6 +65,7 @@ class RecordServiceTests {
           mapper,
           kinds,
           references,
+          followers,
           permissions,
           new WriteTemplateService(permissions, audit, scope, ledger, manager),
           scope,

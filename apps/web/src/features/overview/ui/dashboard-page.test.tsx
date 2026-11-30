@@ -125,3 +125,17 @@ test('만들 권한이 없으면 까닭을 양식 위에 보인다', async () =>
 
   expect(await screen.findByRole('alert')).toHaveTextContent('프로젝트를 만들 권한이 없습니다');
 });
+
+test('프로젝트 표는 서버 쪽 나누기로 한 쪽 50줄을 읽는다', async () => {
+  const urls: string[] = [];
+  const base = client.defaults.adapter as AxiosAdapter;
+  client.defaults.adapter = (config) => {
+    urls.push(config.url ?? '');
+    return base(config);
+  };
+  renderDashboard(false);
+  expect(await screen.findByRole('link', { name: 'MLAA' })).toBeInTheDocument();
+  expect(urls.some((url) => /page=1/.test(url) && /size=50/.test(url))).toBe(true);
+  // 받지 않는 조건(찾기 · 거르기 · 묶기)은 보내지 않는다
+  expect(urls.every((url) => !/[?&](q|filter|group)=/.test(url))).toBe(true);
+});

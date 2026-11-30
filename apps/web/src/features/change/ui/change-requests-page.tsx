@@ -1,6 +1,6 @@
 import { useQ } from '../../../shared/api/queries.generated';
 
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
@@ -9,12 +9,13 @@ import { useProjectPermissions } from '../../../shared/api/use-project-permissio
 import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
-import { SelectField } from '../../../shared/ui/base/field';
+import { SelectField, TextField } from '../../../shared/ui/base/field';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 import { useSession } from '../../foundation/auth';
+import { fromVersion, useRechecks } from '../api/rechecks';
 import {
   asChangeRequests,
   CHANGE_STATUSES,
@@ -33,6 +34,14 @@ export function formatWhen(value: string | undefined): string {
 
 const SIZES = [25, 50, 100] as const;
 const ALL = '모두';
+/** 정렬 — 서버가 받는 열만. 비우면 서버의 기본(낸 시각 최신 순) */
+const SORTS = [
+  ['', 'chg.sort.recent'],
+  ['at', 'chg.sort.oldest'],
+  ['-done_at', 'chg.sort.done'],
+  ['status', 'chg.sort.status'],
+] as const;
+type ChangeSort = (typeof SORTS)[number][0];
 const OPEN_LINK =
   'inline-flex h-8 items-center rounded-md border border-brand-primary bg-brand-primary px-3 font-semibold text-brand-on-primary hover:bg-brand-primary-hover';
 
@@ -64,6 +73,48 @@ export function TargetName({
         <span className="ml-1 text-text-muted">{t('chg.list.moreTargets', { n: more })}</span>
       ) : null}
     </span>
+  );
+}
+
+/**
+ * 재확인 진행 — 반영된 요청이 대상마다 만든 새 버전(본 버전 + 1)이 낳은 재확인 대상의 닫힌 수 / 전체.
+ * 서버는 원인 버전 조건을 받지 않아, 원인 기록으로 좁혀 받은 줄에서 그 버전만 센다.
+ */
+export function RecheckProgress({
+  projectId,
+  request,
+}: {
+  projectId: string;
+  request: ChangeRequest;
+}) {
+  const rechecks = useRechecks(
+    projectId,
+    request.targets.map((target) => ({ cause_rec_id: target.target_id })),
+    { closed: true },
+  );
+  if (rechecks.error) {
+    return (
+      <p role="alert" className="text-tone-danger-fg">
+        {t('recheck.failed')}
+      </p>
+    );
+  }
+  if (!rechecks.items) {
+    return <p role="status">{t('common.loading')}</p>;
+  }
+  const items = rechecks.items;
+  const mine = request.targets.flatMap((target) =>
+    fromVersion(items, target.target_id, target.seen_ver + 1),
+  );
+  const closed = mine.filter((item) => item.close).length;
+  return (
+    <p>
+      <span className="mr-2 font-semibold text-text-strong">{t('chg.recheck.progress')}</span>
+      {t('chg.recheck.count', { closed, total: mine.length })}
+      {rechecks.truncated ? (
+        <span className="ml-2 text-text-muted">{t('recheck.truncated')}</span>
+      ) : null}
+    </p>
   );
 }
 
@@ -118,17 +169,33 @@ function PickRecord({ projectId, onClose }: { projectId: string; onClose: () => 
 
 /**
  * 변경 요청 목록 — 요청마다 한 줄, 낸 시각 최신 순. 기본 조건은 상태 = 열림.
- * 서버는 지금 프로젝트의 요청 전부를 한 번에 준다 — 상태 조건 · 쪽 나누기는 받은 전부에서 화면이 한다.
+ * 상태 · 글자 찾기 · 정렬 · 쪽은 서버 조건으로 보내고, 조건을 바꾸면 1쪽부터 읽는다.
  */
 export function ChangeRequestsPage({ projectId }: { projectId: string }) {
   const location = useLocation();
   const notice = (location.state as { notice?: string } | null)?.notice;
   const [status, setStatus] = useState<string>('열림');
+  const [typed, setTyped] = useState('');
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<ChangeSort>('');
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(50);
   const [open, setOpen] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const list = useQ('Q-0023-07', { path: { project_id: projectId } });
+  const path = { project_id: projectId };
+  const list = useQ('Q-0023-07', {
+    path,
+    query: {
+      page,
+      size: size as 25 | 50 | 100,
+      ...(status === ALL ? {} : { status }),
+      ...(q ? { q } : {}),
+      ...(sort ? { sort } : {}),
+    },
+  });
+  // 머리의 「열림 수 / 전체 수」 — 찾기 조건과 상관없이 서버가 센 수
+  const openTotal = useQ('Q-0023-07', { path, query: { status: '열림', page: 1, size: 25 } });
+  const allTotal = useQ('Q-0023-07', { path, query: { page: 1, size: 25 } });
   const permissions = useProjectPermissions(projectId);
   const people = useProjectPeople(projectId);
   const session = useSession();
@@ -136,31 +203,27 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
   const canPropose =
     !permissions.isError && permissions.data?.actions.includes('P-CHANGE-PROPOSE') === true;
 
-  if (list.isError && !list.data) {
-    if (list.error instanceof HttpError) {
-      const shape = problemShape(list.error);
-      if (shape === 'not-found' || shape === 'action-blocked') {
-        return <NotFoundState onHome={() => window.location.assign('/')} />;
-      }
-    }
-    return (
-      <ErrorState
-        error={list.error}
-        title={t('chg.list.failed')}
-        onRetry={() => void list.refetch()}
-        retrying={list.isFetching}
-      />
-    );
+  // 없는 프로젝트 · 볼 수 없는 프로젝트만 화면을 갈아 끼운다. 그 밖의 실패는 찾기 칸을 둔 채 표 자리에 알린다
+  if (
+    list.isError &&
+    list.error instanceof HttpError &&
+    ['not-found', 'action-blocked'].includes(problemShape(list.error))
+  ) {
+    return <NotFoundState onHome={() => window.location.assign('/')} />;
   }
 
-  const all = list.data
-    ? asChangeRequests(list.data)
-        .slice()
-        .sort((a, b) => b.change_request_at.localeCompare(a.change_request_at))
-    : undefined;
-  const filtered = all?.filter((row) => status === ALL || row.status === status);
-  const rows = filtered?.slice((page - 1) * size, page * size);
-  const openCount = all?.filter((row) => row.status === '열림').length ?? 0;
+  const rows = list.data ? asChangeRequests(list.data) : undefined;
+  const openCount = openTotal.data?.total;
+  const allCount = allTotal.data?.total;
+  const reset = () => {
+    setPage(1);
+    setOpen(null);
+  };
+  const onFind = (event: FormEvent) => {
+    event.preventDefault();
+    setQ(typed.trim());
+    reset();
+  };
   const detailPath = (row: ChangeRequest) => `/projects/${projectId}/changes/${row.id}`;
   const toggle = (row: ChangeRequest) => setOpen(open === row.id ? null : row.id);
 
@@ -239,8 +302,8 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
     <div data-screen-id="PG-CHG-01">
       <PageHead
         title={
-          all
-            ? t('chg.list.titleCount', { open: openCount, total: all.length })
+          openCount !== undefined && allCount !== undefined
+            ? t('chg.list.titleCount', { open: openCount, total: allCount })
             : t('page.changes.title')
         }
         actions={
@@ -259,19 +322,27 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
           {notice}
         </p>
       ) : null}
-      <div
+      <form
         role="search"
         aria-label={t('chg.list.find')}
         className="mb-3 flex flex-wrap items-end gap-3"
+        onSubmit={onFind}
       >
+        <TextField
+          label={t('chg.list.q')}
+          type="search"
+          maxLength={200}
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+        />
+        <Button type="submit">{t('chg.list.findSubmit')}</Button>
         <div className="w-48">
           <SelectField
             label={t('chg.col.status')}
             value={status}
             onChange={(event) => {
               setStatus(event.target.value);
-              setPage(1);
-              setOpen(null);
+              reset();
             }}
           >
             {CHANGE_STATUSES.map((value) => (
@@ -282,64 +353,93 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
             <option value={ALL}>{ALL}</option>
           </SelectField>
         </div>
-      </div>
-      <DataTable
-        label={t('chg.list.table')}
-        columns={columns}
-        rows={rows}
-        paging={
-          filtered
-            ? {
-                page,
-                size,
-                total: filtered.length,
-                onPage: setPage,
-                sizes: SIZES,
-                onSize: (next) => {
-                  setSize(next);
-                  setPage(1);
-                },
-              }
-            : undefined
-        }
-        rowKey={(row) => row.id}
-        onRowClick={toggle}
-        selectedKey={open ?? undefined}
-        expandedRow={(row) =>
-          open === row.id ? (
-            <div className="flex flex-col gap-2">
-              <p>
-                <span className="mr-2 font-semibold text-text-strong">{t('chg.col.reason')}</span>
-                {row.reason || t('chg.cmp.empty')}
-              </p>
-              {row.reject_reason ? (
+        <div className="w-48">
+          <SelectField
+            label={t('chg.sort')}
+            value={sort}
+            onChange={(event) => {
+              setSort(SORTS.find(([value]) => value === event.target.value)?.[0] ?? '');
+              reset();
+            }}
+          >
+            {SORTS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {t(label)}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      </form>
+      {list.isError ? (
+        <ErrorState
+          error={list.error}
+          title={t('chg.list.failed')}
+          onRetry={() => void list.refetch()}
+          retrying={list.isFetching}
+        />
+      ) : null}
+      {list.isError ? null : (
+        <DataTable
+          label={t('chg.list.table')}
+          columns={columns}
+          rows={rows}
+          paging={
+            list.data
+              ? {
+                  page,
+                  size,
+                  total: list.data.total ?? 0,
+                  onPage: setPage,
+                  sizes: SIZES,
+                  onSize: (next) => {
+                    setSize(next);
+                    setPage(1);
+                  },
+                }
+              : undefined
+          }
+          rowKey={(row) => row.id}
+          onRowClick={toggle}
+          selectedKey={open ?? undefined}
+          expandedRow={(row) =>
+            open === row.id ? (
+              <div className="flex flex-col gap-2">
                 <p>
-                  <span className="mr-2 font-semibold text-text-strong">
-                    {t('chg.reject.reason')}
-                  </span>
-                  {row.reject_reason}
+                  <span className="mr-2 font-semibold text-text-strong">{t('chg.col.reason')}</span>
+                  {row.reason || t('chg.cmp.empty')}
                 </p>
-              ) : null}
-              <ul className="flex flex-col gap-1" aria-label={t('chg.list.summary')}>
-                {row.targets.map((target) => (
-                  <li key={target.target_id}>
-                    <TargetName target={target} />
-                    <span className="ml-2 text-text-muted">
-                      {target.changes.map((change) => changeFieldName(change, t)).join(' · ')}
+                {row.reject_reason ? (
+                  <p>
+                    <span className="mr-2 font-semibold text-text-strong">
+                      {t('chg.reject.reason')}
                     </span>
-                  </li>
-                ))}
-              </ul>
-              <div>
-                <Link to={detailPath(row)} className={OPEN_LINK}>
-                  {t('chg.list.open')}
-                </Link>
+                    {row.reject_reason}
+                  </p>
+                ) : null}
+                {row.status === '반영됨' ? (
+                  <RecheckProgress projectId={projectId} request={row} />
+                ) : null}
+                <ul className="flex flex-col gap-1" aria-label={t('chg.list.summary')}>
+                  {row.targets.map((target) => (
+                    <li key={target.target_id}>
+                      <TargetName target={target} />
+                      <span className="ml-2 text-text-muted">
+                        {target.changes.map((change) => changeFieldName(change, t)).join(' · ')}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <div>
+                  <Link to={detailPath(row)} className={OPEN_LINK}>
+                    {t('chg.list.open')}
+                  </Link>
+                </div>
               </div>
-            </div>
-          ) : null
-        }
-        emptyText={status === '열림' ? t('chg.list.emptyOpen') : t('chg.list.empty')}
-      />
+            ) : null
+          }
+          emptyText={status === '열림' ? t('chg.list.emptyOpen') : t('chg.list.empty')}
+        />
+      )}
     </div>
   );
 }

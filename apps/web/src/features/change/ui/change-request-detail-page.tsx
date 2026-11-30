@@ -35,6 +35,7 @@ import {
 } from '../model/change-requests';
 import { approveAndApply, rejectChange } from '../api/change-requests';
 import { formatWhen } from './change-requests-page';
+import { RequestRechecks } from './request-rechecks';
 
 /** 대상 기록 하나의 비교 자리 */
 function diffRows(target: ChangeTarget): DiffRow[] {
@@ -311,6 +312,9 @@ export function ChangeRequestDetailPage({
           />
         </Tabs>
       </section>
+      {request.status === '반영됨' ? (
+        <RequestRechecks projectId={projectId} request={request} />
+      ) : null}
       {open && (canApprove || canReject) ? (
         <section className="flex flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4">
           {canReject ? (

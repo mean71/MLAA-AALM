@@ -16,23 +16,23 @@ const unique = (values, label) => {
   if (new Set(values).size !== values.length) throw new Error(label + ': 중복');
 };
 
+/** 공유 입력 · 화면 글에 실으면 안 되는 표기(개인 경로 · 내부 번호 · 도구 이름) */
+export const FORBIDDEN_SOURCES = [
+  '\\.personal' + '-ai',
+  'gate' + '-candidate',
+  'mvp' + '-run-1',
+  '\\b(?:AR|REV|LE|DI|FD|SUBJ)-\\d+',
+  '묶음\\s*[①-⑳]',
+  '[A-Z]:[\\\\/]',
+  '\\b(?:co-authored' + '-by|co' + 'dex|cl' + 'aude|chat' + 'gpt)\\b',
+];
+
 export function validate(input) {
   allowed(input, ['version', 'layouts', 'routes', 'definitions', 'entities'], '입력');
   if (input.version !== 1 || !Array.isArray(input.routes) || !input.routes.length)
     throw new Error('입력 판·화면 없음');
   const text = json(input);
-  const forbidden = new RegExp(
-    [
-      '\\.personal' + '-ai',
-      'gate' + '-candidate',
-      'mvp' + '-run-1',
-      '\\b(?:AR|REV|LE|DI|FD|SUBJ)-\\d+',
-      '묶음\\s*[①-⑳]',
-      '[A-Z]:[\\\\/]',
-      '\\b(?:co-authored' + '-by|co' + 'dex|cl' + 'aude|chat' + 'gpt)\\b',
-    ].join('|'),
-    'i',
-  );
+  const forbidden = new RegExp(FORBIDDEN_SOURCES.join('|'), 'i');
   if (forbidden.test(text)) throw new Error('공유 입력 금지 표기');
   if (
     !Array.isArray(input.entities) ||

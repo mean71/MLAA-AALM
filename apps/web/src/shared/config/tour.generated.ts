@@ -235,30 +235,37 @@ export const TOUR = {
     {
       key: 'account',
       open: true,
+      anchor: 'account',
     },
     {
       key: 'permission',
       open: true,
+      anchor: 'permission',
     },
     {
       key: 'records',
       open: true,
+      anchor: 'records',
     },
     {
       key: 'approval',
       open: true,
+      anchor: 'approval',
     },
     {
       key: 'trace',
       open: true,
+      anchor: 'records',
     },
     {
       key: 'document',
       open: true,
+      anchor: 'document',
     },
     {
       key: 'audit',
       open: true,
+      anchor: 'audit',
     },
   ],
   planned: {

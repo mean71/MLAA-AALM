@@ -35,6 +35,16 @@
       "actions": []
     },
     {
+      "id": "PG-PUB-06",
+      "path": "/about/tour",
+      "file": "pages/foundation/public/pg-pub-06.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": [],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
       "id": "PG-CHG-01",
       "path": "/projects/:projectId/changes",
       "file": "pages/change/pg-chg-01.route.tsx",

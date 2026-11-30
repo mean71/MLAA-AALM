@@ -167,10 +167,14 @@ export function build({ front, plan, tour, specs }) {
     problems.push(...read.problems);
     flows.push(...read.flows);
   }
-  const features = tour.features.map((f) => ({
-    key: f.key,
-    open: (f.screens ?? []).some((id) => openIds.has(id)),
-  }));
+  // 묶음마다 시연 안내에서 갈 곳 — 그 묶음으로 나눈 화면이 있으면 그 묶음, 없으면 그 묶음을 여는 첫 화면이 든 묶음
+  const features = tour.features.map((f) => {
+    const opened = (f.screens ?? []).filter((id) => openIds.has(id));
+    const anchor = screens.some((s) => s.feature === f.key)
+      ? f.key
+      : (screens.find((s) => s.id === opened[0])?.feature ?? null);
+    return { key: f.key, open: opened.length > 0, anchor };
+  });
   if (!flows.length) problems.push('따라 해 볼 흐름이 없음');
   if (!features.some((f) => f.open)) problems.push('열린 기능 묶음이 없음');
 

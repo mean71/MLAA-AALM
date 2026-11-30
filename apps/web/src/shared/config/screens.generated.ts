@@ -5,6 +5,11 @@ export const SCREEN_DATA = {
     ownerQueries: [],
     actions: [],
   },
+  'PG-PUB-06': {
+    queries: [],
+    ownerQueries: [],
+    actions: [],
+  },
   'PG-CHG-01': {
     queries: ['Q-0023-07', 'Q-0023-02', 'Q-0023-08', 'Q-0019-19', 'Q-0047-02'],
     ownerQueries: ['Q-0023-07'],

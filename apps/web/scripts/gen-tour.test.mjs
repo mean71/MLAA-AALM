@@ -60,9 +60,9 @@ test('정상 입력 — 열린 화면 · 흐름 · 묶음 · 설계만 된 화�
   );
   assert.deepEqual(data.flows, [{ title: '요구를 만든다', steps: ['만든다', '고친다'] }]);
   assert.deepEqual(data.features, [
-    { key: 'account', open: true },
-    { key: 'document', open: false },
-    { key: 'records', open: true },
+    { key: 'account', open: true, anchor: 'account' },
+    { key: 'document', open: false, anchor: null },
+    { key: 'records', open: true, anchor: 'records' },
   ]);
   // 공개 화면은 열린 화면 표에는 없지만 설계한 화면에서는 열린 것으로 센다
   assert.equal(data.planned.total, 4);

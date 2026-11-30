@@ -1,18 +1,124 @@
+import { useQ } from '../../../shared/api/queries.generated';
+
+import { useState } from 'react';
+import { useSearchParams } from 'react-router';
+
+import { useProjectPeople } from '../../../shared/api/use-project-people';
 import { t } from '../../../shared/i18n/t';
+import { Button } from '../../../shared/ui/base/button';
+import { Tabs } from '../../../shared/ui/base/tabs';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
-import { AuditPanel } from './audit-panel';
+import { ApprovalsPanel } from './approvals-panel';
+import { AuditPanel, useAuditTotal, type AuditTarget, type AuditView } from './audit-panel';
+
+/** 조직 계정의 표시 이름 — 조직 관리 권한이 없으면 빈 표(짧은 계정 번호가 보인다) */
+function useOrgNames(): ReadonlyMap<string, string> {
+  const accounts = useQ('Q-0019-03', { query: { page: 1, size: 100 } }, { retry: false });
+  const names = new Map<string, string>();
+  for (const row of accounts.data?.items ?? []) {
+    if (row.member_name) names.set(row.id, row.member_name);
+  }
+  return names;
+}
+
+/** 감사 로그(조직) — 조직 전체의 기록을 최근 것부터. 서버가 기간 · 조건을 받지 않아 찾기 영역은 두지 않는다 */
+function OrganizationAudit() {
+  const names = useOrgNames();
+  const total = useAuditTotal({});
+  return (
+    <div data-screen-id="PG-ORG-07">
+      <PageHead
+        title={
+          total === undefined
+            ? t('page.orgAudit.title')
+            : t('audit.titleCount', { title: t('page.orgAudit.title'), n: total })
+        }
+      />
+      <p className="mb-3 text-md text-text-muted">{t('audit.orgScope')}</p>
+      <AuditPanel key="organization" target={{}} names={names} />
+    </div>
+  );
+}
+
+/**
+ * 이력 · 감사(프로젝트) — 보기 「줄」(기본) · 「표」. 기본 대상은 이 프로젝트이고,
+ * 「이 대상의 기록만」이나 기록 이력에서 넘어오면 그 대상으로 좁힌 채 연다(주소에 실린다).
+ */
+function ProjectAudit({ projectId }: { projectId: string }) {
+  const [search, setSearch] = useSearchParams();
+  const [view, setView] = useState<AuditView>('feed');
+  const names = useProjectPeople(projectId);
+  const narrowed = search.get('target');
+  const target: AuditTarget = narrowed
+    ? {
+        target_id: narrowed,
+        target_kind: (search.get('kind') ?? undefined) as AuditTarget['target_kind'],
+      }
+    : { target_id: projectId };
+  const total = useAuditTotal(target);
+  const narrow = (next: AuditTarget | null) => {
+    const params = new URLSearchParams(search);
+    params.delete('target');
+    params.delete('kind');
+    if (next?.target_id) {
+      params.set('target', next.target_id);
+      if (next.target_kind) params.set('kind', next.target_kind);
+    }
+    setSearch(params);
+  };
+  return (
+    <div data-screen-id="PG-PRJ-02">
+      <PageHead
+        title={
+          total === undefined
+            ? t('page.projectAudit.title')
+            : t('audit.titleCount', { title: t('page.projectAudit.title'), n: total })
+        }
+      />
+      {narrowed ? (
+        <p className="mb-3 flex flex-wrap items-center gap-2 text-md">
+          <span className="rounded-full border border-tone-info-border bg-tone-info-bg px-2 text-tone-info-fg">
+            {t('audit.narrowed', {
+              target: `${target.target_kind ?? t('audit.kindUnknown')} · ${narrowed.slice(0, 8)}`,
+            })}
+          </span>
+          <Button variant="text" onClick={() => narrow(null)}>
+            {t('audit.clearNarrow')}
+          </Button>
+        </p>
+      ) : (
+        <p className="mb-3 text-md text-text-muted">{t('audit.projectScope')}</p>
+      )}
+      <Tabs
+        label={t('audit.view')}
+        items={[
+          { id: 'feed', label: t('audit.view.feed') },
+          { id: 'table', label: t('audit.view.table') },
+        ]}
+        value={view}
+        onChange={setView}
+      >
+        <AuditPanel
+          key={target.target_id}
+          target={target}
+          view={view}
+          names={names}
+          projectId={projectId}
+          onOnlyTarget={narrow}
+          expanded={(row) =>
+            row.action_id === 'P-BASELINE-CHANGE' && row.target_id ? (
+              <section aria-label={t('audit.approval')}>
+                <h3 className="mb-1 font-semibold text-text-strong">{t('audit.approval')}</h3>
+                <ApprovalsPanel projectId={projectId} targetId={row.target_id} />
+              </section>
+            ) : null
+          }
+        />
+      </Tabs>
+    </div>
+  );
+}
 
 export function AuditPage({ projectId }: { projectId?: string }) {
-  return (
-    <>
-      <PageHead title={t(projectId ? 'page.projectAudit.title' : 'page.orgAudit.title')} />
-      <p className="mb-3 text-md text-text-muted">
-        {t(projectId ? 'audit.projectScope' : 'audit.orgScope')}
-      </p>
-      <AuditPanel
-        key={projectId ?? 'organization'}
-        target={projectId ? { target_id: projectId } : {}}
-      />
-    </>
-  );
+  return projectId ? <ProjectAudit projectId={projectId} /> : <OrganizationAudit />;
 }

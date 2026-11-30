@@ -1,14 +1,92 @@
 import { useQ } from '../../../shared/api/queries.generated';
 
-import { useId, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 
+import type {
+  GetProjectsProjectIdChangeRequestsResponse,
+  GetRecordsRecordIdVersionsResponse,
+} from '../../../shared/api/generated/types.gen';
+import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
 import { t } from '../../../shared/i18n/t';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { Tabs } from '../../../shared/ui/base/tabs';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { ApprovalsPanel } from './approvals-panel';
-import { AuditPanel, type AuditTarget } from './audit-panel';
+import { changeFieldName } from '../../change';
+import { AuditPanel, type AuditRow, type AuditTarget } from './audit-panel';
 
+type Kind = 'all' | 'versions' | 'changes' | 'audit';
+type Version = NonNullable<GetRecordsRecordIdVersionsResponse['items']>[number];
+type Change = NonNullable<GetProjectsProjectIdChangeRequestsResponse['items']>[number];
+const KINDS: readonly Kind[] = ['all', 'versions', 'changes', 'audit'];
+/** 「모두」에 엮는 종류마다의 최근 줄 수 */
+const STEM = 50;
+
+function when(value: string | undefined): string {
+  return value
+    ? new Date(value).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
+    : t('audit.none');
+}
+
+/** 줄기의 한 줄 — 버전 · 변경 요청 · 감사를 때의 순서로 엮는다 */
+interface StemRow {
+  key: string;
+  at: string;
+  kind: string;
+  mark: string;
+  who?: string;
+  what: string;
+  where: string;
+  approved: boolean;
+  changeId?: string;
+}
+
+function stem(
+  versions: readonly Version[],
+  changes: readonly Change[],
+  audits: readonly AuditRow[],
+): StemRow[] {
+  return [
+    ...versions.map((item) => ({
+      key: 'v' + item.ver,
+      at: item.record_version_at ?? '',
+      kind: t('history.versions'),
+      mark: t('history.ver', { ver: item.ver ?? '' }),
+      who: item.acc_id,
+      what: item.proposal_id ? t('history.fromChange') : t('history.direct'),
+      where: item.origin ?? t('audit.none'),
+      approved: item.approved === true,
+      changeId: item.proposal_id,
+    })),
+    ...changes.map((item) => ({
+      key: 'c' + item.id,
+      at: item.at ?? '',
+      kind: t('history.changes'),
+      mark: item.status ?? '',
+      who: item.acc_id,
+      what: item.reason || t('chg.cmp.empty'),
+      where: t('history.changes'),
+      approved: false,
+      changeId: item.id,
+    })),
+    ...audits.map((item) => ({
+      key: 'a' + item.key,
+      at: item.at ?? '',
+      kind: t('history.audit'),
+      mark: item.decision ?? '',
+      who: item.acc_id,
+      what: item.action_id ?? t('audit.none'),
+      where: item.origin ?? t('audit.none'),
+      approved: false,
+    })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/**
+ * 기록 이력(공통 틀) — 종류 탭(모두 · 버전 · 변경 요청 · 감사), 지금 열린 변경 요청, 줄기.
+ * 재확인 · 두 버전 비교 · 과거 판 보기는 서버 조회가 없어 두지 않는다.
+ */
 export function RecordHistoryPanel({
   recordId,
   kind,
@@ -19,65 +97,140 @@ export function RecordHistoryPanel({
   kind: AuditTarget['target_kind'];
 }) {
   const [search, setSearch] = useSearchParams();
-  const approval = !!projectId && search.get('history') === 'approvals';
-  const audit = search.get('history') === 'audit';
+  const asked = search.get('history') as Kind | null;
+  const current: Kind = asked && KINDS.includes(asked) ? asked : 'all';
   const [page, setPage] = useState(1);
-  const id = useId();
+  const names = useProjectPeople(projectId);
   const versions = useQ(
     'Q-0023-14',
     {
       path: { record_id: recordId },
-      query: { page, size: 25 },
+      query: current === 'versions' ? { page, size: 25 } : { page: 1, size: STEM },
     },
-    { enabled: !audit && !approval },
+    { enabled: current === 'all' || current === 'versions' },
   );
+  const changeList = useQ(
+    'Q-0023-07',
+    { path: { project_id: projectId ?? '' } },
+    { enabled: !!projectId },
+  );
+  const audits = useQ(
+    'Q-0019-09',
+    { query: { target_id: recordId, target_kind: kind, page: 1, size: STEM } },
+    { enabled: current === 'all', retry: false },
+  );
+  const changes = (changeList.data?.items ?? [])
+    .filter((item) => item.targets?.some((target) => target.target_id === recordId))
+    .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
+  const opened = changes.filter((item) => item.status === '열림');
+  const setKind = (next: Kind) => {
+    const params = new URLSearchParams(search);
+    if (next === 'all') params.delete('history');
+    else params.set('history', next);
+    setSearch(params, { replace: true });
+    setPage(1);
+  };
+  const changeLink = (id: string | undefined, label: string) =>
+    id && projectId ? (
+      <Link
+        to={`/projects/${encodeURIComponent(projectId)}/changes/${encodeURIComponent(id)}`}
+        className="text-text-link underline"
+      >
+        {label}
+      </Link>
+    ) : (
+      label
+    );
+
   return (
-    <section className="rounded-card border border-surface-border bg-surface-raised p-4">
-      <div role="group" aria-label={t('history.kind')} className="mb-3 flex gap-2">
-        {[false, true].map((value) => (
-          <button
-            key={String(value)}
-            type="button"
-            aria-pressed={!approval && audit === value}
-            className={
-              audit === value
-                ? 'rounded-md bg-state-selected px-3 py-2 font-bold text-text-strong'
-                : 'rounded-md px-3 py-2 text-text-muted'
-            }
-            aria-controls={id}
-            onClick={() => {
-              const next = new URLSearchParams(search);
-              if (value) next.set('history', 'audit');
-              else next.delete('history');
-              setSearch(next, { replace: true });
-            }}
-          >
-            {t(value ? 'history.audit' : 'history.versions')}
-          </button>
-        ))}
-        {projectId ? (
-          <button
-            type="button"
-            aria-pressed={approval}
-            className="rounded-md px-3 py-2 text-text-muted"
-            onClick={() => {
-              const next = new URLSearchParams(search);
-              next.set('history', 'approvals');
-              setSearch(next, { replace: true });
-            }}
-          >
-            승인 기록
-          </button>
-        ) : null}
-      </div>
-      <div id={id}>
-        {approval && projectId ? (
-          <ApprovalsPanel projectId={projectId} targetId={recordId} />
-        ) : audit ? (
-          <AuditPanel key={recordId} target={{ target_id: recordId, target_kind: kind }} />
-        ) : (
+    <section
+      data-screen-id="PG-COM-18"
+      className="rounded-card border border-surface-border bg-surface-raised p-4"
+    >
+      {opened.length ? (
+        <div className="mb-4">
+          <h2 className="mb-2 text-lg font-bold text-text-strong">{t('history.open')}</h2>
+          <DataTable
+            label={t('history.open')}
+            rows={opened}
+            rowKey={(item) => item.id ?? ''}
+            emptyText=""
+            columns={[
+              { key: 'kind', header: t('chg.tgt.kind'), cell: () => t('history.changes') },
+              {
+                key: 'what',
+                header: t('history.what'),
+                cell: (item) => changeLink(item.id, item.reason || t('chg.cmp.empty')),
+              },
+              { key: 'at', header: t('history.at'), cell: (item) => when(item.at) },
+              {
+                key: 'status',
+                header: t('chg.col.status'),
+                cell: (item) => <StatusBadge tone="progress">{item.status}</StatusBadge>,
+              },
+            ]}
+          />
+        </div>
+      ) : null}
+      <Tabs
+        label={t('history.kind')}
+        items={[
+          { id: 'all', label: t('history.all') },
+          { id: 'versions', label: t('history.versions'), count: versions.data?.total },
+          {
+            id: 'changes',
+            label: t('history.changes'),
+            count: changeList.data ? changes.length : undefined,
+            hidden: !projectId,
+          },
+          { id: 'audit', label: t('history.audit') },
+        ]}
+        value={current}
+        onChange={setKind}
+      >
+        {current === 'audit' ? (
+          <AuditPanel
+            key={recordId}
+            target={{ target_id: recordId, target_kind: kind }}
+            names={names}
+          />
+        ) : current === 'changes' ? (
+          <DataTable
+            label={t('history.changeTable')}
+            rows={changeList.data ? changes : undefined}
+            rowKey={(item) => item.id ?? ''}
+            emptyText={t('history.noChanges')}
+            columns={[
+              {
+                key: 'fields',
+                header: t('history.fields'),
+                cell: (item) =>
+                  changeLink(
+                    item.id,
+                    (item.targets ?? [])
+                      .filter((target) => target.target_id === recordId)
+                      .flatMap((target) => target.changes ?? [])
+                      .map((change) => changeFieldName({ ...change, path: change.path ?? {} }, t))
+                      .join(' · ') || t('chg.cmp.empty'),
+                  ),
+              },
+              {
+                key: 'who',
+                header: t('chg.col.who'),
+                cell: (item) => personLabel(names, item.acc_id),
+              },
+              {
+                key: 'reason',
+                header: t('chg.col.reason'),
+                cell: (item) => item.reason || t('chg.cmp.empty'),
+              },
+              { key: 'status', header: t('chg.col.status'), cell: (item) => item.status },
+              { key: 'at', header: t('history.at'), cell: (item) => when(item.at) },
+              { key: 'done', header: t('chg.col.done'), cell: (item) => when(item.done_at) },
+            ]}
+          />
+        ) : current === 'versions' ? (
           <>
-            <h2 className="mb-3 text-xl font-bold text-text-strong">{t('req.detail.versions')}</h2>
             {versions.isError ? (
               <ErrorState
                 error={versions.error}
@@ -90,36 +243,39 @@ export function RecordHistoryPanel({
                 label={t('req.detail.versions')}
                 columns={[
                   {
-                    key: 'ver',
-                    header: t('req.versions.ver'),
-                    cell: (item) => (
-                      <span className="font-mono">
-                        {item.ver}
-                        {item.approved ? (
-                          <span className="ml-2 rounded-sm bg-tone-success-bg px-1 font-sans text-sm text-tone-success-fg">
-                            {t('req.versions.approved')}
-                          </span>
-                        ) : null}
-                      </span>
-                    ),
+                    key: 'at',
+                    header: t('history.at'),
+                    cell: (item) => when(item.record_version_at),
                   },
                   {
-                    key: 'at',
-                    header: t('req.versions.at'),
-                    cell: (item) =>
-                      item.record_version_at
-                        ? new Date(item.record_version_at).toLocaleString('ko-KR', {
-                            dateStyle: 'short',
-                            timeStyle: 'short',
-                          })
-                        : '',
+                    key: 'ver',
+                    header: t('req.versions.ver'),
+                    cell: (item) => <span className="font-mono">{item.ver}</span>,
                   },
                   {
                     key: 'actor',
                     header: t('audit.actor'),
-                    cell: (item) => item.acc_id ?? t('audit.none'),
+                    cell: (item) => personLabel(names, item.acc_id),
+                  },
+                  {
+                    key: 'what',
+                    header: t('history.what'),
+                    cell: (item) =>
+                      item.proposal_id
+                        ? changeLink(item.proposal_id, t('history.fromChange'))
+                        : t('history.direct'),
                   },
                   { key: 'origin', header: t('req.versions.origin'), cell: (item) => item.origin },
+                  {
+                    key: 'approved',
+                    header: t('req.versions.approved'),
+                    cell: (item) =>
+                      item.approved ? (
+                        <StatusBadge tone="success">{t('req.versions.approved')}</StatusBadge>
+                      ) : (
+                        <span className="text-text-muted">{t('audit.none')}</span>
+                      ),
+                  },
                 ]}
                 rows={versions.data ? (versions.data.items ?? []) : undefined}
                 rowKey={(item) => String(item.ver)}
@@ -132,8 +288,70 @@ export function RecordHistoryPanel({
               />
             ) : null}
           </>
+        ) : (
+          <>
+            {versions.isError ? (
+              <ErrorState
+                error={versions.error}
+                onRetry={() => void versions.refetch()}
+                retrying={versions.isFetching}
+              />
+            ) : null}
+            <p className="mb-2 text-md text-text-muted">{t('history.stemNote', { n: STEM })}</p>
+            <DataTable
+              label={t('history.stem')}
+              rows={
+                versions.data
+                  ? stem(
+                      versions.data.items ?? [],
+                      changes,
+                      (audits.data?.items ?? []).map((row, index) => ({
+                        ...row,
+                        key: String(index),
+                      })),
+                    )
+                  : undefined
+              }
+              rowKey={(row) => row.key}
+              emptyText={t('req.versions.empty')}
+              columns={[
+                { key: 'at', header: t('history.at'), cell: (row) => when(row.at) },
+                { key: 'kind', header: t('chg.tgt.kind'), cell: (row) => row.kind },
+                {
+                  key: 'mark',
+                  header: t('history.mark'),
+                  cell: (row) => changeLink(row.changeId, row.mark),
+                },
+                {
+                  key: 'who',
+                  header: t('audit.actor'),
+                  cell: (row) => personLabel(names, row.who),
+                },
+                { key: 'what', header: t('history.what'), cell: (row) => row.what },
+                { key: 'where', header: t('history.where'), cell: (row) => row.where },
+                {
+                  key: 'approved',
+                  header: t('req.versions.approved'),
+                  cell: (row) =>
+                    row.approved ? (
+                      <StatusBadge tone="success">{t('req.versions.approved')}</StatusBadge>
+                    ) : null,
+                },
+              ]}
+            />
+          </>
         )}
-      </div>
+      </Tabs>
+      {projectId ? (
+        <p className="mt-3">
+          <Link
+            to={`/projects/${encodeURIComponent(projectId)}/history?target=${encodeURIComponent(recordId)}${kind ? '&kind=' + encodeURIComponent(kind) : ''}`}
+            className="text-md text-text-link underline"
+          >
+            {t('history.toAudit')}
+          </Link>
+        </p>
+      ) : null}
     </section>
   );
 }

@@ -199,9 +199,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
     await test.step('다른 계정이 목록에서 비교하고 패스키 승인으로 반영한다', async () => {
       const listResponse = approver.waitForResponse((response) => {
         const url = new URL(response.url());
-        return (
-          url.pathname.endsWith('/change-requests') && url.searchParams.get('status') === '열림'
-        );
+        return url.pathname.endsWith('/change-requests') && response.request().method() === 'GET';
       });
       await approver.getByRole('link', { name: '변경 요청', exact: true }).click();
       const list = await listResponse;
@@ -230,6 +228,10 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
           new URL(response.url()).pathname.endsWith('/apply'),
       );
       await approver.getByRole('button', { name: '승인', exact: true }).click();
+      await approver
+        .getByRole('group', { name: '승인할 것' })
+        .getByRole('button', { name: '패스키로 승인' })
+        .click();
       const response = await applied;
       console.log(`변경 반영: ${response.status()} ${await response.text()}`);
       expect(response.status()).toBe(200);
@@ -241,6 +243,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(writer.getByRole('heading', { name: new RegExp(after) })).toBeVisible();
       await expect(writer.getByText('버전 3', { exact: true })).toBeVisible();
       await writer.getByRole('tab', { name: '이력', exact: true }).click();
+      await writer.getByRole('tab', { name: /^버전/ }).click();
       await expect(writer.getByRole('table', { name: '버전 이력' }).getByRole('row')).toHaveCount(
         4,
       );
@@ -329,6 +332,8 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await writer.getByRole('link', { name: '이력 · 감사', exact: true }).click();
       const response = await projectAudit;
       expect(response.status()).toBe(200);
+      await expect(writer.getByRole('table', { name: '기록 줄' })).toBeVisible();
+      await writer.getByRole('tab', { name: '표', exact: true }).click();
       await expect(writer.getByRole('table', { name: '감사 기록 표' })).toBeVisible();
       await shot(writer, '프로젝트-직접-이력');
       const orgAudit = owner.waitForResponse((result) => {

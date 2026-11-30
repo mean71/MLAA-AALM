@@ -15,8 +15,16 @@ import { ChangeRequestDetailPage } from './change-request-detail-page';
 import { ChangeRequestsPage } from './change-requests-page';
 
 const originalAdapter = client.defaults.adapter;
+const ALL_ACTIONS = [
+  'P-VIEW-CONTENT',
+  'P-BASELINE-CHANGE',
+  'P-BASELINE-REJECT',
+  'P-CHANGE-PROPOSE',
+];
 let seen: Array<{ call: string; body: Record<string, unknown> }> = [];
 let status = '열림';
+let actions = ALL_ACTIONS;
+let twoTargets = false;
 let failure: { call: string; status: number; code: string } | null = null;
 const originalCredentials = navigator.credentials;
 
@@ -39,6 +47,15 @@ const REQUEST = () => ({
         { path: { field: 'req.memo' }, old: null, new_value: '검토 반영' },
       ],
     },
+    ...(twoTargets
+      ? [
+          {
+            target_id: 'r2',
+            seen_ver: 1,
+            changes: [{ path: { field: 'title' }, old: '가', new_value: '나' }],
+          },
+        ]
+      : []),
   ],
 });
 
@@ -64,18 +81,29 @@ const adapter: AxiosAdapter = (config) => {
   const ok = (code: number, data: unknown) =>
     Promise.resolve({ status: code, statusText: '', data, headers: {}, config });
   switch (call) {
+    case 'GET /api/v1/me':
+      return ok(200, { id: 'a2', kind: '작업', member_name: '승인하는 사람' });
+    case 'GET /api/v1/me/permissions':
+      return ok(200, { scope_kind: '프로젝트', authz_version: 1, actions });
+    case 'GET /api/v1/projects/p1/members':
+      return ok(200, {
+        items: [{ id: 'a1', kind: '작업', member_name: '올린 사람', role_id: 'role-1' }],
+        total: 1,
+        page: 1,
+        size: 1,
+      });
     case 'GET /api/v1/projects/p1/change-requests': {
+      // 서버는 조건을 받지 않고 프로젝트의 요청 전부를 한 번에 준다
+      expect(query.has('status')).toBe(false);
       const items = [
         REQUEST(),
-        { ...REQUEST(), id: 'cr-0', status: '반려', reason: '옛 요청' },
+        { ...REQUEST(), id: 'cr-0', status: '반려됨', reason: '옛 요청' },
       ].map(({ change_request_at, ...row }) => ({ ...row, at: change_request_at }));
-      const filtered =
-        query.get('status') === '열림' ? items.filter((row) => row.status === '열림') : items;
       return ok(200, {
-        items: filtered,
-        total: filtered.length,
+        items,
+        total: items.length,
         page: 1,
-        size: 50,
+        size: items.length,
       } satisfies GetProjectsProjectIdChangeRequestsResponse);
     }
     case 'GET /api/v1/change-requests/cr-1':
@@ -93,7 +121,17 @@ const adapter: AxiosAdapter = (config) => {
         no: 'REQ-0001',
         title: '초대로만 가입한다',
         version: 3,
+        approved_version: 3,
         state: '승인',
+      });
+    case 'GET /api/v1/records/r2':
+      return ok(200, {
+        id: 'r2',
+        kind: '요구',
+        no: 'REQ-0002',
+        title: '가',
+        version: 1,
+        state: '초안',
       });
     case 'POST /api/v1/projects/p1/change-requests':
       return ok(201, { id: 'cr-new', version: 1 });
@@ -106,10 +144,10 @@ const adapter: AxiosAdapter = (config) => {
     case 'POST /api/v1/approvals':
       return ok(201, { id: 'ap-1', approved_at: '2026-11-27T05:01:00Z' });
     case 'POST /api/v1/change-requests/cr-1/apply':
-      status = '승인';
+      status = '반영됨';
       return ok(200, { id: 'r1', version: 4 });
     case 'POST /api/v1/change-requests/cr-1/reject':
-      status = '반려';
+      status = '반려됨';
       return ok(200, { id: 'cr-1', version: 1 });
     default:
       return Promise.reject(new AxiosError('모르는 호출 ' + call, 'ERR_BAD_REQUEST', config));
@@ -119,6 +157,8 @@ const adapter: AxiosAdapter = (config) => {
 beforeEach(() => {
   seen = [];
   status = '열림';
+  actions = ALL_ACTIONS;
+  twoTargets = false;
   failure = null;
   client.defaults.adapter = adapter;
 });
@@ -158,41 +198,66 @@ test('바뀐 칸만 남긴다 — 딸린 줄(배열)은 견주지 않는다', ()
   ]);
 });
 
-test('목록은 열린 요청만 보이고, 체크하면 닫힌 요청도 보인다', async () => {
+test('목록은 상태 = 열림이 기본이고, 상태를 「모두」로 바꾸면 닫힌 요청도 보인다', async () => {
   renderAt('/projects/p1/changes');
   expect(await screen.findByRole('heading', { name: '변경 요청 1 / 2' })).toBeInTheDocument();
   const table = screen.getByRole('table', { name: '변경 요청 표' });
   expect(within(table).getByText('측정 단위를 분명히')).toBeInTheDocument();
+  expect(await within(table).findByRole('cell', { name: '올린 사람' })).toBeInTheDocument();
   expect(within(table).queryByText('옛 요청')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByLabelText('닫힌 요청도 보기'));
+  fireEvent.change(screen.getByLabelText('상태'), { target: { value: '모두' } });
   expect(within(table).getByText('옛 요청')).toBeInTheDocument();
 });
 
-test('상세는 칸마다 이전 값과 새 값을 보이고, 반려는 사유가 있어야 한다', async () => {
+test('줄을 누르면 그 줄 아래에 요약을 펴고 비교 · 승인으로 가는 길을 둔다', async () => {
+  renderAt('/projects/p1/changes');
+  const table = await screen.findByRole('table', { name: '변경 요청 표' });
+  fireEvent.click(await within(table).findByRole('button', { name: '요약 펴기' }));
+  expect(within(table).getByRole('list', { name: '요청 요약' })).toHaveTextContent('이름 · 비고');
+  expect(within(table).getByRole('link', { name: '비교 · 승인으로' })).toHaveAttribute(
+    'href',
+    '/projects/p1/changes/cr-1',
+  );
+});
+
+test('상세는 대상 기록 표와 칸마다 이전 값 · 새 값을 보이고, 사유를 비워도 반려된다', async () => {
   renderAt('/projects/p1/changes/cr-1');
   const table = await screen.findByRole('table', { name: '바뀌는 것 비교' });
   const row = within(table).getByRole('row', { name: /이름/ });
-  expect(within(row).getByText('초대로만 가입한다')).toBeInTheDocument();
-  expect(within(row).getByText('초대받은 사람만 가입한다')).toBeInTheDocument();
-  expect(
-    await screen.findByRole('link', { name: 'REQ-0001 초대로만 가입한다' }),
-  ).toBeInTheDocument();
-  expect(screen.getByText('요청이 본 버전 3 · 지금 버전 3')).toBeInTheDocument();
+  expect(within(row).getByRole('cell', { name: '초대로만 가입한다' })).toBeInTheDocument();
+  expect(within(row).getByRole('cell', { name: '초대받은 사람만 가입한다' })).toBeInTheDocument();
+  expect(screen.getByText('더함 1 · 뺌 0 · 고침 1')).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: 'REQ-0001' })).toBeInTheDocument();
+  expect(await screen.findByText(/^올린 사람 · /)).toBeInTheDocument();
+  expect(screen.getByText('반려 사유')).toHaveTextContent('선택');
 
-  fireEvent.click(screen.getByRole('button', { name: '반려' }));
-  expect(await screen.findByText('반려 사유를 적어 주세요')).toBeInTheDocument();
-  expect(seen.some((item) => item.call.endsWith('/reject'))).toBe(false);
-
-  fireEvent.change(screen.getByLabelText(/반려 사유/), { target: { value: '근거 부족' } });
-  fireEvent.click(screen.getByRole('button', { name: '반려' }));
+  fireEvent.click(await screen.findByRole('button', { name: '반려' }));
   expect(await screen.findByText('반려했습니다')).toBeInTheDocument();
-  expect(seen.find((item) => item.call.endsWith('/reject'))?.body).toEqual({
-    reject_reason: '근거 부족',
-  });
-  // 닫힌 요청에는 승인 · 반려 단추가 없다
+  expect(seen.find((item) => item.call.endsWith('/reject'))?.body).toEqual({});
+});
+
+test('승인 · 반려 권한이 없으면 단추를 두지 않는다', async () => {
+  actions = ['P-VIEW-CONTENT'];
+  renderAt('/projects/p1/changes/cr-1');
+  await screen.findByRole('table', { name: '바뀌는 것 비교' });
   await waitFor(() =>
-    expect(screen.queryByRole('button', { name: '승인' })).not.toBeInTheDocument(),
+    expect(seen.some((item) => item.call.endsWith('/me/permissions'))).toBe(true),
   );
+  expect(screen.queryByRole('button', { name: '승인' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '반려' })).not.toBeInTheDocument();
+});
+
+test('보지 않은 대상이 있거나 승인본과 초안이 섞이면 승인 단추가 꺼지고 까닭을 보인다', async () => {
+  twoTargets = true;
+  renderAt('/projects/p1/changes/cr-1');
+  expect(await screen.findByText('아직 보지 않은 대상 기록이 1건 있습니다')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '승인' })).toBeDisabled();
+  const targets = screen.getByRole('table', { name: '대상 기록' });
+  fireEvent.click(within(targets).getAllByRole('button', { name: '이 기록의 비교 보기' })[1]);
+  expect(
+    await screen.findByText(/초안 기록이 함께 든 요청은 지금 반영할 수 없습니다/),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '승인' })).toBeDisabled();
 });
 
 const assertion = {
@@ -235,11 +300,22 @@ test('제안에는 경로와 새 값만 보내며 대상 기록을 직접 고치
   expect(seen.some((item) => item.call.startsWith('PUT '))).toBe(false);
 });
 
-test('비교를 본 뒤 패스키로 승인한 ID만 반영 요청에 보내고 처리된 상세를 다시 읽는다', async () => {
+async function openCard() {
+  const approve = await screen.findByRole('button', { name: '승인' });
+  await waitFor(() => expect(approve).toBeEnabled());
+  fireEvent.click(approve);
+  const card = screen.getByRole('group', { name: '승인할 것' });
+  expect(card).toHaveTextContent('버전 3에서 새 버전 4로');
+  fireEvent.click(within(card).getByRole('button', { name: '패스키로 승인' }));
+}
+
+test('승인 카드에서 패스키로 승인한 ID만 반영 요청에 보내고 목록으로 돌아간다', async () => {
   stubPasskey(() => Promise.resolve(assertion));
   renderAt('/projects/p1/changes/cr-1');
-  fireEvent.click(await screen.findByRole('button', { name: '승인' }));
-  await waitFor(() => expect(screen.getByText('상태 승인')).toBeInTheDocument());
+  await openCard();
+  expect(
+    await screen.findByText('승인했습니다 — 대상 기록에 새 버전으로 반영했습니다'),
+  ).toBeInTheDocument();
   expect(bodyOf('POST /api/v1/approval-challenges')).toEqual({
     target_kind: '변경 요청',
     target_id: 'cr-1',
@@ -247,13 +323,12 @@ test('비교를 본 뒤 패스키로 승인한 ID만 반영 요청에 보내고 
     project_id: 'p1',
   });
   expect(bodyOf('POST /api/v1/change-requests/cr-1/apply')).toEqual({ approval_id: 'ap-1' });
-  expect(screen.queryByRole('button', { name: '승인' })).not.toBeInTheDocument();
 });
 
 test('패스키 확인을 취소하면 승인과 반영을 보내지 않는다', async () => {
   stubPasskey(() => Promise.reject(new DOMException('취소', 'NotAllowedError')));
   renderAt('/projects/p1/changes/cr-1');
-  fireEvent.click(await screen.findByRole('button', { name: '승인' }));
+  await openCard();
   expect(await screen.findByRole('alert')).toHaveTextContent('승인하지 못했습니다');
   expect(bodyOf('POST /api/v1/approvals')).toBeUndefined();
   expect(bodyOf('POST /api/v1/change-requests/cr-1/apply')).toBeUndefined();
@@ -266,8 +341,7 @@ test.each([
   failure = { call: 'POST /api/v1/change-requests/cr-1/apply', status: code, code: problem };
   stubPasskey(() => Promise.resolve(assertion));
   renderAt('/projects/p1/changes/cr-1');
-  fireEvent.click(await screen.findByRole('button', { name: '승인' }));
+  await openCard();
   expect(await screen.findByRole('alert')).toHaveTextContent(message);
-  expect(screen.getByText('상태 열림')).toBeInTheDocument();
   expect(screen.getByRole('table', { name: '바뀌는 것 비교' })).toBeInTheDocument();
 });

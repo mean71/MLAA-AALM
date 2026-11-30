@@ -149,3 +149,23 @@ test.each([403, 404])('문서를 %i로 거부하면 없음 화면으로 보인�
   renderPage();
   expect(await screen.findByRole('heading', { name: '찾는 화면이 없습니다' })).toBeInTheDocument();
 });
+
+test('종이에 제 · 개정 이력 · 머리 칸 · 승인란을 두고, 종이 밖에 문서 도구와 발행 준비를 둔다', async () => {
+  renderPage();
+  const article = await screen.findByRole('article', { name: '요구사항 정의서' });
+  expect(within(article).getByRole('table', { name: '제 · 개정 이력' })).toHaveTextContent(
+    '확정본이 아직 없습니다',
+  );
+  expect(within(article).getByRole('table', { name: '머리 칸' })).toHaveTextContent('예약 서비스');
+  expect(within(article).getByRole('table', { name: '승인란' })).toBeInTheDocument();
+  const tools = screen.getByRole('complementary', { name: '문서 도구' });
+  expect(within(tools).getByText('지금 값')).toBeInTheDocument();
+  expect(within(tools).getByRole('link', { name: '발행 준비' })).toHaveAttribute(
+    'href',
+    '#document-ready',
+  );
+  const ready = screen.getByRole('region', { name: '발행 준비' });
+  expect(ready).toHaveTextContent('값이 없는 칸 0');
+  expect(ready).toHaveTextContent('발행 전에 채울 것이 없습니다');
+  expect(screen.queryByRole('button', { name: /내보내기|인쇄|발행/ })).toBeNull();
+});

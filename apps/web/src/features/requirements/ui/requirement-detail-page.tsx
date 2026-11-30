@@ -85,7 +85,8 @@ export function RequirementDetailPage({
     setSearch(next);
   };
   const refresh = useRequirementRefresh(projectId, requirementId);
-  const [editing, setEditing] = useState(false);
+  // 변경 요청 목록의 [변경 요청 올리기]에서 고른 기록은 올리기 패널이 열린 채로 온다
+  const [editing, setEditing] = useState(search.get('propose') === '1');
   const areas = useAreas(projectId);
   const [lineEditing, setLineEditing] = useState<number | null>(null);
   const [lineKind, setLineKind] = useState<'수용 기준' | '업무 규칙'>('수용 기준');

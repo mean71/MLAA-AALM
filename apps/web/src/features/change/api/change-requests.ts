@@ -56,7 +56,7 @@ export async function approveAndApply(
   });
 }
 
-/** 반려 — 까닭을 남긴다 */
+/** 반려 — 까닭은 선택이다. 적었으면 함께 남긴다 */
 export async function rejectChange(
   changeRequestId: string,
   reason: string,
@@ -65,7 +65,7 @@ export async function rejectChange(
   await postChangeRequestsChangeRequestIdReject({
     headers: writeHeaders(requestKey),
     path: { change_request_id: changeRequestId },
-    body: { reject_reason: reason.trim() },
+    body: reason.trim() ? { reject_reason: reason.trim() } : {},
     throwOnError: true,
   });
 }

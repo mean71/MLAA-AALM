@@ -372,6 +372,7 @@ test('편집해 저장하면 내가 본 버전을 함께 보내고 새 버전이
   expect(values.aci_lines).toHaveLength(1);
   // 버전 이력에 두 줄 — 옛 버전이 그대로 남는다
   fireEvent.click(screen.getByRole('tab', { name: '이력' }));
+  fireEvent.click(await screen.findByRole('tab', { name: /^버전/ }));
   const versions = await screen.findByRole('table', { name: '버전 이력' });
   await waitFor(() => expect(within(versions).getAllByRole('row')).toHaveLength(3));
 });

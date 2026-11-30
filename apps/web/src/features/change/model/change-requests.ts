@@ -30,6 +30,7 @@ export interface ChangeRequest {
   approval_at?: string;
   done_at?: string;
   apply_kind?: string;
+  reject_reason?: string;
   targets: ChangeTarget[];
 }
 
@@ -77,6 +78,7 @@ export function asChangeRequests(
     approval_at: row.approval_at,
     done_at: row.done_at,
     apply_kind: row.apply_kind,
+    reject_reason: row.reject_reason,
     targets: targetsOf(row.targets),
   }));
 }
@@ -134,4 +136,26 @@ export function diffFields(
       old: before[key] ?? null,
       new_value: after[key] ?? null,
     }));
+}
+
+/** 서버가 주는 요청 상태 — 목록의 조건으로 고르는 값 */
+export const CHANGE_STATUSES = ['열림', '반영됨', '반려됨'] as const;
+
+/** 상태 표지의 톤 — 열림은 진행, 반영됨은 성공, 반려됨은 중립 */
+export function statusTone(status: string): 'progress' | 'success' | 'neutral' {
+  return status === '열림' ? 'progress' : status === '반영됨' ? 'success' : 'neutral';
+}
+
+/** 칸 하나의 화면 이름 — 줄의 칸이면 「줄 n · 칸」 */
+export function changeFieldName(change: FieldChange, label: (key: MessageKey) => string): string {
+  const key = fieldLabelKey(change.path.field ?? change.path.array ?? '');
+  const name = key ? label(key) : (change.path.field ?? change.path.array ?? '');
+  return change.path.array ? `줄 ${change.path.line_id ?? ''} · ${name}` : name;
+}
+
+/** 바뀌는 칸의 종류 — 앞 값이 없으면 더함, 새 값이 없으면 뺌, 둘 다 있으면 고침 */
+export function changeKind(change: FieldChange): '더함' | '뺌' | '고침' {
+  const before = valueText(change.old);
+  const after = valueText(change.new_value);
+  return before === '' ? '더함' : after === '' ? '뺌' : '고침';
 }

@@ -197,7 +197,7 @@ class TraceLinkIntegrationTests {
                         flows.write(
                             "/api/v1/projects/" + project + "/records",
                             "{\"kind\":\"요구사항 문서\",\"title\":\"결제\","
-                                + "\"field_values\":{\"rg.no\":\"2\",\"rg.status\":\"후보\"}}",
+                                + "\"field_values\":{\"rg.status\":\"후보\"}}",
                             admin))
                     .andExpect(status().isCreated()))
             .path("id")

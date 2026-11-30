@@ -465,8 +465,8 @@ class RecordEngineIntegrationTests {
           .andExpect(status().isNotFound());
     }
 
-    // 기능 영역 한 건과 요구 한 건 — 남의 쓰기는 하나도 들어가지 않았다
-    assertThat(count("select count(*) from mlaa.record_version")).isEqualTo(2);
+    // 공통 기능 영역 · 기능 영역 한 건과 요구 한 건 — 남의 쓰기는 하나도 들어가지 않았다
+    assertThat(count("select count(*) from mlaa.record_version")).isEqualTo(3);
   }
 
   @Test
@@ -486,12 +486,12 @@ class RecordEngineIntegrationTests {
         .andExpect(jsonPath("$.items[0].field_values.aci_lines").doesNotExist());
     mvc.perform(get(records()).param("kind", "요구").param("include", "lines").cookie(admin))
         .andExpect(jsonPath("$.items[0].field_values.aci_lines.length()").value(1));
-    // 기능 영역은 기록 종류 하나다 — 줄 배열이 없는 종류는 줄 수를 싣지 않는다
+    // 기능 영역은 기록 종류 하나다 — 줄 배열이 없는 종류는 줄 수를 싣지 않는다(첫째는 프로젝트가 만든 공통 영역)
     mvc.perform(get(records()).param("kind", "요구사항 문서").cookie(admin))
-        .andExpect(jsonPath("$.total").value(1))
-        .andExpect(jsonPath("$.items[0].id").value(area))
-        .andExpect(jsonPath("$.items[0].no").value("RG-0001"))
-        .andExpect(jsonPath("$.items[0].line_counts.aci_lines").doesNotExist());
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.items[1].id").value(area))
+        .andExpect(jsonPath("$.items[1].no").value("RG-0002"))
+        .andExpect(jsonPath("$.items[1].line_counts.aci_lines").doesNotExist());
 
     // 제목만 보내면 값 묶음과 줄은 그대로, 값 묶음만 보내면 제목은 그대로
     mvc.perform(

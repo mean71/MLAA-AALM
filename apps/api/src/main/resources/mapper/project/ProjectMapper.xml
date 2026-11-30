@@ -8,6 +8,7 @@
       <arg column="name" javaType="string"/>
       <arg column="type" javaType="string"/>
       <arg column="ver" javaType="_int"/>
+      <arg column="common_area_id" javaType="java.util.UUID"/>
     </constructor>
   </resultMap>
 
@@ -72,7 +73,7 @@
   </sql>
 
   <select id="visiblePage" resultMap="project">
-    select p.id, p.name, p.type, p.ver
+    select p.id, p.name, p.type, p.ver, p.common_area_id
     from mlaa.project p
     <include refid="visibleWhere"/>
     order by
@@ -104,5 +105,10 @@
                    where ra.role_id = g.role_id and ra.ver = g.role_ver and ra.action_id = 'P-VIEW-CONTENT')
     order by a.id, g.at
   </select>
+
+  <!-- 공통 기능 영역 고정 연결 — 한 번만 적힌다(DB가 같은 프로젝트의 요구사항 문서인지 본다) -->
+  <update id="setCommonArea">
+    update mlaa.project set common_area_id = #{areaId} where id = #{projectId} and common_area_id is null
+  </update>
 
 </mapper>

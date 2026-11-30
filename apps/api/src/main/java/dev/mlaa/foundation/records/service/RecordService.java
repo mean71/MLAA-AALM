@@ -11,6 +11,8 @@ import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
 import dev.mlaa.foundation.records.domain.RequirementQuery;
+import dev.mlaa.foundation.records.dto.RecordDtos.AreaItem;
+import dev.mlaa.foundation.records.dto.RecordDtos.AreaPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Comparison;
 import dev.mlaa.foundation.records.dto.RecordDtos.LineKey;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
@@ -62,6 +64,19 @@ import tools.jackson.databind.json.JsonMapper;
 public class RecordService implements RecordAccess {
 
   private static final String LINES = "aci_lines";
+
+  /** 기능 영역(요구사항 문서) — 번호는 서버가 매기고, 상태 승인은 사람 승인으로만 */
+  private static final String AREA = "요구사항 문서";
+
+  private static final String AREA_NO = "rg.no";
+  private static final String AREA_STATUS = "rg.status";
+
+  /** 기능 영역 목록의 쓰임 — 보이는 상태의 집합 */
+  private static final Map<String, Set<String>> AREA_USES =
+      Map.of(
+          "select", Set.of("후보", "승인"),
+          "review-document", Set.of("후보", "승인"),
+          "approved-document", Set.of("승인"));
 
   /** Git 링크는 웹 주소만(DB 검사와 같은 식) */
   private static final Pattern GIT_LINK = Pattern.compile("^https?://.*", Pattern.DOTALL);
@@ -134,10 +149,19 @@ public class RecordService implements RecordAccess {
           private KindValidator.Validated checkedValues;
           private UUID id;
 
+          private @Nullable Map<String, Object> areaValues;
+
           @Override
           public void validate() {
             checkedTitle = title(request.title());
-            checkedValues = KindValidator.validate(definition, request.fieldValues());
+            if (request.kind().equals(AREA)) {
+              // 번호는 서버가 매긴다 — 검증은 자리 값으로 하고 저장 직전에 기록 번호로 바꾼다
+              areaValues = areaInput(request.fieldValues(), true);
+              areaValues.put(AREA_NO, "-");
+            }
+            checkedValues =
+                KindValidator.validate(
+                    definition, areaValues != null ? areaValues : request.fieldValues());
             requireRefs(projectId, definition, checkedValues);
             id = newId(request.id());
           }
@@ -155,6 +179,10 @@ public class RecordService implements RecordAccess {
             }
             String no =
                 rule.prefix() + String.format("%0" + Math.max(rule.digits(), 1) + "d", number);
+            if (areaValues != null) {
+              areaValues.put(AREA_NO, no);
+              checkedValues = KindValidator.validate(definition, areaValues);
+            }
             try {
               mapper.insertRecord(id, current.organizationId(), request.kind(), projectId, no);
             } catch (DuplicateKeyException e) {
@@ -225,6 +253,12 @@ public class RecordService implements RecordAccess {
                 request.fieldValues() == null
                     ? view(latest, true).fieldValues()
                     : request.fieldValues();
+            if (latest.kind().equals(AREA) && request.fieldValues() != null) {
+              Map<String, Object> area = areaInput(request.fieldValues(), false);
+              area.put(AREA_NO, view(latest, false).fieldValues().get(AREA_NO));
+              given = area;
+            }
+            requireCommonKept(recordId, latest.kind(), given);
             checkedValues = KindValidator.validate(definition, given);
             requireRefs(latest.projectId(), definition, checkedValues);
             // 생략 = 그대로, null = 비움
@@ -291,6 +325,38 @@ public class RecordService implements RecordAccess {
             return Saved.class;
           }
         });
+  }
+
+  /**
+   * 기능 영역의 입력 칸 — 번호(rg.no)는 받지 않고(422 schema_violation), 상태 승인은 사람 승인으로만(422 value_check_failed).
+   * 만들 때 상태를 생략하면 후보.
+   */
+  private static Map<String, Object> areaInput(
+      @Nullable Map<String, Object> given, boolean creating) {
+    Map<String, Object> values = given == null ? new LinkedHashMap<>() : new LinkedHashMap<>(given);
+    if (values.containsKey(AREA_NO)) {
+      throw MlaaException.field(
+          ErrorCode.SCHEMA_VIOLATION, "/field_values/" + AREA_NO, "번호는 서버가 매깁니다");
+    }
+    if ("승인".equals(values.get(AREA_STATUS))) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED, "/field_values/" + AREA_STATUS, "승인은 사람 승인으로만 합니다");
+    }
+    if (creating) {
+      values.putIfAbsent(AREA_STATUS, "후보");
+    }
+    return values;
+  }
+
+  /** 공통 기능 영역은 폐기하지 못한다 — 직접 고치기 · 변경 요청 반영이 같은 검사를 지난다 */
+  private void requireCommonKept(UUID recordId, String kind, @Nullable Map<String, Object> values) {
+    if (kind.equals(AREA)
+        && values != null
+        && "폐기".equals(values.get(AREA_STATUS))
+        && mapper.isCommonArea(recordId)) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED, "/field_values/" + AREA_STATUS, "공통 기능 영역은 폐기하지 못합니다");
+    }
   }
 
   /** 생략(null)이면 앞 값, JSON null이면 비움, 글이면 그 글(빈 글은 비움) — 글이 아니거나 너무 길면 422 */
@@ -515,6 +581,7 @@ public class RecordService implements RecordAccess {
       throw new MlaaException(ErrorCode.VERSION_CONFLICT);
     }
     int version = latest.latestVersion() + 1;
+    requireCommonKept(recordId, latest.kind(), values);
     KindValidator.Validated validated = KindValidator.validate(definition, values);
     requireRefs(latest.projectId(), definition, validated);
     // 변경 요청이 바꾸지 않는 버전 칸(설명 · Git 링크)은 앞 버전 그대로
@@ -531,7 +598,81 @@ public class RecordService implements RecordAccess {
     return version;
   }
 
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public UUID createCommonArea(CurrentAccount current, UUID projectId) {
+    KindDefinition definition = kinds.find(AREA);
+    KindRule rule = mapper.kindRule(projectId, AREA);
+    Integer number = mapper.takeNumber(projectId, AREA);
+    if (definition == null || rule == null || number == null) {
+      throw new IllegalStateException("기능 영역 종류 규칙이 없다");
+    }
+    String no = rule.prefix() + String.format("%0" + Math.max(rule.digits(), 1) + "d", number);
+    UUID id = Ids.next();
+    mapper.insertRecord(id, current.organizationId(), AREA, projectId, no);
+    Map<String, Object> values = new LinkedHashMap<>();
+    values.put(AREA_NO, no);
+    values.put(AREA_STATUS, "후보");
+    writeVersion(
+        current,
+        id,
+        1,
+        "공통",
+        definition,
+        KindValidator.validate(definition, values),
+        null,
+        null,
+        null);
+    return id;
+  }
+
   // ---------------------------------------------------------------- 읽기
+
+  /** 기능 영역 목록(평면) — 쓰임별 보이는 상태 집합, 공통 표지, 직접 속한 요구 수 */
+  @Transactional(readOnly = true)
+  public AreaPage areas(
+      CurrentAccount current, UUID projectId, boolean includeDiscarded, @Nullable String use) {
+    scope.organization(current.organizationId());
+    requireVisible(current, projectId);
+    Set<String> shown = use == null ? null : AREA_USES.get(use);
+    if (use != null && shown == null) {
+      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/use", "목록 조건의 값이 맞지 않습니다");
+    }
+    UUID common = mapper.commonArea(projectId);
+    Map<String, Integer> counts = new LinkedHashMap<>();
+    for (String line : mapper.requirementCounts(projectId)) {
+      int cut = line.lastIndexOf(':');
+      counts.put(line.substring(0, cut), Integer.valueOf(line.substring(cut + 1)));
+    }
+    List<AreaItem> items = new ArrayList<>();
+    for (RecordRow row : mapper.areas(projectId)) {
+      RecordView view = view(row, false);
+      Object status = view.fieldValues().get(AREA_STATUS);
+      boolean approvedHere =
+          row.approvedVersion() != null && row.approvedVersion() == row.version();
+      String display =
+          "폐기".equals(status) || "보류".equals(status)
+              ? String.valueOf(status)
+              : approvedHere || "승인".equals(status) ? "승인" : "후보";
+      if (shown != null ? !shown.contains(display) : !includeDiscarded && display.equals("폐기")) {
+        continue;
+      }
+      String state = display.equals("폐기") ? "폐기" : approvedHere ? "승인" : "초안";
+      items.add(
+          new AreaItem(
+              row.id(),
+              row.no(),
+              row.title(),
+              row.version(),
+              state,
+              row.approvedVersion(),
+              view.fieldValues(),
+              display,
+              row.id().equals(common),
+              counts.getOrDefault(row.id().toString(), 0)));
+    }
+    return new AreaPage(items, items.size(), 1, Math.max(items.size(), 1));
+  }
 
   @Transactional(readOnly = true)
   public RecordView get(CurrentAccount current, UUID recordId) {

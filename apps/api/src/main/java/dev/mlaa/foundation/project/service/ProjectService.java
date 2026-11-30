@@ -8,6 +8,7 @@ import dev.mlaa.foundation.project.dto.ProjectDtos.ProjectCreate;
 import dev.mlaa.foundation.project.dto.ProjectDtos.ProjectItem;
 import dev.mlaa.foundation.project.dto.ProjectDtos.ProjectPage;
 import dev.mlaa.foundation.project.mapper.ProjectMapper;
+import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
@@ -40,13 +41,19 @@ public class ProjectService {
   private final AuthorizationPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
+  private final RecordAccess records;
 
   ProjectService(
-      ProjectMapper mapper, AuthorizationPort permissions, AuditLog audit, DbScope scope) {
+      ProjectMapper mapper,
+      AuthorizationPort permissions,
+      AuditLog audit,
+      DbScope scope,
+      RecordAccess records) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
+    this.records = records;
   }
 
   @Transactional
@@ -88,8 +95,13 @@ public class ProjectService {
     // 기능 영역(요구사항 문서) — 요구가 가리키는 묶음. 번호 머리 글자는 임시 값이다(설계가 정하면 바꾼다)
     mapper.insertKindRule(projectId, current.organizationId(), "요구사항 문서", "RG-", "P-REQ");
     mapper.insertCounter(projectId, current.organizationId(), "요구사항 문서");
+    // 공통 기능 영역 — 같은 처리에서 만들고 고정한다. 하나라도 실패하면 프로젝트도 남지 않는다
+    UUID commonArea = records.createCommonArea(current, projectId);
+    if (mapper.setCommonArea(projectId, commonArea) != 1) {
+      throw new IllegalStateException("공통 기능 영역을 고정하지 못했다");
+    }
     audit.allowed(current, "P-PROJECT", projectId);
-    return new Created(projectId, 1);
+    return new Created(projectId, 1, commonArea);
   }
 
   @Transactional(readOnly = true)
@@ -107,7 +119,7 @@ public class ProjectService {
         ListConditions.of(search, filter, sort, group, page, size, PROJECT_SORT);
     List<ProjectItem> items =
         mapper.visiblePage(current.accountId(), conditions).stream()
-            .map(row -> new ProjectItem(row.id(), row.name(), row.type()))
+            .map(row -> new ProjectItem(row.id(), row.name(), row.type(), row.commonAreaId()))
             .toList();
     return new ProjectPage(
         items,

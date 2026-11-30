@@ -86,4 +86,16 @@ public interface RecordMapper {
   /** 같은 프로젝트에 그 종류의, 휴지통에 없는 기록이 있는가 */
   boolean refExists(
       @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("kind") String kind);
+
+  /** 그 기록이 어느 프로젝트의 공통 기능 영역인가 */
+  boolean isCommonArea(@Param("recordId") UUID recordId);
+
+  /** 프로젝트의 공통 기능 영역(없으면 null) */
+  @Nullable UUID commonArea(@Param("projectId") UUID projectId);
+
+  /** 프로젝트의 기능 영역(요구사항 문서) — 휴지통 · 영구 삭제 빼고, 지금 판 */
+  List<RecordRow> areas(@Param("projectId") UUID projectId);
+
+  /** 영역마다 그 영역을 가리키는 요구 수(휴지통 · 영구 삭제 빼고, 지금 판) — 「영역 ID:수」 */
+  List<String> requirementCounts(@Param("projectId") UUID projectId);
 }

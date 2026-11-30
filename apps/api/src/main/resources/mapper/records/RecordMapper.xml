@@ -313,4 +313,38 @@
     select count(*) <include refid="requirementFrom"/>
   </select>
 
+  <select id="isCommonArea" resultType="boolean">
+    select exists (select 1 from mlaa.project p where p.common_area_id = #{recordId})
+  </select>
+
+  <select id="commonArea" resultType="java.util.UUID">
+    select common_area_id from mlaa.project where id = #{projectId}
+  </select>
+
+  <select id="areas" resultMap="row">
+    select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
+           v.ver as latest_ver,
+           (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
+           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin, v.description, v.git_link,
+           (v.approval_id is not null) as approved,
+           0 as line_count
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+     and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.project_id = #{projectId} and r.kind = '요구사항 문서'
+      and r.trashed_at is null and r.purged_at is null
+    order by <include refid="numberOrder"/>, r.id
+  </select>
+
+  <select id="requirementCounts" resultType="string">
+    select (v.field_values ->> 'req.group') || ':' || count(*)
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+     and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.project_id = #{projectId} and r.kind = '요구'
+      and r.trashed_at is null and r.purged_at is null
+      and v.field_values ->> 'req.group' is not null
+    group by v.field_values ->> 'req.group'
+  </select>
+
 </mapper>

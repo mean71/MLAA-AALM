@@ -134,29 +134,30 @@ class DocumentAndAuditIntegrationTests {
         .andExpect(jsonPath("$.summary['승인된 요구 수']").value(0))
         .andExpect(jsonPath("$.summary['수용 기준 수']").value(2))
         // 기능 영역별로 묶이고 묶음마다 요구 수, 묶음 안은 요구 번호 순
-        .andExpect(jsonPath("$.sections.length()").value(1))
-        .andExpect(jsonPath("$.sections[0].id").value(area))
-        .andExpect(jsonPath("$.sections[0].title").value("로그인 (2)"))
-        .andExpect(jsonPath("$.sections[0].kind").value("표"))
-        .andExpect(jsonPath("$.sections[0].columns.length()").value(14))
-        .andExpect(jsonPath("$.sections[0].rows[0].cells.no").value("REQ-0001"))
-        .andExpect(jsonPath("$.sections[0].rows[0].cells.title").value("패스키로 로그인한다"))
-        .andExpect(jsonPath("$.sections[0].rows[0].cells.class").value("기능"))
-        .andExpect(jsonPath("$.sections[0].rows[0].cells.moscow").value("필수"))
-        .andExpect(jsonPath("$.sections[0].rows[0].cells.release").value("R1"))
-        .andExpect(jsonPath("$.sections[0].rows[0].cells.criteria").value("2"))
-        .andExpect(jsonPath("$.sections[0].rows[0].cells.version").value("1"))
+        .andExpect(jsonPath("$.sections.length()").value(2))
+        .andExpect(jsonPath("$.sections[0].title").value("공통 (0)"))
+        .andExpect(jsonPath("$.sections[1].id").value(area))
+        .andExpect(jsonPath("$.sections[1].title").value("로그인 (2)"))
+        .andExpect(jsonPath("$.sections[1].kind").value("표"))
+        .andExpect(jsonPath("$.sections[1].columns.length()").value(14))
+        .andExpect(jsonPath("$.sections[1].rows[0].cells.no").value("REQ-0001"))
+        .andExpect(jsonPath("$.sections[1].rows[0].cells.title").value("패스키로 로그인한다"))
+        .andExpect(jsonPath("$.sections[1].rows[0].cells.class").value("기능"))
+        .andExpect(jsonPath("$.sections[1].rows[0].cells.moscow").value("필수"))
+        .andExpect(jsonPath("$.sections[1].rows[0].cells.release").value("R1"))
+        .andExpect(jsonPath("$.sections[1].rows[0].cells.criteria").value("2"))
+        .andExpect(jsonPath("$.sections[1].rows[0].cells.version").value("1"))
         // 칸마다 그 값이 온 기록 · 버전 · 칸
-        .andExpect(jsonPath("$.sections[0].rows[0].sources.title[0].record_id").value(first))
-        .andExpect(jsonPath("$.sections[0].rows[0].sources.title[0].no").value("REQ-0001"))
-        .andExpect(jsonPath("$.sections[0].rows[0].sources.title[0].version").value(1))
-        .andExpect(jsonPath("$.sections[0].rows[0].sources.title[0].approved").value(false))
-        .andExpect(jsonPath("$.sections[0].rows[0].sources.title[0].path.field").value("title"))
+        .andExpect(jsonPath("$.sections[1].rows[0].sources.title[0].record_id").value(first))
+        .andExpect(jsonPath("$.sections[1].rows[0].sources.title[0].no").value("REQ-0001"))
+        .andExpect(jsonPath("$.sections[1].rows[0].sources.title[0].version").value(1))
+        .andExpect(jsonPath("$.sections[1].rows[0].sources.title[0].approved").value(false))
+        .andExpect(jsonPath("$.sections[1].rows[0].sources.title[0].path.field").value("title"))
         // 값이 없는 칸은 빈칸과 그 이유
-        .andExpect(jsonPath("$.sections[0].rows[0].cells.tasks").value(""))
-        .andExpect(jsonPath("$.sections[0].rows[0].empty_reasons.tasks").value("미연결"))
-        .andExpect(jsonPath("$.sections[0].rows[1].cells.no").value("REQ-0002"))
-        .andExpect(jsonPath("$.sections[0].rows[1].empty_reasons.moscow").value("미정"));
+        .andExpect(jsonPath("$.sections[1].rows[0].cells.tasks").value(""))
+        .andExpect(jsonPath("$.sections[1].rows[0].empty_reasons.tasks").value("미연결"))
+        .andExpect(jsonPath("$.sections[1].rows[1].cells.no").value("REQ-0002"))
+        .andExpect(jsonPath("$.sections[1].rows[1].empty_reasons.moscow").value("미정"));
 
     // 기록을 고치고 다시 열면 고친 값이 보인다 — 따로 저장한 사본이 아니다
     mvc.perform(
@@ -169,9 +170,9 @@ class DocumentAndAuditIntegrationTests {
     mvc.perform(get(document()).cookie(admin))
         .andExpect(jsonPath("$.review_copy").value(true))
         .andExpect(jsonPath("$.summary['승인된 요구 수']").value(1))
-        .andExpect(jsonPath("$.sections[0].rows[0].sources.title[0].approved").value(true))
-        .andExpect(jsonPath("$.sections[0].rows[1].cells.title").value("로그아웃한다(고침)"))
-        .andExpect(jsonPath("$.sections[0].rows[1].cells.version").value("2"));
+        .andExpect(jsonPath("$.sections[1].rows[0].sources.title[0].approved").value(true))
+        .andExpect(jsonPath("$.sections[1].rows[1].cells.title").value("로그아웃한다(고침)"))
+        .andExpect(jsonPath("$.sections[1].rows[1].cells.version").value("2"));
 
     // 요구가 모두 승인본이면 검토본 표지가 없다
     approve(second, 2);

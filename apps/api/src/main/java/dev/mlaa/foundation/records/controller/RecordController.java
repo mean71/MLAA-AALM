@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.records.controller;
 
+import dev.mlaa.foundation.records.dto.RecordDtos.AreaPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Comparison;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
@@ -163,6 +164,16 @@ class RecordController {
       @PathVariable("recordId") UUID recordId,
       @RequestParam(name = "version", required = false) @Nullable @Min(1) Integer version) {
     return records.get(current, recordId, version);
+  }
+
+  /** 기능 영역 목록(계약: get_projects_project_id_requirement_areas) */
+  @GetMapping("/api/v1/projects/{projectId}/requirement-areas")
+  AreaPage areas(
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("projectId") UUID projectId,
+      @RequestParam(name = "include_discarded", defaultValue = "false") boolean includeDiscarded,
+      @RequestParam(name = "use", required = false) @Nullable String use) {
+    return records.areas(current, projectId, includeDiscarded, use);
   }
 
   /** 두 판 비교(계약: get_records_record_id_versions_compare) */

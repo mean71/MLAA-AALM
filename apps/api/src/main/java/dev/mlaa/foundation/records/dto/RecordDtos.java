@@ -210,4 +210,41 @@ public final class RecordDtos {
       @Nullable String field,
       @Nullable String array,
       @JsonProperty("line_id") @Nullable Integer lineId) {}
+
+  /**
+   * 기능 영역 목록의 한 줄(평면 — 계층 없음).
+   *
+   * @param id 영역(요구사항 문서)
+   * @param no 기록 번호
+   * @param title 이름
+   * @param version 지금 버전
+   * @param state 초안 · 승인 · 폐기(계산)
+   * @param approvedVersion 승인본 버전(없으면 빔)
+   * @param fieldValues 칸 값
+   * @param displayStatus 보이는 상태(저장 상태 + 그 판의 승인 사실)
+   * @param common 프로젝트의 공통 기능 영역인가
+   * @param requirementCount 이 영역에 직접 속한 요구 수
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record AreaItem(
+      UUID id,
+      String no,
+      @Nullable String title,
+      int version,
+      String state,
+      @JsonProperty("approved_version") @Nullable Integer approvedVersion,
+      @JsonProperty("field_values") Map<String, Object> fieldValues,
+      @JsonProperty("display_status") String displayStatus,
+      @JsonProperty("is_common") boolean common,
+      @JsonProperty("requirement_count") @Nullable Integer requirementCount) {}
+
+  /**
+   * 기능 영역 목록.
+   *
+   * @param items 줄
+   * @param total 전체 수
+   * @param page 쪽
+   * @param size 쪽 크기
+   */
+  public record AreaPage(List<AreaItem> items, int total, int page, int size) {}
 }

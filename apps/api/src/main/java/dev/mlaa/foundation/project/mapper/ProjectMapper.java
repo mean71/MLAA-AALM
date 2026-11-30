@@ -55,4 +55,7 @@ public interface ProjectMapper {
       @Param("accountId") UUID accountId, @Param("conditions") ListConditions conditions);
 
   List<ProjectMemberRow> members(@Param("projectId") UUID projectId);
+
+  /** 공통 기능 영역을 고정한다 — 바뀐 줄 수 */
+  int setCommonArea(@Param("projectId") UUID projectId, @Param("areaId") UUID areaId);
 }

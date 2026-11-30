@@ -26,8 +26,10 @@ public final class ProjectDtos {
    *
    * @param id ID
    * @param version 버전
+   * @param commonAreaId 함께 만든 공통 기능 영역
    */
-  public record Created(UUID id, int version) {}
+  public record Created(
+      UUID id, int version, @JsonProperty("common_area_id") @Nullable UUID commonAreaId) {}
 
   /**
    * 프로젝트 목록의 한 줄.
@@ -35,9 +37,14 @@ public final class ProjectDtos {
    * @param id 프로젝트
    * @param name 이름
    * @param type 유형
+   * @param commonAreaId 공통 기능 영역(옛 프로젝트는 빔)
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
-  public record ProjectItem(UUID id, String name, @Nullable String type) {}
+  public record ProjectItem(
+      UUID id,
+      String name,
+      @Nullable String type,
+      @JsonProperty("common_area_id") @Nullable UUID commonAreaId) {}
 
   /**
    * 프로젝트 목록.

@@ -24,7 +24,7 @@ import {
   type RequirementRow,
 } from '../model/requirements';
 import { saveRequirementVersion } from '../api/requirements';
-import { readAreaValues } from '../model/areas';
+import { readAreaValues, type AreaItem } from '../model/areas';
 
 import { AreaEditor } from './area-editor';
 import { RequirementEditor } from './requirement-editor';
@@ -152,7 +152,7 @@ function InlineRequirementField({
   row: RequirementRow;
   field: 'title' | 'req.class' | 'req.group' | 'req.status';
   label: string;
-  areas: RecordView[];
+  areas: AreaItem[];
   onSaved: () => void;
   onClose: () => void;
 }) {
@@ -319,7 +319,7 @@ export function RequirementsPage({
   const [selectedArea, setSelectedArea] = useState('');
   const [areaSaved, setAreaSaved] = useState(false);
   const [editingRecord, setEditingRecord] = useState<RequirementRow | null>(null);
-  const [editingArea, setEditingArea] = useState<RecordView | null>(null);
+  const [editingArea, setEditingArea] = useState<AreaItem | null>(null);
   const blocked = canWrite === false;
   const update = (key: string, value: string, resetPage = true) => {
     const next = new URLSearchParams(search);
@@ -521,7 +521,7 @@ export function RequirementsPage({
       />
     );
   }
-  const areaNode = (area: RecordView, ancestors: string[] = []): React.ReactNode => {
+  const areaNode = (area: AreaItem, ancestors: string[] = []): React.ReactNode => {
     if (ancestors.includes(area.id)) return null;
     const children = areas.data?.filter((a) => readAreaValues(a)['rg.parent'] === area.id) ?? [];
     const closed = collapsed.includes(area.id);
@@ -559,6 +559,10 @@ export function RequirementsPage({
             {area.title ?? area.no}
             {readAreaValues(area)['rg.abbr'] ? ` (${readAreaValues(area)['rg.abbr']})` : ''}
           </button>
+          {area.is_common ? <span className="text-md text-text-muted">공통</span> : null}
+          {area.display_status && area.display_status !== '후보' ? (
+            <span className="text-md text-text-muted">{area.display_status}</span>
+          ) : null}
           <Button
             disabled
             aria-describedby="requirements-filter-unavailable"
@@ -916,6 +920,8 @@ export function RequirementsPage({
                           version: editingRecord.version,
                           title: editingRecord.title ?? '',
                           fieldValues: readFieldValues(fieldValuesOf(editingRecord)),
+                          gitLink: (editingRecord as { git_link?: string }).git_link,
+                          description: (editingRecord as { description?: string }).description,
                         }
                       : null
                   }

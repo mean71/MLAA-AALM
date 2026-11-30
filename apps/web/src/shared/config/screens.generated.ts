@@ -61,7 +61,7 @@ export const SCREEN_DATA = {
     actions: [],
   },
   'PG-REQ-01': {
-    queries: ['Q-0023-08'],
+    queries: ['Q-0023-08', 'Q-0023-10'],
     ownerQueries: ['Q-0023-08'],
     actions: ['P-REQ'],
   },

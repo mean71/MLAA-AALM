@@ -24,7 +24,16 @@ export interface RequirementDraft {
   order?: number;
   gitLink?: string;
   warnAck?: boolean;
+  /** 설명 — 기록의 공통 칸(값 묶음 밖) */
+  description?: string;
+  /** 적용 분야 — 여럿 */
+  fields?: ApplicableField[];
+  /** 아키텍처 대상(드라이버) 지정 */
+  driver?: boolean;
 }
+
+export type ApplicableField = NonNullable<FieldValuesReq['rqa.area']>[number];
+export const APPLICABLE_FIELDS: readonly ApplicableField[] = ['데이터', '보안', '성능'];
 
 /** 서버가 준 값 묶음을 요구 종류의 모양으로 읽는다 — 모르는 값이면 기본값 */
 export function readFieldValues(values: unknown): Partial<FieldValuesReq> {
@@ -49,6 +58,9 @@ export function toFieldValues(
     'req.order': draft.order ?? before['req.order'] ?? 1,
     'req.solution': solution || undefined,
     'req.memo': memo || undefined,
+    // 고치기에서 값 묶음을 보내면 드라이버 지정은 늘 함께 실어야 한다 — 앞 버전에 값이 없으면 끔으로 싣는다
+    'req.driver': draft.driver ?? before['req.driver'] ?? false,
+    'rqa.area': draft.fields ?? before['rqa.area'] ?? [],
   };
 }
 

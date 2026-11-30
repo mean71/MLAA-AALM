@@ -2,13 +2,12 @@ import { useAreas } from '../api/areas';
 
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import type { RecordView } from '../../../shared/api/generated/types.gen';
 import { applyFormErrors } from '../../../shared/api/form-errors';
 import { HttpError } from '../../../shared/api/http-error';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
-import { SelectField, TextField } from '../../../shared/ui/base/field';
-import { areaAncestors, readAreaValues, type AreaDraft } from '../model/areas';
+import { TextField } from '../../../shared/ui/base/field';
+import { AREA_STATUSES, readAreaValues, type AreaDraft, type AreaItem } from '../model/areas';
 import { createArea, saveArea } from '../api/areas';
 
 export function AreaEditor({
@@ -18,7 +17,7 @@ export function AreaEditor({
   onSaved,
 }: {
   projectId: string;
-  editing?: RecordView | null;
+  editing?: AreaItem | null;
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
@@ -28,8 +27,8 @@ export function AreaEditor({
     defaultValues: {
       name: editing?.title ?? '',
       abbr: before['rg.abbr'] ?? '',
-      parent: before['rg.parent'] ?? '',
       order: before['rg.order'],
+      status: before['rg.status'] ?? '후보',
     },
   });
   const {
@@ -38,8 +37,9 @@ export function AreaEditor({
     formState: { errors, isDirty },
     watch,
   } = form;
-  const parent = watch('parent') ?? '';
-  const depth = areaAncestors(areas.data ?? [], parent).length + 1;
+  const common = editing?.is_common === true;
+  const parent = before['rg.parent'];
+  const status = watch('status');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const requestKey = useRef<string | null>(null);
@@ -48,13 +48,12 @@ export function AreaEditor({
     setFailure(null);
     requestKey.current ??= crypto.randomUUID();
     try {
-      const siblings = (areas.data ?? []).filter(
-        (area) =>
-          area.id !== editing?.id &&
-          (readAreaValues(area)['rg.parent'] ?? '') === (draft.parent ?? ''),
-      );
-      if (siblings.some((area) => area.title === draft.name.trim())) {
-        form.setError('name', { message: '같은 위 마디 안에서 쓰지 않은 이름을 적어 주세요' });
+      if (
+        (areas.data ?? []).some(
+          (area) => area.id !== editing?.id && area.title === draft.name.trim(),
+        )
+      ) {
+        form.setError('name', { message: '이 프로젝트에서 쓰지 않은 이름을 적어 주세요' });
         return;
       }
       if (
@@ -71,13 +70,13 @@ export function AreaEditor({
       if (editing) {
         await saveArea(editing, draft, requestKey.current);
         onSaved(editing.id);
-      } else onSaved(await createArea(projectId, draft.name, draft));
+      } else onSaved(await createArea(projectId, draft, requestKey.current));
     } catch (error) {
       applyFormErrors(error, form.setError, {
         '/title': 'name',
         '/field_values/rg.abbr': 'abbr',
-        '/field_values/rg.parent': 'parent',
         '/field_values/rg.order': 'order',
+        '/field_values/rg.status': 'status',
       });
       if (error instanceof HttpError && error.status !== 0) requestKey.current = null;
       setFailure(
@@ -108,12 +107,21 @@ export function AreaEditor({
           {editing ? '기능 영역 편집' : t('area.new')}
         </h2>
         <p className="text-md text-text-muted">
-          ① 범위에 따로 넣고 뺄 수 있는 기능 묶음입니다 ② 두 마디에 걸치면 요구를 나누거나 공통에
-          둡니다 ③ 마디는 요구가 아닙니다 — 승인 · 검수의 대상이 아닙니다
+          ① 범위에 따로 넣고 뺄 수 있는 기능 묶음입니다 ② 요구가 두 영역에 걸치면 요구를 나누거나
+          공통에 둡니다 ③ 기능 영역은 문서 상태(후보 · 승인 · 보류 · 폐기)를 가진 요구사항
+          문서입니다
         </p>
         <p className="font-mono text-md text-text-subtle">
           {editing?.no ?? t('req.edit.no.pending')}
+          {common ? <span className="ml-2 font-sans text-text-muted">공통 영역</span> : null}
         </p>
+        {editing?.requirement_count !== undefined ? (
+          <p className="text-md text-text-muted">
+            {editing.requirement_count
+              ? `이 영역의 요구 ${editing.requirement_count}개`
+              : '요구가 없습니다'}
+          </p>
+        ) : null}
         {failure ? (
           <p role="alert" className="text-tone-danger-fg">
             {failure}
@@ -122,7 +130,9 @@ export function AreaEditor({
         <TextField
           label="이름"
           autoComplete="off"
-          autoFocus
+          autoFocus={!common}
+          readOnly={common}
+          hint={common ? '공통 영역의 이름은 바꿀 수 없습니다' : undefined}
           error={errors.name?.message}
           {...register('name', {
             validate: (value) => !!value.trim() || t('req.field.name.required'),
@@ -140,33 +150,15 @@ export function AreaEditor({
               '영문 두세 글자로, 쓰지 않은 약칭을 적어 주세요',
           })}
         />
-        <SelectField
-          label="상위 영역"
-          optional
-          error={errors.parent?.message}
-          {...register('parent', {
-            validate: (value) =>
-              !editing ||
-              !areaAncestors(areas.data ?? [], value ?? '').includes(editing.id) ||
-              '이 마디나 그 아래 마디는 상위 영역으로 고를 수 없습니다',
-          })}
-        >
-          <option value="">없음</option>
-          {areas.data
-            ?.filter(
-              (area) => !editing || !areaAncestors(areas.data ?? [], area.id).includes(editing.id),
-            )
-            .map((area) => (
-              <option key={area.id} value={area.id}>
-                {area.title ?? area.no}
-              </option>
-            ))}
-        </SelectField>
-        {depth >= 4 ? (
-          <p role="status" className="text-md text-tone-warning-fg">
-            단이 깊습니다 — 묶음을 다시 보기를 권합니다
-          </p>
-        ) : null}
+        <div className="flex flex-col gap-1">
+          <span className="text-lg text-text-default">상위 영역</span>
+          <span className="text-md text-text-muted">
+            {parent
+              ? (areas.data?.find((area) => area.id === parent)?.title ?? parent) +
+                ' — 기능 영역은 평면으로 둡니다. 있던 값은 그대로 남깁니다'
+              : '범위 밖 — 기능 영역은 평면으로 둡니다'}
+          </span>
+        </div>
         {areas.isError ? (
           <p role="alert" className="text-tone-danger-fg">
             {t('area.loadFailed')}{' '}
@@ -187,6 +179,34 @@ export function AreaEditor({
               '1 이상의 수를 적어 주세요',
           })}
         />
+        <fieldset className="flex flex-col gap-1" aria-describedby="area-status-hint">
+          <legend className="text-lg text-text-default">상태</legend>
+          <div className="flex flex-wrap gap-4">
+            {AREA_STATUSES.map((value) => (
+              <label key={value} className="flex items-center gap-2 text-lg text-text-default">
+                <input
+                  type="radio"
+                  value={value}
+                  className="size-4"
+                  disabled={common && value === '폐기'}
+                  {...register('status')}
+                />
+                {value}
+              </label>
+            ))}
+          </div>
+          <span id="area-status-hint" className="text-md text-text-muted">
+            {common ? '공통 영역은 폐기할 수 없습니다. ' : ''}
+            {editing?.display_status === '승인' && status === editing.field_values?.['rg.status']
+              ? '지금 버전은 승인되었습니다 — 승인은 사람 승인으로만 정해집니다'
+              : '승인은 사람 승인으로만 정해집니다'}
+          </span>
+          {errors.status?.message ? (
+            <span role="alert" className="text-md text-tone-danger-fg">
+              {errors.status.message}
+            </span>
+          ) : null}
+        </fieldset>
         <div className="flex justify-end gap-2">
           <Button
             disabled={busy}

@@ -476,6 +476,7 @@ export function RequirementDetailPage({
                   title: data.title ?? '',
                   fieldValues: values,
                   gitLink: data.git_link,
+                  description: data.description,
                 }}
                 onClose={() => setEditing(false)}
                 onSaved={(savedId) => {

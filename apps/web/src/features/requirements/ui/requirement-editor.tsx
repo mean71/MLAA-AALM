@@ -13,7 +13,7 @@ import { Button } from '../../../shared/ui/base/button';
 import { Checkbox, SelectField, TextareaField, TextField } from '../../../shared/ui/base/field';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { diffFields, proposeChange } from '../../change';
-import { toFieldValues, type RequirementDraft } from '../model/requirements';
+import { APPLICABLE_FIELDS, toFieldValues, type RequirementDraft } from '../model/requirements';
 import { createRequirement, saveRequirementVersion } from '../api/requirements';
 
 export interface EditingRequirement {
@@ -23,6 +23,7 @@ export interface EditingRequirement {
   title: string;
   fieldValues: Partial<FieldValuesReq>;
   gitLink?: string;
+  description?: string;
 }
 
 /** 저장 전 비교와 충돌 때도 적은 값을 남기는 요구 편집 패널. */
@@ -42,7 +43,16 @@ export function RequirementEditor({
   onSaved: (recordId: string) => void;
 }) {
   const areas = useAreas(projectId);
+  // 새로 고를 수 있는 영역은 후보 · 승인 상태만 — 이미 든 영역은 그대로 둔다
+  const selectable = useAreas(projectId, true, 'select');
   const before = editing?.fieldValues ?? {};
+  const commonAreaId = areas.data?.find((area) => area.is_common)?.id ?? '';
+  const areaChoices = (selectable.data ?? []).concat(
+    areas.data?.filter(
+      (area) =>
+        area.id === before['req.group'] && !selectable.data?.some((item) => item.id === area.id),
+    ) ?? [],
+  );
   const form = useForm<RequirementDraft & { reason: string }>({
     mode: 'onBlur',
     defaultValues: {
@@ -54,6 +64,9 @@ export function RequirementEditor({
       memo: before['req.memo'] ?? '',
       order: before['req.order'],
       gitLink: editing?.gitLink ?? '',
+      description: editing?.description ?? '',
+      fields: before['rqa.area'] ?? [],
+      driver: before['req.driver'] ?? false,
       warnAck: false,
       reason: '',
     },
@@ -62,16 +75,17 @@ export function RequirementEditor({
   const { errors, isDirty } = formState;
   const draft = watch();
   // 선택지가 늦게 도착해도 목차에서 넘긴 초기 선택을 잃지 않는다. 사용자가 바꾼 칸은 건드리지 않는다.
+  // 목차에서 보던 영역이 없으면 공통 영역이 기본이다.
   useEffect(() => {
-    if (
-      !editing &&
-      initialAreaId &&
-      areas.data?.some((area) => area.id === initialAreaId) &&
-      !form.getFieldState('areaId').isDirty
-    ) {
-      form.setValue('areaId', initialAreaId);
-    }
-  }, [areas.data, editing, form, initialAreaId]);
+    if (editing || form.getFieldState('areaId').isDirty || !selectable.data) return;
+    const pick = selectable.data.some((area) => area.id === initialAreaId)
+      ? initialAreaId
+      : selectable.data.some((area) => area.id === commonAreaId)
+        ? commonAreaId
+        : '';
+    // 선택지가 그려진 뒤에 다시 놓아야 칸에 보인다(같은 값이어도)
+    if (pick) form.setValue('areaId', pick);
+  }, [selectable.data, editing, form, initialAreaId, commonAreaId]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
@@ -109,8 +123,11 @@ export function RequirementEditor({
           toFieldValues(value, before),
           requestKey.current,
           {
-            ...(value.gitLink !== (editing.gitLink ?? '')
-              ? { git_link: value.gitLink?.trim() ?? '' }
+            ...(value.gitLink?.trim() !== (editing.gitLink ?? '')
+              ? { git_link: value.gitLink?.trim() || null }
+              : {}),
+            ...(value.description?.trim() !== (editing.description ?? '')
+              ? { description: value.description?.trim() || null }
               : {}),
             ...(value.warnAck ? { warn_ack: true } : {}),
           },
@@ -124,6 +141,9 @@ export function RequirementEditor({
       applyFormErrors(error, form.setError, {
         '/title': 'title',
         '/git_link': 'gitLink',
+        '/description': 'description',
+        '/field_values/rqa.area': 'fields',
+        '/field_values/req.driver': 'driver',
         '/field_values/req.class': 'kind',
         '/field_values/req.group': 'areaId',
         '/field_values/req.status': 'status',
@@ -164,6 +184,19 @@ export function RequirementEditor({
           after: String(draft.order ?? ''),
         },
         { label: '상태', before: before['req.status'] ?? '', after: draft.status },
+        {
+          label: '적용 분야',
+          before: (before['rqa.area'] ?? []).join(' · '),
+          after: (draft.fields ?? []).join(' · '),
+        },
+        {
+          label: '아키텍처 대상',
+          before: before['req.driver'] === undefined ? '' : before['req.driver'] ? '예' : '아니오',
+          after: draft.driver ? '예' : '아니오',
+        },
+        ...(propose
+          ? []
+          : [{ label: '설명', before: editing.description ?? '', after: draft.description ?? '' }]),
       ].filter((row) => row.before !== row.after)
     : [];
   return (
@@ -227,17 +260,53 @@ export function RequirementEditor({
           {...register('areaId', { validate: (value) => !!value || t('req.field.area.required') })}
         >
           <option value="">{t('req.field.area.pick')}</option>
-          {areas.data?.map((area) => (
+          {areaChoices.map((area) => (
             <option key={area.id} value={area.id}>
-              {area.title ?? area.no}
+              {(area.title ?? area.no) +
+                (area.is_common && area.title !== '공통' ? ' (공통 영역)' : '')}
             </option>
           ))}
         </SelectField>
-        {areas.isError ? (
+        {areas.isError || selectable.isError ? (
           <p role="alert" className="text-tone-danger-fg">
             {t('area.loadFailed')}{' '}
-            <Button onClick={() => void areas.refetch()}>{t('common.retry')}</Button>
+            <Button
+              onClick={() => {
+                void areas.refetch();
+                void selectable.refetch();
+              }}
+            >
+              {t('common.retry')}
+            </Button>
           </p>
+        ) : null}
+        <fieldset className="flex flex-col gap-1">
+          <legend className="text-lg text-text-default">
+            적용 분야 <span className="text-md text-text-muted">선택</span>
+          </legend>
+          <div className="flex flex-wrap gap-4">
+            {APPLICABLE_FIELDS.map((value) => (
+              <Checkbox key={value} label={value} value={value} {...register('fields')} />
+            ))}
+          </div>
+        </fieldset>
+        <Checkbox
+          label="아키텍처 대상"
+          hint="아키텍처 설계가 직접 다루는 요구이면 켭니다"
+          error={errors.driver?.message}
+          {...register('driver')}
+        />
+        {!propose ? (
+          <TextareaField
+            label="설명"
+            optional
+            rows={4}
+            maxLength={20000}
+            error={errors.description?.message}
+            {...register('description', {
+              maxLength: { value: 20000, message: '설명은 20000자 이내로 적어 주세요' },
+            })}
+          />
         ) : null}
         <TextareaField
           label={t('req.field.solution')}
@@ -280,8 +349,7 @@ export function RequirementEditor({
           <>
             <TextField
               label="바깥 링크"
-              disabled
-              hint="바깥 링크는 아직 저장할 수 없습니다"
+              hint="커밋 · PR · 이슈 주소 하나"
               optional
               type="url"
               maxLength={2048}
@@ -301,8 +369,7 @@ export function RequirementEditor({
               })}
             />
             <Checkbox
-              disabled
-              hint="경고 확인은 아직 사용할 수 없습니다"
+              hint="설명에 파일 경로나 코드 조각이 있다는 경고를 본 뒤에만 켭니다"
               label="경로나 코드 조각이 들어 있어도 저장"
               {...register('warnAck')}
             />

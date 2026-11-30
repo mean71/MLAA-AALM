@@ -27,6 +27,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
+import dev.mlaa.foundation.records.spi.AssignmentReader;
 import dev.mlaa.foundation.records.spi.FieldReferences;
 import dev.mlaa.foundation.records.spi.RequestLedger;
 import dev.mlaa.foundation.records.spi.VersionFollowers;
@@ -73,7 +74,8 @@ class RecordServiceTests {
           new WriteTemplateService(permissions, audit, scope, ledger, manager),
           scope,
           Clock.systemUTC(),
-          audit);
+          audit,
+          mock(AssignmentReader.class));
 
   @BeforeEach
   void 준비() {

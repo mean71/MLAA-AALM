@@ -224,6 +224,7 @@ public final class RecordDtos {
    * @param displayStatus 보이는 상태(저장 상태 + 그 판의 승인 사실)
    * @param common 프로젝트의 공통 기능 영역인가
    * @param requirementCount 이 영역에 직접 속한 요구 수
+   * @param directAssignee 영역의 직접 담당 구성원(없으면 빔)
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record AreaItem(
@@ -236,7 +237,8 @@ public final class RecordDtos {
       @JsonProperty("field_values") Map<String, Object> fieldValues,
       @JsonProperty("display_status") String displayStatus,
       @JsonProperty("is_common") boolean common,
-      @JsonProperty("requirement_count") @Nullable Integer requirementCount) {}
+      @JsonProperty("requirement_count") @Nullable Integer requirementCount,
+      @JsonProperty("direct_assignee") @Nullable UUID directAssignee) {}
 
   /**
    * 기능 영역 목록.

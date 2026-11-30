@@ -23,6 +23,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionItem;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
+import dev.mlaa.foundation.records.spi.AssignmentReader;
 import dev.mlaa.foundation.records.spi.FieldReferences;
 import dev.mlaa.foundation.records.spi.VersionFollowers;
 import dev.mlaa.global.common.CurrentAccount;
@@ -98,6 +99,7 @@ public class RecordService implements RecordAccess {
   private final DbScope scope;
   private final Clock clock;
   private final AuditLog audit;
+  private final AssignmentReader assignments;
   private final JsonMapper json = JsonMapper.builder().build();
 
   RecordService(
@@ -109,7 +111,8 @@ public class RecordService implements RecordAccess {
       WriteTemplate writes,
       DbScope scope,
       Clock clock,
-      AuditLog audit) {
+      AuditLog audit,
+      AssignmentReader assignments) {
     this.mapper = mapper;
     this.kinds = kinds;
     this.references = references;
@@ -119,6 +122,7 @@ public class RecordService implements RecordAccess {
     this.scope = scope;
     this.clock = clock;
     this.audit = audit;
+    this.assignments = assignments;
   }
 
   // ---------------------------------------------------------------- 쓰기
@@ -644,8 +648,11 @@ public class RecordService implements RecordAccess {
       int cut = line.lastIndexOf(':');
       counts.put(line.substring(0, cut), Integer.valueOf(line.substring(cut + 1)));
     }
+    List<RecordRow> rows = mapper.areas(projectId);
+    Map<UUID, AssignmentReader.Current> assigned =
+        assignments.current(rows.stream().map(RecordRow::id).toList());
     List<AreaItem> items = new ArrayList<>();
-    for (RecordRow row : mapper.areas(projectId)) {
+    for (RecordRow row : rows) {
       RecordView view = view(row, false);
       Object status = view.fieldValues().get(AREA_STATUS);
       boolean approvedHere =
@@ -669,7 +676,8 @@ public class RecordService implements RecordAccess {
               view.fieldValues(),
               display,
               row.id().equals(common),
-              counts.getOrDefault(row.id().toString(), 0)));
+              counts.getOrDefault(row.id().toString(), 0),
+              assigned.containsKey(row.id()) ? assigned.get(row.id()).memberId() : null));
     }
     return new AreaPage(items, items.size(), 1, Math.max(items.size(), 1));
   }

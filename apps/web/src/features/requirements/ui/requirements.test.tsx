@@ -175,6 +175,36 @@ const adapter: AxiosAdapter = (config) => {
     return ok(201, { id: area.id, version: 1 });
   }
   if (call === 'GET /api/v1/audit-logs') return ok(200, { items: [], total: 0, page: 1, size: 50 });
+  if (call === 'GET /api/v1/projects/p1/change-requests')
+    return ok(200, { items: [], total: 0, page: 1, size: 25 });
+  if (call === 'GET /api/v1/projects/p1/recheck-targets') {
+    const rows =
+      query.get('target_id') === 'r1' && !query.get('close')
+        ? [
+            {
+              kind: '요구',
+              cause_rec_id: 'r2',
+              cause_ver: 3,
+              target_id: 'r1',
+              target_ver: 1,
+              via_kind: '상위',
+            },
+          ]
+        : [];
+    return new Promise((resolve) =>
+      setTimeout(
+        () =>
+          resolve({
+            status: 200,
+            statusText: '',
+            data: { items: rows, total: rows.length, page: 1, size: 100 },
+            headers: {},
+            config,
+          }),
+        query.get('cause_rec_id') ? 60 : 10,
+      ),
+    );
+  }
   if (call === 'POST /api/v1/projects/p1/records') {
     const created: Stored = {
       id: `r${store.length + 1}`,
@@ -1182,4 +1212,26 @@ test('상세를 열면 상위 · 하위 요구와 추적 링크는 읽지 않고
   expect(seen.some((item) => item.call.endsWith('/approval-requests'))).toBe(false);
   // 하위 요구 만들기 단추는 상위 · 하위 요구 탭에만 있다 — 본문 탭의 「요구 만들기」와 겹치지 않는다
   expect(screen.queryByRole('button', { name: '하위 요구 만들기' })).toBeNull();
+});
+
+test('요구 상세 › 이력 › 재확인 — 머리가 이미 읽은 열린 재확인이 있어도 줄을 그리고 닫힌 것을 묻는다', async () => {
+  store.push({
+    id: 'r2',
+    no: 'REQ-0002',
+    title: '상위',
+    version: 3,
+    shown: '승인',
+    field_values: { 'req.class': '기능', 'req.status': '후보', 'req.group': AREA },
+  });
+  renderApp('/projects/p1/requirements/r1');
+  expect(await screen.findByText('열린 재확인 1')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '추적 링크' }));
+  await screen.findByText('이어진 기록이 없습니다');
+  fireEvent.click(screen.getByRole('tab', { name: '이력' }));
+  fireEvent.click(await screen.findByRole('tab', { name: /^재확인/ }));
+  const table = await screen.findByRole('table', { name: '이 기록의 재확인 대상' });
+  expect(
+    await within(table).findByRole('link', { name: 'REQ-0002 상위' }, { timeout: 3000 }),
+  ).toBeInTheDocument();
+  await waitFor(() => expect(seen.some((item) => item.query.has('close'))).toBe(true));
 });

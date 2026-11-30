@@ -283,9 +283,9 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(writer.getByText('버전 3', { exact: true })).toBeVisible();
       await writer.getByRole('tab', { name: '이력', exact: true }).click();
       await writer.getByRole('tab', { name: /^버전/ }).click();
-      await expect(writer.getByRole('table', { name: '버전 이력' }).getByRole('row')).toHaveCount(
-        4,
-      );
+      const versionTable = writer.getByRole('table', { name: '버전 이력' });
+      await expect(versionTable.getByRole('status', { name: '불러오는 중…' })).toHaveCount(0);
+      await expect(versionTable.getByRole('row')).toHaveCount(4);
       await shot(writer, '반영-뒤-버전-이력');
     });
 
@@ -358,6 +358,8 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await writer.getByRole('tab', { name: '이력', exact: true }).click();
       await writer.getByRole('tab', { name: /^재확인/ }).click();
       const rechecks = writer.getByRole('table', { name: '이 기록의 재확인 대상' });
+      // 줄 수를 세기 전에 읽는 중 줄이 사라졌는지 본다 — 읽는 중 한 줄이 머리 줄과 합쳐 수가 맞아 보이지 않게
+      await expect(rechecks.getByRole('status', { name: '불러오는 중…' })).toHaveCount(0);
       await expect(rechecks.getByRole('row')).toHaveCount(body.items.length + 1);
       await expect(rechecks.getByText(/REQ-\d{4}/).first()).toBeVisible();
       await expect(rechecks.getByText('열림', { exact: true }).first()).toBeVisible();

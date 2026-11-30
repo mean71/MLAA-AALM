@@ -8,6 +8,7 @@ import { createQueryClient } from '../../../shared/api/query-client';
 import { ApprovalsPanel } from './approvals-panel';
 import { AuditPage } from './audit-page';
 import { RecordHistoryPanel } from './record-history-panel';
+import { useRechecks } from '../../change';
 
 const original = client.defaults.adapter;
 let seen: URL[] = [];
@@ -19,7 +20,8 @@ let permissionStatus = 200;
 let approvalStatus = 200;
 /** 닫힌 재확인(해결 유형 조건) 조회를 붙잡는다 — 느린 닫힌 수 조회 흉내 */
 let holdClosed = false;
-const adapter: AxiosAdapter = (config) => {
+let slowCause = false;
+const adapter: AxiosAdapter = async (config) => {
   const url = new URL(config.url ?? '', 'http://localhost');
   seen.push(url);
   const versions = url.pathname.endsWith('/versions');
@@ -94,6 +96,9 @@ const adapter: AxiosAdapter = (config) => {
   }
   if (url.pathname === '/api/v1/projects/p1/recheck-targets') {
     if (holdClosed && url.searchParams.has('close')) return new Promise(() => {});
+    // 원인 쪽 열린 것은 늦게 온다 — 진짜 서버에서 머리의 열린 것보다 뒤에 끝나는 차례
+    if (slowCause && url.searchParams.has('cause_rec_id') && !url.searchParams.has('close'))
+      await new Promise((resolve) => setTimeout(resolve, 80));
     // 해결 유형을 고르지 않으면 열린 것만 — r1이 영향받은 열린 것 하나, r1이 원인인 닫힌 것 하나
     const rows = [
       {
@@ -185,6 +190,7 @@ beforeEach(() => {
   permissionStatus = 200;
   approvalStatus = 200;
   holdClosed = false;
+  slowCause = false;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -397,4 +403,25 @@ test('닫힌 재확인은 열린 것을 읽은 뒤 동시에 둘까지만 묻는
   expect(callsOf('/recheck-targets').filter((url) => url.searchParams.has('close'))).toHaveLength(
     2,
   );
+});
+
+function HeaderCount() {
+  const head = useRechecks('p1', [{ target_id: 'r1' }]);
+  return <p>머리 열린 재확인 {head.open ?? '…'}</p>;
+}
+test('머리가 열린 재확인을 이미 읽은 뒤 재확인 종류를 열어도 줄을 그리고 닫힌 것을 묻는다', async () => {
+  slowCause = true;
+  show(
+    <>
+      <HeaderCount />
+      <RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" />
+    </>,
+  );
+  expect(await screen.findByText('머리 열린 재확인 1')).toBeInTheDocument();
+  await screen.findByRole('table', { name: '열린 재확인 대상' });
+  fireEvent.click(screen.getByRole('tab', { name: /^재확인/ }));
+  const table = await screen.findByRole('table', { name: '이 기록의 재확인 대상' });
+  expect(await within(table).findByRole('link', { name: 'REQ-9 기록 9' })).toBeInTheDocument();
+  await waitFor(() => expect(seen.some((url) => url.searchParams.has('close'))).toBe(true));
+  expect(await screen.findByText('열림 1 · 전체 2')).toBeInTheDocument();
 });

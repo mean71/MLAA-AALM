@@ -25,16 +25,6 @@
   ],
   "routes": [
     {
-      "id": "PG-PUB-01",
-      "path": "/about",
-      "file": "pages/foundation/public/pg-pub-01.route.tsx",
-      "layout": "public",
-      "access": "public",
-      "queries": ["Q-0010-01"],
-      "ownerQueries": [],
-      "actions": []
-    },
-    {
       "id": "PG-PUB-02",
       "path": "/terms",
       "file": "pages/foundation/public/pg-pub-02.route.tsx",
@@ -56,7 +46,7 @@
     },
     {
       "id": "PG-PUB-05",
-      "path": "/about/features",
+      "path": "/about",
       "file": "pages/foundation/public/pg-pub-05.route.tsx",
       "layout": "public",
       "access": "public",

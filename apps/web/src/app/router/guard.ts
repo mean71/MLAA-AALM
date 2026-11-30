@@ -48,14 +48,11 @@ export function loginPath(from: { pathname: string; search: string }): string {
 }
 
 /**
- * 로그인하지 않은 사람이 로그인이 필요한 화면에 왔을 때 갈 곳.
- * 첫 주소(`/`)로 오면 서비스 소개, 다른 주소는 로그인(돌아올 주소를 싣는다)
+ * 로그인하지 않은 사람이 첫 주소(`/`, 검색어 없음)로 왔는가 — 그러면 주소를 바꾸지 않고
+ * 대시보드 자리에 메인 페이지를 그린다. 다른 보호 주소는 로그인으로 보낸다(loginPath)
  */
-export function signedOutPath(from: { pathname: string; search: string }): string {
-  if (from.pathname === '/' && from.search === '') {
-    return '/about';
-  }
-  return loginPath(from);
+export function isLandingPath(from: { pathname: string; search: string }): boolean {
+  return from.pathname === '/' && from.search === '';
 }
 
 /**

@@ -6,9 +6,13 @@ import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import { DataTable } from '../../../../shared/ui/data-grid/data-table';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { useLegalDocument } from '../api/notice';
-import { dateText } from './about-page';
 
 type LegalPageKind = '이용약관' | '개인정보 처리방침';
+
+/** 시행일 — 날짜만 */
+function dateText(value: string): string {
+  return new Date(value).toLocaleDateString('ko-KR');
+}
 
 /** 보고 있는 판의 처지 — 시행 중 · 시행 예정 · 지난 버전 */
 export function versionState(

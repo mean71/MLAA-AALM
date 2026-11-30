@@ -27,6 +27,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
 
 /** 추적 링크 — 기록을 ID와 그때의 버전으로 잇고, 끊으면 지우지 않는다. 칸이 가리키는 것도 추적 링크다. */
 @SpringBootTest
@@ -86,18 +87,37 @@ class TraceLinkIntegrationTests {
         .asString();
   }
 
+  /** 잇기 — 상대의 본 버전은 지금 버전(없는 기록이면 1) */
   private ResultActions link(Cookie session, String from, String to, String kind) throws Exception {
     return mvc.perform(
         flows.write(
             "/api/v1/trace-links",
-            "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"kind\":\"%s\",\"reason\":\"함께 본다\"}"
-                .formatted(from, to, kind),
+            ("{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":%d,\"kind\":\"%s\","
+                    + "\"reason\":\"함께 본다\"}")
+                .formatted(from, to, latest(to), kind),
             session));
   }
 
+  /** 끊기 — 출발 기록의 본 버전은 지금 버전 */
   private ResultActions end(Cookie session, String id) throws Exception {
+    long base =
+        count(
+            "select coalesce((select max(v.ver) from mlaa.trace_link l join mlaa.record_version v"
+                + " on v.rec_id = l.from_id where l.id = '"
+                + id
+                + "'), 1)");
     return mvc.perform(
-        flows.write("/api/v1/trace-links", "{\"id\":\"%s\"}".formatted(id), session));
+        flows.write(
+            "/api/v1/trace-links/" + id + "/end",
+            "{\"base_version\":%d}".formatted(base),
+            session));
+  }
+
+  private long latest(String record) throws Exception {
+    return count(
+        "select coalesce((select max(ver) from mlaa.record_version where rec_id = '"
+            + record
+            + "'), 1)");
   }
 
   private long count(String sql) throws Exception {
@@ -120,9 +140,19 @@ class TraceLinkIntegrationTests {
         .andExpect(jsonPath("$.items[?(@.to_id == '" + second + "')].to_ver").value(1))
         .andExpect(jsonPath("$.items[?(@.to_id == '" + second + "')].stale").value(false))
         .andExpect(jsonPath("$.items[?(@.to_id == '" + second + "')].record_kind").value("요구"));
-    mvc.perform(get("/api/v1/records/" + second + "/trace-links").cookie(admin))
+    // 상대 쪽에서는 들어오는 링크로 보인다(표시 상대 = 출발 기록, 상대 판 = 출발 판)
+    mvc.perform(
+            get("/api/v1/records/" + second + "/trace-links")
+                .param("direction", "in")
+                .cookie(admin))
         .andExpect(responseSchema("/api/v1/records/{record_id}/trace-links"))
-        .andExpect(jsonPath("$.total").value(2));
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].from_id").value(first))
+        .andExpect(jsonPath("$.items[0].from_ver").value(1))
+        .andExpect(jsonPath("$.items[0].stale").value(false))
+        .andExpect(jsonPath("$.items[0].to_latest").value(1));
+    mvc.perform(get("/api/v1/records/" + second + "/trace-links").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1));
 
     // 같은 연결을 두 번 잇지 못한다
     link(admin, first, second, "관련").andExpect(status().isUnprocessableContent());
@@ -137,7 +167,10 @@ class TraceLinkIntegrationTests {
         .andExpect(jsonPath("$.items[?(@.to_id == '" + second + "')].stale").value(true));
 
     // 끊으면 지금 목록에서 빠지고, 끊은 것까지 청하면 다시 보인다. 끊은 때는 DB에 남는다
-    end(admin, id).andExpect(status().isCreated());
+    end(admin, id)
+        .andExpect(status().isOk())
+        .andExpect(responseSchema("post", "/api/v1/trace-links/{trace_link_id}/end", 200))
+        .andExpect(jsonPath("$.id").value(id));
     end(admin, id).andExpect(status().isUnprocessableContent());
     mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(admin))
         .andExpect(jsonPath("$.total").value(1));
@@ -178,7 +211,8 @@ class TraceLinkIntegrationTests {
         .andExpect(jsonPath("$.items[0].to_id").value(area))
         .andExpect(jsonPath("$.items[0].record_kind").value("요구사항 문서"));
     // 기능 영역 쪽에서는 그 영역을 쓰는 요구가 들어오는 연결로 보인다
-    mvc.perform(get("/api/v1/records/" + area + "/trace-links").cookie(admin))
+    mvc.perform(
+            get("/api/v1/records/" + area + "/trace-links").param("direction", "in").cookie(admin))
         .andExpect(jsonPath("$.total").value(2));
     end(admin, fieldLink).andExpect(status().isUnprocessableContent());
 
@@ -331,8 +365,59 @@ class TraceLinkIntegrationTests {
             .body(link(admin, first, second, "관련").andExpect(status().isCreated()))
             .path("id")
             .asString();
-    end(admin, id).andExpect(status().isCreated());
+    end(admin, id).andExpect(status().isOk());
     edit(second, 1, "끊은 뒤 고침");
     assertThat(count("select count(*) from mlaa.recheck_target")).isZero();
+  }
+
+  @Test
+  void 잇기_전용이고_상대_판을_대조하며_끊기는_출발_판을_대조한다() throws Exception {
+    JsonNode linked =
+        flows.body(
+            link(admin, first, second, "관련")
+                .andExpect(status().isCreated())
+                .andExpect(responseSchema("post", "/api/v1/trace-links", 201)));
+    assertThat(linked.path("from_id").asString()).isEqualTo(first);
+    assertThat(linked.path("from_ver").asInt()).isEqualTo(1);
+    assertThat(linked.path("to_ver").asInt()).isEqualTo(1);
+    String id = linked.path("id").asString();
+    // 옛 끊기 꼴(id만)은 422 — 끊기는 …/end
+    mvc.perform(flows.write("/api/v1/trace-links", "{\"id\":\"" + id + "\"}", admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/schema_violation"));
+    // 상대 판 없이 잇기 · 상대 판이 지금과 다르면 거부
+    mvc.perform(
+            flows.write(
+                "/api/v1/trace-links",
+                "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"kind\":\"근거\"}".formatted(first, second),
+                admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/to_ver"));
+    mvc.perform(
+            flows.write(
+                "/api/v1/trace-links",
+                "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":5,\"kind\":\"근거\"}"
+                    .formatted(first, second),
+                admin))
+        .andExpect(status().isConflict());
+    // 끊기의 본 버전이 출발 기록의 지금 버전과 다르면 409
+    mvc.perform(flows.write("/api/v1/trace-links/" + id + "/end", "{\"base_version\":3}", admin))
+        .andExpect(status().isConflict());
+    // 들어오는 링크: 출발 기록이 새 판이 되면 그 링크는 낡은 판 참조로 보인다
+    edit(first, 1, "첫 요구 새 판");
+    mvc.perform(
+            get("/api/v1/records/" + second + "/trace-links")
+                .param("direction", "in")
+                .cookie(admin))
+        .andExpect(jsonPath("$.items[0].stale").value(true))
+        .andExpect(jsonPath("$.items[0].to_latest").value(2));
+    mvc.perform(flows.write("/api/v1/trace-links/" + id + "/end", "{\"base_version\":2}", admin))
+        .andExpect(status().isOk());
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where target_id = '"
+                    + first
+                    + "' and decision = '허용' and action_id = 'P-REQ'"))
+        .isGreaterThanOrEqualTo(2);
   }
 }

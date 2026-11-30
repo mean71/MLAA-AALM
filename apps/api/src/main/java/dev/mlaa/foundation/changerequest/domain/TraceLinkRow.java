@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 추적 링크 한 줄과, 보는 기록에서 본 상대.
+ * 추적 링크 한 줄과, 보는 기록에서 본 표시 상대(나감이면 상대 끝, 들어옴이면 출발 끝).
  *
  * @param id 추적 링크
  * @param fromId 출발 기록
@@ -19,12 +19,13 @@ import org.jspecify.annotations.Nullable;
  * @param toClause 상대 조항
  * @param fromField 칸이 가리켜서 생긴 연결이면 그 칸
  * @param endedAt 끊은 때
- * @param toLatest 상대 기록의 지금 버전
- * @param toArchived 상대 기록이 보관 상태인가
- * @param otherId 보는 기록에서 본 상대(나가는 연결이면 상대, 들어오는 연결이면 출발)
- * @param otherKind 그 기록의 종류
- * @param otherNo 그 기록의 번호
- * @param otherTitle 그 기록의 지금 제목
+ * @param otherLatest 표시 상대의 지금 버전
+ * @param otherArchived 표시 상대가 보관 상태인가
+ * @param otherId 표시 상대
+ * @param otherProjectId 표시 상대의 프로젝트
+ * @param otherKind 표시 상대의 종류
+ * @param otherNo 표시 상대의 번호
+ * @param otherTitle 표시 상대의 지금 제목
  */
 public record TraceLinkRow(
     UUID id,
@@ -39,9 +40,10 @@ public record TraceLinkRow(
     @Nullable String toClause,
     @Nullable String fromField,
     @Nullable OffsetDateTime endedAt,
-    int toLatest,
-    boolean toArchived,
+    int otherLatest,
+    boolean otherArchived,
     UUID otherId,
+    UUID otherProjectId,
     String otherKind,
     String otherNo,
     @Nullable String otherTitle) {}

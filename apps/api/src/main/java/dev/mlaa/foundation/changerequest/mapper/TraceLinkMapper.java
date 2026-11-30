@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.changerequest.mapper;
 
 import dev.mlaa.foundation.changerequest.domain.TraceLinkRow;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -27,8 +28,8 @@ public interface TraceLinkMapper {
   boolean openExists(
       @Param("fromId") UUID fromId, @Param("toId") UUID toId, @Param("kind") String kind);
 
-  /** 끊는다 — 사람이 이은, 아직 끊지 않은 연결만. 바뀐 줄 수 */
-  int end(@Param("id") UUID id);
+  /** 끊는다 — 사람이 이은, 아직 끊지 않은 연결만. 끊은 시각(끊지 못했으면 null) */
+  @Nullable OffsetDateTime end(@Param("id") UUID id);
 
   /** 그 기록의 칸 참조 연결 가운데, 이번 버전이 가리키지 않는 것을 끊는다 */
   int endFieldReferences(@Param("fromId") UUID fromId, @Param("keep") List<String> keep);
@@ -45,7 +46,9 @@ public interface TraceLinkMapper {
 
   @Nullable TraceLinkRow find(@Param("id") UUID id);
 
-  /** 그 기록에서 나가는 연결과 들어오는 연결 */
+  /** 그 기록에서 나가는 연결(incoming 거짓) 또는 그 기록으로 들어오는 연결(참) */
   List<TraceLinkRow> ofRecord(
-      @Param("recordId") UUID recordId, @Param("withEnded") boolean withEnded);
+      @Param("recordId") UUID recordId,
+      @Param("incoming") boolean incoming,
+      @Param("withEnded") boolean withEnded);
 }

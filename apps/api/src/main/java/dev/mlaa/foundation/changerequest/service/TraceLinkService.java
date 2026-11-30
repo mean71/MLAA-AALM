@@ -1,13 +1,19 @@
 package dev.mlaa.foundation.changerequest.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.changerequest.domain.TraceLinkRow;
-import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Changed;
+import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.End;
+import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Ended;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Item;
+import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Linked;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Page;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Write;
 import dev.mlaa.foundation.changerequest.mapper.TraceLinkMapper;
 import dev.mlaa.foundation.records.api.RecordAccess;
+import dev.mlaa.foundation.records.api.WriteCommand;
+import dev.mlaa.foundation.records.api.WriteStep;
+import dev.mlaa.foundation.records.api.WriteTemplate;
 import dev.mlaa.foundation.records.spi.FieldReferences;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
@@ -15,12 +21,16 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
+import dev.mlaa.global.port.RequestLedgerPort;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>사람이 잇는 연결과, 칸이 다른 기록을 가리켜서 생기는 연결(칸 참조)이 한 표에 있다. 끊으면 지우지 않고 끊은 때를 적는다. 칸 참조 연결은 사람이 끊지 못하고, 그
  * 칸을 고친 새 버전이 들어올 때 기록 엔진이 맞춘다. 상대가 그 뒤에 새 버전이 됐으면 「낡은 버전 참조」로 보인다(계산).
+ *
+ * <p>사람의 잇기 · 끊기는 공통 쓰기 틀을 지난다 — 출발 기록 종류의 쓰기 행위로 판정하고, 허용 감사는 같은 트랜잭션, 거부 감사는 트랜잭션 밖(대상 = 출발 기록).
  */
 @Service
 public class TraceLinkService implements FieldReferences {
@@ -37,132 +49,254 @@ public class TraceLinkService implements FieldReferences {
   /** 지금 지은 종류만 받는다 — 나머지 종류는 저마다의 검사(이유 필수 · 판정 · 줄 고르기)와 함께 그 쪽을 지을 때 연다 */
   private static final Set<String> KINDS = Set.of("관련", "근거", "만족", "대체", "보완", "포함", "출처");
 
+  /** 사람이 이은 살아 있는 링크의 겹침을 막는 DB 유일 색인 */
+  private static final String MANUAL_UNIQUE = "ux_trace_link__manual";
+
   private final TraceLinkMapper mapper;
   private final RecordAccess records;
   private final AuthorizationPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
+  private final WriteTemplate writes;
 
   TraceLinkService(
       TraceLinkMapper mapper,
       @Lazy RecordAccess records,
       AuthorizationPort permissions,
       AuditLog audit,
-      DbScope scope) {
+      DbScope scope,
+      @Lazy WriteTemplate writes) {
     this.mapper = mapper;
     this.records = records;
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
+    this.writes = writes;
   }
+
+  // ---------------------------------------------------------------- 잇기
 
   @Transactional
-  public Changed write(CurrentAccount current, Write request) {
-    return AuditLog.attempt(
-        audit,
-        current,
-        attemptAction(current, request),
-        request.fromId() == null ? request.id() : request.fromId(),
-        () -> writeWork(current, request));
-  }
-
-  private Changed writeWork(CurrentAccount current, Write request) {
+  public Linked link(
+      CurrentAccount current, Write request, RequestLedgerPort.@Nullable Key requestKey) {
     scope.organization(current.organizationId());
+    if (request.id() != null) {
+      throw MlaaException.field(
+          ErrorCode.SCHEMA_VIOLATION,
+          "/id",
+          "이 연산은 잇기만 합니다 — 끊기는 /api/v1/trace-links/{trace_link_id}/end");
+    }
+    UUID fromId = request.fromId();
+    String kind = request.kind();
+    if (fromId == null || kind == null) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "출발 기록 · 링크 종류가 필요합니다");
+    }
+    if (request.toId() == null && request.toPubId() == null) {
+      throw MlaaException.field(
+          ErrorCode.SCHEMA_VIOLATION,
+          "/to_id",
+          "상대 기록이나 상대 확정본이 필요합니다 — 끊기는 /api/v1/trace-links/{trace_link_id}/end");
+    }
+    if (request.toId() != null && request.toVersion() == null) {
+      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/to_ver", "상대 기록의 본 버전이 필요합니다");
+    }
+    if (request.fromItem() != null && request.fromVersion() == null) {
+      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/from_ver", "출발 줄을 고르면 출발 버전이 필요합니다");
+    }
+    RecordAccess.Snapshot from = visible(current, fromId);
     if (!current.kind().equals("작업")) {
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "업무 기록의 추적 링크는 업무 계정으로 다룹니다");
     }
-    if (request.toId() == null) {
-      return end(current, request.id());
-    }
-    return link(current, request);
+    return writes.execute(
+        new WriteCommand(current, from.projectId(), from.writeAction(), fromId, requestKey),
+        new WriteStep<Linked>() {
+          private RecordAccess.Snapshot source = from;
+          private RecordAccess.@Nullable Snapshot target;
+
+          @Override
+          public void checkVersion() {
+            records.lock(fromId);
+            source = visible(current, fromId);
+            Integer seenFrom = request.fromVersion();
+            if (seenFrom != null && seenFrom != source.latestVersion()) {
+              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+            }
+            UUID toId = request.toId();
+            if (toId != null) {
+              target = records.find(toId, null);
+              Integer seenTo = request.toVersion();
+              if (target != null && seenTo != null && seenTo != target.latestVersion()) {
+                throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+              }
+            }
+          }
+
+          @Override
+          public void validate() {
+            if (request.toPubId() != null
+                || request.fromItem() != null
+                || request.toItem() != null) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "확정본 · 줄을 고른 링크는 아직 받지 않습니다");
+            }
+            RecordAccess.Snapshot to = target;
+            if (to == null
+                || to.trashed()
+                || !permissions.allowed(current, "P-VIEW-CONTENT", to.projectId())) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "상대 기록을 찾을 수 없습니다");
+            }
+            if (source.trashed()) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록에는 잇지 못합니다");
+            }
+            if (!KINDS.contains(kind)) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "아직 받지 않는 링크 종류입니다");
+            }
+            if (fromId.equals(to.id())) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "자기 자신에게는 잇지 못합니다");
+            }
+            if (!source.projectId().equals(to.projectId())) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "같은 프로젝트의 기록끼리만 잇습니다");
+            }
+            if (mapper.openExists(fromId, to.id(), kind)) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 이어져 있습니다");
+            }
+          }
+
+          @Override
+          public Linked apply() {
+            RecordAccess.Snapshot to = Objects.requireNonNull(target);
+            UUID id = Ids.next();
+            try {
+              mapper.insert(
+                  id,
+                  current.organizationId(),
+                  fromId,
+                  to.id(),
+                  to.latestVersion(),
+                  kind,
+                  blankToNull(request.toClause()),
+                  blankToNull(request.reason()),
+                  null,
+                  source.latestVersion());
+            } catch (DuplicateKeyException e) {
+              // 동시에 같은 연결을 이으면 DB 유일 색인이 막는다 — 그 색인일 때만 「이미 이어짐」
+              if (String.valueOf(e.getMessage()).contains(MANUAL_UNIQUE)) {
+                throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 이어져 있습니다");
+              }
+              throw e;
+            }
+            return new Linked(
+                id, fromId, source.latestVersion(), to.id(), to.latestVersion(), kind);
+          }
+
+          @Override
+          public UUID targetId(Linked result) {
+            return fromId;
+          }
+
+          @Override
+          public Integer baseVersion() {
+            return source.latestVersion();
+          }
+
+          @Override
+          public Class<Linked> resultType() {
+            return Linked.class;
+          }
+        });
   }
 
-  private String attemptAction(CurrentAccount current, Write request) {
+  // ---------------------------------------------------------------- 끊기
+
+  @Transactional
+  public Ended end(
+      CurrentAccount current, UUID id, End request, RequestLedgerPort.@Nullable Key requestKey) {
     scope.organization(current.organizationId());
-    UUID fromId = request.fromId();
-    if (fromId == null && request.id() != null) {
-      TraceLinkRow link = mapper.find(request.id());
-      fromId = link == null ? null : link.fromId();
-    }
-    RecordAccess.Snapshot from = fromId == null ? null : records.find(fromId, null);
-    return from == null ? "P-VIEW-CONTENT" : from.writeAction();
-  }
-
-  private Changed link(CurrentAccount current, Write request) {
-    UUID fromId = request.fromId();
-    UUID toId = request.toId();
-    String kind = request.kind();
-    if (fromId == null || toId == null || kind == null) {
-      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "출발 기록 · 상대 기록 · 링크 종류가 필요합니다");
-    }
-    RecordAccess.Snapshot from = visible(current, fromId);
-    // 출발 기록의 고치기 규칙으로 판정한다. 상대 기록을 볼 수 없으면 잇지 못한다
-    permissions.require(current, from.writeAction(), from.projectId(), from.id());
-    RecordAccess.Snapshot to = records.find(toId, null);
-    if (to == null
-        || to.trashed()
-        || !permissions.allowed(current, "P-VIEW-CONTENT", to.projectId())) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "상대 기록을 찾을 수 없습니다");
-    }
-    if (from.trashed()) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록에는 잇지 못합니다");
-    }
-    if (!KINDS.contains(kind)) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "아직 받지 않는 링크 종류입니다");
-    }
-    if (fromId.equals(toId)) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "자기 자신에게는 잇지 못합니다");
-    }
-    if (!from.projectId().equals(to.projectId())) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "같은 프로젝트의 기록끼리만 잇습니다");
-    }
-    if (mapper.openExists(fromId, toId, kind)) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 이어져 있습니다");
-    }
-    UUID id = request.id() == null ? Ids.next() : request.id();
-    mapper.insert(
-        id,
-        current.organizationId(),
-        fromId,
-        toId,
-        to.latestVersion(),
-        kind,
-        blankToNull(request.toClause()),
-        blankToNull(request.reason()),
-        null,
-        null);
-    audit.allowed(current, from.writeAction(), id);
-    return new Changed(id);
-  }
-
-  private Changed end(CurrentAccount current, @Nullable UUID id) {
-    TraceLinkRow row = id == null ? null : mapper.find(id);
-    if (id == null || row == null) {
+    TraceLinkRow link = mapper.find(id);
+    if (link == null) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
-    RecordAccess.Snapshot from = visible(current, row.fromId());
-    permissions.require(current, from.writeAction(), from.projectId(), from.id());
-    if (row.fromField() != null) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "칸이 가리켜서 생긴 연결은 그 칸을 고쳐서 끊습니다");
+    UUID fromId = link.fromId();
+    RecordAccess.Snapshot from = visible(current, fromId);
+    if (!current.kind().equals("작업")) {
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "업무 기록의 추적 링크는 업무 계정으로 다룹니다");
     }
-    if (mapper.end(id) != 1) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 끊은 연결입니다");
-    }
-    audit.allowed(current, from.writeAction(), id);
-    return new Changed(id);
+    return writes.execute(
+        new WriteCommand(current, from.projectId(), from.writeAction(), fromId, requestKey),
+        new WriteStep<Ended>() {
+          private RecordAccess.Snapshot source = from;
+
+          @Override
+          public void checkVersion() {
+            records.lock(fromId);
+            source = visible(current, fromId);
+            if (!Objects.equals(request.baseVersion(), source.latestVersion())) {
+              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+            }
+          }
+
+          @Override
+          public void validate() {
+            if (source.trashed()) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록의 링크는 끊지 못합니다");
+            }
+            if (link.fromField() != null) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "칸이 가리켜서 생긴 연결은 그 칸을 고쳐서 끊습니다");
+            }
+          }
+
+          @Override
+          public Ended apply() {
+            OffsetDateTime endedAt = mapper.end(id);
+            if (endedAt == null) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 끊은 연결입니다");
+            }
+            return new Ended(id, endedAt);
+          }
+
+          @Override
+          public UUID targetId(Ended result) {
+            return fromId;
+          }
+
+          @Override
+          public Integer baseVersion() {
+            return source.latestVersion();
+          }
+
+          @Override
+          public Class<Ended> resultType() {
+            return Ended.class;
+          }
+        });
   }
+
+  // ---------------------------------------------------------------- 목록
 
   @Transactional(readOnly = true)
-  public Page list(CurrentAccount current, UUID recordId, boolean withEnded) {
+  public Page list(CurrentAccount current, UUID recordId, boolean incoming, boolean withEnded) {
     return AuditLog.attempt(
-        audit, current, "P-VIEW-CONTENT", recordId, () -> listWork(current, recordId, withEnded));
+        audit,
+        current,
+        "P-VIEW-CONTENT",
+        recordId,
+        () -> listWork(current, recordId, incoming, withEnded));
   }
 
-  private Page listWork(CurrentAccount current, UUID recordId, boolean withEnded) {
+  /**
+   * 저장된 방향 그대로 낸다. 나감(out)이면 표시 상대 = 상대 끝(상대 판 = to_ver), 들어옴(in)이면 표시 상대 = 출발 끝(상대 판 = from_ver —
+   * 옛 링크는 판 미확인이라 낡음 표지를 비운다).
+   */
+  private Page listWork(
+      CurrentAccount current, UUID recordId, boolean incoming, boolean withEnded) {
     scope.organization(current.organizationId());
     visible(current, recordId);
     List<Item> items = new ArrayList<>();
-    for (TraceLinkRow row : mapper.ofRecord(recordId, withEnded)) {
+    for (TraceLinkRow row : mapper.ofRecord(recordId, incoming, withEnded)) {
+      // 볼 수 없는 표시 상대의 링크는 줄과 건수에서 뺀다
+      if (!permissions.allowed(current, "P-VIEW-CONTENT", row.otherProjectId())) {
+        continue;
+      }
+      Integer shownVersion = incoming ? row.fromVersion() : Integer.valueOf(row.toVersion());
       items.add(
           new Item(
               row.id(),
@@ -177,10 +311,10 @@ public class TraceLinkService implements FieldReferences {
               row.toClause(),
               row.fromField(),
               row.endedAt(),
-              row.toLatest() > row.toVersion(),
-              row.toArchived(),
+              shownVersion == null ? null : row.otherLatest() > shownVersion,
+              row.otherArchived(),
               row.otherKind(),
-              row.toLatest()));
+              row.otherLatest()));
     }
     return new Page(items, items.size(), 1, Math.max(items.size(), 1));
   }
@@ -219,10 +353,12 @@ public class TraceLinkService implements FieldReferences {
     }
   }
 
+  /** 기록이 든 프로젝트의 내용을 볼 수 없으면 없는 것으로 답한다(거부 감사를 남긴다) */
   private RecordAccess.Snapshot visible(CurrentAccount current, UUID recordId) {
     RecordAccess.Snapshot snapshot = records.find(recordId, null);
     if (snapshot == null || !permissions.allowed(current, "P-VIEW-CONTENT", snapshot.projectId())) {
-      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+      audit.denied(current, "P-VIEW-CONTENT", recordId, DenyReason.NOT_VISIBLE);
+      throw new MlaaException(ErrorCode.NOT_VISIBLE).audited();
     }
     return snapshot;
   }

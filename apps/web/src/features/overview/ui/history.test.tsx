@@ -358,3 +358,43 @@ test('버전 보기에서 두 버전을 골라 서버가 계산한 차이를 보
   expect(await screen.findByText('서로 다른 두 버전을 고르세요')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '버전 26 보기' })).toBeInTheDocument();
 });
+
+const callsOf = (path: string) => seen.filter((url) => url.pathname.endsWith(path));
+test('기록 이력 — 버전 종류는 버전과 지금 열린 것만 읽고, 재확인 · 감사는 그 종류를 눌러야 읽는다', async () => {
+  show(<RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" />, '/?history=versions');
+  await screen.findByRole('table', { name: '버전 이력' });
+  await screen.findByRole('table', { name: '열린 재확인 대상' });
+  expect(callsOf('/audit-logs')).toHaveLength(0);
+  // 변경 요청은 지금 열린 것(열림 조건)만
+  expect(
+    callsOf('/change-requests').every((url) => url.searchParams.get('status') === '열림'),
+  ).toBe(true);
+  // 재확인은 이 기록이 다시 봐야 할 열린 것 하나만
+  expect(callsOf('/recheck-targets').map((url) => Object.fromEntries(url.searchParams))).toEqual([
+    { target_id: 'r1', page: '1', size: '100' },
+  ]);
+
+  fireEvent.click(screen.getByRole('tab', { name: /^재확인/ }));
+  expect(await screen.findByText('열림 1 · 전체 2')).toBeInTheDocument();
+  expect(callsOf('/recheck-targets').some((url) => url.searchParams.has('cause_rec_id'))).toBe(
+    true,
+  );
+  expect(callsOf('/audit-logs')).toHaveLength(0);
+  fireEvent.click(screen.getByRole('tab', { name: '감사' }));
+  await waitFor(() => expect(callsOf('/audit-logs')).not.toHaveLength(0));
+});
+
+test('닫힌 재확인은 열린 것을 읽은 뒤 동시에 둘까지만 묻는다', async () => {
+  holdClosed = true;
+  show(<RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" />, '/?history=rechecks');
+  await screen.findByRole('table', { name: '이 기록의 재확인 대상' });
+  await waitFor(() =>
+    expect(callsOf('/recheck-targets').filter((url) => url.searchParams.has('close'))).toHaveLength(
+      2,
+    ),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(callsOf('/recheck-targets').filter((url) => url.searchParams.has('close'))).toHaveLength(
+    2,
+  );
+});

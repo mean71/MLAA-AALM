@@ -1,4 +1,4 @@
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
 
 import type { GetProjectsProjectIdRecheckTargetsResponse } from '../../../shared/api/generated/types.gen';
 import { qOptions } from '../../../shared/api/queries.generated';
@@ -10,6 +10,8 @@ export type Recheck = NonNullable<GetProjectsProjectIdRecheckTargetsResponse['it
 const CLOSES = ['갱신함', '영향 없음', '보류', '취소'] as const;
 /** 한 번에 읽는 줄 수 — 서버 상한 */
 const SIZE = 100;
+/** 닫힌 것 조회를 동시에 몇 개까지 띄우는가 — 한꺼번에 띄우면 다른 조회가 밀린다 */
+const CLOSED_AT_ONCE = 2;
 
 /** 원인 기록 · 영향받은 기록 가운데 하나로 좁힌 조건 */
 export interface RecheckWhere {
@@ -46,20 +48,34 @@ export function useRechecks(
     ? [undefined, ...CLOSES]
     : [undefined];
   const asks = wheres.flatMap((where) => closes.map((close) => ({ where, close })));
+  const client = useQueryClient();
+  const optionsOf = ({ where, close }: (typeof asks)[number]) =>
+    qOptions('Q-0047-02', {
+      path: { project_id: projectId },
+      query: {
+        ...where,
+        ...(close ? { close: close as (typeof CLOSES)[number] } : {}),
+        page: 1,
+        size: SIZE,
+      },
+    });
+  const on = options.enabled !== false && !!projectId;
+  const settled = (ask: (typeof asks)[number]) => {
+    const state = client.getQueryState(optionsOf(ask).queryKey);
+    return state?.status === 'success' || state?.status === 'error';
+  };
+  // 열린 것을 다 읽은 뒤 닫힌 것을 차례로 — 앞선 닫힌 조회가 끝나야 다음 것을 띄운다(동시에 둘까지)
+  const openSettled = asks.every((ask) => ask.close || settled(ask));
+  const closedAsks = asks.filter((ask) => ask.close);
   const results = useQueries({
-    queries: asks.map(({ where, close }) => ({
-      ...qOptions('Q-0047-02', {
-        path: { project_id: projectId },
-        query: {
-          ...where,
-          ...(close ? { close: close as (typeof CLOSES)[number] } : {}),
-          page: 1,
-          size: SIZE,
-        },
-      }),
-      enabled: options.enabled !== false && !!projectId,
-      retry: false,
-    })),
+    queries: asks.map((ask) => {
+      const order = closedAsks.indexOf(ask);
+      const allowed =
+        !ask.close ||
+        (openSettled &&
+          closedAsks.slice(0, Math.max(0, order - CLOSED_AT_ONCE + 1)).every(settled));
+      return { ...optionsOf(ask), enabled: on && allowed, retry: false };
+    }),
   });
   const failed = results.find((result) => result.isError);
   const refetch = () => results.forEach((result) => void result.refetch());

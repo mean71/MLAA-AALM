@@ -47,3 +47,9 @@ export function useApprovalRequestRefresh(projectId: string) {
     project_id: projectId,
   });
 }
+
+/** 내 계정 — 껍데기가 이미 읽었으므로 이 부품이 붙을 때 다시 읽지 않는다 */
+export function useMeSeen() {
+  return useQuery({ ...qOptions('Q-0019-18', undefined), refetchOnMount: false, retry: false })
+    .data;
+}

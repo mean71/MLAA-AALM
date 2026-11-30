@@ -6,9 +6,9 @@ import { personLabel, useProjectPeople } from '../../../shared/api/use-project-p
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
-import { useSession } from '../../foundation/auth';
 import {
   requestApproval,
+  useMeSeen,
   useApprovalRequestRefresh,
   useApprovalRequests,
   type ApprovalRequest,
@@ -57,7 +57,7 @@ export function ApprovalRequestAction({
   approved: boolean;
 }) {
   const permissions = useProjectPermissions(projectId);
-  const { me } = useSession();
+  const me = useMeSeen();
   const refresh = useApprovalRequestRefresh(projectId);
   // 결재할 일은 단추를 보일 수 있을 때만 읽는다 — 상세를 열 때 조회를 늘리지 않게
   const writeAction = permissions.data?.record_kind_actions?.[kind] ?? 'P-REQ';

@@ -28,7 +28,7 @@ export interface RequirementDraft {
   description?: string;
   /** 적용 분야 — 여럿 */
   fields?: ApplicableField[];
-  /** 아키텍처 대상(드라이버) 지정 */
+  /** 아키텍처 대상(드라이버) 지정 — 사람이 건드리지 않았으면 비운다(고치기에서 보내지 않음) */
   driver?: boolean;
 }
 
@@ -50,16 +50,18 @@ export function toFieldValues(
 ): FieldValuesReq {
   const solution = draft.solution.trim();
   const memo = draft.memo.trim();
+  // 아키텍처 대상은 사람이 정했을 때만 싣는다 — 빼면 서버가 앞 값을 지킨다(「미확인」이 「아니오」로 바뀌지 않게)
+  const kept = { ...before };
+  delete kept['req.driver'];
   return {
-    ...before,
+    ...kept,
     'req.class': draft.kind,
     'req.status': draft.status,
     'req.group': draft.areaId,
     'req.order': draft.order ?? before['req.order'] ?? 1,
     'req.solution': solution || undefined,
     'req.memo': memo || undefined,
-    // 고치기에서 값 묶음을 보내면 드라이버 지정은 늘 함께 실어야 한다 — 앞 버전에 값이 없으면 끔으로 싣는다
-    'req.driver': draft.driver ?? before['req.driver'] ?? false,
+    ...(draft.driver !== undefined ? { 'req.driver': draft.driver } : {}),
     'rqa.area': draft.fields ?? before['rqa.area'] ?? [],
   };
 }
@@ -92,4 +94,18 @@ export function criteriaCount(row: {
 /** 지금 버전이 승인본인가 — 승인본은 고칠 수 없고 변경 요청으로 바꾼다 */
 export function isApprovedState(state: string): boolean {
   return state === '승인';
+}
+
+/** 찾은 곳 — 이름 · 설명 · 수용 기준 줄(줄 수) */
+export function matchPlaces(
+  matches: ReadonlyArray<{ field: 'title' | 'description' | 'aci.text'; line_id?: number }>,
+): string {
+  const lines = matches.filter((match) => match.field === 'aci.text').length;
+  return [
+    matches.some((match) => match.field === 'title') ? '이름' : null,
+    matches.some((match) => match.field === 'description') ? '설명' : null,
+    lines ? `수용 기준 줄 ${lines}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

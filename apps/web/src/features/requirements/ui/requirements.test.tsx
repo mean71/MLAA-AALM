@@ -21,6 +21,8 @@ interface Stored {
   version: number;
   approvedVersion?: number;
   shown: string;
+  parentId?: string;
+  assignee?: { member_id: string; source_record_id: string; inherited: boolean };
   field_values: Record<string, unknown>;
 }
 
@@ -31,6 +33,8 @@ let areaStore: Array<{
   title: string;
   field_values: Record<string, unknown>;
 }> = [];
+let permitted: string[] = [];
+let approvalRequests: Array<Record<string, unknown>> = [];
 let seen: Array<{ call: string; body: Record<string, unknown>; query: URLSearchParams }> = [];
 let fail: Record<
   string,
@@ -65,22 +69,81 @@ const adapter: AxiosAdapter = (config) => {
       }),
     );
   }
+  if (call === 'GET /api/v1/me') return ok(200, { id: 'acc-me', kind: '작업', display_name: '나' });
+  if (call === 'GET /api/v1/me/permissions')
+    return ok(200, {
+      scope_kind: '프로젝트',
+      project_id: 'p1',
+      authz_version: 1,
+      actions: permitted,
+      record_kind_actions: { 요구: 'P-REQ', '요구사항 문서': 'P-REQ' },
+    });
+  if (call === 'GET /api/v1/projects/p1/members')
+    return ok(200, {
+      items: [
+        { id: 'acc-me', mem_id: 'm-me', member_name: '나민기' },
+        { id: 'acc-2', mem_id: 'm-2', member_name: '김결재' },
+      ],
+      total: 2,
+      page: 1,
+      size: 100,
+    });
+  if (call === 'GET /api/v1/projects/p1/approval-requests') {
+    const open = approvalRequests.filter((item) => item.status === '열림');
+    return ok(200, { items: open, total: open.length, page: 1, size: 25 });
+  }
+  if (path.endsWith('/assignment') && config.method === 'get')
+    return ok(200, {
+      shown_assignee: { member_id: 'm-2', source_record_id: AREA, inherited: false },
+      direct_assignment: { id: 'asg-1', member_id: 'm-2' },
+    });
+  const requested = [...store, ...areaStore].find(
+    (item) => path === `/api/v1/records/${item.id}/approval-requests`,
+  );
+  if (requested && config.method === 'post') {
+    const created = {
+      id: 'apr-' + (approvalRequests.length + 1),
+      project_id: 'p1',
+      target_id: requested.id,
+      target_kind: '요구',
+      target_no: requested.no,
+      target_title: requested.title,
+      target_version: body.target_version,
+      requester_id: 'acc-me',
+      at: '2026-12-01T01:00:00Z',
+      status: '열림',
+    };
+    approvalRequests.push(created);
+    return ok(201, created);
+  }
   if (call === 'GET /api/v1/projects/p1/requirements') {
     return ok(200, {
-      items: store.map((item) => ({
-        id: item.id,
-        kind: '요구',
-        record_version_at: '2026-11-27T05:00:00Z',
-        acc_id: 'a1',
-        no: item.no,
-        title: item.title,
-        version: item.version,
-        state: item.shown,
-        field_values: Object.fromEntries(
-          Object.entries(item.field_values).filter(([, value]) => !Array.isArray(value)),
-        ),
-        aci_line_count: ((item.field_values.aci_lines as unknown[]) ?? []).length,
-      })),
+      items: store
+        .filter((item) => !query.get('parent_id') || item.parentId === query.get('parent_id'))
+        .map((item) => ({
+          id: item.id,
+          kind: '요구',
+          record_version_at: '2026-11-27T05:00:00Z',
+          acc_id: 'a1',
+          no: item.no,
+          title: item.title,
+          version: item.version,
+          state: item.shown,
+          field_values: Object.fromEntries(
+            Object.entries(item.field_values).filter(([, value]) => !Array.isArray(value)),
+          ),
+          aci_line_count: ((item.field_values.aci_lines as unknown[]) ?? []).length,
+          derived: (item.field_values.aci_lines as Array<Record<string, string>> | undefined)?.some(
+            (line) => line['aci.release'] === 'R1' && line['aci.moscow'] === '필수',
+          )
+            ? { 'req.moscow': '필수' }
+            : {},
+          ...(item.assignee ? { shown_assignee: item.assignee } : {}),
+          ...(item.parentId ? { parent_id: item.parentId } : {}),
+          ...(query.get('q')
+            ? { matches: [{ field: 'title' }, { field: 'aci.text', line_id: 1 }] }
+            : {}),
+        })),
       gaps: { '검증 방법 없음': 7, '시험 케이스 없음': 3, '받은 설계 없음': 4 },
       total: store.length,
       page: 1,
@@ -112,6 +175,36 @@ const adapter: AxiosAdapter = (config) => {
     return ok(201, { id: area.id, version: 1 });
   }
   if (call === 'GET /api/v1/audit-logs') return ok(200, { items: [], total: 0, page: 1, size: 50 });
+  if (call === 'GET /api/v1/projects/p1/change-requests')
+    return ok(200, { items: [], total: 0, page: 1, size: 25 });
+  if (call === 'GET /api/v1/projects/p1/recheck-targets') {
+    const rows =
+      query.get('target_id') === 'r1' && !query.get('close')
+        ? [
+            {
+              kind: '요구',
+              cause_rec_id: 'r2',
+              cause_ver: 3,
+              target_id: 'r1',
+              target_ver: 1,
+              via_kind: '상위',
+            },
+          ]
+        : [];
+    return new Promise((resolve) =>
+      setTimeout(
+        () =>
+          resolve({
+            status: 200,
+            statusText: '',
+            data: { items: rows, total: rows.length, page: 1, size: 100 },
+            headers: {},
+            config,
+          }),
+        query.get('cause_rec_id') ? 60 : 10,
+      ),
+    );
+  }
   if (call === 'POST /api/v1/projects/p1/records') {
     const created: Stored = {
       id: `r${store.length + 1}`,
@@ -124,8 +217,28 @@ const adapter: AxiosAdapter = (config) => {
     store.push(created);
     return ok(201, { id: created.id, version: 1 });
   }
-  if (call === 'GET /api/v1/records/r1/trace-links')
-    return ok(200, { items: [], total: 0, page: 1, size: 50 });
+  const linked = store.find((item) => path === `/api/v1/records/${item.id}/trace-links`);
+  if (linked) {
+    const items =
+      query.get('direction') === 'out' && linked.parentId
+        ? [
+            {
+              id: 'l-' + linked.id,
+              from_id: linked.id,
+              from_ver: linked.version,
+              kind: '상위',
+              to_id: linked.parentId,
+              to_ver: 1,
+            },
+          ]
+        : [];
+    return ok(200, { items, total: items.length, page: 1, size: 50 });
+  }
+  if (call === 'POST /api/v1/trace-links') {
+    const child = store.find((item) => item.id === body.from_id);
+    if (child) child.parentId = body.to_id;
+    return ok(201, { id: 'l-new' });
+  }
   const area = areaStore.find((item) => path === `/api/v1/records/${item.id}`);
   if (area && config.method === 'put') {
     area.title = body.title;
@@ -151,7 +264,11 @@ const adapter: AxiosAdapter = (config) => {
   }
   if (record && config.method === 'put') {
     record.title = body.title;
-    record.field_values = body.field_values;
+    // 아키텍처 대상을 빼고 보내면 앞 값을 지킨다
+    record.field_values =
+      'req.driver' in body.field_values || record.field_values['req.driver'] === undefined
+        ? body.field_values
+        : { ...body.field_values, 'req.driver': record.field_values['req.driver'] };
     record.version += 1;
     return ok(200, { id: record.id, version: record.version });
   }
@@ -195,6 +312,8 @@ beforeEach(() => {
   ];
   seen = [];
   fail = {};
+  permitted = [];
+  approvalRequests = [];
   store = [
     {
       id: 'r1',
@@ -667,10 +786,9 @@ test('설명 · 바깥 링크는 바꾼 것만 보내고 입력 변경 뒤 취�
     expect(bodyOf('PUT /api/v1/records/r1')).not.toHaveProperty('git_link');
     expect(bodyOf('PUT /api/v1/records/r1')).not.toHaveProperty('warn_ack');
     expect(bodyOf('PUT /api/v1/records/r1')).toMatchObject({ description: '무엇을' });
-    expect(bodyOf('PUT /api/v1/records/r1').field_values).toMatchObject({
-      'req.driver': false,
-      'rqa.area': [],
-    });
+    expect(bodyOf('PUT /api/v1/records/r1').field_values).toMatchObject({ 'rqa.area': [] });
+    // 아키텍처 대상을 건드리지 않았으면 보내지 않는다 — 서버가 앞 값을 지킨다
+    expect(bodyOf('PUT /api/v1/records/r1').field_values).not.toHaveProperty('req.driver');
   } finally {
     confirm.mockRestore();
   }
@@ -826,4 +944,294 @@ test('지난 버전을 고르면 그 버전을 읽기 전용으로 보이고 지
   expect(screen.queryByRole('button', { name: '편집' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '지금 버전으로' }));
   expect(await screen.findByRole('button', { name: '편집' })).toBeInTheDocument();
+});
+
+test('결재 요청 — 쓰기 권한이 있으면 초안 머리에 단추가 있고, 올리면 「결재 요청됨 · 올린 사람 · 때」로 바뀐다', async () => {
+  permitted = ['P-REQ'];
+  renderApp('/projects/p1/requirements/r1');
+
+  const button = await screen.findByRole('button', { name: '결재 요청' });
+  fireEvent.click(button);
+  expect(await screen.findByText(/결재를 요청했습니다/)).toBeInTheDocument();
+  expect(bodyOf('POST /api/v1/records/r1/approval-requests')).toEqual({ target_version: 1 });
+  expect(
+    seen.find((item) => item.call === 'POST /api/v1/records/r1/approval-requests'),
+  ).toBeDefined();
+  expect(await screen.findByText(/^결재 요청됨 · 나민기\(나\) · /)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '결재 요청' })).toBeNull();
+});
+
+test('결재 요청 — 쓰기 권한이 없거나 승인본이면 단추가 없다', async () => {
+  renderApp('/projects/p1/requirements/r1');
+  await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
+  await waitFor(() =>
+    expect(seen.some((item) => item.call === 'GET /api/v1/me/permissions')).toBe(true),
+  );
+  expect(screen.queryByRole('button', { name: '결재 요청' })).toBeNull();
+});
+
+test('결재할 일 — 목록 위 띠를 누르면 옆 패널, 줄을 누르면 그 요청으로 승인을 연다', async () => {
+  approvalRequests = [
+    {
+      id: 'apr-9',
+      project_id: 'p1',
+      target_id: 'r1',
+      target_kind: '요구',
+      target_no: 'REQ-0001',
+      target_title: '초대로만 가입한다',
+      target_version: 1,
+      requester_id: 'acc-2',
+      at: '2026-12-01T01:00:00Z',
+      status: '열림',
+    },
+  ];
+  stubPasskey(() => Promise.resolve(assertion));
+  renderApp('/projects/p1/requirements');
+
+  fireEvent.click(await screen.findByRole('button', { name: '결재할 일 1' }));
+  const panel = await screen.findByRole('complementary', { name: '결재할 일' });
+  const table = within(panel).getByRole('table', { name: '결재할 일 표' });
+  expect(await within(table).findByText('김결재')).toBeInTheDocument();
+  fireEvent.click(within(table).getByRole('button', { name: 'REQ-0001 초대로만 가입한다' }));
+
+  expect(await screen.findByText(/결재 요청에서 열었습니다 — 김결재/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '승인' }));
+  await screen.findByText(/승인했습니다/);
+  expect(bodyOf('POST /api/v1/approval-challenges')).toMatchObject({
+    target_kind: '요구',
+    target_id: 'r1',
+    target_version: 1,
+    approval_request_id: 'apr-9',
+  });
+});
+
+test('요구 표 — 우선순위(계산) · 담당(물려받음 표시) 열, 상위 요구는 열 고르기, 찾으면 찾은 곳', async () => {
+  store[0].assignee = { member_id: 'm-2', source_record_id: AREA, inherited: true };
+  store.push({
+    id: 'r2',
+    no: 'REQ-0002',
+    title: '초대 코드는 한 번만 쓴다',
+    version: 1,
+    shown: '초안',
+    parentId: 'r1',
+    field_values: { 'req.class': '기능', 'req.status': '후보', 'req.group': AREA },
+  });
+  renderApp('/projects/p1/requirements');
+
+  const table = await screen.findByRole('table', { name: '요구 표' });
+  const first = (await within(table).findByRole('button', { name: '초대로만 가입한다' })).closest(
+    'tr',
+  )!;
+  expect(within(first).getByText('필수')).toHaveAttribute(
+    'title',
+    expect.stringContaining('R1 수용 기준 줄'),
+  );
+  expect(await within(first).findByText('김결재 · 물려받음')).toBeInTheDocument();
+  const second = within(table)
+    .getByRole('button', { name: '초대 코드는 한 번만 쓴다' })
+    .closest('tr')!;
+  expect(within(second).getByText('담당 없음')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('checkbox', { name: '상위 요구' }));
+  expect(
+    within(second).getByRole('link', { name: 'REQ-0001 초대로만 가입한다' }),
+  ).toBeInTheDocument();
+  expect(within(first).getByText('없음')).toBeInTheDocument();
+
+  type('검색어', '초대');
+  expect(await screen.findAllByText('찾은 곳: 이름 · 수용 기준 줄 1')).not.toHaveLength(0);
+});
+
+test('요구 표 거르기 — 적용 분야와 상위 요구를 조건으로 보낸다', async () => {
+  renderApp('/projects/p1/requirements');
+  await screen.findByRole('table', { name: '요구 표' });
+  fireEvent.click(screen.getByRole('button', { name: /^조건 더 보기/ }));
+
+  fireEvent.change(screen.getByLabelText('적용 분야'), { target: { value: '보안' } });
+  await waitFor(() =>
+    expect(
+      seen.some(
+        (item) =>
+          item.call === 'GET /api/v1/projects/p1/requirements' &&
+          item.query.getAll('rqa_area').includes('보안'),
+      ),
+    ).toBe(true),
+  );
+  const parent = screen.getByLabelText('상위 요구', { selector: 'select' });
+  await within(parent).findByRole('option', { name: 'REQ-0001 초대로만 가입한다' });
+  fireEvent.change(parent, { target: { value: 'r1' } });
+  await waitFor(() =>
+    expect(
+      seen.some(
+        (item) =>
+          item.call === 'GET /api/v1/projects/p1/requirements' &&
+          item.query.get('parent_id') === 'r1',
+      ),
+    ).toBe(true),
+  );
+  expect(screen.getByRole('button', { name: '조건 더 보기 (2)' })).toBeInTheDocument();
+});
+
+test('상위 · 하위 요구 — 상위 한 줄과 하위 표, 하위 요구를 만들면 상위 링크까지 잇고 그 요구로 간다', async () => {
+  permitted = ['P-REQ'];
+  store.push({
+    id: 'r2',
+    no: 'REQ-0002',
+    title: '초대 코드는 한 번만 쓴다',
+    version: 1,
+    shown: '초안',
+    parentId: 'r1',
+    field_values: { 'req.class': '기능', 'req.status': '후보', 'req.group': AREA },
+  });
+  areaStore.push({
+    id: 'area-2',
+    no: 'RG-0002',
+    title: '회원 관리',
+    field_values: { 'rg.status': '후보' },
+  });
+  store[0].field_values['req.group'] = 'area-2';
+  renderApp('/projects/p1/requirements/r1');
+
+  fireEvent.click(await screen.findByRole('tab', { name: '상위 · 하위 요구' }));
+  const family = await screen.findByRole('region', { name: '상위 · 하위 요구' });
+  expect(await within(family).findByText('없음 — 맨 위 요구')).toBeInTheDocument();
+  const children = within(family).getByRole('table', { name: '하위 요구 표' });
+  expect(await within(children).findByRole('link', { name: 'REQ-0002' })).toBeInTheDocument();
+  expect(
+    within(family).getByText('상위 요구는 추적 링크 탭에서 잇고 끊습니다'),
+  ).toBeInTheDocument();
+
+  fireEvent.click(within(family).getByRole('button', { name: '하위 요구 만들기' }));
+  const panel = await screen.findByRole('complementary', { name: '요구 만들기' });
+  expect(within(panel).getByText('REQ-0001 초대로만 가입한다')).toBeInTheDocument();
+  await waitFor(() =>
+    expect(within(panel).getByLabelText('기능 영역', { exact: true })).toHaveValue('area-2'),
+  );
+  fireEvent.change(within(panel).getByLabelText('이름'), {
+    target: { value: '초대는 7일 뒤 끝난다' },
+  });
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+
+  expect(
+    await screen.findByRole('heading', { name: 'REQ-0003 초대는 7일 뒤 끝난다' }),
+  ).toBeInTheDocument();
+  expect(bodyOf('POST /api/v1/trace-links')).toEqual({
+    from_id: 'r3',
+    from_ver: 1,
+    to_id: 'r1',
+    to_ver: 1,
+    kind: '상위',
+  });
+  fireEvent.click(await screen.findByRole('tab', { name: '상위 · 하위 요구' }));
+  const own = await screen.findByRole('region', { name: '상위 · 하위 요구' });
+  expect(
+    await within(own).findByRole('link', { name: 'REQ-0001 초대로만 가입한다' }),
+  ).toBeInTheDocument();
+});
+
+test('하위 요구 — 상위 링크 잇기만 실패하면 다시 저장할 때 요구를 또 만들지 않는다', async () => {
+  permitted = ['P-REQ'];
+  renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('tab', { name: '상위 · 하위 요구' }));
+  const family = await screen.findByRole('region', { name: '상위 · 하위 요구' });
+  fireEvent.click(within(family).getByRole('button', { name: '하위 요구 만들기' }));
+  const panel = await screen.findByRole('complementary', { name: '요구 만들기' });
+  fireEvent.change(within(panel).getByLabelText('이름'), {
+    target: { value: '초대는 7일 뒤 끝난다' },
+  });
+  await waitFor(() =>
+    expect(within(panel).getByLabelText('기능 영역', { exact: true })).toHaveValue(AREA),
+  );
+  fail['POST /api/v1/trace-links'] = { status: 422 };
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  expect(await within(panel).findByText(/상위 요구를 잇지 못했습니다/)).toBeInTheDocument();
+  delete fail['POST /api/v1/trace-links'];
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  expect(
+    await screen.findByRole('heading', { name: 'REQ-0002 초대는 7일 뒤 끝난다' }),
+  ).toBeInTheDocument();
+  expect(
+    seen.filter(
+      (item) => item.call === 'POST /api/v1/projects/p1/records' && item.body.kind === '요구',
+    ),
+  ).toHaveLength(1);
+});
+
+test('기능 영역 편집 — 담당 칸(요구 상세와 같은 부품)과 [결재 요청]', async () => {
+  permitted = ['P-REQ', 'P-ASSIGN'];
+  renderApp('/projects/p1/requirements');
+  fireEvent.click(await screen.findByRole('button', { name: '기능 영역 편집 — 공통' }));
+  const panel = await screen.findByRole('complementary', { name: '기능 영역 편집' });
+  expect(await within(panel).findByText('김결재')).toBeInTheDocument();
+  expect(await within(panel).findByRole('button', { name: '담당 정하기' })).toBeInTheDocument();
+  fireEvent.click(await within(panel).findByRole('button', { name: '결재 요청' }));
+  expect(await within(panel).findByText(/결재를 요청했습니다/)).toBeInTheDocument();
+  expect(bodyOf(`POST /api/v1/records/${AREA}/approval-requests`)).toEqual({ target_version: 1 });
+  // 패널 안의 단추는 기능 영역 저장을 일으키지 않는다
+  expect(seen.some((item) => item.call === `PUT /api/v1/records/${AREA}`)).toBe(false);
+});
+
+test('아키텍처 대상 — 건드리지 않으면 고치기에 싣지 않고, 바꾸면 그 값을 싣는다', async () => {
+  store[0].field_values['req.driver'] = true;
+  renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('button', { name: '편집' }));
+  let panel = await screen.findByRole('complementary', { name: '요구 편집' });
+  fireEvent.change(within(panel).getByLabelText('이름'), { target: { value: '이름만 고친다' } });
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  await waitFor(() =>
+    expect(bodyOf('PUT /api/v1/records/r1')).toMatchObject({ title: '이름만 고친다' }),
+  );
+  expect(bodyOf('PUT /api/v1/records/r1').field_values).not.toHaveProperty('req.driver');
+
+  fireEvent.click(await screen.findByRole('button', { name: '편집' }));
+  panel = await screen.findByRole('complementary', { name: '요구 편집' });
+  fireEvent.click(within(panel).getByLabelText(/아키텍처 대상/));
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  await waitFor(() =>
+    expect(bodyOf('PUT /api/v1/records/r1').field_values).toMatchObject({ 'req.driver': false }),
+  );
+});
+
+test('수용 기준 줄 더하기는 아키텍처 대상을 싣지 않는다', () => {
+  expect(
+    toFieldValues(
+      { title: 'x', kind: '기능', areaId: AREA, status: '후보', solution: '', memo: '' },
+      { 'req.driver': true, 'req.order': 2 },
+    ),
+  ).not.toHaveProperty('req.driver');
+});
+
+test('상세를 열면 상위 · 하위 요구와 추적 링크는 읽지 않고, 쓸 권한이 없으면 결재할 일도 읽지 않는다', async () => {
+  renderApp('/projects/p1/requirements/r1');
+  await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
+  await waitFor(() =>
+    expect(seen.some((item) => item.call === 'GET /api/v1/me/permissions')).toBe(true),
+  );
+  expect(seen.some((item) => item.call.endsWith('/trace-links'))).toBe(false);
+  expect(seen.some((item) => item.query.has('parent_id'))).toBe(false);
+  expect(seen.some((item) => item.call.endsWith('/approval-requests'))).toBe(false);
+  // 하위 요구 만들기 단추는 상위 · 하위 요구 탭에만 있다 — 본문 탭의 「요구 만들기」와 겹치지 않는다
+  expect(screen.queryByRole('button', { name: '하위 요구 만들기' })).toBeNull();
+});
+
+test('요구 상세 › 이력 › 재확인 — 머리가 이미 읽은 열린 재확인이 있어도 줄을 그리고 닫힌 것을 묻는다', async () => {
+  store.push({
+    id: 'r2',
+    no: 'REQ-0002',
+    title: '상위',
+    version: 3,
+    shown: '승인',
+    field_values: { 'req.class': '기능', 'req.status': '후보', 'req.group': AREA },
+  });
+  renderApp('/projects/p1/requirements/r1');
+  expect(await screen.findByText('열린 재확인 1')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '추적 링크' }));
+  await screen.findByText('이어진 기록이 없습니다');
+  fireEvent.click(screen.getByRole('tab', { name: '이력' }));
+  fireEvent.click(await screen.findByRole('tab', { name: /^재확인/ }));
+  const table = await screen.findByRole('table', { name: '이 기록의 재확인 대상' });
+  expect(
+    await within(table).findByRole('link', { name: 'REQ-0002 상위' }, { timeout: 3000 }),
+  ).toBeInTheDocument();
+  await waitFor(() => expect(seen.some((item) => item.query.has('close'))).toBe(true));
 });

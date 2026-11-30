@@ -31,12 +31,17 @@ import {
 import { saveRequirementVersion } from '../api/requirements';
 import { AssignmentField } from './assignment-field';
 import { RequirementEditor } from './requirement-editor';
+import { RequirementFamily } from './requirement-family';
+import { ApprovalRequestAction, requestedWhen } from './approval-request-action';
+import { useApprovalRequests } from '../api/approval-requests';
+import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
 
 import { Tabs } from '../../../shared/ui/base/tabs';
 
 const DETAIL_TABS = [
   { id: 'body', label: 'req.detail.body' },
   { id: 'criteria', label: 'req.detail.criteria' },
+  { id: 'family', label: 'req.detail.family' },
   { id: 'trace', label: 'req.detail.trace' },
   { id: 'history', label: 'req.detail.history' },
 ] as const;
@@ -115,6 +120,13 @@ export function RequirementDetailPage({
   const lineKey = useRef<string | null>(null);
   const [approving, setApproving] = useState(false);
   const [approveNote, setApproveNote] = useState<{ ok: boolean; text: string } | null>(null);
+  // 결재할 일에서 연 승인 — 그 요청을 도전값에 함께 묶는다
+  const fromRequestId = search.get('approval_request');
+  const requests = useApprovalRequests(projectId, 1, 100, !!fromRequestId);
+  const fromRequest = requests.data?.items.find((item) => item.id === fromRequestId);
+  // 올린 사람 이름은 결재 요청에서 열었을 때만 읽는다
+  const people = useProjectPeople(fromRequestId ? projectId : undefined);
+  const [newChild, setNewChild] = useState(false);
 
   if (record.isError && !record.data) {
     if (record.error instanceof HttpError && problemShape(record.error) === 'not-found') {
@@ -143,6 +155,11 @@ export function RequirementDetailPage({
   const version = data.version;
   const approved = isApprovedState(data.state);
   const latestVersion = latest.data?.version ?? version;
+  // 요청이 지금 보는 버전의 것일 때만 묶는다 — 지난 버전의 요청이면 바로 한 승인으로 다룬다
+  const boundRequest =
+    fromRequest && fromRequest.target_id === requirementId && fromRequest.target_version === version
+      ? fromRequest
+      : undefined;
   const reload = () => {
     void refresh();
   };
@@ -157,6 +174,7 @@ export function RequirementDetailPage({
         target_id: requirementId,
         target_version: version,
         project_id: projectId,
+        ...(boundRequest ? { approval_request_id: boundRequest.id } : {}),
       });
       setApproveNote({ ok: true, text: t('req.approve.done', { version }) });
       reload();
@@ -260,13 +278,33 @@ export function RequirementDetailPage({
           ) : approved ? (
             <>
               <span className="text-md text-text-muted">{t('req.detail.approvedNote')}</span>
-              <Button variant="primary" onClick={() => setEditing(true)}>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setNewChild(false);
+                  setEditing(true);
+                }}
+              >
                 {t('req.propose')}
               </Button>
             </>
           ) : (
             <>
-              <Button onClick={() => setEditing(true)}>{t('req.detail.edit')}</Button>
+              <ApprovalRequestAction
+                projectId={projectId}
+                recordId={requirementId}
+                kind="요구"
+                version={version}
+                approved={approved}
+              />
+              <Button
+                onClick={() => {
+                  setNewChild(false);
+                  setEditing(true);
+                }}
+              >
+                {t('req.detail.edit')}
+              </Button>
               <Button
                 variant="primary"
                 busy={approving}
@@ -279,6 +317,17 @@ export function RequirementDetailPage({
           )
         }
       />
+      {fromRequest && !viewing ? (
+        <p role="status" className="mb-2 text-md text-text-muted" data-field-id="from-request">
+          {boundRequest
+            ? t('req.approve.fromRequest', {
+                who: personLabel(people, fromRequest.requester_id),
+                when: requestedWhen(fromRequest.at),
+                version: fromRequest.target_version,
+              })
+            : t('req.approve.requestStale')}
+        </p>
+      ) : null}
       {approveNote ? (
         <p
           role={approveNote.ok ? 'status' : 'alert'}
@@ -385,6 +434,18 @@ export function RequirementDetailPage({
                     </a>
                   ) : null}
                 </Section>
+              ) : null}
+              {tab === 'family' ? (
+                <RequirementFamily
+                  key={requirementId}
+                  projectId={projectId}
+                  recordId={requirementId}
+                  everApproved={data.approved_version !== undefined}
+                  onNewChild={() => {
+                    setEditing(false);
+                    setNewChild(true);
+                  }}
+                />
               ) : null}
               {tab === 'criteria' ? (
                 <Section title={t('req.detail.criteria')}>
@@ -524,6 +585,22 @@ export function RequirementDetailPage({
                 />
               ) : null}
             </div>
+            {newChild && !editing && !viewing ? (
+              <RequirementEditor
+                projectId={projectId}
+                editing={null}
+                initialAreaId={values['req.group'] ?? ''}
+                parent={{ id: requirementId, no: data.no ?? '', title: data.title ?? '', version }}
+                onClose={() => setNewChild(false)}
+                onSaved={(childId) => {
+                  setNewChild(false);
+                  reload();
+                  void navigate(
+                    `/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(childId)}`,
+                  );
+                }}
+              />
+            ) : null}
             {editing && !viewing ? (
               <RequirementEditor
                 projectId={projectId}

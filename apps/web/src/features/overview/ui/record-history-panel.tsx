@@ -121,7 +121,8 @@ export function RecordHistoryPanel({
           ? { target_id: recordId, page, size: 25 }
           : { target_id: recordId, page: 1, size: STEM },
     },
-    { enabled: !!projectId },
+    // 변경 요청 전체는 줄기(모두)와 변경 요청 종류에서만 쓴다
+    { enabled: !!projectId && (current === 'all' || current === 'changes') },
   );
   const openChanges = useQ(
     'Q-0023-07',
@@ -131,13 +132,17 @@ export function RecordHistoryPanel({
     },
     { enabled: !!projectId },
   );
-  // 열린 것은 늘 읽고, 닫힌 것(해결 유형마다 한 번씩)은 재확인 종류를 골랐을 때만 읽는다 — 한꺼번에 여러 조회를 띄우지 않게
+  // 지금 열린 것과 재확인 종류의 수는 이 기록이 다시 봐야 할 열린 것 하나로 — 요구 상세 머리와 같은 조회다.
+  // 이 기록이 원인인 것과 닫힌 것(해결 유형마다)은 재확인 종류를 열었을 때만 읽는다
+  const openTargets = useRechecks(projectId ?? '', [{ target_id: recordId }], {
+    enabled: !!projectId,
+  });
   const rechecks = useRechecks(
     projectId ?? '',
     [{ target_id: recordId }, { cause_rec_id: recordId }],
-    { closed: current === 'rechecks', enabled: !!projectId },
+    { closed: true, enabled: !!projectId && current === 'rechecks' },
   );
-  const openRechecks = rechecks.items?.filter((item) => item.target_id === recordId && !item.close);
+  const openRechecks = openTargets.items;
   const audits = useQ(
     'Q-0019-09',
     { query: { target_id: recordId, target_kind: kind, page: 1, size: STEM } },
@@ -218,7 +223,7 @@ export function RecordHistoryPanel({
           {
             id: 'rechecks',
             label: t('history.rechecks'),
-            count: rechecks.open,
+            count: openTargets.open,
             hidden: !projectId,
           },
           { id: 'audit', label: t('history.audit') },
@@ -241,7 +246,7 @@ export function RecordHistoryPanel({
             />
           ) : (
             <>
-              {rechecks.items ? (
+              {rechecks.items && rechecks.open !== undefined ? (
                 <p className="mb-2 text-md text-text-muted">
                   {rechecks.complete
                     ? t('history.recheckCount', {

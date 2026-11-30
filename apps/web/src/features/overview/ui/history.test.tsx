@@ -8,6 +8,7 @@ import { createQueryClient } from '../../../shared/api/query-client';
 import { ApprovalsPanel } from './approvals-panel';
 import { AuditPage } from './audit-page';
 import { RecordHistoryPanel } from './record-history-panel';
+import { useRechecks } from '../../change';
 
 const original = client.defaults.adapter;
 let seen: URL[] = [];
@@ -19,7 +20,9 @@ let permissionStatus = 200;
 let approvalStatus = 200;
 /** 닫힌 재확인(해결 유형 조건) 조회를 붙잡는다 — 느린 닫힌 수 조회 흉내 */
 let holdClosed = false;
-const adapter: AxiosAdapter = (config) => {
+let slowCause = false;
+let holdCause = false;
+const adapter: AxiosAdapter = async (config) => {
   const url = new URL(config.url ?? '', 'http://localhost');
   seen.push(url);
   const versions = url.pathname.endsWith('/versions');
@@ -94,6 +97,10 @@ const adapter: AxiosAdapter = (config) => {
   }
   if (url.pathname === '/api/v1/projects/p1/recheck-targets') {
     if (holdClosed && url.searchParams.has('close')) return new Promise(() => {});
+    if (holdCause && url.searchParams.has('cause_rec_id')) return new Promise(() => {});
+    // 원인 쪽 열린 것은 늦게 온다 — 진짜 서버에서 머리의 열린 것보다 뒤에 끝나는 차례
+    if (slowCause && url.searchParams.has('cause_rec_id') && !url.searchParams.has('close'))
+      await new Promise((resolve) => setTimeout(resolve, 80));
     // 해결 유형을 고르지 않으면 열린 것만 — r1이 영향받은 열린 것 하나, r1이 원인인 닫힌 것 하나
     const rows = [
       {
@@ -185,6 +192,8 @@ beforeEach(() => {
   permissionStatus = 200;
   approvalStatus = 200;
   holdClosed = false;
+  slowCause = false;
+  holdCause = false;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -357,4 +366,80 @@ test('버전 보기에서 두 버전을 골라 서버가 계산한 차이를 보
   fireEvent.change(screen.getByLabelText('앞 버전'), { target: { value: '26' } });
   expect(await screen.findByText('서로 다른 두 버전을 고르세요')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '버전 26 보기' })).toBeInTheDocument();
+});
+
+const callsOf = (path: string) => seen.filter((url) => url.pathname.endsWith(path));
+test('기록 이력 — 버전 종류는 버전과 지금 열린 것만 읽고, 재확인 · 감사는 그 종류를 눌러야 읽는다', async () => {
+  show(<RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" />, '/?history=versions');
+  await screen.findByRole('table', { name: '버전 이력' });
+  await screen.findByRole('table', { name: '열린 재확인 대상' });
+  expect(callsOf('/audit-logs')).toHaveLength(0);
+  // 변경 요청은 지금 열린 것(열림 조건)만
+  expect(
+    callsOf('/change-requests').every((url) => url.searchParams.get('status') === '열림'),
+  ).toBe(true);
+  // 재확인은 이 기록이 다시 봐야 할 열린 것 하나만
+  expect(callsOf('/recheck-targets').map((url) => Object.fromEntries(url.searchParams))).toEqual([
+    { target_id: 'r1', page: '1', size: '100' },
+  ]);
+
+  fireEvent.click(screen.getByRole('tab', { name: /^재확인/ }));
+  expect(await screen.findByText('열림 1 · 전체 2')).toBeInTheDocument();
+  expect(callsOf('/recheck-targets').some((url) => url.searchParams.has('cause_rec_id'))).toBe(
+    true,
+  );
+  expect(callsOf('/audit-logs')).toHaveLength(0);
+  fireEvent.click(screen.getByRole('tab', { name: '감사' }));
+  await waitFor(() => expect(callsOf('/audit-logs')).not.toHaveLength(0));
+});
+
+test('닫힌 재확인은 열린 것을 읽은 뒤 동시에 둘까지만 묻는다', async () => {
+  holdClosed = true;
+  show(<RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" />, '/?history=rechecks');
+  await screen.findByRole('table', { name: '이 기록의 재확인 대상' });
+  await waitFor(() =>
+    expect(callsOf('/recheck-targets').filter((url) => url.searchParams.has('close'))).toHaveLength(
+      2,
+    ),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(callsOf('/recheck-targets').filter((url) => url.searchParams.has('close'))).toHaveLength(
+    2,
+  );
+});
+
+function HeaderCount() {
+  const head = useRechecks('p1', [{ target_id: 'r1' }]);
+  return <p>머리 열린 재확인 {head.open ?? '…'}</p>;
+}
+test('머리가 열린 재확인을 이미 읽은 뒤 재확인 종류를 열어도 줄을 그리고 닫힌 것을 묻는다', async () => {
+  slowCause = true;
+  show(
+    <>
+      <HeaderCount />
+      <RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" />
+    </>,
+  );
+  expect(await screen.findByText('머리 열린 재확인 1')).toBeInTheDocument();
+  await screen.findByRole('table', { name: '열린 재확인 대상' });
+  fireEvent.click(screen.getByRole('tab', { name: /^재확인/ }));
+  const table = await screen.findByRole('table', { name: '이 기록의 재확인 대상' });
+  expect(await within(table).findByRole('link', { name: 'REQ-9 기록 9' })).toBeInTheDocument();
+  await waitFor(() => expect(seen.some((url) => url.searchParams.has('close'))).toBe(true));
+  expect(await screen.findByText('열림 1 · 전체 2')).toBeInTheDocument();
+});
+
+test('원인 쪽 조회가 오지 않아도 이 기록이 다시 봐야 할 줄(원인이 요구)은 먼저 그린다', async () => {
+  holdCause = true;
+  show(
+    <>
+      <HeaderCount />
+      <RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" />
+    </>,
+  );
+  expect(await screen.findByText('머리 열린 재확인 1')).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('tab', { name: /^재확인/ }));
+  const table = await screen.findByRole('table', { name: '이 기록의 재확인 대상' });
+  expect(await within(table).findByRole('link', { name: 'REQ-9 기록 9' })).toBeInTheDocument();
+  expect(within(table).queryByRole('status', { name: '불러오는 중…' })).toBeNull();
 });

@@ -1,4 +1,4 @@
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
 
 import type { GetProjectsProjectIdRecheckTargetsResponse } from '../../../shared/api/generated/types.gen';
 import { qOptions } from '../../../shared/api/queries.generated';
@@ -10,6 +10,8 @@ export type Recheck = NonNullable<GetProjectsProjectIdRecheckTargetsResponse['it
 const CLOSES = ['갱신함', '영향 없음', '보류', '취소'] as const;
 /** 한 번에 읽는 줄 수 — 서버 상한 */
 const SIZE = 100;
+/** 닫힌 것 조회를 동시에 몇 개까지 띄우는가 — 한꺼번에 띄우면 다른 조회가 밀린다 */
+const CLOSED_AT_ONCE = 2;
 
 /** 원인 기록 · 영향받은 기록 가운데 하나로 좁힌 조건 */
 export interface RecheckWhere {
@@ -20,7 +22,7 @@ export interface RecheckWhere {
 export interface Rechecks {
   /** 열린 것이 먼저 — 열린 것을 다 읽으면 생기고, 닫힌 것은 읽히는 대로 뒤에 붙는다 */
   items: Recheck[] | undefined;
-  /** 서버가 센 열린 수 */
+  /** 서버가 센 열린 수 — 열린 것 조건을 모두 읽어야 생긴다 */
   open: number | undefined;
   /** 전체 수(닫힌 것까지) — 닫힌 것까지 다 읽어야 생긴다 */
   total: number | undefined;
@@ -46,25 +48,41 @@ export function useRechecks(
     ? [undefined, ...CLOSES]
     : [undefined];
   const asks = wheres.flatMap((where) => closes.map((close) => ({ where, close })));
+  const client = useQueryClient();
+  const optionsOf = ({ where, close }: (typeof asks)[number]) =>
+    qOptions('Q-0047-02', {
+      path: { project_id: projectId },
+      query: {
+        ...where,
+        ...(close ? { close: close as (typeof CLOSES)[number] } : {}),
+        page: 1,
+        size: SIZE,
+      },
+    });
+  const on = options.enabled !== false && !!projectId;
+  const settled = (ask: (typeof asks)[number]) => {
+    const state = client.getQueryState(optionsOf(ask).queryKey);
+    return state?.status === 'success' || state?.status === 'error';
+  };
+  // 열린 것을 다 읽은 뒤 닫힌 것을 차례로 — 앞선 닫힌 조회가 끝나야 다음 것을 띄운다(동시에 둘까지)
+  const openSettled = asks.every((ask) => ask.close || settled(ask));
+  const closedAsks = asks.filter((ask) => ask.close);
   const results = useQueries({
-    queries: asks.map(({ where, close }) => ({
-      ...qOptions('Q-0047-02', {
-        path: { project_id: projectId },
-        query: {
-          ...where,
-          ...(close ? { close: close as (typeof CLOSES)[number] } : {}),
-          page: 1,
-          size: SIZE,
-        },
-      }),
-      enabled: options.enabled !== false && !!projectId,
-      retry: false,
-    })),
+    queries: asks.map((ask) => {
+      const order = closedAsks.indexOf(ask);
+      const allowed =
+        !ask.close ||
+        (openSettled &&
+          closedAsks.slice(0, Math.max(0, order - CLOSED_AT_ONCE + 1)).every(settled));
+      return { ...optionsOf(ask), enabled: on && allowed, retry: false };
+    }),
   });
   const failed = results.find((result) => result.isError);
   const refetch = () => results.forEach((result) => void result.refetch());
-  const openReady = results.every((result, index) => asks[index]!.close || result.data);
-  if (failed || !openReady) {
+  // 열린 것 가운데 하나라도 오면 그린다 — 다른 조건(예: 이 기록이 원인인 것)이 늦어도 이미 읽은 줄을 막지 않는다.
+  // 모두 와야 하는 것은 수(전체 · 닫힘)뿐이다
+  const anyOpen = results.some((result, index) => !asks[index]!.close && result.data);
+  if (failed || !anyOpen) {
     return {
       items: undefined,
       open: undefined,
@@ -94,9 +112,11 @@ export function useRechecks(
     }
   });
   const complete = results.every((result) => result.data);
+  const allOpen = results.every((result, index) => asks[index]!.close || result.data);
   return {
     items: [...opened, ...closed],
-    open,
+    // 열린 수는 열린 것을 모두 읽은 뒤에만 — 일부만 센 수를 보이지 않는다
+    open: allOpen ? open : undefined,
     total: complete ? total : undefined,
     complete,
     truncated,

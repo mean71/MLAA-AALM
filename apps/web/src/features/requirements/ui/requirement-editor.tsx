@@ -13,6 +13,7 @@ import { Button } from '../../../shared/ui/base/button';
 import { Checkbox, SelectField, TextareaField, TextField } from '../../../shared/ui/base/field';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { diffFields, proposeChange } from '../../change';
+import { createTraceLink } from '../../trace';
 import { APPLICABLE_FIELDS, toFieldValues, type RequirementDraft } from '../model/requirements';
 import { createRequirement, saveRequirementVersion } from '../api/requirements';
 
@@ -26,12 +27,21 @@ export interface EditingRequirement {
   description?: string;
 }
 
+/** 하위 요구를 만들 때의 상위 요구 — 저장한 뒤 새 요구에서 이 요구로 상위 링크를 잇는다 */
+export interface ParentRequirementRef {
+  id: string;
+  no: string;
+  title: string;
+  version: number;
+}
+
 /** 저장 전 비교와 충돌 때도 적은 값을 남기는 요구 편집 패널. */
 export function RequirementEditor({
   projectId,
   editing,
   initialAreaId = '',
   propose = false,
+  parent = null,
   onClose,
   onSaved,
 }: {
@@ -39,6 +49,7 @@ export function RequirementEditor({
   editing: EditingRequirement | null;
   initialAreaId?: string;
   propose?: boolean;
+  parent?: ParentRequirementRef | null;
   onClose: () => void;
   onSaved: (recordId: string) => void;
 }) {
@@ -92,7 +103,15 @@ export function RequirementEditor({
   const [latest, setLatest] = useState<{ version: number; title: string } | null>(null);
   const [latestBusy, setLatestBusy] = useState(false);
   const requestKey = useRef<string | null>(null);
-  const onSave = form.handleSubmit(async ({ reason, ...value }) => {
+  // 하위 요구는 만든 뒤 상위 링크를 잇는다 — 잇기만 실패하면 다시 저장할 때 요구를 또 만들지 않는다
+  const [created, setCreated] = useState<string | null>(null);
+  const linkKey = useRef<string | null>(null);
+  const onSave = form.handleSubmit(async ({ reason, ...entered }) => {
+    // 고치기 · 변경 요청에서 아키텍처 대상은 사람이 바꿨을 때만 싣는다
+    const value =
+      editing && !form.getFieldState('driver').isDirty
+        ? { ...entered, driver: undefined }
+        : entered;
     setBusy(true);
     setFailure(null);
     setStale(false);
@@ -133,7 +152,24 @@ export function RequirementEditor({
           },
         );
         onSaved(editing.id);
-      } else onSaved(await createRequirement(projectId, value, requestKey.current));
+      } else {
+        const id = created ?? (await createRequirement(projectId, value, requestKey.current));
+        if (parent) {
+          linkKey.current ??= crypto.randomUUID();
+          try {
+            await createTraceLink(
+              { fromId: id, fromVer: 1, toId: parent.id, toVer: parent.version, kind: '상위' },
+              linkKey.current,
+            );
+          } catch (error) {
+            if (error instanceof HttpError && error.status !== 0) linkKey.current = null;
+            setCreated(id);
+            setFailure(t('req.child.linkFailed'));
+            return;
+          }
+        }
+        onSaved(id);
+      }
     } catch (error) {
       if (error instanceof HttpError && error.status !== 0) requestKey.current = null;
       const shape = error instanceof HttpError ? problemShape(error) : null;
@@ -189,11 +225,16 @@ export function RequirementEditor({
           before: (before['rqa.area'] ?? []).join(' · '),
           after: (draft.fields ?? []).join(' · '),
         },
-        {
-          label: '아키텍처 대상',
-          before: before['req.driver'] === undefined ? '' : before['req.driver'] ? '예' : '아니오',
-          after: draft.driver ? '예' : '아니오',
-        },
+        ...(form.getFieldState('driver').isDirty
+          ? [
+              {
+                label: '아키텍처 대상',
+                before:
+                  before['req.driver'] === undefined ? '' : before['req.driver'] ? '예' : '아니오',
+                after: draft.driver ? '예' : '아니오',
+              },
+            ]
+          : []),
         ...(propose
           ? []
           : [{ label: '설명', before: editing.description ?? '', after: draft.description ?? '' }]),
@@ -216,6 +257,12 @@ export function RequirementEditor({
         <p className="font-mono text-md text-text-subtle">
           {editing ? editing.no : t('req.edit.no.pending')}
         </p>
+        {parent && !editing ? (
+          <p className="text-md text-text-default" data-field-id="parent">
+            <span className="text-text-muted">{t('req.child.parent')}: </span>
+            {`${parent.no} ${parent.title}`.trim()}
+          </p>
+        ) : null}
         {failure ? (
           <p role="alert" className="text-tone-danger-fg">
             {failure}

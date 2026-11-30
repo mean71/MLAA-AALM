@@ -235,7 +235,8 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
   const [outPage, setOutPage] = useState(1);
   const [inPage, setInPage] = useState(1);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const me = useRecord({ path: { record_id: recordId } });
+  // 요구 상세가 이미 읽은 기록 — 탭을 열 때 다시 읽지 않는다(쓰기 뒤 갱신은 그대로)
+  const me = useRecord({ path: { record_id: recordId } }, { refetchOnMount: false });
   const out = useLinks(recordId, 'out', outPage);
   const incoming = useLinks(recordId, 'in', inPage);
   const refresh = useTraceRefresh();

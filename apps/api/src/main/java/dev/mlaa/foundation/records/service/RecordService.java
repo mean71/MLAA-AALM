@@ -282,12 +282,14 @@ public class RecordService implements RecordAccess {
                     ? view(latest, true).fieldValues()
                     : request.fieldValues();
             if (latest.kind().equals(REQUIREMENT) && request.fieldValues() != null) {
-              // 값 묶음을 보내면 지금 드라이버 지정도 함께 — 빠진 것을 아니오로 저장하지 않는다
-              if (hasField(definition, DRIVER) && !request.fieldValues().containsKey(DRIVER)) {
-                throw MlaaException.field(
-                    ErrorCode.SCHEMA_VIOLATION, "/field_values/" + DRIVER, "드라이버 지정을 함께 보내야 합니다");
-              }
               given = requirementInput(definition, request.fieldValues());
+              // 드라이버 지정 생략 = 앞 버전 값 그대로 — 앞 버전에도 없으면 없는 채(미확인을 아니오로 바꾸지 않는다)
+              if (hasField(definition, DRIVER) && !given.containsKey(DRIVER)) {
+                Object kept = view(latest, false).fieldValues().get(DRIVER);
+                if (kept != null) {
+                  given.put(DRIVER, kept);
+                }
+              }
             }
             if (latest.kind().equals(AREA) && request.fieldValues() != null) {
               Map<String, Object> area = areaInput(request.fieldValues(), false);

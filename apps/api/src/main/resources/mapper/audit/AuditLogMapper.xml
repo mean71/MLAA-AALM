@@ -65,6 +65,7 @@
     <where>
       <if test="targetId != null">a.target_id = #{targetId}</if>
       <if test="targetKind != null">and coalesce(a.target_kind, r.kind) = #{targetKind}</if>
+      <if test="decision != null">and a.decision = #{decision}</if>
       and (
         <!-- 대상 없는 사건과 이 조직의 관리 대상을 구별한다. 미해석 ID를 조직 사건으로 승격하지 않는다. -->
         (a.target_kind is null and (

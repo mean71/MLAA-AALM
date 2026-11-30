@@ -710,4 +710,46 @@ class ChangeRequestIntegrationTests {
     mvc.perform(get(list).param("status", "열림").cookie(strangerWork))
         .andExpect(status().isNotFound());
   }
+
+  @Test
+  void 빈_사유의_반려는_사유_없이_남고_감사는_판정으로_좁힌다() throws Exception {
+    String request = proposeId("반려할 제안");
+    mvc.perform(
+            flows.write(
+                "/api/v1/change-requests/" + request + "/reject",
+                "{\"reject_reason\":\"   \"}",
+                admin))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
+        .andExpect(jsonPath("$.status").value("반려됨"))
+        .andExpect(jsonPath("$.rejected_at").isString())
+        .andExpect(jsonPath("$.reject_reason").doesNotExist());
+    // 버전 충돌 하나를 남긴다
+    mvc.perform(
+            flows.put("/api/v1/records/" + record, "{\"base_version\":9,\"title\":\"충돌\"}", admin))
+        .andExpect(status().isConflict());
+
+    for (String decision : new String[] {"허용", "버전 불일치"}) {
+      long expected =
+          count(
+              "select count(*) from mlaa.audit_log where decision = '"
+                  + decision
+                  + "' and target_id = '"
+                  + record
+                  + "'");
+      assertThat(expected).isPositive();
+      mvc.perform(
+              get("/api/v1/audit-logs")
+                  .param("target_id", record)
+                  .param("decision", decision)
+                  .param("size", "100")
+                  .cookie(admin))
+          .andExpect(status().isOk())
+          .andExpect(responseSchema("/api/v1/audit-logs"))
+          .andExpect(jsonPath("$.total").value((int) expected))
+          .andExpect(jsonPath("$.items[?(@.decision != '" + decision + "')]").isEmpty());
+    }
+    mvc.perform(get("/api/v1/audit-logs").param("decision", "보류").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+  }
 }

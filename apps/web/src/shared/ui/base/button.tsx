@@ -24,6 +24,14 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
 }
 
+/** 단추 모양 — 단추와 단추 모양 링크가 같이 쓴다 */
+export function buttonClass(variant: ButtonVariant): string {
+  return cn(
+    'inline-flex h-8 items-center justify-center gap-2 rounded-md px-3 text-lg font-semibold whitespace-nowrap',
+    VARIANT_CLASS[variant],
+  );
+}
+
 export function Button({
   variant = 'secondary',
   busy = false,
@@ -39,9 +47,8 @@ export function Button({
     <button
       type={type}
       className={cn(
-        'inline-flex h-8 items-center justify-center gap-2 rounded-md px-3 text-lg font-semibold whitespace-nowrap',
+        buttonClass(variant),
         'disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-state-disabled-bg disabled:text-state-disabled-fg',
-        VARIANT_CLASS[variant],
         block && 'w-full',
         className,
       )}

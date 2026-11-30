@@ -48,6 +48,17 @@ export function loginPath(from: { pathname: string; search: string }): string {
 }
 
 /**
+ * 로그인하지 않은 사람이 로그인이 필요한 화면에 왔을 때 갈 곳.
+ * 첫 주소(`/`)로 오면 서비스 소개, 다른 주소는 로그인(돌아올 주소를 싣는다)
+ */
+export function signedOutPath(from: { pathname: string; search: string }): string {
+  if (from.pathname === '/' && from.search === '') {
+    return '/about';
+  }
+  return loginPath(from);
+}
+
+/**
  * 로그인 뒤 돌아갈 주소 — 이 앱 안의 경로만 받는다.
  * 다른 사이트 주소(//host, http:…)나 로그인 전 화면이면 대시보드로 보낸다.
  */

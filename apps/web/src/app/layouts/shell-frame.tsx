@@ -8,7 +8,7 @@ import { useSession } from '../../features/foundation/auth';
 import { t } from '../../shared/i18n/t';
 import { Skeleton } from '../../shared/ui/base/skeleton';
 import { ErrorState } from '../../shared/ui/state/state-panel';
-import { decideRoute, loginPath, routeAccess } from '../router/guard';
+import { decideRoute, routeAccess, signedOutPath } from '../router/guard';
 import { useMenuState } from './menu-state';
 import type { NavTree } from './nav';
 import { SideMenu } from './side-menu';
@@ -62,7 +62,7 @@ function Frame({ nav }: { nav: NavTree }) {
   const sideActive = layout.side.mode === 'docked' || active === 'side';
   const agentActive = layout.agent.mode === 'docked' || active === 'agent';
   if (decision === 'to-login') {
-    return <Navigate to={loginPath(location)} replace />;
+    return <Navigate to={signedOutPath(location)} replace />;
   }
   const menuOpen = menu.mode === 'open' || menu.mode === 'drawer';
   return (

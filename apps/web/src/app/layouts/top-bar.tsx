@@ -6,6 +6,7 @@ import { toggledAppearance } from '../../shared/theme/theme-resolver';
 import { IconButton } from '../../shared/ui/base/button';
 import { Icon } from '../../shared/ui/icon/icon';
 import { AccountMenu } from './account-menu';
+import { HelpMenu } from './help-menu';
 import { crumbs } from './nav';
 
 export interface TopBarProps {
@@ -88,6 +89,7 @@ export function TopBar({ menuOpen, onToggleMenu, me }: TopBarProps) {
       </Link>
       <Breadcrumb />
       <div className="ml-auto flex items-center gap-1">
+        <HelpMenu />
         <IconButton
           label={t(applied === 'dark' ? 'shell.theme.toLight' : 'shell.theme.toDark')}
           onClick={() => setAppearance(toggledAppearance(applied))}

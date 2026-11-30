@@ -2,6 +2,10 @@
   "version": 1,
   "layouts": [
     {
+      "id": "public",
+      "file": "app/layouts/public-layout.tsx"
+    },
+    {
       "id": "auth",
       "file": "app/layouts/auth-layout.tsx"
     },
@@ -20,6 +24,56 @@
     }
   ],
   "routes": [
+    {
+      "id": "PG-PUB-01",
+      "path": "/about",
+      "file": "pages/foundation/public/pg-pub-01.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": ["Q-0010-01"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-PUB-02",
+      "path": "/terms",
+      "file": "pages/foundation/public/pg-pub-02.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": ["Q-0010-01"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-PUB-03",
+      "path": "/privacy",
+      "file": "pages/foundation/public/pg-pub-03.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": ["Q-0010-01"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-PUB-05",
+      "path": "/about/features",
+      "file": "pages/foundation/public/pg-pub-05.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": [],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-PUB-06",
+      "path": "/about/tour",
+      "file": "pages/foundation/public/pg-pub-06.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": [],
+      "ownerQueries": [],
+      "actions": []
+    },
     {
       "id": "PG-CHG-01",
       "path": "/projects/:projectId/changes",

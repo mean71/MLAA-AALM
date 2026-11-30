@@ -69,6 +69,7 @@ function renderShell(path = '/') {
       children: [{ index: true, id: 'PG-HOME-01', Component: () => <p>본문</p> }],
     },
     { path: '/login', Component: () => <p>로그인 화면</p> },
+    { path: '/about', Component: () => <p>서비스 소개 화면</p> },
   ]);
   const queryClient = createQueryClient();
   render(
@@ -100,9 +101,16 @@ test('세션을 확인하는 동안에는 뼈대를 보이고 본문을 그리�
   expect(screen.queryByText('본문')).toBeNull();
 });
 
-test('로그인하지 않았으면 로그인 화면으로 보낸다', async () => {
+test('로그인하지 않고 첫 주소로 오면 서비스 소개로 보낸다', async () => {
   meStatus = 401;
   renderShell();
+
+  expect(await screen.findByText('서비스 소개 화면')).toBeInTheDocument();
+});
+
+test('로그인하지 않고 다른 보호 주소로 오면 로그인 화면으로 보낸다', async () => {
+  meStatus = 401;
+  renderShell('/?panel=x');
 
   expect(await screen.findByText('로그인 화면')).toBeInTheDocument();
 });

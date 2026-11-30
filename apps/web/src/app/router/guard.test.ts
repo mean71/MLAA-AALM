@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { decideRoute, loginPath, nextPath, routeAccess } from './guard';
+import { decideRoute, loginPath, nextPath, routeAccess, signedOutPath } from './guard';
+
+describe('로그인하지 않은 사람이 갈 곳', () => {
+  it('첫 주소로 오면 서비스 소개로 보낸다', () => {
+    expect(signedOutPath({ pathname: '/', search: '' })).toBe('/about');
+  });
+  it('검색어가 붙은 첫 주소와 다른 보호 주소는 로그인으로 보내고 돌아올 주소를 싣는다', () => {
+    expect(signedOutPath({ pathname: '/', search: '?x=1' })).toBe('/login?next=%2F%3Fx%3D1');
+    expect(signedOutPath({ pathname: '/projects/1', search: '' })).toBe(
+      '/login?next=%2Fprojects%2F1',
+    );
+  });
+  it('공개 화면은 세션을 확인하는 동안에도 그린다', () => {
+    expect(decideRoute(routeAccess([{ id: 'PG-PUB-01' }], 'signed-in'), 'loading')).toBe('render');
+  });
+});
 
 describe('가드 판정', () => {
   it('세션을 확인하는 동안에는 기다린다', () => {

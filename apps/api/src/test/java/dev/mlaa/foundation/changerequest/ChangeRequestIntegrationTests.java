@@ -41,6 +41,9 @@ class ChangeRequestIntegrationTests {
   @Autowired AuthProperties auth;
   @Autowired SessionProperties sessionProperties;
 
+  private static final tools.jackson.databind.json.JsonMapper JSON =
+      tools.jackson.databind.json.JsonMapper.builder().build();
+
   private PasskeyFlows flows;
   private Cookie owner;
   private Cookie admin;
@@ -470,6 +473,62 @@ class ChangeRequestIntegrationTests {
     mvc.perform(get("/api/v1/projects/" + project + "/change-requests").cookie(member))
         .andExpect(status().isNotFound());
     assertThat(count("select count(*) from mlaa.change_request")).isEqualTo(1);
+  }
+
+  /** 긴 글 하나 — 따옴표 · 역슬래시 · 줄바꿈 · 보조 평면 글자를 앞에 두고 길이(UTF-16 단위)를 맞춘다 */
+  private static String longText(int length) {
+    String head = "\"따옴표\" 역슬래시\\ 줄바꿈\n탭\t 😀𠀀 ";
+    return head + "가".repeat(length - head.length());
+  }
+
+  private static String change(String field, @org.jspecify.annotations.Nullable String value) {
+    return "{\"path\":{\"field\":\"%s\"},\"new_value\":%s}"
+        .formatted(field, JSON.writeValueAsString(value));
+  }
+
+  @Test
+  void 긴_글의_변경_요청은_칸의_상한까지_받고_원문_그대로_반영한다() throws Exception {
+    // 칸의 상한(요구의 해결 방안 20000자)을 넘으면 자르지 않고 거부한다 — 직렬화한 길이로 막지 않는다
+    propose(admin, 1, change("req.solution", longText(20001)))
+        .andExpect(status().isUnprocessableContent());
+    for (int length : new int[] {4000, 4001}) {
+      propose(admin, 1, change("req.solution", longText(length))).andExpect(status().isCreated());
+    }
+    String text = longText(20000);
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record,
+                ("{\"base_version\":1,\"field_values\":{\"req.class\":\"기능\",\"req.status\":\"후보\","
+                        + "\"req.group\":\"%s\",\"req.order\":1,\"req.memo\":\"지울 메모\"}}")
+                    .formatted(area),
+                admin))
+        .andExpect(status().isOk());
+    String request =
+        flows
+            .body(
+                propose(admin, 2, change("req.solution", text) + "," + change("req.memo", null))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    assertThat(
+            count(
+                "select count(*) from mlaa.change_request_field where cp_id = '"
+                    + request
+                    + "' and field = 'req.solution' and char_length(new_value) > 4000"))
+        .isEqualTo(1);
+    mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
+        .andExpect(
+            jsonPath("$.targets[0].changes[?(@.path.field == 'req.solution')].new_value")
+                .value(text))
+        .andExpect(
+            jsonPath("$.targets[0].changes[?(@.path.field == 'req.memo')].old").value("지울 메모"));
+
+    String approvalId = approval(admin, adminDevice, "변경 요청", request, 0);
+    apply(admin, request, approvalId).andExpect(status().isOk());
+    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.field_values['req.solution']").value(text))
+        .andExpect(jsonPath("$.field_values['req.memo']").doesNotExist());
   }
 
   private void checkReadSchemas(String request) throws Exception {

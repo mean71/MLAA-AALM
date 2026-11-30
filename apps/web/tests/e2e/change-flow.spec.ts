@@ -87,7 +87,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await area.getByLabel('이름').fill('회원 관리');
       await area.getByRole('button', { name: '저장' }).click();
       await expect(writer.getByText('기능 영역을 저장했습니다')).toBeVisible();
-      await writer.getByRole('button', { name: '요구 만들기' }).click();
+      await writer.getByRole('button', { name: '요구 만들기', exact: true }).click();
       const create = writer.getByRole('complementary', { name: '요구 만들기' });
       await create.getByLabel('이름').fill('초대로 가입한다');
       const areaSelect = create.getByLabel('기능 영역', { exact: true });
@@ -151,7 +151,9 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
 
     await test.step('하위 요구를 만들고 추적 링크 탭에서 상위 요구로 잇는다', async () => {
       await writer.getByRole('link', { name: '요구사항', exact: true }).first().click();
-      await writer.getByRole('button', { name: '요구 만들기' }).click();
+      // 목록이 열린 뒤 누른다 — 상세의 「하위 요구 만들기」와 이름이 겹치지 않게 정확히 고른다
+      await expect(writer).toHaveURL(/\/requirements$/);
+      await writer.getByRole('button', { name: '요구 만들기', exact: true }).click();
       const create = writer.getByRole('complementary', { name: '요구 만들기' });
       await create.getByLabel('이름').fill('만료된 초대는 거부한다');
       await expect(create.getByLabel('기능 영역', { exact: true })).not.toHaveValue('');

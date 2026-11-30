@@ -29,8 +29,9 @@ export function useOpenRequests(
   projectId: string,
   recordId: string,
   version: number,
+  enabled = true,
 ): readonly ApprovalRequest[] {
-  const requests = useApprovalRequests(projectId, 1, 100);
+  const requests = useApprovalRequests(projectId, 1, 100, enabled);
   return (requests.data?.items ?? []).filter(
     (item) =>
       item.target_id === recordId && item.target_version === version && item.status === '열림',
@@ -56,20 +57,22 @@ export function ApprovalRequestAction({
   approved: boolean;
 }) {
   const permissions = useProjectPermissions(projectId);
-  const people = useProjectPeople(projectId);
   const { me } = useSession();
   const refresh = useApprovalRequestRefresh(projectId);
-  const open = useOpenRequests(projectId, recordId, version);
+  // 결재할 일은 단추를 보일 수 있을 때만 읽는다 — 상세를 열 때 조회를 늘리지 않게
+  const writeAction = permissions.data?.record_kind_actions?.[kind] ?? 'P-REQ';
+  const canWrite = permissions.data?.actions.includes(writeAction) === true;
+  const open = useOpenRequests(projectId, recordId, version, canWrite && !approved);
   const [sent, setSent] = useState<ApprovalRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const key = useRef<string | null>(null);
-  const writeAction = permissions.data?.record_kind_actions?.[kind] ?? 'P-REQ';
-  const canWrite = permissions.data?.actions.includes(writeAction) === true;
   const shown = [
     ...(sent && sent.target_version === version ? [sent] : []),
     ...open.filter((item) => item.id !== sent?.id),
   ];
+  // 이름은 보일 요청이 있을 때만 읽는다
+  const people = useProjectPeople(shown.length ? projectId : undefined);
   const mine = shown.some((item) => item.requester_id === me?.id);
   const send = () => {
     setBusy(true);

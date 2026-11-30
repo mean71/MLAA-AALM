@@ -589,12 +589,10 @@ test('지금 버전이 승인본보다 새로우면 두 버전을 함께 보인�
   expect(screen.getByText('상태 승인 뒤 고침')).toBeInTheDocument();
 });
 
-test('추적 탭을 열 때만 들어오는 연결을 조회하고 선택한 탭만 보인다 — 본문은 상위 요구만 읽는다', async () => {
+test('추적 탭을 열 때만 연결을 조회하고 선택한 탭만 보인다', async () => {
   renderApp('/projects/p1/requirements/r1');
   await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
-  const linkReads = () => seen.filter((call) => call.call.endsWith('/trace-links'));
-  await waitFor(() => expect(linkReads()).not.toHaveLength(0));
-  expect(linkReads().every((call) => call.query.get('direction') === 'out')).toBe(true);
+  expect(seen.some((call) => call.call.endsWith('/trace-links'))).toBe(false);
   fireEvent.click(screen.getByRole('tab', { name: '추적 링크' }));
   expect(await screen.findByText('이어진 기록이 없습니다')).toBeInTheDocument();
   expect(screen.queryByRole('table', { name: /^수용 기준(?: \d+)?$/ })).not.toBeInTheDocument();
@@ -1064,6 +1062,7 @@ test('상위 · 하위 요구 — 상위 한 줄과 하위 표, 하위 요구를
   store[0].field_values['req.group'] = 'area-2';
   renderApp('/projects/p1/requirements/r1');
 
+  fireEvent.click(await screen.findByRole('tab', { name: '상위 · 하위 요구' }));
   const family = await screen.findByRole('region', { name: '상위 · 하위 요구' });
   expect(await within(family).findByText('없음 — 맨 위 요구')).toBeInTheDocument();
   const children = within(family).getByRole('table', { name: '하위 요구 표' });
@@ -1093,6 +1092,7 @@ test('상위 · 하위 요구 — 상위 한 줄과 하위 표, 하위 요구를
     to_ver: 1,
     kind: '상위',
   });
+  fireEvent.click(await screen.findByRole('tab', { name: '상위 · 하위 요구' }));
   const own = await screen.findByRole('region', { name: '상위 · 하위 요구' });
   expect(
     await within(own).findByRole('link', { name: 'REQ-0001 초대로만 가입한다' }),
@@ -1102,6 +1102,7 @@ test('상위 · 하위 요구 — 상위 한 줄과 하위 표, 하위 요구를
 test('하위 요구 — 상위 링크 잇기만 실패하면 다시 저장할 때 요구를 또 만들지 않는다', async () => {
   permitted = ['P-REQ'];
   renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('tab', { name: '상위 · 하위 요구' }));
   const family = await screen.findByRole('region', { name: '상위 · 하위 요구' });
   fireEvent.click(within(family).getByRole('button', { name: '하위 요구 만들기' }));
   const panel = await screen.findByRole('complementary', { name: '요구 만들기' });
@@ -1168,4 +1169,17 @@ test('수용 기준 줄 더하기는 아키텍처 대상을 싣지 않는다', (
       { 'req.driver': true, 'req.order': 2 },
     ),
   ).not.toHaveProperty('req.driver');
+});
+
+test('상세를 열면 상위 · 하위 요구와 추적 링크는 읽지 않고, 쓸 권한이 없으면 결재할 일도 읽지 않는다', async () => {
+  renderApp('/projects/p1/requirements/r1');
+  await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
+  await waitFor(() =>
+    expect(seen.some((item) => item.call === 'GET /api/v1/me/permissions')).toBe(true),
+  );
+  expect(seen.some((item) => item.call.endsWith('/trace-links'))).toBe(false);
+  expect(seen.some((item) => item.query.has('parent_id'))).toBe(false);
+  expect(seen.some((item) => item.call.endsWith('/approval-requests'))).toBe(false);
+  // 하위 요구 만들기 단추는 상위 · 하위 요구 탭에만 있다 — 본문 탭의 「요구 만들기」와 겹치지 않는다
+  expect(screen.queryByRole('button', { name: '하위 요구 만들기' })).toBeNull();
 });

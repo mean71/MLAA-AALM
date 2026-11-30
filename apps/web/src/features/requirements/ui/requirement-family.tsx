@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { useQ } from '../../../shared/api/queries.generated';
+import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { useRecord } from '../../../shared/api/use-record';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
@@ -47,16 +48,19 @@ export function RequirementFamily({
   projectId,
   recordId,
   everApproved,
-  canCreate,
   onNewChild,
 }: {
   projectId: string;
   recordId: string;
   /** 승인된 적이 있으면 상위 바꾸기는 변경 요청으로 */
   everApproved: boolean;
-  canCreate: boolean;
   onNewChild: () => void;
 }) {
+  const permissions = useProjectPermissions(projectId);
+  const canCreate =
+    permissions.data?.actions.includes(
+      permissions.data.record_kind_actions?.['요구'] ?? 'P-REQ',
+    ) === true;
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<(typeof SIZES)[number]>(25);
   const children = useQ('Q-0023-08', {

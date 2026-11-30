@@ -680,6 +680,7 @@ export const messages = {
   'req.child.linkFailed':
     '요구는 만들었지만 상위 요구를 잇지 못했습니다 — 저장을 다시 누르면 잇기만 다시 합니다',
   'req.family.title': '상위 · 하위 요구',
+  'req.detail.family': '상위 · 하위 요구',
   'req.family.parent': '상위 요구',
   'req.family.parent.none': '없음 — 맨 위 요구',
   'req.family.children': '하위 요구',

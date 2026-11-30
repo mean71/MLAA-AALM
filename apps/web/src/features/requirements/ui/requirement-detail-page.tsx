@@ -32,7 +32,6 @@ import { saveRequirementVersion } from '../api/requirements';
 import { AssignmentField } from './assignment-field';
 import { RequirementEditor } from './requirement-editor';
 import { RequirementFamily } from './requirement-family';
-import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { ApprovalRequestAction, requestedWhen } from './approval-request-action';
 import { useApprovalRequests } from '../api/approval-requests';
 import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
@@ -42,6 +41,7 @@ import { Tabs } from '../../../shared/ui/base/tabs';
 const DETAIL_TABS = [
   { id: 'body', label: 'req.detail.body' },
   { id: 'criteria', label: 'req.detail.criteria' },
+  { id: 'family', label: 'req.detail.family' },
   { id: 'trace', label: 'req.detail.trace' },
   { id: 'history', label: 'req.detail.history' },
 ] as const;
@@ -124,12 +124,8 @@ export function RequirementDetailPage({
   const fromRequestId = search.get('approval_request');
   const requests = useApprovalRequests(projectId, 1, 100, !!fromRequestId);
   const fromRequest = requests.data?.items.find((item) => item.id === fromRequestId);
-  const people = useProjectPeople(projectId);
-  const permissions = useProjectPermissions(projectId);
-  const canWriteRequirement =
-    permissions.data?.actions.includes(
-      permissions.data.record_kind_actions?.['요구'] ?? 'P-REQ',
-    ) === true;
+  // 올린 사람 이름은 결재 요청에서 열었을 때만 읽는다
+  const people = useProjectPeople(fromRequestId ? projectId : undefined);
   const [newChild, setNewChild] = useState(false);
 
   if (record.isError && !record.data) {
@@ -439,13 +435,12 @@ export function RequirementDetailPage({
                   ) : null}
                 </Section>
               ) : null}
-              {tab === 'body' && !viewing ? (
+              {tab === 'family' ? (
                 <RequirementFamily
                   key={requirementId}
                   projectId={projectId}
                   recordId={requirementId}
                   everApproved={data.approved_version !== undefined}
-                  canCreate={canWriteRequirement}
                   onNewChild={() => {
                     setEditing(false);
                     setNewChild(true);

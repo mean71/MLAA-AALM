@@ -72,7 +72,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await areaEdit.getByRole('button', { name: '저장', exact: true }).click();
   await expect(areaEdit).toHaveCount(0);
   // 요구 만들기 — 방금 만든 기능 영역이 골라져 있다
-  await member.getByRole('button', { name: '요구 만들기' }).click();
+  await member.getByRole('button', { name: '요구 만들기', exact: true }).click();
   const panel = member.getByRole('complementary', { name: '요구 만들기' });
   await panel.getByLabel('이름').fill('초대로만 가입한다');
   await expect(panel.getByLabel('기능 영역', { exact: true }).locator('option:checked')).toHaveText(
@@ -175,7 +175,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await shot(member, '요구-감사');
 
   // 하위 요구 만들기 — 상위를 이 요구로 채운 패널, 저장하면 상위 링크까지 잇고 새 요구로 간다
-  await member.getByRole('tab', { name: '본문', exact: true }).click();
+  await member.getByRole('tab', { name: '상위 · 하위 요구', exact: true }).click();
   const family = member.getByRole('region', { name: '상위 · 하위 요구' });
   await expect(family.getByText('없음 — 맨 위 요구')).toBeVisible();
   await expect(
@@ -200,6 +200,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(
     member.getByRole('heading', { name: /^REQ-\d+ 초대 링크는 한 번만 쓴다$/ }),
   ).toBeVisible();
+  await member.getByRole('tab', { name: '상위 · 하위 요구', exact: true }).click();
   const childFamily = member.getByRole('region', { name: '상위 · 하위 요구' });
   await expect(
     childFamily.getByRole('link', { name: /^REQ-\d+ 초대받은 사람만 가입한다$/ }),

@@ -243,6 +243,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(writer.getByRole('heading', { name: new RegExp(after) })).toBeVisible();
       await expect(writer.getByText('버전 3', { exact: true })).toBeVisible();
       await writer.getByRole('tab', { name: '이력', exact: true }).click();
+      await writer.getByRole('tab', { name: /^버전/ }).click();
       await expect(writer.getByRole('table', { name: '버전 이력' }).getByRole('row')).toHaveCount(
         4,
       );
@@ -331,6 +332,8 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await writer.getByRole('link', { name: '이력 · 감사', exact: true }).click();
       const response = await projectAudit;
       expect(response.status()).toBe(200);
+      await expect(writer.getByRole('table', { name: '기록 줄' })).toBeVisible();
+      await writer.getByRole('tab', { name: '표', exact: true }).click();
       await expect(writer.getByRole('table', { name: '감사 기록 표' })).toBeVisible();
       await shot(writer, '프로젝트-직접-이력');
       const orgAudit = owner.waitForResponse((result) => {

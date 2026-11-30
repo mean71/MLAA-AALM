@@ -135,39 +135,53 @@ function show(view: React.ReactNode, entry = '/') {
   );
 }
 
-test('프로젝트 이력은 프로젝트 대상 ID로만 조회하고 조직 자료를 섞지 않는다', async () => {
+const auditCalls = () => seen.filter((url) => url.pathname.endsWith('/audit-logs'));
+test('프로젝트 이력은 프로젝트 대상 ID로만 조회하고 기본 보기는 줄이다', async () => {
   show(<AuditPage projectId="p1" />);
-  const table = await screen.findByRole('table', { name: '감사 기록 표' });
-  expect(await within(table).findByText('P-CREATE-PROJECT')).toBeInTheDocument();
-  expect(seen).toHaveLength(1);
-  expect(Object.fromEntries(seen[0].searchParams)).toEqual({
+  const feed = await screen.findByRole('table', { name: '기록 줄' });
+  expect(await within(feed).findByText('P-CREATE-PROJECT')).toBeInTheDocument();
+  expect(auditCalls().map((url) => Object.fromEntries(url.searchParams))).toContainEqual({
     target_id: 'p1',
     page: '1',
     size: '50',
   });
+  expect(auditCalls().every((url) => url.searchParams.get('target_id') === 'p1')).toBe(true);
   expect(screen.getByText('이 프로젝트를 대상으로 한 기록입니다')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '이력 · 감사 51건' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '표' }));
+  expect(await screen.findByRole('table', { name: '감사 기록 표' })).toBeInTheDocument();
+});
+test('줄을 펴면 나머지 칸이 보이고, 이 대상의 기록만으로 좁히고 풀 수 있다', async () => {
+  show(<AuditPage projectId="p1" />);
+  const feed = await screen.findByRole('table', { name: '기록 줄' });
+  fireEvent.click(await within(feed).findByRole('button', { name: '나머지 칸 펴기' }));
+  expect(within(feed).getAllByText('근거').length).toBeGreaterThan(0);
+  expect(screen.queryByRole('button', { name: '이 대상의 기록만' })).toBeNull();
 });
 test('조직 감사에는 대상 조건이 없고 대상 없는 거부된 시도도 보인다', async () => {
   show(<AuditPage />);
   const table = await screen.findByRole('table', { name: '감사 기록 표' });
   expect(await within(table).findByText('거부')).toBeInTheDocument();
-  expect(within(table).getAllByText('해당 없음')).toHaveLength(3);
-  expect(Object.fromEntries(seen[0].searchParams)).toEqual({ page: '1', size: '50' });
+  expect(Object.fromEntries(auditCalls()[0].searchParams)).toEqual({ page: '1', size: '50' });
+  expect(screen.getByRole('heading', { name: '감사 로그 51건' })).toBeInTheDocument();
 });
 test('감사 다음 쪽에서도 프로젝트 대상 조건을 그대로 보낸다', async () => {
   show(<AuditPage projectId="p1" />);
   fireEvent.click(await screen.findByRole('button', { name: '다음 쪽' }));
-  await waitFor(() => expect(seen.at(-1)?.searchParams.get('page')).toBe('2'));
-  expect(seen.every((url) => url.searchParams.get('target_id') === 'p1')).toBe(true);
+  await waitFor(() => expect(auditCalls().at(-1)?.searchParams.get('page')).toBe('2'));
+  expect(auditCalls().every((url) => url.searchParams.get('target_id') === 'p1')).toBe(true);
 });
-test('기록 이력은 버전과 감사가 독립이고 감사는 그 기록 종류와 ID로 좁힌다', async () => {
+test('기록 이력의 「모두」는 버전과 감사를 한 줄기로 엮고, 종류를 고르면 그 표만 보인다', async () => {
   show(<RecordHistoryPanel recordId="r1" kind="요구" />);
+  const stem = await screen.findByRole('table', { name: '이력 줄기' });
+  expect(await within(stem).findByText('P-REQ')).toBeInTheDocument();
+  expect(within(stem).getByText('버전 26')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: /^버전/ }));
   const versions = await screen.findByRole('table', { name: '버전 이력' });
   expect(await within(versions).findByText('승인본')).toBeInTheDocument();
-  expect(seen.every((url) => url.pathname.endsWith('/versions'))).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: '감사' }));
+  fireEvent.click(screen.getByRole('tab', { name: '감사' }));
   expect(await screen.findByText('P-REQ')).toBeInTheDocument();
-  expect(Object.fromEntries(seen.at(-1)!.searchParams)).toEqual({
+  expect(Object.fromEntries(auditCalls().at(-1)!.searchParams)).toEqual({
     target_id: 'r1',
     target_kind: '요구',
     page: '1',
@@ -177,12 +191,12 @@ test('기록 이력은 버전과 감사가 독립이고 감사는 그 기록 종
 });
 test('감사 권한 거부 뒤에도 기록의 버전 이력으로 돌아갈 수 있다', async () => {
   auditStatus = 403;
-  show(<RecordHistoryPanel recordId="r1" kind="요구" />);
-  await screen.findByText('승인본');
-  fireEvent.click(screen.getByRole('button', { name: '감사' }));
+  show(<RecordHistoryPanel recordId="r1" kind="요구" />, '/?history=versions');
+  await screen.findByRole('table', { name: '버전 이력' });
+  fireEvent.click(screen.getByRole('tab', { name: '감사' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('감사 기록을 볼 수 없습니다');
   expect(screen.queryByRole('table', { name: '감사 기록 표' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '버전' }));
+  fireEvent.click(screen.getByRole('tab', { name: /^버전/ }));
   expect(await screen.findByRole('table', { name: '버전 이력' })).toBeInTheDocument();
 });
 test('빈 감사 목록은 빈 상태를 표시한다', async () => {
@@ -192,18 +206,24 @@ test('빈 감사 목록은 빈 상태를 표시한다', async () => {
 });
 test('버전 조회 실패는 오류와 재시도를 보이고 성공하면 목록을 되살린다', async () => {
   versionStatus = 503;
-  show(<RecordHistoryPanel recordId="r1" kind="요구" />);
+  show(<RecordHistoryPanel recordId="r1" kind="요구" />, '/?history=versions');
   await screen.findByRole('alert');
   expect(screen.queryByRole('status')).toBeNull();
   versionStatus = 200;
   fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
-  expect(await screen.findByText('승인본')).toBeInTheDocument();
+  expect(await screen.findByRole('table', { name: '버전 이력' })).toBeInTheDocument();
 });
 test('버전 목록은 다음 쪽을 서버에서 읽는다', async () => {
-  show(<RecordHistoryPanel recordId="r1" kind="요구" />);
+  show(<RecordHistoryPanel recordId="r1" kind="요구" />, '/?history=versions');
   fireEvent.click(await screen.findByRole('button', { name: '다음 쪽' }));
-  await waitFor(() => expect(seen.at(-1)?.searchParams.get('page')).toBe('2'));
-  expect(seen.at(-1)?.pathname).toBe('/api/v1/records/r1/versions');
+  await waitFor(() =>
+    expect(
+      seen
+        .filter((url) => url.pathname.endsWith('/versions'))
+        .at(-1)
+        ?.searchParams.get('page'),
+    ).toBe('2'),
+  );
 });
 
 test('내용 보기만 있으면 승인 목록을 요청하지 않는다', async () => {

@@ -35,6 +35,26 @@
       "actions": []
     },
     {
+      "id": "PG-PUB-02",
+      "path": "/terms",
+      "file": "pages/foundation/public/pg-pub-02.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": ["Q-0010-01"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-PUB-03",
+      "path": "/privacy",
+      "file": "pages/foundation/public/pg-pub-03.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": ["Q-0010-01"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
       "id": "PG-PUB-05",
       "path": "/about/features",
       "file": "pages/foundation/public/pg-pub-05.route.tsx",

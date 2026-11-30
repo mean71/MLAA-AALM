@@ -270,7 +270,7 @@ export const TOUR = {
   ],
   planned: {
     total: 169,
-    open: 15,
+    open: 17,
     groups: [
       {
         name: '왼쪽 메뉴(LNB — 프로젝트)',
@@ -529,8 +529,8 @@ export const TOUR = {
       {
         name: '공개 페이지',
         total: 3,
-        open: 1,
-        titles: ['이용약관', '개인정보 처리방침'],
+        open: 3,
+        titles: [],
       },
       {
         name: '구현·형상',

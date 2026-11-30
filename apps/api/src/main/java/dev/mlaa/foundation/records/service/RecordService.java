@@ -25,6 +25,7 @@ import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import java.time.Clock;
@@ -56,7 +57,13 @@ import tools.jackson.databind.json.JsonMapper;
 public class RecordService implements RecordAccess {
 
   private static final String LINES = "aci_lines";
-  private static final int MAX_PAGE_SIZE = 100;
+
+  /** 기록 목록에서 정렬할 수 있는 열 */
+  private static final Set<String> RECORD_SORT = Set.of("no", "title", "version", "kind");
+
+  /** 버전 목록에서 정렬할 수 있는 열 */
+  private static final Set<String> VERSION_SORT = Set.of("ver", "record_version_at", "origin");
+
   private static final Duration CLIENT_ID_SKEW = Duration.ofDays(1);
 
   private final RecordMapper mapper;
@@ -446,17 +453,34 @@ public class RecordService implements RecordAccess {
       UUID projectId,
       @Nullable String kind,
       boolean withLines,
+      Map<String, @Nullable String> unsupported,
+      @Nullable String search,
+      @Nullable List<String> filter,
+      @Nullable String sort,
+      @Nullable String group,
       int page,
       int size) {
     scope.organization(current.organizationId());
     requireVisible(current, projectId);
-    int limit = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
-    int number = Math.max(1, page);
+    // 계약에 있으나 아직 서버가 거르지 않는 조건은 거른 것처럼 보이지 않게 거부한다
+    for (Map.Entry<String, @Nullable String> condition : unsupported.entrySet()) {
+      String value = condition.getValue();
+      if (value != null && !value.isBlank()) {
+        throw MlaaException.field(
+            ErrorCode.VALUE_CHECK_FAILED, "/" + condition.getKey(), "이 목록에서 아직 지원하지 않는 조건입니다");
+      }
+    }
+    ListConditions conditions =
+        ListConditions.of(search, filter, sort, group, page, size, RECORD_SORT);
     List<RecordView> items =
-        mapper.records(projectId, kind, limit, (number - 1) * limit).stream()
+        mapper.records(projectId, kind, conditions).stream()
             .map(row -> view(row, withLines))
             .toList();
-    return new RecordPage(items, mapper.countRecords(projectId, kind), number, limit);
+    return new RecordPage(
+        items,
+        mapper.countRecords(projectId, kind, conditions),
+        conditions.page(),
+        conditions.size());
   }
 
   @Transactional(readOnly = true)
@@ -552,11 +576,25 @@ public class RecordService implements RecordAccess {
   }
 
   @Transactional(readOnly = true)
-  public VersionPage versions(CurrentAccount current, UUID recordId) {
+  public VersionPage versions(
+      CurrentAccount current,
+      UUID recordId,
+      @Nullable UUID versionRecordId,
+      @Nullable String search,
+      @Nullable List<String> filter,
+      @Nullable String sort,
+      @Nullable String group,
+      int page,
+      int size) {
     scope.organization(current.organizationId());
     visible(current, recordId, null);
+    if (versionRecordId != null && !versionRecordId.equals(recordId)) {
+      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/rec_id", "버전의 기록은 경로의 기록과 같아야 합니다");
+    }
+    ListConditions conditions =
+        ListConditions.of(search, filter, sort, group, page, size, VERSION_SORT);
     List<VersionItem> items =
-        mapper.versions(recordId).stream()
+        mapper.versions(recordId, conditions).stream()
             .map(row ->
                 new VersionItem(
                     row.version(),
@@ -568,7 +606,8 @@ public class RecordService implements RecordAccess {
                     row.approved(),
                     row.archived()))
             .toList();
-    return new VersionPage(items, items.size(), 1, Math.max(items.size(), 1));
+    return new VersionPage(
+        items, mapper.countVersions(recordId, conditions), conditions.page(), conditions.size());
   }
 
   /** 기록이 든 프로젝트의 내용을 볼 수 없으면 없는 것으로 답한다 */

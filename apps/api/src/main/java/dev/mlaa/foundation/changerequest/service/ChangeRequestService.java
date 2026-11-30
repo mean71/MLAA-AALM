@@ -17,6 +17,7 @@ import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ConfirmationPort;
@@ -46,6 +47,12 @@ public class ChangeRequestService {
   private static final String APPLY = "P-BASELINE-CHANGE";
   private static final String REJECT = "P-BASELINE-REJECT";
   private static final String TITLE = "title";
+
+  /** 목록이 받는 상태 — 서버가 계산해 내는 값과 같다 */
+  private static final Set<String> STATUSES = Set.of("열림", "반영됨", "반려됨");
+
+  /** 목록에서 정렬할 수 있는 열(응답의 속성 이름) */
+  private static final Set<String> SORTABLE = Set.of("at", "approval_at", "done_at", "status");
 
   private final ChangeRequestMapper mapper;
   private final RecordAccess records;
@@ -218,19 +225,69 @@ public class ChangeRequestService {
     return view(visible(current, mapper.find(id)));
   }
 
+  /**
+   * 목록 조건 — 대상 종류 · 대상 기록 · 상태와 공통 목록 조건.
+   *
+   * @param kind 대상 기록 종류(대상 줄 가운데 하나라도 그 종류면)
+   * @param targetId 대상 기록(대상 줄 가운데 하나라도 그 기록이면)
+   * @param status 상태(열림 · 반영됨 · 반려됨)
+   * @param search 찾기 글자
+   * @param filter 열 규칙(받지 않음)
+   * @param sort 정렬
+   * @param group 묶기(받지 않음)
+   * @param page 쪽 번호
+   * @param size 쪽 크기
+   */
+  public record ListQuery(
+      @Nullable String kind,
+      @Nullable UUID targetId,
+      @Nullable String status,
+      @Nullable String search,
+      @Nullable List<String> filter,
+      @Nullable String sort,
+      @Nullable String group,
+      int page,
+      int size) {}
+
   @Transactional(readOnly = true)
-  public Page list(CurrentAccount current, UUID projectId) {
+  public Page list(CurrentAccount current, UUID projectId, ListQuery query) {
     return AuditLog.attempt(
-        audit, current, "P-VIEW-CONTENT", projectId, () -> listWork(current, projectId));
+        audit, current, "P-VIEW-CONTENT", projectId, () -> listWork(current, projectId, query));
   }
 
-  private Page listWork(CurrentAccount current, UUID projectId) {
+  private Page listWork(CurrentAccount current, UUID projectId, ListQuery query) {
     scope.organization(current.organizationId());
     if (!permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
-    List<Item> items = mapper.list(projectId).stream().map(this::item).toList();
-    return new Page(items, items.size(), 1, Math.max(items.size(), 1));
+    String status = blankToNull(query.status());
+    if (status != null && !STATUSES.contains(status)) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED, "/status", "상태는 열림 · 반영됨 · 반려됨 가운데 하나입니다");
+    }
+    String kind = blankToNull(query.kind());
+    ListConditions conditions =
+        ListConditions.of(
+            query.search(),
+            query.filter(),
+            query.sort(),
+            query.group(),
+            query.page(),
+            query.size(),
+            SORTABLE);
+    List<Item> items =
+        mapper.list(projectId, kind, query.targetId(), status, conditions).stream()
+            .map(this::item)
+            .toList();
+    return new Page(
+        items,
+        mapper.count(projectId, kind, query.targetId(), status, conditions),
+        conditions.page(),
+        conditions.size());
+  }
+
+  private static @Nullable String blankToNull(@Nullable String value) {
+    return value == null || value.isBlank() ? null : value.strip();
   }
 
   /** 업무 기록의 변경은 업무 계정으로 한다 — 소유자 계정이 직접 하는 것은 조직 관리 행위뿐이다 */

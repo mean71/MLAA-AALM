@@ -5,6 +5,7 @@ import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
 import dev.mlaa.foundation.records.domain.RequirementQuery;
 import dev.mlaa.foundation.records.domain.VersionRow;
+import dev.mlaa.global.common.ListConditions;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -59,10 +60,12 @@ public interface RecordMapper {
   List<RecordRow> records(
       @Param("projectId") UUID projectId,
       @Param("kind") @Nullable String kind,
-      @Param("limit") int limit,
-      @Param("offset") int offset);
+      @Param("conditions") ListConditions conditions);
 
-  int countRecords(@Param("projectId") UUID projectId, @Param("kind") @Nullable String kind);
+  int countRecords(
+      @Param("projectId") UUID projectId,
+      @Param("kind") @Nullable String kind,
+      @Param("conditions") ListConditions conditions);
 
   List<RecordRow> requirements(
       @Param("projectId") UUID projectId,
@@ -72,7 +75,9 @@ public interface RecordMapper {
 
   int countRequirements(@Param("projectId") UUID projectId, @Param("query") RequirementQuery query);
 
-  List<VersionRow> versions(@Param("id") UUID id);
+  List<VersionRow> versions(@Param("id") UUID id, @Param("conditions") ListConditions conditions);
+
+  int countVersions(@Param("id") UUID id, @Param("conditions") ListConditions conditions);
 
   List<CriterionLine> lines(@Param("id") UUID id, @Param("version") int version);
 

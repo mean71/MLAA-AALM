@@ -134,16 +134,41 @@
     from mlaa.record r
     join mlaa.record_version v on v.rec_id = r.id
      and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    <include refid="recordsWhere"/>
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'title'">v.title</when>
+        <when test="order.field == 'version'">v.ver</when>
+        <when test="order.field == 'kind'">r.kind</when>
+        <otherwise><include refid="numberOrder"/></otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    <if test="conditions.orders.isEmpty()"><include refid="numberOrder"/>,</if>
+    r.id
+    limit #{conditions.size} offset #{conditions.offset}
+  </select>
+
+  <!-- 번호는 숫자 구간을 수로 견준다(요2 &lt; 요10) -->
+  <sql id="numberOrder">
+    array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
+          from regexp_matches(r.no, '([0-9]+|[^0-9]+)', 'g') parts(part))
+  </sql>
+
+  <sql id="recordsWhere">
     where r.project_id = #{projectId} and r.trashed_at is null and r.purged_at is null
       <if test="kind != null">and r.kind = #{kind}</if>
-    order by r.no
-    limit #{limit} offset #{offset}
-  </select>
+      <if test="conditions.search != null">
+        and position(lower(#{conditions.search}) in lower(concat_ws(' ', r.no, r.kind, v.title))) > 0
+      </if>
+  </sql>
 
   <select id="countRecords" resultType="int">
     select count(*) from mlaa.record r
-    where r.project_id = #{projectId} and r.trashed_at is null and r.purged_at is null
-      <if test="kind != null">and r.kind = #{kind}</if>
+    join mlaa.record_version v on v.rec_id = r.id
+     and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    <include refid="recordsWhere"/>
   </select>
 
   <resultMap id="version" type="dev.mlaa.foundation.records.domain.VersionRow">
@@ -172,8 +197,32 @@
            v.archived
     from mlaa.record r
     join mlaa.record_version v on v.rec_id = r.id
+    <include refid="versionsWhere"/>
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'record_version_at'">v.at</when>
+        <when test="order.field == 'origin'">v.origin</when>
+        <otherwise>v.ver</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    v.ver desc
+    limit #{conditions.size} offset #{conditions.offset}
+  </select>
+
+  <sql id="versionsWhere">
     where r.id = #{id} and r.purged_at is null
-    order by v.ver desc
+    <if test="conditions.search != null">
+      and position(lower(#{conditions.search}) in lower(concat_ws(' ', v.ver::text, v.origin, v.title))) > 0
+    </if>
+  </sql>
+
+  <select id="countVersions" resultType="int">
+    select count(*)::int
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+    <include refid="versionsWhere"/>
   </select>
 
   <select id="lines" resultMap="line">

@@ -15,6 +15,7 @@ import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.common.PasskeyPort;
 import dev.mlaa.global.port.AuthorizationPort;
@@ -43,6 +44,10 @@ public class ApprovalService {
   private static final Duration CHALLENGE_LIFETIME = Duration.ofMinutes(5);
   private static final Set<String> RECORD_KINDS = Set.of("요구", "기록(종류 무관)");
   private static final String CHANGE_REQUEST = "변경 요청";
+
+  /** 승인 목록에서 정렬할 수 있는 열 */
+  private static final Set<String> APPROVAL_SORT = Set.of("approved_at", "target_ver", "action_id");
+
   private static final Set<String> MANAGEMENT = Set.of("역할 할당", "역할 할당 회수");
 
   private final ApprovalMapper mapper;
@@ -278,19 +283,42 @@ public class ApprovalService {
   }
 
   @Transactional(readOnly = true)
-  public ApprovalPage list(CurrentAccount current, UUID recordId) {
-    return AuditLog.attempt(audit, current, ACTION, recordId, () -> listWork(current, recordId));
+  public ApprovalPage list(
+      CurrentAccount current,
+      UUID recordId,
+      @Nullable String search,
+      @Nullable List<String> filter,
+      @Nullable String sort,
+      @Nullable String group,
+      int page,
+      int size) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        ACTION,
+        recordId,
+        () -> listWork(current, recordId, search, filter, sort, group, page, size));
   }
 
-  private ApprovalPage listWork(CurrentAccount current, UUID recordId) {
+  private ApprovalPage listWork(
+      CurrentAccount current,
+      UUID recordId,
+      @Nullable String search,
+      @Nullable List<String> filter,
+      @Nullable String sort,
+      @Nullable String group,
+      int page,
+      int size) {
     scope.organization(current.organizationId());
     ApprovalTarget target = mapper.target(recordId);
     if (target == null || !permissions.allowed(current, "P-VIEW-CONTENT", target.projectId())) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
     permissions.require(current, ACTION, target.projectId(), target.recordId());
+    ListConditions conditions =
+        ListConditions.of(search, filter, sort, group, page, size, APPROVAL_SORT);
     List<ApprovalItem> items =
-        mapper.approvals(recordId).stream()
+        mapper.approvals(recordId, conditions).stream()
             .map(row ->
                 new ApprovalItem(
                     row.id(),
@@ -302,6 +330,7 @@ public class ApprovalService {
                     row.at(),
                     row.accountId()))
             .toList();
-    return new ApprovalPage(items, items.size(), 1, Math.max(items.size(), 1));
+    return new ApprovalPage(
+        items, mapper.countApprovals(recordId, conditions), conditions.page(), conditions.size());
   }
 }

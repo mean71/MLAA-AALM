@@ -59,16 +59,38 @@
     values (#{projectId}, #{kind}, #{organizationId}, 1)
   </insert>
 
-  <select id="visible" resultMap="project">
-    select p.id, p.name, p.type, p.ver
-    from mlaa.project p
+  <sql id="visibleWhere">
     where p.archived = false
       and exists (
         select 1 from mlaa.v_effective_grant g
         join mlaa.role_allowed_action ra on ra.role_id = g.role_id and ra.ver = g.role_ver
         where g.subject_id = #{accountId} and ra.action_id = 'P-VIEW-CONTENT'
           and (g.scope_kind = '조직' or (g.scope_kind = '프로젝트' and g.scope_prj_id = p.id)))
-    order by p.name
+    <if test="conditions.search != null">
+      and position(lower(#{conditions.search}) in lower(concat_ws(' ', p.name, p.type))) > 0
+    </if>
+  </sql>
+
+  <select id="visiblePage" resultMap="project">
+    select p.id, p.name, p.type, p.ver
+    from mlaa.project p
+    <include refid="visibleWhere"/>
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'type'">p.type</when>
+        <otherwise>p.name</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    <if test="conditions.orders.isEmpty()">p.name,</if>
+    p.id
+    limit #{conditions.size} offset #{conditions.offset}
+  </select>
+
+  <select id="countVisible" resultType="int">
+    select count(*)::int from mlaa.project p
+    <include refid="visibleWhere"/>
   </select>
 
   <select id="members" resultMap="member">

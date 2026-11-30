@@ -140,6 +140,42 @@ class ApprovalIntegrationTests {
         .andExpect(jsonPath("$.items[0].target_ver").value(1))
         .andExpect(jsonPath("$.items[0].same_person").value(true))
         .andExpect(jsonPath("$.items[0].action_id").value("P-BASELINE-CHANGE"));
+    // 승인 목록의 찾기 · 정렬 · 쪽은 서버가 처리하고, 받지 않는 조건은 거부한다
+    mvc.perform(
+            get("/api/v1/approvals")
+                .param("target_id", record)
+                .param("q", "baseline")
+                .cookie(admin))
+        .andExpect(jsonPath("$.total").value(1));
+    mvc.perform(
+            get("/api/v1/approvals").param("target_id", record).param("q", "없는 글자").cookie(admin))
+        .andExpect(jsonPath("$.total").value(0))
+        .andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(
+            get("/api/v1/approvals")
+                .param("target_id", record)
+                .param("sort", "-target_ver")
+                .param("page", "2")
+                .param("size", "25")
+                .cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.page").value(2))
+        .andExpect(jsonPath("$.size").value(25))
+        .andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(
+            get("/api/v1/approvals")
+                .param("target_id", record)
+                .param("sort", "method")
+                .cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(
+            get("/api/v1/approvals")
+                .param("target_id", record)
+                .param("filter", "x:eq:y")
+                .cookie(admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"));
     mvc.perform(
             flows.put(
                 "/api/v1/records/" + record,

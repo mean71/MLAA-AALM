@@ -10,6 +10,7 @@ import dev.mlaa.foundation.changerequest.service.ChangeRequestService;
 import dev.mlaa.global.common.CurrentAccount;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -48,8 +50,22 @@ class ChangeRequestController {
   /** 변경 요청 목록(계약: get_projects_project_id_change_requests) */
   @GetMapping("/api/v1/projects/{projectId}/change-requests")
   Page list(
-      @AuthenticationPrincipal CurrentAccount current, @PathVariable("projectId") UUID projectId) {
-    return requests.list(current, projectId);
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("projectId") UUID projectId,
+      @RequestParam(name = "kind", required = false) @Nullable String kind,
+      @RequestParam(name = "target_id", required = false) @Nullable UUID targetId,
+      @RequestParam(name = "status", required = false) @Nullable String status,
+      @RequestParam(name = "q", required = false) @Nullable String search,
+      @RequestParam(name = "filter", required = false) @Nullable List<String> filter,
+      @RequestParam(name = "sort", required = false) @Nullable String sort,
+      @RequestParam(name = "group", required = false) @Nullable String group,
+      @RequestParam(name = "page", defaultValue = "1") int page,
+      @RequestParam(name = "size", defaultValue = "50") int size) {
+    return requests.list(
+        current,
+        projectId,
+        new ChangeRequestService.ListQuery(
+            kind, targetId, status, search, filter, sort, group, page, size));
   }
 
   /** 변경 요청 상세(계약: get_change_requests_change_request_id) */

@@ -56,12 +56,51 @@
     where c.id = #{id}
   </select>
 
+  <!-- 상태는 저장하지 않는다 — 반려 시각 · 처리한 승인에서 계산한다(ChangeRequestRow.status와 같은 식) -->
+  <sql id="status">
+    case when c.rejected_at is not null then '반려됨' when c.approval_id is not null then '반영됨' else '열림' end
+  </sql>
+
+  <sql id="listWhere">
+    where c.project_id = #{projectId}
+    <if test="status != null">and (<include refid="status"/>) = #{status}</if>
+    <if test="targetId != null">
+      and exists (select 1 from mlaa.change_request_target t where t.cp_id = c.id and t.target_id = #{targetId})
+    </if>
+    <if test="kind != null">
+      and exists (select 1 from mlaa.change_request_target t join mlaa.record r on r.id = t.target_id
+                   where t.cp_id = c.id and r.kind = #{kind})
+    </if>
+    <if test="conditions.search != null">
+      and position(lower(#{conditions.search}) in lower(concat_ws(' ',
+        c.reason, c.reject_reason, c.apply_kind, (<include refid="status"/>)))) > 0
+    </if>
+  </sql>
+
   <select id="list" resultMap="row">
     select c.id, c.project_id, c.acc_id, c.reason, c.at, c.approval_id, c.rejected_at, c.reject_reason, c.apply_kind,
-           (select a.at from mlaa.approval a where a.org_id = c.org_id and a.id = c.approval_id) as approval_at
+           ap.at as approval_at
     from mlaa.change_request c
-    where c.project_id = #{projectId}
-    order by c.at desc
+    left join mlaa.approval ap on ap.org_id = c.org_id and ap.id = c.approval_id
+    <include refid="listWhere"/>
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'approval_at'">ap.at</when>
+        <when test="order.field == 'done_at'">coalesce(c.rejected_at, ap.at)</when>
+        <when test="order.field == 'status'"><include refid="status"/></when>
+        <otherwise>c.at</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    <if test="conditions.orders.isEmpty()">c.at desc,</if>
+    c.id desc
+    limit #{conditions.size} offset #{conditions.offset}
+  </select>
+
+  <select id="count" resultType="int">
+    select count(*)::int from mlaa.change_request c
+    <include refid="listWhere"/>
   </select>
 
   <select id="lines" resultMap="line">

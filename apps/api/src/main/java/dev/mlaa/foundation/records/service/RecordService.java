@@ -29,6 +29,7 @@ import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
+import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -108,7 +109,10 @@ public class RecordService implements RecordAccess {
 
   @Transactional
   public Saved create(
-      CurrentAccount current, UUID projectId, RecordCreate request, @Nullable String requestKey) {
+      CurrentAccount current,
+      UUID projectId,
+      RecordCreate request,
+      RequestLedgerPort.@Nullable Key requestKey) {
     scope.organization(current.organizationId());
     requireVisible(current, projectId);
     KindDefinition definition = kinds.find(request.kind());
@@ -164,6 +168,11 @@ public class RecordService implements RecordAccess {
           public Integer newVersion(Saved result) {
             return result.version();
           }
+
+          @Override
+          public Class<Saved> resultType() {
+            return Saved.class;
+          }
         });
   }
 
@@ -174,7 +183,10 @@ public class RecordService implements RecordAccess {
 
   @Transactional
   public Saved update(
-      CurrentAccount current, UUID recordId, RecordUpdate request, @Nullable String requestKey) {
+      CurrentAccount current,
+      UUID recordId,
+      RecordUpdate request,
+      RequestLedgerPort.@Nullable Key requestKey) {
     scope.organization(current.organizationId());
     RecordRow row = visible(current, recordId, null);
     KindDefinition definition = kinds.find(row.kind());
@@ -239,6 +251,11 @@ public class RecordService implements RecordAccess {
           @Override
           public Integer newVersion(Saved result) {
             return result.version();
+          }
+
+          @Override
+          public Class<Saved> resultType() {
+            return Saved.class;
           }
         });
   }

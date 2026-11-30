@@ -8,6 +8,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.service.RecordService;
 import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.port.RequestLedgerPort;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.LinkedHashMap;
@@ -47,7 +48,12 @@ class RecordController {
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("projectId") UUID projectId,
       @Valid @RequestBody RecordCreate request) {
-    return records.create(current, projectId, request, idempotencyKey);
+    return records.create(
+        current,
+        projectId,
+        request,
+        RequestLedgerPort.Key.of(
+            idempotencyKey, "post_projects_project_id_records", 201, projectId, request));
   }
 
   /** 기록 고치기 — 새 버전(계약: put_records_record_id) */
@@ -57,7 +63,11 @@ class RecordController {
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("recordId") UUID recordId,
       @Valid @RequestBody RecordUpdate request) {
-    return records.update(current, recordId, request, idempotencyKey);
+    return records.update(
+        current,
+        recordId,
+        request,
+        RequestLedgerPort.Key.of(idempotencyKey, "put_records_record_id", 200, recordId, request));
   }
 
   /** 기록 목록(계약: get_projects_project_id_records) */

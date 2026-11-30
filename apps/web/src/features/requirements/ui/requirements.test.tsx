@@ -21,6 +21,8 @@ interface Stored {
   version: number;
   approvedVersion?: number;
   shown: string;
+  parentId?: string;
+  assignee?: { member_id: string; source_record_id: string; inherited: boolean };
   field_values: Record<string, unknown>;
 }
 
@@ -122,6 +124,16 @@ const adapter: AxiosAdapter = (config) => {
           Object.entries(item.field_values).filter(([, value]) => !Array.isArray(value)),
         ),
         aci_line_count: ((item.field_values.aci_lines as unknown[]) ?? []).length,
+        derived: (item.field_values.aci_lines as Array<Record<string, string>> | undefined)?.some(
+          (line) => line['aci.release'] === 'R1' && line['aci.moscow'] === '필수',
+        )
+          ? { 'req.moscow': '필수' }
+          : {},
+        ...(item.assignee ? { shown_assignee: item.assignee } : {}),
+        ...(item.parentId ? { parent_id: item.parentId } : {}),
+        ...(query.get('q')
+          ? { matches: [{ field: 'title' }, { field: 'aci.text', line_id: 1 }] }
+          : {}),
       })),
       gaps: { '검증 방법 없음': 7, '시험 케이스 없음': 3, '받은 설계 없음': 4 },
       total: store.length,
@@ -921,7 +933,7 @@ test('결재할 일 — 목록 위 띠를 누르면 옆 패널, 줄을 누르면
   fireEvent.click(within(table).getByRole('button', { name: 'REQ-0001 초대로만 가입한다' }));
 
   expect(await screen.findByText(/결재 요청에서 열었습니다 — 김결재/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '승인', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: '승인' }));
   await screen.findByText(/승인했습니다/);
   expect(bodyOf('POST /api/v1/approval-challenges')).toMatchObject({
     target_kind: '요구',
@@ -929,4 +941,71 @@ test('결재할 일 — 목록 위 띠를 누르면 옆 패널, 줄을 누르면
     target_version: 1,
     approval_request_id: 'apr-9',
   });
+});
+
+test('요구 표 — 우선순위(계산) · 담당(물려받음 표시) 열, 상위 요구는 열 고르기, 찾으면 찾은 곳', async () => {
+  store[0].assignee = { member_id: 'm-2', source_record_id: AREA, inherited: true };
+  store.push({
+    id: 'r2',
+    no: 'REQ-0002',
+    title: '초대 코드는 한 번만 쓴다',
+    version: 1,
+    shown: '초안',
+    parentId: 'r1',
+    field_values: { 'req.class': '기능', 'req.status': '후보', 'req.group': AREA },
+  });
+  renderApp('/projects/p1/requirements');
+
+  const table = await screen.findByRole('table', { name: '요구 표' });
+  const first = (await within(table).findByRole('button', { name: '초대로만 가입한다' })).closest(
+    'tr',
+  )!;
+  expect(within(first).getByText('필수')).toHaveAttribute(
+    'title',
+    expect.stringContaining('R1 수용 기준 줄'),
+  );
+  expect(await within(first).findByText('김결재 · 물려받음')).toBeInTheDocument();
+  const second = within(table)
+    .getByRole('button', { name: '초대 코드는 한 번만 쓴다' })
+    .closest('tr')!;
+  expect(within(second).getByText('담당 없음')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('checkbox', { name: '상위 요구' }));
+  expect(
+    within(second).getByRole('link', { name: 'REQ-0001 초대로만 가입한다' }),
+  ).toBeInTheDocument();
+  expect(within(first).getByText('없음')).toBeInTheDocument();
+
+  type('검색어', '초대');
+  expect(await screen.findAllByText('찾은 곳: 이름 · 수용 기준 줄 1')).not.toHaveLength(0);
+});
+
+test('요구 표 거르기 — 적용 분야와 상위 요구를 조건으로 보낸다', async () => {
+  renderApp('/projects/p1/requirements');
+  await screen.findByRole('table', { name: '요구 표' });
+  fireEvent.click(screen.getByRole('button', { name: /^조건 더 보기/ }));
+
+  fireEvent.change(screen.getByLabelText('적용 분야'), { target: { value: '보안' } });
+  await waitFor(() =>
+    expect(
+      seen.some(
+        (item) =>
+          item.call === 'GET /api/v1/projects/p1/requirements' &&
+          item.query.getAll('rqa_area').includes('보안'),
+      ),
+    ).toBe(true),
+  );
+  const parent = screen.getByLabelText('상위 요구', { selector: 'select' });
+  await within(parent).findByRole('option', { name: 'REQ-0001 초대로만 가입한다' });
+  fireEvent.change(parent, { target: { value: 'r1' } });
+  await waitFor(() =>
+    expect(
+      seen.some(
+        (item) =>
+          item.call === 'GET /api/v1/projects/p1/requirements' &&
+          item.query.get('parent_id') === 'r1',
+      ),
+    ).toBe(true),
+  );
+  expect(screen.getByRole('button', { name: '조건 더 보기 (2)' })).toBeInTheDocument();
 });

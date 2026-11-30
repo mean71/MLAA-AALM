@@ -1,5 +1,3 @@
-import { useQ } from '../../../shared/api/queries.generated';
-
 import { useRef, useState } from 'react';
 
 import { HttpError } from '../../../shared/api/http-error';
@@ -8,16 +6,12 @@ import { useProjectPermissions } from '../../../shared/api/use-project-permissio
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
 import { SelectField } from '../../../shared/ui/base/field';
-import { saveAssignment, useAssignment, useAssignmentRefresh } from '../api/assignment';
-
-/** 프로젝트 구성원 — 구성원 ID → 이름(역할마다 여러 줄이 와도 하나) */
-function useMembers(projectId: string) {
-  const members = useQ('Q-0019-19', { path: { project_id: projectId } }, { retry: false });
-  const names = new Map<string, string>();
-  for (const row of members.data?.items ?? [])
-    if (row.mem_id && !names.has(row.mem_id)) names.set(row.mem_id, row.member_name ?? '');
-  return { names, isError: members.isError, refetch: members.refetch };
-}
+import {
+  saveAssignment,
+  useAssignment,
+  useAssignmentRefresh,
+  useMemberNames,
+} from '../api/assignment';
 
 /**
  * 담당 — 직접 담당이 없으면 기능 영역의 담당을 물려받아 흐리게 보인다.
@@ -26,7 +20,7 @@ function useMembers(projectId: string) {
 export function AssignmentField({ projectId, recordId }: { projectId: string; recordId: string }) {
   const assignment = useAssignment(recordId);
   const permissions = useProjectPermissions(projectId);
-  const members = useMembers(projectId);
+  const members = useMemberNames(projectId);
   const refresh = useAssignmentRefresh(recordId);
   const canAssign = permissions.data?.actions.includes('P-ASSIGN') === true;
   const [editing, setEditing] = useState(false);

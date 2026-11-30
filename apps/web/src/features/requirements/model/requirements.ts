@@ -93,3 +93,17 @@ export function criteriaCount(row: {
 export function isApprovedState(state: string): boolean {
   return state === '승인';
 }
+
+/** 찾은 곳 — 이름 · 설명 · 수용 기준 줄(줄 수) */
+export function matchPlaces(
+  matches: ReadonlyArray<{ field: 'title' | 'description' | 'aci.text'; line_id?: number }>,
+): string {
+  const lines = matches.filter((match) => match.field === 'aci.text').length;
+  return [
+    matches.some((match) => match.field === 'title') ? '이름' : null,
+    matches.some((match) => match.field === 'description') ? '설명' : null,
+    lines ? `수용 기준 줄 ${lines}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}

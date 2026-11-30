@@ -21,6 +21,7 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
+import dev.mlaa.global.port.ProjectLockPort;
 import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -47,7 +48,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class TraceLinkService implements FieldReferences {
 
   /** 지금 지은 종류만 받는다 — 나머지 종류는 저마다의 검사(이유 필수 · 판정 · 줄 고르기)와 함께 그 쪽을 지을 때 연다 */
-  private static final Set<String> KINDS = Set.of("관련", "근거", "만족", "대체", "보완", "포함", "출처");
+  private static final Set<String> KINDS = Set.of("관련", "근거", "만족", "대체", "보완", "포함", "출처", "상위");
+
+  /** 상위 요구 — 하위(출발) → 상위(상대), 둘 다 같은 프로젝트의 요구, 기록마다 지금 상위 하나 */
+  private static final String PARENT = "상위";
+
+  private static final String REQUIREMENT = "요구";
+
+  /** 상위를 거슬러 오를 때의 안전 한도 — 정상 자료는 순환이 없어 여기에 닿지 않는다 */
+  private static final int MAX_DEPTH = 10_000;
 
   /** 사람이 이은 살아 있는 링크의 겹침을 막는 DB 유일 색인 */
   private static final String MANUAL_UNIQUE = "ux_trace_link__manual";
@@ -58,6 +67,7 @@ public class TraceLinkService implements FieldReferences {
   private final AuditLog audit;
   private final DbScope scope;
   private final WriteTemplate writes;
+  private final ProjectLockPort projects;
 
   TraceLinkService(
       TraceLinkMapper mapper,
@@ -65,13 +75,15 @@ public class TraceLinkService implements FieldReferences {
       AuthorizationPort permissions,
       AuditLog audit,
       DbScope scope,
-      @Lazy WriteTemplate writes) {
+      @Lazy WriteTemplate writes,
+      ProjectLockPort projects) {
     this.mapper = mapper;
     this.records = records;
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
     this.writes = writes;
+    this.projects = projects;
   }
 
   // ---------------------------------------------------------------- 잇기
@@ -100,6 +112,10 @@ public class TraceLinkService implements FieldReferences {
     if (request.toId() != null && request.toVersion() == null) {
       throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/to_ver", "상대 기록의 본 버전이 필요합니다");
     }
+    if (PARENT.equals(kind) && request.fromVersion() == null) {
+      throw MlaaException.field(
+          ErrorCode.SCHEMA_VIOLATION, "/from_ver", "상위를 이을 때는 출발 기록의 본 버전이 필요합니다");
+    }
     if (request.fromItem() != null && request.fromVersion() == null) {
       throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/from_ver", "출발 줄을 고르면 출발 버전이 필요합니다");
     }
@@ -115,6 +131,10 @@ public class TraceLinkService implements FieldReferences {
 
           @Override
           public void checkVersion() {
+            if (PARENT.equals(kind)) {
+              // 순환 검사는 프로젝트의 상위 그래프 전체를 본다 — 프로젝트를 먼저 잠그고(차례: 프로젝트 → 기록) 다시 읽는다
+              projects.lock(from.projectId());
+            }
             records.lock(fromId);
             source = visible(current, fromId);
             Integer seenFrom = request.fromVersion();
@@ -159,12 +179,19 @@ public class TraceLinkService implements FieldReferences {
             if (mapper.openExists(fromId, to.id(), kind)) {
               throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 이어져 있습니다");
             }
+            if (PARENT.equals(kind)) {
+              requireParentAllowed(source, to);
+            }
           }
 
           @Override
           public Linked apply() {
             RecordAccess.Snapshot to = Objects.requireNonNull(target);
             UUID id = Ids.next();
+            if (PARENT.equals(kind)) {
+              // 지금 상위는 기록마다 하나 — 같은 처리에서 옛 상위를 끊고 새 링크
+              mapper.endParent(fromId);
+            }
             try {
               mapper.insert(
                   id,
@@ -241,6 +268,9 @@ public class TraceLinkService implements FieldReferences {
             }
             if (link.fromField() != null) {
               throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "칸이 가리켜서 생긴 연결은 그 칸을 고쳐서 끊습니다");
+            }
+            if (PARENT.equals(link.kind()) && source.approvedVersion() != null) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인본이 있는 요구의 상위는 변경 요청으로 바꿉니다");
             }
           }
 
@@ -350,6 +380,25 @@ public class TraceLinkService implements FieldReferences {
           null,
           reference.field(),
           version);
+    }
+  }
+
+  /**
+   * 상위 잇기 · 바꾸기 — 둘 다 요구, 출발(하위)이 초안(승인본이 한 번도 없음 — 승인본 계산 뷰와 같은 판정)일 때만, 순환 금지. 프로젝트를 잠근 뒤 부른다.
+   */
+  private void requireParentAllowed(RecordAccess.Snapshot child, RecordAccess.Snapshot parent) {
+    if (!REQUIREMENT.equals(child.kind()) || !REQUIREMENT.equals(parent.kind())) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "상위는 같은 프로젝트의 요구끼리만 잇습니다");
+    }
+    if (child.approvedVersion() != null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인본이 있는 요구의 상위는 변경 요청으로 바꿉니다");
+    }
+    UUID at = parent.id();
+    for (int depth = 0; at != null; depth++) {
+      if (at.equals(child.id()) || depth > MAX_DEPTH) {
+        throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "상위 관계가 돌게 됩니다");
+      }
+      at = mapper.currentParent(at);
     }
   }
 

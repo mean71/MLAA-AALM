@@ -102,4 +102,13 @@
     order by l.id
   </select>
 
+  <select id="currentParent" resultType="java.util.UUID">
+    select to_id from mlaa.trace_link where from_id = #{recordId} and kind = '상위' and ended_at is null
+  </select>
+
+  <update id="endParent">
+    update mlaa.trace_link set ended_at = clock_timestamp()
+    where from_id = #{recordId} and kind = '상위' and ended_at is null
+  </update>
+
 </mapper>

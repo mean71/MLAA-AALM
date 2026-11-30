@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.webauthn4j.test.client.ClientPlatform;
 import dev.mlaa.global.config.AuthProperties;
 import dev.mlaa.global.config.SessionProperties;
 import dev.mlaa.global.testing.CapturingMail;
@@ -44,6 +45,7 @@ class TraceLinkIntegrationTests {
   private PasskeyFlows flows;
   private Cookie owner;
   private Cookie admin;
+  private ClientPlatform adminDevice;
   private String project;
   private String area;
   private String first;
@@ -58,6 +60,7 @@ class TraceLinkIntegrationTests {
         new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
     owner = flows.ownerSession("owner@example.test", "시연 조직");
     admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    adminDevice = flows.lastDevice();
     project =
         flows
             .body(
@@ -419,5 +422,119 @@ class TraceLinkIntegrationTests {
                     + first
                     + "' and decision = '허용' and action_id = 'P-REQ'"))
         .isGreaterThanOrEqualTo(2);
+  }
+
+  /** 상위 잇기 — 출발(하위)의 본 판과 상대(상위)의 본 판은 지금 판 */
+  private ResultActions parent(String child, String parent) throws Exception {
+    return mvc.perform(
+        flows.write(
+            "/api/v1/trace-links",
+            "{\"from_id\":\"%s\",\"from_ver\":%d,\"to_id\":\"%s\",\"to_ver\":%d,\"kind\":\"상위\"}"
+                .formatted(child, latest(child), parent, latest(parent)),
+            admin));
+  }
+
+  /** 승인 화면을 열고 패스키를 다시 확인해 그 판을 승인한다 */
+  private void approve(String record, int version) throws Exception {
+    JsonNode opened =
+        flows.body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/approval-challenges",
+                        "{\"target_kind\":\"요구\",\"target_id\":\"%s\",\"target_version\":%d}"
+                            .formatted(record, version),
+                        admin))
+                .andExpect(status().isCreated()));
+    mvc.perform(
+            flows.write(
+                "/api/v1/approvals",
+                "{\"challenge_id\":\"%s\",\"credential\":%s}"
+                    .formatted(
+                        opened.path("id").asString(),
+                        flows.assertion(adminDevice, opened.path("public_key"))),
+                admin))
+        .andExpect(status().isCreated());
+  }
+
+  @Test
+  void 상위는_요구마다_하나이고_순환을_막으며_바꾸면_옛_상위가_끊긴다() throws Exception {
+    String third = requirement("셋째 요구", area);
+    // 자기 자신 · 요구 아닌 종류 · 출발 판 없음
+    parent(first, first).andExpect(status().isUnprocessableContent());
+    parent(first, area).andExpect(status().isUnprocessableContent());
+    mvc.perform(
+            flows.write(
+                "/api/v1/trace-links",
+                "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":1,\"kind\":\"상위\"}"
+                    .formatted(first, second),
+                admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/from_ver"));
+
+    // first → second, second → third 이은 뒤 third → first는 순환
+    parent(first, second).andExpect(status().isCreated());
+    parent(second, third).andExpect(status().isCreated());
+    parent(third, first)
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"));
+
+    // 바꾸기: first의 상위를 third로 — 옛 상위 링크는 끊기고 지금 상위는 하나
+    parent(first, third).andExpect(status().isCreated());
+    assertThat(
+            count(
+                "select count(*) from mlaa.trace_link where from_id = '"
+                    + first
+                    + "' and kind = '상위' and ended_at is null and to_id = '"
+                    + third
+                    + "'"))
+        .isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.trace_link where from_id = '"
+                    + first
+                    + "' and kind = '상위' and ended_at is not null"))
+        .isEqualTo(1);
+
+    // 상위가 새 판이 되면 하위에 재확인(경유 상위)이 열리고 링크는 옛 판을 그대로 가리킨다
+    edit(third, 1, "셋째 요구 고침");
+    assertThat(
+            count(
+                "select count(*) from mlaa.recheck_target where cause_rec_id = '"
+                    + third
+                    + "' and via_kind = '상위' and target_id in ('"
+                    + first
+                    + "', '"
+                    + second
+                    + "')"))
+        .isEqualTo(2);
+    assertThat(
+            count(
+                "select count(*) from mlaa.trace_link where to_id = '"
+                    + third
+                    + "' and kind = '상위' and ended_at is null and to_ver = 1"))
+        .isEqualTo(2);
+  }
+
+  @Test
+  void 승인본이_있는_요구의_상위는_잇지도_끊지도_못하고_상위가_승인본이어도_하위가_초안이면_된다() throws Exception {
+    String link =
+        flows.body(parent(first, second).andExpect(status().isCreated())).path("id").asString();
+    // 상위(second)가 승인본이어도 하위가 초안이면 잇기 · 바꾸기가 된다
+    approve(second, 1);
+    String third = requirement("셋째 요구", area);
+    parent(third, second).andExpect(status().isCreated());
+
+    // 하위(first)가 승인되면 상위 잇기 · 바꾸기 · 끊기 모두 422
+    approve(first, 1);
+    parent(first, third)
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"));
+    end(admin, link).andExpect(status().isUnprocessableContent());
+    assertThat(
+            count(
+                "select count(*) from mlaa.trace_link where id = '"
+                    + link
+                    + "' and ended_at is null"))
+        .isEqualTo(1);
   }
 }

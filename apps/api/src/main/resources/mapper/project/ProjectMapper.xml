@@ -111,4 +111,8 @@
     update mlaa.project set common_area_id = #{areaId} where id = #{projectId} and common_area_id is null
   </update>
 
+  <select id="lockForStructure" resultType="int" flushCache="true" useCache="false">
+    select 1 from mlaa.project where id = #{projectId} for no key update
+  </select>
+
 </mapper>

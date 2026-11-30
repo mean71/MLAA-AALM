@@ -51,4 +51,10 @@ public interface TraceLinkMapper {
       @Param("recordId") UUID recordId,
       @Param("incoming") boolean incoming,
       @Param("withEnded") boolean withEnded);
+
+  /** 그 기록의 지금 상위(끊지 않은 상위 링크의 상대). 없으면 null */
+  @Nullable UUID currentParent(@Param("recordId") UUID recordId);
+
+  /** 그 기록의 지금 상위 링크를 끊는다 — 끊은 줄 수 */
+  int endParent(@Param("recordId") UUID recordId);
 }

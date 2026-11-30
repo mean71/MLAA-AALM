@@ -58,4 +58,7 @@ public interface ProjectMapper {
 
   /** 공통 기능 영역을 고정한다 — 바뀐 줄 수 */
   int setCommonArea(@Param("projectId") UUID projectId, @Param("areaId") UUID areaId);
+
+  /** 프로젝트 줄을 잠근다 — 외래 키 검사(FOR KEY SHARE)는 막지 않는다 */
+  @Nullable Integer lockForStructure(@Param("projectId") UUID projectId);
 }

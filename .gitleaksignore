@@ -1,0 +1,4 @@
+# 비밀값 검사의 예외 — 지문(커밋:파일:규칙:줄) 단위로만 적는다. 규칙을 끄거나 파일을 통째로 빼지 않는다.
+# DB 정책 시험이 만든 인증기 줄의 식별자(UUID)가 일반 API 키 규칙에 걸린 것 — 비밀값 아님(2026-12-01 확인).
+399a28f0cd20a0fe42a2960d8cb839cbc9a225e2:apps/api/src/test/resources/db/policy/pk-01.sql:generic-api-key:100
+399a28f0cd20a0fe42a2960d8cb839cbc9a225e2:apps/api/src/test/resources/db/policy/pk-01.sql:generic-api-key:90

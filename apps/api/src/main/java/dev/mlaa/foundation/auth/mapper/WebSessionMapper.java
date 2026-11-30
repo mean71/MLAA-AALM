@@ -28,6 +28,12 @@ public interface WebSessionMapper {
 
   void revoke(@Param("id") UUID id, @Param("at") OffsetDateTime at);
 
+  /** 그 연결의 열린 세션 모두 — 철회한 수 */
+  int revokeLink(@Param("linkId") UUID linkId);
+
+  /** 그 연결로 등록한 살아 있는 패스키 모두 — 지운 수 */
+  int removeLinkPasskeys(@Param("linkId") UUID linkId);
+
   @Nullable MyAccount me(@Param("accountId") UUID accountId);
 
   int authzVersion(@Param("organizationId") UUID organizationId);

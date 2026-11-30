@@ -1,8 +1,13 @@
 package dev.mlaa.foundation.account.mapper;
 
+import dev.mlaa.foundation.account.domain.ActivationCodeRow;
+import dev.mlaa.foundation.account.domain.EffectiveActionRow;
 import dev.mlaa.foundation.account.domain.GrantRow;
+import dev.mlaa.foundation.account.domain.MemberRef;
+import dev.mlaa.foundation.account.domain.MembershipRow;
 import dev.mlaa.foundation.account.domain.OrgAccountRow;
 import dev.mlaa.foundation.account.domain.RoleRef;
+import dev.mlaa.global.common.ListConditions;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -44,6 +49,9 @@ public interface OrgAccountMapper {
       @Param("basisGrantId") UUID basisGrantId,
       @Param("basisVersion") int basisVersion);
 
+  /** 조직 줄을 FOR SHARE로 잡고 지금 소유자 계정을 읽는다 */
+  UUID ownerAccountForShare(@Param("organizationId") UUID organizationId);
+
   /** 계정 한 줄을 잠그고 읽는다 */
   @Nullable OrgAccountRow accountForUpdate(@Param("accountId") UUID accountId);
 
@@ -56,6 +64,7 @@ public interface OrgAccountMapper {
       @Param("memberId") UUID memberId,
       @Param("confirmed") @Nullable Boolean confirmed);
 
+  /** 활성화 코드 — 링크 메일을 보낼 때만 발행 의도 ID가 있다 */
   void insertActivationCode(
       @Param("id") UUID id,
       @Param("organizationId") UUID organizationId,
@@ -63,14 +72,58 @@ public interface OrgAccountMapper {
       @Param("linkId") UUID linkId,
       @Param("issuerId") UUID issuerId,
       @Param("memberId") UUID memberId,
-      @Param("expiresAt") OffsetDateTime expiresAt);
+      @Param("expiresAt") OffsetDateTime expiresAt,
+      @Param("mailIntent") @Nullable UUID mailIntent);
 
-  int countAccounts();
+  /** 연결 끊기 — 끊은 줄 수 */
+  int unlink(@Param("linkId") UUID linkId);
 
-  List<OrgAccountRow> accounts(@Param("limit") int limit, @Param("offset") int offset);
+  /** 그 연결의 쓰지 않은 활성화 코드 철회 — 철회한 수 */
+  int revokeUnusedCodes(@Param("linkId") UUID linkId);
+
+  /** 폐기 시각 — 바꾼 줄 수 */
+  int retire(@Param("accountId") UUID accountId);
+
+  void bumpAuthzVersion(@Param("organizationId") UUID organizationId);
+
+  int countAccounts(@Param("conditions") ListConditions conditions);
+
+  List<OrgAccountRow> accounts(@Param("conditions") ListConditions conditions);
 
   @Nullable OrgAccountRow account(@Param("accountId") UUID accountId);
 
   /** 계정들의 역할 할당(accountId가 없으면 조직 전체) */
   List<GrantRow> grants(@Param("accountId") @Nullable UUID accountId);
+
+  /** 계정의 유효 권한 — 권한 판정과 같은 원천 */
+  List<EffectiveActionRow> effectiveActions(@Param("accountId") UUID accountId);
+
+  /** 구성원의 팀 소속 줄(뺀 줄 포함) */
+  List<MembershipRow> memberships(@Param("memberId") UUID memberId);
+
+  @Nullable MemberRef memberForUpdate(@Param("memberId") UUID memberId);
+
+  void updateMember(
+      @Param("memberId") UUID memberId,
+      @Param("name") String name,
+      @Param("email") String email,
+      @Param("phone") @Nullable String phone,
+      @Param("emailChanged") boolean emailChanged);
+
+  @Nullable ActivationCodeRow codeForUpdate(@Param("codeId") UUID codeId);
+
+  boolean linkHasPasskey(@Param("linkId") UUID linkId);
+
+  int countMyCodes(
+      @Param("accountId") UUID accountId,
+      @Param("issuerId") UUID issuerId,
+      @Param("conditions") ListConditions conditions);
+
+  List<ActivationCodeRow> myCodes(
+      @Param("accountId") UUID accountId,
+      @Param("issuerId") UUID issuerId,
+      @Param("conditions") ListConditions conditions);
+
+  /** 쓰지 않았고 철회되지 않은 코드만 — 바꾼 줄 수 */
+  int revokeCode(@Param("codeId") UUID codeId);
 }

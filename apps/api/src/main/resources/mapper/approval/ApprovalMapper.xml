@@ -25,6 +25,7 @@
       <arg column="scope" javaType="java.util.UUID"/>
       <arg column="target_kind" javaType="string"/>
       <arg column="digest" javaType="string"/>
+      <arg column="request_id" javaType="java.util.UUID"/>
     </constructor>
   </resultMap>
 
@@ -40,8 +41,20 @@
     </constructor>
   </resultMap>
 
+  <!-- 판 승인됨(버전 v) — 승인본 계산 뷰 v_record_approved의 조건 그대로: 직접 승인 · 승인된 승인본 변경 반영 ·
+       승인된 테이블 구성(머리 · 참조 아닌 구성원). 승인 대상 판정과 결재 요청 상태가 같은 식을 쓴다 -->
+  <sql id="versionApproved">
+    (v.approval_id is not null
+      or exists (select 1 from mlaa.change_request cp
+                  where cp.id = v.proposal_id and cp.approval_id is not null and cp.apply_kind = '승인본 변경')
+      or exists (select 1 from mlaa.approval ta join mlaa.table_composition tc on tc.id = ta.tcmp_id
+                  where tc.table_id = v.rec_id and tc.table_ver = v.ver)
+      or exists (select 1 from mlaa.approval ta join mlaa.table_composition_member tm on tm.cmp_id = ta.tcmp_id
+                  where tm.rec_id = v.rec_id and tm.ver = v.ver and not tm.ref))
+  </sql>
+
   <select id="target" resultMap="target">
-    select r.id, r.project_id, r.kind, v.ver, (v.approval_id is not null) as approved, v.acc_id,
+    select r.id, r.project_id, r.kind, v.ver, <include refid="versionApproved"/> as approved, v.acc_id,
            coalesce((select k.approvable from mlaa.record_kind_rule k
                       where k.project_id = r.project_id and k.kind = r.kind), false) as approvable,
            (r.trashed_at is not null) as trashed
@@ -58,13 +71,15 @@
   </select>
 
   <insert id="insertChallenge">
-    insert into mlaa.approval_challenge (id, org_id, target_kind, target_id, target_ver, issued_at, requester_id, scope, digest)
+    insert into mlaa.approval_challenge (id, org_id, target_kind, target_id, target_ver, issued_at, requester_id, scope, digest,
+                                         request_id)
     values (#{challenge}, #{organizationId}, #{targetKind}, #{targetId,jdbcType=OTHER}, #{targetVersion}, clock_timestamp(),
-            #{requesterId}, #{projectId}, #{digest,jdbcType=BINARY})
+            #{requesterId}, #{projectId}, #{digest,jdbcType=BINARY}, #{requestId,jdbcType=OTHER})
   </insert>
 
   <select id="challengeForUpdate" resultMap="challenge">
-    select target_id, target_ver, used_at, issued_at, requester_id, scope, target_kind, encode(digest, 'hex') as digest
+    select target_id, target_ver, used_at, issued_at, requester_id, scope, target_kind, encode(digest, 'hex') as digest,
+           request_id
     from mlaa.approval_challenge where id = #{challenge} for update
   </select>
 

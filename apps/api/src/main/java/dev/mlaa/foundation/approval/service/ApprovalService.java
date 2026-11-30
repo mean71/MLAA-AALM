@@ -56,6 +56,7 @@ public class ApprovalService {
   private final AuditLog audit;
   private final DbScope scope;
   private final Clock clock;
+  private final RecordApprovalRequestService requests;
   private final JsonMapper json = JsonMapper.builder().build();
 
   ApprovalService(
@@ -64,13 +65,15 @@ public class ApprovalService {
       PasskeyPort passkeys,
       AuditLog audit,
       DbScope scope,
-      Clock clock) {
+      Clock clock,
+      RecordApprovalRequestService requests) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.passkeys = passkeys;
     this.audit = audit;
     this.scope = scope;
     this.clock = clock;
+    this.requests = requests;
   }
 
   @Transactional
@@ -90,6 +93,11 @@ public class ApprovalService {
     int version;
     boolean management = MANAGEMENT.contains(request.targetKind());
     byte[] digest = null;
+    UUID targetId = request.targetId();
+    if (request.approvalRequestId() != null && !RECORD_KINDS.contains(request.targetKind())) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED, "/approval_request_id", "기록의 승인에만 결재 요청을 잇습니다");
+    }
     if (management) {
       projectId = request.projectId() == null ? current.organizationId() : request.projectId();
       managementPermission(current, request.targetKind(), request.targetId(), request.projectId());
@@ -100,16 +108,22 @@ public class ApprovalService {
       } catch (IllegalArgumentException e) {
         throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "입력 지문의 꼴이 맞지 않습니다");
       }
-      if (digest.length != 32 || (request.targetVersion() != 0 && request.targetVersion() != 1)) {
+      if (digest.length != 32 || (request.version() != 0 && request.version() != 1)) {
         throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "입력 지문과 대상 버전을 확인해 주세요");
       }
+    } else if (request.approvalRequestId() != null) {
+      // 결재 요청에서 연 승인 — 대상 · 버전은 요청 줄에서 읽고, 따로 보냈으면 요청 줄과 같아야 한다
+      ApprovalTarget target = requestedTarget(current, request);
+      targetId = target.recordId();
+      projectId = target.projectId();
+      version = target.latestVersion();
     } else if (request.targetId() == null) {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "대상이 필요합니다");
     } else if (request.targetKind().equals(CHANGE_REQUEST)) {
       projectId = approvableChangeRequest(current, request.targetId()).projectId();
       version = 1;
     } else if (RECORD_KINDS.contains(request.targetKind())) {
-      ApprovalTarget target = approvable(current, request.targetId(), request.targetVersion());
+      ApprovalTarget target = approvable(current, request.targetId(), request.version());
       projectId = target.projectId();
       version = target.latestVersion();
     } else {
@@ -122,12 +136,13 @@ public class ApprovalService {
         management
             ? request.targetKind()
             : request.targetKind().equals(CHANGE_REQUEST) ? CHANGE_REQUEST : "기록(종류 무관)",
-        request.targetId(),
+        targetId,
         version,
         current.accountId(),
         projectId,
-        digest);
-    audit.allowed(current, management ? "P-GRANT" : ACTION, request.targetId());
+        digest,
+        request.approvalRequestId());
+    audit.allowed(current, management ? "P-GRANT" : ACTION, targetId);
     return new Challenge(
         started.challenge(), started.expiresAt(), json.readTree(started.publicKeyJson()));
   }
@@ -176,6 +191,11 @@ public class ApprovalService {
       authorId = approvableChangeRequest(current, row.targetId()).requesterId();
     } else {
       target = approvable(current, row.targetId(), row.targetVersion());
+      UUID requestId = row.requestId();
+      if (requestId != null) {
+        // 도전값을 요청에서 열었으면 요청의 대상 · 버전이 도전값과 같은지 다시 본다(요청은 따로 닫지 않는다)
+        requests.requireOpen(requestId, row.targetId(), row.targetVersion(), target.projectId());
+      }
       authorId = target.authorId();
     }
     if (!passkeys.confirm(
@@ -264,6 +284,28 @@ public class ApprovalService {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 승인된 버전입니다");
     }
     return target;
+  }
+
+  /** 결재 요청이 가리키는 대상 — 요청이 열려 있고, 화면이 보낸 대상 · 버전이 있으면 요청과 같아야 한다 */
+  private ApprovalTarget requestedTarget(CurrentAccount current, ChallengeCreate request) {
+    UUID requestId = java.util.Objects.requireNonNull(request.approvalRequestId());
+    var row = requests.find(requestId);
+    if (row == null) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED, "/approval_request_id", "결재 요청을 찾을 수 없습니다");
+    }
+    if ((request.targetId() != null
+            && !java.util.Objects.equals(request.targetId(), row.targetId()))
+        || (request.version() != 0 && request.version() != row.targetVersion())) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED, "/approval_request_id", "결재 요청의 대상 · 버전과 다릅니다");
+    }
+    if (!permissions.allowed(current, "P-VIEW-CONTENT", row.projectId())) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    // 닫혔거나 낡은 요청은 버전 충돌보다 먼저 422로 답한다
+    requests.requireOpen(requestId, row.targetId(), row.targetVersion(), row.projectId());
+    return approvable(current, row.targetId(), row.targetVersion());
   }
 
   /** 지금 승인할 수 있는 변경 요청인지 본다 */

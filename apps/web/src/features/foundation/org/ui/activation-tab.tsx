@@ -1,0 +1,376 @@
+import { useQ } from '../../../../shared/api/queries.generated';
+
+import { useRef, useState } from 'react';
+
+import { HttpError } from '../../../../shared/api/http-error';
+import { t } from '../../../../shared/i18n/t';
+import { Button } from '../../../../shared/ui/base/button';
+import { StatusBadge } from '../../../../shared/ui/base/status-badge';
+import { DataTable, type Column } from '../../../../shared/ui/data-grid/data-table';
+import { Icon } from '../../../../shared/ui/icon/icon';
+import { ErrorState } from '../../../../shared/ui/state/state-panel';
+import { resendCode, revokeCode, unlinkAccount } from '../api/members';
+import { accountState } from '../model/accounts';
+import { CODE_TONE, codeState, resendTarget, type CodeRow } from '../model/codes';
+import type { AccountDetail } from '../model/grants';
+import { Item, day } from './member-info';
+import { keepsRequestKey, serverReason, type Permission } from './server-reason';
+
+const PAGE_SIZES = [25, 50, 100] as const;
+type PageSize = (typeof PAGE_SIZES)[number];
+
+type Notice = { tone: 'ok' | 'bad'; text: string } | null;
+
+function NoticeLine({ notice }: { notice: Notice }) {
+  if (!notice) {
+    return null;
+  }
+  return notice.tone === 'ok' ? (
+    <p role="status" className="text-tone-success-fg">
+      {notice.text}
+    </p>
+  ) : (
+    <p role="alert" className="flex items-center gap-2 text-tone-danger-fg">
+      <Icon name="alert" size="sm" />
+      {notice.text}
+    </p>
+  );
+}
+
+function when(value: string | undefined): string {
+  return value
+    ? new Date(value).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
+    : t('org.info.none');
+}
+
+/** 한 번 확인 — 그 자리에 묻고 [하기] · [취소] */
+function Ask({
+  text,
+  action,
+  busy,
+  onYes,
+  onNo,
+}: {
+  text: string;
+  action: string;
+  busy: boolean;
+  onYes: () => void;
+  onNo: () => void;
+}) {
+  return (
+    <div role="group" aria-label={text} className="flex flex-wrap items-center gap-2">
+      <span className="text-md text-text-strong">{text}</span>
+      <Button variant="danger" busy={busy} busyLabel={t('org.issue.busy')} onClick={onYes}>
+        {action}
+      </Button>
+      <Button disabled={busy} onClick={onNo}>
+        {t('common.cancel')}
+      </Button>
+    </div>
+  );
+}
+
+/** 쓰기를 한 번 실행하고 결과를 알린다 — 응답을 못 받았으면 같은 요청 번호로 다시 보낸다 */
+function useWrite(onChanged: () => Promise<void>) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice>(null);
+  const requestKey = useRef<string | null>(null);
+  const run = async (work: (key: string) => Promise<void>, done: string, failed: string) => {
+    setBusy(true);
+    setNotice(null);
+    requestKey.current ??= crypto.randomUUID();
+    try {
+      await work(requestKey.current);
+      requestKey.current = null;
+      await onChanged();
+      setNotice({ tone: 'ok', text: done });
+      return true;
+    } catch (error) {
+      if (!keepsRequestKey(error)) {
+        requestKey.current = null;
+      }
+      setNotice({ tone: 'bad', text: serverReason(error, failed) });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, notice, setNotice, run };
+}
+
+/** 구성원 연결 — 지금 연결 상태와 연결 해제 */
+function LinkSection({
+  account,
+  canLink,
+  onChanged,
+}: {
+  account: AccountDetail;
+  canLink: Permission;
+  onChanged: () => Promise<void>;
+}) {
+  const { busy, notice, setNotice, run } = useWrite(onChanged);
+  const [asking, setAsking] = useState(false);
+  const state = accountState(account);
+  const blocked =
+    canLink === false ? t('org.link.blocked') : canLink === null ? t('org.link.unknown') : null;
+
+  return (
+    <section
+      aria-label={t('org.link.title')}
+      className="flex flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4"
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-lg font-bold text-text-strong">{t('org.link.title')}</h2>
+        {account.linked && !asking ? (
+          <div className="ml-auto flex items-center gap-3">
+            {blocked ? (
+              <span id="unlink-blocked" className="text-md text-text-muted">
+                {blocked}
+              </span>
+            ) : null}
+            <Button
+              disabled={canLink !== true}
+              aria-describedby={blocked ? 'unlink-blocked' : undefined}
+              onClick={() => {
+                setNotice(null);
+                setAsking(true);
+              }}
+            >
+              {t('org.link.unlink')}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+      <NoticeLine notice={notice} />
+      {asking ? (
+        <Ask
+          text={t('org.link.unlink.ask')}
+          action={t('org.link.unlink')}
+          busy={busy}
+          onYes={() =>
+            void run(
+              (key) => unlinkAccount(account.id, key),
+              t('org.link.unlink.done'),
+              t('org.link.unlink.failed'),
+            ).then((ok) => ok && setAsking(false))
+          }
+          onNo={() => setAsking(false)}
+        />
+      ) : null}
+      <dl className="flex flex-col gap-3">
+        <Item name={t('org.link.state')}>
+          {account.linked && account.member_name
+            ? t('org.link.linked', { name: account.member_name })
+            : account.unlinked_at
+              ? t('org.link.unlinkedAt', { at: day(account.unlinked_at) })
+              : t('org.link.none')}
+        </Item>
+      </dl>
+      {state === 'pending' ? (
+        <p className="text-md text-text-muted">{t('org.link.pending')}</p>
+      ) : null}
+      {!account.linked && !account.retired_at ? (
+        <p className="text-md text-text-muted">{t('org.link.later')}</p>
+      ) : null}
+    </section>
+  );
+}
+
+/** 활성화 코드 — 내가 발급한 코드와 쓴 기록. 다시 보내기 · 철회 */
+function CodesSection({
+  account,
+  canLink,
+  onChanged,
+}: {
+  account: AccountDetail;
+  canLink: Permission;
+  onChanged: () => Promise<void>;
+}) {
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState<PageSize>(50);
+  const codes = useQ(
+    'Q-0019-05',
+    { path: { account_id: account.id }, query: { page, size, sort: '-expires_at' } },
+    { enabled: canLink === true, retry: false },
+  );
+  const { busy, notice, setNotice, run } = useWrite(onChanged);
+  const [asking, setAsking] = useState<string | null>(null);
+  const target = codes.data && account.linked ? resendTarget(codes.data.items) : null;
+  const resendBlocked =
+    canLink === false
+      ? t('org.link.blocked')
+      : canLink === null
+        ? t('org.link.unknown')
+        : canLink === undefined
+          ? null
+          : !account.linked
+            ? t('org.code.resend.noLink')
+            : codes.data && !target
+              ? codes.data.items.some((code) => code.used_at)
+                ? t('org.code.resend.used')
+                : t('org.code.resend.none')
+              : null;
+
+  const columns: ReadonlyArray<Column<CodeRow>> = [
+    {
+      key: 'state',
+      header: t('org.code.col.state'),
+      cell: (code) => {
+        const state = codeState(code);
+        return <StatusBadge tone={CODE_TONE[state]}>{t(`org.code.state.${state}`)}</StatusBadge>;
+      },
+    },
+    {
+      key: 'delivery',
+      header: t('org.code.col.delivery'),
+      cell: (code) =>
+        code.delivery === '링크 메일' && code.mail_state
+          ? `${code.delivery} · ${code.mail_state}`
+          : code.delivery,
+    },
+    {
+      key: 'expires',
+      header: t('org.code.col.expires'),
+      cell: (code) => <span className="whitespace-nowrap">{when(code.expires_at)}</span>,
+    },
+    {
+      key: 'device',
+      header: t('org.code.col.device'),
+      cell: (code) => code.used_device ?? <span className="text-text-muted">—</span>,
+    },
+    {
+      key: 'used',
+      header: t('org.code.col.used'),
+      cell: (code) =>
+        code.used_at ? (
+          <span className="whitespace-nowrap">{when(code.used_at)}</span>
+        ) : (
+          <span className="text-text-muted">—</span>
+        ),
+    },
+    {
+      key: 'actions',
+      header: t('org.users.col.actions'),
+      cell: (code) =>
+        codeState(code) !== 'waiting' ? null : asking === code.id ? (
+          <Ask
+            text={t('org.code.revoke.ask')}
+            action={t('org.code.revoke')}
+            busy={busy}
+            onYes={() =>
+              void run(
+                (key) => revokeCode(code.id, key),
+                t('org.code.revoke.done'),
+                t('org.code.revoke.failed'),
+              ).then((ok) => ok && setAsking(null))
+            }
+            onNo={() => setAsking(null)}
+          />
+        ) : (
+          <Button
+            variant="text"
+            disabled={busy}
+            onClick={() => {
+              setNotice(null);
+              setAsking(code.id);
+            }}
+          >
+            {t('org.code.revoke')}
+          </Button>
+        ),
+    },
+  ];
+
+  const forbidden =
+    codes.isError &&
+    codes.error instanceof HttpError &&
+    (codes.error.status === 403 || codes.error.status === 404);
+
+  return (
+    <section aria-label={t('org.code.title')} className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-lg font-bold text-text-strong">{t('org.code.title')}</h2>
+        <div className="ml-auto flex items-center gap-3">
+          {resendBlocked ? (
+            <span id="resend-blocked" className="text-md text-text-muted">
+              {resendBlocked}
+            </span>
+          ) : null}
+          <Button
+            disabled={target === null || canLink !== true || busy}
+            busy={busy && asking === null}
+            busyLabel={t('org.issue.busy')}
+            aria-describedby={resendBlocked ? 'resend-blocked' : undefined}
+            onClick={() => {
+              if (target) {
+                void run(
+                  (key) => resendCode(target.id, key),
+                  t('org.code.resend.done'),
+                  t('org.code.resend.failed'),
+                );
+              }
+            }}
+          >
+            {t('org.code.resend')}
+          </Button>
+        </div>
+      </div>
+      <p className="text-md text-text-muted">{t('org.code.mine')}</p>
+      <NoticeLine notice={notice} />
+      {canLink === false || forbidden ? (
+        <p className="text-md text-text-muted">{t('org.code.forbidden')}</p>
+      ) : codes.isError ? (
+        <ErrorState
+          error={codes.error}
+          title={t('org.code.error')}
+          onRetry={() => void codes.refetch()}
+          retrying={codes.isFetching}
+        />
+      ) : (
+        <DataTable
+          label={t('org.code.table')}
+          columns={columns}
+          rows={codes.data?.items}
+          rowKey={(code) => code.id}
+          emptyText={t('org.code.empty')}
+          paging={
+            codes.data
+              ? {
+                  page,
+                  size,
+                  total: codes.data.total,
+                  onPage: setPage,
+                  sizes: PAGE_SIZES,
+                  onSize: (next) => {
+                    setSize(PAGE_SIZES.find((item) => item === next) ?? 50);
+                    setPage(1);
+                  },
+                }
+              : undefined
+          }
+        />
+      )}
+    </section>
+  );
+}
+
+/**
+ * 활성화 코드 · 로그인 수단 — 구성원 연결 상태와 연결 해제, 내가 발급한 활성화 코드.
+ * 새 구성원 연결(구성원 목록 조회가 없음)과 로그인 수단 목록(조회가 없음)은 두지 않는다.
+ */
+export function ActivationTab({
+  account,
+  canLink,
+  onChanged,
+}: {
+  account: AccountDetail;
+  canLink: Permission;
+  onChanged: () => Promise<void>;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <LinkSection account={account} canLink={canLink} onChanged={onChanged} />
+      <CodesSection account={account} canLink={canLink} onChanged={onChanged} />
+    </div>
+  );
+}

@@ -137,6 +137,26 @@ export function validPhone(value: string): boolean {
   return digits === '' || (/^\d+$/.test(digits) && digits.length >= 10 && digits.length <= 11);
 }
 
+/** 나라 번호 — 첫 범위는 대한민국 하나 */
+const COUNTRY = '+82';
+
+/**
+ * 화면에 적은 숫자(줄표 없이)를 국제 형식으로 바꾼다 — 앞의 0을 떼고 나라 번호를 붙인다.
+ * 비었으면 빈 글(보내지 않음).
+ */
+export function internationalPhone(digits: string): string {
+  const value = digits.trim();
+  return value === '' ? '' : COUNTRY + value.replace(/^0/, '');
+}
+
+/** 저장된 번호를 화면에 적는 숫자로 — 국제 형식이면 나라 번호를 떼고 앞에 0을 붙인다 */
+export function localPhone(stored: string | undefined): string {
+  if (!stored) {
+    return '';
+  }
+  return stored.startsWith(COUNTRY) ? '0' + stored.slice(COUNTRY.length) : stored;
+}
+
 /** 역할 할당의 범위 — 프로젝트를 골랐으면 그 프로젝트, 아니면 조직 전체 */
 export function grantScope(
   role: RoleOption,

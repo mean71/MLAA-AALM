@@ -6,7 +6,9 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { client } from '../../../../shared/api/client';
 import type { RoleItem } from '../../../../shared/api/generated/types.gen';
 import { createQueryClient } from '../../../../shared/api/query-client';
-import { roleOptions, validPhone } from '../model/accounts';
+import { internationalPhone, localPhone, roleOptions, validPhone } from '../model/accounts';
+import { codeState } from '../model/codes';
+import { parentChoices, teamLines } from '../model/teams';
 import { UsersPage } from './users-page';
 
 const originalAdapter = client.defaults.adapter;
@@ -27,6 +29,9 @@ let seen: Array<{ call: string; url: string; body: Record<string, unknown>; key:
 let myActions: string[] = [];
 let accounts: unknown[] = [];
 let fail: Record<string, number> = {};
+let teams: unknown[] = [];
+const TEAM_PLAN = '019ac0de-0000-7000-8000-0000000000b1';
+const TEAM_DEV = '019ac0de-0000-7000-8000-0000000000b2';
 
 /** 계약 모양의 대역 응답 — 계정 목록 · 역할 · 프로젝트 · 발급의 세 요청 */
 const adapter: AxiosAdapter = (config) => {
@@ -83,6 +88,12 @@ const adapter: AxiosAdapter = (config) => {
         page: 1,
         size: 25,
       });
+    case 'GET /api/v1/org/teams':
+      return ok(200, { items: teams, total: teams.length, page: 1, size: 50 });
+    case 'POST /api/v1/org/teams':
+      return ok(201, { id: 'team-new' });
+    case `PUT /api/v1/org/teams/${TEAM_DEV}`:
+      return ok(200, { id: TEAM_DEV });
     case 'GET /api/v1/projects':
       return ok(200, { items: [{ id: PROJECT, name: 'MLAA' }], total: 1, page: 1, size: 25 });
     case 'POST /api/v1/org/members':
@@ -104,7 +115,25 @@ const adapter: AxiosAdapter = (config) => {
 beforeEach(() => {
   seen = [];
   fail = {};
-  myActions = ['P-ACCOUNT-ISSUE', 'P-GRANT'];
+  myActions = ['P-ACCOUNT-ISSUE', 'P-GRANT', 'P-TEAM-WRITE'];
+  teams = [
+    {
+      id: TEAM_DEV,
+      name: '개발팀',
+      parent_id: TEAM_PLAN,
+      memberships: [
+        { id: 'm1', team_id: TEAM_DEV, member_id: 'x1', joined_at: '2026-11-20T00:00:00Z' },
+        {
+          id: 'm2',
+          team_id: TEAM_DEV,
+          member_id: 'x2',
+          joined_at: '2026-11-20T00:00:00Z',
+          left_at: '2026-11-21T00:00:00Z',
+        },
+      ],
+    },
+    { id: TEAM_PLAN, name: '기획팀', memberships: [] },
+  ];
   accounts = [
     {
       id: OWNER,
@@ -340,4 +369,152 @@ test('휴대폰 번호는 비우거나 숫자 10~11자리', () => {
   expect(validPhone('01012345678')).toBe(true);
   expect(validPhone('010-1234-5678')).toBe(false);
   expect(validPhone('0101234')).toBe(false);
+});
+
+function accountCalls() {
+  return seen.filter((item) => item.call === 'GET /api/v1/org/accounts').map((item) => item.url);
+}
+
+test('찾기와 정렬은 서버 조건으로 보내고 1쪽부터 다시 읽는다', async () => {
+  renderUsers();
+  await screen.findByText('계정 2 · 팀 2');
+  fireEvent.change(screen.getByLabelText('이름으로 찾기'), { target: { value: ' 기획 ' } });
+  fireEvent.click(screen.getByRole('button', { name: '찾기' }));
+  await waitFor(() => expect(accountCalls().at(-1)).toMatch(/q=%EA%B8%B0%ED%9A%8D/));
+  expect(accountCalls().at(-1)).toMatch(/page=1/);
+  expect(await screen.findByText('찾은 계정 2 · 팀 2')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('정렬'), { target: { value: '-display' } });
+  await waitFor(() => expect(accountCalls().at(-1)).toMatch(/sort=-display/));
+  // 거르기 · 묶기는 서버가 받지 않으므로 보내지 않는다
+  expect(accountCalls().some((url) => /filter=|group=/.test(url))).toBe(false);
+});
+
+test(
+  '다시 불러오지 못하면 앞에 보던 목록을 그대로 두고 까닭을 알린다',
+  { timeout: 15000 },
+  async () => {
+    renderUsers();
+    await screen.findByText('계정 2 · 팀 2');
+    fail['GET /api/v1/org/accounts'] = 503;
+    fireEvent.change(screen.getByLabelText('이름으로 찾기'), { target: { value: '없는' } });
+    fireEvent.click(screen.getByRole('button', { name: '찾기' }));
+    expect(
+      await screen.findByText(/앞에 보던 목록을 그대로 둡니다/, undefined, { timeout: 8000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: '계정 표' })).toHaveTextContent('정하람');
+  },
+);
+
+test('팀 보기 — 상위 팀 아래에 들여 쓰고 지금 들어 있는 구성원만 센다, 할당 한눈에 보기는 없다', async () => {
+  renderUsers();
+  const tabs = await screen.findByRole('tablist', { name: '보기' });
+  expect(
+    within(tabs)
+      .getAllByRole('tab')
+      .map((tab) => tab.textContent),
+  ).toEqual(['계정', '팀']);
+  fireEvent.click(within(tabs).getByRole('tab', { name: '팀' }));
+  const table = await screen.findByRole('table', { name: '팀 표' });
+  await within(table).findByText('개발팀', { exact: false });
+  const rows = within(table).getAllByRole('row');
+  expect(rows.map((row) => row.textContent)).toEqual([
+    '팀상위 팀구성원 수동작',
+    '기획팀—0편집',
+    '└ 개발팀기획팀1편집',
+  ]);
+  expect(screen.queryByRole('button', { name: /보관/ })).toBeNull();
+  expect(seen.find((item) => item.call === 'GET /api/v1/org/teams')?.url).toMatch(/sort=name/);
+});
+
+test('팀 더하기 — 표 맨 위 카드에 이름과 상위 팀을 적어 저장한다', async () => {
+  renderUsers('/org/users?view=teams');
+  await screen.findByRole('table', { name: '팀 표' });
+  fireEvent.click(await screen.findByRole('button', { name: '팀 더하기' }));
+  const card = screen.getByRole('region', { name: '팀 더하기' });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  expect(await within(card).findByText('팀 이름을 적어 주세요')).toBeInTheDocument();
+  expect(posts()).toEqual([]);
+  fireEvent.change(within(card).getByLabelText('팀 이름'), { target: { value: ' 운영팀 ' } });
+  fireEvent.change(within(card).getByLabelText(/상위 팀/), { target: { value: TEAM_PLAN } });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  expect(await screen.findByText('저장했습니다')).toBeInTheDocument();
+  const created = seen.filter((item) => item.call === 'POST /api/v1/org/teams');
+  expect(created[0].body).toEqual({ name: '운영팀', parent_id: TEAM_PLAN });
+  expect(screen.queryByRole('region', { name: '팀 더하기' })).toBeNull();
+});
+
+test('팀 편집 — 그 줄 아래 카드, 자기 아래 팀은 상위 팀으로 고를 수 없고 이름이 겹치면 칸에 까닭을 보인다', async () => {
+  fail[`PUT /api/v1/org/teams/${TEAM_DEV}`] = 422;
+  renderUsers('/org/users?view=teams');
+  const table = await screen.findByRole('table', { name: '팀 표' });
+  fireEvent.click(await within(table).findByRole('button', { name: '개발팀 편집' }));
+  const card = within(table).getByRole('region', { name: '개발팀 편집' });
+  const parent = within(card).getByLabelText(/상위 팀/);
+  expect(parent).toHaveValue(TEAM_PLAN);
+  expect(within(parent).queryByRole('option', { name: '개발팀' })).toBeNull();
+  fireEvent.change(within(card).getByLabelText('팀 이름'), { target: { value: '기획팀' } });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  expect(await within(card).findByRole('alert')).toBeInTheDocument();
+  expect(within(card).getByLabelText('팀 이름')).toHaveValue('기획팀');
+  expect(seen.filter((item) => item.call === `PUT /api/v1/org/teams/${TEAM_DEV}`)[0].body).toEqual({
+    name: '기획팀',
+    parent_id: TEAM_PLAN,
+  });
+});
+
+test('팀 쓰기 권한이 없으면 팀 더하기 · 편집이 꺼지고 까닭이 보인다', async () => {
+  myActions = ['P-ACCOUNT-ISSUE'];
+  renderUsers('/org/users?view=teams');
+  expect(await screen.findByText('팀 쓰기 권한이 없습니다')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '팀 더하기' })).toBeDisabled();
+  const table = await screen.findByRole('table', { name: '팀 표' });
+  expect(await within(table).findByRole('button', { name: '개발팀 편집' })).toBeDisabled();
+});
+
+test('계정을 삭제하고 돌아오면 삭제했다고 알린다', async () => {
+  const Stub = createRoutesStub([{ path: '/org/users', Component: UsersPage }]);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <Stub initialEntries={[{ pathname: '/org/users', state: { retired: true } }]} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText('계정을 삭제했습니다')).toHaveAttribute('role', 'status');
+});
+
+test('휴대폰은 숫자로 받아 국제 형식으로 보내고, 저장된 국제 형식은 숫자로 되돌린다', () => {
+  expect(internationalPhone('01012345678')).toBe('+821012345678');
+  expect(internationalPhone('  ')).toBe('');
+  expect(localPhone('+821012345678')).toBe('01012345678');
+  expect(localPhone('01012345678')).toBe('01012345678');
+  expect(localPhone(undefined)).toBe('');
+});
+
+test('상위 팀으로는 자기와 자기 아래 팀, 보관한 팀을 고를 수 없다', () => {
+  const all = [
+    { id: 'a', name: '가', memberships: [] },
+    { id: 'b', name: '나', parent_id: 'a', memberships: [] },
+    { id: 'c', name: '다', parent_id: 'b', memberships: [] },
+    { id: 'd', name: '라', archived_at: '2026-11-01T00:00:00Z', memberships: [] },
+    { id: 'e', name: '마', memberships: [] },
+  ];
+  expect(parentChoices(all, 'a').map((team) => team.id)).toEqual(['e']);
+  expect(parentChoices(all, 'c').map((team) => team.id)).toEqual(['a', 'b', 'e']);
+  expect(teamLines(all).map((line) => `${line.team.id}${line.depth}`)).toEqual([
+    'a0',
+    'b1',
+    'c2',
+    'd0',
+    'e0',
+  ]);
+});
+
+test('활성화 코드 상태는 철회 › 씀 › 기한 지남 › 대기 차례로 계산한다', () => {
+  const now = new Date('2026-12-01T00:00:00Z');
+  const base = { id: 'c', delivery: '링크 메일' as const };
+  expect(codeState({ ...base, revoked_at: 'x', used_at: 'y' }, now)).toBe('revoked');
+  expect(codeState({ ...base, used_at: 'y', expires_at: '2026-11-01T00:00:00Z' }, now)).toBe(
+    'used',
+  );
+  expect(codeState({ ...base, expires_at: '2026-11-01T00:00:00Z' }, now)).toBe('expired');
+  expect(codeState({ ...base, expires_at: '2026-12-02T00:00:00Z' }, now)).toBe('waiting');
 });

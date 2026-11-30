@@ -1,6 +1,6 @@
 import { useQ } from '../../../shared/api/queries.generated';
 
-import { useState, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import type {
@@ -11,6 +11,7 @@ import { HttpError } from '../../../shared/api/http-error';
 import { personLabel } from '../../../shared/api/use-project-people';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
+import { SelectField, TextField } from '../../../shared/ui/base/field';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
@@ -20,6 +21,15 @@ export type AuditTarget = Pick<NonNullable<GetAuditLogsData['query']>, 'target_i
 /** 감사 보기 — 표: 칸을 견줘 읽는다 / 줄: 한 일을 문장 한 줄로 훑고 펴서 나머지 칸을 본다 */
 export type AuditView = 'table' | 'feed';
 const SIZES = [25, 50, 100] as const;
+/** 정렬 — 서버가 받는 열만. 비우면 서버의 기본(최근 것부터) */
+const SORTS = [
+  ['', 'audit.sort.recent'],
+  ['at', 'audit.sort.oldest'],
+  ['action_id', 'audit.sort.action'],
+  ['decision', 'audit.sort.decision'],
+  ['origin', 'audit.sort.origin'],
+] as const;
+type AuditSort = (typeof SORTS)[number][0];
 
 function when(row: AuditRow): string {
   return row.at
@@ -48,8 +58,11 @@ export function AuditPanel({
   projectId,
   onOnlyTarget,
   expanded,
+  findable = false,
 }: {
   target: AuditTarget;
+  /** 찾기 · 정렬을 둔다 — 서버가 받는 조건(글자 찾기 · 정렬)만 */
+  findable?: boolean;
   view?: AuditView;
   /** 계정 ID → 표시 이름 */
   names?: ReadonlyMap<string, string>;
@@ -63,9 +76,24 @@ export function AuditPanel({
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(50);
   const [open, setOpen] = useState<string | null>(null);
+  const [typed, setTyped] = useState('');
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<AuditSort>('');
   const audits = useQ('Q-0019-09', {
-    query: { ...target, page, size: size as 25 | 50 | 100 },
+    query: {
+      ...target,
+      page,
+      size: size as 25 | 50 | 100,
+      ...(q ? { q } : {}),
+      ...(sort ? { sort } : {}),
+    },
   });
+  const onFind = (event: FormEvent) => {
+    event.preventDefault();
+    setQ(typed.trim());
+    setPage(1);
+    setOpen(null);
+  };
   if (
     audits.isError &&
     audits.error instanceof HttpError &&
@@ -167,6 +195,38 @@ export function AuditPanel({
   ];
   return (
     <div className="flex flex-col gap-3">
+      {findable ? (
+        <form
+          role="search"
+          aria-label={t('audit.find')}
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={onFind}
+        >
+          <TextField
+            label={t('audit.find.q')}
+            type="search"
+            maxLength={200}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+          <Button type="submit">{t('audit.find.submit')}</Button>
+          <SelectField
+            label={t('audit.sort')}
+            value={sort}
+            onChange={(event) => {
+              setSort(SORTS.find(([value]) => value === event.target.value)?.[0] ?? '');
+              setPage(1);
+              setOpen(null);
+            }}
+          >
+            {SORTS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {t(label)}
+              </option>
+            ))}
+          </SelectField>
+        </form>
+      ) : null}
       {audits.isError ? (
         <ErrorState
           error={audits.error}

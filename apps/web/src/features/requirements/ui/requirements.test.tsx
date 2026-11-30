@@ -234,7 +234,11 @@ const adapter: AxiosAdapter = (config) => {
   }
   if (record && config.method === 'put') {
     record.title = body.title;
-    record.field_values = body.field_values;
+    // 아키텍처 대상을 빼고 보내면 앞 값을 지킨다
+    record.field_values =
+      'req.driver' in body.field_values || record.field_values['req.driver'] === undefined
+        ? body.field_values
+        : { ...body.field_values, 'req.driver': record.field_values['req.driver'] };
     record.version += 1;
     return ok(200, { id: record.id, version: record.version });
   }
@@ -754,10 +758,9 @@ test('설명 · 바깥 링크는 바꾼 것만 보내고 입력 변경 뒤 취�
     expect(bodyOf('PUT /api/v1/records/r1')).not.toHaveProperty('git_link');
     expect(bodyOf('PUT /api/v1/records/r1')).not.toHaveProperty('warn_ack');
     expect(bodyOf('PUT /api/v1/records/r1')).toMatchObject({ description: '무엇을' });
-    expect(bodyOf('PUT /api/v1/records/r1').field_values).toMatchObject({
-      'req.driver': false,
-      'rqa.area': [],
-    });
+    expect(bodyOf('PUT /api/v1/records/r1').field_values).toMatchObject({ 'rqa.area': [] });
+    // 아키텍처 대상을 건드리지 않았으면 보내지 않는다 — 서버가 앞 값을 지킨다
+    expect(bodyOf('PUT /api/v1/records/r1').field_values).not.toHaveProperty('req.driver');
   } finally {
     confirm.mockRestore();
   }
@@ -1135,4 +1138,34 @@ test('기능 영역 편집 — 담당 칸(요구 상세와 같은 부품)과 [�
   expect(bodyOf(`POST /api/v1/records/${AREA}/approval-requests`)).toEqual({ target_version: 1 });
   // 패널 안의 단추는 기능 영역 저장을 일으키지 않는다
   expect(seen.some((item) => item.call === `PUT /api/v1/records/${AREA}`)).toBe(false);
+});
+
+test('아키텍처 대상 — 건드리지 않으면 고치기에 싣지 않고, 바꾸면 그 값을 싣는다', async () => {
+  store[0].field_values['req.driver'] = true;
+  renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('button', { name: '편집' }));
+  let panel = await screen.findByRole('complementary', { name: '요구 편집' });
+  fireEvent.change(within(panel).getByLabelText('이름'), { target: { value: '이름만 고친다' } });
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  await waitFor(() =>
+    expect(bodyOf('PUT /api/v1/records/r1')).toMatchObject({ title: '이름만 고친다' }),
+  );
+  expect(bodyOf('PUT /api/v1/records/r1').field_values).not.toHaveProperty('req.driver');
+
+  fireEvent.click(await screen.findByRole('button', { name: '편집' }));
+  panel = await screen.findByRole('complementary', { name: '요구 편집' });
+  fireEvent.click(within(panel).getByLabelText(/아키텍처 대상/));
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  await waitFor(() =>
+    expect(bodyOf('PUT /api/v1/records/r1').field_values).toMatchObject({ 'req.driver': false }),
+  );
+});
+
+test('수용 기준 줄 더하기는 아키텍처 대상을 싣지 않는다', () => {
+  expect(
+    toFieldValues(
+      { title: 'x', kind: '기능', areaId: AREA, status: '후보', solution: '', memo: '' },
+      { 'req.driver': true, 'req.order': 2 },
+    ),
+  ).not.toHaveProperty('req.driver');
 });

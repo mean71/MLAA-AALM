@@ -106,7 +106,12 @@ export function RequirementEditor({
   // 하위 요구는 만든 뒤 상위 링크를 잇는다 — 잇기만 실패하면 다시 저장할 때 요구를 또 만들지 않는다
   const [created, setCreated] = useState<string | null>(null);
   const linkKey = useRef<string | null>(null);
-  const onSave = form.handleSubmit(async ({ reason, ...value }) => {
+  const onSave = form.handleSubmit(async ({ reason, ...entered }) => {
+    // 고치기 · 변경 요청에서 아키텍처 대상은 사람이 바꿨을 때만 싣는다
+    const value =
+      editing && !form.getFieldState('driver').isDirty
+        ? { ...entered, driver: undefined }
+        : entered;
     setBusy(true);
     setFailure(null);
     setStale(false);
@@ -220,11 +225,16 @@ export function RequirementEditor({
           before: (before['rqa.area'] ?? []).join(' · '),
           after: (draft.fields ?? []).join(' · '),
         },
-        {
-          label: '아키텍처 대상',
-          before: before['req.driver'] === undefined ? '' : before['req.driver'] ? '예' : '아니오',
-          after: draft.driver ? '예' : '아니오',
-        },
+        ...(form.getFieldState('driver').isDirty
+          ? [
+              {
+                label: '아키텍처 대상',
+                before:
+                  before['req.driver'] === undefined ? '' : before['req.driver'] ? '예' : '아니오',
+                after: draft.driver ? '예' : '아니오',
+              },
+            ]
+          : []),
         ...(propose
           ? []
           : [{ label: '설명', before: editing.description ?? '', after: draft.description ?? '' }]),

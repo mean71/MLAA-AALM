@@ -582,9 +582,9 @@ export const postOrgAccountsAccountIdUnlinkMutation = (options?: Partial<Options
 export const getOrgAccountsAccountIdActivationCodesQueryKey = (options: Options<GetOrgAccountsAccountIdActivationCodesData>) => createQueryKey('getOrgAccountsAccountIdActivationCodes', options);
 
 /**
- * 활성화 코드 사용 기록 — 발급자
+ * 이 조직의 활성화 코드(연결 발급 권한을 가진 관리자)
  *
- * 내가 발급한 활성화 코드 — 코드 원문과 해시는 돌려주지 않는다
+ * 이 조직의 활성화 코드(연결 발급 권한을 가진 관리자) — 코드 원문과 해시는 돌려주지 않는다
  */
 export const getOrgAccountsAccountIdActivationCodesOptions = (options: Options<GetOrgAccountsAccountIdActivationCodesData>) => queryOptions<GetOrgAccountsAccountIdActivationCodesResponse, AxiosError<GetOrgAccountsAccountIdActivationCodesError>, GetOrgAccountsAccountIdActivationCodesResponse, ReturnType<typeof getOrgAccountsAccountIdActivationCodesQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -602,9 +602,9 @@ export const getOrgAccountsAccountIdActivationCodesOptions = (options: Options<G
 export const getOrgAccountsAccountIdActivationCodesInfiniteQueryKey = (options: Options<GetOrgAccountsAccountIdActivationCodesData>): QueryKey<Options<GetOrgAccountsAccountIdActivationCodesData>> => createQueryKey('getOrgAccountsAccountIdActivationCodes', options, true);
 
 /**
- * 활성화 코드 사용 기록 — 발급자
+ * 이 조직의 활성화 코드(연결 발급 권한을 가진 관리자)
  *
- * 내가 발급한 활성화 코드 — 코드 원문과 해시는 돌려주지 않는다
+ * 이 조직의 활성화 코드(연결 발급 권한을 가진 관리자) — 코드 원문과 해시는 돌려주지 않는다
  */
 export const getOrgAccountsAccountIdActivationCodesInfiniteOptions = (options: Options<GetOrgAccountsAccountIdActivationCodesData>) => {
     const opts = infiniteQueryOptions<GetOrgAccountsAccountIdActivationCodesResponse, AxiosError<GetOrgAccountsAccountIdActivationCodesError>, InfiniteData<GetOrgAccountsAccountIdActivationCodesResponse>, QueryKey<Options<GetOrgAccountsAccountIdActivationCodesData>>, number | Pick<QueryKey<Options<GetOrgAccountsAccountIdActivationCodesData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
@@ -649,7 +649,7 @@ export const postOrgActivationCodesCodeIdRevokeMutation = (options?: Partial<Opt
 };
 
 /**
- * 활성화 코드 다시 보내기(구성원 화면 — 발급한 조직 관리자): 그 연결의 쓰지 않은 활성화 코드(코드 출처 연결 발급)를 같은 처리에서 철회하고 새 일회용 활성화 코드를 만들어 발급자에게 보인다(원문은 이 응답에만 — 사람이 전달하거나 같은 발급 건의 링크를 구성원 이메일로 다시 보냄
+ * 활성화 코드 다시 보내기(구성원 화면 — 같은 권한의 관리자 누구나. 새 코드의 발급자 = 다시 보낸 관리자): 그 연결의 쓰지 않은 활성화 코드(코드 출처 연결 발급)를 같은 처리에서 철회하고 새 일회용 활성화 코드를 만들어 다시 보낸 관리자에게 보인다(원문은 이 응답에만 — 사람이 전달하거나 같은 발급 건의 링크를 구성원 이메일로 다시 보냄
  *
  * 쓰지 않은 옛 코드는 같은 처리에서 철회한다
  */

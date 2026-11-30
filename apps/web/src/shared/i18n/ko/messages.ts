@@ -187,7 +187,7 @@ export const messages = {
   'org.link.unknown': '권한을 확인하지 못해 단추를 꺼 두었습니다',
   'org.code.title': '활성화 코드',
   'org.code.mine':
-    '내가 발급한 활성화 코드만 보입니다 — 다른 관리자가 낸 코드는 그 관리자만 보고 다시 보내거나 철회합니다',
+    '이 계정에 낸 활성화 코드입니다 — 구성원 연결 권한을 가진 관리자 누구나 다시 보내거나 철회할 수 있습니다',
   'org.code.table': '활성화 코드 표',
   'org.code.empty': '아직 내준 활성화 코드가 없습니다',
   'org.code.error': '활성화 코드를 불러오지 못했습니다',
@@ -211,7 +211,7 @@ export const messages = {
   'org.code.resend.failed': '다시 보내지 못했습니다. 다시 시도해 주세요',
   'org.code.resend.noLink': '연결된 구성원이 없어 다시 보낼 코드가 없습니다',
   'org.code.resend.used': '이미 코드를 써서 패스키를 등록했습니다 — 다시 보내지 않습니다',
-  'org.code.resend.none': '내가 발급한 코드가 없어 다시 보낼 수 없습니다',
+  'org.code.resend.none': '이 계정에 낸 활성화 코드가 없어 다시 보낼 수 없습니다',
   'org.user.state.active': '활성',
   'org.user.state.pending': '확인 대기',
   'org.user.state.unlinked': '연결 없음',

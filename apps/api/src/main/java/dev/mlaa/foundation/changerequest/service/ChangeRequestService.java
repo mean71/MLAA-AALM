@@ -211,6 +211,7 @@ public class ChangeRequestService {
       throw new MlaaException(
           ErrorCode.VALUE_CHECK_FAILED, "승인본이 있는 대상과 초안 대상이 섞인 변경 요청은 지금 반영할 수 없습니다");
     }
+    Map<UUID, Integer> written = new LinkedHashMap<>();
     for (Map.Entry<UUID, RecordAccess.Snapshot> entry : snapshots.entrySet()) {
       List<ChangeLine> lines = byTarget.get(entry.getKey());
       int seenVersion = lines.get(0).seenVersion();
@@ -220,10 +221,17 @@ public class ChangeRequestService {
           line -> parsed.put(line.field(), json.readValue(line.newValue(), Object.class)));
       Applied applied = apply(snapshot, parsed);
       // 그 사이 대상의 버전이 올랐으면 기록 엔진이 409로 막는다
-      records.writeFromChangeRequest(
-          current, entry.getKey(), seenVersion, applied.title(), applied.values(), id);
+      written.put(
+          entry.getKey(),
+          records.writeFromChangeRequest(
+              current, entry.getKey(), seenVersion, applied.title(), applied.values(), id));
     }
     mapper.markApplied(id, approvalId, hasApproved ? "승인본 변경" : "제안 반영");
+    if (hasApproved) {
+      // 승인본 변경으로 반영된 새 판은 승인본이다 — 옛 판을 가리키던 쪽에 재확인 대상을 연다
+      written.forEach(
+          (recordId, version) -> records.approved(current.organizationId(), recordId, version));
+    }
     confirmations.consume(current, approvalId, binding, requestKey.value());
     audit.allowed(current, APPLY, id);
     Changed changed = new Changed(id, 1);

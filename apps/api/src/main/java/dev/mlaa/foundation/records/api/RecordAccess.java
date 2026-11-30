@@ -54,6 +54,9 @@ public interface RecordAccess {
   /** 기록을 현재 트랜잭션이 끝날 때까지 잠근다. 여러 대상은 ID 순서로 모두 잠근 뒤 읽고 판정한다. */
   void lock(UUID recordId);
 
+  /** 그 판이 승인본이 됐다(직접 승인 · 승인본 변경 반영) — 이 기록의 옛 판을 가리키던 쪽에 재확인 대상을 연다. 승인 · 반영과 같은 트랜잭션에서 부른다. */
+  void approved(UUID organizationId, UUID recordId, int version);
+
   /** 그 종류의 정의로 값을 검증한다 — 맞지 않으면 422로 실패 */
   void validate(UUID projectId, String kind, @Nullable String title, Map<String, Object> values);
 

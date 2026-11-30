@@ -43,7 +43,8 @@ class ApprovalPrincipalTests {
           audit,
           mock(DbScope.class),
           Clock.systemUTC(),
-          mock(RecordApprovalRequestService.class));
+          mock(RecordApprovalRequestService.class),
+          mock(dev.mlaa.foundation.records.api.RecordAccess.class));
   private final CurrentAccount agent =
       new CurrentAccount(ID, ID, ID, ID, null, "작업", PrincipalKind.PROJECT_CONNECTION, CONNECTION);
 

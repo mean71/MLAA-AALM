@@ -310,8 +310,11 @@ class TraceLinkIntegrationTests {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(0));
 
-    // 상대(둘째 요구)가 새 버전이 되면 첫 요구에 재확인 대상이 생긴다
+    // 상대(둘째 요구)를 초안으로 고친 것만으로는 재확인 대상이 생기지 않는다
     edit(second, 1, "둘째 요구 고침");
+    mvc.perform(get(list).cookie(admin)).andExpect(jsonPath("$.total").value(0));
+    // 그 판이 승인본이 되면 첫 요구에 재확인 대상이 생긴다
+    approve(second, 2);
     mvc.perform(get(list).cookie(admin))
         .andExpect(status().isOk())
         .andExpect(responseSchema("/api/v1/projects/{project_id}/recheck-targets"))
@@ -323,11 +326,9 @@ class TraceLinkIntegrationTests {
         .andExpect(jsonPath("$.items[0].target_ver").value(1))
         .andExpect(jsonPath("$.items[0].via_kind").value("관련"))
         .andExpect(jsonPath("$.items[0].close").doesNotExist());
-    // 열린 것이 있으면 다음 버전에서 또 만들지 않는다
-    edit(second, 2, "둘째 요구 또 고침");
-    assertThat(count("select count(*) from mlaa.recheck_target")).isEqualTo(1);
-    // 가리키는 쪽이 새 버전이 되는 것은 원인이 아니다
+    // 가리키는 쪽이 새 판이 되어 승인본이 되는 것은 원인이 아니다
     edit(first, 1, "첫 요구 고침");
+    approve(first, 2);
     assertThat(count("select count(*) from mlaa.recheck_target")).isEqualTo(1);
 
     // 조건 — 원인 · 영향 기록 · 해결 유형 · 찾기 · 정렬 · 쪽
@@ -370,6 +371,7 @@ class TraceLinkIntegrationTests {
             .asString();
     end(admin, id).andExpect(status().isOk());
     edit(second, 1, "끊은 뒤 고침");
+    approve(second, 2);
     assertThat(count("select count(*) from mlaa.recheck_target")).isZero();
   }
 
@@ -495,8 +497,11 @@ class TraceLinkIntegrationTests {
                     + "' and kind = '상위' and ended_at is not null"))
         .isEqualTo(1);
 
-    // 상위가 새 판이 되면 하위에 재확인(경유 상위)이 열리고 링크는 옛 판을 그대로 가리킨다
+    // 상위를 초안으로 고친 것만으로는 재확인이 없고, 그 판이 승인본이 되면 하위에 재확인(경유 상위)이 열리며
+    // 링크는 옛 판을 그대로 가리킨다
     edit(third, 1, "셋째 요구 고침");
+    assertThat(count("select count(*) from mlaa.recheck_target")).isZero();
+    approve(third, 2);
     assertThat(
             count(
                 "select count(*) from mlaa.recheck_target where cause_rec_id = '"

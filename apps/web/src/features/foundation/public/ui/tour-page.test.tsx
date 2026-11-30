@@ -34,8 +34,8 @@ const sample = {
     { title: '둘째 흐름', steps: ['셋'] },
   ],
   features: [
-    { key: 'account', open: true, anchor: 'account' },
-    { key: 'records', open: true, anchor: 'records' },
+    { key: 'account', name: '계정과 조직', items: ['가입'], open: true, anchor: 'account' },
+    { key: 'records', name: '요구 기록과 버전', items: ['버전'], open: true, anchor: 'records' },
   ],
   planned: {
     total: 5,

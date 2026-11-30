@@ -1,10 +1,14 @@
 import { Link } from 'react-router';
+import { TOUR } from '../../../../shared/config/tour.generated';
 import { t } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
+import { InfoCard } from '../../../../shared/ui/base/info-card';
 import { LinkButton } from '../../../../shared/ui/base/link-button';
 import { Skeleton } from '../../../../shared/ui/base/skeleton';
+import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { useLegalDocument } from '../api/notice';
+import { featureState } from '../model/tour';
 import { AboutNav } from './about-nav';
 
 /** 시행일 — 날짜만 */
@@ -86,7 +90,54 @@ export function AboutPage() {
         </div>
         <p className="text-md text-text-muted">{t('about.passkey')}</p>
       </section>
+      <Planned />
       <Notice />
     </div>
+  );
+}
+
+/**
+ * 준비 중인 기능 — 에이전트 연결 묶음을 할 수 있는 일과 함께, 나머지 준비 중 묶음은 이름만.
+ * 상태는 생성 자료에서 계산한다(그 묶음을 여는 화면이 열리면 저절로 「지금 쓸 수 있음」).
+ */
+function Planned() {
+  const agent = TOUR.features.find((f) => f.key === 'agent');
+  const others = TOUR.features.filter((f) => !f.open && f.key !== 'agent');
+  if (!agent && !others.length) return null;
+  return (
+    <section aria-labelledby="about-planned" className="mb-8 flex flex-col gap-4">
+      <h2 id="about-planned" className="text-xl font-bold text-text-strong">
+        {t('about.direction.title')}
+      </h2>
+      {agent ? (
+        <InfoCard
+          title={agent.name}
+          badge={
+            <StatusBadge tone={featureState(agent).tone}>
+              {t(featureState(agent).label)}
+            </StatusBadge>
+          }
+        >
+          <ul className="flex list-disc flex-col gap-1 pl-5">
+            {agent.items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </InfoCard>
+      ) : null}
+      {others.length ? (
+        <ul className="flex flex-wrap gap-x-4 gap-y-2">
+          {others.map((f) => (
+            <li key={f.key} className="flex items-center gap-2 text-lg text-text-default">
+              {f.name}
+              <StatusBadge tone={featureState(f).tone}>{t(featureState(f).label)}</StatusBadge>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <Link to="/about/features" className="self-start text-lg text-text-link hover:underline">
+        {t('about.direction.more')}
+      </Link>
+    </section>
   );
 }

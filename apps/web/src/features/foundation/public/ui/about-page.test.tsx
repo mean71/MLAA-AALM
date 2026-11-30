@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
 import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -103,4 +103,16 @@ test('시작 단추는 가입으로, 로그인 링크는 로그인으로 간다'
   expect(screen.getByRole('link', { name: '서비스 소개' })).toHaveAttribute('aria-current', 'page');
   fireEvent.click(screen.getByRole('link', { name: '무료로 시작하기' }));
   expect(await screen.findByText('가입 화면')).toBeInTheDocument();
+});
+
+test('준비 중인 기능을 준비 중 표지와 함께 보이고, 기능 설명으로 가는 길을 둔다', () => {
+  renderAbout();
+  const block = screen.getByRole('region', { name: '준비 중인 기능' });
+  expect(within(block).getByRole('heading', { name: '에이전트 연결' })).toBeInTheDocument();
+  expect(within(block).getAllByText('준비 중').length).toBeGreaterThan(1);
+  expect(within(block).getByRole('link', { name: '기능 설명에서 모두 보기' })).toHaveAttribute(
+    'href',
+    '/about/features',
+  );
+  expect(within(block).queryByRole('link', { name: '무료로 시작하기' })).toBeNull();
 });

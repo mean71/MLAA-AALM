@@ -31,9 +31,9 @@ const tour = () => ({
   version: 1,
   excludeSpecs: [{ file: 'frame.spec.ts', why: '배치 검사' }],
   features: [
-    { key: 'account', screens: ['PG-AUTH-01'] },
-    { key: 'document', screens: ['PG-REQ-02'] },
-    { key: 'records', screens: ['PG-REQ-01'] },
+    { key: 'account', name: '계정', items: ['패스키로 로그인'], screens: ['PG-AUTH-01'] },
+    { key: 'document', name: '문서', items: ['문서를 봅니다'], screens: ['PG-REQ-02'] },
+    { key: 'records', name: '기록', items: ['버전으로 남습니다'], screens: ['PG-REQ-01'] },
   ],
   screens: {
     'PG-AUTH-01': { feature: 'account', try: ['[패스키로 로그인]'] },
@@ -60,9 +60,9 @@ test('정상 입력 — 열린 화면 · 흐름 · 묶음 · 설계만 된 화�
   );
   assert.deepEqual(data.flows, [{ title: '요구를 만든다', steps: ['만든다', '고친다'] }]);
   assert.deepEqual(data.features, [
-    { key: 'account', open: true, anchor: 'account' },
-    { key: 'document', open: false, anchor: null },
-    { key: 'records', open: true, anchor: 'records' },
+    { key: 'account', name: '계정', items: ['패스키로 로그인'], open: true, anchor: 'account' },
+    { key: 'document', name: '문서', items: ['문서를 봅니다'], open: false, anchor: null },
+    { key: 'records', name: '기록', items: ['버전으로 남습니다'], open: true, anchor: 'records' },
   ]);
   // 공개 화면은 열린 화면 표에는 없지만 설계한 화면에서는 열린 것으로 센다
   assert.equal(data.planned.total, 4);
@@ -120,6 +120,15 @@ test('흐름 이름 · 단계 이름이 글자 그대로가 아니면 멈춘다 
   const i = input();
   i.tour.excludeSpecs = [];
   assert.throws(() => build(i), /frame\.spec\.ts:1 흐름 이름이 글자 그대로가 아님/);
+});
+
+test('기능 묶음은 이름과 할 수 있는 일 1~4줄이 있어야 하고, 그 글도 금지 표기를 본다', () => {
+  const i = input();
+  i.tour.features[1].items = [];
+  assert.throws(() => build(i), /할 수 있는 일은 1~4줄: document/);
+  const j = input();
+  j.tour.features[1].items = ['PG-REQ-02 화면에서 봅니다'];
+  assert.throws(() => build(j), /화면 글 금지 표기/);
 });
 
 test('여는 길 세 경우', () => {

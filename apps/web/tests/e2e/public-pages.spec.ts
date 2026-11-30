@@ -46,7 +46,7 @@ test('로그인하지 않고 소개 세 화면을 거쳐 가입 · 로그인으�
     const toggle = page.getByRole('button', { name: `${flow.title} 펼치기` });
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByText(flow.steps[0], { exact: true })).toBeVisible();
+    await expect(page.getByText(flow.steps[0] as string, { exact: true })).toBeVisible();
     await shot(page, '소개-02-시연-안내');
   });
 
@@ -56,6 +56,17 @@ test('로그인하지 않고 소개 세 화면을 거쳐 가입 · 로그인으�
       .getByRole('link', { name: '기능 설명' })
       .click();
     await expect(page).toHaveURL(/\/about\/features$/);
+    // 지금 쓸 수 있는 묶음과 준비 중 묶음이 모두 보이고, 준비 중 묶음에는 링크가 없다
+    const ready = TOUR.features.find((f) => f.open)!;
+    const planned = TOUR.features.find((f) => !f.open)!;
+    const readyCard = page.getByRole('region', { name: ready.name });
+    const plannedCard = page.getByRole('region', { name: planned.name });
+    await expect(readyCard.getByText('지금 쓸 수 있음')).toBeVisible();
+    await expect(plannedCard.getByText('준비 중')).toBeVisible();
+    await expect(plannedCard.getByRole('link')).toHaveCount(0);
+    await expect(page.getByText('준비 중', { exact: true })).toHaveCount(
+      TOUR.features.filter((f) => !f.open).length,
+    );
     const cards = page.getByRole('link', { name: '시연 안내에서 해 보기' });
     await expect(cards).toHaveCount(TOUR.features.filter((f) => f.open).length);
     const target = TOUR.features.find((f) => f.open)!.anchor!;

@@ -5,7 +5,6 @@ import { TOUR } from '../../../../shared/config/tour.generated';
 import { t } from '../../../../shared/i18n/t';
 import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import {
-  FEATURE_TEXT,
   OPEN_TEXT,
   WHO_TEXT,
   allPlannedOpen,
@@ -126,7 +125,7 @@ export function TourPage({ data = TOUR }: { data?: TourData }) {
         </h2>
         <div className="flex flex-col gap-6">
           {groups.map((group) => {
-            const name = t(FEATURE_TEXT[group.key].name);
+            const name = group.name;
             return (
               <div key={group.key}>
                 <h3

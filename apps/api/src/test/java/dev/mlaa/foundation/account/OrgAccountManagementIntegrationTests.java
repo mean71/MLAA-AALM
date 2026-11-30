@@ -341,7 +341,7 @@ class OrgAccountManagementIntegrationTests {
   }
 
   @Test
-  void 활성화_코드는_같은_권한의_관리자_누구나_다시_보내고_철회한다() throws Exception {
+  void 활성화_코드는_같은_권한의_관리자_누구나_보고_다시_보내고_철회한다() throws Exception {
     Cookie owner = flows.ownerSession("owner4@example.test", "코드 조직");
     Worker pending = worker(owner, "정대기", "pending@example.test", Seeds.MEMBER_ROLE, false);
     String path = "/api/v1/org/accounts/" + pending.account() + "/activation-codes";
@@ -388,8 +388,12 @@ class OrgAccountManagementIntegrationTests {
     mvc.perform(get(path + "?sort=hash").cookie(owner))
         .andExpect(status().isUnprocessableContent());
 
-    // 발급한 사람이 아니어도 같은 권한(P-ACCOUNT-LINK)을 가진 관리자는 다시 보내고 철회한다
+    // 발급한 사람이 아니어도 같은 권한(P-ACCOUNT-LINK)을 가진 관리자는 목록에서 보고 다시 보내고 철회한다
     Cookie admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    mvc.perform(get(path + "?sort=-revoked_at").cookie(admin))
+        .andExpect(responseSchema("/api/v1/org/accounts/{account_id}/activation-codes"))
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.items[?(@.id == '" + newCode + "')]").isNotEmpty());
     JsonNode byAdmin =
         flows.body(
             mvc.perform(
@@ -399,6 +403,10 @@ class OrgAccountManagementIntegrationTests {
                         admin))
                 .andExpect(status().isOk()));
     String adminCode = byAdmin.path("activation_code_id").asString();
+    // 관리자가 낸 코드도 소유자의 목록에 보인다
+    mvc.perform(get(path).cookie(owner))
+        .andExpect(jsonPath("$.total").value(3))
+        .andExpect(jsonPath("$.items[?(@.id == '" + adminCode + "')]").isNotEmpty());
     mvc.perform(
             flows.write(
                 "/api/v1/auth/activation/check",

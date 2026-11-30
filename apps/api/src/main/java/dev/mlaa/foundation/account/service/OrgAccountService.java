@@ -445,7 +445,7 @@ public class OrgAccountService {
         row.issuerId());
   }
 
-  /** 내가 발급한 그 계정의 활성화 코드 — 코드 원문과 해시는 돌려주지 않는다. */
+  /** 그 계정의 활성화 코드 — 연결 발급 권한을 가진 관리자 누구나(발급자 무관). 코드 원문과 해시는 돌려주지 않는다. */
   @Transactional(readOnly = true)
   public ActivationCodePage activationCodes(
       CurrentAccount current,
@@ -470,7 +470,7 @@ public class OrgAccountService {
           ListConditions conditions =
               ListConditions.of(search, filter, sort, group, page, size, CODE_SORT);
           List<ActivationCodeItem> items =
-              mapper.myCodes(accountId, current.accountId(), conditions).stream()
+              mapper.accountCodes(accountId, conditions).stream()
                   .map(c ->
                       new ActivationCodeItem(
                           c.id(),
@@ -484,7 +484,7 @@ public class OrgAccountService {
                   .toList();
           return new ActivationCodePage(
               items,
-              mapper.countMyCodes(accountId, current.accountId(), conditions),
+              mapper.countAccountCodes(accountId, conditions),
               conditions.page(),
               conditions.size());
         });

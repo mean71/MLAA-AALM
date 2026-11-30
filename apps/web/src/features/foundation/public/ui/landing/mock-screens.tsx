@@ -123,7 +123,7 @@ export function MockWindow({
   );
 }
 
-/** 앱 상단 바 — 조직 표지 · 지금 위치 · 찾기 · 프로필 */
+/** 앱 상단 바 — 조직 표지 · 지금 위치 · 소개 · 도움말 · 프로필(실제 상단 바와 같은 자리) */
 function MockTopBar({ trail }: { trail: readonly string[] }) {
   return (
     <div className="flex items-center gap-3 border-b border-surface-border bg-frame-bg px-4 py-2 text-sm">
@@ -141,9 +141,8 @@ function MockTopBar({ trail }: { trail: readonly string[] }) {
           </span>
         ))}
       </span>
-      <span className="ml-auto hidden items-center gap-1 rounded-md border border-surface-border px-2 py-1 text-text-subtle tablet:flex">
-        <Icon name="search" size="sm" />
-        찾기
+      <span className="ml-auto hidden text-text-subtle tablet:inline">
+        <Icon name="help" size="sm" />
       </span>
       <span className="grid size-6 place-items-center rounded-full bg-tone-info-bg text-xs font-bold text-tone-info-fg">
         정

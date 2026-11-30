@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.records;
 
+import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -527,5 +528,104 @@ class RecordEngineIntegrationTests {
                     .formatted(id),
                 admin))
         .andExpect(status().isUnprocessableContent());
+  }
+
+  private String createRequirement(String title) throws Exception {
+    return flows
+        .body(
+            mvc.perform(
+                    flows.write(records(), body(title, newLine("k", title + " 줄", "1-1")), admin))
+                .andExpect(status().isCreated()))
+        .path("id")
+        .asString();
+  }
+
+  @Test
+  void 기록_버전_프로젝트_목록의_찾기_정렬_쪽은_서버가_처리하고_받지_않는_조건은_거부한다() throws Exception {
+    createRequirement("다 요구");
+    String ga = createRequirement("가 요구");
+    createRequirement("나 요구");
+
+    // 기록 목록 — 찾기 · 정렬 · 쪽
+    mvc.perform(get(records()).param("kind", "요구").param("sort", "title").cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(3))
+        .andExpect(jsonPath("$.items[0].title").value("가 요구"))
+        .andExpect(jsonPath("$.items[2].title").value("다 요구"));
+    mvc.perform(get(records()).param("kind", "요구").param("sort", "-no").cookie(admin))
+        .andExpect(jsonPath("$.items[0].title").value("나 요구"));
+    mvc.perform(get(records()).param("q", "나 요구").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].title").value("나 요구"));
+    mvc.perform(
+            get(records()).param("kind", "요구").param("page", "2").param("size", "25").cookie(admin))
+        .andExpect(jsonPath("$.total").value(3))
+        .andExpect(jsonPath("$.items").isEmpty());
+    // 계약에는 있으나 아직 거르지 않는 조건 · 받지 않는 정렬은 거부한다
+    mvc.perform(get(records()).param("archived", "true").cookie(admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"))
+        .andExpect(jsonPath("$.errors[0].field").value("/archived"));
+    mvc.perform(get(records()).param("release", "R1").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(get(records()).param("sort", "field_values").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(get(records()).param("filter", "kind:eq:요구").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+
+    // 버전 목록 — 쪽 · 정렬 · 경로와 다른 기록 조건
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + ga, update(1, "가 요구 둘", newLine("k2", "둘째 줄", "1-2")), admin))
+        .andExpect(status().isOk());
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + ga, update(2, "가 요구 셋", newLine("k3", "셋째 줄", "1-3")), admin))
+        .andExpect(status().isOk());
+    String versions = "/api/v1/records/" + ga + "/versions";
+    mvc.perform(get(versions).cookie(admin))
+        .andExpect(responseSchema("/api/v1/records/{record_id}/versions"))
+        .andExpect(jsonPath("$.total").value(3))
+        .andExpect(jsonPath("$.items[0].ver").value(3));
+    mvc.perform(get(versions).param("sort", "ver").param("size", "25").cookie(admin))
+        .andExpect(jsonPath("$.items[0].ver").value(1))
+        .andExpect(jsonPath("$.size").value(25));
+    mvc.perform(get(versions).param("q", "셋").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].ver").value(3));
+    mvc.perform(get(versions).param("page", "2").param("size", "25").cookie(admin))
+        .andExpect(jsonPath("$.total").value(3))
+        .andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(get(versions).param("rec_id", project).cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(get(versions).param("group", "origin").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+
+    // 프로젝트 목록 — 찾기 · 정렬 · 쪽
+    mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"나중 프로젝트\"}", admin))
+        .andExpect(status().isCreated());
+    mvc.perform(get("/api/v1/projects").cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(responseSchema("/api/v1/projects"))
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.items[0].name").value("나중 프로젝트"));
+    mvc.perform(get("/api/v1/projects").param("sort", "-name").cookie(admin))
+        .andExpect(jsonPath("$.items[0].name").value("요구 프로젝트"));
+    mvc.perform(get("/api/v1/projects").param("q", "요구").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(project));
+    mvc.perform(get("/api/v1/projects").param("page", "2").param("size", "25").cookie(admin))
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(get("/api/v1/projects").param("sort", "created").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+    // 프로젝트 역할이 없는 같은 조직 사람에게는 목록 · 건수에 보이지 않는다
+    Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
+    mvc.perform(get("/api/v1/projects").cookie(member))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(0))
+        .andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(get(records()).cookie(member)).andExpect(status().isNotFound());
+    mvc.perform(get(versions).cookie(member)).andExpect(status().isNotFound());
   }
 }

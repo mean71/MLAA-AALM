@@ -2,6 +2,7 @@ package dev.mlaa.foundation.project.mapper;
 
 import dev.mlaa.foundation.project.domain.ProjectMemberRow;
 import dev.mlaa.foundation.project.domain.ProjectRow;
+import dev.mlaa.global.common.ListConditions;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -45,8 +46,13 @@ public interface ProjectMapper {
       @Param("organizationId") UUID organizationId,
       @Param("kind") String kind);
 
-  /** 이 계정이 내용을 볼 수 있는 프로젝트 */
-  List<ProjectRow> visible(@Param("accountId") UUID accountId);
+  /** 그 계정이 내용을 볼 수 있는 프로젝트 한 쪽 — 찾기 글자로 좁히고 정한 차례로 놓는다 */
+  List<ProjectRow> visiblePage(
+      @Param("accountId") UUID accountId, @Param("conditions") ListConditions conditions);
+
+  /** 같은 조건의 전체 수 */
+  int countVisible(
+      @Param("accountId") UUID accountId, @Param("conditions") ListConditions conditions);
 
   List<ProjectMemberRow> members(@Param("projectId") UUID projectId);
 }

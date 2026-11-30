@@ -251,4 +251,88 @@ class TraceLinkIntegrationTests {
     link(admin, first, second, "소유").andExpect(status().isUnprocessableContent());
     assertThat(count("select count(*) from mlaa.trace_link where from_field is null")).isEqualTo(1);
   }
+
+  private void edit(String recordId, int baseVersion, String title) throws Exception {
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + recordId,
+                """
+                {"base_version":%d,"title":"%s","field_values":{"req.class":"기능","req.status":"후보",
+                 "req.group":"%s","req.order":1}}
+                """
+                    .formatted(baseVersion, title, area),
+                admin))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void 상대가_새_버전이_되면_가리키던_기록에_재확인_대상이_하나_열리고_조건으로_좁힌다() throws Exception {
+    link(admin, first, second, "관련").andExpect(status().isCreated());
+    String list = "/api/v1/projects/" + project + "/recheck-targets";
+    mvc.perform(get(list).cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(0));
+
+    // 상대(둘째 요구)가 새 버전이 되면 첫 요구에 재확인 대상이 생긴다
+    edit(second, 1, "둘째 요구 고침");
+    mvc.perform(get(list).cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(responseSchema("/api/v1/projects/{project_id}/recheck-targets"))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].kind").value("요구"))
+        .andExpect(jsonPath("$.items[0].cause_rec_id").value(second))
+        .andExpect(jsonPath("$.items[0].cause_ver").value(2))
+        .andExpect(jsonPath("$.items[0].target_id").value(first))
+        .andExpect(jsonPath("$.items[0].target_ver").value(1))
+        .andExpect(jsonPath("$.items[0].via_kind").value("관련"))
+        .andExpect(jsonPath("$.items[0].close").doesNotExist());
+    // 열린 것이 있으면 다음 버전에서 또 만들지 않는다
+    edit(second, 2, "둘째 요구 또 고침");
+    assertThat(count("select count(*) from mlaa.recheck_target")).isEqualTo(1);
+    // 가리키는 쪽이 새 버전이 되는 것은 원인이 아니다
+    edit(first, 1, "첫 요구 고침");
+    assertThat(count("select count(*) from mlaa.recheck_target")).isEqualTo(1);
+
+    // 조건 — 원인 · 영향 기록 · 해결 유형 · 찾기 · 정렬 · 쪽
+    mvc.perform(get(list).param("cause_rec_id", second).cookie(admin))
+        .andExpect(jsonPath("$.total").value(1));
+    mvc.perform(get(list).param("cause_rec_id", first).cookie(admin))
+        .andExpect(jsonPath("$.total").value(0));
+    mvc.perform(get(list).param("target_id", first).cookie(admin))
+        .andExpect(jsonPath("$.total").value(1));
+    mvc.perform(get(list).param("close", "갱신함").cookie(admin))
+        .andExpect(jsonPath("$.total").value(0));
+    mvc.perform(get(list).param("q", "관련").param("sort", "-cause_ver").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1));
+    mvc.perform(get(list).param("page", "2").param("size", "25").cookie(admin))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.page").value(2))
+        .andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(get(list).param("close", "닫힘").cookie(admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"));
+    mvc.perform(get(list).param("sort", "reason").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(get(list).param("filter", "close:eq:보류").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+
+    // 볼 수 없는 사람 · 다른 조직에는 프로젝트가 없는 것으로 보인다
+    Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
+    mvc.perform(get(list).cookie(member)).andExpect(status().isNotFound());
+    Cookie stranger = flows.ownerSession("stranger@example.test", "다른 조직");
+    Cookie strangerWork = flows.workSession(stranger, "worker@example.test", Seeds.ORG_ADMIN_ROLE);
+    mvc.perform(get(list).cookie(strangerWork)).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void 끊은_링크는_재확인_대상을_만들지_않는다() throws Exception {
+    String id =
+        flows
+            .body(link(admin, first, second, "관련").andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    end(admin, id).andExpect(status().isCreated());
+    edit(second, 1, "끊은 뒤 고침");
+    assertThat(count("select count(*) from mlaa.recheck_target")).isZero();
+  }
 }

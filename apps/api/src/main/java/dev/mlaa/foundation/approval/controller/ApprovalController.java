@@ -9,7 +9,9 @@ import dev.mlaa.foundation.approval.service.ApprovalService;
 import dev.mlaa.global.common.CurrentAccount;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
@@ -55,7 +57,14 @@ class ApprovalController {
   /** 그 기록의 승인 목록(계약: get_approvals) */
   @GetMapping("/api/v1/approvals")
   ApprovalPage list(
-      @AuthenticationPrincipal CurrentAccount current, @RequestParam("target_id") UUID targetId) {
-    return approvals.list(current, targetId);
+      @AuthenticationPrincipal CurrentAccount current,
+      @RequestParam("target_id") UUID targetId,
+      @RequestParam(name = "q", required = false) @Nullable String search,
+      @RequestParam(name = "filter", required = false) @Nullable List<String> filter,
+      @RequestParam(name = "sort", required = false) @Nullable String sort,
+      @RequestParam(name = "group", required = false) @Nullable String group,
+      @RequestParam(name = "page", defaultValue = "1") int page,
+      @RequestParam(name = "size", defaultValue = "50") int size) {
+    return approvals.list(current, targetId, search, filter, sort, group, page, size);
   }
 }

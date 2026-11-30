@@ -103,8 +103,33 @@
     from mlaa.approval a
     join mlaa.approval_challenge c on c.org_id = a.org_id and c.id = a.challenge
     join mlaa.account_link l on l.org_id = a.org_id and l.id = a.link_id
+    <include refid="approvalsWhere"/>
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'target_ver'">c.target_ver</when>
+        <when test="order.field == 'action_id'">a.action_id</when>
+        <otherwise>a.at</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    <if test="conditions.orders.isEmpty()">a.at desc,</if>
+    a.id desc
+    limit #{conditions.size} offset #{conditions.offset}
+  </select>
+
+  <sql id="approvalsWhere">
     where c.target_id = #{recordId}
-    order by a.at desc
+    <if test="conditions.search != null">
+      and position(lower(#{conditions.search}) in lower(concat_ws(' ', a.action_id, c.target_ver::text))) > 0
+    </if>
+  </sql>
+
+  <select id="countApprovals" resultType="int">
+    select count(*)::int
+    from mlaa.approval a
+    join mlaa.approval_challenge c on c.org_id = a.org_id and c.id = a.challenge
+    <include refid="approvalsWhere"/>
   </select>
 
 

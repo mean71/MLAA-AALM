@@ -42,12 +42,14 @@ public interface AuditLogMapper {
   List<AuditRow> list(
       @Param("targetKind") @Nullable String targetKind,
       @Param("targetId") @Nullable UUID targetId,
+      @Param("decision") @Nullable String decision,
       @Param("projects") List<UUID> projects,
       @Param("conditions") ListConditions conditions);
 
   int count(
       @Param("targetKind") @Nullable String targetKind,
       @Param("targetId") @Nullable UUID targetId,
+      @Param("decision") @Nullable String decision,
       @Param("projects") List<UUID> projects,
       @Param("conditions") ListConditions conditions);
 }

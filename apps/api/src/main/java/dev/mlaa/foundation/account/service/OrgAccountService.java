@@ -445,7 +445,7 @@ public class OrgAccountService {
         row.issuerId());
   }
 
-  /** 내가 발급한 그 계정의 활성화 코드 — 코드 원문과 해시는 돌려주지 않는다. */
+  /** 그 계정의 활성화 코드 — 연결 발급 권한을 가진 관리자 누구나(발급자 무관). 코드 원문과 해시는 돌려주지 않는다. */
   @Transactional(readOnly = true)
   public ActivationCodePage activationCodes(
       CurrentAccount current,
@@ -470,7 +470,7 @@ public class OrgAccountService {
           ListConditions conditions =
               ListConditions.of(search, filter, sort, group, page, size, CODE_SORT);
           List<ActivationCodeItem> items =
-              mapper.myCodes(accountId, current.accountId(), conditions).stream()
+              mapper.accountCodes(accountId, conditions).stream()
                   .map(c ->
                       new ActivationCodeItem(
                           c.id(),
@@ -484,13 +484,13 @@ public class OrgAccountService {
                   .toList();
           return new ActivationCodePage(
               items,
-              mapper.countMyCodes(accountId, current.accountId(), conditions),
+              mapper.countAccountCodes(accountId, conditions),
               conditions.page(),
               conditions.size());
         });
   }
 
-  /** 활성화 코드 철회 — 발급자만, 쓰지 않은 코드만 */
+  /** 활성화 코드 철회 — 연결 발급 권한(P-ACCOUNT-LINK)을 가진 관리자 누구나(발급한 사람만이 아님), 쓰지 않은 코드만 */
   @Transactional
   public Created revokeCode(CurrentAccount current, UUID codeId) {
     return AuditLog.attempt(
@@ -500,7 +500,7 @@ public class OrgAccountService {
   private Created revokeCodeWork(CurrentAccount current, UUID codeId) {
     scope.organization(current.organizationId());
     permissions.require(current, "P-ACCOUNT-LINK", null, codeId);
-    ActivationCodeRow code = issuedByMe(current, codeId);
+    ActivationCodeRow code = lockedCode(codeId);
     if (mapper.revokeCode(codeId) == 0) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 쓰였거나 철회된 코드입니다");
     }
@@ -508,7 +508,10 @@ public class OrgAccountService {
     return new Created(codeId);
   }
 
-  /** 활성화 코드 다시 보내기 — 그 연결의 쓰지 않은 코드를 모두 철회하고 새 코드를 낸다. */
+  /**
+   * 활성화 코드 다시 보내기 — 연결 발급 권한(P-ACCOUNT-LINK)을 가진 관리자 누구나(발급한 사람만이 아님). 그 연결의 쓰지 않은 코드를 모두 철회하고 새
+   * 코드를 낸다(새 코드의 발급자는 다시 보낸 관리자).
+   */
   @Transactional
   public Resent resendCode(CurrentAccount current, UUID codeId, Resend request) {
     return AuditLog.attempt(
@@ -518,7 +521,7 @@ public class OrgAccountService {
   private Resent resendWork(CurrentAccount current, UUID codeId, Resend request) {
     scope.organization(current.organizationId());
     permissions.require(current, "P-ACCOUNT-LINK", null, codeId);
-    ActivationCodeRow code = issuedByMe(current, codeId);
+    ActivationCodeRow code = lockedCode(codeId);
     if (!code.origin().equals("연결 발급") || code.accountKind().equals("소유자")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 코드는 다시 보낼 수 없습니다");
     }
@@ -539,15 +542,11 @@ public class OrgAccountService {
     return resent;
   }
 
-  /** 코드를 잠그고 읽는다 — 없으면 404, 내가 발급한 것이 아니면 403(범위 밖) */
-  private ActivationCodeRow issuedByMe(CurrentAccount current, UUID codeId) {
+  /** 코드를 잠그고 읽는다 — 없으면 404. 발급한 사람은 가리지 않는다(같은 권한의 관리자 누구나) */
+  private ActivationCodeRow lockedCode(UUID codeId) {
     ActivationCodeRow code = mapper.codeForUpdate(codeId);
     if (code == null) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
-    }
-    if (!current.accountId().equals(code.issuerId())) {
-      audit.denied(current, "P-ACCOUNT-LINK", codeId, DenyReason.OUT_OF_SCOPE);
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 발급한 코드가 아닙니다").audited();
     }
     return code;
   }

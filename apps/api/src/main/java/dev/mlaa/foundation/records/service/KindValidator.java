@@ -156,7 +156,16 @@ final class KindValidator {
       if (!(value instanceof List<?> list) || !list.stream().allMatch(codes::contains)) {
         throw invalid(at, "정해진 값들만 받습니다");
       }
+      if (Boolean.TRUE.equals(field.uniqueItems()) && new HashSet<>(list).size() != list.size()) {
+        throw invalid(at, "같은 값을 두 번 받지 않습니다");
+      }
       return List.copyOf(list);
+    }
+    if (type.equals("boolean")) {
+      if (!(value instanceof Boolean)) {
+        throw invalid(at, "참 · 거짓이어야 합니다");
+      }
+      return value;
     }
     if (!(value instanceof String text)) {
       throw invalid(at, "글이어야 합니다");

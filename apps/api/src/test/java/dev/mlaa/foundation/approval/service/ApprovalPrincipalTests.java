@@ -37,7 +37,14 @@ class ApprovalPrincipalTests {
   private final AuditLog audit = mock(AuditLog.class);
   private final ApprovalService service =
       new ApprovalService(
-          mapper, permissions, passkeys, audit, mock(DbScope.class), Clock.systemUTC());
+          mapper,
+          permissions,
+          passkeys,
+          audit,
+          mock(DbScope.class),
+          Clock.systemUTC(),
+          mock(RecordApprovalRequestService.class),
+          mock(dev.mlaa.foundation.records.api.RecordAccess.class));
   private final CurrentAccount agent =
       new CurrentAccount(ID, ID, ID, ID, null, "작업", PrincipalKind.PROJECT_CONNECTION, CONNECTION);
 
@@ -50,10 +57,10 @@ class ApprovalPrincipalTests {
 
   @Test
   void 프로젝트_연결은_도전값을_열지_못한다() {
-    notPermitted(() -> service.open(agent, new ChallengeCreate("요구", ID, 1, null, null)));
+    notPermitted(() -> service.open(agent, new ChallengeCreate("요구", ID, 1, null, null, null)));
     verifyNoInteractions(passkeys, permissions);
     verify(mapper, never())
-        .insertChallenge(any(), any(), any(), any(), anyInt(), any(), any(), any());
+        .insertChallenge(any(), any(), any(), any(), anyInt(), any(), any(), any(), any());
     verify(audit).denied(agent, "P-BASELINE-CHANGE", ID, DenyReason.ACTION_NOT_PERMITTED);
   }
 

@@ -21,6 +21,7 @@ import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ConfirmationPort;
+import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -60,6 +61,7 @@ public class ChangeRequestService {
   private final AuditLog audit;
   private final DbScope scope;
   private final ConfirmationPort confirmations;
+  private final RequestLedgerPort ledger;
   private final JsonMapper json = JsonMapper.builder().build();
 
   ChangeRequestService(
@@ -68,28 +70,51 @@ public class ChangeRequestService {
       AuthorizationPort permissions,
       AuditLog audit,
       DbScope scope,
-      ConfirmationPort confirmations) {
+      ConfirmationPort confirmations,
+      RequestLedgerPort ledger) {
     this.mapper = mapper;
     this.records = records;
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
     this.confirmations = confirmations;
+    this.ledger = ledger;
   }
 
   @Transactional
   public Changed create(CurrentAccount current, UUID projectId, Create request) {
-    return AuditLog.attempt(
-        audit, current, PROPOSE, projectId, () -> createWork(current, projectId, request));
+    return create(current, projectId, request, null);
   }
 
-  private Changed createWork(CurrentAccount current, UUID projectId, Create request) {
+  @Transactional
+  public Changed create(
+      CurrentAccount current,
+      UUID projectId,
+      Create request,
+      RequestLedgerPort.@Nullable Key requestKey) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        PROPOSE,
+        projectId,
+        () -> createWork(current, projectId, request, requestKey));
+  }
+
+  private Changed createWork(
+      CurrentAccount current,
+      UUID projectId,
+      Create request,
+      RequestLedgerPort.@Nullable Key requestKey) {
     scope.organization(current.organizationId());
+    Changed earlier = ledger.begin(current, requestKey, Changed.class);
     if (!permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
     workAccount(current);
     permissions.require(current, PROPOSE, projectId);
+    if (earlier != null) {
+      return earlier;
+    }
     UUID id = Ids.next();
     mapper.insert(id, current.organizationId(), projectId, current.accountId(), request.reason());
     Set<UUID> seen = new HashSet<>();
@@ -125,21 +150,28 @@ public class ChangeRequestService {
       }
     }
     audit.allowed(current, PROPOSE, id);
-    return new Changed(id, 1);
+    Changed changed = new Changed(id, 1);
+    ledger.complete(current, requestKey, changed);
+    return changed;
   }
 
   @Transactional
-  public Changed applyRequest(CurrentAccount current, UUID id, UUID approvalId, String requestKey) {
+  public Changed applyRequest(
+      CurrentAccount current, UUID id, UUID approvalId, RequestLedgerPort.Key requestKey) {
     return AuditLog.attempt(
         audit, current, APPLY, id, () -> applyRequestWork(current, id, approvalId, requestKey));
   }
 
   private Changed applyRequestWork(
-      CurrentAccount current, UUID id, UUID approvalId, String requestKey) {
+      CurrentAccount current, UUID id, UUID approvalId, RequestLedgerPort.Key requestKey) {
     scope.organization(current.organizationId());
+    Changed earlier = ledger.begin(current, requestKey, Changed.class);
     ChangeRequestRow row = visible(current, mapper.forUpdate(id));
     workAccount(current);
     permissions.require(current, APPLY, row.projectId());
+    if (earlier != null) {
+      return earlier;
+    }
     if (!row.status().equals("열림")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
@@ -179,6 +211,7 @@ public class ChangeRequestService {
       throw new MlaaException(
           ErrorCode.VALUE_CHECK_FAILED, "승인본이 있는 대상과 초안 대상이 섞인 변경 요청은 지금 반영할 수 없습니다");
     }
+    Map<UUID, Integer> written = new LinkedHashMap<>();
     for (Map.Entry<UUID, RecordAccess.Snapshot> entry : snapshots.entrySet()) {
       List<ChangeLine> lines = byTarget.get(entry.getKey());
       int seenVersion = lines.get(0).seenVersion();
@@ -188,31 +221,60 @@ public class ChangeRequestService {
           line -> parsed.put(line.field(), json.readValue(line.newValue(), Object.class)));
       Applied applied = apply(snapshot, parsed);
       // 그 사이 대상의 버전이 올랐으면 기록 엔진이 409로 막는다
-      records.writeFromChangeRequest(
-          current, entry.getKey(), seenVersion, applied.title(), applied.values(), id);
+      written.put(
+          entry.getKey(),
+          records.writeFromChangeRequest(
+              current, entry.getKey(), seenVersion, applied.title(), applied.values(), id));
     }
     mapper.markApplied(id, approvalId, hasApproved ? "승인본 변경" : "제안 반영");
-    confirmations.consume(current, approvalId, binding, requestKey);
+    if (hasApproved) {
+      // 승인본 변경으로 반영된 새 판은 승인본이다 — 옛 판을 가리키던 쪽에 재확인 대상을 연다
+      written.forEach(
+          (recordId, version) -> records.approved(current.organizationId(), recordId, version));
+    }
+    confirmations.consume(current, approvalId, binding, requestKey.value());
     audit.allowed(current, APPLY, id);
-    return new Changed(id, 1);
+    Changed changed = new Changed(id, 1);
+    ledger.complete(current, requestKey, changed);
+    return changed;
   }
 
   @Transactional
   public Changed reject(CurrentAccount current, UUID id, @Nullable String reason) {
-    return AuditLog.attempt(audit, current, REJECT, id, () -> rejectWork(current, id, reason));
+    return reject(current, id, reason, null);
   }
 
-  private Changed rejectWork(CurrentAccount current, UUID id, @Nullable String reason) {
+  @Transactional
+  public Changed reject(
+      CurrentAccount current,
+      UUID id,
+      @Nullable String reason,
+      RequestLedgerPort.@Nullable Key requestKey) {
+    return AuditLog.attempt(
+        audit, current, REJECT, id, () -> rejectWork(current, id, reason, requestKey));
+  }
+
+  private Changed rejectWork(
+      CurrentAccount current,
+      UUID id,
+      @Nullable String reason,
+      RequestLedgerPort.@Nullable Key requestKey) {
     scope.organization(current.organizationId());
+    Changed earlier = ledger.begin(current, requestKey, Changed.class);
     ChangeRequestRow row = visible(current, mapper.forUpdate(id));
     workAccount(current);
     permissions.require(current, REJECT, row.projectId());
+    if (earlier != null) {
+      return earlier;
+    }
     if (!row.status().equals("열림")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
     mapper.markRejected(id, reason == null || reason.isBlank() ? null : reason.strip());
     audit.allowed(current, REJECT, id);
-    return new Changed(id, 1);
+    Changed changed = new Changed(id, 1);
+    ledger.complete(current, requestKey, changed);
+    return changed;
   }
 
   @Transactional(readOnly = true)
@@ -326,6 +388,7 @@ public class ChangeRequestService {
       targets.add(new Target(entry.getKey(), seenVersion, changes));
     }
     return new View(
+        row.id(),
         row.status(),
         row.accountId(),
         row.reason(),
@@ -333,6 +396,8 @@ public class ChangeRequestService {
         row.approvalId(),
         row.approvalAt(),
         doneAt(row),
+        row.rejectReason(),
+        row.rejectedAt(),
         targets);
   }
 

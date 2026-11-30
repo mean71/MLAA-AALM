@@ -8,6 +8,7 @@ import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Reject;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.View;
 import dev.mlaa.foundation.changerequest.service.ChangeRequestService;
 import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.port.RequestLedgerPort;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
@@ -44,7 +45,12 @@ class ChangeRequestController {
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("projectId") UUID projectId,
       @Valid @RequestBody Create request) {
-    return requests.create(current, projectId, request);
+    return requests.create(
+        current,
+        projectId,
+        request,
+        RequestLedgerPort.Key.of(
+            idempotencyKey, "post_projects_project_id_change_requests", 201, projectId, request));
   }
 
   /** 변경 요청 목록(계약: get_projects_project_id_change_requests) */
@@ -81,7 +87,12 @@ class ChangeRequestController {
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("id") UUID id,
       @Valid @RequestBody Apply request) {
-    return requests.applyRequest(current, id, request.approvalId(), idempotencyKey);
+    return requests.applyRequest(
+        current,
+        id,
+        request.approvalId(),
+        RequestLedgerPort.Key.of(
+            idempotencyKey, "post_change_requests_change_request_id_apply", 200, id, request));
   }
 
   /** 반려(계약: post_change_requests_change_request_id_reject) */
@@ -91,6 +102,11 @@ class ChangeRequestController {
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("id") UUID id,
       @RequestBody(required = false) @Nullable Reject request) {
-    return requests.reject(current, id, request == null ? null : request.rejectReason());
+    return requests.reject(
+        current,
+        id,
+        request == null ? null : request.rejectReason(),
+        RequestLedgerPort.Key.of(
+            idempotencyKey, "post_change_requests_change_request_id_reject", 200, id, request));
   }
 }

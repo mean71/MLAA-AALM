@@ -56,12 +56,18 @@ public class WriteTemplateService implements WriteTemplate {
       return Objects.requireNonNull(
           transactions.execute(status -> {
             scope.organization(current.organizationId());
-            ledger.begin(command);
+            Class<T> resultType = step.resultType();
+            T earlier = resultType == null ? null : ledger.begin(command, resultType);
+            // 같은 요청이 다시 와도 권한은 지금 판정한다
             Judgement judgement =
                 permissions.judge(current, command.actionId(), command.projectId());
             judged.set(judgement);
             if (!judgement.allowed()) {
               throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED);
+            }
+            if (earlier != null) {
+              // 처음 결과를 그대로 — 저장도 감사도 다시 하지 않는다(효과는 처음 요청에서 이미 남았다)
+              return earlier;
             }
             step.checkVersion();
             step.validate();
@@ -71,7 +77,9 @@ public class WriteTemplateService implements WriteTemplate {
                 AuditEntry.of(command.actionId(), step.targetId(result))
                     .versions(step.baseVersion(), step.newVersion(result))
                     .judged(judgement.basis(), judgement.sourceVersion()));
-            ledger.complete(command, result);
+            if (resultType != null) {
+              ledger.complete(command, result);
+            }
             return result;
           }));
     } catch (MlaaException e) {

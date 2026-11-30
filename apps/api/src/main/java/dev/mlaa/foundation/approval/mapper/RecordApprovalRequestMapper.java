@@ -1,0 +1,35 @@
+package dev.mlaa.foundation.approval.mapper;
+
+import dev.mlaa.foundation.approval.domain.ApprovalRequestRow;
+import java.util.List;
+import java.util.UUID;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.jspecify.annotations.Nullable;
+
+/** 결재 요청 — 추가만. 상태(열림 · 닫힘 · 낡음)는 읽을 때 계산한다 */
+@Mapper
+public interface RecordApprovalRequestMapper {
+
+  void insert(
+      @Param("id") UUID id,
+      @Param("organizationId") UUID organizationId,
+      @Param("projectId") UUID projectId,
+      @Param("targetId") UUID targetId,
+      @Param("targetVersion") int targetVersion,
+      @Param("requesterId") UUID requesterId);
+
+  @Nullable ApprovalRequestRow find(@Param("id") UUID id);
+
+  /** 프로젝트의 열린 요청 가운데 처리할 수 있는 것(대상이 휴지통 · 영구 삭제 아님, 프로젝트 보관 아님, 승인 대상 종류) — 새 것부터 */
+  List<ApprovalRequestRow> open(
+      @Param("projectId") UUID projectId, @Param("limit") int limit, @Param("offset") long offset);
+
+  int countOpen(@Param("projectId") UUID projectId);
+
+  /** 이 조직에 있는 프로젝트인가 */
+  boolean projectExists(@Param("projectId") UUID projectId);
+
+  /** 보관된 프로젝트인가 */
+  boolean projectArchived(@Param("projectId") UUID projectId);
+}

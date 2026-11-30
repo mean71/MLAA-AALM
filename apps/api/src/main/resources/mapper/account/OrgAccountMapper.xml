@@ -307,21 +307,21 @@
     (case when c.mail_intent is null then '사람 전달' else '링크 메일' end)
   </sql>
 
-  <sql id="myCodes">
-    where l.acc_id = #{accountId} and c.issuer_id = #{issuerId}
+  <sql id="accountCodes">
+    where l.acc_id = #{accountId}
     <if test="conditions.search != null">
       and position(lower(#{conditions.search}) in lower(concat_ws(' ',
         <include refid="codeDelivery"/>, c.mail_state, c.used_device))) > 0
     </if>
   </sql>
 
-  <select id="countMyCodes" resultType="int">
-    select count(*)::int from (<include refid="codeColumns"/> <include refid="myCodes"/>) x
+  <select id="countAccountCodes" resultType="int">
+    select count(*)::int from (<include refid="codeColumns"/> <include refid="accountCodes"/>) x
   </select>
 
-  <select id="myCodes" resultMap="code">
+  <select id="accountCodes" resultMap="code">
     <include refid="codeColumns"/>
-    <include refid="myCodes"/>
+    <include refid="accountCodes"/>
     order by
     <foreach collection="conditions.orders" item="order">
       <choose>

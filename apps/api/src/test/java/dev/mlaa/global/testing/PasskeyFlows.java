@@ -299,7 +299,7 @@ public final class PasskeyFlows {
                 write(
                     "/api/v1/projects/" + project + "/records",
                     "{\"kind\":\"요구사항 문서\",\"title\":\"로그인\","
-                        + "\"field_values\":{\"rg.no\":\"1\",\"rg.status\":\"후보\"}}",
+                        + "\"field_values\":{\"rg.status\":\"후보\"}}",
                     session))
             .andExpect(status().isCreated()))
         .path("id")

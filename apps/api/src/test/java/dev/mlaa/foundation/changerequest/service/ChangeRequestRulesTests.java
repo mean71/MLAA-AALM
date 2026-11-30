@@ -23,6 +23,7 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ConfirmationPort;
+import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -67,15 +68,26 @@ class ChangeRequestRulesTests {
                 false,
                 "승인본",
                 Map.of(),
-                "P-REQ-WRITE"));
+                "P-REQ-WRITE",
+                null,
+                null));
     when(records.find(draft, null))
         .thenReturn(
             new RecordAccess.Snapshot(
-                draft, id, "요구", 1, 1, null, false, "초안", Map.of(), "P-REQ-WRITE"));
+                draft, id, "요구", 1, 1, null, false, "초안", Map.of(), "P-REQ-WRITE", null, null));
     ChangeRequestService service =
-        new ChangeRequestService(mapper, records, permissions, audit, scope, confirmations);
+        new ChangeRequestService(
+            mapper,
+            records,
+            permissions,
+            audit,
+            scope,
+            confirmations,
+            mock(RequestLedgerPort.class));
 
-    assertThatThrownBy(() -> service.applyRequest(current, id, id, "request-key"))
+    assertThatThrownBy(() ->
+            service.applyRequest(
+                current, id, id, RequestLedgerPort.Key.of("request-key", "apply", 200)))
         .isInstanceOfSatisfying(
             MlaaException.class,
             failure ->

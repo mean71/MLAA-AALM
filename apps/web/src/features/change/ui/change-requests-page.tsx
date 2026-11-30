@@ -3,6 +3,7 @@ import { useQ } from '../../../shared/api/queries.generated';
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
+import { useRecord } from '../../../shared/api/use-record';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
@@ -53,11 +54,7 @@ export function TargetName({
   target: ChangeTarget | undefined;
   more?: number;
 }) {
-  const record = useQ(
-    'Q-0023-02',
-    { path: { record_id: target?.target_id ?? '' } },
-    { enabled: !!target },
-  );
+  const record = useRecord({ path: { record_id: target?.target_id ?? '' } }, { enabled: !!target });
   if (!target) {
     return <span className="text-text-muted">{t('chg.cmp.empty')}</span>;
   }

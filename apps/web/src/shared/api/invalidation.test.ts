@@ -15,7 +15,7 @@ describe('생성 무효화 표와 범위', () => {
     ).toBe(true);
     expect(
       shouldInvalidate(
-        qOptions('Q-0023-02', { path: { record_id: 'r1' } }).queryKey,
+        qOptions('Q-0023-02', 'get_records_record_id', { path: { record_id: 'r1' } }).queryKey,
         writes,
         scope,
       ),
@@ -40,7 +40,7 @@ describe('생성 무효화 표와 범위', () => {
     ).toBe(false);
     expect(
       shouldInvalidate(
-        qOptions('Q-0023-02', { path: { record_id: 'r2' } }).queryKey,
+        qOptions('Q-0023-02', 'get_records_record_id', { path: { record_id: 'r2' } }).queryKey,
         writes,
         scope,
       ),

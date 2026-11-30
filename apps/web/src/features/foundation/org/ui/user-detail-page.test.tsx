@@ -629,7 +629,7 @@ test('팀에 넣고 한 번 물은 뒤 뺀다 — 이미 들어 있는 팀은 �
   expect(post('/api/v1/org/team-memberships/membership-1/leave')).toHaveLength(1);
 });
 
-test('활성화 코드는 내가 발급한 것만 — 상태를 계산해 보이고, 다시 보내기는 메일로만 보내 코드 값을 두지 않는다', async () => {
+test('활성화 코드는 같은 권한의 관리자 누구나 — 상태를 계산해 보이고, 다시 보내기는 메일로만 보내 코드 값을 두지 않는다', async () => {
   myActions = ALL;
   codes = [
     {
@@ -650,7 +650,7 @@ test('활성화 코드는 내가 발급한 것만 — 상태를 계산해 보이
   await within(table).findByText('대기');
   expect(within(table).getByText('철회됨')).toBeInTheDocument();
   expect(within(table).getByText('링크 메일 · 보냄')).toBeInTheDocument();
-  expect(screen.getByText(/내가 발급한 활성화 코드만 보입니다/)).toBeInTheDocument();
+  expect(screen.getByText(/관리자 누구나 다시 보내거나 철회할 수 있습니다/)).toBeInTheDocument();
   expect(within(table).getAllByRole('button', { name: '철회' })).toHaveLength(1);
 
   fireEvent.click(screen.getByRole('button', { name: '다시 보내기' }));

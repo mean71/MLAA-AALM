@@ -20,7 +20,7 @@ test('소유자가 구성원 정보를 고치고 팀에 넣고 활성화 코드�
   await signupOwnerAndLogin(page, tag);
   const issued = await issueMember(page, tag, '구성원');
 
-  await test.step('활성화 코드 — 내가 발급한 코드가 보이고, 다시 보내면 옛 코드는 철회된다', async () => {
+  await test.step('활성화 코드 — 이 계정에 낸 코드가 보이고, 다시 보내면 옛 코드는 철회된다', async () => {
     const codes = page.getByRole('table', { name: '활성화 코드 표' });
     await expect(codes.getByText('대기')).toHaveCount(1);
     const resent = page.waitForResponse(

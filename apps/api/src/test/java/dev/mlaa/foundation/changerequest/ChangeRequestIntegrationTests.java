@@ -41,6 +41,9 @@ class ChangeRequestIntegrationTests {
   @Autowired AuthProperties auth;
   @Autowired SessionProperties sessionProperties;
 
+  private static final tools.jackson.databind.json.JsonMapper JSON =
+      tools.jackson.databind.json.JsonMapper.builder().build();
+
   private PasskeyFlows flows;
   private Cookie owner;
   private Cookie admin;
@@ -309,6 +312,25 @@ class ChangeRequestIntegrationTests {
   @Test
   void 승인된_요구는_변경_요청을_승인받아_반영할_때에만_새_버전이_된다() throws Exception {
     approval(admin, adminDevice, "요구", record, 1);
+    // 이 요구의 첫 판을 가리키는 다른 요구 — 반영으로 승인본이 된 새 판이 재확인 대상을 연다
+    String referrer =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            requirement("가리키는 요구"),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    mvc.perform(
+            flows.write(
+                "/api/v1/trace-links",
+                "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":1,\"kind\":\"관련\"}"
+                    .formatted(referrer, record),
+                admin))
+        .andExpect(status().isCreated());
     Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
     grantProjectRole(member, Seeds.PROJECT_MEMBER_ROLE);
 
@@ -368,6 +390,14 @@ class ChangeRequestIntegrationTests {
     assertThat(
             count("select count(*) from mlaa.approval_use where action_id = 'P-BASELINE-CHANGE'"))
         .isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.recheck_target where cause_rec_id = '"
+                    + record
+                    + "' and cause_ver = 2 and target_id = '"
+                    + referrer
+                    + "'"))
+        .isEqualTo(1);
 
     // 승인 하나는 한 번의 반영에만 쓰인다 — 닫힌 요청에도, 다른 요청에도 다시 쓰지 못한다
     apply(admin, request, approvalId).andExpect(status().isUnprocessableContent());
@@ -391,7 +421,9 @@ class ChangeRequestIntegrationTests {
     mvc.perform(
             flows.put(
                 "/api/v1/records/" + record,
-                requirement("그 사이 고침").replace("{\"kind\":\"요구\",", "{\"base_version\":1,"),
+                requirement("그 사이 고침")
+                    .replace("{\"kind\":\"요구\",", "{\"base_version\":1,")
+                    .replace("\"field_values\":{", "\"field_values\":{\"req.driver\":false,"),
                 admin))
         .andExpect(status().isOk());
 
@@ -429,7 +461,8 @@ class ChangeRequestIntegrationTests {
 
     mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
         .andExpect(jsonPath("$.status").value("반려됨"))
-        .andExpect(jsonPath("$.reject_reason").doesNotExist());
+        .andExpect(jsonPath("$.reject_reason").value("범위 밖"))
+        .andExpect(jsonPath("$.rejected_at").isString());
     checkReadSchemas(request);
     mvc.perform(get("/api/v1/projects/" + project + "/change-requests").cookie(admin))
         .andExpect(jsonPath("$.items[0].reject_reason").value("범위 밖"));
@@ -471,6 +504,62 @@ class ChangeRequestIntegrationTests {
     assertThat(count("select count(*) from mlaa.change_request")).isEqualTo(1);
   }
 
+  /** 긴 글 하나 — 따옴표 · 역슬래시 · 줄바꿈 · 보조 평면 글자를 앞에 두고 길이(UTF-16 단위)를 맞춘다 */
+  private static String longText(int length) {
+    String head = "\"따옴표\" 역슬래시\\ 줄바꿈\n탭\t 😀𠀀 ";
+    return head + "가".repeat(length - head.length());
+  }
+
+  private static String change(String field, @org.jspecify.annotations.Nullable String value) {
+    return "{\"path\":{\"field\":\"%s\"},\"new_value\":%s}"
+        .formatted(field, JSON.writeValueAsString(value));
+  }
+
+  @Test
+  void 긴_글의_변경_요청은_칸의_상한까지_받고_원문_그대로_반영한다() throws Exception {
+    // 칸의 상한(요구의 해결 방안 20000자)을 넘으면 자르지 않고 거부한다 — 직렬화한 길이로 막지 않는다
+    propose(admin, 1, change("req.solution", longText(20001)))
+        .andExpect(status().isUnprocessableContent());
+    for (int length : new int[] {4000, 4001}) {
+      propose(admin, 1, change("req.solution", longText(length))).andExpect(status().isCreated());
+    }
+    String text = longText(20000);
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record,
+                ("{\"base_version\":1,\"field_values\":{\"req.driver\":false,\"req.class\":\"기능\",\"req.status\":\"후보\","
+                        + "\"req.group\":\"%s\",\"req.order\":1,\"req.memo\":\"지울 메모\"}}")
+                    .formatted(area),
+                admin))
+        .andExpect(status().isOk());
+    String request =
+        flows
+            .body(
+                propose(admin, 2, change("req.solution", text) + "," + change("req.memo", null))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    assertThat(
+            count(
+                "select count(*) from mlaa.change_request_field where cp_id = '"
+                    + request
+                    + "' and field = 'req.solution' and char_length(new_value) > 4000"))
+        .isEqualTo(1);
+    mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
+        .andExpect(
+            jsonPath("$.targets[0].changes[?(@.path.field == 'req.solution')].new_value")
+                .value(text))
+        .andExpect(
+            jsonPath("$.targets[0].changes[?(@.path.field == 'req.memo')].old").value("지울 메모"));
+
+    String approvalId = approval(admin, adminDevice, "변경 요청", request, 0);
+    apply(admin, request, approvalId).andExpect(status().isOk());
+    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.field_values['req.solution']").value(text))
+        .andExpect(jsonPath("$.field_values['req.memo']").doesNotExist());
+  }
+
   private void checkReadSchemas(String request) throws Exception {
     JsonNode list =
         flows.body(
@@ -481,10 +570,10 @@ class ChangeRequestIntegrationTests {
                 .andExpect(jsonPath("$.items[0].change_request_at").doesNotExist()));
     mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
         .andExpect(responseSchema("/api/v1/change-requests/{change_request_id}"))
+        .andExpect(jsonPath("$.id").value(request))
+        .andExpect(jsonPath("$.at").value(list.path("items").get(0).path("at").asString()))
         .andExpect(
             jsonPath("$.change_request_at").value(list.path("items").get(0).path("at").asString()))
-        .andExpect(jsonPath("$.at").doesNotExist())
-        .andExpect(jsonPath("$.id").doesNotExist())
         .andExpect(jsonPath("$.targets[0].changes[?(@.path.field == 'title')].old").value("첫 요구"))
         .andExpect(
             jsonPath("$.targets[0].changes[?(@.path.field == 'title')].new_value").isNotEmpty());
@@ -649,5 +738,47 @@ class ChangeRequestIntegrationTests {
     Cookie strangerWork = flows.workSession(stranger, "worker@example.test", Seeds.ORG_ADMIN_ROLE);
     mvc.perform(get(list).param("status", "열림").cookie(strangerWork))
         .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void 빈_사유의_반려는_사유_없이_남고_감사는_판정으로_좁힌다() throws Exception {
+    String request = proposeId("반려할 제안");
+    mvc.perform(
+            flows.write(
+                "/api/v1/change-requests/" + request + "/reject",
+                "{\"reject_reason\":\"   \"}",
+                admin))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
+        .andExpect(jsonPath("$.status").value("반려됨"))
+        .andExpect(jsonPath("$.rejected_at").isString())
+        .andExpect(jsonPath("$.reject_reason").doesNotExist());
+    // 버전 충돌 하나를 남긴다
+    mvc.perform(
+            flows.put("/api/v1/records/" + record, "{\"base_version\":9,\"title\":\"충돌\"}", admin))
+        .andExpect(status().isConflict());
+
+    for (String decision : new String[] {"허용", "버전 불일치"}) {
+      long expected =
+          count(
+              "select count(*) from mlaa.audit_log where decision = '"
+                  + decision
+                  + "' and target_id = '"
+                  + record
+                  + "'");
+      assertThat(expected).isPositive();
+      mvc.perform(
+              get("/api/v1/audit-logs")
+                  .param("target_id", record)
+                  .param("decision", decision)
+                  .param("size", "100")
+                  .cookie(admin))
+          .andExpect(status().isOk())
+          .andExpect(responseSchema("/api/v1/audit-logs"))
+          .andExpect(jsonPath("$.total").value((int) expected))
+          .andExpect(jsonPath("$.items[?(@.decision != '" + decision + "')]").isEmpty());
+    }
+    mvc.perform(get("/api/v1/audit-logs").param("decision", "보류").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
   }
 }

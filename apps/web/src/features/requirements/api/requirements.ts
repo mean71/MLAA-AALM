@@ -20,7 +20,8 @@ export async function createRequirement(
       kind: '요구',
       title: draft.title.trim(),
       field_values: toFieldValues(draft),
-      ...(draft.gitLink ? { git_link: draft.gitLink.trim() } : {}),
+      ...(draft.gitLink?.trim() ? { git_link: draft.gitLink.trim() } : {}),
+      ...(draft.description?.trim() ? { description: draft.description.trim() } : {}),
       ...(draft.warnAck ? { warn_ack: true } : {}),
     },
     throwOnError: true,
@@ -41,7 +42,7 @@ export async function saveRequirementVersion(
   title: string,
   fieldValues: FieldValuesReq,
   requestKey: string,
-  options: { git_link?: string; warn_ack?: boolean } = {},
+  options: { git_link?: string | null; description?: string | null; warn_ack?: boolean } = {},
 ): Promise<void> {
   await putRecordsRecordId({
     headers: writeHeaders(requestKey),
@@ -51,4 +52,7 @@ export async function saveRequirementVersion(
   });
 }
 export const readLatestRequirement = (recordId: string) =>
-  READ_CALLS['Q-0023-02']({ path: { record_id: recordId }, throwOnError: true });
+  READ_CALLS['Q-0023-02'].get_records_record_id({
+    path: { record_id: recordId },
+    throwOnError: true,
+  });

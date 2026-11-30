@@ -1,6 +1,6 @@
+import { useRecord } from '../../../shared/api/use-record';
 import { Link } from 'react-router';
 
-import { useQ } from '../../../shared/api/queries.generated';
 import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
 import { t } from '../../../shared/i18n/t';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
@@ -9,7 +9,7 @@ import type { Recheck } from '../api/rechecks';
 
 /** 기록의 번호와 제목 — 요구면 그 상세로 잇는다 */
 export function RecordLabel({ projectId, recordId }: { projectId: string; recordId: string }) {
-  const record = useQ('Q-0023-02', { path: { record_id: recordId } }, { retry: false });
+  const record = useRecord({ path: { record_id: recordId } }, { retry: false });
   if (!record.data) {
     return <span>{record.isError ? t('chg.target.hidden') : '…'}</span>;
   }

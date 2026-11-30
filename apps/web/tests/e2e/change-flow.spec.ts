@@ -56,6 +56,8 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
     let changePath = '';
     let approverId = '';
     let areaId = '';
+    let childPath = '';
+    let childId = '';
     const before = '초대를 확인하고 가입한다';
     const after = '유효한 초대를 확인하고 가입한다';
 
@@ -144,6 +146,41 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       expect(result.total).toBe(1);
       expect(result.items[0].aci_line_count).toBe(0);
       await expect(writer.getByRole('button', { name: before, exact: true })).toBeVisible();
+      await writer.goto(recordPath);
+    });
+
+    await test.step('하위 요구를 만들고 추적 링크 탭에서 상위 요구로 잇는다', async () => {
+      await writer.getByRole('link', { name: '요구사항', exact: true }).first().click();
+      await writer.getByRole('button', { name: '요구 만들기' }).click();
+      const create = writer.getByRole('complementary', { name: '요구 만들기' });
+      await create.getByLabel('이름').fill('만료된 초대는 거부한다');
+      await expect(create.getByLabel('기능 영역', { exact: true })).not.toHaveValue('');
+      await create.getByRole('button', { name: '저장' }).click();
+      await expect(writer.getByText('버전 1', { exact: true })).toBeVisible();
+      childPath = new URL(writer.url()).pathname;
+      childId = childPath.split('/').at(-1)!;
+      await writer.getByRole('tab', { name: '추적 링크', exact: true }).click();
+      const form = writer.getByRole('form', { name: '잇기' });
+      await form.getByLabel('관계').selectOption('상위');
+      await expect(form.locator(`option[value="${recordId}"]`)).toHaveCount(1);
+      await form.getByLabel('이을 요구').selectOption(recordId);
+      const linked = writer.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/api/v1/trace-links',
+      );
+      await form.getByRole('button', { name: '잇기' }).click();
+      const response = await linked;
+      console.log(`상위 잇기: ${response.status()} ${await response.text()}`);
+      expect(response.status()).toBe(201);
+      expect(response.request().postDataJSON()).toEqual(
+        expect.objectContaining({ from_id: childId, to_id: recordId, to_ver: 2, kind: '상위' }),
+      );
+      await expect(writer.getByText('이었습니다')).toBeVisible();
+      await expect(
+        writer.getByRole('table', { name: '추적 링크 표' }).getByText('상위 요구'),
+      ).toBeVisible();
+      await shot(writer, '상위-요구-잇기');
       await writer.goto(recordPath);
     });
 
@@ -251,9 +288,10 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
     });
 
     await test.step('추적 링크 탭을 실제 서버에서 읽는다', async () => {
-      const links = writer.waitForResponse((response) =>
-        new URL(response.url()).pathname.endsWith('/trace-links'),
-      );
+      const links = writer.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return url.pathname.endsWith('/trace-links') && url.searchParams.get('direction') === 'out';
+      });
       await writer.getByRole('tab', { name: '추적 링크', exact: true }).click();
       const response = await links;
       expect(response.status()).toBe(200);
@@ -264,17 +302,23 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
         ]),
       );
       await expect(
-        writer.getByRole('table', { name: '추적 링크 표' }).getByText('RG-0001 회원 관리'),
+        writer.getByRole('table', { name: '추적 링크 표' }).getByText(/^RG-\d{4} 회원 관리$/),
+      ).toBeVisible();
+      // 하위 요구가 이 요구를 상위로 가리킨다
+      await expect(
+        writer
+          .getByRole('table', { name: '이 요구를 가리키는 기록 표' })
+          .getByText('하위 요구', { exact: true }),
       ).toBeVisible();
       test.info().annotations.push({
         type: '범위 제한',
-        description:
-          '기능 영역 자동 연결을 조회한다. 링크 쓰기 계약 공백으로 낡은 참조·재확인 닫기는 검증하지 않았다.',
+        description: '재확인 닫기는 서버에 없어 검증하지 않았다.',
       });
       await shot(writer, '추적-링크-탭');
     });
 
-    await test.step('기능 영역이 새 버전이 되면 그 영역을 가리키던 요구에 재확인 대상이 열려 보인다', async () => {
+    await test.step('상위 요구의 새 버전이 승인본이 되면 하위 요구에 재확인 대상이 열려 보인다', async () => {
+      // 기능 영역의 초안 고치기는 재확인을 낳지 않는다 — 저장만 확인한다
       await writer.getByRole('link', { name: '요구사항', exact: true }).first().click();
       await writer.getByRole('button', { name: '기능 영역 편집 — 회원 관리' }).click();
       const areaEdit = writer.getByRole('complementary', { name: '기능 영역 편집' });
@@ -286,16 +330,23 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
         const url = new URL(response.url());
         return (
           url.pathname === `/api/v1/projects/${projectId}/recheck-targets` &&
-          url.searchParams.get('target_id') === recordId &&
+          url.searchParams.get('target_id') === childId &&
           !url.searchParams.has('close')
         );
       });
-      await writer.goto(recordPath);
+      await writer.goto(childPath);
       const body = await (await opened).json();
-      expect(body.items).toEqual([
-        expect.objectContaining({ cause_rec_id: areaId, cause_ver: 2, target_id: recordId }),
-      ]);
-      await expect(writer.getByText('열린 재확인 1', { exact: true })).toBeVisible();
+      expect(body.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ cause_rec_id: recordId, cause_ver: 3, target_id: childId }),
+        ]),
+      );
+      expect(body.items.every((row: { cause_rec_id: string }) => row.cause_rec_id !== areaId)).toBe(
+        true,
+      );
+      await expect(
+        writer.getByText(`열린 재확인 ${body.items.length}`, { exact: true }),
+      ).toBeVisible();
 
       await writer.getByRole('tab', { name: '추적 링크', exact: true }).click();
       await expect(
@@ -305,12 +356,13 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await writer.getByRole('tab', { name: '이력', exact: true }).click();
       await writer.getByRole('tab', { name: /^재확인/ }).click();
       const rechecks = writer.getByRole('table', { name: '이 기록의 재확인 대상' });
-      await expect(rechecks.getByRole('row')).toHaveCount(2);
-      await expect(rechecks.getByText(/RG-0001/)).toBeVisible();
-      await expect(rechecks.getByText('열림', { exact: true })).toBeVisible();
+      await expect(rechecks.getByRole('row')).toHaveCount(body.items.length + 1);
+      await expect(rechecks.getByText(/REQ-\d{4}/).first()).toBeVisible();
+      await expect(rechecks.getByText('열림', { exact: true }).first()).toBeVisible();
       // 닫기는 서버에 없다 — 단추를 두지 않는다
       await expect(writer.getByRole('button', { name: /닫기/ })).toHaveCount(0);
       await shot(writer, '재확인-대상-열림');
+      await writer.goto(recordPath);
     });
 
     await test.step('요구사항 정의서에 반영된 요구와 원천 버전이 보인다', async () => {

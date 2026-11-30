@@ -11315,7 +11315,7 @@
      "7판: 설명 · Git 링크 — 생략은 그대로, null은 비움(빈 글은 비움과 같게 다룸)",
      "7판: field_values의 알 수 없는 칸 · 같은 JSON 키 두 번은 422 schema_violation",
      "7판: 요구사항 문서 — field_values를 보내면 FieldValuesRGUpdate(rg.status 필수, rg.no는 422). 공통 기능 영역을 폐기로 바꾸거나 휴지통 · 범위에서 빼기로 보내면 422 value_check_failed(사람 · 도구 · 일괄 · 변경 요청 모두)",
-     "7판: 요구 — field_values를 보내면 지금 req.driver를 함께 보낸다(빠지면 false로 저장하지 않고 422 schema_violation). 옛 버전에 값이 없던 것은 미확인으로 남김",
+     "7판: 요구 — field_values에서 req.driver를 생략하면 앞 버전의 값을 그대로 지킨다(앞 버전에도 값이 없으면 없는 채 — 미확인을 false로 바꾸지 않음). 참 · 거짓이 아닌 값은 422 schema_violation",
      "7판: 승인본 설명 · 줄 글을 바꾸는 것은 변경 요청으로(칸 경로 {field: description} · 줄 칸) — 업무 글자 상한은 직접 저장과 같음"
     ],
     "parameters": [

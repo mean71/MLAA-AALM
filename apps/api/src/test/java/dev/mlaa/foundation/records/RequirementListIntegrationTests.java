@@ -92,17 +92,18 @@ class RequirementListIntegrationTests {
   }
 
   @Test
-  void 분야와_드라이버는_생략하면_빈_목록과_아니오이고_고칠_때는_드라이버를_함께_보낸다() throws Exception {
+  void 분야와_드라이버는_생략하면_빈_목록과_아니오이고_고칠_때_드라이버_생략은_앞_값을_지킨다() throws Exception {
     String id = requirement("분야 없음", "", "");
     mvc.perform(get("/api/v1/records/" + id).cookie(admin))
         .andExpect(jsonPath("$.field_values['req.driver']").value(false))
         .andExpect(jsonPath("$.field_values['rqa.area']").isEmpty());
 
+    // 참 · 거짓이 아닌 값은 거부
     mvc.perform(
             flows.put(
                 "/api/v1/records/" + id,
                 """
-                {"base_version":1,"field_values":{"req.class":"기능","req.status":"후보",
+                {"base_version":1,"field_values":{"req.class":"기능","req.status":"후보","req.driver":"예",
                  "req.group":"%s","req.order":1}}
                 """
                     .formatted(area),
@@ -123,6 +124,46 @@ class RequirementListIntegrationTests {
     mvc.perform(get("/api/v1/records/" + id).cookie(admin))
         .andExpect(jsonPath("$.field_values['req.driver']").value(true))
         .andExpect(jsonPath("$.field_values['rqa.area'][0]").value("보안"));
+
+    // 생략하면 앞 버전의 참이 그대로
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + id,
+                """
+                {"base_version":2,"field_values":{"req.class":"비기능","req.status":"후보",
+                 "req.group":"%s","req.order":1}}
+                """
+                    .formatted(area),
+                admin))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/records/" + id).cookie(admin))
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.field_values['req.class']").value("비기능"))
+        .andExpect(jsonPath("$.field_values['req.driver']").value(true));
+
+    // 앞 버전에 값이 없으면(칸이 생기기 전 버전) 생략해도 없는 채 — 아니오로 바뀌지 않는다
+    Seeds.run(
+        postgres,
+        """
+        ALTER TABLE mlaa.record_version DISABLE TRIGGER tg_record_version__guard;
+        UPDATE mlaa.record_version SET field_values = field_values - 'req.driver'
+         WHERE rec_id = '%s' AND ver = 3;
+        ALTER TABLE mlaa.record_version ENABLE TRIGGER tg_record_version__guard;
+        """
+            .formatted(id));
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + id,
+                """
+                {"base_version":3,"field_values":{"req.class":"기능","req.status":"후보",
+                 "req.group":"%s","req.order":1}}
+                """
+                    .formatted(area),
+                admin))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/records/" + id).cookie(admin))
+        .andExpect(jsonPath("$.version").value(4))
+        .andExpect(jsonPath("$.field_values['req.driver']").doesNotExist());
 
     // 분야가 겹치거나 모르는 값이면 거부
     create("겹친 분야", ",\"rqa.area\":[\"보안\",\"보안\"]", "")

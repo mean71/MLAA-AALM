@@ -425,6 +425,10 @@ export type ProjectItem = {
      * 프로젝트 유형(고르지 않았으면 빔)
      */
     type?: '공공' | '제품 회사';
+    /**
+     * 공통 기능 영역 — 프로젝트를 만들 때 함께 만든 요구사항 문서. 연결 전의 옛 프로젝트는 빔
+     */
+    common_area_id?: string;
 };
 
 /**
@@ -480,6 +484,10 @@ export type RecordView = {
     line_counts?: {
         [key: string]: number;
     };
+    /**
+     * 설명 — 없으면 빔
+     */
+    description?: string;
 };
 
 /**
@@ -555,6 +563,14 @@ export type FieldValuesReq = {
          */
         verify_methods?: Array<string>;
     }>;
+    /**
+     * 적용 분야 — 코드 여럿, 겹침 금지, 없으면 빈 배열
+     */
+    'rqa.area'?: Array<'데이터' | '보안' | '성능'>;
+    /**
+     * 드라이버 지정 — 사람이 고르는 독립 값. 새 입력의 미체크는 false. 옛 버전에 값이 없으면 칸이 빔(지정 미확인 — false로 바꾸어 보이지 않음). 링크를 잇거나 끊어도 바뀌지 않음
+     */
+    'req.driver'?: boolean;
 };
 
 /**
@@ -1718,6 +1734,221 @@ export type OutsideUse = {
 };
 
 /**
+ * 요구사항 문서(기능 영역) 만들기의 칸 값. rg.no는 받지 않음(번호는 서버가 매기고 조회의 no로 돌려줌 — 보내면 422 schema_violation). rg.status 생략 = 후보
+ */
+export type FieldValuesRgCreate = {
+    /**
+     * 요구사항 문서 상태 — 쓰기로 고르는 값. 승인은 사람 승인으로만(보내면 422 value_check_failed)
+     */
+    'rg.status'?: '후보' | '보류' | '폐기';
+    /**
+     * 기능 영역 약칭
+     */
+    'rg.abbr'?: string;
+    /**
+     * 옛 상위 기능 영역 값 — 있던 값만 보존. 새 계층 입력은 이번 범위 밖(영역은 평면)
+     */
+    'rg.parent'?: string;
+    /**
+     * 기능 영역 순서
+     */
+    'rg.order'?: number;
+};
+
+/**
+ * 요구사항 문서 고치기에서 field_values를 보낼 때의 칸 값 — 보내면 묶음 전체가 새 값이라 rg.status 필수. field_values를 안 보내면 기존 묶음 그대로. rg.no는 422 schema_violation
+ */
+export type FieldValuesRgUpdate = {
+    /**
+     * 요구사항 문서 상태 — 쓰기로 고르는 값. 승인은 사람 승인으로만(보내면 422 value_check_failed)
+     */
+    'rg.status': '후보' | '보류' | '폐기';
+    /**
+     * 기능 영역 약칭
+     */
+    'rg.abbr'?: string;
+    /**
+     * 옛 상위 기능 영역 값 — 있던 값만 보존. 새 계층 입력은 이번 범위 밖(영역은 평면)
+     */
+    'rg.parent'?: string;
+    /**
+     * 기능 영역 순서
+     */
+    'rg.order'?: number;
+};
+
+/**
+ * 기준 기록에 직접 이어진 링크 하나. 저장된 출발 → 상대 방향을 뒤집지 않는다. direction=in이면 표시 상대는 출발 끝(상대 판 = from_ver), out이면 상대 끝(상대 판 = to_ver)
+ */
+export type TraceLinkItem = {
+    /**
+     * 추적 링크 ID — 끊기(…/end)에 쓴다
+     */
+    id: string;
+    /**
+     * 추적 링크 종류
+     */
+    kind: '요구–WBS 연결' | '근거' | '대체' | '만족' | '근거 결정' | '만듦' | '시험함' | '대응' | '해결' | '관련' | '부름' | '다룸' | '포함' | '확장' | '출처' | '기여' | '드라이버 다룸' | '드라이버' | '소유' | '보완' | '본문 인용' | '넘겨받은 확정본' | '쓰는 조회' | '보존 적용' | '파기 실행' | '검토 의존 범위' | '방침 예외' | '무결성 대상' | '지키는 제약' | '상위';
+    /**
+     * 출발 기록
+     */
+    from_id: string;
+    /**
+     * 출발 기록의 그때 버전 — 옛 링크는 빔(판 미확인 — 지금 판으로 채우지 않음)
+     */
+    from_ver?: number;
+    /**
+     * 상대 기록 — 확정본 상대면 빔
+     */
+    to_id?: string;
+    /**
+     * 상대 기록의 그때 버전
+     */
+    to_ver?: number;
+    /**
+     * 상대 확정본 — 기록 상대면 빔
+     */
+    to_pub_id?: string;
+    /**
+     * 출발 줄 ID
+     */
+    from_item?: number;
+    /**
+     * 상대 줄 ID
+     */
+    to_item?: number;
+    /**
+     * 상대 조항
+     */
+    to_clause?: string;
+    /**
+     * 출발 칸 — 칸이 가리켜서 생긴 연결이면 칸 이름(사람이 끊지 못함 — 그 칸을 고친다). 사람이 이은 연결은 빔
+     */
+    from_field?: string;
+    /**
+     * 끊은 시각 — 살아 있으면 빔
+     */
+    ended_at?: string;
+    /**
+     * 낡은 버전 참조 — 고정한 상대 판 < 상대의 지금 판(계산). 판 미확인이면 빔
+     */
+    readonly stale?: boolean;
+    /**
+     * 보관된 기록 참조(계산)
+     */
+    readonly archref?: boolean;
+    /**
+     * 표시 상대 기록의 종류
+     */
+    record_kind?: string;
+    /**
+     * 표시 상대 기록의 지금 버전(계산)
+     */
+    readonly to_latest?: number;
+};
+
+/**
+ * 직접 담당 한 줄(LE-31)
+ */
+export type Assignment = {
+    id: string;
+    target_id: string;
+    member_id: string;
+    /**
+     * 끊은 시각 — 지금 담당이면 빔
+     */
+    ended_at?: string;
+};
+
+/**
+ * 보이는 담당(계산 · 저장 안 함) — 직접 담당이 있으면 그것, 없으면 소속 기능 영역의 직접 담당을 물려받음. 둘 다 없으면 이 칸이 빔
+ */
+export type ShownAssignee = {
+    member_id: string;
+    /**
+     * 담당을 가져온 기록(자기 자신 또는 소속 기능 영역)
+     */
+    source_record_id: string;
+    /**
+     * 물려받음 표지
+     */
+    inherited: boolean;
+};
+
+/**
+ * 기록의 담당
+ */
+export type AssignmentView = {
+    /**
+     * 직접 담당 — 없으면 빔
+     */
+    direct_assignment?: Assignment;
+    /**
+     * 보이는 담당 — 없으면 빔
+     */
+    shown_assignee?: ShownAssignee;
+};
+
+/**
+ * 결재 요청 하나 — 기록 한 버전의 승인 요청. 상태는 저장하지 않고 계산
+ */
+export type ApprovalRequestItem = {
+    id: string;
+    project_id: string;
+    target_id: string;
+    /**
+     * 대상 기록 종류
+     */
+    target_kind?: string;
+    /**
+     * 대상 기록 번호
+     */
+    target_no?: string;
+    /**
+     * 대상의 그 버전 제목
+     */
+    target_title?: string;
+    /**
+     * 승인받을 버전
+     */
+    target_version: number;
+    /**
+     * 요청한 계정
+     */
+    requester_id: string;
+    /**
+     * 요청 시각
+     */
+    at: string;
+    /**
+     * 계산 — 닫힘: 그 버전이 승인됨(판 승인됨 = 승인본 계산 뷰 v_record_approved의 판정 조건(직접 승인 · 승인된 승인본 변경 반영 · 승인된 테이블 구성) — 요청에서 연 승인이든 바로 한 승인이든) / 낡음: 승인 안 된 채 대상이 새 버전이 됨 / 열림: 그 밖
+     */
+    readonly status: '열림' | '닫힘' | '낡음';
+    /**
+     * 계산 — 그 버전을 승인한 승인 기록. 닫힘일 때만
+     */
+    readonly closed_by_approval_id?: string;
+};
+
+/**
+ * 계산 값(저장 안 함). 계산하지 못했으면(근거를 볼 수 없음 · 지원 안 함) 그 칸이 빔 — 0이나 false로 채우지 않음
+ */
+export type RequirementDerived = {
+    /**
+     * 우선순위 — 그 판의 R1 수용 기준 줄의 가장 높은 등급. 대상 줄이 없으면 빔
+     */
+    'req.moscow'?: '필수' | '권장' | '선택' | '제외';
+    /**
+     * 다루는 아키텍처 요소 있음(드라이버 링크)
+     */
+    driver_has_element?: boolean;
+    /**
+     * 다루는 결정 있음(드라이버 다룸 링크)
+     */
+    driver_has_decision?: boolean;
+};
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export type RecordViewWritable = {
@@ -1766,6 +1997,10 @@ export type RecordViewWritable = {
     line_counts?: {
         [key: string]: number;
     };
+    /**
+     * 설명 — 없으면 빔
+     */
+    description?: string;
 };
 
 /**
@@ -1845,6 +2080,14 @@ export type FieldValuesReqWritable = {
          */
         verify_methods?: Array<string>;
     }>;
+    /**
+     * 적용 분야 — 코드 여럿, 겹침 금지, 없으면 빈 배열
+     */
+    'rqa.area'?: Array<'데이터' | '보안' | '성능'>;
+    /**
+     * 드라이버 지정 — 사람이 고르는 독립 값. 새 입력의 미체크는 false. 옛 버전에 값이 없으면 칸이 빔(지정 미확인 — false로 바꾸어 보이지 않음). 링크를 잇거나 끊어도 바뀌지 않음
+     */
+    'req.driver'?: boolean;
 };
 
 /**
@@ -2278,7 +2521,98 @@ export type FieldValuesUcsWritable = {
 export type FieldValues2aWritable = FieldValuesReqWritable | FieldValuesRg | FieldValuesDgmWritable | FieldValuesMigWritable | FieldValuesMrunWritable | FieldValuesCht | FieldValuesGoal | FieldValuesKpi | FieldValuesStk | FieldValuesPer | FieldValuesOreq | FieldValuesBpfWritable | FieldValuesBpaWritable | FieldValuesIss | FieldValuesImpv | FieldValuesUcsWritable | FieldValuesMpol | FieldValuesIntr | FieldValuesTbl | FieldValuesCol | FieldValuesTrl | FieldValuesIdx | FieldValuesTcn | FieldValuesCap;
 
 /**
- * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+ * 기준 기록에 직접 이어진 링크 하나. 저장된 출발 → 상대 방향을 뒤집지 않는다. direction=in이면 표시 상대는 출발 끝(상대 판 = from_ver), out이면 상대 끝(상대 판 = to_ver)
+ */
+export type TraceLinkItemWritable = {
+    /**
+     * 추적 링크 ID — 끊기(…/end)에 쓴다
+     */
+    id: string;
+    /**
+     * 추적 링크 종류
+     */
+    kind: '요구–WBS 연결' | '근거' | '대체' | '만족' | '근거 결정' | '만듦' | '시험함' | '대응' | '해결' | '관련' | '부름' | '다룸' | '포함' | '확장' | '출처' | '기여' | '드라이버 다룸' | '드라이버' | '소유' | '보완' | '본문 인용' | '넘겨받은 확정본' | '쓰는 조회' | '보존 적용' | '파기 실행' | '검토 의존 범위' | '방침 예외' | '무결성 대상' | '지키는 제약' | '상위';
+    /**
+     * 출발 기록
+     */
+    from_id: string;
+    /**
+     * 출발 기록의 그때 버전 — 옛 링크는 빔(판 미확인 — 지금 판으로 채우지 않음)
+     */
+    from_ver?: number;
+    /**
+     * 상대 기록 — 확정본 상대면 빔
+     */
+    to_id?: string;
+    /**
+     * 상대 기록의 그때 버전
+     */
+    to_ver?: number;
+    /**
+     * 상대 확정본 — 기록 상대면 빔
+     */
+    to_pub_id?: string;
+    /**
+     * 출발 줄 ID
+     */
+    from_item?: number;
+    /**
+     * 상대 줄 ID
+     */
+    to_item?: number;
+    /**
+     * 상대 조항
+     */
+    to_clause?: string;
+    /**
+     * 출발 칸 — 칸이 가리켜서 생긴 연결이면 칸 이름(사람이 끊지 못함 — 그 칸을 고친다). 사람이 이은 연결은 빔
+     */
+    from_field?: string;
+    /**
+     * 끊은 시각 — 살아 있으면 빔
+     */
+    ended_at?: string;
+    /**
+     * 표시 상대 기록의 종류
+     */
+    record_kind?: string;
+};
+
+/**
+ * 결재 요청 하나 — 기록 한 버전의 승인 요청. 상태는 저장하지 않고 계산
+ */
+export type ApprovalRequestItemWritable = {
+    id: string;
+    project_id: string;
+    target_id: string;
+    /**
+     * 대상 기록 종류
+     */
+    target_kind?: string;
+    /**
+     * 대상 기록 번호
+     */
+    target_no?: string;
+    /**
+     * 대상의 그 버전 제목
+     */
+    target_title?: string;
+    /**
+     * 승인받을 버전
+     */
+    target_version: number;
+    /**
+     * 요청한 계정
+     */
+    requester_id: string;
+    /**
+     * 요청 시각
+     */
+    at: string;
+};
+
+/**
+ * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
  */
 export type IdempotencyKey = string;
 
@@ -2531,7 +2865,7 @@ export type PostAuthEmailCodesData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -2620,7 +2954,7 @@ export type PostAuthEmailCodesVerifyData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -2732,7 +3066,7 @@ export type PostAuthSignupData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -2828,7 +3162,7 @@ export type PostAuthSignupActivationCodeData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -2985,7 +3319,7 @@ export type PostAuthPasskeysData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -3060,7 +3394,7 @@ export type PostAuthSessionsData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -3139,7 +3473,7 @@ export type DeleteAuthSessionsCurrentData = {
     body?: never;
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -3272,7 +3606,7 @@ export type PutAuthSessionsCurrentAccountData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -3529,7 +3863,7 @@ export type PostMePasskeysData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -3716,7 +4050,7 @@ export type PostMeConsentsData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -3895,7 +4229,7 @@ export type PostOrgAccountsData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -4119,7 +4453,7 @@ export type PostOrgAccountsAccountIdRetireData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -4199,7 +4533,7 @@ export type PostOrgMembersData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -4280,7 +4614,7 @@ export type PutOrgMembersMemberIdData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -4360,7 +4694,7 @@ export type PostOrgAccountsAccountIdLinkData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -4441,7 +4775,7 @@ export type PostOrgAccountsAccountIdUnlinkData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -4610,7 +4944,7 @@ export type PostOrgActivationCodesCodeIdRevokeData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -4679,7 +5013,7 @@ export type PostOrgActivationCodesCodeIdResendData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -4875,7 +5209,7 @@ export type PostOrgTeamsData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -4952,7 +5286,7 @@ export type PutOrgTeamsTeamIdData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -5024,7 +5358,7 @@ export type PostOrgTeamsTeamIdMembershipsData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -5096,7 +5430,7 @@ export type PostOrgTeamMembershipsMembershipIdLeaveData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -5276,7 +5610,7 @@ export type PutOrgPolicyData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -5418,7 +5752,7 @@ export type PostProjectsData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -5475,6 +5809,10 @@ export type PostProjectsResponses = {
     201: {
         id?: string;
         version?: number;
+        /**
+         * 함께 만든 공통 기능 영역
+         */
+        common_area_id?: string;
     };
 };
 
@@ -5501,7 +5839,7 @@ export type PatchProjectsProjectIdData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -5779,7 +6117,7 @@ export type PostOrgRolesData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -5952,7 +6290,7 @@ export type PutOrgRolesRoleIdData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -6110,7 +6448,7 @@ export type PostOrgRoleGrantsData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -6181,7 +6519,7 @@ export type PostOrgRoleGrantsGrantIdRevokeData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -6270,7 +6608,7 @@ export type PostOrgRoleGrantsGrantIdReplaceData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -6364,6 +6702,10 @@ export type GetAuditLogsData = {
         group?: string;
         page?: number;
         size?: 25 | 50 | 100;
+        /**
+         * 판정 결과(허용 · 거부 · 버전 불일치)
+         */
+        decision?: '허용' | '거부' | '버전 불일치';
     };
     url: '/api/v1/audit-logs';
 };
@@ -6572,7 +6914,7 @@ export type GetProjectsProjectIdRecordsResponses = {
 export type GetProjectsProjectIdRecordsResponse = GetProjectsProjectIdRecordsResponses[keyof GetProjectsProjectIdRecordsResponses];
 
 export type PostProjectsProjectIdRecordsData = {
-    body: {
+    body: unknown & {
         /**
          * 새 기록의 ID — 클라이언트가 UUIDv7로 정해 보낼 수 있다(비우면 서버가 매긴다). 서버는 꼴(UUIDv7)과 겹침만 검사한다: 시각 부분이 서버 시각에서 하루 넘게 벗어나면 422, 겹치면 409(다른 조직의 ID와 겹쳐도 같은 409이고 본문은 「이 ID는 쓸 수 없음」만)
          */
@@ -6611,10 +6953,14 @@ export type PostProjectsProjectIdRecordsData = {
          * 인용 대상 줄
          */
         target_item?: string;
+        /**
+         * 설명(선택) — 비우려면 생략 또는 null
+         */
+        description?: string | null;
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -6693,6 +7039,10 @@ export type GetRecordsRecordIdData = {
          * 조건 — 영구 삭제 시각
          */
         purged_at?: string;
+        /**
+         * 읽을 버전 — 생략하면 지금 버전. 없는 버전은 404
+         */
+        version?: number;
     };
     url: '/api/v1/records/{record_id}';
 };
@@ -6748,9 +7098,9 @@ export type PutRecordsRecordIdData = {
          */
         warn_ack?: boolean;
         /**
-         * Git 링크
+         * Git 링크 — 생략 = 그대로, null = 비움
          */
-        git_link?: string;
+        git_link?: string | null;
         /**
          * 제목·이름
          */
@@ -6767,10 +7117,14 @@ export type PutRecordsRecordIdData = {
          * 인용 대상 줄
          */
         target_item?: string;
+        /**
+         * 설명 — 생략 = 그대로, null = 비움
+         */
+        description?: string | null;
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -6944,9 +7298,11 @@ export type GetRecordsRecordIdVersionsCompareData = {
     path: {
         record_id: string;
     };
-    query?: {
+    query: {
         /**
-         * 조건 — 버전 번호
+         * 조건 — 버전 번호 — 7판: 쓰지 않음. 비교는 from_version · to_version으로만(서버 비교 미구현 — 이 이름을 쓰는 호출 없음)
+         *
+         * @deprecated
          */
         ver?: number;
         /**
@@ -6957,6 +7313,14 @@ export type GetRecordsRecordIdVersionsCompareData = {
          * 조건 — 검토 때 테이블 구성
          */
         tcmp?: string;
+        /**
+         * 비교의 앞 버전(from → to)
+         */
+        from_version: number;
+        /**
+         * 비교의 뒤 버전
+         */
+        to_version: number;
     };
     url: '/api/v1/records/{record_id}/versions/compare';
 };
@@ -7030,6 +7394,18 @@ export type GetRecordsRecordIdVersionsCompareResponses = {
          * 설명
          */
         description?: string;
+        /**
+         * 비교한 앞 버전
+         */
+        from_version?: number;
+        /**
+         * 비교한 뒤 버전
+         */
+        to_version?: number;
+        /**
+         * 그 기록의 승인본 버전 — 승인된 적 없으면 빔
+         */
+        approved_version?: number;
     };
 };
 
@@ -7044,7 +7420,7 @@ export type PostRecordsRecordIdDeleteData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -7117,7 +7493,7 @@ export type PostRecordsRecordIdRestoreData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -7203,10 +7579,14 @@ export type PostApprovalChallengesData = {
          * 요청 내용 지문 — 대상 ID가 없을 때와 중요 입력값이 있을 때(화면이 낸 값을 서버가 다시 계산해 대조)
          */
         request_digest?: string;
+        /**
+         * 결재 요청에서 연 승인이면 그 요청 ID — 서버가 요청 줄에서 대상 · 버전을 읽어 지문에 함께 묶는다(대상 · 버전을 따로 보내면 요청 줄과 같아야 함)
+         */
+        approval_request_id?: string;
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -7402,7 +7782,7 @@ export type PostApprovalsData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -7670,7 +8050,7 @@ export type PostProjectsProjectIdChangeRequestsData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -7810,7 +8190,9 @@ export type GetChangeRequestsChangeRequestIdResponses = {
          */
         reason?: string;
         /**
-         * 낸 시각
+         * 낸 시각 — 7판: at과 같은 값(호환으로만 남김)
+         *
+         * @deprecated
          */
         change_request_at?: string;
         /**
@@ -7839,6 +8221,22 @@ export type GetChangeRequestsChangeRequestIdResponses = {
         field_values?: {
             [key: string]: unknown;
         };
+        /**
+         * 변경 요청 ID
+         */
+        id: string;
+        /**
+         * 낸 시각 — 목록의 at과 같은 값
+         */
+        at: string;
+        /**
+         * 반려 사유 — 없으면 빔
+         */
+        reject_reason?: string;
+        /**
+         * 반려 시각 — 반려 안 됐으면 빔
+         */
+        rejected_at?: string;
     };
 };
 
@@ -7857,7 +8255,7 @@ export type PostChangeRequestsChangeRequestIdApplyData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -7930,7 +8328,7 @@ export type PostChangeRequestsChangeRequestIdRejectData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -8088,7 +8486,7 @@ export type GetProjectsProjectIdRecheckTargetsResponses = {
             /**
              * 후보가 된 추적 링크 종류
              */
-            via_kind?: '요구–WBS 연결' | '근거' | '대체' | '만족' | '근거 결정' | '만듦' | '시험함' | '대응' | '해결' | '관련' | '부름' | '다룸' | '포함' | '확장' | '출처' | '기여' | '드라이버 다룸' | '드라이버' | '소유' | '보완' | '본문 인용' | '넘겨받은 확정본' | '쓰는 조회' | '보존 적용' | '파기 실행' | '검토 의존 범위' | '방침 예외' | '무결성 대상' | '지키는 제약';
+            via_kind?: '요구–WBS 연결' | '근거' | '대체' | '만족' | '근거 결정' | '만듦' | '시험함' | '대응' | '해결' | '관련' | '부름' | '다룸' | '포함' | '확장' | '출처' | '기여' | '드라이버 다룸' | '드라이버' | '소유' | '보완' | '본문 인용' | '넘겨받은 확정본' | '쓰는 조회' | '보존 적용' | '파기 실행' | '검토 의존 범위' | '방침 예외' | '무결성 대상' | '지키는 제약' | '상위';
             /**
              * 재확인 대상 해결 유형
              */
@@ -8171,7 +8569,7 @@ export type PostRecheckTargetsCloseData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -8246,11 +8644,11 @@ export type PostTraceLinksData = {
         /**
          * 추적 링크 종류
          */
-        kind: '요구–WBS 연결' | '근거' | '대체' | '만족' | '근거 결정' | '만듦' | '시험함' | '대응' | '해결' | '관련' | '부름' | '다룸' | '포함' | '확장' | '출처' | '기여' | '드라이버 다룸' | '드라이버' | '소유' | '보완' | '본문 인용' | '넘겨받은 확정본' | '쓰는 조회' | '보존 적용' | '파기 실행' | '검토 의존 범위' | '방침 예외' | '무결성 대상' | '지키는 제약';
+        kind: '요구–WBS 연결' | '근거' | '대체' | '만족' | '근거 결정' | '만듦' | '시험함' | '대응' | '해결' | '관련' | '부름' | '다룸' | '포함' | '확장' | '출처' | '기여' | '드라이버 다룸' | '드라이버' | '소유' | '보완' | '본문 인용' | '넘겨받은 확정본' | '쓰는 조회' | '보존 적용' | '파기 실행' | '검토 의존 범위' | '방침 예외' | '무결성 대상' | '지키는 제약' | '상위';
         /**
-         * 추적 링크 ID
+         * 추적 링크 ID — 7판: 이 연산으로 끊는 꼴은 폐지(보내면 422 schema_violation, 문제 상세에 …/trace-links/{trace_link_id}/end 안내). 새 링크 ID는 서버가 만든다
          */
-        id: string;
+        id?: string;
         /**
          * 대상 조항
          */
@@ -8268,25 +8666,29 @@ export type PostTraceLinksData = {
          */
         verdict?: '적용' | '근거 미확인 — 적용 안 함' | '해당 없음';
         /**
-         * 출발 줄
+         * 출발 줄 — 줄 ID(정수)
          */
-        from_item?: string;
+        from_item?: number;
         /**
          * 출발 기록의 그때 버전
          */
         from_ver?: number;
         /**
-         * 상대 줄
+         * 상대 줄 — 줄 ID(정수)
          */
-        to_item?: string;
+        to_item?: number;
         /**
          * 이유 종류
          */
         reason_kind?: '릴리스 배정 이유' | '등급 판단 이유';
+        /**
+         * 상대 기록의 그때 버전 — to_id를 보내면 필수(본 버전이 지금 버전과 다르면 409 version_conflict)
+         */
+        to_ver?: number;
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -8343,6 +8745,12 @@ export type PostTraceLinksResponses = {
     201: {
         id?: string;
         version?: number;
+        from_id?: string;
+        from_ver?: number;
+        to_id?: string;
+        to_ver?: number;
+        to_pub_id?: string;
+        kind?: '요구–WBS 연결' | '근거' | '대체' | '만족' | '근거 결정' | '만듦' | '시험함' | '대응' | '해결' | '관련' | '부름' | '다룸' | '포함' | '확장' | '출처' | '기여' | '드라이버 다룸' | '드라이버' | '소유' | '보완' | '본문 인용' | '넘겨받은 확정본' | '쓰는 조회' | '보존 적용' | '파기 실행' | '검토 의존 범위' | '방침 예외' | '무결성 대상' | '지키는 제약' | '상위';
     };
 };
 
@@ -8380,6 +8788,10 @@ export type GetRecordsRecordIdTraceLinksData = {
         group?: string;
         page?: number;
         size?: 25 | 50 | 100;
+        /**
+         * 방향 — out: 이 기록에서 나가는 링크(기본), in: 이 기록으로 들어오는 링크
+         */
+        direction?: 'out' | 'in';
     };
     url: '/api/v1/records/{record_id}/trace-links';
 };
@@ -8414,32 +8826,7 @@ export type GetRecordsRecordIdTraceLinksResponses = {
      * 성공
      */
     200: {
-        items?: Array<{
-            /**
-             * 상대 기록
-             */
-            to_id?: string;
-            /**
-             * 상대 기록의 그때 버전
-             */
-            to_ver?: number;
-            /**
-             * 낡은 버전 참조 — 계산 값(저장 안 함)
-             */
-            readonly stale?: boolean;
-            /**
-             * 보관된 기록 참조 — 계산 값(저장 안 함)
-             */
-            readonly archref?: boolean;
-            /**
-             * 기록 종류
-             */
-            record_kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
-            /**
-             * 추적 링크 종류
-             */
-            kind?: '요구–WBS 연결' | '근거' | '대체' | '만족' | '근거 결정' | '만듦' | '시험함' | '대응' | '해결' | '관련' | '부름' | '다룸' | '포함' | '확장' | '출처' | '기여' | '드라이버 다룸' | '드라이버' | '소유' | '보완' | '본문 인용' | '넘겨받은 확정본' | '쓰는 조회' | '보존 적용' | '파기 실행' | '검토 의존 범위' | '방침 예외' | '무결성 대상' | '지키는 제약';
-        }>;
+        items?: Array<TraceLinkItem>;
         total?: number;
         page?: number;
         size?: number;
@@ -8650,7 +9037,7 @@ export type GetRecordsRecordIdReferrersResponses = {
             /**
              * 추적 링크 종류
              */
-            trace_link_kind?: '요구–WBS 연결' | '근거' | '대체' | '만족' | '근거 결정' | '만듦' | '시험함' | '대응' | '해결' | '관련' | '부름' | '다룸' | '포함' | '확장' | '출처' | '기여' | '드라이버 다룸' | '드라이버' | '소유' | '보완' | '본문 인용' | '넘겨받은 확정본' | '쓰는 조회' | '보존 적용' | '파기 실행' | '검토 의존 범위' | '방침 예외' | '무결성 대상' | '지키는 제약';
+            trace_link_kind?: '요구–WBS 연결' | '근거' | '대체' | '만족' | '근거 결정' | '만듦' | '시험함' | '대응' | '해결' | '관련' | '부름' | '다룸' | '포함' | '확장' | '출처' | '기여' | '드라이버 다룸' | '드라이버' | '소유' | '보완' | '본문 인용' | '넘겨받은 확정본' | '쓰는 조회' | '보존 적용' | '파기 실행' | '검토 의존 범위' | '방침 예외' | '무결성 대상' | '지키는 제약' | '상위';
             /**
              * 인용이 든 칸
              */
@@ -8932,7 +9319,7 @@ export type PostProjectsProjectIdBaselinesData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -9478,7 +9865,7 @@ export type PostMePasskeysAuthenticatorIdRemoveData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -9579,11 +9966,23 @@ export type PostProjectsProjectIdRecordsBatchData = {
             field_values?: {
                 [key: string]: unknown;
             };
+            /**
+             * 설명 — 고치기에서 생략 = 그대로, null = 비움
+             */
+            description?: string | null;
+            /**
+             * Git 링크 — 고치기에서 생략 = 그대로, null = 비움
+             */
+            git_link?: string | null;
+            /**
+             * 경로 · 코드 조각 경고에 대한 확인
+             */
+            warn_ack?: boolean;
         }>;
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -9746,6 +10145,10 @@ export type GetProjectsProjectIdRequirementAreasData = {
         sort?: string;
         page?: number;
         size?: 25 | 50 | 100;
+        /**
+         * 쓰임 — select: 새 요구에서 고를 영역(후보 · 승인), review-document: 검토본(후보 포함, 표지), approved-document: 확정 문서(승인만). 생략하면 기존 조건 그대로
+         */
+        use?: 'select' | 'review-document' | 'approved-document';
     };
     url: '/api/v1/projects/{project_id}/requirement-areas';
 };
@@ -9801,6 +10204,22 @@ export type GetProjectsProjectIdRequirementAreasResponses = {
              */
             approved_version?: number;
             field_values?: FieldValuesRg;
+            /**
+             * 보이는 상태(계산) — 저장 상태 + 그 판의 승인 사실
+             */
+            readonly display_status?: '후보' | '승인' | '보류' | '폐기';
+            /**
+             * 프로젝트의 공통 기능 영역인가(고정 연결 — 이름으로 가리지 않음)
+             */
+            readonly is_common?: boolean;
+            /**
+             * 영역의 직접 담당 — 없으면 빔
+             */
+            direct_assignee?: string;
+            /**
+             * 이 영역에 직접 속한 요구 수(지금 권한 · 조건). 계산 못 하면 빔 — 0과 다름
+             */
+            readonly requirement_count?: number;
         }>;
         total: number;
         page: number;
@@ -9858,6 +10277,14 @@ export type GetProjectsProjectIdRequirementsData = {
         sort?: string;
         page?: number;
         size?: 25 | 50 | 100;
+        /**
+         * 적용 분야 — 여럿이면 하나라도 겹치면 남김
+         */
+        rqa_area?: Array<'데이터' | '보안' | '성능'>;
+        /**
+         * 상위 요구 — 이 요구를 지금 상위로 둔 하위 요구만
+         */
+        parent_id?: string;
     };
     url: '/api/v1/projects/{project_id}/requirements';
 };
@@ -9913,6 +10340,23 @@ export type GetProjectsProjectIdRequirementsResponses = {
              */
             approved_version?: number;
             field_values?: FieldValuesReq;
+            derived?: RequirementDerived;
+            /**
+             * 직접 담당 구성원 — 없으면 빔
+             */
+            direct_assignee?: string;
+            shown_assignee?: ShownAssignee;
+            /**
+             * 지금 상위 요구 — 없으면 빔
+             */
+            parent_id?: string;
+            /**
+             * q로 찾았을 때 일치한 곳(제목 · 설명 · 줄 본문) — 줄이면 줄 ID
+             */
+            matches?: Array<{
+                field: 'title' | 'description' | 'aci.text';
+                line_id?: number;
+            }>;
         } & {
             /**
              * 수용 기준 줄 수 — include=lines가 아니면 aci_lines는 빠진다
@@ -10188,7 +10632,7 @@ export type PostRecordsRecordIdMeasurementsData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -11401,7 +11845,7 @@ export type PostRecordsRecordIdOutsideWriteFindingsData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -11508,7 +11952,7 @@ export type PostRecordsRecordIdOutsideUsesData = {
     };
     headers: {
         /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
          */
         'Idempotency-Key': string;
         /**
@@ -11903,3 +12347,314 @@ export type GetProjectsProjectIdDataDesignIntegrityRulesResponses = {
 };
 
 export type GetProjectsProjectIdDataDesignIntegrityRulesResponse = GetProjectsProjectIdDataDesignIntegrityRulesResponses[keyof GetProjectsProjectIdDataDesignIntegrityRulesResponses];
+
+export type PostTraceLinksTraceLinkIdEndData = {
+    body: {
+        /**
+         * 출발 기록의 내가 본 버전 — 지금 버전과 다르면 409 version_conflict
+         */
+        base_version: number;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        trace_link_id: string;
+    };
+    query?: never;
+    url: '/api/v1/trace-links/{trace_link_id}/end';
+};
+
+export type PostTraceLinksTraceLinkIdEndErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostTraceLinksTraceLinkIdEndError = PostTraceLinksTraceLinkIdEndErrors[keyof PostTraceLinksTraceLinkIdEndErrors];
+
+export type PostTraceLinksTraceLinkIdEndResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        id: string;
+        ended_at: string;
+    };
+};
+
+export type PostTraceLinksTraceLinkIdEndResponse = PostTraceLinksTraceLinkIdEndResponses[keyof PostTraceLinksTraceLinkIdEndResponses];
+
+export type GetRecordsRecordIdAssignmentData = {
+    body?: never;
+    path: {
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/assignment';
+};
+
+export type GetRecordsRecordIdAssignmentErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetRecordsRecordIdAssignmentError = GetRecordsRecordIdAssignmentErrors[keyof GetRecordsRecordIdAssignmentErrors];
+
+export type GetRecordsRecordIdAssignmentResponses = {
+    /**
+     * 성공
+     */
+    200: AssignmentView;
+};
+
+export type GetRecordsRecordIdAssignmentResponse = GetRecordsRecordIdAssignmentResponses[keyof GetRecordsRecordIdAssignmentResponses];
+
+export type PutRecordsRecordIdAssignmentData = {
+    body: {
+        /**
+         * 새 담당 구성원 — null이면 풀기
+         */
+        member_id: string | null;
+        /**
+         * 내가 본 지금 담당 줄 ID — 없으면 null. 지금과 다르면 409 version_conflict
+         */
+        current_assignment_id: string | null;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/assignment';
+};
+
+export type PutRecordsRecordIdAssignmentErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PutRecordsRecordIdAssignmentError = PutRecordsRecordIdAssignmentErrors[keyof PutRecordsRecordIdAssignmentErrors];
+
+export type PutRecordsRecordIdAssignmentResponses = {
+    /**
+     * 성공
+     */
+    200: AssignmentView;
+};
+
+export type PutRecordsRecordIdAssignmentResponse = PutRecordsRecordIdAssignmentResponses[keyof PutRecordsRecordIdAssignmentResponses];
+
+export type PostRecordsRecordIdApprovalRequestsData = {
+    body: {
+        /**
+         * 승인받을 버전 — 지금 버전이어야 함(다르면 409 version_conflict)
+         */
+        target_version: number;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/approval-requests';
+};
+
+export type PostRecordsRecordIdApprovalRequestsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostRecordsRecordIdApprovalRequestsError = PostRecordsRecordIdApprovalRequestsErrors[keyof PostRecordsRecordIdApprovalRequestsErrors];
+
+export type PostRecordsRecordIdApprovalRequestsResponses = {
+    /**
+     * 성공
+     */
+    201: ApprovalRequestItem;
+};
+
+export type PostRecordsRecordIdApprovalRequestsResponse = PostRecordsRecordIdApprovalRequestsResponses[keyof PostRecordsRecordIdApprovalRequestsResponses];
+
+export type GetProjectsProjectIdApprovalRequestsData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/approval-requests';
+};
+
+export type GetProjectsProjectIdApprovalRequestsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdApprovalRequestsError = GetProjectsProjectIdApprovalRequestsErrors[keyof GetProjectsProjectIdApprovalRequestsErrors];
+
+export type GetProjectsProjectIdApprovalRequestsResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<ApprovalRequestItem>;
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetProjectsProjectIdApprovalRequestsResponse = GetProjectsProjectIdApprovalRequestsResponses[keyof GetProjectsProjectIdApprovalRequestsResponses];

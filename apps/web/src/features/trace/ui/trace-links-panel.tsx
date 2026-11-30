@@ -3,6 +3,7 @@ import { useQ } from '../../../shared/api/queries.generated';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
+import { useRecord } from '../../../shared/api/use-record';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -11,7 +12,7 @@ import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 
 function ReferencedRecord({ projectId, recordId }: { projectId: string; recordId: string }) {
-  const record = useQ('Q-0023-02', { path: { record_id: recordId } });
+  const record = useRecord({ path: { record_id: recordId } });
   if (record.isError && !record.data)
     return (
       <span>

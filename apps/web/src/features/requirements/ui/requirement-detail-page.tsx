@@ -1,6 +1,5 @@
 import { useRequirementRefresh } from '../api/refresh';
 import { useAreas } from '../api/areas';
-import { useQ } from '../../../shared/api/queries.generated';
 
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -11,6 +10,7 @@ import { TraceLinksPanel } from '../../trace';
 import { RecordHistoryPanel } from '../../overview';
 import { useRechecks } from '../../change';
 import { applyFormErrors } from '../../../shared/api/form-errors';
+import { useRecord } from '../../../shared/api/use-record';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -93,7 +93,7 @@ export function RequirementDetailPage({
   const areas = useAreas(projectId);
   const [lineEditing, setLineEditing] = useState<number | null>(null);
   const [lineKind, setLineKind] = useState<'수용 기준' | '업무 규칙'>('수용 기준');
-  const record = useQ('Q-0023-02', { path: { record_id: requirementId } });
+  const record = useRecord({ path: { record_id: requirementId } });
   const lineForm = useForm<{ text: string }>({ defaultValues: { text: '' } });
   const [lineBusy, setLineBusy] = useState(false);
   const [lineFailure, setLineFailure] = useState<string | null>(null);

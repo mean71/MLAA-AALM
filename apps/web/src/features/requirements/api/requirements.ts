@@ -51,4 +51,7 @@ export async function saveRequirementVersion(
   });
 }
 export const readLatestRequirement = (recordId: string) =>
-  READ_CALLS['Q-0023-02']({ path: { record_id: recordId }, throwOnError: true });
+  READ_CALLS['Q-0023-02'].get_records_record_id({
+    path: { record_id: recordId },
+    throwOnError: true,
+  });

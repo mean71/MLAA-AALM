@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
 import type { RecordView } from '../../../shared/api/generated/types.gen';
+import { useRecord } from '../../../shared/api/use-record';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -45,7 +46,7 @@ function RequirementPeek({
   onEdit: (row: RecordView) => void;
 }) {
   const navigate = useNavigate();
-  const record = useQ('Q-0023-02', { path: { record_id: recordId } });
+  const record = useRecord({ path: { record_id: recordId } });
   const areas = useAreas(projectId);
   const values = readFieldValues(record.data ? fieldValuesOf(record.data) : undefined);
   return (
@@ -155,7 +156,7 @@ function InlineRequirementField({
   onSaved: () => void;
   onClose: () => void;
 }) {
-  const record = useQ('Q-0023-02', { path: { record_id: row.id } });
+  const record = useRecord({ path: { record_id: row.id } });
   const [value, setValue] = useState(
     field === 'title'
       ? (row.title ?? '')
@@ -942,7 +943,7 @@ export function RequirementsPage({
 }
 
 function RequirementLines({ recordId }: { recordId: string }) {
-  const record = useQ('Q-0023-02', { path: { record_id: recordId } });
+  const record = useRecord({ path: { record_id: recordId } });
   const lines = record.data ? readFieldValues(fieldValuesOf(record.data)).aci_lines : undefined;
   return record.isError ? (
     <ErrorState

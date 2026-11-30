@@ -103,6 +103,10 @@ import {
   getProjectsProjectIdDataDesignModelingPoliciesQueryKey,
   getProjectsProjectIdDataDesignIntegrityRulesOptions,
   getProjectsProjectIdDataDesignIntegrityRulesQueryKey,
+  getRecordsRecordIdAssignmentOptions,
+  getRecordsRecordIdAssignmentQueryKey,
+  getProjectsProjectIdApprovalRequestsOptions,
+  getProjectsProjectIdApprovalRequestsQueryKey,
 } from './generated/@tanstack/react-query.gen';
 import {
   getPublicSignupGate,
@@ -159,6 +163,8 @@ import {
   getRecordsRecordIdMigrationGaps,
   getProjectsProjectIdDataDesignModelingPolicies,
   getProjectsProjectIdDataDesignIntegrityRules,
+  getRecordsRecordIdAssignment,
+  getProjectsProjectIdApprovalRequests,
 } from './generated/sdk.gen';
 export const READ_CALLS = {
   get 'Q-0040-09'() {
@@ -222,7 +228,10 @@ export const READ_CALLS = {
     return getProjectsProjectIdRecords;
   },
   get 'Q-0023-02'() {
-    return getRecordsRecordId;
+    return {
+      get_records_record_id: getRecordsRecordId,
+      get_records_record_id_assignment: getRecordsRecordIdAssignment,
+    };
   },
   get 'Q-0023-14'() {
     return getRecordsRecordIdVersions;
@@ -231,7 +240,10 @@ export const READ_CALLS = {
     return getRecordsRecordIdVersionsCompare;
   },
   get 'Q-0019-01'() {
-    return getApprovals;
+    return {
+      get_approvals: getApprovals,
+      get_projects_project_id_approval_requests: getProjectsProjectIdApprovalRequests,
+    };
   },
   get 'Q-0023-07'() {
     return getProjectsProjectIdChangeRequests;
@@ -326,7 +338,7 @@ export const READ_CALLS = {
 } as const;
 export const QUERY_OPERATIONS = {
   'Q-0010-01': ['get_public_legal_documents'],
-  'Q-0019-01': ['get_approvals'],
+  'Q-0019-01': ['get_approvals', 'get_projects_project_id_approval_requests'],
   'Q-0019-03': ['get_org_accounts'],
   'Q-0019-04': ['get_org_role_grants'],
   'Q-0019-05': ['get_org_accounts_account_id_activation_codes'],
@@ -342,7 +354,7 @@ export const QUERY_OPERATIONS = {
   'Q-0019-19': ['get_projects_project_id_members'],
   'Q-0019-27': ['get_me_data'],
   'Q-0023-01': ['get_projects_project_id_records'],
-  'Q-0023-02': ['get_records_record_id'],
+  'Q-0023-02': ['get_records_record_id', 'get_records_record_id_assignment'],
   'Q-0023-03': ['get_change_requests_change_request_id'],
   'Q-0023-04': ['get_records_record_id_versions_compare'],
   'Q-0023-05': ['get_records_record_id_trace_links'],
@@ -383,7 +395,10 @@ export const UNMAPPED_OPERATIONS = [
 ] as const;
 export const QUERY_FACTORIES = {
   'Q-0010-01': getPublicLegalDocumentsOptions,
-  'Q-0019-01': getApprovalsOptions,
+  'Q-0019-01': {
+    get_approvals: getApprovalsOptions,
+    get_projects_project_id_approval_requests: getProjectsProjectIdApprovalRequestsOptions,
+  },
   'Q-0019-03': getOrgAccountsOptions,
   'Q-0019-04': getOrgRoleGrantsOptions,
   'Q-0019-05': getOrgAccountsAccountIdActivationCodesOptions,
@@ -399,7 +414,10 @@ export const QUERY_FACTORIES = {
   'Q-0019-19': getProjectsProjectIdMembersOptions,
   'Q-0019-27': getMeDataOptions,
   'Q-0023-01': getProjectsProjectIdRecordsOptions,
-  'Q-0023-02': getRecordsRecordIdOptions,
+  'Q-0023-02': {
+    get_records_record_id: getRecordsRecordIdOptions,
+    get_records_record_id_assignment: getRecordsRecordIdAssignmentOptions,
+  },
   'Q-0023-03': getChangeRequestsChangeRequestIdOptions,
   'Q-0023-04': getRecordsRecordIdVersionsCompareOptions,
   'Q-0023-05': getRecordsRecordIdTraceLinksOptions,
@@ -443,8 +461,14 @@ export function qOptions(
 ): ReturnType<typeof getPublicLegalDocumentsOptions>;
 export function qOptions(
   id: 'Q-0019-01',
+  operation: 'get_approvals',
   ...args: Parameters<typeof getApprovalsOptions>
 ): ReturnType<typeof getApprovalsOptions>;
+export function qOptions(
+  id: 'Q-0019-01',
+  operation: 'get_projects_project_id_approval_requests',
+  ...args: Parameters<typeof getProjectsProjectIdApprovalRequestsOptions>
+): ReturnType<typeof getProjectsProjectIdApprovalRequestsOptions>;
 export function qOptions(
   id: 'Q-0019-03',
   ...args: Parameters<typeof getOrgAccountsOptions>
@@ -507,8 +531,14 @@ export function qOptions(
 ): ReturnType<typeof getProjectsProjectIdRecordsOptions>;
 export function qOptions(
   id: 'Q-0023-02',
+  operation: 'get_records_record_id',
   ...args: Parameters<typeof getRecordsRecordIdOptions>
 ): ReturnType<typeof getRecordsRecordIdOptions>;
+export function qOptions(
+  id: 'Q-0023-02',
+  operation: 'get_records_record_id_assignment',
+  ...args: Parameters<typeof getRecordsRecordIdAssignmentOptions>
+): ReturnType<typeof getRecordsRecordIdAssignmentOptions>;
 export function qOptions(
   id: 'Q-0023-03',
   ...args: Parameters<typeof getChangeRequestsChangeRequestIdOptions>
@@ -667,10 +697,8 @@ const QUERY_HOOKS = {
   'Q-0019-04': useGetOrgRoleGrants,
   'Q-0019-09': useGetAuditLogs,
   'Q-0023-01': useGetProjectsProjectIdRecords,
-  'Q-0023-02': useGetRecordsRecordId,
   'Q-0023-14': useGetRecordsRecordIdVersions,
   'Q-0023-04': useGetRecordsRecordIdVersionsCompare,
-  'Q-0019-01': useGetApprovals,
   'Q-0023-07': useGetProjectsProjectIdChangeRequests,
   'Q-0023-03': useGetChangeRequestsChangeRequestId,
   'Q-0047-02': useGetProjectsProjectIdRecheckTargets,
@@ -796,12 +824,6 @@ function useGetProjectsProjectIdRecords(
 ) {
   return useQuery({ ...getProjectsProjectIdRecordsOptions(options), ...settings });
 }
-function useGetRecordsRecordId(
-  options: Parameters<typeof getRecordsRecordIdOptions>[0],
-  settings?: QuerySettings,
-) {
-  return useQuery({ ...getRecordsRecordIdOptions(options), ...settings });
-}
 function useGetRecordsRecordIdVersions(
   options: Parameters<typeof getRecordsRecordIdVersionsOptions>[0],
   settings?: QuerySettings,
@@ -813,12 +835,6 @@ function useGetRecordsRecordIdVersionsCompare(
   settings?: QuerySettings,
 ) {
   return useQuery({ ...getRecordsRecordIdVersionsCompareOptions(options), ...settings });
-}
-function useGetApprovals(
-  options: Parameters<typeof getApprovalsOptions>[0],
-  settings?: QuerySettings,
-) {
-  return useQuery({ ...getApprovalsOptions(options), ...settings });
 }
 function useGetProjectsProjectIdChangeRequests(
   options: Parameters<typeof getProjectsProjectIdChangeRequestsOptions>[0],
@@ -1077,11 +1093,6 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetProjectsProjectIdRecords>;
 export function useQ(
-  id: 'Q-0023-02',
-  options: Parameters<typeof getRecordsRecordIdOptions>[0],
-  settings?: QuerySettings,
-): ReturnType<typeof useGetRecordsRecordId>;
-export function useQ(
   id: 'Q-0023-14',
   options: Parameters<typeof getRecordsRecordIdVersionsOptions>[0],
   settings?: QuerySettings,
@@ -1091,11 +1102,6 @@ export function useQ(
   options: Parameters<typeof getRecordsRecordIdVersionsCompareOptions>[0],
   settings?: QuerySettings,
 ): ReturnType<typeof useGetRecordsRecordIdVersionsCompare>;
-export function useQ(
-  id: 'Q-0019-01',
-  options: Parameters<typeof getApprovalsOptions>[0],
-  settings?: QuerySettings,
-): ReturnType<typeof useGetApprovals>;
 export function useQ(
   id: 'Q-0023-07',
   options: Parameters<typeof getProjectsProjectIdChangeRequestsOptions>[0],
@@ -1298,4 +1304,6 @@ export const QUERY_KEYS = {
     getProjectsProjectIdDataDesignModelingPoliciesQueryKey,
   get_projects_project_id_data_design_integrity_rules:
     getProjectsProjectIdDataDesignIntegrityRulesQueryKey,
+  get_records_record_id_assignment: getRecordsRecordIdAssignmentQueryKey,
+  get_projects_project_id_approval_requests: getProjectsProjectIdApprovalRequestsQueryKey,
 } as const;

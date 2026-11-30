@@ -159,6 +159,8 @@ const adapter: AxiosAdapter = (config) => {
       return ok(200, { id: 'r3', kind: '요구', no: 'REQ-0003', title: '다', version: 2 });
     case 'GET /api/v1/change-requests/cr-1':
       return ok(200, {
+        id: 'cr-1',
+        at: REQUEST().change_request_at,
         status,
         acc_id: 'a1',
         reason: REQUEST().reason,

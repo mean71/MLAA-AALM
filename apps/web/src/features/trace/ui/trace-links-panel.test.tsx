@@ -36,6 +36,9 @@ const adapter: AxiosAdapter = (config) => {
         ? []
         : [
             {
+              id: 'l1',
+              from_id: 'r1',
+              from_ver: 2,
               to_id: 'r2',
               to_ver: 3,
               kind: '관련',
@@ -44,6 +47,9 @@ const adapter: AxiosAdapter = (config) => {
               archref: false,
             },
             {
+              id: 'l2',
+              from_id: 'r1',
+              from_ver: 2,
               to_id: 'r3',
               to_ver: 1,
               kind: '관련',

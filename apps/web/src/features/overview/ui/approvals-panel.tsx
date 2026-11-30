@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQ } from '../../../shared/api/queries.generated';
+import { useApprovals } from '../api/approvals';
 import { HttpError } from '../../../shared/api/http-error';
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
@@ -11,11 +11,7 @@ export function ApprovalsPanel({ projectId, targetId }: { projectId: string; tar
   const allowed =
     !permissions.isError && permissions.data?.actions.includes('P-BASELINE-CHANGE') === true;
   const [page, setPage] = useState(1);
-  const approvals = useQ(
-    'Q-0019-01',
-    { query: { target_id: targetId, page, size: 25 } },
-    { enabled: allowed },
-  );
+  const approvals = useApprovals(targetId, page, allowed);
   if (permissions.isError || approvals.isError) {
     const error = permissions.isError ? permissions.error : approvals.error;
     if (error instanceof HttpError && error.status === 404)

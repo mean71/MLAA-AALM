@@ -31,6 +31,8 @@ import {
 import { saveRequirementVersion } from '../api/requirements';
 import { AssignmentField } from './assignment-field';
 import { RequirementEditor } from './requirement-editor';
+import { RequirementFamily } from './requirement-family';
+import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { ApprovalRequestAction, requestedWhen } from './approval-request-action';
 import { useApprovalRequests } from '../api/approval-requests';
 import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
@@ -123,6 +125,12 @@ export function RequirementDetailPage({
   const requests = useApprovalRequests(projectId, 1, 100, !!fromRequestId);
   const fromRequest = requests.data?.items.find((item) => item.id === fromRequestId);
   const people = useProjectPeople(projectId);
+  const permissions = useProjectPermissions(projectId);
+  const canWriteRequirement =
+    permissions.data?.actions.includes(
+      permissions.data.record_kind_actions?.['요구'] ?? 'P-REQ',
+    ) === true;
+  const [newChild, setNewChild] = useState(false);
 
   if (record.isError && !record.data) {
     if (record.error instanceof HttpError && problemShape(record.error) === 'not-found') {
@@ -274,7 +282,13 @@ export function RequirementDetailPage({
           ) : approved ? (
             <>
               <span className="text-md text-text-muted">{t('req.detail.approvedNote')}</span>
-              <Button variant="primary" onClick={() => setEditing(true)}>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setNewChild(false);
+                  setEditing(true);
+                }}
+              >
                 {t('req.propose')}
               </Button>
             </>
@@ -287,7 +301,14 @@ export function RequirementDetailPage({
                 version={version}
                 approved={approved}
               />
-              <Button onClick={() => setEditing(true)}>{t('req.detail.edit')}</Button>
+              <Button
+                onClick={() => {
+                  setNewChild(false);
+                  setEditing(true);
+                }}
+              >
+                {t('req.detail.edit')}
+              </Button>
               <Button
                 variant="primary"
                 busy={approving}
@@ -417,6 +438,19 @@ export function RequirementDetailPage({
                     </a>
                   ) : null}
                 </Section>
+              ) : null}
+              {tab === 'body' && !viewing ? (
+                <RequirementFamily
+                  key={requirementId}
+                  projectId={projectId}
+                  recordId={requirementId}
+                  everApproved={data.approved_version !== undefined}
+                  canCreate={canWriteRequirement}
+                  onNewChild={() => {
+                    setEditing(false);
+                    setNewChild(true);
+                  }}
+                />
               ) : null}
               {tab === 'criteria' ? (
                 <Section title={t('req.detail.criteria')}>
@@ -556,6 +590,22 @@ export function RequirementDetailPage({
                 />
               ) : null}
             </div>
+            {newChild && !editing && !viewing ? (
+              <RequirementEditor
+                projectId={projectId}
+                editing={null}
+                initialAreaId={values['req.group'] ?? ''}
+                parent={{ id: requirementId, no: data.no ?? '', title: data.title ?? '', version }}
+                onClose={() => setNewChild(false)}
+                onSaved={(childId) => {
+                  setNewChild(false);
+                  reload();
+                  void navigate(
+                    `/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(childId)}`,
+                  );
+                }}
+              />
+            ) : null}
             {editing && !viewing ? (
               <RequirementEditor
                 projectId={projectId}

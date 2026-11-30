@@ -676,6 +676,19 @@ export const messages = {
   'req.approve.requestStale':
     '이 결재 요청은 지난 버전의 것입니다 — 지금 버전을 보고 승인하거나 다시 요청받으세요',
 
+  'req.child.parent': '상위 요구',
+  'req.child.linkFailed':
+    '요구는 만들었지만 상위 요구를 잇지 못했습니다 — 저장을 다시 누르면 잇기만 다시 합니다',
+  'req.family.title': '상위 · 하위 요구',
+  'req.family.parent': '상위 요구',
+  'req.family.parent.none': '없음 — 맨 위 요구',
+  'req.family.children': '하위 요구',
+  'req.family.children.table': '하위 요구 표',
+  'req.family.children.empty': '하위 요구가 없습니다 — 하위 요구 만들기',
+  'req.family.newChild': '하위 요구 만들기',
+  'req.family.howToChange': '상위 요구는 추적 링크 탭에서 잇고 끊습니다',
+  'req.family.changeByRequest':
+    '승인된 적이 있는 요구라 상위 요구를 바꾸려면 변경 요청으로 올립니다',
   'apr.request': '결재 요청',
   'apr.request.busy': '올리는 중',
   'apr.request.done': '결재를 요청했습니다 — 승인 권한이 있는 사람의 결재할 일에 보입니다',

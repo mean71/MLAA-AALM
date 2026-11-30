@@ -111,30 +111,32 @@ const adapter: AxiosAdapter = (config) => {
   }
   if (call === 'GET /api/v1/projects/p1/requirements') {
     return ok(200, {
-      items: store.map((item) => ({
-        id: item.id,
-        kind: '요구',
-        record_version_at: '2026-11-27T05:00:00Z',
-        acc_id: 'a1',
-        no: item.no,
-        title: item.title,
-        version: item.version,
-        state: item.shown,
-        field_values: Object.fromEntries(
-          Object.entries(item.field_values).filter(([, value]) => !Array.isArray(value)),
-        ),
-        aci_line_count: ((item.field_values.aci_lines as unknown[]) ?? []).length,
-        derived: (item.field_values.aci_lines as Array<Record<string, string>> | undefined)?.some(
-          (line) => line['aci.release'] === 'R1' && line['aci.moscow'] === '필수',
-        )
-          ? { 'req.moscow': '필수' }
-          : {},
-        ...(item.assignee ? { shown_assignee: item.assignee } : {}),
-        ...(item.parentId ? { parent_id: item.parentId } : {}),
-        ...(query.get('q')
-          ? { matches: [{ field: 'title' }, { field: 'aci.text', line_id: 1 }] }
-          : {}),
-      })),
+      items: store
+        .filter((item) => !query.get('parent_id') || item.parentId === query.get('parent_id'))
+        .map((item) => ({
+          id: item.id,
+          kind: '요구',
+          record_version_at: '2026-11-27T05:00:00Z',
+          acc_id: 'a1',
+          no: item.no,
+          title: item.title,
+          version: item.version,
+          state: item.shown,
+          field_values: Object.fromEntries(
+            Object.entries(item.field_values).filter(([, value]) => !Array.isArray(value)),
+          ),
+          aci_line_count: ((item.field_values.aci_lines as unknown[]) ?? []).length,
+          derived: (item.field_values.aci_lines as Array<Record<string, string>> | undefined)?.some(
+            (line) => line['aci.release'] === 'R1' && line['aci.moscow'] === '필수',
+          )
+            ? { 'req.moscow': '필수' }
+            : {},
+          ...(item.assignee ? { shown_assignee: item.assignee } : {}),
+          ...(item.parentId ? { parent_id: item.parentId } : {}),
+          ...(query.get('q')
+            ? { matches: [{ field: 'title' }, { field: 'aci.text', line_id: 1 }] }
+            : {}),
+        })),
       gaps: { '검증 방법 없음': 7, '시험 케이스 없음': 3, '받은 설계 없음': 4 },
       total: store.length,
       page: 1,
@@ -178,8 +180,28 @@ const adapter: AxiosAdapter = (config) => {
     store.push(created);
     return ok(201, { id: created.id, version: 1 });
   }
-  if (call === 'GET /api/v1/records/r1/trace-links')
-    return ok(200, { items: [], total: 0, page: 1, size: 50 });
+  const linked = store.find((item) => path === `/api/v1/records/${item.id}/trace-links`);
+  if (linked) {
+    const items =
+      query.get('direction') === 'out' && linked.parentId
+        ? [
+            {
+              id: 'l-' + linked.id,
+              from_id: linked.id,
+              from_ver: linked.version,
+              kind: '상위',
+              to_id: linked.parentId,
+              to_ver: 1,
+            },
+          ]
+        : [];
+    return ok(200, { items, total: items.length, page: 1, size: 50 });
+  }
+  if (call === 'POST /api/v1/trace-links') {
+    const child = store.find((item) => item.id === body.from_id);
+    if (child) child.parentId = body.to_id;
+    return ok(201, { id: 'l-new' });
+  }
   const area = areaStore.find((item) => path === `/api/v1/records/${item.id}`);
   if (area && config.method === 'put') {
     area.title = body.title;
@@ -556,10 +578,12 @@ test('지금 버전이 승인본보다 새로우면 두 버전을 함께 보인�
   expect(screen.getByText('상태 승인 뒤 고침')).toBeInTheDocument();
 });
 
-test('추적 탭을 열 때만 연결을 조회하고 선택한 탭만 보인다', async () => {
+test('추적 탭을 열 때만 들어오는 연결을 조회하고 선택한 탭만 보인다 — 본문은 상위 요구만 읽는다', async () => {
   renderApp('/projects/p1/requirements/r1');
   await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
-  expect(seen.some((call) => call.call.endsWith('/trace-links'))).toBe(false);
+  const linkReads = () => seen.filter((call) => call.call.endsWith('/trace-links'));
+  await waitFor(() => expect(linkReads()).not.toHaveLength(0));
+  expect(linkReads().every((call) => call.query.get('direction') === 'out')).toBe(true);
   fireEvent.click(screen.getByRole('tab', { name: '추적 링크' }));
   expect(await screen.findByText('이어진 기록이 없습니다')).toBeInTheDocument();
   expect(screen.queryByRole('table', { name: /^수용 기준(?: \d+)?$/ })).not.toBeInTheDocument();
@@ -1008,4 +1032,86 @@ test('요구 표 거르기 — 적용 분야와 상위 요구를 조건으로 �
     ).toBe(true),
   );
   expect(screen.getByRole('button', { name: '조건 더 보기 (2)' })).toBeInTheDocument();
+});
+
+test('상위 · 하위 요구 — 상위 한 줄과 하위 표, 하위 요구를 만들면 상위 링크까지 잇고 그 요구로 간다', async () => {
+  permitted = ['P-REQ'];
+  store.push({
+    id: 'r2',
+    no: 'REQ-0002',
+    title: '초대 코드는 한 번만 쓴다',
+    version: 1,
+    shown: '초안',
+    parentId: 'r1',
+    field_values: { 'req.class': '기능', 'req.status': '후보', 'req.group': AREA },
+  });
+  areaStore.push({
+    id: 'area-2',
+    no: 'RG-0002',
+    title: '회원 관리',
+    field_values: { 'rg.status': '후보' },
+  });
+  store[0].field_values['req.group'] = 'area-2';
+  renderApp('/projects/p1/requirements/r1');
+
+  const family = await screen.findByRole('region', { name: '상위 · 하위 요구' });
+  expect(await within(family).findByText('없음 — 맨 위 요구')).toBeInTheDocument();
+  const children = within(family).getByRole('table', { name: '하위 요구 표' });
+  expect(await within(children).findByRole('link', { name: 'REQ-0002' })).toBeInTheDocument();
+  expect(
+    within(family).getByText('상위 요구는 추적 링크 탭에서 잇고 끊습니다'),
+  ).toBeInTheDocument();
+
+  fireEvent.click(within(family).getByRole('button', { name: '하위 요구 만들기' }));
+  const panel = await screen.findByRole('complementary', { name: '요구 만들기' });
+  expect(within(panel).getByText('REQ-0001 초대로만 가입한다')).toBeInTheDocument();
+  await waitFor(() =>
+    expect(within(panel).getByLabelText('기능 영역', { exact: true })).toHaveValue('area-2'),
+  );
+  fireEvent.change(within(panel).getByLabelText('이름'), {
+    target: { value: '초대는 7일 뒤 끝난다' },
+  });
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+
+  expect(
+    await screen.findByRole('heading', { name: 'REQ-0003 초대는 7일 뒤 끝난다' }),
+  ).toBeInTheDocument();
+  expect(bodyOf('POST /api/v1/trace-links')).toEqual({
+    from_id: 'r3',
+    from_ver: 1,
+    to_id: 'r1',
+    to_ver: 1,
+    kind: '상위',
+  });
+  const own = await screen.findByRole('region', { name: '상위 · 하위 요구' });
+  expect(
+    await within(own).findByRole('link', { name: 'REQ-0001 초대로만 가입한다' }),
+  ).toBeInTheDocument();
+});
+
+test('하위 요구 — 상위 링크 잇기만 실패하면 다시 저장할 때 요구를 또 만들지 않는다', async () => {
+  permitted = ['P-REQ'];
+  renderApp('/projects/p1/requirements/r1');
+  const family = await screen.findByRole('region', { name: '상위 · 하위 요구' });
+  fireEvent.click(within(family).getByRole('button', { name: '하위 요구 만들기' }));
+  const panel = await screen.findByRole('complementary', { name: '요구 만들기' });
+  fireEvent.change(within(panel).getByLabelText('이름'), {
+    target: { value: '초대는 7일 뒤 끝난다' },
+  });
+  await waitFor(() =>
+    expect(within(panel).getByLabelText('기능 영역', { exact: true })).toHaveValue(AREA),
+  );
+  fail['POST /api/v1/trace-links'] = { status: 422 };
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  expect(await within(panel).findByText(/상위 요구를 잇지 못했습니다/)).toBeInTheDocument();
+  delete fail['POST /api/v1/trace-links'];
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  expect(
+    await screen.findByRole('heading', { name: 'REQ-0002 초대는 7일 뒤 끝난다' }),
+  ).toBeInTheDocument();
+  expect(
+    seen.filter(
+      (item) => item.call === 'POST /api/v1/projects/p1/records' && item.body.kind === '요구',
+    ),
+  ).toHaveLength(1);
 });

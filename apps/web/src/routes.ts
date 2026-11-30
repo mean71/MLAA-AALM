@@ -1,6 +1,9 @@
 // 자동 생성 — design/front.json · 현재 API 계약 → scripts/gen-front.mjs. 손으로 고치지 않음.
 import { type RouteConfig, index, layout, route } from '@react-router/dev/routes';
 export default [
+  layout('app/layouts/public-layout.tsx', [
+    route('about', 'pages/foundation/public/pg-pub-01.route.tsx', { id: 'PG-PUB-01' }),
+  ]),
   layout('app/layouts/auth-layout.tsx', [
     route('login', 'pages/foundation/auth/pg-auth-01.route.tsx', { id: 'PG-AUTH-01' }),
     route('signup', 'pages/foundation/auth/pg-auth-02.route.tsx', { id: 'PG-AUTH-02' }),

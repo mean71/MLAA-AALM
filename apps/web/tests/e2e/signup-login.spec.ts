@@ -120,14 +120,22 @@ test('가입해 패스키를 등록하고 로그인한 뒤 로그아웃한다', 
   await page.getByRole('button', { name: '내 계정 메뉴' }).click();
   await page.getByRole('button', { name: '로그아웃' }).click();
   await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
-  // 로그아웃 뒤 보호 화면은 로그인으로 돌려보낸다
+  // 로그아웃 뒤 첫 주소는 서비스 소개로, 다른 보호 화면은 로그인으로 돌려보낸다
   await page.goto('/');
+  await expect(page).toHaveURL(/\/about$/);
+  await expect(page.getByRole('link', { name: '무료로 시작하기' })).toBeVisible();
+  await page.goto('/org/users');
   await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
+  await expect(page).toHaveURL(/\/login\?next=%2Forg%2Fusers$/);
   await shot(page, '진짜-07-로그아웃-뒤');
 
-  // 화면과 서버가 어긋난 곳을 찾기 위해 실패한 API 응답을 적는다(아직 없는 연산의 404 · 로그인 전의 401은 빼고)
+  // 화면과 서버가 어긋난 곳을 찾기 위해 실패한 API 응답을 적는다
+  // (아직 없는 연산의 404 · 로그인 전의 401 · 아직 게시하지 않은 운영 고지의 404는 빼고)
   const unexpected = failed.filter(
-    (line) => !/ 401 GET .*\/api\/v1\/me$/.test(` ${line}`) && !/\/api\/v1\/projects/.test(line),
+    (line) =>
+      !/ 401 GET .*\/api\/v1\/me$/.test(` ${line}`) &&
+      !/\/api\/v1\/projects/.test(line) &&
+      !/^404 GET .*\/api\/v1\/public\/legal-documents\?kind=%EC%9A%B4%EC%98%81/.test(line),
   );
   console.log(`실패한 API 응답(전부): ${JSON.stringify(failed, null, 1)}`);
   expect(unexpected).toEqual([]);

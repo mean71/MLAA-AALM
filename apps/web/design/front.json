@@ -2,6 +2,10 @@
   "version": 1,
   "layouts": [
     {
+      "id": "public",
+      "file": "app/layouts/public-layout.tsx"
+    },
+    {
       "id": "auth",
       "file": "app/layouts/auth-layout.tsx"
     },
@@ -20,6 +24,16 @@
     }
   ],
   "routes": [
+    {
+      "id": "PG-PUB-01",
+      "path": "/about",
+      "file": "pages/foundation/public/pg-pub-01.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": ["Q-0010-01"],
+      "ownerQueries": [],
+      "actions": []
+    },
     {
       "id": "PG-CHG-01",
       "path": "/projects/:projectId/changes",

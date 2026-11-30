@@ -13,6 +13,9 @@ import { t } from './shared/i18n/t';
 import { ErrorState, NotFoundState } from './shared/ui/state/state-panel';
 import './app/styles/globals.css';
 
+/** 문서 제목 — 제목을 따로 정한 화면(소개 등)은 그 화면의 것을 쓴다 */
+export const meta = () => [{ title: t('app.name') }];
+
 /** 문서 틀 */
 export function Layout({ children }: { children: ReactNode }) {
   return (
@@ -20,7 +23,6 @@ export function Layout({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>MLAA</title>
         <Meta />
         <Links />
       </head>

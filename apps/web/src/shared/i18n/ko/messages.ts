@@ -37,6 +37,27 @@ export const messages = {
   'auth.rateLimited': '시도가 많아 잠시 막혔습니다. {seconds}초 뒤에 다시 시도해 주세요',
   'auth.rateLimitedNoTime': '시도가 많아 잠시 막혔습니다. 잠시 뒤 다시 시도해 주세요',
 
+  'publicHead.about': '소개',
+  'publicHead.toDashboard': '내 대시보드',
+  'publicFoot.label': '서비스 정보',
+  'publicFoot.status': '서비스 상태',
+  'publicFoot.terms': '이용약관',
+  'publicFoot.privacy': '개인정보 처리방침',
+
+  'about.nav.label': '소개',
+  'about.nav.about': '서비스 소개',
+  'about.nav.features': '기능 설명',
+  'about.nav.tour': '시연 안내',
+  'about.docTitle': '서비스 소개 — MLAA',
+  'about.line':
+    '프로젝트의 요구와 변경 기록을 버전으로 남기고, 승인과 변경 요청으로만 바꾸는 서비스',
+  'about.start': '무료로 시작하기',
+  'about.passkey': '패스키로 로그인 · 비밀번호 없음',
+  'notice.title': '운영 고지',
+  'notice.meta': '버전 {version} · {date}부터 시행',
+  'notice.empty': '운영 고지를 준비하고 있습니다',
+  'notice.error': '운영 고지를 불러오지 못했습니다 — 잠시 뒤 다시 열어 주세요',
+
   'login.how': '패스키로 로그인합니다 — 계정이나 이메일을 넣지 않습니다. 비밀번호는 없습니다',
   'login.submit': '패스키로 로그인',
   'login.busy': '확인 중',

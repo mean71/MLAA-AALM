@@ -1,6 +1,7 @@
 // 자동 생성 — design/front.json · 현재 API 계약 → scripts/gen-front.mjs. 손으로 고치지 않음.
 export type RouteAccess = 'public' | 'pre-auth' | 'signed-in' | readonly string[];
 export const ROUTE_ACCESS = {
+  'PG-PUB-01': 'public',
   'PG-CHG-01': ['P-VIEW-CONTENT'],
   'PG-CHG-02': ['P-VIEW-CONTENT'],
   'PG-REQ-12': ['P-VIEW-CONTENT'],

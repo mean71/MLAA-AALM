@@ -1,5 +1,10 @@
 // 자동 생성 — design/front.json · 현재 API 계약 → scripts/gen-front.mjs. 손으로 고치지 않음.
 export const SCREEN_DATA = {
+  'PG-PUB-01': {
+    queries: ['Q-0010-01'],
+    ownerQueries: [],
+    actions: [],
+  },
   'PG-CHG-01': {
     queries: ['Q-0023-07', 'Q-0023-02', 'Q-0023-08', 'Q-0019-19', 'Q-0047-02'],
     ownerQueries: ['Q-0023-07'],

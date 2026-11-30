@@ -25,11 +25,18 @@ const plan = () => ({
     { id: 'PG-REQ-01', title: '요구사항', group: '요구' },
     { id: 'PG-REQ-02', title: '요구사항 정의서', group: '요구' },
     { id: 'PG-PUB-01', title: '서비스 소개', group: '공개 페이지' },
+    { id: 'PG-COM-10', title: '왼쪽 메뉴', group: '왼쪽 메뉴', kind: '틀' },
   ],
 });
 const tour = () => ({
   version: 1,
   excludeSpecs: [{ file: 'frame.spec.ts', why: '배치 검사' }],
+  flowNames: {},
+  planGroups: [
+    { from: '로그인 전', name: '로그인 전' },
+    { from: '요구', name: '요구' },
+    { from: '공개 페이지', name: '공개 페이지' },
+  ],
   features: [
     { key: 'account', name: '계정', items: ['패스키로 로그인'], screens: ['PG-AUTH-01'] },
     { key: 'document', name: '문서', items: ['문서를 봅니다'], screens: ['PG-REQ-02'] },
@@ -129,6 +136,37 @@ test('기능 묶음은 이름과 할 수 있는 일 1~4줄이 있어야 하고, 
   const j = input();
   j.tour.features[1].items = ['PG-REQ-02 화면에서 봅니다'];
   assert.throws(() => build(j), /화면 글 금지 표기/);
+});
+
+test('틀 부품은 설계한 화면 셈에서 빼고, 묶음 이름 바꿈이 없는 묶음 · 낡은 바꿈은 멈춘다', () => {
+  assert.equal(build(input()).planned.total, 4);
+  const i = input();
+  i.plan.screens.push({ id: 'PG-X-01', title: '찾기 결과', group: '찾기 결과', kind: '목록' });
+  assert.throws(() => build(i), /모르는 설계 묶음.*찾기 결과/);
+  const j = input();
+  j.tour.planGroups.push({ from: '없는 묶음', name: '없음' });
+  assert.throws(() => build(j), /낡은 설계 묶음 이름 바꿈.*없는 묶음/);
+  const k = input();
+  k.tour.planGroups[1].name = '왼쪽 메뉴(LNB — 프로젝트)';
+  assert.throws(() => build(k), /화면 글 금지 표기/);
+  const m = input();
+  m.tour.planGroups[1].name = '로그인 전';
+  assert.deepEqual(
+    build(m).planned.groups.map((g) => [g.name, g.total]),
+    [
+      ['로그인 전', 3],
+      ['공개 페이지', 1],
+    ],
+  );
+});
+
+test('흐름 보일 이름이 있으면 그것을 보이고, 없는 시험 제목을 가리키면 멈춘다', () => {
+  const i = input();
+  i.tour.flowNames = { '요구를 만든다': '요구 한 건을 만들고 고친다' };
+  assert.equal(build(i).flows[0].title, '요구 한 건을 만들고 고친다');
+  const j = input();
+  j.tour.flowNames = { '없는 흐름': '이름' };
+  assert.throws(() => build(j), /낡은 흐름 보일 이름/);
 });
 
 test('여는 길 세 경우', () => {

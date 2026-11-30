@@ -90,9 +90,46 @@ export function AboutPage() {
         </div>
         <p className="text-md text-text-muted">{t('about.passkey')}</p>
       </section>
+      <Available />
       <Planned />
       <Notice />
     </div>
+  );
+}
+
+/** 지금 쓸 수 있는 기능 — 묶음 이름과 첫 줄(생성 자료), 시연 안내의 그 묶음으로 가는 길 */
+function Available() {
+  const ready = TOUR.features.filter((f) => f.open);
+  if (!ready.length) return null;
+  return (
+    <section aria-labelledby="about-available" className="mb-8">
+      <h2 id="about-available" className="mb-3 text-xl font-bold text-text-strong">
+        {t('about.available.title')}
+      </h2>
+      <ul className="grid grid-cols-1 gap-3 tablet:grid-cols-2">
+        {ready.map((f) => (
+          <li
+            key={f.key}
+            className="flex flex-col gap-1 rounded-card border border-surface-border bg-surface-raised p-4"
+          >
+            <span className="flex flex-wrap items-center gap-2">
+              <b className="text-lg text-text-strong">{f.name}</b>
+              <StatusBadge tone={featureState(f).tone}>{t(featureState(f).label)}</StatusBadge>
+            </span>
+            <span className="text-lg text-text-default">{f.items[0]}</span>
+            {f.anchor ? (
+              <Link
+                to={`/about/tour#${f.anchor}`}
+                aria-label={t('about.available.try', { name: f.name })}
+                className="self-start text-md text-text-link hover:underline"
+              >
+                {t('about.features.try')}
+              </Link>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

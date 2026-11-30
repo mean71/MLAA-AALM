@@ -4,847 +4,1016 @@
     {
       "id": "PG-COM-10",
       "title": "왼쪽 메뉴(LNB — 프로젝트)",
-      "group": "왼쪽 메뉴(LNB — 프로젝트)"
+      "group": "왼쪽 메뉴(LNB — 프로젝트)",
+      "kind": "틀"
     },
     {
       "id": "PG-AUTH-01",
       "title": "로그인",
-      "group": "로그인 전"
+      "group": "로그인 전",
+      "kind": "양식"
     },
     {
       "id": "PG-AUTH-02",
       "title": "가입",
-      "group": "로그인 전"
+      "group": "로그인 전",
+      "kind": "양식"
     },
     {
       "id": "PG-AUTH-03",
       "title": "첫 접속(활성화)",
-      "group": "로그인 전"
+      "group": "로그인 전",
+      "kind": "양식"
     },
     {
       "id": "PG-AUTH-04",
       "title": "이메일 인증번호",
-      "group": "로그인 전"
+      "group": "로그인 전",
+      "kind": "양식"
     },
     {
       "id": "PG-AUTH-07",
       "title": "인증 수단 복구 신청",
-      "group": "로그인 전"
+      "group": "로그인 전",
+      "kind": "양식"
     },
     {
       "id": "PG-AUTH-08",
       "title": "재등록(새 패스키 등록)",
-      "group": "로그인 전"
+      "group": "로그인 전",
+      "kind": "양식"
     },
     {
       "id": "PG-AUTH-09",
       "title": "본인 신청 아님 신고 확인",
-      "group": "로그인 전"
+      "group": "로그인 전",
+      "kind": "양식"
     },
     {
       "id": "PG-EXT-01",
       "title": "에이전트 연결 동의",
-      "group": "바깥 창"
+      "group": "바깥 창",
+      "kind": "양식"
     },
     {
       "id": "PG-HOME-01",
       "title": "대시보드",
-      "group": "대시보드"
+      "group": "대시보드",
+      "kind": "현황"
     },
     {
       "id": "PG-HOME-02",
       "title": "승인·확인 대기",
-      "group": "대시보드"
+      "group": "대시보드",
+      "kind": "목록"
     },
     {
       "id": "PG-HOME-03",
       "title": "내 작업",
-      "group": "대시보드"
+      "group": "대시보드",
+      "kind": "목록"
     },
     {
       "id": "PG-HOME-05",
       "title": "프로젝트 만들기",
-      "group": "대시보드"
+      "group": "대시보드",
+      "kind": "대화 상자"
     },
     {
       "id": "PG-HOME-07",
       "title": "소유권 받기(후임 수락)",
-      "group": "대시보드"
+      "group": "대시보드",
+      "kind": "대화 상자"
     },
     {
       "id": "PG-SRCH-01",
       "title": "찾기 결과",
-      "group": "찾기 결과"
+      "group": "찾기 결과",
+      "kind": "목록"
     },
     {
       "id": "PG-PRJ-01",
       "title": "프로젝트 대시보드",
-      "group": "왼쪽 메뉴(LNB — 프로젝트)"
+      "group": "왼쪽 메뉴(LNB — 프로젝트)",
+      "kind": "현황"
     },
     {
       "id": "PG-REQ-01",
       "title": "요구사항",
-      "group": "요구"
+      "group": "요구",
+      "kind": "목록"
     },
     {
       "id": "PG-REQ-02",
       "title": "요구사항 정의서",
-      "group": "요구"
+      "group": "요구",
+      "kind": "문서"
     },
     {
       "id": "PG-REQ-03",
       "title": "요구사항 상세",
-      "group": "요구"
+      "group": "요구",
+      "kind": "상세"
     },
     {
       "id": "PG-REQ-03-T1",
       "title": "본문",
-      "group": "요구"
+      "group": "요구",
+      "kind": "탭"
     },
     {
       "id": "PG-REQ-03-T2",
       "title": "수용 기준",
-      "group": "요구"
+      "group": "요구",
+      "kind": "탭"
     },
     {
       "id": "PG-REQ-03-T3",
       "title": "추적 링크",
-      "group": "요구"
+      "group": "요구",
+      "kind": "탭"
     },
     {
       "id": "PG-REQ-03-T4",
       "title": "버전 이력·비교",
-      "group": "요구"
+      "group": "요구",
+      "kind": "탭"
     },
     {
       "id": "PG-REQ-03-T5",
       "title": "변경 요청",
-      "group": "요구"
+      "group": "요구",
+      "kind": "탭"
     },
     {
       "id": "PG-REQ-03-T6",
       "title": "재확인",
-      "group": "요구"
+      "group": "요구",
+      "kind": "탭"
     },
     {
       "id": "PG-REQ-03-T7",
       "title": "감사",
-      "group": "요구"
+      "group": "요구",
+      "kind": "탭"
     },
     {
       "id": "PG-REQ-04",
       "title": "요구사항 편집",
-      "group": "요구"
+      "group": "요구",
+      "kind": "대화 상자"
     },
     {
       "id": "PG-REQ-06",
       "title": "요구사항 문서",
-      "group": "요구"
+      "group": "요구",
+      "kind": "목록"
     },
     {
       "id": "PG-REQ-07",
       "title": "요구사항 명세서(SRS)",
-      "group": "요구"
+      "group": "요구",
+      "kind": "문서"
     },
     {
       "id": "PG-REQ-08",
       "title": "아키텍처 드라이버(품질 속성·제약)",
-      "group": "요구"
+      "group": "요구",
+      "kind": "목록"
     },
     {
       "id": "PG-REQ-20",
       "title": "기획",
-      "group": "기획·분석"
+      "group": "기획·분석",
+      "kind": "목록"
     },
     {
       "id": "PG-REQ-21",
       "title": "프로젝트 헌장",
-      "group": "기획·분석"
+      "group": "기획·분석",
+      "kind": "문서"
     },
     {
       "id": "PG-REQ-22",
       "title": "목표·성과 지표 정의서",
-      "group": "기획·분석"
+      "group": "기획·분석",
+      "kind": "목록"
     },
     {
       "id": "PG-REQ-23",
       "title": "이해관계자 목록",
-      "group": "기획·분석"
+      "group": "기획·분석",
+      "kind": "목록"
     },
     {
       "id": "PG-REQ-24",
       "title": "페르소나·사용자 정의서",
-      "group": "기획·분석"
+      "group": "기획·분석",
+      "kind": "목록"
     },
     {
       "id": "PG-REQ-25",
       "title": "과업 대비표",
-      "group": "기획·분석"
+      "group": "기획·분석",
+      "kind": "목록"
     },
     {
       "id": "PG-REQ-30",
       "title": "분석",
-      "group": "기획·분석"
+      "group": "기획·분석",
+      "kind": "목록"
     },
     {
       "id": "PG-REQ-31",
       "title": "업무 흐름도",
-      "group": "기획·분석"
+      "group": "기획·분석",
+      "kind": "그림"
     },
     {
       "id": "PG-REQ-32",
       "title": "현행(As-Is)·목표(To-Be) 분석서",
-      "group": "기획·분석"
+      "group": "기획·분석",
+      "kind": "문서"
     },
     {
       "id": "PG-REQ-33",
       "title": "유스케이스",
-      "group": "기획·분석"
+      "group": "기획·분석",
+      "kind": "목록"
     },
     {
       "id": "PG-DSN-01",
       "title": "아키텍처 정의서",
-      "group": "설계"
+      "group": "설계",
+      "kind": "문서"
     },
     {
       "id": "PG-DSN-02",
       "title": "아키텍처 뷰(맥락·컨테이너·배포)",
-      "group": "설계"
+      "group": "설계",
+      "kind": "그림"
     },
     {
       "id": "PG-DSN-03",
       "title": "컴포넌트·패키지 구조도",
-      "group": "설계"
+      "group": "설계",
+      "kind": "그림"
     },
     {
       "id": "PG-DSN-03-T1",
       "title": "패키지 구조",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-03-T2",
       "title": "의존 그림",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-03-T3",
       "title": "의존 규칙",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-03-T4",
       "title": "요소 상세",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-06",
       "title": "보안 설계·위협 모델",
-      "group": "설계"
+      "group": "설계",
+      "kind": "문서"
     },
     {
       "id": "PG-DSN-10",
       "title": "정보 구조(IA)",
-      "group": "설계"
+      "group": "설계",
+      "kind": "그림"
     },
     {
       "id": "PG-DSN-11",
       "title": "화면 설계서",
-      "group": "설계"
+      "group": "설계",
+      "kind": "목록"
     },
     {
       "id": "PG-DSN-12",
       "title": "화면 상세",
-      "group": "설계"
+      "group": "설계",
+      "kind": "상세"
     },
     {
       "id": "PG-DSN-12-T1",
       "title": "본문",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-12-T2",
       "title": "추적 링크",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-12-T3",
       "title": "버전 이력·비교",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-12-T4",
       "title": "변경 요청",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-12-T5",
       "title": "재확인",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-12-T6",
       "title": "감사",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-13",
       "title": "화면 흐름도",
-      "group": "설계"
+      "group": "설계",
+      "kind": "그림"
     },
     {
       "id": "PG-DSN-14",
       "title": "디자인 시스템·화면 문구",
-      "group": "설계"
+      "group": "설계",
+      "kind": "목록"
     },
     {
       "id": "PG-DSN-20",
       "title": "ERD",
-      "group": "설계"
+      "group": "설계",
+      "kind": "그림"
     },
     {
       "id": "PG-DSN-21",
       "title": "테이블 정의서",
-      "group": "설계"
+      "group": "설계",
+      "kind": "목록"
     },
     {
       "id": "PG-DSN-22",
       "title": "테이블 상세",
-      "group": "설계"
+      "group": "설계",
+      "kind": "상세"
     },
     {
       "id": "PG-DSN-22-T1",
       "title": "본문",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-22-T2",
       "title": "추적 링크",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-22-T3",
       "title": "버전 이력·비교",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-22-T4",
       "title": "변경 요청",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-22-T5",
       "title": "재확인",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-22-T6",
       "title": "감사",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-24",
       "title": "CRUD 매트릭스",
-      "group": "설계"
+      "group": "설계",
+      "kind": "그림"
     },
     {
       "id": "PG-DSN-25",
       "title": "데이터 전환 계획·결과",
-      "group": "설계"
+      "group": "설계",
+      "kind": "문서"
     },
     {
       "id": "PG-DSN-30",
       "title": "인터페이스(API) 정의서",
-      "group": "설계"
+      "group": "설계",
+      "kind": "목록"
     },
     {
       "id": "PG-DSN-31",
       "title": "인터페이스 상세",
-      "group": "설계"
+      "group": "설계",
+      "kind": "상세"
     },
     {
       "id": "PG-DSN-31-T1",
       "title": "본문",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-31-T2",
       "title": "추적 링크",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-31-T3",
       "title": "버전 이력·비교",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-31-T4",
       "title": "변경 요청",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-31-T5",
       "title": "재확인",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-31-T6",
       "title": "감사",
-      "group": "설계"
+      "group": "설계",
+      "kind": "탭"
     },
     {
       "id": "PG-DSN-33",
       "title": "외부 연계 인터페이스 정의서",
-      "group": "설계"
+      "group": "설계",
+      "kind": "목록"
     },
     {
       "id": "PG-DSN-40",
       "title": "상세 설계",
-      "group": "설계"
+      "group": "설계",
+      "kind": "목록"
     },
     {
       "id": "PG-DSN-41",
       "title": "권한 매트릭스",
-      "group": "설계"
+      "group": "설계",
+      "kind": "그림"
     },
     {
       "id": "PG-DSN-26",
       "title": "용량 산정서",
-      "group": "설계"
+      "group": "설계",
+      "kind": "문서"
     },
     {
       "id": "PG-DSN-27-T1",
       "title": "모델링 방침",
-      "group": "설계"
+      "group": "설계",
+      "kind": "목록"
     },
     {
       "id": "PG-DSN-27-T2",
       "title": "무결성",
-      "group": "설계"
+      "group": "설계",
+      "kind": "목록"
     },
     {
       "id": "PG-TST-01",
       "title": "시험 계획서",
-      "group": "시험"
+      "group": "시험",
+      "kind": "문서"
     },
     {
       "id": "PG-TST-02",
       "title": "시험 케이스",
-      "group": "시험"
+      "group": "시험",
+      "kind": "목록"
     },
     {
       "id": "PG-TST-03",
       "title": "시험 케이스 상세",
-      "group": "시험"
+      "group": "시험",
+      "kind": "상세"
     },
     {
       "id": "PG-TST-03-T1",
       "title": "본문",
-      "group": "시험"
+      "group": "시험",
+      "kind": "탭"
     },
     {
       "id": "PG-TST-03-T2",
       "title": "추적 링크",
-      "group": "시험"
+      "group": "시험",
+      "kind": "탭"
     },
     {
       "id": "PG-TST-03-T3",
       "title": "버전 이력·비교",
-      "group": "시험"
+      "group": "시험",
+      "kind": "탭"
     },
     {
       "id": "PG-TST-03-T4",
       "title": "변경 요청",
-      "group": "시험"
+      "group": "시험",
+      "kind": "탭"
     },
     {
       "id": "PG-TST-03-T5",
       "title": "재확인",
-      "group": "시험"
+      "group": "시험",
+      "kind": "탭"
     },
     {
       "id": "PG-TST-03-T6",
       "title": "감사",
-      "group": "시험"
+      "group": "시험",
+      "kind": "탭"
     },
     {
       "id": "PG-TST-04",
       "title": "시험 결과",
-      "group": "시험"
+      "group": "시험",
+      "kind": "목록"
     },
     {
       "id": "PG-TST-05",
       "title": "결함 대장",
-      "group": "시험"
+      "group": "시험",
+      "kind": "목록"
     },
     {
       "id": "PG-SCH-01",
       "title": "WBS·일정",
-      "group": "일정"
+      "group": "일정",
+      "kind": "목록"
     },
     {
       "id": "PG-SCH-02",
       "title": "WBS 표",
-      "group": "일정"
+      "group": "일정",
+      "kind": "문서"
     },
     {
       "id": "PG-SCH-03",
       "title": "일정표(간트)",
-      "group": "일정"
+      "group": "일정",
+      "kind": "문서"
     },
     {
       "id": "PG-SCH-04",
       "title": "작업 상세",
-      "group": "일정"
+      "group": "일정",
+      "kind": "상세"
     },
     {
       "id": "PG-SCH-04-T1",
       "title": "본문",
-      "group": "일정"
+      "group": "일정",
+      "kind": "탭"
     },
     {
       "id": "PG-SCH-04-T2",
       "title": "추적 링크",
-      "group": "일정"
+      "group": "일정",
+      "kind": "탭"
     },
     {
       "id": "PG-SCH-04-T3",
       "title": "선후 작업",
-      "group": "일정"
+      "group": "일정",
+      "kind": "탭"
     },
     {
       "id": "PG-SCH-04-T4",
       "title": "버전 이력·비교",
-      "group": "일정"
+      "group": "일정",
+      "kind": "탭"
     },
     {
       "id": "PG-SCH-04-T5",
       "title": "변경 요청",
-      "group": "일정"
+      "group": "일정",
+      "kind": "탭"
     },
     {
       "id": "PG-SCH-04-T6",
       "title": "재확인",
-      "group": "일정"
+      "group": "일정",
+      "kind": "탭"
     },
     {
       "id": "PG-SCH-04-T7",
       "title": "감사",
-      "group": "일정"
+      "group": "일정",
+      "kind": "탭"
     },
     {
       "id": "PG-SCH-05",
       "title": "작업 편집",
-      "group": "일정"
+      "group": "일정",
+      "kind": "대화 상자"
     },
     {
       "id": "PG-DEC-01",
       "title": "의사결정 기록(ADR)",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "목록"
     },
     {
       "id": "PG-DEC-02",
       "title": "의사결정 관리대장",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "문서"
     },
     {
       "id": "PG-DEC-03",
       "title": "의사결정 상세",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "상세"
     },
     {
       "id": "PG-DEC-03-T1",
       "title": "본문",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "탭"
     },
     {
       "id": "PG-DEC-03-T2",
       "title": "추적 링크",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "탭"
     },
     {
       "id": "PG-DEC-03-T3",
       "title": "버전 이력·비교",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "탭"
     },
     {
       "id": "PG-DEC-03-T4",
       "title": "변경 요청",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "탭"
     },
     {
       "id": "PG-DEC-03-T5",
       "title": "재확인",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "탭"
     },
     {
       "id": "PG-DEC-03-T6",
       "title": "감사",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "탭"
     },
     {
       "id": "PG-DEC-04",
       "title": "의사결정 편집",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "대화 상자"
     },
     {
       "id": "PG-DEC-10",
       "title": "결정 요청",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "목록"
     },
     {
       "id": "PG-DEC-11",
       "title": "일괄 응답",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "양식"
     },
     {
       "id": "PG-DEC-12",
       "title": "결정 요청 등록·편집",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "대화 상자"
     },
     {
       "id": "PG-DEC-13",
       "title": "결정 요청 관리대장(질의응답)",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "문서"
     },
     {
       "id": "PG-CHG-01",
       "title": "변경 요청",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "목록"
     },
     {
       "id": "PG-CHG-02",
       "title": "변경 요청 상세(비교·승인)",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "상세"
     },
     {
       "id": "PG-CHG-03",
       "title": "변경 요청서",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "문서"
     },
     {
       "id": "PG-CHG-04",
       "title": "재확인 대상",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "목록"
     },
     {
       "id": "PG-CHG-05",
       "title": "변경 영향 결과서",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "문서"
     },
     {
       "id": "PG-CHG-06",
       "title": "재확인 닫기",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "대화 상자"
     },
     {
       "id": "PG-TRC-01",
       "title": "요구사항 추적표",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "현황"
     },
     {
       "id": "PG-TRC-02",
       "title": "요구사항 추적표(문서)",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "문서"
     },
     {
       "id": "PG-RSK-01",
       "title": "위험 대장",
-      "group": "의사결정·변경·추적"
+      "group": "의사결정·변경·추적",
+      "kind": "목록"
     },
     {
       "id": "PG-DOC-01",
       "title": "산출물 문서함",
-      "group": "산출물 문서·설정"
+      "group": "산출물 문서·설정",
+      "kind": "목록"
     },
     {
       "id": "PG-PRJ-02",
       "title": "이력·감사",
-      "group": "산출물 문서·설정"
+      "group": "산출물 문서·설정",
+      "kind": "목록"
     },
     {
       "id": "PG-SET-01",
       "title": "프로젝트 설정",
-      "group": "산출물 문서·설정"
+      "group": "산출물 문서·설정",
+      "kind": "양식"
     },
     {
       "id": "PG-SET-01-T1",
       "title": "일반",
-      "group": "산출물 문서·설정"
+      "group": "산출물 문서·설정",
+      "kind": "탭"
     },
     {
       "id": "PG-SET-01-T2",
       "title": "구성원(읽기)",
-      "group": "산출물 문서·설정"
+      "group": "산출물 문서·설정",
+      "kind": "탭"
     },
     {
       "id": "PG-SET-01-T3",
       "title": "에이전트 연결(MCP)",
-      "group": "산출물 문서·설정"
+      "group": "산출물 문서·설정",
+      "kind": "탭"
     },
     {
       "id": "PG-SET-01-T4",
       "title": "가져오기 회차",
-      "group": "산출물 문서·설정"
+      "group": "산출물 문서·설정",
+      "kind": "탭"
     },
     {
       "id": "PG-ORG-00",
       "title": "왼쪽 메뉴(조직 관리)",
-      "group": "왼쪽 메뉴(조직 관리)"
+      "group": "왼쪽 메뉴(조직 관리)",
+      "kind": "틀"
     },
     {
       "id": "PG-ORG-01",
       "title": "사용자 관리",
-      "group": "사용자·권한"
+      "group": "사용자·권한",
+      "kind": "목록"
     },
     {
       "id": "PG-ORG-01-T1",
       "title": "역할 정의",
-      "group": "사용자·권한"
+      "group": "사용자·권한",
+      "kind": "탭"
     },
     {
       "id": "PG-ORG-02",
       "title": "사용자 상세",
-      "group": "사용자·권한"
+      "group": "사용자·권한",
+      "kind": "상세"
     },
     {
       "id": "PG-ORG-02-T1",
       "title": "사용자 정보",
-      "group": "사용자·권한"
+      "group": "사용자·권한",
+      "kind": "탭"
     },
     {
       "id": "PG-ORG-02-T2",
       "title": "역할 할당·유효 권한",
-      "group": "사용자·권한"
+      "group": "사용자·권한",
+      "kind": "탭"
     },
     {
       "id": "PG-ORG-02-T3",
       "title": "활성화 코드·로그인 수단",
-      "group": "사용자·권한"
+      "group": "사용자·권한",
+      "kind": "탭"
     },
     {
       "id": "PG-ORG-02-T4",
       "title": "감사",
-      "group": "사용자·권한"
+      "group": "사용자·권한",
+      "kind": "탭"
     },
     {
       "id": "PG-ORG-03",
       "title": "사용자 발급",
-      "group": "사용자·권한"
+      "group": "사용자·권한",
+      "kind": "대화 상자"
     },
     {
       "id": "PG-ORG-07",
       "title": "감사 로그",
-      "group": "정책·감사"
+      "group": "정책·감사",
+      "kind": "목록"
     },
     {
       "id": "PG-ORG-08",
       "title": "조직 정책·설정",
-      "group": "정책·감사"
+      "group": "정책·감사",
+      "kind": "양식"
     },
     {
       "id": "PG-ME-01",
       "title": "내 계정",
-      "group": "내 계정"
+      "group": "내 계정",
+      "kind": "상세"
     },
     {
       "id": "PG-ME-01-T1",
       "title": "프로필",
-      "group": "내 계정"
+      "group": "내 계정",
+      "kind": "탭"
     },
     {
       "id": "PG-ME-01-T2",
       "title": "보안 설정",
-      "group": "내 계정"
+      "group": "내 계정",
+      "kind": "탭"
     },
     {
       "id": "PG-ME-01-T5",
       "title": "내 데이터",
-      "group": "내 계정"
+      "group": "내 계정",
+      "kind": "탭"
     },
     {
       "id": "PG-ME-01-T7",
       "title": "내 문제 보고",
-      "group": "내 계정"
+      "group": "내 계정",
+      "kind": "탭"
     },
     {
       "id": "PG-ADM-00",
       "title": "왼쪽 메뉴(서비스 관리)",
-      "group": "왼쪽 메뉴(서비스 관리)"
+      "group": "왼쪽 메뉴(서비스 관리)",
+      "kind": "틀"
     },
     {
       "id": "PG-ADM-01",
       "title": "운영 제어·가입 초대",
-      "group": "가입·계정"
+      "group": "가입·계정",
+      "kind": "목록"
     },
     {
       "id": "PG-ADM-04",
       "title": "주인 인증 수단 복구 신청",
-      "group": "가입·계정"
+      "group": "가입·계정",
+      "kind": "목록"
     },
     {
       "id": "PG-ADM-06",
       "title": "소유권 이전 취소",
-      "group": "가입·계정"
+      "group": "가입·계정",
+      "kind": "목록"
     },
     {
       "id": "PG-ADM-05",
       "title": "주인 인증 수단 복구 신청 상세",
-      "group": "가입·계정"
+      "group": "가입·계정",
+      "kind": "상세"
     },
     {
       "id": "PG-ADM-10",
       "title": "조직 밖 감사 로그",
-      "group": "조직 지원"
+      "group": "조직 지원",
+      "kind": "목록"
     },
     {
       "id": "PG-ADM-11",
       "title": "문제 보고 처리",
-      "group": "조직 지원"
+      "group": "조직 지원",
+      "kind": "목록"
     },
     {
       "id": "PG-ADM-13",
       "title": "조직 한도 조정",
-      "group": "조직 지원"
+      "group": "조직 지원",
+      "kind": "목록"
     },
     {
       "id": "PG-ADM-14",
       "title": "조직 정지·삭제",
-      "group": "조직 지원"
+      "group": "조직 지원",
+      "kind": "목록"
     },
     {
       "id": "PG-PUB-01",
       "title": "서비스 소개",
-      "group": "공개 페이지"
+      "group": "공개 페이지",
+      "kind": "정적"
     },
     {
       "id": "PG-PUB-02",
       "title": "이용약관",
-      "group": "공개 페이지"
+      "group": "공개 페이지",
+      "kind": "정적"
     },
     {
       "id": "PG-PUB-03",
       "title": "개인정보 처리방침",
-      "group": "공개 페이지"
+      "group": "공개 페이지",
+      "kind": "정적"
     },
     {
       "id": "PG-BSL-01",
       "title": "기준선",
-      "group": "구현·형상"
+      "group": "구현·형상",
+      "kind": "목록"
     },
     {
       "id": "PG-BSL-02",
       "title": "기준선 상세·비교",
-      "group": "구현·형상"
+      "group": "구현·형상",
+      "kind": "상세"
     },
     {
       "id": "PG-BSL-03",
       "title": "기준선 만들기",
-      "group": "구현·형상"
+      "group": "구현·형상",
+      "kind": "대화 상자"
     },
     {
       "id": "PG-REQ-12",
       "title": "문서 보기",
-      "group": "문서 보기"
+      "group": "문서 보기",
+      "kind": "문서"
     }
   ]
 }

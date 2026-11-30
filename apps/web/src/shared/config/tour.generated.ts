@@ -188,7 +188,7 @@ export const TOUR = {
   ],
   flows: [
     {
-      title: '역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 감사를 확인한다',
+      title: '두 계정이 요구를 승인하고 변경 요청으로 고친 뒤, 문서와 감사 기록을 확인한다',
       steps: [
         '권한 없는 프로젝트 생성 시도가 거부된다',
         '프로젝트와 요구를 만들고 버전 2로 고친다',
@@ -205,7 +205,7 @@ export const TOUR = {
       ],
     },
     {
-      title: '소유자가 구성원 정보를 고치고 팀에 넣고 활성화 코드를 다시 보내고 계정을 삭제한다',
+      title: '소유자가 구성원 정보 · 팀 · 활성화 코드를 다루고 계정을 지운다',
       steps: [
         '활성화 코드 — 이 계정에 낸 코드가 보이고, 다시 보내면 옛 코드는 철회된다',
         '구성원 정보 — 같은 자리에서 이름 · 휴대폰을 고친다',
@@ -215,11 +215,11 @@ export const TOUR = {
       ],
     },
     {
-      title: '소유자가 사용자 관리에서 구성원을 발급한다',
+      title: '소유자가 구성원 계정을 발급하고 역할을 준다',
       steps: ['역할 주기·바꾸기·회수는 매번 패스키로 다시 확인한다'],
     },
     {
-      title: '받은 사람이 메일의 링크로 활성화해 로그인한다 — 대신 답하는 것 없이',
+      title: '발급받은 사람이 메일의 링크로 처음 들어와 로그인한다',
       steps: [],
     },
     {
@@ -365,15 +365,9 @@ export const TOUR = {
     },
   ],
   planned: {
-    total: 169,
+    total: 166,
     open: 17,
     groups: [
-      {
-        name: '왼쪽 메뉴(LNB — 프로젝트)',
-        total: 2,
-        open: 1,
-        titles: ['왼쪽 메뉴(LNB — 프로젝트)'],
-      },
       {
         name: '로그인 전',
         total: 7,
@@ -386,7 +380,7 @@ export const TOUR = {
         ],
       },
       {
-        name: '바깥 창',
+        name: '에이전트 연결',
         total: 1,
         open: 0,
         titles: ['에이전트 연결 동의'],
@@ -398,15 +392,21 @@ export const TOUR = {
         titles: ['승인·확인 대기', '내 작업', '프로젝트 만들기', '소유권 받기(후임 수락)'],
       },
       {
-        name: '찾기 결과',
+        name: '찾기',
         total: 1,
         open: 0,
         titles: ['찾기 결과'],
       },
       {
+        name: '프로젝트',
+        total: 1,
+        open: 1,
+        titles: [],
+      },
+      {
         name: '요구',
-        total: 14,
-        open: 2,
+        total: 15,
+        open: 3,
         titles: [
           '요구사항 정의서',
           '본문',
@@ -569,13 +569,7 @@ export const TOUR = {
         ],
       },
       {
-        name: '왼쪽 메뉴(조직 관리)',
-        total: 1,
-        open: 0,
-        titles: ['왼쪽 메뉴(조직 관리)'],
-      },
-      {
-        name: '사용자·권한',
+        name: '조직 관리 — 사용자·권한',
         total: 8,
         open: 2,
         titles: [
@@ -588,7 +582,7 @@ export const TOUR = {
         ],
       },
       {
-        name: '정책·감사',
+        name: '조직 관리 — 정책·감사',
         total: 2,
         open: 1,
         titles: ['조직 정책·설정'],
@@ -600,13 +594,7 @@ export const TOUR = {
         titles: ['내 계정', '프로필', '보안 설정', '내 데이터', '내 문제 보고'],
       },
       {
-        name: '왼쪽 메뉴(서비스 관리)',
-        total: 1,
-        open: 0,
-        titles: ['왼쪽 메뉴(서비스 관리)'],
-      },
-      {
-        name: '가입·계정',
+        name: '서비스 관리 — 가입·계정',
         total: 4,
         open: 0,
         titles: [
@@ -617,7 +605,7 @@ export const TOUR = {
         ],
       },
       {
-        name: '조직 지원',
+        name: '서비스 관리 — 조직 지원',
         total: 4,
         open: 0,
         titles: ['조직 밖 감사 로그', '문제 보고 처리', '조직 한도 조정', '조직 정지·삭제'],
@@ -633,12 +621,6 @@ export const TOUR = {
         total: 3,
         open: 0,
         titles: ['기준선', '기준선 상세·비교', '기준선 만들기'],
-      },
-      {
-        name: '문서 보기',
-        total: 1,
-        open: 1,
-        titles: [],
       },
     ],
   },

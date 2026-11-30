@@ -57,6 +57,8 @@ export const messages = {
   'about.state.available': '지금 쓸 수 있음',
   'about.state.planned': '준비 중',
   'about.features.planned.note': '준비 중인 묶음은 아직 화면이 없어 해 볼 수 없습니다',
+  'about.available.title': '지금 쓸 수 있는 기능',
+  'about.available.try': '{name} — 시연 안내에서 해 보기',
   'about.direction.title': '준비 중인 기능',
   'about.direction.more': '기능 설명에서 모두 보기',
 
@@ -75,6 +77,8 @@ export const messages = {
   'about.tour.sum.flows': '따라 해 볼 흐름',
   'about.tour.sum.planned': '첫 공개로 설계한 화면',
   'about.tour.sum.count': '{n}개',
+  'about.tour.sum.plannedNote':
+    '첫 공개로 설계한 화면은 첫 공개로 정한 화면의 수입니다 — 메뉴 · 머리 같은 틀 부품은 세지 않습니다',
   'about.tour.build': '이 안내의 기준: 빌드 {id}',
   'about.tour.build.dev': '이 안내의 기준: 개발 중인 화면',
   'about.tour.flows.title': '따라 해 볼 흐름',
@@ -97,7 +101,7 @@ export const messages = {
   'about.tour.who.signedIn': '로그인한 누구나',
   'about.tour.who.projectRole': '프로젝트 역할이 있는 사람',
   'about.tour.who.orgAdmin': '조직 관리자',
-  'about.tour.planned.title': '설계만 된 화면',
+  'about.tour.planned.title': '메뉴 묶음별 화면 — 설계한 수와 열린 수',
   'about.tour.planned.table': '설계한 화면 묶음 표',
   'about.tour.planned.col.group': '묶음',
   'about.tour.planned.col.total': '설계한 화면 수',

@@ -28,9 +28,14 @@ export const VISIBLE_FORBIDDEN = new RegExp(
     'localhost',
     '@',
     '\\d{6}',
+    '\\b(?:LNB|GNB|SNB)\\b',
+    '왼쪽 메뉴\\(',
   ].join('|'),
   'i',
 );
+
+/** 화면이 아니라 틀 부품인 정보 구조 종류 — 설계한 화면 셈에서 뺀다 */
+const FRAME_KINDS = new Set(['틀']);
 
 const isText = (node) =>
   node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node));
@@ -170,6 +175,15 @@ export function build({ front, plan, tour, specs }) {
     problems.push(...read.problems);
     flows.push(...read.flows);
   }
+  // 보일 이름(선택) — 시험 제목은 그대로 두고, 사람이 읽을 이름이 있으면 그것을 보인다
+  const flowNames = tour.flowNames ?? {};
+  for (const [title, name] of Object.entries(flowNames)) {
+    const flow = flows.find((f) => f.title === title);
+    if (!flow) problems.push('낡은 흐름 보일 이름(그 시험 제목이 없음): ' + title);
+    else if (typeof name !== 'string' || !name.trim())
+      problems.push('흐름 보일 이름이 빔: ' + title);
+    else flow.title = name;
+  }
   // 묶음의 상태: 그 묶음을 여는 화면이 하나라도 열렸으면 지금 쓸 수 있음(open), 없으면 준비 중.
   // 시연 안내에서 갈 곳 — 그 묶음으로 나눈 화면이 있으면 그 묶음, 없으면 그 묶음을 여는 첫 화면이 든 묶음(준비 중이면 없음)
   const features = tour.features.map((f) => {
@@ -182,17 +196,32 @@ export function build({ front, plan, tour, specs }) {
   if (!flows.length) problems.push('따라 해 볼 흐름이 없음');
   if (!features.some((f) => f.open)) problems.push('열린 기능 묶음이 없음');
 
+  // 설계한 화면의 셈 — 정보 구조의 첫 공개 줄 가운데 틀 부품(메뉴 · 머리 같은 것)은 화면이 아니라 세지 않는다.
+  // 묶음 이름은 tour.json planGroups에서 사람이 아는 이름으로 바꾼다 — 대응이 없는 묶음은 멈춘다
+  const counted = plan.screens.filter((s) => !FRAME_KINDS.has(s.kind));
+  const groupNames = new Map((tour.planGroups ?? []).map((g) => [g.from, g.name]));
+  for (const g of tour.planGroups ?? [])
+    if (!g.from || !g.name) problems.push('설계한 화면 묶음 이름 바꿈에 빈 칸: ' + (g.from ?? '?'));
   const groups = [];
-  for (const s of plan.screens) {
-    let g = groups.find((x) => x.name === s.group);
-    if (!g) groups.push((g = { name: s.group, total: 0, open: 0, titles: [] }));
+  for (const s of counted) {
+    const name = groupNames.get(s.group);
+    if (!name) {
+      if (!problems.includes('모르는 설계 묶음(tour.json planGroups에 없음): ' + s.group))
+        problems.push('모르는 설계 묶음(tour.json planGroups에 없음): ' + s.group);
+      continue;
+    }
+    let g = groups.find((x) => x.name === name);
+    if (!g) groups.push((g = { name, total: 0, open: 0, titles: [] }));
     g.total += 1;
     if (implemented.has(s.id)) g.open += 1;
     else g.titles.push(s.title);
   }
+  const usedGroups = new Set(counted.map((s) => s.group));
+  for (const from of groupNames.keys())
+    if (!usedGroups.has(from)) problems.push('낡은 설계 묶음 이름 바꿈(화면 계획에 없음): ' + from);
   const planned = {
-    total: plan.screens.length,
-    open: plan.screens.filter((s) => implemented.has(s.id)).length,
+    total: counted.length,
+    open: counted.filter((s) => implemented.has(s.id)).length,
     groups,
   };
 

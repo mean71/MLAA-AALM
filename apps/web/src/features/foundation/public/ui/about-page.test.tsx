@@ -116,3 +116,16 @@ test('준비 중인 기능을 준비 중 표지와 함께 보이고, 기능 설�
   );
   expect(within(block).queryByRole('link', { name: '무료로 시작하기' })).toBeNull();
 });
+
+test('첫 화면 아래에 지금 쓸 수 있는 기능을 먼저, 준비 중인 기능을 뒤에 둔다', () => {
+  renderAbout();
+  const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+  expect(headings.indexOf('지금 쓸 수 있는 기능')).toBeLessThan(headings.indexOf('준비 중인 기능'));
+  const ready = screen.getByRole('region', { name: '지금 쓸 수 있는 기능' });
+  expect(within(ready).getByText('계정과 조직')).toBeInTheDocument();
+  expect(within(ready).getByText('가입하면 조직과 소유자 계정이 생깁니다')).toBeInTheDocument();
+  expect(
+    within(ready).getByRole('link', { name: '계정과 조직 — 시연 안내에서 해 보기' }),
+  ).toHaveAttribute('href', '/about/tour#account');
+  expect(within(ready).queryByText('준비 중')).toBeNull();
+});

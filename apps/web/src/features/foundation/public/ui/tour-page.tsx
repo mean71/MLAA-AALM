@@ -79,7 +79,8 @@ export function TourPage({ data = TOUR }: { data?: TourData }) {
             </div>
           ))}
         </dl>
-        <p className="mt-2 text-md text-text-subtle">
+        <p className="mt-2 text-md text-text-subtle">{t('about.tour.sum.plannedNote')}</p>
+        <p className="mt-1 text-md text-text-subtle">
           {env.buildId === 'dev'
             ? t('about.tour.build.dev')
             : t('about.tour.build', { id: env.buildId })}

@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.audit.mapper;
 
 import dev.mlaa.foundation.audit.domain.AuditRow;
+import dev.mlaa.global.common.ListConditions;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -42,11 +43,11 @@ public interface AuditLogMapper {
       @Param("targetKind") @Nullable String targetKind,
       @Param("targetId") @Nullable UUID targetId,
       @Param("projects") List<UUID> projects,
-      @Param("limit") int limit,
-      @Param("offset") long offset);
+      @Param("conditions") ListConditions conditions);
 
   int count(
       @Param("targetKind") @Nullable String targetKind,
       @Param("targetId") @Nullable UUID targetId,
-      @Param("projects") List<UUID> projects);
+      @Param("projects") List<UUID> projects,
+      @Param("conditions") ListConditions conditions);
 }

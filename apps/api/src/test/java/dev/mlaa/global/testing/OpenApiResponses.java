@@ -21,11 +21,19 @@ public final class OpenApiResponses {
   private OpenApiResponses() {}
 
   public static ResultMatcher responseSchema(String path) {
+    return responseSchema("get", path, 200);
+  }
+
+  /** 쓰기 응답도 같은 방식으로 — 연산과 성공 상태를 지정한다 */
+  public static ResultMatcher responseSchema(String method, String path, int status) {
     JsonNode schema =
-        CONTRACT.path("paths").path(path).at("/get/responses/200/content/application~1json/schema");
-    assertThat(schema.isMissingNode()).as("조회 응답 계약: %s", path).isFalse();
+        CONTRACT
+            .path("paths")
+            .path(path)
+            .at("/" + method + "/responses/" + status + "/content/application~1json/schema");
+    assertThat(schema.isMissingNode()).as("응답 계약: %s %s", method, path).isFalse();
     return result -> {
-      assertThat(result.getResponse().getStatus()).isEqualTo(200);
+      assertThat(result.getResponse().getStatus()).isEqualTo(status);
       check(
           schema,
           JSON.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)),

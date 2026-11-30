@@ -50,6 +50,16 @@
     update mlaa.login_session set revoked_at = #{at} where id = #{id} and revoked_at is null
   </update>
 
+  <update id="revokeLink">
+    update mlaa.login_session set revoked_at = clock_timestamp()
+    where link_id = #{linkId} and revoked_at is null
+  </update>
+
+  <update id="removeLinkPasskeys">
+    update mlaa.authenticator set removed_at = clock_timestamp()
+    where link_id = #{linkId} and removed_at is null
+  </update>
+
   <select id="me" resultMap="me">
     select a.id, a.kind, m.name, m.id as mem_id, m.email,
            (select g.role_id from mlaa.v_effective_grant g

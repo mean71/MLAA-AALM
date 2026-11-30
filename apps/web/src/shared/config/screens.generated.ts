@@ -77,7 +77,7 @@ export const SCREEN_DATA = {
       'Q-0047-02',
     ],
     ownerQueries: ['Q-0023-02', 'Q-0019-01'],
-    actions: ['P-REQ', 'P-BASELINE-CHANGE', 'P-CHANGE-PROPOSE', 'P-JUDGMENT-DRAFT'],
+    actions: ['P-REQ', 'P-BASELINE-CHANGE', 'P-CHANGE-PROPOSE', 'P-JUDGMENT-DRAFT', 'P-ASSIGN'],
   },
   'PG-COM-20': {
     queries: [],

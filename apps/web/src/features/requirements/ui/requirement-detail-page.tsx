@@ -29,6 +29,7 @@ import {
   type CriteriaLine,
 } from '../model/requirements';
 import { saveRequirementVersion } from '../api/requirements';
+import { AssignmentField } from './assignment-field';
 import { RequirementEditor } from './requirement-editor';
 
 import { Tabs } from '../../../shared/ui/base/tabs';
@@ -307,6 +308,7 @@ export function RequirementDetailPage({
             ),
           )}
         </SelectField>
+        {!viewing ? <AssignmentField projectId={projectId} recordId={requirementId} /> : null}
         {rechecks.open !== undefined ? (
           <span className={rechecks.open > 0 ? 'text-tone-warning-fg' : undefined}>
             {t('req.detail.openRechecks', { n: rechecks.open })}

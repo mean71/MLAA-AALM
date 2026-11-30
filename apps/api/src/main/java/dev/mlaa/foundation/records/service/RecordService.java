@@ -10,16 +10,21 @@ import dev.mlaa.foundation.records.domain.CriterionLine;
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
+import dev.mlaa.foundation.records.domain.RequirementExtra;
 import dev.mlaa.foundation.records.domain.RequirementQuery;
 import dev.mlaa.foundation.records.dto.RecordDtos.AreaItem;
 import dev.mlaa.foundation.records.dto.RecordDtos.AreaPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Comparison;
 import dev.mlaa.foundation.records.dto.RecordDtos.LineKey;
+import dev.mlaa.foundation.records.dto.RecordDtos.Match;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
+import dev.mlaa.foundation.records.dto.RecordDtos.RequirementItem;
+import dev.mlaa.foundation.records.dto.RecordDtos.RequirementPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
+import dev.mlaa.foundation.records.dto.RecordDtos.ShownAssignee;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionItem;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
@@ -40,7 +45,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -68,6 +75,16 @@ public class RecordService implements RecordAccess {
 
   /** 기능 영역(요구사항 문서) — 번호는 서버가 매기고, 상태 승인은 사람 승인으로만 */
   private static final String AREA = "요구사항 문서";
+
+  /** 요구 — 적용 분야(코드 여럿)와 드라이버 지정(사람이 고르는 독립 값) */
+  private static final String REQUIREMENT = "요구";
+
+  private static final String QUALITY_AREAS = "rqa.area";
+
+  /** 요구가 든 기능 영역의 칸 */
+  private static final String GROUP = "req.group";
+
+  private static final String DRIVER = "req.driver";
 
   private static final String AREA_NO = "rg.no";
   private static final String AREA_STATUS = "rg.status";
@@ -158,14 +175,21 @@ public class RecordService implements RecordAccess {
           @Override
           public void validate() {
             checkedTitle = title(request.title());
+            Map<String, Object> given = request.fieldValues();
+            if (request.kind().equals(REQUIREMENT)) {
+              // 분야 생략 = 없음(빈 목록), 드라이버 생략 = 아니오
+              given = requirementInput(definition, request.fieldValues());
+              if (hasField(definition, DRIVER)) {
+                given.putIfAbsent(DRIVER, false);
+              }
+            }
             if (request.kind().equals(AREA)) {
               // 번호는 서버가 매긴다 — 검증은 자리 값으로 하고 저장 직전에 기록 번호로 바꾼다
               areaValues = areaInput(request.fieldValues(), true);
               areaValues.put(AREA_NO, "-");
+              given = areaValues;
             }
-            checkedValues =
-                KindValidator.validate(
-                    definition, areaValues != null ? areaValues : request.fieldValues());
+            checkedValues = KindValidator.validate(definition, given);
             requireRefs(projectId, definition, checkedValues);
             id = newId(request.id());
           }
@@ -257,6 +281,14 @@ public class RecordService implements RecordAccess {
                 request.fieldValues() == null
                     ? view(latest, true).fieldValues()
                     : request.fieldValues();
+            if (latest.kind().equals(REQUIREMENT) && request.fieldValues() != null) {
+              // 값 묶음을 보내면 지금 드라이버 지정도 함께 — 빠진 것을 아니오로 저장하지 않는다
+              if (hasField(definition, DRIVER) && !request.fieldValues().containsKey(DRIVER)) {
+                throw MlaaException.field(
+                    ErrorCode.SCHEMA_VIOLATION, "/field_values/" + DRIVER, "드라이버 지정을 함께 보내야 합니다");
+              }
+              given = requirementInput(definition, request.fieldValues());
+            }
             if (latest.kind().equals(AREA) && request.fieldValues() != null) {
               Map<String, Object> area = areaInput(request.fieldValues(), false);
               area.put(AREA_NO, view(latest, false).fieldValues().get(AREA_NO));
@@ -350,6 +382,20 @@ public class RecordService implements RecordAccess {
       values.putIfAbsent(AREA_STATUS, "후보");
     }
     return values;
+  }
+
+  /** 요구의 입력 칸 — 적용 분야를 생략하면 빈 목록 */
+  private static Map<String, Object> requirementInput(
+      KindDefinition definition, @Nullable Map<String, Object> given) {
+    Map<String, Object> values = given == null ? new LinkedHashMap<>() : new LinkedHashMap<>(given);
+    if (hasField(definition, QUALITY_AREAS)) {
+      values.putIfAbsent(QUALITY_AREAS, List.of());
+    }
+    return values;
+  }
+
+  private static boolean hasField(KindDefinition definition, String key) {
+    return definition.fields().stream().anyMatch(field -> field.key().equals(key));
   }
 
   /** 공통 기능 영역은 폐기하지 못한다 — 직접 고치기 · 변경 요청 반영이 같은 검사를 지난다 */
@@ -753,7 +799,7 @@ public class RecordService implements RecordAccess {
   }
 
   @Transactional(readOnly = true)
-  public RecordPage requirements(
+  public RequirementPage requirements(
       CurrentAccount current,
       UUID projectId,
       @Nullable String classification,
@@ -768,6 +814,46 @@ public class RecordService implements RecordAccess {
       @Nullable String sort,
       int page,
       int size) {
+    return requirements(
+        current,
+        projectId,
+        classification,
+        areaId,
+        release,
+        moscow,
+        state,
+        includeDiscarded,
+        only,
+        include,
+        search,
+        sort,
+        page,
+        size,
+        List.of(),
+        null);
+  }
+
+  /**
+   * 요구 목록 — 계산 값(우선순위) · 직접 담당 · 보이는 담당(물려받음) · 지금 상위 · 찾은 곳을 함께 낸다. 계산하지 못한 값은 빔(0 · 아니오로 채우지 않음).
+   */
+  @Transactional(readOnly = true)
+  public RequirementPage requirements(
+      CurrentAccount current,
+      UUID projectId,
+      @Nullable String classification,
+      @Nullable String areaId,
+      @Nullable String release,
+      @Nullable String moscow,
+      @Nullable String state,
+      boolean includeDiscarded,
+      @Nullable String only,
+      @Nullable String include,
+      @Nullable String search,
+      @Nullable String sort,
+      int page,
+      int size,
+      List<String> qualityAreas,
+      @Nullable UUID parentId) {
     scope.organization(current.organizationId());
     requireVisible(current, projectId);
     choice(classification, Set.of("기능", "비기능"));
@@ -776,6 +862,9 @@ public class RecordService implements RecordAccess {
     choice(state, Set.of("초안", "승인", "폐기"));
     choice(include, Set.of("lines"));
     choice(only, Set.of("검증 방법 없음", "시험 케이스 없음", "받은 설계 없음"));
+    for (String code : qualityAreas) {
+      choice(code, Set.of("데이터", "보안", "성능"));
+    }
     if (areaId != null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "기능 영역의 저장 연결이 정의되지 않았습니다");
     }
@@ -801,21 +890,117 @@ public class RecordService implements RecordAccess {
               "record_version_at"));
       orders.add(new RequirementQuery.Order(field, descending));
     }
+    List<String> areas = List.copyOf(new LinkedHashSet<>(qualityAreas));
     RequirementQuery query =
         new RequirementQuery(
-            classification, release, moscow, state, includeDiscarded, only, search, orders);
-    List<RecordView> items =
-        mapper.requirements(projectId, query, size, (long) (page - 1) * size).stream()
-            .map(row -> requirementView(row, "lines".equals(include)))
-            .toList();
+            classification,
+            release,
+            moscow,
+            state,
+            includeDiscarded,
+            only,
+            search,
+            orders,
+            areas,
+            parentId);
+    List<RecordRow> rows = mapper.requirements(projectId, query, size, (long) (page - 1) * size);
+    List<RequirementItem> items = requirementItems(rows, "lines".equals(include), search);
     Map<String, Integer> gaps = new LinkedHashMap<>();
     for (String gap : List.of("검증 방법 없음", "시험 케이스 없음", "받은 설계 없음")) {
       RequirementQuery condition =
           new RequirementQuery(
-              classification, release, moscow, state, includeDiscarded, gap, search, orders);
+              classification,
+              release,
+              moscow,
+              state,
+              includeDiscarded,
+              gap,
+              search,
+              orders,
+              areas,
+              parentId);
       gaps.put(gap, mapper.countRequirements(projectId, condition));
     }
-    return new RecordPage(items, mapper.countRequirements(projectId, query), page, size, gaps);
+    return new RequirementPage(items, mapper.countRequirements(projectId, query), page, size, gaps);
+  }
+
+  /** 요구 줄에 계산 값 · 담당 · 상위 · 찾은 곳을 붙인다 — 한 쪽의 줄을 모아 한 번씩 읽는다 */
+  private List<RequirementItem> requirementItems(
+      List<RecordRow> rows, boolean withLines, @Nullable String search) {
+    List<UUID> ids = rows.stream().map(RecordRow::id).toList();
+    Map<UUID, RequirementExtra> extras = new LinkedHashMap<>();
+    if (!ids.isEmpty()) {
+      mapper.requirementExtras(ids).forEach(extra -> extras.put(extra.id(), extra));
+    }
+    List<RecordView> views = rows.stream().map(row -> requirementView(row, withLines)).toList();
+    Set<UUID> assigned = new LinkedHashSet<>(ids);
+    for (RecordView view : views) {
+      if (view.fieldValues().get(GROUP) instanceof String area) {
+        assigned.add(UUID.fromString(area));
+      }
+    }
+    Map<UUID, AssignmentReader.Current> current = assignments.current(assigned);
+    String needle = search == null || search.isBlank() ? null : search.toLowerCase(Locale.ROOT);
+    List<RequirementItem> items = new ArrayList<>();
+    for (int i = 0; i < rows.size(); i++) {
+      RecordRow row = rows.get(i);
+      RecordView view = views.get(i);
+      RequirementExtra extra = extras.get(row.id());
+      Map<String, Object> derived = new LinkedHashMap<>();
+      if (extra != null && extra.moscow() != null) {
+        derived.put("req.moscow", extra.moscow());
+      }
+      AssignmentReader.Current direct = current.get(row.id());
+      AssignmentReader.Current area =
+          view.fieldValues().get(GROUP) instanceof String areaId
+              ? current.get(UUID.fromString(areaId))
+              : null;
+      AssignmentReader.Shown shown = AssignmentReader.shown(direct, area);
+      items.add(
+          new RequirementItem(
+              view.id(),
+              view.kind(),
+              view.no(),
+              view.title(),
+              view.version(),
+              view.approvedVersion(),
+              view.state(),
+              view.fieldValues(),
+              view.at(),
+              view.accountId(),
+              view.lineCounts(),
+              view.description(),
+              view.gitLink(),
+              derived,
+              direct == null ? null : direct.memberId(),
+              shown == null
+                  ? null
+                  : new ShownAssignee(shown.memberId(), shown.sourceRecordId(), shown.inherited()),
+              extra == null ? null : extra.parentId(),
+              needle == null ? null : matches(row, needle)));
+    }
+    return items;
+  }
+
+  /** 찾기로 일치한 곳 — 제목 · 설명 · 줄 본문(줄이면 줄 ID). 대소문자는 가리지 않는다 */
+  private List<Match> matches(RecordRow row, String needle) {
+    List<Match> found = new ArrayList<>();
+    if (contains(row.title(), needle)) {
+      found.add(new Match("title", null));
+    }
+    if (contains(row.description(), needle)) {
+      found.add(new Match("description", null));
+    }
+    for (CriterionLine line : mapper.lines(row.id(), row.version())) {
+      if (contains(line.text(), needle)) {
+        found.add(new Match("aci.text", line.lineId()));
+      }
+    }
+    return found;
+  }
+
+  private static boolean contains(@Nullable String text, String needle) {
+    return text != null && text.toLowerCase(Locale.ROOT).contains(needle);
   }
 
   private static void choice(@Nullable String value, Set<String> allowed) {

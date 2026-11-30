@@ -394,7 +394,9 @@ class ChangeRequestIntegrationTests {
     mvc.perform(
             flows.put(
                 "/api/v1/records/" + record,
-                requirement("그 사이 고침").replace("{\"kind\":\"요구\",", "{\"base_version\":1,"),
+                requirement("그 사이 고침")
+                    .replace("{\"kind\":\"요구\",", "{\"base_version\":1,")
+                    .replace("\"field_values\":{", "\"field_values\":{\"req.driver\":false,"),
                 admin))
         .andExpect(status().isOk());
 
@@ -498,7 +500,7 @@ class ChangeRequestIntegrationTests {
     mvc.perform(
             flows.put(
                 "/api/v1/records/" + record,
-                ("{\"base_version\":1,\"field_values\":{\"req.class\":\"기능\",\"req.status\":\"후보\","
+                ("{\"base_version\":1,\"field_values\":{\"req.driver\":false,\"req.class\":\"기능\",\"req.status\":\"후보\","
                         + "\"req.group\":\"%s\",\"req.order\":1,\"req.memo\":\"지울 메모\"}}")
                     .formatted(area),
                 admin))

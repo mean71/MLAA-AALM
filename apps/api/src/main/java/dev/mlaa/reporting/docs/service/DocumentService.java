@@ -83,7 +83,8 @@ public class DocumentService {
     List<Section> sections = new ArrayList<>();
     int criteria = 0;
     int approved = 0;
-    // 기본 보기: 요구사항 문서(기능 영역)별로 묶고 묶음 안은 요구 번호 순, 묶음마다 요구 수
+    // 기본 보기: 요구사항 문서(기능 영역)별로 묶고 묶음 안은 요구 번호 순, 묶음마다 요구 수.
+    // 요구가 없는 영역은 절로 넣지 않는다
     for (AreaLine area : mapper.areas(projectId)) {
       List<Row> rows = new ArrayList<>();
       for (RequirementLine line : requirements) {
@@ -92,6 +93,9 @@ public class DocumentService {
           criteria += line.criteria();
           approved += line.approved() ? 1 : 0;
         }
+      }
+      if (rows.isEmpty()) {
+        continue;
       }
       String name = area.title() == null ? area.no() : area.title();
       sections.add(

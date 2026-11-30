@@ -246,7 +246,7 @@ class RecordApprovalRequestIntegrationTests {
             flows.put(
                 "/api/v1/records/" + record,
                 """
-                {"base_version":1,"title":"고친 요구","field_values":{"req.class":"기능","req.status":"후보",
+                {"base_version":1,"title":"고친 요구","field_values":{"req.driver":false,"req.class":"기능","req.status":"후보",
                  "req.group":"%s","req.order":1}}
                 """
                     .formatted(area),

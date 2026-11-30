@@ -201,7 +201,9 @@ class ApprovalIntegrationTests {
     mvc.perform(
             flows.put(
                 "/api/v1/records/" + record,
-                requirement("그 사이 고침").replace("{\"kind\":\"요구\",", "{\"base_version\":1,"),
+                requirement("그 사이 고침")
+                    .replace("{\"kind\":\"요구\",", "{\"base_version\":1,")
+                    .replace("\"field_values\":{", "\"field_values\":{\"req.driver\":false,"),
                 admin))
         .andExpect(status().isOk());
 

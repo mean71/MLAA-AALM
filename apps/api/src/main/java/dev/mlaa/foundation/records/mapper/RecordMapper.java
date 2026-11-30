@@ -3,6 +3,7 @@ package dev.mlaa.foundation.records.mapper;
 import dev.mlaa.foundation.records.domain.CriterionLine;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
+import dev.mlaa.foundation.records.domain.RequirementExtra;
 import dev.mlaa.foundation.records.domain.RequirementQuery;
 import dev.mlaa.foundation.records.domain.VersionRow;
 import dev.mlaa.global.common.ListConditions;
@@ -98,4 +99,7 @@ public interface RecordMapper {
 
   /** 영역마다 그 영역을 가리키는 요구 수(휴지통 · 영구 삭제 빼고, 지금 판) — 「영역 ID:수」 */
   List<String> requirementCounts(@Param("projectId") UUID projectId);
+
+  /** 요구 목록 줄의 계산 재료 — 지금 상위와 R1 수용 기준 줄의 가장 높은 등급 */
+  List<RequirementExtra> requirementExtras(@Param("ids") List<UUID> ids);
 }

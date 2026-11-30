@@ -259,8 +259,17 @@
         <if test="query.release != null">and c.release = #{query.release}</if>
         <if test="query.moscow != null">and c.moscow = #{query.moscow}</if>)
     </if>
+    <if test="!query.qualityAreas.isEmpty()">
+      and exists (select 1 from jsonb_array_elements_text(coalesce(v.field_values -> 'rqa.area', '[]'::jsonb)) qa(code)
+                   where qa.code in
+        <foreach collection="query.qualityAreas" item="code" open="(" separator="," close=")">#{code}</foreach>)
+    </if>
+    <if test="query.parentId != null">
+      and exists (select 1 from mlaa.trace_link pl where pl.from_id = r.id and pl.kind = '상위'
+                   and pl.ended_at is null and pl.to_id = #{query.parentId})
+    </if>
     <if test="query.search != null and query.search != ''">
-      and (strpos(lower(concat_ws(' ', r.no, v.title, v.field_values ->> 'req.class',
+      and (strpos(lower(concat_ws(' ', r.no, v.title, v.description, v.field_values ->> 'req.class',
              v.field_values ->> 'req.status', v.field_values ->> 'req.order',
              (<include refid="requirementState"/>))), lower(#{query.search})) > 0
         or exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
@@ -309,6 +318,21 @@
     </foreach>, r.id
     limit #{limit} offset #{offset}
   </select>
+  <!-- 요구 목록의 계산 재료 — 지금 상위, 지금 판의 R1 수용 기준 줄 가운데 가장 높은 등급(필수 > 권장 > 선택 > 제외) -->
+  <select id="requirementExtras" resultType="dev.mlaa.foundation.records.domain.RequirementExtra">
+    select r.id,
+           (select l.to_id from mlaa.trace_link l
+             where l.from_id = r.id and l.kind = '상위' and l.ended_at is null limit 1) as parentId,
+           (select c.moscow from mlaa.acceptance_criterion c
+             where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준' and c.release = 'R1'
+             order by array_position(array['필수', '권장', '선택', '제외']::text[], c.moscow) limit 1) as moscow
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+     and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.id in
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+
   <select id="countRequirements" resultType="int">
     select count(*) <include refid="requirementFrom"/>
   </select>

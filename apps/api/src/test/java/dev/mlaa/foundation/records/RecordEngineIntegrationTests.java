@@ -89,7 +89,7 @@ class RecordEngineIntegrationTests {
 
   private String update(int baseVersion, String title, String lines) {
     return """
-    {"base_version":%d,"title":"%s","field_values":{"req.class":"기능","req.status":"후보","req.group":"%s",
+    {"base_version":%d,"title":"%s","field_values":{"req.driver":false,"req.class":"기능","req.status":"후보","req.group":"%s",
      "req.order":1,"aci_lines":[%s]}}
     """
         .formatted(baseVersion, title, area, lines);
@@ -506,7 +506,7 @@ class RecordEngineIntegrationTests {
             flows.put(
                 "/api/v1/records/" + id,
                 """
-                {"base_version":2,"field_values":{"req.class":"비기능","req.status":"후보","req.group":"%s",
+                {"base_version":2,"field_values":{"req.driver":false,"req.class":"비기능","req.status":"후보","req.group":"%s",
                  "req.order":3}}
                 """
                     .formatted(area),
@@ -522,7 +522,7 @@ class RecordEngineIntegrationTests {
             flows.put(
                 "/api/v1/records/" + id,
                 """
-                {"base_version":3,"field_values":{"req.class":"기능","req.status":"후보","req.group":"%s",
+                {"base_version":3,"field_values":{"req.driver":false,"req.class":"기능","req.status":"후보","req.group":"%s",
                  "req.order":3}}
                 """
                     .formatted(id),

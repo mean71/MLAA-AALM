@@ -243,7 +243,7 @@ class TraceLinkIntegrationTests {
             flows.put(
                 "/api/v1/records/" + first,
                 """
-                {"base_version":2,"field_values":{"req.class":"기능","req.status":"후보","req.group":"%s",
+                {"base_version":2,"field_values":{"req.driver":false,"req.class":"기능","req.status":"후보","req.group":"%s",
                  "req.order":1}}
                 """
                     .formatted(other),
@@ -294,7 +294,7 @@ class TraceLinkIntegrationTests {
             flows.put(
                 "/api/v1/records/" + recordId,
                 """
-                {"base_version":%d,"title":"%s","field_values":{"req.class":"기능","req.status":"후보",
+                {"base_version":%d,"title":"%s","field_values":{"req.driver":false,"req.class":"기능","req.status":"후보",
                  "req.group":"%s","req.order":1}}
                 """
                     .formatted(baseVersion, title, area),

@@ -6,6 +6,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
+import dev.mlaa.foundation.records.dto.RecordDtos.RequirementPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.service.RecordService;
@@ -125,7 +126,7 @@ class RecordController {
 
   /** 요구 목록 — 요구와 수용 기준 줄 수(계약: get_projects_project_id_requirements) */
   @GetMapping("/api/v1/projects/{projectId}/requirements")
-  RecordPage requirements(
+  RequirementPage requirements(
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("projectId") UUID projectId,
       @RequestParam(name = "class", required = false) @Nullable String classification,
@@ -139,7 +140,9 @@ class RecordController {
       @RequestParam(name = "q", required = false) @Nullable String search,
       @RequestParam(name = "sort", required = false) @Nullable String sort,
       @RequestParam(name = "page", defaultValue = "1") int page,
-      @RequestParam(name = "size", defaultValue = "50") int size) {
+      @RequestParam(name = "size", defaultValue = "50") int size,
+      @RequestParam(name = "rqa_area", required = false) @Nullable List<String> qualityAreas,
+      @RequestParam(name = "parent_id", required = false) @Nullable UUID parentId) {
     return records.requirements(
         current,
         projectId,
@@ -154,7 +157,9 @@ class RecordController {
         search,
         sort,
         page,
-        size);
+        size,
+        qualityAreas == null ? List.of() : qualityAreas,
+        parentId);
   }
 
   /** 기록 상세(계약: get_records_record_id) */

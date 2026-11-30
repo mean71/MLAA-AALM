@@ -44,6 +44,22 @@
    "type": "text",
    "required": false,
    "max": 20000
+  },
+  {
+   "key": "rqa.area",
+   "type": "code-list",
+   "required": false,
+   "unique_items": true,
+   "values": [
+    "데이터",
+    "보안",
+    "성능"
+   ]
+  },
+  {
+   "key": "req.driver",
+   "type": "boolean",
+   "required": false
   }
  ],
  "line_arrays": [

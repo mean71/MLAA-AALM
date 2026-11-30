@@ -22,9 +22,18 @@ if (devStub && process.argv.includes('build')) {
 // 시험(Vitest)에서는 라우터 플러그인 대신 React 플러그인만 쓴다 — 라우터 플러그인은 앱 빌드·개발 서버용이다
 const testing = process.env.VITEST === 'true';
 
+// 개발 서버 전용 도구(보낸 메일 보기 /dev/mail) — 개발 서버에서만 켜지고 빌드 · 시험에서는 늘 꺼진다.
+// 경로 목록(src/routes.ts)은 MLAA_DEV_TOOLS로 경로를 더하고, 화면 코드는 __MLAA_DEV_TOOLS__로 링크를 그린다.
+// 밖에서 준 값은 덮어쓴다 — 빌드한 묶음에 흔적이 없는지는 scripts/check-no-dev-stub.mjs가 본다
+const devTools = !testing && !process.argv.includes('build');
+process.env.MLAA_DEV_TOOLS = devTools ? '1' : '0';
+
 export default defineConfig({
   plugins: [tailwindcss(), testing ? react() : reactRouter(), ...(devStub ? [stubApi()] : [])],
-  define: { __MLAA_DEV_STUB__: JSON.stringify(devStub) },
+  define: {
+    __MLAA_DEV_STUB__: JSON.stringify(devStub),
+    __MLAA_DEV_TOOLS__: JSON.stringify(devTools),
+  },
   server: {
     // 개발 서버는 IPv4 루프백에 뜬다 — IPv6 루프백에만 뜨면 Windows에서 브라우저가 새 연결을 열 때마다
     // IPv4 시도가 2초씩 기다린 뒤 넘어가 조회가 몇 초씩 늦는다

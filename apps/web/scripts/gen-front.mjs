@@ -27,6 +27,14 @@ export const FORBIDDEN_SOURCES = [
   '\\b(?:co-authored' + '-by|co' + 'dex|cl' + 'aude|chat' + 'gpt)\\b',
 ];
 
+/**
+ * 개발 서버 전용 경로 — 제품 화면이 아니라 입력(front.json)에 두지 않는다(화면 목록 · 접근 표 · 시연 안내 셈 밖).
+ * vite 설정이 개발 서버에서만 MLAA_DEV_TOOLS=1로 두므로 빌드한 묶음에는 이 경로와 화면 파일이 없다.
+ */
+export const DEV_ROUTES = [
+  "...(process.env.MLAA_DEV_TOOLS==='1'?[route('dev/mail','app/dev-tools/sent-mail.route.tsx',{id:'DEV-MAIL'})]:[])",
+];
+
 export function validate(input) {
   allowed(input, ['version', 'layouts', 'routes', 'definitions', 'entities'], '입력');
   if (input.version !== 1 || !Array.isArray(input.routes) || !input.routes.length)
@@ -97,6 +105,7 @@ export function validate(input) {
       /[#?]|activationCode|inviteCode/.test(r.path)
     )
       throw new Error('화면 주소 오류');
+    if (/^\/dev(\/|$)/.test(r.path)) throw new Error('개발 전용 주소는 화면 목록에 두지 않음');
     if (!/^pages\/[a-z0-9/-]+\.route\.tsx$/.test(r.file)) throw new Error('화면 파일 오류');
     if (r.layout !== null && !input.layouts.some((l) => l.id === r.layout))
       throw new Error('배치 없음');
@@ -178,6 +187,7 @@ export async function render(input, contract, sdkOptions) {
         );
       })
       .concat(overlays.map((r) => routeExpr(r)))
+      .concat(DEV_ROUTES)
       .join(',') +
     '] satisfies RouteConfig;\n';
   const access = Object.fromEntries(input.routes.map((r) => [r.id, r.access]));

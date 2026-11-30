@@ -80,6 +80,14 @@ export const messages = {
   'about.feature.audit.1': '바꾼 것과 거부된 것이 감사 기록에 남습니다',
   'about.feature.audit.2': '기록은 기본으로 비공개이고, 역할을 받은 사람만 봅니다',
 
+  'about.features.docTitle': '기능 설명 — MLAA',
+  'about.features.title': '기능 설명',
+  'about.features.lead': '이 서비스가 답하는 물음',
+  'about.features.q1': '이 기록은 왜 이렇게 됐나',
+  'about.features.q2': '누가 언제 승인했나',
+  'about.features.q3': '바뀐 것이 어디에 닿나',
+  'about.features.try': '시연 안내에서 해 보기',
+
   'about.tour.docTitle': '시연 안내 — MLAA',
   'about.tour.title': '시연 안내',
   'about.tour.sum.label': '요약',

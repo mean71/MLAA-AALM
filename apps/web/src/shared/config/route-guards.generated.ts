@@ -2,6 +2,7 @@
 export type RouteAccess = 'public' | 'pre-auth' | 'signed-in' | readonly string[];
 export const ROUTE_ACCESS = {
   'PG-PUB-01': 'public',
+  'PG-PUB-05': 'public',
   'PG-PUB-06': 'public',
   'PG-CHG-01': ['P-VIEW-CONTENT'],
   'PG-CHG-02': ['P-VIEW-CONTENT'],

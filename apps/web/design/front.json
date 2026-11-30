@@ -173,7 +173,7 @@
       "file": "pages/requirements/pg-req-01.route.tsx",
       "layout": "project",
       "access": ["P-VIEW-CONTENT"],
-      "queries": ["Q-0023-08", "Q-0023-10"],
+      "queries": ["Q-0023-08", "Q-0023-10", "Q-0019-01", "Q-0019-19"],
       "ownerQueries": ["Q-0023-08"],
       "actions": ["P-REQ"]
     },

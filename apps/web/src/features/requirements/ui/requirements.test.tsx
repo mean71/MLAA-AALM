@@ -31,6 +31,8 @@ let areaStore: Array<{
   title: string;
   field_values: Record<string, unknown>;
 }> = [];
+let permitted: string[] = [];
+let approvalRequests: Array<Record<string, unknown>> = [];
 let seen: Array<{ call: string; body: Record<string, unknown>; query: URLSearchParams }> = [];
 let fail: Record<
   string,
@@ -64,6 +66,46 @@ const adapter: AxiosAdapter = (config) => {
         config,
       }),
     );
+  }
+  if (call === 'GET /api/v1/me') return ok(200, { id: 'acc-me', kind: '작업', display_name: '나' });
+  if (call === 'GET /api/v1/me/permissions')
+    return ok(200, {
+      scope_kind: '프로젝트',
+      project_id: 'p1',
+      authz_version: 1,
+      actions: permitted,
+      record_kind_actions: { 요구: 'P-REQ', '요구사항 문서': 'P-REQ' },
+    });
+  if (call === 'GET /api/v1/projects/p1/members')
+    return ok(200, {
+      items: [
+        { id: 'acc-me', mem_id: 'm-me', member_name: '나민기' },
+        { id: 'acc-2', mem_id: 'm-2', member_name: '김결재' },
+      ],
+      total: 2,
+      page: 1,
+      size: 100,
+    });
+  if (call === 'GET /api/v1/projects/p1/approval-requests') {
+    const open = approvalRequests.filter((item) => item.status === '열림');
+    return ok(200, { items: open, total: open.length, page: 1, size: 25 });
+  }
+  const requested = store.find((item) => path === `/api/v1/records/${item.id}/approval-requests`);
+  if (requested && config.method === 'post') {
+    const created = {
+      id: 'apr-' + (approvalRequests.length + 1),
+      project_id: 'p1',
+      target_id: requested.id,
+      target_kind: '요구',
+      target_no: requested.no,
+      target_title: requested.title,
+      target_version: body.target_version,
+      requester_id: 'acc-me',
+      at: '2026-12-01T01:00:00Z',
+      status: '열림',
+    };
+    approvalRequests.push(created);
+    return ok(201, created);
   }
   if (call === 'GET /api/v1/projects/p1/requirements') {
     return ok(200, {
@@ -195,6 +237,8 @@ beforeEach(() => {
   ];
   seen = [];
   fail = {};
+  permitted = [];
+  approvalRequests = [];
   store = [
     {
       id: 'r1',
@@ -826,4 +870,63 @@ test('지난 버전을 고르면 그 버전을 읽기 전용으로 보이고 지
   expect(screen.queryByRole('button', { name: '편집' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '지금 버전으로' }));
   expect(await screen.findByRole('button', { name: '편집' })).toBeInTheDocument();
+});
+
+test('결재 요청 — 쓰기 권한이 있으면 초안 머리에 단추가 있고, 올리면 「결재 요청됨 · 올린 사람 · 때」로 바뀐다', async () => {
+  permitted = ['P-REQ'];
+  renderApp('/projects/p1/requirements/r1');
+
+  const button = await screen.findByRole('button', { name: '결재 요청' });
+  fireEvent.click(button);
+  expect(await screen.findByText(/결재를 요청했습니다/)).toBeInTheDocument();
+  expect(bodyOf('POST /api/v1/records/r1/approval-requests')).toEqual({ target_version: 1 });
+  expect(
+    seen.find((item) => item.call === 'POST /api/v1/records/r1/approval-requests'),
+  ).toBeDefined();
+  expect(await screen.findByText(/^결재 요청됨 · 나민기\(나\) · /)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '결재 요청' })).toBeNull();
+});
+
+test('결재 요청 — 쓰기 권한이 없거나 승인본이면 단추가 없다', async () => {
+  renderApp('/projects/p1/requirements/r1');
+  await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
+  await waitFor(() =>
+    expect(seen.some((item) => item.call === 'GET /api/v1/me/permissions')).toBe(true),
+  );
+  expect(screen.queryByRole('button', { name: '결재 요청' })).toBeNull();
+});
+
+test('결재할 일 — 목록 위 띠를 누르면 옆 패널, 줄을 누르면 그 요청으로 승인을 연다', async () => {
+  approvalRequests = [
+    {
+      id: 'apr-9',
+      project_id: 'p1',
+      target_id: 'r1',
+      target_kind: '요구',
+      target_no: 'REQ-0001',
+      target_title: '초대로만 가입한다',
+      target_version: 1,
+      requester_id: 'acc-2',
+      at: '2026-12-01T01:00:00Z',
+      status: '열림',
+    },
+  ];
+  stubPasskey(() => Promise.resolve(assertion));
+  renderApp('/projects/p1/requirements');
+
+  fireEvent.click(await screen.findByRole('button', { name: '결재할 일 1' }));
+  const panel = await screen.findByRole('complementary', { name: '결재할 일' });
+  const table = within(panel).getByRole('table', { name: '결재할 일 표' });
+  expect(await within(table).findByText('김결재')).toBeInTheDocument();
+  fireEvent.click(within(table).getByRole('button', { name: 'REQ-0001 초대로만 가입한다' }));
+
+  expect(await screen.findByText(/결재 요청에서 열었습니다 — 김결재/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '승인', exact: true }));
+  await screen.findByText(/승인했습니다/);
+  expect(bodyOf('POST /api/v1/approval-challenges')).toMatchObject({
+    target_kind: '요구',
+    target_id: 'r1',
+    target_version: 1,
+    approval_request_id: 'apr-9',
+  });
 });

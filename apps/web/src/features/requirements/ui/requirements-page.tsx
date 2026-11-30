@@ -28,9 +28,11 @@ import { readAreaValues, type AreaItem } from '../model/areas';
 
 import { AreaEditor } from './area-editor';
 import { RequirementEditor } from './requirement-editor';
+import { ApprovalTodoBand, ApprovalTodoPanel } from './approval-todo';
 
 const PANEL = 'new-requirement';
 const AREA_PANEL = 'new-area';
+const TODO_PANEL = 'approval-requests';
 
 function RequirementPeek({
   projectId,
@@ -348,6 +350,7 @@ export function RequirementsPage({
   const areas = useAreas(projectId);
   const editing = search.get('panel') === PANEL;
   const addingArea = search.get('panel') === AREA_PANEL;
+  const todoOpen = search.get('panel') === TODO_PANEL;
   const peekId = search.get('selected');
   const rows = requirements.data?.items;
   const setPanel = (open: boolean) => {
@@ -777,6 +780,11 @@ export function RequirementsPage({
           </div>
         </details>
       </div>
+      <ApprovalTodoBand
+        projectId={projectId}
+        open={todoOpen}
+        onToggle={() => update('panel', todoOpen ? '' : TODO_PANEL, false)}
+      />
       {requirements.data?.gaps ? (
         <div aria-label="빠진 것 수" className="mb-3 flex flex-wrap gap-2">
           {Object.entries(requirements.data.gaps).map(([name, count]) => (
@@ -884,7 +892,10 @@ export function RequirementsPage({
                   }
                 />
               </div>
-              {peekId && !editing && !addingArea ? (
+              {todoOpen ? (
+                <ApprovalTodoPanel projectId={projectId} onClose={() => setPanel(false)} />
+              ) : null}
+              {peekId && !editing && !addingArea && !todoOpen ? (
                 <RequirementPeek
                   key={peekId}
                   projectId={projectId}

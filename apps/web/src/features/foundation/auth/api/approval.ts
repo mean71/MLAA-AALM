@@ -9,7 +9,12 @@ import { assertionToJson, requestOptionsFromJson } from '../../../../shared/lib/
 /** 승인할 대상 — 종류 · ID · 내가 본 버전 */
 export type ApprovalTarget = Pick<
   PostApprovalChallengesData['body'],
-  'target_kind' | 'target_id' | 'target_version' | 'project_id' | 'request_digest'
+  | 'target_kind'
+  | 'target_id'
+  | 'target_version'
+  | 'project_id'
+  | 'request_digest'
+  | 'approval_request_id'
 >;
 
 /**

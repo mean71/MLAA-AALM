@@ -671,6 +671,30 @@ export const messages = {
   'req.approve.forbidden': '승인 권한이 없습니다 — 조직 관리자에게 승인자 역할을 요청하세요',
   'req.approve.stale': '그 사이 요구가 바뀌었습니다 — 새로 불러온 뒤 다시 승인해 주세요',
   'req.approve.done': '승인했습니다 — 버전 {version}이 승인본입니다',
+  'req.approve.fromRequest':
+    '결재 요청에서 열었습니다 — {who} · {when} · 버전 {version}의 승인을 요청했습니다',
+  'req.approve.requestStale':
+    '이 결재 요청은 지난 버전의 것입니다 — 지금 버전을 보고 승인하거나 다시 요청받으세요',
+
+  'apr.request': '결재 요청',
+  'apr.request.busy': '올리는 중',
+  'apr.request.done': '결재를 요청했습니다 — 승인 권한이 있는 사람의 결재할 일에 보입니다',
+  'apr.request.requested': '결재 요청됨 · {who} · {when}',
+  'apr.request.stale': '그 사이 새 버전이 생겼습니다 — 새로 불러온 뒤 다시 요청해 주세요',
+  'apr.request.forbidden': '결재를 요청할 권한이 없습니다',
+  'apr.request.failed': '결재를 요청하지 못했습니다. 다시 해 보세요',
+  'apr.todo': '결재할 일 {n}',
+  'apr.todo.title': '결재할 일',
+  'apr.todo.table': '결재할 일 표',
+  'apr.todo.help':
+    '내가 승인할 수 있는 열린 결재 요청입니다 — 줄을 누르면 그 요청으로 승인 화면이 열립니다. 승인되거나 새 버전이 생기면 빠집니다',
+  'apr.todo.empty': '결재할 일이 없습니다',
+  'apr.todo.col.target': '대상',
+  'apr.todo.col.kind': '종류',
+  'apr.todo.col.version': '버전',
+  'apr.todo.col.who': '올린 사람',
+  'apr.todo.col.at': '올린 때',
+  'apr.todo.noScreen': '이 종류는 여기서 승인 화면을 열 수 없습니다',
 
   'session.ended.title': '로그인이 끝났습니다',
   'session.ended.message': '다시 로그인하면 이 화면으로 돌아옵니다',

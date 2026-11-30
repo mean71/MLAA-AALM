@@ -31,6 +31,9 @@ import {
 import { saveRequirementVersion } from '../api/requirements';
 import { AssignmentField } from './assignment-field';
 import { RequirementEditor } from './requirement-editor';
+import { ApprovalRequestAction, requestedWhen } from './approval-request-action';
+import { useApprovalRequests } from '../api/approval-requests';
+import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
 
 import { Tabs } from '../../../shared/ui/base/tabs';
 
@@ -115,6 +118,11 @@ export function RequirementDetailPage({
   const lineKey = useRef<string | null>(null);
   const [approving, setApproving] = useState(false);
   const [approveNote, setApproveNote] = useState<{ ok: boolean; text: string } | null>(null);
+  // 결재할 일에서 연 승인 — 그 요청을 도전값에 함께 묶는다
+  const fromRequestId = search.get('approval_request');
+  const requests = useApprovalRequests(projectId, 1, 100, !!fromRequestId);
+  const fromRequest = requests.data?.items.find((item) => item.id === fromRequestId);
+  const people = useProjectPeople(projectId);
 
   if (record.isError && !record.data) {
     if (record.error instanceof HttpError && problemShape(record.error) === 'not-found') {
@@ -143,6 +151,11 @@ export function RequirementDetailPage({
   const version = data.version;
   const approved = isApprovedState(data.state);
   const latestVersion = latest.data?.version ?? version;
+  // 요청이 지금 보는 버전의 것일 때만 묶는다 — 지난 버전의 요청이면 바로 한 승인으로 다룬다
+  const boundRequest =
+    fromRequest && fromRequest.target_id === requirementId && fromRequest.target_version === version
+      ? fromRequest
+      : undefined;
   const reload = () => {
     void refresh();
   };
@@ -157,6 +170,7 @@ export function RequirementDetailPage({
         target_id: requirementId,
         target_version: version,
         project_id: projectId,
+        ...(boundRequest ? { approval_request_id: boundRequest.id } : {}),
       });
       setApproveNote({ ok: true, text: t('req.approve.done', { version }) });
       reload();
@@ -266,6 +280,13 @@ export function RequirementDetailPage({
             </>
           ) : (
             <>
+              <ApprovalRequestAction
+                projectId={projectId}
+                recordId={requirementId}
+                kind="요구"
+                version={version}
+                approved={approved}
+              />
               <Button onClick={() => setEditing(true)}>{t('req.detail.edit')}</Button>
               <Button
                 variant="primary"
@@ -279,6 +300,17 @@ export function RequirementDetailPage({
           )
         }
       />
+      {fromRequest && !viewing ? (
+        <p role="status" className="mb-2 text-md text-text-muted" data-field-id="from-request">
+          {boundRequest
+            ? t('req.approve.fromRequest', {
+                who: personLabel(people, fromRequest.requester_id),
+                when: requestedWhen(fromRequest.at),
+                version: fromRequest.target_version,
+              })
+            : t('req.approve.requestStale')}
+        </p>
+      ) : null}
       {approveNote ? (
         <p
           role={approveNote.ok ? 'status' : 'alert'}

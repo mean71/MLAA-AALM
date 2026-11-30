@@ -9,6 +9,7 @@ import { Button } from '../../../shared/ui/base/button';
 import { TextField } from '../../../shared/ui/base/field';
 import { AREA_STATUSES, readAreaValues, type AreaDraft, type AreaItem } from '../model/areas';
 import { createArea, saveArea } from '../api/areas';
+import { ApprovalRequestAction } from './approval-request-action';
 
 export function AreaEditor({
   projectId,
@@ -201,6 +202,15 @@ export function AreaEditor({
               ? '지금 버전은 승인되었습니다 — 승인은 사람 승인으로만 정해집니다'
               : '승인은 사람 승인으로만 정해집니다'}
           </span>
+          {editing ? (
+            <ApprovalRequestAction
+              projectId={projectId}
+              recordId={editing.id}
+              kind="요구사항 문서"
+              version={editing.version}
+              approved={editing.display_status === '승인'}
+            />
+          ) : null}
           {errors.status?.message ? (
             <span role="alert" className="text-md text-tone-danger-fg">
               {errors.status.message}

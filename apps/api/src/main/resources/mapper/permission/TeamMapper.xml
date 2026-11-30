@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.permission.mapper.TeamMapper">
+
+  <resultMap id="team" type="dev.mlaa.foundation.permission.domain.TeamRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="name" javaType="string"/>
+      <arg column="parent_id" javaType="java.util.UUID"/>
+      <arg column="archived_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="membership" type="dev.mlaa.foundation.permission.domain.TeamMembershipRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="team_id" javaType="java.util.UUID"/>
+      <arg column="team_name" javaType="string"/>
+      <arg column="mem_id" javaType="java.util.UUID"/>
+      <arg column="mem_name" javaType="string"/>
+      <arg column="joined_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="left_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="teamWhere">
+    <where>
+      <if test="teamId != null">t.id = #{teamId}</if>
+      <if test="!includeArchived">and t.archived_at is null</if>
+      <if test="conditions.search != null">
+        and position(lower(#{conditions.search}) in lower(t.name)) > 0
+      </if>
+    </where>
+  </sql>
+
+  <select id="countTeams" resultType="int">
+    select count(*)::int from mlaa.team t <include refid="teamWhere"/>
+  </select>
+
+  <select id="teams" resultMap="team">
+    select t.id, t.name, t.parent_id, t.archived_at
+    from mlaa.team t
+    <include refid="teamWhere"/>
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'archived_at'">t.archived_at</when>
+        <otherwise>t.name</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    <if test="conditions.orders.isEmpty()">t.name,</if>
+    t.id
+    limit #{conditions.size} offset #{conditions.offset}
+  </select>
+
+  <select id="memberships" resultMap="membership">
+    select tm.id, tm.team_id, t.name as team_name, tm.mem_id, m.name as mem_name, tm.joined_at, tm.left_at
+    from mlaa.team_membership tm
+    join mlaa.team t on t.org_id = tm.org_id and t.id = tm.team_id
+    join mlaa.member m on m.org_id = tm.org_id and m.id = tm.mem_id
+    where tm.team_id in
+    <foreach collection="teamIds" item="teamId" open="(" separator="," close=")">#{teamId}</foreach>
+    <if test="!includeLeft">and tm.left_at is null</if>
+    order by tm.left_at is null desc, tm.joined_at, tm.id
+  </select>
+
+  <select id="teamForUpdate" resultMap="team">
+    select t.id, t.name, t.parent_id, t.archived_at from mlaa.team t where t.id = #{teamId} for no key update
+  </select>
+
+  <select id="nameTaken" resultType="boolean">
+    select exists (select 1 from mlaa.team t where t.name = #{name} and t.archived_at is null
+      <if test="exceptId != null">and t.id &lt;&gt; #{exceptId}</if>)
+  </select>
+
+  <select id="selfAndAncestors" resultType="java.util.UUID">
+    with recursive up(id, parent_id, depth) as (
+      select t.id, t.parent_id, 0 from mlaa.team t where t.id = #{teamId}
+      union all
+      select t.id, t.parent_id, up.depth + 1 from mlaa.team t join up on t.id = up.parent_id
+      where up.depth &lt; 1000
+    )
+    select id from up
+  </select>
+
+  <insert id="insertTeam">
+    insert into mlaa.team (id, org_id, name, ver, parent_id)
+    values (#{id}, #{organizationId}, #{name}, 1, #{parentId,jdbcType=OTHER})
+  </insert>
+
+  <update id="updateTeam">
+    update mlaa.team set name = #{name}, parent_id = #{parentId,jdbcType=OTHER}, ver = ver + 1 where id = #{id}
+  </update>
+
+  <select id="memberActive" resultType="boolean">
+    select exists (select 1 from mlaa.member where id = #{memberId} and left_at is null)
+  </select>
+
+  <select id="openMembership" resultType="boolean">
+    select exists (select 1 from mlaa.team_membership
+                    where team_id = #{teamId} and mem_id = #{memberId} and left_at is null)
+  </select>
+
+  <insert id="insertMembership">
+    insert into mlaa.team_membership (id, org_id, team_id, mem_id, joined_at)
+    values (#{id}, #{organizationId}, #{teamId}, #{memberId}, clock_timestamp())
+  </insert>
+
+  <select id="membershipLeftForUpdate" resultType="java.lang.Boolean">
+    select left_at is not null from mlaa.team_membership where id = #{membershipId} for no key update
+  </select>
+
+  <update id="leave">
+    update mlaa.team_membership set left_at = clock_timestamp() where id = #{membershipId} and left_at is null
+  </update>
+
+</mapper>

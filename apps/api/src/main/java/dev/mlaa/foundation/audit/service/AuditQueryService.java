@@ -6,9 +6,11 @@ import dev.mlaa.foundation.audit.mapper.AuditLogMapper;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -22,7 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuditQueryService {
 
-  private static final int MAX_PAGE_SIZE = 100;
+  private static final Set<String> AUDIT_SORT =
+      Set.of("at", "action_id", "target_kind", "origin", "decision");
 
   private final AuditLogMapper mapper;
   private final AuthorizationPort permissions;
@@ -39,6 +42,10 @@ public class AuditQueryService {
       CurrentAccount current,
       @Nullable String targetKind,
       @Nullable UUID targetId,
+      @Nullable String search,
+      @Nullable List<String> filter,
+      @Nullable String sort,
+      @Nullable String group,
       int page,
       int size) {
     scope.organization(current.organizationId());
@@ -53,10 +60,10 @@ public class AuditQueryService {
         mapper.projects().stream()
             .filter(id -> permissions.allowed(current, "P-VIEW-CONTENT", id))
             .toList();
-    int limit = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
-    int number = Math.max(1, page);
+    ListConditions conditions =
+        ListConditions.of(search, filter, sort, group, page, size, AUDIT_SORT);
     List<Item> items =
-        mapper.list(targetKind, targetId, projects, limit, (long) (number - 1) * limit).stream()
+        mapper.list(targetKind, targetId, projects, conditions).stream()
             .map(row ->
                 new Item(
                     row.accountId(),
@@ -71,6 +78,10 @@ public class AuditQueryService {
                     row.at(),
                     row.decision()))
             .toList();
-    return new Page(items, mapper.count(targetKind, targetId, projects), number, limit);
+    return new Page(
+        items,
+        mapper.count(targetKind, targetId, projects, conditions),
+        conditions.page(),
+        conditions.size());
   }
 }

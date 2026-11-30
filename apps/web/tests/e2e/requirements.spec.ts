@@ -95,19 +95,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
     member.getByRole('heading', { name: /^REQ-\d+ 초대받은 사람만 가입한다$/ }),
   ).toBeVisible();
   await expect(member.getByText('버전 3', { exact: true })).toBeVisible();
-  await member.getByRole('tab', { name: '이력', exact: true }).click();
-  const versions = member.getByRole('table', { name: '버전 이력' });
-  await expect(versions.getByRole('row')).toHaveCount(4);
-  await shot(member, '진짜-23-요구-상세-버전-3');
-
-  // 승인 — 패스키로 다시 확인
-  await member.getByRole('button', { name: '승인', exact: true }).click();
-  await expect(member.getByText(/버전 3이 승인본입니다/)).toBeVisible();
-  await expect(versions.getByText('승인본')).toBeVisible();
-  await expect(member.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
-  await shot(member, '진짜-24-요구-승인-뒤');
-
-  // 기록 감사는 이 요구만 조회한다
+  // 기록 감사는 이 요구만 조회한다 — 이력 탭의 「모두」가 처음 열릴 때 함께 읽는다
   const recordId = new URL(member.url()).pathname.split('/').at(-1)!;
   const auditResponse = member.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -117,7 +105,20 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
       url.searchParams.get('target_kind') === '요구'
     );
   });
-  await member.getByRole('button', { name: '감사', exact: true }).click();
+  await member.getByRole('tab', { name: '이력', exact: true }).click();
+  await member.getByRole('tab', { name: /^버전/ }).click();
+  const versions = member.getByRole('table', { name: '버전 이력' });
+  await expect(versions.getByRole('row')).toHaveCount(4);
+  await shot(member, '진짜-23-요구-상세-버전-3');
+
+  // 승인 — 패스키로 다시 확인
+  await member.getByRole('button', { name: '승인', exact: true }).click();
+  await expect(member.getByText(/버전 3이 승인본입니다/)).toBeVisible();
+  await expect(versions.getByRole('cell', { name: '승인본' })).toBeVisible();
+  await expect(member.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
+  await shot(member, '진짜-24-요구-승인-뒤');
+
+  await member.getByRole('tab', { name: '감사', exact: true }).click();
   expect((await auditResponse).status()).toBe(200);
   await expect(member.getByRole('table', { name: '감사 기록 표' })).toBeVisible();
   await shot(member, '요구-감사');

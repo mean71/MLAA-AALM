@@ -15,12 +15,20 @@ public interface AuditLogMapper {
 
   void signupLimitReached(@Param("id") UUID id);
 
+  /** 감사 한 줄. 판정 원천 판이 없으면 쓰는 때의 조직 권한 판을 넣는다. */
   void insert(
       @Param("id") UUID id,
       @Param("organizationId") UUID organizationId,
       @Param("accountId") @Nullable UUID accountId,
+      @Param("connectionId") @Nullable UUID connectionId,
+      @Param("origin") String origin,
       @Param("actionId") String actionId,
+      @Param("targetKind") @Nullable String targetKind,
       @Param("targetId") @Nullable UUID targetId,
+      @Param("fromVersion") @Nullable Integer fromVersion,
+      @Param("toVersion") @Nullable Integer toVersion,
+      @Param("basis") @Nullable String basis,
+      @Param("sourceVersion") @Nullable Integer sourceVersion,
       @Param("decision") String decision,
       @Param("reason") @Nullable String reason);
 

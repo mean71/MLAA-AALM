@@ -3,12 +3,16 @@ package dev.mlaa.global;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import dev.mlaa.foundation.audit.api.AuditActor;
+import dev.mlaa.foundation.audit.api.AuditEntry;
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.records.api.WriteCommand;
 import dev.mlaa.foundation.records.api.WriteStep;
@@ -31,7 +35,7 @@ import org.springframework.transaction.TransactionStatus;
 /** 쓰기 순서·앞 단계 실패 시 중단·기존 트랜잭션 참여를 검증한다. */
 class WriteTemplateRulesTests {
   private final UUID id = UUID.fromString("00000000-0000-7000-8000-000000000001");
-  private final CurrentAccount current = new CurrentAccount(id, id, id, id, id, "작업");
+  private final CurrentAccount current = CurrentAccount.humanSession(id, id, id, id, id, "작업");
   private final WriteCommand command =
       new WriteCommand(current, id, "P-REQ-WRITE", id, "request-key");
   private final AuthorizationPort permissions = mock(AuthorizationPort.class);
@@ -48,17 +52,17 @@ class WriteTemplateRulesTests {
     doAnswer(
             invocation -> {
               stage("permission", failAt);
-              return null;
+              return new AuthorizationPort.Judgement(true, null, 1);
             })
         .when(permissions)
-        .require(current, command.actionId(), id, id);
+        .judge(current, command.actionId(), id);
     doAnswer(
             invocation -> {
               stage("audit", failAt);
               return null;
             })
         .when(audit)
-        .allowed(id, id, command.actionId(), id);
+        .allowed(any(AuditActor.class), any(AuditEntry.class));
     return new WriteTemplateService(permissions, audit, scope, ledger, manager);
   }
 
@@ -102,8 +106,15 @@ class WriteTemplateRulesTests {
     order.verify(manager).getTransaction(any());
     order.verify(scope).organization(id);
     order.verify(ledger).begin(command);
-    order.verify(permissions).require(current, command.actionId(), id, id);
-    order.verify(audit).allowed(id, id, command.actionId(), id);
+    order.verify(permissions).judge(current, command.actionId(), id);
+    order
+        .verify(audit)
+        .allowed(
+            eq(AuditActor.of(current)),
+            argThat(entry ->
+                entry.actionId().equals(command.actionId())
+                    && id.equals(entry.targetId())
+                    && entry.sourceVersion() == 1));
     order.verify(ledger).complete(command, id);
     order.verify(manager).commit(status);
     var definition = ArgumentCaptor.forClass(TransactionDefinition.class);

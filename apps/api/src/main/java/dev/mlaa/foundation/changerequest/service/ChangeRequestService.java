@@ -3,7 +3,6 @@ package dev.mlaa.foundation.changerequest.service;
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.changerequest.domain.ChangeLine;
 import dev.mlaa.foundation.changerequest.domain.ChangeRequestRow;
-import dev.mlaa.foundation.changerequest.domain.UsableApproval;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Change;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Changed;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Create;
@@ -20,8 +19,7 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
-import java.time.Clock;
-import java.time.Duration;
+import dev.mlaa.global.port.ConfirmationPort;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -49,15 +47,12 @@ public class ChangeRequestService {
   private static final String REJECT = "P-BASELINE-REJECT";
   private static final String TITLE = "title";
 
-  /** 승인을 받은 뒤 이 시간 안에 반영해야 한다(정책 값 — 가설) */
-  private static final Duration APPROVAL_USABLE = Duration.ofMinutes(10);
-
   private final ChangeRequestMapper mapper;
   private final RecordAccess records;
   private final AuthorizationPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
-  private final Clock clock;
+  private final ConfirmationPort confirmations;
   private final JsonMapper json = JsonMapper.builder().build();
 
   ChangeRequestService(
@@ -66,13 +61,13 @@ public class ChangeRequestService {
       AuthorizationPort permissions,
       AuditLog audit,
       DbScope scope,
-      Clock clock) {
+      ConfirmationPort confirmations) {
     this.mapper = mapper;
     this.records = records;
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
-    this.clock = clock;
+    this.confirmations = confirmations;
   }
 
   @Transactional
@@ -122,7 +117,7 @@ public class ChangeRequestService {
             json.writeValueAsString(change.newValue()));
       }
     }
-    audit.allowed(current.organizationId(), current.accountId(), PROPOSE, id);
+    audit.allowed(current, PROPOSE, id);
     return new Changed(id, 1);
   }
 
@@ -141,17 +136,11 @@ public class ChangeRequestService {
     if (!row.status().equals("열림")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
-    // 받은 승인이 이 변경 요청에 대한, 지금 계정의, 아직 쓰지 않은 승인인가
-    UsableApproval approval = mapper.approval(approvalId);
-    OffsetDateTime now = OffsetDateTime.now(clock);
-    if (approval == null
-        || !approval.targetKind().equals("변경 요청")
-        || !approval.targetId().equals(id)
-        || !approval.accountId().equals(current.accountId())
-        || approval.used()
-        || approval.at().plus(APPROVAL_USABLE).isBefore(now)) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 변경 요청의 승인을 다시 받아 주세요");
-    }
+    // 받은 승인이 이 변경 요청에 대한, 지금 사람 세션 계정의, 아직 쓰지 않은 승인인가 — 공통 경계에서 효과 없이 먼저 본다.
+    // 변경 요청은 올린 뒤 내용이 바뀌지 않으므로 지문 없이 요청 ID에 묶인다.
+    ConfirmationPort.Binding binding =
+        new ConfirmationPort.Binding(APPLY, "변경 요청", id, 1, row.projectId(), null);
+    confirmations.verify(current, approvalId, binding);
     Map<UUID, List<ChangeLine>> byTarget = new LinkedHashMap<>();
     for (ChangeLine line : mapper.lines(id)) {
       byTarget.computeIfAbsent(line.targetId(), key -> new ArrayList<>()).add(line);
@@ -196,8 +185,8 @@ public class ChangeRequestService {
           current, entry.getKey(), seenVersion, applied.title(), applied.values(), id);
     }
     mapper.markApplied(id, approvalId, hasApproved ? "승인본 변경" : "제안 반영");
-    mapper.insertApprovalUse(approvalId, current.organizationId(), requestKey, id);
-    audit.allowed(current.organizationId(), current.accountId(), APPLY, id);
+    confirmations.consume(current, approvalId, binding, requestKey);
+    audit.allowed(current, APPLY, id);
     return new Changed(id, 1);
   }
 
@@ -215,7 +204,7 @@ public class ChangeRequestService {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
     mapper.markRejected(id, reason == null || reason.isBlank() ? null : reason.strip());
-    audit.allowed(current.organizationId(), current.accountId(), REJECT, id);
+    audit.allowed(current, REJECT, id);
     return new Changed(id, 1);
   }
 

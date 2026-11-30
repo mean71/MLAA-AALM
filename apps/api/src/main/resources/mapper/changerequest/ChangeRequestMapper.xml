@@ -27,16 +27,6 @@
     </constructor>
   </resultMap>
 
-  <resultMap id="approval" type="dev.mlaa.foundation.changerequest.domain.UsableApproval">
-    <constructor>
-      <arg column="target_kind" javaType="string"/>
-      <arg column="target_id" javaType="java.util.UUID"/>
-      <arg column="acc_id" javaType="java.util.UUID"/>
-      <arg column="at" javaType="java.time.OffsetDateTime"/>
-      <arg column="used" javaType="_boolean"/>
-    </constructor>
-  </resultMap>
-
   <insert id="insert">
     insert into mlaa.change_request (id, org_id, acc_id, origin, reason, at, project_id)
     values (#{id}, #{organizationId}, #{accountId}, '웹', #{reason,jdbcType=VARCHAR}, clock_timestamp(), #{projectId})
@@ -82,24 +72,10 @@
     order by t.target_id, f.field
   </select>
 
-  <select id="approval" resultMap="approval">
-    select ch.target_kind, ch.target_id, l.acc_id, a.at,
-           exists (select 1 from mlaa.approval_use u where u.apr_id = a.id) as used
-    from mlaa.approval a
-    join mlaa.approval_challenge ch on ch.org_id = a.org_id and ch.id = a.challenge
-    join mlaa.account_link l on l.org_id = a.org_id and l.id = a.link_id
-    where a.id = #{approvalId}
-  </select>
-
   <update id="markApplied">
     update mlaa.change_request set approval_id = #{approvalId}, apply_kind = #{applyKind}, end_kind = '사람 심사'
     where id = #{id} and approval_id is null and rejected_at is null
   </update>
-
-  <insert id="insertApprovalUse">
-    insert into mlaa.approval_use (apr_id, org_id, action_id, rq, target, at)
-    values (#{approvalId}, #{organizationId}, 'P-BASELINE-CHANGE', #{requestKey}, #{targetId}, clock_timestamp())
-  </insert>
 
   <update id="markRejected">
     update mlaa.change_request

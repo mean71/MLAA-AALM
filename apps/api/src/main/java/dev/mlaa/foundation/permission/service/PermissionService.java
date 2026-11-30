@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.permission.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.permission.mapper.PermissionMapper;
 import dev.mlaa.foundation.permission.mapper.RoleGrantMapper;
 import dev.mlaa.global.common.CurrentAccount;
@@ -43,9 +44,16 @@ class PermissionService implements AuthorizationPort {
   public void require(
       CurrentAccount current, String actionId, @Nullable UUID projectId, @Nullable UUID targetId) {
     if (!mapper.allowed(current.accountId(), actionId, projectId)) {
-      audit.denied(current.organizationId(), current.accountId(), actionId, targetId, "행위_권한_없음");
+      audit.denied(current, actionId, targetId, DenyReason.ACTION_NOT_PERMITTED);
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED).audited();
     }
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public Judgement judge(CurrentAccount current, String actionId, @Nullable UUID projectId) {
+    GrantBasis grant = mapper.grant(current.accountId(), actionId, projectId);
+    return new Judgement(grant != null, grant, mapper.authVersion(current.organizationId()));
   }
 
   @Override
@@ -63,7 +71,7 @@ class PermissionService implements AuthorizationPort {
       UUID projectId,
       String attemptedAction) {
     if (!mapper.allowed(accountId, actionId, projectId)) {
-      audit.denied(current.organizationId(), current.accountId(), attemptedAction, "행위_권한_없음");
+      audit.denied(current, attemptedAction, null, DenyReason.ACTION_NOT_PERMITTED);
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "제안자의 지금 쓰기 권한을 확인해 주세요").audited();
     }
   }

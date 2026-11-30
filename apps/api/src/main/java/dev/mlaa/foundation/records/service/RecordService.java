@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.records.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.api.WriteCommand;
 import dev.mlaa.foundation.records.api.WriteStep;
@@ -105,7 +106,7 @@ public class RecordService implements RecordAccess {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
     }
     return writes.execute(
-        // 새 기록은 아직 커밋되지 않았으므로 거부 감사의 대상으로 넘기지 않는다.
+        // 새 기록은 아직 커밋되지 않았으므로 대상으로 넘기지 않는다(거부 감사는 프로젝트를 대상으로 남긴다).
         new WriteCommand(current, projectId, rule.action(), null, requestKey),
         new WriteStep<Saved>() {
           private String checkedTitle;
@@ -146,6 +147,11 @@ public class RecordService implements RecordAccess {
           @Override
           public UUID targetId(Saved result) {
             return result.id();
+          }
+
+          @Override
+          public Integer newVersion(Saved result) {
+            return result.version();
           }
         });
   }
@@ -212,6 +218,16 @@ public class RecordService implements RecordAccess {
           @Override
           public UUID targetId(Saved result) {
             return result.id();
+          }
+
+          @Override
+          public Integer baseVersion() {
+            return latest.latestVersion();
+          }
+
+          @Override
+          public Integer newVersion(Saved result) {
+            return result.version();
           }
         });
   }
@@ -559,8 +575,7 @@ public class RecordService implements RecordAccess {
   private RecordRow visible(CurrentAccount current, UUID recordId, @Nullable Integer version) {
     RecordRow row = mapper.record(recordId, version);
     if (row == null || !permissions.allowed(current, "P-VIEW-CONTENT", row.projectId())) {
-      audit.denied(
-          current.organizationId(), current.accountId(), "P-VIEW-CONTENT", recordId, "볼_권한_없음");
+      audit.denied(current, "P-VIEW-CONTENT", recordId, DenyReason.NOT_VISIBLE);
       throw new MlaaException(ErrorCode.NOT_VISIBLE).audited();
     }
     return row;
@@ -570,8 +585,7 @@ public class RecordService implements RecordAccess {
   private void requireVisible(CurrentAccount current, UUID projectId) {
     if (!mapper.projectExists(projectId)
         || !permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
-      audit.denied(
-          current.organizationId(), current.accountId(), "P-VIEW-CONTENT", projectId, "볼_권한_없음");
+      audit.denied(current, "P-VIEW-CONTENT", projectId, DenyReason.NOT_VISIBLE);
       throw new MlaaException(ErrorCode.NOT_VISIBLE).audited();
     }
   }

@@ -7,6 +7,8 @@ import dev.mlaa.foundation.account.dto.SignupRequest;
 import dev.mlaa.foundation.account.dto.SignupResponse;
 import dev.mlaa.foundation.account.mapper.SignupEmailCodeMapper;
 import dev.mlaa.foundation.account.mapper.SignupMapper;
+import dev.mlaa.foundation.audit.api.AuditActor;
+import dev.mlaa.foundation.audit.api.AuditEntry;
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.group.api.GroupApi;
 import dev.mlaa.global.common.CodeHasher;
@@ -137,7 +139,8 @@ public class SignupService {
     String recoveryCode = recoveryCode();
     mapper.insertRecoveryCode(
         Ids.next(), organizationId, linkId, hasher.keyed("recovery-code", recoveryCode));
-    audit.allowed(organizationId, accountId, ACTION, organizationId);
+    audit.allowed(
+        AuditActor.beforeSession(organizationId, accountId), AuditEntry.of(ACTION, organizationId));
     return new SignupResponse(
         organizationId, accountId, memberId, registrationCode, registrationExpires, recoveryCode);
   }

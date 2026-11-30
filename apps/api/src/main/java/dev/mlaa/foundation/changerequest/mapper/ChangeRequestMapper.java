@@ -2,7 +2,6 @@ package dev.mlaa.foundation.changerequest.mapper;
 
 import dev.mlaa.foundation.changerequest.domain.ChangeLine;
 import dev.mlaa.foundation.changerequest.domain.ChangeRequestRow;
-import dev.mlaa.foundation.changerequest.domain.UsableApproval;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -43,18 +42,10 @@ public interface ChangeRequestMapper {
   /** 그 변경 요청의 바뀌는 칸 전부(대상 · 칸 차례) */
   List<ChangeLine> lines(@Param("id") UUID id);
 
-  @Nullable UsableApproval approval(@Param("approvalId") UUID approvalId);
-
   void markApplied(
       @Param("id") UUID id,
       @Param("approvalId") UUID approvalId,
       @Param("applyKind") String applyKind);
-
-  void insertApprovalUse(
-      @Param("approvalId") UUID approvalId,
-      @Param("organizationId") UUID organizationId,
-      @Param("requestKey") String requestKey,
-      @Param("targetId") UUID targetId);
 
   void markRejected(@Param("id") UUID id, @Param("reason") @Nullable String reason);
 }

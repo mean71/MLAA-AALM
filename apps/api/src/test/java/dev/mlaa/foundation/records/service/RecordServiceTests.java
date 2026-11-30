@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -11,7 +14,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import dev.mlaa.foundation.audit.api.AuditActor;
+import dev.mlaa.foundation.audit.api.AuditEntry;
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.audit.api.ConfirmedActor;
+import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.records.api.WriteCommand;
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
@@ -41,7 +48,7 @@ import org.springframework.transaction.TransactionStatus;
 /** 실제 단건 쓰기가 공통 틀에 연결되고 기존 충돌 응답·저장 결과를 유지하는지 검사한다. */
 class RecordServiceTests {
   private final UUID id = UUID.fromString("00000000-0000-7000-8000-000000000001");
-  private final CurrentAccount current = new CurrentAccount(id, id, id, id, id, "작업");
+  private final CurrentAccount current = CurrentAccount.humanSession(id, id, id, id, id, "작업");
   private final RecordMapper mapper = mock(RecordMapper.class);
   private final KindRegistry kinds = mock(KindRegistry.class);
   private final FieldReferences references = mock(FieldReferences.class);
@@ -68,6 +75,9 @@ class RecordServiceTests {
     when(kinds.find("요구")).thenReturn(new KindDefinition("요구", "1", List.of(), null));
     when(mapper.kindRule(id, "요구")).thenReturn(new KindRule("REQ-", 3, "P-REQ-WRITE", true));
     when(permissions.allowed(current, "P-VIEW-CONTENT", id)).thenReturn(true);
+    when(permissions.judge(current, "P-REQ-WRITE", id))
+        .thenReturn(
+            new AuthorizationPort.Judgement(true, new AuthorizationPort.GrantBasis(id, 4), 7));
     when(mapper.record(id, null))
         .thenReturn(
             new RecordRow(
@@ -96,7 +106,16 @@ class RecordServiceTests {
             MlaaException.class,
             e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.VERSION_CONFLICT));
     verifyNoInteractions(references);
-    verify(audit, never()).allowed(any(), any(), any(), any());
+    verify(audit, never()).allowed(any(AuditActor.class), any(AuditEntry.class));
+    // 버전 충돌은 판정 「버전 불일치」로, 잠근 뒤 확인한 기준 판과 함께 한 번 남긴다
+    verify(audit)
+        .denied(
+            any(ConfirmedActor.class),
+            argThat(entry ->
+                id.equals(entry.targetId())
+                    && Integer.valueOf(2).equals(entry.fromVersion())
+                    && entry.toVersion() == null),
+            eq(DenyReason.VERSION_MISMATCH));
     verify(manager).rollback(status);
     verify(mapper, never())
         .insertVersion(any(), anyInt(), any(), any(), any(), any(), any(), any());
@@ -109,8 +128,12 @@ class RecordServiceTests {
             MlaaException.class,
             e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.SCHEMA_VIOLATION));
     verifyNoInteractions(references);
-    verify(audit).denied(id, id, "P-REQ-WRITE", id, null);
-    verify(audit, never()).allowed(any(), any(), any(), any());
+    verify(audit)
+        .denied(
+            any(ConfirmedActor.class),
+            argThat(entry -> entry.actionId().equals("P-REQ-WRITE") && id.equals(entry.targetId())),
+            isNull());
+    verify(audit, never()).allowed(any(AuditActor.class), any(AuditEntry.class));
     verifyNoMoreInteractions(audit);
     verify(mapper, never())
         .insertVersion(any(), anyInt(), any(), any(), any(), any(), any(), any());
@@ -123,8 +146,13 @@ class RecordServiceTests {
     var request = new RecordCreate(dev.mlaa.global.common.Ids.next(), "요구", " ", Map.of());
     assertThatThrownBy(() -> records.create(current, id, request, "key"))
         .isInstanceOf(MlaaException.class);
-    verify(audit).denied(id, id, "P-REQ-WRITE", null, null);
-    verify(audit, never()).allowed(any(), any(), any(), any());
+    // 요청이 준 새 ID 대신 시도한 프로젝트(여기서는 같은 시험 ID)를 대상으로 둔다
+    verify(audit)
+        .denied(
+            any(ConfirmedActor.class),
+            argThat(entry -> entry.actionId().equals("P-REQ-WRITE") && id.equals(entry.targetId())),
+            isNull());
+    verify(audit, never()).allowed(any(AuditActor.class), any(AuditEntry.class));
     verifyNoMoreInteractions(audit);
     verify(manager).rollback(status);
   }
@@ -137,7 +165,15 @@ class RecordServiceTests {
     assertThat(saved.lineKeys()).isEmpty();
     verify(mapper).insertVersion(id, 3, id, "새 제목", "1", id, "{}", null);
     verify(references).sync(id, id, 3, List.of());
-    verify(audit).allowed(id, id, "P-REQ-WRITE", id);
+    verify(audit)
+        .allowed(
+            eq(AuditActor.of(current)),
+            argThat(entry ->
+                id.equals(entry.targetId())
+                    && Integer.valueOf(2).equals(entry.fromVersion())
+                    && Integer.valueOf(3).equals(entry.toVersion())
+                    && ("할당=" + id + ";역할판=4").equals(entry.basis())
+                    && Integer.valueOf(7).equals(entry.sourceVersion())));
     var command = ArgumentCaptor.forClass(WriteCommand.class);
     verify(ledger).begin(command.capture());
     assertThat(command.getValue().requestKey()).isEqualTo("key");
@@ -155,7 +191,13 @@ class RecordServiceTests {
     assertThat(saved.lineKeys()).isEmpty();
     verify(mapper).insertRecord(saved.id(), id, "요구", id, "REQ-001");
     verify(mapper).insertVersion(saved.id(), 1, id, "새 요구", "1", id, "{}", null);
-    verify(audit).allowed(id, id, "P-REQ-WRITE", saved.id());
+    verify(audit)
+        .allowed(
+            eq(AuditActor.of(current)),
+            argThat(entry ->
+                saved.id().equals(entry.targetId())
+                    && entry.fromVersion() == null
+                    && Integer.valueOf(1).equals(entry.toVersion())));
     verify(manager).commit(status);
   }
 }

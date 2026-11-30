@@ -165,6 +165,35 @@ class RecordEngineIntegrationTests {
   }
 
   @Test
+  void 쓰기_감사는_인증에서_정한_주체와_앞뒤_판과_판정_근거를_남기고_요청_값으로_바꾸지_못한다() throws Exception {
+    String id = created().path("id").asString();
+    // 주체 종류 · 출처 · 연결을 머리글과 쿼리로 바꾸려 해도 서버가 인증에서 정한 값만 쓴다
+    mvc.perform(
+            flows
+                .put("/api/v1/records/" + id, update(1, "고친 제목", ""), admin)
+                .header("X-Principal-Kind", "PROJECT_CONNECTION")
+                .header("X-Origin", "MCP")
+                .param("principal_kind", "PROJECT_CONNECTION")
+                .param("conn_id", "00000000-0000-7000-8000-000000000009"))
+        .andExpect(status().isOk());
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log a where a.target_id = '"
+                    + id
+                    + "' and a.decision = '허용' and a.from_ver = 1 and a.to_ver = 2"
+                    + " and a.origin = '웹' and a.conn_id is null and a.acc_id is not null"
+                    + " and a.basis like '주체=사람 세션;할당=%;역할판=%'"
+                    + " and a.src_ver = (select o.auth_ver from mlaa.organization o where o.id = a.org_id)"))
+        .isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where target_id = '"
+                    + id
+                    + "' and decision = '허용' and from_ver is null and to_ver = 1"))
+        .isEqualTo(1);
+  }
+
+  @Test
   void 버전_충돌과_보기_거부는_대상을_남기고_업무_변경은_하지_않는다() throws Exception {
     String id = created().path("id").asString();
     mvc.perform(flows.put("/api/v1/records/" + id, update(2, "낡은 본 판", ""), admin))
@@ -179,7 +208,10 @@ class RecordEngineIntegrationTests {
             count(
                 "select count(*) from mlaa.audit_log where target_id = '"
                     + id
-                    + "' and decision = '거부' and reason = '버전 불일치'"))
+                    + "' and decision = '버전 불일치' and reason = '버전 불일치'"
+                    // 확인된 지금 판을 남기고 새 판은 없다
+                    + " and from_ver = 1 and to_ver is null and origin = '웹'"
+                    + " and basis like '주체=사람 세션;할당=%;역할판=%'"))
         .isEqualTo(1);
     assertThat(
             count(

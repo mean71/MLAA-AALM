@@ -312,6 +312,25 @@ class ChangeRequestIntegrationTests {
   @Test
   void 승인된_요구는_변경_요청을_승인받아_반영할_때에만_새_버전이_된다() throws Exception {
     approval(admin, adminDevice, "요구", record, 1);
+    // 이 요구의 첫 판을 가리키는 다른 요구 — 반영으로 승인본이 된 새 판이 재확인 대상을 연다
+    String referrer =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            requirement("가리키는 요구"),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    mvc.perform(
+            flows.write(
+                "/api/v1/trace-links",
+                "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":1,\"kind\":\"관련\"}"
+                    .formatted(referrer, record),
+                admin))
+        .andExpect(status().isCreated());
     Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
     grantProjectRole(member, Seeds.PROJECT_MEMBER_ROLE);
 
@@ -370,6 +389,14 @@ class ChangeRequestIntegrationTests {
         .isEqualTo(1);
     assertThat(
             count("select count(*) from mlaa.approval_use where action_id = 'P-BASELINE-CHANGE'"))
+        .isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.recheck_target where cause_rec_id = '"
+                    + record
+                    + "' and cause_ver = 2 and target_id = '"
+                    + referrer
+                    + "'"))
         .isEqualTo(1);
 
     // 승인 하나는 한 번의 반영에만 쓰인다 — 닫힌 요청에도, 다른 요청에도 다시 쓰지 못한다

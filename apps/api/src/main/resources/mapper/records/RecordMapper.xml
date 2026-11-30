@@ -188,16 +188,22 @@
     </constructor>
   </resultMap>
 
+  <!-- 판 승인됨(버전 v) — 승인본 계산 뷰 v_record_approved의 조건 그대로: 직접 승인 · 승인된 승인본 변경 반영 ·
+       승인된 테이블 구성(머리 · 참조 아닌 구성원) -->
+  <sql id="versionApproved">
+    (v.approval_id is not null
+      or exists (select 1 from mlaa.change_request c
+                 where c.id = v.proposal_id and c.approval_id is not null
+                   and c.apply_kind = '승인본 변경')
+      or exists (select 1 from mlaa.approval a join mlaa.table_composition c on c.id = a.tcmp_id
+                 where c.table_id = v.rec_id and c.table_ver = v.ver)
+      or exists (select 1 from mlaa.approval a join mlaa.table_composition_member m on m.cmp_id = a.tcmp_id
+                 where m.rec_id = v.rec_id and m.ver = v.ver and not m.ref))
+  </sql>
+
   <select id="versions" resultMap="version">
     select v.ver, v.acc_id, v.at, v.origin, v.proposal_id, v.import_run_id,
-           (v.approval_id is not null
-             or exists (select 1 from mlaa.change_request c
-                        where c.id = v.proposal_id and c.approval_id is not null
-                          and c.apply_kind = '승인본 변경')
-             or exists (select 1 from mlaa.approval a join mlaa.table_composition c on c.id = a.tcmp_id
-                        where c.table_id = v.rec_id and c.table_ver = v.ver)
-             or exists (select 1 from mlaa.approval a join mlaa.table_composition_member m on m.cmp_id = a.tcmp_id
-                        where m.rec_id = v.rec_id and m.ver = v.ver and not m.ref)) as approved,
+           <include refid="versionApproved"/> as approved,
            v.archived
     from mlaa.record r
     join mlaa.record_version v on v.rec_id = r.id

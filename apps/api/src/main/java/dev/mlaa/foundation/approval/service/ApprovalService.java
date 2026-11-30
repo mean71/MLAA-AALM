@@ -11,6 +11,7 @@ import dev.mlaa.foundation.approval.dto.ApprovalDtos.Challenge;
 import dev.mlaa.foundation.approval.dto.ApprovalDtos.ChallengeCreate;
 import dev.mlaa.foundation.approval.mapper.ApprovalMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
@@ -57,6 +58,7 @@ public class ApprovalService {
   private final DbScope scope;
   private final Clock clock;
   private final RecordApprovalRequestService requests;
+  private final RecordAccess records;
   private final JsonMapper json = JsonMapper.builder().build();
 
   ApprovalService(
@@ -66,7 +68,8 @@ public class ApprovalService {
       AuditLog audit,
       DbScope scope,
       Clock clock,
-      RecordApprovalRequestService requests) {
+      RecordApprovalRequestService requests,
+      RecordAccess records) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.passkeys = passkeys;
@@ -74,6 +77,7 @@ public class ApprovalService {
     this.scope = scope;
     this.clock = clock;
     this.requests = requests;
+    this.records = records;
   }
 
   @Transactional
@@ -219,6 +223,10 @@ public class ApprovalService {
     if (target != null
         && mapper.markApproved(target.recordId(), target.latestVersion(), approvalId) != 1) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 승인된 버전입니다");
+    }
+    if (target != null) {
+      // 승인본이 된 판 — 옛 판을 가리키던 쪽에 재확인 대상을 연다
+      records.approved(current.organizationId(), target.recordId(), target.latestVersion());
     }
     audit.allowed(current, action, row.targetId());
     return new Approved(approvalId, now, self);

@@ -500,10 +500,7 @@ public class RecordService implements RecordAccess {
       }
     }
     references.sync(current.organizationId(), recordId, version, refs);
-    if (version > 1) {
-      // 이 기록의 옛 버전을 가리키던 쪽에 재확인 대상을 연다
-      followers.created(current.organizationId(), recordId, version);
-    }
+    // 재확인 대상은 판이 승인본이 될 때만 연다(직접 승인 · 승인본 변경 반영 — approved). 초안 고치기는 만들지 않는다
     List<Map<String, Object>> lines = values.lines().getOrDefault(LINES, List.of());
     List<LineKey> keys = new ArrayList<>();
     if (lines.isEmpty()) {
@@ -598,6 +595,12 @@ public class RecordService implements RecordAccess {
         rule.action(),
         row.description(),
         row.gitLink());
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void approved(UUID organizationId, UUID recordId, int version) {
+    followers.created(organizationId, recordId, version);
   }
 
   @Override

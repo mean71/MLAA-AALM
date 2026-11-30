@@ -91,6 +91,7 @@ public final class ChangeRequestDtos {
   /**
    * 변경 요청 한 건.
    *
+   * @param id 변경 요청
    * @param status 상태(열림 · 반영됨 · 반려됨)
    * @param accountId 올린 계정
    * @param reason 올린 까닭
@@ -98,18 +99,30 @@ public final class ChangeRequestDtos {
    * @param approvalId 반영에 쓴 승인
    * @param approvalAt 승인한 때
    * @param doneAt 닫힌 때
+   * @param rejectReason 반려한 까닭(없으면 빔)
+   * @param rejectedAt 반려한 때(반려 안 됐으면 빔)
    * @param targets 대상과 바뀌는 칸
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record View(
+      UUID id,
       String status,
       @JsonProperty("acc_id") UUID accountId,
       @Nullable String reason,
-      @JsonProperty("change_request_at") OffsetDateTime at,
+      OffsetDateTime at,
       @JsonProperty("approval_id") @Nullable UUID approvalId,
       @JsonProperty("approval_at") @Nullable OffsetDateTime approvalAt,
       @JsonProperty("done_at") @Nullable OffsetDateTime doneAt,
-      List<Target> targets) {}
+      @JsonProperty("reject_reason") @Nullable String rejectReason,
+      @JsonProperty("rejected_at") @Nullable OffsetDateTime rejectedAt,
+      List<Target> targets) {
+
+    /** 낸 시각의 옛 이름 — 계약이 호환으로만 남긴 칸(at과 같은 값) */
+    @JsonProperty("change_request_at")
+    public OffsetDateTime changeRequestAt() {
+      return at;
+    }
+  }
 
   /**
    * 변경 요청 목록의 한 줄.

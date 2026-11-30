@@ -12,6 +12,11 @@ import org.jspecify.annotations.Nullable;
  * @param toId 상대 기록
  * @param toVersion 이을 때의 상대 버전
  * @param kind 링크 종류
+ * @param fromVersion 출발 기록의 그때 버전(옛 링크는 빔 — 판 미확인)
+ * @param toPubId 상대 확정본(기록 상대면 빔)
+ * @param fromItem 출발 줄 ID
+ * @param toItem 상대 줄 ID
+ * @param toClause 상대 조항
  * @param fromField 칸이 가리켜서 생긴 연결이면 그 칸
  * @param endedAt 끊은 때
  * @param toLatest 상대 기록의 지금 버전
@@ -27,6 +32,11 @@ public record TraceLinkRow(
     UUID toId,
     int toVersion,
     String kind,
+    @Nullable Integer fromVersion,
+    @Nullable UUID toPubId,
+    @Nullable Integer fromItem,
+    @Nullable Integer toItem,
+    @Nullable String toClause,
     @Nullable String fromField,
     @Nullable OffsetDateTime endedAt,
     int toLatest,

@@ -326,6 +326,7 @@ public class ChangeRequestService {
       targets.add(new Target(entry.getKey(), seenVersion, changes));
     }
     return new View(
+        row.id(),
         row.status(),
         row.accountId(),
         row.reason(),
@@ -333,6 +334,8 @@ public class ChangeRequestService {
         row.approvalId(),
         row.approvalAt(),
         doneAt(row),
+        row.rejectReason(),
+        row.rejectedAt(),
         targets);
   }
 

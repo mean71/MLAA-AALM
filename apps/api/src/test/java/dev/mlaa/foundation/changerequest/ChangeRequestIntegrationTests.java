@@ -429,7 +429,8 @@ class ChangeRequestIntegrationTests {
 
     mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
         .andExpect(jsonPath("$.status").value("반려됨"))
-        .andExpect(jsonPath("$.reject_reason").doesNotExist());
+        .andExpect(jsonPath("$.reject_reason").value("범위 밖"))
+        .andExpect(jsonPath("$.rejected_at").isString());
     checkReadSchemas(request);
     mvc.perform(get("/api/v1/projects/" + project + "/change-requests").cookie(admin))
         .andExpect(jsonPath("$.items[0].reject_reason").value("범위 밖"));
@@ -481,10 +482,10 @@ class ChangeRequestIntegrationTests {
                 .andExpect(jsonPath("$.items[0].change_request_at").doesNotExist()));
     mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
         .andExpect(responseSchema("/api/v1/change-requests/{change_request_id}"))
+        .andExpect(jsonPath("$.id").value(request))
+        .andExpect(jsonPath("$.at").value(list.path("items").get(0).path("at").asString()))
         .andExpect(
             jsonPath("$.change_request_at").value(list.path("items").get(0).path("at").asString()))
-        .andExpect(jsonPath("$.at").doesNotExist())
-        .andExpect(jsonPath("$.id").doesNotExist())
         .andExpect(jsonPath("$.targets[0].changes[?(@.path.field == 'title')].old").value("첫 요구"))
         .andExpect(
             jsonPath("$.targets[0].changes[?(@.path.field == 'title')].new_value").isNotEmpty());

@@ -1,7 +1,9 @@
 package dev.mlaa.foundation.changerequest.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.Size;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -37,22 +39,43 @@ public final class TraceLinkDtos {
   public record Changed(UUID id) {}
 
   /**
-   * 기록의 추적 링크 한 줄.
+   * 기록의 추적 링크 한 줄 — 저장된 출발 → 상대 방향 그대로. 빈 값은 칸을 보내지 않는다.
    *
+   * @param id 추적 링크
+   * @param kind 링크 종류
+   * @param fromId 출발 기록
+   * @param fromVersion 출발 기록의 그때 버전(옛 링크는 빔 — 판 미확인)
    * @param toId 상대 기록
    * @param toVersion 이을 때의 상대 버전
-   * @param kind 링크 종류
-   * @param stale 낡은 버전 참조인가
+   * @param toPubId 상대 확정본
+   * @param fromItem 출발 줄 ID
+   * @param toItem 상대 줄 ID
+   * @param toClause 상대 조항
+   * @param fromField 칸이 가리켜서 생긴 연결이면 그 칸
+   * @param endedAt 끊은 때
+   * @param stale 낡은 버전 참조인가(판 미확인이면 빔)
    * @param archivedReference 보관된 기록 참조인가
-   * @param recordKind 상대 기록의 종류
+   * @param recordKind 표시 상대 기록의 종류
+   * @param toLatest 표시 상대 기록의 지금 버전
    */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
   public record Item(
-      @JsonProperty("to_id") UUID toId,
-      @JsonProperty("to_ver") int toVersion,
+      UUID id,
       String kind,
-      boolean stale,
+      @JsonProperty("from_id") UUID fromId,
+      @JsonProperty("from_ver") @Nullable Integer fromVersion,
+      @JsonProperty("to_id") @Nullable UUID toId,
+      @JsonProperty("to_ver") @Nullable Integer toVersion,
+      @JsonProperty("to_pub_id") @Nullable UUID toPubId,
+      @JsonProperty("from_item") @Nullable Integer fromItem,
+      @JsonProperty("to_item") @Nullable Integer toItem,
+      @JsonProperty("to_clause") @Nullable String toClause,
+      @JsonProperty("from_field") @Nullable String fromField,
+      @JsonProperty("ended_at") @Nullable OffsetDateTime endedAt,
+      @Nullable Boolean stale,
       @JsonProperty("archref") boolean archivedReference,
-      @JsonProperty("record_kind") String recordKind) {}
+      @JsonProperty("record_kind") String recordKind,
+      @JsonProperty("to_latest") int toLatest) {}
 
   /**
    * 추적 링크 목록.

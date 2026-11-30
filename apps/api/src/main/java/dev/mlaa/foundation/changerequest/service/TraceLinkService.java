@@ -165,12 +165,22 @@ public class TraceLinkService implements FieldReferences {
     for (TraceLinkRow row : mapper.ofRecord(recordId, withEnded)) {
       items.add(
           new Item(
+              row.id(),
+              row.kind(),
+              row.fromId(),
+              row.fromVersion(),
               row.toId(),
               row.toVersion(),
-              row.kind(),
+              row.toPubId(),
+              row.fromItem(),
+              row.toItem(),
+              row.toClause(),
+              row.fromField(),
+              row.endedAt(),
               row.toLatest() > row.toVersion(),
               row.toArchived(),
-              row.otherKind()));
+              row.otherKind(),
+              row.toLatest()));
     }
     return new Page(items, items.size(), 1, Math.max(items.size(), 1));
   }

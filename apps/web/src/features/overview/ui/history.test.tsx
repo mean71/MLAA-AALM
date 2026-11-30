@@ -122,6 +122,15 @@ const adapter: AxiosAdapter = (config) => {
     );
     return json({ items: rows, total: rows.length, page: 1, size: 100 });
   }
+  if (url.pathname.endsWith('/versions/compare'))
+    return json({
+      from_version: Number(url.searchParams.get('from_version')),
+      to_version: Number(url.searchParams.get('to_version')),
+      changes: [
+        { path: { field: 'title' }, kind: '고침', old: '앞 이름', new: '뒤 이름' },
+        { path: { array: 'aci_lines', line_id: 3 }, kind: '더함', new: { 'aci.text': '새 줄' } },
+      ],
+    });
   if (url.pathname.startsWith('/api/v1/records/r') && !url.pathname.includes('/versions')) {
     const id = url.pathname.split('/').at(-1)!;
     return json({
@@ -335,4 +344,17 @@ test('내 권한의 404에서 승인 목록이나 빈 목록을 보이지 않는
   expect(await screen.findByRole('heading', { name: '찾는 화면이 없습니다' })).toBeInTheDocument();
   expect(seen.some((url) => url.pathname.endsWith('/approvals'))).toBe(false);
   expect(screen.queryByText('승인 기록이 없습니다')).toBeNull();
+});
+
+test('버전 보기에서 두 버전을 골라 서버가 계산한 차이를 보이고 요구는 그 버전 보기로 간다', async () => {
+  show(<RecordHistoryPanel recordId="r1" kind="요구" />, '/?history=versions');
+  const table = await screen.findByRole('table', { name: '달라진 것' });
+  expect(await within(table).findByText('뒤 이름')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('더함 1 · 고침 1');
+  const asked = seen.filter((url) => url.pathname.endsWith('/versions/compare')).at(-1)!;
+  expect(asked.searchParams.get('from_version')).toBe('25');
+  expect(asked.searchParams.get('to_version')).toBe('26');
+  fireEvent.change(screen.getByLabelText('앞 버전'), { target: { value: '26' } });
+  expect(await screen.findByText('서로 다른 두 버전을 고르세요')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '버전 26 보기' })).toBeInTheDocument();
 });

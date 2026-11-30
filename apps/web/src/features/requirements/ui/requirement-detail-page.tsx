@@ -15,7 +15,7 @@ import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
-import { TextField } from '../../../shared/ui/base/field';
+import { SelectField, TextField } from '../../../shared/ui/base/field';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
@@ -93,7 +93,21 @@ export function RequirementDetailPage({
   const areas = useAreas(projectId);
   const [lineEditing, setLineEditing] = useState<number | null>(null);
   const [lineKind, setLineKind] = useState<'수용 기준' | '업무 규칙'>('수용 기준');
-  const record = useRecord({ path: { record_id: requirementId } });
+  // ?version=n — 지난 버전을 읽기 전용으로 본다(지금 버전과 같으면 지금 버전)
+  const asked = Number(search.get('version')) || undefined;
+  const latest = useRecord({ path: { record_id: requirementId } });
+  const viewing = asked !== undefined && latest.data !== undefined && asked !== latest.data.version;
+  const past = useRecord(
+    { path: { record_id: requirementId }, query: { version: asked ?? 1 } },
+    { enabled: viewing },
+  );
+  const record = viewing ? past : latest;
+  const showVersion = (value: number | undefined) => {
+    const next = new URLSearchParams(search);
+    if (value === undefined) next.delete('version');
+    else next.set('version', String(value));
+    setSearch(next);
+  };
   const lineForm = useForm<{ text: string }>({ defaultValues: { text: '' } });
   const [lineBusy, setLineBusy] = useState(false);
   const [lineFailure, setLineFailure] = useState<string | null>(null);
@@ -127,6 +141,7 @@ export function RequirementDetailPage({
   const lines: readonly CriteriaLine[] = values['aci_lines'] ?? [];
   const version = data.version;
   const approved = isApprovedState(data.state);
+  const latestVersion = latest.data?.version ?? version;
   const reload = () => {
     void refresh();
   };
@@ -232,7 +247,16 @@ export function RequirementDetailPage({
       <PageHead
         title={`${data.no ?? ''} ${data.title ?? ''}`.trim()}
         actions={
-          approved ? (
+          viewing ? (
+            <>
+              <span className="text-md text-text-muted">
+                {t('req.detail.pastNote', { version })}
+              </span>
+              <Button variant="primary" onClick={() => showVersion(undefined)}>
+                {t('req.detail.toLatest')}
+              </Button>
+            </>
+          ) : approved ? (
             <>
               <span className="text-md text-text-muted">{t('req.detail.approvedNote')}</span>
               <Button variant="primary" onClick={() => setEditing(true)}>
@@ -265,6 +289,24 @@ export function RequirementDetailPage({
       <p className="mb-4 flex flex-wrap gap-3 text-md text-text-muted">
         <span>{t('req.detail.state', { state: data.state })}</span>
         <span>{t('req.detail.version', { version })}</span>
+        <SelectField
+          label={t('req.detail.viewVersion')}
+          value={String(version)}
+          onChange={(event) => {
+            const value = Number(event.target.value);
+            showVersion(value === latestVersion ? undefined : value);
+          }}
+        >
+          {Array.from({ length: latestVersion }, (_, index) => latestVersion - index).map(
+            (value) => (
+              <option key={value} value={value}>
+                {value === latestVersion
+                  ? t('req.detail.version.latest', { version: value })
+                  : t('req.detail.version.option', { version: value })}
+              </option>
+            ),
+          )}
+        </SelectField>
         {rechecks.open !== undefined ? (
           <span className={rechecks.open > 0 ? 'text-tone-warning-fg' : undefined}>
             {t('req.detail.openRechecks', { n: rechecks.open })}
@@ -304,6 +346,21 @@ export function RequirementDetailPage({
                       }
                     />
                     <Row label="순서" value={String(values['req.order'] ?? '')} />
+                    <Row
+                      label="적용 분야"
+                      value={(values['rqa.area'] ?? []).join(' · ') || '없음 — 고른 분야가 없다'}
+                    />
+                    <Row
+                      label="아키텍처 대상"
+                      value={
+                        values['req.driver'] === undefined
+                          ? '미확인 — 이 버전에는 지정 값이 없다'
+                          : values['req.driver']
+                            ? '예'
+                            : '아니오'
+                      }
+                    />
+                    <Row label="설명" value={data.description || '미정 — 아직 적지 않음'} />
                     <Row
                       label={t('req.field.solution')}
                       value={
@@ -358,7 +415,7 @@ export function RequirementDetailPage({
                                 },
                               ]
                             : []),
-                          ...(!approved
+                          ...(!approved && !viewing
                             ? [
                                 {
                                   key: 'edit',
@@ -389,7 +446,7 @@ export function RequirementDetailPage({
                       />
                     </div>
                   ))}
-                  {approved ? null : (
+                  {approved || viewing ? null : (
                     <form
                       noValidate
                       onSubmit={(event) => void onAddLine(event)}
@@ -465,7 +522,7 @@ export function RequirementDetailPage({
                 />
               ) : null}
             </div>
-            {editing ? (
+            {editing && !viewing ? (
               <RequirementEditor
                 projectId={projectId}
                 propose={approved}

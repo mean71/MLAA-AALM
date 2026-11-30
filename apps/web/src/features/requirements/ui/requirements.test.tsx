@@ -134,12 +134,13 @@ const adapter: AxiosAdapter = (config) => {
   }
   const record = store.find((item) => path === `/api/v1/records/${item.id}`);
   if (record && config.method === 'get') {
+    const asked = Number(query.get('version')) || record.version;
     return ok(200, {
       id: record.id,
       no: record.no,
-      title: record.title,
+      title: asked === record.version ? record.title : `${record.title} (버전 ${asked})`,
       kind: '요구',
-      version: record.version,
+      version: asked,
       state: record.shown,
       approved_version:
         record.approvedVersion ?? (record.shown === '승인' ? record.version : undefined),
@@ -814,4 +815,15 @@ test('기능 영역 선택지가 늦게 도착해도 새 요구의 초기 선택
   release!();
   await waitFor(() => expect(screen.getByLabelText('기능 영역')).toHaveValue(AREA));
   expect(screen.getByLabelText('이름')).toHaveValue('적던 이름');
+});
+
+test('지난 버전을 고르면 그 버전을 읽기 전용으로 보이고 지금 버전으로 돌아간다', async () => {
+  store[0].version = 3;
+  renderApp('/projects/p1/requirements/r1');
+  fireEvent.change(await screen.findByLabelText('볼 버전'), { target: { value: '2' } });
+  expect(await screen.findByText('버전 2을 보는 중 — 읽기 전용입니다')).toBeInTheDocument();
+  expect(seen.some((item) => item.query.get('version') === '2')).toBe(true);
+  expect(screen.queryByRole('button', { name: '편집' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '지금 버전으로' }));
+  expect(await screen.findByRole('button', { name: '편집' })).toBeInTheDocument();
 });

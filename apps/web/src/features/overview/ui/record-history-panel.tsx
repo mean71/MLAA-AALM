@@ -15,6 +15,7 @@ import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { changeFieldName, RecheckTable, useRechecks } from '../../change';
 import { AuditPanel, type AuditRow, type AuditTarget } from './audit-panel';
+import { VersionCompare } from './version-compare';
 
 type Kind = 'all' | 'versions' | 'changes' | 'rechecks' | 'audit';
 type Version = NonNullable<GetRecordsRecordIdVersionsResponse['items']>[number];
@@ -87,7 +88,7 @@ function stem(
  * 기록 이력(공통 틀) — 종류 탭(모두 · 버전 · 변경 요청 · 재확인 · 감사), 지금 열린 변경 요청 · 재확인, 줄기.
  * 변경 요청은 이 기록을 대상으로 한 것만 서버 조건으로 읽는다.
  * 재확인은 이 기록이 원인이거나 영향받은 것 — 만든 때가 응답에 없어 줄기에는 엮지 않는다.
- * 두 버전 비교 · 과거 판 보기는 서버 조회가 없어 두지 않는다.
+ * 버전 보기에서 두 버전을 견주고, 요구는 지난 버전을 읽기 전용으로 연다.
  */
 export function RecordHistoryPanel({
   recordId,
@@ -308,6 +309,9 @@ export function RecordHistoryPanel({
                 retrying={versions.isFetching}
               />
             ) : null}
+            {versions.data?.total ? (
+              <VersionCompare recordId={recordId} latest={versions.data.total} />
+            ) : null}
             {!versions.isError || versions.data ? (
               <DataTable
                 label={t('req.detail.versions')}
@@ -336,6 +340,28 @@ export function RecordHistoryPanel({
                         : t('history.direct'),
                   },
                   { key: 'origin', header: t('req.versions.origin'), cell: (item) => item.origin },
+                  ...(kind === '요구'
+                    ? [
+                        {
+                          key: 'view',
+                          header: t('history.view'),
+                          cell: (item: Version) => (
+                            <button
+                              type="button"
+                              className="rounded-sm text-text-link underline"
+                              onClick={() => {
+                                const next = new URLSearchParams(search);
+                                next.set('version', String(item.ver));
+                                next.delete('tab');
+                                setSearch(next);
+                              }}
+                            >
+                              {t('history.view.version', { ver: item.ver ?? '' })}
+                            </button>
+                          ),
+                        },
+                      ]
+                    : []),
                   {
                     key: 'approved',
                     header: t('req.versions.approved'),

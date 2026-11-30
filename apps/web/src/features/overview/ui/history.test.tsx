@@ -17,6 +17,8 @@ let empty = false;
 let permissionActions = ['P-VIEW-CONTENT'];
 let permissionStatus = 200;
 let approvalStatus = 200;
+/** 닫힌 재확인(해결 유형 조건) 조회를 붙잡는다 — 느린 닫힌 수 조회 흉내 */
+let holdClosed = false;
 const adapter: AxiosAdapter = (config) => {
   const url = new URL(config.url ?? '', 'http://localhost');
   seen.push(url);
@@ -76,6 +78,60 @@ const adapter: AxiosAdapter = (config) => {
     });
   const page = Number(url.searchParams.get('page') ?? 1);
   const target = url.searchParams.get('target_id');
+  const json = (data: unknown) =>
+    Promise.resolve({ status: 200, statusText: '', data, headers: {}, config });
+  if (url.pathname === '/api/v1/projects/p1/change-requests') {
+    // 서버가 대상 기록 · 상태 조건을 처리한다
+    const all = [
+      { id: 'cr-1', status: '열림', reason: '단위 분명히', at: '2026-11-28T01:00:00Z' },
+      { id: 'cr-0', status: '반려됨', reason: '옛 요청', at: '2026-11-27T01:00:00Z' },
+    ]
+      .map((row) => ({ ...row, acc_id: 'a1', targets: [{ target_id: target, seen_ver: 1 }] }))
+      .filter(
+        (row) => !url.searchParams.get('status') || row.status === url.searchParams.get('status'),
+      );
+    return json({ items: all, total: all.length, page, size: 25 });
+  }
+  if (url.pathname === '/api/v1/projects/p1/recheck-targets') {
+    if (holdClosed && url.searchParams.has('close')) return new Promise(() => {});
+    // 해결 유형을 고르지 않으면 열린 것만 — r1이 영향받은 열린 것 하나, r1이 원인인 닫힌 것 하나
+    const rows = [
+      {
+        kind: '요구',
+        cause_rec_id: 'r9',
+        cause_ver: 3,
+        target_id: 'r1',
+        target_ver: 2,
+        via_kind: '근거',
+      },
+      {
+        kind: '요구',
+        cause_rec_id: 'r1',
+        cause_ver: 5,
+        target_id: 'r8',
+        target_ver: 4,
+        via_kind: '관련',
+        close: '갱신함',
+      },
+    ].filter(
+      (row) =>
+        (!url.searchParams.get('cause_rec_id') ||
+          row.cause_rec_id === url.searchParams.get('cause_rec_id')) &&
+        (!target || row.target_id === target) &&
+        (url.searchParams.get('close') ? row.close === url.searchParams.get('close') : !row.close),
+    );
+    return json({ items: rows, total: rows.length, page: 1, size: 100 });
+  }
+  if (url.pathname.startsWith('/api/v1/records/r') && !url.pathname.includes('/versions')) {
+    const id = url.pathname.split('/').at(-1)!;
+    return json({
+      id,
+      kind: '요구',
+      no: 'REQ-' + id.slice(1),
+      title: '기록 ' + id.slice(1),
+      version: 1,
+    });
+  }
   const data = versions
     ? {
         items: [
@@ -119,6 +175,7 @@ beforeEach(() => {
   permissionActions = ['P-VIEW-CONTENT'];
   permissionStatus = 200;
   approvalStatus = 200;
+  holdClosed = false;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -188,6 +245,37 @@ test('기록 이력의 「모두」는 버전과 감사를 한 줄기로 엮고,
     size: '50',
   });
   expect(screen.queryByRole('table', { name: '버전 이력' })).toBeNull();
+});
+test('기록 이력은 이 기록의 변경 요청을 서버 조건으로 읽고, 재확인 종류와 열린 재확인을 보인다', async () => {
+  show(<RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" />);
+  // 지금 열린 것 — 열린 변경 요청과 이 기록이 다시 봐야 할 열린 재확인
+  expect(await screen.findByRole('table', { name: '열린 재확인 대상' })).toBeInTheDocument();
+  const changeCalls = seen.filter((url) => url.pathname.endsWith('/change-requests'));
+  expect(changeCalls.every((url) => url.searchParams.get('target_id') === 'r1')).toBe(true);
+  expect(changeCalls.some((url) => url.searchParams.get('status') === '열림')).toBe(true);
+
+  const tab = await screen.findByRole('tab', { name: /^재확인/ });
+  // 종류 표의 수는 열린 수 — 닫힌 것은 재확인 종류를 고른 뒤에 읽는다
+  await waitFor(() => expect(tab).toHaveTextContent('1'));
+  expect(seen.some((url) => url.searchParams.has('close'))).toBe(false);
+  fireEvent.click(tab);
+  expect(await screen.findByText('열림 1 · 전체 2')).toBeInTheDocument();
+  const table = await screen.findByRole('table', { name: '이 기록의 재확인 대상' });
+  // 열린 것이 위
+  const rows = within(table).getAllByRole('row').slice(1);
+  expect(rows[0]).toHaveTextContent('열림');
+  expect(rows[1]).toHaveTextContent('갱신함');
+  expect(await within(table).findByRole('link', { name: 'REQ-9 기록 9' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /닫기/ })).toBeNull();
+});
+test('닫힌 재확인 조회가 늦어도 재확인 종류는 열린 것을 먼저 그린다', async () => {
+  holdClosed = true;
+  show(<RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" />);
+  fireEvent.click(await screen.findByRole('tab', { name: /^재확인/ }));
+  const table = await screen.findByRole('table', { name: '이 기록의 재확인 대상' });
+  expect(await within(table).findByRole('link', { name: 'REQ-9 기록 9' })).toBeInTheDocument();
+  expect(within(table).getByText('열림')).toBeInTheDocument();
+  expect(screen.getByText('열림 1 · 닫힌 것을 읽는 중')).toBeInTheDocument();
 });
 test('감사 권한 거부 뒤에도 기록의 버전 이력으로 돌아갈 수 있다', async () => {
   auditStatus = 403;

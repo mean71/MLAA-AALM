@@ -14,7 +14,7 @@ import { CreateProjectDialog } from '../../foundation/project-settings';
 
 type ProjectRow = NonNullable<GetProjectsResponse['items']>[number];
 
-const PAGE_SIZE = 25;
+const SIZES = [25, 50, 100] as const;
 const DIALOG = 'new-project';
 
 const COLUMNS: ReadonlyArray<Column<ProjectRow>> = [
@@ -34,14 +34,16 @@ const COLUMNS: ReadonlyArray<Column<ProjectRow>> = [
 
 /**
  * 로그인 뒤 첫 화면 — 내가 볼 수 있는 프로젝트. 고르면 그 프로젝트가 열린다.
+ * 프로젝트 표는 서버 쪽 나누기(한 쪽 50줄 — 25 · 50 · 100).
  * 프로젝트는 업무 계정으로 만든다: 소유자 계정에는 만들기 단추가 보이지 않는다.
  */
 export function DashboardPage({ canCreate }: { canCreate: boolean }) {
   const [page, setPage] = useState(1);
+  const [size, setSize] = useState<(typeof SIZES)[number]>(50);
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
   const refresh = useProjectRefresh();
-  const projects = useQ('Q-0019-08', { query: { page, size: PAGE_SIZE } });
+  const projects = useQ('Q-0019-08', { query: { page, size } });
 
   const setDialog = (open: boolean) => {
     const next = new URLSearchParams(search);
@@ -83,7 +85,17 @@ export function DashboardPage({ canCreate }: { canCreate: boolean }) {
         emptyText={t('projects.empty')}
         paging={
           projects.data
-            ? { page, size: PAGE_SIZE, total: projects.data.total ?? 0, onPage: setPage }
+            ? {
+                page,
+                size,
+                total: projects.data.total ?? 0,
+                onPage: setPage,
+                sizes: SIZES,
+                onSize: (next) => {
+                  setSize(next as (typeof SIZES)[number]);
+                  setPage(1);
+                },
+              }
             : undefined
         }
       />

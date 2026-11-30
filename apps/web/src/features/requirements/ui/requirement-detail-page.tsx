@@ -9,6 +9,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { approveWithPasskey } from '../../foundation/auth';
 import { TraceLinksPanel } from '../../trace';
 import { RecordHistoryPanel } from '../../overview';
+import { useRechecks } from '../../change';
 import { applyFormErrors } from '../../../shared/api/form-errors';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
@@ -77,6 +78,8 @@ export function RequirementDetailPage({
 }) {
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
+  // 위쪽이 바뀌어 이 요구에서 다시 볼 것 — 열린 재확인 대상의 수(닫는 곳은 변경 관리)
+  const rechecks = useRechecks(projectId, [{ target_id: requirementId }]);
   const tab = DETAIL_TABS.find((item) => item.id === search.get('tab'))?.id ?? 'body';
   const setTab = (value: (typeof DETAIL_TABS)[number]['id']) => {
     const next = new URLSearchParams(search);
@@ -262,6 +265,11 @@ export function RequirementDetailPage({
       <p className="mb-4 flex flex-wrap gap-3 text-md text-text-muted">
         <span>{t('req.detail.state', { state: data.state })}</span>
         <span>{t('req.detail.version', { version })}</span>
+        {rechecks.open !== undefined ? (
+          <span className={rechecks.open > 0 ? 'text-tone-warning-fg' : undefined}>
+            {t('req.detail.openRechecks', { n: rechecks.open })}
+          </span>
+        ) : null}
         {data.approved_version ? (
           <span>{t('req.detail.approvedVersion', { version: data.approved_version })}</span>
         ) : null}

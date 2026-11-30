@@ -26,7 +26,7 @@
       "file": "pages/change/pg-chg-01.route.tsx",
       "layout": "project",
       "access": ["P-VIEW-CONTENT"],
-      "queries": ["Q-0023-07", "Q-0023-02", "Q-0023-08", "Q-0019-19"],
+      "queries": ["Q-0023-07", "Q-0023-02", "Q-0023-08", "Q-0019-19", "Q-0047-02"],
       "ownerQueries": ["Q-0023-07"],
       "actions": ["P-CHANGE-PROPOSE"]
     },
@@ -36,7 +36,7 @@
       "file": "pages/change/pg-chg-02.route.tsx",
       "layout": "project",
       "access": ["P-VIEW-CONTENT"],
-      "queries": ["Q-0023-03", "Q-0023-02", "Q-0019-19"],
+      "queries": ["Q-0023-03", "Q-0023-02", "Q-0019-19", "Q-0047-02"],
       "ownerQueries": ["Q-0023-03"],
       "actions": ["P-BASELINE-CHANGE", "P-BASELINE-REJECT"]
     },
@@ -190,7 +190,8 @@
         "Q-0023-14",
         "Q-0023-07",
         "Q-0019-09",
-        "Q-0019-19"
+        "Q-0019-19",
+        "Q-0047-02"
       ],
       "ownerQueries": ["Q-0023-02", "Q-0019-01"],
       "actions": ["P-REQ", "P-BASELINE-CHANGE", "P-CHANGE-PROPOSE", "P-JUDGMENT-DRAFT"]

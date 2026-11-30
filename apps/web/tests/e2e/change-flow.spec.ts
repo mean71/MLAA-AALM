@@ -274,6 +274,45 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await shot(writer, '추적-링크-탭');
     });
 
+    await test.step('기능 영역이 새 버전이 되면 그 영역을 가리키던 요구에 재확인 대상이 열려 보인다', async () => {
+      await writer.getByRole('link', { name: '요구사항', exact: true }).first().click();
+      await writer.getByRole('button', { name: '기능 영역 편집 — 회원 관리' }).click();
+      const areaEdit = writer.getByRole('complementary', { name: '기능 영역 편집' });
+      await areaEdit.getByLabel(/^약칭/).fill('MB');
+      await areaEdit.getByRole('button', { name: '저장' }).click();
+      await expect(writer.getByText('기능 영역을 저장했습니다')).toBeVisible();
+
+      const opened = writer.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === `/api/v1/projects/${projectId}/recheck-targets` &&
+          url.searchParams.get('target_id') === recordId &&
+          !url.searchParams.has('close')
+        );
+      });
+      await writer.goto(recordPath);
+      const body = await (await opened).json();
+      expect(body.items).toEqual([
+        expect.objectContaining({ cause_rec_id: areaId, cause_ver: 2, target_id: recordId }),
+      ]);
+      await expect(writer.getByText('열린 재확인 1', { exact: true })).toBeVisible();
+
+      await writer.getByRole('tab', { name: '추적 링크', exact: true }).click();
+      await expect(
+        writer.getByRole('table', { name: '추적 링크 표' }).getByText('낡은 버전 참조'),
+      ).toBeVisible();
+
+      await writer.getByRole('tab', { name: '이력', exact: true }).click();
+      await writer.getByRole('tab', { name: /^재확인/ }).click();
+      const rechecks = writer.getByRole('table', { name: '이 기록의 재확인 대상' });
+      await expect(rechecks.getByRole('row')).toHaveCount(2);
+      await expect(rechecks.getByText(/RG-0001/)).toBeVisible();
+      await expect(rechecks.getByText('열림', { exact: true })).toBeVisible();
+      // 닫기는 서버에 없다 — 단추를 두지 않는다
+      await expect(writer.getByRole('button', { name: /닫기/ })).toHaveCount(0);
+      await shot(writer, '재확인-대상-열림');
+    });
+
     await test.step('요구사항 정의서에 반영된 요구와 원천 버전이 보인다', async () => {
       await writer.getByRole('link', { name: '요구사항', exact: true }).first().click();
       const document = writer.waitForResponse(

@@ -13,13 +13,13 @@ import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { Tabs } from '../../../shared/ui/base/tabs';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { changeFieldName } from '../../change';
+import { changeFieldName, RecheckTable, useRechecks } from '../../change';
 import { AuditPanel, type AuditRow, type AuditTarget } from './audit-panel';
 
-type Kind = 'all' | 'versions' | 'changes' | 'audit';
+type Kind = 'all' | 'versions' | 'changes' | 'rechecks' | 'audit';
 type Version = NonNullable<GetRecordsRecordIdVersionsResponse['items']>[number];
 type Change = NonNullable<GetProjectsProjectIdChangeRequestsResponse['items']>[number];
-const KINDS: readonly Kind[] = ['all', 'versions', 'changes', 'audit'];
+const KINDS: readonly Kind[] = ['all', 'versions', 'changes', 'rechecks', 'audit'];
 /** 「모두」에 엮는 종류마다의 최근 줄 수 */
 const STEM = 50;
 
@@ -84,8 +84,10 @@ function stem(
 }
 
 /**
- * 기록 이력(공통 틀) — 종류 탭(모두 · 버전 · 변경 요청 · 감사), 지금 열린 변경 요청, 줄기.
- * 재확인 · 두 버전 비교 · 과거 판 보기는 서버 조회가 없어 두지 않는다.
+ * 기록 이력(공통 틀) — 종류 탭(모두 · 버전 · 변경 요청 · 재확인 · 감사), 지금 열린 변경 요청 · 재확인, 줄기.
+ * 변경 요청은 이 기록을 대상으로 한 것만 서버 조건으로 읽는다.
+ * 재확인은 이 기록이 원인이거나 영향받은 것 — 만든 때가 응답에 없어 줄기에는 엮지 않는다.
+ * 두 버전 비교 · 과거 판 보기는 서버 조회가 없어 두지 않는다.
  */
 export function RecordHistoryPanel({
   recordId,
@@ -111,18 +113,37 @@ export function RecordHistoryPanel({
   );
   const changeList = useQ(
     'Q-0023-07',
-    { path: { project_id: projectId ?? '' } },
+    {
+      path: { project_id: projectId ?? '' },
+      query:
+        current === 'changes'
+          ? { target_id: recordId, page, size: 25 }
+          : { target_id: recordId, page: 1, size: STEM },
+    },
     { enabled: !!projectId },
   );
+  const openChanges = useQ(
+    'Q-0023-07',
+    {
+      path: { project_id: projectId ?? '' },
+      query: { target_id: recordId, status: '열림', page: 1, size: 25 },
+    },
+    { enabled: !!projectId },
+  );
+  // 열린 것은 늘 읽고, 닫힌 것(해결 유형마다 한 번씩)은 재확인 종류를 골랐을 때만 읽는다 — 한꺼번에 여러 조회를 띄우지 않게
+  const rechecks = useRechecks(
+    projectId ?? '',
+    [{ target_id: recordId }, { cause_rec_id: recordId }],
+    { closed: current === 'rechecks', enabled: !!projectId },
+  );
+  const openRechecks = rechecks.items?.filter((item) => item.target_id === recordId && !item.close);
   const audits = useQ(
     'Q-0019-09',
     { query: { target_id: recordId, target_kind: kind, page: 1, size: STEM } },
     { enabled: current === 'all', retry: false },
   );
-  const changes = (changeList.data?.items ?? [])
-    .filter((item) => item.targets?.some((target) => target.target_id === recordId))
-    .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
-  const opened = changes.filter((item) => item.status === '열림');
+  const changes = changeList.data?.items ?? [];
+  const opened = openChanges.data?.items ?? [];
   const setKind = (next: Kind) => {
     const params = new URLSearchParams(search);
     if (next === 'all') params.delete('history');
@@ -147,29 +168,39 @@ export function RecordHistoryPanel({
       data-screen-id="PG-COM-18"
       className="rounded-card border border-surface-border bg-surface-raised p-4"
     >
-      {opened.length ? (
+      {opened.length || openRechecks?.length ? (
         <div className="mb-4">
           <h2 className="mb-2 text-lg font-bold text-text-strong">{t('history.open')}</h2>
-          <DataTable
-            label={t('history.open')}
-            rows={opened}
-            rowKey={(item) => item.id ?? ''}
-            emptyText=""
-            columns={[
-              { key: 'kind', header: t('chg.tgt.kind'), cell: () => t('history.changes') },
-              {
-                key: 'what',
-                header: t('history.what'),
-                cell: (item) => changeLink(item.id, item.reason || t('chg.cmp.empty')),
-              },
-              { key: 'at', header: t('history.at'), cell: (item) => when(item.at) },
-              {
-                key: 'status',
-                header: t('chg.col.status'),
-                cell: (item) => <StatusBadge tone="progress">{item.status}</StatusBadge>,
-              },
-            ]}
-          />
+          {opened.length ? (
+            <DataTable
+              label={t('history.open')}
+              rows={opened}
+              rowKey={(item) => item.id ?? ''}
+              emptyText=""
+              columns={[
+                { key: 'kind', header: t('chg.tgt.kind'), cell: () => t('history.changes') },
+                {
+                  key: 'what',
+                  header: t('history.what'),
+                  cell: (item) => changeLink(item.id, item.reason || t('chg.cmp.empty')),
+                },
+                { key: 'at', header: t('history.at'), cell: (item) => when(item.at) },
+                {
+                  key: 'status',
+                  header: t('chg.col.status'),
+                  cell: (item) => <StatusBadge tone="progress">{item.status}</StatusBadge>,
+                },
+              ]}
+            />
+          ) : null}
+          {projectId && openRechecks?.length ? (
+            <RecheckTable
+              projectId={projectId}
+              items={openRechecks}
+              label={t('history.openRechecks')}
+              emptyText=""
+            />
+          ) : null}
         </div>
       ) : null}
       <Tabs
@@ -180,7 +211,13 @@ export function RecordHistoryPanel({
           {
             id: 'changes',
             label: t('history.changes'),
-            count: changeList.data ? changes.length : undefined,
+            count: changeList.data?.total,
+            hidden: !projectId,
+          },
+          {
+            id: 'rechecks',
+            label: t('history.rechecks'),
+            count: rechecks.open,
             hidden: !projectId,
           },
           { id: 'audit', label: t('history.audit') },
@@ -194,10 +231,43 @@ export function RecordHistoryPanel({
             target={{ target_id: recordId, target_kind: kind }}
             names={names}
           />
+        ) : current === 'rechecks' && projectId ? (
+          rechecks.error ? (
+            <ErrorState
+              error={rechecks.error}
+              title={t('recheck.failed')}
+              onRetry={rechecks.refetch}
+            />
+          ) : (
+            <>
+              {rechecks.items ? (
+                <p className="mb-2 text-md text-text-muted">
+                  {rechecks.complete
+                    ? t('history.recheckCount', {
+                        open: rechecks.open ?? 0,
+                        total: rechecks.total ?? 0,
+                      })
+                    : t('history.recheckCountPending', { open: rechecks.open ?? 0 })}
+                  {rechecks.truncated ? ` · ${t('recheck.truncated')}` : null}
+                </p>
+              ) : null}
+              <RecheckTable
+                projectId={projectId}
+                items={rechecks.items}
+                label={t('history.recheckTable')}
+                emptyText={t('history.noRechecks')}
+              />
+            </>
+          )
         ) : current === 'changes' ? (
           <DataTable
             label={t('history.changeTable')}
             rows={changeList.data ? changes : undefined}
+            paging={
+              changeList.data
+                ? { page, size: 25, total: changeList.data.total ?? 0, onPage: setPage }
+                : undefined
+            }
             rowKey={(item) => item.id ?? ''}
             emptyText={t('history.noChanges')}
             columns={[

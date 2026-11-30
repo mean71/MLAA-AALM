@@ -26,6 +26,38 @@ let status = '열림';
 let actions = ALL_ACTIONS;
 let twoTargets = false;
 let failure: { call: string; status: number; code: string } | null = null;
+let listQueries: URLSearchParams[] = [];
+
+/** 재확인 대상 — r1의 버전 4(요청 반영으로 생긴 버전)가 낳은 둘(하나는 닫힘), 버전 2가 낳은 하나 */
+const RECHECKS = [
+  {
+    kind: '요구',
+    cause_rec_id: 'r1',
+    cause_ver: 4,
+    target_id: 'r2',
+    target_ver: 1,
+    via_kind: '근거',
+  },
+  {
+    kind: '요구',
+    cause_rec_id: 'r1',
+    cause_ver: 4,
+    target_id: 'r3',
+    target_ver: 2,
+    via_kind: '관련',
+    close: '영향 없음',
+    reason: '표현만 바뀜',
+    by_id: 'a1',
+  },
+  {
+    kind: '요구',
+    cause_rec_id: 'r1',
+    cause_ver: 2,
+    target_id: 'r3',
+    target_ver: 1,
+    via_kind: '관련',
+  },
+];
 const originalCredentials = navigator.credentials;
 
 const REQUEST = () => ({
@@ -93,19 +125,38 @@ const adapter: AxiosAdapter = (config) => {
         size: 1,
       });
     case 'GET /api/v1/projects/p1/change-requests': {
-      // 서버는 조건을 받지 않고 프로젝트의 요청 전부를 한 번에 준다
-      expect(query.has('status')).toBe(false);
-      const items = [
+      // 서버가 상태 · 글자 찾기 · 쪽 조건을 처리한다
+      listQueries.push(query);
+      const page = Number(query.get('page') ?? 1);
+      const size = Number(query.get('size') ?? 50);
+      const all = [
         REQUEST(),
+        { ...REQUEST(), id: 'cr-2', status: '반영됨', reason: '반영한 요청' },
         { ...REQUEST(), id: 'cr-0', status: '반려됨', reason: '옛 요청' },
-      ].map(({ change_request_at, ...row }) => ({ ...row, at: change_request_at }));
+      ]
+        .filter((row) => !query.get('status') || row.status === query.get('status'))
+        .filter((row) => !query.get('q') || row.reason.includes(query.get('q')!))
+        .map(({ change_request_at, ...row }) => ({ ...row, at: change_request_at }));
+      const items = all.slice((page - 1) * size, page * size);
       return ok(200, {
         items,
-        total: items.length,
-        page: 1,
-        size: items.length,
+        total: all.length,
+        page,
+        size,
       } satisfies GetProjectsProjectIdChangeRequestsResponse);
     }
+    case 'GET /api/v1/projects/p1/recheck-targets': {
+      // 해결 유형을 고르지 않으면 열린 것만
+      const items = RECHECKS.filter(
+        (row) =>
+          (!query.get('cause_rec_id') || row.cause_rec_id === query.get('cause_rec_id')) &&
+          (!query.get('target_id') || row.target_id === query.get('target_id')) &&
+          (query.get('close') ? row.close === query.get('close') : !row.close),
+      );
+      return ok(200, { items, total: items.length, page: 1, size: 100 });
+    }
+    case 'GET /api/v1/records/r3':
+      return ok(200, { id: 'r3', kind: '요구', no: 'REQ-0003', title: '다', version: 2 });
     case 'GET /api/v1/change-requests/cr-1':
       return ok(200, {
         status,
@@ -160,6 +211,7 @@ beforeEach(() => {
   actions = ALL_ACTIONS;
   twoTargets = false;
   failure = null;
+  listQueries = [];
   client.defaults.adapter = adapter;
 });
 
@@ -198,15 +250,46 @@ test('바뀐 칸만 남긴다 — 딸린 줄(배열)은 견주지 않는다', ()
   ]);
 });
 
-test('목록은 상태 = 열림이 기본이고, 상태를 「모두」로 바꾸면 닫힌 요청도 보인다', async () => {
+test('목록은 상태 = 열림이 기본이고, 상태를 「모두」로 바꾸면 닫힌 요청도 보인다 — 조건은 서버로 보낸다', async () => {
   renderAt('/projects/p1/changes');
-  expect(await screen.findByRole('heading', { name: '변경 요청 1 / 2' })).toBeInTheDocument();
+  // 머리의 수는 서버가 센 열림 수 / 전체 수
+  expect(await screen.findByRole('heading', { name: '변경 요청 1 / 3' })).toBeInTheDocument();
   const table = screen.getByRole('table', { name: '변경 요청 표' });
   expect(within(table).getByText('측정 단위를 분명히')).toBeInTheDocument();
   expect(await within(table).findByRole('cell', { name: '올린 사람' })).toBeInTheDocument();
   expect(within(table).queryByText('옛 요청')).not.toBeInTheDocument();
+  expect(listQueries.some((q) => q.get('status') === '열림' && q.get('size') === '50')).toBe(true);
+
   fireEvent.change(screen.getByLabelText('상태'), { target: { value: '모두' } });
-  expect(within(table).getByText('옛 요청')).toBeInTheDocument();
+  expect(await within(table).findByText('옛 요청')).toBeInTheDocument();
+  // 받지 않는 조건(거르기 · 묶기)은 보내지 않는다
+  expect(listQueries.every((q) => !q.has('filter') && !q.has('group'))).toBe(true);
+});
+
+test('글자 찾기 · 정렬은 서버 조건으로 보내고 1쪽부터 다시 읽는다', async () => {
+  renderAt('/projects/p1/changes');
+  const table = await screen.findByRole('table', { name: '변경 요청 표' });
+  fireEvent.change(screen.getByLabelText('상태'), { target: { value: '모두' } });
+  fireEvent.change(screen.getByLabelText('글자로 찾기'), { target: { value: '옛' } });
+  fireEvent.click(screen.getByRole('button', { name: '찾기' }));
+  expect(await within(table).findByText('옛 요청')).toBeInTheDocument();
+  await waitFor(() => expect(within(table).queryByText('반영한 요청')).not.toBeInTheDocument());
+  expect(listQueries.at(-1)?.get('q')).toBe('옛');
+  expect(listQueries.at(-1)?.get('page')).toBe('1');
+
+  fireEvent.change(screen.getByLabelText('정렬'), { target: { value: '-done_at' } });
+  await waitFor(() => expect(listQueries.at(-1)?.get('sort')).toBe('-done_at'));
+  expect(listQueries.at(-1)?.get('q')).toBe('옛');
+});
+
+test('반영된 요청을 펴면 그 반영이 낳은 재확인의 닫힌 수 / 전체를 보인다', async () => {
+  renderAt('/projects/p1/changes');
+  const table = await screen.findByRole('table', { name: '변경 요청 표' });
+  fireEvent.change(screen.getByLabelText('상태'), { target: { value: '반영됨' } });
+  const row = await within(table).findByRole('row', { name: /반영한 요청/ });
+  fireEvent.click(within(row).getByRole('button', { name: '요약 펴기' }));
+  // r1 버전 4(본 버전 3 + 1)가 낳은 둘 — 버전 2가 낳은 것은 세지 않는다
+  expect(await within(table).findByText('닫힘 1 / 전체 2')).toBeInTheDocument();
 });
 
 test('줄을 누르면 그 줄 아래에 요약을 펴고 비교 · 승인으로 가는 길을 둔다', async () => {
@@ -234,6 +317,19 @@ test('상세는 대상 기록 표와 칸마다 이전 값 · 새 값을 보이�
   fireEvent.click(await screen.findByRole('button', { name: '반려' }));
   expect(await screen.findByText('반려했습니다')).toBeInTheDocument();
   expect(seen.find((item) => item.call.endsWith('/reject'))?.body).toEqual({});
+});
+
+test('반영된 요청의 상세는 이 요청이 낳은 재확인 대상을 읽기만으로 보인다', async () => {
+  status = '반영됨';
+  renderAt('/projects/p1/changes/cr-1');
+  const table = await screen.findByRole('table', { name: '이 요청이 낳은 재확인 대상' });
+  expect(await within(table).findByRole('link', { name: 'REQ-0002 가' })).toBeInTheDocument();
+  expect(await within(table).findByRole('link', { name: 'REQ-0003 다' })).toBeInTheDocument();
+  expect(within(table).getByText('영향 없음')).toBeInTheDocument();
+  expect(within(table).getByText('열림')).toBeInTheDocument();
+  expect(screen.getByText('닫힘 1 / 전체 2')).toBeInTheDocument();
+  // 닫기는 서버에 없다 — 단추를 두지 않는다
+  expect(screen.queryByRole('button', { name: /닫기/ })).not.toBeInTheDocument();
 });
 
 test('승인 · 반려 권한이 없으면 단추를 두지 않는다', async () => {

@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.auth.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.auth.domain.KindAction;
 import dev.mlaa.foundation.auth.domain.LinkedAccount;
 import dev.mlaa.foundation.auth.domain.MyAccount;
@@ -22,6 +23,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -105,7 +107,7 @@ public class WebSessionService implements SessionPort {
       sessions.touch(session.id(), now);
     }
     return Optional.of(
-        new CurrentAccount(
+        CurrentAccount.humanSession(
             account.accountId(),
             session.organizationId(),
             account.linkId(),
@@ -118,8 +120,9 @@ public class WebSessionService implements SessionPort {
   @Transactional
   public void revoke(CurrentAccount current) {
     scope.organization(current.organizationId());
-    sessions.revoke(current.sessionId(), OffsetDateTime.now(clock));
-    audit.allowed(current.organizationId(), current.accountId(), "P-SELF", current.sessionId());
+    UUID sessionId = Objects.requireNonNull(current.sessionId(), "사람 세션");
+    sessions.revoke(sessionId, OffsetDateTime.now(clock));
+    audit.allowed(current, "P-SELF", sessionId);
   }
 
   @Transactional(readOnly = true)
@@ -147,7 +150,7 @@ public class WebSessionService implements SessionPort {
     if (projectId != null
         && (!sessions.projectVisible(projectId)
             || !permissions.allowed(current, "P-VIEW-CONTENT", projectId))) {
-      audit.denied(current.organizationId(), current.accountId(), "P-SELF", projectId, "볼_권한_없음");
+      audit.denied(current, "P-SELF", projectId, DenyReason.NOT_VISIBLE);
       throw new MlaaException(ErrorCode.NOT_VISIBLE).audited();
     }
     Map<String, String> kinds = null;

@@ -1,51 +1,80 @@
 package dev.mlaa.foundation.audit.service;
 
+import dev.mlaa.foundation.audit.api.AuditActor;
+import dev.mlaa.foundation.audit.api.AuditEntry;
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.audit.api.ConfirmedActor;
+import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.audit.mapper.AuditLogMapper;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.Ids;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** 성공 감사는 본 처리에 참여하고, 거부·조직 밖 사건은 독립 트랜잭션에 쓴다. */
+/**
+ * 성공 감사는 본 처리에 참여하고, 거부·조직 밖 사건은 독립 트랜잭션에 쓴다.
+ *
+ * <p>거부 감사는 바깥 트랜잭션이 끝난(되돌려진) 뒤에 쓴다 — 바깥이 잡은 줄 잠금과 감사의 외래 키 검사가 서로 기다리지 않는다.
+ */
 @Service
 class AuditLogWriter implements AuditLog {
 
+  private static final Logger log = LoggerFactory.getLogger(AuditLogWriter.class);
+  private static final String ALLOWED = "허용";
+  private static final String DENIED = "거부";
+  private static final String VERSION_MISMATCH = "버전 불일치";
+
   private final AuditLogMapper mapper;
   private final DbScope scope;
+  private final TransactionTemplate separate;
 
-  AuditLogWriter(AuditLogMapper mapper, DbScope scope) {
+  AuditLogWriter(AuditLogMapper mapper, DbScope scope, PlatformTransactionManager manager) {
     this.mapper = mapper;
     this.scope = scope;
+    this.separate = new TransactionTemplate(manager);
+    this.separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
   }
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
-  public void allowed(
-      UUID organizationId, @Nullable UUID accountId, String actionId, @Nullable UUID targetId) {
-    mapper.insert(Ids.next(), organizationId, accountId, actionId, targetId, "허용", null);
+  public void allowed(AuditActor actor, AuditEntry entry) {
+    insert(actor, entry, ALLOWED, null);
   }
 
   @Override
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public void denied(
-      UUID organizationId, UUID accountId, String actionId, @Nullable String reason) {
-    denied(organizationId, accountId, actionId, null, reason);
-  }
-
-  @Override
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public void denied(
-      UUID organizationId,
-      UUID accountId,
-      String actionId,
-      @Nullable UUID targetId,
-      @Nullable String reason) {
-    scope.organization(organizationId);
-    mapper.insert(Ids.next(), organizationId, accountId, actionId, targetId, "거부", reason);
+  public void denied(ConfirmedActor actor, AuditEntry entry, @Nullable DenyReason reason) {
+    String decision = reason == DenyReason.VERSION_MISMATCH ? VERSION_MISMATCH : DENIED;
+    Runnable write =
+        () ->
+            separate.executeWithoutResult(status -> {
+              scope.organization(actor.actor().organizationId());
+              insert(actor.actor(), entry, decision, reason);
+            });
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      write.run();
+      return;
+    }
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCompletion(int status) {
+            try {
+              write.run();
+            } catch (RuntimeException e) {
+              // 원래 오류 응답은 그대로 두고, 감사를 남기지 못한 것은 서버 오류로 드러낸다
+              log.error("거부 감사를 남기지 못했다 — 행위 {}", entry.actionId(), e);
+            }
+          }
+        });
   }
 
   @Override
@@ -58,5 +87,26 @@ class AuditLogWriter implements AuditLog {
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public void signupLimitReached() {
     mapper.signupLimitReached(Ids.next());
+  }
+
+  private void insert(
+      AuditActor actor, AuditEntry entry, String decision, @Nullable DenyReason reason) {
+    String principal = "주체=" + actor.principalKind().label();
+    String basis = entry.basis() == null ? principal : principal + ";" + entry.basis();
+    mapper.insert(
+        Ids.next(),
+        actor.organizationId(),
+        actor.accountId(),
+        actor.connectionId(),
+        actor.origin(),
+        entry.actionId(),
+        entry.targetKind(),
+        entry.targetId(),
+        entry.fromVersion(),
+        entry.toVersion(),
+        basis,
+        entry.sourceVersion(),
+        decision,
+        reason == null ? null : reason.label());
   }
 }

@@ -25,7 +25,7 @@ class AuditQueryServiceTests {
   private final DbScope scope = mock(DbScope.class);
   private final AuditQueryService service = new AuditQueryService(mapper, permissions, scope);
   private final UUID id = UUID.fromString("00000000-0000-7000-8000-000000000001");
-  private final CurrentAccount current = new CurrentAccount(id, id, id, id, id, "작업");
+  private final CurrentAccount current = CurrentAccount.humanSession(id, id, id, id, id, "작업");
 
   @Test
   void 감사_권한을_먼저_확인하고_없으면_자료를_읽지_않는다() {

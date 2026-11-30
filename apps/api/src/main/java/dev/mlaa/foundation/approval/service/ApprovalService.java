@@ -80,6 +80,7 @@ public class ApprovalService {
 
   private Challenge openWork(CurrentAccount current, ChallengeCreate request) {
     scope.organization(current.organizationId());
+    requireHuman(current);
     UUID projectId;
     int version;
     boolean management = MANAGEMENT.contains(request.targetKind());
@@ -121,11 +122,7 @@ public class ApprovalService {
         current.accountId(),
         projectId,
         digest);
-    audit.allowed(
-        current.organizationId(),
-        current.accountId(),
-        management ? "P-GRANT" : ACTION,
-        request.targetId());
+    audit.allowed(current, management ? "P-GRANT" : ACTION, request.targetId());
     return new Challenge(
         started.challenge(), started.expiresAt(), json.readTree(started.publicKeyJson()));
   }
@@ -143,6 +140,7 @@ public class ApprovalService {
 
   private Approved approveWork(CurrentAccount current, ApprovalCreate request) {
     scope.organization(current.organizationId());
+    requireHuman(current);
     byte[] challenge;
     try {
       challenge = HexFormat.of().parseHex(request.challengeId());
@@ -197,8 +195,18 @@ public class ApprovalService {
         && mapper.markApproved(target.recordId(), target.latestVersion(), approvalId) != 1) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 승인된 버전입니다");
     }
-    audit.allowed(current.organizationId(), current.accountId(), action, row.targetId());
+    audit.allowed(current, action, row.targetId());
     return new Approved(approvalId, now, self);
+  }
+
+  /**
+   * 승인은 사람이 로그인 세션에서 패스키로만 만든다 — 프로젝트 연결(에이전트) 주체는 도전값을 열지도 승인하지도 못한다. 계정 종류가 「작업」이어도 사람 세션의 증거가
+   * 아니다.
+   */
+  private static void requireHuman(CurrentAccount current) {
+    if (!current.human()) {
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "승인은 사람이 직접 합니다");
+    }
   }
 
   private @Nullable ChallengeRow attemptedChallenge(ApprovalCreate request) {

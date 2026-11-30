@@ -23,6 +23,8 @@ export function Layout({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {/* 시연 기간에는 어느 주소도 검색에 싣지 않는다 — 운영 환경을 열 때 공개 화면만 허용으로 바꾼다 */}
+        <meta name="robots" content="noindex" />
         <Meta />
         <Links />
       </head>

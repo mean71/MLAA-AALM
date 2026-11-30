@@ -341,7 +341,7 @@ class OrgAccountManagementIntegrationTests {
   }
 
   @Test
-  void 활성화_코드는_발급자가_보고_다시_보내고_철회한다() throws Exception {
+  void 활성화_코드는_같은_권한의_관리자_누구나_다시_보내고_철회한다() throws Exception {
     Cookie owner = flows.ownerSession("owner4@example.test", "코드 조직");
     Worker pending = worker(owner, "정대기", "pending@example.test", Seeds.MEMBER_ROLE, false);
     String path = "/api/v1/org/accounts/" + pending.account() + "/activation-codes";
@@ -388,23 +388,31 @@ class OrgAccountManagementIntegrationTests {
     mvc.perform(get(path + "?sort=hash").cookie(owner))
         .andExpect(status().isUnprocessableContent());
 
-    // 발급자가 아닌 관리자는 철회하지 못하고 목록에서도 보이지 않는다
+    // 발급한 사람이 아니어도 같은 권한(P-ACCOUNT-LINK)을 가진 관리자는 다시 보내고 철회한다
     Cookie admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
-    mvc.perform(get(path).cookie(admin)).andExpect(jsonPath("$.total").value(0));
-    mvc.perform(flows.write("/api/v1/org/activation-codes/" + newCode + "/revoke", "{}", admin))
-        .andExpect(status().isForbidden());
+    JsonNode byAdmin =
+        flows.body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/org/activation-codes/" + newCode + "/resend",
+                        "{\"send_link_mail\":false}",
+                        admin))
+                .andExpect(status().isOk()));
+    String adminCode = byAdmin.path("activation_code_id").asString();
+    mvc.perform(
+            flows.write(
+                "/api/v1/auth/activation/check",
+                "{\"activation_code\":\"" + resent.path("activation_code").asString() + "\"}"))
+        .andExpect(jsonPath("$.valid").value(false));
     assertThat(
-            count(
-                "select count(*) from mlaa.audit_log where decision = '거부' and reason = '범위_밖'"
-                    + " and target_id = '"
-                    + newCode
-                    + "'"))
-        .isEqualTo(1);
+            count("select count(*) from mlaa.audit_log where decision = '거부' and reason = '범위_밖'"))
+        .isZero();
 
-    mvc.perform(flows.write("/api/v1/org/activation-codes/" + newCode + "/revoke", "{}", owner))
+    // 관리자가 다시 보낸 코드를 발급하지 않은 소유자가 철회한다
+    mvc.perform(flows.write("/api/v1/org/activation-codes/" + adminCode + "/revoke", "{}", owner))
         .andExpect(responseSchema("post", "/api/v1/org/activation-codes/{code_id}/revoke", 200))
-        .andExpect(jsonPath("$.id").value(newCode));
-    mvc.perform(flows.write("/api/v1/org/activation-codes/" + newCode + "/revoke", "{}", owner))
+        .andExpect(jsonPath("$.id").value(adminCode));
+    mvc.perform(flows.write("/api/v1/org/activation-codes/" + adminCode + "/revoke", "{}", admin))
         .andExpect(status().isUnprocessableContent());
     mvc.perform(
             flows.write(
@@ -429,9 +437,14 @@ class OrgAccountManagementIntegrationTests {
             count(
                 "select count(*) from mlaa.audit_log where decision = '허용'"
                     + " and action_id = 'P-ACCOUNT-LINK' and target_id = '"
-                    + newCode
+                    + adminCode
                     + "'"))
-        .isEqualTo(2); // 다시 보내기로 만든 코드 · 철회
+        .isEqualTo(2); // 관리자가 다시 보내기로 만든 코드 · 소유자의 철회
+    // 연결 발급 권한이 없으면 철회하지 못한다
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/activation-codes/" + done.codeId() + "/revoke", "{}", done.session()))
+        .andExpect(status().isForbidden());
   }
 
   @Test

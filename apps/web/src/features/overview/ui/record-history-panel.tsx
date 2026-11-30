@@ -246,7 +246,7 @@ export function RecordHistoryPanel({
             />
           ) : (
             <>
-              {rechecks.items ? (
+              {rechecks.items && rechecks.open !== undefined ? (
                 <p className="mb-2 text-md text-text-muted">
                   {rechecks.complete
                     ? t('history.recheckCount', {

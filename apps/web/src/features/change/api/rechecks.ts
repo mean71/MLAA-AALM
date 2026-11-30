@@ -22,7 +22,7 @@ export interface RecheckWhere {
 export interface Rechecks {
   /** 열린 것이 먼저 — 열린 것을 다 읽으면 생기고, 닫힌 것은 읽히는 대로 뒤에 붙는다 */
   items: Recheck[] | undefined;
-  /** 서버가 센 열린 수 */
+  /** 서버가 센 열린 수 — 열린 것 조건을 모두 읽어야 생긴다 */
   open: number | undefined;
   /** 전체 수(닫힌 것까지) — 닫힌 것까지 다 읽어야 생긴다 */
   total: number | undefined;
@@ -79,8 +79,10 @@ export function useRechecks(
   });
   const failed = results.find((result) => result.isError);
   const refetch = () => results.forEach((result) => void result.refetch());
-  const openReady = results.every((result, index) => asks[index]!.close || result.data);
-  if (failed || !openReady) {
+  // 열린 것 가운데 하나라도 오면 그린다 — 다른 조건(예: 이 기록이 원인인 것)이 늦어도 이미 읽은 줄을 막지 않는다.
+  // 모두 와야 하는 것은 수(전체 · 닫힘)뿐이다
+  const anyOpen = results.some((result, index) => !asks[index]!.close && result.data);
+  if (failed || !anyOpen) {
     return {
       items: undefined,
       open: undefined,
@@ -110,9 +112,11 @@ export function useRechecks(
     }
   });
   const complete = results.every((result) => result.data);
+  const allOpen = results.every((result, index) => asks[index]!.close || result.data);
   return {
     items: [...opened, ...closed],
-    open,
+    // 열린 수는 열린 것을 모두 읽은 뒤에만 — 일부만 센 수를 보이지 않는다
+    open: allOpen ? open : undefined,
     total: complete ? total : undefined,
     complete,
     truncated,

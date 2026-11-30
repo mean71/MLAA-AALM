@@ -26,6 +26,9 @@ export default defineConfig({
   plugins: [tailwindcss(), testing ? react() : reactRouter(), ...(devStub ? [stubApi()] : [])],
   define: { __MLAA_DEV_STUB__: JSON.stringify(devStub) },
   server: {
+    // 개발 서버는 IPv4 루프백에 뜬다 — IPv6 루프백에만 뜨면 Windows에서 브라우저가 새 연결을 열 때마다
+    // IPv4 시도가 2초씩 기다린 뒤 넘어가 조회가 몇 초씩 늦는다
+    host: '127.0.0.1',
     // 개발 서버만 — /api를 로컬 서버로 넘긴다. 배포된 묶음에는 영향이 없다
     proxy: devStub
       ? undefined

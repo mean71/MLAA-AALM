@@ -21,6 +21,7 @@ let approvalStatus = 200;
 /** 닫힌 재확인(해결 유형 조건) 조회를 붙잡는다 — 느린 닫힌 수 조회 흉내 */
 let holdClosed = false;
 let slowCause = false;
+let holdCause = false;
 const adapter: AxiosAdapter = async (config) => {
   const url = new URL(config.url ?? '', 'http://localhost');
   seen.push(url);
@@ -96,6 +97,7 @@ const adapter: AxiosAdapter = async (config) => {
   }
   if (url.pathname === '/api/v1/projects/p1/recheck-targets') {
     if (holdClosed && url.searchParams.has('close')) return new Promise(() => {});
+    if (holdCause && url.searchParams.has('cause_rec_id')) return new Promise(() => {});
     // 원인 쪽 열린 것은 늦게 온다 — 진짜 서버에서 머리의 열린 것보다 뒤에 끝나는 차례
     if (slowCause && url.searchParams.has('cause_rec_id') && !url.searchParams.has('close'))
       await new Promise((resolve) => setTimeout(resolve, 80));
@@ -191,6 +193,7 @@ beforeEach(() => {
   approvalStatus = 200;
   holdClosed = false;
   slowCause = false;
+  holdCause = false;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -424,4 +427,19 @@ test('머리가 열린 재확인을 이미 읽은 뒤 재확인 종류를 열어
   expect(await within(table).findByRole('link', { name: 'REQ-9 기록 9' })).toBeInTheDocument();
   await waitFor(() => expect(seen.some((url) => url.searchParams.has('close'))).toBe(true));
   expect(await screen.findByText('열림 1 · 전체 2')).toBeInTheDocument();
+});
+
+test('원인 쪽 조회가 오지 않아도 이 기록이 다시 봐야 할 줄(원인이 요구)은 먼저 그린다', async () => {
+  holdCause = true;
+  show(
+    <>
+      <HeaderCount />
+      <RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" />
+    </>,
+  );
+  expect(await screen.findByText('머리 열린 재확인 1')).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('tab', { name: /^재확인/ }));
+  const table = await screen.findByRole('table', { name: '이 기록의 재확인 대상' });
+  expect(await within(table).findByRole('link', { name: 'REQ-9 기록 9' })).toBeInTheDocument();
+  expect(within(table).queryByRole('status', { name: '불러오는 중…' })).toBeNull();
 });

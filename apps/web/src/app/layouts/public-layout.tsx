@@ -1,6 +1,7 @@
 import { Link, Outlet } from 'react-router';
 import { useLegalDocument } from '../../features/foundation/public';
 import { t } from '../../shared/i18n/t';
+import { Icon } from '../../shared/ui/icon/icon';
 import { PublicHead } from './public-head';
 
 /** 공개 바닥 — 서비스 상태(운영 고지에 주소가 있을 때만) · 이용약관 · 개인정보 처리방침 */
@@ -14,8 +15,14 @@ function PublicFoot() {
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {statusUrl ? (
             <li>
-              <a href={statusUrl} target="_blank" rel="noreferrer" className={linkClass}>
+              <a
+                href={statusUrl}
+                target="_blank"
+                rel="noreferrer"
+                className={linkClass + ' inline-flex items-center gap-1'}
+              >
                 {t('publicFoot.status')}
+                <Icon name="external" size="sm" />
               </a>
             </li>
           ) : null}

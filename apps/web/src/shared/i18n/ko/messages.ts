@@ -38,6 +38,7 @@ export const messages = {
   'auth.rateLimitedNoTime': '시도가 많아 잠시 막혔습니다. 잠시 뒤 다시 시도해 주세요',
 
   'publicHead.about': '소개',
+  'help.menu.open': '소개 · 도움말',
   'publicHead.toDashboard': '내 대시보드',
   'publicFoot.label': '서비스 정보',
   'publicFoot.status': '서비스 상태',

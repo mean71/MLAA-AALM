@@ -18,11 +18,14 @@ export interface RecheckWhere {
 }
 
 export interface Rechecks {
-  /** 열린 것이 먼저 — 읽는 중이면 없음 */
+  /** 열린 것이 먼저 — 열린 것을 다 읽으면 생기고, 닫힌 것은 읽히는 대로 뒤에 붙는다 */
   items: Recheck[] | undefined;
-  /** 서버가 센 열린 수 · 전체 수(닫힌 것까지) */
+  /** 서버가 센 열린 수 */
   open: number | undefined;
+  /** 전체 수(닫힌 것까지) — 닫힌 것까지 다 읽어야 생긴다 */
   total: number | undefined;
+  /** 닫힌 것까지 다 읽음 — 닫힌 수 · 전체 수를 셀 수 있다 */
+  complete: boolean;
   /** 한 조건의 줄이 서버 상한을 넘어 앞 줄만 읽음 */
   truncated: boolean;
   error: unknown;
@@ -32,6 +35,7 @@ export interface Rechecks {
 /**
  * 재확인 대상 — 조건마다 열린 것과(닫힌 것을 볼 때는) 해결 유형마다 닫힌 것을 서버에 묻는다.
  * 서버는 해결 유형을 고르지 않으면 열린 것만 주므로, 닫힌 수는 해결 유형마다 센 것을 더한다.
+ * 닫힌 것 조회는 여럿이라 늦을 수 있다 — 열린 것을 먼저 돌려주고 닫힌 것이 오는 대로 붙인다.
  */
 export function useRechecks(
   projectId: string,
@@ -59,11 +63,13 @@ export function useRechecks(
   });
   const failed = results.find((result) => result.isError);
   const refetch = () => results.forEach((result) => void result.refetch());
-  if (failed || results.some((result) => !result.data)) {
+  const openReady = results.every((result, index) => asks[index]!.close || result.data);
+  if (failed || !openReady) {
     return {
       items: undefined,
       open: undefined,
       total: undefined,
+      complete: false,
       truncated: false,
       error: failed?.error ?? null,
       refetch,
@@ -75,9 +81,9 @@ export function useRechecks(
   const opened: Recheck[] = [];
   const closed: Recheck[] = [];
   results.forEach((result, index) => {
-    const page = result.data!;
-    const rows = page.items ?? [];
-    const count = page.total ?? rows.length;
+    if (!result.data) return;
+    const rows = result.data.items ?? [];
+    const count = result.data.total ?? rows.length;
     truncated = truncated || count > rows.length;
     total += count;
     if (asks[index]!.close) {
@@ -87,7 +93,16 @@ export function useRechecks(
       opened.push(...rows);
     }
   });
-  return { items: [...opened, ...closed], open, total, truncated, error: null, refetch };
+  const complete = results.every((result) => result.data);
+  return {
+    items: [...opened, ...closed],
+    open,
+    total: complete ? total : undefined,
+    complete,
+    truncated,
+    error: null,
+    refetch,
+  };
 }
 
 /** 원인 기록의 그 버전이 낳은 것만 — 서버는 원인 버전 조건을 받지 않는다 */

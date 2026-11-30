@@ -99,7 +99,7 @@ export function RecheckProgress({
       </p>
     );
   }
-  if (!rechecks.items) {
+  if (!rechecks.items || !rechecks.complete) {
     return <p role="status">{t('common.loading')}</p>;
   }
   const items = rechecks.items;

@@ -17,6 +17,8 @@ let empty = false;
 let permissionActions = ['P-VIEW-CONTENT'];
 let permissionStatus = 200;
 let approvalStatus = 200;
+/** 닫힌 재확인(해결 유형 조건) 조회를 붙잡는다 — 느린 닫힌 수 조회 흉내 */
+let holdClosed = false;
 const adapter: AxiosAdapter = (config) => {
   const url = new URL(config.url ?? '', 'http://localhost');
   seen.push(url);
@@ -91,6 +93,7 @@ const adapter: AxiosAdapter = (config) => {
     return json({ items: all, total: all.length, page, size: 25 });
   }
   if (url.pathname === '/api/v1/projects/p1/recheck-targets') {
+    if (holdClosed && url.searchParams.has('close')) return new Promise(() => {});
     // 해결 유형을 고르지 않으면 열린 것만 — r1이 영향받은 열린 것 하나, r1이 원인인 닫힌 것 하나
     const rows = [
       {
@@ -172,6 +175,7 @@ beforeEach(() => {
   permissionActions = ['P-VIEW-CONTENT'];
   permissionStatus = 200;
   approvalStatus = 200;
+  holdClosed = false;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -263,6 +267,15 @@ test('기록 이력은 이 기록의 변경 요청을 서버 조건으로 읽고
   expect(rows[1]).toHaveTextContent('갱신함');
   expect(await within(table).findByRole('link', { name: 'REQ-9 기록 9' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /닫기/ })).toBeNull();
+});
+test('닫힌 재확인 조회가 늦어도 재확인 종류는 열린 것을 먼저 그린다', async () => {
+  holdClosed = true;
+  show(<RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" />);
+  fireEvent.click(await screen.findByRole('tab', { name: /^재확인/ }));
+  const table = await screen.findByRole('table', { name: '이 기록의 재확인 대상' });
+  expect(await within(table).findByRole('link', { name: 'REQ-9 기록 9' })).toBeInTheDocument();
+  expect(within(table).getByText('열림')).toBeInTheDocument();
+  expect(screen.getByText('열림 1 · 닫힌 것을 읽는 중')).toBeInTheDocument();
 });
 test('감사 권한 거부 뒤에도 기록의 버전 이력으로 돌아갈 수 있다', async () => {
   auditStatus = 403;

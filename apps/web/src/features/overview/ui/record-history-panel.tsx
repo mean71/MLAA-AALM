@@ -242,10 +242,12 @@ export function RecordHistoryPanel({
             <>
               {rechecks.items ? (
                 <p className="mb-2 text-md text-text-muted">
-                  {t('history.recheckCount', {
-                    open: rechecks.open ?? 0,
-                    total: rechecks.total ?? 0,
-                  })}
+                  {rechecks.complete
+                    ? t('history.recheckCount', {
+                        open: rechecks.open ?? 0,
+                        total: rechecks.total ?? 0,
+                      })
+                    : t('history.recheckCountPending', { open: rechecks.open ?? 0 })}
                   {rechecks.truncated ? ` · ${t('recheck.truncated')}` : null}
                 </p>
               ) : null}

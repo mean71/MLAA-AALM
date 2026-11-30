@@ -653,6 +653,7 @@ export const messages = {
   'history.recheckTable': '이 기록의 재확인 대상',
   'history.openRechecks': '열린 재확인 대상',
   'history.recheckCount': '열림 {open} · 전체 {total}',
+  'history.recheckCountPending': '열림 {open} · 닫힌 것을 읽는 중',
   'history.noRechecks': '이 기록에 걸린 재확인 대상이 없습니다',
   'history.open': '지금 열린 것',
   'history.what': '무엇을 왜',

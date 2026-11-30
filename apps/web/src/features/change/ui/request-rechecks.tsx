@@ -31,7 +31,7 @@ export function RequestRechecks({
       className="mb-4 rounded-card border border-surface-border bg-surface-raised p-4"
     >
       <h2 className="mb-1 text-xl font-bold text-text-strong">{t('chg.recheck.title')}</h2>
-      {mine ? (
+      {mine && rechecks.complete ? (
         <p className="mb-3 text-md text-text-muted">
           {t('chg.recheck.count', { closed, total: mine.length })}
           {rechecks.truncated ? <span className="ml-2">{t('recheck.truncated')}</span> : null}

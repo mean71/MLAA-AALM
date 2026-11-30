@@ -2,10 +2,9 @@
 import { type RouteConfig, index, layout, route } from '@react-router/dev/routes';
 export default [
   layout('app/layouts/public-layout.tsx', [
-    route('about', 'pages/foundation/public/pg-pub-01.route.tsx', { id: 'PG-PUB-01' }),
     route('terms', 'pages/foundation/public/pg-pub-02.route.tsx', { id: 'PG-PUB-02' }),
     route('privacy', 'pages/foundation/public/pg-pub-03.route.tsx', { id: 'PG-PUB-03' }),
-    route('about/features', 'pages/foundation/public/pg-pub-05.route.tsx', { id: 'PG-PUB-05' }),
+    route('about', 'pages/foundation/public/pg-pub-05.route.tsx', { id: 'PG-PUB-05' }),
     route('about/tour', 'pages/foundation/public/pg-pub-06.route.tsx', { id: 'PG-PUB-06' }),
   ]),
   layout('app/layouts/auth-layout.tsx', [

@@ -119,16 +119,25 @@ export function build({ front, plan, tour, specs }) {
 
   const planById = new Map(plan.screens.map((s) => [s.id, s]));
   const routes = front.routes.filter((r) => r.path !== '*');
-  const implemented = new Set(routes.map((r) => r.id));
+  // 라우트 줄 없이 그리는 화면(같은 주소를 다른 화면과 나눠 가짐) — 까닭과 함께 손으로 적고, 열린 화면 셈에 넣는다
+  const withoutRoute = tour.withoutRoute ?? [];
+  for (const w of withoutRoute) {
+    if (!w.id || !w.path || !w.why) problems.push('라우트 없는 화면에 빈 칸: ' + (w.id ?? '?'));
+    if (routes.some((r) => r.id === w.id))
+      problems.push('라우트 줄이 있는데 라우트 없는 화면으로 적음: ' + w.id);
+    if (!routes.some((r) => r.path === w.path))
+      problems.push(`라우트 없는 화면의 주소를 맡은 라우트가 없음: ${w.id} ${w.path}`);
+  }
+  const implemented = new Set([...routes.map((r) => r.id), ...withoutRoute.map((w) => w.id)]);
   const open = routes.filter((r) => r.layout !== 'public');
   const openIds = new Set(open.map((r) => r.id));
   const featureKeys = new Set(tour.features.map((f) => f.key));
 
   for (const f of tour.features) {
     if (!/^[a-z]+$/.test(f.key ?? '')) problems.push('기능 묶음 키 오류: ' + f.key);
-    if (typeof f.name !== 'string' || !f.name.trim())
-      problems.push('기능 묶음 이름 없음: ' + f.key);
-    if (!strings(f.items, 1, 4)) problems.push('기능 묶음의 할 수 있는 일은 1~4줄: ' + f.key);
+    for (const field of ['name', 'headline', 'body'])
+      if (typeof f[field] !== 'string' || !f[field].trim())
+        problems.push(`기능 묶음 ${field} 없음: ${f.key}`);
     if (!Array.isArray(f.screens) || !f.screens.length)
       problems.push('기능 묶음에 화면이 없음: ' + f.key);
     for (const id of f.screens ?? [])
@@ -191,7 +200,14 @@ export function build({ front, plan, tour, specs }) {
     const anchor = screens.some((s) => s.feature === f.key)
       ? f.key
       : (screens.find((s) => s.id === opened[0])?.feature ?? null);
-    return { key: f.key, name: f.name, items: f.items ?? [], open: opened.length > 0, anchor };
+    return {
+      key: f.key,
+      name: f.name,
+      headline: f.headline,
+      body: f.body,
+      open: opened.length > 0,
+      anchor,
+    };
   });
   if (!flows.length) problems.push('따라 해 볼 흐름이 없음');
   if (!features.some((f) => f.open)) problems.push('열린 기능 묶음이 없음');
@@ -229,7 +245,7 @@ export function build({ front, plan, tour, specs }) {
     ...screens.flatMap((s) => [s.title, ...s.try, ...s.notYet]),
     ...flows.flatMap((f) => [f.title, ...f.steps]),
     ...groups.flatMap((g) => [g.name, ...g.titles]),
-    ...features.flatMap((f) => [f.name ?? '', ...f.items]),
+    ...features.flatMap((f) => [f.name ?? '', f.headline ?? '', f.body ?? '']),
   ];
   for (const text of visible)
     if (VISIBLE_FORBIDDEN.test(text)) problems.push('화면 글 금지 표기: ' + text);

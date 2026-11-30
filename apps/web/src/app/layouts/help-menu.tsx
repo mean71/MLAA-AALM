@@ -6,13 +6,12 @@ import { Icon } from '../../shared/ui/icon/icon';
 import { useDismissLayer } from '../../shared/ui/shell/dismiss-layer';
 
 const LINKS = [
-  { to: '/about', label: 'about.nav.about' },
-  { to: '/about/features', label: 'about.nav.features' },
+  { to: '/about', label: 'about.nav.features' },
   { to: '/about/tour', label: 'about.nav.tour' },
 ] as const;
 
 /**
- * 소개 · 도움말 — 상단 바의 물음표 단추를 누르면 작은 창으로 소개 세 화면으로 가는 길을 보인다.
+ * 소개 · 도움말 — 상단 바의 물음표 단추를 누르면 작은 창으로 서비스 설명(기능 설명 · 시연 안내)으로 가는 길을 보인다.
  * 닫힘은 계정 메뉴와 같다: Esc · 바깥 누름 · 항목 고름. 같은 탭에서 연다(공개 머리의 [내 대시보드]로 돌아온다)
  */
 export function HelpMenu() {

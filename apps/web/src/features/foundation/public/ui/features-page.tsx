@@ -1,57 +1,61 @@
 import { Link } from 'react-router';
 import { TOUR } from '../../../../shared/config/tour.generated';
 import { t } from '../../../../shared/i18n/t';
-import { InfoCard } from '../../../../shared/ui/base/info-card';
 import { LinkButton } from '../../../../shared/ui/base/link-button';
 import { StatusBadge } from '../../../../shared/ui/base/status-badge';
-import { featureState, orderedFeatures, type TourData } from '../model/tour';
+import { Icon } from '../../../../shared/ui/icon/icon';
+import { orderedFeatures, type TourData } from '../model/tour';
 import { AboutNav } from './about-nav';
 
 /**
- * 기능 설명 — 기능 묶음마다 「지금 쓸 수 있음」 · 「준비 중」을 글자 표지로 가른다.
- * 상태는 생성 자료(그 묶음을 여는 화면이 열렸는가)에서 오고, 지금 쓸 수 있는 묶음만 시연 안내로 가는 링크를 갖는다.
- * 서버를 읽지 않는다.
+ * 서비스 설명 › 기능 설명 — 무엇을 할 수 있는지 묶음마다 짧은 이름 · 제목 · 본문.
+ * 지금 되는 묶음은 시연 안내의 그 묶음으로 가는 길을, 아직 열리지 않은 묶음은 「준비 중」 표지만 둔다.
+ * 열림 여부는 생성 자료(그 묶음을 여는 화면이 열렸는가)에서 오고, 서버를 읽지 않는다.
  */
 export function FeaturesPage({ data = TOUR }: { data?: TourData }) {
   const features = orderedFeatures(data);
   return (
     <div className="mx-auto w-full max-w-(--mlaa-size-content-max)">
       <AboutNav />
-      <h1 className="mb-3 text-2xl font-bold text-text-strong">{t('about.features.title')}</h1>
-      <p className="mb-2 text-lg text-text-muted">{t('about.features.lead')}</p>
-      <ul className="mb-4 flex list-disc flex-col gap-1 pl-6 text-lg text-text-strong">
-        <li>{t('about.features.q1')}</li>
-        <li>{t('about.features.q2')}</li>
-        <li>{t('about.features.q3')}</li>
-      </ul>
-      <p className="mb-8 text-md text-text-subtle">{t('about.features.planned.note')}</p>
+      <header className="mb-8 flex flex-col gap-3">
+        <h1 className="text-3xl font-bold tracking-tight text-text-strong">
+          {t('about.features.title')}
+        </h1>
+        <p className="max-w-[48em] text-lg leading-body text-text-muted">
+          {t('about.features.lead')}
+        </p>
+      </header>
       <div className="mb-10 grid grid-cols-1 gap-4 tablet:grid-cols-2">
-        {features.map((feature) => {
-          const state = featureState(feature);
-          return (
-            <InfoCard
-              key={feature.key}
-              title={feature.name}
-              badge={<StatusBadge tone={state.tone}>{t(state.label)}</StatusBadge>}
-              footer={
-                feature.open && feature.anchor ? (
-                  <Link
-                    to={`/about/tour#${feature.anchor}`}
-                    className="text-lg text-text-link hover:underline"
-                  >
-                    {t('about.features.try')}
-                  </Link>
-                ) : null
-              }
+        {features.map((feature) => (
+          <section
+            key={feature.key}
+            aria-labelledby={'feature-' + feature.key}
+            className="flex flex-col gap-3 rounded-panel border border-surface-border bg-surface-raised p-6"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold text-brand-primary">{feature.name}</span>
+              {feature.open ? null : (
+                <StatusBadge tone="neutral">{t('about.state.planned')}</StatusBadge>
+              )}
+            </div>
+            <h2
+              id={'feature-' + feature.key}
+              className="text-xl font-bold break-keep text-text-strong"
             >
-              <ul className="flex list-disc flex-col gap-1 pl-5">
-                {feature.items.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </InfoCard>
-          );
-        })}
+              {feature.headline}
+            </h2>
+            <p className="flex-1 text-md leading-body text-text-muted">{feature.body}</p>
+            {feature.open && feature.anchor ? (
+              <Link
+                to={`/about/tour#${feature.anchor}`}
+                className="inline-flex items-center gap-1 self-start text-md text-text-link hover:underline"
+              >
+                {t('about.features.try')}
+                <Icon name="arrowRight" size="sm" />
+              </Link>
+            ) : null}
+          </section>
+        ))}
       </div>
       <LinkButton to="/signup" variant="primary" size="lg">
         {t('about.start')}

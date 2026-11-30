@@ -38,9 +38,27 @@ const tour = () => ({
     { from: '공개 페이지', name: '공개 페이지' },
   ],
   features: [
-    { key: 'account', name: '계정', items: ['패스키로 로그인'], screens: ['PG-AUTH-01'] },
-    { key: 'document', name: '문서', items: ['문서를 봅니다'], screens: ['PG-REQ-02'] },
-    { key: 'records', name: '기록', items: ['버전으로 남습니다'], screens: ['PG-REQ-01'] },
+    {
+      key: 'account',
+      name: '계정',
+      headline: '패스키로 로그인',
+      body: '패스키로 로그인',
+      screens: ['PG-AUTH-01'],
+    },
+    {
+      key: 'document',
+      name: '문서',
+      headline: '문서를 봅니다',
+      body: '문서를 봅니다',
+      screens: ['PG-REQ-02'],
+    },
+    {
+      key: 'records',
+      name: '기록',
+      headline: '버전으로 남습니다',
+      body: '버전으로 남습니다',
+      screens: ['PG-REQ-01'],
+    },
   ],
   screens: {
     'PG-AUTH-01': { feature: 'account', try: ['[패스키로 로그인]'] },
@@ -67,9 +85,30 @@ test('정상 입력 — 열린 화면 · 흐름 · 묶음 · 설계만 된 화�
   );
   assert.deepEqual(data.flows, [{ title: '요구를 만든다', steps: ['만든다', '고친다'] }]);
   assert.deepEqual(data.features, [
-    { key: 'account', name: '계정', items: ['패스키로 로그인'], open: true, anchor: 'account' },
-    { key: 'document', name: '문서', items: ['문서를 봅니다'], open: false, anchor: null },
-    { key: 'records', name: '기록', items: ['버전으로 남습니다'], open: true, anchor: 'records' },
+    {
+      key: 'account',
+      name: '계정',
+      headline: '패스키로 로그인',
+      body: '패스키로 로그인',
+      open: true,
+      anchor: 'account',
+    },
+    {
+      key: 'document',
+      name: '문서',
+      headline: '문서를 봅니다',
+      body: '문서를 봅니다',
+      open: false,
+      anchor: null,
+    },
+    {
+      key: 'records',
+      name: '기록',
+      headline: '버전으로 남습니다',
+      body: '버전으로 남습니다',
+      open: true,
+      anchor: 'records',
+    },
   ]);
   // 공개 화면은 열린 화면 표에는 없지만 설계한 화면에서는 열린 것으로 센다
   assert.equal(data.planned.total, 4);
@@ -129,12 +168,12 @@ test('흐름 이름 · 단계 이름이 글자 그대로가 아니면 멈춘다 
   assert.throws(() => build(i), /frame\.spec\.ts:1 흐름 이름이 글자 그대로가 아님/);
 });
 
-test('기능 묶음은 이름과 할 수 있는 일 1~4줄이 있어야 하고, 그 글도 금지 표기를 본다', () => {
+test('기능 묶음은 짧은 이름 · 제목 · 본문이 있어야 하고, 그 글도 금지 표기를 본다', () => {
   const i = input();
-  i.tour.features[1].items = [];
-  assert.throws(() => build(i), /할 수 있는 일은 1~4줄: document/);
+  i.tour.features[1].body = '';
+  assert.throws(() => build(i), /기능 묶음 body 없음: document/);
   const j = input();
-  j.tour.features[1].items = ['PG-REQ-02 화면에서 봅니다'];
+  j.tour.features[1].body = 'PG-REQ-02 화면에서 봅니다';
   assert.throws(() => build(j), /화면 글 금지 표기/);
 });
 
@@ -167,6 +206,20 @@ test('흐름 보일 이름이 있으면 그것을 보이고, 없는 시험 제�
   const j = input();
   j.tour.flowNames = { '없는 흐름': '이름' };
   assert.throws(() => build(j), /낡은 흐름 보일 이름/);
+});
+
+test('라우트 없이 그리는 화면은 열린 셈에 넣고, 주소를 맡은 라우트가 없거나 라우트 줄이 있으면 멈춘다', () => {
+  const i = input();
+  i.front.routes = i.front.routes.filter((r) => r.id !== 'PG-PUB-01');
+  i.tour.withoutRoute = [{ id: 'PG-PUB-01', path: '/login', why: '같은 주소' }];
+  assert.equal(build(i).planned.open, 3);
+  const j = input();
+  j.tour.withoutRoute = [{ id: 'PG-PUB-01', path: '/login', why: '같은 주소' }];
+  assert.throws(() => build(j), /라우트 줄이 있는데/);
+  const k = input();
+  k.front.routes = k.front.routes.filter((r) => r.id !== 'PG-PUB-01');
+  k.tour.withoutRoute = [{ id: 'PG-PUB-01', path: '/nowhere', why: '같은 주소' }];
+  assert.throws(() => build(k), /주소를 맡은 라우트가 없음/);
 });
 
 test('여는 길 세 경우', () => {

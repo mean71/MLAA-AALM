@@ -64,7 +64,8 @@ export function TourPage({ data = TOUR }: { data?: TourData }) {
   return (
     <div className="mx-auto w-full max-w-(--mlaa-size-content-max)">
       <AboutNav />
-      <h1 className="mb-4 text-2xl font-bold text-text-strong">{t('about.tour.title')}</h1>
+      <h1 className="mb-2 text-2xl font-bold text-text-strong">{t('about.tour.title')}</h1>
+      <p className="mb-6 text-lg text-text-muted">{t('about.tour.lead')}</p>
       <section aria-label={t('about.tour.sum.label')} className="mb-8">
         <dl className="grid grid-cols-1 gap-3 tablet:grid-cols-3">
           {counts.map((item) => (

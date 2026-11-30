@@ -9,16 +9,6 @@ export type FeatureKey = TourFeature['key'];
 export type OpenWay = 'direct' | 'in-project' | 'from-list';
 export type Who = 'pre-auth' | 'signed-in' | 'project-role' | 'org-admin';
 
-/** 기능 묶음의 상태 표지 — 그 묶음을 여는 화면이 하나라도 열렸으면 지금 쓸 수 있음, 아니면 준비 중 */
-export function featureState(feature: Pick<TourFeature, 'open'>): {
-  label: MessageKey;
-  tone: StatusTone;
-} {
-  return feature.open
-    ? { label: 'about.state.available', tone: 'success' }
-    : { label: 'about.state.planned', tone: 'neutral' };
-}
-
 /** 여는 길의 낱말 */
 export const OPEN_TEXT: Readonly<Record<Exclude<OpenWay, 'direct'>, MessageKey>> = {
   'in-project': 'about.tour.open.inProject',

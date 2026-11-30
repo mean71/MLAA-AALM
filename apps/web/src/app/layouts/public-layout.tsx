@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link, Outlet } from 'react-router';
 import { useLegalDocument } from '../../features/foundation/public';
 import { t } from '../../shared/i18n/t';
@@ -48,10 +49,30 @@ function PublicFoot() {
  */
 export default function PublicLayout() {
   return (
-    <div className="flex min-h-dvh flex-col bg-surface-bg">
-      <PublicHead variant="public" />
-      <main id="main" className="flex-1 px-4 py-6 tablet:py-8">
+    <PublicFrame>
+      <div className="px-4 py-6 tablet:py-8">
         <Outlet />
+      </div>
+    </PublicFrame>
+  );
+}
+
+/**
+ * 공개 틀 — 머리 · 본문 · 바닥. 메인 페이지(로그인 전 첫 주소)는 본문 여백 없이 넓게 쓰고,
+ * 서비스 설명 · 약관 화면은 여백을 둔다. overlay면 머리가 본문(첫 화면의 빛) 위에 떠 있다
+ */
+export function PublicFrame({
+  children,
+  overlay = false,
+}: {
+  children: ReactNode;
+  overlay?: boolean;
+}) {
+  return (
+    <div className="relative flex min-h-dvh flex-col bg-surface-bg">
+      <PublicHead variant="public" overlay={overlay} />
+      <main id="main" className="flex-1">
+        {children}
       </main>
       <PublicFoot />
     </div>

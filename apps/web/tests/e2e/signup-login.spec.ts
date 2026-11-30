@@ -120,10 +120,10 @@ test('가입해 패스키를 등록하고 로그인한 뒤 로그아웃한다', 
   await page.getByRole('button', { name: '내 계정 메뉴' }).click();
   await page.getByRole('button', { name: '로그아웃' }).click();
   await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
-  // 로그아웃 뒤 첫 주소는 서비스 소개로, 다른 보호 화면은 로그인으로 돌려보낸다
+  // 로그아웃 뒤 첫 주소는 주소를 바꾸지 않고 메인 페이지를, 다른 보호 화면은 로그인으로 돌려보낸다
   await page.goto('/');
-  await expect(page).toHaveURL(/\/about$/);
-  await expect(page.getByRole('link', { name: '무료로 시작하기' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /사람은 목표를/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
   await page.goto('/org/users');
   await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
   await expect(page).toHaveURL(/\/login\?next=%2Forg%2Fusers$/);

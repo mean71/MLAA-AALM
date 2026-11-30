@@ -25,6 +25,8 @@ public interface RecordAccess {
    * @param title 제목
    * @param values 값 묶음(딸린 줄 배열 포함 — 줄마다 line_id)
    * @param writeAction 그 종류의 쓰기 행위
+   * @param description 설명(없으면 null) — 값 묶음 밖의 버전 칸
+   * @param gitLink Git 링크(없으면 null) — 값 묶음 밖의 버전 칸
    */
   record Snapshot(
       UUID id,
@@ -36,7 +38,9 @@ public interface RecordAccess {
       boolean trashed,
       @Nullable String title,
       Map<String, Object> values,
-      String writeAction) {}
+      String writeAction,
+      @Nullable String description,
+      @Nullable String gitLink) {}
 
   /** 지금 버전(version이 없으면)이나 그 버전. 없으면 null */
   @Nullable Snapshot find(UUID recordId, @Nullable Integer version);

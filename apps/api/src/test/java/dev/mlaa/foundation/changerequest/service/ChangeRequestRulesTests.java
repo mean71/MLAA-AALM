@@ -68,11 +68,13 @@ class ChangeRequestRulesTests {
                 false,
                 "승인본",
                 Map.of(),
-                "P-REQ-WRITE"));
+                "P-REQ-WRITE",
+                null,
+                null));
     when(records.find(draft, null))
         .thenReturn(
             new RecordAccess.Snapshot(
-                draft, id, "요구", 1, 1, null, false, "초안", Map.of(), "P-REQ-WRITE"));
+                draft, id, "요구", 1, 1, null, false, "초안", Map.of(), "P-REQ-WRITE", null, null));
     ChangeRequestService service =
         new ChangeRequestService(
             mapper,

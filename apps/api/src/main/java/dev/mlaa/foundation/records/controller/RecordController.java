@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.records.controller;
 
+import dev.mlaa.foundation.records.dto.RecordDtos.Comparison;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
@@ -10,6 +11,7 @@ import dev.mlaa.foundation.records.service.RecordService;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.port.RequestLedgerPort;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -157,8 +159,20 @@ class RecordController {
   /** 기록 상세(계약: get_records_record_id) */
   @GetMapping("/api/v1/records/{recordId}")
   RecordView get(
-      @AuthenticationPrincipal CurrentAccount current, @PathVariable("recordId") UUID recordId) {
-    return records.get(current, recordId);
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("recordId") UUID recordId,
+      @RequestParam(name = "version", required = false) @Nullable @Min(1) Integer version) {
+    return records.get(current, recordId, version);
+  }
+
+  /** 두 판 비교(계약: get_records_record_id_versions_compare) */
+  @GetMapping("/api/v1/records/{recordId}/versions/compare")
+  Comparison compare(
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("recordId") UUID recordId,
+      @RequestParam(name = "from_version") @Min(1) int fromVersion,
+      @RequestParam(name = "to_version") @Min(1) int toVersion) {
+    return records.compare(current, recordId, fromVersion, toVersion);
   }
 
   /** 버전 목록(계약: get_records_record_id_versions) */

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
 /** 기록 연산의 본문 형 */
 public final class RecordDtos {
@@ -28,7 +29,17 @@ public final class RecordDtos {
       @Nullable UUID id,
       @NotBlank String kind,
       @Nullable @Size(max = 500) String title,
-      @JsonProperty("field_values") @Nullable Map<String, Object> fieldValues) {}
+      @JsonProperty("field_values") @Nullable Map<String, Object> fieldValues,
+      @Nullable @Size(max = 20000) String description) {
+
+    public RecordCreate(
+        @Nullable UUID id,
+        String kind,
+        @Nullable String title,
+        @Nullable Map<String, Object> fieldValues) {
+      this(id, kind, title, fieldValues, null);
+    }
+  }
 
   /**
    * 기록 고치기 — 새 버전을 만든다.
@@ -37,10 +48,19 @@ public final class RecordDtos {
    * @param title 제목
    * @param fieldValues 값 묶음(딸린 줄 배열 포함)
    */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
   public record RecordUpdate(
       @JsonProperty("base_version") @Min(1) int baseVersion,
       @Nullable @Size(max = 500) String title,
-      @JsonProperty("field_values") @Nullable Map<String, Object> fieldValues) {}
+      @JsonProperty("field_values") @Nullable Map<String, Object> fieldValues,
+      @Nullable JsonNode description,
+      @JsonProperty("git_link") @Nullable JsonNode gitLink) {
+
+    public RecordUpdate(
+        int baseVersion, @Nullable String title, @Nullable Map<String, Object> fieldValues) {
+      this(baseVersion, title, fieldValues, null, null);
+    }
+  }
 
   /**
    * 새 줄의 짝 — 화면이 붙인 임시 열쇠와 서버가 매긴 줄 ID.
@@ -90,7 +110,9 @@ public final class RecordDtos {
       @JsonProperty("field_values") Map<String, Object> fieldValues,
       @JsonProperty("record_version_at") OffsetDateTime at,
       @JsonProperty("acc_id") UUID accountId,
-      @JsonProperty("line_counts") Map<String, Integer> lineCounts) {
+      @JsonProperty("line_counts") Map<String, Integer> lineCounts,
+      @Nullable String description,
+      @JsonProperty("git_link") @Nullable String gitLink) {
     @JsonProperty("aci_line_count")
     public @Nullable Integer aciLineCount() {
       return lineCounts.get("aci_lines");
@@ -145,4 +167,47 @@ public final class RecordDtos {
    * @param size 쪽 크기
    */
   public record VersionPage(List<VersionItem> items, int total, int page, int size) {}
+
+  /**
+   * 두 판의 비교 — from → to. 달라진 칸마다 한 줄, 줄은 줄 ID로 짝지어 더함 · 지움 · 고침 · 옮김을 가른다.
+   *
+   * @param changes 달라진 것
+   * @param fromVersion 비교한 앞 버전
+   * @param toVersion 비교한 뒤 버전
+   * @param approvedVersion 그 기록의 승인본 버전(없으면 빔)
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record Comparison(
+      List<Difference> changes,
+      @JsonProperty("from_version") int fromVersion,
+      @JsonProperty("to_version") int toVersion,
+      @JsonProperty("approved_version") @Nullable Integer approvedVersion) {}
+
+  /**
+   * 달라진 것 한 줄.
+   *
+   * @param path 칸 경로
+   * @param kind 더함 · 지움 · 고침 · 옮김
+   * @param oldValue 이전 값(더함이면 빔)
+   * @param newValue 새 값(지움이면 빔)
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record Difference(
+      DiffPath path,
+      String kind,
+      @JsonProperty("old") @Nullable Object oldValue,
+      @JsonProperty("new") @Nullable Object newValue) {}
+
+  /**
+   * 칸 경로 — 머리의 칸 {field} · 줄의 칸 {field, array, line_id} · 줄 하나 {array, line_id}.
+   *
+   * @param field 속성 이름
+   * @param array 줄 배열 이름
+   * @param lineId 줄 ID
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record DiffPath(
+      @Nullable String field,
+      @Nullable String array,
+      @JsonProperty("line_id") @Nullable Integer lineId) {}
 }

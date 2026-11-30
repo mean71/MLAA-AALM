@@ -11,6 +11,7 @@ import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
 import dev.mlaa.foundation.records.domain.RequirementQuery;
+import dev.mlaa.foundation.records.dto.RecordDtos.Comparison;
 import dev.mlaa.foundation.records.dto.RecordDtos.LineKey;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
@@ -40,12 +41,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -59,6 +62,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class RecordService implements RecordAccess {
 
   private static final String LINES = "aci_lines";
+
+  /** Git 링크는 웹 주소만(DB 검사와 같은 식) */
+  private static final Pattern GIT_LINK = Pattern.compile("^https?://.*", Pattern.DOTALL);
 
   /** 기록 목록에서 정렬할 수 있는 열 */
   private static final Set<String> RECORD_SORT = Set.of("no", "title", "version", "kind");
@@ -155,7 +161,16 @@ public class RecordService implements RecordAccess {
               throw new MlaaException(ErrorCode.ID_UNAVAILABLE);
             }
             List<LineKey> keys =
-                writeVersion(current, id, 1, checkedTitle, definition, checkedValues, null);
+                writeVersion(
+                    current,
+                    id,
+                    1,
+                    checkedTitle,
+                    definition,
+                    checkedValues,
+                    null,
+                    blankToNull(request.description()),
+                    null);
             return new Saved(id, 1, keys);
           }
 
@@ -200,6 +215,8 @@ public class RecordService implements RecordAccess {
           private RecordRow latest = row;
           private String checkedTitle;
           private KindValidator.Validated checkedValues;
+          private @Nullable String checkedDescription;
+          private @Nullable String checkedGitLink;
 
           @Override
           public void validate() {
@@ -210,6 +227,14 @@ public class RecordService implements RecordAccess {
                     : request.fieldValues();
             checkedValues = KindValidator.validate(definition, given);
             requireRefs(latest.projectId(), definition, checkedValues);
+            // 생략 = 그대로, null = 비움
+            checkedDescription =
+                optionalText(request.description(), latest.description(), "/description", 20000);
+            checkedGitLink = optionalText(request.gitLink(), latest.gitLink(), "/git_link", 2048);
+            if (checkedGitLink != null && !GIT_LINK.matcher(checkedGitLink).matches()) {
+              throw MlaaException.field(
+                  ErrorCode.VALUE_CHECK_FAILED, "/git_link", "http:// 또는 https:// 주소여야 합니다");
+            }
           }
 
           @Override
@@ -234,7 +259,15 @@ public class RecordService implements RecordAccess {
             int version = latest.latestVersion() + 1;
             List<LineKey> keys =
                 writeVersion(
-                    current, recordId, version, checkedTitle, definition, checkedValues, null);
+                    current,
+                    recordId,
+                    version,
+                    checkedTitle,
+                    definition,
+                    checkedValues,
+                    null,
+                    checkedDescription,
+                    checkedGitLink);
             return new Saved(recordId, version, keys);
           }
 
@@ -258,6 +291,29 @@ public class RecordService implements RecordAccess {
             return Saved.class;
           }
         });
+  }
+
+  /** 생략(null)이면 앞 값, JSON null이면 비움, 글이면 그 글(빈 글은 비움) — 글이 아니거나 너무 길면 422 */
+  private static @Nullable String optionalText(
+      @Nullable JsonNode given, @Nullable String previous, String pointer, int max) {
+    if (given == null) {
+      return previous;
+    }
+    if (given.isNull()) {
+      return null;
+    }
+    if (!given.isString()) {
+      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, pointer, "글이어야 합니다");
+    }
+    String text = given.asString();
+    if (text.length() > max) {
+      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, pointer, "너무 깁니다(최대 " + max + "자)");
+    }
+    return blankToNull(text);
+  }
+
+  private static @Nullable String blankToNull(@Nullable String value) {
+    return value == null || value.isBlank() ? null : value;
   }
 
   /** 다른 기록을 가리키는 칸은 같은 프로젝트의, 정해진 종류의, 휴지통에 없는 기록이어야 한다 */
@@ -305,7 +361,9 @@ public class RecordService implements RecordAccess {
       String title,
       KindDefinition definition,
       KindValidator.Validated values,
-      @Nullable UUID changeRequestId) {
+      @Nullable UUID changeRequestId,
+      @Nullable String description,
+      @Nullable String gitLink) {
     mapper.insertVersion(
         recordId,
         version,
@@ -314,7 +372,9 @@ public class RecordService implements RecordAccess {
         definition.defVer(),
         current.accountId(),
         json.writeValueAsString(values.scalars()),
-        changeRequestId);
+        changeRequestId,
+        description,
+        gitLink);
     // 칸이 다른 기록을 가리키면 그것도 추적 링크다 — 같은 트랜잭션에서 맞춘다
     List<FieldReferences.Reference> refs = new ArrayList<>();
     for (KindDefinition.Field field : definition.fields()) {
@@ -419,7 +479,9 @@ public class RecordService implements RecordAccess {
         row.trashedAt() != null,
         row.title(),
         view.fieldValues(),
-        rule.action());
+        rule.action(),
+        row.description(),
+        row.gitLink());
   }
 
   @Override
@@ -455,7 +517,17 @@ public class RecordService implements RecordAccess {
     int version = latest.latestVersion() + 1;
     KindValidator.Validated validated = KindValidator.validate(definition, values);
     requireRefs(latest.projectId(), definition, validated);
-    writeVersion(current, recordId, version, title(title), definition, validated, changeRequestId);
+    // 변경 요청이 바꾸지 않는 버전 칸(설명 · Git 링크)은 앞 버전 그대로
+    writeVersion(
+        current,
+        recordId,
+        version,
+        title(title),
+        definition,
+        validated,
+        changeRequestId,
+        latest.description(),
+        latest.gitLink());
     return version;
   }
 
@@ -463,13 +535,36 @@ public class RecordService implements RecordAccess {
 
   @Transactional(readOnly = true)
   public RecordView get(CurrentAccount current, UUID recordId) {
-    return AuditLog.attempt(
-        audit, current, "P-VIEW-CONTENT", recordId, () -> getWork(current, recordId));
+    return get(current, recordId, null);
   }
 
-  private RecordView getWork(CurrentAccount current, UUID recordId) {
+  /** 지금 버전(version이 없으면)이나 그 버전 하나 — 없는 버전은 404. 승인본 버전은 기록의 것 그대로 */
+  @Transactional(readOnly = true)
+  public RecordView get(CurrentAccount current, UUID recordId, @Nullable Integer version) {
+    return AuditLog.attempt(
+        audit, current, "P-VIEW-CONTENT", recordId, () -> getWork(current, recordId, version));
+  }
+
+  private RecordView getWork(CurrentAccount current, UUID recordId, @Nullable Integer version) {
     scope.organization(current.organizationId());
-    return view(visible(current, recordId, null), true);
+    return view(visible(current, recordId, version), true);
+  }
+
+  /** 두 판 비교(from → to) — 없는 버전은 404 */
+  @Transactional(readOnly = true)
+  public Comparison compare(CurrentAccount current, UUID recordId, int fromVersion, int toVersion) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        "P-VIEW-CONTENT",
+        recordId,
+        () -> {
+          scope.organization(current.organizationId());
+          RecordView from = view(visible(current, recordId, fromVersion), true);
+          RecordView to = view(visible(current, recordId, toVersion), true);
+          return new Comparison(
+              VersionDiff.between(from, to), fromVersion, toVersion, to.approvedVersion());
+        });
   }
 
   @Transactional(readOnly = true)
@@ -597,7 +692,9 @@ public class RecordService implements RecordAccess {
         item.fieldValues(),
         item.at(),
         item.accountId(),
-        item.lineCounts());
+        item.lineCounts(),
+        item.description(),
+        item.gitLink());
   }
 
   @Transactional(readOnly = true)
@@ -698,7 +795,9 @@ public class RecordService implements RecordAccess {
         values,
         row.at(),
         row.accountId(),
-        lineCounts(row));
+        lineCounts(row),
+        row.description(),
+        row.gitLink());
   }
 
   /** 딸린 줄의 수 — 그 종류에 줄 배열이 있을 때만 싣는다 */

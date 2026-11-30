@@ -628,4 +628,96 @@ class RecordEngineIntegrationTests {
     mvc.perform(get(records()).cookie(member)).andExpect(status().isNotFound());
     mvc.perform(get(versions).cookie(member)).andExpect(status().isNotFound());
   }
+
+  @Test
+  void 설명은_생략하면_그대로_null이면_비우고_과거_판을_읽고_두_판을_비교한다() throws Exception {
+    JsonNode saved = created();
+    String id = saved.path("id").asString();
+    int first = saved.path("line_keys").get(0).path("line_id").asInt();
+    int second = saved.path("line_keys").get(1).path("line_id").asInt();
+    String url = "/api/v1/records/" + id;
+    mvc.perform(get(url).cookie(admin)).andExpect(jsonPath("$.description").doesNotExist());
+
+    // 2판: 설명을 넣고, 첫 줄의 글과 줄 번호를 고친다(줄은 줄 번호 차례라 두 줄의 차례가 바뀐다)
+    mvc.perform(
+            flows.put(
+                url,
+                update(
+                        1,
+                        "패스키로 로그인한다",
+                        keptLine(second, "실패는 한 모양으로 답한다", "4-2")
+                            + ","
+                            + keptLine(first, "등록한 패스키로 바로 로그인된다", "4-3"))
+                    .replaceFirst("\\{", "{\"description\":\"로그인 설명\","),
+                admin))
+        .andExpect(status().isOk());
+    // 3판: 설명을 생략하면 앞 판 그대로
+    mvc.perform(flows.put(url, "{\"base_version\":2,\"title\":\"패스키 로그인\"}", admin))
+        .andExpect(status().isOk());
+    mvc.perform(get(url).cookie(admin))
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.description").value("로그인 설명"));
+    // 4판: null이면 비운다. Git 링크는 웹 주소만
+    mvc.perform(flows.put(url, "{\"base_version\":3,\"git_link\":\"ftp://example.test/x\"}", admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/git_link"));
+    mvc.perform(
+            flows.put(
+                url,
+                "{\"base_version\":3,\"description\":null,\"git_link\":\"https://example.test/pr/1\"}",
+                admin))
+        .andExpect(status().isOk());
+    mvc.perform(get(url).cookie(admin))
+        .andExpect(jsonPath("$.version").value(4))
+        .andExpect(jsonPath("$.description").doesNotExist())
+        .andExpect(jsonPath("$.git_link").value("https://example.test/pr/1"));
+
+    // 과거 판: 그 판의 값 그대로, 없는 판은 404
+    mvc.perform(get(url).param("version", "2").cookie(admin))
+        .andExpect(jsonPath("$.version").value(2))
+        .andExpect(jsonPath("$.title").value("패스키로 로그인한다"))
+        .andExpect(jsonPath("$.description").value("로그인 설명"))
+        .andExpect(jsonPath("$.field_values.aci_lines[0].line_id").value(second));
+    mvc.perform(get(url).param("version", "9").cookie(admin)).andExpect(status().isNotFound());
+
+    // 비교 1 → 2: 설명 더함, 두 줄 옮김, 첫 줄의 글 고침
+    String compare = url + "/versions/compare";
+    mvc.perform(get(compare).param("from_version", "1").param("to_version", "2").cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(responseSchema("/api/v1/records/{record_id}/versions/compare"))
+        .andExpect(jsonPath("$.from_version").value(1))
+        .andExpect(jsonPath("$.to_version").value(2))
+        .andExpect(jsonPath("$.changes[?(@.path.field == 'description')].kind").value("더함"))
+        .andExpect(jsonPath("$.changes[?(@.kind == '옮김')].path.line_id").isArray())
+        .andExpect(jsonPath("$.changes[?(@.kind == '옮김')]", org.hamcrest.Matchers.hasSize(2)))
+        .andExpect(jsonPath("$.changes[?(@.path.field == 'aci.text')].path.line_id").value(first))
+        .andExpect(
+            jsonPath("$.changes[?(@.path.field == 'aci.text')].new").value("등록한 패스키로 바로 로그인된다"))
+        .andExpect(jsonPath("$.changes[?(@.path.field == 'title')]").isEmpty());
+    // 비교 2 → 4: 설명 지움 · 제목 고침 · Git 링크 더함, 줄은 그대로
+    mvc.perform(get(compare).param("from_version", "2").param("to_version", "4").cookie(admin))
+        .andExpect(jsonPath("$.changes[?(@.path.field == 'description')].kind").value("지움"))
+        .andExpect(jsonPath("$.changes[?(@.path.field == 'title')].kind").value("고침"))
+        .andExpect(jsonPath("$.changes[?(@.path.field == 'git_link')].kind").value("더함"))
+        .andExpect(jsonPath("$.changes[?(@.path.array == 'aci_lines')]").isEmpty());
+    mvc.perform(get(compare).param("from_version", "1").param("to_version", "9").cookie(admin))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void 만들_때_설명을_넣으면_첫_판에_남는다() throws Exception {
+    String id =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            records(),
+                            body("설명 있는 요구", "").replaceFirst("\\{", "{\"description\":\"처음 설명\","),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    mvc.perform(get("/api/v1/records/" + id).cookie(admin))
+        .andExpect(jsonPath("$.description").value("처음 설명"));
+  }
 }

@@ -19,6 +19,8 @@
       <arg column="origin" javaType="string"/>
       <arg column="approved" javaType="_boolean"/>
       <arg column="line_count" javaType="_int"/>
+      <arg column="description" javaType="string"/>
+      <arg column="git_link" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -92,9 +94,11 @@
 
   <insert id="insertVersion">
     insert into mlaa.record_version
-      (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values, proposal_id)
+      (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values, proposal_id,
+       description, git_link)
     values (#{id}, #{version}, #{organizationId}, false, #{title}, '웹', clock_timestamp(), #{defVer}, #{accountId},
-            #{fieldValues}::jsonb, #{changeRequestId,jdbcType=OTHER})
+            #{fieldValues}::jsonb, #{changeRequestId,jdbcType=OTHER}, #{description,jdbcType=VARCHAR},
+            #{gitLink,jdbcType=VARCHAR})
   </insert>
 
   <insert id="insertLine">
@@ -112,7 +116,7 @@
     select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
            (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id) as latest_ver,
            (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
-           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin,
+           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin, v.description, v.git_link,
            (v.approval_id is not null) as approved,
            (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
     from mlaa.record r
@@ -128,7 +132,7 @@
     select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
            (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id) as latest_ver,
            (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
-           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin,
+           v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin, v.description, v.git_link,
            (v.approval_id is not null) as approved,
            (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
     from mlaa.record r
@@ -282,7 +286,7 @@
   </sql>
   <select id="requirements" resultMap="row">
     select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver, v.ver as latest_ver,
-           a.approved_ver, v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin,
+           a.approved_ver, v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin, v.description, v.git_link,
            (v.approval_id is not null) as approved,
            (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
     <include refid="requirementFrom"/>

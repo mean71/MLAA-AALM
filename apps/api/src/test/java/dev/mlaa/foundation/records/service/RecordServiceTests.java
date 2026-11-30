@@ -101,7 +101,9 @@ class RecordServiceTests {
                 id,
                 "사람",
                 false,
-                0));
+                0,
+                null,
+                null));
   }
 
   @Test
@@ -124,7 +126,7 @@ class RecordServiceTests {
             eq(DenyReason.VERSION_MISMATCH));
     verify(manager).rollback(status);
     verify(mapper, never())
-        .insertVersion(any(), anyInt(), any(), any(), any(), any(), any(), any());
+        .insertVersion(any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any());
   }
 
   @Test
@@ -142,7 +144,7 @@ class RecordServiceTests {
     verify(audit, never()).allowed(any(AuditActor.class), any(AuditEntry.class));
     verifyNoMoreInteractions(audit);
     verify(mapper, never())
-        .insertVersion(any(), anyInt(), any(), any(), any(), any(), any(), any());
+        .insertVersion(any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any());
     verify(manager).rollback(status);
   }
 
@@ -169,7 +171,7 @@ class RecordServiceTests {
     assertThat(saved.id()).isEqualTo(id);
     assertThat(saved.version()).isEqualTo(3);
     assertThat(saved.lineKeys()).isEmpty();
-    verify(mapper).insertVersion(id, 3, id, "새 제목", "1", id, "{}", null);
+    verify(mapper).insertVersion(id, 3, id, "새 제목", "1", id, "{}", null, null, null);
     verify(references).sync(id, id, 3, List.of());
     verify(audit)
         .allowed(
@@ -200,7 +202,7 @@ class RecordServiceTests {
     assertThat(saved.version()).isEqualTo(1);
     assertThat(saved.lineKeys()).isEmpty();
     verify(mapper).insertRecord(saved.id(), id, "요구", id, "REQ-001");
-    verify(mapper).insertVersion(saved.id(), 1, id, "새 요구", "1", id, "{}", null);
+    verify(mapper).insertVersion(saved.id(), 1, id, "새 요구", "1", id, "{}", null, null, null);
     verify(audit)
         .allowed(
             eq(AuditActor.of(current)),

@@ -104,7 +104,7 @@ class AccountController {
     return accounts.retire(current, accountId);
   }
 
-  /** 내가 발급한 그 계정의 활성화 코드(계약: get_org_accounts_account_id_activation_codes) */
+  /** 그 계정의 활성화 코드 — 같은 권한의 관리자 누구나(계약: get_org_accounts_account_id_activation_codes) */
   @GetMapping("/api/v1/org/accounts/{accountId}/activation-codes")
   ActivationCodePage activationCodes(
       @AuthenticationPrincipal CurrentAccount current,

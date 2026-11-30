@@ -114,15 +114,13 @@ public interface OrgAccountMapper {
 
   boolean linkHasPasskey(@Param("linkId") UUID linkId);
 
-  int countMyCodes(
-      @Param("accountId") UUID accountId,
-      @Param("issuerId") UUID issuerId,
-      @Param("conditions") ListConditions conditions);
+  /** 그 계정의 활성화 코드 수(발급자 무관 — 조직 경계는 DB 격리) */
+  int countAccountCodes(
+      @Param("accountId") UUID accountId, @Param("conditions") ListConditions conditions);
 
-  List<ActivationCodeRow> myCodes(
-      @Param("accountId") UUID accountId,
-      @Param("issuerId") UUID issuerId,
-      @Param("conditions") ListConditions conditions);
+  /** 그 계정의 활성화 코드(발급자 무관 — 조직 경계는 DB 격리) */
+  List<ActivationCodeRow> accountCodes(
+      @Param("accountId") UUID accountId, @Param("conditions") ListConditions conditions);
 
   /** 쓰지 않았고 철회되지 않은 코드만 — 바꾼 줄 수 */
   int revokeCode(@Param("codeId") UUID codeId);

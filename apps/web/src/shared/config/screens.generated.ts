@@ -33,12 +33,12 @@ export const SCREEN_DATA = {
   'PG-ORG-01': {
     queries: ['Q-0019-03', 'Q-0019-16', 'Q-0019-08'],
     ownerQueries: ['Q-0019-03', 'Q-0019-16'],
-    actions: ['P-ACCOUNT-ISSUE'],
+    actions: ['P-ACCOUNT-ISSUE', 'P-TEAM-WRITE', 'P-GRANT'],
   },
   'PG-ORG-02': {
-    queries: ['Q-0019-17', 'Q-0019-13', 'Q-0019-08', 'Q-0019-09'],
-    ownerQueries: ['Q-0019-17'],
-    actions: ['P-GRANT'],
+    queries: ['Q-0019-17', 'Q-0019-13', 'Q-0019-08', 'Q-0019-09', 'Q-0019-05', 'Q-0019-16'],
+    ownerQueries: ['Q-0019-17', 'Q-0019-05'],
+    actions: ['P-GRANT', 'P-ACCOUNT-ISSUE', 'P-ACCOUNT-LINK', 'P-MEMBER-WRITE', 'P-TEAM-WRITE'],
   },
   'PG-ORG-07': {
     queries: ['Q-0019-09', 'Q-0019-03'],

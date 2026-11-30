@@ -265,7 +265,15 @@ function GrantFind({
 /** 유효 권한 — 이 계정이 할 수 있는 행위와 남에게 줄 수 있는 행위의 수(받은 유효한 할당에서 계산) */
 function EffectiveSummary({ account }: { account: AccountDetail }) {
   const roles = useQ('Q-0019-13', undefined);
-  const counts = roles.data ? effectiveCounts(account, roles.data.items) : null;
+  const counted = roles.data ? effectiveCounts(account, roles.data.items) : null;
+  // 할 수 있는 행위는 서버가 계산한 유효 권한에서 센다 — 남에게 줄 수 있는 행위는 역할의 지금 판에서
+  const counts =
+    counted && account.effective_actions
+      ? {
+          ...counted,
+          can: new Set(account.effective_actions.map((action) => action.action_id)).size,
+        }
+      : counted;
   return (
     <section
       aria-label={t('org.grant.eff.title')}
@@ -357,6 +365,16 @@ export function RolesTab({
           <StatusBadge tone="neutral">{t('org.grant.state.revoked')}</StatusBadge>
         ) : (
           <StatusBadge tone="success">{t('org.grant.state.on')}</StatusBadge>
+        ),
+    },
+    {
+      key: 'same',
+      header: t('org.grant.col.same'),
+      cell: (grant) =>
+        grant.same_person ? (
+          <StatusBadge tone="warning">{t('org.grant.same')}</StatusBadge>
+        ) : (
+          <span className="text-text-muted">—</span>
         ),
     },
     {

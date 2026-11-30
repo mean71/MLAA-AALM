@@ -21,6 +21,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.VersionItem;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
 import dev.mlaa.foundation.records.spi.FieldReferences;
+import dev.mlaa.foundation.records.spi.VersionFollowers;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
@@ -69,6 +70,7 @@ public class RecordService implements RecordAccess {
   private final RecordMapper mapper;
   private final KindRegistry kinds;
   private final FieldReferences references;
+  private final VersionFollowers followers;
   private final AuthorizationPort permissions;
   private final WriteTemplate writes;
   private final DbScope scope;
@@ -80,6 +82,7 @@ public class RecordService implements RecordAccess {
       RecordMapper mapper,
       KindRegistry kinds,
       FieldReferences references,
+      VersionFollowers followers,
       AuthorizationPort permissions,
       WriteTemplate writes,
       DbScope scope,
@@ -88,6 +91,7 @@ public class RecordService implements RecordAccess {
     this.mapper = mapper;
     this.kinds = kinds;
     this.references = references;
+    this.followers = followers;
     this.permissions = permissions;
     this.writes = writes;
     this.scope = scope;
@@ -303,6 +307,10 @@ public class RecordService implements RecordAccess {
       }
     }
     references.sync(current.organizationId(), recordId, version, refs);
+    if (version > 1) {
+      // 이 기록의 옛 버전을 가리키던 쪽에 재확인 대상을 연다
+      followers.created(current.organizationId(), recordId, version);
+    }
     List<Map<String, Object>> lines = values.lines().getOrDefault(LINES, List.of());
     List<LineKey> keys = new ArrayList<>();
     if (lines.isEmpty()) {

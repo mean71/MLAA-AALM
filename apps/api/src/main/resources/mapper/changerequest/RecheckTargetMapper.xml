@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.changerequest.mapper.RecheckTargetMapper">
+
+  <resultMap id="row" type="dev.mlaa.foundation.changerequest.domain.RecheckTargetRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="cause_kind" javaType="string"/>
+      <arg column="cause_rec_id" javaType="java.util.UUID"/>
+      <arg column="cause_ver" javaType="_int"/>
+      <arg column="target_id" javaType="java.util.UUID"/>
+      <arg column="target_ver" javaType="_int"/>
+      <arg column="via_kind" javaType="string"/>
+      <arg column="close" javaType="string"/>
+      <arg column="reason" javaType="string"/>
+      <arg column="by_id" javaType="java.util.UUID"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="stale" type="dev.mlaa.foundation.changerequest.domain.StaleReference">
+    <constructor>
+      <arg column="from_id" javaType="java.util.UUID"/>
+      <arg column="from_latest" javaType="_int"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="from_item" javaType="string"/>
+      <arg column="to_item" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 줄 ID는 추적 링크에서는 수, 재확인 대상에서는 글이다.
+       끊지 않은 링크가 새 버전보다 옛 버전을 가리키면 후보다. 휴지통 · 영구 삭제된 출발 기록과,
+       같은 원인 · 영향 기록 · 링크 종류 · 줄의 열린 재확인 대상이 이미 있는 것은 뺀다(닫히기 전에는 하나만 연다). -->
+  <select id="staleReferences" resultMap="stale">
+    select distinct l.from_id,
+           (select max(x.ver) from mlaa.record_version x where x.rec_id = l.from_id)::int as from_latest,
+           l.kind, l.from_item::text as from_item, l.to_item::text as to_item
+    from mlaa.trace_link l
+    join mlaa.record f on f.id = l.from_id
+    where l.to_id = #{recordId} and l.ended_at is null and l.to_ver &lt; #{version}
+      and l.from_id &lt;&gt; #{recordId}
+      and f.trashed_at is null and f.purged_at is null
+      and not exists (
+        select 1 from mlaa.recheck_target t
+        where t.cause_rec_id = l.to_id and t.target_id = l.from_id and t.via_kind = l.kind
+          and t.target_item is not distinct from l.from_item::text and t.close is null)
+    order by l.from_id, l.kind
+  </select>
+
+  <insert id="insert">
+    insert into mlaa.recheck_target
+      (id, org_id, cause_rec_id, cause_ver, target_id, target_ver, via_kind, target_item, cause_item)
+    values (#{id}, #{organizationId}, #{causeId}, #{causeVersion}, #{targetId}, #{targetVersion}, #{viaKind},
+            #{targetItem,jdbcType=VARCHAR}, #{causeItem,jdbcType=VARCHAR})
+  </insert>
+
+  <select id="projectExists" resultType="boolean">
+    select exists (select 1 from mlaa.project where id = #{projectId})
+  </select>
+
+  <sql id="listWhere">
+    where tr.project_id = #{projectId} and tr.purged_at is null and c.purged_at is null
+    <if test="causeId != null">and t.cause_rec_id = #{causeId}</if>
+    <if test="targetId != null">and t.target_id = #{targetId}</if>
+    <choose>
+      <when test="close != null">and t.close = #{close}</when>
+      <otherwise>and t.close is null</otherwise>
+    </choose>
+    <if test="conditions.search != null">
+      and position(lower(#{conditions.search}) in lower(concat_ws(' ',
+        c.kind, c.no, tr.kind, tr.no, t.via_kind, t.close, t.reason))) > 0
+    </if>
+  </sql>
+
+  <select id="list" resultMap="row">
+    select t.id, c.kind as cause_kind, t.cause_rec_id, t.cause_ver, t.target_id, t.target_ver, t.via_kind,
+           t.close, t.reason, t.by_id, t.at
+    from mlaa.recheck_target t
+    join mlaa.record c on c.id = t.cause_rec_id
+    join mlaa.record tr on tr.id = t.target_id
+    <include refid="listWhere"/>
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'kind'">c.kind</when>
+        <when test="order.field == 'cause_ver'">t.cause_ver</when>
+        <when test="order.field == 'target_ver'">t.target_ver</when>
+        <when test="order.field == 'via_kind'">t.via_kind</when>
+        <when test="order.field == 'close'">t.close</when>
+        <otherwise>t.at</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    t.id desc
+    limit #{conditions.size} offset #{conditions.offset}
+  </select>
+
+  <select id="count" resultType="int">
+    select count(*)::int
+    from mlaa.recheck_target t
+    join mlaa.record c on c.id = t.cause_rec_id
+    join mlaa.record tr on tr.id = t.target_id
+    <include refid="listWhere"/>
+  </select>
+
+</mapper>

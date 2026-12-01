@@ -215,7 +215,10 @@
                 {
                   "Sid": "WriteDeployMarkers",
                   "Effect": "Allow",
-                  "Action": "ssm:PutParameter",
+                  "Action": [
+                    "ssm:PutParameter",
+                    "ssm:AddTagsToResource"
+                  ],
                   "Resource": [
                     {
                       "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/config/deployed-image"
@@ -229,9 +232,14 @@
                   "Sid": "RunDeployDocument",
                   "Effect": "Allow",
                   "Action": "ssm:SendCommand",
-                  "Resource": {
-                    "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:document/mk1-${EnvName}-deploy"
-                  }
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:document/mk1-${EnvName}-deploy"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:document/mk1-${EnvName}-server-prep"
+                    }
+                  ]
                 },
                 {
                   "Sid": "RunOnTaggedServer",
@@ -353,6 +361,9 @@
                     },
                     {
                       "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/config/mail-allowlist"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/config/origin-verify"
                     }
                   ]
                 },

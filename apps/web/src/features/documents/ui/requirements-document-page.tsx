@@ -15,12 +15,13 @@ import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel'
 type Source = NonNullable<NonNullable<Section['rows']>[number]['sources']>[string][number];
 
 /** 종이 위 표의 칸 — 문서는 화면 표가 아니라 종이 양식이라 얇은 선과 머리 바탕만 쓴다 */
-const PAPER_CELL = 'border border-table-border px-3 py-2 text-left align-top';
-const PAPER_HEAD = 'border border-table-border bg-table-header-bg px-3 py-2 text-left font-bold';
+// 종이는 화면 테마와 무관하게 늘 밝다 — 종이 전용 토큰만 쓴다
+const PAPER_CELL = 'border border-paper-border px-3 py-2 text-left align-top';
+const PAPER_HEAD = 'border border-paper-border bg-paper-header-bg px-3 py-2 text-left font-bold';
 
 function Sources({ sources }: { sources: readonly Source[] | undefined }) {
   return sources?.length ? (
-    <ul aria-label={t('doc.sources')} className="mt-1 text-sm text-text-muted">
+    <ul aria-label={t('doc.sources')} className="mt-1 text-sm text-paper-muted">
       {sources.map((source, index) => (
         <li key={index}>
           {t('doc.source', { no: source.no, version: source.version })}
@@ -43,7 +44,7 @@ function DocumentSection({ initial, projectId }: { initial: Section; projectId: 
   const { section, busy, error, more } = useDocumentSection(initial, projectId);
   return (
     <section id={'document-' + section.id} className="mb-8 scroll-mt-4" aria-busy={busy}>
-      <h2 className="mb-3 border-b border-table-border pb-2 text-xl font-bold">{section.title}</h2>
+      <h2 className="mb-3 border-b border-paper-border pb-2 text-xl font-bold">{section.title}</h2>
       {section.not_applicable_reason ? <p>{section.not_applicable_reason}</p> : null}
       {section.kind === '글' ? (
         <>
@@ -315,7 +316,7 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
           <div className="flex min-w-0 flex-col gap-4">
             <article
               aria-label={data.form_name}
-              className="w-full max-w-5xl min-w-0 border border-table-border bg-surface-raised p-5 text-text-strong shadow-sm tablet:p-8"
+              className="w-full max-w-5xl min-w-0 border border-paper-border bg-paper-bg p-5 text-paper-text shadow-sm tablet:p-8"
             >
               <PaperHead data={data} />
               {data.sections.length ? (

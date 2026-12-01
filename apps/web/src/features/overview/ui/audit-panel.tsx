@@ -30,6 +30,9 @@ const SORTS = [
   ['origin', 'audit.sort.origin'],
 ] as const;
 type AuditSort = (typeof SORTS)[number][0];
+/** 판정 거르기 — 서버가 받는 값 */
+const DECISIONS = ['허용', '거부', '버전 불일치'] as const;
+type AuditDecision = (typeof DECISIONS)[number];
 
 function when(row: AuditRow): string {
   return row.at
@@ -59,8 +62,14 @@ export function AuditPanel({
   onOnlyTarget,
   expanded,
   findable = false,
+  decisionFilter = false,
+  accountLinks = false,
 }: {
   target: AuditTarget;
+  /** 판정(허용 · 거부 · 버전 불일치)으로 거른다 */
+  decisionFilter?: boolean;
+  /** 대상이 이 조직의 계정이면(이름 표에 있으면) 사용자 상세로 잇는다 — 조직 감사 */
+  accountLinks?: boolean;
   /** 찾기 · 정렬을 둔다 — 서버가 받는 조건(글자 찾기 · 정렬)만 */
   findable?: boolean;
   view?: AuditView;
@@ -79,6 +88,7 @@ export function AuditPanel({
   const [typed, setTyped] = useState('');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<AuditSort>('');
+  const [decided, setDecided] = useState<AuditDecision | ''>('');
   const audits = useQ('Q-0019-09', {
     query: {
       ...target,
@@ -86,6 +96,7 @@ export function AuditPanel({
       size: size as 25 | 50 | 100,
       ...(q ? { q } : {}),
       ...(sort ? { sort } : {}),
+      ...(decided ? { decision: decided } : {}),
     },
   });
   const onFind = (event: FormEvent) => {
@@ -117,6 +128,16 @@ export function AuditPanel({
   );
   const targetCell = (row: AuditRow) => {
     if (!row.target_id) return <span className="text-text-muted">{t('audit.none')}</span>;
+    const account = accountLinks && !row.target_kind ? names.get(row.target_id) : undefined;
+    if (account !== undefined)
+      return (
+        <Link
+          to={`/org/users/${encodeURIComponent(row.target_id)}`}
+          className="text-text-link underline"
+        >
+          {t('audit.targetAccount', { name: account })}
+        </Link>
+      );
     const label = `${row.target_kind ?? t('audit.kindUnknown')} · ${row.target_id.slice(0, 8)}`;
     return projectId && row.target_kind === '요구' ? (
       <Link
@@ -195,21 +216,41 @@ export function AuditPanel({
   ];
   return (
     <div className="flex flex-col gap-3">
-      {findable ? (
+      {findable || decisionFilter ? (
         <form
           role="search"
           aria-label={t('audit.find')}
           className="flex flex-wrap items-end gap-3"
           onSubmit={onFind}
         >
-          <TextField
-            label={t('audit.find.q')}
-            type="search"
-            maxLength={200}
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-          />
-          <Button type="submit">{t('audit.find.submit')}</Button>
+          {findable ? (
+            <>
+              <TextField
+                label={t('audit.find.q')}
+                type="search"
+                maxLength={200}
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+              />
+              <Button type="submit">{t('audit.find.submit')}</Button>
+            </>
+          ) : null}
+          {decisionFilter ? (
+            <SelectField
+              label={t('audit.decision')}
+              value={decided}
+              onChange={(event) => {
+                setDecided(DECISIONS.find((value) => value === event.target.value) ?? '');
+                setPage(1);
+                setOpen(null);
+              }}
+            >
+              <option value="">{t('audit.decision.all')}</option>
+              {DECISIONS.map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </SelectField>
+          ) : null}
           <SelectField
             label={t('audit.sort')}
             value={sort}

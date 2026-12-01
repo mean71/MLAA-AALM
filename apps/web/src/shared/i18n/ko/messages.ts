@@ -962,6 +962,8 @@ export const messages = {
   'audit.narrowed': '대상: {target}',
   'audit.clearNarrow': '거르기 풀기',
   'audit.kindUnknown': '종류 정보 없음',
+  'audit.targetAccount': '계정 · {name}',
+  'audit.decision.all': '전부',
   'audit.agent': '에이전트 연결',
   'audit.failed': '감사 기록을 불러오지 못했습니다',
   'audit.approval': '승인에 묶인 것',

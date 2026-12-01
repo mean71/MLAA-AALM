@@ -32,6 +32,7 @@ import {
   statusTone,
   valueText,
   type ChangeTarget,
+  recordPath,
 } from '../model/change-requests';
 import { approveAndApply, rejectChange } from '../api/change-requests';
 import { blockedEffect, useImpactPreview } from '../api/impact-preview';
@@ -265,15 +266,14 @@ export function ChangeRequestDetailPage({
               header: t('chg.tgt.no'),
               cell: (target) => {
                 const record = recordOf(target.target_id);
-                return record ? (
-                  <Link
-                    to={`/projects/${projectId}/requirements/${target.target_id}`}
-                    className="font-mono text-text-link underline"
-                  >
+                if (!record) return '…';
+                const to = recordPath(projectId, record.kind, target.target_id);
+                return to ? (
+                  <Link to={to} className="font-mono text-text-link underline">
                     {record.no}
                   </Link>
                 ) : (
-                  '…'
+                  <span className="font-mono">{record.no}</span>
                 );
               },
             },

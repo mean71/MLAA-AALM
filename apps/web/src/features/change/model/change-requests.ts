@@ -159,3 +159,14 @@ export function changeKind(change: FieldChange): '더함' | '뺌' | '고침' {
   const after = valueText(change.new_value);
   return before === '' ? '더함' : after === '' ? '뺌' : '고침';
 }
+
+/**
+ * 대상 기록을 여는 화면 — 종류에 맞는 주인 화면. 요구는 요구 상세, 기능 영역은 그 영역을 편집하는 요구사항 목록.
+ * 여는 화면이 없는 종류는 null(번호만 보인다).
+ */
+export function recordPath(projectId: string, kind: string, recordId: string): string | null {
+  const project = '/projects/' + encodeURIComponent(projectId);
+  if (kind === '요구') return project + '/requirements/' + encodeURIComponent(recordId);
+  if (kind === '요구사항 문서') return project + '/requirements';
+  return null;
+}

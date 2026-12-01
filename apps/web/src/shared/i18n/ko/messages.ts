@@ -591,6 +591,7 @@ export const messages = {
   'org.team.archive.done': '팀을 보관했습니다',
   'org.team.archive.failed': '보관하지 못했습니다. 다시 시도해 주세요',
   'org.team.archive.hasMembers': '구성원이 있어 보관할 수 없음',
+  'org.team.archive.hasChildren': '하위 팀이 있어 보관할 수 없음',
   'org.team.blocked': '팀 쓰기 권한이 없습니다',
   'org.team.unknown': '권한을 확인하지 못해 단추를 꺼 두었습니다',
   'org.member.title': '구성원',

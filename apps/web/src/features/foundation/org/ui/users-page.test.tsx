@@ -549,16 +549,18 @@ test('팀 보기 — 상위 팀 아래에 들여 쓰고 지금 들어 있는 구
   const rows = within(table).getAllByRole('row');
   expect(rows.map((row) => row.textContent)).toEqual([
     '팀상위 팀구성원 수동작',
-    '기획팀—0편집보관',
+    '기획팀—0편집보관하위 팀이 있어 보관할 수 없음',
     '└ 개발팀기획팀1편집보관구성원이 있어 보관할 수 없음',
   ]);
-  // 구성원이 있는 팀은 보관 단추를 끄고 까닭을 보인다
+  // 구성원이나 보관하지 않은 하위 팀이 있는 팀은 보관 단추를 끄고 까닭을 보인다
   expect(screen.getByRole('button', { name: '개발팀 보관' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: '기획팀 보관' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '기획팀 보관' })).toBeDisabled();
   expect(seen.find((item) => item.call === 'GET /api/v1/org/teams')?.url).toMatch(/sort=name/);
 });
 
 test('팀 보관 — 그 줄 아래에서 한 번 묻고 보관한다', async () => {
+  // 하위 팀이 없는 기획팀
+  teams = teams.map((team) => ({ ...(team as object), parent_id: undefined }));
   renderUsers('/org/users?view=teams');
   const table = await screen.findByRole('table', { name: '팀 표' });
   fireEvent.click(await within(table).findByRole('button', { name: '기획팀 보관' }));

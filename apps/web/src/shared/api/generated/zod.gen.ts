@@ -3445,7 +3445,8 @@ export const zGetApprovalsResponse = z.object({
 export const zPostApprovalsBody = z.object({
     challenge_id: z.uuid(),
     credential: zPasskeyAssertion,
-    confirm_basis: z.string().max(2000).optional()
+    confirm_basis: z.string().max(2000).optional(),
+    role_id: z.uuid().optional()
 });
 
 export const zPostApprovalsHeaders = z.object({

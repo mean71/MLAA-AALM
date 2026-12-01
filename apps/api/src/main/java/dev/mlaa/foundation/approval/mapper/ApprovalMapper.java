@@ -16,6 +16,12 @@ import org.jspecify.annotations.Nullable;
 @Mapper
 public interface ApprovalMapper {
 
+  /** 줄 수 있는 역할의 종류 — 보관했거나 보이지 않으면 null */
+  @Nullable String roleClass(@Param("roleId") UUID roleId);
+
+  /** 할당의 역할 종류 — 보이지 않으면 null */
+  @Nullable String grantRoleClass(@Param("grantId") @Nullable UUID grantId);
+
   @Nullable ApprovalTarget target(@Param("recordId") UUID recordId);
 
   @Nullable ChangeRequestTarget changeRequest(@Param("id") UUID id);

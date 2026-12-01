@@ -116,13 +116,17 @@ public class ApprovalService {
       throw MlaaException.field(
           ErrorCode.SCHEMA_VIOLATION, IMPACT_FIELD, "영향 지문은 변경 요청의 승인에만 보냅니다");
     }
+    if (request.roleId() != null && !request.targetKind().equals("역할 할당")) {
+      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/role_id", "역할은 역할 할당의 승인에만 보냅니다");
+    }
     if (request.approvalRequestId() != null && !RECORD_KINDS.contains(request.targetKind())) {
       throw MlaaException.field(
           ErrorCode.VALUE_CHECK_FAILED, "/approval_request_id", "기록의 승인에만 결재 요청을 잇습니다");
     }
     if (management) {
       projectId = request.projectId() == null ? current.organizationId() : request.projectId();
-      managementPermission(current, request.targetKind(), request.targetId(), request.projectId());
+      managementPermission(
+          current, request.targetKind(), request.targetId(), request.roleId(), request.projectId());
       version = 1;
       try {
         digest =
@@ -210,7 +214,12 @@ public class ApprovalService {
     UUID authorId;
     if (management) {
       UUID projectId = row.projectId().equals(current.organizationId()) ? null : row.projectId();
-      action = managementPermission(current, row.targetKind(), row.targetId(), projectId);
+      if (request.roleId() != null && !row.targetKind().equals("역할 할당")) {
+        throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/role_id", "역할은 역할 할당의 승인에만 보냅니다");
+      }
+      action =
+          managementPermission(
+              current, row.targetKind(), row.targetId(), request.roleId(), projectId);
       authorId = current.accountId();
     } else if (row.targetId() == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED);
@@ -304,11 +313,27 @@ public class ApprovalService {
       CurrentAccount current,
       String targetKind,
       @Nullable UUID targetId,
+      @Nullable UUID roleId,
       @Nullable UUID projectId) {
     if (targetKind.equals("역할 할당 회수") && targetId == null) {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "회수할 할당이 필요합니다");
     }
     String action = managementAction(targetKind);
+    // 역할 할당은 주는 역할의 종류로, 회수는 대상 할당의 역할 종류로 행위를 정한다 — 승인 전용 역할은 승인 역할 주기
+    String roleClass =
+        targetKind.equals("역할 할당") && roleId != null
+            ? mapper.roleClass(roleId)
+            : targetKind.equals("역할 할당 회수") ? mapper.grantRoleClass(targetId) : "일반";
+    if (roleClass == null && targetKind.equals("역할 할당")) {
+      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/role_id", "줄 수 없는 역할입니다");
+    }
+    if (roleClass != null && !targetKind.equals("권한 역할")) {
+      if (roleClass.equals("승인 전용")) {
+        action = "P-APPROVER-GRANT";
+      } else if (!roleClass.equals("일반")) {
+        throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/role_id", "줄 수 없는 역할입니다");
+      }
+    }
     permissions.require(current, action, projectId);
     return action;
   }

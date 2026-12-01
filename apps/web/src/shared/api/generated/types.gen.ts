@@ -8213,6 +8213,10 @@ export type PostApprovalsData = {
          * 확인 근거 — 대상 종류가 현행 구조 확인일 때 필수
          */
         confirm_basis?: string;
+        /**
+         * 역할 할당 승인이면 승인 화면을 열 때 보낸 역할과 같은 역할 — 역할 종류로 승인 기록의 행위를 정함. 다른 대상 종류에는 보내지 않음
+         */
+        role_id?: string;
     };
     headers: {
         /**

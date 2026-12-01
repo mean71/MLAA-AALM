@@ -87,6 +87,14 @@
     update mlaa.approval_challenge set used_at = clock_timestamp() where id = #{challenge} and used_at is null
   </update>
 
+  <select id="roleClass" resultType="string">
+    select class from mlaa.access_role where id = #{roleId} and archived_at is null
+  </select>
+
+  <select id="grantRoleClass" resultType="string">
+    select role_class from mlaa.role_grant where id = #{grantId}
+  </select>
+
   <select id="basisGrant" resultType="java.util.UUID">
     select g.id
     from mlaa.v_effective_grant g

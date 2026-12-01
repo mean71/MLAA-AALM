@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.testing.CapturingMail;
 import dev.mlaa.global.testing.DbAccounts;
 import dev.mlaa.global.testing.LocalContainers;
@@ -154,6 +156,24 @@ class SignupEmailCodeIntegrationTests {
                     + sent.path("flow_token").asString().substring(0, 8)
                     + "%'"))
         .isZero();
+  }
+
+  @Test
+  void 메일을_보내지_못하면_잠시_뒤에_다시_응답이고_다시_받을_수_있다() throws Exception {
+    gate("열림");
+    outbox.failWith(new MlaaException(ErrorCode.TEMPORARILY_UNAVAILABLE, "메일을 보내지 못했습니다"));
+    try {
+      mvc.perform(
+              write(
+                  "/api/v1/auth/email-codes", "{\"purpose\":\"가입\",\"email\":\"f@example.test\"}"))
+          .andExpect(status().isServiceUnavailable())
+          .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/temporarily_unavailable"));
+    } finally {
+      outbox.failWith(null);
+    }
+
+    send("{\"purpose\":\"가입\",\"email\":\"f@example.test\"}");
+    assertThat(mailedCode()).hasSize(6);
   }
 
   @Test

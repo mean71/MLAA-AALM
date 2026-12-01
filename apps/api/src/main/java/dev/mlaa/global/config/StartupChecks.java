@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
 public final class StartupChecks {
 
   static final Set<String> ENVIRONMENTS = Set.of("local", "test", "prod");
+  static final Set<String> MAIL_MODES = Set.of("log", "ses");
 
   private final Function<String, @Nullable String> property;
   private final Function<String, @Nullable String> variable;
@@ -53,6 +54,7 @@ public final class StartupChecks {
       found.add("켜진 프로필 " + activeProfiles + "이 MK1_ENV '" + env + "'와 같아야 한다");
     }
     addresses();
+    mail();
     if (flag("mlaa.storage.enabled") && text("mlaa.storage.bucket").isEmpty()) {
       found.add("파일 기능을 켰으면 mlaa.storage.bucket이 있어야 한다");
     }
@@ -76,6 +78,17 @@ public final class StartupChecks {
     }
     if (!list("mlaa.auth.allowed-origins").equals(List.of(base))) {
       found.add("mlaa.auth.allowed-origins는 공개 주소 하나여야 한다");
+    }
+  }
+
+  /** 메일 보내는 방식은 둘 가운데 하나 — 아니면 발송기가 하나도 뜨지 않는다. 실제로 보내면 보내는 주소가 있어야 한다(설정 값 목록 S-40 · S-41) */
+  private void mail() {
+    String mode = text("mlaa.mail.mode");
+    if (!MAIL_MODES.contains(mode)) {
+      found.add("mlaa.mail.mode는 log · ses 가운데 하나여야 한다(지금: '" + mode + "')");
+    }
+    if (mode.equals("ses") && text("mlaa.mail.from-address").isEmpty()) {
+      found.add("메일을 실제로 보내면(ses) mlaa.mail.from-address가 있어야 한다");
     }
   }
 

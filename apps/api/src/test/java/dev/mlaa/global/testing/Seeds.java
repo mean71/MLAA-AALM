@@ -43,9 +43,26 @@ public final class Seeds {
   public static final UUID SERVICE_ADMIN_ROLE =
       UUID.fromString("00000000-0000-7000-8000-0000000000a8");
 
-  /** 프로젝트 등록(프로젝트 만들기 하나 · 조직 범위) */
-  public static final UUID PROJECT_REGISTRAR_ROLE =
-      UUID.fromString("00000000-0000-7000-8000-0000000000a9");
+  /**
+   * 프로젝트 만들기 하나만 든 조직 역할(시험용 — 제품 기본 역할에는 없다). 조직이 권한 설정에서 만들 역할을 대신한다.
+   *
+   * @return 그 역할
+   */
+  public static UUID projectMakerRole(PostgreSQLContainer postgres) throws Exception {
+    UUID id = UUID.fromString("00000000-0000-7000-8000-0000000000c9");
+    run(
+        postgres,
+        """
+        insert into mlaa.access_role (id, org_id, class, cur_ver) values ('%1$s', null, '일반', 1)
+          on conflict (id) do nothing;
+        insert into mlaa.access_role_version (role_id, ver, org_id, name, at, self_widen)
+        values ('%1$s', 1, null, '프로젝트 만드는 사람', now(), '없음') on conflict do nothing;
+        insert into mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class)
+        values ('%1$s', 1, 'P-PROJECT', null, '조직', '일반', '일반') on conflict do nothing;
+        """
+            .formatted(id));
+    return id;
+  }
 
   /** 제품 기준 자료의 반복 변경 파일 */
   public static final String REFERENCE_DATA = "db/migration/R__제품_기준_자료.sql";

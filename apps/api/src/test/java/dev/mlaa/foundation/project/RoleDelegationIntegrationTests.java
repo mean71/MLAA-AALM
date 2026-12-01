@@ -166,10 +166,9 @@ class RoleDelegationIntegrationTests {
     // 조직 범위의 부여 행위가 따로 있어도 프로젝트 위임 상한을 다른 곳에 쓰지 못한다.
     give(manager, role("일반", "조직", "P-GRANT", ""), null);
     UUID target = role("일반", "프로젝트", "P-REQ", "");
-    forbidden(
-        mvc.perform(
-            flows.write("/api/v1/org/role-grants", body(me(recipient), target, null), manager)),
-        "P-GRANT");
+    // 프로젝트 역할을 조직 범위로 주는 것은 위임 상한을 보기 전에 범위가 맞지 않아 받지 않는다
+    mvc.perform(flows.write("/api/v1/org/role-grants", body(me(recipient), target, null), manager))
+        .andExpect(status().isUnprocessableContent());
     Cookie creator = flows.workSession(owner, "other@example.test", Seeds.ORG_ADMIN_ROLE);
     String other =
         flows
@@ -345,14 +344,15 @@ class RoleDelegationIntegrationTests {
             flows.write(
                 "/api/v1/org/role-grants", body(me(recipient), approver, project), manager)),
         "P-APPROVER-GRANT");
-    forbidden(
-        mvc.perform(
+    // 계정 발급에는 승인 전용 역할을 붙이지 않는다(패스키 다시 확인이 필요한 할당)
+    mvc.perform(
             flows.write(
                 "/api/v1/org/accounts",
                 "{\"role_grants\":[{\"role_id\":\"%s\",\"scope_kind\":\"프로젝트\",\"scope_project_id\":\"%s\"}]}"
                     .formatted(approver, project),
-                manager)),
-        "P-APPROVER-GRANT");
+                manager))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/role_grants/0/role_id"));
     // 새 승인 전용 할당의 행위 선택 입력은 아직 없다. 일반 부여 승인을 대신 소비하지 않는다.
     long before = Seeds.count(postgres, "select count(*) from mlaa.role_grant");
     long uses = Seeds.count(postgres, "select count(*) from mlaa.approval_use");

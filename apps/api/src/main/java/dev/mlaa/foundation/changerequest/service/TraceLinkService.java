@@ -120,9 +120,6 @@ public class TraceLinkService implements FieldReferences {
       throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/from_ver", "출발 줄을 고르면 출발 버전이 필요합니다");
     }
     RecordAccess.Snapshot from = visible(current, fromId);
-    if (!current.kind().equals("작업")) {
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "업무 기록의 추적 링크는 업무 계정으로 다룹니다");
-    }
     return writes.execute(
         new WriteCommand(current, from.projectId(), from.writeAction(), fromId, requestKey),
         new WriteStep<Linked>() {
@@ -244,9 +241,6 @@ public class TraceLinkService implements FieldReferences {
     }
     UUID fromId = link.fromId();
     RecordAccess.Snapshot from = visible(current, fromId);
-    if (!current.kind().equals("작업")) {
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "업무 기록의 추적 링크는 업무 계정으로 다룹니다");
-    }
     return writes.execute(
         new WriteCommand(current, from.projectId(), from.writeAction(), fromId, requestKey),
         new WriteStep<Ended>() {

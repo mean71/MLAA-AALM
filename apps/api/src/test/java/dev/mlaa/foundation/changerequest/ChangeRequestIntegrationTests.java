@@ -502,11 +502,10 @@ class ChangeRequestIntegrationTests {
   }
 
   @Test
-  void 볼_수_없는_사람과_소유자_계정은_변경_요청을_올리지_못한다() throws Exception {
+  void 볼_수_없는_사람은_변경_요청을_올리지_못한다() throws Exception {
     Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
 
     propose(member, 1, titleChange("남의 프로젝트")).andExpect(status().isNotFound());
-    propose(owner, 1, titleChange("소유자 계정")).andExpect(status().isForbidden());
     String request =
         flows
             .body(propose(admin, 1, titleChange("보이지 않는 제안")).andExpect(status().isCreated()))

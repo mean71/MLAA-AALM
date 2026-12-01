@@ -38,8 +38,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 사람 승인 — 승인 화면을 열 때 도전값을 대상 버전과 묶어 두고, 그 도전값에 대한 패스키 서명이 올 때만 승인으로 기록한다.
  *
- * <p>승인은 업무 계정으로만 한다. 도전값은 한 번만 쓰이고, 요청한 계정만 쓸 수 있으며, 화면을 연 뒤 기록이 바뀌었으면(버전이 올랐으면) 승인되지 않는다. 승인은 그
- * 버전에만 붙는다 — 승인 뒤의 바꿈은 변경 요청으로만.
+ * <p>승인은 승인 행위를 가진 계정이 한다(소유자 계정은 조직의 루트라 직접 승인할 수 있다). 도전값은 한 번만 쓰이고, 요청한 계정만 쓸 수 있으며, 화면을 연 뒤 기록이
+ * 바뀌었으면(버전이 올랐으면) 승인되지 않는다. 승인은 그 버전에만 붙는다 — 승인 뒤의 바꿈은 변경 요청으로만.
  */
 @Service
 public class ApprovalService {
@@ -297,9 +297,6 @@ public class ApprovalService {
     if (target == null || !permissions.allowed(current, "P-VIEW-CONTENT", target.projectId())) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
-    if (!current.kind().equals("작업")) {
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "업무 기록의 승인은 업무 계정으로 합니다");
-    }
     permissions.require(current, ACTION, target.projectId(), target.recordId());
     if (!target.approvable() || target.trashed()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인할 수 없는 기록입니다");
@@ -357,9 +354,6 @@ public class ApprovalService {
     ChangeRequestTarget target = mapper.changeRequest(id);
     if (target == null || !permissions.allowed(current, "P-VIEW-CONTENT", target.projectId())) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
-    }
-    if (!current.kind().equals("작업")) {
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "업무 기록의 승인은 업무 계정으로 합니다");
     }
     permissions.require(current, ACTION, target.projectId(), target.id());
     if (!target.open()) {

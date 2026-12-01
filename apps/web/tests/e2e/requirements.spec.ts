@@ -11,10 +11,10 @@ import {
 // 진짜 서버로 도는 셋째 줄 — 발급 → 역할 주기 → (받은 사람) 활성화 · 로그인 → 프로젝트 만들기 →
 // 요구 만들기 → 수용 기준 줄 → 고치기 · 버전 이력 → 결재 요청 → 결재할 일에서 승인 → 하위 요구 만들기 →
 // 목록의 계산 열 · 찾은 곳. 시험이 대신 답하는 요청은 없다.
-// 프로젝트 만들기와 승인은 업무 계정으로만 된다. 프로젝트를 만들려면 「프로젝트 등록」 역할이 있어야 하고,
-// 승인은 승인자 역할에만 있다 — 승인하는 계정은 프로젝트가 생긴 뒤 그 범위의 승인자 역할을 붙여 발급한다.
+// 프로젝트를 만들려면 프로젝트 만들기가 든 역할(조직 관리자)이 있어야 한다.
+// 승인은 소유자 계정(조직의 루트)이 한다 — 승인자 역할은 발급에 붙이지 않는다.
 
-const ROLE = process.env.MLAA_E2E_MEMBER_ROLE ?? '프로젝트 등록';
+const ROLE = process.env.MLAA_E2E_MEMBER_ROLE ?? '조직 관리자';
 
 test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인한다', async ({
   page,
@@ -136,12 +136,8 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(member.getByRole('button', { name: '결재 요청', exact: true })).toHaveCount(0);
   await shot(member, '결재-요청-뒤');
 
-  // 승인하는 계정 — 이 프로젝트 범위의 승인자 역할을 붙여 발급하고, 받은 사람이 첫 접속한다
-  const approverIssued = await issueMember(page, tag + '-a', '승인자', projectName);
-  const approverContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const approver = await approverContext.newPage();
-  await addVirtualAuthenticator(approverContext, approver);
-  await activateMember(approver, approverIssued, { standInForCheck: false });
+  // 승인하는 계정 — 소유자 계정(조직의 루트)의 창
+  const approver = page;
   await approver.goto(
     new URL(member.url()).pathname.replace(/\/requirements\/.*$/, '/requirements'),
   );
@@ -179,7 +175,6 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   ).toBeVisible();
   await expect(approver.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
   await shot(approver, '진짜-24-요구-승인-뒤');
-  await approverContext.close();
 
   // 작성한 계정의 창 — 승인본이 되어 편집 단추가 없다
   await member.reload();

@@ -26,8 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 프로젝트 — 만들기와 목록.
  *
- * <p>새 프로젝트는 만든 사람과 따로 역할을 받은 사람만 본다. 만든 계정은 그 프로젝트의 관리 역할을 저절로 받는다. 프로젝트는 업무 계정으로만 만든다(소유자 계정은 조직을
- * 관리하는 계정이고 프로젝트의 일을 하지 않는다). 만들 때 기록 종류 규칙과 번호 발급 줄을 함께 넣는다.
+ * <p>새 프로젝트는 만든 사람, 따로 역할을 받은 사람, 조직 범위의 보기 권한이 있는 계정(소유자 계정 · 조직 관리자)이 본다. 프로젝트 만들기 권한이 있는 계정이
+ * 만든다. 만든 업무 계정은 그 프로젝트의 관리 역할을 저절로 받는다 — 소유자 계정은 조직의 루트라 이미 모든 권한이 있어 따로 붙이지 않는다. 만들 때 기록 종류 규칙과
+ * 번호 발급 줄을 함께 넣는다.
  */
 @Service
 public class ProjectService {
@@ -64,9 +65,8 @@ public class ProjectService {
   private Created createWork(CurrentAccount current, ProjectCreate request) {
     scope.organization(current.organizationId());
     permissions.require(current, "P-PROJECT", null);
-    if (!current.kind().equals("작업")) {
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "프로젝트는 업무 계정으로 만듭니다");
-    }
+    // 소유자 계정은 조직의 루트라 모든 프로젝트에 권한이 있다 — 만든 사람의 관리 역할은 업무 계정에만 붙인다
+    boolean workAccount = current.kind().equals("작업");
     String type = request.type();
     if (type != null && !TYPES.contains(type)) {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "프로젝트 유형이 아닙니다");
@@ -81,14 +81,17 @@ public class ProjectService {
     }
     UUID projectId = Ids.next();
     mapper.insert(projectId, current.organizationId(), name, current.accountId(), type);
-    String[] role = creatorRole.split(":", -1);
-    mapper.grantCreator(
-        Ids.next(),
-        current.organizationId(),
-        current.accountId(),
-        UUID.fromString(role[0]),
-        Integer.parseInt(role[1]),
-        projectId);
+    // 만든 사람의 관리 역할은 업무 계정에만(소유자 계정은 이미 조직 범위로 모든 권한이 있다)
+    if (workAccount) {
+      String[] role = creatorRole.split(":", -1);
+      mapper.grantCreator(
+          Ids.next(),
+          current.organizationId(),
+          current.accountId(),
+          UUID.fromString(role[0]),
+          Integer.parseInt(role[1]),
+          projectId);
+    }
     // 기록 종류 규칙 — 지금 서버가 다루는 종류만 넣는다(종류가 늘면 여기와 종류 정의를 함께 늘린다)
     mapper.insertKindRule(projectId, current.organizationId(), "요구", "REQ-", "P-REQ");
     mapper.insertCounter(projectId, current.organizationId(), "요구");

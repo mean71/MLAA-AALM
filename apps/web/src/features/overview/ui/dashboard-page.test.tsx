@@ -75,7 +75,7 @@ test('볼 수 있는 프로젝트가 없으면 빈 상태 글을 보인다', asy
   expect(await screen.findByText(/볼 수 있는 프로젝트가 없습니다/)).toBeInTheDocument();
 });
 
-test('소유자 계정에는 프로젝트 만들기 단추가 보이지 않는다 — 주소로 열어도 뜨지 않는다', async () => {
+test('프로젝트를 만들 권한이 없으면 만들기 단추가 보이지 않는다 — 주소로 열어도 뜨지 않는다', async () => {
   renderDashboard(false, '/?dialog=new-project');
 
   await screen.findByRole('link', { name: 'MLAA' });

@@ -40,6 +40,7 @@ class ApprovalIntegrationTests {
   private Cookie owner;
   private Cookie admin;
   private ClientPlatform adminDevice;
+  private ClientPlatform ownerDevice;
   private String project;
   private String area;
   private String record;
@@ -52,6 +53,7 @@ class ApprovalIntegrationTests {
     flows =
         new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
     owner = flows.ownerSession("owner@example.test", "시연 조직");
+    ownerDevice = flows.lastDevice();
     admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
     adminDevice = flows.lastDevice();
     project =
@@ -254,38 +256,22 @@ class ApprovalIntegrationTests {
   }
 
   @Test
-  void 계정을_발급할_때_승인자_역할을_함께_붙이면_그_계정이_승인한다() throws Exception {
-    // 조직 관리자(승인 전용 역할 주기 · 계정 발급 권한)가 발급하면서 그 프로젝트 범위의 승인자 역할을 붙인다.
-    // 이 길은 지금 패스키 재확인 없이 된다 — 이미 있는 계정에 승인자 역할을 주는 길(재확인 필요)과 다르다
-    long uses = count("select count(*) from mlaa.approval_use");
-    Cookie approver =
-        flows.workSession(
-            admin,
-            "approver@example.test",
-            "[{\"role_id\":\"%s\",\"scope_kind\":\"프로젝트\",\"scope_project_id\":\"%s\"}]"
-                .formatted(Seeds.APPROVER_ROLE, project));
-    ClientPlatform approverDevice = flows.lastDevice();
-    String approverAccount =
-        flows.body(mvc.perform(get("/api/v1/me").cookie(approver))).path("id").asString();
-    assertThat(
-            count(
-                "select count(*) from mlaa.role_grant where subject_id = '"
-                    + approverAccount
-                    + "' and role_id = '"
-                    + Seeds.APPROVER_ROLE
-                    + "' and scope_kind = '프로젝트' and scope_prj_id = '"
-                    + project
-                    + "' and role_class = '승인 전용' and approval_id is null"))
-        .isEqualTo(1);
-    assertThat(count("select count(*) from mlaa.approval_use")).isEqualTo(uses);
-    assertThat(
-            count(
-                "select count(*) from mlaa.audit_log where action_id = 'P-APPROVER-GRANT'"
-                    + " and decision = '허용'"))
-        .isEqualTo(1);
+  void 발급에는_승인자_역할을_붙이지_않고_소유자_계정은_직접_승인한다() throws Exception {
+    // 승인 전용 역할은 같은 패스키를 다시 확인하는 역할 주기로만 준다 — 발급에 붙이면 받지 않고 계정도 생기지 않는다
+    long accounts = count("select count(*) from mlaa.account");
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/accounts",
+                "{\"role_grants\":[{\"role_id\":\"%s\",\"scope_kind\":\"프로젝트\",\"scope_project_id\":\"%s\"}]}"
+                    .formatted(Seeds.APPROVER_ROLE, project),
+                admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/role_grants/0/role_id"));
+    assertThat(count("select count(*) from mlaa.account")).isEqualTo(accounts);
 
-    JsonNode challenge = flows.body(open(approver, 1).andExpect(status().isCreated()));
-    approve(approver, challenge, approverDevice)
+    // 소유자 계정은 조직의 루트 — 승인 행위를 직접 하고, 승인 기록에 그대로 남는다
+    JsonNode challenge = flows.body(open(owner, 1).andExpect(status().isCreated()));
+    approve(owner, challenge, ownerDevice)
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.self_approval").value(false));
     mvc.perform(get("/api/v1/records/" + record).cookie(admin))
@@ -294,14 +280,13 @@ class ApprovalIntegrationTests {
   }
 
   @Test
-  void 승인은_권한이_있는_업무_계정만_한다() throws Exception {
+  void 승인은_승인_행위가_있는_계정만_한다() throws Exception {
     Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
     String memberAccount =
         flows.body(mvc.perform(get("/api/v1/me").cookie(member))).path("id").asString();
 
-    // 프로젝트를 볼 수 없으면 없는 것으로, 소유자 계정은 업무 기록을 승인하지 않는다
+    // 프로젝트를 볼 수 없으면 없는 것으로
     open(member, 1).andExpect(status().isNotFound());
-    open(owner, 1).andExpect(status().isForbidden());
 
     mvc.perform(
             flows.write(

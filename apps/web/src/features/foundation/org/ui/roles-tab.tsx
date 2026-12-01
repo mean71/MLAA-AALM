@@ -11,11 +11,19 @@ import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../../shared/ui/data-grid/data-table';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { useSession } from '../../auth';
-import { roleOptions, scopeName } from '../model/accounts';
+import {
+  grantChoices,
+  pickedGrants,
+  projectPickErrors,
+  scopeName,
+  type ProjectPick,
+  type ProjectPickError,
+} from '../model/accounts';
 import {
   DEFAULT_GRANT_FILTER,
   effectiveCounts,
   grantBlockedReason,
+  heldOrgRoles,
   isRevoked,
   shownGrants,
   type AccountDetail,
@@ -23,6 +31,7 @@ import {
   type GrantLine,
 } from '../model/grants';
 import { grantRole, revokeGrant } from '../api/grants';
+import { PermissionOptions } from './permission-options';
 
 function failureText(error: unknown, forbidden: string, failed: string): string {
   return error instanceof HttpError && problemShape(error) === 'action-blocked'
@@ -44,27 +53,187 @@ function DiscardAsk({ onDiscard, onKeep }: { onDiscard: () => void; onKeep: () =
 }
 
 /**
- * 역할 주기 · 편집 카드 — 새로 주기는 표 맨 위에, 편집은 그 줄 바로 아래에 펼친다.
- * 범위 종류는 역할에서 오고, 프로젝트 범위의 역할이면 프로젝트를 고른다.
+ * 역할 주기 카드 — 표 맨 위에 편다. 역할을 여러 개 켠다: 바탕 · 조직 전체 역할 · 프로젝트 하나의 역할들.
+ * 이미 받은 조직 범위 역할은 「받음」으로 켜진 채 꺼 둔다. 저장하면 켠 것마다 패스키로 다시 확인하고 할당한다(차례로).
+ * 있는 계정에 승인자를 주는 길은 아직 없다 — 승인자 칸은 까닭과 함께 꺼 둔다.
  */
-function GrantCard({
+function GiveCard({
   account,
+  startProject,
   onClose,
-  onGranted,
-  replacing,
+  onRefresh,
+  onDone,
   onBusyChange,
 }: {
   account: AccountDetail;
-  replacing?: GrantLine;
+  startProject?: string;
+  onBusyChange: (busy: boolean) => void;
+  onClose: () => void;
+  /** 할당이 하나라도 되면 계정을 다시 읽는다 */
+  onRefresh: () => Promise<void>;
+  /** 켠 것이 모두 되면 카드를 닫는다 */
+  onDone: () => void;
+}) {
+  const roles = useQ('Q-0019-13', undefined);
+  const projects = useQ('Q-0019-08', undefined);
+  const choices = grantChoices(roles.data);
+  const held = heldOrgRoles(account);
+  const firstRow: ProjectPick = {
+    key: 'give',
+    projectId: startProject ?? '',
+    roleIds: [],
+  };
+  const [orgOn, setOrgOn] = useState<Set<string>>(() => new Set());
+  const [rows, setRows] = useState<ProjectPick[]>([firstRow]);
+  const [rowErrors, setRowErrors] = useState<Record<string, ProjectPickError>>({});
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const requestKeys = useRef(new Map<string, string>());
+  const row = rows[0] ?? firstRow;
+  const dirty = orgOn.size > 0 || row.roleIds.length > 0 || row.projectId !== firstRow.projectId;
+  const title = t('org.grant.give');
+
+  const onSave = async () => {
+    // 프로젝트 줄은 역할을 고른 때만 본다 — 조직 칸만 켜고 저장할 수 있다
+    const picked = row.roleIds.length > 0 ? [row] : [];
+    const found = projectPickErrors(picked);
+    setRowErrors(found);
+    if (Object.keys(found).length > 0) {
+      return;
+    }
+    const grants = pickedGrants(choices, orgOn, picked, held, false);
+    if (grants.length === 0) {
+      setFailure(t('org.grant.nothing'));
+      return;
+    }
+    setBusy(true);
+    onBusyChange(true);
+    setFailure(null);
+    let done = 0;
+    try {
+      for (const grant of grants) {
+        const key = `${grant.role.id}:${grant.projectId ?? ''}`;
+        const requestKey = requestKeys.current.get(key) ?? crypto.randomUUID();
+        requestKeys.current.set(key, requestKey);
+        try {
+          await grantRole(account.id, grant.role, grant.projectId, requestKey);
+        } catch (error) {
+          if (error instanceof HttpError && error.status !== 0) {
+            requestKeys.current.delete(key);
+          }
+          const reason = failureText(error, t('org.grant.forbidden'), t('org.grant.failed'));
+          setFailure(
+            done > 0
+              ? `${t('org.grant.partial', { done, name: grant.role.name })} ${reason}`
+              : reason,
+          );
+          if (done > 0) {
+            await onRefresh();
+          }
+          return;
+        }
+        done += 1;
+      }
+      await onRefresh();
+      onDone();
+    } finally {
+      setBusy(false);
+      onBusyChange(false);
+    }
+  };
+
+  return (
+    <section
+      aria-label={title}
+      className="mb-3 flex flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4"
+    >
+      <h3 className="text-lg font-bold text-text-strong">{title}</h3>
+      {failure ? (
+        <p role="alert" className="flex items-center gap-2 text-tone-danger-fg">
+          <Icon name="alert" size="sm" />
+          {failure}
+        </p>
+      ) : null}
+      <PermissionOptions
+        choices={choices}
+        projects={projects.data?.items ?? []}
+        orgOn={orgOn}
+        onOrgChange={setOrgOn}
+        rows={rows}
+        onRowsChange={(next) => {
+          setRows(next);
+          setRowErrors({});
+        }}
+        rowErrors={rowErrors}
+        held={held}
+        baseFixed={false}
+        multiProject={false}
+        approveBlocked={t('org.grant.approveBlocked')}
+        disabled={busy}
+        ids={{
+          base: 'PG-ORG-02-T2:f-base',
+          org: 'PG-ORG-02-T2:f-org',
+          project: 'PG-ORG-02-T2:f-prj',
+        }}
+      />
+      <div className="flex flex-wrap justify-end gap-2">
+        {asking ? (
+          <DiscardAsk onDiscard={onClose} onKeep={() => setAsking(false)} />
+        ) : (
+          <>
+            <Button
+              data-design-id="PG-ORG-02-T2:b-cancel"
+              disabled={busy}
+              onClick={() => {
+                if (dirty) {
+                  setAsking(true);
+                } else {
+                  onClose();
+                }
+              }}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              data-design-id="PG-ORG-02-T2:b-save"
+              variant="primary"
+              busy={busy}
+              busyLabel={t('org.issue.busy')}
+              onClick={() => void onSave()}
+            >
+              {t('org.grant.save')}
+            </Button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 프로젝트 역할 바꾸기 카드 — 프로젝트 범위 할당의 줄 바로 아래에 편다.
+ * 프로젝트 역할 가운데 하나와 프로젝트를 바꾼다(옛 할당의 회수와 새 할당이 함께 기록된다).
+ * 조직 범위 권한은 켬 · 끔뿐이라 이 카드가 없다 — 끄려면 [회수].
+ */
+function EditCard({
+  account,
+  replacing,
+  onClose,
+  onGranted,
+  onBusyChange,
+}: {
+  account: AccountDetail;
+  replacing: GrantLine;
   onBusyChange: (busy: boolean) => void;
   onClose: () => void;
   onGranted: () => Promise<void>;
 }) {
   const roles = useQ('Q-0019-13', undefined);
   const projects = useQ('Q-0019-08', undefined);
-  const options = roleOptions(roles.data, true);
-  const firstRole = replacing?.role_id ?? '';
-  const firstProject = replacing?.scope_project_id ?? '';
+  const options = grantChoices(roles.data).project;
+  const firstRole = replacing.role_id;
+  const firstProject = replacing.scope_project_id ?? '';
   const [roleId, setRoleId] = useState(firstRole);
   const [projectId, setProjectId] = useState(firstProject);
   const [errors, setErrors] = useState<{ role?: string; scope?: string }>({});
@@ -74,18 +243,15 @@ function GrantCard({
   const requestKey = useRef<string | null>(null);
   const role = options.find((option) => option.id === roleId);
   const dirty = roleId !== firstRole || projectId !== firstProject;
-  const unsupported = role?.roleClass === '승인 전용';
-  const needsProject = role?.scope === '프로젝트';
-  const showsProject = role !== undefined && role.scope !== '조직';
-  const title = replacing ? t('org.grant.edit.title') : t('org.grant.give');
+  const title = t('org.grant.edit.title');
 
   const onSave = async () => {
     const next = {
       role: role ? undefined : t('org.issue.role.required'),
-      scope: needsProject && projectId === '' ? t('org.issue.scope.required') : undefined,
+      scope: projectId === '' ? t('org.issue.scope.required') : undefined,
     };
     setErrors(next);
-    if (!role || next.scope || unsupported) {
+    if (!role || next.scope) {
       return;
     }
     setBusy(true);
@@ -93,7 +259,7 @@ function GrantCard({
     setFailure(null);
     requestKey.current ??= crypto.randomUUID();
     try {
-      await grantRole(account.id, role, projectId || null, requestKey.current, replacing?.id);
+      await grantRole(account.id, role, projectId, requestKey.current, replacing.id);
       await onGranted();
     } catch (error) {
       if (error instanceof HttpError && error.status !== 0) {
@@ -120,13 +286,31 @@ function GrantCard({
       ) : null}
       <div className="grid gap-3 tablet:grid-cols-2">
         <SelectField
-          label={t('org.issue.role')}
+          data-design-id="PG-ORG-02-T2:f-scope"
+          label={t('org.perm.project.pick')}
+          disabled={busy}
+          value={projectId}
+          error={errors.scope}
+          onChange={(event) => {
+            setProjectId(event.target.value);
+            setErrors({});
+          }}
+        >
+          <option value="">{t('org.issue.scope.pick')}</option>
+          {(projects.data?.items ?? []).map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.name}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          data-design-id="PG-ORG-02-T2:f-role"
+          label={t('org.perm.project.role')}
           disabled={busy}
           value={roleId}
           error={errors.role}
           onChange={(event) => {
             setRoleId(event.target.value);
-            setProjectId('');
             setErrors({});
           }}
         >
@@ -137,41 +321,7 @@ function GrantCard({
             </option>
           ))}
         </SelectField>
-        {showsProject ? (
-          <SelectField
-            label={t('org.issue.scope')}
-            disabled={busy}
-            value={projectId}
-            error={errors.scope}
-            onChange={(event) => {
-              setProjectId(event.target.value);
-              setErrors({});
-            }}
-          >
-            <option value="">
-              {needsProject ? t('org.issue.scope.pick') : t('org.issue.scope.org')}
-            </option>
-            {(projects.data?.items ?? []).map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
-              </option>
-            ))}
-          </SelectField>
-        ) : role ? (
-          <div className="flex flex-col gap-1">
-            <span className="text-md font-semibold text-text-strong">{t('org.issue.scope')}</span>
-            <span className="flex h-10 items-center text-text-strong">
-              {t('org.issue.scope.org')}
-            </span>
-          </div>
-        ) : null}
       </div>
-      {unsupported ? (
-        <p role="status" id="grant-unavailable" className="text-md text-text-muted">
-          승인 전용 역할은 아직 줄 수 없습니다 — 이 역할의 주기를 확인할 승인 행위를 선택하는 기능이
-          준비되지 않았습니다.
-        </p>
-      ) : null}
       <div className="flex flex-wrap justify-end gap-2">
         {asking ? (
           <DiscardAsk onDiscard={onClose} onKeep={() => setAsking(false)} />
@@ -192,8 +342,6 @@ function GrantCard({
             <Button
               variant="primary"
               busy={busy}
-              disabled={unsupported}
-              aria-describedby={unsupported ? 'grant-unavailable' : undefined}
               busyLabel={t('org.issue.busy')}
               onClick={() => void onSave()}
             >
@@ -217,7 +365,12 @@ function GrantFind({
   projects: ReadonlyArray<{ id: string; name: string }>;
 }) {
   return (
-    <div role="search" aria-label={t('org.grant.find')} className="flex flex-wrap items-end gap-3">
+    <div
+      role="search"
+      data-design-id="PG-ORG-02-T2:q"
+      aria-label={t('org.grant.find')}
+      className="flex flex-wrap items-end gap-3"
+    >
       <SelectField
         label={t('org.grant.filter.scopeKind')}
         value={filter.scopeKind}
@@ -276,6 +429,7 @@ function EffectiveSummary({ account }: { account: AccountDetail }) {
       : counted;
   return (
     <section
+      data-design-id="PG-ORG-02-T2:n-give"
       aria-label={t('org.grant.eff.title')}
       className="mt-4 flex flex-col gap-1 rounded-card border border-surface-border bg-surface-raised p-4"
     >
@@ -305,11 +459,14 @@ export function RolesTab({
   account,
   onChanged,
   startGiving = false,
+  startProject,
 }: {
   account: AccountDetail;
   onChanged: () => Promise<void>;
-  /** 사용자 관리의 줄 동작 「역할 주기」로 왔으면 처음부터 빈 카드를 편다 */
+  /** 사용자 관리의 줄 동작 「권한 켜기」로 왔으면 처음부터 빈 카드를 편다 */
   startGiving?: boolean;
+  /** 방금 만든 프로젝트에서 왔으면 카드의 프로젝트 줄에 그 프로젝트를 골라 둔다 */
+  startProject?: string;
 }) {
   const session = useSession();
   const projects = useQ('Q-0019-08', undefined);
@@ -321,6 +478,12 @@ export function RolesTab({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const requestKey = useRef<string | null>(null);
+
+  const roles = useQ('Q-0019-13', undefined);
+  const projectRoles = new Set(grantChoices(roles.data).project.map((option) => option.id));
+  // 바꾸기는 프로젝트 역할만 — 조직 범위 권한과 승인은 켬 · 끔(회수)뿐
+  const editable = (grant: GrantLine) =>
+    grant.scope_kind === '프로젝트' && projectRoles.has(grant.role_id);
 
   const scopeText = (grant: GrantLine) =>
     scopeName(grant, projects.data?.items, t('org.issue.scope.org'), t('org.grant.scope.project'));
@@ -351,7 +514,7 @@ export function RolesTab({
   const columns: ReadonlyArray<Column<GrantLine>> = [
     {
       key: 'role',
-      header: t('org.issue.role'),
+      header: t('org.grant.col.permission'),
       cell: (grant) => (
         <span className="font-semibold text-text-strong">{grant.role_name ?? ''}</span>
       ),
@@ -398,17 +561,19 @@ export function RolesTab({
           </span>
         ) : (
           <span className="flex gap-2">
-            <Button
-              disabled={busy || blocked !== null}
-              aria-label={t('org.grant.edit.of', { role: grant.role_name ?? '' })}
-              onClick={() => {
-                setGiving(false);
-                setAsking(null);
-                setReplacing(grant);
-              }}
-            >
-              {t('org.grant.edit')}
-            </Button>
+            {editable(grant) ? (
+              <Button
+                disabled={busy || blocked !== null}
+                aria-label={t('org.grant.edit.of', { role: grant.role_name ?? '' })}
+                onClick={() => {
+                  setGiving(false);
+                  setAsking(null);
+                  setReplacing(grant);
+                }}
+              >
+                {t('org.grant.edit')}
+              </Button>
+            ) : null}
             <Button
               disabled={busy || blocked !== null}
               aria-label={t('org.grant.revoke.of', { role: grant.role_name ?? '' })}
@@ -435,6 +600,7 @@ export function RolesTab({
             </span>
           ) : null}
           <Button
+            data-design-id="PG-ORG-02-T2:b-grant"
             variant="primary"
             disabled={blocked !== null || giving || busy}
             aria-describedby={blocked ? 'grant-blocked' : undefined}
@@ -460,41 +626,44 @@ export function RolesTab({
         </p>
       ) : null}
       {giving ? (
-        <GrantCard
+        <GiveCard
           account={account}
+          {...(startProject ? { startProject } : {})}
           onBusyChange={setBusy}
           onClose={() => setGiving(false)}
-          onGranted={async () => {
-            await onChanged();
+          onRefresh={onChanged}
+          onDone={() => {
             setGiving(false);
             setNotice({ tone: 'ok', text: t('org.grant.done') });
           }}
         />
       ) : null}
-      <DataTable
-        expandedRow={(grant) =>
-          replacing?.id === grant.id ? (
-            <GrantCard
-              key={grant.id}
-              account={account}
-              replacing={grant}
-              onBusyChange={setBusy}
-              onClose={() => setReplacing(undefined)}
-              onGranted={async () => {
-                await onChanged();
-                setReplacing(undefined);
-                setNotice({ tone: 'ok', text: t('org.grant.done') });
-              }}
-            />
-          ) : null
-        }
-        label={t('org.grant.table')}
-        columns={columns}
-        rows={shownGrants(account, filter)}
-        rowKey={(grant) => grant.id}
-        rowId={(grant) => 'role-grant-' + grant.id}
-        emptyText={t('org.grant.empty')}
-      />
+      <div data-design-id="PG-ORG-02-T2:t-grant">
+        <DataTable
+          expandedRow={(grant) =>
+            replacing?.id === grant.id ? (
+              <EditCard
+                key={grant.id}
+                account={account}
+                replacing={grant}
+                onBusyChange={setBusy}
+                onClose={() => setReplacing(undefined)}
+                onGranted={async () => {
+                  await onChanged();
+                  setReplacing(undefined);
+                  setNotice({ tone: 'ok', text: t('org.grant.done') });
+                }}
+              />
+            ) : null
+          }
+          label={t('org.grant.table')}
+          columns={columns}
+          rows={shownGrants(account, filter)}
+          rowKey={(grant) => grant.id}
+          rowId={(grant) => 'role-grant-' + grant.id}
+          emptyText={t('org.grant.empty')}
+        />
+      </div>
       <EffectiveSummary account={account} />
     </section>
   );

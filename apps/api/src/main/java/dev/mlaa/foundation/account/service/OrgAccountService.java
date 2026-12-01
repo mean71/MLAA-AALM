@@ -35,6 +35,7 @@ import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MailPort;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.common.PublicLinks;
+import dev.mlaa.global.common.RoleScope;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.LinkCredentialsPort;
 import java.time.Clock;
@@ -169,15 +170,15 @@ public class OrgAccountService {
     permissions.require(current, "P-ACCOUNT-ISSUE", null);
     UUID accountId = Ids.next();
     mapper.insertAccount(accountId, current.organizationId(), current.accountId());
-    for (RoleGrant grant : request.roleGrants()) {
-      grant(current, accountId, grant);
+    for (int i = 0; i < request.roleGrants().size(); i++) {
+      grant(current, accountId, request.roleGrants().get(i), "/role_grants/" + i + "/scope_kind");
     }
     audit.allowed(current, "P-ACCOUNT-ISSUE", accountId);
     return new Created(accountId);
   }
 
   /** 발급 때 붙이는 역할도 주는 사람의 위임 상한 안뿐이다 */
-  private void grant(CurrentAccount current, UUID accountId, RoleGrant grant) {
+  private void grant(CurrentAccount current, UUID accountId, RoleGrant grant, String scopeField) {
     boolean project = grant.scopeKind().equals("프로젝트");
     UUID projectId = grant.projectId();
     if (!(project || grant.scopeKind().equals("조직")) || project != (projectId != null)) {
@@ -190,7 +191,15 @@ public class OrgAccountService {
     if (role == null || role.roleClass().equals("주인") || role.roleClass().equals("서비스")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "줄 수 없는 역할입니다");
     }
-    String action = role.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
+    RoleScope.require(role.scope(), grant.scopeKind(), scopeField);
+    // 승인 전용 역할은 같은 패스키를 다시 확인하는 역할 주기로만 준다 — 발급에 붙이면 그 확인 없이 붙는다
+    if (role.roleClass().equals("승인 전용")) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED,
+          scopeField.replace("/scope_kind", "/role_id"),
+          "승인 전용 역할은 발급 뒤 역할 주기에서 패스키로 확인하고 줍니다");
+    }
+    String action = "P-GRANT";
     permissions.require(current, action, projectId);
     AuthorizationPort.GrantBasis basis =
         permissions.delegationBasis(current, role.id(), grant.scopeKind(), projectId);

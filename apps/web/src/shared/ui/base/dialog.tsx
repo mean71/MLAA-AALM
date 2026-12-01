@@ -10,6 +10,8 @@ export interface DialogProps {
   children: ReactNode;
   /** 아래 단추 줄 */
   actions?: ReactNode;
+  /** 제목에 다는 화면 설계 항목 ID(「화면 ID:항목 ID」) */
+  titleDesignId?: string;
 }
 
 /** 대화 상자 — 브라우저의 모달 대화 상자를 쓴다(초점 가둠 · 뒤 화면 막음) */
@@ -20,6 +22,7 @@ export function Dialog({
   onClose,
   children,
   actions,
+  titleDesignId,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -64,7 +67,11 @@ export function Dialog({
       }}
       onClose={onClose}
     >
-      <h2 id={titleId} className="text-xl font-bold text-text-strong">
+      <h2
+        id={titleId}
+        data-design-id={titleDesignId}
+        className="text-xl font-bold text-text-strong"
+      >
         {title}
       </h2>
       <div className="mt-2 text-lg leading-body text-text-default">{children}</div>

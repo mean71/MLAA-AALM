@@ -112,6 +112,8 @@ class MigrationDbPolicyTests {
         .schemas("mlaa")
         .locations("classpath:db/migration")
         .target("3")
+        // V3까지만 — 반복 변경 파일(제품 기준 자료)은 지금 표 구조(마지막 V 파일)를 가정하므로 이 단계에서는 돌리지 않는다
+        .repeatableSqlMigrationPrefix("NOT_REPEATABLE_")
         .cleanDisabled(true)
         .load()
         .migrate();

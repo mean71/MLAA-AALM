@@ -374,6 +374,34 @@ export type RoleItem = {
      * 이 역할을 가진 계정이 남에게 줄 수 있는 행위(위임 상한)
      */
     grantable_actions?: Array<string>;
+    /**
+     * 역할의 범위 종류 — 허용 · 줄 수 있음 줄에서 계산(한 역할 안에서 모두 같음). scope와 같은 값
+     */
+    scope_kind?: '조직' | '프로젝트';
+    /**
+     * 이 역할의 유효 할당 수(회수된 것 빼고)
+     */
+    grant_count?: number;
+    /**
+     * 그 할당을 받은 계정 수
+     */
+    account_count?: number;
+    /**
+     * 보관 시각 — 보관한 역할만
+     */
+    archived_at?: string;
+    /**
+     * 지금 버전을 만든 때
+     */
+    version_at?: string;
+    /**
+     * 지금 버전을 만든 사람 표시 이름 · 개인정보 — 제품 기본 역할은 없음
+     */
+    version_by_name?: string;
+    /**
+     * 지금 계정이 이 역할을 고칠 수 있나(계산 — 단추 켜기용, 판정은 저장 때 서버가 다시)
+     */
+    editable?: boolean;
 };
 
 /**
@@ -2037,6 +2065,56 @@ export type ImpactPreviewItem = {
     assignee?: ShownAssignee;
     state: '생김' | '이미 열림';
     archived?: boolean;
+};
+
+/**
+ * 행위 하나 — 제품 기준 자료(조직이 고치지 못함). 화면은 id를 열쇠로만 쓰고 보이지 않는다
+ */
+export type ActionItem = {
+    /**
+     * 행위 ID — 화면에 보이지 않음
+     */
+    id: string;
+    /**
+     * 이름
+     */
+    name: string;
+    /**
+     * 한 줄 풀이 — 역할에 담을 수 있는 행위만
+     */
+    summary?: string;
+    /**
+     * 묶음 — 역할에 담을 수 있는 행위만
+     */
+    group?: string;
+    /**
+     * 보이는 차례 — 묶음의 차례는 묶음 안 가장 작은 값
+     */
+    order?: number;
+    /**
+     * 행위 종류
+     */
+    class: '일반' | '승인' | '주인' | '서비스';
+    /**
+     * 제품이 정한 조건 글 — 있으면 역할에 담을 때 「조건부 허용」
+     */
+    condition?: string;
+    /**
+     * 이 행위를 담을 수 있는 역할의 범위 종류 — 제품 기본 역할(주인 · 서비스 빼고)이 그 행위를 담은 범위 종류
+     */
+    scope_kinds: Array<'조직' | '프로젝트'>;
+    /**
+     * 따름 — 이것을 켜면 함께 켜야 하는 행위(계산 값). 보기 행위 · 승인 행위는 없음, 조직 관리 묶음(계정과 구성원 · 권한 · 조직 설정)은 목록 · 활동 기록 보기, 나머지는 내용 보기
+     */
+    requires: Array<string>;
+    /**
+     * 역할에 담을 수 있나 — 묶음이 있는 행위
+     */
+    assignable: boolean;
+    /**
+     * 에이전트가 받을 수 있나
+     */
+    agent_ok: boolean;
 };
 
 /**
@@ -6160,7 +6238,9 @@ export type GetOrgRolesData = {
     path?: never;
     query?: {
         /**
-         * 조건 — 역할 보관 시각
+         * 조건 — 역할 보관 시각 — 9판: 쓰지 않음(include_archived를 씀)
+         *
+         * @deprecated
          */
         archived_at?: string;
         /**
@@ -6181,6 +6261,10 @@ export type GetOrgRolesData = {
         group?: string;
         page?: number;
         size?: 25 | 50 | 100;
+        /**
+         * 참이면 보관한 역할도 돌려준다
+         */
+        include_archived?: boolean;
     };
     url: '/api/v1/org/roles';
 };
@@ -6231,11 +6315,15 @@ export type PostOrgRolesData = {
          */
         name: string;
         /**
-         * 허용 행위
+         * 허용 행위 — 9판: 쓰지 않음(배열 칸 · role_class · scope_kind를 씀)
+         *
+         * @deprecated
          */
         action_id?: string;
         /**
-         * 행위의 범위 종류
+         * 행위의 범위 종류 — 9판: 쓰지 않음(배열 칸 · role_class · scope_kind를 씀)
+         *
+         * @deprecated
          */
         scope?: '조직' | '프로젝트' | '서비스';
         /**
@@ -6243,25 +6331,51 @@ export type PostOrgRolesData = {
          */
         approval_id?: string;
         /**
-         * 줄 수 있는 행위
+         * 줄 수 있는 행위 — 9판: 쓰지 않음(배열 칸 · role_class · scope_kind를 씀)
+         *
+         * @deprecated
          */
         role_grantable_action_action_id?: string;
         /**
-         * 줄 수 있는 범위 종류
+         * 줄 수 있는 범위 종류 — 9판: 쓰지 않음(배열 칸 · role_class · scope_kind를 씀)
+         *
+         * @deprecated
          */
         role_grantable_action_scope?: '조직' | '프로젝트' | '서비스';
         /**
-         * 역할 종류
+         * 역할 종류 — 9판: 쓰지 않음(배열 칸 · role_class · scope_kind를 씀)
+         *
+         * @deprecated
          */
         class?: '일반' | '승인 전용' | '주인' | '서비스';
         /**
-         * 요청 내용 지문
+         * 요청 내용 지문 — 9판: 쓰지 않음(배열 칸 · role_class · scope_kind를 씀)
+         *
+         * @deprecated
          */
         digest?: string;
         /**
-         * 권한 역할 ID
+         * 권한 역할 ID — 9판: 쓰지 않음(배열 칸 · role_class · scope_kind를 씀)
+         *
+         * @deprecated
          */
         access_role_id?: string;
+        /**
+         * 승인을 맡기는 역할인가 — 만들 때만
+         */
+        role_class?: '일반' | '승인 전용';
+        /**
+         * 어디에 쓰는 역할인가 — 만들 때만
+         */
+        scope_kind?: '조직' | '프로젝트';
+        /**
+         * 할 수 있음 — 새 버전의 전체(부분 바꾸기 아님)
+         */
+        allowed_actions?: Array<string>;
+        /**
+         * 남에게 줄 수 있음 — 새 버전의 전체. 비면 이 역할로는 아무것도 못 줌
+         */
+        grantable_actions?: Array<string>;
     };
     headers: {
         /**
@@ -6329,7 +6443,39 @@ export type PostOrgRolesResponse = PostOrgRolesResponses[keyof PostOrgRolesRespo
 
 export type PostOrgRolesImpactPreviewData = {
     body: {
-        [key: string]: unknown;
+        /**
+         * 고칠 역할 — 만들기 미리 보기는 비움
+         */
+        role_id?: string;
+        /**
+         * 내가 본 버전 — 고칠 역할이 있으면 보냄
+         */
+        base_version?: number;
+        name?: string;
+        /**
+         * 승인을 맡기는 역할인가 — 만들 때만
+         */
+        role_class?: '일반' | '승인 전용';
+        /**
+         * 어디에 쓰는 역할인가 — 만들 때만
+         */
+        scope_kind?: '조직' | '프로젝트';
+        /**
+         * 할 수 있음 — 새 버전의 전체(부분 바꾸기 아님)
+         */
+        allowed_actions?: Array<string>;
+        /**
+         * 남에게 줄 수 있음 — 새 버전의 전체. 비면 이 역할로는 아무것도 못 줌
+         */
+        grantable_actions?: Array<string>;
+        /**
+         * 사람별 줄의 쪽
+         */
+        page?: number;
+        /**
+         * 사람별 줄의 쪽 크기
+         */
+        size?: number;
     };
     headers: {
         /**
@@ -6362,6 +6508,10 @@ export type PostOrgRolesImpactPreviewErrors = {
     /**
      * 실패 — 문제 응답
      */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
     422: Problem;
     /**
      * 실패 — 문제 응답
@@ -6381,7 +6531,9 @@ export type PostOrgRolesImpactPreviewResponses = {
      */
     200: {
         /**
-         * 역할 할당 받는 계정
+         * 역할 할당 받는 계정 — 9판: 쓰지 않음(요약 · 사람별 줄 · impact_fingerprint를 씀)
+         *
+         * @deprecated
          */
         subject_id?: string;
         /**
@@ -6389,25 +6541,129 @@ export type PostOrgRolesImpactPreviewResponses = {
          */
         self_widen?: '없음' | '자기 계정' | '같은 사람의 다른 계정';
         /**
-         * 허용 행위
+         * 허용 행위 — 9판: 쓰지 않음(요약 · 사람별 줄 · impact_fingerprint를 씀)
+         *
+         * @deprecated
          */
         action_id?: string;
         /**
-         * 행위의 범위 종류
+         * 행위의 범위 종류 — 9판: 쓰지 않음(요약 · 사람별 줄 · impact_fingerprint를 씀)
+         *
+         * @deprecated
          */
         scope?: '조직' | '프로젝트' | '서비스';
         /**
-         * 역할 버전
+         * 역할 버전 — 9판: 쓰지 않음(요약 · 사람별 줄 · impact_fingerprint를 씀)
+         *
+         * @deprecated
          */
         role_grantable_action_ver?: number;
         /**
-         * 역할 지금 버전
+         * 역할 지금 버전 — 9판: 쓰지 않음(요약 · 사람별 줄 · impact_fingerprint를 씀)
+         *
+         * @deprecated
          */
         cur_ver?: number;
         /**
-         * 요청 내용 지문
+         * 요청 내용 지문 — 9판: 쓰지 않음(요약 · 사람별 줄 · impact_fingerprint를 씀)
+         *
+         * @deprecated
          */
         digest?: string;
+        role_id?: string;
+        /**
+         * 지금 버전 — 만들기는 0
+         */
+        current_version?: number;
+        /**
+         * 저장하면 될 버전
+         */
+        next_version?: number;
+        summary?: {
+            /**
+             * 이 역할의 유효 할당 수
+             */
+            grant_count: number;
+            /**
+             * 받은 계정 수
+             */
+            account_count: number;
+            /**
+             * 할 수 있는 일이 느는 계정 수
+             */
+            gaining_accounts: number;
+            /**
+             * 할 수 있는 일이 주는 계정 수
+             */
+            losing_accounts: number;
+            /**
+             * 더는 줄 수 없게 되는 할당 수 — 0이 아니면 저장 거부
+             */
+            overflow_count: number;
+        };
+        /**
+         * 할 수 있음에 더해지는 행위
+         */
+        added_actions?: Array<string>;
+        /**
+         * 할 수 있음에서 빠지는 행위
+         */
+        removed_actions?: Array<string>;
+        /**
+         * 남에게 줄 수 있음에 더해지는 행위
+         */
+        added_grantable?: Array<string>;
+        /**
+         * 남에게 줄 수 있음에서 빠지는 행위
+         */
+        removed_grantable?: Array<string>;
+        /**
+         * 바꾼 뒤 조직 범위로 내용 보기를 담나
+         */
+        org_wide_content?: boolean;
+        /**
+         * 넓히는 민감 행위(승인 행위 · 역할 주기 · 승인 역할 주기)
+         */
+        sensitive_widen?: Array<string>;
+        /**
+         * 사람별 바뀌는 일 — 그 계정의 다른 유효 할당으로 이미 가진 일은 뺀다
+         */
+        items?: Array<{
+            account_id: string;
+            /**
+             * 구성원 이름 + 계정 종류 · 개인정보
+             */
+            account_display: string;
+            scope_kind: '조직' | '프로젝트';
+            project_id?: string;
+            project_name?: string;
+            gained: Array<string>;
+            lost: Array<string>;
+        }>;
+        /**
+         * 더는 줄 수 없게 되는 할당(이 역할을 근거로 준 할당) — 앞 50줄
+         */
+        overflow_items?: Array<{
+            grant_id: string;
+            account_display: string;
+            scope_kind: '조직' | '프로젝트';
+            project_id?: string;
+            project_name?: string;
+            /**
+             * 넘친 까닭
+             */
+            reason: string;
+        }>;
+        /**
+         * items의 전체 줄 수
+         */
+        total?: number;
+        page?: number;
+        size?: number;
+        /**
+         * 영향 지문 — 쪽과 무관한 전체 결과의 지문. 고치기의 impact_fingerprint와 승인 입력에 그대로
+         */
+        impact_fingerprint?: string;
     };
 };
 
@@ -6420,7 +6676,9 @@ export type PutOrgRolesRoleIdData = {
          */
         name?: string;
         /**
-         * 행위의 범위 종류
+         * 행위의 범위 종류 — 9판: 쓰지 않음(범위 종류는 바꾸지 못하고 영향 지문은 impact_fingerprint)
+         *
+         * @deprecated
          */
         scope?: '조직' | '프로젝트' | '서비스';
         /**
@@ -6428,13 +6686,33 @@ export type PutOrgRolesRoleIdData = {
          */
         base_version: number;
         /**
-         * 줄 수 있는 범위 종류
+         * 줄 수 있는 범위 종류 — 9판: 쓰지 않음(범위 종류는 바꾸지 못하고 영향 지문은 impact_fingerprint)
+         *
+         * @deprecated
          */
         role_grantable_action_scope?: '조직' | '프로젝트' | '서비스';
         /**
-         * 요청 내용 지문
+         * 요청 내용 지문 — 9판: 쓰지 않음(범위 종류는 바꾸지 못하고 영향 지문은 impact_fingerprint)
+         *
+         * @deprecated
          */
         digest?: string;
+        /**
+         * 할 수 있음 — 새 버전의 전체(부분 바꾸기 아님)
+         */
+        allowed_actions?: Array<string>;
+        /**
+         * 남에게 줄 수 있음 — 새 버전의 전체. 비면 이 역할로는 아무것도 못 줌
+         */
+        grantable_actions?: Array<string>;
+        /**
+         * 사람 승인 기록(대상 종류 「권한 역할」)
+         */
+        approval_id?: string;
+        /**
+         * 영향 미리 보기의 impact_fingerprint 그대로 — 받은 사람이 있으면 필수
+         */
+        impact_fingerprint?: string;
     };
     headers: {
         /**
@@ -7735,6 +8013,10 @@ export type PostApprovalChallengesData = {
          * 영향 지문 — 대상 종류가 변경 요청이면 필수(승인 전 영향 미리보기의 fingerprint 그대로). 다른 종류에는 보내지 않음
          */
         impact_fingerprint?: string;
+        /**
+         * 역할 할당 승인이면 줄 역할(바꾸기면 새 역할) — 역할 종류로 승인 행위를 정함. 다른 대상 종류에는 보내지 않음
+         */
+        role_id?: string;
     };
     headers: {
         /**
@@ -12863,3 +13145,198 @@ export type GetChangeRequestsChangeRequestIdImpactPreviewResponses = {
 };
 
 export type GetChangeRequestsChangeRequestIdImpactPreviewResponse = GetChangeRequestsChangeRequestIdImpactPreviewResponses[keyof GetChangeRequestsChangeRequestIdImpactPreviewResponses];
+
+export type GetActionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 참이면 역할에 담을 수 있는 행위만
+         */
+        assignable?: boolean;
+    };
+    url: '/api/v1/actions';
+};
+
+export type GetActionsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetActionsError = GetActionsErrors[keyof GetActionsErrors];
+
+export type GetActionsResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<ActionItem>;
+        total: number;
+    };
+};
+
+export type GetActionsResponse = GetActionsResponses[keyof GetActionsResponses];
+
+export type PostOrgRolesRoleIdArchiveData = {
+    body: {
+        /**
+         * 내가 본 버전 — 지금 버전과 다르면 409 version_conflict
+         */
+        base_version: number;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        role_id: string;
+    };
+    query?: never;
+    url: '/api/v1/org/roles/{role_id}/archive';
+};
+
+export type PostOrgRolesRoleIdArchiveErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOrgRolesRoleIdArchiveError = PostOrgRolesRoleIdArchiveErrors[keyof PostOrgRolesRoleIdArchiveErrors];
+
+export type PostOrgRolesRoleIdArchiveResponses = {
+    /**
+     * 바뀐 대상의 ID와 새 버전 번호(버전이 없는 대상은 id만)
+     */
+    200: {
+        id?: string;
+        version?: number;
+    };
+};
+
+export type PostOrgRolesRoleIdArchiveResponse = PostOrgRolesRoleIdArchiveResponses[keyof PostOrgRolesRoleIdArchiveResponses];
+
+export type PostOrgRolesRoleIdRestoreData = {
+    body: {
+        /**
+         * 내가 본 버전 — 지금 버전과 다르면 409 version_conflict
+         */
+        base_version: number;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        role_id: string;
+    };
+    query?: never;
+    url: '/api/v1/org/roles/{role_id}/restore';
+};
+
+export type PostOrgRolesRoleIdRestoreErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOrgRolesRoleIdRestoreError = PostOrgRolesRoleIdRestoreErrors[keyof PostOrgRolesRoleIdRestoreErrors];
+
+export type PostOrgRolesRoleIdRestoreResponses = {
+    /**
+     * 바뀐 대상의 ID와 새 버전 번호(버전이 없는 대상은 id만)
+     */
+    200: {
+        id?: string;
+        version?: number;
+    };
+};
+
+export type PostOrgRolesRoleIdRestoreResponse = PostOrgRolesRoleIdRestoreResponses[keyof PostOrgRolesRoleIdRestoreResponses];

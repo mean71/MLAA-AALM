@@ -207,7 +207,14 @@ export const zRoleItem = z.object({
             '서비스'
         ])
     })),
-    grantable_actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).optional()
+    grantable_actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).optional(),
+    scope_kind: z.enum(['조직', '프로젝트']).optional(),
+    grant_count: z.int().gte(0).optional(),
+    account_count: z.int().gte(0).optional(),
+    archived_at: z.iso.datetime().optional(),
+    version_at: z.iso.datetime().optional(),
+    version_by_name: z.string().max(200).optional(),
+    editable: z.boolean().optional()
 });
 
 /**
@@ -1104,6 +1111,28 @@ export const zImpactPreview = z.object({
     total: z.int(),
     page: z.int(),
     size: z.int()
+});
+
+/**
+ * 행위 하나 — 제품 기준 자료(조직이 고치지 못함). 화면은 id를 열쇠로만 쓰고 보이지 않는다
+ */
+export const zActionItem = z.object({
+    id: z.string().regex(/^P-[A-Z0-9-]+$/),
+    name: z.string().max(200),
+    summary: z.string().max(200).optional(),
+    group: z.string().max(500).optional(),
+    order: z.int().gte(1).optional(),
+    class: z.enum([
+        '일반',
+        '승인',
+        '주인',
+        '서비스'
+    ]),
+    condition: z.string().max(20000).optional(),
+    scope_kinds: z.array(z.enum(['조직', '프로젝트'])),
+    requires: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)),
+    assignable: z.boolean(),
+    agent_ok: z.boolean()
 });
 
 /**
@@ -2528,7 +2557,8 @@ export const zGetOrgRolesQuery = z.object({
         z.literal(25),
         z.literal(50),
         z.literal(100)
-    ]).optional().default(50)
+    ]).optional().default(50),
+    include_archived: z.boolean().optional().default(false)
 });
 
 /**
@@ -2563,7 +2593,11 @@ export const zPostOrgRolesBody = z.object({
         '서비스'
     ]).optional(),
     digest: z.string().optional(),
-    access_role_id: z.uuid().optional()
+    access_role_id: z.uuid().optional(),
+    role_class: z.enum(['일반', '승인 전용']).optional(),
+    scope_kind: z.enum(['조직', '프로젝트']).optional(),
+    allowed_actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).max(60).optional(),
+    grantable_actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).max(60).optional()
 });
 
 export const zPostOrgRolesHeaders = z.object({
@@ -2579,7 +2613,17 @@ export const zPostOrgRolesResponse = z.object({
     version: z.int().optional()
 });
 
-export const zPostOrgRolesImpactPreviewBody = z.record(z.string(), z.unknown());
+export const zPostOrgRolesImpactPreviewBody = z.object({
+    role_id: z.uuid().optional(),
+    base_version: z.int().gte(1).optional(),
+    name: z.string().max(200).optional(),
+    role_class: z.enum(['일반', '승인 전용']).optional(),
+    scope_kind: z.enum(['조직', '프로젝트']).optional(),
+    allowed_actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).max(60).optional(),
+    grantable_actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).max(60).optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.int().gte(1).lte(100).optional().default(50)
+});
 
 export const zPostOrgRolesImpactPreviewHeaders = z.object({
     'X-XSRF-TOKEN': z.string()
@@ -2603,7 +2647,44 @@ export const zPostOrgRolesImpactPreviewResponse = z.object({
     ]).optional(),
     role_grantable_action_ver: z.int().optional(),
     cur_ver: z.int().optional(),
-    digest: z.string().optional()
+    digest: z.string().optional(),
+    role_id: z.uuid().optional(),
+    current_version: z.int().optional(),
+    next_version: z.int().optional(),
+    summary: z.object({
+        grant_count: z.int(),
+        account_count: z.int(),
+        gaining_accounts: z.int(),
+        losing_accounts: z.int(),
+        overflow_count: z.int()
+    }).optional(),
+    added_actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).optional(),
+    removed_actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).optional(),
+    added_grantable: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).optional(),
+    removed_grantable: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).optional(),
+    org_wide_content: z.boolean().optional(),
+    sensitive_widen: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).optional(),
+    items: z.array(z.object({
+        account_id: z.uuid(),
+        account_display: z.string(),
+        scope_kind: z.enum(['조직', '프로젝트']),
+        project_id: z.uuid().optional(),
+        project_name: z.string().max(200).optional(),
+        gained: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)),
+        lost: z.array(z.string().regex(/^P-[A-Z0-9-]+$/))
+    })).optional(),
+    overflow_items: z.array(z.object({
+        grant_id: z.uuid(),
+        account_display: z.string(),
+        scope_kind: z.enum(['조직', '프로젝트']),
+        project_id: z.uuid().optional(),
+        project_name: z.string().max(200).optional(),
+        reason: z.string()
+    })).optional(),
+    total: z.int().optional(),
+    page: z.int().optional(),
+    size: z.int().optional(),
+    impact_fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional()
 });
 
 export const zPutOrgRolesRoleIdBody = z.object({
@@ -2619,7 +2700,11 @@ export const zPutOrgRolesRoleIdBody = z.object({
         '프로젝트',
         '서비스'
     ]).optional(),
-    digest: z.string().optional()
+    digest: z.string().optional(),
+    allowed_actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).max(60).optional(),
+    grantable_actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)).max(60).optional(),
+    approval_id: z.uuid().optional(),
+    impact_fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional()
 });
 
 export const zPutOrgRolesRoleIdHeaders = z.object({
@@ -3303,7 +3388,8 @@ export const zPostApprovalChallengesBody = z.object({
     project_id: z.uuid().optional(),
     request_digest: z.string().max(200).optional(),
     approval_request_id: z.uuid().optional(),
-    impact_fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional()
+    impact_fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+    role_id: z.uuid().optional()
 });
 
 export const zPostApprovalChallengesHeaders = z.object({
@@ -5564,3 +5650,57 @@ export const zGetChangeRequestsChangeRequestIdImpactPreviewQuery = z.object({
  * 성공
  */
 export const zGetChangeRequestsChangeRequestIdImpactPreviewResponse = zImpactPreview;
+
+export const zGetActionsQuery = z.object({
+    assignable: z.boolean().optional()
+});
+
+/**
+ * 성공
+ */
+export const zGetActionsResponse = z.object({
+    items: z.array(zActionItem),
+    total: z.int()
+});
+
+export const zPostOrgRolesRoleIdArchiveBody = z.object({
+    base_version: z.int().gte(1)
+});
+
+export const zPostOrgRolesRoleIdArchiveHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostOrgRolesRoleIdArchivePath = z.object({
+    role_id: z.uuid()
+});
+
+/**
+ * 바뀐 대상의 ID와 새 버전 번호(버전이 없는 대상은 id만)
+ */
+export const zPostOrgRolesRoleIdArchiveResponse = z.object({
+    id: z.uuid().optional(),
+    version: z.int().optional()
+});
+
+export const zPostOrgRolesRoleIdRestoreBody = z.object({
+    base_version: z.int().gte(1)
+});
+
+export const zPostOrgRolesRoleIdRestoreHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostOrgRolesRoleIdRestorePath = z.object({
+    role_id: z.uuid()
+});
+
+/**
+ * 바뀐 대상의 ID와 새 버전 번호(버전이 없는 대상은 id만)
+ */
+export const zPostOrgRolesRoleIdRestoreResponse = z.object({
+    id: z.uuid().optional(),
+    version: z.int().optional()
+});

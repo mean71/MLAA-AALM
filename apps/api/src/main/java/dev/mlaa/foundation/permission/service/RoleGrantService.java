@@ -17,6 +17,7 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.common.RoleScope;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ConfirmationPort;
 import dev.mlaa.global.port.RequestLedgerPort;
@@ -134,6 +135,7 @@ public class RoleGrantService {
     if (role == null || role.roleClass().equals("주인") || role.roleClass().equals("서비스")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "줄 수 없는 역할입니다");
     }
+    RoleScope.require(role.scope(), request.scopeKind(), "/scope_kind");
     if (role.version() != request.roleVersion()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "역할이 바뀌었습니다 — 다시 읽어 주세요");
     }

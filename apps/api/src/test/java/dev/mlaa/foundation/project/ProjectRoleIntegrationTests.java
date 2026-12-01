@@ -321,6 +321,49 @@ class ProjectRoleIntegrationTests {
   }
 
   @Test
+  void 프로젝트_역할은_프로젝트_범위로만_주고_조직_범위로_주면_받지_않는다() throws Exception {
+    String subject = me(member);
+    String orgWide =
+        """
+        {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"조직"}
+        """
+            .formatted(subject, Seeds.PROJECT_MEMBER_ROLE);
+    // 역할 주기 — 편집자(프로젝트 역할)를 조직 범위로 주면 조직 안 모든 프로젝트에 효력이 나므로 받지 않는다
+    mvc.perform(
+            flows.write("/api/v1/org/role-grants", flows.grantWithApproval(orgWide, owner), owner))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/scope_kind"));
+    // 계정 발급 때 붙이는 역할도 같다 — 계정도 생기지 않는다
+    long accounts = count("select count(*) from mlaa.account");
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/accounts",
+                "{\"role_grants\":[{\"role_id\":\"%s\",\"scope_kind\":\"조직\"}]}"
+                    .formatted(Seeds.PROJECT_MEMBER_ROLE),
+                owner))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/role_grants/0/scope_kind"));
+    // 조직 역할을 프로젝트 범위로 주는 것도 받지 않는다
+    String project = createProject(admin, "범위 시험");
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/accounts",
+                "{\"role_grants\":[{\"role_id\":\"%s\",\"scope_kind\":\"프로젝트\",\"scope_project_id\":\"%s\"}]}"
+                    .formatted(Seeds.ORG_ADMIN_ROLE, project),
+                owner))
+        .andExpect(status().isUnprocessableContent());
+    assertThat(count("select count(*) from mlaa.account")).isEqualTo(accounts);
+    assertThat(
+            count(
+                "select count(*) from mlaa.role_grant where subject_id = '"
+                    + subject
+                    + "' and scope_kind = '조직' and role_id = '"
+                    + Seeds.PROJECT_MEMBER_ROLE
+                    + "'"))
+        .isZero();
+  }
+
+  @Test
   void 소유자는_프로젝트를_만들고_역할을_주지만_그_프로젝트의_내용은_쓰지_않는다() throws Exception {
     String project = createProject(owner, "소유자가 만든");
     String ownerId = me(owner);

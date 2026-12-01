@@ -130,6 +130,10 @@ export const messages = {
   'login.busy': '확인 중',
   'login.failed': '로그인하지 못했습니다',
   'login.signup': '가입',
+  'login.about': '서비스 소개',
+  'login.recover': '패스키를 모두 잃었다면 — 복구 신청',
+  'login.recoverWho':
+    '복구 신청은 조직의 소유자 계정이 패스키를 모두 잃었을 때 씁니다. 발급받은 계정은 조직 관리자에게 다시 연결해 달라고 요청하세요',
 
   'account.menu.open': '내 계정 메뉴',
   'account.kind.owner': '소유자 계정',

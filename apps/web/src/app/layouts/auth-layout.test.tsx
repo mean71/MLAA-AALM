@@ -1,5 +1,5 @@
 import { QueryClientProvider, focusManager } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
 import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -85,4 +85,29 @@ test('창에 초점이 돌아와 세션을 다시 읽어도 가입 양식에 넣
   });
   expect(screen.getByLabelText('조직 이름')).toBe(input);
   expect(input).toHaveValue('하람 공방');
+});
+
+test('옆 판에 서비스 한 줄 소개와 패스키 안내, 바닥에 이용약관 · 개인정보 처리방침이 있다', async () => {
+  const Stub = createRoutesStub([
+    { path: '/', Component: AuthLayout, children: [{ path: 'signup', Component: Form }] },
+  ]);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <Stub initialEntries={['/signup']} />
+    </QueryClientProvider>,
+  );
+  await screen.findByLabelText('조직 이름');
+
+  expect(
+    screen.getByText('사람은 목표를, AI는 구현을. 그 사이의 모든 기록은 MLAA가.'),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/비밀번호가 없습니다/)).toBeInTheDocument();
+  const foot = screen.getByRole('navigation', { name: '서비스 정보' });
+  expect(within(foot).getByRole('link', { name: '이용약관' })).toHaveAttribute('href', '/terms');
+  expect(within(foot).getByRole('link', { name: '개인정보 처리방침' })).toHaveAttribute(
+    'href',
+    '/privacy',
+  );
+  // 운영 고지에 상태 주소가 없으면 서비스 상태 링크는 보이지 않는다
+  expect(within(foot).queryByRole('link', { name: /서비스 상태/ })).toBeNull();
 });

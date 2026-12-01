@@ -28,7 +28,7 @@ export function PublicHead({
     );
   } else if (session.status !== 'loading' && variant !== 'auth-login') {
     action = (
-      <LinkButton to="/login" variant="primary">
+      <LinkButton data-design-id="head:hd-login" to="/login" variant="primary">
         {t('auth.toLogin')}
       </LinkButton>
     );
@@ -41,6 +41,7 @@ export function PublicHead({
       )}
     >
       <Link
+        data-design-id="head:hd-logo"
         to="/"
         className="flex items-center gap-2 rounded-md font-mono text-xl font-bold text-text-strong"
       >

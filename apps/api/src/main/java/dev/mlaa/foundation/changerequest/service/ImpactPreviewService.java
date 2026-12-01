@@ -114,7 +114,7 @@ public class ImpactPreviewService implements ImpactPreviewPort {
     if (row == null || !permissions.allowed(current, VIEW, row.projectId())) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
-    if (!row.status().equals("열림")) {
+    if (!row.open()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
     Computed computed = compute(changeRequestId);

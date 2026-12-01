@@ -17,6 +17,7 @@ import org.jspecify.annotations.Nullable;
  * @param rejectReason 반려한 까닭
  * @param applyKind 반영의 갈래(제안 반영 · 승인본 변경)
  * @param approvalAt 승인한 때
+ * @param stale 대상 가운데 하나라도 요청이 본 버전보다 새 버전이 되었는가
  */
 public record ChangeRequestRow(
     UUID id,
@@ -28,13 +29,22 @@ public record ChangeRequestRow(
     @Nullable OffsetDateTime rejectedAt,
     @Nullable String rejectReason,
     @Nullable String applyKind,
-    @Nullable OffsetDateTime approvalAt) {
+    @Nullable OffsetDateTime approvalAt,
+    boolean stale) {
 
-  /** 상태는 저장하지 않고 계산한다 */
+  /** 상태는 저장하지 않고 계산한다 — 닫히지 않았는데 대상이 새 버전이 되었으면 낡음(반영할 수 없어 다시 올린다) */
   public String status() {
     if (rejectedAt != null) {
       return "반려됨";
     }
-    return approvalId != null ? "반영됨" : "열림";
+    if (approvalId != null) {
+      return "반영됨";
+    }
+    return stale ? "낡음" : "열림";
+  }
+
+  /** 아직 닫히지 않았는가(열림 · 낡음) — 반려는 낡아도 할 수 있다 */
+  public boolean open() {
+    return rejectedAt == null && approvalId == null;
   }
 }

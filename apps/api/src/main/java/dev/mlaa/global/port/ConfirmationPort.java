@@ -34,6 +34,18 @@ public interface ConfirmationPort {
   /** 효과 없이 결속만 확인한다 — 업무 검사보다 먼저 거부해야 할 때. 소비는 {@link #consume}로 따로 한다. */
   void verify(CurrentAccount current, @Nullable UUID approvalId, Binding binding);
 
+  /**
+   * 입력 지문을 뺀 결속만 확인한다 — 입력이 대상을 잠근 뒤에야 계산되는 처리(변경 요청 반영의 영향 지문)가 잠금 전에 먼저 부른다. 어긋나면 {@link
+   * #verify}와 같은 422.
+   */
+  void verifyExceptInputs(CurrentAccount current, @Nullable UUID approvalId, Binding binding);
+
+  /**
+   * 입력 지문만 대조한다 — 승인에 묶인 지문과 서버가 다시 계산한 입력(binding.inputs)의 지문이 다르면 거부 감사를 남기고 409
+   * version_conflict(칸 경로 = 입력 열쇠, 입력이 하나일 때). 결속은 {@link #verifyExceptInputs}로 먼저 본다.
+   */
+  void verifyInputs(CurrentAccount current, UUID approvalId, Binding binding);
+
   /** 결속을 다시 확인하고 한 번 사용으로 기록한다. 이미 쓴 승인이면 거부한다. */
   void consume(
       CurrentAccount current, @Nullable UUID approvalId, Binding binding, String requestKey);

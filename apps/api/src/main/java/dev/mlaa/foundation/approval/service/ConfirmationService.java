@@ -39,7 +39,7 @@ public class ConfirmationService implements ConfirmationPort {
   private final AuditLog audit;
   private final CodeHasher hasher;
   private final Clock clock;
-  private final JsonMapper json = JsonMapper.builder().build();
+  private static final JsonMapper JSON = JsonMapper.builder().build();
 
   ConfirmationService(
       ApprovalMapper mapper,
@@ -57,14 +57,39 @@ public class ConfirmationService implements ConfirmationPort {
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public void verify(CurrentAccount current, @Nullable UUID approvalId, Binding binding) {
-    check(current, approvalId, binding);
+    check(current, approvalId, binding, true);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void verifyExceptInputs(
+      CurrentAccount current, @Nullable UUID approvalId, Binding binding) {
+    check(current, approvalId, binding, false);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void verifyInputs(CurrentAccount current, UUID approvalId, Binding binding) {
+    Map<String, Object> inputs = Objects.requireNonNull(binding.inputs(), "다시 계산한 입력");
+    ConsumableApproval row = mapper.consumable(approvalId);
+    if (row == null || !digestMatches(row.digest(), inputs)) {
+      audit.denied(current, binding.actionId(), binding.targetId(), DenyReason.VERSION_MISMATCH);
+      String field = inputs.size() == 1 ? "/" + inputs.keySet().iterator().next() : "/";
+      throw MlaaException.field(ErrorCode.VERSION_CONFLICT, field, "영향 범위가 바뀌었습니다 — 다시 보고 승인해 주세요")
+          .audited();
+    }
+  }
+
+  /** 입력의 지문 — 열쇠 차례로 정렬한 JSON의 해시. 승인 화면 열기가 저장하는 값과 소비가 대조하는 값이 같은 꼴이다 */
+  public static byte[] inputsDigest(CodeHasher hasher, Map<String, Object> inputs) {
+    return hasher.plain(JSON.writeValueAsString(new TreeMap<>(inputs)));
   }
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public void consume(
       CurrentAccount current, @Nullable UUID approvalId, Binding binding, String requestKey) {
-    UUID approval = check(current, approvalId, binding);
+    UUID approval = check(current, approvalId, binding, true);
     if (mapper.consume(
             approval,
             current.organizationId(),
@@ -77,7 +102,8 @@ public class ConfirmationService implements ConfirmationPort {
     }
   }
 
-  private UUID check(CurrentAccount current, @Nullable UUID approvalId, Binding binding) {
+  private UUID check(
+      CurrentAccount current, @Nullable UUID approvalId, Binding binding, boolean withInputs) {
     if (!current.human()) {
       audit.denied(
           current, binding.actionId(), binding.targetId(), DenyReason.ACTION_NOT_PERMITTED);
@@ -85,7 +111,7 @@ public class ConfirmationService implements ConfirmationPort {
     }
     permissions.require(current, binding.actionId(), binding.projectId(), binding.targetId());
     ConsumableApproval row = approvalId == null ? null : mapper.consumable(approvalId);
-    if (approvalId == null || row == null || !bound(current, row, binding)) {
+    if (approvalId == null || row == null || !bound(current, row, binding, withInputs)) {
       audit.denied(current, binding.actionId(), binding.targetId(), null);
       throw new MlaaException(
               ErrorCode.VALUE_CHECK_FAILED,
@@ -97,7 +123,8 @@ public class ConfirmationService implements ConfirmationPort {
     return approvalId;
   }
 
-  private boolean bound(CurrentAccount current, ConsumableApproval row, Binding binding) {
+  private boolean bound(
+      CurrentAccount current, ConsumableApproval row, Binding binding, boolean withInputs) {
     UUID projectId = binding.projectId();
     return row.targetKind().equals(binding.targetKind())
         && Objects.equals(row.targetId(), binding.targetId())
@@ -109,7 +136,7 @@ public class ConfirmationService implements ConfirmationPort {
         && row.scope().equals(projectId == null ? current.organizationId() : projectId)
         && row.actionId().equals(binding.actionId())
         && !row.used()
-        && digestMatches(row.digest(), binding.inputs())
+        && (!withInputs || digestMatches(row.digest(), binding.inputs()))
         && row.at().plus(APPROVAL_USABLE).isAfter(OffsetDateTime.now(clock));
   }
 
@@ -121,7 +148,7 @@ public class ConfirmationService implements ConfirmationPort {
     if (stored == null) {
       return false;
     }
-    byte[] digest = hasher.plain(json.writeValueAsString(new TreeMap<>(inputs)));
+    byte[] digest = inputsDigest(hasher, inputs);
     return CodeHasher.same(HexFormat.of().parseHex(stored), digest);
   }
 }

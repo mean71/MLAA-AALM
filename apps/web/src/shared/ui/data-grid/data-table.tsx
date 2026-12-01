@@ -8,6 +8,8 @@ export interface Column<Row> {
   header: string;
   cell: (row: Row) => ReactNode;
   className?: string;
+  /** false면 좁은 폭 카드(stack)에서 뺀다 — 넓은 폭 표에는 그대로 */
+  phone?: boolean;
 }
 
 export interface DataTableProps<Row> {
@@ -34,7 +36,24 @@ export interface DataTableProps<Row> {
   selectedKey?: string;
   rowId?: (row: Row) => string;
   expandedRow?: (row: Row) => ReactNode;
+  /**
+   * 좁은 폭(휴대폰)에서 줄마다 카드로 쌓고 칸 이름을 값 앞에 둔다 — 가로 굴림을 만들지 않는다.
+   * 넓은 폭에서는 보통 표와 같다.
+   */
+  stack?: boolean;
 }
+
+/** 쌓는 표(stack)의 좁은 폭 · 넓은 폭 모양 — 주지 않으면 보통 표 */
+const STACK = {
+  frame:
+    'tablet:overflow-x-auto tablet:rounded-card tablet:border tablet:border-surface-border tablet:bg-surface-raised',
+  table: 'block tablet:table',
+  head: 'hidden tablet:table-header-group',
+  body: 'flex flex-col gap-3 tablet:table-row-group',
+  row: 'block rounded-card border border-surface-border bg-surface-raised p-3 tablet:table-row tablet:rounded-none tablet:border-0 tablet:p-0',
+  cell: 'block py-1 tablet:table-cell tablet:border-b tablet:border-surface-divider tablet:px-3 tablet:py-2',
+  full: 'block rounded-card border border-surface-border bg-surface-raised tablet:table-row tablet:rounded-none tablet:border-0',
+} as const;
 
 /** 목록 표 — 머리 줄 · 줄 · 빈 상태 · 뼈대 · 쪽 넘김 */
 export function DataTable<Row>({
@@ -48,13 +67,31 @@ export function DataTable<Row>({
   selectedKey,
   rowId,
   expandedRow,
+  stack = false,
 }: DataTableProps<Row>) {
   const pages = paging ? Math.max(1, Math.ceil(paging.total / paging.size)) : 1;
+  const cellClass = (column: Column<Row>) =>
+    stack
+      ? STACK.cell +
+        ' align-top text-text-default ' +
+        (column.phone === false ? 'hidden ' : '') +
+        (column.className ?? '')
+      : 'border-b border-surface-divider px-3 py-2 align-top text-text-default ' +
+        (column.className ?? '');
   return (
     <div className="flex flex-col gap-2">
-      <div className="overflow-x-auto rounded-card border border-surface-border bg-surface-raised">
-        <table aria-label={label} className="w-full border-collapse text-lg">
-          <thead>
+      <div
+        className={
+          stack
+            ? STACK.frame
+            : 'overflow-x-auto rounded-card border border-surface-border bg-surface-raised'
+        }
+      >
+        <table
+          aria-label={label}
+          className={'w-full border-collapse text-lg ' + (stack ? STACK.table : '')}
+        >
+          <thead className={stack ? STACK.head : undefined}>
             <tr>
               {columns.map((column) => (
                 <th
@@ -67,10 +104,13 @@ export function DataTable<Row>({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className={stack ? STACK.body : undefined}>
             {rows === undefined ? (
-              <tr>
-                <td colSpan={columns.length} className="p-3">
+              <tr className={stack ? STACK.full : undefined}>
+                <td
+                  colSpan={columns.length}
+                  className={'p-3 ' + (stack ? 'block tablet:table-cell' : '')}
+                >
                   <div
                     role="status"
                     aria-label={t('common.loading')}
@@ -83,8 +123,14 @@ export function DataTable<Row>({
                 </td>
               </tr>
             ) : rows.length === 0 ? (
-              <tr>
-                <td colSpan={columns.length} className="px-3 py-8 text-center text-text-muted">
+              <tr className={stack ? STACK.full : undefined}>
+                <td
+                  colSpan={columns.length}
+                  className={
+                    'px-3 py-8 text-center text-text-muted ' +
+                    (stack ? 'block tablet:table-cell' : '')
+                  }
+                >
                   {emptyText}
                 </td>
               </tr>
@@ -95,9 +141,10 @@ export function DataTable<Row>({
                     id={rowId?.(row)}
                     aria-selected={onRowClick ? selectedKey === rowKey(row) : undefined}
                     className={
-                      selectedKey === rowKey(row)
+                      (stack ? STACK.row + ' ' : '') +
+                      (selectedKey === rowKey(row)
                         ? 'border-l-2 border-state-selected-border bg-state-selected'
-                        : 'hover:bg-table-row-hover'
+                        : 'hover:bg-table-row-hover')
                     }
                     onClick={
                       onRowClick
@@ -113,13 +160,12 @@ export function DataTable<Row>({
                     }
                   >
                     {columns.map((column) => (
-                      <td
-                        key={column.key}
-                        className={
-                          'border-b border-surface-divider px-3 py-2 align-top text-text-default ' +
-                          (column.className ?? '')
-                        }
-                      >
+                      <td key={column.key} className={cellClass(column)}>
+                        {stack ? (
+                          <span className="block text-sm text-text-subtle tablet:hidden">
+                            {column.header}
+                          </span>
+                        ) : null}
                         {column.cell(row)}
                       </td>
                     ))}

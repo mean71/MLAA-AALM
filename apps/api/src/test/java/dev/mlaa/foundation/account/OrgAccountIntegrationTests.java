@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.webauthn4j.test.client.ClientPlatform;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.config.AuthProperties;
 import dev.mlaa.global.config.SessionProperties;
 import dev.mlaa.global.testing.CapturingMail;
@@ -234,6 +236,54 @@ class OrgAccountIntegrationTests {
                 owner))
         .andExpect(status().isUnprocessableContent());
     assertThat(outbox.messages()).isEmpty();
+  }
+
+  @Test
+  void 링크_메일을_보내지_못해도_연결은_저장되고_코드가_응답에_나온다() throws Exception {
+    Cookie owner = flows.ownerSession("owner-mailfail@example.test", "메일 실패 조직");
+    String member =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/org/members",
+                            "{\"name\":\"한메일\",\"email\":\"mailfail@example.test\"}",
+                            owner))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String account =
+        flows
+            .body(
+                mvc.perform(flows.write("/api/v1/org/accounts", memberRoleGrant(), owner))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    outbox.clear();
+    outbox.failWith(new MlaaException(ErrorCode.TEMPORARILY_UNAVAILABLE, "메일을 보내지 못했습니다"));
+    try {
+      String code =
+          flows
+              .body(
+                  mvc.perform(
+                          flows.write(
+                              "/api/v1/org/accounts/" + account + "/link",
+                              "{\"member_id\":\"" + member + "\",\"send_link_mail\":true}",
+                              owner))
+                      .andExpect(status().isCreated()))
+              .path("activation_code")
+              .asString();
+      assertThat(code).isNotBlank();
+      assertThat(outbox.messages()).isEmpty();
+      assertThat(
+              count(
+                  "select count(*) from mlaa.account_link where acc_id = '"
+                      + account
+                      + "' and unlinked_at is null"))
+          .isEqualTo(1);
+    } finally {
+      outbox.clear();
+    }
   }
 
   @Test

@@ -146,6 +146,25 @@ class EnvironmentValidationTests {
   }
 
   @Test
+  void 메일_방식이_둘_밖이면_잡는다() throws IOException {
+    assertThat(check("local", Map.of("mlaa.mail.mode", "smtp"), NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("log · ses");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"local", "test", "prod"})
+  void 실제로_보내는데_보내는_주소가_없으면_잡는다(String env) throws IOException {
+    assertThat(
+            check(
+                env, Map.of("mlaa.mail.mode", "ses", "mlaa.mail.from-address", " "), NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("from-address");
+  }
+
+  @Test
   void 운영에서_시험_자료를_켜면_잡는다() throws IOException {
     assertThat(check("prod", Map.of("mlaa.seed.enabled", "true"), NO_VARIABLES))
         .singleElement()

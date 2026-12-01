@@ -45,6 +45,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -58,6 +60,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Service
 public class OrgAccountService {
+
+  private static final Logger log = LoggerFactory.getLogger(OrgAccountService.class);
 
   /** 정책 값(가설 — 측정 뒤 다시 정함) */
   static final Duration ACTIVATION_CODE_LIFETIME = Duration.ofDays(3);
@@ -281,7 +285,15 @@ public class OrgAccountService {
           new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-              mail.send(message);
+              // 연결과 코드는 이미 저장됐고 코드 원문은 이 응답에만 있다 — 메일 실패로 응답을 깨지 않는다(발급자가 코드를 직접 전할 수 있다)
+              try {
+                mail.send(message);
+              } catch (RuntimeException e) {
+                log.warn(
+                    "첫 접속 링크 메일을 보내지 못함 — 연결은 저장됨 코드 ID={} 오류={}",
+                    codeId,
+                    e.getClass().getSimpleName());
+              }
             }
           });
     }

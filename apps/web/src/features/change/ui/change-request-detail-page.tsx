@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
-import { problemShape } from '../../../shared/api/problem-display';
+import { isImpactChanged, problemShape } from '../../../shared/api/problem-display';
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
 import { t } from '../../../shared/i18n/t';
@@ -34,7 +34,9 @@ import {
   type ChangeTarget,
 } from '../model/change-requests';
 import { approveAndApply, rejectChange } from '../api/change-requests';
+import { blockedEffect, useImpactPreview } from '../api/impact-preview';
 import { formatWhen } from './change-requests-page';
+import { ImpactPreviewPanel, computedTime } from './impact-preview-panel';
 import { RequestRechecks } from './request-rechecks';
 
 /** 대상 기록 하나의 비교 자리 */
@@ -56,8 +58,9 @@ function failureText(error: unknown, kind: 'approve' | 'reject'): string {
 }
 
 /**
- * 변경 요청 상세 — 요청 · 대상 기록 · 비교 · 단추. 대상을 다 본 뒤 승인 카드에서 패스키로 승인(반영)하거나 반려한다.
- * 영향 추적 · 승인 판단에 걸리는 것 · 재확인 대상은 서버 조회가 없어 두지 않는다.
+ * 변경 요청 상세 — 요청 · 대상 기록 · 비교 · 영향과 판단 · 단추. 대상을 다 본 뒤 승인 카드에서 패스키로 승인(반영)하거나 반려한다.
+ * 열린 요청은 승인하면 생길 재확인을 미리 보이고, 승인은 그 본 영향 범위에 묶어 보낸다(그사이 바뀌면 띠와 다시 읽기).
+ * 반영된 요청은 그 반영이 낳은 재확인 대상을 보인다. 승인 판단에 걸리는 것은 서버 조회가 없어 두지 않는다.
  */
 export function ChangeRequestDetailPage({
   projectId,
@@ -82,6 +85,21 @@ export function ChangeRequestDetailPage({
   const [reason, setReason] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
   const requestKey = useRef<string | null>(null);
+  const [impactPage, setImpactPage] = useState(1);
+  const preview = useImpactPreview(changeRequestId, impactPage, {
+    enabled: query.data?.status === '열림',
+  });
+  const impact = preview.data;
+  /** 사람이 본 영향 범위 — 이것과 지금 계산이 다르면 달라짐 띠를 보인다 */
+  const [base, setBase] = useState<{ fingerprint: string; rows: number } | null>(null);
+  const [impactRejected, setImpactRejected] = useState(false);
+  if (impact && base === null) {
+    setBase({ fingerprint: impact.fingerprint, rows: impact.first.rows });
+  }
+  const changed =
+    impact && base && (impactRejected || impact.fingerprint !== base.fingerprint)
+      ? { from: base.rows, to: impact.first.rows }
+      : null;
 
   if (query.isError && !query.data) {
     if (query.error instanceof HttpError) {
@@ -130,13 +148,18 @@ export function ChangeRequestDetailPage({
     return record !== undefined && record.version !== target.seen_ver;
   }).length;
   const selfApproval = !!meId && request.acc_id === meId;
+  const impactBlock = impact
+    ? blockedEffect(impact)
+    : preview.isError
+      ? t('imp.reason.failed')
+      : t('imp.reason.loading');
   const blockReason = unseen
     ? t('chg.approve.unseen', { n: unseen })
     : mixed
       ? t('chg.approve.mixed')
       : drifted
         ? t('chg.approve.drifted', { n: drifted })
-        : null;
+        : impactBlock;
   const rows = current ? diffRows(current) : [];
   const counts = diffCounts(rows);
 
@@ -148,23 +171,45 @@ export function ChangeRequestDetailPage({
     setBusy(kind);
     setFailure(null);
     requestKey.current ??= crypto.randomUUID();
+    const seenImpact = impact;
+    if (kind === 'approve' && seenImpact) {
+      // 지금 보이는 영향 범위를 보고 누른 것이다 — 띠를 거둔다
+      setBase({ fingerprint: seenImpact.fingerprint, rows: seenImpact.first.rows });
+      setImpactRejected(false);
+    }
     try {
       if (kind === 'approve') {
-        await approveAndApply(projectId, changeRequestId, requestKey.current);
+        if (!seenImpact) throw new Error('영향 범위를 읽기 전에는 승인하지 않는다');
+        await approveAndApply(
+          projectId,
+          changeRequestId,
+          requestKey.current,
+          seenImpact.fingerprint,
+        );
       } else {
         await rejectChange(changeRequestId, reason, requestKey.current);
       }
       requestKey.current = null;
       void refresh();
-      void navigate(`/projects/${projectId}/changes`, {
-        state: { notice: t(kind === 'approve' ? 'chg.approve.done' : 'chg.reject.done') },
-      });
+      const notice =
+        kind === 'reject'
+          ? t('chg.reject.done')
+          : seenImpact && seenImpact.first.rows > 0
+            ? t('imp.approve.done', { n: seenImpact.first.rows })
+            : t('chg.approve.done');
+      void navigate(`/projects/${projectId}/changes`, { state: { notice } });
     } catch (error) {
       if (error instanceof HttpError && error.status !== 0) {
         requestKey.current = null;
       }
-      setFailure(failureText(error, kind));
-      setConfirming(false);
+      if (kind === 'approve' && error instanceof HttpError && isImpactChanged(error)) {
+        // 본 뒤 영향 범위가 바뀌었다 — 카드는 연 채 다시 계산해 달라진 수를 띠로 보인다
+        setImpactRejected(true);
+        void preview.refetch();
+      } else {
+        setFailure(failureText(error, kind));
+        setConfirming(false);
+      }
     } finally {
       setBusy(null);
     }
@@ -312,6 +357,17 @@ export function ChangeRequestDetailPage({
           />
         </Tabs>
       </section>
+      {open ? (
+        <ImpactPreviewPanel
+          projectId={projectId}
+          preview={impact}
+          error={preview.error}
+          fetching={preview.isFetching}
+          onRecalc={() => void preview.refetch()}
+          onPage={setImpactPage}
+          changed={changed}
+        />
+      ) : null}
       {request.status === '반영됨' ? (
         <RequestRechecks projectId={projectId} request={request} />
       ) : null}
@@ -347,6 +403,20 @@ export function ChangeRequestDetailPage({
                   );
                 })}
               </ul>
+              {impact ? (
+                <p className="text-md text-text-strong">
+                  {t('imp.card', {
+                    n: impact.first.rows,
+                    m: impact.later.records,
+                    time: computedTime(impact),
+                  })}
+                </p>
+              ) : null}
+              {changed ? (
+                <p role="alert" className="text-md text-tone-warning-fg">
+                  {t('imp.changed', { from: changed.from, to: changed.to })}
+                </p>
+              ) : null}
               {selfApproval ? (
                 <p>
                   <StatusBadge tone="warning">{t('chg.card.self')}</StatusBadge>
@@ -361,7 +431,7 @@ export function ChangeRequestDetailPage({
                   variant="primary"
                   busy={busy === 'approve'}
                   busyLabel={t('req.approve.busy')}
-                  disabled={busy !== null}
+                  disabled={busy !== null || preview.isFetching || !!blockReason}
                   onClick={() => void run('approve')}
                 >
                   {t('chg.card.confirm')}

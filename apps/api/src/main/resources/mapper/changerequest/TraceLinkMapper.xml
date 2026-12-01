@@ -111,4 +111,18 @@
     where from_id = #{recordId} and kind = '상위' and ended_at is null
   </update>
 
+  <update id="endForRelink">
+    update mlaa.trace_link set ended_at = clock_timestamp() where id = #{id} and ended_at is null
+  </update>
+
+  <!-- 끊은 옛 줄의 칸을 그대로 옮기고 상대 판 · 출발 판만 새로 적는다 -->
+  <insert id="insertRelinked">
+    insert into mlaa.trace_link (id, org_id, from_id, to_id, to_ver, kind, to_clause, reason, to_pub_id, verdict,
+                                 from_item, from_ver, to_item, reason_kind, from_field)
+    select #{id}, l.org_id, l.from_id, l.to_id, #{toVersion}, l.kind, l.to_clause, l.reason, l.to_pub_id, l.verdict,
+           l.from_item, #{fromVersion,jdbcType=INTEGER}, l.to_item, l.reason_kind, l.from_field
+    from mlaa.trace_link l
+    where l.id = #{previousId}
+  </insert>
+
 </mapper>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemShape } from './problem-display';
+import { isImpactChanged, problemShape } from './problem-display';
 
 describe('실패를 보이는 모양 고르기', () => {
   it('볼 수 없음은 없음 화면이다 — 권한 없음과 가르지 않는다', () => {
@@ -39,5 +39,33 @@ describe('실패를 보이는 모양 고르기', () => {
   it('응답이 없거나 서버 오류면 끊김이다', () => {
     expect(problemShape({ status: 0, code: null })).toBe('disconnected');
     expect(problemShape({ status: 503, code: null })).toBe('disconnected');
+  });
+});
+
+describe('영향 범위가 바뀜 판정', () => {
+  const field = (name: string) => [{ field: name, code: null, message: null }];
+
+  it('409 version_conflict에 영향 지문 칸이 붙으면 참이다', () => {
+    expect(
+      isImpactChanged({
+        status: 409,
+        code: 'version_conflict',
+        errors: field('/impact_fingerprint'),
+      }),
+    ).toBe(true);
+  });
+
+  it('칸이 다르거나 없거나 409가 아니면 거짓이다 — 지금의 낡음 처리로 간다', () => {
+    expect(
+      isImpactChanged({ status: 409, code: 'version_conflict', errors: field('/seen_ver') }),
+    ).toBe(false);
+    expect(isImpactChanged({ status: 409, code: 'version_conflict', errors: [] })).toBe(false);
+    expect(
+      isImpactChanged({
+        status: 422,
+        code: 'schema_violation',
+        errors: field('/impact_fingerprint'),
+      }),
+    ).toBe(false);
   });
 });

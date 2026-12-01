@@ -83,7 +83,8 @@ class ChangeRequestRulesTests {
             audit,
             scope,
             confirmations,
-            mock(RequestLedgerPort.class));
+            mock(RequestLedgerPort.class),
+            mock(ImpactPreviewService.class));
 
     assertThatThrownBy(() ->
             service.applyRequest(

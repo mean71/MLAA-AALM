@@ -21,6 +21,7 @@ import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ConfirmationPort;
+import dev.mlaa.global.port.ImpactPreviewPort;
 import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -62,6 +63,7 @@ public class ChangeRequestService {
   private final DbScope scope;
   private final ConfirmationPort confirmations;
   private final RequestLedgerPort ledger;
+  private final ImpactPreviewService previews;
   private final JsonMapper json = JsonMapper.builder().build();
 
   ChangeRequestService(
@@ -71,7 +73,8 @@ public class ChangeRequestService {
       AuditLog audit,
       DbScope scope,
       ConfirmationPort confirmations,
-      RequestLedgerPort ledger) {
+      RequestLedgerPort ledger,
+      ImpactPreviewService previews) {
     this.mapper = mapper;
     this.records = records;
     this.permissions = permissions;
@@ -79,6 +82,7 @@ public class ChangeRequestService {
     this.scope = scope;
     this.confirmations = confirmations;
     this.ledger = ledger;
+    this.previews = previews;
   }
 
   @Transactional
@@ -211,6 +215,8 @@ public class ChangeRequestService {
       throw new MlaaException(
           ErrorCode.VALUE_CHECK_FAILED, "승인본이 있는 대상과 초안 대상이 섞인 변경 요청은 지금 반영할 수 없습니다");
     }
+    // 잠근 뒤 1단계를 계산해 고정한다 — 쓰기 뒤에 다시 질의하지 않고 이 줄 그대로 재확인 대상을 연다(미리보기와 같은 계산)
+    ImpactPreviewPort.Plan plan = previews.planForChangeRequest(id);
     Map<UUID, Integer> written = new LinkedHashMap<>();
     for (Map.Entry<UUID, RecordAccess.Snapshot> entry : snapshots.entrySet()) {
       List<ChangeLine> lines = byTarget.get(entry.getKey());
@@ -227,10 +233,11 @@ public class ChangeRequestService {
               current, entry.getKey(), seenVersion, applied.title(), applied.values(), id));
     }
     mapper.markApplied(id, approvalId, hasApproved ? "승인본 변경" : "제안 반영");
+    // 함께 반영된 대상 사이의 옛 판 연결은 끊고 새 판으로 다시 잇는다 — 서로 재확인을 만들지 않는다
+    previews.relink(current.organizationId(), written);
     if (hasApproved) {
-      // 승인본 변경으로 반영된 새 판은 승인본이다 — 옛 판을 가리키던 쪽에 재확인 대상을 연다
-      written.forEach(
-          (recordId, version) -> records.approved(current.organizationId(), recordId, version));
+      // 승인본 변경으로 반영된 새 판은 승인본이다 — 옛 판을 가리키던 쪽에 계획 줄대로 재확인 대상을 연다
+      previews.open(current.organizationId(), plan);
     }
     confirmations.consume(current, approvalId, binding, requestKey.value());
     audit.allowed(current, APPLY, id);

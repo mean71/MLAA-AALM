@@ -220,6 +220,15 @@ public final class PasskeyFlows {
    * @param roleId 조직 범위로 붙일 역할
    */
   public Cookie workSession(Cookie owner, String email, UUID roleId) throws Exception {
+    return workSession(owner, email, "[{\"role_id\":\"" + roleId + "\",\"scope_kind\":\"조직\"}]");
+  }
+
+  /**
+   * 발급하는 계정(소유자 · 조직 관리자)이 구성원을 등록하고 주어진 역할들을 붙여 업무 계정을 발급 · 연결한 뒤, 그 사람이 첫 접속을 마치고 로그인한 세션.
+   *
+   * @param roleGrants 발급 요청의 role_grants 배열(JSON)
+   */
+  public Cookie workSession(Cookie issuer, String email, String roleGrants) throws Exception {
     String member =
         body(mvc.perform(
                     write(
@@ -229,18 +238,13 @@ public final class PasskeyFlows {
                             + "\",\"email\":\""
                             + email
                             + "\"}",
-                        owner))
+                        issuer))
                 .andExpect(status().isCreated()))
             .path("id")
             .asString();
     String account =
         body(mvc.perform(
-                    write(
-                        "/api/v1/org/accounts",
-                        "{\"role_grants\":[{\"role_id\":\""
-                            + roleId
-                            + "\",\"scope_kind\":\"조직\"}]}",
-                        owner))
+                    write("/api/v1/org/accounts", "{\"role_grants\":" + roleGrants + "}", issuer))
                 .andExpect(status().isCreated()))
             .path("id")
             .asString();
@@ -249,7 +253,7 @@ public final class PasskeyFlows {
                     write(
                         "/api/v1/org/accounts/" + account + "/link",
                         "{\"member_id\":\"" + member + "\"}",
-                        owner))
+                        issuer))
                 .andExpect(status().isCreated()))
             .path("activation_code")
             .asString();
@@ -355,6 +359,58 @@ public final class PasskeyFlows {
         managementApproval(session, "역할 할당", null, (String) inputs.get("scope_prj_id"), inputs);
     inputs.put("approval_id", approval);
     return json.writeValueAsString(inputs);
+  }
+
+  /**
+   * 승인자 역할(승인 전용 — 공유 기준 변경 승인 · 거절)을 그 프로젝트 범위로 붙인다. 시험 준비용으로 관리자 계정이 할당 줄을 바로 넣고 조직의 권한 버전을 올린다.
+   *
+   * <p>제품 기본 역할에서 승인은 승인자 역할에만 있다 — 프로젝트를 만든 사람이나 조직 관리자에게 저절로 딸려 오지 않는다. 승인 전용 역할을 이미 있는 계정에 주는
+   * 연산은 아직 승인 입력을 받지 않아(거부됨) 그 연산 대신 줄을 넣는다.
+   */
+  public void grantApprover(
+      org.testcontainers.postgresql.PostgreSQLContainer postgres, Cookie subject, String project)
+      throws Exception {
+    String subjectId =
+        body(mvc.perform(
+                    org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                            "/api/v1/me")
+                        .cookie(subject))
+                .andExpect(status().isOk()))
+            .path("id")
+            .asString();
+    Seeds.run(
+        postgres,
+        """
+        insert into mlaa.role_grant (id, subject_id, role_id, role_ver, scope_kind, scope_prj_id, org_id,
+          basis_kind, at, same_person, role_class, subject_kind)
+        select gen_random_uuid(), a.id, '%1$s', 1, '프로젝트', '%2$s', a.org_id,
+          '명시 할당', now(), false, '승인 전용', '작업' from mlaa.account a where a.id = '%3$s';
+        update mlaa.organization set auth_ver = auth_ver + 1
+        where id = (select org_id from mlaa.account where id = '%3$s');
+        """
+            .formatted(Seeds.APPROVER_ROLE, project, subjectId));
+  }
+
+  /** 역할 하나를 그 프로젝트 범위로 준다 — 주는 계정이 패스키를 다시 확인한다 */
+  public void grantProjectRole(Cookie granter, Cookie subject, UUID role, String project)
+      throws Exception {
+    String subjectId =
+        body(mvc.perform(
+                    org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                            "/api/v1/me")
+                        .cookie(subject))
+                .andExpect(status().isOk()))
+            .path("id")
+            .asString();
+    mvc.perform(
+            write(
+                "/api/v1/org/role-grants",
+                grantWithApproval(
+                    "{\"subject_id\":\"%s\",\"role_id\":\"%s\",\"role_ver\":1,\"scope_kind\":\"프로젝트\",\"scope_prj_id\":\"%s\"}"
+                        .formatted(subjectId, role, project),
+                    granter),
+                granter))
+        .andExpect(status().isCreated());
   }
 
   public String revokeWithApproval(String target, @Nullable String project, Cookie session)

@@ -6,7 +6,7 @@
 -- @as admin
 -- @expect ok
 BEGIN;
-INSERT INTO mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver) VALUES ('a423f58e-77b8-438a-b572-6d278f7b17cc', '시연 조직', '운영 조직', '80577fbf-bd55-4b35-87c2-bfb5443a47b4', 'x', 1, 1);INSERT INTO mlaa.account (id, org_id, kind, ver) VALUES ('80577fbf-bd55-4b35-87c2-bfb5443a47b4', 'a423f58e-77b8-438a-b572-6d278f7b17cc', '작업', 1);INSERT INTO mlaa.member (id, org_id, email, name, ver) VALUES ('aa6ba2c6-3c24-4072-99f1-109ae498f80b', 'a423f58e-77b8-438a-b572-6d278f7b17cc', 'owner@example.test', '소유자', 1);INSERT INTO mlaa.account_link (id, org_id, acc_id, mem_id, start) VALUES ('f459dd2d-22d7-4300-8ea0-ebe88b0b057b', 'a423f58e-77b8-438a-b572-6d278f7b17cc', '80577fbf-bd55-4b35-87c2-bfb5443a47b4', 'aa6ba2c6-3c24-4072-99f1-109ae498f80b', now());
+INSERT INTO mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver) VALUES ('a423f58e-77b8-438a-b572-6d278f7b17cc', '시연 조직', '고객 조직', '80577fbf-bd55-4b35-87c2-bfb5443a47b4', 'x', 1, 1);INSERT INTO mlaa.account (id, org_id, kind, ver) VALUES ('80577fbf-bd55-4b35-87c2-bfb5443a47b4', 'a423f58e-77b8-438a-b572-6d278f7b17cc', '작업', 1);INSERT INTO mlaa.member (id, org_id, email, name, ver) VALUES ('aa6ba2c6-3c24-4072-99f1-109ae498f80b', 'a423f58e-77b8-438a-b572-6d278f7b17cc', 'owner@example.test', '소유자', 1);INSERT INTO mlaa.account_link (id, org_id, acc_id, mem_id, start) VALUES ('f459dd2d-22d7-4300-8ea0-ebe88b0b057b', 'a423f58e-77b8-438a-b572-6d278f7b17cc', '80577fbf-bd55-4b35-87c2-bfb5443a47b4', 'aa6ba2c6-3c24-4072-99f1-109ae498f80b', now());
 COMMIT;
 -- @end
 
@@ -14,7 +14,7 @@ COMMIT;
 -- @as admin
 -- @expect ok
 BEGIN;
-INSERT INTO mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver) VALUES ('e969aefe-0387-4759-b6fb-2007f22bcc4b', '다른 조직', '운영 조직', 'cf072d23-eb97-43f1-bd77-3fce4d045f71', 'x', 1, 1);INSERT INTO mlaa.account (id, org_id, kind, ver) VALUES ('cf072d23-eb97-43f1-bd77-3fce4d045f71', 'e969aefe-0387-4759-b6fb-2007f22bcc4b', '작업', 1);INSERT INTO mlaa.member (id, org_id, email, name, ver) VALUES ('0911b170-c327-4f9f-8391-a4215a07dbe2', 'e969aefe-0387-4759-b6fb-2007f22bcc4b', 'owner@example.test', '소유자', 1);INSERT INTO mlaa.account_link (id, org_id, acc_id, mem_id, start) VALUES ('e99f56d6-969e-416e-83ec-99e0578b572f', 'e969aefe-0387-4759-b6fb-2007f22bcc4b', 'cf072d23-eb97-43f1-bd77-3fce4d045f71', '0911b170-c327-4f9f-8391-a4215a07dbe2', now());
+INSERT INTO mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver) VALUES ('e969aefe-0387-4759-b6fb-2007f22bcc4b', '다른 조직', '고객 조직', 'cf072d23-eb97-43f1-bd77-3fce4d045f71', 'x', 1, 1);INSERT INTO mlaa.account (id, org_id, kind, ver) VALUES ('cf072d23-eb97-43f1-bd77-3fce4d045f71', 'e969aefe-0387-4759-b6fb-2007f22bcc4b', '작업', 1);INSERT INTO mlaa.member (id, org_id, email, name, ver) VALUES ('0911b170-c327-4f9f-8391-a4215a07dbe2', 'e969aefe-0387-4759-b6fb-2007f22bcc4b', 'owner@example.test', '소유자', 1);INSERT INTO mlaa.account_link (id, org_id, acc_id, mem_id, start) VALUES ('e99f56d6-969e-416e-83ec-99e0578b572f', 'e969aefe-0387-4759-b6fb-2007f22bcc4b', 'cf072d23-eb97-43f1-bd77-3fce4d045f71', '0911b170-c327-4f9f-8391-a4215a07dbe2', now());
 COMMIT;
 -- @end
 
@@ -22,7 +22,7 @@ COMMIT;
 -- @as admin
 -- @expect fail
 BEGIN;
-INSERT INTO mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver) VALUES ('358aac62-ee7d-489a-8d0c-4b602e1406b1', 'x', '운영 조직', '2d85b28b-8b08-4d32-b4f1-edc6b8ee1c15', 'x', 1, 1);
+INSERT INTO mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver) VALUES ('358aac62-ee7d-489a-8d0c-4b602e1406b1', 'x', '고객 조직', '2d85b28b-8b08-4d32-b4f1-edc6b8ee1c15', 'x', 1, 1);
 COMMIT;
 -- @end
 

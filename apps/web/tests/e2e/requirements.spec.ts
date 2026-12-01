@@ -3,7 +3,6 @@ import {
   activateMember,
   addVirtualAuthenticator,
   collectFailures,
-  grantOrgRole,
   issueMember,
   shot,
   signupOwnerAndLogin,
@@ -12,9 +11,10 @@ import {
 // 진짜 서버로 도는 셋째 줄 — 발급 → 역할 주기 → (받은 사람) 활성화 · 로그인 → 프로젝트 만들기 →
 // 요구 만들기 → 수용 기준 줄 → 고치기 · 버전 이력 → 결재 요청 → 결재할 일에서 승인 → 하위 요구 만들기 →
 // 목록의 계산 열 · 찾은 곳. 시험이 대신 답하는 요청은 없다.
-// 프로젝트 만들기와 승인은 업무 계정으로만 되고, 프로젝트를 만들려면 조직 관리자 역할이 있어야 한다.
+// 프로젝트 만들기와 승인은 업무 계정으로만 된다. 프로젝트를 만들려면 「프로젝트 등록」 역할이 있어야 하고,
+// 승인은 승인자 역할에만 있다 — 승인하는 계정은 프로젝트가 생긴 뒤 그 범위의 승인자 역할을 붙여 발급한다.
 
-const ROLE = process.env.MLAA_E2E_MEMBER_ROLE ?? '조직 관리자';
+const ROLE = process.env.MLAA_E2E_MEMBER_ROLE ?? '프로젝트 등록';
 
 test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인한다', async ({
   page,
@@ -24,10 +24,9 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, page);
   await signupOwnerAndLogin(page, tag);
-  // 구성원 역할로 발급한 뒤, 사용자 상세에서 조직 관리자 역할을 더 준다
-  const issued = await issueMember(page, tag, '구성원');
-  await grantOrgRole(page, issued.memberName, ROLE);
-  await shot(page, '진짜-14-역할-주기-뒤');
+  // 프로젝트를 만들 수 있는 역할을 붙여 발급한다
+  const issued = await issueMember(page, tag, ROLE);
+  await shot(page, '진짜-14-발급-뒤');
 
   const memberContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const member = await memberContext.newPage();
@@ -38,7 +37,8 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   // 프로젝트 만들기 — 업무 계정에는 단추가 있다
   await expect(member.getByRole('heading', { name: '프로젝트' })).toBeVisible();
   await member.getByRole('button', { name: '프로젝트 만들기' }).click();
-  await member.getByLabel('프로젝트 이름').fill(`시험 프로젝트 ${tag.slice(-6)}`);
+  const projectName = `시험 프로젝트 ${tag.slice(-6)}`;
+  await member.getByLabel('프로젝트 이름').fill(projectName);
   await shot(member, '진짜-16-프로젝트-만들기');
   await member.getByRole('button', { name: '만들기', exact: true }).click();
 
@@ -136,25 +136,34 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(member.getByRole('button', { name: '결재 요청', exact: true })).toHaveCount(0);
   await shot(member, '결재-요청-뒤');
 
+  // 승인하는 계정 — 이 프로젝트 범위의 승인자 역할을 붙여 발급하고, 받은 사람이 첫 접속한다
+  const approverIssued = await issueMember(page, tag + '-a', '승인자', projectName);
+  const approverContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const approver = await approverContext.newPage();
+  await addVirtualAuthenticator(approverContext, approver);
+  await activateMember(approver, approverIssued, { standInForCheck: false });
+  await approver.goto(
+    new URL(member.url()).pathname.replace(/\/requirements\/.*$/, '/requirements'),
+  );
+
   // 결재할 일 — 요구 목록 위 띠 → 옆 패널 → 줄을 누르면 그 요청으로 승인 화면
-  await member.getByRole('link', { name: '요구사항' }).first().click();
-  await member.getByRole('button', { name: /^결재할 일 \d+$/ }).click();
-  const todo = member.getByRole('complementary', { name: '결재할 일' });
+  await approver.getByRole('button', { name: /^결재할 일 \d+$/ }).click();
+  const todo = approver.getByRole('complementary', { name: '결재할 일' });
   await expect(todo.getByRole('table', { name: '결재할 일 표' })).toBeVisible();
-  await shot(member, '결재할-일-패널');
+  await shot(approver, '결재할-일-패널');
   await todo.getByRole('button', { name: /초대받은 사람만 가입한다$/ }).click();
-  await expect(member).toHaveURL(new RegExp('approval_request=' + approvalRequestId));
+  await expect(approver).toHaveURL(new RegExp('approval_request=' + approvalRequestId));
   await expect(
-    member.getByText(/결재 요청에서 열었습니다 — .+ · 버전 3의 승인을 요청했습니다/),
+    approver.getByText(/결재 요청에서 열었습니다 — .+ · 버전 3의 승인을 요청했습니다/),
   ).toBeVisible();
 
   // 승인 — 패스키로 다시 확인, 도전값에 결재 요청이 함께 묶인다
-  const challenged = member.waitForResponse(
+  const challenged = approver.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === '/api/v1/approval-challenges' &&
       response.request().method() === 'POST',
   );
-  await member.getByRole('button', { name: '승인', exact: true }).click();
+  await approver.getByRole('button', { name: '승인', exact: true }).click();
   const challenge = await challenged;
   expect(challenge.status()).toBe(201);
   expect(challenge.request().postDataJSON()).toMatchObject({
@@ -162,13 +171,20 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
     target_version: 3,
     approval_request_id: approvalRequestId,
   });
-  await expect(member.getByText(/버전 3이 승인본입니다/)).toBeVisible();
-  await member.getByRole('tab', { name: '이력', exact: true }).click();
-  await member.getByRole('tab', { name: /^버전/ }).click();
-  await expect(versions.getByRole('cell', { name: '승인본' })).toBeVisible();
-  await expect(member.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
-  await shot(member, '진짜-24-요구-승인-뒤');
+  await expect(approver.getByText(/버전 3이 승인본입니다/)).toBeVisible();
+  await approver.getByRole('tab', { name: '이력', exact: true }).click();
+  await approver.getByRole('tab', { name: /^버전/ }).click();
+  await expect(
+    approver.getByRole('table', { name: '버전 이력' }).getByRole('cell', { name: '승인본' }),
+  ).toBeVisible();
+  await expect(approver.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
+  await shot(approver, '진짜-24-요구-승인-뒤');
+  await approverContext.close();
 
+  // 작성한 계정의 창 — 승인본이 되어 편집 단추가 없다
+  await member.reload();
+  await expect(member.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
+  await member.getByRole('tab', { name: '이력', exact: true }).click();
   await member.getByRole('tab', { name: '감사', exact: true }).click();
   expect((await auditResponse).status()).toBe(200);
   await expect(member.getByRole('table', { name: '감사 기록 표' })).toBeVisible();

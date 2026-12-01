@@ -114,7 +114,7 @@ public class ProjectService {
       int page,
       int size) {
     scope.organization(current.organizationId());
-    permissions.require(current, "P-VIEW-META", null);
+    // 조직 범위의 목록 보기 행위는 묻지 않는다 — 프로젝트 역할은 목록 보기를 그 프로젝트 범위로 받고(권한 표), 목록에는 볼 수 있는 프로젝트만 담긴다
     ListConditions conditions =
         ListConditions.of(search, filter, sort, group, page, size, PROJECT_SORT);
     List<ProjectItem> items =

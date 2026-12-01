@@ -294,8 +294,8 @@ class OrgAccountIntegrationTests {
     flows.verifyEmailForActivation(code);
     Cookie worker = flows.login(flows.registerPasskey(code));
 
-    // 구성원 역할은 보기만 된다
-    mvc.perform(get("/api/v1/org/accounts").cookie(worker)).andExpect(status().isOk());
+    // 조직 구성원 기본 역할에는 허용 행위가 없다 — 계정 목록도 보지 못한다
+    mvc.perform(get("/api/v1/org/accounts").cookie(worker)).andExpect(status().isForbidden());
     mvc.perform(
             flows.write(
                 "/api/v1/org/members", "{\"name\":\"x\",\"email\":\"x@example.test\"}", worker))
@@ -308,7 +308,7 @@ class OrgAccountIntegrationTests {
     assertThat(
             count(
                 "select count(*) from mlaa.audit_log where decision = '거부' and reason = '행위_권한_없음'"))
-        .isEqualTo(2);
+        .isEqualTo(3);
   }
 
   @Test

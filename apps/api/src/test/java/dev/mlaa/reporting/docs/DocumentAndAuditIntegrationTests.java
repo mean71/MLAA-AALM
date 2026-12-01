@@ -69,6 +69,8 @@ class DocumentAndAuditIntegrationTests {
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
+    // 제품 기본 역할에서 승인은 승인자 역할에만 있다 — 만든 사람(프로젝트 관리자)에게 따로 준다
+    flows.grantApprover(postgres, admin, project);
     area = flows.functionArea(admin, project);
     first =
         requirement(
@@ -188,8 +190,9 @@ class DocumentAndAuditIntegrationTests {
     mvc.perform(get(document()).cookie(member)).andExpect(status().isNotFound());
     mvc.perform(get("/api/v1/projects/" + project + "/documents/없는 양식").cookie(admin))
         .andExpect(status().isNotFound());
+    // 조직 구성원 역할에는 감사 보기(목록 · 상태 · 감사 메타 보기)가 없다
     mvc.perform(get("/api/v1/audit-logs").param("target_id", first).cookie(member))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isForbidden());
 
     // 기록 하나의 감사 — 새것부터, 누가 · 무엇을 · 판정
     mvc.perform(
@@ -318,11 +321,65 @@ class DocumentAndAuditIntegrationTests {
                 .cookie(admin))
         .andExpect(jsonPath("$.total").value(0));
     mvc.perform(get("/api/v1/audit-logs").param("target_kind", "요구").cookie(member))
-        .andExpect(jsonPath("$.items").isEmpty())
-        .andExpect(jsonPath("$.total").value(0));
+        .andExpect(status().isForbidden());
     mvc.perform(get("/api/v1/audit-logs").param("page", "2147483647").cookie(admin))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items").isEmpty());
+  }
+
+  @Test
+  void 프로젝트_범위로만_감사_보기를_받은_사람은_자기_프로젝트_감사만_보고_조직_전체와_남의_프로젝트는_못_본다() throws Exception {
+    // 프로젝트 등록 역할로 만든 계정은 그 프로젝트의 프로젝트 관리자(프로젝트 범위)가 된다
+    Cookie pm = flows.workSession(owner, "pm@example.test", Seeds.PROJECT_REGISTRAR_ROLE);
+    String own =
+        flows
+            .body(
+                mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"자기 프로젝트\"}", pm))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String ownArea = flows.functionArea(pm, own);
+    String ownRecord =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + own + "/records",
+                            """
+                            {"kind":"요구","title":"자기 요구","field_values":{"req.class":"기능",
+                             "req.status":"후보","req.group":"%s","req.order":1,"aci_lines":[]}}
+                            """
+                                .formatted(ownArea),
+                            pm))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+
+    // 자기 프로젝트(프로젝트 이력)와 그 안의 기록(기록 감사)은 보인다
+    mvc.perform(get("/api/v1/audit-logs").param("target_id", own).cookie(pm))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.items[*].target_id")
+                .value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(own))));
+    mvc.perform(get("/api/v1/audit-logs").param("target_id", ownRecord).cookie(pm))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].action_id").value("P-REQ"))
+        .andExpect(responseSchema("/api/v1/audit-logs"));
+
+    // 남의 프로젝트와 그 안의 기록, 조직 전체 감사는 403
+    mvc.perform(get("/api/v1/audit-logs").param("target_id", project).cookie(pm))
+        .andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/audit-logs").param("target_id", first).cookie(pm))
+        .andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/audit-logs").cookie(pm)).andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/audit-logs").param("target_kind", "요구").cookie(pm))
+        .andExpect(status().isForbidden());
+
+    // 조직 범위 권한자는 그대로 조직 전체에서 둘 다 본다
+    mvc.perform(get("/api/v1/audit-logs").param("target_id", ownRecord).cookie(owner))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(1));
   }
 
   @Test

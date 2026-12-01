@@ -231,9 +231,9 @@ class TeamIntegrationTests {
     assertThat(count("select count(*) from mlaa.team_membership")).isEqualTo(2);
     assertThat(count("select auth_ver from mlaa.organization")).isEqualTo(authVersion);
 
-    // 팀 쓰기 권한이 없으면 403 · 보기는 된다
+    // 팀 쓰기 권한이 없으면 403 — 조직 구성원 역할은 팀 목록도 보지 못한다
     Cookie viewer = flows.workSession(owner, "viewer@example.test", Seeds.MEMBER_ROLE);
-    mvc.perform(get("/api/v1/org/teams").cookie(viewer)).andExpect(status().isOk());
+    mvc.perform(get("/api/v1/org/teams").cookie(viewer)).andExpect(status().isForbidden());
     mvc.perform(flows.write("/api/v1/org/teams", "{\"name\":\"몰래\"}", viewer))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"));

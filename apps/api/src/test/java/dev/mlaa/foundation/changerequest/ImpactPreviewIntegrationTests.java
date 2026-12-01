@@ -96,6 +96,8 @@ class ImpactPreviewIntegrationTests {
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
+    // 제품 기본 역할에서 승인은 승인자 역할에만 있다 — 만든 사람(프로젝트 관리자)에게 따로 준다
+    flows.grantApprover(postgres, admin, project);
     area = flows.functionArea(admin, project);
   }
 

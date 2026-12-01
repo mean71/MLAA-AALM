@@ -30,7 +30,7 @@ test('소유자가 사용자 관리에서 구성원을 발급한다', async ({ p
   await shot(page, '진짜-12-사용자-발급');
   await page.getByRole('button', { name: '취소' }).click();
 
-  const issued = await issueMember(page, tag, '구성원');
+  const issued = await issueMember(page, tag, '조직 구성원');
   // 발급하면 새 계정의 활성화 탭 — 연결 상태가 보이고 활성화 코드는 보이지 않는다
   await expect(page.getByText(issued.memberName + ' 연결됨')).toBeVisible();
   await expect(page.getByText(issued.activationCode)).toHaveCount(0);
@@ -88,7 +88,7 @@ test('받은 사람이 메일의 링크로 활성화해 로그인한다 — 대�
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, page);
   await signupOwnerAndLogin(page, tag);
-  const issued = await issueMember(page, tag, '구성원');
+  const issued = await issueMember(page, tag, '조직 구성원');
   const memberContext = await browser.newContext();
   const memberPage = await memberContext.newPage();
   await addVirtualAuthenticator(memberContext, memberPage);
@@ -96,5 +96,11 @@ test('받은 사람이 메일의 링크로 활성화해 로그인한다 — 대�
   await expect(memberPage.getByRole('button', { name: '내 계정 메뉴' })).toContainText(
     issued.memberName,
   );
+  // 조직 구성원 역할만 가진 계정 — 계정 · 팀 · 감사 목록은 서버가 거부하므로 메뉴에 그 화면이 없다
+  const menu = memberPage.getByRole('navigation', { name: '왼쪽 메뉴' });
+  await expect(menu.getByRole('link', { name: '프로젝트', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: '사용자 관리' })).toHaveCount(0);
+  await expect(menu.getByRole('link', { name: '감사 로그' })).toHaveCount(0);
+  await shot(memberPage, '조직-구성원-메뉴');
   await memberContext.close();
 });

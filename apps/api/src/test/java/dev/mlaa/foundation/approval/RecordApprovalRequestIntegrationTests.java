@@ -61,8 +61,9 @@ class RecordApprovalRequestIntegrationTests {
     Seeds.signupBase(postgres);
     Seeds.gate(postgres, "열림");
     // 요구를 쓸 수 있지만 승인하지 못하는 역할 · 조직 전체에서 기록을 승인하는 역할
-    role(WRITER_ROLE, "요구 작성자", "P-VIEW-META,P-VIEW-CONTENT,P-REQ");
-    role(APPROVER_ROLE, "승인권자", "P-VIEW-META,P-VIEW-CONTENT,P-REQ,P-BASELINE-CHANGE");
+    // 승인 행위는 승인 전용 역할에만 넣을 수 있다
+    role(WRITER_ROLE, "요구 작성자", "일반", "P-VIEW-META,P-VIEW-CONTENT,P-REQ");
+    role(APPROVER_ROLE, "승인권자", "승인 전용", "P-VIEW-META,P-VIEW-CONTENT,P-REQ,P-BASELINE-CHANGE");
     flows =
         new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
     Cookie owner = flows.ownerSession("owner@example.test", "시연 조직");
@@ -77,22 +78,23 @@ class RecordApprovalRequestIntegrationTests {
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
+    flows.grantApprover(postgres, admin, project);
     area = flows.functionArea(admin, project);
     record = requirement("첫 요구");
   }
 
-  private void role(UUID id, String name, String actions) throws Exception {
+  private void role(UUID id, String name, String roleClass, String actions) throws Exception {
     Seeds.run(
         postgres,
         """
-        insert into mlaa.access_role (id, org_id, class, cur_ver) values ('%1$s', null, '일반', 1);
+        insert into mlaa.access_role (id, org_id, class, cur_ver) values ('%1$s', null, '%4$s', 1);
         insert into mlaa.access_role_version (role_id, ver, org_id, name, at, self_widen)
         values ('%1$s', 1, null, '%2$s', now(), '없음');
         insert into mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class)
-        select '%1$s', 1, a, null, '조직', '일반', '일반'
+        select '%1$s', 1, a, null, '조직', '%4$s', case when a = 'P-BASELINE-CHANGE' then '승인' else '일반' end
         from unnest(string_to_array('%3$s', ',')) as a;
         """
-            .formatted(id, name, actions));
+            .formatted(id, name, actions, roleClass));
   }
 
   private String requirement(String title) throws Exception {

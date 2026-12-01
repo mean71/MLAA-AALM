@@ -1,5 +1,7 @@
 package dev.mlaa.global.testing;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -12,28 +14,41 @@ import java.util.UUID;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * 시험의 씨앗 자료 — 앱 계정이 넣지 못하는 것(운영 제어 · 고지 문서 · 행위 목록 · 제품 기본 역할 · 가입 초대)을 관리자 계정으로 넣는다.
+ * 시험의 씨앗 자료 — 앱 계정이 넣지 못하는 것(운영 제어 · 가입 초대)을 관리자 계정으로 넣는다.
  *
- * <p>운영에서는 이 자료가 변경 파일이나 운영 명령으로 들어온다. 여기서는 시험마다 비우고 다시 넣는다.
+ * <p>제품 기준 자료(행위 목록 · 제품 기본 역할 · 고지 문서 첫 판 · 운영 제어 기본값)는 운영과 같이 DB 변경 파일이 넣는다. 시험마다 표를 비운 뒤 같은 변경
+ * 파일을 다시 돌려 되살린다 — 시험 소스에 기준 자료를 따로 두지 않는다.
  */
 public final class Seeds {
 
+  /** 제품 기본 역할의 고정 ID — 변경 파일(제품 기준 자료)과 같다 */
   public static final UUID OWNER_ROLE = UUID.fromString("00000000-0000-7000-8000-0000000000a1");
+
+  /** 조직 구성원 */
   public static final UUID MEMBER_ROLE = UUID.fromString("00000000-0000-7000-8000-0000000000a2");
+
   public static final UUID ORG_ADMIN_ROLE = UUID.fromString("00000000-0000-7000-8000-0000000000a3");
   public static final UUID PROJECT_ADMIN_ROLE =
       UUID.fromString("00000000-0000-7000-8000-0000000000a4");
+
+  /** 편집자 */
   public static final UUID PROJECT_MEMBER_ROLE =
       UUID.fromString("00000000-0000-7000-8000-0000000000a5");
 
-  /** 행위 목록 — API 계약의 행위 ID(이름 · 묶음 · 갈래는 개발용 값이다. 정본은 설계의 권한 표) */
-  private static final String ACTIONS =
-      "P-ACCOUNT-ISSUE,P-ACCOUNT-LINK,P-ASSIGN,P-AUTH-METHOD,P-BASELINE-CHANGE,P-BASELINE-REJECT,P-CHANGE-PROPOSE,"
-          + "P-DATA-DESIGN-WRITE,P-GRANT,P-IMPACT-CLOSE,P-MEMBER-WRITE,P-OP-INVITE,P-PLANNING-WRITE,"
-          + "P-POLICY-CHANGE,P-PREAUTH-CONTACT,P-PREAUTH-ENROLL,P-PREAUTH-LOGIN,P-PREAUTH-SIGNUP,P-PROJECT,"
-          + "P-PUBLIC,P-REQ,P-REVIEW-EXPORT,P-ROLE-WRITE,P-SELF,P-TEAM-WRITE,P-VIEW-CONTENT,P-VIEW-META,"
-          + "P-ARCH-WRITE,P-DECISION-WRITE,P-INTERFACE-WRITE,P-RISK-WRITE,P-SCREEN-DESIGN-WRITE,P-TASK,"
-          + "P-TEST-WRITE";
+  public static final UUID VIEWER_ROLE = UUID.fromString("00000000-0000-7000-8000-0000000000a6");
+
+  /** 승인자(승인 전용) */
+  public static final UUID APPROVER_ROLE = UUID.fromString("00000000-0000-7000-8000-0000000000a7");
+
+  public static final UUID SERVICE_ADMIN_ROLE =
+      UUID.fromString("00000000-0000-7000-8000-0000000000a8");
+
+  /** 프로젝트 등록(프로젝트 만들기 하나 · 조직 범위) */
+  public static final UUID PROJECT_REGISTRAR_ROLE =
+      UUID.fromString("00000000-0000-7000-8000-0000000000a9");
+
+  /** 제품 기준 자료의 반복 변경 파일 */
+  public static final String REFERENCE_DATA = "db/migration/R__제품_기준_자료.sql";
 
   private Seeds() {}
 
@@ -53,7 +68,7 @@ public final class Seeds {
     }
   }
 
-  /** 모든 표를 비운다(변경 이력 표는 그대로) */
+  /** 모든 표를 비우고(변경 이력 · DB 환경 표지는 그대로) 제품 기준 자료를 변경 파일로 되살린다 */
   public static void reset(PostgreSQLContainer postgres) throws SQLException {
     run(
         postgres,
@@ -62,10 +77,31 @@ public final class Seeds {
         declare names text;
         begin
           select string_agg(format('mlaa.%I', tablename), ', ') into names
-          from pg_tables where schemaname = 'mlaa' and tablename <> 'flyway_schema_history';
+          from pg_tables where schemaname = 'mlaa'
+            and tablename not in ('flyway_schema_history', 'env_marker');
           execute 'truncate table ' || names || ' cascade';
         end $$;
         """);
+    referenceData(postgres);
+  }
+
+  /** 제품 기준 자료의 변경 파일을 그대로 한 트랜잭션에 다시 돌린다(운영의 반복 적용과 같은 SQL) */
+  public static void referenceData(PostgreSQLContainer postgres) throws SQLException {
+    String sql;
+    try (InputStream in = Seeds.class.getClassLoader().getResourceAsStream(REFERENCE_DATA)) {
+      if (in == null) {
+        throw new IllegalStateException("제품 기준 자료 변경 파일이 없다: " + REFERENCE_DATA);
+      }
+      sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      throw new IllegalStateException("제품 기준 자료 변경 파일을 읽지 못했다", e);
+    }
+    try (Connection admin = DbAccounts.connectAsAdmin(postgres);
+        Statement statement = admin.createStatement()) {
+      admin.setAutoCommit(false);
+      statement.execute(sql);
+      admin.commit();
+    }
   }
 
   /** 가입 문의 지금 값 */
@@ -78,7 +114,7 @@ public final class Seeds {
         values (gen_random_uuid(), '운영 제어 바꿈', clock_timestamp(), '가입 문', '%s');
         insert into mlaa.service_control_current (ctrl, ctrl_value, changed_event_id, changed_at)
         select '가입 문', '%s', id, at from mlaa.outside_event
-        where kind = '운영 제어 바꿈' order by at desc limit 1;
+        where kind = '운영 제어 바꿈' and ctrl = '가입 문' order by at desc limit 1;
         """
             .formatted(value, value));
   }
@@ -99,84 +135,9 @@ public final class Seeds {
             .formatted(limit));
   }
 
-  /** 바탕 자료: 고지 문서 둘의 첫 버전, 행위 목록, 제품 기본 역할(주인 · 구성원 · 조직 관리자 · 프로젝트 관리자 · 프로젝트 구성원) */
+  /** 가입 시험의 바탕 — 하루 가입 상한만 넉넉히(기준 자료는 변경 파일이 넣었다. 가입 문은 시험마다 gate로) */
   public static void signupBase(PostgreSQLContainer postgres) throws SQLException {
     dailySignupLimit(postgres, 1000);
-    run(
-        postgres,
-        """
-        insert into mlaa.legal_notice_version (kind, ver, body, effective_at, summary, reconsent, posted_at)
-        values ('이용약관', 1, '약관 본문', now() - interval '1 day', null, false, now() - interval '2 days'),
-               ('개인정보 처리방침', 1, '처리방침 본문', now() - interval '1 day', null, false, now() - interval '2 days');
-        insert into mlaa.action (id, agent_ok, mcp_ok, class, name, action_group)
-        select a, false, false, '일반', a, '개발용' from unnest(string_to_array('%s', ',')) as a;
-        insert into mlaa.access_role (id, org_id, class, cur_ver) values ('%s', null, '주인', 1);
-        insert into mlaa.access_role_version (role_id, ver, org_id, name, at, self_widen)
-        values ('%s', 1, null, '주인', now(), '없음');
-        insert into mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class)
-        select '%s', 1, id, null, '조직', '주인', '일반' from mlaa.action;
-        insert into mlaa.role_grantable_action (role_id, ver, action_id, org_id, scope)
-        select '%s', 1, id, null, '조직' from mlaa.action;
-        insert into mlaa.access_role (id, org_id, class, cur_ver) values ('%s', null, '일반', 1);
-        insert into mlaa.access_role_version (role_id, ver, org_id, name, at, self_widen)
-        values ('%s', 1, null, '구성원', now(), '없음');
-        insert into mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class)
-        values ('%s', 1, 'P-VIEW-META', null, '조직', '일반', '일반');
-        """
-            .formatted(
-                ACTIONS,
-                OWNER_ROLE,
-                OWNER_ROLE,
-                OWNER_ROLE,
-                OWNER_ROLE,
-                MEMBER_ROLE,
-                MEMBER_ROLE,
-                MEMBER_ROLE));
-    role(
-        postgres,
-        ORG_ADMIN_ROLE,
-        "조직 관리자",
-        "조직",
-        "P-VIEW-META,P-MEMBER-WRITE,P-ACCOUNT-ISSUE,P-ACCOUNT-LINK,P-PROJECT,P-GRANT",
-        "P-VIEW-META,P-VIEW-CONTENT,P-REQ,P-PROJECT,P-GRANT,P-CHANGE-PROPOSE,P-BASELINE-CHANGE");
-    role(
-        postgres,
-        PROJECT_ADMIN_ROLE,
-        "프로젝트 관리자",
-        "프로젝트",
-        "P-VIEW-CONTENT,P-PROJECT,P-GRANT,P-REQ,P-CHANGE-PROPOSE,P-BASELINE-CHANGE,P-BASELINE-REJECT",
-        "P-VIEW-CONTENT,P-REQ,P-CHANGE-PROPOSE");
-    role(
-        postgres,
-        PROJECT_MEMBER_ROLE,
-        "프로젝트 구성원",
-        "프로젝트",
-        "P-VIEW-CONTENT,P-REQ,P-CHANGE-PROPOSE",
-        "");
-  }
-
-  /** 제품 기본 역할 하나(일반) — 허용 행위와 남에게 줄 수 있는 행위 */
-  private static void role(
-      PostgreSQLContainer postgres,
-      UUID id,
-      String name,
-      String scope,
-      String allowed,
-      String grantable)
-      throws SQLException {
-    run(
-        postgres,
-        """
-        insert into mlaa.access_role (id, org_id, class, cur_ver) values ('%1$s', null, '일반', 1);
-        insert into mlaa.access_role_version (role_id, ver, org_id, name, at, self_widen)
-        values ('%1$s', 1, null, '%2$s', now(), '없음');
-        insert into mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class)
-        select '%1$s', 1, a, null, '%3$s', '일반', '일반'
-        from unnest(string_to_array('%4$s', ',')) as a where a <> '';
-        insert into mlaa.role_grantable_action (role_id, ver, action_id, org_id, scope)
-        select '%1$s', 1, a, null, '%3$s' from unnest(string_to_array('%5$s', ',')) as a where a <> '';
-        """
-            .formatted(id, name, scope, allowed, grantable));
   }
 
   /** 가입 초대 하나 — 발급자 계정 없이 넣으려고 참조 검사를 잠깐 끈다 */

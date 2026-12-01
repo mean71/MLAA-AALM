@@ -240,8 +240,11 @@ class AssignmentIntegrationTests {
 
   @Test
   void 담당_행위가_없으면_거부되고_감사에_남는다() throws Exception {
+    // 편집자에게는 담당 지정이 없다(프로젝트 관리자에게는 있다)
+    Cookie editor = flows.workSession(owner, "editor@example.test", Seeds.MEMBER_ROLE);
+    flows.grantProjectRole(owner, editor, Seeds.PROJECT_MEMBER_ROLE, project);
     String area = flows.functionArea(admin, project);
-    assign(area, member("admin@example.test"), "null", admin)
+    assign(area, member("admin@example.test"), "null", editor)
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"));
     assertThat(Seeds.count(postgres, "select count(*) from mlaa.assignment")).isZero();

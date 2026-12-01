@@ -24,8 +24,8 @@ COMMIT;
 -- @test 운영 제어: 사건 줄과 지금 값을 같은 트랜잭션에서 — 대조(지금 값 = 마지막 사건 값)
 -- @as admin
 -- @expect ok
--- @want 1
+-- @want 2
 BEGIN;
-INSERT INTO mlaa.outside_event (id, kind, at, ctrl, ctrl_value) VALUES ('2fce9e0d-2c0f-43a3-bbfe-dc0f5e489067', '가입 초대 발급', now(), '가입 문', '초대만');INSERT INTO mlaa.service_control_current VALUES ('가입 문', '초대만', '2fce9e0d-2c0f-43a3-bbfe-dc0f5e489067', now());SELECT count(*) FROM mlaa.service_control_current c JOIN LATERAL (SELECT ctrl_value FROM mlaa.outside_event e WHERE e.ctrl = c.ctrl ORDER BY e.at DESC LIMIT 1) l ON l.ctrl_value = c.ctrl_value;
+INSERT INTO mlaa.outside_event (id, kind, at, ctrl, ctrl_value) VALUES ('2fce9e0d-2c0f-43a3-bbfe-dc0f5e489067', '가입 초대 발급', now(), '가입 문', '초대만');INSERT INTO mlaa.service_control_current VALUES ('가입 문', '초대만', '2fce9e0d-2c0f-43a3-bbfe-dc0f5e489067', now()) ON CONFLICT (ctrl) DO UPDATE SET ctrl_value = excluded.ctrl_value, changed_event_id = excluded.changed_event_id, changed_at = excluded.changed_at;SELECT count(*) FROM mlaa.service_control_current c JOIN LATERAL (SELECT ctrl_value FROM mlaa.outside_event e WHERE e.ctrl = c.ctrl ORDER BY e.at DESC LIMIT 1) l ON l.ctrl_value = c.ctrl_value;
 COMMIT;
 -- @end

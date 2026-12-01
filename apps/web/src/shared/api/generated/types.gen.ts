@@ -2118,6 +2118,32 @@ export type ActionItem = {
 };
 
 /**
+ * 구성원 하나 — 계정에 연결할 사람을 고를 때. 조직을 떠났거나 지운 구성원은 오지 않는다
+ */
+export type MemberItem = {
+    /**
+     * 구성원 ID
+     */
+    id: string;
+    /**
+     * 표시 이름 · 개인정보
+     */
+    name: string;
+    /**
+     * 이메일 · 개인정보
+     */
+    email?: string;
+    /**
+     * 지금 이어진 계정이 있나 — 계산
+     */
+    readonly linked: boolean;
+    /**
+     * 지금 이어진 계정 — 이어진 계정이 없으면 없음
+     */
+    readonly account_id?: string;
+};
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export type RecordViewWritable = {
@@ -2835,6 +2861,24 @@ export type ImpactPreviewWritable = {
     total: number;
     page: number;
     size: number;
+};
+
+/**
+ * 구성원 하나 — 계정에 연결할 사람을 고를 때. 조직을 떠났거나 지운 구성원은 오지 않는다
+ */
+export type MemberItemWritable = {
+    /**
+     * 구성원 ID
+     */
+    id: string;
+    /**
+     * 표시 이름 · 개인정보
+     */
+    name: string;
+    /**
+     * 이메일 · 개인정보
+     */
+    email?: string;
 };
 
 /**
@@ -4741,6 +4785,59 @@ export type PostOrgAccountsAccountIdRetireResponses = {
 };
 
 export type PostOrgAccountsAccountIdRetireResponse = PostOrgAccountsAccountIdRetireResponses[keyof PostOrgAccountsAccountIdRetireResponses];
+
+export type GetOrgMembersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/org/members';
+};
+
+export type GetOrgMembersErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetOrgMembersError = GetOrgMembersErrors[keyof GetOrgMembersErrors];
+
+export type GetOrgMembersResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<MemberItem>;
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetOrgMembersResponse = GetOrgMembersResponses[keyof GetOrgMembersResponses];
 
 export type PostOrgMembersData = {
     body: {
@@ -7132,6 +7229,10 @@ export type GetAuditLogsData = {
          * 판정 결과(허용 · 거부 · 버전 불일치)
          */
         decision?: '허용' | '거부' | '버전 불일치';
+        /**
+         * 관련 계정 — 그 계정이 한 일과 그 계정에 대해 한 일(계정 상세의 감사)
+         */
+        related_account_id?: string;
     };
     url: '/api/v1/audit-logs';
 };
@@ -8193,6 +8294,18 @@ export type GetApprovalsResponses = {
             field_values?: {
                 [key: string]: unknown;
             };
+            /**
+             * 승인 ID
+             */
+            id?: string;
+            /**
+             * 승인한 때
+             */
+            approved_at?: string;
+            /**
+             * 승인한 계정 — 이름은 그 프로젝트를 볼 수 있는 사람 표에서
+             */
+            acc_id?: string;
         }>;
         total?: number;
         page?: number;
@@ -10678,7 +10791,7 @@ export type GetProjectsProjectIdRequirementsData = {
          */
         class?: string;
         /**
-         * 기능 영역
+         * 기능 영역 — 기능 영역(요구사항 문서) ID. 지금 버전의 기능 영역 칸(req.group)이 이 값인 요구만. UUID 꼴이 아니면 422 schema_violation
          */
         area_id?: string;
         /**
@@ -12976,6 +13089,52 @@ export type PutRecordsRecordIdAssignmentResponses = {
 
 export type PutRecordsRecordIdAssignmentResponse = PutRecordsRecordIdAssignmentResponses[keyof PutRecordsRecordIdAssignmentResponses];
 
+export type GetRecordsRecordIdApprovalRequestsData = {
+    body?: never;
+    path: {
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/approval-requests';
+};
+
+export type GetRecordsRecordIdApprovalRequestsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetRecordsRecordIdApprovalRequestsError = GetRecordsRecordIdApprovalRequestsErrors[keyof GetRecordsRecordIdApprovalRequestsErrors];
+
+export type GetRecordsRecordIdApprovalRequestsResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<ApprovalRequestItem>;
+        total: number;
+    };
+};
+
+export type GetRecordsRecordIdApprovalRequestsResponse = GetRecordsRecordIdApprovalRequestsResponses[keyof GetRecordsRecordIdApprovalRequestsResponses];
+
 export type PostRecordsRecordIdApprovalRequestsData = {
     body: {
         /**
@@ -13344,3 +13503,70 @@ export type PostOrgRolesRoleIdRestoreResponses = {
 };
 
 export type PostOrgRolesRoleIdRestoreResponse = PostOrgRolesRoleIdRestoreResponses[keyof PostOrgRolesRoleIdRestoreResponses];
+
+export type PostOrgTeamsTeamIdArchiveData = {
+    body?: never;
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        team_id: string;
+    };
+    query?: never;
+    url: '/api/v1/org/teams/{team_id}/archive';
+};
+
+export type PostOrgTeamsTeamIdArchiveErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOrgTeamsTeamIdArchiveError = PostOrgTeamsTeamIdArchiveErrors[keyof PostOrgTeamsTeamIdArchiveErrors];
+
+export type PostOrgTeamsTeamIdArchiveResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        id: string;
+    };
+};
+
+export type PostOrgTeamsTeamIdArchiveResponse = PostOrgTeamsTeamIdArchiveResponses[keyof PostOrgTeamsTeamIdArchiveResponses];

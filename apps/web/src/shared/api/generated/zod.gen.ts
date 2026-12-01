@@ -1136,6 +1136,17 @@ export const zActionItem = z.object({
 });
 
 /**
+ * 구성원 하나 — 계정에 연결할 사람을 고를 때. 조직을 떠났거나 지운 구성원은 오지 않는다
+ */
+export const zMemberItem = z.object({
+    id: z.uuid(),
+    name: z.string().max(200),
+    email: z.string().max(254).optional(),
+    linked: z.boolean().readonly(),
+    account_id: z.uuid().readonly().optional()
+});
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -1495,6 +1506,15 @@ export const zImpactPreviewWritable = z.object({
     total: z.int(),
     page: z.int(),
     size: z.int()
+});
+
+/**
+ * 구성원 하나 — 계정에 연결할 사람을 고를 때. 조직을 떠났거나 지운 구성원은 오지 않는다
+ */
+export const zMemberItemWritable = z.object({
+    id: z.uuid(),
+    name: z.string().max(200),
+    email: z.string().max(254).optional()
 });
 
 /**
@@ -2086,6 +2106,26 @@ export const zPostOrgAccountsAccountIdRetirePath = z.object({
  */
 export const zPostOrgAccountsAccountIdRetireResponse = z.object({
     id: z.uuid()
+});
+
+export const zGetOrgMembersQuery = z.object({
+    q: z.string().max(200).optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetOrgMembersResponse = z.object({
+    items: z.array(zMemberItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
 });
 
 export const zPostOrgMembersBody = z.object({
@@ -2899,7 +2939,8 @@ export const zGetAuditLogsQuery = z.object({
         '허용',
         '거부',
         '버전 불일치'
-    ]).optional()
+    ]).optional(),
+    related_account_id: z.uuid().optional()
 });
 
 /**
@@ -3435,7 +3476,10 @@ export const zGetApprovalsResponse = z.object({
         basis_judged_ver: z.int().optional(),
         grant_id: z.uuid().optional(),
         same_person: z.boolean().optional(),
-        field_values: z.record(z.string(), z.unknown()).optional()
+        field_values: z.record(z.string(), z.unknown()).optional(),
+        id: z.uuid().optional(),
+        approved_at: z.iso.datetime().optional(),
+        acc_id: z.uuid().optional()
     })).optional(),
     total: z.int().optional(),
     page: z.int().optional(),
@@ -5597,6 +5641,18 @@ export const zPutRecordsRecordIdAssignmentPath = z.object({
  */
 export const zPutRecordsRecordIdAssignmentResponse = zAssignmentView;
 
+export const zGetRecordsRecordIdApprovalRequestsPath = z.object({
+    record_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetRecordsRecordIdApprovalRequestsResponse = z.object({
+    items: z.array(zApprovalRequestItem),
+    total: z.int()
+});
+
 export const zPostRecordsRecordIdApprovalRequestsBody = z.object({
     target_version: z.int().gte(1)
 });
@@ -5704,4 +5760,20 @@ export const zPostOrgRolesRoleIdRestorePath = z.object({
 export const zPostOrgRolesRoleIdRestoreResponse = z.object({
     id: z.uuid().optional(),
     version: z.int().optional()
+});
+
+export const zPostOrgTeamsTeamIdArchiveHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostOrgTeamsTeamIdArchivePath = z.object({
+    team_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zPostOrgTeamsTeamIdArchiveResponse = z.object({
+    id: z.uuid()
 });

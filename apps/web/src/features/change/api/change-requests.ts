@@ -4,10 +4,11 @@ import {
   postProjectsProjectIdChangeRequests,
 } from '../../../shared/api/generated/sdk.gen';
 
+import { useQ } from '../../../shared/api/queries.generated';
 import { writeHeaders } from '../../../shared/api/write-headers';
 
 import { approveWithPasskey } from '../../foundation/auth';
-import type { ChangeTarget } from '../model/change-requests';
+import { asChangeRequest, resubmitValues, type ChangeTarget } from '../model/change-requests';
 
 /** 변경 요청 올리기 — 승인된 기록은 직접 고치지 않고 바꾸려는 칸을 요청으로 올린다 */
 export async function proposeChange(
@@ -71,4 +72,21 @@ export async function rejectChange(
     body: reason.trim() ? { reject_reason: reason.trim() } : {},
     throwOnError: true,
   });
+}
+
+/**
+ * 다시 올리기의 값 — 낡은 변경 요청을 읽어 그 기록에서 바꾸려던 칸 값을 낸다.
+ * 요청이 없으면(보통 열기) 읽지 않는다. 읽는 중이면 loading.
+ */
+export function useResubmitValues(changeRequestId: string | null, targetId: string) {
+  const query = useQ(
+    'Q-0023-03',
+    { path: { change_request_id: changeRequestId ?? '' } },
+    { enabled: !!changeRequestId, retry: false },
+  );
+  return {
+    loading: !!changeRequestId && query.isPending,
+    failed: !!changeRequestId && query.isError,
+    value: query.data ? resubmitValues(asChangeRequest(query.data), targetId) : null,
+  };
 }

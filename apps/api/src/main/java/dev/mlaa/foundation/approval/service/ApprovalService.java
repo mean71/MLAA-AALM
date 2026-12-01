@@ -45,6 +45,10 @@ import tools.jackson.databind.json.JsonMapper;
 public class ApprovalService {
 
   static final String ACTION = "P-BASELINE-CHANGE";
+
+  /** 감사 보기 — 승인 기록을 읽는 다른 길 */
+  private static final String VIEW_META = "P-VIEW-META";
+
   private static final Duration CHALLENGE_LIFETIME = Duration.ofMinutes(5);
   private static final Set<String> RECORD_KINDS = Set.of("요구", "기록(종류 무관)");
   private static final String CHANGE_REQUEST = "변경 요청";
@@ -446,7 +450,10 @@ public class ApprovalService {
     if (target == null || !permissions.allowed(current, "P-VIEW-CONTENT", target.projectId())) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
-    permissions.require(current, ACTION, target.projectId(), target.recordId());
+    // 승인 기록은 기록 승인 행위 또는 그 프로젝트의 감사 보기로 읽는다(둘 다 없으면 승인 행위의 거부로 답한다)
+    if (!permissions.allowed(current, VIEW_META, target.projectId())) {
+      permissions.require(current, ACTION, target.projectId(), target.recordId());
+    }
     ListConditions conditions =
         ListConditions.of(search, filter, sort, group, page, size, APPROVAL_SORT);
     List<ApprovalItem> items =

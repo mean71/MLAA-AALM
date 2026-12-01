@@ -237,4 +237,45 @@ class RequirementListIntegrationTests {
         .andExpect(jsonPath("$.items[0].matches[1].field").value("aci.text"))
         .andExpect(jsonPath("$.items[0].matches[1].line_id").value(1));
   }
+
+  @Test
+  void 기능_영역으로_거르면_지금_버전이_그_영역에_든_요구만_오고_UUID가_아니면_거부한다() throws Exception {
+    String other =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            "{\"kind\":\"요구사항 문서\",\"title\":\"결제\","
+                                + "\"field_values\":{\"rg.status\":\"후보\"}}",
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String login = requirement("로그인 화면", "", "");
+    String pay = requirement("결제 화면", "", "");
+    // 결제 화면은 새 버전에서 결제 영역으로 옮긴다 — 거르기는 지금 버전의 영역을 본다
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + pay,
+                """
+                {"base_version":1,"field_values":{"req.class":"기능","req.status":"후보",
+                 "req.group":"%s","req.order":1}}
+                """
+                    .formatted(other),
+                admin))
+        .andExpect(status().isOk());
+
+    list("?area_id=" + area)
+        .andExpect(responseSchema("get", LIST, 200))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(login));
+    list("?area_id=" + other)
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(pay));
+    list("?area_id=" + java.util.UUID.randomUUID()).andExpect(jsonPath("$.total").value(0));
+    list("?area_id=영역")
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/schema_violation"));
+  }
 }

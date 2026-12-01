@@ -263,4 +263,73 @@ class TeamIntegrationTests {
     mvc.perform(get("/api/v1/audit-logs?filter=decision:eq:허용").cookie(owner))
         .andExpect(status().isUnprocessableContent());
   }
+
+  @Test
+  void 구성원이_없는_팀만_보관하고_보관한_팀에는_넣지_못하며_지난_소속은_남는다() throws Exception {
+    Cookie owner = flows.ownerSession("owner@example.test", "보관 조직");
+    String empty = team(owner, "{\"name\":\"빈 팀\"}");
+    String full = team(owner, "{\"name\":\"찬 팀\"}");
+    String person = member(owner, "김소속", "member@example.test");
+    String joined =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/org/teams/" + full + "/memberships",
+                            "{\"member_id\":\"" + person + "\"}",
+                            owner))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String archive = "/api/v1/org/teams/{team_id}/archive";
+
+    // 지금 소속이 있으면 보관하지 못한다
+    mvc.perform(flows.write("/api/v1/org/teams/" + full + "/archive", "{}", owner))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"));
+    // 권한이 없으면 403 · 없는 팀은 404
+    Cookie viewer = flows.workSession(owner, "viewer@example.test", Seeds.MEMBER_ROLE);
+    mvc.perform(flows.write("/api/v1/org/teams/" + empty + "/archive", "{}", viewer))
+        .andExpect(status().isForbidden());
+    mvc.perform(flows.write("/api/v1/org/teams/" + UUID.randomUUID() + "/archive", "{}", owner))
+        .andExpect(status().isNotFound());
+
+    mvc.perform(flows.write("/api/v1/org/teams/" + empty + "/archive", "{}", owner))
+        .andExpect(responseSchema("post", archive, 200))
+        .andExpect(jsonPath("$.id").value(empty));
+    mvc.perform(flows.write("/api/v1/org/teams/" + empty + "/archive", "{}", owner))
+        .andExpect(status().isUnprocessableContent());
+    assertThat(count("select count(*) from mlaa.team where archived_at is not null")).isEqualTo(1);
+
+    // 보관한 팀은 목록에서 빠지고 보관 포함으로 보인다 · 새 소속을 넣지 못한다
+    mvc.perform(get("/api/v1/org/teams").cookie(owner)).andExpect(jsonPath("$.total").value(1));
+    mvc.perform(get("/api/v1/org/teams?include_archived=true&team_id=" + empty).cookie(owner))
+        .andExpect(jsonPath("$.items[0].archived_at").isString());
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/teams/" + empty + "/memberships",
+                "{\"member_id\":\"" + person + "\"}",
+                owner))
+        .andExpect(status().isUnprocessableContent());
+
+    // 구성원을 빼면 보관할 수 있고, 지난 소속 이력은 그대로 보인다
+    mvc.perform(flows.write("/api/v1/org/team-memberships/" + joined + "/leave", "{}", owner))
+        .andExpect(status().isOk());
+    mvc.perform(flows.write("/api/v1/org/teams/" + full + "/archive", "{}", owner))
+        .andExpect(status().isOk());
+    mvc.perform(
+            get("/api/v1/org/teams?include_archived=true&include_left=true&team_id=" + full)
+                .cookie(owner))
+        .andExpect(jsonPath("$.items[0].memberships[0].id").value(joined))
+        .andExpect(jsonPath("$.items[0].memberships[0].left_at").isString());
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-TEAM-WRITE'"
+                    + " and decision = '허용' and target_id in ('"
+                    + empty
+                    + "', '"
+                    + full
+                    + "')"))
+        .isEqualTo(4);
+  }
 }

@@ -41,6 +41,7 @@ export function RequirementEditor({
   editing,
   initialAreaId = '',
   propose = false,
+  proposal,
   parent = null,
   onClose,
   onSaved,
@@ -49,6 +50,11 @@ export function RequirementEditor({
   editing: EditingRequirement | null;
   initialAreaId?: string;
   propose?: boolean;
+  /**
+   * 다시 올리기 — 낡은 변경 요청이 바꾸려던 값(칸 키 → 새 값, 이름은 title). 편집 칸을 이 값으로 채우고,
+   * 견주는 바탕(지금 값)은 그대로 둔다. note는 채웠다는 안내
+   */
+  proposal?: { values: Readonly<Record<string, unknown>>; note: string };
   parent?: ParentRequirementRef | null;
   onClose: () => void;
   onSaved: (recordId: string) => void;
@@ -57,6 +63,13 @@ export function RequirementEditor({
   // 새로 고를 수 있는 영역은 후보 · 승인 상태만 — 이미 든 영역은 그대로 둔다
   const selectable = useAreas(projectId, true, 'select');
   const before = editing?.fieldValues ?? {};
+  // 편집 칸의 처음 값 — 다시 올리기면 요청이 바꾸려던 값이 지금 값 위에 얹힌다
+  const start = {
+    ...before,
+    ...(proposal?.values as Partial<FieldValuesReq> | undefined),
+  } as Partial<FieldValuesReq>;
+  const startTitle =
+    typeof proposal?.values.title === 'string' ? proposal.values.title : (editing?.title ?? '');
   const commonAreaId = areas.data?.find((area) => area.is_common)?.id ?? '';
   const areaChoices = (selectable.data ?? []).concat(
     areas.data?.filter(
@@ -67,22 +80,25 @@ export function RequirementEditor({
   const form = useForm<RequirementDraft & { reason: string }>({
     mode: 'onBlur',
     defaultValues: {
-      title: editing?.title ?? '',
-      kind: before['req.class'] ?? '기능',
-      areaId: before['req.group'] ?? initialAreaId,
-      status: before['req.status'] ?? '후보',
-      solution: before['req.solution'] ?? '',
-      memo: before['req.memo'] ?? '',
-      order: before['req.order'],
+      title: startTitle,
+      kind: start['req.class'] ?? '기능',
+      areaId: start['req.group'] ?? initialAreaId,
+      status: start['req.status'] ?? '후보',
+      solution: start['req.solution'] ?? '',
+      memo: start['req.memo'] ?? '',
+      order: start['req.order'],
       gitLink: editing?.gitLink ?? '',
       description: editing?.description ?? '',
       fields: before['rqa.area'] ?? [],
-      driver: before['req.driver'] ?? false,
+      driver: start['req.driver'] ?? false,
       warnAck: false,
       reason: '',
     },
   });
   const { register, formState, watch } = form;
+  // 아키텍처 대상은 사람이 바꿨거나 다시 올리는 요청이 바꾸려던 때만 싣는다
+  const driverChanged = () =>
+    form.getFieldState('driver').isDirty || (!!proposal && 'req.driver' in proposal.values);
   const { errors, isDirty } = formState;
   const draft = watch();
   // 선택지가 늦게 도착해도 목차에서 넘긴 초기 선택을 잃지 않는다. 사용자가 바꾼 칸은 건드리지 않는다.
@@ -108,10 +124,7 @@ export function RequirementEditor({
   const linkKey = useRef<string | null>(null);
   const onSave = form.handleSubmit(async ({ reason, ...entered }) => {
     // 고치기 · 변경 요청에서 아키텍처 대상은 사람이 바꿨을 때만 싣는다
-    const value =
-      editing && !form.getFieldState('driver').isDirty
-        ? { ...entered, driver: undefined }
-        : entered;
+    const value = editing && !driverChanged() ? { ...entered, driver: undefined } : entered;
     setBusy(true);
     setFailure(null);
     setStale(false);
@@ -225,7 +238,7 @@ export function RequirementEditor({
           before: (before['rqa.area'] ?? []).join(' · '),
           after: (draft.fields ?? []).join(' · '),
         },
-        ...(form.getFieldState('driver').isDirty
+        ...(driverChanged()
           ? [
               {
                 label: '아키텍처 대상',
@@ -261,6 +274,11 @@ export function RequirementEditor({
           <p className="text-md text-text-default" data-field-id="parent">
             <span className="text-text-muted">{t('req.child.parent')}: </span>
             {`${parent.no} ${parent.title}`.trim()}
+          </p>
+        ) : null}
+        {proposal ? (
+          <p role="status" className="text-md text-text-muted" data-field-id="again">
+            {proposal.note}
           </p>
         ) : null}
         {failure ? (

@@ -8,7 +8,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { approveWithPasskey } from '../../foundation/auth';
 import { TraceLinksPanel } from '../../trace';
 import { RecordHistoryPanel } from '../../overview';
-import { useRechecks } from '../../change';
+import { useRechecks, useResubmitValues } from '../../change';
 import { applyFormErrors } from '../../../shared/api/form-errors';
 import { useRecord } from '../../../shared/api/use-record';
 import { HttpError } from '../../../shared/api/http-error';
@@ -102,6 +102,8 @@ export function RequirementDetailPage({
   const refresh = useRequirementRefresh(projectId, requirementId);
   // 변경 요청 목록의 [변경 요청 올리기]에서 고른 기록은 올리기 패널이 열린 채로 온다
   const [editing, setEditing] = useState(search.get('propose') === '1');
+  // 변경 관리의 [다시 올리기] — 낡은 요청이 바꾸려던 값을 채운 채 올리기 패널이 열린다
+  const again = useResubmitValues(search.get('again'), requirementId);
   const areas = useAreas(projectId);
   const [lineEditing, setLineEditing] = useState<number | null>(null);
   const [lineKind, setLineKind] = useState<'수용 기준' | '업무 규칙'>('수용 기준');
@@ -665,10 +667,23 @@ export function RequirementDetailPage({
                   }}
                 />
               ) : null}
-              {editing && !viewing && canWrite ? (
+              {editing && !viewing && canWrite && !again.loading ? (
                 <RequirementEditor
+                  key={again.value ? 'again' : 'plain'}
                   projectId={projectId}
                   propose={approved}
+                  proposal={
+                    approved && again.value
+                      ? {
+                          values: again.value.values,
+                          note: again.value.skipped
+                            ? t('req.again.noteSkipped', { n: again.value.skipped })
+                            : t('req.again.note'),
+                        }
+                      : approved && again.failed
+                        ? { values: {}, note: t('req.again.failed') }
+                        : undefined
+                  }
                   editing={{
                     id: requirementId,
                     no: data.no ?? '',

@@ -28,6 +28,7 @@ class AuditController {
       @RequestParam(name = "target_kind", required = false) @Nullable String targetKind,
       @RequestParam(name = "target_id", required = false) @Nullable UUID targetId,
       @RequestParam(name = "decision", required = false) @Nullable String decision,
+      @RequestParam(name = "related_account_id", required = false) @Nullable UUID relatedAccountId,
       @RequestParam(name = "q", required = false) @Nullable String search,
       @RequestParam(name = "filter", required = false) @Nullable List<String> filter,
       @RequestParam(name = "sort", required = false) @Nullable String sort,
@@ -35,6 +36,16 @@ class AuditController {
       @RequestParam(name = "page", defaultValue = "1") int page,
       @RequestParam(name = "size", defaultValue = "50") int size) {
     return audits.list(
-        current, targetKind, targetId, decision, search, filter, sort, group, page, size);
+        current,
+        targetKind,
+        targetId,
+        decision,
+        relatedAccountId,
+        search,
+        filter,
+        sort,
+        group,
+        page,
+        size);
   }
 }

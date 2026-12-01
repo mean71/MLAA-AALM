@@ -27,6 +27,9 @@ public interface RecordApprovalRequestMapper {
 
   int countOpen(@Param("projectId") UUID projectId);
 
+  /** 기록 하나의 지금 버전에 걸린 열린 요청 — 처리할 수 없는 기록(휴지통 · 영구 삭제 · 프로젝트 보관 · 승인 대상 아닌 종류)이면 빔. 먼저 올린 것부터 */
+  List<ApprovalRequestRow> openOnRecord(@Param("targetId") UUID targetId);
+
   /** 같은 사람이 같은 대상 · 버전에 이미 올린 요청이 있는가 */
   boolean requestedBy(
       @Param("targetId") UUID targetId,

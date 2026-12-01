@@ -10,7 +10,7 @@ import {
   requestApproval,
   useMeSeen,
   useApprovalRequestRefresh,
-  useApprovalRequests,
+  useRecordApprovalRequests,
   type ApprovalRequest,
 } from '../api/approval-requests';
 
@@ -22,19 +22,17 @@ export function requestedWhen(iso: string | undefined): string {
 }
 
 /**
- * 그 기록 · 버전의 열린 결재 요청 — 결재할 일 첫 쪽(100줄)에서 찾는다.
- * 결재할 일은 내가 승인할 수 있는 요청만 오므로, 승인 권한이 없으면 남이 올린 요청은 보이지 않는다.
+ * 그 기록 · 버전의 열린 결재 요청 — 기록 하나의 열린 요청 조회에서 읽는다.
+ * 그 기록을 볼 수 있으면 승인 권한이 없어도 오므로, 올린 사람이 새로 고쳐도 자기 요청을 본다.
  */
 export function useOpenRequests(
-  projectId: string,
   recordId: string,
   version: number,
   enabled = true,
 ): readonly ApprovalRequest[] {
-  const requests = useApprovalRequests(projectId, 1, 100, enabled);
+  const requests = useRecordApprovalRequests(recordId, enabled);
   return (requests.data?.items ?? []).filter(
-    (item) =>
-      item.target_id === recordId && item.target_version === version && item.status === '열림',
+    (item) => item.target_version === version && item.status === '열림',
   );
 }
 
@@ -59,12 +57,12 @@ export function ApprovalRequestAction({
   const permissions = useProjectPermissions(projectId);
   const me = useMeSeen();
   const refresh = useApprovalRequestRefresh(projectId);
-  // 결재할 일은 단추를 보일 수 있을 때만 읽는다 — 상세를 열 때 조회를 늘리지 않게
   const writeAction = permissions.data?.record_kind_actions?.[kind] ?? 'P-REQ';
   const canWrite = permissions.data?.actions.includes(writeAction) === true;
-  const open = useOpenRequests(projectId, recordId, version, canWrite && !approved);
+  // 승인본이 아니면 그 기록을 볼 수 있는 누구에게나 걸린 요청을 보인다(승인본이면 요청은 모두 닫힘)
+  const open = useOpenRequests(recordId, version, !approved);
   const [sent, setSent] = useState<ApprovalRequest | null>(null);
-  // 같은 버전에 내가 이미 올린 요청이 있다고 서버가 답함 — 결재할 일을 읽지 못하는 사람에게도 단추를 거둔다
+  // 같은 버전에 내가 이미 올린 요청이 있다고 서버가 답함 — 열린 요청을 읽기 전에 눌러도 단추를 거둔다
   const [already, setAlready] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);

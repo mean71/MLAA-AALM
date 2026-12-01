@@ -1,6 +1,7 @@
 import {
   postOrgTeamMembershipsMembershipIdLeave,
   postOrgTeams,
+  postOrgTeamsTeamIdArchive,
   postOrgTeamsTeamIdMemberships,
   putOrgTeamsTeamId,
 } from '../../../../shared/api/generated/sdk.gen';
@@ -37,6 +38,15 @@ export async function saveTeam(
     throwOnError: true,
   });
   return created.data.id;
+}
+
+/** 팀 보관 — 지우지 않고 보관 시각을 남긴다. 지금 구성원이 있으면 서버가 거부한다 */
+export async function archiveTeam(teamId: string, requestKey: string) {
+  await postOrgTeamsTeamIdArchive({
+    headers: writeHeaders(requestKey),
+    path: { team_id: teamId },
+    throwOnError: true,
+  });
 }
 
 /** 구성원을 팀에 넣는다 — 팀 소속 줄 하나가 생긴다 */

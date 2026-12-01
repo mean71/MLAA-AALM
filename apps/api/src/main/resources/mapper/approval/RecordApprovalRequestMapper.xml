@@ -43,6 +43,10 @@
 
   <sql id="openWhere">
      where q.project_id = #{projectId}
+       <include refid="openCondition"/>
+  </sql>
+
+  <sql id="openCondition">
        and r.trashed_at is null and r.purged_at is null
        and not (select p.archived from mlaa.project p where p.id = q.project_id)
        and coalesce((select k.approvable from mlaa.record_kind_rule k
@@ -50,6 +54,13 @@
        and not <include refid="dev.mlaa.foundation.approval.mapper.ApprovalMapper.versionApproved"/>
        and q.target_ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
   </sql>
+
+  <select id="openOnRecord" resultMap="row">
+    <include refid="rows"/>
+     where q.target_id = #{targetId}
+       <include refid="openCondition"/>
+     order by q.at, q.id
+  </select>
 
   <select id="open" resultMap="row">
     <include refid="rows"/>

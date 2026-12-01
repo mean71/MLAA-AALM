@@ -134,6 +134,33 @@ public final class OrgAccountDtos {
   public record AccountPage(List<AccountItem> items, int total, int page, int size) {}
 
   /**
+   * 구성원 하나 — 계정에 이을 사람 고르기.
+   *
+   * @param id 구성원
+   * @param name 표시 이름
+   * @param email 이메일
+   * @param linked 지금 이어진 계정이 있나
+   * @param accountId 지금 이어진 계정
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record MemberItem(
+      UUID id,
+      String name,
+      String email,
+      boolean linked,
+      @JsonProperty("account_id") @Nullable UUID accountId) {}
+
+  /**
+   * 구성원 목록 — 지금 이어진 계정이 없는 구성원이 위에.
+   *
+   * @param items 줄
+   * @param total 전체 수
+   * @param page 쪽
+   * @param size 쪽 크기
+   */
+  public record MemberPage(List<MemberItem> items, int total, int page, int size) {}
+
+  /**
    * 계정 상세의 역할 할당 한 줄.
    *
    * @param id 할당

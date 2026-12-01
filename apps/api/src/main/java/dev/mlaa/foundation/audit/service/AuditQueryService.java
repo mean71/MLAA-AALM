@@ -53,6 +53,27 @@ public class AuditQueryService {
       @Nullable String group,
       int page,
       int size) {
+    return list(
+        current, targetKind, targetId, decision, null, search, filter, sort, group, page, size);
+  }
+
+  /**
+   * 관련 계정으로 좁히면 그 계정이 한 일과 그 계정에 한 일(할당 · 이어졌던 구성원 · 연결 · 코드 · 패스키 · 세션)만 남긴다 — 조직 범위 감사 보기가 있어야
+   * 하고, 보이는 범위 규칙은 그대로다.
+   */
+  @Transactional(readOnly = true)
+  public Page list(
+      CurrentAccount current,
+      @Nullable String targetKind,
+      @Nullable UUID targetId,
+      @Nullable String decision,
+      @Nullable UUID relatedAccountId,
+      @Nullable String search,
+      @Nullable List<String> filter,
+      @Nullable String sort,
+      @Nullable String group,
+      int page,
+      int size) {
     scope.organization(current.organizationId());
     // 프로젝트(또는 그 안의 대상)로 좁힌 조회는 그 프로젝트 범위의 감사 보기로, 그 밖은 조직 범위로 판정한다.
     UUID projectId = targetId == null ? null : mapper.recordProject(targetId);
@@ -72,7 +93,7 @@ public class AuditQueryService {
     ListConditions conditions =
         ListConditions.of(search, filter, sort, group, page, size, AUDIT_SORT);
     List<Item> items =
-        mapper.list(targetKind, targetId, decision, projects, conditions).stream()
+        mapper.list(targetKind, targetId, decision, relatedAccountId, projects, conditions).stream()
             .map(row ->
                 new Item(
                     row.accountId(),
@@ -89,7 +110,7 @@ public class AuditQueryService {
             .toList();
     return new Page(
         items,
-        mapper.count(targetKind, targetId, decision, projects, conditions),
+        mapper.count(targetKind, targetId, decision, relatedAccountId, projects, conditions),
         conditions.page(),
         conditions.size());
   }

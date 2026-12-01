@@ -157,6 +157,34 @@ public class TeamService {
     return new Changed(teamId);
   }
 
+  /** 팀 보관 — 지우지 않고 보관 시각을 남긴다. 지금 소속이 있으면 보관하지 못한다(빼고 나서 보관) */
+  @Transactional
+  public Changed archive(CurrentAccount current, UUID teamId) {
+    return AuditLog.attempt(audit, current, WRITE, teamId, () -> archiveWork(current, teamId));
+  }
+
+  private Changed archiveWork(CurrentAccount current, UUID teamId) {
+    scope.organization(current.organizationId());
+    permissions.require(current, WRITE, null, teamId);
+    TeamRow team = mapper.teamForUpdate(teamId);
+    if (team == null) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    if (team.archivedAt() != null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 보관한 팀입니다");
+    }
+    int members = mapper.openMemberships(teamId);
+    if (members > 0) {
+      throw new MlaaException(
+          ErrorCode.VALUE_CHECK_FAILED, "구성원이 " + members + "명 있는 팀은 보관하지 못합니다 — 구성원을 뺀 뒤 보관해 주세요");
+    }
+    if (mapper.archive(teamId) != 1) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 보관한 팀입니다");
+    }
+    audit.allowed(current, WRITE, teamId);
+    return new Changed(teamId);
+  }
+
   @Transactional
   public Changed addMember(CurrentAccount current, UUID teamId, MembershipCreate request) {
     return AuditLog.attempt(

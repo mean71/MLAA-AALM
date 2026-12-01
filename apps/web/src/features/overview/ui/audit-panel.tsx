@@ -8,6 +8,7 @@ import type {
   GetAuditLogsResponse,
 } from '../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../shared/api/http-error';
+import { actionLabel, useActionNames } from '../../../shared/api/use-action-names';
 import { personLabel } from '../../../shared/api/use-project-people';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
@@ -17,7 +18,10 @@ import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table'
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 
 export type AuditRow = NonNullable<GetAuditLogsResponse['items']>[number] & { key: string };
-export type AuditTarget = Pick<NonNullable<GetAuditLogsData['query']>, 'target_id' | 'target_kind'>;
+export type AuditTarget = Pick<
+  NonNullable<GetAuditLogsData['query']>,
+  'target_id' | 'target_kind' | 'related_account_id'
+>;
 /** 감사 보기 — 표: 칸을 견줘 읽는다 / 줄: 한 일을 문장 한 줄로 훑고 펴서 나머지 칸을 본다 */
 export type AuditView = 'table' | 'feed';
 const SIZES = [25, 50, 100] as const;
@@ -53,7 +57,7 @@ function version(row: AuditRow): string {
     : t('audit.transition', { from: row.from_ver ?? '—', to: row.to_ver ?? '—' });
 }
 
-/** 감사 기록 — 대상 하나로 좁히거나(기록 · 계정 · 프로젝트) 조직 전체를 본다. 서버는 대상 조건과 쪽만 받는다 */
+/** 감사 기록 — 대상 하나로 좁히거나(기록 · 프로젝트), 계정 하나에 관련된 것(그 계정이 한 일 · 그 계정에 한 일)만 보거나, 조직 전체를 본다 */
 export function AuditPanel({
   target,
   view = 'table',
@@ -92,6 +96,9 @@ export function AuditPanel({
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<AuditSort>('');
   const [decided, setDecided] = useState<AuditDecision | ''>('');
+  // 행위는 세부 권한 사전의 이름으로 보인다(ID는 보이지 않음)
+  const actionNames = useActionNames();
+  const action = (row: AuditRow) => actionLabel(actionNames, row.action_id, t('audit.none'));
   const audits = useQ('Q-0019-09', {
     query: {
       ...target,
@@ -174,7 +181,7 @@ export function AuditPanel({
       cell: (row) => <span className="whitespace-nowrap">{when(row)}</span>,
     },
     { key: 'actor', header: t('audit.actor'), cell: who },
-    { key: 'action', header: t('audit.action'), cell: (row) => row.action_id ?? t('audit.none') },
+    { key: 'action', header: t('audit.action'), cell: action },
     { key: 'target', header: t('audit.target'), cell: targetCell },
     { key: 'version', header: t('audit.version'), cell: version },
     { key: 'basis', header: t('audit.basis'), cell: (row) => row.basis ?? t('audit.none') },
@@ -209,7 +216,7 @@ export function AuditPanel({
       cell: (row) => (
         <span className="flex flex-wrap items-center gap-2">
           {who(row)}
-          <span>{row.action_id ?? t('audit.none')}</span>
+          <span>{action(row)}</span>
           {targetCell(row)}
           {row.decision && row.decision !== '허용' ? decision(row) : null}
         </span>

@@ -66,6 +66,18 @@
       <if test="targetId != null">a.target_id = #{targetId}</if>
       <if test="targetKind != null">and coalesce(a.target_kind, r.kind) = #{targetKind}</if>
       <if test="decision != null">and a.decision = #{decision}</if>
+      <if test="relatedAccountId != null">
+        <!-- 관련 계정 — 그 계정이 한 일, 그 계정 · 그 계정의 역할 할당 · 그 계정과 이어졌던 구성원 · 그 계정의 연결과
+             그 연결의 활성화 코드 · 패스키 · 로그인 세션에 한 일 -->
+        and (a.acc_id = #{relatedAccountId}
+          or a.target_id = #{relatedAccountId}
+          or exists (select 1 from mlaa.role_grant rg where rg.id = a.target_id and rg.subject_id = #{relatedAccountId})
+          or exists (select 1 from mlaa.account_link rk where rk.acc_id = #{relatedAccountId}
+                      and (rk.id = a.target_id or rk.mem_id = a.target_id
+                        or exists (select 1 from mlaa.activation_code rc where rc.id = a.target_id and rc.link_id = rk.id)
+                        or exists (select 1 from mlaa.authenticator rh where rh.id = a.target_id and rh.link_id = rk.id)
+                        or exists (select 1 from mlaa.login_session rs where rs.id = a.target_id and rs.link_id = rk.id))))
+      </if>
       and (
         <!-- 대상 없는 사건과 이 조직의 관리 대상을 구별한다. 미해석 ID를 조직 사건으로 승격하지 않는다. -->
         (a.target_kind is null and (

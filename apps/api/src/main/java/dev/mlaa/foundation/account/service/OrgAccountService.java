@@ -17,6 +17,8 @@ import dev.mlaa.foundation.account.dto.OrgAccountDtos.GrantLine;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.LinkCreate;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.Linked;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.MemberCreate;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.MemberItem;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.MemberPage;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.MemberUpdate;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.MembershipLine;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.Resend;
@@ -282,6 +284,7 @@ public class OrgAccountService {
     if (memberEmail == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "구성원을 찾을 수 없습니다");
     }
+    requireWithinGrantable(current, accountId);
     UUID linkId = Ids.next();
     mapper.insertLink(
         linkId,
@@ -293,6 +296,24 @@ public class OrgAccountService {
         issueCode(current, linkId, request.memberId(), memberEmail, request.sendLinkMail());
     audit.allowed(current, "P-ACCOUNT-LINK", accountId);
     return new Linked(linkId, code.activationCodeId(), code.activationCode(), code.expiresAt());
+  }
+
+  /**
+   * 다시 연결에도 줄 수 있는 범위 상한 — 대상 계정의 유효 할당마다, 연결하는 사람이 그 역할을 그 범위로 줄 수 있어야 한다(발급 때 역할을 붙이는 것과 같은 검사).
+   * 밖이면 그 권한을 사람에게 넘겨주는 길이 되므로 거부한다.
+   */
+  private void requireWithinGrantable(CurrentAccount current, UUID accountId) {
+    for (GrantRow grant : mapper.grants(accountId)) {
+      if (grant.revoked()) {
+        continue;
+      }
+      if (permissions.delegationBasis(current, grant.roleId(), grant.scopeKind(), grant.projectId())
+          == null) {
+        audit.denied(current, "P-ACCOUNT-LINK", accountId, DenyReason.OUT_OF_SCOPE);
+        throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 줄 수 있는 범위 밖의 권한을 가진 계정입니다")
+            .audited();
+      }
+    }
   }
 
   /** 새 일회용 활성화 코드 — 원문은 응답에만. 링크 메일은 처리가 커밋된 뒤에만 나간다. */
@@ -442,6 +463,24 @@ public class OrgAccountService {
             .toList();
     return new AccountPage(
         items, mapper.countAccounts(conditions), conditions.page(), conditions.size());
+  }
+
+  /** 구성원 목록 — 계정에 이을 사람 고르기. 조직 범위 보기(사용자 목록과 같음) */
+  @Transactional(readOnly = true)
+  public MemberPage members(CurrentAccount current, @Nullable String search, int page, int size) {
+    scope.organization(current.organizationId());
+    permissions.require(current, "P-VIEW-META", null);
+    String text = search == null || search.isBlank() ? null : search.strip();
+    if (page < 1 || !Set.of(25, 50, 100).contains(size) || (text != null && text.length() > 200)) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "목록 조건의 값이 맞지 않습니다");
+    }
+    List<MemberItem> items =
+        mapper.members(text, size, (long) (page - 1) * size).stream()
+            .map(row ->
+                new MemberItem(
+                    row.id(), row.name(), row.email(), row.accountId() != null, row.accountId()))
+            .toList();
+    return new MemberPage(items, mapper.countMembers(text), page, size);
   }
 
   @Transactional(readOnly = true)

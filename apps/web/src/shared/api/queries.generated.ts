@@ -105,6 +105,8 @@ import {
   getProjectsProjectIdDataDesignIntegrityRulesQueryKey,
   getRecordsRecordIdAssignmentOptions,
   getRecordsRecordIdAssignmentQueryKey,
+  getRecordsRecordIdApprovalRequestsOptions,
+  getRecordsRecordIdApprovalRequestsQueryKey,
   getProjectsProjectIdApprovalRequestsOptions,
   getProjectsProjectIdApprovalRequestsQueryKey,
   getChangeRequestsChangeRequestIdImpactPreviewOptions,
@@ -166,6 +168,7 @@ import {
   getProjectsProjectIdDataDesignModelingPolicies,
   getProjectsProjectIdDataDesignIntegrityRules,
   getRecordsRecordIdAssignment,
+  getRecordsRecordIdApprovalRequests,
   getProjectsProjectIdApprovalRequests,
   getChangeRequestsChangeRequestIdImpactPreview,
 } from './generated/sdk.gen';
@@ -245,6 +248,7 @@ export const READ_CALLS = {
   get 'Q-0019-01'() {
     return {
       get_approvals: getApprovals,
+      get_records_record_id_approval_requests: getRecordsRecordIdApprovalRequests,
       get_projects_project_id_approval_requests: getProjectsProjectIdApprovalRequests,
     };
   },
@@ -345,7 +349,11 @@ export const READ_CALLS = {
 export const QUERY_OPERATIONS = {
   'Q-0010-01': ['get_public_legal_documents'],
   'Q-0017-01': ['get_change_requests_change_request_id_impact_preview'],
-  'Q-0019-01': ['get_approvals', 'get_projects_project_id_approval_requests'],
+  'Q-0019-01': [
+    'get_approvals',
+    'get_records_record_id_approval_requests',
+    'get_projects_project_id_approval_requests',
+  ],
   'Q-0019-03': ['get_org_accounts'],
   'Q-0019-04': ['get_org_role_grants'],
   'Q-0019-05': ['get_org_accounts_account_id_activation_codes'],
@@ -398,6 +406,7 @@ export const QUERY_OPERATIONS = {
 export const UNMAPPED_OPERATIONS = [
   'get_actions',
   'get_api_v1_me_permissions',
+  'get_org_members',
   'get_projects_project_id_data_design_load_order',
   'get_records_record_id_table_composition_preview',
 ] as const;
@@ -406,6 +415,7 @@ export const QUERY_FACTORIES = {
   'Q-0017-01': getChangeRequestsChangeRequestIdImpactPreviewOptions,
   'Q-0019-01': {
     get_approvals: getApprovalsOptions,
+    get_records_record_id_approval_requests: getRecordsRecordIdApprovalRequestsOptions,
     get_projects_project_id_approval_requests: getProjectsProjectIdApprovalRequestsOptions,
   },
   'Q-0019-03': getOrgAccountsOptions,
@@ -477,6 +487,11 @@ export function qOptions(
   operation: 'get_approvals',
   ...args: Parameters<typeof getApprovalsOptions>
 ): ReturnType<typeof getApprovalsOptions>;
+export function qOptions(
+  id: 'Q-0019-01',
+  operation: 'get_records_record_id_approval_requests',
+  ...args: Parameters<typeof getRecordsRecordIdApprovalRequestsOptions>
+): ReturnType<typeof getRecordsRecordIdApprovalRequestsOptions>;
 export function qOptions(
   id: 'Q-0019-01',
   operation: 'get_projects_project_id_approval_requests',
@@ -1333,6 +1348,7 @@ export const QUERY_KEYS = {
   get_projects_project_id_data_design_integrity_rules:
     getProjectsProjectIdDataDesignIntegrityRulesQueryKey,
   get_records_record_id_assignment: getRecordsRecordIdAssignmentQueryKey,
+  get_records_record_id_approval_requests: getRecordsRecordIdApprovalRequestsQueryKey,
   get_projects_project_id_approval_requests: getProjectsProjectIdApprovalRequestsQueryKey,
   get_change_requests_change_request_id_impact_preview:
     getChangeRequestsChangeRequestIdImpactPreviewQueryKey,

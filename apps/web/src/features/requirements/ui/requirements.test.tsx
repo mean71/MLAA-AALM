@@ -116,6 +116,12 @@ const adapter: AxiosAdapter = (config) => {
     approvalRequests.push(created);
     return ok(201, created);
   }
+  if (requested && config.method === 'get') {
+    const open = approvalRequests.filter(
+      (item) => item.target_id === requested.id && item.status === '열림',
+    );
+    return ok(200, { items: open, total: open.length });
+  }
   if (call === 'GET /api/v1/projects/p1/requirements') {
     return ok(200, {
       items: store
@@ -696,14 +702,39 @@ test('기능 영역 저장 거부는 서버 오류를 보이고 입력을 남긴
   expect(seen.filter((item) => item.call.startsWith('POST'))).toHaveLength(1);
 });
 
-test('검색·거르기·정렬·쪽을 서버 조건으로 보내고 기능 영역 조건은 보내지 않는다', async () => {
+test('목차의 [그 마디만 보기]는 그 기능 영역으로 거르고 다시 누르면 푼다', async () => {
+  renderApp('/projects/p1/requirements');
+  await screen.findByRole('region', { name: '기능 영역 목차' });
+  const only = await screen.findByRole('button', { name: '공통만 보기' });
+  expect(only).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(only);
+  await waitFor(() =>
+    expect(
+      seen
+        .findLast((item) => item.call === 'GET /api/v1/projects/p1/requirements')!
+        .query.get('area_id'),
+    ).toBe(AREA),
+  );
+  const pressed = screen.getByRole('button', { name: '공통만 보기' });
+  expect(pressed).toHaveAttribute('aria-pressed', 'true');
+  expect(pressed).toHaveTextContent('모두 보기');
+  fireEvent.click(pressed);
+  await waitFor(() =>
+    expect(
+      seen
+        .findLast((item) => item.call === 'GET /api/v1/projects/p1/requirements')!
+        .query.has('area_id'),
+    ).toBe(false),
+  );
+});
+
+test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 서버 조건으로 보낸다', async () => {
   renderApp(
     '/projects/p1/requirements?q=초대&class=기능&page=3&size=25&state=초안&release=R1&moscow=필수&only=검증 방법 없음&include_discarded=true&sort=-no&area=area-x',
   );
   await screen.findByRole('button', { name: '초대로만 가입한다' });
   expect(screen.getByLabelText('검색어')).toBeEnabled();
-  // 기능 영역 거르기는 서버가 아직 받지 않는다 — 단추도 작업 사정 안내도 두지 않는다
-  expect(screen.queryByRole('button', { name: /^그 마디만 보기/ })).toBeNull();
+  // 작업 사정 안내는 두지 않는다
   expect(screen.queryByText(/준비되지/)).toBeNull();
   const call = seen.findLast((item) => item.call === 'GET /api/v1/projects/p1/requirements')!;
   expect(Object.fromEntries(call.query)).toEqual({
@@ -717,9 +748,9 @@ test('검색·거르기·정렬·쪽을 서버 조건으로 보내고 기능 영
     only: '검증 방법 없음',
     include_discarded: 'true',
     sort: '-no',
+    area_id: 'area-x',
     include: 'lines',
   });
-  expect(call.query.has('area_id')).toBe(false);
   expect(screen.getByRole('button', { name: '검증 방법 없음 7' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /^조건 더 보기/ }));
   for (const label of ['분류', '기록 상태', '릴리스', '줄 등급', '빠진 것만'])
@@ -987,6 +1018,31 @@ test('결재 요청 — 쓰기 권한이 있으면 초안 머리에 단추가 �
   ).toBeDefined();
   expect(await screen.findByText(/^결재 요청됨 · 나민기\(나\) · /)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '결재 요청' })).toBeNull();
+});
+
+test('결재 요청 — 올린 사람은 승인 권한이 없어도 새로 열면 「결재 요청됨」을 보고 단추가 없다', async () => {
+  permitted = ['P-REQ'];
+  approvalRequests = [
+    {
+      id: 'apr-3',
+      project_id: 'p1',
+      target_id: 'r1',
+      target_kind: '요구',
+      target_no: 'REQ-0001',
+      target_title: '초대로만 가입한다',
+      target_version: 1,
+      requester_id: 'acc-me',
+      at: '2026-12-01T01:00:00Z',
+      status: '열림',
+    },
+  ];
+  renderApp('/projects/p1/requirements/r1');
+  expect(await screen.findByText(/^결재 요청됨 · 나민기\(나\) · /)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '결재 요청' })).toBeNull();
+  // 결재할 일(승인 권한자의 목록)은 읽지 않는다
+  expect(seen.some((item) => item.call === 'GET /api/v1/projects/p1/approval-requests')).toBe(
+    false,
+  );
 });
 
 test('결재 요청 — 쓰기 권한이 없거나 승인본이면 단추가 없다', async () => {
@@ -1282,7 +1338,7 @@ test('수용 기준 줄 더하기는 아키텍처 대상을 싣지 않는다', (
   ).not.toHaveProperty('req.driver');
 });
 
-test('상세를 열면 상위 · 하위 요구와 추적 링크는 읽지 않고, 쓸 권한이 없으면 결재할 일도 읽지 않는다', async () => {
+test('상세를 열면 상위 · 하위 요구와 추적 링크와 결재할 일은 읽지 않고, 그 기록의 열린 결재 요청만 읽는다', async () => {
   permitted = ['P-VIEW-CONTENT'];
   renderApp('/projects/p1/requirements/r1');
   await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
@@ -1291,7 +1347,14 @@ test('상세를 열면 상위 · 하위 요구와 추적 링크는 읽지 않고
   );
   expect(seen.some((item) => item.call.endsWith('/trace-links'))).toBe(false);
   expect(seen.some((item) => item.query.has('parent_id'))).toBe(false);
-  expect(seen.some((item) => item.call.endsWith('/approval-requests'))).toBe(false);
+  expect(seen.some((item) => item.call === 'GET /api/v1/projects/p1/approval-requests')).toBe(
+    false,
+  );
+  await waitFor(() =>
+    expect(seen.some((item) => item.call === 'GET /api/v1/records/r1/approval-requests')).toBe(
+      true,
+    ),
+  );
   // 하위 요구 만들기 단추는 상위 · 하위 요구 탭에만 있다 — 본문 탭의 「요구 만들기」와 겹치지 않는다
   expect(screen.queryByRole('button', { name: '하위 요구 만들기' })).toBeNull();
 });

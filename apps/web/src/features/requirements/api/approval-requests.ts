@@ -27,6 +27,20 @@ export function useApprovalRequests(
   });
 }
 
+/**
+ * 기록 하나의 열린 결재 요청 — 지금 버전에 걸린 것만(서버가 거른다). 승인 권한과 무관하게
+ * 그 기록을 볼 수 있으면 읽으므로, 올린 사람이 새로 고쳐도 자기 요청을 본다.
+ */
+export function useRecordApprovalRequests(recordId: string, enabled = true) {
+  return useQuery({
+    ...qOptions('Q-0019-01', 'get_records_record_id_approval_requests', {
+      path: { record_id: recordId },
+    }),
+    enabled,
+    retry: false,
+  });
+}
+
 /** 결재 요청 올리기 — 승인받을 버전은 지금 버전이어야 한다(다르면 409) */
 export async function requestApproval(
   recordId: string,

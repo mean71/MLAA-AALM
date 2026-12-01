@@ -870,8 +870,13 @@ public class RecordService implements RecordAccess {
     for (String code : qualityAreas) {
       choice(code, Set.of("데이터", "보안", "성능"));
     }
+    UUID area = null;
     if (areaId != null) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "기능 영역의 저장 연결이 정의되지 않았습니다");
+      try {
+        area = UUID.fromString(areaId);
+      } catch (IllegalArgumentException e) {
+        throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/area_id", "기능 영역 ID의 꼴이 맞지 않습니다");
+      }
     }
     if (page < 1
         || !Set.of(25, 50, 100).contains(size)
@@ -907,7 +912,8 @@ public class RecordService implements RecordAccess {
             search,
             orders,
             areas,
-            parentId);
+            parentId,
+            area);
     List<RecordRow> rows = mapper.requirements(projectId, query, size, (long) (page - 1) * size);
     List<RequirementItem> items = requirementItems(rows, "lines".equals(include), search);
     Map<String, Integer> gaps = new LinkedHashMap<>();
@@ -923,7 +929,8 @@ public class RecordService implements RecordAccess {
               search,
               orders,
               areas,
-              parentId);
+              parentId,
+              area);
       gaps.put(gap, mapper.countRequirements(projectId, condition));
     }
     return new RequirementPage(items, mapper.countRequirements(projectId, query), page, size, gaps);

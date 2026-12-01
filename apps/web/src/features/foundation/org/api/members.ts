@@ -1,4 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
+
+import { getOrgMembersOptions } from '../../../../shared/api/generated/@tanstack/react-query.gen';
 import {
+  postOrgAccountsAccountIdLink,
   postOrgAccountsAccountIdRetire,
   postOrgAccountsAccountIdUnlink,
   postOrgActivationCodesCodeIdResend,
@@ -7,6 +11,28 @@ import {
 } from '../../../../shared/api/generated/sdk.gen';
 import { writeHeaders } from '../../../../shared/api/write-headers';
 import { internationalPhone } from '../model/accounts';
+
+/** 계정에 이을 구성원 — 이어진 계정이 없는 구성원이 위에(서버 차례), 앞 100명. q는 이름 · 이메일 */
+export function useLinkableMembers(q: string, enabled: boolean) {
+  return useQuery({
+    ...getOrgMembersOptions({ query: { page: 1, size: 100, ...(q ? { q } : {}) } }),
+    enabled,
+    retry: false,
+  });
+}
+
+/**
+ * 연결이 없는 계정에 구성원 잇기(다시 연결) — 다른 길로 본인을 확인한 표시와 함께 보낸다.
+ * 활성화 링크는 구성원 이메일로 보내고 응답의 코드 원문은 버린다(발급과 같음).
+ */
+export async function linkMember(accountId: string, memberId: string, requestKey: string) {
+  await postOrgAccountsAccountIdLink({
+    headers: writeHeaders(requestKey),
+    path: { account_id: accountId },
+    body: { member_id: memberId, confirmed_out_of_band: true, send_link_mail: true },
+    throwOnError: true,
+  });
+}
 
 export interface MemberInput {
   name: string;

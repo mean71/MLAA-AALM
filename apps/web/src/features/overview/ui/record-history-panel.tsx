@@ -7,6 +7,7 @@ import type {
   GetProjectsProjectIdChangeRequestsResponse,
   GetRecordsRecordIdVersionsResponse,
 } from '../../../shared/api/generated/types.gen';
+import { actionLabel, useActionNames } from '../../../shared/api/use-action-names';
 import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
 import { t } from '../../../shared/i18n/t';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
@@ -47,6 +48,7 @@ function stem(
   versions: readonly Version[],
   changes: readonly Change[],
   audits: readonly AuditRow[],
+  actionNames: ReadonlyMap<string, string>,
 ): StemRow[] {
   return [
     ...versions.map((item) => ({
@@ -77,7 +79,7 @@ function stem(
       kind: t('history.audit'),
       mark: item.decision ?? '',
       who: item.acc_id,
-      what: item.action_id ?? t('audit.none'),
+      what: actionLabel(actionNames, item.action_id, t('audit.none')),
       where: item.origin ?? t('audit.none'),
       approved: false,
     })),
@@ -104,6 +106,7 @@ export function RecordHistoryPanel({
   const current: Kind = asked && KINDS.includes(asked) ? asked : 'all';
   const [page, setPage] = useState(1);
   const names = useProjectPeople(projectId);
+  const actionNames = useActionNames();
   const versions = useQ(
     'Q-0023-14',
     {
@@ -416,6 +419,7 @@ export function RecordHistoryPanel({
                         ...row,
                         key: String(index),
                       })),
+                      actionNames,
                     )
                   : undefined
               }

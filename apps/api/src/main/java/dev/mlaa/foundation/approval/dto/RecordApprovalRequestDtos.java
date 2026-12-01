@@ -59,4 +59,12 @@ public final class RecordApprovalRequestDtos {
    * @param size 쪽 크기
    */
   public record Page(List<Item> items, int total, int page, int size) {}
+
+  /**
+   * 기록 하나의 열린 결재 요청 — 그 기록을 볼 수 있는 사람이 읽는다(쪽 나누기 없음).
+   *
+   * @param items 줄 — 먼저 올린 것부터
+   * @param total 줄 수
+   */
+  public record RecordPage(List<Item> items, int total) {}
 }

@@ -99,6 +99,16 @@
       "actions": []
     },
     {
+      "id": "PG-ADM-00",
+      "path": "/ops",
+      "file": "pages/foundation/admin/pg-adm-00.route.tsx",
+      "layout": "app",
+      "access": ["P-OP-INVITE", "P-OP-VIEW-EVENTS", "P-OP-REPORT-HANDLE"],
+      "queries": [],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
       "id": "PG-AUTH-01",
       "path": "/login",
       "file": "pages/foundation/auth/pg-auth-01.route.tsx",

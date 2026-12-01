@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APP_NAV, PROJECT_NAV, crumbs, fillPath, visibleNav } from './nav';
+import { APP_NAV, OPS_NAV, PROJECT_NAV, crumbs, fillPath, shellNav, visibleNav } from './nav';
 
 describe('메뉴 주소와 지금 위치', () => {
   it('주소의 자리를 채운다', () => {
@@ -57,6 +57,19 @@ describe('권한에 맞춘 메뉴', () => {
   it('프로젝트 메뉴는 그 프로젝트의 권한으로 거른다 — 감사 메타 보기만 있으면 이력만', () => {
     expect(ids(visibleNav(PROJECT_NAV, ['P-VIEW-META']))).toEqual(['PG-PRJ-02']);
     expect(ids(visibleNav(PROJECT_NAV, ['P-VIEW-CONTENT']))).toEqual(['PG-REQ-01', 'PG-CHG-01']);
+  });
+
+  it('서비스 관리자 계정의 메뉴는 서비스 관리의 것뿐이다 — 조직 범위의 권한이 있어도 조직 메뉴와 섞이지 않는다', () => {
+    const tree = shellNav(true, ['P-ACCOUNT-ISSUE', 'P-VIEW-META']);
+    expect(tree).toBe(OPS_NAV);
+    expect(tree.top).toMatchObject({ id: 'PG-ADM-00', to: '/ops' });
+    expect(ids(tree)).toEqual([]);
+  });
+
+  it('그 밖의 계정의 메뉴에는 서비스 관리가 없다', () => {
+    const tree = shellNav(false, ['P-ACCOUNT-ISSUE']);
+    expect(tree.top.id).toBe('PG-HOME-01');
+    expect(ids(tree)).toEqual(['PG-ORG-01', 'PG-ORG-07']);
   });
 
   it('권한을 아직 모르면 메뉴를 그대로 둔다', () => {

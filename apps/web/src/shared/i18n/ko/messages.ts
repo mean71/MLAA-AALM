@@ -228,6 +228,12 @@ export const messages = {
   'grid.size': '쪽마다',
   'grid.sizeOption': '{size}줄',
 
+  'nav.ops': '서비스 관리',
+  'page.ops.title': '서비스 관리',
+  'ops.entry.pending.title': '서비스 관리 화면은 준비 중입니다',
+  'ops.entry.pending.message': '지금 이 계정으로 할 수 있는 일은 없습니다.',
+  'ops.entry.planned.title': '준비 중인 화면',
+
   'nav.group.org': '조직 관리',
   'nav.orgUsers': '사용자 관리',
   'account.toOrg': '조직 관리',

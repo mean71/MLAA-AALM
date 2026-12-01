@@ -338,14 +338,12 @@ class ProjectRoleIntegrationTests {
         .andExpect(jsonPath("$.actions[?(@ == 'P-PROJECT')]").isNotEmpty())
         .andExpect(jsonPath("$.actions[?(@ == 'P-REQ')]").isEmpty());
     // 소유자가 그 프로젝트의 편집자 역할을 업무 계정에 준다 — 받은 계정이 요구를 쓴다
-    flows
-        .body(
-            mvc.perform(
-                    flows.write(
-                        "/api/v1/org/role-grants",
-                        flows.grantWithApproval(grantBody(me(member), project), owner),
-                        owner))
-                .andExpect(status().isCreated()));
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants",
+                flows.grantWithApproval(grantBody(me(member), project), owner),
+                owner))
+        .andExpect(status().isCreated());
     mvc.perform(get("/api/v1/me/permissions").param("project_id", project).cookie(member))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.actions[?(@ == 'P-REQ')]").isNotEmpty());

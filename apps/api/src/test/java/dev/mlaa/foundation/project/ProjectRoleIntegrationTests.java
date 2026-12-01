@@ -306,8 +306,12 @@ class ProjectRoleIntegrationTests {
   void 프로젝트는_권한이_있는_업무_계정만_만들고_같은_이름은_받지_않는다() throws Exception {
     mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"소유자가\"}", owner))
         .andExpect(status().isForbidden());
-    // 조직 구성원 역할은 프로젝트 만들기만 할 수 있다(권한 표 — 조건부 허용)
-    createProject(member, "구성원이");
+    // 조직 구성원 기본 역할에는 프로젝트 만들기가 없다 — 프로젝트 등록 역할을 따로 받은 계정만 만든다
+    mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"구성원이\"}", member))
+        .andExpect(status().isForbidden());
+    Cookie registrar =
+        flows.workSession(owner, "registrar@example.test", Seeds.PROJECT_REGISTRAR_ROLE);
+    createProject(registrar, "등록 역할로");
     createProject(admin, "같은 이름");
     mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"같은 이름\"}", admin))
         .andExpect(status().isUnprocessableContent());
@@ -365,13 +369,23 @@ class ProjectRoleIntegrationTests {
         .isEqualTo(2);
     mvc.perform(get("/api/v1/org/roles").cookie(admin))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.total").value(8))
+        .andExpect(jsonPath("$.total").value(9))
         // 조직 관리자는 편집자의 행위(요구 쓰기 등)를 가지지 않아 편집자 역할을 줄 수 없다(가진 권한 ∩ 줄 수 있는 범위)
         .andExpect(
             jsonPath("$.items[?(@.id == '" + Seeds.PROJECT_MEMBER_ROLE + "')].grantable")
                 .value(false))
+        // 허용 행위가 없는 조직 구성원 역할도 조직 범위로 줄 수 있다
         .andExpect(
             jsonPath("$.items[?(@.id == '" + Seeds.MEMBER_ROLE + "')].grantable").value(true))
+        .andExpect(jsonPath("$.items[?(@.id == '" + Seeds.MEMBER_ROLE + "')].scope").value("조직"))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + Seeds.MEMBER_ROLE + "')].actions.length()").value(0))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + Seeds.PROJECT_REGISTRAR_ROLE + "')].grantable")
+                .value(true))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + Seeds.PROJECT_REGISTRAR_ROLE + "')].scope")
+                .value("조직"))
         .andExpect(
             jsonPath("$.items[?(@.id == '" + Seeds.OWNER_ROLE + "')].grantable").value(false))
         .andExpect(

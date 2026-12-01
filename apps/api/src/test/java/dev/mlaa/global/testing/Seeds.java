@@ -43,6 +43,10 @@ public final class Seeds {
   public static final UUID SERVICE_ADMIN_ROLE =
       UUID.fromString("00000000-0000-7000-8000-0000000000a8");
 
+  /** 프로젝트 등록(프로젝트 만들기 하나 · 조직 범위) */
+  public static final UUID PROJECT_REGISTRAR_ROLE =
+      UUID.fromString("00000000-0000-7000-8000-0000000000a9");
+
   /** 제품 기준 자료의 반복 변경 파일 */
   public static final String REFERENCE_DATA = "db/migration/R__제품_기준_자료.sql";
 

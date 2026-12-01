@@ -47,9 +47,10 @@
     </constructor>
   </resultMap>
 
+  <!-- 역할 범위 = 허용 행위의 범위가 하나면 그 범위. 허용 행위가 없는 역할(조직 구성원)은 조직 범위로 준다 -->
   <select id="roles" resultMap="role">
     select r.id, v.name, r.cur_ver, r.class,
-           (select case when count(distinct ra.scope) = 1 then min(ra.scope) end
+           (select case when count(distinct ra.scope) = 1 then min(ra.scope) when count(*) = 0 then '조직' end
               from mlaa.role_allowed_action ra
              where ra.role_id = r.id and ra.ver = r.cur_ver) as scope,
            (r.org_id is null) as product_role
@@ -61,7 +62,7 @@
 
   <select id="role" resultMap="role">
     select r.id, v.name, r.cur_ver, r.class,
-           (select case when count(distinct ra.scope) = 1 then min(ra.scope) end
+           (select case when count(distinct ra.scope) = 1 then min(ra.scope) when count(*) = 0 then '조직' end
               from mlaa.role_allowed_action ra
              where ra.role_id = r.id and ra.ver = r.cur_ver) as scope,
            (r.org_id is null) as product_role

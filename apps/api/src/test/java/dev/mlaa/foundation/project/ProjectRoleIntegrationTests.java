@@ -306,16 +306,15 @@ class ProjectRoleIntegrationTests {
   void 프로젝트는_권한이_있는_업무_계정만_만들고_같은_이름은_받지_않는다() throws Exception {
     mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"소유자가\"}", owner))
         .andExpect(status().isForbidden());
-    // 조직 구성원 기본 역할에는 프로젝트 만들기가 없다(권한 표 — 따로 부여받은 계정만)
-    mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"구성원이\"}", member))
-        .andExpect(status().isForbidden());
+    // 조직 구성원 역할은 프로젝트 만들기만 할 수 있다(권한 표 — 조건부 허용)
+    createProject(member, "구성원이");
     createProject(admin, "같은 이름");
     mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"같은 이름\"}", admin))
         .andExpect(status().isUnprocessableContent());
     mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"x\",\"type\":\"아무거나\"}", admin))
         .andExpect(status().isUnprocessableContent());
 
-    assertThat(count("select count(*) from mlaa.project")).isEqualTo(1);
+    assertThat(count("select count(*) from mlaa.project")).isEqualTo(2);
   }
 
   @Test

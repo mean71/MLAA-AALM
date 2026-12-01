@@ -244,7 +244,7 @@ class OrgAccountIntegrationTests {
     flows.verifyEmailForActivation(code);
     Cookie worker = flows.login(flows.registerPasskey(code));
 
-    // 조직 구성원 기본 역할에는 허용 행위가 없다 — 계정 목록도 보지 못한다
+    // 조직 구성원 역할은 프로젝트 만들기만 된다 — 계정 목록도 보지 못한다
     mvc.perform(get("/api/v1/org/accounts").cookie(worker)).andExpect(status().isForbidden());
     mvc.perform(
             flows.write(

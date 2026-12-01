@@ -43,7 +43,7 @@ public final class Seeds {
   public static final UUID SERVICE_ADMIN_ROLE =
       UUID.fromString("00000000-0000-7000-8000-0000000000a8");
 
-  /** 프로젝트 등록(프로젝트 만들기 하나 · 조직 범위) */
+  /** 따로 켜는 권한 프로젝트 등록(프로젝트 만들기 하나 · 조직 범위 — 저장은 제품 기본 역할 줄) */
   public static final UUID PROJECT_REGISTRAR_ROLE =
       UUID.fromString("00000000-0000-7000-8000-0000000000a9");
 

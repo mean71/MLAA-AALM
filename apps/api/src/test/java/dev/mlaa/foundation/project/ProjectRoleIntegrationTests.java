@@ -302,27 +302,58 @@ class ProjectRoleIntegrationTests {
   }
 
   @Test
-  void 프로젝트는_권한이_있는_업무_계정만_만들고_같은_이름은_받지_않는다() throws Exception {
-    mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"소유자가\"}", owner))
-        .andExpect(status().isForbidden());
-    // 조직 구성원 기본 역할에는 프로젝트 만들기가 없다 — 프로젝트 등록 역할을 따로 받은 계정만 만든다
+  void 프로젝트는_소유자와_권한을_받은_업무_계정만_만들고_같은_이름은_받지_않는다() throws Exception {
+    // 조직 구성원 바탕에는 프로젝트 만들기가 없다 — 프로젝트 등록 권한을 따로 켠 계정만 만든다
     mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"구성원이\"}", member))
         .andExpect(status().isForbidden());
     Cookie registrar =
         flows.workSession(owner, "registrar@example.test", Seeds.PROJECT_REGISTRAR_ROLE);
-    createProject(registrar, "등록 역할로");
+    createProject(registrar, "등록 권한으로");
     createProject(admin, "같은 이름");
     mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"같은 이름\"}", admin))
         .andExpect(status().isUnprocessableContent());
     mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"x\",\"type\":\"아무거나\"}", admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"같은 이름\"}", owner))
         .andExpect(status().isUnprocessableContent());
 
     assertThat(count("select count(*) from mlaa.project")).isEqualTo(2);
   }
 
   @Test
+  void 소유자는_프로젝트를_만들고_역할을_주지만_그_프로젝트의_내용은_쓰지_않는다() throws Exception {
+    String project = createProject(owner, "소유자가 만든");
+    String ownerId = me(owner);
+    // 만든 사람의 관리 역할은 업무 계정에만 — 소유자 계정에는 프로젝트 범위 할당이 생기지 않는다
+    assertThat(
+            count(
+                "select count(*) from mlaa.role_grant where subject_id = '"
+                    + ownerId
+                    + "' and scope_kind = '프로젝트'"))
+        .isZero();
+    // 조직 범위로 보고 만들기 · 설정은 하지만, 요구 쓰기 같은 내용 작업은 없다
+    mvc.perform(get("/api/v1/projects").cookie(owner)).andExpect(jsonPath("$.total").value(1));
+    mvc.perform(get("/api/v1/me/permissions").param("project_id", project).cookie(owner))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.actions[?(@ == 'P-PROJECT')]").isNotEmpty())
+        .andExpect(jsonPath("$.actions[?(@ == 'P-REQ')]").isEmpty());
+    // 소유자가 그 프로젝트의 편집자 역할을 업무 계정에 준다 — 받은 계정이 요구를 쓴다
+    flows
+        .body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/org/role-grants",
+                        flows.grantWithApproval(grantBody(me(member), project), owner),
+                        owner))
+                .andExpect(status().isCreated()));
+    mvc.perform(get("/api/v1/me/permissions").param("project_id", project).cookie(member))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.actions[?(@ == 'P-REQ')]").isNotEmpty());
+  }
+
+  @Test
   void 조직_관리자는_내용_쓰기_권한이_없어도_프로젝트_역할을_주고_프로젝트_관리자는_주지_못한다() throws Exception {
-    // 프로젝트는 프로젝트 등록 역할을 받은 계정이 만든다 — 만든 계정이 그 프로젝트의 프로젝트 관리자가 된다
+    // 프로젝트 등록 권한을 켠 업무 계정이 만들면 그 계정이 그 프로젝트의 프로젝트 관리자가 된다
     Cookie registrar = flows.workSession(owner, "pm@example.test", Seeds.PROJECT_REGISTRAR_ROLE);
     String project = createProject(registrar, "관리자가 주는 역할");
     String subject = me(member);

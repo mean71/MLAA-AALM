@@ -12,6 +12,7 @@ import dev.mlaa.foundation.approval.dto.ApprovalDtos.ChallengeCreate;
 import dev.mlaa.foundation.approval.mapper.ApprovalMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.records.api.RecordAccess;
+import dev.mlaa.global.common.CodeHasher;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
@@ -20,11 +21,13 @@ import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.common.PasskeyPort;
 import dev.mlaa.global.port.AuthorizationPort;
+import dev.mlaa.global.port.ImpactPreviewPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -46,6 +49,11 @@ public class ApprovalService {
   private static final Set<String> RECORD_KINDS = Set.of("요구", "기록(종류 무관)");
   private static final String CHANGE_REQUEST = "변경 요청";
 
+  /** 변경 요청 승인의 입력 — 영향 지문(반영이 같은 열쇠로 다시 계산해 대조한다) */
+  public static final String IMPACT_INPUT = "impact_fingerprint";
+
+  private static final String IMPACT_FIELD = "/" + IMPACT_INPUT;
+
   /** 승인 목록에서 정렬할 수 있는 열 */
   private static final Set<String> APPROVAL_SORT = Set.of("approved_at", "target_ver", "action_id");
 
@@ -59,6 +67,8 @@ public class ApprovalService {
   private final Clock clock;
   private final RecordApprovalRequestService requests;
   private final RecordAccess records;
+  private final ImpactPreviewPort previews;
+  private final CodeHasher hasher;
   private final JsonMapper json = JsonMapper.builder().build();
 
   ApprovalService(
@@ -69,7 +79,9 @@ public class ApprovalService {
       DbScope scope,
       Clock clock,
       RecordApprovalRequestService requests,
-      RecordAccess records) {
+      RecordAccess records,
+      ImpactPreviewPort previews,
+      CodeHasher hasher) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.passkeys = passkeys;
@@ -78,6 +90,8 @@ public class ApprovalService {
     this.clock = clock;
     this.requests = requests;
     this.records = records;
+    this.previews = previews;
+    this.hasher = hasher;
   }
 
   @Transactional
@@ -98,6 +112,10 @@ public class ApprovalService {
     boolean management = MANAGEMENT.contains(request.targetKind());
     byte[] digest = null;
     UUID targetId = request.targetId();
+    if (request.impactFingerprint() != null && !request.targetKind().equals(CHANGE_REQUEST)) {
+      throw MlaaException.field(
+          ErrorCode.SCHEMA_VIOLATION, IMPACT_FIELD, "영향 지문은 변경 요청의 승인에만 보냅니다");
+    }
     if (request.approvalRequestId() != null && !RECORD_KINDS.contains(request.targetKind())) {
       throw MlaaException.field(
           ErrorCode.VALUE_CHECK_FAILED, "/approval_request_id", "기록의 승인에만 결재 요청을 잇습니다");
@@ -126,6 +144,7 @@ public class ApprovalService {
     } else if (request.targetKind().equals(CHANGE_REQUEST)) {
       projectId = approvableChangeRequest(current, request.targetId()).projectId();
       version = 1;
+      digest = impactDigest(request.targetId(), request.impactFingerprint());
     } else if (RECORD_KINDS.contains(request.targetKind())) {
       ApprovalTarget target = approvable(current, request.targetId(), request.version());
       projectId = target.projectId();
@@ -314,6 +333,23 @@ public class ApprovalService {
     // 닫혔거나 낡은 요청은 버전 충돌보다 먼저 422로 답한다
     requests.requireOpen(requestId, row.targetId(), row.targetVersion(), row.projectId());
     return approvable(current, row.targetId(), row.targetVersion());
+  }
+
+  /**
+   * 변경 요청의 승인은 화면이 본 영향(승인 전 영향 미리보기의 지문)에 묶는다 — 1단계를 다시 계산해 지문이 다르면 409, 같으면 그 지문을 도전값의 입력 지문으로
+   * 남긴다(반영이 대상을 잠근 뒤 다시 계산해 대조한다).
+   */
+  private byte[] impactDigest(UUID changeRequestId, @Nullable String seen) {
+    if (seen == null) {
+      throw MlaaException.field(
+          ErrorCode.SCHEMA_VIOLATION, IMPACT_FIELD, "변경 요청의 승인에는 영향 지문이 필요합니다");
+    }
+    String fingerprint = previews.planForChangeRequest(changeRequestId).fingerprint();
+    if (!fingerprint.equals(seen)) {
+      throw MlaaException.field(
+          ErrorCode.VERSION_CONFLICT, IMPACT_FIELD, "영향 범위가 바뀌었습니다 — 다시 보고 승인해 주세요");
+    }
+    return ConfirmationService.inputsDigest(hasher, Map.of(IMPACT_INPUT, fingerprint));
   }
 
   /** 지금 승인할 수 있는 변경 요청인지 본다 */

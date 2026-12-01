@@ -90,5 +90,10 @@ CREATE TABLE mlaa.env_marker (
     CONSTRAINT pk_env_marker PRIMARY KEY (one)
 );
 COMMENT ON TABLE mlaa.env_marker IS 'DB 환경 표지 — 한 줄(환경 이름 · 계정 ID · 정한 때)';
+-- 칸 넷은 업무 자료가 아니라 배포 안전장치의 기술 칸이다 — 논리 자료 항목이 없고 기술 전용 칸 목록에 올린다(물리 방침 번호는 정해지기 전).
+COMMENT ON COLUMN mlaa.env_marker.one IS '한 줄 열쇠(늘 참) — 기술 전용: 표에 줄이 하나만 있게 하는 장치. 자료 항목 없음';
+COMMENT ON COLUMN mlaa.env_marker.env IS '환경 이름 — 기술 전용: 앱 시동 때 실행 환경 이름과 대조(설정 값 목록 S-16). 자료 항목 없음';
+COMMENT ON COLUMN mlaa.env_marker.account_id IS '클라우드 계정 ID(로컬은 local) — 기술 전용: 앱 시동 때 설정의 계정 ID와 대조(설정 값 목록 S-16). 자료 항목 없음';
+COMMENT ON COLUMN mlaa.env_marker.set_at IS '표지를 정한 때 — 기술 전용: DB를 세우거나 복원한 뒤 다시 정한 시각. 자료 항목 없음';
 GRANT SELECT ON mlaa.env_marker TO mlaa_app, mlaa_maintenance;
 -- env_marker: 전역 표 — 행 단위 격리 없음(조직 칸 없음)

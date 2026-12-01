@@ -1048,6 +1048,64 @@ export const zRequirementDerived = z.object({
     driver_has_decision: z.boolean().optional()
 }).readonly();
 
+export const zImpactPreviewItem = z.object({
+    cause_id: z.uuid(),
+    cause_version: z.int(),
+    record_id: z.uuid(),
+    kind: z.string(),
+    no: z.string(),
+    title: z.string().max(200).optional(),
+    version: z.int(),
+    via_kind: z.string(),
+    via_field: z.string().optional(),
+    via_version: z.int(),
+    from_item: z.string().optional(),
+    to_item: z.string().optional(),
+    assignee: zShownAssignee.optional(),
+    state: z.enum(['생김', '이미 열림']),
+    archived: z.boolean().optional()
+});
+
+export const zImpactPreview = z.object({
+    fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+    computed_at: z.iso.datetime(),
+    effect: z.enum([
+        '재확인 생김',
+        '재확인 없음 — 가리키는 링크 없음',
+        '재확인 없음 — 초안 대상',
+        '반영할 수 없음 — 승인본과 초안이 섞임',
+        '반영할 수 없음 — 대상이 그사이 바뀜'
+    ]).readonly(),
+    targets: z.array(z.object({
+        record_id: z.uuid(),
+        kind: z.string(),
+        no: z.string(),
+        title: z.string().max(200).optional(),
+        seen_version: z.int(),
+        version: z.int(),
+        new_version: z.int()
+    })),
+    first: z.object({
+        rows: z.int(),
+        records: z.int(),
+        already_open: z.int(),
+        same_request: z.int()
+    }),
+    later: z.object({
+        records: z.int(),
+        by_depth: z.array(z.object({
+            depth: z.int().gte(2),
+            records: z.int()
+        })),
+        max_depth: z.int(),
+        cut_off: z.boolean()
+    }),
+    items: z.array(zImpactPreviewItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
 /**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
@@ -1375,6 +1433,39 @@ export const zApprovalRequestItemWritable = z.object({
     target_version: z.int().gte(1),
     requester_id: z.uuid(),
     at: z.iso.datetime()
+});
+
+export const zImpactPreviewWritable = z.object({
+    fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+    computed_at: z.iso.datetime(),
+    targets: z.array(z.object({
+        record_id: z.uuid(),
+        kind: z.string(),
+        no: z.string(),
+        title: z.string().max(200).optional(),
+        seen_version: z.int(),
+        version: z.int(),
+        new_version: z.int()
+    })),
+    first: z.object({
+        rows: z.int(),
+        records: z.int(),
+        already_open: z.int(),
+        same_request: z.int()
+    }),
+    later: z.object({
+        records: z.int(),
+        by_depth: z.array(z.object({
+            depth: z.int().gte(2),
+            records: z.int()
+        })),
+        max_depth: z.int(),
+        cut_off: z.boolean()
+    }),
+    items: z.array(zImpactPreviewItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
 });
 
 /**
@@ -3211,7 +3302,8 @@ export const zPostApprovalChallengesBody = z.object({
     target_version: z.int().gte(1).optional(),
     project_id: z.uuid().optional(),
     request_digest: z.string().max(200).optional(),
-    approval_request_id: z.uuid().optional()
+    approval_request_id: z.uuid().optional(),
+    impact_fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional()
 });
 
 export const zPostApprovalChallengesHeaders = z.object({
@@ -5458,3 +5550,17 @@ export const zGetProjectsProjectIdApprovalRequestsResponse = z.object({
     page: z.int(),
     size: z.int()
 });
+
+export const zGetChangeRequestsChangeRequestIdImpactPreviewPath = z.object({
+    change_request_id: z.uuid()
+});
+
+export const zGetChangeRequestsChangeRequestIdImpactPreviewQuery = z.object({
+    page: z.int().gte(1).optional().default(1),
+    size: z.int().gte(1).lte(200).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetChangeRequestsChangeRequestIdImpactPreviewResponse = zImpactPreview;

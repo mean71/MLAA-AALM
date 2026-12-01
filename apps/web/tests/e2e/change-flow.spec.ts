@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { DocumentView } from '../../src/shared/api/generated/types.gen';
+import type { DocumentView, ImpactPreview } from '../../src/shared/api/generated/types.gen';
 import {
   activateMember,
   addVirtualAuthenticator,
@@ -58,6 +58,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
     let areaId = '';
     let childPath = '';
     let childId = '';
+    let impact = {} as ImpactPreview;
     const before = '초대를 확인하고 가입한다';
     const after = '유효한 초대를 확인하고 가입한다';
 
@@ -249,6 +250,11 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       expect
         .soft(item?.at, '계약의 목록 시각 at이 있어야 상세 링크를 누를 수 있다')
         .toEqual(expect.any(String));
+      const previewed = approver.waitForResponse(
+        (response) =>
+          response.request().method() === 'GET' &&
+          new URL(response.url()).pathname.endsWith('/impact-preview'),
+      );
       if (item?.at) {
         await approver.locator(`a[href="${changePath}"]`).click();
       } else {
@@ -260,24 +266,60 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
         await shot(approver, '변경-요청-목록-빈-시각');
         await approver.goto(changePath);
       }
+      // 승인 전 영향 범위 — 하위 요구가 상위 요구의 옛 버전을 가리키므로 재확인 1건이 생길 것으로 보인다
+      const previewResponse = await previewed;
+      expect(previewResponse.status()).toBe(200);
+      impact = await previewResponse.json();
+      expect(impact.first).toEqual(
+        expect.objectContaining({ rows: 1, records: 1, already_open: 0 }),
+      );
+      expect(impact.items.map((row) => row.record_id)).toEqual([childId]);
+      const panel = approver.getByRole('region', { name: '영향과 판단' });
+      await expect(panel.getByText('새로 재확인이 붙는 기록').locator('..')).toContainText('1건');
+      const impactTable = panel.getByRole('table', { name: '승인하면 생길 재확인' });
+      await expect(impactTable.getByRole('status', { name: '불러오는 중…' })).toHaveCount(0);
+      await expect(impactTable.getByRole('row')).toHaveCount(2);
+      await expect(
+        impactTable.getByRole('link', { name: impact.items[0].no, exact: true }),
+      ).toHaveAttribute('href', `${childPath}?tab=trace`);
+      await shot(approver, '승인-전-영향-범위');
       await expect(approver.getByRole('table', { name: '바뀌는 것 비교' })).toBeVisible();
       const applied = approver.waitForResponse(
         (response) =>
           response.request().method() === 'POST' &&
           new URL(response.url()).pathname.endsWith('/apply'),
       );
+      const challenged = approver.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/api/v1/approval-challenges',
+      );
       await approver.getByRole('button', { name: '승인', exact: true }).click();
-      await approver
-        .getByRole('group', { name: '승인할 것' })
-        .getByRole('button', { name: '패스키로 승인' })
-        .click();
+      const card = approver.getByRole('group', { name: '승인할 것' });
+      await expect(card).toContainText(/재확인 1건 · 그 뒤 후보 \d+건 · \d\d:\d\d 계산/);
+      await card.getByRole('button', { name: '패스키로 승인' }).click();
+      const challenge = await challenged;
+      expect(challenge.status()).toBe(201);
+      expect(challenge.request().postDataJSON()).toEqual(
+        expect.objectContaining({
+          target_kind: '변경 요청',
+          impact_fingerprint: impact.fingerprint,
+        }),
+      );
       const response = await applied;
       console.log(`변경 반영: ${response.status()} ${await response.text()}`);
       expect(response.status()).toBe(200);
-      await expect(
-        approver.getByText('승인했습니다 — 대상 기록에 새 버전으로 반영했습니다'),
-      ).toBeVisible();
+      await expect(approver.getByText('승인했습니다 — 재확인 대상 1건이 생겼습니다')).toBeVisible();
       await shot(approver, '변경-반영');
+      // 미리 본 기록 = 승인 뒤 이 요청이 낳은 재확인 대상
+      await approver.goto(changePath);
+      const born = approver.getByRole('table', { name: '이 요청이 낳은 재확인 대상' });
+      await expect(born.getByRole('status', { name: '불러오는 중…' })).toHaveCount(0);
+      await expect(born.getByRole('row')).toHaveCount(impact.items.length + 1);
+      await expect(
+        born.getByRole('link', { name: new RegExp('^' + impact.items[0].no + ' ') }),
+      ).toBeVisible();
+      await expect(approver.getByRole('region', { name: '영향과 판단' })).toHaveCount(0);
       await writer.reload();
       await expect(writer.getByRole('heading', { name: new RegExp(after) })).toBeVisible();
       await expect(writer.getByText('버전 3', { exact: true })).toBeVisible();

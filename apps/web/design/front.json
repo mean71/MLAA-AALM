@@ -80,7 +80,7 @@
       "file": "pages/change/pg-chg-02.route.tsx",
       "layout": "project",
       "access": ["P-VIEW-CONTENT"],
-      "queries": ["Q-0023-03", "Q-0023-02", "Q-0019-19", "Q-0047-02"],
+      "queries": ["Q-0023-03", "Q-0017-01", "Q-0023-02", "Q-0019-19", "Q-0047-02"],
       "ownerQueries": ["Q-0023-03"],
       "actions": ["P-BASELINE-CHANGE", "P-BASELINE-REJECT"]
     },
@@ -1515,6 +1515,11 @@
     {
       "id": "Q-0016-01",
       "entities": ["FILE", "IMR", "IMRL"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0017-01",
+      "entities": ["ASG", "CP", "CPT", "IMP", "LNKR", "REC", "RV"],
       "aggregate": false
     },
     {

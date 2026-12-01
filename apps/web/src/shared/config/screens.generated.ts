@@ -26,7 +26,7 @@ export const SCREEN_DATA = {
     actions: ['P-CHANGE-PROPOSE'],
   },
   'PG-CHG-02': {
-    queries: ['Q-0023-03', 'Q-0023-02', 'Q-0019-19', 'Q-0047-02'],
+    queries: ['Q-0023-03', 'Q-0017-01', 'Q-0023-02', 'Q-0019-19', 'Q-0047-02'],
     ownerQueries: ['Q-0023-03'],
     actions: ['P-BASELINE-CHANGE', 'P-BASELINE-REJECT'],
   },

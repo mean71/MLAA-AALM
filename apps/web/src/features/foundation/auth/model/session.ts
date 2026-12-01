@@ -13,6 +13,14 @@ attachAuthTransport(client);
 /** 지금 쓰는 계정 */
 export type Me = GetMeResponse;
 
+/**
+ * 서비스 관리자 계정인가 — 운영 조직 안의 서비스 관리자 전용 계정. 서비스 관리 입구는 이 계정 종류에만 열린다.
+ * 편의 판정이다: 서비스 관리 행위는 서버가 호출마다 판정한다.
+ */
+export function isServiceAdmin(me: Me | null): boolean {
+  return me?.kind === '서비스 관리자';
+}
+
 export interface Session {
   /**
    * - loading: 세션을 확인하는 중(새로 고친 직후)

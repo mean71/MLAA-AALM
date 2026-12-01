@@ -78,7 +78,7 @@ export function SideMenu({
       {tree.groups.map((group) => (
         <section
           key={group.label}
-          data-design-id="PG-COM-10:tr-menu"
+          data-design-id={tree.menuDesignId}
           className="mt-3 flex flex-col gap-1"
         >
           {rail ? null : (

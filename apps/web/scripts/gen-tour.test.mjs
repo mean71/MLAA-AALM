@@ -141,6 +141,18 @@ test('열린 화면의 손 칸이 없으면 멈추고, 열린 화면에 없는 �
   );
 });
 
+test('틀 부품의 입구 주소는 열린 화면으로 세지 않는다 — 손 칸 · 여는 사람 대응 없이 지나간다', () => {
+  const i = input();
+  const before = build(input());
+  i.front.routes.push({ id: 'PG-COM-10', path: '/menu', layout: 'app', access: ['P-OTHER'] });
+  const data = build(i);
+  assert.deepEqual(
+    data.screens.map((s) => s.id),
+    before.screens.map((s) => s.id),
+  );
+  assert.deepEqual(data.planned, before.planned);
+});
+
 test('모르는 접근 값이면 멈춘다', () => {
   assert.throws(() => whoOpens(['P-OTHER']), /여는 사람을 정할 수 없는/);
   const i = input();

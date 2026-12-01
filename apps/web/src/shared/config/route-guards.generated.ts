@@ -8,6 +8,7 @@ export const ROUTE_ACCESS = {
   'PG-CHG-01': ['P-VIEW-CONTENT'],
   'PG-CHG-02': ['P-VIEW-CONTENT'],
   'PG-REQ-12': ['P-VIEW-CONTENT'],
+  'PG-ADM-00': ['P-OP-INVITE', 'P-OP-VIEW-EVENTS', 'P-OP-REPORT-HANDLE'],
   'PG-AUTH-01': 'pre-auth',
   'PG-AUTH-02': 'pre-auth',
   'PG-AUTH-03': 'pre-auth',

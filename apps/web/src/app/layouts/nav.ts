@@ -3,6 +3,7 @@ import {
   type RouteAccess,
   type RouteId,
 } from '../../shared/config/route-guards.generated';
+import { OPS_ENTRY_PATH } from '../../features/foundation/admin';
 import type { MessageKey } from '../../shared/i18n/t';
 import type { IconName } from '../../shared/ui/icon/icon';
 
@@ -24,6 +25,8 @@ export interface NavGroup {
 }
 
 export interface NavTree {
+  /** 메뉴 묶음에 다는 화면 설계 항목 ID(「틀 화면 ID:항목 ID」) */
+  menuDesignId: string;
   /** 맨 위에 늘 있는 자리 */
   top: NavItem;
   groups: readonly NavGroup[];
@@ -33,6 +36,7 @@ export interface NavTree {
 
 /** 프로젝트를 열지 않은 화면의 메뉴 */
 export const APP_NAV: NavTree = {
+  menuDesignId: 'PG-COM-10:tr-menu',
   top: { id: 'PG-HOME-01', label: 'nav.dashboard', icon: 'dashboard', to: '/' },
   groups: [
     {
@@ -48,6 +52,7 @@ export const APP_NAV: NavTree = {
 
 /** 프로젝트를 연 동안의 메뉴 */
 export const PROJECT_NAV: NavTree = {
+  menuDesignId: 'PG-COM-10:tr-menu',
   top: { id: 'PG-HOME-01', label: 'nav.dashboard', icon: 'dashboard', to: '/' },
   groups: [
     {
@@ -81,6 +86,25 @@ export const PROJECT_NAV: NavTree = {
   ],
   bottom: null,
 };
+
+/**
+ * 서비스 관리의 메뉴 — 서비스 관리자 계정에만 뜨고, 조직 화면의 메뉴와 섞이지 않는다.
+ * 묶음은 열린 서비스 관리 화면만 싣는다(지금은 없다 — 맨 위의 입구 한 줄만).
+ */
+export const OPS_NAV: NavTree = {
+  menuDesignId: 'PG-ADM-00:tr-menu',
+  top: { id: 'PG-ADM-00', label: 'nav.ops', icon: 'lock', to: OPS_ENTRY_PATH },
+  groups: [],
+  bottom: null,
+};
+
+/**
+ * 계정에 맞는 메뉴(프로젝트를 열지 않은 화면) — 서비스 관리자 계정은 서비스 관리 메뉴,
+ * 그 밖의 계정은 조직 범위의 내 권한으로 거른 메뉴.
+ */
+export function shellNav(serviceAdmin: boolean, actions: readonly string[] | null): NavTree {
+  return serviceAdmin ? OPS_NAV : visibleNav(APP_NAV, actions);
+}
 
 /**
  * 내 권한으로 들어갈 수 없는 화면을 메뉴에서 뺀다 — 화면의 접근 조건(행위 목록 가운데 하나)을 쓴다.
@@ -119,6 +143,7 @@ export function fillPath(
 /** 빵부스러기의 단 이름 — 라우트 ID → 화면 이름 */
 const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-HOME-01': 'page.projects.title',
+  'PG-ADM-00': 'page.ops.title',
   'PG-ORG-07': 'page.orgAudit.title',
   'PG-PRJ-02': 'page.projectAudit.title',
   'PG-ORG-01': 'page.orgUsers.title',

@@ -129,7 +129,9 @@ export function build({ front, plan, tour, specs }) {
       problems.push(`라우트 없는 화면의 주소를 맡은 라우트가 없음: ${w.id} ${w.path}`);
   }
   const implemented = new Set([...routes.map((r) => r.id), ...withoutRoute.map((w) => w.id)]);
-  const open = routes.filter((r) => r.layout !== 'public');
+  // 틀 부품(왼쪽 메뉴 같은 것)의 입구 주소는 화면이 아니다 — 열린 화면 목록 · 손 칸 · 셈에 넣지 않는다
+  const frameIds = new Set(plan.screens.filter((s) => FRAME_KINDS.has(s.kind)).map((s) => s.id));
+  const open = routes.filter((r) => r.layout !== 'public' && !frameIds.has(r.id));
   const openIds = new Set(open.map((r) => r.id));
   const featureKeys = new Set(tour.features.map((f) => f.key));
 

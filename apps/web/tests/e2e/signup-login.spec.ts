@@ -120,6 +120,16 @@ test('가입해 패스키를 등록하고 로그인한 뒤 로그아웃한다', 
   await expect(page.getByText(/시험 조직 \d+ · 소유자 계정/)).toBeVisible();
   await shot(page, '진짜-06-로그인-뒤-내-계정-메뉴');
 
+  // 서비스 관리 입구는 조직의 계정에 열리지 않는다 — 없는 주소와 같은 화면, 메뉴에도 없다
+  await page.goto('/ops');
+  await expect(page.getByRole('heading', { name: '찾는 화면이 없습니다' })).toBeVisible();
+  await expect(page.getByText('서비스 관리 화면은 준비 중입니다')).toHaveCount(0);
+  await expect(
+    page.getByRole('navigation', { name: '왼쪽 메뉴' }).getByRole('link', { name: '서비스 관리' }),
+  ).toHaveCount(0);
+  await shot(page, '진짜-06b-조직-계정의-서비스-관리-주소');
+  await page.goto('/');
+
   // 새로 고쳐도 로그인이 남는다(세션 쿠키)
   await page.reload();
   await expect(page.getByRole('button', { name: '내 계정 메뉴' })).toBeVisible();

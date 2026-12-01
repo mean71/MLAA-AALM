@@ -222,8 +222,8 @@ class OrgAccountManagementIntegrationTests {
     Worker worker = worker(owner, "박해제", "unlink@example.test", Seeds.MEMBER_ROLE, true);
     mvc.perform(get("/api/v1/me").cookie(worker.session())).andExpect(status().isOk());
     JsonNode before = detail(owner, worker.account());
-    assertThat(before.path("effective_actions").get(0).path("action_id").asString())
-        .isEqualTo("P-PROJECT");
+    // 조직 구성원 기본 역할에는 허용 행위가 없다(프로젝트 만들기는 따로 부여받은 계정만)
+    assertThat(before.path("effective_actions").size()).isZero();
     long authVersion = count("select auth_ver from mlaa.organization");
 
     // 보기만 하는 계정은 해제하지 못한다

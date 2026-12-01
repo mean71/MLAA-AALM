@@ -61,6 +61,13 @@ class FreshDatabaseSignupIntegrationTests {
   @Order(1)
   void 새_DB의_기본값에서는_가입_문이_닫혀_인증번호도_가지_않는다() throws Exception {
     assertThat(count("select count(*) from mlaa.env_marker where env = 'local'")).isEqualTo(1);
+    // 로컬 프로필은 하루 가입 상한의 제품 기본값(20)을 로컬에서만 200으로 둔다(사건 한 줄과 함께)
+    assertThat(
+            count(
+                "select count(*) from mlaa.service_control_current c join mlaa.outside_event e"
+                    + " on e.id = c.changed_event_id where c.ctrl = '하루 가입 상한'"
+                    + " and c.ctrl_value = '200' and e.reason = '로컬 기본값'"))
+        .isEqualTo(1);
     mvc.perform(get("/api/v1/public/signup-gate"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.gate").value("닫힘"));

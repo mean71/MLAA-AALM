@@ -310,7 +310,6 @@ export function RequirementsPage({
   const gap = (['검증 방법 없음', '시험 케이스 없음', '받은 설계 없음'] as const).find(
     (value) => value === only,
   );
-  const areaFilter = search.get('area') ?? '';
   const field = APPLICABLE_FIELDS.find((value) => value === search.get('field'));
   const parentFilter = search.get('parent') ?? '';
   const [inline, setInline] = useState<{
@@ -319,7 +318,6 @@ export function RequirementsPage({
   } | null>(null);
   const [more, setMore] = useState(false);
   const [tocOpen, setTocOpen] = useState(true);
-  const [collapsed, setCollapsed] = useState<string[]>([]);
   const [optionalColumns, setOptionalColumns] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [selectedArea, setSelectedArea] = useState('');
@@ -509,7 +507,7 @@ export function RequirementsPage({
       header: '우선순위',
       className: 'whitespace-nowrap',
       cell: (row) => (
-        <span title="R1 수용 기준 줄 가운데 가장 높은 등급 — 줄의 등급을 고치면 바뀝니다">
+        <span title="릴리스 R1에 든 수용 기준 줄 가운데 가장 높은 등급 — 줄의 등급을 고치면 바뀝니다">
           {row.derived?.['req.moscow'] ?? ''}
         </span>
       ),
@@ -587,27 +585,11 @@ export function RequirementsPage({
       />
     );
   }
-  const areaNode = (area: AreaItem, ancestors: string[] = []): React.ReactNode => {
-    if (ancestors.includes(area.id)) return null;
-    const children = areas.data?.filter((a) => readAreaValues(a)['rg.parent'] === area.id) ?? [];
-    const closed = collapsed.includes(area.id);
+  // 기능 영역은 평면이다 — 「공통」을 맨 위에 두고 나머지는 받은 차례대로
+  const areaNode = (area: AreaItem): React.ReactNode => {
     return (
       <li key={area.id}>
         <div className="flex flex-wrap items-center gap-1 py-1">
-          {children.length ? (
-            <button
-              type="button"
-              aria-label={`${area.title} 접고 펴기`}
-              aria-expanded={!closed}
-              onClick={() =>
-                setCollapsed((old) =>
-                  closed ? old.filter((id) => id !== area.id) : [...old, area.id],
-                )
-              }
-            >
-              {closed ? '▸' : '▾'}
-            </button>
-          ) : null}
           <button
             type="button"
             className="min-w-0 rounded-sm text-left text-md text-text-link"
@@ -629,34 +611,18 @@ export function RequirementsPage({
           {area.display_status && area.display_status !== '후보' ? (
             <span className="text-md text-text-muted">{area.display_status}</span>
           ) : null}
-          <Button
-            disabled
-            aria-describedby="requirements-filter-unavailable"
-            aria-label={`그 마디만 보기 — ${area.title}`}
-            aria-pressed={false}
-            onClick={() => {
-              setSelectedArea(area.id);
-              update('area', areaFilter === area.id ? '' : area.id);
-            }}
-          >
-            그 마디만 보기
-          </Button>
-          <Button
-            disabled={blocked}
-            aria-label={`기능 영역 편집 — ${area.title}`}
-            onClick={() => {
-              setEditingArea(area);
-              update('panel', AREA_PANEL, false);
-            }}
-          >
-            편집
-          </Button>
+          {blocked ? null : (
+            <Button
+              aria-label={`기능 영역 편집 — ${area.title}`}
+              onClick={() => {
+                setEditingArea(area);
+                update('panel', AREA_PANEL, false);
+              }}
+            >
+              편집
+            </Button>
+          )}
         </div>
-        {!closed && children.length ? (
-          <ul className="ml-3 border-l border-surface-divider pl-2">
-            {children.map((child) => areaNode(child, [...ancestors, area.id]))}
-          </ul>
-        ) : null}
       </li>
     );
   };
@@ -710,14 +676,6 @@ export function RequirementsPage({
           </>
         }
       />
-      <p
-        id="requirements-filter-unavailable"
-        role="status"
-        className="mb-2 text-md text-text-muted"
-      >
-        기능 영역으로 거르기는 아직 사용할 수 없습니다 — 기능 영역과 요구를 잇는 조회가 준비되지
-        않았습니다.
-      </p>
       <form
         role="search"
         aria-label="요구 찾기"
@@ -888,16 +846,17 @@ export function RequirementsPage({
             >
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <h2 className="font-semibold text-text-strong">분류 목차</h2>
-                <Button
-                  disabled={blocked}
-                  onClick={() => {
-                    setEditingArea(null);
-                    setAreaSaved(false);
-                    update('panel', AREA_PANEL, false);
-                  }}
-                >
-                  {t('area.add')}
-                </Button>
+                {blocked ? null : (
+                  <Button
+                    onClick={() => {
+                      setEditingArea(null);
+                      setAreaSaved(false);
+                      update('panel', AREA_PANEL, false);
+                    }}
+                  >
+                    {t('area.add')}
+                  </Button>
+                )}
               </div>
               {areas.isError ? (
                 <ErrorState
@@ -911,13 +870,10 @@ export function RequirementsPage({
                     <summary className="text-md font-semibold text-text-strong">기능</summary>
                     {areas.data.length ? (
                       <ul>
-                        {areas.data
-                          .filter(
-                            (area) =>
-                              !readAreaValues(area)['rg.parent'] ||
-                              !areas.data.some((a) => a.id === readAreaValues(area)['rg.parent']),
-                          )
-                          .map((area) => areaNode(area))}
+                        {[
+                          ...areas.data.filter((area) => area.is_common),
+                          ...areas.data.filter((area) => !area.is_common),
+                        ].map((area) => areaNode(area))}
                       </ul>
                     ) : (
                       <p className="text-md text-text-muted">{t('area.empty')}</p>

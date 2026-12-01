@@ -312,7 +312,7 @@ beforeEach(() => {
   ];
   seen = [];
   fail = {};
-  permitted = [];
+  permitted = ['P-VIEW-CONTENT', 'P-REQ', 'P-BASELINE-CHANGE'];
   approvalRequests = [];
   store = [
     {
@@ -432,6 +432,10 @@ test('쓰기 권한이 없으면 요구 만들기가 막혀 있고 까닭이 보
   expect(screen.getByText(/요구를 쓸 권한이 없습니다/)).toBeInTheDocument();
   button.click();
   expect(screen.queryByRole('complementary', { name: '요구 만들기' })).toBeNull();
+  // 기능 영역 더하기 · 편집과 줄의 편집 단추는 아예 없다 — 누른 뒤 거부되는 단추를 남기지 않는다
+  expect(screen.queryByRole('button', { name: '기능 영역 추가' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^기능 영역 편집/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^이름 편집/ })).toBeNull();
 });
 
 test('요구 만들기 — 목록 옆 패널에서 이름 · 분류 · 기능 영역을 적어 저장하면 번호가 붙은 상세가 열린다', async () => {
@@ -588,15 +592,32 @@ test('승인 — 내가 본 버전으로 도전값을 받고 패스키로 다시
   expect(await screen.findByText('승인본')).toBeInTheDocument();
 });
 
-test('승인 권한이 없으면 까닭과 다음 행동을 알리고 요구는 그대로다', async () => {
+test('승인이 서버에서 거부되면 까닭과 다음 행동을 알리고 요구는 그대로다', async () => {
   fail['POST /api/v1/approval-challenges'] = { status: 403, code: 'action_not_permitted' };
   stubPasskey(() => Promise.resolve(assertion));
   renderApp('/projects/p1/requirements/r1');
   (await screen.findByRole('button', { name: '승인' })).click();
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('승인 권한이 없습니다');
+  expect(await screen.findByRole('alert')).toHaveTextContent('승인이 거부됐습니다');
   expect(screen.getByRole('button', { name: '편집' })).toBeInTheDocument();
   expect(seen.map((item) => item.call)).not.toContain('POST /api/v1/approvals');
+});
+
+test('승인 권한이 없으면 [승인] 대신 까닭이 보이고, 쓰기 권한이 없으면 편집 · 줄 더하기가 없다', async () => {
+  permitted = ['P-VIEW-CONTENT'];
+  renderApp('/projects/p1/requirements/r1');
+  expect(await screen.findByText(/승인 권한이 없습니다 — 승인자 역할은/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '승인' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '편집' })).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: /수용 기준/ }));
+  expect(screen.queryByRole('button', { name: '수용 기준 더하기' })).toBeNull();
+});
+
+test('승인 권한만 있으면 [승인]만 보이고 편집은 없다', async () => {
+  permitted = ['P-VIEW-CONTENT', 'P-BASELINE-CHANGE'];
+  renderApp('/projects/p1/requirements/r1');
+  expect(await screen.findByRole('button', { name: '승인' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '편집' })).toBeNull();
 });
 
 test('패스키 확인을 끝내지 못하면 승인되지 않는다', async () => {
@@ -653,9 +674,10 @@ test('빈 프로젝트에 기능 영역을 이름만으로 만들고 새 요구�
   expect(within(editor).getByLabelText('기능 영역')).toHaveValue('area-new');
 });
 
-test('기능 영역을 만들 권한이 없으면 추가 단추가 꺼진다', async () => {
+test('기능 영역을 만들 권한이 없으면 추가 단추가 없다', async () => {
   renderApp('/projects/p1/requirements', false);
-  expect(await screen.findByRole('button', { name: '기능 영역 추가' })).toBeDisabled();
+  await screen.findByRole('region', { name: '기능 영역 목차' });
+  expect(screen.queryByRole('button', { name: '기능 영역 추가' })).toBeNull();
 });
 
 test('기능 영역 저장 거부는 서버 오류를 보이고 입력을 남긴다', async () => {
@@ -670,13 +692,15 @@ test('기능 영역 저장 거부는 서버 오류를 보이고 입력을 남긴
   expect(seen.filter((item) => item.call.startsWith('POST'))).toHaveLength(1);
 });
 
-test('검색·거르기·정렬·쪽을 서버 조건으로 보내고 기능 영역만 막는다', async () => {
+test('검색·거르기·정렬·쪽을 서버 조건으로 보내고 기능 영역 조건은 보내지 않는다', async () => {
   renderApp(
     '/projects/p1/requirements?q=초대&class=기능&page=3&size=25&state=초안&release=R1&moscow=필수&only=검증 방법 없음&include_discarded=true&sort=-no&area=area-x',
   );
   await screen.findByRole('button', { name: '초대로만 가입한다' });
   expect(screen.getByLabelText('검색어')).toBeEnabled();
-  expect(screen.getByText(/기능 영역으로 거르기는 아직 사용할 수 없습니다/)).toBeInTheDocument();
+  // 기능 영역 거르기는 서버가 아직 받지 않는다 — 단추도 작업 사정 안내도 두지 않는다
+  expect(screen.queryByRole('button', { name: /^그 마디만 보기/ })).toBeNull();
+  expect(screen.queryByText(/준비되지/)).toBeNull();
   const call = seen.findLast((item) => item.call === 'GET /api/v1/projects/p1/requirements')!;
   expect(Object.fromEntries(call.query)).toEqual({
     page: '3',
@@ -962,6 +986,7 @@ test('결재 요청 — 쓰기 권한이 있으면 초안 머리에 단추가 �
 });
 
 test('결재 요청 — 쓰기 권한이 없거나 승인본이면 단추가 없다', async () => {
+  permitted = ['P-VIEW-CONTENT'];
   renderApp('/projects/p1/requirements/r1');
   await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
   await waitFor(() =>
@@ -1024,7 +1049,7 @@ test('요구 표 — 우선순위(계산) · 담당(물려받음 표시) 열, �
   )!;
   expect(within(first).getByText('필수')).toHaveAttribute(
     'title',
-    expect.stringContaining('R1 수용 기준 줄'),
+    expect.stringContaining('릴리스 R1에 든 수용 기준 줄'),
   );
   expect(await within(first).findByText('김결재 · 물려받음')).toBeInTheDocument();
   const second = within(table)
@@ -1202,6 +1227,7 @@ test('수용 기준 줄 더하기는 아키텍처 대상을 싣지 않는다', (
 });
 
 test('상세를 열면 상위 · 하위 요구와 추적 링크는 읽지 않고, 쓸 권한이 없으면 결재할 일도 읽지 않는다', async () => {
+  permitted = ['P-VIEW-CONTENT'];
   renderApp('/projects/p1/requirements/r1');
   await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
   await waitFor(() =>

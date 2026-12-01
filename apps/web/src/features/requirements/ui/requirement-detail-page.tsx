@@ -35,6 +35,12 @@ import { RequirementFamily } from './requirement-family';
 import { ApprovalRequestAction, requestedWhen } from './approval-request-action';
 import { useApprovalRequests } from '../api/approval-requests';
 import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
+import {
+  APPROVE_ACTION,
+  canDoIn,
+  canWriteKind,
+  useProjectPermissions,
+} from '../../../shared/api/use-project-permissions';
 
 import { Tabs } from '../../../shared/ui/base/tabs';
 
@@ -127,6 +133,10 @@ export function RequirementDetailPage({
   // 올린 사람 이름은 결재 요청에서 열었을 때만 읽는다
   const people = useProjectPeople(fromRequestId ? projectId : undefined);
   const [newChild, setNewChild] = useState(false);
+  // 단추는 내 유효 권한으로 가린다 — 누른 뒤 거부되는 단추를 남기지 않는다(대상마다 달라지는 조건은 서버가 판정)
+  const permissions = useProjectPermissions(projectId);
+  const canWrite = canWriteKind(permissions.data, '요구');
+  const canApprove = canDoIn(permissions.data, APPROVE_ACTION);
 
   if (record.isError && !record.data) {
     if (record.error instanceof HttpError && problemShape(record.error) === 'not-found') {
@@ -278,15 +288,17 @@ export function RequirementDetailPage({
           ) : approved ? (
             <>
               <span className="text-md text-text-muted">{t('req.detail.approvedNote')}</span>
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setNewChild(false);
-                  setEditing(true);
-                }}
-              >
-                {t('req.propose')}
-              </Button>
+              {canWrite ? (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setNewChild(false);
+                    setEditing(true);
+                  }}
+                >
+                  {t('req.propose')}
+                </Button>
+              ) : null}
             </>
           ) : (
             <>
@@ -297,22 +309,30 @@ export function RequirementDetailPage({
                 version={version}
                 approved={approved}
               />
-              <Button
-                onClick={() => {
-                  setNewChild(false);
-                  setEditing(true);
-                }}
-              >
-                {t('req.detail.edit')}
-              </Button>
-              <Button
-                variant="primary"
-                busy={approving}
-                busyLabel={t('req.approve.busy')}
-                onClick={() => void onApprove()}
-              >
-                {t('req.approve')}
-              </Button>
+              {canWrite ? (
+                <Button
+                  onClick={() => {
+                    setNewChild(false);
+                    setEditing(true);
+                  }}
+                >
+                  {t('req.detail.edit')}
+                </Button>
+              ) : null}
+              {canApprove ? (
+                <Button
+                  variant="primary"
+                  busy={approving}
+                  busyLabel={t('req.approve.busy')}
+                  onClick={() => void onApprove()}
+                >
+                  {t('req.approve')}
+                </Button>
+              ) : permissions.data ? (
+                <span className="text-md text-text-muted" data-field-id="approve-why">
+                  {t('req.approve.noRole')}
+                </span>
+              ) : null}
             </>
           )
         }
@@ -478,7 +498,7 @@ export function RequirementDetailPage({
                                 },
                               ]
                             : []),
-                          ...(!approved && !viewing
+                          ...(!approved && !viewing && canWrite
                             ? [
                                 {
                                   key: 'edit',
@@ -509,7 +529,7 @@ export function RequirementDetailPage({
                       />
                     </div>
                   ))}
-                  {approved || viewing ? null : (
+                  {approved || viewing || !canWrite ? null : (
                     <form
                       noValidate
                       onSubmit={(event) => void onAddLine(event)}
@@ -585,7 +605,7 @@ export function RequirementDetailPage({
                 />
               ) : null}
             </div>
-            {newChild && !editing && !viewing ? (
+            {newChild && !editing && !viewing && canWrite ? (
               <RequirementEditor
                 projectId={projectId}
                 editing={null}
@@ -601,7 +621,7 @@ export function RequirementDetailPage({
                 }}
               />
             ) : null}
-            {editing && !viewing ? (
+            {editing && !viewing && canWrite ? (
               <RequirementEditor
                 projectId={projectId}
                 propose={approved}

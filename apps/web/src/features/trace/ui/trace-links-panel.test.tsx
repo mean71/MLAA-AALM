@@ -16,6 +16,7 @@ let calls: Array<{ method: string; path: string; query: URLSearchParams; body: u
 let failure = 0;
 let empty = false;
 let approved = false;
+let actions: string[] = ['P-VIEW-CONTENT', 'P-REQ'];
 const RECORDS: Record<string, Partial<RecordView>> = {
   r1: { id: 'r1', no: 'REQ-0001', title: '이 요구', kind: '요구', version: 2 },
   r2: { id: 'r2', no: 'REQ-0002', title: '바뀐 요구', kind: '요구', version: 4 },
@@ -86,6 +87,14 @@ const adapter: AxiosAdapter = (config) => {
       page: 1,
       size: 25,
     };
+  else if (path === '/api/v1/me/permissions')
+    data = {
+      scope_kind: '프로젝트',
+      project_id: 'p1',
+      authz_version: 1,
+      actions,
+      record_kind_actions: { 요구: 'P-REQ', 테이블: 'P-DATA-DESIGN-WRITE' },
+    };
   else if (path === '/api/v1/trace-links') {
     status = 201;
     data = { id: 'l9', version: 1 };
@@ -107,6 +116,7 @@ beforeEach(() => {
   failure = 0;
   empty = false;
   approved = false;
+  actions = ['P-VIEW-CONTENT', 'P-REQ'];
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -195,4 +205,17 @@ test.each([403, 404])('연결 조회가 %i이면 없음 화면을 보인다', as
   failure = code;
   renderPanel();
   expect(await screen.findByRole('heading', { name: '찾는 화면이 없습니다' })).toBeInTheDocument();
+});
+
+test('요구를 쓸 권한이 없으면 잇기 · 끊기가 없다 — 읽기만', async () => {
+  actions = ['P-VIEW-CONTENT'];
+  renderPanel();
+  expect(await screen.findByRole('link', { name: 'REQ-0002 바뀐 요구' })).toBeVisible();
+  const incoming = screen.getByRole('table', { name: '이 요구를 가리키는 기록 표' });
+  expect(await within(incoming).findByRole('link', { name: 'REQ-0004 아래 요구' })).toBeVisible();
+  await waitFor(() =>
+    expect(calls.some((call) => call.path === '/api/v1/me/permissions')).toBe(true),
+  );
+  expect(screen.queryByRole('form', { name: '잇기' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^끊기/ })).toBeNull();
 });

@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 
 import type { TraceLinkItem } from '../../../shared/api/generated/types.gen';
 import { useRecord } from '../../../shared/api/use-record';
+import { canWriteKind, useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
@@ -104,10 +105,15 @@ function EndLink({
   );
 }
 
-/** 들어오는 링크의 끊기는 출발 기록의 지금 버전으로 판정받는다 */
-function EndIncoming(props: Omit<Parameters<typeof EndLink>[0], 'fromVersion'>) {
+/** 들어오는 링크의 끊기는 출발 기록의 지금 버전과 그 종류의 쓰기 권한으로 판정받는다 */
+function EndIncoming({
+  projectId,
+  ...props
+}: Omit<Parameters<typeof EndLink>[0], 'fromVersion'> & { projectId: string }) {
   const from = useRecord({ path: { record_id: props.link.from_id } });
-  return <EndLink {...props} fromVersion={from.data?.version} />;
+  const permissions = useProjectPermissions(projectId);
+  if (!from.data || !canWriteKind(permissions.data, from.data.kind)) return null;
+  return <EndLink {...props} fromVersion={from.data.version} />;
 }
 
 const LINK_KINDS: readonly TraceKind[] = ['관련', '상위'];
@@ -240,6 +246,7 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
   const out = useLinks(recordId, 'out', outPage);
   const incoming = useLinks(recordId, 'in', inPage);
   const refresh = useTraceRefresh();
+  const permissions = useProjectPermissions(projectId);
   const failed = [out, incoming].find((query) => query.isError && !query.data);
   if (failed) {
     if (
@@ -265,6 +272,8 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
     .sort((a, b) => Number(b.kind === '상위') - Number(a.kind === '상위'));
   const inRows = incoming.data?.items?.filter((row) => !row.ended_at && row.from_id !== recordId);
   const version = me.data?.version;
+  // 잇기 · 끊기는 출발 기록(이 요구)을 쓸 수 있을 때만 — 서버도 출발 기록의 쓰기 행위로 판정한다
+  const canWrite = canWriteKind(permissions.data, me.data?.kind ?? '요구');
   return (
     <div className="flex flex-col gap-6">
       {note ? (
@@ -275,7 +284,7 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
           {note.text}
         </p>
       ) : null}
-      {me.data ? (
+      {me.data && canWrite ? (
         <LinkForm
           projectId={projectId}
           recordId={recordId}
@@ -318,19 +327,23 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
                 </span>
               ),
             },
-            {
-              key: 'end',
-              header: t('trace.actions'),
-              cell: (row) => (
-                <EndLink
-                  link={row}
-                  fromVersion={version}
-                  label={row.kind}
-                  onEnded={() => done(t('trace.ended'))}
-                  onFailed={fail}
-                />
-              ),
-            },
+            ...(canWrite
+              ? [
+                  {
+                    key: 'end',
+                    header: t('trace.actions'),
+                    cell: (row: TraceLinkItem) => (
+                      <EndLink
+                        link={row}
+                        fromVersion={version}
+                        label={row.kind}
+                        onEnded={() => done(t('trace.ended'))}
+                        onFailed={fail}
+                      />
+                    ),
+                  },
+                ]
+              : []),
           ]}
           rows={outRows}
           rowKey={(row) => row.id}
@@ -369,6 +382,7 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
               header: t('trace.actions'),
               cell: (row) => (
                 <EndIncoming
+                  projectId={projectId}
                   link={row}
                   label={row.kind}
                   onEnded={() => done(t('trace.ended'))}

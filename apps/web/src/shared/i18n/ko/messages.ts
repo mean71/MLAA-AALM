@@ -781,7 +781,8 @@ export const messages = {
   'trace.empty': '이어진 기록이 없습니다',
   'req.table': '요구 표',
   'req.new': '요구 만들기',
-  'req.new.blocked': '요구를 쓸 권한이 없습니다 — 조직 관리자에게 이 프로젝트의 역할을 요청하세요',
+  'req.new.blocked':
+    '요구를 쓸 권한이 없습니다 — 소유자 계정이나 역할을 줄 수 있는 관리자에게 이 프로젝트의 편집자 역할을 요청하세요',
   'req.empty': '아직 요구가 없습니다 — 요구 만들기로 시작합니다',
   'req.col.no': '번호',
   'req.col.name': '이름',
@@ -836,7 +837,10 @@ export const messages = {
   'req.approve': '승인',
   'req.approve.busy': '확인 중',
   'req.approve.failed': '승인하지 못했습니다. 다시 해 보세요',
-  'req.approve.forbidden': '승인 권한이 없습니다 — 조직 관리자에게 승인자 역할을 요청하세요',
+  'req.approve.forbidden':
+    '승인이 거부됐습니다 — 그 사이 승인 권한이 바뀌었거나 이 요구를 승인할 수 없는 조건입니다. 새로 불러온 뒤 다시 확인해 주세요',
+  'req.approve.noRole':
+    '승인 권한이 없습니다 — 승인자 역할은 소유자 계정이나 승인자 역할을 줄 수 있는 관리자가 줍니다. 혼자 쓰는 조직이면 소유자 계정으로 승인할 수 있습니다',
   'req.approve.stale': '그 사이 요구가 바뀌었습니다 — 새로 불러온 뒤 다시 승인해 주세요',
   'req.approve.done': '승인했습니다 — 버전 {version}이 승인본입니다',
   'req.approve.fromRequest':

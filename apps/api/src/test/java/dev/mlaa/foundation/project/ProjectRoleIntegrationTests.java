@@ -80,7 +80,6 @@ class ProjectRoleIntegrationTests {
   @Test
   void 동시에_온_두_요청은_같은_승인을_한_번만_소비한다() throws Exception {
     String project = createProject(admin, "동시 승인");
-    // 편집자 역할은 소유자가 준다 — 조직 관리자는 편집자의 행위(요구 쓰기 등)를 가지지 않아 줄 수 없다(위임 상한)
     String approved = flows.grantWithApproval(grantBody(me(member), project), owner);
     String approvalId =
         tools.jackson.databind.json.JsonMapper.builder()
@@ -149,9 +148,9 @@ class ProjectRoleIntegrationTests {
                 approved.replace(project, createProject(admin, "다른 범위")),
                 owner))
         .andExpect(status().isUnprocessableContent());
-    // 다른 계정(조직 관리자 — 편집자 역할을 줄 수 없음)은 같은 승인을 쓰지 못한다
+    // 다른 계정(조직 관리자 — 편집자 역할을 줄 수는 있음)도 소유자의 승인을 쓰지 못한다
     mvc.perform(flows.write("/api/v1/org/role-grants", approved, admin))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isUnprocessableContent());
     String id =
         flows
             .body(
@@ -322,6 +321,79 @@ class ProjectRoleIntegrationTests {
   }
 
   @Test
+  void 조직_관리자는_내용_쓰기_권한이_없어도_프로젝트_역할을_주고_프로젝트_관리자는_주지_못한다()
+      throws Exception {
+    // 프로젝트는 프로젝트 등록 역할을 받은 계정이 만든다 — 만든 계정이 그 프로젝트의 프로젝트 관리자가 된다
+    Cookie registrar =
+        flows.workSession(owner, "pm@example.test", Seeds.PROJECT_REGISTRAR_ROLE);
+    String project = createProject(registrar, "관리자가 주는 역할");
+    String subject = me(member);
+    String grant =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/org/role-grants",
+                            flows.grantWithApproval(grantBody(subject, project), admin),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    // 받은 계정은 그 프로젝트에서 요구를 쓴다 — 준 조직 관리자 자신은 요구 쓰기가 없다
+    mvc.perform(get("/api/v1/me/permissions").param("project_id", project).cookie(member))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.actions[?(@ == 'P-REQ')]").isNotEmpty());
+    mvc.perform(get("/api/v1/me/permissions").param("project_id", project).cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.actions[?(@ == 'P-REQ')]").isEmpty());
+    // 할당 줄은 조직 관리자 기본 역할 할당을 근거로 남고, 허용이 감사에 남는다
+    String adminId = me(admin);
+    assertThat(
+            count(
+                "select count(*) from mlaa.role_grant g join mlaa.role_grant b on b.id = g.basis_grant_id"
+                    + " where g.id = '"
+                    + grant
+                    + "' and g.by_id = '"
+                    + adminId
+                    + "' and b.role_id = '"
+                    + Seeds.ORG_ADMIN_ROLE
+                    + "'"))
+        .isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-GRANT' and decision = '허용'"
+                    + " and acc_id = '"
+                    + adminId
+                    + "' and target_id = '"
+                    + grant
+                    + "'"))
+        .isEqualTo(1);
+    // 조회자 · 프로젝트 관리자 역할도 줄 수 있는 범위 안이다(위임 판정은 지나고 승인이 없어 422)
+    for (java.util.UUID role : java.util.List.of(Seeds.VIEWER_ROLE, Seeds.PROJECT_ADMIN_ROLE)) {
+      mvc.perform(
+              flows.write(
+                  "/api/v1/org/role-grants",
+                  grantBody(subject, project)
+                      .replace(Seeds.PROJECT_MEMBER_ROLE.toString(), role.toString()),
+                  admin))
+          .andExpect(status().isUnprocessableContent())
+          .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"));
+    }
+
+    // 프로젝트 관리자(프로젝트를 만든 계정)는 역할을 주는 행위가 없다
+    Cookie other = flows.workSession(owner, "other@example.test", Seeds.MEMBER_ROLE);
+    long denials =
+        count("select count(*) from mlaa.audit_log where action_id = 'P-GRANT' and decision = '거부'");
+    mvc.perform(flows.write("/api/v1/org/role-grants", grantBody(me(other), project), registrar))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"));
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-GRANT' and decision = '거부'"))
+        .isGreaterThan(denials);
+  }
+
+  @Test
   void 역할은_권한이_있는_사람이_위임_상한_안에서만_준다() throws Exception {
     String project = createProject(admin, "권한 프로젝트");
 
@@ -338,16 +410,16 @@ class ProjectRoleIntegrationTests {
                     .formatted(me(member), Seeds.OWNER_ROLE),
                 owner))
         .andExpect(status().isUnprocessableContent());
-    // 조직 관리자는 자기 위임 상한 밖의 행위(구성원 등록 등)가 든 역할을 주지 못한다
+    // 서비스 역할은 누구도 주지 못한다
     mvc.perform(
             flows.write(
                 "/api/v1/org/role-grants",
                 """
                 {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"조직"}
                 """
-                    .formatted(me(member), Seeds.ORG_ADMIN_ROLE),
+                    .formatted(me(member), Seeds.SERVICE_ADMIN_ROLE),
                 admin))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isUnprocessableContent());
     // 낡은 역할 버전과 범위가 맞지 않는 요청
     mvc.perform(
             flows.write(
@@ -370,9 +442,12 @@ class ProjectRoleIntegrationTests {
     mvc.perform(get("/api/v1/org/roles").cookie(admin))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(9))
-        // 조직 관리자는 편집자의 행위(요구 쓰기 등)를 가지지 않아 편집자 역할을 줄 수 없다(가진 권한 ∩ 줄 수 있는 범위)
+        // 조직 관리자는 편집자의 행위(요구 쓰기 등)를 직접 하지 못해도 줄 수 있는 범위 안이라 편집자 역할을 준다
         .andExpect(
             jsonPath("$.items[?(@.id == '" + Seeds.PROJECT_MEMBER_ROLE + "')].grantable")
+                .value(true))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + Seeds.SERVICE_ADMIN_ROLE + "')].grantable")
                 .value(false))
         // 허용 행위가 없는 조직 구성원 역할도 조직 범위로 줄 수 있다
         .andExpect(

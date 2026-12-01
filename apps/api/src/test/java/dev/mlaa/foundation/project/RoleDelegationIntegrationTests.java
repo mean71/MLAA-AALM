@@ -65,23 +65,27 @@ class RoleDelegationIntegrationTests {
     return flows.body(mvc.perform(get("/api/v1/me").cookie(session))).path("id").asString();
   }
 
+  /** 조직이 만든 역할(그 조직 소속) — 제품 기본 역할과 달리 근거가 되면 「가진 권한 ∩ 줄 수 있는 범위」로 판정한다 */
   private UUID role(String roleClass, String scope, String allowed, String grantable)
       throws Exception {
     UUID id = UUID.randomUUID();
     Seeds.run(
         postgres,
         """
-        insert into mlaa.access_role (id, class, cur_ver) values ('%1$s', '%2$s', 1);
-        insert into mlaa.access_role_version (role_id, ver, name, at, self_widen)
-          values ('%1$s', 1, '위임 시험 역할', now(), '없음');
-        insert into mlaa.role_allowed_action (role_id, ver, action_id, scope, role_class, act_class)
-          select '%1$s', 1, a, '%3$s', '%2$s', '일반'
-          from unnest(string_to_array('%4$s', ',')) a where a <> '';
-        insert into mlaa.role_grantable_action (role_id, ver, action_id, scope)
-          select '%1$s', 1, a, '%3$s'
-          from unnest(string_to_array('%5$s', ',')) a where a <> '';
+        insert into mlaa.access_role (id, org_id, class, cur_ver)
+          select '%1$s', p.org_id, '%2$s', 1 from mlaa.project p where p.id = '%6$s';
+        insert into mlaa.access_role_version (role_id, ver, org_id, name, at, self_widen)
+          select '%1$s', 1, org_id, '위임 시험 역할', now(), '없음' from mlaa.access_role where id = '%1$s';
+        insert into mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class)
+          select '%1$s', 1, a.id, r.org_id, '%3$s', '%2$s', a.class
+          from mlaa.action a, mlaa.access_role r
+          where r.id = '%1$s' and a.id = any(string_to_array('%4$s', ','));
+        insert into mlaa.role_grantable_action (role_id, ver, action_id, org_id, scope)
+          select '%1$s', 1, a, r.org_id, '%3$s'
+          from unnest(string_to_array('%5$s', ',')) a, mlaa.access_role r
+          where r.id = '%1$s' and a <> '';
         """
-            .formatted(id, roleClass, scope, allowed, grantable));
+            .formatted(id, roleClass, scope, allowed, grantable, project));
     return id;
   }
 
@@ -263,12 +267,23 @@ class RoleDelegationIntegrationTests {
         Seeds.count(
             postgres,
             "select count(*) from mlaa.audit_log where action_id = 'P-ACCOUNT-ISSUE' and decision = '거부'");
-    forbidden(
-        mvc.perform(
+    // 조직 관리자 기본 역할이 근거면 줄 수 있는 범위만 본다 — 자기는 요구 쓰기가 없어도 편집자 역할을 붙여 발급한다
+    mvc.perform(
             flows.write(
                 "/api/v1/org/accounts",
                 "{\"role_grants\":[{\"role_id\":\"%s\",\"scope_kind\":\"프로젝트\",\"scope_project_id\":\"%s\"}]}"
                     .formatted(Seeds.PROJECT_MEMBER_ROLE, project),
+                manager))
+        .andExpect(status().isCreated());
+    accounts = Seeds.count(postgres, "select count(*) from mlaa.account");
+    // 소유자만의 행위(조직 닫기)가 든 역할은 조직 관리자의 줄 수 있는 범위 밖이다
+    UUID ownerOnly = role("일반", "조직", "P-ORG-CLOSE", "");
+    forbidden(
+        mvc.perform(
+            flows.write(
+                "/api/v1/org/accounts",
+                "{\"role_grants\":[{\"role_id\":\"%s\",\"scope_kind\":\"조직\"}]}"
+                    .formatted(ownerOnly),
                 manager)),
         "P-GRANT");
     assertThat(Seeds.count(postgres, "select count(*) from mlaa.account")).isEqualTo(accounts);
@@ -277,6 +292,40 @@ class RoleDelegationIntegrationTests {
                 postgres,
                 "select count(*) from mlaa.audit_log where action_id = 'P-ACCOUNT-ISSUE' and decision = '거부'"))
         .isEqualTo(issuanceDenials);
+  }
+
+  @Test
+  void 조직_관리자도_소유자만의_행위나_서비스_역할은_주지_못하고_거부가_감사에_남는다() throws Exception {
+    give(manager, Seeds.ORG_ADMIN_ROLE, null);
+    long before = Seeds.count(postgres, "select count(*) from mlaa.role_grant");
+    UUID ownerOnly = role("일반", "조직", "P-VIEW-META,P-OWNER-CONTACT", "");
+    forbidden(
+        mvc.perform(
+            flows.write("/api/v1/org/role-grants", body(me(recipient), ownerOnly, null), manager)),
+        "P-GRANT");
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.audit_log where decision = '거부' and action_id = 'P-GRANT'"
+                    + " and reason = '범위_밖'"))
+        .isEqualTo(1);
+    // 줄 수 있는 행위에 소유자만의 행위를 둔 역할도 같다
+    UUID regrant = role("일반", "조직", "P-VIEW-META", "P-POLICY-CHANGE");
+    forbidden(
+        mvc.perform(
+            flows.write("/api/v1/org/role-grants", body(me(recipient), regrant, null), manager)),
+        "P-GRANT");
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants",
+                body(me(recipient), Seeds.SERVICE_ADMIN_ROLE, null),
+                manager))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants", body(me(recipient), Seeds.OWNER_ROLE, null), manager))
+        .andExpect(status().isUnprocessableContent());
+    assertThat(Seeds.count(postgres, "select count(*) from mlaa.role_grant")).isEqualTo(before);
   }
 
   @Test

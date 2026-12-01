@@ -178,6 +178,13 @@ public class TeamService {
       throw new MlaaException(
           ErrorCode.VALUE_CHECK_FAILED, "구성원이 " + members + "명 있는 팀은 보관하지 못합니다 — 구성원을 뺀 뒤 보관해 주세요");
     }
+    // 하위 팀이 남으면 그 상위가 보관된 팀이 된다 — 하위 팀을 먼저 보관하거나 옮긴다
+    int children = mapper.openChildren(teamId);
+    if (children > 0) {
+      throw new MlaaException(
+          ErrorCode.VALUE_CHECK_FAILED,
+          "하위 팀이 " + children + "개 있는 팀은 보관하지 못합니다 — 하위 팀을 먼저 보관하거나 다른 팀 아래로 옮겨 주세요");
+    }
     if (mapper.archive(teamId) != 1) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 보관한 팀입니다");
     }

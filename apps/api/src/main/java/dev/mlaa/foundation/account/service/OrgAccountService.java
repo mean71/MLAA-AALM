@@ -199,6 +199,11 @@ public class OrgAccountService {
     permissions.require(current, "P-ACCOUNT-ISSUE", null);
     UUID accountId = Ids.next();
     mapper.insertAccount(accountId, current.organizationId(), current.accountId());
+    // 바탕 역할(조직 구성원)은 모든 업무 계정에 붙는다 — 요청에 없으면 서버가 붙이고, 있으면 한 번만
+    UUID base = mapper.baseRole();
+    if (base != null && request.roleGrants().stream().noneMatch(g -> g.roleId().equals(base))) {
+      grant(current, accountId, new RoleGrant(base, "조직", null), "/role_grants");
+    }
     for (int i = 0; i < request.roleGrants().size(); i++) {
       grant(current, accountId, request.roleGrants().get(i), "/role_grants/" + i + "/scope_kind");
     }

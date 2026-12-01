@@ -101,6 +101,10 @@
     select count(*)::int from mlaa.team_membership where team_id = #{teamId} and left_at is null
   </select>
 
+  <select id="openChildren" resultType="int">
+    select count(*)::int from mlaa.team where parent_id = #{teamId} and archived_at is null
+  </select>
+
   <update id="archive">
     update mlaa.team set archived_at = clock_timestamp(), ver = ver + 1
      where id = #{teamId} and archived_at is null

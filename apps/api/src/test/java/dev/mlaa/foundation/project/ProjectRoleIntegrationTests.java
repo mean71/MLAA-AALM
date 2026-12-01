@@ -512,8 +512,9 @@ class ProjectRoleIntegrationTests {
                 admin))
         .andExpect(status().isUnprocessableContent());
 
+    // 발급 때 붙은 셋뿐 — 관리자의 조직 관리자 · 서버가 붙인 바탕 역할, 구성원의 바탕 역할. 거부된 요청은 줄을 남기지 않는다
     assertThat(count("select count(*) from mlaa.role_grant where basis_kind = '명시 할당'"))
-        .isEqualTo(2);
+        .isEqualTo(3);
     mvc.perform(get("/api/v1/org/roles").cookie(admin))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.total").value(8))

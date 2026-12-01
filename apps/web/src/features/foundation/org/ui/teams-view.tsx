@@ -208,9 +208,20 @@ function ArchiveAsk({
   );
 }
 
+/** 보관을 막는 까닭 — 지금 구성원이 있거나 보관하지 않은 하위 팀이 있으면 */
+function archiveWhy(line: TeamLine): string | null {
+  if (line.members > 0) {
+    return t('org.team.archive.hasMembers');
+  }
+  if (line.children > 0) {
+    return t('org.team.archive.hasChildren');
+  }
+  return null;
+}
+
 /**
  * 팀 보기 — 팀마다 한 줄, 상위 팀이 있으면 그 아래에 들여 쓴다. 팀 더하기 · 편집은 표 안에서 카드로 한다.
- * 보관은 지금 구성원이 없는 팀만 — 그 줄 아래에서 한 번 묻는다. 구성원이 있으면 단추를 끄고 까닭을 보인다.
+ * 보관은 지금 구성원과 하위 팀이 없는 팀만 — 그 줄 아래에서 한 번 묻는다. 있으면 단추를 끄고 까닭을 보인다.
  */
 export function TeamsView({
   canWrite,
@@ -279,10 +290,10 @@ export function TeamsView({
           </Button>
           <Button
             variant="text"
-            disabled={canWrite !== true || busyRow || line.members > 0}
+            disabled={canWrite !== true || busyRow || archiveWhy(line) !== null}
             aria-label={t('org.team.archive.of', { name: line.team.name })}
             aria-describedby={
-              line.members > 0
+              archiveWhy(line) !== null
                 ? 'team-archive-why-' + line.team.id
                 : blocked
                   ? 'team-blocked'
@@ -295,9 +306,9 @@ export function TeamsView({
           >
             {t('org.team.archive')}
           </Button>
-          {line.members > 0 ? (
+          {archiveWhy(line) !== null ? (
             <span id={'team-archive-why-' + line.team.id} className="text-md text-text-muted">
-              {t('org.team.archive.hasMembers')}
+              {archiveWhy(line)}
             </span>
           ) : null}
         </span>

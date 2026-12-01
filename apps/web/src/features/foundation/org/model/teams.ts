@@ -11,6 +11,8 @@ export interface TeamLine {
   parentName: string | null;
   /** 지금 들어 있는(뺀 때가 빈) 구성원 수 */
   members: number;
+  /** 이 쪽에 보이는 보관하지 않은 하위 팀 수 — 다른 쪽에 있는 하위 팀은 서버가 보관 때 거부한다 */
+  children: number;
 }
 
 /** 지금 들어 있는 소속 — 뺀 때가 빈 줄 */
@@ -45,6 +47,7 @@ export function teamLines(teams: readonly Team[]): TeamLine[] {
       depth,
       parentName: team.parent_id ? (byId.get(team.parent_id)?.name ?? null) : null,
       members: currentMemberships(team).length,
+      children: (children.get(team.id) ?? []).filter((child) => !child.archived_at).length,
     });
     for (const child of children.get(team.id) ?? []) {
       walk(child, depth + 1);

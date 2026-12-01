@@ -14,6 +14,7 @@ import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -123,6 +124,36 @@ class OrgAccountManagementIntegrationTests {
     return flows.body(
         mvc.perform(get("/api/v1/org/accounts/" + account).cookie(session))
             .andExpect(responseSchema(DETAIL)));
+  }
+
+  @Test
+  void 발급하면_바탕_역할이_요청에_없어도_한_번_붙는다() throws Exception {
+    Cookie owner = flows.ownerSession("owner@example.test", "바탕 조직");
+    String onlyAdmin = issue(owner, Seeds.ORG_ADMIN_ROLE);
+    String withBase =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/org/accounts",
+                            "{\"role_grants\":[{\"role_id\":\"%s\",\"scope_kind\":\"조직\"},{\"role_id\":\"%s\",\"scope_kind\":\"조직\"}]}"
+                                .formatted(Seeds.MEMBER_ROLE, Seeds.ORG_ADMIN_ROLE),
+                            owner))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    for (String account : List.of(onlyAdmin, withBase)) {
+      assertThat(
+              count(
+                  "select count(*) from mlaa.role_grant where subject_id = '"
+                      + account
+                      + "' and role_id = '"
+                      + Seeds.MEMBER_ROLE
+                      + "' and scope_kind = '조직'"))
+          .isEqualTo(1);
+      assertThat(count("select count(*) from mlaa.role_grant where subject_id = '" + account + "'"))
+          .isEqualTo(2);
+    }
   }
 
   @Test

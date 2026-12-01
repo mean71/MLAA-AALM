@@ -332,4 +332,23 @@ class TeamIntegrationTests {
                     + "')"))
         .isEqualTo(4);
   }
+
+  @Test
+  void 보관하지_않은_하위_팀이_있으면_보관하지_못한다() throws Exception {
+    Cookie owner = flows.ownerSession("owner@example.test", "하위 조직");
+    String parent = team(owner, "{\"name\":\"상위 팀\"}");
+    String child = team(owner, "{\"name\":\"하위 팀\",\"parent_id\":\"" + parent + "\"}");
+
+    mvc.perform(flows.write("/api/v1/org/teams/" + parent + "/archive", "{}", owner))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"))
+        .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("하위 팀")));
+    assertThat(count("select count(*) from mlaa.team where archived_at is not null")).isZero();
+
+    // 하위 팀을 먼저 보관하면 상위 팀도 보관된다
+    mvc.perform(flows.write("/api/v1/org/teams/" + child + "/archive", "{}", owner))
+        .andExpect(status().isOk());
+    mvc.perform(flows.write("/api/v1/org/teams/" + parent + "/archive", "{}", owner))
+        .andExpect(status().isOk());
+  }
 }

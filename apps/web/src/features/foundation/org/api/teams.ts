@@ -40,7 +40,7 @@ export async function saveTeam(
   return created.data.id;
 }
 
-/** 팀 보관 — 지우지 않고 보관 시각을 남긴다. 지금 구성원이 있으면 서버가 거부한다 */
+/** 팀 보관 — 지우지 않고 보관 시각을 남긴다. 지금 구성원이나 보관하지 않은 하위 팀이 있으면 서버가 거부한다 */
 export async function archiveTeam(teamId: string, requestKey: string) {
   await postOrgTeamsTeamIdArchive({
     headers: writeHeaders(requestKey),

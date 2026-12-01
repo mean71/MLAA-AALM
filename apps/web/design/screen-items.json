@@ -1,0 +1,872 @@
+{
+  "version": 1,
+  "frames": {
+    "head": "공개 머리",
+    "foot": "공개 바닥",
+    "auth": "인증 옆 판"
+  },
+  "screens": [
+    {
+      "id": "PG-AUTH-01",
+      "route": "PG-AUTH-01",
+      "name": "로그인",
+      "items": [
+        {
+          "id": "title",
+          "name": "로그인",
+          "type": "화면 제목",
+          "status": "구현"
+        },
+        {
+          "id": "sd-line",
+          "name": "한 줄 소개",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "sd-pk",
+          "name": "패스키 안내",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "hd-logo",
+          "name": "서비스 로고",
+          "type": "링크",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "d-how",
+          "name": "로그인 방법",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "b-login",
+          "name": "패스키로 로그인",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "e-login",
+          "name": "로그인하지 못했을 때의 안내",
+          "type": "오류 안내",
+          "status": "구현"
+        },
+        {
+          "id": "l-recover",
+          "name": "기억나지 않음 → 복구 신청",
+          "type": "링크",
+          "status": "서버 없음",
+          "why": "복구 신청 연산과 복구 신청 화면이 없다 — 링크가 아닌 글과 「준비 중」 표지로 보인다"
+        },
+        {
+          "id": "d-recover-who",
+          "name": "복구 신청을 쓰는 사람",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "l-signup",
+          "name": "가입",
+          "type": "링크",
+          "status": "구현"
+        },
+        {
+          "id": "l-about",
+          "name": "서비스 소개",
+          "type": "링크",
+          "status": "구현"
+        },
+        {
+          "id": "ft-ask",
+          "name": "문의 주소",
+          "type": "링크",
+          "frame": "foot",
+          "status": "서버 없음",
+          "why": "고지 문서 응답에 문의 주소 칸이 없다. 주소를 지어내지 않는다 — 보이지 않는다"
+        },
+        {
+          "id": "ft-status",
+          "name": "서비스 상태",
+          "type": "링크",
+          "frame": "foot",
+          "status": "구현"
+        },
+        {
+          "id": "ft-terms",
+          "name": "이용약관",
+          "type": "링크",
+          "frame": "foot",
+          "status": "구현"
+        },
+        {
+          "id": "ft-privacy",
+          "name": "개인정보 처리방침",
+          "type": "링크",
+          "frame": "foot",
+          "status": "구현"
+        }
+      ]
+    },
+    {
+      "id": "PG-AUTH-02",
+      "route": "PG-AUTH-02",
+      "name": "가입",
+      "items": [
+        {
+          "id": "title",
+          "name": "가입",
+          "type": "화면 제목",
+          "status": "구현"
+        },
+        {
+          "id": "sd-line",
+          "name": "한 줄 소개",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "sd-pk",
+          "name": "패스키 안내",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "hd-logo",
+          "name": "서비스 로고",
+          "type": "링크",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "hd-login",
+          "name": "로그인",
+          "type": "버튼",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "d-closed",
+          "name": "가입을 받지 않을 때의 안내",
+          "type": "빈 화면 안내",
+          "status": "구현"
+        },
+        {
+          "id": "d-steps",
+          "name": "가입 단계",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "d-two",
+          "name": "계정이 둘 생깁니다",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "f-invite",
+          "name": "초대 코드",
+          "type": "입력 필드",
+          "status": "구현"
+        },
+        {
+          "id": "f-email",
+          "name": "이메일",
+          "type": "입력 필드",
+          "status": "구현"
+        },
+        {
+          "id": "b-send",
+          "name": "번호 받기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "d-sent",
+          "name": "번호를 보낸 뒤의 안내",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "f-num",
+          "name": "인증번호",
+          "type": "입력 필드",
+          "status": "구현"
+        },
+        {
+          "id": "b-verify",
+          "name": "번호 확인",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "f-org",
+          "name": "조직 이름",
+          "type": "입력 필드",
+          "status": "구현"
+        },
+        {
+          "id": "f-name",
+          "name": "내 표시 이름",
+          "type": "입력 필드",
+          "status": "구현"
+        },
+        {
+          "id": "c-terms",
+          "name": "이용약관에 동의합니다",
+          "type": "체크박스",
+          "status": "구현"
+        },
+        {
+          "id": "l-terms",
+          "name": "이용약관 보기",
+          "type": "링크",
+          "status": "구현"
+        },
+        {
+          "id": "d-privacy",
+          "name": "개인정보 수집 · 이용 안내",
+          "type": "표시 값",
+          "status": "서버 없음",
+          "why": "항목마다 무엇을 · 왜 · 얼마나를 줄 고지 문서의 구조화 칸이 없다 — 보이지 않고, 개인정보 처리방침 보기 링크로 전문을 읽는다"
+        },
+        {
+          "id": "l-privacy",
+          "name": "개인정보 처리방침 보기",
+          "type": "링크",
+          "status": "구현"
+        },
+        {
+          "id": "c-opt",
+          "name": "선택 동의(항목마다)",
+          "type": "체크박스",
+          "status": "구현"
+        },
+        {
+          "id": "c-age",
+          "name": "만 14세 이상입니다",
+          "type": "체크박스",
+          "status": "구현"
+        },
+        {
+          "id": "d-ver",
+          "name": "동의하는 문서의 버전",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "b-join",
+          "name": "가입",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "d-made",
+          "name": "가입하면 생기는 것",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "ft-ask",
+          "name": "문의 주소",
+          "type": "링크",
+          "frame": "foot",
+          "status": "서버 없음",
+          "why": "고지 문서 응답에 문의 주소 칸이 없다. 주소를 지어내지 않는다 — 보이지 않는다"
+        },
+        {
+          "id": "ft-status",
+          "name": "서비스 상태",
+          "type": "링크",
+          "frame": "foot",
+          "status": "구현"
+        },
+        {
+          "id": "ft-terms",
+          "name": "이용약관",
+          "type": "링크",
+          "frame": "foot",
+          "status": "구현"
+        },
+        {
+          "id": "ft-privacy",
+          "name": "개인정보 처리방침",
+          "type": "링크",
+          "frame": "foot",
+          "status": "구현"
+        }
+      ]
+    },
+    {
+      "id": "PG-AUTH-02-D1",
+      "route": "PG-AUTH-02",
+      "name": "소유자 계정 패스키 등록",
+      "items": [
+        {
+          "id": "title",
+          "name": "소유자 계정 패스키 등록",
+          "type": "화면 제목",
+          "status": "구현"
+        },
+        {
+          "id": "sd-line",
+          "name": "한 줄 소개",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "sd-pk",
+          "name": "패스키 안내",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "hd-logo",
+          "name": "서비스 로고",
+          "type": "링크",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "hd-login",
+          "name": "로그인",
+          "type": "버튼",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "d-steps",
+          "name": "가입 단계",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "d-acct",
+          "name": "지금 등록하는 계정",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "d-pk-info",
+          "name": "패스키 안내",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "b-pk",
+          "name": "소유자 계정 패스키 등록",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "e-code",
+          "name": "등록 코드를 쓸 수 없을 때의 안내",
+          "type": "오류 안내",
+          "status": "구현"
+        },
+        {
+          "id": "b-recode",
+          "name": "가입 등록 코드 다시 받기",
+          "type": "버튼",
+          "status": "미룸",
+          "why": "계약은 있으나 같은 주소로 새 인증번호를 받아 맞히는 흐름을 함께 붙여야 하는 기능 일이다 — 보이지 않고, 가입 처음부터 다시로 간다"
+        },
+        {
+          "id": "b-restart",
+          "name": "가입 처음부터 다시",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "l-recover",
+          "name": "인증 수단 복구 신청",
+          "type": "링크",
+          "status": "서버 없음",
+          "why": "복구 신청 연산과 복구 신청 화면이 없다 — 이 단계의 실패는 패스키가 아직 없는 경우라 보이지 않는다"
+        }
+      ]
+    },
+    {
+      "id": "PG-AUTH-02-D2",
+      "route": "PG-AUTH-02",
+      "name": "복구 코드 보관",
+      "items": [
+        {
+          "id": "title",
+          "name": "복구 코드 보관",
+          "type": "화면 제목",
+          "status": "구현"
+        },
+        {
+          "id": "sd-line",
+          "name": "한 줄 소개",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "sd-pk",
+          "name": "패스키 안내",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "hd-logo",
+          "name": "서비스 로고",
+          "type": "링크",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "hd-login",
+          "name": "로그인",
+          "type": "버튼",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "d-steps",
+          "name": "가입 단계",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "d-code",
+          "name": "복구 코드",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "d-how",
+          "name": "보관 방법과 쓰임",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "b-print",
+          "name": "인쇄",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "c-kept",
+          "name": "복구 코드를 보관했습니다",
+          "type": "체크박스",
+          "status": "구현"
+        },
+        {
+          "id": "b-next",
+          "name": "다음",
+          "type": "버튼",
+          "status": "구현"
+        }
+      ]
+    },
+    {
+      "id": "PG-AUTH-02-D3",
+      "route": "PG-AUTH-02",
+      "name": "내 업무 계정 만들기",
+      "items": [
+        {
+          "id": "title",
+          "name": "내 업무 계정 만들기",
+          "type": "화면 제목",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "sd-line",
+          "name": "한 줄 소개",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "sd-pk",
+          "name": "패스키 안내",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "hd-logo",
+          "name": "서비스 로고",
+          "type": "링크",
+          "frame": "head",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "hd-login",
+          "name": "로그인",
+          "type": "버튼",
+          "frame": "head",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "d-steps",
+          "name": "가입 단계",
+          "type": "표시 값",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "d-two",
+          "name": "소유자 계정과 업무 계정",
+          "type": "표시 값",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "d-owner",
+          "name": "소유자 계정",
+          "type": "상태 배지",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "d-work",
+          "name": "업무 계정",
+          "type": "상태 배지",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "b-make",
+          "name": "내 업무 계정 만들기",
+          "type": "버튼",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "d-pk-info",
+          "name": "패스키 안내",
+          "type": "표시 값",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "b-pk",
+          "name": "업무 계정 패스키 등록",
+          "type": "버튼",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "d-after",
+          "name": "다음에 할 일",
+          "type": "표시 값",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        },
+        {
+          "id": "b-project",
+          "name": "프로젝트 만들기",
+          "type": "버튼",
+          "status": "서버 없음",
+          "why": "로그인 전에 업무 계정을 발급 · 연결하는 연산이 없다(로그인한 소유자의 연산뿐) — 이 단계를 그리지 않고 복구 코드 보관 뒤 로그인으로 간다"
+        }
+      ]
+    },
+    {
+      "id": "PG-AUTH-03",
+      "route": "PG-AUTH-03",
+      "name": "첫 접속(활성화)",
+      "items": [
+        {
+          "id": "title",
+          "name": "첫 접속(활성화)",
+          "type": "화면 제목",
+          "status": "구현"
+        },
+        {
+          "id": "sd-line",
+          "name": "한 줄 소개",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "sd-pk",
+          "name": "패스키 안내",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "hd-logo",
+          "name": "서비스 로고",
+          "type": "링크",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "hd-login",
+          "name": "로그인",
+          "type": "버튼",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "d-steps",
+          "name": "활성화 단계",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "d-acct",
+          "name": "활성화할 계정",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "d-state",
+          "name": "활성화 코드 상태",
+          "type": "상태 배지",
+          "status": "서버 없음",
+          "why": "확인 응답이 쓸 수 있는지 하나만 준다(기한 지남 · 이미 씀 · 철회를 가르지 않음) — 쓸 수 있으면 표지 없이 계정을, 아니면 오류 안내 한 문구"
+        },
+        {
+          "id": "d-notice",
+          "name": "이 계정에 대해 알아 둘 것",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "f-code",
+          "name": "활성화 코드",
+          "type": "입력 필드",
+          "status": "구현"
+        },
+        {
+          "id": "f-short",
+          "name": "확인 코드",
+          "type": "입력 필드",
+          "status": "서버 없음",
+          "why": "확인 코드의 발급 · 검증 계약이 없다 — 보이지 않는다"
+        },
+        {
+          "id": "d-warn",
+          "name": "확인 코드를 메일로 받았다면",
+          "type": "표시 값",
+          "status": "서버 없음",
+          "why": "확인 코드 칸에 딸린 안내 — 보이지 않는다"
+        },
+        {
+          "id": "e-code",
+          "name": "코드를 쓸 수 없을 때의 안내",
+          "type": "오류 안내",
+          "status": "구현"
+        },
+        {
+          "id": "b-next",
+          "name": "다음",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "ft-ask",
+          "name": "문의 주소",
+          "type": "링크",
+          "frame": "foot",
+          "status": "서버 없음",
+          "why": "고지 문서 응답에 문의 주소 칸이 없다. 주소를 지어내지 않는다 — 보이지 않는다"
+        },
+        {
+          "id": "ft-status",
+          "name": "서비스 상태",
+          "type": "링크",
+          "frame": "foot",
+          "status": "구현"
+        },
+        {
+          "id": "ft-terms",
+          "name": "이용약관",
+          "type": "링크",
+          "frame": "foot",
+          "status": "구현"
+        },
+        {
+          "id": "ft-privacy",
+          "name": "개인정보 처리방침",
+          "type": "링크",
+          "frame": "foot",
+          "status": "구현"
+        }
+      ]
+    },
+    {
+      "id": "PG-AUTH-03-D1",
+      "route": "PG-AUTH-03",
+      "name": "패스키 등록(첫 접속)",
+      "items": [
+        {
+          "id": "title",
+          "name": "패스키 등록",
+          "type": "화면 제목",
+          "status": "구현"
+        },
+        {
+          "id": "sd-line",
+          "name": "한 줄 소개",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "sd-pk",
+          "name": "패스키 안내",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "hd-logo",
+          "name": "서비스 로고",
+          "type": "링크",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "hd-login",
+          "name": "로그인",
+          "type": "버튼",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "d-steps",
+          "name": "활성화 단계",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "d-acct",
+          "name": "활성화할 계정",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "d-pk-info",
+          "name": "패스키 안내",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "b-pk",
+          "name": "패스키 등록",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "d-after",
+          "name": "등록한 뒤에 일어나는 일",
+          "type": "표시 값",
+          "status": "미룸",
+          "why": "글이 말하는 서버 동작(발급자에게 알림 · 등록 직후 고위험 승인 막힘)을 확인하기 전에는 사실이 아닐 수 있는 안내를 싣지 않는다 — 보이지 않는다"
+        },
+        {
+          "id": "e-pk",
+          "name": "등록하지 못했을 때의 안내",
+          "type": "오류 안내",
+          "status": "구현"
+        }
+      ]
+    },
+    {
+      "id": "PG-AUTH-04",
+      "route": "PG-AUTH-03",
+      "name": "이메일 인증번호",
+      "items": [
+        {
+          "id": "title",
+          "name": "이메일 인증번호",
+          "type": "화면 제목",
+          "status": "구현"
+        },
+        {
+          "id": "sd-line",
+          "name": "한 줄 소개",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "sd-pk",
+          "name": "패스키 안내",
+          "type": "표시 값",
+          "frame": "auth",
+          "status": "구현"
+        },
+        {
+          "id": "hd-logo",
+          "name": "서비스 로고",
+          "type": "링크",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "hd-login",
+          "name": "로그인",
+          "type": "버튼",
+          "frame": "head",
+          "status": "구현"
+        },
+        {
+          "id": "d-steps",
+          "name": "활성화 단계",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "d-to",
+          "name": "번호를 받을 주소",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "d-what",
+          "name": "인증번호의 쓰임",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "b-send",
+          "name": "번호 받기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "d-sent",
+          "name": "번호를 보낸 뒤의 안내",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "f-num",
+          "name": "인증번호",
+          "type": "입력 필드",
+          "status": "구현"
+        },
+        {
+          "id": "b-verify",
+          "name": "번호 확인",
+          "type": "버튼",
+          "status": "구현"
+        }
+      ]
+    }
+  ]
+}

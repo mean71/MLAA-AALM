@@ -19,13 +19,15 @@
     "e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm gen:tokens && pnpm gen:front:check && pnpm test:front && pnpm gen:tour:check && pnpm test:tour && pnpm format:check && pnpm lint && pnpm depcheck && pnpm test && pnpm build && pnpm check:no-stub",
+    "check": "pnpm gen:tokens && pnpm gen:front:check && pnpm test:front && pnpm gen:tour:check && pnpm test:tour && pnpm check:design-ids && pnpm test:design-ids && pnpm format:check && pnpm lint && pnpm depcheck && pnpm test && pnpm build && pnpm check:no-stub",
     "gen:front": "node scripts/gen-front.mjs",
     "gen:front:check": "node scripts/gen-front.mjs --check",
     "test:front": "node --test scripts/gen-front.test.mjs",
     "gen:tour": "node scripts/gen-tour.mjs",
     "gen:tour:check": "node scripts/gen-tour.mjs --check",
-    "test:tour": "node --test scripts/gen-tour.test.mjs"
+    "test:tour": "node --test scripts/gen-tour.test.mjs",
+    "check:design-ids": "node scripts/check-design-ids.mjs",
+    "test:design-ids": "node --test scripts/check-design-ids.test.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.107.1",

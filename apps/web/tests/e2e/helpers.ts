@@ -190,10 +190,11 @@ export async function issueMember(
   await expect(page.getByRole('heading', { name: '사용자 발급' })).toBeVisible();
   await page.getByLabel('구성원 이름').fill(memberName);
   await page.getByLabel('이메일').fill(memberEmail);
-  const issueDialog = page.getByRole('dialog', { name: '사용자 발급' });
+  const issueDialog = page.getByRole('complementary', { name: '사용자 발급' });
   await expect(issueDialog.getByRole('button', { name: '발급', exact: true })).toBeEnabled();
   await turnOnRole(issueDialog, roleLabel, projectName ? { label: projectName } : undefined);
   await page.getByLabel(/다른 길로 확인함/).check();
+  await shot(page, `사용자발급-옆패널-${tag.slice(-4)}`);
   await page.getByRole('button', { name: '발급', exact: true }).click();
   await expect(page.getByText('계정을 발급했습니다')).toBeVisible();
   await expect(page.getByRole('heading', { name: memberName })).toBeVisible();

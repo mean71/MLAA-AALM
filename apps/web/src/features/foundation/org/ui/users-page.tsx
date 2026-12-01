@@ -25,7 +25,7 @@ import {
   scopeName,
   type AccountRow,
 } from '../model/accounts';
-import { IssueDialog } from './issue-dialog';
+import { IssuePanel } from './issue-panel';
 import { RoleSettings } from './role-settings';
 import { permission } from './server-reason';
 import { TeamsView } from './teams-view';
@@ -33,7 +33,8 @@ import { TeamsView } from './teams-view';
 /** 쪽 크기 — 기본 50, 25 · 50 · 100에서 고른다(서버 상한 100) */
 const PAGE_SIZES = [25, 50, 100] as const;
 type PageSize = (typeof PAGE_SIZES)[number];
-const DIALOG = 'issue';
+/** 옆 패널 — 사용자 발급. 주소에 남아 새로 고쳐도 열려 있다 */
+const PANEL = 'issue';
 /** 보기 — 계정 · 팀 · 권한 설정. 할당 한눈에는 조직 전체의 할당 조회가 없어 숨긴다 */
 const VIEWS = ['accounts', 'teams', 'roles', 'grid'] as const;
 type View = (typeof VIEWS)[number];
@@ -71,7 +72,22 @@ export function UsersPage() {
     lastAccounts.current = accounts.data;
   }
   const shownAccounts = accounts.data ?? (accounts.isError ? lastAccounts.current : undefined);
-  const teamCount = useQ('Q-0019-16', { query: { page: 1, size: 50, sort: 'name' } });
+  // 팀 수 · 계정 표의 팀 열 — 팀 목록의 지금 소속 줄을 구성원마다 모은다(보관한 팀 · 뺀 소속은 오지 않는다)
+  const teamCount = useQ('Q-0019-16', { query: { page: 1, size: 100, sort: 'name' } });
+  const teamsOf = new Map<string, string[]>();
+  for (const team of teamCount.data?.items ?? []) {
+    for (const line of team.memberships) {
+      if (!line.left_at) {
+        teamsOf.set(line.member_id, [...(teamsOf.get(line.member_id) ?? []), team.name]);
+      }
+    }
+  }
+  // 머리의 「연결 없음 n」 — 계정을 한 번에 다 읽을 수 있을 때만 센다(서버 상한 100)
+  const allAccounts = useQ('Q-0019-03', { query: { page: 1, size: 100 } });
+  const unlinked =
+    allAccounts.data && allAccounts.data.total <= allAccounts.data.items.length
+      ? allAccounts.data.items.filter((row) => !row.linked).length
+      : undefined;
   const projects = useQ('Q-0019-08', undefined);
   const canIssue = canDo(permissions, 'P-ACCOUNT-ISSUE');
   const canGrant = canDo(permissions, 'P-GRANT') === true;
@@ -95,15 +111,16 @@ export function UsersPage() {
     setPage(1);
   };
 
-  const setDialog = (open: boolean) => {
+  const setPanel = (open: boolean) => {
     const next = new URLSearchParams(search);
     if (open) {
-      next.set('dialog', DIALOG);
+      next.set('panel', PANEL);
     } else {
-      next.delete('dialog');
+      next.delete('panel');
     }
     setSearch(next, { replace: !open });
   };
+  const issuing = search.get('panel') === PANEL && canIssue === true;
 
   const scopeText = (scope: { scope_kind: string; scope_project_id?: string }) =>
     scopeName(scope, projects.data?.items, t('org.issue.scope.org'), t('org.grant.scope.project'));
@@ -134,6 +151,18 @@ export function UsersPage() {
         ) : (
           <span className="text-text-muted">{t('org.users.unlinked')}</span>
         ),
+    },
+    {
+      key: 'team',
+      header: t('org.users.col.team'),
+      cell: (row) => {
+        const names = row.member_id ? teamsOf.get(row.member_id) : undefined;
+        return names?.length ? (
+          names.join(' · ')
+        ) : (
+          <span className="text-text-muted">{t('org.users.team.none')}</span>
+        );
+      },
     },
     {
       key: 'roles',
@@ -222,6 +251,7 @@ export function UsersPage() {
           count: shownAccounts.total,
         })
       : null,
+    !q && unlinked !== undefined ? t('org.users.count.unlinked', { count: unlinked }) : null,
     teamCount.data ? t('org.users.count.teams', { count: teamCount.data.total }) : null,
   ].filter(Boolean);
 
@@ -240,7 +270,8 @@ export function UsersPage() {
               variant="primary"
               disabled={canIssue !== true}
               aria-describedby={issueBlocked ? 'issue-blocked' : undefined}
-              onClick={() => setDialog(true)}
+              aria-expanded={issuing}
+              onClick={() => setPanel(true)}
             >
               {t('org.users.issue')}
             </Button>
@@ -253,108 +284,115 @@ export function UsersPage() {
           {t('org.user.delete.done')}
         </p>
       ) : null}
-      <Tabs
-        label={t('org.users.view')}
-        value={view}
-        onChange={onView}
-        items={[
-          { id: 'accounts', label: t('org.users.view.accounts') },
-          { id: 'teams', label: t('org.users.view.teams') },
-          { id: 'roles', label: t('org.users.view.roles') },
-          { id: 'grid', label: t('org.users.view.grid'), hidden: true },
-        ]}
-      >
-        {view === 'teams' ? (
-          <TeamsView canWrite={canTeam} onChanged={refresh} />
-        ) : view === 'roles' ? (
-          <RoleSettings
-            canWrite={canDo(permissions, 'P-ROLE-WRITE') === true}
-            canApprover={canDo(permissions, 'P-APPROVER-GRANT') === true}
-          />
-        ) : (
-          <>
-            <form
-              role="search"
-              aria-label={t('org.users.find')}
-              className="mb-3 flex flex-wrap items-end gap-3"
-              onSubmit={onFind}
+      <div className="body-split">
+        <div className="split-pair">
+          <div className="min-w-0">
+            <Tabs
+              label={t('org.users.view')}
+              value={view}
+              onChange={onView}
+              items={[
+                { id: 'accounts', label: t('org.users.view.accounts') },
+                { id: 'teams', label: t('org.users.view.teams') },
+                { id: 'roles', label: t('org.users.view.roles') },
+                { id: 'grid', label: t('org.users.view.grid'), hidden: true },
+              ]}
             >
-              <TextField
-                label={t('org.users.find.q')}
-                type="search"
-                maxLength={200}
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-              />
-              <Button type="submit">{t('org.users.find.submit')}</Button>
-              <SelectField
-                label={t('org.users.sort')}
-                value={sort}
-                onChange={(event) => {
-                  setSort(SORTS.find(([value]) => value === event.target.value)?.[0] ?? '');
-                  setPage(1);
-                }}
-              >
-                {SORTS.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {t(label)}
-                  </option>
-                ))}
-              </SelectField>
-            </form>
-            {accounts.isError && shownAccounts ? (
-              <p
-                role="alert"
-                className="mb-3 flex flex-wrap items-center gap-2 text-tone-danger-fg"
-              >
-                {t('org.users.reloadFailed')}
-                <Button
-                  onClick={() => void accounts.refetch()}
-                  busy={accounts.isFetching}
-                  busyLabel={t('common.loading')}
-                >
-                  {t('common.retry')}
-                </Button>
-              </p>
-            ) : null}
-            <DataTable
-              label={t('org.users.table')}
-              columns={columns}
-              rows={shownAccounts?.items}
-              rowKey={(row) => row.id}
-              emptyText={t('org.users.empty')}
-              paging={
-                shownAccounts
-                  ? {
-                      page,
-                      size,
-                      total: shownAccounts.total,
-                      onPage: setPage,
-                      sizes: PAGE_SIZES,
-                      onSize: (next) => {
-                        setSize(PAGE_SIZES.find((item) => item === next) ?? 50);
+              {view === 'teams' ? (
+                <TeamsView canWrite={canTeam} onChanged={refresh} />
+              ) : view === 'roles' ? (
+                <RoleSettings
+                  canWrite={canDo(permissions, 'P-ROLE-WRITE') === true}
+                  canApprover={canDo(permissions, 'P-APPROVER-GRANT') === true}
+                  canGrant={canGrant}
+                />
+              ) : (
+                <>
+                  <form
+                    role="search"
+                    aria-label={t('org.users.find')}
+                    className="mb-3 flex flex-wrap items-end gap-3"
+                    onSubmit={onFind}
+                  >
+                    <TextField
+                      label={t('org.users.find.q')}
+                      type="search"
+                      maxLength={200}
+                      value={typed}
+                      onChange={(event) => setTyped(event.target.value)}
+                    />
+                    <Button type="submit">{t('org.users.find.submit')}</Button>
+                    <SelectField
+                      label={t('org.users.sort')}
+                      value={sort}
+                      onChange={(event) => {
+                        setSort(SORTS.find(([value]) => value === event.target.value)?.[0] ?? '');
                         setPage(1);
-                      },
+                      }}
+                    >
+                      {SORTS.map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {t(label)}
+                        </option>
+                      ))}
+                    </SelectField>
+                  </form>
+                  {accounts.isError && shownAccounts ? (
+                    <p
+                      role="alert"
+                      className="mb-3 flex flex-wrap items-center gap-2 text-tone-danger-fg"
+                    >
+                      {t('org.users.reloadFailed')}
+                      <Button
+                        onClick={() => void accounts.refetch()}
+                        busy={accounts.isFetching}
+                        busyLabel={t('common.loading')}
+                      >
+                        {t('common.retry')}
+                      </Button>
+                    </p>
+                  ) : null}
+                  <DataTable
+                    label={t('org.users.table')}
+                    columns={columns}
+                    rows={shownAccounts?.items}
+                    rowKey={(row) => row.id}
+                    emptyText={t('org.users.empty')}
+                    paging={
+                      shownAccounts
+                        ? {
+                            page,
+                            size,
+                            total: shownAccounts.total,
+                            onPage: setPage,
+                            sizes: PAGE_SIZES,
+                            onSize: (next) => {
+                              setSize(PAGE_SIZES.find((item) => item === next) ?? 50);
+                              setPage(1);
+                            },
+                          }
+                        : undefined
                     }
-                  : undefined
-              }
+                  />
+                </>
+              )}
+            </Tabs>
+          </div>
+          {issuing ? (
+            <IssuePanel
+              onClose={() => setPanel(false)}
+              onIssued={(accountId) => {
+                void refresh();
+                // 발급하면 새 계정의 활성화 코드 · 로그인 수단 탭으로 간다
+                void navigate(`/org/users/${accountId}?tab=activation`, {
+                  replace: true,
+                  state: { issued: true },
+                });
+              }}
             />
-          </>
-        )}
-      </Tabs>
-      {search.get('dialog') === DIALOG && canIssue === true ? (
-        <IssueDialog
-          onClose={() => setDialog(false)}
-          onIssued={(accountId) => {
-            void refresh();
-            // 발급하면 새 계정의 활성화 코드 · 로그인 수단 탭으로 간다
-            void navigate(`/org/users/${accountId}?tab=activation`, {
-              replace: true,
-              state: { issued: true },
-            });
-          }}
-        />
-      ) : null}
+          ) : null}
+        </div>
+      </div>
     </>
   );
 }

@@ -35,6 +35,15 @@ dependencies {
     // Boot 관리 밖
     implementation(platform("org.springframework.modulith:spring-modulith-bom:2.1.2"))
     implementation("org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0")
+    // AWS 메일 서비스(SES 2판 API) — 판은 SDK BOM 하나로 고정. HTTP 클라이언트는 JDK 내장 연결을 쓰는 가벼운 것 하나만 둔다
+    // (기본으로 딸려 오는 Apache 5 · Netty 클라이언트를 빼면 실행 파일이 약 7MB 작고 라이브러리가 18개 적다)
+    implementation(platform("software.amazon.awssdk:bom:2.59.0"))
+    implementation("software.amazon.awssdk:sesv2") {
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+        exclude(group = "software.amazon.awssdk", module = "apache5-client")
+    }
+    implementation("software.amazon.awssdk:url-connection-client")
 
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-security")

@@ -43,7 +43,8 @@ class RequestLedgerIntegrationTests {
           + " 'post_projects_project_id_change_requests', 'post_change_requests_change_request_id_apply',"
           + " 'post_change_requests_change_request_id_reject', 'post_org_role_grants',"
           + " 'post_org_role_grants_grant_id_revoke', 'post_org_role_grants_grant_id_replace',"
-          + " 'post_org_members', 'post_org_accounts'";
+          + " 'post_org_members', 'post_org_accounts', 'post_org_roles', 'put_org_roles_role_id',"
+          + " 'post_org_roles_role_id_archive', 'post_org_roles_role_id_restore'";
 
   @Autowired MockMvc mvc;
   @Autowired PostgreSQLContainer postgres;
@@ -303,8 +304,57 @@ class RequestLedgerIntegrationTests {
   }
 
   @Test
+  void 역할_만들기와_보관을_같은_요청_ID로_다시_보내면_한_번만_처리한다() throws Exception {
+    java.util.Map<String, Object> inputs = new java.util.HashMap<>();
+    inputs.put("allowed_actions", java.util.List.of("P-VIEW-META"));
+    inputs.put("base_version", null);
+    inputs.put("grantable_actions", java.util.List.of());
+    inputs.put("impact_fingerprint", null);
+    inputs.put("name", "감사 담당");
+    inputs.put("role_class", "일반");
+    inputs.put("role_id", null);
+    inputs.put("scope_kind", "조직");
+    String approval = flows.managementApproval(owner, "권한 역할", null, null, inputs);
+    String role =
+        "{\"name\":\"감사 담당\",\"role_class\":\"일반\",\"scope_kind\":\"조직\","
+            + "\"allowed_actions\":[\"P-VIEW-META\"],\"grantable_actions\":[],\"approval_id\":\""
+            + approval
+            + "\"}";
+    long roles = count("select count(*) from mlaa.access_role");
+    String roleId =
+        flows
+            .body(ownerWrite("/api/v1/org/roles", "r-1", role).andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    ownerWrite("/api/v1/org/roles", "r-1", role)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.id").value(roleId));
+    assertThat(count("select count(*) from mlaa.access_role")).isEqualTo(roles + 1);
+
+    String archive = "/api/v1/org/roles/" + roleId + "/archive";
+    ownerWrite(archive, "r-2", "{\"base_version\":1}").andExpect(status().isOk());
+    // 처음 결과를 다시 준다 — 이미 보관했다는 거부가 아니다
+    ownerWrite(archive, "r-2", "{\"base_version\":1}").andExpect(status().isOk());
+    assertThat(
+            count(
+                "select count(*) from mlaa.request_log where op in ('post_org_roles',"
+                    + " 'post_org_roles_role_id_archive')"))
+        .isEqualTo(2);
+  }
+
+  private ResultActions ownerWrite(String path, String key, String json) throws Exception {
+    return mvc.perform(
+        post(path)
+            .with(csrf())
+            .header("Idempotency-Key", key)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(json)
+            .cookie(owner));
+  }
+
+  @Test
   void 대상이_아닌_연산은_요청_기록을_남기지_않는다() throws Exception {
-    // 가입 · 로그인 · 프로젝트 만들기는 이미 지났다 — 기록 계열 쓰기 · 역할 주기 · 구성원 등록 · 계정 발급만 줄이 있다
+    // 가입 · 로그인 · 프로젝트 만들기는 이미 지났다 — 기록 계열 쓰기 · 역할 주기 · 역할 쓰기 · 구성원 등록 · 계정 발급만 줄이 있다
     assertThat(count("select count(*) from mlaa.request_log where op not in (" + TARGETS + ")"))
         .isZero();
     assertThat(count("select count(*) from mlaa.request_log where op = 'post_org_role_grants'"))

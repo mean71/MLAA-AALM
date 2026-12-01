@@ -270,14 +270,13 @@ public class ApprovalService {
   }
 
   /**
-   * 요청자 = 승인자 — 조직 정책 「요청자 = 승인자 허용」이 꺼져 있으면 자기가 쓰거나 올린 것을 자기가 승인하지 못한다. 켜져 있으면 승인하고 승인 기록에 자기
-   * 승인으로 남는다.
+   * 요청자 = 승인자 — 조직 정책 「요청자 = 승인자 허용」이 꺼져 있으면 자기가 쓰거나 올린 것을 자기가 승인하지 못한다. 켜져 있으면 승인하고 승인 기록에 자기 승인으로
+   * 남는다.
    */
   private void requireSelfApprovalAllowed(CurrentAccount current, UUID authorId) {
     if (authorId.equals(current.accountId())
         && !mapper.selfApprovalAllowed(current.organizationId())) {
-      throw new MlaaException(
-          ErrorCode.ACTION_NOT_PERMITTED, "조직 정책상 자기가 올린 것은 다른 사람이 승인합니다");
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "조직 정책상 자기가 올린 것은 다른 사람이 승인합니다");
     }
   }
 

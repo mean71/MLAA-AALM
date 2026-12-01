@@ -296,7 +296,8 @@ class RecordApprovalRequestIntegrationTests {
   void 같은_사람이_같은_버전에_다시_올리면_422이고_같은_요청_ID면_처음_결과다() throws Exception {
     String key = UUID.randomUUID().toString();
     String first =
-        flows.body(
+        flows
+            .body(
                 mvc.perform(
                         post(CREATE.replace("{record_id}", record))
                             .with(csrf())

@@ -222,7 +222,10 @@ class DocumentAndAuditIntegrationTests {
 
     for (String state : new String[] {"보류", "폐기"}) {
       int version =
-          flows.body(mvc.perform(get("/api/v1/records/" + held).cookie(admin))).path("version").asInt();
+          flows
+              .body(mvc.perform(get("/api/v1/records/" + held).cookie(admin)))
+              .path("version")
+              .asInt();
       mvc.perform(
               flows.put(
                   "/api/v1/records/" + held,

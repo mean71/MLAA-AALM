@@ -298,9 +298,7 @@ class RequestLedgerIntegrationTests {
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.id").value(accountId));
     assertThat(count("select count(*) from mlaa.account")).isEqualTo(accounts + 1);
-    assertThat(
-            count(
-                "select count(*) from mlaa.role_grant where subject_id = '" + accountId + "'"))
+    assertThat(count("select count(*) from mlaa.role_grant where subject_id = '" + accountId + "'"))
         .isEqualTo(1);
   }
 

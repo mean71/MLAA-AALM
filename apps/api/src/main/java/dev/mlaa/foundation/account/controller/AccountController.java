@@ -52,7 +52,9 @@ class AccountController {
       @AuthenticationPrincipal CurrentAccount current,
       @Valid @RequestBody MemberCreate request) {
     return accounts.createMember(
-        current, request, RequestLedgerPort.Key.of(idempotencyKey, "post_org_members", 201, request));
+        current,
+        request,
+        RequestLedgerPort.Key.of(idempotencyKey, "post_org_members", 201, request));
   }
 
   /** 구성원 고치기(계약: put_org_members_member_id) */
@@ -73,7 +75,9 @@ class AccountController {
       @AuthenticationPrincipal CurrentAccount current,
       @Valid @RequestBody AccountCreate request) {
     return accounts.issueAccount(
-        current, request, RequestLedgerPort.Key.of(idempotencyKey, "post_org_accounts", 201, request));
+        current,
+        request,
+        RequestLedgerPort.Key.of(idempotencyKey, "post_org_accounts", 201, request));
   }
 
   /** 계정에 구성원 연결 — 활성화 코드가 나온다(계약: post_org_accounts_account_id_link) */

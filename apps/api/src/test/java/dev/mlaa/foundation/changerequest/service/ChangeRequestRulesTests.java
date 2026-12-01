@@ -48,7 +48,8 @@ class ChangeRequestRulesTests {
     ConfirmationPort confirmations = mock(ConfirmationPort.class);
     OffsetDateTime now = OffsetDateTime.now(java.time.ZoneOffset.UTC);
     when(mapper.forUpdate(id))
-        .thenReturn(new ChangeRequestRow(id, id, id, null, now, null, null, null, null, null, false));
+        .thenReturn(
+            new ChangeRequestRow(id, id, id, null, now, null, null, null, null, null, false));
     when(permissions.allowed(current, "P-VIEW-CONTENT", id)).thenReturn(true);
     // 조회 순서와 달라도 잠금 순서는 ID 오름차순이다.
     when(mapper.lines(id))

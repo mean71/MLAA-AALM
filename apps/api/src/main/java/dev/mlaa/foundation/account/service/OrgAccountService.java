@@ -107,9 +107,7 @@ public class OrgAccountService {
     this.ledger = ledger;
   }
 
-  /**
-   * 구성원 등록 — 같은 요청 ID로 다시 오면(발급 중 끊겨 다시 누름) 새로 만들지 않고 처음 결과를 준다. 권한은 그때도 지금 판정한다.
-   */
+  /** 구성원 등록 — 같은 요청 ID로 다시 오면(발급 중 끊겨 다시 누름) 새로 만들지 않고 처음 결과를 준다. 권한은 그때도 지금 판정한다. */
   @Transactional
   public Created createMember(
       CurrentAccount current, MemberCreate request, RequestLedgerPort.@Nullable Key requestKey) {

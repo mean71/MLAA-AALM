@@ -27,6 +27,46 @@ let actions = ALL_ACTIONS;
 let twoTargets = false;
 let failure: { call: string; status: number; code: string } | null = null;
 let listQueries: URLSearchParams[] = [];
+/** 영향 미리보기 — 부르는 차례마다 하나씩 꺼내 준다(마지막 것은 계속). null이면 끝나지 않는 읽기 */
+let previews: Array<Record<string, unknown> | null> = [];
+let previewCalls = 0;
+let impactConflict = false;
+
+const PREVIEW = (over: Record<string, unknown> = {}) => ({
+  fingerprint: 'f'.repeat(64),
+  computed_at: '2026-11-27T05:00:00Z',
+  effect: '재확인 생김',
+  targets: [
+    {
+      record_id: 'r1',
+      kind: '요구',
+      no: 'REQ-0001',
+      seen_version: 3,
+      version: 3,
+      new_version: 4,
+    },
+  ],
+  first: { rows: 1, records: 1, already_open: 0, same_request: 0 },
+  later: { records: 0, by_depth: [], max_depth: 5, cut_off: false },
+  items: [
+    {
+      cause_id: 'r1',
+      cause_version: 4,
+      record_id: 'r2',
+      kind: '요구',
+      no: 'REQ-0002',
+      title: '가',
+      version: 1,
+      via_kind: '근거',
+      via_version: 3,
+      state: '생김',
+    },
+  ],
+  total: 1,
+  page: 1,
+  size: 50,
+  ...over,
+});
 
 /** 재확인 대상 — r1의 버전 4(요청 반영으로 생긴 버전)가 낳은 둘(하나는 닫힘), 버전 2가 낳은 하나 */
 const RECHECKS = [
@@ -99,6 +139,28 @@ const adapter: AxiosAdapter = (config) => {
     call,
     body: typeof config.data === 'string' && config.data ? JSON.parse(config.data) : {},
   });
+  if (call === 'POST /api/v1/approval-challenges' && impactConflict) {
+    impactConflict = false;
+    return Promise.reject(
+      new AxiosError('실패', 'ERR_BAD_REQUEST', config, null, {
+        config,
+        status: 409,
+        statusText: '',
+        headers: new AxiosHeaders(),
+        data: {
+          type: 'https://mlaa.dev/problems/version_conflict',
+          errors: [{ field: '/impact_fingerprint', code: 'version_conflict' }],
+        },
+      }),
+    );
+  }
+  if (call === 'GET /api/v1/change-requests/cr-1/impact-preview') {
+    const next = previews[Math.min(previewCalls, previews.length - 1)];
+    previewCalls += 1;
+    return next === null
+      ? new Promise(() => {})
+      : Promise.resolve({ status: 200, statusText: '', data: next, headers: {}, config });
+  }
   if (failure?.call === call) {
     return Promise.reject(
       new AxiosError('실패', 'ERR_BAD_REQUEST', config, null, {
@@ -214,6 +276,9 @@ beforeEach(() => {
   twoTargets = false;
   failure = null;
   listQueries = [];
+  previews = [PREVIEW()];
+  previewCalls = 0;
+  impactConflict = false;
   client.defaults.adapter = adapter;
 });
 
@@ -334,7 +399,7 @@ test('반영된 요청의 상세는 이 요청이 낳은 재확인 대상을 읽
   expect(screen.queryByRole('button', { name: /닫기/ })).not.toBeInTheDocument();
 });
 
-test('승인 · 반려 권한이 없으면 단추를 두지 않는다', async () => {
+test('승인 · 반려 권한이 없으면 단추를 두지 않지만 영향 범위는 본다', async () => {
   actions = ['P-VIEW-CONTENT'];
   renderAt('/projects/p1/changes/cr-1');
   await screen.findByRole('table', { name: '바뀌는 것 비교' });
@@ -343,6 +408,30 @@ test('승인 · 반려 권한이 없으면 단추를 두지 않는다', async ()
   );
   expect(screen.queryByRole('button', { name: '승인' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '반려' })).not.toBeInTheDocument();
+  const table = await screen.findByRole('table', { name: '승인하면 생길 재확인' });
+  expect(within(table).getByRole('link', { name: 'REQ-0002' })).toBeInTheDocument();
+});
+
+test('영향 범위를 읽기 전에는 승인 단추가 꺼지고 까닭을 보인다', async () => {
+  previews = [null];
+  renderAt('/projects/p1/changes/cr-1');
+  expect(await screen.findByText('영향 범위를 계산하는 중입니다')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '승인' })).toBeDisabled();
+});
+
+test('반영할 수 없는 요청이면 효과 글로 승인 단추를 끈다', async () => {
+  previews = [PREVIEW({ effect: '반영할 수 없음 — 대상이 그사이 바뀜' })];
+  renderAt('/projects/p1/changes/cr-1');
+  expect(await screen.findAllByText('반영할 수 없음 — 대상이 그사이 바뀜')).not.toHaveLength(0);
+  expect(screen.getByRole('button', { name: '승인' })).toBeDisabled();
+});
+
+test('반영된 요청은 영향 범위를 묻지 않는다 — 미리보기는 열린 요청만', async () => {
+  status = '반영됨';
+  renderAt('/projects/p1/changes/cr-1');
+  await screen.findByRole('table', { name: '이 요청이 낳은 재확인 대상' });
+  expect(previewCalls).toBe(0);
+  expect(screen.queryByRole('region', { name: '영향과 판단' })).not.toBeInTheDocument();
 });
 
 test('보지 않은 대상이 있거나 승인본과 초안이 섞이면 승인 단추가 꺼지고 까닭을 보인다', async () => {
@@ -404,21 +493,24 @@ async function openCard() {
   fireEvent.click(approve);
   const card = screen.getByRole('group', { name: '승인할 것' });
   expect(card).toHaveTextContent('버전 3에서 새 버전 4로');
+  expect(card).toHaveTextContent(/재확인 1건 · 그 뒤 후보 0건 · \d\d:\d\d 계산/);
   fireEvent.click(within(card).getByRole('button', { name: '패스키로 승인' }));
+  return card;
 }
 
-test('승인 카드에서 패스키로 승인한 ID만 반영 요청에 보내고 목록으로 돌아간다', async () => {
+test('승인 카드에서 본 영향 범위의 지문을 도전값에 싣고, 패스키로 승인한 ID만 반영 요청에 보낸다', async () => {
   stubPasskey(() => Promise.resolve(assertion));
   renderAt('/projects/p1/changes/cr-1');
   await openCard();
   expect(
-    await screen.findByText('승인했습니다 — 대상 기록에 새 버전으로 반영했습니다'),
+    await screen.findByText('승인했습니다 — 재확인 대상 1건이 생겼습니다'),
   ).toBeInTheDocument();
   expect(bodyOf('POST /api/v1/approval-challenges')).toEqual({
     target_kind: '변경 요청',
     target_id: 'cr-1',
     target_version: 1,
     project_id: 'p1',
+    impact_fingerprint: 'f'.repeat(64),
   });
   expect(bodyOf('POST /api/v1/change-requests/cr-1/apply')).toEqual({ approval_id: 'ap-1' });
 });
@@ -442,4 +534,71 @@ test.each([
   await openCard();
   expect(await screen.findByRole('alert')).toHaveTextContent(message);
   expect(screen.getByRole('table', { name: '바뀌는 것 비교' })).toBeInTheDocument();
+});
+
+test('재확인이 생기지 않는 요청을 승인하면 지금 끝 글을 그대로 보인다', async () => {
+  previews = [
+    PREVIEW({
+      effect: '재확인 없음 — 가리키는 링크 없음',
+      first: { rows: 0, records: 0, already_open: 0, same_request: 0 },
+      items: [],
+      total: 0,
+    }),
+  ];
+  stubPasskey(() => Promise.resolve(assertion));
+  renderAt('/projects/p1/changes/cr-1');
+  const approve = await screen.findByRole('button', { name: '승인' });
+  await waitFor(() => expect(approve).toBeEnabled());
+  fireEvent.click(approve);
+  fireEvent.click(screen.getByRole('button', { name: '패스키로 승인' }));
+  expect(
+    await screen.findByText('승인했습니다 — 대상 기록에 새 버전으로 반영했습니다'),
+  ).toBeInTheDocument();
+});
+
+test('본 뒤 영향 범위가 바뀌어 409가 오면 카드를 연 채 다시 읽고 띠를 보이며, 다시 누르면 새 지문으로 승인된다', async () => {
+  impactConflict = true;
+  previews = [
+    PREVIEW(),
+    PREVIEW({
+      fingerprint: 'e'.repeat(64),
+      first: { rows: 2, records: 2, already_open: 0, same_request: 0 },
+    }),
+  ];
+  stubPasskey(() => Promise.resolve(assertion));
+  renderAt('/projects/p1/changes/cr-1');
+  const card = await openCard();
+  expect(
+    await within(card).findByText(
+      '영향 범위가 바뀌었습니다(재확인 1 → 2) — 다시 보고 승인해 주세요',
+    ),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: '승인할 것' })).toBe(card);
+  expect(previewCalls).toBe(2);
+  expect(bodyOf('POST /api/v1/approvals')).toBeUndefined();
+  // 지금의 실패 글은 보이지 않는다
+  expect(screen.queryByText(/승인하지 못했습니다/)).not.toBeInTheDocument();
+
+  const confirm = within(card).getByRole('button', { name: '패스키로 승인' });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  fireEvent.click(confirm);
+  expect(
+    await screen.findByText('승인했습니다 — 재확인 대상 2건이 생겼습니다'),
+  ).toBeInTheDocument();
+  const challenges = seen.filter((item) => item.call === 'POST /api/v1/approval-challenges');
+  expect(challenges.map((item) => item.body.impact_fingerprint)).toEqual([
+    'f'.repeat(64),
+    'e'.repeat(64),
+  ]);
+});
+
+test('영향 지문 칸이 없는 409는 지금의 낡음 글을 보인다', async () => {
+  failure = { call: 'POST /api/v1/approval-challenges', status: 409, code: 'version_conflict' };
+  stubPasskey(() => Promise.resolve(assertion));
+  renderAt('/projects/p1/changes/cr-1');
+  await openCard();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '그 사이 요청이나 대상 기록이 바뀌었습니다',
+  );
+  expect(previewCalls).toBe(1);
 });

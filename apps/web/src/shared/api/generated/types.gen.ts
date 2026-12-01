@@ -1948,6 +1948,97 @@ export type RequirementDerived = {
     driver_has_decision?: boolean;
 };
 
+export type ImpactPreview = {
+    /**
+     * 생길 재확인 줄 + 대상 새 판의 지문 — 승인 화면 열기에 그대로 실음. 효과가 「반영할 수 없음」이어도 냄
+     */
+    fingerprint: string;
+    computed_at: string;
+    readonly effect: '재확인 생김' | '재확인 없음 — 가리키는 링크 없음' | '재확인 없음 — 초안 대상' | '반영할 수 없음 — 승인본과 초안이 섞임' | '반영할 수 없음 — 대상이 그사이 바뀜';
+    targets: Array<{
+        record_id: string;
+        kind: string;
+        no: string;
+        title?: string;
+        seen_version: number;
+        /**
+         * 지금 판
+         */
+        version: number;
+        /**
+         * 본 버전 + 1
+         */
+        new_version: number;
+    }>;
+    first: {
+        /**
+         * 반영 뒤 생길 재확인 대상 줄 수
+         */
+        rows: number;
+        records: number;
+        /**
+         * 같은 열린 재확인이 있어 새로 생기지 않는 줄
+         */
+        already_open: number;
+        /**
+         * 같은 요청의 다른 대상이 출발인 줄 — 반영 때 새 판으로 다시 이음
+         */
+        same_request: number;
+    };
+    later: {
+        records: number;
+        by_depth: Array<{
+            depth: number;
+            records: number;
+        }>;
+        /**
+         * 깊이 상한(정책 값 5)
+         */
+        max_depth: number;
+        /**
+         * 상한 너머에 더 있음
+         */
+        cut_off: boolean;
+    };
+    items: Array<ImpactPreviewItem>;
+    total: number;
+    page: number;
+    size: number;
+};
+
+export type ImpactPreviewItem = {
+    /**
+     * 가리킨 대상 기록
+     */
+    cause_id: string;
+    /**
+     * 대상의 새 판
+     */
+    cause_version: number;
+    record_id: string;
+    kind: string;
+    no: string;
+    title?: string;
+    /**
+     * 영향 기록의 지금 판 — 보이기용(지문에 없음)
+     */
+    version: number;
+    via_kind: string;
+    /**
+     * 칸 참조면 칸 키
+     */
+    via_field?: string;
+    /**
+     * 링크가 가리킨 대상의 옛 판
+     */
+    via_version: number;
+    from_item?: string;
+    to_item?: string;
+    assignee?: ShownAssignee;
+    state: '생김' | '이미 열림';
+    archived?: boolean;
+};
+
 /**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
@@ -2609,6 +2700,63 @@ export type ApprovalRequestItemWritable = {
      * 요청 시각
      */
     at: string;
+};
+
+export type ImpactPreviewWritable = {
+    /**
+     * 생길 재확인 줄 + 대상 새 판의 지문 — 승인 화면 열기에 그대로 실음. 효과가 「반영할 수 없음」이어도 냄
+     */
+    fingerprint: string;
+    computed_at: string;
+    targets: Array<{
+        record_id: string;
+        kind: string;
+        no: string;
+        title?: string;
+        seen_version: number;
+        /**
+         * 지금 판
+         */
+        version: number;
+        /**
+         * 본 버전 + 1
+         */
+        new_version: number;
+    }>;
+    first: {
+        /**
+         * 반영 뒤 생길 재확인 대상 줄 수
+         */
+        rows: number;
+        records: number;
+        /**
+         * 같은 열린 재확인이 있어 새로 생기지 않는 줄
+         */
+        already_open: number;
+        /**
+         * 같은 요청의 다른 대상이 출발인 줄 — 반영 때 새 판으로 다시 이음
+         */
+        same_request: number;
+    };
+    later: {
+        records: number;
+        by_depth: Array<{
+            depth: number;
+            records: number;
+        }>;
+        /**
+         * 깊이 상한(정책 값 5)
+         */
+        max_depth: number;
+        /**
+         * 상한 너머에 더 있음
+         */
+        cut_off: boolean;
+    };
+    items: Array<ImpactPreviewItem>;
+    total: number;
+    page: number;
+    size: number;
 };
 
 /**
@@ -7583,6 +7731,10 @@ export type PostApprovalChallengesData = {
          * 결재 요청에서 연 승인이면 그 요청 ID — 서버가 요청 줄에서 대상 · 버전을 읽어 지문에 함께 묶는다(대상 · 버전을 따로 보내면 요청 줄과 같아야 함)
          */
         approval_request_id?: string;
+        /**
+         * 영향 지문 — 대상 종류가 변경 요청이면 필수(승인 전 영향 미리보기의 fingerprint 그대로). 다른 종류에는 보내지 않음
+         */
+        impact_fingerprint?: string;
     };
     headers: {
         /**
@@ -12658,3 +12810,56 @@ export type GetProjectsProjectIdApprovalRequestsResponses = {
 };
 
 export type GetProjectsProjectIdApprovalRequestsResponse = GetProjectsProjectIdApprovalRequestsResponses[keyof GetProjectsProjectIdApprovalRequestsResponses];
+
+export type GetChangeRequestsChangeRequestIdImpactPreviewData = {
+    body?: never;
+    path: {
+        change_request_id: string;
+    };
+    query?: {
+        page?: number;
+        /**
+         * 1단계 줄 쪽 크기(기본 50, 최대 200)
+         */
+        size?: number;
+    };
+    url: '/api/v1/change-requests/{change_request_id}/impact-preview';
+};
+
+export type GetChangeRequestsChangeRequestIdImpactPreviewErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetChangeRequestsChangeRequestIdImpactPreviewError = GetChangeRequestsChangeRequestIdImpactPreviewErrors[keyof GetChangeRequestsChangeRequestIdImpactPreviewErrors];
+
+export type GetChangeRequestsChangeRequestIdImpactPreviewResponses = {
+    /**
+     * 성공
+     */
+    200: ImpactPreview;
+};
+
+export type GetChangeRequestsChangeRequestIdImpactPreviewResponse = GetChangeRequestsChangeRequestIdImpactPreviewResponses[keyof GetChangeRequestsChangeRequestIdImpactPreviewResponses];

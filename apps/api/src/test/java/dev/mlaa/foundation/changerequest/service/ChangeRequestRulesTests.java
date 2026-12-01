@@ -83,7 +83,8 @@ class ChangeRequestRulesTests {
             audit,
             scope,
             confirmations,
-            mock(RequestLedgerPort.class));
+            mock(RequestLedgerPort.class),
+            mock(ImpactPreviewService.class));
 
     assertThatThrownBy(() ->
             service.applyRequest(
@@ -96,8 +97,8 @@ class ChangeRequestRulesTests {
 
     var binding = new ConfirmationPort.Binding("P-BASELINE-CHANGE", "변경 요청", id, 1, id, null);
     var order = inOrder(confirmations, records, audit);
-    // 승인 결속은 효과 없이 먼저 확인하고, 소비는 혼합 판정 뒤로 미룬다
-    order.verify(confirmations).verify(current, id, binding);
+    // 승인 결속(영향 지문 뺀 것)은 효과 없이 먼저 확인하고, 지문 대조와 소비는 혼합 판정 뒤로 미룬다
+    order.verify(confirmations).verifyExceptInputs(current, id, binding);
     order.verify(records).lock(draft);
     order.verify(records).lock(approved);
     order.verify(records).find(approved, null);

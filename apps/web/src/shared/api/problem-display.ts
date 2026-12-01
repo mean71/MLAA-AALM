@@ -59,6 +59,18 @@ function byStatus(status: number): ProblemShape {
   return 'disconnected';
 }
 
+/**
+ * 영향 범위가 바뀜 — 승인할 때 본 영향 미리보기가 그사이 달라졌다(409 version_conflict + 영향 지문 칸).
+ * 모양은 stale-version 그대로이고, 화면은 이 판정으로 미리보기를 다시 읽고 달라진 수를 띠로 보인다.
+ */
+export function isImpactChanged(error: Pick<HttpError, 'status' | 'code' | 'errors'>): boolean {
+  return (
+    error.status === 409 &&
+    error.code === 'version_conflict' &&
+    error.errors.some((item) => item.field === '/impact_fingerprint')
+  );
+}
+
 export function problemShape(error: Pick<HttpError, 'status' | 'code'>): ProblemShape {
   if (error.code !== null && Object.hasOwn(BY_CODE, error.code)) {
     return BY_CODE[error.code];

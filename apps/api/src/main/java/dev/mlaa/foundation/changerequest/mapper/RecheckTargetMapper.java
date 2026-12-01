@@ -1,7 +1,6 @@
 package dev.mlaa.foundation.changerequest.mapper;
 
 import dev.mlaa.foundation.changerequest.domain.RecheckTargetRow;
-import dev.mlaa.foundation.changerequest.domain.StaleReference;
 import dev.mlaa.global.common.ListConditions;
 import java.util.List;
 import java.util.UUID;
@@ -9,24 +8,9 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.jspecify.annotations.Nullable;
 
-/** 재확인 대상 — 만들기와 프로젝트 목록 */
+/** 재확인 대상 — 프로젝트 목록(만들기는 영향 미리보기 매퍼) */
 @Mapper
 public interface RecheckTargetMapper {
-
-  /** 새 버전보다 옛 버전을 가리키는 열린 링크 가운데 같은 링크의 열린 재확인 대상이 아직 없는 것 */
-  List<StaleReference> staleReferences(
-      @Param("recordId") UUID recordId, @Param("version") int version);
-
-  void insert(
-      @Param("id") UUID id,
-      @Param("organizationId") UUID organizationId,
-      @Param("causeId") UUID causeId,
-      @Param("causeVersion") int causeVersion,
-      @Param("targetId") UUID targetId,
-      @Param("targetVersion") int targetVersion,
-      @Param("viaKind") String viaKind,
-      @Param("targetItem") @Nullable String targetItem,
-      @Param("causeItem") @Nullable String causeItem);
 
   boolean projectExists(@Param("projectId") UUID projectId);
 

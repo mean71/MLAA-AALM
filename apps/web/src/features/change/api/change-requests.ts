@@ -36,17 +36,20 @@ export async function proposeChange(
 
 /**
  * 승인하고 반영 — 패스키로 본인임을 다시 확인해 승인을 받고, 그 승인으로 대상마다 새 버전을 만든다.
+ * 승인은 내가 본 영향 범위(미리보기의 지문)에 묶인다 — 그사이 영향이 바뀌었으면 서버가 409로 막는다.
  */
 export async function approveAndApply(
   projectId: string,
   changeRequestId: string,
   requestKey: string,
+  impactFingerprint: string,
 ): Promise<void> {
   const approval = await approveWithPasskey({
     target_kind: '변경 요청',
     target_id: changeRequestId,
     target_version: 1,
     project_id: projectId,
+    impact_fingerprint: impactFingerprint,
   });
   await postChangeRequestsChangeRequestIdApply({
     headers: writeHeaders(requestKey),

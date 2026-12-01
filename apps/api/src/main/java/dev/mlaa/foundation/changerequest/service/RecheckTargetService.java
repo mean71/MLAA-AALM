@@ -2,7 +2,6 @@ package dev.mlaa.foundation.changerequest.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.changerequest.domain.RecheckTargetRow;
-import dev.mlaa.foundation.changerequest.domain.StaleReference;
 import dev.mlaa.foundation.changerequest.dto.RecheckTargetDtos.Item;
 import dev.mlaa.foundation.changerequest.dto.RecheckTargetDtos.Page;
 import dev.mlaa.foundation.changerequest.mapper.RecheckTargetMapper;
@@ -10,10 +9,10 @@ import dev.mlaa.foundation.records.spi.VersionFollowers;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
-import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
+import dev.mlaa.global.port.ImpactPreviewPort;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -26,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 재확인 대상 — 기록이 새 버전이 되면 그 기록의 옛 버전을 가리키던 기록마다 「다시 볼 것」이 생긴다.
  *
  * <p>새 버전과 같은 트랜잭션에서 만든다. 같은 원인 기록 · 영향 기록 · 링크 종류 · 줄의 재확인 대상이 열려 있으면 새로 만들지 않는다. 시스템은 재확인 대상을 스스로
- * 닫지 않는다.
+ * 닫지 않는다. 계산 · 생성은 승인 전 영향 미리보기와 같은 질의 하나를 쓴다({@link ImpactPreviewPort}).
  */
 @Service
 public class RecheckTargetService implements VersionFollowers {
@@ -42,30 +41,26 @@ public class RecheckTargetService implements VersionFollowers {
   private final AuthorizationPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
+  private final ImpactPreviewService previews;
 
   RecheckTargetService(
-      RecheckTargetMapper mapper, AuthorizationPort permissions, AuditLog audit, DbScope scope) {
+      RecheckTargetMapper mapper,
+      AuthorizationPort permissions,
+      AuditLog audit,
+      DbScope scope,
+      ImpactPreviewService previews) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
+    this.previews = previews;
   }
 
+  /** 기록의 직접 승인(결재 요청에서 연 승인 포함)이 부른다 — 변경 요청 반영은 계획을 직접 연다 */
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public void created(UUID organizationId, UUID recordId, int version) {
-    for (StaleReference reference : mapper.staleReferences(recordId, version)) {
-      mapper.insert(
-          Ids.next(),
-          organizationId,
-          recordId,
-          version,
-          reference.fromId(),
-          reference.fromVersion(),
-          reference.kind(),
-          reference.fromItem(),
-          reference.toItem());
-    }
+    previews.open(organizationId, previews.planForRecord(recordId, version));
   }
 
   /**

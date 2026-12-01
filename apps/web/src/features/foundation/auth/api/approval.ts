@@ -6,7 +6,7 @@ import type {
 import { writeHeaders } from '../../../../shared/api/write-headers';
 import { assertionToJson, requestOptionsFromJson } from '../../../../shared/lib/webauthn';
 
-/** 승인할 대상 — 종류 · ID · 내가 본 버전 */
+/** 승인할 대상 — 종류 · ID · 내가 본 버전(변경 요청이면 내가 본 영향 범위의 지문까지) */
 export type ApprovalTarget = Pick<
   PostApprovalChallengesData['body'],
   | 'target_kind'
@@ -15,6 +15,7 @@ export type ApprovalTarget = Pick<
   | 'project_id'
   | 'request_digest'
   | 'approval_request_id'
+  | 'impact_fingerprint'
 >;
 
 /**

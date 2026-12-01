@@ -57,4 +57,16 @@ public interface TraceLinkMapper {
 
   /** 그 기록의 지금 상위 링크를 끊는다 — 끊은 줄 수 */
   int endParent(@Param("recordId") UUID recordId);
+
+  /**
+   * 다시 잇기 — 끊지 않은 링크를 끊고, 같은 종류 · 칸 · 줄 · 조항 · 이유로 상대 판(과 출발 판)만 바꾼 새 링크를 넣는다. 같은 변경 요청으로 함께 반영된 기록
+   * 사이에서만 쓴다. 끊은 줄 수
+   */
+  int endForRelink(@Param("id") UUID id);
+
+  void insertRelinked(
+      @Param("id") UUID id,
+      @Param("previousId") UUID previousId,
+      @Param("toVersion") int toVersion,
+      @Param("fromVersion") @Nullable Integer fromVersion);
 }

@@ -10,6 +10,14 @@
   - tour.json의 손 칸: 화면마다 feature(시연 안내에서 들어갈 기능 묶음) · try(눌러 볼 것 1~3줄) · notYet(아직 안 되는 것 0~3줄), 기능 묶음과 그 묶음을 여는 화면, 흐름 목록에서 뺄 시험 파일과 까닭. 화면을 더하거나 동작을 바꾼 커밋에서 그 화면 줄을 함께 고친다.
   - 검사(하나라도 걸리면 멈춤): 열린 화면의 손 칸 빠짐 · 열린 화면에 없는 손 칸 · 화면 계획에 없는 화면 · 없는 묶음을 가리킴 · 흐름 0 · 열린 묶음 0 · 화면 글의 금지 표기(화면 번호 · 정의 번호 · 내부 단계 말 · 주소 · 메일 · 인증번호 모양).
   - 생성물: src/shared/config/tour.generated.ts.
+- 화면 설계 항목 ↔ 구현 대조: pnpm check:design-ids(pnpm check에 이어짐). 검사 도구 시험: pnpm test:design-ids.
+  - 입력: screen-items.json(손 입력), front.json(열린 화면 줄), src의 소스.
+  - 구현 요소에 다는 속성: data-design-id="<화면 ID>:<항목 ID>". 공통 틀의 항목은 "<틀>:<항목 ID>"(틀: head 공개 머리 · foot 공개 바닥 · auth 인증 옆 판 — 목록의 frames). 단계마다 화면이 바뀌면 단계 표에 같은 꼴의 글자로 둔다(검사는 소스의 그 꼴 글자를 모두 읽는다).
+  - screen-items.json: 설계 화면마다 id · route(그 화면이 그려지는 열린 화면 ID) · name · items. 항목마다 id · name · type은 화면 설계 정본에서 뽑고, 손으로 고치는 칸은 status(구현 · 서버 없음 · 미룸) · why(서버 없음 · 미룸의 까닭과 그동안 화면에 보이는 모양) · frame(공통 틀 항목이면 틀 이름).
+  - 뽑기: node scripts/check-design-ids.mjs --design <화면 설계 screens 폴더> --write --add <설계 화면 ID>=<열린 화면 ID>. 새 화면 · 새 항목은 status가 빈 채로 들어가 검사가 멈춘다 — 손으로 판정한다. 이미 있는 항목의 판정 · 까닭 · 틀은 남고, 이름 · 유형은 설계대로 고쳐지고, 설계에서 없어진 항목은 빠진다.
+  - 대조만: node scripts/check-design-ids.mjs --design <화면 설계 screens 폴더> — 설계 정본과 목록이 다르면 다른 줄을 보이고 멈춘다.
+  - 검사(하나라도 걸리면 멈춤): 「구현」 항목이 소스에 없음 · 소스에 달린 ID가 목록에 없음 · 판정이 셋 밖이거나 빔 · 서버 없음 · 미룸에 까닭 없음 · 열린 화면에 없는 route · 겹친 화면 · 항목 · 없는 틀 · 꼴이 다른 data-design-id · 금지 표기. 목록이 없는 열린 화면은 수만 보인다.
+  - front.json에 넣지 않은 까닭: front.json은 설계 쪽 도구가 통째로 다시 쓰는 기계 입력이고, 판정은 구현 쪽 손 판단이다.
 - 생성물은 손으로 고치지 않는다. 입력·계약·도구를 고친 뒤 다시 생성한다.
 - 정의의 entities는 엔티티 서비스 코드다. 쓰기·읽기의 공통 엔티티로 새로 읽을 연산을 계산한다.
 - 다중 연산을 가진 조회는 qOptions에서 operationId를 함께 고른다. 정의 없는 연산은 UNMAPPED_OPERATIONS에 남긴다.

@@ -5,8 +5,11 @@ import { t } from '../../shared/i18n/t';
 import { Icon } from '../../shared/ui/icon/icon';
 import { PublicHead } from './public-head';
 
-/** 공개 바닥 — 서비스 상태(운영 고지에 주소가 있을 때만) · 이용약관 · 개인정보 처리방침 */
-function PublicFoot() {
+/**
+ * 공개 바닥 — 서비스 상태(운영 고지에 주소가 있을 때만) · 이용약관 · 개인정보 처리방침.
+ * 공개 화면과 로그인 전 화면(인증 틀)이 같이 쓴다. 문의 주소는 고지 문서에 칸이 없어 아직 두지 않는다.
+ */
+export function PublicFoot() {
   const notice = useLegalDocument('운영 고지');
   const statusUrl = notice.data?.status_page_url;
   const linkClass = 'rounded-md px-1 text-md text-text-muted hover:text-text-strong';
@@ -17,6 +20,7 @@ function PublicFoot() {
           {statusUrl ? (
             <li>
               <a
+                data-design-id="foot:ft-status"
                 href={statusUrl}
                 target="_blank"
                 rel="noreferrer"
@@ -28,12 +32,12 @@ function PublicFoot() {
             </li>
           ) : null}
           <li>
-            <Link to="/terms" className={linkClass}>
+            <Link data-design-id="foot:ft-terms" to="/terms" className={linkClass}>
               {t('publicFoot.terms')}
             </Link>
           </li>
           <li>
-            <Link to="/privacy" className={linkClass}>
+            <Link data-design-id="foot:ft-privacy" to="/privacy" className={linkClass}>
               {t('publicFoot.privacy')}
             </Link>
           </li>

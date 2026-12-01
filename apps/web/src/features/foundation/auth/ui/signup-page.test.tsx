@@ -190,6 +190,24 @@ test('가입 문을 읽지 못하면 오류와 다시 시도를 보인다', asyn
   expect(await screen.findByLabelText('이메일')).toBeInTheDocument();
 });
 
+test('약관 동의 아래 이용약관 · 개인정보 처리방침을 새 창으로 여는 링크가 있다', async () => {
+  gate = '열림';
+  renderSignup();
+
+  const terms = await screen.findByRole('link', { name: /이용약관 보기/ });
+  const privacy = screen.getByRole('link', { name: /개인정보 처리방침 보기/ });
+  expect(terms).toHaveAttribute('href', '/terms');
+  expect(privacy).toHaveAttribute('href', '/privacy');
+  for (const link of [terms, privacy]) {
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveTextContent('(새 창)');
+  }
+  expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute(
+    'data-design-id',
+    'PG-AUTH-02:title',
+  );
+});
+
 test('초대 링크로 열면 # 조각의 코드가 칸에 채워지고 주소에서 지워진다', async () => {
   window.history.replaceState(null, '', '/signup#INVITE-ABC');
   renderSignup();

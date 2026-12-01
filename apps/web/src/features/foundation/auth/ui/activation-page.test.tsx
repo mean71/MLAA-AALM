@@ -154,6 +154,11 @@ test('계정 확인 → 인증번호 → 패스키 등록 → 로그인으로 �
 
   // ③
   expect(await screen.findByRole('heading', { name: '패스키 등록' })).toBeInTheDocument();
+  // ① 에서 확인한 계정을 다시 조회하지 않고 ③ 까지 보인다
+  expect(screen.getByText('김작성 · 업무 계정')).toHaveAttribute(
+    'data-design-id',
+    'PG-AUTH-03-D1:d-acct',
+  );
   const sent = seen.find((item) => item.call === 'POST /api/v1/auth/email-codes')!;
   expect(sent.body).toEqual({ purpose: '활성화', activation_code: 'ACT-CODE-1' });
   const verified = seen.find((item) => item.call === 'POST /api/v1/auth/email-codes/verify')!;

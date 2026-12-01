@@ -21,6 +21,9 @@ export const HERO = {
   sub: '패스키로 로그인 · 비밀번호 없음',
 } as const;
 
+/** 서비스 한 줄 소개 — 메인 페이지 머리글을 한 줄로. 로그인 전 화면의 옆 판도 이 글을 읽는다 */
+export const SERVICE_LINE = HERO.title + ' ' + HERO.titleLead + HERO.titleTail;
+
 export const PAIN = {
   title: '빨라진 만큼, 설명하기 어려워졌습니다',
   lead: '만드는 속도는 빨라졌는데, 그 결과를 책임지는 방법은 그대로입니다.',

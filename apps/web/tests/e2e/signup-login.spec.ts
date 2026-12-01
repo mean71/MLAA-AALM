@@ -64,6 +64,11 @@ test('가입해 패스키를 등록하고 로그인한 뒤 로그아웃한다', 
   await page.goto('/signup');
   await expect(page.getByRole('heading', { name: '가입', exact: true })).toBeVisible();
   await expect(page.getByLabel('이메일')).toBeVisible();
+  // 동의 칸 아래 약관 보기는 새 창으로 열고, 바닥에는 공개 화면과 같은 약관 링크가 있다
+  for (const name of [/이용약관 보기/, /개인정보 처리방침 보기/]) {
+    await expect(page.getByRole('link', { name })).toHaveAttribute('target', '_blank');
+  }
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: '이용약관' })).toBeVisible();
   await shot(page, '진짜-01-가입-양식');
   await page.getByLabel('이메일').fill(email);
   await page.getByRole('button', { name: '번호 받기' }).click();
@@ -100,6 +105,9 @@ test('가입해 패스키를 등록하고 로그인한 뒤 로그아웃한다', 
 
   // 로그인
   await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
+  // 다른 길 — 서비스 소개 링크, 복구 신청은 화면이 열리기 전이라 링크가 아닌 「준비 중」 글
+  await expect(page.getByRole('link', { name: '서비스 소개' })).toHaveAttribute('href', '/');
+  await expect(page.getByText('준비 중')).toBeVisible();
   await shot(page, '진짜-05-로그인');
   await page.getByRole('button', { name: '패스키로 로그인' }).click();
 

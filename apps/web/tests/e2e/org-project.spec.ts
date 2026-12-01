@@ -70,8 +70,14 @@ test('소유자가 사용자 관리에서 구성원을 발급한다', async ({ p
     );
     await expect(page.getByText('역할을 회수했습니다')).toBeVisible();
   });
-  // 이 줄에서 실패한 응답은 로그인 전의 내 계정 조회(401)뿐이어야 한다
-  expect(failures.filter((line) => !line.startsWith('401 GET /api/v1/me'))).toEqual([]);
+  // 실패한 응답은 로그인 전의 내 계정 조회(401)와 아직 게시하지 않은 운영 고지(404)뿐이어야 한다
+  expect(
+    failures.filter(
+      (line) =>
+        !line.startsWith('401 GET /api/v1/me') &&
+        !/^404 GET \/api\/v1\/public\/legal-documents /.test(line),
+    ),
+  ).toEqual([]);
 });
 
 test('받은 사람이 메일의 링크로 활성화해 로그인한다 — 대신 답하는 것 없이', async ({

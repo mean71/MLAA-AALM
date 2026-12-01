@@ -146,3 +146,42 @@ test('운영 고지에 상태 페이지 주소가 있으면 바닥에 서비스 
   expect(status).toHaveAttribute('target', '_blank');
   expect(status).toHaveAttribute('data-design-id', 'foot:ft-status');
 });
+
+test('로그인한 채 활성화 링크를 열면 대시보드로 보내지 않고, 로그아웃하면 같은 주소에서 첫 접속을 잇는다', async () => {
+  let signedIn = true;
+  let loggedOut = false;
+  client.defaults.adapter = (config) => {
+    const url = config.url ?? '';
+    if (config.method === 'delete' && url.startsWith('/api/v1/auth/sessions/current')) {
+      signedIn = false;
+      loggedOut = true;
+      return Promise.resolve({ status: 204, statusText: '', headers: {}, config, data: '' });
+    }
+    if (url.startsWith('/api/v1/me') && signedIn)
+      return Promise.resolve({
+        status: 200,
+        statusText: '',
+        headers: {},
+        config,
+        data: { id: 'acc-owner', kind: '소유자', member_name: '정하람' },
+      });
+    return adapter(config);
+  };
+  const Stub = createRoutesStub([
+    {
+      path: '/',
+      Component: AuthLayout,
+      children: [{ id: 'PG-AUTH-03', path: 'activate', Component: () => <p>첫 접속 화면</p> }],
+    },
+  ]);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <Stub initialEntries={['/activate']} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole('heading', { name: '이미 로그인해 있습니다' })).toBeVisible();
+  expect(screen.queryByText('첫 접속 화면')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '로그아웃하고 계속' }));
+  expect(await screen.findByText('첫 접속 화면')).toBeVisible();
+  expect(loggedOut).toBe(true);
+});

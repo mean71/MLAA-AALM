@@ -12,7 +12,10 @@ export function StatePanel({
   note,
   actions,
   role,
+  designIds,
 }: {
+  /** 화면 설계 항목 ID — 제목 · 글에 단다 */
+  designIds?: { title?: string; message?: string };
   title: string;
   message: string;
   note?: string;
@@ -24,8 +27,12 @@ export function StatePanel({
       role={role}
       className="mx-auto flex w-full max-w-140 flex-col items-stretch gap-3 px-4 py-8 text-center tablet:items-center tablet:py-16"
     >
-      <h1 className="text-2xl font-bold text-text-strong">{title}</h1>
-      <p className="text-lg leading-body text-text-default">{message}</p>
+      <h1 data-design-id={designIds?.title} className="text-2xl font-bold text-text-strong">
+        {title}
+      </h1>
+      <p data-design-id={designIds?.message} className="text-lg leading-body text-text-default">
+        {message}
+      </p>
       {note ? <p className="font-mono text-sm text-text-subtle">{note}</p> : null}
       {actions ? (
         <div className="mt-3 flex flex-col gap-2 tablet:flex-row tablet:justify-center">
@@ -40,10 +47,11 @@ export function StatePanel({
 export function NotFoundState({ onHome }: { onHome: () => void }) {
   return (
     <StatePanel
+      designIds={{ title: 'PG-COM-20:title', message: 'PG-COM-20:d-msg' }}
       title={t('state.notFound.title')}
       message={t('state.notFound.message')}
       actions={
-        <Button variant="primary" onClick={onHome}>
+        <Button data-design-id="PG-COM-20:b-home" variant="primary" onClick={onHome}>
           {t('common.toDashboard')}
         </Button>
       }

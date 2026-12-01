@@ -143,6 +143,14 @@ export const messages = {
   'account.logout': '로그아웃',
   'account.logout.busy': '로그아웃 중',
   'account.logout.failed': '로그아웃하지 못했습니다. 다시 시도해 주세요',
+  'account.switch': '계정 바꾸기',
+  'account.switch.how':
+    '다른 계정으로 일하려면 로그아웃한 뒤 로그인 화면에서 그 계정의 패스키로 로그인합니다',
+  'activate.signedIn.title': '이미 로그인해 있습니다',
+  'activate.signedIn.body':
+    '이 링크는 새 계정의 첫 접속입니다. 지금 로그인한 계정에서 로그아웃해야 이어서 패스키를 등록할 수 있습니다',
+  'activate.signedIn.logout': '로그아웃하고 계속',
+  'activate.signedIn.stay': '지금 계정으로 대시보드로',
 
   'field.optional': '선택',
 
@@ -154,7 +162,7 @@ export const messages = {
   'signup.closed': '지금은 가입을 받지 않습니다',
   'signup.gateError': '가입을 받는지 확인하지 못했습니다',
   'signup.two':
-    '계정이 둘 생깁니다 — 조직 관리용 소유자 계정과 일하는 업무 계정이 따로 생기고 패스키도 따로 등록합니다. 소유자 계정을 쓴 일은 따로 기록되고 알려집니다',
+    '가입하면 조직의 소유자 계정이 생깁니다 — 이 계정으로 바로 프로젝트를 만들고 일할 수 있습니다. 함께 일할 사람에게는 사용자 관리에서 업무 계정을 발급합니다. 소유자 계정이 한 일은 감사 로그에 남습니다',
   'signup.invite': '초대 코드',
   'signup.invite.hint': '초대받은 사람만 가입할 수 있습니다',
   'signup.invite.required': '초대 코드를 적어 주세요',

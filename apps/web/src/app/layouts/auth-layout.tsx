@@ -1,5 +1,6 @@
-import { Navigate, Outlet, useLocation, useMatches } from 'react-router';
-import { useSession } from '../../features/foundation/auth';
+import { Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
+import { useLogout, useSession } from '../../features/foundation/auth';
+import { Button } from '../../shared/ui/base/button';
 import { SERVICE_LINE } from '../../features/foundation/public';
 import { t } from '../../shared/i18n/t';
 import { DevMailLink } from '../dev-tools/dev-mail-link';
@@ -20,8 +21,10 @@ export default function AuthLayout() {
   // 가입 · 첫 접속은 메일의 인증번호 · 링크가 필요하다 — 개발 서버에서만 보낸 메일 보기로 잇는다
   const mailStep = matches.some((match) => match.id === 'PG-AUTH-02' || match.id === 'PG-AUTH-03');
   const decision = decideRoute(routeAccess(matches, 'pre-auth'), session.status);
+  // 로그인한 채 활성화 링크를 열면 대시보드로 보내지 않는다 — 보내면 주소의 코드가 사라진다
+  const activating = matches.some((match) => match.id === 'PG-AUTH-03');
 
-  if (decision === 'to-home') {
+  if (decision === 'to-home' && !activating) {
     return <Navigate to={nextPath(location.search)} replace />;
   }
   return (
@@ -40,11 +43,55 @@ export default function AuthLayout() {
           id="main"
           className="flex min-w-0 flex-1 flex-col rounded-panel border border-surface-border bg-surface-raised p-6"
         >
-          {decision === 'wait' ? <p role="status">{t('common.loading')}</p> : <Outlet />}
+          {decision === 'wait' ? (
+            <p role="status">{t('common.loading')}</p>
+          ) : decision === 'to-home' ? (
+            <SignedInActivation onLoggedOut={session.retry} />
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
       {mailStep ? <DevMailLink /> : null}
       <PublicFoot />
     </div>
+  );
+}
+
+/**
+ * 로그인한 채 첫 접속(활성화) 링크를 연 사람 — 지금 계정에서 로그아웃하면 같은 주소(코드 포함)로 이어서 첫 접속을 한다.
+ * 주소를 바꾸지 않으므로 링크의 코드가 남는다.
+ */
+function SignedInActivation({ onLoggedOut }: { onLoggedOut: () => void }) {
+  const navigate = useNavigate();
+  const { logout, busy, failed } = useLogout();
+  return (
+    <section aria-labelledby="activate-signed-in" className="flex flex-col gap-3">
+      <h1 id="activate-signed-in" className="text-2xl font-bold text-text-strong">
+        {t('activate.signedIn.title')}
+      </h1>
+      <p className="text-lg leading-body text-text-default">{t('activate.signedIn.body')}</p>
+      {failed ? (
+        <p role="alert" className="text-md text-tone-danger-fg">
+          {t('account.logout.failed')}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="primary"
+          busy={busy}
+          busyLabel={t('account.logout.busy')}
+          onClick={() =>
+            void logout().then((done) => {
+              // 세션을 다시 읽어 「로그인하지 않음」이 되면 같은 주소의 첫 접속 화면이 열린다
+              if (done) onLoggedOut();
+            })
+          }
+        >
+          {t('activate.signedIn.logout')}
+        </Button>
+        <Button onClick={() => navigate('/')}>{t('activate.signedIn.stay')}</Button>
+      </div>
+    </section>
   );
 }

@@ -237,7 +237,12 @@ export function UserDetailPage({ auditPanel }: { auditPanel?: (accountId: string
           />
         ) : null}
         {tab === 'roles' ? (
-          <RolesTab account={data} onChanged={refresh} startGiving={search.get('give') === '1'} />
+          <RolesTab
+            account={data}
+            onChanged={refresh}
+            startGiving={search.get('give') === '1'}
+            {...(search.get('project') ? { startProject: search.get('project') ?? '' } : {})}
+          />
         ) : null}
         {tab === 'activation' ? (
           <ActivationTab

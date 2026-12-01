@@ -6,7 +6,14 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { client } from '../../../../shared/api/client';
 import type { RoleItem } from '../../../../shared/api/generated/types.gen';
 import { createQueryClient } from '../../../../shared/api/query-client';
-import { internationalPhone, localPhone, roleOptions, validPhone } from '../model/accounts';
+import {
+  grantChoices,
+  internationalPhone,
+  localPhone,
+  pickedGrants,
+  roleOptions,
+  validPhone,
+} from '../model/accounts';
 import { codeState } from '../model/codes';
 import { parentChoices, teamLines } from '../model/teams';
 import { UsersPage } from './users-page';
@@ -16,6 +23,9 @@ const originalAdapter = client.defaults.adapter;
 const OWNER = '019ac0de-0000-7000-8000-000000000001';
 const ROLE_EDITOR = '019ac0de-0000-7000-8000-0000000000e1';
 const ROLE_ORG = '019ac0de-0000-7000-8000-0000000000e2';
+const ROLE_BASE = '019ac0de-0000-7000-8000-0000000000e3';
+const ROLE_REGISTER = '019ac0de-0000-7000-8000-0000000000e4';
+const ROLE_APPROVER = '019ac0de-0000-7000-8000-0000000000e5';
 const ROLE_DEFAULTS = {
   version: 1,
   role_class: '일반',
@@ -81,10 +91,29 @@ const adapter: AxiosAdapter = (config) => {
             id: ROLE_ORG,
             name: '조직 관리자',
             scope: '조직',
-            actions: [{ action_id: 'P-GRANT', scope: '조직' }],
+            actions: [
+              { action_id: 'P-GRANT', scope: '조직' },
+              { action_id: 'P-PROJECT', scope: '조직' },
+            ],
+          },
+          { ...ROLE_DEFAULTS, id: ROLE_BASE, name: '조직 구성원' },
+          {
+            ...ROLE_DEFAULTS,
+            id: ROLE_REGISTER,
+            name: '프로젝트 만드는 사람',
+            scope: '조직',
+            actions: [{ action_id: 'P-PROJECT', scope: '조직' }],
+          },
+          {
+            ...ROLE_DEFAULTS,
+            id: ROLE_APPROVER,
+            name: '승인자',
+            role_class: '승인 전용',
+            scope: '프로젝트',
+            actions: [{ action_id: 'P-BASELINE-CHANGE', scope: '프로젝트' }],
           },
         ] satisfies RoleItem[],
-        total: 2,
+        total: 5,
         page: 1,
         size: 25,
       });
@@ -279,24 +308,31 @@ test('필수 칸과 본인 확인 표시가 없으면 발급하지 않고 칸 �
   expect(await screen.findByText('이름을 적어 주세요')).toBeInTheDocument();
   expect(screen.getByText('이메일 형식이 아닙니다')).toBeInTheDocument();
   expect(screen.getByText('휴대폰 번호는 숫자 10~11자리로 적어 주세요')).toBeInTheDocument();
-  expect(screen.getByText('권한 역할을 골라 주세요')).toBeInTheDocument();
   expect(screen.getByText('다른 길로 본인을 확인했는지 표시해 주세요')).toBeInTheDocument();
   expect(posts()).toEqual([]);
 });
 
-test('발급 — 구성원 등록 → 계정 발급(역할과 범위) → 연결 차례로 보내고 새 계정의 활성화 탭으로 간다', async () => {
+test('발급 — 바탕 · 켠 조직 역할 · 프로젝트마다 켠 역할들을 한 요청의 할당 여럿으로 보내고 활성화 탭으로 간다', async () => {
   renderUsers();
   await screen.findByRole('table', { name: '계정 표' });
   await waitFor(() => expect(screen.getByRole('button', { name: '사용자 발급' })).toBeEnabled());
   screen.getByRole('button', { name: '사용자 발급' }).click();
   await screen.findByRole('heading', { name: '사용자 발급' });
-  await screen.findByRole('option', { name: '편집자 (프로젝트)' });
+  // 역할은 드롭다운 하나가 아니다 — 바탕은 늘 켜져 있고 끌 수 없다
+  const base = await screen.findByRole('checkbox', { name: /조직 구성원/ });
+  expect(base).toBeChecked();
+  expect(base).toBeDisabled();
+  expect(screen.queryByLabelText('권한 역할')).toBeNull();
 
   type('구성원 이름', ' 김작성 ');
   type('이메일', 'writer@example.com');
-  fireEvent.change(screen.getByLabelText('권한 역할'), { target: { value: ROLE_EDITOR } });
-  // 프로젝트 범위의 역할이면 프로젝트를 고른다
-  fireEvent.change(await screen.findByLabelText('범위'), { target: { value: PROJECT } });
+  fireEvent.click(screen.getByRole('checkbox', { name: /프로젝트 만드는 사람/ }));
+  fireEvent.click(screen.getByRole('button', { name: '프로젝트 더하기' }));
+  const row = screen.getByRole('group', { name: '프로젝트 1' });
+  fireEvent.change(within(row).getByLabelText('프로젝트'), { target: { value: PROJECT } });
+  fireEvent.click(within(row).getByRole('checkbox', { name: '편집자' }));
+  // 승인자는 발급에 붙이지 않는다 — 꺼 둔 칸과 까닭만 보인다
+  expect(within(row).getByRole('checkbox', { name: /승인자/ })).toBeDisabled();
   screen.getByLabelText(/다른 길로 확인함/).click();
   screen.getByRole('button', { name: '발급' }).click();
 
@@ -311,7 +347,11 @@ test('발급 — 구성원 등록 → 계정 발급(역할과 범위) → 연결
   const body = (call: string) => seen.find((item) => item.call === call)!.body;
   expect(body('POST /api/v1/org/members')).toEqual({ name: '김작성', email: 'writer@example.com' });
   expect(body('POST /api/v1/org/accounts')).toEqual({
-    role_grants: [{ role_id: ROLE_EDITOR, scope_kind: '프로젝트', scope_project_id: PROJECT }],
+    role_grants: [
+      { role_id: ROLE_BASE, scope_kind: '조직' },
+      { role_id: ROLE_REGISTER, scope_kind: '조직' },
+      { role_id: ROLE_EDITOR, scope_kind: '프로젝트', scope_project_id: PROJECT },
+    ],
   });
   expect(body('POST /api/v1/org/accounts/account-1/link')).toEqual({
     member_id: 'member-1',
@@ -322,21 +362,101 @@ test('발급 — 구성원 등록 → 계정 발급(역할과 범위) → 연결
   expect(screen.queryByText(/ACT-ONCE/)).toBeNull();
 });
 
+test('프로젝트 줄은 프로젝트와 켠 역할이 있어야 하고 같은 프로젝트는 두 번 고르지 않는다', async () => {
+  renderUsers('/org/users?dialog=issue');
+  await screen.findByRole('checkbox', { name: /조직 구성원/ });
+  type('구성원 이름', '김작성');
+  type('이메일', 'writer@example.com');
+  screen.getByLabelText(/다른 길로 확인함/).click();
+  fireEvent.click(screen.getByRole('button', { name: '프로젝트 더하기' }));
+  screen.getByRole('button', { name: '발급' }).click();
+  expect(await screen.findByText('프로젝트를 골라 주세요')).toBeInTheDocument();
+
+  const first = screen.getByRole('group', { name: '프로젝트 1' });
+  fireEvent.change(within(first).getByLabelText('프로젝트'), { target: { value: PROJECT } });
+  screen.getByRole('button', { name: '발급' }).click();
+  expect(await screen.findByText('이 프로젝트에서 줄 역할을 켜 주세요')).toBeInTheDocument();
+
+  fireEvent.click(within(first).getByRole('checkbox', { name: '편집자' }));
+  fireEvent.click(screen.getByRole('button', { name: '프로젝트 더하기' }));
+  const second = screen.getByRole('group', { name: '프로젝트 2' });
+  fireEvent.change(within(second).getByLabelText('프로젝트'), { target: { value: PROJECT } });
+  fireEvent.click(within(second).getByRole('checkbox', { name: '편집자' }));
+  screen.getByRole('button', { name: '발급' }).click();
+  expect(await screen.findByText('이미 고른 프로젝트입니다')).toBeInTheDocument();
+  expect(posts()).toEqual([]);
+});
+
 test('발급하지 못하면 까닭을 양식 위에 보이고 적은 값은 그대로 둔다', async () => {
   fail['POST /api/v1/org/accounts'] = 403;
   renderUsers('/org/users?dialog=issue');
-  await screen.findByRole('option', { name: '조직 관리자 (조직)' });
+  await screen.findByRole('checkbox', { name: /조직 관리자/ });
   type('구성원 이름', '김작성');
   type('이메일', 'writer@example.com');
-  fireEvent.change(screen.getByLabelText('권한 역할'), { target: { value: ROLE_ORG } });
+  fireEvent.click(screen.getByRole('checkbox', { name: /조직 관리자/ }));
+  // 조직 관리자가 다른 조직 역할의 일을 모두 덮으면 — 켜진 채 꺼 두고 따로 보내지 않는다
+  const register = screen.getByRole('checkbox', { name: /프로젝트 만드는 사람/ });
+  expect(register).toBeChecked();
+  expect(register).toBeDisabled();
+  expect(screen.getByText('조직 관리자에 들어 있습니다')).toBeInTheDocument();
   screen.getByLabelText(/다른 길로 확인함/).click();
   screen.getByRole('button', { name: '발급' }).click();
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('이 역할을 줄 권한이 없어');
+  expect(await screen.findByRole('alert')).toHaveTextContent('내가 줄 수 없는 것이 있어');
   expect(screen.getByLabelText('구성원 이름')).toHaveValue('김작성');
-  // 조직 범위의 역할이면 범위를 고르지 않는다 — 「조직 전체」로 보인다
-  expect(screen.queryByLabelText('범위')).toBeNull();
-  expect(screen.getByText('조직 전체')).toBeInTheDocument();
+  const body = seen.find((item) => item.call === 'POST /api/v1/org/accounts')!.body;
+  expect(body).toEqual({
+    role_grants: [
+      { role_id: ROLE_BASE, scope_kind: '조직' },
+      { role_id: ROLE_ORG, scope_kind: '조직' },
+    ],
+  });
+});
+
+test('역할 목록을 바탕 · 조직 전체 · 프로젝트 역할 · 승인으로 자료에 따라 나누고 범위가 섞인 역할은 뺀다', () => {
+  const choices = grantChoices({
+    items: [
+      { ...ROLE_DEFAULTS, id: 'm', name: '조직 구성원' },
+      {
+        ...ROLE_DEFAULTS,
+        id: 'r',
+        name: '프로젝트 만드는 사람',
+        scope: '조직',
+        actions: [{ action_id: 'P-PROJECT', scope: '조직' }],
+      },
+      {
+        ...ROLE_DEFAULTS,
+        id: 'e',
+        name: '편집자',
+        scope: '프로젝트',
+        actions: [{ action_id: 'P-REQ', scope: '프로젝트' }],
+      },
+      { ...ROLE_DEFAULTS, id: 'x', name: '승인자', role_class: '승인 전용', grantable: false },
+      { ...ROLE_DEFAULTS, id: 'o', name: '소유자', role_class: '주인', grantable: false },
+      { ...ROLE_DEFAULTS, id: 'g', name: '못 주는 역할', scope: '조직', grantable: false },
+      {
+        ...ROLE_DEFAULTS,
+        id: 'mix',
+        name: '섞인 역할',
+        actions: [
+          { action_id: 'P-GRANT', scope: '조직' },
+          { action_id: 'P-REQ', scope: '프로젝트' },
+        ],
+      },
+    ],
+    total: 7,
+    page: 1,
+    size: 25,
+  });
+  expect(choices.base?.id).toBe('m');
+  expect(choices.org.map((choice) => choice.name)).toEqual(['프로젝트 만드는 사람']);
+  expect(choices.project.map((choice) => choice.name)).toEqual(['편집자']);
+  expect(choices.approver?.id).toBe('x');
+  // 이미 받은 바탕은 다시 보내지 않고, 역할 탭에서는 바탕을 켰을 때만 보낸다
+  expect(pickedGrants(choices, new Set(), [], new Set(['m']), false)).toEqual([]);
+  expect(
+    pickedGrants(choices, new Set(['r']), [], new Set(), false).map((grant) => grant.role.id),
+  ).toEqual(['r']);
 });
 
 test('역할마다 한 줄인 응답에서 이름과 버전, 줄 수 있는 범위를 읽는다', () => {

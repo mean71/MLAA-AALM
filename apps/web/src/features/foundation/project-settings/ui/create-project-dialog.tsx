@@ -23,7 +23,7 @@ export function CreateProjectDialog({
   onCreated,
 }: {
   onClose: () => void;
-  onCreated: (projectId: string, name: string) => void;
+  onCreated: (projectId: string) => void;
 }) {
   const form = useForm<{ name: string }>({ mode: 'onBlur', defaultValues: { name: '' } });
   const [busy, setBusy] = useState(false);
@@ -35,7 +35,7 @@ export function CreateProjectDialog({
     setFailure(null);
     requestKey.current ??= crypto.randomUUID();
     try {
-      onCreated(await createProject(name, requestKey.current), name.trim());
+      onCreated(await createProject(name, requestKey.current));
     } catch (error) {
       if (error instanceof HttpError && error.status !== 0) {
         requestKey.current = null;

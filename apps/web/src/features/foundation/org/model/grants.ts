@@ -80,3 +80,12 @@ export function grantBlockedReason(
   }
   return account.kind === '작업' ? null : 'not-work-account';
 }
+
+/** 받은 조직 범위 권한 — 회수되지 않은 조직 범위 할당의 역할(권한 켜기 카드가 「받음」으로 보인다) */
+export function heldOrgRoles(account: AccountDetail): Set<string> {
+  return new Set(
+    (account.role_grants as GrantLine[])
+      .filter((grant) => grant.scope_kind === '조직' && !isRevoked(grant))
+      .map((grant) => grant.role_id),
+  );
+}

@@ -131,19 +131,32 @@ export interface Issued {
 }
 
 /** 소유자로 로그인한 창에서 사용자 관리 → 사용자 발급. 끝나면 새 계정의 사용자 상세(활성화 탭)에 있다 */
-/** 역할 고르기 — 선택지 글은 「이름 (범위)」 모양이라 이름으로 시작하는 것을 고른다. */
-async function pickRole(role: Locator, roleLabel: string) {
-  const option = role
-    .locator('option')
-    .filter({ hasText: new RegExp('^' + roleLabel + '( [(]|$)') });
-  await expect(option).toHaveCount(1);
-  await role.selectOption((await option.getAttribute('value')) ?? '');
+/**
+ * 역할 켜기 — 조직 역할은 그 칸을 켜고, 프로젝트(이름이나 ID)를 주면 프로젝트 줄에서 그 프로젝트를 골라 역할을 켠다.
+ * 「조직 구성원」은 늘 붙는 바탕이라 켤 것이 없다.
+ */
+async function turnOnRole(
+  scope: Locator,
+  roleLabel: string,
+  project?: { label: string } | { value: string },
+) {
+  if (roleLabel === '조직 구성원') {
+    return;
+  }
+  if (!project) {
+    await scope.getByRole('checkbox', { name: roleLabel, exact: true }).check();
+    return;
+  }
+  const add = scope.getByRole('button', { name: '프로젝트 더하기' });
+  if (await add.count()) {
+    await add.click();
+  }
+  const row = scope.getByRole('group', { name: '프로젝트 1' });
+  await row.getByLabel('프로젝트', { exact: true }).selectOption(project);
+  await row.getByRole('checkbox', { name: roleLabel, exact: true }).check();
 }
 
-/**
- * projectName: 프로젝트 범위 역할(예: 승인자)이면 발급 양식에서 그 프로젝트를 범위로 고른다.
- * 승인 전용 역할은 이미 있는 계정에는 아직 줄 수 없어, 발급할 때 함께 붙인다.
- */
+/** projectName: 프로젝트 역할(예: 편집자)이면 발급 양식에서 프로젝트 줄을 더해 그 프로젝트에 켠다. */
 export async function issueMember(
   page: Page,
   tag: string,
@@ -162,14 +175,11 @@ export async function issueMember(
   await expect(page.getByRole('heading', { name: '사용자 발급' })).toBeVisible();
   await page.getByLabel('구성원 이름').fill(memberName);
   await page.getByLabel('이메일').fill(memberEmail);
-  const role = page.getByLabel('권한 역할');
-  await pickRole(role, roleLabel);
-  if (projectName) {
-    await page
-      .getByRole('dialog', { name: '사용자 발급' })
-      .getByLabel('범위', { exact: true })
-      .selectOption({ label: projectName });
-  }
+  await turnOnRole(
+    page.getByRole('dialog', { name: '사용자 발급' }),
+    roleLabel,
+    projectName ? { label: projectName } : undefined,
+  );
   await page.getByLabel(/다른 길로 확인함/).check();
   await page.getByRole('button', { name: '발급', exact: true }).click();
   await expect(page.getByText('계정을 발급했습니다')).toBeVisible();
@@ -246,11 +256,7 @@ async function grantRole(page: Page, memberName: string, roleLabel: string, proj
   await page.getByRole('tab', { name: /^역할/ }).click();
   await page.getByRole('button', { name: '역할 주기' }).click();
   const card = page.getByRole('region', { name: '역할 주기' });
-  const role = card.getByLabel('권한 역할');
-  await pickRole(role, roleLabel);
-  if (projectId) {
-    await card.getByLabel('범위', { exact: true }).selectOption(projectId);
-  }
+  await turnOnRole(card, roleLabel, projectId ? { value: projectId } : undefined);
   await saveRoleWithPasskey(page, card, '/api/v1/org/role-grants');
   await expect(page.getByText('역할을 주었습니다')).toBeVisible();
   await expect(

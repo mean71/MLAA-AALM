@@ -26,12 +26,10 @@ export async function issueAccount(input: IssueInput, requestKey: string): Promi
   const account = await postOrgAccounts({
     headers: writeHeaders(`${requestKey}-account`),
     body: {
-      role_grants: [
-        {
-          role_id: input.role.id,
-          ...grantScope(input.role, input.projectId),
-        },
-      ],
+      role_grants: input.grants.map((grant) => ({
+        role_id: grant.role.id,
+        ...grantScope(grant.role, grant.projectId),
+      })),
     },
     throwOnError: true,
   });

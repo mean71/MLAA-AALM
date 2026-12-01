@@ -52,6 +52,148 @@ export function roleOptions(
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 }
 
+/** 조직 전체에 켜는 권한 하나 — 덮기를 계산하려고 허용 행위(행위 · 범위)를 함께 든다 */
+export interface OrgChoice extends RoleOption {
+  actions: string[];
+}
+
+/**
+ * 역할 여러 개 켜기 — 역할 목록을 범위에 따라 나눈다. 역할 번호가 아니라 자료로 가른다.
+ * - 바탕: 허용 행위가 없는 제품 기본 일반 역할(조직 구성원) — 모든 업무 계정에 붙고 끄지 못한다
+ * - 조직 전체: 범위가 조직인 일반 역할 — 켜는 대로 여럿
+ * - 프로젝트 역할: 범위가 프로젝트인 일반 역할 — 프로젝트마다 켜는 대로 여럿
+ * - 승인: 승인 전용 역할 — 같은 패스키를 다시 확인하는 길로만 주므로 여기서는 켜지 않는다(까닭을 보인다)
+ */
+export interface GrantChoices {
+  base: RoleOption | null;
+  org: OrgChoice[];
+  project: RoleOption[];
+  approver: RoleOption | null;
+}
+
+export function grantChoices(response: GetOrgRolesResponse | undefined): GrantChoices {
+  const choices: GrantChoices = { base: null, org: [], project: [], approver: null };
+  const seen = new Set<string>();
+  for (const row of response?.items ?? []) {
+    if (!row.id || seen.has(row.id)) {
+      continue;
+    }
+    seen.add(row.id);
+    if (row.scope === '서비스' || row.role_class === '주인' || row.role_class === '서비스') {
+      continue;
+    }
+    const option: RoleOption = {
+      id: row.id,
+      name: row.name,
+      scope: row.scope === '조직' || row.scope === '프로젝트' ? row.scope : null,
+      version: row.version,
+      ...(row.role_class === '승인 전용' ? { roleClass: row.role_class } : {}),
+    };
+    if (row.role_class === '승인 전용') {
+      // 승인 전용 역할은 위임 상한과 따로 정한 권한으로 준다 — 줄 수 있는지는 저장할 때 서버가 판정한다
+      choices.approver ??= { ...option, scope: '프로젝트' };
+      continue;
+    }
+    if (row.grantable === false || (option.scope === null && row.actions.length > 0)) {
+      // 줄 수 없는 역할과 범위가 섞인 역할(서버가 받지 않는다)은 고를 수 없다
+      continue;
+    }
+    if (row.product_role && row.actions.length === 0) {
+      choices.base ??= option;
+    } else if (option.scope === '프로젝트') {
+      choices.project.push(option);
+    } else {
+      choices.org.push({
+        ...option,
+        actions: row.actions.map((action) => `${action.action_id}@${action.scope}`),
+      });
+    }
+  }
+  const byName = (a: RoleOption, b: RoleOption) => a.name.localeCompare(b.name, 'ko');
+  choices.org.sort(byName);
+  choices.project.sort(byName);
+  return choices;
+}
+
+/**
+ * 이 칸을 덮는 다른 칸 — 켠(또는 받은) 칸 가운데 이 칸의 행위를 모두 가진 것.
+ * 덮이면 화면은 「들어 있음」으로 보이고 따로 보내지 않는다. 없으면 undefined
+ */
+export function coveredBy(choice: OrgChoice, on: ReadonlyArray<OrgChoice>): OrgChoice | undefined {
+  return on.find(
+    (other) =>
+      other.id !== choice.id &&
+      choice.actions.length > 0 &&
+      choice.actions.every((action) => other.actions.includes(action)),
+  );
+}
+
+/** 프로젝트 한 줄 — 프로젝트 하나에 켠 프로젝트 역할 여럿 */
+export interface ProjectPick {
+  key: string;
+  projectId: string;
+  roleIds: string[];
+}
+
+export type ProjectPickError = 'project' | 'empty' | 'duplicate';
+
+/** 프로젝트 줄의 잘못 — 줄마다. 잘못이 없으면 빈 객체 */
+export function projectPickErrors(
+  rows: ReadonlyArray<ProjectPick>,
+): Record<string, ProjectPickError> {
+  const errors: Record<string, ProjectPickError> = {};
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (row.projectId === '') {
+      errors[row.key] = 'project';
+    } else if (row.roleIds.length === 0) {
+      errors[row.key] = 'empty';
+    } else if (seen.has(row.projectId)) {
+      errors[row.key] = 'duplicate';
+    }
+    seen.add(row.projectId);
+  }
+  return errors;
+}
+
+/** 붙일 할당 하나 — 역할과, 프로젝트 범위면 그 프로젝트 */
+export interface PickedGrant {
+  role: RoleOption;
+  projectId: string | null;
+}
+
+/**
+ * 켠 칸을 할당 목록으로 — 바탕 · 덮이지 않은 조직 역할 · 프로젝트 줄마다 켠 역할.
+ * held: 이미 받은 조직 범위 역할(역할 탭) — 그 칸과 그 칸이 덮는 칸은 보내지 않는다
+ */
+export function pickedGrants(
+  choices: GrantChoices,
+  orgOn: ReadonlySet<string>,
+  rows: ReadonlyArray<ProjectPick>,
+  held: ReadonlySet<string> = new Set(),
+  baseAlways = true,
+): PickedGrant[] {
+  const grants: PickedGrant[] = [];
+  const base = choices.base;
+  if (base && !held.has(base.id) && (baseAlways || orgOn.has(base.id))) {
+    grants.push({ role: base, projectId: null });
+  }
+  const on = choices.org.filter((choice) => orgOn.has(choice.id) || held.has(choice.id));
+  for (const choice of choices.org) {
+    if (orgOn.has(choice.id) && !held.has(choice.id) && !coveredBy(choice, on)) {
+      grants.push({ role: choice, projectId: null });
+    }
+  }
+  for (const row of rows) {
+    for (const role of choices.project.filter((option) => row.roleIds.includes(option.id))) {
+      if (row.projectId) {
+        grants.push({ role, projectId: row.projectId });
+      }
+    }
+  }
+  return grants;
+}
+
 /** 계정 표의 「계정」 칸 — 연결이 있으면 구성원 이름, 없으면 「연결 없음 · 계정 종류 · 짧은 계정 번호」 */
 export function accountLabel(row: AccountRow): string {
   return row.linked && row.member_name ? row.member_name : `${row.display} · ${shortId(row.id)}`;
@@ -172,7 +314,6 @@ export interface IssueInput {
   name: string;
   email: string;
   phone: string;
-  role: RoleOption;
-  /** 프로젝트 범위의 역할일 때 고른 프로젝트 */
-  projectId: string | null;
+  /** 붙일 할당 — 바탕 · 켠 조직 역할 · 프로젝트 줄마다 켠 역할(한 요청으로 함께) */
+  grants: PickedGrant[];
 }

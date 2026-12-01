@@ -27,6 +27,13 @@ test('같은 입력의 생성물은 같고 기존 서비스 주소·형 대응�
   assert.match(first['src/shared/config/route-guards.generated.ts'], /PG-ORG-07/);
 });
 
+test('개발 서버 전용 경로는 입력 밖에서 개발 서버 표지가 있을 때만 붙는다', async () => {
+  const routes = (await render(input, contract, sdk))['src/routes.ts'];
+  assert.match(routes, /process\.env\.MLAA_DEV_TOOLS === '1'\s*\?\s*\[\s*route\('dev\/mail'/);
+  assert.ok(!input.routes.some((r) => r.path.startsWith('/dev')));
+  assert.ok(!JSON.stringify(input).includes('DEV-MAIL'));
+});
+
 test('중복 경로·상속 잔재·조회 누락·주인 조회 불일치를 거부한다', () => {
   for (const change of [
     (x) => (x.routes[1].path = x.routes[0].path),
@@ -37,6 +44,7 @@ test('중복 경로·상속 잔재·조회 누락·주인 조회 불일치를 �
     (x) => (x.layouts[0].file = '../outside.tsx'),
     (x) => (x.definitions[0].entities = ['UNKNOWN_ENTITY']),
     (x) => (x.routes[0].unknown = 'value'),
+    (x) => (x.routes[0].path = '/dev/mail'),
   ]) {
     const x = copy();
     change(x);

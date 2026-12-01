@@ -8,6 +8,10 @@
     {
       "file": "public-pages.spec.ts",
       "why": "소개 화면 자체 검사"
+    },
+    {
+      "file": "dev-mail.spec.ts",
+      "why": "개발 서버 전용 도구 검사 — 제품 화면 아님"
     }
   ],
   "withoutRoute": [

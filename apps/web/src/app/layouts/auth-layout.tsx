@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation, useMatches } from 'react-router';
 import { useSession } from '../../features/foundation/auth';
 import { t } from '../../shared/i18n/t';
+import { DevMailLink } from '../dev-tools/dev-mail-link';
 import { decideRoute, nextPath, routeAccess } from '../router/guard';
 import { PublicHead } from './public-head';
 
@@ -13,6 +14,8 @@ export default function AuthLayout() {
   const location = useLocation();
   const matches = useMatches();
   const onLogin = matches.some((match) => match.id === 'PG-AUTH-01');
+  // 가입 · 첫 접속은 메일의 인증번호 · 링크가 필요하다 — 개발 서버에서만 보낸 메일 보기로 잇는다
+  const mailStep = matches.some((match) => match.id === 'PG-AUTH-02' || match.id === 'PG-AUTH-03');
   const decision = decideRoute(routeAccess(matches, 'pre-auth'), session.status);
 
   if (decision === 'to-home') {
@@ -32,6 +35,7 @@ export default function AuthLayout() {
           {decision === 'wait' ? <p role="status">{t('common.loading')}</p> : <Outlet />}
         </main>
       </div>
+      {mailStep ? <DevMailLink /> : null}
     </div>
   );
 }

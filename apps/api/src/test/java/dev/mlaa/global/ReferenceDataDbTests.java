@@ -271,7 +271,9 @@ class ReferenceDataDbTests {
 
     runAsMigrator();
 
-    assertThat(asAdmin("select name || '|' || summary || '|' || sort_no from mlaa.action where id = 'P-REQ'"))
+    assertThat(
+            asAdmin(
+                "select name || '|' || summary || '|' || sort_no from mlaa.action where id = 'P-REQ'"))
         .containsExactly("요구 쓰기|요구를 만들고 고치고 보관한다 — 승인된 요구는 변경 요청으로|3");
   }
 
@@ -290,7 +292,8 @@ class ReferenceDataDbTests {
     assertThat(asAdmin("select string_agg(sort_no::text, ',' order by sort_no) from mlaa.action"))
         .containsExactly(
             String.join(
-                ",", java.util.stream.IntStream.rangeClosed(1, 34).mapToObj(String::valueOf).toList()));
+                ",",
+                java.util.stream.IntStream.rangeClosed(1, 34).mapToObj(String::valueOf).toList()));
     // 화면에 보이는 이름에 행위 ID · 옛 낱말이 없다
     assertThat(
             one(

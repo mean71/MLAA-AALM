@@ -80,7 +80,8 @@
   <select id="allowedActions" resultType="string">
     select distinct ra.action_id
     from mlaa.v_effective_grant g
-    join mlaa.role_allowed_action ra on ra.role_id = g.role_id and ra.ver = g.role_ver
+    join mlaa.access_role cr on cr.id = g.role_id and cr.archived_at is null
+    join mlaa.role_allowed_action ra on ra.role_id = cr.id and ra.ver = cr.cur_ver
     where g.subject_id = #{accountId}
       and (g.scope_kind = '조직'
         <if test="projectId != null">or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId})</if>)

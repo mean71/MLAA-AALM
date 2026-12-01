@@ -64,7 +64,8 @@
     where p.archived = false
       and exists (
         select 1 from mlaa.v_effective_grant g
-        join mlaa.role_allowed_action ra on ra.role_id = g.role_id and ra.ver = g.role_ver
+        join mlaa.access_role cr on cr.id = g.role_id and cr.archived_at is null
+        join mlaa.role_allowed_action ra on ra.role_id = cr.id and ra.ver = cr.cur_ver
         where g.subject_id = #{accountId} and ra.action_id = 'P-VIEW-CONTENT'
           and (g.scope_kind = '조직' or (g.scope_kind = '프로젝트' and g.scope_prj_id = p.id)))
     <if test="conditions.search != null">
@@ -102,7 +103,8 @@
     left join mlaa.member m on m.org_id = l.org_id and m.id = l.mem_id
     where (g.scope_kind = '조직' or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId}))
       and exists (select 1 from mlaa.role_allowed_action ra
-                   where ra.role_id = g.role_id and ra.ver = g.role_ver and ra.action_id = 'P-VIEW-CONTENT')
+                   join mlaa.access_role cr on cr.id = ra.role_id and cr.cur_ver = ra.ver and cr.archived_at is null
+                   where ra.role_id = g.role_id and ra.action_id = 'P-VIEW-CONTENT')
     order by a.id, g.at
   </select>
 

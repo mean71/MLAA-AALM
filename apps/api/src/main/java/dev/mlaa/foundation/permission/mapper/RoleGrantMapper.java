@@ -14,9 +14,6 @@ import org.jspecify.annotations.Nullable;
 @Mapper
 public interface RoleGrantMapper {
 
-  /** 보이는 역할 전부(제품 기본 역할 + 이 조직의 역할) */
-  List<RoleRow> roles();
-
   @Nullable RoleRow role(@Param("roleId") UUID roleId);
 
   /** 받는 계정의 종류(없으면 null — 다른 조직의 계정은 보이지 않는다) */

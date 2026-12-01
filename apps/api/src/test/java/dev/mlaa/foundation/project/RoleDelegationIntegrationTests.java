@@ -65,7 +65,7 @@ class RoleDelegationIntegrationTests {
     return flows.body(mvc.perform(get("/api/v1/me").cookie(session))).path("id").asString();
   }
 
-  /** 조직이 만든 역할(그 조직 소속) — 제품 기본 역할과 달리 근거가 되면 「가진 권한 ∩ 줄 수 있는 범위」로 판정한다 */
+  /** 조직이 만든 역할(그 조직 소속) — 근거가 되면 제품 기본 역할과 같이 「남에게 줄 수 있음」만으로 판정한다 */
   private UUID role(String roleClass, String scope, String allowed, String grantable)
       throws Exception {
     UUID id = UUID.randomUUID();
@@ -184,12 +184,20 @@ class RoleDelegationIntegrationTests {
   }
 
   @Test
-  void 가진_권한에_없는_행위와_범위를_위임하지_못한다() throws Exception {
+  void 직접_하지_않는_일도_남에게_줄_수_있음에_있으면_주고_범위_밖은_주지_못한다() throws Exception {
+    // 조직이 만든 역할이 근거여도 「남에게 줄 수 있음」만 본다 — 근거 역할은 요구 쓰기를 직접 하지 않는다
     give(manager, role("일반", "프로젝트", "P-GRANT", "P-REQ"), project);
     UUID target = role("일반", "프로젝트", "P-REQ", "");
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants",
+                flows.grantWithApproval(body(me(recipient), target, project), manager),
+                manager))
+        .andExpect(status().isCreated());
+    UUID wider = role("일반", "프로젝트", "P-REQ,P-TASK", "");
     forbidden(
         mvc.perform(
-            flows.write("/api/v1/org/role-grants", body(me(recipient), target, project), manager)),
+            flows.write("/api/v1/org/role-grants", body(me(recipient), wider, project), manager)),
         "P-GRANT");
     UUID scoped = role("일반", "조직", "P-GRANT,P-REQ", "P-REQ");
     Seeds.run(

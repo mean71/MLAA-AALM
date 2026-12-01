@@ -57,7 +57,7 @@ public class ApprovalService {
   /** 승인 목록에서 정렬할 수 있는 열 */
   private static final Set<String> APPROVAL_SORT = Set.of("approved_at", "target_ver", "action_id");
 
-  private static final Set<String> MANAGEMENT = Set.of("역할 할당", "역할 할당 회수");
+  private static final Set<String> MANAGEMENT = Set.of("역할 할당", "역할 할당 회수", "권한 역할");
 
   private final ApprovalMapper mapper;
   private final AuthorizationPort permissions;
@@ -99,7 +99,7 @@ public class ApprovalService {
     return AuditLog.attempt(
         audit,
         current,
-        MANAGEMENT.contains(request.targetKind()) ? "P-GRANT" : ACTION,
+        MANAGEMENT.contains(request.targetKind()) ? managementAction(request.targetKind()) : ACTION,
         request.targetId(),
         () -> openWork(current, request));
   }
@@ -165,7 +165,7 @@ public class ApprovalService {
         projectId,
         digest,
         request.approvalRequestId());
-    audit.allowed(current, management ? "P-GRANT" : ACTION, targetId);
+    audit.allowed(current, management ? managementAction(request.targetKind()) : ACTION, targetId);
     return new Challenge(
         started.challenge(), started.expiresAt(), json.readTree(started.publicKeyJson()));
   }
@@ -271,7 +271,9 @@ public class ApprovalService {
 
   private String attemptedAction(ApprovalCreate request) {
     ChallengeRow row = attemptedChallenge(request);
-    return row != null && MANAGEMENT.contains(row.targetKind()) ? "P-GRANT" : ACTION;
+    return row != null && MANAGEMENT.contains(row.targetKind())
+        ? managementAction(row.targetKind())
+        : ACTION;
   }
 
   private @Nullable UUID attemptedTarget(ApprovalCreate request) {
@@ -287,8 +289,14 @@ public class ApprovalService {
     if (targetKind.equals("역할 할당 회수") && targetId == null) {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "회수할 할당이 필요합니다");
     }
-    permissions.require(current, "P-GRANT", projectId);
-    return "P-GRANT";
+    String action = managementAction(targetKind);
+    permissions.require(current, action, projectId);
+    return action;
+  }
+
+  /** 관리 승인의 행위 — 권한 역할(만들기 · 고치기)은 역할 쓰기, 역할 할당 · 회수는 역할 주기 */
+  private static String managementAction(String targetKind) {
+    return targetKind.equals("권한 역할") ? "P-ROLE-WRITE" : "P-GRANT";
   }
 
   /** 지금 승인할 수 있는 대상인지 본다 — 볼 수 없으면 없는 것으로, 할 수 없으면 까닭과 함께 */

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -26,6 +27,13 @@ public final class RoleGrantDtos {
    * @param grantable 내가 줄 수 있는 역할인가
    * @param actions 허용 행위
    * @param grantableActions 이 역할을 가진 계정이 남에게 줄 수 있는 행위
+   * @param scopeKind 역할의 범위 종류(scope와 같은 값)
+   * @param grantCount 유효 할당 수
+   * @param accountCount 받은 계정 수
+   * @param archivedAt 보관 시각
+   * @param versionAt 지금 버전을 만든 때
+   * @param versionByName 지금 버전을 만든 사람
+   * @param editable 지금 계정이 고칠 수 있나
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record RoleItem(
@@ -37,7 +45,14 @@ public final class RoleGrantDtos {
       @Nullable String scope,
       boolean grantable,
       List<RoleAction> actions,
-      @JsonProperty("grantable_actions") List<String> grantableActions) {}
+      @JsonProperty("grantable_actions") List<String> grantableActions,
+      @JsonProperty("scope_kind") @Nullable String scopeKind,
+      @JsonProperty("grant_count") int grantCount,
+      @JsonProperty("account_count") int accountCount,
+      @JsonProperty("archived_at") @Nullable OffsetDateTime archivedAt,
+      @JsonProperty("version_at") @Nullable OffsetDateTime versionAt,
+      @JsonProperty("version_by_name") @Nullable String versionByName,
+      boolean editable) {}
 
   /**
    * 역할의 허용 행위 하나.

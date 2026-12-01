@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.permission.mapper.RoleDefinitionMapper">
+
+  <resultMap id="action" type="dev.mlaa.foundation.permission.domain.RoleDefinitionRows$ActionRow">
+    <constructor>
+      <arg column="id" javaType="string"/>
+      <arg column="name" javaType="string"/>
+      <arg column="summary" javaType="string"/>
+      <arg column="action_group" javaType="string"/>
+      <arg column="sort_no" javaType="java.lang.Integer"/>
+      <arg column="class" javaType="string"/>
+      <arg column="cond" javaType="string"/>
+      <arg column="agent_ok" javaType="_boolean"/>
+      <arg column="scope_kinds" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 담길 수 있는 범위 종류 = 제품 기본 역할(주인 · 서비스 빼고)이 그 행위를 담은 범위 종류 -->
+  <select id="actions" resultMap="action">
+    select a.id, a.name, a.summary, a.action_group, a.sort_no, a.class, a.cond, a.agent_ok,
+           (select string_agg(distinct ra.scope, ',' order by ra.scope)
+              from mlaa.role_allowed_action ra
+              join mlaa.access_role r on r.id = ra.role_id and ra.ver = r.cur_ver
+             where ra.action_id = a.id and r.org_id is null and r.class in ('일반', '승인 전용')) as scope_kinds
+    from mlaa.action a
+    order by a.sort_no nulls last, a.id
+  </select>
+
+  <!-- 계정 표시 — 구성원 이름 + 계정 종류, 연결이 없으면 「연결 없음 · 종류」 -->
+  <sql id="accountDisplay">
+    (select coalesce(
+       (select m.name || ' · ' || ac.kind
+          from mlaa.account_link k join mlaa.member m on m.org_id = k.org_id and m.id = k.mem_id
+         where k.acc_id = ac.id and k.unlinked_at is null
+         order by k.start desc limit 1),
+       '연결 없음 · ' || ac.kind)
+       from mlaa.account ac where ac.id = ${accountColumn})
+  </sql>
+
+  <resultMap id="role" type="dev.mlaa.foundation.permission.domain.RoleDefinitionRows$RoleListRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="org_id" javaType="java.util.UUID"/>
+      <arg column="name" javaType="string"/>
+      <arg column="cur_ver" javaType="_int"/>
+      <arg column="class" javaType="string"/>
+      <arg column="scope" javaType="string"/>
+      <arg column="archived_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="by_name" javaType="string"/>
+      <arg column="grant_count" javaType="_int"/>
+      <arg column="account_count" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="roleScope">
+    (select case when count(distinct ra.scope) = 1 then min(ra.scope) when count(*) = 0 then '조직' end
+       from mlaa.role_allowed_action ra
+      where ra.role_id = r.id and ra.ver = r.cur_ver)
+  </sql>
+
+  <select id="roles" resultMap="role">
+    select r.id, r.org_id, v.name, r.cur_ver, r.class, <include refid="roleScope"/> as scope, r.archived_at, v.at,
+           (select m.name from mlaa.account_link k join mlaa.member m on m.org_id = k.org_id and m.id = k.mem_id
+             where k.acc_id = v.by_id order by k.unlinked_at is null desc, k.start desc limit 1) as by_name,
+           (select count(*) from mlaa.v_effective_grant g where g.role_id = r.id)::int as grant_count,
+           (select count(distinct g.subject_id) from mlaa.v_effective_grant g where g.role_id = r.id)::int as account_count
+    from mlaa.access_role r
+    join mlaa.access_role_version v on v.role_id = r.id and v.ver = r.cur_ver
+    <if test="!includeArchived">where r.archived_at is null</if>
+    order by r.org_id is not null, r.id
+  </select>
+
+  <resultMap id="head" type="dev.mlaa.foundation.permission.domain.RoleDefinitionRows$RoleHead">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="org_id" javaType="java.util.UUID"/>
+      <arg column="class" javaType="string"/>
+      <arg column="cur_ver" javaType="_int"/>
+      <arg column="archived_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="name" javaType="string"/>
+      <arg column="scope" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="lockRole" resultMap="head">
+    select r.id, r.org_id, r.class, r.cur_ver, r.archived_at, v.name, <include refid="roleScope"/> as scope
+    from mlaa.access_role r
+    join mlaa.access_role_version v on v.role_id = r.id and v.ver = r.cur_ver
+    where r.id = #{roleId}
+    for update of r
+  </select>
+
+  <select id="nameTaken" resultType="boolean">
+    select exists (
+      select 1 from mlaa.access_role r
+      join mlaa.access_role_version v on v.role_id = r.id and v.ver = r.cur_ver
+      where r.archived_at is null
+        and lower(btrim(v.name)) = lower(btrim(#{name}))
+        <if test="exceptId != null">and r.id &lt;&gt; #{exceptId}</if>)
+  </select>
+
+  <select id="owner" resultType="boolean">
+    select exists (
+      select 1 from mlaa.v_effective_grant g
+      join mlaa.access_role r on r.id = g.role_id and r.archived_at is null
+      where g.subject_id = #{accountId} and r.class = '주인')
+  </select>
+
+  <!-- 결정한 울타리: 역할 주기가 든 조직 범위 할당 하나의 남에게 줄 수 있음이 wanted 전부를 덮는다 -->
+  <select id="fenceCovers" resultType="boolean">
+    select exists (
+      select 1 from mlaa.v_effective_grant g
+      join mlaa.access_role b on b.id = g.role_id and b.archived_at is null
+      where g.subject_id = #{accountId} and g.scope_kind = '조직'
+        and exists (select 1 from mlaa.role_allowed_action p
+                     where p.role_id = b.id and p.ver = b.cur_ver and p.action_id = 'P-GRANT')
+        and not exists (
+          select 1 from unnest(array[<foreach collection="wanted" item="w" separator=",">#{w}</foreach>]::text[]) w(action_id)
+          where not exists (select 1 from mlaa.role_grantable_action c
+                             where c.role_id = b.id and c.ver = b.cur_ver and c.action_id = w.action_id)))
+  </select>
+
+  <select id="holder" resultType="string">
+    select case
+      when exists (select 1 from mlaa.v_effective_grant g where g.role_id = #{roleId} and g.subject_id = #{accountId})
+        then '자기 계정'
+      when exists (
+        select 1 from mlaa.v_effective_grant g
+        join mlaa.account_link other on other.acc_id = g.subject_id and other.unlinked_at is null
+        join mlaa.account_link mine on mine.acc_id = #{accountId} and mine.unlinked_at is null
+        where g.role_id = #{roleId} and other.mem_id = mine.mem_id)
+        then '같은 사람의 다른 계정'
+      else '없음' end
+  </select>
+
+  <resultMap id="held" type="dev.mlaa.foundation.permission.domain.RoleDefinitionRows$HeldGrant">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="subject_id" javaType="java.util.UUID"/>
+      <arg column="scope_kind" javaType="string"/>
+      <arg column="scope_prj_id" javaType="java.util.UUID"/>
+      <arg column="project_name" javaType="string"/>
+      <arg column="display" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="heldGrants" resultMap="held">
+    select g.id, g.subject_id, g.scope_kind, g.scope_prj_id,
+           (select p.name from mlaa.project p where p.id = g.scope_prj_id) as project_name,
+           <include refid="accountDisplay"><property name="accountColumn" value="g.subject_id"/></include> as display
+    from mlaa.v_effective_grant g
+    where g.role_id = #{roleId}
+    order by g.at, g.id
+  </select>
+
+  <!-- 조직 범위 할당은 조직 범위의 다른 할당만, 프로젝트 범위 할당은 조직 범위 + 같은 프로젝트의 다른 할당이 덮는다 -->
+  <select id="otherActions" resultType="string">
+    select distinct ra.action_id
+    from mlaa.v_effective_grant g
+    join mlaa.access_role r on r.id = g.role_id and r.archived_at is null
+    join mlaa.role_allowed_action ra on ra.role_id = r.id and ra.ver = r.cur_ver
+    where g.subject_id = #{accountId} and g.role_id &lt;&gt; #{roleId}
+      and (g.scope_kind = '조직'
+        <if test="scopeKind == '프로젝트'">or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId})</if>)
+    order by ra.action_id
+  </select>
+
+  <resultMap id="dependent" type="dev.mlaa.foundation.permission.domain.RoleDefinitionRows$DependentGrant">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="role_id" javaType="java.util.UUID"/>
+      <arg column="cur_ver" javaType="_int"/>
+      <arg column="class" javaType="string"/>
+      <arg column="scope_kind" javaType="string"/>
+      <arg column="scope_prj_id" javaType="java.util.UUID"/>
+      <arg column="project_name" javaType="string"/>
+      <arg column="display" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="dependents" resultMap="dependent">
+    select d.id, t.id as role_id, t.cur_ver, t.class, d.scope_kind, d.scope_prj_id,
+           (select p.name from mlaa.project p where p.id = d.scope_prj_id) as project_name,
+           <include refid="accountDisplay"><property name="accountColumn" value="d.subject_id"/></include> as display
+    from mlaa.v_effective_grant d
+    join mlaa.v_effective_grant b on b.id = d.basis_grant_id
+    join mlaa.access_role t on t.id = d.role_id and t.archived_at is null
+    where b.role_id = #{roleId}
+    order by d.at, d.id
+  </select>
+
+  <insert id="insertRole">
+    insert into mlaa.access_role (id, org_id, archived_at, class, cur_ver)
+    values (#{id}, #{organizationId}, null, #{roleClass}, 1)
+  </insert>
+
+  <insert id="insertVersion">
+    insert into mlaa.access_role_version (role_id, ver, org_id, name, by_id, at, approval_id, self_widen)
+    values (#{roleId}, #{version}, #{organizationId}, #{name}, #{byId}, clock_timestamp(), #{approvalId}, #{selfWiden})
+  </insert>
+
+  <insert id="insertAllowed">
+    insert into mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class)
+    select #{roleId}, #{version}, a.id, #{organizationId}, #{scope}, #{roleClass}, a.class
+    from mlaa.action a
+    where a.id in (<foreach collection="actions" item="x" separator=",">#{x}</foreach>)
+  </insert>
+
+  <insert id="insertGrantable">
+    insert into mlaa.role_grantable_action (role_id, ver, action_id, org_id, scope)
+    select #{roleId}, #{version}, a.id, #{organizationId}, #{scope}
+    from mlaa.action a
+    where a.id in (<foreach collection="actions" item="x" separator=",">#{x}</foreach>)
+  </insert>
+
+  <update id="setVersion">
+    update mlaa.access_role set cur_ver = #{to} where id = #{roleId} and cur_ver = #{from}
+  </update>
+
+  <update id="archive">
+    update mlaa.access_role set archived_at = clock_timestamp() where id = #{roleId} and archived_at is null
+  </update>
+
+  <update id="restore">
+    update mlaa.access_role set archived_at = null where id = #{roleId} and archived_at is not null
+  </update>
+</mapper>

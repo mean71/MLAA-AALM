@@ -38,7 +38,8 @@ class ReferenceDataDbTests {
   private static final String SNAPSHOT =
       """
       select 'action|' || id || '|' || class || '|' || coalesce(name, '') || '|'
-             || coalesce(action_group, '') || '|' || agent_ok || '|' || mcp_ok from mlaa.action
+             || coalesce(action_group, '') || '|' || agent_ok || '|' || mcp_ok || '|'
+             || coalesce(summary, '') || '|' || coalesce(sort_no::text, '') from mlaa.action
       union all
       select 'role|' || r.id || '|' || r.class || '|' || r.cur_ver || '|' || v.ver || '|' || v.name
         from mlaa.access_role r join mlaa.access_role_version v on v.role_id = r.id
@@ -249,8 +250,8 @@ class ReferenceDataDbTests {
   }
 
   @Test
-  void 이미_있는_행위나_역할_이름이_파일과_다르면_멈춘다() throws SQLException {
-    Seeds.run(postgres, "update mlaa.action set name = '다른 이름' where id = 'P-REQ'");
+  void 이미_있는_행위의_판정_칸이나_역할_이름이_파일과_다르면_멈춘다() throws SQLException {
+    Seeds.run(postgres, "update mlaa.action set agent_ok = not agent_ok where id = 'P-REQ'");
     assertThatThrownBy(ReferenceDataDbTests::runAsMigrator).hasMessageContaining("행위 1 줄");
 
     Seeds.reset(postgres);
@@ -260,6 +261,42 @@ class ReferenceDataDbTests {
             + Seeds.MEMBER_ROLE
             + "'");
     assertThatThrownBy(ReferenceDataDbTests::runAsMigrator).hasMessageContaining("제품 기본 역할 버전 1 줄");
+  }
+
+  @Test
+  void 행위의_표시_칸은_파일_값으로_덮어쓴다() throws Exception {
+    Seeds.run(
+        postgres,
+        "update mlaa.action set name = '옛 이름', summary = '옛 풀이', sort_no = null where id = 'P-REQ'");
+
+    runAsMigrator();
+
+    assertThat(asAdmin("select name || '|' || summary || '|' || sort_no from mlaa.action where id = 'P-REQ'"))
+        .containsExactly("요구 쓰기|요구를 만들고 고치고 보관한다 — 승인된 요구는 변경 요청으로|3");
+  }
+
+  @Test
+  void 역할에_담을_수_있는_행위만_한_줄_풀이와_차례가_있다() throws SQLException {
+    assertThat(
+            one(
+                "select count(*) from mlaa.action where action_group is not null"
+                    + " and summary is not null and sort_no is not null"))
+        .isEqualTo(34);
+    assertThat(
+            one(
+                "select count(*) from mlaa.action where action_group is null"
+                    + " and (summary is not null or sort_no is not null)"))
+        .isZero();
+    assertThat(asAdmin("select string_agg(sort_no::text, ',' order by sort_no) from mlaa.action"))
+        .containsExactly(
+            String.join(
+                ",", java.util.stream.IntStream.rangeClosed(1, 34).mapToObj(String::valueOf).toList()));
+    // 화면에 보이는 이름에 행위 ID · 옛 낱말이 없다
+    assertThat(
+            one(
+                "select count(*) from mlaa.action where action_group is not null"
+                    + " and (name ~ 'P-[A-Z]' or name ~ '그룹|등록 키|메타|공유 기준|판단 항목|MCP')"))
+        .isZero();
   }
 
   @Test

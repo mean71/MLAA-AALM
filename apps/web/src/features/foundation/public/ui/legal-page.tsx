@@ -9,10 +9,30 @@ import { useLegalDocument } from '../api/notice';
 
 type LegalPageKind = '이용약관' | '개인정보 처리방침';
 
-/** 시행일 — 날짜만 */
+/** 시행일 — 날짜만, 연-월-일(2026-11-20) */
 function dateText(value: string): string {
-  return new Date(value).toLocaleDateString('ko-KR');
+  const date = new Date(value);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+
+/** 화면 설계 항목 ID — 이용약관 · 개인정보 처리방침이 같은 화면 틀을 쓴다 */
+const DESIGN_IDS = {
+  이용약관: {
+    title: 'PG-PUB-02:title',
+    ver: 'PG-PUB-02:f-ver',
+    eff: 'PG-PUB-02:d-eff',
+    body: 'PG-PUB-02:d-body',
+    hist: 'PG-PUB-02:t-hist',
+  },
+  '개인정보 처리방침': {
+    title: 'PG-PUB-03:title',
+    ver: 'PG-PUB-03:f-ver',
+    eff: 'PG-PUB-03:d-eff',
+    body: 'PG-PUB-03:d-body',
+    hist: 'PG-PUB-03:t-hist',
+  },
+} as const;
 
 /** 보고 있는 판의 처지 — 시행 중 · 시행 예정 · 지난 버전 */
 export function versionState(
@@ -42,6 +62,7 @@ export function LegalPage({ kind }: { kind: LegalPageKind }) {
   const current = useLegalDocument(kind);
   const chosen = useLegalDocument(kind, picked);
   const title = t(kind === '이용약관' ? 'publicFoot.terms' : 'publicFoot.privacy');
+  const ids = DESIGN_IDS[kind];
   const pick = (version: number) => {
     const next = new URLSearchParams(search);
     if (current.data && version === current.data.version) next.delete('version');
@@ -88,7 +109,10 @@ export function LegalPage({ kind }: { kind: LegalPageKind }) {
     body = (
       <>
         <div className="mb-4 flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-md text-text-muted">
+          <label
+            data-design-id={ids.ver}
+            className="flex items-center gap-2 text-md text-text-muted"
+          >
             {t('legal.version')}
             <select
               className="input h-8 rounded-md border border-surface-border-strong bg-surface-raised px-2 text-text-strong"
@@ -102,60 +126,69 @@ export function LegalPage({ kind }: { kind: LegalPageKind }) {
               ))}
             </select>
           </label>
-          <StatusBadge tone={state.tone}>{t(state.label)}</StatusBadge>
-          <span className="text-md text-text-subtle">
-            {t('legal.effective', { date: dateText(doc.effective_at) })}
+          <span data-design-id={ids.eff} className="flex flex-wrap items-center gap-2">
+            <StatusBadge tone={state.tone}>{t(state.label)}</StatusBadge>
+            <span className="text-md text-text-subtle">
+              {t('legal.effective', { date: dateText(doc.effective_at) })}
+            </span>
           </span>
         </div>
-        <div className="mb-8 rounded-card border border-surface-border bg-surface-raised p-6 text-lg leading-body break-words whitespace-pre-wrap">
+        <div
+          data-design-id={ids.body}
+          className="mb-8 rounded-card border border-surface-border bg-surface-raised p-6 text-lg leading-body break-words whitespace-pre-wrap"
+        >
           {doc.body}
         </div>
         <h2 className="mb-3 text-xl font-bold text-text-strong">{t('legal.history')}</h2>
-        <DataTable
-          label={t('legal.history')}
-          rows={history}
-          rowKey={(row) => String(row.version)}
-          emptyText={t('legal.history.empty')}
-          columns={[
-            {
-              key: 'version',
-              header: t('legal.version'),
-              cell: (row) => t('legal.option', { version: row.version }),
-            },
-            {
-              key: 'effective',
-              header: t('legal.col.effective'),
-              cell: (row) => dateText(row.effective_at),
-            },
-            {
-              key: 'summary',
-              header: t('legal.col.summary'),
-              cell: (row) => row.summary ?? t('legal.summary.none'),
-            },
-            {
-              key: 'view',
-              header: t('legal.col.view'),
-              cell: (row) =>
-                row.version === doc.version ? (
-                  <span className="text-text-subtle">{t('legal.viewing')}</span>
-                ) : (
-                  <Button
-                    variant="text"
-                    aria-label={t('legal.view.of', { version: row.version })}
-                    onClick={() => pick(row.version)}
-                  >
-                    {t('legal.view')}
-                  </Button>
-                ),
-            },
-          ]}
-        />
+        <div data-design-id={ids.hist}>
+          <DataTable
+            label={t('legal.history')}
+            rows={history}
+            rowKey={(row) => String(row.version)}
+            emptyText={t('legal.history.empty')}
+            columns={[
+              {
+                key: 'version',
+                header: t('legal.version'),
+                cell: (row) => t('legal.option', { version: row.version }),
+              },
+              {
+                key: 'effective',
+                header: t('legal.col.effective'),
+                cell: (row) => dateText(row.effective_at),
+              },
+              {
+                key: 'summary',
+                header: t('legal.col.summary'),
+                cell: (row) => row.summary ?? t('legal.summary.none'),
+              },
+              {
+                key: 'view',
+                header: t('legal.col.view'),
+                cell: (row) =>
+                  row.version === doc.version ? (
+                    <span className="text-text-subtle">{t('legal.viewing')}</span>
+                  ) : (
+                    <Button
+                      variant="text"
+                      aria-label={t('legal.view.of', { version: row.version })}
+                      onClick={() => pick(row.version)}
+                    >
+                      {t('legal.view')}
+                    </Button>
+                  ),
+              },
+            ]}
+          />
+        </div>
       </>
     );
   }
   return (
     <div className="mx-auto w-full max-w-(--mlaa-size-content-max)">
-      <h1 className="mb-4 text-2xl font-bold text-text-strong">{title}</h1>
+      <h1 data-design-id={ids.title} className="mb-4 text-2xl font-bold text-text-strong">
+        {title}
+      </h1>
       {body}
     </div>
   );

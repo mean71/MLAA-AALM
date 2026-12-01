@@ -185,7 +185,12 @@ export function pickedGrants(
     }
   }
   for (const row of rows) {
-    for (const role of choices.project.filter((option) => row.roleIds.includes(option.id))) {
+    const approver = choices.approver;
+    const picked = [
+      ...choices.project.filter((option) => row.roleIds.includes(option.id)),
+      ...(approver && row.roleIds.includes(approver.id) ? [approver] : []),
+    ];
+    for (const role of picked) {
       if (row.projectId) {
         grants.push({ role, projectId: row.projectId });
       }

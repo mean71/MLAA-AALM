@@ -16,6 +16,7 @@ export type ApprovalTarget = Pick<
   | 'request_digest'
   | 'approval_request_id'
   | 'impact_fingerprint'
+  | 'role_id'
 >;
 
 /**
@@ -40,6 +41,8 @@ export async function approveWithPasskey(target: ApprovalTarget): Promise<PostAp
     body: {
       challenge_id: challenge.data.id,
       credential: assertionToJson(credential as PublicKeyCredential),
+      // 역할 할당 승인은 열 때와 같은 역할을 다시 보낸다 — 서버가 역할 종류로 승인 행위를 정한다
+      ...(target.role_id ? { role_id: target.role_id } : {}),
     },
     throwOnError: true,
   });

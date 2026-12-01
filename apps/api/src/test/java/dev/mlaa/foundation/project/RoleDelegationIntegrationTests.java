@@ -65,7 +65,7 @@ class RoleDelegationIntegrationTests {
     return flows.body(mvc.perform(get("/api/v1/me").cookie(session))).path("id").asString();
   }
 
-  /** 조직이 만든 역할(그 조직 소속) — 제품 기본 역할과 달리 근거가 되면 「가진 권한 ∩ 줄 수 있는 범위」로 판정한다 */
+  /** 조직이 만든 역할(그 조직 소속) — 근거가 되면 제품 기본 역할과 같이 「남에게 줄 수 있음」만으로 판정한다 */
   private UUID role(String roleClass, String scope, String allowed, String grantable)
       throws Exception {
     UUID id = UUID.randomUUID();
@@ -184,12 +184,20 @@ class RoleDelegationIntegrationTests {
   }
 
   @Test
-  void 가진_권한에_없는_행위와_범위를_위임하지_못한다() throws Exception {
+  void 직접_하지_않는_일도_남에게_줄_수_있음에_있으면_주고_범위_밖은_주지_못한다() throws Exception {
+    // 조직이 만든 역할이 근거여도 「남에게 줄 수 있음」만 본다 — 근거 역할은 요구 쓰기를 직접 하지 않는다
     give(manager, role("일반", "프로젝트", "P-GRANT", "P-REQ"), project);
     UUID target = role("일반", "프로젝트", "P-REQ", "");
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants",
+                flows.grantWithApproval(body(me(recipient), target, project), manager),
+                manager))
+        .andExpect(status().isCreated());
+    UUID wider = role("일반", "프로젝트", "P-REQ,P-TASK", "");
     forbidden(
         mvc.perform(
-            flows.write("/api/v1/org/role-grants", body(me(recipient), target, project), manager)),
+            flows.write("/api/v1/org/role-grants", body(me(recipient), wider, project), manager)),
         "P-GRANT");
     UUID scoped = role("일반", "조직", "P-GRANT,P-REQ", "P-REQ");
     Seeds.run(
@@ -353,18 +361,15 @@ class RoleDelegationIntegrationTests {
                 manager))
         .andExpect(status().isUnprocessableContent())
         .andExpect(jsonPath("$.errors[0].field").value("/role_grants/0/role_id"));
-    // 새 승인 전용 할당의 행위 선택 입력은 아직 없다. 일반 부여 승인을 대신 소비하지 않는다.
+    // 승인 역할 주기가 있는 소유자는 승인 화면을 열 때와 승인할 때 그 역할을 실어 승인 전용 역할을 준다
     long before = Seeds.count(postgres, "select count(*) from mlaa.role_grant");
-    long uses = Seeds.count(postgres, "select count(*) from mlaa.approval_use");
     mvc.perform(
             flows.write(
                 "/api/v1/org/role-grants",
                 flows.grantWithApproval(body(me(recipient), approver, project), owner),
                 owner))
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"));
-    assertThat(Seeds.count(postgres, "select count(*) from mlaa.role_grant")).isEqualTo(before);
-    assertThat(Seeds.count(postgres, "select count(*) from mlaa.approval_use")).isEqualTo(uses);
+        .andExpect(status().isCreated());
+    assertThat(Seeds.count(postgres, "select count(*) from mlaa.role_grant")).isEqualTo(before + 1);
     // 회수 권한 검사는 이미 존재하는 할당으로 준비한다. 새 할당 성공의 검증과 구별한다.
     String grant = UUID.randomUUID().toString();
     Seeds.run(

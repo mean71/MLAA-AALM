@@ -60,7 +60,7 @@ class ApprovalPrincipalTests {
   @Test
   void 프로젝트_연결은_도전값을_열지_못한다() {
     notPermitted(
-        () -> service.open(agent, new ChallengeCreate("요구", ID, 1, null, null, null, null)));
+        () -> service.open(agent, new ChallengeCreate("요구", ID, 1, null, null, null, null, null)));
     verifyNoInteractions(passkeys, permissions);
     verify(mapper, never())
         .insertChallenge(any(), any(), any(), any(), anyInt(), any(), any(), any(), any());
@@ -69,7 +69,7 @@ class ApprovalPrincipalTests {
 
   @Test
   void 프로젝트_연결은_사람이_연_도전값으로도_승인하지_못한다() {
-    notPermitted(() -> service.approve(agent, new ApprovalCreate("00", null, null)));
+    notPermitted(() -> service.approve(agent, new ApprovalCreate("00", null, null, null)));
     verifyNoInteractions(passkeys, permissions);
     verify(mapper, never())
         .insertApproval(any(), any(), any(), any(), anyInt(), anyBoolean(), any(), any(), any());

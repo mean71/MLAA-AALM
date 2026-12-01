@@ -396,6 +396,7 @@ export const QUERY_OPERATIONS = {
   'Q-0051-08': ['get_projects_project_id_goals', 'get_records_record_id_measurements'],
 } as const;
 export const UNMAPPED_OPERATIONS = [
+  'get_actions',
   'get_api_v1_me_permissions',
   'get_projects_project_id_data_design_load_order',
   'get_records_record_id_table_composition_preview',

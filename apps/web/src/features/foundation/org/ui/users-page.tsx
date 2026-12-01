@@ -26,6 +26,7 @@ import {
   type AccountRow,
 } from '../model/accounts';
 import { IssueDialog } from './issue-dialog';
+import { RoleSettings } from './role-settings';
 import { permission } from './server-reason';
 import { TeamsView } from './teams-view';
 
@@ -33,8 +34,8 @@ import { TeamsView } from './teams-view';
 const PAGE_SIZES = [25, 50, 100] as const;
 type PageSize = (typeof PAGE_SIZES)[number];
 const DIALOG = 'issue';
-/** 보기 — 계정 · 팀. 할당 한눈에는 조직 전체의 할당 조회가 없어 숨긴다 */
-const VIEWS = ['accounts', 'teams', 'grid'] as const;
+/** 보기 — 계정 · 팀 · 권한 설정. 할당 한눈에는 조직 전체의 할당 조회가 없어 숨긴다 */
+const VIEWS = ['accounts', 'teams', 'roles', 'grid'] as const;
 type View = (typeof VIEWS)[number];
 /** 정렬 — 서버가 받는 열만(비우면 서버의 기본 차례) */
 const SORTS = [
@@ -259,11 +260,17 @@ export function UsersPage() {
         items={[
           { id: 'accounts', label: t('org.users.view.accounts') },
           { id: 'teams', label: t('org.users.view.teams') },
+          { id: 'roles', label: t('org.users.view.roles') },
           { id: 'grid', label: t('org.users.view.grid'), hidden: true },
         ]}
       >
         {view === 'teams' ? (
           <TeamsView canWrite={canTeam} onChanged={refresh} />
+        ) : view === 'roles' ? (
+          <RoleSettings
+            canWrite={canDo(permissions, 'P-ROLE-WRITE') === true}
+            canApprover={canDo(permissions, 'P-APPROVER-GRANT') === true}
+          />
         ) : (
           <>
             <form

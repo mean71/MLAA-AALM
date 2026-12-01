@@ -11,6 +11,7 @@ import dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantPage;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.RoleAction;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.RoleItem;
 import dev.mlaa.foundation.permission.dto.RoleGrantDtos.RolePage;
+import dev.mlaa.foundation.permission.mapper.RoleDefinitionMapper;
 import dev.mlaa.foundation.permission.mapper.RoleGrantMapper;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
@@ -25,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,15 +45,18 @@ public class RoleGrantService {
   private final DbScope scope;
   private final ConfirmationPort confirmations;
   private final RequestLedgerPort ledger;
+  private final RoleDefinitionMapper definitions;
 
   RoleGrantService(
       RoleGrantMapper mapper,
+      RoleDefinitionMapper definitions,
       AuthorizationPort permissions,
       AuditLog audit,
       DbScope scope,
       ConfirmationPort confirmations,
       RequestLedgerPort ledger) {
     this.mapper = mapper;
+    this.definitions = definitions;
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
@@ -59,33 +64,46 @@ public class RoleGrantService {
     this.ledger = ledger;
   }
 
+  /** 역할 목록 — 받은 수 · 보관 · 지금 버전을 만든 때와 사람 · 지금 계정이 고칠 수 있나를 함께 */
   @Transactional(readOnly = true)
-  public RolePage roles(CurrentAccount current) {
+  public RolePage roles(CurrentAccount current, boolean includeArchived) {
     scope.organization(current.organizationId());
     permissions.require(current, "P-VIEW-META", null);
+    boolean canWrite = permissions.allowed(current, "P-ROLE-WRITE", null);
+    boolean canWriteApprover = canWrite && permissions.allowed(current, "P-APPROVER-GRANT", null);
     List<RoleItem> items =
-        mapper.roles().stream()
+        definitions.roles(includeArchived).stream()
             .map(role ->
                 new RoleItem(
                     role.id(),
                     role.name(),
                     role.version(),
                     role.roleClass(),
-                    role.productRole(),
+                    role.organizationId() == null,
                     role.scope(),
-                    grantable(current, role),
+                    role.archivedAt() == null && grantable(current, role.id(), role.scope()),
                     mapper.roleActions(role.id(), role.version()).stream()
                         .map(action -> new RoleAction(action.actionId(), action.scope()))
                         .toList(),
-                    mapper.grantableActions(role.id(), role.version())))
+                    mapper.grantableActions(role.id(), role.version()),
+                    "조직".equals(role.scope()) || "프로젝트".equals(role.scope()) ? role.scope() : null,
+                    role.grantCount(),
+                    role.accountCount(),
+                    role.archivedAt(),
+                    role.versionAt(),
+                    role.versionByName(),
+                    role.organizationId() != null
+                        && role.archivedAt() == null
+                        && (role.roleClass().equals("일반")
+                            ? canWrite
+                            : role.roleClass().equals("승인 전용") && canWriteApprover)))
             .toList();
     return new RolePage(items, items.size(), 1, Math.max(items.size(), 1));
   }
 
-  private boolean grantable(CurrentAccount current, RoleRow role) {
-    String roleScope = role.scope();
+  private boolean grantable(CurrentAccount current, UUID roleId, @Nullable String roleScope) {
     return roleScope != null
-        && permissions.delegationBasis(current, role.id(), roleScope, null) != null;
+        && permissions.delegationBasis(current, roleId, roleScope, null) != null;
   }
 
   @Transactional

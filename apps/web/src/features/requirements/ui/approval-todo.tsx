@@ -94,43 +94,47 @@ export function ApprovalTodoPanel({
           label={t('apr.todo.table')}
           columns={[
             {
+              // 옆 패널은 좁다 — 대상 칸 하나에 번호 · 이름(줄바꿈)과 종류 · 버전을 함께 두어 글자가 한 자씩 꺾이지 않게 한다
               key: 'target',
               header: t('apr.todo.col.target'),
+              className: 'min-w-40 break-words',
               cell: (row) => {
                 const text = `${row.target_no ?? ''} ${row.target_title ?? ''}`.trim();
-                return openable(row, !!onOpenArea) ? (
-                  <button
-                    type="button"
-                    className="rounded-sm text-left font-semibold text-text-link underline"
-                    onClick={() => openRequest(row)}
-                  >
-                    {text}
-                  </button>
-                ) : (
-                  <span title={t('apr.todo.noScreen')}>{text}</span>
+                return (
+                  <div className="flex flex-col gap-0.5">
+                    {openable(row, !!onOpenArea) ? (
+                      <button
+                        type="button"
+                        className="rounded-sm text-left font-semibold break-words text-text-link underline"
+                        onClick={() => openRequest(row)}
+                      >
+                        {text}
+                      </button>
+                    ) : (
+                      <span title={t('apr.todo.noScreen')} className="break-words">
+                        {text}
+                      </span>
+                    )}
+                    <span className="text-md text-text-muted">
+                      {[row.target_kind ?? '', `${t('apr.todo.col.version')} ${row.target_version}`]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </div>
                 );
               },
             },
             {
-              key: 'kind',
-              header: t('apr.todo.col.kind'),
-              cell: (row) => row.target_kind ?? '',
-            },
-            {
-              key: 'version',
-              header: t('apr.todo.col.version'),
-              cell: (row) => row.target_version,
-            },
-            {
               key: 'who',
               header: t('apr.todo.col.who'),
-              cell: (row) => personLabel(people, row.requester_id, me?.id),
-            },
-            {
-              key: 'at',
-              header: t('apr.todo.col.at'),
-              className: 'whitespace-nowrap',
-              cell: (row) => requestedWhen(row.at),
+              cell: (row) => (
+                <div className="flex flex-col gap-0.5">
+                  <span>{personLabel(people, row.requester_id, me?.id)}</span>
+                  <span className="text-md whitespace-nowrap text-text-muted">
+                    {requestedWhen(row.at)}
+                  </span>
+                </div>
+              ),
             },
           ]}
           rows={requests.data?.items}

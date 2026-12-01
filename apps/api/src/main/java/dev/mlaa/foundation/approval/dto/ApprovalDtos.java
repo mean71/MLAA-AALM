@@ -36,7 +36,8 @@ public final class ApprovalDtos {
       @JsonProperty("request_digest") @Nullable @Size(max = 200) String requestDigest,
       @JsonProperty("approval_request_id") @Nullable UUID approvalRequestId,
       @JsonProperty("impact_fingerprint") @Nullable @Pattern(regexp = "^[0-9a-f]{64}$")
-          String impactFingerprint) {
+          String impactFingerprint,
+      @JsonProperty("role_id") @Nullable UUID roleId) {
 
     /** 화면이 보고 있는 버전 — 보내지 않았으면 0(대상 버전이 없는 종류 · 결재 요청에서 읽는 경우) */
     public int version() {
@@ -66,7 +67,8 @@ public final class ApprovalDtos {
   public record ApprovalCreate(
       @JsonProperty("challenge_id") @NotBlank @Size(max = 200) String challengeId,
       @NotNull JsonNode credential,
-      @JsonProperty("confirm_basis") @Nullable @Size(max = 2000) String confirmBasis) {}
+      @JsonProperty("confirm_basis") @Nullable @Size(max = 2000) String confirmBasis,
+      @JsonProperty("role_id") @Nullable UUID roleId) {}
 
   /**
    * 승인 결과.

@@ -47,19 +47,6 @@
     </constructor>
   </resultMap>
 
-  <!-- 역할 범위 = 허용 행위의 범위가 하나면 그 범위. 허용 행위가 없는 역할(조직 구성원)은 조직 범위로 준다 -->
-  <select id="roles" resultMap="role">
-    select r.id, v.name, r.cur_ver, r.class,
-           (select case when count(distinct ra.scope) = 1 then min(ra.scope) when count(*) = 0 then '조직' end
-              from mlaa.role_allowed_action ra
-             where ra.role_id = r.id and ra.ver = r.cur_ver) as scope,
-           (r.org_id is null) as product_role
-    from mlaa.access_role r
-    join mlaa.access_role_version v on v.role_id = r.id and v.ver = r.cur_ver
-    where r.archived_at is null
-    order by r.id
-  </select>
-
   <select id="role" resultMap="role">
     select r.id, v.name, r.cur_ver, r.class,
            (select case when count(distinct ra.scope) = 1 then min(ra.scope) when count(*) = 0 then '조직' end
@@ -125,14 +112,9 @@
         where not exists (
           select 1 from mlaa.role_grantable_action ceiling
           where ceiling.role_id = basis.id and ceiling.ver = basis.cur_ver and ceiling.action_id = wanted.action_id
-            and (ceiling.scope = '조직' or (ceiling.scope = wanted.scope and ceiling.scope = #{scopeKind}))
-            <!-- 줄 수 있는 것 = 가진 권한 ∩ 줄 수 있는 범위(조직이 만든 역할이 근거일 때).
-                 근거가 제품 기본 역할(소유자 · 조직 관리자)이면 줄 수 있는 범위만 본다 — 자기는 내용 쓰기 권한이 없어도
-                 편집자 · 조회자 · 프로젝트 관리자 역할을 준다. 소유자만의 행위 · 서비스 행위는 두 역할의 줄 수 있는 범위에 없다 -->
-            and (basis.org_id is null or exists (
-              select 1 from mlaa.role_allowed_action held
-              where held.role_id = basis.id and held.ver = basis.cur_ver and held.action_id = wanted.action_id
-                and (held.scope = '조직' or (held.scope = wanted.scope and held.scope = #{scopeKind})))))))
+            <!-- 줄 수 있는 것 = 근거 역할의 「남에게 줄 수 있음」 — 모든 역할이 같다. 자기가 그 일을 직접 할 수 있는지와 무관하다
+                 (내용 쓰기 권한 없이 편집자 역할을 주는 조직 관리자처럼). 소유자만의 행위 · 서비스 행위는 어느 역할의 줄 수 있음에도 없다 -->
+            and (ceiling.scope = '조직' or (ceiling.scope = wanted.scope and ceiling.scope = #{scopeKind})))))
     order by (g.scope_kind = '조직') desc, g.at, g.id
     limit 1
   </select>

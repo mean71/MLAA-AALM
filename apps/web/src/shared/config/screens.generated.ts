@@ -51,9 +51,9 @@ export const SCREEN_DATA = {
     actions: ['P-PREAUTH-ENROLL'],
   },
   'PG-ORG-01': {
-    queries: ['Q-0019-03', 'Q-0019-16', 'Q-0019-08'],
+    queries: ['Q-0019-03', 'Q-0019-16', 'Q-0019-08', 'Q-0019-13'],
     ownerQueries: ['Q-0019-03', 'Q-0019-16'],
-    actions: ['P-ACCOUNT-ISSUE', 'P-TEAM-WRITE', 'P-GRANT'],
+    actions: ['P-ACCOUNT-ISSUE', 'P-TEAM-WRITE', 'P-GRANT', 'P-ROLE-WRITE'],
   },
   'PG-ORG-02': {
     queries: ['Q-0019-17', 'Q-0019-13', 'Q-0019-08', 'Q-0019-09', 'Q-0019-05', 'Q-0019-16'],

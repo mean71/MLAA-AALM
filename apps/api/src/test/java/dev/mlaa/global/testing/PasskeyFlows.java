@@ -318,18 +318,32 @@ public final class PasskeyFlows {
       @Nullable String project,
       Map<String, Object> inputs)
       throws Exception {
+    return managementApproval(session, kind, target, project, inputs, null, null);
+  }
+
+  /** 역할 할당 승인 — 열 때와 승인할 때 역할(role_id)을 싣는다(승인 기록의 행위를 역할 종류로 정함) */
+  public String managementApproval(
+      Cookie session,
+      String kind,
+      @Nullable String target,
+      @Nullable String project,
+      Map<String, Object> inputs,
+      @Nullable String openRole,
+      @Nullable String approveRole)
+      throws Exception {
     byte[] digest =
         java.security.MessageDigest.getInstance("SHA-256")
             .digest(
                 json.writeValueAsString(new java.util.TreeMap<>(inputs))
                     .getBytes(java.nio.charset.StandardCharsets.UTF_8));
     String request =
-        "{\"target_kind\":\"%s\",\"target_version\":1,\"request_digest\":\"%s\"%s%s}"
+        "{\"target_kind\":\"%s\",\"target_version\":1,\"request_digest\":\"%s\"%s%s%s}"
             .formatted(
                 kind,
                 java.util.HexFormat.of().formatHex(digest),
                 target == null ? "" : ",\"target_id\":\"" + target + "\"",
-                project == null ? "" : ",\"project_id\":\"" + project + "\"");
+                project == null ? "" : ",\"project_id\":\"" + project + "\"",
+                openRole == null ? "" : ",\"role_id\":\"" + openRole + "\"");
     JsonNode challenge =
         body(
             mvc.perform(write("/api/v1/approval-challenges", request, session))
@@ -337,13 +351,14 @@ public final class PasskeyFlows {
     return body(mvc.perform(
                 write(
                     "/api/v1/approvals",
-                    "{\"challenge_id\":\"%s\",\"credential\":%s}"
+                    "{\"challenge_id\":\"%s\",\"credential\":%s%s}"
                         .formatted(
                             challenge.path("id").asString(),
                             assertion(
                                 java.util.Objects.requireNonNull(
                                     sessionDevices.get(session.getValue())),
-                                challenge.path("public_key"))),
+                                challenge.path("public_key")),
+                            approveRole == null ? "" : ",\"role_id\":\"" + approveRole + "\""),
                     session))
             .andExpect(status().isCreated()))
         .path("id")
@@ -355,8 +370,10 @@ public final class PasskeyFlows {
         json.readValue(body, new tools.jackson.core.type.TypeReference<>() {});
     inputs.remove("approval_id");
     inputs.putIfAbsent("scope_prj_id", null);
+    String role = (String) inputs.get("role_id");
     String approval =
-        managementApproval(session, "역할 할당", null, (String) inputs.get("scope_prj_id"), inputs);
+        managementApproval(
+            session, "역할 할당", null, (String) inputs.get("scope_prj_id"), inputs, role, role);
     inputs.put("approval_id", approval);
     return json.writeValueAsString(inputs);
   }

@@ -607,7 +607,9 @@ test('승인 권한이 없으면 [승인] 대신 까닭이 보이고, 쓰기 권
   permitted = ['P-VIEW-CONTENT'];
   renderApp('/projects/p1/requirements/r1');
   expect(
-    await screen.findByText(/승인 권한이 없습니다 — 지금은 소유자 계정으로/),
+    await screen.findByText(
+      /승인 권한이 없습니다 — 승인자 역할을 받은 계정이나 소유자 계정이 승인합니다/,
+    ),
   ).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '승인' })).toBeNull();
   expect(screen.queryByRole('button', { name: '편집' })).toBeNull();

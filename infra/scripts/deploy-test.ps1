@@ -28,7 +28,9 @@ function Get-DeployPlan {
     param([hashtable]$Options)
     Assert-DemoEnvName $Options.Environment
     Assert-DemoProfile $Options.Profile
-    if ($Options.Bootstrap) { throw '-Bootstrap(첫 서비스 관리자 설치)은 아직 구현 전이다 — 서버의 설치 명령과 배포 문서 단계가 들어온 뒤 연다' }
+    # 서버의 설치 명령(같은 이미지 · --mlaa.bootstrap.run=first-admin)은 있다. 이 단계를 여는 데 남은 것: 배포 문서의 일회용 컨테이너 단계 ·
+    # 첫 관리자 이름 · 주소의 SSM 이름(/mlaa/test/bootstrap/*) · 서버 역할의 그 이름 읽기 권한(시연 인프라 묶음 승인 대상)
+    if ($Options.Bootstrap) { throw '-Bootstrap(첫 서비스 관리자 설치)은 아직 구현 전이다 — 서버의 설치 명령은 있고, 배포 문서의 일회용 컨테이너 단계 · SSM 이름 · 서버 역할 읽기 권한이 들어온 뒤 연다' }
     if ($Options.Seed) { throw '-Seed(시연 씨앗 회차)는 아직 구현 전이다 — 씨앗 실행 명령 · 입력 위치 · 서버 역할 읽기 권한이 들어온 뒤 연다' }
     if ($Options.Rollback -and $Options.ImageDigest) { throw '-Rollback 은 직전 지문을 스스로 읽는다 — -ImageDigest 와 함께 주지 않는다' }
     if (-not $Options.Rollback) { Assert-ImageDigest $Options.ImageDigest }

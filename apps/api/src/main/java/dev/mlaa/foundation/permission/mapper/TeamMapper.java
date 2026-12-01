@@ -52,6 +52,9 @@ public interface TeamMapper {
   /** 팀의 지금 소속(뺀 때가 빈 줄) 수 */
   int openMemberships(@Param("teamId") UUID teamId);
 
+  /** 보관하지 않은 하위 팀 수 */
+  int openChildren(@Param("teamId") UUID teamId);
+
   /** 보관 시각을 남긴다 — 이미 보관한 팀이면 0 */
   int archive(@Param("teamId") UUID teamId);
 

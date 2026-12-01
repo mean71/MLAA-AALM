@@ -1005,6 +1005,58 @@ test('결재할 일 — 목록 위 띠를 누르면 옆 패널, 줄을 누르면
   });
 });
 
+test('결재 요청 — 같은 버전에 내가 이미 올렸다고 서버가 답하면 단추를 거두고 안내한다', async () => {
+  permitted = ['P-REQ'];
+  fail['POST /api/v1/records/r1/approval-requests'] = {
+    status: 422,
+    errors: [{ field: '/target_version', message: '이미 결재를 요청한 버전입니다' }],
+  };
+  renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('button', { name: '결재 요청' }));
+  expect(await screen.findByText(/이 버전은 이미 결재를 요청했습니다/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '결재 요청' })).toBeNull();
+});
+
+test('결재할 일 — 기능 영역 요청 줄을 누르면 기능 영역 편집이 열리고 그 요청으로 승인한다', async () => {
+  permitted = ['P-REQ', 'P-BASELINE-CHANGE'];
+  approvalRequests = [
+    {
+      id: 'apr-7',
+      project_id: 'p1',
+      target_id: AREA,
+      target_kind: '요구사항 문서',
+      target_no: 'RG-0001',
+      target_title: '공통',
+      target_version: 1,
+      requester_id: 'acc-2',
+      at: '2026-12-01T01:00:00Z',
+      status: '열림',
+    },
+  ];
+  stubPasskey(() => Promise.resolve(assertion));
+  renderApp('/projects/p1/requirements');
+
+  fireEvent.click(await screen.findByRole('button', { name: '결재할 일 1' }));
+  const todo = await screen.findByRole('complementary', { name: '결재할 일' });
+  fireEvent.click(await within(todo).findByRole('button', { name: 'RG-0001 공통' }));
+
+  const panel = await screen.findByRole('complementary', { name: '기능 영역 편집' });
+  expect(await within(panel).findByText(/결재 요청에서 열었습니다 — 김결재/)).toBeInTheDocument();
+  fireEvent.click(within(panel).getByRole('button', { name: '승인' }));
+  expect(
+    await within(panel).findByText(/승인했습니다 — 버전 1이 승인본입니다/),
+  ).toBeInTheDocument();
+  expect(bodyOf('POST /api/v1/approval-challenges')).toMatchObject({
+    target_kind: '기록(종류 무관)',
+    target_id: AREA,
+    target_version: 1,
+    approval_request_id: 'apr-7',
+  });
+  expect(within(panel).queryByRole('button', { name: '승인' })).toBeNull();
+  // 승인은 기능 영역 저장을 일으키지 않는다
+  expect(seen.some((item) => item.call === `PUT /api/v1/records/${AREA}`)).toBe(false);
+});
+
 test('요구 표 — 우선순위(계산) · 담당(물려받음 표시) 열, 상위 요구는 열 고르기, 찾으면 찾은 곳', async () => {
   store[0].assignee = { member_id: 'm-2', source_record_id: AREA, inherited: true };
   store.push({

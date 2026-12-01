@@ -71,8 +71,17 @@ const adapter: AxiosAdapter = async (config) => {
       status: 200,
       statusText: '',
       data: {
-        items: [{ method: '패스키(같은 패스키 재확인)', target_ver: 1 }],
-        total: 1,
+        items: [
+          { method: '패스키(같은 패스키 재확인)', target_ver: 1 },
+          {
+            method: '패스키(같은 패스키 재확인)',
+            target_ver: 2,
+            same_person: true,
+            action_id: 'P-BASELINE-CHANGE',
+            basis_grant_id: '019ac0de-0000-7000-8000-00000000ba5e',
+          },
+        ],
+        total: 2,
         page: 1,
         size: 25,
       },
@@ -345,6 +354,18 @@ test('승인 권한을 읽었어도 서버가 403이면 목록 대신 권한 상
   expect(await screen.findByRole('alert')).toHaveTextContent('승인 기록을 볼 수 없습니다');
   expect(screen.queryByRole('table', { name: '승인 기록 표' })).toBeNull();
   expect(seen.some((url) => url.pathname.endsWith('/approvals'))).toBe(true);
+});
+
+test('승인 기록은 자기 승인을 표시하고 행위 · 근거 할당의 내부 ID는 보이지 않는다', async () => {
+  permissionActions.push('P-BASELINE-CHANGE');
+  show(<ApprovalsPanel projectId="p1" targetId="r1" />);
+  const table = await screen.findByRole('table', { name: '승인 기록 표' });
+  expect(await within(table).findByRole('columnheader', { name: '자기 승인' })).toBeInTheDocument();
+  const rows = within(table).getAllByRole('row');
+  expect(within(rows[1]!).getByText('아님')).toBeInTheDocument();
+  expect(within(rows[2]!).getByText('자기 승인')).toBeInTheDocument();
+  expect(within(table).queryByText('P-BASELINE-CHANGE')).toBeNull();
+  expect(within(table).queryByText(/019ac0de/)).toBeNull();
 });
 
 test('내 권한의 404에서 승인 목록이나 빈 목록을 보이지 않는다', async () => {

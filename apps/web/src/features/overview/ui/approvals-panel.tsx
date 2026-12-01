@@ -4,8 +4,14 @@ import { HttpError } from '../../../shared/api/http-error';
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState, NotFoundState, StatePanel } from '../../../shared/ui/state/state-panel';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { t } from '../../../shared/i18n/t';
 
-/** 승인 목록은 내용 보기와 별도로 승인 행위 권한을 확인한다. */
+/**
+ * 승인 목록은 내용 보기와 별도로 승인 행위 권한을 확인한다(계약의 판정 — 승인 대상 행위를 그대로 따른다).
+ * 자기가 쓴 것을 자기가 승인한 줄은 「자기 승인」으로 표시한다. 행위 · 근거 할당의 내부 ID는 보이지 않는다
+ * — 행위 이름과 근거 역할을 줄 원천이 계약에 없다.
+ */
 export function ApprovalsPanel({ projectId, targetId }: { projectId: string; targetId: string }) {
   const permissions = useProjectPermissions(projectId);
   const allowed =
@@ -32,8 +38,16 @@ export function ApprovalsPanel({ projectId, targetId }: { projectId: string; tar
       columns={[
         { key: 'method', header: '확인 방법', cell: (row) => row.method ?? '정보 없음' },
         { key: 'version', header: '대상 버전', cell: (row) => row.target_ver ?? '정보 없음' },
-        { key: 'action', header: '행위', cell: (row) => row.action_id ?? '정보 없음' },
-        { key: 'basis', header: '근거 할당', cell: (row) => row.basis_grant_id ?? '정보 없음' },
+        {
+          key: 'self',
+          header: t('apr.list.self'),
+          cell: (row) =>
+            row.same_person ? (
+              <StatusBadge tone="warning">{t('apr.list.selfYes')}</StatusBadge>
+            ) : (
+              <span className="text-text-muted">{t('apr.list.selfNo')}</span>
+            ),
+        },
       ]}
       rows={approvals.data?.items?.map((row, index) => ({ ...row, key: String(index) }))}
       rowKey={(row) => row.key}

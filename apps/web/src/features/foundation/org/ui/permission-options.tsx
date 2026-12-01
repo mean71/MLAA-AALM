@@ -50,8 +50,8 @@ export function PermissionOptions({
   baseFixed?: boolean;
   /** 프로젝트 줄을 여럿 둘 수 있는가(발급) — 아니면 한 줄(역할 탭) */
   multiProject?: boolean;
-  /** 승인자를 켤 수 없는 까닭 — 승인자 칸을 꺼 두고 까닭을 보인다 */
-  approveBlocked: string;
+  /** 승인자를 켤 수 없는 까닭 — 있으면 승인자 칸을 꺼 두고 까닭을 보인다. 없으면 켤 수 있다(켜면 그 역할만 따로 패스키 확인) */
+  approveBlocked: string | null;
   disabled?: boolean;
   ids: PermissionOptionIds;
 }) {
@@ -174,10 +174,17 @@ export function PermissionOptions({
                 {choices.approver ? (
                   <Checkbox
                     label={choices.approver.name}
-                    hint={approveBlocked}
-                    checked={false}
-                    disabled
-                    onChange={() => undefined}
+                    hint={approveBlocked ?? t('org.perm.approver.hint')}
+                    checked={approveBlocked === null && row.roleIds.includes(choices.approver.id)}
+                    disabled={disabled || approveBlocked !== null}
+                    onChange={(event) => {
+                      const id = choices.approver?.id ?? '';
+                      setRow(row.key, {
+                        roleIds: event.target.checked
+                          ? [...row.roleIds, id]
+                          : row.roleIds.filter((item) => item !== id),
+                      });
+                    }}
                   />
                 ) : null}
                 {error === 'empty' ? (

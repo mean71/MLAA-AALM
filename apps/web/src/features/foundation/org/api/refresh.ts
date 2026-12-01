@@ -28,3 +28,20 @@ export function useAccountRefresh(accountId?: string) {
     await client.invalidateQueries({ queryKey: getApiV1MePermissionsQueryKey() });
   };
 }
+
+/** 권한 설정의 쓰기 — 역할 만들기 · 고치기 · 보관 · 복원 뒤 역할 목록 · 계정 · 내 유효 권한을 다시 읽는다 */
+const ROLE_WRITES = [
+  'post_org_roles',
+  'put_org_roles_role_id',
+  'post_org_roles_role_id_archive',
+  'post_org_roles_role_id_restore',
+] as const;
+
+export function useRoleRefresh() {
+  const client = useQueryClient();
+  const refresh = useWriteInvalidation(ROLE_WRITES, {});
+  return async () => {
+    await refresh();
+    await client.invalidateQueries({ queryKey: getApiV1MePermissionsQueryKey() });
+  };
+}

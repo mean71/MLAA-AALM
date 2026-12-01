@@ -898,13 +898,6 @@
           "status": "구현"
         },
         {
-          "id": "f-team",
-          "name": "팀",
-          "type": "드롭다운",
-          "status": "미룸",
-          "why": "발급 때는 팀을 고르지 않는다 — 발급 뒤 사용자 정보에서 팀에 넣는다"
-        },
-        {
           "id": "f-base",
           "name": "조직 구성원",
           "type": "체크박스",
@@ -919,7 +912,7 @@
         {
           "id": "f-prj",
           "name": "프로젝트마다 역할",
-          "type": "입력 묶음",
+          "type": "입력 양식",
           "status": "구현"
         },
         {
@@ -986,19 +979,19 @@
         },
         {
           "id": "f-prj",
-          "name": "프로젝트 하나의 역할",
-          "type": "입력 묶음",
+          "name": "프로젝트마다 역할",
+          "type": "입력 양식",
           "status": "구현"
         },
         {
           "id": "f-role",
-          "name": "프로젝트 역할",
+          "name": "권한 역할",
           "type": "드롭다운",
           "status": "구현"
         },
         {
           "id": "f-scope",
-          "name": "프로젝트",
+          "name": "범위",
           "type": "드롭다운",
           "status": "구현"
         },
@@ -2691,6 +2684,175 @@
           "why": "옆 상세가 없어 자세히 단추도 없다"
         }
       ]
+    },
+    {
+      "id": "PG-ORG-01-T1",
+      "route": "PG-ORG-01",
+      "items": [
+        {
+          "id": "title",
+          "name": "권한 설정",
+          "type": "화면 제목",
+          "status": "구현"
+        },
+        {
+          "id": "view",
+          "name": "보기",
+          "type": "탭",
+          "status": "구현"
+        },
+        {
+          "id": "b-new",
+          "name": "역할 만들기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "q",
+          "name": "조건",
+          "type": "검색 조건",
+          "status": "구현"
+        },
+        {
+          "id": "t-role",
+          "name": "역할 목록",
+          "type": "표(그리드)",
+          "status": "구현"
+        },
+        {
+          "id": "d-role",
+          "name": "고른 역할",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "b-edit",
+          "name": "편집",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "f-name",
+          "name": "역할 이름",
+          "type": "입력 필드",
+          "status": "구현"
+        },
+        {
+          "id": "f-kind",
+          "name": "승인을 맡기는 역할인가",
+          "type": "라디오 버튼",
+          "status": "구현"
+        },
+        {
+          "id": "f-skind",
+          "name": "어디에 쓰는 역할인가",
+          "type": "라디오 버튼",
+          "status": "구현"
+        },
+        {
+          "id": "f-perm",
+          "name": "세부 권한",
+          "type": "행렬",
+          "status": "구현"
+        },
+        {
+          "id": "n-diff",
+          "name": "바뀐 것",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "n-dep",
+          "name": "함께 켜짐",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "b-check",
+          "name": "저장 전 확인",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "n-impact",
+          "name": "이 역할을 받은 사람",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "n-self",
+          "name": "내 권한이 늘어납니다",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "t-over",
+          "name": "더는 줄 수 없게 되는 할당",
+          "type": "표(그리드)",
+          "status": "구현"
+        },
+        {
+          "id": "t-impact",
+          "name": "사람별 바뀌는 일",
+          "type": "표(그리드)",
+          "status": "구현"
+        },
+        {
+          "id": "n-sens",
+          "name": "민감한 행위를 넓히는 변경",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "b-save",
+          "name": "패스키로 저장",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-cancel",
+          "name": "취소",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-copy",
+          "name": "복사해서 만들기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-arch",
+          "name": "보관",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-restore",
+          "name": "복원",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "f-acct",
+          "name": "줄 계정",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "b-give",
+          "name": "이 역할 주기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "d-mx",
+          "name": "역할끼리 견주기",
+          "type": "행렬",
+          "status": "구현"
+        }
+      ],
+      "name": "권한 설정"
     }
   ]
 }

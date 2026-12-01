@@ -30,8 +30,6 @@ export async function grantRole(
   requestKey: string,
   replacingId?: string,
 ): Promise<void> {
-  if (role.roleClass === '승인 전용')
-    throw new Error('승인 전용 역할의 승인 행위를 선택할 수 없습니다');
   const scope = grantScope(role, projectId);
   const input = {
     subject_id: subjectId.toLowerCase(),
@@ -42,6 +40,8 @@ export async function grantRole(
   };
   const approval = await approveWithPasskey({
     target_kind: '역할 할당',
+    // 줄 역할 — 승인 전용 역할이면 서버가 승인 기록의 행위를 「승인 역할 주기」로 정한다
+    role_id: input.role_id,
     ...(replacingId ? { target_id: replacingId } : {}),
     target_version: 1,
     ...(input.scope_prj_id ? { project_id: input.scope_prj_id } : {}),

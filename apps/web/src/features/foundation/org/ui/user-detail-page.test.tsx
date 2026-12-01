@@ -382,9 +382,9 @@ test('역할은 드롭다운 하나가 아니라 여러 개 켠다 — 받은 �
   expect(within(card).getByText('받음')).toBeInTheDocument();
   expect(within(card).queryByRole('checkbox', { name: '소유자' })).toBeNull();
   expect(within(card).queryByLabelText('권한 역할')).toBeNull();
-  // 승인자는 있는 계정에 줄 길이 아직 없어 꺼 둔 칸과 까닭으로 보인다
+  // 승인 역할 주기 권한이 없으면 승인자 칸은 꺼 둔 칸과 까닭으로 보인다
   expect(within(card).getByRole('checkbox', { name: /승인 담당/ })).toBeDisabled();
-  expect(within(card).getByText(/있는 계정에 승인자를 주는 길은 아직 없습니다/)).toBeVisible();
+  expect(within(card).getByText(/승인자 역할은 승인 역할을 줄 수 있는 계정/)).toBeVisible();
 });
 
 test('프로젝트 역할은 프로젝트를 골라야 저장된다 — 화면이 본 역할 버전이 함께 간다', async () => {
@@ -498,6 +498,7 @@ test('역할 주기는 같은 중요 입력 지문을 승인하고 그 승인만
   });
   expect(post('/api/v1/approval-challenges')[0].body).toEqual({
     target_kind: '역할 할당',
+    role_id: ROLE_ORG,
     target_version: 1,
     request_digest: createHash('sha256').update(canonical).digest('hex'),
   });

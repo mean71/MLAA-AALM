@@ -1,3 +1,4 @@
+import { canDo, useOrgPermissions } from '../../../../shared/api/use-org-permissions';
 import { useQ } from '../../../../shared/api/queries.generated';
 
 import { useRef, useState } from 'react';
@@ -55,7 +56,7 @@ function DiscardAsk({ onDiscard, onKeep }: { onDiscard: () => void; onKeep: () =
 /**
  * 역할 주기 카드 — 표 맨 위에 편다. 역할을 여러 개 켠다: 바탕 · 조직 전체 역할 · 프로젝트 하나의 역할들.
  * 이미 받은 조직 범위 역할은 「받음」으로 켜진 채 꺼 둔다. 저장하면 켠 것마다 패스키로 다시 확인하고 할당한다(차례로).
- * 있는 계정에 승인자를 주는 길은 아직 없다 — 승인자 칸은 까닭과 함께 꺼 둔다.
+ * 승인자 역할도 같은 카드에서 준다 — 승인 역할 주기 권한이 없으면 까닭과 함께 꺼 둔다.
  */
 function GiveCard({
   account,
@@ -77,6 +78,9 @@ function GiveCard({
   const roles = useQ('Q-0019-13', undefined);
   const projects = useQ('Q-0019-08', undefined);
   const choices = grantChoices(roles.data);
+  const permissions = useOrgPermissions();
+  // 승인자 역할은 승인 역할 주기 권한이 있을 때만 켠다(서버가 다시 판정)
+  const approverOk = canDo(permissions, 'P-APPROVER-GRANT') === true;
   const held = heldOrgRoles(account);
   const firstRow: ProjectPick = {
     key: 'give',
@@ -169,7 +173,7 @@ function GiveCard({
         held={held}
         baseFixed={false}
         multiProject={false}
-        approveBlocked={t('org.grant.approveBlocked')}
+        approveBlocked={approverOk ? null : t('org.grant.approveBlocked')}
         disabled={busy}
         ids={{
           base: 'PG-ORG-02-T2:f-base',

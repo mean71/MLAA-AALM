@@ -532,7 +532,7 @@ test('팀 보기 — 상위 팀 아래에 들여 쓰고 지금 들어 있는 구
     within(tabs)
       .getAllByRole('tab')
       .map((tab) => tab.textContent),
-  ).toEqual(['계정', '팀']);
+  ).toEqual(['계정', '팀', '권한 설정']);
   fireEvent.click(within(tabs).getByRole('tab', { name: '팀' }));
   const table = await screen.findByRole('table', { name: '팀 표' });
   await within(table).findByText('개발팀', { exact: false });

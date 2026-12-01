@@ -69,6 +69,14 @@ class EnvironmentValidationTests {
   }
 
   @Test
+  void DB_환경_표지_검사를_끄면_잡는다() throws IOException {
+    assertThat(check("local", Map.of("mlaa.env.marker-check", "false"), NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("환경 표지");
+  }
+
+  @Test
   void 프로필과_환경_이름이_다르면_잡는다() throws IOException {
     StandardEnvironment environment = load("test", Map.of());
 

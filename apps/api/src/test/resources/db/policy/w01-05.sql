@@ -6,14 +6,14 @@
 -- @as admin
 -- @expect ok
 BEGIN;
-INSERT INTO mlaa.action (id, agent_ok, mcp_ok, class, name, action_group) VALUES ('P-REQ-WRITE', false, false, '일반', '요구 쓰기', '기획');INSERT INTO mlaa.action (id, agent_ok, mcp_ok, class, cond, name, action_group) VALUES ('P-PLAN-EDIT', false, false, '일반', '담당일 때만', '블록 고침', '일정');INSERT INTO mlaa.access_role (id, org_id, class, cur_ver) VALUES ('4f3fa757-2e1f-45c7-8e0f-1e22437b153d', 'a423f58e-77b8-438a-b572-6d278f7b17cc', '일반', 1);INSERT INTO mlaa.access_role_version (role_id, ver, org_id, name, by_id, at, self_widen) VALUES ('4f3fa757-2e1f-45c7-8e0f-1e22437b153d', 1, 'a423f58e-77b8-438a-b572-6d278f7b17cc', '편집자', '80577fbf-bd55-4b35-87c2-bfb5443a47b4', now(), '없음');INSERT INTO mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class) VALUES ('4f3fa757-2e1f-45c7-8e0f-1e22437b153d', 1, 'P-REQ-WRITE', 'a423f58e-77b8-438a-b572-6d278f7b17cc', '프로젝트', '일반', '일반');INSERT INTO mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class) VALUES ('4f3fa757-2e1f-45c7-8e0f-1e22437b153d', 1, 'P-PLAN-EDIT', 'a423f58e-77b8-438a-b572-6d278f7b17cc', '프로젝트', '일반', '일반');
+INSERT INTO mlaa.action (id, agent_ok, mcp_ok, class, name, action_group) VALUES ('P-REQ-WRITE', false, false, '일반', '요구 쓰기', '기획');INSERT INTO mlaa.action (id, agent_ok, mcp_ok, class, cond, name, action_group) VALUES ('P-PLAN-EDIT-TEST', false, false, '일반', '담당일 때만', '블록 고침', '일정');INSERT INTO mlaa.access_role (id, org_id, class, cur_ver) VALUES ('4f3fa757-2e1f-45c7-8e0f-1e22437b153d', 'a423f58e-77b8-438a-b572-6d278f7b17cc', '일반', 1);INSERT INTO mlaa.access_role_version (role_id, ver, org_id, name, by_id, at, self_widen) VALUES ('4f3fa757-2e1f-45c7-8e0f-1e22437b153d', 1, 'a423f58e-77b8-438a-b572-6d278f7b17cc', '편집자', '80577fbf-bd55-4b35-87c2-bfb5443a47b4', now(), '없음');INSERT INTO mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class) VALUES ('4f3fa757-2e1f-45c7-8e0f-1e22437b153d', 1, 'P-REQ-WRITE', 'a423f58e-77b8-438a-b572-6d278f7b17cc', '프로젝트', '일반', '일반');INSERT INTO mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class) VALUES ('4f3fa757-2e1f-45c7-8e0f-1e22437b153d', 1, 'P-PLAN-EDIT-TEST', 'a423f58e-77b8-438a-b572-6d278f7b17cc', '프로젝트', '일반', '일반');
 COMMIT;
 -- @end
 
 -- @test 허용 값은 저장하지 않고 계산된다(줄 있음 + 행위 조건 → 조건부 허용)
 -- @as mlaa_app
 -- @expect ok
--- @want P-PLAN-EDIT=조건부 허용,P-REQ-WRITE=허용
+-- @want P-PLAN-EDIT-TEST=조건부 허용,P-REQ-WRITE=허용
 BEGIN;
 SET LOCAL app.org_id = 'a423f58e-77b8-438a-b572-6d278f7b17cc';
 SELECT string_agg(a.id || '=' || CASE WHEN a.cond IS NOT NULL THEN '조건부 허용' ELSE '허용' END, ',' ORDER BY a.id) FROM mlaa.role_allowed_action r JOIN mlaa.action a ON a.id = r.action_id WHERE r.role_id = '4f3fa757-2e1f-45c7-8e0f-1e22437b153d';

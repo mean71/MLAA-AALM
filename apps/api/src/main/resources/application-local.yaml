@@ -3,6 +3,8 @@ spring:
   flyway:
     # 로컬만 앱이 시동 때 변경 파일을 적용한다 (설정 값 목록 S-14). 쓰는 로그인(spring.flyway.user·password)은 개발용 컨테이너 초기화가 주입한다 (설정 값 목록 S-19)
     enabled: true
+    # 로컬만 변경 파일 뒤에 DB 환경 표지 ('local', 'local')를 넣는 처리(db/local)를 함께 읽는다 (설정 값 목록 S-16)
+    locations: classpath:db/migration,classpath:db/local
   datasource:
     hikari:
       maximum-pool-size: 5

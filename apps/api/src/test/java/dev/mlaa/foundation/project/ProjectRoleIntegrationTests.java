@@ -80,7 +80,8 @@ class ProjectRoleIntegrationTests {
   @Test
   void 동시에_온_두_요청은_같은_승인을_한_번만_소비한다() throws Exception {
     String project = createProject(admin, "동시 승인");
-    String approved = flows.grantWithApproval(grantBody(me(member), project), admin);
+    // 편집자 역할은 소유자가 준다 — 조직 관리자는 편집자의 행위(요구 쓰기 등)를 가지지 않아 줄 수 없다(위임 상한)
+    String approved = flows.grantWithApproval(grantBody(me(member), project), owner);
     String approvalId =
         tools.jackson.databind.json.JsonMapper.builder()
             .build()
@@ -94,7 +95,7 @@ class ProjectRoleIntegrationTests {
           () -> {
             ready.countDown();
             start.await();
-            return mvc.perform(flows.write("/api/v1/org/role-grants", approved, admin))
+            return mvc.perform(flows.write("/api/v1/org/role-grants", approved, owner))
                 .andReturn()
                 .getResponse();
           };
@@ -137,27 +138,28 @@ class ProjectRoleIntegrationTests {
   void 역할_쓰기의_승인은_같은_입력과_계정에_한_번만_쓰인다() throws Exception {
     String project = createProject(admin, "승인 검사");
     String body = grantBody(me(member), project);
-    mvc.perform(flows.write("/api/v1/org/role-grants", body, admin))
+    mvc.perform(flows.write("/api/v1/org/role-grants", body, owner))
         .andExpect(status().isUnprocessableContent())
         .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"))
         .andExpect(jsonPath("$.code").doesNotExist());
-    String approved = flows.grantWithApproval(body, admin);
+    String approved = flows.grantWithApproval(body, owner);
     mvc.perform(
             flows.write(
                 "/api/v1/org/role-grants",
                 approved.replace(project, createProject(admin, "다른 범위")),
-                admin))
+                owner))
         .andExpect(status().isUnprocessableContent());
-    mvc.perform(flows.write("/api/v1/org/role-grants", approved, owner))
-        .andExpect(status().isUnprocessableContent());
+    // 다른 계정(조직 관리자 — 편집자 역할을 줄 수 없음)은 같은 승인을 쓰지 못한다
+    mvc.perform(flows.write("/api/v1/org/role-grants", approved, admin))
+        .andExpect(status().isForbidden());
     String id =
         flows
             .body(
-                mvc.perform(flows.write("/api/v1/org/role-grants", approved, admin))
+                mvc.perform(flows.write("/api/v1/org/role-grants", approved, owner))
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
-    mvc.perform(flows.write("/api/v1/org/role-grants", approved, admin))
+    mvc.perform(flows.write("/api/v1/org/role-grants", approved, owner))
         .andExpect(status().isUnprocessableContent());
     java.util.Map<String, Object> replacement =
         java.util.Map.of(
@@ -171,7 +173,7 @@ class ProjectRoleIntegrationTests {
             "프로젝트",
             "scope_prj_id",
             project);
-    String replaceApproval = flows.managementApproval(admin, "역할 할당", id, project, replacement);
+    String replaceApproval = flows.managementApproval(owner, "역할 할당", id, project, replacement);
     String replaceBody =
         "{\"role_id\":\"%s\",\"role_ver\":1,\"scope_kind\":\"프로젝트\",\"scope_prj_id\":\"%s\",\"approval_id\":\"%s\"}"
             .formatted(Seeds.PROJECT_MEMBER_ROLE, project, replaceApproval);
@@ -180,7 +182,7 @@ class ProjectRoleIntegrationTests {
             .body(
                 mvc.perform(
                         flows.write(
-                            "/api/v1/org/role-grants/" + id + "/replace", replaceBody, admin))
+                            "/api/v1/org/role-grants/" + id + "/replace", replaceBody, owner))
                     .andExpect(status().isOk()))
             .path("id")
             .asString();
@@ -192,10 +194,10 @@ class ProjectRoleIntegrationTests {
                     + id
                     + "'"))
         .isEqualTo(1);
-    String revoke = flows.revokeWithApproval(replaced, project, admin);
-    mvc.perform(flows.write("/api/v1/org/role-grants/" + replaced + "/revoke", "{}", admin))
+    String revoke = flows.revokeWithApproval(replaced, project, owner);
+    mvc.perform(flows.write("/api/v1/org/role-grants/" + replaced + "/revoke", "{}", owner))
         .andExpect(status().isUnprocessableContent());
-    mvc.perform(flows.write("/api/v1/org/role-grants/" + replaced + "/revoke", revoke, admin))
+    mvc.perform(flows.write("/api/v1/org/role-grants/" + replaced + "/revoke", revoke, owner))
         .andExpect(status().isOk());
     assertThat(count("select count(*) from mlaa.approval_use where action_id = 'P-GRANT'"))
         .isEqualTo(3);
@@ -248,8 +250,8 @@ class ProjectRoleIntegrationTests {
                 mvc.perform(
                         flows.write(
                             "/api/v1/org/role-grants",
-                            flows.grantWithApproval(grantBody(me(member), project), admin),
-                            admin))
+                            flows.grantWithApproval(grantBody(me(member), project), owner),
+                            owner))
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
@@ -271,16 +273,16 @@ class ProjectRoleIntegrationTests {
     mvc.perform(
             flows.write(
                 "/api/v1/org/role-grants/" + grant + "/revoke",
-                flows.revokeWithApproval(grant, project, admin),
-                admin))
+                flows.revokeWithApproval(grant, project, owner),
+                owner))
         .andExpect(status().isOk());
     mvc.perform(get("/api/v1/projects").cookie(member)).andExpect(jsonPath("$.total").value(0));
     // 다른 요청의 중복 회수는 거부하고 회수 줄은 하나다
     mvc.perform(
             flows.write(
                 "/api/v1/org/role-grants/" + grant + "/revoke",
-                flows.revokeWithApproval(grant, project, admin),
-                admin))
+                flows.revokeWithApproval(grant, project, owner),
+                owner))
         .andExpect(status().isUnprocessableContent());
     assertThat(count("select count(*) from mlaa.role_grant_revocation")).isEqualTo(1);
     mvc.perform(get("/api/v1/org/role-grants").cookie(admin))
@@ -304,15 +306,15 @@ class ProjectRoleIntegrationTests {
   void 프로젝트는_권한이_있는_업무_계정만_만들고_같은_이름은_받지_않는다() throws Exception {
     mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"소유자가\"}", owner))
         .andExpect(status().isForbidden());
-    mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"구성원이\"}", member))
-        .andExpect(status().isForbidden());
+    // 조직 구성원 역할은 프로젝트 만들기만 할 수 있다(권한 표 — 조건부 허용)
+    createProject(member, "구성원이");
     createProject(admin, "같은 이름");
     mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"같은 이름\"}", admin))
         .andExpect(status().isUnprocessableContent());
     mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"x\",\"type\":\"아무거나\"}", admin))
         .andExpect(status().isUnprocessableContent());
 
-    assertThat(count("select count(*) from mlaa.project")).isEqualTo(1);
+    assertThat(count("select count(*) from mlaa.project")).isEqualTo(2);
   }
 
   @Test
@@ -363,10 +365,13 @@ class ProjectRoleIntegrationTests {
         .isEqualTo(2);
     mvc.perform(get("/api/v1/org/roles").cookie(admin))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.total").value(5))
+        .andExpect(jsonPath("$.total").value(8))
+        // 조직 관리자는 편집자의 행위(요구 쓰기 등)를 가지지 않아 편집자 역할을 줄 수 없다(가진 권한 ∩ 줄 수 있는 범위)
         .andExpect(
             jsonPath("$.items[?(@.id == '" + Seeds.PROJECT_MEMBER_ROLE + "')].grantable")
-                .value(true))
+                .value(false))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + Seeds.MEMBER_ROLE + "')].grantable").value(true))
         .andExpect(
             jsonPath("$.items[?(@.id == '" + Seeds.OWNER_ROLE + "')].grantable").value(false))
         .andExpect(
@@ -386,7 +391,7 @@ class ProjectRoleIntegrationTests {
         .andExpect(
             jsonPath(
                     "$.items[?(@.id == '" + Seeds.ORG_ADMIN_ROLE + "')].grantable_actions.length()")
-                .value(7))
+                .value(31))
         .andExpect(jsonPath("$.items[0].access_role_version_name").doesNotExist());
   }
 }

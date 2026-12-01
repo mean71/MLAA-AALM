@@ -281,15 +281,15 @@ class RoleDelegationIntegrationTests {
 
   @Test
   void 승인_전용_역할은_일반_부여_권한으로_주거나_회수하지_못한다() throws Exception {
-    Seeds.run(
-        postgres,
-        """
-        insert into mlaa.action (id, agent_ok, mcp_ok, class) values ('P-APPROVER-GRANT', false, false, '일반');
-        insert into mlaa.role_allowed_action (role_id, ver, action_id, scope, role_class, act_class)
-          values ('%s', 1, 'P-APPROVER-GRANT', '조직', '주인', '일반');
-        """
-            .formatted(Seeds.OWNER_ROLE));
-    give(manager, Seeds.ORG_ADMIN_ROLE, null);
+    // 일반 부여 권한(P-GRANT)만 있고 승인 전용 역할 주기(P-APPROVER-GRANT)는 없는 조직 역할 — 조직 관리자 기본 역할에는 둘 다 있다
+    give(
+        manager,
+        role(
+            "일반",
+            "조직",
+            "P-VIEW-META,P-ACCOUNT-ISSUE,P-ACCOUNT-LINK,P-MEMBER-WRITE,P-GRANT",
+            "P-VIEW-META,P-ACCOUNT-ISSUE,P-ACCOUNT-LINK,P-MEMBER-WRITE,P-GRANT"),
+        null);
     UUID approver = role("승인 전용", "프로젝트", "P-BASELINE-CHANGE", "");
     forbidden(
         mvc.perform(

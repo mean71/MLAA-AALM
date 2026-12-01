@@ -16,15 +16,15 @@ WHERE s.nspname = 'mlaa' AND c.relname IN ('assignment', 'record_approval_reques
 -- @as admin
 -- @expect ok
 BEGIN;
-INSERT INTO mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver) VALUES ('6a000000-0000-4000-8000-0000000000a1', '조직 a1', '운영 조직', '6a000000-0000-4000-8000-0000000000b1', 'x', 1, 1);
+INSERT INTO mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver) VALUES ('6a000000-0000-4000-8000-0000000000a1', '조직 a1', '고객 조직', '6a000000-0000-4000-8000-0000000000b1', 'x', 1, 1);
 INSERT INTO mlaa.account (id, org_id, kind, ver) VALUES ('6a000000-0000-4000-8000-0000000000b1', '6a000000-0000-4000-8000-0000000000a1', '작업', 1);
 INSERT INTO mlaa.member (id, org_id, email, name, ver) VALUES ('6a000000-0000-4000-8000-0000000000c1', '6a000000-0000-4000-8000-0000000000a1', 'o1@example.test', '소유자', 1);
 INSERT INTO mlaa.member (id, org_id, email, name, ver) VALUES ('6a000000-0000-4000-8000-0000000000c3', '6a000000-0000-4000-8000-0000000000a1', 'm1@example.test', '구성원', 1);
 INSERT INTO mlaa.account_link (id, org_id, acc_id, mem_id, start) VALUES ('6a000000-0000-4000-8000-0000000000d1', '6a000000-0000-4000-8000-0000000000a1', '6a000000-0000-4000-8000-0000000000b1', '6a000000-0000-4000-8000-0000000000c1', now());
-INSERT INTO mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver) VALUES ('6a000000-0000-4000-8000-0000000000a2', '조직 a2', '운영 조직', '6a000000-0000-4000-8000-0000000000b2', 'x', 1, 1);
+INSERT INTO mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver) VALUES ('6a000000-0000-4000-8000-0000000000a2', '조직 a2', '고객 조직', '6a000000-0000-4000-8000-0000000000b2', 'x', 1, 1);
 INSERT INTO mlaa.account (id, org_id, kind, ver) VALUES ('6a000000-0000-4000-8000-0000000000b2', '6a000000-0000-4000-8000-0000000000a2', '작업', 1);
 INSERT INTO mlaa.member (id, org_id, email, name, ver) VALUES ('6a000000-0000-4000-8000-0000000000c2', '6a000000-0000-4000-8000-0000000000a2', 'o2@example.test', '소유자', 1);
-INSERT INTO mlaa.action (id, agent_ok, mcp_ok, class, name, action_group) VALUES ('P-REQ', false, false, '일반', '요구 쓰기', '기획');
+INSERT INTO mlaa.action (id, agent_ok, mcp_ok, class, name, action_group) VALUES ('P-REQ', false, false, '일반', '요구 쓰기', '기획') ON CONFLICT (id) DO NOTHING;
 INSERT INTO mlaa.project (id, org_id, name, creator_id, archived, ver) VALUES ('6a000000-0000-4000-8000-0000000000e1', '6a000000-0000-4000-8000-0000000000a1', 'P1', '6a000000-0000-4000-8000-0000000000b1', false, 1);
 INSERT INTO mlaa.project (id, org_id, name, creator_id, archived, ver) VALUES ('6a000000-0000-4000-8000-0000000000e3', '6a000000-0000-4000-8000-0000000000a1', 'P3', '6a000000-0000-4000-8000-0000000000b1', false, 1);
 INSERT INTO mlaa.project (id, org_id, name, creator_id, archived, ver) VALUES ('6a000000-0000-4000-8000-0000000000e2', '6a000000-0000-4000-8000-0000000000a2', 'P2', '6a000000-0000-4000-8000-0000000000b2', false, 1);

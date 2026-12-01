@@ -53,6 +53,9 @@ public final class StartupChecks {
       found.add("켜진 프로필 " + activeProfiles + "이 MK1_ENV '" + env + "'와 같아야 한다");
     }
     addresses();
+    if (!flag("mlaa.env.marker-check")) {
+      found.add("DB 환경 표지 검사(mlaa.env.marker-check)는 끌 수 없다 — true여야 한다");
+    }
     if (flag("mlaa.storage.enabled") && text("mlaa.storage.bucket").isEmpty()) {
       found.add("파일 기능을 켰으면 mlaa.storage.bucket이 있어야 한다");
     }

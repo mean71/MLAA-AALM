@@ -69,6 +69,8 @@ class ChangeRequestIntegrationTests {
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
+    // 제품 기본 역할에서 승인은 승인자 역할에만 있다 — 만든 사람(프로젝트 관리자)에게 따로 준다
+    flows.grantApprover(postgres, admin, project);
     area = flows.functionArea(admin, project);
     record =
         flows
@@ -628,14 +630,12 @@ class ChangeRequestIntegrationTests {
         // 승인 화면 열기 · 승인 · 반영 한 건씩
         .isEqualTo(3);
 
-    // 이 프로젝트의 내용을 볼 수 없는 같은 조직 사람에게 요청 감사는 목록 · 건수 · 직접 조회 어디에도 없다
+    // 이 프로젝트의 내용을 볼 수 없는 같은 조직 사람(조직 구성원 역할 — 감사 보기 없음)에게 요청 감사는 거부된다
     Cookie member = flows.workSession(owner, "reader@example.test", Seeds.MEMBER_ROLE);
     mvc.perform(get("/api/v1/audit-logs").param("target_id", second).cookie(member))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isForbidden());
     mvc.perform(get("/api/v1/audit-logs").param("size", "100").cookie(member))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items[?(@.target_id == '" + first + "')]").isEmpty())
-        .andExpect(jsonPath("$.items[?(@.target_id == '" + second + "')]").isEmpty());
+        .andExpect(status().isForbidden());
     // 올리기 허용 1 + 반영 거부 2
     mvc.perform(get("/api/v1/audit-logs").param("target_id", second).cookie(admin))
         .andExpect(status().isOk())

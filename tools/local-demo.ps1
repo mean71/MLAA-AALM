@@ -1,7 +1,7 @@
 ﻿# 로컬 시연 전용. 실행 결과와 DB 사본은 저장소 밖 D 드라이브에 둔다.
 [CmdletBinding()]
 param(
-    [ValidateSet('db', 'api', 'web', 'up', 'down', 'snapshot', 'restore', 'reset', 'run-api', 'run-web')]
+    [ValidateSet('db', 'api', 'web', 'up', 'down', 'open-signup', 'snapshot', 'restore', 'reset', 'run-api', 'run-web')]
     [string]$Action = 'up',
     [string]$Jar,
     [ValidateRange(1024, 65535)][int]$DbPort = 5432,
@@ -176,6 +176,14 @@ switch ($Action) {
         Write-Host "화면: http://localhost:$WebPort/ (패스키 등록 출처와 포트를 같게 유지하세요)"
     }
     'down' { Stop-Apps; if (Get-Container) { Invoke-Docker -Arguments @('stop', $container) | Out-Null }; Write-Host '중지 완료. DB 볼륨은 보존합니다.' }
+    'open-signup' {
+        # 로컬 전용 — 제품 기본값(가입 문 닫힘)을 로컬 DB에서만 연다. 서버가 변경 파일과 환경 표지를 넣은 뒤(api 다음)에 돌린다.
+        Assert-OwnedDb
+        Invoke-Docker -Arguments @('cp', "$repoRoot/infra/local/open-signup.sql", "${container}:/tmp/open-signup.sql")
+        try { Invoke-Docker -Arguments @('exec', $container, 'psql', '-U', 'postgres', '-d', 'mlaa', '-v', 'ON_ERROR_STOP=1', '-q', '-f', '/tmp/open-signup.sql') }
+        finally { & docker exec $container rm -f /tmp/open-signup.sql *> $null }
+        Write-Host '가입 문 열림(로컬 DB). 화면에서 가입할 수 있습니다.'
+    }
     'snapshot' {
         Assert-OwnedDb
         Stop-Apps

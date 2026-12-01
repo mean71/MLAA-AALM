@@ -223,7 +223,7 @@ class OrgAccountManagementIntegrationTests {
     mvc.perform(get("/api/v1/me").cookie(worker.session())).andExpect(status().isOk());
     JsonNode before = detail(owner, worker.account());
     assertThat(before.path("effective_actions").get(0).path("action_id").asString())
-        .isEqualTo("P-VIEW-META");
+        .isEqualTo("P-PROJECT");
     long authVersion = count("select auth_ver from mlaa.organization");
 
     // 보기만 하는 계정은 해제하지 못한다

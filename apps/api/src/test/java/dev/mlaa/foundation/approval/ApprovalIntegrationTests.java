@@ -61,6 +61,8 @@ class ApprovalIntegrationTests {
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
+    // 제품 기본 역할에서 승인은 승인자 역할에만 있다 — 만든 사람(프로젝트 관리자)에게 따로 준다
+    flows.grantApprover(postgres, admin, project);
     area = flows.functionArea(admin, project);
     record =
         flows
@@ -234,6 +236,7 @@ class ApprovalIntegrationTests {
                     owner),
                 owner))
         .andExpect(status().isCreated());
+    flows.grantApprover(postgres, second, project);
 
     JsonNode challenge = flows.body(open(admin, 1).andExpect(status().isCreated()));
     // 내가 연 도전값에 남의 패스키로 서명한 것
@@ -268,8 +271,8 @@ class ApprovalIntegrationTests {
                     {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
                     """
                         .formatted(memberAccount, Seeds.PROJECT_MEMBER_ROLE, project),
-                    admin),
-                admin))
+                    owner),
+                owner))
         .andExpect(status().isCreated());
     // 볼 수는 있어도 승인 행위가 없으면 403
     open(member, 1).andExpect(status().isForbidden());

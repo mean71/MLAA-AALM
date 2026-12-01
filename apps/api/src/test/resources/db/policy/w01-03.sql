@@ -203,7 +203,7 @@ COMMIT;
 -- @expect ok
 BEGIN;
 SET LOCAL app.org_id = 'bc20da87-cfb0-4a34-88c2-58cf8550a7c4';
-INSERT INTO mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver) VALUES ('bc20da87-cfb0-4a34-88c2-58cf8550a7c4', '새 조직', '운영 조직', 'ca766b95-74a6-44ca-9414-f33ddaa03bdd', 'x', 1, 1);INSERT INTO mlaa.account (id, org_id, kind, ver) VALUES ('ca766b95-74a6-44ca-9414-f33ddaa03bdd', 'bc20da87-cfb0-4a34-88c2-58cf8550a7c4', '작업', 1);INSERT INTO mlaa.member (id, org_id, email, name, ver) VALUES ('6d6e755b-497c-4b37-be35-53331e427b45', 'bc20da87-cfb0-4a34-88c2-58cf8550a7c4', 'new@example.test', '가입자', 1);INSERT INTO mlaa.account_link (id, org_id, acc_id, mem_id, start) VALUES ('800b4d07-cfc6-43fc-ac24-72219d341f52', 'bc20da87-cfb0-4a34-88c2-58cf8550a7c4', 'ca766b95-74a6-44ca-9414-f33ddaa03bdd', '6d6e755b-497c-4b37-be35-53331e427b45', now());
+INSERT INTO mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver) VALUES ('bc20da87-cfb0-4a34-88c2-58cf8550a7c4', '새 조직', '고객 조직', 'ca766b95-74a6-44ca-9414-f33ddaa03bdd', 'x', 1, 1);INSERT INTO mlaa.account (id, org_id, kind, ver) VALUES ('ca766b95-74a6-44ca-9414-f33ddaa03bdd', 'bc20da87-cfb0-4a34-88c2-58cf8550a7c4', '작업', 1);INSERT INTO mlaa.member (id, org_id, email, name, ver) VALUES ('6d6e755b-497c-4b37-be35-53331e427b45', 'bc20da87-cfb0-4a34-88c2-58cf8550a7c4', 'new@example.test', '가입자', 1);INSERT INTO mlaa.account_link (id, org_id, acc_id, mem_id, start) VALUES ('800b4d07-cfc6-43fc-ac24-72219d341f52', 'bc20da87-cfb0-4a34-88c2-58cf8550a7c4', 'ca766b95-74a6-44ca-9414-f33ddaa03bdd', '6d6e755b-497c-4b37-be35-53331e427b45', now());
 COMMIT;
 -- @end
 

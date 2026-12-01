@@ -122,12 +122,14 @@
           select action_id, scope from mlaa.role_grantable_action where role_id = target.id and ver = target.cur_ver
         ) wanted
         where not exists (
-          select 1 from mlaa.role_allowed_action held
-          join mlaa.role_grantable_action ceiling on ceiling.role_id = held.role_id
-            and ceiling.ver = held.ver and ceiling.action_id = held.action_id
-          where held.role_id = basis.id and held.ver = basis.cur_ver and held.action_id = wanted.action_id
-            and (held.scope = '조직' or (held.scope = wanted.scope and held.scope = #{scopeKind}))
-            and (ceiling.scope = '조직' or (ceiling.scope = wanted.scope and ceiling.scope = #{scopeKind})))))
+          select 1 from mlaa.role_grantable_action ceiling
+          where ceiling.role_id = basis.id and ceiling.ver = basis.cur_ver and ceiling.action_id = wanted.action_id
+            and (ceiling.scope = '조직' or (ceiling.scope = wanted.scope and ceiling.scope = #{scopeKind}))
+            <!-- 줄 수 있는 것 = 가진 권한 ∩ 줄 수 있는 범위. 소유자 계정의 근거는 소유권이라 직접 하지 못하는 행위도 가진 것으로 본다(줄 수 있는 범위만 본다) -->
+            and (basis.class = '주인' or exists (
+              select 1 from mlaa.role_allowed_action held
+              where held.role_id = basis.id and held.ver = basis.cur_ver and held.action_id = wanted.action_id
+                and (held.scope = '조직' or (held.scope = wanted.scope and held.scope = #{scopeKind})))))))
     order by (g.scope_kind = '조직') desc, g.at, g.id
     limit 1
   </select>

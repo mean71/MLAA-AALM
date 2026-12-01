@@ -69,6 +69,8 @@ class DocumentAndAuditIntegrationTests {
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
+    // 제품 기본 역할에서 승인은 승인자 역할에만 있다 — 만든 사람(프로젝트 관리자)에게 따로 준다
+    flows.grantApprover(postgres, admin, project);
     area = flows.functionArea(admin, project);
     first =
         requirement(
@@ -188,8 +190,9 @@ class DocumentAndAuditIntegrationTests {
     mvc.perform(get(document()).cookie(member)).andExpect(status().isNotFound());
     mvc.perform(get("/api/v1/projects/" + project + "/documents/없는 양식").cookie(admin))
         .andExpect(status().isNotFound());
+    // 조직 구성원 역할에는 감사 보기(목록 · 상태 · 감사 메타 보기)가 없다
     mvc.perform(get("/api/v1/audit-logs").param("target_id", first).cookie(member))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isForbidden());
 
     // 기록 하나의 감사 — 새것부터, 누가 · 무엇을 · 판정
     mvc.perform(
@@ -318,8 +321,7 @@ class DocumentAndAuditIntegrationTests {
                 .cookie(admin))
         .andExpect(jsonPath("$.total").value(0));
     mvc.perform(get("/api/v1/audit-logs").param("target_kind", "요구").cookie(member))
-        .andExpect(jsonPath("$.items").isEmpty())
-        .andExpect(jsonPath("$.total").value(0));
+        .andExpect(status().isForbidden());
     mvc.perform(get("/api/v1/audit-logs").param("page", "2147483647").cookie(admin))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items").isEmpty());

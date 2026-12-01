@@ -331,12 +331,12 @@ class ApprovalIntegrationTests {
                     owner),
                 owner))
         .andExpect(status().isCreated());
-    // 볼 수는 있어도 승인 행위가 없으면 403
+    // 볼 수는 있어도 승인 행위가 없으면 승인하지 못한다
     open(member, 1).andExpect(status().isForbidden());
+    // 승인 기록은 그 프로젝트의 감사 보기(편집자 역할에 있음)로도 읽는다
     mvc.perform(get("/api/v1/approvals").param("target_id", record).cookie(member))
-        .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"))
-        .andExpect(jsonPath("$.code").doesNotExist());
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(0));
 
     assertThat(
             count("select count(*) from mlaa.approval_challenge where target_kind = '기록(종류 무관)'"))

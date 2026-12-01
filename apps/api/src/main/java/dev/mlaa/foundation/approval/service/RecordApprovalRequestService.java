@@ -4,6 +4,7 @@ import dev.mlaa.foundation.approval.domain.ApprovalRequestRow;
 import dev.mlaa.foundation.approval.domain.ApprovalTarget;
 import dev.mlaa.foundation.approval.dto.RecordApprovalRequestDtos.Item;
 import dev.mlaa.foundation.approval.dto.RecordApprovalRequestDtos.Page;
+import dev.mlaa.foundation.approval.dto.RecordApprovalRequestDtos.RecordPage;
 import dev.mlaa.foundation.approval.mapper.ApprovalMapper;
 import dev.mlaa.foundation.approval.mapper.RecordApprovalRequestMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
@@ -177,6 +178,32 @@ public class RecordApprovalRequestService {
                   .map(RecordApprovalRequestService::item)
                   .toList();
           return new Page(items, mapper.countOpen(projectId), page, size);
+        });
+  }
+
+  /**
+   * 기록 하나의 열린 요청 — 승인 권한과 무관하게 그 기록의 프로젝트에서 내용을 볼 수 있으면 읽는다(올린 사람이 자기 요청을 다시 본다). 볼 수 없으면 없는 기록으로
+   * 답한다.
+   */
+  @Transactional(readOnly = true)
+  public RecordPage onRecord(CurrentAccount current, UUID recordId) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        "P-VIEW-CONTENT",
+        recordId,
+        () -> {
+          scope.organization(current.organizationId());
+          RecordAccess.Snapshot record = records.find(recordId, null);
+          if (record == null
+              || !permissions.allowed(current, "P-VIEW-CONTENT", record.projectId())) {
+            throw new MlaaException(ErrorCode.NOT_VISIBLE);
+          }
+          List<Item> items =
+              mapper.openOnRecord(recordId).stream()
+                  .map(RecordApprovalRequestService::item)
+                  .toList();
+          return new RecordPage(items, items.size());
         });
   }
 

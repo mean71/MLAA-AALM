@@ -42,6 +42,7 @@ class RecordApprovalRequestIntegrationTests {
   private static final UUID APPROVER_ROLE = UUID.fromString("00000000-0000-7000-8000-0000000000c3");
   private static final String TODO = "/api/v1/projects/{project_id}/approval-requests";
   private static final String CREATE = "/api/v1/records/{record_id}/approval-requests";
+  private static final UUID CONTENT_ROLE = UUID.fromString("00000000-0000-7000-8000-0000000000c4");
 
   @Autowired MockMvc mvc;
   @Autowired PostgreSQLContainer postgres;
@@ -54,6 +55,7 @@ class RecordApprovalRequestIntegrationTests {
   private ClientPlatform adminDevice;
   private Cookie admin2;
   private Cookie writer;
+  private Cookie owner;
   private String project;
   private String area;
   private String record;
@@ -69,7 +71,7 @@ class RecordApprovalRequestIntegrationTests {
     role(APPROVER_ROLE, "승인권자", "승인 전용", "P-VIEW-META,P-VIEW-CONTENT,P-REQ,P-BASELINE-CHANGE");
     flows =
         new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
-    Cookie owner = flows.ownerSession("owner@example.test", "시연 조직");
+    owner = flows.ownerSession("owner@example.test", "시연 조직");
     admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
     adminDevice = flows.lastDevice();
     // 승인 전용 역할은 발급에 붙이지 않는다(패스키 다시 확인이 필요한 할당) — 시험은 할당 줄을 바로 넣는다
@@ -336,5 +338,82 @@ class RecordApprovalRequestIntegrationTests {
   void 볼_수_없는_프로젝트는_404이다() throws Exception {
     mvc.perform(get("/api/v1/projects/" + UUID.randomUUID() + "/approval-requests").cookie(admin))
         .andExpect(status().isNotFound());
+  }
+
+  private ResultActions onRecord(String target, Cookie who) throws Exception {
+    return mvc.perform(get("/api/v1/records/" + target + "/approval-requests").cookie(who));
+  }
+
+  @Test
+  void 올린_사람과_기록을_볼_수_있는_사람은_승인_권한_없이도_그_기록의_열린_요청을_읽는다() throws Exception {
+    String id = flows.body(request(record, 1, writer)).path("id").asString();
+    String writerId =
+        flows.body(mvc.perform(get("/api/v1/me").cookie(writer))).path("id").asString();
+
+    // 올린 사람(승인 권한 없음)이 새로 고쳐도 자기 요청을 본다 — 결재할 일은 비어 있다
+    todo(writer).andExpect(jsonPath("$.total").value(0));
+    onRecord(record, writer)
+        .andExpect(status().isOk())
+        .andExpect(responseSchema("get", CREATE, 200))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(id))
+        .andExpect(jsonPath("$.items[0].requester_id").value(writerId))
+        .andExpect(jsonPath("$.items[0].target_version").value(1))
+        .andExpect(jsonPath("$.items[0].status").value("열림"))
+        .andExpect(jsonPath("$.items[0].at").isString());
+    onRecord(record, admin2).andExpect(jsonPath("$.total").value(1));
+    // 다른 기록에는 걸리지 않는다
+    onRecord(requirement("둘째 요구"), writer).andExpect(jsonPath("$.total").value(0));
+
+    // 프로젝트를 볼 수 없는 사람에게는 없는 기록 · 없는 기록은 404
+    Cookie outsider =
+        flows.workSession(
+            flows.ownerSession("owner2@example.test", "다른 조직"),
+            "outsider@example.test",
+            Seeds.ORG_ADMIN_ROLE);
+    onRecord(record, outsider).andExpect(status().isNotFound());
+    onRecord(UUID.randomUUID().toString(), writer).andExpect(status().isNotFound());
+
+    // 새 버전이 되면 그 요청은 낡아 빠진다
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record,
+                """
+                {"base_version":1,"title":"고친 요구","field_values":{"req.driver":false,"req.class":"기능","req.status":"후보",
+                 "req.group":"%s","req.order":1}}
+                """
+                    .formatted(area),
+                writer))
+        .andExpect(status().isOk());
+    onRecord(record, writer).andExpect(jsonPath("$.total").value(0));
+  }
+
+  @Test
+  void 승인_기록은_승인_권한자와_감사_보기_권한자가_보고_내용만_볼_수_있는_사람은_403이다() throws Exception {
+    request(record, 1, writer).andExpect(status().isCreated());
+    approve(
+            challenge(
+                "{\"target_kind\":\"요구\",\"target_id\":\"%s\",\"target_version\":1}"
+                    .formatted(record)))
+        .andExpect(status().isCreated());
+    String adminId = flows.body(mvc.perform(get("/api/v1/me").cookie(admin))).path("id").asString();
+
+    // 승인 권한자 · 감사 보기만 가진 작성자 — 승인 ID · 승인한 때 · 승인한 계정
+    for (Cookie who : new Cookie[] {admin, writer}) {
+      mvc.perform(get("/api/v1/approvals").param("target_id", record).cookie(who))
+          .andExpect(status().isOk())
+          .andExpect(responseSchema("/api/v1/approvals"))
+          .andExpect(jsonPath("$.total").value(1))
+          .andExpect(jsonPath("$.items[0].id").isString())
+          .andExpect(jsonPath("$.items[0].approved_at").isString())
+          .andExpect(jsonPath("$.items[0].acc_id").value(adminId));
+    }
+    // 내용은 보지만 승인 · 감사 보기가 없으면 403
+    role(CONTENT_ROLE, "내용 읽기", "일반", "P-VIEW-CONTENT");
+    Cookie reader = flows.workSession(owner, "reader@example.test", CONTENT_ROLE);
+    mvc.perform(get("/api/v1/records/" + record).cookie(reader)).andExpect(status().isOk());
+    mvc.perform(get("/api/v1/approvals").param("target_id", record).cookie(reader))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"));
   }
 }

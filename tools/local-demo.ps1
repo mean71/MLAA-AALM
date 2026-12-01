@@ -35,11 +35,19 @@ function Assert-FreePort([int]$Port) {
     try { $listener.Start() } catch { throw "포트 $Port 사용 중. 기존 프로세스를 내리지 말고 -DbPort/-ApiPort/-WebPort로 빈 포트를 지정하세요." }
     finally { $listener.Stop() }
 }
+function Get-OwnerLabel([string[]]$Arguments) {
+    # 이름표를 JSON으로 받아 읽는다 — Windows PowerShell 5.1은 바깥 명령에 넘기는 인자 안의 큰따옴표를 지우므로 형식 문자열에 큰따옴표를 쓰지 않는다.
+    $text = & docker @Arguments
+    if ($LASTEXITCODE -ne 0 -or -not $text) { return $null }
+    $labels = ($text -join '') | ConvertFrom-Json
+    if ($null -eq $labels) { return $null }
+    return $labels.'mlaa.local-demo'
+}
 function Get-Container {
     $found = & docker ps -a --filter "name=^/$container`$" --format '{{.Names}}'
     if ($LASTEXITCODE -ne 0) { throw 'Docker를 사용할 수 없습니다.' }
     if ($found -eq $container) {
-        $label = & docker inspect --format '{{index .Config.Labels "mlaa.local-demo"}}' $container
+        $label = Get-OwnerLabel @('inspect', '--format', '{{json .Config.Labels}}', $container)
         if ($LASTEXITCODE -ne 0 -or $label -ne $key) { throw '같은 이름의 다른 컨테이너입니다. 중지합니다.' }
         return $true
     }
@@ -90,7 +98,7 @@ function Start-Db {
         $existingVolume = & docker volume ls --filter "name=^$volume`$" --format '{{.Name}}'
         if ($LASTEXITCODE -ne 0) { throw '볼륨 목록 확인 실패' }
         if ($existingVolume -eq $volume) {
-            $label = & docker volume inspect --format '{{index .Labels "mlaa.local-demo"}}' $volume
+            $label = Get-OwnerLabel @('volume', 'inspect', '--format', '{{json .Labels}}', $volume)
             if ($LASTEXITCODE -ne 0 -or $label -ne $key) { throw '같은 이름의 다른 볼륨입니다.' }
         } else { Invoke-Docker -Arguments @('volume', 'create', '--label', $ownerLabel, $volume) | Out-Null }
         Invoke-Docker -Arguments @('run', '-d', '--pull=never', '--name', $container, '--label', $ownerLabel,
@@ -206,7 +214,7 @@ switch ($Action) {
     'reset' {
         if (-not $ConfirmReset) { throw '로컬 DB와 패스키 등록을 지웁니다. -ConfirmReset을 지정하세요. DB 사본은 남습니다.' }
         $exists = Get-Container
-        $label = & docker volume inspect --format '{{index .Labels "mlaa.local-demo"}}' $volume
+        $label = Get-OwnerLabel @('volume', 'inspect', '--format', '{{json .Labels}}', $volume)
         if ($LASTEXITCODE -ne 0 -or $label -ne $key) { throw '관리하는 볼륨임을 확인하지 못해 지우지 않습니다.' }
         Stop-Apps
         if ($exists) { Invoke-Docker -Arguments @('rm', '-f', $container) | Out-Null }

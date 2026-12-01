@@ -10,7 +10,7 @@ import { SelectField, TextField } from '../../../../shared/ui/base/field';
 import { DataTable, type Column } from '../../../../shared/ui/data-grid/data-table';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { ErrorState } from '../../../../shared/ui/state/state-panel';
-import { saveTeam } from '../api/teams';
+import { archiveTeam, saveTeam } from '../api/teams';
 import { parentChoices, teamLines, validTeamName, type Team, type TeamLine } from '../model/teams';
 import { keepsRequestKey, serverReason, type Permission } from './server-reason';
 
@@ -146,9 +146,71 @@ function TeamCard({
   );
 }
 
+/** 팀 보관 — 그 줄 아래에서 한 번 묻고 보관한다. 실패하면 까닭을 그 자리에 보인다 */
+function ArchiveAsk({
+  team,
+  onClose,
+  onArchived,
+}: {
+  team: Team;
+  onClose: () => void;
+  onArchived: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const requestKey = useRef<string | null>(null);
+  const archive = async () => {
+    setBusy(true);
+    setFailure(null);
+    requestKey.current ??= crypto.randomUUID();
+    try {
+      await archiveTeam(team.id, requestKey.current);
+      requestKey.current = null;
+      await onArchived();
+    } catch (error) {
+      if (!keepsRequestKey(error)) {
+        requestKey.current = null;
+      }
+      setFailure(serverReason(error, t('org.team.archive.failed')));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      {failure ? (
+        <p role="alert" className="flex items-center gap-2 text-tone-danger-fg">
+          <Icon name="alert" size="sm" />
+          {failure}
+        </p>
+      ) : null}
+      <div
+        role="group"
+        aria-label={t('org.team.archive.ask', { name: team.name })}
+        className="flex flex-wrap items-center gap-2"
+      >
+        <span className="text-md text-text-strong">
+          {t('org.team.archive.ask', { name: team.name })}
+        </span>
+        <Button
+          variant="danger"
+          busy={busy}
+          busyLabel={t('org.issue.busy')}
+          onClick={() => void archive()}
+        >
+          {t('org.team.archive')}
+        </Button>
+        <Button disabled={busy} onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * 팀 보기 — 팀마다 한 줄, 상위 팀이 있으면 그 아래에 들여 쓴다. 팀 더하기 · 편집은 표 안에서 카드로 한다.
- * 팀 보관은 서버가 보관을 받는 입력이 없어 두지 않는다.
+ * 보관은 지금 구성원이 없는 팀만 — 그 줄 아래에서 한 번 묻는다. 구성원이 있으면 단추를 끄고 까닭을 보인다.
  */
 export function TeamsView({
   canWrite,
@@ -162,6 +224,8 @@ export function TeamsView({
   const [size, setSize] = useState<PageSize>(50);
   const teams = useQ('Q-0019-16', { query: { page, size, sort: 'name' } });
   const [card, setCard] = useState<'new' | string | null>(null);
+  // 보관을 묻는 팀
+  const [archiving, setArchiving] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const items = teams.data?.items;
   const blocked =
@@ -172,6 +236,12 @@ export function TeamsView({
     setCard(null);
     setNotice(t('org.team.done'));
   };
+  const archived = async () => {
+    await onChanged();
+    setArchiving(null);
+    setNotice(t('org.team.archive.done'));
+  };
+  const busyRow = card !== null || archiving !== null;
 
   const columns: ReadonlyArray<Column<TeamLine>> = [
     {
@@ -194,18 +264,43 @@ export function TeamsView({
       key: 'actions',
       header: t('org.users.col.actions'),
       cell: (line) => (
-        <Button
-          variant="text"
-          disabled={canWrite !== true || card !== null}
-          aria-label={t('org.team.edit.of', { name: line.team.name })}
-          aria-describedby={blocked ? 'team-blocked' : undefined}
-          onClick={() => {
-            setNotice(null);
-            setCard(line.team.id);
-          }}
-        >
-          {t('org.team.edit')}
-        </Button>
+        <span className="flex flex-wrap items-center gap-1">
+          <Button
+            variant="text"
+            disabled={canWrite !== true || busyRow}
+            aria-label={t('org.team.edit.of', { name: line.team.name })}
+            aria-describedby={blocked ? 'team-blocked' : undefined}
+            onClick={() => {
+              setNotice(null);
+              setCard(line.team.id);
+            }}
+          >
+            {t('org.team.edit')}
+          </Button>
+          <Button
+            variant="text"
+            disabled={canWrite !== true || busyRow || line.members > 0}
+            aria-label={t('org.team.archive.of', { name: line.team.name })}
+            aria-describedby={
+              line.members > 0
+                ? 'team-archive-why-' + line.team.id
+                : blocked
+                  ? 'team-blocked'
+                  : undefined
+            }
+            onClick={() => {
+              setNotice(null);
+              setArchiving(line.team.id);
+            }}
+          >
+            {t('org.team.archive')}
+          </Button>
+          {line.members > 0 ? (
+            <span id={'team-archive-why-' + line.team.id} className="text-md text-text-muted">
+              {t('org.team.archive.hasMembers')}
+            </span>
+          ) : null}
+        </span>
       ),
     },
   ];
@@ -230,7 +325,7 @@ export function TeamsView({
           </span>
         ) : null}
         <Button
-          disabled={canWrite !== true || card !== null}
+          disabled={canWrite !== true || busyRow}
           aria-describedby={blocked ? 'team-blocked' : undefined}
           onClick={() => {
             setNotice(null);
@@ -263,6 +358,13 @@ export function TeamsView({
               onClose={() => setCard(null)}
               onSaved={saved}
             />
+          ) : archiving === line.team.id ? (
+            <ArchiveAsk
+              key={line.team.id}
+              team={line.team}
+              onClose={() => setArchiving(null)}
+              onArchived={archived}
+            />
           ) : null
         }
         paging={
@@ -273,11 +375,13 @@ export function TeamsView({
                 total: teams.data.total,
                 onPage: (next) => {
                   setCard(null);
+                  setArchiving(null);
                   setPage(next);
                 },
                 sizes: PAGE_SIZES,
                 onSize: (next) => {
                   setCard(null);
+                  setArchiving(null);
                   setSize(PAGE_SIZES.find((item) => item === next) ?? 50);
                   setPage(1);
                 },

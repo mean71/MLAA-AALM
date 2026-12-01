@@ -314,6 +314,8 @@ export function RequirementsPage({
   );
   const field = APPLICABLE_FIELDS.find((value) => value === search.get('field'));
   const parentFilter = search.get('parent') ?? '';
+  // 목차 마디의 [그 마디만 보기] — 지금 버전이 그 기능 영역에 든 요구만 남긴다
+  const areaFilter = search.get('area') ?? '';
   const [inline, setInline] = useState<{
     id: string;
     field: 'title' | 'req.class' | 'req.group' | 'req.status';
@@ -348,6 +350,7 @@ export function RequirementsPage({
       ...(gap ? { only: gap } : {}),
       ...(field ? { rqa_area: [field] } : {}),
       ...(parentFilter ? { parent_id: parentFilter } : {}),
+      ...(areaFilter ? { area_id: areaFilter } : {}),
       include_discarded: includeDiscarded,
       sort,
       include: 'lines',
@@ -371,6 +374,7 @@ export function RequirementsPage({
     includeDiscarded,
     field,
     parentFilter,
+    areaFilter,
   ].filter(Boolean).length;
   const setPanel = (open: boolean) => {
     const next = new URLSearchParams(search);
@@ -623,6 +627,17 @@ export function RequirementsPage({
           {area.display_status && area.display_status !== '후보' ? (
             <span className="text-md text-text-muted">{area.display_status}</span>
           ) : null}
+          <Button
+            variant="text"
+            aria-label={t('area.only', { name: area.title ?? area.no ?? '' })}
+            aria-pressed={areaFilter === area.id}
+            onClick={() => {
+              setSelectedArea(area.id);
+              update('area', areaFilter === area.id ? '' : area.id);
+            }}
+          >
+            {t(areaFilter === area.id ? 'area.only.off' : 'area.only.on')}
+          </Button>
           {blocked ? null : (
             <Button
               aria-label={`기능 영역 편집 — ${area.title}`}

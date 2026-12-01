@@ -87,6 +87,26 @@ export function isOpen(request: ChangeRequest): boolean {
   return request.status === '열림';
 }
 
+/**
+ * 다시 올리기 — 요청이 그 기록에서 바꾸려던 칸 값(칸 키 → 새 값). 딸린 줄 · 배열 칸은 요구 편집이 다루지
+ * 않아 옮기지 않고 그 수만 센다. 그 기록이 요청의 대상이 아니면 null.
+ */
+export function resubmitValues(
+  request: ChangeRequest,
+  targetId: string,
+): { values: Record<string, unknown>; skipped: number } | null {
+  const target = request.targets.find((item) => item.target_id === targetId);
+  if (!target) return null;
+  const values: Record<string, unknown> = {};
+  let skipped = 0;
+  for (const change of target.changes) {
+    const field = change.path.field;
+    if (!field || change.path.array || Array.isArray(change.new_value)) skipped += 1;
+    else values[field] = change.new_value ?? undefined;
+  }
+  return { values, skipped };
+}
+
 /** 바뀌는 칸 수 — 대상 기록을 다 더한다 */
 export function changeCount(request: ChangeRequest): number {
   return request.targets.reduce((sum, target) => sum + target.changes.length, 0);

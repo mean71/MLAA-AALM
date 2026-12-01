@@ -123,6 +123,8 @@ const adapter: AxiosAdapter = (config) => {
       return ok(201, { id: 'team-new' });
     case `PUT /api/v1/org/teams/${TEAM_DEV}`:
       return ok(200, { id: TEAM_DEV });
+    case `POST /api/v1/org/teams/${TEAM_PLAN}/archive`:
+      return ok(200, { id: TEAM_PLAN });
     case 'GET /api/v1/projects':
       return ok(200, { items: [{ id: PROJECT, name: 'MLAA' }], total: 1, page: 1, size: 25 });
     case 'POST /api/v1/org/members':
@@ -539,11 +541,26 @@ test('팀 보기 — 상위 팀 아래에 들여 쓰고 지금 들어 있는 구
   const rows = within(table).getAllByRole('row');
   expect(rows.map((row) => row.textContent)).toEqual([
     '팀상위 팀구성원 수동작',
-    '기획팀—0편집',
-    '└ 개발팀기획팀1편집',
+    '기획팀—0편집보관',
+    '└ 개발팀기획팀1편집보관구성원이 있어 보관할 수 없음',
   ]);
-  expect(screen.queryByRole('button', { name: /보관/ })).toBeNull();
+  // 구성원이 있는 팀은 보관 단추를 끄고 까닭을 보인다
+  expect(screen.getByRole('button', { name: '개발팀 보관' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '기획팀 보관' })).toBeEnabled();
   expect(seen.find((item) => item.call === 'GET /api/v1/org/teams')?.url).toMatch(/sort=name/);
+});
+
+test('팀 보관 — 그 줄 아래에서 한 번 묻고 보관한다', async () => {
+  renderUsers('/org/users?view=teams');
+  const table = await screen.findByRole('table', { name: '팀 표' });
+  fireEvent.click(await within(table).findByRole('button', { name: '기획팀 보관' }));
+  const ask = await screen.findByRole('group', { name: /「기획팀」 팀을 보관할까요/ });
+  expect(seen.some((item) => item.call.endsWith('/archive'))).toBe(false);
+  fireEvent.click(within(ask).getByRole('button', { name: '보관' }));
+  expect(await screen.findByText('팀을 보관했습니다')).toBeInTheDocument();
+  expect(
+    seen.filter((item) => item.call === `POST /api/v1/org/teams/${TEAM_PLAN}/archive`),
+  ).toHaveLength(1);
 });
 
 test('팀 더하기 — 표 맨 위 카드에 이름과 상위 팀을 적어 저장한다', async () => {

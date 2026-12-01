@@ -280,8 +280,21 @@ export const messages = {
   'org.link.linked': '{name} 연결됨',
   'org.link.none': '연결 없음',
   'org.link.pending': '받은 사람이 메일의 활성화 링크로 첫 접속을 마치면 활성이 됩니다',
-  'org.link.later':
-    '이 화면에서는 구성원을 다시 연결할 수 없습니다 — 새 사람에게는 사용자 관리에서 계정을 새로 발급해 주세요',
+  'org.link.form': '이 계정에 구성원 연결',
+  'org.link.member': '연결할 구성원',
+  'org.link.member.pick': '구성원을 고르세요',
+  'org.link.member.option': '{name} · {email}',
+  'org.link.member.optionLinked': '{name} · {email} · 다른 계정과 이어짐',
+  'org.link.members.failed': '구성원 목록을 불러오지 못했습니다',
+  'org.link.members.find': '구성원 찾기',
+  'org.link.members.findSubmit': '찾기',
+  'org.link.members.more': '{total}명 가운데 앞 {n}명입니다 — 이름이나 이메일로 찾아 좁혀 주세요',
+  'org.link.confirm': '다른 연락처나 대면으로 본인을 확인했습니다',
+  'org.link.mail':
+    '활성화 링크를 구성원 이메일로 보냅니다 — 받은 사람이 링크로 첫 접속을 마치면 활성이 됩니다',
+  'org.link.submit': '구성원 연결',
+  'org.link.done': '구성원을 연결했습니다 — 활성화 링크를 메일로 보냈습니다',
+  'org.link.failed': '연결하지 못했습니다. 고른 값은 그대로 두었으니 다시 시도해 주세요',
   'org.link.unlinkedAt': '연결 없음 · {at} 해제',
   'org.link.unlink': '연결 해제',
   'org.link.unlink.ask':
@@ -548,6 +561,13 @@ export const messages = {
   'org.team.save': '저장',
   'org.team.done': '저장했습니다',
   'org.team.failed': '저장하지 못했습니다. 적은 값은 그대로 두었으니 다시 시도해 주세요',
+  'org.team.archive': '보관',
+  'org.team.archive.of': '{name} 보관',
+  'org.team.archive.ask':
+    '「{name}」 팀을 보관할까요? 목록에서 빠지고 새 구성원을 넣을 수 없게 됩니다 — 지난 소속 이력은 남습니다',
+  'org.team.archive.done': '팀을 보관했습니다',
+  'org.team.archive.failed': '보관하지 못했습니다. 다시 시도해 주세요',
+  'org.team.archive.hasMembers': '구성원이 있어 보관할 수 없음',
   'org.team.blocked': '팀 쓰기 권한이 없습니다',
   'org.team.unknown': '권한을 확인하지 못해 단추를 꺼 두었습니다',
   'org.member.title': '구성원',
@@ -774,6 +794,11 @@ export const messages = {
   'req.propose.submit': '올리기',
   'req.propose.failed': '올리지 못했습니다. 적은 값은 그대로 두었으니 다시 시도해 주세요',
   'req.propose.forbidden': '변경 요청을 올릴 권한이 없습니다',
+  'req.again.note':
+    '낡은 변경 요청이 바꾸려던 값을 채웠습니다 — 그새 바뀐 지금 값과 견주어 고친 뒤 올려 주세요',
+  'req.again.noteSkipped':
+    '낡은 변경 요청이 바꾸려던 값을 채웠습니다 — 여기서 고칠 수 없는 칸 {n}개는 옮기지 못했습니다',
+  'req.again.failed': '낡은 변경 요청을 불러오지 못해 지금 값으로 열었습니다',
   'page.requirementsDocument.title': '요구사항 정의서',
   'req.document': '문서로 보기',
   'doc.failed': '문서를 불러오지 못했습니다',
@@ -1004,6 +1029,8 @@ export const messages = {
   'chg.again': '다시 올리기',
   'chg.again.help':
     '대상 기록이 그새 바뀌어 반영할 수 없습니다 — 지금 버전에서 변경 요청으로 다시 올립니다',
+  'apr.list.at': '승인한 때',
+  'apr.list.who': '승인한 사람',
   'apr.list.self': '자기 승인',
   'apr.list.selfYes': '자기 승인',
   'apr.list.selfNo': '아님',
@@ -1014,6 +1041,9 @@ export const messages = {
   'area.new': '기능 영역 만들기',
   'area.add': '기능 영역 추가',
   'area.toc': '기능 영역 목차',
+  'area.only': '{name}만 보기',
+  'area.only.on': '그 마디만 보기',
+  'area.only.off': '모두 보기',
   'area.help':
     '범위에 따로 넣고 뺄 수 있는 기능 묶음입니다. 요구가 두 영역에 걸치면 요구를 나누거나 공통에 둡니다.',
   'area.empty': '아직 기능 영역이 없습니다',

@@ -5,11 +5,18 @@ import { useRef, useState } from 'react';
 import { HttpError } from '../../../../shared/api/http-error';
 import { t } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
+import { Checkbox, SelectField, TextField } from '../../../../shared/ui/base/field';
 import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../../shared/ui/data-grid/data-table';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { ErrorState } from '../../../../shared/ui/state/state-panel';
-import { resendCode, revokeCode, unlinkAccount } from '../api/members';
+import {
+  linkMember,
+  resendCode,
+  revokeCode,
+  unlinkAccount,
+  useLinkableMembers,
+} from '../api/members';
 import { accountState } from '../model/accounts';
 import { CODE_TONE, codeState, resendTarget, type CodeRow } from '../model/codes';
 import type { AccountDetail } from '../model/grants';
@@ -170,9 +177,131 @@ function LinkSection({
         <p className="text-md text-text-muted">{t('org.link.pending')}</p>
       ) : null}
       {!account.linked && !account.retired_at ? (
-        <p className="text-md text-text-muted">{t('org.link.later')}</p>
+        <RelinkForm
+          canLink={canLink}
+          busy={busy}
+          onLink={(memberId) =>
+            run(
+              (key) => linkMember(account.id, memberId, key),
+              t('org.link.done'),
+              t('org.link.failed'),
+            )
+          }
+        />
       ) : null}
     </section>
+  );
+}
+
+/**
+ * 다시 연결 — 연결이 없는 계정에 구성원을 고르고(이어진 계정이 없는 구성원이 위에), 다른 길로 본인을
+ * 확인했다는 표시를 켠 뒤 잇는다. 활성화 링크는 구성원 이메일로 간다(발급과 같음).
+ * 서버는 이 계정의 할당이 내가 줄 수 있는 범위 안인지 본다.
+ */
+function RelinkForm({
+  canLink,
+  busy,
+  onLink,
+}: {
+  canLink: Permission;
+  busy: boolean;
+  onLink: (memberId: string) => Promise<boolean>;
+}) {
+  const [typed, setTyped] = useState('');
+  const [q, setQ] = useState('');
+  const members = useLinkableMembers(q, canLink === true);
+  const [memberId, setMemberId] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const items = members.data?.items ?? [];
+  const more = (members.data?.total ?? 0) > items.length;
+  const blocked =
+    canLink === false ? t('org.link.blocked') : canLink === null ? t('org.link.unknown') : null;
+  return (
+    <form
+      aria-label={t('org.link.form')}
+      className="flex flex-col gap-3 border-t border-surface-divider pt-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void onLink(memberId).then((ok) => {
+          if (ok) {
+            setMemberId('');
+            setConfirmed(false);
+          }
+        });
+      }}
+    >
+      {members.isError ? (
+        <ErrorState
+          error={members.error}
+          title={t('org.link.members.failed')}
+          onRetry={() => void members.refetch()}
+          retrying={members.isFetching}
+        />
+      ) : null}
+      {more || q ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <TextField
+            label={t('org.link.members.find')}
+            type="search"
+            maxLength={200}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+          <Button
+            onClick={() => {
+              setQ(typed.trim());
+              setMemberId('');
+            }}
+          >
+            {t('org.link.members.findSubmit')}
+          </Button>
+        </div>
+      ) : null}
+      <SelectField
+        label={t('org.link.member')}
+        value={memberId}
+        disabled={canLink !== true || !members.data}
+        onChange={(event) => setMemberId(event.target.value)}
+      >
+        <option value="">{t('org.link.member.pick')}</option>
+        {items.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.linked
+              ? t('org.link.member.optionLinked', { name: item.name, email: item.email ?? '' })
+              : t('org.link.member.option', { name: item.name, email: item.email ?? '' })}
+          </option>
+        ))}
+      </SelectField>
+      {more ? (
+        <p className="text-md text-text-muted">
+          {t('org.link.members.more', { n: items.length, total: members.data?.total ?? 0 })}
+        </p>
+      ) : null}
+      <Checkbox
+        label={t('org.link.confirm')}
+        checked={confirmed}
+        disabled={canLink !== true}
+        onChange={(event) => setConfirmed(event.target.checked)}
+      />
+      <p className="text-md text-text-muted">{t('org.link.mail')}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="submit"
+          variant="primary"
+          busy={busy}
+          busyLabel={t('org.issue.busy')}
+          disabled={canLink !== true || !memberId || !confirmed}
+          aria-describedby={blocked ? 'link-blocked' : undefined}
+        >
+          {t('org.link.submit')}
+        </Button>
+        {blocked ? (
+          <span id="link-blocked" className="text-md text-text-muted">
+            {blocked}
+          </span>
+        ) : null}
+      </div>
+    </form>
   );
 }
 

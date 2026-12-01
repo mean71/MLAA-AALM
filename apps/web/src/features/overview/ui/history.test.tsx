@@ -138,6 +138,11 @@ const adapter: AxiosAdapter = async (config) => {
     );
     return json({ items: rows, total: rows.length, page: 1, size: 100 });
   }
+  if (url.pathname === '/api/v1/actions')
+    return json({
+      items: [{ id: 'P-ACCOUNT-ISSUE', name: '계정 발급 · 폐기' }],
+      total: 1,
+    });
   if (url.pathname === '/api/v1/org/accounts')
     return json({
       items: [{ id: 'acc-9', member_name: '기획 A', kind: '작업' }],
@@ -268,6 +273,14 @@ test('조직 감사에는 대상 조건이 없고 대상 없는 거부된 시도
   expect(Object.fromEntries(auditCalls()[0].searchParams)).toEqual({ page: '1', size: '50' });
   expect(screen.getByRole('heading', { name: '감사 로그 51건' })).toBeInTheDocument();
 });
+test('감사의 행위는 세부 권한 사전의 이름으로 보이고, 사전에 없는 행위는 ID 그대로다', async () => {
+  show(<AuditPage />);
+  const table = await screen.findByRole('table', { name: '감사 기록 표' });
+  expect(await within(table).findByText('계정 발급 · 폐기')).toBeInTheDocument();
+  expect(within(table).queryByText('P-ACCOUNT-ISSUE')).toBeNull();
+  // 사전에 없는 행위는 ID 그대로
+  expect(within(table).getByText('P-REQ')).toBeInTheDocument();
+});
 test('조직 감사 — 대상이 계정이면 사용자 상세로 잇고, 판정으로 거른다', async () => {
   show(<AuditPage />);
   const table = await screen.findByRole('table', { name: '감사 기록 표' });
@@ -374,8 +387,19 @@ test('버전 목록은 다음 쪽을 서버에서 읽는다', async () => {
 
 test('내용 보기만 있으면 승인 목록을 요청하지 않는다', async () => {
   show(<ApprovalsPanel projectId="p1" targetId="r1" />);
-  expect(await screen.findByRole('alert')).toHaveTextContent('승인 권한이 필요합니다');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '승인 권한이나 활동 기록을 볼 권한이 필요합니다',
+  );
   expect(seen.some((url) => url.pathname.endsWith('/approvals'))).toBe(false);
+});
+
+test('활동 기록을 볼 권한(감사 보기)이면 승인 권한 없이도 승인 기록을 읽고 승인한 사람 · 때를 보인다', async () => {
+  permissionActions.push('P-VIEW-META');
+  show(<ApprovalsPanel projectId="p1" targetId="r1" />);
+  const table = await screen.findByRole('table', { name: '승인 기록 표' });
+  expect(within(table).getByRole('columnheader', { name: '승인한 사람' })).toBeInTheDocument();
+  expect(within(table).getByRole('columnheader', { name: '승인한 때' })).toBeInTheDocument();
+  expect(seen.some((url) => url.pathname.endsWith('/approvals'))).toBe(true);
 });
 
 test('승인 권한을 읽었어도 서버가 403이면 목록 대신 권한 상태를 보인다', async () => {

@@ -13,6 +13,8 @@ import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 
@@ -519,5 +522,158 @@ class OrgAccountManagementIntegrationTests {
         .isEqualTo("조직");
     assertThat(detail.path("issuer_id").asString()).isEqualTo(me(owner));
     assertThat(detail.has("issued_at")).isFalse();
+  }
+
+  private static final UUID LINKER_ROLE = UUID.fromString("00000000-0000-7000-8000-0000000000c9");
+
+  /** 시험 전용 역할 — 할 수 있음 · 남에게 줄 수 있음을 조직 범위로 */
+  private void role(UUID id, String name, String allowed, String grantable) throws Exception {
+    Seeds.run(
+        postgres,
+        """
+        insert into mlaa.access_role (id, org_id, class, cur_ver) values ('%1$s', null, '일반', 1);
+        insert into mlaa.access_role_version (role_id, ver, org_id, name, at, self_widen)
+        values ('%1$s', 1, null, '%2$s', now(), '없음');
+        insert into mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class)
+        select '%1$s', 1, a, null, '조직', '일반', '일반' from unnest(string_to_array('%3$s', ',')) as a;
+        insert into mlaa.role_grantable_action (role_id, ver, action_id, org_id, scope)
+        select '%1$s', 1, a, null, '조직' from unnest(string_to_array('%4$s', ',')) as a;
+        """
+            .formatted(id, name, allowed, grantable));
+  }
+
+  private ResultActions link(Cookie session, String account, String member) throws Exception {
+    return mvc.perform(
+        flows.write(
+            "/api/v1/org/accounts/" + account + "/link",
+            "{\"member_id\":\""
+                + member
+                + "\",\"confirmed_out_of_band\":true,\"send_link_mail\":true}",
+            session));
+  }
+
+  @Test
+  void 계정의_감사는_그_계정이_한_일과_그_계정의_할당_구성원_연결에_한_일을_함께_보인다() throws Exception {
+    Cookie owner = flows.ownerSession("owner@example.test", "감사 조직");
+    Worker one = worker(owner, "김하나", "one@example.test", Seeds.MEMBER_ROLE, true);
+    Worker two = worker(owner, "김둘", "two@example.test", Seeds.MEMBER_ROLE, false);
+    mvc.perform(
+            flows.put(
+                "/api/v1/org/members/" + one.member(),
+                "{\"name\":\"김하나둘\",\"email\":\"one@example.test\"}",
+                owner))
+        .andExpect(status().isOk());
+    // 그 계정이 한 일 — 권한 없는 시도도 그 계정을 주체로 남는다
+    mvc.perform(flows.write("/api/v1/org/teams", "{\"name\":\"몰래 팀\"}", one.session()))
+        .andExpect(status().isForbidden());
+    JsonNode related =
+        flows.body(
+            mvc.perform(
+                    get("/api/v1/audit-logs")
+                        .param("related_account_id", one.account())
+                        .param("size", "100")
+                        .cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(responseSchema("/api/v1/audit-logs")));
+    Set<String> targets = new HashSet<>();
+    Set<String> actors = new HashSet<>();
+    related
+        .path("items")
+        .forEach(row -> {
+          targets.add(row.path("target_id").asString(""));
+          actors.add(row.path("acc_id").asString(""));
+        });
+    // 발급 · 연결(대상 = 계정), 역할 주기(대상 = 할당), 구성원 등록 · 고침(대상 = 구성원), 그 계정이 한 일(주체)
+    assertThat(targets).contains(one.account(), one.member());
+    assertThat(
+            count(
+                "select count(*) from mlaa.role_grant where subject_id = '"
+                    + one.account()
+                    + "' and id::text in ('"
+                    + String.join("','", targets)
+                    + "')"))
+        .isEqualTo(1);
+    assertThat(targets).doesNotContain(two.account(), two.member());
+    assertThat(actors).contains(one.account());
+    int onlyTarget =
+        flows
+            .body(
+                mvc.perform(
+                    get("/api/v1/audit-logs")
+                        .param("target_id", one.account())
+                        .param("size", "100")
+                        .cookie(owner)))
+            .path("total")
+            .asInt();
+    assertThat(related.path("total").asInt()).isGreaterThan(onlyTarget);
+    // 조직 밖 계정이면 빈 목록
+    mvc.perform(
+            get("/api/v1/audit-logs")
+                .param("related_account_id", UUID.randomUUID().toString())
+                .cookie(owner))
+        .andExpect(jsonPath("$.total").value(0));
+
+    // 조직 범위 감사 보기가 없으면 403
+    mvc.perform(
+            get("/api/v1/audit-logs")
+                .param("related_account_id", one.account())
+                .cookie(one.session()))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void 구성원_목록은_이어진_계정이_없는_사람을_먼저_보이고_조직_보기가_없으면_403이다() throws Exception {
+    Cookie owner = flows.ownerSession("owner@example.test", "구성원 조직");
+    Worker one = worker(owner, "가나다", "one@example.test", Seeds.MEMBER_ROLE, true);
+    String alone = member(owner, "홀로", "alone@example.test");
+
+    mvc.perform(get("/api/v1/org/members").cookie(owner))
+        .andExpect(status().isOk())
+        .andExpect(responseSchema("/api/v1/org/members"))
+        .andExpect(jsonPath("$.total").value(3))
+        .andExpect(jsonPath("$.items[0].id").value(alone))
+        .andExpect(jsonPath("$.items[0].linked").value(false))
+        .andExpect(jsonPath("$.items[0].account_id").doesNotExist())
+        .andExpect(jsonPath("$.items[?(@.id == '" + one.member() + "')].linked").value(true))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + one.member() + "')].account_id").value(one.account()))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + one.member() + "')].email").value("one@example.test"));
+    mvc.perform(get("/api/v1/org/members").param("q", "홀로").cookie(owner))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].name").value("홀로"));
+    mvc.perform(get("/api/v1/org/members").param("size", "7").cookie(owner))
+        .andExpect(status().isUnprocessableContent());
+
+    mvc.perform(get("/api/v1/org/members").cookie(one.session())).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void 다시_연결은_대상_계정의_할당이_연결하는_사람의_줄_수_있는_범위_안일_때만_된다() throws Exception {
+    Cookie owner = flows.ownerSession("owner@example.test", "연결 조직");
+    role(LINKER_ROLE, "연결 담당", "P-VIEW-META,P-ACCOUNT-LINK,P-GRANT", "P-VIEW-META");
+    Cookie linker = flows.workSession(owner, "linker@example.test", LINKER_ROLE);
+    String plain = issue(owner, Seeds.MEMBER_ROLE);
+    String strong = issue(owner, Seeds.ORG_ADMIN_ROLE);
+    String first = member(owner, "첫째", "first@example.test");
+    String second = member(owner, "둘째", "second@example.test");
+
+    // 조직 관리자 역할을 가진 계정에는 잇지 못한다 — 연결 · 코드가 생기지 않고 거부가 감사에 남는다
+    link(linker, strong, first)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"));
+    assertThat(count("select count(*) from mlaa.account_link where acc_id = '" + strong + "'"))
+        .isZero();
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-ACCOUNT-LINK'"
+                    + " and decision = '거부' and target_id = '"
+                    + strong
+                    + "'"))
+        .isEqualTo(1);
+
+    // 줄 수 있는 범위 안의 계정에는 잇는다 · 소유자는 막힘 없음
+    link(linker, plain, second).andExpect(status().isCreated());
+    link(owner, strong, first).andExpect(status().isCreated());
   }
 }

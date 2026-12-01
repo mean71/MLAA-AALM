@@ -3,6 +3,7 @@ package dev.mlaa.foundation.account.mapper;
 import dev.mlaa.foundation.account.domain.ActivationCodeRow;
 import dev.mlaa.foundation.account.domain.EffectiveActionRow;
 import dev.mlaa.foundation.account.domain.GrantRow;
+import dev.mlaa.foundation.account.domain.MemberChoiceRow;
 import dev.mlaa.foundation.account.domain.MemberRef;
 import dev.mlaa.foundation.account.domain.MembershipRow;
 import dev.mlaa.foundation.account.domain.OrgAccountRow;
@@ -94,6 +95,14 @@ public interface OrgAccountMapper {
 
   /** 계정들의 역할 할당(accountId가 없으면 조직 전체) */
   List<GrantRow> grants(@Param("accountId") @Nullable UUID accountId);
+
+  /** 계정에 이을 구성원 — 떠났거나 지운 구성원 · 탈퇴 표지는 뺀다. 이어진 계정이 없는 구성원 → 이름 → ID */
+  List<MemberChoiceRow> members(
+      @Param("search") @Nullable String search,
+      @Param("limit") int limit,
+      @Param("offset") long offset);
+
+  int countMembers(@Param("search") @Nullable String search);
 
   /** 계정의 유효 권한 — 권한 판정과 같은 원천 */
   List<EffectiveActionRow> effectiveActions(@Param("accountId") UUID accountId);

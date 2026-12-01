@@ -45,12 +45,12 @@ class AuditQueryServiceTests {
     when(mapper.projects()).thenReturn(List.of(id, hidden));
     when(permissions.allowed(current, "P-VIEW-CONTENT", id)).thenReturn(true);
     ListConditions first = new ListConditions(null, List.of(), 1, 50);
-    when(mapper.list("요구", null, null, List.of(id), first)).thenReturn(List.of());
-    when(mapper.count("요구", null, null, List.of(id), first)).thenReturn(7);
+    when(mapper.list("요구", null, null, null, List.of(id), first)).thenReturn(List.of());
+    when(mapper.count("요구", null, null, null, List.of(id), first)).thenReturn(7);
     var result = service.list(current, "요구", null, null, null, null, null, null, 1, 50);
     assertThat(result.total()).isEqualTo(7);
-    verify(mapper).list("요구", null, null, List.of(id), first);
-    verify(mapper).count("요구", null, null, List.of(id), first);
+    verify(mapper).list("요구", null, null, null, List.of(id), first);
+    verify(mapper).count("요구", null, null, null, List.of(id), first);
   }
 
   @Test
@@ -66,12 +66,12 @@ class AuditQueryServiceTests {
     when(mapper.projects()).thenReturn(List.of());
     long offset = (Integer.MAX_VALUE - 1L) * 100;
     ListConditions last = new ListConditions(null, List.of(), Integer.MAX_VALUE, 100);
-    when(mapper.list(null, null, null, List.of(), last)).thenReturn(List.of());
+    when(mapper.list(null, null, null, null, List.of(), last)).thenReturn(List.of());
     var result =
         service.list(current, null, null, null, null, null, null, null, Integer.MAX_VALUE, 1000);
     assertThat(result.size()).isEqualTo(100);
     assertThat(last.offset()).isEqualTo(offset);
-    verify(mapper).list(null, null, null, List.of(), last);
+    verify(mapper).list(null, null, null, null, List.of(), last);
   }
 
   @Test
@@ -92,6 +92,7 @@ class AuditQueryServiceTests {
     service.list(current, null, null, null, " 허용 ", null, "-decision,at", null, 1, 25);
     verify(mapper)
         .list(
+            null,
             null,
             null,
             null,

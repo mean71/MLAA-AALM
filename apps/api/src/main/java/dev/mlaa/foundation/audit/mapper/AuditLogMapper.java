@@ -43,6 +43,7 @@ public interface AuditLogMapper {
       @Param("targetKind") @Nullable String targetKind,
       @Param("targetId") @Nullable UUID targetId,
       @Param("decision") @Nullable String decision,
+      @Param("relatedAccountId") @Nullable UUID relatedAccountId,
       @Param("projects") List<UUID> projects,
       @Param("conditions") ListConditions conditions);
 
@@ -50,6 +51,7 @@ public interface AuditLogMapper {
       @Param("targetKind") @Nullable String targetKind,
       @Param("targetId") @Nullable UUID targetId,
       @Param("decision") @Nullable String decision,
+      @Param("relatedAccountId") @Nullable UUID relatedAccountId,
       @Param("projects") List<UUID> projects,
       @Param("conditions") ListConditions conditions);
 }

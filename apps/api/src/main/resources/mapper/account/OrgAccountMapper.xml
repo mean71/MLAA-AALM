@@ -253,6 +253,38 @@
     order by g.at
   </select>
 
+  <resultMap id="memberChoice" type="dev.mlaa.foundation.account.domain.MemberChoiceRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="name" javaType="string"/>
+      <arg column="email" javaType="string"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="memberChoiceFrom">
+    from mlaa.member m
+    left join lateral (select k.acc_id from mlaa.account_link k
+                        where k.mem_id = m.id and k.unlinked_at is null
+                        order by k.start desc limit 1) ml on true
+    where m.left_at is null and m.erased_at is null and m.placeholder is not true
+    <if test="search != null">
+      and (strpos(lower(m.name), lower(#{search})) > 0 or strpos(lower(m.email), lower(#{search})) > 0)
+    </if>
+  </sql>
+
+  <select id="members" resultMap="memberChoice">
+    select m.id, m.name, m.email, ml.acc_id
+    <include refid="memberChoiceFrom"/>
+    order by (ml.acc_id is not null), m.name, m.id
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countMembers" resultType="int">
+    select count(*)::int
+    <include refid="memberChoiceFrom"/>
+  </select>
+
   <!-- 권한 판정과 같은 원천: 끊지 않은 할당 → 보관 안 한 역할의 지금 버전 → 허용 행위. 폐기 · 해제 · 떠난 구성원이면 없음 -->
   <select id="effectiveActions" resultMap="effective">
     select distinct ra.action_id, g.scope_kind, g.scope_prj_id

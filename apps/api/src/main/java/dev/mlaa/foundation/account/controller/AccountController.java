@@ -9,6 +9,7 @@ import dev.mlaa.foundation.account.dto.OrgAccountDtos.Empty;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.LinkCreate;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.Linked;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.MemberCreate;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.MemberPage;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.MemberUpdate;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.Resend;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.Resent;
@@ -156,6 +157,16 @@ class AccountController {
       @RequestParam(name = "page", defaultValue = "1") int page,
       @RequestParam(name = "size", defaultValue = "50") int size) {
     return accounts.accounts(current, search, filter, sort, group, page, size);
+  }
+
+  /** 구성원 목록 — 계정에 이을 사람 고르기(계약: get_org_members) */
+  @GetMapping("/api/v1/org/members")
+  MemberPage members(
+      @AuthenticationPrincipal CurrentAccount current,
+      @RequestParam(name = "q", required = false) @Nullable String search,
+      @RequestParam(name = "page", defaultValue = "1") int page,
+      @RequestParam(name = "size", defaultValue = "50") int size) {
+    return accounts.members(current, search, page, size);
   }
 
   /** 계정 상세(계약: get_org_accounts_account_id) */

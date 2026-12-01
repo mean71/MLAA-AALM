@@ -72,6 +72,15 @@ class TeamController {
     return teams.update(current, teamId, request);
   }
 
+  /** 팀 보관(계약: post_org_teams_team_id_archive) */
+  @PostMapping("/api/v1/org/teams/{teamId}/archive")
+  Changed archive(
+      @RequestHeader("Idempotency-Key") @NotBlank String idempotencyKey,
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("teamId") UUID teamId) {
+    return teams.archive(current, teamId);
+  }
+
   /** 팀에 구성원 넣기(계약: post_org_teams_team_id_memberships) */
   @PostMapping("/api/v1/org/teams/{teamId}/memberships")
   @ResponseStatus(HttpStatus.CREATED)

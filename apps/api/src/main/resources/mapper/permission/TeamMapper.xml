@@ -97,6 +97,15 @@
     select exists (select 1 from mlaa.member where id = #{memberId} and left_at is null)
   </select>
 
+  <select id="openMemberships" resultType="int">
+    select count(*)::int from mlaa.team_membership where team_id = #{teamId} and left_at is null
+  </select>
+
+  <update id="archive">
+    update mlaa.team set archived_at = clock_timestamp(), ver = ver + 1
+     where id = #{teamId} and archived_at is null
+  </update>
+
   <select id="openMembership" resultType="boolean">
     select exists (select 1 from mlaa.team_membership
                     where team_id = #{teamId} and mem_id = #{memberId} and left_at is null)

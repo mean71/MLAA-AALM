@@ -99,13 +99,17 @@ class DocumentAndAuditIntegrationTests {
   }
 
   private void approve(String record, int version) throws Exception {
+    approve("요구", record, version);
+  }
+
+  private void approve(String kind, String record, int version) throws Exception {
     JsonNode opened =
         flows.body(
             mvc.perform(
                     flows.write(
                         "/api/v1/approval-challenges",
-                        "{\"target_kind\":\"요구\",\"target_id\":\"%s\",\"target_version\":%d}"
-                            .formatted(record, version),
+                        "{\"target_kind\":\"%s\",\"target_id\":\"%s\",\"target_version\":%d}"
+                            .formatted(kind, record, version),
                         admin))
                 .andExpect(status().isCreated()));
     mvc.perform(
@@ -139,7 +143,8 @@ class DocumentAndAuditIntegrationTests {
         // 요구가 없는 기능 영역(공통)은 절로 넣지 않는다
         .andExpect(jsonPath("$.sections.length()").value(1))
         .andExpect(jsonPath("$.sections[0].id").value(area))
-        .andExpect(jsonPath("$.sections[0].title").value("로그인 (2)"))
+        // 후보 영역은 절 머리에 「후보」
+        .andExpect(jsonPath("$.sections[0].title").value("[후보] 로그인 (2)"))
         .andExpect(jsonPath("$.sections[0].kind").value("표"))
         .andExpect(jsonPath("$.sections[0].columns.length()").value(14))
         .andExpect(jsonPath("$.sections[0].rows[0].cells.no").value("REQ-0001"))
@@ -176,11 +181,63 @@ class DocumentAndAuditIntegrationTests {
         .andExpect(jsonPath("$.sections[0].rows[1].cells.title").value("로그아웃한다(고침)"))
         .andExpect(jsonPath("$.sections[0].rows[1].cells.version").value("2"));
 
-    // 요구가 모두 승인본이면 검토본 표지가 없다
+    // 요구가 모두 승인본이어도 후보 영역이 실리면 검토본이다
     approve(second, 2);
     mvc.perform(get(document()).cookie(admin))
-        .andExpect(jsonPath("$.review_copy").value(false))
+        .andExpect(jsonPath("$.review_copy").value(true))
         .andExpect(jsonPath("$.summary['승인된 요구 수']").value(2));
+    // 영역까지 승인되면 확정 — 검토본 표지도 후보 표지도 없다
+    approve("기록(종류 무관)", area, 1);
+    mvc.perform(get(document()).cookie(admin))
+        .andExpect(jsonPath("$.review_copy").value(false))
+        .andExpect(jsonPath("$.sections[0].title").value("로그인 (2)"));
+  }
+
+  @Test
+  void 보류_폐기_영역과_그_요구는_문서에_싣지_않는다() throws Exception {
+    String held =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            "{\"kind\":\"요구사항 문서\",\"title\":\"알림\",\"field_values\":{\"rg.status\":\"후보\"}}",
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    mvc.perform(
+            flows.write(
+                "/api/v1/projects/" + project + "/records",
+                """
+                {"kind":"요구","title":"알림을 보낸다","field_values":{"req.class":"기능","req.status":"후보",
+                 "req.group":"%s","req.order":1}}
+                """
+                    .formatted(held),
+                admin))
+        .andExpect(status().isCreated());
+    mvc.perform(get(document()).cookie(admin))
+        .andExpect(jsonPath("$.sections.length()").value(2))
+        .andExpect(jsonPath("$.summary['요구 수']").value(3));
+
+    for (String state : new String[] {"보류", "폐기"}) {
+      int version =
+          flows
+              .body(mvc.perform(get("/api/v1/records/" + held).cookie(admin)))
+              .path("version")
+              .asInt();
+      mvc.perform(
+              flows.put(
+                  "/api/v1/records/" + held,
+                  "{\"base_version\":%d,\"title\":\"알림\",\"field_values\":{\"rg.status\":\"%s\"}}"
+                      .formatted(version, state),
+                  admin))
+          .andExpect(status().isOk());
+      mvc.perform(get(document()).cookie(admin))
+          .andExpect(jsonPath("$.sections.length()").value(1))
+          .andExpect(jsonPath("$.sections[0].id").value(area))
+          .andExpect(jsonPath("$.summary['요구 수']").value(2));
+    }
   }
 
   @Test

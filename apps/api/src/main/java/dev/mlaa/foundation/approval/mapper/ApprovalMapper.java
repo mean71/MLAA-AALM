@@ -76,4 +76,7 @@ public interface ApprovalMapper {
   /** 같은 조건의 전체 수 */
   int countApprovals(
       @Param("recordId") UUID recordId, @Param("conditions") ListConditions conditions);
+
+  /** 조직 정책의 지금 판 「요청자 = 승인자 허용」(정책 판이 없으면 거짓 — 모르면 막는다) */
+  boolean selfApprovalAllowed(@Param("organizationId") UUID organizationId);
 }

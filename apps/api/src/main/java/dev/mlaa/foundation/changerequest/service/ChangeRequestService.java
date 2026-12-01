@@ -54,7 +54,7 @@ public class ChangeRequestService {
   private static final String IMPACT_INPUT = "impact_fingerprint";
 
   /** 목록이 받는 상태 — 서버가 계산해 내는 값과 같다 */
-  private static final Set<String> STATUSES = Set.of("열림", "반영됨", "반려됨");
+  private static final Set<String> STATUSES = Set.of("열림", "낡음", "반영됨", "반려됨");
 
   /** 목록에서 정렬할 수 있는 열(응답의 속성 이름) */
   private static final Set<String> SORTABLE = Set.of("at", "approval_at", "done_at", "status");
@@ -177,7 +177,7 @@ public class ChangeRequestService {
     if (earlier != null) {
       return earlier;
     }
-    if (!row.status().equals("열림")) {
+    if (!row.open()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
     // 받은 승인이 이 변경 요청에 대한, 지금 사람 세션 계정의, 아직 쓰지 않은 승인인가 — 공통 경계에서 효과 없이 먼저 본다.
@@ -279,7 +279,7 @@ public class ChangeRequestService {
     if (earlier != null) {
       return earlier;
     }
-    if (!row.status().equals("열림")) {
+    if (!row.open()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
     mapper.markRejected(id, reason == null || reason.isBlank() ? null : reason.strip());
@@ -304,7 +304,7 @@ public class ChangeRequestService {
    *
    * @param kind 대상 기록 종류(대상 줄 가운데 하나라도 그 종류면)
    * @param targetId 대상 기록(대상 줄 가운데 하나라도 그 기록이면)
-   * @param status 상태(열림 · 반영됨 · 반려됨)
+   * @param status 상태(열림 · 낡음 · 반영됨 · 반려됨)
    * @param search 찾기 글자
    * @param filter 열 규칙(받지 않음)
    * @param sort 정렬
@@ -337,7 +337,7 @@ public class ChangeRequestService {
     String status = blankToNull(query.status());
     if (status != null && !STATUSES.contains(status)) {
       throw MlaaException.field(
-          ErrorCode.VALUE_CHECK_FAILED, "/status", "상태는 열림 · 반영됨 · 반려됨 가운데 하나입니다");
+          ErrorCode.VALUE_CHECK_FAILED, "/status", "상태는 열림 · 낡음 · 반영됨 · 반려됨 가운데 하나입니다");
     }
     String kind = blankToNull(query.kind());
     ListConditions conditions =

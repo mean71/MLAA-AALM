@@ -136,17 +136,21 @@ public class ApprovalService {
     } else if (request.approvalRequestId() != null) {
       // 결재 요청에서 연 승인 — 대상 · 버전은 요청 줄에서 읽고, 따로 보냈으면 요청 줄과 같아야 한다
       ApprovalTarget target = requestedTarget(current, request);
+      requireSelfApprovalAllowed(current, target.authorId());
       targetId = target.recordId();
       projectId = target.projectId();
       version = target.latestVersion();
     } else if (request.targetId() == null) {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "대상이 필요합니다");
     } else if (request.targetKind().equals(CHANGE_REQUEST)) {
-      projectId = approvableChangeRequest(current, request.targetId()).projectId();
+      ChangeRequestTarget changeRequest = approvableChangeRequest(current, request.targetId());
+      requireSelfApprovalAllowed(current, changeRequest.requesterId());
+      projectId = changeRequest.projectId();
       version = 1;
       digest = impactDigest(request.targetId(), request.impactFingerprint());
     } else if (RECORD_KINDS.contains(request.targetKind())) {
       ApprovalTarget target = approvable(current, request.targetId(), request.version());
+      requireSelfApprovalAllowed(current, target.authorId());
       projectId = target.projectId();
       version = target.latestVersion();
     } else {
@@ -221,6 +225,10 @@ public class ApprovalService {
       }
       authorId = target.authorId();
     }
+    if (!management) {
+      // 화면을 연 뒤 조직 정책이 바뀌었을 수 있다 — 실행 직전에 다시 본다
+      requireSelfApprovalAllowed(current, authorId);
+    }
     if (!passkeys.confirm(
         current, request.challengeId(), json.writeValueAsString(request.credential()))) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "패스키 확인에 실패했습니다");
@@ -258,6 +266,17 @@ public class ApprovalService {
   private static void requireHuman(CurrentAccount current) {
     if (!current.human()) {
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "승인은 사람이 직접 합니다");
+    }
+  }
+
+  /**
+   * 요청자 = 승인자 — 조직 정책 「요청자 = 승인자 허용」이 꺼져 있으면 자기가 쓰거나 올린 것을 자기가 승인하지 못한다. 켜져 있으면 승인하고 승인 기록에 자기 승인으로
+   * 남는다.
+   */
+  private void requireSelfApprovalAllowed(CurrentAccount current, UUID authorId) {
+    if (authorId.equals(current.accountId())
+        && !mapper.selfApprovalAllowed(current.organizationId())) {
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "조직 정책상 자기가 올린 것은 다른 사람이 승인합니다");
     }
   }
 

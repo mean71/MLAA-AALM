@@ -892,6 +892,18 @@ export const messages = {
   'apr.todo.col.who': '올린 사람',
   'apr.todo.col.at': '올린 때',
   'apr.todo.noScreen': '이 종류는 여기서 승인 화면을 열 수 없습니다',
+  'apr.request.already':
+    '이 버전은 이미 결재를 요청했습니다 — 승인 권한이 있는 사람의 결재할 일에 있습니다',
+  'area.approve.help': '지금 버전을 승인하면 확정 문서에 이 영역이 실립니다',
+  'area.approve.dirty': '고친 값을 저장한 뒤 승인합니다',
+  'area.approve.done': '승인했습니다 — 버전 {version}이 승인본입니다',
+  'chg.list.emptyStale': '낡은 변경 요청이 없습니다 — 조건을 비워 모두 봅니다',
+  'chg.again': '다시 올리기',
+  'chg.again.help':
+    '대상 기록이 그새 바뀌어 반영할 수 없습니다 — 지금 버전에서 변경 요청으로 다시 올립니다',
+  'apr.list.self': '자기 승인',
+  'apr.list.selfYes': '자기 승인',
+  'apr.list.selfNo': '아님',
 
   'session.ended.title': '로그인이 끝났습니다',
   'session.ended.message': '다시 로그인하면 이 화면으로 돌아옵니다',

@@ -164,4 +164,9 @@
     values (#{id}, #{orgId}, #{action}, #{requestKey}, #{targetId,jdbcType=OTHER}, #{version}, clock_timestamp())
     on conflict (apr_id) do nothing
   </insert>
+  <select id="selfApprovalAllowed" resultType="boolean">
+    select coalesce((select v.selfapprove from mlaa.org_policy_version v
+                      where v.org_id = #{organizationId} order by v.ver desc limit 1), false)
+  </select>
+
 </mapper>

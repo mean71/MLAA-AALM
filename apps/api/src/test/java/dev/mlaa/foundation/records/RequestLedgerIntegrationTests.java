@@ -42,7 +42,8 @@ class RequestLedgerIntegrationTests {
       "'post_projects_project_id_records', 'put_records_record_id',"
           + " 'post_projects_project_id_change_requests', 'post_change_requests_change_request_id_apply',"
           + " 'post_change_requests_change_request_id_reject', 'post_org_role_grants',"
-          + " 'post_org_role_grants_grant_id_revoke', 'post_org_role_grants_grant_id_replace'";
+          + " 'post_org_role_grants_grant_id_revoke', 'post_org_role_grants_grant_id_replace',"
+          + " 'post_org_members', 'post_org_accounts'";
 
   @Autowired MockMvc mvc;
   @Autowired PostgreSQLContainer postgres;
@@ -257,9 +258,53 @@ class RequestLedgerIntegrationTests {
     assertThat(count("select count(*) from mlaa.record where kind = '요구'")).isEqualTo(1);
   }
 
+  private ResultActions orgWrite(String path, String key, String json) throws Exception {
+    return mvc.perform(
+        post(path)
+            .with(csrf())
+            .header("Idempotency-Key", key)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(json)
+            .cookie(admin));
+  }
+
+  @Test
+  void 발급_중_끊겨_같은_요청_ID로_다시_보내면_구성원과_계정이_하나만_생긴다() throws Exception {
+    long members = count("select count(*) from mlaa.member");
+    long accounts = count("select count(*) from mlaa.account");
+    String member = "{\"name\":\"다시 누른 사람\",\"email\":\"again@example.test\"}";
+    String memberId =
+        flows
+            .body(orgWrite("/api/v1/org/members", "m-1", member).andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    orgWrite("/api/v1/org/members", "m-1", member)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.id").value(memberId));
+    // 같은 요청 ID에 다른 내용은 거부
+    orgWrite("/api/v1/org/members", "m-1", member.replace("다시 누른 사람", "다른 사람"))
+        .andExpect(status().isUnprocessableContent());
+    assertThat(count("select count(*) from mlaa.member")).isEqualTo(members + 1);
+
+    String account =
+        "{\"role_grants\":[{\"role_id\":\"%s\",\"scope_kind\":\"조직\"}]}"
+            .formatted(Seeds.MEMBER_ROLE);
+    String accountId =
+        flows
+            .body(orgWrite("/api/v1/org/accounts", "a-1", account).andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    orgWrite("/api/v1/org/accounts", "a-1", account)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.id").value(accountId));
+    assertThat(count("select count(*) from mlaa.account")).isEqualTo(accounts + 1);
+    assertThat(count("select count(*) from mlaa.role_grant where subject_id = '" + accountId + "'"))
+        .isEqualTo(1);
+  }
+
   @Test
   void 대상이_아닌_연산은_요청_기록을_남기지_않는다() throws Exception {
-    // 가입 · 로그인 · 프로젝트 만들기는 이미 지났다 — 기록 계열 쓰기와 역할 주기만 줄이 있다
+    // 가입 · 로그인 · 프로젝트 만들기는 이미 지났다 — 기록 계열 쓰기 · 역할 주기 · 구성원 등록 · 계정 발급만 줄이 있다
     assertThat(count("select count(*) from mlaa.request_log where op not in (" + TARGETS + ")"))
         .isZero();
     assertThat(count("select count(*) from mlaa.request_log where op = 'post_org_role_grants'"))

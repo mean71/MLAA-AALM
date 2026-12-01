@@ -38,6 +38,7 @@ import dev.mlaa.global.common.PublicLinks;
 import dev.mlaa.global.common.RoleScope;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.LinkCredentialsPort;
+import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -81,6 +82,7 @@ public class OrgAccountService {
   private final MailPort mail;
   private final PublicLinks links;
   private final LinkCredentialsPort credentials;
+  private final RequestLedgerPort ledger;
 
   OrgAccountService(
       OrgAccountMapper mapper,
@@ -91,7 +93,8 @@ public class OrgAccountService {
       Clock clock,
       MailPort mail,
       PublicLinks links,
-      LinkCredentialsPort credentials) {
+      LinkCredentialsPort credentials,
+      RequestLedgerPort ledger) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;
@@ -101,12 +104,29 @@ public class OrgAccountService {
     this.mail = mail;
     this.links = links;
     this.credentials = credentials;
+    this.ledger = ledger;
   }
 
+  /** 구성원 등록 — 같은 요청 ID로 다시 오면(발급 중 끊겨 다시 누름) 새로 만들지 않고 처음 결과를 준다. 권한은 그때도 지금 판정한다. */
   @Transactional
-  public Created createMember(CurrentAccount current, MemberCreate request) {
+  public Created createMember(
+      CurrentAccount current, MemberCreate request, RequestLedgerPort.@Nullable Key requestKey) {
     return AuditLog.attempt(
-        audit, current, "P-MEMBER-WRITE", null, () -> createMemberWork(current, request));
+        audit,
+        current,
+        "P-MEMBER-WRITE",
+        null,
+        () -> {
+          scope.organization(current.organizationId());
+          Created earlier = ledger.begin(current, requestKey, Created.class);
+          if (earlier != null) {
+            permissions.require(current, "P-MEMBER-WRITE", null);
+            return earlier;
+          }
+          Created result = createMemberWork(current, request);
+          ledger.complete(current, requestKey, result);
+          return result;
+        });
   }
 
   private Created createMemberWork(CurrentAccount current, MemberCreate request) {
@@ -159,10 +179,26 @@ public class OrgAccountService {
     return new Created(memberId);
   }
 
+  /** 업무 계정 발급 — 같은 요청 ID로 다시 오면 계정 · 역할을 다시 만들지 않고 처음 결과를 준다. 권한은 그때도 지금 판정한다. */
   @Transactional
-  public Created issueAccount(CurrentAccount current, AccountCreate request) {
+  public Created issueAccount(
+      CurrentAccount current, AccountCreate request, RequestLedgerPort.@Nullable Key requestKey) {
     return AuditLog.attempt(
-        audit, current, "P-ACCOUNT-ISSUE", null, () -> issueAccountWork(current, request));
+        audit,
+        current,
+        "P-ACCOUNT-ISSUE",
+        null,
+        () -> {
+          scope.organization(current.organizationId());
+          Created earlier = ledger.begin(current, requestKey, Created.class);
+          if (earlier != null) {
+            permissions.require(current, "P-ACCOUNT-ISSUE", null);
+            return earlier;
+          }
+          Created result = issueAccountWork(current, request);
+          ledger.complete(current, requestKey, result);
+          return result;
+        });
   }
 
   private Created issueAccountWork(CurrentAccount current, AccountCreate request) {

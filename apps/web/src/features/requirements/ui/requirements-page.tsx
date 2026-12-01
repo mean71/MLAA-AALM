@@ -326,6 +326,8 @@ export function RequirementsPage({
   const [areaSaved, setAreaSaved] = useState(false);
   const [editingRecord, setEditingRecord] = useState<RequirementRow | null>(null);
   const [editingArea, setEditingArea] = useState<AreaItem | null>(null);
+  // 결재할 일에서 연 기능 영역 승인의 결재 요청
+  const [areaRequest, setAreaRequest] = useState<string | null>(null);
   const blocked = canWrite === false;
   const update = (key: string, value: string, resetPage = true) => {
     const next = new URLSearchParams(search);
@@ -966,7 +968,17 @@ export function RequirementsPage({
                 </div>
               </div>
               {todoOpen ? (
-                <ApprovalTodoPanel projectId={projectId} onClose={() => setPanel(false)} />
+                <ApprovalTodoPanel
+                  projectId={projectId}
+                  onClose={() => setPanel(false)}
+                  onOpenArea={(areaId, requestId) => {
+                    const area = areas.data?.find((item) => item.id === areaId);
+                    if (!area) return;
+                    setEditingArea(area);
+                    setAreaRequest(requestId);
+                    update('panel', AREA_PANEL, false);
+                  }}
+                />
               ) : null}
               {peekId && !editing && !addingArea && !todoOpen ? (
                 <RequirementPeek
@@ -983,7 +995,11 @@ export function RequirementsPage({
                   key={editingArea?.id ?? 'new'}
                   projectId={projectId}
                   editing={editingArea}
-                  onClose={() => setPanel(false)}
+                  approvalRequestId={areaRequest}
+                  onClose={() => {
+                    setAreaRequest(null);
+                    setPanel(false);
+                  }}
                   onSaved={(id) => {
                     setSelectedArea(id);
                     setAreaSaved(true);

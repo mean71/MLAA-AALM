@@ -203,7 +203,8 @@
         position(lower(#{conditions.search}) in lower(concat_ws(' ',
           <include refid="accountDisplay"/>, a.kind, m.name, <include refid="accountEmailState"/>,
           (select string_agg(v.name, ' ') from mlaa.v_effective_grant g
-             join mlaa.access_role_version v on v.role_id = g.role_id and v.ver = g.role_ver
+             join mlaa.access_role cr on cr.id = g.role_id
+             join mlaa.access_role_version v on v.role_id = cr.id and v.ver = cr.cur_ver
             where g.org_id = a.org_id and g.subject_id = a.id)))) > 0
       </if>
     </where>
@@ -241,7 +242,7 @@
 
   <select id="grants" resultMap="grant">
     select g.id, g.subject_id, g.role_id,
-           (select v.name from mlaa.access_role_version v where v.role_id = g.role_id and v.ver = g.role_ver) as role_name,
+           (select v.name from mlaa.access_role_version v join mlaa.access_role cr on cr.id = v.role_id and cr.cur_ver = v.ver where v.role_id = g.role_id) as role_name,
            g.scope_kind, g.scope_prj_id,
            exists (select 1 from mlaa.role_grant_revocation r where r.grant_id = g.id) as revoked,
            g.same_person, g.basis_grant_id

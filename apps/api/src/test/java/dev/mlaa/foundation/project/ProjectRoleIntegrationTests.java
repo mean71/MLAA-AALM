@@ -321,11 +321,9 @@ class ProjectRoleIntegrationTests {
   }
 
   @Test
-  void 조직_관리자는_내용_쓰기_권한이_없어도_프로젝트_역할을_주고_프로젝트_관리자는_주지_못한다()
-      throws Exception {
+  void 조직_관리자는_내용_쓰기_권한이_없어도_프로젝트_역할을_주고_프로젝트_관리자는_주지_못한다() throws Exception {
     // 프로젝트는 프로젝트 등록 역할을 받은 계정이 만든다 — 만든 계정이 그 프로젝트의 프로젝트 관리자가 된다
-    Cookie registrar =
-        flows.workSession(owner, "pm@example.test", Seeds.PROJECT_REGISTRAR_ROLE);
+    Cookie registrar = flows.workSession(owner, "pm@example.test", Seeds.PROJECT_REGISTRAR_ROLE);
     String project = createProject(registrar, "관리자가 주는 역할");
     String subject = me(member);
     String grant =
@@ -383,7 +381,8 @@ class ProjectRoleIntegrationTests {
     // 프로젝트 관리자(프로젝트를 만든 계정)는 역할을 주는 행위가 없다
     Cookie other = flows.workSession(owner, "other@example.test", Seeds.MEMBER_ROLE);
     long denials =
-        count("select count(*) from mlaa.audit_log where action_id = 'P-GRANT' and decision = '거부'");
+        count(
+            "select count(*) from mlaa.audit_log where action_id = 'P-GRANT' and decision = '거부'");
     mvc.perform(flows.write("/api/v1/org/role-grants", grantBody(me(other), project), registrar))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"));

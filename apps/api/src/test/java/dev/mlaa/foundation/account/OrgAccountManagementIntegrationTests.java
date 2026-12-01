@@ -458,7 +458,8 @@ class OrgAccountManagementIntegrationTests {
   @Test
   void 계정_목록은_찾기와_정렬을_서버에서_처리하고_상세는_팀_소속과_유효_권한을_채운다() throws Exception {
     Cookie owner = flows.ownerSession("owner5@example.test", "목록 조직");
-    Worker kim = worker(owner, "김가람", "kim@example.test", Seeds.MEMBER_ROLE, false);
+    // 조직 구성원 기본 역할에는 허용 행위가 없어 유효 권한을 보려고 프로젝트 등록 역할로 발급한다
+    Worker kim = worker(owner, "김가람", "kim@example.test", Seeds.PROJECT_REGISTRAR_ROLE, false);
     worker(owner, "이나래", "lee@example.test", Seeds.ORG_ADMIN_ROLE, false);
     issue(owner, Seeds.MEMBER_ROLE);
 
@@ -512,6 +513,8 @@ class OrgAccountManagementIntegrationTests {
     assertThat(grant.path("same_person").asBoolean()).isFalse();
     assertThat(grant.path("basis_grant_id").isString()).isTrue();
     assertThat(detail.path("effective_actions").size()).isEqualTo(1);
+    assertThat(detail.path("effective_actions").get(0).path("action_id").asString())
+        .isEqualTo("P-PROJECT");
     assertThat(detail.path("effective_actions").get(0).path("scope_kind").asString())
         .isEqualTo("조직");
     assertThat(detail.path("issuer_id").asString()).isEqualTo(me(owner));

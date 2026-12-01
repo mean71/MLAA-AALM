@@ -130,11 +130,11 @@ class ReferenceDataDbTests {
             "승인자|승인 전용",
             "서비스 관리자|서비스",
             "프로젝트 등록|일반");
-    // 조직 구성원 기본 역할에는 허용 행위가 없고, 프로젝트 만들기는 프로젝트 등록 역할에만(조직 관리자는 그대로)
+    // 조직 구성원 기본 역할에는 허용 행위가 없고, 조직 범위의 프로젝트 만들기는 조직 관리자 · 프로젝트 등록 역할에만
     assertThat(
             asAdmin(
                 "select role_id::text from mlaa.role_allowed_action where action_id = 'P-PROJECT'"
-                    + " and org_id is null order by role_id"))
+                    + " and scope = '조직' and org_id is null order by role_id"))
         .containsExactly(Seeds.ORG_ADMIN_ROLE.toString(), Seeds.PROJECT_REGISTRAR_ROLE.toString());
     assertThat(
             one(

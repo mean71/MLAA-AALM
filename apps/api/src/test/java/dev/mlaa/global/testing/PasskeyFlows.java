@@ -220,8 +220,7 @@ public final class PasskeyFlows {
    * @param roleId 조직 범위로 붙일 역할
    */
   public Cookie workSession(Cookie owner, String email, UUID roleId) throws Exception {
-    return workSession(
-        owner, email, "[{\"role_id\":\"" + roleId + "\",\"scope_kind\":\"조직\"}]");
+    return workSession(owner, email, "[{\"role_id\":\"" + roleId + "\",\"scope_kind\":\"조직\"}]");
   }
 
   /**
@@ -245,10 +244,7 @@ public final class PasskeyFlows {
             .asString();
     String account =
         body(mvc.perform(
-                    write(
-                        "/api/v1/org/accounts",
-                        "{\"role_grants\":" + roleGrants + "}",
-                        issuer))
+                    write("/api/v1/org/accounts", "{\"role_grants\":" + roleGrants + "}", issuer))
                 .andExpect(status().isCreated()))
             .path("id")
             .asString();

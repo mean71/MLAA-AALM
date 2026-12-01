@@ -26,6 +26,25 @@
     </constructor>
   </resultMap>
 
+  <resultMap id="brief" type="dev.mlaa.foundation.changerequest.domain.RecordBrief">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="no" javaType="string"/>
+      <arg column="title" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="archived" javaType="_boolean"/>
+      <arg column="area_id" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="walked" type="dev.mlaa.foundation.changerequest.domain.WalkRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="depth" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
   <select id="organizationOf" resultType="java.util.UUID">
     select org_id from mlaa.record where id = #{recordId}
   </select>
@@ -92,5 +111,39 @@
         and t.via_kind = #{viaKind} and t.target_item is not distinct from #{targetItem,jdbcType=VARCHAR}
         and t.cause_item is not distinct from #{causeItem,jdbcType=VARCHAR} and t.close is null)
   </insert>
+
+  <select id="records" resultMap="brief">
+    select r.id, r.kind, r.no, v.title, v.ver, v.archived, v.field_values ->> 'req.group' as area_id
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+     and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.purged_at is null
+      and r.id in <foreach collection="ids" item="x" open="(" separator="," close=")">#{x}</foreach>
+  </select>
+
+  <!-- (기록, 깊이) 줄을 UNION으로 겹침 없이 쌓는다 — 순환이 있어도 깊이 상한에서 끝나고 줄 수는 기록 수 × 상한 이하 -->
+  <select id="walk" resultMap="walked">
+    with recursive walk(id, depth) as (
+      select s.id, 1
+      from <foreach collection="seeds" item="x" open="(values " separator="," close=")">(cast(#{x} as uuid))</foreach> s(id)
+      union
+      select l.from_id, w.depth + 1
+      from walk w
+      join mlaa.trace_link l on l.org_id = #{organizationId} and l.to_id = w.id and l.ended_at is null
+      join mlaa.record f on f.id = l.from_id and f.trashed_at is null and f.purged_at is null
+      where w.depth &lt; #{maxDepth}
+    )
+    select id, min(depth)::int as depth from walk group by id
+  </select>
+
+  <select id="beyond" resultType="boolean">
+    select exists (
+      select 1
+      from mlaa.trace_link l
+      join mlaa.record f on f.id = l.from_id and f.trashed_at is null and f.purged_at is null
+      where l.org_id = #{organizationId} and l.ended_at is null
+        and l.to_id in <foreach collection="frontier" item="x" open="(" separator="," close=")">#{x}</foreach>
+        and l.from_id not in <foreach collection="known" item="x" open="(" separator="," close=")">#{x}</foreach>)
+  </select>
 
 </mapper>

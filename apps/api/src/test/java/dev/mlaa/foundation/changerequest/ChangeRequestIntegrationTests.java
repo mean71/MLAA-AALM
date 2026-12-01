@@ -95,11 +95,24 @@ class ChangeRequestIntegrationTests {
 
   private ResultActions challenge(Cookie session, String kind, String id, int version)
       throws Exception {
+    // 변경 요청의 승인 화면은 화면처럼 승인 전 영향 미리보기의 지문을 싣는다(읽을 수 없으면 꼴만 맞춘 값 — 그 앞 판정이 거부한다)
+    String impact = "";
+    if (kind.equals("변경 요청")) {
+      var preview =
+          mvc.perform(get("/api/v1/change-requests/" + id + "/impact-preview").cookie(session))
+              .andReturn()
+              .getResponse();
+      String fingerprint =
+          preview.getStatus() == 200
+              ? JSON.readTree(preview.getContentAsString()).path("fingerprint").asString()
+              : "0".repeat(64);
+      impact = ",\"impact_fingerprint\":\"" + fingerprint + "\"";
+    }
     return mvc.perform(
         flows.write(
             "/api/v1/approval-challenges",
-            "{\"target_kind\":\"%s\",\"target_id\":\"%s\",\"target_version\":%d}"
-                .formatted(kind, id, version),
+            "{\"target_kind\":\"%s\",\"target_id\":\"%s\",\"target_version\":%d%s}"
+                .formatted(kind, id, version, impact),
             session));
   }
 

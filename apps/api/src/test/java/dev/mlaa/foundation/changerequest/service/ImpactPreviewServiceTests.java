@@ -9,11 +9,16 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.changerequest.domain.SameRequestLink;
 import dev.mlaa.foundation.changerequest.mapper.ChangeRequestMapper;
 import dev.mlaa.foundation.changerequest.mapper.ImpactPreviewMapper;
 import dev.mlaa.foundation.changerequest.mapper.TraceLinkMapper;
 import dev.mlaa.foundation.records.api.RecordAccess;
+import dev.mlaa.foundation.records.spi.AssignmentReader;
+import dev.mlaa.global.common.DbScope;
+import dev.mlaa.global.port.AuthorizationPort;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,7 +37,15 @@ class ImpactPreviewServiceTests {
   private final TraceLinkMapper links = mock(TraceLinkMapper.class);
   private final ImpactPreviewService service =
       new ImpactPreviewService(
-          mapper, mock(ChangeRequestMapper.class), links, mock(RecordAccess.class));
+          mapper,
+          mock(ChangeRequestMapper.class),
+          links,
+          mock(RecordAccess.class),
+          mock(AssignmentReader.class),
+          mock(AuthorizationPort.class),
+          mock(AuditLog.class),
+          mock(DbScope.class),
+          Clock.systemUTC());
 
   @Test
   void 칸_참조는_출발의_새_판으로_사람_링크는_출발_판_그대로_다시_잇는다() {

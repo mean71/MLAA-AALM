@@ -190,16 +190,53 @@ class ConfirmationServiceTests {
   }
 
   @Test
-  void 변경_요청의_승인은_지문_없이_요청에_묶이고_지문이_있는_승인은_받지_않는다() {
-    Binding change = new Binding("P-BASELINE-CHANGE", "변경 요청", TARGET, 1, PROJECT, null);
+  void 변경_요청의_승인은_영향_지문에_묶이고_지문만_다르면_409_영향_칸이며_다른_어긋남은_422다() {
+    Map<String, Object> seen = Map.of("impact_fingerprint", "a".repeat(64));
+    Map<String, Object> moved = Map.of("impact_fingerprint", "b".repeat(64));
+    Binding unbound = new Binding("P-BASELINE-CHANGE", "변경 요청", TARGET, 1, PROJECT, null);
     when(mapper.consumable(APPROVAL))
-        .thenReturn(approval("변경 요청", 1, "P-BASELINE-CHANGE", null, APPROVED_AT, false, true));
-    service.verify(human, APPROVAL, change);
-    when(mapper.consumable(APPROVAL))
-        .thenReturn(approval("변경 요청", 1, "P-BASELINE-CHANGE", "00", APPROVED_AT, false, true));
-    assertThatThrownBy(() -> service.verify(human, APPROVAL, change))
+        .thenReturn(
+            approval("변경 요청", 1, "P-BASELINE-CHANGE", digestOf(seen), APPROVED_AT, false, true));
+
+    // 잠금 전: 지문을 뺀 결속은 통과한다
+    service.verifyExceptInputs(human, APPROVAL, unbound);
+    // 잠금 뒤: 다시 계산한 지문이 같으면 통과, 다르면 409 + 칸 경로 /impact_fingerprint + 거부 감사
+    service.verifyInputs(
+        human, APPROVAL, new Binding("P-BASELINE-CHANGE", "변경 요청", TARGET, 1, PROJECT, seen));
+    assertThatThrownBy(() ->
+            service.verifyInputs(
+                human,
+                APPROVAL,
+                new Binding("P-BASELINE-CHANGE", "변경 요청", TARGET, 1, PROJECT, moved)))
+        .isInstanceOfSatisfying(
+            MlaaException.class,
+            e -> {
+              assertThat(e.errorCode()).isEqualTo(ErrorCode.VERSION_CONFLICT);
+              assertThat(e.errors())
+                  .extracting(MlaaException.FieldIssue::field)
+                  .containsExactly("/impact_fingerprint");
+              assertThat(e.isAudited()).isTrue();
+            });
+    verify(audit).denied(human, "P-BASELINE-CHANGE", TARGET, DenyReason.VERSION_MISMATCH);
+    // 지문 밖의 어긋남(다른 대상)은 지금처럼 422 「승인을 다시 받아 주세요」
+    assertThatThrownBy(() ->
+            service.verifyExceptInputs(
+                human,
+                APPROVAL,
+                new Binding("P-BASELINE-CHANGE", "변경 요청", OTHER, 1, PROJECT, null)))
         .isInstanceOfSatisfying(
             MlaaException.class,
             e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.VALUE_CHECK_FAILED));
+    // 지문 없는 옛 승인은 지문을 묶는 반영에 쓰이지 않는다
+    when(mapper.consumable(APPROVAL))
+        .thenReturn(approval("변경 요청", 1, "P-BASELINE-CHANGE", null, APPROVED_AT, false, true));
+    assertThatThrownBy(() ->
+            service.verifyInputs(
+                human,
+                APPROVAL,
+                new Binding("P-BASELINE-CHANGE", "변경 요청", TARGET, 1, PROJECT, seen)))
+        .isInstanceOfSatisfying(
+            MlaaException.class,
+            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.VERSION_CONFLICT));
   }
 }

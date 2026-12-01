@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -25,6 +26,7 @@ public final class ApprovalDtos {
    * @param targetId 대상 기록
    * @param targetVersion 화면이 보고 있는 버전
    * @param approvalRequestId 결재 요청에서 연 승인이면 그 요청(대상 · 버전은 요청 줄에서 읽는다)
+   * @param impactFingerprint 영향 지문 — 대상이 변경 요청이면 필수(승인 전 영향 미리보기의 지문 그대로), 다른 종류는 받지 않는다
    */
   public record ChallengeCreate(
       @JsonProperty("target_kind") @NotBlank String targetKind,
@@ -32,7 +34,9 @@ public final class ApprovalDtos {
       @JsonProperty("target_version") @Nullable @Min(0) Integer targetVersion,
       @JsonProperty("project_id") @Nullable UUID projectId,
       @JsonProperty("request_digest") @Nullable @Size(max = 200) String requestDigest,
-      @JsonProperty("approval_request_id") @Nullable UUID approvalRequestId) {
+      @JsonProperty("approval_request_id") @Nullable UUID approvalRequestId,
+      @JsonProperty("impact_fingerprint") @Nullable @Pattern(regexp = "^[0-9a-f]{64}$")
+          String impactFingerprint) {
 
     /** 화면이 보고 있는 버전 — 보내지 않았으면 0(대상 버전이 없는 종류 · 결재 요청에서 읽는 경우) */
     public int version() {

@@ -50,6 +50,9 @@ public class ChangeRequestService {
   private static final String REJECT = "P-BASELINE-REJECT";
   private static final String TITLE = "title";
 
+  /** 변경 요청 승인의 입력 열쇠 — 승인 화면 열기가 묶은 영향 지문 */
+  private static final String IMPACT_INPUT = "impact_fingerprint";
+
   /** 목록이 받는 상태 — 서버가 계산해 내는 값과 같다 */
   private static final Set<String> STATUSES = Set.of("열림", "반영됨", "반려됨");
 
@@ -180,10 +183,10 @@ public class ChangeRequestService {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
     // 받은 승인이 이 변경 요청에 대한, 지금 사람 세션 계정의, 아직 쓰지 않은 승인인가 — 공통 경계에서 효과 없이 먼저 본다.
-    // 변경 요청은 올린 뒤 내용이 바뀌지 않으므로 지문 없이 요청 ID에 묶인다.
-    ConfirmationPort.Binding binding =
+    // 승인에 묶인 영향 지문은 대상을 잠근 뒤에야 다시 계산할 수 있어 여기서는 지문을 뺀 결속만 본다.
+    ConfirmationPort.Binding unbound =
         new ConfirmationPort.Binding(APPLY, "변경 요청", id, 1, row.projectId(), null);
-    confirmations.verify(current, approvalId, binding);
+    confirmations.verifyExceptInputs(current, approvalId, unbound);
     Map<UUID, List<ChangeLine>> byTarget = new LinkedHashMap<>();
     for (ChangeLine line : mapper.lines(id)) {
       byTarget.computeIfAbsent(line.targetId(), key -> new ArrayList<>()).add(line);
@@ -217,6 +220,11 @@ public class ChangeRequestService {
     }
     // 잠근 뒤 1단계를 계산해 고정한다 — 쓰기 뒤에 다시 질의하지 않고 이 줄 그대로 재확인 대상을 연다(미리보기와 같은 계산)
     ImpactPreviewPort.Plan plan = previews.planForChangeRequest(id);
+    // 승인 화면에서 본 영향과 지금 영향이 다르면 반영하지 않는다(업무 변경 0 · 승인 미소비 · 거부 감사)
+    ConfirmationPort.Binding binding =
+        new ConfirmationPort.Binding(
+            APPLY, "변경 요청", id, 1, row.projectId(), Map.of(IMPACT_INPUT, plan.fingerprint()));
+    confirmations.verifyInputs(current, approvalId, binding);
     Map<UUID, Integer> written = new LinkedHashMap<>();
     for (Map.Entry<UUID, RecordAccess.Snapshot> entry : snapshots.entrySet()) {
       List<ChangeLine> lines = byTarget.get(entry.getKey());

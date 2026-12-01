@@ -1,7 +1,9 @@
 package dev.mlaa.foundation.changerequest.mapper;
 
 import dev.mlaa.foundation.changerequest.domain.FirstLevelRow;
+import dev.mlaa.foundation.changerequest.domain.RecordBrief;
 import dev.mlaa.foundation.changerequest.domain.SameRequestLink;
+import dev.mlaa.foundation.changerequest.domain.WalkRow;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -48,4 +50,22 @@ public interface ImpactPreviewMapper {
       @Param("viaKind") String viaKind,
       @Param("targetItem") @Nullable String targetItem,
       @Param("causeItem") @Nullable String causeItem);
+
+  /** 보일 기록 줄(지금 판) — 영구 삭제된 기록은 뺀다 */
+  List<RecordBrief> records(@Param("ids") Collection<UUID> ids);
+
+  /**
+   * 그 뒤 후보 걷기 — 1단계 기록(깊이 1)에서 들어오는 끊지 않은 링크를 거슬러 깊이 상한까지. 모든 종류 · 판 조건 없음, 휴지통 · 영구 삭제 출발은 뺀다.
+   * 기록마다 가장 얕은 깊이
+   */
+  List<WalkRow> walk(
+      @Param("organizationId") UUID organizationId,
+      @Param("seeds") Collection<UUID> seeds,
+      @Param("maxDepth") int maxDepth);
+
+  /** 그 기록들을 가리키는 끊지 않은 링크 가운데 이미 본 기록(known) 밖에서 오는 것이 있는가 — 상한 너머 */
+  boolean beyond(
+      @Param("organizationId") UUID organizationId,
+      @Param("frontier") Collection<UUID> frontier,
+      @Param("known") Collection<UUID> known);
 }

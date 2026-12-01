@@ -220,6 +220,16 @@ public final class PasskeyFlows {
    * @param roleId 조직 범위로 붙일 역할
    */
   public Cookie workSession(Cookie owner, String email, UUID roleId) throws Exception {
+    return workSession(
+        owner, email, "[{\"role_id\":\"" + roleId + "\",\"scope_kind\":\"조직\"}]");
+  }
+
+  /**
+   * 발급하는 계정(소유자 · 조직 관리자)이 구성원을 등록하고 주어진 역할들을 붙여 업무 계정을 발급 · 연결한 뒤, 그 사람이 첫 접속을 마치고 로그인한 세션.
+   *
+   * @param roleGrants 발급 요청의 role_grants 배열(JSON)
+   */
+  public Cookie workSession(Cookie issuer, String email, String roleGrants) throws Exception {
     String member =
         body(mvc.perform(
                     write(
@@ -229,7 +239,7 @@ public final class PasskeyFlows {
                             + "\",\"email\":\""
                             + email
                             + "\"}",
-                        owner))
+                        issuer))
                 .andExpect(status().isCreated()))
             .path("id")
             .asString();
@@ -237,10 +247,8 @@ public final class PasskeyFlows {
         body(mvc.perform(
                     write(
                         "/api/v1/org/accounts",
-                        "{\"role_grants\":[{\"role_id\":\""
-                            + roleId
-                            + "\",\"scope_kind\":\"조직\"}]}",
-                        owner))
+                        "{\"role_grants\":" + roleGrants + "}",
+                        issuer))
                 .andExpect(status().isCreated()))
             .path("id")
             .asString();
@@ -249,7 +257,7 @@ public final class PasskeyFlows {
                     write(
                         "/api/v1/org/accounts/" + account + "/link",
                         "{\"member_id\":\"" + member + "\"}",
-                        owner))
+                        issuer))
                 .andExpect(status().isCreated()))
             .path("activation_code")
             .asString();

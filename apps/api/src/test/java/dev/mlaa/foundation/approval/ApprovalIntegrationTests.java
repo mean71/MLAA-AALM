@@ -254,6 +254,46 @@ class ApprovalIntegrationTests {
   }
 
   @Test
+  void 계정을_발급할_때_승인자_역할을_함께_붙이면_그_계정이_승인한다() throws Exception {
+    // 조직 관리자(승인 전용 역할 주기 · 계정 발급 권한)가 발급하면서 그 프로젝트 범위의 승인자 역할을 붙인다.
+    // 이 길은 지금 패스키 재확인 없이 된다 — 이미 있는 계정에 승인자 역할을 주는 길(재확인 필요)과 다르다
+    long uses = count("select count(*) from mlaa.approval_use");
+    Cookie approver =
+        flows.workSession(
+            admin,
+            "approver@example.test",
+            "[{\"role_id\":\"%s\",\"scope_kind\":\"프로젝트\",\"scope_project_id\":\"%s\"}]"
+                .formatted(Seeds.APPROVER_ROLE, project));
+    ClientPlatform approverDevice = flows.lastDevice();
+    String approverAccount =
+        flows.body(mvc.perform(get("/api/v1/me").cookie(approver))).path("id").asString();
+    assertThat(
+            count(
+                "select count(*) from mlaa.role_grant where subject_id = '"
+                    + approverAccount
+                    + "' and role_id = '"
+                    + Seeds.APPROVER_ROLE
+                    + "' and scope_kind = '프로젝트' and scope_prj_id = '"
+                    + project
+                    + "' and role_class = '승인 전용' and approval_id is null"))
+        .isEqualTo(1);
+    assertThat(count("select count(*) from mlaa.approval_use")).isEqualTo(uses);
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-APPROVER-GRANT'"
+                    + " and decision = '허용'"))
+        .isEqualTo(1);
+
+    JsonNode challenge = flows.body(open(approver, 1).andExpect(status().isCreated()));
+    approve(approver, challenge, approverDevice)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.self_approval").value(false));
+    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+        .andExpect(jsonPath("$.state").value("승인"))
+        .andExpect(jsonPath("$.approved_version").value(1));
+  }
+
+  @Test
   void 승인은_권한이_있는_업무_계정만_한다() throws Exception {
     Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
     String memberAccount =

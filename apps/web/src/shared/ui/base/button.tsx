@@ -49,6 +49,8 @@ export function Button({
       className={cn(
         buttonClass(variant),
         'disabled:cursor-not-allowed disabled:border-surface-border disabled:bg-state-disabled-bg disabled:text-state-disabled-fg',
+        // 누를 수는 있으나 까닭을 읽게 꺼 둔 단추(aria-disabled)도 꺼진 모양으로
+        'aria-disabled:cursor-not-allowed aria-disabled:border-surface-border aria-disabled:bg-state-disabled-bg aria-disabled:text-state-disabled-fg',
         block && 'w-full',
         className,
       )}

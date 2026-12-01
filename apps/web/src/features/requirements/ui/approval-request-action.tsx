@@ -64,6 +64,8 @@ export function ApprovalRequestAction({
   const canWrite = permissions.data?.actions.includes(writeAction) === true;
   const open = useOpenRequests(projectId, recordId, version, canWrite && !approved);
   const [sent, setSent] = useState<ApprovalRequest | null>(null);
+  // 같은 버전에 내가 이미 올린 요청이 있다고 서버가 답함 — 결재할 일을 읽지 못하는 사람에게도 단추를 거둔다
+  const [already, setAlready] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const key = useRef<string | null>(null);
@@ -73,7 +75,7 @@ export function ApprovalRequestAction({
   ];
   // 이름은 보일 요청이 있을 때만 읽는다
   const people = useProjectPeople(shown.length ? projectId : undefined);
-  const mine = shown.some((item) => item.requester_id === me?.id);
+  const mine = shown.some((item) => item.requester_id === me?.id) || already === version;
   const send = () => {
     setBusy(true);
     setNote(null);
@@ -87,6 +89,15 @@ export function ApprovalRequestAction({
       })
       .catch((error: unknown) => {
         if (error instanceof HttpError && error.status !== 0) key.current = null;
+        if (
+          error instanceof HttpError &&
+          error.status === 422 &&
+          error.errors.some((item) => item.field === '/target_version')
+        ) {
+          setAlready(version);
+          setNote({ ok: true, text: t('apr.request.already') });
+          return;
+        }
         const shape = error instanceof HttpError ? problemShape(error) : null;
         setNote({
           ok: false,
@@ -104,7 +115,7 @@ export function ApprovalRequestAction({
   return (
     <span className="flex flex-wrap items-center gap-2" data-action-id="b-approval-request">
       {shown.map((item) => (
-        <span key={item.id} className="text-md text-text-muted">
+        <span key={item.id} className="text-md text-text-muted" data-design-id="PG-REQ-03:n-req">
           {t('apr.request.requested', {
             who: personLabel(people, item.requester_id, me?.id),
             when: requestedWhen(item.at),
@@ -112,7 +123,12 @@ export function ApprovalRequestAction({
         </span>
       ))}
       {canWrite && !mine ? (
-        <Button busy={busy} busyLabel={t('apr.request.busy')} onClick={send}>
+        <Button
+          data-design-id="PG-REQ-03:b-req"
+          busy={busy}
+          busyLabel={t('apr.request.busy')}
+          onClick={send}
+        >
           {t('apr.request')}
         </Button>
       ) : null}

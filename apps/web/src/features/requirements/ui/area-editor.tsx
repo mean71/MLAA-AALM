@@ -9,21 +9,38 @@ import { Button } from '../../../shared/ui/base/button';
 import { TextField } from '../../../shared/ui/base/field';
 import { AREA_STATUSES, readAreaValues, type AreaDraft, type AreaItem } from '../model/areas';
 import { createArea, saveArea } from '../api/areas';
-import { ApprovalRequestAction } from './approval-request-action';
+import { problemShape } from '../../../shared/api/problem-display';
+import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
+import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import { approveWithPasskey } from '../../foundation/auth';
+import { useApprovalRequests } from '../api/approval-requests';
+import { useRequirementRefresh } from '../api/refresh';
+import { ApprovalRequestAction, requestedWhen } from './approval-request-action';
 import { AssignmentField } from './assignment-field';
 
 export function AreaEditor({
   projectId,
   editing = null,
+  approvalRequestId = null,
   onClose,
   onSaved,
 }: {
   projectId: string;
   editing?: AreaItem | null;
+  /** 결재할 일에서 연 승인 — 그 요청을 도전값에 함께 묶는다 */
+  approvalRequestId?: string | null;
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
   const areas = useAreas(projectId);
+  const permissions = useProjectPermissions(projectId);
+  const refresh = useRequirementRefresh(projectId, editing?.id);
+  const requests = useApprovalRequests(projectId, 1, 100, !!approvalRequestId);
+  const fromRequest = requests.data?.items.find((item) => item.id === approvalRequestId);
+  const people = useProjectPeople(approvalRequestId ? projectId : undefined);
+  const [approving, setApproving] = useState(false);
+  const [approvedNow, setApprovedNow] = useState(false);
+  const [approveNote, setApproveNote] = useState<{ ok: boolean; text: string } | null>(null);
   const before = editing ? readAreaValues(editing) : {};
   const form = useForm<AreaDraft>({
     defaultValues: {
@@ -45,6 +62,47 @@ export function AreaEditor({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const requestKey = useRef<string | null>(null);
+  const canApprove =
+    !permissions.isError && permissions.data?.actions.includes('P-BASELINE-CHANGE') === true;
+  const approved = editing?.display_status === '승인' || approvedNow;
+  // 요청이 지금 버전의 것일 때만 묶는다 — 지난 버전의 요청이면 바로 한 승인으로 다룬다
+  const boundRequest =
+    editing &&
+    fromRequest?.target_id === editing.id &&
+    fromRequest.target_version === editing.version
+      ? fromRequest
+      : undefined;
+  // 승인 — 요구 상세의 승인과 같다: 지금 버전을 도전값에 묶고 패스키로 본인임을 다시 확인한다
+  const approve = async () => {
+    if (!editing) return;
+    setApproving(true);
+    setApproveNote(null);
+    try {
+      await approveWithPasskey({
+        target_kind: '기록(종류 무관)',
+        target_id: editing.id,
+        target_version: editing.version,
+        project_id: projectId,
+        ...(boundRequest ? { approval_request_id: boundRequest.id } : {}),
+      });
+      setApprovedNow(true);
+      setApproveNote({ ok: true, text: t('area.approve.done', { version: editing.version }) });
+      void refresh();
+    } catch (error) {
+      const shape = error instanceof HttpError ? problemShape(error) : null;
+      setApproveNote({
+        ok: false,
+        text:
+          shape === 'action-blocked'
+            ? t('req.approve.forbidden')
+            : shape === 'stale-version'
+              ? t('req.approve.stale')
+              : t('req.approve.failed'),
+      });
+    } finally {
+      setApproving(false);
+    }
+  };
   const save = handleSubmit(async (draft) => {
     setBusy(true);
     setFailure(null);
@@ -214,8 +272,45 @@ export function AreaEditor({
               recordId={editing.id}
               kind="요구사항 문서"
               version={editing.version}
-              approved={editing.display_status === '승인'}
+              approved={approved}
             />
+          ) : null}
+          {editing && fromRequest?.target_id === editing.id ? (
+            <span role="status" className="text-md text-text-muted" data-field-id="from-request">
+              {boundRequest
+                ? t('req.approve.fromRequest', {
+                    who: personLabel(people, fromRequest.requester_id),
+                    when: requestedWhen(fromRequest.at),
+                    version: fromRequest.target_version,
+                  })
+                : t('req.approve.requestStale')}
+            </span>
+          ) : null}
+          {editing && canApprove && !approved ? (
+            <span className="flex flex-wrap items-center gap-2" data-action-id="b-approve">
+              <Button
+                variant="primary"
+                busy={approving}
+                busyLabel={t('req.approve.busy')}
+                disabled={isDirty}
+                onClick={() => void approve()}
+              >
+                {t('req.approve')}
+              </Button>
+              <span className="text-md text-text-muted">
+                {isDirty ? t('area.approve.dirty') : t('area.approve.help')}
+              </span>
+            </span>
+          ) : null}
+          {approveNote ? (
+            <span
+              role={approveNote.ok ? 'status' : 'alert'}
+              className={
+                approveNote.ok ? 'text-md text-tone-success-fg' : 'text-md text-tone-danger-fg'
+              }
+            >
+              {approveNote.text}
+            </span>
           ) : null}
           {errors.status?.message ? (
             <span role="alert" className="text-md text-tone-danger-fg">

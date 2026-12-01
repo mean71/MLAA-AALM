@@ -87,10 +87,15 @@ export function DiffView({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <Button disabled={changed.length === 0 || at === 0} onClick={() => move(-1)}>
+        <Button
+          data-design-id="PG-CHG-02:b-prev"
+          disabled={changed.length === 0 || at === 0}
+          onClick={() => move(-1)}
+        >
           {labels.prev}
         </Button>
         <Button
+          data-design-id="PG-CHG-02:b-next"
           disabled={changed.length === 0 || at === changed.length - 1}
           onClick={() => move(1)}
         >

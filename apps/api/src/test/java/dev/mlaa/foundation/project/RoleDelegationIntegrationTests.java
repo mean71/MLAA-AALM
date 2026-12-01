@@ -394,5 +394,48 @@ class RoleDelegationIntegrationTests {
                 postgres,
                 "select count(*) from mlaa.role_grant_revocation where grant_id = '" + grant + "'"))
         .isZero();
+    // 권한이 있어도 실패한 회수 · 바꾸기는 승인 전용 역할 주기의 이름으로 감사에 남는다
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + grant + "/revoke",
+                "{\"approval_id\":\"" + UUID.randomUUID() + "\"}",
+                owner))
+        .andExpect(status().is4xxClientError());
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + grant + "/replace",
+                "{\"approval_id\":\"%s\",\"role_id\":\"%s\",\"role_ver\":1,\"scope_kind\":\"프로젝트\",\"scope_prj_id\":\"%s\"}"
+                    .formatted(UUID.randomUUID(), approver, project),
+                owner))
+        .andExpect(status().is4xxClientError());
+    // 이미 회수된 할당을 다시 회수 · 바꾸려 하면 값 검사 실패 — 이 실패도 같은 행위 이름이다
+    Seeds.run(
+        postgres,
+        """
+        insert into mlaa.role_grant_revocation (grant_id, org_id, by_id, basis_grant_id, basis_judged_ver, at)
+        select g.id, g.org_id, g.by_id, g.basis_grant_id, g.basis_judged_ver, now()
+          from mlaa.role_grant g where g.id = '%s';
+        """
+            .formatted(grant));
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + grant + "/revoke",
+                "{\"approval_id\":\"" + UUID.randomUUID() + "\"}",
+                owner))
+        .andExpect(status().isUnprocessableContent());
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.audit_log where decision = '거부' and target_id = '"
+                    + grant
+                    + "' and action_id = 'P-APPROVER-GRANT'"))
+        .isGreaterThanOrEqualTo(3);
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.audit_log where target_id = '"
+                    + grant
+                    + "' and action_id = 'P-GRANT'"))
+        .isZero();
   }
 }

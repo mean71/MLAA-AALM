@@ -15,12 +15,13 @@ import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel'
 type Source = NonNullable<NonNullable<Section['rows']>[number]['sources']>[string][number];
 
 /** 종이 위 표의 칸 — 문서는 화면 표가 아니라 종이 양식이라 얇은 선과 머리 바탕만 쓴다 */
-const PAPER_CELL = 'border border-table-border px-3 py-2 text-left align-top';
-const PAPER_HEAD = 'border border-table-border bg-table-header-bg px-3 py-2 text-left font-bold';
+// 종이는 화면 테마와 무관하게 늘 밝다 — 종이 전용 토큰만 쓴다
+const PAPER_CELL = 'border border-paper-border px-3 py-2 text-left align-top';
+const PAPER_HEAD = 'border border-paper-border bg-paper-header-bg px-3 py-2 text-left font-bold';
 
 function Sources({ sources }: { sources: readonly Source[] | undefined }) {
   return sources?.length ? (
-    <ul aria-label={t('doc.sources')} className="mt-1 text-sm text-text-muted">
+    <ul aria-label={t('doc.sources')} className="mt-1 text-sm text-paper-muted">
       {sources.map((source, index) => (
         <li key={index}>
           {t('doc.source', { no: source.no, version: source.version })}
@@ -43,7 +44,7 @@ function DocumentSection({ initial, projectId }: { initial: Section; projectId: 
   const { section, busy, error, more } = useDocumentSection(initial, projectId);
   return (
     <section id={'document-' + section.id} className="mb-8 scroll-mt-4" aria-busy={busy}>
-      <h2 className="mb-3 border-b border-table-border pb-2 text-xl font-bold">{section.title}</h2>
+      <h2 className="mb-3 border-b border-paper-border pb-2 text-xl font-bold">{section.title}</h2>
       {section.not_applicable_reason ? <p>{section.not_applicable_reason}</p> : null}
       {section.kind === '글' ? (
         <>
@@ -127,7 +128,11 @@ function PaperHead({ data }: { data: DocumentView }) {
   return (
     <header className="mb-8">
       <h2 className="mb-2 text-lg font-bold">{t('doc.rev.title')}</h2>
-      <table aria-label={t('doc.rev.title')} className="mb-6 w-full border-collapse text-md">
+      <table
+        aria-label={t('doc.rev.title')}
+        data-design-id="PG-REQ-12:d-rev"
+        className="mb-6 w-full border-collapse text-md"
+      >
         <thead>
           <tr>
             {(
@@ -153,7 +158,11 @@ function PaperHead({ data }: { data: DocumentView }) {
           </tr>
         </tbody>
       </table>
-      <table aria-label={t('doc.headbox')} className="w-full border-collapse text-md">
+      <table
+        aria-label={t('doc.headbox')}
+        data-design-id="PG-REQ-12:d-headbox"
+        className="w-full border-collapse text-md"
+      >
         <tbody>
           <tr>
             <th scope="row" className={PAPER_HEAD}>
@@ -193,7 +202,11 @@ function PaperHead({ data }: { data: DocumentView }) {
 /** 승인란 — 작성 · 검토 · 승인. 확정본을 낼 때 찍히므로 검토본에서는 비어 있다 */
 function SignBox() {
   return (
-    <table aria-label={t('doc.sign')} className="mt-8 w-full border-collapse text-md">
+    <table
+      aria-label={t('doc.sign')}
+      data-design-id="PG-REQ-12:d-sign"
+      className="mt-8 w-full border-collapse text-md"
+    >
       <thead>
         <tr>
           {(['doc.sign.role', 'doc.sign.name', 'doc.sign.date', 'doc.sign.mark'] as const).map(
@@ -265,12 +278,17 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
         <div className="split-pair split-toc">
           <aside aria-label={t('doc.tools')} className="flex w-full shrink-0 flex-col gap-4">
             <header className="flex flex-col gap-2">
-              <h1 className="text-2xl font-bold text-text-strong">{data.form_name}</h1>
-              <p>
+              <h1 data-design-id="PG-REQ-12:title" className="text-2xl font-bold text-text-strong">
+                {data.form_name}
+              </h1>
+              <p data-design-id="PG-REQ-12:mark">
                 <StatusBadge tone="warning">{t('doc.review')}</StatusBadge>
               </p>
             </header>
-            <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-md">
+            <dl
+              data-design-id="PG-REQ-12:d-ident"
+              className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-md"
+            >
               <dt className="text-text-muted">{t('doc.tool.form')}</dt>
               <dd className="text-text-strong">{data.form_name}</dd>
               <dt className="text-text-muted">{t('doc.tool.scope')}</dt>
@@ -294,7 +312,7 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
                 </div>
               ))}
             </dl>
-            <nav aria-label={t('doc.toc')}>
+            <nav aria-label={t('doc.toc')} data-design-id="PG-REQ-12:d-toc">
               <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.toc')}</h2>
               <ul className="space-y-2">
                 {data.sections.map((section) => (
@@ -315,17 +333,19 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
           <div className="flex min-w-0 flex-col gap-4">
             <article
               aria-label={data.form_name}
-              className="w-full max-w-5xl min-w-0 border border-table-border bg-surface-raised p-5 text-text-strong shadow-sm tablet:p-8"
+              className="w-full max-w-5xl min-w-0 border border-paper-border bg-paper-bg p-5 text-paper-text shadow-sm tablet:p-8"
             >
               <PaperHead data={data} />
               {data.sections.length ? (
-                data.sections.map((section) => (
-                  <DocumentSection
-                    key={section.id + ':' + data.generated_at}
-                    initial={section}
-                    projectId={projectId}
-                  />
-                ))
+                <div data-design-id="PG-REQ-12:d-doc">
+                  {data.sections.map((section) => (
+                    <DocumentSection
+                      key={section.id + ':' + data.generated_at}
+                      initial={section}
+                      projectId={projectId}
+                    />
+                  ))}
+                </div>
               ) : (
                 <p>{t('doc.unwritten')}</p>
               )}
@@ -337,9 +357,15 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
               className="max-w-5xl scroll-mt-4 rounded-card border border-surface-border bg-surface-raised p-4"
             >
               <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.ready')}</h2>
-              <p className="mb-2 text-md">{t('doc.missing', { n: missing })}</p>
+              <p className="mb-2 text-md" data-design-id="PG-REQ-12:n-miss">
+                {t('doc.missing', { n: missing })}
+              </p>
               {checks.length ? (
-                <ul aria-label={t('doc.need')} className="flex flex-col gap-1 text-md">
+                <ul
+                  aria-label={t('doc.need')}
+                  data-design-id="PG-REQ-12:t-need"
+                  className="flex flex-col gap-1 text-md"
+                >
                   {checks.map((check, index) => (
                     <li key={index}>
                       {check.source
@@ -351,7 +377,9 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
                   ))}
                 </ul>
               ) : (
-                <p className="text-md text-text-muted">{t('doc.need.none')}</p>
+                <p className="text-md text-text-muted" data-design-id="PG-REQ-12:t-need">
+                  {t('doc.need.none')}
+                </p>
               )}
             </section>
           </div>

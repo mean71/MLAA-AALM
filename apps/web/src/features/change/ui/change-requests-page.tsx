@@ -426,15 +426,33 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
                     </li>
                   ))}
                 </ul>
-                <div>
+                <div className="flex flex-wrap items-center gap-3">
                   <Link to={detailPath(row)} className={OPEN_LINK}>
                     {t('chg.list.open')}
                   </Link>
+                  {row.status === '낡음' && canPropose && row.targets[0] ? (
+                    <>
+                      <Link
+                        to={`/projects/${projectId}/requirements/${row.targets[0].target_id}`}
+                        className={OPEN_LINK}
+                        data-action-id="b-again"
+                      >
+                        {t('chg.again')}
+                      </Link>
+                      <span className="text-md text-text-muted">{t('chg.again.help')}</span>
+                    </>
+                  ) : null}
                 </div>
               </div>
             ) : null
           }
-          emptyText={status === '열림' ? t('chg.list.emptyOpen') : t('chg.list.empty')}
+          emptyText={
+            status === '열림'
+              ? t('chg.list.emptyOpen')
+              : status === '낡음'
+                ? t('chg.list.emptyStale')
+                : t('chg.list.empty')
+          }
         />
       )}
     </div>

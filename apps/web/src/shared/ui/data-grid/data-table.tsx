@@ -21,6 +21,8 @@ export interface DataTableProps<Row> {
   rowKey: (row: Row) => string;
   /** 조건에 맞는 줄이 없을 때의 글 */
   emptyText: string;
+  /** 빈 글에 다는 화면 설계 항목 ID */
+  emptyDesignId?: string;
   /** 쪽 나누기 — 줄이 많은 목록은 한 번에 다 그리지 않는다 */
   paging?: {
     page: number;
@@ -31,6 +33,8 @@ export interface DataTableProps<Row> {
     /** 고를 수 있는 쪽 크기 — 주면 쪽 크기 고르기를 보인다 */
     sizes?: readonly number[];
     onSize?: (size: number) => void;
+    /** 화면 설계 항목 ID — 건수 · 쪽 이동에 단다 */
+    designIds?: { range?: string; nav?: string };
   };
   onRowClick?: (row: Row) => void;
   selectedKey?: string;
@@ -62,6 +66,7 @@ export function DataTable<Row>({
   rows,
   rowKey,
   emptyText,
+  emptyDesignId,
   paging,
   onRowClick,
   selectedKey,
@@ -126,6 +131,7 @@ export function DataTable<Row>({
               <tr className={stack ? STACK.full : undefined}>
                 <td
                   colSpan={columns.length}
+                  data-design-id={emptyDesignId}
                   className={
                     'px-3 py-8 text-center text-text-muted ' +
                     (stack ? 'block tablet:table-cell' : '')
@@ -188,7 +194,7 @@ export function DataTable<Row>({
       </div>
       {paging && rows !== undefined ? (
         <div className="flex items-center justify-between gap-2 text-md text-text-muted">
-          <span aria-live="polite">
+          <span aria-live="polite" data-design-id={paging.designIds?.range}>
             {paging.showRange ? (
               <>
                 {paging.total}건 가운데{' '}
@@ -217,7 +223,7 @@ export function DataTable<Row>({
             </span>
           ) : null}
           {pages > 1 ? (
-            <span className="flex items-center gap-2">
+            <span className="flex items-center gap-2" data-design-id={paging.designIds?.nav}>
               <Button disabled={paging.page <= 1} onClick={() => paging.onPage(1)}>
                 처음
               </Button>

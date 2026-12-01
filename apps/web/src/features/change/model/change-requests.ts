@@ -138,12 +138,21 @@ export function diffFields(
     }));
 }
 
-/** 서버가 주는 요청 상태 — 목록의 조건으로 고르는 값 */
-export const CHANGE_STATUSES = ['열림', '반영됨', '반려됨'] as const;
+/**
+ * 서버가 주는 요청 상태 — 목록의 조건으로 고르는 값.
+ * 낡음: 닫히지 않았는데 대상 기록이 그새 바뀌어 반영할 수 없는 요청(서버 계산) — 다시 올린다
+ */
+export const CHANGE_STATUSES = ['열림', '낡음', '반영됨', '반려됨'] as const;
 
-/** 상태 표지의 톤 — 열림은 진행, 반영됨은 성공, 반려됨은 중립 */
-export function statusTone(status: string): 'progress' | 'success' | 'neutral' {
-  return status === '열림' ? 'progress' : status === '반영됨' ? 'success' : 'neutral';
+/** 상태 표지의 톤 — 열림은 진행, 낡음은 주의, 반영됨은 성공, 반려됨은 중립 */
+export function statusTone(status: string): 'progress' | 'warning' | 'success' | 'neutral' {
+  return status === '열림'
+    ? 'progress'
+    : status === '낡음'
+      ? 'warning'
+      : status === '반영됨'
+        ? 'success'
+        : 'neutral';
 }
 
 /** 칸 하나의 화면 이름 — 줄의 칸이면 「줄 n · 칸」 */
@@ -158,4 +167,15 @@ export function changeKind(change: FieldChange): '더함' | '뺌' | '고침' {
   const before = valueText(change.old);
   const after = valueText(change.new_value);
   return before === '' ? '더함' : after === '' ? '뺌' : '고침';
+}
+
+/**
+ * 대상 기록을 여는 화면 — 종류에 맞는 주인 화면. 요구는 요구 상세, 기능 영역은 그 영역을 편집하는 요구사항 목록.
+ * 여는 화면이 없는 종류는 null(번호만 보인다).
+ */
+export function recordPath(projectId: string, kind: string, recordId: string): string | null {
+  const project = '/projects/' + encodeURIComponent(projectId);
+  if (kind === '요구') return project + '/requirements/' + encodeURIComponent(recordId);
+  if (kind === '요구사항 문서') return project + '/requirements';
+  return null;
 }

@@ -445,17 +445,32 @@ class ChangeRequestIntegrationTests {
     // 낡은 버전을 본 제안은 올리지 못한다
     propose(admin, 1, titleChange("낡은 제안")).andExpect(status().isConflict());
 
-    // 올린 뒤 대상이 바뀐 제안은 승인을 받아도 덮어쓰지 않는다 — 요청은 열린 채로 남는다
+    // 올린 뒤 대상이 바뀐 제안은 승인을 받아도 덮어쓰지 않는다 — 요청은 닫히지 않고 낡음으로 보인다
     String approvalId = approval(admin, adminDevice, "변경 요청", request, 0);
     apply(admin, request, approvalId).andExpect(status().isConflict());
     mvc.perform(get("/api/v1/records/" + record).cookie(admin))
         .andExpect(jsonPath("$.version").value(2))
         .andExpect(jsonPath("$.title").value("그 사이 고침"));
     mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
-        .andExpect(jsonPath("$.status").value("열림"));
+        .andExpect(jsonPath("$.status").value("낡음"));
     assertThat(
             count("select count(*) from mlaa.approval_use where action_id = 'P-BASELINE-CHANGE'"))
         .isZero();
+
+    // 목록에서 낡음으로 거르고, 열림에는 들지 않는다
+    String list = "/api/v1/projects/" + project + "/change-requests";
+    mvc.perform(get(list).param("status", "낡음").cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(request))
+        .andExpect(jsonPath("$.items[0].status").value("낡음"));
+    mvc.perform(get(list).param("status", "열림").cookie(admin))
+        .andExpect(jsonPath("$.total").value(0));
+    // 낡은 요청도 반려해 닫을 수 있다
+    mvc.perform(flows.write("/api/v1/change-requests/" + request + "/reject", "{}", admin))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
+        .andExpect(jsonPath("$.status").value("반려됨"));
   }
 
   @Test

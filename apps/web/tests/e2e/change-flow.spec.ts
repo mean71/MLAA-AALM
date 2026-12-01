@@ -117,9 +117,9 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       expect(data.total).toBe(0);
       expect(data.gaps).toEqual(expect.objectContaining({ '검증 방법 없음': 0 }));
       await expect(writer.getByLabel('검색어')).toBeEnabled();
-      await expect(
-        writer.getByText(/기능 영역으로 거르기는 아직 사용할 수 없습니다/),
-      ).toBeVisible();
+      // 서버가 받지 않는 기능 영역 거르기는 단추도 작업 사정 안내도 없다
+      await expect(writer.getByRole('button', { name: /^그 마디만 보기/ })).toHaveCount(0);
+      await expect(writer.getByText(/준비되지/)).toHaveCount(0);
       const all = writer.waitForResponse((response) => {
         const url = new URL(response.url());
         return (
@@ -179,9 +179,37 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await activateMember(viewer, viewerAccount, { standInForCheck: false });
       await viewer.goto(recordPath);
       await expect(viewer.getByRole('heading', { name: new RegExp(before) })).toBeVisible();
+      // 조회자 — 쓰기 · 승인 · 결재 요청 단추가 없고, 승인 대신 까닭이 보인다
+      await expect(viewer.getByText(/승인 권한이 없습니다/)).toBeVisible();
+      await expect(viewer.getByRole('button', { name: '승인', exact: true })).toHaveCount(0);
+      await expect(viewer.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
+      await expect(viewer.getByRole('button', { name: '결재 요청', exact: true })).toHaveCount(0);
+      await viewer.getByRole('tab', { name: '추적 링크', exact: true }).click();
+      await expect(viewer.getByRole('table', { name: '추적 링크 표' })).toBeVisible();
+      await expect(viewer.getByRole('form', { name: '잇기' })).toHaveCount(0);
+      await expect(viewer.getByRole('button', { name: /^끊기/ })).toHaveCount(0);
+      await viewer.goto('/projects/' + projectId + '/requirements');
+      await expect(viewer.getByRole('table', { name: '요구 표' })).toBeVisible();
+      await expect(
+        viewer.getByRole('button', { name: '요구 만들기', exact: true }),
+      ).toHaveAttribute('aria-disabled', 'true');
+      await expect(viewer.getByRole('button', { name: '기능 영역 추가' })).toHaveCount(0);
+      await expect(viewer.getByRole('button', { name: /^기능 영역 편집/ })).toHaveCount(0);
+      await shot(viewer, '조회자-요구-목록');
       await viewer.goto('/');
       await expect(viewer.getByRole('heading', { name: '프로젝트' })).toBeVisible();
       await expect(viewer.getByRole('button', { name: '프로젝트 만들기' })).toHaveCount(0);
+      // 로그인한 채 활성화 주소를 열면 대시보드로 튕기지 않고 「로그아웃하고 계속」을 안내한다
+      await approver.goto('/activate');
+      await expect(approver.getByRole('heading', { name: '이미 로그인해 있습니다' })).toBeVisible();
+      await expect(approver.getByRole('button', { name: '로그아웃하고 계속' })).toBeVisible();
+      await approver.getByRole('button', { name: '지금 계정으로 대시보드로' }).click();
+      await expect(approver.getByRole('heading', { name: '프로젝트' })).toBeVisible();
+      // 없는 주소는 로그인 중이면 앱 틀(왼쪽 메뉴) 안에 보인다
+      await approver.goto('/no-such-page');
+      await expect(approver.getByRole('heading', { name: '찾는 화면이 없습니다' })).toBeVisible();
+      await expect(approver.getByRole('navigation', { name: '왼쪽 메뉴' })).toBeVisible();
+      await shot(approver, '없는-주소-앱-틀');
       await approver.goto(recordPath);
       await expect(approver.getByRole('heading', { name: new RegExp(before) })).toBeVisible();
     });

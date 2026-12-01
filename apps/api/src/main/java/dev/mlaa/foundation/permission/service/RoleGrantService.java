@@ -206,7 +206,7 @@ public class RoleGrantService {
     return AuditLog.attempt(
         audit,
         current,
-        "P-GRANT",
+        grantAction(current, grantId),
         grantId,
         () -> {
           scope.organization(current.organizationId());
@@ -219,6 +219,13 @@ public class RoleGrantService {
           ledger.complete(current, requestKey, result);
           return result;
         });
+  }
+
+  /** 그 할당을 다루는 행위 — 승인 전용 역할의 할당이면 승인 전용 역할 주기, 그 밖은 권한 주기(실패 감사도 같은 이름으로 남긴다) */
+  private String grantAction(CurrentAccount current, UUID grantId) {
+    scope.organization(current.organizationId());
+    GrantTarget target = mapper.grant(grantId);
+    return target != null && target.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
   }
 
   /** 같은 요청이 다시 왔을 때 — 그 할당을 다루는 권한을 지금 다시 판정한다 */
@@ -276,7 +283,7 @@ public class RoleGrantService {
     return AuditLog.attempt(
         audit,
         current,
-        "P-GRANT",
+        grantAction(current, grantId),
         grantId,
         () -> {
           scope.organization(current.organizationId());

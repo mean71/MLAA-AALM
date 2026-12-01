@@ -75,12 +75,20 @@ export function RequirementFamily({
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-bold text-text-strong">{t('req.family.title')}</h2>
-        {canCreate ? <Button onClick={onNewChild}>{t('req.family.newChild')}</Button> : null}
+        {canCreate ? (
+          <Button data-design-id="PG-REQ-03:b-child" onClick={onNewChild}>
+            {t('req.family.newChild')}
+          </Button>
+        ) : null}
       </div>
       <dl className="mb-3">
         <div className="flex gap-3 py-1 text-lg">
           <dt className="w-24 shrink-0 text-text-muted">{t('req.family.parent')}</dt>
-          <dd className="min-w-0 text-text-default" data-field-id="d-up">
+          <dd
+            className="min-w-0 text-text-default"
+            data-field-id="d-up"
+            data-design-id="PG-REQ-03:d-up"
+          >
             <ParentLine projectId={projectId} recordId={recordId} />
           </dd>
         </div>
@@ -96,49 +104,51 @@ export function RequirementFamily({
           retrying={children.isFetching}
         />
       ) : (
-        <DataTable
-          label={t('req.family.children.table')}
-          columns={[
-            {
-              key: 'no',
-              header: '번호',
-              className: 'whitespace-nowrap',
-              cell: (row) => (
-                <Link
-                  to={requirementPath(projectId, row.id)}
-                  className="rounded-sm font-mono text-text-link underline"
-                >
-                  {row.no}
-                </Link>
-              ),
-            },
-            { key: 'title', header: '이름', cell: (row) => row.title },
-            {
-              key: 'class',
-              header: '분류',
-              cell: (row) => readFieldValues(fieldValuesOf(row))['req.class'] ?? '미정',
-            },
-            { key: 'state', header: '상태', cell: (row) => row.state },
-          ]}
-          rows={children.data?.items}
-          rowKey={(row) => row.id}
-          emptyText={t('req.family.children.empty')}
-          paging={
-            children.data
-              ? {
-                  page,
-                  size,
-                  total: children.data.total,
-                  onPage: setPage,
-                  sizes: SIZES,
-                  onSize: (next) => {
-                    setSize(next as (typeof SIZES)[number]);
-                    setPage(1);
-                  },
-                }
-              : undefined
-          }
-        />
+        <div data-design-id="PG-REQ-03:t-down">
+          <DataTable
+            label={t('req.family.children.table')}
+            columns={[
+              {
+                key: 'no',
+                header: '번호',
+                className: 'whitespace-nowrap',
+                cell: (row) => (
+                  <Link
+                    to={requirementPath(projectId, row.id)}
+                    className="rounded-sm font-mono text-text-link underline"
+                  >
+                    {row.no}
+                  </Link>
+                ),
+              },
+              { key: 'title', header: '이름', cell: (row) => row.title },
+              {
+                key: 'class',
+                header: '분류',
+                cell: (row) => readFieldValues(fieldValuesOf(row))['req.class'] ?? '미정',
+              },
+              { key: 'state', header: '상태', cell: (row) => row.state },
+            ]}
+            rows={children.data?.items}
+            rowKey={(row) => row.id}
+            emptyText={t('req.family.children.empty')}
+            paging={
+              children.data
+                ? {
+                    page,
+                    size,
+                    total: children.data.total,
+                    onPage: setPage,
+                    sizes: SIZES,
+                    onSize: (next) => {
+                      setSize(next as (typeof SIZES)[number]);
+                      setPage(1);
+                    },
+                  }
+                : undefined
+            }
+          />
+        </div>
       )}
     </section>
   );

@@ -216,7 +216,9 @@ export function ImpactPreviewPanel({
       <div className="flex flex-wrap items-center gap-2">
         {head}
         <span className="ml-auto flex items-center gap-2 text-md text-text-muted">
-          <span aria-live="polite">{t('imp.asof', { time: computedTime(preview) })}</span>
+          <span aria-live="polite" data-design-id="PG-CHG-02:d-asof">
+            {t('imp.asof', { time: computedTime(preview) })}
+          </span>
           <Button busy={fetching} busyLabel={t('common.loading')} onClick={onRecalc}>
             {t('imp.recalc')}
           </Button>
@@ -224,11 +226,13 @@ export function ImpactPreviewPanel({
       </div>
       {band}
       <div className="grid gap-3 tablet:grid-cols-3">
-        <Stat
-          label={t('imp.new')}
-          value={preview.first.records}
-          note={t('imp.new.rows', { n: preview.first.rows })}
-        />
+        <div className="contents" data-design-id="PG-CHG-02:n-stale">
+          <Stat
+            label={t('imp.new')}
+            value={preview.first.records}
+            note={t('imp.new.rows', { n: preview.first.rows })}
+          />
+        </div>
         <Stat label={t('imp.open')} value={preview.first.already_open} note={t('imp.open.note')} />
         <Stat label={t('imp.same')} value={preview.first.same_request} note={t('imp.same.note')} />
       </div>

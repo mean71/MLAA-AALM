@@ -76,7 +76,11 @@ export function SideMenu({
     >
       <MenuLink item={tree.top} rail={rail} onNavigate={onNavigate} />
       {tree.groups.map((group) => (
-        <section key={group.label} className="mt-3 flex flex-col gap-1">
+        <section
+          key={group.label}
+          data-design-id="PG-COM-10:tr-menu"
+          className="mt-3 flex flex-col gap-1"
+        >
           {rail ? null : (
             <h2 className="px-2 text-xs font-bold text-text-subtle">{t(group.label)}</h2>
           )}

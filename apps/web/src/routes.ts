@@ -31,7 +31,9 @@ export default [
       }),
     ]),
   ]),
-  route('*', 'pages/shared/pg-com-20.route.tsx', { id: 'PG-COM-20' }),
+  layout('app/layouts/lost-layout.tsx', [
+    route('*', 'pages/shared/pg-com-20.route.tsx', { id: 'PG-COM-20' }),
+  ]),
   ...(process.env.MLAA_DEV_TOOLS === '1'
     ? [route('dev/mail', 'app/dev-tools/sent-mail.route.tsx', { id: 'DEV-MAIL' })]
     : []),

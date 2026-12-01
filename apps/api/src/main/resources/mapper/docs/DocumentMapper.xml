@@ -7,6 +7,8 @@
       <arg column="id" javaType="java.util.UUID"/>
       <arg column="no" javaType="string"/>
       <arg column="title" javaType="string"/>
+      <arg column="status" javaType="string"/>
+      <arg column="approved" javaType="_boolean"/>
     </constructor>
   </resultMap>
 
@@ -33,10 +35,14 @@
     select name from mlaa.project where id = #{projectId}
   </select>
 
+  <!-- 지금 판의 저장 상태와 승인 사실 — 보이는 상태는 기능 영역 목록과 같은 식으로 계산한다 -->
   <select id="areas" resultMap="area">
-    select r.id, r.no,
-           (select v.title from mlaa.record_version v where v.rec_id = r.id order by v.ver desc limit 1) as title
+    select r.id, r.no, v.title, v.field_values ->> 'rg.status' as status,
+           coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) = v.ver, false)
+             as approved
     from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
     where r.project_id = #{projectId} and r.kind = '요구사항 문서'
       and r.trashed_at is null and r.purged_at is null
     order by r.no

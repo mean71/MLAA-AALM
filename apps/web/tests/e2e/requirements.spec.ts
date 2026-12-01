@@ -242,7 +242,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(childRow).toBeVisible();
   await shot(member, '진짜-25-요구-목록');
   await expect(member.getByLabel('검색어', { exact: true })).toBeEnabled();
-  await expect(member.getByText(/기능 영역으로 거르기는 아직 사용할 수 없습니다/)).toBeVisible();
+  await expect(member.getByText(/준비되지/)).toHaveCount(0);
   await row.getByRole('button', { name: '초대받은 사람만 가입한다', exact: true }).click();
   const peek = member.getByRole('complementary', { name: '고른 요구' });
   await expect(peek.getByRole('button', { name: '자세히' })).toBeVisible();

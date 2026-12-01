@@ -41,7 +41,10 @@ export function AccountMenu({ me }: { me: Me | null }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { logout, busy, failed } = useLogout();
-  const permissions = useOrgPermissions();
+  // 로그아웃을 시작하면 권한을 다시 묻지 않는다 — 세션이 끝난 뒤의 조회는 401이 된다
+  const [leaving, setLeaving] = useState(false);
+  // 메뉴를 펼쳤고 내 계정을 읽었을 때만 묻는다 — 세션을 확인하는 동안(로그인 전일 수 있음) 보내지 않는다
+  const permissions = useOrgPermissions(open && me !== null && !leaving);
   const [switchOpen, setSwitchOpen] = useState(false);
   const toOrg = orgEntry(me?.kind, permissions.data?.actions);
   const name = me?.member_name ?? null;
@@ -65,10 +68,13 @@ export function AccountMenu({ me }: { me: Me | null }) {
   }, [open]);
 
   const onLogout = async () => {
-    if (await logout()) {
-      setOpen(false);
-      navigate('/login', { replace: true });
+    setLeaving(true);
+    if (!(await logout())) {
+      setLeaving(false);
+      return;
     }
+    setOpen(false);
+    navigate('/login', { replace: true });
   };
 
   return (

@@ -24,19 +24,42 @@ function failureText(error: unknown, fallback: string): string {
   return fallback;
 }
 
-function Alert({ children }: { children: string }) {
+function Alert({ children, designId }: { children: string; designId?: string }) {
   return (
-    <p role="alert" className="flex items-center gap-2 text-lg text-tone-danger-fg">
+    <p
+      data-design-id={designId}
+      role="alert"
+      className="flex items-center gap-2 text-lg text-tone-danger-fg"
+    >
       <Icon name="alert" size="sm" />
       {children}
     </p>
   );
 }
 
+/** 단계마다 화면 설계의 화면 — ① PG-AUTH-03 · ② PG-AUTH-04 · ③ PG-AUTH-03-D1 */
+const STAGES = {
+  1: { title: 'page.activate.title', titleId: 'PG-AUTH-03:title', stepsId: 'PG-AUTH-03:d-steps' },
+  2: {
+    title: 'activate.email.title',
+    titleId: 'PG-AUTH-04:title',
+    stepsId: 'PG-AUTH-04:d-steps',
+  },
+  3: {
+    title: 'activate.passkey.title',
+    titleId: 'PG-AUTH-03-D1:title',
+    stepsId: 'PG-AUTH-03-D1:d-steps',
+  },
+} as const;
+
 function Steps({ current }: { current: 1 | 2 | 3 }) {
   const steps = [t('activate.steps.1'), t('activate.steps.2'), t('activate.steps.3')];
   return (
-    <ol aria-label={t('activate.steps.label')} className="flex flex-wrap gap-x-4 gap-y-1 text-md">
+    <ol
+      data-design-id={STAGES[current].stepsId}
+      aria-label={t('activate.steps.label')}
+      className="flex flex-wrap gap-x-4 gap-y-1 text-md"
+    >
       {steps.map((label, index) => (
         <li
           key={label}
@@ -51,7 +74,7 @@ function Steps({ current }: { current: 1 | 2 | 3 }) {
 }
 
 /** ① 활성화할 계정 확인 — 여는 것만으로는 코드가 쓰이지 않고 인증번호도 보내지 않는다 */
-function CheckStep({ code, onNext }: { code: string; onNext: () => void }) {
+function CheckStep({ code, onNext }: { code: string; onNext: (account: string) => void }) {
   const check = useActivationCheck(code);
 
   if (check.isPending) {
@@ -62,15 +85,25 @@ function CheckStep({ code, onNext }: { code: string; onNext: () => void }) {
     );
   }
   if (check.isError || !check.data.valid) {
-    return <Alert>{failureText(check.error, t('activate.unusable'))}</Alert>;
+    return (
+      <Alert designId="PG-AUTH-03:e-code">{failureText(check.error, t('activate.unusable'))}</Alert>
+    );
   }
+  const account = check.data.account_display ?? t('activate.account.unknown');
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-lg font-semibold text-text-strong">
-        {check.data.account_display ?? t('activate.account.unknown')}
+      <p data-design-id="PG-AUTH-03:d-acct" className="text-lg font-semibold text-text-strong">
+        {account}
       </p>
-      <p className="text-md leading-body text-text-muted">{t('activate.notice')}</p>
-      <Button variant="primary" block onClick={onNext}>
+      <p data-design-id="PG-AUTH-03:d-notice" className="text-md leading-body text-text-muted">
+        {t('activate.notice')}
+      </p>
+      <Button
+        data-design-id="PG-AUTH-03:b-next"
+        variant="primary"
+        block
+        onClick={() => onNext(account)}
+      >
         {t('activate.next')}
       </Button>
     </div>
@@ -119,11 +152,16 @@ function EmailStep({ code, onNext }: { code: string; onNext: () => void }) {
 
   return (
     <form noValidate onSubmit={(event) => void onVerify(event)} className="flex flex-col gap-4">
-      <p className="text-md leading-body text-text-muted">{t('activate.email.to')}</p>
-      <p className="text-md leading-body text-text-muted">{t('activate.email.what')}</p>
+      <p data-design-id="PG-AUTH-04:d-to" className="text-md leading-body text-text-muted">
+        {t('activate.email.to')}
+      </p>
+      <p data-design-id="PG-AUTH-04:d-what" className="text-md leading-body text-text-muted">
+        {t('activate.email.what')}
+      </p>
       {failure ? <Alert>{failure}</Alert> : null}
       <div>
         <Button
+          data-design-id="PG-AUTH-04:b-send"
           busy={busy === 'send'}
           busyLabel={t('signup.send.busy')}
           onClick={() => void onSend()}
@@ -133,10 +171,11 @@ function EmailStep({ code, onNext }: { code: string; onNext: () => void }) {
       </div>
       {flowToken ? (
         <>
-          <p role="status" className="text-md text-text-muted">
+          <p data-design-id="PG-AUTH-04:d-sent" role="status" className="text-md text-text-muted">
             {t('signup.sent')}
           </p>
           <TextField
+            data-design-id="PG-AUTH-04:f-num"
             label={t('signup.code')}
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -146,6 +185,7 @@ function EmailStep({ code, onNext }: { code: string; onNext: () => void }) {
             })}
           />
           <Button
+            data-design-id="PG-AUTH-04:b-verify"
             type="submit"
             variant="primary"
             block
@@ -161,7 +201,15 @@ function EmailStep({ code, onNext }: { code: string; onNext: () => void }) {
 }
 
 /** ③ 패스키 등록 — 활성화 코드는 등록을 끝내는 요청에서만 쓰인다 */
-function PasskeyStep({ code, onDone }: { code: string; onDone: () => void }) {
+function PasskeyStep({
+  code,
+  account,
+  onDone,
+}: {
+  code: string;
+  account: string;
+  onDone: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const onRegister = async () => {
@@ -178,9 +226,15 @@ function PasskeyStep({ code, onDone }: { code: string; onDone: () => void }) {
   };
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-md leading-body text-text-muted">{t('signup.passkey.info')}</p>
-      {failure ? <Alert>{failure}</Alert> : null}
+      <p data-design-id="PG-AUTH-03-D1:d-acct" className="text-lg font-semibold text-text-strong">
+        {account}
+      </p>
+      <p data-design-id="PG-AUTH-03-D1:d-pk-info" className="text-md leading-body text-text-muted">
+        {t('signup.passkey.info')}
+      </p>
+      {failure ? <Alert designId="PG-AUTH-03-D1:e-pk">{failure}</Alert> : null}
       <Button
+        data-design-id="PG-AUTH-03-D1:b-pk"
         variant="primary"
         block
         busy={busy}
@@ -193,12 +247,6 @@ function PasskeyStep({ code, onDone }: { code: string; onDone: () => void }) {
   );
 }
 
-const TITLES = {
-  1: 'page.activate.title',
-  2: 'activate.email.title',
-  3: 'activate.passkey.title',
-} as const;
-
 /**
  * 첫 접속(활성화) — ① 계정 확인 → ② 이메일 인증번호 → ③ 패스키 등록 → 로그인.
  * 활성화 코드는 메일 링크의 # 조각에서 읽어 메모리에만 두고 주소에서 지운다. 링크 없이 열었으면 손으로 넣는다.
@@ -207,6 +255,8 @@ export function ActivationPage() {
   const navigate = useNavigate();
   const [code, setCode] = useState(() => readFragmentCode(window.location.hash));
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  // ① 단계에서 확인한 계정 표시 — ③ 패스키 등록에서 다시 보인다(다시 조회하지 않는다)
+  const [account, setAccount] = useState<string | null>(null);
   const manual = useForm<{ code: string }>({ defaultValues: { code: '' } });
   useEffect(() => {
     if (window.location.hash) {
@@ -229,6 +279,7 @@ export function ActivationPage() {
         }
       >
         <TextField
+          data-design-id="PG-AUTH-03:f-code"
           label={t('activate.code')}
           autoComplete="off"
           error={manual.formState.errors.code?.message}
@@ -236,22 +287,38 @@ export function ActivationPage() {
             validate: (value) => value.trim().length > 0 || t('activate.code.required'),
           })}
         />
-        <Button type="submit" variant="primary" block>
+        <Button data-design-id="PG-AUTH-03:b-next" type="submit" variant="primary" block>
           {t('activate.next')}
         </Button>
       </form>
     );
   } else if (step === 1) {
-    body = <CheckStep code={code} onNext={() => setStep(2)} />;
+    body = (
+      <CheckStep
+        code={code}
+        onNext={(shown) => {
+          setAccount(shown);
+          setStep(2);
+        }}
+      />
+    );
   } else if (step === 2) {
     body = <EmailStep code={code} onNext={() => setStep(3)} />;
   } else {
-    body = <PasskeyStep code={code} onDone={() => navigate('/login', { replace: true })} />;
+    body = (
+      <PasskeyStep
+        code={code}
+        account={account ?? t('activate.account.unknown')}
+        onDone={() => navigate('/login', { replace: true })}
+      />
+    );
   }
 
   return (
     <section className="flex w-full max-w-(--mlaa-size-auth-form-wide) flex-col gap-4">
-      <h1 className="text-2xl font-bold text-text-strong">{t(TITLES[step])}</h1>
+      <h1 data-design-id={STAGES[step].titleId} className="text-2xl font-bold text-text-strong">
+        {t(STAGES[step].title)}
+      </h1>
       <Steps current={step} />
       {body}
     </section>

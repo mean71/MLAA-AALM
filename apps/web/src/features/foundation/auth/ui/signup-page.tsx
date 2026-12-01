@@ -2,7 +2,7 @@ import { useQ } from '../../../../shared/api/queries.generated';
 
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import type { PostAuthSignupResponse } from '../../../../shared/api/generated/types.gen';
 import { applyFormErrors } from '../../../../shared/api/form-errors';
@@ -40,12 +40,48 @@ function failureText(error: unknown, fallback: string): string {
   return fallback;
 }
 
-function Alert({ children }: { children: string }) {
+function Alert({ children, designId }: { children: string; designId?: string }) {
   return (
-    <p role="alert" className="flex items-center gap-2 text-lg text-tone-danger-fg">
+    <p
+      data-design-id={designId}
+      role="alert"
+      className="flex items-center gap-2 text-lg text-tone-danger-fg"
+    >
       <Icon name="alert" size="sm" />
       {children}
     </p>
+  );
+}
+
+/** 단계마다 화면 설계의 화면 — 제목 글과 항목 ID */
+const STAGES = {
+  1: { title: 'page.signup.title', titleId: 'PG-AUTH-02:title', stepsId: 'PG-AUTH-02:d-steps' },
+  2: {
+    title: 'signup.passkey.title',
+    titleId: 'PG-AUTH-02-D1:title',
+    stepsId: 'PG-AUTH-02-D1:d-steps',
+  },
+  3: {
+    title: 'signup.recovery.title',
+    titleId: 'PG-AUTH-02-D2:title',
+    stepsId: 'PG-AUTH-02-D2:d-steps',
+  },
+} as const;
+
+/** 고지 문서 보기 — 새 창으로 연다(가입 양식에 넣던 값을 잃지 않게) */
+function LegalLink({ designId, to, children }: { designId: string; to: string; children: string }) {
+  return (
+    <Link
+      data-design-id={designId}
+      to={to}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1 rounded-sm text-text-link underline"
+    >
+      {children}
+      <Icon name="external" size="sm" />
+      <span className="sr-only">{t('common.newWindow')}</span>
+    </Link>
   );
 }
 
@@ -53,7 +89,11 @@ function Alert({ children }: { children: string }) {
 function Steps({ current }: { current: 1 | 2 | 3 }) {
   const steps = [t('signup.steps.1'), t('signup.steps.2'), t('signup.steps.3')];
   return (
-    <ol aria-label={t('signup.steps.label')} className="flex flex-wrap gap-x-4 gap-y-1 text-md">
+    <ol
+      data-design-id={STAGES[current].stepsId}
+      aria-label={t('signup.steps.label')}
+      className="flex flex-wrap gap-x-4 gap-y-1 text-md"
+    >
       {steps.map((label, index) => {
         const now = index + 1 === current;
         return (
@@ -215,10 +255,13 @@ function SignupForm({
   const verified = emailCodeId !== null;
   return (
     <form noValidate onSubmit={(event) => void onJoin(event)} className="flex flex-col gap-4">
-      <p className="text-md leading-body text-text-muted">{t('signup.two')}</p>
+      <p data-design-id="PG-AUTH-02:d-two" className="text-md leading-body text-text-muted">
+        {t('signup.two')}
+      </p>
       {failure ? <Alert>{failure}</Alert> : null}
       {inviteOnly ? (
         <TextField
+          data-design-id="PG-AUTH-02:f-invite"
           label={t('signup.invite')}
           hint={t('signup.invite.hint')}
           autoComplete="off"
@@ -229,6 +272,7 @@ function SignupForm({
         />
       ) : null}
       <TextField
+        data-design-id="PG-AUTH-02:f-email"
         label={t('signup.email')}
         type="email"
         inputMode="email"
@@ -239,6 +283,7 @@ function SignupForm({
         action={
           verified ? undefined : (
             <Button
+              data-design-id="PG-AUTH-02:b-send"
               className="h-10"
               busy={busy === 'send'}
               busyLabel={t('signup.send.busy')}
@@ -254,16 +299,18 @@ function SignupForm({
       />
       {sent && !verified ? (
         <>
-          <p role="status" className="text-md text-text-muted">
+          <p data-design-id="PG-AUTH-02:d-sent" role="status" className="text-md text-text-muted">
             {t('signup.sent')} {t('signup.sent.resendAt', { time: clock(sent.resendAfter) })}
           </p>
           <TextField
+            data-design-id="PG-AUTH-02:f-num"
             label={t('signup.code')}
             inputMode="numeric"
             autoComplete="one-time-code"
             error={errors.code?.message}
             action={
               <Button
+                data-design-id="PG-AUTH-02:b-verify"
                 className="h-10"
                 busy={busy === 'verify'}
                 busyLabel={t('signup.verify.busy')}
@@ -279,6 +326,7 @@ function SignupForm({
         </>
       ) : null}
       <TextField
+        data-design-id="PG-AUTH-02:f-org"
         label={t('signup.org')}
         autoComplete="organization"
         error={errors.org?.message}
@@ -287,6 +335,7 @@ function SignupForm({
         })}
       />
       <TextField
+        data-design-id="PG-AUTH-02:f-name"
         label={t('signup.name')}
         autoComplete="name"
         error={errors.name?.message}
@@ -295,20 +344,36 @@ function SignupForm({
         })}
       />
       <Checkbox
+        data-design-id="PG-AUTH-02:c-terms"
         label={t('signup.terms')}
         error={errors.terms?.message}
         {...register('terms', { validate: (value) => value || t('signup.terms.required') })}
       />
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-md">
+        <LegalLink designId="PG-AUTH-02:l-terms" to="/terms">
+          {t('signup.terms.view')}
+        </LegalLink>
+        <LegalLink designId="PG-AUTH-02:l-privacy" to="/privacy">
+          {t('signup.privacy.view')}
+        </LegalLink>
+      </p>
       <Checkbox
+        data-design-id="PG-AUTH-02:c-age"
         label={t('signup.age')}
         error={errors.age?.message}
         {...register('age', { validate: (value) => value || t('signup.age.required') })}
       />
-      <Checkbox label={t('signup.opt.news')} hint={t('signup.opt.hint')} {...register('news')} />
-      <p className="text-md text-text-muted">
+      <Checkbox
+        data-design-id="PG-AUTH-02:c-opt"
+        label={t('signup.opt.news')}
+        hint={t('signup.opt.hint')}
+        {...register('news')}
+      />
+      <p data-design-id="PG-AUTH-02:d-ver" className="text-md text-text-muted">
         {t('signup.versions', { terms: versions.terms, privacy: versions.privacy })}
       </p>
       <Button
+        data-design-id="PG-AUTH-02:b-join"
         type="submit"
         variant="primary"
         block
@@ -318,7 +383,9 @@ function SignupForm({
       >
         {t('signup.submit')}
       </Button>
-      <p className="text-md text-text-muted">{t('signup.made')}</p>
+      <p data-design-id="PG-AUTH-02:d-made" className="text-md text-text-muted">
+        {t('signup.made')}
+      </p>
     </form>
   );
 }
@@ -353,12 +420,15 @@ function PasskeyStep({
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-lg font-semibold text-text-strong">
+      <p data-design-id="PG-AUTH-02-D1:d-acct" className="text-lg font-semibold text-text-strong">
         {t('signup.passkey.account', { org: organizationName })}
       </p>
-      <p className="text-md leading-body text-text-muted">{t('signup.passkey.info')}</p>
-      {failure ? <Alert>{failure}</Alert> : null}
+      <p data-design-id="PG-AUTH-02-D1:d-pk-info" className="text-md leading-body text-text-muted">
+        {t('signup.passkey.info')}
+      </p>
+      {failure ? <Alert designId="PG-AUTH-02-D1:e-code">{failure}</Alert> : null}
       <Button
+        data-design-id="PG-AUTH-02-D1:b-pk"
         variant="primary"
         block
         busy={busy}
@@ -368,7 +438,7 @@ function PasskeyStep({
         {t('signup.passkey.submit')}
       </Button>
       {failure ? (
-        <Button variant="text" onClick={onRestart}>
+        <Button data-design-id="PG-AUTH-02-D1:b-restart" variant="text" onClick={onRestart}>
           {t('signup.restart')}
         </Button>
       ) : null}
@@ -385,24 +455,29 @@ function RecoveryStep({ recoveryCode, onNext }: { recoveryCode: string; onNext: 
       onSubmit={(event) => void form.handleSubmit(onNext)(event)}
       className="flex flex-col gap-4"
     >
-      <div>
+      <div data-design-id="PG-AUTH-02-D2:d-code">
         <h2 className="text-md font-semibold text-text-strong">{t('signup.recovery.code')}</h2>
         <p className="mt-1 rounded-md border border-surface-border bg-surface-sunken p-3 font-mono text-xl break-all text-text-strong">
           {recoveryCode}
         </p>
       </div>
-      <p className="text-md leading-body text-text-muted">{t('signup.recovery.how')}</p>
+      <p data-design-id="PG-AUTH-02-D2:d-how" className="text-md leading-body text-text-muted">
+        {t('signup.recovery.how')}
+      </p>
       <div>
-        <Button onClick={() => window.print()}>{t('signup.recovery.print')}</Button>
+        <Button data-design-id="PG-AUTH-02-D2:b-print" onClick={() => window.print()}>
+          {t('signup.recovery.print')}
+        </Button>
       </div>
       <Checkbox
+        data-design-id="PG-AUTH-02-D2:c-kept"
         label={t('signup.recovery.kept')}
         error={form.formState.errors.kept?.message}
         {...form.register('kept', {
           validate: (value) => value || t('signup.recovery.kept.required'),
         })}
       />
-      <Button type="submit" variant="primary" block>
+      <Button data-design-id="PG-AUTH-02-D2:b-next" type="submit" variant="primary" block>
         {t('signup.recovery.next')}
       </Button>
     </form>
@@ -413,12 +488,6 @@ type Stage =
   | { step: 1 }
   | { step: 2; response: PostAuthSignupResponse; organizationName: string }
   | { step: 3; recoveryCode: string };
-
-const TITLES = {
-  1: 'page.signup.title',
-  2: 'signup.passkey.title',
-  3: 'signup.recovery.title',
-} as const;
 
 /**
  * 가입 — ① 이메일 확인 · 조직과 이름 · 동의 → ② 소유자 계정 패스키 → ③ 복구 코드 보관.
@@ -478,7 +547,11 @@ export function SignupPage() {
       </div>
     );
   } else if (gate.data.gate === '닫힘') {
-    body = <p className="text-lg text-text-default">{gate.data.notice ?? t('signup.closed')}</p>;
+    body = (
+      <p data-design-id="PG-AUTH-02:d-closed" className="text-lg text-text-default">
+        {gate.data.notice ?? t('signup.closed')}
+      </p>
+    );
   } else {
     body = (
       <SignupForm
@@ -492,7 +565,12 @@ export function SignupPage() {
 
   return (
     <section className="flex w-full max-w-(--mlaa-size-auth-form-wide) flex-col gap-4">
-      <h1 className="text-2xl font-bold text-text-strong">{t(TITLES[stage.step])}</h1>
+      <h1
+        data-design-id={STAGES[stage.step].titleId}
+        className="text-2xl font-bold text-text-strong"
+      >
+        {t(STAGES[stage.step].title)}
+      </h1>
       <Steps current={stage.step} />
       {body}
     </section>

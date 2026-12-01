@@ -6,6 +6,7 @@ export const messages = {
   'common.retry': '다시 시도',
   'common.toDashboard': '대시보드로',
   'common.requestId': '요청 번호 {id}',
+  'common.newWindow': '(새 창)',
 
   'shell.skip': '본문으로 건너뛰기',
   'shell.nav.label': '왼쪽 메뉴',
@@ -176,6 +177,8 @@ export const messages = {
   'signup.name.required': '내 표시 이름을 적어 주세요',
   'signup.terms': '이용약관에 동의합니다',
   'signup.terms.required': '이용약관에 동의해야 가입할 수 있습니다',
+  'signup.terms.view': '이용약관 보기',
+  'signup.privacy.view': '개인정보 처리방침 보기',
   'signup.age': '만 14세 이상입니다',
   'signup.age.required': '만 14세 이상만 가입할 수 있습니다',
   'signup.opt.news': '제품 소식 메일을 받습니다',

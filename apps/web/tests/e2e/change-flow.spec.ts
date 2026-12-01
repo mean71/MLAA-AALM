@@ -4,6 +4,7 @@ import {
   activateMember,
   addVirtualAuthenticator,
   issueMember,
+  orgMenuLink,
   shot,
   signupOwnerAndLogin,
 } from './helpers';
@@ -458,7 +459,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
         const url = new URL(result.url());
         return url.pathname.endsWith('/audit-logs') && !url.searchParams.has('target_id');
       });
-      await owner.getByRole('link', { name: '감사 로그', exact: true }).click();
+      await orgMenuLink(owner, '감사 로그').click();
       const organizationResponse = await orgAudit;
       expect(organizationResponse.status()).toBe(200);
       const organization = await organizationResponse.json();

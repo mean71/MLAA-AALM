@@ -215,6 +215,8 @@ export function IssueDialog({
               data-design-id="PG-ORG-03:b-issue"
               type="submit"
               variant="primary"
+              // 역할 목록을 읽기 전에는 붙일 역할을 알 수 없어 발급하지 않는다
+              disabled={!roles.data}
               busy={busy}
               busyLabel={t('org.issue.busy')}
             >

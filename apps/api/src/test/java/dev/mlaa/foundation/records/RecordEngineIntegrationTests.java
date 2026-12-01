@@ -275,9 +275,10 @@ class RecordEngineIntegrationTests {
     mvc.perform(get(url).cookie(admin).param("only", "검증 방법 없음"))
         .andExpect(jsonPath("$.total").value(1))
         .andExpect(jsonPath("$.items[0].id").value(two));
+    // 기능 영역 조건은 지금 버전이 그 영역에 든 요구만 남긴다(둘 다 같은 영역)
     mvc.perform(get(url).cookie(admin).param("area_id", area))
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"));
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.total").value(2));
   }
 
   @Test

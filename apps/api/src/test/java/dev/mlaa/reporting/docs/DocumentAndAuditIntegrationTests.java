@@ -329,8 +329,8 @@ class DocumentAndAuditIntegrationTests {
 
   @Test
   void 프로젝트_범위로만_감사_보기를_받은_사람은_자기_프로젝트_감사만_보고_조직_전체와_남의_프로젝트는_못_본다() throws Exception {
-    // 프로젝트 등록 권한을 켠 업무 계정이 만들면 그 계정은 그 프로젝트의 프로젝트 관리자(프로젝트 범위)가 된다
-    Cookie pm = flows.workSession(owner, "pm@example.test", Seeds.PROJECT_REGISTRAR_ROLE);
+    // 프로젝트 만들기가 든 역할의 업무 계정이 만들면 그 계정은 그 프로젝트의 프로젝트 관리자(프로젝트 범위)가 된다
+    Cookie pm = flows.workSession(owner, "pm@example.test", Seeds.projectMakerRole(postgres));
     String own =
         flows
             .body(

@@ -69,7 +69,21 @@ class RecordApprovalRequestIntegrationTests {
     Cookie owner = flows.ownerSession("owner@example.test", "시연 조직");
     admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
     adminDevice = flows.lastDevice();
-    admin2 = flows.workSession(owner, "admin2@example.test", APPROVER_ROLE);
+    // 승인 전용 역할은 발급에 붙이지 않는다(패스키 다시 확인이 필요한 할당) — 시험은 할당 줄을 바로 넣는다
+    admin2 = flows.workSession(owner, "admin2@example.test", Seeds.MEMBER_ROLE);
+    String admin2Id =
+        flows.body(mvc.perform(get("/api/v1/me").cookie(admin2))).path("id").asString();
+    Seeds.run(
+        postgres,
+        """
+        insert into mlaa.role_grant (id, subject_id, role_id, role_ver, scope_kind, scope_prj_id, org_id,
+          basis_kind, at, same_person, role_class, subject_kind)
+        select gen_random_uuid(), a.id, '%1$s', 1, '조직', null, a.org_id,
+          '명시 할당', now(), false, '승인 전용', '작업' from mlaa.account a where a.id = '%2$s';
+        update mlaa.organization set auth_ver = auth_ver + 1
+        where id = (select org_id from mlaa.account where id = '%2$s');
+        """
+            .formatted(APPROVER_ROLE, admin2Id));
     writer = flows.workSession(owner, "writer@example.test", WRITER_ROLE);
     project =
         flows

@@ -192,7 +192,14 @@ public class OrgAccountService {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "줄 수 없는 역할입니다");
     }
     RoleScope.require(role.scope(), grant.scopeKind(), scopeField);
-    String action = role.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
+    // 승인 전용 역할은 같은 패스키를 다시 확인하는 역할 주기로만 준다 — 발급에 붙이면 그 확인 없이 붙는다
+    if (role.roleClass().equals("승인 전용")) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED,
+          scopeField.replace("/scope_kind", "/role_id"),
+          "승인 전용 역할은 발급 뒤 역할 주기에서 패스키로 확인하고 줍니다");
+    }
+    String action = "P-GRANT";
     permissions.require(current, action, projectId);
     AuthorizationPort.GrantBasis basis =
         permissions.delegationBasis(current, role.id(), grant.scopeKind(), projectId);

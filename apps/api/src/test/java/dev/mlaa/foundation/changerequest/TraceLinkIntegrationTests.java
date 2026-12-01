@@ -281,7 +281,6 @@ class TraceLinkIntegrationTests {
     end(member, id).andExpect(status().isNotFound());
     mvc.perform(get("/api/v1/records/" + first + "/trace-links").cookie(member))
         .andExpect(status().isNotFound());
-    link(owner, first, second, "관련").andExpect(status().isForbidden());
 
     // 자기 자신 · 없는 기록 · 아직 받지 않는 종류
     link(admin, first, first, "관련").andExpect(status().isUnprocessableContent());

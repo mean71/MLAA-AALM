@@ -458,8 +458,8 @@ class OrgAccountManagementIntegrationTests {
   @Test
   void 계정_목록은_찾기와_정렬을_서버에서_처리하고_상세는_팀_소속과_유효_권한을_채운다() throws Exception {
     Cookie owner = flows.ownerSession("owner5@example.test", "목록 조직");
-    // 조직 구성원 바탕에는 허용 행위가 없어 유효 권한을 보려고 프로젝트 등록 권한을 켜 발급한다
-    Worker kim = worker(owner, "김가람", "kim@example.test", Seeds.PROJECT_REGISTRAR_ROLE, false);
+    // 조직 구성원에는 허용 행위가 없어 유효 권한을 보려고 행위 하나짜리 조직 역할로 발급한다
+    Worker kim = worker(owner, "김가람", "kim@example.test", Seeds.projectMakerRole(postgres), false);
     worker(owner, "이나래", "lee@example.test", Seeds.ORG_ADMIN_ROLE, false);
     issue(owner, Seeds.MEMBER_ROLE);
 

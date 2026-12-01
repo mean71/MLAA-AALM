@@ -114,7 +114,7 @@ class ReferenceDataDbTests {
   @Test
   void 변경_파일만으로_기준_자료가_들어간다() throws SQLException {
     assertThat(one("select count(*) from mlaa.action")).isEqualTo(60);
-    assertThat(one("select count(*) from mlaa.access_role where org_id is null")).isEqualTo(9);
+    assertThat(one("select count(*) from mlaa.access_role where org_id is null")).isEqualTo(8);
     assertThat(
             asAdmin(
                 "select v.name || '|' || r.class from mlaa.access_role r"
@@ -128,17 +128,13 @@ class ReferenceDataDbTests {
             "편집자|일반",
             "조회자|일반",
             "승인자|승인 전용",
-            "서비스 관리자|서비스",
-            "프로젝트 등록|일반");
-    // 조직 구성원 바탕에는 허용 행위가 없고, 조직 범위의 프로젝트 만들기는 소유자 · 조직 관리자와 따로 켜는 프로젝트 등록에만
+            "서비스 관리자|서비스");
+    // 조직 구성원에는 허용 행위가 없고, 조직 범위의 프로젝트 만들기는 소유자 · 조직 관리자에만
     assertThat(
             asAdmin(
                 "select role_id::text from mlaa.role_allowed_action where action_id = 'P-PROJECT'"
                     + " and scope = '조직' and org_id is null order by role_id"))
-        .containsExactly(
-            Seeds.OWNER_ROLE.toString(),
-            Seeds.ORG_ADMIN_ROLE.toString(),
-            Seeds.PROJECT_REGISTRAR_ROLE.toString());
+        .containsExactly(Seeds.OWNER_ROLE.toString(), Seeds.ORG_ADMIN_ROLE.toString());
     assertThat(
             one(
                 "select count(*) from mlaa.role_allowed_action where role_id = '"
@@ -181,7 +177,7 @@ class ReferenceDataDbTests {
   @Test
   void 앱_계정은_조직_맥락_없이도_제품_기본_역할과_행위를_읽는다() throws SQLException {
     try (Connection app = DbAccounts.connect(postgres, DbAccounts.APP)) {
-      assertThat(lines(app, "select count(*)::text from mlaa.access_role")).containsExactly("9");
+      assertThat(lines(app, "select count(*)::text from mlaa.access_role")).containsExactly("8");
       assertThat(lines(app, "select count(*)::text from mlaa.role_allowed_action"))
           .containsExactly(String.valueOf(one("select count(*) from mlaa.role_allowed_action")));
       assertThat(lines(app, "select count(*)::text from mlaa.action")).containsExactly("60");

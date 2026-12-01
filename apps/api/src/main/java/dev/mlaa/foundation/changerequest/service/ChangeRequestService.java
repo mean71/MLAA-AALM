@@ -117,7 +117,6 @@ public class ChangeRequestService {
     if (!permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
-    workAccount(current);
     permissions.require(current, PROPOSE, projectId);
     if (earlier != null) {
       return earlier;
@@ -174,7 +173,6 @@ public class ChangeRequestService {
     scope.organization(current.organizationId());
     Changed earlier = ledger.begin(current, requestKey, Changed.class);
     ChangeRequestRow row = visible(current, mapper.forUpdate(id));
-    workAccount(current);
     permissions.require(current, APPLY, row.projectId());
     if (earlier != null) {
       return earlier;
@@ -277,7 +275,6 @@ public class ChangeRequestService {
     scope.organization(current.organizationId());
     Changed earlier = ledger.begin(current, requestKey, Changed.class);
     ChangeRequestRow row = visible(current, mapper.forUpdate(id));
-    workAccount(current);
     permissions.require(current, REJECT, row.projectId());
     if (earlier != null) {
       return earlier;
@@ -365,13 +362,6 @@ public class ChangeRequestService {
 
   private static @Nullable String blankToNull(@Nullable String value) {
     return value == null || value.isBlank() ? null : value.strip();
-  }
-
-  /** 업무 기록의 변경은 업무 계정으로 한다 — 소유자 계정이 직접 하는 것은 조직 관리 행위뿐이다 */
-  private static void workAccount(CurrentAccount current) {
-    if (!current.kind().equals("작업")) {
-      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "업무 기록의 변경 요청은 업무 계정으로 합니다");
-    }
   }
 
   private ChangeRequestRow visible(CurrentAccount current, @Nullable ChangeRequestRow row) {

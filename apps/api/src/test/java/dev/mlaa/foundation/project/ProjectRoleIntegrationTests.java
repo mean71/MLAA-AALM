@@ -373,14 +373,16 @@ class ProjectRoleIntegrationTests {
                     + ownerId
                     + "' and scope_kind = '프로젝트'"))
         .isZero();
-    // 조직 범위로 보고, 그 프로젝트의 쓰기 · 승인도 할 수 있다(서비스 운영 행위는 없다)
+    // 조직 범위로 보고, 그 프로젝트의 쓰기 · 승인도 할 수 있다(서비스 운영 행위 · 에이전트 연결은 없다)
     mvc.perform(get("/api/v1/projects").cookie(owner)).andExpect(jsonPath("$.total").value(1));
     mvc.perform(get("/api/v1/me/permissions").param("project_id", project).cookie(owner))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.actions[?(@ == 'P-PROJECT')]").isNotEmpty())
         .andExpect(jsonPath("$.actions[?(@ == 'P-REQ')]").isNotEmpty())
         .andExpect(jsonPath("$.actions[?(@ == 'P-BASELINE-CHANGE')]").isNotEmpty())
-        .andExpect(jsonPath("$.actions[?(@ == 'P-OP-INVITE')]").isEmpty());
+        .andExpect(jsonPath("$.actions[?(@ == 'P-OP-INVITE')]").isEmpty())
+        // 에이전트 연결의 책임 계정은 업무 계정만 — 소유자 계정에는 없다
+        .andExpect(jsonPath("$.actions[?(@ == 'P-MCP-CONN')]").isEmpty());
     // 소유자가 그 프로젝트의 편집자 역할을 업무 계정에 준다 — 받은 계정이 요구를 쓴다
     mvc.perform(
             flows.write(

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { useNavigate } from 'react-router';
 
 import type { ActionItem } from '../../../../shared/api/generated/types.gen';
@@ -9,6 +9,7 @@ import { Button } from '../../../../shared/ui/base/button';
 import { Checkbox, TextField } from '../../../../shared/ui/base/field';
 import { SelectField } from '../../../../shared/ui/base/select-field';
 import { StatusBadge } from '../../../../shared/ui/base/status-badge';
+import { Tabs } from '../../../../shared/ui/base/tabs';
 import { ErrorState } from '../../../../shared/ui/state/state-panel';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { useSession } from '../../auth';
@@ -60,6 +61,34 @@ interface PendingOff {
   count: number;
 }
 
+/** 묶음 하나를 한 번에 끌 때 묶음 밖에서 함께 꺼지는 칸을 묻는 동안의 값 */
+interface PendingGroupOff {
+  group: string;
+  count: number;
+}
+
+/** 묶음 하나의 할 수 있음을 한 번에 켜고 끈다 — 꺼진 칸(승인 · 범위 밖)은 건드리지 않는다 */
+function groupToggle(
+  catalog: readonly ActionItem[],
+  current: ReadonlySet<string>,
+  ids: readonly string[],
+  on: boolean,
+): { next: Set<string>; also: string[] } {
+  let next = new Set(current);
+  const also = new Set<string>();
+  for (const id of ids) {
+    const step = toggle(catalog, next, id, on);
+    next = step.next;
+    for (const item of step.also) {
+      also.add(item);
+    }
+  }
+  for (const id of ids) {
+    also.delete(id);
+  }
+  return { next, also: [...also] };
+}
+
 function draftOf(editing: Editing): RoleDraft {
   return {
     roleId: editing.roleId,
@@ -84,11 +113,14 @@ function allowedOf(role: RoleRow): Set<string> {
 export function RoleSettings({
   canWrite,
   canApprover,
+  canGrant,
 }: {
   /** 역할 만들기 · 고치기 권한 */
   canWrite: boolean;
   /** 승인 역할 주기 권한 — 승인 역할을 만들고 고칠 때 함께 필요 */
   canApprover: boolean;
+  /** 역할 주기 권한 — 「이 역할 주기」 */
+  canGrant: boolean;
 }) {
   const [showArchived, setShowArchived] = useState(false);
   const roles = useRoleList(showArchived);
@@ -109,9 +141,22 @@ export function RoleSettings({
   const [notice, setNotice] = useState<string | null>(null);
   const [asking, setAsking] = useState<'discard' | 'archive' | 'restore' | null>(null);
   const [pendingOff, setPendingOff] = useState<PendingOff | null>(null);
+  const [pendingGroup, setPendingGroup] = useState<PendingGroupOff | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [impactPage, setImpactPage] = useState(1);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [giveTo, setGiveTo] = useState('');
   const requestKey = useRef<string | null>(null);
+  const confirmRef = useRef<HTMLElement>(null);
+
+  // 확인을 펼치면 그 자리로 굴리고 제목에 초점을 둔다 — 긴 표 아래에 펼쳐져 보이지 않는 일이 없게
+  const previewShown = preview !== null;
+  useEffect(() => {
+    if (previewShown && confirmRef.current) {
+      confirmRef.current.scrollIntoView?.({ block: 'start' });
+      confirmRef.current.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true });
+    }
+  }, [previewShown]);
 
   const all = useMemo(() => visibleRoles(roles.data?.items), [roles.data]);
   const actions = useMemo(() => catalog.data?.items ?? [], [catalog.data]);
@@ -178,8 +223,11 @@ export function RoleSettings({
     setPreview(null);
     setStale(false);
     setFailure(null);
+    setNameError(null);
     setNotice(null);
     setAsking(null);
+    setPendingOff(null);
+    setPendingGroup(null);
     requestKey.current = null;
   };
 
@@ -189,14 +237,19 @@ export function RoleSettings({
     setStale(false);
     setAsking(null);
     setPendingOff(null);
+    setPendingGroup(null);
     setFailure(null);
+    setNameError(null);
   };
 
   const dirty = (() => {
     if (!editing) {
       return false;
     }
-    if (!role || editing.roleId === null) {
+    if (editing.roleId === null) {
+      return editing.name.trim() !== '' || editing.allowed.size > 0 || editing.grantable.size > 0;
+    }
+    if (!role) {
       return true;
     }
     const a = diff(allowedOf(role), editing.allowed);
@@ -245,16 +298,46 @@ export function RoleSettings({
     changed({ ...editing, [column]: next, also: alsoOn });
   };
 
+  // 묶음 하나의 할 수 있음을 한 번에 — 끌 때 묶음 밖 칸이 함께 꺼지면 한 번 묻는다
+  const setGroup = (group: string, ids: readonly string[], on: boolean) => {
+    if (!editing) {
+      return;
+    }
+    const { next, also } = groupToggle(actions, editing.allowed, ids, on);
+    if (!on && also.length > 0 && pendingGroup?.group !== group) {
+      setPendingGroup({ group, count: also.length });
+      return;
+    }
+    setPendingGroup(null);
+    const alsoOn = new Set(editing.also);
+    for (const id of also) {
+      if (on) {
+        alsoOn.add(`allowed:${id}`);
+      } else {
+        alsoOn.delete(`allowed:${id}`);
+      }
+    }
+    for (const id of ids) {
+      alsoOn.delete(`allowed:${id}`);
+    }
+    changed({ ...editing, allowed: next, also: alsoOn });
+  };
+
   const onCheck = async () => {
     if (!editing) {
       return;
     }
-    if (!editing.name.trim()) {
-      setFailure(t('org.roles.name.required'));
-      return;
-    }
-    if (nameTaken(editing.name, all, editing.roleId)) {
-      setFailure(t('org.roles.name.taken'));
+    const badName = !editing.name.trim()
+      ? t('org.roles.name.required')
+      : nameTaken(editing.name, all, editing.roleId)
+        ? t('org.roles.name.taken')
+        : null;
+    setNameError(badName);
+    if (badName) {
+      setFailure(null);
+      document
+        .querySelector<HTMLInputElement>('[data-design-id="PG-ORG-01-T1:f-name"] input')
+        ?.focus();
       return;
     }
     if (editing.allowed.size === 0) {
@@ -264,8 +347,26 @@ export function RoleSettings({
     setBusy('check');
     setFailure(null);
     try {
+      setImpactPage(1);
       setPreview(await previewRole(draftOf(editing)));
       setStale(false);
+    } catch (error) {
+      setFailure(serverReason(error, t('org.roles.check.failed')));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // 사람별 바뀌는 일의 쪽 — 같은 미리 보기를 그 쪽으로 다시 불러 줄만 바꾼다(요약은 그대로)
+  const onImpactPage = async (page: number) => {
+    if (!editing || !preview) {
+      return;
+    }
+    setBusy('check');
+    try {
+      const next = await previewRole(draftOf(editing), page);
+      setPreview({ ...preview, items: next.items, total: next.total });
+      setImpactPage(page);
     } catch (error) {
       setFailure(serverReason(error, t('org.roles.check.failed')));
     } finally {
@@ -368,9 +469,10 @@ export function RoleSettings({
 
   const perms = (
     <div data-design-id="PG-ORG-01-T1:f-perm" className="flex flex-col gap-3">
+      {/* 열 머리는 표를 내려도 위에 붙어 있다 — 체크 칸 두 열이 무엇인지 늘 보이게 */}
       <div
         role="row"
-        className="grid grid-cols-[minmax(0,1fr)_5rem_7rem] gap-2 border-b border-surface-border pb-2 text-md font-semibold text-text-strong"
+        className="sticky top-0 z-sticky grid grid-cols-[minmax(0,1fr)_5rem_7rem] gap-2 border-b border-surface-border bg-surface-bg py-2 text-md font-semibold text-text-strong"
       >
         <span>{t('org.roles.col.action')}</span>
         <span className="text-center break-keep">{t('org.roles.col.allowed')}</span>
@@ -385,6 +487,11 @@ export function RoleSettings({
           action.scope_kinds.includes(scopeNow ?? '프로젝트'),
         );
         const onCount = allowedHere.filter((action) => allowedNow.has(action.id)).length;
+        // 묶음 한 번에 켜고 끄기 — 이 역할에 담을 수 있는 칸만(승인 칸 · 범위 밖 칸은 빼고)
+        const switchable = allowedHere
+          .filter((action) => blockedReason(action, 'allowed', roleClassNow) === null)
+          .map((action) => action.id);
+        const allOn = switchable.length > 0 && switchable.every((id) => allowedNow.has(id));
         return (
           <section key={group.name} aria-label={group.name} className="flex flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -410,7 +517,30 @@ export function RoleSettings({
                   ? t('org.roles.group.count', { on: onCount, all: allowedHere.length })
                   : t('org.roles.group.giveOnly')}
               </span>
+              {editing && switchable.length > 0 ? (
+                <Button
+                  variant="text"
+                  disabled={busy !== null}
+                  aria-label={t(allOn ? 'org.roles.group.allOff.of' : 'org.roles.group.allOn.of', {
+                    group: group.name,
+                  })}
+                  onClick={() => setGroup(group.name, switchable, !allOn)}
+                >
+                  {t(allOn ? 'org.roles.group.allOff' : 'org.roles.group.allOn')}
+                </Button>
+              ) : null}
             </div>
+            {pendingGroup?.group === group.name ? (
+              <div role="group" className="flex flex-wrap items-center gap-2 text-md">
+                <span className="text-text-strong">
+                  {t('org.roles.offAsk', { count: pendingGroup.count })}
+                </span>
+                <Button variant="danger" onClick={() => setGroup(group.name, switchable, false)}>
+                  {t('org.roles.offAsk.yes')}
+                </Button>
+                <Button onClick={() => setPendingGroup(null)}>{t('common.keepEditing')}</Button>
+              </div>
+            ) : null}
             {open
               ? group.actions.map((action) => (
                   <PermRow
@@ -449,326 +579,376 @@ export function RoleSettings({
             })}
           </span>
         </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label={t('org.roles.view')}
-            data-design-id="PG-ORG-01-T1:view"
-            className="flex gap-1"
-          >
-            {(['roles', 'compare'] as const).map((item) => (
-              <Button
-                key={item}
-                variant={view === item ? 'primary' : 'secondary'}
-                aria-pressed={view === item}
-                onClick={() => setView(item)}
-              >
-                {t(item === 'roles' ? 'org.roles.view.roles' : 'org.roles.view.compare')}
-              </Button>
-            ))}
-          </div>
-          <Button
-            data-design-id="PG-ORG-01-T1:b-new"
-            variant="primary"
-            disabled={!canWrite || busy !== null}
-            title={canWrite ? undefined : t('org.roles.edit.noRight')}
-            onClick={() => {
-              setView('roles');
-              setSelected(null);
-              startEdit(null, false);
-            }}
-          >
-            {t('org.roles.new')}
-          </Button>
-        </div>
+        <Button
+          data-design-id="PG-ORG-01-T1:b-new"
+          variant="primary"
+          disabled={!canWrite || busy !== null}
+          title={canWrite ? undefined : t('org.roles.edit.noRight')}
+          onClick={() => {
+            // 편집 중에 바뀐 것이 있으면 옮기지 않고 저장하거나 취소하라고 알린다
+            if (dirty) {
+              setFailure(t('org.roles.whileEditing'));
+              return;
+            }
+            setView('roles');
+            setSelected(null);
+            startEdit(null, false);
+          }}
+        >
+          {t('org.roles.new')}
+        </Button>
       </div>
       {notice ? (
         <p role="status" className="text-tone-success-fg">
           {notice}
         </p>
       ) : null}
-      {view === 'compare' ? (
-        <Compare
-          roles={all.filter((item) => !item.archived_at)}
-          actions={actions}
-          onPick={(id) => {
-            setSelected(id);
-            setView('roles');
-            closeEdit();
+      {/* 보기 전환은 탭 — 주 행위(역할 만들기)와 모양을 가른다 */}
+      <div data-design-id="PG-ORG-01-T1:view" className="min-w-0">
+        <Tabs
+          label={t('org.roles.view')}
+          variant="pills"
+          value={view}
+          onChange={(next) => {
+            if (next === 'compare' && editing) {
+              return;
+            }
+            setView(next);
           }}
-        />
-      ) : (
-        <div className="grid gap-4 tablet:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <section aria-label={t('org.roles.list')} className="flex min-w-0 flex-col gap-3">
-            <div data-design-id="PG-ORG-01-T1:q" className="flex flex-col gap-2">
-              <TextField
-                label={t('org.roles.find')}
-                type="search"
-                maxLength={200}
-                value={find}
-                onChange={(event) => setFind(event.target.value)}
-              />
-              <SelectField
-                label={t('org.roles.filter')}
-                value={filter}
-                onChange={(event) =>
-                  setFilter(FILTERS.find((item) => item === event.target.value) ?? 'all')
-                }
+          items={[
+            { id: 'roles', label: t('org.roles.view.roles') },
+            { id: 'compare', label: t('org.roles.view.compare'), hidden: editing !== null },
+          ]}
+        >
+          {view === 'compare' ? (
+            <Compare
+              roles={all.filter((item) => !item.archived_at)}
+              actions={actions}
+              onPick={(id) => {
+                setSelected(id);
+                setView('roles');
+                closeEdit();
+              }}
+            />
+          ) : (
+            <div className="grid gap-4 tablet:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+              {/* 넓은 폭에서는 역할 목록이 오른쪽 긴 표를 따라 내려가지 않고 붙어 있다(목록만 따로 굴림) */}
+              <section
+                aria-label={t('org.roles.list')}
+                className="flex min-w-0 flex-col gap-3 tablet:sticky tablet:top-0 tablet:max-h-[calc(100dvh-var(--mlaa-size-topbar-height)-var(--mlaa-space-8))] tablet:self-start tablet:overflow-y-auto"
               >
-                {FILTERS.map((item) => (
-                  <option key={item} value={item}>
-                    {t(`org.roles.filter.${item}`)}
-                  </option>
-                ))}
-              </SelectField>
-              <Checkbox
-                label={t('org.roles.showArchived')}
-                checked={showArchived}
-                onChange={(event) => setShowArchived(event.target.checked)}
-              />
-            </div>
-            <ul
-              data-design-id="PG-ORG-01-T1:t-role"
-              aria-label={t('org.roles.list')}
-              className="flex flex-col gap-1"
-            >
-              {roles.isPending ? (
-                <li className="text-md text-text-muted">{t('common.loading')}</li>
-              ) : null}
-              {!roles.isPending && listed.length === 0 ? (
-                <li className="text-md text-text-muted">{t('org.roles.empty')}</li>
-              ) : null}
-              {listed.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    aria-pressed={item.id === selected}
-                    disabled={busy !== null || editing !== null}
-                    className="flex w-full flex-col items-start gap-0.5 rounded-md border border-surface-border px-3 py-2 text-left hover:bg-state-hover aria-pressed:border-brand-primary aria-pressed:bg-state-selected disabled:cursor-not-allowed"
-                    onClick={() => {
-                      setSelected(item.id);
-                      setNotice(null);
-                      setFailure(null);
-                    }}
-                  >
-                    <span className="break-words font-semibold text-text-strong">{item.name}</span>
-                    <span className="text-md text-text-muted">
-                      {[
-                        roleScope(item) ?? '',
-                        item.role_class === '승인 전용' ? t('org.roles.approverTag') : '',
-                        item.product_role ? t('org.roles.product') : t('org.roles.orgMade'),
-                        t('org.roles.holders', { count: item.account_count ?? 0 }),
-                        item.archived_at ? t('org.roles.archivedTag') : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section aria-label={t('org.roles.detail')} className="flex min-w-0 flex-col gap-4">
-            {failure ? (
-              <p role="alert" className="flex items-start gap-2 text-tone-danger-fg">
-                <Icon name="alert" size="sm" />
-                <span>{failure}</span>
-              </p>
-            ) : null}
-            {!role && !editing ? (
-              <p className="text-md text-text-muted">{t('org.roles.pick')}</p>
-            ) : null}
-            {role && !editing ? (
-              <RoleHead
-                role={role}
-                editReason={editReason(role)}
-                canEdit={canEditRole(role)}
-                canWrite={canWrite}
-                busy={busy}
-                asking={asking}
-                onEdit={() => startEdit(role, false)}
-                onCopy={() => startEdit(role, true)}
-                onAsk={setAsking}
-                onArchive={(restore) => void onArchive(restore)}
-                givers={givers}
-                giveTo={giveTo}
-                onGiveTo={setGiveTo}
-                onGive={() => void navigate(`/org/users/${giveTo}?tab=roles&give=1`)}
-              />
-            ) : null}
-            {editing ? (
-              <div className="flex flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4">
-                <h3 className="text-lg font-bold text-text-strong">
-                  {editing.roleId
-                    ? t('org.roles.editing', { name: role?.name ?? '' })
-                    : t('org.roles.creating')}
-                </h3>
-                <div data-design-id="PG-ORG-01-T1:f-name">
+                <div data-design-id="PG-ORG-01-T1:q" className="flex flex-col gap-2">
                   <TextField
-                    label={t('org.roles.name')}
+                    label={t('org.roles.find')}
+                    type="search"
                     maxLength={200}
-                    value={editing.name}
-                    disabled={busy !== null}
-                    onChange={(event) => changed({ ...editing, name: event.target.value })}
+                    value={find}
+                    onChange={(event) => setFind(event.target.value)}
+                  />
+                  <SelectField
+                    label={t('org.roles.filter')}
+                    value={filter}
+                    onChange={(event) =>
+                      setFilter(FILTERS.find((item) => item === event.target.value) ?? 'all')
+                    }
+                  >
+                    {FILTERS.map((item) => (
+                      <option key={item} value={item}>
+                        {t(`org.roles.filter.${item}`)}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <Checkbox
+                    label={t('org.roles.showArchived')}
+                    checked={showArchived}
+                    onChange={(event) => setShowArchived(event.target.checked)}
                   />
                 </div>
-                {editing.roleId === null ? (
-                  <div className="grid gap-3 tablet:grid-cols-2">
-                    <fieldset data-design-id="PG-ORG-01-T1:f-skind" className="flex flex-col gap-1">
-                      <legend className="mb-1 text-md font-semibold text-text-strong">
-                        {t('org.roles.scope')}
-                      </legend>
-                      {(['조직', '프로젝트'] as const).map((scope) => (
-                        <label key={scope} className="flex items-start gap-2 text-lg">
-                          <input
-                            type="radio"
-                            name="role-scope"
-                            className="mt-1"
-                            checked={editing.scopeKind === scope}
-                            onChange={() =>
-                              changed({
-                                ...editing,
-                                scopeKind: scope,
-                                allowed: new Set(),
-                                grantable: new Set(),
-                                also: new Set(),
-                              })
-                            }
-                          />
-                          <span>
-                            {scope}
-                            <span className="block text-md text-text-muted">
-                              {t(
-                                scope === '조직'
-                                  ? 'org.roles.scope.org'
-                                  : 'org.roles.scope.project',
-                              )}
-                            </span>
-                          </span>
-                        </label>
-                      ))}
-                    </fieldset>
-                    <fieldset data-design-id="PG-ORG-01-T1:f-kind" className="flex flex-col gap-1">
-                      <legend className="mb-1 text-md font-semibold text-text-strong">
-                        {t('org.roles.kind')}
-                      </legend>
-                      {(['일반', '승인 전용'] as const).map((kind) => (
-                        <label key={kind} className="flex items-start gap-2 text-lg">
-                          <input
-                            type="radio"
-                            name="role-kind"
-                            className="mt-1"
-                            checked={editing.roleClass === kind}
-                            disabled={kind === '승인 전용' && !canApprover}
-                            onChange={() =>
-                              changed({
-                                ...editing,
-                                roleClass: kind,
-                                allowed: new Set(),
-                                grantable: new Set(),
-                                also: new Set(),
-                              })
-                            }
-                          />
-                          <span>
-                            {t(kind === '일반' ? 'org.roles.kind.no' : 'org.roles.kind.yes')}
-                            <span className="block text-md text-text-muted">
-                              {kind === '승인 전용' && !canApprover
-                                ? t('org.roles.edit.noApprover')
-                                : t(
-                                    kind === '일반'
-                                      ? 'org.roles.kind.no.hint'
-                                      : 'org.roles.kind.yes.hint',
+                <ul
+                  data-design-id="PG-ORG-01-T1:t-role"
+                  aria-label={t('org.roles.list')}
+                  className="flex flex-col gap-1"
+                >
+                  {roles.isPending ? (
+                    <li className="text-md text-text-muted">{t('common.loading')}</li>
+                  ) : null}
+                  {!roles.isPending && listed.length === 0 ? (
+                    <li className="text-md text-text-muted">{t('org.roles.empty')}</li>
+                  ) : null}
+                  {!roles.isPending && all.length > 0 && productCount === all.length ? (
+                    <li className="text-md text-text-muted">{t('org.roles.noOrgRoles')}</li>
+                  ) : null}
+                  {listed.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        aria-pressed={item.id === selected}
+                        disabled={busy !== null}
+                        className="flex w-full flex-col items-start gap-0.5 rounded-md border border-surface-border px-3 py-2 text-left hover:bg-state-hover aria-pressed:border-brand-primary aria-pressed:bg-state-selected disabled:cursor-not-allowed"
+                        onClick={() => {
+                          // 편집 중에 바뀐 것이 있으면 옮기지 않는다 — 바뀐 것이 없으면 편집을 닫고 옮긴다
+                          if (dirty) {
+                            setFailure(t('org.roles.whileEditing'));
+                            return;
+                          }
+                          if (editing) {
+                            closeEdit();
+                          }
+                          setSelected(item.id);
+                          setNotice(null);
+                          setFailure(null);
+                        }}
+                      >
+                        <span className="break-words font-semibold text-text-strong">
+                          {item.name}
+                        </span>
+                        <span className="text-md text-text-muted">
+                          {[
+                            roleScope(item) ?? '',
+                            item.role_class === '승인 전용' ? t('org.roles.approverTag') : '',
+                            item.product_role ? t('org.roles.product') : t('org.roles.orgMade'),
+                            t('org.roles.holders', { count: item.account_count ?? 0 }),
+                            item.archived_at ? t('org.roles.archivedTag') : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+              <section aria-label={t('org.roles.detail')} className="flex min-w-0 flex-col gap-4">
+                {failure && !editing ? (
+                  <p role="alert" className="flex items-start gap-2 text-tone-danger-fg">
+                    <Icon name="alert" size="sm" />
+                    <span>{failure}</span>
+                  </p>
+                ) : null}
+                {!role && !editing ? (
+                  <p className="text-md text-text-muted">{t('org.roles.pick')}</p>
+                ) : null}
+                {role && !editing ? (
+                  <RoleHead
+                    role={role}
+                    editReason={editReason(role)}
+                    canEdit={canEditRole(role)}
+                    canWrite={canWrite}
+                    canGive={canGrant && (role.role_class !== '승인 전용' || canApprover)}
+                    busy={busy}
+                    asking={asking}
+                    onEdit={() => startEdit(role, false)}
+                    onCopy={() => startEdit(role, true)}
+                    onAsk={setAsking}
+                    onArchive={(restore) => void onArchive(restore)}
+                    givers={givers}
+                    giveTo={giveTo}
+                    onGiveTo={setGiveTo}
+                    onGive={() => void navigate(`/org/users/${giveTo}?tab=roles&give=1`)}
+                  />
+                ) : null}
+                {editing ? (
+                  <div className="flex flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4">
+                    <h3 className="text-lg font-bold text-text-strong">
+                      {editing.roleId
+                        ? t('org.roles.editing', { name: role?.name ?? '' })
+                        : t('org.roles.creating')}
+                    </h3>
+                    <div data-design-id="PG-ORG-01-T1:f-name">
+                      <TextField
+                        label={t('org.roles.name')}
+                        maxLength={200}
+                        value={editing.name}
+                        disabled={busy !== null}
+                        error={nameError ?? undefined}
+                        onChange={(event) => {
+                          setNameError(null);
+                          changed({ ...editing, name: event.target.value });
+                        }}
+                      />
+                    </div>
+                    {editing.roleId === null ? (
+                      <div className="grid gap-3 tablet:grid-cols-2">
+                        <fieldset
+                          data-design-id="PG-ORG-01-T1:f-skind"
+                          className="flex flex-col gap-1"
+                        >
+                          <legend className="mb-1 text-md font-semibold text-text-strong">
+                            {t('org.roles.scope')}
+                          </legend>
+                          {(['조직', '프로젝트'] as const).map((scope) => (
+                            <label key={scope} className="flex items-start gap-2 text-lg">
+                              <input
+                                type="radio"
+                                name="role-scope"
+                                className="mt-1"
+                                checked={editing.scopeKind === scope}
+                                onChange={() =>
+                                  changed({
+                                    ...editing,
+                                    scopeKind: scope,
+                                    allowed: new Set(),
+                                    grantable: new Set(),
+                                    also: new Set(),
+                                  })
+                                }
+                              />
+                              <span>
+                                {scope}
+                                <span className="block text-md text-text-muted">
+                                  {t(
+                                    scope === '조직'
+                                      ? 'org.roles.scope.org'
+                                      : 'org.roles.scope.project',
                                   )}
-                            </span>
-                          </span>
-                        </label>
-                      ))}
-                    </fieldset>
+                                </span>
+                              </span>
+                            </label>
+                          ))}
+                        </fieldset>
+                        <fieldset
+                          data-design-id="PG-ORG-01-T1:f-kind"
+                          className="flex flex-col gap-1"
+                        >
+                          <legend className="mb-1 text-md font-semibold text-text-strong">
+                            {t('org.roles.kind')}
+                          </legend>
+                          {(['일반', '승인 전용'] as const).map((kind) => (
+                            <label key={kind} className="flex items-start gap-2 text-lg">
+                              <input
+                                type="radio"
+                                name="role-kind"
+                                className="mt-1"
+                                checked={editing.roleClass === kind}
+                                disabled={kind === '승인 전용' && !canApprover}
+                                onChange={() =>
+                                  changed({
+                                    ...editing,
+                                    roleClass: kind,
+                                    allowed: new Set(),
+                                    grantable: new Set(),
+                                    also: new Set(),
+                                  })
+                                }
+                              />
+                              <span>
+                                {t(kind === '일반' ? 'org.roles.kind.no' : 'org.roles.kind.yes')}
+                                <span className="block text-md text-text-muted">
+                                  {kind === '승인 전용' && !canApprover
+                                    ? t('org.roles.edit.noApprover')
+                                    : t(
+                                        kind === '일반'
+                                          ? 'org.roles.kind.no.hint'
+                                          : 'org.roles.kind.yes.hint',
+                                      )}
+                                </span>
+                              </span>
+                            </label>
+                          ))}
+                        </fieldset>
+                      </div>
+                    ) : (
+                      <p className="text-md text-text-muted">
+                        {t('org.roles.fixed', {
+                          scope: editing.scopeKind,
+                          kind: t(
+                            editing.roleClass === '승인 전용'
+                              ? 'org.roles.kind.yes'
+                              : 'org.roles.kind.no',
+                          ),
+                        })}
+                      </p>
+                    )}
+                    {editing.also.size > 0 ? (
+                      <p data-design-id="PG-ORG-01-T1:n-dep" className="text-md text-text-muted">
+                        {t('org.roles.also', { count: editing.also.size })}
+                      </p>
+                    ) : null}
                   </div>
-                ) : (
-                  <p className="text-md text-text-muted">
-                    {t('org.roles.fixed', {
-                      scope: editing.scopeKind,
-                      kind: t(
-                        editing.roleClass === '승인 전용'
-                          ? 'org.roles.kind.yes'
-                          : 'org.roles.kind.no',
-                      ),
-                    })}
-                  </p>
-                )}
-                {changes ? (
-                  <p data-design-id="PG-ORG-01-T1:n-diff" className="text-md text-text-strong">
-                    {t('org.roles.diff', {
-                      addA: changes.allowed.added.length,
-                      delA: changes.allowed.removed.length,
-                      addG: changes.grantable.added.length,
-                      delG: changes.grantable.removed.length,
-                    })}
-                  </p>
                 ) : null}
-                {editing.also.size > 0 ? (
-                  <p data-design-id="PG-ORG-01-T1:n-dep" className="text-md text-text-muted">
-                    {t('org.roles.also', { count: editing.also.size })}
-                  </p>
-                ) : null}
-                {stale ? (
-                  <p role="status" className="text-md text-tone-warning-fg">
-                    {t('org.roles.recheck')}
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-            {role || editing ? perms : null}
-            {editing ? (
-              <div className="flex flex-wrap justify-end gap-2">
-                {asking === 'discard' ? (
-                  <div
-                    role="group"
-                    aria-label={t('common.discardAsk')}
-                    className="flex flex-wrap items-center gap-2"
-                  >
-                    <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
-                    <Button variant="danger" onClick={closeEdit}>
-                      {t('common.discard')}
-                    </Button>
-                    <Button onClick={() => setAsking(null)}>{t('common.keepEditing')}</Button>
+                {role || editing ? perms : null}
+                {editing ? (
+                  // 아래 행동 띠 — 긴 표를 내려도 화면 아래에 붙어 있다(바뀐 수 · 알림 · 취소 · 저장 전 확인)
+                  <div className="sticky bottom-0 z-sticky flex flex-col gap-2 border-t border-surface-border bg-surface-bg py-3">
+                    {changes &&
+                    changes.allowed.added.length +
+                      changes.allowed.removed.length +
+                      changes.grantable.added.length +
+                      changes.grantable.removed.length >
+                      0 ? (
+                      <p data-design-id="PG-ORG-01-T1:n-diff" className="text-md text-text-strong">
+                        {t('org.roles.diff', {
+                          addA: changes.allowed.added.length,
+                          delA: changes.allowed.removed.length,
+                          addG: changes.grantable.added.length,
+                          delG: changes.grantable.removed.length,
+                        })}
+                      </p>
+                    ) : null}
+                    {stale ? (
+                      <p role="status" className="text-md text-tone-warning-fg">
+                        {t('org.roles.recheck')}
+                      </p>
+                    ) : null}
+                    {failure ? (
+                      <p role="alert" className="flex items-start gap-2 text-tone-danger-fg">
+                        <Icon name="alert" size="sm" />
+                        <span>{failure}</span>
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {asking === 'discard' ? (
+                        <div
+                          role="group"
+                          aria-label={t('common.discardAsk')}
+                          className="flex flex-wrap items-center gap-2"
+                        >
+                          <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
+                          <Button variant="danger" onClick={closeEdit}>
+                            {t('common.discard')}
+                          </Button>
+                          <Button onClick={() => setAsking(null)}>{t('common.keepEditing')}</Button>
+                        </div>
+                      ) : (
+                        <>
+                          <Button
+                            data-design-id="PG-ORG-01-T1:b-cancel"
+                            disabled={busy !== null}
+                            onClick={() => (dirty ? setAsking('discard') : closeEdit())}
+                          >
+                            {t('common.cancel')}
+                          </Button>
+                          <Button
+                            data-design-id="PG-ORG-01-T1:b-check"
+                            variant="primary"
+                            disabled={!dirty || busy !== null}
+                            busy={busy === 'check'}
+                            busyLabel={t('common.loading')}
+                            onClick={() => void onCheck()}
+                          >
+                            {t('org.roles.check')}
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                ) : (
-                  <>
-                    <Button
-                      data-design-id="PG-ORG-01-T1:b-cancel"
-                      disabled={busy !== null}
-                      onClick={() => (dirty ? setAsking('discard') : closeEdit())}
-                    >
-                      {t('common.cancel')}
-                    </Button>
-                    <Button
-                      data-design-id="PG-ORG-01-T1:b-check"
-                      variant="primary"
-                      disabled={!dirty || busy !== null}
-                      busy={busy === 'check'}
-                      busyLabel={t('common.loading')}
-                      onClick={() => void onCheck()}
-                    >
-                      {t('org.roles.check')}
-                    </Button>
-                  </>
-                )}
-              </div>
-            ) : null}
-            {editing && preview ? (
-              <Confirm
-                preview={preview}
-                byId={byId}
-                busy={busy === 'save'}
-                onSave={() => void onSave()}
-              />
-            ) : null}
-          </section>
-        </div>
-      )}
+                ) : null}
+                {editing && preview ? (
+                  <Confirm
+                    ref={confirmRef}
+                    preview={preview}
+                    byId={byId}
+                    busy={busy}
+                    page={impactPage}
+                    onPage={(page) => void onImpactPage(page)}
+                    onSave={() => void onSave()}
+                  />
+                ) : null}
+              </section>
+            </div>
+          )}
+        </Tabs>
+      </div>
     </div>
   );
 }
@@ -841,9 +1021,7 @@ function PermRow({
             <StatusBadge tone="warning">{t('org.roles.conditional')}</StatusBadge>
           ) : null}
           {action.summary ? (
-            <span className="block truncate text-md text-text-muted" title={action.summary}>
-              {action.summary}
-            </span>
+            <span className="block text-md break-words text-text-muted">{action.summary}</span>
           ) : null}
           {action.condition ? (
             <details className="text-md text-text-muted">
@@ -875,6 +1053,7 @@ function RoleHead({
   editReason,
   canEdit,
   canWrite,
+  canGive,
   busy,
   asking,
   onEdit,
@@ -890,6 +1069,8 @@ function RoleHead({
   editReason: string | null;
   canEdit: boolean;
   canWrite: boolean;
+  /** 이 역할을 남에게 줄 권한 — 승인 역할이면 승인 역할 주기 권한까지 */
+  canGive: boolean;
   busy: string | null;
   asking: 'discard' | 'archive' | 'restore' | null;
   onEdit: () => void;
@@ -914,6 +1095,14 @@ function RoleHead({
             t('org.roles.version', { version: role.version }),
             t('org.roles.holders', { count: role.account_count ?? 0 }),
             role.product_role ? t('org.roles.product') : t('org.roles.orgMade'),
+            role.version_at
+              ? t('org.roles.at', {
+                  when: new Date(role.version_at).toLocaleString('ko-KR', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  }),
+                })
+              : '',
             role.version_by_name ? t('org.roles.by', { name: role.version_by_name }) : '',
             archived ? t('org.roles.archivedTag') : '',
           ]
@@ -941,7 +1130,6 @@ function RoleHead({
           {!role.product_role ? (
             <Button
               data-design-id="PG-ORG-01-T1:b-edit"
-              variant="primary"
               disabled={!canEdit || busy !== null}
               title={editReason ?? undefined}
               onClick={onEdit}
@@ -990,7 +1178,7 @@ function RoleHead({
       {!role.product_role && holders > 0 ? (
         <p className="text-md text-text-muted">{t('org.roles.archive.held', { count: holders })}</p>
       ) : null}
-      {!archived && role.role_class !== '주인' ? (
+      {!archived && role.role_class !== '주인' && canGive ? (
         <div className="flex flex-wrap items-end gap-2">
           <div data-design-id="PG-ORG-01-T1:f-acct">
             <SelectField
@@ -1015,27 +1203,41 @@ function RoleHead({
   );
 }
 
+/** 사람별 바뀌는 일의 쪽 크기 — 서버 미리 보기가 한 번에 주는 줄 수와 같다 */
+const IMPACT_PAGE = 50;
+
 function Confirm({
+  ref,
   preview,
   byId,
   busy,
+  page,
+  onPage,
   onSave,
 }: {
+  ref?: Ref<HTMLElement>;
   preview: RolePreview;
   byId: ReadonlyMap<string, ActionItem>;
-  busy: boolean;
+  busy: 'check' | 'save' | 'archive' | null;
+  page: number;
+  onPage: (page: number) => void;
   onSave: () => void;
 }) {
   const name = (id: string) => byId.get(id)?.name ?? id;
   const summary = preview.summary;
   const overflow = summary?.overflow_count ?? 0;
   const items = preview.items ?? [];
+  const total = preview.total ?? items.length;
+  const pages = Math.max(1, Math.ceil(total / IMPACT_PAGE));
   return (
     <section
+      ref={ref}
       aria-label={t('org.roles.confirm')}
-      className="flex flex-col gap-3 rounded-card border border-brand-primary bg-surface-raised p-4"
+      className="flex scroll-mt-4 flex-col gap-3 rounded-card border border-brand-primary bg-surface-raised p-4"
     >
-      <h3 className="text-lg font-bold text-text-strong">{t('org.roles.confirm')}</h3>
+      <h3 tabIndex={-1} className="text-lg font-bold text-text-strong">
+        {t('org.roles.confirm')}
+      </h3>
       {preview.self_widen && preview.self_widen !== '없음' ? (
         <p data-design-id="PG-ORG-01-T1:n-self" className="font-semibold text-tone-warning-fg">
           {t('org.roles.self')}
@@ -1076,7 +1278,7 @@ function Confirm({
       {items.length > 0 ? (
         <details data-design-id="PG-ORG-01-T1:t-impact">
           <summary className="cursor-pointer text-md font-semibold text-text-strong">
-            {t('org.roles.people', { count: preview.total ?? items.length })}
+            {t('org.roles.people', { count: total })}
           </summary>
           <ul className="mt-2 flex flex-col gap-2 text-md">
             {items.map((item) => (
@@ -1097,14 +1299,34 @@ function Confirm({
               </li>
             ))}
           </ul>
+          {pages > 1 ? (
+            <nav
+              aria-label={t('org.roles.people.pages')}
+              className="mt-2 flex flex-wrap items-center gap-2 text-md"
+            >
+              <Button disabled={page <= 1 || busy !== null} onClick={() => onPage(page - 1)}>
+                {t('org.roles.people.prev')}
+              </Button>
+              <span className="text-text-muted">
+                {t('org.roles.people.range', {
+                  from: (page - 1) * IMPACT_PAGE + 1,
+                  to: Math.min(page * IMPACT_PAGE, total),
+                  total,
+                })}
+              </span>
+              <Button disabled={page >= pages || busy !== null} onClick={() => onPage(page + 1)}>
+                {t('org.roles.people.next')}
+              </Button>
+            </nav>
+          ) : null}
         </details>
       ) : null}
       <div className="flex justify-end">
         <Button
           data-design-id="PG-ORG-01-T1:b-save"
           variant="primary"
-          disabled={overflow > 0}
-          busy={busy}
+          disabled={overflow > 0 || (busy !== null && busy !== 'save')}
+          busy={busy === 'save'}
           busyLabel={t('common.loading')}
           onClick={onSave}
         >
@@ -1124,37 +1346,70 @@ function Compare({
   actions: readonly ActionItem[];
   onPick: (roleId: string) => void;
 }) {
+  const [unusedOnly, setUnusedOnly] = useState(false);
   // 조직 역할의 「남에게 줄 수 있음」 묶음은 모든 세부 권한을 담는다 — 견주기는 그 묶음 차례를 쓴다
-  const groups = groupsFor(actions, '조직', 'any');
+  const groups = groupsFor(actions, '조직', 'any')
+    .map((group) => ({
+      ...group,
+      actions: unusedOnly
+        ? group.actions.filter(
+            (action) =>
+              !roles.some(
+                (role) =>
+                  role.actions.some((item) => item.action_id === action.id) ||
+                  (role.grantable_actions ?? []).includes(action.id),
+              ),
+          )
+        : group.actions,
+    }))
+    .filter((group) => group.actions.length > 0);
   return (
-    <div data-design-id="PG-ORG-01-T1:d-mx" className="overflow-x-auto">
-      <table className="w-full border-collapse text-md">
-        <caption className="sr-only">{t('org.roles.view.compare')}</caption>
-        <thead>
-          <tr>
-            <th scope="col" className="sticky left-0 bg-surface-bg p-2 text-left text-text-strong">
-              {t('org.roles.col.action')}
-            </th>
-            {roles.map((role) => (
-              <th key={role.id} scope="col" className="min-w-24 p-2 text-left align-bottom">
-                <button
-                  type="button"
-                  className="break-words text-left font-semibold text-text-link underline-offset-2 hover:underline"
-                  onClick={() => onPick(role.id)}
-                >
-                  {role.name}
-                </button>
+    <div data-design-id="PG-ORG-01-T1:d-mx" className="flex flex-col gap-2">
+      <Checkbox
+        label={t('org.roles.compare.unused')}
+        checked={unusedOnly}
+        onChange={(event) => setUnusedOnly(event.target.checked)}
+      />
+      {/* 표 안에서 굴린다 — 내려도 역할 이름 머리가, 옆으로 밀어도 세부 권한 열이 붙어 있다 */}
+      <div className="max-h-[calc(100dvh-var(--mlaa-size-topbar-height)-var(--mlaa-space-8))] overflow-auto rounded-card border border-surface-border">
+        <table className="w-full border-collapse text-md">
+          <caption className="sr-only">{t('org.roles.view.compare')}</caption>
+          <thead className="sticky top-0 z-sticky bg-surface-bg">
+            <tr>
+              <th
+                scope="col"
+                className="sticky left-0 bg-surface-bg p-2 text-left text-text-strong"
+              >
+                {t('org.roles.col.action')}
               </th>
+              {roles.map((role) => (
+                <th key={role.id} scope="col" className="min-w-24 p-2 text-left align-bottom">
+                  <button
+                    type="button"
+                    className="break-words text-left font-semibold text-text-link underline-offset-2 hover:underline"
+                    onClick={() => onPick(role.id)}
+                  >
+                    {role.name}
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {groups.length === 0 ? (
+              <tr>
+                <td colSpan={roles.length + 1} className="p-2 text-text-muted">
+                  {t('org.roles.compare.none')}
+                </td>
+              </tr>
+            ) : null}
+            {groups.map((group) => (
+              <GroupRows key={group.name} name={group.name} actions={group.actions} roles={roles} />
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {groups.map((group) => (
-            <GroupRows key={group.name} name={group.name} actions={group.actions} roles={roles} />
-          ))}
-        </tbody>
-      </table>
-      <p className="mt-2 text-md text-text-muted">{t('org.roles.legend')}</p>
+          </tbody>
+        </table>
+      </div>
+      <p className="text-md text-text-muted">{t('org.roles.legend')}</p>
     </div>
   );
 }

@@ -7,7 +7,6 @@ import { applyFormErrors } from '../../../../shared/api/form-errors';
 import { HttpError } from '../../../../shared/api/http-error';
 import { t } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
-import { Dialog } from '../../../../shared/ui/base/dialog';
 import { Checkbox, TextField } from '../../../../shared/ui/base/field';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import {
@@ -36,9 +35,10 @@ interface FormValues {
  * 승인자는 발급에 붙이지 않는다(같은 패스키 다시 확인이 필요한 할당).
  * 켠 것은 계정 발급 한 요청에 할당 여럿으로 함께 간다.
  * 발급하면 계정은 확인 대기로 생기고 활성화 링크가 메일로 간다.
- * 편집 방식은 대화 상자 — 값이 적고 한 번에 끝나며, 끝나면 새 계정의 활성화 탭으로 간다.
+ * 편집 방식은 옆 패널 — 계정 표를 가리지 않고 옆에 열고, 끝나면 새 계정의 활성화 탭으로 간다.
+ * 바깥을 눌러도 닫히지 않는다 — [취소]로 닫고, 적은 값이 있으면 한 번 묻는다.
  */
-export function IssueDialog({
+export function IssuePanel({
   onClose,
   onIssued,
 }: {
@@ -108,24 +108,33 @@ export function IssueDialog({
   });
 
   return (
-    <Dialog
-      open
-      title={t('org.issue.title')}
-      titleDesignId="PG-ORG-03:title"
-      dismissible={!dirty}
-      onClose={onClose}
+    <aside
+      aria-labelledby="issue-panel-title"
+      data-screen-id="PG-ORG-03"
+      className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4"
     >
       <form noValidate onSubmit={(event) => void onIssue(event)} className="flex flex-col gap-3">
+        <h2
+          id="issue-panel-title"
+          data-design-id="PG-ORG-03:title"
+          className="text-xl font-bold text-text-strong"
+        >
+          {t('org.issue.title')}
+        </h2>
+        <p className="text-md text-text-muted">{t('org.issue.lead')}</p>
         {failure ? (
-          <p role="alert" className="flex items-center gap-2 text-tone-danger-fg">
+          <p role="alert" className="flex items-start gap-2 text-tone-danger-fg">
             <Icon name="alert" size="sm" />
-            {failure}
+            <span>{failure}</span>
           </p>
         ) : null}
         <TextField
           data-design-id="PG-ORG-03:f-name"
           label={t('org.issue.name')}
           autoComplete="off"
+          autoFocus
+          maxLength={200}
+          hint={t('org.issue.name.hint')}
           error={errors.name?.message}
           {...register('name', {
             validate: (value) => validMemberName(value) || t('org.issue.name.required'),
@@ -137,9 +146,11 @@ export function IssueDialog({
           type="email"
           inputMode="email"
           autoComplete="off"
+          placeholder="name@example.com"
           hint={t('org.issue.email.hint')}
           error={errors.email?.message}
           {...register('email', {
+            setValueAs: (value: string) => value.trim(),
             validate: (value) => validMemberEmail(value) || t('org.issue.email.invalid'),
           })}
         />
@@ -147,10 +158,15 @@ export function IssueDialog({
           data-design-id="PG-ORG-03:f-phone"
           label={t('org.issue.phone')}
           optional
+          type="tel"
           inputMode="numeric"
           autoComplete="off"
+          maxLength={11}
+          placeholder="01012345678"
+          hint={t('org.issue.phone.hint')}
           error={errors.phone?.message}
           {...register('phone', {
+            setValueAs: (value: string) => value.trim(),
             validate: (value) => validPhone(value) || t('org.issue.phone.invalid'),
           })}
         />
@@ -225,6 +241,6 @@ export function IssueDialog({
           </div>
         )}
       </form>
-    </Dialog>
+    </aside>
   );
 }

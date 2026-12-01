@@ -24,7 +24,7 @@ test('소유자가 사용자 관리에서 구성원을 발급한다', async ({ p
 
   // 역할은 여러 개 켠다 — 조직 구성원은 늘 붙고, 주인 역할과 승인자는 켤 수 없다
   await page.getByRole('button', { name: '사용자 발급' }).click();
-  const issueDialog = page.getByRole('dialog', { name: '사용자 발급' });
+  const issueDialog = page.getByRole('complementary', { name: '사용자 발급' });
   await expect(issueDialog.getByRole('checkbox', { name: /조직 구성원/ })).toBeDisabled();
   await expect(issueDialog.getByRole('checkbox', { name: /주인|소유자/ })).toHaveCount(0);
   await expect(issueDialog.getByRole('checkbox', { name: '프로젝트 등록' })).toHaveCount(0);

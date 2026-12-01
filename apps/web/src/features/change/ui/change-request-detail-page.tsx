@@ -224,16 +224,23 @@ export function ChangeRequestDetailPage({
         </Link>
       </p>
       <PageHead
+        titleDesignId="PG-CHG-02:title"
         title={t('chg.detail.title', { when: formatWhen(request.change_request_at) })}
-        actions={<StatusBadge tone={statusTone(request.status)}>{request.status}</StatusBadge>}
+        actions={
+          <span data-design-id="PG-CHG-02:st">
+            <StatusBadge tone={statusTone(request.status)}>{request.status}</StatusBadge>
+          </span>
+        }
       />
       <dl className="mb-4 grid gap-x-4 gap-y-2 rounded-card border border-surface-border bg-surface-raised p-4 text-lg tablet:grid-cols-[max-content_1fr]">
         <dt className="text-text-muted">{t('chg.detail.who')}</dt>
-        <dd className="text-text-strong">
+        <dd className="text-text-strong" data-design-id="PG-CHG-02:who">
           {personLabel(people, request.acc_id, meId)} · {formatWhen(request.change_request_at)}
         </dd>
         <dt className="text-text-muted">{t('chg.col.reason')}</dt>
-        <dd className="text-text-strong">{request.reason || t('chg.cmp.empty')}</dd>
+        <dd className="text-text-strong" data-design-id="PG-CHG-02:why">
+          {request.reason || t('chg.cmp.empty')}
+        </dd>
         {request.done_at ? (
           <>
             <dt className="text-text-muted">{t('chg.col.done')}</dt>
@@ -246,7 +253,7 @@ export function ChangeRequestDetailPage({
           {failure}
         </p>
       ) : null}
-      <section className="mb-4">
+      <section className="mb-4" data-design-id="PG-CHG-02:t-tgt">
         <h2 className="mb-2 text-xl font-bold text-text-strong">{t('chg.detail.targets')}</h2>
         <DataTable
           label={t('chg.detail.targets')}
@@ -328,53 +335,67 @@ export function ChangeRequestDetailPage({
           ]}
         />
       </section>
-      <section className="mb-4 rounded-card border border-surface-border bg-surface-raised p-4">
+      <section
+        data-design-id="PG-CHG-02:d-cmp"
+        className="mb-4 rounded-card border border-surface-border bg-surface-raised p-4"
+      >
         <h2 className="mb-1 text-xl font-bold text-text-strong">{t('chg.detail.compare')}</h2>
-        <p className="mb-3 text-md text-text-muted" aria-live="polite">
+        <p
+          className="mb-3 text-md text-text-muted"
+          aria-live="polite"
+          data-design-id="PG-CHG-02:n-diff"
+        >
           {t('chg.cmp.counts', { add: counts.add, remove: counts.remove, change: counts.change })}
         </p>
-        <Tabs
-          label={t('chg.cmp.mode')}
-          items={[
-            { id: 'side', label: t('chg.cmp.side') },
-            { id: 'inline', label: t('chg.cmp.inline') },
-          ]}
-          value={mode}
-          onChange={setMode}
-        >
-          <DiffView
-            label={t('chg.detail.compare')}
-            rows={rows}
-            mode={mode}
-            emptyText={t('chg.cmp.empty')}
-            labels={{
-              field: t('chg.cmp.field'),
-              before: t('chg.cmp.old'),
-              after: t('chg.cmp.new'),
-              prev: t('chg.cmp.prev'),
-              next: t('chg.cmp.next'),
-            }}
-          />
-        </Tabs>
+        <div data-design-id="PG-CHG-02:mode">
+          <Tabs
+            label={t('chg.cmp.mode')}
+            items={[
+              { id: 'side', label: t('chg.cmp.side') },
+              { id: 'inline', label: t('chg.cmp.inline') },
+            ]}
+            value={mode}
+            onChange={setMode}
+          >
+            <DiffView
+              label={t('chg.detail.compare')}
+              rows={rows}
+              mode={mode}
+              emptyText={t('chg.cmp.empty')}
+              labels={{
+                field: t('chg.cmp.field'),
+                before: t('chg.cmp.old'),
+                after: t('chg.cmp.new'),
+                prev: t('chg.cmp.prev'),
+                next: t('chg.cmp.next'),
+              }}
+            />
+          </Tabs>
+        </div>
       </section>
       {open ? (
-        <ImpactPreviewPanel
-          projectId={projectId}
-          preview={impact}
-          error={preview.error}
-          fetching={preview.isFetching}
-          onRecalc={() => void preview.refetch()}
-          onPage={setImpactPage}
-          changed={changed}
-        />
+        <div data-design-id="PG-CHG-02:t-imp">
+          <ImpactPreviewPanel
+            projectId={projectId}
+            preview={impact}
+            error={preview.error}
+            fetching={preview.isFetching}
+            onRecalc={() => void preview.refetch()}
+            onPage={setImpactPage}
+            changed={changed}
+          />
+        </div>
       ) : null}
       {request.status === '반영됨' ? (
-        <RequestRechecks projectId={projectId} request={request} />
+        <div data-design-id="PG-CHG-02:t-flag">
+          <RequestRechecks projectId={projectId} request={request} />
+        </div>
       ) : null}
       {open && (canApprove || canReject) ? (
         <section className="flex flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4">
           {canReject ? (
             <TextareaField
+              data-design-id="PG-CHG-02:memo"
               label={t('chg.reject.reason')}
               optional
               rows={2}
@@ -445,6 +466,7 @@ export function ChangeRequestDetailPage({
           <div className="flex justify-end gap-2">
             {canReject ? (
               <Button
+                data-design-id="PG-CHG-02:b-no"
                 variant="danger"
                 busy={busy === 'reject'}
                 busyLabel={t('req.edit.busy')}
@@ -456,6 +478,7 @@ export function ChangeRequestDetailPage({
             ) : null}
             {canApprove && !confirming ? (
               <Button
+                data-design-id="PG-CHG-02:b-ok"
                 variant="primary"
                 disabled={busy !== null || !!blockReason || !known}
                 onClick={() => setConfirming(true)}

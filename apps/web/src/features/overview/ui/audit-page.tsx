@@ -31,6 +31,7 @@ function OrganizationAudit() {
   return (
     <div data-screen-id="PG-ORG-07">
       <PageHead
+        titleDesignId="PG-ORG-07:title"
         title={
           total === undefined
             ? t('page.orgAudit.title')
@@ -39,6 +40,7 @@ function OrganizationAudit() {
       />
       <p className="mb-3 text-md text-text-muted">{t('audit.orgScope')}</p>
       <AuditPanel
+        designIds={{ find: 'PG-ORG-07:q', table: 'PG-ORG-07:t-aud' }}
         key="organization"
         target={{}}
         names={names}

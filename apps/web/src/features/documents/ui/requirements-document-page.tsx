@@ -128,7 +128,11 @@ function PaperHead({ data }: { data: DocumentView }) {
   return (
     <header className="mb-8">
       <h2 className="mb-2 text-lg font-bold">{t('doc.rev.title')}</h2>
-      <table aria-label={t('doc.rev.title')} className="mb-6 w-full border-collapse text-md">
+      <table
+        aria-label={t('doc.rev.title')}
+        data-design-id="PG-REQ-12:d-rev"
+        className="mb-6 w-full border-collapse text-md"
+      >
         <thead>
           <tr>
             {(
@@ -154,7 +158,11 @@ function PaperHead({ data }: { data: DocumentView }) {
           </tr>
         </tbody>
       </table>
-      <table aria-label={t('doc.headbox')} className="w-full border-collapse text-md">
+      <table
+        aria-label={t('doc.headbox')}
+        data-design-id="PG-REQ-12:d-headbox"
+        className="w-full border-collapse text-md"
+      >
         <tbody>
           <tr>
             <th scope="row" className={PAPER_HEAD}>
@@ -194,7 +202,11 @@ function PaperHead({ data }: { data: DocumentView }) {
 /** 승인란 — 작성 · 검토 · 승인. 확정본을 낼 때 찍히므로 검토본에서는 비어 있다 */
 function SignBox() {
   return (
-    <table aria-label={t('doc.sign')} className="mt-8 w-full border-collapse text-md">
+    <table
+      aria-label={t('doc.sign')}
+      data-design-id="PG-REQ-12:d-sign"
+      className="mt-8 w-full border-collapse text-md"
+    >
       <thead>
         <tr>
           {(['doc.sign.role', 'doc.sign.name', 'doc.sign.date', 'doc.sign.mark'] as const).map(
@@ -266,12 +278,17 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
         <div className="split-pair split-toc">
           <aside aria-label={t('doc.tools')} className="flex w-full shrink-0 flex-col gap-4">
             <header className="flex flex-col gap-2">
-              <h1 className="text-2xl font-bold text-text-strong">{data.form_name}</h1>
-              <p>
+              <h1 data-design-id="PG-REQ-12:title" className="text-2xl font-bold text-text-strong">
+                {data.form_name}
+              </h1>
+              <p data-design-id="PG-REQ-12:mark">
                 <StatusBadge tone="warning">{t('doc.review')}</StatusBadge>
               </p>
             </header>
-            <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-md">
+            <dl
+              data-design-id="PG-REQ-12:d-ident"
+              className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-md"
+            >
               <dt className="text-text-muted">{t('doc.tool.form')}</dt>
               <dd className="text-text-strong">{data.form_name}</dd>
               <dt className="text-text-muted">{t('doc.tool.scope')}</dt>
@@ -295,7 +312,7 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
                 </div>
               ))}
             </dl>
-            <nav aria-label={t('doc.toc')}>
+            <nav aria-label={t('doc.toc')} data-design-id="PG-REQ-12:d-toc">
               <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.toc')}</h2>
               <ul className="space-y-2">
                 {data.sections.map((section) => (
@@ -320,13 +337,15 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
             >
               <PaperHead data={data} />
               {data.sections.length ? (
-                data.sections.map((section) => (
-                  <DocumentSection
-                    key={section.id + ':' + data.generated_at}
-                    initial={section}
-                    projectId={projectId}
-                  />
-                ))
+                <div data-design-id="PG-REQ-12:d-doc">
+                  {data.sections.map((section) => (
+                    <DocumentSection
+                      key={section.id + ':' + data.generated_at}
+                      initial={section}
+                      projectId={projectId}
+                    />
+                  ))}
+                </div>
               ) : (
                 <p>{t('doc.unwritten')}</p>
               )}
@@ -338,9 +357,15 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
               className="max-w-5xl scroll-mt-4 rounded-card border border-surface-border bg-surface-raised p-4"
             >
               <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.ready')}</h2>
-              <p className="mb-2 text-md">{t('doc.missing', { n: missing })}</p>
+              <p className="mb-2 text-md" data-design-id="PG-REQ-12:n-miss">
+                {t('doc.missing', { n: missing })}
+              </p>
               {checks.length ? (
-                <ul aria-label={t('doc.need')} className="flex flex-col gap-1 text-md">
+                <ul
+                  aria-label={t('doc.need')}
+                  data-design-id="PG-REQ-12:t-need"
+                  className="flex flex-col gap-1 text-md"
+                >
                   {checks.map((check, index) => (
                     <li key={index}>
                       {check.source
@@ -352,7 +377,9 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
                   ))}
                 </ul>
               ) : (
-                <p className="text-md text-text-muted">{t('doc.need.none')}</p>
+                <p className="text-md text-text-muted" data-design-id="PG-REQ-12:t-need">
+                  {t('doc.need.none')}
+                </p>
               )}
             </section>
           </div>

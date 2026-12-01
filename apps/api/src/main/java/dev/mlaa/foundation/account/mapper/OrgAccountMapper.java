@@ -35,6 +35,9 @@ public interface OrgAccountMapper {
   /** 역할의 지금 모습. 위임 판정은 공통 권한 판정 면을 쓴다. */
   @Nullable RoleRef role(@Param("roleId") UUID roleId);
 
+  /** 바탕 역할(조직 구성원) — 허용 행위가 없는 제품 기본 일반 역할. 모든 업무 계정에 붙는다 */
+  @Nullable UUID baseRole();
+
   boolean projectExists(@Param("projectId") UUID projectId);
 
   void insertGrant(

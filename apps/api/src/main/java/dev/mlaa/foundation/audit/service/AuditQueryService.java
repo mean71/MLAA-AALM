@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 감사 보기 — 누가 · 무엇을 · 언제 했고 허용됐는지를 새것부터 읽는다.
  *
  * <p>감사 조회 권한을 확인한 뒤 프로젝트의 내용 보기 범위로 좁힌다. 기록 하나의 감사는 그 기록이 든 프로젝트의 내용을 볼 수 있는 사람만 본다.
+ * 프로젝트 범위로만 감사 보기를 받은 사람은 그 프로젝트(와 그 안의 대상)로 좁힌 조회만 하고, 조직 전체 감사는 조직 범위 권한자만 본다.
  */
 @Service
 public class AuditQueryService {
@@ -53,11 +54,12 @@ public class AuditQueryService {
       int page,
       int size) {
     scope.organization(current.organizationId());
-    permissions.require(current, "P-VIEW-META", null);
+    // 프로젝트(또는 그 안의 대상)로 좁힌 조회는 그 프로젝트 범위의 감사 보기로, 그 밖은 조직 범위로 판정한다.
+    UUID projectId = targetId == null ? null : mapper.recordProject(targetId);
+    permissions.require(current, "P-VIEW-META", projectId);
     if (decision != null && !DECISIONS.contains(decision)) {
       throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/decision", "허용 · 거부 · 버전 불일치 가운데 하나");
     }
-    UUID projectId = targetId == null ? null : mapper.recordProject(targetId);
     if (projectId != null) {
       if (!permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
         throw new MlaaException(ErrorCode.NOT_VISIBLE);

@@ -355,12 +355,12 @@ test('역할마다 한 줄인 응답에서 이름과 버전, 줄 수 있는 범�
   ).toEqual([{ id: 'a', name: '편집자', scope: '프로젝트', version: 3 }]);
   expect(
     roleOptions({
-      items: [{ ...ROLE_DEFAULTS, id: 'm', name: '구성원' }],
+      items: [{ ...ROLE_DEFAULTS, id: 'm', name: '조직 구성원' }],
       total: 1,
       page: 1,
       size: 25,
     }),
-  ).toEqual([{ id: 'm', name: '구성원', scope: null, version: 1 }]);
+  ).toEqual([{ id: 'm', name: '조직 구성원', scope: null, version: 1 }]);
   expect(roleOptions(undefined)).toEqual([]);
 });
 

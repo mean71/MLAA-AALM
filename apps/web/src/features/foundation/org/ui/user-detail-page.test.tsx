@@ -122,7 +122,7 @@ const adapter: AxiosAdapter = (config) => {
           },
           {
             id: 'r1',
-            name: '구성원',
+            name: '조직 구성원',
             version: 1,
             scope: '조직',
             role_class: '일반',
@@ -220,7 +220,7 @@ beforeEach(() => {
     issuer_id: ISSUER,
     team_memberships: [],
     role_grants: [
-      { id: 'grant-1', role_id: 'r1', role_name: '구성원', scope_kind: '조직', state: '유효' },
+      { id: 'grant-1', role_id: 'r1', role_name: '조직 구성원', scope_kind: '조직', state: '유효' },
       {
         id: 'grant-0',
         role_id: ROLE_PM,
@@ -315,7 +315,7 @@ test('받은 역할을 줄로 보인다 — 회수된 할당은 기본으로 감
   expect(await screen.findByRole('heading', { name: '기획 A' })).toBeInTheDocument();
   expect(screen.getByText('활성')).toBeInTheDocument();
   const table = screen.getByRole('table', { name: '역할 할당 표' });
-  expect(within(table).getByText('구성원')).toBeInTheDocument();
+  expect(within(table).getByText('조직 구성원')).toBeInTheDocument();
   expect(within(table).getByText('조직 전체')).toBeInTheDocument();
   expect(within(table).queryByText('프로젝트 관리자')).not.toBeInTheDocument();
 
@@ -325,7 +325,7 @@ test('받은 역할을 줄로 보인다 — 회수된 할당은 기본으로 감
   expect(within(table).getByText('회수됨')).toBeInTheDocument();
 
   fireEvent.change(screen.getByLabelText('범위 종류'), { target: { value: '프로젝트' } });
-  expect(within(table).queryByText('구성원')).not.toBeInTheDocument();
+  expect(within(table).queryByText('조직 구성원')).not.toBeInTheDocument();
   expect(within(table).getByText('프로젝트 관리자')).toBeInTheDocument();
 });
 
@@ -423,7 +423,7 @@ test('줄 수 없는 범위면 까닭을 보이고 고른 값은 그대로 둔�
 
 test('회수는 한 번 확인을 거친다', async () => {
   renderDetail();
-  fireEvent.click(await screen.findByRole('button', { name: '구성원 회수' }));
+  fireEvent.click(await screen.findByRole('button', { name: '조직 구성원 회수' }));
   expect(screen.getByText('회수할까요? 다음 판정부터 효력이 없습니다')).toBeInTheDocument();
   expect(post('/api/v1/org/role-grants/grant-1/revoke')).toHaveLength(0);
 
@@ -506,7 +506,7 @@ test('저장 거부 뒤 입력을 바꾸면 새 지문과 새 승인을 받는�
 
 test('역할 편집은 옛 할당을 대상으로 승인하고 원자 바꾸기 연산을 쓴다', async () => {
   renderDetail();
-  fireEvent.click(await screen.findByRole('button', { name: '구성원 편집' }));
+  fireEvent.click(await screen.findByRole('button', { name: '조직 구성원 편집' }));
   const card = screen.getByRole('region', { name: '역할 편집' });
   await within(card).findByRole('option', { name: '조직 관리자' });
   fireEvent.change(within(card).getByLabelText('권한 역할'), { target: { value: ROLE_ORG } });
@@ -757,7 +757,7 @@ test('같은 사람 표지와 서버가 계산한 유효 권한을 쓴다', asyn
       {
         id: 'grant-1',
         role_id: 'r1',
-        role_name: '구성원',
+        role_name: '조직 구성원',
         scope_kind: '조직',
         state: '유효',
         same_person: true,

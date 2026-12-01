@@ -140,7 +140,16 @@ async function pickRole(role: Locator, roleLabel: string) {
   await role.selectOption((await option.getAttribute('value')) ?? '');
 }
 
-export async function issueMember(page: Page, tag: string, roleLabel: string): Promise<Issued> {
+/**
+ * projectName: 프로젝트 범위 역할(예: 승인자)이면 발급 양식에서 그 프로젝트를 범위로 고른다.
+ * 승인 전용 역할은 이미 있는 계정에는 아직 줄 수 없어, 발급할 때 함께 붙인다.
+ */
+export async function issueMember(
+  page: Page,
+  tag: string,
+  roleLabel: string,
+  projectName?: string,
+): Promise<Issued> {
   await page
     .getByRole('navigation', { name: '왼쪽 메뉴' })
     .getByRole('link', { name: '사용자 관리' })
@@ -155,6 +164,12 @@ export async function issueMember(page: Page, tag: string, roleLabel: string): P
   await page.getByLabel('이메일').fill(memberEmail);
   const role = page.getByLabel('권한 역할');
   await pickRole(role, roleLabel);
+  if (projectName) {
+    await page
+      .getByRole('dialog', { name: '사용자 발급' })
+      .getByLabel('범위', { exact: true })
+      .selectOption({ label: projectName });
+  }
   await page.getByLabel(/다른 길로 확인함/).check();
   await page.getByRole('button', { name: '발급', exact: true }).click();
   await expect(page.getByText('계정을 발급했습니다')).toBeVisible();

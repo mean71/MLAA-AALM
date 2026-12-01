@@ -1,3 +1,8 @@
+import {
+  ROUTE_ACCESS,
+  type RouteAccess,
+  type RouteId,
+} from '../../shared/config/route-guards.generated';
 import type { MessageKey } from '../../shared/i18n/t';
 import type { IconName } from '../../shared/ui/icon/icon';
 
@@ -76,6 +81,29 @@ export const PROJECT_NAV: NavTree = {
   ],
   bottom: null,
 };
+
+/**
+ * 내 권한으로 들어갈 수 없는 화면을 메뉴에서 뺀다 — 화면의 접근 조건(행위 목록 가운데 하나)을 쓴다.
+ * 권한을 아직 모르면(읽는 중 · 실패) 그대로 둔다: 볼 권한은 서버가 호출마다 판정하고, 실패를 빈 권한으로 대신하지 않는다.
+ * 항목이 모두 빠진 묶음은 묶음째 뺀다.
+ */
+export function visibleNav(tree: NavTree, actions: readonly string[] | null): NavTree {
+  if (!actions) {
+    return tree;
+  }
+  const allowed = (item: NavItem) => {
+    const access: RouteAccess = Object.hasOwn(ROUTE_ACCESS, item.id)
+      ? ROUTE_ACCESS[item.id as RouteId]
+      : 'signed-in';
+    return typeof access === 'string' || access.some((action) => actions.includes(action));
+  };
+  return {
+    ...tree,
+    groups: tree.groups
+      .map((group) => ({ ...group, items: group.items.filter(allowed) }))
+      .filter((group) => group.items.length > 0),
+  };
+}
 
 /** 주소의 :이름 자리를 채운다 */
 export function fillPath(

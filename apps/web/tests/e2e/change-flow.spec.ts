@@ -3,14 +3,15 @@ import type { DocumentView, ImpactPreview } from '../../src/shared/api/generated
 import {
   activateMember,
   addVirtualAuthenticator,
-  grantOrgRole,
-  grantProjectRole,
   issueMember,
   shot,
   signupOwnerAndLogin,
 } from './helpers';
 
 // 한 조직과 두 업무 계정을 끝까지 재사용한다. 재시도와 응답 대역 없이 시연 순서로 돈다.
+// 작성자는 「프로젝트 등록」 역할로 발급해 프로젝트를 만든다(조직 구성원만으로는 만들지 못한다).
+// 승인은 승인자 역할에만 있다 — 이미 있는 계정에 승인 전용 역할을 주는 길은 아직 없어,
+// 프로젝트가 생긴 뒤 그 프로젝트 범위의 승인자 역할을 붙여 승인하는 계정을 발급한다.
 test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 감사를 확인한다', async ({
   page: owner,
   context,
@@ -20,9 +21,8 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, owner);
   await signupOwnerAndLogin(owner, tag);
-  const writerAccount = await issueMember(owner, `${tag}-w`, '구성원');
-  const approverAccount = await issueMember(owner, `${tag}-a`, '구성원');
-  await grantOrgRole(owner, writerAccount.memberName, '조직 관리자');
+  const writerAccount = await issueMember(owner, `${tag}-w`, '프로젝트 등록');
+  const projectName = `변경 시험 ${tag.slice(-6)}`;
 
   const writerContext = await browser.newContext();
   const approverContext = await browser.newContext();
@@ -47,8 +47,6 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
   try {
     await addVirtualAuthenticator(writerContext, writer);
     await activateMember(writer, writerAccount, { standInForCheck: false });
-    await addVirtualAuthenticator(approverContext, approver);
-    await activateMember(approver, approverAccount, { standInForCheck: false });
 
     let projectId = '';
     let recordPath = '';
@@ -62,24 +60,9 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
     const before = '초대를 확인하고 가입한다';
     const after = '유효한 초대를 확인하고 가입한다';
 
-    await test.step('권한 없는 프로젝트 생성 시도가 거부된다', async () => {
-      await approver.getByRole('button', { name: '프로젝트 만들기' }).click();
-      const dialog = approver.getByRole('dialog', { name: '프로젝트 만들기' });
-      await dialog.getByLabel('프로젝트 이름').fill('권한 없는 생성 시도');
-      const denied = approver.waitForResponse(
-        (response) =>
-          response.request().method() === 'POST' &&
-          new URL(response.url()).pathname === '/api/v1/projects',
-      );
-      await dialog.getByRole('button', { name: '만들기', exact: true }).click();
-      expect((await denied).status()).toBe(403);
-      await expect(dialog.getByRole('alert')).toBeVisible();
-      await dialog.getByRole('button', { name: '취소' }).click();
-    });
-
     await test.step('프로젝트와 요구를 만들고 버전 2로 고친다', async () => {
       await writer.getByRole('button', { name: '프로젝트 만들기' }).click();
-      await writer.getByLabel('프로젝트 이름').fill(`변경 시험 ${tag.slice(-6)}`);
+      await writer.getByLabel('프로젝트 이름').fill(projectName);
       await writer.getByRole('button', { name: '만들기', exact: true }).click();
       await expect(writer).toHaveURL(/\/projects\/[^/]+\/requirements$/);
       projectId = new URL(writer.url()).pathname.split('/')[2];
@@ -187,21 +170,32 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await writer.goto(recordPath);
     });
 
-    await test.step('권한 없는 조회가 거부되고 프로젝트 역할을 받은 뒤 열린다', async () => {
-      const refused = approver.waitForResponse((response) => {
-        const url = new URL(response.url());
-        return (
-          url.pathname === '/api/v1/me/permissions' &&
-          url.searchParams.get('project_id') === projectId
-        );
-      });
-      await approver.goto(recordPath);
-      expect((await refused).status()).toBe(404);
-      await grantProjectRole(owner, approverAccount.memberName, '프로젝트 관리자', projectId);
+    await test.step('승인자 역할을 붙여 발급한 계정이 그 프로젝트를 열고, 프로젝트는 만들지 못한다', async () => {
+      const approverAccount = await issueMember(owner, `${tag}-a`, '승인자', projectName);
       approverId = new URL(owner.url()).pathname.split('/').at(-1)!;
-      await approver.reload();
+      await shot(owner, '승인자-역할-붙여-발급');
+      await addVirtualAuthenticator(approverContext, approver);
+      await activateMember(approver, approverAccount, { standInForCheck: false });
+      await approver.goto(recordPath);
       await expect(approver.getByRole('heading', { name: new RegExp(before) })).toBeVisible();
-      await shot(owner, '프로젝트-역할-부여');
+      await approver.goto('/');
+    });
+
+    await test.step('프로젝트 범위 역할만 가진 계정의 프로젝트 생성 시도가 거부된다', async () => {
+      await approver.getByRole('button', { name: '프로젝트 만들기' }).click();
+      const dialog = approver.getByRole('dialog', { name: '프로젝트 만들기' });
+      await dialog.getByLabel('프로젝트 이름').fill('권한 없는 생성 시도');
+      const denied = approver.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/api/v1/projects',
+      );
+      await dialog.getByRole('button', { name: '만들기', exact: true }).click();
+      expect((await denied).status()).toBe(403);
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await dialog.getByRole('button', { name: '취소' }).click();
+      await approver.goto(recordPath);
+      await expect(approver.getByRole('heading', { name: new RegExp(before) })).toBeVisible();
     });
 
     await test.step('다른 계정이 버전 2를 패스키로 승인한다', async () => {

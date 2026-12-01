@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crumbs, fillPath } from './nav';
+import { APP_NAV, crumbs, fillPath, visibleNav } from './nav';
 
 describe('메뉴 주소와 지금 위치', () => {
   it('주소의 자리를 채운다', () => {
@@ -33,5 +33,24 @@ describe('메뉴 주소와 지금 위치', () => {
 
   it('모르는 라우트뿐이면 비운다 — 없음 화면에서는 지금 위치를 그리지 않는다', () => {
     expect(crumbs([{ id: 'PG-COM-20', pathname: '/nowhere' }])).toEqual([]);
+  });
+});
+
+describe('권한에 맞춘 메뉴', () => {
+  const ids = (tree: ReturnType<typeof visibleNav>) =>
+    tree.groups.flatMap((group) => group.items.map((item) => item.id));
+
+  it('조직 관리 행위가 없는 계정에는 조직 관리 묶음을 보이지 않는다', () => {
+    const tree = visibleNav(APP_NAV, ['P-PROJECT']);
+    expect(tree.top.id).toBe('PG-HOME-01');
+    expect(ids(tree)).toEqual([]);
+  });
+
+  it('계정 발급 권한이 있으면 사용자 관리 · 감사 로그가 보인다', () => {
+    expect(ids(visibleNav(APP_NAV, ['P-ACCOUNT-ISSUE']))).toEqual(['PG-ORG-01', 'PG-ORG-07']);
+  });
+
+  it('권한을 아직 모르면 메뉴를 그대로 둔다', () => {
+    expect(visibleNav(APP_NAV, null)).toBe(APP_NAV);
   });
 });

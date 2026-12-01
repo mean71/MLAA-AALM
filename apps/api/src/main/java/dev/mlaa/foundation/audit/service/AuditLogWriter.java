@@ -8,6 +8,8 @@ import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.audit.mapper.AuditLogMapper;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.Ids;
+import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +34,9 @@ class AuditLogWriter implements AuditLog {
   private static final String ALLOWED = "허용";
   private static final String DENIED = "거부";
   private static final String VERSION_MISMATCH = "버전 불일치";
+  private static final String SERVER_STATE = "서버 상태";
+  private static final Set<String> INSTALL_EVENTS =
+      Set.of("운영 조직 준비", "첫 서비스 관리자 발급", "첫 서비스 관리자 링크 다시 보냄");
 
   private final AuditLogMapper mapper;
   private final DbScope scope;
@@ -87,6 +92,36 @@ class AuditLogWriter implements AuditLog {
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public void signupLimitReached() {
     mapper.signupLimitReached(Ids.next());
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void serverAllowed(UUID organizationId, AuditEntry entry) {
+    mapper.insert(
+        Ids.next(),
+        organizationId,
+        null,
+        null,
+        SERVER_STATE,
+        entry.actionId(),
+        entry.targetKind(),
+        entry.targetId(),
+        entry.fromVersion(),
+        entry.toVersion(),
+        entry.basis() == null ? "주체=서버" : "주체=서버;" + entry.basis(),
+        entry.sourceVersion(),
+        ALLOWED,
+        null);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void installEvent(
+      String kind, UUID target, @Nullable UUID activationCodeId, String basis) {
+    if (!INSTALL_EVENTS.contains(kind)) {
+      throw new IllegalArgumentException("설치 명령의 사건 종류가 아니다: " + kind);
+    }
+    mapper.installEvent(Ids.next(), kind, target, activationCodeId, basis);
   }
 
   private void insert(

@@ -12,6 +12,11 @@
     values (#{id}, '가입 상한 닿음', 'P-PREAUTH-SIGNUP', clock_timestamp())
   </insert>
 
+  <insert id="installEvent">
+    insert into mlaa.outside_event (id, kind, target, ops_event_id, basis, at)
+    values (#{id}, #{kind}, #{target}, #{activationCodeId,jdbcType=OTHER}, #{basis}, clock_timestamp())
+  </insert>
+
   <insert id="insert">
     insert into mlaa.audit_log
       (id, org_id, acc_id, conn_id, action_id, target_kind, target_id, from_ver, to_ver, basis, origin, at,

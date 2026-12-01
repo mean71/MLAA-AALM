@@ -11,6 +11,7 @@
       "auth :: api",
       "permission :: api",
       "vcs :: api",
-      "usage :: api"
+      "usage :: api",
+      "global :: common"
     })
 package dev.mlaa.admin.operator;

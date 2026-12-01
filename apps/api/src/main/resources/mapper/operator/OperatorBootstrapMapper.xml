@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.admin.operator.mapper.OperatorBootstrapMapper">
+
+  <select id="lock" resultType="string">
+    select pg_advisory_xact_lock(hashtext('mlaa.bootstrap'))::text
+  </select>
+
+  <resultMap id="state" type="dev.mlaa.admin.operator.domain.OperatorStateRow">
+    <constructor>
+      <arg column="operator_exists" javaType="_boolean"/>
+      <arg column="admin_passkeys" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
+  <select id="state" resultMap="state">
+    select operator_exists, admin_passkeys from mlaa.operator_state()
+  </select>
+
+</mapper>

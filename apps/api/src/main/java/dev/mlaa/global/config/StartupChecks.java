@@ -4,8 +4,10 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,6 +19,7 @@ public final class StartupChecks {
 
   static final Set<String> ENVIRONMENTS = Set.of("local", "test", "prod");
   static final Set<String> MAIL_MODES = Set.of("log", "ses");
+  private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
   private final Function<String, @Nullable String> property;
   private final Function<String, @Nullable String> variable;
@@ -63,6 +66,39 @@ public final class StartupChecks {
     }
     if (!env.equals("local")) {
       deployed(env);
+    }
+    bootstrap(env);
+  }
+
+  /**
+   * 설치 명령(한 번 실행) — 명령 이름 · 필수 입력 · 주소 꼴, test에서는 주소가 메일 허용 목록 안. DB에 붙기 전에 막아 잘못된 주소로 첫 관리자가 생기지
+   * 않게 한다. 메시지에 주소 · 이름 값은 싣지 않는다.
+   */
+  private void bootstrap(String env) {
+    String run = text("mlaa.bootstrap.run");
+    if (run.isEmpty()) {
+      if (flag("mlaa.bootstrap.resend")) {
+        found.add("링크 다시 보내기(mlaa.bootstrap.resend)는 설치 명령(mlaa.bootstrap.run)과 함께만 쓴다");
+      }
+      return;
+    }
+    if (!run.equals("first-admin")) {
+      found.add("설치 명령(mlaa.bootstrap.run)은 first-admin만 받는다");
+    }
+    if (text("mlaa.bootstrap.operator-org-name").isEmpty()
+        || text("mlaa.bootstrap.admin-name").isEmpty()) {
+      found.add(
+          "설치 명령에는 운영 조직 이름 · 첫 관리자 이름(mlaa.bootstrap.operator-org-name · admin-name)이 있어야 한다");
+    }
+    String email = text("mlaa.bootstrap.admin-email").toLowerCase(Locale.ROOT);
+    if (!EMAIL.matcher(email).matches()) {
+      found.add("설치 명령에는 첫 관리자 이메일 주소(mlaa.bootstrap.admin-email)가 있어야 한다");
+    } else if (env.equals("test")
+        && !list("mlaa.mail.recipient-allowlist").stream()
+            .map(a -> a.toLowerCase(Locale.ROOT))
+            .toList()
+            .contains(email)) {
+      found.add("test에서는 첫 관리자 주소가 메일 허용 목록(mlaa.mail.recipient-allowlist) 안에 있어야 한다");
     }
   }
 

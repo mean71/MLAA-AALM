@@ -89,6 +89,8 @@ function MemberSection({
   const form = useForm<MemberForm>({ mode: 'onBlur', defaultValues: saved });
   const errors = form.formState.errors;
   const busy = form.formState.isSubmitting;
+  // 소유자 계정에 이은 구성원의 이메일은 여기서 바꾸지 않는다(서버도 거부) — 읽기 칸과 까닭
+  const ownerEmail = account.kind === '소유자';
   const emailChanged = form.watch('email').trim().toLowerCase() !== saved.email.toLowerCase();
   const blocked =
     canWrite === false
@@ -181,10 +183,13 @@ function MemberSection({
             autoComplete="off"
             maxLength={254}
             disabled={busy}
+            readOnly={ownerEmail}
             hint={
-              emailChanged && account.email_state === '인증됨'
-                ? t('org.member.email.reverify')
-                : t('org.member.email.hint')
+              ownerEmail
+                ? t('org.member.email.owner')
+                : emailChanged && account.email_state === '인증됨'
+                  ? t('org.member.email.reverify')
+                  : t('org.member.email.hint')
             }
             error={errors.email?.message}
             {...form.register('email', {

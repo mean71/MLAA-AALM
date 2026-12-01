@@ -262,6 +262,8 @@ export const messages = {
   'org.info.noMember': '연결된 구성원이 없습니다',
   'org.info.teams': '팀 소속',
   'org.info.teamsTable': '팀 소속 표',
+  'org.member.email.owner':
+    '소유자 계정의 이메일은 소유자 본인이 패스키로 확인하고 바꿉니다 — 사용자 관리에서는 바꾸지 않습니다',
   'org.info.team': '팀',
   'org.info.joined': '넣은 때',
   'org.info.teamsEmpty': '들어 있는 팀이 없습니다',
@@ -271,7 +273,7 @@ export const messages = {
   'org.link.none': '연결 없음',
   'org.link.pending': '받은 사람이 메일의 활성화 링크로 첫 접속을 마치면 활성이 됩니다',
   'org.link.later':
-    '새 구성원 연결은 아직 이 화면에서 할 수 없습니다 — 연결할 구성원을 고르는 목록이 준비되지 않았습니다',
+    '이 화면에서는 구성원을 다시 연결할 수 없습니다 — 새 사람에게는 사용자 관리에서 계정을 새로 발급해 주세요',
   'org.link.unlinkedAt': '연결 없음 · {at} 해제',
   'org.link.unlink': '연결 해제',
   'org.link.unlink.ask':
@@ -354,6 +356,8 @@ export const messages = {
   'org.grant.revoke.done': '역할을 회수했습니다',
   'org.grant.revoke.failed': '회수하지 못했습니다. 다시 시도해 주세요',
   'org.grant.revoke.forbidden': '이 할당을 회수할 권한이 없습니다',
+  'org.grant.blocked.no-permission':
+    '역할을 주거나 거둘 권한이 없습니다 — 소유자 계정이나 권한 부여를 받은 관리자가 합니다',
   'org.grant.blocked.self': '자기 계정에는 역할을 줄 수 없습니다',
   'org.grant.blocked.not-work-account': '역할은 업무 계정에만 줍니다',
   'org.grant.blocked.deleted': '삭제된 계정에는 역할을 줄 수 없습니다',

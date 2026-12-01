@@ -239,6 +239,7 @@ export function UserDetailPage({ auditPanel }: { auditPanel?: (accountId: string
         {tab === 'roles' ? (
           <RolesTab
             account={data}
+            canGrant={permission(permissions, 'P-GRANT')}
             onChanged={refresh}
             startGiving={search.get('give') === '1'}
             {...(search.get('project') ? { startProject: search.get('project') ?? '' } : {})}

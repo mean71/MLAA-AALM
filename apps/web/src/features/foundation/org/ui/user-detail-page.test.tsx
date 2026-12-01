@@ -473,6 +473,16 @@ test('자기 계정에는 역할 주기 단추가 꺼져 있고 까닭이 보인
   expect(screen.getByText('소유자 계정')).toBeInTheDocument();
 });
 
+test('권한 부여가 없으면 역할 주기 · 회수가 꺼지고 까닭이 보인다', async () => {
+  myActions = ['P-ACCOUNT-ISSUE', 'P-MEMBER-WRITE'];
+  renderDetail();
+  expect(await screen.findByText(/역할을 주거나 거둘 권한이 없습니다/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '역할 주기' })).toBeDisabled();
+  expect(
+    screen.getByRole('button', { name: /조직 구성원.*회수|회수.*조직 구성원/ }),
+  ).toBeDisabled();
+});
+
 test('역할 주기는 같은 중요 입력 지문을 승인하고 그 승인만 전달한다', async () => {
   renderDetail();
   const card = await openGive();
@@ -618,6 +628,16 @@ test('구성원 저장이 거부되면 서버의 까닭을 칸과 위에 보이�
   expect(await within(section).findAllByText('주인 본인이 바꿔야 합니다')).toHaveLength(2);
   expect(email).toHaveValue('other@example.com');
   expect(screen.queryByText('저장했습니다')).toBeNull();
+});
+
+test('소유자 계정의 구성원 이메일은 읽기 칸이고 까닭이 보인다', async () => {
+  myActions = ALL;
+  detail = { ...detail, kind: '소유자' };
+  renderDetail(TARGET, '');
+  const section = await screen.findByRole('region', { name: '구성원' });
+  fireEvent.click(await within(section).findByRole('button', { name: '편집' }));
+  expect(within(section).getByLabelText('이메일')).toHaveAttribute('readonly');
+  expect(within(section).getByText(/소유자 본인이 패스키로 확인하고 바꿉니다/)).toBeInTheDocument();
 });
 
 test('구성원 쓰기 권한이 없으면 편집 단추가 꺼지고 까닭이 보인다', async () => {

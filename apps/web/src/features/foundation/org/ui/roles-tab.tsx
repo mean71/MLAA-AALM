@@ -460,8 +460,11 @@ export function RolesTab({
   onChanged,
   startGiving = false,
   startProject,
+  canGrant = null,
 }: {
   account: AccountDetail;
+  /** 내 유효 권한에 권한 부여가 있는가 — 없으면 주기 · 바꾸기 · 회수를 끄고 까닭을 보인다 */
+  canGrant?: boolean | null | undefined;
   onChanged: () => Promise<void>;
   /** 사용자 관리의 줄 동작 「권한 켜기」로 왔으면 처음부터 빈 카드를 편다 */
   startGiving?: boolean;
@@ -470,7 +473,9 @@ export function RolesTab({
 }) {
   const session = useSession();
   const projects = useQ('Q-0019-08', undefined);
-  const blocked = grantBlockedReason(account, session.me?.id);
+  const blocked = grantBlockedReason(account, session.me?.id, canGrant);
+  // 내 권한을 읽는 동안은 까닭 없이 꺼 둔다 — 누른 뒤 거부되는 단추를 먼저 보이지 않는다
+  const waiting = canGrant === undefined;
   const [giving, setGiving] = useState(startGiving && blocked === null);
   const [replacing, setReplacing] = useState<GrantLine | undefined>();
   const [filter, setFilter] = useState<GrantFilter>(DEFAULT_GRANT_FILTER);
@@ -563,7 +568,8 @@ export function RolesTab({
           <span className="flex gap-2">
             {editable(grant) ? (
               <Button
-                disabled={busy || blocked !== null}
+                disabled={busy || waiting || blocked !== null}
+                aria-describedby={blocked ? 'grant-blocked' : undefined}
                 aria-label={t('org.grant.edit.of', { role: grant.role_name ?? '' })}
                 onClick={() => {
                   setGiving(false);
@@ -575,7 +581,8 @@ export function RolesTab({
               </Button>
             ) : null}
             <Button
-              disabled={busy || blocked !== null}
+              disabled={busy || waiting || blocked !== null}
+              aria-describedby={blocked ? 'grant-blocked' : undefined}
               aria-label={t('org.grant.revoke.of', { role: grant.role_name ?? '' })}
               onClick={() => {
                 setNotice(null);
@@ -602,7 +609,7 @@ export function RolesTab({
           <Button
             data-design-id="PG-ORG-02-T2:b-grant"
             variant="primary"
-            disabled={blocked !== null || giving || busy}
+            disabled={blocked !== null || waiting || giving || busy}
             aria-describedby={blocked ? 'grant-blocked' : undefined}
             onClick={() => {
               setNotice(null);

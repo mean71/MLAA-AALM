@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APP_NAV, crumbs, fillPath, visibleNav } from './nav';
+import { APP_NAV, PROJECT_NAV, crumbs, fillPath, visibleNav } from './nav';
 
 describe('메뉴 주소와 지금 위치', () => {
   it('주소의 자리를 채운다', () => {
@@ -48,6 +48,15 @@ describe('권한에 맞춘 메뉴', () => {
 
   it('계정 발급 권한이 있으면 사용자 관리 · 감사 로그가 보인다', () => {
     expect(ids(visibleNav(APP_NAV, ['P-ACCOUNT-ISSUE']))).toEqual(['PG-ORG-01', 'PG-ORG-07']);
+  });
+
+  it('감사 보기만 있으면 감사 로그만 보인다', () => {
+    expect(ids(visibleNav(APP_NAV, ['P-VIEW-META']))).toEqual(['PG-ORG-07']);
+  });
+
+  it('프로젝트 메뉴는 그 프로젝트의 권한으로 거른다 — 감사 메타 보기만 있으면 이력만', () => {
+    expect(ids(visibleNav(PROJECT_NAV, ['P-VIEW-META']))).toEqual(['PG-PRJ-02']);
+    expect(ids(visibleNav(PROJECT_NAV, ['P-VIEW-CONTENT']))).toEqual(['PG-REQ-01', 'PG-CHG-01']);
   });
 
   it('권한을 아직 모르면 메뉴를 그대로 둔다', () => {

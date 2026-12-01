@@ -71,7 +71,12 @@ export function effectiveCounts(
 export function grantBlockedReason(
   account: AccountDetail,
   myAccountId: string | undefined,
-): 'self' | 'not-work-account' | 'deleted' | null {
+  /** 내 유효 권한에 권한 부여(P-GRANT)가 있는가 — 아직 모르면 null(막지 않음, 서버가 판정) */
+  canGrant: boolean | null | undefined = null,
+): 'no-permission' | 'self' | 'not-work-account' | 'deleted' | null {
+  if (canGrant === false) {
+    return 'no-permission';
+  }
   if (account.retired_at) {
     return 'deleted';
   }

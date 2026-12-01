@@ -143,6 +143,14 @@ export const messages = {
   'account.logout': '로그아웃',
   'account.logout.busy': '로그아웃 중',
   'account.logout.failed': '로그아웃하지 못했습니다. 다시 시도해 주세요',
+  'account.switch': '계정 바꾸기',
+  'account.switch.how':
+    '다른 계정으로 일하려면 로그아웃한 뒤 로그인 화면에서 그 계정의 패스키로 로그인합니다',
+  'activate.signedIn.title': '이미 로그인해 있습니다',
+  'activate.signedIn.body':
+    '이 링크는 새 계정의 첫 접속입니다. 지금 로그인한 계정에서 로그아웃해야 이어서 패스키를 등록할 수 있습니다',
+  'activate.signedIn.logout': '로그아웃하고 계속',
+  'activate.signedIn.stay': '지금 계정으로 대시보드로',
 
   'field.optional': '선택',
 
@@ -154,7 +162,7 @@ export const messages = {
   'signup.closed': '지금은 가입을 받지 않습니다',
   'signup.gateError': '가입을 받는지 확인하지 못했습니다',
   'signup.two':
-    '계정이 둘 생깁니다 — 조직 관리용 소유자 계정과 일하는 업무 계정이 따로 생기고 패스키도 따로 등록합니다. 소유자 계정을 쓴 일은 따로 기록되고 알려집니다',
+    '가입하면 조직의 소유자 계정이 생깁니다 — 이 계정으로 바로 프로젝트를 만들고 일할 수 있습니다. 함께 일할 사람에게는 사용자 관리에서 업무 계정을 발급합니다. 소유자 계정이 한 일은 감사 로그에 남습니다',
   'signup.invite': '초대 코드',
   'signup.invite.hint': '초대받은 사람만 가입할 수 있습니다',
   'signup.invite.required': '초대 코드를 적어 주세요',
@@ -262,6 +270,8 @@ export const messages = {
   'org.info.noMember': '연결된 구성원이 없습니다',
   'org.info.teams': '팀 소속',
   'org.info.teamsTable': '팀 소속 표',
+  'org.member.email.owner':
+    '소유자 계정의 이메일은 소유자 본인이 패스키로 확인하고 바꿉니다 — 사용자 관리에서는 바꾸지 않습니다',
   'org.info.team': '팀',
   'org.info.joined': '넣은 때',
   'org.info.teamsEmpty': '들어 있는 팀이 없습니다',
@@ -271,7 +281,7 @@ export const messages = {
   'org.link.none': '연결 없음',
   'org.link.pending': '받은 사람이 메일의 활성화 링크로 첫 접속을 마치면 활성이 됩니다',
   'org.link.later':
-    '새 구성원 연결은 아직 이 화면에서 할 수 없습니다 — 연결할 구성원을 고르는 목록이 준비되지 않았습니다',
+    '이 화면에서는 구성원을 다시 연결할 수 없습니다 — 새 사람에게는 사용자 관리에서 계정을 새로 발급해 주세요',
   'org.link.unlinkedAt': '연결 없음 · {at} 해제',
   'org.link.unlink': '연결 해제',
   'org.link.unlink.ask':
@@ -354,6 +364,8 @@ export const messages = {
   'org.grant.revoke.done': '역할을 회수했습니다',
   'org.grant.revoke.failed': '회수하지 못했습니다. 다시 시도해 주세요',
   'org.grant.revoke.forbidden': '이 할당을 회수할 권한이 없습니다',
+  'org.grant.blocked.no-permission':
+    '역할을 주거나 거둘 권한이 없습니다 — 소유자 계정이나 권한 부여를 받은 관리자가 합니다',
   'org.grant.blocked.self': '자기 계정에는 역할을 줄 수 없습니다',
   'org.grant.blocked.not-work-account': '역할은 업무 계정에만 줍니다',
   'org.grant.blocked.deleted': '삭제된 계정에는 역할을 줄 수 없습니다',
@@ -781,7 +793,8 @@ export const messages = {
   'trace.empty': '이어진 기록이 없습니다',
   'req.table': '요구 표',
   'req.new': '요구 만들기',
-  'req.new.blocked': '요구를 쓸 권한이 없습니다 — 조직 관리자에게 이 프로젝트의 역할을 요청하세요',
+  'req.new.blocked':
+    '요구를 쓸 권한이 없습니다 — 소유자 계정이나 역할을 줄 수 있는 관리자에게 이 프로젝트의 편집자 역할을 요청하세요',
   'req.empty': '아직 요구가 없습니다 — 요구 만들기로 시작합니다',
   'req.col.no': '번호',
   'req.col.name': '이름',
@@ -836,7 +849,9 @@ export const messages = {
   'req.approve': '승인',
   'req.approve.busy': '확인 중',
   'req.approve.failed': '승인하지 못했습니다. 다시 해 보세요',
-  'req.approve.forbidden': '승인 권한이 없습니다 — 조직 관리자에게 승인자 역할을 요청하세요',
+  'req.approve.forbidden':
+    '승인이 거부됐습니다 — 그 사이 승인 권한이 바뀌었거나 이 요구를 승인할 수 없는 조건입니다. 새로 불러온 뒤 다시 확인해 주세요',
+  'req.approve.noRole': '승인 권한이 없습니다 — 지금은 소유자 계정으로 로그인해 승인합니다',
   'req.approve.stale': '그 사이 요구가 바뀌었습니다 — 새로 불러온 뒤 다시 승인해 주세요',
   'req.approve.done': '승인했습니다 — 버전 {version}이 승인본입니다',
   'req.approve.fromRequest':
@@ -958,6 +973,8 @@ export const messages = {
   'audit.narrowed': '대상: {target}',
   'audit.clearNarrow': '거르기 풀기',
   'audit.kindUnknown': '종류 정보 없음',
+  'audit.targetAccount': '계정 · {name}',
+  'audit.decision.all': '전부',
   'audit.agent': '에이전트 연결',
   'audit.failed': '감사 기록을 불러오지 못했습니다',
   'audit.approval': '승인에 묶인 것',

@@ -30,6 +30,9 @@ const SORTS = [
   ['origin', 'audit.sort.origin'],
 ] as const;
 type AuditSort = (typeof SORTS)[number][0];
+/** 판정 거르기 — 서버가 받는 값 */
+const DECISIONS = ['허용', '거부', '버전 불일치'] as const;
+type AuditDecision = (typeof DECISIONS)[number];
 
 function when(row: AuditRow): string {
   return row.at
@@ -59,8 +62,17 @@ export function AuditPanel({
   onOnlyTarget,
   expanded,
   findable = false,
+  decisionFilter = false,
+  accountLinks = false,
+  designIds,
 }: {
+  /** 화면 설계 항목 ID — 찾기 영역 · 표에 단다 */
+  designIds?: { find?: string; table?: string };
   target: AuditTarget;
+  /** 판정(허용 · 거부 · 버전 불일치)으로 거른다 */
+  decisionFilter?: boolean;
+  /** 대상이 이 조직의 계정이면(이름 표에 있으면) 사용자 상세로 잇는다 — 조직 감사 */
+  accountLinks?: boolean;
   /** 찾기 · 정렬을 둔다 — 서버가 받는 조건(글자 찾기 · 정렬)만 */
   findable?: boolean;
   view?: AuditView;
@@ -79,6 +91,7 @@ export function AuditPanel({
   const [typed, setTyped] = useState('');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<AuditSort>('');
+  const [decided, setDecided] = useState<AuditDecision | ''>('');
   const audits = useQ('Q-0019-09', {
     query: {
       ...target,
@@ -86,6 +99,7 @@ export function AuditPanel({
       size: size as 25 | 50 | 100,
       ...(q ? { q } : {}),
       ...(sort ? { sort } : {}),
+      ...(decided ? { decision: decided } : {}),
     },
   });
   const onFind = (event: FormEvent) => {
@@ -117,6 +131,16 @@ export function AuditPanel({
   );
   const targetCell = (row: AuditRow) => {
     if (!row.target_id) return <span className="text-text-muted">{t('audit.none')}</span>;
+    const account = accountLinks && !row.target_kind ? names.get(row.target_id) : undefined;
+    if (account !== undefined)
+      return (
+        <Link
+          to={`/org/users/${encodeURIComponent(row.target_id)}`}
+          className="text-text-link underline"
+        >
+          {t('audit.targetAccount', { name: account })}
+        </Link>
+      );
     const label = `${row.target_kind ?? t('audit.kindUnknown')} · ${row.target_id.slice(0, 8)}`;
     return projectId && row.target_kind === '요구' ? (
       <Link
@@ -195,21 +219,42 @@ export function AuditPanel({
   ];
   return (
     <div className="flex flex-col gap-3">
-      {findable ? (
+      {findable || decisionFilter ? (
         <form
           role="search"
+          data-design-id={designIds?.find}
           aria-label={t('audit.find')}
           className="flex flex-wrap items-end gap-3"
           onSubmit={onFind}
         >
-          <TextField
-            label={t('audit.find.q')}
-            type="search"
-            maxLength={200}
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-          />
-          <Button type="submit">{t('audit.find.submit')}</Button>
+          {findable ? (
+            <>
+              <TextField
+                label={t('audit.find.q')}
+                type="search"
+                maxLength={200}
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+              />
+              <Button type="submit">{t('audit.find.submit')}</Button>
+            </>
+          ) : null}
+          {decisionFilter ? (
+            <SelectField
+              label={t('audit.decision')}
+              value={decided}
+              onChange={(event) => {
+                setDecided(DECISIONS.find((value) => value === event.target.value) ?? '');
+                setPage(1);
+                setOpen(null);
+              }}
+            >
+              <option value="">{t('audit.decision.all')}</option>
+              {DECISIONS.map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </SelectField>
+          ) : null}
           <SelectField
             label={t('audit.sort')}
             value={sort}
@@ -236,63 +281,65 @@ export function AuditPanel({
         />
       ) : null}
       {!audits.isError || audits.data ? (
-        <DataTable
-          label={t(view === 'feed' ? 'audit.feed' : 'audit.table')}
-          columns={view === 'feed' ? feedColumns : tableColumns}
-          rows={
-            audits.data
-              ? (audits.data.items ?? []).map((row, index) => ({
-                  ...row,
-                  key: `${page}-${index}`,
-                }))
-              : undefined
-          }
-          rowKey={(row) => row.key}
-          emptyText={t('audit.empty')}
-          onRowClick={
-            view === 'feed' ? (row) => setOpen(open === row.key ? null : row.key) : undefined
-          }
-          selectedKey={view === 'feed' ? (open ?? undefined) : undefined}
-          expandedRow={
-            view === 'feed'
-              ? (row) =>
-                  open === row.key ? (
-                    <div className="flex flex-col gap-2">
-                      <dl className="grid gap-x-4 gap-y-1 text-md tablet:grid-cols-[max-content_1fr]">
-                        <dt className="text-text-muted">{t('audit.version')}</dt>
-                        <dd>{version(row)}</dd>
-                        <dt className="text-text-muted">{t('audit.basis')}</dt>
-                        <dd>{row.basis ?? t('audit.none')}</dd>
-                        <dt className="text-text-muted">{t('audit.origin')}</dt>
-                        <dd>{row.origin ?? t('audit.none')}</dd>
-                        <dt className="text-text-muted">{t('audit.decision')}</dt>
-                        <dd>{decision(row)}</dd>
-                      </dl>
-                      {expanded?.(row)}
-                    </div>
-                  ) : null
-              : undefined
-          }
-          paging={
-            audits.data
-              ? {
-                  page,
-                  size,
-                  total: audits.data.total ?? 0,
-                  onPage: (next) => {
-                    setPage(next);
-                    setOpen(null);
-                  },
-                  sizes: SIZES,
-                  onSize: (next) => {
-                    setSize(next);
-                    setPage(1);
-                    setOpen(null);
-                  },
-                }
-              : undefined
-          }
-        />
+        <div data-design-id={designIds?.table}>
+          <DataTable
+            label={t(view === 'feed' ? 'audit.feed' : 'audit.table')}
+            columns={view === 'feed' ? feedColumns : tableColumns}
+            rows={
+              audits.data
+                ? (audits.data.items ?? []).map((row, index) => ({
+                    ...row,
+                    key: `${page}-${index}`,
+                  }))
+                : undefined
+            }
+            rowKey={(row) => row.key}
+            emptyText={t('audit.empty')}
+            onRowClick={
+              view === 'feed' ? (row) => setOpen(open === row.key ? null : row.key) : undefined
+            }
+            selectedKey={view === 'feed' ? (open ?? undefined) : undefined}
+            expandedRow={
+              view === 'feed'
+                ? (row) =>
+                    open === row.key ? (
+                      <div className="flex flex-col gap-2">
+                        <dl className="grid gap-x-4 gap-y-1 text-md tablet:grid-cols-[max-content_1fr]">
+                          <dt className="text-text-muted">{t('audit.version')}</dt>
+                          <dd>{version(row)}</dd>
+                          <dt className="text-text-muted">{t('audit.basis')}</dt>
+                          <dd>{row.basis ?? t('audit.none')}</dd>
+                          <dt className="text-text-muted">{t('audit.origin')}</dt>
+                          <dd>{row.origin ?? t('audit.none')}</dd>
+                          <dt className="text-text-muted">{t('audit.decision')}</dt>
+                          <dd>{decision(row)}</dd>
+                        </dl>
+                        {expanded?.(row)}
+                      </div>
+                    ) : null
+                : undefined
+            }
+            paging={
+              audits.data
+                ? {
+                    page,
+                    size,
+                    total: audits.data.total ?? 0,
+                    onPage: (next) => {
+                      setPage(next);
+                      setOpen(null);
+                    },
+                    sizes: SIZES,
+                    onSize: (next) => {
+                      setSize(next);
+                      setPage(1);
+                      setOpen(null);
+                    },
+                  }
+                : undefined
+            }
+          />
+        </div>
       ) : null}
     </div>
   );

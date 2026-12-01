@@ -31,6 +31,7 @@ export function VersionCompare({ recordId, latest }: { recordId: string; latest:
       <h3 className="text-lg font-semibold text-text-strong">{t('history.compare')}</h3>
       <div className="flex flex-wrap items-end gap-2">
         <SelectField
+          data-design-id="PG-REQ-03:a"
           label={t('history.compare.from')}
           value={String(from)}
           onChange={(event) => setFrom(Number(event.target.value))}
@@ -42,6 +43,7 @@ export function VersionCompare({ recordId, latest }: { recordId: string; latest:
           ))}
         </SelectField>
         <SelectField
+          data-design-id="PG-REQ-03:b"
           label={t('history.compare.to')}
           value={String(to)}
           onChange={(event) => setTo(Number(event.target.value))}
@@ -53,7 +55,7 @@ export function VersionCompare({ recordId, latest }: { recordId: string; latest:
           ))}
         </SelectField>
         {diff.data ? (
-          <span role="status" className="text-md text-text-muted">
+          <span role="status" className="text-md text-text-muted" data-design-id="PG-REQ-03:n-diff">
             {counts.length
               ? counts.map(([kind, n]) => `${kind} ${n}`).join(' · ')
               : t('history.compare.same')}
@@ -69,31 +71,33 @@ export function VersionCompare({ recordId, latest }: { recordId: string; latest:
           retrying={diff.isFetching}
         />
       ) : (
-        <DataTable
-          label={t('history.compare.table')}
-          columns={[
-            {
-              key: 'what',
-              header: t('history.compare.what'),
-              cell: (row) =>
-                changeFieldName({ path: row.path ?? {}, old: row.old, new_value: row.new }, t),
-            },
-            { key: 'kind', header: t('history.compare.kind'), cell: (row) => row.kind },
-            {
-              key: 'old',
-              header: t('history.compare.old', { version: from }),
-              cell: (row) => valueText(row.old) || t('audit.none'),
-            },
-            {
-              key: 'new',
-              header: t('history.compare.new', { version: to }),
-              cell: (row) => valueText(row.new) || t('audit.none'),
-            },
-          ]}
-          rows={diff.data ? rows : undefined}
-          rowKey={(row) => String(row.key)}
-          emptyText={t('history.compare.same')}
-        />
+        <div data-design-id="PG-REQ-03:t-diff">
+          <DataTable
+            label={t('history.compare.table')}
+            columns={[
+              {
+                key: 'what',
+                header: t('history.compare.what'),
+                cell: (row) =>
+                  changeFieldName({ path: row.path ?? {}, old: row.old, new_value: row.new }, t),
+              },
+              { key: 'kind', header: t('history.compare.kind'), cell: (row) => row.kind },
+              {
+                key: 'old',
+                header: t('history.compare.old', { version: from }),
+                cell: (row) => valueText(row.old) || t('audit.none'),
+              },
+              {
+                key: 'new',
+                header: t('history.compare.new', { version: to }),
+                cell: (row) => valueText(row.new) || t('audit.none'),
+              },
+            ]}
+            rows={diff.data ? rows : undefined}
+            rowKey={(row) => String(row.key)}
+            emptyText={t('history.compare.same')}
+          />
+        </div>
       )}
     </section>
   );

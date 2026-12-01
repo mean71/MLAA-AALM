@@ -40,6 +40,7 @@ export const ROUTE_ACCESS = {
     'P-ROLE-WRITE',
     'P-POLICY-CHANGE',
     'P-GROUP-WRITE',
+    'P-VIEW-META',
   ],
   'PG-PRJ-02': ['P-VIEW-META'],
   'PG-HOME-01': 'signed-in',

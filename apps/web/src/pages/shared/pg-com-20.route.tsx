@@ -6,7 +6,7 @@ const MOVED: Readonly<Record<string, string>> = {
   '/about/features': '/about',
 };
 
-/** 없음 · 권한 없음 — 맞는 화면이 없는 모든 주소 */
+/** 없음 · 권한 없음 — 맞는 화면이 없는 모든 주소(틀은 배치 틀이 정한다) */
 export default function NotFoundRoute() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -14,9 +14,5 @@ export default function NotFoundRoute() {
   if (moved) {
     return <Navigate to={moved} replace />;
   }
-  return (
-    <main id="main" className="min-h-dvh bg-surface-bg">
-      <NotFoundState onHome={() => navigate('/')} />
-    </main>
-  );
+  return <NotFoundState onHome={() => navigate('/')} />;
 }

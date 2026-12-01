@@ -7,6 +7,8 @@ import { t } from '../../shared/i18n/t';
 import { Avatar } from '../../shared/ui/base/avatar';
 import { Button } from '../../shared/ui/base/button';
 import { Skeleton } from '../../shared/ui/base/skeleton';
+import { APP_NAV, visibleNav } from './nav';
+import { useOrgPermissions } from '../../shared/api/use-org-permissions';
 
 /** 계정의 갈래 이름 */
 const KIND_LABEL: Readonly<Record<string, MessageKey>> = {
@@ -14,6 +16,19 @@ const KIND_LABEL: Readonly<Record<string, MessageKey>> = {
   작업: 'account.kind.issued',
   '서비스 관리자': 'account.kind.admin',
 };
+
+/**
+ * 조직 관리로 가는 주소 — 조직 관리 메뉴에서 내 유효 권한으로 들어갈 수 있는 첫 화면. 없거나 아직 모르면 null.
+ * 계정 종류가 아니라 권한으로 판정한다(서비스 관리자 계정에는 조직 관리가 없다).
+ */
+export function orgEntry(
+  kind: string | undefined,
+  actions: readonly string[] | undefined,
+): string | null {
+  if (kind === '서비스 관리자' || !actions) return null;
+  const group = visibleNav(APP_NAV, actions).groups.find((g) => g.label === 'nav.group.org');
+  return group?.items[0]?.to ?? null;
+}
 
 /**
  * 내 계정 메뉴 — 상단 바의 프로필을 누르면 옆에 작은 창으로 뜬다.
@@ -26,6 +41,12 @@ export function AccountMenu({ me }: { me: Me | null }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { logout, busy, failed } = useLogout();
+  // 로그아웃을 시작하면 권한을 다시 묻지 않는다 — 세션이 끝난 뒤의 조회는 401이 된다
+  const [leaving, setLeaving] = useState(false);
+  // 메뉴를 펼쳤고 내 계정을 읽었을 때만 묻는다 — 세션을 확인하는 동안(로그인 전일 수 있음) 보내지 않는다
+  const permissions = useOrgPermissions(open && me !== null && !leaving);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const toOrg = orgEntry(me?.kind, permissions.data?.actions);
   const name = me?.member_name ?? null;
   const kind = me?.kind ? KIND_LABEL[me.kind] : undefined;
 
@@ -47,10 +68,13 @@ export function AccountMenu({ me }: { me: Me | null }) {
   }, [open]);
 
   const onLogout = async () => {
-    if (await logout()) {
-      setOpen(false);
-      navigate('/login', { replace: true });
+    setLeaving(true);
+    if (!(await logout())) {
+      setLeaving(false);
+      return;
     }
+    setOpen(false);
+    navigate('/login', { replace: true });
   };
 
   return (
@@ -82,8 +106,10 @@ export function AccountMenu({ me }: { me: Me | null }) {
               <Skeleton className="h-8 w-full" />
             ) : (
               <>
-                <Avatar name={name} />
-                <span className="min-w-0">
+                <span data-design-id="PG-COM-03:p-av">
+                  <Avatar name={name} />
+                </span>
+                <span className="min-w-0" data-design-id="PG-COM-03:d-acc">
                   <b className="block truncate text-lg text-text-strong">{name}</b>
                   <span className="block text-sm text-text-subtle">
                     {[me?.org_name, kind ? t(kind) : null].filter(Boolean).join(' · ')}
@@ -92,9 +118,22 @@ export function AccountMenu({ me }: { me: Me | null }) {
               </>
             )}
           </div>
-          {me?.kind === '소유자' ? (
+          <button
+            type="button"
+            data-design-id="PG-COM-03:l-switch"
+            aria-expanded={switchOpen}
+            onClick={() => setSwitchOpen((before) => !before)}
+            className="rounded-row px-2 py-1 text-left text-lg text-text-default hover:bg-state-hover"
+          >
+            {t('account.switch')}
+          </button>
+          {switchOpen ? (
+            <p className="px-2 text-md leading-body text-text-muted">{t('account.switch.how')}</p>
+          ) : null}
+          {toOrg ? (
             <Link
-              to="/org/users"
+              data-design-id="PG-COM-03:l-org"
+              to={toOrg}
               onClick={() => setOpen(false)}
               className="rounded-row px-2 py-1 text-lg text-text-default hover:bg-state-hover"
             >
@@ -107,6 +146,7 @@ export function AccountMenu({ me }: { me: Me | null }) {
             </p>
           ) : null}
           <Button
+            data-design-id="PG-COM-03:b-out"
             block
             busy={busy}
             busyLabel={t('account.logout.busy')}

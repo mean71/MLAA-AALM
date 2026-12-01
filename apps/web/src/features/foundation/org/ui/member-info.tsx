@@ -31,9 +31,18 @@ export function maskPhone(phone: string): string {
 }
 
 /** 이름 · 값 한 줄 */
-export function Item({ name, children }: { name: string; children: ReactNode }) {
+export function Item({
+  name,
+  children,
+  designId,
+}: {
+  name: string;
+  children: ReactNode;
+  /** 화면 설계 항목 ID */
+  designId?: string;
+}) {
   return (
-    <div className="grid gap-1 tablet:grid-cols-4">
+    <div className="grid gap-1 tablet:grid-cols-4" data-design-id={designId}>
       <dt className="text-md font-semibold text-text-muted">{name}</dt>
       <dd className="text-text-strong tablet:col-span-3">{children}</dd>
     </div>
@@ -89,6 +98,8 @@ function MemberSection({
   const form = useForm<MemberForm>({ mode: 'onBlur', defaultValues: saved });
   const errors = form.formState.errors;
   const busy = form.formState.isSubmitting;
+  // 소유자 계정에 이은 구성원의 이메일은 여기서 바꾸지 않는다(서버도 거부) — 읽기 칸과 까닭
+  const ownerEmail = account.kind === '소유자';
   const emailChanged = form.watch('email').trim().toLowerCase() !== saved.email.toLowerCase();
   const blocked =
     canWrite === false
@@ -165,6 +176,7 @@ function MemberSection({
           className="flex flex-col gap-3"
         >
           <TextField
+            data-design-id="PG-ORG-02-T1:f-name"
             label={t('org.info.name')}
             autoComplete="off"
             maxLength={100}
@@ -175,16 +187,20 @@ function MemberSection({
             })}
           />
           <TextField
+            data-design-id="PG-ORG-02-T1:f-email"
             label={t('org.info.email')}
             type="email"
             inputMode="email"
             autoComplete="off"
             maxLength={254}
             disabled={busy}
+            readOnly={ownerEmail}
             hint={
-              emailChanged && account.email_state === '인증됨'
-                ? t('org.member.email.reverify')
-                : t('org.member.email.hint')
+              ownerEmail
+                ? t('org.member.email.owner')
+                : emailChanged && account.email_state === '인증됨'
+                  ? t('org.member.email.reverify')
+                  : t('org.member.email.hint')
             }
             error={errors.email?.message}
             {...form.register('email', {
@@ -192,6 +208,7 @@ function MemberSection({
             })}
           />
           <TextField
+            data-design-id="PG-ORG-02-T1:f-phone"
             label={t('org.info.phone')}
             optional
             inputMode="numeric"
@@ -225,7 +242,13 @@ function MemberSection({
                 >
                   {t('common.cancel')}
                 </Button>
-                <Button type="submit" variant="primary" busy={busy} busyLabel={t('org.issue.busy')}>
+                <Button
+                  data-design-id="PG-ORG-02-T1:b-save"
+                  type="submit"
+                  variant="primary"
+                  busy={busy}
+                  busyLabel={t('org.issue.busy')}
+                >
                   {t('org.member.save')}
                 </Button>
               </>
@@ -239,7 +262,7 @@ function MemberSection({
           <Item name={t('org.info.phone')}>
             {account.phone ? maskPhone(account.phone) : t('org.info.none')}
           </Item>
-          <Item name={t('org.info.emailSource')}>
+          <Item name={t('org.info.emailSource')} designId="PG-ORG-02-T1:v-email">
             {account.email_state === '인증됨'
               ? t('org.info.verified', { at: day(account.email_verified_at) })
               : t('org.info.unverified')}
@@ -331,7 +354,11 @@ function TeamsSection({
   };
 
   return (
-    <section aria-label={t('org.info.teams')} className="flex flex-col gap-2">
+    <section
+      aria-label={t('org.info.teams')}
+      data-design-id="PG-ORG-02-T1:t-teams"
+      className="flex flex-col gap-2"
+    >
       <h2 className="text-lg font-bold text-text-strong">{t('org.info.teams')}</h2>
       <NoticeLine notice={notice} />
       <DataTable
@@ -396,6 +423,7 @@ function TeamsSection({
       />
       <div className="flex flex-wrap items-end gap-3">
         <SelectField
+          data-design-id="PG-ORG-02-T1:f-team"
           label={t('org.member.team.pick')}
           value={teamId}
           disabled={canWrite !== true || busy}
@@ -419,6 +447,7 @@ function TeamsSection({
           ))}
         </SelectField>
         <Button
+          data-design-id="PG-ORG-02-T1:b-add"
           disabled={canWrite !== true}
           busy={busy && asking === null}
           busyLabel={t('org.issue.busy')}

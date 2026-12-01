@@ -21,13 +21,17 @@ function useOrgNames(): ReadonlyMap<string, string> {
   return names;
 }
 
-/** 감사 로그(조직) — 조직 전체의 기록을 최근 것부터. 서버가 기간 · 조건을 받지 않아 찾기 영역은 두지 않는다 */
+/**
+ * 감사 로그(조직) — 조직 전체의 기록을 최근 것부터. 글자 찾기 · 정렬 · 판정으로 거르고(기간 조건은 서버가 받지 않는다),
+ * 대상이 계정이면 사용자 상세로 잇는다.
+ */
 function OrganizationAudit() {
   const names = useOrgNames();
   const total = useAuditTotal({});
   return (
     <div data-screen-id="PG-ORG-07">
       <PageHead
+        titleDesignId="PG-ORG-07:title"
         title={
           total === undefined
             ? t('page.orgAudit.title')
@@ -35,7 +39,15 @@ function OrganizationAudit() {
         }
       />
       <p className="mb-3 text-md text-text-muted">{t('audit.orgScope')}</p>
-      <AuditPanel key="organization" target={{}} names={names} />
+      <AuditPanel
+        designIds={{ find: 'PG-ORG-07:q', table: 'PG-ORG-07:t-aud' }}
+        key="organization"
+        target={{}}
+        names={names}
+        findable
+        decisionFilter
+        accountLinks
+      />
     </div>
   );
 }

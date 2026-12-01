@@ -138,6 +138,13 @@ const adapter: AxiosAdapter = async (config) => {
     );
     return json({ items: rows, total: rows.length, page: 1, size: 100 });
   }
+  if (url.pathname === '/api/v1/org/accounts')
+    return json({
+      items: [{ id: 'acc-9', member_name: '기획 A', kind: '작업' }],
+      total: 1,
+      page: 1,
+      size: 100,
+    });
   if (url.pathname.endsWith('/versions/compare'))
     return json({
       from_version: Number(url.searchParams.get('from_version')),
@@ -185,6 +192,18 @@ const adapter: AxiosAdapter = async (config) => {
                 decision: target ? '허용' : '거부',
                 origin: '웹',
               },
+              ...(target
+                ? []
+                : [
+                    {
+                      acc_id: 'actor-id',
+                      action_id: 'P-ACCOUNT-ISSUE',
+                      target_id: 'acc-9',
+                      at: '2026-11-28T00:00:00Z',
+                      decision: '허용',
+                      origin: '웹',
+                    },
+                  ]),
             ],
         total: empty ? 0 : 51,
         page,
@@ -248,6 +267,18 @@ test('조직 감사에는 대상 조건이 없고 대상 없는 거부된 시도
   expect(await within(table).findByText('거부')).toBeInTheDocument();
   expect(Object.fromEntries(auditCalls()[0].searchParams)).toEqual({ page: '1', size: '50' });
   expect(screen.getByRole('heading', { name: '감사 로그 51건' })).toBeInTheDocument();
+});
+test('조직 감사 — 대상이 계정이면 사용자 상세로 잇고, 판정으로 거른다', async () => {
+  show(<AuditPage />);
+  const table = await screen.findByRole('table', { name: '감사 기록 표' });
+  expect(await within(table).findByRole('link', { name: '계정 · 기획 A' })).toHaveAttribute(
+    'href',
+    '/org/users/acc-9',
+  );
+  fireEvent.change(screen.getByRole('combobox', { name: '판정 결과' }), {
+    target: { value: '거부' },
+  });
+  await waitFor(() => expect(auditCalls().at(-1)?.searchParams.get('decision')).toBe('거부'));
 });
 test('감사 다음 쪽에서도 프로젝트 대상 조건을 그대로 보낸다', async () => {
   show(<AuditPage projectId="p1" />);

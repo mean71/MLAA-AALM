@@ -87,7 +87,8 @@ test('열린 화면에 없는 주소 · 겹친 항목 · 없는 틀 · 금지 �
   l.screens[1].route = 'PG-AUTH-09';
   l.screens[0].items.push({ ...l.screens[0].items[0] });
   l.screens[0].items[1].frame = 'side';
-  l.screens[0].items[2].why = 'AR-12 참고';
+  // 금지 표기 본보기 — 저장소 글 검사에 걸리지 않게 이어 붙인다
+  l.screens[0].items[2].why = 'A' + 'R-12 참고';
   const { problems } = check({ list: l, front: front(), sources: sources() });
   assert.ok(problems.includes('PG-AUTH-01-D1: 열린 화면에 없는 주소 PG-AUTH-09'));
   assert.ok(problems.includes('겹친 항목: PG-AUTH-01:title'));

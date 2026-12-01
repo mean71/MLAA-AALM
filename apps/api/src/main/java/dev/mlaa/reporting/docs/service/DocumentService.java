@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -30,7 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 문서 보기 — 양식 하나를 그 프로젝트의 지금 기록으로 그린다.
  *
  * <p>따로 저장한 사본이 아니다. 기록을 고친 뒤 다시 열면 고친 값이 보인다. 칸마다 그 값이 온 기록 · 버전 · 칸을 함께 싣고, 승인되지 않은 버전이 하나라도 들었으면
- * 검토본이다. 지금은 요구사항 정의서 하나만 그린다(모르는 양식은 없는 것으로 답한다).
+ * 검토본이다. 기능 영역은 승인 · 후보만 싣고(후보는 절 머리에 표지, 실리면 검토본), 보류 · 폐기 영역과 그 요구는 싣지 않는다. 지금은 요구사항 정의서 하나만
+ * 그린다(모르는 양식은 없는 것으로 답한다).
  */
 @Service
 public class DocumentService {
@@ -39,6 +41,10 @@ public class DocumentService {
   private static final String REQUIREMENT = "요구";
   private static final String NOT_SET = "미정";
   private static final String NOT_LINKED = "미연결";
+  private static final String CANDIDATE = "후보";
+
+  /** 문서에 싣는 기능 영역의 보이는 상태 — 보류 · 폐기는 싣지 않는다 */
+  private static final Set<String> SHOWN_AREAS = Set.of(CANDIDATE, "승인");
 
   private static final List<Column> COLUMNS =
       List.of(
@@ -81,11 +87,18 @@ public class DocumentService {
     }
     List<RequirementLine> requirements = mapper.requirements(projectId);
     List<Section> sections = new ArrayList<>();
+    int count = 0;
     int criteria = 0;
     int approved = 0;
+    boolean candidateArea = false;
     // 기본 보기: 요구사항 문서(기능 영역)별로 묶고 묶음 안은 요구 번호 순, 묶음마다 요구 수.
-    // 요구가 없는 영역은 절로 넣지 않는다
+    // 요구가 없는 영역은 절로 넣지 않는다. 보류 · 폐기 영역은 싣지 않고, 후보 영역은 절 머리에 「후보」를 붙인다 —
+    // 후보 영역이 실리면 검토본이다(확정 문서에는 승인된 영역만)
     for (AreaLine area : mapper.areas(projectId)) {
+      String display = area.display();
+      if (!SHOWN_AREAS.contains(display)) {
+        continue;
+      }
       List<Row> rows = new ArrayList<>();
       for (RequirementLine line : requirements) {
         if (area.id().equals(line.areaId())) {
@@ -97,13 +110,22 @@ public class DocumentService {
       if (rows.isEmpty()) {
         continue;
       }
+      count += rows.size();
+      boolean candidate = display.equals(CANDIDATE);
+      candidateArea = candidateArea || candidate;
       String name = area.title() == null ? area.no() : area.title();
       sections.add(
           new Section(
-              area.id().toString(), name + " (" + rows.size() + ")", 1, "표", null, COLUMNS, rows));
+              area.id().toString(),
+              (candidate ? "[" + CANDIDATE + "] " : "") + name + " (" + rows.size() + ")",
+              1,
+              "표",
+              null,
+              COLUMNS,
+              rows));
     }
     Map<String, Integer> summary = new LinkedHashMap<>();
-    summary.put("요구 수", requirements.size());
+    summary.put("요구 수", count);
     summary.put("승인된 요구 수", approved);
     summary.put("수용 기준 수", criteria);
     return new DocumentView(
@@ -111,7 +133,7 @@ public class DocumentService {
         REQUIREMENTS,
         projectName,
         OffsetDateTime.now(clock),
-        approved < requirements.size(),
+        approved < count || candidateArea,
         Map.of(),
         summary,
         sections,

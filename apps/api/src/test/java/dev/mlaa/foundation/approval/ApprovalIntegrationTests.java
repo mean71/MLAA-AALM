@@ -280,6 +280,38 @@ class ApprovalIntegrationTests {
   }
 
   @Test
+  void 요청자_승인자_허용을_끄면_자기가_쓴_것은_승인하지_못하고_다른_사람은_승인한다() throws Exception {
+    // 켜져 있을 때 연 화면도 실행 직전에 다시 본다
+    JsonNode opened = flows.body(open(admin, 1).andExpect(status().isCreated()));
+    Seeds.run(
+        postgres,
+        """
+        insert into mlaa.org_policy_version (org_id, ver, selfapprove, session_ttl, idle_ttl, groupview, conn_kinds)
+        select org_id, ver + 1, false, session_ttl, idle_ttl, groupview, conn_kinds
+          from mlaa.org_policy_version order by ver desc limit 1;
+        """);
+    approve(admin, opened, adminDevice)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"));
+    open(admin, 1).andExpect(status().isForbidden());
+    assertThat(count("select count(*) from mlaa.approval where action_id = 'P-BASELINE-CHANGE'"))
+        .isZero();
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-BASELINE-CHANGE'"
+                    + " and decision = '거부' and target_id = '"
+                    + record
+                    + "'"))
+        .isGreaterThanOrEqualTo(2);
+
+    // 쓴 사람이 아닌 사람은 그대로 승인한다
+    JsonNode theirs = flows.body(open(owner, 1).andExpect(status().isCreated()));
+    approve(owner, theirs, ownerDevice)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.self_approval").value(false));
+  }
+
+  @Test
   void 승인은_승인_행위가_있는_계정만_한다() throws Exception {
     Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
     String memberAccount =

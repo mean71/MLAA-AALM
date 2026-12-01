@@ -66,6 +66,11 @@
     <include refid="openWhere"/>
   </select>
 
+  <select id="requestedBy" resultType="boolean">
+    select exists (select 1 from mlaa.record_approval_request
+                    where target_id = #{targetId} and target_ver = #{targetVersion} and requester_id = #{requesterId})
+  </select>
+
   <select id="projectExists" resultType="boolean">
     select exists (select 1 from mlaa.project where id = #{projectId})
   </select>

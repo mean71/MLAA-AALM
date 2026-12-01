@@ -35,13 +35,23 @@ export function ApprovalTodoBand({
   );
 }
 
-/** 결재할 일 옆 패널 — 줄을 누르면 그 요청으로 승인 화면(요구 상세)을 연다 */
+/** 결재 요청을 승인 화면에서 열 수 있는 대상 종류 — 요구는 요구 상세, 기능 영역(요구사항 문서)은 기능 영역 편집 */
+function openable(row: ApprovalRequest, areas: boolean): boolean {
+  return row.target_kind === '요구' || (areas && row.target_kind === '요구사항 문서');
+}
+
+/**
+ * 결재할 일 옆 패널 — 줄을 누르면 그 요청으로 승인 화면을 연다.
+ * 요구는 요구 상세, 기능 영역은 목록의 기능 영역 편집(onOpenArea)에서 승인한다.
+ */
 export function ApprovalTodoPanel({
   projectId,
   onClose,
+  onOpenArea,
 }: {
   projectId: string;
   onClose: () => void;
+  onOpenArea?: (areaId: string, requestId: string) => void;
 }) {
   const navigate = useNavigate();
   const people = useProjectPeople(projectId);
@@ -50,6 +60,10 @@ export function ApprovalTodoPanel({
   const [size, setSize] = useState<(typeof SIZES)[number]>(25);
   const requests = useApprovalRequests(projectId, page, size);
   const openRequest = (row: ApprovalRequest) => {
+    if (row.target_kind === '요구사항 문서') {
+      onOpenArea?.(row.target_id, row.id);
+      return;
+    }
     if (row.target_kind !== '요구') return;
     void navigate(
       `/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(row.target_id)}?approval_request=${encodeURIComponent(row.id)}`,
@@ -83,7 +97,7 @@ export function ApprovalTodoPanel({
               header: t('apr.todo.col.target'),
               cell: (row) => {
                 const text = `${row.target_no ?? ''} ${row.target_title ?? ''}`.trim();
-                return row.target_kind === '요구' ? (
+                return openable(row, !!onOpenArea) ? (
                   <button
                     type="button"
                     className="rounded-sm text-left font-semibold text-text-link underline"

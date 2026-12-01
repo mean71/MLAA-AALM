@@ -27,6 +27,12 @@ public interface RecordApprovalRequestMapper {
 
   int countOpen(@Param("projectId") UUID projectId);
 
+  /** 같은 사람이 같은 대상 · 버전에 이미 올린 요청이 있는가 */
+  boolean requestedBy(
+      @Param("targetId") UUID targetId,
+      @Param("targetVersion") int targetVersion,
+      @Param("requesterId") UUID requesterId);
+
   /** 이 조직에 있는 프로젝트인가 */
   boolean projectExists(@Param("projectId") UUID projectId);
 

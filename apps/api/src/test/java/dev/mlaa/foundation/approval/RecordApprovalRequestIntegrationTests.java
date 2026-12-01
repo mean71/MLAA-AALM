@@ -2,7 +2,9 @@ package dev.mlaa.foundation.approval;
 
 import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -21,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -287,6 +290,46 @@ class RecordApprovalRequestIntegrationTests {
                     .formatted(record)))
         .andExpect(status().isCreated());
     todo(admin2).andExpect(jsonPath("$.total").value(0));
+  }
+
+  @Test
+  void 같은_사람이_같은_버전에_다시_올리면_422이고_같은_요청_ID면_처음_결과다() throws Exception {
+    String key = UUID.randomUUID().toString();
+    String first =
+        flows
+            .body(
+                mvc.perform(
+                        post(CREATE.replace("{record_id}", record))
+                            .with(csrf())
+                            .header("Idempotency-Key", key)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"target_version\":1}")
+                            .cookie(writer))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    // 끊긴 뒤 같은 요청 ID로 다시 보내면 처음 결과 — 새 줄이 생기지 않는다
+    mvc.perform(
+            post(CREATE.replace("{record_id}", record))
+                .with(csrf())
+                .header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"target_version\":1}")
+                .cookie(writer))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.id").value(first));
+    // 새 요청 ID로 같은 버전을 다시 올리면 거부 — 다른 사람은 올릴 수 있다
+    request(record, 1, writer)
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"))
+        .andExpect(jsonPath("$.errors[0].field").value("/target_version"));
+    request(record, 1, admin2).andExpect(status().isCreated());
+    assertThat(
+            count(
+                "select count(*) from mlaa.record_approval_request where target_id = '"
+                    + record
+                    + "'"))
+        .isEqualTo(2);
   }
 
   @Test

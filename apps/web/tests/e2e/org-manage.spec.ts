@@ -58,6 +58,49 @@ test('소유자가 구성원 정보를 고치고 팀에 넣고 활성화 코드�
     await shot(page, '진짜-22-구성원-고침');
   });
 
+  await test.step('계정 감사 — 그 계정에 한 발급 · 연결 · 역할 · 구성원 고침이 행위 이름으로 보인다', async () => {
+    const audits = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/v1/audit-logs' &&
+        new URL(response.url()).searchParams.has('related_account_id'),
+    );
+    await page.getByRole('tab', { name: '감사' }).click();
+    expect((await audits).status()).toBe(200);
+    const table = page.getByRole('table', { name: '감사 기록 표' });
+    await expect(table.getByText('구성원 정보 쓰기').first()).toBeVisible();
+    await expect(table.getByText('계정 발급 · 폐기').first()).toBeVisible();
+    await expect(table.getByText('사람을 계정에 잇기 · 끊기').first()).toBeVisible();
+    await expect(table.getByText(/^P-[A-Z]/)).toHaveCount(0);
+    await shot(page, '진짜-22b-계정-감사');
+  });
+
+  await test.step('다시 연결 — 연결을 해제한 계정에 구성원을 고르고 확인 표시를 켜서 다시 잇는다', async () => {
+    await page.getByRole('tab', { name: '활성화 코드 · 로그인 수단' }).click();
+    const link = page.getByRole('region', { name: '구성원 연결' });
+    await link.getByRole('button', { name: '연결 해제' }).click();
+    await link.getByRole('group').getByRole('button', { name: '연결 해제' }).click();
+    await expect(link.getByText('연결을 해제했습니다')).toBeVisible();
+    const form = link.getByRole('form', { name: '이 계정에 구성원 연결' });
+    const submit = form.getByRole('button', { name: '구성원 연결' });
+    await expect(submit).toBeDisabled();
+    // 이어진 계정이 없는 구성원이 위에 — 방금 해제한 구성원
+    await form
+      .getByLabel('연결할 구성원')
+      .selectOption({ label: `${renamed} · ${issued.memberEmail}` });
+    await expect(submit).toBeDisabled();
+    await form.getByLabel('다른 연락처나 대면으로 본인을 확인했습니다').check();
+    await shot(page, '진짜-22c-다시-연결');
+    const linked = page.waitForResponse(
+      (response) =>
+        /\/api\/v1\/org\/accounts\/[^/]+\/link$/.test(new URL(response.url()).pathname) &&
+        response.request().method() === 'POST',
+    );
+    await submit.click();
+    expect((await linked).status()).toBe(201);
+    await expect(link.getByText(/구성원을 연결했습니다/)).toBeVisible();
+    await expect(link.getByText(`${renamed} 연결됨`)).toBeVisible();
+  });
+
   const teamName = `시험 팀 ${tag.slice(-6)}`;
   await test.step('팀 — 사용자 관리의 팀 보기에서 만든다', async () => {
     await page
@@ -72,6 +115,23 @@ test('소유자가 구성원 정보를 고치고 팀에 넣고 활성화 코드�
     await expect(page.getByText('저장했습니다')).toBeVisible();
     await expect(page.getByRole('table', { name: '팀 표' }).getByText(teamName)).toBeVisible();
     await shot(page, '진짜-23-팀');
+  });
+
+  await test.step('팀 보관 — 구성원이 없는 팀을 한 번 묻고 보관하면 목록에서 빠진다', async () => {
+    const spare = `보관할 팀 ${tag.slice(-6)}`;
+    await page.getByRole('button', { name: '팀 더하기' }).click();
+    const card = page.getByRole('region', { name: '팀 더하기' });
+    await card.getByLabel('팀 이름').fill(spare);
+    await card.getByRole('button', { name: '저장' }).click();
+    const table = page.getByRole('table', { name: '팀 표' });
+    await expect(table.getByText(spare)).toBeVisible();
+    await table.getByRole('button', { name: `${spare} 보관` }).click();
+    const ask = page.getByRole('group', { name: new RegExp(`「${spare}」 팀을 보관할까요`) });
+    await shot(page, '진짜-23b-팀-보관-묻기');
+    await ask.getByRole('button', { name: '보관' }).click();
+    await expect(page.getByText('팀을 보관했습니다')).toBeVisible();
+    await expect(table.getByText(spare)).toHaveCount(0);
+    await expect(table.getByText(teamName)).toBeVisible();
   });
 
   await test.step('팀 소속 — 사용자 정보에서 그 팀에 넣는다', async () => {

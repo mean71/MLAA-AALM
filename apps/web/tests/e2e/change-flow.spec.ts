@@ -55,6 +55,9 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
     let recordPath = '';
     let recordId = '';
     let changePath = '';
+    // 같은 승인본에서 함께 올린 둘째 요청 — 첫째가 반영되면 낡는다
+    let staleChangePath = '';
+    const staleTitle = '다른 초대 경로로도 가입한다';
     let areaId = '';
     let childPath = '';
     let childId = '';
@@ -117,8 +120,6 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       expect(data.total).toBe(0);
       expect(data.gaps).toEqual(expect.objectContaining({ '검증 방법 없음': 0 }));
       await expect(writer.getByLabel('검색어')).toBeEnabled();
-      // 서버가 받지 않는 기능 영역 거르기는 단추도 작업 사정 안내도 없다
-      await expect(writer.getByRole('button', { name: /^그 마디만 보기/ })).toHaveCount(0);
       await expect(writer.getByText(/준비되지/)).toHaveCount(0);
       const all = writer.waitForResponse((response) => {
         const url = new URL(response.url());
@@ -132,6 +133,36 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       expect(result.total).toBe(1);
       expect(result.items[0].aci_line_count).toBe(0);
       await expect(writer.getByRole('button', { name: before, exact: true })).toBeVisible();
+      // 목차의 [그 마디만 보기] — 서버가 그 기능 영역(지금 버전의 칸)으로 거른다. 다시 누르면 푼다
+      const onlyArea = writer.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return (
+          url.pathname === '/api/v1/projects/' + projectId + '/requirements' &&
+          url.searchParams.has('area_id')
+        );
+      });
+      await writer.getByRole('button', { name: '회원 관리만 보기' }).click();
+      const areaResponse = await onlyArea;
+      expect(areaResponse.status()).toBe(200);
+      const areaFilter = new URL(areaResponse.url()).searchParams.get('area_id');
+      const inArea = (await areaResponse.json()) as {
+        total: number;
+        items: { field_values: Record<string, unknown> }[];
+      };
+      expect(inArea.items.every((item) => item.field_values['req.group'] === areaFilter)).toBe(
+        true,
+      );
+      expect(inArea.total).toBe(areaFilter === areaId ? 1 : 0);
+      await expect(writer.getByRole('button', { name: '회원 관리만 보기' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await shot(writer, '그-마디만-보기');
+      await writer.getByRole('button', { name: '회원 관리만 보기' }).click();
+      await expect(writer.getByRole('button', { name: '회원 관리만 보기' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
       await writer.goto(recordPath);
     });
 
@@ -214,6 +245,23 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(approver.getByRole('heading', { name: new RegExp(before) })).toBeVisible();
     });
 
+    await test.step('작성자가 결재를 요청하면 새로 고쳐도 「결재 요청됨 · 올린 사람 · 때」가 남는다', async () => {
+      await writer.goto(recordPath);
+      await writer.getByRole('button', { name: '결재 요청', exact: true }).click();
+      await expect(writer.getByText(/결재를 요청했습니다/)).toBeVisible();
+      const reread = writer.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname ===
+            '/api/v1/records/' + recordId + '/approval-requests' &&
+          response.request().method() === 'GET',
+      );
+      await writer.reload();
+      expect((await reread).status()).toBe(200);
+      await expect(writer.getByText(/^결재 요청됨 · .+\(나\) · /)).toBeVisible();
+      await expect(writer.getByRole('button', { name: '결재 요청', exact: true })).toHaveCount(0);
+      await shot(writer, '결재-요청됨-새로-고침');
+    });
+
     await test.step('소유자 계정이 버전 2를 패스키로 승인한다', async () => {
       await approver.getByRole('button', { name: '승인', exact: true }).click();
       await expect(approver.getByText('승인했습니다 — 버전 2이 승인본입니다')).toBeVisible();
@@ -244,6 +292,16 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await writer.goto(recordPath);
       await expect(writer.getByRole('heading', { name: new RegExp(before) })).toBeVisible();
       await expect(writer.getByText('버전 2', { exact: true })).toBeVisible();
+      // 같은 승인본에서 둘째 요청 — 첫째가 반영되면 이것은 낡는다
+      await writer.getByRole('button', { name: '변경 요청으로 올리기' }).click();
+      const second = writer.getByRole('complementary', { name: '변경 요청 올리기' });
+      await second.getByLabel('이름').fill(staleTitle);
+      await second.getByLabel('바꾸려는 이유').fill('다른 경로의 초대도 받는다');
+      await second.getByRole('button', { name: '올리기' }).click();
+      await expect(writer).toHaveURL(/\/changes\/[^/]+$/);
+      staleChangePath = new URL(writer.url()).pathname;
+      expect(staleChangePath).not.toBe(changePath);
+      await writer.goto(recordPath);
     });
 
     await test.step('다른 계정이 목록에서 비교하고 패스키 승인으로 반영한다', async () => {
@@ -494,6 +552,44 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       expect(organization.items.length).toBeGreaterThan(0);
       await expect(owner.getByRole('table', { name: '감사 기록 표' })).toBeVisible();
       await shot(owner, '조직-감사');
+    });
+
+    await test.step('낡은 변경 요청의 [다시 올리기]는 바꾸려던 값이 채워진 채 올리기 패널을 연다', async () => {
+      await writer.goto(`/projects/${projectId}/changes`);
+      await writer.getByLabel('상태', { exact: true }).selectOption('낡음');
+      const table = writer.getByRole('table', { name: '변경 요청 표' });
+      await expect(table.getByRole('button', { name: '요약 펴기' })).toHaveCount(1);
+      await table.getByRole('button', { name: '요약 펴기' }).click();
+      await table.getByRole('link', { name: '다시 올리기' }).click();
+      await expect(writer).toHaveURL(/[?&]again=/);
+      const url = new URL(writer.url());
+      expect(url.pathname).toBe(recordPath);
+      expect(url.searchParams.get('propose')).toBe('1');
+      expect(url.searchParams.get('again')).toBe(staleChangePath.split('/').at(-1));
+      const panel = writer.getByRole('complementary', { name: '변경 요청 올리기' });
+      await expect(panel.getByLabel('이름')).toHaveValue(staleTitle);
+      await expect(panel.getByText(/낡은 변경 요청이 바꾸려던 값을 채웠습니다/)).toBeVisible();
+      await shot(writer, '다시-올리기-채워짐');
+      await panel.getByRole('button', { name: '취소' }).click();
+    });
+
+    await test.step('승인 권한이 없어도 활동 기록을 보는 계정은 승인 줄을 펴서 승인한 사람 · 때를 본다', async () => {
+      await writer.goto(`/projects/${projectId}/history?target=${recordId}&kind=요구`);
+      const feed = writer.getByRole('table', { name: '기록 줄' });
+      await expect(feed).toBeVisible();
+      // 행위는 세부 권한 사전의 이름 — ID 글자는 보이지 않는다
+      await expect(feed.getByText('요구 쓰기', { exact: true }).first()).toBeVisible();
+      await expect(feed.getByText(/^P-[A-Z]/)).toHaveCount(0);
+      const row = feed
+        .getByRole('row')
+        .filter({ has: writer.getByText('승인', { exact: true }) })
+        .first();
+      await row.getByRole('button', { name: '나머지 칸 펴기' }).click();
+      const approvals = writer.getByRole('table', { name: '승인 기록 표' }).first();
+      await expect(approvals).toBeVisible();
+      await expect(approvals.getByRole('columnheader', { name: '승인한 사람' })).toBeVisible();
+      await expect(writer.getByText('승인 기록을 볼 수 없습니다')).toHaveCount(0);
+      await shot(writer, '승인-기록-감사-보기');
     });
   } finally {
     await writerContext.close();

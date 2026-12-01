@@ -104,13 +104,24 @@ function renderLogin(): QueryClient {
   return queryClient;
 }
 
-test('넣을 칸이 없다 — 안내와 패스키 단추, 가입으로 가는 길만 있다', () => {
+test('넣을 칸이 없다 — 안내와 패스키 단추, 가입 · 서비스 소개로 가는 길이 있다', () => {
   renderLogin();
 
   expect(screen.getByRole('heading', { name: '로그인' })).toBeInTheDocument();
   expect(screen.getByText(/계정이나 이메일을 넣지 않습니다/)).toBeInTheDocument();
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(screen.getByRole('link', { name: '가입' })).toHaveAttribute('href', '/signup');
+  expect(screen.getByRole('link', { name: '서비스 소개' })).toHaveAttribute('href', '/');
+});
+
+test('복구 신청은 화면이 열리기 전이라 링크가 아닌 글과 「준비 중」으로 보이고, 쓰는 사람을 알린다', () => {
+  renderLogin();
+
+  const recover = screen.getByText(/복구 신청$/);
+  expect(recover.closest('a')).toBeNull();
+  expect(recover).toHaveTextContent('준비 중');
+  expect(screen.queryByRole('link', { name: /복구/ })).toBeNull();
+  expect(screen.getByText(/조직 관리자에게 다시 연결해 달라고/)).toBeInTheDocument();
 });
 
 test('패스키로 로그인하면 시작 → 패스키 창 → 끝 차례로 보내고 내 계정을 새로 읽는다', async () => {

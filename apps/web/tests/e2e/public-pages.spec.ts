@@ -87,6 +87,10 @@ test('로그인하지 않고 메인 페이지에서 화면을 둘러보고 서�
     await page.getByRole('link', { name: '무료로 시작하기' }).first().click();
     await expect(page).toHaveURL(/\/signup$/);
     await expect(page.getByRole('heading', { name: '가입', exact: true })).toBeVisible();
+    // 로그인 전 화면에도 공개 화면과 같은 바닥이 있다
+    await expect(
+      page.getByRole('contentinfo').getByRole('link', { name: '개인정보 처리방침' }),
+    ).toBeVisible();
     await page.getByRole('banner').getByRole('link', { name: 'MLAA' }).click();
     await expect(page.getByRole('heading', { level: 1, name: MAIN_TITLE })).toBeVisible();
     await page.getByRole('contentinfo').getByRole('link', { name: '이용약관' }).click();

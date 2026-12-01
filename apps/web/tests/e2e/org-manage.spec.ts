@@ -98,6 +98,12 @@ test('소유자가 구성원 정보를 고치고 팀에 넣고 활성화 코드�
   });
 
   expect(issued.memberEmail).toContain('@');
-  // 이 줄에서 실패한 응답은 로그인 전의 내 계정 조회(401)뿐이어야 한다
-  expect(failures.filter((line) => !line.startsWith('401 GET /api/v1/me'))).toEqual([]);
+  // 실패한 응답은 로그인 전의 내 계정 조회(401)와 아직 게시하지 않은 운영 고지(404)뿐이어야 한다
+  expect(
+    failures.filter(
+      (line) =>
+        !line.startsWith('401 GET /api/v1/me') &&
+        !/^404 GET \/api\/v1\/public\/legal-documents /.test(line),
+    ),
+  ).toEqual([]);
 });

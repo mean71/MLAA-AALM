@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>요청은 추가만 하고 닫지 않는다 — 상태는 계산한다: 그 버전이 승인되면(요청에서 연 승인 · 바로 한 승인 · 변경 요청 반영 어느 길이든) 같은 대상 · 버전의
  * 요청은 모두 닫힘, 승인 안 된 채 대상이 새 버전이 되면 낡음. 올리기는 대상 기록 종류의 쓰기 행위로 판정하고 공통 쓰기 틀을 지난다(사람 · 에이전트 같은 길).
+ * 같은 사람이 같은 대상 · 버전에 두 번 올리지 못한다(같은 요청 ID로 다시 오면 처음 결과).
  */
 @Service
 public class RecordApprovalRequestService {
@@ -108,6 +109,11 @@ public class RecordApprovalRequestService {
             }
             if (checked.approved()) {
               throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 승인된 버전입니다");
+            }
+            // 지금 버전이고 승인 전이므로 같은 사람의 앞선 요청은 아직 열려 있다 — 겹쳐 쌓지 않는다
+            if (mapper.requestedBy(recordId, targetVersion, current.accountId())) {
+              throw MlaaException.field(
+                  ErrorCode.VALUE_CHECK_FAILED, "/target_version", "이미 결재를 요청한 버전입니다");
             }
           }
 

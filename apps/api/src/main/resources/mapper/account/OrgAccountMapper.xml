@@ -148,7 +148,7 @@
 
   <insert id="insertActivationCode">
     insert into mlaa.activation_code (id, org_id, hash, link_id, issuer_id, expire, mem_id, origin, mail_intent)
-    values (#{id}, #{organizationId}, #{hash}, #{linkId}, #{issuerId}, #{expiresAt}, #{memberId}, '연결 발급',
+    values (#{id}, #{organizationId}, #{hash}, #{linkId}, #{issuerId,jdbcType=OTHER}, #{expiresAt}, #{memberId}, '연결 발급',
             #{mailIntent,jdbcType=OTHER})
   </insert>
 

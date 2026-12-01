@@ -34,6 +34,19 @@ public interface AuditLog {
   /** 가입 처리의 되돌림과 독립된 서비스 상한 사건. */
   void signupLimitReached();
 
+  /** 로그인 세션 밖에서 서버가 한 일의 허용 한 건 — 설치 명령만. 계정 칸은 비고 출처는 「서버 상태」다. 부르는 쪽 트랜잭션(조직 맥락이 걸린)에 참여한다. */
+  void serverAllowed(UUID organizationId, AuditEntry entry);
+
+  /**
+   * 설치 명령의 조직 밖 사건 한 줄 — 서비스 관리자 칸 · 행위 칸은 비운다(서비스 관리자의 행위가 아니다). 부르는 쪽 트랜잭션에 참여한다.
+   *
+   * @param kind 사건 종류 — 설치 명령의 셋만
+   * @param target 사건 대상(운영 조직 · 서비스 관리자 계정)
+   * @param activationCodeId 사건이 낸 활성화 코드 — 없으면 null
+   * @param basis 판단 근거(설치 명령 · 환경 · 판)
+   */
+  void installEvent(String kind, UUID target, @Nullable UUID activationCodeId, String basis);
+
   /** 인증된 주체의 허용 한 건 */
   default void allowed(CurrentAccount current, String actionId, @Nullable UUID targetId) {
     allowed(AuditActor.of(current), AuditEntry.of(actionId, targetId));

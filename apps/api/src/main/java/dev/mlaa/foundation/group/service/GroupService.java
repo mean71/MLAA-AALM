@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 조직 생성과 첫 정책 판. 가입의 바깥 트랜잭션을 나누지 않는다. */
+/** 조직 생성과 첫 정책 판. 가입 · 설치의 바깥 트랜잭션을 나누지 않는다. */
 @Service
 public class GroupService implements GroupApi {
   private final GroupMapper mapper;
@@ -21,6 +21,13 @@ public class GroupService implements GroupApi {
   public UUID createForSignup(UUID organizationId, String name, UUID ownerId, byte[] addressHash) {
     mapper.insertOrganization(organizationId, name, ownerId, addressHash);
     return organizationId;
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public UUID createOperator(String name, UUID ownerId) {
+    mapper.insertOperatorOrganization(OPERATOR_ORGANIZATION_ID, name, ownerId);
+    return OPERATOR_ORGANIZATION_ID;
   }
 
   @Override

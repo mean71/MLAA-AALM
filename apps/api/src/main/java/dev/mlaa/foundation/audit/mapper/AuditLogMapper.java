@@ -16,6 +16,13 @@ public interface AuditLogMapper {
 
   void signupLimitReached(@Param("id") UUID id);
 
+  void installEvent(
+      @Param("id") UUID id,
+      @Param("kind") String kind,
+      @Param("target") UUID target,
+      @Param("activationCodeId") @Nullable UUID activationCodeId,
+      @Param("basis") String basis);
+
   /** 감사 한 줄. 판정 원천 판이 없으면 쓰는 때의 조직 권한 판을 넣는다. */
   void insert(
       @Param("id") UUID id,

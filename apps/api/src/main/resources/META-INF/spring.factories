@@ -1,1 +1,1 @@
-org.springframework.context.ApplicationListener=dev.mlaa.global.config.StartupGuard
+org.springframework.context.ApplicationListener=dev.mlaa.global.config.StartupGuard,dev.mlaa.global.config.CommandMode

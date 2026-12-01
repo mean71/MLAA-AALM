@@ -65,13 +65,13 @@ public interface OrgAccountMapper {
       @Param("memberId") UUID memberId,
       @Param("confirmed") @Nullable Boolean confirmed);
 
-  /** 활성화 코드 — 링크 메일을 보낼 때만 발행 의도 ID가 있다 */
+  /** 활성화 코드 — 링크 메일을 보낼 때만 발행 의도 ID가 있다. 발급자는 설치 명령이면 비운다 */
   void insertActivationCode(
       @Param("id") UUID id,
       @Param("organizationId") UUID organizationId,
       @Param("hash") byte[] hash,
       @Param("linkId") UUID linkId,
-      @Param("issuerId") UUID issuerId,
+      @Param("issuerId") @Nullable UUID issuerId,
       @Param("memberId") UUID memberId,
       @Param("expiresAt") OffsetDateTime expiresAt,
       @Param("mailIntent") @Nullable UUID mailIntent);

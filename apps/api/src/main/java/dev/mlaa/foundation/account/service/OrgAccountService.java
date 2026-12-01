@@ -2,6 +2,7 @@ package dev.mlaa.foundation.account.service;
 
 import dev.mlaa.foundation.account.domain.ActivationCodeRow;
 import dev.mlaa.foundation.account.domain.GrantRow;
+import dev.mlaa.foundation.account.domain.IssuedCode;
 import dev.mlaa.foundation.account.domain.MemberRef;
 import dev.mlaa.foundation.account.domain.OrgAccountRow;
 import dev.mlaa.foundation.account.domain.RoleRef;
@@ -28,7 +29,6 @@ import dev.mlaa.foundation.account.dto.OrgAccountDtos.RoleLine;
 import dev.mlaa.foundation.account.mapper.OrgAccountMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.DenyReason;
-import dev.mlaa.global.common.CodeHasher;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
@@ -41,9 +41,6 @@ import dev.mlaa.global.common.RoleScope;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.LinkCredentialsPort;
 import dev.mlaa.global.port.RequestLedgerPort;
-import java.time.Clock;
-import java.time.Duration;
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -67,9 +64,6 @@ public class OrgAccountService {
 
   private static final Logger log = LoggerFactory.getLogger(OrgAccountService.class);
 
-  /** 정책 값(가설 — 측정 뒤 다시 정함) */
-  static final Duration ACTIVATION_CODE_LIFETIME = Duration.ofDays(3);
-
   private static final Set<String> ACCOUNT_SORT =
       Set.of("display", "kind", "member_name", "linked", "email_state", "email_verified_at");
   private static final Set<String> CODE_SORT =
@@ -78,9 +72,8 @@ public class OrgAccountService {
   private final OrgAccountMapper mapper;
   private final AuthorizationPort permissions;
   private final AuditLog audit;
-  private final CodeHasher hasher;
+  private final ActivationCodes codes;
   private final DbScope scope;
-  private final Clock clock;
   private final MailPort mail;
   private final PublicLinks links;
   private final LinkCredentialsPort credentials;
@@ -90,9 +83,8 @@ public class OrgAccountService {
       OrgAccountMapper mapper,
       AuthorizationPort permissions,
       AuditLog audit,
-      CodeHasher hasher,
+      ActivationCodes codes,
       DbScope scope,
-      Clock clock,
       MailPort mail,
       PublicLinks links,
       LinkCredentialsPort credentials,
@@ -100,9 +92,8 @@ public class OrgAccountService {
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;
-    this.hasher = hasher;
+    this.codes = codes;
     this.scope = scope;
-    this.clock = clock;
     this.mail = mail;
     this.links = links;
     this.credentials = credentials;
@@ -324,18 +315,13 @@ public class OrgAccountService {
       String memberEmail,
       @Nullable Boolean sendLinkMail) {
     boolean mailed = Boolean.TRUE.equals(sendLinkMail);
-    UUID codeId = Ids.next();
-    String code = hasher.randomToken();
-    OffsetDateTime expiresAt = OffsetDateTime.now(clock).plus(ACTIVATION_CODE_LIFETIME);
-    mapper.insertActivationCode(
-        codeId,
-        current.organizationId(),
-        hasher.plain(code),
-        linkId,
-        current.accountId(),
-        memberId,
-        expiresAt,
-        mailed ? Ids.next() : null);
+    IssuedCode issued =
+        codes.issue(
+            current.organizationId(),
+            linkId,
+            memberId,
+            current.accountId(),
+            mailed ? Ids.next() : null);
     if (mailed) {
       // 연결이 실제로 저장된 뒤에만 보낸다 — 되돌려진 연결의 링크가 나가지 않게
       MailPort.Message message =
@@ -343,10 +329,11 @@ public class OrgAccountService {
               memberEmail,
               "MLAA 첫 접속 안내",
               "아래 링크에서 첫 접속을 마쳐 주세요(이메일 인증 → 패스키 등록). "
-                  + links.activation(code)
+                  + links.activation(issued.code())
                   + " 이 링크는 한 번만 쓸 수 있고 "
-                  + ACTIVATION_CODE_LIFETIME.toDays()
+                  + ActivationCodes.LIFETIME.toDays()
                   + "일 뒤에는 쓸 수 없습니다.");
+      UUID codeId = issued.id();
       TransactionSynchronizationManager.registerSynchronization(
           new TransactionSynchronization() {
             @Override
@@ -363,7 +350,7 @@ public class OrgAccountService {
             }
           });
     }
-    return new Resent(codeId, code, expiresAt);
+    return new Resent(issued.id(), issued.code(), issued.expiresAt());
   }
 
   /** 연결 해제 — 계정과 역할 할당은 남고, 그 연결의 패스키 · 열린 세션 · 쓰지 않은 활성화 코드가 무효가 된다. */

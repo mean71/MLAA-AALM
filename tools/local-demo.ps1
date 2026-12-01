@@ -1,9 +1,12 @@
 ﻿# 로컬 시연 전용. 실행 결과와 DB 사본은 저장소 밖 D 드라이브에 둔다.
 [CmdletBinding()]
 param(
-    [ValidateSet('db', 'api', 'web', 'up', 'down', 'open-signup', 'snapshot', 'restore', 'reset', 'run-api', 'run-web')]
+    [ValidateSet('db', 'api', 'web', 'up', 'down', 'open-signup', 'bootstrap', 'snapshot', 'restore', 'reset', 'run-api', 'run-web')]
     [string]$Action = 'up',
     [string]$Jar,
+    [string]$AdminName = '운영 담당',
+    [string]$AdminEmail = 'ops@mlaa.test',
+    [switch]$Resend,
     [ValidateRange(1024, 65535)][int]$DbPort = 5432,
     [ValidateRange(1024, 65535)][int]$ApiPort = 8080,
     [ValidateRange(1024, 65535)][int]$WebPort = 5173,
@@ -191,6 +194,28 @@ switch ($Action) {
         try { Invoke-Docker -Arguments @('exec', $container, 'psql', '-U', 'postgres', '-d', 'mlaa', '-v', 'ON_ERROR_STOP=1', '-q', '-f', '/tmp/open-signup.sql') }
         finally { & docker exec $container rm -f /tmp/open-signup.sql *> $null }
         Write-Host '가입 문 열림(로컬 DB). 화면에서 가입할 수 있습니다.'
+    }
+    'bootstrap' {
+        # 첫 서비스 관리자 설치 — 같은 실행 jar를 명령 모드로 한 번 돌린다(웹을 띄우지 않음). 서버가 변경 파일과 환경 표지를 넣은 뒤(api 다음)에 돌린다.
+        # 이름 · 주소는 환경변수로 넘긴다(명령 줄에 남지 않게). 출력은 로그 파일에 두고 결과 줄만 화면에 보인다 — 첫 접속 링크는 로그 파일의 「메일(보내지 않음)」 줄에 있다.
+        Assert-OwnedDb
+        if (-not $Jar -or -not (Test-Path -LiteralPath $Jar -PathType Leaf)) { throw '미리 빌드한 실행 jar를 -Jar로 지정하세요. 이 명령은 빌드하지 않습니다.' }
+        $jarPath = (Resolve-Path -LiteralPath $Jar).Path
+        $log = Join-Path $runtimeRoot 'Bootstrap.log'
+        $env:MK1_ENV = 'local'; $env:SPRING_PROFILES_ACTIVE = 'local'
+        $env:SPRING_DATASOURCE_URL = "jdbc:postgresql://localhost:$DbPort/mlaa"
+        $env:SPRING_DATASOURCE_USERNAME = 'mlaa_app'; $env:SPRING_DATASOURCE_PASSWORD = 'local-demo-fake'
+        $env:SPRING_FLYWAY_USER = 'mlaa_migrator'; $env:SPRING_FLYWAY_PASSWORD = 'local-demo-fake'
+        $env:MLAA_PUBLIC_BASE_URL = "http://localhost:$WebPort"; $env:MLAA_HTTP_ALLOWED_HOSTS = 'localhost'
+        $env:MLAA_BOOTSTRAP_RUN = 'first-admin'; $env:MLAA_BOOTSTRAP_ADMIN_NAME = $AdminName; $env:MLAA_BOOTSTRAP_ADMIN_EMAIL = $AdminEmail
+        $env:MLAA_BOOTSTRAP_RESEND = if ($Resend) { 'true' } else { 'false' }
+        # cmd의 넘김(>)은 바이트를 그대로 둔다 — 서버 출력(UTF-8)이 깨지지 않게
+        & cmd.exe /d /c "java -jar `"$jarPath`" > `"$log`" 2>&1"
+        $code = $LASTEXITCODE
+        $lines = @(Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -like '설치 결과*' })
+        if ($lines.Count -eq 0) { Write-Host "설치 결과 줄이 없습니다(종료 코드 $code). 로그: $log" } else { $lines | ForEach-Object { Write-Host $_ } }
+        Write-Host "첫 접속 링크: $log 의 「메일(보내지 않음)」 줄(공유 · 커밋하지 않음). 화면: http://localhost:$WebPort/ (web 먼저)"
+        exit $code
     }
     'snapshot' {
         Assert-OwnedDb

@@ -190,6 +190,60 @@ class EnvironmentValidationTests {
         .hasSize(2);
   }
 
+  /** 설치 명령(한 번 실행)에 필요한 값 — 시험 주소는 허용 목록 안 */
+  private static Map<String, String> bootstrap(String email) {
+    return Map.of(
+        "mlaa.bootstrap.run", "first-admin",
+        "mlaa.bootstrap.admin-name", "운영 담당",
+        "mlaa.bootstrap.admin-email", email);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"local", "test", "prod"})
+  void 설치_명령의_값이_맞으면_통과한다(String env) throws IOException {
+    assertThat(check(env, bootstrap("Someone@example.com"), NO_VARIABLES)).isEmpty();
+  }
+
+  @Test
+  void 설치_명령의_이름이_다르면_잡는다() throws IOException {
+    Map<String, String> given = new HashMap<>(bootstrap("someone@example.com"));
+    given.put("mlaa.bootstrap.run", "reset");
+    assertThat(check("local", given, NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("first-admin");
+  }
+
+  @Test
+  void 설치_명령에_이름이나_주소가_없거나_주소_꼴이_아니면_잡는다() throws IOException {
+    Map<String, String> noName = new HashMap<>(bootstrap("someone@example.com"));
+    noName.put("mlaa.bootstrap.admin-name", " ");
+    assertThat(check("local", noName, NO_VARIABLES)).singleElement().asString().contains("이름");
+    assertThat(check("local", bootstrap("not-an-address"), NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("이메일 주소")
+        .doesNotContain("not-an-address");
+  }
+
+  @Test
+  void 시험_환경의_설치_명령은_허용_목록_밖_주소를_잡는다() throws IOException {
+    assertThat(check("test", bootstrap("other@example.com"), NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("허용 목록")
+        .doesNotContain("other@example.com");
+    assertThat(check("prod", bootstrap("other@example.com"), NO_VARIABLES)).isEmpty();
+  }
+
+  @Test
+  void 다시_보내기는_설치_명령과_함께만_쓴다() throws IOException {
+    assertThat(check("local", Map.of("mlaa.bootstrap.resend", "true"), NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("resend");
+  }
+
   @Test
   void 결제_비밀_키는_글로_바꿀_때_가려진다() {
     PaymentProperties payment = new PaymentProperties("demo", "sk-do-not-print");

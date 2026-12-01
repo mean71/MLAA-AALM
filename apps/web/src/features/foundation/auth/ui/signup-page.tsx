@@ -122,6 +122,13 @@ interface FormValues {
 }
 
 /** 다시 받을 수 있는 시각 — 시 · 분 */
+/** 날짜 — 연-월-일(2026-11-20) */
+function dayText(iso: string): string {
+  const date = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 function clock(iso: string): string {
   return new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
 }
@@ -131,11 +138,14 @@ function SignupForm({
   gate,
   invitationCode,
   versions,
+  effective,
   onDone,
 }: {
   gate: Exclude<SignupGate, '닫힘'>;
   invitationCode: string | null;
   versions: LegalVersions;
+  /** 동의하는 버전의 시행일(연-월-일) */
+  effective: { terms: string; privacy: string };
   onDone: (response: PostAuthSignupResponse, organizationName: string) => void;
 }) {
   const inviteOnly = gate === '초대만';
@@ -370,7 +380,12 @@ function SignupForm({
         {...register('news')}
       />
       <p data-design-id="PG-AUTH-02:d-ver" className="text-md text-text-muted">
-        {t('signup.versions', { terms: versions.terms, privacy: versions.privacy })}
+        {t('signup.versions', {
+          terms: versions.terms,
+          termsAt: effective.terms,
+          privacy: versions.privacy,
+          privacyAt: effective.privacy,
+        })}
       </p>
       <Button
         data-design-id="PG-AUTH-02:b-join"
@@ -558,6 +573,10 @@ export function SignupPage() {
         gate={gate.data.gate}
         invitationCode={invitationCode}
         versions={{ terms: terms.data.version, privacy: privacy.data.version }}
+        effective={{
+          terms: dayText(terms.data.effective_at),
+          privacy: dayText(privacy.data.effective_at),
+        }}
         onDone={(response, organizationName) => setStage({ step: 2, response, organizationName })}
       />
     );

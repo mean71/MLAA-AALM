@@ -191,7 +191,8 @@ export const messages = {
   'signup.age.required': '만 14세 이상만 가입할 수 있습니다',
   'signup.opt.news': '제품 소식 메일을 받습니다',
   'signup.opt.hint': '끄고 가입해도 됩니다',
-  'signup.versions': '이용약관 {terms}판 · 개인정보 처리방침 {privacy}판에 대한 기록이 남습니다',
+  'signup.versions':
+    '이용약관 버전 {terms}({termsAt} 시행) · 개인정보 처리방침 버전 {privacy}({privacyAt} 시행) — 가입하면 이 버전에 동의한 기록이 남습니다',
   'signup.submit': '가입',
   'signup.submit.busy': '가입 중',
   'signup.failed': '가입하지 못했습니다. 적은 것을 확인하고 다시 시도해 주세요',

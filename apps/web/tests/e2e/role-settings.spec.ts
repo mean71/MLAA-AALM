@@ -231,11 +231,32 @@ test('있는 계정에 승인자 역할을 패스키로 주면 그 계정이 승
   }
   await owner.setViewportSize({ width: 1440, height: 900 });
   await owner.emulateMedia({ colorScheme: 'dark' });
-  await owner.getByRole('button', { name: '견주기' }).click();
+  await owner.getByRole('tab', { name: '견주기' }).click();
   await shot(owner, '권한설정-어두운-견주기');
-  await owner.getByRole('button', { name: '역할', exact: true }).click();
+  await owner.getByRole('tab', { name: '역할', exact: true }).click();
   await shot(owner, '권한설정-어두운-역할');
+  // 편집 중 긴 표를 내려도 열 머리 · 역할 목록 · 아래 행동 띠가 화면 안에 남는다
+  await owner.getByRole('button', { name: '편집', exact: true }).click();
+  for (const [width, height, scheme, name] of [
+    [1440, 900, 'dark', '권한설정-편집-내림-어두운-1440'],
+    [1440, 900, 'light', '권한설정-편집-내림-1440'],
+    [1024, 768, 'light', '권한설정-편집-내림-1024'],
+    [390, 844, 'light', '권한설정-편집-내림-휴대폰'],
+  ] as const) {
+    await owner.setViewportSize({ width, height });
+    await owner.emulateMedia({ colorScheme: scheme });
+    await owner.locator('#main').evaluate((main) => main.scrollTo(0, main.scrollHeight / 2));
+    const head = owner.getByRole('row').filter({ hasText: '남에게 줄 수 있음' }).first();
+    await expect(head).toBeInViewport();
+    await expect(owner.getByRole('button', { name: '저장 전 확인' })).toBeInViewport();
+    if (width >= 1024) {
+      await expect(owner.getByRole('list', { name: '역할 목록' })).toBeInViewport();
+    }
+    await shot(owner, name);
+  }
+  await owner.setViewportSize({ width: 1440, height: 900 });
   await owner.emulateMedia({ colorScheme: 'light' });
+  await owner.getByRole('button', { name: '취소', exact: true }).click();
   // 결재할 일 패널 · 좁아진 요구 표 — 긴 이름의 요구를 결재 요청으로 올려 패널에 줄을 둔다
   await member.goto(`/projects/${projectId}/requirements`);
   await member.getByRole('button', { name: '요구 만들기', exact: true }).click();

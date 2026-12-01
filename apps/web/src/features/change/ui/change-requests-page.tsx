@@ -124,7 +124,10 @@ function PickRecord({ projectId, onClose }: { projectId: string; onClose: () => 
   });
   const rows = approved.data?.items ?? [];
   return (
-    <div className="mb-4 flex flex-col gap-2 rounded-card border border-surface-border bg-surface-raised p-4">
+    <div
+      data-design-id="PG-CHG-01:f-pick"
+      className="mb-4 flex flex-col gap-2 rounded-card border border-surface-border bg-surface-raised p-4"
+    >
       {approved.isError ? (
         <p role="alert" className="text-tone-danger-fg">
           {t('chg.pick.failed')}
@@ -298,6 +301,7 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
   return (
     <div data-screen-id="PG-CHG-01">
       <PageHead
+        titleDesignId="PG-CHG-01:title"
         title={
           openCount !== undefined && allCount !== undefined
             ? t('chg.list.titleCount', { open: openCount, total: allCount })
@@ -305,7 +309,11 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
         }
         actions={
           canPropose ? (
-            <Button aria-expanded={picking} onClick={() => setPicking(!picking)}>
+            <Button
+              data-design-id="PG-CHG-01:b-new"
+              aria-expanded={picking}
+              onClick={() => setPicking(!picking)}
+            >
               {t('chg.list.new')}
             </Button>
           ) : null
@@ -321,6 +329,7 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
       ) : null}
       <form
         role="search"
+        data-design-id="PG-CHG-01:q"
         aria-label={t('chg.list.find')}
         className="mb-3 flex flex-wrap items-end gap-3"
         onSubmit={onFind}
@@ -376,84 +385,95 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
         />
       ) : null}
       {list.isError ? null : (
-        <DataTable
-          label={t('chg.list.table')}
-          columns={columns}
-          rows={rows}
-          paging={
-            list.data
-              ? {
-                  page,
-                  size,
-                  total: list.data.total ?? 0,
-                  onPage: setPage,
-                  sizes: SIZES,
-                  onSize: (next) => {
-                    setSize(next);
-                    setPage(1);
-                  },
-                }
-              : undefined
-          }
-          rowKey={(row) => row.id}
-          onRowClick={toggle}
-          selectedKey={open ?? undefined}
-          expandedRow={(row) =>
-            open === row.id ? (
-              <div className="flex flex-col gap-2">
-                <p>
-                  <span className="mr-2 font-semibold text-text-strong">{t('chg.col.reason')}</span>
-                  {row.reason || t('chg.cmp.empty')}
-                </p>
-                {row.reject_reason ? (
+        <div data-design-id="PG-CHG-01:t-cr">
+          <DataTable
+            label={t('chg.list.table')}
+            columns={columns}
+            rows={rows}
+            paging={
+              list.data
+                ? {
+                    page,
+                    size,
+                    total: list.data.total ?? 0,
+                    onPage: setPage,
+                    sizes: SIZES,
+                    onSize: (next) => {
+                      setSize(next);
+                      setPage(1);
+                    },
+                  }
+                : undefined
+            }
+            rowKey={(row) => row.id}
+            onRowClick={toggle}
+            selectedKey={open ?? undefined}
+            expandedRow={(row) =>
+              open === row.id ? (
+                <div data-design-id="PG-CHG-01:d-sum" className="flex flex-col gap-2">
                   <p>
                     <span className="mr-2 font-semibold text-text-strong">
-                      {t('chg.reject.reason')}
+                      {t('chg.col.reason')}
                     </span>
-                    {row.reject_reason}
+                    {row.reason || t('chg.cmp.empty')}
                   </p>
-                ) : null}
-                {row.status === '반영됨' ? (
-                  <RecheckProgress projectId={projectId} request={row} />
-                ) : null}
-                <ul className="flex flex-col gap-1" aria-label={t('chg.list.summary')}>
-                  {row.targets.map((target) => (
-                    <li key={target.target_id}>
-                      <TargetName target={target} />
-                      <span className="ml-2 text-text-muted">
-                        {target.changes.map((change) => changeFieldName(change, t)).join(' · ')}
+                  {row.reject_reason ? (
+                    <p>
+                      <span className="mr-2 font-semibold text-text-strong">
+                        {t('chg.reject.reason')}
                       </span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex flex-wrap items-center gap-3">
-                  <Link to={detailPath(row)} className={OPEN_LINK}>
-                    {t('chg.list.open')}
-                  </Link>
-                  {row.status === '낡음' && canPropose && row.targets[0] ? (
-                    <>
-                      <Link
-                        to={`/projects/${projectId}/requirements/${row.targets[0].target_id}?propose=1&again=${encodeURIComponent(row.id)}`}
-                        className={OPEN_LINK}
-                        data-action-id="b-again"
-                      >
-                        {t('chg.again')}
-                      </Link>
-                      <span className="text-md text-text-muted">{t('chg.again.help')}</span>
-                    </>
+                      {row.reject_reason}
+                    </p>
                   ) : null}
+                  {row.status === '반영됨' ? (
+                    <div data-design-id="PG-CHG-01:n-flag">
+                      <RecheckProgress projectId={projectId} request={row} />
+                    </div>
+                  ) : null}
+                  <ul className="flex flex-col gap-1" aria-label={t('chg.list.summary')}>
+                    {row.targets.map((target) => (
+                      <li key={target.target_id}>
+                        <TargetName target={target} />
+                        <span className="ml-2 text-text-muted">
+                          {target.changes.map((change) => changeFieldName(change, t)).join(' · ')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link
+                      data-design-id="PG-CHG-01:b-open"
+                      to={detailPath(row)}
+                      className={OPEN_LINK}
+                    >
+                      {t('chg.list.open')}
+                    </Link>
+                    {row.status === '낡음' && canPropose && row.targets[0] ? (
+                      <>
+                        <Link
+                          to={`/projects/${projectId}/requirements/${row.targets[0].target_id}`}
+                          className={OPEN_LINK}
+                          data-action-id="b-again"
+                          data-design-id="PG-CHG-01:b-again"
+                        >
+                          {t('chg.again')}
+                        </Link>
+                        <span className="text-md text-text-muted">{t('chg.again.help')}</span>
+                      </>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-            ) : null
-          }
-          emptyText={
-            status === '열림'
-              ? t('chg.list.emptyOpen')
-              : status === '낡음'
-                ? t('chg.list.emptyStale')
-                : t('chg.list.empty')
-          }
-        />
+              ) : null
+            }
+            emptyText={
+              status === '열림'
+                ? t('chg.list.emptyOpen')
+                : status === '낡음'
+                  ? t('chg.list.emptyStale')
+                  : t('chg.list.empty')
+            }
+          />
+        </div>
       )}
     </div>
   );

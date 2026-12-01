@@ -81,6 +81,7 @@ function ProjectAudit({ projectId }: { projectId: string }) {
   return (
     <div data-screen-id="PG-PRJ-02">
       <PageHead
+        titleDesignId="PG-PRJ-02:title"
         title={
           total === undefined
             ? t('page.projectAudit.title')
@@ -101,32 +102,40 @@ function ProjectAudit({ projectId }: { projectId: string }) {
       ) : (
         <p className="mb-3 text-md text-text-muted">{t('audit.projectScope')}</p>
       )}
-      <Tabs
-        label={t('audit.view')}
-        items={[
-          { id: 'feed', label: t('audit.view.feed') },
-          { id: 'table', label: t('audit.view.table') },
-        ]}
-        value={view}
-        onChange={setView}
-      >
-        <AuditPanel
-          key={target.target_id}
-          target={target}
-          view={view}
-          names={names}
-          projectId={projectId}
-          onOnlyTarget={narrow}
-          expanded={(row) =>
-            row.action_id === 'P-BASELINE-CHANGE' && row.target_id ? (
-              <section aria-label={t('audit.approval')}>
-                <h3 className="mb-1 font-semibold text-text-strong">{t('audit.approval')}</h3>
-                <ApprovalsPanel projectId={projectId} targetId={row.target_id} />
-              </section>
-            ) : null
-          }
-        />
-      </Tabs>
+      <div data-design-id="PG-PRJ-02:view" className="min-w-0">
+        <Tabs
+          label={t('audit.view')}
+          items={[
+            { id: 'feed', label: t('audit.view.feed') },
+            { id: 'table', label: t('audit.view.table') },
+          ]}
+          value={view}
+          onChange={setView}
+        >
+          <AuditPanel
+            designIds={{
+              find: 'PG-PRJ-02:q',
+              table: view === 'feed' ? 'PG-PRJ-02:t-feed' : 'PG-PRJ-02:t-aud',
+            }}
+            key={target.target_id}
+            target={target}
+            view={view}
+            findable
+            decisionFilter
+            names={names}
+            projectId={projectId}
+            onOnlyTarget={narrow}
+            expanded={(row) =>
+              row.action_id === 'P-BASELINE-CHANGE' && row.target_id ? (
+                <section data-design-id="PG-PRJ-02:d-appr" aria-label={t('audit.approval')}>
+                  <h3 className="mb-1 font-semibold text-text-strong">{t('audit.approval')}</h3>
+                  <ApprovalsPanel projectId={projectId} targetId={row.target_id} />
+                </section>
+              ) : null
+            }
+          />
+        </Tabs>
+      </div>
     </div>
   );
 }

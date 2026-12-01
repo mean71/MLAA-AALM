@@ -232,7 +232,15 @@ test('계정마다 한 줄 — 설계의 여섯 열, 연결 없는 계정은 짧
     within(table)
       .getAllByRole('columnheader')
       .map((cell) => cell.textContent),
-  ).toEqual(['계정', '연결된 구성원', '받은 역할(범위마다)', '이메일 인증', '계정 상태', '동작']);
+  ).toEqual([
+    '계정',
+    '연결된 구성원',
+    '팀',
+    '받은 역할(범위마다)',
+    '이메일 인증',
+    '계정 상태',
+    '동작',
+  ]);
   const rows = within(table).getAllByRole('row');
   expect(rows).toHaveLength(3);
   expect(within(rows[1]).getByText('소유자 계정')).toBeInTheDocument();
@@ -274,7 +282,7 @@ test('계정 발급 권한이 없으면 발급 단추가 꺼져 있고 까닭이
 });
 
 test('적은 값이 있을 때 취소하면 버릴지 한 번 묻는다', async () => {
-  renderUsers('/org/users?dialog=issue');
+  renderUsers('/org/users?panel=issue');
   await screen.findByRole('heading', { name: '사용자 발급' });
   type('구성원 이름', '김작성');
   fireEvent.click(screen.getByRole('button', { name: '취소' }));
@@ -301,7 +309,7 @@ test('볼 수 없으면 이 주소 그대로 없음 화면을 보인다', async 
 });
 
 test('필수 칸과 본인 확인 표시가 없으면 발급하지 않고 칸 아래에 알린다', async () => {
-  renderUsers('/org/users?dialog=issue');
+  renderUsers('/org/users?panel=issue');
   await screen.findByRole('heading', { name: '사용자 발급' });
   type(/휴대폰 번호/, '010-1234');
 
@@ -365,7 +373,7 @@ test('발급 — 바탕 · 켠 조직 역할 · 프로젝트마다 켠 역할들
 });
 
 test('프로젝트 줄은 프로젝트와 켠 역할이 있어야 하고 같은 프로젝트는 두 번 고르지 않는다', async () => {
-  renderUsers('/org/users?dialog=issue');
+  renderUsers('/org/users?panel=issue');
   await screen.findByRole('checkbox', { name: /조직 구성원/ });
   type('구성원 이름', '김작성');
   type('이메일', 'writer@example.com');
@@ -391,7 +399,7 @@ test('프로젝트 줄은 프로젝트와 켠 역할이 있어야 하고 같은 
 
 test('발급하지 못하면 까닭을 양식 위에 보이고 적은 값은 그대로 둔다', async () => {
   fail['POST /api/v1/org/accounts'] = 403;
-  renderUsers('/org/users?dialog=issue');
+  renderUsers('/org/users?panel=issue');
   await screen.findByRole('checkbox', { name: /조직 관리자/ });
   type('구성원 이름', '김작성');
   type('이메일', 'writer@example.com');
@@ -499,7 +507,7 @@ function accountCalls() {
 
 test('찾기와 정렬은 서버 조건으로 보내고 1쪽부터 다시 읽는다', async () => {
   renderUsers();
-  await screen.findByText('계정 2 · 팀 2');
+  await screen.findByText('계정 2 · 연결 없음 1 · 팀 2');
   fireEvent.change(screen.getByLabelText('이름으로 찾기'), { target: { value: ' 기획 ' } });
   fireEvent.click(screen.getByRole('button', { name: '찾기' }));
   await waitFor(() => expect(accountCalls().at(-1)).toMatch(/q=%EA%B8%B0%ED%9A%8D/));
@@ -516,7 +524,7 @@ test(
   { timeout: 15000 },
   async () => {
     renderUsers();
-    await screen.findByText('계정 2 · 팀 2');
+    await screen.findByText('계정 2 · 연결 없음 1 · 팀 2');
     fail['GET /api/v1/org/accounts'] = 503;
     fireEvent.change(screen.getByLabelText('이름으로 찾기'), { target: { value: '없는' } });
     fireEvent.click(screen.getByRole('button', { name: '찾기' }));

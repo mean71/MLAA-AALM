@@ -78,7 +78,7 @@ GRANT EXECUTE ON FUNCTION mlaa.customer_org_count_except(uuid[]), mlaa.operator_
 
 -- DB 환경 표지 — 이 DB가 어느 환경 것인가(환경 이름 · 계정 ID). 한 줄. 앱은 시동 때 읽어 자기 환경과 대조하고 다르면 뜨지 않는다.
 -- 줄은 DB를 세울 때 한 번 넣는다(변경 파일이 넣지 않음 — 환경마다 다름):
---   배포 환경: DB 첫 준비의 마지막 단계에서 관리자 계정으로
+--   배포 환경: DB 첫 준비의 마지막 단계에서 변경 파일용 계정(표 주인 mlaa_migrator)으로 — 슈퍼유저가 아닌 관리자는 스키마 권한이 없다
 --     INSERT INTO mlaa.env_marker (env, account_id) VALUES ('<환경 이름>', '<계정 ID>');
 --   로컬: 로컬 프로필의 변경 파일 적용 뒤 처리(db/local)가 ('local', 'local')을 넣는다
 -- 복원 · 복사한 DB는 이 줄을 새 환경 값으로 바꾸기 전에는 앱이 붙지 않는다.

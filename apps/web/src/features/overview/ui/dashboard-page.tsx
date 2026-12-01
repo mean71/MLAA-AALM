@@ -35,9 +35,17 @@ const COLUMNS: ReadonlyArray<Column<ProjectRow>> = [
 /**
  * 로그인 뒤 첫 화면 — 내가 볼 수 있는 프로젝트. 고르면 그 프로젝트가 열린다.
  * 프로젝트 표는 서버 쪽 나누기(한 쪽 50줄 — 25 · 50 · 100).
- * 프로젝트는 업무 계정으로 만든다: 소유자 계정에는 만들기 단추가 보이지 않는다.
+ * 만들기 단추는 프로젝트를 만들 권한(조직 범위)이 있는 계정에만 보인다 — 소유자 계정 포함.
+ * 만든 뒤: 업무 계정은 그 프로젝트로 들어가고, 소유자 계정은 사용자 관리로 가서 그 프로젝트의 역할을 켠다
+ * (소유자 계정은 프로젝트 안의 내용 작업을 하지 않는다).
  */
-export function DashboardPage({ canCreate }: { canCreate: boolean }) {
+export function DashboardPage({
+  canCreate,
+  afterCreate = 'open',
+}: {
+  canCreate: boolean;
+  afterCreate?: 'open' | 'grant';
+}) {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<(typeof SIZES)[number]>(50);
   const [search, setSearch] = useSearchParams();
@@ -68,15 +76,17 @@ export function DashboardPage({ canCreate }: { canCreate: boolean }) {
   return (
     <>
       <PageHead
+        titleDesignId="PG-HOME-01:title"
         title={t('page.projects.title')}
         actions={
           canCreate ? (
-            <Button variant="primary" onClick={() => setDialog(true)}>
+            <Button data-design-id="PG-HOME-01:b-new" variant="primary" onClick={() => setDialog(true)}>
               {t('project.create.title')}
             </Button>
           ) : undefined
         }
       />
+      <div data-design-id="PG-HOME-01:t-prj">
       <DataTable
         label={t('projects.table')}
         columns={COLUMNS}
@@ -99,12 +109,17 @@ export function DashboardPage({ canCreate }: { canCreate: boolean }) {
             : undefined
         }
       />
+      </div>
       {canCreate && search.get('dialog') === DIALOG ? (
         <CreateProjectDialog
           onClose={() => setDialog(false)}
-          onCreated={(projectId) => {
+          onCreated={(projectId, name) => {
             void refresh();
-            navigate(`/projects/${encodeURIComponent(projectId)}`);
+            if (afterCreate === 'grant') {
+              navigate('/org/users', { state: { madeProject: { id: projectId, name } } });
+            } else {
+              navigate(`/projects/${encodeURIComponent(projectId)}`);
+            }
           }}
         />
       ) : null}

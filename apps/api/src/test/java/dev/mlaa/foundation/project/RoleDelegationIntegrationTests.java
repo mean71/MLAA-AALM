@@ -166,10 +166,10 @@ class RoleDelegationIntegrationTests {
     // 조직 범위의 부여 행위가 따로 있어도 프로젝트 위임 상한을 다른 곳에 쓰지 못한다.
     give(manager, role("일반", "조직", "P-GRANT", ""), null);
     UUID target = role("일반", "프로젝트", "P-REQ", "");
-    forbidden(
-        mvc.perform(
-            flows.write("/api/v1/org/role-grants", body(me(recipient), target, null), manager)),
-        "P-GRANT");
+    // 프로젝트 역할을 조직 범위로 주는 것은 위임 상한을 보기 전에 범위가 맞지 않아 받지 않는다
+    mvc.perform(
+            flows.write("/api/v1/org/role-grants", body(me(recipient), target, null), manager))
+        .andExpect(status().isUnprocessableContent());
     Cookie creator = flows.workSession(owner, "other@example.test", Seeds.ORG_ADMIN_ROLE);
     String other =
         flows

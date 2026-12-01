@@ -889,7 +889,7 @@ export const messages = {
   'apr.todo.col.target': '대상',
   'apr.todo.col.kind': '종류',
   'apr.todo.col.version': '버전',
-  'apr.todo.col.who': '올린 사람',
+  'apr.todo.col.who': '올린 사람 · 때',
   'apr.todo.col.at': '올린 때',
   'apr.todo.noScreen': '이 종류는 여기서 승인 화면을 열 수 없습니다',
   'apr.request.already':

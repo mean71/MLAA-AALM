@@ -435,6 +435,7 @@ export function RequirementsPage({
       />
     ) : !blocked && !isApprovedState(row.state) ? (
       <Button
+        className="shrink-0"
         aria-label={label + ' 편집 — ' + row.no}
         onClick={() => setInline({ id: row.id, field })}
       >
@@ -462,11 +463,12 @@ export function RequirementsPage({
       header: '이름',
       className: 'max-w-64',
       cell: (row) => (
-        <div className="flex items-center gap-2">
+        // 옆 패널이 열려 표가 좁아지면 줄을 바꿔 [편집]이 이름 글자에 겹치지 않게 한다
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <button
             type="button"
             title={row.title}
-            className="min-w-0 truncate rounded-sm font-semibold text-text-link"
+            className="min-w-0 max-w-full truncate rounded-sm font-semibold text-text-link"
             onClick={() => openPeek(row)}
           >
             {row.title}
@@ -503,12 +505,13 @@ export function RequirementsPage({
     {
       key: 'class',
       header: '분류',
-      className: 'whitespace-nowrap',
       cell: (row) => (
-        <>
-          {readFieldValues(fieldValuesOf(row))['req.class'] ?? '미정'}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="whitespace-nowrap">
+            {readFieldValues(fieldValuesOf(row))['req.class'] ?? '미정'}
+          </span>
           {editCell(row, 'req.class', '분류')}
-        </>
+        </div>
       ),
     },
     {

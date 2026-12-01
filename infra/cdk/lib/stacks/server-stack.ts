@@ -1,5 +1,5 @@
 // ④ 서버 — EC2 한 대(arm64) + 고정 주소 + 원본 호스트 기록 + 배포용 SSM 문서.
-// 들어가는 길은 SSM 하나(SSH 없음). 서버 안의 nginx·인증서·컨테이너 준비는 배포 스크립트의 「서버 첫 준비」 단계가 맡는다.
+// 들어가는 길은 SSM 하나(SSH 없음). 서버 안의 nginx·인증서 준비는 서버 첫 준비 문서(server-prep.sh), 컨테이너 교체는 배포 문서(render-env.sh)가 맡는다.
 import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as iam from 'aws-cdk-lib/aws-iam';
@@ -21,6 +21,7 @@ export class ServerStack extends cdk.Stack {
   public readonly instance: ec2.Instance;
   public readonly role: iam.Role;
   public readonly deployDocumentName: string;
+  public readonly prepDocumentName: string;
 
   constructor(scope: Construct, id: string, props: ServerStackProps) {
     super(scope, id, props);
@@ -32,13 +33,20 @@ export class ServerStack extends cdk.Stack {
       description: 'mk1 server role - read config, read app DB password, pull images, write logs',
       managedPolicies: [iam.ManagedPolicy.fromAwsManagedPolicyName('AmazonSSMManagedInstanceCore')],
     });
-    // 서버가 읽는 것은 config/* 와 db-app-password 뿐이다(변경 파일용 비밀번호·관리자 비밀번호는 읽지 못함
+    // 서버가 읽는 것은 config/* · db-app-password · auth-code-hash-key 뿐이다(변경 파일용 비밀번호·관리자 비밀번호는 읽지 못함)
     this.role.addToPolicy(new iam.PolicyStatement({
       actions: ['ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath'],
       resources: [
         `arn:aws:ssm:${this.region}:${this.account}:parameter${prefix}/config/*`,
         `arn:aws:ssm:${this.region}:${this.account}:parameter${prefix}/secret/db-app-password`,
+        `arn:aws:ssm:${this.region}:${this.account}:parameter${prefix}/secret/auth-code-hash-key`,
       ],
+    }));
+    // 메일 보내기 — 보내는 주소가 이 환경의 발신 주소일 때만. 샌드박스에서는 받는 주소 신원도 권한 검사 대상이라 신원은 *로 두고 보내는 주소로 좁힌다
+    this.role.addToPolicy(new iam.PolicyStatement({
+      actions: ['ses:SendEmail', 'ses:SendRawEmail'],
+      resources: [`arn:aws:ses:${this.region}:${this.account}:identity/*`],
+      conditions: { StringEquals: { 'ses:FromAddress': `no-reply@${ctx.zone}` } },
     }));
     registry.repo.grantPull(this.role);
     registry.bundles.grantRead(this.role, 'infra/*'); // 배포 스크립트 본체를 받아 간다
@@ -106,6 +114,30 @@ export class ServerStack extends cdk.Stack {
             runCommand: [
               `aws s3 cp s3://${registry.bundles.bucketName}/infra/render-env.sh /opt/mlaa/render-env.sh`,
               `bash /opt/mlaa/render-env.sh ${ctx.env} ${registry.repo.repositoryUri}@{{ ImageDigest }}`,
+            ],
+          },
+        }],
+      },
+    });
+
+    // 서버 첫 준비 문서 — 입력 없음. 원본 인증서(DNS 확인)와 nginx(확인 헤더 검사)를 준비한다. 다시 실행해도 같은 결과
+    this.prepDocumentName = `mk1-${ctx.env}-server-prep`;
+    new ssm.CfnDocument(this, 'ServerPrepDocument', {
+      name: this.prepDocumentName,
+      documentType: 'Command',
+      documentFormat: 'JSON',
+      updateMethod: 'NewVersion',
+      content: {
+        schemaVersion: '2.2',
+        description: `mk1 ${ctx.env} server prep - origin certificate and nginx`,
+        mainSteps: [{
+          action: 'aws:runShellScript',
+          name: 'prep',
+          inputs: {
+            timeoutSeconds: '900',
+            runCommand: [
+              `aws s3 cp s3://${registry.bundles.bucketName}/infra/server-prep.sh /opt/mlaa/server-prep.sh`,
+              `bash /opt/mlaa/server-prep.sh ${ctx.env} ${ctx.host}`,
             ],
           },
         }],

@@ -7,7 +7,7 @@ const tpl = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'scripts
 const role = tpl.Resources.OperatorRole.Properties;
 const statements: any[] = role.Policies[0].PolicyDocument.Statement;
 const asList = (v: unknown): string[] => (Array.isArray(v) ? v : [v]) as string[];
-const WRITE = /:(sts:AssumeRole|ssm:PutParameter|ssm:SendCommand|s3:PutObject|s3:DeleteObject|s3:DeleteBucket|ssm:DeleteParameters?|logs:DeleteLogGroup|cloudfront:CreateInvalidation)$/;
+const WRITE = /:(sts:AssumeRole|ssm:PutParameter|ssm:AddTagsToResource|ssm:SendCommand|s3:PutObject|s3:DeleteObject|s3:DeleteBucket|ssm:DeleteParameters?|logs:DeleteLogGroup|cloudfront:CreateInvalidation)$/;
 
 describe('좁은 실행 역할', () => {
   test('허용 줄에 전체 허용(*)이나 서비스 전체(service:*)가 없다', () => {
@@ -36,8 +36,17 @@ describe('좁은 실행 역할', () => {
       'InvalidateCdn:cloudfront:CreateInvalidation',
       'RunDeployDocument:ssm:SendCommand',
       'RunOnTaggedServer:ssm:SendCommand',
+      'WriteDeployMarkers:ssm:AddTagsToResource',
       'WriteDeployMarkers:ssm:PutParameter',
     ]);
+  });
+
+  test('실행할 수 있는 SSM 문서는 시연 배포 · 서버 첫 준비 둘뿐이다(셸 실행 문서 없음)', () => {
+    const docs = JSON.stringify(statements.find((s) => s.Sid === 'RunDeployDocument').Resource);
+    expect(docs).toContain('document/mk1-${EnvName}-deploy');
+    expect(docs).toContain('document/mk1-${EnvName}-server-prep');
+    expect(docs).not.toContain('AWS-RunShellScript');
+    expect(asList(statements.find((s) => s.Sid === 'RunDeployDocument').Resource)).toHaveLength(2);
   });
 
   test('쓰기 줄은 자원을 전체(*)로 열지 않고, 이름 앞머리나 시연 이름표로 좁힌다', () => {
@@ -68,6 +77,7 @@ describe('좁은 실행 역할', () => {
     expect(text).toContain('/secret/*');
     expect(text).toContain('alarm-email');
     expect(text).toContain('mail-allowlist');
+    expect(text).toContain('config/origin-verify'); // 앞단 확인 헤더 값 — 서버만 읽는다
     for (const a of ['organizations:*', 'budgets:*', 'ce:*', 'route53domains:*', 'iam:CreateAccessKey', 'iam:CreateUser', 'secretsmanager:GetSecretValue']) {
       expect(text).toContain(a);
     }

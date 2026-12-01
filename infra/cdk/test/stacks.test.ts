@@ -11,6 +11,7 @@ import { applyTags } from '../lib/tags';
 import { NetworkStack } from '../lib/stacks/network-stack';
 import { DatabaseStack } from '../lib/stacks/database-stack';
 import { DnsStack } from '../lib/stacks/dns-stack';
+import { ServerStack } from '../lib/stacks/server-stack';
 import { reminderAt } from '../lib/stacks/monitoring-stack';
 
 const ACCOUNT = '111111111111'; // 시험용 가짜 계정 ID
@@ -137,6 +138,42 @@ describe('한 계정 공유 — 이름과 가져오기', () => {
     const reg = Template.fromStack(new RegistryStack(new cdk.App(), 'reg', { ctx: testCtx, env }));
     reg.hasResource('AWS::S3::Bucket', { DeletionPolicy: 'Delete' });
     reg.hasResource('AWS::ECR::Repository', { DeletionPolicy: 'Delete' });
+  });
+});
+
+describe('서버', () => {
+  const build = () => {
+    const app = new cdk.App();
+    const net = new NetworkStack(app, 'net', { ctx: testCtx, env });
+    const reg = new RegistryStack(app, 'reg', { ctx: testCtx, env });
+    const dns = new DnsStack(app, 'dns', { ctx: testCtx, env, crossRegionReferences: true });
+    return Template.fromStack(new ServerStack(app, 'server', { ctx: testCtx, env, network: net, registry: reg, dns }));
+  };
+
+  test('서버 역할이 읽는 비밀은 앱용 DB 비밀번호와 인증번호 해시 키뿐이다(관리자 · 변경 파일용 비밀번호 없음)', () => {
+    const text = JSON.stringify(build().findResources('AWS::IAM::Policy'));
+    expect(text).toContain('/mlaa/test/secret/db-app-password');
+    expect(text).toContain('/mlaa/test/secret/auth-code-hash-key');
+    expect(text).not.toContain('db-master-password');
+    expect(text).not.toContain('db-migrator-password');
+    expect(text).not.toMatch(/\/secret\/\*/);
+  });
+
+  test('메일 보내기는 이 환경의 발신 주소로만', () => {
+    build().hasResourceProperties('AWS::IAM::Policy', {
+      PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
+        Action: ['ses:SendEmail', 'ses:SendRawEmail'],
+        Condition: { StringEquals: { 'ses:FromAddress': 'no-reply@test.kr.mlaa.dev' } },
+      })]) },
+    });
+  });
+
+  test('SSM 문서는 배포 · 서버 첫 준비 둘이고 이름은 시연 앞머리다', () => {
+    const t = build();
+    t.resourceCountIs('AWS::SSM::Document', 2);
+    t.hasResourceProperties('AWS::SSM::Document', { Name: 'mk1-test-deploy' });
+    t.hasResourceProperties('AWS::SSM::Document', { Name: 'mk1-test-server-prep' });
+    expect(JSON.stringify(t.findResources('AWS::SSM::Document'))).toContain('server-prep.sh test test.kr.mlaa.dev');
   });
 });
 

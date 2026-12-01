@@ -451,7 +451,7 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
                     {row.status === '낡음' && canPropose && row.targets[0] ? (
                       <>
                         <Link
-                          to={`/projects/${projectId}/requirements/${row.targets[0].target_id}`}
+                          to={`/projects/${projectId}/requirements/${row.targets[0].target_id}?propose=1&again=${encodeURIComponent(row.id)}`}
                           className={OPEN_LINK}
                           data-action-id="b-again"
                           data-design-id="PG-CHG-01:b-again"

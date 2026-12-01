@@ -270,6 +270,7 @@
                    where qa.code in
         <foreach collection="query.qualityAreas" item="code" open="(" separator="," close=")">#{code}</foreach>)
     </if>
+    <if test="query.areaId != null">and v.field_values ->> 'req.group' = #{query.areaId}::text</if>
     <if test="query.parentId != null">
       and exists (select 1 from mlaa.trace_link pl where pl.from_id = r.id and pl.kind = '상위'
                    and pl.ended_at is null and pl.to_id = #{query.parentId})

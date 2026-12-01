@@ -57,6 +57,7 @@ function RequirementPeek({
     <aside
       aria-label="고른 요구"
       data-screen-id="PG-REQ-01-peek"
+      data-design-id="PG-REQ-01:d-peek"
       className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
@@ -125,6 +126,7 @@ function RequirementPeek({
           ) : null}
           <div className="mt-3 flex gap-2">
             <Button
+              data-design-id="PG-REQ-01:b-full"
               onClick={() =>
                 void navigate(
                   `/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(recordId)}`,
@@ -469,13 +471,18 @@ export function RequirementsPage({
           </button>
           {editCell(row, 'title', '이름')}
           {keyword && row.matches?.length ? (
-            <span className="shrink-0 text-md text-text-muted" data-field-id="hit-place">
+            <span
+              className="shrink-0 text-md text-text-muted"
+              data-field-id="hit-place"
+              data-design-id="PG-REQ-01:n-achit"
+            >
               찾은 곳: {matchPlaces(row.matches)}
             </span>
           ) : null}
           {criteriaCount(row) > 0 ? (
             <button
               type="button"
+              data-design-id="PG-REQ-01:n-srs"
               aria-label={`${row.no} 수용 기준 · 규칙 펴기`}
               aria-expanded={expanded.includes(row.id)}
               className="shrink-0 rounded-sm text-md text-text-muted underline"
@@ -645,10 +652,12 @@ export function RequirementsPage({
       }}
     >
       <PageHead
+        titleDesignId="PG-REQ-01:title"
         title={t('page.requirements.title')}
         actions={
           <>
             <Button
+              data-design-id="PG-REQ-01:b-doc"
               onClick={() =>
                 void navigate(`/projects/${encodeURIComponent(projectId)}/documents/requirements`)
               }
@@ -661,6 +670,7 @@ export function RequirementsPage({
               </span>
             ) : null}
             <Button
+              data-design-id="PG-REQ-01:b-new"
               variant="primary"
               aria-disabled={blocked || undefined}
               aria-describedby={blocked ? 'req-new-why' : undefined}
@@ -683,21 +693,35 @@ export function RequirementsPage({
         onSubmit={(event) => event.preventDefault()}
       >
         <TextField
+          data-design-id="PG-REQ-01:kw"
           label="검색어"
           type="search"
           maxLength={200}
           value={keyword}
           onChange={(event) => update('q', event.target.value)}
         />
-        <Button aria-expanded={more} onClick={() => setMore(!more)}>
+        <Button
+          data-design-id="PG-REQ-01:b-more"
+          aria-expanded={more}
+          onClick={() => setMore(!more)}
+        >
           조건 더 보기
           {filterCount ? ` (${filterCount})` : ''}
         </Button>
         <Button onClick={clearFilters}>거르기 풀기</Button>
       </form>
       {more ? (
-        <section aria-label="더 보는 조건" className="mb-3 flex flex-wrap items-end gap-3">
-          <SelectField label="분류" value={kind} onChange={(e) => update('class', e.target.value)}>
+        <section
+          aria-label="더 보는 조건"
+          data-design-id="PG-REQ-01:q"
+          className="mb-3 flex flex-wrap items-end gap-3"
+        >
+          <SelectField
+            data-design-id="PG-REQ-01:kindf"
+            label="분류"
+            value={kind}
+            onChange={(e) => update('class', e.target.value)}
+          >
             <option value="">전부</option>
             <option>기능</option>
             <option>비기능</option>
@@ -723,6 +747,7 @@ export function RequirementsPage({
             ))}
           </SelectField>
           <SelectField
+            data-design-id="PG-REQ-01:prif"
             label="줄 등급"
             value={moscow}
             onChange={(e) => update('moscow', e.target.value)}
@@ -733,6 +758,7 @@ export function RequirementsPage({
             ))}
           </SelectField>
           <SelectField
+            data-design-id="PG-REQ-01:areaf"
             label="적용 분야"
             value={field ?? ''}
             onChange={(e) => update('field', e.target.value)}
@@ -753,6 +779,7 @@ export function RequirementsPage({
             onChange={(e) => update('include_discarded', String(e.target.checked))}
           />
           <SelectField
+            data-design-id="PG-REQ-01:only"
             label="빠진 것만"
             value={only}
             onChange={(e) => update('only', e.target.value)}
@@ -765,10 +792,19 @@ export function RequirementsPage({
         </section>
       ) : null}
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Button aria-pressed={tocOpen} onClick={() => setTocOpen(!tocOpen)}>
+        <Button
+          data-design-id="PG-REQ-01:tocon"
+          aria-pressed={tocOpen}
+          onClick={() => setTocOpen(!tocOpen)}
+        >
           분류 목차
         </Button>
-        <SelectField label="쪽 크기" value={size} onChange={(e) => update('size', e.target.value)}>
+        <SelectField
+          data-design-id="PG-REQ-01:pg-size"
+          label="쪽 크기"
+          value={size}
+          onChange={(e) => update('size', e.target.value)}
+        >
           {[25, 50, 100].map((n) => (
             <option key={n} value={n}>
               {n}
@@ -842,6 +878,7 @@ export function RequirementsPage({
           {tocOpen ? (
             <section
               aria-label={t('area.toc')}
+              data-design-id="PG-REQ-01:d-toc"
               className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-3 "
             >
               <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -895,34 +932,38 @@ export function RequirementsPage({
           <div className="body-split min-w-0 w-full">
             <div className="split-pair">
               <div className="w-full min-w-0 flex-1">
-                <DataTable
-                  label={t('req.table')}
-                  columns={cols}
-                  rows={rows}
-                  rowKey={(row) => row.id}
-                  rowId={(row) => 'requirement-' + row.id}
-                  onRowClick={openPeek}
-                  selectedKey={peekId ?? undefined}
-                  expandedRow={(row) =>
-                    expanded.includes(row.id) ? <RequirementLines recordId={row.id} /> : null
-                  }
-                  emptyText={
-                    keyword || filterCount
-                      ? '거른 조건에 맞는 것이 없습니다 — 거르기 풀기를 눌러 주세요'
-                      : t('req.empty')
-                  }
-                  paging={
-                    requirements.data
-                      ? {
-                          page,
-                          size,
-                          total: requirements.data.total,
-                          showRange: true,
-                          onPage: (n) => update('page', String(n), false),
-                        }
-                      : undefined
-                  }
-                />
+                <div data-design-id="PG-REQ-01:t-list">
+                  <DataTable
+                    label={t('req.table')}
+                    emptyDesignId="PG-REQ-01:empty"
+                    columns={cols}
+                    rows={rows}
+                    rowKey={(row) => row.id}
+                    rowId={(row) => 'requirement-' + row.id}
+                    onRowClick={openPeek}
+                    selectedKey={peekId ?? undefined}
+                    expandedRow={(row) =>
+                      expanded.includes(row.id) ? <RequirementLines recordId={row.id} /> : null
+                    }
+                    emptyText={
+                      keyword || filterCount
+                        ? '거른 조건에 맞는 것이 없습니다 — 거르기 풀기를 눌러 주세요'
+                        : t('req.empty')
+                    }
+                    paging={
+                      requirements.data
+                        ? {
+                            page,
+                            size,
+                            total: requirements.data.total,
+                            showRange: true,
+                            onPage: (n) => update('page', String(n), false),
+                            designIds: { range: 'PG-REQ-01:n-hit', nav: 'PG-REQ-01:pg-nav' },
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
               </div>
               {todoOpen ? (
                 <ApprovalTodoPanel projectId={projectId} onClose={() => setPanel(false)} />

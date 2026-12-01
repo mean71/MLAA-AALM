@@ -606,7 +606,9 @@ test('승인이 서버에서 거부되면 까닭과 다음 행동을 알리고 �
 test('승인 권한이 없으면 [승인] 대신 까닭이 보이고, 쓰기 권한이 없으면 편집 · 줄 더하기가 없다', async () => {
   permitted = ['P-VIEW-CONTENT'];
   renderApp('/projects/p1/requirements/r1');
-  expect(await screen.findByText(/승인 권한이 없습니다 — 지금은 소유자 계정으로/)).toBeInTheDocument();
+  expect(
+    await screen.findByText(/승인 권한이 없습니다 — 지금은 소유자 계정으로/),
+  ).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '승인' })).toBeNull();
   expect(screen.queryByRole('button', { name: '편집' })).toBeNull();
   fireEvent.click(screen.getByRole('tab', { name: /수용 기준/ }));

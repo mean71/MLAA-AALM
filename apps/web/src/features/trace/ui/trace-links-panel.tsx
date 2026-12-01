@@ -216,7 +216,13 @@ function LinkForm({
             </option>
           ))}
         </SelectField>
-        <Button type="submit" variant="primary" busy={busy} disabled={upperBlocked}>
+        <Button
+          data-design-id="PG-REQ-03:b-link"
+          type="submit"
+          variant="primary"
+          busy={busy}
+          disabled={upperBlocked}
+        >
           {t('trace.link.submit')}
         </Button>
       </div>
@@ -293,7 +299,7 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
           onLinked={() => done(t('trace.linked'))}
         />
       ) : null}
-      <section aria-label={t('trace.outgoing')}>
+      <section aria-label={t('trace.outgoing')} data-design-id="PG-REQ-03:t-up">
         <h2 className="mb-3 text-xl font-bold text-text-strong">{t('trace.outgoing')}</h2>
         <DataTable
           label={t('trace.table')}
@@ -355,7 +361,7 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
           }
         />
       </section>
-      <section aria-label={t('trace.incoming')}>
+      <section aria-label={t('trace.incoming')} data-design-id="PG-REQ-03:t-ref">
         <h2 className="mb-3 text-xl font-bold text-text-strong">{t('trace.incoming')}</h2>
         <DataTable
           label={t('trace.incoming.table')}

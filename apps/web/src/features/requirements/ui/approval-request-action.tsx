@@ -104,7 +104,7 @@ export function ApprovalRequestAction({
   return (
     <span className="flex flex-wrap items-center gap-2" data-action-id="b-approval-request">
       {shown.map((item) => (
-        <span key={item.id} className="text-md text-text-muted">
+        <span key={item.id} className="text-md text-text-muted" data-design-id="PG-REQ-03:n-req">
           {t('apr.request.requested', {
             who: personLabel(people, item.requester_id, me?.id),
             when: requestedWhen(item.at),
@@ -112,7 +112,12 @@ export function ApprovalRequestAction({
         </span>
       ))}
       {canWrite && !mine ? (
-        <Button busy={busy} busyLabel={t('apr.request.busy')} onClick={send}>
+        <Button
+          data-design-id="PG-REQ-03:b-req"
+          busy={busy}
+          busyLabel={t('apr.request.busy')}
+          onClick={send}
+        >
           {t('apr.request')}
         </Button>
       ) : null}

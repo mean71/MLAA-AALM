@@ -27,7 +27,7 @@ export function ApprovalTodoBand({
   if (!total) return null;
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 rounded-card border border-tone-warning-border bg-tone-warning-bg px-3 py-2">
-      <Button aria-expanded={open} onClick={onToggle}>
+      <Button data-design-id="PG-REQ-01:b-todo" aria-expanded={open} onClick={onToggle}>
         {t('apr.todo', { n: total })}
       </Button>
       <span className="text-md text-text-muted">{t('apr.todo.help')}</span>
@@ -57,6 +57,7 @@ export function ApprovalTodoPanel({
   };
   return (
     <aside
+      data-design-id="PG-REQ-01:t-todo"
       aria-label={t('apr.todo.title')}
       data-screen-id="PG-REQ-01-approval-requests"
       className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4"

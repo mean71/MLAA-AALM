@@ -318,75 +318,81 @@ export function RecordHistoryPanel({
               <VersionCompare recordId={recordId} latest={versions.data.total} />
             ) : null}
             {!versions.isError || versions.data ? (
-              <DataTable
-                label={t('req.detail.versions')}
-                columns={[
-                  {
-                    key: 'at',
-                    header: t('history.at'),
-                    cell: (item) => when(item.record_version_at),
-                  },
-                  {
-                    key: 'ver',
-                    header: t('req.versions.ver'),
-                    cell: (item) => <span className="font-mono">{item.ver}</span>,
-                  },
-                  {
-                    key: 'actor',
-                    header: t('audit.actor'),
-                    cell: (item) => personLabel(names, item.acc_id),
-                  },
-                  {
-                    key: 'what',
-                    header: t('history.what'),
-                    cell: (item) =>
-                      item.proposal_id
-                        ? changeLink(item.proposal_id, t('history.fromChange'))
-                        : t('history.direct'),
-                  },
-                  { key: 'origin', header: t('req.versions.origin'), cell: (item) => item.origin },
-                  ...(kind === '요구'
-                    ? [
-                        {
-                          key: 'view',
-                          header: t('history.view'),
-                          cell: (item: Version) => (
-                            <button
-                              type="button"
-                              className="rounded-sm text-text-link underline"
-                              onClick={() => {
-                                const next = new URLSearchParams(search);
-                                next.set('version', String(item.ver));
-                                next.delete('tab');
-                                setSearch(next);
-                              }}
-                            >
-                              {t('history.view.version', { ver: item.ver ?? '' })}
-                            </button>
-                          ),
-                        },
-                      ]
-                    : []),
-                  {
-                    key: 'approved',
-                    header: t('req.versions.approved'),
-                    cell: (item) =>
-                      item.approved ? (
-                        <StatusBadge tone="success">{t('req.versions.approved')}</StatusBadge>
-                      ) : (
-                        <span className="text-text-muted">{t('audit.none')}</span>
-                      ),
-                  },
-                ]}
-                rows={versions.data ? (versions.data.items ?? []) : undefined}
-                rowKey={(item) => String(item.ver)}
-                emptyText={t('req.versions.empty')}
-                paging={
-                  versions.data
-                    ? { page, size: 25, total: versions.data.total ?? 0, onPage: setPage }
-                    : undefined
-                }
-              />
+              <div data-design-id="PG-REQ-03:t-ver">
+                <DataTable
+                  label={t('req.detail.versions')}
+                  columns={[
+                    {
+                      key: 'at',
+                      header: t('history.at'),
+                      cell: (item) => when(item.record_version_at),
+                    },
+                    {
+                      key: 'ver',
+                      header: t('req.versions.ver'),
+                      cell: (item) => <span className="font-mono">{item.ver}</span>,
+                    },
+                    {
+                      key: 'actor',
+                      header: t('audit.actor'),
+                      cell: (item) => personLabel(names, item.acc_id),
+                    },
+                    {
+                      key: 'what',
+                      header: t('history.what'),
+                      cell: (item) =>
+                        item.proposal_id
+                          ? changeLink(item.proposal_id, t('history.fromChange'))
+                          : t('history.direct'),
+                    },
+                    {
+                      key: 'origin',
+                      header: t('req.versions.origin'),
+                      cell: (item) => item.origin,
+                    },
+                    ...(kind === '요구'
+                      ? [
+                          {
+                            key: 'view',
+                            header: t('history.view'),
+                            cell: (item: Version) => (
+                              <button
+                                type="button"
+                                className="rounded-sm text-text-link underline"
+                                onClick={() => {
+                                  const next = new URLSearchParams(search);
+                                  next.set('version', String(item.ver));
+                                  next.delete('tab');
+                                  setSearch(next);
+                                }}
+                              >
+                                {t('history.view.version', { ver: item.ver ?? '' })}
+                              </button>
+                            ),
+                          },
+                        ]
+                      : []),
+                    {
+                      key: 'approved',
+                      header: t('req.versions.approved'),
+                      cell: (item) =>
+                        item.approved ? (
+                          <StatusBadge tone="success">{t('req.versions.approved')}</StatusBadge>
+                        ) : (
+                          <span className="text-text-muted">{t('audit.none')}</span>
+                        ),
+                    },
+                  ]}
+                  rows={versions.data ? (versions.data.items ?? []) : undefined}
+                  rowKey={(item) => String(item.ver)}
+                  emptyText={t('req.versions.empty')}
+                  paging={
+                    versions.data
+                      ? { page, size: 25, total: versions.data.total ?? 0, onPage: setPage }
+                      : undefined
+                  }
+                />
+              </div>
             ) : null}
           </>
         ) : (

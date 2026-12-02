@@ -528,19 +528,27 @@ test('수용 기준 줄을 더하면 있던 줄 뒤에 붙어 새 버전으로 �
   const criteria = await screen.findByRole('table', { name: /^수용 기준(?: \d+)?$/ });
   expect(within(criteria).getByText('초대 코드 없이 가입하면 거부한다')).toBeInTheDocument();
 
-  screen.getByRole('button', { name: '수용 기준 저장' }).click();
+  // 줄 안에서 바로 적는다 — 더하기를 누르면 표 끝에 새 줄이 열리고 번호 자리에는 안내가 보인다
+  fireEvent.click(screen.getByRole('button', { name: '수용 기준 더하기' }));
+  expect(within(criteria).getByText('저장하면 매겨집니다')).toBeInTheDocument();
+  fireEvent.click(within(criteria).getByRole('button', { name: '수용 기준 저장' }));
   expect(await screen.findByText('수용 기준의 내용을 적어 주세요')).toBeInTheDocument();
   type('새 수용 기준 줄', '쓴 초대 코드는 다시 쓰지 못한다');
-  screen.getByRole('button', { name: '수용 기준 저장' }).click();
+  fireEvent.click(within(criteria).getByRole('checkbox', { name: '시연' }));
+  fireEvent.click(within(criteria).getByRole('button', { name: '수용 기준 저장' }));
 
   expect(await within(criteria).findByText('쓴 초대 코드는 다시 쓰지 못한다')).toBeInTheDocument();
   const lines = (bodyOf('PUT /api/v1/records/r1').field_values as Record<string, unknown>)
     .aci_lines as Array<Record<string, unknown>>;
   expect(lines).toHaveLength(2);
   expect(lines[0].line_id).toBe(1);
-  // 새 줄의 줄 ID는 서버가 매긴다
-  expect(lines[1]).toEqual(newCriteriaLine('쓴 초대 코드는 다시 쓰지 못한다', [lines[0] as never]));
+  // 새 줄의 줄 ID와 번호는 서버가 매긴다 — 화면은 보내지 않는다
+  expect(lines[1]).toEqual({
+    ...newCriteriaLine('쓴 초대 코드는 다시 쓰지 못한다'),
+    verify_methods: ['시연'],
+  });
   expect(lines[1].line_id).toBeUndefined();
+  expect(lines[1]).not.toHaveProperty('aci.line_no');
 });
 
 test('승인된 요구에는 편집과 줄 더하기가 없다 — 변경 요청으로 바꾼다', async () => {
@@ -861,8 +869,8 @@ test('수용 기준 문장 편집은 줄 ID와 검증 방법·등급·릴리스�
   fireEvent.click(await screen.findByRole('tab', { name: /^수용 기준(?: \d+)?$/ }));
   const table = await screen.findByRole('table', { name: /^수용 기준(?: \d+)?$/ });
   fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 편집' }));
-  type('새 수용 기준 줄', '바뀐 수용 기준');
-  fireEvent.click(screen.getByRole('button', { name: '줄 저장' }));
+  type('수용 기준 1 내용', '바뀐 수용 기준');
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 저장' }));
   await waitFor(() => expect(within(table).getByText('바뀐 수용 기준')).toBeInTheDocument());
   expect(
     (bodyOf('PUT /api/v1/records/r1').field_values as Record<string, unknown>).aci_lines,
@@ -876,11 +884,44 @@ test('수용 기준 문장 편집은 줄 ID와 검증 방법·등급·릴리스�
   ]);
 });
 
+test('검증 방법은 줄 안에서 고르고 줄 빼기는 표 아래에서 한 번 확인한다', async () => {
+  renderApp('/projects/p1/requirements/r1?tab=criteria');
+  const table = await screen.findByRole('table', { name: /^수용 기준(?: \d+)?$/ });
+  // 줄 동작은 아이콘 단추 — 낱말은 읽어 주는 이름과 올렸을 때의 글로 남는다
+  const edit = within(table).getByRole('button', { name: '수용 기준 1 편집' });
+  expect(edit).toHaveAttribute('title', '수용 기준 1 편집');
+  expect(edit).toHaveTextContent('');
+  fireEvent.click(edit);
+  fireEvent.click(within(table).getByRole('checkbox', { name: '분석' }));
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 저장' }));
+  await waitFor(() =>
+    expect(
+      (bodyOf('PUT /api/v1/records/r1').field_values as Record<string, unknown>).aci_lines,
+    ).toEqual([expect.objectContaining({ line_id: 1, verify_methods: ['분석'] })]),
+  );
+  // 저장하면 편집 상태가 풀린다 — 취소 단추가 사라진다
+  await waitFor(() => expect(within(table).queryByRole('button', { name: '취소' })).toBeNull());
+
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 줄 빼기' }));
+  const confirm = screen.getByRole('group', { name: '줄 빼기 확인' });
+  expect(
+    within(confirm).getByText('수용 기준 1 줄을 뺀 새 버전을 저장합니다 — 지난 버전에는 남습니다'),
+  ).toBeInTheDocument();
+  fireEvent.click(within(confirm).getByRole('button', { name: '빼고 저장' }));
+  await waitFor(() =>
+    expect(
+      (bodyOf('PUT /api/v1/records/r1').field_values as Record<string, unknown>).aci_lines,
+    ).toEqual([]),
+  );
+});
+
 test('업무 규칙은 수용 기준과 나눠 보이고 같은 기록의 새 줄로 저장한다', async () => {
   renderApp('/projects/p1/requirements/r1');
   fireEvent.click(await screen.findByRole('tab', { name: /^수용 기준(?: \d+)?$/ }));
   fireEvent.click(screen.getByRole('button', { name: '업무 규칙 더하기' }));
   type('새 업무 규칙 줄', '회원은 초대로만 가입한다');
+  // 업무 규칙에는 검증 방법 칸이 없다
+  expect(screen.queryByRole('checkbox', { name: '시험' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '업무 규칙 저장' }));
   expect(
     await within(screen.getByRole('table', { name: '업무 규칙' })).findByText(
@@ -954,11 +995,11 @@ test('수용 기준 배열의 0번 칸 오류는 편집 중인 문장 입력에 
   renderApp('/projects/p1/requirements/r1?tab=criteria');
   const table = await screen.findByRole('table', { name: /^수용 기준(?: \d+)?$/ });
   fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 편집' }));
-  type('새 수용 기준 줄', '고친 수용 기준');
-  fireEvent.click(screen.getByRole('button', { name: '줄 저장' }));
+  type('수용 기준 1 내용', '고친 수용 기준');
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 저장' }));
   expect(await screen.findByText('수용 기준 문장을 확인해 주세요')).toBeInTheDocument();
-  expect(screen.getByLabelText('새 수용 기준 줄')).toHaveAttribute('aria-invalid', 'true');
-  expect(screen.getByLabelText('새 수용 기준 줄')).toHaveValue('고친 수용 기준');
+  expect(screen.getByLabelText('수용 기준 1 내용')).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByLabelText('수용 기준 1 내용')).toHaveValue('고친 수용 기준');
 });
 
 test('기능 영역 선택지가 늦게 도착해도 새 요구의 초기 선택과 적던 이름을 지킨다', async () => {

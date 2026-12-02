@@ -83,6 +83,12 @@ const PATHS = {
       <path d="m13.5 6.5 4 4" />
     </>
   ),
+  trash: (
+    <>
+      <path d="M4 7h16M10 11v6M14 11v6M9 7V4h6v3" />
+      <path d="m6 7 1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+    </>
+  ),
   agent: (
     <>
       <rect x="5" y="8" width="14" height="11" rx="3" />

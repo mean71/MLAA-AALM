@@ -15,8 +15,9 @@ import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
 import { formatWhen } from '../../../shared/lib/when';
-import { Button } from '../../../shared/ui/base/button';
-import { TextField } from '../../../shared/ui/base/field';
+import { Button, IconButton } from '../../../shared/ui/base/button';
+import { Checkbox, TextField, TextareaField } from '../../../shared/ui/base/field';
+import { Icon } from '../../../shared/ui/icon/icon';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 import {
@@ -25,6 +26,7 @@ import {
   newCriteriaLine,
   readFieldValues,
   toFieldValues,
+  VERIFY_METHODS,
   type CriteriaLine,
 } from '../model/requirements';
 import { saveRequirementVersion } from '../api/requirements';
@@ -50,6 +52,16 @@ import {
   RecordSection,
 } from '../../foundation/records';
 import { CRITERIA_COLUMNS, REQUIREMENT_SCREEN, RULE_COLUMNS } from '../model/requirement-screen';
+
+type LineKind = '수용 기준' | '업무 규칙';
+
+/** 더하는 중인 줄 — 저장하기 전이라 줄 ID도 번호도 없다(둘 다 서버가 매긴다) */
+const NEW_LINE = { 'aci.text': '' } as CriteriaLine;
+
+/** 고른 검증 방법이 같은가(차례 무관) */
+function sameMethods(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((item) => b.includes(item));
+}
 
 const DETAIL_TABS = [
   { id: 'body', label: 'req.detail.body' },
@@ -87,8 +99,9 @@ export function RequirementDetailPage({
   // 변경 관리의 [다시 올리기] — 낡은 요청이 바꾸려던 값을 채운 채 올리기 패널이 열린다
   const again = useResubmitValues(search.get('again'), requirementId);
   const areas = useAreas(projectId);
-  const [lineEditing, setLineEditing] = useState<number | null>(null);
-  const [lineKind, setLineKind] = useState<'수용 기준' | '업무 규칙'>('수용 기준');
+  // 줄 안 편집 — 더하는 중인 줄(구분)이나 고치는 줄(순번). 내용과 검증 방법을 줄 안에서 바로 적는다
+  const [lineDraft, setLineDraft] = useState<{ add: LineKind } | { edit: number } | null>(null);
+  const [lineVerify, setLineVerify] = useState<string[]>([]);
   // ?version=n — 지난 버전을 읽기 전용으로 본다(지금 버전과 같으면 지금 버전)
   const asked = Number(search.get('version')) || undefined;
   const latest = useRecord({ path: { record_id: requirementId } });
@@ -203,8 +216,8 @@ export function RequirementDetailPage({
    */
   const submitLine = async (
     change:
-      | { kind: 'add'; text: string }
-      | { kind: 'edit'; index: number; text: string }
+      | { kind: 'add'; lineKind: LineKind; text: string; verify: string[] }
+      | { kind: 'edit'; index: number; text: string; verify: string[] }
       | { kind: 'remove'; index: number },
     reason: string,
   ) => {
@@ -218,36 +231,53 @@ export function RequirementDetailPage({
     setLineBusy(true);
     setLineFailure(null);
     lineKey.current ??= crypto.randomUUID();
-    const added =
+    // 새 줄에는 번호를 싣지 않는다 — 저장할 때(변경 요청이면 반영할 때) 서버가 매긴다
+    const added: CriteriaLine | null =
       change.kind === 'add'
-        ? { ...newCriteriaLine(change.text, lines), 'aci.line_kind': lineKind }
+        ? {
+            ...newCriteriaLine(change.text),
+            'aci.line_kind': change.lineKind,
+            ...(change.verify.length ? { verify_methods: change.verify } : {}),
+          }
         : null;
     try {
       if (approved) {
         const target = change.kind === 'add' ? undefined : lines[change.index];
-        const path =
+        // 줄 하나가 요청 하나 — 더하기는 새 줄 전체, 고치기는 바뀐 칸(내용 · 검증 방법), 빼기는 그 줄 비움
+        const changes =
           change.kind === 'add'
-            ? { array: 'aci_lines', client_line_key: 'n1' }
-            : change.kind === 'edit'
-              ? { field: 'aci.text', array: 'aci_lines', line_id: target?.line_id }
-              : { array: 'aci_lines', line_id: target?.line_id };
+            ? [{ path: { array: 'aci_lines', client_line_key: 'n1' }, new_value: added }]
+            : change.kind === 'remove'
+              ? [{ path: { array: 'aci_lines', line_id: target?.line_id }, new_value: null }]
+              : [
+                  ...(change.text.trim() !== target?.['aci.text']
+                    ? [
+                        {
+                          path: { field: 'aci.text', array: 'aci_lines', line_id: target?.line_id },
+                          new_value: change.text.trim(),
+                        },
+                      ]
+                    : []),
+                  ...(!sameMethods(change.verify, target?.verify_methods ?? [])
+                    ? [
+                        {
+                          path: {
+                            field: 'verify_methods',
+                            array: 'aci_lines',
+                            line_id: target?.line_id,
+                          },
+                          new_value: change.verify,
+                        },
+                      ]
+                    : []),
+                ];
+        if (!changes.length) {
+          setLineFailure(t('req.propose.nothing'));
+          return;
+        }
         const created = await proposeChange(
           projectId,
-          {
-            target_id: requirementId,
-            seen_ver: version,
-            changes: [
-              {
-                path,
-                new_value:
-                  change.kind === 'add'
-                    ? added
-                    : change.kind === 'edit'
-                      ? change.text.trim()
-                      : null,
-              },
-            ],
-          },
+          { target_id: requirementId, seen_ver: version, changes },
           reason,
           lineKey.current,
         );
@@ -260,7 +290,9 @@ export function RequirementDetailPage({
           ? [...lines, added!]
           : change.kind === 'edit'
             ? lines.map((line, index) =>
-                index === change.index ? { ...line, 'aci.text': change.text.trim() } : line,
+                index === change.index
+                  ? { ...line, 'aci.text': change.text.trim(), verify_methods: change.verify }
+                  : line,
               )
             : lines.filter((_, index) => index !== change.index);
       await saveRequirementVersion(
@@ -285,7 +317,7 @@ export function RequirementDetailPage({
       );
       lineKey.current = null;
       lineForm.reset();
-      setLineEditing(null);
+      setLineDraft(null);
       setLineRemoving(null);
       reload();
     } catch (error) {
@@ -308,12 +340,30 @@ export function RequirementDetailPage({
       setLineBusy(false);
     }
   };
-  const onAddLine = lineForm.handleSubmit(({ text, reason }) =>
-    submitLine(
-      lineEditing === null ? { kind: 'add', text } : { kind: 'edit', index: lineEditing, text },
+  const onSaveLine = lineForm.handleSubmit(({ text, reason }) => {
+    if (!lineDraft) return undefined;
+    return submitLine(
+      'add' in lineDraft
+        ? { kind: 'add', lineKind: lineDraft.add, text, verify: lineVerify }
+        : { kind: 'edit', index: lineDraft.edit, text, verify: lineVerify },
       reason,
-    ),
-  );
+    );
+  });
+  const startLine = (draft: { add: LineKind } | { edit: number }) => {
+    const line = 'edit' in draft ? lines[draft.edit] : undefined;
+    setLineRemoving(null);
+    setLineFailure(null);
+    lineKey.current = null;
+    lineForm.reset({ text: line?.['aci.text'] ?? '', reason: '' });
+    setLineVerify([...(line?.verify_methods ?? [])]);
+    setLineDraft(draft);
+  };
+  const cancelLine = () => {
+    setLineDraft(null);
+    setLineFailure(null);
+    lineKey.current = null;
+    lineForm.reset();
+  };
   const lineWriting = !viewing && canWrite && !data.trashed_at;
   const trashed = !!data.trashed_at;
   const onRestore = async () => {
@@ -633,76 +683,204 @@ export function RequirementDetailPage({
       {tab === 'criteria' ? (
         <RecordSection title={t('req.detail.criteria')}>
           <p className="mb-3 text-md text-text-muted" data-design-id="PG-REQ-03:n-lines">
-            수용 기준 {lines.filter((line) => line['aci.line_kind'] === '수용 기준').length} · 업무
-            규칙 {lines.filter((line) => line['aci.line_kind'] === '업무 규칙').length}
+            {t('req.line.count', {
+              criteria: lines.filter((line) => line['aci.line_kind'] === '수용 기준').length,
+              rules: lines.filter((line) => line['aci.line_kind'] === '업무 규칙').length,
+            })}
           </p>
-          {(['수용 기준', '업무 규칙'] as const).map((kind) => (
-            <div
-              key={kind}
-              className="mb-4"
-              data-design-id={kind === '수용 기준' ? 'PG-REQ-03:t-ac' : 'PG-REQ-03:t-rule'}
-            >
-              <h3 className="mb-2 font-semibold text-text-strong">{kind}</h3>
-              <RecordLinesTable
-                label={kind}
-                columns={kind === '수용 기준' ? CRITERIA_COLUMNS : RULE_COLUMNS}
-                extra={
-                  lineWriting
-                    ? [
-                        {
-                          key: 'edit',
-                          header: '편집',
-                          cell: (row) => {
-                            const line = row as CriteriaLine;
-                            return (
-                              <span className="flex gap-1">
-                                <Button
-                                  aria-label={`${kind} ${line['aci.line_no']} 편집`}
-                                  onClick={() => {
-                                    setLineRemoving(null);
-                                    setLineEditing(lines.indexOf(line));
-                                    setLineKind(kind);
-                                    lineForm.setValue('text', line['aci.text']);
-                                  }}
-                                >
-                                  편집
-                                </Button>
-                                <Button
-                                  variant="text"
-                                  aria-label={`${kind} ${line['aci.line_no']} 빼기`}
-                                  onClick={() => {
-                                    setLineEditing(null);
-                                    setLineRemoving(lines.indexOf(line));
-                                  }}
-                                >
-                                  빼기
-                                </Button>
-                              </span>
-                            );
-                          },
-                        },
-                      ]
-                    : undefined
-                }
-                lines={lines.filter((line) => line['aci.line_kind'] === kind)}
-                emptyText={
-                  kind === '수용 기준'
-                    ? '수용 기준이 없습니다 — 수용 기준 더하기'
-                    : '업무 규칙이 없습니다 — 업무 규칙 더하기'
-                }
-              />
-            </div>
-          ))}
+          <form noValidate onSubmit={(event) => void onSaveLine(event)}>
+            {(['수용 기준', '업무 규칙'] as const).map((kind) => {
+              const adding = lineDraft !== null && 'add' in lineDraft && lineDraft.add === kind;
+              const numberOf = (line: CriteriaLine) => line['aci.line_no'] ?? '';
+              return (
+                <div
+                  key={kind}
+                  className="mb-4"
+                  data-design-id={kind === '수용 기준' ? 'PG-REQ-03:t-ac' : 'PG-REQ-03:t-rule'}
+                >
+                  <h3 className="mb-2 font-semibold text-text-strong">{kind}</h3>
+                  <RecordLinesTable
+                    label={kind}
+                    columns={kind === '수용 기준' ? CRITERIA_COLUMNS : RULE_COLUMNS}
+                    lines={[
+                      ...lines.filter((line) => line['aci.line_kind'] === kind),
+                      ...(adding ? [NEW_LINE] : []),
+                    ]}
+                    emptyText={t(
+                      kind === '수용 기준' ? 'req.line.empty.criteria' : 'req.line.empty.rule',
+                    )}
+                    editing={
+                      lineWriting && lineDraft
+                        ? {
+                            active: (row) =>
+                              row === NEW_LINE ||
+                              ('edit' in lineDraft && lines[lineDraft.edit] === row),
+                            cell: (key, row) => {
+                              const line = row as CriteriaLine;
+                              const fresh = row === NEW_LINE;
+                              if (key === 'aci.line_no') {
+                                return fresh ? (
+                                  <span className="text-md text-text-muted">
+                                    {t('req.line.number.pending')}
+                                  </span>
+                                ) : undefined;
+                              }
+                              if (key === 'aci.text') {
+                                return (
+                                  <div className="flex min-w-48 flex-col gap-2">
+                                    <TextareaField
+                                      label={
+                                        fresh
+                                          ? kind === '수용 기준'
+                                            ? t('req.criteria.new')
+                                            : t('req.line.new.rule')
+                                          : t('req.line.text.of', { kind, no: numberOf(line) })
+                                      }
+                                      rows={2}
+                                      autoComplete="off"
+                                      error={lineForm.formState.errors.text?.message}
+                                      {...lineForm.register('text', {
+                                        validate: (value) =>
+                                          value.trim().length > 0 ||
+                                          t(
+                                            kind === '수용 기준'
+                                              ? 'req.criteria.required'
+                                              : 'req.line.required.rule',
+                                          ),
+                                      })}
+                                    />
+                                    {approved ? (
+                                      <>
+                                        <TextField
+                                          label={t('req.propose.reason')}
+                                          optional
+                                          autoComplete="off"
+                                          {...lineForm.register('reason')}
+                                        />
+                                        <p className="text-md text-text-muted">
+                                          {t('req.line.approved.note')}
+                                        </p>
+                                      </>
+                                    ) : null}
+                                    {lineFailure ? (
+                                      <p role="alert" className="text-tone-danger-fg">
+                                        {lineFailure}
+                                      </p>
+                                    ) : null}
+                                  </div>
+                                );
+                              }
+                              if (key === 'verify_methods') {
+                                return (
+                                  <fieldset
+                                    className="flex flex-col gap-1"
+                                    aria-label={
+                                      fresh
+                                        ? t('req.line.verify')
+                                        : t('req.line.verify.of', { kind, no: numberOf(line) })
+                                    }
+                                  >
+                                    {VERIFY_METHODS.map((method) => (
+                                      <Checkbox
+                                        key={method}
+                                        label={method}
+                                        checked={lineVerify.includes(method)}
+                                        onChange={() =>
+                                          setLineVerify((old) =>
+                                            old.includes(method)
+                                              ? old.filter((item) => item !== method)
+                                              : [...old, method],
+                                          )
+                                        }
+                                      />
+                                    ))}
+                                  </fieldset>
+                                );
+                              }
+                              return undefined;
+                            },
+                          }
+                        : undefined
+                    }
+                    extra={
+                      lineWriting
+                        ? [
+                            {
+                              key: 'actions',
+                              header: t('req.line.actions'),
+                              cell: (row) => {
+                                const line = row as CriteriaLine;
+                                const fresh = row === NEW_LINE;
+                                const editingThis =
+                                  fresh ||
+                                  (lineDraft !== null &&
+                                    'edit' in lineDraft &&
+                                    lines[lineDraft.edit] === row);
+                                if (editingThis) {
+                                  // 편집 상태의 줄 — 줄 끝에 저장 · 취소(승인된 요구는 변경 요청으로 올리기)
+                                  return (
+                                    <span className="flex flex-wrap gap-1">
+                                      <Button
+                                        type="submit"
+                                        variant="primary"
+                                        busy={lineBusy}
+                                        busyLabel={t('req.edit.busy')}
+                                        aria-label={
+                                          approved
+                                            ? undefined
+                                            : fresh
+                                              ? t('req.line.save.new', { kind })
+                                              : t('req.line.save.of', { kind, no: numberOf(line) })
+                                        }
+                                      >
+                                        {approved ? t('req.propose') : t('req.edit.save')}
+                                      </Button>
+                                      <Button disabled={lineBusy} onClick={cancelLine}>
+                                        {t('common.cancel')}
+                                      </Button>
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <span className="flex gap-1">
+                                    <IconButton
+                                      label={t('req.line.edit.of', { kind, no: numberOf(line) })}
+                                      onClick={() => startLine({ edit: lines.indexOf(line) })}
+                                    >
+                                      <Icon name="pen" size="sm" />
+                                    </IconButton>
+                                    <IconButton
+                                      label={t('req.line.remove.of', { kind, no: numberOf(line) })}
+                                      onClick={() => {
+                                        cancelLine();
+                                        setLineRemoving(lines.indexOf(line));
+                                      }}
+                                    >
+                                      <Icon name="trash" size="sm" />
+                                    </IconButton>
+                                  </span>
+                                );
+                              },
+                            },
+                          ]
+                        : undefined
+                    }
+                  />
+                </div>
+              );
+            })}
+          </form>
           {lineWriting && lineRemoving !== null && lines[lineRemoving] ? (
             <div
               role="group"
-              aria-label="줄 빼기 확인"
+              aria-label={t('req.line.remove.confirm')}
               className="mt-3 flex flex-col gap-2 rounded-card border border-tone-warning-border bg-tone-warning-bg p-3"
             >
               <p className="text-md text-text-strong">
-                {approved
-                  ? `${lines[lineRemoving]['aci.line_kind']} ${lines[lineRemoving]['aci.line_no']}을(를) 빼는 변경 요청을 올립니다 — 승인되기 전에는 승인본에 그대로 남습니다`
-                  : `${lines[lineRemoving]['aci.line_kind']} ${lines[lineRemoving]['aci.line_no']}을(를) 뺀 새 버전을 저장합니다 — 지난 버전에는 남습니다`}
+                {t(approved ? 'req.line.remove.approved' : 'req.line.remove.draft', {
+                  kind: lines[lineRemoving]['aci.line_kind'],
+                  no: lines[lineRemoving]['aci.line_no'] ?? '',
+                })}
               </p>
               <p className="text-md text-text-muted">{lines[lineRemoving]['aci.text']}</p>
               {approved ? (
@@ -730,7 +908,7 @@ export function RequirementDetailPage({
                     )
                   }
                 >
-                  {approved ? '빼는 변경 요청 올리기' : '빼고 저장'}
+                  {t(approved ? 'req.line.remove.propose' : 'req.line.remove.save')}
                 </Button>
                 <Button disabled={lineBusy} onClick={() => setLineRemoving(null)}>
                   {t('common.cancel')}
@@ -739,79 +917,22 @@ export function RequirementDetailPage({
             </div>
           ) : null}
           {!lineWriting || lineRemoving !== null ? null : (
-            <form
-              noValidate
-              onSubmit={(event) => void onAddLine(event)}
-              className="mt-3 flex flex-col gap-2"
-            >
-              {lineFailure ? (
-                <p role="alert" className="text-tone-danger-fg">
-                  {lineFailure}
-                </p>
-              ) : null}
-              <div className="flex gap-2">
-                <Button
-                  data-design-id="PG-REQ-03:b-add"
-                  aria-pressed={lineKind === '수용 기준'}
-                  onClick={() => {
-                    setLineKind('수용 기준');
-                    setLineEditing(null);
-                    lineForm.reset();
-                  }}
-                >
-                  수용 기준 더하기
-                </Button>
-                <Button
-                  data-design-id="PG-REQ-03:b-addrule"
-                  aria-pressed={lineKind === '업무 규칙'}
-                  onClick={() => {
-                    setLineKind('업무 규칙');
-                    setLineEditing(null);
-                    lineForm.reset();
-                  }}
-                >
-                  업무 규칙 더하기
-                </Button>
-              </div>
-              <TextField
-                label={lineKind === '업무 규칙' ? '새 업무 규칙 줄' : t('req.criteria.new')}
-                autoComplete="off"
-                error={lineForm.formState.errors.text?.message}
-                action={
-                  <Button
-                    type="submit"
-                    className="h-10"
-                    busy={lineBusy}
-                    busyLabel={t('req.edit.busy')}
-                  >
-                    {approved
-                      ? t('req.propose')
-                      : lineEditing === null
-                        ? lineKind === '수용 기준'
-                          ? '수용 기준 저장'
-                          : '업무 규칙 저장'
-                        : '줄 저장'}
-                  </Button>
-                }
-                {...lineForm.register('text', {
-                  validate: (value) => value.trim().length > 0 || t('req.criteria.required'),
-                })}
-              />
-              {approved ? (
-                <>
-                  <TextField
-                    label={t('req.propose.reason')}
-                    optional
-                    autoComplete="off"
-                    {...lineForm.register('reason')}
-                  />
-                  <p className="text-md text-text-muted">
-                    승인된 요구라 줄을 바로 저장하지 않고 변경 요청으로 올립니다 — 승인되기 전에는
-                    승인본이 그대로입니다
-                  </p>
-                </>
-              ) : null}
-            </form>
+            <div className="mt-3 flex gap-2">
+              <Button
+                data-design-id="PG-REQ-03:b-add"
+                disabled={lineBusy}
+                onClick={() => startLine({ add: '수용 기준' })}
+              >
+                {t('req.line.add.criteria')}
+              </Button>
+              <Button
+                data-design-id="PG-REQ-03:b-addrule"
+                disabled={lineBusy}
+                onClick={() => startLine({ add: '업무 규칙' })}
+              >
+                {t('req.line.add.rule')}
+              </Button>
+            </div>
           )}
         </RecordSection>
       ) : null}

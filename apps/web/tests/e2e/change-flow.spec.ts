@@ -728,7 +728,10 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
         await writer.getByRole('button', { name: '변경 요청으로 올리기' }).last().click();
       });
       await expect(
-        added.compare.getByRole('rowheader', { name: '새 줄 · 수용 기준 1' }),
+        // 새 줄은 번호 없이 올린다 — 번호는 반영할 때 서버가 매긴다
+        added.compare.getByRole('rowheader', {
+          name: '새 줄 · 수용 기준 · 번호는 반영할 때 매겨집니다',
+        }),
       ).toBeVisible();
       await expect(added.compare).toContainText(line);
       await shot(writer, '줄-더하기-변경-요청');
@@ -752,7 +755,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(writer.getByRole('table', { name: '수용 기준' })).toContainText(line);
 
       const removed = await proposeLine(async () => {
-        await writer.getByRole('button', { name: '수용 기준 1 빼기' }).click();
+        await writer.getByRole('button', { name: '수용 기준 1 줄 빼기' }).click();
         const confirm = writer.getByRole('group', { name: '줄 빼기 확인' });
         await confirm.getByLabel(/바꾸려는 이유/).fill('다른 요구로 옮긴다');
         await confirm.getByRole('button', { name: '빼는 변경 요청 올리기' }).click();

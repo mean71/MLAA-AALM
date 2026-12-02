@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { t } from '../../../../shared/i18n/t';
+import { formatWhen } from '../../../../shared/lib/when';
 import { SelectField } from '../../../../shared/ui/base/field';
 import { Tabs, type TabItem } from '../../../../shared/ui/base/tabs';
 import { DataTable } from '../../../../shared/ui/data-grid/data-table';
@@ -19,13 +20,6 @@ import {
 
 /** 설명 칸(값 묶음 밖의 버전 칸)을 칸처럼 보이는 자리 */
 export const DESCRIPTION_FIELD = '@description';
-
-/** 버전을 만든 시각 — 날짜와 시 · 분 */
-function when(iso: string | undefined): string {
-  return iso
-    ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
-    : '';
-}
 
 /** 상세의 구간 하나 — 제목 있는 카드 */
 export function RecordSection({ title, children }: { title: string; children: ReactNode }) {
@@ -95,13 +89,22 @@ export function RecordFields({
   );
 }
 
-/** 딸린 줄 표 — 종류 화면 정의의 열에 끝 열(편집 단추 등)을 더할 수 있다 */
+/** 줄 안 편집 — 편집 상태의 줄은 그 열 자리에 입력 칸을 보인다(창이나 옆 패널을 열지 않는다) */
+export interface LineEditing {
+  /** 편집 상태인 줄인가 */
+  active: (line: LineValues) => boolean;
+  /** 편집 상태의 줄에서 그 열에 보일 것(입력 칸 · 안내 글) — 주지 않으면 값 그대로 */
+  cell: (columnKey: string, line: LineValues) => ReactNode | undefined;
+}
+
+/** 딸린 줄 표 — 종류 화면 정의의 열에 끝 열(줄 동작)을 더할 수 있고, 줄 안에서 바로 고칠 수 있다 */
 export function RecordLinesTable({
   label,
   columns,
   lines,
   emptyText,
   extra,
+  editing,
 }: {
   label: string;
   columns: readonly LineColumnScreen[];
@@ -109,6 +112,7 @@ export function RecordLinesTable({
   lines: readonly LineValues[] | undefined;
   emptyText: string;
   extra?: ReadonlyArray<{ key: string; header: string; cell: (line: LineValues) => ReactNode }>;
+  editing?: LineEditing;
 }) {
   return (
     <DataTable
@@ -117,12 +121,15 @@ export function RecordLinesTable({
         ...columns.map((column) => ({
           key: column.key,
           header: column.label,
-          cell: (line: LineValues) =>
-            column.mono ? (
+          cell: (line: LineValues) => {
+            const input = editing?.active(line) ? editing.cell(column.key, line) : undefined;
+            if (input !== undefined) return input;
+            return column.mono ? (
               <span className="font-mono">{lineText(column, line[column.key])}</span>
             ) : (
               lineText(column, line[column.key])
-            ),
+            );
+          },
         })),
         ...(extra ?? []),
       ]}
@@ -220,7 +227,7 @@ export function RecordDetailFrame<Tab extends string>({
         {meta.approvedVersion ? (
           <span>{t('req.detail.approvedVersion', { version: meta.approvedVersion })}</span>
         ) : null}
-        <span>{when(meta.at)}</span>
+        <span>{formatWhen(meta.at)}</span>
       </p>
       <div data-design-id={tabs.designId}>
         <Tabs label={tabs.label} items={tabs.items} value={tabs.value} onChange={tabs.onChange}>

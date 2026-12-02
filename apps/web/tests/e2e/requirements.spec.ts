@@ -87,6 +87,8 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
 
   // 수용 기준 줄 더하기 → 버전 2
   await member.getByRole('tab', { name: /^수용 기준(?: \d+)?$/, exact: true }).click();
+  // 줄 안에서 바로 적는다 — 더하기를 누르면 표 끝에 새 줄이 열린다(번호는 저장하면 서버가 매긴다)
+  await member.getByRole('button', { name: '수용 기준 더하기' }).click();
   await member.getByLabel('새 수용 기준 줄').fill('초대 코드 없이 가입하면 거부한다');
   await member.getByRole('button', { name: '수용 기준 저장' }).click();
   await expect(

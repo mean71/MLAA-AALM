@@ -249,6 +249,23 @@ class SignupEmailCodeIntegrationTests {
   }
 
   @Test
+  void 한_출발지에서_한_시간에_스무_번을_넘으면_429로_막는다() throws Exception {
+    gate("열림");
+
+    for (int i = 0; i < 20; i++) {
+      send("{\"purpose\":\"가입\",\"email\":\"source%d@example.test\"}".formatted(i));
+    }
+    mvc.perform(
+            write(
+                "/api/v1/auth/email-codes",
+                "{\"purpose\":\"가입\",\"email\":\"source20@example.test\"}"))
+        .andExpect(status().isTooManyRequests())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/rate_limited"));
+
+    assertThat(outbox.messages()).hasSize(20);
+  }
+
+  @Test
   void 같은_주소로_거듭_요청하면_조용히_보내지_않는다() throws Exception {
     gate("열림");
 

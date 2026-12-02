@@ -742,6 +742,20 @@
   "fail": false
  },
  {
+  "id": "S-86",
+  "area": "서버",
+  "key": "mlaa.signup-code.sends-per-source",
+  "env": "—",
+  "mean": "출발지 하나가 한 시간에 인증번호를 보낼 수 있는 수 — 넘으면 429",
+  "local": "20 (bootTestRun 실행만 1000)",
+  "test": "같음",
+  "prod": "같음",
+  "kind": "공개 설정",
+  "who": "코드(yaml)",
+  "missing": "기본 20",
+  "fail": false
+ },
+ {
   "id": "W-01",
   "area": "화면",
   "key": "import.meta.env.VITE_BUILD_ID",

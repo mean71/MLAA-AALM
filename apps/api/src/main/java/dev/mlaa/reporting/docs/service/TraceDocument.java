@@ -63,6 +63,10 @@ class TraceDocument {
           "verdict",
           "defect");
 
+  /**
+   * 양식의 열 차례. 「이어진 요구」(related)만 양식의 고정 열이 아니라 화면에서만 켜는 열이다 — 화면이 기본으로 끄고, 인쇄 · 확정본에 싣지
+   * 않는다.
+   */
   private static final List<Column> COLUMNS =
       List.of(
           new Column("origin", "원 요구"),

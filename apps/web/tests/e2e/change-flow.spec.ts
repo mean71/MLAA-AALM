@@ -484,14 +484,18 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await writer.getByRole('link', { name: '요구사항 추적표로' }).click();
       const response = await traced;
       expect(response.status()).toBe(200);
-      const document = (await response.json()) as DocumentView;
-      const summary = document.summary ?? {};
+      const traceDoc = (await response.json()) as DocumentView;
+      const summary = traceDoc.summary ?? {};
       expect(summary['낡은 버전 참조']).toBeGreaterThan(0);
       // 설계 기록이 아직 없으니 모든 요구가 받은 설계 없음 — 요구 목록의 같은 이름 단추와 같은 값
       expect(summary['받은 설계 없음']).toBe(summary['요구 수']);
       const gaps = writer.getByRole('region', { name: '미추적 항목' });
       await expect(gaps).toContainText(`낡은 버전 참조 ${summary['낡은 버전 참조']}`);
       const paper = writer.getByRole('article', { name: '요구사항 추적표' });
+      // 「이어진 요구」는 양식의 열이 아니라 기본으로 꺼진 더 보일 열 — 비고에는 늘 낡은 버전 참조 수가 실린다
+      await expect(paper.getByRole('columnheader', { name: '이어진 요구' })).toHaveCount(0);
+      await expect(paper.getByText(/낡은 버전 참조 \d+/).first()).toBeVisible();
+      await writer.getByRole('checkbox', { name: '이어진 요구(요구끼리 링크 · 낡음)' }).check();
       const staleRow = paper.getByRole('row').filter({ hasText: /낡음\(지금 v\d+\)/ });
       await expect(staleRow).toHaveCount(1);
       await expect(staleRow).toContainText('상위');
@@ -639,7 +643,8 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       expect(history.items.some((row) => row.target_kind === '요구')).toBe(true);
       const feed = writer.getByRole('table', { name: '기록 줄' });
       await expect(feed).toBeVisible();
-      await expect(feed.getByRole('link', { name: /^요구 · / }).first()).toBeVisible();
+      // 대상은 번호 · 제목으로 — 내부 ID를 내지 않는다
+      await expect(feed.getByRole('link', { name: /^REQ-\d{4} / }).first()).toBeVisible();
       await writer.getByRole('tab', { name: '표', exact: true }).click();
       await expect(writer.getByRole('table', { name: '감사 기록 표' })).toBeVisible();
       await shot(writer, '프로젝트-직접-이력');

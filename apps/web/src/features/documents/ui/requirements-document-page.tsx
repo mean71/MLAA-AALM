@@ -1,6 +1,7 @@
 import { useDocumentSection, FORM, TRACE_FORM, type Section } from '../api/document';
 import { useQ } from '../../../shared/api/queries.generated';
 
+import { useState } from 'react';
 import { Link } from 'react-router';
 
 import type { DocumentView } from '../../../shared/api/generated/types.gen';
@@ -111,7 +112,8 @@ function CellValue({
             {source?.kind === '요구' ? (
               <Link
                 to={`/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(source.record_id)}`}
-                className="text-text-link underline print:text-paper-text print:no-underline"
+                // 종이 안은 종이 토큰만 — 링크 색 토큰이 종이에 없어 글 색 그대로 밑줄로만 가르고, 인쇄에서는 밑줄도 뺀다
+                className="text-paper-text underline decoration-paper-muted underline-offset-2 hover:decoration-paper-text print:no-underline"
               >
                 {line}
               </Link>
@@ -130,12 +132,20 @@ function DocumentSection({
   initial,
   projectId,
   form,
+  optional = {},
 }: {
   initial: Section;
   projectId: string;
   form: string;
+  /** 화면에서만 켜는 열 — 열쇠 → 켰는가. 끈 열은 빼고, 켠 열도 인쇄에는 넣지 않는다 */
+  optional?: Readonly<Record<string, boolean>>;
 }) {
-  const { section, busy, error, more } = useDocumentSection(initial, projectId, form);
+  const { section: loaded, busy, error, more } = useDocumentSection(initial, projectId, form);
+  const section = {
+    ...loaded,
+    columns: (loaded.columns ?? []).filter((column) => optional[column.key] !== false),
+  };
+  const screenOnly = (key: string) => (key in optional ? ' print:hidden' : '');
   const shapes = Object.fromEntries(
     (section.columns ?? []).map((column) => [column.key, columnShape(section.rows, column.key)]),
   );
@@ -162,7 +172,8 @@ function DocumentSection({
                       ' ' +
                       SHAPE_CLASS[shapes[column.key] ?? 'text'] +
                       (column.key === 'title' ? ' min-w-56' : '') +
-                      (WIDE_COLUMNS[column.key] ?? '')
+                      (WIDE_COLUMNS[column.key] ?? '') +
+                      screenOnly(column.key)
                     }
                   >
                     {column.title}
@@ -177,7 +188,12 @@ function DocumentSection({
                     {(section.columns ?? []).map((column) => (
                       <td
                         key={column.key}
-                        className={TABLE_CELL + ' ' + SHAPE_CLASS[shapes[column.key] ?? 'text']}
+                        className={
+                          TABLE_CELL +
+                          ' ' +
+                          SHAPE_CLASS[shapes[column.key] ?? 'text'] +
+                          screenOnly(column.key)
+                        }
                       >
                         {cellText(row.cells[column.key] ?? '') ? (
                           <CellValue
@@ -375,6 +391,9 @@ const IDS = {
   },
 } as const;
 
+/** 추적표의 더 보일 열 — 양식(종이)의 고정 열이 아니라 화면에서만 켜는 열 */
+const OPTIONAL_COLUMNS = [{ key: 'related', label: 'trace.doc.related' }] as const;
+
 /** 추적표 요약의 미추적 항목 — 요구 목록의 「없음 n」과 같은 이름 · 같은 값 */
 const GAPS = ['검증 방법 없음', '시험 케이스 없음', '받은 설계 없음'] as const;
 const STALE_KEYS = ['낡은 버전 참조', '낡은 연결'] as const;
@@ -440,6 +459,10 @@ function DocumentPage({
 }) {
   const ids = IDS[screenId];
   const trace = screenId === 'PG-TRC-02';
+  // 화면에서만 켜는 열 — 기본은 꺼 둔다(양식의 고정 열이 아니다)
+  const [optional, setOptional] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(OPTIONAL_COLUMNS.map(({ key }) => [key, false])),
+  );
   const document = useQ('Q-0046-01', { path: { project_id: projectId, form } });
   if (document.isError && !document.data) {
     if (
@@ -536,7 +559,26 @@ function DocumentPage({
                 </li>
               </ul>
             </nav>
-            {trace ? null : (
+            {trace ? (
+              <fieldset data-design-id="PG-TRC-02:optcols" className="flex flex-col gap-1">
+                <legend className="mb-1 text-lg font-bold text-text-strong">
+                  {t('trace.doc.optcols')}
+                </legend>
+                <p className="text-md text-text-muted">{t('trace.doc.optcolsHint')}</p>
+                {OPTIONAL_COLUMNS.map(({ key, label }) => (
+                  <label key={key} className="flex items-center gap-2 text-md text-text-default">
+                    <input
+                      type="checkbox"
+                      checked={optional[key] === true}
+                      onChange={(event) =>
+                        setOptional({ ...optional, [key]: event.target.checked })
+                      }
+                    />
+                    {t(label)}
+                  </label>
+                ))}
+              </fieldset>
+            ) : (
               <p className="text-md">
                 <Link
                   data-design-id="PG-REQ-12:l-trc"
@@ -563,6 +605,7 @@ function DocumentPage({
                       initial={section}
                       projectId={projectId}
                       form={form}
+                      optional={trace ? optional : undefined}
                     />
                   ))}
                 </div>

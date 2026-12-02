@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { AxiosAdapter } from 'axios';
 import type { ReactNode } from 'react';
 import { createRoutesStub } from 'react-router';
@@ -88,17 +88,28 @@ test('추적표 — 미추적 항목은 요구 목록의 같은 이름으로 세
   expect(screen.queryAllByText('받은 설계 없음')).toHaveLength(0);
 });
 
-test('추적표 — 칸의 요구 번호와 이어진 요구는 그 요구의 상세로 잇고 빈 칸은 미연결로 보인다', async () => {
+test('추적표 — 칸의 요구 번호는 종이 토큰 링크로 그 요구의 상세로 잇고 빈 칸은 미연결로 보인다', async () => {
   show(<TraceDocumentPage projectId="p1" />);
   const table = await screen.findByRole('table', { name: '예약 (2)' });
-  expect(within(table).getByRole('link', { name: 'REQ-0001 v1' })).toHaveAttribute(
-    'href',
-    '/projects/p1/requirements/r1',
-  );
+  const no = within(table).getByRole('link', { name: 'REQ-0001 v1' });
+  expect(no).toHaveAttribute('href', '/projects/p1/requirements/r1');
+  // 종이 안은 종이 토큰만 — 테마의 링크 색을 쓰지 않고 인쇄에서는 밑줄을 뺀다
+  expect(no.className).toContain('text-paper-text');
+  expect(no.className).not.toContain('text-text-link');
+  expect(no.className).toContain('print:no-underline');
+  expect(within(table).getByText('미연결')).toBeInTheDocument();
+});
+
+test('추적표 — 이어진 요구는 양식의 열이 아니라 기본으로 꺼진 더 보일 열이다', async () => {
+  show(<TraceDocumentPage projectId="p1" />);
+  const table = await screen.findByRole('table', { name: '예약 (2)' });
+  expect(within(table).queryByRole('columnheader', { name: '이어진 요구' })).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox', { name: '이어진 요구(요구끼리 링크 · 낡음)' }));
+  const header = within(table).getByRole('columnheader', { name: '이어진 요구' });
+  expect(header.className).toContain('print:hidden');
   expect(
     within(table).getByRole('link', { name: '관련 REQ-0002 v1 — 낡음(지금 v2)' }),
   ).toHaveAttribute('href', '/projects/p1/requirements/r2');
-  expect(within(table).getByText('미연결')).toBeInTheDocument();
 });
 
 test('정의서에서 요구사항 추적표로 가는 길이 있다', async () => {

@@ -104,6 +104,14 @@ const adapter: AxiosAdapter = async (config) => {
       );
     return json({ items: all, total: all.length, page, size: 25 });
   }
+  if (url.pathname === '/api/v1/projects/p1/records')
+    // 이력 줄의 대상 표시 — 볼 수 있는 기록 목록을 한 번에 읽는다
+    return json({
+      items: [{ id: 'r1', kind: '요구', no: 'REQ-0001', title: '초대로 가입한다', version: 2 }],
+      total: 1,
+      page: 1,
+      size: 100,
+    });
   if (url.pathname === '/api/v1/projects/p1/recheck-targets') {
     if (holdClosed && url.searchParams.has('close')) return new Promise(() => {});
     if (holdCause && url.searchParams.has('cause_rec_id')) return new Promise(() => {});
@@ -271,11 +279,13 @@ test('프로젝트 이력은 프로젝트와 그 안 기록의 사건을 프로�
   show(<AuditPage projectId="p1" />);
   const feed = await screen.findByRole('table', { name: '기록 줄' });
   expect(await within(feed).findByText('P-CREATE-PROJECT')).toBeInTheDocument();
-  // 프로젝트 안 요구의 사건도 한 줄로 — 요구는 그 상세로 잇는다
-  expect(within(feed).getByRole('link', { name: '요구 · r1' })).toHaveAttribute(
-    'href',
-    '/projects/p1/requirements/r1',
-  );
+  // 프로젝트 안 요구의 사건도 한 줄로 — 대상은 번호 · 제목(내부 ID를 내지 않음), 요구는 그 상세로 잇는다
+  expect(
+    await within(feed).findByRole('link', { name: 'REQ-0001 초대로 가입한다' }),
+  ).toHaveAttribute('href', '/projects/p1/requirements/r1');
+  expect(within(feed).getByText('이 프로젝트')).toBeInTheDocument();
+  expect(within(feed).queryByText(/r1|p1/)).toBeNull();
+  expect(seen.filter((url) => url.pathname === '/api/v1/projects/p1/records')).toHaveLength(1);
   expect(auditCalls().map((url) => Object.fromEntries(url.searchParams))).toContainEqual({
     project_id: 'p1',
     page: '1',

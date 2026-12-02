@@ -315,3 +315,18 @@ describe('환경 맥락 검사', () => {
     expect(() => loadEnvContext(appFor('staging'), { synthOnly: true })).toThrow(/test 또는 prod/);
   });
 });
+
+describe('게시 역할의 신뢰 주체', () => {
+  const subOf = (ctx: typeof testCtx) => {
+    const app = new cdk.App();
+    const t = Template.fromStack(new RegistryStack(app, 'reg', { ctx, env }));
+    const role = Object.values(t.findResources('AWS::IAM::Role')).find((r: any) => r.Properties.RoleName === 'mk1-test-publish') as any;
+    return role.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringEquals['token.actions.githubusercontent.com:sub'];
+  };
+  test('주체 앞머리가 없으면 저장소 이름으로 묶는다', () => {
+    expect(subOf(testCtx)).toBe('repo:owner/repo:environment:publish-test');
+  });
+  test('주체 앞머리가 있으면(ID가 든 꼴) 그것으로 묶는다', () => {
+    expect(subOf({ ...testCtx, githubSubjectPrefix: 'repo:owner@1/repo@2' })).toBe('repo:owner@1/repo@2:environment:publish-test');
+  });
+});

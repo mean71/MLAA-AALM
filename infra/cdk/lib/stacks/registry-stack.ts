@@ -51,7 +51,8 @@ export class RegistryStack extends cdk.Stack {
       assumedBy: new iam.WebIdentityPrincipal(provider.openIdConnectProviderArn, {
         StringEquals: {
           'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-          'token.actions.githubusercontent.com:sub': `repo:${ctx.githubRepo}:environment:publish-${ctx.env}`,
+          // GitHub가 저장소 · 소유자 ID를 넣은 주체 꼴을 쓰는 저장소는 그 앞머리를 환경 값으로 받는다(이름만으로는 맞지 않는다)
+          'token.actions.githubusercontent.com:sub': `${ctx.githubSubjectPrefix ?? `repo:${ctx.githubRepo}`}:environment:publish-${ctx.env}`,
         },
       }),
     });

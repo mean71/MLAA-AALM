@@ -5,7 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as cdk from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
-import { EnvContext, loadEnvContext, stackName } from '../lib/context';
+import { EnvContext, EXPIRES_FORM, loadEnvContext, stackName } from '../lib/context';
 import { RegistryStack } from '../lib/stacks/registry-stack';
 import { applyTags } from '../lib/tags';
 import { NetworkStack } from '../lib/stacks/network-stack';
@@ -25,11 +25,11 @@ const testCtx: EnvContext = {
   zone: 'test.kr.mlaa.dev',
   host: 'test.kr.mlaa.dev',
   originHost: 'origin.test.kr.mlaa.dev',
-  expires: '2026-12-20T00:00:00+09:00',
+  expires: '2027-01-31T00:00:00+09:00',
   sizing: 'demo-min',
   githubRepo: 'owner/repo',
   cloudfrontPrefixListId: 'pl-00000000',
-  db: { engineMajor: '18', engineVersion: '18.6', backupRetentionDays: 7, deletionProtection: false, kmsKey: 'aws-managed' },
+  db: { engineMajor: '18', engineVersion: '18.6', backupRetentionDays: 7, deletionProtection: true, kmsKey: 'aws-managed' },
   logRetentionDays: 7,
   ssmPrefix: '/mlaa/test',
 };
@@ -63,7 +63,7 @@ describe('네트워크', () => {
 });
 
 describe('DB', () => {
-  test('공개 안 됨 · 암호화 · 단일 AZ · test는 삭제 보호 없음', () => {
+  test('공개 안 됨 · 암호화 · 단일 AZ · 공개 시범 동안 삭제 보호', () => {
     const app = new cdk.App();
     const net = new NetworkStack(app, 'net', { ctx: testCtx, env });
     const t = Template.fromStack(new DatabaseStack(app, 'db', { ctx: testCtx, env, network: net }));
@@ -71,7 +71,7 @@ describe('DB', () => {
       PubliclyAccessible: false,
       StorageEncrypted: true,
       MultiAZ: false,
-      DeletionProtection: false,
+      DeletionProtection: true,
       BackupRetentionPeriod: 7,
       DBInstanceClass: 'db.t4g.micro',
     });
@@ -92,7 +92,7 @@ describe('태그', () => {
     const stack = new DnsStack(app, 'dns', { ctx: testCtx, env, crossRegionReferences: true });
     applyTags(app, testCtx);
     Template.fromStack(stack).hasResourceProperties('AWS::Route53::HostedZone', {
-      HostedZoneTags: Match.arrayWith([{ Key: 'mk1:env', Value: 'test' }, { Key: 'mk1:expires', Value: '2026-12-20T00:00:00+09:00' }]),
+      HostedZoneTags: Match.arrayWith([{ Key: 'mk1:env', Value: 'test' }, { Key: 'mk1:expires', Value: '2027-01-31T00:00:00+09:00' }]),
     });
   });
 });
@@ -131,11 +131,11 @@ describe('한 계정 공유 — 이름과 가져오기', () => {
     expect(JSON.stringify(reused.toJSON())).toContain(arn);
   });
 
-  test('test 자원은 지워도 되는 모양이다 — DB 삭제 보호 없음 · 자동 백업도 같이 삭제 · 저장소 · 버킷 비우고 삭제', () => {
+  test('test 자원은 내릴 수 있는 모양이다 — DB는 삭제 보호(내리기 묶음에서 끔) · 자동 백업 7일은 내릴 때 같이 삭제 · 저장소 · 버킷 비우고 삭제', () => {
     const app = new cdk.App();
     const net = new NetworkStack(app, 'net', { ctx: testCtx, env });
     const db = Template.fromStack(new DatabaseStack(app, 'db', { ctx: testCtx, env, network: net }));
-    db.hasResource('AWS::RDS::DBInstance', { DeletionPolicy: 'Delete', Properties: { DeletionProtection: false, DeleteAutomatedBackups: true } });
+    db.hasResource('AWS::RDS::DBInstance', { DeletionPolicy: 'Delete', Properties: { DeletionProtection: true, DeleteAutomatedBackups: true, BackupRetentionPeriod: 7 } });
     const reg = Template.fromStack(new RegistryStack(new cdk.App(), 'reg', { ctx: testCtx, env }));
     reg.hasResource('AWS::S3::Bucket', { DeletionPolicy: 'Delete' });
     reg.hasResource('AWS::ECR::Repository', { DeletionPolicy: 'Delete' });
@@ -229,6 +229,22 @@ describe('메일 — 반송 · 불만', () => {
   });
 });
 
+describe('저장소의 test 환경 값 — 계속 운영', () => {
+  const real = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'config', 'env.test.json'), 'utf-8'));
+  const role = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'scripts', 'operator-role.json'), 'utf-8'));
+
+  test('DB 삭제 보호가 켜져 있다', () => {
+    expect(real['mk1:db.deletionProtection']).toBe(true);
+  });
+  test('만료 이름표는 서울 시각 꼴이고 실행 역할 만료보다 늦지 않다(역할이 먼저 끝나면 회수할 수 없다)', () => {
+    expect(real['mk1:expires']).toMatch(EXPIRES_FORM);
+    expect(Date.parse(real['mk1:expires'])).toBeLessThanOrEqual(Date.parse(role.Parameters.ExpiresAfter.Default));
+  });
+  test('만료 하루 전 알림은 그 값에서 저절로 옮겨진다', () => {
+    expect(reminderAt(real['mk1:expires'])).toBe('at(2027-01-30T09:00:00)');
+  });
+});
+
 describe('만료 알림', () => {
   test('만료 하루 전 오전 9시(서울)', () => {
     expect(reminderAt('2026-12-20T00:00:00+09:00')).toBe('at(2026-12-19T09:00:00)');
@@ -267,6 +283,12 @@ describe('환경 맥락 검사', () => {
   test('test에 만료가 없으면 멈춘다', () => {
     const dir = writeConfig({ ...good, 'mk1:expires': null }, { test: ACCOUNT, prod: null });
     expect(() => loadEnvContext(appFor('test'), { configDir: dir, callerAccount: ACCOUNT })).toThrow(/만료/);
+  });
+  test('test의 만료가 서울 시각 꼴이 아니면 멈춘다', () => {
+    for (const bad of ['2027-01-31', '2027-01-31T00:00:00Z', '끝 없음']) {
+      const dir = writeConfig({ ...good, 'mk1:expires': bad }, { test: ACCOUNT, prod: null });
+      expect(() => loadEnvContext(appFor('test'), { configDir: dir, callerAccount: ACCOUNT })).toThrow(/서울 시각 꼴/);
+    }
   });
   test('값이 여럿 빠지면 한 메시지에 모두 나온다', () => {
     const dir = writeConfig({ ...good, 'mk1:githubRepo': '', 'mk1:logRetentionDays': null }, { test: ACCOUNT, prod: null });

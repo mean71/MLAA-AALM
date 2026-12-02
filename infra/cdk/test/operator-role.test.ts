@@ -88,7 +88,7 @@ describe('좁은 실행 역할', () => {
     expect(JSON.stringify(s.Principal)).toContain(':user/${OperatorUserName}');
     expect(JSON.stringify(s.Principal)).not.toContain(':root');
     expect(s.Condition.DateLessThan['aws:CurrentTime']).toEqual({ Ref: 'ExpiresAfter' });
-    expect(tpl.Parameters.ExpiresAfter.Default).toMatch(/^2026-12-2\dT/);
+    expect(tpl.Parameters.ExpiresAfter.Default).toBe('2027-01-31T00:00:00Z'); // 달마다 다시 정한다 — 바꿀 때 이 줄도 고친다
     expect(tpl.Parameters.OperatorUserName.Default).toBeUndefined(); // 값은 승인 때 신원 조회로 채운다
   });
 

@@ -493,7 +493,7 @@ async function openCard() {
   fireEvent.click(approve);
   const card = screen.getByRole('group', { name: '승인할 것' });
   expect(card).toHaveTextContent('버전 3에서 새 버전 4로');
-  expect(card).toHaveTextContent(/재확인 1건 · 그 뒤 후보 0건 · \d\d:\d\d 계산/);
+  expect(card).toHaveTextContent(/재확인 1건 · 그 뒤 후보 0건 · 오[전후] \d{1,2}:\d\d 계산/);
   fireEvent.click(within(card).getByRole('button', { name: '패스키로 승인' }));
   return card;
 }

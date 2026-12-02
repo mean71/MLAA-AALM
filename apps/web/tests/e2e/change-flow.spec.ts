@@ -523,7 +523,11 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       // 상위 링크는 상위 요구의 지금 버전을 가리키는 새 줄로 옮겨졌다
       const links = writer.waitForResponse((response) => {
         const url = new URL(response.url());
-        return url.pathname === `/api/v1/records/${childId}/trace-links`;
+        // 추적 탭은 나가는 · 들어오는 링크를 함께 읽는다 — 나가는 쪽 응답만 본다
+        return (
+          url.pathname === `/api/v1/records/${childId}/trace-links` &&
+          url.searchParams.get('direction') === 'out'
+        );
       });
       await writer.goto(childPath + '?tab=trace');
       const body = await (await links).json();

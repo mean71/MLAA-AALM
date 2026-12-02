@@ -10,7 +10,8 @@ import { useRecord } from '../../../shared/api/use-record';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
-import { Button } from '../../../shared/ui/base/button';
+import { Button, IconButton } from '../../../shared/ui/base/button';
+import { Icon } from '../../../shared/ui/icon/icon';
 import { Checkbox, SelectField, TextField } from '../../../shared/ui/base/field';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
@@ -605,10 +606,11 @@ export function RequirementsPage({
   const areaNode = (area: AreaItem): React.ReactNode => {
     return (
       <li key={area.id}>
-        <div className="flex flex-wrap items-center gap-1 py-1">
+        <div className="flex items-center gap-1 py-0.5">
           <button
             type="button"
-            className="min-w-0 rounded-sm text-left text-md text-text-link"
+            className="min-w-0 flex-1 truncate rounded-sm text-left text-md text-text-link"
+            title={area.title ?? area.no}
             onClick={() =>
               document
                 .getElementById(
@@ -623,31 +625,31 @@ export function RequirementsPage({
             {area.title ?? area.no}
             {readAreaValues(area)['rg.abbr'] ? ` (${readAreaValues(area)['rg.abbr']})` : ''}
           </button>
-          {area.is_common ? <span className="text-md text-text-muted">공통</span> : null}
           {area.display_status && area.display_status !== '후보' ? (
-            <span className="text-md text-text-muted">{area.display_status}</span>
+            <span className="shrink-0 text-sm text-text-muted">{area.display_status}</span>
           ) : null}
-          <Button
-            variant="text"
-            aria-label={t('area.only', { name: area.title ?? area.no ?? '' })}
+          {/* 마디 옆 작은 단추 — 그 마디만 보기(거르기) · 기능 영역 편집(펜) */}
+          <IconButton
+            label={t('area.only', { name: area.title ?? area.no ?? '' })}
             aria-pressed={areaFilter === area.id}
+            className={areaFilter === area.id ? 'bg-state-selected text-text-strong' : undefined}
             onClick={() => {
               setSelectedArea(area.id);
               update('area', areaFilter === area.id ? '' : area.id);
             }}
           >
-            {t(areaFilter === area.id ? 'area.only.off' : 'area.only.on')}
-          </Button>
+            <Icon name="filter" size="sm" />
+          </IconButton>
           {blocked ? null : (
-            <Button
-              aria-label={`기능 영역 편집 — ${area.title}`}
+            <IconButton
+              label={`기능 영역 편집 — ${area.title}`}
               onClick={() => {
                 setEditingArea(area);
                 update('panel', AREA_PANEL, false);
               }}
             >
-              편집
-            </Button>
+              <Icon name="pen" size="sm" />
+            </IconButton>
           )}
         </div>
       </li>

@@ -76,6 +76,13 @@ const PATHS = {
       <path d="m20 20-4.4-4.4" />
     </>
   ),
+  filter: <path d="M4 5h16l-6 7.5V19l-4-2v-4.5z" />,
+  pen: (
+    <>
+      <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
+      <path d="m13.5 6.5 4 4" />
+    </>
+  ),
   agent: (
     <>
       <rect x="5" y="8" width="14" height="11" rx="3" />

@@ -1205,8 +1205,6 @@ export const messages = {
   'area.add': '기능 영역 추가',
   'area.toc': '기능 영역 목차',
   'area.only': '{name}만 보기',
-  'area.only.on': '그 마디만 보기',
-  'area.only.off': '모두 보기',
   'area.help':
     '범위에 따로 넣고 뺄 수 있는 기능 묶음입니다. 요구가 두 영역에 걸치면 요구를 나누거나 공통에 둡니다.',
   'area.empty': '아직 기능 영역이 없습니다',

@@ -717,7 +717,8 @@ test('목차의 [그 마디만 보기]는 그 기능 영역으로 거르고 다�
   );
   const pressed = screen.getByRole('button', { name: '공통만 보기' });
   expect(pressed).toHaveAttribute('aria-pressed', 'true');
-  expect(pressed).toHaveTextContent('모두 보기');
+  // 마디 옆 작은 아이콘 단추 — 글자 없이 이름(읽어 주기 · 올리면 보이는 풀이)만 가진다
+  expect(pressed).toHaveAttribute('title', '공통만 보기');
   fireEvent.click(pressed);
   await waitFor(() =>
     expect(

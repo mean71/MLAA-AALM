@@ -372,6 +372,74 @@ class SignupIntegrationTests {
     signup(body("consent@example.test", verified, null, CONSENTS)).andExpect(status().isCreated());
   }
 
+  private static final String AGE_ITEM = "만 14세 이상 자기 확인";
+
+  private long ageRecords() throws Exception {
+    return count("select count(*) from mlaa.consent_record where item = '" + AGE_ITEM + "'");
+  }
+
+  @Test
+  void 만14세_확인_값이_없으면_가입되지_않고_동의_기록도_없다() throws Exception {
+    Seeds.gate(postgres, "열림");
+    Verified verified = verifiedEmail("age-missing@example.test", null);
+
+    signup(
+            body("age-missing@example.test", verified, null, CONSENTS)
+                .replace("\"age_confirmed\":true,", ""))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/schema_violation"))
+        .andExpect(jsonPath("$.errors[0].field").value("/age_confirmed"));
+
+    assertThat(count("select count(*) from mlaa.organization")).isZero();
+    assertThat(count("select count(*) from mlaa.consent_record")).isZero();
+  }
+
+  @Test
+  void 만14세_확인을_거부하면_가입되지_않고_동의_기록도_없다() throws Exception {
+    Seeds.gate(postgres, "열림");
+    Verified verified = verifiedEmail("age-refused@example.test", null);
+    String refusedRow =
+        CONSENTS.replace(
+            "{\"item\":\"선택 동의",
+            "{\"item\":\"" + AGE_ITEM + "\",\"choice\":\"거부\"},{\"item\":\"선택 동의");
+
+    // 확인 칸이 거짓
+    signup(
+            body("age-refused@example.test", verified, null, CONSENTS)
+                .replace("\"age_confirmed\":true", "\"age_confirmed\":false"))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/schema_violation"))
+        .andExpect(jsonPath("$.errors[0].field").value("/age_confirmed"));
+    // 확인 칸은 참인데 동의 줄이 거부 — 동의로 바꿔 적지 않는다
+    signup(body("age-refused@example.test", verified, null, refusedRow))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"))
+        .andExpect(jsonPath("$.errors[0].field").value("/consents/2/choice"));
+
+    assertThat(count("select count(*) from mlaa.organization")).isZero();
+    assertThat(count("select count(*) from mlaa.consent_record")).isZero();
+  }
+
+  @Test
+  void 만14세_이상을_확인하면_가입되고_자기_확인_기록이_하나_남는다() throws Exception {
+    Seeds.gate(postgres, "열림");
+    Verified verified = verifiedEmail("age-ok@example.test", null);
+    String agreedRow =
+        CONSENTS.replace(
+            "{\"item\":\"선택 동의",
+            "{\"item\":\"" + AGE_ITEM + "\",\"choice\":\"동의\"},{\"item\":\"선택 동의");
+
+    signup(body("age-ok@example.test", verified, null, agreedRow)).andExpect(status().isCreated());
+
+    assertThat(ageRecords()).isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.consent_record where item = '"
+                    + AGE_ITEM
+                    + "' and basis = '자기 확인' and choice = '동의' and ldv_kind is null"))
+        .isEqualTo(1);
+  }
+
   @Test
   void 제품_기본_역할이_없으면_가입을_닫고_아무것도_남기지_않는다() throws Exception {
     Seeds.gate(postgres, "열림");

@@ -7,6 +7,7 @@ import dev.mlaa.foundation.account.dto.EmailCodeResponse;
 import dev.mlaa.foundation.account.dto.EmailCodeVerifyRequest;
 import dev.mlaa.foundation.account.dto.EmailCodeVerifyResponse;
 import dev.mlaa.foundation.account.mapper.SignupEmailCodeMapper;
+import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.global.common.CodeHasher;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
@@ -32,6 +33,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>번호 · 주소 · 흐름 값은 해시로만 남긴다. 번호는 한 번만 · 짧은 기한 · 틀린 횟수 상한. 가입 문이 닫혔거나 초대가 맞지 않으면 보내지 않지만 답은 같은
  * 모양이다. 인증번호는 주소 확인일 뿐이다 — 이것만으로 로그인하지 못한다.
+ *
+ * <p>가입 용도는 서비스 전체 하루 상한(운영 제어 「인증번호 하루 상한」)을 실제로 보내는 번호로 센다 — 여러 출발지에서 남의 주소로 번호를 쌓지 못하게. 넘으면 조직 밖
+ * 사건을 남기고 그날 남은 시간에는 가입 번호를 보내지 않는다(가입 문은 「초대만」으로 답한다). 활성화 용도는 발급자가 정한 주소로만 가므로 세지 않는다.
  */
 @Service
 public class SignupEmailCodeService {
@@ -53,6 +57,7 @@ public class SignupEmailCodeService {
   private final CodeHasher hasher;
   private final DbScope scope;
   private final MailPort mail;
+  private final AuditLog audit;
   private final Clock clock;
   private final TransactionTemplate transaction;
 
@@ -62,6 +67,7 @@ public class SignupEmailCodeService {
       CodeHasher hasher,
       DbScope scope,
       MailPort mail,
+      AuditLog audit,
       Clock clock,
       TransactionTemplate transaction) {
     this.mapper = mapper;
@@ -69,6 +75,7 @@ public class SignupEmailCodeService {
     this.hasher = hasher;
     this.scope = scope;
     this.mail = mail;
+    this.audit = audit;
     this.clock = clock;
     this.transaction = transaction;
   }
@@ -106,6 +113,9 @@ public class SignupEmailCodeService {
         > SENDS_PER_SOURCE) {
       throw new MlaaException(ErrorCode.RATE_LIMITED);
     }
+    if (gates.codeLimitReachedToday()) {
+      throw codeLimitReached();
+    }
     boolean addressOver =
         mapper.hit("인증번호 보내기(주소)", hasher.keyed("rate-address", address), window)
             > SENDS_PER_ADDRESS;
@@ -115,6 +125,7 @@ public class SignupEmailCodeService {
     if (addressOver || !mayReceive(invitationCode, now)) {
       return new Sent(response, null);
     }
+    reserveDailyCode();
     byte[] flowHash = hasher.plain(flowToken);
     String code = hasher.randomDigits();
     scope.authLookup(flowHash);
@@ -132,6 +143,32 @@ public class SignupEmailCodeService {
             address,
             "MLAA 가입 인증번호",
             "인증번호는 " + code + " 입니다. " + LIFETIME.toMinutes() + "분 안에 가입 화면에 넣어 주세요."));
+  }
+
+  /**
+   * 서비스 전체 하루 상한의 한 자리를 쓴다 — 보낼 번호에만. 넘으면 사건을 따로 된 트랜잭션에 남기고 거부한다(이 트랜잭션이 되돌려져 셈은 상한에 머문다). 값이 없거나
+   * 틀리면 보내지 않는다(모르면 열지 않는다).
+   */
+  private void reserveDailyCode() {
+    String value = gates.codeDailyLimit();
+    int limit;
+    try {
+      limit = Integer.parseInt(value == null ? "" : value);
+    } catch (NumberFormatException e) {
+      throw new MlaaException(ErrorCode.TEMPORARILY_UNAVAILABLE, "인증번호 상한이 준비되지 않았습니다");
+    }
+    if (limit < 0) {
+      throw new MlaaException(ErrorCode.TEMPORARILY_UNAVAILABLE, "인증번호 상한이 준비되지 않았습니다");
+    }
+    if (mapper.hit("인증번호 보내기(서비스 하루)", hasher.plain("signup-code-daily"), gates.startOfToday())
+        > limit) {
+      audit.signupCodeLimitReached();
+      throw codeLimitReached();
+    }
+  }
+
+  private static MlaaException codeLimitReached() {
+    return new MlaaException(ErrorCode.RATE_LIMITED, "오늘 가입 인증번호 상한에 닿았습니다");
   }
 
   /** 첫 접속(활성화): 활성화 코드가 가리키는 구성원의 지금 등록 주소로만 보낸다 */

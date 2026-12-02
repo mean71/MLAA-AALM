@@ -11,6 +11,7 @@ import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.testing.CapturingMail;
 import dev.mlaa.global.testing.DbAccounts;
 import dev.mlaa.global.testing.LocalContainers;
+import dev.mlaa.global.testing.Seeds;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Connection;
@@ -74,6 +75,7 @@ class SignupEmailCodeIntegrationTests {
         delete from mlaa.service_control_current;
         delete from mlaa.outside_event;
         """);
+    Seeds.dailyCodeLimit(postgres, 1000);
     outbox.clear();
   }
 

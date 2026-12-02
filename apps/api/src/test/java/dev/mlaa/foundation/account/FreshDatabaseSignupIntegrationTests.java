@@ -68,6 +68,13 @@ class FreshDatabaseSignupIntegrationTests {
                     + " on e.id = c.changed_event_id where c.ctrl = '하루 가입 상한'"
                     + " and c.ctrl_value = '200' and e.reason = '로컬 기본값'"))
         .isEqualTo(1);
+    // 인증번호 하루 상한도 같은 방식으로 로컬에서만 1000(제품 기본값 100)
+    assertThat(
+            count(
+                "select count(*) from mlaa.service_control_current c join mlaa.outside_event e"
+                    + " on e.id = c.changed_event_id where c.ctrl = '인증번호 하루 상한'"
+                    + " and c.ctrl_value = '1000' and e.reason = '로컬 기본값'"))
+        .isEqualTo(1);
     mvc.perform(get("/api/v1/public/signup-gate"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.gate").value("닫힘"));

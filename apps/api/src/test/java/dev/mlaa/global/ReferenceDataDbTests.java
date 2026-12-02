@@ -166,7 +166,7 @@ class ReferenceDataDbTests {
     assertThat(
             asAdmin(
                 "select ctrl || '|' || ctrl_value from mlaa.service_control_current order by 1"))
-        .containsExactly("가입 문|닫힘", "하루 가입 상한|20");
+        .containsExactly("가입 문|닫힘", "인증번호 하루 상한|100", "하루 가입 상한|20");
     assertThat(
             one(
                 "select count(*) from pg_class where relnamespace = 'mlaa'::regnamespace"
@@ -196,7 +196,7 @@ class ReferenceDataDbTests {
     List<String> after = asAdmin(SNAPSHOT);
     assertThat(after).hasSize(before.size());
     assertThat(after).contains("control|가입 문|열림").doesNotContain("control|가입 문|닫힘");
-    assertThat(one("select count(*) from mlaa.outside_event where reason = '기본값'")).isEqualTo(2);
+    assertThat(one("select count(*) from mlaa.outside_event where reason = '기본값'")).isEqualTo(3);
   }
 
   @Test

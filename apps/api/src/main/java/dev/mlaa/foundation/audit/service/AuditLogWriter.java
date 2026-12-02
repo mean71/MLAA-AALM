@@ -95,6 +95,12 @@ class AuditLogWriter implements AuditLog {
   }
 
   @Override
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void signupCodeLimitReached() {
+    mapper.signupCodeLimitReached(Ids.next());
+  }
+
+  @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public void serverAllowed(UUID organizationId, AuditEntry entry) {
     mapper.insert(

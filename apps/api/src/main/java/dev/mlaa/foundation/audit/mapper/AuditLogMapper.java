@@ -16,6 +16,8 @@ public interface AuditLogMapper {
 
   void signupLimitReached(@Param("id") UUID id);
 
+  void signupCodeLimitReached(@Param("id") UUID id);
+
   void installEvent(
       @Param("id") UUID id,
       @Param("kind") String kind,

@@ -14,3 +14,15 @@ WITH changed AS (
 UPDATE mlaa.service_control_current c
 SET ctrl_value = '200', changed_event_id = changed.id, changed_at = changed.at
 FROM changed WHERE c.ctrl = '하루 가입 상한';
+-- ③ 인증번호 하루 상한도 같은 방식으로 — 아직 제품 기본값이면 로컬에서만 1000으로(하루 가입 상한 200의 다섯 배).
+WITH changed AS (
+  INSERT INTO mlaa.outside_event (id, kind, at, reason, ctrl, ctrl_prev, ctrl_value)
+  SELECT gen_random_uuid(), '운영 제어 바꿈', clock_timestamp(), '로컬 기본값', '인증번호 하루 상한', c.ctrl_value, '1000'
+  FROM mlaa.service_control_current c
+  WHERE c.ctrl = '인증번호 하루 상한' AND c.changed_event_id = '00000000-0000-7000-8000-0000000000e3'
+    AND EXISTS (SELECT 1 FROM mlaa.env_marker WHERE env = 'local')
+  RETURNING id, at
+)
+UPDATE mlaa.service_control_current c
+SET ctrl_value = '1000', changed_event_id = changed.id, changed_at = changed.at
+FROM changed WHERE c.ctrl = '인증번호 하루 상한';

@@ -9,8 +9,6 @@ import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Ended;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Item;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Linked;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Page;
-import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.ReferrerItem;
-import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.ReferrerPage;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.StaleItem;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.StalePage;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Write;
@@ -390,45 +388,6 @@ public class TraceLinkService implements FieldReferences {
                     mark == null ? null : mark.close()));
           }
           return new StalePage(
-              slice(items, conditions), items.size(), conditions.page(), conditions.size());
-        });
-  }
-
-  /**
-   * 이 기록을 가리키는 지금 기록 — 들어오는 살아 있는 링크의 출발 기록. 그 출발 기록에 이 기록이 원인인 재확인 대상이 있으면 표지를 붙인다. 볼 수 없는 출발 기록은
-   * 줄 · 건수에서 뺀다. 본문 인용과 초안의 예상 영향은 아직 자료가 없어 싣지 않는다.
-   */
-  @Transactional(readOnly = true)
-  public ReferrerPage referrers(CurrentAccount current, UUID recordId, ListConditions conditions) {
-    return AuditLog.attempt(
-        audit,
-        current,
-        "P-VIEW-CONTENT",
-        recordId,
-        () -> {
-          scope.organization(current.organizationId());
-          visible(current, recordId);
-          List<RecheckMark> marks = mapper.rechecks(recordId);
-          List<ReferrerItem> items = new ArrayList<>();
-          for (TraceLinkRow row : sorted(mapper.ofRecord(recordId, true, false))) {
-            if (!permissions.allowed(current, "P-VIEW-CONTENT", row.otherProjectId())
-                || !matches(row, conditions.search())) {
-              continue;
-            }
-            RecheckMark mark = mark(marks, row.fromId(), recordId);
-            items.add(
-                new ReferrerItem(
-                    row.otherKind(),
-                    row.otherTitle(),
-                    row.fromId(),
-                    row.kind(),
-                    row.fromField(),
-                    row.toVersion(),
-                    row.toClause(),
-                    mark == null ? null : mark.targetId(),
-                    mark == null ? null : mark.close()));
-          }
-          return new ReferrerPage(
               slice(items, conditions), items.size(), conditions.page(), conditions.size());
         });
   }

@@ -87,14 +87,21 @@ public interface RecordMapper {
   List<ReferrerRow> referrers(
       @Param("id") UUID id,
       @Param("projectId") UUID projectId,
+      @Param("search") @Nullable String search,
       @Param("limit") int limit,
       @Param("offset") long offset);
 
-  int countReferrers(@Param("id") UUID id, @Param("projectId") UUID projectId);
+  int countReferrers(
+      @Param("id") UUID id,
+      @Param("projectId") UUID projectId,
+      @Param("search") @Nullable String search);
 
   /** 이 기록을 가리키는 그 종류의 지금 기록 수(휴지통 빼고) */
   int countReferrersOfKind(
-      @Param("id") UUID id, @Param("projectId") UUID projectId, @Param("kind") String kind);
+      @Param("id") UUID id,
+      @Param("projectId") UUID projectId,
+      @Param("search") @Nullable String search,
+      @Param("kind") String kind);
 
   List<RecordRow> requirements(
       @Param("projectId") UUID projectId,

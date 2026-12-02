@@ -428,7 +428,17 @@
     join mlaa.record f on f.id = g.from_id
     join mlaa.record_version fv on fv.rec_id = f.id
       and fv.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = f.id)
+    left join lateral (
+      select t.target_id, t.close
+      from mlaa.recheck_target t
+      where t.target_id = g.from_id and t.cause_rec_id = #{id}
+      order by (t.close is null) desc, t.at desc nulls first, t.id desc
+      limit 1
+    ) m on true
     where f.project_id = #{projectId} and f.trashed_at is null and f.purged_at is null
+    <if test="search != null">
+      and position(lower(#{search}) in lower(f.no || ' ' || coalesce(fv.title, '') || ' ' || g.link_kind)) &gt; 0
+    </if>
   </sql>
 
   <resultMap id="referrer" type="dev.mlaa.foundation.records.domain.ReferrerRow">
@@ -443,12 +453,15 @@
       <arg column="to_clause" javaType="string"/>
       <arg column="target_item" javaType="string"/>
       <arg column="target_ver" javaType="java.lang.Integer"/>
+      <arg column="recheck_target_id" javaType="java.util.UUID"/>
+      <arg column="close" javaType="string"/>
     </constructor>
   </resultMap>
 
   <select id="referrers" resultMap="referrer">
     select g.from_id, f.kind, f.no, fv.title, g.link_kind, g.field,
-           g.to_ver, g.to_clause, g.target_item, g.target_ver
+           g.to_ver, g.to_clause, g.target_item, g.target_ver,
+           m.target_id as recheck_target_id, m.close
     <include refid="referrersFrom"/>
     order by f.kind, array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
                            from regexp_matches(f.no, '([0-9]+|[^0-9]+)', 'g') parts(part)), g.line_key

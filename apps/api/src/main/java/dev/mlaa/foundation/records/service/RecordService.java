@@ -621,7 +621,7 @@ public class RecordService implements RecordAccess {
               // 요구가 가리키는 기능 영역은 휴지통에 넣지 못한다 — 가리키는 요구를 먼저 옮기거나 풀어야 한다
               if (latest.kind().equals(AREA)) {
                 int pointing =
-                    mapper.countReferrersOfKind(recordId, latest.projectId(), REQUIREMENT);
+                    mapper.countReferrersOfKind(recordId, latest.projectId(), null, REQUIREMENT);
                 if (pointing > 0) {
                   throw new MlaaException(
                       ErrorCode.VALUE_CHECK_FAILED,
@@ -832,7 +832,7 @@ public class RecordService implements RecordAccess {
 
   /** 이 기록을 추적 링크나 본문 인용으로 가리키는 같은 프로젝트의 지금 기록(휴지통 빼고) — 지우기 확인에 보인다 */
   @Transactional(readOnly = true)
-  public ReferrerPage referrers(CurrentAccount current, UUID recordId, int page, int size) {
+  public ReferrerPage referrers(CurrentAccount current, UUID recordId, ListConditions conditions) {
     return AuditLog.attempt(
         audit,
         current,
@@ -841,15 +841,19 @@ public class RecordService implements RecordAccess {
         () -> {
           scope.organization(current.organizationId());
           RecordRow row = visible(current, recordId, null);
-          if (page < 1 || size < 1 || size > 100) {
-            throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "목록 조건의 값이 맞지 않습니다");
-          }
+          String search = conditions.search();
           List<Referrer> items =
-              mapper.referrers(recordId, row.projectId(), size, (long) (page - 1) * size).stream()
+              mapper
+                  .referrers(
+                      recordId, row.projectId(), search, conditions.size(), conditions.offset())
+                  .stream()
                   .map(RecordService::referrer)
                   .toList();
           return new ReferrerPage(
-              items, mapper.countReferrers(recordId, row.projectId()), page, size);
+              items,
+              mapper.countReferrers(recordId, row.projectId(), search),
+              conditions.page(),
+              conditions.size());
         });
   }
 
@@ -864,7 +868,9 @@ public class RecordService implements RecordAccess {
         row.toVersion(),
         row.toClause(),
         row.targetItem(),
-        row.targetVersion());
+        row.targetVersion(),
+        row.recheckTargetId(),
+        row.close());
   }
 
   // ---------------------------------------------------------------- 다른 모듈이 쓰는 면

@@ -153,32 +153,4 @@ public final class TraceLinkDtos {
 
   /** 낡은 링크 목록 */
   public record StalePage(List<StaleItem> items, int total, int page, int size) {}
-
-  /**
-   * 이 기록을 가리키는 지금 기록 한 줄 — 들어오는 살아 있는 링크.
-   *
-   * @param kind 가리키는 기록의 종류
-   * @param title 가리키는 기록의 지금 제목
-   * @param fromId 가리키는 기록
-   * @param linkKind 링크 종류
-   * @param field 칸이 가리켜서 생긴 연결이면 그 칸
-   * @param toVersion 가리킨 그때 판(이 기록의)
-   * @param toClause 가리킨 조항
-   * @param targetId 가리키는 기록에 이 기록이 원인인 재확인 대상이 있으면 그 기록
-   * @param close 마지막 재확인 대상의 해결 유형(열려 있으면 빔)
-   */
-  @JsonInclude(JsonInclude.Include.NON_NULL)
-  public record ReferrerItem(
-      String kind,
-      @Nullable String title,
-      @JsonProperty("from_id") UUID fromId,
-      @JsonProperty("trace_link_kind") String linkKind,
-      @Nullable String field,
-      @JsonProperty("to_ver") int toVersion,
-      @JsonProperty("to_clause") @Nullable String toClause,
-      @JsonProperty("target_id") @Nullable UUID targetId,
-      @Nullable String close) {}
-
-  /** 가리키는 기록 목록 */
-  public record ReferrerPage(List<ReferrerItem> items, int total, int page, int size) {}
 }

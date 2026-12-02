@@ -16,6 +16,8 @@ import org.jspecify.annotations.Nullable;
  * @param toClause 추적 링크의 대상 조항
  * @param targetItem 인용 대상 줄
  * @param targetVersion 인용 대상 그때 버전
+ * @param recheckTargetId 가리키는 기록에 이 기록이 원인인 재확인 대상이 있으면 그 기록
+ * @param close 그 재확인 대상의 해결 유형(열려 있으면 빔)
  */
 public record ReferrerRow(
     UUID fromId,
@@ -27,4 +29,6 @@ public record ReferrerRow(
     @Nullable Integer toVersion,
     @Nullable String toClause,
     @Nullable String targetItem,
-    @Nullable Integer targetVersion) {}
+    @Nullable Integer targetVersion,
+    @Nullable UUID recheckTargetId,
+    @Nullable String close) {}

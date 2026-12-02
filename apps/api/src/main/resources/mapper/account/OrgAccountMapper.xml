@@ -1,0 +1,392 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.account.mapper.OrgAccountMapper">
+
+  <resultMap id="account" type="dev.mlaa.foundation.account.domain.OrgAccountRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="retired_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="issuer_id" javaType="java.util.UUID"/>
+      <arg column="link_id" javaType="java.util.UUID"/>
+      <arg column="mem_id" javaType="java.util.UUID"/>
+      <arg column="name" javaType="string"/>
+      <arg column="email" javaType="string"/>
+      <arg column="phone" javaType="string"/>
+      <arg column="email_verified_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="unlinked_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="grant" type="dev.mlaa.foundation.account.domain.GrantRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="subject_id" javaType="java.util.UUID"/>
+      <arg column="role_id" javaType="java.util.UUID"/>
+      <arg column="role_name" javaType="string"/>
+      <arg column="scope_kind" javaType="string"/>
+      <arg column="scope_prj_id" javaType="java.util.UUID"/>
+      <arg column="revoked" javaType="_boolean"/>
+      <arg column="same_person" javaType="_boolean"/>
+      <arg column="basis_grant_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="role" type="dev.mlaa.foundation.account.domain.RoleRef">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="cur_ver" javaType="_int"/>
+      <arg column="class" javaType="string"/>
+      <arg column="scope" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="membership" type="dev.mlaa.foundation.account.domain.MembershipRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="team_id" javaType="java.util.UUID"/>
+      <arg column="team_name" javaType="string"/>
+      <arg column="mem_id" javaType="java.util.UUID"/>
+      <arg column="mem_name" javaType="string"/>
+      <arg column="joined_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="left_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="effective" type="dev.mlaa.foundation.account.domain.EffectiveActionRow">
+    <constructor>
+      <arg column="action_id" javaType="string"/>
+      <arg column="scope_kind" javaType="string"/>
+      <arg column="scope_prj_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="member" type="dev.mlaa.foundation.account.domain.MemberRef">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="email" javaType="string"/>
+      <arg column="owner_member" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="code" type="dev.mlaa.foundation.account.domain.ActivationCodeRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="link_id" javaType="java.util.UUID"/>
+      <arg column="issuer_id" javaType="java.util.UUID"/>
+      <arg column="mem_id" javaType="java.util.UUID"/>
+      <arg column="origin" javaType="string"/>
+      <arg column="mail_intent" javaType="java.util.UUID"/>
+      <arg column="mail_state" javaType="string"/>
+      <arg column="used_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="used_device" javaType="string"/>
+      <arg column="used_am_id" javaType="java.util.UUID"/>
+      <arg column="revoked_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="expire" javaType="java.time.OffsetDateTime"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="acc_kind" javaType="string"/>
+      <arg column="unlinked_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="insertMember">
+    insert into mlaa.member (id, org_id, email, name, ver, phone)
+    values (#{id}, #{organizationId}, #{email}, #{name}, 1, #{phone,jdbcType=VARCHAR})
+  </insert>
+
+  <insert id="insertAccount">
+    insert into mlaa.account (id, org_id, kind, issuer_id, ver)
+    values (#{id}, #{organizationId}, '작업', #{issuerId}, 1)
+  </insert>
+
+  <!-- 역할 범위 = 허용 행위의 범위가 하나면 그 범위. 허용 행위가 없는 역할(조직 구성원)은 조직, 섞였으면 빈 값 -->
+  <!-- 바탕 역할(조직 구성원) — 허용 행위가 없는 제품 기본 일반 역할 -->
+  <select id="baseRole" resultType="java.util.UUID">
+    select r.id from mlaa.access_role r
+    where r.org_id is null and r.class = '일반' and r.archived_at is null
+      and not exists (select 1 from mlaa.role_allowed_action ra where ra.role_id = r.id and ra.ver = r.cur_ver)
+    order by r.id limit 1
+  </select>
+
+  <select id="role" resultMap="role">
+    select r.id, r.cur_ver, r.class,
+           (select case when count(distinct ra.scope) = 1 then min(ra.scope) when count(*) = 0 then '조직' end
+              from mlaa.role_allowed_action ra
+             where ra.role_id = r.id and ra.ver = r.cur_ver) as scope
+    from mlaa.access_role r
+    where r.id = #{roleId} and r.archived_at is null
+  </select>
+
+  <select id="projectExists" resultType="boolean">
+    select exists (select 1 from mlaa.project where id = #{projectId})
+  </select>
+
+  <insert id="insertGrant">
+    insert into mlaa.role_grant
+      (id, subject_id, role_id, role_ver, scope_kind, scope_prj_id, org_id, by_id, basis_kind, basis_grant_id, basis_judged_ver, at, same_person,
+       role_class, subject_kind)
+    values
+      (#{id}, #{accountId}, #{roleId}, #{roleVersion}, #{scopeKind}, #{projectId,jdbcType=OTHER}, #{organizationId},
+       #{grantorId}, '명시 할당', #{basisGrantId}, #{basisVersion}, clock_timestamp(), false, #{roleClass}, '작업')
+  </insert>
+
+  <!-- 조직의 지금 소유자 계정 — 해제 · 폐기 대상 판정 전에 조직 줄을 FOR SHARE로 잡고 다시 읽는다 -->
+  <select id="ownerAccountForShare" resultType="java.util.UUID">
+    select owner_id from mlaa.organization where id = #{organizationId} for share
+  </select>
+
+  <select id="accountForUpdate" resultMap="account">
+    select a.id, a.kind, a.retired_at, a.issuer_id,
+           (select l.id from mlaa.account_link l
+             where l.org_id = a.org_id and l.acc_id = a.id and l.unlinked_at is null) as link_id,
+           null::uuid as mem_id, null::text as name, null::text as email, null::text as phone,
+           null::timestamptz as email_verified_at, null::timestamptz as unlinked_at
+    <!-- 연결 요청끼리는 직렬화하되, 독립 거부 감사의 주체 외래 키 검사는 막지 않는다. -->
+    from mlaa.account a where a.id = #{accountId} for no key update
+  </select>
+
+  <select id="memberEmail" resultType="string">
+    select email from mlaa.member where id = #{memberId} and left_at is null
+  </select>
+
+  <insert id="insertLink">
+    insert into mlaa.account_link (id, org_id, acc_id, mem_id, start, confirm)
+    values (#{id}, #{organizationId}, #{accountId}, #{memberId}, clock_timestamp(), #{confirmed,jdbcType=BOOLEAN})
+  </insert>
+
+  <insert id="insertActivationCode">
+    insert into mlaa.activation_code (id, org_id, hash, link_id, issuer_id, expire, mem_id, origin, mail_intent)
+    values (#{id}, #{organizationId}, #{hash}, #{linkId}, #{issuerId,jdbcType=OTHER}, #{expiresAt}, #{memberId}, '연결 발급',
+            #{mailIntent,jdbcType=OTHER})
+  </insert>
+
+  <update id="unlink">
+    update mlaa.account_link set unlinked_at = clock_timestamp()
+    where id = #{linkId} and unlinked_at is null
+  </update>
+
+  <!-- 끊는 연결 · 다시 보내는 연결의 쓰지 않은 활성화 코드 -->
+  <update id="revokeUnusedCodes">
+    update mlaa.activation_code set revoked_at = clock_timestamp()
+    where link_id = #{linkId} and used_at is null and revoked_at is null
+  </update>
+
+  <update id="retire">
+    update mlaa.account set retired_at = clock_timestamp(), ver = ver + 1
+    where id = #{accountId} and retired_at is null
+  </update>
+
+  <update id="bumpAuthzVersion">
+    update mlaa.organization set auth_ver = auth_ver + 1 where id = #{organizationId}
+  </update>
+
+  <!-- 계정 목록 · 상세 공통: 지금 연결(표시 이름)과 마지막 연결(구성원 칸 · 해제 시각) -->
+  <sql id="accountFrom">
+    from mlaa.account a
+    left join mlaa.account_link al on al.org_id = a.org_id and al.acc_id = a.id and al.unlinked_at is null
+    left join lateral (
+      select k.mem_id, k.unlinked_at from mlaa.account_link k
+      where k.org_id = a.org_id and k.acc_id = a.id
+      order by k.unlinked_at is null desc, k.start desc, k.id desc
+      limit 1) ll on true
+    left join mlaa.member m on m.org_id = a.org_id and m.id = ll.mem_id
+  </sql>
+
+  <sql id="accountColumns">
+    select a.id, a.kind, a.retired_at, a.issuer_id, al.id as link_id, m.id as mem_id, m.name, m.email, m.phone,
+           m.email_verified_at, ll.unlinked_at
+  </sql>
+
+  <sql id="accountDisplay">
+    (case when al.id is null then '연결 없음 · ' || a.kind else m.name || ' · ' || a.kind end)
+  </sql>
+
+  <sql id="accountEmailState">
+    (case when m.id is null then null when m.email_verified_at is null then '미인증' else '인증됨' end)
+  </sql>
+
+  <sql id="accountSearch">
+    <where>
+      <if test="conditions.search != null">
+        position(lower(#{conditions.search}) in lower(concat_ws(' ',
+          <include refid="accountDisplay"/>, a.kind, m.name, <include refid="accountEmailState"/>,
+          (select string_agg(v.name, ' ') from mlaa.v_effective_grant g
+             join mlaa.access_role cr on cr.id = g.role_id
+             join mlaa.access_role_version v on v.role_id = cr.id and v.ver = cr.cur_ver
+            where g.org_id = a.org_id and g.subject_id = a.id)))) > 0
+      </if>
+    </where>
+  </sql>
+
+  <select id="countAccounts" resultType="int">
+    select count(*)::int <include refid="accountFrom"/> <include refid="accountSearch"/>
+  </select>
+
+  <select id="accounts" resultMap="account">
+    <include refid="accountColumns"/>
+    <include refid="accountFrom"/>
+    <include refid="accountSearch"/>
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'display'"><include refid="accountDisplay"/></when>
+        <when test="order.field == 'kind'">a.kind</when>
+        <when test="order.field == 'member_name'">m.name</when>
+        <when test="order.field == 'linked'">(al.id is not null)</when>
+        <when test="order.field == 'email_state'"><include refid="accountEmailState"/></when>
+        <otherwise>m.email_verified_at</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    a.id
+    limit #{conditions.size} offset #{conditions.offset}
+  </select>
+
+  <select id="account" resultMap="account">
+    <include refid="accountColumns"/>
+    <include refid="accountFrom"/>
+    where a.id = #{accountId}
+  </select>
+
+  <select id="grants" resultMap="grant">
+    select g.id, g.subject_id, g.role_id,
+           (select v.name from mlaa.access_role_version v join mlaa.access_role cr on cr.id = v.role_id and cr.cur_ver = v.ver where v.role_id = g.role_id) as role_name,
+           g.scope_kind, g.scope_prj_id,
+           exists (select 1 from mlaa.role_grant_revocation r where r.grant_id = g.id) as revoked,
+           g.same_person, g.basis_grant_id
+    from mlaa.role_grant g
+    <where>
+      <if test="accountId != null">g.subject_id = #{accountId}</if>
+    </where>
+    order by g.at
+  </select>
+
+  <resultMap id="memberChoice" type="dev.mlaa.foundation.account.domain.MemberChoiceRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="name" javaType="string"/>
+      <arg column="email" javaType="string"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="memberChoiceFrom">
+    from mlaa.member m
+    left join lateral (select k.acc_id from mlaa.account_link k
+                        where k.mem_id = m.id and k.unlinked_at is null
+                        order by k.start desc limit 1) ml on true
+    where m.left_at is null and m.erased_at is null and m.placeholder is not true
+    <if test="search != null">
+      and (strpos(lower(m.name), lower(#{search})) > 0 or strpos(lower(m.email), lower(#{search})) > 0)
+    </if>
+  </sql>
+
+  <select id="members" resultMap="memberChoice">
+    select m.id, m.name, m.email, ml.acc_id
+    <include refid="memberChoiceFrom"/>
+    order by (ml.acc_id is not null), m.name, m.id
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countMembers" resultType="int">
+    select count(*)::int
+    <include refid="memberChoiceFrom"/>
+  </select>
+
+  <!-- 권한 판정과 같은 원천: 끊지 않은 할당 → 보관 안 한 역할의 지금 버전 → 허용 행위. 폐기 · 해제 · 떠난 구성원이면 없음 -->
+  <select id="effectiveActions" resultMap="effective">
+    select distinct ra.action_id, g.scope_kind, g.scope_prj_id
+    from mlaa.v_effective_grant g
+    join mlaa.access_role r on r.id = g.role_id and r.archived_at is null
+    join mlaa.role_allowed_action ra on ra.role_id = r.id and ra.ver = r.cur_ver
+    join mlaa.account a on a.id = g.subject_id and a.retired_at is null
+    join mlaa.account_link l on l.acc_id = a.id and l.unlinked_at is null
+    join mlaa.member m on m.id = l.mem_id and m.left_at is null and m.held_at is null
+    where g.subject_id = #{accountId} and g.scope_kind in ('조직', '프로젝트')
+    order by ra.action_id, g.scope_kind, g.scope_prj_id
+  </select>
+
+  <select id="memberships" resultMap="membership">
+    select tm.id, tm.team_id, t.name as team_name, tm.mem_id, m.name as mem_name, tm.joined_at, tm.left_at
+    from mlaa.team_membership tm
+    join mlaa.team t on t.org_id = tm.org_id and t.id = tm.team_id
+    join mlaa.member m on m.org_id = tm.org_id and m.id = tm.mem_id
+    where tm.mem_id = #{memberId}
+    order by tm.left_at is null desc, tm.joined_at desc, tm.id
+  </select>
+
+  <!-- 고칠 구성원 — 주인 구성원(지금 소유자 계정에 지금 연결된 사람)인지 함께 -->
+  <select id="memberForUpdate" resultMap="member">
+    select m.id, m.email,
+           exists (select 1 from mlaa.organization o
+                     join mlaa.account_link k on k.org_id = o.id and k.acc_id = o.owner_id and k.unlinked_at is null
+                    where o.id = m.org_id and k.mem_id = m.id) as owner_member
+    from mlaa.member m where m.id = #{memberId} for no key update
+  </select>
+
+  <update id="updateMember">
+    update mlaa.member
+    set name = #{name}, email = #{email}, phone = #{phone,jdbcType=VARCHAR}, ver = ver + 1
+    <if test="emailChanged">, email_verified_at = null, email_verified_hash = null</if>
+    where id = #{memberId}
+  </update>
+
+  <sql id="codeColumns">
+    select c.id, c.link_id, c.issuer_id, c.mem_id, c.origin, c.mail_intent, c.mail_state, c.used_at, c.used_device,
+           c.used_am_id, c.revoked_at, c.expire, l.acc_id, a.kind as acc_kind, l.unlinked_at
+    from mlaa.activation_code c
+    join mlaa.account_link l on l.org_id = c.org_id and l.id = c.link_id
+    join mlaa.account a on a.org_id = l.org_id and a.id = l.acc_id
+  </sql>
+
+  <select id="codeForUpdate" resultMap="code">
+    <include refid="codeColumns"/>
+    where c.id = #{codeId}
+    for no key update of c
+  </select>
+
+  <select id="linkHasPasskey" resultType="boolean">
+    select exists (select 1 from mlaa.authenticator where link_id = #{linkId} and removed_at is null)
+  </select>
+
+  <sql id="codeDelivery">
+    (case when c.mail_intent is null then '사람 전달' else '링크 메일' end)
+  </sql>
+
+  <sql id="accountCodes">
+    where l.acc_id = #{accountId}
+    <if test="conditions.search != null">
+      and position(lower(#{conditions.search}) in lower(concat_ws(' ',
+        <include refid="codeDelivery"/>, c.mail_state, c.used_device))) > 0
+    </if>
+  </sql>
+
+  <select id="countAccountCodes" resultType="int">
+    select count(*)::int from (<include refid="codeColumns"/> <include refid="accountCodes"/>) x
+  </select>
+
+  <select id="accountCodes" resultMap="code">
+    <include refid="codeColumns"/>
+    <include refid="accountCodes"/>
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'delivery'"><include refid="codeDelivery"/></when>
+        <when test="order.field == 'mail_state'">c.mail_state</when>
+        <when test="order.field == 'used_at'">c.used_at</when>
+        <when test="order.field == 'revoked_at'">c.revoked_at</when>
+        <otherwise>c.expire</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    <if test="conditions.orders.isEmpty()">c.expire desc,</if>
+    c.id
+    limit #{conditions.size} offset #{conditions.offset}
+  </select>
+
+  <update id="revokeCode">
+    update mlaa.activation_code set revoked_at = clock_timestamp()
+    where id = #{codeId} and used_at is null and revoked_at is null
+  </update>
+
+</mapper>

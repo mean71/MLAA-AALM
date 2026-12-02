@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.alm.planning.work.mapper.AssignmentMapper">
+
+  <resultMap id="row" type="dev.mlaa.alm.planning.work.domain.AssignmentRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="target_id" javaType="java.util.UUID"/>
+      <arg column="member_id" javaType="java.util.UUID"/>
+      <arg column="connected" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 이어짐 = 탈퇴 · 파기 표지가 없고, 끊지 않은 연결로 폐기하지 않은 작업 계정에 이어져 있음 -->
+  <sql id="current">
+    select a.id, a.target_id, a.member_id,
+           (m.left_at is null and m.erased_at is null and m.erase_due is null
+            and exists (select 1 from mlaa.account_link l
+                          join mlaa.account c on c.id = l.acc_id
+                         where l.mem_id = m.id and l.unlinked_at is null
+                           and c.kind = '작업' and c.retired_at is null)) as connected
+      from mlaa.assignment a
+      join mlaa.member m on m.id = a.member_id
+     where a.ended_at is null
+  </sql>
+
+  <select id="current" resultMap="row">
+    <include refid="current"/>
+       and a.target_id = #{targetId}
+  </select>
+
+  <select id="currentOf" resultMap="row">
+    <include refid="current"/>
+       and a.target_id in
+    <foreach collection="targetIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+
+  <select id="assignable" resultType="boolean">
+    select exists (
+      select 1 from mlaa.member
+       where id = #{memberId} and left_at is null and erased_at is null and erase_due is null)
+  </select>
+
+  <update id="end">
+    update mlaa.assignment set ended_at = now() where id = #{id} and ended_at is null
+  </update>
+
+  <insert id="insert">
+    insert into mlaa.assignment (id, org_id, target_id, member_id)
+    values (#{id}, #{organizationId}, #{targetId}, #{memberId})
+  </insert>
+</mapper>

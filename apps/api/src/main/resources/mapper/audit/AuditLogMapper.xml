@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.audit.mapper.AuditLogMapper">
+
+  <insert id="unknownLoginDenied">
+    insert into mlaa.outside_event (id, kind, action_id, at)
+    values (#{id}, '로그인 실패(계정 모름)', 'P-PREAUTH-LOGIN', clock_timestamp())
+  </insert>
+
+  <insert id="signupLimitReached">
+    insert into mlaa.outside_event (id, kind, action_id, at)
+    values (#{id}, '가입 상한 닿음', 'P-PREAUTH-SIGNUP', clock_timestamp())
+  </insert>
+
+  <insert id="signupCodeLimitReached">
+    insert into mlaa.outside_event (id, kind, action_id, at)
+    values (#{id}, '인증번호 상한 닿음', 'P-PREAUTH-CONTACT', clock_timestamp())
+  </insert>
+
+  <insert id="installEvent">
+    insert into mlaa.outside_event (id, kind, target, ops_event_id, basis, at)
+    values (#{id}, #{kind}, #{target}, #{activationCodeId,jdbcType=OTHER}, #{basis}, clock_timestamp())
+  </insert>
+
+  <insert id="insert">
+    insert into mlaa.audit_log
+      (id, org_id, acc_id, conn_id, action_id, target_kind, target_id, from_ver, to_ver, basis, origin, at,
+       decision, reason, src_ver)
+    values (#{id}, #{organizationId}, #{accountId,jdbcType=OTHER}, #{connectionId,jdbcType=OTHER}, #{actionId},
+            #{targetKind,jdbcType=VARCHAR}, #{targetId,jdbcType=OTHER}, #{fromVersion,jdbcType=INTEGER},
+            #{toVersion,jdbcType=INTEGER}, #{basis,jdbcType=VARCHAR}, #{origin}, clock_timestamp(), #{decision},
+            #{reason,jdbcType=VARCHAR},
+            coalesce(#{sourceVersion,jdbcType=INTEGER},
+                     (select o.auth_ver from mlaa.organization o where o.id = #{organizationId}), 1))
+  </insert>
+
+  <resultMap id="auditRow" type="dev.mlaa.foundation.audit.domain.AuditRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="conn_id" javaType="java.util.UUID"/>
+      <arg column="actor_name" javaType="string"/>
+      <arg column="origin" javaType="string"/>
+      <arg column="action_id" javaType="string"/>
+      <arg column="target_kind" javaType="string"/>
+      <arg column="target_id" javaType="java.util.UUID"/>
+      <arg column="from_ver" javaType="java.lang.Integer"/>
+      <arg column="to_ver" javaType="java.lang.Integer"/>
+      <arg column="basis" javaType="string"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="decision" javaType="string"/>
+      <arg column="reason" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="recordProject" resultType="java.util.UUID">
+    select project_id from mlaa.record where id = #{targetId}
+    union all
+    select id from mlaa.project where id = #{targetId}
+    union all
+    select project_id from mlaa.change_request where id = #{targetId}
+    union all
+    select scope_prj_id from mlaa.role_grant where id = #{targetId} and scope_kind = '프로젝트'
+    union all
+    select r.project_id from mlaa.trace_link l join mlaa.record r on r.id = l.from_id
+      where l.id = #{targetId}
+    limit 1
+  </select>
+
+  <select id="projects" resultType="java.util.UUID">
+    select id from mlaa.project
+  </select>
+
+  <sql id="visibleAudits">
+    <where>
+      <if test="targetId != null">a.target_id = #{targetId}</if>
+      <if test="targetKind != null">and coalesce(a.target_kind, r.kind) = #{targetKind}</if>
+      <if test="decision != null">and a.decision = #{decision}</if>
+      <if test="relatedAccountId != null">
+        <!-- 관련 계정 — 그 계정이 한 일, 그 계정 · 그 계정의 역할 할당 · 그 계정과 이어졌던 구성원 · 그 계정의 연결과
+             그 연결의 활성화 코드 · 패스키 · 로그인 세션에 한 일 -->
+        and (a.acc_id = #{relatedAccountId}
+          or a.target_id = #{relatedAccountId}
+          or exists (select 1 from mlaa.role_grant rg where rg.id = a.target_id and rg.subject_id = #{relatedAccountId})
+          or exists (select 1 from mlaa.account_link rk where rk.acc_id = #{relatedAccountId}
+                      and (rk.id = a.target_id or rk.mem_id = a.target_id
+                        or exists (select 1 from mlaa.activation_code rc where rc.id = a.target_id and rc.link_id = rk.id)
+                        or exists (select 1 from mlaa.authenticator rh where rh.id = a.target_id and rh.link_id = rk.id)
+                        or exists (select 1 from mlaa.login_session rs where rs.id = a.target_id and rs.link_id = rk.id))))
+      </if>
+      and (
+        <!-- 대상 없는 사건과 이 조직의 관리 대상을 구별한다. 미해석 ID를 조직 사건으로 승격하지 않는다. -->
+        (a.target_kind is null and (
+          a.target_id is null
+          or exists (select 1 from mlaa.organization o where o.id = a.target_id and o.id = a.org_id)
+          or exists (select 1 from mlaa.account x where x.id = a.target_id and x.org_id = a.org_id)
+          or exists (select 1 from mlaa.member m where m.id = a.target_id and m.org_id = a.org_id)
+          or exists (select 1 from mlaa.account_link k where k.id = a.target_id and k.org_id = a.org_id)
+          or exists (select 1 from mlaa.authenticator h where h.id = a.target_id and h.org_id = a.org_id)
+          or exists (select 1 from mlaa.login_session s where s.id = a.target_id and s.org_id = a.org_id)
+          or exists (select 1 from mlaa.team t where t.id = a.target_id and t.org_id = a.org_id)
+          or exists (select 1 from mlaa.team_membership tm where tm.id = a.target_id and tm.org_id = a.org_id)
+          or exists (select 1 from mlaa.activation_code ac where ac.id = a.target_id and ac.org_id = a.org_id)
+        ))
+        or (g.id is not null and g.scope_kind = '조직')
+        <if test="!projects.isEmpty()">
+          or coalesce(r.project_id, p.id, c.project_id, g.scope_prj_id, lr.project_id) in
+          <foreach collection="projects" item="project" open="(" separator="," close=")">
+            #{project}
+          </foreach>
+        </if>
+      )
+      <if test="conditions.search != null">
+        and position(lower(#{conditions.search}) in lower(concat_ws(' ',
+          a.action_id, coalesce(a.target_kind, r.kind), a.basis, a.origin, a.decision))) > 0
+      </if>
+    </where>
+  </sql>
+
+  <select id="list" resultMap="auditRow">
+    select a.id, a.acc_id, a.conn_id,
+           (select m.name from mlaa.account_link k
+              join mlaa.member m on m.id = k.mem_id
+             where k.acc_id = a.acc_id and k.unlinked_at is null
+             limit 1) as actor_name,
+           a.origin, a.action_id, coalesce(a.target_kind, r.kind) as target_kind,
+           a.target_id, a.from_ver, a.to_ver, a.basis, a.at,
+           a.decision, a.reason
+    from mlaa.audit_log a
+    left join mlaa.record r on r.id = a.target_id
+    left join mlaa.project p on p.id = a.target_id
+    left join mlaa.change_request c on c.id = a.target_id
+    left join mlaa.role_grant g on g.id = a.target_id
+    left join mlaa.trace_link l on l.id = a.target_id
+    left join mlaa.record lr on lr.id = l.from_id
+    <include refid="visibleAudits"/>
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'action_id'">a.action_id</when>
+        <when test="order.field == 'target_kind'">coalesce(a.target_kind, r.kind)</when>
+        <when test="order.field == 'origin'">a.origin</when>
+        <when test="order.field == 'decision'">a.decision</when>
+        <otherwise>a.at</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    <if test="conditions.orders.isEmpty()">a.at desc,</if>
+    a.id desc
+    limit #{conditions.size} offset #{conditions.offset}
+  </select>
+
+  <select id="count" resultType="int">
+    select count(*)::int from mlaa.audit_log a
+    left join mlaa.record r on r.id = a.target_id
+    left join mlaa.project p on p.id = a.target_id
+    left join mlaa.change_request c on c.id = a.target_id
+    left join mlaa.role_grant g on g.id = a.target_id
+    left join mlaa.trace_link l on l.id = a.target_id
+    left join mlaa.record lr on lr.id = l.from_id
+    <include refid="visibleAudits"/>
+  </select>
+
+</mapper>

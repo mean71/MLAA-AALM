@@ -109,6 +109,12 @@
 
 같은 규칙을 로컬 커밋 훅과 GitHub 검사가 본다. 규칙의 정본은 이 문서이고, 검사는 `tools/commit_rules.py`(시험은 `tools/tests/test_commit_rules.py`)다.
 
+- 공유 파일에 새로 들어오는 글은 `python tools/check_repo_text.py --base <기준 커밋> --head <끝 커밋>`으로 검사한다.
+  - 개인 작업 경로, 내부 관리 번호, 도구·모델 자기 표기를 막고 파일·줄·위반 종류만 출력한다.
+  - 따옴표 안 전체가 점으로 이어진 자바 식별자와 `..` 끝으로 된 패키지 무늬이거나 점으로 이어진 그룹의 의존성 좌표(`group:artifact[:version]`)이면 그 안의 도구·모델 이름만 허용하며, 작성자·생성 표기와 같은 줄의 일반 문장은 계속 검사한다.
+  - 기존 기준의 글은 소급 수정하지 않고 두 커밋 사이에 추가된 줄을 본다.
+  - CI는 승인된 기준에 있는 검사기를 쓴다. 첫 도입 때 그 기준에 검사기가 없으면 실패로 표시하므로 병합 승인 때 새 검사기를 직접 확인한다.
+
 - 로컬 훅 켜기(저장소를 받을 때마다 한 번): `git config core.hooksPath .githooks`
   - 커밋할 때 메시지 형식, `Req:`·`Task:` 줄, 브랜치 이름, `main`·`develop` 직접 커밋, AI 자기 표기를 검사하고 어기면 커밋을 멈춘다
   - 파이썬(3.9 이상)이 있어야 한다. 시험: `python -m unittest discover -s tools/tests`
@@ -120,6 +126,35 @@
   - 무료 비공개 저장소는 보호 브랜치를 쓸 수 없어 **병합을 막지 못하고 결과만 표시한다**. 병합 승인 때 그 결과를 확인한다("병합이 보장할 것" 1의 검증 결과)
   - 외부 Action을 쓰지 않고 git과 파이썬만 쓴다. 외부 Action을 들일 때는 전체 커밋 SHA로 고정한다. 권한은 저장소 읽기(`contents: read`)만 준다
 - 이 규칙이 생기기 전의 커밋은 고치지 않는다. 검사는 새로 올리는 범위만 본다
+
+### 빌드·시험 검사
+
+- 서버(`apps/api`): `./gradlew cleanTest build` — 컴파일, 형식 검사(Spotless), 린터(Error Prone — 경고도 빌드를 멈춘다), 시험
+  - 형식만 고치기: `./gradlew spotlessApply`
+  - Java 21(JDK)과 Docker가 있어야 한다. 시험이 운영과 같은 PostgreSQL 컨테이너를 띄운다
+  - 의존성 판을 바꾸면 `./gradlew dependencies --write-locks`로 잠금 파일을 다시 쓰고 함께 커밋한다
+- 서버 로컬 실행: `apps/api`에서 `./gradlew bootTestRun` — DB 컨테이너(PostgreSQL 18)를 같이 띄워 앱을 켠다. 끄면 그 DB의 자료는 사라진다
+- 환경은 local · test · prod 셋이다. 환경마다 다른 값과 비밀의 이름은 `docs/config/설정-값-목록.md` 한 장에 모은다(원천 `docs/config/config-catalog.json`). 설정 키나 환경변수를 더하면 목록부터 고친다 — 어긋남은 `python scripts/check_config_catalog.py --catalog docs/config/config-catalog.json --root .`가 본다
+- 비밀값과 환경변수 실제 값 파일(`.env` · `.env.local`)은 저장소에 올리지 않는다. 본보기(`.env.example`)에는 이름과 뜻만 둔다
+- 서버는 설정이 어긋나면 뜨지 않는다(환경 이름과 프로필, 배포 환경에 들어온 개발용 값, 주소와 허용 호스트). 검사를 더하면 시험(`EnvironmentValidationTests`)도 함께 더한다
+- DB 접속 계정은 셋으로 가른다: 변경 파일용 `mlaa_migrator` · 앱용 `mlaa_app` · 일괄 처리용 `mlaa_maintenance`. 시험 컨테이너도 같은 셋으로 접속하고, 앱은 관리자나 표 주인 계정으로 뜨지 않는다
+- 서버 시험은 이름 끝으로 단계를 가른다: `*Tests`(단위) · `*IntegrationTests`(앱을 띄우는 통합) · `*DbPolicyTests`(DB 구조와 정책). 시험 도우미는 `dev.mlaa.global.testing`에 둔다
+- DB 정책 시험의 단계는 `apps/api/src/test/resources/db/policy/*.sql`에 둔다(머리 줄 `@test` · `@as` · `@expect` · `@want`). DB 변경 파일을 더하면 그 규칙의 단계도 함께 더한다. 파일 이름 앞머리로 묶음을 가르고(`w01-` · `w2a-`) 묶음마다 실행기(`*DbPolicyTests`)를 하나 둔다 — 모두 변경 파일을 끝까지 넣은 DB에서 돈다
+- DB 변경 파일: `apps/api/src/main/resources/db/migration`에 둔다
+  - 이미 적용한 파일은 고치지 않는다(도구가 거부한다). 고칠 것은 다음 번호의 파일로 낸다
+  - 되돌리는 파일은 쓰지 않는다. 넓히는 변경을 먼저 내고 줄이는 변경은 나중에 낸다. 모든 변경은 직전 앱 판과 호환되어야 한다
+  - 이미 있는 줄을 읽거나 고치는 변경 파일은 그 표의 행 단위 격리 강제를 문장 앞에서 풀고 끝에서 다시 건다(변경 파일용 계정도 조직 맥락 없이는 0줄을 본다 — 오류 없이 지나간다). 그런 파일에는 트랜잭션 밖에서 도는 문장을 섞지 않는다(멈추면 함께 되돌려져야 한다)
+  - 파일 이름 규칙은 물리 설계 규칙이 정해지면 여기에 적는다
+- 화면(`apps/web`): 저장소 맨 위에서 `pnpm install --frozen-lockfile` 뒤 `pnpm web:check` — 형식 검사(Prettier), 린트(ESLint), 시험(Vitest), 형 검사와 빌드
+  - 형식만 고치기: `pnpm web:format`
+  - 화면 코드(`apps/web/src`)는 TypeScript 파일만 쓴다
+- 비밀값 검사(gitleaks)
+  - 로컬 훅(`.githooks/pre-commit`): 커밋에 올린 변경에서 비밀값을 찾으면 커밋을 멈춘다. gitleaks가 PC에 없으면 검사하지 못했다고 알리고 커밋은 진행한다
+  - GitHub 검사: 올라온 커밋까지의 이력 전체를 본다
+- GitHub 검사: push와 PR마다 위 셋을 따로 돌린다 — 서버 `.github/workflows/api-ci.yml`, 화면 `web-ci.yml`, 비밀값 `secret-scan.yml`
+  - **이 검사들도 조기 알림이다.** 병합을 막지 못하고 결과만 표시한다. 병합 승인 때 그 결과를 확인한다
+  - 서버·화면 검사는 검사받는 커밋의 코드를 돌린다. 그래서 권한은 저장소 읽기만 주고 비밀값을 넘기지 않는다
+  - 외부 Action은 Node 설치 하나만 쓰고 전체 커밋 SHA로 고정한다. 비밀값 검사 도구는 이미지 지문(digest)으로 고정한다
 
 ## 원격 저장소
 
@@ -133,6 +168,5 @@
 |---|---|---|
 | 원격 저장소의 초대·협업 권한 | 초대 | 소유자 혼자 쓴다 |
 | 조건부 자동 병합의 위임 | 승인 없이 병합 | 모든 병합은 건별 승인 |
-| 배포·테스트 환경과 그 시점 | 배포·환경 관련 브랜치·워크플로 | 만들지 않음. GitHub 검사는 저장소 규약 검사 하나(결과 표시만) |
-| 제품 서버 스택 | 제품 코드 착수 | 스택과 무관한 설계·실증 |
+| 배포·테스트 환경과 그 시점 | 배포·환경 관련 브랜치·워크플로 | 만들지 않음. GitHub 검사는 저장소 규약 검사와 서버·화면·비밀값 검사(결과 표시만) |
 | 서비스가 생기기 전 프로젝트 운영 데이터의 보관 위치 | 공유가 필요한 운영 데이터 | 저장소 밖 보관본 |

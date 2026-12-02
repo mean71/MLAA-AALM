@@ -1,0 +1,418 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "mk1 test operator role - a narrow role for running the demo environment inside a shared account (only demo-labelled resources can be changed)",
+  "Parameters": {
+    "EnvName": {
+      "Type": "String",
+      "Default": "test",
+      "AllowedValues": [
+        "test"
+      ],
+      "Description": "Environment name. Only test."
+    },
+    "ProjectTag": {
+      "Type": "String",
+      "Default": "mlaa",
+      "Description": "Value of the mk1:project tag that marks demo resources"
+    },
+    "OperatorUserName": {
+      "Type": "String",
+      "MinLength": 1,
+      "Description": "IAM user name that may assume this role (no default - read from sts get-caller-identity at approval time)"
+    },
+    "SsmPrefix": {
+      "Type": "String",
+      "Default": "/mlaa/test",
+      "Description": "Parameter Store prefix of this environment"
+    },
+    "CdkQualifier": {
+      "Type": "String",
+      "Default": "mk1test",
+      "Description": "CDK bootstrap qualifier dedicated to the demo (never the account default)"
+    },
+    "ExpiresAfter": {
+      "Type": "String",
+      "Default": "2027-01-31T00:00:00Z",
+      "Description": "The role cannot be assumed after this time (UTC)"
+    }
+  },
+  "Resources": {
+    "OperatorRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": {
+          "Fn::Sub": "mk1-${EnvName}-operator"
+        },
+        "Description": "Narrow operator role for the demo environment - demo-labelled resources only, no organization, billing, user, domain or secret access",
+        "MaxSessionDuration": 14400,
+        "Tags": [
+          {
+            "Key": "mk1:env",
+            "Value": {
+              "Ref": "EnvName"
+            }
+          },
+          {
+            "Key": "mk1:project",
+            "Value": {
+              "Ref": "ProjectTag"
+            }
+          },
+          {
+            "Key": "mk1:managed-by",
+            "Value": "cloudformation"
+          },
+          {
+            "Key": "mk1:expires",
+            "Value": {
+              "Ref": "ExpiresAfter"
+            }
+          }
+        ],
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:user/${OperatorUserName}"
+                }
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "DateLessThan": {
+                  "aws:CurrentTime": {
+                    "Ref": "ExpiresAfter"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "operator",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "AssumeCdkBootstrapRoles",
+                  "Effect": "Allow",
+                  "Action": "sts:AssumeRole",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-*"
+                  }
+                },
+                {
+                  "Sid": "ReadCdkBootstrapVersion",
+                  "Effect": "Allow",
+                  "Action": "ssm:GetParameter",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter/cdk-bootstrap/${CdkQualifier}/*"
+                  }
+                },
+                {
+                  "Sid": "ReadListsAccountWide",
+                  "Effect": "Allow",
+                  "Resource": "*",
+                  "Action": [
+                    "ec2:Describe*",
+                    "rds:Describe*",
+                    "servicequotas:Get*",
+                    "servicequotas:List*",
+                    "ses:GetAccount",
+                    "ses:GetEmailIdentity",
+                    "ses:ListEmailIdentities",
+                    "acm:ListCertificates",
+                    "acm:DescribeCertificate",
+                    "cloudwatch:DescribeAlarms",
+                    "cloudwatch:GetMetricData",
+                    "logs:DescribeLogGroups",
+                    "tag:GetResources",
+                    "route53:ListHostedZones",
+                    "route53:ListHostedZonesByName",
+                    "route53:GetHostedZone",
+                    "route53:ListResourceRecordSets",
+                    "iam:ListOpenIDConnectProviders",
+                    "s3:ListAllMyBuckets",
+                    "cloudfront:GetDistribution",
+                    "cloudfront:ListDistributions",
+                    "cloudformation:ListStacks",
+                    "ssm:DescribeParameters",
+                    "ssm:ListCommandInvocations",
+                    "ssm:GetCommandInvocation",
+                    "ssm:DescribeInstanceInformation"
+                  ]
+                },
+                {
+                  "Sid": "ReadScopedByName",
+                  "Effect": "Allow",
+                  "Action": [
+                    "cloudformation:DescribeStacks",
+                    "cloudformation:DescribeStackEvents",
+                    "cloudformation:DescribeStackResources",
+                    "cloudformation:ListStackResources",
+                    "cloudformation:GetTemplate"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:cloudformation:*:${AWS::AccountId}:stack/mk1-${EnvName}-*/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:cloudformation:*:${AWS::AccountId}:stack/${CdkQualifier}-*/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ReadOwnRolesByName",
+                  "Effect": "Allow",
+                  "Action": "iam:GetRole",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/mk1-${EnvName}-*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "ReadOwnLogs",
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:DescribeLogStreams",
+                    "logs:GetLogEvents",
+                    "logs:FilterLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:logs:*:${AWS::AccountId}:log-group:/mlaa/${EnvName}/*:*"
+                  }
+                },
+                {
+                  "Sid": "ReadOwnRegistry",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecr:DescribeRepositories",
+                    "ecr:DescribeImages"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ecr:*:${AWS::AccountId}:repository/mk1-${EnvName}-*"
+                  }
+                },
+                {
+                  "Sid": "ReadConfigValues",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:GetParameter",
+                    "ssm:GetParameters",
+                    "ssm:GetParametersByPath"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/config/*"
+                  }
+                },
+                {
+                  "Sid": "WriteDeployMarkers",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:PutParameter",
+                    "ssm:AddTagsToResource"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/config/deployed-image"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/config/previous-image"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "RunDeployDocument",
+                  "Effect": "Allow",
+                  "Action": "ssm:SendCommand",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:document/mk1-${EnvName}-deploy"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:document/mk1-${EnvName}-server-prep"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "RunOnTaggedServer",
+                  "Effect": "Allow",
+                  "Action": "ssm:SendCommand",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ec2:*:${AWS::AccountId}:instance/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "ssm:resourceTag/mk1:env": {
+                        "Ref": "EnvName"
+                      },
+                      "ssm:resourceTag/mk1:project": {
+                        "Ref": "ProjectTag"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Sid": "CopyWebBundles",
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:ListBucket",
+                    "s3:GetBucketLocation",
+                    "s3:GetObject",
+                    "s3:PutObject",
+                    "s3:DeleteObject"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:s3:::mk1-${EnvName}-*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:s3:::mk1-${EnvName}-*/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "InvalidateCdn",
+                  "Effect": "Allow",
+                  "Action": "cloudfront:CreateInvalidation",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:cloudfront::${AWS::AccountId}:distribution/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/mk1:env": {
+                        "Ref": "EnvName"
+                      },
+                      "aws:ResourceTag/mk1:project": {
+                        "Ref": "ProjectTag"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Sid": "CleanupOwnParameters",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:DeleteParameter",
+                    "ssm:DeleteParameters"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/*"
+                  }
+                },
+                {
+                  "Sid": "CleanupOwnLogGroups",
+                  "Effect": "Allow",
+                  "Action": "logs:DeleteLogGroup",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:logs:*:${AWS::AccountId}:log-group:/mlaa/${EnvName}/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:logs:*:${AWS::AccountId}:log-group:/mlaa/${EnvName}/*:*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/mk1-${EnvName}-*"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:logs:*:${AWS::AccountId}:log-group:/aws/lambda/mk1-${EnvName}-*:*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "CleanupOwnBuckets",
+                  "Effect": "Allow",
+                  "Action": "s3:DeleteBucket",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:s3:::mk1-${EnvName}-*"
+                  }
+                },
+                {
+                  "Sid": "DenySecretValues",
+                  "Effect": "Deny",
+                  "Action": [
+                    "ssm:GetParameter",
+                    "ssm:GetParameters",
+                    "ssm:GetParametersByPath",
+                    "ssm:GetParameterHistory"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/secret/*"
+                  }
+                },
+                {
+                  "Sid": "DenyPersonalValues",
+                  "Effect": "Deny",
+                  "Action": [
+                    "ssm:GetParameter",
+                    "ssm:GetParameters",
+                    "ssm:GetParameterHistory"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/config/alarm-email"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/config/mail-allowlist"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/config/origin-verify"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "DenySecretsManager",
+                  "Effect": "Deny",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "DenyOutOfScope",
+                  "Effect": "Deny",
+                  "Resource": "*",
+                  "Action": [
+                    "organizations:*",
+                    "account:*",
+                    "billing:*",
+                    "aws-portal:*",
+                    "budgets:*",
+                    "ce:*",
+                    "route53domains:*",
+                    "sso:*",
+                    "sso-directory:*",
+                    "identitystore:*",
+                    "iam:CreateUser",
+                    "iam:CreateAccessKey",
+                    "iam:CreateLoginProfile",
+                    "iam:UpdateLoginProfile",
+                    "iam:PutUserPolicy",
+                    "iam:AttachUserPolicy",
+                    "iam:DeleteUser"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "OperatorRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "OperatorRole",
+          "Arn"
+        ]
+      },
+      "Description": "Role ARN for the CLI profile role_arn"
+    }
+  }
+}

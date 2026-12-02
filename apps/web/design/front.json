@@ -1,0 +1,2276 @@
+{
+  "version": 1,
+  "layouts": [
+    {
+      "id": "public",
+      "file": "app/layouts/public-layout.tsx"
+    },
+    {
+      "id": "auth",
+      "file": "app/layouts/auth-layout.tsx"
+    },
+    {
+      "id": "app",
+      "file": "app/layouts/app-shell.tsx"
+    },
+    {
+      "id": "project",
+      "file": "app/layouts/project-shell.tsx",
+      "scope": {
+        "id": "PG-COM-10--scope",
+        "path": "projects/:projectId",
+        "file": "app/layouts/project-scope.tsx"
+      }
+    },
+    {
+      "id": "lost",
+      "file": "app/layouts/lost-layout.tsx"
+    }
+  ],
+  "routes": [
+    {
+      "id": "PG-PUB-02",
+      "path": "/terms",
+      "file": "pages/foundation/public/pg-pub-02.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": ["Q-0010-01"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-PUB-03",
+      "path": "/privacy",
+      "file": "pages/foundation/public/pg-pub-03.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": ["Q-0010-01"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-PUB-05",
+      "path": "/about",
+      "file": "pages/foundation/public/pg-pub-05.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": [],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-PUB-06",
+      "path": "/about/tour",
+      "file": "pages/foundation/public/pg-pub-06.route.tsx",
+      "layout": "public",
+      "access": "public",
+      "queries": [],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-CHG-01",
+      "path": "/projects/:projectId/changes",
+      "file": "pages/change/pg-chg-01.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0023-07", "Q-0023-02", "Q-0023-08", "Q-0019-19", "Q-0047-02"],
+      "ownerQueries": ["Q-0023-07"],
+      "actions": ["P-CHANGE-PROPOSE"]
+    },
+    {
+      "id": "PG-CHG-02",
+      "path": "/projects/:projectId/changes/:changeRequestId",
+      "file": "pages/change/pg-chg-02.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0023-03", "Q-0017-01", "Q-0023-02", "Q-0019-19", "Q-0047-02"],
+      "ownerQueries": ["Q-0023-03"],
+      "actions": ["P-BASELINE-CHANGE", "P-BASELINE-REJECT"]
+    },
+    {
+      "id": "PG-CHG-04",
+      "path": "/projects/:projectId/rechecks",
+      "file": "pages/change/pg-chg-04.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0047-02", "Q-0023-14", "Q-0019-19"],
+      "ownerQueries": ["Q-0047-02"],
+      "actions": ["P-IMPACT-CLOSE"]
+    },
+    {
+      "id": "PG-REQ-12",
+      "path": "/projects/:projectId/documents/requirements",
+      "file": "pages/documents/pg-req-12.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0046-01"],
+      "ownerQueries": ["Q-0046-01"],
+      "actions": []
+    },
+    {
+      "id": "PG-ADM-00",
+      "path": "/ops",
+      "file": "pages/foundation/admin/pg-adm-00.route.tsx",
+      "layout": "app",
+      "access": ["P-OP-INVITE", "P-OP-VIEW-EVENTS", "P-OP-REPORT-HANDLE"],
+      "queries": [],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-ADM-01",
+      "path": "/ops/invitations",
+      "file": "pages/foundation/admin/pg-adm-01.route.tsx",
+      "layout": "app",
+      "access": ["P-OP-INVITE", "P-OP-SERVICE-CONTROL", "P-OP-LEGAL-DOC"],
+      "queries": ["Q-0040-04"],
+      "ownerQueries": ["Q-0040-04"],
+      "actions": ["P-OP-SERVICE-CONTROL"]
+    },
+    {
+      "id": "PG-AUTH-01",
+      "path": "/login",
+      "file": "pages/foundation/auth/pg-auth-01.route.tsx",
+      "layout": "auth",
+      "access": "pre-auth",
+      "queries": [],
+      "ownerQueries": [],
+      "actions": ["P-PREAUTH-LOGIN"]
+    },
+    {
+      "id": "PG-AUTH-02",
+      "path": "/signup",
+      "file": "pages/foundation/auth/pg-auth-02.route.tsx",
+      "layout": "auth",
+      "access": "pre-auth",
+      "queries": ["Q-0040-09"],
+      "ownerQueries": ["Q-0040-09"],
+      "actions": ["P-PREAUTH-SIGNUP", "P-ACCOUNT-ISSUE"]
+    },
+    {
+      "id": "PG-AUTH-03",
+      "path": "/activate",
+      "file": "pages/foundation/auth/pg-auth-03.route.tsx",
+      "layout": "auth",
+      "access": "pre-auth",
+      "queries": ["Q-0019-06"],
+      "ownerQueries": ["Q-0019-06"],
+      "actions": ["P-PREAUTH-ENROLL"]
+    },
+    {
+      "id": "PG-ORG-01",
+      "path": "/org/users",
+      "file": "pages/foundation/org/pg-org-01.route.tsx",
+      "layout": "app",
+      "access": [
+        "P-ACCOUNT-ISSUE",
+        "P-ACCOUNT-LINK",
+        "P-MEMBER-WRITE",
+        "P-TEAM-WRITE",
+        "P-GRANT",
+        "P-ROLE-WRITE",
+        "P-POLICY-CHANGE",
+        "P-GROUP-WRITE"
+      ],
+      "queries": ["Q-0019-03", "Q-0019-16", "Q-0019-08", "Q-0019-13"],
+      "ownerQueries": ["Q-0019-03", "Q-0019-16"],
+      "actions": ["P-ACCOUNT-ISSUE", "P-TEAM-WRITE", "P-GRANT", "P-ROLE-WRITE"]
+    },
+    {
+      "id": "PG-ORG-02",
+      "path": "/org/users/:accountId",
+      "file": "pages/foundation/org/pg-org-02.route.tsx",
+      "layout": "app",
+      "access": [
+        "P-ACCOUNT-ISSUE",
+        "P-ACCOUNT-LINK",
+        "P-MEMBER-WRITE",
+        "P-TEAM-WRITE",
+        "P-GRANT",
+        "P-ROLE-WRITE",
+        "P-POLICY-CHANGE",
+        "P-GROUP-WRITE"
+      ],
+      "queries": ["Q-0019-17", "Q-0019-13", "Q-0019-08", "Q-0019-09", "Q-0019-05", "Q-0019-16"],
+      "ownerQueries": ["Q-0019-17", "Q-0019-05"],
+      "actions": ["P-GRANT", "P-ACCOUNT-ISSUE", "P-ACCOUNT-LINK", "P-MEMBER-WRITE", "P-TEAM-WRITE"]
+    },
+    {
+      "id": "PG-ORG-07",
+      "path": "/org/audit",
+      "file": "pages/foundation/org/pg-org-07.route.tsx",
+      "layout": "app",
+      "access": [
+        "P-ACCOUNT-ISSUE",
+        "P-ACCOUNT-LINK",
+        "P-MEMBER-WRITE",
+        "P-TEAM-WRITE",
+        "P-GRANT",
+        "P-ROLE-WRITE",
+        "P-POLICY-CHANGE",
+        "P-GROUP-WRITE",
+        "P-VIEW-META"
+      ],
+      "queries": ["Q-0019-09", "Q-0019-03"],
+      "ownerQueries": ["Q-0019-09"],
+      "actions": []
+    },
+    {
+      "id": "PG-PRJ-02",
+      "path": "/projects/:projectId/history",
+      "file": "pages/history/pg-prj-02.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-META"],
+      "queries": ["Q-0019-09", "Q-0019-01", "Q-0019-19"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-HOME-01",
+      "path": "/",
+      "file": "pages/overview/pg-home-01.route.tsx",
+      "layout": "app",
+      "access": "signed-in",
+      "queries": ["Q-0019-08", "Q-0047-03"],
+      "ownerQueries": ["Q-0019-08"],
+      "actions": []
+    },
+    {
+      "id": "PG-PRJ-01",
+      "path": "/projects/:projectId",
+      "file": "pages/overview/pg-prj-01.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0047-04", "Q-0012-03"],
+      "ownerQueries": ["Q-0047-04"],
+      "actions": []
+    },
+    {
+      "id": "PG-REQ-01",
+      "path": "/projects/:projectId/requirements",
+      "file": "pages/requirements/pg-req-01.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0023-08", "Q-0023-10", "Q-0019-01", "Q-0019-19"],
+      "ownerQueries": ["Q-0023-08"],
+      "actions": ["P-REQ", "P-ASSIGN"]
+    },
+    {
+      "id": "PG-REQ-03",
+      "path": "/projects/:projectId/requirements/:requirementId",
+      "file": "pages/requirements/pg-req-03.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": [
+        "Q-0023-02",
+        "Q-0023-09",
+        "Q-0019-01",
+        "Q-0023-14",
+        "Q-0023-07",
+        "Q-0019-09",
+        "Q-0019-19",
+        "Q-0047-02"
+      ],
+      "ownerQueries": ["Q-0023-02", "Q-0019-01"],
+      "actions": ["P-REQ", "P-BASELINE-CHANGE", "P-CHANGE-PROPOSE", "P-JUDGMENT-DRAFT", "P-ASSIGN"]
+    },
+    {
+      "id": "PG-COM-20",
+      "path": "*",
+      "file": "pages/shared/pg-com-20.route.tsx",
+      "layout": "lost",
+      "access": "public",
+      "queries": [],
+      "ownerQueries": [],
+      "actions": []
+    }
+  ],
+  "entities": [
+    "ACC",
+    "ACI",
+    "ACIV",
+    "ACT",
+    "AEL",
+    "AELD",
+    "AGA",
+    "AGAR",
+    "AM",
+    "ANS",
+    "API",
+    "APIE",
+    "APIF",
+    "APIT",
+    "APOL",
+    "APR",
+    "APRU",
+    "ARL",
+    "ASC",
+    "ASG",
+    "AST",
+    "AUD",
+    "BAT",
+    "BPA",
+    "BPAN",
+    "BPF",
+    "BPFL",
+    "BSL",
+    "BSLI",
+    "CAP",
+    "CAPL",
+    "CHL",
+    "CHT",
+    "CIT",
+    "CLI",
+    "CNS",
+    "COL",
+    "CP",
+    "CPF",
+    "CPT",
+    "CSR",
+    "CTM",
+    "DCL",
+    "DEC",
+    "DEF",
+    "DEP",
+    "DGM",
+    "DGP",
+    "DOCNA",
+    "ERC",
+    "EVC",
+    "EXT",
+    "EXTF",
+    "FILE",
+    "GOAL",
+    "GRP",
+    "GRT",
+    "GRTR",
+    "IDX",
+    "IDXC",
+    "IMP",
+    "IMPV",
+    "IMR",
+    "IMRL",
+    "INTR",
+    "INV",
+    "ISS",
+    "JB",
+    "JI",
+    "JIS",
+    "KEY",
+    "KPI",
+    "LDV",
+    "LNK",
+    "LNKR",
+    "MCB",
+    "MCP",
+    "MEAS",
+    "MEM",
+    "MIG",
+    "MIGC",
+    "MIGM",
+    "MLY",
+    "MPOL",
+    "MRUN",
+    "MRUNT",
+    "NFMT",
+    "OPT",
+    "OREQ",
+    "OTR",
+    "PER",
+    "PGM",
+    "POL",
+    "PRB",
+    "PRJ",
+    "PSRC",
+    "PUB",
+    "QAS",
+    "QRY",
+    "QRYF",
+    "RACT",
+    "RCC",
+    "REC",
+    "REQ",
+    "REQL",
+    "RG",
+    "RGA",
+    "ROLE",
+    "ROLEV",
+    "RQA",
+    "RRQ",
+    "RSK",
+    "RSS",
+    "RTP",
+    "RV",
+    "RVF",
+    "SAUD",
+    "SCA",
+    "SCI",
+    "SCP",
+    "SCR",
+    "SCRR",
+    "SCST",
+    "SCV",
+    "SDS",
+    "SEQ",
+    "SEQF",
+    "SEQM",
+    "SEQP",
+    "SES",
+    "SFL",
+    "SNV",
+    "STK",
+    "STM",
+    "STMS",
+    "STMT",
+    "SV",
+    "TBDM",
+    "TBL",
+    "TCMP",
+    "TCMPM",
+    "TCN",
+    "TCNC",
+    "TCS",
+    "TCSA",
+    "TDB",
+    "TEAM",
+    "TEX",
+    "TEXA",
+    "THR",
+    "TMB",
+    "TOK",
+    "TOU",
+    "TOUS",
+    "TPL",
+    "TRL",
+    "TRLC",
+    "TRN",
+    "TRNC",
+    "TRS",
+    "TSC",
+    "TST",
+    "UCS",
+    "UCSA",
+    "UCST",
+    "WBS"
+  ],
+  "definitions": [
+    {
+      "id": "CMD-0009-01",
+      "entities": ["ACC", "APR", "APRU", "AUD", "CHL", "GRP", "LNK", "MEM", "PRB", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0016-01",
+      "entities": ["AUD", "COL", "FILE", "IMR", "IMRL", "NFMT", "REQL", "TCN", "TRL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0016-02",
+      "entities": [
+        "ACI",
+        "ACIV",
+        "API",
+        "APIE",
+        "APIF",
+        "APR",
+        "APRU",
+        "AUD",
+        "CHL",
+        "CIT",
+        "COL",
+        "CP",
+        "CPF",
+        "CPT",
+        "DCL",
+        "DEC",
+        "IDX",
+        "IDXC",
+        "IMP",
+        "IMR",
+        "IMRL",
+        "JI",
+        "JIS",
+        "LNK",
+        "LNKR",
+        "NFMT",
+        "OREQ",
+        "REC",
+        "REQ",
+        "REQL",
+        "RV",
+        "TBL",
+        "TCN",
+        "TCNC",
+        "TOUS",
+        "TRL",
+        "TRLC"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0016-03",
+      "entities": ["APR", "APRU", "AUD", "CHL", "IMR", "LNK", "NFMT", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0016-04",
+      "entities": ["APR", "APRU", "AUD", "CHL", "CP", "IMR", "LNK", "NFMT", "REQL", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-01",
+      "entities": [
+        "ACC",
+        "AUD",
+        "CSR",
+        "EVC",
+        "GRP",
+        "GRT",
+        "INV",
+        "KEY",
+        "LDV",
+        "LNK",
+        "MEM",
+        "POL",
+        "RCC",
+        "SAUD"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-02",
+      "entities": ["AM", "AUD", "GRP", "KEY", "LNK", "MEM", "OTR", "RRQ", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-03",
+      "entities": ["ACC", "AUD", "GRP", "GRT", "MEM", "RGA", "ROLE", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-04",
+      "entities": ["ACC", "AUD", "GRP", "KEY", "LNK"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-05",
+      "entities": ["ACC", "AM", "AUD", "GRP", "LNK", "MEM", "POL", "SAUD", "SES"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-06",
+      "entities": ["ACC", "APR", "APRU", "AUD", "CHL", "LNK", "SES"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-07",
+      "entities": ["APOL", "APR", "APRU", "AUD", "CHL", "LNK", "POL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-08",
+      "entities": ["AEL", "ARL", "CAP", "CAPL", "CHL", "TCMP", "TCMPM"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-09",
+      "entities": [
+        "ACT",
+        "AEL",
+        "AM",
+        "APR",
+        "ARL",
+        "AUD",
+        "CAP",
+        "CAPL",
+        "CHL",
+        "CIT",
+        "COL",
+        "IMP",
+        "LNK",
+        "LNKR",
+        "MCB",
+        "MIG",
+        "MIGC",
+        "MIGM",
+        "MLY",
+        "NFMT",
+        "PGM",
+        "REC",
+        "ROLE",
+        "RV",
+        "TBL",
+        "TCMP",
+        "TCMPM",
+        "TRL"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-11",
+      "entities": [
+        "ACT",
+        "APR",
+        "APRU",
+        "AUD",
+        "CHL",
+        "GRP",
+        "LNK",
+        "MEM",
+        "RACT",
+        "RGA",
+        "ROLE",
+        "ROLEV",
+        "SAUD"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-12",
+      "entities": [
+        "ACT",
+        "APR",
+        "APRU",
+        "AUD",
+        "CHL",
+        "GRP",
+        "GRT",
+        "LNK",
+        "MEM",
+        "RGA",
+        "ROLE",
+        "SAUD"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-13",
+      "entities": [
+        "ACT",
+        "APR",
+        "APRU",
+        "AUD",
+        "CHL",
+        "GRP",
+        "GRT",
+        "GRTR",
+        "LNK",
+        "MEM",
+        "ROLE",
+        "SAUD"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-14",
+      "entities": ["AUD", "TMB"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-15",
+      "entities": ["AUD", "GRP", "MEM"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-16",
+      "entities": ["AUD", "KEY"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-17",
+      "entities": ["AUD", "GRP", "LNK", "MCP", "MEM", "SAUD", "SES", "TOK"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-18",
+      "entities": ["AM", "APR", "APRU", "AUD", "CHL", "LNK"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-19",
+      "entities": ["AUD", "GRT", "NFMT", "PRJ"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-20",
+      "entities": ["APR", "APRU", "AUD", "CHL", "CLI", "LNK", "MCP", "TOK"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-21",
+      "entities": ["AUD", "MCP", "TOK"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-22",
+      "entities": ["INV", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-23",
+      "entities": ["INV", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-24",
+      "entities": ["ACC", "AUD", "GRP", "LNK", "MCP", "MEM", "SAUD", "SES", "TOK"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-25",
+      "entities": ["AUD", "TEAM"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-26",
+      "entities": ["AUD", "MEM", "TEAM", "TMB"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-27",
+      "entities": ["APR", "APRU", "AUD", "CHL", "LNK", "MCP", "TOK"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-28",
+      "entities": ["AUD", "SES"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-29",
+      "entities": ["AUD", "GRP"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-30",
+      "entities": ["AUD", "PRJ", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-31",
+      "entities": [
+        "ACT",
+        "APR",
+        "APRU",
+        "AUD",
+        "CHL",
+        "GRP",
+        "GRT",
+        "GRTR",
+        "LNK",
+        "MEM",
+        "REQL",
+        "RGA",
+        "ROLE",
+        "SAUD"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-32",
+      "entities": ["ACC", "AUD", "EVC", "GRP", "INV", "KEY", "LNK", "MEM", "REQL", "SAUD", "SES"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-33",
+      "entities": ["AUD", "EVC", "KEY", "LNK", "MEM", "REQL", "SES"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-34",
+      "entities": ["ACC", "APR", "APRU", "AUD", "CHL", "GRP", "KEY", "LNK", "OTR", "REQL", "RRQ"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-35",
+      "entities": ["APR", "APRU", "AUD", "CHL", "LNK", "OTR", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-36",
+      "entities": ["AM", "AUD", "GRP", "GRT", "GRTR", "LNK", "OTR", "RRQ"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-37",
+      "entities": ["ACC", "APR", "APRU", "AUD", "CHL", "GRP", "KEY", "LNK", "OTR", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-38",
+      "entities": [
+        "APR",
+        "APRU",
+        "AUD",
+        "CHL",
+        "EVC",
+        "GRP",
+        "KEY",
+        "LNK",
+        "MEM",
+        "OTR",
+        "RCC",
+        "REQL",
+        "RRQ",
+        "SAUD"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-39",
+      "entities": ["APR", "APRU", "AUD", "CHL", "GRP", "LNK", "MEM", "REQL", "RRQ"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-40",
+      "entities": ["ACC", "EVC", "GRP", "LNK", "MEM", "OTR", "RCC", "REQL", "RRQ", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-41",
+      "entities": ["APR", "APRU", "AUD", "CHL", "LNK", "RCC", "REQL", "RRQ"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-42",
+      "entities": ["AGA", "AGAR"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-43",
+      "entities": [
+        "ACC",
+        "AM",
+        "AUD",
+        "GRP",
+        "KEY",
+        "LNK",
+        "MCP",
+        "OTR",
+        "RCC",
+        "REQL",
+        "RRQ",
+        "SAUD",
+        "SES",
+        "TOK"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-44",
+      "entities": ["AUD", "KEY", "LNK", "MEM", "REQL", "RRQ", "SAUD", "SES"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-45",
+      "entities": ["AUD", "KEY", "LNK", "MEM", "REQL", "RRQ", "SAUD", "SES"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-46",
+      "entities": ["AM", "AUD", "EVC", "GRP", "KEY", "LNK"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-47",
+      "entities": ["MEM", "RRQ", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-48",
+      "entities": ["AUD", "GRP", "KEY", "LNK", "REQL", "RRQ", "SAUD", "SES"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-49",
+      "entities": [
+        "APR",
+        "APRU",
+        "AUD",
+        "CHL",
+        "GRP",
+        "KEY",
+        "LNK",
+        "MEM",
+        "RCC",
+        "REQL",
+        "RRQ",
+        "SAUD"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-50",
+      "entities": ["ACC", "AM", "AUD", "GRP", "KEY", "LNK", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-51",
+      "entities": ["ACC", "APR", "APRU", "AUD", "CHL", "KEY", "LNK", "OTR", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-52",
+      "entities": ["ACC", "APR", "APRU", "AUD", "CHL", "GRP", "KEY", "LNK", "OTR", "REQL", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-53",
+      "entities": ["ACC", "AUD", "KEY", "LNK", "OTR"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-55",
+      "entities": ["AUD", "LNK", "MEM", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-56",
+      "entities": [
+        "ACC",
+        "APR",
+        "APRU",
+        "AUD",
+        "CHL",
+        "GRP",
+        "LNK",
+        "MCP",
+        "MEM",
+        "OTR",
+        "PRB",
+        "REQL",
+        "RRQ",
+        "SAUD",
+        "SES",
+        "TOK"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-57",
+      "entities": ["AUD", "CSR", "LDV", "LNK", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-58",
+      "entities": ["ACC", "AUD", "EVC", "GRP", "KEY", "LNK", "MEM", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-01",
+      "entities": [
+        "ACI",
+        "ACIV",
+        "ASG",
+        "AUD",
+        "CIT",
+        "DCL",
+        "DEC",
+        "DEP",
+        "GRP",
+        "IMP",
+        "JI",
+        "JIS",
+        "LNKR",
+        "NFMT",
+        "PRJ",
+        "REC",
+        "REQ",
+        "REQL",
+        "RG",
+        "RQA",
+        "RV",
+        "WBS"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-02",
+      "entities": ["AUD", "CIT", "LNKR", "PRJ", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-03",
+      "entities": ["AUD", "PRJ", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-04",
+      "entities": ["AUD", "CP", "CPF", "CPT", "PRJ", "REC", "REQL", "TCMP", "TCMPM"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-05",
+      "entities": [
+        "ACC",
+        "ACI",
+        "AEL",
+        "APR",
+        "APRU",
+        "ARL",
+        "AUD",
+        "CHL",
+        "CP",
+        "CPF",
+        "CPT",
+        "DEC",
+        "IMP",
+        "JI",
+        "JIS",
+        "LNK",
+        "MCP",
+        "POL",
+        "RV",
+        "TBL",
+        "WBS"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-06",
+      "entities": ["AUD", "CP"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-07",
+      "entities": ["ASG", "AUD", "RV", "WBS"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-08",
+      "entities": ["ACI", "API", "APIT", "AUD", "LNKR", "PRJ", "PUB", "REC", "TOUS"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-09",
+      "entities": ["ASG", "AUD", "GRP"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-10",
+      "entities": ["ACI", "ACIV", "AUD", "CP", "CPT", "REQL", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-11",
+      "entities": ["AEL", "APR", "APRU", "ARL", "AUD", "BSL", "BSLI", "CHL", "LNK", "MLY", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-12",
+      "entities": ["AUD", "BSLI", "CPF", "CPT", "FILE", "PSRC", "REC", "RV", "RVF"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0026-01",
+      "entities": [
+        "APIT",
+        "AUD",
+        "JB",
+        "JI",
+        "JIS",
+        "LNKR",
+        "NFMT",
+        "OPT",
+        "REC",
+        "REQL",
+        "RV",
+        "SCA",
+        "TCMP",
+        "TCMPM",
+        "TOU",
+        "TOUS"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0026-02",
+      "entities": ["ANS", "AUD", "BAT", "IMP", "JI"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0026-03",
+      "entities": ["AUD", "CPT", "IMP", "LNKR", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0026-04",
+      "entities": ["AUD", "JI", "REC", "REQL", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0026-05",
+      "entities": [
+        "ANS",
+        "APIT",
+        "AUD",
+        "JB",
+        "JI",
+        "JIS",
+        "LNKR",
+        "OPT",
+        "REC",
+        "REQL",
+        "RV",
+        "SCA",
+        "TCMP",
+        "TCMPM",
+        "TOU",
+        "TOUS"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-01",
+      "entities": ["ACC", "PRB", "REQL", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-02",
+      "entities": [
+        "ACC",
+        "APR",
+        "APRU",
+        "CHL",
+        "CSR",
+        "FILE",
+        "GRP",
+        "LNK",
+        "MCP",
+        "MEM",
+        "OTR",
+        "PRB",
+        "REQL",
+        "RRQ",
+        "SAUD",
+        "SES",
+        "TOK"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-03",
+      "entities": [
+        "ACC",
+        "AM",
+        "ANS",
+        "ASG",
+        "AUD",
+        "BSL",
+        "CHL",
+        "CP",
+        "CSR",
+        "DEC",
+        "DOCNA",
+        "EVC",
+        "FILE",
+        "GRP",
+        "GRT",
+        "GRTR",
+        "IMP",
+        "IMR",
+        "KEY",
+        "LNK",
+        "MCP",
+        "MEAS",
+        "MEM",
+        "OTR",
+        "PRB",
+        "PRJ",
+        "PUB",
+        "RCC",
+        "REC",
+        "ROLEV",
+        "RRQ",
+        "RV",
+        "SAUD",
+        "SES",
+        "STK",
+        "SV",
+        "TMB",
+        "TOK",
+        "TOU",
+        "TOUS",
+        "TRS"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-04",
+      "entities": ["ACC", "APR", "APRU", "CHL", "LDV", "LNK", "REQL", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-05",
+      "entities": ["ACC", "APR", "APRU", "CHL", "LNK", "REQL", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-06",
+      "entities": ["ACC", "APR", "APRU", "CHL", "GRP", "LNK", "REQL", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-07",
+      "entities": ["ACC", "APR", "APRU", "CHL", "GRP", "LNK", "REQL", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-08",
+      "entities": ["ACC", "APR", "APRU", "CHL", "GRP", "LNK", "REQL", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-09",
+      "entities": [
+        "ACC",
+        "APR",
+        "APRU",
+        "CHL",
+        "GRP",
+        "LNK",
+        "MCP",
+        "OTR",
+        "PRB",
+        "REQL",
+        "RRQ",
+        "SAUD",
+        "SES"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-10",
+      "entities": ["ACC", "MEM", "PRB", "REQL", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-11",
+      "entities": ["ACC", "APR", "APRU", "AUD", "CHL", "GRP", "LNK", "PRB", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-12",
+      "entities": ["ACC", "APR", "APRU", "CHL", "LNK", "REQL", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-13",
+      "entities": ["ACC", "REQL", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0040-14",
+      "entities": ["ACC", "PRB", "REQL", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0046-01",
+      "entities": [
+        "AEL",
+        "ARL",
+        "AUD",
+        "CAP",
+        "CAPL",
+        "CHL",
+        "CIT",
+        "LNKR",
+        "MLY",
+        "NFMT",
+        "PSRC",
+        "PUB",
+        "REQL"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0047-01",
+      "entities": ["SV"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0048-01",
+      "entities": [
+        "AUD",
+        "CIT",
+        "IMP",
+        "JI",
+        "JIS",
+        "NFMT",
+        "REC",
+        "REQL",
+        "RV",
+        "RVF",
+        "SCA",
+        "SCI",
+        "SCP",
+        "SCR",
+        "SCRR",
+        "SCST",
+        "SCV",
+        "SDS",
+        "SFL",
+        "SNV"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0048-02",
+      "entities": [
+        "AEL",
+        "AUD",
+        "CAP",
+        "CAPL",
+        "CIT",
+        "COL",
+        "IDX",
+        "IDXC",
+        "IMP",
+        "INTR",
+        "JI",
+        "JIS",
+        "LNKR",
+        "MCB",
+        "MIG",
+        "MIGC",
+        "MIGM",
+        "MPOL",
+        "MRUN",
+        "MRUNT",
+        "NFMT",
+        "REC",
+        "REQL",
+        "RTP",
+        "RV",
+        "TBL",
+        "TCMP",
+        "TCMPM",
+        "TCN",
+        "TCNC",
+        "TOU",
+        "TOUS",
+        "TRL",
+        "TRLC"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0048-03",
+      "entities": [
+        "AEL",
+        "API",
+        "APIE",
+        "APIF",
+        "APIT",
+        "AUD",
+        "CIT",
+        "ERC",
+        "EXT",
+        "EXTF",
+        "IMP",
+        "JI",
+        "JIS",
+        "NFMT",
+        "QRY",
+        "QRYF",
+        "REC",
+        "REQL",
+        "RV"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0048-04",
+      "entities": [
+        "AEL",
+        "AELD",
+        "API",
+        "ARL",
+        "ASC",
+        "AST",
+        "AUD",
+        "CIT",
+        "CNS",
+        "CTM",
+        "IMP",
+        "JI",
+        "JIS",
+        "LNKR",
+        "MLY",
+        "NFMT",
+        "PGM",
+        "QAS",
+        "REC",
+        "REQL",
+        "RV",
+        "SEQ",
+        "SEQF",
+        "SEQM",
+        "SEQP",
+        "STM",
+        "STMS",
+        "STMT",
+        "TBDM",
+        "TBL",
+        "THR"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0048-05",
+      "entities": ["AUD", "DGM", "DGP", "NFMT", "REC", "REQL", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0048-06",
+      "entities": ["AUD", "FILE", "REQL", "RV", "RVF"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0048-07",
+      "entities": ["AUD", "DOCNA", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0050-01",
+      "entities": [
+        "AUD",
+        "CIT",
+        "DEF",
+        "NFMT",
+        "REC",
+        "REQL",
+        "RV",
+        "TCS",
+        "TCSA",
+        "TEX",
+        "TPL",
+        "TRN",
+        "TRNC",
+        "TSC",
+        "TST"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0050-02",
+      "entities": ["AUD", "REQL", "TRS"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0050-03",
+      "entities": ["DEF", "TCSA", "TRS"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0050-04",
+      "entities": ["APR", "APRU", "AUD", "CHL", "LNK", "NFMT", "REC", "REQL", "RV", "TEX", "TEXA"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0051-01",
+      "entities": [
+        "AUD",
+        "BPA",
+        "BPAN",
+        "BPF",
+        "BPFL",
+        "CHT",
+        "CIT",
+        "GOAL",
+        "IMPV",
+        "ISS",
+        "KPI",
+        "LNKR",
+        "NFMT",
+        "OREQ",
+        "PER",
+        "REC",
+        "REQL",
+        "RV",
+        "SCR",
+        "STK",
+        "UCS",
+        "UCSA",
+        "UCST"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0051-02",
+      "entities": ["AUD", "MEAS", "REQL"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0052-01",
+      "entities": ["AUD", "CIT", "NFMT", "REC", "REQL", "RSK", "RSS", "RV", "TDB"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0052-02",
+      "entities": [],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0052-03",
+      "entities": ["ASG", "AUD", "LNKR", "NFMT", "REC", "REQL", "RV", "WBS"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0009-01",
+      "entities": ["FILE", "PRB", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0010-01",
+      "entities": ["LDV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0012-01",
+      "entities": ["LNKR", "REC", "RV", "WBS"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0012-02",
+      "entities": ["DEP", "REC", "WBS"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0012-03",
+      "entities": ["DEP", "JI", "REC", "RV", "WBS"],
+      "aggregate": true
+    },
+    {
+      "id": "Q-0012-04",
+      "entities": ["DEP", "JI", "REC", "WBS"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0016-01",
+      "entities": ["FILE", "IMR", "IMRL"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0017-01",
+      "entities": ["ASG", "CP", "CPT", "IMP", "LNKR", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-01",
+      "entities": ["ACI", "ACIV", "APR", "CHL", "GRT", "GRTR", "TCSA"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-03",
+      "entities": ["ACC", "GRT", "LNK", "MEM"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-04",
+      "entities": ["GRT", "GRTR"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-05",
+      "entities": ["KEY"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-06",
+      "entities": ["ACC", "KEY", "LNK", "MEM"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-07",
+      "entities": ["ACC", "LNK", "MEM"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-08",
+      "entities": ["IMP", "JI", "PRJ", "REC", "WBS"],
+      "aggregate": true
+    },
+    {
+      "id": "Q-0019-09",
+      "entities": ["AUD"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-10",
+      "entities": ["GRP", "MCP"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-11",
+      "entities": ["AGA", "APR", "AUD", "CLI", "MCP"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-12",
+      "entities": ["AM", "MEM", "RCC", "SES"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-13",
+      "entities": ["ACT", "RACT", "RGA", "ROLE", "ROLEV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-14",
+      "entities": ["APOL", "POL"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-15",
+      "entities": ["AGA"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-16",
+      "entities": ["MEM", "TEAM", "TMB"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-17",
+      "entities": ["ACC", "AUD", "GRT", "GRTR", "LNK", "MEM", "RACT", "TEAM", "TMB"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-18",
+      "entities": ["ACC", "GRT", "LNK", "MEM", "PRJ"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-19",
+      "entities": ["ACC", "GRT", "LNK", "MEM", "TEAM", "TMB"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-20",
+      "entities": ["CHL", "GRT", "RACT", "ROLE", "ROLEV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-21",
+      "entities": ["GRP", "OTR", "RRQ"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-22",
+      "entities": ["ACC", "KEY", "RRQ", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-23",
+      "entities": ["AGA", "AGAR"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-24",
+      "entities": ["AGA", "APR", "MCP", "TOK"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-25",
+      "entities": ["LNK", "POL", "SES"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-26",
+      "entities": ["GRP", "RRQ"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-27",
+      "entities": ["ACC", "AUD", "CSR", "GRP", "LNK", "MEM", "OTR", "PRB", "RRQ"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-28",
+      "entities": ["RRQ"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0019-29",
+      "entities": ["AGA", "APR", "CP", "MCP", "POL", "REC"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-01",
+      "entities": [
+        "ACI",
+        "ACIV",
+        "AUD",
+        "BSL",
+        "DEC",
+        "LNKR",
+        "PUB",
+        "REC",
+        "REQ",
+        "RG",
+        "RQA",
+        "RV",
+        "WBS"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-02",
+      "entities": [
+        "ACI",
+        "CIT",
+        "DCL",
+        "DEC",
+        "FILE",
+        "JB",
+        "JI",
+        "LNKR",
+        "MEM",
+        "NFMT",
+        "PUB",
+        "REC",
+        "REQ",
+        "RG",
+        "RV",
+        "RVF",
+        "WBS"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-03",
+      "entities": ["APIF", "APR", "CP", "CPF", "CPT", "EXTF", "SCI"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-04",
+      "entities": [
+        "CAPL",
+        "COL",
+        "IDXC",
+        "JIS",
+        "REC",
+        "RV",
+        "RVF",
+        "TCMP",
+        "TCMPM",
+        "TCN",
+        "TCNC",
+        "TRL",
+        "TRLC"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-05",
+      "entities": ["LNKR", "REC"],
+      "aggregate": true
+    },
+    {
+      "id": "Q-0023-06",
+      "entities": ["IMP", "LNKR", "RV"],
+      "aggregate": true
+    },
+    {
+      "id": "Q-0023-07",
+      "entities": ["APR", "CP", "CPF", "CPT", "LNKR", "REC", "WBS"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-08",
+      "entities": ["ACI", "ACIV", "CPT", "LNKR", "NFMT", "REC", "REQ", "RG", "RV", "TCSA"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-09",
+      "entities": ["ASG", "LNK", "MEM", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-10",
+      "entities": ["REC", "RG", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-11",
+      "entities": ["BSL"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-12",
+      "entities": ["BSL", "BSLI", "REC"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-13",
+      "entities": ["REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-14",
+      "entities": ["RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0023-15",
+      "entities": ["CIT", "IMP", "LNKR", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0026-01",
+      "entities": ["ANS", "AUD", "BAT"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0026-02",
+      "entities": ["JB", "JI", "OPT", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0026-03",
+      "entities": ["ANS", "BAT", "JB", "JI", "JIS", "LNKR", "OPT", "REC", "RV", "TCMP"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0026-04",
+      "entities": ["ASG", "IMP", "LNKR", "REC"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0040-01",
+      "entities": ["GRP", "OTR", "PRB", "RRQ", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0040-02",
+      "entities": ["INV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0040-03",
+      "entities": ["PRB", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0040-04",
+      "entities": ["GRP", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0040-05",
+      "entities": ["ACC", "CSR", "GRP", "LDV", "LNK", "MEM"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0040-06",
+      "entities": [
+        "ACC",
+        "ASG",
+        "AUD",
+        "CP",
+        "CSR",
+        "DEC",
+        "IMP",
+        "LNK",
+        "MEM",
+        "PRB",
+        "REC",
+        "RRQ",
+        "RV",
+        "SES",
+        "STK"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0040-07",
+      "entities": ["FILE", "GRP", "MEM", "PRJ", "REC", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0040-08",
+      "entities": ["GRP", "OTR", "PRB", "RRQ", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0040-09",
+      "entities": ["SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0046-01",
+      "entities": ["ACIV", "CHL", "DGP", "DOCNA", "LNKR", "MLY", "NFMT", "PRJ", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0046-02",
+      "entities": ["ACC", "AUD", "PRJ"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0046-03",
+      "entities": ["CHL", "PSRC", "PUB", "RV"],
+      "aggregate": true
+    },
+    {
+      "id": "Q-0046-04",
+      "entities": ["CHL", "PSRC", "PUB", "RVF"],
+      "aggregate": true
+    },
+    {
+      "id": "Q-0047-01",
+      "entities": ["ACI", "ACIV", "CP", "DEC", "DEF", "LNKR", "REC", "REQ", "RV", "TCSA", "TRS"],
+      "aggregate": true
+    },
+    {
+      "id": "Q-0047-02",
+      "entities": ["GRT", "IMP", "RACT", "REC", "ROLE"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0047-03",
+      "entities": ["CP", "GRT", "IMP", "JI", "NFMT", "PRJ", "RACT", "REC", "ROLE", "RV", "WBS"],
+      "aggregate": true
+    },
+    {
+      "id": "Q-0047-04",
+      "entities": ["ACI", "CP", "CPT", "DEP", "IMP", "JI", "LNKR", "REC", "REQ", "RV", "WBS"],
+      "aggregate": true
+    },
+    {
+      "id": "Q-0047-05",
+      "entities": ["ACI", "DCL", "DEC", "REC", "REQ", "RV"],
+      "aggregate": true
+    },
+    {
+      "id": "Q-0047-06",
+      "entities": ["SV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0047-07",
+      "entities": ["ASG", "JI", "LNKR", "PRJ", "PUB", "WBS"],
+      "aggregate": true
+    },
+    {
+      "id": "Q-0048-01",
+      "entities": ["CP", "CPT", "IMP", "LNKR", "NFMT", "REC", "RV", "SCA", "SCR", "SCRR", "SDS"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-02",
+      "entities": ["DGM", "DGP", "REC", "RV", "SCR", "SCRR"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-03",
+      "entities": [
+        "ASG",
+        "FILE",
+        "LNKR",
+        "NFMT",
+        "QRYF",
+        "REC",
+        "RV",
+        "RVF",
+        "SCA",
+        "SCI",
+        "SCP",
+        "SCST",
+        "SCV",
+        "SDS"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-04",
+      "entities": ["DGM", "DGP", "LNKR", "REC", "RV", "SFL", "SNV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-05",
+      "entities": [
+        "AEL",
+        "AELD",
+        "COL",
+        "IDX",
+        "IDXC",
+        "LNKR",
+        "NFMT",
+        "REC",
+        "RV",
+        "TBL",
+        "TCN",
+        "TCNC",
+        "TOU",
+        "TOUS",
+        "TRL",
+        "TRLC"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-06",
+      "entities": [
+        "API",
+        "APIT",
+        "CAPL",
+        "COL",
+        "EXTF",
+        "IDX",
+        "IDXC",
+        "IMR",
+        "IMRL",
+        "JB",
+        "JI",
+        "JIS",
+        "LNKR",
+        "NFMT",
+        "REC",
+        "RTP",
+        "RV",
+        "TBL",
+        "TCMP",
+        "TCMPM",
+        "TCN",
+        "TCNC",
+        "TOU",
+        "TOUS",
+        "TRL",
+        "TRLC",
+        "TRS"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-07",
+      "entities": ["AEL", "COL", "DGM", "DGP", "REC", "TBL", "TCNC", "TRL", "TRLC"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-08",
+      "entities": ["API", "APIF", "APIT", "LNKR", "REC", "RV", "SCA", "TBL", "TOU", "TOUS"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-09",
+      "entities": [
+        "ASG",
+        "MCB",
+        "MIG",
+        "MIGC",
+        "MIGM",
+        "MRUN",
+        "MRUNT",
+        "NFMT",
+        "REC",
+        "RV",
+        "TRL"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-10",
+      "entities": [
+        "API",
+        "APIT",
+        "CP",
+        "CPT",
+        "IMP",
+        "LNKR",
+        "NFMT",
+        "QRY",
+        "QRYF",
+        "REC",
+        "RV",
+        "SCA"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-11",
+      "entities": [
+        "API",
+        "APIE",
+        "APIF",
+        "COL",
+        "ERC",
+        "LNKR",
+        "NFMT",
+        "QRY",
+        "QRYF",
+        "REC",
+        "RV",
+        "SCI"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-12",
+      "entities": ["ACC", "API", "APIF", "ERC", "REC"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-13",
+      "entities": ["ASG", "EXT", "EXTF", "NFMT", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-14",
+      "entities": [
+        "AEL",
+        "LNKR",
+        "MLY",
+        "NFMT",
+        "PGM",
+        "REC",
+        "RV",
+        "SEQ",
+        "SEQF",
+        "SEQM",
+        "SEQP",
+        "STM",
+        "STMS",
+        "STMT"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-15",
+      "entities": ["ARL", "AST", "COL", "CTM", "LNKR", "NFMT", "REC", "RV", "TBDM", "THR"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-16",
+      "entities": ["CAP", "CAPL", "COL", "NFMT", "REC", "RV", "TBL", "TCMP"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-19",
+      "entities": ["DOCNA", "PUB", "REC", "RV"],
+      "aggregate": true
+    },
+    {
+      "id": "Q-0048-20",
+      "entities": ["LNKR", "MPOL", "NFMT", "REC", "RV", "TBL"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-21",
+      "entities": ["COL", "INTR", "LNKR", "NFMT", "REC", "RV", "TBL", "TCN"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0049-01",
+      "entities": ["AEL", "ARL", "ASC", "LNKR", "MLY", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0049-02",
+      "entities": ["AEL", "AELD", "API", "ARL", "DGM", "DGP", "EXT", "NFMT", "REC", "RV", "TBL"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0049-03",
+      "entities": ["CNS", "LNKR", "NFMT", "QAS", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0049-04",
+      "entities": ["AEL", "APR", "ARL", "CHL", "DGM", "DGP", "MLY", "NFMT", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0050-01",
+      "entities": ["ASG", "LNKR", "NFMT", "REC", "RV", "TEX", "TPL", "TSC"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0050-02",
+      "entities": ["NFMT", "REC", "RV", "TCS", "TCSA", "TST"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0050-03",
+      "entities": ["ACI", "ACIV", "NFMT", "REC", "RV", "TCS", "TCSA", "TST"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0050-04",
+      "entities": ["ASG", "REC", "RV", "TCSA", "TRN", "TRNC", "TRS"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0050-05",
+      "entities": ["DEF", "TEX", "TEXA", "TPL", "TRN", "TRNC"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0050-06",
+      "entities": ["ASG", "DEF", "LNKR", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0051-01",
+      "entities": ["CHT", "CP", "LNKR", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0051-02",
+      "entities": ["LNKR", "MEM", "REC", "RV", "STK"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0051-03",
+      "entities": ["PER", "REC", "RV", "SCR"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0051-04",
+      "entities": ["LNKR", "OREQ", "REC"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0051-05",
+      "entities": ["BPA", "BPAN", "BPF", "BPFL", "DGM", "DGP", "LNKR", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0051-06",
+      "entities": ["AEL", "BPF", "IMPV", "ISS", "LNKR", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0051-07",
+      "entities": ["LNKR", "NFMT", "REC", "RV", "SEQ", "TSC", "UCS", "UCSA", "UCST"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0051-08",
+      "entities": ["ASG", "GOAL", "KPI", "LNKR", "MEAS", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0052-01",
+      "entities": ["ASG", "LNKR", "REC", "RSK", "RSS", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0052-02",
+      "entities": ["ASG", "LNKR", "REC", "RV", "TDB"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0052-03",
+      "entities": [],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0052-04",
+      "entities": [],
+      "aggregate": false
+    }
+  ]
+}

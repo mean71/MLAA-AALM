@@ -1,0 +1,97 @@
+name: 시연 이미지·화면 게시
+
+on:
+  workflow_dispatch:
+    inputs:
+      runtime_image:
+        description: '확인한 Java 21 실행 이미지(eclipse-temurin:21-jre@sha256:지문)'
+        required: true
+        type: string
+      bundles_bucket:
+        description: '인프라가 만든 시연 묶음 버킷 이름(mk1-test- 앞머리)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-test
+  # 게시 중 취소하면 이미지와 화면 묶음이 일부만 올라갈 수 있다. 앞 게시가 끝난 뒤 시작한다.
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04-arm
+    environment: publish-test
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_ROLE_ARN_PUBLISH: ${{ vars.AWS_ROLE_ARN_PUBLISH }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      BUNDLES_BUCKET: ${{ inputs.bundles_bucket }}
+      JAVA_RUNTIME_IMAGE: ${{ inputs.runtime_image }}
+    steps:
+      - name: 게시 입력 확인
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$JAVA_RUNTIME_IMAGE" =~ ^eclipse-temurin:21-jre@sha256:[a-f0-9]{64}$ ]] || { echo '::error::확인한 Java 21 이미지 지문을 입력하세요'; exit 2; }
+          [[ "$BUNDLES_BUCKET" =~ ^mk1-test-[a-z0-9-]+$ ]] || { echo '::error::시연 묶음 버킷이 아닙니다'; exit 2; }
+          [[ "$AWS_REGION" == ap-northeast-2 && "$ECR_REPOSITORY" == mk1-test-api ]] || { echo '::error::시연 게시 변수를 확인하세요'; exit 2; }
+          [[ "$AWS_ROLE_ARN_PUBLISH" =~ ^arn:aws:iam::[0-9]{12}:role/mk1-test-publish$ ]] || { echo '::error::시연 게시 역할이 아닙니다'; exit 2; }
+      - name: 고정 커밋 받기
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$SERVER/$REPO.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --no-tags --depth=1 origin "$HEAD_SHA"
+          git checkout -q --detach "$HEAD_SHA"
+      - name: Java 21 선택
+        run: |
+          set -euo pipefail
+          java_home="${JAVA_HOME_21_ARM64:-${JAVA_HOME_21_X64:-}}"
+          [ -n "$java_home" ] && [ -x "$java_home/bin/java" ] || { echo '::error::실행기에 Java 21이 없음'; exit 1; }
+          "$java_home/bin/java" -version
+          echo "JAVA_HOME=$java_home" >> "$GITHUB_ENV"
+          echo "$java_home/bin" >> "$GITHUB_PATH"
+      - name: pnpm 준비
+        run: corepack enable
+      - name: Node 24·pnpm 캐시
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: 서버 검증·jar 만들기
+        working-directory: apps/api
+        run: ./gradlew --no-daemon cleanTest build
+      - name: 화면 검증·묶음 만들기
+        env:
+          VITE_BUILD_ID: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm web:check
+      - name: 서버 이미지 만들기(ARM64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t jars < <(find apps/api/build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar')
+          [ "${#jars[@]}" -eq 1 ] || { echo '::error::실행 jar가 정확히 하나가 아님'; exit 1; }
+          mkdir -p "$RUNNER_TEMP/api-image"
+          cp "${jars[0]}" "$RUNNER_TEMP/api-image/api.jar"
+          docker build --platform linux/arm64 --build-arg "JAVA_RUNTIME_IMAGE=$JAVA_RUNTIME_IMAGE" \
+            --file infra/docker/api.Dockerfile --tag "mlaa-api:$GITHUB_SHA" "$RUNNER_TEMP/api-image"
+      - name: OIDC로 이미지·화면 묶음 게시
+        run: bash infra/scripts/publish-test.sh

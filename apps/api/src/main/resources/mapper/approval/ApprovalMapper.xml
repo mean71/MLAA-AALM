@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.approval.mapper.ApprovalMapper">
+
+  <resultMap id="target" type="dev.mlaa.foundation.approval.domain.ApprovalTarget">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="project_id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved" javaType="_boolean"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="approvable" javaType="_boolean"/>
+      <arg column="trashed" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="challenge" type="dev.mlaa.foundation.approval.domain.ChallengeRow">
+    <constructor>
+      <arg column="target_id" javaType="java.util.UUID"/>
+      <arg column="target_ver" javaType="_int"/>
+      <arg column="used_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="issued_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="requester_id" javaType="java.util.UUID"/>
+      <arg column="scope" javaType="java.util.UUID"/>
+      <arg column="target_kind" javaType="string"/>
+      <arg column="digest" javaType="string"/>
+      <arg column="request_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="approval" type="dev.mlaa.foundation.approval.domain.ApprovalRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="target_ver" javaType="_int"/>
+      <arg column="self" javaType="_boolean"/>
+      <arg column="action_id" javaType="string"/>
+      <arg column="basis_grant_id" javaType="java.util.UUID"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 판 승인됨(버전 v) — 승인본 계산 뷰 v_record_approved의 조건 그대로: 직접 승인 · 승인된 승인본 변경 반영 ·
+       승인된 테이블 구성(머리 · 참조 아닌 구성원). 승인 대상 판정과 결재 요청 상태가 같은 식을 쓴다 -->
+  <sql id="versionApproved">
+    (v.approval_id is not null
+      or exists (select 1 from mlaa.change_request cp
+                  where cp.id = v.proposal_id and cp.approval_id is not null and cp.apply_kind = '승인본 변경')
+      or exists (select 1 from mlaa.approval ta join mlaa.table_composition tc on tc.id = ta.tcmp_id
+                  where tc.table_id = v.rec_id and tc.table_ver = v.ver)
+      or exists (select 1 from mlaa.approval ta join mlaa.table_composition_member tm on tm.cmp_id = ta.tcmp_id
+                  where tm.rec_id = v.rec_id and tm.ver = v.ver and not tm.ref))
+  </sql>
+
+  <select id="target" resultMap="target">
+    select r.id, r.project_id, r.kind, v.ver, <include refid="versionApproved"/> as approved, v.acc_id,
+           coalesce((select k.approvable from mlaa.record_kind_rule k
+                      where k.project_id = r.project_id and k.kind = r.kind), false) as approvable,
+           (r.trashed_at is not null) as trashed
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+     and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.id = #{recordId} and r.purged_at is null
+  </select>
+
+  <select id="changeRequest" resultType="dev.mlaa.foundation.approval.domain.ChangeRequestTarget">
+    select id, project_id as projectId, acc_id as requesterId,
+           (approval_id is null and rejected_at is null) as open
+    from mlaa.change_request where id = #{id}
+  </select>
+
+  <insert id="insertChallenge">
+    insert into mlaa.approval_challenge (id, org_id, target_kind, target_id, target_ver, issued_at, requester_id, scope, digest,
+                                         request_id)
+    values (#{challenge}, #{organizationId}, #{targetKind}, #{targetId,jdbcType=OTHER}, #{targetVersion}, clock_timestamp(),
+            #{requesterId}, #{projectId}, #{digest,jdbcType=BINARY}, #{requestId,jdbcType=OTHER})
+  </insert>
+
+  <select id="challengeForUpdate" resultMap="challenge">
+    select target_id, target_ver, used_at, issued_at, requester_id, scope, target_kind, encode(digest, 'hex') as digest,
+           request_id
+    from mlaa.approval_challenge where id = #{challenge} for update
+  </select>
+
+  <update id="markChallengeUsed">
+    update mlaa.approval_challenge set used_at = clock_timestamp() where id = #{challenge} and used_at is null
+  </update>
+
+  <select id="roleClass" resultType="string">
+    select class from mlaa.access_role where id = #{roleId} and archived_at is null
+  </select>
+
+  <select id="grantRoleClass" resultType="string">
+    select role_class from mlaa.role_grant where id = #{grantId}
+  </select>
+
+  <select id="basisGrant" resultType="java.util.UUID">
+    select g.id
+    from mlaa.v_effective_grant g
+    join mlaa.access_role cr on cr.id = g.role_id and cr.archived_at is null
+    join mlaa.role_allowed_action ra on ra.role_id = cr.id and ra.ver = cr.cur_ver
+    join mlaa.action act on act.id = ra.action_id
+    where g.subject_id = #{accountId} and ra.action_id = #{actionId}
+      and ((act.class = '서비스' and g.scope_kind = '서비스')
+        or (act.class &lt;&gt; '서비스'
+          and (g.scope_kind = '조직' or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId}))))
+    order by (g.scope_kind = '프로젝트') desc, g.at
+    limit 1
+  </select>
+
+  <insert id="insertApproval">
+    insert into mlaa.approval
+      (id, org_id, challenge, link_id, method, screen_ver, self, action_id, basis_kind, basis_grant_id,
+       basis_judged_ver, at, reason)
+    values
+      (#{id}, #{organizationId}, #{challenge}, #{linkId}, '패스키(같은 패스키 재확인)', #{screenVersion}, #{self},
+       #{actionId}, '할당', #{basisGrantId,jdbcType=OTHER},
+       (select auth_ver from mlaa.organization where id = #{organizationId}),
+       clock_timestamp(), #{reason,jdbcType=VARCHAR})
+  </insert>
+
+  <update id="markApproved">
+    update mlaa.record_version set approval_id = #{approvalId}
+    where rec_id = #{recordId} and ver = #{version} and approval_id is null
+  </update>
+
+  <select id="approvals" resultMap="approval">
+    select a.id, c.target_ver, a.self, a.action_id, a.basis_grant_id, a.at, l.acc_id
+    from mlaa.approval a
+    join mlaa.approval_challenge c on c.org_id = a.org_id and c.id = a.challenge
+    join mlaa.account_link l on l.org_id = a.org_id and l.id = a.link_id
+    <include refid="approvalsWhere"/>
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'target_ver'">c.target_ver</when>
+        <when test="order.field == 'action_id'">a.action_id</when>
+        <otherwise>a.at</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    <if test="conditions.orders.isEmpty()">a.at desc,</if>
+    a.id desc
+    limit #{conditions.size} offset #{conditions.offset}
+  </select>
+
+  <sql id="approvalsWhere">
+    where c.target_id = #{recordId}
+    <if test="conditions.search != null">
+      and position(lower(#{conditions.search}) in lower(concat_ws(' ', a.action_id, c.target_ver::text))) > 0
+    </if>
+  </sql>
+
+  <select id="countApprovals" resultType="int">
+    select count(*)::int
+    from mlaa.approval a
+    join mlaa.approval_challenge c on c.org_id = a.org_id and c.id = a.challenge
+    <include refid="approvalsWhere"/>
+  </select>
+
+
+  <select id="consumable" resultType="dev.mlaa.foundation.approval.domain.ConsumableApproval">
+    select c.target_kind as targetKind, c.target_id as targetId, c.target_ver as targetVersion,
+           c.requester_id as requesterId, l.acc_id as accountId, a.link_id as linkId, c.scope,
+           a.action_id as actionId, encode(c.digest, 'hex') as digest, a.at,
+           exists (select 1 from mlaa.approval_use u where u.apr_id = a.id) as used,
+           (l.unlinked_at is null) as activeLink
+    from mlaa.approval a
+    join mlaa.approval_challenge c on c.org_id = a.org_id and c.id = a.challenge
+    join mlaa.account_link l on l.org_id = a.org_id and l.id = a.link_id
+    where a.id = #{id}
+  </select>
+  <insert id="consume">
+    insert into mlaa.approval_use (apr_id, org_id, action_id, rq, target, target_ver, at)
+    values (#{id}, #{orgId}, #{action}, #{requestKey}, #{targetId,jdbcType=OTHER}, #{version}, clock_timestamp())
+    on conflict (apr_id) do nothing
+  </insert>
+  <select id="selfApprovalAllowed" resultType="boolean">
+    select coalesce((select v.selfapprove from mlaa.org_policy_version v
+                      where v.org_id = #{organizationId} order by v.ver desc limit 1), false)
+  </select>
+
+</mapper>

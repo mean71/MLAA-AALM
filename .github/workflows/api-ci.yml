@@ -1,0 +1,50 @@
+# 서버 앱 빌드·시험(CONTRIBUTING.md "빌드·시험 검사") — 컴파일·형식 검사·린터·시험(시험 DB 컨테이너·모듈 경계 검사)
+# - 외부 Action을 쓰지 않는다(git과 실행기에 깔린 Java 21만)
+# - 이 검사는 조기 알림이다. 무료 비공개 저장소는 필수 검사가 없어 병합을 막지 못한다 — 병합 승인 때 사람이 결과를 본다
+# - 저장소 규약 검사와 달리 이 검사는 검사받는 커밋의 코드를 돌리거나 읽는다. 그래서 권한은 저장소 읽기뿐이고
+#   비밀값을 넘기지 않는다(id-token 없음, pull_request_target 안 씀)
+# - 이벤트 값은 스크립트 글자에 끼우지 않고 환경 변수로만 넘긴다
+name: 서버 빌드·시험
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: 서버 빌드·시험
+    if: ${{ !(github.event_name == 'push' && github.event.deleted) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: 저장소 받기(git만)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git remote add origin "$SERVER/$REPO.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --no-tags --depth=1 origin "$HEAD_SHA"
+          git checkout -q --detach "$HEAD_SHA"
+      - name: Java 21 고르기(실행기에 깔린 Temurin)
+        run: |
+          set -euo pipefail
+          [ -n "${JAVA_HOME_21_X64:-}" ] || { echo "::error title=검사할 수 없음::실행기에 Java 21이 없음"; exit 1; }
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          "$JAVA_HOME_21_X64/bin/java" -version
+      - name: 빌드·형식 검사·린트·시험
+        working-directory: apps/api
+        run: ./gradlew --no-daemon cleanTest build

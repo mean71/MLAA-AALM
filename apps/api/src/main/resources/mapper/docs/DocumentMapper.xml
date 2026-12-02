@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.reporting.docs.mapper.DocumentMapper">
+
+  <resultMap id="area" type="dev.mlaa.reporting.docs.domain.AreaLine">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="title" javaType="string"/>
+      <arg column="status" javaType="string"/>
+      <arg column="approved" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="requirement" type="dev.mlaa.reporting.docs.domain.RequirementLine">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved" javaType="_boolean"/>
+      <arg column="title" javaType="string"/>
+      <arg column="class" javaType="string"/>
+      <arg column="status" javaType="string"/>
+      <arg column="area_id" javaType="java.util.UUID"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="criteria" javaType="_int"/>
+      <arg column="moscow" javaType="string"/>
+      <arg column="release" javaType="string"/>
+      <arg column="open_change_requests" javaType="_int"/>
+      <arg column="stale_links" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <select id="projectName" resultType="string">
+    select name from mlaa.project where id = #{projectId}
+  </select>
+
+  <!-- 지금 판의 저장 상태와 승인 사실 — 보이는 상태는 기능 영역 목록과 같은 식으로 계산한다 -->
+  <select id="areas" resultMap="area">
+    select r.id, r.no, v.title, v.field_values ->> 'rg.status' as status,
+           coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) = v.ver, false)
+             as approved
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.project_id = #{projectId} and r.kind = '요구사항 문서'
+      and r.trashed_at is null and r.purged_at is null
+    order by r.no
+  </select>
+
+  <select id="requirements" resultMap="requirement">
+    select r.id, r.no, v.ver,
+           coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) = v.ver, false)
+             as approved,
+           v.title,
+           v.field_values ->> 'req.class' as class,
+           v.field_values ->> 'req.status' as status,
+           (v.field_values ->> 'req.group')::uuid as area_id,
+           v.at,
+           (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int
+             as criteria,
+           (select string_agg(distinct c.moscow, ' · ' order by c.moscow)
+              from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver) as moscow,
+           (select string_agg(distinct c.release, ' · ' order by c.release)
+              from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver) as release,
+           (select count(*) from mlaa.change_request_target t
+              join mlaa.change_request q on q.id = t.cp_id
+             where t.target_id = r.id and q.approval_id is null and q.rejected_at is null)::int
+             as open_change_requests,
+           (select count(*) from mlaa.trace_link l
+             where l.from_id = r.id and l.ended_at is null
+               and l.to_ver &lt; (select max(x.ver) from mlaa.record_version x where x.rec_id = l.to_id))::int
+             as stale_links
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.project_id = #{projectId} and r.kind = '요구'
+      and r.trashed_at is null and r.purged_at is null and not v.archived
+    order by r.no
+  </select>
+
+</mapper>

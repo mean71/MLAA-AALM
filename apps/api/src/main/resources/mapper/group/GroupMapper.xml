@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.group.mapper.GroupMapper">
+
+  <insert id="insertOrganization">
+    insert into mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver, signup_addr_hash)
+    values (#{id}, #{name}, '고객 조직', #{ownerId}, 'Asia/Seoul', 1, 1, #{addressHash})
+  </insert>
+
+  <insert id="insertOperatorOrganization">
+    insert into mlaa.organization (id, name, kind, owner_id, tz, auth_ver, ver)
+    values (#{id}, #{name}, '운영 조직', #{ownerId}, 'Asia/Seoul', 1, 1)
+  </insert>
+
+  <insert id="insertPolicy">
+    insert into mlaa.org_policy_version (org_id, ver, selfapprove, session_ttl, idle_ttl, groupview, conn_kinds)
+    values (#{organizationId}, 1, true, interval '12 hours', interval '30 minutes', false, '{}'::jsonb)
+  </insert>
+
+</mapper>

@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.permission.mapper.RoleGrantMapper">
+
+  <resultMap id="role" type="dev.mlaa.foundation.permission.domain.RoleRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="name" javaType="string"/>
+      <arg column="cur_ver" javaType="_int"/>
+      <arg column="class" javaType="string"/>
+      <arg column="scope" javaType="string"/>
+      <arg column="product_role" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="roleAction" type="dev.mlaa.foundation.permission.domain.RoleActionRow">
+    <constructor>
+      <arg column="action_id" javaType="string"/>
+      <arg column="scope" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="roleActions" resultMap="roleAction">
+    select action_id, scope from mlaa.role_allowed_action
+    where role_id = #{roleId} and ver = #{version}
+    order by action_id, scope
+  </select>
+
+  <select id="grantableActions" resultType="string">
+    select action_id from mlaa.role_grantable_action
+    where role_id = #{roleId} and ver = #{version}
+    order by action_id
+  </select>
+
+  <resultMap id="grant" type="dev.mlaa.foundation.permission.domain.GrantTarget">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="subject_id" javaType="java.util.UUID"/>
+      <arg column="role_id" javaType="java.util.UUID"/>
+      <arg column="role_ver" javaType="_int"/>
+      <arg column="scope_kind" javaType="string"/>
+      <arg column="scope_prj_id" javaType="java.util.UUID"/>
+      <arg column="by_id" javaType="java.util.UUID"/>
+      <arg column="basis_kind" javaType="string"/>
+      <arg column="role_class" javaType="string"/>
+      <arg column="revoked" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <select id="role" resultMap="role">
+    select r.id, v.name, r.cur_ver, r.class,
+           (select case when count(distinct ra.scope) = 1 then min(ra.scope) when count(*) = 0 then '조직' end
+              from mlaa.role_allowed_action ra
+             where ra.role_id = r.id and ra.ver = r.cur_ver) as scope,
+           (r.org_id is null) as product_role
+    from mlaa.access_role r
+    join mlaa.access_role_version v on v.role_id = r.id and v.ver = r.cur_ver
+    where r.id = #{roleId} and r.archived_at is null
+  </select>
+
+  <select id="accountKind" resultType="string">
+    select kind from mlaa.account where id = #{accountId} and retired_at is null
+  </select>
+
+  <select id="projectExists" resultType="boolean">
+    select exists (select 1 from mlaa.project where id = #{projectId})
+  </select>
+
+  <select id="grantingBasis" resultType="java.util.UUID">
+    select g.id
+    from mlaa.v_effective_grant g
+    join mlaa.access_role r on r.id = g.role_id and r.archived_at is null
+    join mlaa.role_allowed_action ra on ra.role_id = r.id and ra.ver = r.cur_ver
+    where g.subject_id = #{accountId} and ra.action_id = #{actionId}
+      and (ra.scope = '조직'
+        <if test="projectId != null">or ra.scope = '프로젝트'</if>)
+      and (g.scope_kind = '조직'
+        <if test="projectId != null">or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId})</if>)
+    order by (g.scope_kind = '조직') desc, g.at
+    limit 1
+  </select>
+
+  <resultMap id="basis" type="dev.mlaa.global.port.AuthorizationPort$GrantBasis">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="cur_ver" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <select id="delegationBasis" resultMap="basis">
+    select g.id, basis.cur_ver
+    from mlaa.v_effective_grant g
+    join mlaa.access_role basis on basis.id = g.role_id and basis.archived_at is null
+    join mlaa.access_role target on target.id = #{roleId} and target.archived_at is null
+    where g.subject_id = #{accountId}
+      and target.class in ('일반', '승인 전용')
+      and (g.scope_kind = '조직'
+        <if test="scopeKind == '프로젝트'">
+          or (g.scope_kind = '프로젝트'
+            <if test="projectId != null">and g.scope_prj_id = #{projectId}</if>)
+        </if>)
+      and exists (select 1 from mlaa.role_allowed_action authority
+        where authority.role_id = basis.id and authority.ver = basis.cur_ver
+          and authority.action_id = case when target.class = '승인 전용' then 'P-APPROVER-GRANT' else 'P-GRANT' end
+          and (authority.scope = '조직' or authority.scope = #{scopeKind}))
+      and (target.class = '승인 전용' or not exists (
+        select 1 from (
+          select action_id, scope from mlaa.role_allowed_action where role_id = target.id and ver = target.cur_ver
+          union
+          select action_id, scope from mlaa.role_grantable_action where role_id = target.id and ver = target.cur_ver
+        ) wanted
+        where not exists (
+          select 1 from mlaa.role_grantable_action ceiling
+          where ceiling.role_id = basis.id and ceiling.ver = basis.cur_ver and ceiling.action_id = wanted.action_id
+            <!-- 줄 수 있는 것 = 근거 역할의 「남에게 줄 수 있음」 — 모든 역할이 같다. 자기가 그 일을 직접 할 수 있는지와 무관하다
+                 (내용 쓰기 권한 없이 편집자 역할을 주는 조직 관리자처럼). 소유자만의 행위 · 서비스 행위는 어느 역할의 줄 수 있음에도 없다 -->
+            and (ceiling.scope = '조직' or (ceiling.scope = wanted.scope and ceiling.scope = #{scopeKind})))))
+    order by (g.scope_kind = '조직') desc, g.at, g.id
+    limit 1
+  </select>
+
+  <insert id="insert">
+    insert into mlaa.role_grant
+      (id, subject_id, role_id, role_ver, scope_kind, scope_prj_id, org_id, by_id, basis_kind, basis_grant_id,
+       basis_judged_ver, at, same_person, role_class, subject_kind, approval_id, replaces_id)
+    values
+      (#{id}, #{subjectId}, #{roleId}, #{roleVersion}, #{scopeKind}, #{projectId,jdbcType=OTHER}, #{organizationId},
+       #{grantorId}, '명시 할당', #{basisGrantId},
+       #{basisVersion},
+       clock_timestamp(), exists (select 1 from mlaa.account_link giver join mlaa.account_link receiver
+         on receiver.mem_id = giver.mem_id and receiver.unlinked_at is null
+         where giver.acc_id = #{grantorId} and giver.unlinked_at is null and receiver.acc_id = #{subjectId}),
+       #{roleClass}, '작업', #{approvalId,jdbcType=OTHER}, #{replaces,jdbcType=OTHER})
+  </insert>
+
+  <select id="grants" resultMap="grant">
+    select g.id, g.subject_id, g.role_id, g.role_ver, g.scope_kind, g.scope_prj_id, g.by_id, g.basis_kind, g.role_class,
+           exists (select 1 from mlaa.role_grant_revocation r where r.grant_id = g.id) as revoked
+    from mlaa.role_grant g
+    order by g.at
+  </select>
+
+  <select id="grant" resultMap="grant">
+    select g.id, g.subject_id, g.role_id, g.role_ver, g.scope_kind, g.scope_prj_id, g.by_id, g.basis_kind, g.role_class,
+           exists (select 1 from mlaa.role_grant_revocation r where r.grant_id = g.id) as revoked
+    from mlaa.role_grant g where g.id = #{grantId}
+  </select>
+
+  <insert id="insertRevocation">
+    insert into mlaa.role_grant_revocation (grant_id, org_id, by_id, basis_grant_id, basis_judged_ver, at, approval_id)
+    values (#{grantId}, #{organizationId}, #{byId}, #{basisGrantId},
+            (select r.cur_ver from mlaa.role_grant g join mlaa.access_role r on r.id = g.role_id
+              where g.id = #{basisGrantId}), clock_timestamp(), #{approvalId,jdbcType=OTHER})
+    on conflict (grant_id) do nothing
+  </insert>
+
+  <update id="bumpAuthzVersion">
+    update mlaa.organization set auth_ver = auth_ver + 1 where id = #{organizationId}
+  </update>
+
+</mapper>

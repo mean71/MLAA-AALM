@@ -1,0 +1,257 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+test.use({ actionTimeout: 8000 });
+const fixture = '/tests/e2e/fixtures/shell.html';
+const widths = [320, 760, 761, 1023, 1024, 1439, 1440, 1920];
+const expected = [
+  [320, 320, 320, 320, 320, 320],
+  [760, 760, 760, 760, 760, 760],
+  [713, 505, 713, 505, 713, 505],
+  [975, 767, 975, 767, 975, 767],
+  [976, 768, 640, 768, 640, 768],
+  [1391, 1183, 1031, 823, 695, 847],
+  [1392, 1184, 1032, 824, 696, 848],
+  [1872, 1664, 1512, 1304, 1176, 968],
+];
+async function start(page: Page, width: number, rail = false) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.route('**' + fixture, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: readFileSync(new URL('./fixtures/shell.html', import.meta.url), 'utf8'),
+    }),
+  );
+  // 틀 전용 시험은 로그인·목록 대역을 스스로 준비한다. 실제 서버 흐름과 세션을 공유하지 않는다.
+  await page.route('**/api/v1/**', (route) => {
+    const url = new URL(route.request().url());
+    const data =
+      url.pathname === '/api/v1/me'
+        ? {
+            id: 'account-1',
+            kind: '작업',
+            member_name: '시험 사용자',
+            organization_id: 'org-1',
+            organization_name: '시험 조직',
+          }
+        : { items: [], total: 0, page: 1, size: 50, gaps: {} };
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(data),
+    });
+  });
+  await page.goto(fixture);
+  await expect(page.getByRole('button', { name: '에이전트 열기', exact: true })).toBeVisible();
+  if (
+    width > 1023 &&
+    rail &&
+    (await page.getByRole('button', { name: '메뉴 접기', exact: true }).count())
+  )
+    await page.getByRole('button', { name: '메뉴 접기', exact: true }).click();
+  if (width > 760 && width < 1024 && !rail)
+    await page.getByRole('button', { name: '메뉴 펴기', exact: true }).click();
+}
+async function inspect(page: Page) {
+  return page.evaluate(() => {
+    const rect = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom };
+    };
+    const main = document.querySelector<HTMLElement>('#main')!;
+    return {
+      widths: [document.documentElement, document.body, document.getElementById('fixture')!].map(
+        (el) => [el.scrollWidth, el.clientWidth],
+      ),
+      windowY: window.scrollY,
+      content: rect(main),
+      top: rect(document.querySelector('.shell-topbar')!),
+      menu: document.querySelector('#side-menu')
+        ? rect(document.querySelector('#side-menu')!)
+        : null,
+      boxes: Array.from(document.querySelectorAll('[data-shell-region]'))
+        .filter(
+          (el) => el.getClientRects().length && !el.closest('dialog:not(.shell-panel-docked)'),
+        )
+        .map(rect),
+      docked: Array.from(document.querySelectorAll('.shell-panel-docked[open],.shell-agent-rail'))
+        .length,
+    };
+  });
+}
+for (const [i, width] of widths.entries())
+  test('창 폭 ' + width + ' × 패널 세 상태 × 메뉴 두 상태', async ({ page }) => {
+    for (const count of [0, 1, 2])
+      for (const choice of [0, 1]) {
+        await page.evaluate(() => localStorage.clear()).catch(() => {});
+        await start(page, width, choice === 0);
+        if (count === 2)
+          await page.getByRole('button', { name: '옆 패널 열기', exact: true }).click();
+        if (count > 0) {
+          // 모달 시트를 닫지 않고 두 번째 요청을 만들기 위한 실제 단추의 클릭 처리.
+          if (width <= 760 && count === 2)
+            await page
+              .getByRole('button', { name: '에이전트 열기', exact: true })
+              .evaluate((el: HTMLElement) => el.click());
+          else {
+            const trigger = page.getByRole('button', { name: '에이전트 열기', exact: true });
+            await trigger.focus();
+            await trigger.press('Enter');
+          }
+        }
+        await expect
+          .poll(async () => Math.round((await page.locator('#main').boundingBox())!.width))
+          .toBe(expected[i][count * 2 + choice]);
+        if (width <= 760 && count)
+          await expect(
+            page.getByRole('dialog', { name: '에이전트', exact: true }),
+          ).toHaveJSProperty('clientWidth', width - 1);
+        const before = await inspect(page);
+        for (const [scroll, client] of before.widths) expect(scroll).toBeLessThanOrEqual(client);
+        expect(before.windowY).toBe(0);
+        if (before.docked) expect(before.content.width).toBeGreaterThanOrEqual(640);
+        for (let a = 0; a < before.boxes.length; a++)
+          for (let b = a + 1; b < before.boxes.length; b++) {
+            const x = before.boxes[a],
+              y = before.boxes[b];
+            expect(
+              x.right <= y.x + 1 ||
+                y.right <= x.x + 1 ||
+                x.bottom <= y.y + 1 ||
+                y.bottom <= x.y + 1,
+            ).toBeTruthy();
+          }
+        await page.locator('#main').evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+        });
+        await expect
+          .poll(() => page.locator('#main').evaluate((el) => el.scrollTop))
+          .toBeGreaterThan(0);
+        const after = await inspect(page);
+        expect(after.top).toEqual(before.top);
+        expect(after.menu).toEqual(before.menu);
+        expect(after.windowY).toBe(0);
+        if (width <= 760) {
+          for (let n = 0; n < count; n++) await page.keyboard.press('Escape');
+          await page.getByRole('button', { name: '메뉴 펴기', exact: true }).click();
+          await expect(page.locator('.shell-menu-drawer')).toBeVisible();
+          await page.keyboard.press('Escape');
+          await expect(page.getByRole('button', { name: '메뉴 펴기', exact: true })).toBeFocused();
+        }
+      }
+  });
+test('메뉴는 구간 안에서 유지되고 구간마다 선택을 기억한다', async ({ page }) => {
+  await start(page, 1023, true);
+  await page.getByRole('button', { name: '메뉴 펴기', exact: true }).click();
+  await page.setViewportSize({ width: 761, height: 900 });
+  await expect(page.getByRole('button', { name: '메뉴 접기', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: '메뉴 접기', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await expect(page.getByRole('button', { name: '메뉴 접기', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect(page.getByRole('button', { name: '메뉴 접기', exact: true })).toBeVisible();
+});
+test('덮개 초점·최상위 Esc·휴대폰 가둠·영역 이동', async ({ page }) => {
+  await start(page, 1024);
+  const opener = page.getByRole('button', { name: '옆 패널 열기', exact: true });
+  await opener.click();
+  await expect(page.getByLabel('상세 선택')).toBeFocused();
+  await page.getByRole('button', { name: '에이전트 열기', exact: true }).click();
+  await expect(page.getByLabel('패널 입력')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: '읽기 상세', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await page.getByRole('button', { name: '메뉴 접기', exact: true }).focus();
+  await expect(page.getByRole('button', { name: '메뉴 접기', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.locator('.shell-topbar').focus();
+  await page.keyboard.press('F6');
+  await expect(page.locator('#side-menu')).toBeFocused();
+  await page.keyboard.press('F6');
+  await expect(page.locator('#main')).toBeFocused();
+  await page.keyboard.press('Shift+F6');
+  await expect(page.locator('#side-menu')).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.getByRole('button', { name: '에이전트 열기', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: '에이전트', exact: true });
+  await expect(modal).toHaveAttribute('aria-modal', 'true');
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press('Tab');
+    expect(await modal.evaluate((el) => el.contains(document.activeElement))).toBeTruthy();
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: '에이전트 열기', exact: true })).toBeFocused();
+});
+test('선호 폭·접힘·입력과 선택은 좁아졌다 넓어져도 남는다', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('mlaa.agent.width', '480');
+    localStorage.setItem('mlaa.menu.collapsed', '1');
+  });
+  await start(page, 1439);
+  // 시작 상태가 이미 아이콘 줄이다.
+  await page.getByRole('button', { name: '옆 패널 열기', exact: true }).click();
+  await page.getByRole('button', { name: '에이전트 열기', exact: true }).click();
+  await page.getByLabel('패널 입력').fill('남길 입력');
+  for (const [width, shown] of [
+    [1439, 415],
+    [1440, 416],
+    [1920, 480],
+    [760, 760],
+    [761, 480],
+    [1439, 415],
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect
+      .poll(async () =>
+        Math.round(
+          (await page
+            .getByRole('region', { name: '에이전트', exact: true })
+            .or(page.getByRole('dialog', { name: '에이전트', exact: true }))
+            .boundingBox())!.width,
+        ),
+      )
+      .toBe(shown);
+    await expect(page.getByLabel('패널 입력')).toHaveValue('남길 입력');
+    expect(await page.evaluate(() => localStorage.getItem('mlaa.agent.width'))).toBe('480');
+  }
+  await page.getByRole('separator', { name: '에이전트 패널 폭' }).focus();
+  await page.keyboard.press('ArrowRight');
+  expect(await page.evaluate(() => localStorage.getItem('mlaa.agent.width'))).toBe('399');
+  await page.getByRole('button', { name: '에이전트 패널 접기', exact: true }).click();
+  await expect(page.locator('.shell-agent-rail')).toHaveCSS('width', '60px');
+  await page.getByRole('button', { name: '에이전트 패널 펴기', exact: true }).click();
+  await expect(page.getByLabel('패널 입력')).toHaveValue('남길 입력');
+});
+
+test('업무 편집은 본문 자리의 최소 합에서 쌓이고 덮개가 되지 않는다', async ({ page }) => {
+  await start(page, 1920);
+  await page.getByRole('button', { name: '요구 만들기', exact: true }).click();
+  const editor = page.locator('[data-screen-id="PG-REQ-04"]');
+  await expect(editor).toBeVisible();
+  const pair = editor.locator('..');
+  const list = pair.locator(':scope > div').first();
+  const stacked = async () => {
+    const a = (await list.boundingBox())!,
+      b = (await editor.boundingBox())!;
+    return b.y > a.y + 1;
+  };
+  expect(await stacked()).toBe(false);
+  await page.getByRole('button', { name: '옆 패널 열기', exact: true }).click();
+  await page.getByRole('button', { name: '에이전트 열기', exact: true }).click();
+  await expect.poll(stacked).toBe(true);
+  expect(await editor.evaluate((el) => el.closest('dialog'))).toBeNull();
+  await page.getByRole('button', { name: '에이전트 닫기', exact: true }).click();
+  await page.getByRole('button', { name: '읽기 상세 닫기', exact: true }).click();
+  for (const width of [655, 656, 657]) {
+    await pair.locator('..').evaluate((el: HTMLElement, width) => {
+      el.style.width = width + 'px';
+    }, width);
+    await expect.poll(stacked).toBe(width < 656);
+    if (width >= 656) {
+      expect((await list.boundingBox())!.width).toBeGreaterThanOrEqual(320);
+      expect((await editor.boundingBox())!.width).toBeGreaterThanOrEqual(320);
+    }
+  }
+});

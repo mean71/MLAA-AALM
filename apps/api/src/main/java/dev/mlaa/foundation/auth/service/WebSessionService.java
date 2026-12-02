@@ -1,0 +1,175 @@
+package dev.mlaa.foundation.auth.service;
+
+import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.audit.api.DenyReason;
+import dev.mlaa.foundation.auth.domain.KindAction;
+import dev.mlaa.foundation.auth.domain.LinkedAccount;
+import dev.mlaa.foundation.auth.domain.MyAccount;
+import dev.mlaa.foundation.auth.domain.StoredSession;
+import dev.mlaa.foundation.auth.dto.MeResponse;
+import dev.mlaa.foundation.auth.dto.PermissionsResponse;
+import dev.mlaa.foundation.auth.mapper.PasskeyMapper;
+import dev.mlaa.foundation.auth.mapper.WebSessionMapper;
+import dev.mlaa.global.common.CodeHasher;
+import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.common.DbScope;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.port.AuthorizationPort;
+import dev.mlaa.global.port.SessionPort;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 로그인 세션 — 만들기 · 요청마다 확인 · 끝내기, 그리고 세션의 주인이 읽는 내 계정과 내 유효 권한.
+ *
+ * <p>세션 값은 긴 난수이고 해시만 저장한다. 요청마다 표에서 읽으므로 끝낸 세션은 다음 요청부터 통하지 않는다. 유효 시간과 쉬는 시간 만료는 조직의 정책 값이다.
+ */
+@Service
+public class WebSessionService implements SessionPort {
+
+  /** 마지막으로 쓴 때는 이만큼 지났을 때만 고쳐 쓴다(요청마다 쓰지 않으려고) */
+  private static final Duration TOUCH_EVERY = Duration.ofMinutes(1);
+
+  private final WebSessionMapper sessions;
+  private final PasskeyMapper accounts;
+  private final AuditLog audit;
+  private final CodeHasher hasher;
+  private final DbScope scope;
+  private final Clock clock;
+  private final AuthorizationPort permissions;
+
+  /** 계정 종류 — 서비스 관리자 */
+  private static final String SERVICE_ADMIN = "서비스 관리자";
+
+  WebSessionService(
+      WebSessionMapper sessions,
+      PasskeyMapper accounts,
+      AuditLog audit,
+      CodeHasher hasher,
+      DbScope scope,
+      Clock clock,
+      AuthorizationPort permissions) {
+    this.sessions = sessions;
+    this.accounts = accounts;
+    this.audit = audit;
+    this.hasher = hasher;
+    this.scope = scope;
+    this.clock = clock;
+    this.permissions = permissions;
+  }
+
+  /**
+   * 만든 세션.
+   *
+   * @param token 쿠키에 실을 값(원문 — 여기서만 나간다)
+   * @param expiresAt 기한
+   * @param idleExpiresAt 쓰지 않으면 끝나는 때
+   */
+  public record Created(String token, OffsetDateTime expiresAt, OffsetDateTime idleExpiresAt) {}
+
+  /** 로그인에 성공한 계정 연결의 세션을 만든다 — 부른 쪽의 트랜잭션과 조직 맥락 안에서 */
+  @Transactional
+  Created create(UUID organizationId, LinkedAccount account) {
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    String token = hasher.randomToken();
+    sessions.insert(Ids.next(), organizationId, hasher.plain(token), account.linkId(), now);
+    return new Created(
+        token, now.plusSeconds(account.sessionSeconds()), now.plusSeconds(account.idleSeconds()));
+  }
+
+  @Override
+  @Transactional
+  public Optional<CurrentAccount> resolve(String token) {
+    byte[] tokenHash = hasher.plain(token);
+    scope.authLookup(tokenHash);
+    StoredSession session = sessions.byToken(tokenHash);
+    if (session == null || session.revokedAt() != null) {
+      return Optional.empty();
+    }
+    scope.organization(session.organizationId());
+    LinkedAccount account = accounts.linkedAccount(session.linkId());
+    OffsetDateTime now = OffsetDateTime.now(clock);
+    if (account == null
+        || !account.usable()
+        || !session.startedAt().plusSeconds(account.sessionSeconds()).isAfter(now)
+        || !session.lastSeenAt().plusSeconds(account.idleSeconds()).isAfter(now)) {
+      return Optional.empty();
+    }
+    if (session.lastSeenAt().plus(TOUCH_EVERY).isBefore(now)) {
+      sessions.touch(session.id(), now);
+    }
+    return Optional.of(
+        CurrentAccount.humanSession(
+            account.accountId(),
+            session.organizationId(),
+            account.linkId(),
+            account.memberId(),
+            session.id(),
+            account.kind()));
+  }
+
+  /** 자기 세션을 끝낸다 — 이미 끝난 세션이어도 끝난 것으로 답한다 */
+  @Transactional
+  public void revoke(CurrentAccount current) {
+    scope.organization(current.organizationId());
+    UUID sessionId = Objects.requireNonNull(current.sessionId(), "사람 세션");
+    sessions.revoke(sessionId, OffsetDateTime.now(clock));
+    audit.allowed(current, "P-SELF", sessionId);
+  }
+
+  @Transactional(readOnly = true)
+  public MeResponse me(CurrentAccount current) {
+    scope.organization(current.organizationId());
+    MyAccount mine = sessions.me(current.accountId());
+    if (mine == null) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    return new MeResponse(
+        mine.id(),
+        mine.kind(),
+        mine.memberName(),
+        mine.memberId(),
+        mine.email(),
+        mine.roleId(),
+        mine.roleId() == null ? null : "조직",
+        mine.organizationId(),
+        mine.organizationName());
+  }
+
+  @Transactional(readOnly = true)
+  public PermissionsResponse permissions(CurrentAccount current, @Nullable UUID projectId) {
+    scope.organization(current.organizationId());
+    if (projectId != null
+        && (!sessions.projectVisible(projectId)
+            || !permissions.allowed(current, "P-VIEW-CONTENT", projectId))) {
+      audit.denied(current, "P-SELF", projectId, DenyReason.NOT_VISIBLE);
+      throw new MlaaException(ErrorCode.NOT_VISIBLE).audited();
+    }
+    Map<String, String> kinds = null;
+    if (projectId != null) {
+      kinds = new LinkedHashMap<>();
+      for (KindAction rule : sessions.kindActions(projectId)) {
+        kinds.put(rule.kind(), rule.action());
+      }
+    }
+    // 서비스 관리자 계정은 조직 · 프로젝트 범위 할당이 없다 — 범위가 서비스인 할당의 행위로 답한다(메뉴 거르기용)
+    boolean service = projectId == null && current.kind().equals(SERVICE_ADMIN);
+    return new PermissionsResponse(
+        service ? "서비스" : projectId == null ? "조직" : "프로젝트",
+        projectId,
+        sessions.authzVersion(current.organizationId()),
+        sessions.allowedActions(current.accountId(), projectId, service),
+        kinds);
+  }
+}

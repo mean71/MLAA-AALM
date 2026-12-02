@@ -1,0 +1,43 @@
+// 자동 생성 — design/front.json · 현재 API 계약 → scripts/gen-front.mjs. 손으로 고치지 않음.
+import { type RouteConfig, index, layout, route } from '@react-router/dev/routes';
+export default [
+  layout('app/layouts/public-layout.tsx', [
+    route('terms', 'pages/foundation/public/pg-pub-02.route.tsx', { id: 'PG-PUB-02' }),
+    route('privacy', 'pages/foundation/public/pg-pub-03.route.tsx', { id: 'PG-PUB-03' }),
+    route('about', 'pages/foundation/public/pg-pub-05.route.tsx', { id: 'PG-PUB-05' }),
+    route('about/tour', 'pages/foundation/public/pg-pub-06.route.tsx', { id: 'PG-PUB-06' }),
+  ]),
+  layout('app/layouts/auth-layout.tsx', [
+    route('login', 'pages/foundation/auth/pg-auth-01.route.tsx', { id: 'PG-AUTH-01' }),
+    route('signup', 'pages/foundation/auth/pg-auth-02.route.tsx', { id: 'PG-AUTH-02' }),
+    route('activate', 'pages/foundation/auth/pg-auth-03.route.tsx', { id: 'PG-AUTH-03' }),
+  ]),
+  layout('app/layouts/app-shell.tsx', [
+    route('ops', 'pages/foundation/admin/pg-adm-00.route.tsx', { id: 'PG-ADM-00' }),
+    route('ops/invitations', 'pages/foundation/admin/pg-adm-01.route.tsx', { id: 'PG-ADM-01' }),
+    route('org/users', 'pages/foundation/org/pg-org-01.route.tsx', { id: 'PG-ORG-01' }),
+    route('org/users/:accountId', 'pages/foundation/org/pg-org-02.route.tsx', { id: 'PG-ORG-02' }),
+    route('org/audit', 'pages/foundation/org/pg-org-07.route.tsx', { id: 'PG-ORG-07' }),
+    index('pages/overview/pg-home-01.route.tsx', { id: 'PG-HOME-01' }),
+  ]),
+  layout('app/layouts/project-shell.tsx', [
+    route('projects/:projectId', 'app/layouts/project-scope.tsx', { id: 'PG-COM-10--scope' }, [
+      route('changes', 'pages/change/pg-chg-01.route.tsx', { id: 'PG-CHG-01' }),
+      route('changes/:changeRequestId', 'pages/change/pg-chg-02.route.tsx', { id: 'PG-CHG-02' }),
+      route('rechecks', 'pages/change/pg-chg-04.route.tsx', { id: 'PG-CHG-04' }),
+      route('documents/requirements', 'pages/documents/pg-req-12.route.tsx', { id: 'PG-REQ-12' }),
+      route('history', 'pages/history/pg-prj-02.route.tsx', { id: 'PG-PRJ-02' }),
+      index('pages/overview/pg-prj-01.route.tsx', { id: 'PG-PRJ-01' }),
+      route('requirements', 'pages/requirements/pg-req-01.route.tsx', { id: 'PG-REQ-01' }),
+      route('requirements/:requirementId', 'pages/requirements/pg-req-03.route.tsx', {
+        id: 'PG-REQ-03',
+      }),
+    ]),
+  ]),
+  layout('app/layouts/lost-layout.tsx', [
+    route('*', 'pages/shared/pg-com-20.route.tsx', { id: 'PG-COM-20' }),
+  ]),
+  ...(process.env.MLAA_DEV_TOOLS === '1'
+    ? [route('dev/mail', 'app/dev-tools/sent-mail.route.tsx', { id: 'DEV-MAIL' })]
+    : []),
+] satisfies RouteConfig;

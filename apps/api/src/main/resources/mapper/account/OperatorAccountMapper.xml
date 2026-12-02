@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.account.mapper.OperatorAccountMapper">
+
+  <insert id="insertServiceAdminAccount">
+    insert into mlaa.account (id, org_id, kind, ver) values (#{id}, #{organizationId}, '서비스 관리자', 1)
+  </insert>
+
+  <select id="serviceRole" resultType="dev.mlaa.foundation.account.domain.BaseRole">
+    select id, cur_ver as version from mlaa.access_role
+    where org_id is null and class = '서비스' and archived_at is null
+    order by id limit 1
+  </select>
+
+  <insert id="insertInstallGrant">
+    insert into mlaa.role_grant
+      (id, subject_id, role_id, role_ver, scope_kind, org_id, basis_kind, at, same_person, role_class, subject_kind)
+    values
+      (#{id}, #{accountId}, #{roleId}, #{roleVersion}, #{scopeKind}, #{organizationId}, '설치', clock_timestamp(), false,
+       #{roleClass}, #{subjectKind})
+  </insert>
+
+  <resultMap id="firstAdmin" type="dev.mlaa.foundation.account.domain.FirstAdminRow">
+    <constructor>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="link_id" javaType="java.util.UUID"/>
+      <arg column="mem_id" javaType="java.util.UUID"/>
+      <arg column="email" javaType="string"/>
+      <arg column="code_expire" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 조직 맥락(운영 조직)에서만 보인다. 서비스 관리자 계정은 하나 · 지금 연결은 하나 -->
+  <select id="firstAdmin" resultMap="firstAdmin">
+    select a.id as acc_id, l.id as link_id, m.id as mem_id, m.email,
+           (select max(c.expire) from mlaa.activation_code c
+             where c.link_id = l.id and c.used_at is null and c.revoked_at is null) as code_expire
+    from mlaa.account a
+    join mlaa.account_link l on l.org_id = a.org_id and l.acc_id = a.id and l.unlinked_at is null
+    join mlaa.member m on m.org_id = l.org_id and m.id = l.mem_id
+    where a.kind = '서비스 관리자' and a.retired_at is null
+    order by a.id limit 1
+  </select>
+
+</mapper>

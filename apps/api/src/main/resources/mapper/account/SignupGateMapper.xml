@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.account.mapper.SignupGateMapper">
+
+  <select id="currentValue" resultType="string">
+    select ctrl_value from mlaa.service_control_current where ctrl = #{control}
+  </select>
+
+  <select id="outsideEventCount" resultType="long">
+    select mlaa.outside_event_count(#{kind}, #{since})
+  </select>
+
+  <select id="windowHits" resultType="long">
+    select coalesce(
+      (select hits from mlaa.rate_counter
+       where bucket = #{bucket} and key_hash = #{keyHash} and window_start = #{windowStart}), 0)
+  </select>
+
+  <resultMap id="accountName" type="dev.mlaa.foundation.account.domain.AccountName">
+    <constructor>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="name" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 조직 맥락 안에서만 줄이 보인다(행 단위 격리) — 지금 이어진 연결의 구성원 -->
+  <select id="accountNames" resultMap="accountName">
+    select l.acc_id, m.name
+    from mlaa.account_link l
+    join mlaa.member m on m.id = l.mem_id
+    where l.unlinked_at is null
+      and l.acc_id in
+      <foreach collection="accountIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+
+</mapper>

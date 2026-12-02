@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.account.mapper.SignupEmailCodeMapper">
+
+  <resultMap id="emailCode" type="dev.mlaa.foundation.account.domain.EmailCode">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="org_id" javaType="java.util.UUID"/>
+      <arg column="mem_id" javaType="java.util.UUID"/>
+      <arg column="addr_hash" javaType="string"/>
+      <arg column="code_hash" javaType="string"/>
+      <arg column="expire" javaType="java.time.OffsetDateTime"/>
+      <arg column="tries" javaType="_int"/>
+      <arg column="used_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="purpose" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="insert">
+    insert into mlaa.email_code
+      (id, org_id, mem_id, addr_hash, code_hash, expire, tries, sent_at, mail_state, intent, purpose, flow_hash)
+    values
+      (#{id}, null, null, #{addressHash}, #{codeHash}, #{expiresAt}, 0, #{sentAt}, '보냄', #{intent}, '가입', #{flowHash})
+  </insert>
+
+  <insert id="insertForMember">
+    insert into mlaa.email_code
+      (id, org_id, mem_id, addr_hash, code_hash, expire, tries, sent_at, mail_state, intent, purpose, flow_hash)
+    values
+      (#{id}, #{organizationId}, #{memberId}, #{addressHash}, #{codeHash}, #{expiresAt}, 0, #{sentAt}, '보냄',
+       #{intent}, '활성화', #{flowHash})
+  </insert>
+
+  <select id="peek" resultMap="emailCode">
+    select id, org_id, mem_id, encode(addr_hash, 'hex') as addr_hash, encode(code_hash, 'hex') as code_hash, expire, tries, used_at, purpose
+    from mlaa.email_code where flow_hash = #{flowHash} order by sent_at desc limit 1
+  </select>
+
+  <select id="byIdForUpdate" resultMap="emailCode">
+    select id, org_id, mem_id, encode(addr_hash, 'hex') as addr_hash, encode(code_hash, 'hex') as code_hash, expire, tries, used_at, purpose
+    from mlaa.email_code where id = #{id} for update
+  </select>
+
+  <select id="activationTarget" resultType="dev.mlaa.foundation.account.domain.ActivationTarget">
+    select org_id as organizationId, mem_id as memberId,
+           (expire &gt; #{now} and used_at is null and revoked_at is null and origin = '연결 발급') as usable
+    from mlaa.activation_code where hash = #{hash}
+  </select>
+
+  <select id="memberEmail" resultType="string">
+    select email from mlaa.member where id = #{memberId} and left_at is null
+  </select>
+
+  <update id="markEmailVerified">
+    update mlaa.member set email_verified_at = #{at}, email_verified_hash = #{addressHash}, ver = ver + 1
+    where id = #{memberId}
+  </update>
+
+  <select id="latestForUpdate" resultMap="emailCode">
+    select id, org_id, mem_id, encode(addr_hash, 'hex') as addr_hash, encode(code_hash, 'hex') as code_hash, expire, tries, used_at, purpose
+    from mlaa.email_code
+    where flow_hash = #{flowHash} and org_id is null
+    order by sent_at desc
+    limit 1
+    for update
+  </select>
+
+  <update id="addTry">
+    update mlaa.email_code set tries = tries + 1 where id = #{id}
+  </update>
+
+  <update id="markUsed">
+    update mlaa.email_code set used_at = #{usedAt} where id = #{id}
+  </update>
+
+  <select id="invitationUsable" resultType="boolean">
+    select exists (
+      select 1 from mlaa.signup_invitation
+      where code = #{codeHash} and expire &gt; #{now} and revoked_at is null and used_at is null)
+  </select>
+
+  <select id="hit" resultType="int">
+    insert into mlaa.rate_counter (bucket, key_hash, window_start, hits)
+    values (#{bucket}, #{keyHash}, #{windowStart}, 1)
+    on conflict (bucket, key_hash, window_start) do update set hits = mlaa.rate_counter.hits + 1
+    returning hits
+  </select>
+
+</mapper>

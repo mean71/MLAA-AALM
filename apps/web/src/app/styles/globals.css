@@ -1,0 +1,217 @@
+@import 'tailwindcss';
+@import '../../shared/styles/generated/tokens.css';
+
+/* 어두운 모양은 문서 뿌리의 클래스로 건다 — 값은 토큰이 가진다. 이 파일에는 값을 적지 않는다 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  body {
+    margin: 0;
+    background: var(--mlaa-color-frame-bg);
+    color: var(--mlaa-color-text-default);
+    font-family: var(--mlaa-font-family-sans);
+    font-size: var(--mlaa-font-size-lg);
+    line-height: var(--mlaa-font-line-body);
+  }
+
+  :focus-visible {
+    outline: var(--mlaa-size-focus-width) solid var(--mlaa-color-focus-ring);
+    outline-offset: var(--mlaa-size-focus-offset);
+  }
+}
+
+@layer components {
+  /* 뼈대 — 불러오는 동안 자리를 지킨다 */
+  .skeleton {
+    background: var(--mlaa-color-surface-divider);
+    animation: skeleton-pulse var(--mlaa-motion-duration-skeleton)
+      var(--mlaa-motion-easing-standard) infinite;
+  }
+
+  /* 서랍 · 대화 상자 뒤의 가림막 */
+  .scrim,
+  .dialog::backdrop {
+    background: color-mix(in srgb, var(--mlaa-color-surface-overlay) 55%, transparent);
+  }
+
+  /* 입력 칸 — 좁은 화면에서 눌렀을 때 확대되지 않는 글자 크기 */
+  .input {
+    font-size: var(--mlaa-size-text-input-min);
+  }
+
+  .checkbox {
+    accent-color: var(--mlaa-color-brand-primary);
+  }
+
+  .dialog {
+    width: min(var(--mlaa-size-dialog-max), calc(100vw - var(--mlaa-space-6)));
+  }
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* 앱 바깥은 창 높이, 메뉴·본문·보조 패널은 각자의 스크롤을 가진다. */
+html:has(.app-shell),
+body:has(.app-shell) {
+  height: 100%;
+  overflow: hidden;
+}
+.app-host:has(.app-shell) {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.app-shell {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: var(--mlaa-size-topbar-height) minmax(0, 1fr);
+}
+.shell-topbar {
+  height: var(--mlaa-size-topbar-height);
+  min-width: 0;
+}
+.shell-row {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--shell-menu) minmax(0, 1fr) var(--shell-side) var(--shell-agent);
+}
+.shell-menu {
+  grid-column: 1;
+  width: var(--mlaa-size-sidebar-width);
+  min-height: 0;
+  min-width: 0;
+}
+.shell-menu-rail {
+  width: var(--mlaa-size-sidebar-width-icon);
+}
+.shell-menu-in-drawer {
+  width: 100%;
+  height: 100%;
+}
+.shell-menu-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(100%, var(--mlaa-size-sidebar-width-mobile));
+  max-width: 100%;
+}
+.shell-menu-drawer::backdrop,
+.shell-panel-sheet::backdrop {
+  background: color-mix(in srgb, var(--mlaa-color-surface-overlay) 55%, transparent);
+}
+.shell-main {
+  grid-column: 2;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  container: shell-body / inline-size;
+  scroll-padding: var(--mlaa-space-4);
+}
+.shell-content {
+  min-width: 0;
+  max-width: var(--mlaa-size-content-max);
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.body-split {
+  container: body-split / inline-size;
+  width: 100%;
+  min-width: 0;
+}
+.split-pair {
+  display: grid;
+  align-items: start;
+  gap: var(--mlaa-space-4);
+  min-width: 0;
+}
+.split-pair > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.split-pair > :only-child {
+  grid-column: 1 / -1;
+}
+.shell-panel {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--mlaa-color-surface-border);
+  background: var(--mlaa-color-surface-raised);
+  color: var(--mlaa-color-text-default);
+  max-width: 100%;
+  max-height: none;
+  min-height: 0;
+  overflow: visible;
+}
+.shell-panel[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.shell-panel[hidden] {
+  display: none;
+}
+.shell-panel-docked {
+  position: relative;
+  inset: auto;
+  height: 100%;
+}
+.shell-panel-overlay {
+  position: absolute;
+  inset: 0 0 0 auto;
+  height: 100%;
+  z-index: var(--mlaa-z-side-panel);
+  box-shadow: var(--mlaa-shadow-panel);
+}
+.shell-panel-sheet {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  z-index: var(--mlaa-z-drawer);
+}
+.shell-panel-content {
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.shell-agent-rail {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  width: var(--mlaa-size-panel-agent-rail);
+  border-left: 1px solid var(--mlaa-color-surface-border);
+}
+.shell-agent-rail button {
+  white-space: normal;
+}
+.shell-agent-resize {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--mlaa-space-2);
+  cursor: col-resize;
+  touch-action: none;
+}
+.shell-panel-switch {
+  position: absolute;
+  right: var(--mlaa-space-4);
+  bottom: var(--mlaa-space-4);
+  z-index: var(--mlaa-z-side-panel);
+  padding: var(--mlaa-space-2);
+  background: var(--mlaa-color-surface-raised);
+  border: 1px solid var(--mlaa-color-surface-border);
+}

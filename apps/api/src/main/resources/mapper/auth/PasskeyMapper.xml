@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.auth.mapper.PasskeyMapper">
+
+  <resultMap id="activation" type="dev.mlaa.foundation.auth.domain.ActivationCode">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="org_id" javaType="java.util.UUID"/>
+      <arg column="link_id" javaType="java.util.UUID"/>
+      <arg column="expire" javaType="java.time.OffsetDateTime"/>
+      <arg column="used_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="revoked_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="origin" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="linked" type="dev.mlaa.foundation.auth.domain.LinkedAccount">
+    <constructor>
+      <arg column="link_id" javaType="java.util.UUID"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="mem_id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="user_handle" javaType="string"/>
+      <arg column="name" javaType="string"/>
+      <arg column="email" javaType="string"/>
+      <arg column="email_verified_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="unlinked_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="retired_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="held_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="session_seconds" javaType="_long"/>
+      <arg column="idle_seconds" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="credential" type="dev.mlaa.foundation.auth.domain.StoredCredential">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="org_id" javaType="java.util.UUID"/>
+      <arg column="link_id" javaType="java.util.UUID"/>
+      <arg column="cred_id" javaType="string"/>
+      <arg column="pubkey" javaType="string"/>
+      <arg column="sign_count" javaType="_long"/>
+      <arg column="attestation_object" javaType="string"/>
+      <arg column="client_data_json" javaType="string"/>
+      <arg column="transports" javaType="string"/>
+      <arg column="uv_initialized" javaType="_boolean"/>
+      <arg column="backup_eligible" javaType="_boolean"/>
+      <arg column="backup_state" javaType="_boolean"/>
+      <arg column="label" javaType="string"/>
+      <arg column="added_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="last_used" javaType="java.time.OffsetDateTime"/>
+      <arg column="user_handle" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="activationByHash" resultMap="activation">
+    select id, org_id, link_id, expire, used_at, revoked_at, origin
+    from mlaa.activation_code where hash = #{hash}
+  </select>
+
+  <select id="activationForUpdate" resultMap="activation">
+    select id, org_id, link_id, expire, used_at, revoked_at, origin
+    from mlaa.activation_code where id = #{id} for update
+  </select>
+
+  <select id="linkedAccount" resultMap="linked">
+    select l.id as link_id, l.acc_id, l.mem_id, a.kind, encode(a.user_handle, 'hex') as user_handle,
+           m.name, m.email, m.email_verified_at, l.unlinked_at, a.retired_at, m.held_at,
+           extract(epoch from p.session_ttl)::bigint as session_seconds,
+           extract(epoch from p.idle_ttl)::bigint as idle_seconds
+    from mlaa.account_link l
+    join mlaa.account a on a.org_id = l.org_id and a.id = l.acc_id
+    join mlaa.member m on m.org_id = l.org_id and m.id = l.mem_id
+    join lateral (
+      select session_ttl, idle_ttl from mlaa.org_policy_version v
+      where v.org_id = l.org_id order by v.ver desc limit 1) p on true
+    where l.id = #{linkId}
+  </select>
+
+  <select id="linkedAccountByHandle" resultMap="linked">
+    select l.id as link_id, l.acc_id, l.mem_id, a.kind, encode(a.user_handle, 'hex') as user_handle,
+           m.name, m.email, m.email_verified_at, l.unlinked_at, a.retired_at, m.held_at,
+           extract(epoch from p.session_ttl)::bigint as session_seconds,
+           extract(epoch from p.idle_ttl)::bigint as idle_seconds
+    from mlaa.account_link l
+    join mlaa.account a on a.org_id = l.org_id and a.id = l.acc_id
+    join mlaa.member m on m.org_id = l.org_id and m.id = l.mem_id
+    join lateral (
+      select session_ttl, idle_ttl from mlaa.org_policy_version v
+      where v.org_id = l.org_id order by v.ver desc limit 1) p on true
+    where a.user_handle = #{userHandle} and l.unlinked_at is null
+  </select>
+
+  <select id="activeCredentials" resultType="int">
+    select count(*) from mlaa.authenticator where link_id = #{linkId} and removed_at is null
+  </select>
+
+  <select id="credentialById" resultMap="credential">
+    select c.id, c.org_id, c.link_id, encode(c.cred_id, 'hex') as cred_id, encode(c.pubkey, 'hex') as pubkey,
+           c.sign_count, encode(c.attestation_object, 'hex') as attestation_object,
+           encode(c.client_data_json, 'hex') as client_data_json, array_to_string(c.transports, ',') as transports,
+           c.uv_initialized, c.backup_eligible, c.backup_state, c.label, c.added_at, c.last_used,
+           (select encode(a.user_handle, 'hex') from mlaa.account_link l
+              join mlaa.account a on a.org_id = l.org_id and a.id = l.acc_id
+             where l.org_id = c.org_id and l.id = c.link_id) as user_handle
+    from mlaa.authenticator c
+    where c.cred_id = #{credentialId} and c.removed_at is null
+  </select>
+
+  <select id="credentialsByHandle" resultMap="credential">
+    select c.id, c.org_id, c.link_id, encode(c.cred_id, 'hex') as cred_id, encode(c.pubkey, 'hex') as pubkey,
+           c.sign_count, encode(c.attestation_object, 'hex') as attestation_object,
+           encode(c.client_data_json, 'hex') as client_data_json, array_to_string(c.transports, ',') as transports,
+           c.uv_initialized, c.backup_eligible, c.backup_state, c.label, c.added_at, c.last_used,
+           (select encode(a.user_handle, 'hex') from mlaa.account_link l
+              join mlaa.account a on a.org_id = l.org_id and a.id = l.acc_id
+             where l.org_id = c.org_id and l.id = c.link_id) as user_handle
+    from mlaa.authenticator c
+    join mlaa.account_link l2 on l2.org_id = c.org_id and l2.id = c.link_id
+    join mlaa.account a2 on a2.org_id = l2.org_id and a2.id = l2.acc_id
+    where a2.user_handle = #{userHandle} and c.removed_at is null
+  </select>
+
+  <insert id="insertCredential">
+    insert into mlaa.authenticator
+      (id, org_id, link_id, kind, pubkey, added_at, cred_id, sign_count, attestation_object, client_data_json,
+       transports, uv_initialized, backup_eligible, backup_state, label)
+    values
+      (#{id}, #{organizationId}, #{linkId}, '패스키', #{publicKey}, clock_timestamp(), #{credentialId}, #{signCount},
+       #{attestationObject}, #{clientData,jdbcType=BINARY},
+       coalesce(string_to_array(nullif(#{transports}, ''), ','), '{}'::text[]),
+       #{uvInitialized}, #{backupEligible}, #{backupState}, #{label,jdbcType=VARCHAR})
+  </insert>
+
+  <update id="updateCredentialUse">
+    update mlaa.authenticator
+    set sign_count = #{signCount}, last_used = clock_timestamp(),
+        uv_initialized = uv_initialized or #{uvInitialized}, backup_state = #{backupState}
+    where id = #{id}
+  </update>
+
+  <update id="markActivationUsed">
+    update mlaa.activation_code set used_at = #{usedAt}, used_am_id = #{authenticatorId} where id = #{id}
+  </update>
+
+  <update id="markSignupDone">
+    update mlaa.organization set signup_done_at = #{at} where id = #{organizationId} and signup_done_at is null
+  </update>
+
+</mapper>

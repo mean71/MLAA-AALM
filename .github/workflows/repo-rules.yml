@@ -27,6 +27,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: repo-rules-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   rules:
     # 브랜치를 지운 push는 볼 커밋이 없다
@@ -114,6 +118,9 @@ jobs:
           rules="$RUNNER_TEMP/rules"
           rm -rf "$rules"; mkdir -p "$rules"
           git archive "$src" tools/commit_rules.py | tar -x -C "$rules"
+          if git cat-file -e "$src:tools/check_repo_text.py" 2>/dev/null; then
+            git archive "$src" tools/check_repo_text.py | tar -x -C "$rules"
+          fi
           tests_dir=""
           if git cat-file -e "$src:tools/tests" 2>/dev/null; then git archive "$src" tools/tests | tar -x -C "$rules"; tests_dir="$rules/tools/tests"
           elif git cat-file -e "$src:tests" 2>/dev/null; then git archive "$src" tests | tar -x -C "$rules"; tests_dir="$rules/tests"; fi
@@ -165,7 +172,7 @@ jobs:
         if: ${{ !cancelled() && env.RULES_DIR != '' }}
         run: |
           set -euo pipefail
-          paths="tools/commit_rules.py tools/tests tests/test_commit_rules.py .github/workflows .githooks CONTRIBUTING.md"
+          paths="tools/commit_rules.py tools/check_repo_text.py tools/tests tests/test_commit_rules.py .github/workflows .githooks CONTRIBUTING.md"
           # 커밋마다 바뀐 규칙 경로의 합집합 — PR이면 PR 전체, 작업 브랜치 push면 통합 기준에서 갈라진 뒤 전체.
           # 바꿨다가 되돌린 것과 앞 push에서 바꾼 것도 남는다
           # shellcheck disable=SC2086
@@ -203,3 +210,13 @@ jobs:
           else
             echo "쓴 규칙 판에 시험이 없음"
           fi
+
+      - name: 공유 기록 금지 표기 검사
+        run: |
+          set -euo pipefail
+          if ! git cat-file -e "$RULES_SRC:tools/check_repo_text.py" 2>/dev/null; then
+            echo "::error::승인된 기준에 금지 표기 검사기가 없음 — 병합 승인 때 새 검사기를 직접 확인하세요"
+            exit 1
+          fi
+          git archive "$RULES_SRC" tools/check_repo_text.py | tar -x -C "$RULES_DIR"
+          python3 -I "$RULES_DIR/tools/check_repo_text.py" --base "$CHANGE_FROM" --head "$HEAD_N"

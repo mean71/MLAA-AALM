@@ -1,0 +1,172 @@
+/*
+ * 메인 페이지(로그인 전 첫 주소) 전용 모양 — 값은 디자인 시스템 토큰을 쓴다.
+ * 토큰에 없는 둘은 화면 전용 변수로 둔다(디자인 시스템에 더할 후보):
+ *   --lp-display  표시용 큰 글자(font.size.display 후보)
+ *   --lp-term-bg / --lp-term-fg  두 모드 모두 어두운 모형 배경(color.surface.terminal 후보)
+ * 움직임은 「움직임 줄이기」를 켜면 모두 멈춘다.
+ */
+.lp-root {
+  --lp-display: clamp(2.125rem, 1.3rem + 3.6vw, 4rem);
+  --lp-term-bg: #0b1222;
+  --lp-term-fg: #d7e1f5;
+  --lp-term-dim: #7f8ba6;
+  overflow-x: clip;
+}
+
+/* 첫 화면 — 빛 둘 + 격자, 아래로 바탕에 녹아든다 */
+.lp-hero {
+  position: relative;
+  isolation: isolate;
+  background: var(--mlaa-color-frame-bg);
+}
+.lp-hero::before {
+  content: '';
+  position: absolute;
+  inset: -20% -10% 20%;
+  z-index: -2;
+  background:
+    radial-gradient(42% 46% at 22% 20%, var(--mlaa-color-frame-glow-1), transparent 70%),
+    radial-gradient(40% 44% at 80% 14%, var(--mlaa-color-frame-glow-2), transparent 70%);
+  filter: blur(24px);
+}
+.lp-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(var(--mlaa-color-frame-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--mlaa-color-frame-grid) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(70% 60% at 50% 20%, #000 40%, transparent 100%);
+}
+.lp-display {
+  font-size: var(--lp-display);
+  line-height: 1.14;
+  letter-spacing: -0.04em;
+}
+.lp-accent {
+  background: linear-gradient(
+    100deg,
+    var(--mlaa-color-brand-primary),
+    var(--mlaa-color-brand-signal-2)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.lp-window {
+  box-shadow:
+    0 -1px 0 color-mix(in srgb, var(--mlaa-color-brand-primary) 35%, transparent),
+    var(--mlaa-shadow-panel);
+}
+.lp-window-fade {
+  mask-image: linear-gradient(180deg, #000 72%, transparent);
+}
+
+/* 띠 — 구간 배경이 번갈아 바뀐다 */
+.lp-band-glow {
+  background:
+    radial-gradient(60% 80% at 15% 0%, var(--mlaa-color-frame-glow-2), transparent 70%),
+    var(--mlaa-color-frame-bg);
+}
+
+/* 어두운 모형(연결 한 줄) */
+.lp-term {
+  background: var(--lp-term-bg);
+  color: var(--lp-term-fg);
+}
+.lp-term-dim {
+  color: var(--lp-term-dim);
+}
+
+/* 마지막 권유 — 그라데이션 테두리 */
+.lp-end {
+  background: linear-gradient(
+    120deg,
+    var(--mlaa-color-surface-border),
+    var(--mlaa-color-brand-primary),
+    var(--mlaa-color-brand-signal-2),
+    var(--mlaa-color-surface-border)
+  );
+}
+
+/* 양식 띠 — 흐르는 칩. 움직임 줄이기면 멈춘 채 감긴다 */
+.lp-marquee {
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.lp-marquee-track {
+  display: flex;
+  width: max-content;
+  gap: var(--mlaa-space-2);
+}
+
+/* 블록 흐름 격자 */
+.lp-flow {
+  display: grid;
+  grid-template-columns: repeat(17, minmax(0, 1fr));
+  gap: 4px 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lp-hero::before {
+    animation: lp-drift 40s ease-in-out infinite alternate;
+  }
+  .lp-marquee-track {
+    animation: lp-marquee 50s linear infinite;
+  }
+  .lp-marquee:hover .lp-marquee-track,
+  .lp-marquee:focus-within .lp-marquee-track {
+    animation-play-state: paused;
+  }
+  /* 구간이 화면에 들어올 때 한 번 떠오름 */
+  .lp-reveal {
+    opacity: 0;
+    transform: translateY(16px);
+    transition:
+      opacity var(--mlaa-motion-duration-slow) var(--mlaa-motion-easing-standard),
+      transform var(--mlaa-motion-duration-slow) var(--mlaa-motion-easing-standard);
+  }
+  .lp-reveal.lp-in {
+    opacity: 1;
+    transform: none;
+  }
+  /* 고르면 바뀌는 한 장 */
+  .lp-swap {
+    animation: lp-swap var(--mlaa-motion-duration-base) var(--mlaa-motion-easing-standard);
+  }
+  .lp-press:active {
+    transform: translateY(1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-marquee {
+    mask-image: none;
+  }
+  .lp-marquee-track,
+  .lp-marquee-list {
+    flex-wrap: wrap;
+    width: auto;
+  }
+  .lp-marquee-dup {
+    display: none;
+  }
+}
+
+@keyframes lp-drift {
+  to {
+    transform: translate3d(3%, 2%, 0) scale(1.06);
+  }
+}
+@keyframes lp-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes lp-swap {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

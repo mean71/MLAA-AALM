@@ -1,0 +1,58 @@
+# test — 비운영 계정의 시연·시험 환경. 합성 데이터만. 값의 뜻·출처는 설정 값 목록의 test 칸.
+# 호스트 이름은 가정이다(시연 호스트는 위임으로 정함).
+spring:
+  flyway:
+    # 배포 스크립트가 따로 적용한다 — 앱은 변경 권한이 없다 (설정 값 목록 S-14 ✱)
+    enabled: false
+  datasource:
+    hikari:
+      maximum-pool-size: 10 # [가설 — 측정 뒤 다시 정함]
+
+server:
+  forward-headers-strategy: framework
+
+logging:
+  level:
+    root: INFO
+    dev.mlaa: INFO
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+mlaa:
+  env:
+    account-id: ${MLAA_AWS_ACCOUNT_ID}
+  http:
+    public-base-url: ${MLAA_PUBLIC_BASE_URL:https://test.kr.mlaa.dev}
+    allowed-hosts: ${MLAA_HTTP_ALLOWED_HOSTS:test.kr.mlaa.dev}
+  session:
+    cookie-name: __Host-mlaa_sid
+    cookie-secure: true
+  auth:
+    rp-id: test.kr.mlaa.dev
+    rp-name: MLAA (test)
+    allowed-origins: ${mlaa.http.public-base-url}
+    # 인증번호 · 복구 코드를 해시할 때 섞는 서버 비밀 — 없으면 시동 실패 (설정 값 목록 S-09a ✱)
+    code-hash-key: ${MLAA_AUTH_CODE_HASH_KEY:}
+  aws:
+    # endpoint-override는 두지 않는다 — 실제 AWS (설정 값 목록 S-21 ✱: 값이 있으면 시동 실패)
+    credentials-mode: default-chain
+  storage:
+    # 파일 기능을 켜는 날 true로 바꾸고 버킷 이름이 있어야 한다(없으면 시동 실패) (설정 값 목록 S-31)
+    bucket: ${MLAA_STORAGE_BUCKET:}
+    path-style: false
+  mail:
+    mode: ses
+    from-address: no-reply@test.kr.mlaa.dev # 제안 — 메일 설정 때 확정
+    # 메일 발송 제한 해제 전에만 받을 수 있는 주소 — 개인정보라 저장소에 두지 않고 SSM에서 받음. 비면 제한 없음 (설정 값 목록 S-42)
+    recipient-allowlist: ${MLAA_MAIL_ALLOWLIST:}
+    # 반송 · 불만 사건을 받는 설정 세트 이름 — 비면 붙이지 않음 (설정 값 목록 S-43)
+    configuration-set: ${MLAA_MAIL_CONFIGURATION_SET:}
+  seed:
+    enabled: true
+    dataset: demo-org-1
+  payment:
+    mode: demo

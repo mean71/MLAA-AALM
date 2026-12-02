@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.approval.mapper.RecordApprovalRequestMapper">
+
+  <resultMap id="row" type="dev.mlaa.foundation.approval.domain.ApprovalRequestRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="project_id" javaType="java.util.UUID"/>
+      <arg column="target_id" javaType="java.util.UUID"/>
+      <arg column="target_kind" javaType="string"/>
+      <arg column="target_no" javaType="string"/>
+      <arg column="target_title" javaType="string"/>
+      <arg column="target_ver" javaType="_int"/>
+      <arg column="requester_id" javaType="java.util.UUID"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="closed" javaType="_boolean"/>
+      <arg column="direct_approval_id" javaType="java.util.UUID"/>
+      <arg column="latest_ver" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="insert">
+    insert into mlaa.record_approval_request (id, org_id, project_id, target_id, target_ver, requester_id, at)
+    values (#{id}, #{organizationId}, #{projectId}, #{targetId}, #{targetVersion}, #{requesterId}, clock_timestamp())
+  </insert>
+
+  <!-- 닫힘 = 그 버전이 승인됨(승인 대상 판정과 같은 식), 낡음 = 닫힘 아님 그리고 대상이 새 버전이 됨 -->
+  <sql id="rows">
+    select q.id, q.project_id, q.target_id, r.kind as target_kind, r.no as target_no, v.title as target_title,
+           q.target_ver, q.requester_id, q.at,
+           <include refid="dev.mlaa.foundation.approval.mapper.ApprovalMapper.versionApproved"/> as closed,
+           v.approval_id as direct_approval_id,
+           (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id) as latest_ver
+      from mlaa.record_approval_request q
+      join mlaa.record r on r.id = q.target_id
+      join mlaa.record_version v on v.rec_id = q.target_id and v.ver = q.target_ver
+  </sql>
+
+  <select id="find" resultMap="row">
+    <include refid="rows"/>
+     where q.id = #{id}
+  </select>
+
+  <sql id="openWhere">
+     where q.project_id = #{projectId}
+       <include refid="openCondition"/>
+  </sql>
+
+  <sql id="openCondition">
+       and r.trashed_at is null and r.purged_at is null
+       and not (select p.archived from mlaa.project p where p.id = q.project_id)
+       and coalesce((select k.approvable from mlaa.record_kind_rule k
+                      where k.project_id = r.project_id and k.kind = r.kind), false)
+       and not <include refid="dev.mlaa.foundation.approval.mapper.ApprovalMapper.versionApproved"/>
+       and q.target_ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+  </sql>
+
+  <select id="openOnRecord" resultMap="row">
+    <include refid="rows"/>
+     where q.target_id = #{targetId}
+       <include refid="openCondition"/>
+     order by q.at, q.id
+  </select>
+
+  <select id="open" resultMap="row">
+    <include refid="rows"/>
+    <include refid="openWhere"/>
+     order by q.at desc, q.id desc
+     limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countOpen" resultType="int">
+    select count(*)::int
+      from mlaa.record_approval_request q
+      join mlaa.record r on r.id = q.target_id
+      join mlaa.record_version v on v.rec_id = q.target_id and v.ver = q.target_ver
+    <include refid="openWhere"/>
+  </select>
+
+  <select id="requestedBy" resultType="boolean">
+    select exists (select 1 from mlaa.record_approval_request
+                    where target_id = #{targetId} and target_ver = #{targetVersion} and requester_id = #{requesterId})
+  </select>
+
+  <select id="projectExists" resultType="boolean">
+    select exists (select 1 from mlaa.project where id = #{projectId})
+  </select>
+
+  <select id="projectArchived" resultType="boolean">
+    select coalesce((select archived from mlaa.project where id = #{projectId}), false)
+  </select>
+</mapper>

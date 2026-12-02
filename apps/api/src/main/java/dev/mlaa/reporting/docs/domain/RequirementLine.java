@@ -1,0 +1,39 @@
+package dev.mlaa.reporting.docs.domain;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * 요구사항 정의서의 한 줄 — 요구 하나의 지금 버전과 그 요구에 딸린 셈.
+ *
+ * @param id 요구
+ * @param no 요구 번호
+ * @param version 지금 버전
+ * @param approved 그 버전이 승인본인가
+ * @param title 제목
+ * @param requirementClass 분류
+ * @param status 요구 상태
+ * @param areaId 기능 영역(요구사항 문서)
+ * @param at 마지막 갱신
+ * @param criteria 수용 기준 수
+ * @param moscow 수용 기준 줄들의 MoSCoW(겹치지 않게)
+ * @param release 수용 기준 줄들의 릴리스(겹치지 않게)
+ * @param openChangeRequests 열린 변경 요청 수
+ * @param staleLinks 재확인 대상 수(상대가 그 뒤에 새 버전이 된 연결)
+ */
+public record RequirementLine(
+    UUID id,
+    String no,
+    int version,
+    boolean approved,
+    @Nullable String title,
+    @Nullable String requirementClass,
+    @Nullable String status,
+    @Nullable UUID areaId,
+    OffsetDateTime at,
+    int criteria,
+    @Nullable String moscow,
+    @Nullable String release,
+    int openChangeRequests,
+    int staleLinks) {}

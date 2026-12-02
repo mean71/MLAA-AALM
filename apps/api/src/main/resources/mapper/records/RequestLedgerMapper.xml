@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.records.mapper.RequestLedgerMapper">
+
+  <resultMap id="row" type="dev.mlaa.foundation.records.domain.RequestLogRow">
+    <constructor>
+      <arg column="op" javaType="string"/>
+      <arg column="digest_hex" javaType="string"/>
+      <arg column="status" javaType="_int"/>
+      <arg column="result" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 열쇠는 주체와 요청 ID를 이은 글의 해시 — 트랜잭션이 끝나면 풀린다 -->
+  <select id="tryLock" resultType="boolean">
+    select pg_try_advisory_xact_lock(hashtextextended(#{subject}::text || chr(1) || #{key}, 0))
+  </select>
+
+  <select id="find" resultMap="row">
+    select op, encode(digest, 'hex') as digest_hex, status, result from mlaa.request_log
+    where subject = #{subject} and id = #{key} and state = '끝남'
+  </select>
+
+  <insert id="insert">
+    insert into mlaa.request_log (subject, id, org_id, state, result, op, digest, status, done_at)
+    values (#{subject}, #{key}, #{organizationId}, '끝남', #{result}, #{operationId}, #{digest},
+            #{status}, clock_timestamp())
+  </insert>
+
+</mapper>

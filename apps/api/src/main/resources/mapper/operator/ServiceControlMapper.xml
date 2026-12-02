@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.admin.operator.mapper.ServiceControlMapper">
+
+  <resultMap id="change" type="dev.mlaa.admin.operator.domain.ServiceControlChange">
+    <constructor>
+      <arg column="o_event_id" javaType="java.util.UUID"/>
+      <arg column="o_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 쓰는 함수 — 같은 세션에서 다시 불러도 결과를 담아 두지 않는다 -->
+  <select id="change" resultMap="change" flushCache="true" useCache="false">
+    select o_event_id, o_at
+    from mlaa.service_control_change(
+      #{operatorId}, #{control}, #{base}, #{value}, #{reason},
+      #{approvalId,jdbcType=OTHER})
+  </select>
+
+  <resultMap id="event" type="dev.mlaa.admin.operator.domain.ServiceControlEvent">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="op_id" javaType="java.util.UUID"/>
+      <arg column="ctrl" javaType="string"/>
+      <arg column="ctrl_prev" javaType="string"/>
+      <arg column="ctrl_value" javaType="string"/>
+      <arg column="reason" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="history" resultMap="event" flushCache="true" useCache="false">
+    select id, kind, at, op_id, ctrl, ctrl_prev, ctrl_value, reason
+    from mlaa.service_control_history(#{operatorId}, #{limit})
+    order by at desc, id desc
+  </select>
+
+</mapper>

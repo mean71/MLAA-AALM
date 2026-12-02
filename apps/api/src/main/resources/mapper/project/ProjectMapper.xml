@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.project.mapper.ProjectMapper">
+
+  <resultMap id="project" type="dev.mlaa.foundation.project.domain.ProjectRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="name" javaType="string"/>
+      <arg column="type" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="common_area_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="member" type="dev.mlaa.foundation.project.domain.ProjectMemberRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="name" javaType="string"/>
+      <arg column="mem_id" javaType="java.util.UUID"/>
+      <arg column="role_id" javaType="java.util.UUID"/>
+      <arg column="scope_prj_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <select id="nameTaken" resultType="boolean">
+    select exists (select 1 from mlaa.project where name = #{name})
+  </select>
+
+  <insert id="insert">
+    insert into mlaa.project (id, org_id, name, creator_id, archived, ver, type)
+    values (#{id}, #{organizationId}, #{name}, #{creatorId}, false, 1, #{type,jdbcType=VARCHAR})
+  </insert>
+
+  <select id="creatorRole" resultType="string">
+    select r.id::text || ':' || r.cur_ver
+    from mlaa.access_role r
+    where r.org_id is null and r.class = '일반' and r.archived_at is null
+      and exists (select 1 from mlaa.role_allowed_action ra
+                   where ra.role_id = r.id and ra.ver = r.cur_ver and ra.scope = '프로젝트' and ra.action_id = 'P-PROJECT')
+    order by r.id limit 1
+  </select>
+
+  <insert id="grantCreator">
+    insert into mlaa.role_grant
+      (id, subject_id, role_id, role_ver, scope_kind, scope_prj_id, org_id, by_id, basis_kind, at, same_person,
+       role_class, subject_kind)
+    values
+      (#{id}, #{accountId}, #{roleId}, #{roleVersion}, '프로젝트', #{projectId}, #{organizationId}, #{accountId},
+       '프로젝트 만든 사람', clock_timestamp(), false, '일반', '작업')
+  </insert>
+
+  <insert id="insertKindRule">
+    insert into mlaa.record_kind_rule (project_id, kind, org_id, prefix, digits, approvable, canon, action)
+    values (#{projectId}, #{kind}, #{organizationId}, #{prefix}, 4, true, '서비스', #{action})
+  </insert>
+
+  <insert id="insertCounter">
+    insert into mlaa.record_number_counter (project_id, kind, org_id, next_no)
+    values (#{projectId}, #{kind}, #{organizationId}, 1)
+  </insert>
+
+  <sql id="visibleWhere">
+    where p.archived = false
+      and exists (
+        select 1 from mlaa.v_effective_grant g
+        join mlaa.access_role cr on cr.id = g.role_id and cr.archived_at is null
+        join mlaa.role_allowed_action ra on ra.role_id = cr.id and ra.ver = cr.cur_ver
+        where g.subject_id = #{accountId} and ra.action_id = 'P-VIEW-CONTENT'
+          and (g.scope_kind = '조직' or (g.scope_kind = '프로젝트' and g.scope_prj_id = p.id)))
+    <if test="conditions.search != null">
+      and position(lower(#{conditions.search}) in lower(concat_ws(' ', p.name, p.type))) > 0
+    </if>
+  </sql>
+
+  <select id="visiblePage" resultMap="project">
+    select p.id, p.name, p.type, p.ver, p.common_area_id
+    from mlaa.project p
+    <include refid="visibleWhere"/>
+    order by
+    <foreach collection="conditions.orders" item="order">
+      <choose>
+        <when test="order.field == 'type'">p.type</when>
+        <otherwise>p.name</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    <if test="conditions.orders.isEmpty()">p.name,</if>
+    p.id
+    limit #{conditions.size} offset #{conditions.offset}
+  </select>
+
+  <select id="countVisible" resultType="int">
+    select count(*)::int from mlaa.project p
+    <include refid="visibleWhere"/>
+  </select>
+
+  <select id="members" resultMap="member">
+    select a.id, a.kind, m.name, m.id as mem_id, g.role_id, g.scope_prj_id
+    from mlaa.v_effective_grant g
+    join mlaa.account a on a.org_id = g.org_id and a.id = g.subject_id
+    left join mlaa.account_link l on l.org_id = a.org_id and l.acc_id = a.id and l.unlinked_at is null
+    left join mlaa.member m on m.org_id = l.org_id and m.id = l.mem_id
+    where (g.scope_kind = '조직' or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId}))
+      and exists (select 1 from mlaa.role_allowed_action ra
+                   join mlaa.access_role cr on cr.id = ra.role_id and cr.cur_ver = ra.ver and cr.archived_at is null
+                   where ra.role_id = g.role_id and ra.action_id = 'P-VIEW-CONTENT')
+    order by a.id, g.at
+  </select>
+
+  <!-- 공통 기능 영역 고정 연결 — 한 번만 적힌다(DB가 같은 프로젝트의 요구사항 문서인지 본다) -->
+  <update id="setCommonArea">
+    update mlaa.project set common_area_id = #{areaId} where id = #{projectId} and common_area_id is null
+  </update>
+
+  <select id="lockForStructure" resultType="int" flushCache="true" useCache="false">
+    select 1 from mlaa.project where id = #{projectId} for no key update
+  </select>
+
+</mapper>

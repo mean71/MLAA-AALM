@@ -173,6 +173,23 @@ describe('서버', () => {
     expect(text).not.toMatch(/\/secret\/\*/);
   });
 
+  test('서버 역할은 첫 서비스 관리자 이름 · 주소 두 이름만 더 읽는다(bootstrap 경로 전체가 아님)', () => {
+    const text = JSON.stringify(build().findResources('AWS::IAM::Policy'));
+    expect(text).toContain('/mlaa/test/bootstrap/name');
+    expect(text).toContain('/mlaa/test/bootstrap/email');
+    expect(text).not.toMatch(/\/bootstrap\/\*/);
+  });
+
+  test('배포 문서의 방식은 배포(기본) · 설치 · 다시 보내기 셋뿐이고 같은 배포 스크립트로 넘긴다', () => {
+    const docs = build().findResources('AWS::SSM::Document');
+    const deploy = Object.values(docs).find((d: any) => d.Properties.Name === 'mk1-test-deploy') as any;
+    const mode = deploy.Properties.Content.parameters.Mode;
+    expect(mode.default).toBe('deploy');
+    expect(mode.allowedValues).toEqual(['deploy', 'bootstrap', 'bootstrap-resend']);
+    expect(JSON.stringify(deploy.Properties.Content.mainSteps)).toContain('{{ Mode }}');
+    expect(deploy.Properties.Content.parameters.ImageDigest.allowedPattern).toBe('^sha256:[a-f0-9]{64}$');
+  });
+
   test('메일 보내기는 이 환경의 발신 주소로만', () => {
     build().hasResourceProperties('AWS::IAM::Policy', {
       PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({

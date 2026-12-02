@@ -78,6 +78,8 @@ describe('좁은 실행 역할', () => {
     expect(text).toContain('alarm-email');
     expect(text).toContain('mail-allowlist');
     expect(text).toContain('config/origin-verify'); // 앞단 확인 헤더 값 — 서버만 읽는다
+    expect(text).toContain('/bootstrap/name'); // 첫 서비스 관리자 이름 · 주소 — 담당이 넣고 서버의 설치 단계만 읽는다
+    expect(text).toContain('/bootstrap/email');
     for (const a of ['organizations:*', 'budgets:*', 'ce:*', 'route53domains:*', 'iam:CreateAccessKey', 'iam:CreateUser', 'secretsmanager:GetSecretValue']) {
       expect(text).toContain(a);
     }

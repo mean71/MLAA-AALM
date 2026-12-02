@@ -364,6 +364,12 @@
                     },
                     {
                       "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/config/origin-verify"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/bootstrap/name"
+                    },
+                    {
+                      "Fn::Sub": "arn:aws:ssm:*:${AWS::AccountId}:parameter${SsmPrefix}/bootstrap/email"
                     }
                   ]
                 },

@@ -360,7 +360,7 @@ export function RequirementsPage({
       ...(areaFilter ? { area_id: areaFilter } : {}),
       include_discarded: includeDiscarded,
       sort,
-      include: 'lines',
+      // 줄(수용 기준 · 업무 규칙)은 싣지 않는다 — 표는 줄 수만 쓰고, 줄은 누른 요구만 따로 읽는다
       page,
       size,
     },

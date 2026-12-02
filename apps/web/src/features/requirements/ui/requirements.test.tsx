@@ -750,7 +750,6 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
     include_discarded: 'true',
     sort: '-no',
     area_id: 'area-x',
-    include: 'lines',
   });
   expect(screen.getByRole('button', { name: '검증 방법 없음 7' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /^조건 더 보기/ }));
@@ -763,7 +762,7 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
       Object.fromEntries(
         seen.findLast((item) => item.call === 'GET /api/v1/projects/p1/requirements')!.query,
       ),
-    ).toEqual({ page: '1', size: '25', include_discarded: 'false', sort: 'no', include: 'lines' }),
+    ).toEqual({ page: '1', size: '25', include_discarded: 'false', sort: 'no' }),
   );
 });
 

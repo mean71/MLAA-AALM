@@ -1280,6 +1280,38 @@ export const zOpsServiceControlChanged = z.object({
 });
 
 /**
+ * 13판: 고지 문서 새 버전 게시
+ */
+export const zOpsLegalDocumentPublish = z.object({
+    kind: z.enum(['이용약관', '개인정보 처리방침']),
+    effective_date: z.iso.date(),
+    summary: z.string().min(1).max(2000),
+    body: z.string().min(1).max(20000),
+    approval_id: z.uuid()
+});
+
+/**
+ * 13판: 게시한 버전
+ */
+export const zOpsLegalDocumentPublished = z.object({
+    kind: z.enum(['이용약관', '개인정보 처리방침']),
+    version: z.int().gte(1),
+    effective_at: z.iso.datetime(),
+    posted_at: z.iso.datetime(),
+    event_id: z.uuid()
+});
+
+/**
+ * 13판: 공개 페이지의 운영 고지 값 — 빈 값은 싣지 않음
+ */
+export const zPublicServiceNotice = z.object({
+    operator: z.string().optional(),
+    contact_email: z.email().optional(),
+    scope: z.string().optional(),
+    period: z.string().optional()
+});
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -1729,6 +1761,11 @@ export const zGetPublicLegalDocumentsResponse = z.object({
     })).optional(),
     status_page_url: z.url().optional()
 });
+
+/**
+ * 성공
+ */
+export const zGetPublicServiceNoticeResponse = zPublicServiceNotice;
 
 export const zPostPublicInvitationsCheckBody = z.object({
     invitation_code: z.string().max(200)
@@ -5940,3 +5977,15 @@ export const zPutOpsServiceControlsControlPath = z.object({
  * 성공
  */
 export const zPutOpsServiceControlsControlResponse = zOpsServiceControlChanged;
+
+export const zPostOpsLegalDocumentsBody = zOpsLegalDocumentPublish;
+
+export const zPostOpsLegalDocumentsHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 게시함
+ */
+export const zPostOpsLegalDocumentsResponse = zOpsLegalDocumentPublished;

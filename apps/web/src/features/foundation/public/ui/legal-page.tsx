@@ -4,6 +4,7 @@ import { Button } from '../../../../shared/ui/base/button';
 import { Skeleton } from '../../../../shared/ui/base/skeleton';
 import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import { DataTable } from '../../../../shared/ui/data-grid/data-table';
+import { DocText } from '../../../../shared/ui/doc-text/doc-text';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { useLegalDocument } from '../api/notice';
 
@@ -135,9 +136,9 @@ export function LegalPage({ kind }: { kind: LegalPageKind }) {
         </div>
         <div
           data-design-id={ids.body}
-          className="mb-8 rounded-card border border-surface-border bg-surface-raised p-6 text-lg leading-body break-words whitespace-pre-wrap"
+          className="mb-8 rounded-card border border-surface-border bg-surface-raised p-4 text-lg leading-body tablet:p-6"
         >
-          {doc.body}
+          <DocText text={doc.body} />
         </div>
         <h2 className="mb-3 text-xl font-bold text-text-strong">{t('legal.history')}</h2>
         <div data-design-id={ids.hist}>

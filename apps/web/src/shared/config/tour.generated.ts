@@ -167,6 +167,20 @@ export const TOUR = {
       notYet: [],
     },
     {
+      id: 'PG-SET-01',
+      title: '프로젝트 설정',
+      path: '/projects/:projectId/settings',
+      open: 'in-project',
+      who: 'project-role',
+      feature: 'records',
+      try: [
+        '[프로젝트 보관]을 누르고 확인하면 모든 화면이 읽기만 된다',
+        '보관한 뒤 요구사항을 열어 편집 단추가 사라진 것을 본다',
+        '[복원]으로 보관을 풀고 다시 편집한다',
+      ],
+      notYet: [],
+    },
+    {
       id: 'PG-HOME-01',
       title: '대시보드',
       path: '/',
@@ -199,8 +213,8 @@ export const TOUR = {
       feature: 'records',
       try: [
         '[기능 영역 추가]로 영역을 만들고 [요구 만들기]로 요구를 적는다',
-        '[열 고르기] · 거르기로 목록을 좁히고 [거르기 풀기]',
-        '줄을 눌러 요구 상세로 간다 · [문서로 보기]로 정의서를 연다',
+        '줄 앞 확인란으로 요구를 골라 [삭제] — 확인 한 번으로 휴지통에 간다',
+        '[휴지통]을 켜고 [복원]으로 되돌린다',
       ],
       notYet: [],
     },
@@ -293,6 +307,10 @@ export const TOUR = {
     },
     {
       title: '가입해 패스키를 등록하고 로그인한 뒤 로그아웃한다',
+      steps: [],
+    },
+    {
+      title: '요구를 휴지통에 보내고 복원하고, 프로젝트를 보관하면 읽기만 된다',
       steps: [],
     },
   ],
@@ -404,7 +422,7 @@ export const TOUR = {
   ],
   planned: {
     total: 166,
-    open: 19,
+    open: 20,
     groups: [
       {
         name: '로그인 전',
@@ -595,15 +613,8 @@ export const TOUR = {
       {
         name: '산출물 문서·설정',
         total: 7,
-        open: 1,
-        titles: [
-          '산출물 문서함',
-          '프로젝트 설정',
-          '일반',
-          '구성원(읽기)',
-          '에이전트 연결(MCP)',
-          '가져오기 회차',
-        ],
+        open: 2,
+        titles: ['산출물 문서함', '일반', '구성원(읽기)', '에이전트 연결(MCP)', '가져오기 회차'],
       },
       {
         name: '조직 관리 — 사용자·권한',

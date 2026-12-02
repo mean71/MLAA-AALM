@@ -12,7 +12,10 @@ import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
 import { Button, IconButton } from '../../../shared/ui/base/button';
 import { Icon } from '../../../shared/ui/icon/icon';
-import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import {
+  isProjectArchived,
+  useProjectPermissions,
+} from '../../../shared/api/use-project-permissions';
 import { Checkbox, SelectField, TextField } from '../../../shared/ui/base/field';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
@@ -33,6 +36,7 @@ import { APPLICABLE_FIELDS, matchPlaces } from '../model/requirements';
 import { AreaEditor } from './area-editor';
 import { RequirementEditor } from './requirement-editor';
 import { ApprovalTodoBand, ApprovalTodoPanel } from './approval-todo';
+import { TrashConfirm, TrashList, trashSummary, type TrashTarget } from './trash';
 
 const PANEL = 'new-requirement';
 const AREA_PANEL = 'new-area';
@@ -332,12 +336,20 @@ export function RequirementsPage({
   const [editingArea, setEditingArea] = useState<AreaItem | null>(null);
   // 결재할 일에서 연 기능 영역 승인의 결재 요청
   const [areaRequest, setAreaRequest] = useState<string | null>(null);
+  // 휴지통으로 옮길 요구 — 줄 앞 확인란으로 여럿을 고르고 확인은 한 번
+  const [picked, setPicked] = useState<TrashTarget[]>([]);
+  const [confirmingTrash, setConfirmingTrash] = useState(false);
+  const [trashNote, setTrashNote] = useState<{ done: string | null; failed: string | null } | null>(
+    null,
+  );
+  const trash = search.get('trash') === '1';
   const blocked = canWrite === false;
   // 쓰기 권한 없이 승인 권한만 있으면 기능 영역 패널을 읽기 전용으로 열어 승인한다(패널 설계의 권한: 승인 권한 — 보이는 것 전부 · 승인)
   const permissions = useProjectPermissions(projectId);
   const canApproveArea =
     !permissions.isError && (permissions.data?.actions ?? []).includes('P-BASELINE-CHANGE');
   const areaPanelAllowed = !blocked || canApproveArea;
+  const archived = isProjectArchived(permissions.data);
   const update = (key: string, value: string, resetPage = true) => {
     const next = new URLSearchParams(search);
     if (value) next.set(key, value);
@@ -453,7 +465,38 @@ export function RequirementsPage({
         편집
       </Button>
     ) : null;
+  // 승인된 적이 없는 요구만 휴지통으로 간다 — 승인된 적이 있으면 상태를 폐기로 바꿔 범위에서 뺀다
+  const trashable = (row: RequirementRow) => !blocked && row.approved_version == null;
+  const togglePick = (row: RequirementRow) => {
+    setTrashNote(null);
+    setConfirmingTrash(false);
+    setPicked((old) =>
+      old.some((item) => item.id === row.id)
+        ? old.filter((item) => item.id !== row.id)
+        : [...old, { id: row.id, no: row.no, title: row.title ?? '', version: row.version }],
+    );
+  };
   const cols: Column<RequirementRow>[] = [
+    ...(blocked
+      ? []
+      : [
+          {
+            key: 'pick',
+            header: '',
+            className: 'w-8',
+            cell: (row: RequirementRow) =>
+              trashable(row) ? (
+                <input
+                  type="checkbox"
+                  className="checkbox size-4"
+                  aria-label={t('trash.select', { no: row.no })}
+                  checked={picked.some((item) => item.id === row.id)}
+                  onClick={(event) => event.stopPropagation()}
+                  onChange={() => togglePick(row)}
+                />
+              ) : null,
+          },
+        ]),
     {
       key: 'no',
       header: '번호',
@@ -705,7 +748,7 @@ export function RequirementsPage({
             </Button>
             {blocked ? (
               <span id="req-new-why" className="text-md text-text-muted">
-                {t('req.new.blocked')}
+                {archived ? t('project.archived.blocked') : t('req.new.blocked')}
               </span>
             ) : null}
             <Button
@@ -831,6 +874,47 @@ export function RequirementsPage({
         </section>
       ) : null}
       <div className="mb-3 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={trash}
+          title={t('trash.toggle.hint')}
+          data-design-id="PG-COM-12:f-bin"
+          className={
+            'inline-flex h-10 items-center gap-2 rounded-md border px-3 text-md font-semibold ' +
+            (trash
+              ? 'border-state-selected-border bg-state-selected text-text-strong'
+              : 'border-surface-border-strong bg-surface-raised text-text-default')
+          }
+          onClick={() => {
+            setPicked([]);
+            setConfirmingTrash(false);
+            setTrashNote(null);
+            const next = new URLSearchParams(search);
+            if (trash) next.delete('trash');
+            else next.set('trash', '1');
+            next.delete('page');
+            next.delete('selected');
+            next.delete('panel');
+            setSearch(next);
+          }}
+        >
+          <span
+            aria-hidden="true"
+            className={
+              'inline-block h-4 w-7 rounded-full border border-surface-border-strong p-px ' +
+              (trash ? 'bg-state-selected-border' : 'bg-surface-sunken')
+            }
+          >
+            <span
+              className={
+                'block size-3 rounded-full bg-surface-raised transition-transform ' +
+                (trash ? 'translate-x-3' : '')
+              }
+            />
+          </span>
+          {t('trash.toggle')}
+        </button>
         <Button
           data-design-id="PG-REQ-01:tocon"
           aria-pressed={tocOpen}
@@ -912,176 +996,231 @@ export function RequirementsPage({
           {t('area.saved')}
         </p>
       ) : null}
-      <div className="body-split">
-        <div className="split-pair split-toc">
-          {tocOpen ? (
-            <section
-              aria-label={t('area.toc')}
-              data-design-id="PG-REQ-01:d-toc"
-              className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-3 "
-            >
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <h2 className="font-semibold text-text-strong">분류 목차</h2>
-                {blocked ? null : (
-                  <Button
-                    onClick={() => {
-                      setEditingArea(null);
-                      setAreaSaved(false);
+      {trashNote?.done ? (
+        <p role="status" className="mb-3 flex flex-wrap items-center gap-2 text-tone-success-fg">
+          {trashNote.done}
+          <Button onClick={() => update('trash', '1')}>{t('trash.toList')}</Button>
+        </p>
+      ) : null}
+      {trashNote?.failed ? (
+        <p role="alert" className="mb-3 text-tone-danger-fg">
+          {trashNote.failed}
+        </p>
+      ) : null}
+      {!trash && picked.length ? (
+        <div className="mb-3 flex flex-col gap-2">
+          {confirmingTrash ? (
+            <TrashConfirm
+              projectId={projectId}
+              targets={picked}
+              onCancel={() => setConfirmingTrash(false)}
+              onDone={(results) => {
+                setConfirmingTrash(false);
+                setPicked((old) =>
+                  old.filter((item) => !results.some((r) => r.ok && r.id === item.id)),
+                );
+                setTrashNote(trashSummary(results));
+                if (peekId && results.some((r) => r.ok && r.id === peekId))
+                  update('selected', '', false);
+                reload();
+              }}
+            />
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setTrashNote(null);
+                  setConfirmingTrash(true);
+                }}
+              >
+                {t('trash.delete.selected', { n: picked.length })}
+              </Button>
+              <Button onClick={() => setPicked([])}>{t('common.cancel')}</Button>
+            </div>
+          )}
+        </div>
+      ) : null}
+      {trash ? (
+        <TrashList
+          projectId={projectId}
+          canWrite={!blocked}
+          page={page}
+          size={size}
+          onPage={(n) => update('page', String(n), false)}
+        />
+      ) : (
+        <div className="body-split">
+          <div className="split-pair split-toc">
+            {tocOpen ? (
+              <section
+                aria-label={t('area.toc')}
+                data-design-id="PG-REQ-01:d-toc"
+                className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-3 "
+              >
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <h2 className="font-semibold text-text-strong">분류 목차</h2>
+                  {blocked ? null : (
+                    <Button
+                      onClick={() => {
+                        setEditingArea(null);
+                        setAreaSaved(false);
+                        update('panel', AREA_PANEL, false);
+                      }}
+                    >
+                      {t('area.add')}
+                    </Button>
+                  )}
+                </div>
+                {areas.isError ? (
+                  <ErrorState
+                    error={areas.error}
+                    onRetry={() => void areas.refetch()}
+                    retrying={areas.isFetching}
+                  />
+                ) : areas.data ? (
+                  <>
+                    <details open>
+                      <summary className="text-md font-semibold text-text-strong">기능</summary>
+                      {areas.data.length ? (
+                        <ul>
+                          {[
+                            ...areas.data.filter((area) => area.is_common),
+                            ...areas.data.filter((area) => !area.is_common),
+                          ].map((area) => areaNode(area))}
+                        </ul>
+                      ) : (
+                        <p className="text-md text-text-muted">{t('area.empty')}</p>
+                      )}
+                    </details>
+                    <button
+                      type="button"
+                      className="mt-2 rounded-sm text-md font-semibold text-text-link"
+                      onClick={() => update('class', '비기능')}
+                    >
+                      비기능
+                    </button>
+                  </>
+                ) : (
+                  <p role="status">{t('common.loading')}</p>
+                )}
+              </section>
+            ) : null}
+            <div className="body-split min-w-0 w-full">
+              <div className="split-pair">
+                <div className="w-full min-w-0 flex-1">
+                  <div data-design-id="PG-REQ-01:t-list">
+                    <DataTable
+                      label={t('req.table')}
+                      emptyDesignId="PG-REQ-01:empty"
+                      columns={cols}
+                      rows={rows}
+                      rowKey={(row) => row.id}
+                      rowId={(row) => 'requirement-' + row.id}
+                      onRowClick={openPeek}
+                      selectedKey={peekId ?? undefined}
+                      expandedRow={(row) =>
+                        expanded.includes(row.id) ? <RequirementLines recordId={row.id} /> : null
+                      }
+                      emptyText={
+                        keyword || filterCount
+                          ? '거른 조건에 맞는 것이 없습니다 — 거르기 풀기를 눌러 주세요'
+                          : t('req.empty')
+                      }
+                      paging={
+                        requirements.data
+                          ? {
+                              page,
+                              size,
+                              total: requirements.data.total,
+                              showRange: true,
+                              onPage: (n) => update('page', String(n), false),
+                              designIds: { range: 'PG-REQ-01:n-hit', nav: 'PG-REQ-01:pg-nav' },
+                            }
+                          : undefined
+                      }
+                    />
+                  </div>
+                </div>
+                {todoOpen ? (
+                  <ApprovalTodoPanel
+                    projectId={projectId}
+                    onClose={() => setPanel(false)}
+                    onOpenArea={(areaId, requestId) => {
+                      const area = areas.data?.find((item) => item.id === areaId);
+                      if (!area) return;
+                      setEditingArea(area);
+                      setAreaRequest(requestId);
                       update('panel', AREA_PANEL, false);
                     }}
-                  >
-                    {t('area.add')}
-                  </Button>
-                )}
-              </div>
-              {areas.isError ? (
-                <ErrorState
-                  error={areas.error}
-                  onRetry={() => void areas.refetch()}
-                  retrying={areas.isFetching}
-                />
-              ) : areas.data ? (
-                <>
-                  <details open>
-                    <summary className="text-md font-semibold text-text-strong">기능</summary>
-                    {areas.data.length ? (
-                      <ul>
-                        {[
-                          ...areas.data.filter((area) => area.is_common),
-                          ...areas.data.filter((area) => !area.is_common),
-                        ].map((area) => areaNode(area))}
-                      </ul>
-                    ) : (
-                      <p className="text-md text-text-muted">{t('area.empty')}</p>
-                    )}
-                  </details>
-                  <button
-                    type="button"
-                    className="mt-2 rounded-sm text-md font-semibold text-text-link"
-                    onClick={() => update('class', '비기능')}
-                  >
-                    비기능
-                  </button>
-                </>
-              ) : (
-                <p role="status">{t('common.loading')}</p>
-              )}
-            </section>
-          ) : null}
-          <div className="body-split min-w-0 w-full">
-            <div className="split-pair">
-              <div className="w-full min-w-0 flex-1">
-                <div data-design-id="PG-REQ-01:t-list">
-                  <DataTable
-                    label={t('req.table')}
-                    emptyDesignId="PG-REQ-01:empty"
-                    columns={cols}
-                    rows={rows}
-                    rowKey={(row) => row.id}
-                    rowId={(row) => 'requirement-' + row.id}
-                    onRowClick={openPeek}
-                    selectedKey={peekId ?? undefined}
-                    expandedRow={(row) =>
-                      expanded.includes(row.id) ? <RequirementLines recordId={row.id} /> : null
-                    }
-                    emptyText={
-                      keyword || filterCount
-                        ? '거른 조건에 맞는 것이 없습니다 — 거르기 풀기를 눌러 주세요'
-                        : t('req.empty')
-                    }
-                    paging={
-                      requirements.data
-                        ? {
-                            page,
-                            size,
-                            total: requirements.data.total,
-                            showRange: true,
-                            onPage: (n) => update('page', String(n), false),
-                            designIds: { range: 'PG-REQ-01:n-hit', nav: 'PG-REQ-01:pg-nav' },
-                          }
-                        : undefined
-                    }
                   />
-                </div>
+                ) : null}
+                {peekId && !editing && !addingArea && !todoOpen ? (
+                  <RequirementPeek
+                    key={peekId}
+                    projectId={projectId}
+                    recordId={peekId}
+                    canWrite={!blocked}
+                    onClose={() => update('selected', '', false)}
+                    onEdit={openEdit}
+                  />
+                ) : null}
+                {addingArea && areaPanelAllowed && (!blocked || editingArea) ? (
+                  <AreaEditor
+                    key={editingArea?.id ?? 'new'}
+                    projectId={projectId}
+                    editing={editingArea}
+                    readOnly={blocked}
+                    approvalRequestId={areaRequest}
+                    onClose={() => {
+                      setAreaRequest(null);
+                      setPanel(false);
+                    }}
+                    onSaved={(id) => {
+                      setSelectedArea(id);
+                      setAreaSaved(true);
+                      setPanel(false);
+                      void refresh();
+                    }}
+                  />
+                ) : null}
+                {editing && !blocked ? (
+                  <RequirementEditor
+                    key={editingRecord?.id ?? 'new'}
+                    projectId={projectId}
+                    editing={
+                      editingRecord
+                        ? {
+                            id: editingRecord.id,
+                            no: editingRecord.no,
+                            version: editingRecord.version,
+                            title: editingRecord.title ?? '',
+                            fieldValues: readFieldValues(fieldValuesOf(editingRecord)),
+                            gitLink: (editingRecord as { git_link?: string }).git_link,
+                            description: (editingRecord as { description?: string }).description,
+                          }
+                        : null
+                    }
+                    propose={editingRecord ? isApprovedState(editingRecord.state) : false}
+                    initialAreaId={selectedArea}
+                    onClose={() => setPanel(false)}
+                    onSaved={(id) => {
+                      const proposed = editingRecord && isApprovedState(editingRecord.state);
+                      setPanel(false);
+                      reload();
+                      void navigate(
+                        proposed
+                          ? `/projects/${projectId}/changes/${id}`
+                          : `/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(id)}`,
+                      );
+                    }}
+                  />
+                ) : null}
               </div>
-              {todoOpen ? (
-                <ApprovalTodoPanel
-                  projectId={projectId}
-                  onClose={() => setPanel(false)}
-                  onOpenArea={(areaId, requestId) => {
-                    const area = areas.data?.find((item) => item.id === areaId);
-                    if (!area) return;
-                    setEditingArea(area);
-                    setAreaRequest(requestId);
-                    update('panel', AREA_PANEL, false);
-                  }}
-                />
-              ) : null}
-              {peekId && !editing && !addingArea && !todoOpen ? (
-                <RequirementPeek
-                  key={peekId}
-                  projectId={projectId}
-                  recordId={peekId}
-                  canWrite={!blocked}
-                  onClose={() => update('selected', '', false)}
-                  onEdit={openEdit}
-                />
-              ) : null}
-              {addingArea && areaPanelAllowed && (!blocked || editingArea) ? (
-                <AreaEditor
-                  key={editingArea?.id ?? 'new'}
-                  projectId={projectId}
-                  editing={editingArea}
-                  readOnly={blocked}
-                  approvalRequestId={areaRequest}
-                  onClose={() => {
-                    setAreaRequest(null);
-                    setPanel(false);
-                  }}
-                  onSaved={(id) => {
-                    setSelectedArea(id);
-                    setAreaSaved(true);
-                    setPanel(false);
-                    void refresh();
-                  }}
-                />
-              ) : null}
-              {editing && !blocked ? (
-                <RequirementEditor
-                  key={editingRecord?.id ?? 'new'}
-                  projectId={projectId}
-                  editing={
-                    editingRecord
-                      ? {
-                          id: editingRecord.id,
-                          no: editingRecord.no,
-                          version: editingRecord.version,
-                          title: editingRecord.title ?? '',
-                          fieldValues: readFieldValues(fieldValuesOf(editingRecord)),
-                          gitLink: (editingRecord as { git_link?: string }).git_link,
-                          description: (editingRecord as { description?: string }).description,
-                        }
-                      : null
-                  }
-                  propose={editingRecord ? isApprovedState(editingRecord.state) : false}
-                  initialAreaId={selectedArea}
-                  onClose={() => setPanel(false)}
-                  onSaved={(id) => {
-                    const proposed = editingRecord && isApprovedState(editingRecord.state);
-                    setPanel(false);
-                    reload();
-                    void navigate(
-                      proposed
-                        ? `/projects/${projectId}/changes/${id}`
-                        : `/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(id)}`,
-                    );
-                  }}
-                />
-              ) : null}
             </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

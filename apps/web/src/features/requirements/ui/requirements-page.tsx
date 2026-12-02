@@ -12,6 +12,7 @@ import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
 import { Button, IconButton } from '../../../shared/ui/base/button';
 import { Icon } from '../../../shared/ui/icon/icon';
+import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { Checkbox, SelectField, TextField } from '../../../shared/ui/base/field';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
@@ -332,6 +333,11 @@ export function RequirementsPage({
   // 결재할 일에서 연 기능 영역 승인의 결재 요청
   const [areaRequest, setAreaRequest] = useState<string | null>(null);
   const blocked = canWrite === false;
+  // 쓰기 권한 없이 승인 권한만 있으면 기능 영역 패널을 읽기 전용으로 열어 승인한다(패널 설계의 권한: 승인 권한 — 보이는 것 전부 · 승인)
+  const permissions = useProjectPermissions(projectId);
+  const canApproveArea =
+    !permissions.isError && (permissions.data?.actions ?? []).includes('P-BASELINE-CHANGE');
+  const areaPanelAllowed = !blocked || canApproveArea;
   const update = (key: string, value: string, resetPage = true) => {
     const next = new URLSearchParams(search);
     if (value) next.set(key, value);
@@ -640,6 +646,17 @@ export function RequirementsPage({
           >
             <Icon name="filter" size="sm" />
           </IconButton>
+          {blocked && canApproveArea ? (
+            <IconButton
+              label={t('area.view', { name: area.title ?? area.no ?? '' })}
+              onClick={() => {
+                setEditingArea(area);
+                update('panel', AREA_PANEL, false);
+              }}
+            >
+              <Icon name="document" size="sm" />
+            </IconButton>
+          ) : null}
           {blocked ? null : (
             <IconButton
               label={`기능 영역 편집 — ${area.title}`}
@@ -1010,11 +1027,12 @@ export function RequirementsPage({
                   onEdit={openEdit}
                 />
               ) : null}
-              {addingArea && !blocked ? (
+              {addingArea && areaPanelAllowed && (!blocked || editingArea) ? (
                 <AreaEditor
                   key={editingArea?.id ?? 'new'}
                   projectId={projectId}
                   editing={editingArea}
+                  readOnly={blocked}
                   approvalRequestId={areaRequest}
                   onClose={() => {
                     setAreaRequest(null);

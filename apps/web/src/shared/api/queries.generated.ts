@@ -113,6 +113,32 @@ import {
   getChangeRequestsChangeRequestIdImpactPreviewQueryKey,
   getOpsServiceControlsOptions,
   getOpsServiceControlsQueryKey,
+  getProjectsProjectIdDecisionsOptions,
+  getProjectsProjectIdDecisionsQueryKey,
+  getProjectsProjectIdJudgmentItemsOptions,
+  getProjectsProjectIdJudgmentItemsQueryKey,
+  getProjectsProjectIdJudgmentFormOptions,
+  getProjectsProjectIdJudgmentFormQueryKey,
+  getProjectsProjectIdWorkItemsOptions,
+  getProjectsProjectIdWorkItemsQueryKey,
+  getRecordsRecordIdDependenciesOptions,
+  getRecordsRecordIdDependenciesQueryKey,
+  getProjectsProjectIdNextWorkOptions,
+  getProjectsProjectIdNextWorkQueryKey,
+  getRecordsRecordIdWorkStatusOptions,
+  getRecordsRecordIdWorkStatusQueryKey,
+  getProjectsProjectIdDashboardOptions,
+  getProjectsProjectIdDashboardQueryKey,
+  getMePendingOptions,
+  getMePendingQueryKey,
+  getMeWorkOptions,
+  getMeWorkQueryKey,
+  getProjectsProjectIdRisksOptions,
+  getProjectsProjectIdRisksQueryKey,
+  getProjectsProjectIdTechDebtsOptions,
+  getProjectsProjectIdTechDebtsQueryKey,
+  getMeAgentConnectionsOptions,
+  getMeAgentConnectionsQueryKey,
 } from './generated/@tanstack/react-query.gen';
 import {
   getPublicSignupGate,
@@ -174,6 +200,19 @@ import {
   getProjectsProjectIdApprovalRequests,
   getChangeRequestsChangeRequestIdImpactPreview,
   getOpsServiceControls,
+  getProjectsProjectIdDecisions,
+  getProjectsProjectIdJudgmentItems,
+  getProjectsProjectIdJudgmentForm,
+  getProjectsProjectIdWorkItems,
+  getRecordsRecordIdDependencies,
+  getProjectsProjectIdNextWork,
+  getRecordsRecordIdWorkStatus,
+  getProjectsProjectIdDashboard,
+  getMePending,
+  getMeWork,
+  getProjectsProjectIdRisks,
+  getProjectsProjectIdTechDebts,
+  getMeAgentConnections,
 } from './generated/sdk.gen';
 export const READ_CALLS = {
   get 'Q-0040-09'() {
@@ -234,7 +273,10 @@ export const READ_CALLS = {
     return getAuditLogs;
   },
   get 'Q-0023-01'() {
-    return getProjectsProjectIdRecords;
+    return {
+      get_projects_project_id_records: getProjectsProjectIdRecords,
+      get_projects_project_id_decisions: getProjectsProjectIdDecisions,
+    };
   },
   get 'Q-0023-02'() {
     return {
@@ -351,9 +393,49 @@ export const READ_CALLS = {
   get 'Q-0040-04'() {
     return getOpsServiceControls;
   },
+  get 'Q-0026-03'() {
+    return getProjectsProjectIdJudgmentItems;
+  },
+  get 'Q-0026-02'() {
+    return getProjectsProjectIdJudgmentForm;
+  },
+  get 'Q-0012-01'() {
+    return getProjectsProjectIdWorkItems;
+  },
+  get 'Q-0012-02'() {
+    return getRecordsRecordIdDependencies;
+  },
+  get 'Q-0012-03'() {
+    return getProjectsProjectIdNextWork;
+  },
+  get 'Q-0012-04'() {
+    return getRecordsRecordIdWorkStatus;
+  },
+  get 'Q-0047-04'() {
+    return getProjectsProjectIdDashboard;
+  },
+  get 'Q-0047-03'() {
+    return getMePending;
+  },
+  get 'Q-0047-07'() {
+    return getMeWork;
+  },
+  get 'Q-0052-01'() {
+    return getProjectsProjectIdRisks;
+  },
+  get 'Q-0052-02'() {
+    return getProjectsProjectIdTechDebts;
+  },
+  get 'Q-0019-11'() {
+    return getMeAgentConnections;
+  },
 } as const;
 export const QUERY_OPERATIONS = {
   'Q-0010-01': ['get_public_legal_documents'],
+  'Q-0012-01': ['get_projects_project_id_work_items'],
+  'Q-0012-02': ['get_records_record_id_dependencies'],
+  'Q-0012-03': ['get_projects_project_id_next_work'],
+  'Q-0012-04': ['get_records_record_id_work_status'],
   'Q-0017-01': ['get_change_requests_change_request_id_impact_preview'],
   'Q-0019-01': [
     'get_approvals',
@@ -366,6 +448,7 @@ export const QUERY_OPERATIONS = {
   'Q-0019-07': ['get_me_accounts'],
   'Q-0019-08': ['get_projects'],
   'Q-0019-09': ['get_audit_logs'],
+  'Q-0019-11': ['get_me_agent_connections'],
   'Q-0019-12': ['get_me_security'],
   'Q-0019-13': ['get_org_roles'],
   'Q-0019-14': ['get_org_policy'],
@@ -374,7 +457,7 @@ export const QUERY_OPERATIONS = {
   'Q-0019-18': ['get_me'],
   'Q-0019-19': ['get_projects_project_id_members'],
   'Q-0019-27': ['get_me_data'],
-  'Q-0023-01': ['get_projects_project_id_records'],
+  'Q-0023-01': ['get_projects_project_id_records', 'get_projects_project_id_decisions'],
   'Q-0023-02': ['get_records_record_id', 'get_records_record_id_assignment'],
   'Q-0023-03': ['get_change_requests_change_request_id'],
   'Q-0023-04': ['get_records_record_id_versions_compare'],
@@ -388,12 +471,17 @@ export const QUERY_OPERATIONS = {
   'Q-0023-13': ['get_projects_project_id_baselines_preview'],
   'Q-0023-14': ['get_records_record_id_versions'],
   'Q-0023-15': ['get_records_record_id_referrers'],
+  'Q-0026-02': ['get_projects_project_id_judgment_form'],
+  'Q-0026-03': ['get_projects_project_id_judgment_items'],
   'Q-0040-04': ['get_ops_service_controls'],
   'Q-0040-09': ['get_public_signup_gate'],
   'Q-0046-01': ['get_projects_project_id_documents_form'],
   'Q-0046-02': ['get_projects_project_id_documents_form_export'],
   'Q-0047-01': ['get_projects_project_id_trace_matrix'],
   'Q-0047-02': ['get_projects_project_id_recheck_targets'],
+  'Q-0047-03': ['get_me_pending'],
+  'Q-0047-04': ['get_projects_project_id_dashboard'],
+  'Q-0047-07': ['get_me_work'],
   'Q-0048-05': ['get_projects_project_id_data_design_tables'],
   'Q-0048-06': ['get_records_record_id_table_detail'],
   'Q-0048-07': ['get_projects_project_id_data_design_erd'],
@@ -409,6 +497,8 @@ export const QUERY_OPERATIONS = {
   'Q-0051-06': ['get_projects_project_id_issues_improvements'],
   'Q-0051-07': ['get_projects_project_id_use_cases'],
   'Q-0051-08': ['get_projects_project_id_goals', 'get_records_record_id_measurements'],
+  'Q-0052-01': ['get_projects_project_id_risks'],
+  'Q-0052-02': ['get_projects_project_id_tech_debts'],
 } as const;
 export const UNMAPPED_OPERATIONS = [
   'get_actions',
@@ -416,9 +506,14 @@ export const UNMAPPED_OPERATIONS = [
   'get_org_members',
   'get_projects_project_id_data_design_load_order',
   'get_records_record_id_table_composition_preview',
+  'post_projects_project_id_agent_connections',
 ] as const;
 export const QUERY_FACTORIES = {
   'Q-0010-01': getPublicLegalDocumentsOptions,
+  'Q-0012-01': getProjectsProjectIdWorkItemsOptions,
+  'Q-0012-02': getRecordsRecordIdDependenciesOptions,
+  'Q-0012-03': getProjectsProjectIdNextWorkOptions,
+  'Q-0012-04': getRecordsRecordIdWorkStatusOptions,
   'Q-0017-01': getChangeRequestsChangeRequestIdImpactPreviewOptions,
   'Q-0019-01': {
     get_approvals: getApprovalsOptions,
@@ -431,6 +526,7 @@ export const QUERY_FACTORIES = {
   'Q-0019-07': getMeAccountsOptions,
   'Q-0019-08': getProjectsOptions,
   'Q-0019-09': getAuditLogsOptions,
+  'Q-0019-11': getMeAgentConnectionsOptions,
   'Q-0019-12': getMeSecurityOptions,
   'Q-0019-13': getOrgRolesOptions,
   'Q-0019-14': getOrgPolicyOptions,
@@ -439,7 +535,10 @@ export const QUERY_FACTORIES = {
   'Q-0019-18': getMeOptions,
   'Q-0019-19': getProjectsProjectIdMembersOptions,
   'Q-0019-27': getMeDataOptions,
-  'Q-0023-01': getProjectsProjectIdRecordsOptions,
+  'Q-0023-01': {
+    get_projects_project_id_records: getProjectsProjectIdRecordsOptions,
+    get_projects_project_id_decisions: getProjectsProjectIdDecisionsOptions,
+  },
   'Q-0023-02': {
     get_records_record_id: getRecordsRecordIdOptions,
     get_records_record_id_assignment: getRecordsRecordIdAssignmentOptions,
@@ -456,12 +555,17 @@ export const QUERY_FACTORIES = {
   'Q-0023-13': getProjectsProjectIdBaselinesPreviewOptions,
   'Q-0023-14': getRecordsRecordIdVersionsOptions,
   'Q-0023-15': getRecordsRecordIdReferrersOptions,
+  'Q-0026-02': getProjectsProjectIdJudgmentFormOptions,
+  'Q-0026-03': getProjectsProjectIdJudgmentItemsOptions,
   'Q-0040-04': getOpsServiceControlsOptions,
   'Q-0040-09': getPublicSignupGateOptions,
   'Q-0046-01': getProjectsProjectIdDocumentsFormOptions,
   'Q-0046-02': getProjectsProjectIdDocumentsFormExportOptions,
   'Q-0047-01': getProjectsProjectIdTraceMatrixOptions,
   'Q-0047-02': getProjectsProjectIdRecheckTargetsOptions,
+  'Q-0047-03': getMePendingOptions,
+  'Q-0047-04': getProjectsProjectIdDashboardOptions,
+  'Q-0047-07': getMeWorkOptions,
   'Q-0048-05': getProjectsProjectIdDataDesignTablesOptions,
   'Q-0048-06': getRecordsRecordIdTableDetailOptions,
   'Q-0048-07': getProjectsProjectIdDataDesignErdOptions,
@@ -480,12 +584,30 @@ export const QUERY_FACTORIES = {
     get_projects_project_id_goals: getProjectsProjectIdGoalsOptions,
     get_records_record_id_measurements: getRecordsRecordIdMeasurementsOptions,
   },
+  'Q-0052-01': getProjectsProjectIdRisksOptions,
+  'Q-0052-02': getProjectsProjectIdTechDebtsOptions,
 } as const;
 type QuerySettings = { enabled?: boolean; retry?: boolean; staleTime?: number; gcTime?: number };
 export function qOptions(
   id: 'Q-0010-01',
   ...args: Parameters<typeof getPublicLegalDocumentsOptions>
 ): ReturnType<typeof getPublicLegalDocumentsOptions>;
+export function qOptions(
+  id: 'Q-0012-01',
+  ...args: Parameters<typeof getProjectsProjectIdWorkItemsOptions>
+): ReturnType<typeof getProjectsProjectIdWorkItemsOptions>;
+export function qOptions(
+  id: 'Q-0012-02',
+  ...args: Parameters<typeof getRecordsRecordIdDependenciesOptions>
+): ReturnType<typeof getRecordsRecordIdDependenciesOptions>;
+export function qOptions(
+  id: 'Q-0012-03',
+  ...args: Parameters<typeof getProjectsProjectIdNextWorkOptions>
+): ReturnType<typeof getProjectsProjectIdNextWorkOptions>;
+export function qOptions(
+  id: 'Q-0012-04',
+  ...args: Parameters<typeof getRecordsRecordIdWorkStatusOptions>
+): ReturnType<typeof getRecordsRecordIdWorkStatusOptions>;
 export function qOptions(
   id: 'Q-0017-01',
   ...args: Parameters<typeof getChangeRequestsChangeRequestIdImpactPreviewOptions>
@@ -530,6 +652,10 @@ export function qOptions(
   ...args: Parameters<typeof getAuditLogsOptions>
 ): ReturnType<typeof getAuditLogsOptions>;
 export function qOptions(
+  id: 'Q-0019-11',
+  ...args: Parameters<typeof getMeAgentConnectionsOptions>
+): ReturnType<typeof getMeAgentConnectionsOptions>;
+export function qOptions(
   id: 'Q-0019-12',
   ...args: Parameters<typeof getMeSecurityOptions>
 ): ReturnType<typeof getMeSecurityOptions>;
@@ -563,8 +689,14 @@ export function qOptions(
 ): ReturnType<typeof getMeDataOptions>;
 export function qOptions(
   id: 'Q-0023-01',
+  operation: 'get_projects_project_id_records',
   ...args: Parameters<typeof getProjectsProjectIdRecordsOptions>
 ): ReturnType<typeof getProjectsProjectIdRecordsOptions>;
+export function qOptions(
+  id: 'Q-0023-01',
+  operation: 'get_projects_project_id_decisions',
+  ...args: Parameters<typeof getProjectsProjectIdDecisionsOptions>
+): ReturnType<typeof getProjectsProjectIdDecisionsOptions>;
 export function qOptions(
   id: 'Q-0023-02',
   operation: 'get_records_record_id',
@@ -624,6 +756,14 @@ export function qOptions(
   ...args: Parameters<typeof getRecordsRecordIdReferrersOptions>
 ): ReturnType<typeof getRecordsRecordIdReferrersOptions>;
 export function qOptions(
+  id: 'Q-0026-02',
+  ...args: Parameters<typeof getProjectsProjectIdJudgmentFormOptions>
+): ReturnType<typeof getProjectsProjectIdJudgmentFormOptions>;
+export function qOptions(
+  id: 'Q-0026-03',
+  ...args: Parameters<typeof getProjectsProjectIdJudgmentItemsOptions>
+): ReturnType<typeof getProjectsProjectIdJudgmentItemsOptions>;
+export function qOptions(
   id: 'Q-0040-04',
   ...args: Parameters<typeof getOpsServiceControlsOptions>
 ): ReturnType<typeof getOpsServiceControlsOptions>;
@@ -647,6 +787,18 @@ export function qOptions(
   id: 'Q-0047-02',
   ...args: Parameters<typeof getProjectsProjectIdRecheckTargetsOptions>
 ): ReturnType<typeof getProjectsProjectIdRecheckTargetsOptions>;
+export function qOptions(
+  id: 'Q-0047-03',
+  ...args: Parameters<typeof getMePendingOptions>
+): ReturnType<typeof getMePendingOptions>;
+export function qOptions(
+  id: 'Q-0047-04',
+  ...args: Parameters<typeof getProjectsProjectIdDashboardOptions>
+): ReturnType<typeof getProjectsProjectIdDashboardOptions>;
+export function qOptions(
+  id: 'Q-0047-07',
+  ...args: Parameters<typeof getMeWorkOptions>
+): ReturnType<typeof getMeWorkOptions>;
 export function qOptions(
   id: 'Q-0048-05',
   ...args: Parameters<typeof getProjectsProjectIdDataDesignTablesOptions>
@@ -713,6 +865,14 @@ export function qOptions(
   operation: 'get_records_record_id_measurements',
   ...args: Parameters<typeof getRecordsRecordIdMeasurementsOptions>
 ): ReturnType<typeof getRecordsRecordIdMeasurementsOptions>;
+export function qOptions(
+  id: 'Q-0052-01',
+  ...args: Parameters<typeof getProjectsProjectIdRisksOptions>
+): ReturnType<typeof getProjectsProjectIdRisksOptions>;
+export function qOptions(
+  id: 'Q-0052-02',
+  ...args: Parameters<typeof getProjectsProjectIdTechDebtsOptions>
+): ReturnType<typeof getProjectsProjectIdTechDebtsOptions>;
 export function qOptions(id: keyof typeof QUERY_FACTORIES, ...args: unknown[]): unknown {
   const entry = QUERY_FACTORIES[id];
   const factory = typeof entry === 'function' ? entry : entry[args.shift() as keyof typeof entry];
@@ -736,7 +896,6 @@ const QUERY_HOOKS = {
   'Q-0019-13': useGetOrgRoles,
   'Q-0019-04': useGetOrgRoleGrants,
   'Q-0019-09': useGetAuditLogs,
-  'Q-0023-01': useGetProjectsProjectIdRecords,
   'Q-0023-14': useGetRecordsRecordIdVersions,
   'Q-0023-04': useGetRecordsRecordIdVersionsCompare,
   'Q-0023-07': useGetProjectsProjectIdChangeRequests,
@@ -769,6 +928,18 @@ const QUERY_HOOKS = {
   'Q-0048-21': useGetProjectsProjectIdDataDesignIntegrityRules,
   'Q-0017-01': useGetChangeRequestsChangeRequestIdImpactPreview,
   'Q-0040-04': useGetOpsServiceControls,
+  'Q-0026-03': useGetProjectsProjectIdJudgmentItems,
+  'Q-0026-02': useGetProjectsProjectIdJudgmentForm,
+  'Q-0012-01': useGetProjectsProjectIdWorkItems,
+  'Q-0012-02': useGetRecordsRecordIdDependencies,
+  'Q-0012-03': useGetProjectsProjectIdNextWork,
+  'Q-0012-04': useGetRecordsRecordIdWorkStatus,
+  'Q-0047-04': useGetProjectsProjectIdDashboard,
+  'Q-0047-03': useGetMePending,
+  'Q-0047-07': useGetMeWork,
+  'Q-0052-01': useGetProjectsProjectIdRisks,
+  'Q-0052-02': useGetProjectsProjectIdTechDebts,
+  'Q-0019-11': useGetMeAgentConnections,
 } as const;
 function useGetPublicSignupGate(
   options: Parameters<typeof getPublicSignupGateOptions>[0],
@@ -859,12 +1030,6 @@ function useGetAuditLogs(
   settings?: QuerySettings,
 ) {
   return useQuery({ ...getAuditLogsOptions(options), ...settings });
-}
-function useGetProjectsProjectIdRecords(
-  options: Parameters<typeof getProjectsProjectIdRecordsOptions>[0],
-  settings?: QuerySettings,
-) {
-  return useQuery({ ...getProjectsProjectIdRecordsOptions(options), ...settings });
 }
 function useGetRecordsRecordIdVersions(
   options: Parameters<typeof getRecordsRecordIdVersionsOptions>[0],
@@ -1064,6 +1229,75 @@ function useGetOpsServiceControls(
 ) {
   return useQuery({ ...getOpsServiceControlsOptions(options), ...settings });
 }
+function useGetProjectsProjectIdJudgmentItems(
+  options: Parameters<typeof getProjectsProjectIdJudgmentItemsOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdJudgmentItemsOptions(options), ...settings });
+}
+function useGetProjectsProjectIdJudgmentForm(
+  options: Parameters<typeof getProjectsProjectIdJudgmentFormOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdJudgmentFormOptions(options), ...settings });
+}
+function useGetProjectsProjectIdWorkItems(
+  options: Parameters<typeof getProjectsProjectIdWorkItemsOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdWorkItemsOptions(options), ...settings });
+}
+function useGetRecordsRecordIdDependencies(
+  options: Parameters<typeof getRecordsRecordIdDependenciesOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getRecordsRecordIdDependenciesOptions(options), ...settings });
+}
+function useGetProjectsProjectIdNextWork(
+  options: Parameters<typeof getProjectsProjectIdNextWorkOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdNextWorkOptions(options), ...settings });
+}
+function useGetRecordsRecordIdWorkStatus(
+  options: Parameters<typeof getRecordsRecordIdWorkStatusOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getRecordsRecordIdWorkStatusOptions(options), ...settings });
+}
+function useGetProjectsProjectIdDashboard(
+  options: Parameters<typeof getProjectsProjectIdDashboardOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdDashboardOptions(options), ...settings });
+}
+function useGetMePending(
+  options: Parameters<typeof getMePendingOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getMePendingOptions(options), ...settings });
+}
+function useGetMeWork(options: Parameters<typeof getMeWorkOptions>[0], settings?: QuerySettings) {
+  return useQuery({ ...getMeWorkOptions(options), ...settings });
+}
+function useGetProjectsProjectIdRisks(
+  options: Parameters<typeof getProjectsProjectIdRisksOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdRisksOptions(options), ...settings });
+}
+function useGetProjectsProjectIdTechDebts(
+  options: Parameters<typeof getProjectsProjectIdTechDebtsOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdTechDebtsOptions(options), ...settings });
+}
+function useGetMeAgentConnections(
+  options: Parameters<typeof getMeAgentConnectionsOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getMeAgentConnectionsOptions(options), ...settings });
+}
 export function useQ(
   id: 'Q-0040-09',
   options: Parameters<typeof getPublicSignupGateOptions>[0],
@@ -1144,11 +1378,6 @@ export function useQ(
   options: Parameters<typeof getAuditLogsOptions>[0],
   settings?: QuerySettings,
 ): ReturnType<typeof useGetAuditLogs>;
-export function useQ(
-  id: 'Q-0023-01',
-  options: Parameters<typeof getProjectsProjectIdRecordsOptions>[0],
-  settings?: QuerySettings,
-): ReturnType<typeof useGetProjectsProjectIdRecords>;
 export function useQ(
   id: 'Q-0023-14',
   options: Parameters<typeof getRecordsRecordIdVersionsOptions>[0],
@@ -1310,6 +1539,66 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetOpsServiceControls>;
 export function useQ(
+  id: 'Q-0026-03',
+  options: Parameters<typeof getProjectsProjectIdJudgmentItemsOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdJudgmentItems>;
+export function useQ(
+  id: 'Q-0026-02',
+  options: Parameters<typeof getProjectsProjectIdJudgmentFormOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdJudgmentForm>;
+export function useQ(
+  id: 'Q-0012-01',
+  options: Parameters<typeof getProjectsProjectIdWorkItemsOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdWorkItems>;
+export function useQ(
+  id: 'Q-0012-02',
+  options: Parameters<typeof getRecordsRecordIdDependenciesOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetRecordsRecordIdDependencies>;
+export function useQ(
+  id: 'Q-0012-03',
+  options: Parameters<typeof getProjectsProjectIdNextWorkOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdNextWork>;
+export function useQ(
+  id: 'Q-0012-04',
+  options: Parameters<typeof getRecordsRecordIdWorkStatusOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetRecordsRecordIdWorkStatus>;
+export function useQ(
+  id: 'Q-0047-04',
+  options: Parameters<typeof getProjectsProjectIdDashboardOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdDashboard>;
+export function useQ(
+  id: 'Q-0047-03',
+  options: Parameters<typeof getMePendingOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetMePending>;
+export function useQ(
+  id: 'Q-0047-07',
+  options: Parameters<typeof getMeWorkOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetMeWork>;
+export function useQ(
+  id: 'Q-0052-01',
+  options: Parameters<typeof getProjectsProjectIdRisksOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdRisks>;
+export function useQ(
+  id: 'Q-0052-02',
+  options: Parameters<typeof getProjectsProjectIdTechDebtsOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdTechDebts>;
+export function useQ(
+  id: 'Q-0019-11',
+  options: Parameters<typeof getMeAgentConnectionsOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetMeAgentConnections>;
+export function useQ(
   id: keyof typeof QUERY_HOOKS,
   options: unknown,
   settings?: QuerySettings,
@@ -1377,4 +1666,17 @@ export const QUERY_KEYS = {
   get_change_requests_change_request_id_impact_preview:
     getChangeRequestsChangeRequestIdImpactPreviewQueryKey,
   get_ops_service_controls: getOpsServiceControlsQueryKey,
+  get_projects_project_id_decisions: getProjectsProjectIdDecisionsQueryKey,
+  get_projects_project_id_judgment_items: getProjectsProjectIdJudgmentItemsQueryKey,
+  get_projects_project_id_judgment_form: getProjectsProjectIdJudgmentFormQueryKey,
+  get_projects_project_id_work_items: getProjectsProjectIdWorkItemsQueryKey,
+  get_records_record_id_dependencies: getRecordsRecordIdDependenciesQueryKey,
+  get_projects_project_id_next_work: getProjectsProjectIdNextWorkQueryKey,
+  get_records_record_id_work_status: getRecordsRecordIdWorkStatusQueryKey,
+  get_projects_project_id_dashboard: getProjectsProjectIdDashboardQueryKey,
+  get_me_pending: getMePendingQueryKey,
+  get_me_work: getMeWorkQueryKey,
+  get_projects_project_id_risks: getProjectsProjectIdRisksQueryKey,
+  get_projects_project_id_tech_debts: getProjectsProjectIdTechDebtsQueryKey,
+  get_me_agent_connections: getMeAgentConnectionsQueryKey,
 } as const;

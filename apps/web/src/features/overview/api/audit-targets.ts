@@ -1,4 +1,6 @@
-import { useQ } from '../../../shared/api/queries.generated';
+import { useQuery } from '@tanstack/react-query';
+
+import { qOptions, useQ } from '../../../shared/api/queries.generated';
 import { t } from '../../../shared/i18n/t';
 /** 감사 대상의 표시 — 글(번호 · 제목, 지워졌으면 「지워진 요구」), 가는 곳(없으면 글만), 지워졌는가 */
 export interface TargetLabel {
@@ -24,11 +26,13 @@ export function useAuditTargetLabels(
   projectId: string,
 ): (row: TargetOf) => TargetLabel | undefined {
   const base = '/projects/' + encodeURIComponent(projectId);
-  const records = useQ(
-    'Q-0023-01',
-    { path: { project_id: projectId }, query: { page: 1, size: BATCH } },
-    { retry: false },
-  );
+  const records = useQuery({
+    ...qOptions('Q-0023-01', 'get_projects_project_id_records', {
+      path: { project_id: projectId },
+      query: { page: 1, size: BATCH },
+    }),
+    retry: false,
+  });
   const changes = useQ(
     'Q-0023-07',
     { path: { project_id: projectId }, query: { page: 1, size: BATCH } },

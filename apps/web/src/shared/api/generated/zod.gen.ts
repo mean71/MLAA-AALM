@@ -835,36 +835,6 @@ export const zFieldValuesCap = z.object({
 });
 
 /**
- * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
- */
-export const zFieldValues2a = z.union([
-    zFieldValuesReq,
-    zFieldValuesRg,
-    zFieldValuesDgm,
-    zFieldValuesMig,
-    zFieldValuesMrun,
-    zFieldValuesCht,
-    zFieldValuesGoal,
-    zFieldValuesKpi,
-    zFieldValuesStk,
-    zFieldValuesPer,
-    zFieldValuesOreq,
-    zFieldValuesBpf,
-    zFieldValuesBpa,
-    zFieldValuesIss,
-    zFieldValuesImpv,
-    zFieldValuesUcs,
-    zFieldValuesMpol,
-    zFieldValuesIntr,
-    zFieldValuesTbl,
-    zFieldValuesCol,
-    zFieldValuesTrl,
-    zFieldValuesIdx,
-    zFieldValuesTcn,
-    zFieldValuesCap
-]);
-
-/**
  * API 밖 쓰기 조사 결론의 지금 값(가장 큰 변경 번호)
  */
 export const zOutsideWriteFinding = z.object({
@@ -1282,6 +1252,543 @@ export const zOpsServiceControlChanged = z.object({
 });
 
 /**
+ * 결정 버전의 종류별 칸 값
+ */
+export const zFieldValuesDec = z.object({
+    'dec.date': z.iso.date(),
+    'dec.owner': z.uuid(),
+    'dec.context': z.string().optional(),
+    'dec.options': z.string().optional(),
+    'dec.result': z.string().optional(),
+    'dec.status': z.enum([
+        '제안',
+        '승인',
+        '반려',
+        '폐기'
+    ]),
+    dcl_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'dcl.no': z.string(),
+        'dcl.text': z.string()
+    })).optional()
+});
+
+/**
+ * 결정 요청(판단 항목) 버전의 종류별 칸 값
+ */
+export const zFieldValuesJi = z.object({
+    'ji.question': z.string(),
+    'ji.class': z.enum([
+        '계정·권한',
+        '승인·병합',
+        '다리·실행',
+        '원문 기록',
+        '환경·비용',
+        '화면',
+        '값·조사'
+    ]),
+    'ji.kind': z.enum([
+        '제품 동작',
+        '보장 수준',
+        '비용',
+        '값',
+        '사용자 행동',
+        '문서 승인',
+        '기술 선택',
+        '수정 요청',
+        '저장 필요성 검토'
+    ]),
+    'ji.bundle': z.enum([
+        '가',
+        '나',
+        '다'
+    ]),
+    'ji.blocks': z.uuid().optional(),
+    'ji.blocks_ver': z.int().gte(1).optional(),
+    'ji.reco': z.int().gte(1).optional(),
+    'ji.noreco_reason': z.string().optional(),
+    'ji.close': z.enum([
+        '보류',
+        '대체',
+        '취소',
+        '반영 확인'
+    ]).readonly().optional(),
+    'ji.verdict': z.enum([
+        '저장',
+        '조회로 대체',
+        '기존 구조에 통합',
+        '판단 보류'
+    ]).optional(),
+    'ji.cand': z.string().optional(),
+    'ji.scope': z.string().optional(),
+    opt_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'opt.name': z.string(),
+        'opt.effect': z.string(),
+        'opt.cost': z.string().optional(),
+        'opt.follow': z.string().optional()
+    })).optional(),
+    jb_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'jb.text': z.string(),
+        'jb.mark': z.enum(['확인함', '일반 사실 — 확인 안 함']),
+        'jb.item': z.enum([
+            '독립 사실',
+            '생성 책임',
+            '직접 수정',
+            '기존 원천',
+            '조회 대안',
+            '보존 이유',
+            '동기화 책임'
+        ]).optional(),
+        'jb.state': z.enum([
+            '미확인',
+            '해당 없음',
+            '판정 완료'
+        ]).optional()
+    })).optional()
+});
+
+/**
+ * WBS 요소(작업) 버전의 종류별 칸 값 — 고른 상태만 저장하고 보이는 상태는 계산
+ */
+export const zFieldValuesWbs = z.object({
+    'wbs.name': z.string(),
+    'wbs.done': z.string(),
+    'wbs.status': z.enum([
+        '진행 중',
+        '완료',
+        '차단'
+    ]).optional(),
+    'wbs.level': z.enum([
+        '요약',
+        '작업 패키지',
+        '마일스톤'
+    ]),
+    'wbs.parent': z.uuid().optional(),
+    'wbs.start_plan': z.iso.date().optional(),
+    'wbs.due': z.iso.date().optional(),
+    'wbs.size': z.string().optional(),
+    'wbs.order': z.int()
+});
+
+/**
+ * 위험 버전의 종류별 칸 값 — 상태는 위험 상태 연산, 담당은 담당 연산, 관련 요소 · 결정은 추적 링크
+ */
+export const zFieldValuesRsk = z.object({
+    'rsk.kind': z.enum([
+        '기술',
+        '보안',
+        '일정',
+        '비용',
+        '조직'
+    ]),
+    'rsk.cause': z.string().optional(),
+    'rsk.prob': z.enum([
+        '상',
+        '중',
+        '하'
+    ]),
+    'rsk.impact': z.enum([
+        '상',
+        '중',
+        '하'
+    ]),
+    'rsk.response': z.enum([
+        '회피',
+        '완화',
+        '전가',
+        '수용'
+    ]).optional(),
+    'rsk.plan': z.string().optional(),
+    'rsk.due': z.iso.date().optional()
+});
+
+/**
+ * 기술 부채 버전의 종류별 칸 값 — 상태는 위험 상태 연산, 담당은 담당 연산, 관련 요소 · 결정은 추적 링크
+ */
+export const zFieldValuesTd = z.object({
+    'tdb.cause': z.string().optional(),
+    'tdb.impact': z.string().optional(),
+    'tdb.repay': z.string().optional(),
+    'tdb.cost': z.string().optional(),
+    'tdb.due': z.iso.date().optional()
+});
+
+/**
+ * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
+ */
+export const zFieldValues2a = z.union([
+    zFieldValuesReq,
+    zFieldValuesRg,
+    zFieldValuesDgm,
+    zFieldValuesMig,
+    zFieldValuesMrun,
+    zFieldValuesCht,
+    zFieldValuesGoal,
+    zFieldValuesKpi,
+    zFieldValuesStk,
+    zFieldValuesPer,
+    zFieldValuesOreq,
+    zFieldValuesBpf,
+    zFieldValuesBpa,
+    zFieldValuesIss,
+    zFieldValuesImpv,
+    zFieldValuesUcs,
+    zFieldValuesMpol,
+    zFieldValuesIntr,
+    zFieldValuesTbl,
+    zFieldValuesCol,
+    zFieldValuesTrl,
+    zFieldValuesIdx,
+    zFieldValuesTcn,
+    zFieldValuesCap,
+    zFieldValuesDec,
+    zFieldValuesJi,
+    zFieldValuesWbs,
+    zFieldValuesRsk,
+    zFieldValuesTd
+]);
+
+/**
+ * 가리키는 기록
+ */
+export const zRecordRef = z.object({
+    id: z.uuid(),
+    no: z.string().optional(),
+    version: z.int().gte(1).optional()
+});
+
+/**
+ * 결정 목록 한 줄
+ */
+export const zDecisionItem = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    state: z.string().readonly(),
+    field_values: zFieldValuesDec,
+    superseded: z.enum(['일부 대체', '전부 대체']).optional()
+});
+
+/**
+ * 사람의 답 — 서버가 기록한 값
+ */
+export const zJudgmentAnswer = z.object({
+    batch_id: z.uuid(),
+    choice: z.int().gte(1).optional(),
+    same_as_reco: z.boolean().optional(),
+    by_id: z.uuid().optional(),
+    at: z.iso.datetime(),
+    utterance: z.string().optional()
+});
+
+/**
+ * 판단 항목(결정 요청) 한 줄
+ */
+export const zJudgmentItem = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    state: z.string().readonly(),
+    field_values: zFieldValuesJi,
+    status: z.enum([
+        '열림',
+        '답함',
+        '결정됨',
+        '보류',
+        '대체',
+        '취소',
+        '반영 확인'
+    ]).readonly(),
+    blocks: zRecordRef.optional(),
+    acc_id: z.uuid().optional(),
+    answer: zJudgmentAnswer.optional(),
+    unchecked_count: z.int().optional()
+});
+
+/**
+ * 선택 양식의 항목 하나 — 내가 답할 수 있는 열린 결정 요청의 지금 버전
+ */
+export const zJudgmentFormItem = z.object({
+    id: z.uuid(),
+    version: z.int().gte(1),
+    no: z.string().optional(),
+    question: z.string(),
+    reco: z.int().gte(1).optional(),
+    noreco_reason: z.string().optional(),
+    basis: z.array(z.object({
+        text: z.string(),
+        mark: z.enum(['확인함', '일반 사실 — 확인 안 함'])
+    })),
+    options: z.array(z.object({
+        line_id: z.int().gte(1),
+        name: z.string(),
+        effect: z.string(),
+        cost: z.string().optional(),
+        follow: z.string().optional()
+    }))
+});
+
+/**
+ * 선택 양식 — 저장하지 않는 조회 결과. 묶음 종류(가 · 나 · 다)와 막는 WBS 요소 차례로 묶는다
+ */
+export const zJudgmentForm = z.object({
+    groups: z.array(z.object({
+        bundle: z.enum([
+            '가',
+            '나',
+            '다'
+        ]),
+        blocks: zRecordRef.optional(),
+        items: z.array(zJudgmentFormItem)
+    }))
+});
+
+/**
+ * 일괄 응답 결과 — 항목마다 효력(한 항목이 거부돼도 나머지는 기록)
+ */
+export const zJudgmentAnswerResult = z.object({
+    batch_id: z.uuid(),
+    results: z.array(z.object({
+        item_id: z.uuid(),
+        result: z.enum([
+            '기록됨',
+            '거부됨',
+            '물음이 바뀜 — 다시 보기'
+        ]),
+        reason: z.string().optional()
+    }))
+});
+
+/**
+ * WBS 요소(작업) 한 줄
+ */
+export const zWorkItem = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    state: z.string().readonly(),
+    field_values: zFieldValuesWbs,
+    status: z.enum([
+        '차단',
+        '사람 답변 대기',
+        '승인 필요',
+        '재확인 필요',
+        '완료',
+        '진행 중',
+        '다음 예정',
+        '준비 안 됨'
+    ]).readonly(),
+    wbs_no: z.string().optional(),
+    linked_requirements: z.array(zRecordRef).optional(),
+    acc_id: z.uuid().optional(),
+    recheck: z.boolean().optional(),
+    updated_at: z.iso.datetime().optional(),
+    actual_start: z.iso.datetime().optional(),
+    actual_end: z.iso.datetime().optional(),
+    overdue: z.boolean().optional(),
+    children_done: z.int().optional(),
+    children_left: z.int().optional()
+});
+
+/**
+ * 작업 사이의 의존 한 줄 — 의존은 종류와 상관없이 앞 작업의 완료로만 풀린다
+ */
+export const zWorkDependency = z.object({
+    id: z.uuid(),
+    kind: z.enum([
+        '산출물 의존',
+        '실행 선행',
+        '검증 의존'
+    ]),
+    after: zRecordRef,
+    before: zRecordRef,
+    before_done: z.boolean(),
+    ended_at: z.iso.datetime().optional()
+});
+
+/**
+ * 다음 작업 한 줄 — 앞 작업이 모두 완료됐고 사람의 답을 기다리지 않는 작업
+ */
+export const zNextWorkItem = z.object({
+    id: z.uuid(),
+    version: z.int().gte(1),
+    name: z.string(),
+    moscow: z.enum([
+        '필수',
+        '권장',
+        '선택',
+        '제외'
+    ]).optional()
+});
+
+/**
+ * 작업 하나의 진행 상태와 기다리는 이유
+ */
+export const zWorkStatus = z.object({
+    status: z.enum([
+        '차단',
+        '사람 답변 대기',
+        '승인 필요',
+        '재확인 필요',
+        '완료',
+        '진행 중',
+        '다음 예정',
+        '준비 안 됨'
+    ]),
+    waiting: z.string().optional(),
+    waiting_kind: z.enum(['앞 작업', '사람의 판단']).optional(),
+    approval_kind: z.enum([
+        '맡기기',
+        '변경 적용',
+        '커밋'
+    ]).optional()
+});
+
+/**
+ * 프로젝트 현황 — 볼 권한이 있는 기록만 센다. 릴리스로 좁히면 모든 숫자를 그 릴리스로 다시 계산
+ */
+export const zProjectDashboard = z.object({
+    requirements_by_state: z.record(z.string(), z.int()).optional(),
+    requirements_by_moscow: z.record(z.string(), z.int()).optional(),
+    requirements_by_release: z.record(z.string(), z.int()).optional(),
+    criteria_without_work: z.int(),
+    work_by_status: z.record(z.string(), z.int()).optional(),
+    open_change_requests: z.int(),
+    open_judgment_items: z.int().optional(),
+    open_recheck_targets: z.int(),
+    next_work: z.array(zNextWorkItem),
+    work_progress: z.array(z.object({
+        id: z.uuid(),
+        wbs_no: z.string().optional(),
+        name: z.string().optional(),
+        children_done: z.int(),
+        children_left: z.int()
+    })).optional(),
+    updated_at: z.iso.datetime()
+});
+
+/**
+ * 프로젝트
+ */
+export const zProjectRef = z.object({
+    id: z.uuid(),
+    name: z.string()
+});
+
+/**
+ * 승인 · 확인 대기 한 줄 — 줄에서 바로 승인하지 않는다(줄을 누르면 원래 화면)
+ */
+export const zPendingItem = z.object({
+    kind: z.enum([
+        '변경 요청',
+        '결정 요청',
+        '재확인 대상',
+        '승인 기다리는 초안',
+        '수정 요청'
+    ]),
+    project: zProjectRef,
+    target: z.object({
+        id: z.uuid(),
+        no: z.string().optional(),
+        title: z.string().optional()
+    }),
+    blocking_work: z.int().optional(),
+    created_at: z.iso.datetime(),
+    can_handle: z.boolean()
+});
+
+/**
+ * 나에게 담당된 작업 한 줄
+ */
+export const zMyWorkItem = z.object({
+    project: zProjectRef,
+    id: z.uuid(),
+    version: z.int().gte(1),
+    wbs_no: z.string().optional(),
+    name: z.string(),
+    status: z.enum([
+        '차단',
+        '사람 답변 대기',
+        '승인 필요',
+        '재확인 필요',
+        '완료',
+        '진행 중',
+        '다음 예정',
+        '준비 안 됨'
+    ]),
+    due: z.iso.date().optional(),
+    overdue: z.boolean().optional(),
+    blocking_judgments: z.array(zRecordRef).optional(),
+    received_documents: z.array(z.object({
+        id: z.uuid(),
+        no: z.string().optional(),
+        form: z.string().optional(),
+        published_at: z.iso.datetime().optional()
+    })).optional()
+});
+
+/**
+ * 위험 대장 한 줄
+ */
+export const zRiskItem = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    state: z.string().readonly(),
+    description: z.string().optional(),
+    field_values: zFieldValuesRsk,
+    risk_state: z.enum([
+        '열림',
+        '대응 중',
+        '닫힘'
+    ]),
+    risk_state_at: z.iso.datetime().optional(),
+    assignee: zShownAssignee.optional(),
+    related: z.array(zRecordRef).optional(),
+    overdue: z.boolean().optional()
+});
+
+/**
+ * 기술 부채 대장 한 줄
+ */
+export const zTechDebtItem = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    state: z.string().readonly(),
+    description: z.string().optional(),
+    field_values: zFieldValuesTd,
+    risk_state: z.enum([
+        '열림',
+        '대응 중',
+        '닫힘'
+    ]),
+    risk_state_at: z.iso.datetime().optional(),
+    assignee: zShownAssignee.optional(),
+    related: z.array(zRecordRef).optional()
+});
+
+/**
+ * 칸 하나의 변경 — 칸 경로 → 새 값. 변경 요청의 바뀌는 칸 · 일괄 연산의 칸 고치기가 같은 꼴을 쓴다(통째 고치기는 기록 고치기 연산 그대로)
+ */
+export const zFieldChange = z.object({
+    path: zFieldPath,
+    new_value: z.unknown()
+});
+
+/**
  * 가입 초대 한 줄 — 코드와 링크의 원문은 없다
  */
 export const zOpsInvitation = z.object({
@@ -1599,36 +2106,6 @@ export const zFieldValuesUcsWritable = z.object({
 });
 
 /**
- * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
- */
-export const zFieldValues2aWritable = z.union([
-    zFieldValuesReqWritable,
-    zFieldValuesRg,
-    zFieldValuesDgmWritable,
-    zFieldValuesMigWritable,
-    zFieldValuesMrunWritable,
-    zFieldValuesCht,
-    zFieldValuesGoal,
-    zFieldValuesKpi,
-    zFieldValuesStk,
-    zFieldValuesPer,
-    zFieldValuesOreq,
-    zFieldValuesBpfWritable,
-    zFieldValuesBpaWritable,
-    zFieldValuesIss,
-    zFieldValuesImpv,
-    zFieldValuesUcsWritable,
-    zFieldValuesMpol,
-    zFieldValuesIntr,
-    zFieldValuesTbl,
-    zFieldValuesCol,
-    zFieldValuesTrl,
-    zFieldValuesIdx,
-    zFieldValuesTcn,
-    zFieldValuesCap
-]);
-
-/**
  * 기준 기록에 직접 이어진 링크 하나. 저장된 출발 → 상대 방향을 뒤집지 않는다. direction=in이면 표시 상대는 출발 끝(상대 판 = from_ver), out이면 상대 끝(상대 판 = to_ver)
  */
 export const zTraceLinkItemWritable = z.object({
@@ -1733,6 +2210,230 @@ export const zMemberItemWritable = z.object({
     id: z.uuid(),
     name: z.string().max(200),
     email: z.string().max(254).optional()
+});
+
+/**
+ * 결정 버전의 종류별 칸 값
+ */
+export const zFieldValuesDecWritable = z.object({
+    'dec.date': z.iso.date(),
+    'dec.owner': z.uuid(),
+    'dec.context': z.string().optional(),
+    'dec.options': z.string().optional(),
+    'dec.result': z.string().optional(),
+    'dec.status': z.enum([
+        '제안',
+        '승인',
+        '반려',
+        '폐기'
+    ]),
+    dcl_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        client_line_key: z.string().max(100).optional(),
+        'dcl.no': z.string(),
+        'dcl.text': z.string()
+    })).optional()
+});
+
+/**
+ * 결정 요청(판단 항목) 버전의 종류별 칸 값
+ */
+export const zFieldValuesJiWritable = z.object({
+    'ji.question': z.string(),
+    'ji.class': z.enum([
+        '계정·권한',
+        '승인·병합',
+        '다리·실행',
+        '원문 기록',
+        '환경·비용',
+        '화면',
+        '값·조사'
+    ]),
+    'ji.kind': z.enum([
+        '제품 동작',
+        '보장 수준',
+        '비용',
+        '값',
+        '사용자 행동',
+        '문서 승인',
+        '기술 선택',
+        '수정 요청',
+        '저장 필요성 검토'
+    ]),
+    'ji.bundle': z.enum([
+        '가',
+        '나',
+        '다'
+    ]),
+    'ji.blocks': z.uuid().optional(),
+    'ji.blocks_ver': z.int().gte(1).optional(),
+    'ji.reco': z.int().gte(1).optional(),
+    'ji.noreco_reason': z.string().optional(),
+    'ji.verdict': z.enum([
+        '저장',
+        '조회로 대체',
+        '기존 구조에 통합',
+        '판단 보류'
+    ]).optional(),
+    'ji.cand': z.string().optional(),
+    'ji.scope': z.string().optional(),
+    opt_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        client_line_key: z.string().max(100).optional(),
+        'opt.name': z.string(),
+        'opt.effect': z.string(),
+        'opt.cost': z.string().optional(),
+        'opt.follow': z.string().optional()
+    })).optional(),
+    jb_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        client_line_key: z.string().max(100).optional(),
+        'jb.text': z.string(),
+        'jb.mark': z.enum(['확인함', '일반 사실 — 확인 안 함']),
+        'jb.item': z.enum([
+            '독립 사실',
+            '생성 책임',
+            '직접 수정',
+            '기존 원천',
+            '조회 대안',
+            '보존 이유',
+            '동기화 책임'
+        ]).optional(),
+        'jb.state': z.enum([
+            '미확인',
+            '해당 없음',
+            '판정 완료'
+        ]).optional()
+    })).optional()
+});
+
+/**
+ * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
+ */
+export const zFieldValues2aWritable = z.union([
+    zFieldValuesReqWritable,
+    zFieldValuesRg,
+    zFieldValuesDgmWritable,
+    zFieldValuesMigWritable,
+    zFieldValuesMrunWritable,
+    zFieldValuesCht,
+    zFieldValuesGoal,
+    zFieldValuesKpi,
+    zFieldValuesStk,
+    zFieldValuesPer,
+    zFieldValuesOreq,
+    zFieldValuesBpfWritable,
+    zFieldValuesBpaWritable,
+    zFieldValuesIss,
+    zFieldValuesImpv,
+    zFieldValuesUcsWritable,
+    zFieldValuesMpol,
+    zFieldValuesIntr,
+    zFieldValuesTbl,
+    zFieldValuesCol,
+    zFieldValuesTrl,
+    zFieldValuesIdx,
+    zFieldValuesTcn,
+    zFieldValuesCap,
+    zFieldValuesDecWritable,
+    zFieldValuesJiWritable,
+    zFieldValuesWbs,
+    zFieldValuesRsk,
+    zFieldValuesTd
+]);
+
+/**
+ * 결정 목록 한 줄
+ */
+export const zDecisionItemWritable = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    field_values: zFieldValuesDecWritable,
+    superseded: z.enum(['일부 대체', '전부 대체']).optional()
+});
+
+/**
+ * 판단 항목(결정 요청) 한 줄
+ */
+export const zJudgmentItemWritable = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    field_values: zFieldValuesJiWritable,
+    blocks: zRecordRef.optional(),
+    acc_id: z.uuid().optional(),
+    answer: zJudgmentAnswer.optional(),
+    unchecked_count: z.int().optional()
+});
+
+/**
+ * WBS 요소(작업) 한 줄
+ */
+export const zWorkItemWritable = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    field_values: zFieldValuesWbs,
+    wbs_no: z.string().optional(),
+    linked_requirements: z.array(zRecordRef).optional(),
+    acc_id: z.uuid().optional(),
+    recheck: z.boolean().optional(),
+    updated_at: z.iso.datetime().optional(),
+    actual_start: z.iso.datetime().optional(),
+    actual_end: z.iso.datetime().optional(),
+    overdue: z.boolean().optional(),
+    children_done: z.int().optional(),
+    children_left: z.int().optional()
+});
+
+/**
+ * 위험 대장 한 줄
+ */
+export const zRiskItemWritable = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    description: z.string().optional(),
+    field_values: zFieldValuesRsk,
+    risk_state: z.enum([
+        '열림',
+        '대응 중',
+        '닫힘'
+    ]),
+    risk_state_at: z.iso.datetime().optional(),
+    assignee: zShownAssignee.optional(),
+    related: z.array(zRecordRef).optional(),
+    overdue: z.boolean().optional()
+});
+
+/**
+ * 기술 부채 대장 한 줄
+ */
+export const zTechDebtItemWritable = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    description: z.string().optional(),
+    field_values: zFieldValuesTd,
+    risk_state: z.enum([
+        '열림',
+        '대응 중',
+        '닫힘'
+    ]),
+    risk_state_at: z.iso.datetime().optional(),
+    assignee: zShownAssignee.optional(),
+    related: z.array(zRecordRef).optional()
 });
 
 /**
@@ -4889,7 +5590,8 @@ export const zPostProjectsProjectIdRecordsBatchBody = z.object({
             '만들기',
             '고치기',
             '범위에서 빼기',
-            '휴지통으로'
+            '휴지통으로',
+            '칸 고치기'
         ]),
         reason: z.string().optional(),
         client_key: z.string().max(100),
@@ -4900,7 +5602,8 @@ export const zPostProjectsProjectIdRecordsBatchBody = z.object({
         field_values: z.record(z.string(), z.unknown()).optional(),
         description: z.string().max(20000).nullish(),
         git_link: z.string().max(2048).nullish(),
-        warn_ack: z.boolean().optional()
+        warn_ack: z.boolean().optional(),
+        changes: z.array(zFieldChange).min(1).optional()
     })).min(1).max(500)
 });
 
@@ -6054,6 +6757,458 @@ export const zPutOpsServiceControlsControlPath = z.object({
  * 성공
  */
 export const zPutOpsServiceControlsControlResponse = zOpsServiceControlChanged;
+
+export const zGetProjectsProjectIdDecisionsPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdDecisionsQuery = z.object({
+    q: z.string().max(200).optional(),
+    filter: z.array(z.string()).optional(),
+    sort: z.string().optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdDecisionsResponse = z.object({
+    items: z.array(zDecisionItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
+export const zGetProjectsProjectIdJudgmentItemsPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdJudgmentItemsQuery = z.object({
+    status: z.enum([
+        '열림',
+        '답함',
+        '결정됨',
+        '보류',
+        '대체',
+        '취소',
+        '반영 확인'
+    ]).optional(),
+    blocks_id: z.uuid().optional(),
+    q: z.string().max(200).optional(),
+    filter: z.array(z.string()).optional(),
+    sort: z.string().optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdJudgmentItemsResponse = z.object({
+    items: z.array(zJudgmentItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
+export const zGetProjectsProjectIdJudgmentFormPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdJudgmentFormResponse = zJudgmentForm;
+
+export const zPostProjectsProjectIdJudgmentAnswersBody = z.object({
+    answers: z.array(z.object({
+        item_id: z.uuid(),
+        item_version: z.int().gte(1),
+        choice: z.int().gte(1).optional(),
+        utterance: z.string().max(20000).optional()
+    })).min(1)
+});
+
+export const zPostProjectsProjectIdJudgmentAnswersHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostProjectsProjectIdJudgmentAnswersPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zPostProjectsProjectIdJudgmentAnswersResponse = zJudgmentAnswerResult;
+
+export const zPostRecordsRecordIdJudgmentCloseBody = z.object({
+    close: z.enum([
+        '보류',
+        '대체',
+        '취소',
+        '반영 확인'
+    ]).nullable(),
+    base_version: z.int().gte(1)
+});
+
+export const zPostRecordsRecordIdJudgmentCloseHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostRecordsRecordIdJudgmentClosePath = z.object({
+    record_id: z.uuid()
+});
+
+/**
+ * 바뀐 대상의 ID와 새 버전 번호
+ */
+export const zPostRecordsRecordIdJudgmentCloseResponse = z.object({
+    id: z.uuid(),
+    version: z.int()
+});
+
+export const zGetProjectsProjectIdWorkItemsPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdWorkItemsQuery = z.object({
+    q: z.string().max(200).optional(),
+    filter: z.array(z.string()).optional(),
+    sort: z.string().optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdWorkItemsResponse = z.object({
+    items: z.array(zWorkItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
+export const zGetRecordsRecordIdDependenciesPath = z.object({
+    record_id: z.uuid()
+});
+
+export const zGetRecordsRecordIdDependenciesQuery = z.object({
+    include_ended: z.boolean().optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetRecordsRecordIdDependenciesResponse = z.object({
+    items: z.array(zWorkDependency),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
+export const zPostRecordsRecordIdDependenciesBody = z.object({
+    before_id: z.uuid(),
+    kind: z.enum([
+        '산출물 의존',
+        '실행 선행',
+        '검증 의존'
+    ]),
+    base_version: z.int().gte(1)
+});
+
+export const zPostRecordsRecordIdDependenciesHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostRecordsRecordIdDependenciesPath = z.object({
+    record_id: z.uuid()
+});
+
+/**
+ * 만든 의존
+ */
+export const zPostRecordsRecordIdDependenciesResponse = z.object({
+    id: z.uuid()
+});
+
+export const zPostDependenciesDependencyIdEndBody = z.object({
+    base_version: z.int().gte(1)
+});
+
+export const zPostDependenciesDependencyIdEndHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostDependenciesDependencyIdEndPath = z.object({
+    dependency_id: z.uuid()
+});
+
+/**
+ * 끊은 의존
+ */
+export const zPostDependenciesDependencyIdEndResponse = z.object({
+    id: z.uuid(),
+    ended_at: z.iso.datetime()
+});
+
+export const zGetProjectsProjectIdNextWorkPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdNextWorkQuery = z.object({
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdNextWorkResponse = z.object({
+    items: z.array(zNextWorkItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
+export const zGetRecordsRecordIdWorkStatusPath = z.object({
+    record_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetRecordsRecordIdWorkStatusResponse = zWorkStatus;
+
+export const zGetProjectsProjectIdDashboardPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdDashboardQuery = z.object({
+    release: z.enum([
+        'R1',
+        'R2',
+        '나중',
+        '제외'
+    ]).optional()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdDashboardResponse = zProjectDashboard;
+
+export const zGetMePendingQuery = z.object({
+    kind: z.enum([
+        '변경 요청',
+        '결정 요청',
+        '재확인 대상',
+        '승인 기다리는 초안',
+        '수정 요청'
+    ]).optional(),
+    project_id: z.uuid().optional(),
+    mine: z.boolean().optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetMePendingResponse = z.object({
+    items: z.array(zPendingItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int(),
+    counts: z.record(z.string(), z.int())
+});
+
+export const zGetMeWorkQuery = z.object({
+    project_id: z.uuid().optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetMeWorkResponse = z.object({
+    items: z.array(zMyWorkItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
+export const zGetProjectsProjectIdRisksPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdRisksQuery = z.object({
+    risk_state: z.array(z.enum([
+        '열림',
+        '대응 중',
+        '닫힘'
+    ])).optional(),
+    prob: z.enum([
+        '상',
+        '중',
+        '하'
+    ]).optional(),
+    impact: z.enum([
+        '상',
+        '중',
+        '하'
+    ]).optional(),
+    q: z.string().max(200).optional(),
+    filter: z.array(z.string()).optional(),
+    sort: z.string().optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdRisksResponse = z.object({
+    items: z.array(zRiskItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int(),
+    matrix: z.array(z.object({
+        prob: z.enum([
+            '상',
+            '중',
+            '하'
+        ]),
+        impact: z.enum([
+            '상',
+            '중',
+            '하'
+        ]),
+        count: z.int()
+    }))
+});
+
+export const zGetProjectsProjectIdTechDebtsPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdTechDebtsQuery = z.object({
+    risk_state: z.array(z.enum([
+        '열림',
+        '대응 중',
+        '닫힘'
+    ])).optional(),
+    element_id: z.uuid().optional(),
+    q: z.string().max(200).optional(),
+    filter: z.array(z.string()).optional(),
+    sort: z.string().optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdTechDebtsResponse = z.object({
+    items: z.array(zTechDebtItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
+export const zPutRecordsRecordIdRiskStateBody = z.object({
+    risk_state: z.enum([
+        '열림',
+        '대응 중',
+        '닫힘'
+    ]),
+    base_version: z.int().gte(1)
+});
+
+export const zPutRecordsRecordIdRiskStateHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPutRecordsRecordIdRiskStatePath = z.object({
+    record_id: z.uuid()
+});
+
+/**
+ * 바뀐 상태
+ */
+export const zPutRecordsRecordIdRiskStateResponse = z.object({
+    id: z.uuid(),
+    risk_state: z.enum([
+        '열림',
+        '대응 중',
+        '닫힘'
+    ]),
+    at: z.iso.datetime()
+});
+
+export const zPostRecheckTargetsReopenBody = z.object({
+    id: z.uuid(),
+    reason: z.string().max(20000)
+});
+
+export const zPostRecheckTargetsReopenHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 다시 연 재확인 대상
+ */
+export const zPostRecheckTargetsReopenResponse = z.object({
+    id: z.uuid(),
+    version: z.int().optional()
+});
 
 export const zGetOpsInvitationsQuery = z.object({
     filter: z.array(z.string()).optional(),

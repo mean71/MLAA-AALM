@@ -71,8 +71,8 @@ public final class StartupChecks {
   }
 
   /**
-   * 설치 명령(한 번 실행) — 명령 이름 · 필수 입력 · 주소 꼴, test에서는 주소가 메일 허용 목록 안. DB에 붙기 전에 막아 잘못된 주소로 첫 관리자가 생기지
-   * 않게 한다. 메시지에 주소 · 이름 값은 싣지 않는다.
+   * 설치 명령(한 번 실행) — 명령 이름 · 필수 입력 · 주소 꼴, test에서 메일 허용 목록이 있으면 주소가 그 안. DB에 붙기 전에 막아 잘못된 주소로 첫 관리자가
+   * 생기지 않게 한다. 목록이 비었으면(발송 제한 해제 뒤) 모든 주소로 보내므로 보지 않는다. 메시지에 주소 · 이름 값은 싣지 않는다.
    */
   private void bootstrap(String env) {
     String run = text("mlaa.bootstrap.run");
@@ -93,12 +93,14 @@ public final class StartupChecks {
     String email = text("mlaa.bootstrap.admin-email").toLowerCase(Locale.ROOT);
     if (!EMAIL.matcher(email).matches()) {
       found.add("설치 명령에는 첫 관리자 이메일 주소(mlaa.bootstrap.admin-email)가 있어야 한다");
-    } else if (env.equals("test")
-        && !list("mlaa.mail.recipient-allowlist").stream()
-            .map(a -> a.toLowerCase(Locale.ROOT))
-            .toList()
-            .contains(email)) {
-      found.add("test에서는 첫 관리자 주소가 메일 허용 목록(mlaa.mail.recipient-allowlist) 안에 있어야 한다");
+    } else if (env.equals("test")) {
+      List<String> allowlist =
+          list("mlaa.mail.recipient-allowlist").stream()
+              .map(a -> a.toLowerCase(Locale.ROOT))
+              .toList();
+      if (!allowlist.isEmpty() && !allowlist.contains(email)) {
+        found.add("test에서 메일 허용 목록(mlaa.mail.recipient-allowlist)이 있으면 첫 관리자 주소가 그 안에 있어야 한다");
+      }
     }
   }
 
@@ -161,9 +163,6 @@ public final class StartupChecks {
     }
     if (!list("management.endpoints.web.exposure.include").equals(List.of("health"))) {
       found.add(env + "에서는 관측 입구가 health 하나여야 한다");
-    }
-    if (env.equals("test") && list("mlaa.mail.recipient-allowlist").isEmpty()) {
-      found.add("test에서는 메일을 받는 주소 허용 목록(mlaa.mail.recipient-allowlist)이 있어야 한다");
     }
     if (env.equals("prod") && flag("mlaa.seed.enabled")) {
       found.add("prod에서는 시험 자료(mlaa.seed.enabled)를 켤 수 없다");

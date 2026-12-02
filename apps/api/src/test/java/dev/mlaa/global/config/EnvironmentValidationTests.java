@@ -138,11 +138,24 @@ class EnvironmentValidationTests {
   }
 
   @Test
-  void 시험_환경에_메일_허용_목록이_없으면_잡는다() throws IOException {
-    assertThat(check("test", Map.of("MLAA_MAIL_ALLOWLIST", ""), NO_VARIABLES))
-        .singleElement()
-        .asString()
-        .contains("허용 목록");
+  void 시험_환경의_메일_허용_목록이_비면_제한_없음으로_통과한다() throws IOException {
+    assertThat(check("test", Map.of("MLAA_MAIL_ALLOWLIST", ""), NO_VARIABLES)).isEmpty();
+    assertThat(check("test", Map.of("MLAA_MAIL_ALLOWLIST", " , "), NO_VARIABLES)).isEmpty();
+  }
+
+  @Test
+  void 시험_환경에_허용_목록_값을_주지_않아도_뜬다() throws IOException {
+    StandardEnvironment environment = load("test", Map.of());
+    Map<String, Object> without = new HashMap<>();
+    without.put("MK1_ENV", "test");
+    without.put("MLAA_AWS_ACCOUNT_ID", "000000000000");
+    environment.getPropertySources().replace("given", new MapPropertySource("given", without));
+
+    assertThat(environment.getProperty("mlaa.mail.recipient-allowlist")).isEmpty();
+    assertThat(environment.getProperty("mlaa.mail.configuration-set")).isEmpty();
+    assertThat(
+            StartupChecks.violations(environment::getProperty, NO_VARIABLES::get, List.of("test")))
+        .isEmpty();
   }
 
   @Test
@@ -227,13 +240,21 @@ class EnvironmentValidationTests {
   }
 
   @Test
-  void 시험_환경의_설치_명령은_허용_목록_밖_주소를_잡는다() throws IOException {
+  void 시험_환경의_설치_명령은_허용_목록이_있으면_그_밖_주소를_잡는다() throws IOException {
     assertThat(check("test", bootstrap("other@example.com"), NO_VARIABLES))
         .singleElement()
         .asString()
         .contains("허용 목록")
         .doesNotContain("other@example.com");
     assertThat(check("prod", bootstrap("other@example.com"), NO_VARIABLES)).isEmpty();
+  }
+
+  @Test
+  void 시험_환경의_허용_목록이_비면_설치_명령은_어느_주소든_통과한다() throws IOException {
+    Map<String, String> given = new HashMap<>(bootstrap("other@example.com"));
+    given.put("MLAA_MAIL_ALLOWLIST", "");
+
+    assertThat(check("test", given, NO_VARIABLES)).isEmpty();
   }
 
   @Test

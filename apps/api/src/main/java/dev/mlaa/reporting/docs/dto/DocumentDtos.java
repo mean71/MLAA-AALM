@@ -71,6 +71,7 @@ public final class DocumentDtos {
    * @param text 글 절의 본문
    * @param columns 표 절의 열
    * @param rows 표 절의 줄
+   * @param nextCursor 표 절의 줄이 더 있으면 다음 쪽 열쇠(없으면 끝)
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record Section(
@@ -80,7 +81,8 @@ public final class DocumentDtos {
       String kind,
       @Nullable String text,
       @Nullable List<Column> columns,
-      @Nullable List<Row> rows) {}
+      @Nullable List<Row> rows,
+      @JsonProperty("next_cursor") @Nullable String nextCursor) {}
 
   /**
    * 문서 보기.

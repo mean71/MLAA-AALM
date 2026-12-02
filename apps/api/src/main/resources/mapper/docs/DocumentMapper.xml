@@ -85,4 +85,149 @@
     order by r.no
   </select>
 
+  <!-- ================================================================ 요구사항 추적표 -->
+
+  <resultMap id="traceLine" type="dev.mlaa.reporting.docs.domain.TraceLine">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved_ver" javaType="java.lang.Integer"/>
+      <arg column="title" javaType="string"/>
+      <arg column="area_id" javaType="java.util.UUID"/>
+      <arg column="moscow" javaType="string"/>
+      <arg column="criteria" javaType="_int"/>
+      <arg column="verify" javaType="string"/>
+      <arg column="no_verify" javaType="_boolean"/>
+      <arg column="no_case" javaType="_boolean"/>
+      <arg column="no_design" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="traceCount" type="dev.mlaa.reporting.docs.domain.TraceCount">
+    <constructor>
+      <arg column="area_id" javaType="java.util.UUID"/>
+      <arg column="count" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="traceSummary" type="dev.mlaa.reporting.docs.domain.TraceSummary">
+    <constructor>
+      <arg column="requirements" javaType="_int"/>
+      <arg column="approved" javaType="_int"/>
+      <arg column="criteria" javaType="_int"/>
+      <arg column="no_verify" javaType="_int"/>
+      <arg column="no_case" javaType="_int"/>
+      <arg column="no_design" javaType="_int"/>
+      <arg column="stale_requirements" javaType="_int"/>
+      <arg column="stale_links" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="traceRef" type="dev.mlaa.reporting.docs.domain.TraceRef">
+    <constructor>
+      <arg column="from_id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="to_id" javaType="java.util.UUID"/>
+      <arg column="to_no" javaType="string"/>
+      <arg column="to_ver" javaType="_int"/>
+      <arg column="to_latest" javaType="_int"/>
+      <arg column="to_approved" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 추적표에 싣는 요구 — 요구 목록의 기본 범위와 같다(지금 판 · 휴지통 뺌 · 폐기 뺌). 기능 영역은 살아 있는
+       요구사항 문서를 가리킬 때만(g) -->
+  <sql id="traceFrom">
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    left join mlaa.v_record_approved a on a.rec_id = r.id
+    left join mlaa.record g on g.id::text = v.field_values ->> 'req.group'
+      and g.project_id = r.project_id and g.kind = '요구사항 문서'
+      and g.trashed_at is null and g.purged_at is null
+    where r.project_id = #{projectId} and r.kind = '요구'
+      and r.trashed_at is null and r.purged_at is null
+      and v.field_values ->> 'req.status' is distinct from '폐기'
+  </sql>
+
+  <!-- 나가는 살아 있는 링크 가운데 상대가 그 뒤 새 판이 된 것 — 기록의 추적 링크 목록 · 정의서와 같은 식 -->
+  <sql id="staleOut">
+    (select count(*) from mlaa.trace_link l
+      where l.from_id = r.id and l.ended_at is null
+        and l.to_ver &lt; (select max(x.ver) from mlaa.record_version x where x.rec_id = l.to_id))::int
+  </sql>
+
+  <sql id="criteriaCount">
+    (select count(*) from mlaa.acceptance_criterion c
+      where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준')::int
+  </sql>
+
+  <select id="traceLines" resultMap="traceLine">
+    select r.id, r.no, v.ver, a.approved_ver, v.title, g.id as area_id,
+           (select c.moscow from mlaa.acceptance_criterion c
+             where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준' and c.release = 'R1'
+             order by array_position(array['필수', '권장', '선택', '제외']::text[], c.moscow) limit 1) as moscow,
+           <include refid="criteriaCount"/> as criteria,
+           (select string_agg(m.method || ' ' || m.n::text, ' · ' order by m.method)
+              from (select u.method, count(*) as n
+                      from mlaa.acceptance_criterion c, unnest(c.verify_methods) as u(method)
+                     where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준'
+                     group by u.method) m) as verify,
+           <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoVerify"/> as no_verify,
+           <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoCase"/> as no_case,
+           <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoDesign"/> as no_design
+    <include refid="traceFrom"/>
+    <choose>
+      <when test="unassigned">and g.id is null</when>
+      <otherwise>and g.id = #{areaId}</otherwise>
+    </choose>
+    order by
+      array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
+            from regexp_matches(r.no, '([0-9]+|[^0-9]+)', 'g') parts(part)),
+      r.id
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="traceCounts" resultMap="traceCount">
+    select g.id as area_id, count(*)::int as count
+    <include refid="traceFrom"/>
+    group by g.id
+  </select>
+
+  <!-- 쪽과 무관한 셈 — 미추적 항목은 요구 목록의 「없음 n」과 같은 식 -->
+  <select id="traceSummary" resultMap="traceSummary">
+    select count(*)::int as requirements,
+           count(*) filter (where t.approved)::int as approved,
+           coalesce(sum(t.criteria), 0)::int as criteria,
+           count(*) filter (where t.no_verify)::int as no_verify,
+           count(*) filter (where t.no_case)::int as no_case,
+           count(*) filter (where t.no_design)::int as no_design,
+           count(*) filter (where t.stale > 0)::int as stale_requirements,
+           coalesce(sum(t.stale), 0)::int as stale_links
+    from (
+      select coalesce(a.approved_ver = v.ver, false) as approved,
+             <include refid="criteriaCount"/> as criteria,
+             <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoVerify"/> as no_verify,
+             <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoCase"/> as no_case,
+             <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoDesign"/> as no_design,
+             <include refid="staleOut"/> as stale
+      <include refid="traceFrom"/>
+    ) t
+  </select>
+
+  <!-- 상대 판(v)이 승인본인가는 기록 엔진의 판 승인 식을 그대로 쓴다 -->
+  <select id="traceRefs" resultMap="traceRef">
+    select l.from_id, l.kind, o.id as to_id, o.no as to_no, l.to_ver,
+           (select max(x.ver) from mlaa.record_version x where x.rec_id = o.id)::int as to_latest,
+           <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.versionApproved"/> as to_approved
+    from mlaa.trace_link l
+    join mlaa.record o on o.id = l.to_id and o.kind = '요구'
+      and o.trashed_at is null and o.purged_at is null
+    join mlaa.record_version v on v.rec_id = o.id and v.ver = l.to_ver
+    where l.ended_at is null and l.from_id in
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    order by l.from_id, l.kind, o.no, l.id
+  </select>
+
 </mapper>

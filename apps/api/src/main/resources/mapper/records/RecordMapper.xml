@@ -283,22 +283,27 @@
           and strpos(lower(concat_ws(' ', c.text, c.line_no, c.line_kind, c.release, c.moscow,
                         array_to_string(c.verify_methods, ' '))), lower(#{query.search})) > 0))
     </if>
-    <if test="query.only == '검증 방법 없음'">
-      and exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
-        and c.line_kind = '수용 기준' and cardinality(c.verify_methods) = 0)
-    </if>
-    <if test="query.only == '시험 케이스 없음'">
-      and exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
-        and c.line_kind = '수용 기준' and '시험' = any(c.verify_methods)
-        and not exists (select 1 from mlaa.trace_link l join mlaa.record t on t.id = l.from_id
-          where l.to_id = r.id and l.to_item = c.no and l.kind = '시험함' and l.ended_at is null
-            and t.kind = '시험 케이스' and t.trashed_at is null and t.purged_at is null))
-    </if>
-    <if test="query.only == '받은 설계 없음'">
-      and not exists (select 1 from mlaa.trace_link l join mlaa.record d on d.id = l.from_id
-        where l.to_id = r.id and l.kind = '만족' and l.ended_at is null
-          and d.trashed_at is null and d.purged_at is null)
-    </if>
+    <if test="query.only == '검증 방법 없음'">and <include refid="gapNoVerify"/></if>
+    <if test="query.only == '시험 케이스 없음'">and <include refid="gapNoCase"/></if>
+    <if test="query.only == '받은 설계 없음'">and <include refid="gapNoDesign"/></if>
+  </sql>
+
+  <!-- 요구의 미추적 항목 — 요구 r의 판 v에 대한 참 · 거짓 식. 요구 목록의 「없음 n」과 요구사항 추적표가 이 식 하나를 함께 쓴다 -->
+  <sql id="gapNoVerify">
+    exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
+      and c.line_kind = '수용 기준' and cardinality(c.verify_methods) = 0)
+  </sql>
+  <sql id="gapNoCase">
+    exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
+      and c.line_kind = '수용 기준' and '시험' = any(c.verify_methods)
+      and not exists (select 1 from mlaa.trace_link l join mlaa.record t on t.id = l.from_id
+        where l.to_id = r.id and l.to_item = c.no and l.kind = '시험함' and l.ended_at is null
+          and t.kind = '시험 케이스' and t.trashed_at is null and t.purged_at is null))
+  </sql>
+  <sql id="gapNoDesign">
+    not exists (select 1 from mlaa.trace_link l join mlaa.record d on d.id = l.from_id
+      where l.to_id = r.id and l.kind = '만족' and l.ended_at is null
+        and d.trashed_at is null and d.purged_at is null)
   </sql>
   <select id="requirements" resultMap="row">
     select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver, v.ver as latest_ver,

@@ -125,4 +125,60 @@ public final class TraceLinkDtos {
    * @param size 쪽 크기
    */
   public record Page(List<Item> items, int total, int page, int size) {}
+
+  /**
+   * 기록의 낡은 링크 한 줄 — 이 기록에서 나가는 살아 있는 링크 가운데 상대가 그 뒤 새 판이 됐거나 보관된 것.
+   *
+   * @param toId 상대 기록
+   * @param toVersion 이을 때 고정한 상대 판
+   * @param latestVersion 상대의 지금 판
+   * @param stale 낡은 버전 참조인가
+   * @param archivedReference 보관된 기록 참조인가
+   * @param impacted 이 기록에 그 상대가 원인인 열린 재확인 대상이 있는가
+   * @param targetId 그 재확인 대상의 영향받는 기록(이 기록)
+   * @param targetVersion 그 재확인 대상이 기대던 판
+   * @param close 마지막 재확인 대상의 해결 유형(열려 있으면 빔)
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record StaleItem(
+      @JsonProperty("to_id") UUID toId,
+      @JsonProperty("to_ver") int toVersion,
+      @JsonProperty("version_file_ver") int latestVersion,
+      boolean stale,
+      @JsonProperty("archref") boolean archivedReference,
+      boolean impacted,
+      @JsonProperty("target_id") @Nullable UUID targetId,
+      @JsonProperty("target_ver") @Nullable Integer targetVersion,
+      @Nullable String close) {}
+
+  /** 낡은 링크 목록 */
+  public record StalePage(List<StaleItem> items, int total, int page, int size) {}
+
+  /**
+   * 이 기록을 가리키는 지금 기록 한 줄 — 들어오는 살아 있는 링크.
+   *
+   * @param kind 가리키는 기록의 종류
+   * @param title 가리키는 기록의 지금 제목
+   * @param fromId 가리키는 기록
+   * @param linkKind 링크 종류
+   * @param field 칸이 가리켜서 생긴 연결이면 그 칸
+   * @param toVersion 가리킨 그때 판(이 기록의)
+   * @param toClause 가리킨 조항
+   * @param targetId 가리키는 기록에 이 기록이 원인인 재확인 대상이 있으면 그 기록
+   * @param close 마지막 재확인 대상의 해결 유형(열려 있으면 빔)
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record ReferrerItem(
+      String kind,
+      @Nullable String title,
+      @JsonProperty("from_id") UUID fromId,
+      @JsonProperty("trace_link_kind") String linkKind,
+      @Nullable String field,
+      @JsonProperty("to_ver") int toVersion,
+      @JsonProperty("to_clause") @Nullable String toClause,
+      @JsonProperty("target_id") @Nullable UUID targetId,
+      @Nullable String close) {}
+
+  /** 가리키는 기록 목록 */
+  public record ReferrerPage(List<ReferrerItem> items, int total, int page, int size) {}
 }

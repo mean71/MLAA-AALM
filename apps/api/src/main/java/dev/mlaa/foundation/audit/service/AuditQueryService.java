@@ -74,9 +74,55 @@ public class AuditQueryService {
       @Nullable String group,
       int page,
       int size) {
+    return list(
+        current,
+        targetKind,
+        targetId,
+        decision,
+        relatedAccountId,
+        null,
+        search,
+        filter,
+        sort,
+        group,
+        page,
+        size);
+  }
+
+  /**
+   * 프로젝트로 좁히면(inProject) 그 프로젝트와 그 안 대상(기록 · 변경 요청 · 역할 할당 · 추적 링크)의 사건만 남긴다 — 대상 하나로 좁힌 조회와 같은
+   * 판정(그 프로젝트 범위의 감사 보기 + 내용 보기)이고, 보이는 범위 규칙은 그대로다. 대상과 함께 주지 않는다.
+   */
+  @Transactional(readOnly = true)
+  public Page list(
+      CurrentAccount current,
+      @Nullable String targetKind,
+      @Nullable UUID targetId,
+      @Nullable String decision,
+      @Nullable UUID relatedAccountId,
+      @Nullable UUID inProject,
+      @Nullable String search,
+      @Nullable List<String> filter,
+      @Nullable String sort,
+      @Nullable String group,
+      int page,
+      int size) {
     scope.organization(current.organizationId());
+    if (inProject != null && targetId != null) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED, "/project_id", "프로젝트와 대상 가운데 하나로만 좁힙니다");
+    }
     // 프로젝트(또는 그 안의 대상)로 좁힌 조회는 그 프로젝트 범위의 감사 보기로, 그 밖은 조직 범위로 판정한다.
-    UUID projectId = targetId == null ? null : mapper.recordProject(targetId);
+    UUID projectId = null;
+    if (targetId != null) {
+      projectId = mapper.recordProject(targetId);
+    } else if (inProject != null) {
+      projectId = mapper.recordProject(inProject);
+      // 조직 안의 프로젝트가 아니면 없는 것으로 답한다(조직 범위 감사로 넘기지 않는다)
+      if (!inProject.equals(projectId)) {
+        throw new MlaaException(ErrorCode.NOT_VISIBLE);
+      }
+    }
     permissions.require(current, "P-VIEW-META", projectId);
     if (decision != null && !DECISIONS.contains(decision)) {
       throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/decision", "허용 · 거부 · 버전 불일치 가운데 하나");
@@ -93,7 +139,9 @@ public class AuditQueryService {
     ListConditions conditions =
         ListConditions.of(search, filter, sort, group, page, size, AUDIT_SORT);
     List<Item> items =
-        mapper.list(targetKind, targetId, decision, relatedAccountId, projects, conditions).stream()
+        mapper
+            .list(targetKind, targetId, decision, relatedAccountId, inProject, projects, conditions)
+            .stream()
             .map(row ->
                 new Item(
                     row.accountId(),
@@ -110,7 +158,8 @@ public class AuditQueryService {
             .toList();
     return new Page(
         items,
-        mapper.count(targetKind, targetId, decision, relatedAccountId, projects, conditions),
+        mapper.count(
+            targetKind, targetId, decision, relatedAccountId, inProject, projects, conditions),
         conditions.page(),
         conditions.size());
   }

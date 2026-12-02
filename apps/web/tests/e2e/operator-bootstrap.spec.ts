@@ -92,6 +92,37 @@ test('설치가 낸 첫 접속 링크로 서비스 관리자가 로그인해 가
   await expect(last.getByRole('row').nth(1)).toContainText('흐름 시험 — 가입 다시 받기');
   await expect(last.getByRole('row').nth(1)).toContainText('운영 담당');
   await shot(page, '설치-04-마지막-바꿈');
+
+  // 두 상한을 함께 바꾸기(하나는 올리고 하나는 내림) — 패스키는 한 번, 쓰기도 한 번이고 둘 다 바뀐다
+  const before = await (await page.request.get('/api/v1/ops/service-controls')).json();
+  const signupTo = String(Number(before.signup.limit) + 5);
+  const codeTo = String(Number(before.code.limit) - 1);
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (
+      request.method() !== 'GET' &&
+      (path.startsWith('/api/v1/ops/service-controls') || path === '/api/v1/approvals')
+    )
+      sent.push(`${request.method()} ${path}`);
+  });
+  await door.getByRole('button', { name: '편집' }).click();
+  await door.getByLabel('하루 가입 상한').fill(signupTo);
+  await door.getByLabel('인증번호 하루 상한').fill(codeTo);
+  await door.getByLabel('사유').fill('흐름 시험 — 상한 둘 함께');
+  await door.getByRole('button', { name: '저장' }).click();
+  await expect(door.getByRole('heading', { name: '바꾸기 전 확인' })).toBeVisible();
+  await shot(page, '설치-04a-상한-둘-확인');
+  await door.getByRole('button', { name: '패스키로 바꾸기' }).click();
+  await expect(door.getByText('바꿨습니다')).toBeVisible();
+  expect(sent).toEqual(['POST /api/v1/approvals', 'PUT /api/v1/ops/service-controls']);
+  const after = await (await page.request.get('/api/v1/ops/service-controls')).json();
+  expect(after.signup.limit).toBe(signupTo);
+  expect(after.code.limit).toBe(codeTo);
+  await expect(last.getByRole('row').filter({ hasText: '흐름 시험 — 상한 둘 함께' })).toHaveCount(
+    2,
+  );
+  await shot(page, '설치-04b-상한-둘-바뀜');
   // 탭은 가입 문 · 가입 초대 · 고지 문서 셋
   await expect(page.getByRole('tab')).toHaveText(['가입 문 · 운영 제어', '가입 초대', '고지 문서']);
 

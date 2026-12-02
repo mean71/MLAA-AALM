@@ -11,7 +11,13 @@ import { Tabs } from '../../../../shared/ui/base/tabs';
 import { DataTable } from '../../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../../shared/ui/page-head/page-head';
 import { ErrorState, StatePanel, errorMessage } from '../../../../shared/ui/state/state-panel';
-import { changeControl, useControlRefresh, type ControlChange } from '../api/service-controls';
+import { formatWhen } from '../../../../shared/lib/when';
+import {
+  changeControls,
+  needsPasskey,
+  useControlRefresh,
+  type ControlChange,
+} from '../api/service-controls';
 import {
   CONTROLS,
   GATE_VALUES,
@@ -31,9 +37,8 @@ const DOOR_TONE: Record<string, StatusTone> = {
   닫힘: 'neutral',
 };
 
-function at(value: string | undefined): string {
-  return value ? new Date(value).toLocaleString('ko-KR') : '';
-}
+/** 마지막 바꿈 표의 한 쪽 줄 수 — 서버가 주는 최근 줄을 화면에서 나눠 보인다 */
+const HISTORY_PAGE = 10;
 
 /** 서버가 준 까닭 — 문제 응답의 자세한 글(없으면 제목), 연결 끊김 · 잦음은 공통 안내 */
 function reasonOf(error: unknown): string {
@@ -219,7 +224,7 @@ function DoorView({ data }: { data: ServiceControls }) {
         note={t('ops.gate.today.signupNote')}
       />
       <Daily
-        designId={undefined}
+        designId="PG-ADM-01:n-codes"
         label={t('ops.gate.today.code')}
         today={data.code.today}
         limit={data.code.limit}
@@ -238,7 +243,7 @@ function Daily({
   reached,
   note,
 }: {
-  designId: string | undefined;
+  designId: string;
   label: string;
   today: number;
   limit: string;
@@ -360,6 +365,7 @@ function DoorEditor({
           onChange={(event) => setDraft({ ...draft, signup: event.target.value })}
         />
         <TextField
+          data-design-id="PG-ADM-01:f-ccap"
           label={t('ops.gate.field.codeLimit')}
           inputMode="numeric"
           value={draft.code}
@@ -442,25 +448,28 @@ function Confirm({
 }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const keys = useRef<Partial<Record<ControlId, string>>>({});
+  const pending = useRef<{ key: string; approvalId?: string } | null>(null);
   const refresh = useControlRefresh();
-  const passkey = changes.some((c) => raises(c.control, c.from, c.to));
+  const batch: ControlChange[] = changes.map((c) => ({
+    control: c.control,
+    base: c.from,
+    value: c.to,
+  }));
+  const passkey = needsPasskey(batch);
 
+  // 바꿀 칸이 여럿이어도 재확인 한 번 · 쓰기 한 번 — 전부 바뀌거나 전부 안 바뀐다
   const apply = async () => {
     setBusy(true);
     setFailure(null);
     try {
-      for (const c of changes) {
-        const key = (keys.current[c.control] ??= crypto.randomUUID());
-        const change: ControlChange = { control: c.control, base: c.from, value: c.to, reason };
-        await changeControl(change, key);
-        delete keys.current[c.control];
-      }
+      pending.current ??= { key: crypto.randomUUID() };
+      await changeControls(batch, reason, pending.current);
+      pending.current = null;
       await refresh();
       onDone();
     } catch (error) {
-      // 응답을 받지 못했으면 같은 요청 번호로 다시 보낸다 — 받았으면 새 번호로
-      if (error instanceof HttpError && error.status !== 0) keys.current = {};
+      // 응답을 받지 못했으면 같은 요청 번호 · 같은 승인으로 다시 보낸다 — 서버가 답했으면 새 요청으로
+      if (error instanceof HttpError && error.status !== 0) pending.current = null;
       setFailure(reasonOf(error));
       await refresh();
     } finally {
@@ -504,6 +513,10 @@ function Confirm({
 
 function History({ data }: { data: ServiceControls }) {
   type Row = ServiceControls['history'][number];
+  const [page, setPage] = useState(1);
+  const pages = Math.max(1, Math.ceil(data.history.length / HISTORY_PAGE));
+  const shown = Math.min(page, pages);
+  const rows = data.history.slice((shown - 1) * HISTORY_PAGE, shown * HISTORY_PAGE);
   return (
     <section aria-labelledby="ops-last" className="flex flex-col gap-2">
       <h2 id="ops-last" className="text-xl font-bold text-text-strong">
@@ -514,9 +527,16 @@ function History({ data }: { data: ServiceControls }) {
         <DataTable<Row>
           label={t('ops.gate.last.title')}
           stack
-          rows={data.history}
+          rows={rows}
           rowKey={(row) => row.id}
           emptyText={t('ops.gate.last.empty')}
+          paging={{
+            page: shown,
+            size: HISTORY_PAGE,
+            total: data.history.length,
+            showRange: true,
+            onPage: setPage,
+          }}
           columns={[
             { key: 'target', header: t('ops.gate.last.col.target'), cell: (row) => row.control },
             {
@@ -534,7 +554,7 @@ function History({ data }: { data: ServiceControls }) {
               header: t('ops.gate.last.col.by'),
               cell: (row) => row.changed_by ?? t('ops.gate.last.service'),
             },
-            { key: 'at', header: t('ops.gate.last.col.at'), cell: (row) => at(row.at) },
+            { key: 'at', header: t('ops.gate.last.col.at'), cell: (row) => formatWhen(row.at) },
           ]}
         />
       </div>

@@ -1282,6 +1282,43 @@ export const zOpsServiceControlChanged = z.object({
 });
 
 /**
+ * 운영 제어 하나의 바꿈(묶음의 한 줄)
+ */
+export const zOpsServiceControlChangeItem = z.object({
+    control: z.enum([
+        'signup-gate',
+        'signup-daily-limit',
+        'code-daily-limit'
+    ]),
+    base_value: z.string().max(20),
+    value: z.string().max(20)
+});
+
+/**
+ * 운영 제어 여럿을 한 처리로 바꾸기
+ */
+export const zOpsServiceControlsUpdate = z.object({
+    changes: z.array(zOpsServiceControlChangeItem).min(1).max(3),
+    reason: z.string().max(1000),
+    approval_id: z.uuid().optional()
+});
+
+/**
+ * 묶음으로 바꾼 결과
+ */
+export const zOpsServiceControlsChanged = z.object({
+    events: z.array(z.object({
+        control: z.enum([
+            'signup-gate',
+            'signup-daily-limit',
+            'code-daily-limit'
+        ]),
+        event_id: z.uuid()
+    })),
+    at: z.iso.datetime()
+});
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -3885,6 +3922,7 @@ export const zGetProjectsProjectIdRecheckTargetsQuery = z.object({
         '보류',
         '취소'
     ]).optional(),
+    include_closed: z.boolean().optional().default(false),
     q: z.string().max(200).optional(),
     filter: z.array(z.string()).optional(),
     sort: z.string().optional(),
@@ -3965,8 +4003,72 @@ export const zGetProjectsProjectIdRecheckTargetsResponse = z.object({
         ]).optional(),
         cause_rec_id: z.uuid().optional(),
         cause_ver: z.int().optional(),
+        cause_no: z.string().optional(),
+        cause_title: z.string().optional(),
         target_id: z.uuid().optional(),
         target_ver: z.int().optional(),
+        target_kind: z.enum([
+            '요구',
+            '결정',
+            'WBS 요소',
+            '결정 요청',
+            '요구사항 문서',
+            '화면',
+            '화면 흐름',
+            '화면 이동',
+            '테이블',
+            '컬럼',
+            '테이블 관계',
+            '색인',
+            '전환 계획',
+            '전환 회차',
+            'API',
+            'API 칸',
+            '오류 코드',
+            '외부 연계',
+            '전문 항목',
+            '아키텍처 요소',
+            '아키텍처 관계',
+            '자산',
+            '신뢰 경계',
+            '위협',
+            '대응책',
+            '시퀀스',
+            '상태 전이',
+            '프로그램 설계',
+            '품질 속성 시나리오',
+            '제약',
+            '정의서 절 글',
+            '그림',
+            '시험 계획',
+            '시험 시나리오',
+            '시험 케이스',
+            '시험 회차',
+            '결함',
+            '헌장',
+            '목표',
+            '성과 지표',
+            '이해관계자',
+            '페르소나',
+            '원 요구',
+            '업무 흐름',
+            '활동',
+            '문제점',
+            '개선',
+            '유스케이스',
+            '위험',
+            '기술 부채',
+            '화면 설계서',
+            '용량 산정',
+            '조회 정의',
+            '조회 항목',
+            '보존 정책 항목',
+            '테이블 제약',
+            '모델링 방침',
+            '무결성 규칙'
+        ]).optional(),
+        target_no: z.string().optional(),
+        target_title: z.string().optional(),
         via_kind: z.enum([
             '요구–WBS 연결',
             '근거',
@@ -4033,7 +4135,17 @@ export const zGetProjectsProjectIdRecheckTargetsResponse = z.object({
     })).optional(),
     total: z.int().optional(),
     page: z.int().optional(),
-    size: z.int().optional()
+    size: z.int().optional(),
+    state_counts: z.array(z.object({
+        state: z.enum([
+            '열림',
+            '갱신함',
+            '영향 없음',
+            '보류',
+            '취소'
+        ]),
+        count: z.int()
+    })).optional()
 });
 
 export const zPostRecheckTargetsCloseBody = z.object({
@@ -5934,6 +6046,18 @@ export const zPostOrgTeamsTeamIdArchiveResponse = z.object({
  * 성공
  */
 export const zGetOpsServiceControlsResponse = zOpsServiceControls;
+
+export const zPutOpsServiceControlsBody = zOpsServiceControlsUpdate;
+
+export const zPutOpsServiceControlsHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 성공
+ */
+export const zPutOpsServiceControlsResponse = zOpsServiceControlsChanged;
 
 export const zPutOpsServiceControlsControlBody = zOpsServiceControlUpdate;
 

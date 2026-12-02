@@ -30,6 +30,8 @@ const OWNER = {
 const originalAdapter = client.defaults.adapter;
 let me: typeof ADMIN | typeof OWNER = ADMIN;
 let calls: string[] = [];
+/** 서비스 관리자 계정의 서비스 범위 행위 */
+let serviceActions: string[] = ['P-OP-INVITE', 'P-OP-SERVICE-CONTROL'];
 
 const adapter: AxiosAdapter = (config) => {
   const [path] = (config.url ?? '').split('?');
@@ -40,13 +42,16 @@ const adapter: AxiosAdapter = (config) => {
     return ok(me);
   }
   if (path === '/api/v1/me/permissions') {
-    return ok({ scope_kind: '조직', authz_version: 1, actions: ['P-ACCOUNT-ISSUE', 'P-PROJECT'] });
+    return me.kind === '서비스 관리자'
+      ? ok({ scope_kind: '서비스', authz_version: 1, actions: serviceActions })
+      : ok({ scope_kind: '조직', authz_version: 1, actions: ['P-ACCOUNT-ISSUE', 'P-PROJECT'] });
   }
   return ok({ items: [], total: 0, page: 1, size: 50 });
 };
 
 beforeEach(() => {
   me = ADMIN;
+  serviceActions = ['P-OP-INVITE', 'P-OP-SERVICE-CONTROL'];
   calls = [];
   window.localStorage.clear();
   client.defaults.adapter = adapter;
@@ -64,6 +69,7 @@ function open(at: string) {
         children: [
           { index: true, id: 'PG-HOME-01', Component: DashboardRoute },
           { path: 'ops', id: 'PG-ADM-00', Component: OpsEntryRoute },
+          { path: 'ops/invitations', id: 'PG-ADM-01', Component: () => <h1>운영 제어 화면</h1> },
           { path: '*', id: 'PG-COM-20', Component: NotFoundRoute },
         ],
       },
@@ -85,25 +91,33 @@ const menuLinks = () =>
     a.getAttribute('href'),
   );
 
-test('서비스 관리자 계정은 첫 주소에서 서비스 관리 입구로 간다 — 프로젝트 목록 · 조직 메뉴를 보지 않는다', async () => {
+test('서비스 관리자 계정은 첫 주소에서 입구를 거쳐 들어갈 수 있는 첫 서비스 관리 화면으로 간다 — 프로젝트 목록 · 조직 메뉴를 보지 않는다', async () => {
   const router = open('/');
 
   expect(
-    await screen.findByRole('heading', { name: '서비스 관리 화면은 준비 중입니다' }),
+    await screen.findByRole('heading', { name: '운영 제어 화면' }, { timeout: 5000 }),
   ).toBeInTheDocument();
-  expect(router.state.location.pathname).toBe('/ops');
-  expect(screen.getByText('지금 이 계정으로 할 수 있는 일은 없습니다.')).toBeInTheDocument();
-  expect(menuLinks()).toEqual(['/ops']);
+  expect(router.state.location.pathname).toBe('/ops/invitations');
+  await waitFor(() => expect(menuLinks()).toEqual(['/ops', '/ops/invitations']));
   expect(calls).not.toContain('get /api/v1/projects');
-  expect(calls).not.toContain('get /api/v1/me/permissions');
 });
 
-test('준비 중인 서비스 관리 화면은 이름만 보인다 — 본문에 링크를 두지 않는다', async () => {
-  open('/ops');
+test('서비스 범위 할당이 허용한 행위가 없으면 입구에 빈 메뉴 안내와 준비 중인 화면 이름만 보인다', async () => {
+  serviceActions = [];
+  const router = open('/ops');
 
-  const planned = await screen.findByRole('region', { name: '준비 중인 화면' });
-  expect(planned).toHaveTextContent('운영 제어·가입 초대');
+  expect(
+    await screen.findByRole(
+      'heading',
+      { name: '들어갈 수 있는 메뉴가 없습니다' },
+      { timeout: 5000 },
+    ),
+  ).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe('/ops');
+  expect(screen.getByText('역할을 받으면 여기에 메뉴가 보입니다.')).toBeInTheDocument();
+  const planned = screen.getByRole('region', { name: '준비 중인 화면' });
   expect(planned.querySelectorAll('a, button')).toHaveLength(0);
+  await waitFor(() => expect(menuLinks()).toEqual(['/ops']));
 });
 
 test('조직의 계정이 입구 주소로 오면 없는 주소와 같은 화면을 본다 — 메뉴에 서비스 관리가 없다', async () => {
@@ -111,7 +125,6 @@ test('조직의 계정이 입구 주소로 오면 없는 주소와 같은 화면
   open('/ops');
 
   expect(await screen.findByRole('heading', { name: '찾는 화면이 없습니다' })).toBeInTheDocument();
-  expect(screen.queryByText('서비스 관리 화면은 준비 중입니다')).not.toBeInTheDocument();
   await waitFor(() => expect(menuLinks()).toEqual(['/', '/org/users', '/org/audit']));
 });
 
@@ -120,5 +133,5 @@ test('서비스 관리자 계정이 없는 주소로 와도 메뉴는 서비스 
 
   expect(await screen.findByRole('heading', { name: '찾는 화면이 없습니다' })).toBeInTheDocument();
   // 없음 화면은 세션을 읽는 동안에도 뜬다 — 계정을 읽고 나면 메뉴가 서비스 관리의 것으로 정해진다
-  await waitFor(() => expect(menuLinks()).toEqual(['/ops']));
+  await waitFor(() => expect(menuLinks()).toEqual(['/ops', '/ops/invitations']));
 });

@@ -61,7 +61,11 @@ public class ApprovalService {
   /** 승인 목록에서 정렬할 수 있는 열 */
   private static final Set<String> APPROVAL_SORT = Set.of("approved_at", "target_ver", "action_id");
 
-  private static final Set<String> MANAGEMENT = Set.of("역할 할당", "역할 할당 회수", "권한 역할");
+  /** 서비스 운영 제어(가입 문 · 상한)를 바꾸는 승인 — 서비스 관리자 본인의 패스키 다시 확인. 입력 지문에 묶인다 */
+  private static final String SERVICE_CONTROL = "운영 제어";
+
+  private static final Set<String> MANAGEMENT =
+      Set.of("역할 할당", "역할 할당 회수", "권한 역할", SERVICE_CONTROL);
 
   private final ApprovalMapper mapper;
   private final AuthorizationPort permissions;
@@ -342,9 +346,13 @@ public class ApprovalService {
     return action;
   }
 
-  /** 관리 승인의 행위 — 권한 역할(만들기 · 고치기)은 역할 쓰기, 역할 할당 · 회수는 역할 주기 */
+  /** 관리 승인의 행위 — 권한 역할(만들기 · 고치기)은 역할 쓰기, 운영 제어는 공개 운영 제어, 역할 할당 · 회수는 역할 주기 */
   private static String managementAction(String targetKind) {
-    return targetKind.equals("권한 역할") ? "P-ROLE-WRITE" : "P-GRANT";
+    return switch (targetKind) {
+      case "권한 역할" -> "P-ROLE-WRITE";
+      case SERVICE_CONTROL -> "P-OP-SERVICE-CONTROL";
+      default -> "P-GRANT";
+    };
   }
 
   /** 지금 승인할 수 있는 대상인지 본다 — 볼 수 없으면 없는 것으로, 할 수 없으면 까닭과 함께 */

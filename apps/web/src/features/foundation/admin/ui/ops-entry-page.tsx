@@ -4,7 +4,7 @@ import { StatePanel } from '../../../../shared/ui/state/state-panel';
 import { plannedOpsScreens, type PlannedGroup } from '../model/planned';
 
 /**
- * 서비스 관리 입구 — 열린 서비스 관리 화면이 없는 동안의 본문.
+ * 서비스 관리 입구 — 들어갈 수 있는 서비스 관리 화면이 없을 때의 본문(역할을 받으면 메뉴가 보인다).
  * 조직의 것은 아무것도 싣지 않는다. 준비 중인 화면은 이름만 보인다(링크 · 날짜 약속 없음).
  */
 export function OpsEntryPage({ planned = plannedOpsScreens() }: { planned?: PlannedGroup[] }) {
@@ -13,11 +13,15 @@ export function OpsEntryPage({ planned = plannedOpsScreens() }: { planned?: Plan
       <PageHead title={t('page.ops.title')} />
       <StatePanel
         role="status"
-        title={t('ops.entry.pending.title')}
-        message={t('ops.entry.pending.message')}
+        title={t('ops.entry.empty.title')}
+        message={t('ops.entry.empty.message')}
       />
       {planned.length > 0 ? (
-        <section aria-labelledby="ops-planned" className="mx-auto w-full max-w-140 px-4 pb-8">
+        <section
+          data-design-id="PG-ADM-00:d-ready"
+          aria-labelledby="ops-planned"
+          className="mx-auto w-full max-w-140 px-4 pb-8"
+        >
           <h2 id="ops-planned" className="mb-3 text-xl font-bold text-text-strong">
             {t('ops.entry.planned.title')}
           </h2>

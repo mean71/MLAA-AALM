@@ -59,11 +59,17 @@ describe('권한에 맞춘 메뉴', () => {
     expect(ids(visibleNav(PROJECT_NAV, ['P-VIEW-CONTENT']))).toEqual(['PG-REQ-01', 'PG-CHG-01']);
   });
 
-  it('서비스 관리자 계정의 메뉴는 서비스 관리의 것뿐이다 — 조직 범위의 권한이 있어도 조직 메뉴와 섞이지 않는다', () => {
+  it('서비스 관리자 계정의 메뉴는 서비스 관리의 것뿐이다 — 조직 범위의 행위로는 서비스 관리 메뉴가 열리지 않는다', () => {
     const tree = shellNav(true, ['P-ACCOUNT-ISSUE', 'P-VIEW-META']);
-    expect(tree).toBe(OPS_NAV);
     expect(tree.top).toMatchObject({ id: 'PG-ADM-00', to: '/ops' });
     expect(ids(tree)).toEqual([]);
+  });
+
+  it('서비스 범위 할당이 허용한 행위로 서비스 관리 메뉴를 거른다', () => {
+    expect(ids(shellNav(true, ['P-OP-SERVICE-CONTROL']))).toEqual(['PG-ADM-01']);
+    expect(ids(shellNav(true, ['P-OP-INVITE']))).toEqual(['PG-ADM-01']);
+    expect(ids(shellNav(true, []))).toEqual([]);
+    expect(shellNav(true, null)).toBe(OPS_NAV);
   });
 
   it('그 밖의 계정의 메뉴에는 서비스 관리가 없다', () => {

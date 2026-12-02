@@ -338,6 +338,28 @@ class RoleDefinitionIntegrationTests {
   }
 
   @Test
+  void 서비스_관리_행위는_소유자도_조직_프로젝트_역할에_담지_못한다() throws Exception {
+    // 할 수 있음 — 조직 역할 · 프로젝트 역할 모두
+    create(owner, "운영 흉내", "일반", "조직", "P-OP-SERVICE-CONTROL,P-VIEW-META", "")
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/allowed_actions/0"))
+        .andExpect(jsonPath("$.errors[0].message").value("서비스 관리 행위는 조직 · 프로젝트 역할에 담지 않습니다"));
+    unprocessable(
+        create(owner, "초대 흉내", "일반", "프로젝트", "P-OP-INVITE,P-VIEW-CONTENT", ""),
+        "/allowed_actions/0");
+    // 남에게 줄 수 있음 — 조직 역할은 범위 검사를 건너뛰는 자리라 따로 막는다
+    create(owner, "넘김 흉내", "일반", "조직", "P-VIEW-META", "P-OP-SERVICE-CONTROL")
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/grantable_actions/0"))
+        .andExpect(jsonPath("$.errors[0].message").value("서비스 관리 행위는 조직 · 프로젝트 역할에 담지 않습니다"));
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.role_allowed_action where org_id is not null and act_class = '서비스'"))
+        .isZero();
+  }
+
+  @Test
   void 담을_수_없는_세부_권한과_잘못된_자리는_거부된다() throws Exception {
     // 일반 역할에 승인 행위
     unprocessable(

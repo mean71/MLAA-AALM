@@ -60,6 +60,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class RoleDefinitionService {
 
+  /** 행위 분류 — 서비스 관리 행위 */
+  private static final String SERVICE_CLASS = "서비스";
+
   static final String ROLE_WRITE = "P-ROLE-WRITE";
   static final String APPROVER_GRANT = "P-APPROVER-GRANT";
   static final String TARGET_KIND = "권한 역할";
@@ -529,6 +532,11 @@ public class RoleDefinitionService {
       @Nullable String scopeKind) {
     for (int i = 0; i < actions.size(); i++) {
       ActionItem item = catalog.get(actions.get(i));
+      // 서비스 관리 행위는 범위가 서비스인 할당으로만 판정한다 — 조직 · 프로젝트 역할에는 할 수 있음 · 남에게 줄 수 있음 모두 담지 못한다(소유자 계정도)
+      if (item != null && item.actionClass().equals(SERVICE_CLASS)) {
+        throw MlaaException.field(
+            ErrorCode.VALUE_CHECK_FAILED, field + "/" + i, "서비스 관리 행위는 조직 · 프로젝트 역할에 담지 않습니다");
+      }
       if (item == null || !item.assignable()) {
         throw MlaaException.field(
             ErrorCode.VALUE_CHECK_FAILED, field + "/" + i, "역할에 담을 수 없는 행위입니다");

@@ -100,8 +100,11 @@
     from mlaa.v_effective_grant g
     join mlaa.access_role cr on cr.id = g.role_id and cr.archived_at is null
     join mlaa.role_allowed_action ra on ra.role_id = cr.id and ra.ver = cr.cur_ver
+    join mlaa.action act on act.id = ra.action_id
     where g.subject_id = #{accountId} and ra.action_id = #{actionId}
-      and (g.scope_kind = '조직' or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId}))
+      and ((act.class = '서비스' and g.scope_kind = '서비스')
+        or (act.class &lt;&gt; '서비스'
+          and (g.scope_kind = '조직' or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId}))))
     order by (g.scope_kind = '프로젝트') desc, g.at
     limit 1
   </select>

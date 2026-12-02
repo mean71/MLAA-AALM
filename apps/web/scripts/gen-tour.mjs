@@ -94,6 +94,8 @@ export function openWay(routePath) {
 export function whoOpens(access) {
   if (access === 'pre-auth' || access === 'signed-in') return access;
   if (Array.isArray(access)) {
+    // 서비스 관리 화면 — 서비스 관리 행위(P-OP-…)로만 열린다
+    if (access.length && access.every((a) => a.startsWith('P-OP-'))) return 'service-admin';
     if (access.includes('P-ACCOUNT-ISSUE')) return 'org-admin';
     if (access.includes('P-VIEW-CONTENT') || access.includes('P-VIEW-META')) return 'project-role';
   }

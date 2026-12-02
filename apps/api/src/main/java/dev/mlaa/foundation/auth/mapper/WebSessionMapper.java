@@ -38,9 +38,14 @@ public interface WebSessionMapper {
 
   int authzVersion(@Param("organizationId") UUID organizationId);
 
-  /** 끊지 않은 역할 할당이 허용하는 행위(조직 범위, 프로젝트를 주면 그 프로젝트 범위까지) */
+  /**
+   * 끊지 않은 역할 할당이 허용하는 행위(조직 범위, 프로젝트를 주면 그 프로젝트 범위까지). service면 범위가 서비스인 할당의 서비스 관리 행위만 — 권한 판정과 같은
+   * 규칙
+   */
   List<String> allowedActions(
-      @Param("accountId") UUID accountId, @Param("projectId") @Nullable UUID projectId);
+      @Param("accountId") UUID accountId,
+      @Param("projectId") @Nullable UUID projectId,
+      @Param("service") boolean service);
 
   boolean projectVisible(@Param("projectId") UUID projectId);
 

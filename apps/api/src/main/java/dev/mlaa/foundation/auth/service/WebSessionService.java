@@ -49,6 +49,9 @@ public class WebSessionService implements SessionPort {
   private final Clock clock;
   private final AuthorizationPort permissions;
 
+  /** 계정 종류 — 서비스 관리자 */
+  private static final String SERVICE_ADMIN = "서비스 관리자";
+
   WebSessionService(
       WebSessionMapper sessions,
       PasskeyMapper accounts,
@@ -160,11 +163,13 @@ public class WebSessionService implements SessionPort {
         kinds.put(rule.kind(), rule.action());
       }
     }
+    // 서비스 관리자 계정은 조직 · 프로젝트 범위 할당이 없다 — 범위가 서비스인 할당의 행위로 답한다(메뉴 거르기용)
+    boolean service = projectId == null && current.kind().equals(SERVICE_ADMIN);
     return new PermissionsResponse(
-        projectId == null ? "조직" : "프로젝트",
+        service ? "서비스" : projectId == null ? "조직" : "프로젝트",
         projectId,
         sessions.authzVersion(current.organizationId()),
-        sessions.allowedActions(current.accountId(), projectId),
+        sessions.allowedActions(current.accountId(), projectId, service),
         kinds);
   }
 }

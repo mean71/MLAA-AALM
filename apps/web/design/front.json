@@ -109,6 +109,16 @@
       "actions": []
     },
     {
+      "id": "PG-ADM-01",
+      "path": "/ops/invitations",
+      "file": "pages/foundation/admin/pg-adm-01.route.tsx",
+      "layout": "app",
+      "access": ["P-OP-INVITE", "P-OP-SERVICE-CONTROL", "P-OP-LEGAL-DOC"],
+      "queries": ["Q-0040-04"],
+      "ownerQueries": ["Q-0040-04"],
+      "actions": ["P-OP-SERVICE-CONTROL"]
+    },
+    {
       "id": "PG-AUTH-01",
       "path": "/login",
       "file": "pages/foundation/auth/pg-auth-01.route.tsx",

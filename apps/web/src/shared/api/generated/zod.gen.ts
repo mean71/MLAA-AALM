@@ -1147,6 +1147,131 @@ export const zMemberItem = z.object({
 });
 
 /**
+ * 가입 문 — 저장한 값과 가입이 지금 받는 값
+ */
+export const zOpsGate = z.object({
+    value: z.enum([
+        '열림',
+        '초대만',
+        '닫힘'
+    ]),
+    effective: z.enum([
+        '열림',
+        '초대만',
+        '닫힘'
+    ]),
+    public_approved: z.boolean()
+});
+
+/**
+ * 서비스 전체 하루 상한 하나와 오늘(서비스 날짜 — 한국 시각)의 셈
+ */
+export const zOpsDailyLimit = z.object({
+    limit: z.string().max(20),
+    today: z.int(),
+    reached_today: z.boolean()
+});
+
+/**
+ * 공개 전 관문 확인 목록의 한 줄
+ */
+export const zOpsGateItem = z.object({
+    gate: z.string().max(40),
+    name: z.string().max(100),
+    criterion: z.string().max(500),
+    reducible: z.boolean()
+});
+
+/**
+ * 공개 전 관문 한 줄의 결과 — 줄임이면 넷 칸(줄여서 한 것 · 남는 위험 · 책임자 · 다시 볼 날)을 다 적는다
+ */
+export const zOpsGateResult = z.object({
+    gate: z.string().max(40),
+    result: z.enum([
+        '통과',
+        '줄임',
+        '해당 없음'
+    ]),
+    done: z.string().max(500).optional(),
+    risk: z.string().max(500).optional(),
+    owner: z.string().max(100).optional(),
+    review_on: z.iso.date().optional()
+});
+
+/**
+ * 공개 승인 기록 — 가입 문을 열림으로 바꾸는 처리가 같은 처리로 남긴 조직 밖 사건(공개 승인)
+ */
+export const zOpsPublicApproval = z.object({
+    id: z.uuid(),
+    at: z.iso.datetime(),
+    approved_by: z.string().optional(),
+    env: z.string(),
+    deploy_version: z.string(),
+    summary: z.string(),
+    reason: z.string().optional(),
+    gates: z.array(zOpsGateResult)
+});
+
+/**
+ * 운영 제어 바꿈 한 줄(조직 밖 감사 — 서비스 관리자도 고치거나 지우지 못한다)
+ */
+export const zOpsHistoryItem = z.object({
+    id: z.uuid(),
+    control: z.enum([
+        '가입 문',
+        '하루 가입 상한',
+        '신규 초대',
+        '일반 메일',
+        '인증번호 하루 상한'
+    ]),
+    previous: z.string().optional(),
+    value: z.string(),
+    reason: z.string().optional(),
+    changed_by: z.string().optional(),
+    at: z.iso.datetime()
+});
+
+/**
+ * 서비스 관리 가입 문 화면 한 장
+ */
+export const zOpsServiceControls = z.object({
+    gate: zOpsGate,
+    signup: zOpsDailyLimit,
+    code: zOpsDailyLimit,
+    public_approval: zOpsPublicApproval.optional(),
+    history: z.array(zOpsHistoryItem),
+    gate_checklist: z.array(zOpsGateItem)
+});
+
+/**
+ * 열림으로 바꿀 때 같은 처리로 남기는 공개 승인
+ */
+export const zOpsPublicApprovalCreate = z.object({
+    deploy_version: z.string().max(200),
+    gates: z.array(zOpsGateResult).max(40)
+});
+
+/**
+ * 운영 제어 하나 바꾸기
+ */
+export const zOpsServiceControlUpdate = z.object({
+    base_value: z.string().max(20),
+    value: z.string().max(20),
+    reason: z.string().max(1000),
+    approval_id: z.uuid().optional(),
+    public_approval: zOpsPublicApprovalCreate.optional()
+});
+
+/**
+ * 바꾼 결과
+ */
+export const zOpsServiceControlChanged = z.object({
+    event_id: z.uuid(),
+    public_approval_id: z.uuid().optional(),
+    at: z.iso.datetime()
+});
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -4694,7 +4819,11 @@ export const zGetApiV1MePermissionsQuery = z.object({
  * 성공
  */
 export const zGetApiV1MePermissionsResponse = z.object({
-    scope_kind: z.enum(['조직', '프로젝트']),
+    scope_kind: z.enum([
+        '조직',
+        '프로젝트',
+        '서비스'
+    ]),
     project_id: z.uuid().optional(),
     authz_version: z.int(),
     actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)),
@@ -5777,3 +5906,28 @@ export const zPostOrgTeamsTeamIdArchivePath = z.object({
 export const zPostOrgTeamsTeamIdArchiveResponse = z.object({
     id: z.uuid()
 });
+
+/**
+ * 성공
+ */
+export const zGetOpsServiceControlsResponse = zOpsServiceControls;
+
+export const zPutOpsServiceControlsControlBody = zOpsServiceControlUpdate;
+
+export const zPutOpsServiceControlsControlHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPutOpsServiceControlsControlPath = z.object({
+    control: z.enum([
+        'signup-gate',
+        'signup-daily-limit',
+        'code-daily-limit'
+    ])
+});
+
+/**
+ * 성공
+ */
+export const zPutOpsServiceControlsControlResponse = zOpsServiceControlChanged;

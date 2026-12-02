@@ -108,7 +108,11 @@ function Assert-Tools {
     if ([int]$Matches[1] -lt 15) { throw "psql $($Matches[1]) — 15 이상 필요(\getenv)" }
     if (-not (Get-Command session-manager-plugin -ErrorAction SilentlyContinue)) { throw '세션 관리 플러그인(session-manager-plugin)이 없다' }
     $java = 'java'; if ($Options.JavaHome) { $java = Join-Path $Options.JavaHome 'bin/java' }
-    $ver = (& $java -version 2>&1 | Out-String)
+    # java -version 은 판 글을 오류 글 쪽으로 낸다. Windows PowerShell 5.1은 멈춤 설정 아래에서 그 글을 모으면
+    # 그 한 줄로 멈추므로, 이 호출 동안만 멈춤 설정을 푼다.
+    $prevPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $ver = (& $java -version 2>&1 | Out-String) } finally { $ErrorActionPreference = $prevPreference }
     if ($ver -notmatch 'version "(\d+)') { throw 'Java를 찾지 못했다' }
     if ([int]$Matches[1] -lt 21) { throw "Java $($Matches[1]) — 21 이상 필요(-JavaHome 으로 지정)" }
     return $java

@@ -32,7 +32,7 @@
     },
     "ExpiresAfter": {
       "Type": "String",
-      "Default": "2026-12-21T00:00:00Z",
+      "Default": "2027-01-31T00:00:00Z",
       "Description": "The role cannot be assumed after this time (UTC)"
     }
   },

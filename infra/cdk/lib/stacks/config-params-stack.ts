@@ -9,6 +9,7 @@ import { DatabaseStack } from './database-stack';
 import { RegistryStack } from './registry-stack';
 import { WebStack } from './web-stack';
 import { ServerStack } from './server-stack';
+import { mailEventsConfigSetName } from './mail-stack';
 
 export interface ConfigParamsStackProps extends MlaaStackProps {
   database: DatabaseStack;
@@ -36,5 +37,6 @@ export class ConfigParamsStack extends cdk.Stack {
     put('distribution-id', web.distribution.distributionId, 'CloudFront 배포 ID(무효화용)');
     put('server-instance-id', server.instance.instanceId, '배포 문서가 겨누는 서버');
     put('deploy-document', server.deployDocumentName, '배포용 SSM 문서 이름');
+    put('mail-configuration-set', mailEventsConfigSetName(ctx), '발송기가 메일마다 붙이는 반송 · 불만 설정 세트 이름');
   }
 }

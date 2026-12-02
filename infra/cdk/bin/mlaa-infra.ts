@@ -40,7 +40,7 @@ const server = new ServerStack(app, stackName(ctx, 'server'), { ...common, netwo
 // ⑤ 화면 — 인증서(버지니아 북부) → 화면 버킷 · CloudFront · 호스트 기록
 const webCert = new WebCertStack(app, stackName(ctx, 'web-cert'), { ctx, env: cert, crossRegionReferences: true, zone: dns.zone });
 const web = new WebStack(app, stackName(ctx, 'web'), { ...common, crossRegionReferences: true, dns, webCert, server });
-// ⑦ 메일(SES 샌드박스) — 하위 영역 안에 DKIM·MAIL FROM·DMARC 기록이 같이 생긴다
+// ⑦ 메일(SES) — 하위 영역 안에 DKIM·MAIL FROM·DMARC 기록이 같이 생기고, 반송·불만 설정 세트가 알림 주제로 보낸다
 const mail = new MailStack(app, stackName(ctx, 'mail'), { ...common, crossRegionReferences: true, dns });
 // ⑥ 로그 · 알람 · 만료 알림
 const monitoring = new MonitoringStack(app, stackName(ctx, 'monitoring'), { ...common, server });

@@ -34,7 +34,12 @@ db_endpoint="$(get config db-endpoint)"
 db_password="$(get secret db-app-password)"
 code_hash_key="$(get secret auth-code-hash-key)"
 allowlist=""
-if [ "$ENV_NAME" = "test" ]; then allowlist="$(get config mail-allowlist)"; fi
+if [ "$ENV_NAME" = "test" ]; then
+  allowlist="$(get config mail-allowlist)"
+  # 허용 목록을 끄는 것은 빈 값이 아니라 적어 둔 낱말 OFF로만 한다 — 실수로 빈 값과 일부러 끈 것을 가른다
+  if [ "$allowlist" = "OFF" ]; then allowlist=""; echo "메일 허용 목록 끔(OFF) — 모든 주소로 보낸다" >&2; fi
+fi
+mail_config_set="$(get config mail-configuration-set)"
 
 {
   echo "MK1_ENV=${ENV_NAME}"
@@ -44,6 +49,7 @@ if [ "$ENV_NAME" = "test" ]; then allowlist="$(get config mail-allowlist)"; fi
   echo "SPRING_DATASOURCE_PASSWORD=${db_password}"
   echo "MLAA_AUTH_CODE_HASH_KEY=${code_hash_key}"
   if [ "$ENV_NAME" = "test" ]; then echo "MLAA_MAIL_ALLOWLIST=${allowlist}"; fi
+  echo "MLAA_MAIL_CONFIGURATION_SET=${mail_config_set}"
 } > "$OUT"
 unset db_password code_hash_key allowlist
 chmod 600 "$OUT"

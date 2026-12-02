@@ -32,6 +32,9 @@ export interface EnvContext {
   ssmPrefix: string;
 }
 
+/** 만료 이름표의 꼴 — 서울 시각. 만료 알림(monitoring-stack)이 앞 10글자를 날짜로 읽는다 */
+export const EXPIRES_FORM = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00$/;
+
 export interface MlaaStackProps extends cdk.StackProps {
   ctx: EnvContext;
 }
@@ -105,7 +108,11 @@ export function loadEnvContext(app: cdk.App, opts: LoadOptions = {}): EnvContext
 
   // 환경별 규칙
   if (envName === 'test') {
+    // 끝 날짜 없이 계속 운영해도 만료는 둔다 — 달마다 다시 정하는 값이고, 하루 전 알림과 회수가 이 값을 쓴다
     if (!ctx.expires) errors.push('test에는 mk1:expires(만료 시각)가 꼭 있어야 한다');
+    else if (!EXPIRES_FORM.test(ctx.expires) || Number.isNaN(Date.parse(ctx.expires))) {
+      errors.push(`mk1:expires는 서울 시각 꼴(YYYY-MM-DDTHH:MM:SS+09:00)이어야 한다(받은 값: ${ctx.expires})`);
+    }
     if (ctx.host.startsWith('kr.') || ctx.host === `kr.${ctx.domain}`) errors.push('test의 host가 운영 호스트(kr.…)와 같다');
   } else {
     if (ctx.expires) errors.push('prod에는 만료 태그를 달지 않는다');

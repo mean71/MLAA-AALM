@@ -101,12 +101,8 @@ public class ProjectService {
           Integer.parseInt(role[1]),
           projectId);
     }
-    // 기록 종류 규칙 — 지금 서버가 다루는 종류만 넣는다(종류가 늘면 여기와 종류 정의를 함께 늘린다)
-    mapper.insertKindRule(projectId, current.organizationId(), "요구", "REQ-", "P-REQ");
-    mapper.insertCounter(projectId, current.organizationId(), "요구");
-    // 기능 영역(요구사항 문서) — 요구가 가리키는 묶음. 번호 머리 글자는 임시 값이다(설계가 정하면 바꾼다)
-    mapper.insertKindRule(projectId, current.organizationId(), "요구사항 문서", "RG-", "P-REQ");
-    mapper.insertCounter(projectId, current.organizationId(), "요구사항 문서");
+    // 기록 종류 규칙과 번호 발급 줄 — 종류 정의마다 적힌 규칙대로(종류가 늘면 종류 정의 파일만 더한다)
+    records.prepareProject(current, projectId);
     // 공통 기능 영역 — 같은 처리에서 만들고 고정한다. 하나라도 실패하면 프로젝트도 남지 않는다
     UUID commonArea = records.createCommonArea(current, projectId);
     if (mapper.setCommonArea(projectId, commonArea) != 1) {

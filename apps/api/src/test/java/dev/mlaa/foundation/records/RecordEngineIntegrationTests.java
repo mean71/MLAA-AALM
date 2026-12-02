@@ -325,6 +325,122 @@ class RecordEngineIntegrationTests {
         .isEqualTo(1);
   }
 
+  /** 번호 없이 보내는 새 줄 — 번호는 서버가 매긴다 */
+  private static String unnumbered(String key, String text) {
+    return newLine(key, text, "").replace("\"aci.line_no\":\"\",", "");
+  }
+
+  private JsonNode lines(String id) throws Exception {
+    return flows
+        .body(mvc.perform(get("/api/v1/records/" + id).cookie(admin)).andExpect(status().isOk()))
+        .path("field_values")
+        .path("aci_lines");
+  }
+
+  private static JsonNode lineOf(JsonNode lines, String text) {
+    for (JsonNode line : lines) {
+      if (line.path("aci.text").asString().equals(text)) {
+        return line;
+      }
+    }
+    throw new AssertionError("줄이 없다 — " + text);
+  }
+
+  @Test
+  void 번호_없이_온_새_줄은_서버가_매기고_걷어낸_줄의_번호를_다시_쓰지_않는다() throws Exception {
+    String title = "번호를 서버가 매긴다";
+    String id =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            records(),
+                            body(
+                                title,
+                                unnumbered("a", "첫 줄")
+                                    + ","
+                                    + unnumbered("b", "둘째 줄")
+                                    + ","
+                                    + unnumbered("c", "셋째 줄")),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    JsonNode first = lines(id);
+    assertThat(lineOf(first, "첫 줄").path("aci.line_no").asString()).isEqualTo("1");
+    assertThat(lineOf(first, "둘째 줄").path("aci.line_no").asString()).isEqualTo("2");
+    assertThat(lineOf(first, "셋째 줄").path("aci.line_no").asString()).isEqualTo("3");
+    int one = lineOf(first, "첫 줄").path("line_id").asInt();
+    int two = lineOf(first, "둘째 줄").path("line_id").asInt();
+    int three = lineOf(first, "셋째 줄").path("line_id").asInt();
+
+    // 끝 줄을 뺀 새 버전
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + id,
+                update(1, title, keptLine(one, "첫 줄", "1") + "," + keptLine(two, "둘째 줄", "2")),
+                admin))
+        .andExpect(status().isOk());
+    // 줄을 더하면 뺀 번호 3이 아니라 4 — 줄 ID도 뺀 줄의 것과 다르다
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + id,
+                update(
+                    2,
+                    title,
+                    keptLine(one, "첫 줄", "1")
+                        + ","
+                        + keptLine(two, "둘째 줄", "2")
+                        + ","
+                        + unnumbered("d", "넷째 줄")),
+                admin))
+        .andExpect(status().isOk());
+    JsonNode third = lines(id);
+    assertThat(lineOf(third, "넷째 줄").path("aci.line_no").asString()).isEqualTo("4");
+    int four = lineOf(third, "넷째 줄").path("line_id").asInt();
+    assertThat(four).isNotEqualTo(three);
+
+    // 가운데 줄을 빼고 더해도 빈 번호 2를 메우지 않는다. 숫자가 아닌 번호가 섞여도 셈은 숫자 번호로만 한다
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + id,
+                update(
+                    3,
+                    title,
+                    keptLine(one, "첫 줄", "1")
+                        + ","
+                        + keptLine(four, "넷째 줄", "4")
+                        + ","
+                        + newLine("e", "가져온 줄", "가-1")
+                        + ","
+                        + unnumbered("f", "다섯째 줄")
+                        + ","
+                        + unnumbered("g", "여섯째 줄")),
+                admin))
+        .andExpect(status().isOk());
+    JsonNode fourth = lines(id);
+    assertThat(lineOf(fourth, "가져온 줄").path("aci.line_no").asString()).isEqualTo("가-1");
+    assertThat(lineOf(fourth, "다섯째 줄").path("aci.line_no").asString()).isEqualTo("5");
+    assertThat(lineOf(fourth, "여섯째 줄").path("aci.line_no").asString()).isEqualTo("6");
+
+    // 새 줄이 걷어낸 줄의 번호를 실어 오면 받지 않는다
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + id,
+                update(4, title, keptLine(one, "첫 줄", "1") + "," + newLine("h", "다시 쓰려는 줄", "3")),
+                admin))
+        .andExpect(status().isUnprocessableContent());
+    // 이미 있는 줄은 번호가 꼭 있어야 한다
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + id,
+                update(4, title, keptLine(one, "첫 줄", "").replace("\"aci.line_no\":\"\",", "")),
+                admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(get("/api/v1/records/" + id).cookie(admin))
+        .andExpect(jsonPath("$.version").value(4));
+  }
+
   @Test
   void 고치면_새_버전이_되고_줄_ID는_그대로이며_지운_ID는_다른_줄에_다시_쓰이지_않는다() throws Exception {
     String id = created().path("id").asString();

@@ -567,9 +567,9 @@ export type FieldValuesReq = {
          */
         'aci.text': string;
         /**
-         * 요구 ID 하위 번호
+         * 요구 ID 하위 번호 — 새 줄(line_id 없음)은 비워 보내면 서버가 매긴다: 그 기록의 모든 버전에서 쓴 가장 큰 숫자 번호 + 1부터 보낸 차례로(빠진 번호는 비워 둠 · 걷어낸 줄의 번호를 다시 쓰지 않음). 이미 있는 줄(line_id 있음)에는 꼭 있어야 한다. 조회 응답에는 늘 있다
          */
-        'aci.line_no': string;
+        'aci.line_no'?: string;
         /**
          * 요구 항목 구분
          */
@@ -3655,9 +3655,9 @@ export type FieldValuesReqWritable = {
          */
         'aci.text': string;
         /**
-         * 요구 ID 하위 번호
+         * 요구 ID 하위 번호 — 새 줄(line_id 없음)은 비워 보내면 서버가 매긴다: 그 기록의 모든 버전에서 쓴 가장 큰 숫자 번호 + 1부터 보낸 차례로(빠진 번호는 비워 둠 · 걷어낸 줄의 번호를 다시 쓰지 않음). 이미 있는 줄(line_id 있음)에는 꼭 있어야 한다. 조회 응답에는 늘 있다
          */
-        'aci.line_no': string;
+        'aci.line_no'?: string;
         /**
          * 요구 항목 구분
          */

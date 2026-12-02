@@ -1,6 +1,7 @@
 package dev.mlaa.reporting.docs.mapper;
 
 import dev.mlaa.reporting.docs.domain.AreaLine;
+import dev.mlaa.reporting.docs.domain.RecordLine;
 import dev.mlaa.reporting.docs.domain.RequirementLine;
 import dev.mlaa.reporting.docs.domain.TraceCount;
 import dev.mlaa.reporting.docs.domain.TraceLine;
@@ -18,8 +19,14 @@ public interface DocumentMapper {
 
   @Nullable String projectName(@Param("projectId") UUID projectId);
 
-  /** 프로젝트의 기능 영역(번호 순) */
-  List<AreaLine> areas(@Param("projectId") UUID projectId);
+  /** 프로젝트의 묶음 기록(그 종류 · 번호 순) — 저장 상태는 그 칸의 값 */
+  List<AreaLine> groups(
+      @Param("projectId") UUID projectId,
+      @Param("kind") String kind,
+      @Param("statusField") @Nullable String statusField);
+
+  /** 프로젝트의 그 종류 기록(지금 판 · 번호 순) — 휴지통 · 보관된 것은 뺀다 */
+  List<RecordLine> records(@Param("projectId") UUID projectId, @Param("kind") String kind);
 
   /** 프로젝트의 요구(번호 순) — 휴지통 · 보관된 것은 뺀다 */
   List<RequirementLine> requirements(@Param("projectId") UUID projectId);

@@ -1,6 +1,14 @@
 {
  "kind": "요구사항 문서",
  "def_ver": "1",
+ "rule": {
+  "prefix": "RG-",
+  "digits": 4,
+  "action": "P-REQ",
+  "approvable": true
+ },
+ "assignable": true,
+ "approval_request": true,
  "fields": [
   {
    "key": "rg.no",

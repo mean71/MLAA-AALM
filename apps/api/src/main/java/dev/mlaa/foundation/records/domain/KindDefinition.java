@@ -2,21 +2,43 @@ package dev.mlaa.foundation.records.domain;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 기록 종류 하나의 정의 — 종류마다 다른 값(값 묶음)의 칸과 딸린 줄 배열. 파일(kinds/…json)에서 읽는다.
+ * 기록 종류 하나의 정의 — 종류마다 다른 값(값 묶음)의 칸과 딸린 줄 배열, 프로젝트에 넣는 규칙. 파일(kinds/…json)에서 읽는다.
  *
  * @param kind 기록 종류
  * @param defVer 정의 버전 — 버전을 넣을 때 함께 남긴다
  * @param fields 값 묶음의 칸
  * @param lineArrays 딸린 줄 배열
+ * @param rule 프로젝트에 넣는 종류 규칙(없으면 프로젝트에 넣지 않는다 — 쓰지 못하는 종류)
+ * @param assignable 담당을 둘 수 있는 종류인가
+ * @param approvalRequest 결재를 요청할 수 있는 종류인가
  */
 public record KindDefinition(
     String kind,
     @JsonProperty("def_ver") String defVer,
     List<Field> fields,
-    @JsonProperty("line_arrays") @Nullable List<LineArray> lineArrays) {
+    @JsonProperty("line_arrays") @Nullable List<LineArray> lineArrays,
+    @Nullable Rule rule,
+    @Nullable Boolean assignable,
+    @JsonProperty("approval_request") @Nullable Boolean approvalRequest) {
+
+  /** 담당을 둘 수 있는가 */
+  public boolean canAssign() {
+    return Boolean.TRUE.equals(assignable);
+  }
+
+  /** 결재를 요청할 수 있는가 */
+  public boolean canRequestApproval() {
+    return Boolean.TRUE.equals(approvalRequest);
+  }
+
+  /** 줄 배열 목록(없으면 빈 목록) */
+  public List<LineArray> arrays() {
+    return lineArrays == null ? List.of() : lineArrays;
+  }
 
   /**
    * 칸 하나.
@@ -46,6 +68,42 @@ public record KindDefinition(
    * @param name 배열 이름
    * @param unique 한 버전 안에서 겹치면 안 되는 칸
    * @param fields 줄의 칸
+   * @param store 줄을 두는 표
+   * @param number 서버가 매기는 줄 번호(없으면 번호를 매기지 않는 줄 배열)
    */
-  public record LineArray(String name, @Nullable List<String> unique, List<Field> fields) {}
+  public record LineArray(
+      String name,
+      @Nullable List<String> unique,
+      List<Field> fields,
+      @Nullable LineStore store,
+      @Nullable LineNumber number) {}
+
+  /**
+   * 서버가 매기는 줄 번호 — 번호 없이 온 새 줄에 그 기록의 모든 버전에서 쓴 가장 큰 숫자 번호의 다음부터 보낸 차례로 매긴다. 걷어낸 줄의 번호는 새 줄에 다시 쓰지
+   * 않는다(번호를 실어 보낸 새 줄이 그 기록에서 이미 쓴 번호를 쓰면 거부한다). 이미 있는 줄의 번호는 보낸 그대로다.
+   *
+   * @param field 번호를 두는 줄의 칸(글 칸)
+   */
+  public record LineNumber(String field) {}
+
+  /**
+   * 딸린 줄을 두는 표 — 종류마다 따로 둔 줄 표. 표는 기록 · 버전 · 줄 ID · 조직 칸(rec_id · ver · no · org_id)을 갖고, 줄의 칸은 칸
+   * 대응대로 그 표의 칸에 놓인다.
+   *
+   * @param table 표 이름(mlaa 스키마)
+   * @param columns 줄의 칸 키 → 표의 칸 이름
+   * @param order 읽을 때 줄의 차례(줄의 칸 키 — 그 뒤는 줄 ID 순)
+   */
+  public record LineStore(
+      String table, Map<String, String> columns, @Nullable List<String> order) {}
+
+  /**
+   * 프로젝트에 넣는 종류 규칙의 처음 값.
+   *
+   * @param prefix 번호 접두
+   * @param digits 번호 자릿수
+   * @param action 쓰기 행위
+   * @param approvable 승인 대상인가
+   */
+  public record Rule(String prefix, int digits, String action, boolean approvable) {}
 }

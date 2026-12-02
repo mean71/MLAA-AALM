@@ -44,6 +44,8 @@ class TraceDocument {
   static final int PAGE = 50;
 
   private static final String REQUIREMENT = "요구";
+  private static final String AREA = "요구사항 문서";
+  private static final String AREA_STATUS = "rg.status";
   private static final String NOT_SET = "미정";
   private static final String NOT_LINKED = "미연결";
 
@@ -106,7 +108,7 @@ class TraceDocument {
     if (section != null) {
       long offset = offset(cursor);
       String title = null;
-      for (AreaLine area : mapper.areas(projectId)) {
+      for (AreaLine area : mapper.groups(projectId, AREA, AREA_STATUS)) {
         if (area.id().toString().equals(section)) {
           title = title(area, counts.getOrDefault(section, 0));
         }
@@ -119,7 +121,7 @@ class TraceDocument {
       }
       sections.add(section(projectId, section, title, counts.getOrDefault(section, 0), offset));
     } else {
-      for (AreaLine area : mapper.areas(projectId)) {
+      for (AreaLine area : mapper.groups(projectId, AREA, AREA_STATUS)) {
         String id = area.id().toString();
         int total = counts.getOrDefault(id, 0);
         if (total > 0) {

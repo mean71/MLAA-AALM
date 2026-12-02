@@ -312,7 +312,9 @@ export function changeFieldName(
     (isLine(change.old) ? change.old : isLine(change.new_value) ? change.new_value : undefined);
   const lineText = line ? lineName(line) : `${arrayName} ${label('fld.line')}`;
   if (change.path.client_line_key !== undefined) {
-    return `${label('fld.line.new')} · ${lineText}`;
+    // 번호 없이 올린 새 줄 — 번호는 반영할 때 서버가 매긴다
+    const numbered = line && typeof line['aci.line_no'] === 'string';
+    return `${label('fld.line.new')} · ${lineText}${numbered || !line ? '' : ` · ${label('fld.line.no.pending')}`}`;
   }
   if (lineId === undefined) return arrayName;
   return field ? `${lineText} · ${fieldName(field)}` : lineText;

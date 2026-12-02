@@ -391,6 +391,8 @@ async function route(method, path, query, req) {
       const lines = (body.field_values?.aci_lines ?? []).map((item, index) => ({
         ...item,
         line_id: item.line_id ?? index + 1,
+        // 번호 없이 온 새 줄은 서버가 매긴다
+        'aci.line_no': item['aci.line_no'] ?? String(index + 1),
       }));
       Object.assign(record, {
         title: body.title ?? record.title,

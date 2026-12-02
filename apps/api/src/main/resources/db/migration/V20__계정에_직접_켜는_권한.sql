@@ -38,8 +38,9 @@ ALTER TABLE mlaa.role_grant ADD CONSTRAINT role_grant_basis_kind_check
 ALTER TABLE mlaa.action ADD COLUMN direct_ok boolean NOT NULL DEFAULT false;
 COMMENT ON COLUMN mlaa.action.direct_ok IS '직접 켤 수 있음 [DI-1430] — 제품 기준 자료. 승인 · 주인 · 서비스 행위와 역할 주기 권한이 있어야 작동하는 행위는 아니오';
 ALTER TABLE mlaa.action ADD CONSTRAINT ck_action__direct_ok_class CHECK (NOT direct_ok OR class = '일반');
--- 행위는 제품 기준 자료다 — 앱 계정은 읽기만 한다(조직의 요청으로 「직접 켤 수 있음」이나 행위 종류가 바뀌는 길을 막는다). 앱은 행위 줄을 고치지 않는다
-REVOKE UPDATE ON mlaa.action FROM mlaa_app;
+-- 행위는 제품 기준 자료다 — 앱 계정은 읽기만 한다(조직의 요청으로 「직접 켤 수 있음」이나 행위 종류가 바뀌거나, 직접 켤 수 있는
+-- 새 행위 줄이 생기는 길을 막는다). 행위 줄은 변경 파일용 계정이 제품 기준 자료 파일로만 넣고 고친다
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON mlaa.action FROM mlaa_app;
 
 -- 복합 외래 키를 받치는 유일 키 — 받는 계정의 종류 · 근거 할당의 주인을 DB가 본다
 ALTER TABLE mlaa.account ADD CONSTRAINT uq_account__org_kind_key UNIQUE (org_id, id, kind);

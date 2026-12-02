@@ -357,6 +357,24 @@ UPDATE mlaa.action SET direct_ok = true WHERE id = 'P-REQ-WRITE';
 COMMIT;
 -- @end
 
+-- @test 앱 계정은 행위 줄을 넣지 못한다(직접 켤 수 있는 새 행위를 만들 길이 없다)
+-- @as mlaa_app
+-- @expect fail
+BEGIN;
+SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
+INSERT INTO mlaa.action (id, agent_ok, mcp_ok, class, name, direct_ok) VALUES ('P-APP-MADE', false, false, '일반', '앱이 만든 행위', true);
+COMMIT;
+-- @end
+
+-- @test 앱 계정은 행위 줄을 지우지 못한다
+-- @as mlaa_app
+-- @expect fail
+BEGIN;
+SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
+DELETE FROM mlaa.action WHERE id = 'P-REQ-WRITE';
+COMMIT;
+-- @end
+
 -- @test 역할 할당의 근거 종류 「가입 — 첫 업무 계정」은 걷혔다
 -- @as admin
 -- @expect fail

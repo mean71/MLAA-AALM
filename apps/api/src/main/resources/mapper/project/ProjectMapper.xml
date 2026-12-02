@@ -102,6 +102,8 @@
     left join mlaa.member m on m.org_id = l.org_id and m.id = l.mem_id
     where (g.scope_kind = '조직' or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId}))
       and g.action_id = 'P-VIEW-CONTENT'
+      <!-- 구성원 줄은 역할 할당 하나다 — 계정에 직접 켠 행위(역할 없음)는 섞지 않는다 -->
+      and g.source = '역할'
     order by a.id, g.at
   </select>
 

@@ -119,10 +119,12 @@ public class DirectGrantService implements DirectGrantPort {
           requireHuman(current);
           DirectGranted earlier = ledger.begin(current, requestKey, DirectGranted.class);
           DirectGrantRow target = mapper.one(grantId);
+          // 권한 판정이 먼저다 — 역할 주기 권한이 없는 호출자에게는 그 줄이 있든 없든 같은 거부가 간다.
+          // 없는 줄은 조직 범위의 권한으로 판정한다
+          permissions.require(current, ACTION, target == null ? null : target.projectId(), grantId);
           if (target == null) {
             throw new MlaaException(ErrorCode.NOT_VISIBLE);
           }
-          permissions.require(current, ACTION, target.projectId(), grantId);
           if (earlier != null) {
             return earlier;
           }
@@ -177,8 +179,8 @@ public class DirectGrantService implements DirectGrantPort {
   }
 
   /**
-   * 켤 수 있는지 본다 — 범위의 꼴 · 직접 켤 수 있는 행위 · 받는 계정(같은 조직의 폐기되지 않은 작업 계정, 자기 계정 아님) · 위임 상한. 통과하면 근거가 되는
-   * 내 역할 할당을 돌려준다.
+   * 켤 수 있는지 본다 — 범위의 꼴 · 역할 주기 권한 · 직접 켤 수 있는 행위 · 받는 계정(같은 조직의 폐기되지 않은 작업 계정, 자기 계정 아님) · 위임 상한.
+   * 통과하면 근거가 되는 내 역할 할당을 돌려준다.
    */
   private AuthorizationPort.GrantBasis check(
       CurrentAccount current, UUID subjectId, Wanted wanted, String fieldPath) {
@@ -188,7 +190,11 @@ public class DirectGrantService implements DirectGrantPort {
       throw MlaaException.field(
           ErrorCode.SCHEMA_VIOLATION, fieldPath + "/scope_kind", "권한의 범위가 맞지 않습니다");
     }
-    if (projectId != null && !grants.projectExists(projectId)) {
+    // 권한 판정이 대상 검사보다 먼저다 — 역할 주기 권한이 없는 호출자에게는 프로젝트 · 행위 · 받는 계정이 있든 없든 같은 거부가 간다.
+    // 없는 프로젝트는 조직 범위의 권한으로 판정한다(그 프로젝트의 권한만 가진 호출자는 다른 프로젝트와 똑같이 거부된다)
+    boolean knownProject = projectId == null || grants.projectExists(projectId);
+    permissions.require(current, ACTION, knownProject ? projectId : null, subjectId);
+    if (!knownProject) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "프로젝트를 찾을 수 없습니다");
     }
     if (!Boolean.TRUE.equals(mapper.directOk(wanted.actionId()))) {
@@ -199,7 +205,6 @@ public class DirectGrantService implements DirectGrantPort {
     if (subjectKind == null || !subjectKind.equals("작업")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "권한을 직접 켤 수 없는 계정입니다");
     }
-    permissions.require(current, ACTION, projectId, subjectId);
     if (subjectId.equals(current.accountId())) {
       audit.denied(current, ACTION, subjectId, DenyReason.ACTION_NOT_PERMITTED);
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "자기 계정에는 권한을 켜지 못합니다").audited();

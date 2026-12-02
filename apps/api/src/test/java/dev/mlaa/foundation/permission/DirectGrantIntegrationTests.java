@@ -939,4 +939,255 @@ class DirectGrantIntegrationTests {
         .isEqualTo(2);
     disable(owner, theirGrant, null).andExpect(status().isNotFound());
   }
+
+  @Test
+  void 역할_주기_권한이_없는_호출자에게는_대상이_있든_없든_같은_거부가_간다() throws Exception {
+    String project =
+        flows
+            .body(makeProject(owner, "가릴 프로젝트").andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    Cookie other = flows.workSession(owner, "other@example.test", Seeds.MEMBER_ROLE);
+    String grant = enabled(owner, me(other), null);
+    String nothing = UUID.randomUUID().toString();
+
+    // 켜기 — 있는 계정 · 없는 계정 · 소유자 계정 · 못 켜는 행위 · 없는 행위 · 있는 프로젝트 · 없는 프로젝트
+    List<String> bodies =
+        List.of(
+            unapproved(me(other), ACTION, null),
+            unapproved(nothing, ACTION, null),
+            unapproved(me(owner), ACTION, null),
+            unapproved(me(other), "P-BASELINE-CHANGE", null),
+            unapproved(me(other), "P-NO-SUCH", null),
+            unapproved(me(other), ACTION, project),
+            unapproved(me(other), ACTION, nothing));
+    List<String> replies = new ArrayList<>();
+    for (String body : bodies) {
+      MockHttpServletResponse reply =
+          mvc.perform(flows.write("/api/v1/org/action-grants", body, worker))
+              .andReturn()
+              .getResponse();
+      JsonNode problem =
+          tools.jackson.databind.json.JsonMapper.builder()
+              .build()
+              .readTree(reply.getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+      replies.add(
+          reply.getStatus()
+              + " "
+              + problem.path("type").asString()
+              + " "
+              + problem.path("detail").asString(""));
+    }
+    assertThat(replies).hasSize(7);
+    assertThat(replies.stream().distinct().toList())
+        .containsExactly(replies.get(0))
+        .allSatisfy(reply -> assertThat(reply).startsWith("403 "));
+
+    // 끄기 — 있는 줄과 없는 줄
+    List<String> revokes = new ArrayList<>();
+    for (String id : List.of(grant, nothing)) {
+      MockHttpServletResponse reply =
+          mvc.perform(
+                  flows.write(
+                      "/api/v1/org/action-grants/" + id + "/revoke",
+                      "{\"approval_id\":\"" + UUID.randomUUID() + "\"}",
+                      worker))
+              .andReturn()
+              .getResponse();
+      JsonNode problem =
+          tools.jackson.databind.json.JsonMapper.builder()
+              .build()
+              .readTree(reply.getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+      revokes.add(reply.getStatus() + " " + problem.path("type").asString());
+    }
+    assertThat(revokes.get(0)).startsWith("403 ").isEqualTo(revokes.get(1));
+    // 권한이 있는 소유자에게는 없는 프로젝트 · 없는 줄을 가려 알려 준다
+    mvc.perform(
+            flows.write("/api/v1/org/action-grants", unapproved(me(other), ACTION, nothing), owner))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/action-grants/" + nothing + "/revoke",
+                "{\"approval_id\":\"" + UUID.randomUUID() + "\"}",
+                owner))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void 업무_계정_만들기에_쓰는_연산을_권한_없는_계정이_직접_부르면_거부한다() throws Exception {
+    long accounts = count("select count(*) from mlaa.account");
+    // 조직 구성원 역할뿐인 계정 — 발급 · 연결 · 켜기 어느 것도 못 한다
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/accounts",
+                "{\"role_grants\":[{\"role_id\":\"%s\",\"scope_kind\":\"조직\"}],\"action_grants\":[{\"action_id\":\"P-PROJECT\",\"scope_kind\":\"조직\"}]}"
+                    .formatted(Seeds.MEMBER_ROLE),
+                worker))
+        .andExpect(status().isForbidden());
+    String loose =
+        flows
+            .body(
+                mvc.perform(flows.write("/api/v1/org/accounts", "{\"role_grants\":[]}", owner))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String member =
+        text("select mem_id from mlaa.account_link where acc_id = '" + workerId + "' limit 1");
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/accounts/" + loose + "/link",
+                "{\"member_id\":\"" + member + "\"}",
+                worker))
+        .andExpect(status().isForbidden());
+    assertThat(count("select count(*) from mlaa.account")).isEqualTo(accounts + 1);
+    assertThat(count("select count(*) from mlaa.account_action_grant")).isZero();
+    assertThat(count("select count(*) from mlaa.account_link where acc_id = '" + loose + "'"))
+        .isZero();
+  }
+
+  @Test
+  void 끈_뒤_같은_요청_번호로_켜기를_다시_보내면_처음_결과를_돌려주고_새_줄은_없다() throws Exception {
+    String request = approved(owner, workerId, ACTION, null);
+    String key = UUID.randomUUID().toString();
+    String first =
+        flows
+            .body(
+                mvc.perform(keyed("/api/v1/org/action-grants", request, owner, key))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    disable(owner, first, null).andExpect(status().isOk());
+
+    // 같은 요청은 처음 결과다 — 꺼진 그 줄의 ID가 돌아오고 다시 켜지지 않는다(지금 상태는 계정 상세가 알려 준다)
+    mvc.perform(keyed("/api/v1/org/action-grants", request, owner, key))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.id").value(first));
+    assertThat(count("select count(*) from mlaa.account_action_grant")).isEqualTo(1);
+    assertThat(count("select count(*) from mlaa.v_effective_action_grant")).isZero();
+    makeProject(worker, "다시 보낸 뒤").andExpect(status().isForbidden());
+    mvc.perform(get("/api/v1/org/accounts/" + workerId).cookie(owner))
+        .andExpect(jsonPath("$.action_grants[0].state").value("꺼짐"));
+  }
+
+  @Test
+  void 보류된_구성원의_직접_허용은_줄이_남고_효력이_없다() throws Exception {
+    enabled(owner, workerId, null);
+    Seeds.run(
+        postgres,
+        "update mlaa.member set held_at = now() where id = (select mem_id from mlaa.account_link"
+            + " where acc_id = '"
+            + workerId
+            + "' and unlinked_at is null)");
+
+    mvc.perform(get("/api/v1/org/accounts/" + workerId).cookie(owner))
+        .andExpect(jsonPath("$.action_grants[0].state").value("효력 없음"))
+        .andExpect(jsonPath("$.effective_actions").isEmpty());
+    assertThat(makeProject(worker, "보류 중").andReturn().getResponse().getStatus()).isIn(401, 403);
+    assertThat(count("select count(*) from mlaa.project where name = '보류 중'")).isZero();
+    assertThat(count("select count(*) from mlaa.v_effective_action_grant")).isEqualTo(1);
+  }
+
+  @Test
+  void 보관한_역할의_할당은_켜는_근거가_되지_못한다() throws Exception {
+    Cookie granter = flows.workSession(owner, "granter@example.test", Seeds.MEMBER_ROLE);
+    giveRole(me(granter), "조직", null, "P-GRANT,P-VIEW-META", ACTION);
+    String first = enabled(granter, workerId, null);
+    disable(granter, first, null).andExpect(status().isOk());
+
+    Seeds.run(
+        postgres,
+        "update mlaa.access_role set archived_at = now() where id in (select role_id from"
+            + " mlaa.role_grant where subject_id = '"
+            + me(granter)
+            + "' and role_id <> '"
+            + Seeds.MEMBER_ROLE
+            + "')");
+
+    mvc.perform(
+            flows.write("/api/v1/org/action-grants", unapproved(workerId, ACTION, null), granter))
+        .andExpect(status().isForbidden());
+    assertThat(count("select count(*) from mlaa.v_effective_action_grant")).isZero();
+  }
+
+  @Test
+  void 역할_주기_권한이_있으면_자기_계정에_켜진_직접_허용도_끈다() throws Exception {
+    // 켜는 것은 자기 계정에 못 하지만, 끄는 것은 역할 할당 회수와 같이 역할 주기 권한과 범위만 본다
+    Cookie admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    String grant = enabled(owner, me(admin), null);
+
+    disable(admin, grant, null).andExpect(status().isOk());
+
+    assertThat(
+            count(
+                "select count(*) from mlaa.account_action_grant_revocation where grant_id = '"
+                    + grant
+                    + "' and by_id = '"
+                    + me(admin)
+                    + "'"))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void 근거가_된_역할_할당이_회수돼도_직접_허용은_그대로_유효하다() throws Exception {
+    Cookie granter = flows.workSession(owner, "granter@example.test", Seeds.MEMBER_ROLE);
+    giveRole(me(granter), "조직", null, "P-GRANT,P-VIEW-META", ACTION);
+    String grant = enabled(granter, workerId, null);
+    String basis =
+        text("select basis_grant_id from mlaa.account_action_grant where id = '" + grant + "'");
+
+    // 켠 사람의 근거 할당을 회수한다 — 직접 허용에는 끔 줄이 생기지 않고 효력도 그대로다
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + basis + "/revoke",
+                flows.revokeWithApproval(basis, null, owner),
+                owner))
+        .andExpect(status().isOk());
+
+    assertThat(count("select count(*) from mlaa.account_action_grant_revocation")).isZero();
+    mvc.perform(get("/api/v1/org/accounts/" + workerId).cookie(owner))
+        .andExpect(jsonPath("$.action_grants[0].state").value("켜짐"))
+        .andExpect(jsonPath("$.action_grants[0].basis_grant_id").value(basis));
+    makeProject(worker, "근거가 회수된 뒤").andExpect(status().isCreated());
+    // 근거를 잃은 사람은 더 켜지도, 자기가 켠 것을 끄지도 못한다 — 소유자가 끈다
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/action-grants/" + grant + "/revoke",
+                "{\"approval_id\":\"" + UUID.randomUUID() + "\"}",
+                granter))
+        .andExpect(status().isForbidden());
+    disable(owner, grant, null).andExpect(status().isOk());
+  }
+
+  @Test
+  void 프로젝트_구성원_목록은_역할_할당만_싣고_직접_켠_행위는_섞지_않는다() throws Exception {
+    String project =
+        flows
+            .body(makeProject(owner, "구성원 프로젝트").andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    // 내용 보기를 직접 켤 수 있게 된 뒤를 미리 본다 — 기준 자료 값과 줄을 시험이 직접 넣는다
+    Seeds.run(
+        postgres,
+        """
+        update mlaa.action set direct_ok = true where id = 'P-VIEW-CONTENT';
+        insert into mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind,
+          scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person)
+        select gen_random_uuid(), g.org_id, '%1$s', '작업', 'P-VIEW-CONTENT', '프로젝트', '%2$s', g.subject_id,
+          g.id, 1, now(), false
+        from mlaa.role_grant g where g.subject_id = '%3$s' and g.role_class = '주인';
+        """
+            .formatted(workerId, project, me(owner)));
+
+    // 직접 켠 내용 보기로 그 프로젝트는 보인다
+    mvc.perform(get("/api/v1/projects/" + project).cookie(worker)).andExpect(status().isOk());
+    JsonNode members =
+        flows.body(
+            mvc.perform(get("/api/v1/projects/" + project + "/members").cookie(owner))
+                .andExpect(responseSchema("/api/v1/projects/{project_id}/members")));
+    assertThat(members.path("items").size()).isPositive();
+    for (JsonNode item : members.path("items")) {
+      assertThat(item.path("role_id").isString()).isTrue();
+      assertThat(item.path("id").asString()).isNotEqualTo(workerId);
+    }
+  }
 }

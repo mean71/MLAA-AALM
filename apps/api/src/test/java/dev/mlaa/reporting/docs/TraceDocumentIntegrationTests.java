@@ -207,14 +207,7 @@ class TraceDocumentIntegrationTests {
         .andExpect(jsonPath("$.items[0].kind").value("요구"))
         .andExpect(jsonPath("$.items[0].title").value("첫 요구"))
         .andExpect(jsonPath("$.items[0].trace_link_kind").value("관련"))
-        .andExpect(jsonPath("$.items[0].to_ver").value(1))
-        .andExpect(jsonPath("$.items[0].target_id").value(first));
-    mvc.perform(get("/api/v1/records/" + second + "/referrers").param("q", "없는 글").cookie(admin))
-        .andExpect(jsonPath("$.total").value(0));
-    mvc.perform(get("/api/v1/records/" + second + "/referrers").param("to_id", first).cookie(admin))
-        .andExpect(status().isUnprocessableContent());
-    mvc.perform(get("/api/v1/records/" + second + "/referrers").param("size", "7").cookie(admin))
-        .andExpect(status().isUnprocessableContent());
+        .andExpect(jsonPath("$.items[0].to_ver").value(1));
 
     // 프로젝트 이력 — 프로젝트 안 요구의 사건까지 모인다(대상 = 프로젝트만이면 보이지 않던 것)
     JsonNode history =

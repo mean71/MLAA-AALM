@@ -231,22 +231,29 @@ public class RoleGrantService {
   /** 같은 요청이 다시 왔을 때 — 그 할당을 다루는 권한을 지금 다시 판정한다 */
   private void rejudge(CurrentAccount current, UUID grantId) {
     GrantTarget target = mapper.grant(grantId);
+    requireFor(current, target, grantId);
+  }
+
+  /**
+   * 그 할당을 다루는 권한을 판정하고 행위를 돌려준다 — 권한 판정이 「없는 할당」 응답보다 먼저다. 역할 주기 권한이 없는 호출자에게는 그 할당이 있든 없든 같은 거부가
+   * 간다(없는 할당은 조직 범위의 역할 주기 권한으로 판정한다). 권한이 있는데 할당이 없으면 없는 것으로 답한다.
+   */
+  private String requireFor(CurrentAccount current, @Nullable GrantTarget target, UUID grantId) {
+    String action =
+        target != null && target.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
+    permissions.require(current, action, target == null ? null : target.projectId(), grantId);
     if (target == null) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
-    String action = target.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
-    permissions.require(current, action, target.projectId(), grantId);
+    return action;
   }
 
   private Changed revokeWork(
       CurrentAccount current, UUID grantId, UUID approvalId, String requestKey) {
     scope.organization(current.organizationId());
-    GrantTarget target = mapper.grant(grantId);
-    if (target == null) {
-      throw new MlaaException(ErrorCode.NOT_VISIBLE);
-    }
-    String action = target.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
-    permissions.require(current, action, target.projectId(), grantId);
+    GrantTarget found = mapper.grant(grantId);
+    String action = requireFor(current, found, grantId);
+    GrantTarget target = java.util.Objects.requireNonNull(found);
     if (target.roleClass().equals("주인")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "주인 역할은 회수하지 못합니다");
     }
@@ -304,12 +311,9 @@ public class RoleGrantService {
       dev.mlaa.foundation.permission.dto.RoleGrantDtos.GrantReplace request,
       String requestKey) {
     scope.organization(current.organizationId());
-    GrantTarget target = mapper.grant(grantId);
-    if (target == null) {
-      throw new MlaaException(ErrorCode.NOT_VISIBLE);
-    }
-    String action = target.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
-    permissions.require(current, action, target.projectId(), grantId);
+    GrantTarget found = mapper.grant(grantId);
+    String action = requireFor(current, found, grantId);
+    GrantTarget target = java.util.Objects.requireNonNull(found);
     UUID basis = mapper.grantingBasis(current.accountId(), target.projectId(), action);
     if (target.roleClass().equals("주인") || target.revoked() || basis == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "바꿀 수 없는 할당입니다");

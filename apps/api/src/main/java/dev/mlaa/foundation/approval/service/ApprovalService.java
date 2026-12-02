@@ -417,7 +417,8 @@ public class ApprovalService {
   private ApprovalTarget requestedTarget(CurrentAccount current, ChallengeCreate request) {
     UUID requestId = java.util.Objects.requireNonNull(request.approvalRequestId());
     var row = requests.find(requestId);
-    if (row == null) {
+    // 볼 수 없는 프로젝트의 결재 요청은 없는 요청과 같게 답한다 — 대상 · 버전이 맞는지도 볼 수 있는 사람에게만 가린다
+    if (row == null || !permissions.allowed(current, "P-VIEW-CONTENT", row.projectId())) {
       throw MlaaException.field(
           ErrorCode.VALUE_CHECK_FAILED, "/approval_request_id", "결재 요청을 찾을 수 없습니다");
     }
@@ -426,9 +427,6 @@ public class ApprovalService {
         || (request.version() != 0 && request.version() != row.targetVersion())) {
       throw MlaaException.field(
           ErrorCode.VALUE_CHECK_FAILED, "/approval_request_id", "결재 요청의 대상 · 버전과 다릅니다");
-    }
-    if (!permissions.allowed(current, "P-VIEW-CONTENT", row.projectId())) {
-      throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
     // 닫혔거나 낡은 요청은 버전 충돌보다 먼저 422로 답한다
     requests.requireOpen(requestId, row.targetId(), row.targetVersion(), row.projectId());

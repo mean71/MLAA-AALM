@@ -435,4 +435,29 @@ class RoleDelegationIntegrationTests {
                     + "' and action_id = 'P-GRANT'"))
         .isZero();
   }
+
+  @Test
+  void 역할_주기_권한이_없는_호출자에게는_할당이_있든_없든_같은_거부가_간다() throws Exception {
+    String grant = give(manager, Seeds.VIEWER_ROLE, project);
+    String nothing = UUID.randomUUID().toString();
+    String approval = "{\"approval_id\":\"" + UUID.randomUUID() + "\"}";
+    String replace =
+        "{\"approval_id\":\"%s\",\"role_id\":\"%s\",\"role_ver\":1,\"scope_kind\":\"프로젝트\",\"scope_prj_id\":\"%s\"}"
+            .formatted(UUID.randomUUID(), Seeds.VIEWER_ROLE, project);
+
+    // 조직 구성원 역할뿐인 계정 — 회수 · 바꾸기 모두 있는 할당과 없는 할당에 같은 403
+    for (String id : java.util.List.of(grant, nothing)) {
+      mvc.perform(flows.write("/api/v1/org/role-grants/" + id + "/revoke", approval, recipient))
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"));
+      mvc.perform(flows.write("/api/v1/org/role-grants/" + id + "/replace", replace, recipient))
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"));
+    }
+    // 역할 주기 권한이 있는 소유자에게는 지금처럼 없는 할당을 없는 것으로 답한다
+    mvc.perform(flows.write("/api/v1/org/role-grants/" + nothing + "/revoke", approval, owner))
+        .andExpect(status().isNotFound());
+    mvc.perform(flows.write("/api/v1/org/role-grants/" + nothing + "/replace", replace, owner))
+        .andExpect(status().isNotFound());
+  }
 }

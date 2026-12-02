@@ -5,19 +5,21 @@ import {
   addVirtualAuthenticator,
   collectFailures,
   shot,
+  signupOwnerAndLogin,
 } from './helpers';
 
 // 첫 서비스 관리자 — 로컬 실행 서버가 시동 뒤 설치 명령과 같은 서비스로 운영 조직과 서비스 관리자 계정을 만들고
 // 첫 접속 링크를 설정 주소(로컬 가짜 주소)로 「보낸」다(로그에 찍힘). 그 링크로 기존 첫 접속 화면에서
 // 이메일 인증 → 패스키 등록 → 로그인까지 가면 서비스 관리 입구(서비스 관리 한눈에 — 넘기지 않음)를 본다
 // (프로젝트 목록 · 조직 메뉴는 보이지 않는다). 운영 제어 · 가입 초대로 가서 가입 문을 초대만으로 낮추고(바로), 본인
-// 패스키로 다시 확인해 연 뒤 마지막 바꿈을 본다. 이어서 고지 문서 탭에서 이용약관 새 버전을 본인 패스키로 게시하고,
-// 로그인하지 않은 창의 가입 화면 · 이용약관 보기에서 그 본문을 본다. 로컬 씨앗이 가입 문을 열어 두었다.
+// 패스키로 다시 확인해 연 뒤 마지막 바꿈을 본다. 이어서 가입자가 한 명 생긴 뒤 고지 문서 탭에서 이용약관 새 버전을
+// 오늘 시행으로 게시하려다 안내 기간으로 거부되고, 알려 준 가장 이른 시행일로 게시한다. 로그인하지 않은 창의 로그인 화면 ·
+// 이용약관 보기에 바뀔 약관 안내와 그 버전이 보인다. 운영 고지를 게시하면 공개 바닥에 보인다. 로컬 씨앗이 가입 문을 열어 두었다.
 // 서버를 새로 띄운 뒤 한 번만 통과한다(링크는 한 번만 쓰인다).
 
 const ADMIN_EMAIL = 'ops@mlaa.test';
 
-test('설치가 낸 첫 접속 링크로 서비스 관리자가 로그인해 한눈에를 보고 가입 문을 낮췄다 다시 열고 약관 새 버전을 게시한다', async ({
+test('설치가 낸 첫 접속 링크로 서비스 관리자가 로그인해 한눈에를 보고 가입 문을 낮췄다 다시 열고 약관 · 운영 고지 새 버전을 게시한다', async ({
   page,
   context,
   browser,
@@ -118,6 +120,13 @@ test('설치가 낸 첫 접속 링크로 서비스 관리자가 로그인해 한
   expect(overflow).toBeLessThanOrEqual(1);
   await shot(page, '설치-05-운영-제어-휴대폰');
 
+  // 가입자 한 명 — 따로 된 창에서 가입한다(가입자가 있으면 약관 변경은 안내 기간을 지킨다)
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  await addVirtualAuthenticator(other, otherPage);
+  await signupOwnerAndLogin(otherPage, `legal-${Date.now()}`);
+  await other.close();
+
   // 고지 문서 — 이용약관 새 버전을 본인 패스키로 게시한다(게시한 버전은 고칠 수 없다)
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('tab', { name: '고지 문서' }).click();
@@ -145,21 +154,62 @@ test('설치가 낸 첫 접속 링크로 서비스 관리자가 로그인해 한
   await form.getByRole('button', { name: '게시 · 시행 예약' }).click();
   await expect(page.getByRole('heading', { name: '게시하기 전 확인' })).toBeVisible();
   await page.getByRole('button', { name: '패스키로 게시' }).click();
+  // 가입자가 있어 오늘 시행은 거부된다 — 양식으로 돌아와 시행일 칸에 가장 이른 시행일이 보인다
+  const refused = form.getByText(/가장 이른 시행일은 (\d{4}-\d{2}-\d{2})입니다/);
+  await expect(refused).toBeVisible();
+  await shot(page, '고지-01b-안내-기간-거부');
+  const earliest = /(\d{4}-\d{2}-\d{2})입니다/.exec((await refused.textContent()) ?? '')![1]!;
+  await form.getByLabel('시행일').fill(earliest);
+  await form.getByRole('button', { name: '게시 · 시행 예약' }).click();
+  await page.getByRole('button', { name: '패스키로 게시' }).click();
   await expect(docs.getByText(/이용약관 버전 \d+을\(를\) 게시했습니다/)).toBeVisible();
+  await expect(docs.getByText(`${earliest}부터 시행합니다`, { exact: false })).toBeVisible();
   const table = docs.getByRole('table', { name: '고지 문서 표' });
   await expect(table.getByText('흐름 시험 — 공개 시범 약관 본문')).toBeVisible();
   await shot(page, '고지-02-게시함');
 
-  // 로그인하지 않은 창 — 가입 화면의 이용약관 보기가 새 버전의 본문을 보인다
+  // 운영 고지 — 공개 페이지 바닥의 운영 주체 · 문의 주소 · 제공 범위 · 운영 기간
+  await docs.getByRole('button', { name: '새 버전 올리기' }).click();
+  await form.getByLabel('문서').selectOption('운영 고지');
+  await form.getByLabel('바뀐 요지').fill('흐름 시험 — 운영 주체와 문의 주소');
+  await form
+    .getByLabel('전문')
+    .fill(
+      [
+        '운영: 흐름 시험 운영자(개인)',
+        '문의: ask@mlaa.test',
+        '제공 범위: 무료 시범 운영',
+        '운영 기간: 정해져 있지 않음',
+      ].join('\n'),
+    );
+  await form.getByRole('button', { name: '게시 · 시행 예약' }).click();
+  await page.getByRole('button', { name: '패스키로 게시' }).click();
+  await expect(docs.getByText(/운영 고지 버전 \d+을\(를\) 게시했습니다/)).toBeVisible();
+
+  // 로그인하지 않은 창 — 로그인 화면에 바뀔 약관 안내, 가입 화면의 이용약관 보기에서 바뀔 버전의 본문
   const visitor = await browser.newPage();
+  await visitor.goto('/login');
+  await expect(
+    visitor.getByText(new RegExp(`바뀔 이용약관 — 버전 \\d+, ${earliest}부터 시행`)),
+  ).toBeVisible();
+  await shot(visitor, '고지-05-로그인-화면의-바뀔-약관');
   await visitor.goto('/signup');
   const termsLink = visitor.getByRole('link', { name: /이용약관 보기/ });
   await expect(termsLink).toBeVisible();
   const [termsPage] = await Promise.all([visitor.waitForEvent('popup'), termsLink.click()]);
+  // 가입은 지금 시행 중인 버전에 동의한다 — 바뀔 버전은 안내와 보기로
+  await expect(termsPage.getByText('시행 중').first()).toBeVisible();
+  await expect(
+    termsPage.getByText(new RegExp(`바뀔 이용약관 — 버전 \\d+, ${earliest}부터 시행`)),
+  ).toBeVisible();
+  await termsPage.getByRole('button', { name: '바뀔 버전 보기' }).click();
   await expect(termsPage.getByText('흐름 시험 약관 본문입니다.')).toBeVisible();
   await expect(termsPage.getByText('제1조 (목적)')).toBeVisible();
   await expect(termsPage.getByRole('cell', { name: '무료' })).toBeVisible();
-  await expect(termsPage.getByText('시행 중').first()).toBeVisible();
+  await expect(termsPage.getByText('시행 예정').first()).toBeVisible();
+  const foot = termsPage.getByRole('region', { name: '운영 고지' });
+  await expect(foot.getByText('운영: 흐름 시험 운영자(개인)')).toBeVisible();
+  await expect(foot.getByText('문의: ask@mlaa.test')).toBeVisible();
   await shot(termsPage, '고지-03-가입-화면의-약관-보기');
   await termsPage.setViewportSize({ width: 360, height: 780 });
   const termsOverflow = await termsPage.evaluate(

@@ -3,7 +3,6 @@ import { useRef, useState } from 'react';
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
 import { useQ } from '../../../../shared/api/queries.generated';
-import { canDo, useOrgPermissions } from '../../../../shared/api/use-org-permissions';
 import { t, type MessageKey } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
 import { SelectField, TextField, TextareaField } from '../../../../shared/ui/base/field';
@@ -13,35 +12,31 @@ import { DocText } from '../../../../shared/ui/doc-text/doc-text';
 import { errorMessage } from '../../../../shared/ui/state/state-panel';
 import { publishLegalDocument, useLegalRefresh } from '../api/legal-documents';
 import {
+  ADVERSE_LEAD_DAYS,
   BODY_MAX,
+  LEAD_DAYS,
+  addDays,
   LEGAL_KINDS,
   SUMMARY_MAX,
   checkDraft,
   serviceDate,
   serviceToday,
   versionState,
+  filterRows,
   type DraftErrors,
   type LegalDraft,
   type LegalKind,
+  type SortKey,
+  type VersionRow,
 } from '../model/legal';
 
-const ACTION = 'P-OP-LEGAL-DOC';
+const PAGE_SIZES = [25, 50, 100] as const;
 
 const STATE_BADGE = {
   current: { label: 'ops.legal.state.current', tone: 'success' },
   scheduled: { label: 'ops.legal.state.scheduled', tone: 'info' },
   past: { label: 'ops.legal.state.past', tone: 'neutral' },
 } as const;
-
-/** 표 한 줄 — 문서 종류의 버전 하나 */
-interface VersionRow {
-  kind: LegalKind;
-  version: number;
-  effectiveAt: string;
-  postedAt?: string;
-  summary?: string;
-  current: number;
-}
 
 function at(value: string | undefined): string {
   return value ? new Date(value).toLocaleString('ko-KR') : '';
@@ -58,9 +53,11 @@ function reasonOf(error: unknown): string {
   return errorMessage(error);
 }
 
-/** 문서 종류 하나의 지금 버전과 이력 — 공개 조회(로그인 없이 읽는 것과 같은 값)를 읽는다 */
+/** 문서 종류 하나의 지금 버전과 이력 — 공개 조회(로그인 없이 읽는 것과 같은 값)를 읽는다. 게시한 버전이 없으면 「없음」 */
 function useKind(kind: LegalKind) {
-  return useQ('Q-0010-01', { query: { kind } }, { retry: false });
+  const query = useQ('Q-0010-01', { query: { kind } }, { retry: false });
+  const missing = query.error instanceof HttpError && query.error.status === 404;
+  return { ...query, missing, failed: query.isError && !missing };
 }
 
 function rowsOf(kind: LegalKind, data: ReturnType<typeof useKind>['data']): VersionRow[] {
@@ -72,6 +69,7 @@ function rowsOf(kind: LegalKind, data: ReturnType<typeof useKind>['data']): Vers
     effectiveAt: h.effective_at,
     postedAt: h.posted_at,
     summary: h.summary,
+    adverse: h.adverse,
     current: data.version,
   }));
   if (!rows.some((r) => r.version === data.version)) {
@@ -86,26 +84,35 @@ function rowsOf(kind: LegalKind, data: ReturnType<typeof useKind>['data']): Vers
 }
 
 /**
- * 고지 문서 — 이용약관 · 개인정보 처리방침의 버전마다 한 줄(공개해 보존하는 변경 이력)과 새 버전 올리기.
+ * 고지 문서 — 이용약관 · 개인정보 처리방침 · 운영 고지의 버전마다 한 줄(공개해 보존하는 변경 이력)과 새 버전 올리기.
  * 게시한 버전은 고치거나 지우지 않는다. 새 버전은 본인 패스키로 다시 확인해 게시한다.
  */
-export function LegalDocumentsSection() {
+export function LegalDocumentsSection({ canPublish }: { canPublish: boolean }) {
   const terms = useKind('이용약관');
   const privacy = useKind('개인정보 처리방침');
-  const permissions = useOrgPermissions();
-  const canPublish = canDo(permissions, ACTION) === true;
+  const notice = useKind('운영 고지');
+  const kinds = [terms, privacy, notice] as const;
   const [composing, setComposing] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState<LegalKind | ''>('');
+  const [sort, setSort] = useState<SortKey>('effective-desc');
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState<number>(50);
 
-  const rows = [...rowsOf('이용약관', terms.data), ...rowsOf('개인정보 처리방침', privacy.data)];
+  const rows = LEGAL_KINDS.flatMap((k, i) => rowsOf(k, kinds[i]!.data));
   const latest: Partial<Record<LegalKind, VersionRow>> = {};
   for (const row of rows) {
     if (!latest[row.kind] || latest[row.kind]!.version < row.version) latest[row.kind] = row;
   }
-  const failed = terms.isError || privacy.isError;
-  const loading = terms.isPending || privacy.isPending;
+  const failed = kinds.some((k) => k.failed);
+  const loading = kinds.some((k) => k.isPending);
   const key = (row: VersionRow) => row.kind + ':' + row.version;
+  const shown = filterRows(rows, query, kind, sort);
+  const pages = Math.max(1, Math.ceil(shown.length / size));
+  const current = Math.min(page, pages);
+  const pageRows = shown.slice((current - 1) * size, current * size);
 
   return (
     <section aria-labelledby="ops-doc" className="flex flex-col gap-4">
@@ -145,23 +152,69 @@ export function LegalDocumentsSection() {
       {failed ? (
         <div role="alert" className="flex flex-wrap items-center gap-3">
           <p className="text-lg">{t('ops.legal.loadError')}</p>
-          <Button
-            onClick={() => {
-              void terms.refetch();
-              void privacy.refetch();
-            }}
-          >
+          <Button onClick={() => kinds.forEach((k) => void k.refetch())}>
             {t('common.retry')}
           </Button>
         </div>
       ) : null}
+      <div role="search" className="grid gap-3 tablet:grid-cols-3">
+        <TextField
+          type="search"
+          label={t('ops.legal.find')}
+          value={query}
+          placeholder={t('ops.legal.find.hint')}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setPage(1);
+          }}
+        />
+        <SelectField
+          label={t('ops.legal.filter.kind')}
+          value={kind}
+          onChange={(event) => {
+            setKind(event.target.value as LegalKind | '');
+            setPage(1);
+          }}
+        >
+          <option value="">{t('ops.legal.filter.all')}</option>
+          {LEGAL_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {k}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label={t('ops.legal.sort')}
+          value={sort}
+          onChange={(event) => {
+            setSort(event.target.value as SortKey);
+            setPage(1);
+          }}
+        >
+          <option value="effective-desc">{t('ops.legal.sort.effectiveDesc')}</option>
+          <option value="effective-asc">{t('ops.legal.sort.effectiveAsc')}</option>
+          <option value="posted-desc">{t('ops.legal.sort.postedDesc')}</option>
+        </SelectField>
+      </div>
       <div data-design-id="PG-ADM-01:t-doc">
         <DataTable<VersionRow>
           label={t('ops.legal.table')}
           stack
-          rows={loading ? undefined : rows}
+          rows={loading ? undefined : pageRows}
           rowKey={key}
-          emptyText={t('ops.legal.empty')}
+          emptyText={rows.length === 0 ? t('ops.legal.empty') : t('ops.legal.noMatch')}
+          paging={{
+            page: current,
+            size,
+            total: shown.length,
+            showRange: true,
+            onPage: setPage,
+            sizes: PAGE_SIZES,
+            onSize: (next) => {
+              setSize(next);
+              setPage(1);
+            },
+          }}
           columns={[
             { key: 'kind', header: t('ops.legal.col.kind'), cell: (row) => row.kind },
             {
@@ -178,6 +231,14 @@ export function LegalDocumentsSection() {
               key: 'summary',
               header: t('ops.legal.col.summary'),
               cell: (row) => <span className="break-words">{row.summary ?? ''}</span>,
+            },
+            {
+              key: 'type',
+              header: t('ops.legal.col.type'),
+              cell: (row) =>
+                row.adverse === undefined
+                  ? ''
+                  : t(row.adverse ? 'ops.legal.type.adverse' : 'ops.legal.type.normal'),
             },
             {
               key: 'state',
@@ -265,7 +326,9 @@ function PublishForm({
     effectiveDate: serviceToday(),
     summary: '',
     body: '',
+    adverse: false,
   });
+  const [serverError, setServerError] = useState<string | null>(null);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [confirming, setConfirming] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -278,7 +341,10 @@ function PublishForm({
       <Confirm
         draft={draft}
         next={next}
-        onBack={() => setConfirming(false)}
+        onBack={(message) => {
+          setServerError(message);
+          setConfirming(false);
+        }}
         onDone={(version) =>
           onClose(t('ops.legal.done', { kind: draft.kind, version, date: draft.effectiveDate }))
         }
@@ -312,6 +378,18 @@ function PublishForm({
             </option>
           ))}
         </SelectField>
+        <SelectField
+          data-design-id="PG-ADM-01:f-type"
+          label={t('ops.legal.field.type')}
+          value={draft.adverse ? 'adverse' : 'normal'}
+          onChange={(event) => {
+            setServerError(null);
+            setDraft({ ...draft, adverse: event.target.value === 'adverse' });
+          }}
+        >
+          <option value="normal">{t('ops.legal.type.normal')}</option>
+          <option value="adverse">{t('ops.legal.type.adverse')}</option>
+        </SelectField>
         <TextField
           data-design-id="PG-ADM-01:f-eff"
           type="date"
@@ -319,9 +397,18 @@ function PublishForm({
           value={draft.effectiveDate}
           min={serviceToday()}
           hint={t('ops.legal.field.effective.hint')}
-          error={errorText(errors, 'effectiveDate')}
-          onChange={(event) => setDraft({ ...draft, effectiveDate: event.target.value })}
+          error={serverError ?? errorText(errors, 'effectiveDate')}
+          onChange={(event) => {
+            setServerError(null);
+            setDraft({ ...draft, effectiveDate: event.target.value });
+          }}
         />
+        <p data-design-id="PG-ADM-01:d-lead" className="text-md text-text-muted tablet:col-span-2">
+          {t('ops.legal.lead', {
+            days: draft.adverse ? ADVERSE_LEAD_DAYS : LEAD_DAYS,
+            date: addDays(serviceToday(), draft.adverse ? ADVERSE_LEAD_DAYS : LEAD_DAYS),
+          })}
+        </p>
       </div>
       <TextareaField
         data-design-id="PG-ADM-01:f-sum"
@@ -405,6 +492,11 @@ function WhatHappens({ draft, next }: { draft: LegalDraft; next: number }) {
         </li>
         <li>{t('ops.legal.what.where')}</li>
         <li>{t('ops.legal.what.fixed')}</li>
+        <li>
+          {t('ops.legal.what.lead', {
+            days: draft.adverse ? ADVERSE_LEAD_DAYS : LEAD_DAYS,
+          })}
+        </li>
         <li>{t('ops.legal.what.mail')}</li>
         <li>{t('ops.legal.what.passkey')}</li>
       </ul>
@@ -420,7 +512,8 @@ function Confirm({
 }: {
   draft: LegalDraft;
   next: number;
-  onBack: () => void;
+  /** 돌아가기 — 서버가 시행일을 거부했으면 그 까닭(가장 이른 시행일)을 시행일 칸에 보인다 */
+  onBack: (message: string | null) => void;
   onDone: (version: number) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -440,6 +533,14 @@ function Confirm({
     } catch (error) {
       // 응답을 받지 못했으면 같은 요청 번호로 다시 보낸다 — 받았으면 새 번호로
       if (error instanceof HttpError && error.status !== 0) requestKey.current = null;
+      const field =
+        error instanceof HttpError
+          ? error.errors.find((e) => e.field === '/effective_date')
+          : undefined;
+      if (field?.message) {
+        onBack(field.message);
+        return;
+      }
       setFailure(reasonOf(error));
     } finally {
       setBusy(false);
@@ -457,6 +558,8 @@ function Confirm({
       <dl className="grid gap-2 tablet:grid-cols-[auto_1fr]">
         <dt className="text-md font-semibold text-text-muted">{t('ops.legal.field.kind')}</dt>
         <dd>{t('ops.legal.confirm.version', { kind: draft.kind, version: next })}</dd>
+        <dt className="text-md font-semibold text-text-muted">{t('ops.legal.field.type')}</dt>
+        <dd>{t(draft.adverse ? 'ops.legal.type.adverse' : 'ops.legal.type.normal')}</dd>
         <dt className="text-md font-semibold text-text-muted">{t('ops.legal.field.effective')}</dt>
         <dd>{draft.effectiveDate}</dd>
         <dt className="text-md font-semibold text-text-muted">{t('ops.legal.field.summary')}</dt>
@@ -469,7 +572,7 @@ function Confirm({
         </p>
       ) : null}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button disabled={busy} onClick={onBack}>
+        <Button disabled={busy} onClick={() => onBack(null)}>
           {t('ops.legal.confirm.back')}
         </Button>
         <Button

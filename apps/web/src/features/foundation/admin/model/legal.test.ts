@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { checkDraft, serviceToday, versionState, type LegalDraft } from './legal';
+import {
+  checkDraft,
+  filterRows,
+  serviceToday,
+  versionState,
+  type LegalDraft,
+  type VersionRow,
+} from './legal';
 
 const draft: LegalDraft = {
   kind: '이용약관',
   effectiveDate: '2026-12-02',
   summary: '첫 본문',
   body: '제1조',
+  adverse: false,
 };
 
 describe('고지 문서 양식', () => {
@@ -36,5 +44,39 @@ describe('고지 문서 양식', () => {
     expect(versionState(3, '2026-12-05T00:00:00Z', 2, now)).toBe('scheduled');
     expect(versionState(2, '2026-12-01T00:00:00Z', 2, now)).toBe('current');
     expect(versionState(1, '2026-11-01T00:00:00Z', 2, now)).toBe('past');
+  });
+});
+
+describe('고지 문서 표의 찾기 · 거르기 · 정렬', () => {
+  const rows: VersionRow[] = [
+    { kind: '이용약관', version: 1, effectiveAt: '2026-11-01T00:00:00Z', current: 2 },
+    {
+      kind: '이용약관',
+      version: 2,
+      effectiveAt: '2026-12-02T00:00:00Z',
+      summary: '공개 시범 본문',
+      current: 2,
+    },
+    {
+      kind: '운영 고지',
+      version: 1,
+      effectiveAt: '2026-12-01T00:00:00Z',
+      summary: '문의 주소',
+      current: 1,
+    },
+  ];
+
+  it('보이는 열의 글자로 찾고 문서로 거른다', () => {
+    expect(filterRows(rows, '공개 시범', '', 'effective-desc').map((r) => r.version)).toEqual([2]);
+    expect(filterRows(rows, '', '운영 고지', 'effective-desc').map((r) => r.kind)).toEqual([
+      '운영 고지',
+    ]);
+  });
+
+  it('시행일 새것부터 · 옛것부터로 정렬한다', () => {
+    expect(
+      filterRows(rows, '', '', 'effective-desc').map((r) => r.effectiveAt.slice(0, 10)),
+    ).toEqual(['2026-12-02', '2026-12-01', '2026-11-01']);
+    expect(filterRows(rows, '', '', 'effective-asc')[0]!.version).toBe(1);
   });
 });

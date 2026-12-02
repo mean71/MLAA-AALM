@@ -39,7 +39,11 @@ export function OpsEntryPage({
           title={t('ops.entry.empty.title')}
           message={t('ops.entry.empty.message')}
         />
-      ) : null}
+      ) : (
+        <p role="status" className="text-lg text-text-muted">
+          {t('ops.entry.noSummary')}
+        </p>
+      )}
       {planned.length > 0 ? (
         <section
           data-design-id="PG-ADM-00:d-ready"
@@ -122,7 +126,6 @@ function Summary() {
         >
           {t('ops.entry.toControls')}
         </Link>
-        <span className="text-md text-text-muted">{t('ops.entry.owner')}</span>
       </p>
       <Recent rows={summary.recent} />
     </div>
@@ -133,7 +136,10 @@ function Card({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2 rounded-card border border-surface-border bg-surface-raised p-4">
       <dt className="text-md font-semibold text-text-muted">{label}</dt>
-      <dd className="flex flex-col gap-1">{children}</dd>
+      <dd className="flex flex-col gap-1">
+        {children}
+        <span className="text-sm text-text-subtle">{t('ops.entry.owner')}</span>
+      </dd>
     </div>
   );
 }

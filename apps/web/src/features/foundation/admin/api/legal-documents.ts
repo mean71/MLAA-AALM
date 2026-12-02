@@ -11,9 +11,10 @@ async function sha256(text: string): Promise<string> {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** 승인에 묶는 입력 — 서버와 같은 열쇠(전문은 UTF-8 SHA-256 16진 글) */
-export async function publishInputs(draft: LegalDraft): Promise<Record<string, string>> {
+/** 승인에 묶는 입력 — 서버와 같은 열쇠(전문은 UTF-8 SHA-256 16진 글, 불리한 변경은 참 · 거짓) */
+export async function publishInputs(draft: LegalDraft): Promise<Record<string, unknown>> {
   return {
+    adverse: draft.adverse,
     kind: draft.kind,
     effective_date: draft.effectiveDate,
     summary: draft.summary,
@@ -43,6 +44,7 @@ export async function publishLegalDocument(
       effective_date: draft.effectiveDate,
       summary: draft.summary,
       body: draft.body,
+      adverse: draft.adverse,
       approval_id: approval.id,
     },
     throwOnError: true,

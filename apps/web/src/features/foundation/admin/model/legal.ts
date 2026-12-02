@@ -1,5 +1,8 @@
+import { t } from '../../../../shared/i18n/t';
+
 /** 서비스 관리에서 게시하는 고지 문서 — 계약의 kind 값 그대로 */
-export const LEGAL_KINDS = ['이용약관', '개인정보 처리방침'] as const;
+/** 운영 고지 = 공개 페이지의 운영 주체 · 문의 주소 · 제공 범위 · 운영 기간 */
+export const LEGAL_KINDS = ['이용약관', '개인정보 처리방침', '운영 고지'] as const;
 export type LegalKind = (typeof LEGAL_KINDS)[number];
 
 /** 새 버전 양식 */
@@ -9,6 +12,19 @@ export interface LegalDraft {
   effectiveDate: string;
   summary: string;
   body: string;
+  /** 이용자에게 불리한 변경 — 가입자가 있으면 안내 기간 30일(아니면 7일) */
+  adverse: boolean;
+}
+
+/** 안내 기간(날) — 가입자가 있을 때 일반 변경 · 이용자에게 불리한 변경. 서버가 같은 값으로 강제한다 */
+export const LEAD_DAYS = 7;
+export const ADVERSE_LEAD_DAYS = 30;
+
+/** 날짜 글(YYYY-MM-DD)에 날 수를 더한다 */
+export function addDays(day: string, days: number): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const date = new Date(Date.UTC(y!, m! - 1, d! + days));
+  return date.toISOString().slice(0, 10);
 }
 
 export const SUMMARY_MAX = 2000;
@@ -58,4 +74,49 @@ export function checkDraft(
   if (!draft.body.trim()) errors.body = 'empty';
   else if (draft.body.length > BODY_MAX) errors.body = 'long';
   return errors;
+}
+
+/** 표 한 줄 — 문서 종류의 버전 하나 */
+export interface VersionRow {
+  kind: LegalKind;
+  version: number;
+  effectiveAt: string;
+  postedAt?: string;
+  summary?: string;
+  adverse?: boolean;
+  current: number;
+}
+
+export type SortKey = 'effective-desc' | 'effective-asc' | 'posted-desc';
+
+/** 찾기(보이는 열의 글자) · 거르기(문서) · 정렬 — 버전 줄은 몇 안 되어 화면에서 거른다 */
+export function filterRows(
+  rows: readonly VersionRow[],
+  query: string,
+  kind: LegalKind | '',
+  sort: SortKey,
+): VersionRow[] {
+  const q = query.trim().toLowerCase();
+  const found = rows.filter(
+    (row) =>
+      (kind === '' || row.kind === kind) &&
+      (q === '' ||
+        [
+          row.kind,
+          t('legal.option', { version: row.version }),
+          serviceDate(row.effectiveAt),
+          row.summary ?? '',
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(q)),
+  );
+  const time = (value: string | undefined) => (value ? Date.parse(value) : 0);
+  return found.sort((a, b) =>
+    sort === 'effective-asc'
+      ? time(a.effectiveAt) - time(b.effectiveAt) || a.version - b.version
+      : sort === 'posted-desc'
+        ? time(b.postedAt) - time(a.postedAt) || b.version - a.version
+        : time(b.effectiveAt) - time(a.effectiveAt) || b.version - a.version,
+  );
 }

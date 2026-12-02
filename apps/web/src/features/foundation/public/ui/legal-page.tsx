@@ -7,6 +7,7 @@ import { DataTable } from '../../../../shared/ui/data-grid/data-table';
 import { DocText } from '../../../../shared/ui/doc-text/doc-text';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { useLegalDocument } from '../api/notice';
+import { serviceDay, upcomingVersion } from './upcoming-legal';
 
 type LegalPageKind = '이용약관' | '개인정보 처리방침';
 
@@ -102,6 +103,7 @@ export function LegalPage({ kind }: { kind: LegalPageKind }) {
     );
   } else {
     const doc = picked !== undefined && chosen.data ? chosen.data : current.data;
+    const next = upcomingVersion(current.data.history, current.data.version);
     const state = STATE_TEXT[versionState(doc.version, doc.effective_at, current.data.version)];
     const versions = [
       ...new Set([current.data.version, ...(current.data.history ?? []).map((h) => h.version)]),
@@ -109,6 +111,22 @@ export function LegalPage({ kind }: { kind: LegalPageKind }) {
     const history = [...(current.data.history ?? [])].sort((a, b) => b.version - a.version);
     body = (
       <>
+        {next && doc.version !== next.version ? (
+          <p
+            role="status"
+            className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-card border border-surface-border bg-surface-raised p-3 text-md"
+          >
+            <Icon name="alert" size="sm" />
+            {t('legal.upcoming', {
+              kind,
+              version: next.version,
+              date: serviceDay(next.effectiveAt),
+            })}
+            <Button variant="text" onClick={() => pick(next.version)}>
+              {t('legal.upcoming.view')}
+            </Button>
+          </p>
+        ) : null}
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <label
             data-design-id={ids.ver}

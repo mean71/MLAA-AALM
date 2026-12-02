@@ -3266,7 +3266,7 @@ export const putOpsServiceControlsControlMutation = (options?: Partial<Options<P
 };
 
 /**
- * 서비스 관리 — 이용약관 · 개인정보 처리방침의 새 버전을 게시한다(본인 패스키 다시 확인). 게시한 버전은 고치거나 지우지 않는다
+ * 서비스 관리 — 이용약관 · 개인정보 처리방침 · 운영 고지의 새 버전을 게시한다(본인 패스키 다시 확인). 게시한 버전은 고치거나 지우지 않는다
  */
 export const postOpsLegalDocumentsMutation = (options?: Partial<Options<PostOpsLegalDocumentsData>>): UseMutationOptions<PostOpsLegalDocumentsResponse, AxiosError<PostOpsLegalDocumentsError>, Options<PostOpsLegalDocumentsData>> => {
     const mutationOptions: UseMutationOptions<PostOpsLegalDocumentsResponse, AxiosError<PostOpsLegalDocumentsError>, Options<PostOpsLegalDocumentsData>> = {

@@ -140,6 +140,9 @@ test('요약을 볼 권한(공개 운영 제어)이 없으면 요약 값을 싣�
   expect(
     await screen.findByRole('heading', { name: '서비스 관리 한눈에' }, { timeout: 5000 }),
   ).toBeInTheDocument();
+  expect(
+    await screen.findByText('가입 문과 오늘의 셈은 공개 운영 제어 권한이 있어야 봅니다.'),
+  ).toBeInTheDocument();
   expect(screen.queryByText('가입 문 · 상한 바꾸기')).not.toBeInTheDocument();
   expect(calls).not.toContain('get /api/v1/ops/service-controls');
 });

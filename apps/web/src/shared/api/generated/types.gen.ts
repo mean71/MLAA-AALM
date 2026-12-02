@@ -2407,7 +2407,7 @@ export type OpsLegalDocumentPublish = {
     /**
      * 문서 종류
      */
-    kind: '이용약관' | '개인정보 처리방침';
+    kind: '이용약관' | '개인정보 처리방침' | '운영 고지';
     /**
      * 시행일(서비스 날짜 — 한국 시각)
      */
@@ -2421,6 +2421,10 @@ export type OpsLegalDocumentPublish = {
      */
     body: string;
     /**
+     * 이용자에게 불리한 변경 — 가입자가 있으면 안내 기간 30일(아니면 7일). 게시한 버전에 남는다
+     */
+    adverse?: boolean;
+    /**
      * 이 게시에 묶인 본인 패스키 승인
      */
     approval_id: string;
@@ -2430,7 +2434,7 @@ export type OpsLegalDocumentPublish = {
  * 13판: 게시한 버전
  */
 export type OpsLegalDocumentPublished = {
-    kind: '이용약관' | '개인정보 처리방침';
+    kind: '이용약관' | '개인정보 처리방침' | '운영 고지';
     version: number;
     /**
      * 시행 시각
@@ -2440,6 +2444,10 @@ export type OpsLegalDocumentPublished = {
      * 게시 시각
      */
     posted_at: string;
+    /**
+     * 이용자에게 불리한 변경
+     */
+    adverse: boolean;
     /**
      * 조직 밖 사건 「고지 문서 게시」
      */
@@ -3335,6 +3343,10 @@ export type GetPublicLegalDocumentsResponses = {
              * 변경 요지
              */
             summary?: string;
+            /**
+             * 이용자에게 불리한 변경
+             */
+            adverse?: boolean;
         }>;
         /**
          * 상태 페이지 주소(운영 고지의 연락처 줄 — 우리 밖 주소)

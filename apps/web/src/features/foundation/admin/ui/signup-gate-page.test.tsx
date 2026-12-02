@@ -9,6 +9,8 @@ import { canonical, raises } from '../model/gate';
 import { SignupGatePage } from './signup-gate-page';
 
 let state: OpsServiceControls;
+/** 서비스 범위의 내 유효 권한 */
+let actions: string[] = [];
 let seen: Array<{ call: string; body: Record<string, unknown> }> = [];
 const originalAdapter = client.defaults.adapter;
 
@@ -18,8 +20,20 @@ const adapter: AxiosAdapter = (config) => {
   seen.push({ call, body: typeof config.data === 'string' ? JSON.parse(config.data) : {} });
   const ok = (data: unknown) =>
     Promise.resolve({ status: 200, statusText: '', data, headers: {}, config });
+  if (call === 'GET /api/v1/me/permissions') {
+    return ok({ scope_kind: '서비스', authz_version: 1, actions });
+  }
   if (call === 'GET /api/v1/ops/service-controls') {
     return ok(state);
+  }
+  if (call === 'GET /api/v1/public/legal-documents') {
+    return ok({
+      kind: '이용약관',
+      version: 1,
+      effective_at: '2026-12-01T00:00:00Z',
+      body: '첫 판',
+      history: [{ version: 1, effective_at: '2026-12-01T00:00:00Z' }],
+    });
   }
   if (call.startsWith('PUT /api/v1/ops/service-controls/')) {
     return ok({ event_id: '019ac0de-0000-7000-8000-0000000000e1', at: '2026-12-02T01:00:00Z' });
@@ -29,6 +43,7 @@ const adapter: AxiosAdapter = (config) => {
 
 beforeEach(() => {
   seen = [];
+  actions = ['P-OP-INVITE', 'P-OP-SERVICE-CONTROL', 'P-OP-LEGAL-DOC'];
   state = {
     gate: { value: '열림', effective: '열림' },
     signup: { limit: '20', today: 3, reached_today: false },
@@ -115,6 +130,32 @@ test('열림으로 바꿀 때 확인 창에는 일어나는 일과 사유, 패�
   expect(within(confirm).queryAllByRole('radiogroup')).toHaveLength(0);
   expect(within(confirm).queryAllByRole('textbox')).toHaveLength(0);
   expect(screen.queryByRole('tab', { name: /관문/ })).toBeNull();
+});
+
+test('탭마다 그 탭의 행위로 판정한다 — 고지 문서 게시만 받은 계정은 고지 문서 탭만 보고 가입 문을 읽지 않는다', async () => {
+  actions = ['P-OP-LEGAL-DOC'];
+  open();
+
+  expect(
+    await screen.findByRole('heading', { name: '고지 문서' }, { timeout: 5000 }),
+  ).toBeInTheDocument();
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['고지 문서']);
+  expect(screen.getByRole('button', { name: '새 버전 올리기' })).toBeInTheDocument();
+  expect(seen.map((s) => s.call)).not.toContain('GET /api/v1/ops/service-controls');
+});
+
+test('받은 탭이 하나도 없으면 권한 없음 안내만 보인다', async () => {
+  actions = [];
+  open();
+
+  expect(
+    await screen.findByText(
+      '서비스 관리 권한이 없는 계정에는 이 화면과 메뉴가 보이지 않습니다.',
+      {},
+      { timeout: 5000 },
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryAllByRole('tab')).toHaveLength(0);
 });
 
 test('방향 · 지문 글의 계산', () => {

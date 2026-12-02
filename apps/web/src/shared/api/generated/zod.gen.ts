@@ -1283,10 +1283,15 @@ export const zOpsServiceControlChanged = z.object({
  * 13판: 고지 문서 새 버전 게시
  */
 export const zOpsLegalDocumentPublish = z.object({
-    kind: z.enum(['이용약관', '개인정보 처리방침']),
+    kind: z.enum([
+        '이용약관',
+        '개인정보 처리방침',
+        '운영 고지'
+    ]),
     effective_date: z.iso.date(),
     summary: z.string().min(1).max(2000),
     body: z.string().min(1).max(20000),
+    adverse: z.boolean().optional().default(false),
     approval_id: z.uuid()
 });
 
@@ -1294,10 +1299,15 @@ export const zOpsLegalDocumentPublish = z.object({
  * 13판: 게시한 버전
  */
 export const zOpsLegalDocumentPublished = z.object({
-    kind: z.enum(['이용약관', '개인정보 처리방침']),
+    kind: z.enum([
+        '이용약관',
+        '개인정보 처리방침',
+        '운영 고지'
+    ]),
     version: z.int().gte(1),
     effective_at: z.iso.datetime(),
     posted_at: z.iso.datetime(),
+    adverse: z.boolean(),
     event_id: z.uuid()
 });
 
@@ -1747,7 +1757,8 @@ export const zGetPublicLegalDocumentsResponse = z.object({
         version: z.int(),
         effective_at: z.iso.datetime(),
         posted_at: z.iso.datetime().optional(),
-        summary: z.string().optional()
+        summary: z.string().optional(),
+        adverse: z.boolean().optional()
     })).optional(),
     status_page_url: z.url().optional()
 });

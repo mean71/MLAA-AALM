@@ -79,7 +79,7 @@ test('요구를 휴지통에 보내고 복원하고, 프로젝트를 보관하�
   await expect(table.getByText('지울 요구')).toBeVisible();
 
   // 프로젝트 설정 › 보관 — 그 자리에서 한 번 확인
-  await member.getByRole('link', { name: '프로젝트 설정' }).click();
+  await member.getByRole('link', { name: '프로젝트 설정', exact: true }).click();
   await expect(member.getByRole('heading', { name: '프로젝트 설정' })).toBeVisible();
   await shot(member, '프로젝트-설정');
   await member.getByRole('button', { name: '프로젝트 보관' }).click();
@@ -112,13 +112,19 @@ test('요구를 휴지통에 보내고 복원하고, 프로젝트를 보관하�
   expect((await denied.json()).detail).toContain('보관한 프로젝트');
 
   // 보관 풀기 — 다시 편집할 수 있다
-  await member.getByRole('link', { name: '프로젝트 설정' }).click();
+  await member.getByRole('link', { name: '프로젝트 설정', exact: true }).click();
   await member.getByRole('button', { name: '복원' }).click();
   await expect(member.getByText('복원했습니다')).toBeVisible();
   await member.getByRole('link', { name: '요구사항' }).first().click();
   await expect(
     member.getByRole('button', { name: '요구 만들기', exact: true }),
   ).not.toHaveAttribute('aria-disabled', 'true');
+  // 휴대폰 폭에서도 같은 화면을 본다
+  await member.setViewportSize({ width: 390, height: 844 });
+  await shot(member, '휴대폰-요구-목록');
+  await member.goto(`/projects/${projectId}/settings`);
+  await expect(member.getByRole('button', { name: '프로젝트 보관' })).toBeVisible();
+  await shot(member, '휴대폰-프로젝트-설정');
   expect(failures).toEqual([]);
   await memberContext.close();
 });

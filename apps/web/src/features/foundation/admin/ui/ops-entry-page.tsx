@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQ } from '../../../../shared/api/queries.generated';
+import { formatWhen } from '../../../../shared/lib/when';
 import { t, type MessageKey } from '../../../../shared/i18n/t';
 import { StatusBadge, type StatusTone } from '../../../../shared/ui/base/status-badge';
 import { DataTable } from '../../../../shared/ui/data-grid/data-table';
@@ -179,7 +180,7 @@ function Recent({ rows }: { rows: EntrySummary['recent'] }) {
             {
               key: 'at',
               header: t('ops.gate.last.col.at'),
-              cell: (row) => new Date(row.at).toLocaleString('ko-KR'),
+              cell: (row) => formatWhen(row.at),
             },
             { key: 'target', header: t('ops.gate.last.col.target'), cell: (row) => row.control },
             {

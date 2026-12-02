@@ -2409,6 +2409,65 @@ export type OpsServiceControlChanged = {
 };
 
 /**
+ * 운영 제어 하나의 바꿈(묶음의 한 줄)
+ */
+export type OpsServiceControlChangeItem = {
+    /**
+     * 바꿀 운영 제어 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한
+     */
+    control: 'signup-gate' | 'signup-daily-limit' | 'code-daily-limit';
+    /**
+     * 화면이 본 지금 값 — 지금 값과 다르면 409 version_conflict
+     */
+    base_value: string;
+    /**
+     * 새 값 — 가입 문은 열림 · 초대만 · 닫힘, 상한은 0 이상의 정수 글
+     */
+    value: string;
+};
+
+/**
+ * 운영 제어 여럿을 한 처리로 바꾸기
+ */
+export type OpsServiceControlsUpdate = {
+    /**
+     * 바꿀 제어 — 제어마다 한 줄
+     */
+    changes: Array<OpsServiceControlChangeItem>;
+    /**
+     * 사유 — 줄마다의 사건에 함께 남는다
+     */
+    reason: string;
+    /**
+     * 올리는 바꿈이 한 줄이라도 있을 때 — 대상 종류 「운영 제어」로 연 승인(본인 패스키 다시 확인) 하나
+     */
+    approval_id?: string;
+};
+
+/**
+ * 묶음으로 바꾼 결과
+ */
+export type OpsServiceControlsChanged = {
+    /**
+     * 제어마다 남은 운영 제어 바꿈 사건 — 보낸 차례
+     */
+    events: Array<{
+        /**
+         * 바꾼 운영 제어
+         */
+        control: 'signup-gate' | 'signup-daily-limit' | 'code-daily-limit';
+        /**
+         * 운영 제어 바꿈 사건
+         */
+        event_id: string;
+    }>;
+    /**
+     * 바꾼 때
+     */
+    at: string;
+};
+
+/**
  * 가입 초대 한 줄 — 코드와 링크의 원문은 없다
  */
 export type OpsInvitation = {
@@ -10827,6 +10886,10 @@ export type GetProjectsProjectIdRecheckTargetsData = {
          */
         close?: '갱신함' | '영향 없음' | '보류' | '취소';
         /**
+         * 조건 — 참이면 열린 것과 닫힌 것을 함께(상태로 거르지 않음). close를 함께 주면 close가 앞선다
+         */
+        include_closed?: boolean;
+        /**
          * 보이는 열의 글자 찾기(요구 0047 1-1)
          */
         q?: string;
@@ -10896,6 +10959,14 @@ export type GetProjectsProjectIdRecheckTargetsResponses = {
              */
             cause_ver?: number;
             /**
+             * 원인 기록의 번호 — 원인 기록이 이 프로젝트의 것일 때만
+             */
+            cause_no?: string;
+            /**
+             * 원인 기록의 지금 제목 — 원인 기록이 이 프로젝트의 것일 때만
+             */
+            cause_title?: string;
+            /**
              * 영향받는 기록
              */
             target_id?: string;
@@ -10903,6 +10974,18 @@ export type GetProjectsProjectIdRecheckTargetsResponses = {
              * 기대던 버전
              */
             target_ver?: number;
+            /**
+             * 영향받는 기록의 종류 — 닫을 수 있는지(그 종류의 쓰기 행위)를 화면이 내 유효 권한으로 계산한다
+             */
+            target_kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
+            /**
+             * 영향받는 기록의 번호
+             */
+            target_no?: string;
+            /**
+             * 영향받는 기록의 지금 제목
+             */
+            target_title?: string;
             /**
              * 후보가 된 추적 링크 종류
              */
@@ -10959,6 +11042,19 @@ export type GetProjectsProjectIdRecheckTargetsResponses = {
         total?: number;
         page?: number;
         size?: number;
+        /**
+         * 상태마다의 수 — 열림과 해결 유형 넷. 원인 기록 · 영향받는 기록 · 찾기 조건은 목록과 같고 상태 조건(close · include_closed)만 뺀 셈
+         */
+        state_counts?: Array<{
+            /**
+             * 열림 또는 해결 유형
+             */
+            state: '열림' | '갱신함' | '영향 없음' | '보류' | '취소';
+            /**
+             * 그 상태의 재확인 대상 수
+             */
+            count: number;
+        }>;
     };
 };
 
@@ -15492,6 +15588,69 @@ export type GetOpsServiceControlsResponses = {
 };
 
 export type GetOpsServiceControlsResponse = GetOpsServiceControlsResponses[keyof GetOpsServiceControlsResponses];
+
+export type PutOpsServiceControlsData = {
+    body: OpsServiceControlsUpdate;
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ops/service-controls';
+};
+
+export type PutOpsServiceControlsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PutOpsServiceControlsError = PutOpsServiceControlsErrors[keyof PutOpsServiceControlsErrors];
+
+export type PutOpsServiceControlsResponses = {
+    /**
+     * 성공
+     */
+    200: OpsServiceControlsChanged;
+};
+
+export type PutOpsServiceControlsResponse = PutOpsServiceControlsResponses[keyof PutOpsServiceControlsResponses];
 
 export type PutOpsServiceControlsControlData = {
     body: OpsServiceControlUpdate;

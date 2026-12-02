@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { HttpError } from '../../../../shared/api/http-error';
+import { formatWhen } from '../../../../shared/lib/when';
 import { problemShape } from '../../../../shared/api/problem-display';
 import { t, type MessageKey } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
@@ -34,9 +35,7 @@ const KIND_LABEL: Readonly<Record<string, MessageKey>> = {
 type Notice = { tone: 'ok' | 'bad'; text: string } | null;
 
 function when(value: string | undefined): string {
-  return value
-    ? new Date(value).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
-    : t('me.key.neverUsed');
+  return value ? formatWhen(value) : t('me.key.neverUsed');
 }
 
 function nameOf(item: MyPasskey): string {

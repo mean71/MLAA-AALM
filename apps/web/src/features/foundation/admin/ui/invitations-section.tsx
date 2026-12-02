@@ -4,6 +4,7 @@ import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
 import { useQ } from '../../../../shared/api/queries.generated';
 import { t } from '../../../../shared/i18n/t';
+import { formatWhen } from '../../../../shared/lib/when';
 import { Button } from '../../../../shared/ui/base/button';
 import { TextField, TextareaField } from '../../../../shared/ui/base/field';
 import { SelectField } from '../../../../shared/ui/base/select-field';
@@ -28,7 +29,7 @@ import {
 const SIZES = [25, 50, 100] as const;
 
 function at(value: string | undefined): string {
-  return value ? new Date(value).toLocaleString('ko-KR') : '';
+  return formatWhen(value);
 }
 
 /** 서버가 준 까닭 — 문제 응답의 자세한 글(없으면 제목), 연결 끊김 · 잦음은 공통 안내 */

@@ -15260,6 +15260,16 @@
               "x-mlaa-item": "DI-251",
               "x-mlaa-field": "원인 기록(종류·번호·바뀐 버전)"
              },
+             "cause_no": {
+              "type": "string",
+              "description": "원인 기록의 번호 — 원인 기록이 이 프로젝트의 것일 때만",
+              "x-mlaa-field": "원인 기록(종류·번호·바뀐 버전)"
+             },
+             "cause_title": {
+              "type": "string",
+              "description": "원인 기록의 지금 제목 — 원인 기록이 이 프로젝트의 것일 때만",
+              "x-mlaa-field": "원인 기록(종류·번호·바뀐 버전)"
+             },
              "target_id": {
               "type": "string",
               "format": "uuid",
@@ -15271,6 +15281,81 @@
               "type": "integer",
               "description": "기대던 버전",
               "x-mlaa-item": "DI-254",
+              "x-mlaa-field": "영향받은 기록(번호·기대던 버전)"
+             },
+             "target_kind": {
+              "type": "string",
+              "enum": [
+               "요구",
+               "결정",
+               "WBS 요소",
+               "결정 요청",
+               "요구사항 문서",
+               "화면",
+               "화면 흐름",
+               "화면 이동",
+               "테이블",
+               "컬럼",
+               "테이블 관계",
+               "색인",
+               "전환 계획",
+               "전환 회차",
+               "API",
+               "API 칸",
+               "오류 코드",
+               "외부 연계",
+               "전문 항목",
+               "아키텍처 요소",
+               "아키텍처 관계",
+               "자산",
+               "신뢰 경계",
+               "위협",
+               "대응책",
+               "시퀀스",
+               "상태 전이",
+               "프로그램 설계",
+               "품질 속성 시나리오",
+               "제약",
+               "정의서 절 글",
+               "그림",
+               "시험 계획",
+               "시험 시나리오",
+               "시험 케이스",
+               "시험 회차",
+               "결함",
+               "헌장",
+               "목표",
+               "성과 지표",
+               "이해관계자",
+               "페르소나",
+               "원 요구",
+               "업무 흐름",
+               "활동",
+               "문제점",
+               "개선",
+               "유스케이스",
+               "위험",
+               "기술 부채",
+               "화면 설계서",
+               "용량 산정",
+               "조회 정의",
+               "조회 항목",
+               "보존 정책 항목",
+               "테이블 제약",
+               "모델링 방침",
+               "무결성 규칙"
+              ],
+              "description": "영향받는 기록의 종류 — 닫을 수 있는지(그 종류의 쓰기 행위)를 화면이 내 유효 권한으로 계산한다",
+              "x-mlaa-field": "영향받은 기록(번호·기대던 버전)"
+             },
+             "target_no": {
+              "type": "string",
+              "description": "영향받는 기록의 번호",
+              "x-mlaa-field": "영향받은 기록(번호·기대던 버전)"
+             },
+             "target_title": {
+              "type": "string",
+              "description": "영향받는 기록의 지금 제목",
               "x-mlaa-field": "영향받은 기록(번호·기대던 버전)"
              },
              "via_kind": {
@@ -15423,6 +15508,34 @@
           },
           "size": {
            "type": "integer"
+          },
+          "state_counts": {
+           "type": "array",
+           "description": "상태마다의 수 — 열림과 해결 유형 넷. 원인 기록 · 영향받는 기록 · 찾기 조건은 목록과 같고 상태 조건(close · include_closed)만 뺀 셈",
+           "items": {
+            "type": "object",
+            "required": [
+             "state",
+             "count"
+            ],
+            "properties": {
+             "state": {
+              "type": "string",
+              "enum": [
+               "열림",
+               "갱신함",
+               "영향 없음",
+               "보류",
+               "취소"
+              ],
+              "description": "열림 또는 해결 유형"
+             },
+             "count": {
+              "type": "integer",
+              "description": "그 상태의 재확인 대상 수"
+             }
+            }
+           }
           }
          }
         }
@@ -15547,6 +15660,15 @@
       "x-mlaa-item": "DI-256"
      },
      {
+      "name": "include_closed",
+      "in": "query",
+      "schema": {
+       "type": "boolean",
+       "default": false
+      },
+      "description": "조건 — 참이면 열린 것과 닫힌 것을 함께(상태로 거르지 않음). close를 함께 주면 close가 앞선다"
+     },
+     {
       "$ref": "#/components/parameters/q"
      },
      {
@@ -15564,6 +15686,11 @@
      {
       "$ref": "#/components/parameters/size"
      }
+    ],
+    "x-mlaa-checks": [
+     "close를 고르지 않으면 열린 것만 — include_closed=true이면 열린 것과 닫힌 것을 함께",
+     "기록 이름 칸(cause_no · cause_title · target_kind · target_no · target_title)은 목록 조회 하나에 싣는다 — 화면이 줄마다 기록을 따로 읽지 않는다. 원인 기록이 다른 프로젝트의 것이면 원인 이름 칸을 싣지 않는다",
+     "state_counts는 상태 조건을 뺀 같은 조건의 셈 — 제목의 열린 수와 해결 유형마다 닫힌 수"
     ]
    }
   },
@@ -26448,6 +26575,166 @@
      "11판: 판정은 계정 종류가 서비스 관리자이고 범위가 서비스인 역할 할당이 P-OP-SERVICE-CONTROL을 허용할 때만(둘 다 봄) — 조직 · 프로젝트 범위 할당으로는 판정하지 않음, 할당을 회수하면 다음 판정부터 403",
      "11판: 앱 DB 계정은 조직 밖 사건 표를 직접 읽지 않음 — 마지막 바꿈 읽기 DB 함수(계정 종류 · 서비스 범위 할당을 표에서 다시 확인)로만"
     ]
+   },
+   "put": {
+    "operationId": "put_ops_service_controls",
+    "tags": [
+     "서비스 관리"
+    ],
+    "x-mlaa-wave": 3,
+    "summary": "서비스 관리 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한 가운데 바꿀 것 모두를 한 처리로 바꾼다(올리는 바꿈이 하나라도 있으면 본인 패스키 다시 확인 한 번)",
+    "x-mlaa-definition": "CMD-0040-05",
+    "x-mlaa-definition-note": "제어 하나 바꾸기와 같은 쓰기 정의 — 화면의 저장 한 번이 제어 여럿을 바꿀 때 전부 바뀌거나 전부 안 바뀌게 묶는다",
+    "x-mlaa-action": "P-OP-SERVICE-CONTROL",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     },
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OpsServiceControlsUpdate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OpsServiceControlsChanged"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "409": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "version_conflict",
+       "request_in_progress"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ]
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "x-mlaa-checks": [
+     "계정 종류가 서비스 관리자가 아니면 404, 서비스 범위 할당이 P-OP-SERVICE-CONTROL을 허용하지 않으면 403 — 제어 하나 바꾸기와 같은 판정",
+     "changes는 1 ~ 3줄, 같은 제어가 두 번 오면 422. 줄마다 값 검사 · 방향 계산은 제어 하나 바꾸기와 같다",
+     "올리는 바꿈(닫힘 < 초대만 < 열림 · 상한 작음 < 큼)이 한 줄이라도 있으면 approval_id 필수 — 승인은 이 묶음 전체에 묶인 것일 때만: 대상 종류 「운영 제어」 · 대상 ID 없음 · 대상 버전 1 · 조직 범위, 요청 지문 = 키 차례 압축 JSON {changes: [{base_value, control(운영 제어 이름), value}] — 보낸 차례, reason}의 SHA-256. 한 번만",
+     "한 트랜잭션 — 한 줄이라도 거부(그 사이 다른 바꿈 409 · 값 422 · 승인 422 · 권한 403)되면 어느 제어도 바뀌지 않고 사건도 남지 않으며 승인도 쓰이지 않는다",
+     "사건은 제어마다 한 줄(대상 · 이전 값 · 새 값 · 사유 · 처리자 · 시각 · 근거 할당 · 승인) — 낮추는 줄의 사건에는 승인을 적지 않는다",
+     "같은 Idempotency-Key로 다시 오면 처음 결과"
+    ]
    }
   },
   "/api/v1/ops/service-controls/{control}": {
@@ -34560,6 +34847,107 @@
       "format": "uuid",
       "description": "12판: 쓰지 않음 — 서버가 싣지 않는다",
       "deprecated": true
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "바꾼 때"
+     }
+    }
+   },
+   "OpsServiceControlChangeItem": {
+    "type": "object",
+    "description": "운영 제어 하나의 바꿈(묶음의 한 줄)",
+    "required": [
+     "control",
+     "base_value",
+     "value"
+    ],
+    "properties": {
+     "control": {
+      "type": "string",
+      "enum": [
+       "signup-gate",
+       "signup-daily-limit",
+       "code-daily-limit"
+      ],
+      "description": "바꿀 운영 제어 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한"
+     },
+     "base_value": {
+      "type": "string",
+      "maxLength": 20,
+      "description": "화면이 본 지금 값 — 지금 값과 다르면 409 version_conflict"
+     },
+     "value": {
+      "type": "string",
+      "maxLength": 20,
+      "description": "새 값 — 가입 문은 열림 · 초대만 · 닫힘, 상한은 0 이상의 정수 글"
+     }
+    }
+   },
+   "OpsServiceControlsUpdate": {
+    "type": "object",
+    "description": "운영 제어 여럿을 한 처리로 바꾸기",
+    "required": [
+     "changes",
+     "reason"
+    ],
+    "properties": {
+     "changes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+       "$ref": "#/components/schemas/OpsServiceControlChangeItem"
+      },
+      "description": "바꿀 제어 — 제어마다 한 줄"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "사유 — 줄마다의 사건에 함께 남는다"
+     },
+     "approval_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "올리는 바꿈이 한 줄이라도 있을 때 — 대상 종류 「운영 제어」로 연 승인(본인 패스키 다시 확인) 하나"
+     }
+    }
+   },
+   "OpsServiceControlsChanged": {
+    "type": "object",
+    "description": "묶음으로 바꾼 결과",
+    "required": [
+     "events",
+     "at"
+    ],
+    "properties": {
+     "events": {
+      "type": "array",
+      "description": "제어마다 남은 운영 제어 바꿈 사건 — 보낸 차례",
+      "items": {
+       "type": "object",
+       "required": [
+        "control",
+        "event_id"
+       ],
+       "properties": {
+        "control": {
+         "type": "string",
+         "enum": [
+          "signup-gate",
+          "signup-daily-limit",
+          "code-daily-limit"
+         ],
+         "description": "바꾼 운영 제어"
+        },
+        "event_id": {
+         "type": "string",
+         "format": "uuid",
+         "description": "운영 제어 바꿈 사건"
+        }
+       }
+      }
      },
      "at": {
       "type": "string",

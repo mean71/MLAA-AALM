@@ -17,6 +17,7 @@ import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { changeFieldName, RecheckTable, useRechecks } from '../../change';
 import { AuditPanel, type AuditRow, type AuditTarget } from './audit-panel';
 import { VersionCompare } from './version-compare';
+import { formatWhen } from '../../../shared/lib/when';
 
 type Kind = 'all' | 'versions' | 'changes' | 'rechecks' | 'audit';
 type Version = NonNullable<GetRecordsRecordIdVersionsResponse['items']>[number];
@@ -26,9 +27,7 @@ const KINDS: readonly Kind[] = ['all', 'versions', 'changes', 'rechecks', 'audit
 const STEM = 50;
 
 function when(value: string | undefined): string {
-  return value
-    ? new Date(value).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
-    : t('audit.none');
+  return value ? formatWhen(value) : t('audit.none');
 }
 
 /** 줄기의 한 줄 — 버전 · 변경 요청 · 감사를 때의 순서로 엮는다 */

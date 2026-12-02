@@ -125,7 +125,7 @@ test('가입해 패스키를 등록하고 로그인한 뒤 로그아웃한다', 
   await expect(page.getByRole('heading', { name: '찾는 화면이 없습니다' })).toBeVisible();
   await expect(page.getByText('서비스 관리 화면은 준비 중입니다')).toHaveCount(0);
   await expect(
-    page.getByRole('navigation', { name: '왼쪽 메뉴' }).getByRole('link', { name: '서비스 관리' }),
+    page.getByRole('navigation', { name: '왼쪽 메뉴' }).getByRole('link', { name: /서비스 관리/ }),
   ).toHaveCount(0);
   await shot(page, '진짜-06b-조직-계정의-서비스-관리-주소');
   await page.goto('/');

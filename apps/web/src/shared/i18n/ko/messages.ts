@@ -234,8 +234,16 @@ export const messages = {
   'grid.size': '쪽마다',
   'grid.sizeOption': '{size}줄',
 
-  'nav.ops': '서비스 관리',
-  'page.ops.title': '서비스 관리',
+  'nav.ops': '서비스 관리 한눈에',
+  'page.ops.title': '서비스 관리 한눈에',
+  'ops.entry.loadError': '서비스 관리 요약을 불러오지 못했습니다',
+  'ops.entry.gate': '가입 문',
+  'ops.entry.gate.today': '오늘은 {value}(으)로 받습니다 — 오늘 상한에 닿았습니다',
+  'ops.entry.toControls': '가입 문 · 상한 바꾸기',
+  'ops.entry.owner': '값을 바꾸거나 자세히 보는 곳은 운영 제어 · 가입 초대입니다.',
+  'ops.entry.recent': '최근 운영 사건',
+  'ops.entry.recent.note':
+    '운영 제어 바꿈의 최근 다섯 줄 — 전체는 운영 제어 · 가입 초대의 마지막 바꿈에서 봅니다.',
   'ops.entry.planned.title': '준비 중인 화면',
   'ops.entry.empty.title': '들어갈 수 있는 메뉴가 없습니다',
   'ops.entry.empty.message': '역할을 받으면 여기에 메뉴가 보입니다.',

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
 import type { RecordView } from '../../../shared/api/generated/types.gen';
@@ -25,15 +26,19 @@ const when = (value: string | undefined) =>
 /**
  * 휴지통으로 옮기기의 확인 — 창 없이 그 자리에서 한 번. 여러 개를 골라도 확인은 한 번이고,
  * 이 기록들을 가리키는 기록의 수와 목록을 함께 보인다(옮기면 그쪽에 「삭제된 기록 참조」로 보인다).
+ * blockedBy를 주면 그 종류의 기록이 가리키는 동안은 옮기지 못한다 — 까닭과 가리키는 기록 · 그리로 가는 길을 보인다
+ * (요구가 가리키는 기능 영역).
  */
 export function TrashConfirm({
   projectId,
   targets,
   onCancel,
   onDone,
+  blockedBy,
 }: {
   projectId: string;
   targets: readonly TrashTarget[];
+  blockedBy?: '요구';
   onCancel: () => void;
   onDone: (results: TrashResult[]) => void;
 }) {
@@ -49,6 +54,35 @@ export function TrashConfirm({
   const loading = referrers.some((query) => query.isPending);
   const failed = referrers.find((query) => query.isError);
   const first = targets[0];
+  const blocking = blockedBy ? unique.filter((row) => row.kind === blockedBy) : [];
+  if (!loading && !failed && blocking.length) {
+    return (
+      <div
+        role="group"
+        aria-label={t('trash.blocked.title')}
+        className="flex flex-col gap-2 rounded-lg border border-tone-danger-border bg-tone-danger-bg p-3"
+      >
+        <p role="alert" className="text-md font-semibold text-tone-danger-fg">
+          {t('trash.blocked.area', { n: blocking.length })}
+        </p>
+        <ul className="list-disc pl-5 text-md">
+          {blocking.slice(0, 20).map((row) => (
+            <li key={row.from_id}>
+              <Link
+                to={`/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(row.from_id ?? '')}`}
+                className="rounded-sm text-text-link underline"
+              >
+                {`${row.no ?? ''} ${row.title ?? ''}`.trim()}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className="flex justify-end">
+          <Button onClick={onCancel}>{t('area.close')}</Button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       role="group"

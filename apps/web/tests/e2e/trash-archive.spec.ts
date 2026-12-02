@@ -78,6 +78,16 @@ test('요구를 휴지통에 보내고 복원하고, 프로젝트를 보관하�
   await member.getByRole('switch', { name: '휴지통' }).click();
   await expect(table.getByText('지울 요구')).toBeVisible();
 
+  // 요구가 가리키는 기능 영역은 휴지통에 넣지 못한다 — 까닭과 가리키는 요구, 그 요구로 가는 길
+  await member.getByRole('button', { name: '기능 영역 편집 — 회원 관리' }).click();
+  const areaEdit = member.getByRole('complementary', { name: '기능 영역 편집' });
+  await areaEdit.getByRole('button', { name: '삭제', exact: true }).click();
+  await expect(areaEdit.getByText(/가리키는 요구 2건이 있어 휴지통에 넣지 못합니다/)).toBeVisible();
+  await expect(areaEdit.getByRole('link', { name: /^REQ-\d+ 지울 요구$/ })).toBeVisible();
+  await expect(areaEdit.getByRole('button', { name: '휴지통으로 옮기기' })).toHaveCount(0);
+  await shot(member, '휴지통-영역-막힘');
+  await areaEdit.getByRole('button', { name: '닫기', exact: true }).first().click();
+
   // 프로젝트 설정 › 보관 — 그 자리에서 한 번 확인
   await member.getByRole('link', { name: '프로젝트 설정', exact: true }).click();
   await expect(member.getByRole('heading', { name: '프로젝트 설정' })).toBeVisible();

@@ -618,6 +618,17 @@ public class RecordService implements RecordAccess {
             }
             Integer approved = latest.approvedVersion();
             if (approved == null) {
+              // 요구가 가리키는 기능 영역은 휴지통에 넣지 못한다 — 가리키는 요구를 먼저 옮기거나 풀어야 한다
+              if (latest.kind().equals(AREA)) {
+                int pointing = mapper.countReferrersOfKind(recordId, latest.projectId(), REQUIREMENT);
+                if (pointing > 0) {
+                  throw new MlaaException(
+                      ErrorCode.VALUE_CHECK_FAILED,
+                      "이 기능 영역을 가리키는 요구 "
+                          + pointing
+                          + "건이 있어 휴지통에 넣지 못합니다 — 그 요구를 다른 기능 영역으로 옮기거나 휴지통에 넣은 뒤 다시 하세요");
+                }
+              }
               trash = true;
               return;
             }

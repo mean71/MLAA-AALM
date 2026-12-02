@@ -335,6 +335,7 @@ export function AreaEditor({
           ) : trashing ? (
             <TrashConfirm
               projectId={projectId}
+              blockedBy="요구"
               targets={[
                 {
                   id: editing.id,

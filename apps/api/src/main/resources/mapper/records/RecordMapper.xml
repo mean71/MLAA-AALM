@@ -454,4 +454,8 @@
     select count(*)::int <include refid="referrersFrom"/>
   </select>
 
+  <select id="countReferrersOfKind" resultType="int">
+    select count(distinct g.from_id)::int <include refid="referrersFrom"/> and f.kind = #{kind}
+  </select>
+
 </mapper>

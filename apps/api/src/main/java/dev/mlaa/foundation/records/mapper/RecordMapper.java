@@ -92,6 +92,10 @@ public interface RecordMapper {
 
   int countReferrers(@Param("id") UUID id, @Param("projectId") UUID projectId);
 
+  /** 이 기록을 가리키는 그 종류의 지금 기록 수(휴지통 빼고) */
+  int countReferrersOfKind(
+      @Param("id") UUID id, @Param("projectId") UUID projectId, @Param("kind") String kind);
+
   List<RecordRow> requirements(
       @Param("projectId") UUID projectId,
       @Param("query") RequirementQuery query,

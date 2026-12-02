@@ -43,6 +43,7 @@ class TrashAndArchiveIntegrationTests {
   private Cookie owner;
   private Cookie admin;
   private Cookie viewer;
+  private com.webauthn4j.test.client.ClientPlatform adminDevice;
   private String project;
   private String area;
   private String record;
@@ -56,6 +57,7 @@ class TrashAndArchiveIntegrationTests {
         new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
     owner = flows.ownerSession("owner@example.test", "시연 조직");
     admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    adminDevice = flows.lastDevice();
     project =
         flows
             .body(
@@ -191,9 +193,20 @@ class TrashAndArchiveIntegrationTests {
             .asString();
     delete(common, 1, admin).andExpect(status().isUnprocessableContent());
 
-    // 휴지통에 간 기능 영역을 가리키는 요구는 복원 전에 그 영역을 먼저 복원해야 한다
-    delete(area, 1, admin).andExpect(status().isOk());
+    // 요구가 가리키는 기능 영역은 휴지통에 넣지 못한다 — 가리키는 요구 수를 알린다(거부도 감사에 남는다)
+    long denied = count("select count(*) from mlaa.audit_log where decision = '거부'");
+    delete(area, 1, admin)
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"))
+        .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("요구 1건")));
+    assertThat(count("select count(*) from mlaa.audit_log where decision = '거부'"))
+        .isEqualTo(denied + 1);
+    assertThat(count("select count(*) from mlaa.record where id = '" + area + "' and trashed_at is null"))
+        .isEqualTo(1);
+
+    // 가리키는 요구를 먼저 휴지통에 넣으면 영역도 옮겨진다. 요구는 영역을 먼저 복원해야 돌아온다
     delete(record, 1, admin).andExpect(status().isOk());
+    delete(area, 1, admin).andExpect(status().isOk());
     restore(record, 1).andExpect(status().isUnprocessableContent());
     restore(area, 1).andExpect(status().isOk());
     restore(record, 1).andExpect(status().isOk());
@@ -271,5 +284,60 @@ class TrashAndArchiveIntegrationTests {
                     + project
                     + "' and decision = '허용' and to_ver is not null"))
         .isEqualTo(3);
+  }
+
+  @Test
+  void 승인된_적이_있는_기록은_휴지통_대신_폐기_버전이_되고_폐기_앞_상태로_복원된다() throws Exception {
+    flows.grantApprover(postgres, admin, project);
+    tools.jackson.databind.JsonNode challenge =
+        flows.body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/approval-challenges",
+                        "{\"target_kind\":\"요구\",\"target_id\":\"%s\",\"target_version\":1}"
+                            .formatted(record),
+                        admin))
+                .andExpect(status().isCreated()));
+    mvc.perform(
+            flows.write(
+                "/api/v1/approvals",
+                "{\"challenge_id\":\"%s\",\"credential\":%s}"
+                    .formatted(
+                        challenge.path("id").asString(),
+                        flows.assertion(adminDevice, challenge.path("public_key"))),
+                admin))
+        .andExpect(status().isCreated());
+
+    // 지금 승인본이면 변경 요청으로만 — 지우지 않는다
+    delete(record, 1, admin).andExpect(status().isUnprocessableContent());
+
+    // 승인 뒤 고친 판(승인되지 않은 지금 버전)이 있으면 지우기는 상태 폐기의 새 버전이 된다
+    Seeds.run(
+        postgres,
+        """
+        insert into mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values)
+        select rec_id, 2, org_id, false, '승인 뒤 고친 요구', origin, clock_timestamp(), def_ver, acc_id, field_values
+        from mlaa.record_version where rec_id = '%s' and ver = 1
+        """
+            .formatted(record));
+    delete(record, 2, admin)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.version").value(3));
+    assertThat(count("select count(*) from mlaa.record where id = '" + record + "' and trashed_at is null"))
+        .isEqualTo(1);
+    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.approved_version").value(1))
+        .andExpect(jsonPath("$.field_values['req.status']").value("폐기"));
+    delete(record, 3, admin).andExpect(status().isUnprocessableContent());
+
+    // 복원은 폐기 앞 상태로 되돌린 새 버전 — 옛 버전은 그대로
+    restore(record, 3)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.version").value(4));
+    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+        .andExpect(jsonPath("$.field_values['req.status']").value("후보"));
+    assertThat(count("select count(*) from mlaa.record_version where rec_id = '" + record + "'"))
+        .isEqualTo(4);
   }
 }

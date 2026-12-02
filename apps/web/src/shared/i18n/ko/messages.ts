@@ -1356,6 +1356,9 @@ export const messages = {
   'trash.area.approved':
     '승인된 적이 있는 기능 영역은 삭제하지 않습니다 — 상태를 폐기로 바꿔 범위에서 뺍니다',
   'trash.toList': '휴지통 보기',
+  'trash.blocked.title': '휴지통에 넣지 못함',
+  'trash.blocked.area':
+    '이 기능 영역을 가리키는 요구 {n}건이 있어 휴지통에 넣지 못합니다 — 그 요구를 다른 기능 영역으로 옮기거나 휴지통에 넣은 뒤 다시 하세요',
   'trash.detail.note':
     '휴지통에 있는 요구입니다({when}에 옮김) — 목록 · 검색 · 문서에서 빠집니다. 복원하면 돌아옵니다',
 } as const;

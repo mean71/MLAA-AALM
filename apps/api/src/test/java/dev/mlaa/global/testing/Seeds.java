@@ -121,7 +121,7 @@ public final class Seeds {
     }
   }
 
-  /** 가입 문의 지금 값 */
+  /** 가입 문의 지금 값 — 열림이면 공개 승인 기록도 하나 둔다(공개 가입은 그 기록이 있을 때만 받는다) */
   public static void gate(PostgreSQLContainer postgres, String value) throws SQLException {
     run(
         postgres,
@@ -134,6 +134,20 @@ public final class Seeds {
         where kind = '운영 제어 바꿈' and ctrl = '가입 문' order by at desc limit 1;
         """
             .formatted(value, value));
+    if (value.equals("열림")) {
+      publicApproval(postgres);
+    }
+  }
+
+  /** 공개 승인 기록 하나(시험 씨앗) — 이미 있으면 더하지 않는다 */
+  public static void publicApproval(PostgreSQLContainer postgres) throws SQLException {
+    run(
+        postgres,
+        """
+        insert into mlaa.outside_event (id, kind, at, reason, env, deploy_ver, gate_ref)
+        select gen_random_uuid(), '공개 승인', clock_timestamp(), '시험 씨앗', 'local', '시험', '시험 씨앗'
+        where not exists (select 1 from mlaa.outside_event where kind = '공개 승인');
+        """);
   }
 
   /** 시험에서 사용할 상한은 제품 기본값과 구별한다. */

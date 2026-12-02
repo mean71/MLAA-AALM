@@ -88,6 +88,9 @@ class SignupEmailCodeIntegrationTests {
         values ('가입 문', '%s', '00000000-0000-7000-8000-000000000001', now());
         """
             .formatted(value, value));
+    if (value.equals("열림")) {
+      Seeds.publicApproval(postgres);
+    }
   }
 
   /** 초대는 발급자 계정이 있어야 한다 — 씨앗에서는 참조 검사를 잠깐 끄고 초대 한 줄만 넣는다 */

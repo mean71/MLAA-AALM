@@ -12,6 +12,7 @@
       "permission :: api",
       "vcs :: api",
       "usage :: api",
-      "global :: common"
+      "global :: common",
+      "global :: port"
     })
 package dev.mlaa.admin.operator;

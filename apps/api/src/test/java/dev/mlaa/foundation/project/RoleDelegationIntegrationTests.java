@@ -460,4 +460,137 @@ class RoleDelegationIntegrationTests {
     mvc.perform(flows.write("/api/v1/org/role-grants/" + nothing + "/replace", replace, owner))
         .andExpect(status().isNotFound());
   }
+
+  /** 역할 주기 권한은 있지만 남에게 줄 수 있는 것은 조회자 역할의 행위뿐인 조직 역할을 그 계정에 붙인다 */
+  private String narrowGranter(Cookie subject) throws Exception {
+    UUID narrow = role("일반", "조직", "P-GRANT,P-VIEW-META", "");
+    String grant = UUID.randomUUID().toString();
+    Seeds.run(
+        postgres,
+        """
+        insert into mlaa.role_grantable_action (role_id, ver, action_id, org_id, scope)
+          select '%1$s', 1, ra.action_id, r.org_id, '조직'
+          from mlaa.role_allowed_action ra, mlaa.access_role r
+          where ra.role_id = '%2$s' and ra.ver = 1 and r.id = '%1$s';
+        insert into mlaa.role_grant (id, subject_id, role_id, role_ver, scope_kind, scope_prj_id, org_id,
+          basis_kind, at, same_person, role_class, subject_kind)
+          select '%4$s', a.id, '%1$s', 1, '조직', null, a.org_id, '명시 할당', now(), false, '일반', '작업'
+          from mlaa.account a where a.id = '%3$s';
+        update mlaa.organization set auth_ver = auth_ver + 1
+          where id = (select org_id from mlaa.account where id = '%3$s');
+        """
+            .formatted(narrow, Seeds.VIEWER_ROLE, me(subject), grant));
+    return grant;
+  }
+
+  private String grantOf(Cookie subject, UUID role) throws Exception {
+    try (var connection = dev.mlaa.global.testing.DbAccounts.connectAsAdmin(postgres);
+        var statement = connection.createStatement();
+        var rows =
+            statement.executeQuery(
+                "select id from mlaa.v_effective_grant where subject_id = '"
+                    + me(subject)
+                    + "' and role_id = '"
+                    + role
+                    + "'")) {
+      assertThat(rows.next()).isTrue();
+      return rows.getString(1);
+    }
+  }
+
+  @Test
+  void 회수는_그_역할이_가진_권한을_내가_전부_줄_수_있을_때만_한다() throws Exception {
+    Cookie admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    String adminGrant = grantOf(admin, Seeds.ORG_ADMIN_ROLE);
+    String own = narrowGranter(manager);
+    String viewer = give(recipient, Seeds.VIEWER_ROLE, project);
+    String random = "{\"approval_id\":\"" + UUID.randomUUID() + "\"}";
+
+    // 조회자만 줄 수 있는 계정은 조직 관리자 할당을 거두지 못한다 — 바꾸지도 못한다
+    mvc.perform(flows.write("/api/v1/org/role-grants/" + adminGrant + "/revoke", random, manager))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + adminGrant + "/replace",
+                "{\"approval_id\":\"%s\",\"role_id\":\"%s\",\"role_ver\":1,\"scope_kind\":\"프로젝트\",\"scope_prj_id\":\"%s\"}"
+                    .formatted(UUID.randomUUID(), Seeds.VIEWER_ROLE, project),
+                manager))
+        .andExpect(status().isForbidden());
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.role_grant_revocation where grant_id = '"
+                    + adminGrant
+                    + "'"))
+        .isZero();
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.audit_log where action_id = 'P-GRANT' and decision = '거부'"
+                    + " and reason = '범위_밖' and target_id = '"
+                    + adminGrant
+                    + "'"))
+        .isEqualTo(2);
+
+    // 자기가 줄 수 있는 조회자 할당은 거둔다 — 근거는 덮는 그 할당
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + viewer + "/revoke",
+                flows.revokeWithApproval(viewer, project, manager),
+                manager))
+        .andExpect(status().isOk());
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.role_grant_revocation where grant_id = '"
+                    + viewer
+                    + "' and basis_grant_id = '"
+                    + own
+                    + "'"))
+        .isEqualTo(1);
+    // 자기 계정의 할당을 스스로 내려놓는 것은 상한 밖이다(역할 주기 권한과 범위만)
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + own + "/revoke",
+                flows.revokeWithApproval(own, null, manager),
+                manager))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void 소유자와_조직_관리자는_지금처럼_남의_할당을_거둔다() throws Exception {
+    Cookie admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    Cookie second = flows.workSession(owner, "second@example.test", Seeds.ORG_ADMIN_ROLE);
+    String secondGrant = grantOf(second, Seeds.ORG_ADMIN_ROLE);
+    String viewer = give(recipient, Seeds.VIEWER_ROLE, project);
+    String editor = give(manager, Seeds.PROJECT_MEMBER_ROLE, project);
+
+    // 조직 관리자: 다른 조직 관리자의 할당 · 프로젝트 역할의 할당
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + secondGrant + "/revoke",
+                flows.revokeWithApproval(secondGrant, null, admin),
+                admin))
+        .andExpect(status().isOk());
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + viewer + "/revoke",
+                flows.revokeWithApproval(viewer, project, admin),
+                admin))
+        .andExpect(status().isOk());
+    // 소유자: 조직 관리자의 할당 · 프로젝트 역할의 할당
+    String adminGrant = grantOf(admin, Seeds.ORG_ADMIN_ROLE);
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + editor + "/revoke",
+                flows.revokeWithApproval(editor, project, owner),
+                owner))
+        .andExpect(status().isOk());
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants/" + adminGrant + "/revoke",
+                flows.revokeWithApproval(adminGrant, null, owner),
+                owner))
+        .andExpect(status().isOk());
+  }
 }

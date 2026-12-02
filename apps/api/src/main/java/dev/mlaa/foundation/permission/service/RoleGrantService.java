@@ -266,6 +266,7 @@ public class RoleGrantService {
       audit.denied(current, action, grantId, DenyReason.OUT_OF_SCOPE);
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED).audited();
     }
+    basis = withinCeiling(current, target, action, grantId, basis);
     confirmations.consume(
         current,
         approvalId,
@@ -279,6 +280,27 @@ public class RoleGrantService {
     mapper.bumpAuthzVersion(current.organizationId());
     audit.allowed(current, action, grantId);
     return new Changed(grantId, 1);
+  }
+
+  /**
+   * 줄이는 쪽의 상한 — 남의 계정의 할당은 그 역할이 가진 행위(할 수 있음 · 남에게 줄 수 있음)를 그 범위에서 내가 전부 줄 수 있을 때만 거둔다. 주는 쪽과 같은
+   * 꼴이다: 내 역할 할당 하나가 혼자 덮어야 하고, 덮는 그 할당이 회수의 근거로 남는다. 자기 계정의 할당을 스스로 내려놓는 것과 보관한 역할의 할당(아무 권한도 주지
+   * 않는다)은 상한 밖이다 — 역할 주기 권한과 범위만 본다.
+   */
+  private UUID withinCeiling(
+      CurrentAccount current, GrantTarget target, String action, UUID grantId, UUID granting) {
+    if (target.subjectId().equals(current.accountId()) || mapper.role(target.roleId()) == null) {
+      return granting;
+    }
+    AuthorizationPort.GrantBasis cover =
+        permissions.delegationBasis(
+            current, target.roleId(), target.scopeKind(), target.projectId());
+    if (cover == null) {
+      audit.denied(current, action, grantId, DenyReason.OUT_OF_SCOPE);
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 줄 수 있는 범위 밖의 권한은 거두지 못합니다")
+          .audited();
+    }
+    return cover.id();
   }
 
   @Transactional
@@ -314,10 +336,12 @@ public class RoleGrantService {
     GrantTarget found = mapper.grant(grantId);
     String action = requireFor(current, found, grantId);
     GrantTarget target = java.util.Objects.requireNonNull(found);
-    UUID basis = mapper.grantingBasis(current.accountId(), target.projectId(), action);
-    if (target.roleClass().equals("주인") || target.revoked() || basis == null) {
+    UUID granting = mapper.grantingBasis(current.accountId(), target.projectId(), action);
+    if (target.roleClass().equals("주인") || target.revoked() || granting == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "바꿀 수 없는 할당입니다");
     }
+    // 바꾸기 = 옛 할당의 회수 + 새 할당 — 옛 할당에는 회수의 상한을, 새 할당에는 주는 쪽 상한을 건다
+    UUID basis = withinCeiling(current, target, action, grantId, granting);
     Changed result =
         grant(
             current,

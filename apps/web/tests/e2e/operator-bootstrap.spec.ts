@@ -155,7 +155,10 @@ test('설치가 낸 첫 접속 링크로 서비스 관리자가 로그인해 한
   await expect(page.getByRole('heading', { name: '게시하기 전 확인' })).toBeVisible();
   await page.getByRole('button', { name: '패스키로 게시' }).click();
   // 가입자가 있어 오늘 시행은 거부된다 — 양식으로 돌아와 시행일 칸에 가장 이른 시행일이 보인다
-  const refused = form.getByText(/가장 이른 시행일은 (\d{4}-\d{2}-\d{2})입니다/);
+  // 시행일 칸 아래의 거부 글(양식의 안내 기간 줄과 가른다)
+  const refused = form
+    .getByRole('alert')
+    .filter({ hasText: /가장 이른 시행일은 \d{4}-\d{2}-\d{2}입니다/ });
   await expect(refused).toBeVisible();
   await shot(page, '고지-01b-안내-기간-거부');
   const earliest = /(\d{4}-\d{2}-\d{2})입니다/.exec((await refused.textContent()) ?? '')![1]!;

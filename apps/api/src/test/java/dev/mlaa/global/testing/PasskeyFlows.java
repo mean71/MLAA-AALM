@@ -47,11 +47,15 @@ public final class PasskeyFlows {
   private static final Pattern DIGITS = Pattern.compile("[0-9]{6}");
   private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
   private static final Base64.Decoder B64D = Base64.getUrlDecoder();
-  private static final String CONSENTS =
-      """
-      [{"item":"이용약관 동의","legal_version":1,"choice":"동의"},
-       {"item":"개인정보 처리방침 고지 확인","choice":"동의"}]
-      """;
+
+  /** 가입의 필수 동의 — 이용약관은 그 버전에 */
+  private static String consents(int termsVersion) {
+    return """
+    [{"item":"이용약관 동의","legal_version":%d,"choice":"동의"},
+     {"item":"개인정보 처리방침 고지 확인","choice":"동의"}]
+    """
+        .formatted(termsVersion);
+  }
 
   private final MockMvc mvc;
   private final CapturingMail.Outbox outbox;
@@ -114,6 +118,11 @@ public final class PasskeyFlows {
 
   /** 가입 — 응답(조직 · 계정 · 등록 코드 등)을 돌려준다 */
   public JsonNode signup(String email, String organizationName) throws Exception {
+    return signup(email, organizationName, 1);
+  }
+
+  /** 가입 — 이용약관 동의는 그 버전에(지금 시행 중인 버전이어야 한다) */
+  public JsonNode signup(String email, String organizationName, int termsVersion) throws Exception {
     outbox.clear();
     JsonNode sent =
         body(
@@ -143,7 +152,7 @@ public final class PasskeyFlows {
                             organizationName,
                             flow,
                             verified.path("email_code_ids").get(0).asString(),
-                            CONSENTS)))
+                            consents(termsVersion))))
             .andExpect(status().isCreated()));
   }
 

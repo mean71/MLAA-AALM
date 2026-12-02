@@ -20,4 +20,13 @@
     order by ver desc
   </select>
 
+  <select id="lock" resultType="string" flushCache="true" useCache="false">
+    select pg_advisory_xact_lock(hashtext('mlaa.legal-notice:' || #{kind}))::text
+  </select>
+
+  <insert id="insert">
+    insert into mlaa.legal_notice_version (kind, ver, body, effective_at, summary, reconsent, posted_at)
+    values (#{kind}, #{version}, #{body}, #{effectiveAt}, #{summary}, false, #{postedAt})
+  </insert>
+
 </mapper>

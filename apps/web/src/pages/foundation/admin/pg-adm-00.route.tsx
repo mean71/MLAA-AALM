@@ -1,13 +1,12 @@
-import { Navigate, useNavigate } from 'react-router';
-import { OpsEntryPage, firstOpsScreen } from '../../../features/foundation/admin';
+import { useNavigate } from 'react-router';
+import { OpsEntryPage } from '../../../features/foundation/admin';
 import { isServiceAdmin, useSession } from '../../../features/foundation/auth';
 import { t } from '../../../shared/i18n/t';
 import { useOrgPermissions } from '../../../shared/api/use-org-permissions';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 
 /**
- * 서비스 관리 입구 — 서비스 관리자 계정에만 열린다. 들어갈 수 있는 첫 서비스 관리 화면으로 넘기고,
- * 들어갈 수 있는 화면이 없으면 빈 메뉴 안내를 보인다.
+ * 서비스 관리 입구(서비스 관리 한눈에) — 서비스 관리자 계정에만 열린다. 다른 화면으로 넘기지 않고 요약을 보인다.
  * 다른 계정 종류에는 없는 주소와 같은 글을 보인다(입구가 있다는 것도 알리지 않는다).
  */
 export default function OpsEntryRoute() {
@@ -29,9 +28,5 @@ export default function OpsEntryRoute() {
       </p>
     );
   }
-  const first = firstOpsScreen(permissions.data.actions);
-  if (first) {
-    return <Navigate to={first} replace />;
-  }
-  return <OpsEntryPage />;
+  return <OpsEntryPage actions={permissions.data.actions} />;
 }

@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
  * @param effectiveAt 시행 시각
  * @param summary 바뀐 요지
  * @param postedAt 게시 시각
+ * @param adverse 이용자에게 불리한 변경(게시할 때 고름)
  */
 public record LegalNoticeVersion(
     String kind,
@@ -19,4 +20,5 @@ public record LegalNoticeVersion(
     String body,
     OffsetDateTime effectiveAt,
     @Nullable String summary,
-    OffsetDateTime postedAt) {}
+    OffsetDateTime postedAt,
+    boolean adverse) {}

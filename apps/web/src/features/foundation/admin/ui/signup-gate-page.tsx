@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
 import { useQ } from '../../../../shared/api/queries.generated';
+import { useOrgPermissions } from '../../../../shared/api/use-org-permissions';
 import { t, type MessageKey } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
 import { TextField, TextareaField } from '../../../../shared/ui/base/field';
@@ -22,6 +23,7 @@ import {
   type GateValue,
   type ServiceControls,
 } from '../model/gate';
+import { LegalDocumentsSection } from './legal-documents-section';
 
 type Section = 'door' | 'invitations' | 'documents';
 
@@ -46,69 +48,68 @@ function reasonOf(error: unknown): string {
   return errorMessage(error);
 }
 
+/** 탭마다 그 탭을 볼 수 있는 행위 — 받은 행위의 탭만 보인다 */
+const SECTIONS: readonly { id: Section; action: string; label: MessageKey }[] = [
+  { id: 'door', action: 'P-OP-SERVICE-CONTROL', label: 'ops.gate.tab.door' },
+  { id: 'invitations', action: 'P-OP-INVITE', label: 'ops.gate.tab.invitations' },
+  { id: 'documents', action: 'P-OP-LEGAL-DOC', label: 'ops.gate.tab.documents' },
+];
+
 /**
- * 운영 제어 · 가입 초대 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한을 보고 바꾼다.
- * 낮추는 바꿈은 지금 로그인으로 바로, 올리는 바꿈(열기 포함)은 본인 패스키로 다시 확인한다.
+ * 운영 제어 · 가입 초대 — 가입 문 · 운영 제어, 가입 초대, 고지 문서 탭. 탭마다 그 탭의 행위로 판정해 받은 탭만 보인다
+ * (한 탭의 조회가 막혀도 다른 탭은 쓴다). 낮추는 바꿈은 지금 로그인으로 바로, 올리는 바꿈(열기 포함)은 본인 패스키로 다시 확인한다.
  */
 export function SignupGatePage() {
-  const query = useQ('Q-0040-04', {});
-  const [section, setSection] = useState<Section>('door');
+  const permissions = useOrgPermissions();
+  const [picked, setPicked] = useState<Section | null>(null);
 
   let body;
-  if (query.isError) {
-    body =
-      query.error instanceof HttpError && query.error.status === 403 ? (
-        <StatePanel
-          role="alert"
-          title={t('page.opsControls.title')}
-          message={t('ops.gate.forbidden')}
-        />
-      ) : (
-        <ErrorState
-          error={query.error}
-          title={t('ops.gate.loadError')}
-          onRetry={() => void query.refetch()}
-          retrying={query.isFetching}
-        />
-      );
-  } else if (!query.data) {
+  if (permissions.isError) {
+    body = (
+      <ErrorState
+        error={permissions.error}
+        title={t('ops.gate.loadError')}
+        onRetry={() => void permissions.refetch()}
+        retrying={permissions.isFetching}
+      />
+    );
+  } else if (!permissions.data) {
     body = (
       <p role="status" className="text-lg text-text-muted">
         {t('ops.gate.loading')}
       </p>
     );
   } else {
-    const data = query.data;
-    body = (
-      <div data-design-id="PG-ADM-01:sec">
-        <Tabs
-          label={t('ops.gate.tabs')}
-          value={section}
-          onChange={setSection}
-          items={[
-            { id: 'door', label: t('ops.gate.tab.door') },
-            { id: 'invitations', label: t('ops.gate.tab.invitations') },
-            { id: 'documents', label: t('ops.gate.tab.documents') },
-          ]}
-        >
-          {section === 'door' ? <DoorSection data={data} /> : null}
-          {section === 'invitations' ? (
-            <StatePanel
-              role="status"
-              title={t('ops.gate.invitations.pending.title')}
-              message={t('ops.gate.invitations.pending.message')}
-            />
-          ) : null}
-          {section === 'documents' ? (
-            <StatePanel
-              role="status"
-              title={t('ops.gate.documents.pending.title')}
-              message={t('ops.gate.documents.pending.message')}
-            />
-          ) : null}
-        </Tabs>
-      </div>
-    );
+    const actions = permissions.data.actions;
+    const allowed = SECTIONS.filter((s) => actions.includes(s.action));
+    const section = allowed.find((s) => s.id === picked)?.id ?? allowed[0]?.id;
+    body =
+      section === undefined ? (
+        <StatePanel
+          role="alert"
+          title={t('page.opsControls.title')}
+          message={t('ops.gate.forbidden')}
+        />
+      ) : (
+        <div data-design-id="PG-ADM-01:sec">
+          <Tabs
+            label={t('ops.gate.tabs')}
+            value={section}
+            onChange={setPicked}
+            items={allowed.map((s) => ({ id: s.id, label: t(s.label) }))}
+          >
+            {section === 'door' ? <DoorTab /> : null}
+            {section === 'invitations' ? (
+              <StatePanel
+                role="status"
+                title={t('ops.gate.invitations.pending.title')}
+                message={t('ops.gate.invitations.pending.message')}
+              />
+            ) : null}
+            {section === 'documents' ? <LegalDocumentsSection canPublish /> : null}
+          </Tabs>
+        </div>
+      );
   }
 
   return (
@@ -120,6 +121,35 @@ export function SignupGatePage() {
       {body}
     </div>
   );
+}
+
+/** 가입 문 · 운영 제어 탭 — 가입 문 조회 하나로 그린다. 그 조회가 막히면 이 탭만 권한 없음 */
+function DoorTab() {
+  const query = useQ('Q-0040-04', {});
+  if (query.isError) {
+    return query.error instanceof HttpError && query.error.status === 403 ? (
+      <StatePanel
+        role="alert"
+        title={t('ops.gate.tab.door')}
+        message={t('ops.gate.forbidden.tab')}
+      />
+    ) : (
+      <ErrorState
+        error={query.error}
+        title={t('ops.gate.loadError')}
+        onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
+      />
+    );
+  }
+  if (!query.data) {
+    return (
+      <p role="status" className="text-lg text-text-muted">
+        {t('ops.gate.loading')}
+      </p>
+    );
+  }
+  return <DoorSection data={query.data} />;
 }
 
 // ---------------------------------------------------------------- 가입 문 · 운영 제어

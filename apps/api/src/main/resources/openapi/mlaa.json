@@ -1,9 +1,9 @@
 {
  "openapi": "3.1.0",
  "info": {
-  "title": "MLAA API 계약 12판(서비스 관리 — 가입 문 열기는 본인 패스키 다시 확인과 사유만)",
-  "version": "wave01-12+wave2a-1",
-  "description": "조회 · 쓰기 정의 에서 생성. 공통 규약: 응답마다 X-Request-Id · 실패는 RFC 9457 문제 응답(application/problem+json) · 형식과 필수 칸 어긋남은 422 schema_violation, 업무 값 검사는 422 value_check_failed · 쓰기는 Idempotency-Key로 한 번만 · 고치기는 base_version을 함께 보내고 다르면 409 version_conflict · 목록은 q · filter · sort · group · page · size. 호스트 이름은 박지 않는다(servers 없음). 4판: 물결 2-가에서 정한 꼴(칸 경로 FieldPath · 새 줄 짝짓기 LineKeyMap · 클라이언트가 정하는 새 기록 ID · 여러 기록 한 처리)과 내 유효 권한 읽기를 얹었다. 5판: 내 계정 응답에 조직 이름, 문서 보기 응답을 구조로. 6판: 역할 · 역할 할당 · 프로젝트 · 기록의 조회 응답을 하나 = 한 줄로(딸린 것은 줄 안의 배열), 기록 목록의 include=lines. 설계에서 받은 계약 둘(바탕 · 기획과 데이터 설계 조각)을 합친 파일이다 — 손으로 고치지 않고 설계에서 다시 받아 바꾼다. 두 계약에 다 있는 경로는 바탕 계약의 것을 쓴다. 7판: 6판 통합본에 요구 모듈 보완을 얹었다 — 설명 공통 입력 · 기능 영역 쓰기 칸 분리 · 과거 버전 읽기 · 두 버전 비교 · 추적 링크의 상위 · 끊기 · 방향 · 담당 · 결재 요청 · 감사 판정 조건 · 변경 요청 상세. info.x-mlaa-sources는 6판의 입력 이력이고 x-mlaa-base가 이번 바탕이다. 8판: 변경 요청 승인 전 영향 미리보기 · 영향 지문. 9판: 행위 사전 · 역할 목록의 받은 수와 보관 · 역할 만들기와 고치기의 세부 권한 배열 · 역할 변경 영향 미리보기의 칸 · 역할 보관과 되살리기 · 승인 화면 열기의 역할 칸(더하기만 — 옛 칸은 쓰지 않음 표시). 10판: 기록 하나의 열린 결재 요청 조회 · 승인 기록을 감사 보기로도 보고 승인 ID · 때 · 계정 칸 · 감사의 관련 계정 조건 · 요구 목록 기능 영역 조건의 뜻 · 구성원 목록 · 팀 보관(더하기만). 11판: 서비스 관리의 가입 문 조회 · 바꾸기(가입 문 · 하루 가입 상한 · 인증번호 하루 상한 · 열림의 공개 승인 기록) · 내 유효 권한의 범위 값 「서비스」 · 승인 대상 「운영 제어」의 검사 문장(더하기만). 12판: 가입 문을 열림으로 바꾸는 것도 본인 패스키 다시 확인과 사유만으로 한다 — 공개 승인 기록 · 관문 확인 목록 칸은 쓰지 않음 표시(서버가 싣지도 읽지도 않음), 가입 문 계산은 가입 문 값과 오늘 상한만 본다, 승인 요청 지문에서 gates 열쇠를 뺀다.",
+  "title": "MLAA API 계약 13판(서비스 관리 — 고지 문서 새 버전 게시)",
+  "version": "wave01-13+wave2a-1",
+  "description": "조회 · 쓰기 정의 에서 생성. 공통 규약: 응답마다 X-Request-Id · 실패는 RFC 9457 문제 응답(application/problem+json) · 형식과 필수 칸 어긋남은 422 schema_violation, 업무 값 검사는 422 value_check_failed · 쓰기는 Idempotency-Key로 한 번만 · 고치기는 base_version을 함께 보내고 다르면 409 version_conflict · 목록은 q · filter · sort · group · page · size. 호스트 이름은 박지 않는다(servers 없음). 4판: 물결 2-가에서 정한 꼴(칸 경로 FieldPath · 새 줄 짝짓기 LineKeyMap · 클라이언트가 정하는 새 기록 ID · 여러 기록 한 처리)과 내 유효 권한 읽기를 얹었다. 5판: 내 계정 응답에 조직 이름, 문서 보기 응답을 구조로. 6판: 역할 · 역할 할당 · 프로젝트 · 기록의 조회 응답을 하나 = 한 줄로(딸린 것은 줄 안의 배열), 기록 목록의 include=lines. 설계에서 받은 계약 둘(바탕 · 기획과 데이터 설계 조각)을 합친 파일이다 — 손으로 고치지 않고 설계에서 다시 받아 바꾼다. 두 계약에 다 있는 경로는 바탕 계약의 것을 쓴다. 7판: 6판 통합본에 요구 모듈 보완을 얹었다 — 설명 공통 입력 · 기능 영역 쓰기 칸 분리 · 과거 버전 읽기 · 두 버전 비교 · 추적 링크의 상위 · 끊기 · 방향 · 담당 · 결재 요청 · 감사 판정 조건 · 변경 요청 상세. info.x-mlaa-sources는 6판의 입력 이력이고 x-mlaa-base가 이번 바탕이다. 8판: 변경 요청 승인 전 영향 미리보기 · 영향 지문. 9판: 행위 사전 · 역할 목록의 받은 수와 보관 · 역할 만들기와 고치기의 세부 권한 배열 · 역할 변경 영향 미리보기의 칸 · 역할 보관과 되살리기 · 승인 화면 열기의 역할 칸(더하기만 — 옛 칸은 쓰지 않음 표시). 10판: 기록 하나의 열린 결재 요청 조회 · 승인 기록을 감사 보기로도 보고 승인 ID · 때 · 계정 칸 · 감사의 관련 계정 조건 · 요구 목록 기능 영역 조건의 뜻 · 구성원 목록 · 팀 보관(더하기만). 11판: 서비스 관리의 가입 문 조회 · 바꾸기(가입 문 · 하루 가입 상한 · 인증번호 하루 상한 · 열림의 공개 승인 기록) · 내 유효 권한의 범위 값 「서비스」 · 승인 대상 「운영 제어」의 검사 문장(더하기만). 12판: 가입 문을 열림으로 바꾸는 것도 본인 패스키 다시 확인과 사유만으로 한다 — 공개 승인 기록 · 관문 확인 목록 칸은 쓰지 않음 표시(서버가 싣지도 읽지도 않음), 가입 문 계산은 가입 문 값과 오늘 상한만 본다, 승인 요청 지문에서 gates 열쇠를 뺀다. 13판: 서비스 관리의 고지 문서 새 버전 게시(이용약관 · 개인정보 처리방침 · 운영 고지 — 공개 페이지의 운영 주체 · 문의 주소 · 제공 범위 · 운영 기간은 운영 고지 본문, 본인 패스키 다시 확인 · 승인 대상 「고지 게시」, 가입자가 있으면 안내 기간 7일 · 불리한 변경 30일 — 버전 이력에 불리한 변경 칸)(더하기만).",
   "x-mlaa-sources": [
    {
     "name": "wave01",
@@ -208,6 +208,10 @@
              "summary": {
               "type": "string",
               "description": "변경 요지"
+             },
+             "adverse": {
+              "type": "boolean",
+              "description": "이용자에게 불리한 변경"
              }
             },
             "required": [
@@ -13078,7 +13082,8 @@
      "8판: 대상 종류가 변경 요청이면 impact_fingerprint 필수 — 없으면 422 schema_violation, 다른 종류에 보내면 422 schema_violation. 서버가 1단계만 다시 계산한 지문과 다르면 409 version_conflict(errors field /impact_fingerprint), 같으면 그 지문을 요청 지문에 묶는다",
      "9판: 대상 종류 「권한 역할」(만들기 · 고치기) — 승인 행위 P-ROLE-WRITE, 대상 ID = 고칠 역할(만들기는 비움), 대상 버전 1. 요청 지문 = 키 차례 압축 JSON {allowed_actions(정렬), base_version|null, grantable_actions(정렬), impact_fingerprint|null, name, role_class, role_id|null, scope_kind}의 SHA-256 — 만들기 · 고치기가 같은 입력으로 다시 계산해 대조한다",
      "9판: role_id — 대상 종류 「역할 할당」에서 줄 역할(바꾸기면 새 역할). 역할 종류로 승인 행위를 정함(일반 → P-GRANT, 승인 전용 → P-APPROVER-GRANT, 주인 · 서비스 · 없음 · 보관 → 422 /role_id). 다른 대상 종류에 보내면 422 schema_violation",
-     "11판: 대상 종류 「운영 제어」 — 승인 행위 P-OP-SERVICE-CONTROL(서비스 범위 할당으로 판정), 대상 ID 없음 · 대상 버전 1 · 조직 범위, request_digest 필수(바꾸기 연산의 요청 지문과 같은 꼴)"
+     "11판: 대상 종류 「운영 제어」 — 승인 행위 P-OP-SERVICE-CONTROL(서비스 범위 할당으로 판정), 대상 ID 없음 · 대상 버전 1 · 조직 범위, request_digest 필수(바꾸기 연산의 요청 지문과 같은 꼴)",
+     "13판: 대상 종류 「고지 게시」 — 승인 행위 P-OP-LEGAL-DOC(서비스 범위 할당으로 판정), 대상 ID 없음 · 대상 버전 1 · 조직 범위, request_digest 필수(게시 연산의 요청 지문과 같은 꼴)"
     ],
     "parameters": [
      {
@@ -26026,6 +26031,169 @@
      "11판: base_value가 지금 값과 다르면 409 version_conflict · value가 base_value와 같으면 422"
     ]
    }
+  },
+  "/api/v1/ops/legal-documents": {
+   "post": {
+    "operationId": "post_ops_legal_documents",
+    "tags": [
+     "서비스 관리"
+    ],
+    "x-mlaa-wave": 3,
+    "summary": "서비스 관리 — 이용약관 · 개인정보 처리방침 · 운영 고지의 새 버전을 게시한다(본인 패스키 다시 확인). 게시한 버전은 고치거나 지우지 않는다",
+    "x-mlaa-definition": "CMD-0040-04",
+    "x-mlaa-definition-note": "13판: 변경 통지 메일 · 긴급 개정 · 다시 동의는 싣지 않음 — 새 버전은 다시 동의 필요 없음으로 남는다. 안내 기간은 서버가 강제(가입자가 있을 때)",
+    "x-mlaa-action": "P-OP-LEGAL-DOC",
+    "x-mlaa-hand": true,
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     },
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OpsLegalDocumentPublish"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "게시함",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OpsLegalDocumentPublished"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "409": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "request_in_progress"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ]
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "x-mlaa-checks": [
+     "13판: 계정 종류가 서비스 관리자가 아니면 404, 서비스 범위 할당이 P-OP-LEGAL-DOC을 허용하지 않으면 403. 사람 세션만",
+     "13판: kind는 이용약관 · 개인정보 처리방침 · 운영 고지 가운데 하나(그 밖은 422 /kind)",
+     "13판: effective_date(서비스 날짜 — 한국 시각)가 오늘이면 게시 시각부터, 뒷날이면 그날 0시부터 시행. 지난날이거나 그 종류의 마지막 버전의 시행 시각보다 이르면 422 /effective_date",
+     "13판: 안내 기간 — kind가 이용약관 · 개인정보 처리방침이고 그 종류에 시행 중인 버전이 있으며 가입자(고객 조직)가 하나라도 있으면 effective_date ≥ 게시일 + 7일(adverse면 30일, 서비스 날짜로 센 날). 모자라면 422 value_check_failed(errors field /effective_date — 글에 가장 이른 시행일). 첫 버전이거나 가입자가 없으면 effective_date ≥ 오늘. 운영 고지는 안내 기간 없음. 메일 통지는 하지 않는다",
+     "13판: approval_id 필수 — 대상 종류 「고지 게시」 · 대상 ID 없음 · 대상 버전 1 · 조직 범위, 요청 지문 = 키 차례 압축 JSON {adverse(참 · 거짓), body_sha256(전문의 UTF-8 SHA-256 16진), effective_date, kind, summary}의 SHA-256. 한 번만 — 어긋나면 422",
+     "13판: 버전 = 그 종류의 마지막 버전 + 1(종류마다 한 줄로 세움). 버전 줄 · 조직 밖 사건 「고지 문서 게시」 한 줄(처리자 · 때 · 사유 = 바뀐 요지 · 근거 = 문서 · 버전 · 시행 · 승인) · 승인 소비 · 감사가 한 처리",
+     "13판: 게시한 버전을 고치거나 지우는 연산은 없다 — 바꿀 때는 다음 버전. 가입은 그때 시행 중인 버전에 동의를 남긴다"
+    ]
+   }
   }
  },
  "components": {
@@ -30152,6 +30320,100 @@
       "type": "string",
       "format": "date-time",
       "description": "바꾼 때"
+     }
+    }
+   },
+   "OpsLegalDocumentPublish": {
+    "type": "object",
+    "description": "13판: 고지 문서 새 버전 게시",
+    "required": [
+     "kind",
+     "effective_date",
+     "summary",
+     "body",
+     "approval_id"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "이용약관",
+       "개인정보 처리방침",
+       "운영 고지"
+      ],
+      "description": "문서 종류"
+     },
+     "effective_date": {
+      "type": "string",
+      "format": "date",
+      "description": "시행일(서비스 날짜 — 한국 시각)"
+     },
+     "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "description": "바뀐 요지 — 변경 이력에 실린다"
+     },
+     "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000,
+      "description": "전문 — 글. 빈 줄로 문단, **굵게**, | 칸 | 표, - 목록만 꾸밈으로 읽는다(HTML은 글자 그대로)"
+     },
+     "adverse": {
+      "type": "boolean",
+      "default": false,
+      "description": "이용자에게 불리한 변경 — 가입자가 있으면 안내 기간 30일(아니면 7일). 게시한 버전에 남는다"
+     },
+     "approval_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "이 게시에 묶인 본인 패스키 승인"
+     }
+    }
+   },
+   "OpsLegalDocumentPublished": {
+    "type": "object",
+    "description": "13판: 게시한 버전",
+    "required": [
+     "kind",
+     "version",
+     "effective_at",
+     "posted_at",
+     "adverse",
+     "event_id"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "이용약관",
+       "개인정보 처리방침",
+       "운영 고지"
+      ]
+     },
+     "version": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "effective_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "시행 시각"
+     },
+     "posted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "게시 시각"
+     },
+     "adverse": {
+      "type": "boolean",
+      "description": "이용자에게 불리한 변경"
+     },
+     "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "조직 밖 사건 「고지 문서 게시」"
      }
     }
    }

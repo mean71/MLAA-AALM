@@ -46,14 +46,14 @@ export const SCREEN_DATA = {
     actions: [],
   },
   'PG-ADM-00': {
-    queries: [],
+    queries: ['Q-0040-04'],
     ownerQueries: [],
     actions: [],
   },
   'PG-ADM-01': {
-    queries: ['Q-0040-04'],
+    queries: ['Q-0040-04', 'Q-0010-01'],
     ownerQueries: ['Q-0040-04'],
-    actions: ['P-OP-SERVICE-CONTROL'],
+    actions: ['P-OP-SERVICE-CONTROL', 'P-OP-LEGAL-DOC'],
   },
   'PG-AUTH-01': {
     queries: [],

@@ -18,7 +18,7 @@
   {"key": "title", "title": "제목", "field": "title"},
   {"key": "class", "title": "분류", "field": "req.class"},
   {"key": "domain", "title": "적용 분야", "field": "rqa.area"},
-  {"key": "moscow", "title": "MoSCoW", "array": "aci_lines"},
+  {"key": "moscow", "title": "우선순위(MoSCoW)", "array": "aci_lines"},
   {"key": "release", "title": "릴리스", "array": "aci_lines"},
   {"key": "status", "title": "상태", "field": "req.status"},
   {"key": "version", "title": "버전"},

@@ -36,7 +36,18 @@ export function decideRoute(access: RouteAccess, session: SessionStatus): GuardD
   return session === 'signed-in' ? 'render' : 'to-login';
 }
 
+/**
+ * 로그인 전 화면인데 로그인한 사람에게도 여는 자리 — 가입 화면의 마지막 단계(내 업무 계정 만들기)는
+ * 소유자 계정으로 로그인한 사람의 것이다. 다른 계정 종류는 대시보드로 보낸다.
+ */
+export function staysOnPreAuth(matches: readonly { id: string }[], accountKind?: string): boolean {
+  return accountKind === '소유자' && matches.some((match) => match.id === 'PG-AUTH-02');
+}
+
 const NEXT_PARAM = 'next';
+
+/** 가입 흐름이 로그인 뒤 돌아오는 단 하나의 로그인 전 주소 — 내 업무 계정 만들기 */
+const SIGNUP_LAST_STEP = '/signup?step=work-account';
 
 /** 로그인 뒤 돌아갈 주소를 실은 로그인 주소 */
 export function loginPath(from: { pathname: string; search: string }): string {
@@ -58,11 +69,15 @@ export function isLandingPath(from: { pathname: string; search: string }): boole
 /**
  * 로그인 뒤 돌아갈 주소 — 이 앱 안의 경로만 받는다.
  * 다른 사이트 주소(//host, http:…)나 로그인 전 화면이면 대시보드로 보낸다.
+ * 가입의 마지막 단계(내 업무 계정 만들기)만은 받는다 — 가입 ③ 뒤의 로그인이 그리로 돌아온다.
  */
 export function nextPath(search: string): string {
   const next = new URLSearchParams(search).get(NEXT_PARAM);
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) {
     return '/';
+  }
+  if (next === SIGNUP_LAST_STEP) {
+    return next;
   }
   if (/^\/(login|signup|activate)(\/|\?|$)/.test(next)) {
     return '/';

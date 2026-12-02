@@ -1,8 +1,9 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { addVirtualAuthenticator, codeFor, shot } from './helpers';
+import { codeFor, shot } from './helpers';
 
 // 가입 초대 흐름 — 서비스 관리자의 창(패스키를 가진 창)에서 이어 돈다.
 // 가입 문을 초대만으로 낮추고 → 초대를 만들어 링크를 한 번 보고 → 받은 사람이 다른 창에서 그 링크로 가입 · 로그인 →
+// 내 업무 계정을 만들어 그 계정의 패스키를 따로 등록하고(첫 접속) 업무 계정으로 첫 프로젝트를 만든다 →
 // 목록에 쓰임으로 보이고 → 쓴 초대와 회수한 초대로는 가입하지 못한다 → 가입 문을 본인 패스키로 다시 연다.
 // 기한이 지난 초대의 거부는 서버 통합 시험이 본다(흐름 시험은 시각을 옮기지 못한다).
 
@@ -80,7 +81,7 @@ async function signupRefusal(page: Page, link: string, email: string): Promise<s
 }
 
 export async function invitationFlow(page: Page, browser: Browser) {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const tag = String(Date.now()).slice(-6);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/ops/invitations');
@@ -115,7 +116,19 @@ export async function invitationFlow(page: Page, browser: Browser) {
   // 받은 사람의 창 — 가입 문이 초대만이어도 링크로 가입해 로그인까지 간다
   const guestContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const guest = await guestContext.newPage();
-  await addVirtualAuthenticator(guestContext, guest);
+  // 가상 인증기를 번호와 함께 만든다 — 업무 계정의 패스키를 따로 등록할 때 소유자 계정의 패스키를 빼 둔다
+  const guestCdp = await guestContext.newCDPSession(guest);
+  await guestCdp.send('WebAuthn.enable');
+  const { authenticatorId: guestDevice } = await guestCdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
   const email = `invited-${tag}@example.com`;
   await guest.goto(usedLink);
   await expect(guest.getByLabel('초대 코드')).toHaveValue(
@@ -137,8 +150,75 @@ export async function invitationFlow(page: Page, browser: Browser) {
   await guest.getByLabel('복구 코드를 보관했습니다').check();
   await guest.getByRole('button', { name: '다음' }).click();
   await guest.getByRole('button', { name: '패스키로 로그인' }).click();
-  await expect(guest.getByRole('button', { name: '내 계정 메뉴' })).toBeVisible();
-  await shot(guest, '초대-05-받은-사람-로그인');
+
+  // ⑤ 내 업무 계정 만들기 — 소유자 계정으로 로그인하면 가입의 마지막 단계가 열린다
+  await expect(guest.getByRole('heading', { name: '내 업무 계정 만들기' })).toBeVisible();
+  await expect(guest.getByText('아직 없음')).toBeVisible();
+  await expect(guest.getByText(`초대받은 조직 ${tag} · 패스키 등록됨`)).toBeVisible();
+  await expect(
+    guest.getByText(/조직의 다른 프로젝트의 설정 · 보관도 할 수 있습니다/),
+  ).toBeVisible();
+  await shot(guest, '초대-05-받은-사람-내-업무-계정');
+  await guest.setViewportSize({ width: 360, height: 780 });
+  expect(
+    await guest.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+  await shot(guest, '초대-05b-내-업무-계정-휴대폰');
+  await guest.setViewportSize({ width: 1440, height: 900 });
+  await guest.getByRole('button', { name: '내 업무 계정 만들기' }).click();
+  await expect(guest.getByText('만들어짐 · 패스키 없음')).toBeVisible();
+  await expect(guest.getByText('업무 계정을 만들었습니다 — 패스키를 등록해 주세요')).toBeVisible();
+  await shot(guest, '초대-05c-업무-계정-만들어짐');
+
+  // 업무 계정의 패스키는 따로 등록한다 — 한 창의 가상 인증기에 두 계정의 패스키가 같이 있으면 로그인 때
+  // 어느 계정인지 고르는 창이 뜨므로, 소유자 계정의 패스키는 다른 기기에 있는 것으로 치고 빼 둔다
+  const { credentials: ownerKeys } = await guestCdp.send('WebAuthn.getCredentials', {
+    authenticatorId: guestDevice,
+  });
+  expect(ownerKeys).toHaveLength(1);
+  await guestCdp.send('WebAuthn.removeCredential', {
+    authenticatorId: guestDevice,
+    credentialId: ownerKeys[0].credentialId,
+  });
+  // 소유자 계정에서 로그아웃하고 첫 접속 화면으로 — 확인 코드는 화면이 넘긴다(메일로 가지 않는다)
+  await guest.getByRole('button', { name: '업무 계정 패스키 등록' }).click();
+  await expect(guest.getByRole('heading', { name: '첫 접속(활성화)' })).toBeVisible();
+  await shot(guest, '초대-05d-업무-계정-첫-접속');
+  await guest.getByRole('button', { name: '다음' }).click();
+  await guest.getByRole('button', { name: '번호 받기' }).click();
+  await expect(guest.getByText('번호를 보냈습니다')).toBeVisible();
+  // 가입 때 받은 번호(하나)는 건너뛴다
+  await guest.getByLabel('인증번호').fill(await codeFor(email, 1));
+  await guest.getByRole('button', { name: '번호 확인' }).click();
+  await expect(guest.getByRole('heading', { name: '패스키 등록' })).toBeVisible();
+  await guest.getByRole('button', { name: '패스키 등록' }).click();
+  await expect(guest.getByRole('heading', { name: '로그인' })).toBeVisible();
+  await guest.getByRole('button', { name: '패스키로 로그인' }).click();
+  const guestMenu = guest.getByRole('button', { name: '내 계정 메뉴' });
+  await expect(guestMenu).toBeVisible();
+  // 업무 계정으로 로그인했다 — 따로 켠 「프로젝트 만들기」 하나만 가진 계정
+  const me = await (await guest.request.get('/api/v1/me')).json();
+  expect(me.kind).toBe('작업');
+  const mine = await (await guest.request.get('/api/v1/me/permissions')).json();
+  expect(mine.actions).toEqual(['P-PROJECT']);
+  expect(mine.action_sources).toEqual({ 'P-PROJECT': ['직접'] });
+  await shot(guest, '초대-05e-업무-계정-첫-화면');
+
+  // 첫 프로젝트 — 만든 업무 계정이 그 프로젝트의 관리자가 된다
+  await guest.getByRole('button', { name: '프로젝트 만들기' }).click();
+  await guest.getByLabel('프로젝트 이름').fill(`첫 프로젝트 ${tag}`);
+  await guest.getByRole('button', { name: '만들기', exact: true }).click();
+  await expect(guest).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  const firstProject = new URL(guest.url()).pathname.split('/')[2];
+  const members = await (
+    await guest.request.get(`/api/v1/projects/${firstProject}/members`)
+  ).json();
+  expect(
+    members.items.map((item: { id: string; role_id: string }) => `${item.id}=${item.role_id}`),
+  ).toContain(`${me.id}=00000000-0000-7000-8000-0000000000a4`);
+  await shot(guest, '초대-05f-업무-계정-첫-프로젝트');
   await guestContext.close();
 
   // 쓴 초대는 쓰임으로 보이고 회수 단추가 없다

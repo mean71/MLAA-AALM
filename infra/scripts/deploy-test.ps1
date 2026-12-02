@@ -5,6 +5,10 @@
 # 하지 않는 일: DB 변경 파일 적용(담당이 db-first-setup.ps1 -Stage migrate — 변경 파일용 비밀번호는 이 프로필이 읽지 못함),
 #              비밀값 읽기 · 출력, 운영(prod).
 # 예) powershell -NoProfile -File infra/scripts/deploy-test.ps1 -Env test -Profile <시연 실행 프로필> -AccountLast4 1234 -ImageDigest sha256:<64자리>
+# 첫 서비스 관리자 설치(-Bootstrap, 첫 배포 뒤 한 번): 지금 배포된 지문의 이미지를 서버가 일회용 컨테이너로 설치 명령 한 번 돌린다
+#   (같은 배포 문서의 방식 bootstrap). 첫 관리자 이름 · 주소는 서버가 SSM bootstrap/name · email 에서 직접 읽는다 — 이 프로필은 이름이 있는지만 본다.
+#   링크를 다시 보내려면 -Bootstrap -Resend. 종료 코드: 0 끝남 · 1 멈춤(바뀐 것 없음) · 2 메일 실패(만든 것은 남음) · 3 시작하지 않음 · 그 밖 실패
+# 예) powershell -NoProfile -File infra/scripts/deploy-test.ps1 -Env test -Profile <시연 실행 프로필> -AccountLast4 1234 -Bootstrap
 [CmdletBinding()]
 param(
     [Alias('Env')][string]$Environment,
@@ -13,6 +17,7 @@ param(
     [string]$ImageDigest,
     [switch]$Rollback,
     [switch]$Bootstrap,
+    [switch]$Resend,
     [switch]$Seed,
     [string]$Round,
     [switch]$Execute
@@ -23,14 +28,14 @@ $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 
 $script:RenderEnvPath = 'infra/scripts/render-env.sh'
 $script:DeployDocument = 'mk1-test-deploy'
+$script:BootstrapNames = @('/mlaa/test/bootstrap/name', '/mlaa/test/bootstrap/email')
+$script:PutValueScript = 'infra/scripts/put-config-value.ps1'
 
 function Get-DeployPlan {
     param([hashtable]$Options)
     Assert-DemoEnvName $Options.Environment
     Assert-DemoProfile $Options.Profile
-    # 서버의 설치 명령(같은 이미지 · --mlaa.bootstrap.run=first-admin)은 있다. 이 단계를 여는 데 남은 것: 배포 문서의 일회용 컨테이너 단계 ·
-    # 첫 관리자 이름 · 주소의 SSM 이름(/mlaa/test/bootstrap/*) · 서버 역할의 그 이름 읽기 권한(시연 인프라 묶음 승인 대상)
-    if ($Options.Bootstrap) { throw '-Bootstrap(첫 서비스 관리자 설치)은 아직 구현 전이다 — 서버의 설치 명령은 있고, 배포 문서의 일회용 컨테이너 단계 · SSM 이름 · 서버 역할 읽기 권한이 들어온 뒤 연다' }
+    if ($Options.Resend) { throw '-Resend 는 -Bootstrap 과 함께만 준다(첫 관리자 링크 다시 보내기)' }
     if ($Options.Seed) { throw '-Seed(시연 씨앗 회차)는 아직 구현 전이다 — 씨앗 실행 명령 · 입력 위치 · 서버 역할 읽기 권한이 들어온 뒤 연다' }
     if ($Options.Rollback -and $Options.ImageDigest) { throw '-Rollback 은 직전 지문을 스스로 읽는다 — -ImageDigest 와 함께 주지 않는다' }
     if (-not $Options.Rollback) { Assert-ImageDigest $Options.ImageDigest }
@@ -138,8 +143,116 @@ function Test-DeployOutside {
     throw "바깥 확인 실패(화면 $root · /api/v1/me $me). 되돌리기: 같은 명령에 -ImageDigest 대신 -Rollback"
 }
 
+# ---- 첫 서비스 관리자 설치 ----
+function Get-BootstrapPlan {
+    param([hashtable]$Options)
+    Assert-DemoEnvName $Options.Environment
+    Assert-DemoProfile $Options.Profile
+    if ($Options.ImageDigest -or $Options.Rollback -or $Options.Seed) { throw '-Bootstrap 은 지금 배포된 지문으로만 돈다 — -ImageDigest · -Rollback · -Seed 와 함께 주지 않는다' }
+    $null = Read-DemoEnvFile $Options.RepoRoot $Options.Environment
+    $account = Assert-DemoAccount -Profile $Options.Profile -AccountLast4 $Options.AccountLast4
+    $p = $Options.Profile
+    $configAccount = Get-DemoConfigValue -Name 'account-id' -Profile $p
+    if ($configAccount -ne $account) { throw '설정 값 account-id 가 로그인한 계정과 다르다 — 다른 계정의 시연 자원이다. 멈춘다' }
+    $repoUri = Get-DemoConfigValue -Name 'ecr-repo-uri' -Profile $p
+    $bundles = Get-DemoConfigValue -Name 'bundles-bucket' -Profile $p
+    $instance = Get-DemoConfigValue -Name 'server-instance-id' -Profile $p
+    $document = Get-DemoConfigValue -Name 'deploy-document' -Profile $p
+    $deployed = Get-DemoConfigValue -Name 'deployed-image' -Profile $p -Optional
+    if ($repoUri -notmatch '/mk1-test-api$') { throw '이미지 저장소가 시연 저장소(mk1-test-api)가 아니다' }
+    if ($bundles -notmatch '^mk1-test-[a-z0-9.-]+$') { throw "버킷 이름이 시연 앞머리(mk1-test-)가 아니다: $bundles" }
+    if ($document -ne $script:DeployDocument) { throw "배포 문서 이름이 $($script:DeployDocument)가 아니다" }
+    if ($instance -notmatch '^i-[0-9a-f]{8,17}$') { throw '서버 ID 형식이 아니다' }
+    if ([string]::IsNullOrWhiteSpace($deployed) -or $deployed -eq 'none') { throw '배포된 지문(config/deployed-image)이 없다 — 첫 배포를 먼저 한다(설치는 떠 있는 서버와 같은 이미지로 돈다)' }
+    Assert-ImageDigest $deployed
+    # 첫 관리자 이름 · 주소 — 값은 읽지 않고(이 프로필은 읽지 못하게 막혀 있다) 이름이 있는지만 본다
+    $present = @(Get-DemoParameterNames -Names $script:BootstrapNames -Profile $p)
+    $missing = @($script:BootstrapNames | Where-Object { $present -notcontains $_ })
+    $renderFull = Join-Path $Options.RepoRoot $script:RenderEnvPath
+    Assert-CommittedFile $Options.RepoRoot $script:RenderEnvPath
+    $mode = 'bootstrap'; if ($Options.Resend) { $mode = 'bootstrap-resend' }
+    return [pscustomobject]@{
+        Account = $account; Profile = $p; Digest = $deployed; Bundles = $bundles; Instance = $instance; Document = $document
+        Mode = $mode; Present = $present; Missing = $missing
+        RenderEnv = $renderFull; RenderEnvSha = (Get-FileSha256 $renderFull)
+    }
+}
+
+function Show-BootstrapPlan {
+    param($Plan, [bool]$Execute)
+    $kind = '첫 서비스 관리자 설치'; if ($Plan.Mode -eq 'bootstrap-resend') { $kind = '첫 관리자 링크 다시 보내기' }
+    $rows = @(
+        @('종류', $kind),
+        @('이미지 지문(지금 배포된 것)', $Plan.Digest),
+        @('서버', $Plan.Instance),
+        @('서버 스크립트', "$($script:RenderEnvPath) sha256 $($Plan.RenderEnvSha)")
+    )
+    foreach ($n in $script:BootstrapNames) {
+        $state = '없음'; if ($Plan.Present -contains $n) { $state = '있음(값은 서버만 읽는다)' }
+        $rows += , @("설정 값 $n", $state)
+    }
+    $changes = @(
+        "s3://$($Plan.Bundles)/infra/render-env.sh 를 위 판으로 올림",
+        "배포 문서 $($Plan.Document) 를 방식 $($Plan.Mode) 로 실행 → 서버가 위 지문의 이미지를 일회용 컨테이너(포트 없음 · 끝나면 지움)로 설치 명령 한 번"
+    )
+    if ($Plan.Mode -eq 'bootstrap') {
+        $changes += 'DB(되돌릴 수 없음): 설치 전이면 운영 조직 · 그 소유자 계정 · 첫 서비스 관리자 계정 · 활성화 코드 · 감사 줄을 한 번에 만든다. 이미 있으면 바뀐 것 없음'
+        $changes += '메일 한 통: 첫 접속 링크(받는 곳 = bootstrap/email — 메일 허용 목록이 OFF가 아니면 그 안에 있어야 한다)'
+    } else {
+        $changes += 'DB: 첫 관리자 대기 상태면 쓰지 않은 링크를 거두고 새 링크(감사 한 줄). 패스키 등록이 끝났으면 멈춤(바뀐 것 없음)'
+        $changes += '메일 한 통: 새 첫 접속 링크(받는 곳 = bootstrap/email)'
+    }
+    $changes += '서버 컨테이너 · 화면 · 배포 지문은 바뀌지 않는다. 출력에는 서버의 「설치 결과」 줄만(링크 · 코드 · 주소 원문 없음)'
+    Write-DemoPlan -Title '시연 첫 서비스 관리자 설치 미리보기' -Account $Plan.Account -Profile $Plan.Profile -Rows $rows -Changes $changes -Execute $Execute
+}
+
+# 서버 쪽 종료 코드 → 결과 글. 결과 줄은 서버가 가린 것(링크 · 코드 · 주소 원문 없음)만 옮긴다
+function Get-BootstrapOutcome {
+    param($Result)
+    $lines = @(("$($Result.Output)" -split "`r?`n") | Where-Object { $_ -like '설치 결과*' })
+    $code = [int]$Result.Code
+    $why = "$($Result.Error)".Trim()
+    if ($code -eq 0 -and $lines.Count -gt 0) {
+        $kind = '이미 있음 · 바뀐 것 없음'
+        if ($lines -match '만듦') { $kind = '만듦' } elseif ($lines -match '새 링크') { $kind = '링크 다시 보냄' }
+        $text = "끝남 — $kind"
+    } elseif ($code -eq 1 -and $lines.Count -gt 0) {
+        $kind = '멈춤'; $text = '멈춤 — 바뀐 것 없음(까닭은 위 결과 줄)'
+    } elseif ($code -eq 2 -and $lines.Count -gt 0) {
+        $kind = '메일 실패'; $text = '메일 실패 — 계정은 만들어졌다(되돌릴 수 없음). 메일 길을 확인한 뒤 같은 명령에 -Resend 를 붙여 다시 보낸다'
+    } elseif ($code -eq 3) {
+        $kind = '시작하지 않음'; $text = "설치를 시작하지 않음 — 바뀐 것 없음. 서버 쪽 까닭: $why"
+    } else {
+        $kind = '실패'; $text = "실패 — 설치 명령이 결과 줄을 내지 못했다(종료 코드 $code, 상태 $($Result.Status)). 서버 쪽 까닭: $why"
+        if ($code -eq 0) { $code = 1 }
+    }
+    return [pscustomobject]@{ Kind = $kind; ExitCode = $code; Lines = $lines; Text = $text }
+}
+
+function Invoke-BootstrapTest {
+    param([hashtable]$Options)
+    $plan = Get-BootstrapPlan $Options
+    Show-BootstrapPlan $plan $Options.Execute
+    if ($plan.Missing.Count -gt 0) {
+        throw "첫 관리자 설정 값이 없어 멈춘다: $($plan.Missing -join ', '). 담당이 관리자 프로필로 넣는다 — powershell -NoProfile -File $($script:PutValueScript) -Env test -Profile <관리자 프로필> -AccountLast4 <끝 네 자리> -Name bootstrap-name(또는 bootstrap-email) -Execute"
+    }
+    if (-not $Options.Execute) { return $plan }
+    $p = $plan.Profile
+    Write-Host '1) 서버 스크립트 올림'
+    $null = Invoke-DemoAws -Arguments @('s3', 'cp', $plan.RenderEnv, "s3://$($plan.Bundles)/infra/render-env.sh", '--only-show-errors') -Profile $p
+    Write-Host '2) 설치 명령 실행'
+    $cmd = Invoke-DemoAws -Arguments @('ssm', 'send-command', '--document-name', $plan.Document, '--instance-ids', $plan.Instance,
+        '--parameters', "ImageDigest=$($plan.Digest),Mode=$($plan.Mode)", '--comment', "mk1 test $($plan.Mode)", '--query', 'Command.CommandId') -Profile $p
+    $result = Wait-DemoCommandResult -Profile $p -Instance $plan.Instance -CommandId $cmd -TimeoutSeconds 900
+    $outcome = Get-BootstrapOutcome $result
+    foreach ($l in $outcome.Lines) { Write-Host "   $l" }
+    Write-Host "끝: $($outcome.Text)"
+    return $outcome
+}
+
 function Invoke-DeployTest {
     param([hashtable]$Options)
+    if ($Options.Bootstrap) { return Invoke-BootstrapTest $Options }
     $plan = Get-DeployPlan $Options
     Show-DeployPlan $plan $Options.Execute
     if (-not $Options.Execute) { return $plan }
@@ -166,9 +279,11 @@ function Invoke-DeployTest {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    $null = Invoke-DeployTest @{
+    $r = Invoke-DeployTest @{
         RepoRoot = $repoRoot; Environment = $Environment; Profile = $Profile; AccountLast4 = $AccountLast4
-        ImageDigest = $ImageDigest; Rollback = [bool]$Rollback; Bootstrap = [bool]$Bootstrap; Seed = [bool]$Seed
+        ImageDigest = $ImageDigest; Rollback = [bool]$Rollback; Bootstrap = [bool]$Bootstrap; Resend = [bool]$Resend; Seed = [bool]$Seed
         Round = $Round; Execute = [bool]$Execute
     }
+    # 설치는 서버의 종료 코드를 그대로 돌려준다(0 끝남 · 1 멈춤 · 2 메일 실패 · 3 시작하지 않음)
+    if ($r -and $r.PSObject.Properties['ExitCode']) { exit $r.ExitCode }
 }

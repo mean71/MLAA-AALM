@@ -98,5 +98,12 @@ test('로그인한 사람이 새 기기의 패스키를 더해 그 기기로 로
   await expect(log).toContainText('패스키 「발표 노트북」를 더함');
   await shot(page, '내-패스키-지운-뒤');
 
-  expect(failed).toEqual([]);
+  // 로그인 전 내 계정 401 · 아직 게시하지 않은 고지 문서 404는 로그인 화면이 늘 받는 응답이라 뺀다
+  expect(
+    failed.filter(
+      (line) =>
+        !/^401 GET \/api\/v1\/me /.test(line) &&
+        !/^404 GET \/api\/v1\/public\/legal-documents /.test(line),
+    ),
+  ).toEqual([]);
 });

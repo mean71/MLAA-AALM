@@ -92,6 +92,19 @@ describe('좁은 실행 역할', () => {
     expect(tpl.Parameters.OperatorUserName.Default).toBeUndefined(); // 값은 승인 때 신원 조회로 채운다
   });
 
+  test('행위의 서비스 접두는 모두 알려진 IAM 접두다(명령줄 도구 이름 sesv2 · service-quotas 같은 오타는 조용히 권한 없음이 된다)', () => {
+    // 이 정책이 쓰는 서비스만. 새 서비스를 더할 때는 IAM 서비스 권한 참조의 접두를 확인하고 여기에 더한다
+    const KNOWN = new Set([
+      'sts', 'ssm', 'ec2', 'rds', 'servicequotas', 'ses', 'acm', 'cloudwatch', 'logs', 'tag', 'route53', 'iam', 's3',
+      'cloudfront', 'cloudformation', 'ecr', 'secretsmanager', 'organizations', 'account', 'billing', 'aws-portal',
+      'budgets', 'ce', 'route53domains', 'sso', 'sso-directory', 'identitystore',
+    ]);
+    const unknown = statements
+      .flatMap((s) => asList(s.Action))
+      .filter((a) => !KNOWN.has(a.split(':')[0]) || !/^[a-z0-9-]+:[A-Za-z*]+$/.test(a));
+    expect(unknown).toEqual([]);
+  });
+
   test('부트스트랩 구분자는 시연 전용이고 계정 기본값이 아니다', () => {
     expect(tpl.Parameters.CdkQualifier.Default).toBe('mk1test');
     expect(JSON.stringify(statements)).not.toContain('hnb659fds');

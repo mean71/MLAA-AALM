@@ -110,20 +110,59 @@ function Get-FileSha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
-# SSM 명령이 끝나기를 기다린다. 실패하면 서버 쪽 오류 글(비밀 없음 — 서버 스크립트가 값을 출력하지 않음)을 붙여 멈춘다.
-function Wait-DemoCommand {
+# SSM 명령이 끝나기를 기다려 상태 · 종료 코드 · 출력을 돌려준다(실패해도 멈추지 않는다 — 종료 코드로 가르는 단계가 쓴다).
+# 출력은 서버 스크립트가 고른 글뿐이다(값 · 링크 · 코드 없음).
+function Wait-DemoCommandResult {
     param([string]$Profile, [string]$Instance, [string]$CommandId, [int]$TimeoutSeconds = 600, [int]$PollSeconds = 5)
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $base = @('ssm', 'get-command-invocation', '--command-id', $CommandId, '--instance-id', $Instance, '--query')
     while ((Get-Date) -lt $deadline) {
         Start-Sleep -Seconds $PollSeconds
-        $status = Invoke-DemoAws -Arguments @('ssm', 'get-command-invocation', '--command-id', $CommandId, '--instance-id', $Instance, '--query', 'Status') -Profile $Profile -AllowNotFound
-        if ($status -eq 'Success') { return }
-        if ($status -in @('Failed', 'Cancelled', 'TimedOut', 'Cancelling')) {
-            $tail = Invoke-DemoAws -Arguments @('ssm', 'get-command-invocation', '--command-id', $CommandId, '--instance-id', $Instance, '--query', 'StandardErrorContent') -Profile $Profile
-            throw "서버 명령 실패($status). 서버 쪽 마지막 글: $tail"
+        $status = Invoke-DemoAws -Arguments ($base + @('Status')) -Profile $Profile -AllowNotFound
+        if ($status -in @('Success', 'Failed', 'Cancelled', 'TimedOut', 'Cancelling')) {
+            $code = Invoke-DemoAws -Arguments ($base + @('ResponseCode')) -Profile $Profile
+            $parsed = 0
+            if (-not [int]::TryParse("$code", [ref]$parsed)) { $parsed = -1 }
+            return [pscustomobject]@{
+                Status = $status; Code = $parsed
+                Output = (Invoke-DemoAws -Arguments ($base + @('StandardOutputContent')) -Profile $Profile)
+                Error = (Invoke-DemoAws -Arguments ($base + @('StandardErrorContent')) -Profile $Profile)
+            }
         }
     }
     throw "서버 명령이 $TimeoutSeconds 초 안에 끝나지 않았다(명령 $CommandId)"
+}
+
+# SSM 명령이 끝나기를 기다린다. 실패하면 서버 쪽 오류 글(비밀 없음 — 서버 스크립트가 값을 출력하지 않음)을 붙여 멈춘다.
+function Wait-DemoCommand {
+    param([string]$Profile, [string]$Instance, [string]$CommandId, [int]$TimeoutSeconds = 600, [int]$PollSeconds = 5)
+    $r = Wait-DemoCommandResult -Profile $Profile -Instance $Instance -CommandId $CommandId -TimeoutSeconds $TimeoutSeconds -PollSeconds $PollSeconds
+    if ($r.Status -ne 'Success') { throw "서버 명령 실패($($r.Status)). 서버 쪽 마지막 글: $($r.Error)" }
+}
+
+# 설정 값이 있는지 이름만 본다(값을 읽지 않는다 — 좁은 역할이 읽지 못하는 개인 값에도 쓴다). 돌려줌: 있는 전체 이름 목록
+function Get-DemoParameterNames {
+    param([string[]]$Names, [string]$Profile)
+    foreach ($n in $Names) { if ($n -notmatch '^/mlaa/test/[a-z0-9/-]+$') { throw "설정 이름 형식이 아니다: $n" } }
+    $text = Invoke-DemoAws -Arguments @('ssm', 'describe-parameters', '--parameter-filters', ("Key=Name,Option=Equals,Values=" + ($Names -join ',')), '--query', 'Parameters[].Name') -Profile $Profile
+    return @(($text -split '\s+') | Where-Object { $Names -contains $_ })
+}
+
+# 바깥 도구를 못 찾았을 때 흔한 설치 위치를 찾아보고 알린다 — 설치 직후 이 터미널의 PATH가 옛것이라 못 찾는 일이 잦다
+function Find-DemoTool {
+    param([string]$Command, [string]$Label, [string[]]$Candidates)
+    $found = Get-Command $Command -ErrorAction SilentlyContinue
+    if ($found) { return $found.Source }
+    foreach ($c in $Candidates) {
+        if (-not $c) { continue }
+        # 판 번호가 든 폴더(PostgreSQL\17 등)는 별표로 찾는다 — 가장 높은 판을 고른다
+        $hit = Get-ChildItem -Path $c -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+        if ($hit) {
+            $dir = Split-Path $hit.FullName -Parent
+            throw "$Label($Command)을 PATH에서 찾지 못했지만 설치는 되어 있다: $($hit.FullName)`n이 터미널을 닫고 다시 열거나, 이 터미널에서 이 한 줄을 실행한 뒤 다시 돌린다:`n`$env:Path += ';$dir'"
+        }
+    }
+    throw "$Label($Command)이 없다 — 설치한 뒤 터미널을 다시 열고 다시 돌린다"
 }
 
 # 서버에 올리는 스크립트는 커밋된 내용과 같아야 한다(작업 트리에서 손댄 판을 서버에 보내지 않는다).

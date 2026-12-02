@@ -59,7 +59,9 @@ class DirectGrantPrincipalTests {
   void 프로젝트_연결_주체는_켜지_못한다() {
     notPermitted(() ->
         service.grant(
-            agent, new DirectGrantCreate(OTHER, "P-PROJECT", "조직", null, UUID.randomUUID()), key));
+            agent,
+            new DirectGrantCreate(OTHER, "P-PROJECT-CREATE", "조직", null, UUID.randomUUID()),
+            key));
   }
 
   @Test
@@ -71,6 +73,9 @@ class DirectGrantPrincipalTests {
   void 프로젝트_연결_주체는_계정_발급에_실어서도_켜지_못한다() {
     notPermitted(() ->
         service.grantOnIssue(
-            agent, OTHER, new DirectGrantPort.Wanted("P-PROJECT", "조직", null), "/action_grants/0"));
+            agent,
+            OTHER,
+            new DirectGrantPort.Wanted("P-PROJECT-CREATE", "조직", null),
+            "/action_grants/0"));
   }
 }

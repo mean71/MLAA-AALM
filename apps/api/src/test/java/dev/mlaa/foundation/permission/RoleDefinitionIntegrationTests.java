@@ -243,24 +243,24 @@ class RoleDefinitionIntegrationTests {
   // ---------------------------------------------------------------- 행위 사전
 
   @Test
-  void 행위_사전은_로그인한_누구나_이름_묶음_풀이_차례로_읽고_역할에_담을_수_있는_것은_34다() throws Exception {
+  void 행위_사전은_로그인한_누구나_이름_묶음_풀이_차례로_읽고_역할에_담을_수_있는_것은_35다() throws Exception {
     JsonNode all =
         flows.body(
             mvc.perform(get("/api/v1/actions").cookie(member))
                 .andExpect(responseSchema("/api/v1/actions")));
-    assertThat(all.path("total").asInt()).isEqualTo(60);
+    assertThat(all.path("total").asInt()).isEqualTo(61);
     JsonNode assignable =
         flows.body(
             mvc.perform(get("/api/v1/actions?assignable=true").cookie(member))
                 .andExpect(status().isOk()));
-    assertThat(assignable.path("total").asInt()).isEqualTo(34);
+    assertThat(assignable.path("total").asInt()).isEqualTo(35);
     List<Integer> orders = new ArrayList<>();
     for (JsonNode item : assignable.path("items")) {
       orders.add(item.path("order").asInt());
       assertThat(item.path("summary").asString()).isNotBlank();
       assertThat(item.path("name").asString()).doesNotContain("P-");
     }
-    assertThat(orders).isSorted().hasSize(34);
+    assertThat(orders).isSorted().hasSize(35);
     JsonNode req = assignable.path("items").get(2);
     assertThat(req.path("id").asString()).isEqualTo("P-REQ");
     assertThat(req.path("requires").get(0).asString()).isEqualTo("P-VIEW-CONTENT");

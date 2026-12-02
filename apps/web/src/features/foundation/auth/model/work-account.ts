@@ -6,7 +6,7 @@ import type {
 } from '../../../../shared/api/generated/types.gen';
 
 /** 첫 업무 계정에 따로 켜는 권한 — 프로젝트 만들기(조직 전체) */
-export const WORK_ACCOUNT_ACTION = 'P-PROJECT';
+export const WORK_ACCOUNT_ACTION = 'P-PROJECT-CREATE';
 
 /**
  * 내 업무 계정의 상태

@@ -15,6 +15,9 @@ public interface DirectGrantMapper {
   /** 그 행위를 계정에 직접 켤 수 있는가(제품 기준 자료). 없는 행위면 null */
   @Nullable Boolean directOk(@Param("actionId") String actionId);
 
+  /** 그 행위를 그 범위 종류로 가질 수 있는가 — 제품 기본 역할이 그 행위를 담은 범위 종류(행위 사전의 범위와 같은 원천) */
+  boolean scopeAllowed(@Param("actionId") String actionId, @Param("scopeKind") String scopeKind);
+
   /** 받는 계정 줄을 잡는다 — 같은 계정의 켜기 · 끄기가 차례로 돈다 */
   @Nullable UUID lockSubject(@Param("accountId") UUID accountId);
 

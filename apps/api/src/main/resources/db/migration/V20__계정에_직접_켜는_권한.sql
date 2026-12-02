@@ -3,6 +3,7 @@
 --   - 행위의 「직접 켤 수 있음」: 제품 기준 자료(조직이 고치지 못함). 값은 제품 기준 자료 파일이 넣는다 — 이 파일은 칸만 더한다(기본값 아니오).
 --   - 계산 한 곳: 뷰 「계정의 유효 행위」 = 역할에서 온 행위 ∪ 직접 켠 행위. 직접 허용 줄이 없으면 역할 갈래와 줄이 같다.
 --     위임 · 회수 · 승인의 근거를 찾는 곳은 이 뷰가 아니라 유효 역할 할당만 읽는다(직접 허용은 근거가 되지 못한다).
+--   - 프로젝트 만들기를 프로젝트 설정 · 보관과 다른 행위로 가른다(직접 켤 수 있는 것은 만들기뿐).
 --   - 승인 대상 종류 값 목록에 「직접 허용」 · 「직접 허용 끔」을 더한다(같은 패스키 다시 확인의 대상).
 --   - 역할 할당의 근거 종류에서 쓰이지 않는 값 「가입 — 첫 업무 계정」을 걷는다(가입 흐름의 첫 업무 계정은 소유자 계정의 명시 할당과 직접 허용으로 붙는다).
 -- 한 파일 = 한 트랜잭션. 점검이 걸리면 전부 되돌려진다. V1 ~ V19는 고치지 않는다.
@@ -41,6 +42,25 @@ ALTER TABLE mlaa.action ADD CONSTRAINT ck_action__direct_ok_class CHECK (NOT dir
 -- 행위는 제품 기준 자료다 — 앱 계정은 읽기만 한다(조직의 요청으로 「직접 켤 수 있음」이나 행위 종류가 바뀌거나, 직접 켤 수 있는
 -- 새 행위 줄이 생기는 길을 막는다). 행위 줄은 변경 파일용 계정이 제품 기준 자료 파일로만 넣고 고친다
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON mlaa.action FROM mlaa_app;
+
+-- 프로젝트 만들기를 프로젝트 설정 · 보관과 다른 행위로 가른다 — 남는 행위(P-PROJECT)는 설정 · 보관, 새 행위는 만들기(조직 범위).
+-- 이름 · 풀이 · 차례 · 직접 켤 수 있음은 제품 기준 자료 파일이 채운다. 여기서는 줄만 두고, 조직 범위로 설정 · 보관을 담은 역할 버전
+-- (제품 기본 역할 · 조직이 만든 역할)에 만들기를 함께 담아 지금 되던 일이 그대로 되게 한다(허용 행위 · 줄 수 있는 행위 모두).
+INSERT INTO mlaa.action (id, agent_ok, mcp_ok, class, name, action_group)
+VALUES ('P-PROJECT-CREATE', false, false, '일반', '프로젝트 만들기', '조직 설정')
+ON CONFLICT (id) DO NOTHING;
+ALTER TABLE mlaa.role_allowed_action NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE mlaa.role_grantable_action NO FORCE ROW LEVEL SECURITY;
+INSERT INTO mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class)
+SELECT role_id, ver, 'P-PROJECT-CREATE', org_id, scope, role_class, '일반'
+FROM mlaa.role_allowed_action WHERE action_id = 'P-PROJECT' AND scope = '조직'
+ON CONFLICT (role_id, ver, action_id) DO NOTHING;
+INSERT INTO mlaa.role_grantable_action (role_id, ver, action_id, org_id, scope)
+SELECT role_id, ver, 'P-PROJECT-CREATE', org_id, scope
+FROM mlaa.role_grantable_action WHERE action_id = 'P-PROJECT' AND scope = '조직'
+ON CONFLICT (role_id, ver, action_id) DO NOTHING;
+ALTER TABLE mlaa.role_allowed_action FORCE ROW LEVEL SECURITY;
+ALTER TABLE mlaa.role_grantable_action FORCE ROW LEVEL SECURITY;
 
 -- 복합 외래 키를 받치는 유일 키 — 받는 계정의 종류 · 근거 할당의 주인을 DB가 본다
 ALTER TABLE mlaa.account ADD CONSTRAINT uq_account__org_kind_key UNIQUE (org_id, id, kind);

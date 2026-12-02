@@ -33,7 +33,7 @@ COMMIT;
 -- @test 직접 켤 수 있는 행위는 프로젝트 만들기 하나다(제품 기준 자료)
 -- @as admin
 -- @expect ok
--- @want P-PROJECT
+-- @want P-PROJECT-CREATE
 BEGIN;
 SELECT string_agg(id, ',' ORDER BY id) FROM mlaa.action WHERE direct_ok;
 COMMIT;
@@ -44,7 +44,7 @@ COMMIT;
 -- @expect ok
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000e1', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a2', '작업', 'P-PROJECT', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000e1', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a2', '작업', 'P-PROJECT-CREATE', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -54,7 +54,7 @@ COMMIT;
 -- @want 직접|조직|true
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-SELECT source || '|' || scope_kind || '|' || (role_id IS NULL) FROM mlaa.v_account_action WHERE subject_id = 'd0000000-0000-7000-8000-0000000000a2' AND action_id = 'P-PROJECT';
+SELECT source || '|' || scope_kind || '|' || (role_id IS NULL) FROM mlaa.v_account_action WHERE subject_id = 'd0000000-0000-7000-8000-0000000000a2' AND action_id = 'P-PROJECT-CREATE';
 COMMIT;
 -- @end
 
@@ -92,7 +92,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000b0', 'd0000000-0000-7000-8000-0000000000b2', '작업', 'P-PROJECT', '조직', NULL, 'd0000000-0000-7000-8000-0000000000b1', 'd0000000-0000-7000-8000-0000000000c2', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000b0', 'd0000000-0000-7000-8000-0000000000b2', '작업', 'P-PROJECT-CREATE', '조직', NULL, 'd0000000-0000-7000-8000-0000000000b1', 'd0000000-0000-7000-8000-0000000000c2', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -101,7 +101,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000b2', '작업', 'P-PROJECT', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000b2', '작업', 'P-PROJECT-CREATE', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -110,7 +110,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT', '프로젝트', 'd0000000-0000-7000-8000-0000000000d2', 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT-CREATE', '프로젝트', 'd0000000-0000-7000-8000-0000000000d2', 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -119,7 +119,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c2', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT-CREATE', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c2', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -128,7 +128,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a2', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT-CREATE', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a2', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -137,7 +137,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a1', '소유자', 'P-PROJECT', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a2', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a1', '소유자', 'P-PROJECT-CREATE', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a2', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -146,7 +146,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a1', '작업', 'P-PROJECT', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a2', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a1', '작업', 'P-PROJECT-CREATE', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a2', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -155,7 +155,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a1', '작업', 'P-PROJECT', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a1', '작업', 'P-PROJECT-CREATE', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -164,7 +164,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT', '프로젝트', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT-CREATE', '프로젝트', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -173,7 +173,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT', '조직', 'd0000000-0000-7000-8000-0000000000d1', 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT-CREATE', '조직', 'd0000000-0000-7000-8000-0000000000d1', 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -182,7 +182,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT', '서비스', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT-CREATE', '서비스', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -200,7 +200,7 @@ COMMIT;
 -- @expect ok
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000e2', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT', '프로젝트', 'd0000000-0000-7000-8000-0000000000d1', 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000e2', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT-CREATE', '프로젝트', 'd0000000-0000-7000-8000-0000000000d1', 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -227,7 +227,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a3', '작업', 'P-PROJECT-CREATE', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -300,7 +300,7 @@ COMMIT;
 -- @expect ok
 BEGIN;
 SET LOCAL app.org_id = 'd0000000-0000-7000-8000-0000000000a0';
-INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000e3', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a2', '작업', 'P-PROJECT', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
+INSERT INTO mlaa.account_action_grant (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id, basis_judged_ver, at, same_person) VALUES ('d0000000-0000-7000-8000-0000000000e3', 'd0000000-0000-7000-8000-0000000000a0', 'd0000000-0000-7000-8000-0000000000a2', '작업', 'P-PROJECT-CREATE', '조직', NULL, 'd0000000-0000-7000-8000-0000000000a1', 'd0000000-0000-7000-8000-0000000000c1', 1, now(), false);
 COMMIT;
 -- @end
 
@@ -309,7 +309,7 @@ COMMIT;
 -- @expect ok
 -- @want 0/2
 BEGIN;
-UPDATE mlaa.action SET direct_ok = false WHERE id = 'P-PROJECT';
+UPDATE mlaa.action SET direct_ok = false WHERE id = 'P-PROJECT-CREATE';
 SELECT (SELECT count(*) FROM mlaa.v_account_action WHERE source = '직접') || '/' || (SELECT count(*) FROM mlaa.v_effective_action_grant);
 COMMIT;
 -- @end
@@ -319,7 +319,7 @@ COMMIT;
 -- @expect ok
 -- @want 2
 BEGIN;
-UPDATE mlaa.action SET direct_ok = true WHERE id = 'P-PROJECT';
+UPDATE mlaa.action SET direct_ok = true WHERE id = 'P-PROJECT-CREATE';
 SELECT count(*) FROM mlaa.v_account_action WHERE source = '직접';
 COMMIT;
 -- @end
@@ -380,6 +380,15 @@ COMMIT;
 -- @expect fail
 BEGIN;
 INSERT INTO mlaa.role_grant (id, subject_id, role_id, role_ver, scope_kind, org_id, basis_kind, at, same_person, role_class, subject_kind) VALUES ('d0000000-0000-7000-8000-0000000000ef', 'd0000000-0000-7000-8000-0000000000a3', '00000000-0000-7000-8000-0000000000a2', 1, '조직', 'd0000000-0000-7000-8000-0000000000a0', '가입 — 첫 업무 계정', now(), false, '일반', '작업');
+COMMIT;
+-- @end
+
+-- @test 프로젝트 만들기와 설정 · 보관은 다른 행위다 — 조직 범위로 설정 · 보관을 담은 제품 기본 역할은 만들기도 담는다
+-- @as admin
+-- @expect ok
+-- @want t
+BEGIN;
+SELECT (SELECT string_agg(role_id::text, ',' ORDER BY role_id) FROM mlaa.role_allowed_action WHERE action_id = 'P-PROJECT' AND scope = '조직' AND org_id IS NULL) = (SELECT string_agg(role_id::text, ',' ORDER BY role_id) FROM mlaa.role_allowed_action WHERE action_id = 'P-PROJECT-CREATE' AND org_id IS NULL) AND (SELECT count(*) FROM mlaa.role_allowed_action WHERE action_id = 'P-PROJECT-CREATE' AND scope <> '조직') = 0 AND (SELECT NOT direct_ok FROM mlaa.action WHERE id = 'P-PROJECT');
 COMMIT;
 -- @end
 

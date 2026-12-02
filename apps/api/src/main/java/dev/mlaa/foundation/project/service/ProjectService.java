@@ -44,6 +44,9 @@ public class ProjectService {
 
   private static final Set<String> TYPES = Set.of("공공", "제품 회사");
 
+  /** 프로젝트 만들기 — 조직 범위의 행위. 설정 · 보관(P-PROJECT)과 다른 행위라 만들기만 가진 계정은 남의 프로젝트를 고치지 못한다 */
+  private static final String CREATE = "P-PROJECT-CREATE";
+
   private final ProjectMapper mapper;
   private final AuthorizationPort permissions;
   private final AuditLog audit;
@@ -68,12 +71,12 @@ public class ProjectService {
 
   @Transactional
   public Created create(CurrentAccount current, ProjectCreate request) {
-    return AuditLog.attempt(audit, current, "P-PROJECT", null, () -> createWork(current, request));
+    return AuditLog.attempt(audit, current, CREATE, null, () -> createWork(current, request));
   }
 
   private Created createWork(CurrentAccount current, ProjectCreate request) {
     scope.organization(current.organizationId());
-    permissions.require(current, "P-PROJECT", null);
+    permissions.require(current, CREATE, null);
     // 소유자 계정은 조직의 루트라 모든 프로젝트에 권한이 있다 — 만든 사람의 관리 역할은 업무 계정에만 붙인다
     boolean workAccount = current.kind().equals("작업");
     String type = request.type();
@@ -108,7 +111,7 @@ public class ProjectService {
     if (mapper.setCommonArea(projectId, commonArea) != 1) {
       throw new IllegalStateException("공통 기능 영역을 고정하지 못했다");
     }
-    audit.allowed(current, "P-PROJECT", projectId);
+    audit.allowed(current, CREATE, projectId);
     return new Created(projectId, 1, commonArea);
   }
 

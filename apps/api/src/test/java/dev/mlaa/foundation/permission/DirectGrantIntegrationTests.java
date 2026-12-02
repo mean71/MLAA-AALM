@@ -53,7 +53,7 @@ import tools.jackson.databind.JsonNode;
 @Import({LocalContainers.class, CapturingMail.class})
 class DirectGrantIntegrationTests {
 
-  private static final String ACTION = "P-PROJECT";
+  private static final String ACTION = "P-PROJECT-CREATE";
 
   @Autowired MockMvc mvc;
   @Autowired PostgreSQLContainer postgres;
@@ -225,7 +225,7 @@ class DirectGrantIntegrationTests {
                 """
                 select count(*) from mlaa.account_action_grant d
                   join mlaa.role_grant b on b.id = d.basis_grant_id and b.subject_id = d.by_id
-                 where d.id = '%s' and d.subject_id = '%s' and d.action_id = 'P-PROJECT'
+                 where d.id = '%s' and d.subject_id = '%s' and d.action_id = 'P-PROJECT-CREATE'
                    and d.scope_kind = '조직' and d.scope_prj_id is null and b.role_class = '주인'
                    and d.approval_id is not null and d.basis_judged_ver = 1
                 """
@@ -234,9 +234,9 @@ class DirectGrantIntegrationTests {
     // 내 유효 권한: 행위 목록에 들고 온 곳은 「직접」
     mvc.perform(get("/api/v1/me/permissions").cookie(worker))
         .andExpect(responseSchema("/api/v1/me/permissions"))
-        .andExpect(jsonPath("$.actions[?(@ == 'P-PROJECT')]").isNotEmpty())
-        .andExpect(jsonPath("$.action_sources['P-PROJECT'][0]").value("직접"))
-        .andExpect(jsonPath("$.action_sources['P-PROJECT'][1]").doesNotExist());
+        .andExpect(jsonPath("$.actions[?(@ == 'P-PROJECT-CREATE')]").isNotEmpty())
+        .andExpect(jsonPath("$.action_sources['P-PROJECT-CREATE'][0]").value("직접"))
+        .andExpect(jsonPath("$.action_sources['P-PROJECT-CREATE'][1]").doesNotExist());
     // 계정 상세: 직접 허용 줄과 유효 권한의 온 곳
     mvc.perform(get("/api/v1/org/accounts/" + workerId).cookie(owner))
         .andExpect(responseSchema("/api/v1/org/accounts/{account_id}"))
@@ -245,10 +245,11 @@ class DirectGrantIntegrationTests {
         .andExpect(jsonPath("$.action_grants[0].state").value("켜짐"))
         .andExpect(jsonPath("$.action_grants[0].by_id").value(me(owner)))
         .andExpect(
-            jsonPath("$.effective_actions[?(@.action_id == 'P-PROJECT')].sources[0].kind")
+            jsonPath("$.effective_actions[?(@.action_id == 'P-PROJECT-CREATE')].sources[0].kind")
                 .value("직접"))
         .andExpect(
-            jsonPath("$.effective_actions[?(@.action_id == 'P-PROJECT')].sources[0].grant_id")
+            jsonPath(
+                    "$.effective_actions[?(@.action_id == 'P-PROJECT-CREATE')].sources[0].grant_id")
                 .value(grant));
 
     // 직접 켠 권한으로 프로젝트를 만들면 그 프로젝트의 관리자가 된다. 감사 근거는 직접 허용
@@ -277,7 +278,8 @@ class DirectGrantIntegrationTests {
     mvc.perform(get("/api/v1/org/accounts/" + workerId).cookie(owner))
         .andExpect(jsonPath("$.action_grants[0].state").value("꺼짐"))
         .andExpect(
-            jsonPath("$.effective_actions[?(@.action_id == 'P-PROJECT' && @.scope_kind == '조직')]")
+            jsonPath(
+                    "$.effective_actions[?(@.action_id == 'P-PROJECT-CREATE' && @.scope_kind == '조직')]")
                 .isEmpty());
     // 줄은 지워지지 않고 끔 줄이 하나 — 근거는 끈 계정의 역할 할당
     assertThat(count("select count(*) from mlaa.account_action_grant where id = '" + grant + "'"))
@@ -384,10 +386,11 @@ class DirectGrantIntegrationTests {
         blocked.add(rows.getString(1));
       }
     }
-    // 발표 전 직접 켤 수 있는 행위는 프로젝트 만들기 하나 — 나머지 59는 못 켠다(승인 · 주인 · 서비스 행위 포함)
-    assertThat(blocked).hasSize(59).doesNotContain(ACTION);
+    // 발표 전 직접 켤 수 있는 행위는 프로젝트 만들기 하나 — 나머지 60은 못 켠다(승인 · 주인 · 서비스 행위와 프로젝트 설정 · 보관 포함)
+    assertThat(blocked).hasSize(60).doesNotContain(ACTION);
     assertThat(blocked)
         .contains(
+            "P-PROJECT",
             "P-BASELINE-CHANGE",
             "P-BASELINE-REJECT",
             "P-CANON-SWITCH",
@@ -501,9 +504,10 @@ class DirectGrantIntegrationTests {
             flows.write("/api/v1/org/action-grants", unapproved(targetId, ACTION, null), noCeiling))
         .andExpect(status().isForbidden());
 
-    // 프로젝트 가의 할당으로는 프로젝트 가에만 켠다 — 프로젝트 나 · 조직 전체에는 켜지 못한다
+    // 프로젝트 가의 역할 주기 권한으로는 프로젝트 나 · 조직 전체에 켜지 못한다. 프로젝트 만들기는 조직 범위의 행위라
+    // 프로젝트 가에도 켜지 않는다(그 범위로는 뜻이 없는 권한)
     Cookie scoped = flows.workSession(owner, "scoped@example.test", Seeds.MEMBER_ROLE);
-    giveRole(me(scoped), "프로젝트", project, "P-GRANT", ACTION);
+    giveRole(me(scoped), "프로젝트", project, "P-GRANT", "P-PROJECT");
     mvc.perform(
             flows.write(
                 "/api/v1/org/action-grants", unapproved(targetId, ACTION, elsewhere), scoped))
@@ -511,20 +515,14 @@ class DirectGrantIntegrationTests {
     mvc.perform(
             flows.write("/api/v1/org/action-grants", unapproved(targetId, ACTION, null), scoped))
         .andExpect(status().isForbidden());
+    mvc.perform(
+            flows.write("/api/v1/org/action-grants", unapproved(targetId, ACTION, project), scoped))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/scope_kind"));
+    mvc.perform(
+            flows.write("/api/v1/org/action-grants", unapproved(targetId, ACTION, project), owner))
+        .andExpect(status().isUnprocessableContent());
     assertThat(count("select count(*) from mlaa.account_action_grant")).isZero();
-    String scopedGrant = enabled(scoped, targetId, project);
-    assertThat(
-            count(
-                "select count(*) from mlaa.account_action_grant where id = '"
-                    + scopedGrant
-                    + "' and scope_kind = '프로젝트' and scope_prj_id = '"
-                    + project
-                    + "'"))
-        .isEqualTo(1);
-    // 프로젝트 범위로 켠 것은 그 프로젝트에만 통한다 — 새 프로젝트(조직 범위의 일)는 못 만든다
-    makeProject(target, "프로젝트 범위로는 못 만듦").andExpect(status().isForbidden());
-    // 끄는 것도 같은 범위 — 프로젝트 가의 할당으로 끈다
-    disable(scoped, scopedGrant, project).andExpect(status().isOk());
   }
 
   @Test
@@ -550,7 +548,7 @@ class DirectGrantIntegrationTests {
     mvc.perform(
             flows.write(
                 "/api/v1/org/accounts",
-                "{\"role_grants\":[],\"action_grants\":[{\"action_id\":\"P-PROJECT\",\"scope_kind\":\"조직\"}]}",
+                "{\"role_grants\":[],\"action_grants\":[{\"action_id\":\"P-PROJECT-CREATE\",\"scope_kind\":\"조직\"}]}",
                 worker))
         .andExpect(status().isForbidden());
     assertThat(
@@ -786,7 +784,7 @@ class DirectGrantIntegrationTests {
                 mvc.perform(
                         flows.write(
                             "/api/v1/org/accounts",
-                            "{\"role_grants\":[],\"action_grants\":[{\"action_id\":\"P-PROJECT\",\"scope_kind\":\"조직\"}]}",
+                            "{\"role_grants\":[],\"action_grants\":[{\"action_id\":\"P-PROJECT-CREATE\",\"scope_kind\":\"조직\"}]}",
                             owner))
                     .andExpect(responseSchema("post", "/api/v1/org/accounts", 201)))
             .path("id")
@@ -797,7 +795,7 @@ class DirectGrantIntegrationTests {
                 """
                 select count(*) from mlaa.account_action_grant d
                   join mlaa.role_grant b on b.id = d.basis_grant_id and b.subject_id = d.by_id
-                 where d.subject_id = '%s' and d.action_id = 'P-PROJECT' and d.scope_kind = '조직'
+                 where d.subject_id = '%s' and d.action_id = 'P-PROJECT-CREATE' and d.scope_kind = '조직'
                    and d.by_id = '%s' and b.role_class = '주인' and b.basis_kind = '가입'
                    and d.approval_id is null and d.same_person = false
                 """
@@ -838,7 +836,7 @@ class DirectGrantIntegrationTests {
     mvc.perform(
             flows.write(
                 "/api/v1/org/accounts",
-                "{\"role_grants\":[],\"action_grants\":[{\"action_id\":\"P-PROJECT\",\"scope_kind\":\"조직\"},{\"action_id\":\"P-BASELINE-CHANGE\",\"scope_kind\":\"조직\"}]}",
+                "{\"role_grants\":[],\"action_grants\":[{\"action_id\":\"P-PROJECT-CREATE\",\"scope_kind\":\"조직\"},{\"action_id\":\"P-BASELINE-CHANGE\",\"scope_kind\":\"조직\"}]}",
                 owner))
         .andExpect(status().isUnprocessableContent())
         .andExpect(jsonPath("$.errors[0].field").value("/action_grants/1/action_id"));
@@ -849,7 +847,7 @@ class DirectGrantIntegrationTests {
     mvc.perform(
             flows.write(
                 "/api/v1/org/accounts",
-                "{\"role_grants\":[],\"action_grants\":[{\"action_id\":\"P-PROJECT\",\"scope_kind\":\"조직\"}]}",
+                "{\"role_grants\":[],\"action_grants\":[{\"action_id\":\"P-PROJECT-CREATE\",\"scope_kind\":\"조직\"}]}",
                 issuer))
         .andExpect(status().isForbidden());
     assertThat(count("select count(*) from mlaa.account")).isEqualTo(before);
@@ -862,7 +860,7 @@ class DirectGrantIntegrationTests {
   void 연결을_끊거나_계정을_폐기하면_줄은_남고_효력만_없다() throws Exception {
     String grant = enabled(owner, workerId, null);
     mvc.perform(get("/api/v1/me/permissions").cookie(worker))
-        .andExpect(jsonPath("$.action_sources['P-PROJECT'][0]").value("직접"));
+        .andExpect(jsonPath("$.action_sources['P-PROJECT-CREATE'][0]").value("직접"));
 
     mvc.perform(flows.write("/api/v1/org/accounts/" + workerId + "/unlink", "{}", owner))
         .andExpect(status().isOk());
@@ -1020,7 +1018,7 @@ class DirectGrantIntegrationTests {
     mvc.perform(
             flows.write(
                 "/api/v1/org/accounts",
-                "{\"role_grants\":[{\"role_id\":\"%s\",\"scope_kind\":\"조직\"}],\"action_grants\":[{\"action_id\":\"P-PROJECT\",\"scope_kind\":\"조직\"}]}"
+                "{\"role_grants\":[{\"role_id\":\"%s\",\"scope_kind\":\"조직\"}],\"action_grants\":[{\"action_id\":\"P-PROJECT-CREATE\",\"scope_kind\":\"조직\"}]}"
                     .formatted(Seeds.MEMBER_ROLE),
                 worker))
         .andExpect(status().isForbidden());
@@ -1189,5 +1187,184 @@ class DirectGrantIntegrationTests {
       assertThat(item.path("role_id").isString()).isTrue();
       assertThat(item.path("id").asString()).isNotEqualTo(workerId);
     }
+  }
+
+  private ResultActions archive(Cookie session, String project, int version) throws Exception {
+    return mvc.perform(
+        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                "/api/v1/projects/" + project)
+            .with(csrf())
+            .header("Idempotency-Key", UUID.randomUUID().toString())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"archived\":true,\"ver\":" + version + "}")
+            .cookie(session));
+  }
+
+  @Test
+  void 프로젝트_만들기만_가진_계정은_조회자로_들어간_프로젝트의_설정과_보관을_하지_못한다() throws Exception {
+    String others =
+        flows
+            .body(makeProject(owner, "남의 프로젝트").andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    enabled(owner, workerId, null);
+    flows.grantProjectRole(owner, worker, Seeds.VIEWER_ROLE, others);
+
+    // 보이지만(조회자) 설정 · 보관은 거부 — 만들기 권한은 그 프로젝트의 권한이 아니다
+    mvc.perform(get("/api/v1/projects/" + others).cookie(worker)).andExpect(status().isOk());
+    archive(worker, others, 1).andExpect(status().isForbidden());
+    assertThat(count("select count(*) from mlaa.project where id = '" + others + "' and archived"))
+        .isZero();
+    mvc.perform(get("/api/v1/me/permissions").param("project_id", others).cookie(worker))
+        .andExpect(jsonPath("$.actions[?(@ == 'P-PROJECT')]").isEmpty())
+        .andExpect(jsonPath("$.actions[?(@ == 'P-PROJECT-CREATE')]").isNotEmpty());
+    // 편집자로 들어가도 같다
+    flows.grantProjectRole(owner, worker, Seeds.PROJECT_MEMBER_ROLE, others);
+    archive(worker, others, 1).andExpect(status().isForbidden());
+
+    // 자기가 만든 프로젝트는 프로젝트 관리자를 받아 다룬다
+    String mine =
+        flows
+            .body(makeProject(worker, "내가 만든 프로젝트").andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    archive(worker, mine, 1).andExpect(status().isOk());
+    assertThat(count("select count(*) from mlaa.project where id = '" + mine + "' and archived"))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void 소유자와_조직_관리자는_지금처럼_새_프로젝트를_만들고_모든_프로젝트의_설정과_보관을_한다() throws Exception {
+    Cookie admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    String byOwner =
+        flows
+            .body(makeProject(owner, "소유자의 프로젝트").andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String byAdmin =
+        flows
+            .body(makeProject(admin, "관리자의 프로젝트").andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    enabled(owner, workerId, null);
+    String byWorker =
+        flows
+            .body(makeProject(worker, "업무 계정의 프로젝트").andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+
+    // 조직 범위로 설정 · 보관을 가진 계정은 남이 만든 프로젝트도 다룬다
+    archive(owner, byAdmin, 1).andExpect(status().isOk());
+    archive(owner, byWorker, 1).andExpect(status().isOk());
+    archive(admin, byOwner, 1).andExpect(status().isOk());
+    // 두 행위가 모두 유효 권한에 있다
+    for (Cookie session : List.of(owner, admin)) {
+      mvc.perform(get("/api/v1/me/permissions").cookie(session))
+          .andExpect(jsonPath("$.actions[?(@ == 'P-PROJECT')]").isNotEmpty())
+          .andExpect(jsonPath("$.actions[?(@ == 'P-PROJECT-CREATE')]").isNotEmpty());
+    }
+    // 감사: 만들기는 만들기 행위로, 보관은 설정 · 보관 행위로 남는다
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-PROJECT-CREATE'"
+                    + " and decision = '허용' and target_id = '"
+                    + byWorker
+                    + "'"))
+        .isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-PROJECT' and decision = '허용'"
+                    + " and target_id = '"
+                    + byWorker
+                    + "'"))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void 계정_폐기와_연결_끊기는_대상이_가진_권한을_내가_전부_줄_수_있을_때만_한다() throws Exception {
+    Cookie admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    String adminId = me(admin);
+    // 발급 · 연결만 가진 좁은 역할 — 역할 주기 권한이 없어 어떤 업무 계정도 폐기 · 끊기를 못 한다
+    Cookie clerk = flows.workSession(owner, "clerk@example.test", Seeds.MEMBER_ROLE);
+    giveRole(me(clerk), "조직", null, "P-ACCOUNT-ISSUE,P-ACCOUNT-LINK,P-VIEW-META", "");
+
+    mvc.perform(flows.write("/api/v1/org/accounts/" + adminId + "/unlink", "{}", clerk))
+        .andExpect(status().isForbidden());
+    mvc.perform(flows.write("/api/v1/org/accounts/" + adminId + "/retire", "{}", clerk))
+        .andExpect(status().isForbidden());
+    mvc.perform(flows.write("/api/v1/org/accounts/" + workerId + "/retire", "{}", clerk))
+        .andExpect(status().isForbidden());
+    assertThat(
+            count(
+                "select count(*) from mlaa.account where id in ('"
+                    + adminId
+                    + "', '"
+                    + workerId
+                    + "') and retired_at is not null"))
+        .isZero();
+    assertThat(
+            count(
+                "select count(*) from mlaa.account_link where acc_id = '"
+                    + adminId
+                    + "' and unlinked_at is not null"))
+        .isZero();
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where decision = '거부' and reason = '범위_밖'"
+                    + " and acc_id = '"
+                    + me(clerk)
+                    + "' and action_id in ('P-ACCOUNT-LINK', 'P-ACCOUNT-ISSUE')"))
+        .isEqualTo(3);
+
+    // 역할 주기는 있지만 직접 켠 권한을 줄 수 없는 계정은 그 권한을 가진 계정을 끊지 못한다
+    enabled(owner, workerId, null);
+    Cookie half = flows.workSession(owner, "half@example.test", Seeds.MEMBER_ROLE);
+    giveRole(me(half), "조직", null, "P-ACCOUNT-ISSUE,P-ACCOUNT-LINK,P-GRANT,P-VIEW-META", "");
+    mvc.perform(flows.write("/api/v1/org/accounts/" + workerId + "/unlink", "{}", half))
+        .andExpect(status().isForbidden());
+
+    // 조직 관리자 · 소유자는 지금처럼 한다
+    mvc.perform(flows.write("/api/v1/org/accounts/" + workerId + "/unlink", "{}", admin))
+        .andExpect(status().isOk());
+    mvc.perform(flows.write("/api/v1/org/accounts/" + workerId + "/retire", "{}", admin))
+        .andExpect(status().isOk());
+    mvc.perform(flows.write("/api/v1/org/accounts/" + adminId + "/retire", "{}", owner))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void 남의_계정에_켜진_직접_허용은_내가_그_권한을_켤_수_있을_때만_끈다() throws Exception {
+    String grant = enabled(owner, workerId, null);
+    // 역할 주기는 있지만 프로젝트 만들기를 줄 수 없는 계정
+    Cookie half = flows.workSession(owner, "half@example.test", Seeds.MEMBER_ROLE);
+    giveRole(me(half), "조직", null, "P-GRANT,P-VIEW-META", "");
+
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/action-grants/" + grant + "/revoke",
+                "{\"approval_id\":\"" + UUID.randomUUID() + "\"}",
+                half))
+        .andExpect(status().isForbidden());
+    assertThat(count("select count(*) from mlaa.account_action_grant_revocation")).isZero();
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-GRANT' and decision = '거부'"
+                    + " and reason = '범위_밖' and target_id = '"
+                    + grant
+                    + "'"))
+        .isEqualTo(1);
+
+    // 조직 관리자는 끈다 — 근거는 덮는 그 할당
+    Cookie admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    disable(admin, grant, null).andExpect(status().isOk());
+    assertThat(
+            count(
+                """
+                select count(*) from mlaa.account_action_grant_revocation r
+                  join mlaa.role_grant b on b.id = r.basis_grant_id and b.subject_id = r.by_id
+                 where r.grant_id = '%s' and b.role_id = '%s'
+                """
+                    .formatted(grant, Seeds.ORG_ADMIN_ROLE)))
+        .isEqualTo(1);
   }
 }

@@ -137,6 +137,19 @@ public class DirectGrantService implements DirectGrantPort {
             audit.denied(current, ACTION, grantId, DenyReason.OUT_OF_SCOPE);
             throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED).audited();
           }
+          // 줄이는 쪽의 상한 — 남의 계정에 켜진 것은 내가 그 행위를 그 범위로 켤 수 있을 때만 끈다(덮는 할당이 근거).
+          // 자기 계정에 켜진 것을 스스로 내려놓는 것은 상한 밖이다
+          if (!target.subjectId().equals(current.accountId())) {
+            AuthorizationPort.GrantBasis cover =
+                mapper.basis(
+                    current.accountId(), target.actionId(), target.scopeKind(), target.projectId());
+            if (cover == null) {
+              audit.denied(current, ACTION, grantId, DenyReason.OUT_OF_SCOPE);
+              throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 줄 수 있는 범위 밖의 권한은 끄지 못합니다")
+                  .audited();
+            }
+            basis = cover.id();
+          }
           confirmations.consume(
               current,
               approvalId,
@@ -200,6 +213,11 @@ public class DirectGrantService implements DirectGrantPort {
     if (!Boolean.TRUE.equals(mapper.directOk(wanted.actionId()))) {
       throw MlaaException.field(
           ErrorCode.VALUE_CHECK_FAILED, fieldPath + "/action_id", "계정에 직접 켤 수 없는 권한입니다");
+    }
+    // 조직 범위의 행위(프로젝트 만들기)를 프로젝트 하나에 켜는 것처럼, 그 행위가 뜻을 갖지 않는 범위로는 켜지 않는다
+    if (!mapper.scopeAllowed(wanted.actionId(), wanted.scopeKind())) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED, fieldPath + "/scope_kind", "이 권한을 켤 수 없는 범위입니다");
     }
     String subjectKind = grants.accountKind(subjectId);
     if (subjectKind == null || !subjectKind.equals("작업")) {

@@ -115,7 +115,9 @@ test('가입해 패스키를 등록하고 로그인한 뒤 로그아웃한다', 
   await expect(page.getByRole('heading', { name: '내 업무 계정 만들기' })).toBeVisible();
   await expect(page).toHaveURL(/\/signup\?step=work-account$/);
   await expect(page.getByText('아직 없음')).toBeVisible();
-  await expect(page.getByText(/조직의 다른 프로젝트의 설정 · 보관도 할 수 있습니다/)).toBeVisible();
+  await expect(
+    page.getByText(/권한을 받지 않은 프로젝트의 설정 · 보관은 하지 못합니다/),
+  ).toBeVisible();
   await shot(page, '진짜-05b-내-업무-계정-만들기');
   // 이 흐름에서는 만들지 않고 소유자 계정으로 첫 화면에 간다(만드는 길은 가입 초대 흐름이 끝까지 간다)
   await page.getByRole('button', { name: '나중에 하기' }).click();

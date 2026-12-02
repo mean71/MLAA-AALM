@@ -106,7 +106,7 @@ const adapter: AxiosAdapter = (config) => {
         action_grants: [
           {
             id: 'direct',
-            action_id: 'P-PROJECT',
+            action_id: 'P-PROJECT-CREATE',
             scope_kind: '조직',
             state: '효력 없음',
             by_id: found?.issuer,
@@ -127,7 +127,7 @@ const adapter: AxiosAdapter = (config) => {
             role_class: '주인',
             product_role: true,
             scope: '조직',
-            actions: [{ action_id: 'P-PROJECT', scope: '조직' }],
+            actions: [{ action_id: 'P-PROJECT-CREATE', scope: '조직' }],
             grantable_actions: [],
           },
           {
@@ -230,9 +230,9 @@ test('업무 계정이 없으면 두 계정의 상태와 넓이 풀이를 보이
   expect(await screen.findByText('아직 없음')).toBeInTheDocument();
   expect(screen.getByText('하람 조직 · 패스키 등록됨')).toBeInTheDocument();
   expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('5. 내 업무 계정');
-  // 조직 전체에 켜는 「프로젝트 만들기」의 넓이를 밝힌다
+  // 따로 켜는 「프로젝트 만들기」가 여는 것을 밝힌다 — 새 프로젝트 만들기만
   expect(
-    screen.getByText(/조직의 다른 프로젝트의 설정 · 보관도 할 수 있습니다/),
+    screen.getByText(/권한을 받지 않은 프로젝트의 설정 · 보관은 하지 못합니다/),
   ).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '업무 계정 패스키 등록' })).toBeNull();
 
@@ -245,7 +245,7 @@ test('업무 계정이 없으면 두 계정의 상태와 넓이 풀이를 보이
   const issue = seen.find((item) => item.call === 'POST /api/v1/org/accounts');
   expect(issue?.body).toEqual({
     role_grants: [{ role_id: BASE_ROLE, scope_kind: '조직' }],
-    action_grants: [{ action_id: 'P-PROJECT', scope_kind: '조직' }],
+    action_grants: [{ action_id: 'P-PROJECT-CREATE', scope_kind: '조직' }],
   });
   const link = seen.find((item) => item.call.endsWith('/link'));
   expect(link?.body).toEqual({ member_id: ME.mem_id });

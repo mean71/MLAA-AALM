@@ -156,7 +156,7 @@ export async function invitationFlow(page: Page, browser: Browser) {
   await expect(guest.getByText('아직 없음')).toBeVisible();
   await expect(guest.getByText(`초대받은 조직 ${tag} · 패스키 등록됨`)).toBeVisible();
   await expect(
-    guest.getByText(/조직의 다른 프로젝트의 설정 · 보관도 할 수 있습니다/),
+    guest.getByText(/권한을 받지 않은 프로젝트의 설정 · 보관은 하지 못합니다/),
   ).toBeVisible();
   await shot(guest, '초대-05-받은-사람-내-업무-계정');
   await guest.setViewportSize({ width: 360, height: 780 });
@@ -216,8 +216,8 @@ export async function invitationFlow(page: Page, browser: Browser) {
   const me = await (await guest.request.get('/api/v1/me')).json();
   expect(me.kind).toBe('작업');
   const mine = await (await guest.request.get('/api/v1/me/permissions')).json();
-  expect(mine.actions).toEqual(['P-PROJECT']);
-  expect(mine.action_sources).toEqual({ 'P-PROJECT': ['직접'] });
+  expect(mine.actions).toEqual(['P-PROJECT-CREATE']);
+  expect(mine.action_sources).toEqual({ 'P-PROJECT-CREATE': ['직접'] });
   await shot(guest, '초대-05e-업무-계정-첫-화면');
 
   // 첫 프로젝트 — 만든 업무 계정이 그 프로젝트의 관리자가 된다

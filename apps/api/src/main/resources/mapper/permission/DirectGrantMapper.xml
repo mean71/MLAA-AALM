@@ -6,6 +6,14 @@
     select direct_ok from mlaa.action where id = #{actionId}
   </select>
 
+  <select id="scopeAllowed" resultType="boolean">
+    select exists (
+      select 1 from mlaa.role_allowed_action ra
+        join mlaa.access_role r on r.id = ra.role_id and ra.ver = r.cur_ver
+       where ra.action_id = #{actionId} and ra.scope = #{scopeKind}
+         and r.org_id is null and r.class in ('일반', '승인 전용'))
+  </select>
+
   <!-- 켜기 · 끄기끼리만 차례를 세운다 — 외래 키 검사(키 공유 잠금)와는 겹치지 않는다 -->
   <select id="lockSubject" resultType="java.util.UUID">
     select id from mlaa.account where id = #{accountId} for no key update

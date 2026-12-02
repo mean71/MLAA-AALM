@@ -391,12 +391,16 @@ export function RequirementDetailPage({
           </span>
         ) : null}
         {rechecks.open !== undefined ? (
-          <span
+          // 누르면 변경 관리의 재확인 대상을 이 요구로 거른 채 연다 — 닫는 곳은 거기다
+          <Link
             data-design-id="PG-REQ-03:n-re"
-            className={rechecks.open > 0 ? 'text-tone-warning-fg' : undefined}
+            to={`/projects/${encodeURIComponent(projectId)}/rechecks?target_id=${encodeURIComponent(requirementId)}`}
+            className={
+              'underline ' + (rechecks.open > 0 ? 'text-tone-warning-fg' : 'text-text-link')
+            }
           >
             {t('req.detail.openRechecks', { n: rechecks.open })}
-          </span>
+          </Link>
         ) : null}
         {data.approved_version ? (
           <span>{t('req.detail.approvedVersion', { version: data.approved_version })}</span>

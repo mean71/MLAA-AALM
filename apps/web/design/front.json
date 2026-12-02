@@ -89,6 +89,16 @@
       "actions": ["P-BASELINE-CHANGE", "P-BASELINE-REJECT"]
     },
     {
+      "id": "PG-CHG-04",
+      "path": "/projects/:projectId/rechecks",
+      "file": "pages/change/pg-chg-04.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0047-02", "Q-0023-14", "Q-0019-19"],
+      "ownerQueries": ["Q-0047-02"],
+      "actions": ["P-IMPACT-CLOSE"]
+    },
+    {
       "id": "PG-REQ-12",
       "path": "/projects/:projectId/documents/requirements",
       "file": "pages/documents/pg-req-12.route.tsx",

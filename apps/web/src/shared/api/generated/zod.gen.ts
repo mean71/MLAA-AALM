@@ -3882,6 +3882,7 @@ export const zGetProjectsProjectIdRecheckTargetsQuery = z.object({
  */
 export const zGetProjectsProjectIdRecheckTargetsResponse = z.object({
     items: z.array(z.object({
+        id: z.uuid().optional(),
         kind: z.enum([
             '요구',
             '결정',

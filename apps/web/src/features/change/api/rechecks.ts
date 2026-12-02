@@ -1,7 +1,10 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 
+import { postRecheckTargetsClose } from '../../../shared/api/generated/sdk.gen';
 import type { GetProjectsProjectIdRecheckTargetsResponse } from '../../../shared/api/generated/types.gen';
+import { useWriteInvalidation } from '../../../shared/api/invalidation';
 import { qOptions } from '../../../shared/api/queries.generated';
+import { writeHeaders } from '../../../shared/api/write-headers';
 
 /** 재확인 대상 한 줄 — 서버가 주는 모양 */
 export type Recheck = NonNullable<GetProjectsProjectIdRecheckTargetsResponse['items']>[number];
@@ -132,4 +135,33 @@ export function fromVersion(
   version: number,
 ): Recheck[] {
   return items.filter((item) => item.cause_rec_id === causeId && item.cause_ver === version);
+}
+
+/** 해결 유형 — 계약의 넷. 갱신함은 갱신한 버전, 영향 없음은 이유가 필요하다 */
+export type RecheckClose = (typeof CLOSES)[number];
+export const RECHECK_CLOSES: readonly RecheckClose[] = CLOSES;
+
+/**
+ * 재확인 대상 하나를 닫는다 — 같은 요청 ID로 다시 보내면 서버는 처음 결과를 돌려준다.
+ * 닫은 것은 다시 열 수 없다.
+ */
+export async function closeRecheck(
+  input: { id: string; close: RecheckClose; fixVersion?: number; reason?: string },
+  requestKey: string,
+): Promise<void> {
+  await postRecheckTargetsClose({
+    headers: writeHeaders(requestKey),
+    body: {
+      id: input.id,
+      close: input.close,
+      ...(input.close === '갱신함' && input.fixVersion ? { fix_ver: input.fixVersion } : {}),
+      ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
+    },
+    throwOnError: true,
+  });
+}
+
+/** 닫기 뒤 다시 읽을 것 — 생성 표의 닫기 연산이 닿는 조회 */
+export function useRecheckRefresh(projectId: string) {
+  return useWriteInvalidation(['post_recheck_targets_close'], { project_id: projectId });
 }

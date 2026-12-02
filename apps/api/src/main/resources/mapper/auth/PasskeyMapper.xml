@@ -139,6 +139,37 @@
     where id = #{id}
   </update>
 
+  <resultMap id="myCredential" type="dev.mlaa.foundation.auth.domain.MyCredential">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="label" javaType="string"/>
+      <arg column="backup_eligible" javaType="_boolean"/>
+      <arg column="added_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="last_used" javaType="java.time.OffsetDateTime"/>
+      <arg column="removed_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <select id="myCredentials" resultMap="myCredential">
+    select id, kind, label, backup_eligible, added_at, last_used, removed_at
+    from mlaa.authenticator
+    where link_id = #{linkId}
+    order by (removed_at is not null), added_at, id
+  </select>
+
+  <select id="lockActiveCredentials" resultType="java.util.UUID">
+    select id from mlaa.authenticator
+    where link_id = #{linkId} and removed_at is null
+    order by id
+    for update
+  </select>
+
+  <update id="removeCredential">
+    update mlaa.authenticator set removed_at = clock_timestamp()
+    where id = #{id} and link_id = #{linkId} and removed_at is null
+  </update>
+
   <update id="markActivationUsed">
     update mlaa.activation_code set used_at = #{usedAt}, used_am_id = #{authenticatorId} where id = #{id}
   </update>

@@ -261,6 +261,11 @@ public final class PasskeyFlows {
     return login(registerPasskey(code));
   }
 
+  /** 그 기기가 서버의 등록 선택지로 새 패스키를 만든 결과(JSON) — 로그인한 사람의 패스키 더하기에 쓴다 */
+  public String attestation(ClientPlatform device, JsonNode publicKey) {
+    return created(device, publicKey);
+  }
+
   private String created(ClientPlatform device, JsonNode publicKey) {
     var credential =
         device.create(

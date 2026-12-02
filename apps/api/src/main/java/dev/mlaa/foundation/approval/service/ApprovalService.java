@@ -64,8 +64,11 @@ public class ApprovalService {
   /** 서비스 운영 제어(가입 문 · 상한)를 바꾸는 승인 — 서비스 관리자 본인의 패스키 다시 확인. 입력 지문에 묶인다 */
   private static final String SERVICE_CONTROL = "운영 제어";
 
+  /** 내 패스키 더하기 · 지우기 — 로그인한 본인이 이미 등록된 패스키로 다시 확인한다. 입력 지문(빈 묶음)에 묶인다 */
+  private static final String AUTH_METHOD_CHANGE = "확인 수단 추가·삭제";
+
   private static final Set<String> MANAGEMENT =
-      Set.of("역할 할당", "역할 할당 회수", "권한 역할", SERVICE_CONTROL);
+      Set.of("역할 할당", "역할 할당 회수", "권한 역할", SERVICE_CONTROL, AUTH_METHOD_CHANGE);
 
   private final ApprovalMapper mapper;
   private final AuthorizationPort permissions;
@@ -323,6 +326,13 @@ public class ApprovalService {
       @Nullable UUID targetId,
       @Nullable UUID roleId,
       @Nullable UUID projectId) {
+    if (targetKind.equals(AUTH_METHOD_CHANGE)) {
+      // 자기 계정의 패스키 — 역할로 주지 않는 행위라 역할 판정을 하지 않는다. 승인은 이 계정 · 연결에만 묶이고 소비 쪽이 패스키 주인을 본다
+      if (projectId != null || roleId != null) {
+        throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "패스키 승인에는 프로젝트 · 역할을 보내지 않습니다");
+      }
+      return managementAction(targetKind);
+    }
     if (targetKind.equals("역할 할당 회수") && targetId == null) {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "회수할 할당이 필요합니다");
     }
@@ -346,11 +356,12 @@ public class ApprovalService {
     return action;
   }
 
-  /** 관리 승인의 행위 — 권한 역할(만들기 · 고치기)은 역할 쓰기, 운영 제어는 공개 운영 제어, 역할 할당 · 회수는 역할 주기 */
+  /** 관리 승인의 행위 — 권한 역할(만들기 · 고치기)은 역할 쓰기, 운영 제어는 공개 운영 제어, 패스키는 내 패스키, 역할 할당 · 회수는 역할 주기 */
   private static String managementAction(String targetKind) {
     return switch (targetKind) {
       case "권한 역할" -> "P-ROLE-WRITE";
       case SERVICE_CONTROL -> "P-OP-SERVICE-CONTROL";
+      case AUTH_METHOD_CHANGE -> "P-AUTH-METHOD";
       default -> "P-GRANT";
     };
   }

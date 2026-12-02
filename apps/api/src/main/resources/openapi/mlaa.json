@@ -3000,6 +3000,165 @@
    }
   },
   "/api/v1/me/passkeys": {
+   "get": {
+    "operationId": "get_me_passkeys",
+    "tags": [
+     "내 계정"
+    ],
+    "summary": "보안 화면의 패스키 표 — 계정 본인의 패스키(지운 것은 바뀐 일로)",
+    "x-mlaa-definition": "Q-0019-12",
+    "x-mlaa-action": "P-SELF",
+    "x-mlaa-wave": 0,
+    "x-mlaa-conditions": "나(로그인한 계정의 지금 연결)",
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string",
+              "format": "uuid",
+              "description": "확인 수단 ID",
+              "x-mlaa-item": "DI-056"
+             },
+             "kind": {
+              "type": "string",
+              "enum": [
+               "패스키"
+              ],
+              "description": "확인 수단 종류",
+              "x-mlaa-item": "DI-058"
+             },
+             "label": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "기기 이름 — 사람이 붙인 이름(없으면 빔)"
+             },
+             "synced": {
+              "type": "boolean",
+              "description": "여러 기기에 동기화되는 패스키인가 — 기기가 등록 때 알린 값"
+             },
+             "added_at": {
+              "type": "string",
+              "format": "date-time",
+              "description": "추가 시각",
+              "x-mlaa-item": "DI-060"
+             },
+             "last_used": {
+              "type": "string",
+              "format": "date-time",
+              "description": "마지막으로 쓴 때",
+              "x-mlaa-item": "DI-1373"
+             },
+             "removed_at": {
+              "type": "string",
+              "format": "date-time",
+              "description": "삭제 시각 — 지우지 않았으면 없음",
+              "x-mlaa-item": "DI-061"
+             }
+            },
+            "required": [
+             "id",
+             "kind",
+             "synced",
+             "added_at"
+            ]
+           },
+           "description": "지우지 않은 것 먼저(등록한 차례), 지운 것은 뒤 — 쪽 나누지 않는다"
+          }
+         },
+         "required": [
+          "items"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ]
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "x-mlaa-checks": [
+     "사람 세션만 — 에이전트 연결은 403",
+     "지금 로그인한 계정 연결의 패스키만"
+    ],
+    "description": "내 패스키 목록 — 화면의 패스키 표와 바뀐 일(더함 · 지움)"
+   },
    "post": {
     "operationId": "post_me_passkeys",
     "tags": [

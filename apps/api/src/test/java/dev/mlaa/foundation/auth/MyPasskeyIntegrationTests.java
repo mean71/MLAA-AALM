@@ -193,6 +193,44 @@ class MyPasskeyIntegrationTests {
   }
 
   @Test
+  void 내_패스키의_승인으로는_역할을_주지_못한다() throws Exception {
+    Cookie admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
+    String project =
+        flows
+            .body(
+                mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"패스키 시험\"}", admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String memberId =
+        flows
+            .body(mvc.perform(get("/api/v1/me").cookie(member)).andExpect(status().isOk()))
+            .path("id")
+            .asString();
+    String grant =
+        "{\"subject_id\":\"%s\",\"role_id\":\"%s\",\"role_ver\":1,\"scope_kind\":\"프로젝트\",\"scope_prj_id\":\"%s\""
+            .formatted(memberId, Seeds.PROJECT_MEMBER_ROLE, project);
+    long before = count("select count(*) from mlaa.role_grant");
+
+    // 내 패스키를 다시 확인한 승인을 역할 주기에 실어 보낸다 — 행위가 달라 소비되지 않는다
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants",
+                grant + ",\"approval_id\":\"" + approval(admin, null) + "\"}",
+                admin))
+        .andExpect(status().isUnprocessableContent());
+    assertThat(count("select count(*) from mlaa.role_grant")).isEqualTo(before);
+
+    // 같은 본문에 역할 주기의 승인을 실으면 된다 — 거부가 본문 탓이 아니다
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants", flows.grantWithApproval(grant + "}", admin), admin))
+        .andExpect(status().isCreated());
+    assertThat(count("select count(*) from mlaa.role_grant")).isEqualTo(before + 1);
+  }
+
+  @Test
   void 지우기_승인은_그_패스키에_묶인다() throws Exception {
     add(owner, flows.device(), approval(owner, null), "둘째").andExpect(status().isCreated());
     JsonNode items = list(owner).path("items");

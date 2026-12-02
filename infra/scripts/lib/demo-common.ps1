@@ -52,8 +52,14 @@ function Invoke-DemoAws {
     $all = @($Arguments) + @('--region', $script:DemoRegion, '--profile', $Profile, '--output', 'text')
     $errFile = [IO.Path]::GetTempFileName()
     try {
-        $out = & aws @all 2> $errFile
-        $code = $LASTEXITCODE
+        # Windows PowerShell 5.1은 멈춤 설정 아래에서 바깥 명령의 오류 글을 파일로 돌리면 그 글 한 줄만으로 멈춘다
+        # (종료 코드를 보기도 전에). 이 호출 동안만 멈춤 설정을 풀고, 성공 · 실패는 종료 코드로 가른다.
+        $prevPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $out = & aws @all 2> $errFile
+            $code = $LASTEXITCODE
+        } finally { $ErrorActionPreference = $prevPreference }
         if ($code -ne 0) {
             $err = Get-Content -LiteralPath $errFile -Raw -ErrorAction SilentlyContinue
             if ($AllowNotFound -and $err -match 'ParameterNotFound|NotFound|404|does not exist') { return $null }

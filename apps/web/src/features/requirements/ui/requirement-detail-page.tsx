@@ -8,7 +8,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { approveWithPasskey } from '../../foundation/auth';
 import { TraceLinksPanel } from '../../trace';
 import { RecordHistoryPanel } from '../../overview';
-import { useRechecks, useResubmitValues } from '../../change';
+import { proposeChange, useRechecks, useResubmitValues } from '../../change';
 import { applyFormErrors } from '../../../shared/api/form-errors';
 import { useRecord } from '../../../shared/api/use-record';
 import { HttpError } from '../../../shared/api/http-error';
@@ -122,7 +122,11 @@ export function RequirementDetailPage({
     else next.set('version', String(value));
     setSearch(next);
   };
-  const lineForm = useForm<{ text: string }>({ defaultValues: { text: '' } });
+  const lineForm = useForm<{ text: string; reason: string }>({
+    defaultValues: { text: '', reason: '' },
+  });
+  // 빼려고 고른 줄 — 줄 아래에서 한 번 확인받고(창을 띄우지 않음) 빼거나 빼는 변경 요청을 올린다
+  const [lineRemoving, setLineRemoving] = useState<number | null>(null);
   const [lineBusy, setLineBusy] = useState(false);
   const [lineFailure, setLineFailure] = useState<string | null>(null);
   const lineKey = useRef<string | null>(null);
@@ -206,64 +210,124 @@ export function RequirementDetailPage({
     }
   };
 
-  const onAddLine = lineForm.handleSubmit(async ({ text }) => {
+  /**
+   * 줄 더하기 · 고치기 · 빼기 — 초안이면 새 버전으로 저장하고, 승인된 요구이면 승인본을 바꾸지 않고 그 줄만 바꾸는
+   * 변경 요청을 올린 뒤 그 요청으로 간다(승인되기 전에는 승인본이 그대로다).
+   */
+  const submitLine = async (
+    change:
+      | { kind: 'add'; text: string }
+      | { kind: 'edit'; index: number; text: string }
+      | { kind: 'remove'; index: number },
+    reason: string,
+  ) => {
     const group = values['req.group'];
     const kind = values['req.class'];
     const status = values['req.status'];
-    if (!group || !kind || !status) {
+    if (!approved && (!group || !kind || !status)) {
       setLineFailure(t('req.edit.failed'));
       return;
     }
     setLineBusy(true);
     setLineFailure(null);
     lineKey.current ??= crypto.randomUUID();
+    const added =
+      change.kind === 'add'
+        ? { ...newCriteriaLine(change.text, lines), 'aci.line_kind': lineKind }
+        : null;
     try {
-      const fieldValues = {
-        ...toFieldValues(
+      if (approved) {
+        const target = change.kind === 'add' ? undefined : lines[change.index];
+        const path =
+          change.kind === 'add'
+            ? { array: 'aci_lines', client_line_key: 'n1' }
+            : change.kind === 'edit'
+              ? { field: 'aci.text', array: 'aci_lines', line_id: target?.line_id }
+              : { array: 'aci_lines', line_id: target?.line_id };
+        const created = await proposeChange(
+          projectId,
           {
-            title: data.title ?? '',
-            kind,
-            areaId: group,
-            status,
-            solution: values['req.solution'] ?? '',
-            memo: values['req.memo'] ?? '',
+            target_id: requirementId,
+            seen_ver: version,
+            changes: [
+              {
+                path,
+                new_value:
+                  change.kind === 'add'
+                    ? added
+                    : change.kind === 'edit'
+                      ? change.text.trim()
+                      : null,
+              },
+            ],
           },
-          values,
-        ),
-        aci_lines:
-          lineEditing === null
-            ? [...lines, { ...newCriteriaLine(text, lines), 'aci.line_kind': lineKind }]
-            : lines.map((line, index) =>
-                index === lineEditing ? { ...line, 'aci.text': text.trim() } : line,
-              ),
-      };
+          reason,
+          lineKey.current,
+        );
+        lineKey.current = null;
+        void navigate(`/projects/${projectId}/changes/${created}`);
+        return;
+      }
+      const nextLines =
+        change.kind === 'add'
+          ? [...lines, added!]
+          : change.kind === 'edit'
+            ? lines.map((line, index) =>
+                index === change.index ? { ...line, 'aci.text': change.text.trim() } : line,
+              )
+            : lines.filter((_, index) => index !== change.index);
       await saveRequirementVersion(
         requirementId,
         version,
         data.title ?? '',
-        fieldValues,
+        {
+          ...toFieldValues(
+            {
+              title: data.title ?? '',
+              kind: kind!,
+              areaId: group!,
+              status: status!,
+              solution: values['req.solution'] ?? '',
+              memo: values['req.memo'] ?? '',
+            },
+            values,
+          ),
+          aci_lines: nextLines,
+        },
         lineKey.current,
       );
       lineKey.current = null;
       lineForm.reset();
       setLineEditing(null);
+      setLineRemoving(null);
       reload();
     } catch (error) {
       if (error instanceof HttpError && error.status !== 0) {
         lineKey.current = null;
       }
-      applyFormErrors(error, lineForm.setError, {
-        ['/field_values/aci_lines/' + (lineEditing ?? lines.length) + '/aci.text']: 'text',
-      });
+      if (change.kind !== 'remove') {
+        applyFormErrors(error, lineForm.setError, {
+          ['/field_values/aci_lines/' +
+          (change.kind === 'edit' ? change.index : lines.length) +
+          '/aci.text']: 'text',
+        });
+      }
       setLineFailure(
         error instanceof HttpError && problemShape(error) === 'stale-version'
           ? t('req.edit.stale')
-          : t('req.edit.failed'),
+          : t(approved ? 'req.propose.failed' : 'req.edit.failed'),
       );
     } finally {
       setLineBusy(false);
     }
-  });
+  };
+  const onAddLine = lineForm.handleSubmit(({ text, reason }) =>
+    submitLine(
+      lineEditing === null ? { kind: 'add', text } : { kind: 'edit', index: lineEditing, text },
+      reason,
+    ),
+  );
+  const lineWriting = !viewing && canWrite;
 
   return (
     <div data-screen-id="PG-REQ-03">
@@ -539,22 +603,35 @@ export function RequirementDetailPage({
                                   },
                                 ]
                               : []),
-                            ...(!approved && !viewing && canWrite
+                            ...(lineWriting
                               ? [
                                   {
                                     key: 'edit',
                                     header: '편집',
                                     cell: (line: CriteriaLine) => (
-                                      <Button
-                                        aria-label={`${kind} ${line['aci.line_no']} 편집`}
-                                        onClick={() => {
-                                          setLineEditing(lines.indexOf(line));
-                                          setLineKind(kind);
-                                          lineForm.setValue('text', line['aci.text']);
-                                        }}
-                                      >
-                                        편집
-                                      </Button>
+                                      <span className="flex gap-1">
+                                        <Button
+                                          aria-label={`${kind} ${line['aci.line_no']} 편집`}
+                                          onClick={() => {
+                                            setLineRemoving(null);
+                                            setLineEditing(lines.indexOf(line));
+                                            setLineKind(kind);
+                                            lineForm.setValue('text', line['aci.text']);
+                                          }}
+                                        >
+                                          편집
+                                        </Button>
+                                        <Button
+                                          variant="text"
+                                          aria-label={`${kind} ${line['aci.line_no']} 빼기`}
+                                          onClick={() => {
+                                            setLineEditing(null);
+                                            setLineRemoving(lines.indexOf(line));
+                                          }}
+                                        >
+                                          빼기
+                                        </Button>
+                                      </span>
                                     ),
                                   },
                                 ]
@@ -570,7 +647,52 @@ export function RequirementDetailPage({
                         />
                       </div>
                     ))}
-                    {approved || viewing || !canWrite ? null : (
+                    {lineWriting && lineRemoving !== null && lines[lineRemoving] ? (
+                      <div
+                        role="group"
+                        aria-label="줄 빼기 확인"
+                        className="mt-3 flex flex-col gap-2 rounded-card border border-tone-warning-border bg-tone-warning-bg p-3"
+                      >
+                        <p className="text-md text-text-strong">
+                          {approved
+                            ? `${lines[lineRemoving]['aci.line_kind']} ${lines[lineRemoving]['aci.line_no']}을(를) 빼는 변경 요청을 올립니다 — 승인되기 전에는 승인본에 그대로 남습니다`
+                            : `${lines[lineRemoving]['aci.line_kind']} ${lines[lineRemoving]['aci.line_no']}을(를) 뺀 새 버전을 저장합니다 — 지난 버전에는 남습니다`}
+                        </p>
+                        <p className="text-md text-text-muted">{lines[lineRemoving]['aci.text']}</p>
+                        {approved ? (
+                          <TextField
+                            label={t('req.propose.reason')}
+                            optional
+                            autoComplete="off"
+                            {...lineForm.register('reason')}
+                          />
+                        ) : null}
+                        {lineFailure ? (
+                          <p role="alert" className="text-tone-danger-fg">
+                            {lineFailure}
+                          </p>
+                        ) : null}
+                        <div className="flex gap-2">
+                          <Button
+                            variant="danger"
+                            busy={lineBusy}
+                            busyLabel={t('req.edit.busy')}
+                            onClick={() =>
+                              void submitLine(
+                                { kind: 'remove', index: lineRemoving },
+                                lineForm.getValues('reason'),
+                              )
+                            }
+                          >
+                            {approved ? '빼는 변경 요청 올리기' : '빼고 저장'}
+                          </Button>
+                          <Button disabled={lineBusy} onClick={() => setLineRemoving(null)}>
+                            {t('common.cancel')}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
+                    {!lineWriting || lineRemoving !== null ? null : (
                       <form
                         noValidate
                         onSubmit={(event) => void onAddLine(event)}
@@ -618,11 +740,13 @@ export function RequirementDetailPage({
                               busy={lineBusy}
                               busyLabel={t('req.edit.busy')}
                             >
-                              {lineEditing === null
-                                ? lineKind === '수용 기준'
-                                  ? '수용 기준 저장'
-                                  : '업무 규칙 저장'
-                                : '줄 저장'}
+                              {approved
+                                ? t('req.propose')
+                                : lineEditing === null
+                                  ? lineKind === '수용 기준'
+                                    ? '수용 기준 저장'
+                                    : '업무 규칙 저장'
+                                  : '줄 저장'}
                             </Button>
                           }
                           {...lineForm.register('text', {
@@ -630,6 +754,20 @@ export function RequirementDetailPage({
                               value.trim().length > 0 || t('req.criteria.required'),
                           })}
                         />
+                        {approved ? (
+                          <>
+                            <TextField
+                              label={t('req.propose.reason')}
+                              optional
+                              autoComplete="off"
+                              {...lineForm.register('reason')}
+                            />
+                            <p className="text-md text-text-muted">
+                              승인된 요구라 줄을 바로 저장하지 않고 변경 요청으로 올립니다 —
+                              승인되기 전에는 승인본이 그대로입니다
+                            </p>
+                          </>
+                        ) : null}
                       </form>
                     )}
                   </Section>

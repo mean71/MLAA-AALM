@@ -10,6 +10,7 @@ import {
   requirementDone,
   requirementFields,
   validateSeed,
+  versionsBeforeRecheck,
 } from './demo-seed-plan.mjs';
 
 const example = () =>
@@ -111,4 +112,87 @@ test('역할 주기의 입력 지문은 키 차례와 무관하게 같다', () =
   const b = managementDigest({ scope_prj_id: null, subject_id: 's', role_id: 'r' });
   assert.equal(a, b);
   assert.match(a, /^[0-9a-f]{64}$/);
+});
+
+test('줄 더하기는 새 줄 열쇠와 줄 전체, 줄 빼기는 그 줄 ID와 빈 값', () => {
+  const data = example();
+  const [req] = data.requirements;
+  const add = data.change_requests.find((c) => c.add_line);
+  assert.deepEqual(changeOf(add, [], req), [
+    {
+      path: { array: 'aci_lines', client_line_key: 'n1' },
+      new_value: {
+        'aci.text': '예시 기록의 지난 버전을 읽을 수 있다',
+        'aci.line_no': '1-3',
+        'aci.line_kind': '수용 기준',
+        'aci.release': 'R1',
+        'aci.moscow': '권장',
+        'aci.cleanup': '정리 전',
+      },
+    },
+  ]);
+  const remove = { key: 'c09', remove_line: '1-2' };
+  assert.deepEqual(changeOf(remove, [{ 'aci.line_no': '1-2', line_id: 4 }], req), [
+    { path: { array: 'aci_lines', line_id: 4 }, new_value: null },
+  ]);
+  assert.throws(() => changeOf(remove, [], req), /줄 1-2이 없다/);
+});
+
+test('줄 더하기는 승인본에 없는 줄만, 줄 빼기는 승인본에 있는 줄만', () => {
+  const data = example();
+  data.change_requests[1].add_line = '1-2';
+  data.change_requests.push({
+    ...data.change_requests[0],
+    key: 'c03',
+    set_line: undefined,
+    remove_line: '1-3',
+  });
+  delete data.change_requests[2].set_line;
+  const problems = validateSeed(data);
+  assert.ok(problems.some((p) => p.includes('승인본에 이미 있는 줄 1-2')));
+  assert.ok(problems.some((p) => p.includes('승인본에 없는 줄 1-3')));
+});
+
+test('기능 영역 승인과 적용 분야 — 쓴 계정이 승인하거나 값 목록 밖이면 막는다', () => {
+  const data = example();
+  assert.deepEqual(requirementFields(data.requirements[0], 1, 'a')['rqa.area'], ['보안']);
+  data.areas[0].author = 'approver';
+  data.requirements[0].fields = ['보안', '접근성'];
+  const problems = validateSeed(data);
+  assert.ok(problems.some((p) => p.includes('기능 영역 a01: 쓴 계정과 승인하는 계정이 같다')));
+  assert.ok(problems.some((p) => p.includes('적용 분야는 데이터 · 보안 · 성능')));
+});
+
+test('재확인 닫기 — 영향 없음은 이유, 갱신함은 마지막 버전을 미룬 요구에만, 링크가 있어야', () => {
+  const data = example();
+  data.recheck_closes.push({ target: 'r002', cause: 'r001', close: '갱신함', by: 'writer' });
+  data.recheck_closes.push({ target: 'r001', cause: 'r002', close: '영향 없음', by: 'writer' });
+  const problems = validateSeed(data);
+  assert.ok(problems.some((p) => p.includes('갱신함은 마지막 버전을 미룬 요구에만')));
+  assert.ok(problems.some((p) => p.includes('영향 없음은 이유가 있어야 한다')));
+  assert.ok(problems.some((p) => p.includes('r001가 r002를 가리키는 링크가 없다')));
+});
+
+test('마지막 버전을 미룬 요구는 처음 싣는 단계에서 버전 하나 덜 만든다', () => {
+  const req = {
+    ...example().requirements[1],
+    versions: [{}, {}],
+    approval: 'none',
+    defer_last: true,
+  };
+  assert.equal(versionsBeforeRecheck(req), 1);
+  assert.equal(requirementDone(req, { version: 1 }), true);
+  assert.equal(versionsBeforeRecheck(example().requirements[0]), 2);
+});
+
+test('한 번 쓰는 로그인 길 — 다시 연결할 계정 열쇠를 받는다', () => {
+  const out = parseArgs([
+    '--base',
+    'http://localhost:5173',
+    '--data',
+    'd.json',
+    '--relink',
+    'approver',
+  ]);
+  assert.equal(out.relink, 'approver');
 });

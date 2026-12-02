@@ -11,6 +11,8 @@ const MOSCOW = ['필수', '권장', '선택', '제외'];
 const VERIFY = ['시험', '검토(인스펙션)', '시연', '분석'];
 const OUTCOMES = ['apply', 'reject', 'open'];
 const CLEANUP = ['정리됨', '정리 전'];
+const FIELDS = ['데이터', '보안', '성능'];
+const CLOSES = ['갱신함', '영향 없음'];
 
 /** 명령 줄 → 설정. 모르는 인자 · 빠진 값이면 던진다 */
 export function parseArgs(argv) {
@@ -28,6 +30,7 @@ export function parseArgs(argv) {
     else if (flag === '--state') out.state = value();
     else if (flag === '--mail') out.mail = value();
     else if (flag === '--headed') out.headed = true;
+    else if (flag === '--relink') out.relink = value();
     else throw new Error(`모르는 인자: ${flag}`);
   }
   if (!out.base || !out.data) throw new Error('--base(화면 주소)와 --data(자료 파일)는 꼭 준다');
@@ -70,9 +73,14 @@ export function validateSeed(data) {
     if (a.team && !(data.teams ?? []).includes(a.team)) fail(`계정 ${a.key}: 없는 팀 ${a.team}`);
   }
   const areas = new Set((data?.areas ?? []).map((a) => a.key));
+  const approverKey = data?.approver ?? 'approver';
   for (const a of data?.areas ?? []) {
     if (!a.name) fail(`기능 영역 ${a.key}: 이름이 없다`);
     if (!accounts.has(a.author)) fail(`기능 영역 ${a.key}: 없는 계정 ${a.author}`);
+    if (a.approve !== undefined && typeof a.approve !== 'boolean')
+      fail(`기능 영역 ${a.key}: approve는 참 · 거짓`);
+    if (a.approve && a.author === approverKey)
+      fail(`기능 영역 ${a.key}: 쓴 계정과 승인하는 계정이 같다`);
   }
   const reqs = new Map();
   for (const r of data?.requirements ?? []) {
@@ -83,6 +91,10 @@ export function validateSeed(data) {
     if (!['기능', '비기능'].includes(r.class)) fail(`요구 ${r.key}: 분류는 기능 · 비기능`);
     if (!['후보', '보류'].includes(r.status)) fail(`요구 ${r.key}: 상태는 후보 · 보류`);
     if (!['approve', 'request', 'none'].includes(r.approval)) fail(`요구 ${r.key}: approval 값`);
+    if ((r.fields ?? []).some((f) => !FIELDS.includes(f)))
+      fail(`요구 ${r.key}: 적용 분야는 데이터 · 보안 · 성능`);
+    if (r.defer_last && (r.approval !== 'none' || (r.versions?.length ?? 0) < 2))
+      fail(`요구 ${r.key}: 마지막 버전을 미루는 요구는 승인하지 않고 버전이 둘 이상`);
     const lines = new Map((r.lines ?? []).map((l) => [l.no, l]));
     for (const l of r.lines ?? []) {
       if (!l.text || !LINE_KINDS.includes(l.kind) || !RELEASES.includes(l.release))
@@ -122,13 +134,32 @@ export function validateSeed(data) {
     if (!c.reason) fail(`변경 요청 ${c.key}: 이유가 없다`);
     const final = new Set(r.versions.at(-1).lines);
     const set = c.set_line;
-    if (!set) fail(`변경 요청 ${c.key}: set_line이 없다`);
-    else {
+    const kinds = [c.set_line, c.add_line, c.remove_line].filter((v) => v !== undefined).length;
+    if (kinds !== 1) fail(`변경 요청 ${c.key}: set_line · add_line · remove_line 가운데 하나`);
+    if (c.add_line !== undefined) {
+      if (!(r.lines ?? []).some((l) => l.no === c.add_line))
+        fail(`변경 요청 ${c.key}: 요구에 없는 줄 ${c.add_line}`);
+      if (final.has(c.add_line)) fail(`변경 요청 ${c.key}: 승인본에 이미 있는 줄 ${c.add_line}`);
+    } else if (c.remove_line !== undefined) {
+      if (!final.has(c.remove_line)) fail(`변경 요청 ${c.key}: 승인본에 없는 줄 ${c.remove_line}`);
+    } else if (set) {
       if (!final.has(set.line)) fail(`변경 요청 ${c.key}: 승인본에 없는 줄 ${set.line}`);
       const allowed = { 'aci.moscow': MOSCOW, 'aci.release': RELEASES, 'aci.cleanup': CLEANUP };
       if (!allowed[set.field]?.includes(set.value))
         fail(`변경 요청 ${c.key}: 바꿀 칸은 우선순위 · 릴리스 · 정리 상태(값 목록 안)`);
     }
+  }
+  for (const [i, c] of (data?.recheck_closes ?? []).entries()) {
+    const target = reqs.get(c.target);
+    if (!target || !reqs.has(c.cause)) fail(`재확인 닫기 ${i + 1}: 없는 요구`);
+    if (!CLOSES.includes(c.close)) fail(`재확인 닫기 ${i + 1}: 해결 유형은 갱신함 · 영향 없음`);
+    if (c.close === '영향 없음' && !c.reason)
+      fail(`재확인 닫기 ${i + 1}: 영향 없음은 이유가 있어야 한다`);
+    if (c.close === '갱신함' && !target?.defer_last)
+      fail(`재확인 닫기 ${i + 1}: 갱신함은 마지막 버전을 미룬 요구에만`);
+    if (!accounts.has(c.by)) fail(`재확인 닫기 ${i + 1}: 없는 계정 ${c.by}`);
+    const linked = (data?.trace_links ?? []).some((l) => l.from === c.target && l.to === c.cause);
+    if (!linked) fail(`재확인 닫기 ${i + 1}: ${c.target}가 ${c.cause}를 가리키는 링크가 없다`);
   }
   // 요청자와 승인자는 달라야 한다 — 요구를 쓴 계정이 그 요구를 승인하지 않는다
   const approver = data?.approver ?? 'approver';
@@ -170,16 +201,31 @@ export function requirementFields(req, versionIndex, areaId, existing = []) {
     'req.status': req.status,
     'req.group': areaId,
     'req.order': req.order,
-    'rqa.area': [],
+    'rqa.area': req.fields ?? [],
     aci_lines: lines,
   };
 }
 
 /**
- * 변경 요청의 바뀌는 칸 — 승인본의 줄 하나의 값(우선순위 · 릴리스 · 정리 상태)을 바꾼다.
- * 서버는 있는 칸의 값만 바꾼다(줄 더하기 · 빼기 경로는 받지 않음) — 줄은 줄 번호로 서버의 줄 ID를 찾는다.
+ * 변경 요청의 바뀌는 것 — 화면의 줄 더하기 · 고치기 · 빼기와 같은 꼴.
+ * - set_line: 승인본의 줄 하나의 값(우선순위 · 릴리스 · 정리 상태)을 바꾼다 — 줄은 줄 번호로 서버의 줄 ID를 찾는다
+ * - add_line: 요구의 줄 하나를 새 줄로 더한다(새 줄 열쇠 + 줄 전체)
+ * - remove_line: 승인본의 줄 하나를 뺀다(그 줄 ID + 빈 값)
  */
-export function changeOf(cr, existing) {
+export function changeOf(cr, existing, req) {
+  if (cr.add_line !== undefined) {
+    const line = req?.lines.find((l) => l.no === cr.add_line);
+    if (!line) throw new Error(`변경 요청 ${cr.key}: 자료에 줄 ${cr.add_line}이 없다`);
+    return [{ path: { array: 'aci_lines', client_line_key: 'n1' }, new_value: lineValue(line) }];
+  }
+  const lineNo = cr.remove_line ?? cr.set_line.line;
+  const at = existing.find((l) => l['aci.line_no'] === lineNo);
+  if (!at || at.line_id === undefined) {
+    throw new Error(`변경 요청 ${cr.key}: 서버의 요구에 줄 ${lineNo}이 없다`);
+  }
+  if (cr.remove_line !== undefined) {
+    return [{ path: { array: 'aci_lines', line_id: at.line_id }, new_value: null }];
+  }
   const { line, field, value } = cr.set_line;
   const found = existing.find((l) => l['aci.line_no'] === line);
   if (!found || found.line_id === undefined) {
@@ -188,10 +234,15 @@ export function changeOf(cr, existing) {
   return [{ path: { field, array: 'aci_lines', line_id: found.line_id }, new_value: value }];
 }
 
+/** 처음 싣는 단계에서 만들 버전 수 — 마지막 버전을 미룬 요구는 하나 덜(재확인을 연 뒤 그 버전으로 갱신한다) */
+export function versionsBeforeRecheck(req) {
+  return req.defer_last ? req.versions.length - 1 : req.versions.length;
+}
+
 /** 이 요구가 이미 끝난 상태인가 — 다시 실을 때 건너뛸지 */
 export function requirementDone(req, row) {
   if (!row) return false;
-  const want = req.versions.length;
+  const want = versionsBeforeRecheck(req);
   const approved = row.approved_version !== undefined && row.approved_version !== null;
   if (req.approval === 'approve') return approved && row.version >= want;
   return row.version >= want;

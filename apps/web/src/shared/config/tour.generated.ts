@@ -172,6 +172,20 @@ export const TOUR = {
       notYet: [],
     },
     {
+      id: 'PG-ME-01',
+      title: '내 계정',
+      path: '/me/security',
+      open: 'direct',
+      who: 'signed-in',
+      feature: 'account',
+      try: [
+        '오른쪽 위 내 이름 › [내 계정]에서 등록된 패스키와 마지막으로 쓴 때를 본다',
+        '[패스키 더하기] → 지금 패스키로 다시 확인 → 새 기기에서 패스키를 만들고 그 기기로 로그인한다',
+        '패스키가 둘 이상이면 하나를 지운다 — 마지막 하나는 지울 수 없다',
+      ],
+      notYet: [],
+    },
+    {
       id: 'PG-PRJ-02',
       title: '이력·감사',
       path: '/projects/:projectId/history',
@@ -273,6 +287,10 @@ export const TOUR = {
         '승인 권한이 없어도 활동 기록을 보는 계정은 승인 줄을 펴서 승인한 사람 · 때를 본다',
         '승인된 요구의 수용 기준 줄을 변경 요청으로 더하고 빼며, 비교에는 칸 키 · 줄 ID가 보이지 않는다',
       ],
+    },
+    {
+      title: '로그인한 사람이 새 기기의 패스키를 더해 그 기기로 로그인하고 옛 패스키를 지운다',
+      steps: [],
     },
     {
       title:
@@ -441,7 +459,7 @@ export const TOUR = {
   ],
   planned: {
     total: 166,
-    open: 21,
+    open: 22,
     groups: [
       {
         name: '로그인 전',
@@ -656,8 +674,8 @@ export const TOUR = {
       {
         name: '내 계정',
         total: 5,
-        open: 0,
-        titles: ['내 계정', '프로필', '보안 설정', '내 데이터', '내 문제 보고'],
+        open: 1,
+        titles: ['프로필', '보안 설정', '내 데이터', '내 문제 보고'],
       },
       {
         name: '서비스 관리 — 가입·계정',

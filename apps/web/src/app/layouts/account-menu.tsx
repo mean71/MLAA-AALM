@@ -118,6 +118,14 @@ export function AccountMenu({ me }: { me: Me | null }) {
               </>
             )}
           </div>
+          <Link
+            data-design-id="PG-COM-03:l-me"
+            to="/me/security"
+            onClick={() => setOpen(false)}
+            className="rounded-row px-2 py-1 text-lg text-text-default hover:bg-state-hover"
+          >
+            {t('account.toMe')}
+          </Link>
           <button
             type="button"
             data-design-id="PG-COM-03:l-switch"

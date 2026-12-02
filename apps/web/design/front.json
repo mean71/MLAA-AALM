@@ -227,6 +227,16 @@
       "actions": []
     },
     {
+      "id": "PG-ME-01",
+      "path": "/me/security",
+      "file": "pages/foundation/me/pg-me-01.route.tsx",
+      "layout": "app",
+      "access": "signed-in",
+      "queries": ["Q-0019-12"],
+      "ownerQueries": ["Q-0019-12"],
+      "actions": ["P-AUTH-METHOD"]
+    },
+    {
       "id": "PG-PRJ-02",
       "path": "/projects/:projectId/history",
       "file": "pages/history/pg-prj-02.route.tsx",

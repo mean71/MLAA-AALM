@@ -11,6 +11,8 @@ import {
   getMeQueryKey,
   getMeSecurityOptions,
   getMeSecurityQueryKey,
+  getMePasskeysOptions,
+  getMePasskeysQueryKey,
   getMeDataOptions,
   getMeDataQueryKey,
   getOrgAccountsOptions,
@@ -124,6 +126,7 @@ import {
   getMeAccounts,
   getMe,
   getMeSecurity,
+  getMePasskeys,
   getMeData,
   getOrgAccounts,
   getOrgAccountsAccountId,
@@ -201,7 +204,7 @@ export const READ_CALLS = {
     return getMe;
   },
   get 'Q-0019-12'() {
-    return getMeSecurity;
+    return { get_me_security: getMeSecurity, get_me_passkeys: getMePasskeys };
   },
   get 'Q-0019-27'() {
     return getMeData;
@@ -372,7 +375,7 @@ export const QUERY_OPERATIONS = {
   'Q-0019-07': ['get_me_accounts'],
   'Q-0019-08': ['get_projects'],
   'Q-0019-09': ['get_audit_logs'],
-  'Q-0019-12': ['get_me_security'],
+  'Q-0019-12': ['get_me_security', 'get_me_passkeys'],
   'Q-0019-13': ['get_org_roles'],
   'Q-0019-14': ['get_org_policy'],
   'Q-0019-16': ['get_org_teams'],
@@ -439,7 +442,7 @@ export const QUERY_FACTORIES = {
   'Q-0019-07': getMeAccountsOptions,
   'Q-0019-08': getProjectsOptions,
   'Q-0019-09': getAuditLogsOptions,
-  'Q-0019-12': getMeSecurityOptions,
+  'Q-0019-12': { get_me_security: getMeSecurityOptions, get_me_passkeys: getMePasskeysOptions },
   'Q-0019-13': getOrgRolesOptions,
   'Q-0019-14': getOrgPolicyOptions,
   'Q-0019-16': getOrgTeamsOptions,
@@ -540,8 +543,14 @@ export function qOptions(
 ): ReturnType<typeof getAuditLogsOptions>;
 export function qOptions(
   id: 'Q-0019-12',
+  operation: 'get_me_security',
   ...args: Parameters<typeof getMeSecurityOptions>
 ): ReturnType<typeof getMeSecurityOptions>;
+export function qOptions(
+  id: 'Q-0019-12',
+  operation: 'get_me_passkeys',
+  ...args: Parameters<typeof getMePasskeysOptions>
+): ReturnType<typeof getMePasskeysOptions>;
 export function qOptions(
   id: 'Q-0019-13',
   ...args: Parameters<typeof getOrgRolesOptions>
@@ -737,7 +746,6 @@ const QUERY_HOOKS = {
   'Q-0010-01': useGetPublicLegalDocuments,
   'Q-0019-07': useGetMeAccounts,
   'Q-0019-18': useGetMe,
-  'Q-0019-12': useGetMeSecurity,
   'Q-0019-27': useGetMeData,
   'Q-0019-03': useGetOrgAccounts,
   'Q-0019-17': useGetOrgAccountsAccountId,
@@ -804,12 +812,6 @@ function useGetMeAccounts(
 }
 function useGetMe(options: Parameters<typeof getMeOptions>[0], settings?: QuerySettings) {
   return useQuery({ ...getMeOptions(options), ...settings });
-}
-function useGetMeSecurity(
-  options: Parameters<typeof getMeSecurityOptions>[0],
-  settings?: QuerySettings,
-) {
-  return useQuery({ ...getMeSecurityOptions(options), ...settings });
 }
 function useGetMeData(options: Parameters<typeof getMeDataOptions>[0], settings?: QuerySettings) {
   return useQuery({ ...getMeDataOptions(options), ...settings });
@@ -1105,11 +1107,6 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetMe>;
 export function useQ(
-  id: 'Q-0019-12',
-  options: Parameters<typeof getMeSecurityOptions>[0],
-  settings?: QuerySettings,
-): ReturnType<typeof useGetMeSecurity>;
-export function useQ(
   id: 'Q-0019-27',
   options: Parameters<typeof getMeDataOptions>[0],
   settings?: QuerySettings,
@@ -1348,6 +1345,7 @@ export const QUERY_KEYS = {
   get_me_accounts: getMeAccountsQueryKey,
   get_me: getMeQueryKey,
   get_me_security: getMeSecurityQueryKey,
+  get_me_passkeys: getMePasskeysQueryKey,
   get_me_data: getMeDataQueryKey,
   get_org_accounts: getOrgAccountsQueryKey,
   get_org_accounts_account_id: getOrgAccountsAccountIdQueryKey,

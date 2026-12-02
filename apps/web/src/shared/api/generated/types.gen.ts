@@ -4535,6 +4535,81 @@ export type GetMeSecurityResponses = {
 
 export type GetMeSecurityResponse = GetMeSecurityResponses[keyof GetMeSecurityResponses];
 
+export type GetMePasskeysData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/passkeys';
+};
+
+export type GetMePasskeysErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetMePasskeysError = GetMePasskeysErrors[keyof GetMePasskeysErrors];
+
+export type GetMePasskeysResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        /**
+         * 지우지 않은 것 먼저(등록한 차례), 지운 것은 뒤 — 쪽 나누지 않는다
+         */
+        items: Array<{
+            /**
+             * 확인 수단 ID
+             */
+            id: string;
+            /**
+             * 확인 수단 종류
+             */
+            kind: '패스키';
+            /**
+             * 기기 이름 — 사람이 붙인 이름(없으면 빔)
+             */
+            label?: string;
+            /**
+             * 여러 기기에 동기화되는 패스키인가 — 기기가 등록 때 알린 값
+             */
+            synced: boolean;
+            /**
+             * 추가 시각
+             */
+            added_at: string;
+            /**
+             * 마지막으로 쓴 때
+             */
+            last_used?: string;
+            /**
+             * 삭제 시각 — 지우지 않았으면 없음
+             */
+            removed_at?: string;
+        }>;
+    };
+};
+
+export type GetMePasskeysResponse = GetMePasskeysResponses[keyof GetMePasskeysResponses];
+
 export type PostMePasskeysData = {
     body: {
         ceremony_id: string;

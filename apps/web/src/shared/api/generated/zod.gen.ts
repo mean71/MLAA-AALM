@@ -2024,6 +2024,21 @@ export const zGetMeSecurityResponse = z.object({
     device: z.string().max(500).optional()
 });
 
+/**
+ * 성공
+ */
+export const zGetMePasskeysResponse = z.object({
+    items: z.array(z.object({
+        id: z.uuid(),
+        kind: z.enum(['패스키']),
+        label: z.string().max(200).optional(),
+        synced: z.boolean(),
+        added_at: z.iso.datetime(),
+        last_used: z.iso.datetime().optional(),
+        removed_at: z.iso.datetime().optional()
+    }))
+});
+
 export const zPostMePasskeysBody = z.object({
     ceremony_id: z.string(),
     credential: zPasskeyRegistration,

@@ -19,27 +19,69 @@
     </constructor>
   </resultMap>
 
+  <resultMap id="listRow" type="dev.mlaa.foundation.changerequest.domain.RecheckTargetListRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="cause_kind" javaType="string"/>
+      <arg column="cause_rec_id" javaType="java.util.UUID"/>
+      <arg column="cause_ver" javaType="_int"/>
+      <arg column="cause_no" javaType="string"/>
+      <arg column="cause_title" javaType="string"/>
+      <arg column="target_id" javaType="java.util.UUID"/>
+      <arg column="target_ver" javaType="_int"/>
+      <arg column="target_kind" javaType="string"/>
+      <arg column="target_no" javaType="string"/>
+      <arg column="target_title" javaType="string"/>
+      <arg column="via_kind" javaType="string"/>
+      <arg column="close" javaType="string"/>
+      <arg column="reason" javaType="string"/>
+      <arg column="by_id" javaType="java.util.UUID"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="stateCount" type="dev.mlaa.foundation.changerequest.domain.RecheckStateCount">
+    <constructor>
+      <arg column="close" javaType="string"/>
+      <arg column="n" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
   <select id="projectExists" resultType="boolean">
     select exists (select 1 from mlaa.project where id = #{projectId})
   </select>
 
-  <sql id="listWhere">
+  <!-- 상태 조건을 뺀 조건 — 목록 · 전체 수 · 상태별 수가 함께 쓴다 -->
+  <sql id="scopeWhere">
     where tr.project_id = #{projectId} and tr.purged_at is null and c.purged_at is null
     <if test="causeId != null">and t.cause_rec_id = #{causeId}</if>
     <if test="targetId != null">and t.target_id = #{targetId}</if>
-    <choose>
-      <when test="close != null">and t.close = #{close}</when>
-      <otherwise>and t.close is null</otherwise>
-    </choose>
     <if test="conditions.search != null">
       and position(lower(#{conditions.search}) in lower(concat_ws(' ',
         c.kind, c.no, tr.kind, tr.no, t.via_kind, t.close, t.reason))) > 0
     </if>
   </sql>
 
-  <select id="list" resultMap="row">
-    select t.id, c.kind as cause_kind, t.cause_rec_id, t.cause_ver, t.target_id, t.target_ver, t.via_kind,
-           t.close, t.reason, t.by_id, t.at, t.target_item
+  <!-- 상태 조건 — 해결 유형을 고르면 그것만, 아니면 열린 것만(닫힌 것 포함이면 거르지 않음) -->
+  <sql id="listWhere">
+    <include refid="scopeWhere"/>
+    <choose>
+      <when test="close != null">and t.close = #{close}</when>
+      <when test="includeClosed"></when>
+      <otherwise>and t.close is null</otherwise>
+    </choose>
+  </sql>
+
+  <!-- 두 기록의 이름을 함께 싣는다. 원인 기록의 번호 · 제목은 이 프로젝트의 것일 때만(다른 프로젝트의 보기 권한은 여기서 판정하지 않는다) -->
+  <select id="list" resultMap="listRow">
+    select t.id, c.kind as cause_kind, t.cause_rec_id, t.cause_ver,
+           case when c.project_id = #{projectId} then c.no end as cause_no,
+           case when c.project_id = #{projectId} then
+             (select x.title from mlaa.record_version x where x.rec_id = c.id order by x.ver desc limit 1)
+           end as cause_title,
+           t.target_id, t.target_ver, tr.kind as target_kind, tr.no as target_no,
+           (select x.title from mlaa.record_version x where x.rec_id = tr.id order by x.ver desc limit 1) as target_title,
+           t.via_kind, t.close, t.reason, t.by_id, t.at
     from mlaa.recheck_target t
     join mlaa.record c on c.id = t.cause_rec_id
     join mlaa.record tr on tr.id = t.target_id
@@ -66,6 +108,15 @@
     join mlaa.record c on c.id = t.cause_rec_id
     join mlaa.record tr on tr.id = t.target_id
     <include refid="listWhere"/>
+  </select>
+
+  <select id="stateCounts" resultMap="stateCount">
+    select t.close, count(*)::int as n
+    from mlaa.recheck_target t
+    join mlaa.record c on c.id = t.cause_rec_id
+    join mlaa.record tr on tr.id = t.target_id
+    <include refid="scopeWhere"/>
+    group by t.close
   </select>
 
   <sql id="one">

@@ -321,4 +321,155 @@ class ServiceControlIntegrationTests {
     // 낮추기는 재확인 없이 바로
     change(admin, "signup-gate", body("열림", "초대만", "초대로 낮춤", null)).andExpect(status().isOk());
   }
+
+  // ---------------------------------------------------------------- 여럿을 한 처리로
+
+  /** 묶음의 한 줄 — 제어 열쇠 · 이전 값 · 새 값 */
+  private record Line(String key, String name, String base, String value) {}
+
+  private static final Line GATE_UP = new Line("signup-gate", "가입 문", "닫힘", "초대만");
+  private static final Line SIGNUP_UP = new Line("signup-daily-limit", "하루 가입 상한", "20", "30");
+  private static final Line CODE_DOWN = new Line("code-daily-limit", "인증번호 하루 상한", "100", "50");
+
+  /** 묶음 승인에 묶일 입력 — 서버와 같은 꼴(줄마다 열쇠 차례, 보낸 차례) */
+  private String approveAll(String reason, Line... lines) throws Exception {
+    java.util.List<Map<String, Object>> changes = new java.util.ArrayList<>();
+    for (Line line : lines) {
+      Map<String, Object> one = new java.util.TreeMap<>();
+      one.put("control", line.name());
+      one.put("base_value", line.base());
+      one.put("value", line.value());
+      changes.add(one);
+    }
+    Map<String, Object> inputs = new HashMap<>();
+    inputs.put("changes", changes);
+    inputs.put("reason", reason);
+    return flows.managementApproval(admin, "운영 제어", null, null, inputs);
+  }
+
+  private static String bodyAll(String reason, @Nullable String approval, Line... lines) {
+    StringBuilder changes = new StringBuilder();
+    for (Line line : lines) {
+      changes
+          .append(changes.isEmpty() ? "" : ",")
+          .append(
+              "{\"control\":\"%s\",\"base_value\":\"%s\",\"value\":\"%s\"}"
+                  .formatted(line.key(), line.base(), line.value()));
+    }
+    return "{\"changes\":[%s],\"reason\":\"%s\"%s}"
+        .formatted(
+            changes, reason, approval == null ? "" : ",\"approval_id\":\"" + approval + "\"");
+  }
+
+  private ResultActions changeAll(String body) throws Exception {
+    return mvc.perform(flows.put(PATH, body, admin));
+  }
+
+  private long controlEvents() throws Exception {
+    return count("select count(*) from mlaa.outside_event where kind = '운영 제어 바꿈'");
+  }
+
+  private void expectCurrent(String gate, String signup, String code) throws Exception {
+    mvc.perform(get(PATH).cookie(admin))
+        .andExpect(jsonPath("$.gate.value").value(gate))
+        .andExpect(jsonPath("$.signup.limit").value(signup))
+        .andExpect(jsonPath("$.code.limit").value(code));
+  }
+
+  @Test
+  void 묶음은_재확인_한_번으로_전부_바뀌고_제어마다_사건이_한_줄씩_남는다() throws Exception {
+    long events = controlEvents();
+    String approval = approveAll("공개 준비", GATE_UP, SIGNUP_UP, CODE_DOWN);
+    String body = bodyAll("공개 준비", approval, GATE_UP, SIGNUP_UP, CODE_DOWN);
+    org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request =
+        flows.put(PATH, body, admin);
+
+    mvc.perform(request)
+        .andExpect(responseSchema("put", PATH, 200))
+        .andExpect(jsonPath("$.events.length()").value(3))
+        .andExpect(jsonPath("$.events[0].control").value("signup-gate"))
+        .andExpect(jsonPath("$.events[2].control").value("code-daily-limit"));
+
+    expectCurrent("초대만", "30", "50");
+    assertThat(controlEvents()).isEqualTo(events + 3);
+    // 올린 두 줄의 사건에는 같은 승인이, 낮춘 줄의 사건에는 승인이 없다
+    assertThat(
+            count(
+                "select count(*) from mlaa.outside_event where kind = '운영 제어 바꿈'"
+                    + " and reason = '공개 준비' and basis like '%;승인="
+                    + approval
+                    + "'"))
+        .isEqualTo(2);
+    assertThat(
+            count(
+                "select count(*) from mlaa.outside_event where kind = '운영 제어 바꿈'"
+                    + " and reason = '공개 준비' and ctrl = '인증번호 하루 상한' and basis like '%;승인=없음'"))
+        .isEqualTo(1);
+
+    // 같은 요청 번호로 다시 보내면 처음 결과 — 사건이 늘지 않는다
+    mvc.perform(request)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.events.length()").value(3));
+    assertThat(controlEvents()).isEqualTo(events + 3);
+    // 쓴 승인은 새 요청으로 다시 쓰지 못한다
+    change(admin, "signup-gate", body("초대만", "닫힘", "되돌림", null)).andExpect(status().isOk());
+    change(admin, "signup-daily-limit", body("30", "20", "되돌림", null)).andExpect(status().isOk());
+    String codeBack = approve("인증번호 하루 상한", "50", "100", "되돌림");
+    change(admin, "code-daily-limit", body("50", "100", "되돌림", codeBack))
+        .andExpect(status().isOk());
+    changeAll(body).andExpect(status().isUnprocessableContent());
+    expectCurrent("닫힘", "20", "100");
+  }
+
+  @Test
+  void 묶음의_한_줄이라도_거부되면_아무것도_바뀌지_않고_승인도_쓰이지_않는다() throws Exception {
+    String approval = approveAll("공개 준비", GATE_UP, SIGNUP_UP);
+    // 승인받은 뒤 다른 바꿈이 둘째 줄의 값을 바꿨다(20 → 15)
+    change(admin, "signup-daily-limit", body("20", "15", "먼저 내림", null)).andExpect(status().isOk());
+    long events = controlEvents();
+
+    changeAll(bodyAll("공개 준비", approval, GATE_UP, SIGNUP_UP)).andExpect(status().isConflict());
+
+    // 첫 줄(가입 문)도 바뀌지 않았다 — 반만 바뀌지 않는다
+    expectCurrent("닫힘", "15", "100");
+    assertThat(controlEvents()).isEqualTo(events);
+
+    // 승인은 쓰이지 않았다 — 값이 돌아오면 같은 승인으로 묶음이 된다
+    String back = approve("하루 가입 상한", "15", "20", "되돌림");
+    change(admin, "signup-daily-limit", body("15", "20", "되돌림", back)).andExpect(status().isOk());
+    changeAll(bodyAll("공개 준비", approval, GATE_UP, SIGNUP_UP)).andExpect(status().isOk());
+    expectCurrent("초대만", "30", "100");
+  }
+
+  @Test
+  void 묶음에_올리는_줄이_있으면_그_묶음에_묶인_승인이_있어야_하고_낮추기만이면_바로_된다() throws Exception {
+    long events = controlEvents();
+    // 승인 없음
+    changeAll(bodyAll("공개 준비", null, GATE_UP, CODE_DOWN))
+        .andExpect(status().isUnprocessableContent());
+    // 다른 묶음(줄이 하나 적음)에 묶인 승인
+    String other = approveAll("공개 준비", GATE_UP);
+    changeAll(bodyAll("공개 준비", other, GATE_UP, CODE_DOWN))
+        .andExpect(status().isUnprocessableContent());
+    // 제어 하나 바꾸기에 묶인 승인
+    String single = approve("가입 문", "닫힘", "초대만", "공개 준비");
+    changeAll(bodyAll("공개 준비", single, GATE_UP, CODE_DOWN))
+        .andExpect(status().isUnprocessableContent());
+    // 같은 제어 두 번 · 모르는 제어 · 빈 묶음
+    changeAll(bodyAll("내림", null, CODE_DOWN, CODE_DOWN))
+        .andExpect(status().isUnprocessableContent());
+    changeAll(bodyAll("내림", null, new Line("new-invite", "신규 초대", "허용", "중지")))
+        .andExpect(status().isUnprocessableContent());
+    changeAll("{\"changes\":[],\"reason\":\"내림\"}").andExpect(status().isUnprocessableContent());
+    expectCurrent("닫힘", "20", "100");
+    assertThat(controlEvents()).isEqualTo(events);
+
+    // 낮추기만 — 재확인 없이 한 처리로
+    Line signupDown = new Line("signup-daily-limit", "하루 가입 상한", "20", "10");
+    changeAll(bodyAll("내림", null, signupDown, CODE_DOWN))
+        .andExpect(responseSchema("put", PATH, 200))
+        .andExpect(jsonPath("$.events.length()").value(2));
+    expectCurrent("닫힘", "10", "50");
+    assertThat(controlEvents()).isEqualTo(events + 2);
+  }
 }

@@ -38,6 +38,10 @@ public interface LineStoreMapper {
   /** 이 기록의 어느 버전에든 있었던 줄 ID */
   List<Integer> lineIdsEver(@Param("table") String table, @Param("id") UUID id);
 
+  /** 이 기록의 어느 버전에든 그 칸에 있었던 값(빈 값은 빠진다) */
+  List<String> valuesEver(
+      @Param("table") String table, @Param("column") String column, @Param("id") UUID id);
+
   /** 기록 버전마다 줄 수 — 줄이 없는 버전은 빠진다 */
   List<LineCount> counts(@Param("table") String table, @Param("keys") List<RecordVersionKey> keys);
 }

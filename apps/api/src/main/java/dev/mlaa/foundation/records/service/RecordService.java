@@ -728,6 +728,20 @@ public class RecordService implements RecordAccess {
     }
     for (Map.Entry<KindDefinition.LineArray, List<Integer>> entry : ids.entrySet()) {
       KindDefinition.LineArray array = entry.getKey();
+      // 번호 없이 온 새 줄의 번호는 여기서 매긴다(기록을 잠근 뒤라 겹치지 않는다) — 걷어낸 번호는 다시 쓰지 않는다
+      int reused = lineStores.number(array, recordId, values.lines().get(array.name()));
+      if (reused >= 0) {
+        KindDefinition.LineNumber number = Objects.requireNonNull(array.number());
+        throw MlaaException.field(
+            ErrorCode.SCHEMA_VIOLATION,
+            "/field_values/"
+                + array.name()
+                + "/"
+                + reused
+                + "/"
+                + number.field().replace("~", "~0").replace("/", "~1"),
+            "이 기록에서 이미 쓴 번호는 새 줄에 다시 쓰지 않습니다 — 번호를 비워 보내면 서버가 매깁니다");
+      }
       lineStores.insert(
           array,
           current.organizationId(),

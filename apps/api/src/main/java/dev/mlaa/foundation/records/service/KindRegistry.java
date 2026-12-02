@@ -131,6 +131,13 @@ public class KindRegistry {
     if (store.order() != null && !keys.containsAll(store.order())) {
       throw new IllegalStateException(where + ": 줄 차례는 줄의 칸으로 적는다");
     }
+    KindDefinition.LineNumber number = array.number();
+    if (number != null
+        && array.fields().stream()
+            .noneMatch(
+                field -> field.key().equals(number.field()) && field.type().equals("text"))) {
+      throw new IllegalStateException(where + ": 서버가 매기는 줄 번호는 줄의 글 칸으로 적는다");
+    }
   }
 
   private static void checkFields(Iterable<KindDefinition.Field> fields, String where) {

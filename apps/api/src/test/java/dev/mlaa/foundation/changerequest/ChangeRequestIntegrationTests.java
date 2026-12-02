@@ -623,6 +623,61 @@ class ChangeRequestIntegrationTests {
   }
 
   @Test
+  void 변경_요청으로_더한_줄의_번호는_반영할_때_매기고_뺀_줄의_번호를_다시_쓰지_않는다() throws Exception {
+    int[] ids = approvedWithTwoLines();
+    Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
+    grantProjectRole(member, Seeds.PROJECT_MEMBER_ROLE);
+    // 끝 줄(번호 2)을 빼는 변경 요청을 반영한다
+    String removal =
+        flows
+            .body(
+                propose(
+                        member,
+                        2,
+                        "{\"path\":{\"array\":\"aci_lines\",\"line_id\":%d},\"new_value\":null}"
+                            .formatted(ids[1]))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    apply(admin, removal, approval(admin, adminDevice, "변경 요청", removal, 0))
+        .andExpect(status().isOk());
+    // 번호 없이 새 줄을 더하는 변경 요청 — 올릴 때는 번호가 없고 반영할 때 받는다
+    String unnumbered = line("더한 줄", "").replace("\"aci.line_no\":\"\",", "");
+    String addition =
+        flows
+            .body(
+                propose(
+                        member,
+                        3,
+                        """
+                        {"path":{"array":"aci_lines","client_line_key":"n1"},"new_value":%s},
+                        {"path":{"field":"verify_methods","array":"aci_lines","line_id":%d},"new_value":["시연","분석"]}
+                        """
+                            .formatted(unnumbered, ids[0]))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    apply(admin, addition, approval(admin, adminDevice, "변경 요청", addition, 0))
+        .andExpect(status().isOk());
+    JsonNode lines =
+        flows
+            .body(mvc.perform(get("/api/v1/records/" + record).cookie(admin)))
+            .path("field_values")
+            .path("aci_lines");
+    assertThat(lines.size()).isEqualTo(2);
+    JsonNode added =
+        lines.get(0).path("aci.text").asString().equals("더한 줄") ? lines.get(0) : lines.get(1);
+    assertThat(added.path("aci.text").asString()).isEqualTo("더한 줄");
+    // 뺀 줄의 번호 2가 아니라 3, 줄 ID도 뺀 줄의 것과 다르다(뺀 줄을 가리키던 참조가 새 줄로 옮겨 가지 않는다)
+    assertThat(added.path("aci.line_no").asString()).isEqualTo("3");
+    assertThat(added.path("line_id").asInt()).isGreaterThan(ids[1]);
+    // 남은 줄의 검증 방법도 같은 길(줄의 칸 고치기)로 바뀐다
+    JsonNode kept = added == lines.get(0) ? lines.get(1) : lines.get(0);
+    assertThat(kept.path("line_id").asInt()).isEqualTo(ids[0]);
+    assertThat(kept.path("verify_methods").size()).isEqualTo(2);
+  }
+
+  @Test
   void 빼는_줄의_칸을_함께_고치거나_경로가_맞지_않는_줄_제안은_거른다() throws Exception {
     int[] ids = approvedWithTwoLines();
     // 빼는 줄의 칸을 함께 고침

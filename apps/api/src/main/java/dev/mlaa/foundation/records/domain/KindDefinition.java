@@ -69,9 +69,22 @@ public record KindDefinition(
    * @param unique 한 버전 안에서 겹치면 안 되는 칸
    * @param fields 줄의 칸
    * @param store 줄을 두는 표
+   * @param number 서버가 매기는 줄 번호(없으면 번호를 매기지 않는 줄 배열)
    */
   public record LineArray(
-      String name, @Nullable List<String> unique, List<Field> fields, @Nullable LineStore store) {}
+      String name,
+      @Nullable List<String> unique,
+      List<Field> fields,
+      @Nullable LineStore store,
+      @Nullable LineNumber number) {}
+
+  /**
+   * 서버가 매기는 줄 번호 — 번호 없이 온 새 줄에 그 기록의 모든 버전에서 쓴 가장 큰 숫자 번호의 다음부터 보낸 차례로 매긴다. 걷어낸 줄의 번호는 새 줄에 다시 쓰지
+   * 않는다(번호를 실어 보낸 새 줄이 그 기록에서 이미 쓴 번호를 쓰면 거부한다). 이미 있는 줄의 번호는 보낸 그대로다.
+   *
+   * @param field 번호를 두는 줄의 칸(글 칸)
+   */
+  public record LineNumber(String field) {}
 
   /**
    * 딸린 줄을 두는 표 — 종류마다 따로 둔 줄 표. 표는 기록 · 버전 · 줄 ID · 조직 칸(rec_id · ver · no · org_id)을 갖고, 줄의 칸은 칸

@@ -109,14 +109,7 @@ public class DocumentService {
       if (!rows.isEmpty()) {
         sections.add(
             new Section(
-                "all",
-                form.title() + " (" + rows.size() + ")",
-                1,
-                "표",
-                null,
-                columns,
-                rows,
-                null));
+                "all", form.title() + " (" + rows.size() + ")", 1, "표", null, columns, rows, null));
       }
     } else {
       // 묶음 기록마다 절 하나 — 줄이 없는 묶음은 넣지 않고, 싣는 상태가 아닌 묶음은 그 줄과 함께 싣지 않는다

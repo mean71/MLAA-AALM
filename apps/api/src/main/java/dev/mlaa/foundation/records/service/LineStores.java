@@ -37,6 +37,56 @@ class LineStores {
     return mapper.lineIdsEver(store(array).table(), recordId);
   }
 
+  /**
+   * 서버가 번호를 매기는 줄 배열에서, 번호 없이 온 새 줄에 번호를 매긴다 — 그 기록의 모든 버전과 이번 요청에서 쓴 가장 큰 숫자 번호의 다음부터 보낸 차례로. 숫자가
+   * 아닌 번호(가져온 자료)는 셈에 넣지 않는다. 번호를 실어 온 새 줄이 이 기록의 어느 버전에서든 쓴 번호를 쓰면 그 줄의 순번을 돌려준다(없으면 -1) — 새 줄은 다른
+   * 줄이므로 걷어낸 줄이든 남은 줄이든 그 번호를 물려받지 않는다.
+   *
+   * @param lines 검증한 줄(번호를 받으면 이 묶음에 넣는다)
+   */
+  int number(KindDefinition.LineArray array, UUID recordId, List<Map<String, Object>> lines) {
+    KindDefinition.LineNumber number = array.number();
+    if (number == null) {
+      return -1;
+    }
+    String field = number.field();
+    KindDefinition.LineStore store = store(array);
+    long max = 0;
+    List<String> used = mapper.valuesEver(store.table(), store.columns().get(field), recordId);
+    for (String value : used) {
+      max = Math.max(max, numeric(value));
+    }
+    for (int i = 0; i < lines.size(); i++) {
+      Map<String, Object> line = lines.get(i);
+      if (line.get(field) instanceof String given) {
+        if (line.get(KindValidator.LINE_ID) == null && used.contains(given)) {
+          return i;
+        }
+        max = Math.max(max, numeric(given));
+      }
+    }
+    for (Map<String, Object> line : lines) {
+      if (line.get(KindValidator.LINE_ID) == null && line.get(field) == null) {
+        line.put(field, String.valueOf(++max));
+      }
+    }
+    return -1;
+  }
+
+  /** 숫자만으로 된 번호의 값 — 아니면(또는 셈에 넣기에 너무 길면) 0 */
+  private static long numeric(String value) {
+    if (value.isEmpty() || value.length() > 9) {
+      return 0;
+    }
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      if (c < '0' || c > '9') {
+        return 0;
+      }
+    }
+    return Long.parseLong(value);
+  }
+
   /** 한 버전의 줄들을 넣는다 — 검증한 줄(칸 키 → 값)과 그 줄 ID */
   void insert(
       KindDefinition.LineArray array,

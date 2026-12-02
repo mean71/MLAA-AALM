@@ -58,6 +58,12 @@
     select distinct no from mlaa.${table} where rec_id = #{id}
   </select>
 
+  <select id="valuesEver" resultType="string">
+    select distinct ${column}::text
+    from mlaa.${table}
+    where rec_id = #{id} and ${column} is not null
+  </select>
+
   <select id="counts" resultMap="count">
     select rec_id, ver, count(*)::int as line_count
     from mlaa.${table}

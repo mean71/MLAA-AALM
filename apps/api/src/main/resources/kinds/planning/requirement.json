@@ -172,6 +172,9 @@
     "order": [
      "aci.line_no"
     ]
+   },
+   "number": {
+    "field": "aci.line_no"
    }
   }
  ]

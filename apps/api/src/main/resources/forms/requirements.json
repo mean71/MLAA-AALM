@@ -1,0 +1,37 @@
+{
+ "form": "요구사항 정의서",
+ "title": "요구사항 정의서",
+ "kind": "요구",
+ "rows": "요구",
+ "group": {
+  "field": "req.group",
+  "kind": "요구사항 문서",
+  "status_field": "rg.status",
+  "shown": [
+   "후보",
+   "승인"
+  ],
+  "mark": "후보"
+ },
+ "columns": [
+  {"key": "no", "title": "요구 번호"},
+  {"key": "title", "title": "제목", "field": "title"},
+  {"key": "class", "title": "분류", "field": "req.class"},
+  {"key": "domain", "title": "적용 분야", "field": "rqa.area"},
+  {"key": "moscow", "title": "MoSCoW", "array": "aci_lines"},
+  {"key": "release", "title": "릴리스", "array": "aci_lines"},
+  {"key": "status", "title": "상태", "field": "req.status"},
+  {"key": "version", "title": "버전"},
+  {"key": "criteria", "title": "수용 기준 수"},
+  {"key": "tasks", "title": "연결 작업 수", "empty": "미연결"},
+  {"key": "decisions", "title": "관련 결정 수", "empty": "미연결"},
+  {"key": "open_change_requests", "title": "열린 변경 요청 수"},
+  {"key": "stale_links", "title": "재확인 대상 수"},
+  {"key": "updated_at", "title": "마지막 갱신"}
+ ],
+ "summary": [
+  {"label": "요구 수", "of": "rows"},
+  {"label": "승인된 요구 수", "of": "approved"},
+  {"label": "수용 기준 수", "of": "sum:criteria"}
+ ]
+}

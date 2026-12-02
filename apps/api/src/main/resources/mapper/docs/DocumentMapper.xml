@@ -36,16 +36,46 @@
     select name from mlaa.project where id = #{projectId}
   </select>
 
-  <!-- 지금 판의 저장 상태와 승인 사실 — 보이는 상태는 기능 영역 목록과 같은 식으로 계산한다 -->
-  <select id="areas" resultMap="area">
-    select r.id, r.no, v.title, v.field_values ->> 'rg.status' as status,
+  <resultMap id="record" type="dev.mlaa.reporting.docs.domain.RecordLine">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved" javaType="_boolean"/>
+      <arg column="title" javaType="string"/>
+      <arg column="field_values" javaType="string"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 묶음 기록 — 지금 판의 저장 상태(그 칸)와 승인 사실. 보이는 상태는 묶음 목록과 같은 식으로 계산한다 -->
+  <select id="groups" resultMap="area">
+    select r.id, r.no, v.title,
+           <choose>
+             <when test="statusField != null">v.field_values ->> #{statusField}</when>
+             <otherwise>null</otherwise>
+           </choose> as status,
            coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) = v.ver, false)
              as approved
     from mlaa.record r
     join mlaa.record_version v
       on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
-    where r.project_id = #{projectId} and r.kind = '요구사항 문서'
+    where r.project_id = #{projectId} and r.kind = #{kind}
       and r.trashed_at is null and r.purged_at is null
+    order by r.no
+  </select>
+
+  <select id="records" resultMap="record">
+    select r.id, r.kind, r.no, v.ver,
+           coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) = v.ver, false)
+             as approved,
+           v.title, v.field_values::text as field_values, v.at
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.project_id = #{projectId} and r.kind = #{kind}
+      and r.trashed_at is null and r.purged_at is null and not v.archived
     order by r.no
   </select>
 

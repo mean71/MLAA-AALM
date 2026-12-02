@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * 내 유효 권한 — 이 범위에서 허용된 행위. 요청 때 계산하고 저장하지 않는다.
  *
- * @param scopeKind 조직 · 프로젝트
+ * @param scopeKind 조직 · 프로젝트 · 서비스(서비스 관리자 계정)
  * @param projectId 프로젝트 범위일 때
  * @param authzVersion 조직 권한 버전 — 바뀌면 다시 읽는다
  * @param actions 허용된 행위 ID

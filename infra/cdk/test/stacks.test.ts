@@ -13,6 +13,7 @@ import { DatabaseStack } from '../lib/stacks/database-stack';
 import { DnsStack } from '../lib/stacks/dns-stack';
 import { ServerStack } from '../lib/stacks/server-stack';
 import { reminderAt } from '../lib/stacks/monitoring-stack';
+import { MailStack, mailEventsConfigSetName } from '../lib/stacks/mail-stack';
 
 const ACCOUNT = '111111111111'; // 시험용 가짜 계정 ID
 const testCtx: EnvContext = {
@@ -168,12 +169,63 @@ describe('서버', () => {
     });
   });
 
+  test('메일 보내기 권한의 자원은 신원과 반송 · 불만 설정 세트 하나뿐이다', () => {
+    build().hasResourceProperties('AWS::IAM::Policy', {
+      PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
+        Action: ['ses:SendEmail', 'ses:SendRawEmail'],
+        Resource: [
+          `arn:aws:ses:ap-northeast-2:${ACCOUNT}:identity/*`,
+          `arn:aws:ses:ap-northeast-2:${ACCOUNT}:configuration-set/mk1-test-mail-events`,
+        ],
+      })]) },
+    });
+  });
+
   test('SSM 문서는 배포 · 서버 첫 준비 둘이고 이름은 시연 앞머리다', () => {
     const t = build();
     t.resourceCountIs('AWS::SSM::Document', 2);
     t.hasResourceProperties('AWS::SSM::Document', { Name: 'mk1-test-deploy' });
     t.hasResourceProperties('AWS::SSM::Document', { Name: 'mk1-test-server-prep' });
     expect(JSON.stringify(t.findResources('AWS::SSM::Document'))).toContain('server-prep.sh test test.kr.mlaa.dev');
+  });
+});
+
+describe('메일 — 반송 · 불만', () => {
+  const build = () => {
+    const app = new cdk.App();
+    const dns = new DnsStack(app, 'dns', { ctx: testCtx, env, crossRegionReferences: true });
+    return Template.fromStack(new MailStack(app, 'mail', { ctx: testCtx, env, crossRegionReferences: true, dns }));
+  };
+
+  test('설정 세트 하나가 반송 · 불만만 알림 주제로 보낸다', () => {
+    const t = build();
+    t.resourceCountIs('AWS::SES::ConfigurationSet', 1);
+    t.hasResourceProperties('AWS::SES::ConfigurationSet', { Name: 'mk1-test-mail-events' });
+    t.resourceCountIs('AWS::SES::ConfigurationSetEventDestination', 1);
+    const dest = Object.values(t.findResources('AWS::SES::ConfigurationSetEventDestination'))[0] as any;
+    expect([...dest.Properties.EventDestination.MatchingEventTypes].sort()).toEqual(['bounce', 'complaint']);
+    expect(dest.Properties.EventDestination.Enabled).toBe(true);
+    expect(dest.Properties.EventDestination.SnsDestination.TopicARN).toBeDefined();
+    expect(mailEventsConfigSetName(testCtx)).toBe('mk1-test-mail-events');
+  });
+
+  test('주제에는 이 계정 · 이 설정 세트의 메일 서비스만 발행할 수 있다', () => {
+    const text = JSON.stringify(build().findResources('AWS::SNS::TopicPolicy'));
+    expect(text).toContain('ses.amazonaws.com');
+    expect(text).toContain('sns:Publish');
+    expect(text).toContain('AWS:SourceAccount');
+    expect(text).toContain('AWS:SourceArn');
+    expect(text).toMatch(/configuration-set\/",\{"Ref":"MailEventsConfigSet/); // 이 스택의 설정 세트 하나
+  });
+
+  test('구독은 메일 하나이고 주소는 템플릿에 없이 SSM config/alarm-email에서 풀린다', () => {
+    const t = build();
+    t.resourceCountIs('AWS::SNS::Subscription', 1);
+    t.hasResourceProperties('AWS::SNS::Subscription', { Protocol: 'email' });
+    const json = t.toJSON();
+    const params = Object.values(json.Parameters ?? {}) as any[];
+    expect(params.some((p) => p.Type === 'AWS::SSM::Parameter::Value<String>' && p.Default === '/mlaa/test/config/alarm-email')).toBe(true);
+    expect(JSON.stringify(json)).not.toMatch(/"Endpoint":"[^"]*@/);
   });
 });
 

@@ -10,6 +10,7 @@ import { MlaaStackProps } from '../context';
 import { NetworkStack } from './network-stack';
 import { RegistryStack } from './registry-stack';
 import { DnsStack } from './dns-stack';
+import { mailEventsConfigSetName } from './mail-stack';
 
 export interface ServerStackProps extends MlaaStackProps {
   network: NetworkStack;
@@ -42,10 +43,14 @@ export class ServerStack extends cdk.Stack {
         `arn:aws:ssm:${this.region}:${this.account}:parameter${prefix}/secret/auth-code-hash-key`,
       ],
     }));
-    // 메일 보내기 — 보내는 주소가 이 환경의 발신 주소일 때만. 샌드박스에서는 받는 주소 신원도 권한 검사 대상이라 신원은 *로 두고 보내는 주소로 좁힌다
+    // 메일 보내기 — 보내는 주소가 이 환경의 발신 주소일 때만. 샌드박스에서는 받는 주소 신원도 권한 검사 대상이라 신원은 *로 두고 보내는 주소로 좁힌다.
+    // 발송기가 반송 · 불만 설정 세트 이름을 붙이면 그 설정 세트도 권한 검사 대상이 된다 — 그 이름 하나만 더한다
     this.role.addToPolicy(new iam.PolicyStatement({
       actions: ['ses:SendEmail', 'ses:SendRawEmail'],
-      resources: [`arn:aws:ses:${this.region}:${this.account}:identity/*`],
+      resources: [
+        `arn:aws:ses:${this.region}:${this.account}:identity/*`,
+        `arn:aws:ses:${this.region}:${this.account}:configuration-set/${mailEventsConfigSetName(ctx)}`,
+      ],
       conditions: { StringEquals: { 'ses:FromAddress': `no-reply@${ctx.zone}` } },
     }));
     registry.repo.grantPull(this.role);

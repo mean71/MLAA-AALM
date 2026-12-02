@@ -994,6 +994,20 @@
   "fail": true
  },
  {
+  "id": "I-13",
+  "area": "인프라 코드",
+  "key": "SSM `/mlaa/<env>/config/mail-configuration-set`",
+  "env": "—",
+  "mean": "발송기가 메일마다 붙이는 반송 · 불만 설정 세트 이름(이 설정 세트가 반송 · 불만을 알림 주제로 보냄)",
+  "local": "(해당 없음)",
+  "test": "mk1-test-mail-events",
+  "prod": "mk1-prod-mail-events",
+  "kind": "환경변수(공개 값)",
+  "who": "인프라 코드 → SSM config",
+  "missing": "(서버 쪽 칸은 발송기 조각에서 정함) — 붙이지 않은 메일은 반송 · 불만 알림이 오지 않음",
+  "fail": false
+ },
+ {
   "id": "P-01",
   "area": "배포",
   "key": "(RDS 생성 때만 쓰는 값)",

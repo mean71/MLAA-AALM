@@ -3,15 +3,12 @@ package dev.mlaa.foundation.records.service;
 import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchRequest;
 import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchResult;
 import dev.mlaa.foundation.records.dto.RecordBatchDtos.Item;
-import dev.mlaa.foundation.records.dto.RecordBatchDtos.Problem;
 import dev.mlaa.foundation.records.dto.RecordBatchDtos.Result;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.service.RecordService.EditRecord;
-import dev.mlaa.foundation.records.service.RecordService.Mode;
 import dev.mlaa.foundation.records.service.RecordService.NewRecord;
-import dev.mlaa.foundation.records.service.RecordService.Outcome;
 import dev.mlaa.foundation.records.service.RecordService.RecordWrite;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
@@ -20,7 +17,6 @@ import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.RequestLedgerPort;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,10 +34,11 @@ import org.springframework.transaction.annotation.Transactional;
  * 여러 기록 한 처리의 바깥 층 — 요청의 건을 기록 엔진의 쓰기 한 건으로 옮기고 엔진의 여러 기록 경계(RecordService.writeAll)를 한 번 부른다. 건마다
  * 판정 · 버전 확인 · 검증 · 감사는 한 건짜리 쓰기와 같다.
  *
- * <p>모드: 「전부 아니면 없음」(기본 — 한 건이라도 거부되면 그 건의 순번 · 칸 경로로 답하고 아무것도 남기지 않는다) · 「되는 것만」(건마다 결과). 한 요청의 건은
- * 모두 같은 쓰기 행위여야 한다. 새 기록끼리 가리키면 가리킴이 풀리는 차례로 넣는다(서로 가리키는 고리는 받지 않는다).
+ * <p>지금 릴리스는 「전부 아니면 없음」만 받는다 — 한 건이라도 거부되면 그 건의 순번 · 칸 경로(/items/순번/…)로 답하고 아무것도 남기지 않는다. 「되는 것만」은
+ * 422. 승인본을 고치는 건이 하나라도 있으면 그 건들을 모두 짚어 요청 전부를 422로 거부한다(승인본은 변경 요청으로). 한 요청의 건은 모두 같은 쓰기 행위여야 한다.
+ * 새 기록끼리 가리키면 가리킴이 풀리는 차례로 넣는다(서로 가리키는 고리는 받지 않는다).
  *
- * <p>아직 하지 않는 건(거부로 답한다): 범위에서 빼기 · 휴지통으로, 승인본을 고치는 건의 변경 요청 묶기.
+ * <p>아직 하지 않는 건(그 건 때문에 요청 전부 422): 범위에서 빼기 · 휴지통으로.
  */
 @Service
 public class RecordBatchService {
@@ -49,8 +46,11 @@ public class RecordBatchService {
   private static final String CREATE = "만들기";
   private static final String UPDATE = "고치기";
   private static final Set<String> NOT_YET = Set.of("범위에서 빼기", "휴지통으로");
-  private static final Map<String, Mode> MODES =
-      Map.of("전부 아니면 없음", Mode.ALL_OR_NOTHING, "되는 것만", Mode.WHAT_WORKS);
+
+  /** 지금 받는 모드 — 건마다 결과를 내는 「되는 것만」은 다음 릴리스에 연다(값은 계약에 남아 있다) */
+  private static final String ALL_OR_NOTHING = "전부 아니면 없음";
+
+  private static final String WHAT_WORKS = "되는 것만";
 
   private final RecordService records;
   private final RequestLedgerPort ledger;
@@ -69,8 +69,10 @@ public class RecordBatchService {
       BatchRequest request,
       RequestLedgerPort.@Nullable Key requestKey) {
     scope.organization(current.organizationId());
-    Mode mode = MODES.get(request.mode());
-    if (mode == null) {
+    if (WHAT_WORKS.equals(request.mode())) {
+      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/mode", "지금은 「전부 아니면 없음」만 받습니다");
+    }
+    if (!ALL_OR_NOTHING.equals(request.mode())) {
       throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/mode", "정해진 값 가운데 하나여야 합니다");
     }
     BatchResult earlier = ledger.begin(current, requestKey, BatchResult.class);
@@ -102,24 +104,35 @@ public class RecordBatchService {
       throw MlaaException.field(
           ErrorCode.VALUE_CHECK_FAILED, "/items", "한 요청의 건은 모두 같은 쓰기 행위여야 합니다");
     }
+    // 승인본을 고치는 건 — 하나라도 있으면 그 건들을 모두 짚어 요청 전부를 거부한다(일부만 저장하지 않는다)
+    List<String> approved = new ArrayList<>();
+    for (int i = 0; i < writes.size(); i++) {
+      if (writes.get(i) instanceof EditRecord edited
+          && records.approvedNow(current, edited.recordId())) {
+        approved.add("/items/" + i + "/record_id");
+      }
+    }
+    if (!approved.isEmpty()) {
+      throw MlaaException.fields(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 바꿉니다", approved);
+    }
     List<Integer> order = order(items, writes, refused);
-    if (mode == Mode.ALL_OR_NOTHING && !refused.isEmpty()) {
+    if (!refused.isEmpty()) {
       int first = refused.keySet().stream().min(Integer::compare).orElseThrow();
-      throw RecordService.atItem(first, refused.get(first));
+      throw RecordService.atItem(first, java.util.Objects.requireNonNull(refused.get(first)));
     }
     List<RecordWrite> ordered = new ArrayList<>();
     for (int index : order) {
       ordered.add(java.util.Objects.requireNonNull(writes.get(index)));
     }
-    List<Outcome> outcomes = records.writeAll(current, ordered, order, mode);
+    List<Saved> saved = records.writeAll(current, ordered, order);
     Result[] results = new Result[items.size()];
     for (int k = 0; k < order.size(); k++) {
-      results[order.get(k)] = result(items.get(order.get(k)), outcomes.get(k));
+      Item item = items.get(order.get(k));
+      Saved one = saved.get(k);
+      results[order.get(k)] =
+          new Result(item.clientKey(), one.id(), one.version(), "저장됨", one.lineKeys());
     }
-    for (Map.Entry<Integer, MlaaException> entry : refused.entrySet()) {
-      results[entry.getKey()] = refusedResult(items.get(entry.getKey()), entry.getValue());
-    }
-    BatchResult result = new BatchResult(Arrays.asList(results));
+    BatchResult result = new BatchResult(List.of(results));
     ledger.complete(current, requestKey, result);
     return result;
   }
@@ -229,18 +242,5 @@ public class RecordBatchService {
       }
     }
     return order;
-  }
-
-  private static Result result(Item item, Outcome outcome) {
-    Saved saved = outcome.saved();
-    if (saved != null) {
-      return new Result(
-          item.clientKey(), saved.id(), saved.version(), "저장됨", saved.lineKeys(), null);
-    }
-    return refusedResult(item, java.util.Objects.requireNonNull(outcome.failure()));
-  }
-
-  private static Result refusedResult(Item item, MlaaException failure) {
-    return new Result(item.clientKey(), item.recordId(), null, "거부", null, Problem.of(failure));
   }
 }

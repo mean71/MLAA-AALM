@@ -50,18 +50,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -124,7 +120,6 @@ public class RecordService implements RecordAccess {
   private final AuditLog audit;
   private final AssignmentReader assignments;
   private final LineStores lineStores;
-  private final TransactionTemplate savepoints;
   private final JsonMapper json = JsonMapper.builder().build();
 
   RecordService(
@@ -138,8 +133,7 @@ public class RecordService implements RecordAccess {
       Clock clock,
       AuditLog audit,
       AssignmentReader assignments,
-      LineStores lineStores,
-      PlatformTransactionManager transactions) {
+      LineStores lineStores) {
     this.mapper = mapper;
     this.kinds = kinds;
     this.references = references;
@@ -151,9 +145,6 @@ public class RecordService implements RecordAccess {
     this.audit = audit;
     this.assignments = assignments;
     this.lineStores = lineStores;
-    this.savepoints = new TransactionTemplate(transactions);
-    // 「되는 것만」의 건마다 되돌림 지점 — 바깥 처리 안의 중첩 트랜잭션
-    this.savepoints.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
   }
 
   // ---------------------------------------------------------------- 쓰기
@@ -206,57 +197,44 @@ public class RecordService implements RecordAccess {
     }
   }
 
-  /** 한 건이 거부될 때 — 전부 되돌리거나(기본), 된 건만 남긴다 */
-  public enum Mode {
-    ALL_OR_NOTHING,
-    WHAT_WORKS
-  }
-
   /**
-   * 한 건의 결과 — 저장했거나 거부됐다.
-   *
-   * @param saved 저장 결과(거부면 null)
-   * @param failure 거부 까닭(저장했으면 null — 칸 경로는 건 안의 경로)
-   */
-  public record Outcome(@Nullable Saved saved, @Nullable MlaaException failure) {}
-
-  /**
-   * 여러 기록을 한 처리로 쓴다 — 건마다 같은 판정 · 버전 확인 · 검증 · 감사. 「전부 아니면 없음」이면 한 건이라도 거부될 때 그 건의 순번을 경로 앞에 붙인 오류로
-   * 전부 되돌리고, 「되는 것만」이면 건마다 되돌림 지점을 두어 거부된 건만 빼고 결과를 낸다.
+   * 여러 기록을 한 처리로 쓴다 — 건마다 같은 판정 · 버전 확인 · 검증 · 감사. 한 건이라도 거부되면 그 건의 순번을 경로 앞에 붙인 오류로 전부 되돌린다(전부 아니면
+   * 없음). 건마다 결과를 내는 모드는 지금 릴리스에 없다.
    */
   @Transactional
-  public List<Outcome> writeAll(CurrentAccount current, List<RecordWrite> writes, Mode mode) {
+  public List<Saved> writeAll(CurrentAccount current, List<RecordWrite> writes) {
     List<Integer> numbers = new ArrayList<>();
     for (int i = 0; i < writes.size(); i++) {
       numbers.add(i);
     }
-    return writeAll(current, writes, numbers, mode);
+    return writeAll(current, writes, numbers);
   }
 
   /** 여러 기록 한 처리 — 건마다 요청 안의 순번(numbers)으로 오류 경로를 단다 */
   @Transactional
-  public List<Outcome> writeAll(
-      CurrentAccount current, List<RecordWrite> writes, List<Integer> numbers, Mode mode) {
-    List<Outcome> outcomes = new ArrayList<>();
+  public List<Saved> writeAll(
+      CurrentAccount current, List<RecordWrite> writes, List<Integer> numbers) {
+    List<Saved> saved = new ArrayList<>();
     for (int i = 0; i < writes.size(); i++) {
-      RecordWrite write = writes.get(i);
-      if (mode == Mode.ALL_OR_NOTHING) {
-        try {
-          outcomes.add(new Outcome(writeOne(current, write, null), null));
-        } catch (MlaaException e) {
-          throw atItem(numbers.get(i), e);
-        }
-        continue;
-      }
       try {
-        Saved saved =
-            Objects.requireNonNull(savepoints.execute(status -> writeOne(current, write, null)));
-        outcomes.add(new Outcome(saved, null));
+        saved.add(writeOne(current, writes.get(i), null));
       } catch (MlaaException e) {
-        outcomes.add(new Outcome(null, e));
+        throw atItem(numbers.get(i), e);
       }
     }
-    return outcomes;
+    return saved;
+  }
+
+  /** 지금 판이 승인본인 기록인가(고치기 건의 대상 — 승인본은 변경 요청으로만 바뀐다) */
+  @Transactional(readOnly = true)
+  public boolean approvedNow(CurrentAccount current, UUID recordId) {
+    scope.organization(current.organizationId());
+    RecordRow row = mapper.record(recordId, null);
+    if (row == null) {
+      return false;
+    }
+    Integer approved = row.approvedVersion();
+    return approved != null && approved == row.latestVersion();
   }
 
   /**

@@ -3,13 +3,11 @@ package dev.mlaa.foundation.records.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.mlaa.foundation.records.dto.RecordDtos.LineKey;
-import dev.mlaa.global.common.MlaaException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -67,9 +65,8 @@ public final class RecordBatchDtos {
    * @param clientKey 요청의 열쇠
    * @param recordId 기록
    * @param version 새 버전
-   * @param status 저장됨 · 거부
+   * @param status 저장됨(지금 릴리스는 전부 아니면 없음이라 결과는 늘 저장됨)
    * @param lineKeys 새 줄의 짝
-   * @param problem 거부 까닭
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record Result(
@@ -77,38 +74,7 @@ public final class RecordBatchDtos {
       @JsonProperty("record_id") @Nullable UUID recordId,
       @Nullable Integer version,
       String status,
-      @JsonProperty("line_keys") @Nullable List<LineKey> lineKeys,
-      @Nullable Problem problem) {}
-
-  /**
-   * 건의 거부 까닭 — 문제 응답(RFC 9457)과 같은 모양.
-   *
-   * @param type 유형
-   * @param title 제목
-   * @param status HTTP 상태
-   * @param detail 설명
-   * @param code 이유 코드
-   * @param errors 칸별 오류(경로는 건 안의 경로)
-   */
-  @JsonInclude(JsonInclude.Include.NON_NULL)
-  public record Problem(
-      URI type,
-      String title,
-      int status,
-      @Nullable String detail,
-      String code,
-      @Nullable List<MlaaException.FieldIssue> errors) {
-
-    public static Problem of(MlaaException e) {
-      return new Problem(
-          e.errorCode().uri(),
-          e.errorCode().title(),
-          e.errorCode().status().value(),
-          e.detail(),
-          e.errorCode().code(),
-          e.errors().isEmpty() ? null : e.errors());
-    }
-  }
+      @JsonProperty("line_keys") @Nullable List<LineKey> lineKeys) {}
 
   /**
    * 응답.

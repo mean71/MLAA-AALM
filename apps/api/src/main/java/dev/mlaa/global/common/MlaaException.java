@@ -22,6 +22,14 @@ public class MlaaException extends RuntimeException {
     return exception;
   }
 
+  /** 칸 여럿을 함께 가리키는 오류 — 한 번에 고칠 곳을 모두 알린다 */
+  public static MlaaException fields(ErrorCode code, String message, List<String> fields) {
+    MlaaException exception = new MlaaException(code, message);
+    exception.errors =
+        fields.stream().map(field -> new FieldIssue(field, code.code(), message)).toList();
+    return exception;
+  }
+
   public List<FieldIssue> errors() {
     return errors;
   }

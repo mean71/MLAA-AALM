@@ -32,7 +32,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 기록 엔진이 종류와 무관하게 도는가 — 시험 자원에만 둔 종류 하나(종류 정의 · 줄 표 대응 · 문서 양식 정의만 더함)로 만들기 · 고치기 · 버전 · 비교 · 딸린 줄
@@ -44,7 +43,6 @@ import tools.jackson.databind.json.JsonMapper;
 class KindEngineIntegrationTests {
 
   private static final String KIND = "헌장";
-  private static final JsonMapper JSON = JsonMapper.builder().build();
 
   /** 시험 자원의 종류 · 양식 정의를 등록부에 더한다(이 시험의 앱에만) */
   @TestConfiguration
@@ -420,27 +418,62 @@ class KindEngineIntegrationTests {
     assertThat(read(second.toString()).path("no").asString()).isEqualTo("CH-001");
     assertThat(read(first.toString()).path("no").asString()).isEqualTo("CH-002");
 
-    // 되는 것만 — 낡은 버전의 건만 거부되고 나머지는 남는다
-    JsonNode partial =
-        flows.body(
-            batch(
-                    "되는 것만",
-                    """
-                    {"op":"고치기","client_key":"x","record_id":"%s","base_version":1,"title":"하나 고침",
-                     "field_values":{"ch.status":"작성","ch.area":"%s"}},
-                    {"op":"고치기","client_key":"y","record_id":"%s","base_version":9,"title":"둘 고침",
-                     "field_values":{"ch.status":"작성","ch.area":"%s"}},
-                    {"op":"휴지통으로","client_key":"z","record_id":"%s"}
-                    """
-                        .formatted(first, area, second, area, second))
-                .andExpect(status().isCreated()));
-    JsonNode results = partial.path("results");
-    assertThat(results.get(0).path("status").asString()).isEqualTo("저장됨");
-    assertThat(results.get(0).path("version").asInt()).isEqualTo(2);
-    assertThat(results.get(1).path("status").asString()).isEqualTo("거부");
-    assertThat(results.get(1).path("problem").path("status").asInt()).isEqualTo(409);
-    assertThat(results.get(2).path("status").asString()).isEqualTo("거부");
-    assertThat(read(second.toString()).path("version").asInt()).isEqualTo(1);
-    assertThat(JSON.writeValueAsString(results)).doesNotContain("\"line_keys\":null");
+    // 서로 가리키는 새 기록 묶음도 하나가 실패하면 전부 되돌린다 — 가리키는 쪽이 먼저 들어간 뒤 실패해도 남지 않는다
+    UUID third = Ids.next();
+    UUID fourth = Ids.next();
+    batch(
+            "전부 아니면 없음",
+            batchCreate("c", third, "셋", "")
+                + ","
+                + batchCreate(
+                    "d",
+                    fourth,
+                    "넷",
+                    ",\"ch.peer\":\"" + third + "\",\"ch.note\":\"" + "가".repeat(201) + "\""))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/items/1/field_values/ch.note"));
+    assertThat(count("select count(*) from mlaa.record where kind = '헌장'")).isEqualTo(2);
+
+    // 지금 릴리스는 「되는 것만」을 받지 않는다 — 모드 칸 경로로 422, 아무것도 남지 않는다
+    batch(
+            "되는 것만",
+            """
+            {"op":"고치기","client_key":"x","record_id":"%s","base_version":1,"title":"하나 고침",
+             "field_values":{"ch.status":"작성","ch.area":"%s"}}
+            """
+                .formatted(first, area))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/mode"));
+    assertThat(read(first.toString()).path("version").asInt()).isEqualTo(1);
+
+    // 승인본을 고치는 건이 섞이면 그 건들을 모두 짚어 요청 전부를 거부한다 — 다른 건도 저장되지 않는다
+    approval("기록(종류 무관)", first.toString(), 1, "");
+    approval("기록(종류 무관)", second.toString(), 1, "");
+    batch(
+            "전부 아니면 없음",
+            batchCreate("n", Ids.next(), "새 건", "")
+                + ","
+                + """
+                {"op":"고치기","client_key":"x","record_id":"%s","base_version":1,"title":"하나 고침",
+                 "field_values":{"ch.status":"작성","ch.area":"%s"}},
+                {"op":"고치기","client_key":"y","record_id":"%s","base_version":1,"title":"둘 고침",
+                 "field_values":{"ch.status":"작성","ch.area":"%s"}}
+                """
+                    .formatted(first, area, second, area))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors.length()").value(2))
+        .andExpect(jsonPath("$.errors[0].field").value("/items/1/record_id"))
+        .andExpect(jsonPath("$.errors[1].field").value("/items/2/record_id"));
+    assertThat(count("select count(*) from mlaa.record where kind = '헌장'")).isEqualTo(2);
+    assertThat(read(first.toString()).path("version").asInt()).isEqualTo(1);
+
+    // 한 요청 최대 500건 — 넘으면 받지 않는다
+    String many =
+        String.join(
+            ",",
+            java.util.Collections.nCopies(
+                501, "{\"op\":\"만들기\",\"client_key\":\"k\",\"kind\":\"헌장\",\"field_values\":{}}"));
+    batch("전부 아니면 없음", many).andExpect(status().isUnprocessableContent());
+    assertThat(count("select count(*) from mlaa.record where kind = '헌장'")).isEqualTo(2);
   }
 }

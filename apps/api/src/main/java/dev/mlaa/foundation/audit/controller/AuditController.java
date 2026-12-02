@@ -21,7 +21,7 @@ class AuditController {
     this.audits = audits;
   }
 
-  /** 감사 기록 목록 — 대상 하나로 좁힐 수 있다(계약: get_audit_logs) */
+  /** 감사 기록 목록 — 대상 하나나 프로젝트 하나로 좁힐 수 있다(계약: get_audit_logs) */
   @GetMapping("/api/v1/audit-logs")
   Page list(
       @AuthenticationPrincipal CurrentAccount current,
@@ -29,6 +29,7 @@ class AuditController {
       @RequestParam(name = "target_id", required = false) @Nullable UUID targetId,
       @RequestParam(name = "decision", required = false) @Nullable String decision,
       @RequestParam(name = "related_account_id", required = false) @Nullable UUID relatedAccountId,
+      @RequestParam(name = "project_id", required = false) @Nullable UUID projectId,
       @RequestParam(name = "q", required = false) @Nullable String search,
       @RequestParam(name = "filter", required = false) @Nullable List<String> filter,
       @RequestParam(name = "sort", required = false) @Nullable String sort,
@@ -41,6 +42,7 @@ class AuditController {
         targetId,
         decision,
         relatedAccountId,
+        projectId,
         search,
         filter,
         sort,

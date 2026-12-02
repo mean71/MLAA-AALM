@@ -474,6 +474,45 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await shot(writer, '재확인-대상-열림');
     });
 
+    await test.step('요구사항 추적표에 상위 요구의 옛 버전을 가리키는 하위 요구가 낡은 버전 참조로 보인다', async () => {
+      const traced = writer.waitForResponse(
+        (response) =>
+          decodeURIComponent(new URL(response.url()).pathname) ===
+          `/api/v1/projects/${projectId}/documents/요구사항 추적표`,
+      );
+      await writer.goto(`/projects/${projectId}/documents/requirements`);
+      await writer.getByRole('link', { name: '요구사항 추적표로' }).click();
+      const response = await traced;
+      expect(response.status()).toBe(200);
+      const traceDoc = (await response.json()) as DocumentView;
+      const summary = traceDoc.summary ?? {};
+      expect(summary['낡은 버전 참조']).toBeGreaterThan(0);
+      // 설계 기록이 아직 없으니 모든 요구가 받은 설계 없음 — 요구 목록의 같은 이름 단추와 같은 값
+      expect(summary['받은 설계 없음']).toBe(summary['요구 수']);
+      const gaps = writer.getByRole('region', { name: '미추적 항목' });
+      await expect(gaps).toContainText(`낡은 버전 참조 ${summary['낡은 버전 참조']}`);
+      const paper = writer.getByRole('article', { name: '요구사항 추적표' });
+      // 「이어진 요구」는 양식의 열이 아니라 기본으로 꺼진 더 보일 열 — 비고에는 늘 낡은 버전 참조 수가 실린다
+      await expect(paper.getByRole('columnheader', { name: '이어진 요구' })).toHaveCount(0);
+      await expect(paper.getByText(/낡은 버전 참조 \d+/).first()).toBeVisible();
+      await writer.getByRole('checkbox', { name: '이어진 요구(요구끼리 링크 · 낡음)' }).check();
+      const staleRow = paper.getByRole('row').filter({ hasText: /낡음\(지금 v\d+\)/ });
+      await expect(staleRow).toHaveCount(1);
+      await expect(staleRow).toContainText('상위');
+      await shot(writer, '요구사항-추적표');
+      // 휴대폰 폭 — 종이 표는 종이 안에서 가로로 굴리고 화면은 넘치지 않는다
+      const wide = writer.viewportSize();
+      await writer.setViewportSize({ width: 390, height: 844 });
+      expect(
+        await writer.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      ).toBeLessThanOrEqual(0);
+      await shot(writer, '요구사항-추적표-휴대폰');
+      if (wide) await writer.setViewportSize(wide);
+      // 줄의 요구 번호에서 그 요구(하위 요구)의 상세로 간다
+      await staleRow.getByRole('link').first().click();
+      await writer.waitForURL((url) => url.pathname === childPath);
+    });
+
     await test.step('하위 요구를 고친 뒤 재확인 대상에서 [갱신함]으로 닫으면 닫은 사람 · 때가 남는다', async () => {
       // 영향받은 기록을 먼저 고친다 — 갱신함은 기대던 버전보다 새 버전을 고른다
       await writer.goto(childPath);
@@ -587,17 +626,25 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await shot(writer, '요구사항-정의서');
     });
 
-    await test.step('프로젝트 직접 이력과 조직 감사의 거부 사건을 구분해 읽는다', async () => {
+    await test.step('프로젝트 이력에 그 안 요구의 사건이 모이고, 조직 감사의 거부 사건과 구분해 읽는다', async () => {
       const projectAudit = writer.waitForResponse((response) => {
         const url = new URL(response.url());
         return (
-          url.pathname.endsWith('/audit-logs') && url.searchParams.get('target_id') === projectId
+          url.pathname.endsWith('/audit-logs') && url.searchParams.get('project_id') === projectId
         );
       });
       await writer.getByRole('link', { name: '이력 · 감사', exact: true }).click();
       const response = await projectAudit;
       expect(response.status()).toBe(200);
-      await expect(writer.getByRole('table', { name: '기록 줄' })).toBeVisible();
+      const history = (await response.json()) as {
+        items: { target_id?: string; target_kind?: string }[];
+      };
+      // 프로젝트 자신과 그 안 요구(승인 · 고침 · 링크)의 사건이 한 목록에
+      expect(history.items.some((row) => row.target_kind === '요구')).toBe(true);
+      const feed = writer.getByRole('table', { name: '기록 줄' });
+      await expect(feed).toBeVisible();
+      // 대상은 번호 · 제목으로 — 내부 ID를 내지 않는다
+      await expect(feed.getByRole('link', { name: /^REQ-\d{4} / }).first()).toBeVisible();
       await writer.getByRole('tab', { name: '표', exact: true }).click();
       await expect(writer.getByRole('table', { name: '감사 기록 표' })).toBeVisible();
       await shot(writer, '프로젝트-직접-이력');

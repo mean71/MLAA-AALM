@@ -3084,7 +3084,8 @@ export const zGetAuditLogsQuery = z.object({
         '거부',
         '버전 불일치'
     ]).optional(),
-    related_account_id: z.uuid().optional()
+    related_account_id: z.uuid().optional(),
+    project_id: z.uuid().optional()
 });
 
 /**

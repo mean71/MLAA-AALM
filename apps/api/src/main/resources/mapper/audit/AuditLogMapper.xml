@@ -76,6 +76,10 @@
       <if test="targetId != null">a.target_id = #{targetId}</if>
       <if test="targetKind != null">and coalesce(a.target_kind, r.kind) = #{targetKind}</if>
       <if test="decision != null">and a.decision = #{decision}</if>
+      <!-- 프로젝트로 좁힘 — 아래 보이는 범위 식과 같은 해석(대상의 프로젝트)으로 그 프로젝트의 것만 -->
+      <if test="projectId != null">
+        and coalesce(r.project_id, p.id, c.project_id, g.scope_prj_id, lr.project_id) = #{projectId}
+      </if>
       <if test="relatedAccountId != null">
         <!-- 관련 계정 — 그 계정이 한 일, 그 계정 · 그 계정의 역할 할당 · 그 계정과 이어졌던 구성원 · 그 계정의 연결과
              그 연결의 활성화 코드 · 패스키 · 로그인 세션에 한 일 -->

@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.changerequest.mapper;
 
+import dev.mlaa.foundation.changerequest.domain.RecheckMark;
 import dev.mlaa.foundation.changerequest.domain.TraceLinkRow;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -51,6 +52,9 @@ public interface TraceLinkMapper {
       @Param("recordId") UUID recordId,
       @Param("incoming") boolean incoming,
       @Param("withEnded") boolean withEnded);
+
+  /** 그 기록이 원인이거나 영향받는 재확인 대상 — 열린 것이 먼저, 그 안은 최근 것이 먼저 */
+  List<RecheckMark> rechecks(@Param("recordId") UUID recordId);
 
   /** 그 기록의 지금 상위(끊지 않은 상위 링크의 상대). 없으면 null */
   @Nullable UUID currentParent(@Param("recordId") UUID recordId);

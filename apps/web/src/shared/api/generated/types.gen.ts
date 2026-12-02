@@ -7537,6 +7537,10 @@ export type GetAuditLogsData = {
          * 관련 계정 — 그 계정이 한 일과 그 계정에 대해 한 일(계정 상세의 감사)
          */
         related_account_id?: string;
+        /**
+         * 프로젝트 하나로 좁힘 — 그 프로젝트와 그 안 대상(기록 · 변경 요청 · 역할 할당 · 추적 링크)의 사건(프로젝트 이력). target_id와 함께 주지 않는다
+         */
+        project_id?: string;
     };
     url: '/api/v1/audit-logs';
 };

@@ -2,12 +2,17 @@ package dev.mlaa.foundation.changerequest.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.DenyReason;
+import dev.mlaa.foundation.changerequest.domain.RecheckMark;
 import dev.mlaa.foundation.changerequest.domain.TraceLinkRow;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.End;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Ended;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Item;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Linked;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Page;
+import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.ReferrerItem;
+import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.ReferrerPage;
+import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.StaleItem;
+import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.StalePage;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Write;
 import dev.mlaa.foundation.changerequest.mapper.TraceLinkMapper;
 import dev.mlaa.foundation.records.api.RecordAccess;
@@ -19,13 +24,16 @@ import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ProjectLockPort;
 import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -341,6 +349,125 @@ public class TraceLinkService implements FieldReferences {
               row.otherLatest()));
     }
     return new Page(items, items.size(), 1, Math.max(items.size(), 1));
+  }
+
+  // ---------------------------------------------------------------- 낡은 링크 · 가리키는 기록
+
+  /**
+   * 기록의 낡은 링크 — 이 기록에서 나가는 살아 있는 링크 가운데 상대가 그 뒤 새 판이 됐거나(낡은 버전 참조) 보관된 것. 낡음은 기록의 추적 링크 목록과 같은 식이고,
+   * 그 상대가 원인인 이 기록의 재확인 대상이 있으면 그 표지를 붙인다. 볼 수 없는 상대는 줄 · 건수에서 뺀다.
+   */
+  @Transactional(readOnly = true)
+  public StalePage staleLinks(CurrentAccount current, UUID recordId, ListConditions conditions) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        "P-VIEW-CONTENT",
+        recordId,
+        () -> {
+          scope.organization(current.organizationId());
+          visible(current, recordId);
+          List<RecheckMark> marks = mapper.rechecks(recordId);
+          List<StaleItem> items = new ArrayList<>();
+          for (TraceLinkRow row : sorted(mapper.ofRecord(recordId, false, false))) {
+            boolean stale = row.otherLatest() > row.toVersion();
+            if ((!stale && !row.otherArchived())
+                || !permissions.allowed(current, "P-VIEW-CONTENT", row.otherProjectId())
+                || !matches(row, conditions.search())) {
+              continue;
+            }
+            RecheckMark mark = mark(marks, recordId, row.toId());
+            items.add(
+                new StaleItem(
+                    row.toId(),
+                    row.toVersion(),
+                    row.otherLatest(),
+                    stale,
+                    row.otherArchived(),
+                    mark != null && mark.close() == null,
+                    mark == null ? null : mark.targetId(),
+                    mark == null ? null : mark.targetVersion(),
+                    mark == null ? null : mark.close()));
+          }
+          return new StalePage(
+              slice(items, conditions), items.size(), conditions.page(), conditions.size());
+        });
+  }
+
+  /**
+   * 이 기록을 가리키는 지금 기록 — 들어오는 살아 있는 링크의 출발 기록. 그 출발 기록에 이 기록이 원인인 재확인 대상이 있으면 표지를 붙인다. 볼 수 없는 출발 기록은
+   * 줄 · 건수에서 뺀다. 본문 인용과 초안의 예상 영향은 아직 자료가 없어 싣지 않는다.
+   */
+  @Transactional(readOnly = true)
+  public ReferrerPage referrers(CurrentAccount current, UUID recordId, ListConditions conditions) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        "P-VIEW-CONTENT",
+        recordId,
+        () -> {
+          scope.organization(current.organizationId());
+          visible(current, recordId);
+          List<RecheckMark> marks = mapper.rechecks(recordId);
+          List<ReferrerItem> items = new ArrayList<>();
+          for (TraceLinkRow row : sorted(mapper.ofRecord(recordId, true, false))) {
+            if (!permissions.allowed(current, "P-VIEW-CONTENT", row.otherProjectId())
+                || !matches(row, conditions.search())) {
+              continue;
+            }
+            RecheckMark mark = mark(marks, row.fromId(), recordId);
+            items.add(
+                new ReferrerItem(
+                    row.otherKind(),
+                    row.otherTitle(),
+                    row.fromId(),
+                    row.kind(),
+                    row.fromField(),
+                    row.toVersion(),
+                    row.toClause(),
+                    mark == null ? null : mark.targetId(),
+                    mark == null ? null : mark.close()));
+          }
+          return new ReferrerPage(
+              slice(items, conditions), items.size(), conditions.page(), conditions.size());
+        });
+  }
+
+  /** 기본 차례 — 표시 상대의 종류, 그 안은 번호 */
+  private static List<TraceLinkRow> sorted(List<TraceLinkRow> rows) {
+    return rows.stream()
+        .sorted(
+            Comparator.comparing(TraceLinkRow::otherKind)
+                .thenComparing(TraceLinkRow::otherNo)
+                .thenComparing(TraceLinkRow::id))
+        .toList();
+  }
+
+  /** 찾기 — 표시 상대의 번호 · 제목 · 링크 종류 */
+  private static boolean matches(TraceLinkRow row, @Nullable String search) {
+    if (search == null) {
+      return true;
+    }
+    String needle = search.toLowerCase(Locale.ROOT);
+    return (row.otherNo() + ' ' + Objects.toString(row.otherTitle(), "") + ' ' + row.kind())
+        .toLowerCase(Locale.ROOT)
+        .contains(needle);
+  }
+
+  /** 영향받는 기록 · 원인 기록이 맞는 재확인 대상 가운데 첫 줄(열린 것이 먼저) */
+  private static @Nullable RecheckMark mark(List<RecheckMark> marks, UUID targetId, UUID causeId) {
+    for (RecheckMark mark : marks) {
+      if (mark.targetId().equals(targetId) && causeId.equals(mark.causeId())) {
+        return mark;
+      }
+    }
+    return null;
+  }
+
+  private static <T> List<T> slice(List<T> items, ListConditions conditions) {
+    int from = (int) Math.min(items.size(), conditions.offset());
+    int to = Math.min(items.size(), from + conditions.size());
+    return List.copyOf(items.subList(from, to));
   }
 
   // ---------------------------------------------------------------- 칸 참조(기록 엔진이 부른다)

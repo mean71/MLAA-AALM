@@ -2,8 +2,10 @@ package dev.mlaa.foundation.audit.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -45,12 +47,12 @@ class AuditQueryServiceTests {
     when(mapper.projects()).thenReturn(List.of(id, hidden));
     when(permissions.allowed(current, "P-VIEW-CONTENT", id)).thenReturn(true);
     ListConditions first = new ListConditions(null, List.of(), 1, 50);
-    when(mapper.list("요구", null, null, null, List.of(id), first)).thenReturn(List.of());
-    when(mapper.count("요구", null, null, null, List.of(id), first)).thenReturn(7);
+    when(mapper.list("요구", null, null, null, null, List.of(id), first)).thenReturn(List.of());
+    when(mapper.count("요구", null, null, null, null, List.of(id), first)).thenReturn(7);
     var result = service.list(current, "요구", null, null, null, null, null, null, 1, 50);
     assertThat(result.total()).isEqualTo(7);
-    verify(mapper).list("요구", null, null, null, List.of(id), first);
-    verify(mapper).count("요구", null, null, null, List.of(id), first);
+    verify(mapper).list("요구", null, null, null, null, List.of(id), first);
+    verify(mapper).count("요구", null, null, null, null, List.of(id), first);
   }
 
   @Test
@@ -62,16 +64,47 @@ class AuditQueryServiceTests {
   }
 
   @Test
+  void 프로젝트로_좁히면_그_프로젝트_범위의_감사_보기와_내용_보기로_판정한다() {
+    UUID project = UUID.fromString("00000000-0000-7000-8000-000000000003");
+    when(mapper.recordProject(project)).thenReturn(project);
+    when(mapper.projects()).thenReturn(List.of(project));
+    when(permissions.allowed(current, "P-VIEW-CONTENT", project)).thenReturn(true);
+    ListConditions first = new ListConditions(null, List.of(), 1, 50);
+    when(mapper.count(null, null, null, null, project, List.of(project), first)).thenReturn(3);
+    var result =
+        service.list(current, null, null, null, null, project, null, null, null, null, 1, 50);
+    assertThat(result.total()).isEqualTo(3);
+    verify(permissions).require(current, "P-VIEW-META", project);
+    verify(mapper).list(null, null, null, null, project, List.of(project), first);
+  }
+
+  @Test
+  void 프로젝트와_대상을_함께_주거나_없는_프로젝트면_거부한다() {
+    UUID project = UUID.fromString("00000000-0000-7000-8000-000000000003");
+    assertThatThrownBy(() ->
+            service.list(current, null, id, null, null, project, null, null, null, null, 1, 50))
+        .isInstanceOf(MlaaException.class)
+        .extracting(e -> ((MlaaException) e).errorCode())
+        .isEqualTo(ErrorCode.VALUE_CHECK_FAILED);
+    assertThatThrownBy(() ->
+            service.list(current, null, null, null, null, project, null, null, null, null, 1, 50))
+        .isInstanceOf(MlaaException.class)
+        .extracting(e -> ((MlaaException) e).errorCode())
+        .isEqualTo(ErrorCode.NOT_VISIBLE);
+    verify(mapper, never()).list(any(), any(), any(), any(), any(), any(), any());
+  }
+
+  @Test
   void 큰_쪽_번호도_오프셋이_넘치지_않고_쪽_크기는_상한을_지킨다() {
     when(mapper.projects()).thenReturn(List.of());
     long offset = (Integer.MAX_VALUE - 1L) * 100;
     ListConditions last = new ListConditions(null, List.of(), Integer.MAX_VALUE, 100);
-    when(mapper.list(null, null, null, null, List.of(), last)).thenReturn(List.of());
+    when(mapper.list(null, null, null, null, null, List.of(), last)).thenReturn(List.of());
     var result =
         service.list(current, null, null, null, null, null, null, null, Integer.MAX_VALUE, 1000);
     assertThat(result.size()).isEqualTo(100);
     assertThat(last.offset()).isEqualTo(offset);
-    verify(mapper).list(null, null, null, null, List.of(), last);
+    verify(mapper).list(null, null, null, null, null, List.of(), last);
   }
 
   @Test
@@ -92,6 +125,7 @@ class AuditQueryServiceTests {
     service.list(current, null, null, null, " 허용 ", null, "-decision,at", null, 1, 25);
     verify(mapper)
         .list(
+            null,
             null,
             null,
             null,

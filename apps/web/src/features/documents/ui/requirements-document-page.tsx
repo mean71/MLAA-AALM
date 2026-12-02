@@ -1,6 +1,7 @@
-import { useDocumentSection, FORM, type Section } from '../api/document';
+import { useDocumentSection, FORM, TRACE_FORM, type Section } from '../api/document';
 import { useQ } from '../../../shared/api/queries.generated';
 
+import { useState } from 'react';
 import { Link } from 'react-router';
 
 import type { DocumentView } from '../../../shared/api/generated/types.gen';
@@ -73,9 +74,78 @@ const SHAPE_CLASS = {
   text: 'text-left whitespace-pre-wrap',
 } as const;
 
+/** 기록 번호 · 이어진 기록 · 상태처럼 낱말이 꺾이면 읽기 어려운 열의 최소 폭(추적표) */
+const WIDE_COLUMNS: Readonly<Record<string, string>> = {
+  no: ' whitespace-nowrap',
+  related: ' min-w-60',
+  state: ' min-w-28',
+  verify: ' min-w-24',
+  note: ' min-w-40',
+};
+
+/** 칸의 글이 기록을 가리키는 열 — 원천이 요구이면 그 요구의 상세(주인 화면)로 가는 길을 단다 */
+const RECORD_COLUMNS = new Set(['no', 'related']);
+
+/**
+ * 칸 글 — 기록을 가리키는 열이면 글의 줄마다 원천 배열의 같은 차례 기록으로 잇는다(여러 기록이 모이는 칸은 글의 차례가 원천의 차례다).
+ * 종이 위 글은 그대로 두고 링크 모양만 더한다.
+ */
+function CellValue({
+  text,
+  columnKey,
+  sources,
+  projectId,
+}: {
+  text: string;
+  columnKey: string;
+  sources: readonly Source[] | undefined;
+  projectId: string;
+}) {
+  if (!text || !RECORD_COLUMNS.has(columnKey) || !sources?.length) return <>{text}</>;
+  const lines = text.split('\n');
+  return (
+    <>
+      {lines.map((line, index) => {
+        const source = sources[index];
+        return (
+          <span key={index} className="block">
+            {source?.kind === '요구' ? (
+              <Link
+                to={`/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(source.record_id)}`}
+                // 종이 안은 종이 토큰만 — 링크 색 토큰이 종이에 없어 글 색 그대로 밑줄로만 가르고, 인쇄에서는 밑줄도 뺀다
+                className="text-paper-text underline decoration-paper-muted underline-offset-2 hover:decoration-paper-text print:no-underline"
+              >
+                {line}
+              </Link>
+            ) : (
+              line
+            )}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
 /** 긴 표는 해당 절의 커서로만 더 읽는다. 문서의 원천 버전을 지금 기록으로 바꾸지 않는다. */
-function DocumentSection({ initial, projectId }: { initial: Section; projectId: string }) {
-  const { section, busy, error, more } = useDocumentSection(initial, projectId);
+function DocumentSection({
+  initial,
+  projectId,
+  form,
+  optional = {},
+}: {
+  initial: Section;
+  projectId: string;
+  form: string;
+  /** 화면에서만 켜는 열 — 열쇠 → 켰는가. 끈 열은 빼고, 켠 열도 인쇄에는 넣지 않는다 */
+  optional?: Readonly<Record<string, boolean>>;
+}) {
+  const { section: loaded, busy, error, more } = useDocumentSection(initial, projectId, form);
+  const section = {
+    ...loaded,
+    columns: (loaded.columns ?? []).filter((column) => optional[column.key] !== false),
+  };
+  const screenOnly = (key: string) => (key in optional ? ' print:hidden' : '');
   const shapes = Object.fromEntries(
     (section.columns ?? []).map((column) => [column.key, columnShape(section.rows, column.key)]),
   );
@@ -101,7 +171,9 @@ function DocumentSection({ initial, projectId }: { initial: Section; projectId: 
                       TABLE_HEAD +
                       ' ' +
                       SHAPE_CLASS[shapes[column.key] ?? 'text'] +
-                      (column.key === 'title' ? ' min-w-56' : '')
+                      (column.key === 'title' ? ' min-w-56' : '') +
+                      (WIDE_COLUMNS[column.key] ?? '') +
+                      screenOnly(column.key)
                     }
                   >
                     {column.title}
@@ -116,11 +188,23 @@ function DocumentSection({ initial, projectId }: { initial: Section; projectId: 
                     {(section.columns ?? []).map((column) => (
                       <td
                         key={column.key}
-                        className={TABLE_CELL + ' ' + SHAPE_CLASS[shapes[column.key] ?? 'text']}
+                        className={
+                          TABLE_CELL +
+                          ' ' +
+                          SHAPE_CLASS[shapes[column.key] ?? 'text'] +
+                          screenOnly(column.key)
+                        }
                       >
-                        {cellText(row.cells[column.key] ?? '') ||
-                          row.empty_reasons?.[column.key] ||
-                          t('doc.emptyCell')}
+                        {cellText(row.cells[column.key] ?? '') ? (
+                          <CellValue
+                            text={cellText(row.cells[column.key] ?? '')}
+                            columnKey={column.key}
+                            sources={row.sources?.[column.key]}
+                            projectId={projectId}
+                          />
+                        ) : (
+                          row.empty_reasons?.[column.key] || t('doc.emptyCell')
+                        )}
                         <Sources sources={row.sources?.[column.key]} />
                       </td>
                     ))}
@@ -172,14 +256,14 @@ function missingCells(data: DocumentView): number {
 }
 
 /** 종이의 첫 쪽 — 제 · 개정 이력과 두 줄짜리 머리 칸 */
-function PaperHead({ data }: { data: DocumentView }) {
+function PaperHead({ data, screenId }: { data: DocumentView; screenId: ScreenId }) {
   const date = new Date(data.generated_at).toLocaleDateString('ko-KR');
   return (
     <header className="mb-8">
       <h2 className="mb-2 text-lg font-bold">{t('doc.rev.title')}</h2>
       <table
         aria-label={t('doc.rev.title')}
-        data-design-id="PG-REQ-12:d-rev"
+        data-design-id={screenId === 'PG-TRC-02' ? 'PG-TRC-02:d-rev' : 'PG-REQ-12:d-rev'}
         className="mb-6 w-full border-collapse text-md"
       >
         <thead>
@@ -209,7 +293,7 @@ function PaperHead({ data }: { data: DocumentView }) {
       </table>
       <table
         aria-label={t('doc.headbox')}
-        data-design-id="PG-REQ-12:d-headbox"
+        data-design-id={screenId === 'PG-TRC-02' ? 'PG-TRC-02:d-headbox' : 'PG-REQ-12:d-headbox'}
         className="w-full border-collapse text-md"
       >
         <tbody>
@@ -249,11 +333,11 @@ function PaperHead({ data }: { data: DocumentView }) {
 }
 
 /** 승인란 — 작성 · 검토 · 승인. 확정본을 낼 때 찍히므로 검토본에서는 비어 있다 */
-function SignBox() {
+function SignBox({ screenId }: { screenId: ScreenId }) {
   return (
     <table
       aria-label={t('doc.sign')}
-      data-design-id="PG-REQ-12:d-sign"
+      data-design-id={screenId === 'PG-TRC-02' ? 'PG-TRC-02:d-sign' : 'PG-REQ-12:d-sign'}
       className="mt-8 w-full border-collapse text-md"
     >
       <thead>
@@ -283,13 +367,103 @@ function SignBox() {
   );
 }
 
+type ScreenId = 'PG-REQ-12' | 'PG-TRC-02';
+
+/** 화면마다 다는 설계 항목 ID — 검사가 글자 그대로 찾도록 화면마다 적어 둔다 */
+const IDS = {
+  'PG-REQ-12': {
+    title: 'PG-REQ-12:title',
+    mark: 'PG-REQ-12:mark',
+    ident: 'PG-REQ-12:d-ident',
+    toc: 'PG-REQ-12:d-toc',
+    body: 'PG-REQ-12:d-doc',
+    missing: 'PG-REQ-12:n-miss',
+    need: 'PG-REQ-12:t-need',
+  },
+  'PG-TRC-02': {
+    title: 'PG-TRC-02:title',
+    mark: 'PG-TRC-02:mark',
+    ident: 'PG-TRC-02:d-ident',
+    toc: 'PG-TRC-02:d-toc',
+    body: 'PG-TRC-02:t-mx',
+    missing: 'PG-TRC-02:n-miss',
+    need: 'PG-TRC-02:t-need',
+  },
+} as const;
+
+/** 추적표의 더 보일 열 — 양식(종이)의 고정 열이 아니라 화면에서만 켜는 열 */
+const OPTIONAL_COLUMNS = [{ key: 'related', label: 'trace.doc.related' }] as const;
+
+/** 추적표 요약의 미추적 항목 — 요구 목록의 「없음 n」과 같은 이름 · 같은 값 */
+const GAPS = ['검증 방법 없음', '시험 케이스 없음', '받은 설계 없음'] as const;
+const STALE_KEYS = ['낡은 버전 참조', '낡은 연결'] as const;
+
 /**
- * 문서 보기 — 요구 기록을 서버가 계산한 요구사항 정의서로 읽는다. 저장 동작은 없다.
- * 왼쪽 칸: 머리(문서 상태) · 문서 도구 · 절 차례. 오른쪽: 종이(제 · 개정 이력 · 머리 칸 · 절 · 승인란). 종이 아래: 발행 준비.
+ * 추적표의 요약 — 미추적 항목마다 요구 수(누르면 그 요구만 거른 요구사항 목록 — 채우는 곳)와 낡은 버전 참조 수.
+ * 수는 연결이 있는가만 센다는 것을 늘 적는다.
+ */
+function TraceSummary({ data, projectId }: { data: DocumentView; projectId: string }) {
+  const summary = data.summary ?? {};
+  return (
+    <section
+      aria-label={t('trace.doc.gaps')}
+      className="flex max-w-5xl flex-col gap-2 rounded-card border border-surface-border bg-surface-raised p-4"
+    >
+      <div data-design-id="PG-TRC-02:t-gapkind" className="flex flex-col gap-2">
+        <h2 className="text-lg font-bold text-text-strong">{t('trace.doc.gaps')}</h2>
+        <p className="text-md text-text-muted">{t('trace.doc.gapsHint')}</p>
+        <ul className="flex flex-wrap gap-2">
+          {GAPS.map((gap) => (
+            <li key={gap}>
+              <Link
+                to={`/projects/${encodeURIComponent(projectId)}/requirements?only=${encodeURIComponent(gap)}`}
+                className="inline-flex h-8 items-center rounded-md border border-surface-border-strong px-3 text-md text-text-link underline"
+              >
+                {gap} {summary[gap] ?? 0}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p data-design-id="PG-TRC-02:n-stale" className="text-md">
+        <span className="mr-2 font-semibold text-text-strong">{t('trace.doc.stale')}</span>
+        {(summary['낡은 버전 참조'] ?? 0) > 0 ? (
+          <StatusBadge tone="warning">
+            {t('trace.doc.staleValue', {
+              requirements: summary['낡은 버전 참조'] ?? 0,
+              links: summary['낡은 연결'] ?? 0,
+            })}
+          </StatusBadge>
+        ) : (
+          t('trace.doc.staleValue', { requirements: 0, links: 0 })
+        )}
+      </p>
+      <p className="text-md text-text-muted">{t('trace.doc.countsOnlyLinks')}</p>
+    </section>
+  );
+}
+
+/**
+ * 문서 보기 — 서버가 지금 기록으로 계산한 양식 하나를 종이 모양으로 읽는다. 저장 동작은 없다.
+ * 왼쪽 칸: 머리(문서 상태) · 문서 도구 · 절 차례. 오른쪽: (추적표는 요약) · 종이(제 · 개정 이력 · 머리 칸 · 절 · 승인란). 종이 아래: 발행 준비.
  * 서버에 없는 구성 고르기 · 범위 · 확정본 · 인쇄 · 내보내기 · 발행은 두지 않는다.
  */
-export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
-  const document = useQ('Q-0046-01', { path: { project_id: projectId, form: FORM } });
+function DocumentPage({
+  projectId,
+  form,
+  screenId,
+}: {
+  projectId: string;
+  form: string;
+  screenId: ScreenId;
+}) {
+  const ids = IDS[screenId];
+  const trace = screenId === 'PG-TRC-02';
+  // 화면에서만 켜는 열 — 기본은 꺼 둔다(양식의 고정 열이 아니다)
+  const [optional, setOptional] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(OPTIONAL_COLUMNS.map(({ key }) => [key, false])),
+  );
+  const document = useQ('Q-0046-01', { path: { project_id: projectId, form } });
   if (document.isError && !document.data) {
     if (
       document.error instanceof HttpError &&
@@ -315,27 +489,34 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
   const data = document.data;
   const missing = missingCells(data);
   const checks = data.publish_checks ?? [];
+  // 추적표의 미추적 항목 · 낡음 수는 요약 칸에 — 식별 줄에는 나머지 셈만
+  const shownInSummary: readonly string[] = trace ? [...GAPS, ...STALE_KEYS] : [];
+  const base = '/projects/' + encodeURIComponent(projectId);
   return (
-    <div data-screen-id="PG-REQ-12">
-      <Link
-        to={'/projects/' + encodeURIComponent(projectId) + '/requirements'}
-        className="text-md text-text-link underline"
-      >
-        {t('page.requirements.title')}
-      </Link>
+    <div data-screen-id={screenId}>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-md">
+        <Link to={base + '/requirements'} className="text-text-link underline">
+          {t('page.requirements.title')}
+        </Link>
+        {trace ? (
+          <Link to={base + '/documents/requirements'} className="text-text-link underline">
+            {t('doc.toRequirementsDocument')}
+          </Link>
+        ) : null}
+      </p>
       <div className="body-split mt-2">
         <div className="split-pair split-toc">
           <aside aria-label={t('doc.tools')} className="flex w-full shrink-0 flex-col gap-4">
             <header className="flex flex-col gap-2">
-              <h1 data-design-id="PG-REQ-12:title" className="text-2xl font-bold text-text-strong">
+              <h1 data-design-id={ids.title} className="text-2xl font-bold text-text-strong">
                 {data.form_name}
               </h1>
-              <p data-design-id="PG-REQ-12:mark">
+              <p data-design-id={ids.mark}>
                 <StatusBadge tone="warning">{t('doc.review')}</StatusBadge>
               </p>
             </header>
             <dl
-              data-design-id="PG-REQ-12:d-ident"
+              data-design-id={ids.ident}
               className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-md"
             >
               <dt className="text-text-muted">{t('doc.tool.form')}</dt>
@@ -346,12 +527,14 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
               <dd className="text-text-strong">{t('doc.version.now')}</dd>
               <dt className="text-text-muted">{t('doc.generated')}</dt>
               <dd className="text-text-strong">{formatWhen(data.generated_at)}</dd>
-              {Object.entries(data.summary ?? {}).map(([name, value]) => (
-                <div key={name} className="contents">
-                  <dt className="text-text-muted">{name}</dt>
-                  <dd className="font-mono text-text-strong">{value}</dd>
-                </div>
-              ))}
+              {Object.entries(data.summary ?? {})
+                .filter(([name]) => !shownInSummary.includes(name))
+                .map(([name, value]) => (
+                  <div key={name} className="contents">
+                    <dt className="text-text-muted">{name}</dt>
+                    <dd className="font-mono text-text-strong">{value}</dd>
+                  </div>
+                ))}
               {Object.entries(data.filters ?? {}).map(([name, value]) => (
                 <div key={name} className="contents">
                   <dt className="text-text-muted">{name}</dt>
@@ -359,7 +542,7 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
                 </div>
               ))}
             </dl>
-            <nav aria-label={t('doc.toc')} data-design-id="PG-REQ-12:d-toc">
+            <nav aria-label={t('doc.toc')} data-design-id={ids.toc}>
               <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.toc')}</h2>
               <ul className="space-y-2">
                 {data.sections.map((section) => (
@@ -376,27 +559,60 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
                 </li>
               </ul>
             </nav>
+            {trace ? (
+              <fieldset data-design-id="PG-TRC-02:optcols" className="flex flex-col gap-1">
+                <legend className="mb-1 text-lg font-bold text-text-strong">
+                  {t('trace.doc.optcols')}
+                </legend>
+                <p className="text-md text-text-muted">{t('trace.doc.optcolsHint')}</p>
+                {OPTIONAL_COLUMNS.map(({ key, label }) => (
+                  <label key={key} className="flex items-center gap-2 text-md text-text-default">
+                    <input
+                      type="checkbox"
+                      checked={optional[key] === true}
+                      onChange={(event) =>
+                        setOptional({ ...optional, [key]: event.target.checked })
+                      }
+                    />
+                    {t(label)}
+                  </label>
+                ))}
+              </fieldset>
+            ) : (
+              <p className="text-md">
+                <Link
+                  data-design-id="PG-REQ-12:l-trc"
+                  to={base + '/traceability/document'}
+                  className="text-text-link underline"
+                >
+                  {t('doc.toTrace')}
+                </Link>
+              </p>
+            )}
           </aside>
           <div className="flex min-w-0 flex-col gap-4">
+            {trace ? <TraceSummary data={data} projectId={projectId} /> : null}
             <article
               aria-label={data.form_name}
               className="w-full max-w-5xl min-w-0 border border-paper-border bg-paper-bg p-5 text-paper-text shadow-sm tablet:p-8"
             >
-              <PaperHead data={data} />
+              <PaperHead data={data} screenId={screenId} />
               {data.sections.length ? (
-                <div data-design-id="PG-REQ-12:d-doc">
+                <div data-design-id={ids.body}>
                   {data.sections.map((section) => (
                     <DocumentSection
                       key={section.id + ':' + data.generated_at}
                       initial={section}
                       projectId={projectId}
+                      form={form}
+                      optional={trace ? optional : undefined}
                     />
                   ))}
                 </div>
               ) : (
                 <p>{t('doc.unwritten')}</p>
               )}
-              <SignBox />
+              <SignBox screenId={screenId} />
             </article>
             <section
               id="document-ready"
@@ -404,13 +620,13 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
               className="max-w-5xl scroll-mt-4 rounded-card border border-surface-border bg-surface-raised p-4"
             >
               <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.ready')}</h2>
-              <p className="mb-2 text-md" data-design-id="PG-REQ-12:n-miss">
+              <p className="mb-2 text-md" data-design-id={ids.missing}>
                 {t('doc.missing', { n: missing })}
               </p>
               {checks.length ? (
                 <ul
                   aria-label={t('doc.need')}
-                  data-design-id="PG-REQ-12:t-need"
+                  data-design-id={ids.need}
                   className="flex flex-col gap-1 text-md"
                 >
                   {checks.map((check, index) => (
@@ -424,7 +640,7 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
                   ))}
                 </ul>
               ) : (
-                <p className="text-md text-text-muted" data-design-id="PG-REQ-12:t-need">
+                <p className="text-md text-text-muted" data-design-id={ids.need}>
                   {t('doc.need.none')}
                 </p>
               )}
@@ -434,4 +650,14 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
       </div>
     </div>
   );
+}
+
+/** 요구사항 정의서 */
+export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
+  return <DocumentPage projectId={projectId} form={FORM} screenId="PG-REQ-12" />;
+}
+
+/** 요구사항 추적표 — 요구마다 이어진 것과 비어 있는 것. 칸의 요구 번호에서 그 요구의 상세로 간다 */
+export function TraceDocumentPage({ projectId }: { projectId: string }) {
+  return <DocumentPage projectId={projectId} form={TRACE_FORM} screenId="PG-TRC-02" />;
 }

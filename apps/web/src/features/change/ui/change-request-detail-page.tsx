@@ -1,5 +1,5 @@
 import { useChangeRefresh } from '../api/refresh';
-import { useTargetRecords } from '../api/target-records';
+import { useSeenRecords, useTargetRecords } from '../api/target-records';
 import { useQ } from '../../../shared/api/queries.generated';
 
 import { useRef, useState } from 'react';
@@ -29,25 +29,46 @@ import {
   asChangeRequest,
   changeFieldName,
   isOpen,
+  kindName,
+  lineLookup,
   statusTone,
   valueText,
   type ChangeTarget,
+  type LineLookup,
   recordPath,
 } from '../model/change-requests';
+import { useRecordNames } from '../api/record-names';
 import { approveAndApply, rejectChange } from '../api/change-requests';
 import { blockedEffect, useImpactPreview } from '../api/impact-preview';
 import { formatWhen } from './change-requests-page';
 import { ImpactPreviewPanel, computedTime } from './impact-preview-panel';
 import { RequestRechecks } from './request-rechecks';
 
-/** 대상 기록 하나의 비교 자리 */
-function diffRows(target: ChangeTarget): DiffRow[] {
-  return target.changes.map((change) => ({
-    id: `${change.path.array ?? ''}#${change.path.line_id ?? ''}#${change.path.field ?? ''}`,
-    label: changeFieldName(change, t),
-    before: valueText(change.old),
-    after: valueText(change.new_value),
+/**
+ * 대상 기록 하나의 비교 자리 — 칸은 표시 이름, 줄은 「수용 기준 1-2」(본 버전 · 지금 버전에서 찾음), 값은 사람이 읽는 글.
+ * 줄의 차례는 줄 이름 차례(같은 줄의 칸끼리 모인다).
+ */
+function diffRows(
+  target: ChangeTarget,
+  lines: LineLookup,
+  names: (id: string) => string | undefined,
+): DiffRow[] {
+  const rows = target.changes.map((change) => ({
+    id: `${change.path.array ?? ''}#${change.path.line_id ?? change.path.client_line_key ?? ''}#${change.path.field ?? ''}`,
+    label: changeFieldName(change, t, lines),
+    before: valueText(change.old, names),
+    after: valueText(change.new_value, names),
+    line: change.path.array ? 1 : 0,
   }));
+  // 머리의 칸이 먼저, 줄은 줄 이름 차례
+  return rows
+    .sort((a, b) => a.line - b.line || a.label.localeCompare(b.label, 'ko', { numeric: true }))
+    .map(({ id, label, before, after }) => ({ id, label, before, after }));
+}
+
+/** 기록 응답의 값 묶음 — 생성기가 빈 object 형을 생략해 따로 읽는다 */
+function valuesOf(record: object | undefined): Readonly<Record<string, unknown>> | undefined {
+  return (record as { field_values?: Record<string, unknown> } | undefined)?.field_values;
 }
 
 function failureText(error: unknown, kind: 'approve' | 'reject'): string {
@@ -78,6 +99,14 @@ export function ChangeRequestDetailPage({
   const session = useSession();
   const targetIds = query.data?.targets?.flatMap((target) => target.target_id ?? []) ?? [];
   const records = useTargetRecords(targetIds);
+  const seenRecords = useSeenRecords(
+    query.data?.targets?.flatMap((target) =>
+      target.target_id && target.seen_ver
+        ? [{ target_id: target.target_id, seen_ver: target.seen_ver }]
+        : [],
+    ) ?? [],
+  );
+  const names = useRecordNames(projectId);
   const [picked, setPicked] = useState<string | null>(null);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   const [mode, setMode] = useState<DiffMode>('side');
@@ -161,7 +190,16 @@ export function ChangeRequestDetailPage({
       : drifted
         ? t('chg.approve.drifted', { n: drifted })
         : impactBlock;
-  const rows = current ? diffRows(current) : [];
+  const rows = current
+    ? diffRows(
+        current,
+        lineLookup(
+          valuesOf(seenRecords[targetIds.indexOf(current.target_id)]?.data),
+          valuesOf(recordOf(current.target_id)),
+        ),
+        names,
+      )
+    : [];
   const counts = diffCounts(rows);
 
   const pick = (id: string) => {
@@ -266,7 +304,10 @@ export function ChangeRequestDetailPage({
             {
               key: 'kind',
               header: t('chg.tgt.kind'),
-              cell: (target) => recordOf(target.target_id)?.kind ?? '…',
+              cell: (target) => {
+                const kind = recordOf(target.target_id)?.kind;
+                return <span className="whitespace-nowrap">{kind ? kindName(kind) : '…'}</span>;
+              },
             },
             {
               key: 'no',
@@ -276,11 +317,11 @@ export function ChangeRequestDetailPage({
                 if (!record) return '…';
                 const to = recordPath(projectId, record.kind, target.target_id);
                 return to ? (
-                  <Link to={to} className="font-mono text-text-link underline">
+                  <Link to={to} className="font-mono whitespace-nowrap text-text-link underline">
                     {record.no}
                   </Link>
                 ) : (
-                  <span className="font-mono">{record.no}</span>
+                  <span className="font-mono whitespace-nowrap">{record.no}</span>
                 );
               },
             },
@@ -315,7 +356,7 @@ export function ChangeRequestDetailPage({
                 return record.version !== target.seen_ver && open ? (
                   <StatusBadge tone="warning">{t('chg.tgt.drifted')}</StatusBadge>
                 ) : (
-                  <span className="text-text-muted">{t('audit.none')}</span>
+                  <span className="whitespace-nowrap text-text-muted">{t('audit.none')}</span>
                 );
               },
             },

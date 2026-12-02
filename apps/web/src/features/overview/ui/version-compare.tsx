@@ -6,12 +6,27 @@ import { t } from '../../../shared/i18n/t';
 import { SelectField } from '../../../shared/ui/base/field';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { changeFieldName, valueText } from '../../change';
+import { changeFieldName, lineLookup, useRecordNames, valueText } from '../../change';
+import { useRecord } from '../../../shared/api/use-record';
 
 const KINDS = ['더함', '고침', '지움', '옮김'] as const;
 
+/** 기록 응답의 값 묶음 — 생성기가 빈 object 형을 생략해 따로 읽는다 */
+function valuesOf(record: object | undefined): Readonly<Record<string, unknown>> | undefined {
+  return (record as { field_values?: Record<string, unknown> } | undefined)?.field_values;
+}
+
 /** 두 버전 비교 — 앞 · 뒤 버전을 골라 서버가 계산한 차이를 칸 · 줄마다 보인다 */
-export function VersionCompare({ recordId, latest }: { recordId: string; latest: number }) {
+export function VersionCompare({
+  recordId,
+  latest,
+  projectId,
+}: {
+  recordId: string;
+  latest: number;
+  /** 값에 든 기록 ID(기능 영역)를 이름으로 바꿀 때 — 모르면 이름 대신 갈음 글 */
+  projectId?: string;
+}) {
   const [from, setFrom] = useState(Math.max(1, latest - 1));
   const [to, setTo] = useState(latest);
   const ready = latest > 1 && from !== to;
@@ -20,6 +35,17 @@ export function VersionCompare({ recordId, latest }: { recordId: string; latest:
     { path: { record_id: recordId }, query: { from_version: from, to_version: to } },
     { enabled: ready, retry: false },
   );
+  // 줄의 칸은 줄 ID 대신 그 줄의 이름으로 — 뒤 버전에서 먼저, 지운 줄은 앞 버전에서 찾는다
+  const after = useRecord(
+    { path: { record_id: recordId }, query: { version: to } },
+    { enabled: ready, retry: false },
+  );
+  const before = useRecord(
+    { path: { record_id: recordId }, query: { version: from } },
+    { enabled: ready, retry: false },
+  );
+  const lines = lineLookup(valuesOf(after.data), valuesOf(before.data));
+  const names = useRecordNames(projectId);
   if (latest < 2) return <p className="text-md text-text-muted">{t('history.compare.single')}</p>;
   const versions = Array.from({ length: latest }, (_, index) => latest - index);
   const rows = (diff.data?.changes ?? []).map((change, index) => ({ ...change, key: index }));
@@ -79,18 +105,22 @@ export function VersionCompare({ recordId, latest }: { recordId: string; latest:
                 key: 'what',
                 header: t('history.compare.what'),
                 cell: (row) =>
-                  changeFieldName({ path: row.path ?? {}, old: row.old, new_value: row.new }, t),
+                  changeFieldName(
+                    { path: row.path ?? {}, old: row.old, new_value: row.new },
+                    t,
+                    lines,
+                  ),
               },
               { key: 'kind', header: t('history.compare.kind'), cell: (row) => row.kind },
               {
                 key: 'old',
                 header: t('history.compare.old', { version: from }),
-                cell: (row) => valueText(row.old) || t('audit.none'),
+                cell: (row) => valueText(row.old, names) || t('audit.none'),
               },
               {
                 key: 'new',
                 header: t('history.compare.new', { version: to }),
-                cell: (row) => valueText(row.new) || t('audit.none'),
+                cell: (row) => valueText(row.new, names) || t('audit.none'),
               },
             ]}
             rows={diff.data ? rows : undefined}

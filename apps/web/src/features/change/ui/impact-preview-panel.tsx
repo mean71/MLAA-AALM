@@ -8,7 +8,7 @@ import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { blockedEffect, type ImpactPreview, type ImpactPreviewItem } from '../api/impact-preview';
-import { changeFieldName } from '../model/change-requests';
+import { changeFieldName, kindName, pathOf } from '../model/change-requests';
 
 /** 계산한 때 — 시:분 */
 export function computedTime(preview: Pick<ImpactPreview, 'computed_at'>): string {
@@ -180,8 +180,8 @@ export function ImpactPreviewPanel({
       header: t('imp.col.via'),
       cell: (item) =>
         item.via_field
-          ? `${item.via_kind} · ${changeFieldName({ path: { field: item.via_field } }, t)}`
-          : item.via_kind,
+          ? `${kindName(item.via_kind)} · ${changeFieldName({ path: pathOf(item.via_field) }, t)}`
+          : kindName(item.via_kind),
     },
     {
       key: 'viaVer',

@@ -1,6 +1,8 @@
 {
   "format": "mlaa-demo-seed/1",
-  "organization": { "name": "예시 연구소" },
+  "organization": {
+    "name": "예시 연구소"
+  },
   "email_domain": "example.com",
   "accounts": [
     {
@@ -17,11 +19,27 @@
       "role": "편집자",
       "team": "기획팀"
     },
-    { "key": "approver", "name": "예시 승인자", "email": "approver.sample", "role": "승인자" }
+    {
+      "key": "approver",
+      "name": "예시 승인자",
+      "email": "approver.sample",
+      "role": "승인자"
+    }
   ],
   "teams": ["기획팀"],
-  "project": { "name": "예시 프로젝트", "type": "제품 회사" },
-  "areas": [{ "key": "a01", "name": "예시 기능 영역", "order": 1, "author": "writer" }],
+  "project": {
+    "name": "예시 프로젝트",
+    "type": "제품 회사"
+  },
+  "areas": [
+    {
+      "key": "a01",
+      "name": "예시 기능 영역",
+      "order": 1,
+      "author": "writer",
+      "approve": true
+    }
+  ],
   "requirements": [
     {
       "key": "r001",
@@ -48,17 +66,31 @@
           "moscow": "권장",
           "cleanup": "정리 전",
           "verify": []
+        },
+        {
+          "no": "1-3",
+          "kind": "수용 기준",
+          "text": "예시 기록의 지난 버전을 읽을 수 있다",
+          "release": "R1",
+          "moscow": "권장",
+          "cleanup": "정리 전",
+          "verify": []
         }
       ],
       "versions": [
-        { "title": "예시 기록은 버전을 갖는다", "description": null, "lines": ["1-1"] },
+        {
+          "title": "예시 기록은 버전을 갖는다",
+          "description": null,
+          "lines": ["1-1"]
+        },
         {
           "title": "예시 기록은 버전을 갖는다",
           "description": "예시 설명",
           "lines": ["1-1", "1-2"]
         }
       ],
-      "approval": "approve"
+      "approval": "approve",
+      "fields": ["보안"]
     },
     {
       "key": "r002",
@@ -78,20 +110,55 @@
           "verify": []
         }
       ],
-      "versions": [{ "title": "예시 목록은 쪽으로 나뉜다", "description": null, "lines": ["2-1"] }],
+      "versions": [
+        {
+          "title": "예시 목록은 쪽으로 나뉜다",
+          "description": null,
+          "lines": ["2-1"]
+        }
+      ],
       "approval": "request"
     }
   ],
-  "trace_links": [{ "from": "r002", "to": "r001", "kind": "관련", "reason": "예시 연결" }],
+  "trace_links": [
+    {
+      "from": "r002",
+      "to": "r001",
+      "kind": "관련",
+      "reason": "예시 연결"
+    }
+  ],
   "change_requests": [
     {
       "key": "c01",
       "target": "r001",
       "by": "writer",
-      "set_line": { "line": "1-2", "field": "aci.moscow", "value": "필수" },
+      "set_line": {
+        "line": "1-2",
+        "field": "aci.moscow",
+        "value": "필수"
+      },
       "reason": "예시 이유",
       "outcome": "apply",
       "decided_by": "approver"
+    },
+    {
+      "key": "c02",
+      "target": "r001",
+      "by": "writer",
+      "add_line": "1-3",
+      "reason": "예시 줄 더하기",
+      "outcome": "apply",
+      "decided_by": "approver"
+    }
+  ],
+  "recheck_closes": [
+    {
+      "target": "r002",
+      "cause": "r001",
+      "close": "영향 없음",
+      "by": "writer",
+      "reason": "예시 이유 — 조건은 그대로"
     }
   ]
 }

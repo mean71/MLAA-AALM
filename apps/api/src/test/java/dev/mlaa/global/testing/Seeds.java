@@ -152,9 +152,26 @@ public final class Seeds {
             .formatted(limit));
   }
 
-  /** 가입 시험의 바탕 — 하루 가입 상한만 넉넉히(기준 자료는 변경 파일이 넣었다. 가입 문은 시험마다 gate로) */
+  /** 가입 인증번호의 서비스 전체 하루 상한 — 제품 기본값과 구별한다 */
+  public static void dailyCodeLimit(PostgreSQLContainer postgres, int limit) throws SQLException {
+    run(
+        postgres,
+        """
+        insert into mlaa.outside_event (id, kind, at, ctrl, ctrl_value)
+        values (gen_random_uuid(), '운영 제어 바꿈', clock_timestamp(), '인증번호 하루 상한', '%1$s');
+        insert into mlaa.service_control_current (ctrl, ctrl_value, changed_event_id, changed_at)
+        select '인증번호 하루 상한', '%1$s', id, at from mlaa.outside_event
+          where ctrl = '인증번호 하루 상한' order by at desc limit 1
+        on conflict (ctrl) do update set ctrl_value = excluded.ctrl_value,
+          changed_event_id = excluded.changed_event_id, changed_at = excluded.changed_at;
+        """
+            .formatted(limit));
+  }
+
+  /** 가입 시험의 바탕 — 하루 가입 상한 · 인증번호 하루 상한만 넉넉히(기준 자료는 변경 파일이 넣었다. 가입 문은 시험마다 gate로) */
   public static void signupBase(PostgreSQLContainer postgres) throws SQLException {
     dailySignupLimit(postgres, 1000);
+    dailyCodeLimit(postgres, 1000);
   }
 
   /** 가입 초대 하나 — 발급자 계정 없이 넣으려고 참조 검사를 잠깐 끈다 */

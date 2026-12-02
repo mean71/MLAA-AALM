@@ -34,6 +34,9 @@ public interface AuditLog {
   /** 가입 처리의 되돌림과 독립된 서비스 상한 사건. */
   void signupLimitReached();
 
+  /** 가입 인증번호 처리의 되돌림과 독립된 서비스 전체 하루 상한 사건. */
+  void signupCodeLimitReached();
+
   /** 로그인 세션 밖에서 서버가 한 일의 허용 한 건 — 설치 명령만. 계정 칸은 비고 출처는 「서버 상태」다. 부르는 쪽 트랜잭션(조직 맥락이 걸린)에 참여한다. */
   void serverAllowed(UUID organizationId, AuditEntry entry);
 

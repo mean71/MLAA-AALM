@@ -12,6 +12,11 @@
     values (#{id}, '가입 상한 닿음', 'P-PREAUTH-SIGNUP', clock_timestamp())
   </insert>
 
+  <insert id="signupCodeLimitReached">
+    insert into mlaa.outside_event (id, kind, action_id, at)
+    values (#{id}, '인증번호 상한 닿음', 'P-PREAUTH-CONTACT', clock_timestamp())
+  </insert>
+
   <insert id="installEvent">
     insert into mlaa.outside_event (id, kind, target, ops_event_id, basis, at)
     values (#{id}, #{kind}, #{target}, #{activationCodeId,jdbcType=OTHER}, #{basis}, clock_timestamp())

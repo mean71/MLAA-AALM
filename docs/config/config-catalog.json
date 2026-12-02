@@ -508,14 +508,28 @@
   "area": "서버",
   "key": "mlaa.mail.recipient-allowlist",
   "env": "MLAA_MAIL_ALLOWLIST",
-  "mean": "test에서 보낼 수 있는 받는 사람 목록(우리 주소만)",
+  "mean": "test에서 메일 발송 제한 해제 전에 보낼 수 있는 받는 사람 목록(우리 주소만) — 비면 제한 없음",
   "local": "(해당 없음)",
-  "test": "(담당 주소 — 개인정보라 저장소에 두지 않음)",
+  "test": "(해제 전: 담당 주소 — 개인정보라 저장소에 두지 않음 / 해제 뒤: 비움)",
   "prod": "(없음 — 제한 없음)",
   "kind": "환경변수(공개 값)",
   "who": "사람(처음 한 번) → SSM config",
-  "missing": "test에서 없으면 시동 실패",
-  "fail": true
+  "missing": "제한 없음(모든 주소로 보냄)",
+  "fail": false
+ },
+ {
+  "id": "S-43",
+  "area": "서버",
+  "key": "mlaa.mail.configuration-set",
+  "env": "MLAA_MAIL_CONFIGURATION_SET",
+  "mean": "메일마다 붙이는 설정 세트 이름 — 반송 · 불만 사건을 알림으로 보내는 곳",
+  "local": "(해당 없음 — 보내지 않음)",
+  "test": "(인프라 출력 — 메일 스택의 설정 세트)",
+  "prod": "(운영을 올릴 때 정함)",
+  "kind": "환경변수(공개 값)",
+  "who": "인프라 출력 → SSM config",
+  "missing": "붙이지 않음 — 반송 · 불만 사건이 나오지 않음",
+  "fail": false
  },
  {
   "id": "S-50",
@@ -692,11 +706,11 @@
   "env": "MLAA_BOOTSTRAP_ADMIN_EMAIL",
   "mean": "첫 서비스 관리자 주소 — 첫 접속 링크가 가는 곳(개인정보 — 저장소에 두지 않음)",
   "local": "ops@mlaa.test(local-demo.ps1 기본)",
-  "test": "(담당 — SSM, 메일 허용 목록 안)",
+  "test": "(담당 — SSM, 메일 허용 목록이 있으면 그 안)",
   "prod": "(담당 — SSM)",
   "kind": "실행 때 설정(개인정보)",
   "who": "사람(처음 한 번) → SSM",
-  "missing": "설치 명령이면 시동 실패 · test에서 허용 목록 밖이면 시동 실패",
+  "missing": "설치 명령이면 시동 실패 · test에서 허용 목록이 있고 그 밖이면 시동 실패",
   "fail": true
  },
  {

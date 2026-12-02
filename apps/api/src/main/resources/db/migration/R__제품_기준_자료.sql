@@ -307,13 +307,14 @@ VALUES ('이용약관', 1, '첫 판 — 공개 전 서비스 관리자가 새 �
        ('개인정보 처리방침', 1, '첫 판 — 공개 전 서비스 관리자가 새 판을 게시함', clock_timestamp(), NULL, false, clock_timestamp())
 ON CONFLICT (kind, ver) DO NOTHING;
 
--- 운영 제어 기본값 — 가입 문 닫힘 · 하루 가입 상한 20[가설]. 조직 밖 사건(운영자 없음 · 사유 기본값)과 지금 값
+-- 운영 제어 기본값 — 가입 문 닫힘 · 하루 가입 상한 20[가설] · 인증번호 하루 상한 100[가설 — 하루 가입 상한의 다섯 배]. 조직 밖 사건(운영자 없음 · 사유 기본값)과 지금 값
 INSERT INTO mlaa.outside_event (id, kind, op_id, action_id, reason, at, ctrl, ctrl_value)
 VALUES ('00000000-0000-7000-8000-0000000000e1', '운영 제어 바꿈', NULL, 'P-OP-SERVICE-CONTROL', '기본값', clock_timestamp(), '가입 문', '닫힘'),
-       ('00000000-0000-7000-8000-0000000000e2', '운영 제어 바꿈', NULL, 'P-OP-SERVICE-CONTROL', '기본값', clock_timestamp(), '하루 가입 상한', '20')
+       ('00000000-0000-7000-8000-0000000000e2', '운영 제어 바꿈', NULL, 'P-OP-SERVICE-CONTROL', '기본값', clock_timestamp(), '하루 가입 상한', '20'),
+       ('00000000-0000-7000-8000-0000000000e3', '운영 제어 바꿈', NULL, 'P-OP-SERVICE-CONTROL', '기본값', clock_timestamp(), '인증번호 하루 상한', '100')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO mlaa.service_control_current (ctrl, ctrl_value, changed_event_id, changed_at)
-SELECT e.ctrl, e.ctrl_value, e.id, e.at FROM mlaa.outside_event e WHERE e.id IN ('00000000-0000-7000-8000-0000000000e1', '00000000-0000-7000-8000-0000000000e2')
+SELECT e.ctrl, e.ctrl_value, e.id, e.at FROM mlaa.outside_event e WHERE e.id IN ('00000000-0000-7000-8000-0000000000e1', '00000000-0000-7000-8000-0000000000e2', '00000000-0000-7000-8000-0000000000e3')
 ON CONFLICT (ctrl) DO NOTHING;
 
 -- 대조: 이 파일이 넣으려던 기준 자료와 DB가 다르면 멈춘다(운영 값 · 조직이 만든 역할 · 새 고지 판은 보지 않음)
@@ -361,10 +362,11 @@ BEGIN
   IF n > 0 THEN RAISE EXCEPTION '기준 자료 대조 실패 — 고지 문서 첫 판 % 줄의 본문이 이 파일과 다릅니다', n; END IF;
 
   SELECT count(*) INTO n FROM mlaa.outside_event
-  WHERE id IN ('00000000-0000-7000-8000-0000000000e1', '00000000-0000-7000-8000-0000000000e2')
+  WHERE id IN ('00000000-0000-7000-8000-0000000000e1', '00000000-0000-7000-8000-0000000000e2', '00000000-0000-7000-8000-0000000000e3')
     AND (kind, action_id, reason, ctrl, ctrl_value) NOT IN (
       ('운영 제어 바꿈', 'P-OP-SERVICE-CONTROL', '기본값', '가입 문', '닫힘'),
-      ('운영 제어 바꿈', 'P-OP-SERVICE-CONTROL', '기본값', '하루 가입 상한', '20'));
+      ('운영 제어 바꿈', 'P-OP-SERVICE-CONTROL', '기본값', '하루 가입 상한', '20'),
+      ('운영 제어 바꿈', 'P-OP-SERVICE-CONTROL', '기본값', '인증번호 하루 상한', '100'));
   IF n > 0 THEN RAISE EXCEPTION '기준 자료 대조 실패 — 운영 제어 기본값 사건 % 줄의 칸이 이 파일과 다릅니다', n; END IF;
 END $do$;
 

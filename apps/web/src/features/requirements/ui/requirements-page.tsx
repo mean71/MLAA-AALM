@@ -17,8 +17,7 @@ import {
   useProjectPermissions,
 } from '../../../shared/api/use-project-permissions';
 import { Checkbox, SelectField, TextField } from '../../../shared/ui/base/field';
-import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
-import { PageHead } from '../../../shared/ui/page-head/page-head';
+import { type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 import {
   criteriaCount,
@@ -32,6 +31,15 @@ import { saveRequirementVersion } from '../api/requirements';
 import { readAreaValues, type AreaItem } from '../model/areas';
 import { useMemberNames } from '../api/assignment';
 import { APPLICABLE_FIELDS, matchPlaces } from '../model/requirements';
+
+import {
+  linesOf,
+  RecordLinesTable,
+  RecordListFrame,
+  RecordPeek,
+  valuesOf,
+} from '../../foundation/records';
+import { REQUIREMENT_SCREEN } from '../model/requirement-screen';
 
 import { AreaEditor } from './area-editor';
 import { RequirementEditor } from './requirement-editor';
@@ -58,98 +66,41 @@ function RequirementPeek({
   const navigate = useNavigate();
   const record = useRecord({ path: { record_id: recordId } });
   const areas = useAreas(projectId);
-  const values = readFieldValues(record.data ? fieldValuesOf(record.data) : undefined);
   return (
-    <aside
-      aria-label="고른 요구"
-      data-screen-id="PG-REQ-01-peek"
-      data-design-id="PG-REQ-01:d-peek"
-      className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4"
-    >
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="text-xl font-bold text-text-strong">고른 요구</h2>
-        <Button onClick={onClose} aria-label="옆 상세 닫기">
-          ×
-        </Button>
-      </div>
-      {record.isError ? (
-        <ErrorState
-          error={record.error}
-          onRetry={() => void record.refetch()}
-          retrying={record.isFetching}
-        />
-      ) : !record.data ? (
-        <p role="status">{t('common.loading')}</p>
-      ) : (
+    <RecordPeek
+      screen={REQUIREMENT_SCREEN}
+      label="고른 요구"
+      screenId="PG-REQ-01-peek"
+      designId="PG-REQ-01:d-peek"
+      record={record}
+      onClose={onClose}
+      display={(key, values) =>
+        key === 'req.group'
+          ? (areas.data?.find((a) => a.id === values['req.group'])?.title ??
+            (values['req.group'] as string | undefined) ??
+            '미정')
+          : undefined
+      }
+      actions={
         <>
-          <p className="font-mono text-md text-text-muted">{record.data.no}</p>
-          <h3 className="my-2 font-semibold text-text-strong">{record.data.title}</h3>
-          <dl className="mb-3 flex flex-col gap-2 text-md">
-            <div>
-              <dt className="text-text-muted">분류</dt>
-              <dd>{values['req.class'] ?? '미정'}</dd>
-            </div>
-            <div>
-              <dt className="text-text-muted">상태</dt>
-              <dd>{record.data.state}</dd>
-            </div>
-            <div>
-              <dt className="text-text-muted">기능 영역</dt>
-              <dd>
-                {areas.data?.find((a) => a.id === values['req.group'])?.title ??
-                  values['req.group'] ??
-                  '미정'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-text-muted">해결 방안</dt>
-              <dd className="whitespace-pre-wrap">
-                {values['req.solution'] || '해당 없음 — 적지 않은 요구는 실현으로 갈음한다'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-text-muted">비고</dt>
-              <dd>{values['req.memo'] || '해당 없음 — 덧붙인 말이 없음'}</dd>
-            </div>
-          </dl>
-          <DataTable
-            label="고른 요구의 수용 기준"
-            columns={[
-              { key: 'no', header: '번호', cell: (line) => line['aci.line_no'] },
-              { key: 'text', header: '내용', cell: (line) => line['aci.text'] },
-              {
-                key: 'verify',
-                header: '검증 방법',
-                cell: (line) => line.verify_methods?.join(' · ') || '미정',
-              },
-            ]}
-            rows={(values.aci_lines ?? []).slice(0, 12)}
-            rowKey={(line) => String(line.line_id ?? line['aci.line_no'])}
-            emptyText="수용 기준이 없습니다"
-          />
-          {(values.aci_lines?.length ?? 0) > 12 ? (
-            <p className="mt-2 text-md text-text-muted">처음 12줄 — 자세히에서 전체를 봅니다</p>
-          ) : null}
-          <div className="mt-3 flex gap-2">
-            <Button
-              data-design-id="PG-REQ-01:b-full"
-              onClick={() =>
-                void navigate(
-                  `/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(recordId)}`,
-                )
-              }
-            >
-              자세히
+          <Button
+            data-design-id="PG-REQ-01:b-full"
+            onClick={() =>
+              void navigate(
+                `/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(recordId)}`,
+              )
+            }
+          >
+            자세히
+          </Button>
+          {canWrite && record.data ? (
+            <Button onClick={() => onEdit(record.data!)}>
+              {isApprovedState(record.data.state) ? t('req.propose') : '편집'}
             </Button>
-            {canWrite ? (
-              <Button onClick={() => onEdit(record.data!)}>
-                {isApprovedState(record.data.state) ? t('req.propose') : '편집'}
-              </Button>
-            ) : null}
-          </div>
+          ) : null}
         </>
-      )}
-    </aside>
+      }
+    />
   );
 }
 
@@ -715,264 +666,192 @@ export function RequirementsPage({
       </li>
     );
   };
-  return (
-    <div
-      data-screen-id="PG-REQ-01"
-      onKeyDown={(event) => {
-        if (
-          !peekId ||
-          (event.target as HTMLElement).closest('input,textarea,select,[contenteditable]')
-        )
-          return;
-        const index = rows?.findIndex((r) => r.id === peekId) ?? -1;
-        const next =
-          event.key === 'ArrowDown' ? index + 1 : event.key === 'ArrowUp' ? index - 1 : -1;
-        if (next >= 0 && rows?.[next]) {
-          event.preventDefault();
-          update('selected', rows[next].id, false);
-        }
+  // 휴지통 보기 스위치 — 켜면 목록 자리에 휴지통에 든 요구를 보인다
+  const trashToggle = (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={trash}
+      title={t('trash.toggle.hint')}
+      data-design-id="PG-COM-12:f-bin"
+      className={
+        'inline-flex h-10 items-center gap-2 rounded-md border px-3 text-md font-semibold ' +
+        (trash
+          ? 'border-state-selected-border bg-state-selected text-text-strong'
+          : 'border-surface-border-strong bg-surface-raised text-text-default')
+      }
+      onClick={() => {
+        setPicked([]);
+        setConfirmingTrash(false);
+        setTrashNote(null);
+        const next = new URLSearchParams(search);
+        if (trash) next.delete('trash');
+        else next.set('trash', '1');
+        next.delete('page');
+        next.delete('selected');
+        next.delete('panel');
+        setSearch(next);
       }}
     >
-      <PageHead
-        titleDesignId="PG-REQ-01:title"
-        title={t('page.requirements.title')}
-        actions={
-          <>
-            <Button
-              data-design-id="PG-REQ-01:b-doc"
-              onClick={() =>
-                void navigate(`/projects/${encodeURIComponent(projectId)}/documents/requirements`)
-              }
-            >
-              문서로 보기
-            </Button>
-            {blocked ? (
-              <span id="req-new-why" className="text-md text-text-muted">
-                {archived ? t('project.archived.blocked') : t('req.new.blocked')}
-              </span>
-            ) : null}
-            <Button
-              data-design-id="PG-REQ-01:b-new"
-              variant="primary"
-              aria-disabled={blocked || undefined}
-              aria-describedby={blocked ? 'req-new-why' : undefined}
-              onClick={() => {
-                if (!blocked) {
-                  setEditingRecord(null);
-                  setPanel(true);
-                }
-              }}
-            >
-              {t('req.new')}
-            </Button>
-          </>
+      <span
+        aria-hidden="true"
+        className={
+          'inline-block h-4 w-7 rounded-full border border-surface-border-strong p-px ' +
+          (trash ? 'bg-state-selected-border' : 'bg-surface-sunken')
         }
-      />
-      <form
-        role="search"
-        aria-label="요구 찾기"
-        className="mb-3 flex flex-wrap items-end gap-2"
-        onSubmit={(event) => event.preventDefault()}
       >
-        <TextField
-          data-design-id="PG-REQ-01:kw"
-          label="검색어"
-          type="search"
-          maxLength={200}
-          value={keyword}
-          onChange={(event) => update('q', event.target.value)}
-        />
-        <Button
-          data-design-id="PG-REQ-01:b-more"
-          aria-expanded={more}
-          onClick={() => setMore(!more)}
-        >
-          조건 더 보기
-          {filterCount ? ` (${filterCount})` : ''}
-        </Button>
-        <Button onClick={clearFilters}>거르기 풀기</Button>
-      </form>
-      {more ? (
-        <section
-          aria-label="더 보는 조건"
-          data-design-id="PG-REQ-01:q"
-          className="mb-3 flex flex-wrap items-end gap-3"
-        >
-          <SelectField
-            data-design-id="PG-REQ-01:kindf"
-            label="분류"
-            value={kind}
-            onChange={(e) => update('class', e.target.value)}
-          >
-            <option value="">전부</option>
-            <option>기능</option>
-            <option>비기능</option>
-          </SelectField>
-          <SelectField
-            label="기록 상태"
-            value={shown}
-            onChange={(e) => update('state', e.target.value)}
-          >
-            <option value="">전부</option>
-            <option>초안</option>
-            <option>승인</option>
-            <option>폐기</option>
-          </SelectField>
-          <SelectField
-            label="릴리스"
-            value={release}
-            onChange={(e) => update('release', e.target.value)}
-          >
-            <option value="">전부</option>
-            {['R1', 'R2', '나중', '제외'].map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </SelectField>
-          <SelectField
-            data-design-id="PG-REQ-01:prif"
-            label="줄 등급"
-            value={moscow}
-            onChange={(e) => update('moscow', e.target.value)}
-          >
-            <option value="">전부</option>
-            {['필수', '권장', '선택', '제외'].map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </SelectField>
-          <SelectField
-            data-design-id="PG-REQ-01:areaf"
-            label="적용 분야"
-            value={field ?? ''}
-            onChange={(e) => update('field', e.target.value)}
-          >
-            <option value="">전부</option>
-            {APPLICABLE_FIELDS.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </SelectField>
-          <ParentFilter
-            projectId={projectId}
-            value={parentFilter}
-            onChange={(id) => update('parent', id)}
-          />
-          <Checkbox
-            label="폐기 포함"
-            checked={includeDiscarded}
-            onChange={(e) => update('include_discarded', String(e.target.checked))}
-          />
-          <SelectField
-            data-design-id="PG-REQ-01:only"
-            label="빠진 것만"
-            value={only}
-            onChange={(e) => update('only', e.target.value)}
-          >
-            <option value="">전부</option>
-            {['검증 방법 없음', '시험 케이스 없음', '받은 설계 없음'].map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </SelectField>
-        </section>
-      ) : null}
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={trash}
-          title={t('trash.toggle.hint')}
-          data-design-id="PG-COM-12:f-bin"
+        <span
           className={
-            'inline-flex h-10 items-center gap-2 rounded-md border px-3 text-md font-semibold ' +
-            (trash
-              ? 'border-state-selected-border bg-state-selected text-text-strong'
-              : 'border-surface-border-strong bg-surface-raised text-text-default')
+            'block size-3 rounded-full bg-surface-raised transition-transform ' +
+            (trash ? 'translate-x-3' : '')
           }
-          onClick={() => {
-            setPicked([]);
-            setConfirmingTrash(false);
-            setTrashNote(null);
-            const next = new URLSearchParams(search);
-            if (trash) next.delete('trash');
-            else next.set('trash', '1');
-            next.delete('page');
-            next.delete('selected');
-            next.delete('panel');
-            setSearch(next);
-          }}
-        >
-          <span
-            aria-hidden="true"
-            className={
-              'inline-block h-4 w-7 rounded-full border border-surface-border-strong p-px ' +
-              (trash ? 'bg-state-selected-border' : 'bg-surface-sunken')
-            }
+        />
+      </span>
+      {t('trash.toggle')}
+    </button>
+  );
+  const tocToggle = (
+    <Button
+      data-design-id="PG-REQ-01:tocon"
+      aria-pressed={tocOpen}
+      onClick={() => setTocOpen(!tocOpen)}
+    >
+      분류 목차
+    </Button>
+  );
+  const toc = tocOpen ? (
+    <section
+      aria-label={t('area.toc')}
+      data-design-id="PG-REQ-01:d-toc"
+      className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-3 "
+    >
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h2 className="font-semibold text-text-strong">분류 목차</h2>
+        {blocked ? null : (
+          <Button
+            onClick={() => {
+              setEditingArea(null);
+              setAreaSaved(false);
+              update('panel', AREA_PANEL, false);
+            }}
           >
-            <span
-              className={
-                'block size-3 rounded-full bg-surface-raised transition-transform ' +
-                (trash ? 'translate-x-3' : '')
-              }
-            />
-          </span>
-          {t('trash.toggle')}
-        </button>
-        <Button
-          data-design-id="PG-REQ-01:tocon"
-          aria-pressed={tocOpen}
-          onClick={() => setTocOpen(!tocOpen)}
-        >
-          분류 목차
-        </Button>
-        <SelectField
-          data-design-id="PG-REQ-01:pg-size"
-          label="쪽 크기"
-          value={size}
-          onChange={(e) => update('size', e.target.value)}
-        >
-          {[25, 50, 100].map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField label="정렬" value={sort} onChange={(e) => update('sort', e.target.value)}>
-          {[
-            ['no', '번호 오름차순'],
-            ['-no', '번호 내림차순'],
-            ['title', '이름 오름차순'],
-            ['-title', '이름 내림차순'],
-            ['state,no', '상태 · 번호 오름차순'],
-            ['version', '버전 오름차순'],
-            ['-version', '버전 내림차순'],
-            ['req.class,no', '분류 · 번호 오름차순'],
-            ['req.status,no', '요구 상태 · 번호 오름차순'],
-            ['req.order,no', '순서 · 번호 오름차순'],
-            ['-record_version_at', '최근 편집순'],
-          ].map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </SelectField>
-        <details>
-          <summary className="cursor-pointer text-md text-text-link">열 고르기</summary>
-          <div className="flex flex-wrap gap-3 rounded-md border border-surface-border bg-surface-raised p-3">
-            {extra.map((col) => (
-              <Checkbox
-                key={col.key}
-                label={col.header}
-                checked={optionalColumns.includes(col.key)}
-                onChange={() =>
-                  setOptionalColumns((old) =>
-                    old.includes(col.key)
-                      ? old.filter((key) => key !== col.key)
-                      : [...old, col.key],
-                  )
-                }
-              />
-            ))}
-          </div>
-        </details>
+            {t('area.add')}
+          </Button>
+        )}
       </div>
+      {areas.isError ? (
+        <ErrorState
+          error={areas.error}
+          onRetry={() => void areas.refetch()}
+          retrying={areas.isFetching}
+        />
+      ) : areas.data ? (
+        <>
+          <details open>
+            <summary className="text-md font-semibold text-text-strong">기능</summary>
+            {areas.data.length ? (
+              <ul>
+                {[
+                  ...areas.data.filter((area) => area.is_common),
+                  ...areas.data.filter((area) => !area.is_common),
+                ].map((area) => areaNode(area))}
+              </ul>
+            ) : (
+              <p className="text-md text-text-muted">{t('area.empty')}</p>
+            )}
+          </details>
+          <button
+            type="button"
+            className="mt-2 rounded-sm text-md font-semibold text-text-link"
+            onClick={() => update('class', '비기능')}
+          >
+            비기능
+          </button>
+        </>
+      ) : (
+        <p role="status">{t('common.loading')}</p>
+      )}
+    </section>
+  ) : null;
+  const conditions = (
+    <>
+      <SelectField
+        data-design-id="PG-REQ-01:kindf"
+        label="분류"
+        value={kind}
+        onChange={(e) => update('class', e.target.value)}
+      >
+        <option value="">전부</option>
+        <option>기능</option>
+        <option>비기능</option>
+      </SelectField>
+      <SelectField
+        label="기록 상태"
+        value={shown}
+        onChange={(e) => update('state', e.target.value)}
+      >
+        <option value="">전부</option>
+        <option>초안</option>
+        <option>승인</option>
+        <option>폐기</option>
+      </SelectField>
+      <SelectField
+        label="릴리스"
+        value={release}
+        onChange={(e) => update('release', e.target.value)}
+      >
+        <option value="">전부</option>
+        {['R1', 'R2', '나중', '제외'].map((value) => (
+          <option key={value}>{value}</option>
+        ))}
+      </SelectField>
+      <SelectField
+        data-design-id="PG-REQ-01:prif"
+        label="줄 등급"
+        value={moscow}
+        onChange={(e) => update('moscow', e.target.value)}
+      >
+        <option value="">전부</option>
+        {['필수', '권장', '선택', '제외'].map((value) => (
+          <option key={value}>{value}</option>
+        ))}
+      </SelectField>
+      <SelectField
+        data-design-id="PG-REQ-01:areaf"
+        label="적용 분야"
+        value={field ?? ''}
+        onChange={(e) => update('field', e.target.value)}
+      >
+        <option value="">전부</option>
+        {APPLICABLE_FIELDS.map((value) => (
+          <option key={value}>{value}</option>
+        ))}
+      </SelectField>
+      <ParentFilter
+        projectId={projectId}
+        value={parentFilter}
+        onChange={(id) => update('parent', id)}
+      />
+      <Checkbox
+        label="폐기 포함"
+        checked={includeDiscarded}
+        onChange={(e) => update('include_discarded', String(e.target.checked))}
+      />
+      <SelectField
+        data-design-id="PG-REQ-01:only"
+        label="빠진 것만"
+        value={only}
+        onChange={(e) => update('only', e.target.value)}
+      >
+        <option value="">전부</option>
+        {['검증 방법 없음', '시험 케이스 없음', '받은 설계 없음'].map((value) => (
+          <option key={value}>{value}</option>
+        ))}
+      </SelectField>
+    </>
+  );
+  const bands = (
+    <>
       <ApprovalTodoBand
         projectId={projectId}
         open={todoOpen}
@@ -1041,193 +920,225 @@ export function RequirementsPage({
           )}
         </div>
       ) : null}
-      {trash ? (
-        <TrashList
+    </>
+  );
+  const side = (
+    <>
+      {todoOpen ? (
+        <ApprovalTodoPanel
           projectId={projectId}
-          canWrite={!blocked}
-          page={page}
-          size={size}
-          onPage={(n) => update('page', String(n), false)}
+          onClose={() => setPanel(false)}
+          onOpenArea={(areaId, requestId) => {
+            const area = areas.data?.find((item) => item.id === areaId);
+            if (!area) return;
+            setEditingArea(area);
+            setAreaRequest(requestId);
+            update('panel', AREA_PANEL, false);
+          }}
         />
-      ) : (
-        <div className="body-split">
-          <div className="split-pair split-toc">
-            {tocOpen ? (
-              <section
-                aria-label={t('area.toc')}
-                data-design-id="PG-REQ-01:d-toc"
-                className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-3 "
-              >
-                <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <h2 className="font-semibold text-text-strong">분류 목차</h2>
-                  {blocked ? null : (
-                    <Button
-                      onClick={() => {
-                        setEditingArea(null);
-                        setAreaSaved(false);
-                        update('panel', AREA_PANEL, false);
-                      }}
-                    >
-                      {t('area.add')}
-                    </Button>
-                  )}
-                </div>
-                {areas.isError ? (
-                  <ErrorState
-                    error={areas.error}
-                    onRetry={() => void areas.refetch()}
-                    retrying={areas.isFetching}
-                  />
-                ) : areas.data ? (
-                  <>
-                    <details open>
-                      <summary className="text-md font-semibold text-text-strong">기능</summary>
-                      {areas.data.length ? (
-                        <ul>
-                          {[
-                            ...areas.data.filter((area) => area.is_common),
-                            ...areas.data.filter((area) => !area.is_common),
-                          ].map((area) => areaNode(area))}
-                        </ul>
-                      ) : (
-                        <p className="text-md text-text-muted">{t('area.empty')}</p>
-                      )}
-                    </details>
-                    <button
-                      type="button"
-                      className="mt-2 rounded-sm text-md font-semibold text-text-link"
-                      onClick={() => update('class', '비기능')}
-                    >
-                      비기능
-                    </button>
-                  </>
-                ) : (
-                  <p role="status">{t('common.loading')}</p>
-                )}
-              </section>
-            ) : null}
-            <div className="body-split min-w-0 w-full">
-              <div className="split-pair">
-                <div className="w-full min-w-0 flex-1">
-                  <div data-design-id="PG-REQ-01:t-list">
-                    <DataTable
-                      label={t('req.table')}
-                      emptyDesignId="PG-REQ-01:empty"
-                      columns={cols}
-                      rows={rows}
-                      rowKey={(row) => row.id}
-                      rowId={(row) => 'requirement-' + row.id}
-                      onRowClick={openPeek}
-                      selectedKey={peekId ?? undefined}
-                      expandedRow={(row) =>
-                        expanded.includes(row.id) ? <RequirementLines recordId={row.id} /> : null
-                      }
-                      emptyText={
-                        keyword || filterCount
-                          ? '거른 조건에 맞는 것이 없습니다 — 거르기 풀기를 눌러 주세요'
-                          : t('req.empty')
-                      }
-                      paging={
-                        requirements.data
-                          ? {
-                              page,
-                              size,
-                              total: requirements.data.total,
-                              showRange: true,
-                              onPage: (n) => update('page', String(n), false),
-                              designIds: { range: 'PG-REQ-01:n-hit', nav: 'PG-REQ-01:pg-nav' },
-                            }
-                          : undefined
-                      }
-                    />
-                  </div>
-                </div>
-                {todoOpen ? (
-                  <ApprovalTodoPanel
-                    projectId={projectId}
-                    onClose={() => setPanel(false)}
-                    onOpenArea={(areaId, requestId) => {
-                      const area = areas.data?.find((item) => item.id === areaId);
-                      if (!area) return;
-                      setEditingArea(area);
-                      setAreaRequest(requestId);
-                      update('panel', AREA_PANEL, false);
-                    }}
-                  />
-                ) : null}
-                {peekId && !editing && !addingArea && !todoOpen ? (
-                  <RequirementPeek
-                    key={peekId}
-                    projectId={projectId}
-                    recordId={peekId}
-                    canWrite={!blocked}
-                    onClose={() => update('selected', '', false)}
-                    onEdit={openEdit}
-                  />
-                ) : null}
-                {addingArea && areaPanelAllowed && (!blocked || editingArea) ? (
-                  <AreaEditor
-                    key={editingArea?.id ?? 'new'}
-                    projectId={projectId}
-                    editing={editingArea}
-                    readOnly={blocked}
-                    approvalRequestId={areaRequest}
-                    onClose={() => {
-                      setAreaRequest(null);
-                      setPanel(false);
-                    }}
-                    onSaved={(id) => {
-                      setSelectedArea(id);
-                      setAreaSaved(true);
-                      setPanel(false);
-                      void refresh();
-                    }}
-                  />
-                ) : null}
-                {editing && !blocked ? (
-                  <RequirementEditor
-                    key={editingRecord?.id ?? 'new'}
-                    projectId={projectId}
-                    editing={
-                      editingRecord
-                        ? {
-                            id: editingRecord.id,
-                            no: editingRecord.no,
-                            version: editingRecord.version,
-                            title: editingRecord.title ?? '',
-                            fieldValues: readFieldValues(fieldValuesOf(editingRecord)),
-                            gitLink: (editingRecord as { git_link?: string }).git_link,
-                            description: (editingRecord as { description?: string }).description,
-                          }
-                        : null
-                    }
-                    propose={editingRecord ? isApprovedState(editingRecord.state) : false}
-                    initialAreaId={selectedArea}
-                    onClose={() => setPanel(false)}
-                    onSaved={(id) => {
-                      const proposed = editingRecord && isApprovedState(editingRecord.state);
-                      setPanel(false);
-                      reload();
-                      void navigate(
-                        proposed
-                          ? `/projects/${projectId}/changes/${id}`
-                          : `/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(id)}`,
-                      );
-                    }}
-                  />
-                ) : null}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+      ) : null}
+      {peekId && !editing && !addingArea && !todoOpen ? (
+        <RequirementPeek
+          key={peekId}
+          projectId={projectId}
+          recordId={peekId}
+          canWrite={!blocked}
+          onClose={() => update('selected', '', false)}
+          onEdit={openEdit}
+        />
+      ) : null}
+      {addingArea && areaPanelAllowed && (!blocked || editingArea) ? (
+        <AreaEditor
+          key={editingArea?.id ?? 'new'}
+          projectId={projectId}
+          editing={editingArea}
+          readOnly={blocked}
+          approvalRequestId={areaRequest}
+          onClose={() => {
+            setAreaRequest(null);
+            setPanel(false);
+          }}
+          onSaved={(id) => {
+            setSelectedArea(id);
+            setAreaSaved(true);
+            setPanel(false);
+            void refresh();
+          }}
+        />
+      ) : null}
+      {editing && !blocked ? (
+        <RequirementEditor
+          key={editingRecord?.id ?? 'new'}
+          projectId={projectId}
+          editing={
+            editingRecord
+              ? {
+                  id: editingRecord.id,
+                  no: editingRecord.no,
+                  version: editingRecord.version,
+                  title: editingRecord.title ?? '',
+                  fieldValues: readFieldValues(fieldValuesOf(editingRecord)),
+                  gitLink: (editingRecord as { git_link?: string }).git_link,
+                  description: (editingRecord as { description?: string }).description,
+                }
+              : null
+          }
+          propose={editingRecord ? isApprovedState(editingRecord.state) : false}
+          initialAreaId={selectedArea}
+          onClose={() => setPanel(false)}
+          onSaved={(id) => {
+            const proposed = editingRecord && isApprovedState(editingRecord.state);
+            setPanel(false);
+            reload();
+            void navigate(
+              proposed
+                ? `/projects/${projectId}/changes/${id}`
+                : `/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(id)}`,
+            );
+          }}
+        />
+      ) : null}
+    </>
+  );
+  return (
+    <RecordListFrame
+      screenId="PG-REQ-01"
+      title={t('page.requirements.title')}
+      titleDesignId="PG-REQ-01:title"
+      headActions={
+        <>
+          <Button
+            data-design-id="PG-REQ-01:b-doc"
+            onClick={() =>
+              void navigate(`/projects/${encodeURIComponent(projectId)}/documents/requirements`)
+            }
+          >
+            문서로 보기
+          </Button>
+          {blocked ? (
+            <span id="req-new-why" className="text-md text-text-muted">
+              {archived ? t('project.archived.blocked') : t('req.new.blocked')}
+            </span>
+          ) : null}
+          <Button
+            data-design-id="PG-REQ-01:b-new"
+            variant="primary"
+            aria-disabled={blocked || undefined}
+            aria-describedby={blocked ? 'req-new-why' : undefined}
+            onClick={() => {
+              if (!blocked) {
+                setEditingRecord(null);
+                setPanel(true);
+              }
+            }}
+          >
+            {t('req.new')}
+          </Button>
+        </>
+      }
+      search={{
+        label: '요구 찾기',
+        keyword,
+        onKeyword: (value) => update('q', value),
+        keywordDesignId: 'PG-REQ-01:kw',
+        moreOpen: more,
+        onMore: () => setMore(!more),
+        moreDesignId: 'PG-REQ-01:b-more',
+        filterCount,
+        onClear: clearFilters,
+      }}
+      conditions={conditions}
+      conditionsDesignId="PG-REQ-01:q"
+      toolbarStart={
+        <>
+          {trashToggle}
+          {tocToggle}
+        </>
+      }
+      pageSize={{
+        value: size,
+        options: [25, 50, 100],
+        onChange: (value) => update('size', value),
+        designId: 'PG-REQ-01:pg-size',
+      }}
+      sort={{ value: sort, options: SORTS, onChange: (value) => update('sort', value) }}
+      optional={{
+        columns: extra,
+        chosen: optionalColumns,
+        onToggle: (key) =>
+          setOptionalColumns((old) =>
+            old.includes(key) ? old.filter((item) => item !== key) : [...old, key],
+          ),
+      }}
+      bands={bands}
+      body={
+        trash ? (
+          <TrashList
+            projectId={projectId}
+            canWrite={!blocked}
+            page={page}
+            size={size}
+            onPage={(n) => update('page', String(n), false)}
+          />
+        ) : undefined
+      }
+      toc={toc}
+      table={{
+        designId: 'PG-REQ-01:t-list',
+        label: t('req.table'),
+        emptyDesignId: 'PG-REQ-01:empty',
+        columns: cols,
+        rows,
+        rowKey: (row) => row.id,
+        rowId: (row) => 'requirement-' + row.id,
+        onRowClick: openPeek,
+        selectedKey: peekId ?? undefined,
+        expandedRow: (row) =>
+          expanded.includes(row.id) ? <RequirementLines recordId={row.id} /> : null,
+        emptyText:
+          keyword || filterCount
+            ? '거른 조건에 맞는 것이 없습니다 — 거르기 풀기를 눌러 주세요'
+            : t('req.empty'),
+        paging: requirements.data
+          ? {
+              page,
+              size,
+              total: requirements.data.total,
+              showRange: true,
+              onPage: (n) => update('page', String(n), false),
+              designIds: { range: 'PG-REQ-01:n-hit', nav: 'PG-REQ-01:pg-nav' },
+            }
+          : undefined,
+      }}
+      side={side}
+      selection={{
+        rows,
+        selectedId: peekId,
+        idOf: (row) => row.id,
+        onSelect: (id) => update('selected', id, false),
+      }}
+    />
   );
 }
 
+/** 정렬 — 값 · 이름 */
+const SORTS = [
+  ['no', '번호 오름차순'],
+  ['-no', '번호 내림차순'],
+  ['title', '이름 오름차순'],
+  ['-title', '이름 내림차순'],
+  ['state,no', '상태 · 번호 오름차순'],
+  ['version', '버전 오름차순'],
+  ['-version', '버전 내림차순'],
+  ['req.class,no', '분류 · 번호 오름차순'],
+  ['req.status,no', '요구 상태 · 번호 오름차순'],
+  ['req.order,no', '순서 · 번호 오름차순'],
+  ['-record_version_at', '최근 편집순'],
+] as const;
+
 function RequirementLines({ recordId }: { recordId: string }) {
   const record = useRecord({ path: { record_id: recordId } });
-  const lines = record.data ? readFieldValues(fieldValuesOf(record.data)).aci_lines : undefined;
+  const array = REQUIREMENT_SCREEN.lineArrays[0]!;
   return record.isError ? (
     <ErrorState
       error={record.error}
@@ -1235,20 +1146,10 @@ function RequirementLines({ recordId }: { recordId: string }) {
       retrying={record.isFetching}
     />
   ) : (
-    <DataTable
-      label="수용 기준 · 업무 규칙"
-      columns={[
-        { key: 'no', header: '번호', cell: (line) => line['aci.line_no'] },
-        { key: 'kind', header: '구분', cell: (line) => line['aci.line_kind'] },
-        { key: 'text', header: '내용', cell: (line) => line['aci.text'] },
-        {
-          key: 'verify',
-          header: '검증 방법',
-          cell: (line) => line.verify_methods?.join(' · ') || '미정',
-        },
-      ]}
-      rows={lines}
-      rowKey={(line) => String(line.line_id ?? line['aci.line_no'])}
+    <RecordLinesTable
+      label={array.label}
+      columns={array.columns}
+      lines={record.data ? linesOf(valuesOf(record.data), array.name) : undefined}
       emptyText="수용 기준 · 업무 규칙이 없습니다"
     />
   );

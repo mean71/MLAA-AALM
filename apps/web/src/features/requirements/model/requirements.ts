@@ -66,14 +66,16 @@ export function toFieldValues(
   };
 }
 
-/** 새 수용 기준 줄 — 줄 ID는 서버가 매긴다. 줄 번호는 지금 줄 수의 다음(이미 쓴 번호면 그 다음 빈 번호) */
-export function newCriteriaLine(text: string, existing: readonly CriteriaLine[]): CriteriaLine {
-  const used = new Set(existing.map((line) => line['aci.line_no']));
-  let next = existing.length + 1;
-  while (used.has(String(next))) next += 1;
+/** 수용 기준 줄의 검증 방법 — 여럿을 고를 수 있고 비워 둘 수 있다 */
+export const VERIFY_METHODS = ['시험', '검토(인스펙션)', '시연', '분석'] as const;
+
+/**
+ * 새 수용 기준 줄 — 줄 ID와 번호는 서버가 매긴다(번호를 보내지 않는다. 걷어낸 줄의 번호를 다시 쓰지 않게 서버가
+ * 그 요구에서 쓴 가장 큰 번호의 다음을 준다).
+ */
+export function newCriteriaLine(text: string): CriteriaLine {
   return {
     'aci.text': text.trim(),
-    'aci.line_no': String(next),
     'aci.line_kind': '수용 기준',
     'aci.release': 'R1',
     'aci.moscow': '필수',

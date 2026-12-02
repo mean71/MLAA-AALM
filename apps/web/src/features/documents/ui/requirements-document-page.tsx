@@ -444,18 +444,24 @@ function TraceSummary({ data, projectId }: { data: DocumentView; projectId: stri
 }
 
 /**
- * 문서 보기 — 서버가 지금 기록으로 계산한 양식 하나를 종이 모양으로 읽는다. 저장 동작은 없다.
+/**
+ * 문서 양식 보기의 틀 — 서버가 양식 정의(종류 · 열 · 묶는 기준)나 양식 고유 계산으로 그린 문서를 종이 모양으로 읽는다. 저장 동작은 없다.
  * 왼쪽 칸: 머리(문서 상태) · 문서 도구 · 절 차례. 오른쪽: (추적표는 요약) · 종이(제 · 개정 이력 · 머리 칸 · 절 · 승인란). 종이 아래: 발행 준비.
  * 서버에 없는 구성 고르기 · 범위 · 확정본 · 인쇄 · 내보내기 · 발행은 두지 않는다.
  */
-function DocumentPage({
+export function DocumentFormPage({
   projectId,
   form,
-  screenId,
+  back,
+  screenId = 'PG-REQ-12',
 }: {
   projectId: string;
+  /** 양식(서버 양식의 이름) */
   form: string;
-  screenId: ScreenId;
+  /** 문서를 연 목록으로 */
+  back: { to: string; label: string };
+  /** 설계 항목 ID를 다는 화면 */
+  screenId?: ScreenId;
 }) {
   const ids = IDS[screenId];
   const trace = screenId === 'PG-TRC-02';
@@ -495,8 +501,8 @@ function DocumentPage({
   return (
     <div data-screen-id={screenId}>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-md">
-        <Link to={base + '/requirements'} className="text-text-link underline">
-          {t('page.requirements.title')}
+        <Link to={back.to} className="text-text-link underline">
+          {back.label}
         </Link>
         {trace ? (
           <Link to={base + '/documents/requirements'} className="text-text-link underline">
@@ -652,12 +658,27 @@ function DocumentPage({
   );
 }
 
+/** 요구 목록으로 돌아가는 길 — 요구에서 연 문서가 함께 쓴다 */
+function toRequirements(projectId: string) {
+  return {
+    to: '/projects/' + encodeURIComponent(projectId) + '/requirements',
+    label: t('page.requirements.title'),
+  };
+}
+
 /** 요구사항 정의서 */
 export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
-  return <DocumentPage projectId={projectId} form={FORM} screenId="PG-REQ-12" />;
+  return <DocumentFormPage projectId={projectId} form={FORM} back={toRequirements(projectId)} />;
 }
 
 /** 요구사항 추적표 — 요구마다 이어진 것과 비어 있는 것. 칸의 요구 번호에서 그 요구의 상세로 간다 */
 export function TraceDocumentPage({ projectId }: { projectId: string }) {
-  return <DocumentPage projectId={projectId} form={TRACE_FORM} screenId="PG-TRC-02" />;
+  return (
+    <DocumentFormPage
+      projectId={projectId}
+      form={TRACE_FORM}
+      back={toRequirements(projectId)}
+      screenId="PG-TRC-02"
+    />
+  );
 }

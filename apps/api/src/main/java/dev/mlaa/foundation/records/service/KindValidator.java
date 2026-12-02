@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * 값 묶음을 종류 정의로 검증한다 — 형 · 필수 · 코드 값 · 모르는 칸. DB는 객체인지만 보므로 이 검증이 값의 유일한 관문이다.
  *
  * <p>줄 배열의 줄에는 종류 정의의 칸 말고 두 칸이 더 올 수 있다: line_id(이미 있는 줄)와 client_line_key(새 줄 — 화면이 붙인 임시 열쇠). 둘을
- * 함께 내면 받지 않는다.
+ * 함께 내면 받지 않는다. 서버가 번호를 매기는 줄 배열의 새 줄은 번호 칸을 비워 보낼 수 있다(저장할 때 매긴다).
  */
 final class KindValidator {
 
@@ -46,7 +46,7 @@ final class KindValidator {
     Map<String, Object> scalarInput = new LinkedHashMap<>(input);
     arrays.keySet().forEach(scalarInput::remove);
     Map<String, Object> scalars =
-        fields(definition.fields(), scalarInput, Set.of(), "/field_values/");
+        fields(definition.fields(), scalarInput, Set.of(), null, "/field_values/");
     Map<String, List<Map<String, Object>>> lines = new LinkedHashMap<>();
     for (KindDefinition.LineArray array : arrays.values()) {
       lines.put(array.name(), lines(array, input.get(array.name())));
@@ -84,15 +84,21 @@ final class KindValidator {
       if (clientKey != null && !(clientKey instanceof String)) {
         throw invalid(where + CLIENT_KEY, "client_line_key는 글이어야 합니다");
       }
+      // 서버가 매기는 번호 칸 — 새 줄은 비워 올 수 있다(저장할 때 매긴다)
+      KindDefinition.LineNumber number = array.number();
+      String numbered = number != null && lineId == null ? number.field() : null;
       Map<String, Object> checked =
-          fields(array.fields(), line, Set.of(LINE_ID, CLIENT_KEY), where);
+          fields(array.fields(), line, Set.of(LINE_ID, CLIENT_KEY), numbered, where);
       if (lineId != null) {
         checked.put(LINE_ID, lineId);
       }
       if (clientKey != null) {
         checked.put(CLIENT_KEY, clientKey);
       }
-      if (array.unique() != null && !array.unique().isEmpty()) {
+      boolean numberPending = numbered != null && !checked.containsKey(numbered);
+      if (array.unique() != null
+          && !array.unique().isEmpty()
+          && !(numberPending && array.unique().contains(numbered))) {
         StringBuilder key = new StringBuilder();
         array.unique().forEach(field -> key.append(checked.get(field)).append('\u0000'));
         if (!seenUnique.add(key.toString())) {
@@ -108,6 +114,7 @@ final class KindValidator {
       List<KindDefinition.Field> fields,
       Map<String, Object> input,
       Set<String> extra,
+      @Nullable String optional,
       String where) {
     Map<String, Object> result = new LinkedHashMap<>();
     Set<String> known = new HashSet<>(extra);
@@ -115,7 +122,7 @@ final class KindValidator {
       known.add(field.key());
       Object value = input.get(field.key());
       if (value == null || (value instanceof String text && text.isBlank())) {
-        if (field.required()) {
+        if (field.required() && !field.key().equals(optional)) {
           throw invalid(where + pointerPart(field.key()), "꼭 있어야 하는 값입니다");
         }
         continue;

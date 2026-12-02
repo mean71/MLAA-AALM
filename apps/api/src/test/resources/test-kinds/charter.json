@@ -1,0 +1,84 @@
+{
+ "kind": "헌장",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "CH-",
+  "digits": 3,
+  "action": "P-REQ",
+  "approvable": true
+ },
+ "assignable": true,
+ "approval_request": true,
+ "fields": [
+  {
+   "key": "ch.status",
+   "type": "code",
+   "required": true,
+   "values": [
+    "작성",
+    "폐기"
+   ]
+  },
+  {
+   "key": "ch.area",
+   "type": "id",
+   "required": true,
+   "ref_kind": "요구사항 문서",
+   "link_kind": "관련"
+  },
+  {
+   "key": "ch.peer",
+   "type": "id",
+   "required": false,
+   "ref_kind": "헌장",
+   "link_kind": "관련"
+  },
+  {
+   "key": "ch.note",
+   "type": "text",
+   "required": false,
+   "max": 200
+  }
+ ],
+ "line_arrays": [
+  {
+   "name": "ch_lines",
+   "unique": [
+    "cl.order"
+   ],
+   "fields": [
+    {
+     "key": "cl.text",
+     "type": "text",
+     "required": true,
+     "max": 500
+    },
+    {
+     "key": "cl.order",
+     "type": "integer",
+     "required": true
+    },
+    {
+     "key": "cl.tags",
+     "type": "code-list",
+     "required": false,
+     "values": [
+      "가",
+      "나"
+     ]
+    }
+   ],
+   "store": {
+    "table": "test_charter_line",
+    "columns": {
+     "cl.text": "text",
+     "cl.order": "line_order",
+     "cl.tags": "tags"
+    },
+    "order": [
+     "cl.order"
+    ]
+   }
+  }
+ ]
+}

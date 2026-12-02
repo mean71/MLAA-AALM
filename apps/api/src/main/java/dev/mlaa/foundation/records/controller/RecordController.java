@@ -1,5 +1,7 @@
 package dev.mlaa.foundation.records.controller;
 
+import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchRequest;
+import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchResult;
 import dev.mlaa.foundation.records.dto.RecordDtos.AreaPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.BaseVersion;
 import dev.mlaa.foundation.records.dto.RecordDtos.Comparison;
@@ -12,6 +14,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.ReferrerPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RequirementPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
+import dev.mlaa.foundation.records.service.RecordBatchService;
 import dev.mlaa.foundation.records.service.RecordService;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.ErrorCode;
@@ -48,9 +51,27 @@ class RecordController {
   private static final Set<Integer> REFERRER_SIZES = Set.of(25, 50, 100);
 
   private final RecordService records;
+  private final RecordBatchService batches;
 
-  RecordController(RecordService records) {
+  RecordController(RecordService records, RecordBatchService batches) {
     this.records = records;
+    this.batches = batches;
+  }
+
+  /** 여러 기록 한 처리(계약: post_projects_project_id_records_batch) — 201이어도 건마다 결과를 본다 */
+  @PostMapping("/api/v1/projects/{projectId}/records:batch")
+  @ResponseStatus(HttpStatus.CREATED)
+  BatchResult batch(
+      @RequestHeader("Idempotency-Key") @NotBlank String idempotencyKey,
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("projectId") UUID projectId,
+      @Valid @RequestBody BatchRequest request) {
+    return batches.write(
+        current,
+        projectId,
+        request,
+        RequestLedgerPort.Key.of(
+            idempotencyKey, "post_projects_project_id_records_batch", 201, projectId, request));
   }
 
   /** 기록 만들기(계약: post_projects_project_id_records) */

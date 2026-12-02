@@ -297,7 +297,7 @@ export const zFieldValuesReq = z.object({
     aci_lines: z.array(z.object({
         line_id: z.int().gte(1).optional(),
         'aci.text': z.string(),
-        'aci.line_no': z.string(),
+        'aci.line_no': z.string().optional(),
         'aci.line_kind': z.enum([
             '수용 기준',
             '업무 규칙',
@@ -1947,7 +1947,7 @@ export const zFieldValuesReqWritable = z.object({
         line_id: z.int().gte(1).optional(),
         client_line_key: z.string().max(100).optional(),
         'aci.text': z.string(),
-        'aci.line_no': z.string(),
+        'aci.line_no': z.string().optional(),
         'aci.line_kind': z.enum([
             '수용 기준',
             '업무 규칙',

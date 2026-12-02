@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 종류마다 따로 둔 줄 표. ${table} · ${column}은 종류 정의의 이름(등록 때 [a-z_][a-z0-9_]* 꼴만 받음)이고 요청 값이 아니다 -->
+<mapper namespace="dev.mlaa.foundation.records.mapper.LineStoreMapper">
+
+  <resultMap id="read" type="dev.mlaa.foundation.records.domain.LineRead">
+    <constructor>
+      <arg column="rec_id" javaType="java.util.UUID"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="no" javaType="_int"/>
+      <arg column="row" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="count" type="dev.mlaa.foundation.records.domain.LineCount">
+    <constructor>
+      <arg column="rec_id" javaType="java.util.UUID"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="line_count" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="insert">
+    insert into mlaa.${table} (rec_id, ver, no, org_id<foreach collection="columns" item="column">, ${column}</foreach>)
+    values
+    <foreach collection="lines" item="line" separator=",">
+      (#{line.recordId}, #{line.version}, #{line.lineId}, #{organizationId}
+      <foreach collection="line.values" item="value">,
+        <choose>
+          <when test="value.type == 'code-list'">
+            coalesce(string_to_array(nullif(#{value.value,jdbcType=VARCHAR}, ''), ','), '{}'::text[])
+          </when>
+          <when test="value.type == 'integer'">#{value.value,jdbcType=INTEGER}</when>
+          <when test="value.type == 'boolean'">#{value.value,jdbcType=BOOLEAN}</when>
+          <when test="value.type == 'id'">cast(#{value.value,jdbcType=VARCHAR} as uuid)</when>
+          <otherwise>#{value.value,jdbcType=VARCHAR}</otherwise>
+        </choose>
+      </foreach>)
+    </foreach>
+  </insert>
+
+  <select id="lines" resultMap="read">
+    select t.rec_id, t.ver, t.no, to_jsonb(t)::text as row
+    from mlaa.${table} t
+    where t.rec_id = #{id} and t.ver = #{version}
+    order by <foreach collection="order" item="column">t.${column}, </foreach>t.no
+  </select>
+
+  <select id="linesOf" resultMap="read">
+    select t.rec_id, t.ver, t.no, to_jsonb(t)::text as row
+    from mlaa.${table} t
+    where (t.rec_id, t.ver) in
+    <foreach collection="keys" item="key" open="(" separator="," close=")">(#{key.recordId}, #{key.version})</foreach>
+    order by t.rec_id, t.ver, <foreach collection="order" item="column">t.${column}, </foreach>t.no
+  </select>
+
+  <select id="lineIdsEver" resultType="java.lang.Integer">
+    select distinct no from mlaa.${table} where rec_id = #{id}
+  </select>
+
+  <select id="valuesEver" resultType="string">
+    select distinct ${column}::text
+    from mlaa.${table}
+    where rec_id = #{id} and ${column} is not null
+  </select>
+
+  <select id="counts" resultMap="count">
+    select rec_id, ver, count(*)::int as line_count
+    from mlaa.${table}
+    where (rec_id, ver) in
+    <foreach collection="keys" item="key" open="(" separator="," close=")">(#{key.recordId}, #{key.version})</foreach>
+    group by rec_id, ver
+  </select>
+
+</mapper>

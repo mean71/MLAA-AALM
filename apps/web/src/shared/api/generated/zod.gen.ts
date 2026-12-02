@@ -1302,16 +1302,6 @@ export const zOpsLegalDocumentPublished = z.object({
 });
 
 /**
- * 13판: 공개 페이지의 운영 고지 값 — 빈 값은 싣지 않음
- */
-export const zPublicServiceNotice = z.object({
-    operator: z.string().optional(),
-    contact_email: z.email().optional(),
-    scope: z.string().optional(),
-    period: z.string().optional()
-});
-
-/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -1761,11 +1751,6 @@ export const zGetPublicLegalDocumentsResponse = z.object({
     })).optional(),
     status_page_url: z.url().optional()
 });
-
-/**
- * 성공
- */
-export const zGetPublicServiceNoticeResponse = zPublicServiceNotice;
 
 export const zPostPublicInvitationsCheckBody = z.object({
     invitation_code: z.string().max(200)

@@ -66,12 +66,6 @@ mlaa:
     # 첫 서비스 관리자 설치 명령(한 번 실행 — --mlaa.bootstrap.run=first-admin). 운영 조직 이름은 공개 설정이라 공통에 둔다.
     # 첫 관리자 이름 · 주소(admin-name · admin-email)는 실행 때만 준다 — 개인정보라 저장소에 두지 않는다
     operator-org-name: MLAA 운영
-  notice:
-    # 공개 페이지 바닥의 운영 고지 값 (설정 값 목록 S-80 ~ S-83). 문의 주소는 개인 메일이라 환경 값으로만 받는다 — 비면 그 줄이 빠진다
-    operator: MLAA 운영자(개인 — 사업자 등록 없음)
-    contact-email: ${MLAA_CONTACT_EMAIL:}
-    scope: 무료 시범 운영 — 결제 기능은 없고, 개발 중이라 일부 기능은 뒤에 열립니다
-    period: 정해져 있지 않음 — 끝낼 때는 14일 전에 알립니다
   ops-session:
     # 서비스 관리자 계정의 세션 상한 — 조직 정책 값과 견주어 짧은 쪽을 쓴다 (설정 값 목록 S-84 · S-85, 값은 가설)
     max: 2h

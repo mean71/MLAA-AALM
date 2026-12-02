@@ -1,9 +1,7 @@
 package dev.mlaa.admin.operator;
 
-import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.mlaa.admin.operator.domain.BootstrapRequest;
@@ -28,7 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * 공개 페이지의 운영 고지 값(서버 설정 — 로그인 없이 읽음)과 서비스 관리자 세션 길이(조직 계정보다 짧음).
+ * 서비스 관리자 세션 길이 — 조직 계정보다 짧다(설정 값과 조직 정책 값 가운데 짧은 쪽).
  *
  * <p>시험마다 DB를 비우고 설치 명령으로 첫 서비스 관리자를 만든 뒤 링크로 첫 접속을 마쳐 로그인한다.
  */
@@ -37,7 +35,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Import({LocalContainers.class, CapturingMail.class})
 @TestPropertySource(
     properties = {"mlaa.test.context=service-notice", "mlaa.notice.contact-email=ask@example.test"})
-class ServiceNoticeAndOpsSessionIntegrationTests {
+class OpsSessionIntegrationTests {
 
   private static final Pattern LINK = Pattern.compile("/activate#(\\S+)");
 
@@ -69,16 +67,6 @@ class ServiceNoticeAndOpsSessionIntegrationTests {
     String code = matcher.group(1);
     flows.verifyEmailForActivation(code);
     admin = flows.login(flows.registerPasskey(code));
-  }
-
-  @Test
-  void 공개_운영_고지_값은_설정에서_로그인_없이_읽는다() throws Exception {
-    mvc.perform(get("/api/v1/public/service-notice"))
-        .andExpect(responseSchema("/api/v1/public/service-notice"))
-        .andExpect(jsonPath("$.operator").value("MLAA 운영자(개인 — 사업자 등록 없음)"))
-        .andExpect(jsonPath("$.contact_email").value("ask@example.test"))
-        .andExpect(jsonPath("$.scope").exists())
-        .andExpect(jsonPath("$.period").exists());
   }
 
   @Test

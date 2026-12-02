@@ -2447,28 +2447,6 @@ export type OpsLegalDocumentPublished = {
 };
 
 /**
- * 13판: 공개 페이지의 운영 고지 값 — 빈 값은 싣지 않음
- */
-export type PublicServiceNotice = {
-    /**
-     * 운영 주체
-     */
-    operator?: string;
-    /**
-     * 문의 주소
-     */
-    contact_email?: string;
-    /**
-     * 제공 범위
-     */
-    scope?: string;
-    /**
-     * 운영 기간
-     */
-    period?: string;
-};
-
-/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export type RecordViewWritable = {
@@ -3366,35 +3344,6 @@ export type GetPublicLegalDocumentsResponses = {
 };
 
 export type GetPublicLegalDocumentsResponse = GetPublicLegalDocumentsResponses[keyof GetPublicLegalDocumentsResponses];
-
-export type GetPublicServiceNoticeData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/public/service-notice';
-};
-
-export type GetPublicServiceNoticeErrors = {
-    /**
-     * 실패 — 문제 응답
-     */
-    429: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    503: Problem;
-};
-
-export type GetPublicServiceNoticeError = GetPublicServiceNoticeErrors[keyof GetPublicServiceNoticeErrors];
-
-export type GetPublicServiceNoticeResponses = {
-    /**
-     * 성공
-     */
-    200: PublicServiceNotice;
-};
-
-export type GetPublicServiceNoticeResponse = GetPublicServiceNoticeResponses[keyof GetPublicServiceNoticeResponses];
 
 export type PostPublicInvitationsCheckData = {
     body: {

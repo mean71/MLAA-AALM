@@ -21,7 +21,10 @@ put_once() {
     return
   fi
   # 값은 변수에만 잠깐 있고 출력하지 않는다. 문자 집합은 DB · nginx 설정에 안전한 것만.
-  value="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$len")"
+  # 끝없는 입력을 head로 끊으면 앞 명령이 끊김 신호로 죽고, pipefail 아래에서 스크립트가 말없이 끝난다.
+  # 그래서 정해진 길이의 난수만 받아 거른 뒤 자른다.
+  value="$(openssl rand -base64 192 | LC_ALL=C tr -dc 'A-Za-z0-9' | cut -c1-"$len")"
+  [ "${#value}" -eq "$len" ] || { echo "값을 만들지 못했다(길이 ${#value}/${len}): $name" >&2; exit 1; }
   aws ssm put-parameter --name "$name" --type "$type" --value "$value" \
     --region "$REGION" --no-overwrite --tags "${TAGS[@]}" >/dev/null
   unset value

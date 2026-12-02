@@ -60,6 +60,19 @@ describe('네트워크', () => {
     t.resourceCountIs('AWS::EC2::SecurityGroupIngress', 2);
     t.resourceCountIs('AWS::EC2::NatGateway', 0);
   });
+
+  test('보안 그룹과 그 규칙의 설명은 EC2가 받는 글자(영문 · 숫자 · 일부 기호)만 쓴다', () => {
+    // 한글 설명은 합성 · 템플릿 검사를 지나고 올릴 때에야 "Invalid rule description"으로 실패한다
+    const app = new cdk.App();
+    const t = Template.fromStack(new NetworkStack(app, 'net', { ctx: testCtx, env }));
+    const allowed = /^[a-zA-Z0-9 ._\-:/()#,@\[\]+=&;{}!$*]{0,255}$/;
+    for (const g of Object.values(t.findResources('AWS::EC2::SecurityGroup'))) {
+      expect((g as any).Properties.GroupDescription).toMatch(allowed);
+    }
+    for (const r of Object.values(t.findResources('AWS::EC2::SecurityGroupIngress'))) {
+      expect((r as any).Properties.Description).toMatch(allowed);
+    }
+  });
 });
 
 describe('DB', () => {

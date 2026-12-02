@@ -474,6 +474,33 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await shot(writer, '재확인-대상-열림');
     });
 
+    await test.step('요구사항 추적표에 상위 요구의 옛 버전을 가리키는 하위 요구가 낡은 버전 참조로 보인다', async () => {
+      const traced = writer.waitForResponse(
+        (response) =>
+          decodeURIComponent(new URL(response.url()).pathname) ===
+          `/api/v1/projects/${projectId}/documents/요구사항 추적표`,
+      );
+      await writer.goto(`/projects/${projectId}/documents/requirements`);
+      await writer.getByRole('link', { name: '요구사항 추적표로' }).click();
+      const response = await traced;
+      expect(response.status()).toBe(200);
+      const document = (await response.json()) as DocumentView;
+      const summary = document.summary ?? {};
+      expect(summary['낡은 버전 참조']).toBeGreaterThan(0);
+      // 설계 기록이 아직 없으니 모든 요구가 받은 설계 없음 — 요구 목록의 같은 이름 단추와 같은 값
+      expect(summary['받은 설계 없음']).toBe(summary['요구 수']);
+      const gaps = writer.getByRole('region', { name: '미추적 항목' });
+      await expect(gaps).toContainText(`낡은 버전 참조 ${summary['낡은 버전 참조']}`);
+      const paper = writer.getByRole('article', { name: '요구사항 추적표' });
+      const staleRow = paper.getByRole('row').filter({ hasText: /낡음\(지금 v\d+\)/ });
+      await expect(staleRow).toHaveCount(1);
+      await expect(staleRow).toContainText('상위');
+      await shot(writer, '요구사항-추적표');
+      // 줄의 요구 번호에서 그 요구(하위 요구)의 상세로 간다
+      await staleRow.getByRole('link').first().click();
+      await writer.waitForURL((url) => url.pathname === childPath);
+    });
+
     await test.step('하위 요구를 고친 뒤 재확인 대상에서 [갱신함]으로 닫으면 닫은 사람 · 때가 남는다', async () => {
       // 영향받은 기록을 먼저 고친다 — 갱신함은 기대던 버전보다 새 버전을 고른다
       await writer.goto(childPath);
@@ -583,17 +610,24 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await shot(writer, '요구사항-정의서');
     });
 
-    await test.step('프로젝트 직접 이력과 조직 감사의 거부 사건을 구분해 읽는다', async () => {
+    await test.step('프로젝트 이력에 그 안 요구의 사건이 모이고, 조직 감사의 거부 사건과 구분해 읽는다', async () => {
       const projectAudit = writer.waitForResponse((response) => {
         const url = new URL(response.url());
         return (
-          url.pathname.endsWith('/audit-logs') && url.searchParams.get('target_id') === projectId
+          url.pathname.endsWith('/audit-logs') && url.searchParams.get('project_id') === projectId
         );
       });
       await writer.getByRole('link', { name: '이력 · 감사', exact: true }).click();
       const response = await projectAudit;
       expect(response.status()).toBe(200);
-      await expect(writer.getByRole('table', { name: '기록 줄' })).toBeVisible();
+      const history = (await response.json()) as {
+        items: { target_id?: string; target_kind?: string }[];
+      };
+      // 프로젝트 자신과 그 안 요구(승인 · 고침 · 링크)의 사건이 한 목록에
+      expect(history.items.some((row) => row.target_kind === '요구')).toBe(true);
+      const feed = writer.getByRole('table', { name: '기록 줄' });
+      await expect(feed).toBeVisible();
+      await expect(feed.getByRole('link', { name: /^요구 · / }).first()).toBeVisible();
       await writer.getByRole('tab', { name: '표', exact: true }).click();
       await expect(writer.getByRole('table', { name: '감사 기록 표' })).toBeVisible();
       await shot(writer, '프로젝트-직접-이력');

@@ -101,6 +101,7 @@
       <arg column="no_verify" javaType="_boolean"/>
       <arg column="no_case" javaType="_boolean"/>
       <arg column="no_design" javaType="_boolean"/>
+      <arg column="stale_links" javaType="_int"/>
     </constructor>
   </resultMap>
 
@@ -176,7 +177,8 @@
                      group by u.method) m) as verify,
            <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoVerify"/> as no_verify,
            <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoCase"/> as no_case,
-           <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoDesign"/> as no_design
+           <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoDesign"/> as no_design,
+           <include refid="staleOut"/> as stale_links
     <include refid="traceFrom"/>
     <choose>
       <when test="unassigned">and g.id is null</when>

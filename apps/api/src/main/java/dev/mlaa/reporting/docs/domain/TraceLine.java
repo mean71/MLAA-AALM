@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
  * @param noVerify 검증 방법 없음
  * @param noCase 시험 케이스 없음
  * @param noDesign 받은 설계 없음
+ * @param staleLinks 낡은 연결 수 — 나가는 살아 있는 링크 전부(상대 종류와 무관, 요약의 셈과 같은 식)
  */
 public record TraceLine(
     UUID id,
@@ -31,4 +32,5 @@ public record TraceLine(
     @Nullable String verify,
     boolean noVerify,
     boolean noCase,
-    boolean noDesign) {}
+    boolean noDesign,
+    int staleLinks) {}

@@ -223,9 +223,9 @@ class TraceDocument {
     if (line.noDesign()) {
       notes.add("받은 설계 없음");
     }
-    long stale = refs.stream().filter(TraceRef::stale).count();
-    if (stale > 0) {
-      notes.add("낡은 버전 참조 " + stale);
+    // 낡은 연결은 상대 종류와 무관하게 센다(기능 영역을 가리키는 칸의 연결 포함) — 요약의 셈과 같은 식
+    if (line.staleLinks() > 0) {
+      notes.add("낡은 버전 참조 " + line.staleLinks());
     }
     cells.put("note", String.join(" · ", notes));
     if (notes.isEmpty()) {

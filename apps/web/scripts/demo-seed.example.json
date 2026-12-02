@@ -1,0 +1,97 @@
+{
+  "format": "mlaa-demo-seed/1",
+  "organization": { "name": "예시 연구소" },
+  "email_domain": "example.com",
+  "accounts": [
+    {
+      "key": "owner",
+      "name": "예시 주인",
+      "email": "owner.sample",
+      "role": "소유자",
+      "team": "기획팀"
+    },
+    {
+      "key": "writer",
+      "name": "예시 작성자",
+      "email": "writer.sample",
+      "role": "편집자",
+      "team": "기획팀"
+    },
+    { "key": "approver", "name": "예시 승인자", "email": "approver.sample", "role": "승인자" }
+  ],
+  "teams": ["기획팀"],
+  "project": { "name": "예시 프로젝트", "type": "제품 회사" },
+  "areas": [{ "key": "a01", "name": "예시 기능 영역", "order": 1, "author": "writer" }],
+  "requirements": [
+    {
+      "key": "r001",
+      "area": "a01",
+      "order": 1,
+      "class": "기능",
+      "status": "후보",
+      "author": "writer",
+      "lines": [
+        {
+          "no": "1-1",
+          "kind": "수용 기준",
+          "text": "예시 기록을 만들면 버전 1이 된다",
+          "release": "R1",
+          "moscow": "필수",
+          "cleanup": "정리됨",
+          "verify": ["시험"]
+        },
+        {
+          "no": "1-2",
+          "kind": "수용 기준",
+          "text": "예시 기록을 고치면 버전이 하나 오른다",
+          "release": "R1",
+          "moscow": "권장",
+          "cleanup": "정리 전",
+          "verify": []
+        }
+      ],
+      "versions": [
+        { "title": "예시 기록은 버전을 갖는다", "description": null, "lines": ["1-1"] },
+        {
+          "title": "예시 기록은 버전을 갖는다",
+          "description": "예시 설명",
+          "lines": ["1-1", "1-2"]
+        }
+      ],
+      "approval": "approve"
+    },
+    {
+      "key": "r002",
+      "area": "a01",
+      "order": 2,
+      "class": "비기능",
+      "status": "후보",
+      "author": "writer",
+      "lines": [
+        {
+          "no": "2-1",
+          "kind": "수용 기준",
+          "text": "예시 목록은 한 쪽에 100줄까지 보인다",
+          "release": "R2",
+          "moscow": "선택",
+          "cleanup": "정리 전",
+          "verify": []
+        }
+      ],
+      "versions": [{ "title": "예시 목록은 쪽으로 나뉜다", "description": null, "lines": ["2-1"] }],
+      "approval": "request"
+    }
+  ],
+  "trace_links": [{ "from": "r002", "to": "r001", "kind": "관련", "reason": "예시 연결" }],
+  "change_requests": [
+    {
+      "key": "c01",
+      "target": "r001",
+      "by": "writer",
+      "set_line": { "line": "1-2", "field": "aci.moscow", "value": "필수" },
+      "reason": "예시 이유",
+      "outcome": "apply",
+      "decided_by": "approver"
+    }
+  ]
+}

@@ -3,7 +3,7 @@
  "info": {
   "title": "MLAA API 계약 13판(의사결정 · 판단 항목 · WBS · 위험 · 현황의 연산을 미리 싣는다)",
   "version": "wave01-13+wave2a-1",
-  "description": "조회 · 쓰기 정의 에서 생성. 공통 규약: 응답마다 X-Request-Id · 실패는 RFC 9457 문제 응답(application/problem+json) · 형식과 필수 칸 어긋남은 422 schema_violation, 업무 값 검사는 422 value_check_failed · 쓰기는 Idempotency-Key로 한 번만 · 고치기는 base_version을 함께 보내고 다르면 409 version_conflict · 목록은 q · filter · sort · group · page · size. 호스트 이름은 박지 않는다(servers 없음). 4판: 물결 2-가에서 정한 꼴(칸 경로 FieldPath · 새 줄 짝짓기 LineKeyMap · 클라이언트가 정하는 새 기록 ID · 여러 기록 한 처리)과 내 유효 권한 읽기를 얹었다. 5판: 내 계정 응답에 조직 이름, 문서 보기 응답을 구조로. 6판: 역할 · 역할 할당 · 프로젝트 · 기록의 조회 응답을 하나 = 한 줄로(딸린 것은 줄 안의 배열), 기록 목록의 include=lines. 설계에서 받은 계약 둘(바탕 · 기획과 데이터 설계 조각)을 합친 파일이다 — 손으로 고치지 않고 설계에서 다시 받아 바꾼다. 두 계약에 다 있는 경로는 바탕 계약의 것을 쓴다. 7판: 6판 통합본에 요구 모듈 보완을 얹었다 — 설명 공통 입력 · 기능 영역 쓰기 칸 분리 · 과거 버전 읽기 · 두 버전 비교 · 추적 링크의 상위 · 끊기 · 방향 · 담당 · 결재 요청 · 감사 판정 조건 · 변경 요청 상세. info.x-mlaa-sources는 6판의 입력 이력이고 x-mlaa-base가 이번 바탕이다. 8판: 변경 요청 승인 전 영향 미리보기 · 영향 지문. 9판: 행위 사전 · 역할 목록의 받은 수와 보관 · 역할 만들기와 고치기의 세부 권한 배열 · 역할 변경 영향 미리보기의 칸 · 역할 보관과 되살리기 · 승인 화면 열기의 역할 칸(더하기만 — 옛 칸은 쓰지 않음 표시). 10판: 기록 하나의 열린 결재 요청 조회 · 승인 기록을 감사 보기로도 보고 승인 ID · 때 · 계정 칸 · 감사의 관련 계정 조건 · 요구 목록 기능 영역 조건의 뜻 · 구성원 목록 · 팀 보관(더하기만). 11판: 서비스 관리의 가입 문 조회 · 바꾸기(가입 문 · 하루 가입 상한 · 인증번호 하루 상한 · 열림의 공개 승인 기록) · 내 유효 권한의 범위 값 「서비스」 · 승인 대상 「운영 제어」의 검사 문장(더하기만). 12판: 가입 문을 열림으로 바꾸는 것도 본인 패스키 다시 확인과 사유만으로 한다 — 공개 승인 기록 · 관문 확인 목록 칸은 쓰지 않음 표시(서버가 싣지도 읽지도 않음), 가입 문 계산은 가입 문 값과 오늘 상한만 본다, 승인 요청 지문에서 gates 열쇠를 뺀다. 13판: 의사결정 목록 · 판단 항목(목록 · 선택 양식 · 일괄 응답 · 닫기) · WBS(목록 · 의존 잇기 · 끊기 · 다음 작업 · 진행 상태) · 프로젝트 현황 · 내 승인 · 확인 대기와 내 작업 · 위험 · 기술 부채 대장과 상태 바꾸기 · 결정 · 판단 항목 · WBS 요소 · 위험 · 기술 부채의 칸 스키마 · 문서 보기 양식 값(의사결정 기록 · WBS 표) · 일괄 연산의 칸 고치기(칸 경로 → 새 값 꼴 FieldChange)와 일괄 규칙 · 변경 요청 대상 수 상한 · 429의 Retry-After 머리글(더하기만).",
+  "description": "조회 · 쓰기 정의 에서 생성. 공통 규약: 응답마다 X-Request-Id · 실패는 RFC 9457 문제 응답(application/problem+json) · 형식과 필수 칸 어긋남은 422 schema_violation, 업무 값 검사는 422 value_check_failed · 쓰기는 Idempotency-Key로 한 번만 · 고치기는 base_version을 함께 보내고 다르면 409 version_conflict · 목록은 q · filter · sort · group · page · size. 호스트 이름은 박지 않는다(servers 없음). 4판: 물결 2-가에서 정한 꼴(칸 경로 FieldPath · 새 줄 짝짓기 LineKeyMap · 클라이언트가 정하는 새 기록 ID · 여러 기록 한 처리)과 내 유효 권한 읽기를 얹었다. 5판: 내 계정 응답에 조직 이름, 문서 보기 응답을 구조로. 6판: 역할 · 역할 할당 · 프로젝트 · 기록의 조회 응답을 하나 = 한 줄로(딸린 것은 줄 안의 배열), 기록 목록의 include=lines. 설계에서 받은 계약 둘(바탕 · 기획과 데이터 설계 조각)을 합친 파일이다 — 손으로 고치지 않고 설계에서 다시 받아 바꾼다. 두 계약에 다 있는 경로는 바탕 계약의 것을 쓴다. 7판: 6판 통합본에 요구 모듈 보완을 얹었다 — 설명 공통 입력 · 기능 영역 쓰기 칸 분리 · 과거 버전 읽기 · 두 버전 비교 · 추적 링크의 상위 · 끊기 · 방향 · 담당 · 결재 요청 · 감사 판정 조건 · 변경 요청 상세. info.x-mlaa-sources는 6판의 입력 이력이고 x-mlaa-base가 이번 바탕이다. 8판: 변경 요청 승인 전 영향 미리보기 · 영향 지문. 9판: 행위 사전 · 역할 목록의 받은 수와 보관 · 역할 만들기와 고치기의 세부 권한 배열 · 역할 변경 영향 미리보기의 칸 · 역할 보관과 되살리기 · 승인 화면 열기의 역할 칸(더하기만 — 옛 칸은 쓰지 않음 표시). 10판: 기록 하나의 열린 결재 요청 조회 · 승인 기록을 감사 보기로도 보고 승인 ID · 때 · 계정 칸 · 감사의 관련 계정 조건 · 요구 목록 기능 영역 조건의 뜻 · 구성원 목록 · 팀 보관(더하기만). 11판: 서비스 관리의 가입 문 조회 · 바꾸기(가입 문 · 하루 가입 상한 · 인증번호 하루 상한 · 열림의 공개 승인 기록) · 내 유효 권한의 범위 값 「서비스」 · 승인 대상 「운영 제어」의 검사 문장(더하기만). 12판: 가입 문을 열림으로 바꾸는 것도 본인 패스키 다시 확인과 사유만으로 한다 — 공개 승인 기록 · 관문 확인 목록 칸은 쓰지 않음 표시(서버가 싣지도 읽지도 않음), 가입 문 계산은 가입 문 값과 오늘 상한만 본다, 승인 요청 지문에서 gates 열쇠를 뺀다. 13판: 의사결정 목록 · 판단 항목(목록 · 선택 양식 · 일괄 응답 · 닫기) · WBS(목록 · 의존 잇기 · 끊기 · 다음 작업 · 진행 상태) · 프로젝트 현황 · 내 승인 · 확인 대기와 내 작업 · 위험 · 기술 부채 대장과 상태 바꾸기 · 결정 · 판단 항목 · WBS 요소 · 위험 · 기술 부채의 칸 스키마 · 문서 보기 양식 값(의사결정 기록 · WBS 표) · 보류로 닫은 재확인 다시 열기 · 일괄 연산의 칸 고치기(칸 경로 → 새 값 꼴 FieldChange)와 일괄 규칙 · 변경 요청 대상 수 상한 · 429의 Retry-After 머리글(더하기만).",
   "x-mlaa-sources": [
    {
     "name": "wave01",
@@ -19199,8 +19199,8 @@
     "x-mlaa-checks": [
      "7판: 건마다 권한 · 기준 버전 · 승인본 분기를 따로 판정. 설명 · Git 링크 · 경고 확인은 기록 만들기 · 고치기와 같은 형 · 생략 규칙",
      "7판: 공통 기능 영역을 휴지통 · 범위에서 빼기 · 폐기로 보내는 건은 거부(그 건 status 거부)",
-     "일괄 규칙: 화면 · 에이전트 · 가져오기는 mode 「전부 아니면 없음」을 보낸다(기본). 「되는 것만」은 화면의 여러 줄 한 번에서만(줄마다 결과를 보임)",
-     "일괄 규칙: 같은 요청 안에서 서로 가리키는 건(새 기록을 가리키는 칸 · 상위 · 링크)이 있거나 승인본이 대상인 건이 있으면 mode와 상관없이 한 건이라도 거부되면 아무것도 저장하지 않는다",
+     "일괄 규칙: 지금은 mode 「전부 아니면 없음」만 받는다 — 「되는 것만」은 다음 릴리스에 열고 그 전에는 422 value_check_failed(값은 계약에 남겨 둠)",
+     "일괄 규칙: 승인본이 대상인 건이 하나라도 있으면 요청 전부 422(승인본은 변경 요청으로 — 결과 상태 「변경 요청으로」는 「되는 것만」을 열 때 함께 쓴다). 「되는 것만」을 연 뒤에도 서로 가리키는 건(새 기록을 가리키는 칸 · 상위 · 링크) · 승인본 대상 건이 있는 요청은 언제나 전부 되돌린다",
      "일괄 규칙: 고치기 · 칸 고치기는 건마다 base_version 필수 — 지금 버전과 다르면 그 건은 409",
      "일괄 규칙: 칸 고치기는 changes(칸 경로 → 새 값 — 변경 요청의 바뀌는 칸과 같은 꼴)로 바꿀 칸만 보낸다. field_values는 보내지 않는다(보내면 422). 한 건 안에서 같은 경로를 두 번 쓰거나 줄을 빼면서 그 줄의 칸을 고치면 422",
      "일괄 규칙: 오류의 칸 경로는 /items/<순번>/…(요청 차례, 0부터) — 건의 problem.errors[].field와 전부 되돌린 422의 errors[].field가 같은 꼴",
@@ -29175,6 +29175,201 @@
           "id",
           "risk_state",
           "at"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "409": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "version_conflict",
+       "request_in_progress"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    }
+   }
+  },
+  "/api/v1/recheck-targets/reopen": {
+   "post": {
+    "operationId": "post_recheck_targets_reopen",
+    "tags": [
+     "변경 관리"
+    ],
+    "x-mlaa-wave": 4,
+    "summary": "「보류」로 닫은 재확인 대상을 다시 연다 — 이유를 남긴다. 갱신함 · 영향 없음으로 닫은 것은 다시 열지 않는다",
+    "x-mlaa-definition": "CMD-0026-06",
+    "x-mlaa-action": "P-IMPACT-CLOSE",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     },
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "id",
+         "reason"
+        ],
+        "properties": {
+         "id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "재확인 대상 ID",
+          "x-mlaa-item": "DI-249"
+         },
+         "reason": {
+          "type": "string",
+          "description": "다시 여는 이유",
+          "maxLength": 20000
+         }
+        }
+       }
+      }
+     }
+    },
+    "x-mlaa-checks": [
+     "닫기와 같은 판정 — 그 재확인 대상이 가리키는 기록 종류의 쓰기 권한(새 행위 없음). 사람만 — 에이전트 주체는 403",
+     "「보류」로 닫은 것만 — 열림 · 갱신함 · 영향 없음 · 취소는 422 value_check_failed(옮긴 추적 링크를 되돌리지 않음)",
+     "그 사이 다른 사람이 바꿨으면 409 version_conflict. 같은 요청 ID는 한 번만 적용",
+     "같은 처리에서 감사 한 줄(이유 포함). 거부도 감사"
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "description": "다시 연 재확인 대상",
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "version": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "id"
          ]
         }
        }

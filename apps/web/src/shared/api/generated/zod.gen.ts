@@ -7077,3 +7077,21 @@ export const zPutRecordsRecordIdRiskStateResponse = z.object({
     ]),
     at: z.iso.datetime()
 });
+
+export const zPostRecheckTargetsReopenBody = z.object({
+    id: z.uuid(),
+    reason: z.string().max(20000)
+});
+
+export const zPostRecheckTargetsReopenHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 다시 연 재확인 대상
+ */
+export const zPostRecheckTargetsReopenResponse = z.object({
+    id: z.uuid(),
+    version: z.int().optional()
+});

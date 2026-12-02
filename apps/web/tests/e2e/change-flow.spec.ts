@@ -364,7 +364,9 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       );
       await approver.getByRole('button', { name: '승인', exact: true }).click();
       const card = approver.getByRole('group', { name: '승인할 것' });
-      await expect(card).toContainText(/재확인 1건 · 그 뒤 후보 \d+건 · \d\d:\d\d 계산/);
+      await expect(card).toContainText(
+        /재확인 1건 · 그 뒤 후보 \d+건 · 오[전후] \d{1,2}:\d\d 계산/,
+      );
       await card.getByRole('button', { name: '패스키로 승인' }).click();
       const challenge = await challenged;
       expect(challenge.status()).toBe(201);
@@ -494,6 +496,9 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(row).toContainText('예');
       await row.getByRole('button', { name: '펼치기' }).click();
       const form = writer.getByRole('form', { name: '재확인 닫기' });
+      // 닫기 단추는 꺼져 있지 않다 — 해결 유형을 고르지 않고 누르면 그 칸 아래에 알린다
+      await form.getByRole('button', { name: '닫기', exact: true }).click();
+      await expect(form.getByText('해결 유형을 골라 주세요')).toBeVisible();
       await form.getByRole('radio', { name: '갱신함' }).check();
       await form.getByLabel('갱신한 버전').selectOption('2');
       await shot(writer, '재확인-닫기-갱신함');
@@ -519,6 +524,11 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(done).toContainText('갱신함');
       await expect(done.getByRole('cell').last()).not.toHaveText('');
       await shot(writer, '재확인-닫힘');
+      // 「전체」로 거르면 닫힌 것도 함께 보이고, 제목 아래에 상태마다의 수가 있다
+      await writer.getByLabel('상태').selectOption('전체');
+      await expect(table.getByRole('row').filter({ hasText: after })).toHaveCount(1);
+      await expect(writer.getByText(/^열림 \d+ · 갱신함 [1-9]\d* · 영향 없음 \d+/)).toBeVisible();
+      await shot(writer, '재확인-전체');
 
       // 상위 링크는 상위 요구의 지금 버전을 가리키는 새 줄로 옮겨졌다
       const links = writer.waitForResponse((response) => {

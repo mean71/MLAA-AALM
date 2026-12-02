@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -19,17 +18,26 @@ public final class ChangeRequestDtos {
   private ChangeRequestDtos() {}
 
   /**
-   * 칸 하나를 가리키는 경로.
+   * 칸 하나를 가리키는 경로 — 머리의 칸 {field} · 줄의 칸 {field, array, line_id} · 줄 하나 {array, line_id}(빼기 · 통째로
+   * 바꾸기) · 새 줄 {array, client_line_key}(더하기) · 줄 ID가 없는 배열 전체 {array}.
    *
-   * @param field 속성 이름(제목은 title)
-   * @param array 줄의 칸이면 그 배열 이름
-   * @param lineId 줄의 칸이면 줄 ID
+   * @param field 속성 이름(제목은 title) — 줄 하나 · 배열 전체면 비운다
+   * @param array 줄의 칸 · 줄 하나 · 배열 전체면 그 배열 이름
+   * @param lineId 있던 줄이면 줄 ID
+   * @param clientLineKey 새 줄이면 화면이 붙인 임시 열쇠
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record FieldPath(
-      @NotBlank @Size(max = 200) String field,
-      @Nullable @Size(max = 100) String array,
-      @JsonProperty("line_id") @Nullable Integer lineId) {}
+      @Nullable @Size(min = 1, max = 200) String field,
+      @Nullable @Size(min = 1, max = 100) String array,
+      @JsonProperty("line_id") @Nullable Integer lineId,
+      @JsonProperty("client_line_key") @Nullable @Size(min = 1, max = 100) String clientLineKey) {
+
+    /** 칸 경로 — 줄 ID · 임시 열쇠가 없는 옛 꼴 */
+    public FieldPath(@Nullable String field, @Nullable String array, @Nullable Integer lineId) {
+      this(field, array, lineId, null);
+    }
+  }
 
   /**
    * 바뀌는 칸 하나.

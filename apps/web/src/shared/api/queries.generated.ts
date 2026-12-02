@@ -113,6 +113,8 @@ import {
   getChangeRequestsChangeRequestIdImpactPreviewQueryKey,
   getOpsServiceControlsOptions,
   getOpsServiceControlsQueryKey,
+  getOpsInvitationsOptions,
+  getOpsInvitationsQueryKey,
 } from './generated/@tanstack/react-query.gen';
 import {
   getPublicSignupGate,
@@ -174,6 +176,7 @@ import {
   getProjectsProjectIdApprovalRequests,
   getChangeRequestsChangeRequestIdImpactPreview,
   getOpsServiceControls,
+  getOpsInvitations,
 } from './generated/sdk.gen';
 export const READ_CALLS = {
   get 'Q-0040-09'() {
@@ -183,7 +186,10 @@ export const READ_CALLS = {
     return getPublicLegalDocuments;
   },
   get 'Q-0040-02'() {
-    return postPublicInvitationsCheck;
+    return {
+      post_public_invitations_check: postPublicInvitationsCheck,
+      get_ops_invitations: getOpsInvitations,
+    };
   },
   get 'Q-0019-06'() {
     return postAuthActivationCheck;
@@ -388,6 +394,7 @@ export const QUERY_OPERATIONS = {
   'Q-0023-13': ['get_projects_project_id_baselines_preview'],
   'Q-0023-14': ['get_records_record_id_versions'],
   'Q-0023-15': ['get_records_record_id_referrers'],
+  'Q-0040-02': ['get_ops_invitations'],
   'Q-0040-04': ['get_ops_service_controls'],
   'Q-0040-09': ['get_public_signup_gate'],
   'Q-0046-01': ['get_projects_project_id_documents_form'],
@@ -457,6 +464,7 @@ export const QUERY_FACTORIES = {
   'Q-0023-13': getProjectsProjectIdBaselinesPreviewOptions,
   'Q-0023-14': getRecordsRecordIdVersionsOptions,
   'Q-0023-15': getRecordsRecordIdReferrersOptions,
+  'Q-0040-02': getOpsInvitationsOptions,
   'Q-0040-04': getOpsServiceControlsOptions,
   'Q-0040-09': getPublicSignupGateOptions,
   'Q-0046-01': getProjectsProjectIdDocumentsFormOptions,
@@ -625,6 +633,10 @@ export function qOptions(
   ...args: Parameters<typeof getRecordsRecordIdReferrersOptions>
 ): ReturnType<typeof getRecordsRecordIdReferrersOptions>;
 export function qOptions(
+  id: 'Q-0040-02',
+  ...args: Parameters<typeof getOpsInvitationsOptions>
+): ReturnType<typeof getOpsInvitationsOptions>;
+export function qOptions(
   id: 'Q-0040-04',
   ...args: Parameters<typeof getOpsServiceControlsOptions>
 ): ReturnType<typeof getOpsServiceControlsOptions>;
@@ -770,6 +782,7 @@ const QUERY_HOOKS = {
   'Q-0048-21': useGetProjectsProjectIdDataDesignIntegrityRules,
   'Q-0017-01': useGetChangeRequestsChangeRequestIdImpactPreview,
   'Q-0040-04': useGetOpsServiceControls,
+  'Q-0040-02': useGetOpsInvitations,
 } as const;
 function useGetPublicSignupGate(
   options: Parameters<typeof getPublicSignupGateOptions>[0],
@@ -1065,6 +1078,12 @@ function useGetOpsServiceControls(
 ) {
   return useQuery({ ...getOpsServiceControlsOptions(options), ...settings });
 }
+function useGetOpsInvitations(
+  options: Parameters<typeof getOpsInvitationsOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getOpsInvitationsOptions(options), ...settings });
+}
 export function useQ(
   id: 'Q-0040-09',
   options: Parameters<typeof getPublicSignupGateOptions>[0],
@@ -1311,6 +1330,11 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetOpsServiceControls>;
 export function useQ(
+  id: 'Q-0040-02',
+  options: Parameters<typeof getOpsInvitationsOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetOpsInvitations>;
+export function useQ(
   id: keyof typeof QUERY_HOOKS,
   options: unknown,
   settings?: QuerySettings,
@@ -1378,4 +1402,5 @@ export const QUERY_KEYS = {
   get_change_requests_change_request_id_impact_preview:
     getChangeRequestsChangeRequestIdImpactPreviewQueryKey,
   get_ops_service_controls: getOpsServiceControlsQueryKey,
+  get_ops_invitations: getOpsInvitationsQueryKey,
 } as const;

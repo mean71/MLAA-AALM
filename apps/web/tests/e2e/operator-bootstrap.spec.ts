@@ -7,6 +7,7 @@ import {
   shot,
   signupOwnerAndLogin,
 } from './helpers';
+import { invitationFlow } from './invitation-flow';
 
 // 첫 서비스 관리자 — 로컬 실행 서버가 시동 뒤 설치 명령과 같은 서비스로 운영 조직과 서비스 관리자 계정을 만들고
 // 첫 접속 링크를 설정 주소(로컬 가짜 주소)로 「보낸」다(로그에 찍힘). 그 링크로 기존 첫 접속 화면에서
@@ -224,6 +225,9 @@ test('설치가 낸 첫 접속 링크로 서비스 관리자가 로그인해 한
 
   // 서비스 관리는 프로젝트 목록을 묻지 않는다
   expect(asked).not.toContain('/api/v1/projects');
+
+  // 가입 초대 — 초대만으로 낮추고, 만든 초대로 받은 사람이 가입하고, 쓴 · 회수한 초대는 거부된다
+  await invitationFlow(page, browser);
   console.log(
     `첫 접속 ~ 입구에서 실패한 API ${failed.length}건${failed.length ? `: ${failed.join(' / ')}` : ''}`,
   );

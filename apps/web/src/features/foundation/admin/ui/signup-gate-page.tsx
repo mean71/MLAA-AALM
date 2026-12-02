@@ -23,6 +23,7 @@ import {
   type GateValue,
   type ServiceControls,
 } from '../model/gate';
+import { InvitationsSection } from './invitations-section';
 import { LegalDocumentsSection } from './legal-documents-section';
 
 type Section = 'door' | 'invitations' | 'documents';
@@ -99,13 +100,7 @@ export function SignupGatePage() {
             items={allowed.map((s) => ({ id: s.id, label: t(s.label) }))}
           >
             {section === 'door' ? <DoorTab /> : null}
-            {section === 'invitations' ? (
-              <StatePanel
-                role="status"
-                title={t('ops.gate.invitations.pending.title')}
-                message={t('ops.gate.invitations.pending.message')}
-              />
-            ) : null}
+            {section === 'invitations' ? <InvitationsSection /> : null}
             {section === 'documents' ? <LegalDocumentsSection canPublish /> : null}
           </Tabs>
         </div>

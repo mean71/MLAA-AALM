@@ -2409,6 +2409,97 @@ export type OpsServiceControlChanged = {
 };
 
 /**
+ * 가입 초대 한 줄 — 코드와 링크의 원문은 없다
+ */
+export type OpsInvitation = {
+    /**
+     * 초대 ID
+     */
+    id: string;
+    /**
+     * 받는 사람 메모 — 없으면 칸이 없음
+     */
+    memo?: string;
+    /**
+     * 읽는 때 기준으로 계산 — 쓰임 · 회수됨이 기한 지남보다 먼저
+     */
+    status: '안 쓰임' | '쓰임' | '기한 지남' | '회수됨';
+    /**
+     * 만든 때 — 조직 밖 사건 「가입 초대 발급」의 시각
+     */
+    created_at?: string;
+    /**
+     * 기한이 끝나는 시각 — 고른 날(서비스 날짜)의 끝
+     */
+    expires_at: string;
+    /**
+     * 쓰인 때
+     */
+    used_at?: string;
+    /**
+     * 회수한 때
+     */
+    revoked_at?: string;
+    /**
+     * 회수 이유 — 조직 밖 사건 「가입 초대 회수」의 이유
+     */
+    revoke_reason?: string;
+    /**
+     * 만든 사람 — 서비스 관리자의 이름
+     */
+    issued_by?: string;
+};
+
+export type OpsInvitationPage = {
+    items: Array<OpsInvitation>;
+    /**
+     * 조건에 맞는 전체 수
+     */
+    total: number;
+    page: number;
+    size: number;
+};
+
+export type OpsInvitationCreate = {
+    /**
+     * 받는 사람 메모(선택) — 누구에게 줄 초대인지 알아보는 글
+     */
+    memo?: string;
+    /**
+     * 기한 — 이 날(서비스 날짜 · 한국 시각)까지 쓸 수 있다. 오늘부터 30일 뒤까지
+     */
+    expires_on: string;
+};
+
+/**
+ * 만든 초대 — 코드와 링크의 원문은 이 응답에만 싣는다(서버는 해시만 남김)
+ */
+export type OpsInvitationCreated = {
+    id: string;
+    /**
+     * 초대 코드 원문
+     */
+    invitation_code: string;
+    /**
+     * 가입 화면 링크 — 코드는 주소의 # 뒤
+     */
+    invitation_link: string;
+    expires_at: string;
+};
+
+export type OpsInvitationRevoke = {
+    /**
+     * 회수 이유 — 조직 밖 감사에 함께 남는다
+     */
+    reason: string;
+};
+
+export type OpsInvitationRevoked = {
+    id: string;
+    revoked_at: string;
+};
+
+/**
  * 13판: 고지 문서 새 버전 게시
  */
 export type OpsLegalDocumentPublish = {
@@ -14061,6 +14152,174 @@ export type PutOpsServiceControlsControlResponses = {
 };
 
 export type PutOpsServiceControlsControlResponse = PutOpsServiceControlsControlResponses[keyof PutOpsServiceControlsControlResponses];
+
+export type GetOpsInvitationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 상태 하나 — status:안 쓰임 · status:쓰임 · status:기한 지남 · status:회수됨
+         */
+        filter?: Array<string>;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/ops/invitations';
+};
+
+export type GetOpsInvitationsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetOpsInvitationsError = GetOpsInvitationsErrors[keyof GetOpsInvitationsErrors];
+
+export type GetOpsInvitationsResponses = {
+    /**
+     * 성공
+     */
+    200: OpsInvitationPage;
+};
+
+export type GetOpsInvitationsResponse = GetOpsInvitationsResponses[keyof GetOpsInvitationsResponses];
+
+export type PostOpsInvitationsData = {
+    body: OpsInvitationCreate;
+    headers: {
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ops/invitations';
+};
+
+export type PostOpsInvitationsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOpsInvitationsError = PostOpsInvitationsErrors[keyof PostOpsInvitationsErrors];
+
+export type PostOpsInvitationsResponses = {
+    /**
+     * 만듦
+     */
+    201: OpsInvitationCreated;
+};
+
+export type PostOpsInvitationsResponse = PostOpsInvitationsResponses[keyof PostOpsInvitationsResponses];
+
+export type PostOpsInvitationsInvitationIdRevokeData = {
+    body: OpsInvitationRevoke;
+    headers: {
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        invitation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/ops/invitations/{invitation_id}/revoke';
+};
+
+export type PostOpsInvitationsInvitationIdRevokeErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOpsInvitationsInvitationIdRevokeError = PostOpsInvitationsInvitationIdRevokeErrors[keyof PostOpsInvitationsInvitationIdRevokeErrors];
+
+export type PostOpsInvitationsInvitationIdRevokeResponses = {
+    /**
+     * 성공
+     */
+    200: OpsInvitationRevoked;
+};
+
+export type PostOpsInvitationsInvitationIdRevokeResponse = PostOpsInvitationsInvitationIdRevokeResponses[keyof PostOpsInvitationsInvitationIdRevokeResponses];
 
 export type PostOpsLegalDocumentsData = {
     body: OpsLegalDocumentPublish;

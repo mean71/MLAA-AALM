@@ -134,9 +134,9 @@
       "file": "pages/foundation/admin/pg-adm-01.route.tsx",
       "layout": "app",
       "access": ["P-OP-INVITE", "P-OP-SERVICE-CONTROL", "P-OP-LEGAL-DOC"],
-      "queries": ["Q-0040-04", "Q-0010-01"],
-      "ownerQueries": ["Q-0040-04"],
-      "actions": ["P-OP-SERVICE-CONTROL", "P-OP-LEGAL-DOC"]
+      "queries": ["Q-0040-04", "Q-0040-02", "Q-0010-01"],
+      "ownerQueries": ["Q-0040-04", "Q-0040-02"],
+      "actions": ["P-OP-SERVICE-CONTROL", "P-OP-INVITE", "P-OP-LEGAL-DOC"]
     },
     {
       "id": "PG-AUTH-01",

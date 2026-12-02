@@ -496,6 +496,14 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(staleRow).toHaveCount(1);
       await expect(staleRow).toContainText('상위');
       await shot(writer, '요구사항-추적표');
+      // 휴대폰 폭 — 종이 표는 종이 안에서 가로로 굴리고 화면은 넘치지 않는다
+      const wide = writer.viewportSize();
+      await writer.setViewportSize({ width: 390, height: 844 });
+      expect(
+        await writer.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      ).toBeLessThanOrEqual(0);
+      await shot(writer, '요구사항-추적표-휴대폰');
+      if (wide) await writer.setViewportSize(wide);
       // 줄의 요구 번호에서 그 요구(하위 요구)의 상세로 간다
       await staleRow.getByRole('link').first().click();
       await writer.waitForURL((url) => url.pathname === childPath);
@@ -550,7 +558,11 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       // 상위 링크는 상위 요구의 지금 버전을 가리키는 새 줄로 옮겨졌다
       const links = writer.waitForResponse((response) => {
         const url = new URL(response.url());
-        return url.pathname === `/api/v1/records/${childId}/trace-links`;
+        // 추적 링크 탭은 들어오는 · 나가는 링크를 함께 읽는다 — 나가는 쪽 응답을 기다린다
+        return (
+          url.pathname === `/api/v1/records/${childId}/trace-links` &&
+          url.searchParams.get('direction') === 'out'
+        );
       });
       await writer.goto(childPath + '?tab=trace');
       const body = await (await links).json();

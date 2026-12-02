@@ -73,6 +73,15 @@ const SHAPE_CLASS = {
   text: 'text-left whitespace-pre-wrap',
 } as const;
 
+/** 기록 번호 · 이어진 기록 · 상태처럼 낱말이 꺾이면 읽기 어려운 열의 최소 폭(추적표) */
+const WIDE_COLUMNS: Readonly<Record<string, string>> = {
+  no: ' whitespace-nowrap',
+  related: ' min-w-60',
+  state: ' min-w-28',
+  verify: ' min-w-24',
+  note: ' min-w-40',
+};
+
 /** 칸의 글이 기록을 가리키는 열 — 원천이 요구이면 그 요구의 상세(주인 화면)로 가는 길을 단다 */
 const RECORD_COLUMNS = new Set(['no', 'related']);
 
@@ -152,7 +161,8 @@ function DocumentSection({
                       TABLE_HEAD +
                       ' ' +
                       SHAPE_CLASS[shapes[column.key] ?? 'text'] +
-                      (column.key === 'title' ? ' min-w-56' : '')
+                      (column.key === 'title' ? ' min-w-56' : '') +
+                      (WIDE_COLUMNS[column.key] ?? '')
                     }
                   >
                     {column.title}

@@ -15,6 +15,7 @@
       <arg column="reason" javaType="string"/>
       <arg column="by_id" javaType="java.util.UUID"/>
       <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="target_item" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -38,7 +39,7 @@
 
   <select id="list" resultMap="row">
     select t.id, c.kind as cause_kind, t.cause_rec_id, t.cause_ver, t.target_id, t.target_ver, t.via_kind,
-           t.close, t.reason, t.by_id, t.at
+           t.close, t.reason, t.by_id, t.at, t.target_item
     from mlaa.recheck_target t
     join mlaa.record c on c.id = t.cause_rec_id
     join mlaa.record tr on tr.id = t.target_id
@@ -66,5 +67,62 @@
     join mlaa.record tr on tr.id = t.target_id
     <include refid="listWhere"/>
   </select>
+
+  <sql id="one">
+    select t.id, c.kind as cause_kind, t.cause_rec_id, t.cause_ver, t.target_id, t.target_ver, t.via_kind,
+           t.close, t.reason, t.by_id, t.at, t.target_item
+    from mlaa.recheck_target t
+    join mlaa.record c on c.id = t.cause_rec_id
+    where t.id = #{id} and c.purged_at is null
+  </sql>
+
+  <select id="findOne" resultMap="row">
+    <include refid="one"/>
+  </select>
+
+  <select id="lockOne" resultMap="row">
+    <include refid="one"/>
+    for update of t
+  </select>
+
+  <select id="versionExists" resultType="boolean">
+    select exists (select 1 from mlaa.record_version where rec_id = #{recordId} and ver = #{version})
+  </select>
+
+  <select id="changeRequestTargets" resultType="boolean">
+    select exists (
+      select 1 from mlaa.change_request_target where cp_id = #{changeRequestId} and target_id = #{recordId})
+  </select>
+
+  <update id="close">
+    update mlaa.recheck_target
+    set close = #{close}, reason = #{reason,jdbcType=VARCHAR}, fix_ver = #{fixVersion,jdbcType=INTEGER},
+        fix_cp_id = #{fixChangeRequest,jdbcType=OTHER}, by_id = #{by}, at = now()
+    where id = #{id} and close is null
+  </update>
+
+  <!-- 재확인을 만든 계산(영향 미리보기 1단계)과 같은 줄: 출발 = 영향받은 기록, 상대 = 원인, 같은 종류 · 출발 줄 -->
+  <select id="staleLinks" resultType="java.util.UUID">
+    select l.id
+    from mlaa.trace_link l
+    where l.from_id = #{targetId} and l.to_id = #{causeId} and l.kind = #{viaKind} and l.ended_at is null
+      and l.from_item::text is not distinct from #{targetItem,jdbcType=VARCHAR}
+      and l.to_ver &lt; #{causeVersion}
+    order by l.id
+    for update
+  </select>
+
+  <insert id="relink">
+    with ended as (
+      update mlaa.trace_link set ended_at = now()
+      where id = #{oldId} and ended_at is null
+      returning *)
+    insert into mlaa.trace_link
+      (id, org_id, from_id, to_id, to_ver, kind, to_clause, reason, to_pub_id, verdict, from_item, from_ver,
+       to_item, reason_kind, from_field)
+    select #{newId}, org_id, from_id, to_id, #{toVersion}, kind, to_clause, reason, to_pub_id, verdict, from_item,
+           #{fromVersion}, to_item, reason_kind, from_field
+    from ended
+  </insert>
 
 </mapper>

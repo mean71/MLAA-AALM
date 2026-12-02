@@ -14731,6 +14731,13 @@
            "items": {
             "type": "object",
             "properties": {
+             "id": {
+              "type": "string",
+              "format": "uuid",
+              "description": "재확인 대상 ID",
+              "x-mlaa-item": "DI-249",
+              "x-mlaa-field": "재확인 대상(닫기의 열쇠)"
+             },
              "kind": {
               "type": "string",
               "enum": [

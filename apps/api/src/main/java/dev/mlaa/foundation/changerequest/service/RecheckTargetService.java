@@ -1,22 +1,33 @@
 package dev.mlaa.foundation.changerequest.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.changerequest.domain.RecheckTargetRow;
+import dev.mlaa.foundation.changerequest.dto.RecheckTargetDtos.Close;
+import dev.mlaa.foundation.changerequest.dto.RecheckTargetDtos.Closed;
 import dev.mlaa.foundation.changerequest.dto.RecheckTargetDtos.Item;
 import dev.mlaa.foundation.changerequest.dto.RecheckTargetDtos.Page;
 import dev.mlaa.foundation.changerequest.mapper.RecheckTargetMapper;
+import dev.mlaa.foundation.records.api.RecordAccess;
+import dev.mlaa.foundation.records.api.WriteCommand;
+import dev.mlaa.foundation.records.api.WriteStep;
+import dev.mlaa.foundation.records.api.WriteTemplate;
 import dev.mlaa.foundation.records.spi.VersionFollowers;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ImpactPreviewPort;
+import dev.mlaa.global.port.RequestLedgerPort;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,12 +37,24 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>새 버전과 같은 트랜잭션에서 만든다. 같은 원인 기록 · 영향 기록 · 링크 종류 · 줄의 재확인 대상이 열려 있으면 새로 만들지 않는다. 시스템은 재확인 대상을 스스로
  * 닫지 않는다. 계산 · 생성은 승인 전 영향 미리보기와 같은 질의 하나를 쓴다({@link ImpactPreviewPort}).
+ *
+ * <p>닫기는 사람만 한다 — 항목마다 해결 유형 하나와 닫은 계정 · 때를 남기고 다시 열지 않는다. 갱신함 · 영향 없음이면 그 재확인을 낳은 링크를 끊고 원인의 지금
+ * 버전을 가리키는 새 줄을 같은 처리에서 만든다(낡은 버전 참조가 남지 않게).
  */
 @Service
 public class RecheckTargetService implements VersionFollowers {
 
   /** 계약의 해결 유형 */
   private static final Set<String> CLOSES = Set.of("갱신함", "영향 없음", "보류", "취소");
+
+  /** 닫으면 낳은 링크를 원인의 지금 버전으로 옮기는 해결 유형 */
+  private static final Set<String> RELINK = Set.of("갱신함", "영향 없음");
+
+  private static final String UPDATED = "갱신함";
+  private static final String NO_IMPACT = "영향 없음";
+
+  /** 닫기의 행위 — 영향받은 기록 종류의 쓰기 행위도 함께 본다 */
+  private static final String CLOSE_ACTION = "P-IMPACT-CLOSE";
 
   /** 목록에서 정렬할 수 있는 열 */
   private static final Set<String> SORTABLE =
@@ -42,18 +65,24 @@ public class RecheckTargetService implements VersionFollowers {
   private final AuditLog audit;
   private final DbScope scope;
   private final ImpactPreviewService previews;
+  private final RecordAccess records;
+  private final WriteTemplate writes;
 
   RecheckTargetService(
       RecheckTargetMapper mapper,
       AuthorizationPort permissions,
       AuditLog audit,
       DbScope scope,
-      ImpactPreviewService previews) {
+      ImpactPreviewService previews,
+      @Lazy RecordAccess records,
+      @Lazy WriteTemplate writes) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
     this.previews = previews;
+    this.records = records;
+    this.writes = writes;
   }
 
   /** 기록의 직접 승인(결재 요청에서 연 승인 포함)이 부른다 — 변경 요청 반영은 계획을 직접 연다 */
@@ -125,8 +154,147 @@ public class RecheckTargetService implements VersionFollowers {
         conditions.size());
   }
 
+  // ---------------------------------------------------------------- 닫기
+
+  /**
+   * 재확인 대상 하나를 해결 유형 하나로 닫는다. 공통 쓰기 틀을 지난다 — 행위 P-IMPACT-CLOSE(영향받은 기록의 프로젝트), 허용 감사는 같은 트랜잭션, 거부 ·
+   * 충돌 감사는 트랜잭션 밖(대상 = 영향받은 기록). 같은 요청 ID로 다시 오면 처음 결과를 돌려준다.
+   */
+  @Transactional
+  public Closed close(
+      CurrentAccount current, Close request, RequestLedgerPort.@Nullable Key requestKey) {
+    scope.organization(current.organizationId());
+    UUID id = request.id();
+    String given = request.close();
+    String close = given == null ? null : given.strip();
+    if (id == null) {
+      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/id", "재확인 대상이 필요합니다");
+    }
+    if (close == null || !CLOSES.contains(close)) {
+      throw MlaaException.field(
+          ErrorCode.SCHEMA_VIOLATION, "/close", "해결 유형은 갱신함 · 영향 없음 · 보류 · 취소 가운데 하나입니다");
+    }
+    RecheckTargetRow found = mapper.findOne(id);
+    RecordAccess.Snapshot affected = found == null ? null : records.find(found.targetId(), null);
+    if (found == null
+        || affected == null
+        || !permissions.allowed(current, "P-VIEW-CONTENT", affected.projectId())) {
+      audit.denied(current, CLOSE_ACTION, id, DenyReason.NOT_VISIBLE);
+      throw new MlaaException(ErrorCode.NOT_VISIBLE).audited();
+    }
+    UUID targetId = found.targetId();
+    String reason = blankToNull(request.reason());
+    return writes.execute(
+        new WriteCommand(current, affected.projectId(), CLOSE_ACTION, targetId, requestKey),
+        new WriteStep<Closed>() {
+          private RecordAccess.Snapshot target = affected;
+          private RecheckTargetRow row = found;
+
+          @Override
+          public void checkVersion() {
+            // 차례: 영향받은 기록 → 재확인 줄. 다른 요청이 먼저 닫았으면 상태가 앞서 바뀐 것이다
+            records.lock(targetId);
+            target = Objects.requireNonNull(records.find(targetId, null));
+            row = Objects.requireNonNull(mapper.lockOne(id));
+            if (row.close() != null) {
+              throw new MlaaException(ErrorCode.VERSION_CONFLICT, "이미 닫힌 재확인 대상입니다");
+            }
+          }
+
+          @Override
+          public void validate() {
+            if (!current.human()) {
+              // 닫기는 사람만 — 연결(에이전트) 주체는 권한이 있어도 닫지 못한다
+              throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "재확인 대상은 사람이 닫습니다");
+            }
+            if (!permissions.allowed(current, target.writeAction(), target.projectId())) {
+              throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "영향받은 기록의 쓰기 권한이 있어야 닫습니다");
+            }
+            Integer fixVersion = request.fixVersion();
+            UUID fixChangeRequest = request.fixChangeRequest();
+            if (UPDATED.equals(close)) {
+              if (fixVersion == null && fixChangeRequest == null) {
+                throw MlaaException.field(
+                    ErrorCode.VALUE_CHECK_FAILED, "/fix_ver", "갱신함은 갱신한 버전이나 변경 요청이 필요합니다");
+              }
+              if (fixVersion != null
+                  && (fixVersion <= row.targetVersion()
+                      || fixVersion > target.latestVersion()
+                      || !mapper.versionExists(targetId, fixVersion))) {
+                throw MlaaException.field(
+                    ErrorCode.VALUE_CHECK_FAILED,
+                    "/fix_ver",
+                    "갱신한 버전은 기대던 버전 " + row.targetVersion() + "보다 새 버전이어야 합니다");
+              }
+              if (fixChangeRequest != null
+                  && !mapper.changeRequestTargets(fixChangeRequest, targetId)) {
+                throw MlaaException.field(
+                    ErrorCode.VALUE_CHECK_FAILED, "/fix_cp_id", "그 기록을 대상으로 한 변경 요청이 아닙니다");
+              }
+            } else if (fixVersion != null || fixChangeRequest != null) {
+              throw MlaaException.field(
+                  ErrorCode.VALUE_CHECK_FAILED, "/fix_ver", "갱신한 버전은 갱신함일 때만 적습니다");
+            }
+            if (NO_IMPACT.equals(close) && reason == null) {
+              throw MlaaException.field(
+                  ErrorCode.VALUE_CHECK_FAILED, "/reason", "영향 없음은 그렇게 본 이유가 필요합니다");
+            }
+          }
+
+          @Override
+          public Closed apply() {
+            int closed =
+                mapper.close(
+                    id,
+                    close,
+                    reason,
+                    request.fixVersion(),
+                    request.fixChangeRequest(),
+                    current.accountId());
+            if (closed != 1) {
+              throw new MlaaException(ErrorCode.VERSION_CONFLICT, "이미 닫힌 재확인 대상입니다");
+            }
+            if (RELINK.contains(close)) {
+              RecordAccess.Snapshot cause = records.find(row.causeId(), null);
+              if (cause != null) {
+                for (UUID link :
+                    mapper.staleLinks(
+                        targetId,
+                        row.causeId(),
+                        row.viaKind(),
+                        row.targetItem(),
+                        cause.latestVersion())) {
+                  mapper.relink(link, Ids.next(), cause.latestVersion(), target.latestVersion());
+                }
+              }
+            }
+            return new Closed(id);
+          }
+
+          @Override
+          public UUID targetId(Closed result) {
+            return targetId;
+          }
+
+          @Override
+          public Integer baseVersion() {
+            return target.latestVersion();
+          }
+
+          @Override
+          public Class<Closed> resultType() {
+            return Closed.class;
+          }
+        });
+  }
+
+  private static @Nullable String blankToNull(@Nullable String value) {
+    return value == null || value.isBlank() ? null : value.strip();
+  }
+
   private static Item item(RecheckTargetRow row) {
     return new Item(
+        row.id(),
         row.causeKind(),
         row.causeId(),
         row.causeVersion(),

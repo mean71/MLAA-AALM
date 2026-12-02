@@ -59,6 +59,8 @@ if [ "$ENV_NAME" = "test" ]; then
   if [ "$allowlist" = "OFF" ]; then allowlist=""; echo "메일 허용 목록 끔(OFF) — 모든 주소로 보낸다" >&2; fi
 fi
 mail_config_set="$(get config mail-configuration-set)" || exit "$PRE_FAIL"
+# 공개 페이지의 문의 주소(설정 값 목록 S-81) — 없으면 멈춘다(빈 문의 주소로 공개 페이지를 띄우지 않는다)
+contact_email="$(get config contact-email)" || { echo "문의 주소(/mlaa/${ENV_NAME}/config/contact-email)가 없다 — 담당이 값 넣기 스크립트로 넣는다" >&2; exit "$PRE_FAIL"; }
 admin_name=""; admin_email=""
 if [ "$MODE" != "deploy" ]; then
   # 담당이 넣는 개인 값 — 없으면 설치하지 않는다(서버도 빈 값이면 멈추지만 여기서 까닭을 먼저 알린다)
@@ -76,6 +78,7 @@ fi
   echo "MLAA_AUTH_CODE_HASH_KEY=${code_hash_key}"
   if [ "$ENV_NAME" = "test" ]; then echo "MLAA_MAIL_ALLOWLIST=${allowlist}"; fi
   echo "MLAA_MAIL_CONFIGURATION_SET=${mail_config_set}"
+  echo "MLAA_CONTACT_EMAIL=${contact_email}"
   if [ "$MODE" != "deploy" ]; then
     echo "MLAA_BOOTSTRAP_RUN=first-admin"
     if [ "$MODE" = "bootstrap-resend" ]; then echo "MLAA_BOOTSTRAP_RESEND=true"; else echo "MLAA_BOOTSTRAP_RESEND=false"; fi
@@ -83,7 +86,7 @@ fi
     echo "MLAA_BOOTSTRAP_ADMIN_EMAIL=${admin_email}"
   fi
 } > "$OUT"
-unset db_password code_hash_key allowlist admin_name admin_email
+unset db_password code_hash_key allowlist admin_name admin_email contact_email
 chmod 600 "$OUT"
 trap 'rm -f "$OUT"' EXIT
 

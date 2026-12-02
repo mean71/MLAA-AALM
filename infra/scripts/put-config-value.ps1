@@ -5,6 +5,7 @@
 #   bootstrap-email → /mlaa/test/bootstrap/email     첫 서비스 관리자 주소(이메일 꼴 — 메일 허용 목록이 OFF가 아니면 그 안의 주소)
 #   alarm-email     → /mlaa/test/config/alarm-email  알림 받을 담당 주소(이메일 꼴 — 메일 · 감시 스택을 올릴 때 읽힌다)
 #   mail-allowlist  → /mlaa/test/config/mail-allowlist  쉼표로 이은 받는 주소들, 또는 낱말 OFF(허용 목록 끔 — 모든 주소로 보냄)
+#   contact-email   → /mlaa/test/config/contact-email   공개 페이지의 문의 주소(이메일 꼴 — 배포 때 읽힌다, 없으면 배포가 멈춘다)
 # 예시 글(꺾쇠 자리 표시 · example 도메인)은 받지 않는다. 기본은 미리보기(이름이 있는지만 봄). -Execute 를 붙여야 값을 묻고 넣는다.
 # 예) powershell -NoProfile -File infra/scripts/put-config-value.ps1 -Env test -Profile <관리자 프로필> -AccountLast4 1234 -Name bootstrap-email -Execute
 [CmdletBinding()]
@@ -12,7 +13,7 @@ param(
     [Alias('Env')][string]$Environment,
     [string]$Profile,
     [string]$AccountLast4,
-    [ValidateSet('bootstrap-name', 'bootstrap-email', 'alarm-email', 'mail-allowlist')][string]$Name,
+    [ValidateSet('bootstrap-name', 'bootstrap-email', 'alarm-email', 'mail-allowlist', 'contact-email')][string]$Name,
     [switch]$Execute
 )
 $ErrorActionPreference = 'Stop'
@@ -24,6 +25,7 @@ $script:ConfigValueNames = @{
     'bootstrap-email' = '/mlaa/test/bootstrap/email'
     'alarm-email' = '/mlaa/test/config/alarm-email'
     'mail-allowlist' = '/mlaa/test/config/mail-allowlist'
+    'contact-email' = '/mlaa/test/config/contact-email'
 }
 $script:EmailPattern = '^[^@\s<>",;]+@[^@\s<>",;]+\.[^@\s<>",;]+$'
 

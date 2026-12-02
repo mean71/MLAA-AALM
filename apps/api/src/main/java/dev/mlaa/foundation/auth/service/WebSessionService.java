@@ -2,6 +2,7 @@ package dev.mlaa.foundation.auth.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.DenyReason;
+import dev.mlaa.foundation.auth.config.OpsSessionProperties;
 import dev.mlaa.foundation.auth.domain.KindAction;
 import dev.mlaa.foundation.auth.domain.LinkedAccount;
 import dev.mlaa.foundation.auth.domain.MyAccount;
@@ -33,7 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 로그인 세션 — 만들기 · 요청마다 확인 · 끝내기, 그리고 세션의 주인이 읽는 내 계정과 내 유효 권한.
  *
- * <p>세션 값은 긴 난수이고 해시만 저장한다. 요청마다 표에서 읽으므로 끝낸 세션은 다음 요청부터 통하지 않는다. 유효 시간과 쉬는 시간 만료는 조직의 정책 값이다.
+ * <p>세션 값은 긴 난수이고 해시만 저장한다. 요청마다 표에서 읽으므로 끝낸 세션은 다음 요청부터 통하지 않는다. 유효 시간과 쉬는 시간 만료는 조직의 정책 값이다 — 서비스
+ * 관리자 계정은 서비스 관리자 세션 상한(설정)과 견주어 짧은 쪽을 쓴다.
  */
 @Service
 public class WebSessionService implements SessionPort {
@@ -48,6 +50,7 @@ public class WebSessionService implements SessionPort {
   private final DbScope scope;
   private final Clock clock;
   private final AuthorizationPort permissions;
+  private final OpsSessionProperties opsSession;
 
   /** 계정 종류 — 서비스 관리자 */
   private static final String SERVICE_ADMIN = "서비스 관리자";
@@ -59,7 +62,8 @@ public class WebSessionService implements SessionPort {
       CodeHasher hasher,
       DbScope scope,
       Clock clock,
-      AuthorizationPort permissions) {
+      AuthorizationPort permissions,
+      OpsSessionProperties opsSession) {
     this.sessions = sessions;
     this.accounts = accounts;
     this.audit = audit;
@@ -67,6 +71,7 @@ public class WebSessionService implements SessionPort {
     this.scope = scope;
     this.clock = clock;
     this.permissions = permissions;
+    this.opsSession = opsSession;
   }
 
   /**
@@ -75,8 +80,24 @@ public class WebSessionService implements SessionPort {
    * @param token 쿠키에 실을 값(원문 — 여기서만 나간다)
    * @param expiresAt 기한
    * @param idleExpiresAt 쓰지 않으면 끝나는 때
+   * @param maxAgeSeconds 쿠키를 둘 길이(초) — 세션 유효 시간
    */
-  public record Created(String token, OffsetDateTime expiresAt, OffsetDateTime idleExpiresAt) {}
+  public record Created(
+      String token, OffsetDateTime expiresAt, OffsetDateTime idleExpiresAt, long maxAgeSeconds) {}
+
+  /** 세션 유효 시간(초) — 서비스 관리자 계정은 서비스 관리자 상한과 견주어 짧은 쪽 */
+  long sessionSeconds(LinkedAccount account) {
+    return account.kind().equals(SERVICE_ADMIN)
+        ? Math.min(account.sessionSeconds(), opsSession.max().toSeconds())
+        : account.sessionSeconds();
+  }
+
+  /** 쉬는 시간 만료(초) — 서비스 관리자 계정은 서비스 관리자 상한과 견주어 짧은 쪽 */
+  long idleSeconds(LinkedAccount account) {
+    return account.kind().equals(SERVICE_ADMIN)
+        ? Math.min(account.idleSeconds(), opsSession.idle().toSeconds())
+        : account.idleSeconds();
+  }
 
   /** 로그인에 성공한 계정 연결의 세션을 만든다 — 부른 쪽의 트랜잭션과 조직 맥락 안에서 */
   @Transactional
@@ -84,8 +105,9 @@ public class WebSessionService implements SessionPort {
     OffsetDateTime now = OffsetDateTime.now(clock);
     String token = hasher.randomToken();
     sessions.insert(Ids.next(), organizationId, hasher.plain(token), account.linkId(), now);
+    long seconds = sessionSeconds(account);
     return new Created(
-        token, now.plusSeconds(account.sessionSeconds()), now.plusSeconds(account.idleSeconds()));
+        token, now.plusSeconds(seconds), now.plusSeconds(idleSeconds(account)), seconds);
   }
 
   @Override
@@ -102,8 +124,8 @@ public class WebSessionService implements SessionPort {
     OffsetDateTime now = OffsetDateTime.now(clock);
     if (account == null
         || !account.usable()
-        || !session.startedAt().plusSeconds(account.sessionSeconds()).isAfter(now)
-        || !session.lastSeenAt().plusSeconds(account.idleSeconds()).isAfter(now)) {
+        || !session.startedAt().plusSeconds(sessionSeconds(account)).isAfter(now)
+        || !session.lastSeenAt().plusSeconds(idleSeconds(account)).isAfter(now)) {
       return Optional.empty();
     }
     if (session.lastSeenAt().plus(TOUCH_EVERY).isBefore(now)) {

@@ -384,6 +384,6 @@ public class PasskeyService implements PasskeyPort {
             session.expiresAt(),
             session.idleExpiresAt()),
         session.token(),
-        account.sessionSeconds());
+        session.maxAgeSeconds());
   }
 }

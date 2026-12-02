@@ -228,6 +228,8 @@ Assert-True ((ConvertTo-ConfigValue 'mail-allowlist' ' A@mlaa.dev , b@mlaa.dev,a
 Assert-Throws { ConvertTo-ConfigValue 'mail-allowlist' 'off' } 'OFF' '허용 목록: 소문자 off 는 거부'
 Assert-Throws { ConvertTo-ConfigValue 'mail-allowlist' 'a@mlaa.dev,,b@mlaa.dev' } '빈 주소' '허용 목록: 빈 칸 거부'
 Assert-Throws { ConvertTo-ConfigValue 'alarm-email' 'a@mlaa.dev,b@mlaa.dev' } '이메일' '알림 주소는 하나'
+Assert-True ((ConvertTo-ConfigValue 'contact-email' ' Ask@mlaa.dev ') -eq 'ask@mlaa.dev') '문의 주소: 다듬어 소문자로'
+Assert-Throws { ConvertTo-ConfigValue 'contact-email' 'ask@example.com' } '예시 도메인' '문의 주소: 예시 도메인 거부'
 Assert-Throws { Invoke-PutConfigValue (New-PvOpts @{ Environment = 'prod' }) } '시연\(test\) 전용' '값 넣기: 운영 거부'
 
 # ---- 도구 찾기 ----

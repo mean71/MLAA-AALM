@@ -28,13 +28,13 @@ export class NetworkStack extends cdk.Stack {
       allowAllOutbound: true,
     });
     // CloudFront 원본 접두 목록은 항목이 많아(약 55) 보안 그룹 규칙 한도(기본 60)를 거의 다 쓴다 → 포트는 443 하나만.
-    this.serverSg.addIngressRule(ec2.Peer.prefixList(ctx.cloudfrontPrefixListId), ec2.Port.tcp(443), 'CloudFront 원본에서만');
+    this.serverSg.addIngressRule(ec2.Peer.prefixList(ctx.cloudfrontPrefixListId), ec2.Port.tcp(443), 'from the CloudFront origin-facing prefix list only');
 
     this.dbSg = new ec2.SecurityGroup(this, 'DbSg', {
       vpc: this.vpc,
       description: 'mk1 database - 5432 from the server security group only',
       allowAllOutbound: false,
     });
-    this.dbSg.addIngressRule(this.serverSg, ec2.Port.tcp(5432), '서버에서만');
+    this.dbSg.addIngressRule(this.serverSg, ec2.Port.tcp(5432), 'from the server security group only');
   }
 }

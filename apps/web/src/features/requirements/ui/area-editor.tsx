@@ -22,11 +22,14 @@ export function AreaEditor({
   projectId,
   editing = null,
   approvalRequestId = null,
+  readOnly = false,
   onClose,
   onSaved,
 }: {
   projectId: string;
   editing?: AreaItem | null;
+  /** 쓰기 권한 없이 승인 권한만 있는 사람 — 칸을 읽기만 하고 저장 단추 없이 승인만 한다 */
+  readOnly?: boolean;
   /** 결재할 일에서 연 승인 — 그 요청을 도전값에 함께 묶는다 */
   approvalRequestId?: string | null;
   onClose: () => void;
@@ -158,13 +161,13 @@ export function AreaEditor({
   });
   return (
     <aside
-      aria-label={editing ? '기능 영역 편집' : t('area.new')}
+      aria-label={readOnly ? '기능 영역 보기' : editing ? '기능 영역 편집' : t('area.new')}
       data-screen-id="PG-REQ-06-D1"
       className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4"
     >
       <form noValidate onSubmit={(event) => void save(event)} className="flex flex-col gap-3">
         <h2 className="text-xl font-bold text-text-strong">
-          {editing ? '기능 영역 편집' : t('area.new')}
+          {readOnly ? '기능 영역 보기' : editing ? '기능 영역 편집' : t('area.new')}
         </h2>
         <p className="text-md text-text-muted">
           ① 범위에 따로 넣고 뺄 수 있는 기능 묶음입니다 ② 요구가 두 영역에 걸치면 요구를 나누거나
@@ -190,8 +193,8 @@ export function AreaEditor({
         <TextField
           label="이름"
           autoComplete="off"
-          autoFocus={!common}
-          readOnly={common}
+          autoFocus={!common && !readOnly}
+          readOnly={common || readOnly}
           hint={common ? '공통 영역의 이름은 바꿀 수 없습니다' : undefined}
           error={errors.name?.message}
           {...register('name', {
@@ -202,6 +205,7 @@ export function AreaEditor({
         <TextField
           label="약칭"
           optional
+          readOnly={readOnly}
           error={errors.abbr?.message}
           {...register('abbr', {
             validate: (value) =>
@@ -235,6 +239,7 @@ export function AreaEditor({
           type="number"
           min={1}
           optional
+          readOnly={readOnly}
           error={errors.order?.message}
           {...register('order', {
             setValueAs: (value) => (value === '' ? undefined : Number(value)),
@@ -253,7 +258,7 @@ export function AreaEditor({
                   type="radio"
                   value={value}
                   className="size-4"
-                  disabled={common && value === '폐기'}
+                  disabled={readOnly || (common && value === '폐기')}
                   {...register('status')}
                 />
                 {value}
@@ -325,17 +330,19 @@ export function AreaEditor({
               if (!isDirty || window.confirm(t('area.discard'))) onClose();
             }}
           >
-            {t('common.cancel')}
+            {readOnly ? t('area.close') : t('common.cancel')}
           </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            busy={busy}
-            disabled={areas.isPending || areas.isError}
-            busyLabel={t('req.edit.busy')}
-          >
-            {t('req.edit.save')}
-          </Button>
+          {readOnly ? null : (
+            <Button
+              type="submit"
+              variant="primary"
+              busy={busy}
+              disabled={areas.isPending || areas.isError}
+              busyLabel={t('req.edit.busy')}
+            >
+              {t('req.edit.save')}
+            </Button>
+          )}
         </div>
       </form>
     </aside>

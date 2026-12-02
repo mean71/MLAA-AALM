@@ -1,3 +1,4 @@
+import { formatWhen } from '../../../shared/lib/when';
 import { useQ } from '../../../shared/api/queries.generated';
 
 import { useState, type FormEvent } from 'react';
@@ -26,12 +27,6 @@ import {
   type ChangeRequest,
   type ChangeTarget,
 } from '../model/change-requests';
-
-export function formatWhen(value: string | undefined): string {
-  return value
-    ? new Date(value).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
-    : '';
-}
 
 const SIZES = [25, 50, 100] as const;
 const ALL = '모두';

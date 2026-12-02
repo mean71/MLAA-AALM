@@ -647,6 +647,64 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(writer.getByText('승인 기록을 볼 수 없습니다')).toHaveCount(0);
       await shot(writer, '승인-기록-감사-보기');
     });
+
+    await test.step('승인된 요구의 수용 기준 줄을 변경 요청으로 더하고 빼며, 비교에는 칸 키 · 줄 ID가 보이지 않는다', async () => {
+      const line = '만료된 초대 링크는 다시 쓰지 못한다';
+      const proposeLine = async (open: () => Promise<void>) => {
+        await writer.goto(recordPath + '?tab=criteria');
+        await open();
+        await expect(writer).toHaveURL(/\/changes\/[^/]+$/);
+        const path = new URL(writer.url()).pathname;
+        const compare = writer.getByRole('table', { name: '바뀌는 것 비교' });
+        await expect(compare).toBeVisible();
+        await expect(compare).not.toContainText(/aci\.|aci_lines|줄 \d/);
+        return { path, compare };
+      };
+      const added = await proposeLine(async () => {
+        await writer.getByRole('button', { name: '수용 기준 더하기' }).click();
+        await writer.getByLabel('새 수용 기준 줄').fill(line);
+        await writer.getByLabel(/바꾸려는 이유/).fill('만료된 링크를 수용 기준으로 남긴다');
+        await writer.getByRole('button', { name: '변경 요청으로 올리기' }).last().click();
+      });
+      await expect(
+        added.compare.getByRole('rowheader', { name: '새 줄 · 수용 기준 1' }),
+      ).toBeVisible();
+      await expect(added.compare).toContainText(line);
+      await shot(writer, '줄-더하기-변경-요청');
+      const apply = async (path: string) => {
+        await approver.goto(path);
+        await expect(approver.getByRole('table', { name: '바뀌는 것 비교' })).toBeVisible();
+        const applied = approver.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname.endsWith('/apply'),
+        );
+        await approver.getByRole('button', { name: '승인', exact: true }).click();
+        await approver
+          .getByRole('group', { name: '승인할 것' })
+          .getByRole('button', { name: '패스키로 승인' })
+          .click();
+        expect((await applied).status()).toBe(200);
+      };
+      await apply(added.path);
+      await writer.goto(recordPath + '?tab=criteria');
+      await expect(writer.getByRole('table', { name: '수용 기준' })).toContainText(line);
+
+      const removed = await proposeLine(async () => {
+        await writer.getByRole('button', { name: '수용 기준 1 빼기' }).click();
+        const confirm = writer.getByRole('group', { name: '줄 빼기 확인' });
+        await confirm.getByLabel(/바꾸려는 이유/).fill('다른 요구로 옮긴다');
+        await confirm.getByRole('button', { name: '빼는 변경 요청 올리기' }).click();
+      });
+      await expect(
+        removed.compare.getByRole('rowheader', { name: '수용 기준 1', exact: true }),
+      ).toBeVisible();
+      await expect(writer.getByText('더함 0 · 뺌 1 · 고침 0')).toBeVisible();
+      await shot(writer, '줄-빼기-변경-요청');
+      await apply(removed.path);
+      await writer.goto(recordPath + '?tab=criteria');
+      await expect(writer.getByRole('table', { name: '수용 기준' })).not.toContainText(line);
+    });
   } finally {
     await writerContext.close();
     await viewerContext.close();

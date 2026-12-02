@@ -66,11 +66,14 @@ export function toFieldValues(
   };
 }
 
-/** 새 수용 기준 줄 — 줄 ID는 서버가 매긴다. 줄 번호는 지금 줄 수의 다음 */
+/** 새 수용 기준 줄 — 줄 ID는 서버가 매긴다. 줄 번호는 지금 줄 수의 다음(이미 쓴 번호면 그 다음 빈 번호) */
 export function newCriteriaLine(text: string, existing: readonly CriteriaLine[]): CriteriaLine {
+  const used = new Set(existing.map((line) => line['aci.line_no']));
+  let next = existing.length + 1;
+  while (used.has(String(next))) next += 1;
   return {
     'aci.text': text.trim(),
-    'aci.line_no': String(existing.length + 1),
+    'aci.line_no': String(next),
     'aci.line_kind': '수용 기준',
     'aci.release': 'R1',
     'aci.moscow': '필수',

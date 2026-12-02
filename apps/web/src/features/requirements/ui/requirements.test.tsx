@@ -717,7 +717,8 @@ test('목차의 [그 마디만 보기]는 그 기능 영역으로 거르고 다�
   );
   const pressed = screen.getByRole('button', { name: '공통만 보기' });
   expect(pressed).toHaveAttribute('aria-pressed', 'true');
-  expect(pressed).toHaveTextContent('모두 보기');
+  // 마디 옆 작은 아이콘 단추 — 글자 없이 이름(읽어 주기 · 올리면 보이는 풀이)만 가진다
+  expect(pressed).toHaveAttribute('title', '공통만 보기');
   fireEvent.click(pressed);
   await waitFor(() =>
     expect(
@@ -749,7 +750,6 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
     include_discarded: 'true',
     sort: '-no',
     area_id: 'area-x',
-    include: 'lines',
   });
   expect(screen.getByRole('button', { name: '검증 방법 없음 7' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /^조건 더 보기/ }));
@@ -762,7 +762,7 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
       Object.fromEntries(
         seen.findLast((item) => item.call === 'GET /api/v1/projects/p1/requirements')!.query,
       ),
-    ).toEqual({ page: '1', size: '25', include_discarded: 'false', sort: 'no', include: 'lines' }),
+    ).toEqual({ page: '1', size: '25', include_discarded: 'false', sort: 'no' }),
   );
 });
 

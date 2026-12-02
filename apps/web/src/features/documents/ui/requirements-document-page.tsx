@@ -11,6 +11,7 @@ import { Button } from '../../../shared/ui/base/button';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
+import { formatWhen, isIsoTime } from '../../../shared/lib/when';
 
 type Source = NonNullable<NonNullable<Section['rows']>[number]['sources']>[string][number];
 
@@ -18,10 +19,22 @@ type Source = NonNullable<NonNullable<Section['rows']>[number]['sources']>[strin
 // 종이는 화면 테마와 무관하게 늘 밝다 — 종이 전용 토큰만 쓴다
 const PAPER_CELL = 'border border-paper-border px-3 py-2 text-left align-top';
 const PAPER_HEAD = 'border border-paper-border bg-paper-header-bg px-3 py-2 text-left font-bold';
+/** 절 표의 칸 — 한글은 낱말 단위로만 꺾는다(글자마다 꺾이지 않게), 여백은 머리 칸보다 좁게 */
+const TABLE_CELL =
+  'border border-paper-border px-2 py-1.5 align-top break-keep [overflow-wrap:break-word]';
+const TABLE_HEAD =
+  'border border-paper-border bg-paper-header-bg px-2 py-1.5 align-bottom font-bold break-keep [overflow-wrap:break-word]';
 
+/**
+ * 칸의 원천(기록 · 버전 · 승인 여부) — 종이에 찍히는 양식 칸이 아니다. 화면에서는 줄에 올릴 때만 보이고 인쇄에는 들지 않는다.
+ * 읽어 주기에는 늘 남는다.
+ */
 function Sources({ sources }: { sources: readonly Source[] | undefined }) {
   return sources?.length ? (
-    <ul aria-label={t('doc.sources')} className="mt-1 text-sm text-paper-muted">
+    <ul
+      aria-label={t('doc.sources')}
+      className="sr-only mt-1 text-sm text-paper-muted group-hover:not-sr-only print:hidden"
+    >
       {sources.map((source, index) => (
         <li key={index}>
           {t('doc.source', { no: source.no, version: source.version })}
@@ -39,9 +52,33 @@ function Sources({ sources }: { sources: readonly Source[] | undefined }) {
   ) : null;
 }
 
+/** 칸 값 — 서버가 형식 없이 보낸 시각(ISO 8601)은 화면 공통 날짜 꼴로 */
+function cellText(value: string): string {
+  return isIsoTime(value) ? formatWhen(value) : value;
+}
+
+/** 열의 모양 — 모든 줄이 수이면 좁게 가운데, 기록 번호 · 시각이면 꺾지 않음, 그 밖은 글 */
+function columnShape(rows: Section['rows'], key: string): 'number' | 'code' | 'time' | 'text' {
+  const values = (rows ?? []).map((row) => row.cells[key]).filter((value) => !!value);
+  if (values.length && values.every((value) => /^\d+$/.test(value!))) return 'number';
+  if (values.length && values.every((value) => /^[A-Z]+-\d+$/.test(value!))) return 'code';
+  if (values.length && values.every((value) => isIsoTime(value!))) return 'time';
+  return 'text';
+}
+
+const SHAPE_CLASS = {
+  number: 'w-14 text-center whitespace-nowrap',
+  code: 'text-left whitespace-nowrap',
+  time: 'text-left whitespace-nowrap',
+  text: 'text-left whitespace-pre-wrap',
+} as const;
+
 /** 긴 표는 해당 절의 커서로만 더 읽는다. 문서의 원천 버전을 지금 기록으로 바꾸지 않는다. */
 function DocumentSection({ initial, projectId }: { initial: Section; projectId: string }) {
   const { section, busy, error, more } = useDocumentSection(initial, projectId);
+  const shapes = Object.fromEntries(
+    (section.columns ?? []).map((column) => [column.key, columnShape(section.rows, column.key)]),
+  );
   return (
     <section id={'document-' + section.id} className="mb-8 scroll-mt-4" aria-busy={busy}>
       <h2 className="mb-3 border-b border-paper-border pb-2 text-xl font-bold">{section.title}</h2>
@@ -57,7 +94,16 @@ function DocumentSection({ initial, projectId }: { initial: Section; projectId: 
             <thead>
               <tr>
                 {(section.columns ?? []).map((column) => (
-                  <th key={column.key} scope="col" className={PAPER_HEAD}>
+                  <th
+                    key={column.key}
+                    scope="col"
+                    className={
+                      TABLE_HEAD +
+                      ' ' +
+                      SHAPE_CLASS[shapes[column.key] ?? 'text'] +
+                      (column.key === 'title' ? ' min-w-56' : '')
+                    }
+                  >
                     {column.title}
                   </th>
                 ))}
@@ -66,10 +112,13 @@ function DocumentSection({ initial, projectId }: { initial: Section; projectId: 
             <tbody>
               {(section.rows ?? []).length ? (
                 section.rows?.map((row, index) => (
-                  <tr key={index}>
+                  <tr key={index} className="group">
                     {(section.columns ?? []).map((column) => (
-                      <td key={column.key} className={PAPER_CELL + ' whitespace-pre-wrap'}>
-                        {row.cells[column.key] ||
+                      <td
+                        key={column.key}
+                        className={TABLE_CELL + ' ' + SHAPE_CLASS[shapes[column.key] ?? 'text']}
+                      >
+                        {cellText(row.cells[column.key] ?? '') ||
                           row.empty_reasons?.[column.key] ||
                           t('doc.emptyCell')}
                         <Sources sources={row.sources?.[column.key]} />
@@ -296,9 +345,7 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
               <dt className="text-text-muted">{t('doc.tool.version')}</dt>
               <dd className="text-text-strong">{t('doc.version.now')}</dd>
               <dt className="text-text-muted">{t('doc.generated')}</dt>
-              <dd className="text-text-strong">
-                {new Date(data.generated_at).toLocaleString('ko-KR')}
-              </dd>
+              <dd className="text-text-strong">{formatWhen(data.generated_at)}</dd>
               {Object.entries(data.summary ?? {}).map(([name, value]) => (
                 <div key={name} className="contents">
                   <dt className="text-text-muted">{name}</dt>

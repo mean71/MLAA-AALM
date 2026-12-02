@@ -10,3 +10,19 @@ export function useTargetRecords(targetIds: readonly string[]) {
     })),
   });
 }
+
+/**
+ * 대상 기록마다 요청이 본 버전을 읽는다 — 비교에서 줄 ID 대신 그 줄의 이름(「수용 기준 1-2」)을 보이려고.
+ * 반영된 뒤에는 지금 버전에서 그 줄이 빠졌을 수 있어 본 버전에서 찾는다.
+ */
+export function useSeenRecords(targets: ReadonlyArray<{ target_id: string; seen_ver: number }>) {
+  return useQueries({
+    queries: targets.map((target) => ({
+      ...recordQueryOptions({
+        path: { record_id: target.target_id },
+        query: { version: target.seen_ver },
+      }),
+      retry: false,
+    })),
+  });
+}

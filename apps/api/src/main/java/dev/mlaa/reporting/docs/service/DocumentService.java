@@ -147,8 +147,8 @@ public class DocumentService {
     put(line, cells, sources, empty, "no", line.no(), null, NOT_SET);
     put(line, cells, sources, empty, "title", line.title(), "title", NOT_SET);
     put(line, cells, sources, empty, "class", line.requirementClass(), "req.class", NOT_SET);
-    // 적용 분야는 아직 요구의 칸으로 받지 않는다 — 값이 없는 이유와 함께 빈칸으로 보인다
-    put(line, cells, sources, empty, "domain", null, null, NOT_SET);
+    // 적용 분야 — 고르지 않은 요구는 「미정」으로 비운다
+    put(line, cells, sources, empty, "domain", line.domain(), "rqa.area", NOT_SET);
     put(line, cells, sources, empty, "moscow", line.moscow(), "aci.moscow", NOT_SET);
     put(line, cells, sources, empty, "release", line.release(), "aci.release", NOT_SET);
     put(line, cells, sources, empty, "status", line.status(), "req.status", NOT_SET);

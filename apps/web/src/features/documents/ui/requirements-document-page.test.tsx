@@ -26,9 +26,20 @@ function view(): DocumentView {
         id: 'functional',
         title: '기능 요구사항',
         kind: '표',
-        columns: [{ key: 'name', title: '요구사항명' }],
+        columns: [
+          { key: 'name', title: '요구사항명' },
+          { key: 'updated_at', title: '마지막 갱신' },
+          { key: 'criteria', title: '수용 기준 수' },
+        ],
         rows: [
-          { cells: { name: '승인된 제목' }, sources: { name: [{ ...source, approved: !review }] } },
+          {
+            cells: {
+              name: '승인된 제목',
+              updated_at: '2026-12-02T08:03:29.083644Z',
+              criteria: '5',
+            },
+            sources: { name: [{ ...source, approved: !review }] },
+          },
         ],
         next_cursor: 'next-1',
       },
@@ -114,6 +125,27 @@ test('문서가 받은 승인본 버전과 제목을 그대로 읽고 지금 기
     true,
   );
   expect(screen.queryByRole('button', { name: '저장' })).toBeNull();
+});
+
+test('종이 표 — 시각은 화면 공통 날짜 꼴, 원천 줄은 종이에 찍지 않고 읽어 주기에만, 머리는 낱말 단위로 꺾는다', async () => {
+  renderPage();
+  const article = await screen.findByRole('article', { name: '요구사항 정의서' });
+  const table = within(article).getByRole('table', { name: '기능 요구사항' });
+  expect(within(table).queryByText(/2026-12-02T/)).toBeNull();
+  expect(
+    within(table).getByText(
+      new Date('2026-12-02T08:03:29.083644Z').toLocaleString('ko-KR', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      }),
+    ),
+  ).toBeInTheDocument();
+  const sources = within(table).getByRole('list', { name: '원천 버전' });
+  expect(sources).toHaveClass('sr-only', 'print:hidden');
+  expect(within(table).getByRole('columnheader', { name: '수용 기준 수' })).toHaveClass(
+    'break-keep',
+    'text-center',
+  );
 });
 
 test('승인 전 원천이 포함되면 문서 머리와 원천에 함께 표시한다', async () => {

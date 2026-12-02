@@ -318,7 +318,11 @@ export function RecordHistoryPanel({
               />
             ) : null}
             {versions.data?.total ? (
-              <VersionCompare recordId={recordId} latest={versions.data.total} />
+              <VersionCompare
+                recordId={recordId}
+                latest={versions.data.total}
+                projectId={projectId}
+              />
             ) : null}
             {!versions.isError || versions.data ? (
               <div data-design-id="PG-REQ-03:t-ver">

@@ -10,7 +10,9 @@ import { useRecord } from '../../../shared/api/use-record';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
-import { Button } from '../../../shared/ui/base/button';
+import { Button, IconButton } from '../../../shared/ui/base/button';
+import { Icon } from '../../../shared/ui/icon/icon';
+import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { Checkbox, SelectField, TextField } from '../../../shared/ui/base/field';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
@@ -331,6 +333,11 @@ export function RequirementsPage({
   // 결재할 일에서 연 기능 영역 승인의 결재 요청
   const [areaRequest, setAreaRequest] = useState<string | null>(null);
   const blocked = canWrite === false;
+  // 쓰기 권한 없이 승인 권한만 있으면 기능 영역 패널을 읽기 전용으로 열어 승인한다(패널 설계의 권한: 승인 권한 — 보이는 것 전부 · 승인)
+  const permissions = useProjectPermissions(projectId);
+  const canApproveArea =
+    !permissions.isError && (permissions.data?.actions ?? []).includes('P-BASELINE-CHANGE');
+  const areaPanelAllowed = !blocked || canApproveArea;
   const update = (key: string, value: string, resetPage = true) => {
     const next = new URLSearchParams(search);
     if (value) next.set(key, value);
@@ -353,7 +360,7 @@ export function RequirementsPage({
       ...(areaFilter ? { area_id: areaFilter } : {}),
       include_discarded: includeDiscarded,
       sort,
-      include: 'lines',
+      // 줄(수용 기준 · 업무 규칙)은 싣지 않는다 — 표는 줄 수만 쓰고, 줄은 누른 요구만 따로 읽는다
       page,
       size,
     },
@@ -605,10 +612,11 @@ export function RequirementsPage({
   const areaNode = (area: AreaItem): React.ReactNode => {
     return (
       <li key={area.id}>
-        <div className="flex flex-wrap items-center gap-1 py-1">
+        <div className="flex items-center gap-1 py-0.5">
           <button
             type="button"
-            className="min-w-0 rounded-sm text-left text-md text-text-link"
+            className="min-w-0 flex-1 truncate rounded-sm text-left text-md text-text-link"
+            title={area.title ?? area.no}
             onClick={() =>
               document
                 .getElementById(
@@ -623,31 +631,42 @@ export function RequirementsPage({
             {area.title ?? area.no}
             {readAreaValues(area)['rg.abbr'] ? ` (${readAreaValues(area)['rg.abbr']})` : ''}
           </button>
-          {area.is_common ? <span className="text-md text-text-muted">공통</span> : null}
           {area.display_status && area.display_status !== '후보' ? (
-            <span className="text-md text-text-muted">{area.display_status}</span>
+            <span className="shrink-0 text-sm text-text-muted">{area.display_status}</span>
           ) : null}
-          <Button
-            variant="text"
-            aria-label={t('area.only', { name: area.title ?? area.no ?? '' })}
+          {/* 마디 옆 작은 단추 — 그 마디만 보기(거르기) · 기능 영역 편집(펜) */}
+          <IconButton
+            label={t('area.only', { name: area.title ?? area.no ?? '' })}
             aria-pressed={areaFilter === area.id}
+            className={areaFilter === area.id ? 'bg-state-selected text-text-strong' : undefined}
             onClick={() => {
               setSelectedArea(area.id);
               update('area', areaFilter === area.id ? '' : area.id);
             }}
           >
-            {t(areaFilter === area.id ? 'area.only.off' : 'area.only.on')}
-          </Button>
-          {blocked ? null : (
-            <Button
-              aria-label={`기능 영역 편집 — ${area.title}`}
+            <Icon name="filter" size="sm" />
+          </IconButton>
+          {blocked && canApproveArea ? (
+            <IconButton
+              label={t('area.view', { name: area.title ?? area.no ?? '' })}
               onClick={() => {
                 setEditingArea(area);
                 update('panel', AREA_PANEL, false);
               }}
             >
-              편집
-            </Button>
+              <Icon name="document" size="sm" />
+            </IconButton>
+          ) : null}
+          {blocked ? null : (
+            <IconButton
+              label={`기능 영역 편집 — ${area.title}`}
+              onClick={() => {
+                setEditingArea(area);
+                update('panel', AREA_PANEL, false);
+              }}
+            >
+              <Icon name="pen" size="sm" />
+            </IconButton>
           )}
         </div>
       </li>
@@ -1008,11 +1027,12 @@ export function RequirementsPage({
                   onEdit={openEdit}
                 />
               ) : null}
-              {addingArea && !blocked ? (
+              {addingArea && areaPanelAllowed && (!blocked || editingArea) ? (
                 <AreaEditor
                   key={editingArea?.id ?? 'new'}
                   projectId={projectId}
                   editing={editingArea}
+                  readOnly={blocked}
                   approvalRequestId={areaRequest}
                   onClose={() => {
                     setAreaRequest(null);

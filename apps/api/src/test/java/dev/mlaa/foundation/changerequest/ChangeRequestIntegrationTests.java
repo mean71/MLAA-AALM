@@ -665,14 +665,14 @@ class ChangeRequestIntegrationTests {
             .path("field_values")
             .path("aci_lines");
     assertThat(lines.size()).isEqualTo(2);
-    JsonNode added =
-        lines.get(0).path("aci.text").asString().equals("더한 줄") ? lines.get(0) : lines.get(1);
+    int addedAt = lines.get(0).path("aci.text").asString().equals("더한 줄") ? 0 : 1;
+    JsonNode added = lines.get(addedAt);
     assertThat(added.path("aci.text").asString()).isEqualTo("더한 줄");
     // 뺀 줄의 번호 2가 아니라 3, 줄 ID도 뺀 줄의 것과 다르다(뺀 줄을 가리키던 참조가 새 줄로 옮겨 가지 않는다)
     assertThat(added.path("aci.line_no").asString()).isEqualTo("3");
     assertThat(added.path("line_id").asInt()).isGreaterThan(ids[1]);
     // 남은 줄의 검증 방법도 같은 길(줄의 칸 고치기)로 바뀐다
-    JsonNode kept = added == lines.get(0) ? lines.get(1) : lines.get(0);
+    JsonNode kept = lines.get(1 - addedAt);
     assertThat(kept.path("line_id").asInt()).isEqualTo(ids[0]);
     assertThat(kept.path("verify_methods").size()).isEqualTo(2);
   }

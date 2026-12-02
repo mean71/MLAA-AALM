@@ -26,7 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 서비스 관리의 고지 문서 — 이용약관 · 개인정보 처리방침의 새 버전 게시.
+ * 서비스 관리의 고지 문서 — 이용약관 · 개인정보 처리방침 · 운영 고지의 새 버전 게시.
  *
  * <p>판정: 계정 종류가 서비스 관리자이고 범위가 서비스인 역할 할당이 「고지 문서 게시」를 허용할 때만(다른 계정 종류에는 없는 주소와 같은 답). 게시는 그 처리(문서 ·
  * 시행일 · 바뀐 요지 · 전문)에 묶인 본인 패스키 다시 확인을 한 번 쓴다. 버전 줄 · 조직 밖 사건 · 승인 소비 · 감사가 한 트랜잭션이다. 게시한 버전은 고치거나
@@ -113,21 +113,28 @@ public class LegalDocumentPublishService {
             null,
             1,
             null,
-            inputs(request.kind(), request.effectiveDate(), request.summary(), request.body())),
+            inputs(
+                request.kind(),
+                request.effectiveDate(),
+                request.summary(),
+                request.body(),
+                request.isAdverse())),
         requestKey);
     LegalDocumentApi.Published published =
-        documents.publish(request.kind(), request.body(), effectiveDate, request.summary());
+        documents.publish(
+            request.kind(), request.body(), effectiveDate, request.summary(), request.isAdverse());
     UUID eventId = Ids.next();
     events.insert(
         eventId,
         current.accountId(),
         request.summary(),
         published.postedAt(),
-        "문서=%s;버전=%d;시행=%s;승인=%s"
+        "문서=%s;버전=%d;시행=%s;불리한 변경=%s;승인=%s"
             .formatted(
                 published.kind(),
                 published.version(),
                 published.effectiveAt(),
+                published.adverse() ? "예" : "아니요",
                 request.approvalId()));
     audit.allowed(current, ACTION, eventId);
     return new LegalDocumentPublished(
@@ -135,13 +142,15 @@ public class LegalDocumentPublishService {
         published.version(),
         published.effectiveAt(),
         published.postedAt(),
+        published.adverse(),
         eventId);
   }
 
-  /** 승인에 묶는 입력 — 화면이 같은 열쇠 · 같은 값으로 지문을 만든다(전문은 UTF-8 SHA-256 16진 글로) */
+  /** 승인에 묶는 입력 — 화면이 같은 열쇠 · 같은 값으로 지문을 만든다(전문은 UTF-8 SHA-256 16진 글로, 불리한 변경은 참 · 거짓) */
   static Map<String, Object> inputs(
-      String kind, String effectiveDate, String summary, String body) {
+      String kind, String effectiveDate, String summary, String body, boolean adverse) {
     Map<String, Object> inputs = new LinkedHashMap<>();
+    inputs.put("adverse", adverse);
     inputs.put("kind", kind);
     inputs.put("effective_date", effectiveDate);
     inputs.put("summary", summary);

@@ -16,12 +16,16 @@ public interface LegalDocumentMapper {
   /** 그 종류의 게시를 트랜잭션 끝까지 한 줄로 세운다 */
   String lock(@Param("kind") String kind);
 
-  /** 새 버전 한 줄 — 다시 동의는 받지 않는 버전으로 */
+  /** 새 버전 한 줄 — 다시 동의는 받지 않는 버전으로, 불리한 변경 표지와 함께 */
   void insert(
       @Param("kind") String kind,
       @Param("version") int version,
       @Param("body") String body,
       @Param("effectiveAt") OffsetDateTime effectiveAt,
       @Param("summary") String summary,
-      @Param("postedAt") OffsetDateTime postedAt);
+      @Param("postedAt") OffsetDateTime postedAt,
+      @Param("adverse") boolean adverse);
+
+  /** 고객 조직 수 — 가입자가 한 명이라도 있는지 */
+  long customerOrganizations();
 }

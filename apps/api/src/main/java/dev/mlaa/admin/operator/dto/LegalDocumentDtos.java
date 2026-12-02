@@ -16,10 +16,11 @@ public final class LegalDocumentDtos {
   /**
    * 새 버전 게시.
    *
-   * @param kind 문서 종류(이용약관 · 개인정보 처리방침)
+   * @param kind 문서 종류(이용약관 · 개인정보 처리방침 · 운영 고지)
    * @param effectiveDate 시행일(서비스 날짜 — 한국 시각, YYYY-MM-DD)
    * @param summary 바뀐 요지 — 변경 이력에 실린다
    * @param body 전문
+   * @param adverse 이용자에게 불리한 변경 — 없으면 아니요. 가입자가 있으면 안내 기간 30일(아니면 7일)
    * @param approvalId 이 게시에 묶인 본인 패스키 승인 — 없으면 422(판정 뒤에 본다 — 다른 계정 종류에는 없는 주소와 같은 답)
    */
   public record LegalDocumentPublish(
@@ -28,7 +29,14 @@ public final class LegalDocumentDtos {
           String effectiveDate,
       @NotBlank @Size(max = 2000) String summary,
       @NotBlank @Size(max = 20000) String body,
-      @JsonProperty("approval_id") @Nullable UUID approvalId) {}
+      @Nullable Boolean adverse,
+      @JsonProperty("approval_id") @Nullable UUID approvalId) {
+
+    /** 불리한 변경인가 — 보내지 않았으면 아니요 */
+    public boolean isAdverse() {
+      return Boolean.TRUE.equals(adverse);
+    }
+  }
 
   /**
    * 게시한 버전.
@@ -37,6 +45,7 @@ public final class LegalDocumentDtos {
    * @param version 새 버전
    * @param effectiveAt 시행 시각
    * @param postedAt 게시 시각
+   * @param adverse 이용자에게 불리한 변경
    * @param eventId 조직 밖 사건 「고지 문서 게시」
    */
   public record LegalDocumentPublished(
@@ -44,5 +53,6 @@ public final class LegalDocumentDtos {
       int version,
       @JsonProperty("effective_at") OffsetDateTime effectiveAt,
       @JsonProperty("posted_at") OffsetDateTime postedAt,
+      boolean adverse,
       @JsonProperty("event_id") UUID eventId) {}
 }

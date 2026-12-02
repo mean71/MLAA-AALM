@@ -17,17 +17,25 @@ public interface LegalDocumentApi {
    * @param version 새 버전
    * @param effectiveAt 시행 시각
    * @param postedAt 게시 시각
+   * @param adverse 이용자에게 불리한 변경
    */
-  record Published(String kind, int version, OffsetDateTime effectiveAt, OffsetDateTime postedAt) {}
+  record Published(
+      String kind,
+      int version,
+      OffsetDateTime effectiveAt,
+      OffsetDateTime postedAt,
+      boolean adverse) {}
 
   /**
-   * 새 버전을 게시한다. 시행일이 오늘(서비스 날짜 — 한국 시각)이면 게시 시각부터, 뒷날이면 그날 0시부터 시행한다. 지난날이거나 앞 버전의 시행 시각보다 이르면
-   * 거부한다(422).
+   * 새 버전을 게시한다. 시행일이 오늘(서비스 날짜 — 한국 시각)이면 게시 시각부터, 뒷날이면 그날 0시부터 시행한다. 이용약관 · 개인정보 처리방침에 시행 중인 버전이
+   * 있고 가입자가 있으면 시행일은 게시일부터 7일(불리한 변경은 30일) 뒤 이후여야 한다. 지난날이거나 앞 버전의 시행 시각보다 이르면 거부한다(422).
    *
-   * @param kind 문서 종류(이용약관 · 개인정보 처리방침)
+   * @param kind 문서 종류(이용약관 · 개인정보 처리방침 · 운영 고지)
    * @param body 전문
    * @param effectiveDate 시행일
    * @param summary 바뀐 요지
+   * @param adverse 이용자에게 불리한 변경 — 안내 기간을 가른다
    */
-  Published publish(String kind, String body, LocalDate effectiveDate, String summary);
+  Published publish(
+      String kind, String body, LocalDate effectiveDate, String summary, boolean adverse);
 }

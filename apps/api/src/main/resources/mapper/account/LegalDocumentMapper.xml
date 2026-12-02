@@ -10,11 +10,12 @@
       <arg column="effective_at" javaType="java.time.OffsetDateTime"/>
       <arg column="summary" javaType="string"/>
       <arg column="posted_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="adverse" javaType="_boolean"/>
     </constructor>
   </resultMap>
 
   <select id="versions" resultMap="version">
-    select kind, ver, body, effective_at, summary, posted_at
+    select kind, ver, body, effective_at, summary, posted_at, adverse
     from mlaa.legal_notice_version
     where kind = #{kind}
     order by ver desc
@@ -24,9 +25,14 @@
     select pg_advisory_xact_lock(hashtext('mlaa.legal-notice:' || #{kind}))::text
   </select>
 
+  <!-- 고객 조직 수(가입자가 있는지) — 조직 경계를 넘는 셈이라 정의자 권한 함수로만 -->
+  <select id="customerOrganizations" resultType="_long" flushCache="true" useCache="false">
+    select mlaa.customer_org_count_except(null)
+  </select>
+
   <insert id="insert">
-    insert into mlaa.legal_notice_version (kind, ver, body, effective_at, summary, reconsent, posted_at)
-    values (#{kind}, #{version}, #{body}, #{effectiveAt}, #{summary}, false, #{postedAt})
+    insert into mlaa.legal_notice_version (kind, ver, body, effective_at, summary, reconsent, posted_at, adverse)
+    values (#{kind}, #{version}, #{body}, #{effectiveAt}, #{summary}, false, #{postedAt}, #{adverse})
   </insert>
 
 </mapper>

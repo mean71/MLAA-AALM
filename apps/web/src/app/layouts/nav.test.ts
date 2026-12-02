@@ -56,7 +56,11 @@ describe('권한에 맞춘 메뉴', () => {
 
   it('프로젝트 메뉴는 그 프로젝트의 권한으로 거른다 — 감사 메타 보기만 있으면 이력만', () => {
     expect(ids(visibleNav(PROJECT_NAV, ['P-VIEW-META']))).toEqual(['PG-PRJ-02']);
-    expect(ids(visibleNav(PROJECT_NAV, ['P-VIEW-CONTENT']))).toEqual(['PG-REQ-01', 'PG-CHG-01']);
+    expect(ids(visibleNav(PROJECT_NAV, ['P-VIEW-CONTENT']))).toEqual([
+      'PG-REQ-01',
+      'PG-CHG-01',
+      'PG-CHG-04',
+    ]);
   });
 
   it('서비스 관리자 계정의 메뉴는 서비스 관리의 것뿐이다 — 조직 범위의 행위로는 서비스 관리 메뉴가 열리지 않는다', () => {

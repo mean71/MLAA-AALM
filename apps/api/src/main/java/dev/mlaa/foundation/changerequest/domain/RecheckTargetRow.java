@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
  * @param reason 영향 없음 이유
  * @param closedBy 닫은 계정
  * @param closedAt 닫은 시각
+ * @param targetItem 영향받은 기록의 줄(줄 링크일 때)
  */
 public record RecheckTargetRow(
     UUID id,
@@ -30,4 +31,5 @@ public record RecheckTargetRow(
     @Nullable String close,
     @Nullable String reason,
     @Nullable UUID closedBy,
-    @Nullable OffsetDateTime closedAt) {}
+    @Nullable OffsetDateTime closedAt,
+    @Nullable String targetItem) {}

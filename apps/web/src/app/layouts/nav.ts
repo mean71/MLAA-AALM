@@ -81,6 +81,12 @@ export const PROJECT_NAV: NavTree = {
           icon: 'document',
           to: '/projects/:projectId/changes',
         },
+        {
+          id: 'PG-CHG-04',
+          label: 'nav.rechecks',
+          icon: 'document',
+          to: '/projects/:projectId/rechecks',
+        },
       ],
     },
   ],
@@ -156,6 +162,7 @@ const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-ORG-02': 'page.orgUser.title',
   'PG-REQ-01': 'page.requirements.title',
   'PG-CHG-01': 'page.changes.title',
+  'PG-CHG-04': 'page.rechecks.title',
   'PG-REQ-12': 'page.requirementsDocument.title',
 };
 

@@ -30,6 +30,11 @@ export const SCREEN_DATA = {
     ownerQueries: ['Q-0023-03'],
     actions: ['P-BASELINE-CHANGE', 'P-BASELINE-REJECT'],
   },
+  'PG-CHG-04': {
+    queries: ['Q-0047-02', 'Q-0023-14', 'Q-0019-19'],
+    ownerQueries: ['Q-0047-02'],
+    actions: ['P-IMPACT-CLOSE'],
+  },
   'PG-REQ-12': {
     queries: ['Q-0046-01'],
     ownerQueries: ['Q-0046-01'],

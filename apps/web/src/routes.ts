@@ -24,6 +24,7 @@ export default [
     route('projects/:projectId', 'app/layouts/project-scope.tsx', { id: 'PG-COM-10--scope' }, [
       route('changes', 'pages/change/pg-chg-01.route.tsx', { id: 'PG-CHG-01' }),
       route('changes/:changeRequestId', 'pages/change/pg-chg-02.route.tsx', { id: 'PG-CHG-02' }),
+      route('rechecks', 'pages/change/pg-chg-04.route.tsx', { id: 'PG-CHG-04' }),
       route('documents/requirements', 'pages/documents/pg-req-12.route.tsx', { id: 'PG-REQ-12' }),
       route('history', 'pages/history/pg-prj-02.route.tsx', { id: 'PG-PRJ-02' }),
       index('pages/overview/pg-prj-01.route.tsx', { id: 'PG-PRJ-01' }),

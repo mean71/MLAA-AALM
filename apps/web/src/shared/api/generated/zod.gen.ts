@@ -1787,33 +1787,6 @@ export const zFieldChange = z.object({
 });
 
 /**
- * 에이전트 연결 하나 — 책임 계정 하나 × 프로젝트 하나. 연결 자격 값은 싣지 않는다
- */
-export const zAgentConnection = z.object({
-    id: z.uuid(),
-    name: z.string(),
-    project: zProjectRef,
-    acc_id: z.uuid(),
-    created_at: z.iso.datetime(),
-    expires_at: z.iso.datetime(),
-    state: z.enum([
-        '유효',
-        '철회됨',
-        '만료됨'
-    ]).readonly(),
-    revoked_at: z.iso.datetime().optional(),
-    last_used_at: z.iso.datetime().optional()
-});
-
-/**
- * 만든 연결과 연결 자격 — 자격 값은 이 응답에서 한 번만 보인다(서버는 해시만 둔다)
- */
-export const zAgentConnectionIssued = z.object({
-    connection: zAgentConnection,
-    secret: z.string()
-});
-
-/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -2376,28 +2349,6 @@ export const zTechDebtItemWritable = z.object({
     risk_state_at: z.iso.datetime().optional(),
     assignee: zShownAssignee.optional(),
     related: z.array(zRecordRef).optional()
-});
-
-/**
- * 에이전트 연결 하나 — 책임 계정 하나 × 프로젝트 하나. 연결 자격 값은 싣지 않는다
- */
-export const zAgentConnectionWritable = z.object({
-    id: z.uuid(),
-    name: z.string(),
-    project: zProjectRef,
-    acc_id: z.uuid(),
-    created_at: z.iso.datetime(),
-    expires_at: z.iso.datetime(),
-    revoked_at: z.iso.datetime().optional(),
-    last_used_at: z.iso.datetime().optional()
-});
-
-/**
- * 만든 연결과 연결 자격 — 자격 값은 이 응답에서 한 번만 보인다(서버는 해시만 둔다)
- */
-export const zAgentConnectionIssuedWritable = z.object({
-    connection: zAgentConnectionWritable,
-    secret: z.string()
 });
 
 /**
@@ -7125,66 +7076,4 @@ export const zPutRecordsRecordIdRiskStateResponse = z.object({
         '닫힘'
     ]),
     at: z.iso.datetime()
-});
-
-export const zPostProjectsProjectIdAgentConnectionsBody = z.object({
-    name: z.string().max(100),
-    expires_at: z.iso.datetime(),
-    approval_id: z.uuid()
-});
-
-export const zPostProjectsProjectIdAgentConnectionsHeaders = z.object({
-    'Idempotency-Key': z.string().max(200),
-    'X-XSRF-TOKEN': z.string()
-});
-
-export const zPostProjectsProjectIdAgentConnectionsPath = z.object({
-    project_id: z.uuid()
-});
-
-/**
- * 성공
- */
-export const zPostProjectsProjectIdAgentConnectionsResponse = zAgentConnectionIssued;
-
-export const zGetMeAgentConnectionsQuery = z.object({
-    project_id: z.uuid().optional(),
-    state: z.enum([
-        '유효',
-        '철회됨',
-        '만료됨'
-    ]).optional(),
-    page: z.int().gte(1).optional().default(1),
-    size: z.union([
-        z.literal(25),
-        z.literal(50),
-        z.literal(100)
-    ]).optional().default(50)
-});
-
-/**
- * 성공
- */
-export const zGetMeAgentConnectionsResponse = z.object({
-    items: z.array(zAgentConnection),
-    total: z.int(),
-    page: z.int(),
-    size: z.int()
-});
-
-export const zPostAgentConnectionsConnectionIdRevokeHeaders = z.object({
-    'Idempotency-Key': z.string().max(200),
-    'X-XSRF-TOKEN': z.string()
-});
-
-export const zPostAgentConnectionsConnectionIdRevokePath = z.object({
-    connection_id: z.uuid()
-});
-
-/**
- * 철회한 연결
- */
-export const zPostAgentConnectionsConnectionIdRevokeResponse = z.object({
-    id: z.uuid(),
-    revoked_at: z.iso.datetime()
 });

@@ -2144,6 +2144,239 @@ export type MemberItem = {
 };
 
 /**
+ * 가입 문 — 저장한 값과 가입이 지금 받는 값
+ */
+export type OpsGate = {
+    /**
+     * 저장한 가입 문 값(운영 제어의 지금 값)
+     */
+    value: '열림' | '초대만' | '닫힘';
+    /**
+     * 가입이 지금 받는 값 — 오늘 하루 가입 상한 · 인증번호 하루 상한에 닿았거나 공개 승인 기록이 없으면 열림도 초대만(공개 조회의 가입 문과 같은 계산)
+     */
+    effective: '열림' | '초대만' | '닫힘';
+    /**
+     * 공개 승인 기록이 있는가 — 없으면 공개 가입(열림)을 받지 않는다
+     */
+    public_approved: boolean;
+};
+
+/**
+ * 서비스 전체 하루 상한 하나와 오늘(서비스 날짜 — 한국 시각)의 셈
+ */
+export type OpsDailyLimit = {
+    /**
+     * 하루 상한(운영 제어의 지금 값 — 0 이상의 정수 글)
+     */
+    limit: string;
+    /**
+     * 오늘 센 수 — 가입 처리 · 인증번호 보내기가 쓰는 셈 그대로
+     */
+    today: number;
+    /**
+     * 오늘 상한에 닿았는가 — 닿으면 그날 남은 시간 동안 가입 문은 초대만(인증번호는 그날 보내지 않음)
+     */
+    reached_today: boolean;
+};
+
+/**
+ * 공개 전 관문 확인 목록의 한 줄
+ */
+export type OpsGateItem = {
+    /**
+     * 관문 열쇠
+     */
+    gate: string;
+    /**
+     * 관문 이름
+     */
+    name: string;
+    /**
+     * 통과의 기준
+     */
+    criterion: string;
+    /**
+     * 날짜 때문에 줄일 수 있는가 — 거짓이면 결과에 줄임을 받지 않는다
+     */
+    reducible: boolean;
+};
+
+/**
+ * 공개 전 관문 한 줄의 결과 — 줄임이면 넷 칸(줄여서 한 것 · 남는 위험 · 책임자 · 다시 볼 날)을 다 적는다
+ */
+export type OpsGateResult = {
+    /**
+     * 관문 열쇠(확인 목록의 gate)
+     */
+    gate: string;
+    /**
+     * 결과 — 줄임은 통과로 세지 않는다
+     */
+    result: '통과' | '줄임' | '해당 없음';
+    /**
+     * 줄여서 한 것(줄임일 때)
+     */
+    done?: string;
+    /**
+     * 남는 위험(줄임일 때)
+     */
+    risk?: string;
+    /**
+     * 책임자 이름(줄임일 때)
+     */
+    owner?: string;
+    /**
+     * 다시 볼 날(줄임일 때 — 오늘 뒤의 날)
+     */
+    review_on?: string;
+};
+
+/**
+ * 공개 승인 기록 — 가입 문을 열림으로 바꾸는 처리가 같은 처리로 남긴 조직 밖 사건(공개 승인)
+ */
+export type OpsPublicApproval = {
+    /**
+     * 기록(조직 밖 사건) ID
+     */
+    id: string;
+    /**
+     * 남긴 때
+     */
+    at: string;
+    /**
+     * 승인한 서비스 관리자 이름 — 모르면 없음
+     */
+    approved_by?: string;
+    /**
+     * 대상 환경 — 서버가 DB 환경 표지에서 정한다
+     */
+    env: string;
+    /**
+     * 검증한 배포 버전
+     */
+    deploy_version: string;
+    /**
+     * 관문 결과 요약(통과 · 줄임 · 해당 없음의 수)
+     */
+    summary: string;
+    /**
+     * 사유
+     */
+    reason?: string;
+    /**
+     * 관문 줄
+     */
+    gates: Array<OpsGateResult>;
+};
+
+/**
+ * 운영 제어 바꿈 한 줄(조직 밖 감사 — 서비스 관리자도 고치거나 지우지 못한다)
+ */
+export type OpsHistoryItem = {
+    /**
+     * 사건 ID
+     */
+    id: string;
+    /**
+     * 대상 운영 제어
+     */
+    control: '가입 문' | '하루 가입 상한' | '신규 초대' | '일반 메일' | '인증번호 하루 상한';
+    /**
+     * 이전 값 — 처음 값이면 없음
+     */
+    previous?: string;
+    /**
+     * 새 값
+     */
+    value: string;
+    /**
+     * 사유
+     */
+    reason?: string;
+    /**
+     * 처리한 서비스 관리자 이름 — 기본값처럼 서비스가 넣은 줄은 없음
+     */
+    changed_by?: string;
+    /**
+     * 시각
+     */
+    at: string;
+};
+
+/**
+ * 서비스 관리 가입 문 화면 한 장
+ */
+export type OpsServiceControls = {
+    gate: OpsGate;
+    signup: OpsDailyLimit;
+    code: OpsDailyLimit;
+    public_approval?: OpsPublicApproval;
+    /**
+     * 운영 제어 바꿈 최근 20줄 — 최신 먼저
+     */
+    history: Array<OpsHistoryItem>;
+    /**
+     * 공개 전 관문 확인 목록(정해진 줄)
+     */
+    gate_checklist: Array<OpsGateItem>;
+};
+
+/**
+ * 열림으로 바꿀 때 같은 처리로 남기는 공개 승인
+ */
+export type OpsPublicApprovalCreate = {
+    /**
+     * 검증한 배포 버전
+     */
+    deploy_version: string;
+    /**
+     * 확인 목록의 모든 관문을 한 번씩 — 빠지거나 겹치면 422
+     */
+    gates: Array<OpsGateResult>;
+};
+
+/**
+ * 운영 제어 하나 바꾸기
+ */
+export type OpsServiceControlUpdate = {
+    /**
+     * 화면이 본 지금 값 — 지금 값과 다르면 409 version_conflict
+     */
+    base_value: string;
+    /**
+     * 새 값 — 가입 문은 열림 · 초대만 · 닫힘, 상한은 0 이상의 정수 글
+     */
+    value: string;
+    /**
+     * 사유 — 조직 밖 감사에 함께 남는다
+     */
+    reason: string;
+    /**
+     * 올리는 바꿈(닫힘 < 초대만 < 열림 · 상한 작음 < 큼)에만 — 대상 종류 「운영 제어」로 연 승인(본인 패스키 다시 확인)
+     */
+    approval_id?: string;
+    public_approval?: OpsPublicApprovalCreate;
+};
+
+/**
+ * 바꾼 결과
+ */
+export type OpsServiceControlChanged = {
+    /**
+     * 운영 제어 바꿈 사건
+     */
+    event_id: string;
+    /**
+     * 같은 처리로 남긴 공개 승인 기록 — 열림으로 바꿨을 때만
+     */
+    public_approval_id?: string;
+    /**
+     * 바꾼 때
+     */
+    at: string;
+};
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export type RecordViewWritable = {
@@ -10652,7 +10885,7 @@ export type GetApiV1MePermissionsResponses = {
      * 성공
      */
     200: {
-        scope_kind: '조직' | '프로젝트';
+        scope_kind: '조직' | '프로젝트' | '서비스';
         /**
          * 프로젝트 범위일 때
          */
@@ -13570,3 +13803,112 @@ export type PostOrgTeamsTeamIdArchiveResponses = {
 };
 
 export type PostOrgTeamsTeamIdArchiveResponse = PostOrgTeamsTeamIdArchiveResponses[keyof PostOrgTeamsTeamIdArchiveResponses];
+
+export type GetOpsServiceControlsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/ops/service-controls';
+};
+
+export type GetOpsServiceControlsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetOpsServiceControlsError = GetOpsServiceControlsErrors[keyof GetOpsServiceControlsErrors];
+
+export type GetOpsServiceControlsResponses = {
+    /**
+     * 성공
+     */
+    200: OpsServiceControls;
+};
+
+export type GetOpsServiceControlsResponse = GetOpsServiceControlsResponses[keyof GetOpsServiceControlsResponses];
+
+export type PutOpsServiceControlsControlData = {
+    body: OpsServiceControlUpdate;
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        /**
+         * 바꿀 운영 제어 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한
+         */
+        control: 'signup-gate' | 'signup-daily-limit' | 'code-daily-limit';
+    };
+    query?: never;
+    url: '/api/v1/ops/service-controls/{control}';
+};
+
+export type PutOpsServiceControlsControlErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PutOpsServiceControlsControlError = PutOpsServiceControlsControlErrors[keyof PutOpsServiceControlsControlErrors];
+
+export type PutOpsServiceControlsControlResponses = {
+    /**
+     * 성공
+     */
+    200: OpsServiceControlChanged;
+};
+
+export type PutOpsServiceControlsControlResponse = PutOpsServiceControlsControlResponses[keyof PutOpsServiceControlsControlResponses];

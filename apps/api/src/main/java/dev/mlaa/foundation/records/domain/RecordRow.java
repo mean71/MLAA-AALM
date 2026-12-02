@@ -22,6 +22,9 @@ import org.jspecify.annotations.Nullable;
  * @param origin 들어온 길
  * @param approved 그 버전이 승인됐는가
  * @param lineCount 그 버전의 줄 수
+ * @param description 그 버전의 설명
+ * @param gitLink 그 버전의 Git 링크
+ * @param trashedById 휴지통에 넣은 계정
  */
 public record RecordRow(
     UUID id,
@@ -40,4 +43,5 @@ public record RecordRow(
     boolean approved,
     int lineCount,
     @Nullable String description,
-    @Nullable String gitLink) {}
+    @Nullable String gitLink,
+    @Nullable UUID trashedById) {}

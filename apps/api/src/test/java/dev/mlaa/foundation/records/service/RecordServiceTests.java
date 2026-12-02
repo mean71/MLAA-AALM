@@ -71,7 +71,13 @@ class RecordServiceTests {
           references,
           followers,
           permissions,
-          new WriteTemplateService(permissions, audit, scope, ledger, manager),
+          new WriteTemplateService(
+              permissions,
+              audit,
+              scope,
+              ledger,
+              mock(dev.mlaa.global.port.ProjectStatePort.class),
+              manager),
           scope,
           Clock.systemUTC(),
           audit,
@@ -104,6 +110,7 @@ class RecordServiceTests {
                 "사람",
                 false,
                 0,
+                null,
                 null,
                 null));
   }

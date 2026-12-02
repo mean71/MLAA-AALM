@@ -17,6 +17,7 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
+import dev.mlaa.global.port.ProjectStatePort;
 import dev.mlaa.global.port.SessionPort;
 import java.time.Clock;
 import java.time.Duration;
@@ -48,6 +49,7 @@ public class WebSessionService implements SessionPort {
   private final DbScope scope;
   private final Clock clock;
   private final AuthorizationPort permissions;
+  private final ProjectStatePort projects;
 
   /** 계정 종류 — 서비스 관리자 */
   private static final String SERVICE_ADMIN = "서비스 관리자";
@@ -59,7 +61,8 @@ public class WebSessionService implements SessionPort {
       CodeHasher hasher,
       DbScope scope,
       Clock clock,
-      AuthorizationPort permissions) {
+      AuthorizationPort permissions,
+      ProjectStatePort projects) {
     this.sessions = sessions;
     this.accounts = accounts;
     this.audit = audit;
@@ -67,6 +70,7 @@ public class WebSessionService implements SessionPort {
     this.scope = scope;
     this.clock = clock;
     this.permissions = permissions;
+    this.projects = projects;
   }
 
   /**
@@ -170,6 +174,7 @@ public class WebSessionService implements SessionPort {
         projectId,
         sessions.authzVersion(current.organizationId()),
         sessions.allowedActions(current.accountId(), projectId, service),
-        kinds);
+        kinds,
+        projectId == null ? null : projects.archived(projectId));
   }
 }

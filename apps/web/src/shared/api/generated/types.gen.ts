@@ -2152,13 +2152,15 @@ export type OpsGate = {
      */
     value: '열림' | '초대만' | '닫힘';
     /**
-     * 가입이 지금 받는 값 — 오늘 하루 가입 상한 · 인증번호 하루 상한에 닿았거나 공개 승인 기록이 없으면 열림도 초대만(공개 조회의 가입 문과 같은 계산)
+     * 가입이 지금 받는 값 — 오늘 하루 가입 상한 · 인증번호 하루 상한에 닿았으면 열림도 초대만(공개 조회의 가입 문과 같은 계산)
      */
     effective: '열림' | '초대만' | '닫힘';
     /**
-     * 공개 승인 기록이 있는가 — 없으면 공개 가입(열림)을 받지 않는다
+     * 12판: 쓰지 않음 — 서버가 싣지 않는다
+     *
+     * @deprecated
      */
-    public_approved: boolean;
+    public_approved?: boolean;
 };
 
 /**
@@ -2180,7 +2182,9 @@ export type OpsDailyLimit = {
 };
 
 /**
- * 공개 전 관문 확인 목록의 한 줄
+ * 12판: 쓰지 않음 — 공개 전 관문 확인 목록의 한 줄
+ *
+ * @deprecated
  */
 export type OpsGateItem = {
     /**
@@ -2202,7 +2206,9 @@ export type OpsGateItem = {
 };
 
 /**
- * 공개 전 관문 한 줄의 결과 — 줄임이면 넷 칸(줄여서 한 것 · 남는 위험 · 책임자 · 다시 볼 날)을 다 적는다
+ * 12판: 쓰지 않음 — 공개 전 관문 한 줄의 결과 — 줄임이면 넷 칸(줄여서 한 것 · 남는 위험 · 책임자 · 다시 볼 날)을 다 적는다
+ *
+ * @deprecated
  */
 export type OpsGateResult = {
     /**
@@ -2232,7 +2238,9 @@ export type OpsGateResult = {
 };
 
 /**
- * 공개 승인 기록 — 가입 문을 열림으로 바꾸는 처리가 같은 처리로 남긴 조직 밖 사건(공개 승인)
+ * 12판: 쓰지 않음 — 공개 승인 기록 — 가입 문을 열림으로 바꾸는 처리가 같은 처리로 남긴 조직 밖 사건(공개 승인)
+ *
+ * @deprecated
  */
 export type OpsPublicApproval = {
     /**
@@ -2310,19 +2318,28 @@ export type OpsServiceControls = {
     gate: OpsGate;
     signup: OpsDailyLimit;
     code: OpsDailyLimit;
+    /**
+     * 12판: 쓰지 않음 — 서버가 싣지 않는다
+     *
+     * @deprecated
+     */
     public_approval?: OpsPublicApproval;
     /**
      * 운영 제어 바꿈 최근 20줄 — 최신 먼저
      */
     history: Array<OpsHistoryItem>;
     /**
-     * 공개 전 관문 확인 목록(정해진 줄)
+     * 12판: 쓰지 않음 — 서버가 싣지 않는다
+     *
+     * @deprecated
      */
-    gate_checklist: Array<OpsGateItem>;
+    gate_checklist?: Array<OpsGateItem>;
 };
 
 /**
- * 열림으로 바꿀 때 같은 처리로 남기는 공개 승인
+ * 12판: 쓰지 않음 — 열림으로 바꿀 때 같은 처리로 남기는 공개 승인
+ *
+ * @deprecated
  */
 export type OpsPublicApprovalCreate = {
     /**
@@ -2352,9 +2369,14 @@ export type OpsServiceControlUpdate = {
      */
     reason: string;
     /**
-     * 올리는 바꿈(닫힘 < 초대만 < 열림 · 상한 작음 < 큼)에만 — 대상 종류 「운영 제어」로 연 승인(본인 패스키 다시 확인)
+     * 올리는 바꿈(닫힘 < 초대만 < 열림 · 상한 작음 < 큼 — 열기 포함)에만 — 대상 종류 「운영 제어」로 연 승인(본인 패스키 다시 확인)
      */
     approval_id?: string;
+    /**
+     * 12판: 쓰지 않음 — 서버가 읽지 않는다
+     *
+     * @deprecated
+     */
     public_approval?: OpsPublicApprovalCreate;
 };
 
@@ -2367,7 +2389,9 @@ export type OpsServiceControlChanged = {
      */
     event_id: string;
     /**
-     * 같은 처리로 남긴 공개 승인 기록 — 열림으로 바꿨을 때만
+     * 12판: 쓰지 않음 — 서버가 싣지 않는다
+     *
+     * @deprecated
      */
     public_approval_id?: string;
     /**

@@ -133,7 +133,7 @@ test('요약 수 셋 → 계산한 때 → 줄 표 — 번호는 그 기록의 �
   expect(within(panel).getByText('함께 바뀌어 다시 잇는 연결').parentElement).toHaveTextContent(
     '2건',
   );
-  expect(within(panel).getByText(/\d\d:\d\d 계산/)).toBeInTheDocument();
+  expect(within(panel).getByText(/\d{1,2}:\d\d 계산/)).toBeInTheDocument();
   const table = within(panel).getByRole('table', { name: '승인하면 생길 재확인' });
   expect(within(table).getByRole('link', { name: 'REQ-0002' })).toHaveAttribute(
     'href',

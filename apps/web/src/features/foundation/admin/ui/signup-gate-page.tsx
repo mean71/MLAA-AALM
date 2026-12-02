@@ -22,6 +22,7 @@ import {
   type GateValue,
   type ServiceControls,
 } from '../model/gate';
+import { InvitationsSection } from './invitations-section';
 
 type Section = 'door' | 'invitations' | 'documents';
 
@@ -92,13 +93,7 @@ export function SignupGatePage() {
           ]}
         >
           {section === 'door' ? <DoorSection data={data} /> : null}
-          {section === 'invitations' ? (
-            <StatePanel
-              role="status"
-              title={t('ops.gate.invitations.pending.title')}
-              message={t('ops.gate.invitations.pending.message')}
-            />
-          ) : null}
+          {section === 'invitations' ? <InvitationsSection /> : null}
           {section === 'documents' ? (
             <StatePanel
               role="status"

@@ -1280,6 +1280,57 @@ export const zOpsServiceControlChanged = z.object({
 });
 
 /**
+ * 가입 초대 한 줄 — 코드와 링크의 원문은 없다
+ */
+export const zOpsInvitation = z.object({
+    id: z.uuid(),
+    memo: z.string().max(500).optional(),
+    status: z.enum([
+        '안 쓰임',
+        '쓰임',
+        '기한 지남',
+        '회수됨'
+    ]),
+    created_at: z.iso.datetime().optional(),
+    expires_at: z.iso.datetime(),
+    used_at: z.iso.datetime().optional(),
+    revoked_at: z.iso.datetime().optional(),
+    revoke_reason: z.string().optional(),
+    issued_by: z.string().optional()
+});
+
+export const zOpsInvitationPage = z.object({
+    items: z.array(zOpsInvitation),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
+export const zOpsInvitationCreate = z.object({
+    memo: z.string().max(500).optional(),
+    expires_on: z.iso.date()
+});
+
+/**
+ * 만든 초대 — 코드와 링크의 원문은 이 응답에만 싣는다(서버는 해시만 남김)
+ */
+export const zOpsInvitationCreated = z.object({
+    id: z.uuid(),
+    invitation_code: z.string(),
+    invitation_link: z.string(),
+    expires_at: z.iso.datetime()
+});
+
+export const zOpsInvitationRevoke = z.object({
+    reason: z.string().min(1).max(1000)
+});
+
+export const zOpsInvitationRevoked = z.object({
+    id: z.uuid(),
+    revoked_at: z.iso.datetime()
+});
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -5940,3 +5991,44 @@ export const zPutOpsServiceControlsControlPath = z.object({
  * 성공
  */
 export const zPutOpsServiceControlsControlResponse = zOpsServiceControlChanged;
+
+export const zGetOpsInvitationsQuery = z.object({
+    filter: z.array(z.string()).optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetOpsInvitationsResponse = zOpsInvitationPage;
+
+export const zPostOpsInvitationsBody = zOpsInvitationCreate;
+
+export const zPostOpsInvitationsHeaders = z.object({
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 만듦
+ */
+export const zPostOpsInvitationsResponse = zOpsInvitationCreated;
+
+export const zPostOpsInvitationsInvitationIdRevokeBody = zOpsInvitationRevoke;
+
+export const zPostOpsInvitationsInvitationIdRevokeHeaders = z.object({
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostOpsInvitationsInvitationIdRevokePath = z.object({
+    invitation_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zPostOpsInvitationsInvitationIdRevokeResponse = zOpsInvitationRevoked;

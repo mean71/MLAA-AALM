@@ -54,6 +54,8 @@ export interface RecordListFrameProps<Row> {
   };
   /** 표 위 띠(결재할 일 · 빠진 것 수 · 저장 알림 …) */
   bands?: ReactNode;
+  /** 목차 · 목록 표 · 옆 패널 자리에 대신 보일 본문(휴지통 보기처럼 목록을 통째로 바꾸는 보기) */
+  body?: ReactNode;
   /** 왼쪽 목차(없으면 null) */
   toc?: ReactNode;
   table: DataTableProps<Row> & { designId?: string };
@@ -85,6 +87,7 @@ export function RecordListFrame<Row>({
   sort,
   optional,
   bands,
+  body,
   toc,
   table,
   side,
@@ -186,21 +189,23 @@ export function RecordListFrame<Row>({
         ) : null}
       </div>
       {bands}
-      <div className="body-split">
-        <div className="split-pair split-toc">
-          {toc ?? null}
-          <div className="body-split min-w-0 w-full">
-            <div className="split-pair">
-              <div className="w-full min-w-0 flex-1">
-                <div data-design-id={tableDesignId}>
-                  <DataTable {...tableProps} />
+      {body ?? (
+        <div className="body-split">
+          <div className="split-pair split-toc">
+            {toc ?? null}
+            <div className="body-split min-w-0 w-full">
+              <div className="split-pair">
+                <div className="w-full min-w-0 flex-1">
+                  <div data-design-id={tableDesignId}>
+                    <DataTable {...tableProps} />
+                  </div>
                 </div>
+                {side}
               </div>
-              {side}
             </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

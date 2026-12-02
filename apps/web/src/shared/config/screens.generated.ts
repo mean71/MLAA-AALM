@@ -40,15 +40,20 @@ export const SCREEN_DATA = {
     ownerQueries: ['Q-0046-01'],
     actions: [],
   },
+  'PG-TRC-02': {
+    queries: ['Q-0046-01'],
+    ownerQueries: [],
+    actions: [],
+  },
   'PG-ADM-00': {
-    queries: [],
+    queries: ['Q-0040-04'],
     ownerQueries: [],
     actions: [],
   },
   'PG-ADM-01': {
-    queries: ['Q-0040-04'],
-    ownerQueries: ['Q-0040-04'],
-    actions: ['P-OP-SERVICE-CONTROL'],
+    queries: ['Q-0040-04', 'Q-0040-02', 'Q-0010-01'],
+    ownerQueries: ['Q-0040-04', 'Q-0040-02'],
+    actions: ['P-OP-SERVICE-CONTROL', 'P-OP-INVITE', 'P-OP-LEGAL-DOC'],
   },
   'PG-AUTH-01': {
     queries: [],
@@ -80,10 +85,20 @@ export const SCREEN_DATA = {
     ownerQueries: ['Q-0019-09'],
     actions: [],
   },
+  'PG-ME-01': {
+    queries: ['Q-0019-12'],
+    ownerQueries: ['Q-0019-12'],
+    actions: ['P-AUTH-METHOD'],
+  },
   'PG-PRJ-02': {
-    queries: ['Q-0019-09', 'Q-0019-01', 'Q-0019-19'],
+    queries: ['Q-0019-09', 'Q-0019-01', 'Q-0019-19', 'Q-0023-01', 'Q-0023-07'],
     ownerQueries: [],
     actions: [],
+  },
+  'PG-SET-01': {
+    queries: [],
+    ownerQueries: [],
+    actions: ['P-PROJECT'],
   },
   'PG-HOME-01': {
     queries: ['Q-0019-08', 'Q-0047-03'],

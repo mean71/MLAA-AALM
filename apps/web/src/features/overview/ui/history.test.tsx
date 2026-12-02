@@ -104,6 +104,14 @@ const adapter: AxiosAdapter = async (config) => {
       );
     return json({ items: all, total: all.length, page, size: 25 });
   }
+  if (url.pathname === '/api/v1/projects/p1/records')
+    // 이력 줄의 대상 표시 — 볼 수 있는 기록 목록을 한 번에 읽는다
+    return json({
+      items: [{ id: 'r1', kind: '요구', no: 'REQ-0001', title: '초대로 가입한다', version: 2 }],
+      total: 1,
+      page: 1,
+      size: 100,
+    });
   if (url.pathname === '/api/v1/projects/p1/recheck-targets') {
     if (holdClosed && url.searchParams.has('close')) return new Promise(() => {});
     if (holdCause && url.searchParams.has('cause_rec_id')) return new Promise(() => {});
@@ -187,29 +195,52 @@ const adapter: AxiosAdapter = async (config) => {
     : {
         items: empty
           ? []
-          : [
-              {
-                acc_id: 'actor-id',
-                action_id: target === 'p1' ? 'P-CREATE-PROJECT' : 'P-REQ',
-                target_id: target ?? undefined,
-                target_kind: target === 'r1' ? '요구' : undefined,
-                at: '2026-11-28T00:00:00Z',
-                decision: target ? '허용' : '거부',
-                origin: '웹',
-              },
-              ...(target
-                ? []
-                : [
-                    {
-                      acc_id: 'actor-id',
-                      action_id: 'P-ACCOUNT-ISSUE',
-                      target_id: 'acc-9',
-                      at: '2026-11-28T00:00:00Z',
-                      decision: '허용',
-                      origin: '웹',
-                    },
-                  ]),
-            ],
+          : url.searchParams.get('project_id') === 'p1'
+            ? [
+                // 프로젝트로 좁히면 프로젝트 자체와 그 안 기록의 사건이 함께 온다
+                {
+                  acc_id: 'actor-id',
+                  action_id: 'P-CREATE-PROJECT',
+                  target_id: 'p1',
+                  at: '2026-11-28T00:00:00Z',
+                  decision: '허용',
+                  origin: '웹',
+                },
+                {
+                  acc_id: 'actor-id',
+                  action_id: 'P-REQ',
+                  target_id: 'r1',
+                  target_kind: '요구',
+                  from_ver: 1,
+                  to_ver: 2,
+                  at: '2026-11-28T00:01:00Z',
+                  decision: '허용',
+                  origin: '웹',
+                },
+              ]
+            : [
+                {
+                  acc_id: 'actor-id',
+                  action_id: target === 'p1' ? 'P-CREATE-PROJECT' : 'P-REQ',
+                  target_id: target ?? undefined,
+                  target_kind: target === 'r1' ? '요구' : undefined,
+                  at: '2026-11-28T00:00:00Z',
+                  decision: target ? '허용' : '거부',
+                  origin: '웹',
+                },
+                ...(target
+                  ? []
+                  : [
+                      {
+                        acc_id: 'actor-id',
+                        action_id: 'P-ACCOUNT-ISSUE',
+                        target_id: 'acc-9',
+                        at: '2026-11-28T00:00:00Z',
+                        decision: '허용',
+                        origin: '웹',
+                      },
+                    ]),
+              ],
         total: empty ? 0 : 51,
         page,
         size: 50,
@@ -244,17 +275,29 @@ function show(view: React.ReactNode, entry = '/') {
 }
 
 const auditCalls = () => seen.filter((url) => url.pathname.endsWith('/audit-logs'));
-test('프로젝트 이력은 프로젝트 대상 ID로만 조회하고 기본 보기는 줄이다', async () => {
+test('프로젝트 이력은 프로젝트와 그 안 기록의 사건을 프로젝트 조건으로 조회하고 기본 보기는 줄이다', async () => {
   show(<AuditPage projectId="p1" />);
   const feed = await screen.findByRole('table', { name: '기록 줄' });
   expect(await within(feed).findByText('P-CREATE-PROJECT')).toBeInTheDocument();
+  // 프로젝트 안 요구의 사건도 한 줄로 — 대상은 번호 · 제목(내부 ID를 내지 않음), 요구는 그 상세로 잇는다
+  expect(
+    await within(feed).findByRole('link', { name: 'REQ-0001 초대로 가입한다' }),
+  ).toHaveAttribute('href', '/projects/p1/requirements/r1');
+  expect(within(feed).getByText('이 프로젝트')).toBeInTheDocument();
+  expect(within(feed).queryByText(/r1|p1/)).toBeNull();
+  expect(seen.filter((url) => url.pathname === '/api/v1/projects/p1/records')).toHaveLength(1);
   expect(auditCalls().map((url) => Object.fromEntries(url.searchParams))).toContainEqual({
-    target_id: 'p1',
+    project_id: 'p1',
     page: '1',
     size: '50',
   });
-  expect(auditCalls().every((url) => url.searchParams.get('target_id') === 'p1')).toBe(true);
-  expect(screen.getByText('이 프로젝트를 대상으로 한 기록입니다')).toBeInTheDocument();
+  expect(auditCalls().every((url) => url.searchParams.get('project_id') === 'p1')).toBe(true);
+  expect(auditCalls().some((url) => url.searchParams.has('target_id'))).toBe(false);
+  expect(
+    screen.getByText(
+      '이 프로젝트와 그 안의 기록(요구 · 기능 영역 · 변경 요청 · 역할 · 추적 링크)에 한 일입니다',
+    ),
+  ).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: '이력 · 감사 51건' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '표' }));
   expect(await screen.findByRole('table', { name: '감사 기록 표' })).toBeInTheDocument();
@@ -262,9 +305,14 @@ test('프로젝트 이력은 프로젝트 대상 ID로만 조회하고 기본 �
 test('줄을 펴면 나머지 칸이 보이고, 이 대상의 기록만으로 좁히고 풀 수 있다', async () => {
   show(<AuditPage projectId="p1" />);
   const feed = await screen.findByRole('table', { name: '기록 줄' });
-  fireEvent.click(await within(feed).findByRole('button', { name: '나머지 칸 펴기' }));
+  fireEvent.click((await within(feed).findAllByRole('button', { name: '나머지 칸 펴기' }))[0]);
   expect(within(feed).getAllByText('근거').length).toBeGreaterThan(0);
-  expect(screen.queryByRole('button', { name: '이 대상의 기록만' })).toBeNull();
+  // 프로젝트 자체의 줄에는 없고, 안의 기록 줄에만 「이 대상의 기록만」이 있다
+  const only = screen.getAllByRole('button', { name: '이 대상의 기록만' });
+  expect(only).toHaveLength(1);
+  fireEvent.click(only[0]);
+  await waitFor(() => expect(auditCalls().at(-1)?.searchParams.get('target_id')).toBe('r1'));
+  expect(auditCalls().at(-1)?.searchParams.has('project_id')).toBe(false);
 });
 test('조직 감사에는 대상 조건이 없고 대상 없는 거부된 시도도 보인다', async () => {
   show(<AuditPage />);
@@ -297,7 +345,7 @@ test('감사 다음 쪽에서도 프로젝트 대상 조건을 그대로 보낸�
   show(<AuditPage projectId="p1" />);
   fireEvent.click(await screen.findByRole('button', { name: '다음 쪽' }));
   await waitFor(() => expect(auditCalls().at(-1)?.searchParams.get('page')).toBe('2'));
-  expect(auditCalls().every((url) => url.searchParams.get('target_id') === 'p1')).toBe(true);
+  expect(auditCalls().every((url) => url.searchParams.get('project_id') === 'p1')).toBe(true);
 });
 test('기록 이력의 「모두」는 버전과 감사를 한 줄기로 엮고, 종류를 고르면 그 표만 보인다', async () => {
   show(<RecordHistoryPanel recordId="r1" kind="요구" />);

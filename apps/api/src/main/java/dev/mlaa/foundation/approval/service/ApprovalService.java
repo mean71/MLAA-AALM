@@ -22,6 +22,7 @@ import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.common.PasskeyPort;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ImpactPreviewPort;
+import dev.mlaa.global.port.ProjectStatePort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -64,8 +65,14 @@ public class ApprovalService {
   /** 서비스 운영 제어(가입 문 · 상한)를 바꾸는 승인 — 서비스 관리자 본인의 패스키 다시 확인. 입력 지문에 묶인다 */
   private static final String SERVICE_CONTROL = "운영 제어";
 
+  /** 고지 문서 새 버전 게시의 승인 — 서비스 관리자 본인의 패스키 다시 확인. 입력 지문(문서 · 시행일 · 바뀐 요지 · 전문)에 묶인다 */
+  private static final String LEGAL_DOCUMENT = "고지 게시";
+
+  /** 내 패스키 더하기 · 지우기 — 로그인한 본인이 이미 등록된 패스키로 다시 확인한다. 입력 지문(빈 묶음)에 묶인다 */
+  private static final String AUTH_METHOD_CHANGE = "확인 수단 추가·삭제";
+
   private static final Set<String> MANAGEMENT =
-      Set.of("역할 할당", "역할 할당 회수", "권한 역할", SERVICE_CONTROL);
+      Set.of("역할 할당", "역할 할당 회수", "권한 역할", SERVICE_CONTROL, LEGAL_DOCUMENT, AUTH_METHOD_CHANGE);
 
   private final ApprovalMapper mapper;
   private final AuthorizationPort permissions;
@@ -77,6 +84,7 @@ public class ApprovalService {
   private final RecordAccess records;
   private final ImpactPreviewPort previews;
   private final CodeHasher hasher;
+  private final ProjectStatePort projects;
   private final JsonMapper json = JsonMapper.builder().build();
 
   ApprovalService(
@@ -89,7 +97,8 @@ public class ApprovalService {
       RecordApprovalRequestService requests,
       RecordAccess records,
       ImpactPreviewPort previews,
-      CodeHasher hasher) {
+      CodeHasher hasher,
+      ProjectStatePort projects) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.passkeys = passkeys;
@@ -100,6 +109,7 @@ public class ApprovalService {
     this.records = records;
     this.previews = previews;
     this.hasher = hasher;
+    this.projects = projects;
   }
 
   @Transactional
@@ -323,6 +333,13 @@ public class ApprovalService {
       @Nullable UUID targetId,
       @Nullable UUID roleId,
       @Nullable UUID projectId) {
+    if (targetKind.equals(AUTH_METHOD_CHANGE)) {
+      // 자기 계정의 패스키 — 역할로 주지 않는 행위라 역할 판정을 하지 않는다. 승인은 이 계정 · 연결에만 묶이고 소비 쪽이 패스키 주인을 본다
+      if (projectId != null || roleId != null) {
+        throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "패스키 승인에는 프로젝트 · 역할을 보내지 않습니다");
+      }
+      return managementAction(targetKind);
+    }
     if (targetKind.equals("역할 할당 회수") && targetId == null) {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "회수할 할당이 필요합니다");
     }
@@ -346,11 +363,16 @@ public class ApprovalService {
     return action;
   }
 
-  /** 관리 승인의 행위 — 권한 역할(만들기 · 고치기)은 역할 쓰기, 운영 제어는 공개 운영 제어, 역할 할당 · 회수는 역할 주기 */
+  /**
+   * 관리 승인의 행위 — 권한 역할(만들기 · 고치기)은 역할 쓰기, 운영 제어는 공개 운영 제어, 고지 게시는 고지 문서 게시, 패스키는 내 패스키, 역할 할당 · 회수는
+   * 역할 주기
+   */
   private static String managementAction(String targetKind) {
     return switch (targetKind) {
       case "권한 역할" -> "P-ROLE-WRITE";
       case SERVICE_CONTROL -> "P-OP-SERVICE-CONTROL";
+      case LEGAL_DOCUMENT -> "P-OP-LEGAL-DOC";
+      case AUTH_METHOD_CHANGE -> "P-AUTH-METHOD";
       default -> "P-GRANT";
     };
   }
@@ -362,6 +384,7 @@ public class ApprovalService {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
     permissions.require(current, ACTION, target.projectId(), target.recordId());
+    projects.requireWritable(target.projectId());
     if (!target.approvable() || target.trashed()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인할 수 없는 기록입니다");
     }
@@ -420,6 +443,7 @@ public class ApprovalService {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
     permissions.require(current, ACTION, target.projectId(), target.id());
+    projects.requireWritable(target.projectId());
     if (!target.open()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }

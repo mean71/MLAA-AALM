@@ -8,6 +8,7 @@ import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
 import { Tabs } from '../../../shared/ui/base/tabs';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
+import { useAuditTargetLabels } from '../api/audit-targets';
 import { ApprovalsPanel } from './approvals-panel';
 import { AuditPanel, useAuditTotal, type AuditTarget, type AuditView } from './audit-panel';
 
@@ -66,8 +67,15 @@ function ProjectAudit({ projectId }: { projectId: string }) {
         target_id: narrowed,
         target_kind: (search.get('kind') ?? undefined) as AuditTarget['target_kind'],
       }
-    : { target_id: projectId };
+    : // 좁히지 않으면 이 프로젝트와 그 안의 기록(요구 · 기능 영역 · 변경 요청 · 역할 · 추적 링크)에 한 일 전부
+      { project_id: projectId };
   const total = useAuditTotal(target);
+  const targetLabel = useAuditTargetLabels(projectId);
+  const narrowedLabel = narrowed
+    ? (targetLabel({ target_id: narrowed, target_kind: target.target_kind })?.text ??
+      target.target_kind ??
+      t('audit.kindUnknown'))
+    : '';
   const narrow = (next: AuditTarget | null) => {
     const params = new URLSearchParams(search);
     params.delete('target');
@@ -91,9 +99,7 @@ function ProjectAudit({ projectId }: { projectId: string }) {
       {narrowed ? (
         <p className="mb-3 flex flex-wrap items-center gap-2 text-md">
           <span className="rounded-full border border-tone-info-border bg-tone-info-bg px-2 text-tone-info-fg">
-            {t('audit.narrowed', {
-              target: `${target.target_kind ?? t('audit.kindUnknown')} · ${narrowed.slice(0, 8)}`,
-            })}
+            {t('audit.narrowed', { target: narrowedLabel })}
           </span>
           <Button variant="text" onClick={() => narrow(null)}>
             {t('audit.clearNarrow')}
@@ -124,6 +130,7 @@ function ProjectAudit({ projectId }: { projectId: string }) {
             decisionFilter
             names={names}
             projectId={projectId}
+            targetLabel={targetLabel}
             onOnlyTarget={narrow}
             expanded={(row) =>
               row.action_id === 'P-BASELINE-CHANGE' && row.target_id ? (

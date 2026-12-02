@@ -27,6 +27,23 @@ const OWNER = {
   org_name: '하람 공방',
 } as const;
 
+const CONTROLS = {
+  gate: { value: '열림', effective: '초대만' },
+  signup: { limit: '20', today: 20, reached_today: true },
+  code: { limit: '100', today: 41, reached_today: false },
+  history: [
+    {
+      id: '019ac0de-0000-7000-8000-0000000000e9',
+      control: '가입 문',
+      previous: '닫힘',
+      value: '열림',
+      reason: '공개 가입 시작',
+      changed_by: '운영 담당',
+      at: '2026-12-02T01:00:00Z',
+    },
+  ],
+};
+
 const originalAdapter = client.defaults.adapter;
 let me: typeof ADMIN | typeof OWNER = ADMIN;
 let calls: string[] = [];
@@ -40,6 +57,9 @@ const adapter: AxiosAdapter = (config) => {
     Promise.resolve({ status: 200, statusText: 'OK', data, headers: {}, config });
   if (path === '/api/v1/me') {
     return ok(me);
+  }
+  if (path === '/api/v1/ops/service-controls') {
+    return ok(CONTROLS);
   }
   if (path === '/api/v1/me/permissions') {
     return me.kind === '서비스 관리자'
@@ -91,15 +111,40 @@ const menuLinks = () =>
     a.getAttribute('href'),
   );
 
-test('서비스 관리자 계정은 첫 주소에서 입구를 거쳐 들어갈 수 있는 첫 서비스 관리 화면으로 간다 — 프로젝트 목록 · 조직 메뉴를 보지 않는다', async () => {
+test('서비스 관리자 계정은 첫 주소에서 입구로 가 서비스 관리 한눈에를 본다 — 넘기지 않고 프로젝트 목록 · 조직 메뉴를 보지 않는다', async () => {
   const router = open('/');
 
   expect(
-    await screen.findByRole('heading', { name: '운영 제어 화면' }, { timeout: 5000 }),
+    await screen.findByRole('heading', { name: '서비스 관리 한눈에' }, { timeout: 5000 }),
   ).toBeInTheDocument();
-  expect(router.state.location.pathname).toBe('/ops/invitations');
+  expect(
+    await screen.findByText('오늘은 초대만(으)로 받습니다 — 오늘 상한에 닿았습니다'),
+  ).toBeInTheDocument();
+  expect(screen.getByText('20 / 20')).toBeInTheDocument();
+  expect(screen.getByText('41 / 100')).toBeInTheDocument();
+  expect(screen.getAllByText('공개 가입 시작').length).toBeGreaterThan(0);
+  expect(screen.getByRole('link', { name: '가입 문 · 상한 바꾸기' })).toHaveAttribute(
+    'href',
+    '/ops/invitations',
+  );
+  expect(router.state.location.pathname).toBe('/ops');
+  // 메뉴 맨 위 줄(입구)과 운영 제어 · 가입 초대는 서로 다른 화면을 연다
   await waitFor(() => expect(menuLinks()).toEqual(['/ops', '/ops/invitations']));
   expect(calls).not.toContain('get /api/v1/projects');
+});
+
+test('요약을 볼 권한(공개 운영 제어)이 없으면 요약 값을 싣지 않는다', async () => {
+  serviceActions = ['P-OP-INVITE'];
+  open('/ops');
+
+  expect(
+    await screen.findByRole('heading', { name: '서비스 관리 한눈에' }, { timeout: 5000 }),
+  ).toBeInTheDocument();
+  expect(
+    await screen.findByText('가입 문과 오늘의 셈은 공개 운영 제어 권한이 있어야 봅니다.'),
+  ).toBeInTheDocument();
+  expect(screen.queryByText('가입 문 · 상한 바꾸기')).not.toBeInTheDocument();
+  expect(calls).not.toContain('get /api/v1/ops/service-controls');
 });
 
 test('서비스 범위 할당이 허용한 행위가 없으면 입구에 빈 메뉴 안내와 준비 중인 화면 이름만 보인다', async () => {

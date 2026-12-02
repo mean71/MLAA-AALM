@@ -85,4 +85,15 @@ describe('권한에 맞춘 메뉴', () => {
   it('권한을 아직 모르면 메뉴를 그대로 둔다', () => {
     expect(visibleNav(APP_NAV, null)).toBe(APP_NAV);
   });
+
+  it('메뉴 줄 둘이 같은 화면 · 같은 주소를 열지 않는다 — 맨 위 줄도 따로 된 화면이다', () => {
+    for (const tree of [APP_NAV, PROJECT_NAV, OPS_NAV]) {
+      const items = [tree.top, ...tree.groups.flatMap((g) => g.items), tree.bottom].filter(
+        (item) => item !== null,
+      );
+      expect(new Set(items.map((item) => item.to)).size).toBe(items.length);
+      expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
+    }
+    expect(OPS_NAV.top).toMatchObject({ id: 'PG-ADM-00', label: 'nav.ops', to: '/ops' });
+  });
 });

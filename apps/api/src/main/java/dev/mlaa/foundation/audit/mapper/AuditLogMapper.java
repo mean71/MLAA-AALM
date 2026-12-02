@@ -47,12 +47,13 @@ public interface AuditLogMapper {
 
   List<UUID> projects();
 
-  /** 감사 기록 — 내용 보기 범위 안에서 새것부터 읽는다. */
+  /** 감사 기록 — 내용 보기 범위 안에서 새것부터 읽는다. 프로젝트로 좁히면 그 프로젝트와 그 안 대상(기록 · 변경 요청 · 역할 할당 · 추적 링크)의 것만 */
   List<AuditRow> list(
       @Param("targetKind") @Nullable String targetKind,
       @Param("targetId") @Nullable UUID targetId,
       @Param("decision") @Nullable String decision,
       @Param("relatedAccountId") @Nullable UUID relatedAccountId,
+      @Param("projectId") @Nullable UUID projectId,
       @Param("projects") List<UUID> projects,
       @Param("conditions") ListConditions conditions);
 
@@ -61,6 +62,7 @@ public interface AuditLogMapper {
       @Param("targetId") @Nullable UUID targetId,
       @Param("decision") @Nullable String decision,
       @Param("relatedAccountId") @Nullable UUID relatedAccountId,
+      @Param("projectId") @Nullable UUID projectId,
       @Param("projects") List<UUID> projects,
       @Param("conditions") ListConditions conditions);
 }

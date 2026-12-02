@@ -65,7 +65,13 @@ class WriteTemplateRulesTests {
             })
         .when(audit)
         .allowed(any(AuditActor.class), any(AuditEntry.class));
-    return new WriteTemplateService(permissions, audit, scope, ledger, manager);
+    return new WriteTemplateService(
+        permissions,
+        audit,
+        scope,
+        ledger,
+        mock(dev.mlaa.global.port.ProjectStatePort.class),
+        manager);
   }
 
   private void stage(String name, String failAt) {

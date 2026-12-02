@@ -11,6 +11,7 @@ import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
 import dev.mlaa.foundation.records.domain.RecordVersionKey;
+import dev.mlaa.foundation.records.domain.ReferrerRow;
 import dev.mlaa.foundation.records.domain.RequirementExtra;
 import dev.mlaa.foundation.records.domain.RequirementQuery;
 import dev.mlaa.foundation.records.dto.RecordDtos.AreaItem;
@@ -18,10 +19,13 @@ import dev.mlaa.foundation.records.dto.RecordDtos.AreaPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Comparison;
 import dev.mlaa.foundation.records.dto.RecordDtos.LineKey;
 import dev.mlaa.foundation.records.dto.RecordDtos.Match;
+import dev.mlaa.foundation.records.dto.RecordDtos.Moved;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
+import dev.mlaa.foundation.records.dto.RecordDtos.Referrer;
+import dev.mlaa.foundation.records.dto.RecordDtos.ReferrerPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RequirementItem;
 import dev.mlaa.foundation.records.dto.RecordDtos.RequirementPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
@@ -50,6 +54,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -102,7 +107,8 @@ public class RecordService implements RecordAccess {
   private static final Pattern GIT_LINK = Pattern.compile("^https?://.*", Pattern.DOTALL);
 
   /** 기록 목록에서 정렬할 수 있는 열 */
-  private static final Set<String> RECORD_SORT = Set.of("no", "title", "version", "kind");
+  private static final Set<String> RECORD_SORT =
+      Set.of("no", "title", "version", "kind", "trashed_at");
 
   /** 버전 목록에서 정렬할 수 있는 열 */
   private static final Set<String> VERSION_SORT = Set.of("ver", "record_version_at", "origin");
@@ -733,6 +739,306 @@ public class RecordService implements RecordAccess {
     return keys;
   }
 
+  // ---------------------------------------------------------------- 지우기 · 복원
+
+  /**
+   * 지우기 — 승인된 적이 없는 기록은 버전을 더하지 않고 휴지통으로 옮기고(옮긴 때 · 옮긴 계정), 승인된 적이 있는 기록은 상태 「폐기」의 새 버전을 만든다(범위에서
+   * 빼기). 지금 승인본이면 변경 요청으로만 한다. 공통 기능 영역은 지우지 못한다.
+   */
+  @Transactional
+  public Moved delete(
+      CurrentAccount current,
+      UUID recordId,
+      int baseVersion,
+      RequestLedgerPort.@Nullable Key requestKey) {
+    scope.organization(current.organizationId());
+    RecordRow row = visible(current, recordId, null);
+    KindDefinition definition = kinds.find(row.kind());
+    KindRule rule = mapper.kindRule(row.projectId(), row.kind());
+    if (definition == null || rule == null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
+    }
+    return writes.execute(
+        new WriteCommand(current, row.projectId(), rule.action(), recordId, requestKey),
+        new WriteStep<Moved>() {
+          private RecordRow latest = row;
+          private boolean trash;
+          private KindValidator.@Nullable Validated discarded;
+
+          @Override
+          public void checkVersion() {
+            mapper.lineSeqForUpdate(recordId);
+            latest = visible(current, recordId, null);
+            if (latest.trashedAt() != null) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 휴지통에 있는 기록입니다");
+            }
+            if (latest.latestVersion() != baseVersion) {
+              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+            }
+          }
+
+          @Override
+          public void validate() {
+            if (mapper.isCommonArea(recordId)) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "공통 기능 영역은 지우지 못합니다");
+            }
+            Integer approved = latest.approvedVersion();
+            if (approved == null) {
+              // 요구가 가리키는 기능 영역은 휴지통에 넣지 못한다 — 가리키는 요구를 먼저 옮기거나 풀어야 한다
+              if (latest.kind().equals(AREA)) {
+                int pointing =
+                    mapper.countReferrersOfKind(recordId, latest.projectId(), null, REQUIREMENT);
+                if (pointing > 0) {
+                  throw new MlaaException(
+                      ErrorCode.VALUE_CHECK_FAILED,
+                      "이 기능 영역을 가리키는 요구 "
+                          + pointing
+                          + "건이 있어 휴지통에 넣지 못합니다 — 그 요구를 다른 기능 영역으로 옮기거나 휴지통에 넣은 뒤 다시 하세요");
+                }
+              }
+              trash = true;
+              return;
+            }
+            if (approved == latest.latestVersion()) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 범위에서 뺍니다");
+            }
+            String status = statusField(definition);
+            Map<String, Object> values = view(latest, hasLines(definition)).fieldValues();
+            if ("폐기".equals(values.get(status))) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 범위에서 뺀 기록입니다");
+            }
+            values.put(status, "폐기");
+            discarded = KindValidator.validate(definition, values);
+            requireRefs(latest.projectId(), definition, discarded);
+          }
+
+          @Override
+          public Moved apply() {
+            if (trash) {
+              if (mapper.trash(recordId, current.accountId()) != 1) {
+                throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 휴지통에 있는 기록입니다");
+              }
+              return new Moved(recordId, latest.latestVersion());
+            }
+            int version = latest.latestVersion() + 1;
+            writeVersion(
+                current,
+                recordId,
+                version,
+                title(latest.title()),
+                definition,
+                Objects.requireNonNull(discarded),
+                null,
+                latest.description(),
+                latest.gitLink());
+            return new Moved(recordId, version);
+          }
+
+          @Override
+          public UUID targetId(Moved result) {
+            return result.id();
+          }
+
+          @Override
+          public Integer baseVersion() {
+            return latest.latestVersion();
+          }
+
+          @Override
+          public @Nullable Integer newVersion(Moved result) {
+            return trash ? null : result.version();
+          }
+
+          @Override
+          public @Nullable String auditNote() {
+            return trash ? "휴지통으로" : null;
+          }
+
+          @Override
+          public Class<Moved> resultType() {
+            return Moved.class;
+          }
+        });
+  }
+
+  /**
+   * 복원 — 휴지통의 기록은 버전을 더하지 않고 꺼내고(영구 삭제 전일 때만), 범위에서 뺀(폐기) 기록은 폐기 앞 상태로 되돌린 새 버전을 만든다. 지금 승인본이면 변경
+   * 요청으로만 한다. 가리키던 기록이 휴지통에 있으면 그것을 먼저 복원해야 한다.
+   */
+  @Transactional
+  public Moved restore(
+      CurrentAccount current,
+      UUID recordId,
+      int baseVersion,
+      RequestLedgerPort.@Nullable Key requestKey) {
+    scope.organization(current.organizationId());
+    RecordRow row = visible(current, recordId, null);
+    KindDefinition definition = kinds.find(row.kind());
+    KindRule rule = mapper.kindRule(row.projectId(), row.kind());
+    if (definition == null || rule == null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
+    }
+    return writes.execute(
+        new WriteCommand(current, row.projectId(), rule.action(), recordId, requestKey),
+        new WriteStep<Moved>() {
+          private RecordRow latest = row;
+          private boolean untrash;
+          private KindValidator.@Nullable Validated restored;
+
+          @Override
+          public void checkVersion() {
+            mapper.lineSeqForUpdate(recordId);
+            latest = visible(current, recordId, null);
+            if (latest.latestVersion() != baseVersion) {
+              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+            }
+          }
+
+          @Override
+          public void validate() {
+            Map<String, Object> values = view(latest, hasLines(definition)).fieldValues();
+            if (latest.trashedAt() != null) {
+              untrash = true;
+              requireRefs(
+                  latest.projectId(), definition, KindValidator.validate(definition, values));
+              return;
+            }
+            String status = statusField(definition);
+            if (!"폐기".equals(values.get(status))) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있거나 범위에서 뺀 기록만 복원합니다");
+            }
+            Integer approved = latest.approvedVersion();
+            if (approved != null && approved == latest.latestVersion()) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 복원합니다");
+            }
+            String before = mapper.lastStatusBeforeDiscard(recordId, status);
+            values.put(status, before == null ? firstNotDiscarded(definition, status) : before);
+            restored = KindValidator.validate(definition, values);
+            requireRefs(latest.projectId(), definition, restored);
+          }
+
+          @Override
+          public Moved apply() {
+            if (untrash) {
+              if (mapper.untrash(recordId) != 1) {
+                throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 없는 기록입니다");
+              }
+              return new Moved(recordId, latest.latestVersion());
+            }
+            int version = latest.latestVersion() + 1;
+            writeVersion(
+                current,
+                recordId,
+                version,
+                title(latest.title()),
+                definition,
+                Objects.requireNonNull(restored),
+                null,
+                latest.description(),
+                latest.gitLink());
+            return new Moved(recordId, version);
+          }
+
+          @Override
+          public UUID targetId(Moved result) {
+            return result.id();
+          }
+
+          @Override
+          public Integer baseVersion() {
+            return latest.latestVersion();
+          }
+
+          @Override
+          public @Nullable Integer newVersion(Moved result) {
+            return untrash ? null : result.version();
+          }
+
+          @Override
+          public @Nullable String auditNote() {
+            return untrash ? "휴지통에서 꺼냄" : null;
+          }
+
+          @Override
+          public Class<Moved> resultType() {
+            return Moved.class;
+          }
+        });
+  }
+
+  private static boolean hasLines(KindDefinition definition) {
+    return definition.lineArrays() != null && !definition.lineArrays().isEmpty();
+  }
+
+  /** 범위에서 빼기에 쓰는 상태 칸 — 「폐기」 값을 가진 상태 칸. 없으면 그 종류는 범위에서 빼지 않는다 */
+  private static String statusField(KindDefinition definition) {
+    for (KindDefinition.Field field : definition.fields()) {
+      List<String> values = field.values();
+      if (field.key().endsWith(".status") && values != null && values.contains("폐기")) {
+        return field.key();
+      }
+    }
+    throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 종류는 범위에서 빼지 않습니다");
+  }
+
+  /** 앞 상태를 찾지 못했을 때 — 상태 칸의 첫 값(폐기 아닌 것) */
+  private static String firstNotDiscarded(KindDefinition definition, String key) {
+    for (KindDefinition.Field field : definition.fields()) {
+      List<String> values = field.values();
+      if (field.key().equals(key) && values != null) {
+        for (String value : values) {
+          if (!value.equals("폐기")) {
+            return value;
+          }
+        }
+      }
+    }
+    throw new IllegalStateException("상태 칸에 폐기 아닌 값이 없다 — " + key);
+  }
+
+  /** 이 기록을 추적 링크나 본문 인용으로 가리키는 같은 프로젝트의 지금 기록(휴지통 빼고) — 지우기 확인에 보인다 */
+  @Transactional(readOnly = true)
+  public ReferrerPage referrers(CurrentAccount current, UUID recordId, ListConditions conditions) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        "P-VIEW-CONTENT",
+        recordId,
+        () -> {
+          scope.organization(current.organizationId());
+          RecordRow row = visible(current, recordId, null);
+          String search = conditions.search();
+          List<Referrer> items =
+              mapper
+                  .referrers(
+                      recordId, row.projectId(), search, conditions.size(), conditions.offset())
+                  .stream()
+                  .map(RecordService::referrer)
+                  .toList();
+          return new ReferrerPage(
+              items,
+              mapper.countReferrers(recordId, row.projectId(), search),
+              conditions.page(),
+              conditions.size());
+        });
+  }
+
+  private static Referrer referrer(ReferrerRow row) {
+    return new Referrer(
+        row.fromId(),
+        row.kind(),
+        row.no(),
+        row.title(),
+        row.linkKind(),
+        row.field(),
+        row.toVersion(),
+        row.toClause(),
+        row.targetItem(),
+        row.targetVersion(),
+        row.recheckTargetId(),
+        row.close());
+  }
+
   // ---------------------------------------------------------------- 다른 모듈이 쓰는 면
 
   @Override
@@ -1002,6 +1308,7 @@ public class RecordService implements RecordAccess {
       UUID projectId,
       @Nullable String kind,
       boolean withLines,
+      boolean trash,
       Map<String, @Nullable String> unsupported,
       @Nullable String search,
       @Nullable List<String> filter,
@@ -1021,10 +1328,10 @@ public class RecordService implements RecordAccess {
     }
     ListConditions conditions =
         ListConditions.of(search, filter, sort, group, page, size, RECORD_SORT);
-    List<RecordView> items = views(mapper.records(projectId, kind, conditions), withLines);
+    List<RecordView> items = views(mapper.records(projectId, kind, trash, conditions), withLines);
     return new RecordPage(
         items,
-        mapper.countRecords(projectId, kind, conditions),
+        mapper.countRecords(projectId, kind, trash, conditions),
         conditions.page(),
         conditions.size());
   }
@@ -1288,7 +1595,9 @@ public class RecordService implements RecordAccess {
         item.accountId(),
         item.lineCounts(),
         item.description(),
-        item.gitLink());
+        item.gitLink(),
+        item.trashedAt(),
+        item.trashedById());
   }
 
   @Transactional(readOnly = true)
@@ -1394,7 +1703,9 @@ public class RecordService implements RecordAccess {
         row.accountId(),
         counts,
         row.description(),
-        row.gitLink());
+        row.gitLink(),
+        row.trashedAt(),
+        row.trashedById());
   }
 
   private static RecordVersionKey key(RecordRow row) {

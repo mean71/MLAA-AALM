@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>따로 저장한 사본이 아니다. 기록을 고친 뒤 다시 열면 고친 값이 보인다. 칸마다 그 값이 온 기록 · 버전 · 칸을 함께 싣고, 승인되지 않은 버전이 하나라도 들었으면
  * 검토본이다. 묶는 기준이 있으면 묶음 기록마다 절 하나(줄이 없는 묶음은 넣지 않는다, 싣는 상태만, 표지 상태의 묶음은 절 머리에 표지 — 실리면 검토본), 없으면 절
- * 하나. 모르는 양식은 없는 것으로 답한다.
+ * 하나. 요구사항 추적표는 고유 계산(절마다 쪽 나누기)이 있어 따로 그린다. 모르는 양식은 없는 것으로 답한다.
  */
 @Service
 public class DocumentService {
@@ -44,6 +44,7 @@ public class DocumentService {
   private final Clock clock;
   private final DocumentForms forms;
   private final Map<String, FormRows> suppliers = new LinkedHashMap<>();
+  private final TraceDocument trace;
 
   DocumentService(
       DocumentMapper mapper,
@@ -51,24 +52,45 @@ public class DocumentService {
       DbScope scope,
       Clock clock,
       DocumentForms forms,
-      List<FormRows> suppliers) {
+      List<FormRows> suppliers,
+      TraceDocument trace) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.scope = scope;
     this.clock = clock;
     this.forms = forms;
     suppliers.forEach(supplier -> this.suppliers.put(supplier.name(), supplier));
+    this.trace = trace;
   }
 
   @Transactional(readOnly = true)
   public DocumentView view(CurrentAccount current, UUID projectId, String formName) {
+    return view(current, projectId, formName, null, null);
+  }
+
+  /**
+   * 양식 하나를 그린다. 요구사항 추적표는 절(기능 영역)마다 한 쪽씩 싣고, 절과 커서를 주면 그 절의 다음 쪽만 낸다.
+   *
+   * @param section 다음 쪽을 읽을 절
+   * @param cursor 그 절의 next_cursor
+   */
+  @Transactional(readOnly = true)
+  public DocumentView view(
+      CurrentAccount current,
+      UUID projectId,
+      String formName,
+      @Nullable String section,
+      @Nullable String cursor) {
     scope.organization(current.organizationId());
     String projectName = mapper.projectName(projectId);
     DocumentForm form = forms.find(formName);
     if (projectName == null
         || !permissions.allowed(current, "P-VIEW-CONTENT", projectId)
-        || form == null) {
+        || (form == null && !formName.equals(TraceDocument.FORM))) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    if (form == null) {
+      return trace.view(projectId, projectName, section, cursor);
     }
     FormRows supplier = suppliers.get(form.rows());
     if (supplier == null) {
@@ -87,7 +109,14 @@ public class DocumentService {
       if (!rows.isEmpty()) {
         sections.add(
             new Section(
-                "all", form.title() + " (" + rows.size() + ")", 1, "표", null, columns, rows));
+                "all",
+                form.title() + " (" + rows.size() + ")",
+                1,
+                "표",
+                null,
+                columns,
+                rows,
+                null));
       }
     } else {
       // 묶음 기록마다 절 하나 — 줄이 없는 묶음은 넣지 않고, 싣는 상태가 아닌 묶음은 그 줄과 함께 싣지 않는다
@@ -117,7 +146,8 @@ public class DocumentService {
                 "표",
                 null,
                 columns,
-                rows));
+                rows,
+                null));
       }
     }
     int approved = (int) shown.stream().filter(FormRow::approved).count();

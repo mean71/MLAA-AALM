@@ -14,6 +14,7 @@ import { useRecord } from '../../../shared/api/use-record';
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
+import { formatWhen } from '../../../shared/lib/when';
 import { Button } from '../../../shared/ui/base/button';
 import { TextField } from '../../../shared/ui/base/field';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
@@ -31,6 +32,8 @@ import { AssignmentField } from './assignment-field';
 import { RequirementEditor } from './requirement-editor';
 import { RequirementFamily } from './requirement-family';
 import { ApprovalRequestAction, requestedWhen } from './approval-request-action';
+import { TrashConfirm, trashSummary } from './trash';
+import { restoreRecord, useTrashRefresh } from '../api/trash';
 import { useApprovalRequests } from '../api/approval-requests';
 import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
 import {
@@ -118,6 +121,11 @@ export function RequirementDetailPage({
   // 올린 사람 이름은 결재 요청에서 열었을 때만 읽는다
   const people = useProjectPeople(fromRequestId ? projectId : undefined);
   const [newChild, setNewChild] = useState(false);
+  // 휴지통으로 옮기기 — 창 없이 머리 아래에서 한 번 확인
+  const [trashing, setTrashing] = useState(false);
+  const [trashNote, setTrashNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const trashRefresh = useTrashRefresh(projectId);
   // 단추는 내 유효 권한으로 가린다 — 누른 뒤 거부되는 단추를 남기지 않는다(대상마다 달라지는 조건은 서버가 판정)
   const permissions = useProjectPermissions(projectId);
   const canWrite = canWriteKind(permissions.data, '요구');
@@ -306,7 +314,25 @@ export function RequirementDetailPage({
       reason,
     ),
   );
-  const lineWriting = !viewing && canWrite;
+  const lineWriting = !viewing && canWrite && !data.trashed_at;
+  const trashed = !!data.trashed_at;
+  const onRestore = async () => {
+    setRestoring(true);
+    setTrashNote(null);
+    try {
+      await restoreRecord(requirementId, version);
+      await trashRefresh();
+      setTrashNote({ ok: true, text: t('trash.restored') });
+      reload();
+    } catch (error) {
+      setTrashNote({
+        ok: false,
+        text: error instanceof HttpError && error.detail ? error.detail : t('trash.restore.failed'),
+      });
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   return (
     <RecordDetailFrame
@@ -319,7 +345,13 @@ export function RequirementDetailPage({
       titleDesignId="PG-REQ-03:title"
       title={`${data.no ?? ''} ${data.title ?? ''}`.trim()}
       actions={
-        viewing ? (
+        trashed ? (
+          canWrite ? (
+            <Button variant="primary" busy={restoring} onClick={() => void onRestore()}>
+              {t('trash.restore')}
+            </Button>
+          ) : null
+        ) : viewing ? (
           <>
             <span className="text-md text-text-muted">{t('req.detail.pastNote', { version })}</span>
             <Button variant="primary" onClick={() => showVersion(undefined)}>
@@ -362,6 +394,20 @@ export function RequirementDetailPage({
                 {t('req.detail.edit')}
               </Button>
             ) : null}
+            {canWrite && data.approved_version == null ? (
+              <Button
+                variant="danger"
+                disabled={trashing}
+                onClick={() => {
+                  setTrashNote(null);
+                  setTrashing(true);
+                }}
+              >
+                {t('trash.delete')}
+              </Button>
+            ) : canWrite ? (
+              <span className="text-md text-text-muted">{t('trash.delete.approved')}</span>
+            ) : null}
             {canApprove ? (
               <Button
                 data-design-id="PG-REQ-03:b-ok"
@@ -382,6 +428,41 @@ export function RequirementDetailPage({
       }
       notices={
         <>
+          {trashed ? (
+            <p
+              role="note"
+              className="mb-3 rounded-card border border-tone-warning-border bg-tone-warning-bg px-4 py-3 text-md text-tone-warning-fg"
+            >
+              {t('trash.detail.note', { when: formatWhen(data.trashed_at) })}
+            </p>
+          ) : null}
+          {trashNote ? (
+            <p
+              role={trashNote.ok ? 'status' : 'alert'}
+              className={'mb-3 ' + (trashNote.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+            >
+              {trashNote.text}
+            </p>
+          ) : null}
+          {trashing && !trashed ? (
+            <div className="mb-3">
+              <TrashConfirm
+                projectId={projectId}
+                targets={[{ id: requirementId, no: data.no, title: data.title ?? '', version }]}
+                onCancel={() => setTrashing(false)}
+                onDone={(results) => {
+                  setTrashing(false);
+                  const summary = trashSummary(results);
+                  setTrashNote(
+                    summary.failed
+                      ? { ok: false, text: summary.failed }
+                      : { ok: true, text: summary.done ?? '' },
+                  );
+                  reload();
+                }}
+              />
+            </div>
+          ) : null}
           {fromRequest && !viewing ? (
             <p role="status" className="mb-2 text-md text-text-muted" data-field-id="from-request">
               {boundRequest

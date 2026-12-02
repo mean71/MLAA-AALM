@@ -9,6 +9,7 @@
       <arg column="type" javaType="string"/>
       <arg column="ver" javaType="_int"/>
       <arg column="common_area_id" javaType="java.util.UUID"/>
+      <arg column="archived" javaType="_boolean"/>
     </constructor>
   </resultMap>
 
@@ -50,9 +51,9 @@
        '프로젝트 만든 사람', clock_timestamp(), false, '일반', '작업')
   </insert>
 
+  <!-- 보관한 프로젝트도 목록에 남는다(읽기만 된다 — 보관 풀기도 그 프로젝트의 설정에서 한다) -->
   <sql id="visibleWhere">
-    where p.archived = false
-      and exists (
+    where exists (
         select 1 from mlaa.v_effective_grant g
         join mlaa.access_role cr on cr.id = g.role_id and cr.archived_at is null
         join mlaa.role_allowed_action ra on ra.role_id = cr.id and ra.ver = cr.cur_ver
@@ -64,7 +65,7 @@
   </sql>
 
   <select id="visiblePage" resultMap="project">
-    select p.id, p.name, p.type, p.ver, p.common_area_id
+    select p.id, p.name, p.type, p.ver, p.common_area_id, p.archived
     from mlaa.project p
     <include refid="visibleWhere"/>
     order by
@@ -101,6 +102,35 @@
   <!-- 공통 기능 영역 고정 연결 — 한 번만 적힌다(DB가 같은 프로젝트의 요구사항 문서인지 본다) -->
   <update id="setCommonArea">
     update mlaa.project set common_area_id = #{areaId} where id = #{projectId} and common_area_id is null
+  </update>
+
+  <select id="one" resultMap="project">
+    select p.id, p.name, p.type, p.ver, p.common_area_id, p.archived from mlaa.project p where p.id = #{projectId}
+  </select>
+
+  <select id="archived" resultType="java.lang.Boolean">
+    select archived from mlaa.project where id = #{projectId}
+  </select>
+
+  <!-- 쓰기 앞의 판정 — 보관 바꾸기(FOR UPDATE)와만 겹치고 구조 잠금 · 외래 키 검사와는 겹치지 않는다 -->
+  <select id="archivedForWrite" resultType="java.lang.Boolean" flushCache="true" useCache="false">
+    select archived from mlaa.project where id = #{projectId} for key share
+  </select>
+
+  <!-- 설정 바꾸기 — 진행 중인 쓰기(FOR KEY SHARE)가 끝날 때까지 기다린다 -->
+  <select id="lockForSettings" resultMap="project" flushCache="true" useCache="false">
+    select p.id, p.name, p.type, p.ver, p.common_area_id, p.archived from mlaa.project p
+    where p.id = #{projectId} for update
+  </select>
+
+  <select id="nameTakenByOther" resultType="boolean">
+    select exists (select 1 from mlaa.project where name = #{name} and id &lt;&gt; #{projectId})
+  </select>
+
+  <update id="updateSettings">
+    update mlaa.project
+    set name = #{name}, type = #{type,jdbcType=VARCHAR}, archived = #{archived}, ver = ver + 1
+    where id = #{projectId} and ver = #{version}
   </update>
 
   <select id="lockForStructure" resultType="int" flushCache="true" useCache="false">

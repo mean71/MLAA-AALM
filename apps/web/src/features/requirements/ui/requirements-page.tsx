@@ -12,7 +12,10 @@ import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
 import { Button, IconButton } from '../../../shared/ui/base/button';
 import { Icon } from '../../../shared/ui/icon/icon';
-import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import {
+  isProjectArchived,
+  useProjectPermissions,
+} from '../../../shared/api/use-project-permissions';
 import { Checkbox, SelectField, TextField } from '../../../shared/ui/base/field';
 import { type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
@@ -41,6 +44,7 @@ import { REQUIREMENT_SCREEN } from '../model/requirement-screen';
 import { AreaEditor } from './area-editor';
 import { RequirementEditor } from './requirement-editor';
 import { ApprovalTodoBand, ApprovalTodoPanel } from './approval-todo';
+import { TrashConfirm, TrashList, trashSummary, type TrashTarget } from './trash';
 
 const PANEL = 'new-requirement';
 const AREA_PANEL = 'new-area';
@@ -283,12 +287,20 @@ export function RequirementsPage({
   const [editingArea, setEditingArea] = useState<AreaItem | null>(null);
   // 결재할 일에서 연 기능 영역 승인의 결재 요청
   const [areaRequest, setAreaRequest] = useState<string | null>(null);
+  // 휴지통으로 옮길 요구 — 줄 앞 확인란으로 여럿을 고르고 확인은 한 번
+  const [picked, setPicked] = useState<TrashTarget[]>([]);
+  const [confirmingTrash, setConfirmingTrash] = useState(false);
+  const [trashNote, setTrashNote] = useState<{ done: string | null; failed: string | null } | null>(
+    null,
+  );
+  const trash = search.get('trash') === '1';
   const blocked = canWrite === false;
   // 쓰기 권한 없이 승인 권한만 있으면 기능 영역 패널을 읽기 전용으로 열어 승인한다(패널 설계의 권한: 승인 권한 — 보이는 것 전부 · 승인)
   const permissions = useProjectPermissions(projectId);
   const canApproveArea =
     !permissions.isError && (permissions.data?.actions ?? []).includes('P-BASELINE-CHANGE');
   const areaPanelAllowed = !blocked || canApproveArea;
+  const archived = isProjectArchived(permissions.data);
   const update = (key: string, value: string, resetPage = true) => {
     const next = new URLSearchParams(search);
     if (value) next.set(key, value);
@@ -404,7 +416,38 @@ export function RequirementsPage({
         편집
       </Button>
     ) : null;
+  // 승인된 적이 없는 요구만 휴지통으로 간다 — 승인된 적이 있으면 상태를 폐기로 바꿔 범위에서 뺀다
+  const trashable = (row: RequirementRow) => !blocked && row.approved_version == null;
+  const togglePick = (row: RequirementRow) => {
+    setTrashNote(null);
+    setConfirmingTrash(false);
+    setPicked((old) =>
+      old.some((item) => item.id === row.id)
+        ? old.filter((item) => item.id !== row.id)
+        : [...old, { id: row.id, no: row.no, title: row.title ?? '', version: row.version }],
+    );
+  };
   const cols: Column<RequirementRow>[] = [
+    ...(blocked
+      ? []
+      : [
+          {
+            key: 'pick',
+            header: '',
+            className: 'w-8',
+            cell: (row: RequirementRow) =>
+              trashable(row) ? (
+                <input
+                  type="checkbox"
+                  className="checkbox size-4"
+                  aria-label={t('trash.select', { no: row.no })}
+                  checked={picked.some((item) => item.id === row.id)}
+                  onClick={(event) => event.stopPropagation()}
+                  onChange={() => togglePick(row)}
+                />
+              ) : null,
+          },
+        ]),
     {
       key: 'no',
       header: '번호',
@@ -623,6 +666,50 @@ export function RequirementsPage({
       </li>
     );
   };
+  // 휴지통 보기 스위치 — 켜면 목록 자리에 휴지통에 든 요구를 보인다
+  const trashToggle = (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={trash}
+      title={t('trash.toggle.hint')}
+      data-design-id="PG-COM-12:f-bin"
+      className={
+        'inline-flex h-10 items-center gap-2 rounded-md border px-3 text-md font-semibold ' +
+        (trash
+          ? 'border-state-selected-border bg-state-selected text-text-strong'
+          : 'border-surface-border-strong bg-surface-raised text-text-default')
+      }
+      onClick={() => {
+        setPicked([]);
+        setConfirmingTrash(false);
+        setTrashNote(null);
+        const next = new URLSearchParams(search);
+        if (trash) next.delete('trash');
+        else next.set('trash', '1');
+        next.delete('page');
+        next.delete('selected');
+        next.delete('panel');
+        setSearch(next);
+      }}
+    >
+      <span
+        aria-hidden="true"
+        className={
+          'inline-block h-4 w-7 rounded-full border border-surface-border-strong p-px ' +
+          (trash ? 'bg-state-selected-border' : 'bg-surface-sunken')
+        }
+      >
+        <span
+          className={
+            'block size-3 rounded-full bg-surface-raised transition-transform ' +
+            (trash ? 'translate-x-3' : '')
+          }
+        />
+      </span>
+      {t('trash.toggle')}
+    </button>
+  );
   const tocToggle = (
     <Button
       data-design-id="PG-REQ-01:tocon"
@@ -788,6 +875,51 @@ export function RequirementsPage({
           {t('area.saved')}
         </p>
       ) : null}
+      {trashNote?.done ? (
+        <p role="status" className="mb-3 flex flex-wrap items-center gap-2 text-tone-success-fg">
+          {trashNote.done}
+          <Button onClick={() => update('trash', '1')}>{t('trash.toList')}</Button>
+        </p>
+      ) : null}
+      {trashNote?.failed ? (
+        <p role="alert" className="mb-3 text-tone-danger-fg">
+          {trashNote.failed}
+        </p>
+      ) : null}
+      {!trash && picked.length ? (
+        <div className="mb-3 flex flex-col gap-2">
+          {confirmingTrash ? (
+            <TrashConfirm
+              projectId={projectId}
+              targets={picked}
+              onCancel={() => setConfirmingTrash(false)}
+              onDone={(results) => {
+                setConfirmingTrash(false);
+                setPicked((old) =>
+                  old.filter((item) => !results.some((r) => r.ok && r.id === item.id)),
+                );
+                setTrashNote(trashSummary(results));
+                if (peekId && results.some((r) => r.ok && r.id === peekId))
+                  update('selected', '', false);
+                reload();
+              }}
+            />
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setTrashNote(null);
+                  setConfirmingTrash(true);
+                }}
+              >
+                {t('trash.delete.selected', { n: picked.length })}
+              </Button>
+              <Button onClick={() => setPicked([])}>{t('common.cancel')}</Button>
+            </div>
+          )}
+        </div>
+      ) : null}
     </>
   );
   const side = (
@@ -885,7 +1017,7 @@ export function RequirementsPage({
           </Button>
           {blocked ? (
             <span id="req-new-why" className="text-md text-text-muted">
-              {t('req.new.blocked')}
+              {archived ? t('project.archived.blocked') : t('req.new.blocked')}
             </span>
           ) : null}
           <Button
@@ -917,7 +1049,12 @@ export function RequirementsPage({
       }}
       conditions={conditions}
       conditionsDesignId="PG-REQ-01:q"
-      toolbarStart={tocToggle}
+      toolbarStart={
+        <>
+          {trashToggle}
+          {tocToggle}
+        </>
+      }
       pageSize={{
         value: size,
         options: [25, 50, 100],
@@ -934,6 +1071,17 @@ export function RequirementsPage({
           ),
       }}
       bands={bands}
+      body={
+        trash ? (
+          <TrashList
+            projectId={projectId}
+            canWrite={!blocked}
+            page={page}
+            size={size}
+            onPage={(n) => update('page', String(n), false)}
+          />
+        ) : undefined
+      }
       toc={toc}
       table={{
         designId: 'PG-REQ-01:t-list',

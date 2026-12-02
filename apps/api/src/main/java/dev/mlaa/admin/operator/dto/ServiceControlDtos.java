@@ -2,7 +2,9 @@ package dev.mlaa.admin.operator.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -85,4 +87,44 @@ public final class ServiceControlDtos {
    * @param at 바꾼 때
    */
   public record Changed(@JsonProperty("event_id") UUID eventId, OffsetDateTime at) {}
+
+  /**
+   * 묶음의 한 줄 — 운영 제어 하나의 바꿈.
+   *
+   * @param control 주소의 제어 열쇠(signup-gate · signup-daily-limit · code-daily-limit)
+   * @param baseValue 화면이 본 지금 값 — 다르면 409
+   * @param value 새 값
+   */
+  public record ChangeItem(
+      @NotBlank @Size(max = 40) String control,
+      @JsonProperty("base_value") @NotBlank @Size(max = 20) String baseValue,
+      @NotBlank @Size(max = 20) String value) {}
+
+  /**
+   * 운영 제어 여럿을 한 처리로 바꾸기 — 전부 바뀌거나 전부 안 바뀐다.
+   *
+   * @param changes 바꿀 제어(제어마다 한 줄)
+   * @param reason 사유 — 줄마다의 사건에 함께 남는다
+   * @param approvalId 올리는 바꿈이 한 줄이라도 있을 때 쓰는 승인 하나 — 본인 패스키 다시 확인
+   */
+  public record ServiceControlsUpdate(
+      @NotEmpty @Size(max = 3) List<@Valid ChangeItem> changes,
+      @NotBlank @Size(max = 1000) String reason,
+      @JsonProperty("approval_id") @Nullable UUID approvalId) {}
+
+  /**
+   * 묶음에서 제어 하나가 남긴 사건.
+   *
+   * @param control 주소의 제어 열쇠
+   * @param eventId 운영 제어 바꿈 사건
+   */
+  public record ChangedEvent(String control, @JsonProperty("event_id") UUID eventId) {}
+
+  /**
+   * 묶음으로 바꾼 결과.
+   *
+   * @param events 제어마다의 사건 — 보낸 차례
+   * @param at 바꾼 때
+   */
+  public record ChangedAll(List<ChangedEvent> events, OffsetDateTime at) {}
 }

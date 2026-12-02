@@ -1,5 +1,7 @@
 package dev.mlaa.foundation.changerequest.mapper;
 
+import dev.mlaa.foundation.changerequest.domain.RecheckStateCount;
+import dev.mlaa.foundation.changerequest.domain.RecheckTargetListRow;
 import dev.mlaa.foundation.changerequest.domain.RecheckTargetRow;
 import dev.mlaa.global.common.ListConditions;
 import java.util.List;
@@ -14,12 +16,20 @@ public interface RecheckTargetMapper {
 
   boolean projectExists(@Param("projectId") UUID projectId);
 
-  /** 프로젝트의 재확인 대상 한 쪽 — 해결 유형을 고르지 않으면 열린 것만 */
-  List<RecheckTargetRow> list(
+  /** 프로젝트의 재확인 대상 한 쪽 — 해결 유형을 고르지 않으면 열린 것만(닫힌 것 포함이면 상태로 거르지 않음). 두 기록의 이름을 함께 */
+  List<RecheckTargetListRow> list(
       @Param("projectId") UUID projectId,
       @Param("causeId") @Nullable UUID causeId,
       @Param("targetId") @Nullable UUID targetId,
       @Param("close") @Nullable String close,
+      @Param("includeClosed") boolean includeClosed,
+      @Param("conditions") ListConditions conditions);
+
+  /** 상태 조건을 뺀 같은 조건에서 상태(열림 · 해결 유형)마다의 수 */
+  List<RecheckStateCount> stateCounts(
+      @Param("projectId") UUID projectId,
+      @Param("causeId") @Nullable UUID causeId,
+      @Param("targetId") @Nullable UUID targetId,
       @Param("conditions") ListConditions conditions);
 
   /** 재확인 대상 한 줄(조직 경계 안). 없으면 null */
@@ -65,5 +75,6 @@ public interface RecheckTargetMapper {
       @Param("causeId") @Nullable UUID causeId,
       @Param("targetId") @Nullable UUID targetId,
       @Param("close") @Nullable String close,
+      @Param("includeClosed") boolean includeClosed,
       @Param("conditions") ListConditions conditions);
 }

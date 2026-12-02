@@ -46,6 +46,29 @@ public interface ProjectMapper {
   /** 공통 기능 영역을 고정한다 — 바뀐 줄 수 */
   int setCommonArea(@Param("projectId") UUID projectId, @Param("areaId") UUID areaId);
 
+  /** 프로젝트 한 줄(이 조직의 것만 — 없으면 null) */
+  @Nullable ProjectRow one(@Param("projectId") UUID projectId);
+
+  /** 보관했는가(없으면 null) */
+  @Nullable Boolean archived(@Param("projectId") UUID projectId);
+
+  /** 쓰기 앞의 보관 판정 — 줄을 FOR KEY SHARE로 잡는다(없으면 null) */
+  @Nullable Boolean archivedForWrite(@Param("projectId") UUID projectId);
+
+  /** 설정을 바꾸려고 줄을 FOR UPDATE로 잡는다(없으면 null) */
+  @Nullable ProjectRow lockForSettings(@Param("projectId") UUID projectId);
+
+  /** 같은 이름의 다른 프로젝트가 있는가 */
+  boolean nameTakenByOther(@Param("name") String name, @Param("projectId") UUID projectId);
+
+  /** 이름 · 유형 · 보관을 바꾸고 버전을 올린다 — 본 버전이 지금 버전일 때만(바뀐 줄 수) */
+  int updateSettings(
+      @Param("projectId") UUID projectId,
+      @Param("name") String name,
+      @Param("type") @Nullable String type,
+      @Param("archived") boolean archived,
+      @Param("version") int version);
+
   /** 프로젝트 줄을 잠근다 — 외래 키 검사(FOR KEY SHARE)는 막지 않는다 */
   @Nullable Integer lockForStructure(@Param("projectId") UUID projectId);
 }

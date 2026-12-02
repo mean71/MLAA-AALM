@@ -2,6 +2,7 @@ package dev.mlaa.foundation.auth.mapper;
 
 import dev.mlaa.foundation.auth.domain.ActivationCode;
 import dev.mlaa.foundation.auth.domain.LinkedAccount;
+import dev.mlaa.foundation.auth.domain.MyCredential;
 import dev.mlaa.foundation.auth.domain.StoredCredential;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -52,6 +53,15 @@ public interface PasskeyMapper {
       @Param("signCount") long signCount,
       @Param("uvInitialized") boolean uvInitialized,
       @Param("backupState") boolean backupState);
+
+  /** 그 연결의 패스키 — 지운 것까지(조직 맥락) */
+  List<MyCredential> myCredentials(@Param("linkId") UUID linkId);
+
+  /** 그 연결의 지우지 않은 패스키 ID를 잠그고 읽는다 — 동시에 지워 하나도 남지 않는 일을 막는다 */
+  List<UUID> lockActiveCredentials(@Param("linkId") UUID linkId);
+
+  /** 그 연결의 패스키 하나를 지운다(지운 시각만 남김) — 바뀐 줄 수 */
+  int removeCredential(@Param("id") UUID id, @Param("linkId") UUID linkId);
 
   void markActivationUsed(
       @Param("id") UUID id,

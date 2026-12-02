@@ -8,7 +8,8 @@ describe('생성 무효화 표와 범위', () => {
     const scope = { project_id: 'p1', record_id: 'r1' };
     expect(
       shouldInvalidate(
-        qOptions('Q-0023-01', { path: { project_id: 'p1' } }).queryKey,
+        qOptions('Q-0023-01', 'get_projects_project_id_records', { path: { project_id: 'p1' } })
+          .queryKey,
         writes,
         scope,
       ),
@@ -33,7 +34,8 @@ describe('생성 무효화 표와 범위', () => {
     const scope = { project_id: 'p1', record_id: 'r1' };
     expect(
       shouldInvalidate(
-        qOptions('Q-0023-01', { path: { project_id: 'p2' } }).queryKey,
+        qOptions('Q-0023-01', 'get_projects_project_id_records', { path: { project_id: 'p2' } })
+          .queryKey,
         writes,
         scope,
       ),

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.admin.operator.mapper.LegalNoticeEventMapper">
+
+  <insert id="insert">
+    insert into mlaa.outside_event (id, kind, op_id, action_id, reason, at, basis)
+    values (#{id}, '고지 문서 게시', #{operatorId}, 'P-OP-LEGAL-DOC', #{reason}, #{at}, #{basis})
+  </insert>
+
+</mapper>

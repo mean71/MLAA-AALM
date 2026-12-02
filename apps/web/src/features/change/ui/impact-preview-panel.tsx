@@ -9,14 +9,11 @@ import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table'
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { blockedEffect, type ImpactPreview, type ImpactPreviewItem } from '../api/impact-preview';
 import { changeFieldName, kindName, pathOf } from '../model/change-requests';
+import { formatTime } from '../../../shared/lib/when';
 
 /** 계산한 때 — 시:분 */
 export function computedTime(preview: Pick<ImpactPreview, 'computed_at'>): string {
-  return new Date(preview.computed_at).toLocaleTimeString('ko-KR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+  return formatTime(preview.computed_at);
 }
 
 /** 효과가 「가리키는 링크 없음」 — 0건 글을 보인다 */

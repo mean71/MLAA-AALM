@@ -22,6 +22,7 @@ import { CODE_TONE, codeState, resendTarget, type CodeRow } from '../model/codes
 import type { AccountDetail } from '../model/grants';
 import { Item, day } from './member-info';
 import { keepsRequestKey, serverReason, type Permission } from './server-reason';
+import { formatWhen } from '../../../../shared/lib/when';
 
 const PAGE_SIZES = [25, 50, 100] as const;
 type PageSize = (typeof PAGE_SIZES)[number];
@@ -45,9 +46,7 @@ function NoticeLine({ notice }: { notice: Notice }) {
 }
 
 function when(value: string | undefined): string {
-  return value
-    ? new Date(value).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
-    : t('org.info.none');
+  return value ? formatWhen(value) : t('org.info.none');
 }
 
 /** 한 번 확인 — 그 자리에 묻고 [하기] · [취소] */

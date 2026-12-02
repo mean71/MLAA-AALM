@@ -90,7 +90,12 @@ export const PROJECT_NAV: NavTree = {
       ],
     },
   ],
-  bottom: null,
+  bottom: {
+    id: 'PG-SET-01',
+    label: 'nav.projectSettings',
+    icon: 'key',
+    to: '/projects/:projectId/settings',
+  },
 };
 
 /**
@@ -164,6 +169,8 @@ const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-CHG-01': 'page.changes.title',
   'PG-CHG-04': 'page.rechecks.title',
   'PG-REQ-12': 'page.requirementsDocument.title',
+  'PG-SET-01': 'page.projectSettings.title',
+  'PG-TRC-02': 'page.traceDocument.title',
 };
 
 /** 주소로는 겹치지 않는 상세 화면의 위 단 — 정보 구조의 부모(상세 › 그 목록) */

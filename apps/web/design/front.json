@@ -109,12 +109,22 @@
       "actions": []
     },
     {
+      "id": "PG-TRC-02",
+      "path": "/projects/:projectId/traceability/document",
+      "file": "pages/documents/pg-trc-02.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0046-01"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
       "id": "PG-ADM-00",
       "path": "/ops",
       "file": "pages/foundation/admin/pg-adm-00.route.tsx",
       "layout": "app",
       "access": ["P-OP-INVITE", "P-OP-VIEW-EVENTS", "P-OP-REPORT-HANDLE"],
-      "queries": [],
+      "queries": ["Q-0040-04"],
       "ownerQueries": [],
       "actions": []
     },
@@ -124,9 +134,9 @@
       "file": "pages/foundation/admin/pg-adm-01.route.tsx",
       "layout": "app",
       "access": ["P-OP-INVITE", "P-OP-SERVICE-CONTROL", "P-OP-LEGAL-DOC"],
-      "queries": ["Q-0040-04"],
-      "ownerQueries": ["Q-0040-04"],
-      "actions": ["P-OP-SERVICE-CONTROL"]
+      "queries": ["Q-0040-04", "Q-0040-02", "Q-0010-01"],
+      "ownerQueries": ["Q-0040-04", "Q-0040-02"],
+      "actions": ["P-OP-SERVICE-CONTROL", "P-OP-INVITE", "P-OP-LEGAL-DOC"]
     },
     {
       "id": "PG-AUTH-01",
@@ -217,14 +227,34 @@
       "actions": []
     },
     {
+      "id": "PG-ME-01",
+      "path": "/me/security",
+      "file": "pages/foundation/me/pg-me-01.route.tsx",
+      "layout": "app",
+      "access": "signed-in",
+      "queries": ["Q-0019-12"],
+      "ownerQueries": ["Q-0019-12"],
+      "actions": ["P-AUTH-METHOD"]
+    },
+    {
       "id": "PG-PRJ-02",
       "path": "/projects/:projectId/history",
       "file": "pages/history/pg-prj-02.route.tsx",
       "layout": "project",
       "access": ["P-VIEW-META"],
-      "queries": ["Q-0019-09", "Q-0019-01", "Q-0019-19"],
+      "queries": ["Q-0019-09", "Q-0019-01", "Q-0019-19", "Q-0023-01", "Q-0023-07"],
       "ownerQueries": [],
       "actions": []
+    },
+    {
+      "id": "PG-SET-01",
+      "path": "/projects/:projectId/settings",
+      "file": "pages/settings/pg-set-01.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": [],
+      "ownerQueries": [],
+      "actions": ["P-PROJECT"]
     },
     {
       "id": "PG-HOME-01",
@@ -1119,6 +1149,11 @@
         "TOU",
         "TOUS"
       ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0026-06",
+      "entities": ["AUD", "IMP", "REQL"],
       "aggregate": false
     },
     {

@@ -16,11 +16,12 @@ import { SelectField, TextField } from '../../../shared/ui/base/field';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
+import type { TargetLabel } from '../api/audit-targets';
 
 export type AuditRow = NonNullable<GetAuditLogsResponse['items']>[number] & { key: string };
 export type AuditTarget = Pick<
   NonNullable<GetAuditLogsData['query']>,
-  'target_id' | 'target_kind' | 'related_account_id'
+  'target_id' | 'target_kind' | 'related_account_id' | 'project_id'
 >;
 /** 감사 보기 — 표: 칸을 견줘 읽는다 / 줄: 한 일을 문장 한 줄로 훑고 펴서 나머지 칸을 본다 */
 export type AuditView = 'table' | 'feed';
@@ -69,6 +70,7 @@ export function AuditPanel({
   decisionFilter = false,
   accountLinks = false,
   designIds,
+  targetLabel,
 }: {
   /** 화면 설계 항목 ID — 찾기 영역 · 표에 단다 */
   designIds?: { find?: string; table?: string };
@@ -88,6 +90,8 @@ export function AuditPanel({
   onOnlyTarget?: (target: AuditTarget) => void;
   /** 줄 보기에서 펼친 줄 아래에 더 보일 것(승인에 묶인 것 등) */
   expanded?: (row: AuditRow) => ReactNode;
+  /** 대상의 사람이 읽는 표시(번호 · 제목)와 가는 곳 — 모르면 종류만 보인다 */
+  targetLabel?: (row: AuditRow) => TargetLabel | undefined;
 }) {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(50);
@@ -148,12 +152,16 @@ export function AuditPanel({
           {t('audit.targetAccount', { name: account })}
         </Link>
       );
-    const label = `${row.target_kind ?? t('audit.kindUnknown')} · ${row.target_id.slice(0, 8)}`;
-    return projectId && row.target_kind === '요구' ? (
-      <Link
-        to={`/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(row.target_id)}`}
-        className="text-text-link underline"
-      >
+    // 화면에 내부 ID를 내지 않는다 — 사람이 읽는 표시(번호 · 제목)를 모르면 종류만
+    const known = targetLabel?.(row);
+    const label = known?.text ?? row.target_kind ?? t('audit.kindUnknown');
+    const to =
+      known?.to ??
+      (projectId && row.target_kind === '요구' && !known?.gone
+        ? `/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(row.target_id)}`
+        : undefined);
+    return to ? (
+      <Link to={to} className="text-text-link underline">
         {label}
       </Link>
     ) : (
@@ -161,7 +169,10 @@ export function AuditPanel({
     );
   };
   const only = (row: AuditRow) =>
-    onOnlyTarget && row.target_id && row.target_id !== target.target_id ? (
+    onOnlyTarget &&
+    row.target_id &&
+    row.target_id !== target.target_id &&
+    row.target_id !== target.project_id ? (
       <Button
         variant="text"
         onClick={() =>

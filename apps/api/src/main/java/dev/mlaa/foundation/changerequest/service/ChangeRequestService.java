@@ -23,6 +23,7 @@ import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ConfirmationPort;
 import dev.mlaa.global.port.ImpactPreviewPort;
+import dev.mlaa.global.port.ProjectStatePort;
 import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -67,6 +68,7 @@ public class ChangeRequestService {
   private final ConfirmationPort confirmations;
   private final RequestLedgerPort ledger;
   private final ImpactPreviewService previews;
+  private final ProjectStatePort projects;
   private final JsonMapper json = JsonMapper.builder().build();
 
   ChangeRequestService(
@@ -77,7 +79,8 @@ public class ChangeRequestService {
       DbScope scope,
       ConfirmationPort confirmations,
       RequestLedgerPort ledger,
-      ImpactPreviewService previews) {
+      ImpactPreviewService previews,
+      ProjectStatePort projects) {
     this.mapper = mapper;
     this.records = records;
     this.permissions = permissions;
@@ -86,6 +89,7 @@ public class ChangeRequestService {
     this.confirmations = confirmations;
     this.ledger = ledger;
     this.previews = previews;
+    this.projects = projects;
   }
 
   @Transactional
@@ -121,6 +125,7 @@ public class ChangeRequestService {
     if (earlier != null) {
       return earlier;
     }
+    projects.requireWritable(projectId);
     UUID id = Ids.next();
     mapper.insert(id, current.organizationId(), projectId, current.accountId(), request.reason());
     Set<UUID> seen = new HashSet<>();
@@ -173,6 +178,7 @@ public class ChangeRequestService {
     if (earlier != null) {
       return earlier;
     }
+    projects.requireWritable(row.projectId());
     if (!row.open()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
@@ -275,6 +281,7 @@ public class ChangeRequestService {
     if (earlier != null) {
       return earlier;
     }
+    projects.requireWritable(row.projectId());
     if (!row.open()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }

@@ -16,6 +16,7 @@ import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -34,6 +35,10 @@ import tools.jackson.databind.json.JsonMapper;
 public class ConfirmationService implements ConfirmationPort {
   private static final Duration APPROVAL_USABLE = Duration.ofMinutes(10);
   private static final String CHANGE_REQUEST = "변경 요청";
+
+  /** 역할로 주지 않고 자기 계정에만 하는 행위 — 역할 판정 대신 승인이 이 계정 · 연결에 묶였는지로 본다 */
+  private static final Set<String> SELF_ACTIONS = Set.of("P-AUTH-METHOD");
+
   private final ApprovalMapper mapper;
   private final AuthorizationPort permissions;
   private final AuditLog audit;
@@ -109,7 +114,9 @@ public class ConfirmationService implements ConfirmationPort {
           current, binding.actionId(), binding.targetId(), DenyReason.ACTION_NOT_PERMITTED);
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "사람이 직접 확인해야 하는 처리입니다").audited();
     }
-    permissions.require(current, binding.actionId(), binding.projectId(), binding.targetId());
+    if (!SELF_ACTIONS.contains(binding.actionId())) {
+      permissions.require(current, binding.actionId(), binding.projectId(), binding.targetId());
+    }
     ConsumableApproval row = approvalId == null ? null : mapper.consumable(approvalId);
     if (approvalId == null || row == null || !bound(current, row, binding, withInputs)) {
       audit.denied(current, binding.actionId(), binding.targetId(), null);

@@ -50,16 +50,6 @@
        '프로젝트 만든 사람', clock_timestamp(), false, '일반', '작업')
   </insert>
 
-  <insert id="insertKindRule">
-    insert into mlaa.record_kind_rule (project_id, kind, org_id, prefix, digits, approvable, canon, action)
-    values (#{projectId}, #{kind}, #{organizationId}, #{prefix}, 4, true, '서비스', #{action})
-  </insert>
-
-  <insert id="insertCounter">
-    insert into mlaa.record_number_counter (project_id, kind, org_id, next_no)
-    values (#{projectId}, #{kind}, #{organizationId}, 1)
-  </insert>
-
   <sql id="visibleWhere">
     where p.archived = false
       and exists (

@@ -75,12 +75,15 @@ class RecordServiceTests {
           scope,
           Clock.systemUTC(),
           audit,
-          mock(AssignmentReader.class));
+          mock(AssignmentReader.class),
+          mock(LineStores.class),
+          manager);
 
   @BeforeEach
   void 준비() {
     when(manager.getTransaction(any())).thenReturn(status);
-    when(kinds.find("요구")).thenReturn(new KindDefinition("요구", "1", List.of(), null));
+    when(kinds.find("요구"))
+        .thenReturn(new KindDefinition("요구", "1", List.of(), null, null, null, null));
     when(mapper.kindRule(id, "요구")).thenReturn(new KindRule("REQ-", 3, "P-REQ-WRITE", true));
     when(permissions.allowed(current, "P-VIEW-CONTENT", id)).thenReturn(true);
     when(permissions.judge(current, "P-REQ-WRITE", id))
@@ -103,7 +106,6 @@ class RecordServiceTests {
                 id,
                 "사람",
                 false,
-                0,
                 null,
                 null));
   }

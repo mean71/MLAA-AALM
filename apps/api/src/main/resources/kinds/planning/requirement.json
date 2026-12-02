@@ -1,6 +1,14 @@
 {
  "kind": "요구",
  "def_ver": "1",
+ "rule": {
+  "prefix": "REQ-",
+  "digits": 4,
+  "action": "P-REQ",
+  "approvable": true
+ },
+ "assignable": true,
+ "approval_request": true,
  "fields": [
   {
    "key": "req.class",
@@ -147,7 +155,24 @@
       "분석"
      ]
     }
-   ]
+   ],
+   "store": {
+    "table": "acceptance_criterion",
+    "columns": {
+     "aci.text": "text",
+     "aci.line_no": "line_no",
+     "aci.line_kind": "line_kind",
+     "aci.release": "release",
+     "aci.moscow": "moscow",
+     "aci.cleanup": "cleanup",
+     "aci.release_reason": "release_reason",
+     "aci.moscow_reason": "moscow_reason",
+     "verify_methods": "verify_methods"
+    },
+    "order": [
+     "aci.line_no"
+    ]
+   }
   }
  ]
 }

@@ -33,19 +33,6 @@ public interface ProjectMapper {
       @Param("roleVersion") int roleVersion,
       @Param("projectId") UUID projectId);
 
-  /** 기록 종류 규칙 한 줄과 번호 발급 줄 */
-  void insertKindRule(
-      @Param("projectId") UUID projectId,
-      @Param("organizationId") UUID organizationId,
-      @Param("kind") String kind,
-      @Param("prefix") String prefix,
-      @Param("action") String action);
-
-  void insertCounter(
-      @Param("projectId") UUID projectId,
-      @Param("organizationId") UUID organizationId,
-      @Param("kind") String kind);
-
   /** 그 계정이 내용을 볼 수 있는 프로젝트 한 쪽 — 찾기 글자로 좁히고 정한 차례로 놓는다 */
   List<ProjectRow> visiblePage(
       @Param("accountId") UUID accountId, @Param("conditions") ListConditions conditions);

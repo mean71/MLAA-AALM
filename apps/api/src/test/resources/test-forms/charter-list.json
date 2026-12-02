@@ -1,0 +1,48 @@
+{
+ "form": "헌장 목록",
+ "title": "헌장 목록",
+ "kind": "헌장",
+ "rows": "기록",
+ "group": {
+  "field": "ch.area",
+  "kind": "요구사항 문서",
+  "status_field": "rg.status",
+  "shown": [
+   "후보",
+   "승인"
+  ],
+  "mark": "후보"
+ },
+ "columns": [
+  {
+   "key": "no",
+   "title": "번호"
+  },
+  {
+   "key": "title",
+   "title": "제목",
+   "field": "title"
+  },
+  {
+   "key": "ch.status",
+   "title": "상태",
+   "field": "ch.status"
+  },
+  {
+   "key": "ch.note",
+   "title": "메모",
+   "field": "ch.note",
+   "empty": "적지 않음"
+  }
+ ],
+ "summary": [
+  {
+   "label": "헌장 수",
+   "of": "rows"
+  },
+  {
+   "label": "승인된 헌장 수",
+   "of": "approved"
+  }
+ ]
+}

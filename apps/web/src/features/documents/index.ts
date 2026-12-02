@@ -1,1 +1,1 @@
-export { RequirementsDocumentPage } from './ui/requirements-document-page';
+export { DocumentFormPage, RequirementsDocumentPage } from './ui/requirements-document-page';

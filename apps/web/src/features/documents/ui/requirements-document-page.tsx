@@ -74,8 +74,16 @@ const SHAPE_CLASS = {
 } as const;
 
 /** 긴 표는 해당 절의 커서로만 더 읽는다. 문서의 원천 버전을 지금 기록으로 바꾸지 않는다. */
-function DocumentSection({ initial, projectId }: { initial: Section; projectId: string }) {
-  const { section, busy, error, more } = useDocumentSection(initial, projectId);
+function DocumentSection({
+  initial,
+  projectId,
+  form,
+}: {
+  initial: Section;
+  projectId: string;
+  form: string;
+}) {
+  const { section, busy, error, more } = useDocumentSection(initial, projectId, form);
   const shapes = Object.fromEntries(
     (section.columns ?? []).map((column) => [column.key, columnShape(section.rows, column.key)]),
   );
@@ -285,11 +293,37 @@ function SignBox() {
 
 /**
  * 문서 보기 — 요구 기록을 서버가 계산한 요구사항 정의서로 읽는다. 저장 동작은 없다.
+ */
+export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
+  return (
+    <DocumentFormPage
+      projectId={projectId}
+      form={FORM}
+      back={{
+        to: '/projects/' + encodeURIComponent(projectId) + '/requirements',
+        label: t('page.requirements.title'),
+      }}
+    />
+  );
+}
+
+/**
+ * 문서 양식 보기의 틀 — 서버가 양식 정의(종류 · 열 · 묶는 기준)로 계산한 문서를 종이 모양으로 읽는다. 저장 동작은 없다.
  * 왼쪽 칸: 머리(문서 상태) · 문서 도구 · 절 차례. 오른쪽: 종이(제 · 개정 이력 · 머리 칸 · 절 · 승인란). 종이 아래: 발행 준비.
  * 서버에 없는 구성 고르기 · 범위 · 확정본 · 인쇄 · 내보내기 · 발행은 두지 않는다.
  */
-export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
-  const document = useQ('Q-0046-01', { path: { project_id: projectId, form: FORM } });
+export function DocumentFormPage({
+  projectId,
+  form,
+  back,
+}: {
+  projectId: string;
+  /** 양식(서버 양식 정의의 이름) */
+  form: string;
+  /** 문서를 연 목록으로 */
+  back: { to: string; label: string };
+}) {
+  const document = useQ('Q-0046-01', { path: { project_id: projectId, form } });
   if (document.isError && !document.data) {
     if (
       document.error instanceof HttpError &&
@@ -317,11 +351,8 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
   const checks = data.publish_checks ?? [];
   return (
     <div data-screen-id="PG-REQ-12">
-      <Link
-        to={'/projects/' + encodeURIComponent(projectId) + '/requirements'}
-        className="text-md text-text-link underline"
-      >
-        {t('page.requirements.title')}
+      <Link to={back.to} className="text-md text-text-link underline">
+        {back.label}
       </Link>
       <div className="body-split mt-2">
         <div className="split-pair split-toc">
@@ -390,6 +421,7 @@ export function RequirementsDocumentPage({ projectId }: { projectId: string }) {
                       key={section.id + ':' + data.generated_at}
                       initial={section}
                       projectId={projectId}
+                      form={form}
                     />
                   ))}
                 </div>

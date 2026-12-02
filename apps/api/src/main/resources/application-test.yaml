@@ -49,6 +49,8 @@ mlaa:
     from-address: no-reply@test.kr.mlaa.dev # 제안 — 메일 설정 때 확정
     # 받을 수 있는 주소만 — 개인정보라 저장소에 두지 않고 SSM에서 받음. 없으면 시동 실패 (설정 값 목록 S-42 ✱)
     recipient-allowlist: ${MLAA_MAIL_ALLOWLIST}
+    # 반송 · 불만 사건을 받는 설정 세트 이름 — 비면 붙이지 않음 (설정 값 목록 S-43)
+    configuration-set: ${MLAA_MAIL_CONFIGURATION_SET:}
   seed:
     enabled: true
     dataset: demo-org-1

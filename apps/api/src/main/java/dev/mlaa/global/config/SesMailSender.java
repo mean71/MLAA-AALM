@@ -39,8 +39,9 @@ import software.amazon.awssdk.services.sesv2.model.TooManyRequestsException;
 /**
  * 메일을 AWS 메일 서비스(SES)로 실제로 보낸다(방식 ses — test · prod).
  *
- * <p>자격 증명은 코드 · 설정에 없다 — 배포 환경은 기본 자격 사슬(서버 역할)을 쓴다. 받는 주소 허용 목록이 있으면(test) 그 안으로만 보낸다. 보내지 못하면
- * 「잠시 뒤에 다시」 오류를 던진다. 로그에는 본문 · 제목 · 받는 주소 원문을 남기지 않고 가린 주소와 결과 · 오류 분류만 남긴다.
+ * <p>자격 증명은 코드 · 설정에 없다 — 배포 환경은 기본 자격 사슬(서버 역할)을 쓴다. 받는 주소 허용 목록이 있으면(test, 발송 제한 해제 전) 그 안으로만
+ * 보내고, 비면 제한하지 않는다. 설정 세트 이름이 있으면 모든 메일에 붙인다. 보내지 못하면 「잠시 뒤에 다시」 오류를 던진다. 로그에는 본문 · 제목 · 받는 주소 원문을
+ * 남기지 않고 가린 주소와 결과 · 오류 분류만 남긴다.
  */
 @Component
 @ConditionalOnProperty(name = "mlaa.mail.mode", havingValue = "ses")
@@ -60,6 +61,7 @@ class SesMailSender implements MailPort, DisposableBean {
   private final SesV2Client client;
   private final String fromAddress;
   private final Set<String> allowlist;
+  private final @Nullable String configurationSet;
 
   @Autowired
   SesMailSender(MailProperties mail, AwsProperties aws) {
@@ -78,6 +80,8 @@ class SesMailSender implements MailPort, DisposableBean {
                 .map(SesMailSender::normalized)
                 .filter(s -> !s.isEmpty())
                 .collect(Collectors.toUnmodifiableSet());
+    String set = mail.configurationSet();
+    this.configurationSet = set == null || set.isBlank() ? null : set.strip();
   }
 
   static SesV2Client client(AwsProperties aws) {
@@ -131,15 +135,20 @@ class SesMailSender implements MailPort, DisposableBean {
     log.info("메일 보냄 받는 주소={} 메시지 ID={}", shown, response.messageId());
   }
 
+  /** 설정 세트 이름이 있으면 붙인다 — 붙인 메일만 반송 · 불만 사건이 나온다 */
   private SendEmailRequest request(String to, Message message) {
-    return SendEmailRequest.builder()
-        .fromEmailAddress(fromAddress)
-        .destination(d -> d.toAddresses(to))
-        .content(c ->
-            c.simple(m ->
-                m.subject(s -> s.data(message.subject()).charset(CHARSET))
-                    .body(b -> b.text(t -> t.data(message.body()).charset(CHARSET)))))
-        .build();
+    SendEmailRequest.Builder builder =
+        SendEmailRequest.builder()
+            .fromEmailAddress(fromAddress)
+            .destination(d -> d.toAddresses(to))
+            .content(c ->
+                c.simple(m ->
+                    m.subject(s -> s.data(message.subject()).charset(CHARSET))
+                        .body(b -> b.text(t -> t.data(message.body()).charset(CHARSET)))));
+    if (configurationSet != null) {
+      builder.configurationSetName(configurationSet);
+    }
+    return builder.build();
   }
 
   /** 오류 분류 — 운영자가 로그만 보고 어디를 고칠지 알게 */

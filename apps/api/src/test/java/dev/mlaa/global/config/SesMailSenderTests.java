@@ -67,7 +67,12 @@ class SesMailSenderTests {
   private final FakeSes ses = new FakeSes();
 
   private SesMailSender sender(@Nullable List<String> allowlist) {
-    return new SesMailSender(new MailProperties("ses", FROM, allowlist), ses);
+    return sender(allowlist, null);
+  }
+
+  private SesMailSender sender(
+      @Nullable List<String> allowlist, @Nullable String configurationSet) {
+    return new SesMailSender(new MailProperties("ses", FROM, allowlist, configurationSet), ses);
   }
 
   private static MailPort.Message message(String to) {
@@ -108,6 +113,17 @@ class SesMailSenderTests {
     sender(List.of()).send(message("anyone@example.test"));
 
     assertThat(ses.requests).hasSize(1);
+  }
+
+  @Test
+  void 설정_세트_이름이_있으면_붙이고_없거나_비면_붙이지_않는다() {
+    sender(null, " mail-events ").send(message("a@example.test"));
+    sender(null, null).send(message("b@example.test"));
+    sender(null, " ").send(message("c@example.test"));
+
+    assertThat(ses.requests)
+        .extracting(SendEmailRequest::configurationSetName)
+        .containsExactly("mail-events", null, null);
   }
 
   @Test

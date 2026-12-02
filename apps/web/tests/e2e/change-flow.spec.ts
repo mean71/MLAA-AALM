@@ -422,10 +422,6 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
           .getByRole('table', { name: '이 요구를 가리키는 기록 표' })
           .getByText('하위 요구', { exact: true }),
       ).toBeVisible();
-      test.info().annotations.push({
-        type: '범위 제한',
-        description: '재확인 닫기는 서버에 없어 검증하지 않았다.',
-      });
       await shot(writer, '추적-링크-탭');
     });
 
@@ -473,9 +469,69 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(rechecks.getByRole('row')).toHaveCount(body.items.length + 1);
       await expect(rechecks.getByText(/REQ-\d{4}/).first()).toBeVisible();
       await expect(rechecks.getByText('열림', { exact: true }).first()).toBeVisible();
-      // 닫기는 서버에 없다 — 단추를 두지 않는다
-      await expect(writer.getByRole('button', { name: /닫기/ })).toHaveCount(0);
+      // 기록의 이력에서는 읽기만 — 닫는 곳은 변경 관리의 재확인 대상
+      await expect(writer.getByRole('button', { name: '닫기', exact: true })).toHaveCount(0);
       await shot(writer, '재확인-대상-열림');
+    });
+
+    await test.step('하위 요구를 고친 뒤 재확인 대상에서 [갱신함]으로 닫으면 닫은 사람 · 때가 남는다', async () => {
+      // 영향받은 기록을 먼저 고친다 — 갱신함은 기대던 버전보다 새 버전을 고른다
+      await writer.goto(childPath);
+      await writer.getByRole('button', { name: '편집', exact: true }).click();
+      const edit = writer.getByRole('complementary', { name: '요구 편집' });
+      await edit.getByLabel('이름').fill('만료되거나 쓴 초대는 거부한다');
+      await edit.getByRole('button', { name: '저장' }).click();
+      await expect(writer.getByText('버전 2', { exact: true })).toBeVisible();
+
+      // 요구 머리의 「열린 재확인 n」 → 이 요구로 거른 재확인 대상
+      await writer.getByRole('link', { name: /^열린 재확인 \d+$/ }).click();
+      await expect(writer).toHaveURL(`/projects/${projectId}/rechecks?target_id=${childId}`);
+      await expect(writer.getByRole('heading', { name: '재확인 대상' })).toBeVisible();
+      const table = writer.getByRole('table', { name: '재확인 대상 표' });
+      await expect(table.getByRole('status', { name: '불러오는 중…' })).toHaveCount(0);
+      const row = table.getByRole('row').filter({ hasText: after });
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText('예');
+      await row.getByRole('button', { name: '펼치기' }).click();
+      const form = writer.getByRole('form', { name: '재확인 닫기' });
+      await form.getByRole('radio', { name: '갱신함' }).check();
+      await form.getByLabel('갱신한 버전').selectOption('2');
+      await shot(writer, '재확인-닫기-갱신함');
+      const closed = writer.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/api/v1/recheck-targets/close',
+      );
+      await form.getByRole('button', { name: '닫기', exact: true }).click();
+      const response = await closed;
+      console.log(`재확인 닫기: ${response.status()} ${await response.text()}`);
+      expect(response.status()).toBe(200);
+      expect(response.request().postDataJSON()).toEqual(
+        expect.objectContaining({ close: '갱신함', fix_ver: 2 }),
+      );
+      await expect(writer.getByText('닫았습니다 — 갱신함')).toBeVisible();
+      await expect(table.getByRole('row').filter({ hasText: after })).toHaveCount(0);
+
+      // 닫힌 것은 상태를 골랐을 때 보인다 — 해결 유형 · 닫은 사람 · 때
+      await writer.getByLabel('상태').selectOption('갱신함');
+      const done = table.getByRole('row').filter({ hasText: after });
+      await expect(done).toHaveCount(1);
+      await expect(done).toContainText('갱신함');
+      await expect(done.getByRole('cell').last()).not.toHaveText('');
+      await shot(writer, '재확인-닫힘');
+
+      // 상위 링크는 상위 요구의 지금 버전을 가리키는 새 줄로 옮겨졌다
+      const links = writer.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return url.pathname === `/api/v1/records/${childId}/trace-links`;
+      });
+      await writer.goto(childPath + '?tab=trace');
+      const body = await (await links).json();
+      expect(body.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ to_id: recordId, kind: '상위', to_ver: 3, stale: false }),
+        ]),
+      );
       await writer.goto(recordPath);
     });
 

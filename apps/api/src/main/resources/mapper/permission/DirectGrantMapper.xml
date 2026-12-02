@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.permission.mapper.DirectGrantMapper">
+
+  <select id="directOk" resultType="java.lang.Boolean">
+    select direct_ok from mlaa.action where id = #{actionId}
+  </select>
+
+  <!-- 켜기 · 끄기끼리만 차례를 세운다 — 외래 키 검사(키 공유 잠금)와는 겹치지 않는다 -->
+  <select id="lockSubject" resultType="java.util.UUID">
+    select id from mlaa.account where id = #{accountId} for no key update
+  </select>
+
+  <select id="active" resultType="java.util.UUID">
+    select d.id
+    from mlaa.v_effective_action_grant d
+    where d.subject_id = #{subjectId} and d.action_id = #{actionId} and d.scope_kind = #{scopeKind}
+    <choose>
+      <when test="projectId != null">and d.scope_prj_id = #{projectId}</when>
+      <otherwise>and d.scope_prj_id is null</otherwise>
+    </choose>
+    order by d.at, d.id
+    limit 1
+  </select>
+
+  <resultMap id="basis" type="dev.mlaa.global.port.AuthorizationPort$GrantBasis">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="cur_ver" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <!--
+    위임 상한 — 역할 주기와 같은 꼴: 내 유효 역할 할당 하나가 ① 켤 범위를 덮고 ② 역할 주기를 허용하고 ③ 그 행위를 「남에게 줄 수 있음」에 가진다.
+    여러 할당의 합으로 덮지 않는다. 직접 허용은 읽지 않는다(근거가 되지 못한다).
+  -->
+  <select id="basis" resultMap="basis">
+    select g.id, basis.cur_ver
+    from mlaa.v_effective_grant g
+    join mlaa.access_role basis on basis.id = g.role_id and basis.archived_at is null
+    where g.subject_id = #{accountId}
+      and (g.scope_kind = '조직'
+        <if test="scopeKind == '프로젝트'">
+          or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId})
+        </if>)
+      and exists (select 1 from mlaa.role_allowed_action authority
+        where authority.role_id = basis.id and authority.ver = basis.cur_ver
+          and authority.action_id = 'P-GRANT'
+          and (authority.scope = '조직' or authority.scope = #{scopeKind}))
+      and exists (select 1 from mlaa.role_grantable_action ceiling
+        where ceiling.role_id = basis.id and ceiling.ver = basis.cur_ver
+          and ceiling.action_id = #{actionId}
+          and (ceiling.scope = '조직' or ceiling.scope = #{scopeKind}))
+    order by (g.scope_kind = '조직') desc, g.at, g.id
+    limit 1
+  </select>
+
+  <insert id="insert">
+    insert into mlaa.account_action_grant
+      (id, org_id, subject_id, subject_kind, action_id, scope_kind, scope_prj_id, by_id, basis_grant_id,
+       basis_judged_ver, approval_id, at, same_person)
+    values
+      (#{id}, #{organizationId}, #{subjectId}, '작업', #{actionId}, #{scopeKind}, #{projectId,jdbcType=OTHER},
+       #{grantorId}, #{basisGrantId}, #{basisVersion}, #{approvalId,jdbcType=OTHER}, clock_timestamp(),
+       exists (select 1 from mlaa.account_link giver join mlaa.account_link receiver
+         on receiver.mem_id = giver.mem_id and receiver.unlinked_at is null
+         where giver.acc_id = #{grantorId} and giver.unlinked_at is null and receiver.acc_id = #{subjectId}))
+  </insert>
+
+  <resultMap id="row" type="dev.mlaa.foundation.permission.domain.DirectGrantRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="subject_id" javaType="java.util.UUID"/>
+      <arg column="action_id" javaType="string"/>
+      <arg column="scope_kind" javaType="string"/>
+      <arg column="scope_prj_id" javaType="java.util.UUID"/>
+      <arg column="revoked" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <select id="one" resultMap="row">
+    select d.id, d.subject_id, d.action_id, d.scope_kind, d.scope_prj_id,
+           exists (select 1 from mlaa.account_action_grant_revocation r where r.grant_id = d.id) as revoked
+    from mlaa.account_action_grant d where d.id = #{grantId}
+  </select>
+
+  <select id="effectiveOf" resultMap="row">
+    select d.id, d.subject_id, d.action_id, d.scope_kind, d.scope_prj_id, false as revoked
+    from mlaa.v_effective_action_grant d
+    join mlaa.action act on act.id = d.action_id and act.direct_ok
+    where d.subject_id = #{accountId}
+    order by d.at, d.id
+  </select>
+
+  <insert id="insertRevocation">
+    insert into mlaa.account_action_grant_revocation
+      (grant_id, org_id, by_id, basis_grant_id, basis_judged_ver, approval_id, at)
+    values (#{grantId}, #{organizationId}, #{byId}, #{basisGrantId},
+            (select r.cur_ver from mlaa.role_grant g join mlaa.access_role r on r.id = g.role_id
+              where g.id = #{basisGrantId}), #{approvalId,jdbcType=OTHER}, clock_timestamp())
+    on conflict (grant_id) do nothing
+  </insert>
+
+</mapper>

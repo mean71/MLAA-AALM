@@ -71,8 +71,21 @@ public class ApprovalService {
   /** 내 패스키 더하기 · 지우기 — 로그인한 본인이 이미 등록된 패스키로 다시 확인한다. 입력 지문(빈 묶음)에 묶인다 */
   private static final String AUTH_METHOD_CHANGE = "확인 수단 추가·삭제";
 
+  /** 계정에 행위를 직접 켜기 · 끄기 — 역할 주기 권한으로 하는 본인의 패스키 다시 확인. 켜기는 입력 지문에, 끄기는 끌 직접 허용에 묶인다 */
+  private static final String DIRECT_GRANT = "직접 허용";
+
+  private static final String DIRECT_GRANT_REVOKE = "직접 허용 끔";
+
   private static final Set<String> MANAGEMENT =
-      Set.of("역할 할당", "역할 할당 회수", "권한 역할", SERVICE_CONTROL, LEGAL_DOCUMENT, AUTH_METHOD_CHANGE);
+      Set.of(
+          "역할 할당",
+          "역할 할당 회수",
+          "권한 역할",
+          SERVICE_CONTROL,
+          LEGAL_DOCUMENT,
+          AUTH_METHOD_CHANGE,
+          DIRECT_GRANT,
+          DIRECT_GRANT_REVOKE);
 
   private final ApprovalMapper mapper;
   private final AuthorizationPort permissions;
@@ -343,6 +356,9 @@ public class ApprovalService {
     if (targetKind.equals("역할 할당 회수") && targetId == null) {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "회수할 할당이 필요합니다");
     }
+    if (targetKind.equals(DIRECT_GRANT_REVOKE) && targetId == null) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "끌 권한이 필요합니다");
+    }
     String action = managementAction(targetKind);
     // 역할 할당은 주는 역할의 종류로, 회수는 대상 할당의 역할 종류로 행위를 정한다 — 승인 전용 역할은 승인 역할 주기
     String roleClass =
@@ -364,8 +380,8 @@ public class ApprovalService {
   }
 
   /**
-   * 관리 승인의 행위 — 권한 역할(만들기 · 고치기)은 역할 쓰기, 운영 제어는 공개 운영 제어, 고지 게시는 고지 문서 게시, 패스키는 내 패스키, 역할 할당 · 회수는
-   * 역할 주기
+   * 관리 승인의 행위 — 권한 역할(만들기 · 고치기)은 역할 쓰기, 운영 제어는 공개 운영 제어, 고지 게시는 고지 문서 게시, 패스키는 내 패스키, 역할 할당 · 회수와
+   * 계정에 행위를 직접 켜기 · 끄기는 역할 주기
    */
   private static String managementAction(String targetKind) {
     return switch (targetKind) {

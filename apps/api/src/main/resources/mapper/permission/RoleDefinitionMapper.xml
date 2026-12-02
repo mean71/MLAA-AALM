@@ -13,6 +13,7 @@
       <arg column="cond" javaType="string"/>
       <arg column="agent_ok" javaType="_boolean"/>
       <arg column="scope_kinds" javaType="string"/>
+      <arg column="direct_ok" javaType="_boolean"/>
     </constructor>
   </resultMap>
 
@@ -22,7 +23,8 @@
            (select string_agg(distinct ra.scope, ',' order by ra.scope)
               from mlaa.role_allowed_action ra
               join mlaa.access_role r on r.id = ra.role_id and ra.ver = r.cur_ver
-             where ra.action_id = a.id and r.org_id is null and r.class in ('일반', '승인 전용')) as scope_kinds
+             where ra.action_id = a.id and r.org_id is null and r.class in ('일반', '승인 전용')) as scope_kinds,
+           a.direct_ok
     from mlaa.action a
     order by a.sort_no nulls last, a.id
   </select>

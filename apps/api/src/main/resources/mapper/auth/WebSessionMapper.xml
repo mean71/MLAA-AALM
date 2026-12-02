@@ -77,8 +77,7 @@
     select auth_ver from mlaa.organization where id = #{organizationId}
   </select>
 
-  <select id="allowedActions" resultType="string">
-    select distinct g.action_id
+  <sql id="allowedFrom">
     from mlaa.v_account_action g
     join mlaa.action act on act.id = g.action_id
     where g.subject_id = #{accountId}
@@ -93,7 +92,26 @@
         <if test="projectId != null">or (g.scope_kind = '프로젝트' and g.scope_prj_id = #{projectId})</if>)
       </otherwise>
     </choose>
+  </sql>
+
+  <select id="allowedActions" resultType="string">
+    select distinct g.action_id
+    <include refid="allowedFrom"/>
     order by g.action_id
+  </select>
+
+  <resultMap id="actionSource" type="dev.mlaa.foundation.auth.domain.ActionSource">
+    <constructor>
+      <arg column="action_id" javaType="string"/>
+      <arg column="source" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="actionSources" resultMap="actionSource">
+    select g.action_id, g.source
+    <include refid="allowedFrom"/>
+    group by g.action_id, g.source
+    order by g.action_id, (g.source = '역할') desc
   </select>
 
   <select id="projectVisible" resultType="boolean">

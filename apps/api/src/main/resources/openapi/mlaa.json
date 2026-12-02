@@ -4242,6 +4242,37 @@
            ]
           },
           "minItems": 1
+         },
+         "action_grants": {
+          "type": "array",
+          "description": "역할과 따로 계정에 직접 켤 행위(선택) — 「직접 켤 수 있음」인 행위만, 위임 상한 안에서만",
+          "items": {
+           "type": "object",
+           "properties": {
+            "action_id": {
+             "type": "string",
+             "pattern": "^P-[A-Z0-9-]+$",
+             "description": "직접 켤 행위"
+            },
+            "scope_kind": {
+             "type": "string",
+             "enum": [
+              "조직",
+              "프로젝트"
+             ]
+            },
+            "scope_project_id": {
+             "type": "string",
+             "description": "범위가 프로젝트일 때 필수",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "action_id",
+            "scope_kind"
+           ]
+          },
+          "maxItems": 20
          }
         },
         "required": [
@@ -4258,7 +4289,9 @@
      "조직 상한(구성원·계정 수 — 값은 가설) — 조직 잠금 뒤 지금 사용량을 다시 세고 상한 안일 때만 확보(여러 요청·앱 서버가 동시에 와도 넘지 않음). 넘으면 거부하고 상한·지금 값·문의 경로를 보임",
      "가입 흐름의 첫 업무 계정은 소유자 계정과 화면에서 가름 — 계정 전환으로 권한이 섞이지 않음, 1인 조직의 승인자 지정은 소유자 계정의 역할 할당으로 안내",
      "운영 조직(우리 쪽 개인정보취급자) 계정의 접근 권한이 직접 또는 계산으로 바뀌면 같은 처리에서 조직 밖 사건 \"접근 권한 변경\" 한 줄 — 대상 계정 ID·당시 표시 이름·변경 종류·변경 전후 권한과 범위·처리자·시각(참조 원천이 파기돼도 내역을 재현 — 내부 ID가 기준, 표시 이름은 식별 보조이고 유일성을 요구하지 않음) — 계정 발급이 역할 할당을 함께 하면 그 할당 사건을 빠뜨리지 않음",
-     "이 세션의 마지막 패스키 확인이 정책 값(가설 5분) 안일 때만 받는다 — 지났으면 403 reauth_required로 답하고 화면이 패스키를 다시 확인한 뒤 같은 요청을 보낸다. 가입 직후의 「내 업무 계정 만들기」는 방금 로그인했으므로 다시 묻지 않는다"
+     "이 세션의 마지막 패스키 확인이 정책 값(가설 5분) 안일 때만 받는다 — 지났으면 403 reauth_required로 답하고 화면이 패스키를 다시 확인한 뒤 같은 요청을 보낸다. 가입 직후의 「내 업무 계정 만들기」는 방금 로그인했으므로 다시 묻지 않는다",
+     "직접 켜는 행위도 위임 상한 안뿐 — 발급자의 역할 할당 하나가 역할 주기 권한을 갖고 그 행위를 「남에게 줄 수 있음」에 갖고 범위를 혼자 덮을 때만. 하나라도 밖이면 계정을 만들지 않는다(직접 켜기와 같은 검사)",
+     "직접 켤 행위는 「직접 켤 수 있음」인 것만 — 아니면 거부(값 검사 실패)"
     ],
     "parameters": [
      {
@@ -4481,6 +4514,40 @@
              "scope_project_id": {
               "type": "string",
               "format": "uuid"
+             },
+             "sources": {
+              "type": "array",
+              "description": "어디서 왔는가 — 역할 할당과 직접 허용 둘 다면 둘 다(계산)",
+              "items": {
+               "type": "object",
+               "properties": {
+                "kind": {
+                 "type": "string",
+                 "enum": [
+                  "역할",
+                  "직접"
+                 ]
+                },
+                "grant_id": {
+                 "type": "string",
+                 "description": "그 역할 할당 ID, 또는 그 직접 허용 ID",
+                 "format": "uuid"
+                },
+                "role_id": {
+                 "type": "string",
+                 "description": "역할에서 왔을 때",
+                 "format": "uuid"
+                },
+                "role_name": {
+                 "type": "string",
+                 "description": "역할에서 왔을 때"
+                }
+               },
+               "required": [
+                "kind",
+                "grant_id"
+               ]
+              }
              }
             },
             "required": [
@@ -4498,6 +4565,79 @@
            "type": "string",
            "description": "발급한 때",
            "format": "date-time"
+          },
+          "action_grants": {
+           "type": "array",
+           "description": "계정에 직접 켠 행위(끈 것 포함)",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string",
+              "description": "직접 허용 ID",
+              "format": "uuid"
+             },
+             "action_id": {
+              "type": "string",
+              "pattern": "^P-[A-Z0-9-]+$"
+             },
+             "scope_kind": {
+              "type": "string",
+              "enum": [
+               "조직",
+               "프로젝트"
+              ]
+             },
+             "scope_project_id": {
+              "type": "string",
+              "description": "범위가 프로젝트일 때",
+              "format": "uuid"
+             },
+             "state": {
+              "type": "string",
+              "description": "계산 — 끔 줄이 있으면 꺼짐, 끄지 않았지만 지금 판정에 들지 않으면(행위가 직접 켤 수 있음에서 빠짐 · 계정 폐기 · 연결 없음) 효력 없음",
+              "enum": [
+               "켜짐",
+               "꺼짐",
+               "효력 없음"
+              ],
+              "readOnly": true
+             },
+             "by_id": {
+              "type": "string",
+              "description": "켠 계정",
+              "format": "uuid"
+             },
+             "by_name": {
+              "type": "string",
+              "description": "켠 사람의 표시 이름 · 개인정보"
+             },
+             "basis_grant_id": {
+              "type": "string",
+              "description": "근거가 된 켠 계정의 역할 할당",
+              "format": "uuid"
+             },
+             "granted_at": {
+              "type": "string",
+              "description": "켠 때",
+              "format": "date-time"
+             },
+             "same_person": {
+              "type": "boolean",
+              "description": "같은 사람 표지 — 켠 때 켠 계정과 받는 계정이 같은 구성원에게 이어져 있었나(계정 발급에 실려 온 줄은 연결 전이라 거짓)"
+             }
+            },
+            "required": [
+             "id",
+             "action_id",
+             "scope_kind",
+             "state",
+             "by_id",
+             "basis_grant_id",
+             "granted_at",
+             "same_person"
+            ]
+           }
           }
          },
          "required": [
@@ -13324,7 +13464,9 @@
            "고지 게시",
            "공개 승인",
            "종료 기준 예외",
-           "테이블 구성"
+           "테이블 구성",
+           "직접 허용",
+           "직접 허용 끔"
           ]
          },
          "target_id": {
@@ -19698,6 +19840,20 @@
           "project_archived": {
            "type": "boolean",
            "description": "프로젝트 범위일 때 그 프로젝트를 보관했는가 — 보관한 프로젝트는 읽기만 된다. 행위 목록은 그대로 두고, 화면은 쓰기 단추를 감추고 까닭을 보인다(쓰기는 서버가 거부)"
+          },
+          "action_sources": {
+           "type": "object",
+           "description": "행위 ID → 그 행위가 온 곳(역할 · 직접 — 둘 다면 둘 다). actions와 같은 원천에서 계산한다",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string",
+             "enum": [
+              "역할",
+              "직접"
+             ]
+            }
+           }
           }
          }
         }
@@ -30709,6 +30865,433 @@
      }
     }
    }
+  },
+  "/api/v1/org/action-grants": {
+   "post": {
+    "operationId": "post_org_action_grants",
+    "tags": [
+     "프로젝트 · 역할 할당"
+    ],
+    "summary": "계정 하나에 행위 하나를 범위와 함께 직접 켠다 — 직접 허용 한 줄을 더한다(한 번 쓰고 고치지 않음). 같은 받는 계정·행위·범위의 끄지 않은 줄이 있으면 새 줄 없이 그 줄을 돌려준다. 감사에 남기고 다음 판정부터 효력이 난다",
+    "x-mlaa-definition": "CMD-0019-61",
+    "x-mlaa-action": "P-GRANT",
+    "x-mlaa-wave": 0,
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "subject_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "직접 허용 받는 계정",
+          "x-mlaa-item": "DI-1413",
+          "x-mlaa-field": "받는 계정(같은 조직의 작업 계정)"
+         },
+         "action_id": {
+          "type": "string",
+          "pattern": "^P-[A-Z0-9-]+$",
+          "description": "직접 켠 행위",
+          "x-mlaa-item": "DI-1415",
+          "x-mlaa-field": "행위(직접 켤 수 있는 행위)"
+         },
+         "scope_kind": {
+          "type": "string",
+          "enum": [
+           "조직",
+           "프로젝트"
+          ],
+          "description": "직접 허용 범위 종류",
+          "x-mlaa-item": "DI-1416",
+          "x-mlaa-field": "범위(조직 / 프로젝트 하나)"
+         },
+         "scope_prj_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "직접 허용 범위 프로젝트",
+          "x-mlaa-item": "DI-1417",
+          "x-mlaa-field": "범위(조직 / 프로젝트 하나)"
+         },
+         "approval_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "승인 ID",
+          "x-mlaa-item": "DI-1421",
+          "x-mlaa-field": "승인 ID(사람 승인 CMD-0019-09가 만든 승인 기록 — 같은 패스키 재확인)"
+         }
+        },
+        "required": [
+         "subject_id",
+         "action_id",
+         "scope_kind",
+         "approval_id"
+        ]
+       }
+      }
+     }
+    },
+    "x-mlaa-checks": [
+     "행위는 「직접 켤 수 있음」인 것만 — 아니면 거부(값 검사 실패)",
+     "받는 계정은 같은 조직의 작업 계정이고 폐기되지 않았을 때만 — 소유자 계정·서비스 관리자 계정이면 거부(값 검사 실패)",
+     "자기 계정에는 켜지 못함 — 거부(권한 없음)하고 감사에 남김",
+     "켜는 사람의 역할 할당 하나가 역할 주기 권한을 갖고 그 행위를 「남에게 줄 수 있음」에 갖고 켤 범위를 혼자 덮을 때만 — 여러 할당의 합으로 덮지 않음. 그 할당이 근거로 남음. 밖이면 거부(범위 밖)",
+     "직접 허용은 근거가 되지 못함 — 근거를 찾을 때 역할 할당만 읽음",
+     "범위가 프로젝트면 같은 조직의 프로젝트 하나 — 서비스 범위는 받지 않음",
+     "사람이 로그인 세션에서 직접 — 프로젝트 연결(에이전트) 주체는 거부",
+     "받은 승인은 이 처리에 묶인 것일 때만 — 계정·연결·조직/프로젝트 범위·행위·대상 ID·대상 버전·중요 입력값 지문이 모두 같을 때",
+     "실행 직전 다시 판정 — 지금 권한·연결(해제 안 됨)·대상 버전이 승인 때와 같고 승인이 무효가 아닐 때만",
+     "승인 사용 기한 안이고 아직 쓰이지 않은 승인만 — 같은 요청 ID 재시도는 기존 결과, 다른 요청은 거부"
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     },
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ],
+    "x-mlaa-hand": true,
+    "description": "승인 화면은 대상 종류 「직접 허용」으로 연다 — 입력 지문은 subject_id · action_id · scope_kind · scope_prj_id",
+    "responses": {
+     "201": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid",
+           "description": "직접 허용 ID"
+          }
+         },
+         "required": [
+          "id"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "409": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "version_conflict",
+       "request_in_progress"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    }
+   }
+  },
+  "/api/v1/org/action-grants/{grant_id}/revoke": {
+   "post": {
+    "operationId": "post_org_action_grants_grant_id_revoke",
+    "tags": [
+     "프로젝트 · 역할 할당"
+    ],
+    "summary": "직접 허용 하나를 끈다 — 끔 한 줄을 더하고 직접 허용 줄은 고치지 않는다(끔은 허용마다 하나). 감사에 남기고 다음 판정부터 거부한다. 이미 끝난 호출은 되돌리지 않는다",
+    "x-mlaa-definition": "CMD-0019-62",
+    "x-mlaa-action": "P-GRANT",
+    "x-mlaa-wave": 0,
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid",
+           "description": "끈 직접 허용 ID"
+          }
+         },
+         "required": [
+          "id"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "409": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "version_conflict",
+       "request_in_progress"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "approval_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "승인 ID",
+          "x-mlaa-item": "DI-1428",
+          "x-mlaa-field": "승인 ID(사람 승인 CMD-0019-09가 만든 승인 기록 — 같은 패스키 재확인)"
+         }
+        },
+        "required": [
+         "approval_id"
+        ]
+       }
+      }
+     }
+    },
+    "x-mlaa-checks": [
+     "끄는 사람의 역할 주기 권한이 든 역할 할당 하나가 그 직접 허용의 범위를 혼자 덮을 때만 — 범위 밖이면 대상을 볼 수 있으면 403(범위 밖), 볼 수 없으면 404",
+     "이미 꺼진 직접 허용이면 거부(값 검사 실패)",
+     "사람이 로그인 세션에서 직접 — 프로젝트 연결(에이전트) 주체는 거부",
+     "받은 승인은 이 처리에 묶인 것일 때만 — 계정·연결·조직/프로젝트 범위·행위·대상 ID·대상 버전·중요 입력값 지문이 모두 같을 때",
+     "실행 직전 다시 판정 — 지금 권한·연결(해제 안 됨)·대상 버전이 승인 때와 같고 승인이 무효가 아닐 때만",
+     "승인 사용 기한 안이고 아직 쓰이지 않은 승인만 — 같은 요청 ID 재시도는 기존 결과, 다른 요청은 거부"
+    ],
+    "parameters": [
+     {
+      "name": "grant_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     },
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ],
+    "x-mlaa-hand": true,
+    "description": "승인 화면은 대상 종류 「직접 허용 끔」 · 대상 = 끌 직접 허용으로 연다"
+   }
   }
  },
  "components": {
@@ -34458,6 +35041,10 @@
      "agent_ok": {
       "type": "boolean",
       "description": "에이전트가 받을 수 있나"
+     },
+     "direct_grantable": {
+      "type": "boolean",
+      "description": "계정에 직접 켤 수 있는 행위인가 — 제품 기준 자료(조직이 고치지 못함)"
      }
     }
    },

@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.auth.mapper;
 
+import dev.mlaa.foundation.auth.domain.ActionSource;
 import dev.mlaa.foundation.auth.domain.KindAction;
 import dev.mlaa.foundation.auth.domain.MyAccount;
 import dev.mlaa.foundation.auth.domain.StoredSession;
@@ -39,10 +40,16 @@ public interface WebSessionMapper {
   int authzVersion(@Param("organizationId") UUID organizationId);
 
   /**
-   * 끊지 않은 역할 할당이 허용하는 행위(조직 범위, 프로젝트를 주면 그 프로젝트 범위까지). service면 범위가 서비스인 할당의 서비스 관리 행위만 — 권한 판정과 같은
-   * 규칙
+   * 끊지 않은 역할 할당이 허용하는 행위와 계정에 직접 켠 행위(조직 범위, 프로젝트를 주면 그 프로젝트 범위까지). service면 범위가 서비스인 할당의 서비스 관리
+   * 행위만 — 권한 판정과 같은 규칙
    */
   List<String> allowedActions(
+      @Param("accountId") UUID accountId,
+      @Param("projectId") @Nullable UUID projectId,
+      @Param("service") boolean service);
+
+  /** 허용된 행위마다 온 곳(역할 · 직접) — {@link #allowedActions}와 같은 조건, 같은 원천 */
+  List<ActionSource> actionSources(
       @Param("accountId") UUID accountId,
       @Param("projectId") @Nullable UUID projectId,
       @Param("service") boolean service);

@@ -135,7 +135,8 @@ public class RoleDefinitionService {
               kinds,
               assignable ? requires(row) : List.of(),
               assignable,
-              row.agentOk()));
+              row.agentOk(),
+              row.directOk()));
     }
     return out;
   }

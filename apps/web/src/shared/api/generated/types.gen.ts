@@ -2123,6 +2123,10 @@ export type ActionItem = {
      * 에이전트가 받을 수 있나
      */
     agent_ok: boolean;
+    /**
+     * 계정에 직접 켤 수 있는 행위인가 — 제품 기준 자료(조직이 고치지 못함)
+     */
+    direct_grantable?: boolean;
 };
 
 /**
@@ -6373,6 +6377,20 @@ export type PostOrgAccountsData = {
              */
             scope_project_id?: string;
         }>;
+        /**
+         * 역할과 따로 계정에 직접 켤 행위(선택) — 「직접 켤 수 있음」인 행위만, 위임 상한 안에서만
+         */
+        action_grants?: Array<{
+            /**
+             * 직접 켤 행위
+             */
+            action_id: string;
+            scope_kind: '조직' | '프로젝트';
+            /**
+             * 범위가 프로젝트일 때 필수
+             */
+            scope_project_id?: string;
+        }>;
     };
     headers: {
         /**
@@ -6577,6 +6595,24 @@ export type GetOrgAccountsAccountIdResponses = {
             action_id: string;
             scope_kind: '조직' | '프로젝트';
             scope_project_id?: string;
+            /**
+             * 어디서 왔는가 — 역할 할당과 직접 허용 둘 다면 둘 다(계산)
+             */
+            sources?: Array<{
+                kind: '역할' | '직접';
+                /**
+                 * 그 역할 할당 ID, 또는 그 직접 허용 ID
+                 */
+                grant_id: string;
+                /**
+                 * 역할에서 왔을 때
+                 */
+                role_id?: string;
+                /**
+                 * 역할에서 왔을 때
+                 */
+                role_name?: string;
+            }>;
         }>;
         /**
          * 발급한 계정
@@ -6586,6 +6622,45 @@ export type GetOrgAccountsAccountIdResponses = {
          * 발급한 때
          */
         issued_at?: string;
+        /**
+         * 계정에 직접 켠 행위(끈 것 포함)
+         */
+        action_grants?: Array<{
+            /**
+             * 직접 허용 ID
+             */
+            id: string;
+            action_id: string;
+            scope_kind: '조직' | '프로젝트';
+            /**
+             * 범위가 프로젝트일 때
+             */
+            scope_project_id?: string;
+            /**
+             * 계산 — 끔 줄이 있으면 꺼짐, 끄지 않았지만 지금 판정에 들지 않으면(행위가 직접 켤 수 있음에서 빠짐 · 계정 폐기 · 연결 없음) 효력 없음
+             */
+            readonly state: '켜짐' | '꺼짐' | '효력 없음';
+            /**
+             * 켠 계정
+             */
+            by_id: string;
+            /**
+             * 켠 사람의 표시 이름 · 개인정보
+             */
+            by_name?: string;
+            /**
+             * 근거가 된 켠 계정의 역할 할당
+             */
+            basis_grant_id: string;
+            /**
+             * 켠 때
+             */
+            granted_at: string;
+            /**
+             * 같은 사람 표지 — 켠 때 켠 계정과 받는 계정이 같은 구성원에게 이어져 있었나(계정 발급에 실려 온 줄은 연결 전이라 거짓)
+             */
+            same_person: boolean;
+        }>;
     };
 };
 
@@ -10013,7 +10088,7 @@ export type PostApprovalChallengesData = {
         /**
          * 승인 대상 종류 — 값 목록은 approval_challenge.target_kind의 코드 값
          */
-        target_kind: '변경 요청' | '요구' | '역할 할당' | '권한 역할' | '조직 정책' | '에이전트 연결' | '기록(종류 무관)' | '기준선' | '가져오기 회차' | '역할 할당 회수' | '소유권 이전' | '정본 전환' | '주인 이메일 바꾸기' | '인증 수단 복구' | '소유자 계정 바꾸기' | '확인 수단 추가·삭제' | '복구 코드 다시 발급' | '가져오기 회차 되돌리기' | '복구 신고 기각' | '현행 구조 확인' | '탈퇴' | '권리 요청 처리' | '운영 제어' | '조직 정지' | '조직 정지 해제' | '조직 상한' | '조직 폐쇄' | '조직 폐쇄 요청' | '조직 폐쇄 취소' | '고지 게시' | '공개 승인' | '종료 기준 예외' | '테이블 구성';
+        target_kind: '변경 요청' | '요구' | '역할 할당' | '권한 역할' | '조직 정책' | '에이전트 연결' | '기록(종류 무관)' | '기준선' | '가져오기 회차' | '역할 할당 회수' | '소유권 이전' | '정본 전환' | '주인 이메일 바꾸기' | '인증 수단 복구' | '소유자 계정 바꾸기' | '확인 수단 추가·삭제' | '복구 코드 다시 발급' | '가져오기 회차 되돌리기' | '복구 신고 기각' | '현행 구조 확인' | '탈퇴' | '권리 요청 처리' | '운영 제어' | '조직 정지' | '조직 정지 해제' | '조직 상한' | '조직 폐쇄' | '조직 폐쇄 요청' | '조직 폐쇄 취소' | '고지 게시' | '공개 승인' | '종료 기준 예외' | '테이블 구성' | '직접 허용' | '직접 허용 끔';
         /**
          * 승인 대상 ID — 대상 ID가 없는 종류는 비움
          */
@@ -12648,6 +12723,12 @@ export type GetApiV1MePermissionsResponses = {
          * 프로젝트 범위일 때 그 프로젝트를 보관했는가 — 보관한 프로젝트는 읽기만 된다. 행위 목록은 그대로 두고, 화면은 쓰기 단추를 감추고 까닭을 보인다(쓰기는 서버가 거부)
          */
         project_archived?: boolean;
+        /**
+         * 행위 ID → 그 행위가 온 곳(역할 · 직접 — 둘 다면 둘 다). actions와 같은 원천에서 계산한다
+         */
+        action_sources?: {
+            [key: string]: Array<'역할' | '직접'>;
+        };
     };
 };
 
@@ -17158,3 +17239,167 @@ export type PostRecheckTargetsReopenResponses = {
 };
 
 export type PostRecheckTargetsReopenResponse = PostRecheckTargetsReopenResponses[keyof PostRecheckTargetsReopenResponses];
+
+export type PostOrgActionGrantsData = {
+    body: {
+        /**
+         * 직접 허용 받는 계정
+         */
+        subject_id: string;
+        /**
+         * 직접 켠 행위
+         */
+        action_id: string;
+        /**
+         * 직접 허용 범위 종류
+         */
+        scope_kind: '조직' | '프로젝트';
+        /**
+         * 직접 허용 범위 프로젝트
+         */
+        scope_prj_id?: string;
+        /**
+         * 승인 ID
+         */
+        approval_id: string;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/org/action-grants';
+};
+
+export type PostOrgActionGrantsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOrgActionGrantsError = PostOrgActionGrantsErrors[keyof PostOrgActionGrantsErrors];
+
+export type PostOrgActionGrantsResponses = {
+    /**
+     * 성공
+     */
+    201: {
+        /**
+         * 직접 허용 ID
+         */
+        id: string;
+    };
+};
+
+export type PostOrgActionGrantsResponse = PostOrgActionGrantsResponses[keyof PostOrgActionGrantsResponses];
+
+export type PostOrgActionGrantsGrantIdRevokeData = {
+    body: {
+        /**
+         * 승인 ID
+         */
+        approval_id: string;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        grant_id: string;
+    };
+    query?: never;
+    url: '/api/v1/org/action-grants/{grant_id}/revoke';
+};
+
+export type PostOrgActionGrantsGrantIdRevokeErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOrgActionGrantsGrantIdRevokeError = PostOrgActionGrantsGrantIdRevokeErrors[keyof PostOrgActionGrantsGrantIdRevokeErrors];
+
+export type PostOrgActionGrantsGrantIdRevokeResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        /**
+         * 끈 직접 허용 ID
+         */
+        id: string;
+    };
+};
+
+export type PostOrgActionGrantsGrantIdRevokeResponse = PostOrgActionGrantsGrantIdRevokeResponses[keyof PostOrgActionGrantsGrantIdRevokeResponses];

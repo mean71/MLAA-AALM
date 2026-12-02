@@ -1104,7 +1104,8 @@ export const zActionItem = z.object({
     scope_kinds: z.array(z.enum(['조직', '프로젝트'])),
     requires: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)),
     assignable: z.boolean(),
-    agent_ok: z.boolean()
+    agent_ok: z.boolean(),
+    direct_grantable: z.boolean().optional()
 });
 
 /**
@@ -2992,7 +2993,12 @@ export const zPostOrgAccountsBody = z.object({
         role_id: z.uuid(),
         scope_kind: z.enum(['조직', '프로젝트']),
         scope_project_id: z.uuid().optional()
-    })).min(1)
+    })).min(1),
+    action_grants: z.array(z.object({
+        action_id: z.string().regex(/^P-[A-Z0-9-]+$/),
+        scope_kind: z.enum(['조직', '프로젝트']),
+        scope_project_id: z.uuid().optional()
+    })).max(20).optional()
 });
 
 export const zPostOrgAccountsHeaders = z.object({
@@ -3053,10 +3059,32 @@ export const zGetOrgAccountsAccountIdResponse = z.object({
     effective_actions: z.array(z.object({
         action_id: z.string(),
         scope_kind: z.enum(['조직', '프로젝트']),
-        scope_project_id: z.uuid().optional()
+        scope_project_id: z.uuid().optional(),
+        sources: z.array(z.object({
+            kind: z.enum(['역할', '직접']),
+            grant_id: z.uuid(),
+            role_id: z.uuid().optional(),
+            role_name: z.string().optional()
+        })).optional()
     })).optional(),
     issuer_id: z.uuid().optional(),
-    issued_at: z.iso.datetime().optional()
+    issued_at: z.iso.datetime().optional(),
+    action_grants: z.array(z.object({
+        id: z.uuid(),
+        action_id: z.string().regex(/^P-[A-Z0-9-]+$/),
+        scope_kind: z.enum(['조직', '프로젝트']),
+        scope_project_id: z.uuid().optional(),
+        state: z.enum([
+            '켜짐',
+            '꺼짐',
+            '효력 없음'
+        ]).readonly(),
+        by_id: z.uuid(),
+        by_name: z.string().optional(),
+        basis_grant_id: z.uuid(),
+        granted_at: z.iso.datetime(),
+        same_person: z.boolean()
+    })).optional()
 });
 
 /**
@@ -4405,7 +4433,9 @@ export const zPostApprovalChallengesBody = z.object({
         '고지 게시',
         '공개 승인',
         '종료 기준 예외',
-        '테이블 구성'
+        '테이블 구성',
+        '직접 허용',
+        '직접 허용 끔'
     ]),
     target_id: z.uuid().optional(),
     target_version: z.int().gte(1).optional(),
@@ -5765,7 +5795,8 @@ export const zGetApiV1MePermissionsResponse = z.object({
     authz_version: z.int(),
     actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)),
     record_kind_actions: z.record(z.string(), z.string()).optional(),
-    project_archived: z.boolean().optional()
+    project_archived: z.boolean().optional(),
+    action_sources: z.record(z.string(), z.array(z.enum(['역할', '직접']))).optional()
 });
 
 export const zGetProjectsProjectIdRequirementAreasPath = z.object({
@@ -7385,4 +7416,44 @@ export const zPostRecheckTargetsReopenHeaders = z.object({
 export const zPostRecheckTargetsReopenResponse = z.object({
     id: z.uuid(),
     version: z.int().optional()
+});
+
+export const zPostOrgActionGrantsBody = z.object({
+    subject_id: z.uuid(),
+    action_id: z.string().regex(/^P-[A-Z0-9-]+$/),
+    scope_kind: z.enum(['조직', '프로젝트']),
+    scope_prj_id: z.uuid().optional(),
+    approval_id: z.uuid()
+});
+
+export const zPostOrgActionGrantsHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 성공
+ */
+export const zPostOrgActionGrantsResponse = z.object({
+    id: z.uuid()
+});
+
+export const zPostOrgActionGrantsGrantIdRevokeBody = z.object({
+    approval_id: z.uuid()
+});
+
+export const zPostOrgActionGrantsGrantIdRevokeHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostOrgActionGrantsGrantIdRevokePath = z.object({
+    grant_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zPostOrgActionGrantsGrantIdRevokeResponse = z.object({
+    id: z.uuid()
 });

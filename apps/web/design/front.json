@@ -365,6 +365,8 @@
     "DEP",
     "DGM",
     "DGP",
+    "DGR",
+    "DGRO",
     "DOCNA",
     "ERC",
     "EVC",
@@ -575,12 +577,12 @@
     },
     {
       "id": "CMD-0019-03",
-      "entities": ["ACC", "AUD", "GRP", "GRT", "MEM", "RGA", "ROLE", "SAUD"],
+      "entities": ["ACC", "ACT", "AUD", "DGR", "GRP", "GRT", "MEM", "RGA", "ROLE", "SAUD"],
       "aggregate": false
     },
     {
       "id": "CMD-0019-04",
-      "entities": ["ACC", "AUD", "GRP", "KEY", "LNK"],
+      "entities": ["ACC", "AUD", "DGR", "DGRO", "GRP", "KEY", "LNK"],
       "aggregate": false
     },
     {
@@ -985,6 +987,44 @@
     {
       "id": "CMD-0019-58",
       "entities": ["ACC", "AUD", "EVC", "GRP", "KEY", "LNK", "MEM", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-61",
+      "entities": [
+        "ACC",
+        "ACT",
+        "APR",
+        "APRU",
+        "AUD",
+        "CHL",
+        "DGR",
+        "DGRO",
+        "GRP",
+        "GRT",
+        "LNK",
+        "MEM",
+        "RGA",
+        "ROLE"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-62",
+      "entities": [
+        "ACT",
+        "APR",
+        "APRU",
+        "AUD",
+        "CHL",
+        "DGR",
+        "DGRO",
+        "GRP",
+        "GRT",
+        "LNK",
+        "MEM",
+        "ROLE"
+      ],
       "aggregate": false
     },
     {
@@ -1669,7 +1709,20 @@
     },
     {
       "id": "Q-0019-17",
-      "entities": ["ACC", "AUD", "GRT", "GRTR", "LNK", "MEM", "RACT", "TEAM", "TMB"],
+      "entities": [
+        "ACC",
+        "ACT",
+        "AUD",
+        "DGR",
+        "DGRO",
+        "GRT",
+        "GRTR",
+        "LNK",
+        "MEM",
+        "RACT",
+        "TEAM",
+        "TMB"
+      ],
       "aggregate": false
     },
     {

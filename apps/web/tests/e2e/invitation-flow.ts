@@ -167,9 +167,23 @@ export async function invitationFlow(page: Page, browser: Browser) {
   ).toBeLessThanOrEqual(1);
   await shot(guest, '초대-05b-내-업무-계정-휴대폰');
   await guest.setViewportSize({ width: 1440, height: 900 });
+  // 발급은 되고 연결이 끊긴 경우 — 연결 요청 한 번만 시험이 실패로 답한다(발급은 진짜 서버가 한다)
+  await guest.route('**/api/v1/org/accounts/*/link', (route) =>
+    route.fulfill({ status: 503, contentType: 'application/problem+json', body: '{}' }),
+  );
   await guest.getByRole('button', { name: '내 업무 계정 만들기' }).click();
+  await expect(guest.getByText('만들어짐 · 연결 안 됨')).toBeVisible();
+  await guest.unroute('**/api/v1/org/accounts/*/link');
+  // 새로 고쳐 화면이 기억하던 것을 버려도 계정을 새로 만들지 않고 그 계정의 연결부터 이어 간다
+  await guest.reload();
+  await expect(guest.getByText('만들어짐 · 연결 안 됨')).toBeVisible();
+  await expect(guest.getByText(/새로 만들지 않고 이어 갑니다/)).toBeVisible();
+  await expect(guest.getByRole('button', { name: '내 업무 계정 만들기' })).toHaveCount(0);
+  await shot(guest, '초대-05c0-업무-계정-연결-이어-가기');
+  await guest.getByRole('button', { name: '다시 연결' }).click();
   await expect(guest.getByText('만들어짐 · 패스키 없음')).toBeVisible();
-  await expect(guest.getByText('업무 계정을 만들었습니다 — 패스키를 등록해 주세요')).toBeVisible();
+  // 계정은 소유자 계정과 업무 계정 둘뿐이다
+  expect((await (await guest.request.get('/api/v1/org/accounts')).json()).total).toBe(2);
   await shot(guest, '초대-05c-업무-계정-만들어짐');
 
   // 업무 계정의 패스키는 따로 등록한다 — 한 창의 가상 인증기에 두 계정의 패스키가 같이 있으면 로그인 때

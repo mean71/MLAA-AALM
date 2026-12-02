@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../../shared/api/http-error';
 import { useQ } from '../../../../shared/api/queries.generated';
@@ -18,6 +18,8 @@ import {
   myWorkAccount,
   openCodeId,
   passkeyRegistered,
+  resumable,
+  unlinkedWorkAccounts,
   workAccountState,
   type WorkAccountState,
 } from '../model/work-account';
@@ -47,6 +49,8 @@ function failureText(error: unknown, fallback: string): string {
  * 사용자 발급과 같은 연산으로 내 업무 계정을 발급해(조직 구성원 역할 + 따로 켠 「프로젝트 만들기」) 내 구성원에 잇고,
  * 소유자 계정에서 로그아웃한 뒤 첫 접속 화면에서 그 계정의 패스키를 따로 등록한다.
  * 확인 코드는 이 화면의 메모리에만 있다 — 잃으면(새로 고침) 패스키 등록 단추가 새 코드를 받아 넘긴다.
+ * 발급과 연결은 따로 가는 요청이다: 발급만 되고 끊겼으면, 다시 들어올 때 서버에서 내가 발급한 연결 안 된 계정을
+ * 찾아 새로 만들지 않고 그 계정의 연결부터 이어 간다.
  */
 export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () => void }) {
   const navigate = useNavigate();
@@ -60,8 +64,19 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
     { enabled: !!linkedId },
   );
 
-  // 발급은 됐고 연결이 실패한 계정 · 방금 받은 확인 코드 — 이 화면이 떠 있는 동안만 기억한다
-  const [pendingId, setPendingId] = useState<string | null>(null);
+  // 발급은 됐고 연결이 안 된 계정 — 가장 최근 것 하나만 들여다보고, 내가 이 단계에서 만든 것일 때만 이어 간다
+  const unlinked = linkedId ? [] : unlinkedWorkAccounts(accounts.data);
+  const candidateId = unlinked[0] ?? null;
+  const candidate = useQ(
+    'Q-0019-17',
+    { path: { account_id: candidateId ?? '' } },
+    { enabled: !!candidateId },
+  );
+  const foundId = candidateId && resumable(candidate.data, me.id) ? candidateId : null;
+
+  // 방금 발급한 계정 · 방금 받은 확인 코드 — 이 화면이 떠 있는 동안만 기억한다
+  const [issuedId, setPendingId] = useState<string | null>(null);
+  const pendingId = issuedId ?? foundId;
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState<'make' | 'passkey' | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -82,7 +97,12 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
       </Frame>
     );
   }
-  if (!accounts.data || !roles.data || (linkedId && !codes.data && !codes.isError)) {
+  if (
+    !accounts.data ||
+    !roles.data ||
+    (linkedId && !codes.data && !codes.isError) ||
+    (candidateId && !candidate.data && !candidate.isError)
+  ) {
     return (
       <Frame>
         <div role="status" aria-label={t('common.loading')} className="flex flex-col gap-3">
@@ -99,6 +119,8 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
     registered: passkeyRegistered(codes.data),
   });
   const base = baseRoleId(roles.data);
+  // 이어 가는 계정 말고도 연결 안 된 업무 계정이 있으면 건드리지 않고 사용자 관리로 안내한다
+  const others = unlinked.filter((id) => id !== pendingId).length;
 
   const onMake = async () => {
     if (!me.mem_id || !base) {
@@ -198,6 +220,19 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
       {state === 'none' ? (
         <p className="text-md text-text-muted">{t('signup.work.empty')}</p>
       ) : null}
+      {state === 'unlinked' && !failure ? (
+        <p role="status" className="text-md text-text-default">
+          {t('signup.work.resume')}
+        </p>
+      ) : null}
+      {others > 0 ? (
+        <p className="text-md text-text-muted">
+          {t('signup.work.others', { count: others })}{' '}
+          <Link to="/org/users" className="rounded-sm text-text-link underline">
+            {t('signup.work.others.link')}
+          </Link>
+        </p>
+      ) : null}
       {state === 'none' || state === 'unlinked' ? (
         <Button
           data-design-id="PG-AUTH-02-D3:b-make"
@@ -233,6 +268,11 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
       <p data-design-id="PG-AUTH-02-D3:d-after" className="text-md leading-body text-text-muted">
         {t('signup.work.after')}
       </p>
+      {state !== 'ready' ? (
+        <Button variant="text" onClick={() => void navigate('/')}>
+          {t('signup.work.later')}
+        </Button>
+      ) : null}
       {state === 'ready' ? (
         <Button
           data-design-id="PG-AUTH-02-D3:b-project"

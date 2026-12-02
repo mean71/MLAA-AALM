@@ -1,5 +1,6 @@
 import type {
   GetOrgAccountsAccountIdActivationCodesResponse,
+  GetOrgAccountsAccountIdResponse,
   GetOrgAccountsResponse,
   GetOrgRolesResponse,
 } from '../../../../shared/api/generated/types.gen';
@@ -10,7 +11,7 @@ export const WORK_ACCOUNT_ACTION = 'P-PROJECT';
 /**
  * 내 업무 계정의 상태
  * - none: 아직 없음
- * - unlinked: 만들어짐 · 연결 안 됨(발급은 됐고 연결이 실패했을 때 — 이 화면이 기억하는 동안만 안다)
+ * - unlinked: 만들어짐 · 연결 안 됨(발급은 됐고 연결이 실패했을 때 — 화면을 다시 열어도 서버에서 다시 찾는다)
  * - no-passkey: 만들어짐 · 패스키 없음
  * - ready: 패스키 등록됨
  */
@@ -26,6 +27,37 @@ export function myWorkAccount(
     (account) => account.kind === '작업' && account.linked && account.member_id === memberId,
   );
   return mine?.id ?? null;
+}
+
+/**
+ * 한 번도 사람이 이어지지 않은 업무 계정 — 가장 최근에 만든 것부터(계정 ID는 만든 때의 차례다).
+ * 발급은 됐고 연결이 끊긴 단계를 화면을 다시 열어도 이어 가려고 찾는다.
+ */
+export function unlinkedWorkAccounts(accounts: GetOrgAccountsResponse | undefined): string[] {
+  return (accounts?.items ?? [])
+    .filter((account) => account.kind === '작업' && !account.linked && !account.member_id)
+    .map((account) => account.id)
+    .sort()
+    .reverse();
+}
+
+/**
+ * 이어 갈 수 있는 계정인가 — 내가(이 소유자 계정이) 발급했고 폐기하지 않았으며 「프로젝트 만들기」를 직접 켠 계정만.
+ * 남이 다른 사람에게 주려고 발급해 둔 계정을 내 구성원에 잇지 않는다.
+ */
+export function resumable(
+  detail: GetOrgAccountsAccountIdResponse | undefined,
+  myAccountId: string | undefined,
+): boolean {
+  return (
+    !!detail &&
+    !!myAccountId &&
+    detail.issuer_id === myAccountId &&
+    !detail.retired_at &&
+    (detail.action_grants ?? []).some(
+      (grant) => grant.action_id === WORK_ACCOUNT_ACTION && grant.state !== '꺼짐',
+    )
+  );
 }
 
 /** 그 계정의 활성화 코드 가운데 쓰인 것이 있으면 패스키가 등록된 것이다 */

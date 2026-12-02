@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
 import { createRoutesStub, useLocation } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -20,10 +20,15 @@ const ME: Me = {
 const BASE_ROLE = '00000000-0000-7000-8000-0000000000a2';
 const WORK = '019ac0de-0000-7000-8000-0000000000c1';
 const OPEN_CODE = '019ac0de-0000-7000-8000-0000000000d1';
+/** 다른 관리자가 남에게 주려고 발급해 둔 계정 — WORK보다 나중에 만든 것 */
+const OTHERS = '019ac0de-0000-7000-8000-0000000000c9';
+const ADMIN = '019ac0de-0000-7000-8000-0000000000a9';
 
 /** 서버의 지금 상태 — 내 구성원에 이어진 업무 계정이 있나, 그 계정이 첫 접속을 마쳤나 */
 let linked = false;
 let registered = false;
+/** 발급은 됐고 한 번도 연결되지 않은 업무 계정 — ID와 발급한 계정 */
+let stray: Array<{ id: string; issuer: string }> = [];
 let seen: Array<{ call: string; body: Record<string, unknown>; key: unknown }> = [];
 let fail: Record<string, number> = {};
 const onLoggedOut = vi.fn();
@@ -73,11 +78,45 @@ const adapter: AxiosAdapter = (config) => {
                 },
               ]
             : []),
+          ...stray.map((account) => ({
+            id: account.id,
+            kind: '작업',
+            display: '연결 없음 · 작업',
+            linked: false,
+            roles: [],
+          })),
         ],
         total: linked ? 2 : 1,
         page: 1,
         size: 100,
       });
+    case `GET /api/v1/org/accounts/${WORK}`:
+    case `GET /api/v1/org/accounts/${OTHERS}`: {
+      const id = path.split('/').at(-1)!;
+      const found = stray.find((account) => account.id === id);
+      return ok(200, {
+        id,
+        kind: '작업',
+        display: '연결 없음 · 작업',
+        linked: false,
+        issuer_id: found?.issuer,
+        team_memberships: [],
+        role_grants: [],
+        effective_actions: [],
+        action_grants: [
+          {
+            id: 'direct',
+            action_id: 'P-PROJECT',
+            scope_kind: '조직',
+            state: '효력 없음',
+            by_id: found?.issuer,
+            basis_grant_id: 'basis',
+            granted_at: '2026-12-03T00:00:00Z',
+            same_person: false,
+          },
+        ],
+      });
+    }
     case 'GET /api/v1/org/roles':
       return ok(200, {
         items: [
@@ -107,9 +146,11 @@ const adapter: AxiosAdapter = (config) => {
         size: 2,
       });
     case 'POST /api/v1/org/accounts':
+      stray.push({ id: WORK, issuer: ME.id! });
       return ok(201, { id: WORK });
     case `POST /api/v1/org/accounts/${WORK}/link`:
       linked = true;
+      stray = stray.filter((account) => account.id !== WORK);
       return ok(201, {
         link_id: 'link',
         activation_code_id: OPEN_CODE,
@@ -146,6 +187,7 @@ const adapter: AxiosAdapter = (config) => {
 beforeEach(() => {
   linked = false;
   registered = false;
+  stray = [];
   seen = [];
   fail = {};
   onLoggedOut.mockReset();
@@ -167,6 +209,7 @@ function renderStep() {
     { path: '/signup', Component: () => <WorkAccountStep me={ME} onLoggedOut={onLoggedOut} /> },
     { path: '/activate', Component: Activation },
     { path: '/', Component: () => <p>첫 화면</p> },
+    { path: '/org/users', Component: () => <p>사용자 관리</p> },
   ]);
   render(
     <QueryClientProvider client={createQueryClient()}>
@@ -276,4 +319,53 @@ test('업무 계정의 패스키가 등록돼 있으면 프로젝트 만들기�
   fireEvent.click(screen.getByRole('button', { name: '프로젝트 만들기' }));
 
   expect(await screen.findByText('첫 화면')).toBeInTheDocument();
+});
+
+test('발급 뒤 연결이 실패하고 화면을 다시 열어도 계정을 새로 만들지 않고 연결을 이어 간다', async () => {
+  fail[`POST /api/v1/org/accounts/${WORK}/link`] = 500;
+  renderStep();
+  fireEvent.click(await screen.findByRole('button', { name: '내 업무 계정 만들기' }));
+  expect(await screen.findByText('만들어짐 · 연결 안 됨')).toBeInTheDocument();
+
+  // 새로 고침 — 화면이 기억하던 것이 모두 사라진다
+  cleanup();
+  fail = {};
+  seen = [];
+  renderStep();
+
+  expect(await screen.findByText('만들어짐 · 연결 안 됨')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('새로 만들지 않고 이어 갑니다');
+  expect(screen.queryByRole('button', { name: '내 업무 계정 만들기' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '다시 연결' }));
+
+  expect(await screen.findByText('만들어짐 · 패스키 없음')).toBeInTheDocument();
+  // 발급은 다시 보내지 않는다 — 연결만
+  expect(posts()).toEqual([`POST /api/v1/org/accounts/${WORK}/link`]);
+  expect(stray).toEqual([]);
+});
+
+test('남이 발급해 둔 연결 안 된 계정은 잇지 않고 사용자 관리로 안내한다', async () => {
+  stray = [{ id: OTHERS, issuer: ADMIN }];
+  renderStep();
+
+  expect(await screen.findByText('아직 없음')).toBeInTheDocument();
+  expect(screen.getByText(/연결하지 않은 업무 계정이 1개 더 있습니다/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '사용자 관리에서 보기' })).toHaveAttribute(
+    'href',
+    '/org/users',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '내 업무 계정 만들기' }));
+
+  expect(await screen.findByText('만들어짐 · 패스키 없음')).toBeInTheDocument();
+  // 내 계정을 새로 발급해 잇는다 — 남의 계정에는 아무 요청도 보내지 않는다
+  expect(posts()).toEqual(['POST /api/v1/org/accounts', `POST /api/v1/org/accounts/${WORK}/link`]);
+  expect(stray).toEqual([{ id: OTHERS, issuer: ADMIN }]);
+});
+
+test('나중에 하기를 누르면 아무것도 만들지 않고 첫 화면으로 간다', async () => {
+  renderStep();
+  fireEvent.click(await screen.findByRole('button', { name: '나중에 하기' }));
+
+  expect(await screen.findByText('첫 화면')).toBeInTheDocument();
+  expect(posts()).toEqual([]);
 });

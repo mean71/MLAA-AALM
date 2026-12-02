@@ -77,11 +77,12 @@ class DocumentAndAuditIntegrationTests {
             "패스키로 로그인한다",
             LINE.formatted("a", "등록한 패스키로 로그인된다", "1-1")
                 + ","
-                + LINE.formatted("b", "틀리면 거부된다", "1-2"));
-    second = requirement("로그아웃한다", "");
+                + LINE.formatted("b", "틀리면 거부된다", "1-2"),
+            "[\"보안\",\"데이터\"]");
+    second = requirement("로그아웃한다", "", "[]");
   }
 
-  private String requirement(String title, String lines) throws Exception {
+  private String requirement(String title, String lines, String domains) throws Exception {
     return flows
         .body(
             mvc.perform(
@@ -89,9 +90,9 @@ class DocumentAndAuditIntegrationTests {
                         "/api/v1/projects/" + project + "/records",
                         """
                         {"kind":"요구","title":"%s","field_values":{"req.class":"기능","req.status":"후보",
-                         "req.group":"%s","req.order":1,"aci_lines":[%s]}}
+                         "req.group":"%s","req.order":1,"rqa.area":%s,"aci_lines":[%s]}}
                         """
-                            .formatted(title, area, lines),
+                            .formatted(title, area, domains, lines),
                         admin))
                 .andExpect(status().isCreated()))
         .path("id")
@@ -164,7 +165,11 @@ class DocumentAndAuditIntegrationTests {
         .andExpect(jsonPath("$.sections[0].rows[0].cells.tasks").value(""))
         .andExpect(jsonPath("$.sections[0].rows[0].empty_reasons.tasks").value("미연결"))
         .andExpect(jsonPath("$.sections[0].rows[1].cells.no").value("REQ-0002"))
-        .andExpect(jsonPath("$.sections[0].rows[1].empty_reasons.moscow").value("미정"));
+        .andExpect(jsonPath("$.sections[0].rows[1].empty_reasons.moscow").value("미정"))
+        // 적용 분야 — 고른 차례대로 잇고, 고르지 않았으면 「미정」
+        .andExpect(jsonPath("$.sections[0].rows[0].cells.domain").value("보안 · 데이터"))
+        .andExpect(jsonPath("$.sections[0].rows[0].sources.domain[0].path.field").value("rqa.area"))
+        .andExpect(jsonPath("$.sections[0].rows[1].empty_reasons.domain").value("미정"));
 
     // 기록을 고치고 다시 열면 고친 값이 보인다 — 따로 저장한 사본이 아니다
     mvc.perform(

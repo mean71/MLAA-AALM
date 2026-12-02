@@ -29,7 +29,7 @@ import {
   type Recheck,
   type RecheckClose,
 } from '../api/rechecks';
-import { formatWhen } from './change-requests-page';
+import { formatWhen } from '../../../shared/lib/when';
 import { RecheckState, RecordLabel } from './recheck-table';
 
 /** 닫기의 행위 — 영향받은 기록 종류의 쓰기 권한도 함께 있어야 한다 */

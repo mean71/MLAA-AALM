@@ -28,6 +28,7 @@
       <arg column="release" javaType="string"/>
       <arg column="open_change_requests" javaType="_int"/>
       <arg column="stale_links" javaType="_int"/>
+      <arg column="domain" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -70,7 +71,12 @@
            (select count(*) from mlaa.trace_link l
              where l.from_id = r.id and l.ended_at is null
                and l.to_ver &lt; (select max(x.ver) from mlaa.record_version x where x.rec_id = l.to_id))::int
-             as stale_links
+             as stale_links,
+           (select string_agg(d.value, ' · ' order by d.ordinality)
+              from jsonb_array_elements_text(
+                     case when jsonb_typeof(v.field_values -> 'rqa.area') = 'array'
+                          then v.field_values -> 'rqa.area' else '[]'::jsonb end)
+                   with ordinality as d(value, ordinality)) as domain
     from mlaa.record r
     join mlaa.record_version v
       on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)

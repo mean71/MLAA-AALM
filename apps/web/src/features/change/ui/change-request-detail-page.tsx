@@ -40,7 +40,7 @@ import {
 import { useRecordNames } from '../api/record-names';
 import { approveAndApply, rejectChange } from '../api/change-requests';
 import { blockedEffect, useImpactPreview } from '../api/impact-preview';
-import { formatWhen } from './change-requests-page';
+import { formatWhen } from '../../../shared/lib/when';
 import { ImpactPreviewPanel, computedTime } from './impact-preview-panel';
 import { RequestRechecks } from './request-rechecks';
 

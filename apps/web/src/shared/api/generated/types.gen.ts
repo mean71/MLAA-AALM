@@ -2409,6 +2409,151 @@ export type OpsServiceControlChanged = {
 };
 
 /**
+ * 가입 초대 한 줄 — 코드와 링크의 원문은 없다
+ */
+export type OpsInvitation = {
+    /**
+     * 초대 ID
+     */
+    id: string;
+    /**
+     * 받는 사람 메모 — 없으면 칸이 없음
+     */
+    memo?: string;
+    /**
+     * 읽는 때 기준으로 계산 — 쓰임 · 회수됨이 기한 지남보다 먼저
+     */
+    status: '안 쓰임' | '쓰임' | '기한 지남' | '회수됨';
+    /**
+     * 만든 때 — 조직 밖 사건 「가입 초대 발급」의 시각
+     */
+    created_at?: string;
+    /**
+     * 기한이 끝나는 시각 — 고른 날(서비스 날짜)의 끝
+     */
+    expires_at: string;
+    /**
+     * 쓰인 때
+     */
+    used_at?: string;
+    /**
+     * 회수한 때
+     */
+    revoked_at?: string;
+    /**
+     * 회수 이유 — 조직 밖 사건 「가입 초대 회수」의 이유
+     */
+    revoke_reason?: string;
+    /**
+     * 만든 사람 — 서비스 관리자의 이름
+     */
+    issued_by?: string;
+};
+
+export type OpsInvitationPage = {
+    items: Array<OpsInvitation>;
+    /**
+     * 조건에 맞는 전체 수
+     */
+    total: number;
+    page: number;
+    size: number;
+};
+
+export type OpsInvitationCreate = {
+    /**
+     * 받는 사람 메모(선택) — 누구에게 줄 초대인지 알아보는 글
+     */
+    memo?: string;
+    /**
+     * 기한 — 이 날(서비스 날짜 · 한국 시각)까지 쓸 수 있다. 오늘부터 30일 뒤까지
+     */
+    expires_on: string;
+};
+
+/**
+ * 만든 초대 — 코드와 링크의 원문은 이 응답에만 싣는다(서버는 해시만 남김)
+ */
+export type OpsInvitationCreated = {
+    id: string;
+    /**
+     * 초대 코드 원문
+     */
+    invitation_code: string;
+    /**
+     * 가입 화면 링크 — 코드는 주소의 # 뒤
+     */
+    invitation_link: string;
+    expires_at: string;
+};
+
+export type OpsInvitationRevoke = {
+    /**
+     * 회수 이유 — 조직 밖 감사에 함께 남는다
+     */
+    reason: string;
+};
+
+export type OpsInvitationRevoked = {
+    id: string;
+    revoked_at: string;
+};
+
+/**
+ * 13판: 고지 문서 새 버전 게시
+ */
+export type OpsLegalDocumentPublish = {
+    /**
+     * 문서 종류
+     */
+    kind: '이용약관' | '개인정보 처리방침' | '운영 고지';
+    /**
+     * 시행일(서비스 날짜 — 한국 시각)
+     */
+    effective_date: string;
+    /**
+     * 바뀐 요지 — 변경 이력에 실린다
+     */
+    summary: string;
+    /**
+     * 전문 — 글. 빈 줄로 문단, **굵게**, | 칸 | 표, - 목록만 꾸밈으로 읽는다(HTML은 글자 그대로)
+     */
+    body: string;
+    /**
+     * 이용자에게 불리한 변경 — 가입자가 있으면 안내 기간 30일(아니면 7일). 게시한 버전에 남는다
+     */
+    adverse?: boolean;
+    /**
+     * 이 게시에 묶인 본인 패스키 승인
+     */
+    approval_id: string;
+};
+
+/**
+ * 13판: 게시한 버전
+ */
+export type OpsLegalDocumentPublished = {
+    kind: '이용약관' | '개인정보 처리방침' | '운영 고지';
+    version: number;
+    /**
+     * 시행 시각
+     */
+    effective_at: string;
+    /**
+     * 게시 시각
+     */
+    posted_at: string;
+    /**
+     * 이용자에게 불리한 변경
+     */
+    adverse: boolean;
+    /**
+     * 조직 밖 사건 「고지 문서 게시」
+     */
+    event_id: string;
+};
+
+/**
  * 결정 버전의 종류별 칸 값
  */
 export type FieldValuesDec = {
@@ -3349,151 +3494,6 @@ export type FieldChange = {
      * 새 값 — 그 칸의 형 그대로(글 · 수 · 예 아니오 · 배열 · 묶음). 줄 단위 경로({array, line_id} 또는 {array, client_line_key})면: 더하기는 줄 전체를 값으로, 빼기는 null
      */
     new_value: unknown;
-};
-
-/**
- * 가입 초대 한 줄 — 코드와 링크의 원문은 없다
- */
-export type OpsInvitation = {
-    /**
-     * 초대 ID
-     */
-    id: string;
-    /**
-     * 받는 사람 메모 — 없으면 칸이 없음
-     */
-    memo?: string;
-    /**
-     * 읽는 때 기준으로 계산 — 쓰임 · 회수됨이 기한 지남보다 먼저
-     */
-    status: '안 쓰임' | '쓰임' | '기한 지남' | '회수됨';
-    /**
-     * 만든 때 — 조직 밖 사건 「가입 초대 발급」의 시각
-     */
-    created_at?: string;
-    /**
-     * 기한이 끝나는 시각 — 고른 날(서비스 날짜)의 끝
-     */
-    expires_at: string;
-    /**
-     * 쓰인 때
-     */
-    used_at?: string;
-    /**
-     * 회수한 때
-     */
-    revoked_at?: string;
-    /**
-     * 회수 이유 — 조직 밖 사건 「가입 초대 회수」의 이유
-     */
-    revoke_reason?: string;
-    /**
-     * 만든 사람 — 서비스 관리자의 이름
-     */
-    issued_by?: string;
-};
-
-export type OpsInvitationPage = {
-    items: Array<OpsInvitation>;
-    /**
-     * 조건에 맞는 전체 수
-     */
-    total: number;
-    page: number;
-    size: number;
-};
-
-export type OpsInvitationCreate = {
-    /**
-     * 받는 사람 메모(선택) — 누구에게 줄 초대인지 알아보는 글
-     */
-    memo?: string;
-    /**
-     * 기한 — 이 날(서비스 날짜 · 한국 시각)까지 쓸 수 있다. 오늘부터 30일 뒤까지
-     */
-    expires_on: string;
-};
-
-/**
- * 만든 초대 — 코드와 링크의 원문은 이 응답에만 싣는다(서버는 해시만 남김)
- */
-export type OpsInvitationCreated = {
-    id: string;
-    /**
-     * 초대 코드 원문
-     */
-    invitation_code: string;
-    /**
-     * 가입 화면 링크 — 코드는 주소의 # 뒤
-     */
-    invitation_link: string;
-    expires_at: string;
-};
-
-export type OpsInvitationRevoke = {
-    /**
-     * 회수 이유 — 조직 밖 감사에 함께 남는다
-     */
-    reason: string;
-};
-
-export type OpsInvitationRevoked = {
-    id: string;
-    revoked_at: string;
-};
-
-/**
- * 13판: 고지 문서 새 버전 게시
- */
-export type OpsLegalDocumentPublish = {
-    /**
-     * 문서 종류
-     */
-    kind: '이용약관' | '개인정보 처리방침' | '운영 고지';
-    /**
-     * 시행일(서비스 날짜 — 한국 시각)
-     */
-    effective_date: string;
-    /**
-     * 바뀐 요지 — 변경 이력에 실린다
-     */
-    summary: string;
-    /**
-     * 전문 — 글. 빈 줄로 문단, **굵게**, | 칸 | 표, - 목록만 꾸밈으로 읽는다(HTML은 글자 그대로)
-     */
-    body: string;
-    /**
-     * 이용자에게 불리한 변경 — 가입자가 있으면 안내 기간 30일(아니면 7일). 게시한 버전에 남는다
-     */
-    adverse?: boolean;
-    /**
-     * 이 게시에 묶인 본인 패스키 승인
-     */
-    approval_id: string;
-};
-
-/**
- * 13판: 게시한 버전
- */
-export type OpsLegalDocumentPublished = {
-    kind: '이용약관' | '개인정보 처리방침' | '운영 고지';
-    version: number;
-    /**
-     * 시행 시각
-     */
-    effective_at: string;
-    /**
-     * 게시 시각
-     */
-    posted_at: string;
-    /**
-     * 이용자에게 불리한 변경
-     */
-    adverse: boolean;
-    /**
-     * 조직 밖 사건 「고지 문서 게시」
-     */
-    event_id: string;
 };
 
 /**
@@ -15561,6 +15561,237 @@ export type PutOpsServiceControlsControlResponses = {
 
 export type PutOpsServiceControlsControlResponse = PutOpsServiceControlsControlResponses[keyof PutOpsServiceControlsControlResponses];
 
+export type GetOpsInvitationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 상태 하나 — status:안 쓰임 · status:쓰임 · status:기한 지남 · status:회수됨
+         */
+        filter?: Array<string>;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/ops/invitations';
+};
+
+export type GetOpsInvitationsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetOpsInvitationsError = GetOpsInvitationsErrors[keyof GetOpsInvitationsErrors];
+
+export type GetOpsInvitationsResponses = {
+    /**
+     * 성공
+     */
+    200: OpsInvitationPage;
+};
+
+export type GetOpsInvitationsResponse = GetOpsInvitationsResponses[keyof GetOpsInvitationsResponses];
+
+export type PostOpsInvitationsData = {
+    body: OpsInvitationCreate;
+    headers: {
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ops/invitations';
+};
+
+export type PostOpsInvitationsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOpsInvitationsError = PostOpsInvitationsErrors[keyof PostOpsInvitationsErrors];
+
+export type PostOpsInvitationsResponses = {
+    /**
+     * 만듦
+     */
+    201: OpsInvitationCreated;
+};
+
+export type PostOpsInvitationsResponse = PostOpsInvitationsResponses[keyof PostOpsInvitationsResponses];
+
+export type PostOpsInvitationsInvitationIdRevokeData = {
+    body: OpsInvitationRevoke;
+    headers: {
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        invitation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/ops/invitations/{invitation_id}/revoke';
+};
+
+export type PostOpsInvitationsInvitationIdRevokeErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOpsInvitationsInvitationIdRevokeError = PostOpsInvitationsInvitationIdRevokeErrors[keyof PostOpsInvitationsInvitationIdRevokeErrors];
+
+export type PostOpsInvitationsInvitationIdRevokeResponses = {
+    /**
+     * 성공
+     */
+    200: OpsInvitationRevoked;
+};
+
+export type PostOpsInvitationsInvitationIdRevokeResponse = PostOpsInvitationsInvitationIdRevokeResponses[keyof PostOpsInvitationsInvitationIdRevokeResponses];
+
+export type PostOpsLegalDocumentsData = {
+    body: OpsLegalDocumentPublish;
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ops/legal-documents';
+};
+
+export type PostOpsLegalDocumentsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOpsLegalDocumentsError = PostOpsLegalDocumentsErrors[keyof PostOpsLegalDocumentsErrors];
+
+export type PostOpsLegalDocumentsResponses = {
+    /**
+     * 게시함
+     */
+    201: OpsLegalDocumentPublished;
+};
+
+export type PostOpsLegalDocumentsResponse = PostOpsLegalDocumentsResponses[keyof PostOpsLegalDocumentsResponses];
+
 export type GetProjectsProjectIdDecisionsData = {
     body?: never;
     path: {
@@ -16768,234 +16999,3 @@ export type PostRecheckTargetsReopenResponses = {
 };
 
 export type PostRecheckTargetsReopenResponse = PostRecheckTargetsReopenResponses[keyof PostRecheckTargetsReopenResponses];
-
-export type GetOpsInvitationsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * 상태 하나 — status:안 쓰임 · status:쓰임 · status:기한 지남 · status:회수됨
-         */
-        filter?: Array<string>;
-        page?: number;
-        size?: 25 | 50 | 100;
-    };
-    url: '/api/v1/ops/invitations';
-};
-
-export type GetOpsInvitationsErrors = {
-    /**
-     * 실패 — 문제 응답
-     */
-    401: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    403: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    404: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    422: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    429: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    503: Problem;
-};
-
-export type GetOpsInvitationsError = GetOpsInvitationsErrors[keyof GetOpsInvitationsErrors];
-
-export type GetOpsInvitationsResponses = {
-    /**
-     * 성공
-     */
-    200: OpsInvitationPage;
-};
-
-export type GetOpsInvitationsResponse = GetOpsInvitationsResponses[keyof GetOpsInvitationsResponses];
-
-export type PostOpsInvitationsData = {
-    body: OpsInvitationCreate;
-    headers: {
-        /**
-         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
-         */
-        'X-XSRF-TOKEN': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/ops/invitations';
-};
-
-export type PostOpsInvitationsErrors = {
-    /**
-     * 실패 — 문제 응답
-     */
-    400: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    401: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    403: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    404: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    422: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    429: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    503: Problem;
-};
-
-export type PostOpsInvitationsError = PostOpsInvitationsErrors[keyof PostOpsInvitationsErrors];
-
-export type PostOpsInvitationsResponses = {
-    /**
-     * 만듦
-     */
-    201: OpsInvitationCreated;
-};
-
-export type PostOpsInvitationsResponse = PostOpsInvitationsResponses[keyof PostOpsInvitationsResponses];
-
-export type PostOpsInvitationsInvitationIdRevokeData = {
-    body: OpsInvitationRevoke;
-    headers: {
-        /**
-         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
-         */
-        'X-XSRF-TOKEN': string;
-    };
-    path: {
-        invitation_id: string;
-    };
-    query?: never;
-    url: '/api/v1/ops/invitations/{invitation_id}/revoke';
-};
-
-export type PostOpsInvitationsInvitationIdRevokeErrors = {
-    /**
-     * 실패 — 문제 응답
-     */
-    400: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    401: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    403: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    404: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    409: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    422: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    429: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    503: Problem;
-};
-
-export type PostOpsInvitationsInvitationIdRevokeError = PostOpsInvitationsInvitationIdRevokeErrors[keyof PostOpsInvitationsInvitationIdRevokeErrors];
-
-export type PostOpsInvitationsInvitationIdRevokeResponses = {
-    /**
-     * 성공
-     */
-    200: OpsInvitationRevoked;
-};
-
-export type PostOpsInvitationsInvitationIdRevokeResponse = PostOpsInvitationsInvitationIdRevokeResponses[keyof PostOpsInvitationsInvitationIdRevokeResponses];
-
-export type PostOpsLegalDocumentsData = {
-    body: OpsLegalDocumentPublish;
-    headers: {
-        /**
-         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
-         */
-        'Idempotency-Key': string;
-        /**
-         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
-         */
-        'X-XSRF-TOKEN': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/ops/legal-documents';
-};
-
-export type PostOpsLegalDocumentsErrors = {
-    /**
-     * 실패 — 문제 응답
-     */
-    400: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    401: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    403: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    404: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    409: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    422: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    429: Problem;
-    /**
-     * 실패 — 문제 응답
-     */
-    503: Problem;
-};
-
-export type PostOpsLegalDocumentsError = PostOpsLegalDocumentsErrors[keyof PostOpsLegalDocumentsErrors];
-
-export type PostOpsLegalDocumentsResponses = {
-    /**
-     * 게시함
-     */
-    201: OpsLegalDocumentPublished;
-};
-
-export type PostOpsLegalDocumentsResponse = PostOpsLegalDocumentsResponses[keyof PostOpsLegalDocumentsResponses];

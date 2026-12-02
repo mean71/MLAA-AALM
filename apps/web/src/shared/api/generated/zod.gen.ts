@@ -1252,6 +1252,89 @@ export const zOpsServiceControlChanged = z.object({
 });
 
 /**
+ * 가입 초대 한 줄 — 코드와 링크의 원문은 없다
+ */
+export const zOpsInvitation = z.object({
+    id: z.uuid(),
+    memo: z.string().max(500).optional(),
+    status: z.enum([
+        '안 쓰임',
+        '쓰임',
+        '기한 지남',
+        '회수됨'
+    ]),
+    created_at: z.iso.datetime().optional(),
+    expires_at: z.iso.datetime(),
+    used_at: z.iso.datetime().optional(),
+    revoked_at: z.iso.datetime().optional(),
+    revoke_reason: z.string().optional(),
+    issued_by: z.string().optional()
+});
+
+export const zOpsInvitationPage = z.object({
+    items: z.array(zOpsInvitation),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
+export const zOpsInvitationCreate = z.object({
+    memo: z.string().max(500).optional(),
+    expires_on: z.iso.date()
+});
+
+/**
+ * 만든 초대 — 코드와 링크의 원문은 이 응답에만 싣는다(서버는 해시만 남김)
+ */
+export const zOpsInvitationCreated = z.object({
+    id: z.uuid(),
+    invitation_code: z.string(),
+    invitation_link: z.string(),
+    expires_at: z.iso.datetime()
+});
+
+export const zOpsInvitationRevoke = z.object({
+    reason: z.string().min(1).max(1000)
+});
+
+export const zOpsInvitationRevoked = z.object({
+    id: z.uuid(),
+    revoked_at: z.iso.datetime()
+});
+
+/**
+ * 13판: 고지 문서 새 버전 게시
+ */
+export const zOpsLegalDocumentPublish = z.object({
+    kind: z.enum([
+        '이용약관',
+        '개인정보 처리방침',
+        '운영 고지'
+    ]),
+    effective_date: z.iso.date(),
+    summary: z.string().min(1).max(2000),
+    body: z.string().min(1).max(20000),
+    adverse: z.boolean().optional().default(false),
+    approval_id: z.uuid()
+});
+
+/**
+ * 13판: 게시한 버전
+ */
+export const zOpsLegalDocumentPublished = z.object({
+    kind: z.enum([
+        '이용약관',
+        '개인정보 처리방침',
+        '운영 고지'
+    ]),
+    version: z.int().gte(1),
+    effective_at: z.iso.datetime(),
+    posted_at: z.iso.datetime(),
+    adverse: z.boolean(),
+    event_id: z.uuid()
+});
+
+/**
  * 결정 버전의 종류별 칸 값
  */
 export const zFieldValuesDec = z.object({
@@ -1786,89 +1869,6 @@ export const zTechDebtItem = z.object({
 export const zFieldChange = z.object({
     path: zFieldPath,
     new_value: z.unknown()
-});
-
-/**
- * 가입 초대 한 줄 — 코드와 링크의 원문은 없다
- */
-export const zOpsInvitation = z.object({
-    id: z.uuid(),
-    memo: z.string().max(500).optional(),
-    status: z.enum([
-        '안 쓰임',
-        '쓰임',
-        '기한 지남',
-        '회수됨'
-    ]),
-    created_at: z.iso.datetime().optional(),
-    expires_at: z.iso.datetime(),
-    used_at: z.iso.datetime().optional(),
-    revoked_at: z.iso.datetime().optional(),
-    revoke_reason: z.string().optional(),
-    issued_by: z.string().optional()
-});
-
-export const zOpsInvitationPage = z.object({
-    items: z.array(zOpsInvitation),
-    total: z.int(),
-    page: z.int(),
-    size: z.int()
-});
-
-export const zOpsInvitationCreate = z.object({
-    memo: z.string().max(500).optional(),
-    expires_on: z.iso.date()
-});
-
-/**
- * 만든 초대 — 코드와 링크의 원문은 이 응답에만 싣는다(서버는 해시만 남김)
- */
-export const zOpsInvitationCreated = z.object({
-    id: z.uuid(),
-    invitation_code: z.string(),
-    invitation_link: z.string(),
-    expires_at: z.iso.datetime()
-});
-
-export const zOpsInvitationRevoke = z.object({
-    reason: z.string().min(1).max(1000)
-});
-
-export const zOpsInvitationRevoked = z.object({
-    id: z.uuid(),
-    revoked_at: z.iso.datetime()
-});
-
-/**
- * 13판: 고지 문서 새 버전 게시
- */
-export const zOpsLegalDocumentPublish = z.object({
-    kind: z.enum([
-        '이용약관',
-        '개인정보 처리방침',
-        '운영 고지'
-    ]),
-    effective_date: z.iso.date(),
-    summary: z.string().min(1).max(2000),
-    body: z.string().min(1).max(20000),
-    adverse: z.boolean().optional().default(false),
-    approval_id: z.uuid()
-});
-
-/**
- * 13판: 게시한 버전
- */
-export const zOpsLegalDocumentPublished = z.object({
-    kind: z.enum([
-        '이용약관',
-        '개인정보 처리방침',
-        '운영 고지'
-    ]),
-    version: z.int().gte(1),
-    effective_at: z.iso.datetime(),
-    posted_at: z.iso.datetime(),
-    adverse: z.boolean(),
-    event_id: z.uuid()
 });
 
 /**
@@ -6758,6 +6758,59 @@ export const zPutOpsServiceControlsControlPath = z.object({
  */
 export const zPutOpsServiceControlsControlResponse = zOpsServiceControlChanged;
 
+export const zGetOpsInvitationsQuery = z.object({
+    filter: z.array(z.string()).optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetOpsInvitationsResponse = zOpsInvitationPage;
+
+export const zPostOpsInvitationsBody = zOpsInvitationCreate;
+
+export const zPostOpsInvitationsHeaders = z.object({
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 만듦
+ */
+export const zPostOpsInvitationsResponse = zOpsInvitationCreated;
+
+export const zPostOpsInvitationsInvitationIdRevokeBody = zOpsInvitationRevoke;
+
+export const zPostOpsInvitationsInvitationIdRevokeHeaders = z.object({
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostOpsInvitationsInvitationIdRevokePath = z.object({
+    invitation_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zPostOpsInvitationsInvitationIdRevokeResponse = zOpsInvitationRevoked;
+
+export const zPostOpsLegalDocumentsBody = zOpsLegalDocumentPublish;
+
+export const zPostOpsLegalDocumentsHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 게시함
+ */
+export const zPostOpsLegalDocumentsResponse = zOpsLegalDocumentPublished;
+
 export const zGetProjectsProjectIdDecisionsPath = z.object({
     project_id: z.uuid()
 });
@@ -7209,56 +7262,3 @@ export const zPostRecheckTargetsReopenResponse = z.object({
     id: z.uuid(),
     version: z.int().optional()
 });
-
-export const zGetOpsInvitationsQuery = z.object({
-    filter: z.array(z.string()).optional(),
-    page: z.int().gte(1).optional().default(1),
-    size: z.union([
-        z.literal(25),
-        z.literal(50),
-        z.literal(100)
-    ]).optional().default(50)
-});
-
-/**
- * 성공
- */
-export const zGetOpsInvitationsResponse = zOpsInvitationPage;
-
-export const zPostOpsInvitationsBody = zOpsInvitationCreate;
-
-export const zPostOpsInvitationsHeaders = z.object({
-    'X-XSRF-TOKEN': z.string()
-});
-
-/**
- * 만듦
- */
-export const zPostOpsInvitationsResponse = zOpsInvitationCreated;
-
-export const zPostOpsInvitationsInvitationIdRevokeBody = zOpsInvitationRevoke;
-
-export const zPostOpsInvitationsInvitationIdRevokeHeaders = z.object({
-    'X-XSRF-TOKEN': z.string()
-});
-
-export const zPostOpsInvitationsInvitationIdRevokePath = z.object({
-    invitation_id: z.uuid()
-});
-
-/**
- * 성공
- */
-export const zPostOpsInvitationsInvitationIdRevokeResponse = zOpsInvitationRevoked;
-
-export const zPostOpsLegalDocumentsBody = zOpsLegalDocumentPublish;
-
-export const zPostOpsLegalDocumentsHeaders = z.object({
-    'Idempotency-Key': z.string().max(200),
-    'X-XSRF-TOKEN': z.string()
-});
-
-/**
- * 게시함
- */
-export const zPostOpsLegalDocumentsResponse = zOpsLegalDocumentPublished;

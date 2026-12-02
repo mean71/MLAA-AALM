@@ -3303,6 +3303,105 @@ export const putOpsServiceControlsControlMutation = (options?: Partial<Options<P
     return mutationOptions;
 };
 
+export const getOpsInvitationsQueryKey = (options?: Options<GetOpsInvitationsData>) => createQueryKey('getOpsInvitations', options);
+
+/**
+ * 서비스 관리 — 가입 초대 목록(새로 만든 것이 위 · 코드 원문은 없음)
+ */
+export const getOpsInvitationsOptions = (options?: Options<GetOpsInvitationsData>) => queryOptions<GetOpsInvitationsResponse, AxiosError<GetOpsInvitationsError>, GetOpsInvitationsResponse, ReturnType<typeof getOpsInvitationsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getOpsInvitations({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getOpsInvitationsQueryKey(options)
+});
+
+export const getOpsInvitationsInfiniteQueryKey = (options?: Options<GetOpsInvitationsData>): QueryKey<Options<GetOpsInvitationsData>> => createQueryKey('getOpsInvitations', options, true);
+
+/**
+ * 서비스 관리 — 가입 초대 목록(새로 만든 것이 위 · 코드 원문은 없음)
+ */
+export const getOpsInvitationsInfiniteOptions = (options?: Options<GetOpsInvitationsData>) => {
+    const opts = infiniteQueryOptions<GetOpsInvitationsResponse, AxiosError<GetOpsInvitationsError>, InfiniteData<GetOpsInvitationsResponse>, QueryKey<Options<GetOpsInvitationsData>>, number | Pick<QueryKey<Options<GetOpsInvitationsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<GetOpsInvitationsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    page: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await getOpsInvitations({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: getOpsInvitationsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+/**
+ * 서비스 관리 — 가입 초대를 만든다(링크 · 코드는 응답에 한 번, 서비스는 보내지 않고 사람이 전한다)
+ */
+export const postOpsInvitationsMutation = (options?: Partial<Options<PostOpsInvitationsData>>): UseMutationOptions<PostOpsInvitationsResponse, AxiosError<PostOpsInvitationsError>, Options<PostOpsInvitationsData>> => {
+    const mutationOptions: UseMutationOptions<PostOpsInvitationsResponse, AxiosError<PostOpsInvitationsError>, Options<PostOpsInvitationsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await postOpsInvitations({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * 서비스 관리 — 안 쓰인 가입 초대를 회수해 더 쓸 수 없게 한다(되돌릴 수 없음)
+ */
+export const postOpsInvitationsInvitationIdRevokeMutation = (options?: Partial<Options<PostOpsInvitationsInvitationIdRevokeData>>): UseMutationOptions<PostOpsInvitationsInvitationIdRevokeResponse, AxiosError<PostOpsInvitationsInvitationIdRevokeError>, Options<PostOpsInvitationsInvitationIdRevokeData>> => {
+    const mutationOptions: UseMutationOptions<PostOpsInvitationsInvitationIdRevokeResponse, AxiosError<PostOpsInvitationsInvitationIdRevokeError>, Options<PostOpsInvitationsInvitationIdRevokeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await postOpsInvitationsInvitationIdRevoke({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * 서비스 관리 — 이용약관 · 개인정보 처리방침 · 운영 고지의 새 버전을 게시한다(본인 패스키 다시 확인). 게시한 버전은 고치거나 지우지 않는다
+ */
+export const postOpsLegalDocumentsMutation = (options?: Partial<Options<PostOpsLegalDocumentsData>>): UseMutationOptions<PostOpsLegalDocumentsResponse, AxiosError<PostOpsLegalDocumentsError>, Options<PostOpsLegalDocumentsData>> => {
+    const mutationOptions: UseMutationOptions<PostOpsLegalDocumentsResponse, AxiosError<PostOpsLegalDocumentsError>, Options<PostOpsLegalDocumentsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await postOpsLegalDocuments({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 export const getProjectsProjectIdDecisionsQueryKey = (options: Options<GetProjectsProjectIdDecisionsData>) => createQueryKey('getProjectsProjectIdDecisions', options);
 
 /**
@@ -3881,105 +3980,6 @@ export const postRecheckTargetsReopenMutation = (options?: Partial<Options<PostR
     const mutationOptions: UseMutationOptions<PostRecheckTargetsReopenResponse, AxiosError<PostRecheckTargetsReopenError>, Options<PostRecheckTargetsReopenData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await postRecheckTargetsReopen({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
-export const getOpsInvitationsQueryKey = (options?: Options<GetOpsInvitationsData>) => createQueryKey('getOpsInvitations', options);
-
-/**
- * 서비스 관리 — 가입 초대 목록(새로 만든 것이 위 · 코드 원문은 없음)
- */
-export const getOpsInvitationsOptions = (options?: Options<GetOpsInvitationsData>) => queryOptions<GetOpsInvitationsResponse, AxiosError<GetOpsInvitationsError>, GetOpsInvitationsResponse, ReturnType<typeof getOpsInvitationsQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await getOpsInvitations({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: getOpsInvitationsQueryKey(options)
-});
-
-export const getOpsInvitationsInfiniteQueryKey = (options?: Options<GetOpsInvitationsData>): QueryKey<Options<GetOpsInvitationsData>> => createQueryKey('getOpsInvitations', options, true);
-
-/**
- * 서비스 관리 — 가입 초대 목록(새로 만든 것이 위 · 코드 원문은 없음)
- */
-export const getOpsInvitationsInfiniteOptions = (options?: Options<GetOpsInvitationsData>) => {
-    const opts = infiniteQueryOptions<GetOpsInvitationsResponse, AxiosError<GetOpsInvitationsError>, InfiniteData<GetOpsInvitationsResponse>, QueryKey<Options<GetOpsInvitationsData>>, number | Pick<QueryKey<Options<GetOpsInvitationsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
-    // @ts-ignore
-    {
-        queryFn: async ({ pageParam, queryKey, signal }) => {
-            // @ts-ignore
-            const page: Pick<QueryKey<Options<GetOpsInvitationsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
-                query: {
-                    page: pageParam
-                }
-            };
-            const params = createInfiniteParams(queryKey, page);
-            const { data } = await getOpsInvitations({
-                ...options,
-                ...params,
-                signal,
-                throwOnError: true
-            });
-            return data;
-        },
-        queryKey: getOpsInvitationsInfiniteQueryKey(options)
-    });
-    return opts as Omit<typeof opts, 'initialData'>;
-};
-
-/**
- * 서비스 관리 — 가입 초대를 만든다(링크 · 코드는 응답에 한 번, 서비스는 보내지 않고 사람이 전한다)
- */
-export const postOpsInvitationsMutation = (options?: Partial<Options<PostOpsInvitationsData>>): UseMutationOptions<PostOpsInvitationsResponse, AxiosError<PostOpsInvitationsError>, Options<PostOpsInvitationsData>> => {
-    const mutationOptions: UseMutationOptions<PostOpsInvitationsResponse, AxiosError<PostOpsInvitationsError>, Options<PostOpsInvitationsData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await postOpsInvitations({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
-/**
- * 서비스 관리 — 안 쓰인 가입 초대를 회수해 더 쓸 수 없게 한다(되돌릴 수 없음)
- */
-export const postOpsInvitationsInvitationIdRevokeMutation = (options?: Partial<Options<PostOpsInvitationsInvitationIdRevokeData>>): UseMutationOptions<PostOpsInvitationsInvitationIdRevokeResponse, AxiosError<PostOpsInvitationsInvitationIdRevokeError>, Options<PostOpsInvitationsInvitationIdRevokeData>> => {
-    const mutationOptions: UseMutationOptions<PostOpsInvitationsInvitationIdRevokeResponse, AxiosError<PostOpsInvitationsInvitationIdRevokeError>, Options<PostOpsInvitationsInvitationIdRevokeData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await postOpsInvitationsInvitationIdRevoke({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
-/**
- * 서비스 관리 — 이용약관 · 개인정보 처리방침 · 운영 고지의 새 버전을 게시한다(본인 패스키 다시 확인). 게시한 버전은 고치거나 지우지 않는다
- */
-export const postOpsLegalDocumentsMutation = (options?: Partial<Options<PostOpsLegalDocumentsData>>): UseMutationOptions<PostOpsLegalDocumentsResponse, AxiosError<PostOpsLegalDocumentsError>, Options<PostOpsLegalDocumentsData>> => {
-    const mutationOptions: UseMutationOptions<PostOpsLegalDocumentsResponse, AxiosError<PostOpsLegalDocumentsError>, Options<PostOpsLegalDocumentsData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await postOpsLegalDocuments({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

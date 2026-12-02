@@ -115,6 +115,8 @@ import {
   getChangeRequestsChangeRequestIdImpactPreviewQueryKey,
   getOpsServiceControlsOptions,
   getOpsServiceControlsQueryKey,
+  getOpsInvitationsOptions,
+  getOpsInvitationsQueryKey,
   getProjectsProjectIdDecisionsOptions,
   getProjectsProjectIdDecisionsQueryKey,
   getProjectsProjectIdJudgmentItemsOptions,
@@ -139,8 +141,6 @@ import {
   getProjectsProjectIdRisksQueryKey,
   getProjectsProjectIdTechDebtsOptions,
   getProjectsProjectIdTechDebtsQueryKey,
-  getOpsInvitationsOptions,
-  getOpsInvitationsQueryKey,
 } from './generated/@tanstack/react-query.gen';
 import {
   getPublicSignupGate,
@@ -203,6 +203,7 @@ import {
   getProjectsProjectIdApprovalRequests,
   getChangeRequestsChangeRequestIdImpactPreview,
   getOpsServiceControls,
+  getOpsInvitations,
   getProjectsProjectIdDecisions,
   getProjectsProjectIdJudgmentItems,
   getProjectsProjectIdJudgmentForm,
@@ -215,7 +216,6 @@ import {
   getMeWork,
   getProjectsProjectIdRisks,
   getProjectsProjectIdTechDebts,
-  getOpsInvitations,
 } from './generated/sdk.gen';
 export const READ_CALLS = {
   get 'Q-0040-09'() {
@@ -936,6 +936,7 @@ const QUERY_HOOKS = {
   'Q-0048-21': useGetProjectsProjectIdDataDesignIntegrityRules,
   'Q-0017-01': useGetChangeRequestsChangeRequestIdImpactPreview,
   'Q-0040-04': useGetOpsServiceControls,
+  'Q-0040-02': useGetOpsInvitations,
   'Q-0026-03': useGetProjectsProjectIdJudgmentItems,
   'Q-0026-02': useGetProjectsProjectIdJudgmentForm,
   'Q-0012-01': useGetProjectsProjectIdWorkItems,
@@ -947,7 +948,6 @@ const QUERY_HOOKS = {
   'Q-0047-07': useGetMeWork,
   'Q-0052-01': useGetProjectsProjectIdRisks,
   'Q-0052-02': useGetProjectsProjectIdTechDebts,
-  'Q-0040-02': useGetOpsInvitations,
 } as const;
 function useGetPublicSignupGate(
   options: Parameters<typeof getPublicSignupGateOptions>[0],
@@ -1231,6 +1231,12 @@ function useGetOpsServiceControls(
 ) {
   return useQuery({ ...getOpsServiceControlsOptions(options), ...settings });
 }
+function useGetOpsInvitations(
+  options: Parameters<typeof getOpsInvitationsOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getOpsInvitationsOptions(options), ...settings });
+}
 function useGetProjectsProjectIdJudgmentItems(
   options: Parameters<typeof getProjectsProjectIdJudgmentItemsOptions>[0],
   settings?: QuerySettings,
@@ -1293,12 +1299,6 @@ function useGetProjectsProjectIdTechDebts(
   settings?: QuerySettings,
 ) {
   return useQuery({ ...getProjectsProjectIdTechDebtsOptions(options), ...settings });
-}
-function useGetOpsInvitations(
-  options: Parameters<typeof getOpsInvitationsOptions>[0],
-  settings?: QuerySettings,
-) {
-  return useQuery({ ...getOpsInvitationsOptions(options), ...settings });
 }
 export function useQ(
   id: 'Q-0040-09',
@@ -1536,6 +1536,11 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetOpsServiceControls>;
 export function useQ(
+  id: 'Q-0040-02',
+  options: Parameters<typeof getOpsInvitationsOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetOpsInvitations>;
+export function useQ(
   id: 'Q-0026-03',
   options: Parameters<typeof getProjectsProjectIdJudgmentItemsOptions>[0],
   settings?: QuerySettings,
@@ -1590,11 +1595,6 @@ export function useQ(
   options: Parameters<typeof getProjectsProjectIdTechDebtsOptions>[0],
   settings?: QuerySettings,
 ): ReturnType<typeof useGetProjectsProjectIdTechDebts>;
-export function useQ(
-  id: 'Q-0040-02',
-  options: Parameters<typeof getOpsInvitationsOptions>[0],
-  settings?: QuerySettings,
-): ReturnType<typeof useGetOpsInvitations>;
 export function useQ(
   id: keyof typeof QUERY_HOOKS,
   options: unknown,
@@ -1664,6 +1664,7 @@ export const QUERY_KEYS = {
   get_change_requests_change_request_id_impact_preview:
     getChangeRequestsChangeRequestIdImpactPreviewQueryKey,
   get_ops_service_controls: getOpsServiceControlsQueryKey,
+  get_ops_invitations: getOpsInvitationsQueryKey,
   get_projects_project_id_decisions: getProjectsProjectIdDecisionsQueryKey,
   get_projects_project_id_judgment_items: getProjectsProjectIdJudgmentItemsQueryKey,
   get_projects_project_id_judgment_form: getProjectsProjectIdJudgmentFormQueryKey,
@@ -1676,5 +1677,4 @@ export const QUERY_KEYS = {
   get_me_work: getMeWorkQueryKey,
   get_projects_project_id_risks: getProjectsProjectIdRisksQueryKey,
   get_projects_project_id_tech_debts: getProjectsProjectIdTechDebtsQueryKey,
-  get_ops_invitations: getOpsInvitationsQueryKey,
 } as const;

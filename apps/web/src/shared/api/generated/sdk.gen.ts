@@ -1960,6 +1960,74 @@ export const putOpsServiceControlsControl = <ThrowOnError extends boolean = fals
 });
 
 /**
+ * 서비스 관리 — 가입 초대 목록(새로 만든 것이 위 · 코드 원문은 없음)
+ */
+export const getOpsInvitations = <ThrowOnError extends boolean = false>(options?: Options<GetOpsInvitationsData, ThrowOnError>): RequestResult<GetOpsInvitationsResponses, GetOpsInvitationsErrors, ThrowOnError> => (options?.client ?? client).get<GetOpsInvitationsResponses, GetOpsInvitationsErrors, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: '__Host-MLAA_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/ops/invitations',
+    ...options
+});
+
+/**
+ * 서비스 관리 — 가입 초대를 만든다(링크 · 코드는 응답에 한 번, 서비스는 보내지 않고 사람이 전한다)
+ */
+export const postOpsInvitations = <ThrowOnError extends boolean = false>(options: Options<PostOpsInvitationsData, ThrowOnError>): RequestResult<PostOpsInvitationsResponses, PostOpsInvitationsErrors, ThrowOnError> => (options.client ?? client).post<PostOpsInvitationsResponses, PostOpsInvitationsErrors, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: '__Host-MLAA_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/ops/invitations',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * 서비스 관리 — 안 쓰인 가입 초대를 회수해 더 쓸 수 없게 한다(되돌릴 수 없음)
+ */
+export const postOpsInvitationsInvitationIdRevoke = <ThrowOnError extends boolean = false>(options: Options<PostOpsInvitationsInvitationIdRevokeData, ThrowOnError>): RequestResult<PostOpsInvitationsInvitationIdRevokeResponses, PostOpsInvitationsInvitationIdRevokeErrors, ThrowOnError> => (options.client ?? client).post<PostOpsInvitationsInvitationIdRevokeResponses, PostOpsInvitationsInvitationIdRevokeErrors, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: '__Host-MLAA_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/ops/invitations/{invitation_id}/revoke',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * 서비스 관리 — 이용약관 · 개인정보 처리방침 · 운영 고지의 새 버전을 게시한다(본인 패스키 다시 확인). 게시한 버전은 고치거나 지우지 않는다
+ */
+export const postOpsLegalDocuments = <ThrowOnError extends boolean = false>(options: Options<PostOpsLegalDocumentsData, ThrowOnError>): RequestResult<PostOpsLegalDocumentsResponses, PostOpsLegalDocumentsErrors, ThrowOnError> => (options.client ?? client).post<PostOpsLegalDocumentsResponses, PostOpsLegalDocumentsErrors, ThrowOnError>({
+    responseType: 'json',
+    security: [{
+            in: 'cookie',
+            name: '__Host-MLAA_SESSION',
+            type: 'apiKey'
+        }],
+    url: '/api/v1/ops/legal-documents',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * 의사결정 기록 목록 — 결정 번호 · 상태 · 대체 표시(계산) · 결정일 · 담당 · 승인본
  */
 export const getProjectsProjectIdDecisions = <ThrowOnError extends boolean = false>(options: Options<GetProjectsProjectIdDecisionsData, ThrowOnError>): RequestResult<GetProjectsProjectIdDecisionsResponses, GetProjectsProjectIdDecisionsErrors, ThrowOnError> => (options.client ?? client).get<GetProjectsProjectIdDecisionsResponses, GetProjectsProjectIdDecisionsErrors, ThrowOnError>({
@@ -2228,74 +2296,6 @@ export const postRecheckTargetsReopen = <ThrowOnError extends boolean = false>(o
             type: 'apiKey'
         }],
     url: '/api/v1/recheck-targets/reopen',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * 서비스 관리 — 가입 초대 목록(새로 만든 것이 위 · 코드 원문은 없음)
- */
-export const getOpsInvitations = <ThrowOnError extends boolean = false>(options?: Options<GetOpsInvitationsData, ThrowOnError>): RequestResult<GetOpsInvitationsResponses, GetOpsInvitationsErrors, ThrowOnError> => (options?.client ?? client).get<GetOpsInvitationsResponses, GetOpsInvitationsErrors, ThrowOnError>({
-    responseType: 'json',
-    security: [{
-            in: 'cookie',
-            name: '__Host-MLAA_SESSION',
-            type: 'apiKey'
-        }],
-    url: '/api/v1/ops/invitations',
-    ...options
-});
-
-/**
- * 서비스 관리 — 가입 초대를 만든다(링크 · 코드는 응답에 한 번, 서비스는 보내지 않고 사람이 전한다)
- */
-export const postOpsInvitations = <ThrowOnError extends boolean = false>(options: Options<PostOpsInvitationsData, ThrowOnError>): RequestResult<PostOpsInvitationsResponses, PostOpsInvitationsErrors, ThrowOnError> => (options.client ?? client).post<PostOpsInvitationsResponses, PostOpsInvitationsErrors, ThrowOnError>({
-    responseType: 'json',
-    security: [{
-            in: 'cookie',
-            name: '__Host-MLAA_SESSION',
-            type: 'apiKey'
-        }],
-    url: '/api/v1/ops/invitations',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * 서비스 관리 — 안 쓰인 가입 초대를 회수해 더 쓸 수 없게 한다(되돌릴 수 없음)
- */
-export const postOpsInvitationsInvitationIdRevoke = <ThrowOnError extends boolean = false>(options: Options<PostOpsInvitationsInvitationIdRevokeData, ThrowOnError>): RequestResult<PostOpsInvitationsInvitationIdRevokeResponses, PostOpsInvitationsInvitationIdRevokeErrors, ThrowOnError> => (options.client ?? client).post<PostOpsInvitationsInvitationIdRevokeResponses, PostOpsInvitationsInvitationIdRevokeErrors, ThrowOnError>({
-    responseType: 'json',
-    security: [{
-            in: 'cookie',
-            name: '__Host-MLAA_SESSION',
-            type: 'apiKey'
-        }],
-    url: '/api/v1/ops/invitations/{invitation_id}/revoke',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * 서비스 관리 — 이용약관 · 개인정보 처리방침 · 운영 고지의 새 버전을 게시한다(본인 패스키 다시 확인). 게시한 버전은 고치거나 지우지 않는다
- */
-export const postOpsLegalDocuments = <ThrowOnError extends boolean = false>(options: Options<PostOpsLegalDocumentsData, ThrowOnError>): RequestResult<PostOpsLegalDocumentsResponses, PostOpsLegalDocumentsErrors, ThrowOnError> => (options.client ?? client).post<PostOpsLegalDocumentsResponses, PostOpsLegalDocumentsErrors, ThrowOnError>({
-    responseType: 'json',
-    security: [{
-            in: 'cookie',
-            name: '__Host-MLAA_SESSION',
-            type: 'apiKey'
-        }],
-    url: '/api/v1/ops/legal-documents',
     ...options,
     headers: {
         'Content-Type': 'application/json',

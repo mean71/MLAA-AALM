@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * @param flowToken 인증번호를 받을 때 받은 흐름 값
  * @param emailCodeId 맞힌 인증번호 기록
  * @param invitationCode 가입 초대 코드(가입 문이 초대만일 때)
- * @param ageConfirmed 만 14세 이상 자기 확인
+ * @param ageConfirmed 만 14세 이상 자기 확인 — 없거나 거짓이면 양식 오류(빈 값을 거짓으로 읽지 않는다)
  * @param consents 동의 · 고지 확인
  */
 public record SignupRequest(
@@ -30,7 +30,7 @@ public record SignupRequest(
     @JsonProperty("flow_token") @NotBlank @Size(max = 200) String flowToken,
     @JsonProperty("email_code_id") @NotNull UUID emailCodeId,
     @JsonProperty("invitation_code") @Nullable @Size(max = 200) String invitationCode,
-    @JsonProperty("age_confirmed") @AssertTrue boolean ageConfirmed,
+    @JsonProperty("age_confirmed") @NotNull @AssertTrue Boolean ageConfirmed,
     @NotNull @Size(max = 10) List<@Valid Consent> consents) {
 
   /**

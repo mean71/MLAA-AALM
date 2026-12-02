@@ -174,12 +174,18 @@ public class SignupService {
     int termsVersion = documents.read("이용약관", null).version();
     boolean terms = false;
     boolean privacy = false;
-    for (SignupRequest.Consent consent : request.consents()) {
+    for (int i = 0; i < request.consents().size(); i++) {
+      SignupRequest.Consent consent = request.consents().get(i);
       if (!BASIS.containsKey(consent.item())
           || !(consent.choice().equals("동의") || consent.choice().equals("거부"))) {
         throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "동의 항목이 아닙니다");
       }
       boolean agreed = consent.choice().equals("동의");
+      // 만 14세 확인 줄이 거부면 가입하지 않는다 — 확인 칸이 참이어도 거부를 동의로 바꿔 적지 않는다
+      if (consent.item().equals(AGE) && !agreed) {
+        throw MlaaException.field(
+            ErrorCode.VALUE_CHECK_FAILED, "/consents/" + i + "/choice", "만 14세 이상만 가입할 수 있습니다");
+      }
       if (consent.item().equals(TERMS) && agreed) {
         Integer version = consent.legalVersion();
         if (version != null && version != termsVersion) {
@@ -241,8 +247,9 @@ public class SignupService {
           kind,
           version,
           String.valueOf(BASIS.get(item)),
-          item.equals(AGE) ? "동의" : consent.choice());
+          consent.choice());
     }
+    // 확인 칸(age_confirmed)이 참인 것은 요청 검증이 이미 보았다 — 확인 줄을 따로 보내지 않은 요청만 그 값으로 남긴다
     if (!age) {
       mapper.insertConsent(organizationId, memberId, AGE, null, null, "자기 확인", "동의");
     }

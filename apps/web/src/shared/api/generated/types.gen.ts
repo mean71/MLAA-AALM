@@ -457,6 +457,14 @@ export type ProjectItem = {
      * 공통 기능 영역 — 프로젝트를 만들 때 함께 만든 요구사항 문서. 연결 전의 옛 프로젝트는 빔
      */
     common_area_id?: string;
+    /**
+     * 프로젝트 보관 상태 — 보관한 프로젝트는 읽기만 된다(목록에도 남는다)
+     */
+    archived?: boolean;
+    /**
+     * 프로젝트 버전 — 설정을 바꿀 때 ver(내가 본 버전)로 돌려보낸다
+     */
+    version?: number;
 };
 
 /**
@@ -6398,6 +6406,45 @@ export type PostProjectsResponses = {
 
 export type PostProjectsResponse = PostProjectsResponses[keyof PostProjectsResponses];
 
+export type GetProjectsProjectIdData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}';
+};
+
+export type GetProjectsProjectIdErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdError = GetProjectsProjectIdErrors[keyof GetProjectsProjectIdErrors];
+
+export type GetProjectsProjectIdResponses = {
+    /**
+     * 성공
+     */
+    200: ProjectItem;
+};
+
+export type GetProjectsProjectIdResponse = GetProjectsProjectIdResponses[keyof GetProjectsProjectIdResponses];
+
 export type PatchProjectsProjectIdData = {
     body: {
         /**
@@ -7628,6 +7675,10 @@ export type GetProjectsProjectIdRecordsData = {
          * 조건 — 적용 분야
          */
         area?: string;
+        /**
+         * 휴지통 — 참이면 휴지통의 기록만(옮긴 때 trashed_at · 옮긴 계정 trashed_by_id가 실린다), 거짓이면 휴지통 밖의 기록만. 영구 삭제된 기록은 어느 쪽에도 없다
+         */
+        trash?: boolean;
         /**
          * 조건 — 휴지통에 옮긴 때
          */
@@ -9839,6 +9890,10 @@ export type GetRecordsRecordIdReferrersResponses = {
              */
             kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
             /**
+             * 가리키는 기록의 번호
+             */
+            no?: string;
+            /**
              * 제목·이름
              */
             title?: string;
@@ -10932,6 +10987,10 @@ export type GetApiV1MePermissionsResponses = {
         record_kind_actions?: {
             [key: string]: string;
         };
+        /**
+         * 프로젝트 범위일 때 그 프로젝트를 보관했는가 — 보관한 프로젝트는 읽기만 된다. 행위 목록은 그대로 두고, 화면은 쓰기 단추를 감추고 까닭을 보인다(쓰기는 서버가 거부)
+         */
+        project_archived?: boolean;
     };
 };
 

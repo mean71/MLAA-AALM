@@ -70,9 +70,10 @@
     l.id, l.from_id, l.to_id, l.to_ver, l.kind, l.from_ver, l.to_pub_id, l.from_item, l.to_item,
     l.to_clause, l.from_field, l.ended_at,
     (select max(x.ver) from mlaa.record_version x where x.rec_id = o.id)::int as other_latest,
-    coalesce((select x.archived from mlaa.record_version x
-               where x.rec_id = o.id
-               order by x.ver desc limit 1), false) as other_archived,
+    (o.trashed_at is not null
+      or coalesce((select x.archived from mlaa.record_version x
+                    where x.rec_id = o.id
+                    order by x.ver desc limit 1), false)) as other_archived,
     o.id as other_id, o.project_id as other_project_id, o.kind as other_kind, o.no as other_no,
     (select x.title from mlaa.record_version x where x.rec_id = o.id order by x.ver desc limit 1) as other_title
   </sql>

@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
  * @param authzVersion 조직 권한 버전 — 바뀌면 다시 읽는다
  * @param actions 허용된 행위 ID
  * @param recordKindActions 기록 종류 → 그 종류의 쓰기 행위
+ * @param projectArchived 프로젝트 범위일 때 그 프로젝트를 보관했는가 — 보관한 프로젝트는 읽기만 된다(행위 목록은 그대로, 쓰기는 서버가 거부)
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PermissionsResponse(
@@ -22,4 +23,5 @@ public record PermissionsResponse(
     @JsonProperty("project_id") @Nullable UUID projectId,
     @JsonProperty("authz_version") int authzVersion,
     List<String> actions,
-    @JsonProperty("record_kind_actions") @Nullable Map<String, String> recordKindActions) {}
+    @JsonProperty("record_kind_actions") @Nullable Map<String, String> recordKindActions,
+    @JsonProperty("project_archived") @Nullable Boolean projectArchived) {}

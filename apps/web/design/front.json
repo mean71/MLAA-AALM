@@ -227,6 +227,16 @@
       "actions": []
     },
     {
+      "id": "PG-SET-01",
+      "path": "/projects/:projectId/settings",
+      "file": "pages/settings/pg-set-01.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": [],
+      "ownerQueries": [],
+      "actions": ["P-PROJECT"]
+    },
+    {
       "id": "PG-HOME-01",
       "path": "/",
       "file": "pages/overview/pg-home-01.route.tsx",

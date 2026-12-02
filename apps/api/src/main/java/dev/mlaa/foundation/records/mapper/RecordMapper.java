@@ -3,6 +3,7 @@ package dev.mlaa.foundation.records.mapper;
 import dev.mlaa.foundation.records.domain.CriterionLine;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
+import dev.mlaa.foundation.records.domain.ReferrerRow;
 import dev.mlaa.foundation.records.domain.RequirementExtra;
 import dev.mlaa.foundation.records.domain.RequirementQuery;
 import dev.mlaa.foundation.records.domain.VersionRow;
@@ -60,15 +61,40 @@ public interface RecordMapper {
   /** 지금 버전(version이 없으면)이나 그 버전의 기록 한 줄 */
   @Nullable RecordRow record(@Param("id") UUID id, @Param("version") @Nullable Integer version);
 
+  /** 기록 목록 — 휴지통이면 휴지통의 기록만, 아니면 휴지통 밖의 기록만 */
   List<RecordRow> records(
       @Param("projectId") UUID projectId,
       @Param("kind") @Nullable String kind,
+      @Param("trash") boolean trash,
       @Param("conditions") ListConditions conditions);
 
   int countRecords(
       @Param("projectId") UUID projectId,
       @Param("kind") @Nullable String kind,
+      @Param("trash") boolean trash,
       @Param("conditions") ListConditions conditions);
+
+  /** 휴지통으로 옮긴다 — 바뀐 줄 수(이미 휴지통이면 0) */
+  int trash(@Param("id") UUID id, @Param("accountId") UUID accountId);
+
+  /** 휴지통에서 꺼낸다 — 바뀐 줄 수(휴지통에 없거나 영구 삭제됐으면 0) */
+  int untrash(@Param("id") UUID id);
+
+  /** 그 상태 칸이 폐기가 아닌 가장 늦은 버전의 값(없으면 null) */
+  @Nullable String lastStatusBeforeDiscard(@Param("id") UUID id, @Param("key") String key);
+
+  /** 이 기록을 가리키는 같은 프로젝트의 지금 기록 한 쪽 */
+  List<ReferrerRow> referrers(
+      @Param("id") UUID id,
+      @Param("projectId") UUID projectId,
+      @Param("limit") int limit,
+      @Param("offset") long offset);
+
+  int countReferrers(@Param("id") UUID id, @Param("projectId") UUID projectId);
+
+  /** 이 기록을 가리키는 그 종류의 지금 기록 수(휴지통 빼고) */
+  int countReferrersOfKind(
+      @Param("id") UUID id, @Param("projectId") UUID projectId, @Param("kind") String kind);
 
   List<RecordRow> requirements(
       @Param("projectId") UUID projectId,

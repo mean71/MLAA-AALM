@@ -249,7 +249,9 @@ export const zProjectItem = z.object({
     id: z.uuid(),
     name: z.string().max(200),
     type: z.enum(['공공', '제품 회사']).optional(),
-    common_area_id: z.uuid().optional()
+    common_area_id: z.uuid().optional(),
+    archived: z.boolean().optional(),
+    version: z.int().optional()
 });
 
 /**
@@ -2653,6 +2655,15 @@ export const zPostProjectsResponse = z.object({
     common_area_id: z.uuid().optional()
 });
 
+export const zGetProjectsProjectIdPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdResponse = zProjectItem;
+
 export const zPatchProjectsProjectIdBody = z.object({
     archived: z.boolean().optional(),
     name: z.string().max(200).optional(),
@@ -3241,6 +3252,7 @@ export const zGetProjectsProjectIdRecordsQuery = z.object({
     verify: z.string().optional(),
     shown: z.string().optional(),
     area: z.string().optional(),
+    trash: z.boolean().optional().default(false),
     trashed_at: z.iso.datetime().optional(),
     purged_at: z.iso.datetime().optional(),
     q: z.string().max(200).optional(),
@@ -4311,6 +4323,7 @@ export const zGetRecordsRecordIdReferrersResponse = z.object({
             '모델링 방침',
             '무결성 규칙'
         ]).optional(),
+        no: z.string().max(500).optional(),
         title: z.string().max(200).optional(),
         from_id: z.uuid().optional(),
         trace_link_kind: z.enum([
@@ -4836,7 +4849,8 @@ export const zGetApiV1MePermissionsResponse = z.object({
     project_id: z.uuid().optional(),
     authz_version: z.int(),
     actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)),
-    record_kind_actions: z.record(z.string(), z.string()).optional()
+    record_kind_actions: z.record(z.string(), z.string()).optional(),
+    project_archived: z.boolean().optional()
 });
 
 export const zGetProjectsProjectIdRequirementAreasPath = z.object({

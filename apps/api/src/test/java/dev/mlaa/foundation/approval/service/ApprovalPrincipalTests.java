@@ -46,7 +46,8 @@ class ApprovalPrincipalTests {
           mock(RecordApprovalRequestService.class),
           mock(dev.mlaa.foundation.records.api.RecordAccess.class),
           mock(dev.mlaa.global.port.ImpactPreviewPort.class),
-          mock(dev.mlaa.global.common.CodeHasher.class));
+          mock(dev.mlaa.global.common.CodeHasher.class),
+          mock(dev.mlaa.global.port.ProjectStatePort.class));
   private final CurrentAccount agent =
       new CurrentAccount(ID, ID, ID, ID, null, "작업", PrincipalKind.PROJECT_CONNECTION, CONNECTION);
 

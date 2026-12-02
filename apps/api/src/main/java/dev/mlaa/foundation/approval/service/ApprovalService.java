@@ -22,6 +22,7 @@ import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.common.PasskeyPort;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ImpactPreviewPort;
+import dev.mlaa.global.port.ProjectStatePort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -77,6 +78,7 @@ public class ApprovalService {
   private final RecordAccess records;
   private final ImpactPreviewPort previews;
   private final CodeHasher hasher;
+  private final ProjectStatePort projects;
   private final JsonMapper json = JsonMapper.builder().build();
 
   ApprovalService(
@@ -89,7 +91,8 @@ public class ApprovalService {
       RecordApprovalRequestService requests,
       RecordAccess records,
       ImpactPreviewPort previews,
-      CodeHasher hasher) {
+      CodeHasher hasher,
+      ProjectStatePort projects) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.passkeys = passkeys;
@@ -100,6 +103,7 @@ public class ApprovalService {
     this.records = records;
     this.previews = previews;
     this.hasher = hasher;
+    this.projects = projects;
   }
 
   @Transactional
@@ -362,6 +366,7 @@ public class ApprovalService {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
     permissions.require(current, ACTION, target.projectId(), target.recordId());
+    projects.requireWritable(target.projectId());
     if (!target.approvable() || target.trashed()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인할 수 없는 기록입니다");
     }
@@ -420,6 +425,7 @@ public class ApprovalService {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
     permissions.require(current, ACTION, target.projectId(), target.id());
+    projects.requireWritable(target.projectId());
     if (!target.open()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }

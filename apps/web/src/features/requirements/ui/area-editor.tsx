@@ -17,6 +17,7 @@ import { useApprovalRequests } from '../api/approval-requests';
 import { useRequirementRefresh } from '../api/refresh';
 import { ApprovalRequestAction, requestedWhen } from './approval-request-action';
 import { AssignmentField } from './assignment-field';
+import { TrashConfirm, trashSummary } from './trash';
 
 export function AreaEditor({
   projectId,
@@ -65,6 +66,9 @@ export function AreaEditor({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const requestKey = useRef<string | null>(null);
+  // 휴지통으로 옮기기 — 승인된 적이 없는 기능 영역만, 공통 기능 영역은 지우지 못한다
+  const [trashing, setTrashing] = useState(false);
+  const [trashFailure, setTrashFailure] = useState<string | null>(null);
   const canApprove =
     !permissions.isError && permissions.data?.actions.includes('P-BASELINE-CHANGE') === true;
   const approved = editing?.display_status === '승인' || approvedNow;
@@ -323,6 +327,53 @@ export function AreaEditor({
             </span>
           ) : null}
         </fieldset>
+        {editing && !readOnly ? (
+          common ? (
+            <p className="text-md text-text-muted">{t('trash.delete.common')}</p>
+          ) : editing.approved_version != null ? (
+            <p className="text-md text-text-muted">{t('trash.area.approved')}</p>
+          ) : trashing ? (
+            <TrashConfirm
+              projectId={projectId}
+              blockedBy="요구"
+              targets={[
+                {
+                  id: editing.id,
+                  no: editing.no ?? '',
+                  title: editing.title ?? '',
+                  version: editing.version,
+                },
+              ]}
+              onCancel={() => setTrashing(false)}
+              onDone={(results) => {
+                setTrashing(false);
+                const summary = trashSummary(results);
+                if (summary.failed) setTrashFailure(summary.failed);
+                else {
+                  void refresh();
+                  onClose();
+                }
+              }}
+            />
+          ) : (
+            <div>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setTrashFailure(null);
+                  setTrashing(true);
+                }}
+              >
+                {t('trash.delete')}
+              </Button>
+            </div>
+          )
+        ) : null}
+        {trashFailure ? (
+          <p role="alert" className="text-md text-tone-danger-fg">
+            {trashFailure}
+          </p>
+        ) : null}
         <div className="flex justify-end gap-2">
           <Button
             disabled={busy}

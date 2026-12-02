@@ -90,7 +90,7 @@ export function SideMenu({
         </section>
       ))}
       {tree.bottom ? (
-        <div className="mt-auto">
+        <div className="mt-auto" data-design-id="PG-COM-10:l-bottom">
           <MenuLink item={tree.bottom} rail={rail} onNavigate={onNavigate} />
         </div>
       ) : null}

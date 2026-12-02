@@ -141,7 +141,7 @@ test('나가는 링크와 들어오는 링크를 방향 조건으로 따로 읽�
   expect(within(row).getByText('3')).toBeInTheDocument();
   expect(within(row).getByText('지금 버전 4')).toBeInTheDocument();
   expect(within(row).getByText('낡은 버전 참조')).toBeInTheDocument();
-  expect(await screen.findByText('보관된 기록 참조')).toBeInTheDocument();
+  expect(await screen.findByText('삭제된 기록 참조')).toBeInTheDocument();
   // 칸에서 생긴 연결은 끊지 못한다
   expect(screen.getByText('칸에서 이어짐 — 그 칸을 고치면 끊깁니다')).toBeInTheDocument();
   const incoming = screen.getByRole('table', { name: '이 요구를 가리키는 기록 표' });

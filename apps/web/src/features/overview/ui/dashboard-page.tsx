@@ -7,6 +7,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { GetProjectsResponse } from '../../../shared/api/generated/types.gen';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
@@ -29,6 +30,17 @@ const COLUMNS: ReadonlyArray<Column<ProjectRow>> = [
         {row.name}
       </Link>
     ),
+  },
+  {
+    key: 'state',
+    header: t('settings.state'),
+    className: 'whitespace-nowrap',
+    cell: (row) =>
+      row.archived ? (
+        <StatusBadge tone="warning">{t('settings.state.archived')}</StatusBadge>
+      ) : (
+        t('settings.state.active')
+      ),
   },
 ];
 

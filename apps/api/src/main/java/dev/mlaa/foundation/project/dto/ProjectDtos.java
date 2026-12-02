@@ -38,13 +38,39 @@ public final class ProjectDtos {
    * @param name 이름
    * @param type 유형
    * @param commonAreaId 공통 기능 영역(옛 프로젝트는 빔)
+   * @param archived 보관했는가 — 보관한 프로젝트는 읽기만 된다
+   * @param version 프로젝트 버전 — 설정을 바꿀 때 본 버전으로 돌려보낸다
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record ProjectItem(
       UUID id,
       String name,
       @Nullable String type,
-      @JsonProperty("common_area_id") @Nullable UUID commonAreaId) {}
+      @JsonProperty("common_area_id") @Nullable UUID commonAreaId,
+      boolean archived,
+      int version) {}
+
+  /**
+   * 프로젝트 설정 바꾸기 — 보관 · 보관 풀기 · 이름 · 유형. 보낸 칸만 바꾼다.
+   *
+   * @param archived 보관 상태(참 = 보관, 거짓 = 보관 풀기)
+   * @param name 새 이름
+   * @param version 내가 본 프로젝트 버전
+   * @param type 새 유형
+   */
+  public record ProjectUpdate(
+      @Nullable Boolean archived,
+      @Nullable @Size(max = 200) String name,
+      @JsonProperty("ver") @Nullable Integer version,
+      @Nullable String type) {}
+
+  /**
+   * 바뀐 프로젝트.
+   *
+   * @param id 프로젝트
+   * @param version 새 버전
+   */
+  public record Updated(UUID id, int version) {}
 
   /**
    * 프로젝트 목록.

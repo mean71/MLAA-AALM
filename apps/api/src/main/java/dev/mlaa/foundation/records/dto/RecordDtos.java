@@ -97,6 +97,8 @@ public final class RecordDtos {
    * @param at 그 버전을 넣은 때
    * @param accountId 그 버전을 넣은 계정
    * @param lineCounts 딸린 줄의 수(배열 이름 → 수)
+   * @param trashedAt 휴지통으로 옮긴 때(휴지통에 있을 때만)
+   * @param trashedById 휴지통으로 옮긴 계정(휴지통에 있을 때만)
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record RecordView(
@@ -112,7 +114,9 @@ public final class RecordDtos {
       @JsonProperty("acc_id") UUID accountId,
       @JsonProperty("line_counts") Map<String, Integer> lineCounts,
       @Nullable String description,
-      @JsonProperty("git_link") @Nullable String gitLink) {
+      @JsonProperty("git_link") @Nullable String gitLink,
+      @JsonProperty("trashed_at") @Nullable OffsetDateTime trashedAt,
+      @JsonProperty("trashed_by_id") @Nullable UUID trashedById) {
     @JsonProperty("aci_line_count")
     public @Nullable Integer aciLineCount() {
       return lineCounts.get("aci_lines");
@@ -317,4 +321,56 @@ public final class RecordDtos {
    */
   public record RequirementPage(
       List<RequirementItem> items, int total, int page, int size, Map<String, Integer> gaps) {}
+
+  /**
+   * 지우기 · 복원의 결과 — 바뀐 기록과 지금 버전(휴지통으로 옮기거나 꺼내면 버전은 그대로).
+   *
+   * @param id 기록
+   * @param version 지금 버전
+   */
+  public record Moved(UUID id, int version) {}
+
+  /**
+   * 휴지통으로 옮기기 · 범위에서 빼기 · 복원의 본문.
+   *
+   * @param baseVersion 화면이 본 버전(지금 버전과 다르면 하지 않는다)
+   */
+  public record BaseVersion(@JsonProperty("base_version") @Min(1) int baseVersion) {}
+
+  /**
+   * 이 기록을 가리키는 기록 한 줄 — 추적 링크나 본문 인용.
+   *
+   * @param fromId 가리키는 기록
+   * @param kind 그 기록의 종류
+   * @param no 그 기록의 번호
+   * @param title 그 기록의 제목(지금 버전)
+   * @param traceLinkKind 추적 링크 종류(본문 인용이면 「본문 인용」)
+   * @param field 인용이 든 칸(본문 인용일 때)
+   * @param toVersion 추적 링크가 고정한 이 기록의 버전
+   * @param toClause 추적 링크의 대상 조항
+   * @param targetItem 인용 대상 줄
+   * @param targetVersion 인용 대상 그때 버전
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record Referrer(
+      @JsonProperty("from_id") UUID fromId,
+      String kind,
+      String no,
+      @Nullable String title,
+      @JsonProperty("trace_link_kind") String traceLinkKind,
+      @Nullable String field,
+      @JsonProperty("to_ver") @Nullable Integer toVersion,
+      @JsonProperty("to_clause") @Nullable String toClause,
+      @JsonProperty("target_item") @Nullable String targetItem,
+      @JsonProperty("target_ver") @Nullable Integer targetVersion) {}
+
+  /**
+   * 가리키는 기록 목록.
+   *
+   * @param items 줄
+   * @param total 전체 수
+   * @param page 쪽 번호
+   * @param size 쪽 크기
+   */
+  public record ReferrerPage(List<Referrer> items, int total, int page, int size) {}
 }

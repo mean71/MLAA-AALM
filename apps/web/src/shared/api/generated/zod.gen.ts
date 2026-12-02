@@ -1160,7 +1160,7 @@ export const zOpsGate = z.object({
         '초대만',
         '닫힘'
     ]),
-    public_approved: z.boolean()
+    public_approved: z.boolean().optional()
 });
 
 /**
@@ -1173,7 +1173,9 @@ export const zOpsDailyLimit = z.object({
 });
 
 /**
- * 공개 전 관문 확인 목록의 한 줄
+ * 12판: 쓰지 않음 — 공개 전 관문 확인 목록의 한 줄
+ *
+ * @deprecated
  */
 export const zOpsGateItem = z.object({
     gate: z.string().max(40),
@@ -1183,7 +1185,9 @@ export const zOpsGateItem = z.object({
 });
 
 /**
- * 공개 전 관문 한 줄의 결과 — 줄임이면 넷 칸(줄여서 한 것 · 남는 위험 · 책임자 · 다시 볼 날)을 다 적는다
+ * 12판: 쓰지 않음 — 공개 전 관문 한 줄의 결과 — 줄임이면 넷 칸(줄여서 한 것 · 남는 위험 · 책임자 · 다시 볼 날)을 다 적는다
+ *
+ * @deprecated
  */
 export const zOpsGateResult = z.object({
     gate: z.string().max(40),
@@ -1199,7 +1203,9 @@ export const zOpsGateResult = z.object({
 });
 
 /**
- * 공개 승인 기록 — 가입 문을 열림으로 바꾸는 처리가 같은 처리로 남긴 조직 밖 사건(공개 승인)
+ * 12판: 쓰지 않음 — 공개 승인 기록 — 가입 문을 열림으로 바꾸는 처리가 같은 처리로 남긴 조직 밖 사건(공개 승인)
+ *
+ * @deprecated
  */
 export const zOpsPublicApproval = z.object({
     id: z.uuid(),
@@ -1240,11 +1246,13 @@ export const zOpsServiceControls = z.object({
     code: zOpsDailyLimit,
     public_approval: zOpsPublicApproval.optional(),
     history: z.array(zOpsHistoryItem),
-    gate_checklist: z.array(zOpsGateItem)
+    gate_checklist: z.array(zOpsGateItem).optional()
 });
 
 /**
- * 열림으로 바꿀 때 같은 처리로 남기는 공개 승인
+ * 12판: 쓰지 않음 — 열림으로 바꿀 때 같은 처리로 남기는 공개 승인
+ *
+ * @deprecated
  */
 export const zOpsPublicApprovalCreate = z.object({
     deploy_version: z.string().max(200),

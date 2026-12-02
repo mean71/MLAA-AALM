@@ -5,17 +5,16 @@
   <resultMap id="change" type="dev.mlaa.admin.operator.domain.ServiceControlChange">
     <constructor>
       <arg column="o_event_id" javaType="java.util.UUID"/>
-      <arg column="o_approval_event_id" javaType="java.util.UUID"/>
       <arg column="o_at" javaType="java.time.OffsetDateTime"/>
     </constructor>
   </resultMap>
 
   <!-- 쓰는 함수 — 같은 세션에서 다시 불러도 결과를 담아 두지 않는다 -->
   <select id="change" resultMap="change" flushCache="true" useCache="false">
-    select o_event_id, o_approval_event_id, o_at
+    select o_event_id, o_at
     from mlaa.service_control_change(
       #{operatorId}, #{control}, #{base}, #{value}, #{reason},
-      #{approvalId,jdbcType=OTHER}, #{deployVersion,jdbcType=VARCHAR}, #{gates,jdbcType=VARCHAR})
+      #{approvalId,jdbcType=OTHER})
   </select>
 
   <resultMap id="event" type="dev.mlaa.admin.operator.domain.ServiceControlEvent">
@@ -28,15 +27,11 @@
       <arg column="ctrl_prev" javaType="string"/>
       <arg column="ctrl_value" javaType="string"/>
       <arg column="reason" javaType="string"/>
-      <arg column="env" javaType="string"/>
-      <arg column="deploy_ver" javaType="string"/>
-      <arg column="gate_ref" javaType="string"/>
-      <arg column="gates" javaType="string"/>
     </constructor>
   </resultMap>
 
   <select id="history" resultMap="event" flushCache="true" useCache="false">
-    select id, kind, at, op_id, ctrl, ctrl_prev, ctrl_value, reason, env, deploy_ver, gate_ref, gates
+    select id, kind, at, op_id, ctrl, ctrl_prev, ctrl_value, reason
     from mlaa.service_control_history(#{operatorId}, #{limit})
     order by at desc, id desc
   </select>

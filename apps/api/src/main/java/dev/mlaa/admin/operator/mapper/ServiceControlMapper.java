@@ -15,18 +15,16 @@ import org.jspecify.annotations.Nullable;
 @Mapper
 public interface ServiceControlMapper {
 
-  /** 바꾸기 — 사건 한 줄과 지금 값(열림이면 공개 승인 기록까지)을 한 처리로 */
+  /** 바꾸기 — 사건 한 줄과 지금 값을 한 처리로 */
   ServiceControlChange change(
       @Param("operatorId") UUID operatorId,
       @Param("control") String control,
       @Param("base") String base,
       @Param("value") String value,
       @Param("reason") String reason,
-      @Param("approvalId") @Nullable UUID approvalId,
-      @Param("deployVersion") @Nullable String deployVersion,
-      @Param("gates") @Nullable String gates);
+      @Param("approvalId") @Nullable UUID approvalId);
 
-  /** 운영 제어 바꿈 최근 limit 줄 + 공개 승인 · 공개 승인 철회의 마지막 한 줄씩 */
+  /** 운영 제어 바꿈 최근 limit 줄 */
   List<ServiceControlEvent> history(
       @Param("operatorId") UUID operatorId, @Param("limit") int limit);
 }

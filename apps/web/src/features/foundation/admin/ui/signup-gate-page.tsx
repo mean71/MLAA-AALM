@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 
-import type { OpsGateItem, OpsGateResult } from '../../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
 import { useQ } from '../../../../shared/api/queries.generated';
@@ -16,22 +15,15 @@ import { changeControl, useControlRefresh, type ControlChange } from '../api/ser
 import {
   CONTROLS,
   GATE_VALUES,
-  RESULTS,
   count,
-  emptyGates,
-  gateProblems,
-  gateResults,
   isCount,
-  overdue,
   raises,
-  serviceToday,
   type ControlId,
-  type GateDraft,
   type GateValue,
   type ServiceControls,
 } from '../model/gate';
 
-type Section = 'door' | 'invitations' | 'documents' | 'gates';
+type Section = 'door' | 'invitations' | 'documents';
 
 const DOOR_TONE: Record<string, StatusTone> = {
   열림: 'success',
@@ -56,8 +48,7 @@ function reasonOf(error: unknown): string {
 
 /**
  * 운영 제어 · 가입 초대 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한을 보고 바꾼다.
- * 낮추는 바꿈은 지금 로그인으로 바로, 올리는 바꿈은 본인 패스키로 다시 확인한다.
- * 열림으로 바꿀 때는 바꾸기 전 확인에서 공개 전 관문 확인 목록을 채우고, 같은 처리로 공개 승인 기록이 남는다.
+ * 낮추는 바꿈은 지금 로그인으로 바로, 올리는 바꿈(열기 포함)은 본인 패스키로 다시 확인한다.
  */
 export function SignupGatePage() {
   const query = useQ('Q-0040-04', {});
@@ -98,7 +89,6 @@ export function SignupGatePage() {
             { id: 'door', label: t('ops.gate.tab.door') },
             { id: 'invitations', label: t('ops.gate.tab.invitations') },
             { id: 'documents', label: t('ops.gate.tab.documents') },
-            { id: 'gates', label: t('ops.gate.tab.gates') },
           ]}
         >
           {section === 'door' ? <DoorSection data={data} /> : null}
@@ -116,7 +106,6 @@ export function SignupGatePage() {
               message={t('ops.gate.documents.pending.message')}
             />
           ) : null}
-          {section === 'gates' ? <GateRecords data={data} /> : null}
         </Tabs>
       </div>
     );
@@ -199,11 +188,8 @@ function DoorSection({ data }: { data: ServiceControls }) {
 function DoorView({ data }: { data: ServiceControls }) {
   const why =
     data.gate.value === '열림' && data.gate.effective !== '열림'
-      ? data.gate.public_approved
-        ? t('ops.gate.door.why.limit')
-        : t('ops.gate.door.why.approval')
+      ? t('ops.gate.door.why.limit')
       : null;
-  const approval = data.public_approval;
   return (
     <dl className="grid gap-4 tablet:grid-cols-2">
       <div className="flex flex-col gap-1">
@@ -240,20 +226,6 @@ function DoorView({ data }: { data: ServiceControls }) {
         reached={data.code.reached_today}
         note={t('ops.gate.today.codeNote')}
       />
-      <div className="flex flex-col gap-1">
-        <dt className="text-md font-semibold text-text-muted">{t('ops.gate.pub.title')}</dt>
-        <dd data-design-id="PG-ADM-01:d-pub" className="text-md break-words text-text-default">
-          {approval
-            ? t('ops.gate.pub.some', {
-                at: at(approval.at),
-                env: approval.env,
-                version: approval.deploy_version,
-                summary: approval.summary,
-                by: approval.approved_by ?? t('ops.gate.pub.unknown'),
-              })
-            : t('ops.gate.pub.none')}
-        </dd>
-      </div>
     </dl>
   );
 }
@@ -338,7 +310,6 @@ function DoorEditor({
   if (confirming) {
     return (
       <Confirm
-        data={data}
         changes={changes}
         reason={draft.reason.trim()}
         onBack={() => setConfirming(false)}
@@ -448,7 +419,6 @@ function WhatHappens({ changes }: { changes: { control: ControlId; from: string;
           <li key={c.control} className="break-words">
             {t('ops.gate.what.line', { name: CONTROLS[c.control].name, from: c.from, to: c.to })} —{' '}
             {raises(c.control, c.from, c.to) ? t('ops.gate.what.passkey') : t('ops.gate.what.now')}
-            {c.control === 'gate' && c.to === '열림' ? ` · ${t('ops.gate.what.open')}` : ''}
           </li>
         ))}
         <li>{t('ops.gate.what.login')}</li>
@@ -460,27 +430,20 @@ function WhatHappens({ changes }: { changes: { control: ControlId; from: string;
 // ---------------------------------------------------------------- 바꾸기 전 확인
 
 function Confirm({
-  data,
   changes,
   reason,
   onBack,
   onDone,
 }: {
-  data: ServiceControls;
   changes: { control: ControlId; from: string; to: string }[];
   reason: string;
   onBack: () => void;
   onDone: () => void;
 }) {
-  const opening = changes.some((c) => c.control === 'gate' && c.to === '열림');
-  const [gates, setGates] = useState<GateDraft[]>(() => emptyGates(data.gate_checklist));
-  const [deploy, setDeploy] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const keys = useRef<Partial<Record<ControlId, string>>>({});
   const refresh = useControlRefresh();
-  const today = serviceToday();
-  const blocked = opening ? gateProblems(gates, today) + (deploy.trim() ? 0 : 1) : 0;
   const passkey = changes.some((c) => raises(c.control, c.from, c.to));
 
   const apply = async () => {
@@ -490,9 +453,6 @@ function Confirm({
       for (const c of changes) {
         const key = (keys.current[c.control] ??= crypto.randomUUID());
         const change: ControlChange = { control: c.control, base: c.from, value: c.to, reason };
-        if (c.control === 'gate' && c.to === '열림') {
-          change.publicApproval = { deployVersion: deploy.trim(), gates: gateResults(gates) };
-        }
         await changeControl(change, key);
         delete keys.current[c.control];
       }
@@ -508,53 +468,19 @@ function Confirm({
     }
   };
 
-  const setGate = (i: number, patch: Partial<GateDraft>) =>
-    setGates(gates.map((row, k) => (k === i ? { ...row, ...patch } : row)));
-
   return (
     <section aria-labelledby="ops-confirm" className="flex flex-col gap-4">
       <h3 id="ops-confirm" className="text-lg font-bold text-text-strong">
         {t('ops.gate.confirm.title')}
       </h3>
       <WhatHappens changes={changes} />
-      {opening ? (
-        <section
-          data-design-id="PG-ADM-01:d-gatechk"
-          aria-labelledby="ops-check"
-          className="flex flex-col gap-4"
-        >
-          <h4 id="ops-check" className="text-lg font-bold text-text-strong">
-            {t('ops.gate.check.title')}
-          </h4>
-          <p className="text-md text-text-muted">{t('ops.gate.check.intro')}</p>
-          <TextField
-            label={t('ops.gate.check.deploy')}
-            hint={t('ops.gate.check.deploy.hint')}
-            maxLength={200}
-            value={deploy}
-            onChange={(event) => setDeploy(event.target.value)}
-          />
-          <ol className="flex flex-col gap-3">
-            {gates.map((row, i) => (
-              <GateRow
-                key={row.gate}
-                item={data.gate_checklist[i] as OpsGateItem}
-                row={row}
-                today={today}
-                onChange={(patch) => setGate(i, patch)}
-              />
-            ))}
-          </ol>
-        </section>
-      ) : null}
+      <dl className="flex flex-col gap-1">
+        <dt className="text-md font-semibold text-text-muted">{t('ops.gate.field.reason')}</dt>
+        <dd className="text-lg break-words text-text-default">{reason}</dd>
+      </dl>
       {failure ? (
         <p role="alert" className="text-md text-tone-danger-fg">
           {t('ops.gate.failed')} — {failure}
-        </p>
-      ) : null}
-      {blocked > 0 ? (
-        <p id="ops-blocked" className="text-md text-tone-warning-fg">
-          {t('ops.gate.confirm.blocked', { n: blocked })}
         </p>
       ) : null}
       <div className="flex flex-wrap justify-end gap-2">
@@ -565,11 +491,7 @@ function Confirm({
           variant="primary"
           busy={busy}
           busyLabel={t('ops.gate.confirm.busy')}
-          aria-disabled={blocked > 0 || undefined}
-          aria-describedby={blocked > 0 ? 'ops-blocked' : undefined}
-          onClick={() => {
-            if (blocked === 0) void apply();
-          }}
+          onClick={() => void apply()}
         >
           {passkey ? t('ops.gate.confirm.passkey') : t('ops.gate.confirm.apply')}
         </Button>
@@ -578,84 +500,7 @@ function Confirm({
   );
 }
 
-function GateRow({
-  item,
-  row,
-  today,
-  onChange,
-}: {
-  item: OpsGateItem;
-  row: GateDraft;
-  today: string;
-  onChange: (patch: Partial<GateDraft>) => void;
-}) {
-  const name = `gate-${item.gate}`;
-  return (
-    <li className="flex flex-col gap-2 rounded-md border border-surface-border p-3">
-      <fieldset className="flex flex-col gap-2">
-        <legend className="font-semibold text-text-strong">
-          {item.name}
-          {!item.reducible ? (
-            <span className="ml-2">
-              <StatusBadge tone="info">{t('ops.gate.check.notReducible')}</StatusBadge>
-            </span>
-          ) : null}
-        </legend>
-        <p className="text-md text-text-muted">{item.criterion}</p>
-        <div
-          role="radiogroup"
-          aria-label={t('ops.gate.check.result', { name: item.name })}
-          className="flex flex-wrap gap-4"
-        >
-          {RESULTS.filter((r) => r !== '줄임' || item.reducible).map((result) => (
-            <label key={result} className="flex items-center gap-2 text-lg text-text-default">
-              <input
-                type="radio"
-                name={name}
-                className="size-4"
-                checked={row.result === result}
-                onChange={() => onChange({ result })}
-              />
-              {result}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      {row.result === '줄임' ? (
-        <div className="grid gap-3 tablet:grid-cols-2">
-          <TextField
-            label={t('ops.gate.check.done')}
-            maxLength={500}
-            value={row.done}
-            onChange={(e) => onChange({ done: e.target.value })}
-          />
-          <TextField
-            label={t('ops.gate.check.risk')}
-            maxLength={500}
-            value={row.risk}
-            onChange={(e) => onChange({ risk: e.target.value })}
-          />
-          <TextField
-            label={t('ops.gate.check.owner')}
-            maxLength={100}
-            value={row.owner}
-            onChange={(e) => onChange({ owner: e.target.value })}
-          />
-          <TextField
-            label={t('ops.gate.check.reviewOn')}
-            type="date"
-            min={today}
-            hint={t('ops.gate.check.reviewOn.hint')}
-            value={row.reviewOn}
-            onChange={(e) => onChange({ reviewOn: e.target.value })}
-          />
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
-// ---------------------------------------------------------------- 마지막 바꿈 · 관문 기록
+// ---------------------------------------------------------------- 마지막 바꿈
 
 function History({ data }: { data: ServiceControls }) {
   type Row = ServiceControls['history'][number];
@@ -694,77 +539,5 @@ function History({ data }: { data: ServiceControls }) {
         />
       </div>
     </section>
-  );
-}
-
-function GateRecords({ data }: { data: ServiceControls }) {
-  const approval = data.public_approval;
-  const names = new Map(data.gate_checklist.map((g) => [g.gate, g.name]));
-  const today = serviceToday();
-  return (
-    <div className="flex flex-col gap-4">
-      <section aria-labelledby="ops-gates" className="flex flex-col gap-2">
-        <h2 id="ops-gates" className="text-xl font-bold text-text-strong">
-          {t('ops.gate.gates.title')}
-        </h2>
-        <p className="text-md text-text-muted">{t('ops.gate.gates.note')}</p>
-        <div data-design-id="PG-ADM-01:t-gate">
-          <DataTable<OpsGateResult>
-            label={t('ops.gate.gates.title')}
-            stack
-            rows={approval?.gates ?? []}
-            rowKey={(row) => row.gate}
-            emptyText={t('ops.gate.gates.empty')}
-            columns={[
-              {
-                key: 'gate',
-                header: t('ops.gate.gates.col.gate'),
-                cell: (row) => names.get(row.gate) ?? row.gate,
-              },
-              { key: 'result', header: t('ops.gate.gates.col.result'), cell: (row) => row.result },
-              { key: 'done', header: t('ops.gate.gates.col.done'), cell: (row) => row.done ?? '' },
-              { key: 'risk', header: t('ops.gate.gates.col.risk'), cell: (row) => row.risk ?? '' },
-              {
-                key: 'owner',
-                header: t('ops.gate.gates.col.owner'),
-                cell: (row) => row.owner ?? '',
-              },
-              {
-                key: 'review',
-                header: t('ops.gate.gates.col.reviewOn'),
-                cell: (row) => (
-                  <span className="flex flex-wrap items-center gap-1">
-                    {row.review_on ?? ''}
-                    {overdue(row, today) ? (
-                      <StatusBadge tone="danger">{t('ops.gate.gates.overdue')}</StatusBadge>
-                    ) : null}
-                  </span>
-                ),
-              },
-              { key: 'env', header: t('ops.gate.gates.col.env'), cell: () => approval?.env ?? '' },
-              {
-                key: 'version',
-                header: t('ops.gate.gates.col.version'),
-                cell: () => approval?.deploy_version ?? '',
-              },
-              {
-                key: 'by',
-                header: t('ops.gate.gates.col.by'),
-                cell: () => approval?.approved_by ?? t('ops.gate.pub.unknown'),
-              },
-              { key: 'at', header: t('ops.gate.gates.col.at'), cell: () => at(approval?.at) },
-              {
-                key: 'revoked',
-                header: t('ops.gate.gates.col.revoked'),
-                cell: () => t('ops.gate.gates.notRevoked'),
-              },
-            ]}
-          />
-        </div>
-      </section>
-      <p data-design-id="PG-ADM-01:d-cost" className="text-md text-text-muted">
-        {t('ops.gate.cost')}
-      </p>
-    </div>
   );
 }

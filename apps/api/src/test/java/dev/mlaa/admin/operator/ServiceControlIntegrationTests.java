@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.mlaa.admin.operator.domain.BootstrapRequest;
-import dev.mlaa.admin.operator.domain.PublicGate;
 import dev.mlaa.admin.operator.service.OperatorBootstrapService;
 import dev.mlaa.global.config.AuthProperties;
 import dev.mlaa.global.config.SessionProperties;
@@ -16,13 +15,8 @@ import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -36,11 +30,10 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 서비스 관리의 가입 문 — 서비스 관리자 계정 + 범위가 서비스인 역할 할당으로만 읽고 바꾼다. 낮추기는 바로, 올리기는 본인 패스키 다시 확인. 열림은 공개 전 관문 확인
- * 목록을 다 채워야 하고 같은 처리로 공개 승인 기록을 남긴다. 다른 계정 종류에는 없는 주소와 같은 답.
+ * 서비스 관리의 가입 문 — 서비스 관리자 계정 + 범위가 서비스인 역할 할당으로만 읽고 바꾼다. 낮추기는 바로, 올리기(열기 포함)는 본인 패스키 다시 확인과 사유. 다른
+ * 계정 종류에는 없는 주소와 같은 답.
  *
  * <p>시험마다 DB를 비우고 설치 명령으로 운영 조직 · 첫 서비스 관리자를 만든 뒤 링크로 첫 접속을 마쳐 로그인한다(가입 문은 기본값 닫힘).
  */
@@ -53,7 +46,6 @@ class ServiceControlIntegrationTests {
   private static final String PATH = "/api/v1/ops/service-controls";
   private static final String ONE = PATH + "/{control}";
   private static final Pattern LINK = Pattern.compile("/activate#(\\S+)");
-  private static final JsonMapper JSON = JsonMapper.builder().build();
 
   @Autowired OperatorBootstrapService bootstrap;
   @Autowired MockMvc mvc;
@@ -97,74 +89,29 @@ class ServiceControlIntegrationTests {
 
   /** 승인에 묶일 입력 — 서버와 같은 열쇠(값이 없으면 null) */
   private static Map<String, Object> inputs(
-      String control, String base, String value, String reason, @Nullable String gates) {
+      String control, String base, String value, String reason) {
     Map<String, Object> inputs = new HashMap<>();
     inputs.put("control", control);
     inputs.put("base_value", base);
     inputs.put("value", value);
     inputs.put("reason", reason);
-    inputs.put("gates", gates);
     return inputs;
   }
 
-  private String approve(
-      String control, String base, String value, String reason, @Nullable String gates)
+  private String approve(String control, String base, String value, String reason)
       throws Exception {
     return flows.managementApproval(
-        admin, "운영 제어", null, null, inputs(control, base, value, reason, gates));
+        admin, "운영 제어", null, null, inputs(control, base, value, reason));
   }
 
   private ResultActions change(Cookie session, String key, String body) throws Exception {
     return mvc.perform(flows.put(ONE.replace("{control}", key), body, session));
   }
 
-  private static String body(
-      String base,
-      String value,
-      String reason,
-      @Nullable String approval,
-      @Nullable String publicApproval) {
-    return "{\"base_value\":\"%s\",\"value\":\"%s\",\"reason\":\"%s\"%s%s}"
+  private static String body(String base, String value, String reason, @Nullable String approval) {
+    return "{\"base_value\":\"%s\",\"value\":\"%s\",\"reason\":\"%s\"%s}"
         .formatted(
-            base,
-            value,
-            reason,
-            approval == null ? "" : ",\"approval_id\":\"" + approval + "\"",
-            publicApproval == null ? "" : ",\"public_approval\":" + publicApproval);
-  }
-
-  private static String reviewOn() {
-    return LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(30).toString();
-  }
-
-  /** 관문 줄 — 남용 · 비용 방어만 줄임, 나머지 통과. without에 든 관문은 빼고, reduce에 든 관문은 줄임(넷 칸을 다 적음) */
-  private static List<Map<String, String>> gates(
-      List<String> without, List<String> reduce, boolean owner) {
-    List<Map<String, String>> rows = new ArrayList<>();
-    for (PublicGate gate : PublicGate.values()) {
-      if (without.contains(gate.key())) {
-        continue;
-      }
-      Map<String, String> row = new TreeMap<>();
-      row.put("gate", gate.key());
-      if (reduce.contains(gate.key())) {
-        row.put("result", "줄임");
-        row.put("done", "실제 요청으로 상한만 확인");
-        row.put("risk", "동시 요청에서 상한을 넘을 수 있음");
-        if (owner) {
-          row.put("owner", "운영 담당");
-        }
-        row.put("review_on", reviewOn());
-      } else {
-        row.put("result", "통과");
-      }
-      rows.add(row);
-    }
-    return rows;
-  }
-
-  private static String publicApproval(List<Map<String, String>> rows) {
-    return "{\"deploy_version\":\"v1.0.0\",\"gates\":" + JSON.writeValueAsString(rows) + "}";
+            base, value, reason, approval == null ? "" : ",\"approval_id\":\"" + approval + "\"");
   }
 
   // ---------------------------------------------------------------- 판정
@@ -175,14 +122,11 @@ class ServiceControlIntegrationTests {
         .andExpect(responseSchema(PATH))
         .andExpect(jsonPath("$.gate.value").value("닫힘"))
         .andExpect(jsonPath("$.gate.effective").value("닫힘"))
-        .andExpect(jsonPath("$.gate.public_approved").value(false))
         .andExpect(jsonPath("$.signup.limit").value("20"))
         .andExpect(jsonPath("$.code.limit").value("100"))
         .andExpect(jsonPath("$.code.reached_today").value(false))
-        .andExpect(jsonPath("$.gate_checklist.length()").value(PublicGate.values().length))
-        .andExpect(jsonPath("$.gate_checklist[5].gate").value("legal"))
-        .andExpect(jsonPath("$.gate_checklist[5].reducible").value(false))
         .andExpect(jsonPath("$.history.length()").value(3))
+        .andExpect(jsonPath("$.gate_checklist").doesNotExist())
         .andExpect(jsonPath("$.public_approval").doesNotExist());
 
     mvc.perform(get("/api/v1/me/permissions").cookie(admin))
@@ -204,7 +148,7 @@ class ServiceControlIntegrationTests {
         """);
 
     mvc.perform(get(PATH).cookie(admin)).andExpect(status().isForbidden());
-    change(admin, "signup-daily-limit", body("20", "10", "내림", null, null))
+    change(admin, "signup-daily-limit", body("20", "10", "내림", null))
         .andExpect(status().isForbidden());
     mvc.perform(get("/api/v1/me/permissions").cookie(admin))
         .andExpect(jsonPath("$.scope_kind").value("서비스"))
@@ -225,8 +169,7 @@ class ServiceControlIntegrationTests {
     Cookie owner = flows.ownerSession("owner@example.test", "고객 조직");
 
     mvc.perform(get(PATH).cookie(owner)).andExpect(status().isNotFound());
-    change(owner, "signup-gate", body("열림", "닫힘", "닫기", null, null))
-        .andExpect(status().isNotFound());
+    change(owner, "signup-gate", body("열림", "닫힘", "닫기", null)).andExpect(status().isNotFound());
 
     // 자료를 손으로 넣어 주인 역할에 서비스 관리 행위가 있어도 판정은 서비스 범위 할당만 본다
     Seeds.run(
@@ -259,36 +202,32 @@ class ServiceControlIntegrationTests {
     long events = count("select count(*) from mlaa.outside_event where kind = '운영 제어 바꿈'");
 
     // 가입 문 올리기(닫힘 → 초대만) — 승인 없으면 바꾸지 않는다
-    change(admin, "signup-gate", body("닫힘", "초대만", "초대 시험", null, null))
+    change(admin, "signup-gate", body("닫힘", "초대만", "초대 시험", null))
         .andExpect(status().isUnprocessableContent());
     assertThat(count("select count(*) from mlaa.outside_event where kind = '운영 제어 바꿈'"))
         .isEqualTo(events);
-    String raise = approve("가입 문", "닫힘", "초대만", "초대 시험", null);
-    change(admin, "signup-gate", body("닫힘", "초대만", "초대 시험", raise, null))
+    String raise = approve("가입 문", "닫힘", "초대만", "초대 시험");
+    change(admin, "signup-gate", body("닫힘", "초대만", "초대 시험", raise))
         .andExpect(responseSchema("put", ONE, 200))
         .andExpect(jsonPath("$.public_approval_id").doesNotExist());
 
     // 가입 문 낮추기(초대만 → 닫힘) — 바로
-    change(admin, "signup-gate", body("초대만", "닫힘", "긴급 닫기", null, null)).andExpect(status().isOk());
+    change(admin, "signup-gate", body("초대만", "닫힘", "긴급 닫기", null)).andExpect(status().isOk());
 
     // 하루 가입 상한 내리기 — 바로, 올리기 — 승인
-    change(admin, "signup-daily-limit", body("20", "15", "내림", null, null))
-        .andExpect(status().isOk());
-    change(admin, "signup-daily-limit", body("15", "30", "올림", null, null))
+    change(admin, "signup-daily-limit", body("20", "15", "내림", null)).andExpect(status().isOk());
+    change(admin, "signup-daily-limit", body("15", "30", "올림", null))
         .andExpect(status().isUnprocessableContent());
-    String up = approve("하루 가입 상한", "15", "30", "올림", null);
+    String up = approve("하루 가입 상한", "15", "30", "올림");
     // 승인은 그 입력에 묶인다 — 다른 값으로는 쓰지 못한다
-    change(admin, "signup-daily-limit", body("15", "40", "올림", up, null))
+    change(admin, "signup-daily-limit", body("15", "40", "올림", up))
         .andExpect(status().isUnprocessableContent());
-    change(admin, "signup-daily-limit", body("15", "30", "올림", up, null))
-        .andExpect(status().isOk());
+    change(admin, "signup-daily-limit", body("15", "30", "올림", up)).andExpect(status().isOk());
 
     // 인증번호 하루 상한 — 같은 규칙
-    change(admin, "code-daily-limit", body("100", "50", "내림", null, null))
-        .andExpect(status().isOk());
-    String codeUp = approve("인증번호 하루 상한", "50", "300", "올림", null);
-    change(admin, "code-daily-limit", body("50", "300", "올림", codeUp, null))
-        .andExpect(status().isOk());
+    change(admin, "code-daily-limit", body("100", "50", "내림", null)).andExpect(status().isOk());
+    String codeUp = approve("인증번호 하루 상한", "50", "300", "올림");
+    change(admin, "code-daily-limit", body("50", "300", "올림", codeUp)).andExpect(status().isOk());
 
     mvc.perform(get(PATH).cookie(admin))
         .andExpect(jsonPath("$.gate.value").value("닫힘"))
@@ -315,8 +254,7 @@ class ServiceControlIntegrationTests {
 
   @Test
   void 사건과_지금_값은_한_처리이고_그_사이_다른_바꿈이_있으면_409로_아무것도_바꾸지_않는다() throws Exception {
-    change(admin, "signup-daily-limit", body("20", "12", "내림", null, null))
-        .andExpect(status().isOk());
+    change(admin, "signup-daily-limit", body("20", "12", "내림", null)).andExpect(status().isOk());
     assertThat(
             count(
                 "select count(*) from mlaa.service_control_current c join mlaa.outside_event e"
@@ -326,82 +264,61 @@ class ServiceControlIntegrationTests {
 
     long events = count("select count(*) from mlaa.outside_event");
     // 화면이 옛 값(20)을 보고 있다 — 승인은 그 입력대로 받았어도 지금 값과 다르면 바꾸지 않는다
-    String stale = approve("하루 가입 상한", "20", "25", "올림", null);
-    change(admin, "signup-daily-limit", body("20", "25", "올림", stale, null))
+    String stale = approve("하루 가입 상한", "20", "25", "올림");
+    change(admin, "signup-daily-limit", body("20", "25", "올림", stale))
         .andExpect(status().isConflict());
     assertThat(count("select count(*) from mlaa.outside_event")).isEqualTo(events);
     assertThat(count("select ctrl_value from mlaa.service_control_current where ctrl = '하루 가입 상한'"))
         .isEqualTo(12);
 
     // 바뀐 것이 없으면 거부 · 모르는 제어는 없는 주소
-    change(admin, "signup-daily-limit", body("12", "12", "그대로", null, null))
+    change(admin, "signup-daily-limit", body("12", "12", "그대로", null))
         .andExpect(status().isUnprocessableContent());
-    change(admin, "new-invite", body("허용", "중지", "멈춤", null, null))
-        .andExpect(status().isNotFound());
+    change(admin, "new-invite", body("허용", "중지", "멈춤", null)).andExpect(status().isNotFound());
   }
 
   @Test
-  void 열림은_확인_목록을_다_채워야_하고_같은_처리로_공개_승인_기록을_남긴다() throws Exception {
-    String fake = "00000000-0000-7000-8000-000000000999";
-    // 확인 목록 없이
-    change(admin, "signup-gate", body("닫힘", "열림", "공개", fake, null))
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.errors[0].field").value("/public_approval"));
-    // 관문 하나가 빠짐
-    change(
-            admin,
-            "signup-gate",
-            body("닫힘", "열림", "공개", fake, publicApproval(gates(List.of("root"), List.of(), true))))
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.errors[0].field").value("/public_approval/gates"));
-    // 줄이지 못하는 관문(법적 고지 · 동의)을 줄임
-    change(
-            admin,
-            "signup-gate",
-            body("닫힘", "열림", "공개", fake, publicApproval(gates(List.of(), List.of("legal"), true))))
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.errors[0].field").value("/public_approval/gates/5/result"));
-    // 줄임인데 책임자가 빔
-    change(
-            admin,
-            "signup-gate",
-            body("닫힘", "열림", "공개", fake, publicApproval(gates(List.of(), List.of("abuse"), false))))
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.errors[0].field").value("/public_approval/gates/1/owner"));
-    // 열림이 아닌데 공개 승인을 보냄
-    change(
-            admin,
-            "signup-daily-limit",
-            body("20", "10", "내림", null, publicApproval(gates(List.of(), List.of(), true))))
+  void 열림은_패스키_다시_확인과_사유만으로_바뀌고_운영_제어_바꿈_한_줄만_남는다() throws Exception {
+    long events = count("select count(*) from mlaa.outside_event");
+    // 재확인 없이는 바꾸지 않는다
+    change(admin, "signup-gate", body("닫힘", "열림", "공개", null))
         .andExpect(status().isUnprocessableContent());
-    assertThat(count("select count(*) from mlaa.outside_event where kind = '공개 승인'")).isZero();
+    assertThat(count("select count(*) from mlaa.outside_event")).isEqualTo(events);
 
-    List<Map<String, String>> rows = gates(List.of(), List.of("abuse"), true);
-    String gatesJson = JSON.writeValueAsString(rows);
-    String approval = approve("가입 문", "닫힘", "열림", "공개 시범", gatesJson);
-    change(admin, "signup-gate", body("닫힘", "열림", "공개 시범", approval, publicApproval(rows)))
+    // 옛 확인 목록 칸을 보내도 서버는 읽지 않는다 — 재확인과 사유만 본다
+    String approval = approve("가입 문", "닫힘", "열림", "공개");
+    change(
+            admin,
+            "signup-gate",
+            "{\"base_value\":\"닫힘\",\"value\":\"열림\",\"reason\":\"공개\",\"approval_id\":\""
+                + approval
+                + "\",\"public_approval\":{\"deploy_version\":\"v1\",\"gates\":[]}}")
         .andExpect(responseSchema("put", ONE, 200))
-        .andExpect(jsonPath("$.public_approval_id").exists());
+        .andExpect(jsonPath("$.event_id").exists())
+        .andExpect(jsonPath("$.public_approval_id").doesNotExist());
 
     mvc.perform(get(PATH).cookie(admin))
         .andExpect(responseSchema(PATH))
         .andExpect(jsonPath("$.gate.value").value("열림"))
         .andExpect(jsonPath("$.gate.effective").value("열림"))
-        .andExpect(jsonPath("$.gate.public_approved").value(true))
-        .andExpect(jsonPath("$.public_approval.env").value("local"))
-        .andExpect(jsonPath("$.public_approval.deploy_version").value("v1.0.0"))
-        .andExpect(jsonPath("$.public_approval.summary").value("통과 13 · 줄임 1 · 해당 없음 0"))
-        .andExpect(jsonPath("$.public_approval.approved_by").value("운영 담당"))
-        .andExpect(jsonPath("$.public_approval.gates[1].gate").value("abuse"))
-        .andExpect(jsonPath("$.public_approval.gates[1].owner").value("운영 담당"))
+        .andExpect(jsonPath("$.public_approval").doesNotExist())
+        .andExpect(jsonPath("$.history[0].control").value("가입 문"))
         .andExpect(jsonPath("$.history[0].previous").value("닫힘"))
-        .andExpect(jsonPath("$.history[0].value").value("열림"));
+        .andExpect(jsonPath("$.history[0].value").value("열림"))
+        .andExpect(jsonPath("$.history[0].reason").value("공개"))
+        .andExpect(jsonPath("$.history[0].changed_by").value("운영 담당"));
+    assertThat(count("select count(*) from mlaa.outside_event")).isEqualTo(events + 1);
+    assertThat(count("select count(*) from mlaa.outside_event where kind = '공개 승인'")).isZero();
     assertThat(
             count(
-                "select count(*) from mlaa.outside_event a join mlaa.outside_event c on c.at = a.at"
-                    + " and c.op_id = a.op_id where a.kind = '공개 승인' and c.kind = '운영 제어 바꿈'"
-                    + " and c.ctrl_value = '열림'"))
+                "select count(*) from mlaa.outside_event where kind = '운영 제어 바꿈'"
+                    + " and ctrl_value = '열림' and basis like '%;승인=' || '"
+                    + approval
+                    + "'"))
         .isEqualTo(1);
     mvc.perform(get("/api/v1/public/signup-gate")).andExpect(jsonPath("$.gate").value("열림"));
+
+    // 낮추기는 재확인 없이 바로
+    change(admin, "signup-gate", body("열림", "초대만", "초대로 낮춤", null)).andExpect(status().isOk());
   }
 }

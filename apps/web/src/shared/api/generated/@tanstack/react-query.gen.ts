@@ -3233,7 +3233,7 @@ export const postOrgTeamsTeamIdArchiveMutation = (options?: Partial<Options<Post
 export const getOpsServiceControlsQueryKey = (options?: Options<GetOpsServiceControlsData>) => createQueryKey('getOpsServiceControls', options);
 
 /**
- * 서비스 관리 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한의 지금 값과 오늘의 셈, 마지막 공개 승인 기록, 운영 제어 바꿈 최근 20줄, 공개 전 관문 확인 목록
+ * 서비스 관리 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한의 지금 값과 오늘의 셈, 운영 제어 바꿈 최근 20줄
  */
 export const getOpsServiceControlsOptions = (options?: Options<GetOpsServiceControlsData>) => queryOptions<GetOpsServiceControlsResponse, AxiosError<GetOpsServiceControlsError>, GetOpsServiceControlsResponse, ReturnType<typeof getOpsServiceControlsQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -3249,7 +3249,7 @@ export const getOpsServiceControlsOptions = (options?: Options<GetOpsServiceCont
 });
 
 /**
- * 서비스 관리 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한 하나를 바꾼다(올리는 바꿈은 본인 패스키 다시 확인, 열림은 같은 처리로 공개 승인 기록)
+ * 서비스 관리 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한 하나를 바꾼다(올리는 바꿈 — 열기 포함 — 은 본인 패스키 다시 확인)
  */
 export const putOpsServiceControlsControlMutation = (options?: Partial<Options<PutOpsServiceControlsControlData>>): UseMutationOptions<PutOpsServiceControlsControlResponse, AxiosError<PutOpsServiceControlsControlError>, Options<PutOpsServiceControlsControlData>> => {
     const mutationOptions: UseMutationOptions<PutOpsServiceControlsControlResponse, AxiosError<PutOpsServiceControlsControlError>, Options<PutOpsServiceControlsControlData>> = {

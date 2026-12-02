@@ -1898,7 +1898,7 @@ export const postOrgTeamsTeamIdArchive = <ThrowOnError extends boolean = false>(
 });
 
 /**
- * 서비스 관리 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한의 지금 값과 오늘의 셈, 마지막 공개 승인 기록, 운영 제어 바꿈 최근 20줄, 공개 전 관문 확인 목록
+ * 서비스 관리 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한의 지금 값과 오늘의 셈, 운영 제어 바꿈 최근 20줄
  */
 export const getOpsServiceControls = <ThrowOnError extends boolean = false>(options?: Options<GetOpsServiceControlsData, ThrowOnError>): RequestResult<GetOpsServiceControlsResponses, GetOpsServiceControlsErrors, ThrowOnError> => (options?.client ?? client).get<GetOpsServiceControlsResponses, GetOpsServiceControlsErrors, ThrowOnError>({
     responseType: 'json',
@@ -1912,7 +1912,7 @@ export const getOpsServiceControls = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
- * 서비스 관리 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한 하나를 바꾼다(올리는 바꿈은 본인 패스키 다시 확인, 열림은 같은 처리로 공개 승인 기록)
+ * 서비스 관리 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한 하나를 바꾼다(올리는 바꿈 — 열기 포함 — 은 본인 패스키 다시 확인)
  */
 export const putOpsServiceControlsControl = <ThrowOnError extends boolean = false>(options: Options<PutOpsServiceControlsControlData, ThrowOnError>): RequestResult<PutOpsServiceControlsControlResponses, PutOpsServiceControlsControlErrors, ThrowOnError> => (options.client ?? client).put<PutOpsServiceControlsControlResponses, PutOpsServiceControlsControlErrors, ThrowOnError>({
     responseType: 'json',

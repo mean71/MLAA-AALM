@@ -44,14 +44,14 @@ INSERT INTO mlaa.role_grant_revocation (grant_id, org_id, by_id, basis_grant_id,
 -- @test 올리는 바꿈(닫힘 → 초대만)에 승인이 없으면 거부된다
 -- @as mlaa_app
 -- @expect fail
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '가입 문', '닫힘', '초대만', '시험', NULL, NULL, NULL);
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '가입 문', '닫힘', '초대만', '시험', NULL);
 -- @end
 
 -- @test 승인이 있으면 사건 한 줄과 지금 값이 한 처리로 바뀐다
 -- @as mlaa_app
 -- @expect ok
 -- @want 초대만
-SELECT o_approval_event_id IS NULL FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '가입 문', '닫힘', '초대만', '시험 열기', '1d000000-0000-4000-8000-0000000000aa', NULL, NULL);
+SELECT o_event_id IS NOT NULL FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '가입 문', '닫힘', '초대만', '시험 열기', '1d000000-0000-4000-8000-0000000000aa');
 SELECT ctrl_value FROM mlaa.service_control_current WHERE ctrl = '가입 문';
 -- @end
 
@@ -68,22 +68,22 @@ WHERE c.ctrl = '가입 문' AND e.op_id = '1d000000-0000-4000-8000-0000000000c0'
 -- @as mlaa_app
 -- @expect ok
 -- @want 닫힘
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '가입 문', '초대만', '닫힘', '시험 닫기', NULL, NULL, NULL);
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '가입 문', '초대만', '닫힘', '시험 닫기', NULL);
 SELECT ctrl_value FROM mlaa.service_control_current WHERE ctrl = '가입 문';
 -- @end
 
 -- @test 화면이 본 값이 지금 값과 다르면(그 사이 다른 바꿈) 거부된다
 -- @as mlaa_app
 -- @expect fail
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '가입 문', '초대만', '열림', '늦은 화면', '1d000000-0000-4000-8000-0000000000aa', 'v1', '[{"gate":"legal","result":"통과"}]');
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '가입 문', '초대만', '열림', '늦은 화면', '1d000000-0000-4000-8000-0000000000aa');
 -- @end
 
 -- @test 상한 내리기는 승인 없이, 올리기는 승인이 있어야 된다
 -- @as mlaa_app
 -- @expect ok
 -- @want 15|30
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '하루 가입 상한', '20', '15', '내림', NULL, NULL, NULL);
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '인증번호 하루 상한', '100', '30', '내림', NULL, NULL, NULL);
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '하루 가입 상한', '20', '15', '내림', NULL);
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '인증번호 하루 상한', '100', '30', '내림', NULL);
 SELECT (SELECT ctrl_value FROM mlaa.service_control_current WHERE ctrl = '하루 가입 상한'),
        (SELECT ctrl_value FROM mlaa.service_control_current WHERE ctrl = '인증번호 하루 상한');
 -- @end
@@ -91,66 +91,65 @@ SELECT (SELECT ctrl_value FROM mlaa.service_control_current WHERE ctrl = '하루
 -- @test 상한 올리기에 승인이 없으면 거부된다
 -- @as mlaa_app
 -- @expect fail
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '인증번호 하루 상한', '30', '500', '올림', NULL, NULL, NULL);
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '인증번호 하루 상한', '30', '500', '올림', NULL);
 -- @end
 
 -- @test 0보다 작은 상한은 거부된다
 -- @as mlaa_app
 -- @expect fail
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '하루 가입 상한', '15', '-1', '틀림', NULL, NULL, NULL);
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '하루 가입 상한', '15', '-1', '틀림', NULL);
 -- @end
 
 -- @test 빈 사유는 거부된다
 -- @as mlaa_app
 -- @expect fail
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '하루 가입 상한', '15', '10', '  ', NULL, NULL, NULL);
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '하루 가입 상한', '15', '10', '  ', NULL);
 -- @end
 
 -- @test 이 함수가 맡지 않는 제어(신규 초대)는 거부된다
 -- @as mlaa_app
 -- @expect fail
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '신규 초대', '허용', '중지', '틀림', NULL, NULL, NULL);
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '신규 초대', '허용', '중지', '틀림', NULL);
 -- @end
 
--- @test 열림은 관문 목록 없이는 거부된다
+-- @test 열림에 승인이 없으면 거부된다
 -- @as mlaa_app
 -- @expect fail
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '가입 문', '닫힘', '열림', '공개', '1d000000-0000-4000-8000-0000000000aa', 'v1', NULL);
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '가입 문', '닫힘', '열림', '공개', NULL);
 -- @end
 
--- @test 열림은 같은 처리로 공개 승인 기록(환경 = DB 환경 표지 · 배포 버전 · 관문 결과 요약 · 관문 줄)을 남긴다
+-- @test 열림은 승인과 사유만으로 바뀌고 운영 제어 바꿈 한 줄만 남는다(다른 사건 없음)
 -- @as mlaa_app
 -- @expect ok
 -- @want 열림|1
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '가입 문', '닫힘', '열림', '공개 시범',
-  '1d000000-0000-4000-8000-0000000000aa', 'v1.2.3',
-  '[{"gate":"legal","result":"통과"},{"gate":"abuse","result":"줄임","done":"상한","risk":"동시 요청","owner":"담당","review_on":"2027-01-18"},{"gate":"perf","result":"해당 없음"}]');
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c0', '가입 문', '닫힘', '열림', '공개',
+  '1d000000-0000-4000-8000-0000000000aa');
 SELECT (SELECT ctrl_value FROM mlaa.service_control_current WHERE ctrl = '가입 문'),
-       (SELECT count(*) FROM mlaa.service_control_history('1d000000-0000-4000-8000-0000000000c0', 20) h
-        WHERE h.kind = '공개 승인' AND h.env = 'local' AND h.deploy_ver = 'v1.2.3'
-          AND h.gate_ref = '통과 1 · 줄임 1 · 해당 없음 1' AND h.gates LIKE '%"review_on"%');
+       (SELECT count(*) FROM mlaa.service_control_history('1d000000-0000-4000-8000-0000000000c0', 1) h
+        WHERE h.kind = '운영 제어 바꿈' AND h.ctrl_prev = '닫힘' AND h.ctrl_value = '열림' AND h.reason = '공개');
 -- @end
 
--- @test 공개 승인 기록과 운영 제어 바꿈은 같은 시각 · 같은 처리자다
+-- @test 열림으로 바꾼 처리는 공개 승인 사건을 남기지 않는다
 -- @as admin
 -- @expect ok
--- @want 1
-SELECT count(*) FROM mlaa.outside_event a JOIN mlaa.outside_event c ON c.at = a.at AND c.op_id = a.op_id
-WHERE a.kind = '공개 승인' AND c.kind = '운영 제어 바꿈' AND c.ctrl_value = '열림';
+-- @want 0|1
+SELECT (SELECT count(*) FROM mlaa.outside_event WHERE kind = '공개 승인'),
+       (SELECT count(*) FROM mlaa.outside_event WHERE kind = '운영 제어 바꿈' AND ctrl_value = '열림'
+          AND basis LIKE '%;승인=1d000000-0000-4000-8000-0000000000aa');
 -- @end
 
--- @test 마지막 바꿈 읽기: 운영 제어 바꿈은 최근 n줄, 공개 승인은 마지막 한 줄
+-- @test 마지막 바꿈 읽기: 운영 제어 바꿈만 최근 n줄
 -- @as mlaa_app
 -- @expect ok
--- @want 2|1
-SELECT count(*) FILTER (WHERE kind = '운영 제어 바꿈'), count(*) FILTER (WHERE kind = '공개 승인')
+-- @want 2|0
+SELECT count(*) FILTER (WHERE kind = '운영 제어 바꿈'), count(*) FILTER (WHERE kind <> '운영 제어 바꿈')
 FROM mlaa.service_control_history('1d000000-0000-4000-8000-0000000000c0', 2);
 -- @end
 
 -- @test 할당을 회수한 서비스 관리자 계정은 바꾸지 못한다(함수 안 다시 확인)
 -- @as mlaa_app
 -- @expect fail
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c1', '하루 가입 상한', '15', '10', '내림', NULL, NULL, NULL);
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000c1', '하루 가입 상한', '15', '10', '내림', NULL);
 -- @end
 
 -- @test 할당을 회수한 서비스 관리자 계정은 마지막 바꿈도 읽지 못한다
@@ -162,7 +161,7 @@ SELECT count(*) FROM mlaa.service_control_history('1d000000-0000-4000-8000-00000
 -- @test 고객 조직의 소유자 계정은 바꾸지 못한다(주인 역할이어도)
 -- @as mlaa_app
 -- @expect fail
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000b1', '하루 가입 상한', '15', '10', '내림', NULL, NULL, NULL);
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000b1', '하루 가입 상한', '15', '10', '내림', NULL);
 -- @end
 
 -- @test 고객 조직의 소유자 계정은 마지막 바꿈을 읽지 못한다
@@ -183,7 +182,7 @@ ON CONFLICT DO NOTHING;
 -- @test 그래도 고객 조직 소유자 계정은 바꾸지 못한다
 -- @as mlaa_app
 -- @expect fail
-SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000b1', '하루 가입 상한', '15', '10', '내림', NULL, NULL, NULL);
+SELECT * FROM mlaa.service_control_change('1d000000-0000-4000-8000-0000000000b1', '하루 가입 상한', '15', '10', '내림', NULL);
 -- @end
 
 -- @do 손으로 넣은 줄을 거둔다

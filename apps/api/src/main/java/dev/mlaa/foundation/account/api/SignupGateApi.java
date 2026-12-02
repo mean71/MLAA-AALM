@@ -16,8 +16,7 @@ public interface SignupGateApi {
    * 오늘의 가입 문.
    *
    * @param stored 저장한 가입 문 값(열림 · 초대만 · 닫힘) — 줄이 없으면 null
-   * @param effective 가입이 지금 받는 값 — 오늘 상한에 닿았거나 공개 승인 기록이 없으면 열림도 초대만
-   * @param publicApproved 공개 승인 기록이 있는가
+   * @param effective 가입이 지금 받는 값 — 오늘 상한에 닿았으면 열림도 초대만
    * @param signupsToday 오늘(서비스 날짜) 가입이 끝난 수
    * @param signupDailyLimit 하루 가입 상한 — 줄이 없으면 null
    * @param signupLimitReachedToday 오늘 가입 상한에 닿았는가
@@ -28,7 +27,6 @@ public interface SignupGateApi {
   record Today(
       @Nullable String stored,
       String effective,
-      boolean publicApproved,
       long signupsToday,
       @Nullable String signupDailyLimit,
       boolean signupLimitReachedToday,

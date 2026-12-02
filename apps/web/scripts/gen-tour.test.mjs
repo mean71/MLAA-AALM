@@ -154,6 +154,7 @@ test('틀 부품의 입구 주소는 열린 화면으로 세지 않는다 — �
 });
 
 test('모르는 접근 값이면 멈춘다', () => {
+  assert.equal(whoOpens(['P-OP-INVITE', 'P-OP-SERVICE-CONTROL']), 'service-admin');
   assert.throws(() => whoOpens(['P-OTHER']), /여는 사람을 정할 수 없는/);
   const i = input();
   i.front.routes[1].access = ['P-OTHER'];

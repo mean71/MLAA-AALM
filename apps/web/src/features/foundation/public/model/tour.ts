@@ -7,7 +7,7 @@ export type TourScreen = TourData['screens'][number];
 export type TourFeature = TourData['features'][number];
 export type FeatureKey = TourFeature['key'];
 export type OpenWay = 'direct' | 'in-project' | 'from-list';
-export type Who = 'pre-auth' | 'signed-in' | 'project-role' | 'org-admin';
+export type Who = 'pre-auth' | 'signed-in' | 'project-role' | 'org-admin' | 'service-admin';
 
 /** 여는 길의 낱말 */
 export const OPEN_TEXT: Readonly<Record<Exclude<OpenWay, 'direct'>, MessageKey>> = {
@@ -21,6 +21,7 @@ export const WHO_TEXT: Readonly<Record<Who, { label: MessageKey; tone: StatusTon
   'signed-in': { label: 'about.tour.who.signedIn', tone: 'info' },
   'project-role': { label: 'about.tour.who.projectRole', tone: 'progress' },
   'org-admin': { label: 'about.tour.who.orgAdmin', tone: 'warning' },
+  'service-admin': { label: 'about.tour.who.serviceAdmin', tone: 'warning' },
 };
 
 /** 열린 화면을 기능 묶음 차례대로 나눈다 — 화면이 없는 묶음은 뺀다 */

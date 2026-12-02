@@ -14,6 +14,7 @@ export default [
   ]),
   layout('app/layouts/app-shell.tsx', [
     route('ops', 'pages/foundation/admin/pg-adm-00.route.tsx', { id: 'PG-ADM-00' }),
+    route('ops/invitations', 'pages/foundation/admin/pg-adm-01.route.tsx', { id: 'PG-ADM-01' }),
     route('org/users', 'pages/foundation/org/pg-org-01.route.tsx', { id: 'PG-ORG-01' }),
     route('org/users/:accountId', 'pages/foundation/org/pg-org-02.route.tsx', { id: 'PG-ORG-02' }),
     route('org/audit', 'pages/foundation/org/pg-org-07.route.tsx', { id: 'PG-ORG-07' }),

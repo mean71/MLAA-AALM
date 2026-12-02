@@ -3,7 +3,7 @@ import {
   type RouteAccess,
   type RouteId,
 } from '../../shared/config/route-guards.generated';
-import { OPS_ENTRY_PATH } from '../../features/foundation/admin';
+import { OPS_CONTROLS_PATH, OPS_ENTRY_PATH } from '../../features/foundation/admin';
 import type { MessageKey } from '../../shared/i18n/t';
 import type { IconName } from '../../shared/ui/icon/icon';
 
@@ -89,21 +89,26 @@ export const PROJECT_NAV: NavTree = {
 
 /**
  * 서비스 관리의 메뉴 — 서비스 관리자 계정에만 뜨고, 조직 화면의 메뉴와 섞이지 않는다.
- * 묶음은 열린 서비스 관리 화면만 싣는다(지금은 없다 — 맨 위의 입구 한 줄만).
+ * 묶음은 열린 서비스 관리 화면만 싣는다.
  */
 export const OPS_NAV: NavTree = {
   menuDesignId: 'PG-ADM-00:tr-menu',
   top: { id: 'PG-ADM-00', label: 'nav.ops', icon: 'lock', to: OPS_ENTRY_PATH },
-  groups: [],
+  groups: [
+    {
+      label: 'nav.group.opsAccount',
+      items: [{ id: 'PG-ADM-01', label: 'nav.opsControls', icon: 'key', to: OPS_CONTROLS_PATH }],
+    },
+  ],
   bottom: null,
 };
 
 /**
- * 계정에 맞는 메뉴(프로젝트를 열지 않은 화면) — 서비스 관리자 계정은 서비스 관리 메뉴,
+ * 계정에 맞는 메뉴(프로젝트를 열지 않은 화면) — 서비스 관리자 계정은 서비스 범위의 내 권한으로 거른 서비스 관리 메뉴,
  * 그 밖의 계정은 조직 범위의 내 권한으로 거른 메뉴.
  */
 export function shellNav(serviceAdmin: boolean, actions: readonly string[] | null): NavTree {
-  return serviceAdmin ? OPS_NAV : visibleNav(APP_NAV, actions);
+  return visibleNav(serviceAdmin ? OPS_NAV : APP_NAV, actions);
 }
 
 /**
@@ -144,6 +149,7 @@ export function fillPath(
 const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-HOME-01': 'page.projects.title',
   'PG-ADM-00': 'page.ops.title',
+  'PG-ADM-01': 'page.opsControls.title',
   'PG-ORG-07': 'page.orgAudit.title',
   'PG-PRJ-02': 'page.projectAudit.title',
   'PG-ORG-01': 'page.orgUsers.title',

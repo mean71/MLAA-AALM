@@ -45,6 +45,8 @@ test('요구를 휴지통에 보내고 복원하고, 프로젝트를 보관하�
     await member.getByRole('button', { name: '요구 만들기', exact: true }).click();
     const panel = member.getByRole('complementary', { name: '요구 만들기' });
     await panel.getByLabel('이름').fill(title);
+    // 주소를 새로 열면 방금 만든 영역이 저절로 골라지지 않을 수 있다 — 직접 고른다
+    await panel.getByLabel('기능 영역', { exact: true }).selectOption({ label: '회원 관리' });
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(
       member.getByRole('heading', { name: new RegExp(`^REQ-\\d+ ${title}$`) }),

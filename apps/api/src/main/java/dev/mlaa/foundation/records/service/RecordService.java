@@ -620,7 +620,8 @@ public class RecordService implements RecordAccess {
             if (approved == null) {
               // 요구가 가리키는 기능 영역은 휴지통에 넣지 못한다 — 가리키는 요구를 먼저 옮기거나 풀어야 한다
               if (latest.kind().equals(AREA)) {
-                int pointing = mapper.countReferrersOfKind(recordId, latest.projectId(), REQUIREMENT);
+                int pointing =
+                    mapper.countReferrersOfKind(recordId, latest.projectId(), REQUIREMENT);
                 if (pointing > 0) {
                   throw new MlaaException(
                       ErrorCode.VALUE_CHECK_FAILED,

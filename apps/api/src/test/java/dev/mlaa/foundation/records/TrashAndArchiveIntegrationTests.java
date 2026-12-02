@@ -201,7 +201,11 @@ class TrashAndArchiveIntegrationTests {
         .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("요구 1건")));
     assertThat(count("select count(*) from mlaa.audit_log where decision = '거부'"))
         .isEqualTo(denied + 1);
-    assertThat(count("select count(*) from mlaa.record where id = '" + area + "' and trashed_at is null"))
+    assertThat(
+            count(
+                "select count(*) from mlaa.record where id = '"
+                    + area
+                    + "' and trashed_at is null"))
         .isEqualTo(1);
 
     // 가리키는 요구를 먼저 휴지통에 넣으면 영역도 옮겨진다. 요구는 영역을 먼저 복원해야 돌아온다
@@ -320,10 +324,12 @@ class TrashAndArchiveIntegrationTests {
         from mlaa.record_version where rec_id = '%s' and ver = 1
         """
             .formatted(record));
-    delete(record, 2, admin)
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.version").value(3));
-    assertThat(count("select count(*) from mlaa.record where id = '" + record + "' and trashed_at is null"))
+    delete(record, 2, admin).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+    assertThat(
+            count(
+                "select count(*) from mlaa.record where id = '"
+                    + record
+                    + "' and trashed_at is null"))
         .isEqualTo(1);
     mvc.perform(get("/api/v1/records/" + record).cookie(admin))
         .andExpect(jsonPath("$.version").value(3))
@@ -332,9 +338,7 @@ class TrashAndArchiveIntegrationTests {
     delete(record, 3, admin).andExpect(status().isUnprocessableContent());
 
     // 복원은 폐기 앞 상태로 되돌린 새 버전 — 옛 버전은 그대로
-    restore(record, 3)
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.version").value(4));
+    restore(record, 3).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
     mvc.perform(get("/api/v1/records/" + record).cookie(admin))
         .andExpect(jsonPath("$.field_values['req.status']").value("후보"));
     assertThat(count("select count(*) from mlaa.record_version where rec_id = '" + record + "'"))

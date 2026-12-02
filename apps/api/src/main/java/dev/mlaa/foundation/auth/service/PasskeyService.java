@@ -4,11 +4,13 @@ import dev.mlaa.foundation.audit.api.AuditActor;
 import dev.mlaa.foundation.audit.api.AuditEntry;
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.ConfirmedActor;
+import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.auth.domain.ActivationCode;
 import dev.mlaa.foundation.auth.domain.LinkedAccount;
 import dev.mlaa.foundation.auth.domain.StoredCredential;
 import dev.mlaa.foundation.auth.dto.ActivationCheck;
 import dev.mlaa.foundation.auth.dto.CeremonyResponse;
+import dev.mlaa.foundation.auth.dto.MyPasskeyDtos;
 import dev.mlaa.foundation.auth.dto.PasskeyRegisterRequest;
 import dev.mlaa.foundation.auth.dto.PasskeyRegisterResponse;
 import dev.mlaa.foundation.auth.dto.SessionCreateRequest;
@@ -21,11 +23,14 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.common.PasskeyPort;
 import dev.mlaa.global.common.RelyingParty;
+import dev.mlaa.global.port.ConfirmationPort;
+import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -55,7 +60,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 패스키 — 등록(시작 · 끝)과 로그인(시작 · 끝).
+ * 패스키 — 등록(시작 · 끝) · 로그인(시작 · 끝) · 로그인한 본인의 패스키 보기 · 더하기 · 지우기.
  *
  * <p>서명 검증은 검증 부품에 맡기고, 경로 · 본문 · 응답은 API 계약대로 여기서 맞춘다. 서버에는 패스키의 공개 쪽만 남는다. 의식의 도전값은 한 번만 쓰인다. 로그인
  * 실패는 까닭을 가르지 않고 한 모양(401)으로 답한다 — 그 계정이 있는지 드러내지 않는다.
@@ -66,6 +71,15 @@ public class PasskeyService implements PasskeyPort {
   private static final Logger log = LoggerFactory.getLogger(PasskeyService.class);
   private static final Set<String> FIRST_REGISTRATION_ORIGINS = Set.of("가입", "연결 발급");
 
+  /** 내 패스키 더하기 · 지우기 — 역할로 주지 않고 자기 계정에만(사람 승인이 계정 · 연결에 묶여 그 조건이 된다) */
+  private static final String AUTH_METHOD = "P-AUTH-METHOD";
+
+  /** 그 승인을 여는 대상 종류 */
+  private static final String METHOD_TARGET = "확인 수단 추가·삭제";
+
+  /** 로그인한 사람의 더하기 의식이 묶이는 값의 머리 — 등록 코드 의식과 섞이지 않게 */
+  private static final String MY_PREFIX = "me:";
+
   private final PasskeyMapper mapper;
   private final PasskeyCredentialStore store;
   private final CeremonyStore ceremonies;
@@ -74,6 +88,8 @@ public class PasskeyService implements PasskeyPort {
   private final CodeHasher hasher;
   private final DbScope scope;
   private final Clock clock;
+  private final ConfirmationPort confirmations;
+  private final RequestLedgerPort ledger;
   private final Webauthn4JRelyingPartyOperations operations;
   private final JsonMapper json =
       JsonMapper.builder().addModule(new WebauthnJacksonModule()).build();
@@ -87,7 +103,9 @@ public class PasskeyService implements PasskeyPort {
       CodeHasher hasher,
       DbScope scope,
       Clock clock,
-      RelyingParty relyingParty) {
+      RelyingParty relyingParty,
+      ConfirmationPort confirmations,
+      RequestLedgerPort ledger) {
     this.mapper = mapper;
     this.store = store;
     this.ceremonies = ceremonies;
@@ -96,6 +114,8 @@ public class PasskeyService implements PasskeyPort {
     this.hasher = hasher;
     this.scope = scope;
     this.clock = clock;
+    this.confirmations = confirmations;
+    this.ledger = ledger;
     this.operations =
         new Webauthn4JRelyingPartyOperations(
             store,
@@ -295,6 +315,166 @@ public class PasskeyService implements PasskeyPort {
     }
   }
 
+  // ---------------------------------------------------------------- 내 패스키(로그인한 본인)
+
+  /** 내 패스키 목록 — 사람 세션의 자기 계정 연결 것만 */
+  @Transactional(readOnly = true)
+  public MyPasskeyDtos.Page myPasskeys(CurrentAccount current) {
+    requireHuman(current, "P-SELF", null);
+    scope.organization(current.organizationId());
+    return new MyPasskeyDtos.Page(
+        mapper.myCredentials(current.linkId()).stream()
+            .map(row ->
+                new MyPasskeyDtos.Item(
+                    row.id(),
+                    row.kind(),
+                    row.label(),
+                    row.backupEligible(),
+                    row.addedAt(),
+                    row.lastUsed(),
+                    row.removedAt()))
+            .toList());
+  }
+
+  /** 패스키 더하기의 시작 — 이미 이 계정에 있는 패스키는 다시 만들지 않게 기기에 알린다 */
+  @Transactional
+  public CeremonyResponse startAdding(CurrentAccount current) {
+    requireHuman(current, AUTH_METHOD, null);
+    scope.organization(current.organizationId());
+    LinkedAccount account = mapper.linkedAccount(current.linkId());
+    if (account == null || !account.usable()) {
+      throw new MlaaException(ErrorCode.UNAUTHENTICATED);
+    }
+    store.registering(new PasskeyCredentialStore.Target(account, current.organizationId()));
+    try {
+      PublicKeyCredentialCreationOptions options =
+          operations.createPublicKeyCredentialCreationOptions(
+              new ImmutablePublicKeyCredentialCreationOptionsRequest(
+                  UsernamePasswordAuthenticationToken.authenticated(
+                      account.accountId().toString(), null, List.of())));
+      String ceremonyId = hasher.randomToken();
+      Instant expiresAt = ceremonies.put(ceremonyId, options, MY_PREFIX + current.linkId());
+      return new CeremonyResponse(ceremonyId, expiresAt, json.valueToTree(options));
+    } finally {
+      store.clear();
+    }
+  }
+
+  /** 패스키 더하기의 끝 — 이미 등록된 패스키로 다시 확인한 승인을 같은 처리에서 소비하고 새 패스키를 저장한다. 의식은 이 계정 연결이 시작한 것만 받는다. */
+  @Transactional
+  public MyPasskeyDtos.Added finishAdding(
+      CurrentAccount current, MyPasskeyDtos.AddRequest request, RequestLedgerPort.Key key) {
+    requireHuman(current, AUTH_METHOD, null);
+    return AuditLog.attempt(
+        audit,
+        current,
+        AUTH_METHOD,
+        null,
+        () -> {
+          scope.organization(current.organizationId());
+          MyPasskeyDtos.Added earlier = ledger.begin(current, key, MyPasskeyDtos.Added.class);
+          if (earlier != null) {
+            return earlier;
+          }
+          confirmations.consume(current, request.approvalId(), methodBinding(null), key.value());
+          CeremonyStore.Entry ceremony = ceremonies.take(request.ceremonyId());
+          if (ceremony == null
+              || !(ceremony.options() instanceof PublicKeyCredentialCreationOptions options)
+              || !(MY_PREFIX + current.linkId()).equals(ceremony.binding())) {
+            throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "등록을 처음부터 다시 해 주세요");
+          }
+          PublicKeyCredential<AuthenticatorAttestationResponse> credential;
+          try {
+            credential = json.treeToValue(request.credential(), new TypeReference<>() {});
+          } catch (RuntimeException e) {
+            throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "패스키 등록 결과를 읽을 수 없습니다");
+          }
+          LinkedAccount account = mapper.linkedAccount(current.linkId());
+          if (account == null || !account.usable()) {
+            throw new MlaaException(ErrorCode.UNAUTHENTICATED);
+          }
+          // 자격 ID는 서비스 전체에서 하나 — 다른 조직의 줄도 이 키로는 보인다
+          scope.authLookup(credential.getRawId().getBytes());
+          if (mapper.credentialById(credential.getRawId().getBytes()) != null) {
+            throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 등록된 패스키입니다");
+          }
+          store.registering(new PasskeyCredentialStore.Target(account, current.organizationId()));
+          UUID authenticatorId;
+          try {
+            operations.registerCredential(
+                new ImmutableRelyingPartyRegistrationRequest(
+                    options,
+                    new RelyingPartyPublicKey(
+                        credential, request.deviceLabel() == null ? "" : request.deviceLabel())));
+            authenticatorId = store.savedId();
+          } catch (MlaaException e) {
+            throw e;
+          } catch (RuntimeException e) {
+            log.info("패스키 더하기 검증 실패: {}", e.toString());
+            throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "패스키 등록 결과를 확인하지 못했습니다");
+          } finally {
+            store.clear();
+          }
+          if (authenticatorId == null) {
+            throw new IllegalStateException("등록한 확인 수단이 없다");
+          }
+          audit.allowed(current, AUTH_METHOD, authenticatorId);
+          MyPasskeyDtos.Added result = new MyPasskeyDtos.Added(authenticatorId);
+          ledger.complete(current, key, result);
+          return result;
+        });
+  }
+
+  /** 패스키 지우기 — 다시 확인한 승인이 이 패스키에 묶여 있어야 하고, 마지막 하나는 지우지 못한다 */
+  @Transactional
+  public MyPasskeyDtos.Removed remove(
+      CurrentAccount current, UUID authenticatorId, UUID approvalId, RequestLedgerPort.Key key) {
+    requireHuman(current, AUTH_METHOD, authenticatorId);
+    return AuditLog.attempt(
+        audit,
+        current,
+        AUTH_METHOD,
+        authenticatorId,
+        () -> {
+          scope.organization(current.organizationId());
+          MyPasskeyDtos.Removed earlier = ledger.begin(current, key, MyPasskeyDtos.Removed.class);
+          if (earlier != null) {
+            return earlier;
+          }
+          List<UUID> active = mapper.lockActiveCredentials(current.linkId());
+          if (!active.contains(authenticatorId)) {
+            // 남의 패스키 · 이미 지운 패스키는 보이지 않는 것으로
+            throw new MlaaException(ErrorCode.NOT_VISIBLE);
+          }
+          if (active.size() <= 1) {
+            throw new MlaaException(
+                ErrorCode.VALUE_CHECK_FAILED, "마지막 하나 남은 패스키는 지울 수 없습니다 — 다른 패스키를 먼저 더해 주세요");
+          }
+          confirmations.consume(current, approvalId, methodBinding(authenticatorId), key.value());
+          if (mapper.removeCredential(authenticatorId, current.linkId()) != 1) {
+            throw new IllegalStateException("잠근 패스키를 지우지 못했다");
+          }
+          audit.allowed(current, AUTH_METHOD, authenticatorId);
+          MyPasskeyDtos.Removed result = new MyPasskeyDtos.Removed(authenticatorId);
+          ledger.complete(current, key, result);
+          return result;
+        });
+  }
+
+  /** 확인 수단 더하기 · 지우기의 승인 묶음 — 입력은 비어 있고(지문 = 빈 묶음), 지우기는 그 패스키에 묶인다 */
+  private static ConfirmationPort.Binding methodBinding(@Nullable UUID authenticatorId) {
+    return new ConfirmationPort.Binding(
+        AUTH_METHOD, METHOD_TARGET, authenticatorId, 1, null, Map.of());
+  }
+
+  /** 내 패스키는 사람이 로그인 세션에서만 다룬다 — 에이전트 연결은 거부하고 감사에 남긴다 */
+  private void requireHuman(CurrentAccount current, String action, @Nullable UUID target) {
+    if (!current.human()) {
+      audit.denied(current, action, target, DenyReason.ACTION_NOT_PERMITTED);
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "사람이 직접 합니다").audited();
+    }
+  }
+
   private MlaaException unknownLogin() {
     audit.unknownLoginDenied();
     return new MlaaException(ErrorCode.UNAUTHENTICATED).audited();
@@ -384,6 +564,6 @@ public class PasskeyService implements PasskeyPort {
             session.expiresAt(),
             session.idleExpiresAt()),
         session.token(),
-        account.sessionSeconds());
+        session.maxAgeSeconds());
   }
 }

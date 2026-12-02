@@ -31,8 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 문서 보기 — 양식 하나를 그 프로젝트의 지금 기록으로 그린다.
  *
  * <p>따로 저장한 사본이 아니다. 기록을 고친 뒤 다시 열면 고친 값이 보인다. 칸마다 그 값이 온 기록 · 버전 · 칸을 함께 싣고, 승인되지 않은 버전이 하나라도 들었으면
- * 검토본이다. 기능 영역은 승인 · 후보만 싣고(후보는 절 머리에 표지, 실리면 검토본), 보류 · 폐기 영역과 그 요구는 싣지 않는다. 지금은 요구사항 정의서 하나만
- * 그린다(모르는 양식은 없는 것으로 답한다).
+ * 검토본이다. 기능 영역은 승인 · 후보만 싣고(후보는 절 머리에 표지, 실리면 검토본), 보류 · 폐기 영역과 그 요구는 싣지 않는다. 지금은 요구사항 정의서와 요구사항
+ * 추적표를 그린다(모르는 양식은 없는 것으로 답한다).
  */
 @Service
 public class DocumentService {
@@ -67,23 +67,48 @@ public class DocumentService {
   private final AuthorizationPort permissions;
   private final DbScope scope;
   private final Clock clock;
+  private final TraceDocument trace;
 
   DocumentService(
-      DocumentMapper mapper, AuthorizationPort permissions, DbScope scope, Clock clock) {
+      DocumentMapper mapper,
+      AuthorizationPort permissions,
+      DbScope scope,
+      Clock clock,
+      TraceDocument trace) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.scope = scope;
     this.clock = clock;
+    this.trace = trace;
   }
 
   @Transactional(readOnly = true)
   public DocumentView view(CurrentAccount current, UUID projectId, String form) {
+    return view(current, projectId, form, null, null);
+  }
+
+  /**
+   * 양식 하나를 그린다. 요구사항 추적표는 절(기능 영역)마다 한 쪽씩 싣고, 절과 커서를 주면 그 절의 다음 쪽만 낸다.
+   *
+   * @param section 다음 쪽을 읽을 절
+   * @param cursor 그 절의 next_cursor
+   */
+  @Transactional(readOnly = true)
+  public DocumentView view(
+      CurrentAccount current,
+      UUID projectId,
+      String form,
+      @Nullable String section,
+      @Nullable String cursor) {
     scope.organization(current.organizationId());
     String projectName = mapper.projectName(projectId);
     if (projectName == null
         || !permissions.allowed(current, "P-VIEW-CONTENT", projectId)
-        || !form.equals(REQUIREMENTS)) {
+        || !(form.equals(REQUIREMENTS) || form.equals(TraceDocument.FORM))) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    if (form.equals(TraceDocument.FORM)) {
+      return trace.view(projectId, projectName, section, cursor);
     }
     List<RequirementLine> requirements = mapper.requirements(projectId);
     List<Section> sections = new ArrayList<>();
@@ -122,7 +147,8 @@ public class DocumentService {
               "표",
               null,
               COLUMNS,
-              rows));
+              rows,
+              null));
     }
     Map<String, Integer> summary = new LinkedHashMap<>();
     summary.put("요구 수", count);

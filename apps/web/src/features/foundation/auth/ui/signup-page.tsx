@@ -24,6 +24,7 @@ import {
   type SignupGate,
 } from '../model/signup';
 import { sendSignupCode, signup, verifySignupCode } from '../api/signup';
+import { formatTime } from '../../../../shared/lib/when';
 
 /** 속도 제한이면 다시 시도할 수 있는 때를, 아니면 넘겨받은 글을 돌려준다 */
 function failureText(error: unknown, fallback: string): string {
@@ -130,7 +131,7 @@ function dayText(iso: string): string {
 }
 
 function clock(iso: string): string {
-  return new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+  return formatTime(iso);
 }
 
 /** ① 이메일 확인 · 조직과 이름 · 동의 */

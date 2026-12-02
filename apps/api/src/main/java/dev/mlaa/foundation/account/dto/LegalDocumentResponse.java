@@ -30,11 +30,13 @@ public record LegalDocumentResponse(
    * @param effectiveAt 시행 시각
    * @param postedAt 게시 시각
    * @param summary 바뀐 요지
+   * @param adverse 이용자에게 불리한 변경
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record History(
       int version,
       @JsonProperty("effective_at") OffsetDateTime effectiveAt,
       @JsonProperty("posted_at") OffsetDateTime postedAt,
-      @Nullable String summary) {}
+      @Nullable String summary,
+      boolean adverse) {}
 }

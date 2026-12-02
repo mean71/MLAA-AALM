@@ -4,8 +4,8 @@ import { type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutation
 import type { AxiosError } from 'axios';
 
 import { client } from '../client.gen';
-import { deleteAuthSessionsCurrent, getActions, getApiV1MePermissions, getApprovals, getAuditLogs, getBaselinesBaselineId, getChangeRequestsChangeRequestId, getChangeRequestsChangeRequestIdImpactPreview, getMe, getMeAccounts, getMeData, getMeSecurity, getOpsServiceControls, getOrgAccounts, getOrgAccountsAccountId, getOrgAccountsAccountIdActivationCodes, getOrgMembers, getOrgPolicy, getOrgRoleGrants, getOrgRoles, getOrgTeams, getProjects, getProjectsProjectId, getProjectsProjectIdApprovalRequests, getProjectsProjectIdBaselines, getProjectsProjectIdBaselinesPreview, getProjectsProjectIdBusinessFlows, getProjectsProjectIdChangeRequests, getProjectsProjectIdCharter, getProjectsProjectIdDataDesignErd, getProjectsProjectIdDataDesignIntegrityRules, getProjectsProjectIdDataDesignLoadOrder, getProjectsProjectIdDataDesignModelingPolicies, getProjectsProjectIdDataDesignTables, getProjectsProjectIdDocumentsForm, getProjectsProjectIdDocumentsFormExport, getProjectsProjectIdGoals, getProjectsProjectIdIssuesImprovements, getProjectsProjectIdMembers, getProjectsProjectIdOriginalRequirements, getProjectsProjectIdPersonas, getProjectsProjectIdRecheckTargets, getProjectsProjectIdRecords, getProjectsProjectIdRequirementAreas, getProjectsProjectIdRequirements, getProjectsProjectIdStakeholders, getProjectsProjectIdTraceMatrix, getProjectsProjectIdUseCases, getPublicLegalDocuments, getPublicSignupGate, getRecordsRecordId, getRecordsRecordIdApprovalRequests, getRecordsRecordIdAssignment, getRecordsRecordIdCapacityResult, getRecordsRecordIdMeasurements, getRecordsRecordIdMigrationGaps, getRecordsRecordIdReferrers, getRecordsRecordIdStaleLinks, getRecordsRecordIdTableCompositionPreview, getRecordsRecordIdTableDetail, getRecordsRecordIdTraceLinks, getRecordsRecordIdVersions, getRecordsRecordIdVersionsCompare, type Options, patchProjectsProjectId, postApprovalChallenges, postApprovals, postAuthActivationCheck, postAuthEmailCodes, postAuthEmailCodesVerify, postAuthPasskeys, postAuthPasskeysOptions, postAuthSessions, postAuthSessionsOptions, postAuthSignup, postAuthSignupActivationCode, postChangeRequestsChangeRequestIdApply, postChangeRequestsChangeRequestIdReject, postMeConsents, postMePasskeys, postMePasskeysAuthenticatorIdRemove, postMePasskeysOptions, postOrgAccounts, postOrgAccountsAccountIdLink, postOrgAccountsAccountIdRetire, postOrgAccountsAccountIdUnlink, postOrgActivationCodesCodeIdResend, postOrgActivationCodesCodeIdRevoke, postOrgMembers, postOrgRoleGrants, postOrgRoleGrantsGrantIdReplace, postOrgRoleGrantsGrantIdRevoke, postOrgRoles, postOrgRolesImpactPreview, postOrgRolesRoleIdArchive, postOrgRolesRoleIdRestore, postOrgTeamMembershipsMembershipIdLeave, postOrgTeams, postOrgTeamsTeamIdArchive, postOrgTeamsTeamIdMemberships, postProjects, postProjectsProjectIdBaselines, postProjectsProjectIdChangeRequests, postProjectsProjectIdRecords, postProjectsProjectIdRecordsBatch, postPublicInvitationsCheck, postRecheckTargetsClose, postRecordsRecordIdApprovalRequests, postRecordsRecordIdDelete, postRecordsRecordIdMeasurements, postRecordsRecordIdOutsideUses, postRecordsRecordIdOutsideWriteFindings, postRecordsRecordIdRestore, postTraceLinks, postTraceLinksTraceLinkIdEnd, putAuthSessionsCurrentAccount, putOpsServiceControlsControl, putOrgMembersMemberId, putOrgPolicy, putOrgRolesRoleId, putOrgTeamsTeamId, putRecordsRecordId, putRecordsRecordIdAssignment } from '../sdk.gen';
-import type { DeleteAuthSessionsCurrentData, DeleteAuthSessionsCurrentError, DeleteAuthSessionsCurrentResponse, GetActionsData, GetActionsError, GetActionsResponse, GetApiV1MePermissionsData, GetApiV1MePermissionsError, GetApiV1MePermissionsResponse, GetApprovalsData, GetApprovalsError, GetApprovalsResponse, GetAuditLogsData, GetAuditLogsError, GetAuditLogsResponse, GetBaselinesBaselineIdData, GetBaselinesBaselineIdError, GetBaselinesBaselineIdResponse, GetChangeRequestsChangeRequestIdData, GetChangeRequestsChangeRequestIdError, GetChangeRequestsChangeRequestIdImpactPreviewData, GetChangeRequestsChangeRequestIdImpactPreviewError, GetChangeRequestsChangeRequestIdImpactPreviewResponse, GetChangeRequestsChangeRequestIdResponse, GetMeAccountsData, GetMeAccountsError, GetMeAccountsResponse, GetMeData, GetMeDataData, GetMeDataError, GetMeDataResponse, GetMeError, GetMeResponse, GetMeSecurityData, GetMeSecurityError, GetMeSecurityResponse, GetOpsServiceControlsData, GetOpsServiceControlsError, GetOpsServiceControlsResponse, GetOrgAccountsAccountIdActivationCodesData, GetOrgAccountsAccountIdActivationCodesError, GetOrgAccountsAccountIdActivationCodesResponse, GetOrgAccountsAccountIdData, GetOrgAccountsAccountIdError, GetOrgAccountsAccountIdResponse, GetOrgAccountsData, GetOrgAccountsError, GetOrgAccountsResponse, GetOrgMembersData, GetOrgMembersError, GetOrgMembersResponse, GetOrgPolicyData, GetOrgPolicyError, GetOrgPolicyResponse, GetOrgRoleGrantsData, GetOrgRoleGrantsError, GetOrgRoleGrantsResponse, GetOrgRolesData, GetOrgRolesError, GetOrgRolesResponse, GetOrgTeamsData, GetOrgTeamsError, GetOrgTeamsResponse, GetProjectsData, GetProjectsError, GetProjectsProjectIdApprovalRequestsData, GetProjectsProjectIdApprovalRequestsError, GetProjectsProjectIdApprovalRequestsResponse, GetProjectsProjectIdBaselinesData, GetProjectsProjectIdBaselinesError, GetProjectsProjectIdBaselinesPreviewData, GetProjectsProjectIdBaselinesPreviewError, GetProjectsProjectIdBaselinesPreviewResponse, GetProjectsProjectIdBaselinesResponse, GetProjectsProjectIdBusinessFlowsData, GetProjectsProjectIdBusinessFlowsError, GetProjectsProjectIdBusinessFlowsResponse, GetProjectsProjectIdChangeRequestsData, GetProjectsProjectIdChangeRequestsError, GetProjectsProjectIdChangeRequestsResponse, GetProjectsProjectIdCharterData, GetProjectsProjectIdCharterError, GetProjectsProjectIdCharterResponse, GetProjectsProjectIdData, GetProjectsProjectIdDataDesignErdData, GetProjectsProjectIdDataDesignErdError, GetProjectsProjectIdDataDesignErdResponse, GetProjectsProjectIdDataDesignIntegrityRulesData, GetProjectsProjectIdDataDesignIntegrityRulesError, GetProjectsProjectIdDataDesignIntegrityRulesResponse, GetProjectsProjectIdDataDesignLoadOrderData, GetProjectsProjectIdDataDesignLoadOrderError, GetProjectsProjectIdDataDesignLoadOrderResponse, GetProjectsProjectIdDataDesignModelingPoliciesData, GetProjectsProjectIdDataDesignModelingPoliciesError, GetProjectsProjectIdDataDesignModelingPoliciesResponse, GetProjectsProjectIdDataDesignTablesData, GetProjectsProjectIdDataDesignTablesError, GetProjectsProjectIdDataDesignTablesResponse, GetProjectsProjectIdDocumentsFormData, GetProjectsProjectIdDocumentsFormError, GetProjectsProjectIdDocumentsFormExportData, GetProjectsProjectIdDocumentsFormExportError, GetProjectsProjectIdDocumentsFormExportResponse, GetProjectsProjectIdDocumentsFormResponse, GetProjectsProjectIdError, GetProjectsProjectIdGoalsData, GetProjectsProjectIdGoalsError, GetProjectsProjectIdGoalsResponse, GetProjectsProjectIdIssuesImprovementsData, GetProjectsProjectIdIssuesImprovementsError, GetProjectsProjectIdIssuesImprovementsResponse, GetProjectsProjectIdMembersData, GetProjectsProjectIdMembersError, GetProjectsProjectIdMembersResponse, GetProjectsProjectIdOriginalRequirementsData, GetProjectsProjectIdOriginalRequirementsError, GetProjectsProjectIdOriginalRequirementsResponse, GetProjectsProjectIdPersonasData, GetProjectsProjectIdPersonasError, GetProjectsProjectIdPersonasResponse, GetProjectsProjectIdRecheckTargetsData, GetProjectsProjectIdRecheckTargetsError, GetProjectsProjectIdRecheckTargetsResponse, GetProjectsProjectIdRecordsData, GetProjectsProjectIdRecordsError, GetProjectsProjectIdRecordsResponse, GetProjectsProjectIdRequirementAreasData, GetProjectsProjectIdRequirementAreasError, GetProjectsProjectIdRequirementAreasResponse, GetProjectsProjectIdRequirementsData, GetProjectsProjectIdRequirementsError, GetProjectsProjectIdRequirementsResponse, GetProjectsProjectIdResponse, GetProjectsProjectIdStakeholdersData, GetProjectsProjectIdStakeholdersError, GetProjectsProjectIdStakeholdersResponse, GetProjectsProjectIdTraceMatrixData, GetProjectsProjectIdTraceMatrixError, GetProjectsProjectIdTraceMatrixResponse, GetProjectsProjectIdUseCasesData, GetProjectsProjectIdUseCasesError, GetProjectsProjectIdUseCasesResponse, GetProjectsResponse, GetPublicLegalDocumentsData, GetPublicLegalDocumentsError, GetPublicLegalDocumentsResponse, GetPublicSignupGateData, GetPublicSignupGateError, GetPublicSignupGateResponse, GetRecordsRecordIdApprovalRequestsData, GetRecordsRecordIdApprovalRequestsError, GetRecordsRecordIdApprovalRequestsResponse, GetRecordsRecordIdAssignmentData, GetRecordsRecordIdAssignmentError, GetRecordsRecordIdAssignmentResponse, GetRecordsRecordIdCapacityResultData, GetRecordsRecordIdCapacityResultError, GetRecordsRecordIdCapacityResultResponse, GetRecordsRecordIdData, GetRecordsRecordIdError, GetRecordsRecordIdMeasurementsData, GetRecordsRecordIdMeasurementsError, GetRecordsRecordIdMeasurementsResponse, GetRecordsRecordIdMigrationGapsData, GetRecordsRecordIdMigrationGapsError, GetRecordsRecordIdMigrationGapsResponse, GetRecordsRecordIdReferrersData, GetRecordsRecordIdReferrersError, GetRecordsRecordIdReferrersResponse, GetRecordsRecordIdResponse, GetRecordsRecordIdStaleLinksData, GetRecordsRecordIdStaleLinksError, GetRecordsRecordIdStaleLinksResponse, GetRecordsRecordIdTableCompositionPreviewData, GetRecordsRecordIdTableCompositionPreviewError, GetRecordsRecordIdTableCompositionPreviewResponse, GetRecordsRecordIdTableDetailData, GetRecordsRecordIdTableDetailError, GetRecordsRecordIdTableDetailResponse, GetRecordsRecordIdTraceLinksData, GetRecordsRecordIdTraceLinksError, GetRecordsRecordIdTraceLinksResponse, GetRecordsRecordIdVersionsCompareData, GetRecordsRecordIdVersionsCompareError, GetRecordsRecordIdVersionsCompareResponse, GetRecordsRecordIdVersionsData, GetRecordsRecordIdVersionsError, GetRecordsRecordIdVersionsResponse, PatchProjectsProjectIdData, PatchProjectsProjectIdError, PatchProjectsProjectIdResponse, PostApprovalChallengesData, PostApprovalChallengesError, PostApprovalChallengesResponse, PostApprovalsData, PostApprovalsError, PostApprovalsResponse, PostAuthActivationCheckData, PostAuthActivationCheckError, PostAuthActivationCheckResponse, PostAuthEmailCodesData, PostAuthEmailCodesError, PostAuthEmailCodesResponse, PostAuthEmailCodesVerifyData, PostAuthEmailCodesVerifyError, PostAuthEmailCodesVerifyResponse, PostAuthPasskeysData, PostAuthPasskeysError, PostAuthPasskeysOptionsData, PostAuthPasskeysOptionsError, PostAuthPasskeysOptionsResponse, PostAuthPasskeysResponse, PostAuthSessionsData, PostAuthSessionsError, PostAuthSessionsOptionsData, PostAuthSessionsOptionsError, PostAuthSessionsOptionsResponse, PostAuthSessionsResponse, PostAuthSignupActivationCodeData, PostAuthSignupActivationCodeError, PostAuthSignupActivationCodeResponse, PostAuthSignupData, PostAuthSignupError, PostAuthSignupResponse, PostChangeRequestsChangeRequestIdApplyData, PostChangeRequestsChangeRequestIdApplyError, PostChangeRequestsChangeRequestIdApplyResponse, PostChangeRequestsChangeRequestIdRejectData, PostChangeRequestsChangeRequestIdRejectError, PostChangeRequestsChangeRequestIdRejectResponse, PostMeConsentsData, PostMeConsentsError, PostMeConsentsResponse, PostMePasskeysAuthenticatorIdRemoveData, PostMePasskeysAuthenticatorIdRemoveError, PostMePasskeysAuthenticatorIdRemoveResponse, PostMePasskeysData, PostMePasskeysError, PostMePasskeysOptionsData, PostMePasskeysOptionsError, PostMePasskeysOptionsResponse, PostMePasskeysResponse, PostOrgAccountsAccountIdLinkData, PostOrgAccountsAccountIdLinkError, PostOrgAccountsAccountIdLinkResponse, PostOrgAccountsAccountIdRetireData, PostOrgAccountsAccountIdRetireError, PostOrgAccountsAccountIdRetireResponse, PostOrgAccountsAccountIdUnlinkData, PostOrgAccountsAccountIdUnlinkError, PostOrgAccountsAccountIdUnlinkResponse, PostOrgAccountsData, PostOrgAccountsError, PostOrgAccountsResponse, PostOrgActivationCodesCodeIdResendData, PostOrgActivationCodesCodeIdResendError, PostOrgActivationCodesCodeIdResendResponse, PostOrgActivationCodesCodeIdRevokeData, PostOrgActivationCodesCodeIdRevokeError, PostOrgActivationCodesCodeIdRevokeResponse, PostOrgMembersData, PostOrgMembersError, PostOrgMembersResponse, PostOrgRoleGrantsData, PostOrgRoleGrantsError, PostOrgRoleGrantsGrantIdReplaceData, PostOrgRoleGrantsGrantIdReplaceError, PostOrgRoleGrantsGrantIdReplaceResponse, PostOrgRoleGrantsGrantIdRevokeData, PostOrgRoleGrantsGrantIdRevokeError, PostOrgRoleGrantsGrantIdRevokeResponse, PostOrgRoleGrantsResponse, PostOrgRolesData, PostOrgRolesError, PostOrgRolesImpactPreviewData, PostOrgRolesImpactPreviewError, PostOrgRolesImpactPreviewResponse, PostOrgRolesResponse, PostOrgRolesRoleIdArchiveData, PostOrgRolesRoleIdArchiveError, PostOrgRolesRoleIdArchiveResponse, PostOrgRolesRoleIdRestoreData, PostOrgRolesRoleIdRestoreError, PostOrgRolesRoleIdRestoreResponse, PostOrgTeamMembershipsMembershipIdLeaveData, PostOrgTeamMembershipsMembershipIdLeaveError, PostOrgTeamMembershipsMembershipIdLeaveResponse, PostOrgTeamsData, PostOrgTeamsError, PostOrgTeamsResponse, PostOrgTeamsTeamIdArchiveData, PostOrgTeamsTeamIdArchiveError, PostOrgTeamsTeamIdArchiveResponse, PostOrgTeamsTeamIdMembershipsData, PostOrgTeamsTeamIdMembershipsError, PostOrgTeamsTeamIdMembershipsResponse, PostProjectsData, PostProjectsError, PostProjectsProjectIdBaselinesData, PostProjectsProjectIdBaselinesError, PostProjectsProjectIdBaselinesResponse, PostProjectsProjectIdChangeRequestsData, PostProjectsProjectIdChangeRequestsError, PostProjectsProjectIdChangeRequestsResponse, PostProjectsProjectIdRecordsBatchData, PostProjectsProjectIdRecordsBatchError, PostProjectsProjectIdRecordsBatchResponse, PostProjectsProjectIdRecordsData, PostProjectsProjectIdRecordsError, PostProjectsProjectIdRecordsResponse, PostProjectsResponse, PostPublicInvitationsCheckData, PostPublicInvitationsCheckError, PostPublicInvitationsCheckResponse, PostRecheckTargetsCloseData, PostRecheckTargetsCloseError, PostRecheckTargetsCloseResponse, PostRecordsRecordIdApprovalRequestsData, PostRecordsRecordIdApprovalRequestsError, PostRecordsRecordIdApprovalRequestsResponse, PostRecordsRecordIdDeleteData, PostRecordsRecordIdDeleteError, PostRecordsRecordIdDeleteResponse, PostRecordsRecordIdMeasurementsData, PostRecordsRecordIdMeasurementsError, PostRecordsRecordIdMeasurementsResponse, PostRecordsRecordIdOutsideUsesData, PostRecordsRecordIdOutsideUsesError, PostRecordsRecordIdOutsideUsesResponse, PostRecordsRecordIdOutsideWriteFindingsData, PostRecordsRecordIdOutsideWriteFindingsError, PostRecordsRecordIdOutsideWriteFindingsResponse, PostRecordsRecordIdRestoreData, PostRecordsRecordIdRestoreError, PostRecordsRecordIdRestoreResponse, PostTraceLinksData, PostTraceLinksError, PostTraceLinksResponse, PostTraceLinksTraceLinkIdEndData, PostTraceLinksTraceLinkIdEndError, PostTraceLinksTraceLinkIdEndResponse, PutAuthSessionsCurrentAccountData, PutAuthSessionsCurrentAccountError, PutAuthSessionsCurrentAccountResponse, PutOpsServiceControlsControlData, PutOpsServiceControlsControlError, PutOpsServiceControlsControlResponse, PutOrgMembersMemberIdData, PutOrgMembersMemberIdError, PutOrgMembersMemberIdResponse, PutOrgPolicyData, PutOrgPolicyError, PutOrgPolicyResponse, PutOrgRolesRoleIdData, PutOrgRolesRoleIdError, PutOrgRolesRoleIdResponse, PutOrgTeamsTeamIdData, PutOrgTeamsTeamIdError, PutOrgTeamsTeamIdResponse, PutRecordsRecordIdAssignmentData, PutRecordsRecordIdAssignmentError, PutRecordsRecordIdAssignmentResponse, PutRecordsRecordIdData, PutRecordsRecordIdError, PutRecordsRecordIdResponse } from '../types.gen';
+import { deleteAuthSessionsCurrent, getActions, getApiV1MePermissions, getApprovals, getAuditLogs, getBaselinesBaselineId, getChangeRequestsChangeRequestId, getChangeRequestsChangeRequestIdImpactPreview, getMe, getMeAccounts, getMeData, getMePasskeys, getMePending, getMeSecurity, getMeWork, getOpsInvitations, getOpsServiceControls, getOrgAccounts, getOrgAccountsAccountId, getOrgAccountsAccountIdActivationCodes, getOrgMembers, getOrgPolicy, getOrgRoleGrants, getOrgRoles, getOrgTeams, getProjects, getProjectsProjectId, getProjectsProjectIdApprovalRequests, getProjectsProjectIdBaselines, getProjectsProjectIdBaselinesPreview, getProjectsProjectIdBusinessFlows, getProjectsProjectIdChangeRequests, getProjectsProjectIdCharter, getProjectsProjectIdDashboard, getProjectsProjectIdDataDesignErd, getProjectsProjectIdDataDesignIntegrityRules, getProjectsProjectIdDataDesignLoadOrder, getProjectsProjectIdDataDesignModelingPolicies, getProjectsProjectIdDataDesignTables, getProjectsProjectIdDecisions, getProjectsProjectIdDocumentsForm, getProjectsProjectIdDocumentsFormExport, getProjectsProjectIdGoals, getProjectsProjectIdIssuesImprovements, getProjectsProjectIdJudgmentForm, getProjectsProjectIdJudgmentItems, getProjectsProjectIdMembers, getProjectsProjectIdNextWork, getProjectsProjectIdOriginalRequirements, getProjectsProjectIdPersonas, getProjectsProjectIdRecheckTargets, getProjectsProjectIdRecords, getProjectsProjectIdRequirementAreas, getProjectsProjectIdRequirements, getProjectsProjectIdRisks, getProjectsProjectIdStakeholders, getProjectsProjectIdTechDebts, getProjectsProjectIdTraceMatrix, getProjectsProjectIdUseCases, getProjectsProjectIdWorkItems, getPublicLegalDocuments, getPublicSignupGate, getRecordsRecordId, getRecordsRecordIdApprovalRequests, getRecordsRecordIdAssignment, getRecordsRecordIdCapacityResult, getRecordsRecordIdDependencies, getRecordsRecordIdMeasurements, getRecordsRecordIdMigrationGaps, getRecordsRecordIdReferrers, getRecordsRecordIdStaleLinks, getRecordsRecordIdTableCompositionPreview, getRecordsRecordIdTableDetail, getRecordsRecordIdTraceLinks, getRecordsRecordIdVersions, getRecordsRecordIdVersionsCompare, getRecordsRecordIdWorkStatus, type Options, patchProjectsProjectId, postApprovalChallenges, postApprovals, postAuthActivationCheck, postAuthEmailCodes, postAuthEmailCodesVerify, postAuthPasskeys, postAuthPasskeysOptions, postAuthSessions, postAuthSessionsOptions, postAuthSignup, postAuthSignupActivationCode, postChangeRequestsChangeRequestIdApply, postChangeRequestsChangeRequestIdReject, postDependenciesDependencyIdEnd, postMeConsents, postMePasskeys, postMePasskeysAuthenticatorIdRemove, postMePasskeysOptions, postOpsInvitations, postOpsInvitationsInvitationIdRevoke, postOpsLegalDocuments, postOrgAccounts, postOrgAccountsAccountIdLink, postOrgAccountsAccountIdRetire, postOrgAccountsAccountIdUnlink, postOrgActivationCodesCodeIdResend, postOrgActivationCodesCodeIdRevoke, postOrgMembers, postOrgRoleGrants, postOrgRoleGrantsGrantIdReplace, postOrgRoleGrantsGrantIdRevoke, postOrgRoles, postOrgRolesImpactPreview, postOrgRolesRoleIdArchive, postOrgRolesRoleIdRestore, postOrgTeamMembershipsMembershipIdLeave, postOrgTeams, postOrgTeamsTeamIdArchive, postOrgTeamsTeamIdMemberships, postProjects, postProjectsProjectIdBaselines, postProjectsProjectIdChangeRequests, postProjectsProjectIdJudgmentAnswers, postProjectsProjectIdRecords, postProjectsProjectIdRecordsBatch, postPublicInvitationsCheck, postRecheckTargetsClose, postRecheckTargetsReopen, postRecordsRecordIdApprovalRequests, postRecordsRecordIdDelete, postRecordsRecordIdDependencies, postRecordsRecordIdJudgmentClose, postRecordsRecordIdMeasurements, postRecordsRecordIdOutsideUses, postRecordsRecordIdOutsideWriteFindings, postRecordsRecordIdRestore, postTraceLinks, postTraceLinksTraceLinkIdEnd, putAuthSessionsCurrentAccount, putOpsServiceControls, putOpsServiceControlsControl, putOrgMembersMemberId, putOrgPolicy, putOrgRolesRoleId, putOrgTeamsTeamId, putRecordsRecordId, putRecordsRecordIdAssignment, putRecordsRecordIdRiskState } from '../sdk.gen';
+import type { DeleteAuthSessionsCurrentData, DeleteAuthSessionsCurrentError, DeleteAuthSessionsCurrentResponse, GetActionsData, GetActionsError, GetActionsResponse, GetApiV1MePermissionsData, GetApiV1MePermissionsError, GetApiV1MePermissionsResponse, GetApprovalsData, GetApprovalsError, GetApprovalsResponse, GetAuditLogsData, GetAuditLogsError, GetAuditLogsResponse, GetBaselinesBaselineIdData, GetBaselinesBaselineIdError, GetBaselinesBaselineIdResponse, GetChangeRequestsChangeRequestIdData, GetChangeRequestsChangeRequestIdError, GetChangeRequestsChangeRequestIdImpactPreviewData, GetChangeRequestsChangeRequestIdImpactPreviewError, GetChangeRequestsChangeRequestIdImpactPreviewResponse, GetChangeRequestsChangeRequestIdResponse, GetMeAccountsData, GetMeAccountsError, GetMeAccountsResponse, GetMeData, GetMeDataData, GetMeDataError, GetMeDataResponse, GetMeError, GetMePasskeysData, GetMePasskeysError, GetMePasskeysResponse, GetMePendingData, GetMePendingError, GetMePendingResponse, GetMeResponse, GetMeSecurityData, GetMeSecurityError, GetMeSecurityResponse, GetMeWorkData, GetMeWorkError, GetMeWorkResponse, GetOpsInvitationsData, GetOpsInvitationsError, GetOpsInvitationsResponse, GetOpsServiceControlsData, GetOpsServiceControlsError, GetOpsServiceControlsResponse, GetOrgAccountsAccountIdActivationCodesData, GetOrgAccountsAccountIdActivationCodesError, GetOrgAccountsAccountIdActivationCodesResponse, GetOrgAccountsAccountIdData, GetOrgAccountsAccountIdError, GetOrgAccountsAccountIdResponse, GetOrgAccountsData, GetOrgAccountsError, GetOrgAccountsResponse, GetOrgMembersData, GetOrgMembersError, GetOrgMembersResponse, GetOrgPolicyData, GetOrgPolicyError, GetOrgPolicyResponse, GetOrgRoleGrantsData, GetOrgRoleGrantsError, GetOrgRoleGrantsResponse, GetOrgRolesData, GetOrgRolesError, GetOrgRolesResponse, GetOrgTeamsData, GetOrgTeamsError, GetOrgTeamsResponse, GetProjectsData, GetProjectsError, GetProjectsProjectIdApprovalRequestsData, GetProjectsProjectIdApprovalRequestsError, GetProjectsProjectIdApprovalRequestsResponse, GetProjectsProjectIdBaselinesData, GetProjectsProjectIdBaselinesError, GetProjectsProjectIdBaselinesPreviewData, GetProjectsProjectIdBaselinesPreviewError, GetProjectsProjectIdBaselinesPreviewResponse, GetProjectsProjectIdBaselinesResponse, GetProjectsProjectIdBusinessFlowsData, GetProjectsProjectIdBusinessFlowsError, GetProjectsProjectIdBusinessFlowsResponse, GetProjectsProjectIdChangeRequestsData, GetProjectsProjectIdChangeRequestsError, GetProjectsProjectIdChangeRequestsResponse, GetProjectsProjectIdCharterData, GetProjectsProjectIdCharterError, GetProjectsProjectIdCharterResponse, GetProjectsProjectIdDashboardData, GetProjectsProjectIdDashboardError, GetProjectsProjectIdDashboardResponse, GetProjectsProjectIdData, GetProjectsProjectIdDataDesignErdData, GetProjectsProjectIdDataDesignErdError, GetProjectsProjectIdDataDesignErdResponse, GetProjectsProjectIdDataDesignIntegrityRulesData, GetProjectsProjectIdDataDesignIntegrityRulesError, GetProjectsProjectIdDataDesignIntegrityRulesResponse, GetProjectsProjectIdDataDesignLoadOrderData, GetProjectsProjectIdDataDesignLoadOrderError, GetProjectsProjectIdDataDesignLoadOrderResponse, GetProjectsProjectIdDataDesignModelingPoliciesData, GetProjectsProjectIdDataDesignModelingPoliciesError, GetProjectsProjectIdDataDesignModelingPoliciesResponse, GetProjectsProjectIdDataDesignTablesData, GetProjectsProjectIdDataDesignTablesError, GetProjectsProjectIdDataDesignTablesResponse, GetProjectsProjectIdDecisionsData, GetProjectsProjectIdDecisionsError, GetProjectsProjectIdDecisionsResponse, GetProjectsProjectIdDocumentsFormData, GetProjectsProjectIdDocumentsFormError, GetProjectsProjectIdDocumentsFormExportData, GetProjectsProjectIdDocumentsFormExportError, GetProjectsProjectIdDocumentsFormExportResponse, GetProjectsProjectIdDocumentsFormResponse, GetProjectsProjectIdError, GetProjectsProjectIdGoalsData, GetProjectsProjectIdGoalsError, GetProjectsProjectIdGoalsResponse, GetProjectsProjectIdIssuesImprovementsData, GetProjectsProjectIdIssuesImprovementsError, GetProjectsProjectIdIssuesImprovementsResponse, GetProjectsProjectIdJudgmentFormData, GetProjectsProjectIdJudgmentFormError, GetProjectsProjectIdJudgmentFormResponse, GetProjectsProjectIdJudgmentItemsData, GetProjectsProjectIdJudgmentItemsError, GetProjectsProjectIdJudgmentItemsResponse, GetProjectsProjectIdMembersData, GetProjectsProjectIdMembersError, GetProjectsProjectIdMembersResponse, GetProjectsProjectIdNextWorkData, GetProjectsProjectIdNextWorkError, GetProjectsProjectIdNextWorkResponse, GetProjectsProjectIdOriginalRequirementsData, GetProjectsProjectIdOriginalRequirementsError, GetProjectsProjectIdOriginalRequirementsResponse, GetProjectsProjectIdPersonasData, GetProjectsProjectIdPersonasError, GetProjectsProjectIdPersonasResponse, GetProjectsProjectIdRecheckTargetsData, GetProjectsProjectIdRecheckTargetsError, GetProjectsProjectIdRecheckTargetsResponse, GetProjectsProjectIdRecordsData, GetProjectsProjectIdRecordsError, GetProjectsProjectIdRecordsResponse, GetProjectsProjectIdRequirementAreasData, GetProjectsProjectIdRequirementAreasError, GetProjectsProjectIdRequirementAreasResponse, GetProjectsProjectIdRequirementsData, GetProjectsProjectIdRequirementsError, GetProjectsProjectIdRequirementsResponse, GetProjectsProjectIdResponse, GetProjectsProjectIdRisksData, GetProjectsProjectIdRisksError, GetProjectsProjectIdRisksResponse, GetProjectsProjectIdStakeholdersData, GetProjectsProjectIdStakeholdersError, GetProjectsProjectIdStakeholdersResponse, GetProjectsProjectIdTechDebtsData, GetProjectsProjectIdTechDebtsError, GetProjectsProjectIdTechDebtsResponse, GetProjectsProjectIdTraceMatrixData, GetProjectsProjectIdTraceMatrixError, GetProjectsProjectIdTraceMatrixResponse, GetProjectsProjectIdUseCasesData, GetProjectsProjectIdUseCasesError, GetProjectsProjectIdUseCasesResponse, GetProjectsProjectIdWorkItemsData, GetProjectsProjectIdWorkItemsError, GetProjectsProjectIdWorkItemsResponse, GetProjectsResponse, GetPublicLegalDocumentsData, GetPublicLegalDocumentsError, GetPublicLegalDocumentsResponse, GetPublicSignupGateData, GetPublicSignupGateError, GetPublicSignupGateResponse, GetRecordsRecordIdApprovalRequestsData, GetRecordsRecordIdApprovalRequestsError, GetRecordsRecordIdApprovalRequestsResponse, GetRecordsRecordIdAssignmentData, GetRecordsRecordIdAssignmentError, GetRecordsRecordIdAssignmentResponse, GetRecordsRecordIdCapacityResultData, GetRecordsRecordIdCapacityResultError, GetRecordsRecordIdCapacityResultResponse, GetRecordsRecordIdData, GetRecordsRecordIdDependenciesData, GetRecordsRecordIdDependenciesError, GetRecordsRecordIdDependenciesResponse, GetRecordsRecordIdError, GetRecordsRecordIdMeasurementsData, GetRecordsRecordIdMeasurementsError, GetRecordsRecordIdMeasurementsResponse, GetRecordsRecordIdMigrationGapsData, GetRecordsRecordIdMigrationGapsError, GetRecordsRecordIdMigrationGapsResponse, GetRecordsRecordIdReferrersData, GetRecordsRecordIdReferrersError, GetRecordsRecordIdReferrersResponse, GetRecordsRecordIdResponse, GetRecordsRecordIdStaleLinksData, GetRecordsRecordIdStaleLinksError, GetRecordsRecordIdStaleLinksResponse, GetRecordsRecordIdTableCompositionPreviewData, GetRecordsRecordIdTableCompositionPreviewError, GetRecordsRecordIdTableCompositionPreviewResponse, GetRecordsRecordIdTableDetailData, GetRecordsRecordIdTableDetailError, GetRecordsRecordIdTableDetailResponse, GetRecordsRecordIdTraceLinksData, GetRecordsRecordIdTraceLinksError, GetRecordsRecordIdTraceLinksResponse, GetRecordsRecordIdVersionsCompareData, GetRecordsRecordIdVersionsCompareError, GetRecordsRecordIdVersionsCompareResponse, GetRecordsRecordIdVersionsData, GetRecordsRecordIdVersionsError, GetRecordsRecordIdVersionsResponse, GetRecordsRecordIdWorkStatusData, GetRecordsRecordIdWorkStatusError, GetRecordsRecordIdWorkStatusResponse, PatchProjectsProjectIdData, PatchProjectsProjectIdError, PatchProjectsProjectIdResponse, PostApprovalChallengesData, PostApprovalChallengesError, PostApprovalChallengesResponse, PostApprovalsData, PostApprovalsError, PostApprovalsResponse, PostAuthActivationCheckData, PostAuthActivationCheckError, PostAuthActivationCheckResponse, PostAuthEmailCodesData, PostAuthEmailCodesError, PostAuthEmailCodesResponse, PostAuthEmailCodesVerifyData, PostAuthEmailCodesVerifyError, PostAuthEmailCodesVerifyResponse, PostAuthPasskeysData, PostAuthPasskeysError, PostAuthPasskeysOptionsData, PostAuthPasskeysOptionsError, PostAuthPasskeysOptionsResponse, PostAuthPasskeysResponse, PostAuthSessionsData, PostAuthSessionsError, PostAuthSessionsOptionsData, PostAuthSessionsOptionsError, PostAuthSessionsOptionsResponse, PostAuthSessionsResponse, PostAuthSignupActivationCodeData, PostAuthSignupActivationCodeError, PostAuthSignupActivationCodeResponse, PostAuthSignupData, PostAuthSignupError, PostAuthSignupResponse, PostChangeRequestsChangeRequestIdApplyData, PostChangeRequestsChangeRequestIdApplyError, PostChangeRequestsChangeRequestIdApplyResponse, PostChangeRequestsChangeRequestIdRejectData, PostChangeRequestsChangeRequestIdRejectError, PostChangeRequestsChangeRequestIdRejectResponse, PostDependenciesDependencyIdEndData, PostDependenciesDependencyIdEndError, PostDependenciesDependencyIdEndResponse, PostMeConsentsData, PostMeConsentsError, PostMeConsentsResponse, PostMePasskeysAuthenticatorIdRemoveData, PostMePasskeysAuthenticatorIdRemoveError, PostMePasskeysAuthenticatorIdRemoveResponse, PostMePasskeysData, PostMePasskeysError, PostMePasskeysOptionsData, PostMePasskeysOptionsError, PostMePasskeysOptionsResponse, PostMePasskeysResponse, PostOpsInvitationsData, PostOpsInvitationsError, PostOpsInvitationsInvitationIdRevokeData, PostOpsInvitationsInvitationIdRevokeError, PostOpsInvitationsInvitationIdRevokeResponse, PostOpsInvitationsResponse, PostOpsLegalDocumentsData, PostOpsLegalDocumentsError, PostOpsLegalDocumentsResponse, PostOrgAccountsAccountIdLinkData, PostOrgAccountsAccountIdLinkError, PostOrgAccountsAccountIdLinkResponse, PostOrgAccountsAccountIdRetireData, PostOrgAccountsAccountIdRetireError, PostOrgAccountsAccountIdRetireResponse, PostOrgAccountsAccountIdUnlinkData, PostOrgAccountsAccountIdUnlinkError, PostOrgAccountsAccountIdUnlinkResponse, PostOrgAccountsData, PostOrgAccountsError, PostOrgAccountsResponse, PostOrgActivationCodesCodeIdResendData, PostOrgActivationCodesCodeIdResendError, PostOrgActivationCodesCodeIdResendResponse, PostOrgActivationCodesCodeIdRevokeData, PostOrgActivationCodesCodeIdRevokeError, PostOrgActivationCodesCodeIdRevokeResponse, PostOrgMembersData, PostOrgMembersError, PostOrgMembersResponse, PostOrgRoleGrantsData, PostOrgRoleGrantsError, PostOrgRoleGrantsGrantIdReplaceData, PostOrgRoleGrantsGrantIdReplaceError, PostOrgRoleGrantsGrantIdReplaceResponse, PostOrgRoleGrantsGrantIdRevokeData, PostOrgRoleGrantsGrantIdRevokeError, PostOrgRoleGrantsGrantIdRevokeResponse, PostOrgRoleGrantsResponse, PostOrgRolesData, PostOrgRolesError, PostOrgRolesImpactPreviewData, PostOrgRolesImpactPreviewError, PostOrgRolesImpactPreviewResponse, PostOrgRolesResponse, PostOrgRolesRoleIdArchiveData, PostOrgRolesRoleIdArchiveError, PostOrgRolesRoleIdArchiveResponse, PostOrgRolesRoleIdRestoreData, PostOrgRolesRoleIdRestoreError, PostOrgRolesRoleIdRestoreResponse, PostOrgTeamMembershipsMembershipIdLeaveData, PostOrgTeamMembershipsMembershipIdLeaveError, PostOrgTeamMembershipsMembershipIdLeaveResponse, PostOrgTeamsData, PostOrgTeamsError, PostOrgTeamsResponse, PostOrgTeamsTeamIdArchiveData, PostOrgTeamsTeamIdArchiveError, PostOrgTeamsTeamIdArchiveResponse, PostOrgTeamsTeamIdMembershipsData, PostOrgTeamsTeamIdMembershipsError, PostOrgTeamsTeamIdMembershipsResponse, PostProjectsData, PostProjectsError, PostProjectsProjectIdBaselinesData, PostProjectsProjectIdBaselinesError, PostProjectsProjectIdBaselinesResponse, PostProjectsProjectIdChangeRequestsData, PostProjectsProjectIdChangeRequestsError, PostProjectsProjectIdChangeRequestsResponse, PostProjectsProjectIdJudgmentAnswersData, PostProjectsProjectIdJudgmentAnswersError, PostProjectsProjectIdJudgmentAnswersResponse, PostProjectsProjectIdRecordsBatchData, PostProjectsProjectIdRecordsBatchError, PostProjectsProjectIdRecordsBatchResponse, PostProjectsProjectIdRecordsData, PostProjectsProjectIdRecordsError, PostProjectsProjectIdRecordsResponse, PostProjectsResponse, PostPublicInvitationsCheckData, PostPublicInvitationsCheckError, PostPublicInvitationsCheckResponse, PostRecheckTargetsCloseData, PostRecheckTargetsCloseError, PostRecheckTargetsCloseResponse, PostRecheckTargetsReopenData, PostRecheckTargetsReopenError, PostRecheckTargetsReopenResponse, PostRecordsRecordIdApprovalRequestsData, PostRecordsRecordIdApprovalRequestsError, PostRecordsRecordIdApprovalRequestsResponse, PostRecordsRecordIdDeleteData, PostRecordsRecordIdDeleteError, PostRecordsRecordIdDeleteResponse, PostRecordsRecordIdDependenciesData, PostRecordsRecordIdDependenciesError, PostRecordsRecordIdDependenciesResponse, PostRecordsRecordIdJudgmentCloseData, PostRecordsRecordIdJudgmentCloseError, PostRecordsRecordIdJudgmentCloseResponse, PostRecordsRecordIdMeasurementsData, PostRecordsRecordIdMeasurementsError, PostRecordsRecordIdMeasurementsResponse, PostRecordsRecordIdOutsideUsesData, PostRecordsRecordIdOutsideUsesError, PostRecordsRecordIdOutsideUsesResponse, PostRecordsRecordIdOutsideWriteFindingsData, PostRecordsRecordIdOutsideWriteFindingsError, PostRecordsRecordIdOutsideWriteFindingsResponse, PostRecordsRecordIdRestoreData, PostRecordsRecordIdRestoreError, PostRecordsRecordIdRestoreResponse, PostTraceLinksData, PostTraceLinksError, PostTraceLinksResponse, PostTraceLinksTraceLinkIdEndData, PostTraceLinksTraceLinkIdEndError, PostTraceLinksTraceLinkIdEndResponse, PutAuthSessionsCurrentAccountData, PutAuthSessionsCurrentAccountError, PutAuthSessionsCurrentAccountResponse, PutOpsServiceControlsControlData, PutOpsServiceControlsControlError, PutOpsServiceControlsControlResponse, PutOpsServiceControlsData, PutOpsServiceControlsError, PutOpsServiceControlsResponse, PutOrgMembersMemberIdData, PutOrgMembersMemberIdError, PutOrgMembersMemberIdResponse, PutOrgPolicyData, PutOrgPolicyError, PutOrgPolicyResponse, PutOrgRolesRoleIdData, PutOrgRolesRoleIdError, PutOrgRolesRoleIdResponse, PutOrgTeamsTeamIdData, PutOrgTeamsTeamIdError, PutOrgTeamsTeamIdResponse, PutRecordsRecordIdAssignmentData, PutRecordsRecordIdAssignmentError, PutRecordsRecordIdAssignmentResponse, PutRecordsRecordIdData, PutRecordsRecordIdError, PutRecordsRecordIdResponse, PutRecordsRecordIdRiskStateData, PutRecordsRecordIdRiskStateError, PutRecordsRecordIdRiskStateResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseURL' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -318,6 +318,26 @@ export const getMeSecurityOptions = (options?: Options<GetMeSecurityData>) => qu
         return data;
     },
     queryKey: getMeSecurityQueryKey(options)
+});
+
+export const getMePasskeysQueryKey = (options?: Options<GetMePasskeysData>) => createQueryKey('getMePasskeys', options);
+
+/**
+ * 보안 화면의 패스키 표 — 계정 본인의 패스키(지운 것은 바뀐 일로)
+ *
+ * 내 패스키 목록 — 화면의 패스키 표와 바뀐 일(더함 · 지움)
+ */
+export const getMePasskeysOptions = (options?: Options<GetMePasskeysData>) => queryOptions<GetMePasskeysResponse, AxiosError<GetMePasskeysError>, GetMePasskeysResponse, ReturnType<typeof getMePasskeysQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getMePasskeys({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getMePasskeysQueryKey(options)
 });
 
 /**
@@ -3267,12 +3287,716 @@ export const getOpsServiceControlsOptions = (options?: Options<GetOpsServiceCont
 });
 
 /**
+ * 서비스 관리 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한 가운데 바꿀 것 모두를 한 처리로 바꾼다(올리는 바꿈이 하나라도 있으면 본인 패스키 다시 확인 한 번)
+ */
+export const putOpsServiceControlsMutation = (options?: Partial<Options<PutOpsServiceControlsData>>): UseMutationOptions<PutOpsServiceControlsResponse, AxiosError<PutOpsServiceControlsError>, Options<PutOpsServiceControlsData>> => {
+    const mutationOptions: UseMutationOptions<PutOpsServiceControlsResponse, AxiosError<PutOpsServiceControlsError>, Options<PutOpsServiceControlsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await putOpsServiceControls({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
  * 서비스 관리 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한 하나를 바꾼다(올리는 바꿈 — 열기 포함 — 은 본인 패스키 다시 확인)
  */
 export const putOpsServiceControlsControlMutation = (options?: Partial<Options<PutOpsServiceControlsControlData>>): UseMutationOptions<PutOpsServiceControlsControlResponse, AxiosError<PutOpsServiceControlsControlError>, Options<PutOpsServiceControlsControlData>> => {
     const mutationOptions: UseMutationOptions<PutOpsServiceControlsControlResponse, AxiosError<PutOpsServiceControlsControlError>, Options<PutOpsServiceControlsControlData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await putOpsServiceControlsControl({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getOpsInvitationsQueryKey = (options?: Options<GetOpsInvitationsData>) => createQueryKey('getOpsInvitations', options);
+
+/**
+ * 서비스 관리 — 가입 초대 목록(새로 만든 것이 위 · 코드 원문은 없음)
+ */
+export const getOpsInvitationsOptions = (options?: Options<GetOpsInvitationsData>) => queryOptions<GetOpsInvitationsResponse, AxiosError<GetOpsInvitationsError>, GetOpsInvitationsResponse, ReturnType<typeof getOpsInvitationsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getOpsInvitations({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getOpsInvitationsQueryKey(options)
+});
+
+export const getOpsInvitationsInfiniteQueryKey = (options?: Options<GetOpsInvitationsData>): QueryKey<Options<GetOpsInvitationsData>> => createQueryKey('getOpsInvitations', options, true);
+
+/**
+ * 서비스 관리 — 가입 초대 목록(새로 만든 것이 위 · 코드 원문은 없음)
+ */
+export const getOpsInvitationsInfiniteOptions = (options?: Options<GetOpsInvitationsData>) => {
+    const opts = infiniteQueryOptions<GetOpsInvitationsResponse, AxiosError<GetOpsInvitationsError>, InfiniteData<GetOpsInvitationsResponse>, QueryKey<Options<GetOpsInvitationsData>>, number | Pick<QueryKey<Options<GetOpsInvitationsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<GetOpsInvitationsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    page: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await getOpsInvitations({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: getOpsInvitationsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+/**
+ * 서비스 관리 — 가입 초대를 만든다(링크 · 코드는 응답에 한 번, 서비스는 보내지 않고 사람이 전한다)
+ */
+export const postOpsInvitationsMutation = (options?: Partial<Options<PostOpsInvitationsData>>): UseMutationOptions<PostOpsInvitationsResponse, AxiosError<PostOpsInvitationsError>, Options<PostOpsInvitationsData>> => {
+    const mutationOptions: UseMutationOptions<PostOpsInvitationsResponse, AxiosError<PostOpsInvitationsError>, Options<PostOpsInvitationsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await postOpsInvitations({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * 서비스 관리 — 안 쓰인 가입 초대를 회수해 더 쓸 수 없게 한다(되돌릴 수 없음)
+ */
+export const postOpsInvitationsInvitationIdRevokeMutation = (options?: Partial<Options<PostOpsInvitationsInvitationIdRevokeData>>): UseMutationOptions<PostOpsInvitationsInvitationIdRevokeResponse, AxiosError<PostOpsInvitationsInvitationIdRevokeError>, Options<PostOpsInvitationsInvitationIdRevokeData>> => {
+    const mutationOptions: UseMutationOptions<PostOpsInvitationsInvitationIdRevokeResponse, AxiosError<PostOpsInvitationsInvitationIdRevokeError>, Options<PostOpsInvitationsInvitationIdRevokeData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await postOpsInvitationsInvitationIdRevoke({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * 서비스 관리 — 이용약관 · 개인정보 처리방침 · 운영 고지의 새 버전을 게시한다(본인 패스키 다시 확인). 게시한 버전은 고치거나 지우지 않는다
+ */
+export const postOpsLegalDocumentsMutation = (options?: Partial<Options<PostOpsLegalDocumentsData>>): UseMutationOptions<PostOpsLegalDocumentsResponse, AxiosError<PostOpsLegalDocumentsError>, Options<PostOpsLegalDocumentsData>> => {
+    const mutationOptions: UseMutationOptions<PostOpsLegalDocumentsResponse, AxiosError<PostOpsLegalDocumentsError>, Options<PostOpsLegalDocumentsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await postOpsLegalDocuments({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getProjectsProjectIdDecisionsQueryKey = (options: Options<GetProjectsProjectIdDecisionsData>) => createQueryKey('getProjectsProjectIdDecisions', options);
+
+/**
+ * 의사결정 기록 목록 — 결정 번호 · 상태 · 대체 표시(계산) · 결정일 · 담당 · 승인본
+ */
+export const getProjectsProjectIdDecisionsOptions = (options: Options<GetProjectsProjectIdDecisionsData>) => queryOptions<GetProjectsProjectIdDecisionsResponse, AxiosError<GetProjectsProjectIdDecisionsError>, GetProjectsProjectIdDecisionsResponse, ReturnType<typeof getProjectsProjectIdDecisionsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getProjectsProjectIdDecisions({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getProjectsProjectIdDecisionsQueryKey(options)
+});
+
+export const getProjectsProjectIdDecisionsInfiniteQueryKey = (options: Options<GetProjectsProjectIdDecisionsData>): QueryKey<Options<GetProjectsProjectIdDecisionsData>> => createQueryKey('getProjectsProjectIdDecisions', options, true);
+
+/**
+ * 의사결정 기록 목록 — 결정 번호 · 상태 · 대체 표시(계산) · 결정일 · 담당 · 승인본
+ */
+export const getProjectsProjectIdDecisionsInfiniteOptions = (options: Options<GetProjectsProjectIdDecisionsData>) => {
+    const opts = infiniteQueryOptions<GetProjectsProjectIdDecisionsResponse, AxiosError<GetProjectsProjectIdDecisionsError>, InfiniteData<GetProjectsProjectIdDecisionsResponse>, QueryKey<Options<GetProjectsProjectIdDecisionsData>>, number | Pick<QueryKey<Options<GetProjectsProjectIdDecisionsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<GetProjectsProjectIdDecisionsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    page: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await getProjectsProjectIdDecisions({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: getProjectsProjectIdDecisionsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const getProjectsProjectIdJudgmentItemsQueryKey = (options: Options<GetProjectsProjectIdJudgmentItemsData>) => createQueryKey('getProjectsProjectIdJudgmentItems', options);
+
+/**
+ * 결정 요청(판단 항목) 목록 — 물음 · 분류 · 선택지 · 추천 · 근거 · 상태 · 사람의 답
+ */
+export const getProjectsProjectIdJudgmentItemsOptions = (options: Options<GetProjectsProjectIdJudgmentItemsData>) => queryOptions<GetProjectsProjectIdJudgmentItemsResponse, AxiosError<GetProjectsProjectIdJudgmentItemsError>, GetProjectsProjectIdJudgmentItemsResponse, ReturnType<typeof getProjectsProjectIdJudgmentItemsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getProjectsProjectIdJudgmentItems({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getProjectsProjectIdJudgmentItemsQueryKey(options)
+});
+
+export const getProjectsProjectIdJudgmentItemsInfiniteQueryKey = (options: Options<GetProjectsProjectIdJudgmentItemsData>): QueryKey<Options<GetProjectsProjectIdJudgmentItemsData>> => createQueryKey('getProjectsProjectIdJudgmentItems', options, true);
+
+/**
+ * 결정 요청(판단 항목) 목록 — 물음 · 분류 · 선택지 · 추천 · 근거 · 상태 · 사람의 답
+ */
+export const getProjectsProjectIdJudgmentItemsInfiniteOptions = (options: Options<GetProjectsProjectIdJudgmentItemsData>) => {
+    const opts = infiniteQueryOptions<GetProjectsProjectIdJudgmentItemsResponse, AxiosError<GetProjectsProjectIdJudgmentItemsError>, InfiniteData<GetProjectsProjectIdJudgmentItemsResponse>, QueryKey<Options<GetProjectsProjectIdJudgmentItemsData>>, number | Pick<QueryKey<Options<GetProjectsProjectIdJudgmentItemsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<GetProjectsProjectIdJudgmentItemsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    page: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await getProjectsProjectIdJudgmentItems({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: getProjectsProjectIdJudgmentItemsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const getProjectsProjectIdJudgmentFormQueryKey = (options: Options<GetProjectsProjectIdJudgmentFormData>) => createQueryKey('getProjectsProjectIdJudgmentForm', options);
+
+/**
+ * 선택 양식 — 내가 답할 수 있는 열린 결정 요청(지금 버전)을 묶음 종류와 막는 WBS 요소 차례로 묶음
+ */
+export const getProjectsProjectIdJudgmentFormOptions = (options: Options<GetProjectsProjectIdJudgmentFormData>) => queryOptions<GetProjectsProjectIdJudgmentFormResponse, AxiosError<GetProjectsProjectIdJudgmentFormError>, GetProjectsProjectIdJudgmentFormResponse, ReturnType<typeof getProjectsProjectIdJudgmentFormQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getProjectsProjectIdJudgmentForm({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getProjectsProjectIdJudgmentFormQueryKey(options)
+});
+
+/**
+ * 결정 요청에 일괄로 답한다 — 항목마다 답 기록 하나, 일괄 응답 ID로 묶음. 효력은 항목마다
+ */
+export const postProjectsProjectIdJudgmentAnswersMutation = (options?: Partial<Options<PostProjectsProjectIdJudgmentAnswersData>>): UseMutationOptions<PostProjectsProjectIdJudgmentAnswersResponse, AxiosError<PostProjectsProjectIdJudgmentAnswersError>, Options<PostProjectsProjectIdJudgmentAnswersData>> => {
+    const mutationOptions: UseMutationOptions<PostProjectsProjectIdJudgmentAnswersResponse, AxiosError<PostProjectsProjectIdJudgmentAnswersError>, Options<PostProjectsProjectIdJudgmentAnswersData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await postProjectsProjectIdJudgmentAnswers({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * 결정 요청을 닫거나(보류 · 대체 · 취소 · 반영 확인) 보류를 다시 연다 — 닫음 값을 넣은 새 버전
+ */
+export const postRecordsRecordIdJudgmentCloseMutation = (options?: Partial<Options<PostRecordsRecordIdJudgmentCloseData>>): UseMutationOptions<PostRecordsRecordIdJudgmentCloseResponse, AxiosError<PostRecordsRecordIdJudgmentCloseError>, Options<PostRecordsRecordIdJudgmentCloseData>> => {
+    const mutationOptions: UseMutationOptions<PostRecordsRecordIdJudgmentCloseResponse, AxiosError<PostRecordsRecordIdJudgmentCloseError>, Options<PostRecordsRecordIdJudgmentCloseData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await postRecordsRecordIdJudgmentClose({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getProjectsProjectIdWorkItemsQueryKey = (options: Options<GetProjectsProjectIdWorkItemsData>) => createQueryKey('getProjectsProjectIdWorkItems', options);
+
+/**
+ * WBS 목록 — 작업 이름 · 완료 기준 · 상태 · 계층 · WBS 번호(계산) · 일정 칸 · 연결된 요구
+ */
+export const getProjectsProjectIdWorkItemsOptions = (options: Options<GetProjectsProjectIdWorkItemsData>) => queryOptions<GetProjectsProjectIdWorkItemsResponse, AxiosError<GetProjectsProjectIdWorkItemsError>, GetProjectsProjectIdWorkItemsResponse, ReturnType<typeof getProjectsProjectIdWorkItemsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getProjectsProjectIdWorkItems({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getProjectsProjectIdWorkItemsQueryKey(options)
+});
+
+export const getProjectsProjectIdWorkItemsInfiniteQueryKey = (options: Options<GetProjectsProjectIdWorkItemsData>): QueryKey<Options<GetProjectsProjectIdWorkItemsData>> => createQueryKey('getProjectsProjectIdWorkItems', options, true);
+
+/**
+ * WBS 목록 — 작업 이름 · 완료 기준 · 상태 · 계층 · WBS 번호(계산) · 일정 칸 · 연결된 요구
+ */
+export const getProjectsProjectIdWorkItemsInfiniteOptions = (options: Options<GetProjectsProjectIdWorkItemsData>) => {
+    const opts = infiniteQueryOptions<GetProjectsProjectIdWorkItemsResponse, AxiosError<GetProjectsProjectIdWorkItemsError>, InfiniteData<GetProjectsProjectIdWorkItemsResponse>, QueryKey<Options<GetProjectsProjectIdWorkItemsData>>, number | Pick<QueryKey<Options<GetProjectsProjectIdWorkItemsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<GetProjectsProjectIdWorkItemsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    page: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await getProjectsProjectIdWorkItems({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: getProjectsProjectIdWorkItemsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const getRecordsRecordIdDependenciesQueryKey = (options: Options<GetRecordsRecordIdDependenciesData>) => createQueryKey('getRecordsRecordIdDependencies', options);
+
+/**
+ * 작업 하나의 의존 — 앞 · 뒤 작업, 종류, 앞 작업 완료 여부
+ */
+export const getRecordsRecordIdDependenciesOptions = (options: Options<GetRecordsRecordIdDependenciesData>) => queryOptions<GetRecordsRecordIdDependenciesResponse, AxiosError<GetRecordsRecordIdDependenciesError>, GetRecordsRecordIdDependenciesResponse, ReturnType<typeof getRecordsRecordIdDependenciesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getRecordsRecordIdDependencies({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getRecordsRecordIdDependenciesQueryKey(options)
+});
+
+export const getRecordsRecordIdDependenciesInfiniteQueryKey = (options: Options<GetRecordsRecordIdDependenciesData>): QueryKey<Options<GetRecordsRecordIdDependenciesData>> => createQueryKey('getRecordsRecordIdDependencies', options, true);
+
+/**
+ * 작업 하나의 의존 — 앞 · 뒤 작업, 종류, 앞 작업 완료 여부
+ */
+export const getRecordsRecordIdDependenciesInfiniteOptions = (options: Options<GetRecordsRecordIdDependenciesData>) => {
+    const opts = infiniteQueryOptions<GetRecordsRecordIdDependenciesResponse, AxiosError<GetRecordsRecordIdDependenciesError>, InfiniteData<GetRecordsRecordIdDependenciesResponse>, QueryKey<Options<GetRecordsRecordIdDependenciesData>>, number | Pick<QueryKey<Options<GetRecordsRecordIdDependenciesData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<GetRecordsRecordIdDependenciesData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    page: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await getRecordsRecordIdDependencies({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: getRecordsRecordIdDependenciesInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+/**
+ * 의존 잇기 — 이 작업(뒤 작업)이 앞 작업을 기다린다
+ */
+export const postRecordsRecordIdDependenciesMutation = (options?: Partial<Options<PostRecordsRecordIdDependenciesData>>): UseMutationOptions<PostRecordsRecordIdDependenciesResponse, AxiosError<PostRecordsRecordIdDependenciesError>, Options<PostRecordsRecordIdDependenciesData>> => {
+    const mutationOptions: UseMutationOptions<PostRecordsRecordIdDependenciesResponse, AxiosError<PostRecordsRecordIdDependenciesError>, Options<PostRecordsRecordIdDependenciesData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await postRecordsRecordIdDependencies({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * 의존 끊기 — 지우지 않고 끊은 시각을 남긴다
+ */
+export const postDependenciesDependencyIdEndMutation = (options?: Partial<Options<PostDependenciesDependencyIdEndData>>): UseMutationOptions<PostDependenciesDependencyIdEndResponse, AxiosError<PostDependenciesDependencyIdEndError>, Options<PostDependenciesDependencyIdEndData>> => {
+    const mutationOptions: UseMutationOptions<PostDependenciesDependencyIdEndResponse, AxiosError<PostDependenciesDependencyIdEndError>, Options<PostDependenciesDependencyIdEndData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await postDependenciesDependencyIdEnd({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getProjectsProjectIdNextWorkQueryKey = (options: Options<GetProjectsProjectIdNextWorkData>) => createQueryKey('getProjectsProjectIdNextWork', options);
+
+/**
+ * 다음 작업 — 앞 작업(의존)이 모두 완료됐고 사람의 답을 기다리지 않는 작업과 연결된 요구의 MoSCoW
+ */
+export const getProjectsProjectIdNextWorkOptions = (options: Options<GetProjectsProjectIdNextWorkData>) => queryOptions<GetProjectsProjectIdNextWorkResponse, AxiosError<GetProjectsProjectIdNextWorkError>, GetProjectsProjectIdNextWorkResponse, ReturnType<typeof getProjectsProjectIdNextWorkQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getProjectsProjectIdNextWork({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getProjectsProjectIdNextWorkQueryKey(options)
+});
+
+export const getProjectsProjectIdNextWorkInfiniteQueryKey = (options: Options<GetProjectsProjectIdNextWorkData>): QueryKey<Options<GetProjectsProjectIdNextWorkData>> => createQueryKey('getProjectsProjectIdNextWork', options, true);
+
+/**
+ * 다음 작업 — 앞 작업(의존)이 모두 완료됐고 사람의 답을 기다리지 않는 작업과 연결된 요구의 MoSCoW
+ */
+export const getProjectsProjectIdNextWorkInfiniteOptions = (options: Options<GetProjectsProjectIdNextWorkData>) => {
+    const opts = infiniteQueryOptions<GetProjectsProjectIdNextWorkResponse, AxiosError<GetProjectsProjectIdNextWorkError>, InfiniteData<GetProjectsProjectIdNextWorkResponse>, QueryKey<Options<GetProjectsProjectIdNextWorkData>>, number | Pick<QueryKey<Options<GetProjectsProjectIdNextWorkData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<GetProjectsProjectIdNextWorkData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    page: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await getProjectsProjectIdNextWork({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: getProjectsProjectIdNextWorkInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const getRecordsRecordIdWorkStatusQueryKey = (options: Options<GetRecordsRecordIdWorkStatusData>) => createQueryKey('getRecordsRecordIdWorkStatus', options);
+
+/**
+ * 작업 하나의 진행 상태와 기다리는 이유(앞 작업 / 사람의 판단) · 승인 필요의 종류
+ */
+export const getRecordsRecordIdWorkStatusOptions = (options: Options<GetRecordsRecordIdWorkStatusData>) => queryOptions<GetRecordsRecordIdWorkStatusResponse, AxiosError<GetRecordsRecordIdWorkStatusError>, GetRecordsRecordIdWorkStatusResponse, ReturnType<typeof getRecordsRecordIdWorkStatusQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getRecordsRecordIdWorkStatus({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getRecordsRecordIdWorkStatusQueryKey(options)
+});
+
+export const getProjectsProjectIdDashboardQueryKey = (options: Options<GetProjectsProjectIdDashboardData>) => createQueryKey('getProjectsProjectIdDashboard', options);
+
+/**
+ * 프로젝트 현황 — 요구 수 · 작업 없는 수용 기준 · 작업 상태 분포 · 열린 변경 요청 · 결정 요청 · 재확인 대상 · 다음 작업
+ */
+export const getProjectsProjectIdDashboardOptions = (options: Options<GetProjectsProjectIdDashboardData>) => queryOptions<GetProjectsProjectIdDashboardResponse, AxiosError<GetProjectsProjectIdDashboardError>, GetProjectsProjectIdDashboardResponse, ReturnType<typeof getProjectsProjectIdDashboardQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getProjectsProjectIdDashboard({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getProjectsProjectIdDashboardQueryKey(options)
+});
+
+export const getMePendingQueryKey = (options?: Options<GetMePendingData>) => createQueryKey('getMePending', options);
+
+/**
+ * 승인 · 확인 대기 — 내가 볼 수 있는 프로젝트의 열린 변경 요청 · 결정 요청 · 재확인 대상 · 승인 기다리는 초안 · 수정 요청
+ */
+export const getMePendingOptions = (options?: Options<GetMePendingData>) => queryOptions<GetMePendingResponse, AxiosError<GetMePendingError>, GetMePendingResponse, ReturnType<typeof getMePendingQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getMePending({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getMePendingQueryKey(options)
+});
+
+export const getMePendingInfiniteQueryKey = (options?: Options<GetMePendingData>): QueryKey<Options<GetMePendingData>> => createQueryKey('getMePending', options, true);
+
+/**
+ * 승인 · 확인 대기 — 내가 볼 수 있는 프로젝트의 열린 변경 요청 · 결정 요청 · 재확인 대상 · 승인 기다리는 초안 · 수정 요청
+ */
+export const getMePendingInfiniteOptions = (options?: Options<GetMePendingData>) => {
+    const opts = infiniteQueryOptions<GetMePendingResponse, AxiosError<GetMePendingError>, InfiniteData<GetMePendingResponse>, QueryKey<Options<GetMePendingData>>, number | Pick<QueryKey<Options<GetMePendingData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<GetMePendingData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    page: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await getMePending({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: getMePendingInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const getMeWorkQueryKey = (options?: Options<GetMeWorkData>) => createQueryKey('getMeWork', options);
+
+/**
+ * 내 작업 — 나에게 담당된 WBS 작업(볼 수 있는 프로젝트 전부) · 상태 · 마감 · 막고 있는 결정 요청
+ */
+export const getMeWorkOptions = (options?: Options<GetMeWorkData>) => queryOptions<GetMeWorkResponse, AxiosError<GetMeWorkError>, GetMeWorkResponse, ReturnType<typeof getMeWorkQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getMeWork({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getMeWorkQueryKey(options)
+});
+
+export const getMeWorkInfiniteQueryKey = (options?: Options<GetMeWorkData>): QueryKey<Options<GetMeWorkData>> => createQueryKey('getMeWork', options, true);
+
+/**
+ * 내 작업 — 나에게 담당된 WBS 작업(볼 수 있는 프로젝트 전부) · 상태 · 마감 · 막고 있는 결정 요청
+ */
+export const getMeWorkInfiniteOptions = (options?: Options<GetMeWorkData>) => {
+    const opts = infiniteQueryOptions<GetMeWorkResponse, AxiosError<GetMeWorkError>, InfiniteData<GetMeWorkResponse>, QueryKey<Options<GetMeWorkData>>, number | Pick<QueryKey<Options<GetMeWorkData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<GetMeWorkData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    page: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await getMeWork({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: getMeWorkInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const getProjectsProjectIdRisksQueryKey = (options: Options<GetProjectsProjectIdRisksData>) => createQueryKey('getProjectsProjectIdRisks', options);
+
+/**
+ * 위험 대장 — 종류 · 원인 · 확률 · 영향 · 대응 · 담당 · 기한 · 상태 · 관련 요소 · 결정, 확률 × 영향 행렬 칸 수
+ */
+export const getProjectsProjectIdRisksOptions = (options: Options<GetProjectsProjectIdRisksData>) => queryOptions<GetProjectsProjectIdRisksResponse, AxiosError<GetProjectsProjectIdRisksError>, GetProjectsProjectIdRisksResponse, ReturnType<typeof getProjectsProjectIdRisksQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getProjectsProjectIdRisks({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getProjectsProjectIdRisksQueryKey(options)
+});
+
+export const getProjectsProjectIdRisksInfiniteQueryKey = (options: Options<GetProjectsProjectIdRisksData>): QueryKey<Options<GetProjectsProjectIdRisksData>> => createQueryKey('getProjectsProjectIdRisks', options, true);
+
+/**
+ * 위험 대장 — 종류 · 원인 · 확률 · 영향 · 대응 · 담당 · 기한 · 상태 · 관련 요소 · 결정, 확률 × 영향 행렬 칸 수
+ */
+export const getProjectsProjectIdRisksInfiniteOptions = (options: Options<GetProjectsProjectIdRisksData>) => {
+    const opts = infiniteQueryOptions<GetProjectsProjectIdRisksResponse, AxiosError<GetProjectsProjectIdRisksError>, InfiniteData<GetProjectsProjectIdRisksResponse>, QueryKey<Options<GetProjectsProjectIdRisksData>>, number | Pick<QueryKey<Options<GetProjectsProjectIdRisksData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<GetProjectsProjectIdRisksData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    page: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await getProjectsProjectIdRisks({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: getProjectsProjectIdRisksInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+export const getProjectsProjectIdTechDebtsQueryKey = (options: Options<GetProjectsProjectIdTechDebtsData>) => createQueryKey('getProjectsProjectIdTechDebts', options);
+
+/**
+ * 기술 부채 대장 — 원인 · 영향 · 상환 방법 · 추정 비용 · 담당 · 기한 · 상태 · 관련 요소 · 결정
+ */
+export const getProjectsProjectIdTechDebtsOptions = (options: Options<GetProjectsProjectIdTechDebtsData>) => queryOptions<GetProjectsProjectIdTechDebtsResponse, AxiosError<GetProjectsProjectIdTechDebtsError>, GetProjectsProjectIdTechDebtsResponse, ReturnType<typeof getProjectsProjectIdTechDebtsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getProjectsProjectIdTechDebts({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getProjectsProjectIdTechDebtsQueryKey(options)
+});
+
+export const getProjectsProjectIdTechDebtsInfiniteQueryKey = (options: Options<GetProjectsProjectIdTechDebtsData>): QueryKey<Options<GetProjectsProjectIdTechDebtsData>> => createQueryKey('getProjectsProjectIdTechDebts', options, true);
+
+/**
+ * 기술 부채 대장 — 원인 · 영향 · 상환 방법 · 추정 비용 · 담당 · 기한 · 상태 · 관련 요소 · 결정
+ */
+export const getProjectsProjectIdTechDebtsInfiniteOptions = (options: Options<GetProjectsProjectIdTechDebtsData>) => {
+    const opts = infiniteQueryOptions<GetProjectsProjectIdTechDebtsResponse, AxiosError<GetProjectsProjectIdTechDebtsError>, InfiniteData<GetProjectsProjectIdTechDebtsResponse>, QueryKey<Options<GetProjectsProjectIdTechDebtsData>>, number | Pick<QueryKey<Options<GetProjectsProjectIdTechDebtsData>>[0], 'body' | 'headers' | 'path' | 'query'>>(
+    // @ts-ignore
+    {
+        queryFn: async ({ pageParam, queryKey, signal }) => {
+            // @ts-ignore
+            const page: Pick<QueryKey<Options<GetProjectsProjectIdTechDebtsData>>[0], 'body' | 'headers' | 'path' | 'query'> = typeof pageParam === 'object' ? pageParam : {
+                query: {
+                    page: pageParam
+                }
+            };
+            const params = createInfiniteParams(queryKey, page);
+            const { data } = await getProjectsProjectIdTechDebts({
+                ...options,
+                ...params,
+                signal,
+                throwOnError: true
+            });
+            return data;
+        },
+        queryKey: getProjectsProjectIdTechDebtsInfiniteQueryKey(options)
+    });
+    return opts as Omit<typeof opts, 'initialData'>;
+};
+
+/**
+ * 위험 · 기술 부채의 상태 바꾸기 — 승인본이 아닌 칸이라 바로 고침
+ */
+export const putRecordsRecordIdRiskStateMutation = (options?: Partial<Options<PutRecordsRecordIdRiskStateData>>): UseMutationOptions<PutRecordsRecordIdRiskStateResponse, AxiosError<PutRecordsRecordIdRiskStateError>, Options<PutRecordsRecordIdRiskStateData>> => {
+    const mutationOptions: UseMutationOptions<PutRecordsRecordIdRiskStateResponse, AxiosError<PutRecordsRecordIdRiskStateError>, Options<PutRecordsRecordIdRiskStateData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await putRecordsRecordIdRiskState({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * 「보류」로 닫은 재확인 대상을 다시 연다 — 이유를 남긴다. 갱신함 · 영향 없음으로 닫은 것은 다시 열지 않는다
+ */
+export const postRecheckTargetsReopenMutation = (options?: Partial<Options<PostRecheckTargetsReopenData>>): UseMutationOptions<PostRecheckTargetsReopenResponse, AxiosError<PostRecheckTargetsReopenError>, Options<PostRecheckTargetsReopenData>> => {
+    const mutationOptions: UseMutationOptions<PostRecheckTargetsReopenResponse, AxiosError<PostRecheckTargetsReopenError>, Options<PostRecheckTargetsReopenData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await postRecheckTargetsReopen({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

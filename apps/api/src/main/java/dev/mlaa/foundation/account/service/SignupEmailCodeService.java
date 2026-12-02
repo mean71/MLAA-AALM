@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.account.service;
 
+import dev.mlaa.foundation.account.config.SignupCodeProperties;
 import dev.mlaa.foundation.account.domain.ActivationTarget;
 import dev.mlaa.foundation.account.domain.EmailCode;
 import dev.mlaa.foundation.account.dto.EmailCodeRequest;
@@ -45,7 +46,6 @@ public class SignupEmailCodeService {
 
   static final Duration RESEND_AFTER = Duration.ofMinutes(1);
   static final int MAX_TRIES = 5;
-  static final int SENDS_PER_SOURCE = 20;
   static final int SENDS_PER_ADDRESS = 5;
   static final int VERIFIES_PER_FLOW = 10;
 
@@ -60,6 +60,7 @@ public class SignupEmailCodeService {
   private final AuditLog audit;
   private final Clock clock;
   private final TransactionTemplate transaction;
+  private final SignupCodeProperties limits;
 
   SignupEmailCodeService(
       SignupEmailCodeMapper mapper,
@@ -69,7 +70,9 @@ public class SignupEmailCodeService {
       MailPort mail,
       AuditLog audit,
       Clock clock,
-      TransactionTemplate transaction) {
+      TransactionTemplate transaction,
+      SignupCodeProperties limits) {
+    this.limits = limits;
     this.mapper = mapper;
     this.gates = gates;
     this.hasher = hasher;
@@ -110,7 +113,7 @@ public class SignupEmailCodeService {
     OffsetDateTime window = now.truncatedTo(ChronoUnit.HOURS);
     // 출발지 제한을 먼저 본다 — 남이 그 주소의 제한을 다 쓰지 못하게 주소 제한은 조용히 보내지 않는 것으로 처리한다
     if (mapper.hit("인증번호 보내기(출발지)", hasher.keyed("rate-source", source), window)
-        > SENDS_PER_SOURCE) {
+        > limits.sendsPerSource()) {
       throw new MlaaException(ErrorCode.RATE_LIMITED);
     }
     if (gates.codeLimitReachedToday()) {
@@ -191,7 +194,7 @@ public class SignupEmailCodeService {
     OffsetDateTime now = OffsetDateTime.now(clock);
     OffsetDateTime window = now.truncatedTo(ChronoUnit.HOURS);
     if (mapper.hit("인증번호 보내기(출발지)", hasher.keyed("rate-source", source), window)
-        > SENDS_PER_SOURCE) {
+        > limits.sendsPerSource()) {
       throw new MlaaException(ErrorCode.RATE_LIMITED);
     }
     String flowToken = hasher.randomToken();

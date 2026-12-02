@@ -4,8 +4,10 @@ import { Button } from '../../../../shared/ui/base/button';
 import { Skeleton } from '../../../../shared/ui/base/skeleton';
 import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import { DataTable } from '../../../../shared/ui/data-grid/data-table';
+import { DocText } from '../../../../shared/ui/doc-text/doc-text';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { useLegalDocument } from '../api/notice';
+import { serviceDay, upcomingVersion } from './upcoming-legal';
 
 type LegalPageKind = '이용약관' | '개인정보 처리방침';
 
@@ -101,6 +103,7 @@ export function LegalPage({ kind }: { kind: LegalPageKind }) {
     );
   } else {
     const doc = picked !== undefined && chosen.data ? chosen.data : current.data;
+    const next = upcomingVersion(current.data.history, current.data.version);
     const state = STATE_TEXT[versionState(doc.version, doc.effective_at, current.data.version)];
     const versions = [
       ...new Set([current.data.version, ...(current.data.history ?? []).map((h) => h.version)]),
@@ -108,6 +111,22 @@ export function LegalPage({ kind }: { kind: LegalPageKind }) {
     const history = [...(current.data.history ?? [])].sort((a, b) => b.version - a.version);
     body = (
       <>
+        {next && doc.version !== next.version ? (
+          <p
+            role="status"
+            className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-card border border-surface-border bg-surface-raised p-3 text-md"
+          >
+            <Icon name="alert" size="sm" />
+            {t('legal.upcoming', {
+              kind,
+              version: next.version,
+              date: serviceDay(next.effectiveAt),
+            })}
+            <Button variant="text" onClick={() => pick(next.version)}>
+              {t('legal.upcoming.view')}
+            </Button>
+          </p>
+        ) : null}
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <label
             data-design-id={ids.ver}
@@ -135,9 +154,9 @@ export function LegalPage({ kind }: { kind: LegalPageKind }) {
         </div>
         <div
           data-design-id={ids.body}
-          className="mb-8 rounded-card border border-surface-border bg-surface-raised p-6 text-lg leading-body break-words whitespace-pre-wrap"
+          className="mb-8 rounded-card border border-surface-border bg-surface-raised p-4 text-lg leading-body tablet:p-6"
         >
-          {doc.body}
+          <DocText text={doc.body} />
         </div>
         <h2 className="mb-3 text-xl font-bold text-text-strong">{t('legal.history')}</h2>
         <div data-design-id={ids.hist}>

@@ -13,12 +13,11 @@ import {
   useRecordApprovalRequests,
   type ApprovalRequest,
 } from '../api/approval-requests';
+import { formatWhen } from '../../../shared/lib/when';
 
 /** 요청 시각 — 날짜와 시 · 분 */
 export function requestedWhen(iso: string | undefined): string {
-  return iso
-    ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
-    : '';
+  return formatWhen(iso);
 }
 
 /**

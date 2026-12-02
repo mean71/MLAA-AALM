@@ -18,4 +18,9 @@ public class PublicLinks {
   public String activation(String activationCode) {
     return base + "/activate#" + activationCode;
   }
+
+  /** 가입 화면의 초대 링크 — 코드는 주소의 # 뒤에 둔다(서버 로그 · 참조 머리에 남지 않게) */
+  public String signupInvitation(String invitationCode) {
+    return base + "/signup#" + invitationCode;
+  }
 }

@@ -14,11 +14,12 @@ import { joinTeam, leaveTeam } from '../api/teams';
 import { localPhone, validMemberEmail, validMemberName, validPhone } from '../model/accounts';
 import type { AccountDetail } from '../model/grants';
 import { keepsRequestKey, serverReason, type Permission } from './server-reason';
+import { formatDay } from '../../../../shared/lib/when';
 
 type Membership = AccountDetail['team_memberships'][number];
 
 export function day(value: string | undefined): string {
-  return value ? new Date(value).toLocaleDateString('ko-KR') : t('org.info.none');
+  return value ? formatDay(value) : t('org.info.none');
 }
 
 /** 휴대폰 번호는 가운데를 가려 보인다 — 앞 셋과 끝 넷만(국제 형식이면 화면에 적는 숫자로 바꿔서) */

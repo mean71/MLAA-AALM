@@ -14,6 +14,9 @@ import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.service.RecordService;
 import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.ListConditions;
+import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.RequestLedgerPort;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -21,6 +24,7 @@ import jakarta.validation.constraints.NotBlank;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -40,6 +44,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Validated
 class RecordController {
+  /** 가리키는 기록 목록의 쪽 크기 — 계약의 값 */
+  private static final Set<Integer> REFERRER_SIZES = Set.of(25, 50, 100);
 
   private final RecordService records;
 
@@ -112,9 +118,30 @@ class RecordController {
   ReferrerPage referrers(
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("recordId") UUID recordId,
+      @RequestParam(name = "to_id", required = false) @Nullable UUID toId,
+      @RequestParam(name = "ended_at", required = false) @Nullable String endedAt,
+      @RequestParam(name = "target_id", required = false) @Nullable UUID targetId,
+      @RequestParam(name = "q", required = false) @Nullable String search,
+      @RequestParam(name = "filter", required = false) @Nullable List<String> filter,
+      @RequestParam(name = "sort", required = false) @Nullable String sort,
+      @RequestParam(name = "group", required = false) @Nullable String group,
       @RequestParam(name = "page", defaultValue = "1") int page,
       @RequestParam(name = "size", defaultValue = "50") int size) {
-    return records.referrers(current, recordId, page, size);
+    unsupportedCondition("/to_id", toId);
+    unsupportedCondition("/ended_at", endedAt);
+    unsupportedCondition("/target_id", targetId);
+    if (page < 1 || !REFERRER_SIZES.contains(size)) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "쪽 · 쪽 크기의 값이 맞지 않습니다");
+    }
+    return records.referrers(
+        current, recordId, ListConditions.of(search, filter, sort, group, page, size, Set.of()));
+  }
+
+  /** 아직 받지 않는 조건 — 조용히 무시하면 거른 것처럼 보이므로 거부한다 */
+  private static void unsupportedCondition(String field, @Nullable Object value) {
+    if (value != null) {
+      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, field, "아직 받지 않는 조건입니다");
+    }
   }
 
   /** 기록 목록(계약: get_projects_project_id_records) */

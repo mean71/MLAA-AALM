@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
 import { useQ } from '../../../../shared/api/queries.generated';
+import { useOrgPermissions } from '../../../../shared/api/use-org-permissions';
 import { t, type MessageKey } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
 import { TextField, TextareaField } from '../../../../shared/ui/base/field';
@@ -11,7 +12,13 @@ import { Tabs } from '../../../../shared/ui/base/tabs';
 import { DataTable } from '../../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../../shared/ui/page-head/page-head';
 import { ErrorState, StatePanel, errorMessage } from '../../../../shared/ui/state/state-panel';
-import { changeControl, useControlRefresh, type ControlChange } from '../api/service-controls';
+import { formatWhen } from '../../../../shared/lib/when';
+import {
+  changeControls,
+  needsPasskey,
+  useControlRefresh,
+  type ControlChange,
+} from '../api/service-controls';
 import {
   CONTROLS,
   GATE_VALUES,
@@ -22,6 +29,8 @@ import {
   type GateValue,
   type ServiceControls,
 } from '../model/gate';
+import { InvitationsSection } from './invitations-section';
+import { LegalDocumentsSection } from './legal-documents-section';
 
 type Section = 'door' | 'invitations' | 'documents';
 
@@ -31,9 +40,8 @@ const DOOR_TONE: Record<string, StatusTone> = {
   닫힘: 'neutral',
 };
 
-function at(value: string | undefined): string {
-  return value ? new Date(value).toLocaleString('ko-KR') : '';
-}
+/** 마지막 바꿈 표의 한 쪽 줄 수 — 서버가 주는 최근 줄을 화면에서 나눠 보인다 */
+const HISTORY_PAGE = 10;
 
 /** 서버가 준 까닭 — 문제 응답의 자세한 글(없으면 제목), 연결 끊김 · 잦음은 공통 안내 */
 function reasonOf(error: unknown): string {
@@ -46,69 +54,62 @@ function reasonOf(error: unknown): string {
   return errorMessage(error);
 }
 
+/** 탭마다 그 탭을 볼 수 있는 행위 — 받은 행위의 탭만 보인다 */
+const SECTIONS: readonly { id: Section; action: string; label: MessageKey }[] = [
+  { id: 'door', action: 'P-OP-SERVICE-CONTROL', label: 'ops.gate.tab.door' },
+  { id: 'invitations', action: 'P-OP-INVITE', label: 'ops.gate.tab.invitations' },
+  { id: 'documents', action: 'P-OP-LEGAL-DOC', label: 'ops.gate.tab.documents' },
+];
+
 /**
- * 운영 제어 · 가입 초대 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한을 보고 바꾼다.
- * 낮추는 바꿈은 지금 로그인으로 바로, 올리는 바꿈(열기 포함)은 본인 패스키로 다시 확인한다.
+ * 운영 제어 · 가입 초대 — 가입 문 · 운영 제어, 가입 초대, 고지 문서 탭. 탭마다 그 탭의 행위로 판정해 받은 탭만 보인다
+ * (한 탭의 조회가 막혀도 다른 탭은 쓴다). 낮추는 바꿈은 지금 로그인으로 바로, 올리는 바꿈(열기 포함)은 본인 패스키로 다시 확인한다.
  */
 export function SignupGatePage() {
-  const query = useQ('Q-0040-04', {});
-  const [section, setSection] = useState<Section>('door');
+  const permissions = useOrgPermissions();
+  const [picked, setPicked] = useState<Section | null>(null);
 
   let body;
-  if (query.isError) {
-    body =
-      query.error instanceof HttpError && query.error.status === 403 ? (
-        <StatePanel
-          role="alert"
-          title={t('page.opsControls.title')}
-          message={t('ops.gate.forbidden')}
-        />
-      ) : (
-        <ErrorState
-          error={query.error}
-          title={t('ops.gate.loadError')}
-          onRetry={() => void query.refetch()}
-          retrying={query.isFetching}
-        />
-      );
-  } else if (!query.data) {
+  if (permissions.isError) {
+    body = (
+      <ErrorState
+        error={permissions.error}
+        title={t('ops.gate.loadError')}
+        onRetry={() => void permissions.refetch()}
+        retrying={permissions.isFetching}
+      />
+    );
+  } else if (!permissions.data) {
     body = (
       <p role="status" className="text-lg text-text-muted">
         {t('ops.gate.loading')}
       </p>
     );
   } else {
-    const data = query.data;
-    body = (
-      <div data-design-id="PG-ADM-01:sec">
-        <Tabs
-          label={t('ops.gate.tabs')}
-          value={section}
-          onChange={setSection}
-          items={[
-            { id: 'door', label: t('ops.gate.tab.door') },
-            { id: 'invitations', label: t('ops.gate.tab.invitations') },
-            { id: 'documents', label: t('ops.gate.tab.documents') },
-          ]}
-        >
-          {section === 'door' ? <DoorSection data={data} /> : null}
-          {section === 'invitations' ? (
-            <StatePanel
-              role="status"
-              title={t('ops.gate.invitations.pending.title')}
-              message={t('ops.gate.invitations.pending.message')}
-            />
-          ) : null}
-          {section === 'documents' ? (
-            <StatePanel
-              role="status"
-              title={t('ops.gate.documents.pending.title')}
-              message={t('ops.gate.documents.pending.message')}
-            />
-          ) : null}
-        </Tabs>
-      </div>
-    );
+    const actions = permissions.data.actions;
+    const allowed = SECTIONS.filter((s) => actions.includes(s.action));
+    const section = allowed.find((s) => s.id === picked)?.id ?? allowed[0]?.id;
+    body =
+      section === undefined ? (
+        <StatePanel
+          role="alert"
+          title={t('page.opsControls.title')}
+          message={t('ops.gate.forbidden')}
+        />
+      ) : (
+        <div data-design-id="PG-ADM-01:sec">
+          <Tabs
+            label={t('ops.gate.tabs')}
+            value={section}
+            onChange={setPicked}
+            items={allowed.map((s) => ({ id: s.id, label: t(s.label) }))}
+          >
+            {section === 'door' ? <DoorTab /> : null}
+            {section === 'invitations' ? <InvitationsSection /> : null}
+            {section === 'documents' ? <LegalDocumentsSection canPublish /> : null}
+          </Tabs>
+        </div>
+      );
   }
 
   return (
@@ -120,6 +121,35 @@ export function SignupGatePage() {
       {body}
     </div>
   );
+}
+
+/** 가입 문 · 운영 제어 탭 — 가입 문 조회 하나로 그린다. 그 조회가 막히면 이 탭만 권한 없음 */
+function DoorTab() {
+  const query = useQ('Q-0040-04', {});
+  if (query.isError) {
+    return query.error instanceof HttpError && query.error.status === 403 ? (
+      <StatePanel
+        role="alert"
+        title={t('ops.gate.tab.door')}
+        message={t('ops.gate.forbidden.tab')}
+      />
+    ) : (
+      <ErrorState
+        error={query.error}
+        title={t('ops.gate.loadError')}
+        onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
+      />
+    );
+  }
+  if (!query.data) {
+    return (
+      <p role="status" className="text-lg text-text-muted">
+        {t('ops.gate.loading')}
+      </p>
+    );
+  }
+  return <DoorSection data={query.data} />;
 }
 
 // ---------------------------------------------------------------- 가입 문 · 운영 제어
@@ -219,7 +249,7 @@ function DoorView({ data }: { data: ServiceControls }) {
         note={t('ops.gate.today.signupNote')}
       />
       <Daily
-        designId={undefined}
+        designId="PG-ADM-01:n-codes"
         label={t('ops.gate.today.code')}
         today={data.code.today}
         limit={data.code.limit}
@@ -238,7 +268,7 @@ function Daily({
   reached,
   note,
 }: {
-  designId: string | undefined;
+  designId: string;
   label: string;
   today: number;
   limit: string;
@@ -360,6 +390,7 @@ function DoorEditor({
           onChange={(event) => setDraft({ ...draft, signup: event.target.value })}
         />
         <TextField
+          data-design-id="PG-ADM-01:f-ccap"
           label={t('ops.gate.field.codeLimit')}
           inputMode="numeric"
           value={draft.code}
@@ -442,25 +473,28 @@ function Confirm({
 }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const keys = useRef<Partial<Record<ControlId, string>>>({});
+  const pending = useRef<{ key: string; approvalId?: string } | null>(null);
   const refresh = useControlRefresh();
-  const passkey = changes.some((c) => raises(c.control, c.from, c.to));
+  const batch: ControlChange[] = changes.map((c) => ({
+    control: c.control,
+    base: c.from,
+    value: c.to,
+  }));
+  const passkey = needsPasskey(batch);
 
+  // 바꿀 칸이 여럿이어도 재확인 한 번 · 쓰기 한 번 — 전부 바뀌거나 전부 안 바뀐다
   const apply = async () => {
     setBusy(true);
     setFailure(null);
     try {
-      for (const c of changes) {
-        const key = (keys.current[c.control] ??= crypto.randomUUID());
-        const change: ControlChange = { control: c.control, base: c.from, value: c.to, reason };
-        await changeControl(change, key);
-        delete keys.current[c.control];
-      }
+      pending.current ??= { key: crypto.randomUUID() };
+      await changeControls(batch, reason, pending.current);
+      pending.current = null;
       await refresh();
       onDone();
     } catch (error) {
-      // 응답을 받지 못했으면 같은 요청 번호로 다시 보낸다 — 받았으면 새 번호로
-      if (error instanceof HttpError && error.status !== 0) keys.current = {};
+      // 응답을 받지 못했으면 같은 요청 번호 · 같은 승인으로 다시 보낸다 — 서버가 답했으면 새 요청으로
+      if (error instanceof HttpError && error.status !== 0) pending.current = null;
       setFailure(reasonOf(error));
       await refresh();
     } finally {
@@ -504,6 +538,10 @@ function Confirm({
 
 function History({ data }: { data: ServiceControls }) {
   type Row = ServiceControls['history'][number];
+  const [page, setPage] = useState(1);
+  const pages = Math.max(1, Math.ceil(data.history.length / HISTORY_PAGE));
+  const shown = Math.min(page, pages);
+  const rows = data.history.slice((shown - 1) * HISTORY_PAGE, shown * HISTORY_PAGE);
   return (
     <section aria-labelledby="ops-last" className="flex flex-col gap-2">
       <h2 id="ops-last" className="text-xl font-bold text-text-strong">
@@ -514,9 +552,16 @@ function History({ data }: { data: ServiceControls }) {
         <DataTable<Row>
           label={t('ops.gate.last.title')}
           stack
-          rows={data.history}
+          rows={rows}
           rowKey={(row) => row.id}
           emptyText={t('ops.gate.last.empty')}
+          paging={{
+            page: shown,
+            size: HISTORY_PAGE,
+            total: data.history.length,
+            showRange: true,
+            onPage: setPage,
+          }}
           columns={[
             { key: 'target', header: t('ops.gate.last.col.target'), cell: (row) => row.control },
             {
@@ -534,7 +579,7 @@ function History({ data }: { data: ServiceControls }) {
               header: t('ops.gate.last.col.by'),
               cell: (row) => row.changed_by ?? t('ops.gate.last.service'),
             },
-            { key: 'at', header: t('ops.gate.last.col.at'), cell: (row) => at(row.at) },
+            { key: 'at', header: t('ops.gate.last.col.at'), cell: (row) => formatWhen(row.at) },
           ]}
         />
       </div>

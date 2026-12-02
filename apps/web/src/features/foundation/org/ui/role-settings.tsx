@@ -38,6 +38,7 @@ import {
   type ScopeKind,
 } from '../model/roles';
 import { keepsRequestKey, serverReason } from './server-reason';
+import { formatWhen } from '../../../../shared/lib/when';
 
 const FILTERS = ['all', 'product', 'org', 'scope-org', 'scope-project', 'approver'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -1097,10 +1098,7 @@ function RoleHead({
             role.product_role ? t('org.roles.product') : t('org.roles.orgMade'),
             role.version_at
               ? t('org.roles.at', {
-                  when: new Date(role.version_at).toLocaleString('ko-KR', {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                  }),
+                  when: formatWhen(role.version_at),
                 })
               : '',
             role.version_by_name ? t('org.roles.by', { name: role.version_by_name }) : '',

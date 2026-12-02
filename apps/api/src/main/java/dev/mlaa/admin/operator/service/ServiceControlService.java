@@ -2,12 +2,16 @@ package dev.mlaa.admin.operator.service;
 
 import dev.mlaa.admin.operator.domain.ServiceControlChange;
 import dev.mlaa.admin.operator.domain.ServiceControlEvent;
+import dev.mlaa.admin.operator.dto.ServiceControlDtos.ChangeItem;
 import dev.mlaa.admin.operator.dto.ServiceControlDtos.Changed;
+import dev.mlaa.admin.operator.dto.ServiceControlDtos.ChangedAll;
+import dev.mlaa.admin.operator.dto.ServiceControlDtos.ChangedEvent;
 import dev.mlaa.admin.operator.dto.ServiceControlDtos.DailyLimit;
 import dev.mlaa.admin.operator.dto.ServiceControlDtos.Gate;
 import dev.mlaa.admin.operator.dto.ServiceControlDtos.HistoryItem;
 import dev.mlaa.admin.operator.dto.ServiceControlDtos.ServiceControlUpdate;
 import dev.mlaa.admin.operator.dto.ServiceControlDtos.ServiceControls;
+import dev.mlaa.admin.operator.dto.ServiceControlDtos.ServiceControlsUpdate;
 import dev.mlaa.admin.operator.mapper.ServiceControlMapper;
 import dev.mlaa.foundation.account.api.SignupGateApi;
 import dev.mlaa.foundation.audit.api.AuditLog;
@@ -20,6 +24,7 @@ import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ConfirmationPort;
 import dev.mlaa.global.port.RequestLedgerPort;
 import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -27,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataAccessException;
@@ -56,6 +62,10 @@ public class ServiceControlService {
           "signup-gate", GATE,
           "signup-daily-limit", "하루 가입 상한",
           "code-daily-limit", "인증번호 하루 상한");
+
+  /** 묶음을 처리하는 차례 — 제어 열쇠 */
+  private static final List<String> CONTROL_ORDER =
+      List.of("signup-gate", "signup-daily-limit", "code-daily-limit");
 
   private final ServiceControlMapper mapper;
   private final SignupGateApi gates;
@@ -166,7 +176,7 @@ public class ServiceControlService {
     if (reason.isBlank()) {
       throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/reason", "사유를 적어 주세요");
     }
-    checkValue(control, value);
+    checkValue(control, value, "/value");
     if (value.equals(base)) {
       throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/value", "바뀐 것이 없습니다");
     }
@@ -189,6 +199,117 @@ public class ServiceControlService {
     }
     audit.allowed(current, ACTION, done.eventId());
     return new Changed(done.eventId(), done.at());
+  }
+
+  // ---------------------------------------------------------------- 여럿을 한 처리로
+
+  /**
+   * 운영 제어 여럿을 한 처리로 바꾼다 — 화면의 저장 한 번. 올리는 줄이 하나라도 있으면 묶음 전체(줄들 · 사유)에 묶인 본인 패스키 다시 확인 하나를 한 번 쓴다. 한
+   * 줄이라도 거부되면 트랜잭션이 되돌아가 어느 제어도 바뀌지 않고 사건 · 승인 사용도 남지 않는다.
+   */
+  @Transactional
+  public ChangedAll changeAll(
+      CurrentAccount current, ServiceControlsUpdate request, RequestLedgerPort.Key requestKey) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        ACTION,
+        null,
+        () -> {
+          entry(current);
+          ChangedAll earlier = ledger.begin(current, requestKey, ChangedAll.class);
+          if (earlier != null) {
+            return earlier;
+          }
+          ChangedAll result = changeAllWork(current, request, requestKey.value());
+          ledger.complete(current, requestKey, result);
+          return result;
+        });
+  }
+
+  private ChangedAll changeAllWork(
+      CurrentAccount current, ServiceControlsUpdate request, String requestKey) {
+    String reason = request.reason();
+    if (reason.isBlank()) {
+      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/reason", "사유를 적어 주세요");
+    }
+    List<ChangeItem> changes = request.changes();
+    Set<String> seen = new HashSet<>();
+    boolean raising = false;
+    for (int i = 0; i < changes.size(); i++) {
+      ChangeItem item = changes.get(i);
+      String control = CONTROLS.get(item.control());
+      String at = "/changes/" + i;
+      if (control == null) {
+        throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, at + "/control", "모르는 운영 제어입니다");
+      }
+      if (!seen.add(control)) {
+        throw MlaaException.field(
+            ErrorCode.VALUE_CHECK_FAILED, at + "/control", "같은 운영 제어를 두 번 바꿀 수 없습니다");
+      }
+      checkValue(control, item.value(), at + "/value");
+      if (item.value().equals(item.baseValue())) {
+        throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, at + "/value", "바뀐 것이 없습니다");
+      }
+      raising = raising || raises(control, item.baseValue(), item.value());
+    }
+    UUID approvalId = null;
+    if (raising) {
+      // 올리는 줄이 있다 — 묶음 전체에 묶인 본인 패스키 다시 확인 하나를 한 번 쓴다
+      confirmations.consume(
+          current,
+          request.approvalId(),
+          new ConfirmationPort.Binding(
+              ACTION, TARGET_KIND, null, 1, null, inputsOfAll(changes, reason)),
+          requestKey);
+      approvalId = request.approvalId();
+    }
+    // 잠그는 차례를 하나로 — 두 묶음이 서로 다른 차례로 와도 서로 기다리다 멈추지 않게
+    List<ChangeItem> ordered = new ArrayList<>(changes);
+    ordered.sort((a, b) -> CONTROL_ORDER.indexOf(a.control()) - CONTROL_ORDER.indexOf(b.control()));
+    Map<String, ServiceControlChange> done = new LinkedHashMap<>();
+    OffsetDateTime at = null;
+    for (ChangeItem item : ordered) {
+      String control = Objects.requireNonNull(CONTROLS.get(item.control()));
+      boolean up = raises(control, item.baseValue(), item.value());
+      try {
+        ServiceControlChange change =
+            mapper.change(
+                current.accountId(),
+                control,
+                item.baseValue(),
+                item.value(),
+                reason,
+                up ? approvalId : null);
+        done.put(item.control(), change);
+        at = change.at();
+      } catch (DataAccessException e) {
+        throw fromDatabase(current, e);
+      }
+    }
+    List<ChangedEvent> events = new ArrayList<>();
+    for (ChangeItem item : changes) {
+      ServiceControlChange change = Objects.requireNonNull(done.get(item.control()));
+      audit.allowed(current, ACTION, change.eventId());
+      events.add(new ChangedEvent(item.control(), change.eventId()));
+    }
+    return new ChangedAll(events, Objects.requireNonNull(at));
+  }
+
+  /** 묶음의 승인에 묶는 입력 — 줄들(보낸 차례, 줄마다 이전 값 · 제어 이름 · 새 값)과 사유. 화면이 같은 꼴로 지문을 만든다 */
+  static Map<String, Object> inputsOfAll(List<ChangeItem> changes, String reason) {
+    List<Map<String, Object>> lines = new ArrayList<>();
+    for (ChangeItem item : changes) {
+      Map<String, Object> line = new TreeMap<>();
+      line.put("control", Objects.requireNonNull(CONTROLS.get(item.control())));
+      line.put("base_value", item.baseValue());
+      line.put("value", item.value());
+      lines.add(line);
+    }
+    Map<String, Object> inputs = new LinkedHashMap<>();
+    inputs.put("changes", lines);
+    inputs.put("reason", reason);
+    return inputs;
   }
 
   /** 승인에 묶는 입력 — 화면이 같은 열쇠 · 같은 값으로 지문을 만든다 */
@@ -214,14 +335,14 @@ public class ServiceControlService {
     }
   }
 
-  private static void checkValue(String control, String value) {
+  private static void checkValue(String control, String value, String at) {
     if (control.equals(GATE)) {
       if (!GATE_ORDER.contains(value)) {
         throw MlaaException.field(
-            ErrorCode.VALUE_CHECK_FAILED, "/value", "가입 문은 열림 · 초대만 · 닫힘 가운데 하나입니다");
+            ErrorCode.VALUE_CHECK_FAILED, at, "가입 문은 열림 · 초대만 · 닫힘 가운데 하나입니다");
       }
     } else if (!value.matches("[0-9]{1,9}")) {
-      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/value", "0 이상의 수로 적어 주세요");
+      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, at, "0 이상의 수로 적어 주세요");
     }
   }
 

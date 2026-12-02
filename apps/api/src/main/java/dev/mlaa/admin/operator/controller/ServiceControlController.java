@@ -1,8 +1,10 @@
 package dev.mlaa.admin.operator.controller;
 
 import dev.mlaa.admin.operator.dto.ServiceControlDtos.Changed;
+import dev.mlaa.admin.operator.dto.ServiceControlDtos.ChangedAll;
 import dev.mlaa.admin.operator.dto.ServiceControlDtos.ServiceControlUpdate;
 import dev.mlaa.admin.operator.dto.ServiceControlDtos.ServiceControls;
+import dev.mlaa.admin.operator.dto.ServiceControlDtos.ServiceControlsUpdate;
 import dev.mlaa.admin.operator.service.ServiceControlService;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.port.RequestLedgerPort;
@@ -32,6 +34,18 @@ class ServiceControlController {
   @GetMapping("/api/v1/ops/service-controls")
   ServiceControls read(@AuthenticationPrincipal CurrentAccount current) {
     return controls.read(current);
+  }
+
+  /** 운영 제어 여럿을 한 처리로 바꾸기 — 전부 바뀌거나 전부 안 바뀐다(계약: put_ops_service_controls) */
+  @PutMapping("/api/v1/ops/service-controls")
+  ChangedAll changeAll(
+      @RequestHeader("Idempotency-Key") @NotBlank String idempotencyKey,
+      @AuthenticationPrincipal CurrentAccount current,
+      @Valid @RequestBody ServiceControlsUpdate request) {
+    return controls.changeAll(
+        current,
+        request,
+        RequestLedgerPort.Key.of(idempotencyKey, "put_ops_service_controls", 200, request));
   }
 
   /** 운영 제어 하나 바꾸기(계약: put_ops_service_controls_control) */

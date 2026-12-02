@@ -323,6 +323,43 @@ class RecheckCloseIntegrationTests {
   }
 
   @Test
+  void 목록은_두_기록의_이름과_상태별_수를_함께_주고_닫힌_것_포함이면_상태로_거르지_않는다() throws Exception {
+    String list = "/api/v1/projects/" + project + "/recheck-targets";
+    String schema = "/api/v1/projects/{project_id}/recheck-targets";
+    // 열린 한 줄 — 원인 · 영향받은 기록의 번호 · 지금 제목 · 영향받은 기록의 종류가 줄에 있다(줄마다 기록을 따로 읽지 않는다)
+    mvc.perform(get(list).cookie(admin))
+        .andExpect(responseSchema(schema))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].cause_no").isNotEmpty())
+        .andExpect(jsonPath("$.items[0].cause_title").value("원인 요구 고침"))
+        .andExpect(jsonPath("$.items[0].target_kind").value("요구"))
+        .andExpect(jsonPath("$.items[0].target_no").isNotEmpty())
+        .andExpect(jsonPath("$.items[0].target_title").value("영향받는 요구"))
+        .andExpect(jsonPath("$.state_counts.length()").value(5))
+        .andExpect(jsonPath("$.state_counts[0].state").value("열림"))
+        .andExpect(jsonPath("$.state_counts[0].count").value(1))
+        .andExpect(jsonPath("$.state_counts[3].state").value("보류"))
+        .andExpect(jsonPath("$.state_counts[3].count").value(0));
+
+    close(admin, "{\"id\":\"%s\",\"close\":\"보류\"}".formatted(openRecheck()))
+        .andExpect(status().isOk());
+
+    // 기본은 열린 것만 — 상태별 수는 상태 조건과 상관없이 같은 범위의 셈
+    mvc.perform(get(list).cookie(admin))
+        .andExpect(jsonPath("$.total").value(0))
+        .andExpect(jsonPath("$.state_counts[0].count").value(0))
+        .andExpect(jsonPath("$.state_counts[3].count").value(1));
+    // 닫힌 것 포함 — 닫힌 줄도 나온다
+    mvc.perform(get(list).param("include_closed", "true").cookie(admin))
+        .andExpect(responseSchema(schema))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].close").value("보류"));
+    // 해결 유형을 함께 고르면 그것이 앞선다
+    mvc.perform(get(list).param("include_closed", "true").param("close", "취소").cookie(admin))
+        .andExpect(jsonPath("$.total").value(0));
+  }
+
+  @Test
   void 없는_재확인_대상은_404이다() throws Exception {
     close(admin, "{\"id\":\"%s\",\"close\":\"보류\"}".formatted(UUID.randomUUID()))
         .andExpect(status().isNotFound());

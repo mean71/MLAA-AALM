@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import dev.mlaa.global.testing.DbAccounts;
 import dev.mlaa.global.testing.LocalContainers;
-import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -61,9 +60,6 @@ class PublicSignupIntegrationTests {
         values ('가입 문', '%s', '00000000-0000-7000-8000-000000000001', now());
         """
             .formatted(value, value));
-    if (value.equals("열림")) {
-      Seeds.publicApproval(postgres);
-    }
   }
 
   @Test
@@ -136,7 +132,7 @@ class PublicSignupIntegrationTests {
   }
 
   @Test
-  void 열림이어도_공개_승인_기록이_없으면_초대만() throws Exception {
+  void 열림은_가입_문_값만으로_받는다() throws Exception {
     seed(
         """
         insert into mlaa.outside_event (id, kind, at, ctrl, ctrl_value)
@@ -145,9 +141,6 @@ class PublicSignupIntegrationTests {
         values ('가입 문', '열림', '00000000-0000-7000-8000-000000000003', now());
         """);
 
-    mvc.perform(get("/api/v1/public/signup-gate")).andExpect(jsonPath("$.gate").value("초대만"));
-
-    Seeds.publicApproval(postgres);
     mvc.perform(get("/api/v1/public/signup-gate")).andExpect(jsonPath("$.gate").value("열림"));
   }
 

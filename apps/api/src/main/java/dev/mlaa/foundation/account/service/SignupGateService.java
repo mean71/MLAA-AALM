@@ -9,7 +9,6 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -23,8 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 가입 문의 지금 상태를 계산한다.
  *
  * <p>운영 제어 「가입 문」의 지금 값이 바탕이다. 값이 없으면 닫힘으로 본다(모르면 열지 않는다). 열림이어도 오늘 「가입 상한 닿음」이나 「인증번호 상한 닿음」 사건이
- * 있거나, 공개 승인 기록이 없으면 초대만으로 답한다(공개 가입은 공개 승인 기록이 있을 때만 받는다 — 초대 가입은 그대로). 누가 왜 바꿨는지와 가입 수는 공개 조회로
- * 내보내지 않는다.
+ * 있으면 초대만으로 답한다. 누가 왜 바꿨는지와 가입 수는 공개 조회로 내보내지 않는다.
  */
 @Service
 public class SignupGateService implements SignupGateApi {
@@ -37,13 +35,6 @@ public class SignupGateService implements SignupGateApi {
   static final String CODE_LIMIT_REACHED = "인증번호 상한 닿음";
 
   private static final String SIGNUP_LIMIT_REACHED = "가입 상한 닿음";
-
-  /** 공개 가입을 받을 근거 — 가입 문을 열림으로 바꾸는 처리가 같은 처리로 남긴다. 철회하는 길은 아직 없다 */
-  private static final String PUBLIC_APPROVAL = "공개 승인";
-
-  /** 사건 수를 처음부터 셀 때의 시작 */
-  private static final OffsetDateTime EPOCH =
-      OffsetDateTime.of(2000, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
 
   /** 가입 처리의 하루 셈 — 가입 처리와 같은 칸 */
   private static final String SIGNUP_BUCKET = "가입(하루)";
@@ -85,16 +76,11 @@ public class SignupGateService implements SignupGateApi {
     if (value.equals(OPEN)) {
       OffsetDateTime today = startOfToday();
       if (mapper.outsideEventCount(SIGNUP_LIMIT_REACHED, today) > 0
-          || mapper.outsideEventCount(CODE_LIMIT_REACHED, today) > 0
-          || !publicApproved()) {
+          || mapper.outsideEventCount(CODE_LIMIT_REACHED, today) > 0) {
         return INVITE_ONLY;
       }
     }
     return value;
-  }
-
-  private boolean publicApproved() {
-    return mapper.outsideEventCount(PUBLIC_APPROVAL, EPOCH) > 0;
   }
 
   @Override
@@ -105,7 +91,6 @@ public class SignupGateService implements SignupGateApi {
     return new Today(
         stored,
         effective(stored),
-        publicApproved(),
         mapper.windowHits(SIGNUP_BUCKET, hasher.plain(SIGNUP_KEY), today),
         mapper.currentValue("하루 가입 상한"),
         mapper.outsideEventCount(SIGNUP_LIMIT_REACHED, today) > 0,

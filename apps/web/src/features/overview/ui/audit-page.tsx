@@ -66,7 +66,8 @@ function ProjectAudit({ projectId }: { projectId: string }) {
         target_id: narrowed,
         target_kind: (search.get('kind') ?? undefined) as AuditTarget['target_kind'],
       }
-    : { target_id: projectId };
+    : // 좁히지 않으면 이 프로젝트와 그 안의 기록(요구 · 기능 영역 · 변경 요청 · 역할 · 추적 링크)에 한 일 전부
+      { project_id: projectId };
   const total = useAuditTotal(target);
   const narrow = (next: AuditTarget | null) => {
     const params = new URLSearchParams(search);

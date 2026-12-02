@@ -40,6 +40,11 @@ export const SCREEN_DATA = {
     ownerQueries: ['Q-0046-01'],
     actions: [],
   },
+  'PG-TRC-02': {
+    queries: ['Q-0046-01'],
+    ownerQueries: [],
+    actions: [],
+  },
   'PG-ADM-00': {
     queries: [],
     ownerQueries: [],

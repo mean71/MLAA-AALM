@@ -109,6 +109,16 @@
       "actions": []
     },
     {
+      "id": "PG-TRC-02",
+      "path": "/projects/:projectId/traceability/document",
+      "file": "pages/documents/pg-trc-02.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0046-01"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
       "id": "PG-ADM-00",
       "path": "/ops",
       "file": "pages/foundation/admin/pg-adm-00.route.tsx",

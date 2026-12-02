@@ -26,6 +26,7 @@ export default [
       route('changes/:changeRequestId', 'pages/change/pg-chg-02.route.tsx', { id: 'PG-CHG-02' }),
       route('rechecks', 'pages/change/pg-chg-04.route.tsx', { id: 'PG-CHG-04' }),
       route('documents/requirements', 'pages/documents/pg-req-12.route.tsx', { id: 'PG-REQ-12' }),
+      route('traceability/document', 'pages/documents/pg-trc-02.route.tsx', { id: 'PG-TRC-02' }),
       route('history', 'pages/history/pg-prj-02.route.tsx', { id: 'PG-PRJ-02' }),
       index('pages/overview/pg-prj-01.route.tsx', { id: 'PG-PRJ-01' }),
       route('requirements', 'pages/requirements/pg-req-01.route.tsx', { id: 'PG-REQ-01' }),

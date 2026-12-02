@@ -20,7 +20,7 @@ import { ErrorState } from '../../../shared/ui/state/state-panel';
 export type AuditRow = NonNullable<GetAuditLogsResponse['items']>[number] & { key: string };
 export type AuditTarget = Pick<
   NonNullable<GetAuditLogsData['query']>,
-  'target_id' | 'target_kind' | 'related_account_id'
+  'target_id' | 'target_kind' | 'related_account_id' | 'project_id'
 >;
 /** 감사 보기 — 표: 칸을 견줘 읽는다 / 줄: 한 일을 문장 한 줄로 훑고 펴서 나머지 칸을 본다 */
 export type AuditView = 'table' | 'feed';
@@ -161,7 +161,10 @@ export function AuditPanel({
     );
   };
   const only = (row: AuditRow) =>
-    onOnlyTarget && row.target_id && row.target_id !== target.target_id ? (
+    onOnlyTarget &&
+    row.target_id &&
+    row.target_id !== target.target_id &&
+    row.target_id !== target.project_id ? (
       <Button
         variant="text"
         onClick={() =>

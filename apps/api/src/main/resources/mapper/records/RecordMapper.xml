@@ -60,7 +60,7 @@
     on conflict do nothing
   </insert>
 
-  <resultMap id="lastChange" type="dev.mlaa.foundation.records.api.RecordAccess$LastChange">
+  <resultMap id="lastChange" type="dev.mlaa.foundation.records.domain.LastChangeRow">
     <constructor>
       <arg column="id" javaType="java.util.UUID"/>
       <arg column="kind" javaType="string"/>

@@ -1,7 +1,7 @@
 package dev.mlaa.foundation.records.mapper;
 
-import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.domain.KindRule;
+import dev.mlaa.foundation.records.domain.LastChangeRow;
 import dev.mlaa.foundation.records.domain.RecordRow;
 import dev.mlaa.foundation.records.domain.RequirementExtra;
 import dev.mlaa.foundation.records.domain.RequirementQuery;
@@ -39,7 +39,7 @@ public interface RecordMapper {
       @Param("kind") String kind);
 
   /** 마지막으로 바뀐 차례대로 기록(종류 무관) */
-  List<RecordAccess.LastChange> lastChanges(
+  List<LastChangeRow> lastChanges(
       @Param("projectId") UUID projectId,
       @Param("kind") @Nullable String kind,
       @Param("after") java.time.@Nullable OffsetDateTime after,

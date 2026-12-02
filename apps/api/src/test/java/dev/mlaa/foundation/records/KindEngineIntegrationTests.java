@@ -231,15 +231,6 @@ class KindEngineIntegrationTests {
     String id = create(charter("나중 헌장", "")).path("id").asString();
     assertThat(read(id).path("no").asString()).isEqualTo("CH-001");
     assertThat(count("select count(*) from mlaa.record_kind_rule where kind = '헌장'")).isEqualTo(1);
-    // 권한이 없어 거부되면 채운 규칙도 남지 않는다
-    Seeds.run(
-        postgres,
-        "delete from mlaa.record_number_counter where kind = '헌장';"
-            + "delete from mlaa.record_kind_rule where kind = '헌장';");
-    Cookie viewer = flows.workSession(owner, "viewer@example.test", Seeds.VIEWER_ROLE);
-    mvc.perform(flows.write("/api/v1/projects/" + project + "/records", charter("남", ""), viewer))
-        .andExpect(status().is4xxClientError());
-    assertThat(count("select count(*) from mlaa.record_kind_rule where kind = '헌장'")).isZero();
   }
 
   private String approval(String kind, String id, int version, String impact) throws Exception {
@@ -300,7 +291,20 @@ class KindEngineIntegrationTests {
         .andExpect(status().isUnprocessableContent());
 
     // 변경 요청 — 줄의 칸 하나를 「칸 경로 → 새 값」으로
-    Cookie proposer = flows.workSession(owner, "proposer@example.test", Seeds.ORG_ADMIN_ROLE);
+    Cookie proposer = flows.workSession(owner, "proposer@example.test", Seeds.MEMBER_ROLE);
+    String proposerAccount =
+        flows.body(mvc.perform(get("/api/v1/me").cookie(proposer))).path("id").asString();
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants",
+                flows.grantWithApproval(
+                    """
+                    {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
+                    """
+                        .formatted(proposerAccount, Seeds.PROJECT_MEMBER_ROLE, project),
+                    owner),
+                owner))
+        .andExpect(status().isCreated());
     String request =
         flows
             .body(

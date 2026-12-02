@@ -892,7 +892,16 @@ public class RecordService implements RecordAccess {
   @Transactional(propagation = Propagation.MANDATORY)
   public List<LastChange> lastChanges(
       UUID projectId, @Nullable String kind, @Nullable OffsetDateTime after, int limit) {
-    return mapper.lastChanges(projectId, kind, after, Math.max(1, Math.min(limit, 500)));
+    return mapper.lastChanges(projectId, kind, after, Math.max(1, Math.min(limit, 500))).stream()
+        .map(row ->
+            new LastChange(
+                row.id(),
+                row.kind(),
+                row.no(),
+                row.latestVersion(),
+                row.changedAt(),
+                row.trashed()))
+        .toList();
   }
 
   /** 종류 규칙 한 줄과 번호 발급 줄을 넣는다 — 이미 있으면 그대로 */

@@ -230,6 +230,15 @@ Assert-Throws { ConvertTo-ConfigValue 'mail-allowlist' 'a@mlaa.dev,,b@mlaa.dev' 
 Assert-Throws { ConvertTo-ConfigValue 'alarm-email' 'a@mlaa.dev,b@mlaa.dev' } '이메일' '알림 주소는 하나'
 Assert-Throws { Invoke-PutConfigValue (New-PvOpts @{ Environment = 'prod' }) } '시연\(test\) 전용' '값 넣기: 운영 거부'
 
+# ---- 도구 찾기 ----
+$toolDir = Join-Path 'D:/mlaa-work/tmp' ('tool-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force -Path (Join-Path $toolDir '17/bin') | Out-Null
+Set-Content -LiteralPath (Join-Path $toolDir '17/bin/no-such-tool-x.exe') -Value 'x'
+Assert-Throws { Find-DemoTool -Command 'no-such-tool-x' -Label '가짜 도구' -Candidates @((Join-Path $toolDir '*/bin/no-such-tool-x.exe')) } '(?s)다시 열거나.*\$env:Path \+=' '도구 찾기: 설치 위치를 찾으면 다시 열기 · 한 줄 고침을 알린다'
+Assert-Throws { Find-DemoTool -Command 'no-such-tool-x' -Label '가짜 도구' -Candidates @((Join-Path $toolDir 'none/*.exe')) } '없다' '도구 찾기: 어디에도 없으면 없다고 알린다'
+Assert-True ((Find-DemoTool -Command 'powershell' -Label 'PowerShell' -Candidates @()) -match 'powershell') '도구 찾기: PATH에 있으면 그 위치'
+Remove-Item -LiteralPath $toolDir -Recurse -Force -ErrorAction SilentlyContinue
+
 # ---- DB 첫 준비 ----
 $tmpRoot = 'D:/mlaa-work/tmp/test-demo-deploy'
 New-Item -ItemType Directory -Force -Path $tmpRoot | Out-Null

@@ -148,6 +148,23 @@ function Get-DemoParameterNames {
     return @(($text -split '\s+') | Where-Object { $Names -contains $_ })
 }
 
+# 바깥 도구를 못 찾았을 때 흔한 설치 위치를 찾아보고 알린다 — 설치 직후 이 터미널의 PATH가 옛것이라 못 찾는 일이 잦다
+function Find-DemoTool {
+    param([string]$Command, [string]$Label, [string[]]$Candidates)
+    $found = Get-Command $Command -ErrorAction SilentlyContinue
+    if ($found) { return $found.Source }
+    foreach ($c in $Candidates) {
+        if (-not $c) { continue }
+        # 판 번호가 든 폴더(PostgreSQL\17 등)는 별표로 찾는다 — 가장 높은 판을 고른다
+        $hit = Get-ChildItem -Path $c -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+        if ($hit) {
+            $dir = Split-Path $hit.FullName -Parent
+            throw "$Label($Command)을 PATH에서 찾지 못했지만 설치는 되어 있다: $($hit.FullName)`n이 터미널을 닫고 다시 열거나, 이 터미널에서 이 한 줄을 실행한 뒤 다시 돌린다:`n`$env:Path += ';$dir'"
+        }
+    }
+    throw "$Label($Command)이 없다 — 설치한 뒤 터미널을 다시 열고 다시 돌린다"
+}
+
 # 서버에 올리는 스크립트는 커밋된 내용과 같아야 한다(작업 트리에서 손댄 판을 서버에 보내지 않는다).
 function Assert-CommittedFile([string]$RepoRoot, [string]$RelPath) {
     # git의 경고 글(줄 끝 변환 등)이 5.1에서 오류로 바뀌지 않게 이 동안만 Continue

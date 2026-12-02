@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   publish:
-    if: ${{ github.ref == 'refs/heads/develop' }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04-arm
     environment: publish-test
     timeout-minutes: 30

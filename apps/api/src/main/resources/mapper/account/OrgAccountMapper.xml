@@ -293,17 +293,15 @@
     <include refid="memberChoiceFrom"/>
   </select>
 
-  <!-- 권한 판정과 같은 원천: 끊지 않은 할당 → 보관 안 한 역할의 지금 버전 → 허용 행위. 폐기 · 해제 · 떠난 구성원이면 없음 -->
+  <!-- 권한 판정과 같은 원천: 계정의 유효 행위(역할에서 온 행위 ∪ 직접 켠 행위). 폐기 · 해제 · 떠난 구성원이면 없음 -->
   <select id="effectiveActions" resultMap="effective">
-    select distinct ra.action_id, g.scope_kind, g.scope_prj_id
-    from mlaa.v_effective_grant g
-    join mlaa.access_role r on r.id = g.role_id and r.archived_at is null
-    join mlaa.role_allowed_action ra on ra.role_id = r.id and ra.ver = r.cur_ver
+    select distinct g.action_id, g.scope_kind, g.scope_prj_id
+    from mlaa.v_account_action g
     join mlaa.account a on a.id = g.subject_id and a.retired_at is null
     join mlaa.account_link l on l.acc_id = a.id and l.unlinked_at is null
     join mlaa.member m on m.id = l.mem_id and m.left_at is null and m.held_at is null
     where g.subject_id = #{accountId} and g.scope_kind in ('조직', '프로젝트')
-    order by ra.action_id, g.scope_kind, g.scope_prj_id
+    order by g.action_id, g.scope_kind, g.scope_prj_id
   </select>
 
   <select id="memberships" resultMap="membership">

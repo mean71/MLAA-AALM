@@ -5,6 +5,7 @@
 -- 규칙
 --   - 반복 변경 파일: 내용이 바뀌면 다시 돈다. 모든 넣기는 ON CONFLICT DO NOTHING — 운영에서 바꾼 값(가입 문 · 상한 · 새 고지 판)을 덮지 않는다.
 --   - 행위의 표시 칸(이름 · 묶음 · 한 줄 풀이 · 차례)만은 덮어쓴다 — 판정에 쓰지 않는 화면 글이라서다.
+--   - 행위의 「직접 켤 수 있음」도 덮어쓴다 — 조직이 고치지 못하는 제품 값이고, 넓히는 것이 값 변경 하나로 끝나야 해서다.
 --   - 끝의 대조: 이미 있는 기준 자료가 이 파일과 다르면 멈추고 되돌린다(조용히 넘어가지 않음). 제품 기본 역할의 내용을 바꿀 때는 옛 줄을 고치지 않고 새 버전 줄을 더한다.
 --     첫 배포 전에는 버전 1에 줄을 더하는 것만 그 자리에서 한다(이미 적용된 로컬 DB도 넣기가 그 줄을 채워 대조가 통과한다).
 --   - 역할 표 넷은 행 단위 격리가 강제(FORCE)되어 있다 — 이 파일 안에서만 풀고 끝에서 다시 건다(한 파일 = 한 트랜잭션).
@@ -283,6 +284,15 @@ UPDATE mlaa.action a SET name = r.name, action_group = r.action_group, summary =
 FROM ref_action r
 WHERE a.id = r.id AND (a.name, a.action_group, a.summary, a.sort_no) IS DISTINCT FROM (r.name, r.action_group, r.summary, r.sort_no);
 
+-- 계정에 직접 켤 수 있는 행위 — 이 목록에 있는 행위만 예, 나머지는 아니오. 제품이 정하는 값이라 이 파일의 지금 값으로 덮어쓴다
+-- (목록을 넓히거나 좁히는 것이 이 파일의 값 변경 하나로 끝난다 — 빠진 행위의 직접 허용 줄은 남고 판정이 다시 본다).
+-- 승인 · 주인 · 서비스 행위와 역할 주기 권한이 있어야 작동하는 행위는 넣지 않는다.
+CREATE TEMP TABLE ref_direct (id text PRIMARY KEY) ON COMMIT DROP;
+INSERT INTO ref_direct VALUES
+  ('P-PROJECT');
+UPDATE mlaa.action a SET direct_ok = (a.id IN (SELECT id FROM ref_direct))
+WHERE a.direct_ok IS DISTINCT FROM (a.id IN (SELECT id FROM ref_direct));
+
 -- 제품 기본 역할(조직 없음) — 버전 1
 INSERT INTO mlaa.access_role (id, org_id, class, cur_ver)
 SELECT id, NULL, class, 1 FROM ref_role
@@ -325,6 +335,11 @@ BEGIN
   WHERE (a.class, a.name, a.action_group, a.agent_ok, a.mcp_ok, a.summary, a.sort_no)
         IS DISTINCT FROM (r.class, r.name, r.action_group, r.agent_ok, false, r.summary, r.sort_no);
   IF n > 0 THEN RAISE EXCEPTION '기준 자료 대조 실패 — 행위 % 줄의 칸이 이 파일과 다릅니다', n; END IF;
+
+  SELECT count(*) INTO n FROM mlaa.action a WHERE a.direct_ok IS DISTINCT FROM (a.id IN (SELECT id FROM ref_direct));
+  IF n > 0 THEN RAISE EXCEPTION '기준 자료 대조 실패 — 행위 % 줄의 「직접 켤 수 있음」이 이 파일과 다릅니다', n; END IF;
+  SELECT count(*) INTO n FROM ref_direct d WHERE NOT EXISTS (SELECT 1 FROM ref_action r WHERE r.id = d.id AND r.class = '일반');
+  IF n > 0 THEN RAISE EXCEPTION '기준 자료 대조 실패 — 직접 켤 수 있는 행위 % 줄이 행위 목록의 일반 행위가 아닙니다', n; END IF;
 
   SELECT count(*) INTO n FROM ref_role r JOIN mlaa.access_role a ON a.id = r.id
   WHERE (a.org_id, a.class, a.cur_ver, a.archived_at) IS DISTINCT FROM (NULL::uuid, r.class, 1, NULL::timestamptz);

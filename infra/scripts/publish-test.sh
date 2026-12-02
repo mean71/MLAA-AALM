@@ -11,7 +11,7 @@ set +x
 : "${GITHUB_RUN_ID:?실행 번호가 필요합니다}"
 : "${GITHUB_WORKSPACE:?작업 폴더가 필요합니다}"
 : "${RUNNER_TEMP:?임시 폴더가 필요합니다}"
-[[ "$GITHUB_REF" == refs/heads/develop ]] || { echo 'develop에서만 게시할 수 있습니다' >&2; exit 2; }
+[[ "$GITHUB_REF" == refs/heads/main ]] || { echo 'main에서만 게시할 수 있습니다' >&2; exit 2; }
 [[ "$AWS_REGION" == ap-northeast-2 && "$ECR_REPOSITORY" == mk1-test-api ]] || { echo '시연 지역·저장소와 다릅니다' >&2; exit 2; }
 [[ "$AWS_ROLE_ARN_PUBLISH" =~ ^arn:aws:iam::([0-9]{12}):role/mk1-test-publish$ ]] || { echo '게시 역할 형식이 다릅니다' >&2; exit 2; }
 account="${BASH_REMATCH[1]}"

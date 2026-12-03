@@ -1,0 +1,666 @@
+import { useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+
+import { HttpError } from '../../../shared/api/http-error';
+import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
+import { canDoIn, useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import { useRecord } from '../../../shared/api/use-record';
+import { formatDay, formatWhen } from '../../../shared/lib/when';
+import { Button } from '../../../shared/ui/base/button';
+import { SelectField, TextField } from '../../../shared/ui/base/field';
+import { Skeleton } from '../../../shared/ui/base/skeleton';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { ErrorState, NotFoundState, errorMessage } from '../../../shared/ui/state/state-panel';
+import {
+  RecordDetailFrame,
+  RecordFieldRow,
+  RecordSection,
+  valuesOf,
+} from '../../foundation/records';
+import { RecordHistoryPanel } from '../../overview';
+import {
+  endDependency,
+  endRequirementLink,
+  linkDependency,
+  linkRequirement,
+  saveAssignment,
+  saveWork,
+  useAssignment,
+  useDependencies,
+  useMemberNames,
+  useRequirementSearch,
+  useWorkItems,
+  useWorkLinks,
+  useWorkRefresh,
+  useWorkStatus,
+} from '../api/work';
+import {
+  DEPENDENCY_KINDS,
+  PICKED_STATUSES,
+  dayIso,
+  draftOf,
+  statusTone,
+  toFieldValues,
+  type WorkDraft,
+} from '../model/work';
+import { WorkEditor } from './work-editor';
+
+type Tab = 'body' | 'trace' | 'order' | 'history';
+const TABS = [
+  { id: 'body', label: '본문' },
+  { id: 'trace', label: '추적 링크' },
+  { id: 'order', label: '선후 작업' },
+  { id: 'history', label: '이력' },
+] as const;
+
+const APPROVED_NOTE = '승인된 작업은 바로 고치지 못합니다 — 변경 요청으로 바꿉니다';
+const workPath = (projectId: string, id: string) => `/projects/${projectId}/work/${id}`;
+const day = (value: unknown) => formatDay(dayIso(value)) || '미정';
+
+/** 한 번의 쓰기 — 같은 요청 열쇠로 다시 보내도 한 번만 적용된다. 실패하면 까닭을 돌려준다 */
+function useWrite(after: () => Promise<unknown>) {
+  const key = useRef<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (write: (requestKey: string) => Promise<void>): Promise<boolean> => {
+    if (busy) return false;
+    setBusy(true);
+    setError(null);
+    key.current ??= crypto.randomUUID();
+    try {
+      await write(key.current);
+      key.current = null;
+      await after();
+      return true;
+    } catch (cause) {
+      if (cause instanceof HttpError && cause.status !== 0) key.current = null;
+      setError((cause instanceof HttpError && cause.errors[0]?.message) || errorMessage(cause));
+      if (cause instanceof HttpError && cause.status === 409) await after();
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { run, busy, error };
+}
+
+function Failure({ text }: { text: string | null }) {
+  return text ? (
+    <p role="alert" className="mb-2 text-md text-status-danger">
+      {text}
+    </p>
+  ) : null;
+}
+
+/** 담당 — 구성원 이름으로 보이고, 담당을 정할 수 있는 사람만 바꾼다 */
+function Assignee({
+  projectId,
+  workId,
+  canAssign,
+}: {
+  projectId: string;
+  workId: string;
+  canAssign: boolean;
+}) {
+  const assignment = useAssignment(workId);
+  const members = useMemberNames(projectId);
+  const refresh = useWorkRefresh();
+  const write = useWrite(refresh);
+  const [editing, setEditing] = useState(false);
+  const direct = assignment.data?.direct_assignment;
+  const name = direct ? members.get(direct.member_id) || '이름을 읽지 못함' : '담당 없음';
+  if (!editing)
+    return (
+      <span data-design-id="PG-SCH-04:owner" className="inline-flex items-center gap-2">
+        담당: {name}
+        {canAssign ? (
+          <Button data-design-id="PG-SCH-04:b-own" onClick={() => setEditing(true)}>
+            담당 지정
+          </Button>
+        ) : null}
+      </span>
+    );
+  return (
+    <span className="inline-flex flex-wrap items-end gap-2">
+      <SelectField
+        label="담당"
+        defaultValue={direct?.member_id ?? ''}
+        disabled={write.busy}
+        onChange={(event) =>
+          void write
+            .run((key) =>
+              saveAssignment(workId, event.target.value || null, direct?.id ?? null, key),
+            )
+            .then((ok) => ok && setEditing(false))
+        }
+      >
+        <option value="">담당 없음</option>
+        {[...members].map(([id, label]) => (
+          <option key={id} value={id}>
+            {label}
+          </option>
+        ))}
+      </SelectField>
+      <Button onClick={() => setEditing(false)}>닫기</Button>
+      <Failure text={write.error} />
+    </span>
+  );
+}
+
+/** 이어진 요구 하나의 번호와 제목 — 링크 줄에는 ID만 있어 그 기록을 읽는다(작업 하나에 이어진 요구 수만큼) */
+function LinkedRequirement({ projectId, recordId }: { projectId: string; recordId: string }) {
+  const record = useRecord({ path: { record_id: recordId } }, { retry: false });
+  return (
+    <Link className="text-text-link" to={`/projects/${projectId}/requirements/${recordId}`}>
+      {record.data ? `${record.data.no} ${record.data.title ?? ''}` : '요구'}
+    </Link>
+  );
+}
+
+/** 연결된 요구 — 이 작업이 맡은 요구. 잇고 끊는 곳이 여기다 */
+function LinkedRequirements({
+  projectId,
+  workId,
+  version,
+  canWrite,
+}: {
+  projectId: string;
+  workId: string;
+  version: number;
+  canWrite: boolean;
+}) {
+  const links = useWorkLinks(workId);
+  const refresh = useWorkRefresh();
+  const write = useWrite(refresh);
+  const [keyword, setKeyword] = useState('');
+  const found = useRequirementSearch(projectId, keyword);
+  const linked = (links.data?.items ?? []).filter(
+    (row) => row.kind === '요구–WBS 연결' && !row.ended_at && row.to_id,
+  );
+  const linkedIds = new Set(linked.map((row) => row.to_id));
+  return (
+    <RecordSection title="연결된 요구">
+      <Failure text={write.error} />
+      {links.isError ? (
+        <ErrorState error={links.error} onRetry={() => void links.refetch()} />
+      ) : linked.length ? (
+        <ul data-design-id="PG-SCH-04-T1:t-req" className="mb-3 flex flex-col gap-1 text-lg">
+          {linked.map((row) => (
+            <li key={row.id} className="flex flex-wrap items-center gap-2">
+              <LinkedRequirement projectId={projectId} recordId={row.to_id!} />
+              {canWrite ? (
+                <Button
+                  disabled={write.busy}
+                  onClick={() => void write.run((key) => endRequirementLink(row.id, version, key))}
+                >
+                  끊기
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mb-3 text-md text-text-subtle">
+          미연결 — 이 작업이 맡은 요구가 없습니다. 다음 작업의 차례는 연결된 요구의 우선순위로
+          정해집니다.
+        </p>
+      )}
+      {canWrite ? (
+        <div className="flex flex-col gap-2">
+          <TextField
+            label="이을 요구 찾기"
+            type="search"
+            optional
+            value={keyword}
+            hint="요구 번호나 제목의 일부"
+            onChange={(event) => setKeyword(event.target.value)}
+          />
+          {keyword.trim() ? (
+            <ul className="flex flex-col gap-1 text-md">
+              {(found.data?.items ?? [])
+                .filter((item) => !linkedIds.has(item.id))
+                .slice(0, 10)
+                .map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-center gap-2">
+                    <span>
+                      {item.no} {item.title}
+                    </span>
+                    <Button
+                      disabled={write.busy}
+                      onClick={() =>
+                        void write.run((key) => linkRequirement(workId, item.id, item.version, key))
+                      }
+                    >
+                      잇기
+                    </Button>
+                  </li>
+                ))}
+              {found.data && !found.data.items.length ? <li>찾은 요구가 없습니다</li> : null}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </RecordSection>
+  );
+}
+
+/** 선후 작업 — 앞 작업은 여기서 잇고 끊는다. 뒤 작업은 앞 작업 쪽에서 거꾸로 읽은 것이라 여기서 더하지 않는다 */
+function Dependencies({
+  projectId,
+  workId,
+  version,
+  canWrite,
+  approved,
+}: {
+  projectId: string;
+  workId: string;
+  version: number;
+  canWrite: boolean;
+  approved: boolean;
+}) {
+  const dependencies = useDependencies(workId);
+  const refresh = useWorkRefresh();
+  const write = useWrite(refresh);
+  const [adding, setAdding] = useState(false);
+  const [keyword, setKeyword] = useState('');
+  const [kind, setKind] = useState<(typeof DEPENDENCY_KINDS)[number]>('실행 선행');
+  const candidates = useWorkItems(
+    projectId,
+    { keyword: keyword.trim() || undefined, page: 1, size: 25 },
+    adding,
+  );
+  const rows = dependencies.data?.items ?? [];
+  const before = rows.filter((row) => row.after.id === workId);
+  const after = rows.filter((row) => row.before.id === workId);
+  if (dependencies.isError)
+    return <ErrorState error={dependencies.error} onRetry={() => void dependencies.refetch()} />;
+  return (
+    <>
+      <RecordSection title="앞 작업 — 이 작업이 기다리는 작업">
+        <Failure text={write.error} />
+        {approved ? <p className="mb-2 text-md text-text-subtle">{APPROVED_NOTE}</p> : null}
+        {before.length ? (
+          <ul data-design-id="PG-SCH-04-T3:t-pre" className="mb-3 flex flex-col gap-1 text-lg">
+            {before.map((row) => (
+              <li key={row.id} className="flex flex-wrap items-center gap-2">
+                <span className="text-text-muted">{row.kind}</span>
+                <Link className="text-text-link" to={workPath(projectId, row.before.id)}>
+                  {row.before.no} {row.before_name}
+                </Link>
+                <StatusBadge tone={row.before_done ? 'success' : 'neutral'}>
+                  {row.before_done ? '완료' : '끝나지 않음'}
+                </StatusBadge>
+                {canWrite && !approved ? (
+                  <Button
+                    disabled={write.busy}
+                    onClick={() => void write.run((key) => endDependency(row.id, version, key))}
+                  >
+                    끊기
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mb-3 text-md text-text-subtle">앞 작업이 없습니다</p>
+        )}
+        {canWrite && !approved && !adding ? (
+          <Button
+            data-design-id="PG-SCH-04-T3:b-add"
+            variant="primary"
+            onClick={() => setAdding(true)}
+          >
+            선행 더하기
+          </Button>
+        ) : null}
+        {adding ? (
+          <div className="flex flex-col gap-2 rounded-md border border-surface-border p-3">
+            <div className="flex flex-wrap items-end gap-2">
+              <SelectField
+                label="의존 종류"
+                value={kind}
+                onChange={(event) =>
+                  setKind(event.target.value as (typeof DEPENDENCY_KINDS)[number])
+                }
+              >
+                {DEPENDENCY_KINDS.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </SelectField>
+              <TextField
+                label="앞 작업 찾기"
+                type="search"
+                optional
+                value={keyword}
+                onChange={(event) => setKeyword(event.target.value)}
+              />
+              <Button onClick={() => setAdding(false)}>닫기</Button>
+            </div>
+            <ul className="flex flex-col gap-1 text-md">
+              {(candidates.data?.items ?? [])
+                .filter((item) => item.id !== workId)
+                .map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-center gap-2">
+                    <span>
+                      {item.wbs_no} {item.title}
+                    </span>
+                    <Button
+                      disabled={write.busy}
+                      onClick={() =>
+                        void write
+                          .run((key) => linkDependency(workId, item.id, kind, version, key))
+                          .then((ok) => ok && setAdding(false))
+                      }
+                    >
+                      앞 작업으로 잇기
+                    </Button>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        ) : null}
+      </RecordSection>
+      <RecordSection title="뒤 작업 — 이 작업을 기다리는 작업">
+        {after.length ? (
+          <ul data-design-id="PG-SCH-04-T3:t-suc" className="flex flex-col gap-1 text-lg">
+            {after.map((row) => (
+              <li key={row.id} className="flex flex-wrap items-center gap-2">
+                <span className="text-text-muted">{row.kind}</span>
+                <Link className="text-text-link" to={workPath(projectId, row.after.id)}>
+                  {row.after.no} {row.after_name}
+                </Link>
+                <StatusBadge tone={statusTone(row.after_status)}>{row.after_status}</StatusBadge>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-md text-text-subtle">
+            뒤 작업이 없습니다 — 뒤 작업은 그 작업의 선후 작업 탭에서 이 작업을 앞 작업으로 이으면
+            생깁니다
+          </p>
+        )}
+      </RecordSection>
+    </>
+  );
+}
+
+/** 작업 상세 — 머리(상태 · 기다리는 것 · 담당)와 본문 · 추적 링크 · 선후 작업 · 이력 */
+export function WorkDetailPage({ projectId, workId }: { projectId: string; workId: string }) {
+  const navigate = useNavigate();
+  const [version, setVersion] = useState<number | undefined>(undefined);
+  const [tab, setTab] = useState<Tab>('body');
+  const [editing, setEditing] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const record = useRecord({
+    path: { record_id: workId },
+    query: version ? { version } : undefined,
+  });
+  const latest = useRecord({ path: { record_id: workId } });
+  const status = useWorkStatus(workId);
+  const permissions = useProjectPermissions(projectId);
+  const people = useProjectPeople(projectId);
+  const refresh = useWorkRefresh();
+  const write = useWrite(refresh);
+  // 계산 값(WBS 번호 · 실제 시작과 끝 · 하위 작업)은 목록 조회가 준다 — 번호로 좁혀 이 작업 한 줄을 읽는다
+  const computed = useWorkItems(
+    projectId,
+    { keyword: latest.data?.no, page: 1, size: 25 },
+    !!latest.data?.no,
+  );
+  const parents = useWorkItems(projectId, { page: 1, size: 100 }, editing);
+
+  if (record.isError || latest.isError) {
+    const error = record.error ?? latest.error;
+    if (error instanceof HttpError && error.status === 404)
+      return <NotFoundState onHome={() => void navigate(`/projects/${projectId}/work`)} />;
+    return (
+      <ErrorState
+        error={error}
+        title="작업을 불러오지 못했습니다"
+        onRetry={() => void record.refetch()}
+      />
+    );
+  }
+  if (!record.data || !latest.data) return <Skeleton className="h-64 w-full" />;
+
+  const item = computed.data?.items.find((row) => row.id === workId);
+  const values = valuesOf(record.data);
+  const latestValues = valuesOf(latest.data);
+  const atLatest = record.data.version === latest.data.version;
+  const approved = latest.data.approved_version === latest.data.version;
+  const canWrite = canDoIn(permissions.data, 'P-TASK') && atLatest;
+  const direct = canWrite && !approved;
+  const parentId = typeof values['wbs.parent'] === 'string' ? values['wbs.parent'] : undefined;
+  const parentRow = parents.data?.items.find((row) => row.id === parentId);
+
+  const pick = (picked: string) =>
+    void write
+      .run((key) => {
+        const next = { ...latestValues };
+        if (picked) next['wbs.status'] = picked;
+        else delete next['wbs.status'];
+        return saveWork(workId, latest.data.version, next, key);
+      })
+      .then((ok) => ok && setNote('상태를 바꿨습니다'));
+
+  const save = async (draft: WorkDraft) => {
+    await saveWork(workId, latest.data.version, toFieldValues(draft), crypto.randomUUID());
+    setEditing(false);
+    setNote('저장했습니다 — 새 버전이 됐습니다');
+    await refresh();
+  };
+
+  return (
+    <RecordDetailFrame<Tab>
+      screenId="PG-SCH-04"
+      back={{
+        to: `/projects/${projectId}/work`,
+        label: 'WBS · 일정으로',
+        designId: 'PG-SCH-04:parent',
+      }}
+      title={`${item?.wbs_no ? `${item.wbs_no} ` : ''}${record.data.title ?? ''}`}
+      titleDesignId="PG-SCH-04:title"
+      actions={
+        direct && tab === 'body' && !editing ? (
+          <Button
+            data-design-id="PG-SCH-04:b-edit"
+            onClick={() => {
+              setNote(null);
+              setEditing(true);
+            }}
+          >
+            편집
+          </Button>
+        ) : null
+      }
+      notices={
+        <>
+          {note ? (
+            <p role="status" className="mb-2 text-md text-status-success">
+              {note}
+            </p>
+          ) : null}
+          <Failure text={write.error} />
+          <div className="mb-3 flex flex-wrap items-center gap-3 text-lg">
+            <span data-design-id="PG-SCH-04:status">
+              <StatusBadge tone={statusTone(status.data?.status)}>
+                {status.data?.status ?? '읽는 중'}
+              </StatusBadge>
+            </span>
+            {status.data?.waiting ? (
+              <span data-design-id="PG-SCH-04:wait">
+                기다리는 것({status.data.waiting_kind}): {status.data.waiting}
+              </span>
+            ) : null}
+            {direct ? (
+              <SelectField
+                data-design-id="PG-SCH-04:st-pick"
+                label="상태 고르기"
+                value={
+                  typeof latestValues['wbs.status'] === 'string' ? latestValues['wbs.status'] : ''
+                }
+                disabled={write.busy}
+                onChange={(event) => pick(event.target.value)}
+              >
+                <option value="">미정 — 계산한 상태만</option>
+                {PICKED_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </SelectField>
+            ) : null}
+            <Assignee
+              projectId={projectId}
+              workId={workId}
+              canAssign={canDoIn(permissions.data, 'P-ASSIGN')}
+            />
+          </div>
+          <p className="mb-3 text-sm text-text-subtle">
+            진행 중 · 완료 · 차단은 사람이 고르고, 다음 예정 · 준비 안 됨 · 승인 필요 · 재확인
+            필요는 앞 작업의 상태, 열린 변경 요청, 재확인 대상에서 셈합니다.
+            {approved ? ` ${APPROVED_NOTE}(변경 관리 메뉴).` : ''}
+          </p>
+        </>
+      }
+      meta={{
+        state: record.data.state,
+        version: record.data.version,
+        latestVersion: latest.data.version,
+        onVersion: setVersion,
+        approvedVersion: latest.data.approved_version,
+        at: record.data.record_version_at,
+      }}
+      tabs={{
+        label: '작업 상세의 면',
+        items: TABS,
+        value: tab,
+        onChange: setTab,
+        designId: 'PG-SCH-04:tabs',
+      }}
+    >
+      {tab === 'body' ? (
+        editing ? (
+          <WorkEditor
+            title="작업 고치기"
+            initial={draftOf({ ...latest.data, field_values: latestValues } as never)}
+            parents={(parents.data?.items ?? [])
+              .filter((row) => row.id !== workId && valuesOf(row)['wbs.level'] !== '마일스톤')
+              .map((row) => [row.id, `${row.wbs_no} ${row.title ?? ''}`] as const)}
+            submitLabel="저장"
+            onSave={save}
+            onClose={() => setEditing(false)}
+          />
+        ) : (
+          <>
+            <RecordSection title="작업">
+              <dl>
+                <RecordFieldRow
+                  label="계층"
+                  value={String(values['wbs.level'] ?? '')}
+                  designId="PG-SCH-04-T1:level"
+                />
+                <RecordFieldRow
+                  label="상위 작업"
+                  value={
+                    parentId
+                      ? parentRow
+                        ? `${parentRow.wbs_no} ${parentRow.title ?? ''}`
+                        : '있음'
+                      : '해당 없음 — 맨 위 작업'
+                  }
+                  designId="PG-SCH-04-T1:up"
+                />
+                <RecordFieldRow
+                  label="형제 안 순서"
+                  value={String(values['wbs.order'] ?? '')}
+                  designId="PG-SCH-04-T1:ord"
+                />
+                <RecordFieldRow
+                  label="완료 기준"
+                  value={String(values['wbs.done'] ?? '')}
+                  designId="PG-SCH-04-T1:done"
+                />
+                <RecordFieldRow
+                  label="마감"
+                  value={day(values['wbs.due'])}
+                  designId="PG-SCH-04-T1:due"
+                />
+                <RecordFieldRow
+                  label="시작 예정"
+                  value={day(values['wbs.start_plan'])}
+                  designId="PG-SCH-04-T1:start"
+                />
+                <RecordFieldRow
+                  label="추정 크기"
+                  value={String(values['wbs.size'] ?? '미정')}
+                  designId="PG-SCH-04-T1:size"
+                />
+              </dl>
+            </RecordSection>
+            <RecordSection title="셈한 값">
+              <p className="mb-2 text-sm text-text-subtle">
+                아래 값은 저장하지 않고 셈합니다 — 실제 시작 · 끝은 상태를 진행 중 · 완료로 고른 때,
+                하위 작업은 이 작업을 상위로 둔 작업의 상태입니다. 고치려면 머리의 상태나 하위
+                작업의 상태를 바꿉니다.
+              </p>
+              <dl>
+                <RecordFieldRow
+                  label="실제 시작"
+                  value={formatWhen(item?.actual_start) || '시작 전'}
+                  designId="PG-SCH-04-T1:rs"
+                />
+                <RecordFieldRow
+                  label="실제 끝"
+                  value={formatWhen(item?.actual_end) || '끝나지 않음'}
+                  designId="PG-SCH-04-T1:re"
+                />
+                <RecordFieldRow
+                  label="마감 지남"
+                  value={item?.overdue ? '마감이 지났는데 끝나지 않았습니다' : '아님'}
+                  designId="PG-SCH-04-T1:over"
+                />
+                <RecordFieldRow
+                  label="하위 작업"
+                  value={
+                    item && (item.children_done ?? 0) + (item.children_left ?? 0) > 0
+                      ? `끝남 ${item.children_done ?? 0} · 남음 ${item.children_left ?? 0}`
+                      : '없음'
+                  }
+                  designId="PG-SCH-04-T1:kids"
+                />
+                <RecordFieldRow
+                  label="만든 사람"
+                  value={personLabel(people, record.data.acc_id)}
+                  designId="PG-SCH-04-T1:by"
+                />
+              </dl>
+            </RecordSection>
+          </>
+        )
+      ) : null}
+      {tab === 'trace' ? (
+        <LinkedRequirements
+          projectId={projectId}
+          workId={workId}
+          version={latest.data.version}
+          canWrite={canWrite}
+        />
+      ) : null}
+      {tab === 'order' ? (
+        <Dependencies
+          projectId={projectId}
+          workId={workId}
+          version={latest.data.version}
+          canWrite={canWrite}
+          approved={approved}
+        />
+      ) : null}
+      {tab === 'history' ? (
+        <RecordHistoryPanel projectId={projectId} key={workId} recordId={workId} kind="WBS 요소" />
+      ) : null}
+    </RecordDetailFrame>
+  );
+}

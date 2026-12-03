@@ -64,6 +64,12 @@ export const PROJECT_NAV: NavTree = {
           icon: 'document',
           to: '/projects/:projectId/requirements',
         },
+        {
+          id: 'PG-SCH-01',
+          label: 'nav.work',
+          icon: 'document',
+          to: '/projects/:projectId/work',
+        },
       ],
     },
     {

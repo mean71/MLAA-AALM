@@ -35,6 +35,9 @@ export default [
       route('requirements/:requirementId', 'pages/requirements/pg-req-03.route.tsx', {
         id: 'PG-REQ-03',
       }),
+      route('work', 'pages/schedule/pg-sch-01.route.tsx', { id: 'PG-SCH-01' }),
+      route('documents/wbs', 'pages/schedule/pg-sch-02.route.tsx', { id: 'PG-SCH-02' }),
+      route('work/:workItemId', 'pages/schedule/pg-sch-04.route.tsx', { id: 'PG-SCH-04' }),
     ]),
   ]),
   layout('app/layouts/lost-layout.tsx', [

@@ -306,6 +306,46 @@
       "actions": ["P-REQ", "P-BASELINE-CHANGE", "P-CHANGE-PROPOSE", "P-JUDGMENT-DRAFT", "P-ASSIGN"]
     },
     {
+      "id": "PG-SCH-01",
+      "path": "/projects/:projectId/work",
+      "file": "pages/schedule/pg-sch-01.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0012-01", "Q-0012-02", "Q-0012-03", "Q-0019-01", "Q-0019-19"],
+      "ownerQueries": ["Q-0012-01"],
+      "actions": ["P-TASK"]
+    },
+    {
+      "id": "PG-SCH-02",
+      "path": "/projects/:projectId/documents/wbs",
+      "file": "pages/schedule/pg-sch-02.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0046-01"],
+      "ownerQueries": ["Q-0046-01"],
+      "actions": []
+    },
+    {
+      "id": "PG-SCH-04",
+      "path": "/projects/:projectId/work/:workItemId",
+      "file": "pages/schedule/pg-sch-04.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": [
+        "Q-0023-02",
+        "Q-0012-01",
+        "Q-0012-02",
+        "Q-0012-04",
+        "Q-0023-05",
+        "Q-0023-08",
+        "Q-0019-01",
+        "Q-0019-09",
+        "Q-0019-19"
+      ],
+      "ownerQueries": ["Q-0023-02", "Q-0012-02"],
+      "actions": ["P-TASK", "P-ASSIGN"]
+    },
+    {
       "id": "PG-COM-20",
       "path": "*",
       "file": "pages/shared/pg-com-20.route.tsx",

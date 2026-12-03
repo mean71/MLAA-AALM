@@ -1715,7 +1715,8 @@ export const zWorkItem = z.object({
     actual_end: z.iso.datetime().optional(),
     overdue: z.boolean().optional(),
     children_done: z.int().optional(),
-    children_left: z.int().optional()
+    children_left: z.int().optional(),
+    assignee: zShownAssignee.optional()
 });
 
 /**
@@ -1731,7 +1732,19 @@ export const zWorkDependency = z.object({
     after: zRecordRef,
     before: zRecordRef,
     before_done: z.boolean(),
-    ended_at: z.iso.datetime().optional()
+    ended_at: z.iso.datetime().optional(),
+    after_name: z.string().optional(),
+    after_status: z.enum([
+        '차단',
+        '사람 답변 대기',
+        '승인 필요',
+        '재확인 필요',
+        '완료',
+        '진행 중',
+        '다음 예정',
+        '준비 안 됨'
+    ]).readonly().optional(),
+    before_name: z.string().optional()
 });
 
 /**
@@ -2427,7 +2440,26 @@ export const zWorkItemWritable = z.object({
     actual_end: z.iso.datetime().optional(),
     overdue: z.boolean().optional(),
     children_done: z.int().optional(),
-    children_left: z.int().optional()
+    children_left: z.int().optional(),
+    assignee: zShownAssignee.optional()
+});
+
+/**
+ * 작업 사이의 의존 한 줄 — 의존은 종류와 상관없이 앞 작업의 완료로만 풀린다
+ */
+export const zWorkDependencyWritable = z.object({
+    id: z.uuid(),
+    kind: z.enum([
+        '산출물 의존',
+        '실행 선행',
+        '검증 의존'
+    ]),
+    after: zRecordRef,
+    before: zRecordRef,
+    before_done: z.boolean(),
+    ended_at: z.iso.datetime().optional(),
+    after_name: z.string().optional(),
+    before_name: z.string().optional()
 });
 
 /**

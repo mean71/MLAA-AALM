@@ -10,7 +10,15 @@ export type TraceKind = NonNullable<PostTraceLinksData['body']['kind']>;
 
 /** 사람이 잇는 링크 — 두 끝의 지금 버전을 함께 보낸다(본 버전이 지금과 다르면 서버가 409) */
 export async function createTraceLink(
-  link: { fromId: string; fromVer: number; toId: string; toVer: number; kind: TraceKind },
+  link: {
+    fromId: string;
+    fromVer: number;
+    toId: string;
+    toVer: number;
+    kind: TraceKind;
+    /** 대상 조항 — 결정 사이의 대체 · 보완에서 상대 결정의 조항 번호(결정 전체면 비운다) */
+    toClause?: string;
+  },
   requestKey: string,
 ): Promise<void> {
   await postTraceLinks({
@@ -21,6 +29,7 @@ export async function createTraceLink(
       to_id: link.toId,
       to_ver: link.toVer,
       kind: link.kind,
+      ...(link.toClause ? { to_clause: link.toClause } : {}),
     },
     throwOnError: true,
   });

@@ -64,6 +64,12 @@ export const PROJECT_NAV: NavTree = {
           icon: 'document',
           to: '/projects/:projectId/requirements',
         },
+        {
+          id: 'PG-DEC-01',
+          label: 'nav.decisions',
+          icon: 'document',
+          to: '/projects/:projectId/decisions',
+        },
       ],
     },
     {

@@ -28,12 +28,14 @@ function ReferencedRecord({ projectId, recordId }: { projectId: string; recordId
   const title = (data.no + ' ' + (data.title ?? '')).trim();
   return (
     <span className="flex flex-col gap-1">
-      {data.kind === '요구' ? (
+      {RECORD_PATHS[data.kind] ? (
         <Link
           to={
             '/projects/' +
             encodeURIComponent(projectId) +
-            '/requirements/' +
+            '/' +
+            RECORD_PATHS[data.kind] +
+            '/' +
             encodeURIComponent(recordId)
           }
           className="text-text-link underline"
@@ -118,18 +120,24 @@ function EndIncoming({
 
 const LINK_KINDS: readonly TraceKind[] = ['관련', '상위'];
 
+/** 상세 화면이 있는 기록 종류 → 그 화면의 주소 마디 */
+const RECORD_PATHS: Readonly<Record<string, string>> = { 요구: 'requirements', 결정: 'decisions' };
+
 /** 잇기 — 같은 프로젝트의 요구를 찾아 고른다. 상위는 이 요구가 초안일 때만 */
 function LinkForm({
   projectId,
   recordId,
   version,
   hasApproved,
+  kinds,
   onLinked,
 }: {
   projectId: string;
   recordId: string;
   version: number;
   hasApproved: boolean;
+  /** 고를 수 있는 링크 종류 — 상위는 요구끼리만 */
+  kinds: readonly TraceKind[];
   onLinked: () => void;
 }) {
   const [kind, setKind] = useState<TraceKind>('관련');
@@ -192,7 +200,7 @@ function LinkForm({
           value={kind}
           onChange={(event) => setKind(event.target.value as TraceKind)}
         >
-          {LINK_KINDS.map((value) => (
+          {kinds.map((value) => (
             <option key={value} value={value}>
               {value === '상위' ? t('trace.kind.upper') : value}
             </option>
@@ -296,6 +304,7 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
           recordId={recordId}
           version={me.data.version}
           hasApproved={me.data.approved_version !== undefined}
+          kinds={me.data.kind === '요구' ? LINK_KINDS : LINK_KINDS.filter((k) => k !== '상위')}
           onLinked={() => done(t('trace.linked'))}
         />
       ) : null}

@@ -104,12 +104,23 @@ public class DocumentService {
     boolean marked = false;
     DocumentForm.Group group = form.group();
     if (group == null) {
-      List<Row> rows = lines.stream().map(line -> row(form, line)).toList();
+      // 줄이 많은 양식은 한 쪽씩 — 셈과 검토본 표지는 전체 줄로 낸다
+      Integer pageSize = form.pageSize();
+      int from = pageSize == null ? 0 : Math.min(offset(cursor), lines.size());
+      int to = pageSize == null ? lines.size() : Math.min(from + pageSize, lines.size());
+      List<Row> rows = lines.subList(from, to).stream().map(line -> row(form, line)).toList();
       shown.addAll(lines);
-      if (!rows.isEmpty()) {
+      if (!lines.isEmpty()) {
         sections.add(
             new Section(
-                "all", form.title() + " (" + rows.size() + ")", 1, "표", null, columns, rows, null));
+                "all",
+                form.title() + " (" + lines.size() + ")",
+                1,
+                "표",
+                null,
+                columns,
+                rows,
+                to < lines.size() ? String.valueOf(to) : null));
       }
     } else {
       // 묶음 기록마다 절 하나 — 줄이 없는 묶음은 넣지 않고, 싣는 상태가 아닌 묶음은 그 줄과 함께 싣지 않는다
@@ -158,6 +169,18 @@ public class DocumentService {
         summary,
         sections,
         List.of());
+  }
+
+  /** 다음 쪽 열쇠 — 앞에서 읽은 줄 수 */
+  private static int offset(@Nullable String cursor) {
+    if (cursor == null || cursor.isBlank()) {
+      return 0;
+    }
+    try {
+      return Math.max(0, Integer.parseInt(cursor));
+    } catch (NumberFormatException e) {
+      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/cursor", "다음 쪽 열쇠가 맞지 않습니다");
+    }
   }
 
   private static int count(String of, List<FormRow> shown, int approved) {

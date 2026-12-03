@@ -35,7 +35,7 @@ public class KindRegistry {
   static final String PRODUCT_KINDS = "classpath*:kinds/**/*.json";
 
   private static final Set<String> TYPES =
-      Set.of("text", "integer", "code", "code-list", "id", "boolean");
+      Set.of("text", "integer", "code", "code-list", "id", "boolean", "date");
 
   /** 줄 표 · 칸 이름 — 정의 파일에서만 오지만 SQL에 이름으로 들어가므로 꼴을 좁힌다 */
   private static final Pattern NAME = Pattern.compile("[a-z_][a-z0-9_]{0,62}");

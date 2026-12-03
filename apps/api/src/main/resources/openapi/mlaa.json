@@ -36194,6 +36194,9 @@
      "children_left": {
       "type": "integer",
       "description": "남은 하위 작업 수(계산)"
+     },
+     "assignee": {
+      "$ref": "#/components/schemas/ShownAssignee"
      }
     },
     "required": [
@@ -36240,6 +36243,31 @@
       "format": "date-time",
       "description": "끊은 시각 — 끊은 의존은 지우지 않는다",
       "x-mlaa-item": "DI-313"
+     },
+     "after_name": {
+      "type": "string",
+      "description": "뒤 작업의 이름",
+      "x-mlaa-item": "DI-167"
+     },
+     "after_status": {
+      "type": "string",
+      "description": "뒤 작업의 보이는 상태(계산)",
+      "enum": [
+       "차단",
+       "사람 답변 대기",
+       "승인 필요",
+       "재확인 필요",
+       "완료",
+       "진행 중",
+       "다음 예정",
+       "준비 안 됨"
+      ],
+      "readOnly": true
+     },
+     "before_name": {
+      "type": "string",
+      "description": "앞 작업의 이름",
+      "x-mlaa-item": "DI-167"
      }
     },
     "required": [

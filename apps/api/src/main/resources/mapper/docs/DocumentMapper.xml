@@ -79,6 +79,46 @@
     order by r.no
   </select>
 
+  <resultMap id="work" type="dev.mlaa.reporting.docs.domain.WorkLine">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved" javaType="_boolean"/>
+      <arg column="wbs_no" javaType="string"/>
+      <arg column="name" javaType="string"/>
+      <arg column="level" javaType="string"/>
+      <arg column="done" javaType="string"/>
+      <arg column="assignee" javaType="string"/>
+      <arg column="start_plan" javaType="string"/>
+      <arg column="due" javaType="string"/>
+      <arg column="size" javaType="string"/>
+      <arg column="requirements" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <!-- WBS 표 — 작업 목록과 같은 계층 번호 계산(같은 식을 그대로 쓴다). 담당은 지금 담당 구성원의 이름 -->
+  <select id="works" resultMap="work">
+    <include refid="dev.mlaa.alm.planning.work.mapper.WorkMapper.tree"/>
+    select s.id, s.no, s.ver, coalesce(s.approved_ver = s.ver, false) as approved,
+           array_to_string(t.path, '.') as wbs_no,
+           coalesce(s.f ->> 'wbs.name', s.title) as name,
+           s.f ->> 'wbs.level' as level,
+           s.f ->> 'wbs.done' as done,
+           (select m.name from mlaa.assignment g join mlaa.member m on m.id = g.member_id
+             where g.target_id = s.id and g.ended_at is null) as assignee,
+           s.f ->> 'wbs.start_plan' as start_plan,
+           s.f ->> 'wbs.due' as due,
+           s.f ->> 'wbs.size' as size,
+           (select string_agg(o.no, ' · ' order by o.no)
+              from mlaa.trace_link l
+              join mlaa.record o on o.id = l.to_id and o.kind = '요구'
+                and o.trashed_at is null and o.purged_at is null
+             where l.from_id = s.id and l.kind = '요구–WBS 연결' and l.ended_at is null) as requirements
+    from s join t on t.id = s.id
+    order by t.path
+  </select>
+
   <select id="requirements" resultMap="requirement">
     select r.id, r.no, v.ver,
            coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) = v.ver, false)

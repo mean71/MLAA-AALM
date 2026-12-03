@@ -1,0 +1,373 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.alm.planning.work.mapper.WorkMapper">
+
+  <resultMap id="item" type="dev.mlaa.alm.planning.work.domain.WorkItemRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="title" javaType="string"/>
+      <arg column="field_values" javaType="string"/>
+      <arg column="approved_ver" javaType="java.lang.Integer"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="wbs_no" javaType="string"/>
+      <arg column="status" javaType="string"/>
+      <arg column="recheck" javaType="_boolean"/>
+      <arg column="actual_start" javaType="java.time.OffsetDateTime"/>
+      <arg column="actual_end" javaType="java.time.OffsetDateTime"/>
+      <arg column="overdue" javaType="_boolean"/>
+      <arg column="children_done" javaType="_int"/>
+      <arg column="children_left" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="link" type="dev.mlaa.alm.planning.work.domain.WorkLinkRow">
+    <constructor>
+      <arg column="work_id" javaType="java.util.UUID"/>
+      <arg column="requirement_id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="dependency" type="dev.mlaa.alm.planning.work.domain.DependencyRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="after_id" javaType="java.util.UUID"/>
+      <arg column="after_no" javaType="string"/>
+      <arg column="after_ver" javaType="_int"/>
+      <arg column="after_name" javaType="string"/>
+      <arg column="after_status" javaType="string"/>
+      <arg column="before_id" javaType="java.util.UUID"/>
+      <arg column="before_no" javaType="string"/>
+      <arg column="before_ver" javaType="_int"/>
+      <arg column="before_name" javaType="string"/>
+      <arg column="before_done" javaType="_boolean"/>
+      <arg column="ended_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="edge" type="dev.mlaa.alm.planning.work.domain.DependencyEdge">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="after_id" javaType="java.util.UUID"/>
+      <arg column="before_id" javaType="java.util.UUID"/>
+      <arg column="ended_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="next" type="dev.mlaa.alm.planning.work.domain.NextWorkRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="name" javaType="string"/>
+      <arg column="moscow" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="node" type="dev.mlaa.alm.planning.work.domain.WorkNode">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="level" javaType="string"/>
+      <arg column="parent_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="wait" type="dev.mlaa.alm.planning.work.domain.WorkWait">
+    <constructor>
+      <arg column="no" javaType="string"/>
+      <arg column="name" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="projectName" resultType="string">
+    select name from mlaa.project where id = #{projectId}
+  </select>
+
+  <!-- w = 프로젝트의 살아 있는 작업(지금 버전). 휴지통 · 영구 삭제 · 보관 버전은 뺀다 -->
+  <sql id="alive">
+    w as (
+      select r.id, r.no, v.ver, v.title, v.field_values as f, v.at, v.acc_id,
+             (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver
+      from mlaa.record r
+      join mlaa.record_version v
+        on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+      where r.project_id = #{projectId} and r.kind = 'WBS 요소'
+        and r.trashed_at is null and r.purged_at is null and not v.archived
+    )
+  </sql>
+
+  <!-- s = 살아 있는 상위만 상위로 본 작업과 형제 안 차례(순서 칸, 같으면 번호), t = 맨 위에서 내려오며 매긴 계층 번호.
+       번호는 정수 배열이라 차례가 사람이 읽는 순서와 같다(1.2가 1.10보다 앞) -->
+  <sql id="tree">
+    with recursive <include refid="alive"/>,
+    s as (
+      select w.*, p.id as parent_id,
+             row_number() over (
+               partition by p.id
+               order by coalesce((w.f ->> 'wbs.order')::int, 0), w.no, w.id)::int as rn
+      from w left join w p on p.id::text = w.f ->> 'wbs.parent'
+    ),
+    t as (
+      select s.id, array[s.rn] as path from s where s.parent_id is null
+      union all
+      select s.id, t.path || s.rn from s join t on s.parent_id = t.id
+    )
+  </sql>
+
+  <!-- 끝나지 않은 앞 작업이 있는가(끊지 않은 의존 · 살아 있는 앞 작업 · 고른 상태가 완료가 아님) -->
+  <sql id="blocked">
+    exists (select 1 from mlaa.wbs_dependency d2 join w b2 on b2.id = d2.before_id
+             where d2.after_id = s.id and d2.ended_at is null
+               and b2.f ->> 'wbs.status' is distinct from '완료')
+  </sql>
+
+  <sql id="openChange">
+    exists (select 1 from mlaa.change_request_target ct join mlaa.change_request cq on cq.id = ct.cp_id
+             where ct.target_id = s.id and cq.approval_id is null and cq.rejected_at is null)
+  </sql>
+
+  <sql id="openRecheck">
+    exists (select 1 from mlaa.recheck_target rt where rt.target_id = s.id and rt.close is null)
+  </sql>
+
+  <!-- 보이는 상태 — 문제 먼저: 차단, 승인 필요, 재확인 필요, 완료, 진행 중, 다음 예정, 준비 안 됨의 차례.
+       고른 값(차단 · 완료 · 진행 중)만 저장돼 있고 나머지는 열린 변경 요청 · 재확인 대상 · 의존에서 계산한다 -->
+  <sql id="status">
+    case
+      when s.f ->> 'wbs.status' = '차단' then '차단'
+      when <include refid="openChange"/> then '승인 필요'
+      when <include refid="openRecheck"/> then '재확인 필요'
+      when s.f ->> 'wbs.status' = '완료' then '완료'
+      when s.f ->> 'wbs.status' = '진행 중' then '진행 중'
+      when not <include refid="blocked"/> then '다음 예정'
+      else '준비 안 됨'
+    end
+  </sql>
+
+  <sql id="itemColumns">
+    s.id, s.no, s.ver, s.title, s.f::text as field_values, s.approved_ver, s.at, s.acc_id,
+    array_to_string(t.path, '.') as wbs_no,
+    <include refid="status"/> as status,
+    <include refid="openRecheck"/> as recheck,
+    (select min(x.at) from mlaa.record_version x
+      where x.rec_id = s.id and x.field_values ->> 'wbs.status' = '진행 중') as actual_start,
+    case when s.f ->> 'wbs.status' = '완료' then
+      (select min(x.at) from mlaa.record_version x
+        where x.rec_id = s.id
+          and x.ver > coalesce((select max(y.ver) from mlaa.record_version y
+                                 where y.rec_id = s.id
+                                   and y.field_values ->> 'wbs.status' is distinct from '완료'), 0))
+    end as actual_end,
+    (s.f ->> 'wbs.due' is not null and (s.f ->> 'wbs.due')::date &lt; #{today}
+     and s.f ->> 'wbs.status' is distinct from '완료') as overdue,
+    (select count(*) from s c where c.parent_id = s.id and c.f ->> 'wbs.status' = '완료')::int
+      as children_done,
+    (select count(*) from s c
+      where c.parent_id = s.id and c.f ->> 'wbs.status' is distinct from '완료')::int
+      as children_left
+  </sql>
+
+  <sql id="itemWhere">
+    <where>
+      <if test="q.like != null">
+        and (s.no ilike #{q.like} escape '!' or s.title ilike #{q.like} escape '!'
+             or array_to_string(t.path, '.') like #{q.like} escape '!')
+      </if>
+      <if test="q.byParent">
+        <choose>
+          <when test="q.parentId == null">and s.parent_id is null</when>
+          <otherwise>and s.parent_id = #{q.parentId}</otherwise>
+        </choose>
+      </if>
+      <if test="q.level != null">and s.f ->> 'wbs.level' = #{q.level}</if>
+      <if test="q.status != null">and (<include refid="status"/>) = #{q.status}</if>
+      <if test="q.overdue">
+        and (s.f ->> 'wbs.due' is not null and (s.f ->> 'wbs.due')::date &lt; #{q.today}
+             and s.f ->> 'wbs.status' is distinct from '완료')
+      </if>
+      <if test="q.assigneeId != null">
+        and exists (select 1 from mlaa.assignment g
+                     where g.target_id = s.id and g.ended_at is null and g.member_id = #{q.assigneeId})
+      </if>
+    </where>
+  </sql>
+
+  <select id="items" resultMap="item">
+    <bind name="projectId" value="q.projectId"/>
+    <bind name="today" value="q.today"/>
+    <include refid="tree"/>
+    select <include refid="itemColumns"/>
+    from s join t on t.id = s.id
+    <include refid="itemWhere"/>
+    order by
+    <choose>
+      <when test="q.sort == 'title'">s.title <if test="q.descending">desc</if>,</when>
+      <when test="q.sort == 'due'">s.f ->> 'wbs.due' <if test="q.descending">desc</if> nulls last,</when>
+      <when test="q.sort == 'start_plan'">s.f ->> 'wbs.start_plan' <if test="q.descending">desc</if> nulls last,</when>
+      <when test="q.sort == 'updated_at'">s.at <if test="q.descending">desc</if>,</when>
+      <when test="q.sort == 'wbs_no' and q.descending">t.path desc,</when>
+    </choose>
+    t.path
+    limit #{q.limit} offset #{q.offset}
+  </select>
+
+  <select id="count" resultType="_int">
+    <bind name="projectId" value="q.projectId"/>
+    <include refid="tree"/>
+    select count(*)::int from s join t on t.id = s.id
+    <include refid="itemWhere"/>
+  </select>
+
+  <select id="item" resultMap="item">
+    <include refid="tree"/>
+    select <include refid="itemColumns"/>
+    from s join t on t.id = s.id
+    where s.id = #{id}
+  </select>
+
+  <select id="links" resultMap="link">
+    select l.from_id as work_id, o.id as requirement_id, o.no, l.to_ver as ver
+    from mlaa.trace_link l
+    join mlaa.record o on o.id = l.to_id and o.kind = '요구'
+      and o.trashed_at is null and o.purged_at is null
+    where l.kind = '요구–WBS 연결' and l.ended_at is null and l.from_id in
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    order by l.from_id, o.no, l.id
+  </select>
+
+  <sql id="dependencyFrom">
+    from mlaa.wbs_dependency d
+    join w s on s.id = d.after_id
+    join w b on b.id = d.before_id
+    where (d.after_id = #{id} or d.before_id = #{id})
+    <if test="!includeEnded">and d.ended_at is null</if>
+  </sql>
+
+  <!-- 이 작업이 뒤인 것(앞 작업 표)을 먼저, 그다음 이 작업이 앞인 것(뒤 작업 표) -->
+  <select id="dependencies" resultMap="dependency">
+    with <include refid="alive"/>
+    select d.id, d.kind,
+           s.id as after_id, s.no as after_no, s.ver as after_ver,
+           coalesce(s.f ->> 'wbs.name', s.title) as after_name,
+           <include refid="status"/> as after_status,
+           b.id as before_id, b.no as before_no, d.before_ver,
+           coalesce(b.f ->> 'wbs.name', b.title) as before_name,
+           coalesce(b.f ->> 'wbs.status' = '완료', false) as before_done,
+           d.ended_at
+    <include refid="dependencyFrom"/>
+    order by (d.after_id = #{id}) desc, b.no, s.no, d.id
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countDependencies" resultType="_int">
+    with <include refid="alive"/>
+    select count(*)::int
+    <include refid="dependencyFrom"/>
+  </select>
+
+  <select id="waiting" resultMap="wait">
+    with <include refid="alive"/>
+    select b.no, coalesce(b.f ->> 'wbs.name', b.title) as name
+    from w b
+    where b.f ->> 'wbs.status' is distinct from '완료'
+      and exists (select 1 from mlaa.wbs_dependency d
+                   where d.after_id = #{id} and d.before_id = b.id and d.ended_at is null)
+    order by b.no
+    limit #{limit}
+  </select>
+
+  <!-- 다음 작업 = 완료 · 차단이 아니고 끝나지 않은 앞 작업이 없는 작업 -->
+  <sql id="nextFrom">
+    from s join t on t.id = s.id
+    where s.f ->> 'wbs.status' is distinct from '완료'
+      and s.f ->> 'wbs.status' is distinct from '차단'
+      and not <include refid="blocked"/>
+  </sql>
+
+  <!-- 연결된 요구의 수용 기준 가운데 가장 높은 우선순위로 줄 세운다(연결된 요구가 없으면 맨 뒤), 같으면 계층 번호 순 -->
+  <select id="nextWork" resultMap="next">
+    <include refid="tree"/>
+    select n.id, n.ver, n.name, m.moscow
+    from (select s.id, s.ver, coalesce(s.f ->> 'wbs.name', s.title) as name, t.path
+          <include refid="nextFrom"/>) n
+    left join lateral (
+      select c.moscow
+      from mlaa.trace_link l
+      join mlaa.record o on o.id = l.to_id and o.kind = '요구'
+        and o.trashed_at is null and o.purged_at is null
+      join mlaa.acceptance_criterion c on c.rec_id = o.id
+        and c.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = o.id)
+        and c.line_kind = '수용 기준'
+      where l.from_id = n.id and l.kind = '요구–WBS 연결' and l.ended_at is null
+      order by array_position(array['필수', '권장', '선택', '제외']::text[], c.moscow)
+      limit 1) m on true
+    order by array_position(array['필수', '권장', '선택', '제외']::text[], m.moscow) nulls last, n.path
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countNextWork" resultType="_int">
+    <include refid="tree"/>
+    select count(*)::int
+    <include refid="nextFrom"/>
+  </select>
+
+  <select id="node" resultMap="node">
+    with <include refid="alive"/>
+    select w.id, w.f ->> 'wbs.level' as level, p.id as parent_id
+    from w left join w p on p.id::text = w.f ->> 'wbs.parent'
+    where w.id = #{id}
+  </select>
+
+  <select id="ancestors" resultType="java.util.UUID">
+    with recursive <include refid="alive"/>,
+    up as (
+      select w.id, w.f ->> 'wbs.parent' as parent, 1 as depth from w where w.id = #{id}
+      union all
+      select w.id, w.f ->> 'wbs.parent', up.depth + 1
+      from w join up on w.id::text = up.parent
+      where up.depth &lt; 10000
+    )
+    select id from up
+  </select>
+
+  <select id="hasChildren" resultType="boolean">
+    with <include refid="alive"/>
+    select exists (select 1 from w where w.f ->> 'wbs.parent' = #{id}::text)
+  </select>
+
+  <select id="dependencyExists" resultType="boolean">
+    select exists (
+      select 1 from mlaa.wbs_dependency
+       where after_id = #{afterId} and before_id = #{beforeId} and kind = #{kind} and ended_at is null)
+  </select>
+
+  <!-- 끊지 않은 의존을 따라 from이 기다리는 작업을 모두 훑는다(이미 본 작업은 다시 넣지 않는다) -->
+  <select id="waitsFor" resultType="boolean">
+    with recursive up(id) as (
+      select d.before_id from mlaa.wbs_dependency d where d.after_id = #{from} and d.ended_at is null
+      union
+      select d.before_id from mlaa.wbs_dependency d join up on d.after_id = up.id
+       where d.ended_at is null
+    )
+    select exists (select 1 from up where id = #{target})
+  </select>
+
+  <insert id="insertDependency">
+    insert into mlaa.wbs_dependency (id, org_id, after_id, before_id, before_ver, kind)
+    values (#{id}, #{organizationId}, #{afterId}, #{beforeId}, #{beforeVersion}, #{kind})
+  </insert>
+
+  <select id="dependency" resultMap="edge">
+    select id, after_id, before_id, ended_at from mlaa.wbs_dependency where id = #{id}
+  </select>
+
+  <select id="endDependency" resultType="java.time.OffsetDateTime" flushCache="true">
+    update mlaa.wbs_dependency set ended_at = now()
+     where id = #{id} and ended_at is null
+    returning ended_at
+  </select>
+</mapper>

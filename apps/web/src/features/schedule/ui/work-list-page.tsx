@@ -245,7 +245,7 @@ function SelectedWork({
           끝나지 않은 선행 {waiting}건
         </p>
       ) : null}
-      <section aria-label="선행" data-design-id="PG-SCH-01:s-pre">
+      <section data-design-id="PG-SCH-01:s-pre" aria-label="선행">
         <h3 className="text-md font-semibold text-text-strong">선행 — 이것이 끝나야 시작</h3>
         {before.length ? (
           <ul className="flex flex-col gap-1 text-md">
@@ -262,7 +262,7 @@ function SelectedWork({
           <p className="text-md text-text-subtle">선행이 없습니다</p>
         )}
       </section>
-      <section aria-label="후행" data-design-id="PG-SCH-01:s-suc">
+      <section data-design-id="PG-SCH-01:s-suc" aria-label="후행">
         <h3 className="text-md font-semibold text-text-strong">후행 — 이것이 끝나야 풀림</h3>
         {after.length ? (
           <ul className="flex flex-col gap-1 text-md">

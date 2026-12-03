@@ -1,0 +1,255 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { AxiosAdapter } from 'axios';
+import { createRoutesStub } from 'react-router';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { client } from '../../../shared/api/client';
+import { createQueryClient } from '../../../shared/api/query-client';
+import { WorkDetailPage } from './work-detail-page';
+import { WorkListPage } from './work-list-page';
+
+const originalAdapter = client.defaults.adapter;
+let calls: Array<{ method: string; path: string; query: URLSearchParams; body: unknown }> = [];
+let actions: string[] = [];
+let approvedVersion: number | undefined;
+
+const TOP = {
+  id: 'w1',
+  no: 'WBS-0001',
+  title: '로그인',
+  version: 1,
+  state: '초안',
+  status: '진행 중',
+  wbs_no: '1',
+  field_values: {
+    'wbs.name': '로그인',
+    'wbs.level': '요약',
+    'wbs.order': 1,
+    'wbs.done': '패스키로 들어간다',
+    'wbs.due': '2026-12-10',
+    'wbs.status': '진행 중',
+  },
+  assignee: { member_id: 'm1' },
+  linked_requirements: [{ id: 'r1', no: 'REQ-0001' }],
+  overdue: true,
+  children_done: 1,
+  children_left: 1,
+  actual_start: '2026-12-01T03:00:00Z',
+};
+const CHILD = {
+  id: 'w2',
+  no: 'WBS-0002',
+  title: '로그인 화면',
+  version: 1,
+  state: '초안',
+  status: '다음 예정',
+  wbs_no: '1.1',
+  field_values: {
+    'wbs.name': '로그인 화면',
+    'wbs.level': '작업 패키지',
+    'wbs.parent': 'w1',
+    'wbs.order': 1,
+    'wbs.done': '화면이 뜬다',
+  },
+  overdue: false,
+  children_done: 0,
+  children_left: 0,
+};
+const page = (items: unknown[]) => ({ items, total: items.length, page: 1, size: 50 });
+
+const adapter: AxiosAdapter = (config) => {
+  const path = (config.url ?? '').split('?')[0];
+  const query = new URL(config.url ?? '', 'http://localhost').searchParams;
+  const body = typeof config.data === 'string' ? JSON.parse(config.data) : undefined;
+  calls.push({ method: config.method ?? '', path, query, body });
+  let data: unknown = page([]);
+  let status = 200;
+  if (path === '/api/v1/me/permissions')
+    data = { actions, project_archived: false, record_kind_actions: {} };
+  else if (path === '/api/v1/projects/p1/members')
+    data = page([{ id: 'a1', mem_id: 'm1', member_name: '김민기' }]);
+  else if (path === '/api/v1/projects/p1/work-items') {
+    const filter = query.getAll('filter');
+    if (filter.includes('parent:eq:none')) data = page([TOP]);
+    else if (filter.includes('parent:eq:w1')) data = page([CHILD]);
+    else data = page([TOP, CHILD]);
+  } else if (path === '/api/v1/projects/p1/next-work')
+    data = page([{ id: 'w2', version: 1, name: '로그인 화면', moscow: '필수' }]);
+  else if (path === '/api/v1/records/w1/dependencies')
+    data = page([
+      {
+        id: 'dep1',
+        kind: '실행 선행',
+        after: { id: 'w1', no: 'WBS-0001' },
+        before: { id: 'w2', no: 'WBS-0002' },
+        before_done: false,
+        after_name: '로그인',
+        after_status: '진행 중',
+        before_name: '로그인 화면',
+      },
+    ]);
+  else if (path === '/api/v1/records/w1/work-status')
+    data = { status: '진행 중', waiting: '로그인 화면', waiting_kind: '앞 작업' };
+  else if (path === '/api/v1/records/w1/assignment')
+    data = { direct_assignment: { id: 'as1', member_id: 'm1' } };
+  else if (path === '/api/v1/records/w1' && config.method === 'get')
+    data = {
+      ...TOP,
+      kind: 'WBS 요소',
+      acc_id: 'a1',
+      record_version_at: '2026-12-03T01:00:00Z',
+      ...(approvedVersion ? { approved_version: approvedVersion, state: '승인' } : {}),
+    };
+  else if (path === '/api/v1/records/w1' && config.method === 'put')
+    data = { id: 'w1', version: 2 };
+  else if (path === '/api/v1/projects/p1/records' && config.method === 'post') {
+    data = { id: 'w9', version: 1 };
+    status = 201;
+  }
+  return Promise.resolve({ data, status, statusText: '', headers: {}, config });
+};
+
+beforeEach(() => {
+  calls = [];
+  actions = ['P-VIEW-CONTENT', 'P-TASK', 'P-ASSIGN'];
+  approvedVersion = undefined;
+  client.defaults.adapter = adapter;
+});
+afterEach(() => {
+  client.defaults.adapter = originalAdapter;
+});
+
+function show(path: string) {
+  const Stub = createRoutesStub([
+    { path: '/projects/p1/work', Component: () => <WorkListPage projectId="p1" /> },
+    {
+      path: '/projects/p1/work/:id',
+      Component: () => <WorkDetailPage projectId="p1" workId="w1" />,
+    },
+    { path: '*', Component: () => <p>다른 화면</p> },
+  ]);
+  return render(
+    <QueryClientProvider client={createQueryClient()}>
+      <Stub initialEntries={[path]} />
+    </QueryClientProvider>,
+  );
+}
+
+const listCalls = () =>
+  calls.filter((call) => call.path === '/api/v1/projects/p1/work-items' && call.method === 'get');
+
+test('목록 — 맨 위 작업만 한 쪽 읽고, 담당은 구성원 이름으로, 셈한 값과 다음 작업을 보인다', async () => {
+  show('/projects/p1/work');
+  const table = await screen.findByRole('table', { name: '작업 표' });
+  await within(table).findByRole('link', { name: '로그인' });
+  expect(listCalls()[0].query.getAll('filter')).toEqual(['parent:eq:none']);
+  expect(listCalls()[0].query.get('size')).toBe('50');
+  expect(await within(table).findByText('김민기')).toBeInTheDocument();
+  expect(within(table).getByText('마감 지남')).toBeInTheDocument();
+  expect(within(table).getByText('REQ-0001')).toBeInTheDocument();
+  expect(within(table).getByText('끝남 1 · 남음 1')).toBeInTheDocument();
+  // 하위 작업은 누르기 전에는 읽지 않는다
+  expect(within(table).queryByRole('link', { name: '로그인 화면' })).not.toBeInTheDocument();
+  expect(listCalls().some((call) => call.query.getAll('filter').includes('parent:eq:w1'))).toBe(
+    false,
+  );
+  const next = screen.getByRole('complementary', { name: '다음 작업' });
+  expect(await within(next).findByRole('link', { name: '로그인 화면' })).toBeInTheDocument();
+  expect(within(next).getByText(/연결된 요구의 우선순위 순으로 셈합니다/)).toBeInTheDocument();
+  // 만든 주체 · 기계 표지 · 내부 ID · 내보내기 단추는 화면에 없다
+  expect(document.body.textContent).not.toMatch(/만든 주체|에이전트|AI|\bm1\b|\bw1\b/);
+  expect(screen.queryByRole('button', { name: /내보내기/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '문서로 보기' })).toHaveAttribute(
+    'href',
+    '/projects/p1/documents/wbs',
+  );
+});
+
+test('목록 — 누른 줄의 하위 작업만 그때 읽는다', async () => {
+  show('/projects/p1/work');
+  const table = await screen.findByRole('table', { name: '작업 표' });
+  fireEvent.click(await within(table).findByRole('button', { name: '하위 작업 펼치기' }));
+  const children = await screen.findByRole('table', { name: '하위 작업' });
+  expect(await within(children).findByRole('link', { name: '로그인 화면' })).toBeInTheDocument();
+  const child = listCalls().filter((call) => call.query.getAll('filter').includes('parent:eq:w1'));
+  expect(child).toHaveLength(1);
+  expect(child[0].query.get('size')).toBe('50');
+});
+
+test('목록 — 조건을 걸면 계층을 접지 않고 맞는 작업을 서버에서 걸러 읽는다', async () => {
+  show('/projects/p1/work');
+  await screen.findByRole('table', { name: '작업 표' });
+  fireEvent.click(screen.getByRole('button', { name: /조건 더 보기/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '마감 지난 것만' }));
+  await waitFor(() =>
+    expect(listCalls().at(-1)?.query.getAll('filter')).toEqual(['overdue:eq:true']),
+  );
+  expect(listCalls().at(-1)?.query.get('page')).toBe('1');
+});
+
+test('목록 — 쓰기 권한이 없으면 작업 더하기가 없다', async () => {
+  actions = ['P-VIEW-CONTENT'];
+  show('/projects/p1/work');
+  await screen.findByRole('table', { name: '작업 표' });
+  await waitFor(() =>
+    expect(calls.some((call) => call.path === '/api/v1/me/permissions')).toBe(true),
+  );
+  expect(screen.queryByRole('button', { name: '작업 더하기' })).not.toBeInTheDocument();
+});
+
+test('새 작업 — 빈 칸은 그 칸에 까닭을 보이고, 채우면 적은 칸만 보낸다', async () => {
+  show('/projects/p1/work');
+  fireEvent.click(await screen.findByRole('button', { name: '작업 더하기' }));
+  const card = screen.getByRole('region', { name: '새 작업' });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  expect(await within(card).findByText('작업 이름을 적어 주세요')).toBeInTheDocument();
+  expect(within(card).getByText('완료 기준을 적어 주세요')).toBeInTheDocument();
+  fireEvent.change(within(card).getByLabelText('작업 이름'), { target: { value: '가입 화면' } });
+  fireEvent.change(within(card).getByLabelText('완료 기준'), { target: { value: '가입이 된다' } });
+  fireEvent.change(within(card).getByLabelText(/^마감/), { target: { value: '2026-12-12' } });
+  fireEvent.click(within(card).getByRole('button', { name: '저장' }));
+  expect(await screen.findByText('작업을 만들었습니다')).toBeInTheDocument();
+  const post = calls.find((call) => call.method === 'post');
+  expect(post?.body).toEqual({
+    kind: 'WBS 요소',
+    title: '가입 화면',
+    field_values: {
+      'wbs.name': '가입 화면',
+      'wbs.done': '가입이 된다',
+      'wbs.level': '작업 패키지',
+      'wbs.order': 1,
+      'wbs.due': '2026-12-12',
+    },
+  });
+});
+
+test('상세 — 상태 · 기다리는 것 · 담당 이름과 셈한 값의 까닭을 보이고, 상태를 고르면 새 버전으로 보낸다', async () => {
+  show('/projects/p1/work/w1');
+  expect(await screen.findByRole('heading', { name: '1 로그인' })).toBeInTheDocument();
+  expect(await screen.findByText('기다리는 것(앞 작업): 로그인 화면')).toBeInTheDocument();
+  expect(await screen.findByText('담당: 김민기')).toBeInTheDocument();
+  expect(screen.getByText(/아래 값은 저장하지 않고 셈합니다/)).toBeInTheDocument();
+  expect(screen.getByText('마감이 지났는데 끝나지 않았습니다')).toBeInTheDocument();
+  expect(document.body.textContent).not.toMatch(/만든 주체|에이전트|\bm1\b|\bas1\b/);
+  fireEvent.change(screen.getByLabelText('상태 고르기'), { target: { value: '완료' } });
+  expect(await screen.findByText('상태를 바꿨습니다')).toBeInTheDocument();
+  const put = calls.find((call) => call.method === 'put');
+  expect(put?.path).toBe('/api/v1/records/w1');
+  expect(put?.body).toMatchObject({
+    base_version: 1,
+    field_values: { 'wbs.status': '완료', 'wbs.name': '로그인' },
+  });
+});
+
+test('상세 — 승인된 작업은 편집 · 상태 고르기 · 선행 더하기가 없고 까닭을 보인다', async () => {
+  approvedVersion = 1;
+  show('/projects/p1/work/w1');
+  expect(await screen.findByRole('heading', { name: '1 로그인' })).toBeInTheDocument();
+  expect(await screen.findByText(/승인된 작업은 바로 고치지 못합니다/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '편집' })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('상태 고르기')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '선후 작업' }));
+  expect(await screen.findByRole('link', { name: 'WBS-0002 로그인 화면' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '선행 더하기' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '끊기' })).not.toBeInTheDocument();
+});

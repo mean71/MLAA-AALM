@@ -410,6 +410,11 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
     !!latest.data?.no,
   );
   const parents = useWorkItems(projectId, { page: 1, size: 100 }, editing);
+  const shownParentId = record.data ? valuesOf(record.data)['wbs.parent'] : undefined;
+  const parentRecord = useRecord(
+    { path: { record_id: typeof shownParentId === 'string' ? shownParentId : '' } },
+    { enabled: typeof shownParentId === 'string', retry: false },
+  );
 
   if (record.isError || latest.isError) {
     const error = record.error ?? latest.error;
@@ -433,7 +438,6 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
   const canWrite = canDoIn(permissions.data, 'P-TASK') && atLatest;
   const direct = canWrite && !approved;
   const parentId = typeof values['wbs.parent'] === 'string' ? values['wbs.parent'] : undefined;
-  const parentRow = parents.data?.items.find((row) => row.id === parentId);
 
   const pick = (picked: string) =>
     void write
@@ -566,9 +570,7 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
                   label="상위 작업"
                   value={
                     parentId
-                      ? parentRow
-                        ? `${parentRow.wbs_no} ${parentRow.title ?? ''}`
-                        : '있음'
+                      ? (parentRecord.data?.title ?? '읽는 중입니다')
                       : '해당 없음 — 맨 위 작업'
                   }
                   designId="PG-SCH-04-T1:up"

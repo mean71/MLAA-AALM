@@ -44,13 +44,15 @@ public record KindDefinition(
    * 칸 하나.
    *
    * @param key 칸의 키(데이터 항목의 키)
-   * @param type 형 — text · integer · boolean · code · code-list · id(다른 기록을 가리킴)
+   * @param type 형 — text · integer · boolean · code · code-list · date(날짜 — 연-월-일) · id(다른 기록을 가리킴)
+   *     · member(이 조직의 구성원 하나를 가리킴)
    * @param required 꼭 있어야 하는가
    * @param values 코드 값(형이 code · code-list일 때)
    * @param max 글의 최대 길이
    * @param refKind 가리키는 기록의 종류(형이 id일 때 — 같은 프로젝트의 그 종류 기록이어야 한다)
    * @param linkKind 이 칸이 가리켜서 생기는 추적 링크의 종류(형이 id일 때)
    * @param uniqueItems 코드 여럿이 겹치면 안 되는가(형이 code-list일 때)
+   * @param initial 새 기록의 처음 값 — 만들 때 서버가 넣고, 다른 값을 실어 보내면 받지 않는다(형이 code일 때, 없으면 보낸 값 그대로)
    */
   public record Field(
       String key,
@@ -60,7 +62,8 @@ public record KindDefinition(
       @Nullable Integer max,
       @JsonProperty("ref_kind") @Nullable String refKind,
       @JsonProperty("link_kind") @Nullable String linkKind,
-      @JsonProperty("unique_items") @Nullable Boolean uniqueItems) {}
+      @JsonProperty("unique_items") @Nullable Boolean uniqueItems,
+      @Nullable String initial) {}
 
   /**
    * 딸린 줄 배열.

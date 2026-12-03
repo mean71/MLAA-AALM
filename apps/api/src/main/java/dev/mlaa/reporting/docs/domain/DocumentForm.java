@@ -14,6 +14,7 @@ import org.jspecify.annotations.Nullable;
  * @param group 묶는 기준(없으면 절 하나)
  * @param columns 표의 열
  * @param summary 머리의 셈
+ * @param body 줄마다의 본문(없으면 표만) — 표 뒤에 줄(기록)마다 글 절 하나
  */
 public record DocumentForm(
     String form,
@@ -22,7 +23,8 @@ public record DocumentForm(
     String rows,
     @Nullable Group group,
     List<Column> columns,
-    List<Count> summary) {
+    List<Count> summary,
+    @Nullable Body body) {
 
   /**
    * 묶는 기준 — 줄의 칸 하나가 가리키는 기록마다 절 하나.
@@ -55,6 +57,22 @@ public record DocumentForm(
       @Nullable String field,
       @Nullable String array,
       @Nullable String empty) {}
+
+  /**
+   * 줄마다의 본문 — 기록 하나를 글 절 하나로(제목 = 번호와 제목), 토막을 적힌 차례대로 싣는다.
+   *
+   * @param parts 본문의 토막
+   */
+  public record Body(List<Part> parts) {}
+
+  /**
+   * 본문의 토막 하나.
+   *
+   * @param key 열쇠(줄 공급이 내는 칸 이름)
+   * @param title 토막 이름
+   * @param empty 값이 없을 때 보일 글(없으면 「미정」)
+   */
+  public record Part(String key, String title, @Nullable String empty) {}
 
   /**
    * 머리의 셈 하나.

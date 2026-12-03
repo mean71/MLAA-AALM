@@ -176,10 +176,23 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
   });
 
   await test.step('다음 작업 — 앞 작업이 끝나기 전에는 앞 작업만 나온다', async () => {
+    // 목록 화면이 한 번 열릴 때 부르는 조회를 센다 — 작업 수가 늘어도 늘지 않아야 한다
+    const reads: string[] = [];
+    const count = (request: { method(): string; url(): string }) => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === 'GET' && path.startsWith('/api/')) reads.push(path);
+    };
+    member.on('request', count);
     await member.goto(`/projects/${projectId}/work`);
     const next = member.getByRole('complementary', { name: '다음 작업' });
     await expect(next.getByRole('link', { name: '패스키 등록 화면' })).toBeVisible();
     await expect(next.getByRole('link', { name: '로그인 화면', exact: true })).toHaveCount(0);
+    await member.waitForLoadState('networkidle');
+    member.off('request', count);
+    const workReads = reads.filter((path) => /\/(work-items|next-work)$/.test(path));
+    console.log(`작업 목록 화면의 조회 — 모두 ${reads.length} · 작업 조회 ${workReads.length}`);
+    console.log(reads.join('\n'));
+    expect(workReads).toHaveLength(2);
     await shot(member, '작업-목록-다음-작업');
   });
 

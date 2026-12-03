@@ -584,7 +584,7 @@ export function DocumentFormPage({
                   </label>
                 ))}
               </fieldset>
-            ) : (
+            ) : form !== FORM ? null : (
               <p className="text-md">
                 <Link
                   data-design-id="PG-REQ-12:l-trc"

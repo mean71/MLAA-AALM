@@ -93,7 +93,7 @@ export function DecisionsPage({ projectId }: { projectId: string }) {
         </Link>
       ),
     },
-    { key: 'title', header: '제목', cell: (row) => row.title ?? '' },
+    { key: 'title', header: '제목', className: 'min-w-48', cell: (row) => row.title ?? '' },
     {
       key: 'status',
       header: '상태',
@@ -112,7 +112,12 @@ export function DecisionsPage({ projectId }: { projectId: string }) {
       className: 'whitespace-nowrap',
       cell: (row) => decisionDay(row.field_values['dec.date']),
     },
-    { key: 'owner', header: '담당', cell: (row) => memberName(row.field_values['dec.owner']) },
+    {
+      key: 'owner',
+      header: '담당',
+      className: 'whitespace-nowrap',
+      cell: (row) => memberName(row.field_values['dec.owner']),
+    },
     {
       key: 'requirements',
       header: '관련 요구',
@@ -280,7 +285,12 @@ export function DecisionsPage({ projectId }: { projectId: string }) {
                   header: '결정 번호',
                   cell: (row) => <span className="font-mono">{row.no}</span>,
                 },
-                { key: 'title', header: '제목', cell: (row) => row.title ?? '' },
+                {
+                  key: 'title',
+                  header: '제목',
+                  className: 'min-w-48',
+                  cell: (row) => row.title ?? '',
+                },
                 { key: 'at', header: '옮긴 때', cell: (row) => formatWhen(row.trashed_at) },
                 ...(canWrite
                   ? [

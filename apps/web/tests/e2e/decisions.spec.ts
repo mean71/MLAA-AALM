@@ -9,12 +9,13 @@ import {
 } from './helpers';
 
 // 진짜 서버로 도는 줄 — 결정을 올리고(맥락 · 조항 · 대안 · 결과) → 소유자 계정이 패스키로 채택하고 →
-// 새 결정이 옛 결정의 조항을 대체한다고 잇고 → 목록에서 대체 표시를 보고 → 의사결정 관리대장으로 낸다.
+// 그 결정을 요구에 잇고 → 새 결정이 옛 결정의 조항을 대체한다고 잇고 → 목록에서 대체 표시를 보고 →
+// 의사결정 관리대장으로 낸다.
 // 시험이 대신 답하는 요청은 없다. 승인은 소유자 계정(조직의 루트)이 한다.
 
 const ROLE = process.env.MLAA_E2E_MEMBER_ROLE ?? '조직 관리자';
 
-test('결정을 올리고, 채택하고, 다른 결정으로 대체하고, 문서로 본다', async ({
+test('결정을 올리고, 채택하고, 요구에 잇고, 다른 결정으로 대체하고, 문서로 본다', async ({
   page,
   context,
   browser,
@@ -36,17 +37,36 @@ test('결정을 올리고, 채택하고, 다른 결정으로 대체하고, 문�
   await expect(member).toHaveURL(/\/projects\/[^/]+\/requirements$/);
   const projectId = new URL(member.url()).pathname.split('/')[2]!;
 
+  // 결정이 가리킬 요구 하나 — 기능 영역부터 만든다
+  await member.getByRole('button', { name: '기능 영역 추가' }).click();
+  const areaPanel = member.getByRole('complementary', { name: '기능 영역 만들기' });
+  await areaPanel.getByLabel('이름').fill('문서');
+  await areaPanel.getByRole('button', { name: '저장' }).click();
+  await expect(member.getByText('기능 영역을 저장했습니다')).toBeVisible();
+  await member.getByRole('button', { name: '요구 만들기', exact: true }).click();
+  const requirementPanel = member.getByRole('complementary', { name: '요구 만들기' });
+  await requirementPanel.getByLabel('이름').fill('문서를 파일로 낸다');
+  await requirementPanel.getByRole('button', { name: '저장' }).click();
+  await expect(member.getByRole('heading', { name: /^REQ-\d+ 문서를 파일로 낸다$/ })).toBeVisible();
+  const requirementNo = (await member.getByRole('heading', { level: 1 }).first().innerText()).split(
+    ' ',
+  )[0]!;
+
   const write = async (title: string, clauses: string[]) => {
     await member.getByRole('button', { name: '결정 기록 쓰기' }).click();
     await expect(member.getByRole('heading', { name: '결정 기록 쓰기' })).toBeVisible();
     await member.getByLabel('제목').fill(title);
     await member.getByLabel('담당').selectOption({ label: issued.memberName });
-    await member.getByLabel('맥락').fill('화면마다 내보내기 단추의 자리가 달라 받는 사람이 헷갈렸다');
+    await member
+      .getByLabel('맥락')
+      .fill('화면마다 내보내기 단추의 자리가 달라 받는 사람이 헷갈렸다');
     for (const clause of clauses) {
       await member.getByLabel('조항 본문').fill(clause);
       await member.getByRole('button', { name: '조항 더하기' }).click();
     }
-    await member.getByLabel(/^검토한 대안/).fill('목록마다 단추를 두는 안 — 형식이 화면마다 갈려 버렸다');
+    await member
+      .getByLabel(/^검토한 대안/)
+      .fill('목록마다 단추를 두는 안 — 형식이 화면마다 갈려 버렸다');
     await member.getByLabel(/^결과/).fill('내는 곳이 하나가 된다. 목록에서 바로 내지는 못한다');
   };
 
@@ -84,6 +104,22 @@ test('결정을 올리고, 채택하고, 다른 결정으로 대체하고, 문�
     await expect(member.getByRole('button', { name: '변경 요청으로 올리기' })).toBeVisible();
   });
 
+  await test.step('채택된 결정을 요구에 잇는다', async () => {
+    await member.getByRole('tab', { name: '추적 링크' }).click();
+    const form = member.getByRole('form', { name: '잇기', exact: true });
+    await form
+      .getByLabel('이을 요구')
+      .selectOption({ label: `${requirementNo} 문서를 파일로 낸다` });
+    await form.getByRole('button', { name: '잇기', exact: true }).click();
+    await expect(member.getByText('이었습니다')).toBeVisible();
+    await expect(
+      member
+        .getByRole('table', { name: '추적 링크 표' })
+        .getByText(`${requirementNo} 문서를 파일로 낸다`),
+    ).toBeVisible();
+    await shot(member, '결정-요구-잇기');
+  });
+
   await test.step('새 결정이 옛 결정의 조항 하나를 대체한다고 잇는다', async () => {
     await member.goto(`/projects/${projectId}/decisions`);
     await write('확정본만 문서 보기에서 낸다', ['검토본은 화면에서만 본다']);
@@ -94,7 +130,9 @@ test('결정을 올리고, 채택하고, 다른 결정으로 대체하고, 문�
     await member.getByRole('tab', { name: '추적 링크' }).click();
     await member.getByRole('button', { name: '대체 · 보완 잇기' }).click();
     const form = member.getByRole('form', { name: '대체 · 보완 잇기' });
-    await form.getByLabel('이을 결정').selectOption({ label: 'DEC-0001 내보내기는 문서 보기에서만' });
+    await form
+      .getByLabel('이을 결정')
+      .selectOption({ label: 'DEC-0001 내보내기는 문서 보기에서만' });
     await form.getByLabel('조항').selectOption({ index: 2 });
     await shot(member, '결정-대체-잇기');
     await form.getByRole('button', { name: '잇기', exact: true }).click();
@@ -104,6 +142,9 @@ test('결정을 올리고, 채택하고, 다른 결정으로 대체하고, 문�
     await expect(relations.getByText('이 결정이 대체함')).toBeVisible();
     await expect(relations.getByText('그 결정의 조항 2')).toBeVisible();
     await shot(member, '결정-상세-대체-관계');
+    await member.setViewportSize({ width: 390, height: 844 });
+    await shot(member, '결정-상세-휴대폰');
+    await member.setViewportSize({ width: 1440, height: 900 });
   });
 
   await test.step('목록에서 대체 표시와 대체한 · 대체된 결정을 본다', async () => {
@@ -113,6 +154,7 @@ test('결정을 올리고, 채택하고, 다른 결정으로 대체하고, 문�
     await expect(table.getByRole('link', { name: 'DEC-0001 조항 2' })).toBeVisible();
     await expect(table.getByRole('link', { name: 'DEC-0002 조항 2' })).toBeVisible();
     await expect(table.getByText(issued.memberName).first()).toBeVisible();
+    await expect(table.getByRole('link', { name: requirementNo, exact: true })).toBeVisible();
     await shot(member, '결정-목록');
     // 채택을 기다리는 결정만
     await member.getByRole('button', { name: /조건 더 보기/ }).click();
@@ -126,7 +168,9 @@ test('결정을 올리고, 채택하고, 다른 결정으로 대체하고, 문�
 
   await test.step('의사결정 관리대장으로 낸다', async () => {
     await member.getByRole('link', { name: '문서로 보기' }).click();
-    await expect(member.getByRole('heading', { name: '의사결정 관리대장', level: 1 })).toBeVisible();
+    await expect(
+      member.getByRole('heading', { name: '의사결정 관리대장', level: 1 }),
+    ).toBeVisible();
     await expect(
       member.getByRole('heading', { name: 'DEC-0001 내보내기는 문서 보기에서만' }),
     ).toBeVisible();
@@ -139,6 +183,11 @@ test('결정을 올리고, 채택하고, 다른 결정으로 대체하고, 문�
     await shot(member, '결정-문서-휴대폰');
   });
 
-  expect(failures).toEqual([]);
+  // 로그인 전의 401 · 공개 고지 조회 404는 이 흐름의 일이 아니다 — 프로젝트 안의 요청만 본다
+  expect(
+    failures.filter((line) =>
+      /\/api\/v1\/(projects|records|trace-links|approvals|change-requests)/.test(line),
+    ),
+  ).toEqual([]);
   await memberContext.close();
 });

@@ -286,6 +286,8 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
     .sort((a, b) => Number(b.kind === '상위') - Number(a.kind === '상위'));
   const inRows = incoming.data?.items?.filter((row) => !row.ended_at && row.from_id !== recordId);
   const version = me.data?.version;
+  // 제목의 낱말 — 요구가 아닌 기록(결정 등)에서는 「이 기록」으로 부른다
+  const own = (me.data?.kind ?? '요구') === '요구';
   // 잇기 · 끊기는 출발 기록(이 요구)을 쓸 수 있을 때만 — 서버도 출발 기록의 쓰기 행위로 판정한다
   const canWrite = canWriteKind(permissions.data, me.data?.kind ?? '요구');
   return (
@@ -308,8 +310,13 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
           onLinked={() => done(t('trace.linked'))}
         />
       ) : null}
-      <section aria-label={t('trace.outgoing')} data-design-id="PG-REQ-03:t-up">
-        <h2 className="mb-3 text-xl font-bold text-text-strong">{t('trace.outgoing')}</h2>
+      <section
+        aria-label={t(own ? 'trace.outgoing' : 'trace.outgoing.record')}
+        data-design-id="PG-REQ-03:t-up"
+      >
+        <h2 className="mb-3 text-xl font-bold text-text-strong">
+          {t(own ? 'trace.outgoing' : 'trace.outgoing.record')}
+        </h2>
         <DataTable
           label={t('trace.table')}
           columns={[
@@ -370,10 +377,15 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
           }
         />
       </section>
-      <section aria-label={t('trace.incoming')} data-design-id="PG-REQ-03:t-ref">
-        <h2 className="mb-3 text-xl font-bold text-text-strong">{t('trace.incoming')}</h2>
+      <section
+        aria-label={t(own ? 'trace.incoming' : 'trace.incoming.record')}
+        data-design-id="PG-REQ-03:t-ref"
+      >
+        <h2 className="mb-3 text-xl font-bold text-text-strong">
+          {t(own ? 'trace.incoming' : 'trace.incoming.record')}
+        </h2>
         <DataTable
-          label={t('trace.incoming.table')}
+          label={t(own ? 'trace.incoming.table' : 'trace.incoming.table.record')}
           columns={[
             {
               key: 'kind',
@@ -408,7 +420,7 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
           ]}
           rows={inRows}
           rowKey={(row) => row.id}
-          emptyText={t('trace.incoming.empty')}
+          emptyText={t(own ? 'trace.incoming.empty' : 'trace.incoming.empty.record')}
           paging={
             incoming.data
               ? { page: inPage, size: 50, total: incoming.data.total ?? 0, onPage: setInPage }

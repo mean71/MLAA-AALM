@@ -58,6 +58,7 @@ describe('권한에 맞춘 메뉴', () => {
     expect(ids(visibleNav(PROJECT_NAV, ['P-VIEW-META']))).toEqual(['PG-PRJ-02']);
     expect(ids(visibleNav(PROJECT_NAV, ['P-VIEW-CONTENT']))).toEqual([
       'PG-REQ-01',
+      'PG-DEC-01',
       'PG-CHG-01',
       'PG-CHG-04',
     ]);

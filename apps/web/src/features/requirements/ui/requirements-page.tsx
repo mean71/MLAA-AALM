@@ -289,6 +289,8 @@ export function RequirementsPage({
   const [optionalColumns, setOptionalColumns] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [selectedArea, setSelectedArea] = useState('');
+  // 목차 안 찾기 — 기능 영역 이름 · 약칭으로 마디를 좁힌다(화면 안에서)
+  const [tocFind, setTocFind] = useState('');
   const [areaSaved, setAreaSaved] = useState(false);
   const [editingRecord, setEditingRecord] = useState<RequirementRow | null>(null);
   const [editingArea, setEditingArea] = useState<AreaItem | null>(null);
@@ -676,6 +678,12 @@ export function RequirementsPage({
             {area.title ?? area.no}
             {readAreaValues(area)['rg.abbr'] ? ` (${readAreaValues(area)['rg.abbr']})` : ''}
           </button>
+          <span
+            className="shrink-0 text-md text-text-muted tabular-nums"
+            title={`${area.title ?? ''}의 요구 수`}
+          >
+            {area.requirement_count ?? 0}
+          </span>
           {area.display_status && area.display_status !== '후보' ? (
             <span className="shrink-0 text-sm text-text-muted">{area.display_status}</span>
           ) : null}
@@ -777,19 +785,17 @@ export function RequirementsPage({
       data-design-id="PG-REQ-01:d-toc"
       className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-3 "
     >
-      <div className="mb-2 flex flex-wrap items-center gap-2">
+      <div className="mb-2 flex flex-col gap-2">
         <h2 className="font-semibold text-text-strong">분류 목차</h2>
-        {blocked ? null : (
-          <Button
-            onClick={() => {
-              setEditingArea(null);
-              setAreaSaved(false);
-              update('panel', AREA_PANEL, false);
-            }}
-          >
-            {t('area.add')}
-          </Button>
-        )}
+        <input
+          type="search"
+          aria-label="목차 찾기"
+          placeholder="기능 영역 찾기"
+          maxLength={100}
+          value={tocFind}
+          onChange={(event) => setTocFind(event.target.value)}
+          className="input h-8 w-full rounded-md border border-surface-border-strong bg-surface-raised px-2 text-md text-text-strong"
+        />
       </div>
       {areas.isError ? (
         <ErrorState
@@ -799,8 +805,33 @@ export function RequirementsPage({
         />
       ) : areas.data ? (
         <>
+          <div className="flex items-center gap-1">
+            <span className="text-md font-semibold text-text-strong">
+              기능{' '}
+              <span className="font-regular text-text-muted">
+                {
+                  areas.data.filter((area) => withDiscardedAreas || area.display_status !== '폐기')
+                    .length
+                }
+              </span>
+            </span>
+            {blocked ? null : (
+              // 기능 묶음 옆 ＋ — 그 묶음에 기능 영역을 더한다(비기능은 기능 영역이 없다)
+              <IconButton
+                label={t('area.add')}
+                className="ml-auto"
+                onClick={() => {
+                  setEditingArea(null);
+                  setAreaSaved(false);
+                  update('panel', AREA_PANEL, false);
+                }}
+              >
+                <span aria-hidden="true">＋</span>
+              </IconButton>
+            )}
+          </div>
           <details open>
-            <summary className="text-md font-semibold text-text-strong">기능</summary>
+            <summary className="sr-only">기능 영역</summary>
             {areas.data.length ? (
               <ul>
                 {[
@@ -808,6 +839,15 @@ export function RequirementsPage({
                   ...areas.data.filter((area) => !area.is_common),
                 ]
                   .filter((area) => withDiscardedAreas || area.display_status !== '폐기')
+                  .filter((area) => {
+                    const find = tocFind.trim().toLowerCase();
+                    return (
+                      !find ||
+                      `${area.title ?? ''} ${readAreaValues(area)['rg.abbr'] ?? ''}`
+                        .toLowerCase()
+                        .includes(find)
+                    );
+                  })
                   .map((area) => areaNode(area))}
               </ul>
             ) : (

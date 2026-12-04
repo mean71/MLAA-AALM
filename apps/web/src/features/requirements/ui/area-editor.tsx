@@ -61,7 +61,6 @@ export function AreaEditor({
     watch,
   } = form;
   const common = editing?.is_common === true;
-  const parent = before['rg.parent'];
   const status = watch('status');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -167,7 +166,7 @@ export function AreaEditor({
     <aside
       aria-label={readOnly ? '기능 영역 보기' : editing ? '기능 영역 편집' : t('area.new')}
       data-screen-id="PG-REQ-06-D1"
-      className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4"
+      className="sticky top-0 max-h-[calc(100dvh-7rem)] w-full shrink-0 overflow-y-auto rounded-card border border-surface-border bg-surface-raised p-4"
     >
       <form noValidate onSubmit={(event) => void save(event)} className="flex flex-col gap-3">
         <h2 data-design-id="PG-REQ-06-D1:title" className="text-xl font-bold text-text-strong">
@@ -182,11 +181,10 @@ export function AreaEditor({
           {editing?.no ?? t('req.edit.no.pending')}
           {common ? <span className="ml-2 font-sans text-text-muted">공통 영역</span> : null}
         </p>
-        {editing?.requirement_count !== undefined ? (
+        {editing ? (
           <p data-design-id="PG-REQ-06-D1:n-req" className="text-md text-text-muted">
-            {editing.requirement_count
-              ? `이 영역의 요구 ${editing.requirement_count}개`
-              : '요구가 없습니다'}
+            이 기능 영역의 요구{' '}
+            <span className="font-semibold text-text-strong">{editing.requirement_count ?? 0}</span>
           </p>
         ) : null}
         {failure ? (
@@ -220,15 +218,6 @@ export function AreaEditor({
               '영문 두세 글자로, 쓰지 않은 약칭을 적어 주세요',
           })}
         />
-        <div className="flex flex-col gap-1">
-          <span className="text-lg text-text-default">상위 영역</span>
-          <span className="text-md text-text-muted">
-            {parent
-              ? (areas.data?.find((area) => area.id === parent)?.title ?? parent) +
-                ' — 기능 영역은 평면으로 둡니다. 있던 값은 그대로 남깁니다'
-              : '범위 밖 — 기능 영역은 평면으로 둡니다'}
-          </span>
-        </div>
         {editing ? (
           <div data-design-id="PG-REQ-06-D1:owner" className="flex flex-col gap-1 text-lg">
             <AssignmentField projectId={projectId} recordId={editing.id} />
@@ -384,7 +373,7 @@ export function AreaEditor({
             {trashFailure}
           </p>
         ) : null}
-        <div className="flex justify-end gap-2">
+        <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-surface-border bg-surface-raised px-4 py-3">
           <Button
             data-design-id="PG-REQ-06-D1:b-cancel"
             disabled={busy}

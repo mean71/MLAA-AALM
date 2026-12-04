@@ -100,10 +100,11 @@
     )
   </sql>
 
-  <!-- s = 살아 있는 상위만 상위로 본 작업과 형제 안 차례(순서 칸, 같으면 번호), t = 맨 위에서 내려오며 매긴 계층 번호.
+  <!-- 문서 양식의 줄 조회가 이 토막을 가져다 쓰므로 안에서 부르는 토막은 온전한 이름으로 적는다.
+       s = 살아 있는 상위만 상위로 본 작업과 형제 안 차례(순서 칸, 같으면 번호), t = 맨 위에서 내려오며 매긴 계층 번호.
        번호는 정수 배열이라 차례가 사람이 읽는 순서와 같다(1.2가 1.10보다 앞) -->
   <sql id="tree">
-    with recursive <include refid="alive"/>,
+    with recursive <include refid="dev.mlaa.alm.planning.work.mapper.WorkMapper.alive"/>,
     s as (
       select w.*, p.id as parent_id,
              row_number() over (

@@ -182,6 +182,9 @@ function LinkedRequirements({
   return (
     <RecordSection title="연결된 요구">
       <Failure text={write.error} />
+      <p data-design-id="PG-SCH-04-T2:n-up" className="mb-2 text-md text-text-muted">
+        이어진 요구 {linked.length}
+      </p>
       {links.isError ? (
         <ErrorState error={links.error} onRetry={() => void links.refetch()} />
       ) : linked.length ? (
@@ -207,7 +210,7 @@ function LinkedRequirements({
         </p>
       )}
       {canWrite ? (
-        <div className="flex flex-col gap-2">
+        <div data-design-id="PG-SCH-04-T2:b-link" className="flex flex-col gap-2">
           <TextField
             label="이을 요구 찾기"
             type="search"
@@ -737,7 +740,14 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
         />
       ) : null}
       {tab === 'history' ? (
-        <RecordHistoryPanel projectId={projectId} key={workId} recordId={workId} kind="WBS 요소" />
+        <div data-design-id="PG-SCH-04-T4:t-stem">
+          <RecordHistoryPanel
+            projectId={projectId}
+            key={workId}
+            recordId={workId}
+            kind="WBS 요소"
+          />
+        </div>
       ) : null}
     </RecordDetailFrame>
   );

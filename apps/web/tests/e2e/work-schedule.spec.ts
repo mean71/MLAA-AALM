@@ -148,6 +148,9 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
       member.getByRole('link', { name: `${requirementNo} 패스키로 로그인한다` }),
     ).toBeVisible();
     await shot(member, '작업-상세-연결된-요구');
+    await member.getByRole('tab', { name: '이력' }).click();
+    await expect(member.getByRole('table', { name: '버전 이력' })).toBeVisible();
+    await shot(member, '작업-상세-이력');
   });
 
   await test.step('작업 상세의 본문 — 작업 묶음 칸 · 블록 칸 · 계산 칸', async () => {

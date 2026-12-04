@@ -253,8 +253,12 @@ export const messages = {
   'signup.work.after':
     '업무 계정은 조직 구성원 역할과, 따로 켠 「프로젝트 만들기」 권한으로 시작합니다 — 그 계정으로 프로젝트를 만들면 그 프로젝트의 관리자가 됩니다. 조직 전체의 관리 · 승인 권한은 저절로 생기지 않습니다. 「프로젝트 만들기」 권한은 새 프로젝트를 만드는 것만 엽니다 — 자기가 만든 프로젝트는 그 프로젝트의 관리자로 다루고, 권한을 받지 않은 프로젝트의 설정 · 보관은 하지 못합니다. 혼자인 조직의 승인은 소유자 계정이 직접 할 수 있습니다',
   'signup.work.project': '프로젝트 만들기',
-  'signup.work.resume':
-    '앞서 만든 업무 계정이 아직 내 구성원에 연결되지 않았습니다 — [다시 연결]을 누르면 새로 만들지 않고 이어 갑니다',
+  'signup.work.pick':
+    '앞서 만들고 아직 내 구성원에 연결하지 않은 업무 계정이 있습니다. 이어 갈 계정을 고르거나 새로 만들어 주세요',
+  'signup.work.pick.item': '{name} · {when} 발급',
+  'signup.work.pick.new': '새 업무 계정 만들기',
+  'signup.work.pick.link': '고른 계정 연결',
+  'signup.work.pick.need': '이어 갈 계정을 고르거나 새로 만들기를 골라 주세요',
   'signup.work.others': '연결하지 않은 업무 계정이 {count}개 더 있습니다.',
   'signup.work.others.link': '사용자 관리에서 보기',
   'signup.work.later': '나중에 하기',

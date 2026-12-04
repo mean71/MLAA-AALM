@@ -8,6 +8,9 @@ import type {
 /** 첫 업무 계정에 따로 켜는 권한 — 프로젝트 만들기(조직 전체) */
 export const WORK_ACCOUNT_ACTION = 'P-PROJECT-CREATE';
 
+/** 계정 목록을 읽는 쪽 크기 — 목록 조회가 받는 가장 큰 값 */
+export const ACCOUNT_PAGE_SIZE = 100;
+
 /**
  * 내 업무 계정의 상태
  * - none: 아직 없음
@@ -29,16 +32,45 @@ export function myWorkAccount(
   return mine?.id ?? null;
 }
 
+/** 쪽마다 읽은 계정 목록을 하나로 — 아직 읽지 못한 쪽은 건너뛴다 */
+export function mergeAccountPages(
+  pages: ReadonlyArray<GetOrgAccountsResponse | undefined>,
+): GetOrgAccountsResponse | undefined {
+  const [first] = pages;
+  if (!first) return undefined;
+  return { ...first, items: pages.flatMap((page) => page?.items ?? []) };
+}
+
 /**
- * 한 번도 사람이 이어지지 않은 업무 계정 — 가장 최근에 만든 것부터(계정 ID는 만든 때의 차례다).
+ * 한 번도 사람이 이어지지 않은 업무 계정 전부.
  * 발급은 됐고 연결이 끊긴 단계를 화면을 다시 열어도 이어 가려고 찾는다.
  */
 export function unlinkedWorkAccounts(accounts: GetOrgAccountsResponse | undefined): string[] {
   return (accounts?.items ?? [])
     .filter((account) => account.kind === '작업' && !account.linked && !account.member_id)
     .map((account) => account.id)
-    .sort()
-    .reverse();
+    .sort();
+}
+
+/** 이어 갈 수 있는 계정 하나 — 소유자가 알아보고 고를 수 있게 이름과 발급한 때를 함께 */
+export interface ResumeCandidate {
+  id: string;
+  display: string;
+  issuedAt: string | undefined;
+}
+
+/**
+ * 이어 갈 후보 전부 — 조건(resumable)에 맞는 계정을 가장 최근에 발급한 것부터.
+ * 어느 것도 저절로 고르지 않는다: 하나뿐이어도 소유자가 고른다.
+ */
+export function resumeCandidates(
+  details: ReadonlyArray<GetOrgAccountsAccountIdResponse | undefined>,
+  myAccountId: string | undefined,
+): ResumeCandidate[] {
+  return details
+    .filter((detail): detail is GetOrgAccountsAccountIdResponse => resumable(detail, myAccountId))
+    .map((detail) => ({ id: detail.id, display: detail.display, issuedAt: detail.issued_at }))
+    .sort((a, b) => (b.issuedAt ?? '').localeCompare(a.issuedAt ?? '') || b.id.localeCompare(a.id));
 }
 
 /**

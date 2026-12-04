@@ -174,13 +174,17 @@ export async function invitationFlow(page: Page, browser: Browser) {
   await guest.getByRole('button', { name: '내 업무 계정 만들기' }).click();
   await expect(guest.getByText('만들어짐 · 연결 안 됨')).toBeVisible();
   await guest.unroute('**/api/v1/org/accounts/*/link');
-  // 새로 고쳐 화면이 기억하던 것을 버려도 계정을 새로 만들지 않고 그 계정의 연결부터 이어 간다
+  // 새로 고쳐 화면이 기억하던 것을 버려도 앞서 발급한 계정을 찾아 이름과 발급한 때로 보인다 — 저절로 잇지 않고 고르게 한다
   await guest.reload();
   await expect(guest.getByText('만들어짐 · 연결 안 됨')).toBeVisible();
-  await expect(guest.getByText(/새로 만들지 않고 이어 갑니다/)).toBeVisible();
+  const resume = guest.getByRole('radio', { name: /연결 없음 .* 발급$/ });
+  await expect(resume).toHaveCount(1);
+  await expect(resume).not.toBeChecked();
+  await expect(guest.getByRole('radio', { name: '새 업무 계정 만들기' })).not.toBeChecked();
   await expect(guest.getByRole('button', { name: '내 업무 계정 만들기' })).toHaveCount(0);
   await shot(guest, '초대-05c0-업무-계정-연결-이어-가기');
-  await guest.getByRole('button', { name: '다시 연결' }).click();
+  await resume.check();
+  await guest.getByRole('button', { name: '고른 계정 연결' }).click();
   await expect(guest.getByText('만들어짐 · 패스키 없음')).toBeVisible();
   // 계정은 소유자 계정과 업무 계정 둘뿐이다
   expect((await (await guest.request.get('/api/v1/org/accounts')).json()).total).toBe(2);

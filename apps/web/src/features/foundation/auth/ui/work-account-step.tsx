@@ -4,21 +4,30 @@ import { Link, useNavigate } from 'react-router';
 import { HttpError } from '../../../../shared/api/http-error';
 import { useQ } from '../../../../shared/api/queries.generated';
 import { t } from '../../../../shared/i18n/t';
+import { formatWhen } from '../../../../shared/lib/when';
 import { Button } from '../../../../shared/ui/base/button';
 import { Skeleton } from '../../../../shared/ui/base/skeleton';
 import { StatusBadge, type StatusTone } from '../../../../shared/ui/base/status-badge';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { ErrorState } from '../../../../shared/ui/state/state-panel';
 import { useLogout } from '../api/use-auth';
-import { issueWorkAccount, linkWorkAccount, reissueWorkAccountCode } from '../api/work-account';
+import {
+  issueWorkAccount,
+  linkWorkAccount,
+  reissueWorkAccountCode,
+  useAccountDetails,
+  useRestAccountPages,
+} from '../api/work-account';
 import type { Me } from '../model/session';
 import {
+  ACCOUNT_PAGE_SIZE,
   activationPath,
   baseRoleId,
+  mergeAccountPages,
   myWorkAccount,
   openCodeId,
   passkeyRegistered,
-  resumable,
+  resumeCandidates,
   unlinkedWorkAccounts,
   workAccountState,
   type WorkAccountState,
@@ -31,6 +40,9 @@ const STATE_TONE: Record<WorkAccountState, StatusTone> = {
   'no-passkey': 'progress',
   ready: 'success',
 };
+
+/** 후보 대신 새로 만들기를 고른 값 — 계정 ID와 겹치지 않는다 */
+const NEW_ACCOUNT = 'new';
 
 const STATE_TEXT = {
   none: 'signup.work.state.none',
@@ -50,33 +62,38 @@ function failureText(error: unknown, fallback: string): string {
  * 소유자 계정에서 로그아웃한 뒤 첫 접속 화면에서 그 계정의 패스키를 따로 등록한다.
  * 확인 코드는 이 화면의 메모리에만 있다 — 잃으면(새로 고침) 패스키 등록 단추가 새 코드를 받아 넘긴다.
  * 발급과 연결은 따로 가는 요청이다: 발급만 되고 끊겼으면, 다시 들어올 때 서버에서 내가 발급한 연결 안 된 계정을
- * 찾아 새로 만들지 않고 그 계정의 연결부터 이어 간다.
+ * 전부 찾아(계정 목록의 모든 쪽) 이름과 발급한 때로 보이고, 소유자가 이어 갈 계정을 고르거나 새로 만들기를 고른다.
+ * 저절로 잇지 않는다 — 후보가 하나여도 묻는다.
  */
 export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () => void }) {
   const navigate = useNavigate();
   const { logout } = useLogout();
-  const accounts = useQ('Q-0019-03', { query: { page: 1, size: 100 } });
+  const accounts = useQ('Q-0019-03', { query: { page: 1, size: ACCOUNT_PAGE_SIZE } });
+  const restPages = useRestAccountPages(accounts.data);
+  const allAccounts = mergeAccountPages([accounts.data, ...restPages.map((page) => page.data)]);
   const roles = useQ('Q-0019-13', undefined);
-  const linkedId = myWorkAccount(accounts.data, me.mem_id);
+  const linkedId = myWorkAccount(allAccounts, me.mem_id);
   const codes = useQ(
     'Q-0019-05',
     { path: { account_id: linkedId ?? '' } },
     { enabled: !!linkedId },
   );
 
-  // 발급은 됐고 연결이 안 된 계정 — 가장 최근 것 하나만 들여다보고, 내가 이 단계에서 만든 것일 때만 이어 간다
-  const unlinked = linkedId ? [] : unlinkedWorkAccounts(accounts.data);
-  const candidateId = unlinked[0] ?? null;
-  const candidate = useQ(
-    'Q-0019-17',
-    { path: { account_id: candidateId ?? '' } },
-    { enabled: !!candidateId },
+  // 발급은 됐고 연결이 안 된 계정 — 전부 들여다보고, 내가 이 단계에서 만든 것만 이어 갈 후보로 보인다
+  const unlinked = linkedId ? [] : unlinkedWorkAccounts(allAccounts);
+  const details = useAccountDetails(unlinked);
+  const candidates = resumeCandidates(
+    details.map((detail) => detail.data),
+    me.id,
   );
-  const foundId = candidateId && resumable(candidate.data, me.id) ? candidateId : null;
 
   // 방금 발급한 계정 · 방금 받은 확인 코드 — 이 화면이 떠 있는 동안만 기억한다
   const [issuedId, setPendingId] = useState<string | null>(null);
-  const pendingId = issuedId ?? foundId;
+  // 소유자가 고른 것 — 후보 계정의 ID 또는 새로 만들기. 고르기 전에는 비어 있다
+  const [choice, setChoice] = useState<string | null>(null);
+  const picking = !issuedId && candidates.length > 0;
+  const pickedId = candidates.some((candidate) => candidate.id === choice) ? choice : null;
+  const pendingId = issuedId ?? pickedId;
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState<'make' | 'passkey' | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -84,7 +101,7 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
   // 요청 번호 — 끊겨서 다시 누를 때 같은 값을 보내 계정이 두 번 생기지 않게 한다
   const requestKey = useRef<string | null>(null);
 
-  const queries = [accounts, roles];
+  const queries = [accounts, ...restPages, roles];
   const failed = queries.find((query) => query.isError);
   if (failed) {
     return (
@@ -100,8 +117,9 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
   if (
     !accounts.data ||
     !roles.data ||
+    restPages.some((page) => !page.data) ||
     (linkedId && !codes.data && !codes.isError) ||
-    (candidateId && !candidate.data && !candidate.isError)
+    details.some((detail) => !detail.data && !detail.isError)
   ) {
     return (
       <Frame>
@@ -115,16 +133,27 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
 
   const state = workAccountState({
     linkedAccountId: linkedId,
-    pendingAccountId: pendingId,
+    pendingAccountId: pendingId ?? candidates[0]?.id ?? null,
     registered: passkeyRegistered(codes.data),
   });
   const base = baseRoleId(roles.data);
-  // 이어 가는 계정 말고도 연결 안 된 업무 계정이 있으면 건드리지 않고 사용자 관리로 안내한다
-  const others = unlinked.filter((id) => id !== pendingId).length;
+  // 내 후보가 아닌 연결 안 된 업무 계정(남이 발급해 둔 것)은 건드리지 않고 사용자 관리로 안내한다
+  const others = unlinked.filter(
+    (id) => id !== issuedId && !candidates.some((candidate) => candidate.id === id),
+  ).length;
+
+  const choose = (value: string) => {
+    setChoice(value);
+    setFailure(null);
+  };
 
   const onMake = async () => {
     if (!me.mem_id || !base) {
       setFailure(t('signup.work.make.failed'));
+      return;
+    }
+    if (picking && !pickedId && choice !== NEW_ACCOUNT) {
+      setFailure(t('signup.work.pick.need'));
       return;
     }
     setBusy('make');
@@ -136,6 +165,7 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
       setPendingId(accountId);
       setCode(await linkWorkAccount(accountId, me.mem_id, requestKey.current));
       setPendingId(null);
+      setChoice(null);
       setMade(true);
       await accounts.refetch();
     } catch (error) {
@@ -150,6 +180,13 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
       setBusy(null);
     }
   };
+
+  // 방금 발급한 계정의 연결이 끊겼으면 [다시 연결], 후보에서 골랐으면 [고른 계정 연결], 그 밖에는 새로 만든다
+  const makeLabel = issuedId
+    ? 'signup.work.relink'
+    : picking && choice !== NEW_ACCOUNT
+      ? 'signup.work.pick.link'
+      : 'signup.work.make';
 
   const onPasskey = async () => {
     if (!linkedId) {
@@ -220,10 +257,37 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
       {state === 'none' ? (
         <p className="text-md text-text-muted">{t('signup.work.empty')}</p>
       ) : null}
-      {state === 'unlinked' && !failure ? (
-        <p role="status" className="text-md text-text-default">
-          {t('signup.work.resume')}
-        </p>
+      {picking && state === 'unlinked' ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-md leading-body text-text-default">
+            {t('signup.work.pick')}
+          </legend>
+          {candidates.map((candidate) => (
+            <label key={candidate.id} className="flex items-start gap-2 text-lg text-text-default">
+              <input
+                type="radio"
+                name="work-account-choice"
+                className="mt-1.5 size-4 shrink-0"
+                checked={choice === candidate.id}
+                onChange={() => choose(candidate.id)}
+              />
+              {t('signup.work.pick.item', {
+                name: candidate.display,
+                when: formatWhen(candidate.issuedAt),
+              })}
+            </label>
+          ))}
+          <label className="flex items-start gap-2 text-lg text-text-default">
+            <input
+              type="radio"
+              name="work-account-choice"
+              className="mt-1.5 size-4 shrink-0"
+              checked={choice === NEW_ACCOUNT}
+              onChange={() => choose(NEW_ACCOUNT)}
+            />
+            {t('signup.work.pick.new')}
+          </label>
+        </fieldset>
       ) : null}
       {others > 0 ? (
         <p className="text-md text-text-muted">
@@ -242,7 +306,7 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
           busyLabel={t('signup.work.make.busy')}
           onClick={() => void onMake()}
         >
-          {t(state === 'unlinked' ? 'signup.work.relink' : 'signup.work.make')}
+          {t(makeLabel)}
         </Button>
       ) : null}
       {state === 'no-passkey' ? (

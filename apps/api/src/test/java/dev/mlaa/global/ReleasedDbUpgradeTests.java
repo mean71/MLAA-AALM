@@ -147,7 +147,8 @@ class ReleasedDbUpgradeTests {
         .repeatableSqlMigrationPrefix("NOT_REPEATABLE_")
         .load()
         .migrate();
-    flyway(RELEASED_REFERENCE).ignoreMigrationPatterns("*:missing").load().migrate();
+    // 이 위치에는 앞 판의 기준 자료 파일 하나만 있어 이미 넣은 V1 ~ V14가 「없음」으로 보인다 — 이 한 번만 대조를 끈다
+    flyway(RELEASED_REFERENCE).validateOnMigrate(false).load().migrate();
   }
 
   /** 앞 판을 쓰던 서비스에 있을 줄 — 설치 단계 · 가입 · 역할 주기 · 권한 설정이 만드는 모양 그대로(권한 판정에 닿는 표만) */

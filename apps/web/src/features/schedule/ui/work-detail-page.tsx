@@ -10,6 +10,7 @@ import { Button } from '../../../shared/ui/base/button';
 import { SelectField, TextField } from '../../../shared/ui/base/field';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState, NotFoundState, errorMessage } from '../../../shared/ui/state/state-panel';
 import {
   RecordDetailFrame,
@@ -279,31 +280,50 @@ function Dependencies({
       <RecordSection title="앞 작업 — 이 작업이 기다리는 작업">
         <Failure text={write.error} />
         {approved ? <p className="mb-2 text-md text-text-subtle">{APPROVED_NOTE}</p> : null}
-        {before.length ? (
-          <ul data-design-id="PG-SCH-04-T3:t-pre" className="mb-3 flex flex-col gap-1 text-lg">
-            {before.map((row) => (
-              <li key={row.id} className="flex flex-wrap items-center gap-2">
-                <span className="text-text-muted">{row.kind}</span>
-                <Link className="text-text-link" to={workPath(projectId, row.before.id)}>
-                  {row.before.no} {row.before_name}
-                </Link>
-                <StatusBadge tone={row.before_done ? 'success' : 'neutral'}>
-                  {row.before_done ? '완료' : '끝나지 않음'}
-                </StatusBadge>
-                {canWrite && !approved ? (
-                  <Button
-                    disabled={write.busy}
-                    onClick={() => void write.run((key) => endDependency(row.id, version, key))}
-                  >
-                    끊기
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mb-3 text-md text-text-subtle">앞 작업이 없습니다</p>
-        )}
+        <div data-design-id="PG-SCH-04-T3:t-pre" className="mb-3">
+          <DataTable
+            label="앞 작업 표"
+            rows={dependencies.data ? before : undefined}
+            rowKey={(row) => row.id}
+            emptyText="앞 작업이 없습니다"
+            columns={[
+              { key: 'kind', header: '의존 종류', cell: (row) => row.kind },
+              {
+                key: 'before',
+                header: '앞 작업',
+                cell: (row) => (
+                  <Link className="text-text-link" to={workPath(projectId, row.before.id)}>
+                    {row.before.no} {row.before_name}
+                  </Link>
+                ),
+              },
+              {
+                key: 'done',
+                header: '완료 여부',
+                cell: (row) => (
+                  <StatusBadge tone={row.before_done ? 'success' : 'neutral'}>
+                    {row.before_done ? '완료' : '끝나지 않음'}
+                  </StatusBadge>
+                ),
+              },
+              {
+                key: 'end',
+                header: '끊기',
+                cell: (row) =>
+                  canWrite && !approved ? (
+                    <Button
+                      disabled={write.busy}
+                      onClick={() => void write.run((key) => endDependency(row.id, version, key))}
+                    >
+                      끊기
+                    </Button>
+                  ) : (
+                    '—'
+                  ),
+              },
+            ]}
+          />
+        </div>
         {canWrite && !approved && !adding ? (
           <Button
             data-design-id="PG-SCH-04-T3:b-add"
@@ -363,24 +383,33 @@ function Dependencies({
         ) : null}
       </RecordSection>
       <RecordSection title="뒤 작업 — 이 작업을 기다리는 작업">
-        {after.length ? (
-          <ul data-design-id="PG-SCH-04-T3:t-suc" className="flex flex-col gap-1 text-lg">
-            {after.map((row) => (
-              <li key={row.id} className="flex flex-wrap items-center gap-2">
-                <span className="text-text-muted">{row.kind}</span>
-                <Link className="text-text-link" to={workPath(projectId, row.after.id)}>
-                  {row.after.no} {row.after_name}
-                </Link>
-                <StatusBadge tone={statusTone(row.after_status)}>{row.after_status}</StatusBadge>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-md text-text-subtle">
-            뒤 작업이 없습니다 — 뒤 작업은 그 작업의 선후 작업 탭에서 이 작업을 앞 작업으로 이으면
-            생깁니다
-          </p>
-        )}
+        <div data-design-id="PG-SCH-04-T3:t-suc">
+          <DataTable
+            label="뒤 작업 표"
+            rows={dependencies.data ? after : undefined}
+            rowKey={(row) => row.id}
+            emptyText="뒤 작업이 없습니다 — 뒤 작업은 그 작업의 선후 작업 탭에서 이 작업을 앞 작업으로 이으면 생깁니다"
+            columns={[
+              { key: 'kind', header: '의존 종류', cell: (row) => row.kind },
+              {
+                key: 'after',
+                header: '뒤 작업',
+                cell: (row) => (
+                  <Link className="text-text-link" to={workPath(projectId, row.after.id)}>
+                    {row.after.no} {row.after_name}
+                  </Link>
+                ),
+              },
+              {
+                key: 'status',
+                header: '상태',
+                cell: (row) => (
+                  <StatusBadge tone={statusTone(row.after_status)}>{row.after_status}</StatusBadge>
+                ),
+              },
+            ]}
+          />
+        </div>
       </RecordSection>
     </>
   );
@@ -527,6 +556,22 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
             필요는 앞 작업의 상태, 열린 변경 요청, 재확인 대상에서 셈합니다.
             {approved ? ` ${APPROVED_NOTE}(변경 관리 메뉴).` : ''}
           </p>
+          <p
+            data-design-id="PG-SCH-04:my"
+            className="mb-3 flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-surface-border px-3 py-2 text-sm"
+          >
+            <b>내 권한</b>
+            <span>
+              작업 쓰기 — {canDoIn(permissions.data, 'P-TASK') ? '할 수 있음' : '할 수 없음'}
+            </span>
+            <span>
+              담당 지정 — {canDoIn(permissions.data, 'P-ASSIGN') ? '할 수 있음' : '할 수 없음'}
+            </span>
+            <span>
+              상태 · 칸 바로 고치기 —{' '}
+              {direct ? '할 수 있음' : approved ? '승인된 작업이라 변경 요청으로' : '할 수 없음'}
+            </span>
+          </p>
         </>
       }
       meta={{
@@ -559,8 +604,18 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
           />
         ) : (
           <>
-            <RecordSection title="작업">
-              <dl>
+            <RecordSection title="작업 묶음 칸">
+              {approved ? (
+                <p data-design-id="PG-SCH-04-T1:lock" className="mb-2 text-sm text-text-subtle">
+                  {APPROVED_NOTE}
+                </p>
+              ) : null}
+              <dl className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
+                <RecordFieldRow
+                  label="작업 이름"
+                  value={String(values['wbs.name'] ?? record.data.title ?? '')}
+                  designId="PG-SCH-04-T1:title"
+                />
                 <RecordFieldRow
                   label="계층"
                   value={String(values['wbs.level'] ?? '')}
@@ -581,65 +636,86 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
                   designId="PG-SCH-04-T1:ord"
                 />
                 <RecordFieldRow
-                  label="완료 기준"
-                  value={String(values['wbs.done'] ?? '')}
-                  designId="PG-SCH-04-T1:done"
-                />
-                <RecordFieldRow
                   label="마감"
                   value={day(values['wbs.due'])}
                   designId="PG-SCH-04-T1:due"
                 />
-                <RecordFieldRow
-                  label="시작 예정"
-                  value={day(values['wbs.start_plan'])}
-                  designId="PG-SCH-04-T1:start"
-                />
-                <RecordFieldRow
-                  label="추정 크기"
-                  value={String(values['wbs.size'] ?? '미정')}
-                  designId="PG-SCH-04-T1:size"
-                />
               </dl>
-            </RecordSection>
-            <RecordSection title="셈한 값">
-              <p className="mb-2 text-sm text-text-subtle">
-                아래 값은 저장하지 않고 셈합니다 — 실제 시작 · 끝은 상태를 진행 중 · 완료로 고른 때,
-                하위 작업은 이 작업을 상위로 둔 작업의 상태입니다. 고치려면 머리의 상태나 하위
-                작업의 상태를 바꿉니다.
-              </p>
               <dl>
                 <RecordFieldRow
-                  label="실제 시작"
-                  value={formatWhen(item?.actual_start) || '시작 전'}
-                  designId="PG-SCH-04-T1:rs"
-                />
-                <RecordFieldRow
-                  label="실제 끝"
-                  value={formatWhen(item?.actual_end) || '끝나지 않음'}
-                  designId="PG-SCH-04-T1:re"
-                />
-                <RecordFieldRow
-                  label="마감 지남"
-                  value={item?.overdue ? '마감이 지났는데 끝나지 않았습니다' : '아님'}
-                  designId="PG-SCH-04-T1:over"
-                />
-                <RecordFieldRow
-                  label="하위 작업"
-                  value={
-                    item && (item.children_done ?? 0) + (item.children_left ?? 0) > 0
-                      ? `끝남 ${item.children_done ?? 0} · 남음 ${item.children_left ?? 0}`
-                      : '없음'
-                  }
-                  designId="PG-SCH-04-T1:kids"
-                />
-                <RecordFieldRow
-                  label="만든 사람"
-                  value={personLabel(people, record.data.acc_id)}
-                  designId="PG-SCH-04-T1:by"
+                  label="완료 기준"
+                  value={String(values['wbs.done'] ?? '')}
+                  designId="PG-SCH-04-T1:done"
                 />
               </dl>
             </RecordSection>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <RecordSection title="블록 칸">
+                <dl className="grid gap-x-6 sm:grid-cols-2">
+                  <RecordFieldRow
+                    label="시작 예정"
+                    value={day(values['wbs.start_plan'])}
+                    designId="PG-SCH-04-T1:start"
+                  />
+                  <RecordFieldRow
+                    label="추정 크기"
+                    value={String(values['wbs.size'] ?? '미정')}
+                    designId="PG-SCH-04-T1:size"
+                  />
+                </dl>
+              </RecordSection>
+              <RecordSection title="계산 칸">
+                <p className="mb-2 text-sm text-text-subtle">
+                  아래 값은 저장하지 않고 셈합니다 — 실제 시작 · 끝은 상태를 진행 중 · 완료로 고른
+                  때, 하위 작업은 이 작업을 상위로 둔 작업의 상태, 작업 묶음 · 블록은 상위 작업의
+                  계층입니다. 고치려면 머리의 상태나 하위 작업의 상태, 상위 작업을 바꿉니다.
+                </p>
+                <dl className="grid gap-x-6 sm:grid-cols-2">
+                  <RecordFieldRow
+                    label="실제 시작"
+                    value={formatWhen(item?.actual_start) || '시작 전'}
+                    designId="PG-SCH-04-T1:rs"
+                  />
+                  <RecordFieldRow
+                    label="실제 끝"
+                    value={formatWhen(item?.actual_end) || '끝나지 않음'}
+                    designId="PG-SCH-04-T1:re"
+                  />
+                  <RecordFieldRow
+                    label="마감 지남"
+                    value={item?.overdue ? '마감이 지났는데 끝나지 않았습니다' : '아님'}
+                    designId="PG-SCH-04-T1:over"
+                  />
+                  <RecordFieldRow
+                    label="하위 작업"
+                    value={
+                      item && (item.children_done ?? 0) + (item.children_left ?? 0) > 0
+                        ? `끝남 ${item.children_done ?? 0} · 남음 ${item.children_left ?? 0}`
+                        : '없음'
+                    }
+                    designId="PG-SCH-04-T1:kids"
+                  />
+                  <RecordFieldRow
+                    label="작업 묶음 · 블록"
+                    value={
+                      parentId && parentRecord.data
+                        ? valuesOf(parentRecord.data)['wbs.level'] === '작업 패키지'
+                          ? '블록'
+                          : '작업 묶음'
+                        : parentId
+                          ? '읽는 중입니다'
+                          : '작업 묶음'
+                    }
+                    designId="PG-SCH-04-T1:kind"
+                  />
+                  <RecordFieldRow
+                    label="만든 사람"
+                    value={personLabel(people, record.data.acc_id)}
+                    designId="PG-SCH-04-T1:by"
+                  />
+                </dl>
+              </RecordSection>
+            </div>
           </>
         )
       ) : null}

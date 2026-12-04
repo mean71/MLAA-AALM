@@ -125,7 +125,7 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
 
     // 맨 위 작업만 보이고, 누른 줄의 하위 작업만 펼쳐진다 — 계층 번호는 셈한 값
     await expect(table.getByText('끝남 0 · 남음 2')).toBeVisible();
-    await expect(member.getByRole('link', { name: '패스키 등록 화면', exact: true })).toBeVisible();
+    await expect(table.getByRole('link', { name: '패스키 등록 화면', exact: true })).toBeVisible();
     const children = member.getByRole('table', { name: '하위 작업' });
     await expect(children.getByText('1.1', { exact: true })).toBeVisible();
     await expect(children.getByText('1.2', { exact: true })).toBeVisible();
@@ -148,6 +148,15 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
       member.getByRole('link', { name: `${requirementNo} 패스키로 로그인한다` }),
     ).toBeVisible();
     await shot(member, '작업-상세-연결된-요구');
+  });
+
+  await test.step('작업 상세의 본문 — 작업 묶음 칸 · 블록 칸 · 계산 칸', async () => {
+    await member.getByRole('tab', { name: '본문' }).click();
+    await expect(member.getByRole('heading', { name: '작업 묶음 칸' })).toBeVisible();
+    await expect(member.getByRole('heading', { name: '블록 칸' })).toBeVisible();
+    await expect(member.getByRole('heading', { name: '계산 칸' })).toBeVisible();
+    await expect(member.getByText('작업 쓰기 — 할 수 있음')).toBeVisible();
+    await shot(member, '작업-상세-본문');
   });
 
   await test.step('앞 작업을 잇는다 — 거꾸로 이으면 돌고 도는 관계라 받지 않는다', async () => {
@@ -209,6 +218,9 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await expect(member.getByText('시작 전')).toHaveCount(0);
     await expect(member.getByText('끝나지 않음')).toHaveCount(0);
     await shot(member, '작업-상세-완료');
+    await member.setViewportSize({ width: 390, height: 844 });
+    await shot(member, '작업-상세-휴대폰');
+    await member.setViewportSize({ width: 1440, height: 900 });
 
     await member.goto(`/projects/${projectId}/work`);
     const next = member.getByRole('complementary', { name: '다음 작업' });
@@ -227,6 +239,13 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await member.setViewportSize({ width: 390, height: 844 });
     await shot(member, '작업-목록-휴대폰');
     await member.setViewportSize({ width: 1440, height: 900 });
+
+    // 내 담당 — 내가 맡은 작업만 한 줄씩 보인다
+    await member.getByLabel('내 담당').check();
+    await expect(table.getByRole('link', { name: '로그인 화면', exact: true })).toBeVisible();
+    await expect(table.getByRole('link', { name: '패스키 등록 화면', exact: true })).toHaveCount(0);
+    await shot(member, '작업-목록-내-담당');
+    await member.getByLabel('내 담당').uncheck();
   });
 
   await test.step('WBS 표로 본다 — 종이 모양, 계층 번호 순', async () => {

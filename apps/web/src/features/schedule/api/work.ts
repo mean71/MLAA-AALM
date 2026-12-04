@@ -90,6 +90,14 @@ export function useMemberNames(projectId: string) {
   return names;
 }
 
+/** 이 프로젝트에서 나(로그인한 계정)의 구성원 ID — 「내 담당」 거르기에 쓴다(구성원 이름과 같은 조회) */
+export function useMyMemberId(projectId: string, accountId: string | undefined) {
+  const members = useQ('Q-0019-19', { path: { project_id: projectId } }, { retry: false });
+  return accountId
+    ? (members.data?.items ?? []).find((row) => row.id === accountId && row.mem_id)?.mem_id
+    : undefined;
+}
+
 /** 요구 찾기 — 작업에 이을 요구를 고를 때(글자를 적었을 때만 읽는다) */
 export function useRequirementSearch(projectId: string, keyword: string) {
   return useQ(

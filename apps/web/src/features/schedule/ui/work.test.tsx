@@ -245,7 +245,11 @@ test('상세 — 승인된 작업은 편집 · 상태 고르기 · 선행 더하
   approvedVersion = 1;
   show('/projects/p1/work/w1');
   expect(await screen.findByRole('heading', { name: '1 로그인' })).toBeInTheDocument();
-  expect(await screen.findByText(/승인된 작업은 바로 고치지 못합니다/)).toBeInTheDocument();
+  // 머리의 상태 풀이와 작업 묶음 칸의 잠금 글 — 두 곳에 까닭이 보인다
+  expect(await screen.findAllByText(/승인된 작업은 바로 고치지 못합니다/)).toHaveLength(2);
+  expect(
+    screen.getByText('상태 · 칸 바로 고치기 — 승인된 작업이라 변경 요청으로'),
+  ).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '편집' })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('상태 고르기')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '선후 작업' }));

@@ -10,11 +10,13 @@ import { LinkButton } from '../../../shared/ui/base/link-button';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
+import { useSession } from '../../foundation/auth';
 import { RecordListFrame, valuesOf } from '../../foundation/records';
 import {
   createWork,
   useDependencies,
   useMemberNames,
+  useMyMemberId,
   useNextWork,
   useWorkItems,
   useWorkRefresh,
@@ -340,7 +342,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const [status, setStatus] = useState('');
   const [level, setLevel] = useState('');
   const [overdue, setOverdue] = useState(false);
-  const [mine, setMine] = useState('');
+  const [mine, setMine] = useState(false);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(50);
   const [sort, setSort] = useState('wbs_no');
@@ -355,6 +357,8 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const permissions = useProjectPermissions(projectId);
   const canWrite = canDoIn(permissions.data, 'P-TASK');
   const members = useMemberNames(projectId);
+  const session = useSession();
+  const myMemberId = useMyMemberId(projectId, session.me?.id);
   const refresh = useWorkRefresh();
 
   // 조건을 걸거나 차례를 바꾸면 계층을 접지 않고 맞는 작업을 한 줄씩 보인다. 아니면 맨 위 작업만 읽고 누른 줄만 펼친다
@@ -366,7 +370,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     status: status || undefined,
     level: level || undefined,
     overdue,
-    assigneeId: mine || undefined,
+    assigneeId: mine && myMemberId ? myMemberId : undefined,
     sort: sort === 'wbs_no' ? undefined : sort,
     page,
     size,
@@ -438,10 +442,27 @@ export function WorkListPage({ projectId }: { projectId: string }) {
           setStatus('');
           setLevel('');
           setOverdue(false);
-          setMine('');
+          setMine(false);
           setPage(1);
         },
       }}
+      toolbarStart={
+        <>
+          <Checkbox
+            data-design-id="PG-SCH-01:mine"
+            label="내 담당"
+            disabled={!myMemberId}
+            checked={mine}
+            onChange={() => firstPage(setMine)(!mine)}
+          />
+          <Checkbox
+            data-design-id="PG-SCH-01:late"
+            label="마감 지난 것만"
+            checked={overdue}
+            onChange={() => firstPage(setOverdue)(!overdue)}
+          />
+        </>
+      }
       conditions={
         <>
           <SelectField
@@ -468,24 +489,6 @@ export function WorkListPage({ projectId }: { projectId: string }) {
               </option>
             ))}
           </SelectField>
-          <SelectField
-            label="담당"
-            value={mine}
-            onChange={(event) => firstPage(setMine)(event.target.value)}
-          >
-            <option value="">모든 담당</option>
-            {[...members].map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </SelectField>
-          <Checkbox
-            data-design-id="PG-SCH-01:late"
-            label="마감 지난 것만"
-            checked={overdue}
-            onChange={() => firstPage(setOverdue)(!overdue)}
-          />
         </>
       }
       pageSize={{

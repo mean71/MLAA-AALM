@@ -95,10 +95,22 @@ export function RecordHistoryPanel({
   recordId,
   kind,
   projectId,
+  designIds,
 }: {
   recordId: string;
   projectId?: string;
   kind: AuditTarget['target_kind'];
+  /** 쓰는 화면의 설계 항목 ID — 종류 칩 · 지금 열린 것 · 줄기 · 비교 · 바뀐 것 수 · 변경 요청 · 재확인 · 감사 */
+  designIds?: {
+    kind?: string;
+    open?: string;
+    stem?: string;
+    compare?: string;
+    diff?: string;
+    changes?: string;
+    rechecks?: string;
+    audit?: string;
+  };
 }) {
   const [search, setSearch] = useSearchParams();
   const asked = search.get('history') as Kind | null;
@@ -174,10 +186,11 @@ export function RecordHistoryPanel({
   return (
     <section
       data-screen-id="PG-COM-18"
+      data-design-id={designIds?.kind}
       className="rounded-card border border-surface-border bg-surface-raised p-4"
     >
       {opened.length || openRechecks?.length ? (
-        <div className="mb-4">
+        <div className="mb-4" data-design-id={designIds?.open}>
           <h2 className="mb-2 text-lg font-bold text-text-strong">{t('history.open')}</h2>
           {opened.length ? (
             <DataTable
@@ -234,11 +247,13 @@ export function RecordHistoryPanel({
         onChange={setKind}
       >
         {current === 'audit' ? (
-          <AuditPanel
-            key={recordId}
-            target={{ target_id: recordId, target_kind: kind }}
-            names={names}
-          />
+          <div data-design-id={designIds?.audit}>
+            <AuditPanel
+              key={recordId}
+              target={{ target_id: recordId, target_kind: kind }}
+              names={names}
+            />
+          </div>
         ) : current === 'rechecks' && projectId ? (
           rechecks.error ? (
             <ErrorState
@@ -259,54 +274,58 @@ export function RecordHistoryPanel({
                   {rechecks.truncated ? ` · ${t('recheck.truncated')}` : null}
                 </p>
               ) : null}
-              <RecheckTable
-                projectId={projectId}
-                items={rechecks.items}
-                label={t('history.recheckTable')}
-                emptyText={t('history.noRechecks')}
-              />
+              <div data-design-id={designIds?.rechecks}>
+                <RecheckTable
+                  projectId={projectId}
+                  items={rechecks.items}
+                  label={t('history.recheckTable')}
+                  emptyText={t('history.noRechecks')}
+                />
+              </div>
             </>
           )
         ) : current === 'changes' ? (
-          <DataTable
-            label={t('history.changeTable')}
-            rows={changeList.data ? changes : undefined}
-            paging={
-              changeList.data
-                ? { page, size: 25, total: changeList.data.total ?? 0, onPage: setPage }
-                : undefined
-            }
-            rowKey={(item) => item.id ?? ''}
-            emptyText={t('history.noChanges')}
-            columns={[
-              {
-                key: 'fields',
-                header: t('history.fields'),
-                cell: (item) =>
-                  changeLink(
-                    item.id,
-                    (item.targets ?? [])
-                      .filter((target) => target.target_id === recordId)
-                      .flatMap((target) => target.changes ?? [])
-                      .map((change) => changeFieldName({ ...change, path: change.path ?? {} }, t))
-                      .join(' · ') || t('chg.cmp.empty'),
-                  ),
-              },
-              {
-                key: 'who',
-                header: t('chg.col.who'),
-                cell: (item) => personLabel(names, item.acc_id),
-              },
-              {
-                key: 'reason',
-                header: t('chg.col.reason'),
-                cell: (item) => item.reason || t('chg.cmp.empty'),
-              },
-              { key: 'status', header: t('chg.col.status'), cell: (item) => item.status },
-              { key: 'at', header: t('history.at'), cell: (item) => when(item.at) },
-              { key: 'done', header: t('chg.col.done'), cell: (item) => when(item.done_at) },
-            ]}
-          />
+          <div data-design-id={designIds?.changes}>
+            <DataTable
+              label={t('history.changeTable')}
+              rows={changeList.data ? changes : undefined}
+              paging={
+                changeList.data
+                  ? { page, size: 25, total: changeList.data.total ?? 0, onPage: setPage }
+                  : undefined
+              }
+              rowKey={(item) => item.id ?? ''}
+              emptyText={t('history.noChanges')}
+              columns={[
+                {
+                  key: 'fields',
+                  header: t('history.fields'),
+                  cell: (item) =>
+                    changeLink(
+                      item.id,
+                      (item.targets ?? [])
+                        .filter((target) => target.target_id === recordId)
+                        .flatMap((target) => target.changes ?? [])
+                        .map((change) => changeFieldName({ ...change, path: change.path ?? {} }, t))
+                        .join(' · ') || t('chg.cmp.empty'),
+                    ),
+                },
+                {
+                  key: 'who',
+                  header: t('chg.col.who'),
+                  cell: (item) => personLabel(names, item.acc_id),
+                },
+                {
+                  key: 'reason',
+                  header: t('chg.col.reason'),
+                  cell: (item) => item.reason || t('chg.cmp.empty'),
+                },
+                { key: 'status', header: t('chg.col.status'), cell: (item) => item.status },
+                { key: 'at', header: t('history.at'), cell: (item) => when(item.at) },
+                { key: 'done', header: t('chg.col.done'), cell: (item) => when(item.done_at) },
+              ]}
+            />
+          </div>
         ) : current === 'versions' ? (
           <>
             {versions.isError ? (
@@ -321,6 +340,7 @@ export function RecordHistoryPanel({
                 recordId={recordId}
                 latest={versions.data.total}
                 projectId={projectId}
+                designIds={{ compare: designIds?.compare, diff: designIds?.diff }}
               />
             ) : null}
             {!versions.isError || versions.data ? (
@@ -411,48 +431,50 @@ export function RecordHistoryPanel({
               />
             ) : null}
             <p className="mb-2 text-md text-text-muted">{t('history.stemNote', { n: STEM })}</p>
-            <DataTable
-              label={t('history.stem')}
-              rows={
-                versions.data
-                  ? stem(
-                      versions.data.items ?? [],
-                      changes,
-                      (audits.data?.items ?? []).map((row, index) => ({
-                        ...row,
-                        key: String(index),
-                      })),
-                      actionNames,
-                    )
-                  : undefined
-              }
-              rowKey={(row) => row.key}
-              emptyText={t('req.versions.empty')}
-              columns={[
-                { key: 'at', header: t('history.at'), cell: (row) => when(row.at) },
-                { key: 'kind', header: t('chg.tgt.kind'), cell: (row) => row.kind },
-                {
-                  key: 'mark',
-                  header: t('history.mark'),
-                  cell: (row) => changeLink(row.changeId, row.mark),
-                },
-                {
-                  key: 'who',
-                  header: t('audit.actor'),
-                  cell: (row) => personLabel(names, row.who),
-                },
-                { key: 'what', header: t('history.what'), cell: (row) => row.what },
-                { key: 'where', header: t('history.where'), cell: (row) => row.where },
-                {
-                  key: 'approved',
-                  header: t('req.versions.approved'),
-                  cell: (row) =>
-                    row.approved ? (
-                      <StatusBadge tone="success">{t('req.versions.approved')}</StatusBadge>
-                    ) : null,
-                },
-              ]}
-            />
+            <div data-design-id={designIds?.stem}>
+              <DataTable
+                label={t('history.stem')}
+                rows={
+                  versions.data
+                    ? stem(
+                        versions.data.items ?? [],
+                        changes,
+                        (audits.data?.items ?? []).map((row, index) => ({
+                          ...row,
+                          key: String(index),
+                        })),
+                        actionNames,
+                      )
+                    : undefined
+                }
+                rowKey={(row) => row.key}
+                emptyText={t('req.versions.empty')}
+                columns={[
+                  { key: 'at', header: t('history.at'), cell: (row) => when(row.at) },
+                  { key: 'kind', header: t('chg.tgt.kind'), cell: (row) => row.kind },
+                  {
+                    key: 'mark',
+                    header: t('history.mark'),
+                    cell: (row) => changeLink(row.changeId, row.mark),
+                  },
+                  {
+                    key: 'who',
+                    header: t('audit.actor'),
+                    cell: (row) => personLabel(names, row.who),
+                  },
+                  { key: 'what', header: t('history.what'), cell: (row) => row.what },
+                  { key: 'where', header: t('history.where'), cell: (row) => row.where },
+                  {
+                    key: 'approved',
+                    header: t('req.versions.approved'),
+                    cell: (row) =>
+                      row.approved ? (
+                        <StatusBadge tone="success">{t('req.versions.approved')}</StatusBadge>
+                      ) : null,
+                  },
+                ]}
+              />
+            </div>
           </>
         )}
       </Tabs>

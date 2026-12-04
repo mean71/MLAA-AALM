@@ -251,7 +251,16 @@ function useLinks(recordId: string, direction: 'out' | 'in', page: number) {
 }
 
 /** 나가는 링크(이 요구가 따르는 기록)와 들어오는 링크(이 요구를 가리키는 기록)를 나눠 보이고 잇고 끊는다 */
-export function TraceLinksPanel({ projectId, recordId }: { projectId: string; recordId: string }) {
+export function TraceLinksPanel({
+  projectId,
+  recordId,
+  designIds,
+}: {
+  projectId: string;
+  recordId: string;
+  /** 쓰는 화면의 설계 항목 ID(나가는 표 · 들어오는 표) — 없으면 요구 상세의 것 */
+  designIds?: { up: string; down: string };
+}) {
   const [outPage, setOutPage] = useState(1);
   const [inPage, setInPage] = useState(1);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -312,7 +321,7 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
       ) : null}
       <section
         aria-label={t(own ? 'trace.outgoing' : 'trace.outgoing.record')}
-        data-design-id="PG-REQ-03:t-up"
+        data-design-id={designIds?.up ?? 'PG-REQ-03:t-up'}
       >
         <h2 className="mb-3 text-xl font-bold text-text-strong">
           {t(own ? 'trace.outgoing' : 'trace.outgoing.record')}
@@ -379,7 +388,7 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
       </section>
       <section
         aria-label={t(own ? 'trace.incoming' : 'trace.incoming.record')}
-        data-design-id="PG-REQ-03:t-ref"
+        data-design-id={designIds?.down ?? 'PG-REQ-03:t-ref'}
       >
         <h2 className="mb-3 text-xl font-bold text-text-strong">
           {t(own ? 'trace.incoming' : 'trace.incoming.record')}

@@ -458,10 +458,17 @@ test('요구 만들기 — 목록 옆 패널에서 이름 · 분류 · 기능 �
   // 이름과 기능 영역이 없으면 저장하지 않는다
   within(panel).getByRole('button', { name: '저장' }).click();
   expect(await within(panel).findByText('이름을 적어 주세요')).toBeInTheDocument();
-  expect(within(panel).getByText('기능 영역을 고르세요', { selector: 'p' })).toBeInTheDocument();
+  // 공통 영역이 먼저 골라져 있을 수 있어 비운 뒤 다시 저장한다
+  await within(panel).findByRole('option', { name: '공통' });
+  fireEvent.change(within(panel).getByLabelText('기능 영역'), { target: { value: '' } });
+  within(panel).getByRole('button', { name: '저장' }).click();
+  expect(
+    await within(panel).findByText('기능 영역을 고르세요', { selector: 'p' }),
+  ).toBeInTheDocument();
 
   type('이름', ' 패스키로만 로그인한다 ');
-  fireEvent.change(within(panel).getByLabelText('분류'), { target: { value: '비기능' } });
+  // 분류는 라디오(기능 · 비기능)
+  fireEvent.click(within(panel).getByRole('radio', { name: '비기능' }));
   await within(panel).findByRole('option', { name: '공통' });
   fireEvent.change(within(panel).getByLabelText('기능 영역'), { target: { value: AREA } });
   within(panel).getByRole('button', { name: '저장' }).click();
@@ -811,7 +818,7 @@ test('기능 영역 편집은 본 버전과 약칭·순서·상태를 보내고 
   });
 });
 
-test('상위 영역은 고르지 않고 있던 값을 보이며 공통 영역은 이름과 폐기를 막는다', async () => {
+test('기능 영역은 평면 — 상위 영역 칸 · 작업 사정 글이 없고, 요구 수를 보이며 공통 영역은 이름과 폐기를 막는다', async () => {
   areaStore.push({
     id: 'child',
     no: 'RG-0002',
@@ -821,8 +828,9 @@ test('상위 영역은 고르지 않고 있던 값을 보이며 공통 영역은
   renderApp('/projects/p1/requirements');
   fireEvent.click(await screen.findByRole('button', { name: '기능 영역 편집 — 공통' }));
   const panel = await screen.findByRole('complementary', { name: '기능 영역 편집' });
-  expect(within(panel).getByText('범위 밖 — 기능 영역은 평면으로 둡니다')).toBeInTheDocument();
+  expect(within(panel).queryByText(/상위 영역|범위 밖/)).toBeNull();
   expect(within(panel).queryByRole('combobox', { name: /상위 영역/ })).toBeNull();
+  expect(within(panel).getByText(/이 기능 영역의 요구/)).toBeInTheDocument();
   expect(within(panel).getByLabelText('이름')).toHaveAttribute('readonly');
   expect(within(panel).getByRole('radio', { name: '폐기' })).toBeDisabled();
   expect(within(panel).getByRole('radio', { name: '후보' })).toBeChecked();
@@ -1510,4 +1518,39 @@ test('수용 기준 탭 — 줄을 가르는 법 안내와 검증 방법 · 빠�
   expect(seen.slice(before).some((item) => item.call.startsWith('GET /api/v1/records/r1'))).toBe(
     false,
   );
+});
+
+test('새 요구에서 상위 요구를 고르면 저장한 뒤 하위 요구 만들기와 같은 상위 링크를 잇는다', async () => {
+  renderApp('/projects/p1/requirements?panel=new-requirement');
+  const panel = await screen.findByRole('complementary', { name: '요구 만들기' });
+  expect(within(panel).getByRole('radiogroup', { name: '분류' })).toBeInTheDocument();
+  fireEvent.change(within(panel).getByLabelText('이름'), {
+    target: { value: '초대 링크는 한 번' },
+  });
+  await within(panel).findByRole('option', { name: 'REQ-0001 초대로만 가입한다' });
+  fireEvent.change(within(panel).getByLabelText('상위 요구'), { target: { value: 'r1' } });
+  await within(panel).findByRole('option', { name: '공통' });
+  fireEvent.change(within(panel).getByLabelText('기능 영역'), { target: { value: AREA } });
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  await waitFor(() =>
+    expect(bodyOf('POST /api/v1/trace-links')).toMatchObject({ to_id: 'r1', kind: '상위' }),
+  );
+});
+
+test('분류 목차 — 영역마다 요구 수, 목차 안 찾기, 기능 묶음 옆 ＋로 기능 영역을 더한다', async () => {
+  areaStore.push({
+    id: 'area-2',
+    no: 'RG-0002',
+    title: '회원 관리',
+    field_values: { 'rg.status': '후보' },
+  });
+  renderApp('/projects/p1/requirements');
+  const toc = await screen.findByRole('region', { name: '기능 영역 목차' });
+  expect(await within(toc).findByRole('button', { name: '회원 관리' })).toBeInTheDocument();
+  fireEvent.change(within(toc).getByLabelText('목차 찾기'), { target: { value: '회원' } });
+  expect(within(toc).queryByRole('button', { name: /^공통$/ })).toBeNull();
+  fireEvent.click(within(toc).getByRole('button', { name: '기능 영역 추가' }));
+  expect(
+    await screen.findByRole('complementary', { name: '기능 영역 만들기' }),
+  ).toBeInTheDocument();
 });

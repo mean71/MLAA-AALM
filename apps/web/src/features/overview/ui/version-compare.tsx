@@ -21,11 +21,14 @@ export function VersionCompare({
   recordId,
   latest,
   projectId,
+  designIds,
 }: {
   recordId: string;
   latest: number;
   /** 값에 든 기록 ID(기능 영역)를 이름으로 바꿀 때 — 모르면 이름 대신 갈음 글 */
   projectId?: string;
+  /** 쓰는 화면의 설계 항목 ID(비교 구간 · 바뀐 것 수) — 없으면 요구 상세의 것 */
+  designIds?: { compare?: string; diff?: string };
 }) {
   const [from, setFrom] = useState(Math.max(1, latest - 1));
   const [to, setTo] = useState(latest);
@@ -53,7 +56,11 @@ export function VersionCompare({
     (kind) => [kind, rows.filter((row) => row.kind === kind).length] as const,
   ).filter(([, n]) => n > 0);
   return (
-    <section aria-label={t('history.compare')} className="mb-4 flex flex-col gap-2">
+    <section
+      aria-label={t('history.compare')}
+      data-design-id={designIds?.compare}
+      className="mb-4 flex flex-col gap-2"
+    >
       <h3 className="text-lg font-semibold text-text-strong">{t('history.compare')}</h3>
       <div className="flex flex-wrap items-end gap-2">
         <SelectField
@@ -81,7 +88,11 @@ export function VersionCompare({
           ))}
         </SelectField>
         {diff.data ? (
-          <span role="status" className="text-md text-text-muted" data-design-id="PG-REQ-03:n-diff">
+          <span
+            role="status"
+            className="text-md text-text-muted"
+            data-design-id={designIds?.diff ?? 'PG-REQ-03:n-diff'}
+          >
             {counts.length
               ? counts.map(([kind, n]) => `${kind} ${n}`).join(' · ')
               : t('history.compare.same')}

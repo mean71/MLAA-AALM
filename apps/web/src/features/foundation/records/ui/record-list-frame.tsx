@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 
-import { Button } from '../../../../shared/ui/base/button';
-import { Checkbox, SelectField, TextField } from '../../../../shared/ui/base/field';
+import { Checkbox, SelectField } from '../../../../shared/ui/base/field';
 import {
   DataTable,
   type Column,
   type DataTableProps,
 } from '../../../../shared/ui/data-grid/data-table';
+import { ListConditionBar } from '../../../../shared/ui/list-conditions/list-condition-bar';
 import { PageHead } from '../../../../shared/ui/page-head/page-head';
 
 export interface RecordListFrameProps<Row> {
@@ -14,6 +14,10 @@ export interface RecordListFrameProps<Row> {
   screenId: string;
   title: string;
   titleDesignId?: string;
+  /** 제목 옆의 작은 글(유효 n / 전체 n 같은 수) */
+  titleNote?: ReactNode;
+  /** 메뉴 틀(탭) 안에 놓이면 2 */
+  titleLevel?: 1 | 2;
   /** 머리의 주 행위(문서로 보기 · 새로 만들기 …) */
   headActions?: ReactNode;
   search: {
@@ -71,13 +75,15 @@ export interface RecordListFrameProps<Row> {
 }
 
 /**
- * 기록 목록의 일반 틀 — 머리 · 찾기 · 더 보는 조건 · 도구 줄(쪽 크기 · 정렬 · 열 고르기) · 띠 · 목차 · 목록 표 · 옆 패널.
+ * 기록 목록의 일반 틀 — 머리 · 목록 조건 줄(찾기 · 거르기 · 정렬 · 쪽 크기 · 열 고르기 · 거르기 풀기) · 띠 · 목차 · 목록 표 · 옆 패널.
  * 종류마다 다른 것(열 · 조건 · 목차 · 옆 패널)은 받아서 끼운다.
  */
 export function RecordListFrame<Row>({
   screenId,
   title,
   titleDesignId,
+  titleNote,
+  titleLevel,
   headActions,
   search,
   conditions,
@@ -113,81 +119,71 @@ export function RecordListFrame<Row>({
         }
       }}
     >
-      <PageHead titleDesignId={titleDesignId} title={title} actions={headActions} />
-      <form
-        role="search"
-        aria-label={search.label}
-        className="mb-3 flex flex-wrap items-end gap-2"
-        onSubmit={(event) => event.preventDefault()}
-      >
-        <TextField
-          data-design-id={search.keywordDesignId}
-          label="검색어"
-          type="search"
-          maxLength={200}
-          value={search.keyword}
-          onChange={(event) => search.onKeyword(event.target.value)}
-        />
-        <Button
-          data-design-id={search.moreDesignId}
-          aria-expanded={search.moreOpen}
-          onClick={search.onMore}
-        >
-          조건 더 보기
-          {search.filterCount ? ` (${search.filterCount})` : ''}
-        </Button>
-        <Button onClick={search.onClear}>거르기 풀기</Button>
-      </form>
-      {search.moreOpen && conditions ? (
-        <section
-          aria-label="더 보는 조건"
-          data-design-id={conditionsDesignId}
-          className="mb-3 flex flex-wrap items-end gap-3"
-        >
-          {conditions}
-        </section>
-      ) : null}
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        {toolbarStart}
-        <SelectField
-          data-design-id={pageSize.designId}
-          label="쪽 크기"
-          value={pageSize.value}
-          onChange={(e) => pageSize.onChange(e.target.value)}
-        >
-          {pageSize.options.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          label="정렬"
-          value={sort.value}
-          onChange={(e) => sort.onChange(e.target.value)}
-        >
-          {sort.options.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </SelectField>
-        {optional.columns.length ? (
-          <details>
-            <summary className="cursor-pointer text-md text-text-link">열 고르기</summary>
-            <div className="flex flex-wrap gap-3 rounded-md border border-surface-border bg-surface-raised p-3">
-              {optional.columns.map((col) => (
-                <Checkbox
-                  key={col.key}
-                  label={col.header}
-                  checked={optional.chosen.includes(col.key)}
-                  onChange={() => optional.onToggle(col.key)}
-                />
+      <PageHead
+        titleDesignId={titleDesignId}
+        title={title}
+        note={titleNote}
+        level={titleLevel}
+        actions={headActions}
+      />
+      <ListConditionBar
+        label={search.label}
+        keyword={{
+          value: search.keyword,
+          onChange: search.onKeyword,
+          designId: search.keywordDesignId,
+        }}
+        filters={conditions}
+        filtersDesignId={conditionsDesignId}
+        filterCount={search.filterCount}
+        onClear={search.onClear}
+        open={search.moreOpen}
+        onToggle={search.onMore}
+        toggleDesignId={search.moreDesignId}
+        tools={
+          <>
+            {toolbarStart}
+            <SelectField
+              label="정렬"
+              value={sort.value}
+              onChange={(e) => sort.onChange(e.target.value)}
+            >
+              {sort.options.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
               ))}
-            </div>
-          </details>
-        ) : null}
-      </div>
+            </SelectField>
+            <SelectField
+              data-design-id={pageSize.designId}
+              label="쪽 크기"
+              value={pageSize.value}
+              onChange={(e) => pageSize.onChange(e.target.value)}
+            >
+              {pageSize.options.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </SelectField>
+            {optional.columns.length ? (
+              <details className="relative">
+                <summary className="cursor-pointer text-md text-text-link">열 고르기</summary>
+                <div className="absolute right-0 z-dropdown mt-1 grid w-max max-w-80 gap-2 rounded-md border border-surface-border bg-surface-popover p-3 shadow-md">
+                  {optional.columns.map((col) => (
+                    <Checkbox
+                      key={col.key}
+                      label={col.header}
+                      checked={optional.chosen.includes(col.key)}
+                      onChange={() => optional.onToggle(col.key)}
+                    />
+                  ))}
+                </div>
+              </details>
+            ) : null}
+          </>
+        }
+      />
       {bands}
       {body ?? (
         <div className="body-split">

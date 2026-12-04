@@ -110,6 +110,7 @@ export function RecordHistoryPanel({
     changes?: string;
     rechecks?: string;
     audit?: string;
+    toAudit?: string;
   };
 }) {
   const [search, setSearch] = useSearchParams();
@@ -481,6 +482,7 @@ export function RecordHistoryPanel({
       {projectId ? (
         <p className="mt-3">
           <Link
+            data-design-id={designIds?.toAudit}
             to={`/projects/${encodeURIComponent(projectId)}/history?target=${encodeURIComponent(recordId)}${kind ? '&kind=' + encodeURIComponent(kind) : ''}`}
             className="text-md text-text-link underline"
           >

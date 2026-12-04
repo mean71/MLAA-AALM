@@ -626,32 +626,23 @@ export function DecisionDetailPage({
         </>
       ) : null}
       {tab === 'history' ? (
-        <>
-          <p className="mb-2 flex justify-end">
-            <LinkButton
-              data-design-id="PG-DEC-03-T3:b-aud"
-              to={`${base}/history?target=${encodeURIComponent(decisionId)}&kind=${encodeURIComponent('결정')}`}
-            >
-              이력 · 감사에서 보기
-            </LinkButton>
-          </p>
-          <RecordHistoryPanel
-            key={decisionId}
-            projectId={projectId}
-            recordId={decisionId}
-            kind="결정"
-            designIds={{
-              kind: 'PG-DEC-03-T3:kind',
-              open: 'PG-DEC-03-T3:t-open',
-              stem: 'PG-DEC-03-T3:t-stem',
-              compare: 'PG-DEC-03-T3:d-cmp',
-              diff: 'PG-DEC-03-T3:n-diff',
-              changes: 'PG-DEC-03-T3:t-cr',
-              rechecks: 'PG-DEC-03-T3:t-rf',
-              audit: 'PG-DEC-03-T3:t-aud',
-            }}
-          />
-        </>
+        <RecordHistoryPanel
+          key={decisionId}
+          projectId={projectId}
+          recordId={decisionId}
+          kind="결정"
+          designIds={{
+            kind: 'PG-DEC-03-T3:kind',
+            open: 'PG-DEC-03-T3:t-open',
+            stem: 'PG-DEC-03-T3:t-stem',
+            compare: 'PG-DEC-03-T3:d-cmp',
+            diff: 'PG-DEC-03-T3:n-diff',
+            changes: 'PG-DEC-03-T3:t-cr',
+            rechecks: 'PG-DEC-03-T3:t-rf',
+            audit: 'PG-DEC-03-T3:t-aud',
+            toAudit: 'PG-DEC-03-T3:b-aud',
+          }}
+        />
       ) : null}
     </RecordDetailFrame>
   );

@@ -5,19 +5,20 @@ import type { WorkItem } from '../../../shared/api/generated/types.gen';
 import { canDoIn, useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { formatDay } from '../../../shared/lib/when';
 import { Button, IconButton } from '../../../shared/ui/base/button';
-import { Checkbox, SelectField } from '../../../shared/ui/base/field';
+import { Checkbox, SelectField, TextField } from '../../../shared/ui/base/field';
 import { LinkButton } from '../../../shared/ui/base/link-button';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { useSession } from '../../foundation/auth';
-import { RecordListFrame, valuesOf } from '../../foundation/records';
+import { valuesOf } from '../../foundation/records';
 import {
   createWork,
   useDependencies,
   useMemberNames,
   useMyMemberId,
   useNextWork,
+  useWorkChildren,
   useWorkItems,
   useWorkRefresh,
   type WorkListQuery,
@@ -51,20 +52,26 @@ function day(value: unknown): string {
   return formatDay(dayIso(value)) || '미정';
 }
 
+const NOWRAP = 'whitespace-nowrap';
+
 function useColumns(
   projectId: string,
   members: ReadonlyMap<string, string>,
   expanded: ReadonlySet<string>,
   onToggle: ((id: string) => void) | null,
   chosen: readonly string[],
-): Column<WorkItem>[] {
-  const columns: Column<WorkItem>[] = [
+): Column<Line>[] {
+  const columns: Column<Line>[] = [
     {
       key: 'wbs_no',
       header: 'WBS 번호',
-      className: 'whitespace-nowrap',
+      className: NOWRAP,
       cell: (row) => (
-        <span className="inline-flex items-center gap-1 font-mono">
+        <span
+          className={
+            'inline-flex items-center gap-1 font-mono ' + (INDENT[Math.min(row.depth, 4)] ?? '')
+          }
+        >
           {onToggle && hasChildren(row) ? (
             <IconButton
               label={expanded.has(row.id) ? '하위 작업 접기' : '하위 작업 펼치기'}
@@ -84,25 +91,41 @@ function useColumns(
     {
       key: 'name',
       header: '작업 이름',
+      className: 'min-w-48',
       cell: (row) => (
-        <Link
-          className="text-text-link underline-offset-2 hover:underline"
-          to={workPath(projectId, row.id)}
-          onClick={(event) => event.stopPropagation()}
-        >
-          {row.title}
-        </Link>
+        <span className={row.depth === 0 && hasChildren(row) ? 'font-semibold' : undefined}>
+          <Link
+            className="text-text-link underline-offset-2 hover:underline"
+            to={workPath(projectId, row.id)}
+            onClick={(event) => event.stopPropagation()}
+          >
+            {row.title}
+          </Link>
+          {row.depth === 0 && hasChildren(row) ? (
+            <span className="text-text-muted">
+              {' '}
+              · {(row.children_done ?? 0) + (row.children_left ?? 0)}
+            </span>
+          ) : null}
+        </span>
       ),
     },
-    { key: 'level', header: '계층', cell: (row) => String(valuesOf(row)['wbs.level'] ?? '') },
+    {
+      key: 'level',
+      header: '계층',
+      className: NOWRAP,
+      cell: (row) => String(valuesOf(row)['wbs.level'] ?? ''),
+    },
     {
       key: 'status',
       header: '상태',
+      className: NOWRAP,
       cell: (row) => <StatusBadge tone={statusTone(row.status)}>{row.status}</StatusBadge>,
     },
     {
       key: 'assignee',
       header: '담당',
+      className: NOWRAP,
       cell: (row) =>
         row.assignee ? members.get(row.assignee.member_id) || '이름을 읽지 못함' : '담당 없음',
     },
@@ -110,11 +133,13 @@ function useColumns(
       key: 'start_plan',
       header: '시작 예정',
       phone: false,
+      className: NOWRAP,
       cell: (row) => day(valuesOf(row)['wbs.start_plan']),
     },
     {
       key: 'due',
       header: '마감',
+      className: NOWRAP,
       cell: (row) => (
         <span className="inline-flex items-center gap-1">
           {day(valuesOf(row)['wbs.due'])}
@@ -135,22 +160,33 @@ function useColumns(
       key: 'children',
       header: '하위 작업',
       phone: false,
+      className: NOWRAP,
       cell: (row) =>
         hasChildren(row)
           ? `끝남 ${row.children_done ?? 0} · 남음 ${row.children_left ?? 0}`
           : '없음',
+    },
+    {
+      key: 'predecessors',
+      header: '선행',
+      phone: false,
+      className: NOWRAP,
+      cell: (row) =>
+        row.predecessors?.length ? row.predecessors.map((item) => item.wbs_no).join(' ') : '—',
     },
   ];
   if (chosen.includes('actual_start'))
     columns.push({
       key: 'actual_start',
       header: '실제 시작',
+      className: NOWRAP,
       cell: (row) => formatDay(row.actual_start) || '시작 전',
     });
   if (chosen.includes('actual_end'))
     columns.push({
       key: 'actual_end',
       header: '실제 끝',
+      className: NOWRAP,
       cell: (row) => formatDay(row.actual_end) || '끝나지 않음',
     });
   if (chosen.includes('size'))
@@ -160,65 +196,6 @@ function useColumns(
       cell: (row) => String(valuesOf(row)['wbs.size'] ?? '미정'),
     });
   return columns;
-}
-
-/** 누른 작업의 하위 작업 — 펼친 줄만 그때 읽고, 많으면 그 안에서 쪽을 나눈다 */
-function ChildRows({
-  projectId,
-  parentId,
-  members,
-  chosen,
-  selectedId,
-  onSelect,
-}: {
-  projectId: string;
-  parentId: string;
-  members: ReadonlyMap<string, string>;
-  chosen: readonly string[];
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-}) {
-  const [page, setPage] = useState(1);
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const children = useWorkItems(projectId, { parent: parentId, page, size: 50 });
-  const toggle = (id: string) =>
-    setExpanded((before) => {
-      const next = new Set(before);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  const columns = useColumns(projectId, members, expanded, toggle, chosen);
-  if (children.isError)
-    return <ErrorState error={children.error} onRetry={() => void children.refetch()} />;
-  return (
-    <DataTable
-      label="하위 작업"
-      columns={columns}
-      rows={children.data?.items}
-      rowKey={(row) => row.id}
-      emptyText="하위 작업이 없습니다"
-      paging={
-        (children.data?.total ?? 0) > 50
-          ? { page, size: 50, total: children.data?.total ?? 0, onPage: setPage }
-          : undefined
-      }
-      onRowClick={(row) => onSelect(row.id)}
-      selectedKey={selectedId ?? undefined}
-      expandedRow={(row) =>
-        expanded.has(row.id) ? (
-          <ChildRows
-            projectId={projectId}
-            parentId={row.id}
-            members={members}
-            chosen={chosen}
-            selectedId={selectedId}
-            onSelect={onSelect}
-          />
-        ) : null
-      }
-      stack
-    />
-  );
 }
 
 /** 옆 — 고른 작업의 선행 · 후행(없으면 다음 작업) */
@@ -335,10 +312,14 @@ function NextWork({ projectId }: { projectId: string }) {
   );
 }
 
+/** 표의 한 줄 — 펼친 상위 작업 아래에 하위 작업이 같은 열로 이어진다(깊이만큼 들여씀) */
+type Line = WorkItem & { depth: number };
+
+const INDENT = ['', 'pl-5', 'pl-10', 'pl-14', 'pl-18'] as const;
+
 /** WBS · 일정 — 작업을 계층대로 보고, 더하고, 다음에 할 일을 본다 */
 export function WorkListPage({ projectId }: { projectId: string }) {
   const [keyword, setKeyword] = useState('');
-  const [moreOpen, setMoreOpen] = useState(false);
   const [status, setStatus] = useState('');
   const [level, setLevel] = useState('');
   const [overdue, setOverdue] = useState(false);
@@ -362,7 +343,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const refresh = useWorkRefresh();
 
   // 조건을 걸거나 차례를 바꾸면 계층을 접지 않고 맞는 작업을 한 줄씩 보인다. 아니면 맨 위 작업만 읽고 누른 줄만 펼친다
-  const filterCount = Number(!!status) + Number(!!level) + Number(overdue) + Number(!!mine);
+  const filterCount = Number(!!status) + Number(!!level) + Number(overdue) + Number(mine);
   const flat = !!keyword.trim() || filterCount > 0 || sort !== 'wbs_no';
   const query: WorkListQuery = {
     keyword: keyword.trim() || undefined,
@@ -376,6 +357,10 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     size,
   };
   const list = useWorkItems(projectId, query);
+  // 전체 작업 수 — 거르기 없이 건수만 본다(쪽 크기와 무관하게 한 번)
+  const everything = useWorkItems(projectId, { page: 1, size: 25 });
+  const openIds = flat ? [] : [...expanded];
+  const children = useWorkChildren(projectId, openIds);
   const parents = useWorkItems(
     projectId,
     { keyword: parentKeyword.trim() || undefined, page: 1, size: 100 },
@@ -395,6 +380,20 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     };
   };
 
+  const lines: Line[] = [];
+  const place = (rows: readonly WorkItem[], depth: number) => {
+    for (const row of rows) {
+      lines.push({ ...row, depth });
+      const opened = children.get(row.id);
+      if (!flat && expanded.has(row.id) && opened) place(opened.items, depth + 1);
+    }
+  };
+  if (list.data) place(list.data.items, 0);
+  const cut = openIds.filter((id) => {
+    const opened = children.get(id);
+    return opened && opened.total > opened.items.length;
+  }).length;
+
   const save = async (draft: WorkDraft) => {
     requestKey.current ??= crypto.randomUUID();
     await createWork(projectId, toFieldValues(draft), requestKey.current);
@@ -405,13 +404,30 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     await refresh();
   };
 
+  const optional = [
+    { key: 'actual_start', header: '실제 시작' },
+    { key: 'actual_end', header: '실제 끝' },
+    { key: 'size', header: '추정 크기' },
+  ] as const;
+
   return (
-    <RecordListFrame<WorkItem>
-      screenId={SCREEN}
-      title={`WBS · 일정${list.data ? ` — 작업 ${list.data.total}` : ''}`}
-      titleDesignId="PG-SCH-01:title"
-      headActions={
-        <>
+    <div data-screen-id={SCREEN}>
+      <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 data-design-id="PG-SCH-01:title" className="text-2xl font-bold text-text-strong">
+          WBS · 일정
+        </h1>
+        <span className="rounded-md bg-surface-sunken px-2 py-0.5 text-md text-text-muted">
+          작업 {everything.data?.total ?? '…'}
+        </span>
+        {note ? (
+          <span role="status" className="text-md text-status-success">
+            {note}
+          </span>
+        ) : null}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <span className="text-md text-text-muted" title="표에 보이는 줄 / 프로젝트의 모든 작업">
+            {lines.length} / {everything.data?.total ?? '…'}
+          </span>
           <LinkButton data-design-id="PG-SCH-01:l-doc" to={`/projects/${projectId}/documents/wbs`}>
             문서로 보기
           </LinkButton>
@@ -427,27 +443,49 @@ export function WorkListPage({ projectId }: { projectId: string }) {
               작업 더하기
             </Button>
           ) : null}
-        </>
-      }
-      search={{
-        label: '작업 찾기',
-        keyword,
-        onKeyword: firstPage(setKeyword),
-        keywordDesignId: 'PG-SCH-01:kw',
-        moreOpen,
-        onMore: () => setMoreOpen((open) => !open),
-        filterCount,
-        onClear: () => {
-          setKeyword('');
-          setStatus('');
-          setLevel('');
-          setOverdue(false);
-          setMine(false);
-          setPage(1);
-        },
-      }}
-      toolbarStart={
-        <>
+        </div>
+      </header>
+      <form
+        role="search"
+        aria-label="작업 찾기"
+        className="mb-3 flex flex-wrap items-end gap-x-3 gap-y-2"
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <TextField
+          data-design-id="PG-SCH-01:kw"
+          label="작업 찾기"
+          type="search"
+          maxLength={200}
+          hint={undefined}
+          placeholder="번호 · 작업 이름"
+          value={keyword}
+          onChange={(event) => firstPage(setKeyword)(event.target.value)}
+        />
+        <SelectField
+          label="상태"
+          value={status}
+          onChange={(event) => firstPage(setStatus)(event.target.value)}
+        >
+          <option value="">모든 상태</option>
+          {SHOWN_STATUSES.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label="계층"
+          value={level}
+          onChange={(event) => firstPage(setLevel)(event.target.value)}
+        >
+          <option value="">모든 계층</option>
+          {LEVELS.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </SelectField>
+        <div className="flex items-center gap-3 pb-2">
           <Checkbox
             data-design-id="PG-SCH-01:mine"
             label="내 담당"
@@ -461,129 +499,112 @@ export function WorkListPage({ projectId }: { projectId: string }) {
             checked={overdue}
             onChange={() => firstPage(setOverdue)(!overdue)}
           />
-        </>
-      }
-      conditions={
-        <>
-          <SelectField
-            label="상태"
-            value={status}
-            onChange={(event) => firstPage(setStatus)(event.target.value)}
-          >
-            <option value="">모든 상태</option>
-            {SHOWN_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
+        </div>
+        <SelectField label="정렬" value={sort} onChange={(e) => firstPage(setSort)(e.target.value)}>
+          {SORTS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </SelectField>
+        <details className="pb-2">
+          <summary className="cursor-pointer text-md text-text-link">열 고르기</summary>
+          <div className="flex flex-wrap gap-3 rounded-md border border-surface-border bg-surface-raised p-3">
+            {optional.map((col) => (
+              <Checkbox
+                key={col.key}
+                label={col.header}
+                checked={chosen.includes(col.key)}
+                onChange={() =>
+                  setChosen((before) =>
+                    before.includes(col.key)
+                      ? before.filter((item) => item !== col.key)
+                      : [...before, col.key],
+                  )
+                }
+              />
             ))}
-          </SelectField>
-          <SelectField
-            label="계층"
-            value={level}
-            onChange={(event) => firstPage(setLevel)(event.target.value)}
+          </div>
+        </details>
+        {filterCount || keyword ? (
+          <Button
+            onClick={() => {
+              setKeyword('');
+              setStatus('');
+              setLevel('');
+              setOverdue(false);
+              setMine(false);
+              setPage(1);
+            }}
           >
-            <option value="">모든 계층</option>
-            {LEVELS.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </SelectField>
-        </>
-      }
-      pageSize={{
-        value: size,
-        options: PAGE_SIZES,
-        onChange: (value) => firstPage(setSize)(Number(value)),
-      }}
-      sort={{ value: sort, options: SORTS, onChange: firstPage(setSort) }}
-      optional={{
-        columns: [
-          { key: 'actual_start', header: '실제 시작', cell: () => null },
-          { key: 'actual_end', header: '실제 끝', cell: () => null },
-          { key: 'size', header: '추정 크기', cell: () => null },
-        ],
-        chosen,
-        onToggle: (key) =>
-          setChosen((before) =>
-            before.includes(key) ? before.filter((item) => item !== key) : [...before, key],
-          ),
-      }}
-      bands={
-        <>
-          {note ? (
-            <p role="status" className="mb-3 text-md text-status-success">
-              {note}
+            거르기 풀기
+          </Button>
+        ) : null}
+      </form>
+      {creating ? (
+        <WorkEditor
+          title="새 작업"
+          initial={{ ...EMPTY_DRAFT, parentId: selectedId ?? '' }}
+          parents={(parents.data?.items ?? [])
+            .filter((item) => valuesOf(item)['wbs.level'] !== '마일스톤')
+            .map((item) => [item.id, `${item.wbs_no} ${item.title ?? ''}`] as const)}
+          parentsMore={(parents.data?.total ?? 0) > 100 || !!parentKeyword}
+          onParentSearch={setParentKeyword}
+          submitLabel="저장"
+          onSave={save}
+          onClose={() => setCreating(false)}
+          designIds={{
+            name: 'PG-SCH-01:c-name',
+            level: 'PG-SCH-01:c-level',
+            up: 'PG-SCH-01:c-up',
+            done: 'PG-SCH-01:c-done',
+            due: 'PG-SCH-01:c-due',
+            save: 'PG-SCH-01:c-save',
+            cancel: 'PG-SCH-01:c-cancel',
+          }}
+        />
+      ) : null}
+      <div className="grid items-start gap-4 desktop:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="min-w-0" data-design-id="PG-SCH-01:t-wbs">
+          {list.isError ? (
+            <ErrorState
+              error={list.error}
+              title="일정을 불러오지 못했습니다"
+              onRetry={() => void list.refetch()}
+            />
+          ) : (
+            <DataTable<Line>
+              label="작업 표"
+              columns={columns}
+              rows={list.data ? lines : undefined}
+              rowKey={(row) => row.id}
+              emptyText={
+                flat || !canWrite
+                  ? '조건에 맞는 작업이 없습니다'
+                  : '작업이 아직 없습니다 — [작업 더하기]로 첫 작업을 만듭니다'
+              }
+              paging={{
+                page,
+                size,
+                total: list.data?.total ?? 0,
+                showRange: true,
+                onPage: setPage,
+                sizes: PAGE_SIZES,
+                onSize: (value) => firstPage(setSize)(value),
+              }}
+              onRowClick={(row) => setSelectedId((before) => (before === row.id ? null : row.id))}
+              selectedKey={selectedId ?? undefined}
+              stack
+            />
+          )}
+          {cut ? (
+            <p className="mt-2 text-md text-text-subtle">
+              펼친 작업 가운데 하위 작업이 100건을 넘는 것이 {cut}건 — 앞의 100건만 보입니다.
+              나머지는 「작업 찾기」나 상위 작업으로 좁혀 봅니다.
             </p>
           ) : null}
-          {creating ? (
-            <WorkEditor
-              title="새 작업"
-              initial={{ ...EMPTY_DRAFT, parentId: selectedId ?? '' }}
-              parents={(parents.data?.items ?? [])
-                .filter((item) => valuesOf(item)['wbs.level'] !== '마일스톤')
-                .map((item) => [item.id, `${item.wbs_no} ${item.title ?? ''}`] as const)}
-              parentsMore={(parents.data?.total ?? 0) > 100 || !!parentKeyword}
-              onParentSearch={setParentKeyword}
-              submitLabel="저장"
-              onSave={save}
-              onClose={() => setCreating(false)}
-              designIds={{
-                name: 'PG-SCH-01:c-name',
-                level: 'PG-SCH-01:c-level',
-                up: 'PG-SCH-01:c-up',
-                done: 'PG-SCH-01:c-done',
-                due: 'PG-SCH-01:c-due',
-                save: 'PG-SCH-01:c-save',
-                cancel: 'PG-SCH-01:c-cancel',
-              }}
-            />
-          ) : null}
-        </>
-      }
-      body={
-        list.isError ? (
-          <ErrorState
-            error={list.error}
-            title="일정을 불러오지 못했습니다"
-            onRetry={() => void list.refetch()}
-          />
-        ) : undefined
-      }
-      table={{
-        designId: 'PG-SCH-01:t-wbs',
-        label: '작업 표',
-        columns,
-        rows: list.data?.items,
-        rowKey: (row) => row.id,
-        emptyText:
-          flat || !canWrite
-            ? '조건에 맞는 작업이 없습니다'
-            : '작업이 아직 없습니다 — [작업 더하기]로 첫 작업을 만듭니다',
-        paging: {
-          page,
-          size,
-          total: list.data?.total ?? 0,
-          showRange: true,
-          onPage: setPage,
-        },
-        onRowClick: (row) => setSelectedId((before) => (before === row.id ? null : row.id)),
-        selectedKey: selectedId ?? undefined,
-        expandedRow: (row) =>
-          !flat && expanded.has(row.id) ? (
-            <ChildRows
-              projectId={projectId}
-              parentId={row.id}
-              members={members}
-              chosen={chosen}
-              selectedId={selectedId}
-              onSelect={(id) => setSelectedId((before) => (before === id ? null : id))}
-            />
-          ) : null,
-        stack: true,
-      }}
-      side={
-        selectedId ? (
+        </div>
+        {selectedId ? (
           <SelectedWork
             key={selectedId}
             projectId={projectId}
@@ -592,8 +613,8 @@ export function WorkListPage({ projectId }: { projectId: string }) {
           />
         ) : (
           <NextWork projectId={projectId} />
-        )
-      }
-    />
+        )}
+      </div>
+    </div>
   );
 }

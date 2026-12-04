@@ -126,7 +126,8 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     // 맨 위 작업만 보이고, 누른 줄의 하위 작업만 펼쳐진다 — 계층 번호는 셈한 값
     await expect(table.getByText('끝남 0 · 남음 2')).toBeVisible();
     await expect(table.getByRole('link', { name: '패스키 등록 화면', exact: true })).toBeVisible();
-    const children = member.getByRole('table', { name: '하위 작업' });
+    // 하위 작업은 같은 표의 줄로 들여 잇는다
+    const children = table;
     await expect(children.getByText('1.1', { exact: true })).toBeVisible();
     await expect(children.getByText('1.2', { exact: true })).toBeVisible();
     await shot(member, '작업-목록-펼침');
@@ -232,10 +233,7 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await expect(table.getByText('끝남 1 · 남음 1')).toBeVisible();
     // 줄을 누르면 옆에 선행 · 후행이 보인다
     await member.getByRole('button', { name: '하위 작업 펼치기' }).click();
-    await member
-      .getByRole('table', { name: '하위 작업' })
-      .getByText('1.2', { exact: true })
-      .click();
+    await table.getByText('1.2', { exact: true }).click();
     const chosen = member.getByRole('complementary', { name: '고른 작업' });
     await expect(chosen.getByRole('link', { name: /패스키 등록 화면$/ })).toBeVisible();
     await shot(member, '작업-목록-고른-작업');

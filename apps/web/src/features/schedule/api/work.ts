@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   postDependenciesDependencyIdEnd,
@@ -9,7 +9,7 @@ import {
   putRecordsRecordId,
   putRecordsRecordIdAssignment,
 } from '../../../shared/api/generated/sdk.gen';
-import type { FieldValuesWbs } from '../../../shared/api/generated/types.gen';
+import type { FieldValuesWbs, WorkItem } from '../../../shared/api/generated/types.gen';
 import { qOptions, useQ } from '../../../shared/api/queries.generated';
 import { writeHeaders } from '../../../shared/api/write-headers';
 import { WORK_KIND } from '../model/work';
@@ -55,6 +55,24 @@ export function useWorkItems(projectId: string, query: WorkListQuery, enabled = 
     },
     { enabled },
   );
+}
+
+/** 펼친 작업들의 하위 작업 — 펼친 줄마다 한 번, 한 줄에 100건까지(상위 작업 ID → 그 쪽) */
+export function useWorkChildren(projectId: string, parentIds: readonly string[]) {
+  const results = useQueries({
+    queries: parentIds.map((id) =>
+      qOptions('Q-0012-01', {
+        path: { project_id: projectId },
+        query: { filter: [`parent:eq:${id}`], page: 1, size: 100 },
+      }),
+    ),
+  });
+  const byParent = new Map<string, { items: WorkItem[]; total: number }>();
+  parentIds.forEach((id, index) => {
+    const data = results[index]?.data;
+    if (data) byParent.set(id, { items: data.items, total: data.total });
+  });
+  return byParent;
 }
 
 /** 다음 작업 — 앞 작업이 모두 끝났고 차단이 아닌 작업, 연결된 요구의 우선순위 순 */

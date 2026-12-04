@@ -165,21 +165,22 @@ test('목록 — 맨 위 작업만 한 쪽 읽고, 담당은 구성원 이름으
   );
 });
 
-test('목록 — 누른 줄의 하위 작업만 그때 읽는다', async () => {
+test('목록 — 누른 줄의 하위 작업만 그때 읽어 같은 표에 들여 잇는다', async () => {
   show('/projects/p1/work');
   const table = await screen.findByRole('table', { name: '작업 표' });
   fireEvent.click(await within(table).findByRole('button', { name: '하위 작업 펼치기' }));
-  const children = await screen.findByRole('table', { name: '하위 작업' });
-  expect(await within(children).findByRole('link', { name: '로그인 화면' })).toBeInTheDocument();
+  // 표 안의 표를 만들지 않는다 — 하위 작업은 같은 표의 줄이다
+  expect(await within(table).findByRole('link', { name: '로그인 화면' })).toBeInTheDocument();
+  expect(screen.getAllByRole('table')).toHaveLength(1);
   const child = listCalls().filter((call) => call.query.getAll('filter').includes('parent:eq:w1'));
   expect(child).toHaveLength(1);
-  expect(child[0].query.get('size')).toBe('50');
+  expect(child[0].query.get('size')).toBe('100');
 });
 
 test('목록 — 조건을 걸면 계층을 접지 않고 맞는 작업을 서버에서 걸러 읽는다', async () => {
   show('/projects/p1/work');
   await screen.findByRole('table', { name: '작업 표' });
-  fireEvent.click(screen.getByRole('button', { name: /조건 더 보기/ }));
+  // 거르기는 도구 줄 한 줄에 바로 있다
   fireEvent.click(screen.getByRole('checkbox', { name: '마감 지난 것만' }));
   await waitFor(() =>
     expect(listCalls().at(-1)?.query.getAll('filter')).toEqual(['overdue:eq:true']),

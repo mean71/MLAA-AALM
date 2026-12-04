@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { HttpError } from '../../../shared/api/http-error';
 import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
 import { canDoIn, useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import type { RecordRef } from '../../../shared/api/generated/types.gen';
 import { useRecord } from '../../../shared/api/use-record';
 import { formatDay, formatWhen } from '../../../shared/lib/when';
 import { Button } from '../../../shared/ui/base/button';
@@ -148,27 +149,20 @@ function Assignee({
   );
 }
 
-/** 이어진 요구 하나의 번호와 제목 — 링크 줄에는 ID만 있어 그 기록을 읽는다(작업 하나에 이어진 요구 수만큼) */
-function LinkedRequirement({ projectId, recordId }: { projectId: string; recordId: string }) {
-  const record = useRecord({ path: { record_id: recordId } }, { retry: false });
-  return (
-    <Link className="text-text-link" to={`/projects/${projectId}/requirements/${recordId}`}>
-      {record.data ? `${record.data.no} ${record.data.title ?? ''}` : '요구'}
-    </Link>
-  );
-}
-
 /** 연결된 요구 — 이 작업이 맡은 요구. 잇고 끊는 곳이 여기다 */
 function LinkedRequirements({
   projectId,
   workId,
   version,
   canWrite,
+  refs,
 }: {
   projectId: string;
   workId: string;
   version: number;
   canWrite: boolean;
+  /** 작업 줄에 실린 연결된 요구(번호 · 제목 · 이을 때 본 버전) — 줄마다 다시 읽지 않는다 */
+  refs: readonly RecordRef[] | undefined;
 }) {
   const links = useWorkLinks(workId);
   const refresh = useWorkRefresh();
@@ -187,27 +181,56 @@ function LinkedRequirements({
       </p>
       {links.isError ? (
         <ErrorState error={links.error} onRetry={() => void links.refetch()} />
-      ) : linked.length ? (
-        <ul data-design-id="PG-SCH-04-T1:t-req" className="mb-3 flex flex-col gap-1 text-lg">
-          {linked.map((row) => (
-            <li key={row.id} className="flex flex-wrap items-center gap-2">
-              <LinkedRequirement projectId={projectId} recordId={row.to_id!} />
-              {canWrite ? (
-                <Button
-                  disabled={write.busy}
-                  onClick={() => void write.run((key) => endRequirementLink(row.id, version, key))}
-                >
-                  끊기
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
       ) : (
-        <p className="mb-3 text-md text-text-subtle">
-          미연결 — 이 작업이 맡은 요구가 없습니다. 다음 작업의 차례는 연결된 요구의 우선순위로
-          정해집니다.
-        </p>
+        <div data-design-id="PG-SCH-04-T1:t-req" className="mb-3">
+          <DataTable
+            label="연결된 요구 표"
+            rows={links.data ? linked : undefined}
+            rowKey={(row) => row.id}
+            emptyText="미연결 — 이 작업이 맡은 요구가 없습니다. 다음 작업의 차례는 연결된 요구의 우선순위로 정해집니다."
+            columns={[
+              { key: 'kind', header: '종류', className: 'whitespace-nowrap', cell: () => '요구' },
+              {
+                key: 'no',
+                header: '번호 · 제목',
+                cell: (row) => {
+                  const ref = refs?.find((item) => item.id === row.to_id);
+                  return (
+                    <Link
+                      className="text-text-link"
+                      to={`/projects/${projectId}/requirements/${row.to_id}`}
+                    >
+                      {ref ? `${ref.no} ${ref.title ?? ''}`.trim() : '요구'}
+                    </Link>
+                  );
+                },
+              },
+              {
+                key: 'ver',
+                header: '이을 때 본 버전',
+                className: 'whitespace-nowrap',
+                cell: (row) => (row.to_ver ? `버전 ${row.to_ver}` : '—'),
+              },
+              {
+                key: 'end',
+                header: '끊기',
+                cell: (row) =>
+                  canWrite ? (
+                    <Button
+                      disabled={write.busy}
+                      onClick={() =>
+                        void write.run((key) => endRequirementLink(row.id, version, key))
+                      }
+                    >
+                      끊기
+                    </Button>
+                  ) : (
+                    '—'
+                  ),
+              },
+            ]}
+          />
+        </div>
       )}
       {canWrite ? (
         <div data-design-id="PG-SCH-04-T2:b-link" className="flex flex-col gap-2">
@@ -728,6 +751,7 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
           workId={workId}
           version={latest.data.version}
           canWrite={canWrite}
+          refs={item?.linked_requirements}
         />
       ) : null}
       {tab === 'order' ? (

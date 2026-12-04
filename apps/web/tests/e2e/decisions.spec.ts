@@ -72,6 +72,14 @@ test('결정을 올리고, 채택하고, 요구에 잇고, 다른 결정으로 �
 
   await test.step('메뉴에서 의사결정으로 가서 결정을 올린다', async () => {
     await member.getByRole('link', { name: '의사결정' }).click();
+    // 메뉴는 의사결정의 현황 탭으로 연다 — 띠와 탭은 탭을 바꿔도 남는다
+    await expect(member).toHaveURL(/\/decisions\?tab=overview$/);
+    await expect(member.getByRole('heading', { name: '의사결정', level: 1 })).toBeVisible();
+    await expect(member.getByText('손댈 것이 없습니다')).toBeVisible();
+    await member
+      .getByRole('navigation', { name: '의사결정의 탭' })
+      .getByRole('link', { name: '결정 기록(ADR)' })
+      .click();
     await expect(member).toHaveURL(/\/decisions$/);
     await expect(member.getByRole('heading', { name: '결정 기록(ADR)' })).toBeVisible();
     await expect(member.getByText('조건에 맞는 결정 기록이 없습니다')).toBeVisible();
@@ -98,6 +106,9 @@ test('결정을 올리고, 채택하고, 요구에 잇고, 다른 결정으로 �
     await expect(page.getByText('채택했습니다')).toBeVisible();
     await expect(page.getByText('상태 승인', { exact: true })).toBeVisible();
     await shot(page, '결정-상세-채택');
+    await page.getByRole('tab', { name: '이력' }).click();
+    await expect(page.getByRole('link', { name: '이력 · 감사에서 보기' })).toBeVisible();
+    await shot(page, '결정-이력');
     // 채택된 결정은 편집하지 않고 변경 요청으로 올린다
     await member.reload();
     await expect(member.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
@@ -156,14 +167,31 @@ test('결정을 올리고, 채택하고, 요구에 잇고, 다른 결정으로 �
     await expect(table.getByText(issued.memberName).first()).toBeVisible();
     await expect(table.getByRole('link', { name: requirementNo, exact: true })).toBeVisible();
     await shot(member, '결정-목록');
-    // 채택을 기다리는 결정만
-    await member.getByRole('button', { name: /조건 더 보기/ }).click();
-    await member.getByLabel('상태').selectOption('제안');
+    // 채택을 기다리는 결정만 — 조건 줄에서 상태로 거르고, 조건은 주소에 남아 새로 고쳐도 그대로다
+    await member.getByRole('search', { name: '결정 찾기' }).getByLabel('상태').selectOption('제안');
+    await expect(member).toHaveURL(/status=/);
     await expect(table.getByRole('link', { name: 'DEC-0002', exact: true })).toBeVisible();
     await expect(table.getByRole('link', { name: 'DEC-0001', exact: true })).toHaveCount(0);
+    await member.reload();
+    await expect(member.getByLabel('상태')).toHaveValue('제안');
+    await expect(table.getByRole('link', { name: 'DEC-0002', exact: true })).toBeVisible();
+    await expect(table.getByRole('link', { name: 'DEC-0001', exact: true })).toHaveCount(0);
+    await shot(member, '결정-목록-거름');
     await member.setViewportSize({ width: 390, height: 844 });
     await shot(member, '결정-목록-휴대폰');
     await member.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  await test.step('현황 탭에서 상태마다의 수와 채택을 기다리는 결정을 본다', async () => {
+    await member.goto(`/projects/${projectId}/decisions?tab=overview`);
+    await expect(member.getByText('채택 대기 1건')).toBeVisible();
+    await expect(member.getByRole('img', { name: /제안 1 · 승인 1/ })).toBeVisible();
+    const waiting = member.getByRole('table', { name: '채택을 기다리는 결정 기록' });
+    await expect(waiting.getByRole('link', { name: 'DEC-0002' })).toBeVisible();
+    await shot(member, '결정-현황');
+    await member.getByRole('link', { name: '가기 ›' }).click();
+    await expect(member.getByLabel('상태')).toHaveValue('제안');
+    await member.goto(`/projects/${projectId}/decisions`);
   });
 
   await test.step('의사결정 관리대장으로 낸다', async () => {

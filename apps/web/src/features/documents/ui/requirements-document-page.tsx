@@ -12,7 +12,7 @@ import { Button } from '../../../shared/ui/base/button';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
-import { formatWhen, isIsoTime } from '../../../shared/lib/when';
+import { formatDay, formatWhen, isIsoTime } from '../../../shared/lib/when';
 
 type Source = NonNullable<NonNullable<Section['rows']>[number]['sources']>[string][number];
 
@@ -53,10 +53,26 @@ function Sources({ sources }: { sources: readonly Source[] | undefined }) {
   ) : null;
 }
 
-/** 칸 값 — 서버가 형식 없이 보낸 시각(ISO 8601)은 화면 공통 날짜 꼴로 */
-function cellText(value: string): string {
-  return isIsoTime(value) ? formatWhen(value) : value;
+/** 칸 값 — 서버가 형식 없이 보낸 시각(ISO 8601)은 화면 공통 날짜 꼴로(촘촘한 표는 날짜만 — 한 줄에 들게) */
+function cellText(value: string, dense = false): string {
+  return isIsoTime(value) ? (dense ? formatDay(value) : formatWhen(value)) : value;
 }
+
+/**
+ * 촘촘한 절 표(요구사항 정의서) — 열이 많아 종이 폭에 들도록 작은 글 · 좁은 여백.
+ * 머리는 낱말 단위로 두 줄까지, 수 열은 머리 글자 폭만, 번호 · 날짜는 꺾지 않는다.
+ */
+const DENSE_CELL = 'border border-paper-border px-1.5 py-1 align-top break-keep';
+const DENSE_HEAD =
+  'border border-paper-border bg-paper-header-bg px-1.5 py-1 align-bottom font-bold break-keep';
+const DENSE_SHAPE = {
+  number: 'min-w-[4.5em] text-center whitespace-nowrap',
+  code: 'text-left whitespace-nowrap',
+  time: 'text-left whitespace-nowrap',
+  text: 'text-left whitespace-pre-wrap',
+} as const;
+/** 종이 위 열 머리를 짧은 낱말로 — 풀이는 문서 끝 일러두기에 */
+const DENSE_TITLES: Readonly<Record<string, string>> = { moscow: '우선순위' };
 
 /** 열의 모양 — 모든 줄이 수이면 좁게 가운데, 기록 번호 · 시각이면 꺾지 않음, 그 밖은 글 */
 function columnShape(rows: Section['rows'], key: string): 'number' | 'code' | 'time' | 'text' {
@@ -133,12 +149,15 @@ function DocumentSection({
   projectId,
   form,
   optional = {},
+  dense = false,
 }: {
   initial: Section;
   projectId: string;
   form: string;
   /** 화면에서만 켜는 열 — 열쇠 → 켰는가. 끈 열은 빼고, 켠 열도 인쇄에는 넣지 않는다 */
   optional?: Readonly<Record<string, boolean>>;
+  /** 촘촘한 표(열이 많은 정의서) */
+  dense?: boolean;
 }) {
   const { section: loaded, busy, error, more } = useDocumentSection(initial, projectId, form);
   const section = {
@@ -160,23 +179,35 @@ function DocumentSection({
         </>
       ) : section.kind === '표' ? (
         <div className="overflow-x-auto">
-          <table aria-label={section.title} className="w-full border-collapse text-md">
+          <table
+            aria-label={section.title}
+            className={'w-full border-collapse ' + (dense ? 'text-sm' : 'text-md')}
+          >
             <thead>
               <tr>
                 {(section.columns ?? []).map((column) => (
                   <th
                     key={column.key}
                     scope="col"
+                    title={dense && DENSE_TITLES[column.key] ? column.title : undefined}
                     className={
-                      TABLE_HEAD +
-                      ' ' +
-                      SHAPE_CLASS[shapes[column.key] ?? 'text'] +
-                      (column.key === 'title' ? ' min-w-56' : '') +
-                      (WIDE_COLUMNS[column.key] ?? '') +
-                      screenOnly(column.key)
+                      dense
+                        ? DENSE_HEAD +
+                          ' ' +
+                          DENSE_SHAPE[shapes[column.key] ?? 'text'] +
+                          (column.key === 'title' ? ' min-w-40' : '') +
+                          (column.key === 'no' || shapes[column.key] === 'time'
+                            ? ' whitespace-nowrap'
+                            : '')
+                        : TABLE_HEAD +
+                          ' ' +
+                          SHAPE_CLASS[shapes[column.key] ?? 'text'] +
+                          (column.key === 'title' ? ' min-w-56' : '') +
+                          (WIDE_COLUMNS[column.key] ?? '') +
+                          screenOnly(column.key)
                     }
                   >
-                    {column.title}
+                    {(dense && DENSE_TITLES[column.key]) || column.title}
                   </th>
                 ))}
               </tr>
@@ -189,15 +220,20 @@ function DocumentSection({
                       <td
                         key={column.key}
                         className={
-                          TABLE_CELL +
-                          ' ' +
-                          SHAPE_CLASS[shapes[column.key] ?? 'text'] +
-                          screenOnly(column.key)
+                          dense
+                            ? DENSE_CELL +
+                              ' ' +
+                              DENSE_SHAPE[shapes[column.key] ?? 'text'] +
+                              (column.key === 'no' ? ' whitespace-nowrap' : '')
+                            : TABLE_CELL +
+                              ' ' +
+                              SHAPE_CLASS[shapes[column.key] ?? 'text'] +
+                              screenOnly(column.key)
                         }
                       >
-                        {cellText(row.cells[column.key] ?? '') ? (
+                        {cellText(row.cells[column.key] ?? '', dense) ? (
                           <CellValue
-                            text={cellText(row.cells[column.key] ?? '')}
+                            text={cellText(row.cells[column.key] ?? '', dense)}
                             columnKey={column.key}
                             sources={row.sources?.[column.key]}
                             projectId={projectId}
@@ -470,6 +506,8 @@ export function DocumentFormPage({
     Object.fromEntries(OPTIONAL_COLUMNS.map(({ key }) => [key, false])),
   );
   const document = useQ('Q-0046-01', { path: { project_id: projectId, form } });
+  // 보기 — 문서(종이) · 표(같은 조회를 화면 표로). 요구사항 정의서만
+  const [view, setView] = useState<'문서' | '표'>('문서');
   if (document.isError && !document.data) {
     if (
       document.error instanceof HttpError &&
@@ -498,6 +536,11 @@ export function DocumentFormPage({
   // 추적표의 미추적 항목 · 낡음 수는 요약 칸에 — 식별 줄에는 나머지 셈만
   const shownInSummary: readonly string[] = trace ? [...GAPS, ...STALE_KEYS] : [];
   const base = '/projects/' + encodeURIComponent(projectId);
+  const dense = screenId === 'PG-REQ-12';
+  const asTable = dense && view === '표';
+  const hasPriority = data.sections.some((section) =>
+    (section.columns ?? []).some((column) => column.key === 'moscow'),
+  );
   return (
     <div data-screen-id={screenId}>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-md">
@@ -548,6 +591,40 @@ export function DocumentFormPage({
                 </div>
               ))}
             </dl>
+            {dense ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="radiogroup"
+                  aria-label="보기"
+                  data-design-id="PG-REQ-12:view"
+                  className="inline-flex overflow-hidden rounded-md border border-surface-border-strong"
+                >
+                  {(['문서', '표'] as const).map((value) => (
+                    <label
+                      key={value}
+                      className={
+                        'flex h-8 cursor-pointer items-center px-3 text-md ' +
+                        (view === value
+                          ? 'bg-state-selected font-semibold text-text-strong'
+                          : 'bg-surface-raised text-text-default')
+                      }
+                    >
+                      <input
+                        type="radio"
+                        name="document-view"
+                        className="sr-only"
+                        checked={view === value}
+                        onChange={() => setView(value)}
+                      />
+                      {value}
+                    </label>
+                  ))}
+                </div>
+                <Button data-design-id="PG-REQ-12:b-print" onClick={() => window.print()}>
+                  인쇄 미리보기
+                </Button>
+              </div>
+            ) : null}
             <nav aria-label={t('doc.toc')} data-design-id={ids.toc}>
               <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.toc')}</h2>
               <ul className="space-y-2">
@@ -600,9 +677,14 @@ export function DocumentFormPage({
             {trace ? <TraceSummary data={data} projectId={projectId} /> : null}
             <article
               aria-label={data.form_name}
-              className="w-full max-w-5xl min-w-0 border border-paper-border bg-paper-bg p-5 text-paper-text shadow-sm tablet:p-8"
+              className={
+                asTable
+                  ? 'w-full min-w-0 rounded-card border border-surface-border bg-surface-raised p-4 text-text-default'
+                  : 'w-full min-w-0 border border-paper-border bg-paper-bg p-5 text-paper-text shadow-sm ' +
+                    (dense ? 'tablet:p-6' : 'max-w-5xl tablet:p-8')
+              }
             >
-              <PaperHead data={data} screenId={screenId} />
+              {asTable ? null : <PaperHead data={data} screenId={screenId} />}
               {data.sections.length ? (
                 <div data-design-id={ids.body}>
                   {data.sections.map((section) => (
@@ -612,13 +694,20 @@ export function DocumentFormPage({
                       projectId={projectId}
                       form={form}
                       optional={trace ? optional : undefined}
+                      dense={dense}
                     />
                   ))}
                 </div>
               ) : (
                 <p>{t('doc.unwritten')}</p>
               )}
-              <SignBox screenId={screenId} />
+              {dense && hasPriority ? (
+                <p className="mt-2 text-sm">
+                  일러두기 — 우선순위: 필수 · 권장 · 선택 · 제외(MoSCoW). 수용 기준 줄의 등급 가운데
+                  가장 높은 것
+                </p>
+              ) : null}
+              {asTable ? null : <SignBox screenId={screenId} />}
             </article>
             <section
               id="document-ready"

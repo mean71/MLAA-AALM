@@ -410,7 +410,8 @@ test('요구 기본 열과 옆 상세 — 자세히에서 전체 화면으로 �
   const row = link.closest('tr')!;
   expect(within(row).getByText('REQ-0001')).toBeInTheDocument();
   expect(within(row).getByText('기능')).toBeInTheDocument();
-  expect(within(row).getByText('초안')).toBeInTheDocument();
+  // 상태는 요구 상태 칩(후보 · 승인 · 보류 · 폐기) — 기록의 초안 · 승인이 아니다
+  expect(within(row).getByText('후보')).toBeInTheDocument();
   expect(within(table).queryByRole('columnheader', { name: '버전' })).toBeNull();
   fireEvent.click(link);
   const peek = await screen.findByRole('complementary', { name: '고른 요구' });
@@ -441,7 +442,7 @@ test('쓰기 권한이 없으면 요구 만들기가 막혀 있고 까닭이 보
   // 기능 영역 더하기 · 편집과 줄의 편집 단추는 아예 없다 — 누른 뒤 거부되는 단추를 남기지 않는다
   expect(screen.queryByRole('button', { name: '기능 영역 추가' })).toBeNull();
   expect(screen.queryByRole('button', { name: /^기능 영역 편집/ })).toBeNull();
-  expect(screen.queryByRole('button', { name: /^이름 편집/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^편집 — / })).toBeNull();
 });
 
 test('요구 만들기 — 목록 옆 패널에서 이름 · 분류 · 기능 영역을 적어 저장하면 번호가 붙은 상세가 열린다', async () => {
@@ -719,7 +720,9 @@ test('목차의 [그 마디만 보기]는 그 기능 영역으로 거르고 다�
   await waitFor(() =>
     expect(
       seen
-        .findLast((item) => item.call === 'GET /api/v1/projects/p1/requirements')!
+        .findLast(
+          (item) => item.call === 'GET /api/v1/projects/p1/requirements' && item.query.has('sort'),
+        )!
         .query.get('area_id'),
     ).toBe(AREA),
   );
@@ -731,7 +734,9 @@ test('목차의 [그 마디만 보기]는 그 기능 영역으로 거르고 다�
   await waitFor(() =>
     expect(
       seen
-        .findLast((item) => item.call === 'GET /api/v1/projects/p1/requirements')!
+        .findLast(
+          (item) => item.call === 'GET /api/v1/projects/p1/requirements' && item.query.has('sort'),
+        )!
         .query.has('area_id'),
     ).toBe(false),
   );
@@ -745,7 +750,9 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
   expect(screen.getByLabelText('검색어')).toBeEnabled();
   // 작업 사정 안내는 두지 않는다
   expect(screen.queryByText(/준비되지/)).toBeNull();
-  const call = seen.findLast((item) => item.call === 'GET /api/v1/projects/p1/requirements')!;
+  const call = seen.findLast(
+    (item) => item.call === 'GET /api/v1/projects/p1/requirements' && item.query.has('sort'),
+  )!;
   expect(Object.fromEntries(call.query)).toEqual({
     page: '3',
     size: '25',
@@ -768,7 +775,9 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
   await waitFor(() =>
     expect(
       Object.fromEntries(
-        seen.findLast((item) => item.call === 'GET /api/v1/projects/p1/requirements')!.query,
+        seen.findLast(
+          (item) => item.call === 'GET /api/v1/projects/p1/requirements' && item.query.has('sort'),
+        )!.query,
       ),
     ).toEqual({ page: '1', size: '25', include_discarded: 'false', sort: 'no' }),
   );
@@ -938,7 +947,9 @@ test('업무 규칙은 수용 기준과 나눠 보이고 같은 기록의 새 �
 
 test('목록의 제자리 편집은 딸린 줄 전체를 읽고 내가 본 버전으로 문장만 바꾼다', async () => {
   renderApp('/projects/p1/requirements');
-  fireEvent.click(await screen.findByRole('button', { name: '이름 편집 — REQ-0001' }));
+  // 칸을 두 번 누르면 그 칸만 입력으로 바뀐다
+  const name = await screen.findByRole('button', { name: '초대로만 가입한다' });
+  fireEvent.doubleClick(name.parentElement!);
   const form = await screen.findByRole('form', { name: '이름 제자리 편집' });
   fireEvent.change(within(form).getByLabelText('이름'), {
     target: { value: '제자리에서 고친 이름' },
@@ -955,9 +966,9 @@ test('목록의 제자리 편집은 딸린 줄 전체를 읽고 내가 본 버�
 
 test('목록보다 새 버전을 읽으면 제자리 편집은 자동으로 덮어쓰지 않는다', async () => {
   renderApp('/projects/p1/requirements');
-  const edit = await screen.findByRole('button', { name: '이름 편집 — REQ-0001' });
+  const name = await screen.findByRole('button', { name: '초대로만 가입한다' });
   store[0].version = 2;
-  fireEvent.click(edit);
+  fireEvent.doubleClick(name.parentElement!);
   const form = await screen.findByRole('form', { name: '이름 제자리 편집' });
   expect(await within(form).findByRole('alert')).toHaveTextContent('다른 사람이 먼저 고쳤습니다');
   expect(within(form).getByRole('button', { name: '저장' })).toBeDisabled();
@@ -1420,4 +1431,16 @@ test('요구 상세 › 이력 › 재확인 — 머리가 이미 읽은 열린 
     await within(table).findByRole('link', { name: 'REQ-0002 상위' }, { timeout: 3000 }),
   ).toBeInTheDocument();
   await waitFor(() => expect(seen.some((item) => item.query.has('close'))).toBe(true));
+});
+
+test('줄 끝 [편집] 하나로 편집 패널을 열고, 옆 패널이 열리면 담당 열을 접는다', async () => {
+  renderApp('/projects/p1/requirements');
+  const table = await screen.findByRole('table', { name: '요구 표' });
+  await within(table).findByRole('button', { name: '초대로만 가입한다' });
+  expect(within(table).getByRole('columnheader', { name: '담당' })).toBeInTheDocument();
+  expect(within(table).getAllByRole('button', { name: /^편집 — REQ-0001$/ })).toHaveLength(1);
+  fireEvent.click(within(table).getByRole('button', { name: '편집 — REQ-0001' }));
+  expect(await screen.findByRole('complementary', { name: '요구 편집' })).toBeInTheDocument();
+  expect(within(table).queryByRole('columnheader', { name: '담당' })).toBeNull();
+  expect(within(table).getByRole('columnheader', { name: '상태' })).toBeInTheDocument();
 });

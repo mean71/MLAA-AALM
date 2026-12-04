@@ -12,6 +12,7 @@ import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
 import { Button, IconButton } from '../../../shared/ui/base/button';
 import { Icon } from '../../../shared/ui/icon/icon';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import {
   isProjectArchived,
   useProjectPermissions,
@@ -24,6 +25,8 @@ import {
   fieldValuesOf,
   isApprovedState,
   readFieldValues,
+  REQUIREMENT_STATE_TONE,
+  requirementState,
   toFieldValues,
   type RequirementRow,
 } from '../model/requirements';
@@ -75,11 +78,13 @@ function RequirementPeek({
       record={record}
       onClose={onClose}
       display={(key, values) =>
-        key === 'req.group'
-          ? (areas.data?.find((a) => a.id === values['req.group'])?.title ??
-            (values['req.group'] as string | undefined) ??
-            '미정')
-          : undefined
+        key === 'req.status' && record.data
+          ? requirementState(record.data)
+          : key === 'req.group'
+            ? (areas.data?.find((a) => a.id === values['req.group'])?.title ??
+              (values['req.group'] as string | undefined) ??
+              '미정')
+            : undefined
       }
       actions={
         <>
@@ -273,6 +278,8 @@ export function RequirementsPage({
   const parentFilter = search.get('parent') ?? '';
   // 목차 마디의 [그 마디만 보기] — 지금 버전이 그 기능 영역에 든 요구만 남긴다
   const areaFilter = search.get('area') ?? '';
+  // 목차에 폐기한 기능 영역도 보일지 — 켜면 흐리게
+  const withDiscardedAreas = search.get('arch') === '1';
   const [inline, setInline] = useState<{
     id: string;
     field: 'title' | 'req.class' | 'req.group' | 'req.status';
@@ -334,6 +341,8 @@ export function RequirementsPage({
   const todoOpen = search.get('panel') === TODO_PANEL;
   const peekId = search.get('selected');
   const rows = requirements.data?.items;
+  // 옆 패널(엿보기 · 편집 · 결재할 일)이 열리면 표가 좁아진다 — 담당 · 골라 더 본 열을 접고 이름을 줄여 상태 열이 잘리지 않게 한다
+  const sideOpen = !!(peekId || editing || addingArea || todoOpen);
   const members = useMemberNames(projectId);
   const filterCount = [
     kind,
@@ -346,6 +355,13 @@ export function RequirementsPage({
     parentFilter,
     areaFilter,
   ].filter(Boolean).length;
+  // 거르기가 걸렸을 때만 전체 수를 따로 센다(가장 작은 쪽 하나)
+  const narrowed = !!(keyword || filterCount);
+  const all = useQ(
+    'Q-0023-08',
+    { path: { project_id: projectId }, query: { page: 1, size: 25 } },
+    { enabled: narrowed },
+  );
   const setPanel = (open: boolean) => {
     const next = new URLSearchParams(search);
     if (open) {
@@ -389,6 +405,8 @@ export function RequirementsPage({
     ].forEach((key) => next.delete(key));
     setSearch(next);
   };
+  // 제자리 편집 — 칸을 두 번 누르면 그 칸만 고르기 · 입력으로 바뀐다(단추는 줄 끝 [편집] 하나)
+  const inlineEditable = (row: RequirementRow) => !blocked && !isApprovedState(row.state);
   const editCell = (
     row: RequirementRow,
     field: 'title' | 'req.class' | 'req.group' | 'req.status',
@@ -407,15 +425,8 @@ export function RequirementsPage({
           reload();
         }}
       />
-    ) : !blocked && !isApprovedState(row.state) ? (
-      <Button
-        className="shrink-0"
-        aria-label={label + ' 편집 — ' + row.no}
-        onClick={() => setInline({ id: row.id, field })}
-      >
-        편집
-      </Button>
     ) : null;
+  const inlineHint = '두 번 누르면 이 칸만 고칩니다';
   // 승인된 적이 없는 요구만 휴지통으로 간다 — 승인된 적이 있으면 상태를 폐기로 바꿔 범위에서 뺀다
   const trashable = (row: RequirementRow) => !blocked && row.approved_version == null;
   const togglePick = (row: RequirementRow) => {
@@ -466,58 +477,72 @@ export function RequirementsPage({
     {
       key: 'title',
       header: '이름',
-      className: 'max-w-64',
-      cell: (row) => (
-        // 옆 패널이 열려 표가 좁아지면 줄을 바꿔 [편집]이 이름 글자에 겹치지 않게 한다
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <button
-            type="button"
-            title={row.title}
-            className="min-w-0 max-w-full truncate rounded-sm font-semibold text-text-link"
-            onClick={() => openPeek(row)}
+      className: sideOpen ? 'max-w-40' : 'max-w-96',
+      cell: (row) =>
+        inline?.id === row.id && inline.field === 'title' ? (
+          editCell(row, 'title', '이름')
+        ) : (
+          // 이름은 한 줄 — 넘치면 줄임표로 자르고 전체는 올렸을 때 보인다
+          <div
+            className="flex min-w-0 items-center gap-2"
+            title={inlineEditable(row) ? inlineHint : undefined}
+            onDoubleClick={
+              inlineEditable(row) ? () => setInline({ id: row.id, field: 'title' }) : undefined
+            }
           >
-            {row.title}
-          </button>
-          {editCell(row, 'title', '이름')}
-          {keyword && row.matches?.length ? (
-            <span
-              className="shrink-0 text-md text-text-muted"
-              data-field-id="hit-place"
-              data-design-id="PG-REQ-01:n-achit"
-            >
-              찾은 곳: {matchPlaces(row.matches)}
-            </span>
-          ) : null}
-          {criteriaCount(row) > 0 ? (
             <button
               type="button"
-              data-design-id="PG-REQ-01:n-srs"
-              aria-label={`${row.no} 수용 기준 · 규칙 펴기`}
-              aria-expanded={expanded.includes(row.id)}
-              className="shrink-0 rounded-sm text-md text-text-muted underline"
-              onClick={() =>
-                setExpanded((old) =>
-                  old.includes(row.id) ? old.filter((id) => id !== row.id) : [...old, row.id],
-                )
-              }
+              title={row.title}
+              className="min-w-0 truncate rounded-sm font-semibold text-text-link"
+              onClick={() => openPeek(row)}
             >
-              수용 기준 · 규칙 {criteriaCount(row)}
+              {row.title}
             </button>
-          ) : null}
-        </div>
-      ),
+            {keyword && row.matches?.length ? (
+              <span
+                className="shrink-0 whitespace-nowrap text-md text-text-muted"
+                data-field-id="hit-place"
+                data-design-id="PG-REQ-01:n-achit"
+              >
+                찾은 곳: {matchPlaces(row.matches)}
+              </span>
+            ) : null}
+            {criteriaCount(row) > 0 && !sideOpen ? (
+              <button
+                type="button"
+                data-design-id="PG-REQ-01:n-srs"
+                aria-label={`${row.no} 수용 기준 · 규칙 펴기`}
+                aria-expanded={expanded.includes(row.id)}
+                className="shrink-0 whitespace-nowrap rounded-sm text-md text-text-muted"
+                onClick={() =>
+                  setExpanded((old) =>
+                    old.includes(row.id) ? old.filter((id) => id !== row.id) : [...old, row.id],
+                  )
+                }
+              >
+                {expanded.includes(row.id) ? '▾' : '▸'} 수용 기준 {criteriaCount(row)}
+              </button>
+            ) : null}
+          </div>
+        ),
     },
     {
       key: 'class',
       header: '분류',
-      cell: (row) => (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="whitespace-nowrap">
+      className: 'whitespace-nowrap',
+      cell: (row) =>
+        inline?.id === row.id && inline.field === 'req.class' ? (
+          editCell(row, 'req.class', '분류')
+        ) : (
+          <span
+            title={inlineEditable(row) ? inlineHint : undefined}
+            onDoubleClick={
+              inlineEditable(row) ? () => setInline({ id: row.id, field: 'req.class' }) : undefined
+            }
+          >
             {readFieldValues(fieldValuesOf(row))['req.class'] ?? '미정'}
           </span>
-          {editCell(row, 'req.class', '분류')}
-        </div>
-      ),
+        ),
     },
     {
       key: 'priority',
@@ -529,22 +554,34 @@ export function RequirementsPage({
         </span>
       ),
     },
-    { key: 'state', header: '상태', className: 'whitespace-nowrap', cell: (row) => row.state },
     {
-      key: 'owner',
-      header: '담당',
+      key: 'state',
+      header: '상태',
       className: 'whitespace-nowrap',
-      cell: (row) =>
-        row.shown_assignee ? (
-          <span className={row.shown_assignee.inherited ? 'text-text-subtle' : undefined}>
-            {members.names.get(row.shown_assignee.member_id) ||
-              t('assign.member', { id: row.shown_assignee.member_id.slice(0, 8) })}
-            {row.shown_assignee.inherited ? ' · 물려받음' : ''}
-          </span>
-        ) : (
-          t('assign.none')
-        ),
+      cell: (row) => {
+        const value = requirementState(row);
+        return <StatusBadge tone={REQUIREMENT_STATE_TONE[value]}>{value}</StatusBadge>;
+      },
     },
+    ...(sideOpen
+      ? []
+      : [
+          {
+            key: 'owner',
+            header: '담당',
+            className: 'whitespace-nowrap',
+            cell: (row: RequirementRow) =>
+              row.shown_assignee ? (
+                <span className={row.shown_assignee.inherited ? 'text-text-subtle' : undefined}>
+                  {members.names.get(row.shown_assignee.member_id) ||
+                    t('assign.member', { id: row.shown_assignee.member_id.slice(0, 8) })}
+                  {row.shown_assignee.inherited ? ' · 물려받음' : ''}
+                </span>
+              ) : (
+                t('assign.none')
+              ),
+          },
+        ]),
   ];
   const extra: Column<RequirementRow>[] = [
     {
@@ -587,7 +624,21 @@ export function RequirementsPage({
       cell: (row) => readFieldValues(fieldValuesOf(row))['req.memo'] || '해당 없음',
     },
   ];
-  cols.push(...extra.filter((col) => optionalColumns.includes(col.key)));
+  if (!sideOpen) cols.push(...extra.filter((col) => optionalColumns.includes(col.key)));
+  if (!blocked)
+    cols.push({
+      key: 'actions',
+      header: '',
+      className: 'w-10 whitespace-nowrap',
+      cell: (row) => (
+        <IconButton
+          label={(isApprovedState(row.state) ? t('req.propose') : '편집') + ' — ' + row.no}
+          onClick={() => openEdit(row)}
+        >
+          <Icon name="pen" size="sm" />
+        </IconButton>
+      ),
+    });
   if (requirements.isError && !requirements.data) {
     if (
       requirements.error instanceof HttpError &&
@@ -605,7 +656,7 @@ export function RequirementsPage({
   // 기능 영역은 평면이다 — 「공통」을 맨 위에 두고 나머지는 받은 차례대로
   const areaNode = (area: AreaItem): React.ReactNode => {
     return (
-      <li key={area.id}>
+      <li key={area.id} className={area.display_status === '폐기' ? 'opacity-60' : undefined}>
         <div className="flex items-center gap-1 py-0.5">
           <button
             type="button"
@@ -755,7 +806,9 @@ export function RequirementsPage({
                 {[
                   ...areas.data.filter((area) => area.is_common),
                   ...areas.data.filter((area) => !area.is_common),
-                ].map((area) => areaNode(area))}
+                ]
+                  .filter((area) => withDiscardedAreas || area.display_status !== '폐기')
+                  .map((area) => areaNode(area))}
               </ul>
             ) : (
               <p className="text-md text-text-muted">{t('area.empty')}</p>
@@ -834,6 +887,12 @@ export function RequirementsPage({
         onChange={(id) => update('parent', id)}
       />
       <Checkbox
+        data-design-id="PG-REQ-01:arch"
+        label="폐기한 기능 영역 포함"
+        checked={withDiscardedAreas}
+        onChange={(e) => update('arch', e.target.checked ? '1' : '', false)}
+      />
+      <Checkbox
         label="폐기 포함"
         checked={includeDiscarded}
         onChange={(e) => update('include_discarded', String(e.target.checked))}
@@ -851,6 +910,20 @@ export function RequirementsPage({
       </SelectField>
     </>
   );
+  // 빠진 것 수 — 도구 줄 안의 칩(따로 띠를 두지 않는다)
+  const gapChips = requirements.data?.gaps ? (
+    <span aria-label="빠진 것 수" role="group" className="flex flex-wrap items-center gap-2">
+      {Object.entries(requirements.data.gaps).map(([name, count]) => (
+        <Button
+          key={name}
+          aria-pressed={only === name}
+          onClick={() => update('only', only === name ? '' : name)}
+        >
+          {name} {count}
+        </Button>
+      ))}
+    </span>
+  ) : null;
   const bands = (
     <>
       <ApprovalTodoBand
@@ -858,19 +931,6 @@ export function RequirementsPage({
         open={todoOpen}
         onToggle={() => update('panel', todoOpen ? '' : TODO_PANEL, false)}
       />
-      {requirements.data?.gaps ? (
-        <div aria-label="빠진 것 수" className="mb-3 flex flex-wrap gap-2">
-          {Object.entries(requirements.data.gaps).map(([name, count]) => (
-            <Button
-              key={name}
-              aria-pressed={only === name}
-              onClick={() => update('only', only === name ? '' : name)}
-            >
-              {name} {count}
-            </Button>
-          ))}
-        </div>
-      ) : null}
       {areaSaved ? (
         <p role="status" className="mb-3 text-tone-success-fg">
           {t('area.saved')}
@@ -907,6 +967,9 @@ export function RequirementsPage({
             />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
+              <span data-design-id="PG-REQ-01:n-rsel" className="text-md text-text-strong">
+                고른 요구 {picked.length}
+              </span>
               <Button
                 variant="danger"
                 onClick={() => {
@@ -1006,6 +1069,18 @@ export function RequirementsPage({
       screenId="PG-REQ-01"
       title={t('page.requirements.title')}
       titleDesignId="PG-REQ-01:title"
+      titleNote={
+        requirements.data && !trash ? (
+          <span
+            data-design-id="PG-REQ-01:n-hit"
+            title={narrowed ? '찾은 요구 / 전체 요구' : '전체 요구'}
+          >
+            {narrowed
+              ? `${requirements.data.total} / ${all.data?.total ?? '…'}`
+              : requirements.data.total}
+          </span>
+        ) : null
+      }
       headActions={
         <>
           <Button
@@ -1054,6 +1129,7 @@ export function RequirementsPage({
         <>
           {trashSwitch}
           {tocToggle}
+          {gapChips}
         </>
       }
       pageSize={{
@@ -1107,7 +1183,7 @@ export function RequirementsPage({
               total: requirements.data.total,
               showRange: true,
               onPage: (n) => update('page', String(n), false),
-              designIds: { range: 'PG-REQ-01:n-hit', nav: 'PG-REQ-01:pg-nav' },
+              designIds: { nav: 'PG-REQ-01:pg-nav' },
             }
           : undefined,
       }}

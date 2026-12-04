@@ -114,3 +114,23 @@ export function matchPlaces(
     .filter(Boolean)
     .join(' · ');
 }
+
+/** 요구 상태 — 입력 값은 후보 · 보류 · 폐기, 「승인」은 승인본이 있다는 사실의 계산(기록의 초안 · 승인 상태와 다르다) */
+export type RequirementState = '후보' | '승인' | '보류' | '폐기';
+
+export function requirementState(row: {
+  approved_version?: number | null;
+  field_values?: unknown;
+}): RequirementState {
+  const status = readFieldValues(fieldValuesOf(row))['req.status'];
+  if (status === '보류' || status === '폐기') return status;
+  return row.approved_version != null ? '승인' : '후보';
+}
+
+/** 요구 상태의 색 — 글과 함께 보인다(색만으로 가르지 않는다) */
+export const REQUIREMENT_STATE_TONE = {
+  후보: 'info',
+  승인: 'success',
+  보류: 'warning',
+  폐기: 'neutral',
+} as const satisfies Record<RequirementState, string>;

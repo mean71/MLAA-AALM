@@ -1,4 +1,4 @@
-import { DESCRIPTION_FIELD, STATE_FIELD, type KindScreen } from '../../foundation/records';
+import { DESCRIPTION_FIELD, type KindScreen } from '../../foundation/records';
 import { APPLICABLE_FIELDS } from './requirements';
 
 /** 줄 번호 · 내용 · 검증 방법 — 요구의 줄 표가 함께 쓰는 열 */
@@ -75,7 +75,8 @@ export const REQUIREMENT_SCREEN: KindScreen = {
       designId: 'PG-REQ-03:note',
     },
   ],
-  peekFields: ['req.class', STATE_FIELD, 'req.group', 'req.solution', 'req.memo'],
+  // 상태는 요구 상태(후보 · 승인 · 보류 · 폐기) — 기록의 초안 · 승인이 아니다
+  peekFields: ['req.class', 'req.status', 'req.group', 'req.solution', 'req.memo'],
   detailFields: [
     'req.class',
     'req.group',

@@ -14,6 +14,8 @@ export interface RecordListFrameProps<Row> {
   screenId: string;
   title: string;
   titleDesignId?: string;
+  /** 제목 옆의 작은 글(유효 n / 전체 n 같은 수) */
+  titleNote?: ReactNode;
   /** 머리의 주 행위(문서로 보기 · 새로 만들기 …) */
   headActions?: ReactNode;
   search: {
@@ -78,6 +80,7 @@ export function RecordListFrame<Row>({
   screenId,
   title,
   titleDesignId,
+  titleNote,
   headActions,
   search,
   conditions,
@@ -113,7 +116,12 @@ export function RecordListFrame<Row>({
         }
       }}
     >
-      <PageHead titleDesignId={titleDesignId} title={title} actions={headActions} />
+      <PageHead
+        titleDesignId={titleDesignId}
+        title={title}
+        note={titleNote}
+        actions={headActions}
+      />
       <form
         role="search"
         aria-label={search.label}

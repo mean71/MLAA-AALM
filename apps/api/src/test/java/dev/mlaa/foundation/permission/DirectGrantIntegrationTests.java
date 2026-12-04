@@ -1333,6 +1333,88 @@ class DirectGrantIntegrationTests {
   }
 
   @Test
+  void 프로젝트_범위로_설정과_보관을_담은_조직_역할은_그_프로젝트만_다루고_새_프로젝트는_만들지_못한다() throws Exception {
+    String project =
+        flows
+            .body(makeProject(owner, "맡긴 프로젝트").andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    giveRole(workerId, "프로젝트", project, "P-PROJECT,P-VIEW-CONTENT", "");
+
+    mvc.perform(get("/api/v1/me/permissions").param("project_id", project).cookie(worker))
+        .andExpect(jsonPath("$.actions[?(@ == 'P-PROJECT')]").isNotEmpty())
+        .andExpect(jsonPath("$.actions[?(@ == 'P-PROJECT-CREATE')]").isEmpty());
+    makeProject(worker, "새 프로젝트").andExpect(status().isForbidden());
+    assertThat(count("select count(*) from mlaa.project")).isEqualTo(1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where action_id = 'P-PROJECT-CREATE'"
+                    + " and decision = '거부' and acc_id = '"
+                    + workerId
+                    + "'"))
+        .isEqualTo(1);
+    // 받은 프로젝트의 보관은 한다
+    archive(worker, project, 1).andExpect(status().isOk());
+  }
+
+  @Test
+  void 조직_범위와_프로젝트_범위_할당을_함께_가진_계정은_둘을_각각_덮을_때만_폐기한다() throws Exception {
+    String project =
+        flows
+            .body(makeProject(owner, "함께 가진 프로젝트").andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    // 대상: 조직 범위 역할(팀 관리) + 프로젝트 범위 역할(조회자)
+    giveRole(workerId, "조직", null, "P-TEAM-WRITE,P-VIEW-META", "");
+    flows.grantProjectRole(owner, worker, Seeds.VIEWER_ROLE, project);
+    String viewerActions =
+        text(
+            "select string_agg(action_id, ',' order by action_id) from mlaa.role_allowed_action"
+                + " where role_id = '"
+                + Seeds.VIEWER_ROLE
+                + "' and ver = 1");
+    String manage = "P-ACCOUNT-ISSUE,P-ACCOUNT-LINK,P-GRANT,P-VIEW-META";
+
+    // 프로젝트 쪽(조회자)만 줄 수 있는 계정 · 조직 쪽(팀 관리)만 줄 수 있는 계정 — 둘 다 폐기하지 못한다
+    Cookie projectSide = flows.workSession(owner, "project-side@example.test", Seeds.MEMBER_ROLE);
+    giveRole(me(projectSide), "조직", null, manage, viewerActions);
+    Cookie orgSide = flows.workSession(owner, "org-side@example.test", Seeds.MEMBER_ROLE);
+    giveRole(me(orgSide), "조직", null, manage, "P-TEAM-WRITE,P-VIEW-META");
+    for (Cookie half : List.of(projectSide, orgSide)) {
+      mvc.perform(flows.write("/api/v1/org/accounts/" + workerId + "/retire", "{}", half))
+          .andExpect(status().isForbidden());
+      mvc.perform(flows.write("/api/v1/org/accounts/" + workerId + "/unlink", "{}", half))
+          .andExpect(status().isForbidden());
+    }
+    assertThat(
+            count(
+                "select count(*) from mlaa.account where id = '"
+                    + workerId
+                    + "' and retired_at is not null"))
+        .isZero();
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where decision = '거부' and reason = '범위_밖'"
+                    + " and target_id = '"
+                    + workerId
+                    + "'"))
+        .isEqualTo(4);
+
+    // 할당 둘로 조직 쪽과 프로젝트 쪽을 각각 덮는 계정은 폐기한다(대상의 할당 하나하나를 내 할당 하나가 덮으면 된다)
+    Cookie both = flows.workSession(owner, "both@example.test", Seeds.MEMBER_ROLE);
+    giveRole(me(both), "조직", null, manage, viewerActions);
+    giveRole(me(both), "조직", null, "P-GRANT,P-VIEW-META", "P-TEAM-WRITE,P-VIEW-META");
+    mvc.perform(flows.write("/api/v1/org/accounts/" + workerId + "/retire", "{}", both))
+        .andExpect(status().isOk());
+    assertThat(
+            count(
+                "select count(*) from mlaa.account where id = '"
+                    + workerId
+                    + "' and retired_at is not null"))
+        .isEqualTo(1);
+  }
+
+  @Test
   void 남의_계정에_켜진_직접_허용은_내가_그_권한을_켤_수_있을_때만_끈다() throws Exception {
     String grant = enabled(owner, workerId, null);
     // 역할 주기는 있지만 프로젝트 만들기를 줄 수 없는 계정

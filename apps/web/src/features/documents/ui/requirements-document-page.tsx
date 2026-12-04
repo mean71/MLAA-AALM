@@ -62,11 +62,27 @@ function cellText(value: string, dense = false): string {
  * 촘촘한 절 표(요구사항 정의서) — 열이 많아 종이 폭에 들도록 작은 글 · 좁은 여백.
  * 머리는 낱말 단위로 두 줄까지, 수 열은 머리 글자 폭만, 번호 · 날짜는 꺾지 않는다.
  */
-const DENSE_CELL = 'border border-paper-border px-1.5 py-1 align-top break-keep';
+const DENSE_CELL = 'border border-paper-border px-1 py-1 align-top break-keep';
 const DENSE_HEAD =
-  'border border-paper-border bg-paper-header-bg px-1.5 py-1 align-bottom font-bold break-keep';
+  'border border-paper-border bg-paper-header-bg px-1 py-1 align-bottom font-bold break-keep';
+/** 값이 짧은 열 — 낱말이 글자마다 꺾이지 않게 한 줄로 둔다(제목 · 적용 분야만 꺾는다) */
+const SHORT_COLUMNS = new Set([
+  'no',
+  'class',
+  'release',
+  'status',
+  'version',
+  'criteria',
+  'tasks',
+  'decisions',
+  'open_change_requests',
+  'stale_links',
+  'updated_at',
+]);
+/** 머리를 두 줄 안에 — 머리 글자 수의 반쯤을 열의 최소 폭으로 */
+const headWidth = (title: string) => ({ minWidth: `${Math.ceil(title.length / 2) + 0.5}em` });
 const DENSE_SHAPE = {
-  number: 'min-w-[4.5em] text-center whitespace-nowrap',
+  number: 'text-center whitespace-nowrap',
   code: 'text-left whitespace-nowrap',
   time: 'text-left whitespace-nowrap',
   text: 'text-left whitespace-pre-wrap',
@@ -181,7 +197,9 @@ function DocumentSection({
         <div className="overflow-x-auto">
           <table
             aria-label={section.title}
-            className={'w-full border-collapse ' + (dense ? 'text-sm' : 'text-md')}
+            className={
+              'w-full border-collapse ' + (dense ? 'text-xs [overflow-wrap:normal]' : 'text-md')
+            }
           >
             <thead>
               <tr>
@@ -190,12 +208,17 @@ function DocumentSection({
                     key={column.key}
                     scope="col"
                     title={dense && DENSE_TITLES[column.key] ? column.title : undefined}
+                    style={
+                      dense && column.key !== 'title' && column.key !== 'no'
+                        ? headWidth(DENSE_TITLES[column.key] ?? column.title)
+                        : undefined
+                    }
                     className={
                       dense
                         ? DENSE_HEAD +
                           ' ' +
                           DENSE_SHAPE[shapes[column.key] ?? 'text'] +
-                          (column.key === 'title' ? ' min-w-40' : '') +
+                          (column.key === 'title' ? ' min-w-32' : '') +
                           (column.key === 'no' || shapes[column.key] === 'time'
                             ? ' whitespace-nowrap'
                             : '')
@@ -224,7 +247,7 @@ function DocumentSection({
                             ? DENSE_CELL +
                               ' ' +
                               DENSE_SHAPE[shapes[column.key] ?? 'text'] +
-                              (column.key === 'no' ? ' whitespace-nowrap' : '')
+                              (SHORT_COLUMNS.has(column.key) ? ' whitespace-nowrap' : '')
                             : TABLE_CELL +
                               ' ' +
                               SHAPE_CLASS[shapes[column.key] ?? 'text'] +
@@ -553,8 +576,14 @@ export function DocumentFormPage({
           </Link>
         ) : null}
       </p>
-      <div className="body-split mt-2">
-        <div className="split-pair split-toc">
+      <div className={dense ? 'mt-2' : 'body-split mt-2'}>
+        <div
+          className={
+            dense
+              ? 'grid items-start gap-4 wide:grid-cols-[13rem_minmax(0,1fr)]'
+              : 'split-pair split-toc'
+          }
+        >
           <aside aria-label={t('doc.tools')} className="flex w-full shrink-0 flex-col gap-4">
             <header className="flex flex-col gap-2">
               <h1 data-design-id={ids.title} className="text-2xl font-bold text-text-strong">
@@ -681,7 +710,7 @@ export function DocumentFormPage({
                 asTable
                   ? 'w-full min-w-0 rounded-card border border-surface-border bg-surface-raised p-4 text-text-default'
                   : 'w-full min-w-0 border border-paper-border bg-paper-bg p-5 text-paper-text shadow-sm ' +
-                    (dense ? 'tablet:p-6' : 'max-w-5xl tablet:p-8')
+                    (dense ? 'tablet:p-4' : 'max-w-5xl tablet:p-8')
               }
             >
               {asTable ? null : <PaperHead data={data} screenId={screenId} />}

@@ -505,73 +505,78 @@ export function RequirementDetailPage({
         </span>
       }
       actions={
-        trashed ? (
-          canWrite ? (
-            <Button variant="primary" busy={restoring} onClick={() => void onRestore()}>
-              {t('trash.restore')}
-            </Button>
-          ) : null
-        ) : viewing ? (
-          <>
-            <span className="text-md text-text-muted">{t('req.detail.pastNote', { version })}</span>
-            <Button variant="primary" onClick={() => showVersion(undefined)}>
-              {t('req.detail.toLatest')}
-            </Button>
-          </>
-        ) : approved ? (
-          <>
-            {canWrite ? (
-              <Button
-                data-design-id="PG-REQ-03:b-cr"
-                variant="primary"
-                onClick={() => {
-                  setNewChild(false);
-                  setPreset(null);
-                  setEditing(true);
-                }}
-              >
-                {t('req.propose')}
+        // 좁은 폭에서 단추가 화면 밖으로 밀리지 않게 줄을 바꾼다
+        <span className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          {trashed ? (
+            canWrite ? (
+              <Button variant="primary" busy={restoring} onClick={() => void onRestore()}>
+                {t('trash.restore')}
               </Button>
-            ) : null}
-            {newChildAction}
-            {scopeAction}
-          </>
-        ) : (
-          <>
-            <ApprovalRequestAction
-              projectId={projectId}
-              recordId={requirementId}
-              kind="요구"
-              version={version}
-              approved={approved}
-            />
-            {canWrite ? (
-              <Button
-                data-design-id="PG-REQ-03:b-edit"
-                onClick={() => {
-                  setNewChild(false);
-                  setPreset(null);
-                  setEditing(true);
-                }}
-              >
-                {t('req.detail.edit')}
+            ) : null
+          ) : viewing ? (
+            <>
+              <span className="text-md text-text-muted">
+                {t('req.detail.pastNote', { version })}
+              </span>
+              <Button variant="primary" onClick={() => showVersion(undefined)}>
+                {t('req.detail.toLatest')}
               </Button>
-            ) : null}
-            {newChildAction}
-            {scopeAction}
-            {canApprove ? (
-              <Button
-                data-design-id="PG-REQ-03:b-ok"
-                variant="primary"
-                busy={approving}
-                busyLabel={t('req.approve.busy')}
-                onClick={() => void onApprove()}
-              >
-                {t('req.approve')}
-              </Button>
-            ) : null}
-          </>
-        )
+            </>
+          ) : approved ? (
+            <>
+              {canWrite ? (
+                <Button
+                  data-design-id="PG-REQ-03:b-cr"
+                  variant="primary"
+                  onClick={() => {
+                    setNewChild(false);
+                    setPreset(null);
+                    setEditing(true);
+                  }}
+                >
+                  {t('req.propose')}
+                </Button>
+              ) : null}
+              {newChildAction}
+              {scopeAction}
+            </>
+          ) : (
+            <>
+              <ApprovalRequestAction
+                projectId={projectId}
+                recordId={requirementId}
+                kind="요구"
+                version={version}
+                approved={approved}
+              />
+              {canWrite ? (
+                <Button
+                  data-design-id="PG-REQ-03:b-edit"
+                  onClick={() => {
+                    setNewChild(false);
+                    setPreset(null);
+                    setEditing(true);
+                  }}
+                >
+                  {t('req.detail.edit')}
+                </Button>
+              ) : null}
+              {newChildAction}
+              {scopeAction}
+              {canApprove ? (
+                <Button
+                  data-design-id="PG-REQ-03:b-ok"
+                  variant="primary"
+                  busy={approving}
+                  busyLabel={t('req.approve.busy')}
+                  onClick={() => void onApprove()}
+                >
+                  {t('req.approve')}
+                </Button>
+              ) : null}
+            </>
+          )}
+        </span>
       }
       notices={
         <>
@@ -585,6 +590,63 @@ export function RequirementDetailPage({
                 </span>
               )}
             </p>
+          ) : null}
+          {!trashed ? (
+            <dl
+              aria-label="요약"
+              className="mb-3 grid grid-cols-2 gap-x-6 gap-y-2 rounded-card border border-surface-border bg-surface-raised px-4 py-3 text-md tablet:grid-cols-[repeat(5,max-content)]"
+            >
+              <div data-design-id="PG-REQ-03:doc">
+                <dt className="text-text-muted">기능 영역</dt>
+                <dd className="font-semibold text-text-strong">{areaTitle ?? '미정'}</dd>
+              </div>
+              {!viewing ? (
+                <div data-design-id="PG-REQ-03:owner" className="self-center">
+                  {/* 담당 칸 부품이 「담당:」 이름을 스스로 보인다 */}
+                  <dd className="text-text-strong">
+                    <AssignmentField projectId={projectId} recordId={requirementId} />
+                  </dd>
+                </div>
+              ) : null}
+              <div data-design-id="PG-REQ-03:n-ac">
+                <dt className="text-text-muted">수용 기준 요약</dt>
+                <dd className="font-semibold text-text-strong">
+                  {criteriaLines.length} · 검증 방법 없음 {noMethod}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-text-muted">열린 변경 요청</dt>
+                <dd>
+                  <Link
+                    data-design-id="PG-REQ-03:n-cr"
+                    to={`/projects/${encodeURIComponent(projectId)}/changes?target_id=${encodeURIComponent(requirementId)}`}
+                    className="font-semibold text-text-link underline"
+                    aria-label={`열린 변경 요청 ${openChanges.data?.total ?? '…'}`}
+                  >
+                    {openChanges.data?.total ?? '…'}
+                  </Link>
+                </dd>
+              </div>
+              {rechecks.open !== undefined ? (
+                <div>
+                  <dt className="text-text-muted">열린 재확인</dt>
+                  <dd>
+                    {/* 누르면 변경 관리의 재확인 대상을 이 요구로 거른 채 연다 — 닫는 곳은 거기다 */}
+                    <Link
+                      data-design-id="PG-REQ-03:n-re"
+                      to={`/projects/${encodeURIComponent(projectId)}/rechecks?target_id=${encodeURIComponent(requirementId)}`}
+                      aria-label={t('req.detail.openRechecks', { n: rechecks.open })}
+                      className={
+                        'font-semibold underline ' +
+                        (rechecks.open > 0 ? 'text-tone-warning-fg' : 'text-text-link')
+                      }
+                    >
+                      {rechecks.open}
+                    </Link>
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
           ) : null}
           {scoping ? (
             <div
@@ -673,46 +735,6 @@ export function RequirementDetailPage({
         latestVersion,
         onVersion: showVersion,
         versionDesignId: 'PG-REQ-03:ver',
-        extra: (
-          <>
-            <span data-design-id="PG-REQ-03:doc">
-              기능 영역{' '}
-              <span className="font-semibold text-text-strong">{areaTitle ?? '미정'}</span>
-            </span>
-            <span data-design-id="PG-REQ-03:n-ac">
-              수용 기준{' '}
-              <span className="font-semibold text-text-strong">
-                {criteriaLines.length} · 검증 방법 없음 {noMethod}
-              </span>
-            </span>
-            {openChanges.data ? (
-              <Link
-                data-design-id="PG-REQ-03:n-cr"
-                to={`/projects/${encodeURIComponent(projectId)}/changes?target_id=${encodeURIComponent(requirementId)}`}
-                className="text-text-link underline"
-              >
-                열린 변경 요청 {openChanges.data.total}
-              </Link>
-            ) : null}
-            {!viewing ? (
-              <span data-design-id="PG-REQ-03:owner">
-                <AssignmentField projectId={projectId} recordId={requirementId} />
-              </span>
-            ) : null}
-            {rechecks.open !== undefined ? (
-              // 누르면 변경 관리의 재확인 대상을 이 요구로 거른 채 연다 — 닫는 곳은 거기다
-              <Link
-                data-design-id="PG-REQ-03:n-re"
-                to={`/projects/${encodeURIComponent(projectId)}/rechecks?target_id=${encodeURIComponent(requirementId)}`}
-                className={
-                  'underline ' + (rechecks.open > 0 ? 'text-tone-warning-fg' : 'text-text-link')
-                }
-              >
-                {t('req.detail.openRechecks', { n: rechecks.open })}
-              </Link>
-            ) : null}
-          </>
-        ),
         approvedVersion: data.approved_version,
         at: data.record_version_at,
       }}
@@ -800,7 +822,7 @@ export function RequirementDetailPage({
       {tab === 'body' ? (
         // 넓으면 두 단(본문 | 상위 · 하위 카드), 좁으면 카드가 본문 아래로
         <div className="@container">
-          <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+          <div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
             <RecordSection title={t('req.detail.spec')}>
               <RecordFields
                 screen={REQUIREMENT_SCREEN}

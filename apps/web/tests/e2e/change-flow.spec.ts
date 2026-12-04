@@ -382,7 +382,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
         true,
       );
       await expect(
-        writer.getByText(`열린 재확인 ${body.items.length}`, { exact: true }),
+        writer.getByRole('link', { name: `열린 재확인 ${body.items.length}`, exact: true }),
       ).toBeVisible();
 
       await writer.getByRole('tab', { name: '추적 링크', exact: true }).click();

@@ -631,15 +631,22 @@ export function RequirementsPage({
     cols.push({
       key: 'actions',
       header: '',
-      className: 'w-10 whitespace-nowrap',
-      cell: (row) => (
-        <IconButton
-          label={(isApprovedState(row.state) ? t('req.propose') : '편집') + ' — ' + row.no}
-          onClick={() => openEdit(row)}
-        >
-          <Icon name="pen" size="sm" />
-        </IconButton>
-      ),
+      className: 'w-8 whitespace-nowrap',
+      cell: (row) => {
+        const label = (isApprovedState(row.state) ? t('req.propose') : '편집') + ' — ' + row.no;
+        return (
+          // 줄 높이를 표 기본(40px)에 맞추는 작은 단추 — 아이콘만, 이름은 읽어 주기와 올리면 보이는 풀이
+          <button
+            type="button"
+            aria-label={label}
+            title={label}
+            className="inline-flex size-6 items-center justify-center rounded-sm text-text-muted hover:bg-state-hover hover:text-text-strong"
+            onClick={() => openEdit(row)}
+          >
+            <Icon name="pen" size="sm" />
+          </button>
+        );
+      },
     });
   if (requirements.isError && !requirements.data) {
     if (

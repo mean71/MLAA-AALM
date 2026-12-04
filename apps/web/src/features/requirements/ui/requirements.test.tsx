@@ -1428,7 +1428,7 @@ test('요구 상세 › 이력 › 재확인 — 머리가 이미 읽은 열린 
     field_values: { 'req.class': '기능', 'req.status': '후보', 'req.group': AREA },
   });
   renderApp('/projects/p1/requirements/r1');
-  expect(await screen.findByText('열린 재확인 1')).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: '열린 재확인 1' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '추적 링크' }));
   await screen.findByText('이어진 기록이 없습니다');
   fireEvent.click(screen.getByRole('tab', { name: '이력' }));
@@ -1460,7 +1460,7 @@ test('상세 머리 — 제목 옆 분류 · 요구 상태 칩과 요약(기능 
   expect(head).toHaveTextContent('후보');
   expect(document.querySelector('[data-design-id="PG-REQ-03:kindb"]')).toHaveTextContent('기능');
   expect(document.querySelector('[data-design-id="PG-REQ-03:n-ac"]')).toHaveTextContent(
-    /수용 기준 \d+ · 검증 방법 없음 \d+/,
+    /수용 기준 요약\s*\d+ · 검증 방법 없음 \d+/,
   );
   expect(await screen.findByRole('link', { name: '열린 변경 요청 0' })).toBeInTheDocument();
   // 승인된 적 없는 초안 — 「초안 버리기」(휴지통으로), 범위에서 빼기는 없다

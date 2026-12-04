@@ -192,7 +192,9 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   // 머리 — 제목 옆 분류 · 요구 상태 칩(승인본이 있어 「승인」), 요약에 기능 영역 · 수용 기준 · 열린 변경 요청
   await expect(member.locator('[data-design-id="PG-REQ-03:status"]')).toHaveText('승인');
   await expect(member.locator('[data-design-id="PG-REQ-03:kindb"]')).toHaveText('기능');
-  await expect(member.getByText('수용 기준 1 · 검증 방법 없음 0')).toBeVisible();
+  await expect(member.locator('[data-design-id="PG-REQ-03:n-ac"]')).toContainText(
+    '1 · 검증 방법 없음 0',
+  );
   await expect(member.getByRole('link', { name: '열린 변경 요청 0' })).toBeVisible();
   await expect(member.getByRole('button', { name: '범위에서 빼기' })).toBeVisible();
   await shot(member, '요구-상세-머리-승인본');

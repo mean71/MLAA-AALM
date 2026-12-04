@@ -133,7 +133,7 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
   });
 
   await test.step('작업에 담당과 맡은 요구를 정한다', async () => {
-    await member.getByRole('link', { name: '로그인 화면', exact: true }).click();
+    await table.getByRole('link', { name: '로그인 화면', exact: true }).click();
     await expect(member.getByRole('heading', { name: '1.2 로그인 화면' })).toBeVisible();
     await expect(member.getByText('담당: 담당 없음')).toBeVisible();
     await member.getByRole('button', { name: '담당 지정' }).click();
@@ -149,7 +149,7 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     ).toBeVisible();
     await shot(member, '작업-상세-연결된-요구');
     await member.getByRole('tab', { name: '이력' }).click();
-    await expect(member.getByRole('table', { name: '버전 이력' })).toBeVisible();
+    await expect(member.getByRole('table', { name: '이력 줄기' })).toBeVisible();
     await shot(member, '작업-상세-이력');
   });
 
@@ -256,14 +256,22 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await expect(member.getByRole('heading', { name: 'WBS 표', level: 1 })).toBeVisible();
     const doc = member.getByRole('table', { name: /^WBS 표/ });
     await expect(doc.getByRole('row')).toHaveCount(4);
-    await expect(doc.getByText('1.2', { exact: true })).toBeVisible();
-    await expect(doc.getByText('로그인 화면', { exact: true })).toBeVisible();
+    // 칸마다 원천 버전 목록이 붙어 있어 칸 이름의 앞머리로 고른다
+    await expect(doc.getByRole('cell', { name: /^1\.2 / })).toBeVisible();
+    await expect(doc.getByRole('cell', { name: /^로그인 화면 / })).toBeVisible();
     await expect(doc.getByText(issued.memberName)).toBeVisible();
     await shot(member, '작업-문서-WBS-표');
     await member.setViewportSize({ width: 390, height: 844 });
     await shot(member, '작업-문서-WBS-표-휴대폰');
   });
 
-  expect(failures.filter((line) => !line.startsWith('422 POST'))).toEqual([]);
+  // 로그인 전의 401 · 공개 고지 조회 404는 이 흐름의 일이 아니다 — 프로젝트 안의 요청만 본다(돌고 도는 의존을 막은 422 POST는 이 흐름이 일부러 낸 것)
+  expect(
+    failures.filter(
+      (line) =>
+        /\/api\/v1\/(projects|records|trace-links|dependencies)/.test(line) &&
+        !line.startsWith('422 POST'),
+    ),
+  ).toEqual([]);
   await memberContext.close();
 });

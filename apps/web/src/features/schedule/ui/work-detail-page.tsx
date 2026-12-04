@@ -613,7 +613,7 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
                   {APPROVED_NOTE}
                 </p>
               ) : null}
-              <dl className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
+              <dl className="grid gap-x-6 tablet:grid-cols-2 desktop:grid-cols-3">
                 <RecordFieldRow
                   label="작업 이름"
                   value={String(values['wbs.name'] ?? record.data.title ?? '')}
@@ -652,9 +652,9 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
                 />
               </dl>
             </RecordSection>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-4 desktop:grid-cols-2">
               <RecordSection title="블록 칸">
-                <dl className="grid gap-x-6 sm:grid-cols-2">
+                <dl className="grid gap-x-6 tablet:grid-cols-2">
                   <RecordFieldRow
                     label="시작 예정"
                     value={day(values['wbs.start_plan'])}
@@ -673,7 +673,7 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
                   때, 하위 작업은 이 작업을 상위로 둔 작업의 상태, 작업 묶음 · 블록은 상위 작업의
                   계층입니다. 고치려면 머리의 상태나 하위 작업의 상태, 상위 작업을 바꿉니다.
                 </p>
-                <dl className="grid gap-x-6 sm:grid-cols-2">
+                <dl className="grid gap-x-6 tablet:grid-cols-2">
                   <RecordFieldRow
                     label="실제 시작"
                     value={formatWhen(item?.actual_start) || '시작 전'}

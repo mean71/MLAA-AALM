@@ -96,6 +96,10 @@ test('목록 조건 — 기본은 지금 유효한 결정만, 모두 보기면 �
     'dec.owner:eq:m1',
     'superseded:ne:전부 대체',
   ]);
+  // 상태 칸의 대체 표시는 대체 표시 열로 — 기본 거르기(전부 대체 빼기)와 섞지 않는다
+  expect(listFilters({ status: '전부 대체', owner: '', all: false })).toEqual([
+    'superseded:eq:전부 대체',
+  ]);
 });
 
 test('오늘 — 이 기기의 달력 날짜(시간대와 무관하게 받은 시각의 연 · 월 · 일)', () => {

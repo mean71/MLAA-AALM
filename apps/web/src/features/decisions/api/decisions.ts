@@ -25,12 +25,17 @@ export interface DecisionListQuery {
   size: 25 | 50 | 100;
 }
 
-/** 목록 조건을 열 규칙으로 */
+/** 상태 거르기에서 고르는 대체 표시 — 승인된 결정 가운데 다른 결정이 바꾼 것 */
+export const SUPERSEDE_VALUES = ['일부 대체', '전부 대체'] as const;
+
+/** 목록 조건을 열 규칙으로 — 상태 칸의 「일부 대체 · 전부 대체」는 대체 표시 열로 거른다 */
 export function listFilters(query: Pick<DecisionListQuery, 'status' | 'owner' | 'all'>): string[] {
   const filters: string[] = [];
-  if (query.status) filters.push('dec.status:eq:' + query.status);
+  const superseded = (SUPERSEDE_VALUES as readonly string[]).includes(query.status);
+  if (superseded) filters.push('superseded:eq:' + query.status);
+  else if (query.status) filters.push('dec.status:eq:' + query.status);
   if (query.owner) filters.push('dec.owner:eq:' + query.owner);
-  if (!query.all) {
+  if (!query.all && !superseded) {
     filters.push('superseded:ne:전부 대체');
     if (!query.status) filters.push('dec.status:in:제안,승인');
   }
@@ -54,6 +59,39 @@ export function useDecisions(projectId: string, query: DecisionListQuery, enable
     enabled,
     placeholderData: (previous) => previous,
   });
+}
+
+/** 수만 읽는 목록 조회 — 가장 작은 쪽(25줄) 한 번, 전체 수만 쓴다 */
+function useDecisionTotal(projectId: string, filter: string[]) {
+  const query = useQuery({
+    ...qOptions('Q-0023-01', 'get_projects_project_id_decisions', {
+      path: { project_id: projectId },
+      query: { ...(filter.length ? { filter } : {}), sort: 'no', page: 1, size: 25 },
+    }),
+    retry: false,
+  });
+  return query.data?.total;
+}
+
+/**
+ * 결정 기록의 수 — 유효(기본 거르기) · 전체 · 상태마다 · 대체 표시마다. 조회 8번(쪽 25줄 하나씩)이고 같은 조건은 화면끼리 캐시를 함께 쓴다.
+ * 볼 권한이 닿는 기록만 센다(서버 판정).
+ */
+export function useDecisionCounts(projectId: string) {
+  const valid = useDecisionTotal(projectId, listFilters({ status: '', owner: '', all: false }));
+  const all = useDecisionTotal(projectId, []);
+  const proposed = useDecisionTotal(projectId, ['dec.status:eq:제안']);
+  const approved = useDecisionTotal(projectId, ['dec.status:eq:승인']);
+  const rejected = useDecisionTotal(projectId, ['dec.status:eq:반려']);
+  const discarded = useDecisionTotal(projectId, ['dec.status:eq:폐기']);
+  const partly = useDecisionTotal(projectId, ['superseded:eq:일부 대체']);
+  const fully = useDecisionTotal(projectId, ['superseded:eq:전부 대체']);
+  return {
+    valid,
+    all,
+    byStatus: { 제안: proposed, 승인: approved, 반려: rejected, 폐기: discarded },
+    bySupersede: { '일부 대체': partly, '전부 대체': fully },
+  };
 }
 
 /** 고를 결정 — 대체 · 보완으로 이을 상대를 번호나 제목으로 찾는다(대체 표시와 함께) */

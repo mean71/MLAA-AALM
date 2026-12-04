@@ -26,6 +26,7 @@ import { formatWhen } from '../../../shared/lib/when';
 import { Button } from '../../../shared/ui/base/button';
 import { Checkbox } from '../../../shared/ui/base/field';
 import { LinkButton } from '../../../shared/ui/base/link-button';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 import {
@@ -34,13 +35,16 @@ import {
   saveDecision,
   useDecisionMembers,
   useDecisionRefresh,
+  useDecisions,
 } from '../api/decisions';
+import { useQ } from '../../../shared/api/queries.generated';
 import {
   canWriteDecisions,
   draftOf,
   readDecisionValues,
   replacedBy,
   shownStatus,
+  statusTone,
   supersededOf,
   toFieldValues,
   type StoredStatus,
@@ -100,6 +104,35 @@ export function DecisionDetailPage({
   const people = useProjectPeople(projectId);
   const rechecks = useRechecks(projectId, [{ target_id: decisionId }]);
   const links = useDecisionRelations(decisionId);
+  const openChanges = useQ(
+    'Q-0023-07',
+    {
+      path: { project_id: projectId },
+      query: { target_id: decisionId, status: '열림', page: 1, size: 25 },
+    },
+    { retry: false },
+  );
+  // 관련 요구 — 결정 목록 조회를 이 결정의 번호로 찾아 그 줄의 「관련 요구」를 쓴다(링크마다 따로 읽지 않는다)
+  const listed = useDecisions(
+    projectId,
+    {
+      keyword: latest.data?.no ?? '',
+      status: '',
+      owner: '',
+      all: true,
+      sort: 'no',
+      page: 1,
+      size: 25,
+    },
+    !!latest.data?.no,
+  );
+  const previous = useRecord(
+    {
+      path: { record_id: decisionId },
+      query: { version: Math.max(1, (asked ?? latest.data?.version ?? 1) - 1) },
+    },
+    { enabled: (asked ?? latest.data?.version ?? 1) > 1, retry: false },
+  );
   const [current, setCurrent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
@@ -138,6 +171,15 @@ export function DecisionDetailPage({
   const trashed = !!data.trashed_at;
   const clauses = values['dcl_lines'] ?? [];
   const incoming = incomingReplaces(links.relations);
+  const before = version > 1 ? readDecisionValues(valuesOf(previous.data))['dcl_lines'] : undefined;
+  const changedFromBefore = (line: { line_id?: number; 'dcl.text'?: string }) => {
+    if (version <= 1) return '첫 버전';
+    if (!before) return '…';
+    const old = before.find((item) => item.line_id === line.line_id);
+    return !old ? '더함' : old['dcl.text'] !== line['dcl.text'] ? '바뀜' : '같음';
+  };
+  const related = listed.data?.items.find((row) => row.id === decisionId)?.related_requirements;
+  const openChangeCount = openChanges.data?.total;
   const superseded = links.loaded ? supersededOf(clauses, incoming) : undefined;
   const reload = () => {
     void refresh();
@@ -246,6 +288,12 @@ export function DecisionDetailPage({
       back={{ to: base + '/decisions', label: '결정 기록으로', designId: 'PG-DEC-03:parent' }}
       titleDesignId="PG-DEC-03:title"
       title={`${data.no} ${data.title ?? ''}`.trim()}
+      titleBadge={
+        <span data-design-id="PG-DEC-03:st" className="flex flex-wrap gap-1">
+          <StatusBadge tone={statusTone(status)}>{status}</StatusBadge>
+          {superseded ? <StatusBadge tone="neutral">{superseded}</StatusBadge> : null}
+        </span>
+      }
       actions={
         <>
           <LinkButton data-design-id="PG-DEC-03:b-doc" to={base + '/documents/decisions'}>
@@ -375,18 +423,30 @@ export function DecisionDetailPage({
         latestVersion,
         onVersion: (value) => param('version', value === undefined ? undefined : String(value)),
         versionDesignId: 'PG-DEC-03:ver',
-        extra:
-          rechecks.open !== undefined ? (
-            <Link
-              data-design-id="PG-DEC-03:n-rf"
-              to={`${base}/rechecks?target_id=${encodeURIComponent(decisionId)}`}
-              className={
-                'underline ' + (rechecks.open > 0 ? 'text-tone-warning-fg' : 'text-text-link')
-              }
-            >
-              열린 재확인 {rechecks.open}
-            </Link>
-          ) : null,
+        extra: (
+          <>
+            {openChangeCount ? (
+              <Link
+                data-design-id="PG-DEC-03:n-cr"
+                to={`${base}/decisions/${encodeURIComponent(decisionId)}?tab=history&history=changes`}
+                className="text-tone-warning-fg underline"
+              >
+                열린 변경 요청 {openChangeCount}
+              </Link>
+            ) : null}
+            {rechecks.open !== undefined ? (
+              <Link
+                data-design-id="PG-DEC-03:n-rf"
+                to={`${base}/decisions/${encodeURIComponent(decisionId)}?tab=history&history=rechecks`}
+                className={
+                  'underline ' + (rechecks.open > 0 ? 'text-tone-warning-fg' : 'text-text-link')
+                }
+              >
+                열린 재확인 {rechecks.open}
+              </Link>
+            ) : null}
+          </>
+        ),
         approvedVersion: data.approved_version,
         at: data.record_version_at,
       }}
@@ -399,96 +459,150 @@ export function DecisionDetailPage({
       }}
     >
       {tab === 'body' ? (
-        <>
-          <RecordSection title="개요">
-            <dl data-design-id="PG-DEC-03-T1:d-meta">
-              <RecordFieldRow label="결정일" value={decisionDay(values['dec.date']) || '미정'} />
-              <RecordFieldRow
-                label="담당"
-                value={
-                  values['dec.owner']
-                    ? (members.names.get(values['dec.owner']) ?? '프로젝트 구성원이 아닌 사람')
-                    : '미정'
-                }
-              />
-              <RecordFieldRow label="올린 사람" value={personLabel(people, data.acc_id)} />
-            </dl>
-          </RecordSection>
-          <RecordSection title="맥락">
-            <p data-design-id="PG-DEC-03-T1:d-ctx" className="whitespace-pre-wrap text-lg">
-              {values['dec.context'] || '미정'}
-            </p>
-          </RecordSection>
-          <RecordSection title="결정 내용 항목">
-            <div className="mb-2" data-design-id="PG-DEC-03-T1:cur">
-              <Checkbox
-                label="현행본 보기"
-                hint="켜면 대체된 조항은 본문 대신 옮겨 간 결정만 보입니다"
-                checked={current}
-                onChange={(event) => setCurrent(event.target.checked)}
-              />
-            </div>
-            <div data-design-id="PG-DEC-03-T1:t-cl">
-              <RecordLinesTable
-                label="결정 내용 항목"
-                columns={[
-                  { key: 'dcl.no', label: '조항', mono: true },
-                  { key: 'dcl.text', label: '본문' },
-                ]}
-                lines={clauses}
-                emptyText="적은 조항이 없습니다"
-                editing={
-                  current
-                    ? {
-                        active: (line) =>
-                          replacedBy(line['dcl.no'] as string | undefined, incoming).length > 0,
-                        cell: (key) =>
-                          key === 'dcl.text' ? (
-                            <span className="text-text-muted">대체됨 — 옮겨 간 결정은 옆 칸</span>
-                          ) : undefined,
-                      }
-                    : undefined
-                }
-                extra={[
-                  {
-                    key: 'replaced',
-                    header: '대체 표시',
-                    cell: (line) => {
-                      const by = replacedBy(line['dcl.no'] as string | undefined, incoming);
-                      return by.length ? (
-                        <span className="flex flex-col">
-                          {by.map((link) => (
-                            <DecisionName key={link.id} projectId={projectId} recordId={link.id} />
-                          ))}
-                        </span>
-                      ) : (
-                        <span className="text-text-muted">해당 없음</span>
-                      );
+        <div className="grid gap-4 desktop:grid-cols-12">
+          <div className="min-w-0 desktop:col-span-8">
+            <RecordSection title="맥락과 정한 내용">
+              <h3 className="mb-1 text-md font-semibold text-text-muted">맥락</h3>
+              <p data-design-id="PG-DEC-03-T1:d-ctx" className="mb-4 whitespace-pre-wrap text-lg">
+                {values['dec.context'] || '미정'}
+              </p>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-md font-semibold text-text-muted">결정 내용 항목</h3>
+                <div data-design-id="PG-DEC-03-T1:cur">
+                  <Checkbox
+                    label="현행본 보기"
+                    hint="켜면 대체된 조항은 본문 대신 옮겨 간 결정만 보입니다"
+                    checked={current}
+                    onChange={(event) => setCurrent(event.target.checked)}
+                  />
+                </div>
+              </div>
+              <div data-design-id="PG-DEC-03-T1:t-cl">
+                <RecordLinesTable
+                  label="결정 내용 항목"
+                  columns={[
+                    { key: 'dcl.no', label: '조항', mono: true },
+                    { key: 'dcl.text', label: '본문' },
+                  ]}
+                  lines={clauses}
+                  emptyText="적은 조항이 없습니다"
+                  editing={
+                    current
+                      ? {
+                          active: (line) =>
+                            replacedBy(line['dcl.no'] as string | undefined, incoming).length > 0,
+                          cell: (key) =>
+                            key === 'dcl.text' ? (
+                              <span className="text-text-muted">대체됨 — 옮겨 간 결정은 옆 칸</span>
+                            ) : undefined,
+                        }
+                      : undefined
+                  }
+                  extra={[
+                    {
+                      key: 'replaced',
+                      header: '대체 표시',
+                      cell: (line) => {
+                        const by = replacedBy(line['dcl.no'] as string | undefined, incoming);
+                        return by.length ? (
+                          <span className="flex flex-col">
+                            {by.map((link) => (
+                              <DecisionName
+                                key={link.id}
+                                projectId={projectId}
+                                recordId={link.id}
+                              />
+                            ))}
+                          </span>
+                        ) : (
+                          <span className="text-text-muted">해당 없음</span>
+                        );
+                      },
                     },
-                  },
-                ]}
-              />
-            </div>
-          </RecordSection>
-          <RecordSection title="검토한 대안">
-            <p data-design-id="PG-DEC-03-T1:d-alt" className="whitespace-pre-wrap text-lg">
-              {values['dec.options'] || '미정'}
-            </p>
-          </RecordSection>
-          <RecordSection title="결과">
-            <p data-design-id="PG-DEC-03-T1:d-res" className="whitespace-pre-wrap text-lg">
-              {values['dec.result'] || '미정'}
-            </p>
-          </RecordSection>
-          <RecordSection title="대체 관계">
-            <div data-design-id="PG-DEC-03-T1:t-sup">
-              <RelationsTable
-                projectId={projectId}
-                relations={links.loaded ? links.relations : undefined}
-              />
-            </div>
-          </RecordSection>
-        </>
+                    {
+                      key: 'changed',
+                      header: '앞 버전에서 바뀜',
+                      cell: (line) => {
+                        const mark = changedFromBefore(
+                          line as { line_id?: number; 'dcl.text'?: string },
+                        );
+                        return mark === '바뀜' || mark === '더함' ? (
+                          <StatusBadge tone="progress">{mark}</StatusBadge>
+                        ) : (
+                          <span className="text-text-muted">{mark}</span>
+                        );
+                      },
+                    },
+                  ]}
+                />
+              </div>
+            </RecordSection>
+          </div>
+          <div className="min-w-0 desktop:col-span-4">
+            <RecordSection title="개요">
+              <dl data-design-id="PG-DEC-03-T1:d-meta">
+                <RecordFieldRow label="결정일" value={decisionDay(values['dec.date']) || '미정'} />
+                <RecordFieldRow
+                  label="담당"
+                  value={
+                    values['dec.owner']
+                      ? (members.names.get(values['dec.owner']) ?? '프로젝트 구성원이 아닌 사람')
+                      : '미정'
+                  }
+                />
+                <div className="flex gap-3 py-1 text-lg">
+                  <dt className="w-24 shrink-0 text-text-muted">관련 요구</dt>
+                  <dd className="flex min-w-0 flex-wrap gap-x-2">
+                    {related === undefined ? (
+                      <span className="text-text-muted">…</span>
+                    ) : related.length ? (
+                      related.map((item) => (
+                        <Link
+                          key={item.id}
+                          to={base + '/requirements/' + encodeURIComponent(item.id)}
+                          className="font-mono text-text-link underline"
+                        >
+                          {item.no}
+                        </Link>
+                      ))
+                    ) : (
+                      <span className="text-text-muted">
+                        해당 없음 — [추적 링크] 탭에서 잇습니다
+                      </span>
+                    )}
+                  </dd>
+                </div>
+                <RecordFieldRow label="올린 사람" value={personLabel(people, data.acc_id)} />
+              </dl>
+            </RecordSection>
+          </div>
+          <div className="min-w-0 desktop:col-span-12">
+            <RecordSection title="대안과 결과">
+              <div className="grid gap-4 tablet:grid-cols-2">
+                <div>
+                  <h3 className="mb-1 text-md font-semibold text-text-muted">검토한 대안</h3>
+                  <p data-design-id="PG-DEC-03-T1:d-alt" className="whitespace-pre-wrap text-lg">
+                    {values['dec.options'] || '미정'}
+                  </p>
+                </div>
+                <div>
+                  <h3 className="mb-1 text-md font-semibold text-text-muted">결과</h3>
+                  <p data-design-id="PG-DEC-03-T1:d-res" className="whitespace-pre-wrap text-lg">
+                    {values['dec.result'] || '미정'}
+                  </p>
+                </div>
+              </div>
+            </RecordSection>
+            <RecordSection title="대체 관계">
+              <div data-design-id="PG-DEC-03-T1:t-sup">
+                <RelationsTable
+                  projectId={projectId}
+                  relations={links.loaded ? links.relations : undefined}
+                />
+              </div>
+            </RecordSection>
+          </div>
+        </div>
       ) : null}
       {tab === 'trace' ? (
         <>
@@ -500,16 +614,41 @@ export function DecisionDetailPage({
               onLinked={reload}
             />
           ) : null}
-          <TraceLinksPanel key={decisionId} projectId={projectId} recordId={decisionId} />
+          <TraceLinksPanel
+            key={decisionId}
+            projectId={projectId}
+            recordId={decisionId}
+            designIds={{ up: 'PG-DEC-03-T2:t-up', down: 'PG-DEC-03-T2:t-down' }}
+          />
         </>
       ) : null}
       {tab === 'history' ? (
-        <RecordHistoryPanel
-          key={decisionId}
-          projectId={projectId}
-          recordId={decisionId}
-          kind="결정"
-        />
+        <>
+          <p className="mb-2 flex justify-end">
+            <LinkButton
+              data-design-id="PG-DEC-03-T3:b-aud"
+              to={`${base}/history?target=${encodeURIComponent(decisionId)}&kind=${encodeURIComponent('결정')}`}
+            >
+              이력 · 감사에서 보기
+            </LinkButton>
+          </p>
+          <RecordHistoryPanel
+            key={decisionId}
+            projectId={projectId}
+            recordId={decisionId}
+            kind="결정"
+            designIds={{
+              kind: 'PG-DEC-03-T3:kind',
+              open: 'PG-DEC-03-T3:t-open',
+              stem: 'PG-DEC-03-T3:t-stem',
+              compare: 'PG-DEC-03-T3:d-cmp',
+              diff: 'PG-DEC-03-T3:n-diff',
+              changes: 'PG-DEC-03-T3:t-cr',
+              rechecks: 'PG-DEC-03-T3:t-rf',
+              audit: 'PG-DEC-03-T3:t-aud',
+            }}
+          />
+        </>
       ) : null}
     </RecordDetailFrame>
   );

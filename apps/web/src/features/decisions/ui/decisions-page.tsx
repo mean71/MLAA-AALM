@@ -13,6 +13,8 @@ import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { RecordListFrame } from '../../foundation/records';
 import {
   restoreDecision,
+  SUPERSEDE_VALUES,
+  useDecisionCounts,
   useDecisionMembers,
   useDecisionRefresh,
   useDecisions,
@@ -25,6 +27,11 @@ import {
   statusTone,
   type DecisionRow,
 } from '../model/decisions';
+import { DecisionsHub } from './decisions-hub';
+import { DecisionsOverview } from './decisions-overview';
+
+/** 상태 칸에서 고르는 값 — 보이는 상태 넷과 승인 가운데 대체 표시 둘 */
+const STATUS_CHOICES = [...SHOWN_STATUSES, ...SUPERSEDE_VALUES] as const;
 
 const SIZES = [25, 50, 100] as const;
 
@@ -47,35 +54,70 @@ export function decisionDay(value: unknown): string {
  * 폐기는 「모두 보기」로). 쓰기는 편집 양식에서, 문서로 내는 것은 문서 보기에서 한다.
  */
 export function DecisionsPage({ projectId }: { projectId: string }) {
-  const navigate = useNavigate();
-  const [search] = useSearchParams();
-  const base = '/projects/' + encodeURIComponent(projectId);
-  const asked = search.get('status') ?? '';
-  const [keyword, setKeyword] = useState('');
-  const [status, setStatus] = useState(
-    (SHOWN_STATUSES as readonly string[]).includes(asked) ? asked : '',
+  const [search, setSearch] = useSearchParams();
+  if (search.get('tab') === 'overview') {
+    return (
+      <DecisionsHub projectId={projectId} tab="overview">
+        <DecisionsOverview projectId={projectId} />
+      </DecisionsHub>
+    );
+  }
+  return (
+    <DecisionsHub projectId={projectId} tab="records">
+      <DecisionRecords projectId={projectId} search={search} setSearch={setSearch} />
+    </DecisionsHub>
   );
-  const [owner, setOwner] = useState('');
-  const [all, setAll] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(asked !== '');
-  const [sort, setSort] = useState('no');
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState<(typeof SIZES)[number]>(50);
-  const [trash, setTrash] = useState(false);
+}
+
+/** 거르기 · 정렬 · 쪽 — 주소의 질의에서 읽는다(새로 고침 · 뒤로 가기에 그대로) */
+function readQuery(search: URLSearchParams) {
+  const status = search.get('status') ?? '';
+  const rawPage = Number(search.get('page'));
+  const rawSize = Number(search.get('size'));
+  const sort = search.get('sort') ?? 'no';
+  return {
+    keyword: search.get('q') ?? '',
+    status: (STATUS_CHOICES as readonly string[]).includes(status) ? status : '',
+    owner: search.get('owner') ?? '',
+    all: search.get('all') === '1',
+    trash: search.get('trash') === '1',
+    sort: SORTS.some(([value]) => value === sort) ? sort : 'no',
+    page: Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1,
+    size: (SIZES as readonly number[]).includes(rawSize) ? (rawSize as (typeof SIZES)[number]) : 50,
+  };
+}
+
+function DecisionRecords({
+  projectId,
+  search,
+  setSearch,
+}: {
+  projectId: string;
+  search: URLSearchParams;
+  setSearch: ReturnType<typeof useSearchParams>[1];
+}) {
+  const navigate = useNavigate();
+  const base = '/projects/' + encodeURIComponent(projectId);
+  const { keyword, status, owner, all, trash, sort, page, size } = readQuery(search);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [trashPage, setTrashPage] = useState(1);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  /** 조건 하나를 바꾼다 — 빈 값은 주소에서 빼고, 쪽이 아닌 조건을 바꾸면 1쪽으로 */
+  const update = (name: string, value: string) => {
+    const next = new URLSearchParams(search);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    if (name !== 'page') next.delete('page');
+    setSearch(next, { replace: name === 'q' });
+  };
+  const setPage = (value: number) => update('page', value > 1 ? String(value) : '');
   const permissions = useProjectPermissions(projectId);
   const canWrite = canWriteDecisions(permissions.data);
   const members = useDecisionMembers(projectId);
   const list = useDecisions(projectId, { keyword, status, owner, all, sort, page, size }, !trash);
+  const counts = useDecisionCounts(projectId);
   const trashed = useDecisionTrash(projectId, trashPage, trash);
   const refresh = useDecisionRefresh(projectId);
-  const first = <Value,>(setter: (value: Value) => void) => {
-    return (value: Value) => {
-      setter(value);
-      setPage(1);
-    };
-  };
   const memberName = (id: unknown) =>
     typeof id === 'string' && id ? (members.names.get(id) ?? '프로젝트 구성원이 아닌 사람') : '';
 
@@ -170,6 +212,12 @@ export function DecisionsPage({ projectId }: { projectId: string }) {
       screenId="PG-DEC-01"
       title="결정 기록(ADR)"
       titleDesignId="PG-DEC-01:title"
+      titleLevel={2}
+      titleNote={
+        counts.valid !== undefined && counts.all !== undefined
+          ? `유효 ${counts.valid} / 전체 ${counts.all}`
+          : undefined
+      }
       headActions={
         <>
           <LinkButton data-design-id="PG-DEC-01:b-doc" to={base + '/documents/decisions'}>
@@ -189,27 +237,26 @@ export function DecisionsPage({ projectId }: { projectId: string }) {
       search={{
         label: '결정 찾기',
         keyword,
-        onKeyword: first(setKeyword),
+        onKeyword: (value) => update('q', value),
         moreOpen,
         onMore: () => setMoreOpen((open) => !open),
-        moreDesignId: 'PG-DEC-01:q',
         filterCount: Number(status !== '') + Number(owner !== ''),
         onClear: () => {
-          setKeyword('');
-          setStatus('');
-          setOwner('');
-          setPage(1);
+          const next = new URLSearchParams(search);
+          for (const name of ['q', 'status', 'owner', 'page']) next.delete(name);
+          setSearch(next);
         },
       }}
+      conditionsDesignId="PG-DEC-01:q"
       conditions={
         <>
           <SelectField
             label="상태"
             value={status}
-            onChange={(event) => first(setStatus)(event.target.value)}
+            onChange={(event) => update('status', event.target.value)}
           >
             <option value="">전체</option>
-            {SHOWN_STATUSES.map((value) => (
+            {STATUS_CHOICES.map((value) => (
               <option key={value} value={value}>
                 {value}
               </option>
@@ -218,7 +265,7 @@ export function DecisionsPage({ projectId }: { projectId: string }) {
           <SelectField
             label="담당"
             value={owner}
-            onChange={(event) => first(setOwner)(event.target.value)}
+            onChange={(event) => update('owner', event.target.value)}
           >
             <option value="">전체</option>
             {[...members.names].map(([id, name]) => (
@@ -237,7 +284,7 @@ export function DecisionsPage({ projectId }: { projectId: string }) {
               hint="켜면 전부 대체 · 반려 · 폐기된 결정도 함께 보입니다"
               checked={all}
               disabled={trash}
-              onChange={(event) => first(setAll)(event.target.checked)}
+              onChange={(event) => update('all', event.target.checked ? '1' : '')}
             />
           </span>
           <Checkbox
@@ -246,7 +293,7 @@ export function DecisionsPage({ projectId }: { projectId: string }) {
             checked={trash}
             onChange={(event) => {
               setNote(null);
-              setTrash(event.target.checked);
+              update('trash', event.target.checked ? '1' : '');
             }}
           />
         </>
@@ -254,9 +301,13 @@ export function DecisionsPage({ projectId }: { projectId: string }) {
       pageSize={{
         value: size,
         options: SIZES,
-        onChange: (value) => first(setSize)(Number(value) as (typeof SIZES)[number]),
+        onChange: (value) => update('size', value === '50' ? '' : value),
       }}
-      sort={{ value: sort, options: SORTS, onChange: first(setSort) }}
+      sort={{
+        value: sort,
+        options: SORTS,
+        onChange: (value) => update('sort', value === 'no' ? '' : value),
+      }}
       optional={{ columns: [], chosen: [], onToggle: () => undefined }}
       bands={
         note ? (

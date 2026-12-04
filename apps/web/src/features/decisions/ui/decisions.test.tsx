@@ -140,16 +140,24 @@ test('목록 — 기본은 지금 유효한 결정만 읽고, 상태 · 대체 �
   expect(await within(table).findByText('김민기')).toBeInTheDocument();
   expect(within(table).getByRole('link', { name: 'DEC-0002 조항 1' })).toBeInTheDocument();
   expect(within(table).getByRole('link', { name: 'REQ-0001' })).toBeInTheDocument();
-  expect(listCalls()[0].query.getAll('filter')).toEqual([
+  // 목록 표는 50줄 쪽 하나 — 머리의 수(유효 · 전체 · 상태마다)는 25줄 쪽의 전체 수만 읽는다
+  const main = listCalls().filter((call) => call.query.get('size') === '50');
+  expect(main[0].query.getAll('filter')).toEqual([
     'superseded:ne:전부 대체',
     'dec.status:in:제안,승인',
   ]);
-  expect(listCalls()[0].query.get('size')).toBe('50');
   // 사람과 기계를 가르는 표지 · 내부 ID는 화면에 없다
   expect(document.body.textContent).not.toMatch(/판단 주체|에이전트|m1|d1/);
 
   fireEvent.click(screen.getByRole('checkbox', { name: /모두 보기/ }));
-  await waitFor(() => expect(listCalls().at(-1)?.query.getAll('filter')).toEqual([]));
+  await waitFor(() =>
+    expect(
+      listCalls()
+        .filter((call) => call.query.get('size') === '50')
+        .at(-1)
+        ?.query.getAll('filter'),
+    ).toEqual([]),
+  );
   expect(screen.getByRole('button', { name: '결정 기록 쓰기' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: '문서로 보기' })).toHaveAttribute(
     'href',
@@ -255,7 +263,9 @@ test('상세 — 채택된 결정은 편집 대신 변경 요청으로 올리고
   });
   fireEvent.click(within(form).getByRole('button', { name: '변경 요청으로 올리기' }));
   expect(await screen.findByText('변경 요청 상세')).toBeInTheDocument();
-  const sent = calls.find((call) => call.path.endsWith('/change-requests'))?.body as {
+  const sent = calls.find(
+    (call) => call.method === 'post' && call.path.endsWith('/change-requests'),
+  )?.body as {
     reason: string;
     targets: Array<{ target_id: string; seen_ver: number; changes: unknown[] }>;
   };
@@ -277,4 +287,48 @@ test('상세 — 쓰기 · 승인 권한이 없으면 읽기만 한다', async (
   for (const name of ['편집', '반려', '채택', '초안 버리기'])
     expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: '문서 보기' })).toBeInTheDocument();
+});
+
+test('목록 — 거르기는 주소에 남아 새로 열어도 같은 조건으로 읽고, 상태 칸의 대체 표시는 대체 표시 열로 거른다', async () => {
+  show('/projects/p1/decisions?status=%EC%A0%84%EB%B6%80%20%EB%8C%80%EC%B2%B4');
+  await screen.findByRole('table', { name: '결정 기록 표' });
+  const main = () => listCalls().filter((call) => call.query.get('size') === '50');
+  await waitFor(() =>
+    expect(main().at(-1)?.query.getAll('filter')).toEqual(['superseded:eq:전부 대체']),
+  );
+  expect(screen.getByLabelText('상태')).toHaveValue('전부 대체');
+  fireEvent.change(screen.getByLabelText('상태'), { target: { value: '반려' } });
+  await waitFor(() =>
+    expect(main().at(-1)?.query.getAll('filter')).toEqual([
+      'dec.status:eq:반려',
+      'superseded:ne:전부 대체',
+    ]),
+  );
+  // 목록 조건 줄 — 찾기 · 거르기 · 정렬 · 쪽 크기가 한 줄(찾기 묶음 하나)에
+  const bar = screen.getByRole('search', { name: '결정 찾기' });
+  for (const label of ['검색어', '상태', '담당', '정렬', '쪽 크기'])
+    expect(within(bar).getByLabelText(label)).toBeInTheDocument();
+});
+
+test('현황 — 상태마다 수와 채택을 기다리는 결정, 다음 할 일 띠와 탭', async () => {
+  show('/projects/p1/decisions?tab=overview');
+  expect(await screen.findByRole('heading', { name: '의사결정', level: 1 })).toBeInTheDocument();
+  const tabs = screen.getByRole('navigation', { name: '의사결정의 탭' });
+  for (const name of ['현황', '문서', /결정 기록\(ADR\)/])
+    expect(within(tabs).getByRole('link', { name })).toBeInTheDocument();
+  // 결정 요청을 읽는 길이 없어 그 탭은 두지 않는다(누를 수 없는 탭을 보이지 않는다)
+  expect(within(tabs).queryByRole('link', { name: /결정 요청/ })).not.toBeInTheDocument();
+  expect(
+    await screen.findByRole('table', { name: '채택을 기다리는 결정 기록' }),
+  ).toBeInTheDocument();
+  expect(
+    await screen.findByRole('img', { name: /제안 1 · 승인 1 · 반려 1 · 폐기 1/ }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '가기 ›' })).toHaveAttribute(
+    'href',
+    '/projects/p1/decisions?status=%EC%A0%9C%EC%95%88',
+  );
+  const counted = listCalls().filter((call) => call.query.get('size') === '25');
+  expect(counted.length).toBeLessThanOrEqual(9);
+  expect(document.body.textContent).not.toMatch(/m1|d1/);
 });

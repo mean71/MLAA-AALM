@@ -152,7 +152,7 @@ export function DecisionEditor({
       <form
         noValidate
         aria-label={heading}
-        className="flex max-w-4xl flex-col gap-4"
+        className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -172,159 +172,184 @@ export function DecisionEditor({
           error={errors.title}
           onChange={(event) => set('title', event.target.value)}
         />
-        <div className="flex flex-wrap gap-3">
-          <TextField
-            data-design-id="PG-DEC-04:f-date"
-            label="결정일"
-            type="date"
-            value={draft.date}
-            error={errors.date}
-            onChange={(event) => set('date', event.target.value)}
-          />
-          <SelectField
-            data-design-id="PG-DEC-04:f-owner"
-            label="담당"
-            value={draft.owner}
-            error={errors.owner}
-            onChange={(event) => set('owner', event.target.value)}
+        <div className="grid gap-4 desktop:grid-cols-12">
+          <section
+            aria-label="맥락과 정한 내용"
+            className="flex min-w-0 flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-8"
           >
-            <option value="">고르기</option>
-            {draft.owner && members.loaded && !members.names.has(draft.owner) ? (
-              <option value={draft.owner}>지금 프로젝트 구성원이 아닌 사람</option>
-            ) : null}
-            {[...members.names].map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </SelectField>
-        </div>
-        <TextareaField
-          data-design-id="PG-DEC-04:f-ctx"
-          label="맥락"
-          rows={4}
-          value={draft.context}
-          error={errors.context}
-          onChange={(event) => set('context', event.target.value)}
-        />
-        <section aria-label="결정 내용 항목" className="flex flex-col gap-2">
-          <h2 className="text-lg font-semibold text-text-strong">결정 내용 항목</h2>
-          <div data-design-id="PG-DEC-04:t-cl">
-            <DataTable<ClauseDraft>
-              label="결정 내용 항목"
-              columns={[
-                {
-                  key: 'no',
-                  header: '조항',
-                  cell: (clause) =>
-                    clause.no ? (
-                      <span className="font-mono">{clause.no}</span>
-                    ) : (
-                      <span className="text-text-muted">저장하면 매겨집니다</span>
-                    ),
-                },
-                {
-                  key: 'text',
-                  header: '본문',
-                  cell: (clause) => <span className="whitespace-pre-wrap">{clause.text}</span>,
-                },
-                {
-                  key: 'actions',
-                  header: '줄 동작',
-                  cell: (clause) =>
-                    clauseRemoving === clause.key ? (
-                      <span className="flex flex-wrap items-center gap-1">
-                        <span className="text-md">이 조항을 뺄까요?</span>
-                        <Button
-                          variant="danger"
-                          onClick={() => {
-                            set(
-                              'clauses',
-                              draft.clauses.filter((item) => item.key !== clause.key),
-                            );
-                            setClauseRemoving(null);
-                            if (clauseEditing === clause.key) {
-                              setClauseEditing(null);
-                              setClauseText('');
-                            }
-                          }}
-                        >
-                          빼기
-                        </Button>
-                        <Button onClick={() => setClauseRemoving(null)}>
-                          {t('common.cancel')}
-                        </Button>
-                      </span>
-                    ) : (
-                      <span className="flex gap-1">
-                        <IconButton
-                          label={`조항 편집 — ${clause.text.slice(0, 20)}`}
-                          onClick={() => {
-                            setClauseEditing(clause.key);
-                            setClauseText(clause.text);
-                          }}
-                        >
-                          <Icon name="pen" size="sm" />
-                        </IconButton>
-                        <IconButton
-                          label={`조항 삭제 — ${clause.text.slice(0, 20)}`}
-                          onClick={() => setClauseRemoving(clause.key)}
-                        >
-                          <Icon name="trash" size="sm" />
-                        </IconButton>
-                      </span>
-                    ),
-                },
-              ]}
-              rows={draft.clauses}
-              rowKey={(clause) => clause.key}
-              emptyText="아직 적은 조항이 없습니다 — 아래에 정한 것을 하나씩 적어 더합니다"
+            <h2 className="text-lg font-semibold text-text-strong">맥락과 정한 내용</h2>
+            <TextareaField
+              data-design-id="PG-DEC-04:f-ctx"
+              label="맥락"
+              rows={4}
+              value={draft.context}
+              error={errors.context}
+              onChange={(event) => set('context', event.target.value)}
             />
-          </div>
-          <TextareaField
-            data-design-id="PG-DEC-04:f-cl"
-            label={clauseEditing ? '조항 본문 고치기' : '조항 본문'}
-            rows={2}
-            value={clauseText}
-            error={errors.clauses || undefined}
-            onChange={(event) => setClauseText(event.target.value)}
-          />
-          <div className="flex gap-2">
-            <Button
-              data-design-id="PG-DEC-04:b-cladd"
-              disabled={!clauseText.trim()}
-              onClick={addClause}
-            >
-              {clauseEditing ? '조항 고치기' : '조항 더하기'}
-            </Button>
-            {clauseEditing ? (
-              <Button
-                onClick={() => {
-                  setClauseEditing(null);
-                  setClauseText('');
-                }}
+            <section aria-label="결정 내용 항목" className="flex flex-col gap-2">
+              <h3 className="text-md font-semibold text-text-muted">결정 내용 항목</h3>
+              <div data-design-id="PG-DEC-04:t-cl">
+                <DataTable<ClauseDraft>
+                  label="결정 내용 항목"
+                  columns={[
+                    {
+                      key: 'no',
+                      header: '조항',
+                      cell: (clause) =>
+                        clause.no ? (
+                          <span className="font-mono">{clause.no}</span>
+                        ) : (
+                          <span className="text-text-muted">저장하면 매겨집니다</span>
+                        ),
+                    },
+                    {
+                      key: 'text',
+                      header: '본문',
+                      cell: (clause) => <span className="whitespace-pre-wrap">{clause.text}</span>,
+                    },
+                    {
+                      key: 'actions',
+                      header: '줄 동작',
+                      cell: (clause) =>
+                        clauseRemoving === clause.key ? (
+                          <span className="flex flex-wrap items-center gap-1">
+                            <span className="text-md">이 조항을 뺄까요?</span>
+                            <Button
+                              variant="danger"
+                              onClick={() => {
+                                set(
+                                  'clauses',
+                                  draft.clauses.filter((item) => item.key !== clause.key),
+                                );
+                                setClauseRemoving(null);
+                                if (clauseEditing === clause.key) {
+                                  setClauseEditing(null);
+                                  setClauseText('');
+                                }
+                              }}
+                            >
+                              빼기
+                            </Button>
+                            <Button onClick={() => setClauseRemoving(null)}>
+                              {t('common.cancel')}
+                            </Button>
+                          </span>
+                        ) : (
+                          <span className="flex gap-1">
+                            <IconButton
+                              label={`조항 편집 — ${clause.text.slice(0, 20)}`}
+                              onClick={() => {
+                                setClauseEditing(clause.key);
+                                setClauseText(clause.text);
+                              }}
+                            >
+                              <Icon name="pen" size="sm" />
+                            </IconButton>
+                            <IconButton
+                              label={`조항 삭제 — ${clause.text.slice(0, 20)}`}
+                              onClick={() => setClauseRemoving(clause.key)}
+                            >
+                              <Icon name="trash" size="sm" />
+                            </IconButton>
+                          </span>
+                        ),
+                    },
+                  ]}
+                  rows={draft.clauses}
+                  rowKey={(clause) => clause.key}
+                  emptyText="아직 적은 조항이 없습니다 — 아래에 정한 것을 하나씩 적어 더합니다"
+                />
+              </div>
+              <TextareaField
+                data-design-id="PG-DEC-04:f-cl"
+                label={clauseEditing ? '조항 본문 고치기' : '조항 본문'}
+                rows={2}
+                value={clauseText}
+                error={errors.clauses || undefined}
+                onChange={(event) => setClauseText(event.target.value)}
+              />
+              <div className="flex gap-2">
+                <Button
+                  data-design-id="PG-DEC-04:b-cladd"
+                  disabled={!clauseText.trim()}
+                  onClick={addClause}
+                >
+                  {clauseEditing ? '조항 고치기' : '조항 더하기'}
+                </Button>
+                {clauseEditing ? (
+                  <Button
+                    onClick={() => {
+                      setClauseEditing(null);
+                      setClauseText('');
+                    }}
+                  >
+                    {t('common.cancel')}
+                  </Button>
+                ) : null}
+              </div>
+            </section>
+          </section>
+          <section
+            aria-label="개요"
+            className="flex min-w-0 flex-col gap-3 self-start rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-4"
+          >
+            <h2 className="text-lg font-semibold text-text-strong">개요</h2>
+            <div className="flex flex-col gap-3">
+              <TextField
+                data-design-id="PG-DEC-04:f-date"
+                label="결정일"
+                type="date"
+                value={draft.date}
+                error={errors.date}
+                onChange={(event) => set('date', event.target.value)}
+              />
+              <SelectField
+                data-design-id="PG-DEC-04:f-owner"
+                label="담당"
+                value={draft.owner}
+                error={errors.owner}
+                onChange={(event) => set('owner', event.target.value)}
               >
-                {t('common.cancel')}
-              </Button>
-            ) : null}
-          </div>
-        </section>
-        <TextareaField
-          data-design-id="PG-DEC-04:f-alt"
-          label="검토한 대안"
-          optional
-          rows={3}
-          value={draft.options}
-          onChange={(event) => set('options', event.target.value)}
-        />
-        <TextareaField
-          data-design-id="PG-DEC-04:f-res"
-          label="결과"
-          optional
-          rows={3}
-          value={draft.result}
-          onChange={(event) => set('result', event.target.value)}
-        />
+                <option value="">고르기</option>
+                {draft.owner && members.loaded && !members.names.has(draft.owner) ? (
+                  <option value={draft.owner}>지금 프로젝트 구성원이 아닌 사람</option>
+                ) : null}
+                {[...members.names].map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+            <p className="text-md text-text-muted">
+              관련 요구와 대체 · 보완하는 결정은 저장한 뒤 [추적 링크] 탭에서 잇습니다
+            </p>
+          </section>
+          <section
+            aria-label="대안과 결과"
+            className="grid min-w-0 gap-3 rounded-card border border-surface-border bg-surface-raised p-4 tablet:grid-cols-2 desktop:col-span-12"
+          >
+            <h2 className="text-lg font-semibold text-text-strong tablet:col-span-2">
+              대안과 결과
+            </h2>
+            <TextareaField
+              data-design-id="PG-DEC-04:f-alt"
+              label="검토한 대안"
+              optional
+              rows={3}
+              value={draft.options}
+              onChange={(event) => set('options', event.target.value)}
+            />
+            <TextareaField
+              data-design-id="PG-DEC-04:f-res"
+              label="결과"
+              optional
+              rows={3}
+              value={draft.result}
+              onChange={(event) => set('result', event.target.value)}
+            />
+          </section>
+        </div>
         {propose ? (
           <TextareaField
             data-design-id="PG-DEC-04:f-why"

@@ -18,7 +18,8 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
   context,
   browser,
 }) => {
-  test.setTimeout(180_000);
+  // 단계가 열일곱으로 늘어 느린 기계에서 3분을 넘긴다 — 한 시험 안의 단계 수에 맞춘 한도.
+  test.setTimeout(300_000);
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, owner);
   await signupOwnerAndLogin(owner, tag);

@@ -79,6 +79,42 @@
     order by r.no
   </select>
 
+  <select id="requirements" resultMap="requirement">
+    select r.id, r.no, v.ver,
+           coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) = v.ver, false)
+             as approved,
+           v.title,
+           v.field_values ->> 'req.class' as class,
+           v.field_values ->> 'req.status' as status,
+           (v.field_values ->> 'req.group')::uuid as area_id,
+           v.at,
+           (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int
+             as criteria,
+           (select string_agg(distinct c.moscow, ' · ' order by c.moscow)
+              from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver) as moscow,
+           (select string_agg(distinct c.release, ' · ' order by c.release)
+              from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver) as release,
+           (select count(*) from mlaa.change_request_target t
+              join mlaa.change_request q on q.id = t.cp_id
+             where t.target_id = r.id and q.approval_id is null and q.rejected_at is null)::int
+             as open_change_requests,
+           (select count(*) from mlaa.trace_link l
+             where l.from_id = r.id and l.ended_at is null
+               and l.to_ver &lt; (select max(x.ver) from mlaa.record_version x where x.rec_id = l.to_id))::int
+             as stale_links,
+           (select string_agg(d.value, ' · ' order by d.ordinality)
+              from jsonb_array_elements_text(
+                     case when jsonb_typeof(v.field_values -> 'rqa.area') = 'array'
+                          then v.field_values -> 'rqa.area' else '[]'::jsonb end)
+                   with ordinality as d(value, ordinality)) as domain
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.project_id = #{projectId} and r.kind = '요구'
+      and r.trashed_at is null and r.purged_at is null and not v.archived
+    order by r.no
+  </select>
+
   <resultMap id="work" type="dev.mlaa.reporting.docs.domain.WorkLine">
     <constructor>
       <arg column="id" javaType="java.util.UUID"/>
@@ -117,42 +153,6 @@
              where l.from_id = s.id and l.kind = '요구–WBS 연결' and l.ended_at is null) as requirements
     from s join t on t.id = s.id
     order by t.path
-  </select>
-
-  <select id="requirements" resultMap="requirement">
-    select r.id, r.no, v.ver,
-           coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) = v.ver, false)
-             as approved,
-           v.title,
-           v.field_values ->> 'req.class' as class,
-           v.field_values ->> 'req.status' as status,
-           (v.field_values ->> 'req.group')::uuid as area_id,
-           v.at,
-           (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int
-             as criteria,
-           (select string_agg(distinct c.moscow, ' · ' order by c.moscow)
-              from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver) as moscow,
-           (select string_agg(distinct c.release, ' · ' order by c.release)
-              from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver) as release,
-           (select count(*) from mlaa.change_request_target t
-              join mlaa.change_request q on q.id = t.cp_id
-             where t.target_id = r.id and q.approval_id is null and q.rejected_at is null)::int
-             as open_change_requests,
-           (select count(*) from mlaa.trace_link l
-             where l.from_id = r.id and l.ended_at is null
-               and l.to_ver &lt; (select max(x.ver) from mlaa.record_version x where x.rec_id = l.to_id))::int
-             as stale_links,
-           (select string_agg(d.value, ' · ' order by d.ordinality)
-              from jsonb_array_elements_text(
-                     case when jsonb_typeof(v.field_values -> 'rqa.area') = 'array'
-                          then v.field_values -> 'rqa.area' else '[]'::jsonb end)
-                   with ordinality as d(value, ordinality)) as domain
-    from mlaa.record r
-    join mlaa.record_version v
-      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
-    where r.project_id = #{projectId} and r.kind = '요구'
-      and r.trashed_at is null and r.purged_at is null and not v.archived
-    order by r.no
   </select>
 
   <!-- ================================================================ 요구사항 추적표 -->

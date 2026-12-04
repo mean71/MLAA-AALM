@@ -171,18 +171,6 @@ public class DocumentService {
         List.of());
   }
 
-  /** 다음 쪽 열쇠 — 앞에서 읽은 줄 수 */
-  private static int offset(@Nullable String cursor) {
-    if (cursor == null || cursor.isBlank()) {
-      return 0;
-    }
-    try {
-      return Math.max(0, Integer.parseInt(cursor));
-    } catch (NumberFormatException e) {
-      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/cursor", "다음 쪽 열쇠가 맞지 않습니다");
-    }
-  }
-
   private static int count(String of, List<FormRow> shown, int approved) {
     if (of.equals("rows")) {
       return shown.size();
@@ -199,6 +187,18 @@ public class DocumentService {
       }
     }
     return sum;
+  }
+
+  /** 다음 쪽 열쇠 — 앞에서 읽은 줄 수 */
+  private static int offset(@Nullable String cursor) {
+    if (cursor == null || cursor.isBlank()) {
+      return 0;
+    }
+    try {
+      return Math.max(0, Integer.parseInt(cursor));
+    } catch (NumberFormatException e) {
+      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/cursor", "다음 쪽 열쇠가 맞지 않습니다");
+    }
   }
 
   private static Row row(DocumentForm form, FormRow line) {

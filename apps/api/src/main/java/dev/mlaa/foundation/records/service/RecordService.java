@@ -351,7 +351,8 @@ public class RecordService implements RecordAccess {
               given = areaValues;
             }
             checkedValues = KindValidator.validate(definition, given);
-            requireRefs(projectId, null, definition, checkedValues);
+            requireRefs(projectId, definition, checkedValues);
+            requireKindChecks(projectId, null, definition, checkedValues);
             id = newId(request.id());
           }
 
@@ -484,7 +485,8 @@ public class RecordService implements RecordAccess {
             }
             requireCommonKept(recordId, latest.kind(), given);
             checkedValues = KindValidator.validate(definition, given);
-            requireRefs(latest.projectId(), recordId, definition, checkedValues);
+            requireRefs(latest.projectId(), definition, checkedValues);
+            requireKindChecks(latest.projectId(), recordId, definition, checkedValues);
             // 생략 = 그대로, null = 비움
             checkedDescription =
                 optionalText(request.description(), latest.description(), "/description", 20000);
@@ -620,12 +622,9 @@ public class RecordService implements RecordAccess {
     return value == null || value.isBlank() ? null : value;
   }
 
-  /** 다른 기록을 가리키는 칸은 같은 프로젝트의, 정해진 종류의, 휴지통에 없는 기록이어야 한다 — 이어서 그 종류의 고유 검사(있으면)를 지난다 */
+  /** 다른 기록을 가리키는 칸은 같은 프로젝트의, 정해진 종류의, 휴지통에 없는 기록이어야 한다 */
   private void requireRefs(
-      UUID projectId,
-      @Nullable UUID recordId,
-      KindDefinition definition,
-      KindValidator.Validated values) {
+      UUID projectId, KindDefinition definition, KindValidator.Validated values) {
     for (KindDefinition.Field field : definition.fields()) {
       String refKind = field.refKind();
       Object value = values.scalars().get(field.key());
@@ -638,6 +637,14 @@ public class RecordService implements RecordAccess {
             "이 프로젝트의 " + refKind + " 기록이어야 합니다");
       }
     }
+  }
+
+  /** 그 종류의 고유 검사(있으면) — 가리키는 칸의 검사를 지난 값에만 부른다 */
+  private void requireKindChecks(
+      UUID projectId,
+      @Nullable UUID recordId,
+      KindDefinition definition,
+      KindValidator.Validated values) {
     KindChecks check = checks.get(definition.kind());
     if (check != null) {
       check.check(projectId, recordId, values.scalars());
@@ -834,7 +841,8 @@ public class RecordService implements RecordAccess {
             }
             values.put(status, "폐기");
             discarded = KindValidator.validate(definition, values);
-            requireRefs(latest.projectId(), recordId, definition, discarded);
+            requireRefs(latest.projectId(), definition, discarded);
+            requireKindChecks(latest.projectId(), recordId, definition, discarded);
           }
 
           @Override
@@ -924,11 +932,9 @@ public class RecordService implements RecordAccess {
             Map<String, Object> values = view(latest, hasLines(definition)).fieldValues();
             if (latest.trashedAt() != null) {
               untrash = true;
-              requireRefs(
-                  latest.projectId(),
-                  recordId,
-                  definition,
-                  KindValidator.validate(definition, values));
+              KindValidator.Validated kept = KindValidator.validate(definition, values);
+              requireRefs(latest.projectId(), definition, kept);
+              requireKindChecks(latest.projectId(), recordId, definition, kept);
               return;
             }
             String status = statusField(definition);
@@ -942,7 +948,8 @@ public class RecordService implements RecordAccess {
             String before = mapper.lastStatusBeforeDiscard(recordId, status);
             values.put(status, before == null ? firstNotDiscarded(definition, status) : before);
             restored = KindValidator.validate(definition, values);
-            requireRefs(latest.projectId(), recordId, definition, restored);
+            requireRefs(latest.projectId(), definition, restored);
+            requireKindChecks(latest.projectId(), recordId, definition, restored);
           }
 
           @Override
@@ -1114,7 +1121,9 @@ public class RecordService implements RecordAccess {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "쓰지 않는 기록 종류입니다");
     }
     title(title);
-    requireRefs(projectId, null, definition, KindValidator.validate(definition, values));
+    KindValidator.Validated validated = KindValidator.validate(definition, values);
+    requireRefs(projectId, definition, validated);
+    requireKindChecks(projectId, null, definition, validated);
   }
 
   @Override
@@ -1138,7 +1147,8 @@ public class RecordService implements RecordAccess {
     int version = latest.latestVersion() + 1;
     requireCommonKept(recordId, latest.kind(), values);
     KindValidator.Validated validated = KindValidator.validate(definition, values);
-    requireRefs(latest.projectId(), recordId, definition, validated);
+    requireRefs(latest.projectId(), definition, validated);
+    requireKindChecks(latest.projectId(), recordId, definition, validated);
     // 변경 요청이 바꾸지 않는 버전 칸(설명 · Git 링크)은 앞 버전 그대로
     writeVersion(
         current,

@@ -173,10 +173,7 @@ export function DecisionEditor({
           onChange={(event) => set('title', event.target.value)}
         />
         <div className="grid gap-4 desktop:grid-cols-12">
-          <section
-            aria-label="맥락과 정한 내용"
-            className="flex min-w-0 flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-8"
-          >
+          <section className="flex min-w-0 flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-8">
             <h2 className="text-lg font-semibold text-text-strong">맥락과 정한 내용</h2>
             <TextareaField
               data-design-id="PG-DEC-04:f-ctx"
@@ -289,10 +286,7 @@ export function DecisionEditor({
               </div>
             </section>
           </section>
-          <section
-            aria-label="개요"
-            className="flex min-w-0 flex-col gap-3 self-start rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-4"
-          >
+          <section className="flex min-w-0 flex-col gap-3 self-start rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-4">
             <h2 className="text-lg font-semibold text-text-strong">개요</h2>
             <div className="flex flex-col gap-3">
               <TextField
@@ -325,10 +319,7 @@ export function DecisionEditor({
               관련 요구와 대체 · 보완하는 결정은 저장한 뒤 [추적 링크] 탭에서 잇습니다
             </p>
           </section>
-          <section
-            aria-label="대안과 결과"
-            className="grid min-w-0 gap-3 rounded-card border border-surface-border bg-surface-raised p-4 tablet:grid-cols-2 desktop:col-span-12"
-          >
+          <section className="grid min-w-0 gap-3 rounded-card border border-surface-border bg-surface-raised p-4 tablet:grid-cols-2 desktop:col-span-12">
             <h2 className="text-lg font-semibold text-text-strong tablet:col-span-2">
               대안과 결과
             </h2>

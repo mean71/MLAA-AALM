@@ -145,6 +145,8 @@ export interface RecordDetailFrameProps<Tab extends string> {
   back: { to: string; label: string; designId?: string };
   title: string;
   titleDesignId?: string;
+  /** 제목 옆 표지(상태 칩 …) */
+  titleBadge?: ReactNode;
   actions?: ReactNode;
   /** 머리 아래 알림(결재 요청에서 열었음 · 승인 결과 …) */
   notices?: ReactNode;
@@ -181,6 +183,7 @@ export function RecordDetailFrame<Tab extends string>({
   back,
   title,
   titleDesignId,
+  titleBadge,
   actions,
   notices,
   meta,
@@ -199,7 +202,7 @@ export function RecordDetailFrame<Tab extends string>({
           {back.label}
         </Link>
       </p>
-      <PageHead titleDesignId={titleDesignId} title={title} actions={actions} />
+      <PageHead titleDesignId={titleDesignId} title={title} note={titleBadge} actions={actions} />
       {notices}
       <p className="mb-4 flex flex-wrap gap-3 text-md text-text-muted">
         <span>{t('req.detail.state', { state: meta.state })}</span>

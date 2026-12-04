@@ -662,7 +662,8 @@ test('지금 버전이 승인본보다 새로우면 두 버전을 함께 보인�
 test('추적 탭을 열 때만 연결을 조회하고 선택한 탭만 보인다', async () => {
   renderApp('/projects/p1/requirements/r1');
   await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
-  expect(seen.some((call) => call.call.endsWith('/trace-links'))).toBe(false);
+  // 본문의 상위 · 하위 카드는 나가는 상위 링크만 읽는다 — 들어오는 링크는 추적 링크 탭을 열 때만
+  expect(seen.some((call) => call.query.get('direction') === 'in')).toBe(false);
   fireEvent.click(screen.getByRole('tab', { name: '추적 링크' }));
   expect(await screen.findByText('이어진 기록이 없습니다')).toBeInTheDocument();
   expect(screen.queryByRole('table', { name: /^수용 기준(?: \d+)?$/ })).not.toBeInTheDocument();
@@ -1281,7 +1282,7 @@ test('상위 · 하위 요구 — 상위 한 줄과 하위 표, 하위 요구를
   store[0].field_values['req.group'] = 'area-2';
   renderApp('/projects/p1/requirements/r1');
 
-  fireEvent.click(await screen.findByRole('tab', { name: '상위 · 하위 요구' }));
+  // 상위 · 하위 요구는 본문 탭의 오른쪽 카드(좁으면 본문 아래)
   const family = await screen.findByRole('region', { name: '상위 · 하위 요구' });
   expect(await within(family).findByText('없음 — 맨 위 요구')).toBeInTheDocument();
   const children = within(family).getByRole('table', { name: '하위 요구 표' });
@@ -1290,7 +1291,8 @@ test('상위 · 하위 요구 — 상위 한 줄과 하위 표, 하위 요구를
     within(family).getByText('상위 요구는 추적 링크 탭에서 잇고 끊습니다'),
   ).toBeInTheDocument();
 
-  fireEvent.click(within(family).getByRole('button', { name: '하위 요구 만들기' }));
+  // 하위 요구 만들기는 머리 단추
+  fireEvent.click(screen.getByRole('button', { name: '하위 요구 만들기' }));
   const panel = await screen.findByRole('complementary', { name: '요구 만들기' });
   expect(within(panel).getByText('REQ-0001 초대로만 가입한다')).toBeInTheDocument();
   await waitFor(() =>
@@ -1311,7 +1313,6 @@ test('상위 · 하위 요구 — 상위 한 줄과 하위 표, 하위 요구를
     to_ver: 1,
     kind: '상위',
   });
-  fireEvent.click(await screen.findByRole('tab', { name: '상위 · 하위 요구' }));
   const own = await screen.findByRole('region', { name: '상위 · 하위 요구' });
   expect(
     await within(own).findByRole('link', { name: 'REQ-0001 초대로만 가입한다' }),
@@ -1321,9 +1322,7 @@ test('상위 · 하위 요구 — 상위 한 줄과 하위 표, 하위 요구를
 test('하위 요구 — 상위 링크 잇기만 실패하면 다시 저장할 때 요구를 또 만들지 않는다', async () => {
   permitted = ['P-REQ'];
   renderApp('/projects/p1/requirements/r1');
-  fireEvent.click(await screen.findByRole('tab', { name: '상위 · 하위 요구' }));
-  const family = await screen.findByRole('region', { name: '상위 · 하위 요구' });
-  fireEvent.click(within(family).getByRole('button', { name: '하위 요구 만들기' }));
+  fireEvent.click(await screen.findByRole('button', { name: '하위 요구 만들기' }));
   const panel = await screen.findByRole('complementary', { name: '요구 만들기' });
   fireEvent.change(within(panel).getByLabelText('이름'), {
     target: { value: '초대는 7일 뒤 끝난다' },
@@ -1390,15 +1389,15 @@ test('수용 기준 줄 더하기는 아키텍처 대상을 싣지 않는다', (
   ).not.toHaveProperty('req.driver');
 });
 
-test('상세를 열면 상위 · 하위 요구와 추적 링크와 결재할 일은 읽지 않고, 그 기록의 열린 결재 요청만 읽는다', async () => {
+test('상세를 열면 추적 링크 탭과 결재할 일은 읽지 않고, 그 기록의 열린 결재 요청만 읽는다', async () => {
   permitted = ['P-VIEW-CONTENT'];
   renderApp('/projects/p1/requirements/r1');
   await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
   await waitFor(() =>
     expect(seen.some((item) => item.call === 'GET /api/v1/me/permissions')).toBe(true),
   );
-  expect(seen.some((item) => item.call.endsWith('/trace-links'))).toBe(false);
-  expect(seen.some((item) => item.query.has('parent_id'))).toBe(false);
+  // 상위 · 하위 카드가 본문 오른쪽에 있어 상위 링크와 하위 요구는 읽는다 — 들어오는 링크(추적 링크 탭)는 읽지 않는다
+  expect(seen.some((item) => item.query.get('direction') === 'in')).toBe(false);
   expect(seen.some((item) => item.call === 'GET /api/v1/projects/p1/approval-requests')).toBe(
     false,
   );
@@ -1407,7 +1406,7 @@ test('상세를 열면 상위 · 하위 요구와 추적 링크와 결재할 일
       true,
     ),
   );
-  // 하위 요구 만들기 단추는 상위 · 하위 요구 탭에만 있다 — 본문 탭의 「요구 만들기」와 겹치지 않는다
+  // 쓰기 권한이 없으면 하위 요구 만들기 단추가 없다
   expect(screen.queryByRole('button', { name: '하위 요구 만들기' })).toBeNull();
 });
 
@@ -1443,4 +1442,72 @@ test('줄 끝 [편집] 하나로 편집 패널을 열고, 옆 패널이 열리�
   expect(await screen.findByRole('complementary', { name: '요구 편집' })).toBeInTheDocument();
   expect(within(table).queryByRole('columnheader', { name: '담당' })).toBeNull();
   expect(within(table).getByRole('columnheader', { name: '상태' })).toBeInTheDocument();
+});
+
+test('상세 머리 — 제목 옆 분류 · 요구 상태 칩과 요약(기능 영역 · 수용 기준 · 열린 변경 요청)', async () => {
+  permitted = ['P-REQ'];
+  renderApp('/projects/p1/requirements/r1');
+  await screen.findByRole('heading', { name: 'REQ-0001 초대로만 가입한다' });
+  const head = document.querySelector('[data-design-id="PG-REQ-03:status"]')!;
+  expect(head).toHaveTextContent('후보');
+  expect(document.querySelector('[data-design-id="PG-REQ-03:kindb"]')).toHaveTextContent('기능');
+  expect(document.querySelector('[data-design-id="PG-REQ-03:n-ac"]')).toHaveTextContent(
+    /수용 기준 \d+ · 검증 방법 없음 \d+/,
+  );
+  expect(await screen.findByRole('link', { name: '열린 변경 요청 0' })).toBeInTheDocument();
+  // 승인된 적 없는 초안 — 「초안 버리기」(휴지통으로), 범위에서 빼기는 없다
+  expect(screen.getByRole('button', { name: '초안 버리기' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '범위에서 빼기' })).toBeNull();
+  expect(screen.getByRole('button', { name: '하위 요구 만들기' })).toBeInTheDocument();
+});
+
+test('범위에서 빼기 — 승인된 적 있는 초안은 그 자리에서 한 번 확인하고 같은 휴지통 연산을 부른다', async () => {
+  permitted = ['P-REQ'];
+  store[0].approvedVersion = 1;
+  store[0].version = 2;
+  renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('button', { name: '범위에서 빼기' }));
+  const confirm = screen.getByRole('group', { name: '범위에서 빼기 확인' });
+  fireEvent.click(within(confirm).getByRole('button', { name: '범위에서 빼기' }));
+  await waitFor(() =>
+    expect(seen.some((item) => item.call === 'POST /api/v1/records/r1/delete')).toBe(true),
+  );
+  expect(screen.queryByRole('button', { name: '초안 버리기' })).toBeNull();
+});
+
+test('범위에서 빼기 — 승인본은 상태를 폐기로 채운 변경 요청 패널을 연다', async () => {
+  permitted = ['P-REQ'];
+  store[0].shown = '승인';
+  renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('button', { name: '범위에서 빼기' }));
+  const panel = await screen.findByRole('complementary', { name: /변경 요청/ });
+  expect(within(panel).getByText(/범위에서 빼는 변경 요청입니다/)).toBeInTheDocument();
+  expect(within(panel).getByLabelText('상태', { exact: true })).toHaveValue('폐기');
+});
+
+test('복원 — 범위에서 뺀 초안은 확인 없이 같은 복원 연산을 부른다', async () => {
+  permitted = ['P-REQ'];
+  store[0].approvedVersion = 1;
+  store[0].version = 2;
+  store[0].field_values['req.status'] = '폐기';
+  renderApp('/projects/p1/requirements/r1');
+  fireEvent.click(await screen.findByRole('button', { name: '복원' }));
+  await waitFor(() =>
+    expect(seen.some((item) => item.call === 'POST /api/v1/records/r1/restore')).toBe(true),
+  );
+});
+
+test('수용 기준 탭 — 줄을 가르는 법 안내와 검증 방법 · 빠진 것만 거르기(화면 안에서)', async () => {
+  renderApp('/projects/p1/requirements/r1?tab=criteria');
+  expect(await screen.findByText('초대 코드 없이 가입하면 거부한다')).toBeInTheDocument();
+  expect(screen.getByText(/수용 기준은 이 요구가 끝났는지 가르는 조건/)).toBeInTheDocument();
+  const before = seen.length;
+  fireEvent.change(screen.getByLabelText('검증 방법'), { target: { value: '시연' } });
+  expect(screen.queryByText('초대 코드 없이 가입하면 거부한다')).toBeNull();
+  fireEvent.change(screen.getByLabelText('검증 방법'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: '검증 방법이 없는 줄만' }));
+  expect(screen.getByText('초대 코드 없이 가입하면 거부한다')).toBeInTheDocument();
+  expect(seen.slice(before).some((item) => item.call.startsWith('GET /api/v1/records/r1'))).toBe(
+    false,
+  );
 });

@@ -205,7 +205,8 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     const workReads = reads.filter((path) => /\/(work-items|next-work)$/.test(path));
     console.log(`작업 목록 화면의 조회 — 모두 ${reads.length} · 작업 조회 ${workReads.length}`);
     console.log(reads.join('\n'));
-    expect(workReads).toHaveLength(2);
+    // 작업 목록 한 쪽 · 전체 작업 수 · 다음 작업 — 셋, 작업 수와 쪽 크기에 따라 늘지 않는다
+    expect(workReads).toHaveLength(3);
     await shot(member, '작업-목록-다음-작업');
   });
 

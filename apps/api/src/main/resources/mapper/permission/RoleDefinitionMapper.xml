@@ -124,6 +124,30 @@
                              where c.role_id = b.id and c.ver = b.cur_ver and c.action_id = w.action_id)))
   </select>
 
+  <!-- 빼는 울타리: 빼는 행위마다 내 유효 할당 하나가 이 역할을 받은 남의 계정의 할당 전부에 대해 범위 · 역할 주기 · 남에게 줄 수 있음을 혼자 덮어야 한다
+       (역할 주기 · 회수의 근거 찾기와 같은 범위 규칙). 덮지 못하는 행위를 돌려준다 -->
+  <select id="removalsBeyondCeiling" resultType="string">
+    select w.action_id
+    from unnest(array[<foreach collection="removed" item="x" separator=",">#{x}</foreach>]::text[]) w(action_id)
+    where not exists (
+      select 1 from mlaa.v_effective_grant g
+      join mlaa.access_role b on b.id = g.role_id and b.archived_at is null
+      where g.subject_id = #{accountId}
+        and not exists (
+          select 1 from mlaa.v_effective_grant h
+          where h.role_id = #{roleId} and h.subject_id &lt;&gt; #{accountId}
+            and not (
+              (g.scope_kind = '조직'
+                or (g.scope_kind = '프로젝트' and h.scope_kind = '프로젝트' and g.scope_prj_id = h.scope_prj_id))
+              and exists (select 1 from mlaa.role_allowed_action p
+                           where p.role_id = b.id and p.ver = b.cur_ver and p.action_id = 'P-GRANT'
+                             and (p.scope = '조직' or p.scope = h.scope_kind))
+              and exists (select 1 from mlaa.role_grantable_action c
+                           where c.role_id = b.id and c.ver = b.cur_ver and c.action_id = w.action_id
+                             and (c.scope = '조직' or (c.scope = #{scopeKind} and c.scope = h.scope_kind))))))
+    order by w.action_id
+  </select>
+
   <select id="holder" resultType="string">
     select case
       when exists (select 1 from mlaa.v_effective_grant g where g.role_id = #{roleId} and g.subject_id = #{accountId})

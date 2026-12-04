@@ -542,6 +542,79 @@ class RoleDefinitionIntegrationTests {
   }
 
   @Test
+  void 받은_계정이_있는_역할에서_행위를_빼는_것은_내가_그_행위를_남에게_줄_수_있을_때만_한다() throws Exception {
+    // 역할 쓰기 · 역할 주기가 있고 남에게 줄 수 있음은 팀 관리 · 목록 보기 · 역할 쓰기 · 역할 주기뿐인 조직 역할
+    String keeper =
+        created(
+            owner,
+            "팀 관리 위임",
+            "조직",
+            "P-GRANT,P-ROLE-WRITE,P-TEAM-WRITE,P-VIEW-META",
+            "P-GRANT,P-ROLE-WRITE,P-TEAM-WRITE,P-VIEW-META");
+    Cookie manager = flows.workSession(owner, "manager@example.test", Seeds.MEMBER_ROLE);
+    give(owner, manager, keeper, null);
+    String wide = "P-ACCOUNT-ISSUE,P-TEAM-WRITE,P-VIEW-META";
+    String narrow = "P-TEAM-WRITE,P-VIEW-META";
+
+    // 받은 계정이 없으면 지금처럼 — 내가 줄 수 없는 행위(계정 발급)도 뺀다
+    String unused = created(owner, "안 쓰는 역할", "조직", wide, "");
+    update(manager, unused, 1, "안 쓰는 역할", "조직", narrow, "", null).andExpect(status().isOk());
+
+    // 남의 계정이 받은 역할 — 계정 발급을 빼면 그 계정의 권한이 준다. 내가 줄 수 없는 행위라 거부하고 감사에 남긴다
+    String held = created(owner, "발급과 팀", "조직", wide, "");
+    give(owner, member, held, null);
+    String fingerprint =
+        preview(manager, held, 1, narrow, "").path("impact_fingerprint").asString();
+    update(manager, held, 1, "발급과 팀", "조직", narrow, "", fingerprint)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("계정 발급")));
+    assertThat(version(held)).isEqualTo(1);
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.audit_log where action_id = 'P-ROLE-WRITE' and decision = '거부'"
+                    + " and reason = '범위_밖' and target_id = '"
+                    + held
+                    + "'"))
+        .isEqualTo(1);
+    JsonNode mine =
+        flows.body(
+            mvc.perform(get("/api/v1/me/permissions").cookie(member)).andExpect(status().isOk()));
+    assertThat(mine.path("actions").toString()).contains("P-ACCOUNT-ISSUE");
+
+    // 남에게 줄 수 있음에서 빼는 것도 같다
+    String giver =
+        created(owner, "발급 위임", "조직", "P-GRANT,P-VIEW-META", "P-ACCOUNT-ISSUE,P-VIEW-META");
+    give(owner, member, giver, null);
+    fingerprint =
+        preview(manager, giver, 1, "P-GRANT,P-VIEW-META", "P-VIEW-META")
+            .path("impact_fingerprint")
+            .asString();
+    update(manager, giver, 1, "발급 위임", "조직", "P-GRANT,P-VIEW-META", "P-VIEW-META", fingerprint)
+        .andExpect(status().isForbidden());
+    assertThat(version(giver)).isEqualTo(1);
+
+    // 내가 줄 수 있는 행위(팀 관리)는 뺀다
+    String team = created(owner, "팀과 목록", "조직", narrow, "");
+    give(owner, member, team, null);
+    fingerprint =
+        preview(manager, team, 1, "P-VIEW-META", "").path("impact_fingerprint").asString();
+    update(manager, team, 1, "팀과 목록", "조직", "P-VIEW-META", "", fingerprint)
+        .andExpect(status().isOk());
+
+    // 받은 할당이 모두 자기 계정의 것이면 스스로 내려놓는 것이라 상한 밖이다
+    String own = created(owner, "내가 받은 역할", "조직", wide, "");
+    give(owner, manager, own, null);
+    fingerprint = preview(manager, own, 1, narrow, "").path("impact_fingerprint").asString();
+    update(manager, own, 1, "내가 받은 역할", "조직", narrow, "", fingerprint).andExpect(status().isOk());
+
+    // 소유자 계정은 막힘 없음
+    fingerprint = preview(owner, held, 1, narrow, "").path("impact_fingerprint").asString();
+    update(owner, held, 1, "발급과 팀", "조직", narrow, "", fingerprint).andExpect(status().isOk());
+    assertThat(version(held)).isEqualTo(2);
+  }
+
+  @Test
   void 자기가_받은_역할을_넓히면_거부하지_않고_버전과_감사에_표지를_남긴다() throws Exception {
     String keeper =
         created(

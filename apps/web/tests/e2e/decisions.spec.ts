@@ -20,6 +20,8 @@ test('결정을 올리고, 채택하고, 요구에 잇고, 다른 결정으로 �
   context,
   browser,
 }) => {
+  // 두 계정 · 결정 둘 · 현황 · 문서까지 한 흐름이라 기본 한도(90초)를 넘는다 — 변경 흐름 시험과 같은 한도
+  test.setTimeout(180_000);
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, page);
   await signupOwnerAndLogin(page, tag);

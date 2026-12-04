@@ -193,9 +193,9 @@ test('결정을 올리고, 채택하고, 요구에 잇고, 다른 결정으로 �
     await shot(member, '결정-현황');
     await member.getByRole('link', { name: '가기 ›' }).click();
     await expect(member).toHaveURL(/status=/);
-    await expect(
-      member.getByRole('search', { name: '결정 찾기' }).getByLabel('상태'),
-    ).toHaveValue('제안');
+    await expect(member.getByRole('search', { name: '결정 찾기' }).getByLabel('상태')).toHaveValue(
+      '제안',
+    );
     await member.goto(`/projects/${projectId}/decisions`);
   });
 

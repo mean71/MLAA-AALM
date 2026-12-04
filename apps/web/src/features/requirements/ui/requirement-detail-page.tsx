@@ -469,7 +469,11 @@ export function RequirementDetailPage({
                 {t('req.approve')}
               </Button>
             ) : permissions.data ? (
-              <span className="text-md text-text-muted" data-field-id="approve-why">
+              <span
+                className="text-md text-text-muted"
+                data-field-id="approve-why"
+                data-design-id="PG-REQ-03:d-approve-why"
+              >
                 {t('req.approve.noRole')}
               </span>
             ) : null}
@@ -514,7 +518,12 @@ export function RequirementDetailPage({
             </div>
           ) : null}
           {fromRequest && !viewing ? (
-            <p role="status" className="mb-2 text-md text-text-muted" data-field-id="from-request">
+            <p
+              role="status"
+              className="mb-2 text-md text-text-muted"
+              data-field-id="from-request"
+              data-design-id="PG-REQ-03:d-from-req"
+            >
               {boundRequest
                 ? t('req.approve.fromRequest', {
                     who: personLabel(people, fromRequest.requester_id),

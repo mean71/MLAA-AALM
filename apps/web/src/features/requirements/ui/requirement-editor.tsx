@@ -262,12 +262,12 @@ export function RequirementEditor({
       className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4"
     >
       <form noValidate onSubmit={(e) => void onSave(e)} className="flex flex-col gap-3">
-        <h2 className="text-xl font-bold text-text-strong">
+        <h2 data-design-id="PG-REQ-04:title" className="text-xl font-bold text-text-strong">
           {t(
             propose ? 'req.propose.title' : editing ? 'req.edit.title.edit' : 'req.edit.title.new',
           )}
         </h2>
-        <p className="font-mono text-md text-text-subtle">
+        <p data-design-id="PG-REQ-04:no" className="font-mono text-md text-text-subtle">
           {editing ? editing.no : t('req.edit.no.pending')}
         </p>
         {parent && !editing ? (
@@ -307,6 +307,7 @@ export function RequirementEditor({
           </p>
         ) : null}
         <TextField
+          data-design-id="PG-REQ-04:name"
           label={t('req.field.name')}
           autoComplete="off"
           maxLength={200}
@@ -315,11 +316,17 @@ export function RequirementEditor({
             validate: (value) => !!value.trim() || t('req.field.name.required'),
           })}
         />
-        <SelectField error={errors.kind?.message} label={t('req.field.kind')} {...register('kind')}>
+        <SelectField
+          data-design-id="PG-REQ-04:kind"
+          error={errors.kind?.message}
+          label={t('req.field.kind')}
+          {...register('kind')}
+        >
           <option>기능</option>
           <option>비기능</option>
         </SelectField>
         <SelectField
+          data-design-id="PG-REQ-04:doc"
           label={t('req.field.area')}
           error={errors.areaId?.message}
           {...register('areaId', { validate: (value) => !!value || t('req.field.area.required') })}
@@ -345,7 +352,7 @@ export function RequirementEditor({
             </Button>
           </p>
         ) : null}
-        <fieldset className="flex flex-col gap-1">
+        <fieldset data-design-id="PG-REQ-04:rarea" className="flex flex-col gap-1">
           <legend className="text-lg text-text-default">
             적용 분야 <span className="text-md text-text-muted">선택</span>
           </legend>
@@ -356,6 +363,7 @@ export function RequirementEditor({
           </div>
         </fieldset>
         <Checkbox
+          data-design-id="PG-REQ-04:drv"
           label="아키텍처 대상"
           hint="아키텍처 설계가 직접 다루는 요구이면 켭니다"
           error={errors.driver?.message}
@@ -363,6 +371,7 @@ export function RequirementEditor({
         />
         {!propose ? (
           <TextareaField
+            data-design-id="PG-REQ-04:text"
             label="설명"
             optional
             rows={4}
@@ -374,6 +383,7 @@ export function RequirementEditor({
           />
         ) : null}
         <TextareaField
+          data-design-id="PG-REQ-04:solve"
           label={t('req.field.solution')}
           error={errors.solution?.message}
           optional
@@ -381,6 +391,7 @@ export function RequirementEditor({
           {...register('solution')}
         />
         <TextareaField
+          data-design-id="PG-REQ-04:note"
           error={errors.memo?.message}
           label={t('req.field.memo')}
           optional
@@ -388,6 +399,7 @@ export function RequirementEditor({
           {...register('memo')}
         />
         <TextField
+          data-design-id="PG-REQ-04:order"
           label="순서"
           type="number"
           min={1}
@@ -402,6 +414,7 @@ export function RequirementEditor({
           })}
         />
         <SelectField
+          data-design-id="PG-REQ-04:state"
           error={errors.status?.message}
           label={t('req.field.status')}
           {...register('status')}
@@ -413,6 +426,7 @@ export function RequirementEditor({
         {!propose ? (
           <>
             <TextField
+              data-design-id="PG-REQ-04:git"
               label="바깥 링크"
               hint="커밋 · PR · 이슈 주소 하나"
               optional
@@ -434,6 +448,7 @@ export function RequirementEditor({
               })}
             />
             <Checkbox
+              data-design-id="PG-REQ-04:ok-path"
               hint="설명에 파일 경로나 코드 조각이 있다는 경고를 본 뒤에만 켭니다"
               label="경로나 코드 조각이 들어 있어도 저장"
               {...register('warnAck')}
@@ -466,6 +481,7 @@ export function RequirementEditor({
         ) : null}
         <div className="mt-2 flex justify-end gap-2">
           <Button
+            data-design-id="PG-REQ-04:b-cancel"
             disabled={busy}
             onClick={() => {
               if (!isDirty || window.confirm('적은 것을 버릴까요?')) onClose();
@@ -473,7 +489,13 @@ export function RequirementEditor({
           >
             {t('common.cancel')}
           </Button>
-          <Button type="submit" variant="primary" busy={busy} busyLabel={t('req.edit.busy')}>
+          <Button
+            data-design-id="PG-REQ-04:b-save"
+            type="submit"
+            variant="primary"
+            busy={busy}
+            busyLabel={t('req.edit.busy')}
+          >
             {t(propose ? 'req.propose.submit' : 'req.edit.save')}
           </Button>
         </div>

@@ -710,6 +710,7 @@ export function RequirementsPage({
       {t('trash.toggle')}
     </button>
   );
+  const trashSwitch = <span data-design-id="PG-REQ-01:trash">{trashToggle}</span>;
   const tocToggle = (
     <Button
       data-design-id="PG-REQ-01:tocon"
@@ -1051,7 +1052,7 @@ export function RequirementsPage({
       conditionsDesignId="PG-REQ-01:q"
       toolbarStart={
         <>
-          {trashToggle}
+          {trashSwitch}
           {tocToggle}
         </>
       }

@@ -182,54 +182,56 @@ function LinkedRequirements({
       {links.isError ? (
         <ErrorState error={links.error} onRetry={() => void links.refetch()} />
       ) : (
-        <div data-design-id="PG-SCH-04-T1:t-req" className="mb-3">
-          <DataTable
-            label="연결된 요구 표"
-            rows={links.data ? linked : undefined}
-            rowKey={(row) => row.id}
-            emptyText="미연결 — 이 작업이 맡은 요구가 없습니다. 다음 작업의 차례는 연결된 요구의 우선순위로 정해집니다."
-            columns={[
-              { key: 'kind', header: '종류', className: 'whitespace-nowrap', cell: () => '요구' },
-              {
-                key: 'no',
-                header: '번호 · 제목',
-                cell: (row) => {
-                  const ref = refs?.find((item) => item.id === row.to_id);
-                  return (
-                    <Link
-                      className="text-text-link"
-                      to={`/projects/${projectId}/requirements/${row.to_id}`}
-                    >
-                      {ref ? `${ref.no} ${ref.title ?? ''}`.trim() : '요구'}
-                    </Link>
-                  );
+        <div data-design-id="PG-SCH-04-T2:t-up" className="mb-3">
+          <div data-design-id="PG-SCH-04-T1:t-req">
+            <DataTable
+              label="연결된 요구 표"
+              rows={links.data ? linked : undefined}
+              rowKey={(row) => row.id}
+              emptyText="미연결 — 이 작업이 맡은 요구가 없습니다. 다음 작업의 차례는 연결된 요구의 우선순위로 정해집니다."
+              columns={[
+                { key: 'kind', header: '종류', className: 'whitespace-nowrap', cell: () => '요구' },
+                {
+                  key: 'no',
+                  header: '번호 · 제목',
+                  cell: (row) => {
+                    const ref = refs?.find((item) => item.id === row.to_id);
+                    return (
+                      <Link
+                        className="text-text-link"
+                        to={`/projects/${projectId}/requirements/${row.to_id}`}
+                      >
+                        {ref ? `${ref.no} ${ref.title ?? ''}`.trim() : '요구'}
+                      </Link>
+                    );
+                  },
                 },
-              },
-              {
-                key: 'ver',
-                header: '이을 때 본 버전',
-                className: 'whitespace-nowrap',
-                cell: (row) => (row.to_ver ? `버전 ${row.to_ver}` : '—'),
-              },
-              {
-                key: 'end',
-                header: '끊기',
-                cell: (row) =>
-                  canWrite ? (
-                    <Button
-                      disabled={write.busy}
-                      onClick={() =>
-                        void write.run((key) => endRequirementLink(row.id, version, key))
-                      }
-                    >
-                      끊기
-                    </Button>
-                  ) : (
-                    '—'
-                  ),
-              },
-            ]}
-          />
+                {
+                  key: 'ver',
+                  header: '이을 때 본 버전',
+                  className: 'whitespace-nowrap',
+                  cell: (row) => (row.to_ver ? `버전 ${row.to_ver}` : '—'),
+                },
+                {
+                  key: 'end',
+                  header: '끊기',
+                  cell: (row) =>
+                    canWrite ? (
+                      <Button
+                        disabled={write.busy}
+                        onClick={() =>
+                          void write.run((key) => endRequirementLink(row.id, version, key))
+                        }
+                      >
+                        끊기
+                      </Button>
+                    ) : (
+                      '—'
+                    ),
+                },
+              ]}
+            />
+          </div>
         </div>
       )}
       {canWrite ? (

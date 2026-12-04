@@ -1576,7 +1576,8 @@ export const zFieldValues2a = z.union([
 export const zRecordRef = z.object({
     id: z.uuid(),
     no: z.string().optional(),
-    version: z.int().gte(1).optional()
+    version: z.int().gte(1).optional(),
+    title: z.string().optional()
 });
 
 /**
@@ -1686,6 +1687,14 @@ export const zJudgmentAnswerResult = z.object({
 });
 
 /**
+ * 작업 줄의 앞 작업 하나
+ */
+export const zWorkPredecessor = z.object({
+    id: z.uuid(),
+    wbs_no: z.string()
+});
+
+/**
  * WBS 요소(작업) 한 줄
  */
 export const zWorkItem = z.object({
@@ -1716,7 +1725,8 @@ export const zWorkItem = z.object({
     overdue: z.boolean().optional(),
     children_done: z.int().optional(),
     children_left: z.int().optional(),
-    assignee: zShownAssignee.optional()
+    assignee: zShownAssignee.optional(),
+    predecessors: z.array(zWorkPredecessor).optional()
 });
 
 /**
@@ -2441,7 +2451,8 @@ export const zWorkItemWritable = z.object({
     overdue: z.boolean().optional(),
     children_done: z.int().optional(),
     children_left: z.int().optional(),
-    assignee: zShownAssignee.optional()
+    assignee: zShownAssignee.optional(),
+    predecessors: z.array(zWorkPredecessor).optional()
 });
 
 /**

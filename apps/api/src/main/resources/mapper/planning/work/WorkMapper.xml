@@ -29,6 +29,15 @@
       <arg column="requirement_id" javaType="java.util.UUID"/>
       <arg column="no" javaType="string"/>
       <arg column="ver" javaType="_int"/>
+      <arg column="title" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="predecessor" type="dev.mlaa.alm.planning.work.domain.PredecessorRow">
+    <constructor>
+      <arg column="work_id" javaType="java.util.UUID"/>
+      <arg column="before_id" javaType="java.util.UUID"/>
+      <arg column="wbs_no" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -231,13 +240,27 @@
   </select>
 
   <select id="links" resultMap="link">
-    select l.from_id as work_id, o.id as requirement_id, o.no, l.to_ver as ver
+    select l.from_id as work_id, o.id as requirement_id, o.no, l.to_ver as ver,
+           (select v.title from mlaa.record_version v where v.rec_id = o.id
+             order by v.ver desc limit 1) as title
     from mlaa.trace_link l
     join mlaa.record o on o.id = l.to_id and o.kind = '요구'
       and o.trashed_at is null and o.purged_at is null
     where l.kind = '요구–WBS 연결' and l.ended_at is null and l.from_id in
     <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     order by l.from_id, o.no, l.id
+  </select>
+
+  <!-- 여러 작업의 앞 작업 — 끊지 않은 의존, 앞 작업마다 한 번(종류가 달라도), WBS 번호 차례(목록 한 쪽에 한 번) -->
+  <select id="predecessors" resultMap="predecessor">
+    <include refid="tree"/>
+    select x.work_id, x.before_id, array_to_string(x.path, '.') as wbs_no
+    from (select distinct d.after_id as work_id, d.before_id, t.path
+            from mlaa.wbs_dependency d
+            join t on t.id = d.before_id
+           where d.ended_at is null and d.after_id in
+           <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>) x
+    order by x.work_id, x.path
   </select>
 
   <sql id="dependencyFrom">

@@ -2881,6 +2881,10 @@ export type RecordRef = {
      * 버전
      */
     version?: number;
+    /**
+     * 지금 제목(작업의 연결된 요구에만 실린다)
+     */
+    title?: string;
 };
 
 /**
@@ -3109,6 +3113,20 @@ export type JudgmentAnswerResult = {
 };
 
 /**
+ * 작업 줄의 앞 작업 하나
+ */
+export type WorkPredecessor = {
+    /**
+     * 앞 작업의 기록 ID
+     */
+    id: string;
+    /**
+     * 앞 작업의 WBS 번호(계층 번호 — 계산)
+     */
+    wbs_no: string;
+};
+
+/**
  * WBS 요소(작업) 한 줄
  */
 export type WorkItem = {
@@ -3182,6 +3200,10 @@ export type WorkItem = {
      */
     children_left?: number;
     assignee?: ShownAssignee;
+    /**
+     * 앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호 차례. 목록 한 쪽에 한 번 읽는다
+     */
+    predecessors?: Array<WorkPredecessor>;
 };
 
 /**
@@ -4599,6 +4621,10 @@ export type WorkItemWritable = {
      */
     children_left?: number;
     assignee?: ShownAssignee;
+    /**
+     * 앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호 차례. 목록 한 쪽에 한 번 읽는다
+     */
+    predecessors?: Array<WorkPredecessor>;
 };
 
 /**

@@ -1,6 +1,7 @@
 package dev.mlaa.alm.planning.work.service;
 
 import dev.mlaa.alm.planning.work.domain.NextWorkRow;
+import dev.mlaa.alm.planning.work.domain.PredecessorRow;
 import dev.mlaa.alm.planning.work.domain.WorkItemRow;
 import dev.mlaa.alm.planning.work.domain.WorkLinkRow;
 import dev.mlaa.alm.planning.work.domain.WorkQuery;
@@ -11,6 +12,7 @@ import dev.mlaa.alm.planning.work.dto.WorkDtos.NextWorkPage;
 import dev.mlaa.alm.planning.work.dto.WorkDtos.RecordRef;
 import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkItem;
 import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkItemPage;
+import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkPredecessor;
 import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkStatus;
 import dev.mlaa.alm.planning.work.mapper.WorkMapper;
 import dev.mlaa.foundation.records.api.RecordAccess;
@@ -125,7 +127,7 @@ public class WorkItemService {
             conditions.offset());
     List<WorkItemRow> rows = mapper.items(query);
     int total = mapper.count(query);
-    return new WorkItemPage(views(rows), total, conditions.page(), conditions.size());
+    return new WorkItemPage(views(projectId, rows), total, conditions.page(), conditions.size());
   }
 
   /** 작업 하나의 진행 상태와 기다리는 이유 — 작업이 아닌 기록은 없는 것으로 답한다 */
@@ -191,7 +193,7 @@ public class WorkItemService {
     return LocalDate.now(clock.withZone(SERVICE_ZONE));
   }
 
-  private List<WorkItem> views(List<WorkItemRow> rows) {
+  private List<WorkItem> views(UUID projectId, List<WorkItemRow> rows) {
     if (rows.isEmpty()) {
       return List.of();
     }
@@ -200,7 +202,13 @@ public class WorkItemService {
     for (WorkLinkRow link : mapper.links(ids)) {
       linked
           .computeIfAbsent(link.workId(), id -> new ArrayList<>())
-          .add(new RecordRef(link.requirementId(), link.no(), link.version()));
+          .add(new RecordRef(link.requirementId(), link.no(), link.version(), link.title()));
+    }
+    Map<UUID, List<WorkPredecessor>> before = new LinkedHashMap<>();
+    for (PredecessorRow row : mapper.predecessors(projectId, ids)) {
+      before
+          .computeIfAbsent(row.workId(), id -> new ArrayList<>())
+          .add(new WorkPredecessor(row.beforeId(), row.wbsNo()));
     }
     Map<UUID, AssignmentReader.Current> assigned = assignments.current(ids);
     List<WorkItem> items = new ArrayList<>();
@@ -229,8 +237,8 @@ public class WorkItemService {
               row.childrenLeft(),
               shown == null
                   ? null
-                  : new ShownAssignee(
-                      shown.memberId(), shown.sourceRecordId(), shown.inherited())));
+                  : new ShownAssignee(shown.memberId(), shown.sourceRecordId(), shown.inherited()),
+              before.getOrDefault(row.id(), List.of())));
     }
     return items;
   }

@@ -3,6 +3,7 @@ package dev.mlaa.alm.planning.work.mapper;
 import dev.mlaa.alm.planning.work.domain.DependencyEdge;
 import dev.mlaa.alm.planning.work.domain.DependencyRow;
 import dev.mlaa.alm.planning.work.domain.NextWorkRow;
+import dev.mlaa.alm.planning.work.domain.PredecessorRow;
 import dev.mlaa.alm.planning.work.domain.WorkItemRow;
 import dev.mlaa.alm.planning.work.domain.WorkLinkRow;
 import dev.mlaa.alm.planning.work.domain.WorkNode;
@@ -36,6 +37,10 @@ public interface WorkMapper {
   /** 작업 하나(목록과 같은 계산) — 없으면 null */
   @Nullable WorkItemRow item(
       @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("today") LocalDate today);
+
+  /** 여러 작업의 앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호와 함께 */
+  List<PredecessorRow> predecessors(
+      @Param("projectId") UUID projectId, @Param("ids") Collection<UUID> ids);
 
   /** 여러 작업에 이어진 요구(끊지 않은 요구–WBS 연결) */
   List<WorkLinkRow> links(@Param("ids") Collection<UUID> ids);

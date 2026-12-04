@@ -18,8 +18,10 @@ public final class WorkDtos {
    * 가리키는 기록.
    *
    * @param version 버전(의존의 앞 작업이면 걸 때의 버전, 연결된 요구면 이을 때 본 버전)
+   * @param title 지금 제목(연결된 요구에만 — 없으면 보내지 않음)
    */
-  public record RecordRef(UUID id, String no, int version) {}
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record RecordRef(UUID id, String no, int version, @Nullable String title) {}
 
   /**
    * 작업 한 줄 — 없는 칸은 보내지 않는다.
@@ -29,6 +31,7 @@ public final class WorkDtos {
    * @param wbsNo WBS 번호(계층 번호 — 계산)
    * @param accountId 지금 버전을 저장한 계정
    * @param assignee 보이는 담당(없으면 빔)
+   * @param predecessors 앞 작업(끊지 않은 의존 — 앞 작업의 WBS 번호 차례)
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record WorkItem(
@@ -50,7 +53,15 @@ public final class WorkDtos {
       boolean overdue,
       @JsonProperty("children_done") int childrenDone,
       @JsonProperty("children_left") int childrenLeft,
-      @Nullable ShownAssignee assignee) {}
+      @Nullable ShownAssignee assignee,
+      List<WorkPredecessor> predecessors) {}
+
+  /**
+   * 작업 줄의 앞 작업 하나.
+   *
+   * @param wbsNo 앞 작업의 WBS 번호(계산)
+   */
+  public record WorkPredecessor(UUID id, @JsonProperty("wbs_no") String wbsNo) {}
 
   public record WorkItemPage(List<WorkItem> items, int total, int page, int size) {}
 

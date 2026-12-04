@@ -80,8 +80,8 @@ public class WorkDependencyService {
           new WorkDependency(
               row.id(),
               row.kind(),
-              new RecordRef(row.afterId(), row.afterNo(), row.afterVersion()),
-              new RecordRef(row.beforeId(), row.beforeNo(), row.beforeVersion()),
+              new RecordRef(row.afterId(), row.afterNo(), row.afterVersion(), null),
+              new RecordRef(row.beforeId(), row.beforeNo(), row.beforeVersion(), null),
               row.beforeDone(),
               row.endedAt(),
               row.afterName(),

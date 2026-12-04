@@ -2,6 +2,8 @@ package dev.mlaa.alm.planning.work;
 
 import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -367,6 +369,15 @@ class WorkItemIntegrationTests {
         .isEqualTo(1);
     // 끊은 뒤에는 같은 것을 다시 이을 수 있다(새 줄)
     link(b, a, "실행 선행", 1, admin).andExpect(status().isOk());
+    // 목록 줄에 앞 작업이 WBS 번호 차례로 실린다 — 종류가 달라도 앞 작업마다 한 번
+    items("?sort=wbs_no", admin)
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + c + "')].predecessors[*].wbs_no")
+                .value(contains("1", "2")))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + b + "')].predecessors[*].wbs_no").value(contains("1")))
+        .andExpect(jsonPath("$.items[?(@.id == '" + a + "')].predecessors[*]").value(empty()));
     // 잇기 · 끊기는 허용도 거부도 감사에 남는다
     assertThat(
             count(

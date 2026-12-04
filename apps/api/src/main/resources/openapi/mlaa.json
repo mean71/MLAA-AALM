@@ -35721,6 +35721,10 @@
       "type": "integer",
       "description": "버전",
       "minimum": 1
+     },
+     "title": {
+      "type": "string",
+      "description": "지금 제목(작업의 연결된 요구에만 실린다)"
      }
     },
     "required": [
@@ -36098,6 +36102,25 @@
      "results"
     ]
    },
+   "WorkPredecessor": {
+    "type": "object",
+    "description": "작업 줄의 앞 작업 하나",
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "앞 작업의 기록 ID"
+     },
+     "wbs_no": {
+      "type": "string",
+      "description": "앞 작업의 WBS 번호(계층 번호 — 계산)"
+     }
+    },
+    "required": [
+     "id",
+     "wbs_no"
+    ]
+   },
    "WorkItem": {
     "type": "object",
     "description": "WBS 요소(작업) 한 줄",
@@ -36197,6 +36220,13 @@
      },
      "assignee": {
       "$ref": "#/components/schemas/ShownAssignee"
+     },
+     "predecessors": {
+      "type": "array",
+      "description": "앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호 차례. 목록 한 쪽에 한 번 읽는다",
+      "items": {
+       "$ref": "#/components/schemas/WorkPredecessor"
+      }
      }
     },
     "required": [

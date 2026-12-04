@@ -171,7 +171,10 @@ export function DecisionDetailPage({
   const trashed = !!data.trashed_at;
   const clauses = values['dcl_lines'] ?? [];
   const incoming = incomingReplaces(links.relations);
-  const before = version > 1 ? readDecisionValues(valuesOf(previous.data))['dcl_lines'] : undefined;
+  const before =
+    version > 1 && previous.data
+      ? (readDecisionValues(valuesOf(previous.data))['dcl_lines'] ?? [])
+      : undefined;
   const changedFromBefore = (line: { line_id?: number; 'dcl.text'?: string }) => {
     if (version <= 1) return '첫 버전';
     if (!before) return '…';

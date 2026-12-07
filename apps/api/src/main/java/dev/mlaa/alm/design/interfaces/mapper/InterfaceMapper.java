@@ -52,5 +52,7 @@ public interface InterfaceMapper {
       @Param("offset") long offset);
 
   int countLinks(
-      @Param("recordId") UUID recordId, @Param("projectId") UUID projectId, @Param("up") boolean up);
+      @Param("recordId") UUID recordId,
+      @Param("projectId") UUID projectId,
+      @Param("up") boolean up);
 }

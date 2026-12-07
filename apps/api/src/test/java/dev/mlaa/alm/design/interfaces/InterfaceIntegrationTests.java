@@ -26,8 +26,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 인터페이스 설계 조회 — 종류 API · API 칸 · 오류 코드 · 조회 정의를 일괄 쓰기로 싣고, 현황 · 경로 목록(찾기 · 거르기 · 쪽) · 조회 정의와 짝 · 오류 코드의
- * 쓰는 경로 수 · 인터페이스 하나(칸 · 오류 코드 · 짝)를 계약대로 읽는다. 다른 조직 · 볼 수 없는 프로젝트는 404, API가 아닌 기록은 422.
+ * 인터페이스 설계 조회 — 종류 API · API 칸 · 오류 코드 · 조회 정의를 일괄 쓰기로 싣고, 현황 · 경로 목록(찾기 · 거르기 · 쪽) · 조회 정의와 짝 · 오류
+ * 코드의 쓰는 경로 수 · 인터페이스 하나(칸 · 오류 코드 · 짝)를 계약대로 읽는다. 다른 조직 · 볼 수 없는 프로젝트는 404, API가 아닌 기록은 422.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -62,8 +62,7 @@ class InterfaceIntegrationTests {
     project =
         flows
             .body(
-                mvc.perform(
-                        flows.write("/api/v1/projects", "{\"name\":\"인터페이스 프로젝트\"}", admin))
+                mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"인터페이스 프로젝트\"}", admin))
                     .andExpect(status().isCreated()))
             .path("id")
             .asString();
@@ -116,18 +115,13 @@ class InterfaceIntegrationTests {
                 "API 칸",
                 "items",
                 field(listApi, "응답 본문", "200", "items", "목록(묶음)", true)),
-            create(
-                "f3",
-                Ids.next(),
-                "API 칸",
-                "q",
-                field(listApi, "질의", null, "q", "글자", false)));
+            create("f3", Ids.next(), "API 칸", "q", field(listApi, "질의", null, "q", "글자", false)));
     mvc.perform(
             flows.write(
                 "/api/v1/projects/" + project + "/records:batch",
                 "{\"mode\":\"전부 아니면 없음\",\"items\":[" + items + "]}",
                 admin))
-        .andExpect(status().isOk());
+        .andExpect(status().isCreated());
     // 짝 — 기록 목록 API가 조회 정의를 쓴다
     mvc.perform(
             flows.write(
@@ -267,7 +261,7 @@ class InterfaceIntegrationTests {
     Cookie other = flows.ownerSession("other@example.test", "다른 조직");
     mvc.perform(get("/api/v1/projects/" + project + "/interfaces/summary").cookie(other))
         .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("not_visible"));
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/not_visible"));
     mvc.perform(get("/api/v1/projects/" + project + "/interfaces").cookie(other))
         .andExpect(status().isNotFound());
     mvc.perform(get("/api/v1/records/" + listApi + "/interface").cookie(other))

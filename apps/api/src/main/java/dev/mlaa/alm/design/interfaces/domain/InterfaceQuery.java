@@ -11,4 +11,7 @@ import org.jspecify.annotations.Nullable;
  * @param pair 짝(있음 · 없음 — 없으면 전부)
  */
 public record InterfaceQuery(
-    @Nullable String search, @Nullable String method, @Nullable String tag, @Nullable String pair) {}
+    @Nullable String search,
+    @Nullable String method,
+    @Nullable String tag,
+    @Nullable String pair) {}

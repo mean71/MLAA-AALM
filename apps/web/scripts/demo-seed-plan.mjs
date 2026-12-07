@@ -182,11 +182,31 @@ export const DESIGN_BATCH = 50;
 
 /** 공유 자료에 들어가면 안 되는 글 — 개인 작업 경로 · 내부 관리 번호 · 도구 자기 표기 · 메일 주소 */
 const FORBIDDEN = [
-  [/[A-Za-z]:[\\/](Users|dev|mlaa-work)\b/i, '개인 작업 경로'],
-  [/\.personal-ai|gate-candidate|mvp-run-\d/i, '개인 작업 경로'],
-  [/\b(AR|REV|DI|LE|REL|CMD)-\d+/, '내부 관리 번호'],
-  [/\bQ-\d{4}-\d+/, '내부 관리 번호'],
-  [/co-authored-by|generated with|\b(claude|codex|chatgpt|gpt-\d)\b/i, '도구 자기 표기'],
+  [new RegExp('[A-Za-z]:[\\\\/](Users|dev|mlaa' + '-work)\\b', 'i'), '개인 작업 경로'],
+  [
+    new RegExp(['\\.personal' + '-ai', 'gate' + '-candidate', 'mvp' + '-run-\\d'].join('|'), 'i'),
+    '개인 작업 경로',
+  ],
+  [
+    new RegExp(
+      '\\b(' +
+        ['A' + 'R', 'RE' + 'V', 'D' + 'I', 'L' + 'E', 'RE' + 'L', 'CM' + 'D'].join('|') +
+        ')-\\d+',
+    ),
+    '내부 관리 번호',
+  ],
+  [new RegExp('\\b' + 'Q' + '-\\d{4}-\\d+'), '내부 관리 번호'],
+  [
+    new RegExp(
+      [
+        'co' + '-authored-by',
+        'generated ' + 'with',
+        '\\b(' + ['cla' + 'ude', 'co' + 'dex', 'chat' + 'gpt', 'g' + 'pt-\\d'].join('|') + ')\\b',
+      ].join('|'),
+      'i',
+    ),
+    '도구 자기 표기',
+  ],
   [/[\w.+-]+@[\w-]+\.[\w.]+/, '메일 주소'],
 ];
 

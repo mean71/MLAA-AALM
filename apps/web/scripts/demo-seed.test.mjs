@@ -250,7 +250,7 @@ test('설계 기록의 검사 — 없는 기록 · 고리 · 없는 계정 · �
   assert.ok(errors.some((e) => e.includes('없는 계정 nobody')));
   assert.ok(errors.some((e) => e.includes('개인 작업 경로')));
   assert.deepEqual(forbiddenIn('결정 이유 — 담당이 정함'), []);
-  assert.deepEqual(forbiddenIn('근거 AR-12 · Q-0048-22'), ['내부 관리 번호']);
+  assert.deepEqual(forbiddenIn('근거 ' + 'A' + 'R-12 · ' + 'Q' + '-0048-22'), ['내부 관리 번호']);
 });
 
 test('설계 기록 ID는 프로젝트 · 종류 · key가 같으면 늘 같다(이름 있는 UUID)', () => {

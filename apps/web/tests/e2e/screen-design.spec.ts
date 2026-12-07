@@ -31,10 +31,18 @@ async function api(page: Page, method: string, url: string, body?: unknown) {
   );
 }
 
-function batch(tag: string) {
-  const parent = '33333333-3333-4333-8333-' + tag.slice(-12).padStart(12, '0');
-  const screen = '44444444-4444-4444-8444-' + tag.slice(-12).padStart(12, '0');
-  const design = '55555555-5555-4555-8555-' + tag.slice(-12).padStart(12, '0');
+/** 서버는 화면이 정한 새 기록 ID를 지금 시각의 7판 꼴만 받는다 */
+function idV7(seq: number) {
+  const time = Date.now().toString(16).padStart(12, '0');
+  const tail = crypto.randomUUID().replace(/-/g, '').slice(0, 15);
+  const hex = `${time}7${seq.toString(16).padStart(3, '0')}${'89ab'[seq % 4]}${tail}`;
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+function batch() {
+  const parent = idV7(1);
+  const screen = idV7(2);
+  const design = idV7(3);
   return {
     ids: { parent, screen, design },
     request: {
@@ -130,7 +138,7 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await expect(page).toHaveURL(/\/projects\/[^/]+\/requirements$/);
   const projectId = new URL(page.url()).pathname.split('/')[2]!;
 
-  const { request, ids } = batch(tag);
+  const { request, ids } = batch();
   const loaded = await api(page, 'POST', `/projects/${projectId}/records:batch`, request);
   expect(loaded.status, JSON.stringify(loaded.json)).toBeLessThan(300);
 
@@ -192,5 +200,12 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await page.keyboard.press('Escape');
   await expect(page.locator('tr[data-row-no="3"]')).toHaveAttribute('aria-selected', 'false');
 
-  expect(failures).toEqual([]);
+  // 로그인 전 내 계정 401 · 아직 게시하지 않은 고지 문서 404는 가입 · 로그인 화면이 늘 받는 응답이라 뺀다
+  expect(
+    failures.filter(
+      (line) =>
+        !/^401 GET \/api\/v1\/me /.test(line) &&
+        !/^404 GET \/api\/v1\/public\/legal-documents /.test(line),
+    ),
+  ).toEqual([]);
 });

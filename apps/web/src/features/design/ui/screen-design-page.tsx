@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
 import { useTheme } from '../../../shared/theme/use-theme';
-import { Checkbox, SelectField } from '../../../shared/ui/base/field';
+import { Checkbox } from '../../../shared/ui/base/field';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { Tabs } from '../../../shared/ui/base/tabs';
 import { ErrorState, StatePanel } from '../../../shared/ui/state/state-panel';
@@ -72,6 +72,10 @@ function ScreenDesignBody({
     document.title = title;
   }, [title]);
   const rows = componentRows(model);
+  const jobs = (model.head.purpose ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
   const toRow = (no: string) => {
     setHighlight(no);
     const row = rowRefs.current.get(no);
@@ -133,9 +137,15 @@ function ScreenDesignBody({
             >
               <div data-design-id="PG-DSN-12-T1:it-job">
                 <p className="text-sm text-text-muted">하러 오는 일</p>
-                <p className="whitespace-pre-wrap text-text-default">
-                  {model.head.purpose || '적지 않음'}
-                </p>
+                {jobs.length > 1 ? (
+                  <ol className="list-decimal space-y-0.5 pl-5 text-text-default">
+                    {jobs.map((job, index) => (
+                      <li key={index}>{job}</li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="whitespace-pre-wrap text-text-default">{jobs[0] ?? '적지 않음'}</p>
+                )}
               </div>
               <div data-design-id="PG-DSN-12-T1:it-done">
                 <p className="text-sm text-text-muted">끝나면</p>
@@ -146,13 +156,21 @@ function ScreenDesignBody({
             </section>
             <div className="grid items-start gap-4 desktop:grid-cols-12">
               <section aria-label="화면 그림" className="min-w-0 desktop:col-span-7">
-                <div className="mb-2 flex flex-wrap items-end gap-3">
+                <div className="mb-2 flex flex-wrap items-center gap-3">
                   <h2 className="text-lg font-bold text-text-strong">화면 그림</h2>
-                  <span data-design-id="PG-DSN-12-T1:width">
-                    <SelectField label="화면 폭" value="PC" onChange={() => undefined}>
+                  <label
+                    data-design-id="PG-DSN-12-T1:width"
+                    className="flex items-center gap-2 text-sm text-text-muted"
+                  >
+                    화면 폭
+                    <select
+                      className="input h-8 rounded-md border border-surface-border-strong bg-surface-raised px-2 text-text-strong"
+                      value="PC"
+                      onChange={() => undefined}
+                    >
                       <option value="PC">PC</option>
-                    </SelectField>
-                  </span>
+                    </select>
+                  </label>
                   <span data-design-id="PG-DSN-12-T1:nums">
                     <Checkbox
                       label="번호 보이기"
@@ -182,19 +200,19 @@ function ScreenDesignBody({
                       </caption>
                       <thead className="bg-table-header-bg text-left text-text-strong">
                         <tr>
-                          <th scope="col" className="px-2 py-2">
+                          <th scope="col" className="whitespace-nowrap px-2 py-2">
                             번호
                           </th>
                           <th scope="col" className="px-2 py-2">
                             이름
                           </th>
-                          <th scope="col" className="px-2 py-2">
+                          <th scope="col" className="whitespace-nowrap px-2 py-2">
                             유형
                           </th>
                           <th scope="col" className="px-2 py-2">
                             값
                           </th>
-                          <th scope="col" className="px-2 py-2">
+                          <th scope="col" className="whitespace-nowrap px-2 py-2">
                             필수
                           </th>
                         </tr>
@@ -230,7 +248,7 @@ function ScreenDesignBody({
                                 }
                               }}
                             >
-                              <td className="px-2 py-2 font-mono">{no}</td>
+                              <td className="whitespace-nowrap px-2 py-2 font-mono">{no}</td>
                               {row.group ? (
                                 <td
                                   colSpan={4}
@@ -240,12 +258,16 @@ function ScreenDesignBody({
                                 </td>
                               ) : (
                                 <>
-                                  <td className="px-2 py-2 text-text-strong">{row.item.name}</td>
-                                  <td className="px-2 py-2 text-text-muted">
+                                  <td className="min-w-24 px-2 py-2 text-text-strong">
+                                    {row.item.name}
+                                  </td>
+                                  <td className="whitespace-nowrap px-2 py-2 text-text-muted">
                                     {row.item.ui_type || '적지 않음'}
                                   </td>
                                   <td className="px-2 py-2">{itemValue(row.item)}</td>
-                                  <td className="px-2 py-2">{row.item.required ? '필수' : ''}</td>
+                                  <td className="whitespace-nowrap px-2 py-2">
+                                    {row.item.required ? '필수' : ''}
+                                  </td>
                                 </>
                               )}
                             </tr>

@@ -1,0 +1,44 @@
+{
+ "kind": "프로그램 설계",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "PGM-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "pgm.input",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "pgm.logic",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "pgm.output",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "pgm.exception",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "pgm.perf",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  }
+ ]
+}

@@ -1123,8 +1123,8 @@ export function RequirementsPage({
             title={narrowed ? '찾은 요구 / 전체 요구' : '전체 요구'}
           >
             {narrowed
-              ? `${requirements.data.total} / ${all.data?.total ?? '…'}`
-              : requirements.data.total}
+              ? `찾음 ${requirements.data.total} / 전체 ${all.data?.total ?? '…'}`
+              : `전체 ${requirements.data.total}`}
           </span>
         ) : null
       }

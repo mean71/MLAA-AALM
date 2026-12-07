@@ -244,7 +244,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(row.getByText('담당 없음')).toBeVisible();
   // 상태는 요구 상태 칩, 제목 옆에 요구 수
   await expect(row.getByText('승인', { exact: true })).toBeVisible();
-  await expect(member.locator('[data-design-id="PG-REQ-01:n-hit"]')).toHaveText('2');
+  await expect(member.locator('[data-design-id="PG-REQ-01:n-hit"]')).toHaveText('전체 2');
   await member.getByText('열 고르기').click();
   await member.getByRole('checkbox', { name: '상위 요구' }).check();
   const childRow = member.getByRole('row', { name: /초대 링크는 한 번만 쓴다/ });
@@ -259,7 +259,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(childRow).toBeVisible();
   await shot(member, '진짜-25-요구-목록');
 
-  // 목록 조건 · 줄 수 · 공백 수는 서버 응답으로 보인다 — 거르면 제목 옆이 「찾은 수 / 전체」
+  // 목록 조건 · 줄 수 · 공백 수는 서버 응답으로 보인다 — 거르면 제목 옆이 「찾음 n / 전체 n」
   const projectId = new URL(member.url()).pathname.split('/')[2];
   const listPath = '/api/v1/projects/' + projectId + '/requirements';
   const narrowed = member.waitForResponse((response) => {
@@ -282,7 +282,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   const narrowedData = await (await narrowed).json();
   expect(narrowedData.gaps).toEqual(expect.objectContaining({ '검증 방법 없음': 0 }));
   await expect(member.locator('[data-design-id="PG-REQ-01:n-hit"]')).toHaveText(
-    `${narrowedData.total} / 2`,
+    `찾음 ${narrowedData.total} / 전체 2`,
   );
   const cleared = member.waitForResponse((response) => {
     const url = new URL(response.url());

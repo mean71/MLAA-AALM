@@ -95,6 +95,8 @@ import {
   getProjectsProjectIdDataDesignTablesQueryKey,
   getRecordsRecordIdTableDetailOptions,
   getRecordsRecordIdTableDetailQueryKey,
+  getRecordsRecordIdDrawingModelOptions,
+  getRecordsRecordIdDrawingModelQueryKey,
   getProjectsProjectIdDataDesignErdOptions,
   getProjectsProjectIdDataDesignErdQueryKey,
   getRecordsRecordIdCapacityResultOptions,
@@ -193,6 +195,7 @@ import {
   getProjectsProjectIdUseCases,
   getProjectsProjectIdDataDesignTables,
   getRecordsRecordIdTableDetail,
+  getRecordsRecordIdDrawingModel,
   getProjectsProjectIdDataDesignErd,
   getRecordsRecordIdCapacityResult,
   getRecordsRecordIdMigrationGaps,
@@ -378,6 +381,9 @@ export const READ_CALLS = {
   get 'Q-0048-06'() {
     return getRecordsRecordIdTableDetail;
   },
+  get 'Q-0048-22'() {
+    return getRecordsRecordIdDrawingModel;
+  },
   get 'Q-0048-07'() {
     return getProjectsProjectIdDataDesignErd;
   },
@@ -492,6 +498,7 @@ export const QUERY_OPERATIONS = {
   'Q-0048-16': ['get_records_record_id_capacity_result'],
   'Q-0048-20': ['get_projects_project_id_data_design_modeling_policies'],
   'Q-0048-21': ['get_projects_project_id_data_design_integrity_rules'],
+  'Q-0048-22': ['get_records_record_id_drawing_model'],
   'Q-0051-01': ['get_projects_project_id_charter'],
   'Q-0051-02': ['get_projects_project_id_stakeholders'],
   'Q-0051-03': ['get_projects_project_id_personas'],
@@ -576,6 +583,7 @@ export const QUERY_FACTORIES = {
   'Q-0048-16': getRecordsRecordIdCapacityResultOptions,
   'Q-0048-20': getProjectsProjectIdDataDesignModelingPoliciesOptions,
   'Q-0048-21': getProjectsProjectIdDataDesignIntegrityRulesOptions,
+  'Q-0048-22': getRecordsRecordIdDrawingModelOptions,
   'Q-0051-01': getProjectsProjectIdCharterOptions,
   'Q-0051-02': getProjectsProjectIdStakeholdersOptions,
   'Q-0051-03': getProjectsProjectIdPersonasOptions,
@@ -837,6 +845,10 @@ export function qOptions(
   ...args: Parameters<typeof getProjectsProjectIdDataDesignIntegrityRulesOptions>
 ): ReturnType<typeof getProjectsProjectIdDataDesignIntegrityRulesOptions>;
 export function qOptions(
+  id: 'Q-0048-22',
+  ...args: Parameters<typeof getRecordsRecordIdDrawingModelOptions>
+): ReturnType<typeof getRecordsRecordIdDrawingModelOptions>;
+export function qOptions(
   id: 'Q-0051-01',
   ...args: Parameters<typeof getProjectsProjectIdCharterOptions>
 ): ReturnType<typeof getProjectsProjectIdCharterOptions>;
@@ -929,6 +941,7 @@ const QUERY_HOOKS = {
   'Q-0051-07': useGetProjectsProjectIdUseCases,
   'Q-0048-05': useGetProjectsProjectIdDataDesignTables,
   'Q-0048-06': useGetRecordsRecordIdTableDetail,
+  'Q-0048-22': useGetRecordsRecordIdDrawingModel,
   'Q-0048-07': useGetProjectsProjectIdDataDesignErd,
   'Q-0048-16': useGetRecordsRecordIdCapacityResult,
   'Q-0048-09': useGetRecordsRecordIdMigrationGaps,
@@ -1182,6 +1195,12 @@ function useGetRecordsRecordIdTableDetail(
   settings?: QuerySettings,
 ) {
   return useQuery({ ...getRecordsRecordIdTableDetailOptions(options), ...settings });
+}
+function useGetRecordsRecordIdDrawingModel(
+  options: Parameters<typeof getRecordsRecordIdDrawingModelOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getRecordsRecordIdDrawingModelOptions(options), ...settings });
 }
 function useGetProjectsProjectIdDataDesignErd(
   options: Parameters<typeof getProjectsProjectIdDataDesignErdOptions>[0],
@@ -1501,6 +1520,11 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetRecordsRecordIdTableDetail>;
 export function useQ(
+  id: 'Q-0048-22',
+  options: Parameters<typeof getRecordsRecordIdDrawingModelOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetRecordsRecordIdDrawingModel>;
+export function useQ(
   id: 'Q-0048-07',
   options: Parameters<typeof getProjectsProjectIdDataDesignErdOptions>[0],
   settings?: QuerySettings,
@@ -1651,6 +1675,7 @@ export const QUERY_KEYS = {
   get_projects_project_id_use_cases: getProjectsProjectIdUseCasesQueryKey,
   get_projects_project_id_data_design_tables: getProjectsProjectIdDataDesignTablesQueryKey,
   get_records_record_id_table_detail: getRecordsRecordIdTableDetailQueryKey,
+  get_records_record_id_drawing_model: getRecordsRecordIdDrawingModelQueryKey,
   get_projects_project_id_data_design_erd: getProjectsProjectIdDataDesignErdQueryKey,
   get_records_record_id_capacity_result: getRecordsRecordIdCapacityResultQueryKey,
   get_records_record_id_migration_gaps: getRecordsRecordIdMigrationGapsQueryKey,

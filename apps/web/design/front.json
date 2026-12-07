@@ -354,6 +354,26 @@
       "actions": ["P-DECISION-WRITE", "P-BASELINE-CHANGE", "P-CHANGE-PROPOSE"]
     },
     {
+      "id": "PG-DSN-11",
+      "path": "/projects/:projectId/design/screens",
+      "file": "pages/design/pg-dsn-11.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0023-01", "Q-0023-02"],
+      "ownerQueries": ["Q-0023-01"],
+      "actions": []
+    },
+    {
+      "id": "PG-DSN-12",
+      "path": "/projects/:projectId/design/screens/:screenId",
+      "file": "pages/design/pg-dsn-12.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0048-22"],
+      "ownerQueries": ["Q-0048-22"],
+      "actions": []
+    },
+    {
       "id": "PG-COM-20",
       "path": "*",
       "file": "pages/shared/pg-com-20.route.tsx",
@@ -484,6 +504,7 @@
     "SAUD",
     "SCA",
     "SCI",
+    "SCL",
     "SCP",
     "SCR",
     "SCRR",
@@ -2243,6 +2264,11 @@
     {
       "id": "Q-0048-21",
       "entities": ["COL", "INTR", "LNKR", "NFMT", "REC", "RV", "TBL", "TCN"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-22",
+      "entities": ["REC", "RV", "SCI", "SCL", "SCR", "SDS"],
       "aggregate": false
     },
     {

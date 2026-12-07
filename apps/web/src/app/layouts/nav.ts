@@ -74,6 +74,17 @@ export const PROJECT_NAV: NavTree = {
       ],
     },
     {
+      label: 'nav.group.design',
+      items: [
+        {
+          id: 'PG-DSN-11',
+          label: 'nav.screenDesign',
+          icon: 'document',
+          to: '/projects/:projectId/design/screens',
+        },
+      ],
+    },
+    {
       label: 'nav.group.change',
       items: [
         {

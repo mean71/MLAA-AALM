@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>따로 저장한 사본이 아니다. 기록을 고친 뒤 다시 열면 고친 값이 보인다. 칸마다 그 값이 온 기록 · 버전 · 칸을 함께 싣고, 승인되지 않은 버전이 하나라도 들었으면
  * 검토본이다. 묶는 기준이 있으면 묶음 기록마다 절 하나(줄이 없는 묶음은 넣지 않는다, 싣는 상태만, 표지 상태의 묶음은 절 머리에 표지 — 실리면 검토본), 없으면 절
- * 하나. 요구사항 추적표는 고유 계산(절마다 쪽 나누기)이 있어 따로 그린다. 모르는 양식은 없는 것으로 답한다.
+ * 하나. 요구사항 추적표(절마다 쪽 나누기) · 아키텍처 정의서(절 열둘의 원천이 절마다 다름)는 고유 계산이 있어 따로 그린다. 모르는 양식은 없는 것으로 답한다.
  */
 @Service
 public class DocumentService {
@@ -45,6 +45,7 @@ public class DocumentService {
   private final DocumentForms forms;
   private final Map<String, FormRows> suppliers = new LinkedHashMap<>();
   private final TraceDocument trace;
+  private final ArchitectureDocument architecture;
 
   DocumentService(
       DocumentMapper mapper,
@@ -53,7 +54,8 @@ public class DocumentService {
       Clock clock,
       DocumentForms forms,
       List<FormRows> suppliers,
-      TraceDocument trace) {
+      TraceDocument trace,
+      ArchitectureDocument architecture) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.scope = scope;
@@ -61,6 +63,7 @@ public class DocumentService {
     this.forms = forms;
     suppliers.forEach(supplier -> this.suppliers.put(supplier.name(), supplier));
     this.trace = trace;
+    this.architecture = architecture;
   }
 
   @Transactional(readOnly = true)
@@ -86,8 +89,13 @@ public class DocumentService {
     DocumentForm form = forms.find(formName);
     if (projectName == null
         || !permissions.allowed(current, "P-VIEW-CONTENT", projectId)
-        || (form == null && !formName.equals(TraceDocument.FORM))) {
+        || (form == null
+            && !formName.equals(TraceDocument.FORM)
+            && !formName.equals(ArchitectureDocument.FORM))) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    if (form == null && formName.equals(ArchitectureDocument.FORM)) {
+      return architecture.view(projectId, projectName);
     }
     if (form == null) {
       return trace.view(projectId, projectName, section, cursor);

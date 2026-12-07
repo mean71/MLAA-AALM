@@ -168,7 +168,200 @@ export function validateSeed(data) {
   for (const r of data?.requirements ?? [])
     if (r.approval === 'approve' && r.author === approver)
       fail(`요구 ${r.key}: 쓴 계정과 승인하는 계정이 같다`);
+  if (data?.design_records !== undefined)
+    errors.push(...validateDesignRecords(data.design_records, [...accounts.keys()]));
   return errors;
+}
+
+// ── 설계 산출물 기록(화면 · 화면 설계서 · 테이블 · API …) ───────────────
+// 종류에 묶이지 않는다 — 종류 이름 · 칸 키 · 줄 배열은 자료 파일이 서버의 종류 정의대로 적고, 서버가 검증한다.
+// 다른 설계 기록을 가리키는 칸은 값을 { "ref": "<key>" }로 적는다 — 싣기 전에 그 기록의 ID로 바꾼다.
+
+/** 한 일괄 쓰기 요청의 건수 — 서버 상한(500)보다 작게: 요청 크기와 거부 때 다시 보낼 양 */
+export const DESIGN_BATCH = 50;
+
+/** 공유 자료에 들어가면 안 되는 글 — 개인 작업 경로 · 내부 관리 번호 · 도구 자기 표기 · 메일 주소 */
+const FORBIDDEN = [
+  [/[A-Za-z]:[\\/](Users|dev|mlaa-work)\b/i, '개인 작업 경로'],
+  [/\.personal-ai|gate-candidate|mvp-run-\d/i, '개인 작업 경로'],
+  [/\b(AR|REV|DI|LE|REL|CMD)-\d+/, '내부 관리 번호'],
+  [/\bQ-\d{4}-\d+/, '내부 관리 번호'],
+  [/co-authored-by|generated with|\b(claude|codex|chatgpt|gpt-\d)\b/i, '도구 자기 표기'],
+  [/[\w.+-]+@[\w-]+\.[\w.]+/, '메일 주소'],
+];
+
+/** 글 하나에 걸리는 금지 무늬(없으면 빈 목록) */
+export function forbiddenIn(text) {
+  return [...new Set(FORBIDDEN.filter(([pattern]) => pattern.test(text)).map(([, why]) => why))];
+}
+
+function refsOf(value, found = []) {
+  if (Array.isArray(value)) value.forEach((v) => refsOf(v, found));
+  else if (value && typeof value === 'object') {
+    if (typeof value.ref === 'string' && Object.keys(value).length === 1) found.push(value.ref);
+    else Object.values(value).forEach((v) => refsOf(v, found));
+  }
+  return found;
+}
+
+/** 설계 기록 묶음의 검사 — 문제 글 목록(없으면 빈 목록) */
+export function validateDesignRecords(records, accountKeys) {
+  const errors = [];
+  if (!Array.isArray(records)) return ['design_records는 목록이어야 한다'];
+  const keys = new Map();
+  for (const [i, r] of records.entries()) {
+    const at = `설계 기록 ${r?.key ?? i + 1}`;
+    if (!r?.key || !r?.kind || !r?.title) errors.push(`${at}: key · kind · title이 있어야 한다`);
+    if (keys.has(r?.key)) errors.push(`${at}: key가 겹친다`);
+    keys.set(r?.key, r);
+    if (!accountKeys.includes(r?.author)) errors.push(`${at}: 없는 계정 ${r?.author}`);
+    if (r?.fields !== undefined && (typeof r.fields !== 'object' || Array.isArray(r.fields)))
+      errors.push(`${at}: fields는 값 묶음이어야 한다`);
+    const hits = new Set(forbiddenIn(JSON.stringify([r?.title, r?.fields ?? {}])));
+    for (const why of hits) errors.push(`${at}: ${why}가 들어 있다 — 싣지 않는다`);
+  }
+  for (const r of records)
+    for (const ref of refsOf(r?.fields ?? {}))
+      if (!keys.has(ref)) errors.push(`설계 기록 ${r.key}: 없는 기록 ${ref}를 가리킨다`);
+  try {
+    designOrder(records);
+  } catch (error) {
+    errors.push(error.message);
+  }
+  return errors;
+}
+
+/** 이름 있는 UUID(5판) — 같은 프로젝트 · 종류 · key면 늘 같은 기록 ID */
+export function designRecordId(projectId, kind, key) {
+  const hash = createHash('sha1')
+    .update(`mlaa-design-record\u0000${projectId}\u0000${kind}\u0000${key}`, 'utf8')
+    .digest();
+  hash[6] = (hash[6] & 0x0f) | 0x50;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
+  const hex = hash.subarray(0, 16).toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** 싣는 차례 — 가리키는 기록이 먼저(부모 종류 · 부모 화면). 서로 가리키는 고리는 싣지 않는다 */
+export function designOrder(records) {
+  const byKey = new Map(records.map((r) => [r.key, r]));
+  const done = new Set();
+  const visiting = new Set();
+  const order = [];
+  const visit = (r) => {
+    if (done.has(r.key)) return;
+    if (visiting.has(r.key)) throw new Error(`설계 기록 ${r.key}: 서로 가리키는 고리가 있다`);
+    visiting.add(r.key);
+    for (const ref of refsOf(r.fields ?? {})) if (byKey.has(ref)) visit(byKey.get(ref));
+    visiting.delete(r.key);
+    done.add(r.key);
+    order.push(r);
+  };
+  records.forEach(visit);
+  // 종류끼리 모은다 — 다른 종류를 가리키는 종류가 뒤(부모 종류 먼저). 종류 사이에 고리가 있으면 위의 차례 그대로
+  const kinds = [...new Set(order.map((r) => r.kind))];
+  const needs = new Map(kinds.map((k) => [k, new Set()]));
+  for (const r of order)
+    for (const ref of refsOf(r.fields ?? {})) {
+      const target = byKey.get(ref)?.kind;
+      if (target && target !== r.kind) needs.get(r.kind).add(target);
+    }
+  const kindOrder = [];
+  const placed = new Set();
+  while (kindOrder.length < kinds.length) {
+    const next = kinds.find((k) => !placed.has(k) && [...needs.get(k)].every((n) => placed.has(n)));
+    if (!next) return order;
+    placed.add(next);
+    kindOrder.push(next);
+  }
+  return kindOrder.flatMap((k) => order.filter((r) => r.kind === k));
+}
+
+/** 가리킴을 기록 ID로 바꾼 값 묶음 */
+export function resolveRefs(value, idOf) {
+  if (Array.isArray(value)) return value.map((v) => resolveRefs(v, idOf));
+  if (value && typeof value === 'object') {
+    if (typeof value.ref === 'string' && Object.keys(value).length === 1) return idOf(value.ref);
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolveRefs(v, idOf)]));
+  }
+  return value;
+}
+
+/** 서버의 기록에서 비교할 값 — 줄의 line_id를 뺀다 */
+function comparable(fields) {
+  return Object.fromEntries(
+    Object.entries(fields ?? {})
+      .filter(([, v]) => v !== null && v !== undefined && v !== '')
+      .map(([k, v]) => [
+        k,
+        Array.isArray(v) && v.every((x) => x && typeof x === 'object')
+          ? v.map((line) =>
+              Object.fromEntries(
+                Object.entries(line).filter(
+                  ([lk, lv]) => lk !== 'line_id' && lv !== null && lv !== undefined && lv !== '',
+                ),
+              ),
+            )
+          : v,
+      ]),
+  );
+}
+
+/**
+ * 기록 하나의 건 — 서버에 없으면 만들기, 값이 다르면 고치기(본 버전 = 지금 버전), 같으면 null(건너뜀).
+ * 고치기는 줄 열쇠(lineKeys: 배열 → 칸)가 같은 줄의 line_id를 이어 받는다 — 번호를 서버가 매기는 줄은 열쇠가 있어야 다시 실을 수 있다.
+ */
+export function designItem(record, id, fields, existing, lineKeys = {}) {
+  if (!existing)
+    return {
+      op: '만들기',
+      client_key: record.key,
+      record_id: id,
+      kind: record.kind,
+      title: record.title,
+      field_values: fields,
+    };
+  const same =
+    existing.title === record.title &&
+    JSON.stringify(comparable(existing.field_values)) === JSON.stringify(comparable(fields));
+  if (same) return null;
+  const kept = { ...fields };
+  for (const [array, key] of Object.entries(lineKeys)) {
+    const old = new Map(
+      (existing.field_values?.[array] ?? []).map((line) => [String(line[key]), line.line_id]),
+    );
+    if (Array.isArray(kept[array]))
+      kept[array] = kept[array].map((line) =>
+        old.has(String(line[key])) ? { line_id: old.get(String(line[key])), ...line } : line,
+      );
+  }
+  return {
+    op: '고치기',
+    client_key: record.key,
+    record_id: id,
+    base_version: existing.version,
+    title: record.title,
+    field_values: kept,
+  };
+}
+
+/** 건들을 요청으로 — 같은 계정 · 같은 종류끼리, 차례를 지키며 한 번에 size건. 멱등 열쇠는 요청 내용의 해시(같은 요청은 같은 결과) */
+export function designBatches(items, size = DESIGN_BATCH) {
+  const batches = [];
+  let current = null;
+  for (const item of items) {
+    const group = `${item.author}\u0000${item.kind}`;
+    if (!current || current.group !== group || current.items.length >= size) {
+      current = { group, author: item.author, kind: item.kind, items: [] };
+      batches.push(current);
+    }
+    current.items.push(item.body);
+  }
+  return batches.map(({ author, kind, items: body }) => {
+    const request = { mode: '전부 아니면 없음', items: body };
+    const key = createHash('sha256').update(JSON.stringify(request), 'utf8').digest('hex');
+    return { author, kind, request, idempotencyKey: `design-${key.slice(0, 48)}` };
+  });
 }
 
 /** 요구 줄 하나 → 서버의 줄 값 */

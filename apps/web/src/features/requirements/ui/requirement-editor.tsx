@@ -14,7 +14,13 @@ import { Checkbox, SelectField, TextareaField, TextField } from '../../../shared
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { diffFields, proposeChange } from '../../change';
 import { createTraceLink } from '../../trace';
-import { APPLICABLE_FIELDS, toFieldValues, type RequirementDraft } from '../model/requirements';
+import {
+  APPLICABLE_FIELDS,
+  PRIORITY_EMPTY,
+  requirementPriority,
+  toFieldValues,
+  type RequirementDraft,
+} from '../model/requirements';
 import { createRequirement, saveRequirementVersion } from '../api/requirements';
 import { useQ } from '../../../shared/api/queries.generated';
 import { AssignmentField } from './assignment-field';
@@ -403,6 +409,16 @@ export function RequirementEditor({
             ))}
           </div>
         </fieldset>
+        {/* 우선순위는 적는 칸이 아니다 — 수용 기준 줄의 등급에서 계산한 값을 읽기만 한다 */}
+        <div data-design-id="PG-REQ-04:pri" className="flex flex-col gap-1 text-lg">
+          <span className="text-text-default">우선순위</span>
+          <span className="font-semibold text-text-strong">
+            {requirementPriority(before.aci_lines) ?? PRIORITY_EMPTY}
+          </span>
+          <span className="text-md text-text-muted">
+            R1 수용 기준 줄의 등급 가운데 가장 높은 것입니다 — 요구에 따로 적지 않습니다
+          </span>
+        </div>
         <Checkbox
           data-design-id="PG-REQ-04:drv"
           label="아키텍처 대상"

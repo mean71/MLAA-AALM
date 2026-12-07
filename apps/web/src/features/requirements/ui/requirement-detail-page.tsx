@@ -24,8 +24,10 @@ import {
   fieldValuesOf,
   isApprovedState,
   newCriteriaLine,
+  PRIORITY_EMPTY,
   readFieldValues,
   REQUIREMENT_STATE_TONE,
+  requirementPriority,
   requirementState,
   toFieldValues,
   VERIFY_METHODS,
@@ -835,7 +837,9 @@ export function RequirementDetailPage({
                       ? (areas.data?.find((area) => area.id === values['req.group'])?.title ??
                         values['req.group'] ??
                         '미정')
-                      : undefined
+                      : key === 'req.moscow'
+                        ? (requirementPriority(lines) ?? PRIORITY_EMPTY)
+                        : undefined
                 }
               />
               {data.git_link && /^https?:\/\//i.test(data.git_link) ? (

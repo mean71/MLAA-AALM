@@ -115,6 +115,29 @@ export function matchPlaces(
     .join(' · ');
 }
 
+/** 우선순위의 등급 — 앞일수록 높다 */
+export const PRIORITY_ORDER = ['필수', '권장', '선택', '제외'] as const;
+export type Priority = (typeof PRIORITY_ORDER)[number];
+
+/** 우선순위를 셀 R1 수용 기준 줄이 없을 때 */
+export const PRIORITY_EMPTY = '없음 — R1 수용 기준 줄이 없다';
+
+/**
+ * 우선순위 — 그 버전의 R1 수용 기준 줄 등급 가운데 가장 높은 것(목록의 우선순위 열과 같은 계산).
+ * 요구에 따로 적는 값이 아니다 — 바꾸려면 수용 기준 줄의 등급을 고친다. 셀 줄이 없으면 undefined
+ */
+export function requirementPriority(
+  lines: readonly CriteriaLine[] | undefined,
+): Priority | undefined {
+  let best: number | undefined;
+  for (const line of lines ?? []) {
+    if (line['aci.line_kind'] !== '수용 기준' || line['aci.release'] !== 'R1') continue;
+    const rank = PRIORITY_ORDER.indexOf(line['aci.moscow'] as Priority);
+    if (rank >= 0 && (best === undefined || rank < best)) best = rank;
+  }
+  return best === undefined ? undefined : PRIORITY_ORDER[best];
+}
+
 /** 요구 상태 — 입력 값은 후보 · 보류 · 폐기, 「승인」은 승인본이 있다는 사실의 계산(기록의 초안 · 승인 상태와 다르다) */
 export type RequirementState = '후보' | '승인' | '보류' | '폐기';
 

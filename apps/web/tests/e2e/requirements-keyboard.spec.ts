@@ -1,0 +1,130 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  activateMember,
+  addVirtualAuthenticator,
+  collectFailures,
+  issueMember,
+  signupOwnerAndLogin,
+} from './helpers';
+
+// 요구 화면을 글쇠만으로 쓰고, 화면마다 이름 없는 조작이 없는지 본다.
+// 접근성 트리(ariaSnapshot)에서 단추 · 링크 · 입력 · 고름 · 탭이 이름 없이 나오면 실패한다.
+// 키보드 흐름: 목록 → [요구 만들기] → 이름 적기 → [저장] → 상세 → 수용 기준 탭 → 줄 더하기 → 저장 → 편집 패널.
+
+const CONTROLS =
+  'button|link|textbox|checkbox|radio|combobox|tab|switch|spinbutton|searchbox|menuitem|img';
+const UNNAMED = new RegExp(`^\\s*- (${CONTROLS})(\\s*\\[[^\\]]*\\])*\\s*(:.*)?$`);
+
+/** 이름 없이 나온 조작 줄 — 접근성 트리의 「- button」처럼 따옴표 이름이 없는 줄 */
+async function unnamedControls(scope: Locator): Promise<string[]> {
+  const tree = await scope.ariaSnapshot();
+  return tree.split('\n').filter((line) => UNNAMED.test(line));
+}
+
+/** Tab만 눌러 목표에 초점이 갈 때까지 — 마우스를 쓰지 않는다 */
+async function tabTo(page: Page, target: Locator, limit = 80) {
+  for (let step = 0; step < limit; step += 1) {
+    if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return;
+    await page.keyboard.press('Tab');
+  }
+  await expect(target).toBeFocused();
+}
+
+test('키보드만으로 요구를 만들고 수용 기준 줄을 더한다 — 화면마다 조작에 이름이 있다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const tag = String(Date.now());
+  await addVirtualAuthenticator(context, page);
+  await signupOwnerAndLogin(page, tag);
+  const issued = await issueMember(page, tag, '조직 관리자');
+
+  const memberContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const m = await memberContext.newPage();
+  await addVirtualAuthenticator(memberContext, m);
+  const failures = collectFailures(m);
+  await activateMember(m, issued, { standInForCheck: false });
+  await m.getByRole('button', { name: '프로젝트 만들기' }).click();
+  await m.getByLabel('프로젝트 이름').fill(`글쇠 시험 ${tag.slice(-6)}`);
+  await m.getByRole('button', { name: '만들기', exact: true }).click();
+  await expect(m).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  const unnamed: Record<string, string[]> = {};
+  const sweep = async (name: string) => {
+    const lines = await unnamedControls(m.locator('body'));
+    if (lines.length) unnamed[name] = lines;
+  };
+  await sweep('요구 목록(빈)');
+
+  // 목록 → [요구 만들기] — 글쇠로 열고 적고 저장한다
+  await tabTo(m, m.getByRole('button', { name: '요구 만들기', exact: true }));
+  await m.keyboard.press('Enter');
+  const panel = m.getByRole('complementary', { name: '요구 만들기' });
+  await expect(panel).toBeVisible();
+  await sweep('요구 만들기 패널');
+  await tabTo(m, panel.getByLabel('이름'));
+  await m.keyboard.type('글쇠로 만든 요구');
+  await tabTo(m, panel.getByRole('button', { name: '저장' }));
+  await m.keyboard.press('Enter');
+  await expect(m.getByRole('heading', { name: /^REQ-\d+ 글쇠로 만든 요구$/ })).toBeVisible();
+  await expect(m.getByText('불러오는 중')).toHaveCount(0);
+  await sweep('요구 상세');
+
+  // 수용 기준 탭 → 줄 더하기 → 내용 적기 → 검증 방법 확인란(Space) → 저장(Enter)
+  await tabTo(m, m.getByRole('tab', { name: /^수용 기준(?: \d+)?$/ }));
+  await m.keyboard.press('Enter');
+  await expect(m.getByRole('tab', { name: /^수용 기준(?: \d+)?$/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await tabTo(m, m.getByRole('button', { name: '수용 기준 더하기' }));
+  await m.keyboard.press('Enter');
+  await tabTo(m, m.getByLabel('새 수용 기준 줄'));
+  await m.keyboard.type('초대 코드 없이 가입하면 거부한다');
+  await tabTo(m, m.getByRole('checkbox', { name: '시험' }));
+  await m.keyboard.press('Space');
+  await expect(m.getByRole('checkbox', { name: '시험' })).toBeChecked();
+  await sweep('수용 기준 줄 안 편집');
+  await tabTo(m, m.getByRole('button', { name: '수용 기준 저장' }));
+  await m.keyboard.press('Enter');
+  await expect(m.getByText('버전 2', { exact: true })).toBeVisible();
+  await sweep('수용 기준 탭');
+
+  // 편집 패널 — 우선순위는 줄의 등급에서 계산한 값(필수)을 읽기만 한다
+  await tabTo(m, m.getByRole('button', { name: '편집', exact: true }));
+  await m.keyboard.press('Enter');
+  const editor = m.getByRole('complementary', { name: '요구 편집' });
+  await expect(editor).toBeVisible();
+  await expect(editor.getByText('필수', { exact: true })).toBeVisible();
+  await sweep('요구 편집 패널');
+  await tabTo(m, editor.getByRole('button', { name: '취소' }));
+  await m.keyboard.press('Enter');
+  await expect(editor).toHaveCount(0);
+
+  // 목록 — 줄을 글쇠로 골라 옆 상세를 연다
+  await m.goto(new URL(m.url()).pathname.replace(/\/requirements\/.*$/, '/requirements'));
+  const row = m.getByRole('button', { name: '글쇠로 만든 요구', exact: true });
+  await expect(row).toBeVisible();
+  await sweep('요구 목록');
+  await tabTo(m, row);
+  await m.keyboard.press('Enter');
+  await expect(m.getByRole('complementary', { name: '고른 요구' })).toBeVisible();
+  await sweep('요구 목록 옆 상세');
+
+  // 기능 영역 편집 패널
+  await tabTo(m, m.getByRole('button', { name: /^기능 영역 편집 — / }).first());
+  await m.keyboard.press('Enter');
+  await expect(m.getByRole('complementary', { name: '기능 영역 편집' })).toBeVisible();
+  await sweep('기능 영역 편집 패널');
+
+  // 문서 보기
+  const projectPath = new URL(m.url()).pathname.replace(/\/requirements.*$/, '');
+  await m.goto(`${projectPath}/documents/requirements`);
+  await expect(m.getByRole('article', { name: '요구사항 정의서' })).toBeVisible();
+  await sweep('요구사항 문서 보기');
+
+  expect(unnamed).toEqual({});
+  expect(failures).toEqual([]);
+  await memberContext.close();
+});

@@ -1,0 +1,302 @@
+package dev.mlaa.alm.design.data;
+
+import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.config.AuthProperties;
+import dev.mlaa.global.config.SessionProperties;
+import dev.mlaa.global.testing.CapturingMail;
+import dev.mlaa.global.testing.LocalContainers;
+import dev.mlaa.global.testing.PasskeyFlows;
+import dev.mlaa.global.testing.Seeds;
+import jakarta.servlet.http.Cookie;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * 데이터 설계 조회 — 종류 넷(테이블 · 컬럼 · 테이블 관계 · 무결성 규칙)을 일괄 쓰기로 싣고, 테이블 목록(찾기 · 거르기 · 쪽 · 계산한 수) · 테이블 하나의
+ * 본문 · ERD(주제 영역과 이웃) · 무결성 규칙(종류 · 강제 위치 · 빠진 것)을 읽는다. 응답은 계약과 대조하고, 다른 조직 · 휴지통 · 받지 않는 값을 본다.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import({LocalContainers.class, CapturingMail.class})
+class DataDesignIntegrationTests {
+
+  private static final String TABLES = "/api/v1/projects/{project_id}/data-design/tables";
+  private static final String DETAIL = "/api/v1/records/{record_id}/table-detail";
+  private static final String ERD = "/api/v1/projects/{project_id}/data-design/erd";
+  private static final String RULES = "/api/v1/projects/{project_id}/data-design/integrity-rules";
+
+  @Autowired MockMvc mvc;
+  @Autowired PostgreSQLContainer postgres;
+  @Autowired CapturingMail.Outbox outbox;
+  @Autowired AuthProperties auth;
+  @Autowired SessionProperties sessionProperties;
+
+  private PasskeyFlows flows;
+  private Cookie owner;
+  private Cookie admin;
+  private String project;
+
+  private final UUID org = Ids.next();
+  private final UUID account = Ids.next();
+  private final UUID record = Ids.next();
+  private final UUID version = Ids.next();
+
+  @BeforeEach
+  void seed() throws Exception {
+    Seeds.reset(postgres);
+    Seeds.signupBase(postgres);
+    Seeds.gate(postgres, "열림");
+    flows =
+        new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
+    owner = flows.ownerSession("owner@example.test", "설계 조직");
+    admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    project =
+        flows
+            .body(
+                mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"설계 프로젝트\"}", admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+  }
+
+  private static String table(UUID id, String name, String type, String subject, String extra) {
+    return """
+    {"op":"만들기","client_key":"%s","record_id":"%s","kind":"테이블","title":"%s","description":"%s의 정의",
+     "field_values":{"tbl.lname":"%s","tbl.type":"%s","tbl.view":"둘 다","tbl.subject":"%s"%s}}
+    """
+        .formatted(id, id, name, name, name, type, subject, extra);
+  }
+
+  private static String column(UUID table, int order, String name, boolean pii) {
+    UUID id = Ids.next();
+    return """
+    {"op":"만들기","client_key":"%s","record_id":"%s","kind":"컬럼","title":"%s",
+     "field_values":{"col.table":"%s","col.order":%d,"col.lname":"%s","col.ldomain":"식별자",
+      "col.notnull":true,"col.pii":%s,"col.enc":false,"col.view":"둘 다"}}
+    """
+        .formatted(id, id, name, table, order, name, pii);
+  }
+
+  private static String relation(UUID parent, UUID child, String card, boolean ident) {
+    UUID id = Ids.next();
+    return """
+    {"op":"만들기","client_key":"%s","record_id":"%s","kind":"테이블 관계","title":"관계",
+     "field_values":{"trl.parent":"%s","trl.child":"%s","trl.card":"%s","trl.optional":false,
+      "trl.ident":%s,"trl.on_delete":"막음","trl.deferrable":"지연 불가"}}
+    """
+        .formatted(id, id, parent, child, card, ident);
+  }
+
+  private static String rule(String text, String kind, String where) {
+    UUID id = Ids.next();
+    return """
+    {"op":"만들기","client_key":"%s","record_id":"%s","kind":"무결성 규칙","title":"%s",
+     "field_values":{"itr.text":"%s","itr.kind":"%s","itr.where":"%s"}}
+    """
+        .formatted(id, id, text, text, kind, where);
+  }
+
+  private void batch(List<String> items) throws Exception {
+    var result =
+        mvc.perform(
+                flows.write(
+                    "/api/v1/projects/" + project + "/records:batch",
+                    "{\"mode\":\"전부 아니면 없음\",\"items\":[%s]}".formatted(String.join(",", items)),
+                    admin))
+            .andReturn()
+            .getResponse();
+    assertThat(result.getStatus())
+        .as(result.getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+        .isEqualTo(201);
+  }
+
+  /** 테이블 넷(주제 영역 둘) · 컬럼 다섯 · 관계 셋(영역을 건너는 것 하나) · 규칙 넷을 싣는다 */
+  private void load() throws Exception {
+    List<String> items = new ArrayList<>();
+    items.add(table(org, "조직", "기본", "그룹·계정", ""));
+    items.add(table(account, "계정", "기본", "그룹·계정", ""));
+    items.add(table(record, "기록", "이력", "설계 기록", ""));
+    items.add(table(version, "기록 버전", "이력", "설계 기록", ",\"tbl.super\":\"%s\"".formatted(record)));
+    items.add(column(org, 1, "조직 ID", false));
+    items.add(column(org, 2, "조직 이름", false));
+    items.add(column(account, 2, "메일", true));
+    items.add(column(account, 1, "계정 ID", false));
+    items.add(column(record, 1, "기록 ID", false));
+    items.add(relation(org, account, "1:N", false));
+    items.add(relation(record, version, "1:N", true));
+    items.add(relation(org, record, "1:N", false));
+    items.add(rule("한 계정은 한 조직에만 속한다", "참조", "DB 제약"));
+    items.add(rule("승인본은 고치지 않는다", "사용자 정의", "서비스"));
+    items.add(rule("번호는 접두와 자리 수를 따른다", "도메인", "없음"));
+    items.add(rule("기록 번호는 프로젝트 안에서 유일하다", "개체", "DB 제약 + 서비스"));
+    batch(items);
+  }
+
+  private JsonNode read(String path, String... params) throws Exception {
+    var request = get(path).cookie(admin);
+    for (int i = 0; i < params.length; i += 2) {
+      request.param(params[i], params[i + 1]);
+    }
+    return flows.body(mvc.perform(request).andExpect(status().isOk()));
+  }
+
+  private String tables() {
+    return "/api/v1/projects/" + project + "/data-design/tables";
+  }
+
+  @Test
+  void 테이블_목록은_번호_순으로_계산한_수와_빠진_것을_함께_낸다() throws Exception {
+    load();
+    mvc.perform(get(tables()).cookie(admin)).andExpect(responseSchema(TABLES));
+    JsonNode page = read(tables());
+    assertThat(page.path("total").asInt()).isEqualTo(4);
+    assertThat(page.path("items").get(0).path("no").asString()).isEqualTo("TBL-0001");
+    JsonNode first = page.path("items").get(0);
+    assertThat(first.path("title").asString()).isEqualTo("조직");
+    assertThat(first.path("state").asString()).isEqualTo("초안");
+    assertThat(first.path("column_count").asInt()).isEqualTo(2);
+    assertThat(first.path("req_count").asInt()).isZero();
+    assertThat(first.path("description").asString()).isEqualTo("조직의 정의");
+    assertThat(page.path("gaps").path("물리 이름 미정").asInt()).isEqualTo(4);
+    assertThat(page.path("gaps").path("관련 요구 없는 테이블").asInt()).isEqualTo(4);
+    assertThat(page.path("gaps").path("개인정보인데 암호화하지 않은 컬럼").asInt()).isEqualTo(1);
+
+    // 주제 영역 · 찾기 · 쪽
+    assertThat(read(tables(), "subject", "설계 기록").path("total").asInt()).isEqualTo(2);
+    assertThat(read(tables(), "q", "버전").path("total").asInt()).isEqualTo(1);
+    JsonNode second = read(tables(), "size", "25", "page", "2");
+    assertThat(second.path("items")).isEmpty();
+    assertThat(second.path("total").asInt()).isEqualTo(4);
+    assertThat(read(tables(), "sort", "-no").path("items").get(0).path("no").asString())
+        .isEqualTo("TBL-0004");
+
+    // 받지 않는 값은 거른 것처럼 보이지 않게 거부한다
+    for (String[] bad :
+        new String[][] {
+          {"size", "30"}, {"state", "승인 대기"}, {"sort", "rows"}, {"view", "개념"}, {"page", "0"}
+        }) {
+      mvc.perform(get(tables()).cookie(admin).param(bad[0], bad[1]))
+          .andExpect(status().isUnprocessableContent());
+    }
+  }
+
+  @Test
+  void 테이블_하나의_본문은_컬럼_순서대로와_닿는_관계와_칸_역조회를_낸다() throws Exception {
+    load();
+    String path = "/api/v1/records/" + account + "/table-detail";
+    mvc.perform(get(path).cookie(admin)).andExpect(responseSchema(DETAIL));
+    JsonNode detail = read(path);
+    assertThat(detail.path("table").path("title").asString()).isEqualTo("계정");
+    assertThat(detail.path("columns")).hasSize(2);
+    assertThat(detail.path("columns").get(0).path("field_values").path("col.lname").asString())
+        .isEqualTo("계정 ID");
+    assertThat(detail.path("relations")).hasSize(1);
+    assertThat(detail.path("constraints")).isEmpty();
+
+    // 무결성 규칙이 컬럼을 가리키면 칸 역조회에 나온다
+    String ruleId = read(rulesPath()).path("items").get(0).path("id").asString();
+    String columnId = detail.path("columns").get(1).path("id").asString();
+    mvc.perform(
+            flows.write(
+                "/api/v1/trace-links",
+                "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":1,\"kind\":\"관련\"}"
+                    .formatted(ruleId, columnId),
+                admin))
+        .andExpect(status().isCreated());
+    JsonNode again = read(path);
+    assertThat(again.path("column_referrers")).hasSize(1);
+    assertThat(again.path("column_referrers").get(0).path("from_kind").asString())
+        .isEqualTo("무결성 규칙");
+    mvc.perform(get(path).cookie(admin)).andExpect(responseSchema(DETAIL));
+
+    // 테이블이 아닌 기록 · 없는 기록은 없는 것으로 답한다
+    mvc.perform(get("/api/v1/records/" + ruleId + "/table-detail").cookie(admin))
+        .andExpect(status().isNotFound());
+    mvc.perform(get("/api/v1/records/" + UUID.randomUUID() + "/table-detail").cookie(admin))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void ERD는_컬럼_없이도_받고_주제_영역을_고르면_그_영역과_이웃만_낸다() throws Exception {
+    load();
+    String erd = "/api/v1/projects/" + project + "/data-design/erd";
+    mvc.perform(get(erd).cookie(admin).param("columns", "없음")).andExpect(responseSchema(ERD));
+    JsonNode map = read(erd, "columns", "없음");
+    assertThat(map.path("tables")).hasSize(4);
+    assertThat(map.path("relations")).hasSize(3);
+    assertThat(map.path("columns")).isEmpty();
+    assertThat(read(erd, "columns", "모두").path("columns")).hasSize(5);
+
+    JsonNode area = read(erd, "subject", "그룹·계정", "columns", "모두");
+    // 그 영역의 테이블 둘 + 관계로 이어진 이웃 「기록」, 관계는 그 영역에 닿는 둘
+    assertThat(area.path("tables")).hasSize(3);
+    assertThat(area.path("relations")).hasSize(2);
+    assertThat(area.path("columns")).hasSize(5);
+    assertThat(read(erd, "subject", "없는 영역").path("tables")).isEmpty();
+    mvc.perform(get(erd).cookie(admin).param("columns", "일부"))
+        .andExpect(status().isUnprocessableContent());
+  }
+
+  private String rulesPath() {
+    return "/api/v1/projects/" + project + "/data-design/integrity-rules";
+  }
+
+  @Test
+  void 무결성_규칙은_종류와_강제_위치로_거르고_DB_밖에서만_지키는_것을_센다() throws Exception {
+    load();
+    mvc.perform(get(rulesPath()).cookie(admin)).andExpect(responseSchema(RULES));
+    JsonNode all = read(rulesPath());
+    assertThat(all.path("total").asInt()).isEqualTo(4);
+    assertThat(all.path("gaps").path("강제 위치 없음").asInt()).isEqualTo(1);
+    assertThat(all.path("gaps").path("DB 밖에서만 지킴").asInt()).isEqualTo(1);
+    assertThat(read(rulesPath(), "kind", "도메인").path("total").asInt()).isEqualTo(1);
+    assertThat(read(rulesPath(), "where", "DB 제약 + 서비스").path("total").asInt()).isEqualTo(1);
+    assertThat(read(rulesPath(), "where", "DB 밖에서만 지킴").path("total").asInt()).isEqualTo(1);
+    assertThat(read(rulesPath(), "only", "강제 위치 없음").path("total").asInt()).isEqualTo(1);
+    assertThat(read(rulesPath(), "q", "유일").path("total").asInt()).isEqualTo(1);
+    mvc.perform(get(rulesPath()).cookie(admin).param("kind", "물리"))
+        .andExpect(status().isUnprocessableContent());
+  }
+
+  @Test
+  void 볼_수_없는_프로젝트는_없는_것으로_답하고_휴지통의_테이블은_빠진다() throws Exception {
+    load();
+    Cookie stranger = flows.ownerSession("other@example.test", "다른 조직");
+    for (String path :
+        List.of(
+            tables(),
+            rulesPath(),
+            "/api/v1/projects/" + project + "/data-design/erd",
+            "/api/v1/records/" + org + "/table-detail")) {
+      mvc.perform(get(path).cookie(stranger))
+          .andExpect(status().isNotFound())
+          .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/not_visible"));
+    }
+    // 조직 안에서도 프로젝트를 볼 권한이 없으면 없는 것으로 답한다
+    Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
+    mvc.perform(get(tables()).cookie(member)).andExpect(status().isNotFound());
+
+    mvc.perform(
+            flows.write("/api/v1/records/" + version + "/delete", "{\"base_version\":1}", admin))
+        .andExpect(status().isOk());
+    assertThat(read(tables()).path("total").asInt()).isEqualTo(3);
+    mvc.perform(get("/api/v1/records/" + version + "/table-detail").cookie(admin))
+        .andExpect(status().isNotFound());
+  }
+}

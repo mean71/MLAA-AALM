@@ -39,6 +39,11 @@ export default [
       route('decisions', 'pages/decisions/pg-dec-01.route.tsx', { id: 'PG-DEC-01' }),
       route('decisions/new', 'pages/decisions/pg-dec-04.route.tsx', { id: 'PG-DEC-04' }),
       route('decisions/:decisionId', 'pages/decisions/pg-dec-03.route.tsx', { id: 'PG-DEC-03' }),
+      route('architecture', 'pages/architecture/pg-dsn-01.route.tsx', { id: 'PG-DSN-01' }),
+      route('architecture/views/:viewId', 'pages/architecture/pg-dsn-02.route.tsx', {
+        id: 'PG-DSN-02',
+      }),
+      route('architecture/drivers', 'pages/architecture/pg-req-08.route.tsx', { id: 'PG-REQ-08' }),
     ]),
   ]),
   layout('app/layouts/lost-layout.tsx', [

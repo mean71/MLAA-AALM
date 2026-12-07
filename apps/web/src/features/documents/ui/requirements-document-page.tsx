@@ -1,7 +1,7 @@
 import { useDocumentSection, DECISION_FORM, FORM, TRACE_FORM, type Section } from '../api/document';
 import { useQ } from '../../../shared/api/queries.generated';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import type { DocumentView } from '../../../shared/api/generated/types.gen';
@@ -133,10 +133,13 @@ function DocumentSection({
   projectId,
   form,
   optional = {},
+  figure,
 }: {
   initial: Section;
   projectId: string;
   form: string;
+  /** 절 머리 아래에 그릴 그림(그 절을 그릴 수 있는 양식만) */
+  figure?: (section: Section) => ReactNode;
   /** 화면에서만 켜는 열 — 열쇠 → 켰는가. 끈 열은 빼고, 켠 열도 인쇄에는 넣지 않는다 */
   optional?: Readonly<Record<string, boolean>>;
 }) {
@@ -153,6 +156,7 @@ function DocumentSection({
     <section id={'document-' + section.id} className="mb-8 scroll-mt-4" aria-busy={busy}>
       <h2 className="mb-3 border-b border-paper-border pb-2 text-xl font-bold">{section.title}</h2>
       {section.not_applicable_reason ? <p>{section.not_applicable_reason}</p> : null}
+      {figure ? figure(section) : null}
       {section.kind === '글' ? (
         <>
           <p className="whitespace-pre-wrap">{section.text || t('doc.unwritten')}</p>
@@ -454,6 +458,7 @@ export function DocumentFormPage({
   form,
   back,
   screenId = 'PG-REQ-12',
+  figure,
 }: {
   projectId: string;
   /** 양식(서버 양식의 이름) */
@@ -462,6 +467,8 @@ export function DocumentFormPage({
   back: { to: string; label: string };
   /** 설계 항목 ID를 다는 화면 */
   screenId?: ScreenId;
+  /** 절마다 종이에 함께 그릴 그림(양식이 그림 절을 가질 때) */
+  figure?: (section: Section) => ReactNode;
 }) {
   const ids = IDS[screenId];
   const trace = screenId === 'PG-TRC-02';
@@ -612,6 +619,7 @@ export function DocumentFormPage({
                       projectId={projectId}
                       form={form}
                       optional={trace ? optional : undefined}
+                      figure={figure}
                     />
                   ))}
                 </div>

@@ -1922,6 +1922,287 @@ export const zDecisionItem = z.object({
 });
 
 /**
+ * 아키텍처 요소 버전의 종류별 칸 값
+ */
+export const zFieldValuesAel = z.object({
+    'ael.kind': z.enum([
+        '사람',
+        '대상 시스템',
+        '바깥 시스템',
+        '컨테이너',
+        '배포 노드',
+        '공유 코드',
+        '컴포넌트',
+        '계층',
+        '규칙 틀'
+    ]),
+    'ael.phase': z.enum(['현행', '목표']),
+    'ael.ckind': z.enum([
+        '웹 앱',
+        '서버 앱',
+        'DB',
+        '큐',
+        '파일 저장소'
+    ]).optional(),
+    'ael.tech': z.string().max(200).optional(),
+    'ael.resp': z.string().max(20000).optional(),
+    'ael.spec': z.string().max(20000).optional(),
+    'ael.env': z.string().max(200).optional(),
+    'ael.parent': z.uuid().optional(),
+    'ael.comp_kind': z.enum([
+        '묶음 폴더',
+        '모듈',
+        '예외 폴더'
+    ]).optional(),
+    'ael.folder': z.string().max(200).optional(),
+    'ael.code_root': z.string().max(200).optional(),
+    'ael.layout': z.enum(['기능 먼저', '계층 먼저']).optional(),
+    'ael.frame': z.uuid().optional(),
+    'ael.frame_ver': z.int().optional(),
+    'ael.public': z.enum(['공개', '안쪽']).optional(),
+    'ael.required': z.enum(['반드시', '있어도 됨']).optional(),
+    'ael.exc_kind': z.enum([
+        '횡단 공통 폴더',
+        '더한 폴더',
+        '빠진 필수 계층',
+        '배치 폴더',
+        '연계 어댑터',
+        '읽기 모듈',
+        '생성 코드',
+        '옮기는 중',
+        '다른 자리'
+    ]).optional(),
+    'ael.exc_rule': z.enum([
+        '배치 방식',
+        '계층 목록',
+        '필수 계층',
+        '허용 의존',
+        '공개 면'
+    ]).optional(),
+    'ael.exc_reason': z.string().max(20000).optional(),
+    'ael.review_on': z.iso.date().optional(),
+    'ael.allow_state': z.enum(['미정', '작성함']).optional(),
+    'ael.parent_ver': z.int().optional(),
+    'ael.provider': z.string().max(200).optional(),
+    'ael.node_kind': z.string().max(200).optional()
+});
+
+/**
+ * 아키텍처 관계 버전의 종류별 칸 값
+ */
+export const zFieldValuesArl = z.object({
+    'arl.from': z.uuid(),
+    'arl.to': z.uuid(),
+    'arl.kind': z.enum([
+        '통신',
+        '허용 의존',
+        '코드 사용'
+    ]),
+    'arl.what': z.string().max(20000).optional(),
+    'arl.dir': z.string().max(200).optional(),
+    'arl.tech': z.string().max(200).optional(),
+    'arl.scope': z.enum(['어디서나', '같은 모듈 안만']).optional(),
+    'arl.exc_reason': z.string().max(20000).optional(),
+    'arl.review_on': z.iso.date().optional()
+});
+
+/**
+ * 품질 속성 시나리오 버전의 종류별 칸 값
+ */
+export const zFieldValuesQas = z.object({
+    'qas.attr': z.string().max(200),
+    'qas.sub': z.string().max(200).optional(),
+    'qas.source': z.string().max(20000).optional(),
+    'qas.stimulus': z.string().max(20000).optional(),
+    'qas.env': z.string().max(20000).optional(),
+    'qas.artifact': z.string().max(20000).optional(),
+    'qas.response': z.string().max(20000).optional(),
+    'qas.target': z.string().max(200).optional(),
+    'qas.unit': z.string().max(200).optional(),
+    'qas.basis': z.enum(['요구·결정에 있음', '실측 전 가설']).optional(),
+    'qas.baseline': z.string().max(200).optional(),
+    'qas.importance': z.enum([
+        '상',
+        '중',
+        '하'
+    ]),
+    'qas.difficulty': z.enum([
+        '상',
+        '중',
+        '하'
+    ]),
+    'qas.verify': z.array(z.enum([
+        '시험',
+        '검토(인스펙션)',
+        '시연',
+        '분석'
+    ])).optional(),
+    'qas.driver': z.boolean()
+});
+
+/**
+ * 제약 버전의 종류별 칸 값
+ */
+export const zFieldValuesCns = z.object({
+    'cns.kind': z.enum([
+        '기술',
+        '조직',
+        '규제',
+        '일정'
+    ]),
+    'cns.source': z.string().max(20000).optional(),
+    'cns.driver': z.boolean()
+});
+
+/**
+ * 정의서 절 글 버전의 종류별 칸 값 — 절의 글은 기록의 설명
+ */
+export const zFieldValuesAsc = z.object({
+    'asc.no': z.int().gte(1).lte(12),
+    'asc.na_reason': z.string().max(20000).optional()
+});
+
+/**
+ * 이어진 기록 하나
+ */
+export const zArchitectureLinked = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string()
+});
+
+/**
+ * 그림의 요소 한 줄 — 아키텍처 요소의 지금 판
+ */
+export const zArchitectureElement = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string(),
+    description: z.string().optional(),
+    kind: z.enum([
+        '사람',
+        '대상 시스템',
+        '바깥 시스템',
+        '컨테이너',
+        '배포 노드',
+        '공유 코드',
+        '컴포넌트',
+        '계층',
+        '규칙 틀'
+    ]),
+    phase: z.enum(['현행', '목표']),
+    ckind: z.enum([
+        '웹 앱',
+        '서버 앱',
+        'DB',
+        '큐',
+        '파일 저장소'
+    ]).optional(),
+    tech: z.string().optional(),
+    resp: z.string().optional(),
+    spec: z.string().optional(),
+    env: z.string().optional(),
+    provider: z.string().optional(),
+    node_kind: z.string().optional(),
+    parent_id: z.uuid().optional(),
+    version: z.int().gte(1),
+    approved: z.boolean()
+});
+
+/**
+ * 그림의 관계 한 줄 — 통신 관계. 범위가 넓은 그림은 끝 요소를 그 그림에 보이는 조상으로 올려 같은 짝을 하나로 묶는다
+ */
+export const zArchitectureRelation = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    from_id: z.uuid(),
+    to_id: z.uuid(),
+    what: z.string().optional(),
+    dir: z.string().optional(),
+    tech: z.string().optional(),
+    version: z.int().gte(1),
+    merged: z.int().gte(1)
+});
+
+/**
+ * 아키텍처 뷰 하나 — 요소 · 관계 기록에서 그 범위만 골라 계산한다(저장하지 않음)
+ */
+export const zArchitectureView = z.object({
+    view: z.enum([
+        'context',
+        'container',
+        'deployment'
+    ]),
+    env: z.string().optional(),
+    environments: z.array(z.string()),
+    elements: z.array(zArchitectureElement),
+    relations: z.array(zArchitectureRelation)
+});
+
+/**
+ * 아키텍처 기록에 이어진 결정
+ */
+export const zArchitectureDecision = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string(),
+    state: z.string(),
+    date: z.iso.date().optional(),
+    targets: z.array(zArchitectureLinked)
+});
+
+/**
+ * 아키텍처 기록에 이어진 위험 · 기술 부채
+ */
+export const zArchitectureRisk = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string(),
+    kind: z.enum(['위험', '기술 부채']),
+    targets: z.array(zArchitectureLinked)
+});
+
+/**
+ * 품질 속성 시나리오 한 줄
+ */
+export const zArchitectureScenario = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string(),
+    description: z.string().optional(),
+    version: z.int().gte(1),
+    approved: z.boolean(),
+    decisions: z.array(zArchitectureLinked),
+    requirements: z.array(zArchitectureLinked),
+    field_values: zFieldValuesQas
+});
+
+/**
+ * 제약 한 줄
+ */
+export const zArchitectureConstraint = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string(),
+    description: z.string().optional(),
+    version: z.int().gte(1),
+    approved: z.boolean(),
+    decisions: z.array(zArchitectureLinked),
+    requirements: z.array(zArchitectureLinked),
+    field_values: zFieldValuesCns
+});
+
+/**
+ * 아키텍처 드라이버 — 품질 속성 시나리오 · 제약과 아키텍처 기록에 이어진 결정 · 위험(조회 때 계산)
+ */
+export const zArchitectureDrivers = z.object({
+    scenarios: z.array(zArchitectureScenario),
+    constraints: z.array(zArchitectureConstraint),
+    decisions: z.array(zArchitectureDecision),
+    risks: z.array(zArchitectureRisk)
+});
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -7402,3 +7683,30 @@ export const zPostRecheckTargetsReopenResponse = z.object({
     id: z.uuid(),
     version: z.int().optional()
 });
+
+export const zGetProjectsProjectIdArchitectureViewsViewPath = z.object({
+    project_id: z.uuid(),
+    view: z.enum([
+        'context',
+        'container',
+        'deployment'
+    ])
+});
+
+export const zGetProjectsProjectIdArchitectureViewsViewQuery = z.object({
+    env: z.string().max(200).optional()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdArchitectureViewsViewResponse = zArchitectureView;
+
+export const zGetProjectsProjectIdArchitectureDriversPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdArchitectureDriversResponse = zArchitectureDrivers;

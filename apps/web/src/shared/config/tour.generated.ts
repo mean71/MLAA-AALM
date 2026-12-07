@@ -321,6 +321,47 @@ export const TOUR = {
       ],
       notYet: ['결정 요청 올리기', '채택으로 생긴 재확인 대상', '조항의 앞 버전과 달라진 곳 표시'],
     },
+    {
+      id: 'PG-DSN-01',
+      title: '아키텍처 정의서',
+      path: '/projects/:projectId/architecture',
+      open: 'in-project',
+      who: 'project-role',
+      feature: 'design',
+      try: [
+        '왼쪽 목차에서 절을 골라 무엇으로 채워지는지와 그 절의 그림 · 기록을 본다',
+        '[그림 모아 보기]로 세 그림을 한 번에 본다',
+        '[문서로 보기]로 종이 모양의 아키텍처 정의서를 연다',
+      ],
+      notYet: ['절 글 쓰기와 확정본 발행은 아직 없다'],
+    },
+    {
+      id: 'PG-DSN-02',
+      title: '아키텍처 뷰(맥락·컨테이너·배포)',
+      path: '/projects/:projectId/architecture/views/:viewId',
+      open: 'from-list',
+      who: 'project-role',
+      feature: 'design',
+      try: [
+        '맥락 · 컨테이너 · 배포를 바꿔 가며 그림을 본다',
+        '상자를 눌러(또는 화살표 키로 옮기고 Enter) 이어진 것을 오른쪽에서 본다',
+        '[표]로 같은 내용을 요소 표 · 관계 표로 본다',
+      ],
+      notYet: ['요소 · 관계를 화면에서 더하고 고치는 일은 아직 없다'],
+    },
+    {
+      id: 'PG-REQ-08',
+      title: '아키텍처 드라이버(품질 속성·제약)',
+      path: '/projects/:projectId/architecture/drivers',
+      open: 'in-project',
+      who: 'project-role',
+      feature: 'design',
+      try: [
+        '품질 시나리오 줄을 골라 옆 상세에서 다루는 결정 · 이은 요구로 건너간다',
+        '[유틸리티 트리]로 품질 속성 › 세부 속성 › 시나리오를 본다',
+      ],
+      notYet: ['시나리오 · 제약을 화면에서 적는 일은 아직 없다'],
+    },
   ],
   flows: [
     {
@@ -506,8 +547,8 @@ export const TOUR = {
       name: '설계',
       headline: '설계만 하세요. 문서는 따라 나옵니다',
       body: '같은 기록을 표·그림·문서로 봅니다. 화면 설계서, ERD, 테이블 정의서를 따로 맞추지 않습니다.',
-      open: false,
-      anchor: null,
+      open: true,
+      anchor: 'design',
     },
     {
       key: 'test',
@@ -528,7 +569,7 @@ export const TOUR = {
   ],
   planned: {
     total: 166,
-    open: 26,
+    open: 29,
     groups: [
       {
         name: '로그인 전',
@@ -568,7 +609,7 @@ export const TOUR = {
       {
         name: '요구',
         total: 15,
-        open: 3,
+        open: 4,
         titles: [
           '요구사항 정의서',
           '본문',
@@ -581,7 +622,6 @@ export const TOUR = {
           '요구사항 편집',
           '요구사항 문서',
           '요구사항 명세서(SRS)',
-          '아키텍처 드라이버(품질 속성·제약)',
         ],
       },
       {
@@ -604,10 +644,8 @@ export const TOUR = {
       {
         name: '설계',
         total: 44,
-        open: 0,
+        open: 2,
         titles: [
-          '아키텍처 정의서',
-          '아키텍처 뷰(맥락·컨테이너·배포)',
           '컴포넌트·패키지 구조도',
           '패키지 구조',
           '의존 그림',

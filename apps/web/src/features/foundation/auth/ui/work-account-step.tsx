@@ -258,7 +258,7 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
         <p className="text-md text-text-muted">{t('signup.work.empty')}</p>
       ) : null}
       {picking && state === 'unlinked' ? (
-        <fieldset className="flex flex-col gap-2">
+        <fieldset data-design-id="PG-AUTH-02-D3:f-pick" className="flex flex-col gap-2">
           <legend className="mb-2 text-md leading-body text-text-default">
             {t('signup.work.pick')}
           </legend>
@@ -292,7 +292,11 @@ export function WorkAccountStep({ me, onLoggedOut }: { me: Me; onLoggedOut: () =
       {others > 0 ? (
         <p className="text-md text-text-muted">
           {t('signup.work.others', { count: others })}{' '}
-          <Link to="/org/users" className="rounded-sm text-text-link underline">
+          <Link
+            data-design-id="PG-AUTH-02-D3:l-others"
+            to="/org/users"
+            className="rounded-sm text-text-link underline"
+          >
             {t('signup.work.others.link')}
           </Link>
         </p>

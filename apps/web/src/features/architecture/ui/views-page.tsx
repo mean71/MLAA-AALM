@@ -186,7 +186,6 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
       {mode === 'figure' && (selected || center) ? (
         <button
           type="button"
-          data-design-id="PG-DSN-02:focus"
           onClick={() => setCenter(center ? null : selected)}
           className="rounded-md border border-surface-border-strong bg-surface-raised px-2 py-1 text-md hover:bg-state-hover"
         >

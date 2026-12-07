@@ -296,7 +296,7 @@ class ReleasedDbUpgradeTests {
     Flyway current = flyway("classpath:db/migration").load();
     int applied = current.migrate().migrationsExecuted;
 
-    assertThat(applied).isEqualTo(5);
+    assertThat(applied).isEqualTo(6);
     assertThat(current.info().pending()).isEmpty();
     assertThat(current.validateWithResult().validationSuccessful).isTrue();
     assertThat(

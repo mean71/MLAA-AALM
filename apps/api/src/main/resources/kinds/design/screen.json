@@ -1,0 +1,75 @@
+{
+ "kind": "화면",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "SCR-",
+  "digits": 4,
+  "action": "P-SCREEN-DESIGN-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "scr.path",
+   "type": "text",
+   "required": false,
+   "max": 500
+  },
+  {
+   "key": "scr.parent",
+   "type": "id",
+   "required": false,
+   "ref_kind": "화면",
+   "link_kind": "관련"
+  },
+  {
+   "key": "scr.order",
+   "type": "integer",
+   "required": false
+  },
+  {
+   "key": "scr.purpose",
+   "type": "text",
+   "required": false,
+   "max": 4000
+  },
+  {
+   "key": "scr.page_kind",
+   "type": "text",
+   "required": false,
+   "max": 50
+  },
+  {
+   "key": "scr.persona",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "scr.release",
+   "type": "text",
+   "required": false,
+   "max": 50
+  },
+  {
+   "key": "scr.frame",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "scr.done",
+   "type": "text",
+   "required": false,
+   "max": 4000
+  },
+  {
+   "key": "scr.ext_no",
+   "type": "text",
+   "required": false,
+   "max": 100
+  }
+ ],
+ "line_arrays": []
+}

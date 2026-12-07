@@ -50,6 +50,7 @@ export function RelationGraph({
   highlight,
   designId,
   boxWidth,
+  wrap,
 }: {
   /** 그림 이름 — 대체 글의 머리 */
   title: string;
@@ -62,14 +63,28 @@ export function RelationGraph({
   highlight?: ReadonlySet<string>;
   designId?: string;
   boxWidth?: number;
+  /** 띠 한 줄의 상자 수 상한(큰 그림 — 띠 안에서 줄을 바꿈) */
+  wrap?: number;
 }) {
   const layout = useMemo(
-    () => layoutGraph(nodes, edges, bands, { orientation, boxWidth }),
-    [nodes, edges, bands, orientation, boxWidth],
+    () => layoutGraph(nodes, edges, bands, { orientation, boxWidth, wrap }),
+    [nodes, edges, bands, orientation, boxWidth, wrap],
   );
   const [focus, setFocus] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const boxes = useRef(new Map<string, HTMLButtonElement>());
+  const frame = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  const zoom = (next: number) => {
+    const value = Math.min(1.5, Math.max(0.25, Math.round(next * 100) / 100));
+    setScale(value);
+    setSaid(`확대 ${Math.round(value * 100)}%`);
+  };
+  /** 화면에 맞춤 — 그림 전체가 보이는 칸의 폭에 들게(키우지는 않음) */
+  const fit = () => {
+    const width = frame.current?.clientWidth ?? layout.width;
+    zoom(Math.min(1, (width - 24) / Math.max(1, layout.width + 16)));
+  };
   const near = useMemo(() => neighborhood(edges, selected), [edges, selected]);
   const names = useMemo(() => new Map(nodes.map((n) => [n.id, n.label])), [nodes]);
   const current = focus ?? selected ?? layout.nodes[0]?.id ?? null;
@@ -106,142 +121,197 @@ export function RelationGraph({
       <p role="status" aria-live="polite" className="sr-only">
         {said}
       </p>
-      <div className="overflow-auto rounded-card border border-surface-border bg-surface-sunken">
-        <div
-          role="group"
-          aria-label={alt}
-          className="relative"
-          style={{ width: layout.width + 16, height: layout.height + 16, margin: 8 }}
+      <div
+        className="flex flex-wrap items-center gap-1 text-md"
+        role="toolbar"
+        aria-label={`${title} 보기 크기`}
+      >
+        <button
+          type="button"
+          onClick={() => zoom(scale - 0.1)}
+          className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover"
         >
-          <svg
-            aria-hidden="true"
-            width={layout.width}
-            height={layout.height}
-            className="absolute top-0 left-0"
+          축소
+        </button>
+        <button
+          type="button"
+          onClick={() => zoom(scale + 0.1)}
+          className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover"
+        >
+          확대
+        </button>
+        <button
+          type="button"
+          onClick={fit}
+          className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover"
+        >
+          화면에 맞춤
+        </button>
+        <button
+          type="button"
+          onClick={() => zoom(1)}
+          className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover"
+        >
+          100%
+        </button>
+        <span className="text-text-muted">{Math.round(scale * 100)}%</span>
+      </div>
+      <div
+        ref={frame}
+        className="overflow-auto rounded-card border border-surface-border bg-surface-sunken"
+      >
+        <div style={{ width: (layout.width + 16) * scale, height: (layout.height + 16) * scale }}>
+          <div
+            role="group"
+            aria-label={alt}
+            className="relative origin-top-left"
+            style={{
+              width: layout.width + 16,
+              height: layout.height + 16,
+              padding: 8,
+              transform: `scale(${scale})`,
+            }}
           >
-            <defs>
-              <marker
-                id="relation-graph-arrow"
-                viewBox="0 0 10 10"
-                refX="9"
-                refY="5"
-                markerWidth="7"
-                markerHeight="7"
-                orient="auto-start-reverse"
+            <div className="relative" style={{ width: layout.width, height: layout.height }}>
+              <svg
+                aria-hidden="true"
+                width={layout.width}
+                height={layout.height}
+                className="absolute top-0 left-0"
               >
-                <path d="M0,0 L10,5 L0,10 z" fill="var(--mlaa-color-text-muted)" />
-              </marker>
-              <marker
-                id="relation-graph-arrow-on"
-                viewBox="0 0 10 10"
-                refX="9"
-                refY="5"
-                markerWidth="7"
-                markerHeight="7"
-                orient="auto-start-reverse"
-              >
-                <path d="M0,0 L10,5 L0,10 z" fill="var(--mlaa-color-brand-primary)" />
-              </marker>
-            </defs>
-            {layout.bands.map((band) => (
-              <g key={band.id || 'none'}>
-                <rect
-                  x={band.x + 0.5}
-                  y={band.y + 0.5}
-                  width={band.w - 1}
-                  height={band.h - 1}
-                  rx={8}
-                  fill="var(--mlaa-color-frame-raised)"
-                  stroke="var(--mlaa-color-surface-border-strong)"
-                  strokeDasharray="6 4"
-                />
-                <text
-                  x={orientation === 'rows' ? band.x + 12 : band.x + 12}
-                  y={orientation === 'rows' ? band.y + band.h / 2 + 4 : band.y + 20}
-                  fill="var(--mlaa-color-text-muted)"
-                  fontSize="var(--mlaa-font-size-md)"
-                  fontWeight={700}
-                >
-                  {band.label}
-                </text>
-              </g>
-            ))}
-            {layout.edges.map((edge) => {
-              const on = near.edges.has(edge.id);
-              const dim = selected !== null && !on;
-              return (
-                <g key={edge.id} opacity={dim ? 0.25 : 1}>
-                  <polyline
-                    points={edge.points.map((p) => p.join(',')).join(' ')}
-                    fill="none"
-                    stroke={on ? 'var(--mlaa-color-brand-primary)' : 'var(--mlaa-color-text-muted)'}
-                    strokeWidth={on ? 2 : 1.25}
-                    markerEnd={on ? 'url(#relation-graph-arrow-on)' : 'url(#relation-graph-arrow)'}
-                  />
-                  <circle
-                    cx={edge.at[0]}
-                    cy={edge.at[1]}
-                    r={9}
-                    fill="var(--mlaa-color-surface-raised)"
-                    stroke={on ? 'var(--mlaa-color-brand-primary)' : 'var(--mlaa-color-text-muted)'}
-                  />
-                  <text
-                    x={edge.at[0]}
-                    y={edge.at[1] + 3.5}
-                    textAnchor="middle"
-                    fontSize="var(--mlaa-font-size-xs)"
-                    fill="var(--mlaa-color-text-default)"
+                <defs>
+                  <marker
+                    id="relation-graph-arrow"
+                    viewBox="0 0 10 10"
+                    refX="9"
+                    refY="5"
+                    markerWidth="7"
+                    markerHeight="7"
+                    orient="auto-start-reverse"
                   >
-                    {edge.number}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
-          {layout.nodes.map((node) => {
-            const on = node.id === selected;
-            const neighbor = near.nodes.has(node.id);
-            const dim = selected !== null && !on && !neighbor;
-            const hit = highlight?.has(node.id) ?? false;
-            return (
-              <button
-                key={node.id}
-                ref={(el) => {
-                  if (el) boxes.current.set(node.id, el);
-                  else boxes.current.delete(node.id);
-                }}
-                type="button"
-                data-graph-node={node.id}
-                tabIndex={node.id === current ? 0 : -1}
-                aria-pressed={on}
-                aria-label={`${node.label} — ${node.kind}${node.sub ? ' · ' + node.sub : ''}${node.mark ? ' · ' + node.mark : ''}`}
-                onClick={() => choose(on ? null : node.id)}
-                onFocus={() => setFocus(node.id)}
-                onKeyDown={(event) => onKey(event, node.id)}
-                className={cn(
-                  'absolute flex flex-col items-start justify-center gap-0.5 overflow-hidden rounded-md border px-2 py-1 text-left shadow-sm transition-opacity',
-                  TONE[node.tone ?? 'plain'],
-                  on && 'ring-2 ring-brand-primary',
-                  hit && 'border-2 border-tone-warning-border',
-                  dim && 'opacity-40',
-                )}
-                style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
-              >
-                <span className="flex w-full items-center gap-1">
-                  <b className="truncate text-md text-text-strong">{node.label}</b>
-                  {node.mark ? (
-                    <span className="ml-auto shrink-0 rounded-sm border border-tone-warning-border bg-tone-warning-bg px-1 text-xs text-tone-warning-fg">
-                      미정
+                    <path d="M0,0 L10,5 L0,10 z" fill="var(--mlaa-color-text-muted)" />
+                  </marker>
+                  <marker
+                    id="relation-graph-arrow-on"
+                    viewBox="0 0 10 10"
+                    refX="9"
+                    refY="5"
+                    markerWidth="7"
+                    markerHeight="7"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M0,0 L10,5 L0,10 z" fill="var(--mlaa-color-brand-primary)" />
+                  </marker>
+                </defs>
+                {layout.bands.map((band) => (
+                  <g key={band.id || 'none'}>
+                    <rect
+                      x={band.x + 0.5}
+                      y={band.y + 0.5}
+                      width={band.w - 1}
+                      height={band.h - 1}
+                      rx={8}
+                      fill="var(--mlaa-color-frame-raised)"
+                      stroke="var(--mlaa-color-surface-border-strong)"
+                      strokeDasharray="6 4"
+                    />
+                    <text
+                      x={orientation === 'rows' ? band.x + 12 : band.x + 12}
+                      y={orientation === 'rows' ? band.y + band.h / 2 + 4 : band.y + 20}
+                      fill="var(--mlaa-color-text-muted)"
+                      fontSize="var(--mlaa-font-size-md)"
+                      fontWeight={700}
+                    >
+                      {band.label}
+                    </text>
+                  </g>
+                ))}
+                {layout.edges.map((edge) => {
+                  const on = near.edges.has(edge.id);
+                  const dim = selected !== null && !on;
+                  return (
+                    <g key={edge.id} opacity={dim ? 0.25 : 1}>
+                      <polyline
+                        points={edge.points.map((p) => p.join(',')).join(' ')}
+                        fill="none"
+                        stroke={
+                          on ? 'var(--mlaa-color-brand-primary)' : 'var(--mlaa-color-text-muted)'
+                        }
+                        strokeWidth={on ? 2 : 1.25}
+                        markerEnd={
+                          on ? 'url(#relation-graph-arrow-on)' : 'url(#relation-graph-arrow)'
+                        }
+                      />
+                      <circle
+                        cx={edge.at[0]}
+                        cy={edge.at[1]}
+                        r={9}
+                        fill="var(--mlaa-color-surface-raised)"
+                        stroke={
+                          on ? 'var(--mlaa-color-brand-primary)' : 'var(--mlaa-color-text-muted)'
+                        }
+                      />
+                      <text
+                        x={edge.at[0]}
+                        y={edge.at[1] + 3.5}
+                        textAnchor="middle"
+                        fontSize="var(--mlaa-font-size-xs)"
+                        fill="var(--mlaa-color-text-default)"
+                      >
+                        {edge.number}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+              {layout.nodes.map((node) => {
+                const on = node.id === selected;
+                const neighbor = near.nodes.has(node.id);
+                const dim = selected !== null && !on && !neighbor;
+                const hit = highlight?.has(node.id) ?? false;
+                return (
+                  <button
+                    key={node.id}
+                    ref={(el) => {
+                      if (el) boxes.current.set(node.id, el);
+                      else boxes.current.delete(node.id);
+                    }}
+                    type="button"
+                    data-graph-node={node.id}
+                    tabIndex={node.id === current ? 0 : -1}
+                    aria-pressed={on}
+                    aria-label={`${node.label} — ${node.kind}${node.sub ? ' · ' + node.sub : ''}${node.mark ? ' · ' + node.mark : ''}`}
+                    onClick={() => choose(on ? null : node.id)}
+                    onFocus={() => setFocus(node.id)}
+                    onKeyDown={(event) => onKey(event, node.id)}
+                    className={cn(
+                      'absolute flex flex-col items-start justify-center gap-0.5 overflow-hidden rounded-md border px-2 py-1 text-left shadow-sm transition-opacity',
+                      TONE[node.tone ?? 'plain'],
+                      on && 'ring-2 ring-brand-primary',
+                      hit && 'border-2 border-tone-warning-border',
+                      dim && 'opacity-40',
+                    )}
+                    style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
+                  >
+                    <span className="flex w-full items-center gap-1">
+                      <b className="truncate text-md text-text-strong">{node.label}</b>
+                      {node.mark ? (
+                        <span className="ml-auto shrink-0 rounded-sm border border-tone-warning-border bg-tone-warning-bg px-1 text-xs text-tone-warning-fg">
+                          미정
+                        </span>
+                      ) : null}
                     </span>
-                  ) : null}
-                </span>
-                <small className="w-full truncate text-sm text-text-muted">[{node.kind}]</small>
-                {node.sub ? (
-                  <small className="w-full truncate text-sm text-text-default">{node.sub}</small>
-                ) : null}
-              </button>
-            );
-          })}
+                    <small className="w-full truncate text-sm text-text-muted">[{node.kind}]</small>
+                    {node.sub ? (
+                      <small className="w-full truncate text-sm text-text-default">
+                        {node.sub}
+                      </small>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
     </figure>

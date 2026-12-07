@@ -1,6 +1,13 @@
 import { expect, test } from 'vitest';
 
-import { layoutGraph, neighborhood, nextNode, type GraphEdge, type GraphNode } from './layout';
+import {
+  layoutGraph,
+  neighborhood,
+  nextNode,
+  type GraphBand,
+  type GraphEdge,
+  type GraphNode,
+} from './layout';
 
 const bands = [
   { id: 'people', label: '사람' },
@@ -95,4 +102,62 @@ test('고른 상자의 이웃과 그 선', () => {
   expect([...near.nodes].sort()).toEqual(['a', 'b', 'y']);
   expect(near.edges.size).toBe(3);
   expect(neighborhood(edges, null).nodes.size).toBe(0);
+});
+
+/** 큰 그림 — 띠 넷에 상자 n개, 선 m개(겹치지 않는 짝, 정해진 씨앗) */
+function big(n: number, m: number) {
+  const many: GraphNode[] = Array.from({ length: n }, (_, i) => ({
+    id: 'n' + i,
+    label: '상자 ' + i,
+    kind: '표',
+    band: 'g' + (i % 4),
+  }));
+  const lines: GraphEdge[] = [];
+  let seed = 7;
+  while (lines.length < m) {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    const from = seed % n;
+    const to = Math.floor(seed / n) % n;
+    if (from !== to)
+      lines.push({
+        id: 'e' + lines.length,
+        from: 'n' + from,
+        to: 'n' + to,
+        number: lines.length + 1,
+      });
+  }
+  const groups: GraphBand[] = [0, 1, 2, 3].map((g) => ({ id: 'g' + g, label: '묶음 ' + g }));
+  return { many, lines, groups };
+}
+
+test('격자 배치 — 띠 한 줄에 wrap개까지 두고 줄을 바꾸며, 상자끼리 겹치지 않는다', () => {
+  const { many, lines, groups } = big(64, 300);
+  const layout = layoutGraph(many, lines, groups, { orientation: 'rows', wrap: 6 });
+  for (const band of layout.bands) {
+    const inside = layout.nodes.filter((p) => p.band === band.id);
+    const rowsUsed = new Set(inside.map((p) => p.y)).size;
+    expect(rowsUsed).toBe(Math.ceil(inside.length / 6));
+    for (const p of inside) {
+      expect(p.x).toBeGreaterThanOrEqual(band.x);
+      expect(p.y + p.h).toBeLessThanOrEqual(band.y + band.h);
+    }
+  }
+  const seen = new Set(layout.nodes.map((p) => `${p.x},${p.y}`));
+  expect(seen.size).toBe(64);
+  expect(layout.edges).toHaveLength(300);
+});
+
+test('그리는 수 — 상자 64 · 선 300과 상자 169 · 선 337의 배치 계산 시간', () => {
+  for (const [n, m] of [
+    [64, 300],
+    [169, 337],
+  ] as const) {
+    const { many, lines, groups } = big(n, m);
+    const started = performance.now();
+    const layout = layoutGraph(many, lines, groups, { orientation: 'rows', wrap: 8 });
+    const took = performance.now() - started;
+    console.info(`배치 계산 상자 ${n} · 선 ${m}: ${took.toFixed(1)}ms`);
+    expect(layout.nodes).toHaveLength(n);
+    expect(took).toBeLessThan(1000);
+  }
 });

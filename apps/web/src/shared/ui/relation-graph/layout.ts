@@ -51,6 +51,8 @@ export interface LayoutOptions {
   lane?: number;
   /** 띠 머리(이름) 자리 */
   head?: number;
+  /** 띠 한 줄에 놓는 상자 수의 상한 — 넘치면 띠 안에서 줄을 바꾼다(없으면 한 줄) */
+  wrap?: number;
 }
 
 export interface PlacedNode extends GraphNode {
@@ -151,31 +153,45 @@ export function layoutGraph(
     nodes.filter((n) => bandOf.get(n.id) === i).map((n) => n.id),
   );
   const ordered = order(groups, edges, bandOf);
-  const most = Math.max(1, ...ordered.map((g) => g.length));
-  const span = most * w + (most - 1) * gap;
+  // 한 띠의 한 줄에 놓는 상자 수 — 넘치면 띠 안에서 줄을 바꾼다(격자). 큰 그림(상자 수십)에서 띠가 옆으로 끝없이 길어지지 않게
+  const wrap = Math.max(1, options.wrap ?? Math.max(1, ...groups.map((g) => g.length)));
+  const perLine = (g: string[]) => Math.min(g.length, wrap);
+  const most = Math.max(1, ...ordered.map(perLine));
+  const span = most * (rows ? w : h) + (most - 1) * gap;
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const placed: PlacedNode[] = [];
   const placedBands: PlacedBand[] = [];
-  const bandBox = rows ? h + 2 * PAD : w + 2 * PAD;
+  // 띠의 두께(줄 수에 따라) · 띠가 시작하는 자리
+  const thick = ordered.map((g) => {
+    const k = Math.max(1, Math.ceil(g.length / wrap));
+    return k * (rows ? h : w) + (k - 1) * gap + 2 * PAD;
+  });
+  const offsets: number[] = [];
+  thick.reduce((at, size, i) => {
+    offsets[i] = at;
+    return at + size + lane;
+  }, 0);
+  /** 띠 g 뒤의 통로가 시작하는 자리 */
+  const gapStart = (g: number) => offsets[g] + thick[g];
   ordered.forEach((group, b) => {
-    const offset = b * (bandBox + lane);
-    const run = group.length * (rows ? w : h) + (group.length - 1) * gap;
-    const across = rows ? span : most * h + (most - 1) * gap;
-    const start = head + PAD + (across - run) / 2;
+    const offset = offsets[b];
     const band = allBands[b];
     placedBands.push(
       rows
-        ? { ...band, x: 0, y: offset, w: head + span + 2 * PAD, h: bandBox }
-        : { ...band, x: offset, y: 0, w: bandBox, h: head + across + 2 * PAD },
+        ? { ...band, x: 0, y: offset, w: head + span + 2 * PAD, h: thick[b] }
+        : { ...band, x: offset, y: 0, w: thick[b], h: head + span + 2 * PAD },
     );
     group.forEach((id, i) => {
       const node = byId.get(id);
       if (!node) return;
-      const along = start + i * ((rows ? w : h) + gap);
+      const line = Math.floor(i / wrap);
+      const inLine = Math.min(wrap, group.length - line * wrap);
+      const run = inLine * (rows ? w : h) + (inLine - 1) * gap;
+      const start = head + PAD + (span - run) / 2;
+      const along = start + (i % wrap) * ((rows ? w : h) + gap);
+      const across = offset + PAD + line * ((rows ? h : w) + gap);
       placed.push(
-        rows
-          ? { ...node, x: along, y: offset + PAD, w, h }
-          : { ...node, x: offset + PAD, y: along, w, h },
+        rows ? { ...node, x: along, y: across, w, h } : { ...node, x: across, y: along, w, h },
       );
     });
   });
@@ -212,7 +228,7 @@ export function layoutGraph(
       } else {
         const down = bc > ba;
         const gapIndex = down ? bc - 1 : bc;
-        const top = gapIndex * (bandBox + lane) + bandBox;
+        const top = gapStart(gapIndex);
         const y = top + lane / 2 + (take('r' + gapIndex) - 1) * step;
         points = [
           [ax, down ? a.y + h : a.y],
@@ -235,7 +251,7 @@ export function layoutGraph(
       } else {
         const right = bc > ba;
         const gapIndex = right ? bc - 1 : bc;
-        const left = gapIndex * (bandBox + lane) + bandBox;
+        const left = gapStart(gapIndex);
         const x = left + lane / 2 + (take('c' + gapIndex) - 1) * step;
         points = [
           [right ? a.x + w : a.x, ay],

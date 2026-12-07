@@ -10,6 +10,7 @@ import dev.mlaa.reporting.docs.domain.TraceCount;
 import dev.mlaa.reporting.docs.domain.TraceLine;
 import dev.mlaa.reporting.docs.domain.TraceRef;
 import dev.mlaa.reporting.docs.domain.TraceSummary;
+import dev.mlaa.reporting.docs.domain.WorkLine;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -43,6 +44,9 @@ public interface DocumentMapper {
 
   /** 프로젝트의 요구(번호 순) — 휴지통 · 보관된 것은 뺀다 */
   List<RequirementLine> requirements(@Param("projectId") UUID projectId);
+
+  /** 프로젝트의 작업(계층 번호 순) — 휴지통 · 보관된 것은 뺀다 */
+  List<WorkLine> works(@Param("projectId") UUID projectId);
 
   /**
    * 요구사항 추적표의 요구 줄 한 쪽 — 요구 목록의 기본 범위(휴지통 · 폐기 뺌)와 같다. 기능 영역 하나(areaId) 또는 기능 영역이 없는

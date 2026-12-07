@@ -943,6 +943,7 @@ export const messages = {
   'page.architecture.title': '아키텍처 설계',
   'page.architectureViews.title': '아키텍처 뷰',
   'page.architectureDrivers.title': '드라이버 · 결정 · 위험',
+  'nav.work': 'WBS · 일정',
   'page.requirements.title': '요구사항',
   'nav.group.change': '변경 관리',
   'nav.changes': '변경 요청',

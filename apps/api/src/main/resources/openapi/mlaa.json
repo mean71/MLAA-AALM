@@ -36019,6 +36019,10 @@
       "type": "integer",
       "description": "버전",
       "minimum": 1
+     },
+     "title": {
+      "type": "string",
+      "description": "지금 제목(작업의 연결된 요구에만 실린다)"
      }
     },
     "required": [
@@ -36417,6 +36421,25 @@
      "results"
     ]
    },
+   "WorkPredecessor": {
+    "type": "object",
+    "description": "작업 줄의 앞 작업 하나",
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "앞 작업의 기록 ID"
+     },
+     "wbs_no": {
+      "type": "string",
+      "description": "앞 작업의 WBS 번호(계층 번호 — 계산)"
+     }
+    },
+    "required": [
+     "id",
+     "wbs_no"
+    ]
+   },
    "WorkItem": {
     "type": "object",
     "description": "WBS 요소(작업) 한 줄",
@@ -36513,6 +36536,16 @@
      "children_left": {
       "type": "integer",
       "description": "남은 하위 작업 수(계산)"
+     },
+     "assignee": {
+      "$ref": "#/components/schemas/ShownAssignee"
+     },
+     "predecessors": {
+      "type": "array",
+      "description": "앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호 차례. 목록 한 쪽에 한 번 읽는다",
+      "items": {
+       "$ref": "#/components/schemas/WorkPredecessor"
+      }
      }
     },
     "required": [
@@ -36559,6 +36592,31 @@
       "format": "date-time",
       "description": "끊은 시각 — 끊은 의존은 지우지 않는다",
       "x-mlaa-item": "DI-313"
+     },
+     "after_name": {
+      "type": "string",
+      "description": "뒤 작업의 이름",
+      "x-mlaa-item": "DI-167"
+     },
+     "after_status": {
+      "type": "string",
+      "description": "뒤 작업의 보이는 상태(계산)",
+      "enum": [
+       "차단",
+       "사람 답변 대기",
+       "승인 필요",
+       "재확인 필요",
+       "완료",
+       "진행 중",
+       "다음 예정",
+       "준비 안 됨"
+      ],
+      "readOnly": true
+     },
+     "before_name": {
+      "type": "string",
+      "description": "앞 작업의 이름",
+      "x-mlaa-item": "DI-167"
      }
     },
     "required": [

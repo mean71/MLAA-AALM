@@ -81,6 +81,14 @@ class DocumentForms {
         throw new IllegalStateException(file + ": 모르는 셈 — " + of);
       }
     }
+    DocumentForm.Body body = form.body();
+    if (body != null
+        && (body.parts() == null
+            || body.parts().isEmpty()
+            || body.parts().stream().anyMatch(part -> part.key() == null || part.title() == null)
+            || form.group() != null)) {
+      throw new IllegalStateException(file + ": 줄마다의 본문은 열쇠와 이름을 가진 토막으로 적고, 묶는 기준과 함께 쓰지 않는다");
+    }
     DocumentForm.Group group = form.group();
     if (group != null && (group.field() == null || group.kind() == null)) {
       throw new IllegalStateException(file + ": 묶는 기준은 칸과 묶음 종류를 갖는다");

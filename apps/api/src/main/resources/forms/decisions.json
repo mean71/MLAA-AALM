@@ -1,0 +1,31 @@
+{
+ "form": "의사결정 기록",
+ "title": "의사결정 관리대장",
+ "kind": "결정",
+ "rows": "결정",
+ "columns": [
+  {"key": "no", "title": "결정 번호"},
+  {"key": "title", "title": "제목", "field": "title"},
+  {"key": "status", "title": "상태", "field": "dec.status"},
+  {"key": "date", "title": "결정일", "field": "dec.date"},
+  {"key": "owner", "title": "담당", "field": "dec.owner"},
+  {"key": "requirements", "title": "관련 요구", "empty": "미연결"},
+  {"key": "replaces", "title": "대체한 결정", "empty": "해당 없음(검토함)"},
+  {"key": "replaced_by", "title": "대체된 결정", "empty": "해당 없음(검토함)"},
+  {"key": "version", "title": "버전"}
+ ],
+ "summary": [
+  {"label": "결정 수", "of": "rows"},
+  {"label": "승인된 결정 수", "of": "approved"}
+ ],
+ "body": {
+  "parts": [
+   {"key": "overview", "title": "개요"},
+   {"key": "context", "title": "맥락"},
+   {"key": "clauses", "title": "결정 내용"},
+   {"key": "options", "title": "검토한 대안"},
+   {"key": "result", "title": "결과"},
+   {"key": "relations", "title": "대체 관계", "empty": "해당 없음"}
+  ]
+ }
+}

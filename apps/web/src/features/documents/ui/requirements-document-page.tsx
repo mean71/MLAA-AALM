@@ -1,4 +1,4 @@
-import { useDocumentSection, FORM, TRACE_FORM, type Section } from '../api/document';
+import { useDocumentSection, DECISION_FORM, FORM, TRACE_FORM, type Section } from '../api/document';
 import { useQ } from '../../../shared/api/queries.generated';
 
 import { useState } from 'react';
@@ -690,7 +690,7 @@ export function DocumentFormPage({
                   </label>
                 ))}
               </fieldset>
-            ) : (
+            ) : form !== FORM ? null : (
               <p className="text-md">
                 <Link
                   data-design-id="PG-REQ-12:l-trc"
@@ -797,6 +797,20 @@ export function TraceDocumentPage({ projectId }: { projectId: string }) {
       form={TRACE_FORM}
       back={toRequirements(projectId)}
       screenId="PG-TRC-02"
+    />
+  );
+}
+
+/** 의사결정 관리대장 — 결정 대장과 결정마다의 본문 */
+export function DecisionsDocumentPage({ projectId }: { projectId: string }) {
+  return (
+    <DocumentFormPage
+      projectId={projectId}
+      form={DECISION_FORM}
+      back={{
+        to: '/projects/' + encodeURIComponent(projectId) + '/decisions',
+        label: '결정 기록으로',
+      }}
     />
   );
 }

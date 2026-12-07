@@ -35,7 +35,7 @@ public class KindRegistry {
   static final String PRODUCT_KINDS = "classpath*:kinds/**/*.json";
 
   private static final Set<String> TYPES =
-      Set.of("text", "integer", "code", "code-list", "id", "boolean");
+      Set.of("text", "integer", "code", "code-list", "id", "boolean", "date", "member");
 
   /** 줄 표 · 칸 이름 — 정의 파일에서만 오지만 SQL에 이름으로 들어가므로 꼴을 좁힌다 */
   private static final Pattern NAME = Pattern.compile("[a-z_][a-z0-9_]{0,62}");
@@ -93,6 +93,12 @@ public class KindRegistry {
         throw new IllegalStateException(file + ": 줄 배열 이름이 겹친다 — " + array.name());
       }
       checkFields(array.fields(), where);
+      for (KindDefinition.Field field : array.fields()) {
+        if (field.initial() != null || Set.of("date", "member").contains(field.type())) {
+          throw new IllegalStateException(
+              where + ": 줄의 칸에는 처음 값 · 날짜 · 구성원 형을 쓰지 않는다 — " + field.key());
+        }
+      }
       checkStore(array, where);
     }
     KindDefinition.Rule rule = definition.rule();
@@ -157,6 +163,11 @@ public class KindRegistry {
       boolean coded = field.type().startsWith("code");
       if (coded && (values == null || values.isEmpty())) {
         throw new IllegalStateException(where + ": 코드 칸에 코드 값이 없다 — " + field.key());
+      }
+      String initial = field.initial();
+      if (initial != null
+          && (!field.type().equals("code") || values == null || !values.contains(initial))) {
+        throw new IllegalStateException(where + ": 처음 값은 코드 칸의 코드 값 가운데 하나로 적는다 — " + field.key());
       }
       if (field.type().equals("code-list")
           && values != null

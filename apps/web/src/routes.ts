@@ -35,6 +35,10 @@ export default [
       route('requirements/:requirementId', 'pages/requirements/pg-req-03.route.tsx', {
         id: 'PG-REQ-03',
       }),
+      route('documents/decisions', 'pages/documents/pg-dec-02.route.tsx', { id: 'PG-DEC-02' }),
+      route('decisions', 'pages/decisions/pg-dec-01.route.tsx', { id: 'PG-DEC-01' }),
+      route('decisions/new', 'pages/decisions/pg-dec-04.route.tsx', { id: 'PG-DEC-04' }),
+      route('decisions/:decisionId', 'pages/decisions/pg-dec-03.route.tsx', { id: 'PG-DEC-03' }),
     ]),
   ]),
   layout('app/layouts/lost-layout.tsx', [

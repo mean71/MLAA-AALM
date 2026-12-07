@@ -265,6 +265,47 @@ export const TOUR = {
       notYet: ['승인된 요구는 그 자리에서 고치지 못한다 — [변경 요청으로 올리기]로 바꾼다'],
     },
     {
+      id: 'PG-SCH-01',
+      title: 'WBS·일정',
+      path: '/projects/:projectId/work',
+      open: 'in-project',
+      who: 'project-role',
+      feature: 'plan',
+      try: [
+        '[작업 더하기]로 작업을 만들고 상위 작업 · 마감을 정한다',
+        '줄 앞 세모로 하위 작업을 펼치고, 줄을 눌러 선행 · 후행을 본다',
+        '옆의 「다음 작업」에서 지금 시작할 수 있는 작업을 본다',
+      ],
+      notYet: ['간트 · 네트워크 · 상태 보드 보기', '단계로 나누어 보기', '기준 일정과 견주기'],
+    },
+    {
+      id: 'PG-SCH-02',
+      title: 'WBS 표',
+      path: '/projects/:projectId/documents/wbs',
+      open: 'in-project',
+      who: 'project-role',
+      feature: 'plan',
+      try: ['WBS · 일정의 [문서로 보기]로 연다', '작업을 계층 번호 순서의 표로 읽는다'],
+      notYet: ['일정표(간트) 구성', '확정본 발행 · 내보내기'],
+    },
+    {
+      id: 'PG-SCH-04',
+      title: '작업 상세',
+      path: '/projects/:projectId/work/:workItemId',
+      open: 'from-list',
+      who: 'project-role',
+      feature: 'plan',
+      try: [
+        '[상태 고르기]로 진행 중 · 완료 · 차단을 고르고 [담당 지정]으로 담당을 정한다',
+        '[추적 링크] 탭에서 이 작업이 맡은 요구를 찾아 [잇기]',
+        '[선후 작업] 탭의 [선행 더하기]로 앞 작업을 잇는다',
+      ],
+      notYet: [
+        '승인된 작업은 그 자리에서 고치지 못한다 — 변경 요청으로 바꾼다',
+        '의존 그래프 보기',
+      ],
+    },
+    {
       id: 'PG-DEC-02',
       title: '의사결정 관리대장',
       path: '/projects/:projectId/documents/decisions',
@@ -459,6 +500,23 @@ export const TOUR = {
       title: '요구를 휴지통에 보내고 복원하고, 프로젝트를 보관하면 읽기만 된다',
       steps: [],
     },
+    {
+      title:
+        '요구를 작업으로 나누어 담당 · 기간 · 선후를 정하고, 진행을 고치며 다음 작업과 WBS 표를 본다',
+      steps: [
+        '메뉴에서 WBS · 일정으로 가서 요구를 작업 셋으로 나눈다',
+        '작업에 담당과 맡은 요구를 정한다',
+        '작업 상세의 본문 — 작업 묶음 칸 · 블록 칸 · 계산 칸',
+        '앞 작업을 잇는다 — 거꾸로 이으면 돌고 도는 관계라 받지 않는다',
+        '다음 작업 — 앞 작업이 끝나기 전에는 앞 작업만 나온다',
+        '진행을 고친다 — 앞 작업을 완료로 바꾸면 뒤 작업이 풀린다',
+        'WBS 표로 본다 — 종이 모양, 계층 번호 순',
+      ],
+    },
+    {
+      title: '키보드만으로 작업을 더하고, 상세로 가서 상태를 고르고, 면을 옮겨 다닌다',
+      steps: [],
+    },
   ],
   features: [
     {
@@ -562,13 +620,13 @@ export const TOUR = {
       name: '일정',
       headline: '어디까지 됐는지, 요구마다 보입니다',
       body: 'WBS 기준으로 작업이 쌓이고, 작업 사이 관계와 다음 작업이 보입니다.',
-      open: false,
-      anchor: null,
+      open: true,
+      anchor: 'plan',
     },
   ],
   planned: {
     total: 166,
-    open: 28,
+    open: 31,
     groups: [
       {
         name: '로그인 전',
@@ -711,12 +769,9 @@ export const TOUR = {
       {
         name: '일정',
         total: 12,
-        open: 0,
+        open: 3,
         titles: [
-          'WBS·일정',
-          'WBS 표',
           '일정표(간트)',
-          '작업 상세',
           '본문',
           '추적 링크',
           '선후 작업',

@@ -1,0 +1,74 @@
+{
+ "kind": "WBS 요소",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "WBS-",
+  "digits": 4,
+  "action": "P-TASK",
+  "approvable": true
+ },
+ "assignable": true,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "wbs.name",
+   "type": "text",
+   "required": true,
+   "max": 200
+  },
+  {
+   "key": "wbs.done",
+   "type": "text",
+   "required": true,
+   "max": 20000
+  },
+  {
+   "key": "wbs.status",
+   "type": "code",
+   "required": false,
+   "values": [
+    "진행 중",
+    "완료",
+    "차단"
+   ]
+  },
+  {
+   "key": "wbs.level",
+   "type": "code",
+   "required": true,
+   "values": [
+    "요약",
+    "작업 패키지",
+    "마일스톤"
+   ]
+  },
+  {
+   "key": "wbs.parent",
+   "type": "id",
+   "required": false,
+   "ref_kind": "WBS 요소",
+   "link_kind": "관련"
+  },
+  {
+   "key": "wbs.start_plan",
+   "type": "date",
+   "required": false
+  },
+  {
+   "key": "wbs.due",
+   "type": "date",
+   "required": false
+  },
+  {
+   "key": "wbs.size",
+   "type": "text",
+   "required": false,
+   "max": 100
+  },
+  {
+   "key": "wbs.order",
+   "type": "integer",
+   "required": true
+  }
+ ]
+}

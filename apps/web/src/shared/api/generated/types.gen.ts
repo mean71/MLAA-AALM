@@ -2881,6 +2881,10 @@ export type RecordRef = {
      * 버전
      */
     version?: number;
+    /**
+     * 지금 제목(작업의 연결된 요구에만 실린다)
+     */
+    title?: string;
 };
 
 /**
@@ -3121,6 +3125,20 @@ export type JudgmentAnswerResult = {
 };
 
 /**
+ * 작업 줄의 앞 작업 하나
+ */
+export type WorkPredecessor = {
+    /**
+     * 앞 작업의 기록 ID
+     */
+    id: string;
+    /**
+     * 앞 작업의 WBS 번호(계층 번호 — 계산)
+     */
+    wbs_no: string;
+};
+
+/**
  * WBS 요소(작업) 한 줄
  */
 export type WorkItem = {
@@ -3193,6 +3211,11 @@ export type WorkItem = {
      * 남은 하위 작업 수(계산)
      */
     children_left?: number;
+    assignee?: ShownAssignee;
+    /**
+     * 앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호 차례. 목록 한 쪽에 한 번 읽는다
+     */
+    predecessors?: Array<WorkPredecessor>;
 };
 
 /**
@@ -3217,6 +3240,18 @@ export type WorkDependency = {
      * 끊은 시각 — 끊은 의존은 지우지 않는다
      */
     ended_at?: string;
+    /**
+     * 뒤 작업의 이름
+     */
+    after_name?: string;
+    /**
+     * 뒤 작업의 보이는 상태(계산)
+     */
+    readonly after_status?: '차단' | '사람 답변 대기' | '승인 필요' | '재확인 필요' | '완료' | '진행 중' | '다음 예정' | '준비 안 됨';
+    /**
+     * 앞 작업의 이름
+     */
+    before_name?: string;
 };
 
 /**
@@ -5102,6 +5137,43 @@ export type WorkItemWritable = {
      * 남은 하위 작업 수(계산)
      */
     children_left?: number;
+    assignee?: ShownAssignee;
+    /**
+     * 앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호 차례. 목록 한 쪽에 한 번 읽는다
+     */
+    predecessors?: Array<WorkPredecessor>;
+};
+
+/**
+ * 작업 사이의 의존 한 줄 — 의존은 종류와 상관없이 앞 작업의 완료로만 풀린다
+ */
+export type WorkDependencyWritable = {
+    /**
+     * 의존 ID
+     */
+    id: string;
+    /**
+     * 의존 종류
+     */
+    kind: '산출물 의존' | '실행 선행' | '검증 의존';
+    after: RecordRef;
+    before: RecordRef;
+    /**
+     * 앞 작업의 완료 여부
+     */
+    before_done: boolean;
+    /**
+     * 끊은 시각 — 끊은 의존은 지우지 않는다
+     */
+    ended_at?: string;
+    /**
+     * 뒤 작업의 이름
+     */
+    after_name?: string;
+    /**
+     * 앞 작업의 이름
+     */
+    before_name?: string;
 };
 
 /**

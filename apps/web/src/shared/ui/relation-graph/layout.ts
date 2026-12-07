@@ -46,6 +46,8 @@ export interface GraphEdge {
   number: number;
   /** 선의 뜻(대체 글 · 표) */
   label?: string;
+  /** 선 위 짧은 글(예: 「HTTPS 443」) — 그림 면이 자세함이 충분할 때만 번호 옆에 보인다 */
+  short?: string;
   /**
    * ③ 표기 고리 — 선 끝 표지의 이름(쓰는 화면이 `notation`으로 준 표지 가운데 하나). 없으면 끝에 기본 화살표, `end: null`이면 끝 표지 없음.
    * 표기(까마귀발 등)의 모양은 부품이 갖지 않는다 — 그림 종류의 모듈이 짓는다
@@ -179,7 +181,9 @@ export function layoutGraph(
   const h = options.boxHeight ?? 64;
   const gap = options.gap ?? 24;
   const lane = options.lane ?? 72;
-  const head = options.head ?? (options.orientation === 'rows' ? 88 : 32);
+  // 띠 이름은 띠 안 왼쪽 위 한 줄 — 줄 방향이면 띠 두께(세로)에 이름 줄을 더하고 옆 폭은 먹지 않는다
+  const head = options.head ?? (options.orientation === 'rows' ? 0 : 32);
+  const title = options.orientation === 'rows' ? 20 : 0;
   const rows = options.orientation === 'rows';
   const known = new Set(nodes.map((n) => n.id));
   const used = bands.filter((b) => nodes.some((n) => n.band === b.id));
@@ -205,7 +209,7 @@ export function layoutGraph(
   // 띠의 두께(줄 수에 따라) · 띠가 시작하는 자리
   const thick = ordered.map((g) => {
     const k = Math.max(1, Math.ceil(g.length / wrap));
-    return k * (rows ? h : w) + (k - 1) * gap + 2 * PAD;
+    return k * (rows ? h : w) + (k - 1) * gap + 2 * PAD + title;
   });
   const offsets: number[] = [];
   thick.reduce((at, size, i) => {
@@ -230,7 +234,7 @@ export function layoutGraph(
       const run = inLine * (rows ? w : h) + (inLine - 1) * gap;
       const start = head + PAD + (span - run) / 2;
       const along = start + (i % wrap) * ((rows ? w : h) + gap);
-      const across = offset + PAD + line * ((rows ? h : w) + gap);
+      const across = offset + PAD + title + line * ((rows ? h : w) + gap);
       placed.push(
         rows ? { ...node, x: along, y: across, w, h } : { ...node, x: across, y: along, w, h },
       );

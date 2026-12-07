@@ -1,5 +1,7 @@
 import {
+  useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -21,6 +23,7 @@ import {
   type GraphTone,
   type Orientation,
 } from './layout';
+import { openScale } from './view';
 
 /** 상자 종류마다 바탕 · 테두리 — 디자인 토큰만. 색만으로 가르지 않게 상자에 종류 글을 늘 함께 적는다 */
 const TONE: Record<GraphTone, string> = {
@@ -61,6 +64,8 @@ function Arrow({ id, color }: { id: string; color: string }) {
 
 /** 자세함 줄이기의 문턱[가설 — 실측 뒤 고침]: 이 배율 아래면 둘째 줄 · 꼬리표를 빼고, 더 아래면 글을 빼고 상자만(읽어 주는 이름은 그대로) */
 export const DETAIL_STEPS = { labelOnly: 0.6, boxOnly: 0.35 } as const;
+/** 선 위 짧은 글을 보이는 조건[가설 — 실측 뒤 고침] */
+export const SHORT_LABELS = { scale: 0.9, edges: 40 } as const;
 
 const KEYS: Record<string, Direction> = {
   ArrowUp: 'up',
@@ -149,24 +154,62 @@ export function RelationGraph({
     drag.current = null;
   };
   const scale = zoomValue ?? ownScale;
-  const zoom = (next: number) => {
-    const value = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(next * 100) / 100));
+  /** 사람이 배율을 바꿨나(같은 그림 안에서) — 바꿨으면 칸 폭이 바뀌어도 다시 맞추지 않는다 */
+  const touched = useRef(false);
+  /** 지금 칸에서 전체가 드는 배율 · 열 때 잘린 것이 있었나 */
+  const [fitted, setFitted] = useState<{ fit: number; cut: boolean }>({ fit: 1, cut: false });
+  const setScale = (value: number) => {
     setOwnScale(value);
     onZoom?.(value);
+  };
+  const zoom = (next: number) => {
+    touched.current = true;
+    const value = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(next * 100) / 100));
+    setScale(value);
     setSaid(`배율 ${Math.round(value * 100)}%`);
   };
-  /** 화면에 맞춤 — 그림 전체가 보이는 칸의 폭 · 높이에 들게(키우지는 않음) */
-  const fit = () => {
-    const width = frame.current?.clientWidth ?? layout.width;
-    const height = frame.current?.clientHeight || Number.POSITIVE_INFINITY;
-    zoom(
-      Math.min(
-        1,
-        (width - 24) / Math.max(1, layout.width + 16),
-        (height - 24) / Math.max(1, layout.height + 16),
-      ),
-    );
+  /** 칸의 크기 — 높이는 칸의 상한(화면 높이의 80%) */
+  const frameSize = () => {
+    const el = frame.current;
+    const height = typeof window === 'undefined' ? 0 : window.innerHeight * 0.8;
+    return { width: el?.clientWidth ?? 0, height: height || Number.POSITIVE_INFINITY };
   };
+  /** 처음 열 때 · 내용이 바뀔 때 · (사람이 손대지 않았으면) 칸 폭이 바뀔 때 — 화면에 맞춤으로 연다 */
+  const open = () => {
+    const size = frameSize();
+    if (size.width <= 0) return;
+    const next = openScale(layout, size, DETAIL_STEPS.labelOnly);
+    setFitted({ fit: next.fit, cut: next.cut });
+    setScale(next.scale);
+  };
+  /** 화면에 맞춤 — 그림 전체가 칸에 들게(키우지는 않음, 읽기 어려운 배율이어도 맞춤) */
+  const fit = () => {
+    const size = frameSize();
+    const next = openScale(
+      layout,
+      size.width > 0 ? size : { width: layout.width + 40, height: size.height },
+      0,
+    );
+    setFitted({ fit: next.fit, cut: false });
+    zoom(next.fit);
+  };
+  const content = `${layout.width}x${layout.height}:${layout.nodes.map((n) => n.id).join(',')}`;
+  useLayoutEffect(() => {
+    touched.current = false;
+    open();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 내용(content)이 바뀔 때만 다시 맞춘다
+  }, [content]);
+  useEffect(() => {
+    const el = frame.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => {
+      if (!touched.current) open();
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 칸 크기만 본다
+  }, [content]);
+  const fitOn = Math.abs(scale - fitted.fit) < 0.005;
   /** 그림 안 어디서든 + · - · 0(맞춤) */
   const onZoomKey = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === '+' || event.key === '=') zoom(scale + 0.1);
@@ -175,10 +218,12 @@ export function RelationGraph({
     else return;
     event.preventDefault();
   };
-  const topLabel = givenLayout !== undefined || orientation === 'columns';
   /** 자세함 — 배율이 낮으면 덜 그린다(사람이 고른 것보다 더 그리지는 않음) */
   const detail =
     scale < DETAIL_STEPS.boxOnly ? 'box' : scale < DETAIL_STEPS.labelOnly ? 'label' : 'full';
+  /** 선 위 짧은 글 — 자세함이 충분할 때(배율 90% 이상 · 선이 적을 때)만, 아니면 번호만(뜻은 짝 표) */
+  const showShort =
+    detail === 'full' && scale >= SHORT_LABELS.scale && edges.length <= SHORT_LABELS.edges;
   const near = useMemo(() => neighborhood(edges, selected), [edges, selected]);
   const names = useMemo(() => new Map(nodes.map((n) => [n.id, n.label])), [nodes]);
   const current = focus ?? selected ?? layout.nodes[0]?.id ?? null;
@@ -241,7 +286,8 @@ export function RelationGraph({
         <button
           type="button"
           onClick={fit}
-          className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover"
+          aria-pressed={fitOn}
+          className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover aria-pressed:border-brand-primary aria-pressed:bg-state-selected"
         >
           화면에 맞춤
         </button>
@@ -253,6 +299,11 @@ export function RelationGraph({
           100%
         </button>
         <span className="text-text-muted">{Math.round(scale * 100)}%</span>
+        {!fitOn && scale > fitted.fit + 0.005 ? (
+          <span className="text-text-muted">
+            · 그림이 칸보다 큼 — 끌어 옮기거나 [화면에 맞춤]으로 전체를 봅니다
+          </span>
+        ) : null}
       </div>
       <div
         ref={frame}
@@ -307,7 +358,7 @@ export function RelationGraph({
                     />
                     <text
                       x={band.x + 12}
-                      y={topLabel ? band.y + 20 : band.y + band.h / 2 + 4}
+                      y={band.y + 18}
                       fill="var(--mlaa-color-text-muted)"
                       fontSize="var(--mlaa-font-size-md)"
                       fontWeight={700}
@@ -353,6 +404,19 @@ export function RelationGraph({
                       >
                         {edge.number}
                       </text>
+                      {showShort && edge.short ? (
+                        <text
+                          x={edge.at[0] + 12}
+                          y={edge.at[1] + 4}
+                          fontSize="var(--mlaa-font-size-xs)"
+                          fill="var(--mlaa-color-text-default)"
+                          stroke="var(--mlaa-color-surface-sunken)"
+                          strokeWidth={3}
+                          paintOrder="stroke"
+                        >
+                          {edge.short.length > 16 ? edge.short.slice(0, 15) + '…' : edge.short}
+                        </text>
+                      ) : null}
                     </g>
                   );
                 })}

@@ -121,3 +121,54 @@ test('그리는 수 — 상자 70 · 173 그리기(jsdom — 실제 브라우저
   }
   console.info(rows.join('\n'));
 });
+
+test('처음 열 때 화면에 맞춤으로 열고(맞춤 단추 눌림), 사람이 바꾼 배율은 지키며, 내용이 바뀌면 다시 맞춘다', () => {
+  const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get: () => 900,
+  });
+  try {
+    const wide = big(24, 10);
+    const props = { title: '넓은 그림', bands, selected: null, onSelect: () => undefined };
+    const view = render(<RelationGraph {...props} nodes={wide.nodes} edges={wide.edges} />);
+    const fitButton = screen.getByRole('button', { name: '화면에 맞춤' });
+    expect(fitButton.getAttribute('aria-pressed')).toBe('true');
+    const opened = Number(
+      screen.getByText(/^\d+%$/, { selector: 'span' }).textContent!.replace('%', ''),
+    );
+    expect(opened).toBeLessThan(100);
+    fireEvent.click(screen.getByRole('button', { name: '확대' }));
+    expect(fitButton.getAttribute('aria-pressed')).toBe('false');
+    view.rerender(<RelationGraph {...props} nodes={[...wide.nodes]} edges={wide.edges} />);
+    expect(screen.getByText(`${opened + 10}%`, { selector: 'span' })).toBeTruthy();
+    const small = big(3, 1);
+    view.rerender(<RelationGraph {...props} nodes={small.nodes} edges={small.edges} />);
+    expect(screen.getByText('100%', { selector: 'span' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '화면에 맞춤' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+  } finally {
+    if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width);
+    else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+  }
+});
+
+test('선 위 짧은 글은 배율 90% 이상 · 선이 적을 때만 번호 옆에', () => {
+  const { nodes, edges } = big(6, 3);
+  const labelled = edges.map((e) => ({ ...e, short: 'HTTPS 443' }));
+  render(
+    <RelationGraph
+      title="짧은 글"
+      nodes={nodes}
+      edges={labelled}
+      bands={bands}
+      selected={null}
+      onSelect={() => undefined}
+    />,
+  );
+  expect(screen.getAllByText('HTTPS 443')).toHaveLength(3);
+  fireEvent.click(screen.getByRole('button', { name: '축소' }));
+  fireEvent.click(screen.getByRole('button', { name: '축소' }));
+  expect(screen.queryAllByText('HTTPS 443')).toHaveLength(0);
+});

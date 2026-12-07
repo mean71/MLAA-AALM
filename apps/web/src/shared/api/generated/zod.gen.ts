@@ -1581,20 +1581,6 @@ export const zRecordRef = z.object({
 });
 
 /**
- * 결정 목록 한 줄
- */
-export const zDecisionItem = z.object({
-    id: z.uuid(),
-    no: z.string(),
-    title: z.string().optional(),
-    version: z.int().gte(1),
-    approved_version: z.int().gte(1).optional(),
-    state: z.string().readonly(),
-    field_values: zFieldValuesDec,
-    superseded: z.enum(['일부 대체', '전부 대체']).optional()
-});
-
-/**
  * 사람의 답 — 서버가 기록한 값
  */
 export const zJudgmentAnswer = z.object({
@@ -1907,6 +1893,33 @@ export const zTechDebtItem = z.object({
 export const zFieldChange = z.object({
     path: zFieldPath,
     new_value: z.unknown()
+});
+
+/**
+ * 결정 목록 한 줄에 이어진 기록 하나 — 대체한 · 대체된 결정이나 이어진 요구
+ */
+export const zDecisionLinked = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    clause: z.string().optional()
+});
+
+/**
+ * 결정 목록 한 줄
+ */
+export const zDecisionItem = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int().gte(1),
+    approved_version: z.int().gte(1).optional(),
+    state: z.string().readonly(),
+    field_values: zFieldValuesDec,
+    superseded: z.enum(['일부 대체', '전부 대체']).optional(),
+    replaces: z.array(zDecisionLinked).optional(),
+    replaced_by: z.array(zDecisionLinked).optional(),
+    related_requirements: z.array(zDecisionLinked).optional()
 });
 
 /**
@@ -2390,7 +2403,10 @@ export const zDecisionItemWritable = z.object({
     version: z.int().gte(1),
     approved_version: z.int().gte(1).optional(),
     field_values: zFieldValuesDecWritable,
-    superseded: z.enum(['일부 대체', '전부 대체']).optional()
+    superseded: z.enum(['일부 대체', '전부 대체']).optional(),
+    replaces: z.array(zDecisionLinked).optional(),
+    replaced_by: z.array(zDecisionLinked).optional(),
+    related_requirements: z.array(zDecisionLinked).optional()
 });
 
 /**

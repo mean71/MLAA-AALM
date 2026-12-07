@@ -346,6 +346,7 @@ public class RecordService implements RecordAccess {
               areaValues.put(AREA_NO, "-");
               given = areaValues;
             }
+            given = withInitial(definition, given);
             checkedValues = KindValidator.validate(definition, given);
             requireRefs(projectId, definition, checkedValues);
             id = newId(request.id());
@@ -568,6 +569,30 @@ public class RecordService implements RecordAccess {
     return values;
   }
 
+  /** 새 기록의 처음 값 — 종류 정의가 처음 값을 적은 칸은 서버가 넣는다(다른 값을 실어 보내면 받지 않는다) */
+  private static @Nullable Map<String, Object> withInitial(
+      KindDefinition definition, @Nullable Map<String, Object> given) {
+    Map<String, Object> values = null;
+    for (KindDefinition.Field field : definition.fields()) {
+      String initial = field.initial();
+      if (initial == null) {
+        continue;
+      }
+      if (values == null) {
+        values = given == null ? new LinkedHashMap<>() : new LinkedHashMap<>(given);
+      }
+      Object sent = values.get(field.key());
+      if (sent != null && !initial.equals(sent)) {
+        throw MlaaException.field(
+            ErrorCode.VALUE_CHECK_FAILED,
+            "/field_values/" + field.key(),
+            "새 기록은 「" + initial + "」(으)로 시작합니다");
+      }
+      values.put(field.key(), initial);
+    }
+    return values == null ? given : values;
+  }
+
   /** 요구의 입력 칸 — 적용 분야를 생략하면 빈 목록 */
   private static Map<String, Object> requirementInput(
       KindDefinition definition, @Nullable Map<String, Object> given) {
@@ -616,12 +641,18 @@ public class RecordService implements RecordAccess {
     return value == null || value.isBlank() ? null : value;
   }
 
-  /** 다른 기록을 가리키는 칸은 같은 프로젝트의, 정해진 종류의, 휴지통에 없는 기록이어야 한다 */
+  /** 다른 기록을 가리키는 칸은 같은 프로젝트의, 정해진 종류의, 휴지통에 없는 기록이어야 하고, 구성원을 가리키는 칸은 이 조직의 구성원이어야 한다 */
   private void requireRefs(
       UUID projectId, KindDefinition definition, KindValidator.Validated values) {
     for (KindDefinition.Field field : definition.fields()) {
       String refKind = field.refKind();
       Object value = values.scalars().get(field.key());
+      if (field.type().equals("member")
+          && value instanceof String memberId
+          && !mapper.memberExists(UUID.fromString(memberId))) {
+        throw MlaaException.field(
+            ErrorCode.VALUE_CHECK_FAILED, "/field_values/" + field.key(), "이 조직의 구성원이어야 합니다");
+      }
       if (refKind != null
           && value instanceof String id
           && !mapper.refExists(projectId, UUID.fromString(id), refKind)) {

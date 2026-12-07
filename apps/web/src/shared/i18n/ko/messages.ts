@@ -979,6 +979,7 @@ export const messages = {
 
   'nav.group.plan': '기획 · 요구',
   'nav.requirements': '요구사항',
+  'nav.decisions': '의사결정',
   'page.requirements.title': '요구사항',
   'nav.group.change': '변경 관리',
   'nav.changes': '변경 요청',
@@ -1270,6 +1271,10 @@ export const messages = {
   'trace.incoming': '아래쪽 — 이 요구를 가리키는 기록',
   'trace.incoming.table': '이 요구를 가리키는 기록 표',
   'trace.incoming.empty': '이 요구를 가리키는 기록이 없습니다',
+  'trace.outgoing.record': '위쪽 — 이 기록이 따르는 기록',
+  'trace.incoming.record': '아래쪽 — 이 기록을 가리키는 기록',
+  'trace.incoming.table.record': '이 기록을 가리키는 기록 표',
+  'trace.incoming.empty.record': '이 기록을 가리키는 기록이 없습니다',
   'trace.from': '가리키는 기록',
   'trace.actions': '행위',
   'trace.kind.upper': '상위 요구',

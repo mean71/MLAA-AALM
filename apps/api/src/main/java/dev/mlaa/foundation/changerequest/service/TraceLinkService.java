@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -60,6 +61,16 @@ public class TraceLinkService implements FieldReferences {
   private static final String PARENT = "상위";
 
   private static final String REQUIREMENT = "요구";
+
+  /** 결정 — 대체 · 보완은 결정끼리만 잇고, 대상 조항은 결정의 조항 번호다 */
+  private static final String DECISION = "결정";
+
+  private static final Set<String> BETWEEN_DECISIONS = Set.of("대체", "보완");
+
+  /** 결정의 조항 줄 배열과 조항 번호 칸 */
+  private static final String CLAUSES = "dcl_lines";
+
+  private static final String CLAUSE_NO = "dcl.no";
 
   /** 상위를 거슬러 오를 때의 안전 한도 — 정상 자료는 순환이 없어 여기에 닿지 않는다 */
   private static final int MAX_DEPTH = 10_000;
@@ -185,6 +196,11 @@ public class TraceLinkService implements FieldReferences {
             if (PARENT.equals(kind)) {
               requireParentAllowed(source, to);
             }
+            if (BETWEEN_DECISIONS.contains(kind)
+                && !(DECISION.equals(source.kind()) && DECISION.equals(to.kind()))) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "대체 · 보완은 같은 프로젝트의 결정끼리만 잇습니다");
+            }
+            requireClause(to, blankToNull(request.toClause()));
           }
 
           @Override
@@ -479,6 +495,25 @@ public class TraceLinkService implements FieldReferences {
         throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "상위 관계가 돌게 됩니다");
       }
       at = mapper.currentParent(at);
+    }
+  }
+
+  /** 대상 조항 — 상대가 결정이고 그 결정의 지금 판에 그 번호의 조항이 있을 때만 받는다(없는 조항으로 조용히 잇지 않는다) */
+  private static void requireClause(RecordAccess.Snapshot to, @Nullable String clause) {
+    if (clause == null) {
+      return;
+    }
+    if (!DECISION.equals(to.kind())) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED, "/to_clause", "대상 조항은 결정을 가리킬 때만 고릅니다");
+    }
+    boolean found =
+        to.values().get(CLAUSES) instanceof List<?> lines
+            && lines.stream()
+                .anyMatch(
+                    line -> line instanceof Map<?, ?> map && clause.equals(map.get(CLAUSE_NO)));
+    if (!found) {
+      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/to_clause", "그 결정의 지금 판에 없는 조항입니다");
     }
   }
 

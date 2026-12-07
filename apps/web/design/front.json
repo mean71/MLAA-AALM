@@ -306,6 +306,54 @@
       "actions": ["P-REQ", "P-BASELINE-CHANGE", "P-CHANGE-PROPOSE", "P-JUDGMENT-DRAFT", "P-ASSIGN"]
     },
     {
+      "id": "PG-DEC-02",
+      "path": "/projects/:projectId/documents/decisions",
+      "file": "pages/documents/pg-dec-02.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0046-01"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-DEC-01",
+      "path": "/projects/:projectId/decisions",
+      "file": "pages/decisions/pg-dec-01.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0023-01", "Q-0019-01", "Q-0019-19"],
+      "ownerQueries": ["Q-0023-01"],
+      "actions": ["P-DECISION-WRITE"]
+    },
+    {
+      "id": "PG-DEC-04",
+      "path": "/projects/:projectId/decisions/new",
+      "file": "pages/decisions/pg-dec-04.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0019-01", "Q-0019-19"],
+      "ownerQueries": [],
+      "actions": ["P-DECISION-WRITE"]
+    },
+    {
+      "id": "PG-DEC-03",
+      "path": "/projects/:projectId/decisions/:decisionId",
+      "file": "pages/decisions/pg-dec-03.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": [
+        "Q-0023-02",
+        "Q-0023-01",
+        "Q-0023-05",
+        "Q-0019-01",
+        "Q-0019-09",
+        "Q-0019-19",
+        "Q-0047-02"
+      ],
+      "ownerQueries": ["Q-0023-02"],
+      "actions": ["P-DECISION-WRITE", "P-BASELINE-CHANGE", "P-CHANGE-PROPOSE"]
+    },
+    {
       "id": "PG-COM-20",
       "path": "*",
       "file": "pages/shared/pg-com-20.route.tsx",

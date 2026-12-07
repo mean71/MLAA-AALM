@@ -1,0 +1,85 @@
+{
+ "kind": "결정",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "DEC-",
+  "digits": 4,
+  "action": "P-DECISION-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "dec.date",
+   "type": "date",
+   "required": true
+  },
+  {
+   "key": "dec.owner",
+   "type": "member",
+   "required": true
+  },
+  {
+   "key": "dec.context",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "dec.options",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "dec.result",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "dec.status",
+   "type": "code",
+   "required": true,
+   "values": [
+    "제안",
+    "반려",
+    "폐기"
+   ],
+   "initial": "제안"
+  }
+ ],
+ "line_arrays": [
+  {
+   "name": "dcl_lines",
+   "unique": [
+    "dcl.no"
+   ],
+   "fields": [
+    {
+     "key": "dcl.no",
+     "type": "text",
+     "required": true,
+     "max": 50
+    },
+    {
+     "key": "dcl.text",
+     "type": "text",
+     "required": true,
+     "max": 20000
+    }
+   ],
+   "store": {
+    "table": "decision_clause",
+    "columns": {
+     "dcl.no": "clause_no",
+     "dcl.text": "text"
+    }
+   },
+   "number": {
+    "field": "dcl.no"
+   }
+  }
+ ]
+}

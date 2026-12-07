@@ -74,6 +74,17 @@ export const PROJECT_NAV: NavTree = {
       ],
     },
     {
+      label: 'nav.group.design',
+      items: [
+        {
+          id: 'PG-DSN-30',
+          label: 'nav.interfaces',
+          icon: 'document',
+          to: '/projects/:projectId/design/interfaces',
+        },
+      ],
+    },
+    {
       label: 'nav.group.change',
       items: [
         {
@@ -178,6 +189,7 @@ const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-REQ-12': 'page.requirementsDocument.title',
   'PG-SET-01': 'page.projectSettings.title',
   'PG-TRC-02': 'page.traceDocument.title',
+  'PG-DSN-30': 'page.interfaces.title',
 };
 
 /** 주소로는 겹치지 않는 상세 화면의 위 단 — 정보 구조의 부모(상세 › 그 목록) */

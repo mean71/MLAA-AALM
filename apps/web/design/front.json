@@ -354,6 +354,16 @@
       "actions": ["P-DECISION-WRITE", "P-BASELINE-CHANGE", "P-CHANGE-PROPOSE"]
     },
     {
+      "id": "PG-DSN-30",
+      "path": "/projects/:projectId/design/interfaces",
+      "file": "pages/design/pg-dsn-30.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0048-10", "Q-0048-11", "Q-0023-05"],
+      "ownerQueries": ["Q-0048-10"],
+      "actions": []
+    },
+    {
       "id": "PG-COM-20",
       "path": "*",
       "file": "pages/shared/pg-com-20.route.tsx",

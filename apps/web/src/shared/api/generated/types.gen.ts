@@ -3590,6 +3590,344 @@ export type DecisionLinked = {
 };
 
 /**
+ * 이어진 기록 하나
+ */
+export type InterfaceRef = {
+    id: string;
+    no: string;
+    title?: string;
+};
+
+/**
+ * 짝지은 경로 하나
+ */
+export type InterfacePathRef = {
+    id: string;
+    no: string;
+    method: string;
+    path: string;
+};
+
+/**
+ * 이름별 수 — 이름이 없으면 그 값이 빈 기록의 수(묶음 없음 · 모듈 미정)
+ */
+export type InterfaceCount = {
+    /**
+     * 모듈 기록(모듈 분포만)
+     */
+    id?: string;
+    name?: string;
+    count: number;
+};
+
+/**
+ * 인터페이스 설계 현황 — 열 때 계산하고 저장하지 않는다
+ */
+export type InterfaceSummary = {
+    /**
+     * 조회 정의 수
+     */
+    queries: number;
+    /**
+     * 경로를 짝지은 조회 정의 수(API에서 오는 「쓰는 조회」 · 「관련」 추적 링크)
+     */
+    queries_paired: number;
+    /**
+     * API(HTTP 경로) 수
+     */
+    apis: number;
+    /**
+     * 조회 정의와 짝지은 API 수
+     */
+    apis_paired: number;
+    /**
+     * 칸이 하나라도 적힌 API 수(본문이 정해진 경로)
+     */
+    apis_with_body: number;
+    /**
+     * 요청 칸 수(경로 · 질의 · 머리 · 요청 본문)
+     */
+    request_fields: number;
+    /**
+     * 응답 칸 수
+     */
+    response_fields: number;
+    /**
+     * 원천 컬럼도 계산 규칙도 없는 응답 칸 수
+     */
+    response_fields_without_source: number;
+    /**
+     * 오류 코드 수
+     */
+    error_codes: number;
+    /**
+     * 오류 코드를 하나도 고르지 않은 API 수
+     */
+    apis_without_errors: number;
+    /**
+     * 외부 연계 수
+     */
+    external: number;
+    /**
+     * 묶음(태그)마다 API 수
+     */
+    tags: Array<InterfaceCount>;
+    /**
+     * 메서드마다 API 수
+     */
+    methods: Array<InterfaceCount>;
+    /**
+     * 소속 모듈마다 API 수 — 비면 「모듈 미정」(이름 없음)
+     */
+    modules: Array<InterfaceCount>;
+};
+
+/**
+ * HTTP 경로(API) 목록 한 줄
+ */
+export type InterfaceItem = {
+    id: string;
+    no: string;
+    title?: string;
+    version: number;
+    approved_version?: number;
+    /**
+     * 보이는 상태(승인 사실에서 계산)
+     */
+    state: '초안' | '승인' | '승인 뒤 고침';
+    method: string;
+    path: string;
+    tag?: string;
+    summary?: string;
+    /**
+     * 필요한 권한(행위)
+     */
+    perm?: string;
+    module?: InterfaceRef;
+    /**
+     * 짝지은 조회 정의
+     */
+    pairs: Array<InterfaceRef>;
+    /**
+     * 요청 칸 수
+     */
+    request_fields: number;
+    /**
+     * 응답 칸 수
+     */
+    response_fields: number;
+    /**
+     * 고른 오류 코드 수
+     */
+    errors: number;
+};
+
+/**
+ * 조회 정의 한 줄 — 짝지은 경로와 함께
+ */
+export type InterfaceQueryItem = {
+    id: string;
+    no: string;
+    title?: string;
+    version: number;
+    approved_version?: number;
+    /**
+     * 보이는 상태(승인 사실에서 계산)
+     */
+    state: '초안' | '승인' | '승인 뒤 고침';
+    purpose: string;
+    paging?: string;
+    scope: string;
+    apis: Array<InterfacePathRef>;
+};
+
+/**
+ * 오류 코드 한 줄
+ */
+export type InterfaceErrorCodeItem = {
+    id: string;
+    no: string;
+    version: number;
+    approved_version?: number;
+    /**
+     * 보이는 상태(승인 사실에서 계산)
+     */
+    state: '초안' | '승인' | '승인 뒤 고침';
+    code: string;
+    http: string;
+    message: string;
+    action?: string;
+    /**
+     * 이 코드를 고른 API 수(지금 판)
+     */
+    apis: number;
+};
+
+/**
+ * API 칸 하나
+ */
+export type InterfaceField = {
+    id: string;
+    no: string;
+    loc: '경로' | '질의' | '머리' | '요청 본문' | '응답 본문';
+    /**
+     * 응답 칸의 상태 코드
+     */
+    status?: string;
+    name: string;
+    type: string;
+    required: boolean;
+    fmt?: string;
+    example?: string;
+    description?: string;
+    calc_rule?: string;
+    source?: InterfaceRef;
+};
+
+/**
+ * 이 API가 낼 수 있는 오류 코드 하나
+ */
+export type InterfaceErrorRef = {
+    id: string;
+    no: string;
+    code: string;
+    http: string;
+    message: string;
+    action?: string;
+};
+
+/**
+ * 인터페이스 하나 — 본문(요청 · 응답 칸 · 오류 코드)과 짝
+ */
+export type InterfaceDetail = {
+    id: string;
+    no: string;
+    title?: string;
+    version: number;
+    approved_version?: number;
+    /**
+     * 보이는 상태(승인 사실에서 계산)
+     */
+    state: '초안' | '승인' | '승인 뒤 고침';
+    method: string;
+    path: string;
+    tag?: string;
+    summary?: string;
+    perm?: string;
+    /**
+     * 쪽 넘김 · 정렬 · 찾기 방식
+     */
+    paging?: string;
+    /**
+     * 같은 요청을 다시 보냈을 때
+     */
+    idem?: string;
+    module?: InterfaceRef;
+    container?: InterfaceRef;
+    pairs: Array<InterfaceRef>;
+    /**
+     * 위치 순(경로 · 질의 · 머리 · 요청 본문 · 응답 본문)
+     */
+    fields: Array<InterfaceField>;
+    errors: Array<InterfaceErrorRef>;
+};
+
+/**
+ * 기록 종류 API의 값 묶음
+ */
+export type FieldValuesApi = {
+    'api.method': 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    'api.path': string;
+    'api.summary'?: string;
+    'api.tag'?: string;
+    /**
+     * 제공 컨테이너(아키텍처 요소 기록)
+     */
+    'api.container'?: string;
+    /**
+     * 소속 모듈(아키텍처 요소 기록) — 비면 모듈 미정
+     */
+    'api.module'?: string;
+    /**
+     * 필요한 권한(행위)
+     */
+    'api.perm'?: string;
+    'api.paging'?: string;
+    'api.idem'?: string;
+    /**
+     * 이 API가 낼 수 있는 오류 코드 줄
+     */
+    ape_lines?: Array<{
+        /**
+         * 오류 코드 기록
+         */
+        'ape.err': string;
+    }>;
+};
+
+/**
+ * 기록 종류 API 칸의 값 묶음
+ */
+export type FieldValuesApf = {
+    /**
+     * 이 칸의 API 기록
+     */
+    'apf.api': string;
+    'apf.loc': '경로' | '질의' | '머리' | '요청 본문' | '응답 본문';
+    'apf.status'?: string;
+    'apf.name': string;
+    'apf.type': string;
+    'apf.required': boolean;
+    'apf.fmt'?: string;
+    'apf.example'?: string;
+    /**
+     * 원천 컬럼(컬럼 기록)
+     */
+    'apf.src'?: string;
+    'apf.calc_rule'?: string;
+};
+
+/**
+ * 기록 종류 오류 코드의 값 묶음
+ */
+export type FieldValuesErc = {
+    'erc.code': string;
+    'erc.http': string;
+    'erc.message': string;
+    'erc.action'?: string;
+};
+
+/**
+ * 기록 종류 조회 정의의 값 묶음
+ */
+export type FieldValuesQry = {
+    'qry.purpose': string;
+    'qry.paging'?: string;
+    'qry.scope': string;
+};
+
+/**
+ * 이어진 기록 한 줄 — 상대 기록과 링크 종류 · 방향
+ */
+export type InterfaceLinkItem = {
+    link_id: string;
+    link_kind: string;
+    /**
+     * out = 이 API가 가리킴, in = 상대가 이 API를 가리킴
+     */
+    direction: 'out' | 'in';
+    id: string;
+    no: string;
+    /**
+     * 상대 기록의 종류
+     */
+    kind: string;
+    title?: string;
+    version: number;
+    state: '초안' | '승인' | '승인 뒤 고침';
+};
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export type RecordViewWritable = {
@@ -17208,3 +17546,350 @@ export type PostRecheckTargetsReopenResponses = {
 };
 
 export type PostRecheckTargetsReopenResponse = PostRecheckTargetsReopenResponses[keyof PostRecheckTargetsReopenResponses];
+
+export type GetProjectsProjectIdInterfacesSummaryData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/interfaces/summary';
+};
+
+export type GetProjectsProjectIdInterfacesSummaryErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdInterfacesSummaryError = GetProjectsProjectIdInterfacesSummaryErrors[keyof GetProjectsProjectIdInterfacesSummaryErrors];
+
+export type GetProjectsProjectIdInterfacesSummaryResponses = {
+    /**
+     * 성공
+     */
+    200: InterfaceSummary;
+};
+
+export type GetProjectsProjectIdInterfacesSummaryResponse = GetProjectsProjectIdInterfacesSummaryResponses[keyof GetProjectsProjectIdInterfacesSummaryResponses];
+
+export type GetProjectsProjectIdInterfacesData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+        /**
+         * 묶음(태그) 하나
+         */
+        tag?: string;
+        /**
+         * 짝(조회 정의로 가는 「쓰는 조회」 · 「관련」 추적 링크)이 있는 것 · 없는 것만
+         */
+        pair?: '있음' | '없음';
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/interfaces';
+};
+
+export type GetProjectsProjectIdInterfacesErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdInterfacesError = GetProjectsProjectIdInterfacesErrors[keyof GetProjectsProjectIdInterfacesErrors];
+
+export type GetProjectsProjectIdInterfacesResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<InterfaceItem>;
+        /**
+         * 거른 뒤 건수
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetProjectsProjectIdInterfacesResponse = GetProjectsProjectIdInterfacesResponses[keyof GetProjectsProjectIdInterfacesResponses];
+
+export type GetProjectsProjectIdInterfacesQueriesData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        /**
+         * 짝(조회 정의로 가는 「쓰는 조회」 · 「관련」 추적 링크)이 있는 것 · 없는 것만
+         */
+        pair?: '있음' | '없음';
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/interfaces/queries';
+};
+
+export type GetProjectsProjectIdInterfacesQueriesErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdInterfacesQueriesError = GetProjectsProjectIdInterfacesQueriesErrors[keyof GetProjectsProjectIdInterfacesQueriesErrors];
+
+export type GetProjectsProjectIdInterfacesQueriesResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<InterfaceQueryItem>;
+        /**
+         * 거른 뒤 건수
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetProjectsProjectIdInterfacesQueriesResponse = GetProjectsProjectIdInterfacesQueriesResponses[keyof GetProjectsProjectIdInterfacesQueriesResponses];
+
+export type GetProjectsProjectIdInterfacesErrorCodesData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/interfaces/error-codes';
+};
+
+export type GetProjectsProjectIdInterfacesErrorCodesErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdInterfacesErrorCodesError = GetProjectsProjectIdInterfacesErrorCodesErrors[keyof GetProjectsProjectIdInterfacesErrorCodesErrors];
+
+export type GetProjectsProjectIdInterfacesErrorCodesResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<InterfaceErrorCodeItem>;
+        /**
+         * 거른 뒤 건수
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetProjectsProjectIdInterfacesErrorCodesResponse = GetProjectsProjectIdInterfacesErrorCodesResponses[keyof GetProjectsProjectIdInterfacesErrorCodesResponses];
+
+export type GetRecordsRecordIdInterfaceData = {
+    body?: never;
+    path: {
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/interface';
+};
+
+export type GetRecordsRecordIdInterfaceErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetRecordsRecordIdInterfaceError = GetRecordsRecordIdInterfaceErrors[keyof GetRecordsRecordIdInterfaceErrors];
+
+export type GetRecordsRecordIdInterfaceResponses = {
+    /**
+     * 성공
+     */
+    200: InterfaceDetail;
+};
+
+export type GetRecordsRecordIdInterfaceResponse = GetRecordsRecordIdInterfaceResponses[keyof GetRecordsRecordIdInterfaceResponses];
+
+export type GetRecordsRecordIdInterfaceLinksData = {
+    body?: never;
+    path: {
+        record_id: string;
+    };
+    query?: {
+        /**
+         * up = 위쪽 종류, down = 아래쪽 종류
+         */
+        side?: 'up' | 'down';
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/records/{record_id}/interface/links';
+};
+
+export type GetRecordsRecordIdInterfaceLinksErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetRecordsRecordIdInterfaceLinksError = GetRecordsRecordIdInterfaceLinksErrors[keyof GetRecordsRecordIdInterfaceLinksErrors];
+
+export type GetRecordsRecordIdInterfaceLinksResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<InterfaceLinkItem>;
+        /**
+         * 거른 뒤 건수
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetRecordsRecordIdInterfaceLinksResponse = GetRecordsRecordIdInterfaceLinksResponses[keyof GetRecordsRecordIdInterfaceLinksResponses];

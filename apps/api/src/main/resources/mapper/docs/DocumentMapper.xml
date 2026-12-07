@@ -46,6 +46,7 @@
       <arg column="title" javaType="string"/>
       <arg column="field_values" javaType="string"/>
       <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="description" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -70,7 +71,7 @@
     select r.id, r.kind, r.no, v.ver,
            coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) = v.ver, false)
              as approved,
-           v.title, v.field_values::text as field_values, v.at
+           v.title, v.field_values::text as field_values, v.at, v.description
     from mlaa.record r
     join mlaa.record_version v
       on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)

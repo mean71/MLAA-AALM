@@ -275,6 +275,33 @@ class DataDesignIntegrationTests {
   }
 
   @Test
+  void 테이블_정의서_문서는_테이블_목록과_주제_영역마다_컬럼_정의_절을_낸다() throws Exception {
+    load();
+    String path = "/api/v1/projects/" + project + "/documents/테이블 정의서";
+    mvc.perform(get(path).cookie(admin))
+        .andExpect(responseSchema("/api/v1/projects/{project_id}/documents/{form}"));
+    JsonNode document = read(path);
+    assertThat(document.path("review_copy").asBoolean()).isTrue();
+    assertThat(document.path("summary").path("테이블 수").asInt()).isEqualTo(4);
+    assertThat(document.path("summary").path("컬럼 수").asInt()).isEqualTo(5);
+    JsonNode sections = document.path("sections");
+    assertThat(sections).hasSize(3);
+    assertThat(sections.get(0).path("title").asString()).isEqualTo("테이블 목록 (4)");
+    assertThat(sections.get(1).path("title").asString()).isEqualTo("그룹·계정 — 컬럼 정의 (4)");
+    // 컬럼 줄은 테이블 번호 · 컬럼 순서의 차례 — 계정(TBL-0002)의 순서 1이 순서 2보다 앞
+    JsonNode rows = sections.get(1).path("rows");
+    assertThat(rows.get(2).path("cells").path("name").asString()).isEqualTo("계정 ID");
+    assertThat(rows.get(0).path("cells").path("pname").asString()).isEmpty();
+    assertThat(rows.get(0).path("empty_reasons").path("pname").asString()).isEqualTo("미정");
+    // 절 하나를 다시 읽는다 — 없는 절은 없는 것으로
+    JsonNode again = read(path, "section", "area-2");
+    assertThat(again.path("sections")).hasSize(1);
+    assertThat(again.path("sections").get(0).path("rows")).hasSize(1);
+    mvc.perform(get(path).cookie(admin).param("section", "area-9"))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
   void 볼_수_없는_프로젝트는_없는_것으로_답하고_휴지통의_테이블은_빠진다() throws Exception {
     load();
     Cookie stranger = flows.ownerSession("other@example.test", "다른 조직");

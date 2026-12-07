@@ -197,12 +197,9 @@ class ArchitectureIntegrationTests {
     assertThat(operating.path("env").asString()).isEqualTo("운영");
 
     // 휴지통으로 보낸 요소는 빠지고, 그 요소에 닿던 관계도 빠진다
-    batch(
-            """
-            {"op":"휴지통으로","client_key":"t","record_id":"%s","reason":"정리"}
-            """
-                .formatted(outside))
-        .andExpect(status().isCreated());
+    mvc.perform(
+            flows.write("/api/v1/records/" + outside + "/delete", "{\"base_version\":1}", owner))
+        .andExpect(status().isOk());
     JsonNode trimmed = view("context");
     assertThat(titles(trimmed)).containsExactly("사용자", "대상");
     assertThat(pairs(trimmed)).containsExactly("사용자 → 대상");

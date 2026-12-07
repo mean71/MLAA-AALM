@@ -5,7 +5,13 @@ import { addVirtualAuthenticator, collectFailures, shot, signupOwnerAndLogin } f
 // 아키텍처 정의서를 열고 → 절의 원천인 뷰로 가서 → 상자를 눌러 이웃을 보고 → 드라이버에서 결정 · 요구로 건너가고 →
 // 문서 보기로 본다. 키보드만으로 같은 일을 한 번 더 한다. 화면에 쓰기 단추는 없다(읽기만).
 
-const ID = () => crypto.randomUUID();
+/** 새 기록 ID — 서버가 받는 꼴(시각 순 UUID 7판) */
+const ID = () => {
+  const hex = Date.now().toString(16).padStart(12, '0');
+  const random = crypto.randomUUID().replace(/-/g, '');
+  const variant = ((parseInt(random.slice(16, 17), 16) & 0x3) | 0x8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7${random.slice(13, 16)}-${variant}${random.slice(17, 20)}-${random.slice(20, 32)}`;
+};
 
 /** 화면이 쓰는 것과 같은 쓰기 머리(위조 방지 값 · 요청 번호) */
 async function writeHeaders(page: Page) {

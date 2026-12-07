@@ -56,6 +56,8 @@ test('키보드만으로 내 업무 계정 만들기를 미뤘다가 사용자 �
   await page.getByRole('button', { name: '소유자 계정 패스키 등록' }).click();
   await page.getByLabel('복구 코드를 보관했습니다').check();
   await page.getByRole('button', { name: '다음' }).click();
+  // 로그인 단계로 넘어간 것을 본 뒤에 다시 읽는다 — 넘어가기 전에 다시 읽으면 복구 코드 단계에 머문다
+  await expect(page.getByRole('button', { name: '패스키로 로그인' })).toBeVisible();
 
   // 여기부터 키보드만 — 로그인 단추도 키보드로 누른다
   await countPointer(page);

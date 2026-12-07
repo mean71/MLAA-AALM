@@ -79,6 +79,79 @@
     order by r.no
   </select>
 
+  <resultMap id="decision" type="dev.mlaa.reporting.docs.domain.DecisionLine">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved" javaType="_boolean"/>
+      <arg column="title" javaType="string"/>
+      <arg column="field_values" javaType="string"/>
+      <arg column="status" javaType="string"/>
+      <arg column="superseded" javaType="string"/>
+      <arg column="owner_name" javaType="string"/>
+      <arg column="clauses" javaType="string"/>
+      <arg column="outgoing" javaType="string"/>
+      <arg column="incoming" javaType="string"/>
+      <arg column="requirements" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 결정 — 보이는 상태와 대체 표시는 결정 목록과 같은 식(저장하지 않고 계산) -->
+  <select id="decisions" resultMap="decision">
+    select r.id, r.no, v.ver,
+           coalesce(a.approved_ver = v.ver, false) as approved,
+           v.title, v.field_values::text as field_values,
+           case when v.field_values ->> 'dec.status' in ('반려', '폐기') then v.field_values ->> 'dec.status'
+                when a.approved_ver = v.ver then '승인'
+                else '제안' end as status,
+           (select case
+                     when count(*) = 0 then null
+                     when bool_or(l.to_clause is null) then '전부 대체'
+                     when not exists (
+                            select 1 from mlaa.decision_clause c
+                             where c.rec_id = r.id and c.ver = v.ver
+                               and c.clause_no not in (
+                                     select l2.to_clause from mlaa.trace_link l2
+                                       join mlaa.record f2 on f2.id = l2.from_id
+                                        and f2.trashed_at is null and f2.purged_at is null
+                                      where l2.to_id = r.id and l2.kind = '대체' and l2.ended_at is null
+                                        and l2.to_clause is not null)) then '전부 대체'
+                     else '일부 대체' end
+              from mlaa.trace_link l
+              join mlaa.record f on f.id = l.from_id and f.trashed_at is null and f.purged_at is null
+             where l.to_id = r.id and l.kind = '대체' and l.ended_at is null) as superseded,
+           (select m.name from mlaa.member m where m.id::text = v.field_values ->> 'dec.owner') as owner_name,
+           coalesce((select jsonb_agg(jsonb_build_object('no', c.clause_no, 'text', c.text) order by c.no)
+                       from mlaa.decision_clause c where c.rec_id = r.id and c.ver = v.ver), '[]'::jsonb)::text
+             as clauses,
+           coalesce((select jsonb_agg(jsonb_build_object('kind', l.kind, 'no', o.no, 'clause', l.to_clause)
+                                      order by o.no, l.to_clause)
+                       from mlaa.trace_link l
+                       join mlaa.record o on o.id = l.to_id and o.trashed_at is null and o.purged_at is null
+                      where l.from_id = r.id and l.kind in ('대체', '보완') and l.ended_at is null), '[]'::jsonb)::text
+             as outgoing,
+           coalesce((select jsonb_agg(jsonb_build_object('kind', l.kind, 'no', o.no, 'clause', l.to_clause)
+                                      order by o.no, l.to_clause)
+                       from mlaa.trace_link l
+                       join mlaa.record o on o.id = l.from_id and o.trashed_at is null and o.purged_at is null
+                      where l.to_id = r.id and l.kind in ('대체', '보완') and l.ended_at is null), '[]'::jsonb)::text
+             as incoming,
+           (select string_agg(distinct o.no, ', ' order by o.no)
+              from mlaa.trace_link l
+              join mlaa.record o on o.id = l.to_id and o.kind = '요구'
+               and o.trashed_at is null and o.purged_at is null
+             where l.from_id = r.id and l.ended_at is null) as requirements
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    left join mlaa.v_record_approved a on a.rec_id = r.id
+    where r.project_id = #{projectId} and r.kind = '결정'
+      and r.trashed_at is null and r.purged_at is null
+    order by array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
+                   from regexp_matches(r.no, '([0-9]+|[^0-9]+)', 'g') parts(part)), r.id
+  </select>
+
   <select id="requirements" resultMap="requirement">
     select r.id, r.no, v.ver,
            coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) = v.ver, false)

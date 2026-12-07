@@ -1,6 +1,7 @@
 package dev.mlaa.reporting.docs.mapper;
 
 import dev.mlaa.reporting.docs.domain.AreaLine;
+import dev.mlaa.reporting.docs.domain.DecisionLine;
 import dev.mlaa.reporting.docs.domain.RecordLine;
 import dev.mlaa.reporting.docs.domain.RequirementLine;
 import dev.mlaa.reporting.docs.domain.TraceCount;
@@ -28,6 +29,9 @@ public interface DocumentMapper {
 
   /** 프로젝트의 그 종류 기록(지금 판 · 번호 순) — 휴지통 · 보관된 것은 뺀다 */
   List<RecordLine> records(@Param("projectId") UUID projectId, @Param("kind") String kind);
+
+  /** 프로젝트의 결정(번호 순) — 휴지통의 것은 뺀다. 보이는 상태 · 대체 표시 · 조항 · 대체 · 보완 관계를 함께 읽는다 */
+  List<DecisionLine> decisions(@Param("projectId") UUID projectId);
 
   /** 프로젝트의 요구(번호 순) — 휴지통 · 보관된 것은 뺀다 */
   List<RequirementLine> requirements(@Param("projectId") UUID projectId);

@@ -38,6 +38,10 @@ export default [
       route('work', 'pages/schedule/pg-sch-01.route.tsx', { id: 'PG-SCH-01' }),
       route('documents/wbs', 'pages/schedule/pg-sch-02.route.tsx', { id: 'PG-SCH-02' }),
       route('work/:workItemId', 'pages/schedule/pg-sch-04.route.tsx', { id: 'PG-SCH-04' }),
+      route('documents/decisions', 'pages/documents/pg-dec-02.route.tsx', { id: 'PG-DEC-02' }),
+      route('decisions', 'pages/decisions/pg-dec-01.route.tsx', { id: 'PG-DEC-01' }),
+      route('decisions/new', 'pages/decisions/pg-dec-04.route.tsx', { id: 'PG-DEC-04' }),
+      route('decisions/:decisionId', 'pages/decisions/pg-dec-03.route.tsx', { id: 'PG-DEC-03' }),
     ]),
   ]),
   layout('app/layouts/lost-layout.tsx', [

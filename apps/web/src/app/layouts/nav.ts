@@ -65,6 +65,13 @@ export const PROJECT_NAV: NavTree = {
           to: '/projects/:projectId/requirements',
         },
         {
+          // 의사결정 메뉴는 현황 탭으로 연다 — 탭(현황 · 문서 · 결정 기록)은 결정 기록 화면의 주소 안에 있다
+          id: 'PG-DEC-01',
+          label: 'nav.decisions',
+          icon: 'document',
+          to: '/projects/:projectId/decisions?tab=overview',
+        },
+        {
           id: 'PG-SCH-01',
           label: 'nav.work',
           icon: 'document',

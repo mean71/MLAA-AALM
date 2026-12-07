@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.alm.planning.decision.mapper.DecisionMapper">
+
+  <resultMap id="row" type="dev.mlaa.alm.planning.decision.domain.DecisionRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved_ver" javaType="java.lang.Integer"/>
+      <arg column="title" javaType="string"/>
+      <arg column="field_values" javaType="string"/>
+      <arg column="status" javaType="string"/>
+      <arg column="superseded" javaType="string"/>
+      <arg column="replaces" javaType="string"/>
+      <arg column="replaced_by" javaType="string"/>
+      <arg column="requirements" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="projectExists" resultType="boolean">
+    select exists (select 1 from mlaa.project where id = #{projectId})
+  </select>
+
+  <!-- 결정의 지금 판 + 계산 값. 보이는 상태: 반려 · 폐기는 저장 값, 지금 판이 승인본이면 승인, 그 밖은 제안.
+       대체 표시: 이 결정을 가리키는 살아 있는 「대체」 링크(휴지통 밖 결정에서 온 것)가 결정 전체를 가리키거나
+       지금 판의 조항을 모두 덮으면 전부 대체, 일부만 덮으면 일부 대체 — 저장하지 않는다 -->
+  <sql id="decisions">
+    select r.id, r.no, v.ver, a.approved_ver, v.title, v.field_values, v.at,
+           v.field_values ->> 'dec.owner' as owner,
+           v.field_values ->> 'dec.date' as decided_on,
+           v.field_values ->> 'dec.context' as context,
+           case when v.field_values ->> 'dec.status' in ('반려', '폐기') then v.field_values ->> 'dec.status'
+                when a.approved_ver = v.ver then '승인'
+                else '제안' end as status,
+           (select case
+                     when count(*) = 0 then null
+                     when bool_or(l.to_clause is null) then '전부 대체'
+                     when not exists (
+                            select 1 from mlaa.decision_clause c
+                             where c.rec_id = r.id and c.ver = v.ver
+                               and c.clause_no not in (
+                                     select l2.to_clause from mlaa.trace_link l2
+                                       join mlaa.record f2 on f2.id = l2.from_id
+                                        and f2.trashed_at is null and f2.purged_at is null
+                                      where l2.to_id = r.id and l2.kind = '대체' and l2.ended_at is null
+                                        and l2.to_clause is not null)) then '전부 대체'
+                     else '일부 대체' end
+              from mlaa.trace_link l
+              join mlaa.record f on f.id = l.from_id and f.trashed_at is null and f.purged_at is null
+             where l.to_id = r.id and l.kind = '대체' and l.ended_at is null) as superseded
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    left join mlaa.v_record_approved a on a.rec_id = r.id
+    where r.project_id = #{projectId} and r.kind = '결정'
+      and r.trashed_at is null and r.purged_at is null
+  </sql>
+
+  <sql id="conditions">
+    <where>
+      <if test="query.search != null">
+        position(lower(#{query.search}) in lower(concat_ws(' ', d.no, d.title, d.context))) > 0
+      </if>
+      <foreach collection="query.rules" item="rule">
+        and
+        <choose>
+          <when test="rule.column == 'dec.status'">d.status</when>
+          <when test="rule.column == 'dec.owner'">d.owner</when>
+          <otherwise>coalesce(d.superseded, '없음')</otherwise>
+        </choose>
+        <choose><when test="rule.negated">not in</when><otherwise>in</otherwise></choose>
+        <foreach collection="rule.values" item="value" open="(" separator="," close=")">#{value}</foreach>
+      </foreach>
+    </where>
+  </sql>
+
+  <!-- 번호는 숫자 구간을 수로 견준다(DEC-2 &lt; DEC-10) -->
+  <sql id="numberOrder">
+    array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
+          from regexp_matches(d.no, '([0-9]+|[^0-9]+)', 'g') parts(part))
+  </sql>
+
+  <select id="decisions" resultMap="row">
+    select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.status, d.superseded,
+           coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'no', o.no, 'title', ov.title, 'clause', l.to_clause)
+                                      order by o.no, l.to_clause)
+                       from mlaa.trace_link l
+                       join mlaa.record o on o.id = l.to_id and o.trashed_at is null and o.purged_at is null
+                       join mlaa.record_version ov on ov.rec_id = o.id
+                        and ov.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = o.id)
+                      where l.from_id = d.id and l.kind = '대체' and l.ended_at is null), '[]'::jsonb)::text as replaces,
+           coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'no', o.no, 'title', ov.title, 'clause', l.to_clause)
+                                      order by o.no, l.to_clause)
+                       from mlaa.trace_link l
+                       join mlaa.record o on o.id = l.from_id and o.trashed_at is null and o.purged_at is null
+                       join mlaa.record_version ov on ov.rec_id = o.id
+                        and ov.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = o.id)
+                      where l.to_id = d.id and l.kind = '대체' and l.ended_at is null), '[]'::jsonb)::text as replaced_by,
+           coalesce((select jsonb_agg(distinct jsonb_build_object('id', o.id, 'no', o.no, 'title', ov.title))
+                       from mlaa.trace_link l
+                       join mlaa.record o on o.id = l.to_id and o.kind = '요구'
+                        and o.trashed_at is null and o.purged_at is null
+                       join mlaa.record_version ov on ov.rec_id = o.id
+                        and ov.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = o.id)
+                      where l.from_id = d.id and l.ended_at is null), '[]'::jsonb)::text as requirements
+    from (<include refid="decisions"/>) d
+    <include refid="conditions"/>
+    order by
+    <foreach collection="query.orders" item="order">
+      <choose>
+        <when test="order.field == 'title'">d.title</when>
+        <when test="order.field == 'version'">d.ver</when>
+        <when test="order.field == 'dec.date'">d.decided_on</when>
+        <when test="order.field == 'dec.status'">d.status</when>
+        <when test="order.field == 'record_version_at'">d.at</when>
+        <otherwise><include refid="numberOrder"/></otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    <if test="query.orders.isEmpty()"><include refid="numberOrder"/>,</if>
+    d.id
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countDecisions" resultType="int">
+    select count(*) from (<include refid="decisions"/>) d
+    <include refid="conditions"/>
+  </select>
+
+</mapper>

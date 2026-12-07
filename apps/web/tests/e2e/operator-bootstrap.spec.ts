@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   activateMember,
   activationCodeFor,
@@ -19,6 +19,29 @@ import { invitationFlow } from './invitation-flow';
 // 서버를 새로 띄운 뒤 한 번만 통과한다(링크는 한 번만 쓰인다).
 
 const ADMIN_EMAIL = 'ops@mlaa.test';
+
+/** 지금 가입 문(로그인 없이 읽는 공개 값) */
+async function signupGate(page: Page): Promise<string> {
+  return (await (await page.request.get('/api/v1/public/signup-gate')).json()).gate;
+}
+
+// 가입 문은 서비스 전체의 상태다 — 이 시험이 도중에 멈춰도(실패 · 시간 한도) 뒤 시험이 초대 없이 가입하도록
+// 서비스 관리자의 창(패스키를 가진 창)에서 「열림」으로 되돌린다. 시험 본문과 따로 된 시간 한도로 돈다
+test.afterEach(async ({ page }) => {
+  if ((await signupGate(page)) === '열림') {
+    return;
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/ops/invitations');
+  const door = page.getByRole('region', { name: '가입 문' });
+  await door.getByRole('button', { name: '편집' }).click();
+  await door.getByLabel('열림 — 초대 없이 가입').check();
+  await door.getByLabel('사유').fill('흐름 시험 — 멈춘 시험 뒤 가입 문 되돌림');
+  await door.getByRole('button', { name: '저장' }).click();
+  await door.getByRole('button', { name: '패스키로 바꾸기' }).click();
+  await expect(door.getByText('바꿨습니다')).toBeVisible();
+  expect(await signupGate(page)).toBe('열림');
+});
 
 test('설치가 낸 첫 접속 링크로 서비스 관리자가 로그인해 한눈에를 보고 가입 문을 낮췄다 다시 열고 약관 · 운영 고지 새 버전을 게시한다', async ({
   page,

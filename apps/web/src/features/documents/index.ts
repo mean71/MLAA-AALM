@@ -1,4 +1,5 @@
 export {
+  DecisionsDocumentPage,
   DocumentFormPage,
   RequirementsDocumentPage,
   TraceDocumentPage,

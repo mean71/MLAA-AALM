@@ -27602,7 +27602,9 @@
      "볼 권한이 있는 기록만 — 볼 권한 없는 기록은 줄 · 건수 · 집계 · 링크로도 드러나지 않음. 다른 조직 · 보이지 않는 프로젝트는 404 not_visible",
      "한 번에 50줄(size 25 · 50 · 100) — 나눠 읽은 쪽은 같은 버전",
      "기록 목록(종류 결정)과 같은 조회 — 대체 표시는 저장하지 않고 「대체」 추적 링크와 대상 조항 줄에서 계산",
-     "휴지통 · 영구 삭제된 결정은 빠짐"
+     "휴지통 · 영구 삭제된 결정은 빠짐",
+     "열 규칙(filter)은 dec.status(제안 · 승인 · 반려 · 폐기 — 보이는 상태) · dec.owner(구성원 ID) · superseded(일부 대체 · 전부 대체 · 없음)에 eq · ne · in(값은 쉼표로 여럿) — 그 밖의 열 · 연산 · 값은 422 value_check_failed",
+     "정렬은 no · title · version · dec.date · dec.status · record_version_at — 기본은 결정 번호 순(사람이 읽는 순서)"
     ],
     "responses": {
      "200": {
@@ -27712,6 +27714,20 @@
       },
       "x-mlaa-problems": [
        "temporarily_unavailable"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
       ]
      }
     }
@@ -35773,6 +35789,27 @@
        "일부 대체",
        "전부 대체"
       ]
+     },
+     "replaces": {
+      "type": "array",
+      "description": "이 결정이 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 상대, 조항까지)",
+      "items": {
+       "$ref": "#/components/schemas/DecisionLinked"
+      }
+     },
+     "replaced_by": {
+      "type": "array",
+      "description": "이 결정을 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 출발, 조항까지)",
+      "items": {
+       "$ref": "#/components/schemas/DecisionLinked"
+      }
+     },
+     "related_requirements": {
+      "type": "array",
+      "description": "이 결정에서 추적 링크로 이어진 요구(계산)",
+      "items": {
+       "$ref": "#/components/schemas/DecisionLinked"
+      }
      }
     },
     "required": [
@@ -36841,6 +36878,34 @@
       "description": "새 값 — 그 칸의 형 그대로(글 · 수 · 예 아니오 · 배열 · 묶음). 줄 단위 경로({array, line_id} 또는 {array, client_line_key})면: 더하기는 줄 전체를 값으로, 빼기는 null"
      }
     }
+   },
+   "DecisionLinked": {
+    "type": "object",
+    "description": "결정 목록 한 줄에 이어진 기록 하나 — 대체한 · 대체된 결정이나 이어진 요구",
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "기록 ID"
+     },
+     "no": {
+      "type": "string",
+      "description": "기록 번호"
+     },
+     "title": {
+      "type": "string",
+      "description": "제목"
+     },
+     "clause": {
+      "type": "string",
+      "description": "대상 조항(결정 전체면 빔)",
+      "x-mlaa-item": "DI-349"
+     }
+    },
+    "required": [
+     "id",
+     "no"
+    ]
    }
   },
   "securitySchemes": {

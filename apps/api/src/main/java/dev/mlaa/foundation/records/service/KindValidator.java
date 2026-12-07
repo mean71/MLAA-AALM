@@ -156,6 +156,12 @@ final class KindValidator {
       }
       return id.toLowerCase(Locale.ROOT);
     }
+    if (type.equals("member")) {
+      if (!(value instanceof String id) || !UUID_FORM.matcher(id).matches()) {
+        throw invalid(at, "구성원의 ID여야 합니다");
+      }
+      return id.toLowerCase(Locale.ROOT);
+    }
     if (type.equals("date")) {
       if (!(value instanceof String day) || !DAY_FORM.matcher(day).matches()) {
         throw invalid(at, "날짜(연-월-일)여야 합니다");

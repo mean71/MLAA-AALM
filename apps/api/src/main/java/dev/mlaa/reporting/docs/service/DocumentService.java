@@ -122,6 +122,23 @@ public class DocumentService {
                 rows,
                 to < lines.size() ? String.valueOf(to) : null));
       }
+      DocumentForm.Body body = form.body();
+      if (body != null) {
+        // 줄(기록)마다 글 절 하나 — 표와 같은 차례
+        for (FormRow line : lines) {
+          String name = line.cells().get("title");
+          sections.add(
+              new Section(
+                  line.id().toString(),
+                  name == null ? line.no() : line.no() + " " + name,
+                  2,
+                  "글",
+                  bodyText(body, line),
+                  null,
+                  null,
+                  null));
+        }
+      }
     } else {
       // 묶음 기록마다 절 하나 — 줄이 없는 묶음은 넣지 않고, 싣는 상태가 아닌 묶음은 그 줄과 함께 싣지 않는다
       for (AreaLine area : mapper.groups(projectId, group.kind(), group.statusField())) {
@@ -169,6 +186,24 @@ public class DocumentService {
         summary,
         sections,
         List.of());
+  }
+
+  /** 본문 — 토막마다 이름 한 줄과 값(없으면 빈 값의 글), 토막 사이는 한 줄 띈다 */
+  private static String bodyText(DocumentForm.Body body, FormRow line) {
+    StringBuilder text = new StringBuilder();
+    for (DocumentForm.Part part : body.parts()) {
+      String value = line.cells().get(part.key());
+      if (!text.isEmpty()) {
+        text.append("\n\n");
+      }
+      text.append(part.title())
+          .append('\n')
+          .append(
+              value == null || value.isBlank()
+                  ? (part.empty() == null ? NOT_SET : part.empty())
+                  : value);
+    }
+    return text.toString();
   }
 
   private static int count(String of, List<FormRow> shown, int approved) {

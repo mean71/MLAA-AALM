@@ -28,12 +28,14 @@ function ReferencedRecord({ projectId, recordId }: { projectId: string; recordId
   const title = (data.no + ' ' + (data.title ?? '')).trim();
   return (
     <span className="flex flex-col gap-1">
-      {data.kind === '요구' ? (
+      {RECORD_PATHS[data.kind] ? (
         <Link
           to={
             '/projects/' +
             encodeURIComponent(projectId) +
-            '/requirements/' +
+            '/' +
+            RECORD_PATHS[data.kind] +
+            '/' +
             encodeURIComponent(recordId)
           }
           className="text-text-link underline"
@@ -118,18 +120,28 @@ function EndIncoming({
 
 const LINK_KINDS: readonly TraceKind[] = ['관련', '상위'];
 
+/** 상세 화면이 있는 기록 종류 → 그 화면의 주소 마디 */
+const RECORD_PATHS: Readonly<Record<string, string>> = {
+  요구: 'requirements',
+  결정: 'decisions',
+  'WBS 요소': 'work',
+};
+
 /** 잇기 — 같은 프로젝트의 요구를 찾아 고른다. 상위는 이 요구가 초안일 때만 */
 function LinkForm({
   projectId,
   recordId,
   version,
   hasApproved,
+  kinds,
   onLinked,
 }: {
   projectId: string;
   recordId: string;
   version: number;
   hasApproved: boolean;
+  /** 고를 수 있는 링크 종류 — 상위는 요구끼리만 */
+  kinds: readonly TraceKind[];
   onLinked: () => void;
 }) {
   const [kind, setKind] = useState<TraceKind>('관련');
@@ -192,7 +204,7 @@ function LinkForm({
           value={kind}
           onChange={(event) => setKind(event.target.value as TraceKind)}
         >
-          {LINK_KINDS.map((value) => (
+          {kinds.map((value) => (
             <option key={value} value={value}>
               {value === '상위' ? t('trace.kind.upper') : value}
             </option>
@@ -243,7 +255,16 @@ function useLinks(recordId: string, direction: 'out' | 'in', page: number) {
 }
 
 /** 나가는 링크(이 요구가 따르는 기록)와 들어오는 링크(이 요구를 가리키는 기록)를 나눠 보이고 잇고 끊는다 */
-export function TraceLinksPanel({ projectId, recordId }: { projectId: string; recordId: string }) {
+export function TraceLinksPanel({
+  projectId,
+  recordId,
+  designIds,
+}: {
+  projectId: string;
+  recordId: string;
+  /** 쓰는 화면의 설계 항목 ID(나가는 표 · 들어오는 표) — 없으면 요구 상세의 것 */
+  designIds?: { up: string; down: string };
+}) {
   const [outPage, setOutPage] = useState(1);
   const [inPage, setInPage] = useState(1);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -278,6 +299,8 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
     .sort((a, b) => Number(b.kind === '상위') - Number(a.kind === '상위'));
   const inRows = incoming.data?.items?.filter((row) => !row.ended_at && row.from_id !== recordId);
   const version = me.data?.version;
+  // 제목의 낱말 — 요구가 아닌 기록(결정 등)에서는 「이 기록」으로 부른다
+  const own = (me.data?.kind ?? '요구') === '요구';
   // 잇기 · 끊기는 출발 기록(이 요구)을 쓸 수 있을 때만 — 서버도 출발 기록의 쓰기 행위로 판정한다
   const canWrite = canWriteKind(permissions.data, me.data?.kind ?? '요구');
   return (
@@ -296,11 +319,17 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
           recordId={recordId}
           version={me.data.version}
           hasApproved={me.data.approved_version !== undefined}
+          kinds={me.data.kind === '요구' ? LINK_KINDS : LINK_KINDS.filter((k) => k !== '상위')}
           onLinked={() => done(t('trace.linked'))}
         />
       ) : null}
-      <section aria-label={t('trace.outgoing')} data-design-id="PG-REQ-03:t-up">
-        <h2 className="mb-3 text-xl font-bold text-text-strong">{t('trace.outgoing')}</h2>
+      <section
+        aria-label={t(own ? 'trace.outgoing' : 'trace.outgoing.record')}
+        data-design-id={designIds?.up ?? 'PG-REQ-03:t-up'}
+      >
+        <h2 className="mb-3 text-xl font-bold text-text-strong">
+          {t(own ? 'trace.outgoing' : 'trace.outgoing.record')}
+        </h2>
         <DataTable
           label={t('trace.table')}
           columns={[
@@ -361,10 +390,15 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
           }
         />
       </section>
-      <section aria-label={t('trace.incoming')} data-design-id="PG-REQ-03:t-ref">
-        <h2 className="mb-3 text-xl font-bold text-text-strong">{t('trace.incoming')}</h2>
+      <section
+        aria-label={t(own ? 'trace.incoming' : 'trace.incoming.record')}
+        data-design-id={designIds?.down ?? 'PG-REQ-03:t-ref'}
+      >
+        <h2 className="mb-3 text-xl font-bold text-text-strong">
+          {t(own ? 'trace.incoming' : 'trace.incoming.record')}
+        </h2>
         <DataTable
-          label={t('trace.incoming.table')}
+          label={t(own ? 'trace.incoming.table' : 'trace.incoming.table.record')}
           columns={[
             {
               key: 'kind',
@@ -399,7 +433,7 @@ export function TraceLinksPanel({ projectId, recordId }: { projectId: string; re
           ]}
           rows={inRows}
           rowKey={(row) => row.id}
-          emptyText={t('trace.incoming.empty')}
+          emptyText={t(own ? 'trace.incoming.empty' : 'trace.incoming.empty.record')}
           paging={
             incoming.data
               ? { page: inPage, size: 50, total: incoming.data.total ?? 0, onPage: setInPage }

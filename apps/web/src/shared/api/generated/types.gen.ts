@@ -2920,6 +2920,18 @@ export type DecisionItem = {
      * 대체 표시(계산) — 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체, 아니면 빔
      */
     superseded?: '일부 대체' | '전부 대체';
+    /**
+     * 이 결정이 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 상대, 조항까지)
+     */
+    replaces?: Array<DecisionLinked>;
+    /**
+     * 이 결정을 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 출발, 조항까지)
+     */
+    replaced_by?: Array<DecisionLinked>;
+    /**
+     * 이 결정에서 추적 링크로 이어진 요구(계산)
+     */
+    related_requirements?: Array<DecisionLinked>;
 };
 
 /**
@@ -3588,6 +3600,28 @@ export type FieldChange = {
      * 새 값 — 그 칸의 형 그대로(글 · 수 · 예 아니오 · 배열 · 묶음). 줄 단위 경로({array, line_id} 또는 {array, client_line_key})면: 더하기는 줄 전체를 값으로, 빼기는 null
      */
     new_value: unknown;
+};
+
+/**
+ * 결정 목록 한 줄에 이어진 기록 하나 — 대체한 · 대체된 결정이나 이어진 요구
+ */
+export type DecisionLinked = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no: string;
+    /**
+     * 제목
+     */
+    title?: string;
+    /**
+     * 대상 조항(결정 전체면 빔)
+     */
+    clause?: string;
 };
 
 /**
@@ -4516,6 +4550,18 @@ export type DecisionItemWritable = {
      * 대체 표시(계산) — 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체, 아니면 빔
      */
     superseded?: '일부 대체' | '전부 대체';
+    /**
+     * 이 결정이 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 상대, 조항까지)
+     */
+    replaces?: Array<DecisionLinked>;
+    /**
+     * 이 결정을 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 출발, 조항까지)
+     */
+    replaced_by?: Array<DecisionLinked>;
+    /**
+     * 이 결정에서 추적 링크로 이어진 요구(계산)
+     */
+    related_requirements?: Array<DecisionLinked>;
 };
 
 /**
@@ -16060,6 +16106,10 @@ export type GetProjectsProjectIdDecisionsErrors = {
      * 실패 — 문제 응답
      */
     404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
     /**
      * 실패 — 문제 응답
      */

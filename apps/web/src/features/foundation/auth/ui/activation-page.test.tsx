@@ -5,7 +5,7 @@ import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { client } from '../../../../shared/api/client';
 import { createQueryClient } from '../../../../shared/api/query-client';
-import { ActivationPage } from './activation-page';
+import { ActivationPage, forgetHeldActivationCode } from './activation-page';
 
 const originalAdapter = client.defaults.adapter;
 const originalCredentials = navigator.credentials;
@@ -72,6 +72,7 @@ const registration = {
 };
 
 beforeEach(() => {
+  forgetHeldActivationCode();
   seen = [];
   valid = true;
   fail = {};
@@ -96,7 +97,7 @@ function renderActivation() {
     { path: '/activate', Component: ActivationPage },
     { path: '/login', Component: () => <p>로그인 화면</p> },
   ]);
-  render(
+  return render(
     <QueryClientProvider client={createQueryClient()}>
       <Stub initialEntries={['/activate']} />
     </QueryClientProvider>,
@@ -126,6 +127,22 @@ test('쓸 수 없는 코드면 발급자에게 다시 요청하라고 알리고 
     '발급한 조직 관리자에게 다시 보내 달라고 요청하세요',
   );
   expect(screen.queryByRole('button', { name: '다음' })).toBeNull();
+});
+
+test('주소에서 코드를 지운 뒤 화면이 곧바로 다시 그려져도 같은 코드로 이어 간다', async () => {
+  const first = renderActivation();
+  expect(await screen.findByText('김작성 · 업무 계정')).toBeInTheDocument();
+  expect(window.location.hash).toBe('');
+  // 로그아웃 직후 세션을 다시 읽는 동안 배치 틀이 화면을 내렸다가 다시 그리는 경우
+  first.unmount();
+  renderActivation();
+
+  expect(await screen.findByText('김작성 · 업무 계정')).toBeInTheDocument();
+  expect(screen.queryByLabelText('활성화 코드')).toBeNull();
+  expect(seen.map((item) => item.body)).toEqual([
+    { activation_code: 'ACT-CODE-1' },
+    { activation_code: 'ACT-CODE-1' },
+  ]);
 });
 
 test('링크 없이 열면 활성화 코드를 손으로 넣는다', async () => {

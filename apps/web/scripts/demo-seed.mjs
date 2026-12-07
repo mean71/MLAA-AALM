@@ -31,6 +31,9 @@ const log = (text) =>
 
 const options = parseArgs(process.argv.slice(2));
 const data = JSON.parse(readFileSync(options.data, 'utf8'));
+// 설계 기록만 든 자료처럼 요구 절이 없는 자료도 싣는다
+data.areas ??= [];
+data.requirements ??= [];
 const problems = validateSeed(data);
 if (problems.length) {
   console.error(`자료 파일에 문제가 ${problems.length}개 — 싣지 않는다`);
@@ -540,10 +543,12 @@ async function loadAll() {
 
   // 기능 영역
   const areaIds = {};
-  const areaRows = await getAll(
-    as(data.areas[0].author),
-    `/projects/${projectId}/requirement-areas?include_discarded=true`,
-  );
+  const areaRows = data.areas.length
+    ? await getAll(
+        as(data.areas[0].author),
+        `/projects/${projectId}/requirement-areas?include_discarded=true`,
+      )
+    : [];
   for (const area of data.areas) {
     const found = areaRows.find((row) => row.title === area.name || row.name === area.name);
     if (found) {
@@ -815,14 +820,19 @@ async function loadAll() {
 }
 
 // ── 설계 산출물 기록 — 종류에 묶이지 않는 절(화면 · 화면 설계서 · 테이블 · API …) ─────────────
-// 가리키는 기록이 먼저 · 같은 계정 · 같은 종류끼리 한 번에 50건씩 일괄 쓰기(전부 아니면 없음). 기록 ID는 프로젝트 · 종류 · key의
-// 이름 있는 UUID라 다시 돌려도 같은 기록이다 — 서버에 없으면 만들고, 값이 다르면 지금 버전에서 고치고, 같으면 건너뛴다.
+// 가리키는 기록이 먼저 · 같은 계정 · 같은 종류끼리 한 번에 50건씩 일괄 쓰기(전부 아니면 없음). 기록 ID는 처음 실을 때
+// 시각 꼴(7판)로 정해 상태 파일에 남기므로 다시 돌려도 같은 기록이다 — 서버에 없으면 만들고, 값이 다르면 지금 버전에서 고치고, 같으면 건너뛴다.
 // 실은 기록은 모두 초안이다(승인은 화면에서 사람이 한다).
 async function loadDesignRecords(projectId, sessionOf) {
   const records = designOrder(data.design_records ?? []);
   if (!records.length) return;
   const byKey = new Map(records.map((r) => [r.key, r]));
-  const idOf = (key) => designRecordId(projectId, byKey.get(key).kind, key);
+  const known = { ...(state.ids.design ?? {}) };
+  for (const record of records) known[record.key] = designRecordId(known, record.key);
+  const idOf = (key) => {
+    if (!byKey.has(key)) throw new Error(`설계 기록 key 없음: ${key}`);
+    return known[key];
+  };
   const items = [];
   let kept = 0;
   for (const record of records) {

@@ -253,11 +253,13 @@ test('설계 기록의 검사 — 없는 기록 · 고리 · 없는 계정 · �
   assert.deepEqual(forbiddenIn('근거 ' + 'A' + 'R-12 · ' + 'Q' + '-0048-22'), ['내부 관리 번호']);
 });
 
-test('설계 기록 ID는 프로젝트 · 종류 · key가 같으면 늘 같다(이름 있는 UUID)', () => {
-  const a = designRecordId('p1', '화면', 's-a');
-  assert.equal(a, designRecordId('p1', '화면', 's-a'));
-  assert.notEqual(a, designRecordId('p2', '화면', 's-a'));
-  assert.match(a, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+test('설계 기록 ID는 실은 적이 있으면 그 ID, 없으면 지금 시각의 7판 ID', () => {
+  const now = Date.UTC(2026, 11, 8);
+  const a = designRecordId({}, 's-a', now, Buffer.alloc(10, 0xab));
+  assert.match(a, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(parseInt(a.replace(/-/g, '').slice(0, 12), 16), now);
+  assert.equal(designRecordId({ 's-a': 'old' }, 's-a', now), 'old');
+  assert.notEqual(designRecordId({}, 's-a'), designRecordId({}, 's-a'));
   assert.deepEqual(
     resolveRefs({ x: { ref: 's-a' }, y: [{ ref: 's-a' }], z: 1 }, () => 'ID'),
     {
@@ -309,4 +311,15 @@ test('일괄 쓰기는 같은 계정 · 종류끼리 50건씩, 같은 요청이�
   assert.equal(batches[0].request.mode, '전부 아니면 없음');
   assert.equal(designBatches(items)[1].idempotencyKey, batches[1].idempotencyKey);
   assert.notEqual(batches[0].idempotencyKey, batches[1].idempotencyKey);
+});
+
+test('서버가 칸 차례를 바꿔 돌려주거나 빈 배열을 더해도 같은 기록이면 건너뛴다', () => {
+  const record = { key: 's', kind: '화면 설계서', title: '설계' };
+  const fields = { a: 1, lines: [{ no: 1, name: 'x' }] };
+  const existing = {
+    version: 2,
+    title: '설계',
+    field_values: { empty: [], lines: [{ name: 'x', line_id: 'L1', no: 1 }], a: 1 },
+  };
+  assert.equal(designItem(record, 'id', fields, existing), null);
 });

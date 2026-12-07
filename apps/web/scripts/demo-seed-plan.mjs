@@ -1,6 +1,6 @@
 // 시연 자료 싣기의 계산 부분 — 브라우저 · 서버 없이 시험한다(demo-seed.test.mjs).
 // 자료 파일의 모양은 docs/로컬-시연.md 「시연 자료 싣기」와 scripts/demo-seed.example.json.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 
 export const FORMAT = 'mlaa-demo-seed/1';
@@ -251,14 +251,18 @@ export function validateDesignRecords(records, accountKeys) {
   return errors;
 }
 
-/** 이름 있는 UUID(5판) — 같은 프로젝트 · 종류 · key면 늘 같은 기록 ID */
-export function designRecordId(projectId, kind, key) {
-  const hash = createHash('sha1')
-    .update(`mlaa-design-record\u0000${projectId}\u0000${kind}\u0000${key}`, 'utf8')
-    .digest();
-  hash[6] = (hash[6] & 0x0f) | 0x50;
-  hash[8] = (hash[8] & 0x3f) | 0x80;
-  const hex = hash.subarray(0, 16).toString('hex');
+/**
+ * 설계 기록 ID — 앞에 실은 적이 있으면(상태 파일) 그 ID, 없으면 새 시각 꼴 ID(7판).
+ * 서버는 화면이 정한 새 ID를 지금에서 하루 안의 7판만 받으므로 이름으로 정한 고정 ID는 쓸 수 없다 — 다시 돌려도 같은 기록이 되는 것은 상태 파일이 맡는다
+ */
+export function designRecordId(known, key, now = Date.now(), rand = randomBytes(10)) {
+  if (known && known[key]) return known[key];
+  const b = Buffer.alloc(16);
+  b.writeUIntBE(now, 0, 6);
+  rand.copy(b, 6, 0, 10);
+  b[6] = (b[6] & 0x0f) | 0x70;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const hex = b.toString('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
@@ -307,24 +311,24 @@ export function resolveRefs(value, idOf) {
   return value;
 }
 
-/** 서버의 기록에서 비교할 값 — 줄의 line_id를 뺀다 */
-function comparable(fields) {
-  return Object.fromEntries(
-    Object.entries(fields ?? {})
-      .filter(([, v]) => v !== null && v !== undefined && v !== '')
-      .map(([k, v]) => [
-        k,
-        Array.isArray(v) && v.every((x) => x && typeof x === 'object')
-          ? v.map((line) =>
-              Object.fromEntries(
-                Object.entries(line).filter(
-                  ([lk, lv]) => lk !== 'line_id' && lv !== null && lv !== undefined && lv !== '',
-                ),
-              ),
-            )
-          : v,
-      ]),
-  );
+/** 서버의 기록에서 비교할 값 — 줄의 line_id · 빈 값 · 빈 배열을 빼고, 칸 차례에 묶이지 않게 열쇠를 줄 세운다 */
+function comparable(value) {
+  if (Array.isArray(value)) return value.map(comparable);
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(
+          ([k, v]) =>
+            k !== 'line_id' &&
+            v !== null &&
+            v !== undefined &&
+            v !== '' &&
+            !(Array.isArray(v) && v.length === 0),
+        )
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => [k, comparable(v)]),
+    );
+  return value;
 }
 
 /**

@@ -48,6 +48,16 @@ import { AreaEditor } from './area-editor';
 import { RequirementEditor } from './requirement-editor';
 import { ApprovalTodoBand, ApprovalTodoPanel } from './approval-todo';
 import { TrashConfirm, TrashList, trashSummary, type TrashTarget } from './trash';
+import { QuickRequirementRow } from './quick-requirement-row';
+import {
+  GROUPINGS,
+  groupedSort,
+  groupFilter,
+  groupKey,
+  groupName,
+  readGrouping,
+  type Grouping,
+} from '../model/requirement-groups';
 
 const PANEL = 'new-requirement';
 const AREA_PANEL = 'new-area';
@@ -269,6 +279,8 @@ export function RequirementsPage({
   const moscow = search.get('moscow') ?? '';
   const only = search.get('only') ?? '';
   const sort = search.get('sort') ?? 'no';
+  // 묶기 — 줄 차례와 묶음 머리만 바꾼다(소속은 그대로)
+  const grouping = readGrouping(search.get('group'));
   const includeDiscarded = search.get('include_discarded') === 'true';
   const state = (['초안', '승인', '폐기'] as const).find((value) => value === shown);
   const gap = (['검증 방법 없음', '시험 케이스 없음', '받은 설계 없음'] as const).find(
@@ -289,6 +301,10 @@ export function RequirementsPage({
   const [optionalColumns, setOptionalColumns] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [selectedArea, setSelectedArea] = useState('');
+  // 접은 묶음 열쇠 — 묶기를 바꾸면 비운다
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [justAdded, setJustAdded] = useState<string | null>(null);
   // 목차 안 찾기 — 기능 영역 이름 · 약칭으로 마디를 좁힌다(화면 안에서)
   const [tocFind, setTocFind] = useState('');
   const [areaSaved, setAreaSaved] = useState(false);
@@ -318,25 +334,34 @@ export function RequirementsPage({
     if (resetPage) next.delete('page');
     setSearch(next, { replace: key === 'q' });
   };
+  const listQuery = {
+    ...(keyword ? { q: keyword } : {}),
+    ...(kind ? { class: kind } : {}),
+    ...(release ? { release } : {}),
+    ...(moscow ? { moscow } : {}),
+    ...(state ? { state } : {}),
+    ...(gap ? { only: gap } : {}),
+    ...(field ? { rqa_area: [field] } : {}),
+    ...(parentFilter ? { parent_id: parentFilter } : {}),
+    ...(areaFilter ? { area_id: areaFilter } : {}),
+    include_discarded: includeDiscarded,
+  };
+  // 쪽을 나눠 받으므로 묶음끼리 붙도록 서버 정렬의 앞에 묶음 열을 둔다
+  const listSort = groupedSort(grouping, sort);
   const requirements = useQ('Q-0023-08', {
     path: { project_id: projectId },
-    query: {
-      ...(keyword ? { q: keyword } : {}),
-      ...(kind ? { class: kind } : {}),
-      ...(release ? { release } : {}),
-      ...(moscow ? { moscow } : {}),
-      ...(state ? { state } : {}),
-      ...(gap ? { only: gap } : {}),
-      ...(field ? { rqa_area: [field] } : {}),
-      ...(parentFilter ? { parent_id: parentFilter } : {}),
-      ...(areaFilter ? { area_id: areaFilter } : {}),
-      include_discarded: includeDiscarded,
-      sort,
-      // 줄(수용 기준 · 업무 규칙)은 싣지 않는다 — 표는 줄 수만 쓰고, 줄은 누른 요구만 따로 읽는다
-      page,
-      size,
-    },
+    // 줄(수용 기준 · 업무 규칙)은 싣지 않는다 — 표는 줄 수만 쓰고, 줄은 누른 요구만 따로 읽는다
+    query: { ...listQuery, sort: listSort, page, size },
   });
+  // 앞 쪽의 끝 줄 — 이 쪽 첫 묶음이 앞 쪽에서 이어지는지 본다
+  const previous = useQ(
+    'Q-0023-08',
+    {
+      path: { project_id: projectId },
+      query: { ...listQuery, sort: listSort, page: page - 1, size },
+    },
+    { enabled: page > 1 && !trash },
+  );
   const areas = useAreas(projectId);
   const editing = search.get('panel') === PANEL;
   const addingArea = search.get('panel') === AREA_PANEL;
@@ -957,6 +982,47 @@ export function RequirementsPage({
       </SelectField>
     </>
   );
+  // 묶음 — 이 쪽에 보이는 묶음 열쇠(머리 줄 차례)
+  const keyOfRow = (row: RequirementRow) => groupKey(grouping, readFieldValues(fieldValuesOf(row)));
+  const pageGroups = [...new Set((rows ?? []).map(keyOfRow))];
+  const allFolded = pageGroups.length > 0 && pageGroups.every((key) => collapsed.includes(key));
+  const lastBefore = previous.data?.items?.at(-1);
+  const groupTools = (
+    <>
+      <SelectField
+        data-design-id="PG-REQ-01:grpby"
+        label="묶기"
+        value={grouping}
+        onChange={(e) => {
+          setCollapsed([]);
+          update('group', e.target.value === 'toc' ? '' : (e.target.value as Grouping));
+        }}
+      >
+        {GROUPINGS.map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </SelectField>
+      <Button
+        data-design-id="PG-REQ-01:b-fold"
+        disabled={!pageGroups.length}
+        onClick={() => setCollapsed(allFolded ? [] : pageGroups)}
+      >
+        {allFolded ? '모두 펴기' : '모두 접기'}
+      </Button>
+      {blocked ? null : (
+        <Button
+          data-design-id="PG-REQ-01:b-quick"
+          aria-expanded={quickOpen}
+          onClick={() => setQuickOpen(!quickOpen)}
+        >
+          <span aria-hidden="true">＋</span>
+          빠른 줄 더하기
+        </Button>
+      )}
+    </>
+  );
   // 빠진 것 수 — 도구 줄 안의 칩(따로 띠를 두지 않는다)
   const gapChips = requirements.data?.gaps ? (
     <span aria-label="빠진 것 수" role="group" className="flex flex-wrap items-center gap-2">
@@ -1176,6 +1242,7 @@ export function RequirementsPage({
         <>
           {trashSwitch}
           {tocToggle}
+          {groupTools}
           {gapChips}
         </>
       }
@@ -1216,7 +1283,45 @@ export function RequirementsPage({
         rowKey: (row) => row.id,
         rowId: (row) => 'requirement-' + row.id,
         onRowClick: openPeek,
-        selectedKey: peekId ?? undefined,
+        selectedKey: peekId ?? justAdded ?? undefined,
+        groups: {
+          keyOf: keyOfRow,
+          designId: 'PG-REQ-01:g-sec',
+          header: (key) => (
+            <>
+              <span>
+                {groupName(
+                  key,
+                  (id) => areas.data?.find((area) => area.id === id)?.title ?? undefined,
+                )}
+              </span>{' '}
+              <GroupCount
+                projectId={projectId}
+                query={listQuery}
+                groupKey={key}
+                total={requirements.data?.total}
+              />
+            </>
+          ),
+          collapsed,
+          onToggle: (key) =>
+            setCollapsed((old) =>
+              old.includes(key) ? old.filter((item) => item !== key) : [...old, key],
+            ),
+          continuesFromPrevious:
+            page > 1 && !!lastBefore && !!rows?.[0] && keyOfRow(lastBefore) === keyOfRow(rows[0]),
+        },
+        leadRow:
+          quickOpen && !blocked ? (
+            <QuickRequirementRow
+              projectId={projectId}
+              initialAreaId={areaFilter || selectedArea}
+              onAdded={(id) => {
+                setJustAdded(id);
+                reload();
+              }}
+            />
+          ) : undefined,
         expandedRow: (row) =>
           expanded.includes(row.id) ? <RequirementLines recordId={row.id} /> : null,
         emptyText:
@@ -1242,6 +1347,41 @@ export function RequirementsPage({
         onSelect: (id) => update('selected', id, false),
       }}
     />
+  );
+}
+
+/** 묶음 머리의 수 — 목록 조건에 그 묶음의 거르기를 더해 센다(분류가 빈 묶음은 전체에서 기능 · 비기능을 뺀다) */
+function GroupCount({
+  projectId,
+  query,
+  groupKey: key,
+  total,
+}: {
+  projectId: string;
+  query: Record<string, unknown>;
+  groupKey: string;
+  total: number | undefined;
+}) {
+  const filter = groupFilter(key);
+  const unclassified = filter === 'unclassified';
+  const first = useQ('Q-0023-08', {
+    path: { project_id: projectId },
+    query: { ...query, ...(unclassified ? { class: '기능' } : filter), page: 1, size: 25 },
+  });
+  const second = useQ(
+    'Q-0023-08',
+    { path: { project_id: projectId }, query: { ...query, class: '비기능', page: 1, size: 25 } },
+    { enabled: unclassified },
+  );
+  const count = unclassified
+    ? first.data && second.data && total !== undefined
+      ? total - first.data.total - second.data.total
+      : undefined
+    : first.data?.total;
+  return (
+    <span className="font-regular text-text-muted tabular-nums" title="이 묶음에 드는 요구 수">
+      {count ?? '…'}
+    </span>
   );
 }
 

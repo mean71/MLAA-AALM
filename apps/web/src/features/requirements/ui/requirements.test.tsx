@@ -759,7 +759,8 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
   // 작업 사정 안내는 두지 않는다
   expect(screen.queryByText(/준비되지/)).toBeNull();
   const call = seen.findLast(
-    (item) => item.call === 'GET /api/v1/projects/p1/requirements' && item.query.has('sort'),
+    (item) =>
+      item.call === 'GET /api/v1/projects/p1/requirements' && item.query.get('page') === '3',
   )!;
   expect(Object.fromEntries(call.query)).toEqual({
     page: '3',
@@ -771,9 +772,19 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
     moscow: '필수',
     only: '검증 방법 없음',
     include_discarded: 'true',
-    sort: '-no',
+    // 묶기(처음 값 분류 목차)의 묶음 열이 고른 정렬 앞에 붙는다
+    sort: 'req.class,req.group,-no',
     area_id: 'area-x',
   });
+  // 이 쪽 첫 묶음이 앞 쪽에서 이어지는지 보려고 앞 쪽도 같은 조건으로 읽는다
+  expect(
+    seen.some(
+      (item) =>
+        item.call === 'GET /api/v1/projects/p1/requirements' &&
+        item.query.get('page') === '2' &&
+        item.query.get('sort') === 'req.class,req.group,-no',
+    ),
+  ).toBe(true);
   expect(screen.getByRole('button', { name: '검증 방법 없음 7' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /^조건 더 보기/ }));
   for (const label of ['분류', '기록 상태', '릴리스', '줄 등급', '빠진 것만'])
@@ -787,7 +798,12 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
           (item) => item.call === 'GET /api/v1/projects/p1/requirements' && item.query.has('sort'),
         )!.query,
       ),
-    ).toEqual({ page: '1', size: '25', include_discarded: 'false', sort: 'no' }),
+    ).toEqual({
+      page: '1',
+      size: '25',
+      include_discarded: 'false',
+      sort: 'req.class,req.group,no',
+    }),
   );
 });
 
@@ -1553,4 +1569,110 @@ test('분류 목차 — 영역마다 요구 수, 목차 안 찾기, 기능 묶�
   expect(
     await screen.findByRole('complementary', { name: '기능 영역 만들기' }),
   ).toBeInTheDocument();
+});
+
+test('묶기 — 처음은 분류 목차(기능은 기능 영역마다 · 비기능은 한 묶음), 머리를 누르면 접고 모두 접기로 한꺼번에', async () => {
+  store.push({
+    id: 'r2',
+    no: 'REQ-0002',
+    title: '응답은 2초 안에 온다',
+    version: 1,
+    shown: '초안',
+    field_values: {
+      'req.class': '비기능',
+      'req.status': '후보',
+      'req.group': AREA,
+      'req.order': 1,
+    },
+  });
+  renderApp('/projects/p1/requirements');
+  const table = await screen.findByRole('table', { name: '요구 표' });
+  const common = await within(table).findByRole('button', { name: /공통/ });
+  const nonFunctional = within(table).getByRole('button', { name: /비기능/ });
+  expect(common).toHaveAttribute('aria-expanded', 'true');
+  expect(nonFunctional).toHaveAttribute('aria-expanded', 'true');
+  // 묶음 수는 목록 조건에 그 묶음의 거르기를 더해 센다
+  await waitFor(() =>
+    expect(
+      seen.some(
+        (item) =>
+          item.call === 'GET /api/v1/projects/p1/requirements' &&
+          item.query.get('class') === '기능' &&
+          item.query.get('area_id') === AREA,
+      ),
+    ).toBe(true),
+  );
+  fireEvent.click(common);
+  expect(common).toHaveAttribute('aria-expanded', 'false');
+  expect(within(table).queryByRole('button', { name: '초대로만 가입한다' })).toBeNull();
+  expect(within(table).getByRole('button', { name: '응답은 2초 안에 온다' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '모두 접기' }));
+  expect(within(table).queryByRole('button', { name: '응답은 2초 안에 온다' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '모두 펴기' }));
+  expect(within(table).getByRole('button', { name: '초대로만 가입한다' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('묶기'), { target: { value: 'class' } });
+  await waitFor(() =>
+    expect(
+      seen
+        .filter((item) => item.call === 'GET /api/v1/projects/p1/requirements')
+        .some((item) => item.query.get('sort') === 'req.class,no'),
+    ).toBe(true),
+  );
+  expect(await within(table).findByRole('button', { name: /^기능 \d/ })).toBeInTheDocument();
+});
+
+test('빠른 줄 — 이름 · 분류 · 기능 영역만 넣고 더하면 후보 요구가 생기고 이름 칸이 비어 초점이 돌아온다', async () => {
+  renderApp('/projects/p1/requirements');
+  await screen.findByRole('button', { name: '초대로만 가입한다' });
+  const toggle = screen.getByRole('button', { name: /빠른 줄 더하기/ });
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const form = screen.getByRole('form', { name: '빠른 줄 더하기' });
+  const name = within(form).getByLabelText('새 요구 이름');
+  expect(name).toHaveFocus();
+  // 기능 영역은 목차에서 고른 영역이 없으면 공통이 처음 값
+  await waitFor(() => expect(within(form).getByLabelText('새 요구 기능 영역')).toHaveValue(AREA));
+  fireEvent.change(name, { target: { value: '비밀번호를 다시 정한다' } });
+  fireEvent.submit(form);
+  expect(await within(form).findByText('분류를 고르세요')).toBeInTheDocument();
+  expect(seen.some((item) => item.call === 'POST /api/v1/projects/p1/records')).toBe(false);
+  fireEvent.change(within(form).getByLabelText('새 요구 분류'), { target: { value: '기능' } });
+  fireEvent.submit(form);
+  expect(await within(form).findByText('더했습니다')).toBeInTheDocument();
+  const body = bodyOf('POST /api/v1/projects/p1/records');
+  expect(body.title).toBe('비밀번호를 다시 정한다');
+  expect(body.field_values).toMatchObject({
+    'req.class': '기능',
+    'req.group': AREA,
+    'req.status': '후보',
+  });
+  expect(name).toHaveValue('');
+  expect(name).toHaveFocus();
+  // 분류 · 기능 영역은 남아 다음 줄을 바로 적는다
+  expect(within(form).getByLabelText('새 요구 분류')).toHaveValue('기능');
+});
+
+test('빠른 줄 — 서버 검증 실패는 그 칸에 글로 붙고 적던 이름은 남는다, 쓰기 권한이 없으면 단추가 없다', async () => {
+  fail['POST /api/v1/projects/p1/records'] = {
+    status: 422,
+    errors: [{ field: '/title', message: '이름은 200자까지입니다' }],
+  };
+  renderApp('/projects/p1/requirements');
+  await screen.findByRole('button', { name: '초대로만 가입한다' });
+  fireEvent.click(screen.getByRole('button', { name: /빠른 줄 더하기/ }));
+  const form = screen.getByRole('form', { name: '빠른 줄 더하기' });
+  fireEvent.change(within(form).getByLabelText('새 요구 이름'), { target: { value: '긴 이름' } });
+  fireEvent.change(within(form).getByLabelText('새 요구 분류'), { target: { value: '비기능' } });
+  await waitFor(() => expect(within(form).getByLabelText('새 요구 기능 영역')).toHaveValue(AREA));
+  fireEvent.submit(form);
+  expect(await within(form).findByText('이름은 200자까지입니다')).toBeInTheDocument();
+  expect(within(form).getByLabelText('새 요구 이름')).toHaveValue('긴 이름');
+  expect(within(form).getByLabelText('새 요구 이름')).toHaveAttribute('aria-invalid', 'true');
+});
+
+test('빠른 줄 — 쓰기 권한이 없으면 빠른 줄 더하기가 보이지 않는다', async () => {
+  renderApp('/projects/p1/requirements', false);
+  await screen.findByRole('button', { name: '초대로만 가입한다' });
+  expect(screen.queryByRole('button', { name: /빠른 줄 더하기/ })).toBeNull();
+  expect(screen.getByLabelText('묶기')).toBeInTheDocument();
 });

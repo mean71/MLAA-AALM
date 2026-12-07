@@ -9,7 +9,8 @@ import {
 
 // 요구 화면을 글쇠만으로 쓰고, 화면마다 이름 없는 조작이 없는지 본다.
 // 접근성 트리(ariaSnapshot)에서 단추 · 링크 · 입력 · 고름 · 탭이 이름 없이 나오면 실패한다.
-// 키보드 흐름: 목록 → [요구 만들기] → 이름 적기 → [저장] → 상세 → 수용 기준 탭 → 줄 더하기 → 저장 → 편집 패널.
+// 키보드 흐름: 목록 → [요구 만들기] → 이름 적기 → [저장] → 상세 → 수용 기준 탭 → 줄 더하기 → 저장 → 편집 패널
+// → 목록의 빠른 줄(이름 · 분류만 넣고 Enter) → 묶음 머리 접고 펴기.
 
 const CONTROLS =
   'button|link|textbox|checkbox|radio|combobox|tab|switch|spinbutton|searchbox|menuitem|img';
@@ -113,6 +114,40 @@ test('키보드만으로 요구를 만들고 수용 기준 줄을 더한다 — 
   const row = m.getByRole('button', { name: '글쇠로 만든 요구', exact: true });
   await expect(row).toBeVisible();
   await sweep('요구 목록');
+
+  // 빠른 줄 — [빠른 줄 더하기] → 분류 고르기(화살표) → 이름 적고 Enter → 이름 칸이 비고 초점이 남아 다음 줄을 적는다
+  await tabTo(m, m.getByRole('button', { name: '빠른 줄 더하기' }));
+  await m.keyboard.press('Enter');
+  const quick = m.getByRole('form', { name: '빠른 줄 더하기' });
+  const quickName = quick.getByLabel('새 요구 이름');
+  await expect(quickName).toBeFocused();
+  await expect(quick.getByLabel('새 요구 기능 영역')).not.toHaveValue('');
+  await m.keyboard.press('Tab');
+  await expect(quick.getByLabel('새 요구 분류')).toBeFocused();
+  await m.keyboard.press('ArrowDown');
+  await expect(quick.getByLabel('새 요구 분류')).toHaveValue('기능');
+  await m.keyboard.press('Shift+Tab');
+  await expect(quickName).toBeFocused();
+  await m.keyboard.type('글쇠로 빠르게 더한 요구');
+  await m.keyboard.press('Enter');
+  await expect(quick.getByText('더했습니다')).toBeVisible();
+  await expect(quickName).toHaveValue('');
+  await expect(quickName).toBeFocused();
+  await expect(
+    m.getByRole('button', { name: '글쇠로 빠르게 더한 요구', exact: true }),
+  ).toBeVisible();
+  await sweep('요구 목록 빠른 줄');
+
+  // 묶음 머리 — 글쇠로 접고 편다(처음 묶기는 분류 목차: 기능은 기능 영역마다)
+  const groupHead = m.getByRole('button', { name: /^공통 \d+$/ });
+  await expect(groupHead).toHaveAttribute('aria-expanded', 'true');
+  await tabTo(m, groupHead);
+  await m.keyboard.press('Enter');
+  await expect(groupHead).toHaveAttribute('aria-expanded', 'false');
+  await expect(row).toHaveCount(0);
+  await m.keyboard.press('Enter');
+  await expect(groupHead).toHaveAttribute('aria-expanded', 'true');
+  await expect(row).toBeVisible();
   await tabTo(m, row);
   await m.keyboard.press('Enter');
   await expect(m.getByRole('complementary', { name: '고른 요구' })).toBeVisible();

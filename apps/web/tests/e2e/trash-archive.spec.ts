@@ -67,7 +67,9 @@ test('요구를 휴지통에 보내고 복원하고, 프로젝트를 보관하�
   await shot(member, '휴지통-삭제-확인');
   await member.getByRole('button', { name: '휴지통으로 옮기기' }).click();
   await expect(member.getByText('휴지통으로 옮겼습니다')).toBeVisible();
-  await expect(table.getByRole('row')).toHaveCount(2);
+  // 머리 줄 · 묶음 머리(회원 관리) · 남은 요구 한 줄
+  await expect(table.getByRole('row')).toHaveCount(3);
+  await expect(table.getByText('지울 요구')).toHaveCount(0);
 
   // 휴지통을 켜면 옮긴 요구가 옮긴 때 · 옮긴 사람과 함께 보이고 [복원]으로 돌아온다
   await member.getByRole('switch', { name: '휴지통' }).click();

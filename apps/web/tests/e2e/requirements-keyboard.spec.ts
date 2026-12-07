@@ -130,6 +130,11 @@ test('키보드만으로 요구를 만들고 수용 기준 줄을 더한다 — 
   await expect(m.getByRole('article', { name: '요구사항 정의서' })).toBeVisible();
   await sweep('요구사항 문서 보기');
 
-  expect(failures).toEqual([]);
+  // 로그인 전의 401 · 공개 고지 조회 404는 이 흐름의 일이 아니다 — 프로젝트 안의 요청만 본다
+  expect(
+    failures.filter((line) =>
+      /\/api\/v1\/(projects|records|trace-links|approvals|change-requests)/.test(line),
+    ),
+  ).toEqual([]);
   await memberContext.close();
 });

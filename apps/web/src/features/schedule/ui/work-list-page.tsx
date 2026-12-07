@@ -5,7 +5,8 @@ import type { WorkItem } from '../../../shared/api/generated/types.gen';
 import { canDoIn, useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { formatDay } from '../../../shared/lib/when';
 import { Button, IconButton } from '../../../shared/ui/base/button';
-import { Checkbox, SelectField, TextField } from '../../../shared/ui/base/field';
+import { Checkbox, SelectField } from '../../../shared/ui/base/field';
+import { ListConditionBar } from '../../../shared/ui/list-conditions/list-condition-bar';
 import { LinkButton } from '../../../shared/ui/base/link-button';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
@@ -324,6 +325,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const [level, setLevel] = useState('');
   const [overdue, setOverdue] = useState(false);
   const [mine, setMine] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(50);
   const [sort, setSort] = useState('wbs_no');
@@ -445,102 +447,100 @@ export function WorkListPage({ projectId }: { projectId: string }) {
           ) : null}
         </div>
       </header>
-      <form
-        role="search"
-        aria-label="작업 찾기"
-        className="mb-3 flex flex-wrap items-end gap-x-3 gap-y-2"
-        onSubmit={(event) => event.preventDefault()}
-      >
-        <TextField
-          data-design-id="PG-SCH-01:kw"
-          label="작업 찾기"
-          type="search"
-          maxLength={200}
-          hint={undefined}
-          placeholder="번호 · 작업 이름"
-          value={keyword}
-          onChange={(event) => firstPage(setKeyword)(event.target.value)}
-        />
-        <SelectField
-          label="상태"
-          value={status}
-          onChange={(event) => firstPage(setStatus)(event.target.value)}
-        >
-          <option value="">모든 상태</option>
-          {SHOWN_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          label="계층"
-          value={level}
-          onChange={(event) => firstPage(setLevel)(event.target.value)}
-        >
-          <option value="">모든 계층</option>
-          {LEVELS.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </SelectField>
-        <div className="flex items-center gap-3 pb-2">
-          <Checkbox
-            data-design-id="PG-SCH-01:mine"
-            label="내 담당"
-            disabled={!myMemberId}
-            checked={mine}
-            onChange={() => firstPage(setMine)(!mine)}
-          />
-          <Checkbox
-            data-design-id="PG-SCH-01:late"
-            label="마감 지난 것만"
-            checked={overdue}
-            onChange={() => firstPage(setOverdue)(!overdue)}
-          />
-        </div>
-        <SelectField label="정렬" value={sort} onChange={(e) => firstPage(setSort)(e.target.value)}>
-          {SORTS.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </SelectField>
-        <details className="pb-2">
-          <summary className="cursor-pointer text-md text-text-link">열 고르기</summary>
-          <div className="flex flex-wrap gap-3 rounded-md border border-surface-border bg-surface-raised p-3">
-            {optional.map((col) => (
-              <Checkbox
-                key={col.key}
-                label={col.header}
-                checked={chosen.includes(col.key)}
-                onChange={() =>
-                  setChosen((before) =>
-                    before.includes(col.key)
-                      ? before.filter((item) => item !== col.key)
-                      : [...before, col.key],
-                  )
-                }
-              />
-            ))}
-          </div>
-        </details>
-        {filterCount || keyword ? (
-          <Button
-            onClick={() => {
-              setKeyword('');
-              setStatus('');
-              setLevel('');
-              setOverdue(false);
-              setMine(false);
-              setPage(1);
-            }}
-          >
-            거르기 풀기
-          </Button>
-        ) : null}
-      </form>
+      <ListConditionBar
+        label="작업 찾기"
+        keyword={{
+          value: keyword,
+          onChange: (value) => firstPage(setKeyword)(value),
+          designId: 'PG-SCH-01:kw',
+        }}
+        filterCount={filterCount}
+        open={moreOpen}
+        onToggle={() => setMoreOpen((before) => !before)}
+        onClear={() => {
+          setKeyword('');
+          setStatus('');
+          setLevel('');
+          setOverdue(false);
+          setMine(false);
+          setPage(1);
+        }}
+        filters={
+          <>
+            <SelectField
+              label="상태"
+              value={status}
+              onChange={(event) => firstPage(setStatus)(event.target.value)}
+            >
+              <option value="">모든 상태</option>
+              {SHOWN_STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label="계층"
+              value={level}
+              onChange={(event) => firstPage(setLevel)(event.target.value)}
+            >
+              <option value="">모든 계층</option>
+              {LEVELS.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </SelectField>
+            <Checkbox
+              data-design-id="PG-SCH-01:mine"
+              label="내 담당"
+              disabled={!myMemberId}
+              checked={mine}
+              onChange={() => firstPage(setMine)(!mine)}
+            />
+            <Checkbox
+              data-design-id="PG-SCH-01:late"
+              label="마감 지난 것만"
+              checked={overdue}
+              onChange={() => firstPage(setOverdue)(!overdue)}
+            />
+          </>
+        }
+        tools={
+          <>
+            <SelectField
+              label="정렬"
+              value={sort}
+              onChange={(e) => firstPage(setSort)(e.target.value)}
+            >
+              {SORTS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </SelectField>
+            <details className="relative">
+              <summary className="cursor-pointer text-md text-text-link">열 고르기</summary>
+              <div className="absolute right-0 z-dropdown mt-1 grid w-max max-w-80 gap-2 rounded-md border border-surface-border bg-surface-popover p-3 shadow-md">
+                {optional.map((col) => (
+                  <Checkbox
+                    key={col.key}
+                    label={col.header}
+                    checked={chosen.includes(col.key)}
+                    onChange={() =>
+                      setChosen((before) =>
+                        before.includes(col.key)
+                          ? before.filter((item) => item !== col.key)
+                          : [...before, col.key],
+                      )
+                    }
+                  />
+                ))}
+              </div>
+            </details>
+          </>
+        }
+      />
       {creating ? (
         <WorkEditor
           title="새 작업"

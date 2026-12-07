@@ -151,10 +151,24 @@
 - 비밀값 검사(gitleaks)
   - 로컬 훅(`.githooks/pre-commit`): 커밋에 올린 변경에서 비밀값을 찾으면 커밋을 멈춘다. gitleaks가 PC에 없으면 검사하지 못했다고 알리고 커밋은 진행한다
   - GitHub 검사: 올라온 커밋까지의 이력 전체를 본다
-- GitHub 검사: push와 PR마다 위 셋을 따로 돌린다 — 서버 `.github/workflows/api-ci.yml`, 화면 `web-ci.yml`, 비밀값 `secret-scan.yml`
+- GitHub 검사: push와 PR마다 위 셋과 아래 흐름 시험을 따로 돌린다 — 서버 `.github/workflows/api-ci.yml`, 화면 `web-ci.yml`, 비밀값 `secret-scan.yml`, 흐름 시험 `e2e-ci.yml`
   - **이 검사들도 조기 알림이다.** 병합을 막지 못하고 결과만 표시한다. 병합 승인 때 그 결과를 확인한다
-  - 서버·화면 검사는 검사받는 커밋의 코드를 돌린다. 그래서 권한은 저장소 읽기만 주고 비밀값을 넘기지 않는다
-  - 외부 Action은 Node 설치 하나만 쓰고 전체 커밋 SHA로 고정한다. 비밀값 검사 도구는 이미지 지문(digest)으로 고정한다
+  - 서버·화면·흐름 시험 검사는 검사받는 커밋의 코드를 돌린다. 그래서 권한은 저장소 읽기만 주고 비밀값을 넘기지 않는다
+  - 외부 Action은 전체 커밋 SHA로 고정한다. 서버·화면 검사는 Node 설치 하나만, 흐름 시험 검사는 그에 더해 캐시(`actions/cache`)와 실패 산출물 올리기(`actions/upload-artifact`)를 쓴다. 비밀값 검사 도구는 이미지 지문(digest)으로 고정한다
+
+### 흐름 시험 검사
+
+- 무엇을: `apps/web/tests/e2e`의 Playwright 흐름 시험 전부. 깨끗한 실행기에서 시험용 서버(`./gradlew bootTestRun` — DB 컨테이너 · 바탕 자료 · 메일은 보내지 않고 로그에 찍음)와 화면 개발 서버를 띄우고, 처음 여는 화면을 데운 뒤(`apps/web/scripts/e2e-warmup.mjs`) 브라우저로 일을 끝까지 눌러 본다
+  - 화면은 빌드한 묶음이 아니라 개발 서버로 띄운다 — 보낸 메일 보기(`/dev/mail`)는 개발 서버에서만 켜지고, 그 화면을 보는 시험이 있다
+  - 브라우저는 Playwright가 내려받은 Chromium(`MLAA_E2E_CHANNEL=chromium`)이고 시간대는 `Asia/Seoul`이다. 서버는 실행기의 시간대(UTC)로 돈다
+  - 작업자는 하나다. 시험들이 서버 하나(일회용 링크 · 서비스 전체의 가입 문과 상한)와 서버 로그 파일 하나를 나눠 쓴다
+  - 서비스 전체의 상태를 바꾸는 시험(설치 · 운영 제어 · 가입 초대)은 맨 끝 프로젝트(「서비스 관리」)에서 돌고, 실패해도 가입 문을 「열림」으로 되돌린다. 그 밖의 시험은 저마다 새 조직으로 가입해 자기 자료만 쓴다
+- 언제: push(모든 브랜치) · PR · 손으로(Actions 화면의 Run workflow). 같은 브랜치에 새로 올리면 앞 실행은 취소된다
+- 실패하면: 그 실행의 Summary 아래 Artifacts에서 `e2e-<실행 번호>-<시도>`를 받는다(7일 보관) — Playwright 보고서(`tests/e2e/.report/index.html`), 추적 기록(`tests/e2e/.output/**/trace.zip` — `pnpm exec playwright show-trace <파일>`), 서버 · 화면 서버 로그. 담긴 자료는 시험이 만든 합성 자료뿐이다
+- 로컬에서 같은 것을 돌리기(서버는 매번 새로 띄운다 — 첫 접속 링크는 한 번만 쓰인다):
+  1. 서버: `apps/api`에서 `./gradlew bootTestRun > <로그 파일> 2>&1`
+  2. 화면: `apps/web`에서 `pnpm gen:tokens` 뒤 `pnpm exec react-router dev --port 5173` (다른 포트면 서버에 `SERVER_PORT` · `MLAA_PUBLIC_BASE_URL`, 화면에 `MLAA_DEV_API_PROXY`를 맞춘다)
+  3. 시험: `apps/web`에서 `MLAA_E2E_SERVER_LOG=<로그 파일의 절대 경로> pnpm exec playwright test` — 화면 주소는 `localhost`여야 한다(`127.0.0.1`이면 패스키가 실패한다). PC에 Chrome이 없으면 `pnpm exec playwright install chromium` 뒤 `MLAA_E2E_CHANNEL=chromium`
 
 ## 원격 저장소
 
@@ -168,5 +182,5 @@
 |---|---|---|
 | 원격 저장소의 초대·협업 권한 | 초대 | 소유자 혼자 쓴다 |
 | 조건부 자동 병합의 위임 | 승인 없이 병합 | 모든 병합은 건별 승인 |
-| 배포·테스트 환경과 그 시점 | 배포·환경 관련 브랜치·워크플로 | 만들지 않음. GitHub 검사는 저장소 규약 검사와 서버·화면·비밀값 검사(결과 표시만) |
+| 배포·테스트 환경과 그 시점 | 배포·환경 관련 브랜치·워크플로 | 만들지 않음. GitHub 검사는 저장소 규약 검사와 서버·화면·비밀값·흐름 시험 검사(결과 표시만) |
 | 서비스가 생기기 전 프로젝트 운영 데이터의 보관 위치 | 공유가 필요한 운영 데이터 | 저장소 밖 보관본 |

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
@@ -450,6 +450,13 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
   const [tab, setTab] = useState<Tab>('body');
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const editBox = useRef<HTMLSpanElement>(null);
+  const wasEditing = useRef(false);
+  // 고치기 카드를 닫으면(저장 · 취소) 초점을 머리의 [편집]으로 돌린다 — 결과는 상태 알림이 읽는다
+  useEffect(() => {
+    if (wasEditing.current && !editing) editBox.current?.querySelector('button')?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   const record = useRecord({
     path: { record_id: workId },
     query: version ? { version } : undefined,
@@ -525,15 +532,17 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
       titleDesignId="PG-SCH-04:title"
       actions={
         direct && tab === 'body' && !editing ? (
-          <Button
-            data-design-id="PG-SCH-04:b-edit"
-            onClick={() => {
-              setNote(null);
-              setEditing(true);
-            }}
-          >
-            편집
-          </Button>
+          <span ref={editBox} className="contents">
+            <Button
+              data-design-id="PG-SCH-04:b-edit"
+              onClick={() => {
+                setNote(null);
+                setEditing(true);
+              }}
+            >
+              편집
+            </Button>
+          </span>
         ) : null
       }
       notices={

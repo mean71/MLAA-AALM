@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { HttpError } from '../../../shared/api/http-error';
 import { Button } from '../../../shared/ui/base/button';
@@ -44,7 +44,19 @@ export function WorkEditor({
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
+  const card = useRef<HTMLElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
   const set = (patch: Partial<WorkDraft>) => setDraft((before) => ({ ...before, ...patch }));
+
+  // 카드를 펼치면 첫 칸으로 — 키보드로 [작업 더하기] · [편집]을 누른 사람이 카드를 찾아 헤매지 않는다
+  useEffect(() => {
+    nameField.current?.focus();
+  }, []);
+  // 저장이 막히면 첫 오류 칸으로 — 칸 아래 오류 글을 바로 읽는다
+  useEffect(() => {
+    if (Object.keys(errors).length)
+      card.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errors]);
 
   const submit = async () => {
     if (saving.current) return;
@@ -74,6 +86,7 @@ export function WorkEditor({
 
   return (
     <section
+      ref={card}
       aria-label={title}
       className="mb-3 flex flex-col gap-3 rounded-md border border-surface-border bg-surface-raised p-4"
     >
@@ -85,6 +98,7 @@ export function WorkEditor({
       ) : null}
       <div className="grid gap-3 tablet:grid-cols-2">
         <TextField
+          ref={nameField}
           data-design-id={designIds?.name}
           label="작업 이름"
           maxLength={200}

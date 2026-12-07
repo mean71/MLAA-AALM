@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import type { WorkItem } from '../../../shared/api/generated/types.gen';
@@ -336,6 +336,14 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const [parentKeyword, setParentKeyword] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const requestKey = useRef<string | null>(null);
+  const newButtonBox = useRef<HTMLSpanElement>(null);
+  const wasCreating = useRef(false);
+
+  // 새 작업 카드를 닫으면(저장 · 취소) 초점을 [작업 더하기]로 돌린다 — 결과는 상태 알림이 읽는다
+  useEffect(() => {
+    if (wasCreating.current && !creating) newButtonBox.current?.querySelector('button')?.focus();
+    wasCreating.current = creating;
+  }, [creating]);
 
   const permissions = useProjectPermissions(projectId);
   const canWrite = canDoIn(permissions.data, 'P-TASK');
@@ -434,16 +442,18 @@ export function WorkListPage({ projectId }: { projectId: string }) {
             문서로 보기
           </LinkButton>
           {canWrite ? (
-            <Button
-              data-design-id="PG-SCH-01:b-new"
-              variant="primary"
-              onClick={() => {
-                setNote(null);
-                setCreating(true);
-              }}
-            >
-              작업 더하기
-            </Button>
+            <span ref={newButtonBox} className="contents">
+              <Button
+                data-design-id="PG-SCH-01:b-new"
+                variant="primary"
+                onClick={() => {
+                  setNote(null);
+                  setCreating(true);
+                }}
+              >
+                작업 더하기
+              </Button>
+            </span>
           ) : null}
         </div>
       </header>

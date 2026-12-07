@@ -67,7 +67,7 @@ const adapter: AxiosAdapter = (config) => {
   if (path === '/api/v1/me/permissions')
     data = { actions, project_archived: false, record_kind_actions: {} };
   else if (path === '/api/v1/projects/p1/members')
-    data = page([{ id: 'a1', mem_id: 'm1', member_name: '김민기' }]);
+    data = page([{ id: 'a1', mem_id: 'm1', member_name: '한지우' }]);
   else if (path === '/api/v1/projects/p1/work-items') {
     const filter = query.getAll('filter');
     if (filter.includes('parent:eq:none')) data = page([TOP]);
@@ -144,7 +144,7 @@ test('목록 — 맨 위 작업만 한 쪽 읽고, 담당은 구성원 이름으
   await within(table).findByRole('link', { name: '로그인' });
   expect(listCalls()[0].query.getAll('filter')).toEqual(['parent:eq:none']);
   expect(listCalls()[0].query.get('size')).toBe('50');
-  expect(await within(table).findByText('김민기')).toBeInTheDocument();
+  expect(await within(table).findByText('한지우')).toBeInTheDocument();
   expect(within(table).getByText('마감 지남')).toBeInTheDocument();
   expect(within(table).getByText('REQ-0001')).toBeInTheDocument();
   expect(within(table).getByText('끝남 1 · 남음 1')).toBeInTheDocument();
@@ -228,7 +228,7 @@ test('상세 — 상태 · 기다리는 것 · 담당 이름과 셈한 값의 �
   show('/projects/p1/work/w1');
   expect(await screen.findByRole('heading', { name: '1 로그인' })).toBeInTheDocument();
   expect(await screen.findByText('기다리는 것(앞 작업): 로그인 화면')).toBeInTheDocument();
-  expect(await screen.findByText('담당: 김민기')).toBeInTheDocument();
+  expect(await screen.findByText('담당: 한지우')).toBeInTheDocument();
   expect(screen.getByText(/아래 값은 저장하지 않고 셈합니다/)).toBeInTheDocument();
   expect(screen.getByText('마감이 지났는데 끝나지 않았습니다')).toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(/만든 주체|에이전트|\bm1\b|\bas1\b/);

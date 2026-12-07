@@ -14,6 +14,7 @@ import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { useArchitectureView } from '../api/architecture';
 import {
   graphOf,
+  shapeGraph,
   keep,
   kindText,
   matches,
@@ -57,6 +58,9 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
     : '전부';
   const [keyword, setKeyword] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  /** 중심 보기 1단계의 중심 · 펼친 접은 묶음 */
+  const [center, setCenter] = useState<string | null>(null);
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   const query = useArchitectureView(projectId, view, env || undefined);
   const data = query.data;
   const setParam = (name: string, value: string, empty: string) => {
@@ -75,7 +79,19 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
     () => (data?.relations ?? []).filter((r) => shownIds.has(r.from_id) && shownIds.has(r.to_id)),
     [data, shownIds],
   );
-  const graph = useMemo(() => graphOf(view, elements, relations), [view, elements, relations]);
+  const graph = useMemo(
+    () => shapeGraph(graphOf(view, elements, relations), { center, open }),
+    [view, elements, relations, center, open],
+  );
+  const pick = (id: string | null) => {
+    // 접은 묶음을 누르면 그 묶음만 펼친다
+    if (id?.startsWith('fold:')) {
+      setOpen(new Set([id]));
+      setSelected(null);
+      return;
+    }
+    setSelected(id);
+  };
   const hits = useMemo(
     () => new Set(elements.filter((e) => matches(e, keyword)).map((e) => e.id)),
     [elements, keyword],
@@ -105,6 +121,8 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
         value={view}
         onChange={(next) => {
           setSelected(null);
+          setCenter(null);
+          setOpen(new Set());
           void navigate(
             '/projects/' +
               encodeURIComponent(projectId) +
@@ -165,6 +183,16 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
           ))}
         </select>
       </label>
+      {mode === 'figure' && (selected || center) ? (
+        <button
+          type="button"
+          data-design-id="PG-DSN-02:focus"
+          onClick={() => setCenter(center ? null : selected)}
+          className="rounded-md border border-surface-border-strong bg-surface-raised px-2 py-1 text-md hover:bg-state-hover"
+        >
+          {center ? '전체 보기' : '고른 요소 중심 보기'}
+        </button>
+      ) : null}
       {keyword.trim() ? (
         <span className="text-md text-text-muted" role="status">
           맞는 요소 {hits.size}
@@ -285,6 +313,14 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
         </p>
       ) : mode === 'figure' ? (
         <div className="flex flex-col gap-4">
+          {graph.over ? (
+            <p
+              role="status"
+              className="rounded-card border border-tone-warning-border bg-tone-warning-bg p-3 text-md text-tone-warning-fg"
+            >
+              요소가 많아 그림을 다 그리지 않습니다 — 표 보기나 요소를 골라 중심 보기로 봅니다
+            </p>
+          ) : null}
           <div className="grid gap-4 desktop:grid-cols-[minmax(0,1fr)_20rem]">
             <RelationGraph
               designId="PG-DSN-02:d-view"
@@ -294,7 +330,7 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
               bands={graph.bands}
               orientation={view === 'deployment' ? 'columns' : 'rows'}
               selected={selected}
-              onSelect={setSelected}
+              onSelect={pick}
               highlight={hits}
             />
             <Neighbors

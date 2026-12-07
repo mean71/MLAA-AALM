@@ -2,7 +2,15 @@ import type {
   ArchitectureElement,
   ArchitectureRelation,
 } from '../../../shared/api/generated/types.gen';
-import type { GraphBand, GraphEdge, GraphNode, GraphTone } from '../../../shared/ui/relation-graph';
+import {
+  capNodes,
+  focusView,
+  foldHubs,
+  type GraphBand,
+  type GraphEdge,
+  type GraphNode,
+  type GraphTone,
+} from '../../../shared/ui/relation-graph';
 
 /** 문서 보기의 양식 이름 */
 export const DOCUMENT_FORM = '아키텍처 정의서';
@@ -178,6 +186,38 @@ export function graphOf(
     }))
     .filter((e) => shown.has(e.from) && shown.has(e.to));
   return { nodes, edges, bands };
+}
+
+/** 허브 문턱 · 상자 수 상한 — 정책 값의 처음 값(화면 공통 「그림 보기」). 정책 값 자리가 생기면 그 값을 읽는다 */
+export const HUB_THRESHOLD = 10;
+export const NODE_LIMIT = 200;
+
+/**
+ * 큰 그림을 다루는 법(화면 공통 「그림 보기」)을 뷰 그림에 — 허브 선은 꼬리표로, 중심 보기 1단계, 상한을 넘으면 접기.
+ * 같은 자료 = 같은 출력(부품의 배치기가 기록 번호 차례로 줄 세움)
+ */
+export function shapeGraph(
+  graph: { nodes: GraphNode[]; edges: GraphEdge[]; bands: GraphBand[] },
+  options: { center: string | null; open: ReadonlySet<string> },
+): { nodes: GraphNode[]; edges: GraphEdge[]; bands: GraphBand[]; over: boolean; hubs: number } {
+  const names = new Map(graph.nodes.map((n) => [n.id, n.label]));
+  const hub = foldHubs(graph.edges, HUB_THRESHOLD, names, { center: options.center });
+  const tagged = graph.nodes.map((n) =>
+    hub.tags.has(n.id) ? { ...n, tags: hub.tags.get(n.id) } : n,
+  );
+  const focused = focusView(tagged, hub.edges, options.center);
+  const bandLabel = new Map(graph.bands.map((b) => [b.id, b.label]));
+  const capped = capNodes(focused.nodes, focused.edges, NODE_LIMIT, {
+    open: options.open,
+    bandLabel: (band) => bandLabel.get(band) ?? band,
+  });
+  return {
+    nodes: capped.nodes,
+    edges: capped.edges,
+    bands: graph.bands,
+    over: capped.over,
+    hubs: hub.hubs.size,
+  };
 }
 
 /** 빠진 것만 — 서버 값으로 셀 수 있는 것만(배치 자료가 없는 「운영 환경에 배치되지 않은 컨테이너」는 두지 않는다) */

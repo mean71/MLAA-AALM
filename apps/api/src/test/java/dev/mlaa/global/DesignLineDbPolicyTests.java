@@ -13,7 +13,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * 상세 설계 · 권한 설계 줄 표(상태 · 전이 · 역할 · 행위 · 셀)의 DB 정책 시험 — 조직 경계 · 넣기만 · 줄 ID · 겹침 · 조건 셀의 조건 글이 DB에서 지켜지는지.
+ * 상세 설계 · 권한 설계 줄 표(상태 · 전이 · 역할 · 행위 · 셀)의 DB 정책 시험 — 조직 경계 · 넣기만 · 줄 ID · 겹침 · 조건 셀의 조건 글이 DB에서
+ * 지켜지는지.
  *
  * <p>시험 파일(db/policy/w25-*.sql)의 단계를 차례대로 돌린다. 변경 파일은 끝까지 넣은 DB에서 돈다 — 뒤 물결의 변경 파일이 앞 물결의 규칙을 깨지
  * 않는지도 함께 본다.

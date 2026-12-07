@@ -38,7 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 상세 설계 현황과 권한 매트릭스 — 설계 기록의 지금 버전을 읽어 수 · 살필 것을 조회 때 센다(저장하지 않는다).
  *
- * <p>권한 매트릭스는 그 프로젝트가 설계한 권한 설계 기록만 읽는다 — 이 서비스의 권한 설정(권한 역할 · 직접 허용)을 읽지 않는다. 쓰기는 기록 엔진의 연산을 그대로 쓴다.
+ * <p>권한 매트릭스는 그 프로젝트가 설계한 권한 설계 기록만 읽는다 — 이 서비스의 권한 설정(권한 역할 · 직접 허용)을 읽지 않는다. 쓰기는 기록 엔진의 연산을 그대로
+ * 쓴다.
  */
 @Service
 public class DetailedDesignService {
@@ -101,8 +102,7 @@ public class DetailedDesignService {
    * @param recordId 고른 권한 설계 기록(그 프로젝트의 휴지통 밖 권한 설계가 아니면 찾을 수 없음)
    */
   @Transactional(readOnly = true)
-  public AuthzMatrix authzMatrix(
-      CurrentAccount current, UUID projectId, @Nullable UUID recordId) {
+  public AuthzMatrix authzMatrix(CurrentAccount current, UUID projectId, @Nullable UUID recordId) {
     requireVisible(current, projectId);
     List<AuthzDesignRef> designs = new ArrayList<>();
     for (DesignRefRow row : mapper.authzDesigns(projectId)) {
@@ -110,7 +110,8 @@ public class DetailedDesignService {
     }
     UUID chosen = recordId != null ? recordId : designs.isEmpty() ? null : designs.get(0).id();
     if (chosen == null) {
-      return new AuthzMatrix(null, designs, List.of(), List.of(), List.of(), new AuthzCounts(0, 0, 0, 0, 0, 0));
+      return new AuthzMatrix(
+          null, designs, List.of(), List.of(), List.of(), new AuthzCounts(0, 0, 0, 0, 0, 0));
     }
     AuthzHeadRow head = mapper.authzHead(projectId, chosen);
     if (head == null) {
@@ -129,7 +130,12 @@ public class DetailedDesignService {
     for (AuthzCellRow cell : cellRows) {
       cells.add(
           new AuthzCell(
-              cell.actionId(), cell.roleId(), cell.value(), cell.rule(), cell.reason(), cell.basis()));
+              cell.actionId(),
+              cell.roleId(),
+              cell.value(),
+              cell.rule(),
+              cell.reason(),
+              cell.basis()));
       boolean allows = !cell.value().equals("아니오");
       switch (cell.value()) {
         case "예" -> yes++;
@@ -159,7 +165,13 @@ public class DetailedDesignService {
       int[] count = perRole.getOrDefault(role.roleId(), new int[2]);
       roles.add(
           new AuthzRole(
-              role.roleId(), role.name(), role.scope(), role.holder(), role.duty(), count[0], count[1]));
+              role.roleId(),
+              role.name(),
+              role.scope(),
+              role.holder(),
+              role.duty(),
+              count[0],
+              count[1]));
     }
     List<AuthzAction> actions = new ArrayList<>();
     int noRole = 0;
@@ -177,8 +189,7 @@ public class DetailedDesignService {
               none));
     }
     Integer approved = head.approvedVersion();
-    String state =
-        approved == null ? "초안" : approved == head.version() ? "승인" : "승인 뒤 고침";
+    String state = approved == null ? "초안" : approved == head.version() ? "승인" : "승인 뒤 고침";
     AuthzHead view =
         new AuthzHead(
             head.id(),

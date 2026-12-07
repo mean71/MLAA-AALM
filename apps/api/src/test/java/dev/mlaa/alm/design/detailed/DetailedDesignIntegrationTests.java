@@ -196,8 +196,7 @@ class DetailedDesignIntegrationTests {
     assertThat(summary.path("unreachable_states").asInt()).isEqualTo(1);
     assertThat(summary.path("dead_end_states").asInt()).isEqualTo(1);
     assertThat(summary.path("transitions_without_test").asInt()).isEqualTo(3);
-    assertThat(summary.path("checks").get(0).path("unreachable").get(0).asString())
-        .isEqualTo("보류");
+    assertThat(summary.path("checks").get(0).path("unreachable").get(0).asString()).isEqualTo("보류");
     assertThat(summary.path("checks").get(0).path("tested").asBoolean()).isFalse();
     assertThat(summary.path("sequences").asInt()).isZero();
   }

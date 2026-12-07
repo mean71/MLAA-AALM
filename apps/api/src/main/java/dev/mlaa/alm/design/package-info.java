@@ -9,9 +9,6 @@
       "records :: spi",
       "project :: api",
       "permission :: api",
-      "approval :: api",
-      "audit :: api",
-      "global :: common",
-      "global :: port"
+      "approval :: api"
     })
 package dev.mlaa.alm.design;

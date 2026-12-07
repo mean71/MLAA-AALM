@@ -1,0 +1,121 @@
+{
+ "kind": "품질 속성 시나리오",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "QAS-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "qas.attr",
+   "type": "text",
+   "required": true,
+   "max": 200
+  },
+  {
+   "key": "qas.sub",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "qas.source",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "qas.stimulus",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "qas.env",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "qas.artifact",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "qas.response",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "qas.target",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "qas.unit",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "qas.basis",
+   "type": "code",
+   "required": false,
+   "values": [
+    "요구·결정에 있음",
+    "실측 전 가설"
+   ]
+  },
+  {
+   "key": "qas.baseline",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "qas.importance",
+   "type": "code",
+   "required": true,
+   "values": [
+    "상",
+    "중",
+    "하"
+   ]
+  },
+  {
+   "key": "qas.difficulty",
+   "type": "code",
+   "required": true,
+   "values": [
+    "상",
+    "중",
+    "하"
+   ]
+  },
+  {
+   "key": "qas.verify",
+   "type": "code-list",
+   "required": false,
+   "values": [
+    "시험",
+    "검토(인스펙션)",
+    "시연",
+    "분석"
+   ],
+   "unique_items": true
+  },
+  {
+   "key": "qas.driver",
+   "type": "boolean",
+   "required": true
+  }
+ ],
+ "line_arrays": []
+}

@@ -121,7 +121,11 @@ function EndIncoming({
 const LINK_KINDS: readonly TraceKind[] = ['관련', '상위'];
 
 /** 상세 화면이 있는 기록 종류 → 그 화면의 주소 마디 */
-const RECORD_PATHS: Readonly<Record<string, string>> = { 요구: 'requirements', 결정: 'decisions' };
+const RECORD_PATHS: Readonly<Record<string, string>> = {
+  요구: 'requirements',
+  결정: 'decisions',
+  'WBS 요소': 'work',
+};
 
 /** 잇기 — 같은 프로젝트의 요구를 찾아 고른다. 상위는 이 요구가 초안일 때만 */
 function LinkForm({

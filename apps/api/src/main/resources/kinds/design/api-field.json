@@ -1,0 +1,24 @@
+{
+ "kind": "API 칸",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "APF-",
+  "digits": 5,
+  "action": "P-INTERFACE-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {"key": "apf.api", "type": "id", "required": true, "ref_kind": "API", "link_kind": "관련"},
+  {"key": "apf.loc", "type": "code", "required": true, "values": ["경로", "질의", "머리", "요청 본문", "응답 본문"]},
+  {"key": "apf.status", "type": "text", "required": false, "max": 10},
+  {"key": "apf.name", "type": "text", "required": true, "max": 200},
+  {"key": "apf.type", "type": "text", "required": true, "max": 200},
+  {"key": "apf.required", "type": "boolean", "required": true},
+  {"key": "apf.fmt", "type": "text", "required": false, "max": 200},
+  {"key": "apf.example", "type": "text", "required": false, "max": 500},
+  {"key": "apf.src", "type": "id", "required": false, "ref_kind": "컬럼", "link_kind": "관련"},
+  {"key": "apf.calc_rule", "type": "text", "required": false, "max": 20000}
+ ]
+}

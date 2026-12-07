@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '../../lib/cn';
 import {
@@ -6,6 +6,7 @@ import {
   neighborhood,
   nextNode,
   type Direction,
+  type EdgeEnd,
   type GraphBand,
   type GraphEdge,
   type GraphNode,
@@ -23,6 +24,58 @@ const TONE: Record<GraphTone, string> = {
   store: 'border-tone-review-border bg-tone-review-bg',
   plain: 'border-surface-border bg-surface-raised',
 };
+
+const ZOOM_MIN = 0.25;
+const ZOOM_MAX = 2.5;
+
+/** 선 끝 표지 — 화살표 · 막대(one) · 까마귀발(many), 빈 동그라미(선택). 끝이 상자 변(x=20)에 닿는다 */
+const END_PATHS: Record<'arrow' | EdgeEnd, string> = {
+  arrow: 'M10,0 L20,5 L10,10 z',
+  one: 'M14,0 L14,10 M4,5 L20,5',
+  many: 'M8,5 L20,0 M8,5 L20,5 M8,5 L20,10 M8,0 L8,10',
+};
+
+function endMarkers(color: string, suffix: string): ReactNode[] {
+  const shapes = [
+    ...(['arrow', 'one', 'many'] as const).map((shape) => [shape, false] as const),
+    ...(['one', 'many'] as const).map((shape) => [shape, true] as const),
+  ];
+  return shapes.map(([shape, optional]) => (
+    <marker
+      key={`${shape}${optional ? '-opt' : ''}${suffix}`}
+      id={`relation-graph-${shape}${optional ? '-opt' : ''}${suffix}`}
+      viewBox="-12 0 32 10"
+      refX="20"
+      refY="5"
+      markerWidth="24"
+      markerHeight="12"
+      markerUnits="userSpaceOnUse"
+      orient="auto-start-reverse"
+    >
+      <path
+        d={END_PATHS[shape]}
+        fill={shape === 'arrow' ? color : 'none'}
+        stroke={color}
+        strokeWidth={1.25}
+      />
+      {optional ? (
+        <circle
+          cx={-4}
+          cy={5}
+          r={3.5}
+          fill="var(--mlaa-color-surface-raised)"
+          stroke={color}
+          strokeWidth={1.25}
+        />
+      ) : null}
+    </marker>
+  ));
+}
+
+function markerOf(shape: EdgeEnd | 'arrow' | undefined, optional: boolean, on: boolean) {
+  if (!shape) return undefined;
+  return `url(#relation-graph-${shape}${optional && shape !== 'arrow' ? '-opt' : ''}${on ? '-on' : ''})`;
+}
 
 const KEYS: Record<string, Direction> = {
   ArrowUp: 'up',
@@ -51,6 +104,8 @@ export function RelationGraph({
   designId,
   boxWidth,
   wrap,
+  zoom: zoomValue,
+  onZoom,
 }: {
   /** 그림 이름 — 대체 글의 머리 */
   title: string;
@@ -65,6 +120,9 @@ export function RelationGraph({
   boxWidth?: number;
   /** 띠 한 줄의 상자 수 상한(큰 그림 — 띠 안에서 줄을 바꿈) */
   wrap?: number;
+  /** 배율(0.25 ~ 2.5) — 주면 쓰는 화면이 쥐고, 없으면 부품이 쥔다(처음 100%) */
+  zoom?: number;
+  onZoom?: (value: number) => void;
 }) {
   const layout = useMemo(
     () => layoutGraph(nodes, edges, bands, { orientation, boxWidth, wrap }),
@@ -74,16 +132,33 @@ export function RelationGraph({
   const [said, setSaid] = useState('');
   const boxes = useRef(new Map<string, HTMLButtonElement>());
   const frame = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(1);
+  const [ownScale, setOwnScale] = useState(1);
+  const scale = zoomValue ?? ownScale;
   const zoom = (next: number) => {
-    const value = Math.min(1.5, Math.max(0.25, Math.round(next * 100) / 100));
-    setScale(value);
-    setSaid(`확대 ${Math.round(value * 100)}%`);
+    const value = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(next * 100) / 100));
+    setOwnScale(value);
+    onZoom?.(value);
+    setSaid(`배율 ${Math.round(value * 100)}%`);
   };
-  /** 화면에 맞춤 — 그림 전체가 보이는 칸의 폭에 들게(키우지는 않음) */
+  /** 화면에 맞춤 — 그림 전체가 보이는 칸의 폭 · 높이에 들게(키우지는 않음) */
   const fit = () => {
     const width = frame.current?.clientWidth ?? layout.width;
-    zoom(Math.min(1, (width - 24) / Math.max(1, layout.width + 16)));
+    const height = frame.current?.clientHeight || Number.POSITIVE_INFINITY;
+    zoom(
+      Math.min(
+        1,
+        (width - 24) / Math.max(1, layout.width + 16),
+        (height - 24) / Math.max(1, layout.height + 16),
+      ),
+    );
+  };
+  /** 그림 안 어디서든 + · - · 0(맞춤) */
+  const onZoomKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === '+' || event.key === '=') zoom(scale + 0.1);
+    else if (event.key === '-') zoom(scale - 0.1);
+    else if (event.key === '0') fit();
+    else return;
+    event.preventDefault();
   };
   const near = useMemo(() => neighborhood(edges, selected), [edges, selected]);
   const names = useMemo(() => new Map(nodes.map((n) => [n.id, n.label])), [nodes]);
@@ -116,7 +191,11 @@ export function RelationGraph({
   };
 
   return (
-    <figure data-design-id={designId} className="m-0 flex min-w-0 flex-col gap-2">
+    <figure
+      data-design-id={designId}
+      className="m-0 flex min-w-0 flex-col gap-2"
+      onKeyDown={onZoomKey}
+    >
       <figcaption className="sr-only">{alt}</figcaption>
       <p role="status" aria-live="polite" className="sr-only">
         {said}
@@ -158,7 +237,7 @@ export function RelationGraph({
       </div>
       <div
         ref={frame}
-        className="overflow-auto rounded-card border border-surface-border bg-surface-sunken"
+        className="max-h-[80vh] overflow-auto rounded-card border border-surface-border bg-surface-sunken"
       >
         <div style={{ width: (layout.width + 16) * scale, height: (layout.height + 16) * scale }}>
           <div
@@ -180,28 +259,8 @@ export function RelationGraph({
                 className="absolute top-0 left-0"
               >
                 <defs>
-                  <marker
-                    id="relation-graph-arrow"
-                    viewBox="0 0 10 10"
-                    refX="9"
-                    refY="5"
-                    markerWidth="7"
-                    markerHeight="7"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M0,0 L10,5 L0,10 z" fill="var(--mlaa-color-text-muted)" />
-                  </marker>
-                  <marker
-                    id="relation-graph-arrow-on"
-                    viewBox="0 0 10 10"
-                    refX="9"
-                    refY="5"
-                    markerWidth="7"
-                    markerHeight="7"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M0,0 L10,5 L0,10 z" fill="var(--mlaa-color-brand-primary)" />
-                  </marker>
+                  {endMarkers('var(--mlaa-color-text-muted)', '')}
+                  {endMarkers('var(--mlaa-color-brand-primary)', '-on')}
                 </defs>
                 {layout.bands.map((band) => (
                   <g key={band.id || 'none'}>
@@ -238,9 +297,13 @@ export function RelationGraph({
                           on ? 'var(--mlaa-color-brand-primary)' : 'var(--mlaa-color-text-muted)'
                         }
                         strokeWidth={on ? 2 : 1.25}
-                        markerEnd={
-                          on ? 'url(#relation-graph-arrow-on)' : 'url(#relation-graph-arrow)'
-                        }
+                        strokeDasharray={edge.ends?.dashed ? '6 4' : undefined}
+                        markerStart={markerOf(edge.ends?.from, false, on)}
+                        markerEnd={markerOf(
+                          edge.ends ? edge.ends.to : 'arrow',
+                          edge.ends?.optional ?? false,
+                          on,
+                        )}
                       />
                       <circle
                         cx={edge.at[0]}
@@ -280,7 +343,7 @@ export function RelationGraph({
                     data-graph-node={node.id}
                     tabIndex={node.id === current ? 0 : -1}
                     aria-pressed={on}
-                    aria-label={`${node.label} — ${node.kind}${node.sub ? ' · ' + node.sub : ''}${node.mark ? ' · ' + node.mark : ''}`}
+                    aria-label={`${node.label} — ${node.kind}${node.sub ? ' · ' + node.sub : ''}${node.mark ? ' · ' + node.mark : ''}${node.tags?.length ? ' · ' + node.tags.join(' · ') : ''}`}
                     onClick={() => choose(on ? null : node.id)}
                     onFocus={() => setFocus(node.id)}
                     onKeyDown={(event) => onKey(event, node.id)}
@@ -305,6 +368,11 @@ export function RelationGraph({
                     {node.sub ? (
                       <small className="w-full truncate text-sm text-text-default">
                         {node.sub}
+                      </small>
+                    ) : null}
+                    {node.tags?.length ? (
+                      <small className="w-full truncate text-xs text-text-muted">
+                        {node.tags.join(' · ')}
                       </small>
                     ) : null}
                   </button>

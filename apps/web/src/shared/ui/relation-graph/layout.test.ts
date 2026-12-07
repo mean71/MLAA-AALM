@@ -161,3 +161,22 @@ test('그리는 수 — 상자 64 · 선 300과 상자 169 · 선 337의 배치 
     expect(took).toBeLessThan(1000);
   }
 });
+
+test('자기 참조 선은 상자 오른쪽으로 도는 고리이고, 둘이면 바깥으로 겹친다', () => {
+  const layout = layoutGraph(
+    nodes,
+    [
+      { id: 'l1', from: 's', to: 's', number: 1 },
+      { id: 'l2', from: 's', to: 's', number: 2 },
+    ],
+    bands,
+    { orientation: 'rows' },
+  );
+  const s = layout.nodes.find((n) => n.id === 's')!;
+  const [l1, l2] = layout.edges;
+  expect(l1.points).toHaveLength(5);
+  expect(l1.points[4]).toEqual([s.x + s.w, s.y + s.h / 2]);
+  expect(l1.points[2][0]).toBeGreaterThan(s.x + s.w);
+  expect(l2.points[2][0]).toBeGreaterThan(l1.points[2][0]);
+  expect(layout.width).toBeGreaterThanOrEqual(l2.points[2][0]);
+});

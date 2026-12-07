@@ -1,9 +1,9 @@
 /**
- * 관계 그림의 배치 계산 — 띠(층)마다 상자를 한 줄로 놓고, 띠 사이를 선이 지나게 한다. 그림은 이 결과로 그리고 저장하지 않는다.
+ * 관계 그림의 배치 계산 — 띠(층)마다 상자를 한 줄(wrap을 주면 여러 줄 격자)로 놓고, 띠 사이를 선이 지나게 한다. 그림은 이 결과로 그리고 저장하지 않는다.
  *
  * - 띠: 받은 차례 그대로(상자가 없는 띠는 뺀다). 줄 방향(rows)이면 띠가 위에서 아래로, 칸 방향(columns)이면 왼쪽에서 오른쪽으로 놓인다
  * - 띠 안 차례: 받은 차례에서 시작해 앞 띠 · 뒤 띠의 이웃이 놓인 자리의 평균으로 두 번 고른다(선이 덜 엇갈리게). 이웃이 없는 상자는 반 칸 뒤로 물러선다
- * - 선: 띠 사이 통로로만 다니는 꺾은선. 같은 통로의 선은 간격을 띄우고, 번호는 통로 위 가운데에 둔다
+ * - 선: 띠 사이 통로로만 다니는 꺾은선. 같은 통로의 선은 간격을 띄우고, 번호는 통로 위 가운데에 둔다 자기 참조는 상자 오른쪽의 고리
  * - 종류에 묶이지 않는다 — 아키텍처 뷰 · 데이터 관계 · 상세 설계 그림이 같은 계산을 쓴다
  */
 
@@ -22,7 +22,12 @@ export interface GraphNode {
   tone?: GraphTone;
   /** 채울 칸이 빈 상자의 표지 글(예: 「기술 미정」) — 없으면 표지 없음 */
   mark?: string;
+  /** 상자 아래쪽 꼬리표 글(예: 접은 허브 「↑ 기록」) — 판정 · 선 빼기는 쓰는 화면이 하고 부품은 글만 그린다 */
+  tags?: readonly string[];
 }
+
+/** 선 끝 모양 — one = 막대 하나, many = 까마귀발. 없으면 끝에 화살표 */
+export type EdgeEnd = 'one' | 'many';
 
 export interface GraphEdge {
   id: string;
@@ -32,6 +37,11 @@ export interface GraphEdge {
   number: number;
   /** 선의 뜻(대체 글 · 표) */
   label?: string;
+  /**
+   * 선 끝 표기(데이터 관계 등) — from · to 끝의 모양, optional이면 to 끝에 빈 동그라미(선택 관계), dashed면 점선(비식별 관계).
+   * 없으면 지금처럼 to 끝 화살표
+   */
+  ends?: { from?: EdgeEnd; to?: EdgeEnd; optional?: boolean; dashed?: boolean };
 }
 
 export interface GraphBand {
@@ -213,7 +223,19 @@ export function layoutGraph(
     const ba = bandOf.get(e.from) ?? 0;
     const bc = bandOf.get(e.to) ?? 0;
     let points: Array<[number, number]>;
-    if (rows) {
+    if (e.from === e.to) {
+      // 자기 참조 — 상자 오른쪽 위에서 나가 오른쪽 변으로 돌아오는 고리, 여럿이면 바깥으로 겹친다
+      const k = take('self' + e.from) * step;
+      const out = 16 + k;
+      const top = Math.max(2, a.y - out);
+      points = [
+        [a.x + w - 20, a.y],
+        [a.x + w - 20, top],
+        [a.x + w + out, top],
+        [a.x + w + out, a.y + h / 2],
+        [a.x + w, a.y + h / 2],
+      ];
+    } else if (rows) {
       const ax = a.x + w / 2;
       const cx = c.x + w / 2;
       if (ba === bc) {
@@ -264,8 +286,10 @@ export function layoutGraph(
     const [p1, p2] = [points[1], points[2]];
     placedEdges.push({ ...e, points, at: [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2] });
   }
-  const width = Math.max(0, ...placedBands.map((b) => b.x + b.w));
-  const height = Math.max(0, ...placedBands.map((b) => b.y + b.h));
+  // 고리 선이 띠 밖으로 나가도 잘리지 않게 선의 꺾는 점까지 넣어 잰다
+  const corners = placedEdges.flatMap((e) => e.points);
+  const width = Math.max(0, ...placedBands.map((b) => b.x + b.w), ...corners.map((p) => p[0] + 4));
+  const height = Math.max(0, ...placedBands.map((b) => b.y + b.h), ...corners.map((p) => p[1] + 4));
   return { nodes: placed, bands: placedBands, edges: placedEdges, width, height };
 }
 

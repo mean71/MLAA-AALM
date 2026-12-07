@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 인터페이스 설계 조회. 줄마다 JSON 하나 — 짝(API에서 조회 정의로 가는 살아 있는 「쓰는 조회」 · 「관련」 추적 링크) · 칸 수 · 오류 코드 수 · 보이는 상태는 저장하지 않고 조회 때 계산한다.
+     휴지통 · 영구 삭제된 기록은 빠진다. 한 요청의 DB 실행은 목록 2(줄 · 건수) · 하나 1 · 현황 1 — 쪽 크기와 무관 -->
+<mapper namespace="dev.mlaa.alm.design.interfaces.mapper.InterfaceMapper">
+
+  <resultMap id="place" type="dev.mlaa.alm.design.interfaces.domain.RecordPlace">
+    <constructor>
+      <arg column="project_id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="projectExists" resultType="boolean">
+    select exists (select 1 from mlaa.project where id = #{projectId})
+  </select>
+
+  <select id="place" resultMap="place">
+    select project_id, kind from mlaa.record
+    where id = #{recordId} and trashed_at is null and purged_at is null
+  </select>
+
+  <!-- 그 프로젝트의 지금 판(종류는 부르는 쪽이 좁힌다) -->
+  <sql id="current">
+    select r.id, r.no, r.kind, v.ver, v.title, v.field_values as fv, v.description, a.approved_ver
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    left join mlaa.v_record_approved a on a.rec_id = r.id
+    where r.project_id = #{projectId} and r.trashed_at is null and r.purged_at is null
+  </sql>
+
+  <!-- 보이는 상태 — 승인 사실에서 계산(저장하지 않음) -->
+  <sql id="state">
+    case when d.approved_ver is null then '초안' when d.approved_ver = d.ver then '승인' else '승인 뒤 고침' end
+  </sql>
+
+  <!-- 번호는 숫자 구간을 수로 견준다(API-2 &lt; API-10) -->
+  <sql id="numberOrder">
+    array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
+          from regexp_matches(d.no, '([0-9]+|[^0-9]+)', 'g') parts(part))
+  </sql>
+
+  <!-- ── 현황 ─────────────────────────────────────────────── -->
+  <select id="summary" resultType="string">
+    with cur as (<include refid="current"/> and r.kind in ('API', 'API 칸', '오류 코드', '조회 정의', '외부 연계')),
+    pl as (select l.from_id, l.to_id
+             from mlaa.trace_link l
+             join cur a on a.id = l.from_id and a.kind = 'API'
+             join cur q on q.id = l.to_id and q.kind = '조회 정의'
+            where l.kind in ('쓰는 조회', '관련') and l.ended_at is null),
+    fa as (select distinct fv ->> 'apf.api' as api from cur where kind = 'API 칸')
+    select jsonb_build_object(
+      'queries', (select count(*) from cur where kind = '조회 정의'),
+      'queries_paired', (select count(distinct to_id) from pl),
+      'apis', (select count(*) from cur where kind = 'API'),
+      'apis_paired', (select count(distinct from_id) from pl),
+      'apis_with_body', (select count(*) from cur a where a.kind = 'API' and a.id::text in (select api from fa)),
+      'request_fields', (select count(*) from cur where kind = 'API 칸' and fv ->> 'apf.loc' &lt;&gt; '응답 본문'),
+      'response_fields', (select count(*) from cur where kind = 'API 칸' and fv ->> 'apf.loc' = '응답 본문'),
+      'response_fields_without_source',
+        (select count(*) from cur where kind = 'API 칸' and fv ->> 'apf.loc' = '응답 본문'
+            and fv ->> 'apf.src' is null and fv ->> 'apf.calc_rule' is null),
+      'error_codes', (select count(*) from cur where kind = '오류 코드'),
+      'apis_without_errors',
+        (select count(*) from cur a where a.kind = 'API'
+            and not exists (select 1 from mlaa.api_error_line e where e.rec_id = a.id and e.ver = a.ver)),
+      'external', (select count(*) from cur where kind = '외부 연계'),
+      'tags', (select coalesce(jsonb_agg(jsonb_build_object('name', s.name, 'count', s.n) order by s.n desc, s.name), '[]'::jsonb)
+                 from (select fv ->> 'api.tag' as name, count(*) as n from cur where kind = 'API' group by 1) s),
+      'methods', (select coalesce(jsonb_agg(jsonb_build_object('name', s.name, 'count', s.n) order by s.n desc, s.name), '[]'::jsonb)
+                    from (select fv ->> 'api.method' as name, count(*) as n from cur where kind = 'API' group by 1) s),
+      'modules', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'count', s.n) order by s.n desc, s.name), '[]'::jsonb)
+                    from (select a.fv ->> 'api.module' as id,
+                                 (select mv.title from mlaa.record_version mv
+                                   where mv.rec_id::text = a.fv ->> 'api.module'
+                                   order by mv.ver desc limit 1) as name,
+                                 count(*) as n
+                            from cur a where a.kind = 'API' group by 1, 2) s)
+    )::text
+  </select>
+
+  <!-- ── HTTP 경로(API) ──────────────────────────────────── -->
+  <sql id="apis">
+    with cur as (<include refid="current"/> and r.kind in ('API', 'API 칸', '조회 정의')),
+    f as (select fv ->> 'apf.api' as api,
+                 count(*) filter (where fv ->> 'apf.loc' &lt;&gt; '응답 본문') as req,
+                 count(*) filter (where fv ->> 'apf.loc' = '응답 본문') as res
+            from cur where kind = 'API 칸' group by 1),
+    p as (select l.from_id as api,
+                 jsonb_agg(jsonb_build_object('id', q.id, 'no', q.no, 'title', q.title) order by q.no) as pairs
+            from mlaa.trace_link l
+            join cur q on q.id = l.to_id and q.kind = '조회 정의'
+           where l.kind in ('쓰는 조회', '관련') and l.ended_at is null
+           group by l.from_id)
+    select c.*, coalesce(f.req, 0) as req, coalesce(f.res, 0) as res, coalesce(p.pairs, '[]'::jsonb) as pairs,
+           (select count(*) from mlaa.api_error_line e where e.rec_id = c.id and e.ver = c.ver) as errs
+      from cur c
+      left join f on f.api = c.id::text
+      left join p on p.api = c.id
+     where c.kind = 'API'
+  </sql>
+
+  <sql id="apiConditions">
+    <where>
+      <if test="query.search != null">
+        position(lower(#{query.search}) in lower(concat_ws(' ', d.no, d.title, d.fv ->> 'api.path', d.fv ->> 'api.summary', d.fv ->> 'api.tag'))) > 0
+      </if>
+      <if test="query.method != null">and d.fv ->> 'api.method' = #{query.method}</if>
+      <if test="query.tag != null">and d.fv ->> 'api.tag' = #{query.tag}</if>
+      <if test="query.pair == '있음'">and jsonb_array_length(d.pairs) > 0</if>
+      <if test="query.pair == '없음'">and jsonb_array_length(d.pairs) = 0</if>
+    </where>
+  </sql>
+
+  <select id="operations" resultType="string">
+    select jsonb_strip_nulls(jsonb_build_object(
+             'id', d.id, 'no', d.no, 'title', d.title, 'version', d.ver, 'approved_version', d.approved_ver,
+             'state', <include refid="state"/>,
+             'method', d.fv ->> 'api.method', 'path', d.fv ->> 'api.path', 'tag', d.fv ->> 'api.tag',
+             'summary', d.fv ->> 'api.summary', 'perm', d.fv ->> 'api.perm',
+             'module', (select jsonb_build_object('id', mr.id, 'no', mr.no, 'title', mv.title)
+                          from mlaa.record mr
+                          join mlaa.record_version mv on mv.rec_id = mr.id
+                         where mr.id::text = d.fv ->> 'api.module' and mr.trashed_at is null
+                         order by mv.ver desc limit 1),
+             'pairs', d.pairs, 'request_fields', d.req, 'response_fields', d.res, 'errors', d.errs))::text
+    from (<include refid="apis"/>) d
+    <include refid="apiConditions"/>
+    order by d.fv ->> 'api.tag' nulls last, d.fv ->> 'api.path',
+             case d.fv ->> 'api.method' when 'GET' then 1 when 'POST' then 2 when 'PUT' then 3 when 'PATCH' then 4 else 5 end,
+             d.id
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countOperations" resultType="int">
+    select count(*) from (<include refid="apis"/>) d
+    <include refid="apiConditions"/>
+  </select>
+
+  <!-- ── 연산(조회 정의)과 짝지은 경로 ─────────────────────── -->
+  <sql id="queryDefinitions">
+    with cur as (<include refid="current"/> and r.kind in ('API', '조회 정의')),
+    p as (select l.to_id as q,
+                 jsonb_agg(jsonb_build_object('id', a.id, 'no', a.no, 'method', a.fv ->> 'api.method', 'path', a.fv ->> 'api.path')
+                           order by a.fv ->> 'api.path', a.no) as apis
+            from mlaa.trace_link l
+            join cur a on a.id = l.from_id and a.kind = 'API'
+           where l.kind in ('쓰는 조회', '관련') and l.ended_at is null
+           group by l.to_id)
+    select c.*, coalesce(p.apis, '[]'::jsonb) as apis
+      from cur c
+      left join p on p.q = c.id
+     where c.kind = '조회 정의'
+  </sql>
+
+  <sql id="queryConditions">
+    <where>
+      <if test="query.search != null">
+        position(lower(#{query.search}) in lower(concat_ws(' ', d.no, d.title, d.fv ->> 'qry.purpose', d.fv ->> 'qry.scope'))) > 0
+      </if>
+      <if test="query.pair == '있음'">and jsonb_array_length(d.apis) > 0</if>
+      <if test="query.pair == '없음'">and jsonb_array_length(d.apis) = 0</if>
+    </where>
+  </sql>
+
+  <select id="queries" resultType="string">
+    select jsonb_strip_nulls(jsonb_build_object(
+             'id', d.id, 'no', d.no, 'title', d.title, 'version', d.ver, 'approved_version', d.approved_ver,
+             'state', <include refid="state"/>,
+             'purpose', d.fv ->> 'qry.purpose', 'paging', d.fv ->> 'qry.paging', 'scope', d.fv ->> 'qry.scope',
+             'apis', d.apis))::text
+    from (<include refid="queryDefinitions"/>) d
+    <include refid="queryConditions"/>
+    order by <include refid="numberOrder"/>, d.id
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countQueries" resultType="int">
+    select count(*) from (<include refid="queryDefinitions"/>) d
+    <include refid="queryConditions"/>
+  </select>
+
+  <!-- ── 오류 코드 — 쓰는 경로 수 = 지금 판에서 그 코드를 고른 API 수 ─── -->
+  <sql id="errorCodeRows">
+    with cur as (<include refid="current"/> and r.kind in ('API', '오류 코드')),
+    u as (select e.err_id, count(distinct e.rec_id) as n
+            from mlaa.api_error_line e
+            join cur a on a.id = e.rec_id and a.ver = e.ver and a.kind = 'API'
+           group by e.err_id)
+    select c.*, coalesce(u.n, 0) as apis
+      from cur c
+      left join u on u.err_id = c.id
+     where c.kind = '오류 코드'
+  </sql>
+
+  <select id="errorCodes" resultType="string">
+    select jsonb_strip_nulls(jsonb_build_object(
+             'id', d.id, 'no', d.no, 'version', d.ver, 'approved_version', d.approved_ver,
+             'state', <include refid="state"/>,
+             'code', d.fv ->> 'erc.code', 'http', d.fv ->> 'erc.http', 'message', d.fv ->> 'erc.message',
+             'action', d.fv ->> 'erc.action', 'apis', d.apis))::text
+    from (<include refid="errorCodeRows"/>) d
+    order by d.fv ->> 'erc.http', d.fv ->> 'erc.code', d.id
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countErrorCodes" resultType="int">
+    select count(*) from (<include refid="errorCodeRows"/>) d
+  </select>
+
+  <!-- ── 인터페이스 하나 — 본문(칸 · 오류 코드)과 짝을 한 번에 ─────────── -->
+  <select id="detail" resultType="string">
+    with cur as (<include refid="current"/> and r.kind in ('API', 'API 칸', '오류 코드', '조회 정의', '아키텍처 요소', '컬럼')),
+    d as (select * from cur where id = #{recordId} and kind = 'API')
+    select jsonb_strip_nulls(jsonb_build_object(
+             'id', d.id, 'no', d.no, 'title', d.title, 'version', d.ver, 'approved_version', d.approved_ver,
+             'state', <include refid="state"/>,
+             'method', d.fv ->> 'api.method', 'path', d.fv ->> 'api.path', 'tag', d.fv ->> 'api.tag',
+             'summary', d.fv ->> 'api.summary', 'perm', d.fv ->> 'api.perm',
+             'paging', d.fv ->> 'api.paging', 'idem', d.fv ->> 'api.idem',
+             'module', (select jsonb_build_object('id', m.id, 'no', m.no, 'title', m.title)
+                          from cur m where m.id::text = d.fv ->> 'api.module'),
+             'container', (select jsonb_build_object('id', m.id, 'no', m.no, 'title', m.title)
+                             from cur m where m.id::text = d.fv ->> 'api.container'),
+             'pairs', coalesce((select jsonb_agg(jsonb_build_object('id', q.id, 'no', q.no, 'title', q.title) order by q.no)
+                                  from mlaa.trace_link l
+                                  join cur q on q.id = l.to_id and q.kind = '조회 정의'
+                                 where l.from_id = d.id and l.kind in ('쓰는 조회', '관련') and l.ended_at is null), '[]'::jsonb),
+             'fields', coalesce((select jsonb_agg(jsonb_build_object(
+                                          'id', f.id, 'no', f.no, 'loc', f.fv ->> 'apf.loc', 'status', f.fv ->> 'apf.status',
+                                          'name', f.fv ->> 'apf.name', 'type', f.fv ->> 'apf.type',
+                                          'required', coalesce((f.fv -> 'apf.required')::boolean, false),
+                                          'fmt', f.fv ->> 'apf.fmt', 'example', f.fv ->> 'apf.example',
+                                          'description', f.description, 'calc_rule', f.fv ->> 'apf.calc_rule',
+                                          'source', (select jsonb_build_object('id', s.id, 'no', s.no, 'title', s.title)
+                                                       from cur s where s.id::text = f.fv ->> 'apf.src'))
+                                        order by case f.fv ->> 'apf.loc' when '경로' then 1 when '질의' then 2 when '머리' then 3
+                                                   when '요청 본문' then 4 else 5 end,
+                                                 f.fv ->> 'apf.status', f.no)
+                                  from cur f
+                                 where f.kind = 'API 칸' and f.fv ->> 'apf.api' = d.id::text), '[]'::jsonb),
+             'errors', coalesce((select jsonb_agg(jsonb_build_object(
+                                          'id', e.id, 'no', e.no, 'code', e.fv ->> 'erc.code', 'http', e.fv ->> 'erc.http',
+                                          'message', e.fv ->> 'erc.message', 'action', e.fv ->> 'erc.action')
+                                        order by e.fv ->> 'erc.http', e.fv ->> 'erc.code')
+                                  from mlaa.api_error_line l
+                                  join cur e on e.id = l.err_id and e.kind = '오류 코드'
+                                 where l.rec_id = d.id and l.ver = d.ver), '[]'::jsonb)))::text
+    from d
+  </select>
+
+  <!-- ── 이어진 기록 — 나가는 · 들어오는 살아 있는 추적 링크의 상대를 위쪽 · 아래쪽 종류로 가른다(상대 하나마다 다시 묻지 않는다) ── -->
+  <sql id="linkRows">
+    select l.id as link_id, l.kind as link_kind, l.dir, o.id, o.no, o.kind, ov.ver, ov.title, a.approved_ver
+      from (select t.id, t.kind, t.to_id as other, 'out' as dir
+              from mlaa.trace_link t
+             where t.from_id = #{recordId} and t.ended_at is null and t.to_id is not null
+            union all
+            select t.id, t.kind, t.from_id, 'in'
+              from mlaa.trace_link t
+             where t.to_id = #{recordId} and t.ended_at is null) l
+      join mlaa.record o
+        on o.id = l.other and o.project_id = #{projectId} and o.trashed_at is null and o.purged_at is null
+      join mlaa.record_version ov
+        on ov.rec_id = o.id and ov.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = o.id)
+      left join mlaa.v_record_approved a on a.rec_id = o.id
+     where o.kind &lt;&gt; 'API 칸'
+       and <if test="!up">not</if> (o.kind in ('요구', '결정', '조회 정의', '요구사항 문서'))
+  </sql>
+
+  <select id="links" resultType="string">
+    select jsonb_strip_nulls(jsonb_build_object(
+             'link_id', d.link_id, 'link_kind', d.link_kind, 'direction', d.dir,
+             'id', d.id, 'no', d.no, 'kind', d.kind, 'title', d.title, 'version', d.ver,
+             'state', case when d.approved_ver is null then '초안' when d.approved_ver = d.ver then '승인' else '승인 뒤 고침' end))::text
+    from (<include refid="linkRows"/>) d
+    order by d.kind, <include refid="numberOrder"/>, d.link_id
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countLinks" resultType="int">
+    select count(*) from (<include refid="linkRows"/>) d
+  </select>
+
+</mapper>

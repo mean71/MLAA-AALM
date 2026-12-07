@@ -39,6 +39,8 @@ export default [
       route('decisions', 'pages/decisions/pg-dec-01.route.tsx', { id: 'PG-DEC-01' }),
       route('decisions/new', 'pages/decisions/pg-dec-04.route.tsx', { id: 'PG-DEC-04' }),
       route('decisions/:decisionId', 'pages/decisions/pg-dec-03.route.tsx', { id: 'PG-DEC-03' }),
+      route('design/data', 'pages/design/pg-dsn-27.route.tsx', { id: 'PG-DSN-27' }),
+      route('design/data/tables/:tableId', 'pages/design/pg-dsn-22.route.tsx', { id: 'PG-DSN-22' }),
     ]),
   ]),
   layout('app/layouts/lost-layout.tsx', [

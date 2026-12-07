@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Button } from '../../../../shared/ui/base/button';
 
 import {
   PC_WIDTH,
@@ -83,6 +84,7 @@ export function ScreenDrawing({
   const canvas = useRef<HTMLDivElement>(null);
   const [available, setAvailable] = useState<number>(PC_WIDTH);
   const [height, setHeight] = useState(0);
+  const [fit, setFit] = useState(true);
   useLayoutEffect(() => {
     const measure = () => {
       if (frame.current) setAvailable(frame.current.clientWidth || PC_WIDTH);
@@ -95,7 +97,15 @@ export function ScreenDrawing({
     if (canvas.current) observer.observe(canvas.current);
     return () => observer.disconnect();
   }, []);
-  const scale = scaleOf(available);
+  const scale = fit ? scaleOf(available) : 100;
+  // 표에서 고른 구성요소를 그림에서도 보이게 — 그 자리로 옮긴다
+  useEffect(() => {
+    if (!highlight || !canvas.current) return;
+    const target = canvas.current.querySelector<HTMLElement>(
+      `[data-drawing-no="${CSS.escape(highlight)}"]`,
+    );
+    target?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [highlight]);
   const { counts } = drawing;
   const alt = altText(model, drawing, scale);
   const basis = [
@@ -157,7 +167,23 @@ export function ScreenDrawing({
         className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted"
       >
         <span className="font-semibold text-text-strong">
-          PC {PC_WIDTH}px · {scale}%로 줄여 봄
+          PC {PC_WIDTH}px · {scale >= 100 ? '실제 크기' : `${scale}%로 줄여 봄`}
+        </span>
+        <span role="group" aria-label="그림 크기" className="inline-flex gap-1">
+          <Button
+            variant={fit ? 'primary' : 'secondary'}
+            aria-pressed={fit}
+            onClick={() => setFit(true)}
+          >
+            폭에 맞춤
+          </Button>
+          <Button
+            variant={fit ? 'secondary' : 'primary'}
+            aria-pressed={!fit}
+            onClick={() => setFit(false)}
+          >
+            실제 크기
+          </Button>
         </span>
         <span>뼈대로 그린 것 {counts.skeleton}</span>
         <span className={counts.cannot ? 'font-semibold text-tone-danger-fg' : ''}>
@@ -169,8 +195,10 @@ export function ScreenDrawing({
         ref={frame}
         role="img"
         aria-label={alt}
-        className="w-full overflow-hidden rounded-md border border-surface-border bg-surface-bg"
-        style={{ height: height ? Math.ceil((height * scale) / 100) : undefined }}
+        className={`w-full rounded-md border border-surface-border bg-surface-bg ${
+          fit ? 'overflow-hidden' : 'overflow-x-auto'
+        }`}
+        style={{ height: height ? Math.ceil((height * scale) / 100) + (fit ? 0 : 16) : undefined }}
       >
         <div
           ref={canvas}
@@ -222,6 +250,27 @@ export function ScreenDrawing({
             ))}
           </ul>
         </div>
+      ) : null}
+      {drawing.skeleton.length ? (
+        <details className="mt-2 rounded-md border border-dashed border-surface-border px-3 py-2 text-sm text-text-muted">
+          <summary className="cursor-pointer font-semibold text-text-strong">
+            뼈대로 그린 구성요소 {drawing.skeleton.length}
+          </summary>
+          <ul className="mt-1 grid gap-1">
+            {drawing.skeleton.map((row) => (
+              <li key={row.no}>
+                <button
+                  type="button"
+                  className="text-left underline"
+                  onClick={() => onNumber(row.no)}
+                >
+                  {row.no} {row.name}
+                </button>{' '}
+                — {row.reason} · 고치는 곳: {row.fix}
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
     </div>
   );

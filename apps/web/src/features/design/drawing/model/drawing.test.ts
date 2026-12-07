@@ -75,6 +75,7 @@ describe('대응표 맞춤', () => {
     expect(drawing.counts.items).toBe(5);
     expect(drawing.counts.cannot).toBe(2);
     expect(drawing.counts.styled + drawing.counts.skeleton).toBe(3);
+    expect(drawing.skeleton.length).toBe(drawing.counts.skeleton);
     expect(drawing.cannot.map((c) => c.no)).toEqual(['6', '8']);
   });
 

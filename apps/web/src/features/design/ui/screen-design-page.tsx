@@ -154,8 +154,8 @@ function ScreenDesignBody({
                 </p>
               </div>
             </section>
-            <div className="grid items-start gap-4 desktop:grid-cols-12">
-              <section aria-label="화면 그림" className="min-w-0 desktop:col-span-7">
+            <div className="grid gap-4">
+              <section aria-label="화면 그림" className="min-w-0">
                 <div className="mb-2 flex flex-wrap items-center gap-3">
                   <h2 className="text-lg font-bold text-text-strong">화면 그림</h2>
                   <label
@@ -187,7 +187,7 @@ function ScreenDesignBody({
                   theme={applied === 'dark' ? 'dark' : 'light'}
                 />
               </section>
-              <section aria-label="구성요소" className="min-w-0 desktop:col-span-5">
+              <section aria-label="구성요소" className="min-w-0">
                 <h2 className="mb-2 text-lg font-bold text-text-strong">
                   구성요소 {rows.filter((r) => !r.group).length}
                 </h2>

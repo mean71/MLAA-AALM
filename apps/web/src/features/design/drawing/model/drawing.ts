@@ -91,6 +91,8 @@ export interface Drawing {
   counts: { items: number; styled: number; skeleton: number; cannot: number };
   /** 지금 보는 화면의 그릴 수 없는 구성요소 */
   cannot: CannotRow[];
+  /** 지금 보는 화면의 뼈대로 그린 구성요소(대응표에 짝은 있으나 공용 스타일이 없음) */
+  skeleton: CannotRow[];
   /** 화면 종류의 기본 배치를 쓴 종류 이름 */
   kindUsed: string;
 }
@@ -215,6 +217,7 @@ export function computeDrawing(model: DrawingModel, map: UiMap = UI_MAP): Drawin
   const loose: DrawnItem[] = [];
   const counts = { items: 0, styled: 0, skeleton: 0, cannot: 0 };
   const cannot: CannotRow[] = [];
+  const skeleton: CannotRow[] = [];
   for (const item of [...model.items].sort(byNo)) {
     const parent = item.parent
       ? drawnAreas.get(key(item.source_screen_id, item.parent))
@@ -229,12 +232,19 @@ export function computeDrawing(model: DrawingModel, map: UiMap = UI_MAP): Drawin
     counts[match.kind] += 1;
     if (match.kind === 'cannot')
       cannot.push({ no: item.no, name: item.name, reason: match.reason, fix: match.fix });
+    if (match.kind === 'skeleton')
+      skeleton.push({
+        no: item.no,
+        name: item.name,
+        reason: `${item.ui_type} · ${match.expr}의 공용 스타일이 아직 없어 뼈대로 그림`,
+        fix: '디자인 시스템 › 컴포넌트(대응표)',
+      });
   }
   const order = (x: { item: DrawnItem } | { area: DrawnArea }) =>
     'item' in x ? x.item.item.no : x.area.area.no;
   for (const area of drawnAreas.values())
     area.children.sort((a, b) => byNo({ no: order(a) }, { no: order(b) }));
-  return { places, loose, counts, cannot, kindUsed };
+  return { places, loose, counts, cannot, skeleton, kindUsed };
 }
 
 /** 놓일 자리의 폭에 맞춰 줄인 비율(1 넘게 키우지 않음) — 백분율 정수 */
@@ -252,7 +262,8 @@ export function altText(
 ): string {
   const name = [model.head.ext_no, model.head.title].filter(Boolean).join(' ');
   const { items, styled, skeleton, cannot } = drawing.counts;
-  return `화면 그림 — ${name} · PC ${width}px를 ${scale}%로 줄여 봄 · 구성요소 ${items}(그린 것 ${styled} · 뼈대 ${skeleton} · 그릴 수 없음 ${cannot})`;
+  const seen = scale >= 100 ? '실제 크기' : `를 ${scale}%로 줄여 봄`;
+  return `화면 그림 — ${name} · PC ${width}px${seen === '실제 크기' ? ' 실제 크기' : seen} · 구성요소 ${items}(그린 것 ${styled} · 뼈대 ${skeleton} · 그릴 수 없음 ${cannot})`;
 }
 
 /** 여러 줄 글(선택지 · 열 이름) → 목록 */

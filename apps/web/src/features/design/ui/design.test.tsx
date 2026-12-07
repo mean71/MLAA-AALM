@@ -120,7 +120,7 @@ test('그림은 이미지 하나로 읽히고 대체 글에 화면 · 폭 · 비
   );
   const picture = screen.getByRole('img');
   expect(picture.getAttribute('aria-label')).toMatch(
-    /^화면 그림 — PG-REQ-01 요구 목록 · PC \d+px를 \d+%로 줄여 봄 · 구성요소 3\(그린 것 \d · 뼈대 \d · 그릴 수 없음 1\)$/,
+    /^화면 그림 — PG-REQ-01 요구 목록 · PC \d+px(를 \d+%로 줄여 봄| 실제 크기) · 구성요소 3\(그린 것 \d · 뼈대 \d · 그릴 수 없음 1\)$/,
   );
   expect(screen.getByText(/그릴 수 없는 구성요소 1$/, { selector: 'span' })).toBeTruthy();
   const band = screen.getByText('그릴 수 없는 구성요소 1', { selector: 'p' }).parentElement!;
@@ -128,6 +128,31 @@ test('그림은 이미지 하나로 읽히고 대체 글에 화면 · 폭 · 비
   for (const circle of picture.querySelectorAll('span[aria-hidden="true"]'))
     expect(circle.getAttribute('tabindex')).toBeNull();
   expect(screen.getByText(/화면 설계 v3 · 대응표 판 1 · 토큰 판 3 · 밝은 테마/)).toBeTruthy();
+});
+
+test('폭에 맞춤 · 실제 크기를 고를 수 있고, 뼈대로 그린 구성요소를 까닭과 함께 목록으로 본다', () => {
+  const picked: string[] = [];
+  render(
+    <ScreenDrawing
+      model={MODEL}
+      showNumbers
+      highlight={null}
+      onNumber={(no) => picked.push(no)}
+      theme="light"
+    />,
+  );
+  const fit = screen.getByRole('button', { name: '폭에 맞춤' });
+  const actual = screen.getByRole('button', { name: '실제 크기' });
+  expect(fit.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(actual);
+  expect(actual.getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/ 실제 크기 · /);
+  const list = screen.getByText('뼈대로 그린 구성요소 1').closest('details')!;
+  fireEvent.click(within(list).getByRole('button', { name: '2 제목' }));
+  expect(picked).toEqual(['2']);
+  expect(
+    within(list).getByText(/화면 제목 · 글자의 공용 스타일이 아직 없어 뼈대로 그림/),
+  ).toBeTruthy();
 });
 
 test('번호 보이기를 끄면 번호 원이 없다', () => {

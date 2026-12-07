@@ -219,7 +219,7 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
   });
 
   await test.step('테이블 정의서에서 찾는다', async () => {
-    await member.getByRole('link', { name: /^테이블 정의서/ }).click();
+    await member.getByRole('link', { name: '테이블 정의서 테이블 · 컬럼' }).click();
     await expect(member.getByRole('heading', { name: '테이블 정의서', level: 2 })).toBeVisible();
     await expect(
       member.getByRole('button', { name: /개인정보인데 암호화하지 않은 컬럼 1/ }),
@@ -227,7 +227,7 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
     await member
       .getByRole('search', { name: '테이블 찾기' })
       .getByRole('searchbox', { name: '검색어' })
-      .fill('계정');
+      .fill('발급한');
     const table = member.getByRole('table', { name: '테이블 표' });
     await expect(table.getByRole('row')).toHaveCount(2);
     expect(await unnamed(member)).toEqual([]);
@@ -253,7 +253,7 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
 
   await test.step('관계 모델의 주제 영역 지도에서 영역을 연다', async () => {
     await member.getByRole('link', { name: '데이터 설계' }).click();
-    await member.getByRole('link', { name: /^관계 모델/ }).click();
+    await member.getByRole('link', { name: '관계 모델 ERD · 관계 표' }).click();
     const map = member.getByRole('region', { name: '주제 영역 지도' });
     await map.getByRole('button', { name: /^그룹·계정 — 테이블 2/ }).click();
     await expect(member.getByRole('table', { name: '그룹·계정 영역의 관계 표' })).toContainText(
@@ -276,7 +276,7 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
   });
 
   await test.step('무결성 탭에서 강제 위치로 거른다', async () => {
-    await member.getByRole('link', { name: /^무결성/ }).click();
+    await member.getByRole('link', { name: '무결성 규칙 · 강제 위치' }).click();
     await expect(member.getByRole('tab', { name: '사용자 정의 무결성 1' })).toBeVisible();
     await member.getByRole('tab', { name: '도메인 무결성 1' }).click();
     await expect(member.getByRole('table', { name: '규칙 표' })).toContainText('DB 제약 + 서비스');
@@ -285,9 +285,9 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
   });
 
   await test.step('문서로 본다 — 테이블 목록과 주제 영역마다 컬럼 정의', async () => {
-    await member.getByRole('link', { name: /^문서/ }).click();
-    await expect(member.getByText('테이블 목록 (4)')).toBeVisible();
-    await expect(member.getByText('그룹·계정 — 컬럼 정의 (4)')).toBeVisible();
+    await member.getByRole('link', { name: '문서 보기 · 내보내기' }).click();
+    await expect(member.getByRole('heading', { name: '테이블 목록 (4)' })).toBeVisible();
+    await expect(member.getByRole('heading', { name: '그룹·계정 — 컬럼 정의 (4)' })).toBeVisible();
     await shot(member, '테이블-정의서-문서');
   });
 

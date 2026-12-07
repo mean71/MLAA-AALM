@@ -82,7 +82,8 @@ class RecordServiceTests {
           Clock.systemUTC(),
           audit,
           mock(AssignmentReader.class),
-          mock(LineStores.class));
+          mock(LineStores.class),
+          java.util.List.of());
 
   @BeforeEach
   void 준비() {

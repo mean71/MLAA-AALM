@@ -980,6 +980,7 @@ export const messages = {
   'nav.group.plan': '기획 · 요구',
   'nav.requirements': '요구사항',
   'nav.decisions': '의사결정',
+  'nav.work': 'WBS · 일정',
   'page.requirements.title': '요구사항',
   'nav.group.change': '변경 관리',
   'nav.changes': '변경 요청',

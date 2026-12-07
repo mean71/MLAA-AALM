@@ -71,6 +71,12 @@ export const PROJECT_NAV: NavTree = {
           icon: 'document',
           to: '/projects/:projectId/decisions?tab=overview',
         },
+        {
+          id: 'PG-SCH-01',
+          label: 'nav.work',
+          icon: 'document',
+          to: '/projects/:projectId/work',
+        },
       ],
     },
     {

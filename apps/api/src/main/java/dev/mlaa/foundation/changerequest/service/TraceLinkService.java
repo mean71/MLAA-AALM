@@ -55,7 +55,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class TraceLinkService implements FieldReferences {
 
   /** 지금 지은 종류만 받는다 — 나머지 종류는 저마다의 검사(이유 필수 · 판정 · 줄 고르기)와 함께 그 쪽을 지을 때 연다 */
-  private static final Set<String> KINDS = Set.of("관련", "근거", "만족", "대체", "보완", "포함", "출처", "상위");
+  private static final Set<String> KINDS =
+      Set.of("관련", "근거", "만족", "대체", "보완", "포함", "출처", "상위", "요구–WBS 연결");
+
+  /** 작업이 맡은 요구 — 작업(출발) → 요구(상대) */
+  private static final String WORK_LINK = "요구–WBS 연결";
+
+  private static final String WORK = "WBS 요소";
 
   /** 상위 요구 — 하위(출발) → 상위(상대), 둘 다 같은 프로젝트의 요구, 기록마다 지금 상위 하나 */
   private static final String PARENT = "상위";
@@ -192,6 +198,10 @@ public class TraceLinkService implements FieldReferences {
             }
             if (mapper.openExists(fromId, to.id(), kind)) {
               throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 이어져 있습니다");
+            }
+            if (WORK_LINK.equals(kind)
+                && !(WORK.equals(source.kind()) && REQUIREMENT.equals(to.kind()))) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "요구–WBS 연결은 작업에서 요구로만 잇습니다");
             }
             if (PARENT.equals(kind)) {
               requireParentAllowed(source, to);

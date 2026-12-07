@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
  * @param columns 표의 열
  * @param summary 머리의 셈
  * @param body 줄마다의 본문(없으면 표만) — 표 뒤에 줄(기록)마다 글 절 하나
+ * @param pageSize 한 번에 싣는 줄 수(묶는 기준이 없는 양식만 — 없으면 전부 싣는다). 나머지는 절의 다음 쪽으로 이어 읽는다
  */
 public record DocumentForm(
     String form,
@@ -24,7 +25,8 @@ public record DocumentForm(
     @Nullable Group group,
     List<Column> columns,
     List<Count> summary,
-    @Nullable Body body) {
+    @Nullable Body body,
+    @JsonProperty("page_size") @Nullable Integer pageSize) {
 
   /**
    * 묶는 기준 — 줄의 칸 하나가 가리키는 기록마다 절 하나.

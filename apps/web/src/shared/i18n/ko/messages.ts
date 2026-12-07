@@ -942,6 +942,7 @@ export const messages = {
   'nav.dataDesign': '데이터 설계',
   'page.dataDesign.title': '데이터 설계',
   'page.tableDetail.title': '테이블 상세',
+  'nav.work': 'WBS · 일정',
   'page.requirements.title': '요구사항',
   'nav.group.change': '변경 관리',
   'nav.changes': '변경 요청',

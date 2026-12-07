@@ -22,7 +22,7 @@ async function unnamedControls(scope: Locator): Promise<string[]> {
 }
 
 /** Tab만 눌러 목표에 초점이 갈 때까지 — 마우스를 쓰지 않는다 */
-async function tabTo(page: Page, target: Locator, limit = 80) {
+async function tabTo(page: Page, target: Locator, limit = 200) {
   for (let step = 0; step < limit; step += 1) {
     if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return;
     await page.keyboard.press('Tab');
@@ -50,10 +50,9 @@ test('키보드만으로 요구를 만들고 수용 기준 줄을 더한다 — 
   await m.getByLabel('프로젝트 이름').fill(`글쇠 시험 ${tag.slice(-6)}`);
   await m.getByRole('button', { name: '만들기', exact: true }).click();
   await expect(m).toHaveURL(/\/projects\/[^/]+\/requirements$/);
-  const unnamed: Record<string, string[]> = {};
+  // 화면마다 바로 견준다(멈추지 않음) — 실패하면 어느 화면의 어느 조작인지 모두 나온다
   const sweep = async (name: string) => {
-    const lines = await unnamedControls(m.locator('body'));
-    if (lines.length) unnamed[name] = lines;
+    expect.soft(await unnamedControls(m.locator('body')), name).toEqual([]);
   };
   await sweep('요구 목록(빈)');
 
@@ -72,12 +71,16 @@ test('키보드만으로 요구를 만들고 수용 기준 줄을 더한다 — 
   await sweep('요구 상세');
 
   // 수용 기준 탭 → 줄 더하기 → 내용 적기 → 검증 방법 확인란(Space) → 저장(Enter)
-  await tabTo(m, m.getByRole('tab', { name: /^수용 기준(?: \d+)?$/ }));
-  await m.keyboard.press('Enter');
-  await expect(m.getByRole('tab', { name: /^수용 기준(?: \d+)?$/ })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  // 탭 줄은 고른 탭 하나만 Tab 차례에 있고, 탭 사이는 화살표로 옮긴다(옮기면 바로 열린다)
+  const criteriaTab = m.getByRole('tab', { name: /^수용 기준(?: \d+)?$/ });
+  const tabList = m.getByRole('tablist').filter({ has: criteriaTab });
+  await tabTo(m, tabList.getByRole('tab', { selected: true }));
+  for (let step = 0; step < 10; step += 1) {
+    if ((await criteriaTab.getAttribute('aria-selected')) === 'true') break;
+    await m.keyboard.press('ArrowRight');
+  }
+  await expect(criteriaTab).toHaveAttribute('aria-selected', 'true');
+  await expect(criteriaTab).toBeFocused();
   await tabTo(m, m.getByRole('button', { name: '수용 기준 더하기' }));
   await m.keyboard.press('Enter');
   await tabTo(m, m.getByLabel('새 수용 기준 줄'));
@@ -96,9 +99,9 @@ test('키보드만으로 요구를 만들고 수용 기준 줄을 더한다 — 
   await m.keyboard.press('Enter');
   const editor = m.getByRole('complementary', { name: '요구 편집' });
   await expect(editor).toBeVisible();
-  await expect(editor.getByText('필수', { exact: true })).toBeVisible();
+  await expect(editor.locator('[data-design-id="PG-REQ-04:pri"]')).toContainText('필수');
   await sweep('요구 편집 패널');
-  await tabTo(m, editor.getByRole('button', { name: '취소' }));
+  await tabTo(m, editor.getByRole('button', { name: '취소', exact: true }));
   await m.keyboard.press('Enter');
   await expect(editor).toHaveCount(0);
 
@@ -124,7 +127,6 @@ test('키보드만으로 요구를 만들고 수용 기준 줄을 더한다 — 
   await expect(m.getByRole('article', { name: '요구사항 정의서' })).toBeVisible();
   await sweep('요구사항 문서 보기');
 
-  expect(unnamed).toEqual({});
   expect(failures).toEqual([]);
   await memberContext.close();
 });

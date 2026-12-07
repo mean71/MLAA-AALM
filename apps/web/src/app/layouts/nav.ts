@@ -80,6 +80,24 @@ export const PROJECT_NAV: NavTree = {
       ],
     },
     {
+      label: 'nav.group.design',
+      items: [
+        {
+          // 상세 설계 메뉴는 현황 탭으로 연다 — 탭(현황 · 문서 · 프로그램 설계 · 시퀀스 · 상태 전이)은 주소의 tab
+          id: 'PG-DSN-40',
+          label: 'nav.detailedDesign',
+          icon: 'document',
+          to: '/projects/:projectId/design/detailed',
+        },
+        {
+          id: 'PG-DSN-41',
+          label: 'nav.authzMatrix',
+          icon: 'key',
+          to: '/projects/:projectId/design/authz-matrix',
+        },
+      ],
+    },
+    {
       label: 'nav.group.change',
       items: [
         {

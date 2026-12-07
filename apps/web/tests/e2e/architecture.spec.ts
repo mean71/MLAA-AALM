@@ -196,8 +196,9 @@ test('아키텍처 정의서를 열어 뷰를 보고, 상자를 눌러 이웃을
   test.setTimeout(180_000);
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, page);
-  const failures = collectFailures(page);
   await signupOwnerAndLogin(page, tag);
+  // 가입 · 입구의 401 · 404는 이 화면의 실패가 아니다 — 로그인 뒤부터 모은다
+  const failures = collectFailures(page);
   const loaded = await setup(page, tag);
   const checked: Record<string, string[]> = {};
 

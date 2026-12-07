@@ -23,6 +23,8 @@ async function unnamedControls(scope: Locator): Promise<string[]> {
 
 /** Tab만 눌러 목표에 초점이 갈 때까지 — 마우스를 쓰지 않는다 */
 async function tabTo(page: Page, target: Locator, limit = 200) {
+  // 화면이 읽기를 마친 뒤에 걷는다 — 읽는 중에 초점이 머리로 옮겨 가면 걸음이 헛돈다
+  await page.waitForLoadState('networkidle');
   for (let step = 0; step < limit; step += 1) {
     if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return;
     await page.keyboard.press('Tab');
@@ -74,10 +76,11 @@ test('키보드만으로 요구를 만들고 수용 기준 줄을 더한다 — 
   // 탭 줄은 고른 탭 하나만 Tab 차례에 있고, 탭 사이는 화살표로 옮긴다(옮기면 바로 열린다)
   const criteriaTab = m.getByRole('tab', { name: /^수용 기준(?: \d+)?$/ });
   const tabList = m.getByRole('tablist').filter({ has: criteriaTab });
-  await tabTo(m, tabList.getByRole('tab', { selected: true }));
-  for (let step = 0; step < 10; step += 1) {
+  for (let step = 0; step < 6; step += 1) {
     if ((await criteriaTab.getAttribute('aria-selected')) === 'true') break;
+    await tabTo(m, tabList.getByRole('tab', { selected: true }));
     await m.keyboard.press('ArrowRight');
+    await expect(tabList.getByRole('tab', { selected: true })).toBeFocused();
   }
   await expect(criteriaTab).toHaveAttribute('aria-selected', 'true');
   await expect(criteriaTab).toBeFocused();

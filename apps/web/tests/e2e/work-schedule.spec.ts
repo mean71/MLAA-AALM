@@ -1,4 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import {
   activateMember,
   addVirtualAuthenticator,
@@ -41,6 +48,67 @@ async function addWork(
   return card;
 }
 
+/** 이름 없는 단추 · 링크 · 입력 칸 · 표와 대체 글 없는 그림 — 짓는 화면마다 0이어야 한다(화면 읽기 프로그램이 읽을 이름) */
+async function unnamed(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const named = (el: Element) => {
+      const label = el.getAttribute('aria-label') ?? '';
+      const by = el.getAttribute('aria-labelledby');
+      const text = (el.textContent ?? '').trim();
+      const id = el.getAttribute('id');
+      const forLabel = id ? document.querySelector(`label[for="${id}"]`) : null;
+      return Boolean(
+        label.trim() || by || text || el.closest('label') || forLabel || el.getAttribute('title'),
+      );
+    };
+    document
+      .querySelectorAll('main button, main a[href], main input, main select, main textarea')
+      .forEach((el) => {
+        if (!named(el)) out.push(el.outerHTML.slice(0, 120));
+      });
+    document.querySelectorAll('main table').forEach((el) => {
+      if (!el.getAttribute('aria-label') && !el.querySelector('caption'))
+        out.push(el.outerHTML.slice(0, 120));
+    });
+    document.querySelectorAll('main img').forEach((el) => {
+      if (!el.hasAttribute('alt')) out.push(el.outerHTML.slice(0, 120));
+    });
+    return out;
+  });
+}
+
+/** Tab만 눌러 그 요소에 닿는다 — 닿지 못하면 실패(마우스 없이 갈 수 있어야 한다) */
+async function tabTo(page: Page, target: Locator, most = 120) {
+  for (let n = 0; n < most; n += 1) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press('Tab');
+  }
+  await expect(target).toBeFocused();
+}
+
+/** 일을 하는 구성원 — 조직 주인이 발급하고, 구성원이 프로젝트를 만든다 */
+async function memberWithProject(
+  page: Page,
+  context: BrowserContext,
+  browser: Browser,
+  tag: string,
+) {
+  await addVirtualAuthenticator(context, page);
+  await signupOwnerAndLogin(page, tag);
+  const issued = await issueMember(page, tag, ROLE);
+  const memberContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const member = await memberContext.newPage();
+  await addVirtualAuthenticator(memberContext, member);
+  await activateMember(member, issued, { standInForCheck: false });
+  await member.getByRole('button', { name: '프로젝트 만들기' }).click();
+  await member.getByLabel('프로젝트 이름').fill(`일정 프로젝트 ${tag.slice(-6)}`);
+  await member.getByRole('button', { name: '만들기', exact: true }).click();
+  await expect(member).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  const projectId = new URL(member.url()).pathname.split('/')[2]!;
+  return { member, memberContext, issued, projectId };
+}
+
 test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를 잇고, 진행을 고치고, 다음 작업과 WBS 표를 본다', async ({
   page,
   context,
@@ -81,12 +149,15 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
   )[0]!;
 
   const table = member.getByRole('table', { name: '작업 표' });
+  // 짓는 화면마다 이름 없는 조작 · 표의 수(화면 읽기 프로그램이 읽을 이름)
+  const checked: Record<string, string[]> = {};
 
   await test.step('메뉴에서 WBS · 일정으로 가서 요구를 작업 셋으로 나눈다', async () => {
     await member.getByRole('link', { name: 'WBS · 일정' }).click();
     await expect(member).toHaveURL(/\/work$/);
     await expect(member.getByText(/작업이 아직 없습니다/)).toBeVisible();
     await shot(member, '작업-목록-빈');
+    checked['작업 목록'] = await unnamed(member);
 
     const top = await addWork(member, {
       name: '로그인',
@@ -105,6 +176,7 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
       due: '2026-12-08',
     });
     await shot(member, '작업-새-작업-카드');
+    checked['새 작업 카드'] = await unnamed(member);
     await first.getByRole('button', { name: '저장' }).click();
     await expect(member.getByText('작업을 만들었습니다')).toBeVisible();
 
@@ -149,9 +221,11 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
       member.getByRole('link', { name: `${requirementNo} 패스키로 로그인한다` }),
     ).toBeVisible();
     await shot(member, '작업-상세-연결된-요구');
+    checked['작업 상세 — 추적 링크'] = await unnamed(member);
     await member.getByRole('tab', { name: '이력' }).click();
     await expect(member.getByRole('table', { name: '이력 줄기' })).toBeVisible();
     await shot(member, '작업-상세-이력');
+    checked['작업 상세 — 이력'] = await unnamed(member);
   });
 
   await test.step('작업 상세의 본문 — 작업 묶음 칸 · 블록 칸 · 계산 칸', async () => {
@@ -161,6 +235,7 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await expect(member.getByRole('heading', { name: '계산 칸' })).toBeVisible();
     await expect(member.getByText('작업 쓰기 — 할 수 있음')).toBeVisible();
     await shot(member, '작업-상세-본문');
+    checked['작업 상세 — 머리 · 본문'] = await unnamed(member);
   });
 
   await test.step('앞 작업을 잇는다 — 거꾸로 이으면 돌고 도는 관계라 받지 않는다', async () => {
@@ -172,6 +247,7 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await expect(member.getByRole('link', { name: /패스키 등록 화면$/ })).toBeVisible();
     await expect(member.getByText('끝나지 않음')).toBeVisible();
     await shot(member, '작업-상세-선후-작업');
+    checked['작업 상세 — 선후 작업'] = await unnamed(member);
     // 앞 작업이 끝나지 않아 「준비 안 됨」이고, 기다리는 것이 머리에 보인다
     await expect(member.getByText('준비 안 됨', { exact: true })).toBeVisible();
     await expect(member.getByText(/^기다리는 것\(앞 작업\): /)).toBeVisible();
@@ -264,6 +340,20 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await shot(member, '작업-문서-WBS-표-휴대폰');
   });
 
+  console.log(
+    `이름 없는 조작 — ${Object.entries(checked)
+      .map(([screen, found]) => `${screen} ${found.length}`)
+      .join(' · ')}`,
+  );
+  expect(checked).toEqual({
+    '작업 목록': [],
+    '새 작업 카드': [],
+    '작업 상세 — 추적 링크': [],
+    '작업 상세 — 이력': [],
+    '작업 상세 — 머리 · 본문': [],
+    '작업 상세 — 선후 작업': [],
+  });
+
   // 로그인 전의 401 · 공개 고지 조회 404는 이 흐름의 일이 아니다 — 프로젝트 안의 요청만 본다(돌고 도는 의존을 막은 422 POST는 이 흐름이 일부러 낸 것)
   expect(
     failures.filter(
@@ -272,5 +362,78 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
         !line.startsWith('422 POST'),
     ),
   ).toEqual([]);
+  await memberContext.close();
+});
+
+test('키보드만으로 작업을 더하고, 상세로 가서 상태를 고르고, 면을 옮겨 다닌다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  const tag = String(Date.now());
+  const { member, memberContext, projectId } = await memberWithProject(page, context, browser, tag);
+  await member.goto(`/projects/${projectId}/work`);
+  await expect(member.getByText(/작업이 아직 없습니다/)).toBeVisible();
+
+  // [작업 더하기]까지 Tab, Enter면 카드가 펼쳐지고 초점은 첫 칸(작업 이름)
+  const add = member.getByRole('button', { name: '작업 더하기' });
+  await tabTo(member, add);
+  await member.keyboard.press('Enter');
+  const card = member.getByRole('region', { name: '새 작업' });
+  await expect(card.getByLabel('작업 이름')).toBeFocused();
+
+  // 빈 채로 저장하면 첫 오류 칸으로 초점이 간다
+  await tabTo(member, card.getByRole('button', { name: '저장' }));
+  await member.keyboard.press('Enter');
+  await expect(card.getByText('작업 이름을 적어 주세요')).toBeVisible();
+  await expect(card.getByLabel('작업 이름')).toBeFocused();
+
+  await member.keyboard.type('키보드로 만든 작업');
+  await tabTo(member, card.getByLabel('완료 기준'));
+  await member.keyboard.type('Tab과 Enter만으로 끝난다');
+  await tabTo(member, card.getByRole('button', { name: '저장' }));
+  await member.keyboard.press('Enter');
+  // 결과는 상태 알림이 읽고, 초점은 [작업 더하기]로 돌아온다
+  await expect(member.getByRole('status').filter({ hasText: '작업을 만들었습니다' })).toBeVisible();
+  await expect(add).toBeFocused();
+
+  // 표의 작업 이름 링크로 상세에 간다
+  const link = member
+    .getByRole('table', { name: '작업 표' })
+    .getByRole('link', { name: '키보드로 만든 작업', exact: true });
+  await tabTo(member, link);
+  await member.keyboard.press('Enter');
+  await expect(member.getByRole('heading', { name: /키보드로 만든 작업$/ })).toBeVisible();
+
+  // 상태 고르기 — 닫힌 고르기에서 아래 화살표 한 번이 곧 고름(진행 중)이다
+  const pick = member.getByLabel('상태 고르기');
+  await tabTo(member, pick);
+  await member.keyboard.press('ArrowDown');
+  await expect(member.getByRole('status').filter({ hasText: '상태를 바꿨습니다' })).toBeVisible();
+  await expect(member.getByText('진행 중', { exact: true }).first()).toBeVisible();
+
+  // [편집] → 카드의 첫 칸 → Esc 대신 [취소] → 초점은 [편집]으로
+  const edit = member.getByRole('button', { name: '편집' });
+  await tabTo(member, edit);
+  await member.keyboard.press('Enter');
+  const editor = member.getByRole('region', { name: '작업 고치기' });
+  await expect(editor.getByLabel('작업 이름')).toBeFocused();
+  await tabTo(member, editor.getByRole('button', { name: '취소' }));
+  await member.keyboard.press('Enter');
+  await expect(edit).toBeFocused();
+
+  // 면(탭)은 화살표로 옮긴다 — 본문 → 추적 링크 → 선후 작업 → 이력
+  const body = member.getByRole('tab', { name: '본문' });
+  await tabTo(member, body);
+  await member.keyboard.press('ArrowRight');
+  await expect(member.getByRole('tab', { name: '추적 링크' })).toBeFocused();
+  await expect(member.getByText(/미연결 — 이 작업이 맡은 요구가 없습니다/)).toBeVisible();
+  await member.keyboard.press('ArrowRight');
+  await expect(member.getByRole('tab', { name: '선후 작업' })).toBeFocused();
+  await expect(member.getByText('앞 작업이 없습니다')).toBeVisible();
+  await member.keyboard.press('ArrowRight');
+  await expect(member.getByRole('tab', { name: '이력' })).toBeFocused();
+  await expect(member.getByRole('table', { name: '이력 줄기' })).toBeVisible();
+  await shot(member, '작업-키보드-이력');
   await memberContext.close();
 });

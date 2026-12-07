@@ -320,7 +320,8 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
               요소가 많아 그림을 다 그리지 않습니다 — 표 보기나 요소를 골라 중심 보기로 봅니다
             </p>
           ) : null}
-          <div className="grid gap-4 desktop:grid-cols-[minmax(0,1fr)_20rem]">
+          {/* 그림이 넓게 — 이웃 패널은 요소를 고를 때만 연다(목업과 같음) */}
+          <div className={cn('grid gap-4', picked && 'desktop:grid-cols-[minmax(0,1fr)_20rem]')}>
             <RelationGraph
               designId="PG-DSN-02:d-view"
               title={`${viewLabel} 뷰 그림`}
@@ -332,13 +333,15 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
               onSelect={pick}
               highlight={hits}
             />
-            <Neighbors
-              picked={picked}
-              relations={relations}
-              byId={byId}
-              number={number}
-              onPick={setSelected}
-            />
+            {picked ? (
+              <Neighbors
+                picked={picked}
+                relations={relations}
+                byId={byId}
+                number={number}
+                onPick={setSelected}
+              />
+            ) : null}
           </div>
           {relationTable}
         </div>

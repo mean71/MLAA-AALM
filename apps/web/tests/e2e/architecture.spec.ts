@@ -304,4 +304,22 @@ test('키보드만으로 정의서의 절을 고르고, 그림의 상자를 옮�
     'true',
   );
   await expect(page.getByLabel(/유틸리티 트리 — 품질 속성 1/)).toBeVisible();
+
+  // 그림은 처음 열 때 화면에 맞춤으로 연다 — 좁은 창에서도 모든 상자가 그림 틀 안
+  await page.setViewportSize({ width: 1024, height: 800 });
+  for (const view of ['context', 'deployment'] as const) {
+    await page.goto(`/projects/${projectId}/architecture/views/${view}`);
+    const group = page.getByRole('group', { name: /뷰 그림 — 상자/ });
+    await expect(group).toBeVisible();
+    await expect(page.getByRole('button', { name: '화면에 맞춤' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const frame = (await group.locator('xpath=../..').boundingBox())!;
+    for (const box of await page.locator('[data-graph-node]').all()) {
+      const b = (await box.boundingBox())!;
+      expect(b.x + b.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
+      expect(b.x).toBeGreaterThanOrEqual(frame.x - 1);
+    }
+  }
 });

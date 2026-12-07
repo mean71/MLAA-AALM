@@ -157,9 +157,8 @@ test('뷰 — 그림의 상자와 번호 붙은 관계 표, 상자를 고르면 
   const side = screen.getByRole('complementary', { name: '고른 요소의 이웃' });
   expect(within(side).getByText(/보냄 — 화면 요청/)).toBeInTheDocument();
   fireEvent.keyDown(box, { key: 'Escape' });
-  expect(
-    within(side).getByText('그림이나 표에서 요소를 고르면 이어진 것이 보입니다'),
-  ).toBeInTheDocument();
+  // 이웃 패널은 고를 때만 열린다 — 풀면 닫혀 그림이 넓어진다
+  expect(screen.queryByRole('complementary', { name: '고른 요소의 이웃' })).toBeNull();
 });
 
 test('뷰 — 화살표 키로 다음 상자로 옮기고, 빠진 것만에서 관계 없는 요소만 남긴다', async () => {

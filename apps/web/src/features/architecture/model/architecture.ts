@@ -183,6 +183,7 @@ export function graphOf(
       to: r.to_id,
       number: i + 1,
       label: r.what,
+      short: r.tech || r.what || undefined,
     }))
     .filter((e) => shown.has(e.from) && shown.has(e.to));
   return { nodes, edges, bands };

@@ -19,7 +19,7 @@ function big(n: number, m: number) {
     from: 'n' + (i % n),
     to: 'n' + ((i * 7 + 3) % n),
     number: i + 1,
-    ends: i % 2 ? { from: 'one', to: 'many', optional: true, dashed: true } : undefined,
+    marks: i % 2 ? { start: 'bar', end: 'fork', dashed: true } : undefined,
   }));
   return { nodes, edges };
 }
@@ -34,6 +34,16 @@ test('상자 64 · 선 300을 그리고, + · - · 0 키와 단추로 배율을 
       edges={edges}
       bands={bands}
       wrap={8}
+      notation={({ id, color }) => (
+        <>
+          <marker id={id('bar')}>
+            <path d="M0,0 L0,10" stroke={color} />
+          </marker>
+          <marker id={id('fork')}>
+            <path d="M0,5 L10,0 M0,5 L10,10" stroke={color} />
+          </marker>
+        </>
+      )}
       selected={null}
       onSelect={() => undefined}
     />,
@@ -43,10 +53,15 @@ test('상자 64 · 선 300을 그리고, + · - · 0 키와 단추로 배율을 
   expect(screen.getByRole('button', { name: /상자 0 — 표 · ↑ 기록/ })).toBeTruthy();
   const lines = document.querySelectorAll('polyline');
   expect(lines).toHaveLength(300);
-  expect(lines[1].getAttribute('marker-end')).toBe('url(#relation-graph-many-opt)');
-  expect(lines[1].getAttribute('marker-start')).toBe('url(#relation-graph-one)');
-  expect(lines[1].getAttribute('stroke-dasharray')).toBe('6 4');
-  expect(lines[0].getAttribute('marker-end')).toBe('url(#relation-graph-arrow)');
+  // 표기는 쓰는 화면이 준 표지 — 선이 그 이름을 부르고, 표지가 그림 안에 있다
+  const byNumber = (n: number) =>
+    [...lines].find((l) => l.parentElement?.textContent === String(n))!;
+  const end = byNumber(2).getAttribute('marker-end')!;
+  expect(end).toMatch(/^url\(#rg-.+-fork\)$/);
+  expect(document.getElementById(end.slice(5, -1))).not.toBeNull();
+  expect(byNumber(2).getAttribute('marker-start')).toMatch(/-bar\)$/);
+  expect(byNumber(2).getAttribute('stroke-dasharray')).toBe('6 4');
+  expect(byNumber(1).getAttribute('marker-end')).toMatch(/-arrow\)$/);
 
   const box = screen.getByRole('button', { name: /상자 1 — 표/ });
   fireEvent.keyDown(box, { key: '+' });
@@ -79,4 +94,30 @@ test('배율을 쓰는 화면이 쥐면 그 값을 따르고 바뀐 값을 알�
   fireEvent.click(screen.getByRole('button', { name: '확대' }));
   fireEvent.click(screen.getByRole('button', { name: '축소' }));
   expect(seen).toEqual([2.5, 2.4]);
+});
+
+test('그리는 수 — 상자 70 · 173 그리기(jsdom — 실제 브라우저 아님)', () => {
+  const rows: string[] = [];
+  for (const [n, m] of [
+    [70, 160],
+    [173, 387],
+  ] as const) {
+    const { nodes, edges } = big(n, m);
+    const started = performance.now();
+    const view = render(
+      <RelationGraph
+        title={`그림 ${n}`}
+        nodes={nodes}
+        edges={edges}
+        bands={bands}
+        wrap={8}
+        selected={null}
+        onSelect={() => undefined}
+      />,
+    );
+    rows.push(`그리기(jsdom) 상자 ${n} · 선 ${m}: ${(performance.now() - started).toFixed(0)}ms`);
+    expect(view.container.querySelectorAll('[data-graph-node]')).toHaveLength(n);
+    view.unmount();
+  }
+  console.info(rows.join('\n'));
 });

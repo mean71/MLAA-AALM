@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { cn } from '../../lib/cn';
 import {
@@ -6,9 +6,9 @@ import {
   neighborhood,
   nextNode,
   type Direction,
-  type EdgeEnd,
   type GraphBand,
   type GraphEdge,
+  type GraphLayout,
   type GraphNode,
   type GraphTone,
   type Orientation,
@@ -23,59 +23,36 @@ const TONE: Record<GraphTone, string> = {
   node: 'border-surface-border-strong bg-surface-raised',
   store: 'border-tone-review-border bg-tone-review-bg',
   plain: 'border-surface-border bg-surface-raised',
+  fold: 'border-dashed border-surface-border-strong bg-surface-sunken',
 };
 
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 2.5;
 
-/** 선 끝 표지 — 화살표 · 막대(one) · 까마귀발(many), 빈 동그라미(선택). 끝이 상자 변(x=20)에 닿는다 */
-const END_PATHS: Record<'arrow' | EdgeEnd, string> = {
-  arrow: 'M10,0 L20,5 L10,10 z',
-  one: 'M14,0 L14,10 M4,5 L20,5',
-  many: 'M8,5 L20,0 M8,5 L20,5 M8,5 L20,10 M8,0 L8,10',
-};
+/**
+ * ③ 표기 고리 — 그림 종류의 모듈이 선 끝 표지(`<marker>`)를 짓는다. `id(name)`로 이름을 붙이면 선의 `marks.start · end`가 그 이름을 부른다.
+ * 색은 넘겨받은 값(보통 · 강조)을 쓴다. 부품은 기본 화살표만 갖는다
+ */
+export type GraphNotation = (props: { id: (name: string) => string; color: string }) => ReactNode;
 
-function endMarkers(color: string, suffix: string): ReactNode[] {
-  const shapes = [
-    ...(['arrow', 'one', 'many'] as const).map((shape) => [shape, false] as const),
-    ...(['one', 'many'] as const).map((shape) => [shape, true] as const),
-  ];
-  return shapes.map(([shape, optional]) => (
+function Arrow({ id, color }: { id: string; color: string }) {
+  return (
     <marker
-      key={`${shape}${optional ? '-opt' : ''}${suffix}`}
-      id={`relation-graph-${shape}${optional ? '-opt' : ''}${suffix}`}
-      viewBox="-12 0 32 10"
-      refX="20"
+      id={id}
+      viewBox="0 0 10 10"
+      refX="9"
       refY="5"
-      markerWidth="24"
-      markerHeight="12"
-      markerUnits="userSpaceOnUse"
+      markerWidth="7"
+      markerHeight="7"
       orient="auto-start-reverse"
     >
-      <path
-        d={END_PATHS[shape]}
-        fill={shape === 'arrow' ? color : 'none'}
-        stroke={color}
-        strokeWidth={1.25}
-      />
-      {optional ? (
-        <circle
-          cx={-4}
-          cy={5}
-          r={3.5}
-          fill="var(--mlaa-color-surface-raised)"
-          stroke={color}
-          strokeWidth={1.25}
-        />
-      ) : null}
+      <path d="M0,0 L10,5 L0,10 z" fill={color} />
     </marker>
-  ));
+  );
 }
 
-function markerOf(shape: EdgeEnd | 'arrow' | undefined, optional: boolean, on: boolean) {
-  if (!shape) return undefined;
-  return `url(#relation-graph-${shape}${optional && shape !== 'arrow' ? '-opt' : ''}${on ? '-on' : ''})`;
-}
+/** 자세함 줄이기의 문턱[가설 — 실측 뒤 고침]: 이 배율 아래면 둘째 줄 · 꼬리표를 빼고, 더 아래면 글을 빼고 상자만(읽어 주는 이름은 그대로) */
+export const DETAIL_STEPS = { labelOnly: 0.6, boxOnly: 0.35 } as const;
 
 const KEYS: Record<string, Direction> = {
   ArrowUp: 'up',
@@ -106,12 +83,15 @@ export function RelationGraph({
   wrap,
   zoom: zoomValue,
   onZoom,
+  layout: givenLayout,
+  notation,
 }: {
   /** 그림 이름 — 대체 글의 머리 */
   title: string;
   nodes: readonly GraphNode[];
   edges: readonly GraphEdge[];
-  bands: readonly GraphBand[];
+  /** 띠 배치를 쓸 때의 띠 — `layout`을 주면 쓰지 않는다 */
+  bands?: readonly GraphBand[];
   orientation?: Orientation;
   selected: string | null;
   onSelect: (id: string | null) => void;
@@ -123,11 +103,19 @@ export function RelationGraph({
   /** 배율(0.25 ~ 2.5) — 주면 쓰는 화면이 쥐고, 없으면 부품이 쥔다(처음 100%) */
   zoom?: number;
   onZoom?: (value: number) => void;
+  /** 다른 배치기(묶음 격자 · 나무 · 흐름)로 계산한 자리 — 주면 띠 배치를 하지 않는다 */
+  layout?: GraphLayout;
+  /** ③ 표기 — 선 끝 표지 */
+  notation?: GraphNotation;
 }) {
   const layout = useMemo(
-    () => layoutGraph(nodes, edges, bands, { orientation, boxWidth, wrap }),
-    [nodes, edges, bands, orientation, boxWidth, wrap],
+    () => givenLayout ?? layoutGraph(nodes, edges, bands ?? [], { orientation, boxWidth, wrap }),
+    [givenLayout, nodes, edges, bands, orientation, boxWidth, wrap],
   );
+  const uid = useId().replace(/:/g, '');
+  const markerId = (name: string, on: boolean) => `rg-${uid}-${name}${on ? '-on' : ''}`;
+  const markerUrl = (name: string | null | undefined, on: boolean) =>
+    name ? `url(#${markerId(name, on)})` : undefined;
   const [focus, setFocus] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const boxes = useRef(new Map<string, HTMLButtonElement>());
@@ -160,6 +148,10 @@ export function RelationGraph({
     else return;
     event.preventDefault();
   };
+  const topLabel = givenLayout !== undefined || orientation === 'columns';
+  /** 자세함 — 배율이 낮으면 덜 그린다(사람이 고른 것보다 더 그리지는 않음) */
+  const detail =
+    scale < DETAIL_STEPS.boxOnly ? 'box' : scale < DETAIL_STEPS.labelOnly ? 'label' : 'full';
   const near = useMemo(() => neighborhood(edges, selected), [edges, selected]);
   const names = useMemo(() => new Map(nodes.map((n) => [n.id, n.label])), [nodes]);
   const current = focus ?? selected ?? layout.nodes[0]?.id ?? null;
@@ -259,8 +251,16 @@ export function RelationGraph({
                 className="absolute top-0 left-0"
               >
                 <defs>
-                  {endMarkers('var(--mlaa-color-text-muted)', '')}
-                  {endMarkers('var(--mlaa-color-brand-primary)', '-on')}
+                  <Arrow id={markerId('arrow', false)} color="var(--mlaa-color-text-muted)" />
+                  <Arrow id={markerId('arrow', true)} color="var(--mlaa-color-brand-primary)" />
+                  {notation?.({
+                    id: (name) => markerId(name, false),
+                    color: 'var(--mlaa-color-text-muted)',
+                  })}
+                  {notation?.({
+                    id: (name) => markerId(name, true),
+                    color: 'var(--mlaa-color-brand-primary)',
+                  })}
                 </defs>
                 {layout.bands.map((band) => (
                   <g key={band.id || 'none'}>
@@ -275,8 +275,8 @@ export function RelationGraph({
                       strokeDasharray="6 4"
                     />
                     <text
-                      x={orientation === 'rows' ? band.x + 12 : band.x + 12}
-                      y={orientation === 'rows' ? band.y + band.h / 2 + 4 : band.y + 20}
+                      x={band.x + 12}
+                      y={topLabel ? band.y + 20 : band.y + band.h / 2 + 4}
                       fill="var(--mlaa-color-text-muted)"
                       fontSize="var(--mlaa-font-size-md)"
                       fontWeight={700}
@@ -297,11 +297,10 @@ export function RelationGraph({
                           on ? 'var(--mlaa-color-brand-primary)' : 'var(--mlaa-color-text-muted)'
                         }
                         strokeWidth={on ? 2 : 1.25}
-                        strokeDasharray={edge.ends?.dashed ? '6 4' : undefined}
-                        markerStart={markerOf(edge.ends?.from, false, on)}
-                        markerEnd={markerOf(
-                          edge.ends ? edge.ends.to : 'arrow',
-                          edge.ends?.optional ?? false,
+                        strokeDasharray={edge.marks?.dashed ? '6 4' : undefined}
+                        markerStart={markerUrl(edge.marks?.start, on)}
+                        markerEnd={markerUrl(
+                          edge.marks?.end === undefined ? 'arrow' : edge.marks.end,
                           on,
                         )}
                       />
@@ -356,21 +355,27 @@ export function RelationGraph({
                     )}
                     style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
                   >
-                    <span className="flex w-full items-center gap-1">
-                      <b className="truncate text-md text-text-strong">{node.label}</b>
-                      {node.mark ? (
-                        <span className="ml-auto shrink-0 rounded-sm border border-tone-warning-border bg-tone-warning-bg px-1 text-xs text-tone-warning-fg">
-                          미정
-                        </span>
-                      ) : null}
-                    </span>
-                    <small className="w-full truncate text-sm text-text-muted">[{node.kind}]</small>
-                    {node.sub ? (
+                    {detail === 'box' ? null : (
+                      <span className="flex w-full items-center gap-1">
+                        <b className="truncate text-md text-text-strong">{node.label}</b>
+                        {node.mark ? (
+                          <span className="ml-auto shrink-0 rounded-sm border border-tone-warning-border bg-tone-warning-bg px-1 text-xs text-tone-warning-fg">
+                            미정
+                          </span>
+                        ) : null}
+                      </span>
+                    )}
+                    {detail === 'full' ? (
+                      <small className="w-full truncate text-sm text-text-muted">
+                        [{node.kind}]
+                      </small>
+                    ) : null}
+                    {detail === 'full' && node.sub ? (
                       <small className="w-full truncate text-sm text-text-default">
                         {node.sub}
                       </small>
                     ) : null}
-                    {node.tags?.length ? (
+                    {detail === 'full' && node.tags?.length ? (
                       <small className="w-full truncate text-xs text-text-muted">
                         {node.tags.join(' · ')}
                       </small>

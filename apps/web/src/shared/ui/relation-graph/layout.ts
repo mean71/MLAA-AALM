@@ -1,16 +1,28 @@
 /**
- * 관계 그림의 배치 계산 — 띠(층)마다 상자를 한 줄(wrap을 주면 여러 줄 격자)로 놓고, 띠 사이를 선이 지나게 한다. 그림은 이 결과로 그리고 저장하지 않는다.
+ * ② 배치기 — 띠(층) 배치. 관계 그림의 배치 계산 — 띠(층)마다 상자를 한 줄(wrap을 주면 여러 줄 격자)로 놓고, 띠 사이를 선이 지나게 한다. 그림은 이 결과로 그리고 저장하지 않는다.
  *
  * - 띠: 받은 차례 그대로(상자가 없는 띠는 뺀다). 줄 방향(rows)이면 띠가 위에서 아래로, 칸 방향(columns)이면 왼쪽에서 오른쪽으로 놓인다
  * - 띠 안 차례: 받은 차례에서 시작해 앞 띠 · 뒤 띠의 이웃이 놓인 자리의 평균으로 두 번 고른다(선이 덜 엇갈리게). 이웃이 없는 상자는 반 칸 뒤로 물러선다
- * - 선: 띠 사이 통로로만 다니는 꺾은선. 같은 통로의 선은 간격을 띄우고, 번호는 통로 위 가운데에 둔다 자기 참조는 상자 오른쪽의 고리
+ * - 선: 띠 사이 통로로만 다니는 꺾은선. 같은 통로의 선은 간격을 띄우고, 번호는 통로 위 가운데에 둔다. 자기 참조는 상자 오른쪽의 고리
+ * - 같은 자료 = 같은 배치: 난수 · 시계 없음, 상자는 정렬 열쇠(`key` — 기록 번호, 없으면 id) · 선은 번호 → id 차례로 먼저 줄 세운다(받은 차례에 기대지 않음)
  * - 종류에 묶이지 않는다 — 아키텍처 뷰 · 데이터 관계 · 상세 설계 그림이 같은 계산을 쓴다
  */
 
-export type GraphTone = 'person' | 'system' | 'external' | 'container' | 'node' | 'store' | 'plain';
+export type GraphTone =
+  | 'person'
+  | 'system'
+  | 'external'
+  | 'container'
+  | 'node'
+  | 'store'
+  | 'plain'
+  /** 접은 묶음(상한을 넘어 접은 상자들 · 접은 갈래) — 누르면 쓰는 화면이 펼친다 */
+  | 'fold';
 
 export interface GraphNode {
   id: string;
+  /** 정렬 열쇠 — 기록 번호(예: 「AEL-12」). 없으면 id. 같은 띠 안 처음 차례와 동률 깨기에 쓴다 */
+  key?: string | number;
   /** 상자 이름 */
   label: string;
   /** 종류 글 — 색만으로 가르지 않게 상자에 늘 적는다(예: 「사람」 · 「컨테이너: 서버 앱」) */
@@ -26,9 +38,6 @@ export interface GraphNode {
   tags?: readonly string[];
 }
 
-/** 선 끝 모양 — one = 막대 하나, many = 까마귀발. 없으면 끝에 화살표 */
-export type EdgeEnd = 'one' | 'many';
-
 export interface GraphEdge {
   id: string;
   from: string;
@@ -38,10 +47,10 @@ export interface GraphEdge {
   /** 선의 뜻(대체 글 · 표) */
   label?: string;
   /**
-   * 선 끝 표기(데이터 관계 등) — from · to 끝의 모양, optional이면 to 끝에 빈 동그라미(선택 관계), dashed면 점선(비식별 관계).
-   * 없으면 지금처럼 to 끝 화살표
+   * ③ 표기 고리 — 선 끝 표지의 이름(쓰는 화면이 `notation`으로 준 표지 가운데 하나). 없으면 끝에 기본 화살표, `end: null`이면 끝 표지 없음.
+   * 표기(까마귀발 등)의 모양은 부품이 갖지 않는다 — 그림 종류의 모듈이 짓는다
    */
-  ends?: { from?: EdgeEnd; to?: EdgeEnd; optional?: boolean; dashed?: boolean };
+  marks?: { start?: string; end?: string | null; dashed?: boolean };
 }
 
 export interface GraphBand {
@@ -96,6 +105,24 @@ export interface GraphLayout {
 
 const PAD = 16;
 
+/** 정렬 열쇠 비교 — 숫자 부분은 수로(AEL-2 < AEL-10) */
+export function compareKey(a: string | number, b: string | number): number {
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  return String(a).localeCompare(String(b), 'en', { numeric: true });
+}
+
+/** 상자를 정렬 열쇠 → id 차례로 */
+export function sortNodes<T extends GraphNode>(nodes: readonly T[]): T[] {
+  return [...nodes].sort(
+    (a, b) => compareKey(a.key ?? a.id, b.key ?? b.id) || compareKey(a.id, b.id),
+  );
+}
+
+/** 선을 번호 → id 차례로 */
+export function sortEdges<T extends GraphEdge>(edges: readonly T[]): T[] {
+  return [...edges].sort((a, b) => a.number - b.number || compareKey(a.id, b.id));
+}
+
 /** 띠 안 차례 — 이웃이 놓인 자리의 평균(없으면 지금 자리) */
 function order(
   groups: string[][],
@@ -139,11 +166,13 @@ function order(
 }
 
 export function layoutGraph(
-  nodes: readonly GraphNode[],
-  edges: readonly GraphEdge[],
+  givenNodes: readonly GraphNode[],
+  givenEdges: readonly GraphEdge[],
   bands: readonly GraphBand[],
   options: LayoutOptions,
 ): GraphLayout {
+  const nodes = sortNodes(givenNodes);
+  const edges = sortEdges(givenEdges);
   const w = options.boxWidth ?? 184;
   const h = options.boxHeight ?? 64;
   const gap = options.gap ?? 24;

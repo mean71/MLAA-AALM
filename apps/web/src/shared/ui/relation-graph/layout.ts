@@ -72,6 +72,8 @@ export interface LayoutOptions {
   head?: number;
   /** 띠 한 줄에 놓는 상자 수의 상한 — 넘치면 띠 안에서 줄을 바꾼다(없으면 한 줄) */
   wrap?: number;
+  /** 그림 밖 통로로 돌릴 선(흐름의 되돌아가는 선 — `flowBands`의 `back`). 줄 방향이면 왼쪽, 칸 방향이면 위쪽 통로 */
+  back?: ReadonlySet<string>;
 }
 
 export interface PlacedNode extends GraphNode {
@@ -234,6 +236,15 @@ export function layoutGraph(
       );
     });
   });
+  // 그림 밖 통로 — 되돌아가는 선마다 한 줄씩 자리를 비우고 모든 것을 그만큼 민다
+  const backList = edges.filter((e) => options.back?.has(e.id) && e.from !== e.to);
+  const margin = backList.length ? 16 + backList.length * 8 : 0;
+  if (margin) {
+    for (const item of [...placed, ...placedBands]) {
+      if (rows) item.x += margin;
+      else item.y += margin;
+    }
+  }
   const at = new Map(placed.map((n) => [n.id, n]));
   // 통로마다 지나는 선 수 — 선 사이를 띄운다
   const used2 = new Map<string, number>();
@@ -252,7 +263,23 @@ export function layoutGraph(
     const ba = bandOf.get(e.from) ?? 0;
     const bc = bandOf.get(e.to) ?? 0;
     let points: Array<[number, number]>;
-    if (e.from === e.to) {
+    const backAt = margin ? backList.indexOf(e) : -1;
+    if (backAt >= 0) {
+      const lane = margin - 8 - backAt * 8;
+      points = rows
+        ? [
+            [a.x, a.y + h / 2],
+            [lane, a.y + h / 2],
+            [lane, c.y + h / 2],
+            [c.x, c.y + h / 2],
+          ]
+        : [
+            [a.x + w / 2, a.y],
+            [a.x + w / 2, lane],
+            [c.x + w / 2, lane],
+            [c.x + w / 2, c.y],
+          ];
+    } else if (e.from === e.to) {
       // 자기 참조 — 상자 오른쪽 위에서 나가 오른쪽 변으로 돌아오는 고리, 여럿이면 바깥으로 겹친다
       const k = take('self' + e.from) * step;
       const out = 16 + k;

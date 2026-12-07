@@ -1,4 +1,12 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 
 import { cn } from '../../lib/cn';
 import {
@@ -121,6 +129,25 @@ export function RelationGraph({
   const boxes = useRef(new Map<string, HTMLButtonElement>());
   const frame = useRef<HTMLDivElement>(null);
   const [ownScale, setOwnScale] = useState(1);
+  /** 끌어 옮기기 — 상자가 아닌 바탕을 누른 채 끌면 그림 칸이 따라 굴러간다 */
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return;
+    const el = frame.current;
+    if (!el) return;
+    drag.current = { x: event.clientX, y: event.clientY, left: el.scrollLeft, top: el.scrollTop };
+    el.setPointerCapture?.(event.pointerId);
+  };
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const start = drag.current;
+    const el = frame.current;
+    if (!start || !el) return;
+    el.scrollLeft = start.left - (event.clientX - start.x);
+    el.scrollTop = start.top - (event.clientY - start.y);
+  };
+  const onPointerUp = () => {
+    drag.current = null;
+  };
   const scale = zoomValue ?? ownScale;
   const zoom = (next: number) => {
     const value = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(next * 100) / 100));
@@ -229,7 +256,11 @@ export function RelationGraph({
       </div>
       <div
         ref={frame}
-        className="max-h-[80vh] overflow-auto rounded-card border border-surface-border bg-surface-sunken"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        className="max-h-[80vh] cursor-grab overflow-auto active:cursor-grabbing rounded-card border border-surface-border bg-surface-sunken"
       >
         <div style={{ width: (layout.width + 16) * scale, height: (layout.height + 16) * scale }}>
           <div

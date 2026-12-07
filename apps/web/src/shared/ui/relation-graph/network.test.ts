@@ -294,3 +294,28 @@ test('나무 — 부모는 자식들의 가운데, 깊이마다 한 줄, 접은 
   expect(folded.nodes.map((p) => p.id).sort()).toEqual(['a', 'b', 'b1', 'r']);
   expect(folded.nodes.find((p) => p.id === 'a')?.tags).toEqual(['접은 갈래 +2']);
 });
+
+test('흐름의 되돌아가는 선은 그림 밖(왼쪽) 통로로 돌고, 다른 것은 그만큼 밀린다', () => {
+  const nodes: GraphNode[] = ['s', 'a', 'b'].map((id) => ({
+    id,
+    label: id,
+    kind: '화면',
+    band: '',
+  }));
+  const edges: GraphEdge[] = [
+    { id: '1', from: 's', to: 'a', number: 1 },
+    { id: '2', from: 'a', to: 'b', number: 2 },
+    { id: '3', from: 'b', to: 'a', number: 3 },
+  ];
+  const flow = flowBands(nodes, edges);
+  const plain = layoutGraph(flow.nodes, edges, flow.bands, { orientation: 'rows' });
+  const routed = layoutGraph(flow.nodes, edges, flow.bands, {
+    orientation: 'rows',
+    back: flow.back,
+  });
+  const back = routed.edges.find((e) => e.id === '3')!;
+  const left = Math.min(...routed.nodes.map((p) => p.x));
+  expect(back.points[1][0]).toBeLessThan(left);
+  expect(back.points[1][0]).toBeGreaterThan(0);
+  expect(left).toBeGreaterThan(Math.min(...plain.nodes.map((p) => p.x)));
+});

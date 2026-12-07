@@ -213,7 +213,7 @@ test('권한 매트릭스에서 역할 하나를 따라 읽고 조건을 펼친 
   await expect(grid.getByRole('rowheader', { name: /환불/ })).toBeVisible();
 
   // 역할 표 — 역할을 누르면 행렬에서 그 역할만
-  await member.getByRole('tab', { name: /^역할/ }).click();
+  await member.getByRole('tab', { name: /^역할 \d/ }).click();
   const roles = member.getByRole('table', { name: '역할 표' });
   await expect(roles.getByRole('row')).toHaveCount(4);
   await roles.getByRole('button', { name: '구매자' }).click();

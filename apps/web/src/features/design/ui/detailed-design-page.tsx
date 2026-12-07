@@ -191,6 +191,7 @@ function Programs({ projectId }: { projectId: string }) {
               {
                 key: 'no',
                 header: '번호',
+                className: 'whitespace-nowrap',
                 cell: (r) => <span className="font-mono text-sm">{r.no}</span>,
               },
               {
@@ -206,7 +207,12 @@ function Programs({ projectId }: { projectId: string }) {
                   </button>
                 ),
               },
-              { key: 'state', header: '상태', cell: (r) => r.state },
+              {
+                key: 'state',
+                header: '상태',
+                className: 'whitespace-nowrap',
+                cell: (r) => r.state,
+              },
             ]}
             rows={list.data?.items}
             rowKey={(r) => r.id}
@@ -341,6 +347,7 @@ function StateMachines({
               {
                 key: 'no',
                 header: '번호',
+                className: 'whitespace-nowrap',
                 cell: (r) => <span className="font-mono text-sm">{r.no}</span>,
               },
               {
@@ -535,10 +542,11 @@ function Sequences({ projectId }: { projectId: string }) {
             {
               key: 'no',
               header: '번호',
+              className: 'whitespace-nowrap',
               cell: (r) => <span className="font-mono text-sm">{r.no}</span>,
             },
             { key: 'title', header: '이름', cell: (r) => r.title },
-            { key: 'state', header: '상태', cell: (r) => r.state },
+            { key: 'state', header: '상태', className: 'whitespace-nowrap', cell: (r) => r.state },
           ]}
           rows={list.data?.items}
           rowKey={(r) => r.id}
@@ -590,7 +598,7 @@ function DocumentView({
         프로그램 설계 · 상태 전이 · 시퀀스 · 권한 설계
       </p>
       <h3 className="mt-4 mb-2 text-lg font-bold">1. 개요</h3>
-      <table className="w-full border-collapse text-md">
+      <table aria-label="1. 개요" className="w-full border-collapse text-md">
         <tbody>
           {[
             ['프로그램 설계', summary?.programs],
@@ -610,7 +618,7 @@ function DocumentView({
         </tbody>
       </table>
       <h3 className="mt-6 mb-2 text-lg font-bold">2. 상태 전이 목록</h3>
-      <table className="w-full border-collapse text-md">
+      <table aria-label="2. 상태 전이 목록" className="w-full border-collapse text-md">
         <thead>
           <tr>
             {['번호', '대상', '상태 수', '전이 수', '들어갈 수 없는 상태', '나갈 수 없는 상태'].map(
@@ -646,7 +654,7 @@ function DocumentView({
         </tbody>
       </table>
       <h3 className="mt-6 mb-2 text-lg font-bold">3. 프로그램 목록</h3>
-      <table className="w-full border-collapse text-md">
+      <table aria-label="3. 프로그램 목록" className="w-full border-collapse text-md">
         <thead>
           <tr>
             {['번호', '이름', '맡은 일', '구현 위치', '상태'].map((h) => (

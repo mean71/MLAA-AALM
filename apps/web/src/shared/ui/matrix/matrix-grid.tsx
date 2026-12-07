@@ -207,9 +207,11 @@ export function MatrixGrid({
                   scope="col"
                   data-current={current(-1, columnIndex) && focus.column >= 0 ? 'true' : undefined}
                   className={cn(
-                    'sticky z-20 min-w-16 border-b border-l border-table-border bg-table-header-bg px-2 py-2 text-center text-sm font-bold break-keep text-text-strong',
+                    'sticky z-20 min-w-16 border-b border-l border-table-border px-2 py-2 text-center text-sm font-bold break-keep text-text-strong',
                     grouped ? 'top-9' : 'top-0',
-                    current(-1, columnIndex) && focus.column >= 0 && 'bg-state-selected underline',
+                    current(-1, columnIndex) && focus.column >= 0
+                      ? 'bg-state-selected underline'
+                      : 'bg-table-header-bg',
                   )}
                 >
                   {column.header}
@@ -236,9 +238,10 @@ export function MatrixGrid({
                       onKeyDown={(event) => onKey(event, rowIndex, -1)}
                       data-current={current(rowIndex, -1) ? 'true' : undefined}
                       className={cn(
-                        'sticky left-0 z-10 border-r border-b border-surface-divider bg-surface-raised px-3 py-2 text-left align-top font-normal',
+                        'sticky left-0 z-10 border-r border-b border-surface-divider px-3 py-2 text-left align-top font-normal',
+                        // 배경은 하나만 — 고른 칸의 줄이면 고름 색, 아니면 바탕
+                        current(rowIndex, -1) ? 'bg-state-selected' : 'bg-surface-raised',
                         rowDetail && 'cursor-pointer hover:bg-state-hover',
-                        current(rowIndex, -1) && 'bg-state-selected',
                         'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
                       )}
                       style={{ minWidth: rowHeaderWidth, width: rowHeaderWidth }}

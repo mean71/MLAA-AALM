@@ -25,7 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 
-/** 화면 그림 자료 읽기 — 탭 합침 · 배치 없는 영역 · 볼 권한 · 조직 경계 · 없는 기록 · 휴지통 · 종류 */
+/** 화면 그림 자료 읽기 — 탭 합침 · 배치 없는 영역 · 화면 기록 ID로 부름 · 볼 권한 · 조직 경계 · 없는 기록 · 휴지통 · 종류 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({LocalContainers.class, CapturingMail.class})
@@ -41,6 +41,7 @@ class ScreenDrawingModelIntegrationTests {
   private Cookie owner;
   private Cookie admin;
   private ScreenDesignFixture fx;
+  private String project;
 
   @BeforeEach
   void seed() throws Exception {
@@ -51,7 +52,7 @@ class ScreenDrawingModelIntegrationTests {
         new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
     owner = flows.ownerSession("owner@example.test", "화면 조직");
     admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
-    String project =
+    project =
         flows
             .body(
                 mvc.perform(flows.write("/api/v1/projects", "{\"name\":\"화면 프로젝트\"}", admin))
@@ -118,7 +119,20 @@ class ScreenDrawingModelIntegrationTests {
   }
 
   @Test
-  void 볼_수_없거나_없거나_휴지통이면_없는_것으로_화면_기록이면_422() throws Exception {
+  void 화면_기록_ID로_부르면_그_화면의_설계서를_그리고_설계서가_없으면_없다고_답한다() throws Exception {
+    String screen = fx.screen("화면", null, null, 1);
+    mvc.perform(get("/api/v1/records/" + screen + "/drawing-model").cookie(admin))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.detail").value("이 화면의 화면 설계서가 아직 없습니다"));
+    String design = fx.design(screen, items(item("1", "본문", "영역", null)));
+    JsonNode model = model(screen);
+    assertThat(model.path("head").path("design_record_id").asString()).isEqualTo(design);
+    assertThat(model.path("head").path("screen_record_id").asString()).isEqualTo(screen);
+    assertThat(model.path("areas")).hasSize(1);
+  }
+
+  @Test
+  void 볼_수_없거나_없거나_휴지통이면_없는_것으로_다른_종류면_422() throws Exception {
     String screen = fx.screen("화면", null, null, 1);
     String design = fx.design(screen, items(item("1", "본문", "영역", null)));
     Cookie stranger = flows.ownerSession("other@example.test", "다른 조직");
@@ -130,7 +144,9 @@ class ScreenDrawingModelIntegrationTests {
         .andExpect(status().isNotFound());
     mvc.perform(get("/api/v1/records/" + UUID.randomUUID() + "/drawing-model").cookie(admin))
         .andExpect(status().isNotFound());
-    mvc.perform(get("/api/v1/records/" + screen + "/drawing-model").cookie(admin))
+    // 다른 종류(요구사항 문서)는 그릴 수 없다
+    String area = flows.functionArea(admin, project);
+    mvc.perform(get("/api/v1/records/" + area + "/drawing-model").cookie(admin))
         .andExpect(status().isUnprocessableContent());
     mvc.perform(flows.write("/api/v1/records/" + design + "/delete", "{\"base_version\":1}", admin))
         .andExpect(status().isOk());

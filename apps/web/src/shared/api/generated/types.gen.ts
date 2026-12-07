@@ -14879,7 +14879,7 @@ export type GetRecordsRecordIdDrawingModelData = {
     body?: never;
     path: {
         /**
-         * 화면 설계서 기록
+         * 화면 설계서 기록 — 화면 기록이면 그 화면의 화면 설계서
          */
         record_id: string;
     };
@@ -14901,11 +14901,11 @@ export type GetRecordsRecordIdDrawingModelErrors = {
      */
     403: Problem;
     /**
-     * 실패 — 문제 응답
+     * 실패 — 문제 응답(볼 수 없거나 없는 기록 · 휴지통 · 화면 설계서가 아직 없는 화면)
      */
     404: Problem;
     /**
-     * 실패 — 문제 응답(화면 설계서가 아닌 기록)
+     * 실패 — 문제 응답(화면 설계서 · 화면이 아닌 기록)
      */
     422: Problem;
     /**

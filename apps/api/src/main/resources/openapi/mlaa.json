@@ -22956,7 +22956,7 @@
        "type": "string",
        "format": "uuid"
       },
-      "description": "화면 설계서 기록"
+      "description": "화면 설계서 기록 — 화면 기록이면 그 화면의 화면 설계서"
      }
     ],
     "responses": {
@@ -23006,7 +23006,7 @@
       }
      },
      "404": {
-      "description": "실패 — 문제 응답",
+      "description": "실패 — 문제 응답(볼 수 없거나 없는 기록 · 휴지통 · 화면 설계서가 아직 없는 화면)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -23016,7 +23016,7 @@
       }
      },
      "422": {
-      "description": "실패 — 문제 응답(화면 설계서가 아닌 기록)",
+      "description": "실패 — 문제 응답(화면 설계서 · 화면이 아닌 기록)",
       "content": {
        "application/problem+json": {
         "schema": {

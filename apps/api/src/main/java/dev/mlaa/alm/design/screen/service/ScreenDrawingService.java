@@ -40,6 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ScreenDrawingService {
 
   static final String DESIGN_KIND = "화면 설계서";
+  static final String SCREEN_KIND = "화면";
   private static final String VIEW = "P-VIEW-CONTENT";
   private static final String TAB = "탭";
   private static final String AREA = "영역";
@@ -65,9 +66,10 @@ public class ScreenDrawingService {
   }
 
   @Transactional(readOnly = true)
-  public ScreenDrawingModel drawingModel(CurrentAccount current, UUID recordId) {
+  public ScreenDrawingModel drawingModel(CurrentAccount current, UUID asked) {
+    UUID recordId = asked;
     scope.organization(current.organizationId());
-    RecordAccess.Snapshot design = records.find(recordId, null);
+    RecordAccess.Snapshot design = records.find(asked, null);
     if (design == null) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
@@ -79,8 +81,18 @@ public class ScreenDrawingService {
     if (design.trashed()) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
-    if (!DESIGN_KIND.equals(design.kind())) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "화면 설계서가 아닌 기록은 그릴 수 없습니다");
+    if (SCREEN_KIND.equals(design.kind())) {
+      // 화면 기록이면 그 화면의 화면 설계서(휴지통 밖 · 번호 차례 첫째)를 그린다
+      ScreenRow screenRow = mapper.screen(projectId, recordId);
+      UUID found = screenRow == null ? null : screenRow.designId();
+      RecordAccess.Snapshot own = found == null ? null : records.find(found, null);
+      if (own == null || own.trashed()) {
+        throw new MlaaException(ErrorCode.NOT_VISIBLE, "이 화면의 화면 설계서가 아직 없습니다");
+      }
+      design = own;
+      recordId = own.id();
+    } else if (!DESIGN_KIND.equals(design.kind())) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "화면 설계서나 화면이 아닌 기록은 그릴 수 없습니다");
     }
     UUID screenId = UUID.fromString(String.valueOf(design.values().get("sds.screen")));
     ScreenRow screen = mapper.screen(projectId, screenId);

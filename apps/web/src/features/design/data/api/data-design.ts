@@ -52,15 +52,22 @@ export function useTableDetail(recordId: string) {
  * 프로젝트의 테이블과 관계 — 컬럼 없이(지도 · 현황 · 이름 찾기). 테이블 수백 · 관계 수백 줄의 한 번 조회이고 같은 조건은 화면끼리 캐시를 함께 쓴다.
  * 영역을 주면 그 영역의 테이블과 이웃 테이블, 그 영역에 닿는 관계.
  */
-export function useModel(projectId: string, subject?: string) {
+export function useModel(
+  projectId: string,
+  subject?: string,
+  columns: '없음' | '키' | '모두' = '없음',
+  enabled = true,
+) {
   return useQuery({
     ...qOptions('Q-0048-07', {
       path: { project_id: projectId },
-      query: { columns: '없음', ...(subject ? { subject } : {}) },
+      query: { columns, ...(subject ? { subject } : {}) },
     }),
+    enabled,
     retry: false,
     select: (data) => ({
       tables: (data.tables ?? []) as TableRecord[],
+      columns: (data.columns ?? []) as ColumnRecord[],
       relations: (data.relations ?? []) as RelationRecord[],
     }),
   });

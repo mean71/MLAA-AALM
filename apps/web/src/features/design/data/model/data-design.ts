@@ -235,3 +235,146 @@ export function parentNeed(values: FieldValuesTrl | undefined) {
 /** 예 · 아니오 */
 export const yesNo = (value: boolean | undefined) =>
   value === undefined ? '미정' : value ? '예' : '아니오';
+
+/** ERD 보기 단계 — 영역(지도) · 이름만 · 키 · 전체 */
+export const LEVELS = ['영역', '이름만', '키', '전체'] as const;
+export type Level = (typeof LEVELS)[number];
+export const levelOf = (value: string | null): Level =>
+  (LEVELS as readonly string[]).includes(value ?? '') ? (value as Level) : '영역';
+
+/** 읽는 이름 — 논리 이름이 정본, 물리 이름이 비면 논리 이름에 「물리 이름 미정」 */
+export function tableName(table: TableRecord, physical: boolean): string {
+  const logical = table.title ?? table.no;
+  if (!physical) return logical;
+  const name = table.field_values?.['tbl.pname'];
+  return name ? name : `${logical} (물리 이름 미정)`;
+}
+
+export interface ErdBox {
+  id: string;
+  label: string;
+  kind: string;
+  sub?: string;
+  band: string;
+  tone: 'plain' | 'external';
+}
+export interface ErdLine {
+  id: string;
+  from: string;
+  to: string;
+  number: number;
+  label?: string;
+  ends: { from: 'one'; to: 'one' | 'many'; optional: boolean; dashed: boolean };
+  relation: RelationRecord;
+}
+
+/**
+ * ERD 표기 — 연 영역의 테이블(진하게) · 관계로 이어진 바깥 테이블(흐린 이웃)과 그 사이 관계를 그림 자료로 바꾼다. 이웃끼리의 관계는 넣지 않는다.
+ * 선의 번호는 관계 표의 번호와 같다(그림 ↔ 표 짝). 끝 모양: 부모 쪽 하나 · 자식 쪽 1:1이면 하나 · 1:N이면 여럿, 자식이 부모 없이 있을 수 있으면 빈
+ * 동그라미, 비식별 관계는 점선. 하위 유형은 상자 둘째 줄의 「← 상위 이름」 이름표만(선은 발표 뒤). 자기 참조는 부품이 고리로 그린다.
+ */
+export function erdGraph(
+  tables: readonly TableRecord[],
+  relations: readonly RelationRecord[],
+  areas: readonly string[],
+  options: { physical: boolean; detail?: ReadonlyMap<string, string> },
+): {
+  boxes: ErdBox[];
+  lines: ErdLine[];
+  bands: { id: string; label: string }[];
+} {
+  const opened = new Set(areas);
+  const byId = new Map(tables.map((table) => [table.id, table]));
+  const inside = new Set(tables.filter((t) => opened.has(subjectOf(t))).map((t) => t.id));
+  const shown = new Set(inside);
+  const touching = [...relations]
+    .filter((relation) => {
+      const parent = relation.field_values?.['trl.parent'] ?? '';
+      const child = relation.field_values?.['trl.child'] ?? '';
+      if (!byId.has(parent) || !byId.has(child)) return false;
+      return inside.has(parent) || inside.has(child);
+    })
+    .sort((a, b) => a.no.localeCompare(b.no, 'en', { numeric: true }));
+  for (const relation of touching) {
+    shown.add(relation.field_values?.['trl.parent'] ?? '');
+    shown.add(relation.field_values?.['trl.child'] ?? '');
+  }
+  const ordered = tables
+    .filter((table) => shown.has(table.id))
+    .sort((a, b) => a.no.localeCompare(b.no, 'en', { numeric: true }));
+  const boxes: ErdBox[] = ordered.map((table) => {
+    const values = table.field_values;
+    const parent = values?.['tbl.super'] ? byId.get(values['tbl.super']) : undefined;
+    const sub = [
+      parent ? `← ${tableName(parent, options.physical)}` : '',
+      options.detail?.get(table.id) ?? '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const outside = !inside.has(table.id);
+    return {
+      id: table.id,
+      label: tableName(table, options.physical),
+      kind: outside
+        ? `이웃 · ${subjectOf(table)}`
+        : `테이블${values?.['tbl.type'] ? ' · ' + values['tbl.type'] : ''}`,
+      ...(sub ? { sub } : {}),
+      band: subjectOf(table),
+      tone: outside ? 'external' : 'plain',
+    };
+  });
+  const bandNames = [...new Set([...areas, ...boxes.map((box) => box.band)])];
+  const bands = bandNames.map((name) => ({
+    id: name,
+    label: opened.has(name) ? name : `${name} (이웃)`,
+  }));
+  const lines: ErdLine[] = touching.map((relation, index) => {
+    const values = relation.field_values;
+    return {
+      id: relation.id,
+      from: values?.['trl.parent'] ?? '',
+      to: values?.['trl.child'] ?? '',
+      number: index + 1,
+      ...(relation.title ? { label: relation.title } : {}),
+      ends: {
+        from: 'one',
+        to: values?.['trl.card'] === '1:1' ? 'one' : 'many',
+        optional: Boolean(values?.['trl.optional']),
+        dashed: !values?.['trl.ident'],
+      },
+      relation,
+    };
+  });
+  return { boxes, lines, bands };
+}
+
+/** 상자 둘째 줄의 컬럼 글 — 키: 외래 키 컬럼 이름(둘까지 + 외 n) · 전체: 컬럼 수 */
+export function columnDetail(
+  columns: readonly ColumnRecord[],
+  level: Level,
+  physical: boolean,
+): Map<string, string> {
+  const grouped = new Map<string, ColumnRecord[]>();
+  for (const column of columns) {
+    const table = column.field_values?.['col.table'];
+    if (!table) continue;
+    grouped.set(table, [...(grouped.get(table) ?? []), column]);
+  }
+  const result = new Map<string, string>();
+  for (const [table, list] of grouped) {
+    if (level === '전체') {
+      result.set(table, `컬럼 ${list.length}`);
+      continue;
+    }
+    const names = list.map((column) =>
+      physical && column.field_values?.['col.pname']
+        ? column.field_values['col.pname']
+        : (column.title ?? column.no),
+    );
+    result.set(
+      table,
+      `FK ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` 외 ${names.length - 2}` : ''}`,
+    );
+  }
+  return result;
+}

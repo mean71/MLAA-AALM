@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  columnDetail,
+  erdGraph,
+  levelOf,
   nextStep,
   relationFrom,
   steps,
   subjectMap,
+  tableName,
   tabPath,
+  type ColumnRecord,
   type RelationRecord,
   type TableRecord,
 } from './data-design';
@@ -99,5 +104,70 @@ describe('주소와 관계의 방향', () => {
     });
     expect(relationFrom(relation('1', 'a', 'b'), 'b').other).toBe('a');
     expect(relationFrom(relation('2', 'a', 'a'), 'a').role).toBe('자기 참조');
+  });
+});
+
+describe('ERD 표기', () => {
+  const tables = [
+    {
+      ...table('a', '계정'),
+      field_values: { ...table('a', '계정').field_values!, 'tbl.pname': 'account' },
+    },
+    {
+      ...table('b', '계정'),
+      field_values: { ...table('b', '계정').field_values!, 'tbl.super': 'a' },
+    },
+    table('c', '기록'),
+    table('d', '기록'),
+  ];
+  const relations = [relation('1', 'a', 'c'), relation('2', 'c', 'd'), relation('3', 'a', 'a')];
+
+  it('연 영역의 테이블과 관계로 이어진 이웃만 — 이웃끼리 관계는 넣지 않는다', () => {
+    const graph = erdGraph(tables, relations, ['계정'], { physical: false });
+    expect(graph.boxes.map((box) => [box.id, box.tone])).toEqual([
+      ['a', 'plain'],
+      ['b', 'plain'],
+      ['c', 'external'],
+    ]);
+    expect(graph.lines.map((line) => [line.id, line.number])).toEqual([
+      ['1', 1],
+      ['3', 2],
+    ]);
+    expect(graph.bands.map((band) => band.label)).toEqual(['계정', '기록 (이웃)']);
+    expect(graph.boxes[1].sub).toBe('← a');
+  });
+
+  it('끝 모양 — 부모 하나 · 1:N 여럿 · 비식별 점선, 자기 참조는 부모 = 자식', () => {
+    const graph = erdGraph(tables, relations, ['계정'], { physical: false });
+    expect(graph.lines[0].ends).toEqual({ from: 'one', to: 'many', optional: false, dashed: true });
+    expect(graph.lines[1].from).toBe(graph.lines[1].to);
+  });
+
+  it('물리 이름이 비면 논리 이름에 표지', () => {
+    expect(tableName(tables[0], true)).toBe('account');
+    expect(tableName(tables[2], true)).toBe('c (물리 이름 미정)');
+  });
+
+  it('보기 단계는 넷 밖이면 영역 · 컬럼 글은 키 = 외래 키 이름 · 전체 = 수', () => {
+    expect(levelOf('엉뚱')).toBe('영역');
+    const column = (id: string, owner: string): ColumnRecord => ({
+      id,
+      no: 'COL-' + id,
+      title: '칸' + id,
+      version: 1,
+      state: '초안',
+      field_values: {
+        'col.table': owner,
+        'col.order': 1,
+        'col.lname': '칸' + id,
+        'col.notnull': true,
+        'col.pii': false,
+        'col.enc': false,
+        'col.view': '둘 다',
+      } as ColumnRecord['field_values'],
+    });
+    const columns = ['1', '2', '3'].map((id) => column(id, 'c'));
+    expect(columnDetail(columns, '키', false).get('c')).toBe('FK 칸1, 칸2 외 1');
+    expect(columnDetail(columns, '전체', false).get('c')).toBe('컬럼 3');
   });
 });

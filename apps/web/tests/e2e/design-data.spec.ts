@@ -261,6 +261,18 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
     );
     expect(await unnamed(member)).toEqual([]);
     await shot(member, '관계-모델');
+    // 연 영역을 그림으로 — 상자 · 선 수를 읽어 주고, 상자를 고르면 옆 패널에 관계가 보인다
+    await member.getByRole('button', { name: '연 영역을 그림으로 보기' }).click();
+    const figure = member.getByRole('group', { name: /^그룹·계정 ERD — 상자 \d+ · 선 \d+$/ });
+    await expect(figure).toBeVisible();
+    await figure.getByRole('button', { name: /^조직 — 테이블/ }).click();
+    await expect(member.getByRole('complementary', { name: '고른 테이블' })).toContainText(
+      '그림의 관계',
+    );
+    await member.getByRole('button', { name: '전체', exact: true }).click();
+    await expect(figure).toContainText('컬럼 2');
+    expect(await unnamed(member)).toEqual([]);
+    await shot(member, '관계-그림');
   });
 
   await test.step('무결성 탭에서 강제 위치로 거른다', async () => {

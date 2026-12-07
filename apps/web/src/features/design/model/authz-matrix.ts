@@ -72,14 +72,18 @@ export function columnGroups(roles: readonly AuthzRole[], role: string): MatrixC
   return result;
 }
 
-/** 행위 거르기 */
+/** 행위 거르기 · 이름 찾기 */
 export function filterActions(
   actions: readonly AuthzAction[],
   cells: readonly AuthzCell[],
   filter: ActionFilter,
+  keyword = '',
 ): AuthzAction[] {
   const conditional = new Set(cells.filter((c) => c.value === '조건').map((c) => c.action_id));
+  const word = keyword.trim().toLowerCase();
   return actions.filter((action) => {
+    // 이름 찾기 — 행위 이름이나 행위 ID에 든 글
+    if (word && !(action.name + ' ' + action.action_id).toLowerCase().includes(word)) return false;
     switch (filter) {
       case 'human':
         return action.human_only;

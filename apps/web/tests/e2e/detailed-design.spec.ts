@@ -199,6 +199,11 @@ test('권한 매트릭스에서 역할 하나를 따라 읽고 조건을 펼친 
   await expect(grid.getByText('상담 운영 기준')).toBeVisible();
   await shot(member, 'dsn-41-condition');
 
+  // 이름 찾기 — 행위 이름이나 ID
+  await member.getByLabel('행위 찾기').fill('취소');
+  await expect(member.getByRole('status').filter({ hasText: '행위 1 / 3' })).toBeVisible();
+  await member.getByLabel('행위 찾기').fill('');
+
   // 거르기 — 어느 역할에도 예 · 조건이 없는 행위(빈 칸은 기본 거부)
   await member.getByLabel('역할', { exact: true }).selectOption({ label: '모든 역할' });
   await member

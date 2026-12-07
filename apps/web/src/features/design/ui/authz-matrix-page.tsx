@@ -55,13 +55,14 @@ export function AuthzMatrixPage({ projectId }: { projectId: string }) {
   const [tab, setTab] = useState<Tab>('matrix');
   const [role, setRole] = useState('');
   const [filter, setFilter] = useState<ActionFilter>('all');
+  const [keyword, setKeyword] = useState('');
   const query = useAuthzMatrix(projectId, recordId);
   const data = query.data;
 
   const find = useMemo(() => cellIndex(data?.cells ?? []), [data]);
   const actions = useMemo(
-    () => filterActions(data?.actions ?? [], data?.cells ?? [], filter),
-    [data, filter],
+    () => filterActions(data?.actions ?? [], data?.cells ?? [], filter, keyword),
+    [data, filter, keyword],
   );
   const groups = useMemo(() => columnGroups(data?.roles ?? [], role), [data, role]);
   const byId = useMemo(() => new Map((data?.actions ?? []).map((a) => [a.action_id, a])), [data]);
@@ -207,6 +208,20 @@ export function AuthzMatrixPage({ projectId }: { projectId: string }) {
                     data-design-id="PG-DSN-41:q"
                     className="flex flex-wrap items-center gap-x-4 gap-y-2"
                   >
+                    <label className="flex items-center gap-2">
+                      <span aria-hidden="true" className="text-md text-text-muted">
+                        행위 찾기
+                      </span>
+                      <input
+                        type="search"
+                        aria-label="행위 찾기"
+                        placeholder="이름이나 행위 ID"
+                        maxLength={100}
+                        className={SELECT + ' w-48'}
+                        value={keyword}
+                        onChange={(e) => setKeyword(e.target.value)}
+                      />
+                    </label>
                     <label className="flex items-center gap-2">
                       <span aria-hidden="true" className="text-md text-text-muted">
                         역할

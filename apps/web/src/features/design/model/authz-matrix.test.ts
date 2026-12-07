@@ -70,4 +70,11 @@ describe('권한 매트릭스 모델', () => {
     expect(ids('conditional')).toEqual(['P-B']);
     expect(ids('no-role')).toEqual(['P-C']);
   });
+
+  test('이름 찾기 — 행위 이름이나 ID에 든 글, 거르기와 함께', () => {
+    const name = ACTIONS[1].name;
+    expect(filterActions(ACTIONS, CELLS, 'all', name).map((a) => a.action_id)).toEqual(['P-B']);
+    expect(filterActions(ACTIONS, CELLS, 'all', ' p-c ').map((a) => a.action_id)).toEqual(['P-C']);
+    expect(filterActions(ACTIONS, CELLS, 'agent', 'p-c')).toEqual([]);
+  });
 });

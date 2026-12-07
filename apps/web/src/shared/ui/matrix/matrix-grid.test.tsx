@@ -74,6 +74,25 @@ describe('행렬', () => {
     expect(second).toHaveFocus();
   });
 
+  test('고른 칸의 줄 머리 · 열 머리를 강조하고, 행렬을 떠나면 강조를 거둔다', () => {
+    const table = grid();
+    const head = within(table).getByRole('rowheader', { name: /주문 취소/ });
+    expect(head).not.toHaveAttribute('data-current');
+    const cell = within(table).getByLabelText('주문 취소 · 상담원: 조건');
+    fireEvent.focus(cell);
+    fireEvent.click(cell);
+    expect(head).toHaveAttribute('data-current', 'true');
+    expect(within(table).getByRole('columnheader', { name: '상담원' })).toHaveAttribute(
+      'data-current',
+      'true',
+    );
+    expect(within(table).getByRole('columnheader', { name: '관리자' })).not.toHaveAttribute(
+      'data-current',
+    );
+    fireEvent.blur(cell, { relatedTarget: document.body });
+    expect(head).not.toHaveAttribute('data-current');
+  });
+
   test('줄 머리를 누르면 그 줄 아래에 줄의 내용이 열리고 다시 누르면 닫힌다', () => {
     const table = grid();
     const head = within(table).getByRole('rowheader', { name: /주문 보기/ });

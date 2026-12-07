@@ -84,6 +84,10 @@ export function MatrixGrid({
   const [open, setOpen] = useState<Open>(null);
   const [focus, setFocus] = useState<{ row: number; column: number }>({ row: 0, column: -1 });
   const cells = useRef(new Map<string, HTMLElement>());
+  // 고른 칸의 줄 머리 · 열 머리 강조 — 행렬 안에 초점이 있을 때만(처음 열 때는 강조 없음)
+  const [active, setActive] = useState(false);
+  const current = (row: number, column: number) =>
+    active && (row < 0 || focus.row === row) && (column < 0 || focus.column === column);
 
   const cellRef = useCallback(
     (row: number, column: number) => (node: HTMLElement | null) => {
@@ -155,7 +159,15 @@ export function MatrixGrid({
         className="hidden overflow-auto rounded-card border border-surface-border bg-surface-raised tablet:block"
         style={{ maxHeight }}
       >
-        <table role="grid" aria-label={label} className="border-separate border-spacing-0 text-md">
+        <table
+          role="grid"
+          aria-label={label}
+          className="border-separate border-spacing-0 text-md"
+          onFocus={() => setActive(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setActive(false);
+          }}
+        >
           <thead>
             {grouped ? (
               <tr>
@@ -189,13 +201,15 @@ export function MatrixGrid({
                   {rowHeader}
                 </th>
               )}
-              {columns.map((column) => (
+              {columns.map((column, columnIndex) => (
                 <th
                   key={column.key}
                   scope="col"
+                  data-current={current(-1, columnIndex) && focus.column >= 0 ? 'true' : undefined}
                   className={cn(
                     'sticky z-20 min-w-16 border-b border-l border-table-border bg-table-header-bg px-2 py-2 text-center text-sm font-bold break-keep text-text-strong',
                     grouped ? 'top-9' : 'top-0',
+                    current(-1, columnIndex) && focus.column >= 0 && 'bg-state-selected underline',
                   )}
                 >
                   {column.header}
@@ -220,9 +234,11 @@ export function MatrixGrid({
                         toggle(row, null);
                       }}
                       onKeyDown={(event) => onKey(event, rowIndex, -1)}
+                      data-current={current(rowIndex, -1) ? 'true' : undefined}
                       className={cn(
                         'sticky left-0 z-10 border-r border-b border-surface-divider bg-surface-raised px-3 py-2 text-left align-top font-normal',
                         rowDetail && 'cursor-pointer hover:bg-state-hover',
+                        current(rowIndex, -1) && 'bg-state-selected',
                         'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
                       )}
                       style={{ minWidth: rowHeaderWidth, width: rowHeaderWidth }}

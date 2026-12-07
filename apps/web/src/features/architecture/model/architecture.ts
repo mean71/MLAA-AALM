@@ -154,6 +154,7 @@ export function graphOf(
   const names = new Map(elements.map((e) => [e.id, e.title]));
   const nodes: GraphNode[] = elements.map((e) => ({
     id: e.id,
+    key: e.no,
     label: e.title,
     kind: kindText(e),
     sub:

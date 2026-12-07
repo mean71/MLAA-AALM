@@ -1,0 +1,27 @@
+package dev.mlaa.foundation.records.spi;
+
+import java.util.Map;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * 종류 고유 검사 — 칸의 형 · 필수 · 코드 값(종류 정의)으로는 가릴 수 없는, 다른 기록을 따라가야 하는 규칙(계층의 순환 · 놓을 수 있는 자리 같은 것)을 그 종류를
+ * 가진 모듈이 채운다.
+ *
+ * <p>기록 엔진이 값을 검증한 뒤, 버전을 넣기 전에 같은 트랜잭션에서 부른다 — 만들기 · 고치기 · 변경 요청 반영 · 복원이 모두 같은 검사를 지난다. 어긋나면 칸
+ * 경로(「/field_values/칸」)와 함께 422로 실패한다.
+ */
+public interface KindChecks {
+
+  /** 맡는 기록 종류 */
+  String kind();
+
+  /**
+   * 그 종류의 새 값을 본다.
+   *
+   * @param projectId 프로젝트
+   * @param recordId 고치는 기록(새 기록이거나 아직 정해지지 않았으면 null)
+   * @param values 검증을 지난 값 묶음(줄 배열을 뺀 칸)
+   */
+  void check(UUID projectId, @Nullable UUID recordId, Map<String, Object> values);
+}

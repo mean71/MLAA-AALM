@@ -1,0 +1,22 @@
+{
+ "form": "WBS 표",
+ "title": "WBS 표",
+ "kind": "WBS 요소",
+ "rows": "작업",
+ "page_size": 100,
+ "columns": [
+  {"key": "wbs_no", "title": "WBS 번호"},
+  {"key": "name", "title": "작업 이름", "field": "wbs.name"},
+  {"key": "level", "title": "계층", "field": "wbs.level"},
+  {"key": "done", "title": "완료 기준", "field": "wbs.done"},
+  {"key": "assignee", "title": "담당", "empty": "담당 없음"},
+  {"key": "start_plan", "title": "시작 예정", "field": "wbs.start_plan"},
+  {"key": "due", "title": "마감", "field": "wbs.due"},
+  {"key": "size", "title": "추정 크기", "field": "wbs.size"},
+  {"key": "requirements", "title": "연결된 요구", "empty": "미연결"}
+ ],
+ "summary": [
+  {"label": "작업 수", "of": "rows"},
+  {"label": "승인된 작업 수", "of": "approved"}
+ ]
+}

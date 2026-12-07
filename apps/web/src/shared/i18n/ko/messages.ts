@@ -941,6 +941,7 @@ export const messages = {
   'nav.group.design': '설계',
   'nav.interfaces': '인터페이스 설계',
   'page.interfaces.title': '인터페이스 설계',
+  'nav.work': 'WBS · 일정',
   'page.requirements.title': '요구사항',
   'nav.group.change': '변경 관리',
   'nav.changes': '변경 요청',

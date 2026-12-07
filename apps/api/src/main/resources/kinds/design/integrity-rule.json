@@ -1,0 +1,44 @@
+{
+ "kind": "무결성 규칙",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "ITR-",
+  "digits": 4,
+  "action": "P-DATA-DESIGN-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "itr.text",
+   "type": "text",
+   "required": true,
+   "max": 20000
+  },
+  {
+   "key": "itr.kind",
+   "type": "code",
+   "required": true,
+   "values": [
+    "개체",
+    "참조",
+    "사용자 정의",
+    "도메인"
+   ]
+  },
+  {
+   "key": "itr.where",
+   "type": "code",
+   "required": true,
+   "values": [
+    "DB 제약",
+    "DB 제약 + 서비스",
+    "트리거",
+    "서비스",
+    "검사기",
+    "없음"
+   ]
+  }
+ ]
+}

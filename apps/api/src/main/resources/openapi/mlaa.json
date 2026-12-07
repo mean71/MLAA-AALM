@@ -22487,6 +22487,24 @@
              },
              "field_values": {
               "$ref": "#/components/schemas/FieldValuesTBL"
+             },
+             "description": {
+              "type": "string",
+              "description": "설명(없으면 빔)"
+             },
+             "column_count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "컬럼 수 — 이 테이블을 가리키는 컬럼 기록(휴지통 · 폐기 뺌)을 센다"
+             },
+             "req_count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "관련 요구 수 — 이 테이블과 이어진 요구 기록(살아 있는 추적 링크)을 센다"
+             },
+             "owner": {
+              "type": "string",
+              "description": "소유 모듈(없으면 빔 — 테이블 소유자를 정한 기록이 있을 때만)"
              }
             }
            }
@@ -22972,10 +22990,11 @@
        "type": "string",
        "enum": [
         "키",
-        "모두"
+        "모두",
+        "없음"
        ]
       },
-      "description": "키 컬럼만 / 모든 컬럼"
+      "description": "키 컬럼만 / 모든 컬럼 / 컬럼 없이(테이블과 관계만 — 주제 영역 지도)"
      },
      {
       "name": "view",
@@ -33040,7 +33059,8 @@
       "enum": [
        "개체",
        "참조",
-       "사용자 정의"
+       "사용자 정의",
+       "도메인"
       ],
       "description": "무결성 종류"
      },
@@ -33048,6 +33068,7 @@
       "type": "string",
       "enum": [
        "DB 제약",
+       "DB 제약 + 서비스",
        "트리거",
        "서비스",
        "검사기",
@@ -33082,7 +33103,8 @@
        "행위",
        "추적 링크",
        "이력",
-       "코드"
+       "코드",
+       "연관"
       ],
       "description": "테이블 유형"
      },

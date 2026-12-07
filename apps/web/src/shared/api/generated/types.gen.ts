@@ -1321,11 +1321,11 @@ export type FieldValuesIntr = {
     /**
      * 무결성 종류
      */
-    'itr.kind': '개체' | '참조' | '사용자 정의';
+    'itr.kind': '개체' | '참조' | '사용자 정의' | '도메인';
     /**
      * 강제 위치
      */
-    'itr.where': 'DB 제약' | '트리거' | '서비스' | '검사기' | '없음';
+    'itr.where': 'DB 제약' | 'DB 제약 + 서비스' | '트리거' | '서비스' | '검사기' | '없음';
 };
 
 /**
@@ -1343,7 +1343,7 @@ export type FieldValuesTbl = {
     /**
      * 테이블 유형
      */
-    'tbl.type': '기본' | '행위' | '추적 링크' | '이력' | '코드';
+    'tbl.type': '기본' | '행위' | '추적 링크' | '이력' | '코드' | '연관';
     /**
      * 상위 유형 테이블 · 참조 칸(저장할 때 추적 링크를 함께 만든다)
      */
@@ -13968,6 +13968,22 @@ export type GetProjectsProjectIdDataDesignTablesResponses = {
              */
             approved_version?: number;
             field_values?: FieldValuesTbl;
+            /**
+             * 설명(없으면 빔)
+             */
+            description?: string;
+            /**
+             * 컬럼 수 — 이 테이블을 가리키는 컬럼 기록(휴지통 · 폐기 뺌)을 센다
+             */
+            column_count?: number;
+            /**
+             * 관련 요구 수 — 이 테이블과 이어진 요구 기록(살아 있는 추적 링크)을 센다
+             */
+            req_count?: number;
+            /**
+             * 소유 모듈(없으면 빔 — 테이블 소유자를 정한 기록이 있을 때만)
+             */
+            owner?: string;
         }>;
         total: number;
         page: number;
@@ -14155,9 +14171,9 @@ export type GetProjectsProjectIdDataDesignErdData = {
          */
         subject?: string;
         /**
-         * 키 컬럼만 / 모든 컬럼
+         * 키 컬럼만 / 모든 컬럼 / 컬럼 없이(테이블과 관계만 — 주제 영역 지도)
          */
-        columns?: '키' | '모두';
+        columns?: '키' | '모두' | '없음';
         /**
          * 논리 / 물리 보기
          */

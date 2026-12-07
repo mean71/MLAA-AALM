@@ -133,12 +133,14 @@ function SummaryStrip({
         const body = (
           <>
             <span className="block truncate text-sm text-text-muted">{tile.label}</span>
-            <span className="mt-1 flex items-baseline gap-1">
-              <b className="font-mono text-2xl text-text-strong">
+            <span className="mt-1 flex flex-wrap items-baseline gap-x-1">
+              <b className="font-mono text-2xl whitespace-nowrap text-text-strong">
                 {tile.value === undefined ? '…' : tile.value}
               </b>
               {tile.of !== undefined ? (
-                <span className="font-mono text-md text-text-muted">/ {tile.of}</span>
+                <span className="font-mono text-md whitespace-nowrap text-text-muted">
+                  / {tile.of}
+                </span>
               ) : null}
               {tile.note ? <span className="text-sm text-text-subtle">{tile.note}</span> : null}
             </span>

@@ -982,6 +982,8 @@ export const messages = {
   'nav.decisions': '의사결정',
   'nav.work': 'WBS · 일정',
   'page.requirements.title': '요구사항',
+  'nav.group.design': '설계',
+  'nav.screenDesign': '화면 설계',
   'nav.group.change': '변경 관리',
   'nav.changes': '변경 요청',
   'page.changes.title': '변경 요청',

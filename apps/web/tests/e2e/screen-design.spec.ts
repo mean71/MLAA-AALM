@@ -1,0 +1,227 @@
+import { expect, test, type Page } from '@playwright/test';
+import { addVirtualAuthenticator, collectFailures, shot, signupOwnerAndLogin } from './helpers';
+
+// 진짜 서버로 도는 줄 — 화면과 화면 설계서를 일괄 쓰기(로그인한 계정의 쓰기 길)로 싣고 →
+// 메뉴 「설계 › 화면 설계」의 화면 목록에서 찾아 화면 상세 설계를 열고 → 자료에서 그린 화면 그림을 보고 →
+// 테마를 바꾸고 → 구성요소 표의 줄로 그림의 번호를 찾고 → 그릴 수 없는 구성요소의 까닭을 본다.
+// 같은 일을 마우스 없이 키보드로 끝까지 한 번 더 한다.
+
+async function api(page: Page, method: string, url: string, body?: unknown) {
+  return page.evaluate(
+    async ({ method, url, body }) => {
+      const xsrf = document.cookie
+        .split(';')
+        .map((part) => part.trim().split('='))
+        .find(([name]) => name === 'XSRF-TOKEN');
+      const headers: Record<string, string> = { Accept: 'application/json' };
+      if (method !== 'GET') {
+        headers['Content-Type'] = 'application/json';
+        headers['Idempotency-Key'] = crypto.randomUUID();
+        headers['X-XSRF-TOKEN'] = xsrf ? decodeURIComponent(xsrf.slice(1).join('=')) : '';
+      }
+      const response = await fetch('/api/v1' + url, {
+        method,
+        headers,
+        credentials: 'include',
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return { status: response.status, json: await response.json().catch(() => null) };
+    },
+    { method, url, body },
+  );
+}
+
+/** 서버는 화면이 정한 새 기록 ID를 지금 시각의 7판 꼴만 받는다 */
+function idV7(seq: number) {
+  const time = Date.now().toString(16).padStart(12, '0');
+  const tail = crypto.randomUUID().replace(/-/g, '').slice(0, 15);
+  const hex = `${time}7${seq.toString(16).padStart(3, '0')}${'89ab'[seq % 4]}${tail}`;
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+function batch() {
+  const parent = idV7(1);
+  const screen = idV7(2);
+  const design = idV7(3);
+  return {
+    ids: { parent, screen, design },
+    request: {
+      mode: '전부 아니면 없음',
+      items: [
+        {
+          op: '만들기',
+          client_key: 'parent',
+          record_id: parent,
+          kind: '화면',
+          title: '설계',
+          field_values: { 'scr.ext_no': 'PG-DSN-00', 'scr.page_kind': '틀' },
+        },
+        {
+          op: '만들기',
+          client_key: 'screen',
+          record_id: screen,
+          kind: '화면',
+          title: '요구 목록',
+          field_values: {
+            'scr.ext_no': 'PG-REQ-01',
+            'scr.page_kind': '목록',
+            'scr.parent': parent,
+            'scr.purpose': '요구를 찾아 고른다',
+            'scr.done': '찾던 요구가 열려 있다',
+          },
+        },
+        {
+          op: '만들기',
+          client_key: 'design',
+          record_id: design,
+          kind: '화면 설계서',
+          title: '요구 목록 화면 설계',
+          field_values: {
+            'sds.screen': screen,
+            sci_lines: [
+              { 'sci.no': '1', 'sci.name': '머리', 'sci.kind': '영역' },
+              {
+                'sci.no': '2',
+                'sci.name': '요구사항',
+                'sci.kind': '표시',
+                'sci.parent': '1',
+                'sci.ui_type': '화면 제목',
+              },
+              {
+                'sci.no': '3',
+                'sci.name': '요구 만들기',
+                'sci.kind': '버튼',
+                'sci.parent': '1',
+                'sci.ui_type': '버튼',
+              },
+              { 'sci.no': '4', 'sci.name': '목록', 'sci.kind': '영역' },
+              {
+                'sci.no': '5',
+                'sci.name': '요구 표',
+                'sci.kind': '표',
+                'sci.parent': '4',
+                'sci.ui_type': '표(그리드)',
+                'sci.columns': '번호\n이름\n상태',
+              },
+              {
+                'sci.no': '6',
+                'sci.name': '분류 목차',
+                'sci.kind': '입력',
+                'sci.parent': '4',
+                'sci.ui_type': '체크박스',
+                'sci.expr': '아이콘과 글자',
+              },
+            ],
+            scl_lines: [
+              { 'scl.area': '1', 'scl.place': '위' },
+              { 'scl.area': '4', 'scl.place': '본문', 'scl.width': 12 },
+            ],
+          },
+        },
+      ],
+    },
+  };
+}
+
+test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 구성요소를 찾고, 그릴 수 없는 까닭을 본다 — 키보드로도', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(150_000);
+  const tag = String(Date.now());
+  await addVirtualAuthenticator(context, page);
+  const failures = collectFailures(page);
+  await signupOwnerAndLogin(page, tag);
+  await page.getByRole('button', { name: '프로젝트 만들기' }).click();
+  await page.getByLabel('프로젝트 이름').fill(`화면 설계 ${tag.slice(-6)}`);
+  await page.getByRole('button', { name: '만들기', exact: true }).click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  const projectId = new URL(page.url()).pathname.split('/')[2]!;
+
+  const { request, ids } = batch();
+  const loaded = await api(page, 'POST', `/projects/${projectId}/records:batch`, request);
+  expect(loaded.status, JSON.stringify(loaded.json)).toBeLessThan(300);
+
+  // 메뉴 → 화면 목록 → 화면 상세 설계
+  await page.getByRole('link', { name: '화면 설계' }).click();
+  await expect(page.getByRole('heading', { name: /^화면 설계/ })).toBeVisible();
+  await expect(page.getByText('PG-REQ-01')).toBeVisible();
+  await shot(page, 'm12-PG-DSN-11');
+  // 종류로 거르면 서버가 그 종류만 돌려준다 — 「틀」은 부모 화면 하나, 설계서 없는 화면만도 그 하나
+  await page.getByLabel('종류').selectOption('틀');
+  await expect(page.getByRole('link', { name: '요구 목록' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '설계', exact: true })).toBeVisible();
+  await page.getByLabel('종류').selectOption('');
+  const noDesign = page.getByLabel('화면 설계서 없는 화면만');
+  await noDesign.click();
+  await expect(noDesign).toBeChecked();
+  await expect(page.getByRole('link', { name: '요구 목록' })).toHaveCount(0);
+  await noDesign.click();
+  await expect(noDesign).not.toBeChecked();
+  await page.getByRole('link', { name: '요구 목록' }).click();
+  await expect(page).toHaveURL(new RegExp(`/design/screens/${ids.screen}$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'PG-REQ-01 요구 목록' })).toBeVisible();
+
+  // 그림 — 대체 글 · 머리의 폭과 줄인 비율 · 그릴 수 없음 수
+  const picture = page.getByRole('img', {
+    name: /^화면 그림 — PG-REQ-01 요구 목록 · PC \d+px를 \d+%로 줄여 봄/,
+  });
+  await expect(picture).toBeVisible();
+  await expect(picture).toHaveAccessibleName(/그릴 수 없음 1\)$/);
+  await expect(page.getByText(/PC \d+px · \d+%로 줄여 봄/)).toBeVisible();
+  await expect(page.getByText(/화면 설계 v1 · 대응표 판 1 · 토큰 판 3 · 밝은 테마/)).toBeVisible();
+  // 실제 크기로 보면 대체 글도 실제 크기 — 다시 폭에 맞춤
+  await page.getByRole('button', { name: '실제 크기' }).click();
+  await expect(page.getByRole('img', { name: /PC \d+px 실제 크기 · / })).toBeVisible();
+  await page.getByRole('button', { name: '폭에 맞춤' }).click();
+  await expect(picture).toBeVisible();
+  await shot(page, 'm12-PG-DSN-12-밝음');
+
+  // 테마를 바꾸면 그림도 같은 토큰으로 다시 칠해지고 근거에 테마가 바뀐다
+  await page.getByRole('button', { name: '어둡게 바꾸기' }).click();
+  await expect(page.getByText(/토큰 판 3 · 어두운 테마/)).toBeVisible();
+  await shot(page, 'm12-PG-DSN-12-어두움');
+
+  // 구성요소 표의 줄 → 그림의 번호
+  const row = page.locator('tr[data-row-no="3"]');
+  await row.click();
+  await expect(row).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-drawing-no="3"]')).toHaveClass(/ring-2/);
+
+  // 그릴 수 없는 까닭 띠 → 표의 그 줄
+  await expect(page.getByText(/대응표에 없는 짝: 체크박스 · 아이콘과 글자/)).toBeVisible();
+  await page.getByRole('button', { name: '6 분류 목차' }).click();
+  await expect(page.locator('tr[data-row-no="6"]')).toBeFocused();
+
+  // 키보드만으로 — 목록에서 Tab으로 이름 링크에 가 Enter, 표의 줄에서 Enter · Esc
+  await page.getByRole('button', { name: '밝게 바꾸기' }).click();
+  await page.goto(`/projects/${projectId}/design/screens`);
+  const link = page.getByRole('link', { name: '요구 목록' });
+  await expect(link).toBeVisible();
+  for (let i = 0; i < 80 && !(await link.evaluate((el) => el === document.activeElement)); i += 1)
+    await page.keyboard.press('Tab');
+  await expect(link).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'PG-REQ-01 요구 목록' })).toBeVisible();
+  const first = page.locator('tr[data-row-no="1"]');
+  for (let i = 0; i < 80 && !(await first.evaluate((el) => el === document.activeElement)); i += 1)
+    await page.keyboard.press('Tab');
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('tr[data-row-no="3"]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-drawing-no="3"]')).toHaveClass(/ring-2/);
+  await expect(page.getByRole('status').filter({ hasText: '구성요소 3' })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('tr[data-row-no="3"]')).toHaveAttribute('aria-selected', 'false');
+
+  // 로그인 전 내 계정 401 · 아직 게시하지 않은 고지 문서 404는 가입 · 로그인 화면이 늘 받는 응답이라 뺀다
+  expect(
+    failures.filter(
+      (line) =>
+        !/^401 GET \/api\/v1\/me /.test(line) &&
+        !/^404 GET \/api\/v1\/public\/legal-documents /.test(line),
+    ),
+  ).toEqual([]);
+});

@@ -1683,7 +1683,7 @@ export type FieldValuesCap = {
 /**
  * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
  */
-export type FieldValues2a = FieldValuesReq | FieldValuesRg | FieldValuesDgm | FieldValuesMig | FieldValuesMrun | FieldValuesCht | FieldValuesGoal | FieldValuesKpi | FieldValuesStk | FieldValuesPer | FieldValuesOreq | FieldValuesBpf | FieldValuesBpa | FieldValuesIss | FieldValuesImpv | FieldValuesUcs | FieldValuesMpol | FieldValuesIntr | FieldValuesTbl | FieldValuesCol | FieldValuesTrl | FieldValuesIdx | FieldValuesTcn | FieldValuesCap | FieldValuesDec | FieldValuesJi | FieldValuesWbs | FieldValuesRsk | FieldValuesTd;
+export type FieldValues2a = FieldValuesReq | FieldValuesRg | FieldValuesDgm | FieldValuesMig | FieldValuesMrun | FieldValuesCht | FieldValuesGoal | FieldValuesKpi | FieldValuesStk | FieldValuesPer | FieldValuesOreq | FieldValuesBpf | FieldValuesBpa | FieldValuesIss | FieldValuesImpv | FieldValuesUcs | FieldValuesMpol | FieldValuesIntr | FieldValuesTbl | FieldValuesCol | FieldValuesTrl | FieldValuesIdx | FieldValuesTcn | FieldValuesCap | FieldValuesDec | FieldValuesJi | FieldValuesWbs | FieldValuesRsk | FieldValuesTd | FieldValuesScr | FieldValuesSds;
 
 /**
  * API 밖 쓰기 조사 결론의 지금 값(가장 큰 변경 번호)
@@ -3629,6 +3629,533 @@ export type DecisionLinked = {
 };
 
 /**
+ * 화면 버전의 종류별 칸 값
+ */
+export type FieldValuesScr = {
+    /**
+     * 화면 경로(URL)
+     */
+    'scr.path'?: string;
+    /**
+     * 부모 화면 — 메뉴 구조에서 바로 위 화면 기록 ID
+     */
+    'scr.parent'?: string;
+    /**
+     * 형제 화면 안 차례
+     */
+    'scr.order'?: number;
+    /**
+     * 화면 목적
+     */
+    'scr.purpose'?: string;
+    /**
+     * 화면 종류(목록 · 상세 · 탭 · 대화 상자 등 — 값 목록은 정하는 중이라 글)
+     */
+    'scr.page_kind'?: string;
+    /**
+     * 주 사용자
+     */
+    'scr.persona'?: string;
+    /**
+     * 화면 릴리스
+     */
+    'scr.release'?: string;
+    /**
+     * 화면 틀
+     */
+    'scr.frame'?: string;
+    /**
+     * 화면 완료 결과 — 일을 끝내면 어떻게 되나
+     */
+    'scr.done'?: string;
+    /**
+     * 원래 번호 — 다른 곳에서 가져온 화면의 번호(가져온 번호를 찾기 · 머리에 보임)
+     */
+    'scr.ext_no'?: string;
+};
+
+/**
+ * 화면 설계서 버전의 종류별 칸 값 — 항목 · 영역 배치 · 동작 · 검증 · 권한별 차이 · 상태 문구 줄
+ */
+export type FieldValuesSds = {
+    /**
+     * 설계서의 화면 기록 ID
+     */
+    'sds.screen': string;
+    /**
+     * 그림 도구 링크
+     */
+    'scr.figma'?: string;
+    /**
+     * 그림 도구 링크 확인 날짜
+     */
+    'scr.figma_at'?: string;
+    /**
+     * 화면 항목(구성요소 · 영역)
+     */
+    sci_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 화면 항목 번호 — 그림 위 번호와 같음. 새 줄은 비워 보내면 서버가 매김
+         */
+        'sci.no'?: string;
+        /**
+         * 항목 이름
+         */
+        'sci.name': string;
+        /**
+         * 항목 종류
+         */
+        'sci.kind': '입력' | '표시' | '버튼' | '링크' | '표' | '영역';
+        /**
+         * 부모 영역 — 같은 버전 안 종류가 영역인 항목의 번호(비면 화면 바로 아래, 순환 없음)
+         */
+        'sci.parent'?: string;
+        /**
+         * UI 유형
+         */
+        'sci.ui_type'?: string;
+        /**
+         * 표현
+         */
+        'sci.expr'?: string;
+        /**
+         * 크기
+         */
+        'sci.size'?: string;
+        /**
+         * 아이콘 낱말
+         */
+        'sci.icon'?: string;
+        /**
+         * 입력이 필수인가
+         */
+        'sci.required'?: boolean;
+        /**
+         * 기본값
+         */
+        'sci.default'?: string;
+        /**
+         * 형식
+         */
+        'sci.fmt'?: string;
+        /**
+         * 계산 규칙
+         */
+        'sci.calc_rule'?: string;
+        /**
+         * 값의 뜻
+         */
+        'sci.meaning'?: string;
+        /**
+         * 예시 값
+         */
+        'sci.example'?: string;
+        /**
+         * 표의 열 이름 — 한 줄에 하나
+         */
+        'sci.columns'?: string;
+        /**
+         * 선택지 — 한 줄에 하나
+         */
+        'sci.options'?: string;
+    }>;
+    /**
+     * 영역 배치 — 영역 항목 하나에 한 줄
+     */
+    scl_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 배치할 영역 — 같은 버전 안 종류가 영역인 항목의 번호
+         */
+        'scl.area': string;
+        /**
+         * 영역 자리
+         */
+        'scl.place': '위' | '본문' | '옆' | '아래';
+        /**
+         * 12칸 폭 가운데 몫(1 ~ 12)
+         */
+        'scl.width'?: number;
+        /**
+         * 영역 모양
+         */
+        'scl.shape'?: string;
+        /**
+         * 영역 안 항목 배치(쌓기 · 나란히 · 격자 n칸)
+         */
+        'scl.layout'?: string;
+        /**
+         * 정렬
+         */
+        'scl.align'?: string;
+        /**
+         * 옆 자리의 쪽
+         */
+        'scl.side'?: string;
+    }>;
+    /**
+     * 동작
+     */
+    sca_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 동작 번호 — 새 줄은 비워 보내면 서버가 매김
+         */
+        'sca.no'?: string;
+        /**
+         * 계기
+         */
+        'sca.trigger'?: string;
+        /**
+         * 대상 항목 번호(화면 열림이면 빔)
+         */
+        'sca.item'?: string;
+        /**
+         * 조건
+         */
+        'sca.cond'?: string;
+        /**
+         * 처리
+         */
+        'sca.process'?: string;
+        /**
+         * 메시지
+         */
+        'sca.message'?: string;
+        /**
+         * 실패했을 때
+         */
+        'sca.on_fail'?: string;
+    }>;
+    /**
+     * 입력 검증
+     */
+    scv_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 검증 번호 — 새 줄은 비워 보내면 서버가 매김
+         */
+        'scv.no'?: string;
+        /**
+         * 대상 항목 번호
+         */
+        'scv.item'?: string;
+        /**
+         * 규칙
+         */
+        'scv.rule': string;
+        /**
+         * 실패 문구
+         */
+        'scv.message'?: string;
+        /**
+         * 검증 시점
+         */
+        'scv.when'?: string;
+    }>;
+    /**
+     * 권한별 차이
+     */
+    scp_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 역할
+         */
+        'scp.role': string;
+        /**
+         * 대상
+         */
+        'scp.target'?: string;
+        /**
+         * 그 역할에 허용
+         */
+        'scp.allowed'?: boolean;
+    }>;
+    /**
+     * 상태 문구
+     */
+    scs_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 상태
+         */
+        'scs.state': string;
+        /**
+         * 보일 문구
+         */
+        'scs.text'?: string;
+        /**
+         * 다음 행동
+         */
+        'scs.next'?: string;
+    }>;
+};
+
+/**
+ * 화면 하나를 그리는 데 쓰는 값 — 화면 설계서의 지금 버전과 그 화면 · 부모 화면 · 형제 탭. 탭이 있는 화면은 부모와 탭의 항목을 합쳐 싣는다. 대응 결과 · 수 · 대응표 판 · 토큰 판 · 폭 · 테마는 화면이 계산한다(저장하지 않음)
+ */
+export type ScreenDrawingModel = {
+    head: {
+        screen_record_id: string;
+        design_record_id: string;
+        /**
+         * 화면 기록 번호
+         */
+        no: string;
+        title?: string;
+        /**
+         * 원래 번호(없으면 빔)
+         */
+        ext_no?: string;
+        /**
+         * 화면 종류(없으면 빔)
+         */
+        page_kind?: string;
+        purpose?: string;
+        done?: string;
+        /**
+         * 부모 화면(없으면 null)
+         */
+        parent?: {
+            id: string;
+            /**
+             * 기록 번호
+             */
+            no: string;
+            title?: string;
+            /**
+             * 원래 번호(없으면 빔)
+             */
+            ext_no?: string;
+        } | null;
+        /**
+         * 함께 그리는 탭 — 탭이면 그 형제 탭, 탭을 가진 화면이면 그 탭(없으면 빈 목록)
+         */
+        tabs: Array<{
+            id: string;
+            /**
+             * 기록 번호
+             */
+            no: string;
+            title?: string;
+            /**
+             * 원래 번호(없으면 빔)
+             */
+            ext_no?: string;
+            /**
+             * 그 탭의 화면 설계서(없으면 빔)
+             */
+            design_record_id?: string;
+            /**
+             * 지금 보는 화면인가
+             */
+            current: boolean;
+        }>;
+    };
+    /**
+     * 영역 — 종류가 영역인 항목 줄과 그 배치 줄
+     */
+    areas: Array<{
+        /**
+         * 이 줄이 온 화면 기록 — 탭이면 부모 화면이나 그 탭
+         */
+        source_screen_id: string;
+        /**
+         * 영역 항목 번호
+         */
+        no: string;
+        name: string;
+        /**
+         * 부모 영역 번호(없으면 빔)
+         */
+        parent?: string;
+        /**
+         * 영역 배치 줄(없으면 null — 화면이 화면 종류의 기본 배치로 채움)
+         */
+        layout?: {
+            /**
+             * 영역 자리
+             */
+            place?: '위' | '본문' | '옆' | '아래';
+            /**
+             * 12칸 폭 가운데 몫(1 ~ 12)
+             */
+            width?: number;
+            /**
+             * 영역 모양
+             */
+            shape?: string;
+            /**
+             * 영역 안 항목 배치(쌓기 · 나란히 · 격자 n칸)
+             */
+            layout?: string;
+            /**
+             * 정렬
+             */
+            align?: string;
+            /**
+             * 옆 자리의 쪽
+             */
+            side?: string;
+        } | null;
+    }>;
+    /**
+     * 구성요소 — 영역이 아닌 항목 줄(영역 차례 · 번호 차례)
+     */
+    items: Array<{
+        /**
+         * 이 줄이 온 화면 기록 — 탭이면 부모 화면이나 그 탭
+         */
+        source_screen_id: string;
+        /**
+         * 화면 항목 번호 — 그림 위 번호와 같음. 새 줄은 비워 보내면 서버가 매김
+         */
+        no: string;
+        /**
+         * 항목 이름
+         */
+        name: string;
+        /**
+         * 항목 종류
+         */
+        kind: '입력' | '표시' | '버튼' | '링크' | '표' | '영역';
+        /**
+         * 부모 영역 — 같은 버전 안 종류가 영역인 항목의 번호(비면 화면 바로 아래, 순환 없음)
+         */
+        parent?: string;
+        /**
+         * UI 유형
+         */
+        ui_type?: string;
+        /**
+         * 표현
+         */
+        expr?: string;
+        /**
+         * 크기
+         */
+        size?: string;
+        /**
+         * 아이콘 낱말
+         */
+        icon?: string;
+        /**
+         * 입력이 필수인가
+         */
+        required?: boolean;
+        /**
+         * 기본값
+         */
+        default?: string;
+        /**
+         * 예시 값
+         */
+        example?: string;
+        /**
+         * 선택지 — 한 줄에 하나
+         */
+        options?: string;
+        /**
+         * 표의 열 이름 — 한 줄에 하나
+         */
+        columns?: string;
+        /**
+         * 값의 뜻
+         */
+        meaning?: string;
+    }>;
+    basis: {
+        /**
+         * 그린 화면 설계서 버전(지금 버전)
+         */
+        design_version: number;
+        /**
+         * 승인본 버전(없으면 빔)
+         */
+        approved_version?: number;
+        /**
+         * 화면 설계서의 상태(계산)
+         */
+        state: '초안' | '승인' | '승인 뒤 고침' | '폐기';
+    };
+};
+
+/**
+ * 화면 목록 한 쪽
+ */
+export type ScreenListPage = {
+    items: Array<{
+        id: string;
+        /**
+         * 기록 번호
+         */
+        no: string;
+        /**
+         * 화면 이름
+         */
+        title?: string;
+        /**
+         * 화면 번호(원래 번호, 없으면 빔)
+         */
+        ext_no?: string;
+        /**
+         * 페이지 종류(없으면 빔)
+         */
+        page_kind?: string;
+        /**
+         * 부모 화면(없으면 null)
+         */
+        parent: {
+            id: string;
+            /**
+             * 기록 번호
+             */
+            no: string;
+            title?: string;
+            /**
+             * 원래 번호(없으면 빔)
+             */
+            ext_no?: string;
+        } | null;
+        /**
+         * 상태(계산)
+         */
+        state: '초안' | '승인' | '승인 뒤 고침';
+        version: number;
+        /**
+         * 지금 버전을 쓴 때
+         */
+        changed_at: string;
+        /**
+         * 이 화면의 화면 설계서(없으면 null — 화면 설계서 유무, 계산)
+         */
+        design_record_id: string | null;
+    }>;
+    total: number;
+    page: number;
+    size: number;
+};
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export type RecordViewWritable = {
@@ -4198,7 +4725,7 @@ export type FieldValuesUcsWritable = {
 /**
  * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
  */
-export type FieldValues2aWritable = FieldValuesReqWritable | FieldValuesRg | FieldValuesDgmWritable | FieldValuesMigWritable | FieldValuesMrunWritable | FieldValuesCht | FieldValuesGoal | FieldValuesKpi | FieldValuesStk | FieldValuesPer | FieldValuesOreq | FieldValuesBpfWritable | FieldValuesBpaWritable | FieldValuesIss | FieldValuesImpv | FieldValuesUcsWritable | FieldValuesMpol | FieldValuesIntr | FieldValuesTbl | FieldValuesCol | FieldValuesTrl | FieldValuesIdx | FieldValuesTcn | FieldValuesCap | FieldValuesDecWritable | FieldValuesJiWritable | FieldValuesWbs | FieldValuesRsk | FieldValuesTd;
+export type FieldValues2aWritable = FieldValuesReqWritable | FieldValuesRg | FieldValuesDgmWritable | FieldValuesMigWritable | FieldValuesMrunWritable | FieldValuesCht | FieldValuesGoal | FieldValuesKpi | FieldValuesStk | FieldValuesPer | FieldValuesOreq | FieldValuesBpfWritable | FieldValuesBpaWritable | FieldValuesIss | FieldValuesImpv | FieldValuesUcsWritable | FieldValuesMpol | FieldValuesIntr | FieldValuesTbl | FieldValuesCol | FieldValuesTrl | FieldValuesIdx | FieldValuesTcn | FieldValuesCap | FieldValuesDecWritable | FieldValuesJiWritable | FieldValuesWbs | FieldValuesRsk | FieldValuesTd | FieldValuesScr | FieldValuesSdsWritable;
 
 /**
  * 기준 기록에 직접 이어진 링크 하나. 저장된 출발 → 상대 방향을 뒤집지 않는다. direction=in이면 표시 상대는 출발 끝(상대 판 = from_ver), out이면 상대 끝(상대 판 = to_ver)
@@ -4799,6 +5326,266 @@ export type TechDebtItemWritable = {
      * 관련 요소 · 결정(추적 링크)
      */
     related?: Array<RecordRef>;
+};
+
+/**
+ * 화면 설계서 버전의 종류별 칸 값 — 항목 · 영역 배치 · 동작 · 검증 · 권한별 차이 · 상태 문구 줄
+ */
+export type FieldValuesSdsWritable = {
+    /**
+     * 설계서의 화면 기록 ID
+     */
+    'sds.screen': string;
+    /**
+     * 그림 도구 링크
+     */
+    'scr.figma'?: string;
+    /**
+     * 그림 도구 링크 확인 날짜
+     */
+    'scr.figma_at'?: string;
+    /**
+     * 화면 항목(구성요소 · 영역)
+     */
+    sci_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 화면 항목 번호 — 그림 위 번호와 같음. 새 줄은 비워 보내면 서버가 매김
+         */
+        'sci.no'?: string;
+        /**
+         * 항목 이름
+         */
+        'sci.name': string;
+        /**
+         * 항목 종류
+         */
+        'sci.kind': '입력' | '표시' | '버튼' | '링크' | '표' | '영역';
+        /**
+         * 부모 영역 — 같은 버전 안 종류가 영역인 항목의 번호(비면 화면 바로 아래, 순환 없음)
+         */
+        'sci.parent'?: string;
+        /**
+         * UI 유형
+         */
+        'sci.ui_type'?: string;
+        /**
+         * 표현
+         */
+        'sci.expr'?: string;
+        /**
+         * 크기
+         */
+        'sci.size'?: string;
+        /**
+         * 아이콘 낱말
+         */
+        'sci.icon'?: string;
+        /**
+         * 입력이 필수인가
+         */
+        'sci.required'?: boolean;
+        /**
+         * 기본값
+         */
+        'sci.default'?: string;
+        /**
+         * 형식
+         */
+        'sci.fmt'?: string;
+        /**
+         * 계산 규칙
+         */
+        'sci.calc_rule'?: string;
+        /**
+         * 값의 뜻
+         */
+        'sci.meaning'?: string;
+        /**
+         * 예시 값
+         */
+        'sci.example'?: string;
+        /**
+         * 표의 열 이름 — 한 줄에 하나
+         */
+        'sci.columns'?: string;
+        /**
+         * 선택지 — 한 줄에 하나
+         */
+        'sci.options'?: string;
+    }>;
+    /**
+     * 영역 배치 — 영역 항목 하나에 한 줄
+     */
+    scl_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 배치할 영역 — 같은 버전 안 종류가 영역인 항목의 번호
+         */
+        'scl.area': string;
+        /**
+         * 영역 자리
+         */
+        'scl.place': '위' | '본문' | '옆' | '아래';
+        /**
+         * 12칸 폭 가운데 몫(1 ~ 12)
+         */
+        'scl.width'?: number;
+        /**
+         * 영역 모양
+         */
+        'scl.shape'?: string;
+        /**
+         * 영역 안 항목 배치(쌓기 · 나란히 · 격자 n칸)
+         */
+        'scl.layout'?: string;
+        /**
+         * 정렬
+         */
+        'scl.align'?: string;
+        /**
+         * 옆 자리의 쪽
+         */
+        'scl.side'?: string;
+    }>;
+    /**
+     * 동작
+     */
+    sca_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 동작 번호 — 새 줄은 비워 보내면 서버가 매김
+         */
+        'sca.no'?: string;
+        /**
+         * 계기
+         */
+        'sca.trigger'?: string;
+        /**
+         * 대상 항목 번호(화면 열림이면 빔)
+         */
+        'sca.item'?: string;
+        /**
+         * 조건
+         */
+        'sca.cond'?: string;
+        /**
+         * 처리
+         */
+        'sca.process'?: string;
+        /**
+         * 메시지
+         */
+        'sca.message'?: string;
+        /**
+         * 실패했을 때
+         */
+        'sca.on_fail'?: string;
+    }>;
+    /**
+     * 입력 검증
+     */
+    scv_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 검증 번호 — 새 줄은 비워 보내면 서버가 매김
+         */
+        'scv.no'?: string;
+        /**
+         * 대상 항목 번호
+         */
+        'scv.item'?: string;
+        /**
+         * 규칙
+         */
+        'scv.rule': string;
+        /**
+         * 실패 문구
+         */
+        'scv.message'?: string;
+        /**
+         * 검증 시점
+         */
+        'scv.when'?: string;
+    }>;
+    /**
+     * 권한별 차이
+     */
+    scp_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 역할
+         */
+        'scp.role': string;
+        /**
+         * 대상
+         */
+        'scp.target'?: string;
+        /**
+         * 그 역할에 허용
+         */
+        'scp.allowed'?: boolean;
+    }>;
+    /**
+     * 상태 문구
+     */
+    scs_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 상태
+         */
+        'scs.state': string;
+        /**
+         * 보일 문구
+         */
+        'scs.text'?: string;
+        /**
+         * 다음 행동
+         */
+        'scs.next'?: string;
+    }>;
 };
 
 /**
@@ -14297,6 +15084,60 @@ export type GetRecordsRecordIdTableDetailResponses = {
 
 export type GetRecordsRecordIdTableDetailResponse = GetRecordsRecordIdTableDetailResponses[keyof GetRecordsRecordIdTableDetailResponses];
 
+export type GetRecordsRecordIdDrawingModelData = {
+    body?: never;
+    path: {
+        /**
+         * 화면 설계서 기록 — 화면 기록이면 그 화면의 화면 설계서
+         */
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/drawing-model';
+};
+
+export type GetRecordsRecordIdDrawingModelErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답(볼 수 없거나 없는 기록 · 휴지통 · 화면 설계서가 아직 없는 화면)
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답(화면 설계서 · 화면이 아닌 기록)
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetRecordsRecordIdDrawingModelError = GetRecordsRecordIdDrawingModelErrors[keyof GetRecordsRecordIdDrawingModelErrors];
+
+export type GetRecordsRecordIdDrawingModelResponses = {
+    /**
+     * 성공
+     */
+    200: ScreenDrawingModel;
+};
+
+export type GetRecordsRecordIdDrawingModelResponse = GetRecordsRecordIdDrawingModelResponses[keyof GetRecordsRecordIdDrawingModelResponses];
+
 export type GetProjectsProjectIdDataDesignErdData = {
     body?: never;
     path: {
@@ -17361,6 +18202,80 @@ export type PostRecheckTargetsReopenResponses = {
 };
 
 export type PostRecheckTargetsReopenResponse = PostRecheckTargetsReopenResponses[keyof PostRecheckTargetsReopenResponses];
+
+export type GetProjectsProjectIdScreensData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        /**
+         * 조건 — 페이지 종류(목록 · 상세 · 탭 …)
+         */
+        page_kind?: string;
+        /**
+         * 조건 — 상태(계산)
+         */
+        state?: '초안' | '승인' | '승인 뒤 고침';
+        /**
+         * 조건 — 공백 칩: 화면 설계서가 없는 화면만
+         */
+        only?: '화면 설계서 없음';
+        /**
+         * 정렬 — 화면 번호 순(기본) · 거꾸로 · 이름 순
+         */
+        sort?: 'no' | '-no' | 'title';
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/screens';
+};
+
+export type GetProjectsProjectIdScreensErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답(볼 수 없거나 없는 프로젝트)
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답(조건 값이 맞지 않음)
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdScreensError = GetProjectsProjectIdScreensErrors[keyof GetProjectsProjectIdScreensErrors];
+
+export type GetProjectsProjectIdScreensResponses = {
+    /**
+     * 성공
+     */
+    200: ScreenListPage;
+};
+
+export type GetProjectsProjectIdScreensResponse = GetProjectsProjectIdScreensResponses[keyof GetProjectsProjectIdScreensResponses];
 
 export type PostOrgActionGrantsData = {
     body: {

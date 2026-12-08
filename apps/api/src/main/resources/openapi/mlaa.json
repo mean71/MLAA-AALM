@@ -23098,6 +23098,122 @@
     }
    }
   },
+  "/api/v1/records/{record_id}/drawing-model": {
+   "get": {
+    "operationId": "get_records_record_id_drawing_model",
+    "tags": [
+     "화면 설계"
+    ],
+    "summary": "화면 설계서 하나의 화면 그림 자료 — 머리 · 탭 합침 · 영역 · 구성요소 · 그린 근거 버전",
+    "x-mlaa-definition": "Q-0048-22",
+    "x-mlaa-action": "P-VIEW-CONTENT",
+    "x-mlaa-wave": "2-가",
+    "parameters": [
+     {
+      "name": "record_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "description": "화면 설계서 기록 — 화면 기록이면 그 화면의 화면 설계서"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScreenDrawingModel"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "실패 — 문제 응답(볼 수 없거나 없는 기록 · 휴지통 · 화면 설계서가 아직 없는 화면)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "실패 — 문제 응답(화면 설계서 · 화면이 아닌 기록)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/projects/{project_id}/data-design/erd": {
    "get": {
     "operationId": "get_projects_project_id_data_design_erd",
@@ -30889,6 +31005,176 @@
     }
    }
   },
+  "/api/v1/projects/{project_id}/screens": {
+   "get": {
+    "operationId": "get_projects_project_id_screens",
+    "tags": [
+     "화면 설계"
+    ],
+    "summary": "화면 목록 — 화면마다 한 줄(번호 · 이름 · 페이지 종류 · 부모 화면 · 상태 · 화면 설계서 유무), 거르기 · 정렬 · 쪽 나누기",
+    "x-mlaa-definition": "Q-0048-01",
+    "x-mlaa-action": "P-VIEW-CONTENT",
+    "x-mlaa-wave": "2-가",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/q"
+     },
+     {
+      "name": "page_kind",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "조건 — 페이지 종류(목록 · 상세 · 탭 …)"
+     },
+     {
+      "name": "state",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "초안",
+        "승인",
+        "승인 뒤 고침"
+       ]
+      },
+      "description": "조건 — 상태(계산)"
+     },
+     {
+      "name": "only",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "화면 설계서 없음"
+       ]
+      },
+      "description": "조건 — 공백 칩: 화면 설계서가 없는 화면만"
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "no",
+        "-no",
+        "title"
+       ],
+       "default": "no"
+      },
+      "description": "정렬 — 화면 번호 순(기본) · 거꾸로 · 이름 순"
+     },
+     {
+      "$ref": "#/components/parameters/page"
+     },
+     {
+      "$ref": "#/components/parameters/size"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScreenListPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "실패 — 문제 응답(볼 수 없거나 없는 프로젝트)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "실패 — 문제 응답(조건 값이 맞지 않음)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/org/action-grants": {
    "post": {
     "operationId": "post_org_action_grants",
@@ -34278,6 +34564,12 @@
      },
      {
       "$ref": "#/components/schemas/FieldValuesTD"
+     },
+     {
+      "$ref": "#/components/schemas/FieldValuesSCR"
+     },
+     {
+      "$ref": "#/components/schemas/FieldValuesSDS"
      }
     ]
    },
@@ -37499,6 +37791,949 @@
      "id",
      "no"
     ]
+   },
+   "FieldValuesSCR": {
+    "type": "object",
+    "description": "화면 버전의 종류별 칸 값",
+    "properties": {
+     "scr.path": {
+      "type": "string",
+      "description": "화면 경로(URL)",
+      "maxLength": 500,
+      "x-mlaa-item": "DI-489"
+     },
+     "scr.parent": {
+      "type": "string",
+      "format": "uuid",
+      "description": "부모 화면 — 메뉴 구조에서 바로 위 화면 기록 ID",
+      "x-mlaa-item": "DI-490"
+     },
+     "scr.order": {
+      "type": "integer",
+      "description": "형제 화면 안 차례",
+      "x-mlaa-item": "DI-491"
+     },
+     "scr.purpose": {
+      "type": "string",
+      "description": "화면 목적",
+      "maxLength": 4000,
+      "x-mlaa-item": "DI-492"
+     },
+     "scr.page_kind": {
+      "type": "string",
+      "description": "화면 종류(목록 · 상세 · 탭 · 대화 상자 등 — 값 목록은 정하는 중이라 글)",
+      "maxLength": 50,
+      "x-mlaa-item": "DI-493"
+     },
+     "scr.persona": {
+      "type": "string",
+      "description": "주 사용자",
+      "maxLength": 200,
+      "x-mlaa-item": "DI-494"
+     },
+     "scr.release": {
+      "type": "string",
+      "description": "화면 릴리스",
+      "maxLength": 50,
+      "x-mlaa-item": "DI-495"
+     },
+     "scr.frame": {
+      "type": "string",
+      "description": "화면 틀",
+      "maxLength": 200,
+      "x-mlaa-item": "DI-496"
+     },
+     "scr.done": {
+      "type": "string",
+      "description": "화면 완료 결과 — 일을 끝내면 어떻게 되나",
+      "maxLength": 4000,
+      "x-mlaa-item": "DI-1391"
+     },
+     "scr.ext_no": {
+      "type": "string",
+      "description": "원래 번호 — 다른 곳에서 가져온 화면의 번호(가져온 번호를 찾기 · 머리에 보임)",
+      "maxLength": 100
+     }
+    },
+    "additionalProperties": false
+   },
+   "FieldValuesSDS": {
+    "type": "object",
+    "description": "화면 설계서 버전의 종류별 칸 값 — 항목 · 영역 배치 · 동작 · 검증 · 권한별 차이 · 상태 문구 줄",
+    "properties": {
+     "sds.screen": {
+      "type": "string",
+      "format": "uuid",
+      "description": "설계서의 화면 기록 ID",
+      "x-mlaa-item": "DI-943"
+     },
+     "scr.figma": {
+      "type": "string",
+      "description": "그림 도구 링크",
+      "maxLength": 2048,
+      "x-mlaa-item": "DI-497"
+     },
+     "scr.figma_at": {
+      "type": "string",
+      "format": "date",
+      "description": "그림 도구 링크 확인 날짜",
+      "x-mlaa-item": "DI-498"
+     },
+     "sci_lines": {
+      "type": "array",
+      "description": "화면 항목(구성요소 · 영역)",
+      "items": {
+       "type": "object",
+       "description": "화면 항목(구성요소 · 영역) 한 줄",
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422",
+         "minimum": 1
+        },
+        "client_line_key": {
+         "type": "string",
+         "description": "새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다",
+         "maxLength": 100,
+         "writeOnly": true
+        },
+        "sci.no": {
+         "type": "string",
+         "description": "화면 항목 번호 — 그림 위 번호와 같음. 새 줄은 비워 보내면 서버가 매김",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-503"
+        },
+        "sci.name": {
+         "type": "string",
+         "description": "항목 이름",
+         "maxLength": 200,
+         "x-mlaa-item": "DI-504"
+        },
+        "sci.kind": {
+         "type": "string",
+         "description": "항목 종류",
+         "enum": [
+          "입력",
+          "표시",
+          "버튼",
+          "링크",
+          "표",
+          "영역"
+         ],
+         "x-mlaa-item": "DI-505"
+        },
+        "sci.parent": {
+         "type": "string",
+         "description": "부모 영역 — 같은 버전 안 종류가 영역인 항목의 번호(비면 화면 바로 아래, 순환 없음)",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-1274"
+        },
+        "sci.ui_type": {
+         "type": "string",
+         "description": "UI 유형",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1431"
+        },
+        "sci.expr": {
+         "type": "string",
+         "description": "표현",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1432"
+        },
+        "sci.size": {
+         "type": "string",
+         "description": "크기",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-1433"
+        },
+        "sci.icon": {
+         "type": "string",
+         "description": "아이콘 낱말",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1434"
+        },
+        "sci.required": {
+         "type": "boolean",
+         "description": "입력이 필수인가",
+         "x-mlaa-item": "DI-506"
+        },
+        "sci.default": {
+         "type": "string",
+         "description": "기본값",
+         "maxLength": 500,
+         "x-mlaa-item": "DI-507"
+        },
+        "sci.fmt": {
+         "type": "string",
+         "description": "형식",
+         "maxLength": 500,
+         "x-mlaa-item": "DI-509"
+        },
+        "sci.calc_rule": {
+         "type": "string",
+         "description": "계산 규칙",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1272"
+        },
+        "sci.meaning": {
+         "type": "string",
+         "description": "값의 뜻",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1392"
+        },
+        "sci.example": {
+         "type": "string",
+         "description": "예시 값",
+         "maxLength": 1000,
+         "x-mlaa-item": "DI-1393"
+        },
+        "sci.columns": {
+         "type": "string",
+         "description": "표의 열 이름 — 한 줄에 하나",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1394"
+        },
+        "sci.options": {
+         "type": "string",
+         "description": "선택지 — 한 줄에 하나",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1395"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "sci.name",
+        "sci.kind"
+       ]
+      }
+     },
+     "scl_lines": {
+      "type": "array",
+      "description": "영역 배치 — 영역 항목 하나에 한 줄",
+      "items": {
+       "type": "object",
+       "description": "영역 배치 — 영역 항목 하나에 한 줄 한 줄",
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422",
+         "minimum": 1
+        },
+        "client_line_key": {
+         "type": "string",
+         "description": "새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다",
+         "maxLength": 100,
+         "writeOnly": true
+        },
+        "scl.area": {
+         "type": "string",
+         "description": "배치할 영역 — 같은 버전 안 종류가 영역인 항목의 번호",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-1435"
+        },
+        "scl.place": {
+         "type": "string",
+         "description": "영역 자리",
+         "enum": [
+          "위",
+          "본문",
+          "옆",
+          "아래"
+         ],
+         "x-mlaa-item": "DI-1436"
+        },
+        "scl.width": {
+         "type": "integer",
+         "description": "12칸 폭 가운데 몫(1 ~ 12)",
+         "x-mlaa-item": "DI-1437"
+        },
+        "scl.shape": {
+         "type": "string",
+         "description": "영역 모양",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1438"
+        },
+        "scl.layout": {
+         "type": "string",
+         "description": "영역 안 항목 배치(쌓기 · 나란히 · 격자 n칸)",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1439"
+        },
+        "scl.align": {
+         "type": "string",
+         "description": "정렬",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1440"
+        },
+        "scl.side": {
+         "type": "string",
+         "description": "옆 자리의 쪽",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1441"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "scl.area",
+        "scl.place"
+       ]
+      }
+     },
+     "sca_lines": {
+      "type": "array",
+      "description": "동작",
+      "items": {
+       "type": "object",
+       "description": "동작 한 줄",
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422",
+         "minimum": 1
+        },
+        "client_line_key": {
+         "type": "string",
+         "description": "새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다",
+         "maxLength": 100,
+         "writeOnly": true
+        },
+        "sca.no": {
+         "type": "string",
+         "description": "동작 번호 — 새 줄은 비워 보내면 서버가 매김",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-510"
+        },
+        "sca.trigger": {
+         "type": "string",
+         "description": "계기",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-511"
+        },
+        "sca.item": {
+         "type": "string",
+         "description": "대상 항목 번호(화면 열림이면 빔)",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-512"
+        },
+        "sca.cond": {
+         "type": "string",
+         "description": "조건",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-513"
+        },
+        "sca.process": {
+         "type": "string",
+         "description": "처리",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1396"
+        },
+        "sca.message": {
+         "type": "string",
+         "description": "메시지",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-516"
+        },
+        "sca.on_fail": {
+         "type": "string",
+         "description": "실패했을 때",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1400"
+        }
+       },
+       "additionalProperties": false
+      }
+     },
+     "scv_lines": {
+      "type": "array",
+      "description": "입력 검증",
+      "items": {
+       "type": "object",
+       "description": "입력 검증 한 줄",
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422",
+         "minimum": 1
+        },
+        "client_line_key": {
+         "type": "string",
+         "description": "새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다",
+         "maxLength": 100,
+         "writeOnly": true
+        },
+        "scv.no": {
+         "type": "string",
+         "description": "검증 번호 — 새 줄은 비워 보내면 서버가 매김",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-517"
+        },
+        "scv.item": {
+         "type": "string",
+         "description": "대상 항목 번호",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-518"
+        },
+        "scv.rule": {
+         "type": "string",
+         "description": "규칙",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-519"
+        },
+        "scv.message": {
+         "type": "string",
+         "description": "실패 문구",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-520"
+        },
+        "scv.when": {
+         "type": "string",
+         "description": "검증 시점",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1401"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "scv.rule"
+       ]
+      }
+     },
+     "scp_lines": {
+      "type": "array",
+      "description": "권한별 차이",
+      "items": {
+       "type": "object",
+       "description": "권한별 차이 한 줄",
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422",
+         "minimum": 1
+        },
+        "client_line_key": {
+         "type": "string",
+         "description": "새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다",
+         "maxLength": 100,
+         "writeOnly": true
+        },
+        "scp.role": {
+         "type": "string",
+         "description": "역할",
+         "maxLength": 200,
+         "x-mlaa-item": "DI-521"
+        },
+        "scp.target": {
+         "type": "string",
+         "description": "대상",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-522"
+        },
+        "scp.allowed": {
+         "type": "boolean",
+         "description": "그 역할에 허용",
+         "x-mlaa-item": "DI-523"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "scp.role"
+       ]
+      }
+     },
+     "scs_lines": {
+      "type": "array",
+      "description": "상태 문구",
+      "items": {
+       "type": "object",
+       "description": "상태 문구 한 줄",
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422",
+         "minimum": 1
+        },
+        "client_line_key": {
+         "type": "string",
+         "description": "새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다",
+         "maxLength": 100,
+         "writeOnly": true
+        },
+        "scs.state": {
+         "type": "string",
+         "description": "상태",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-524"
+        },
+        "scs.text": {
+         "type": "string",
+         "description": "보일 문구",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-525"
+        },
+        "scs.next": {
+         "type": "string",
+         "description": "다음 행동",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-526"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "scs.state"
+       ]
+      }
+     }
+    },
+    "required": [
+     "sds.screen"
+    ],
+    "additionalProperties": false
+   },
+   "ScreenDrawingModel": {
+    "type": "object",
+    "description": "화면 하나를 그리는 데 쓰는 값 — 화면 설계서의 지금 버전과 그 화면 · 부모 화면 · 형제 탭. 탭이 있는 화면은 부모와 탭의 항목을 합쳐 싣는다. 대응 결과 · 수 · 대응표 판 · 토큰 판 · 폭 · 테마는 화면이 계산한다(저장하지 않음)",
+    "required": [
+     "head",
+     "areas",
+     "items",
+     "basis"
+    ],
+    "properties": {
+     "head": {
+      "type": "object",
+      "required": [
+       "screen_record_id",
+       "design_record_id",
+       "no",
+       "tabs"
+      ],
+      "properties": {
+       "screen_record_id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "design_record_id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "no": {
+        "type": "string",
+        "description": "화면 기록 번호"
+       },
+       "title": {
+        "type": "string"
+       },
+       "ext_no": {
+        "type": "string",
+        "description": "원래 번호(없으면 빔)"
+       },
+       "page_kind": {
+        "type": "string",
+        "description": "화면 종류(없으면 빔)"
+       },
+       "purpose": {
+        "type": "string"
+       },
+       "done": {
+        "type": "string"
+       },
+       "parent": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "required": [
+         "id",
+         "no"
+        ],
+        "properties": {
+         "id": {
+          "type": "string",
+          "format": "uuid"
+         },
+         "no": {
+          "type": "string",
+          "description": "기록 번호"
+         },
+         "title": {
+          "type": "string"
+         },
+         "ext_no": {
+          "type": "string",
+          "description": "원래 번호(없으면 빔)"
+         }
+        },
+        "description": "부모 화면(없으면 null)"
+       },
+       "tabs": {
+        "type": "array",
+        "description": "함께 그리는 탭 — 탭이면 그 형제 탭, 탭을 가진 화면이면 그 탭(없으면 빈 목록)",
+        "items": {
+         "type": "object",
+         "required": [
+          "id",
+          "no",
+          "current"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "no": {
+           "type": "string",
+           "description": "기록 번호"
+          },
+          "title": {
+           "type": "string"
+          },
+          "ext_no": {
+           "type": "string",
+           "description": "원래 번호(없으면 빔)"
+          },
+          "design_record_id": {
+           "type": "string",
+           "format": "uuid",
+           "description": "그 탭의 화면 설계서(없으면 빔)"
+          },
+          "current": {
+           "type": "boolean",
+           "description": "지금 보는 화면인가"
+          }
+         }
+        }
+       }
+      }
+     },
+     "areas": {
+      "type": "array",
+      "description": "영역 — 종류가 영역인 항목 줄과 그 배치 줄",
+      "items": {
+       "type": "object",
+       "required": [
+        "source_screen_id",
+        "no",
+        "name"
+       ],
+       "properties": {
+        "source_screen_id": {
+         "type": "string",
+         "format": "uuid",
+         "description": "이 줄이 온 화면 기록 — 탭이면 부모 화면이나 그 탭"
+        },
+        "no": {
+         "type": "string",
+         "description": "영역 항목 번호"
+        },
+        "name": {
+         "type": "string"
+        },
+        "parent": {
+         "type": "string",
+         "description": "부모 영역 번호(없으면 빔)"
+        },
+        "layout": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "description": "영역 배치 줄(없으면 null — 화면이 화면 종류의 기본 배치로 채움)",
+         "properties": {
+          "place": {
+           "type": "string",
+           "description": "영역 자리",
+           "enum": [
+            "위",
+            "본문",
+            "옆",
+            "아래"
+           ],
+           "x-mlaa-item": "DI-1436"
+          },
+          "width": {
+           "type": "integer",
+           "description": "12칸 폭 가운데 몫(1 ~ 12)",
+           "x-mlaa-item": "DI-1437"
+          },
+          "shape": {
+           "type": "string",
+           "description": "영역 모양",
+           "x-mlaa-item": "DI-1438"
+          },
+          "layout": {
+           "type": "string",
+           "description": "영역 안 항목 배치(쌓기 · 나란히 · 격자 n칸)",
+           "x-mlaa-item": "DI-1439"
+          },
+          "align": {
+           "type": "string",
+           "description": "정렬",
+           "x-mlaa-item": "DI-1440"
+          },
+          "side": {
+           "type": "string",
+           "description": "옆 자리의 쪽",
+           "x-mlaa-item": "DI-1441"
+          }
+         }
+        }
+       }
+      }
+     },
+     "items": {
+      "type": "array",
+      "description": "구성요소 — 영역이 아닌 항목 줄(영역 차례 · 번호 차례)",
+      "items": {
+       "type": "object",
+       "required": [
+        "source_screen_id",
+        "no",
+        "name",
+        "kind"
+       ],
+       "properties": {
+        "source_screen_id": {
+         "type": "string",
+         "format": "uuid",
+         "description": "이 줄이 온 화면 기록 — 탭이면 부모 화면이나 그 탭"
+        },
+        "no": {
+         "type": "string",
+         "description": "화면 항목 번호 — 그림 위 번호와 같음. 새 줄은 비워 보내면 서버가 매김",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-503"
+        },
+        "name": {
+         "type": "string",
+         "description": "항목 이름",
+         "maxLength": 200,
+         "x-mlaa-item": "DI-504"
+        },
+        "kind": {
+         "type": "string",
+         "description": "항목 종류",
+         "enum": [
+          "입력",
+          "표시",
+          "버튼",
+          "링크",
+          "표",
+          "영역"
+         ],
+         "x-mlaa-item": "DI-505"
+        },
+        "parent": {
+         "type": "string",
+         "description": "부모 영역 — 같은 버전 안 종류가 영역인 항목의 번호(비면 화면 바로 아래, 순환 없음)",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-1274"
+        },
+        "ui_type": {
+         "type": "string",
+         "description": "UI 유형",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1431"
+        },
+        "expr": {
+         "type": "string",
+         "description": "표현",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1432"
+        },
+        "size": {
+         "type": "string",
+         "description": "크기",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-1433"
+        },
+        "icon": {
+         "type": "string",
+         "description": "아이콘 낱말",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1434"
+        },
+        "required": {
+         "type": "boolean",
+         "description": "입력이 필수인가",
+         "x-mlaa-item": "DI-506"
+        },
+        "default": {
+         "type": "string",
+         "description": "기본값",
+         "maxLength": 500,
+         "x-mlaa-item": "DI-507"
+        },
+        "example": {
+         "type": "string",
+         "description": "예시 값",
+         "maxLength": 1000,
+         "x-mlaa-item": "DI-1393"
+        },
+        "options": {
+         "type": "string",
+         "description": "선택지 — 한 줄에 하나",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1395"
+        },
+        "columns": {
+         "type": "string",
+         "description": "표의 열 이름 — 한 줄에 하나",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1394"
+        },
+        "meaning": {
+         "type": "string",
+         "description": "값의 뜻",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1392"
+        }
+       }
+      }
+     },
+     "basis": {
+      "type": "object",
+      "required": [
+       "design_version",
+       "state"
+      ],
+      "properties": {
+       "design_version": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "그린 화면 설계서 버전(지금 버전)"
+       },
+       "approved_version": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "승인본 버전(없으면 빔)"
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "초안",
+         "승인",
+         "승인 뒤 고침",
+         "폐기"
+        ],
+        "description": "화면 설계서의 상태(계산)"
+       }
+      }
+     }
+    }
+   },
+   "ScreenListPage": {
+    "type": "object",
+    "required": [
+     "items",
+     "total",
+     "page",
+     "size"
+    ],
+    "description": "화면 목록 한 쪽",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "no",
+        "parent",
+        "state",
+        "version",
+        "changed_at",
+        "design_record_id"
+       ],
+       "properties": {
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "no": {
+         "type": "string",
+         "description": "기록 번호"
+        },
+        "title": {
+         "type": "string",
+         "description": "화면 이름"
+        },
+        "ext_no": {
+         "type": "string",
+         "description": "화면 번호(원래 번호, 없으면 빔)"
+        },
+        "page_kind": {
+         "type": "string",
+         "description": "페이지 종류(없으면 빔)"
+        },
+        "parent": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "required": [
+          "id",
+          "no"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "no": {
+           "type": "string",
+           "description": "기록 번호"
+          },
+          "title": {
+           "type": "string"
+          },
+          "ext_no": {
+           "type": "string",
+           "description": "원래 번호(없으면 빔)"
+          }
+         },
+         "description": "부모 화면(없으면 null)"
+        },
+        "state": {
+         "type": "string",
+         "enum": [
+          "초안",
+          "승인",
+          "승인 뒤 고침"
+         ],
+         "description": "상태(계산)"
+        },
+        "version": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "changed_at": {
+         "type": "string",
+         "format": "date-time",
+         "description": "지금 버전을 쓴 때"
+        },
+        "design_record_id": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "format": "uuid",
+         "description": "이 화면의 화면 설계서(없으면 null — 화면 설계서 유무, 계산)"
+        }
+       }
+      }
+     },
+     "total": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "page": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "size": {
+      "type": "integer"
+     }
+    }
    }
   },
   "securitySchemes": {

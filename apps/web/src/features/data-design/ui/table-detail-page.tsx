@@ -1,16 +1,16 @@
 import { Link, useSearchParams } from 'react-router';
 
-import { HttpError } from '../../../../shared/api/http-error';
-import { problemShape } from '../../../../shared/api/problem-display';
-import { useRecord } from '../../../../shared/api/use-record';
-import { LinkButton } from '../../../../shared/ui/base/link-button';
-import { Skeleton } from '../../../../shared/ui/base/skeleton';
-import { StatusBadge } from '../../../../shared/ui/base/status-badge';
-import { DataTable } from '../../../../shared/ui/data-grid/data-table';
-import { ErrorState, NotFoundState } from '../../../../shared/ui/state/state-panel';
-import { RecordDetailFrame, RecordFieldRow, RecordSection } from '../../../foundation/records';
-import { RecordHistoryPanel } from '../../../overview';
-import { TraceLinksPanel } from '../../../trace';
+import { HttpError } from '../../../shared/api/http-error';
+import { problemShape } from '../../../shared/api/problem-display';
+import { useRecord } from '../../../shared/api/use-record';
+import { LinkButton } from '../../../shared/ui/base/link-button';
+import { Skeleton } from '../../../shared/ui/base/skeleton';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { DataTable } from '../../../shared/ui/data-grid/data-table';
+import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
+import { RecordDetailFrame, RecordFieldRow, RecordSection } from '../../foundation/records';
+import { RecordHistoryPanel } from '../../overview';
+import { TraceLinksPanel } from '../../trace';
 import { useIncoming, useModel, useTableDetail } from '../api/data-design';
 import {
   parentNeed,

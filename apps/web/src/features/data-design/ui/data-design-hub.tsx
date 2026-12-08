@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 
-import { cn } from '../../../../shared/lib/cn';
+import { cn } from '../../../shared/lib/cn';
 import { useColumnTotal, useModel, useRuleTotal, useTableTotal } from '../api/data-design';
 import { nextStep, steps, tabPath, TABS, type Counts, type HubTab } from '../model/data-design';
 

@@ -1,5 +1,5 @@
 import { useParams } from 'react-router';
-import { TableDetailPage } from '../../features/design/data';
+import { TableDetailPage } from '../../features/data-design';
 
 /** 테이블 상세 */
 export default function TableDetailRoute() {

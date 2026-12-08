@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 
-import { qOptions } from '../../../../shared/api/queries.generated';
+import { qOptions } from '../../../shared/api/queries.generated';
 import type { ColumnRecord, RelationRecord, RuleRecord, TableRecord } from '../model/data-design';
 
 export interface TableListQuery {

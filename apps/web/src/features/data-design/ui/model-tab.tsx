@@ -1,13 +1,13 @@
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
-import { SelectField, TextField } from '../../../../shared/ui/base/field';
-import { LinkButton } from '../../../../shared/ui/base/link-button';
-import { StatusBadge } from '../../../../shared/ui/base/status-badge';
-import { DataTable } from '../../../../shared/ui/data-grid/data-table';
-import { RelationGraph } from '../../../../shared/ui/relation-graph';
-import { ErrorState } from '../../../../shared/ui/state/state-panel';
-import { cn } from '../../../../shared/lib/cn';
+import { SelectField, TextField } from '../../../shared/ui/base/field';
+import { LinkButton } from '../../../shared/ui/base/link-button';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { DataTable } from '../../../shared/ui/data-grid/data-table';
+import { RelationGraph } from '../../../shared/ui/relation-graph';
+import { ErrorState } from '../../../shared/ui/state/state-panel';
+import { cn } from '../../../shared/lib/cn';
 import { useModel } from '../api/data-design';
 import {
   columnDetail,

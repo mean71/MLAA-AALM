@@ -219,13 +219,14 @@ class ProjectRoleIntegrationTests {
     assertThat(
             count(
                 "select count(*) from mlaa.record_kind_rule where project_id = '" + project + "'"))
-        .isEqualTo(4);
+        // 규칙이 있는 제품 종류 수 — 요구 · 요구사항 문서 · 결정 · 작업 · 데이터 설계 넷(테이블 · 컬럼 · 테이블 관계 · 무결성 규칙)
+        .isEqualTo(8);
     assertThat(
             count(
                 "select count(*) from mlaa.record_number_counter where project_id = '"
                     + project
                     + "'"))
-        .isEqualTo(4);
+        .isEqualTo(8);
     mvc.perform(get("/api/v1/projects").cookie(admin))
         .andExpect(jsonPath("$.items.length()").value(1))
         .andExpect(jsonPath("$.items[0].name").value("첫 프로젝트"));

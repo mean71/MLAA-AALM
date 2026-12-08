@@ -1,10 +1,10 @@
 import { useSearchParams } from 'react-router';
 
-import { SelectField, TextField } from '../../../../shared/ui/base/field';
-import { StatusBadge } from '../../../../shared/ui/base/status-badge';
-import { Tabs } from '../../../../shared/ui/base/tabs';
-import { DataTable } from '../../../../shared/ui/data-grid/data-table';
-import { ErrorState } from '../../../../shared/ui/state/state-panel';
+import { SelectField, TextField } from '../../../shared/ui/base/field';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { Tabs } from '../../../shared/ui/base/tabs';
+import { DataTable } from '../../../shared/ui/data-grid/data-table';
+import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { useRules, useRuleTotal } from '../api/data-design';
 import { RULE_KINDS, WHERES, type RuleRecord } from '../model/data-design';
 

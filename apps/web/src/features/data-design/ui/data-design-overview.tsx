@@ -1,8 +1,8 @@
 import { Link } from 'react-router';
 
-import { formatWhen } from '../../../../shared/lib/when';
-import { DataTable } from '../../../../shared/ui/data-grid/data-table';
-import { ErrorState } from '../../../../shared/ui/state/state-panel';
+import { formatWhen } from '../../../shared/lib/when';
+import { DataTable } from '../../../shared/ui/data-grid/data-table';
+import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { useModel } from '../api/data-design';
 import { steps, subjectMap, tabPath, type Step } from '../model/data-design';
 import { useDesignCounts } from './data-design-hub';

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
-import { SelectField } from '../../../../shared/ui/base/field';
-import { LinkButton } from '../../../../shared/ui/base/link-button';
-import { StatusBadge } from '../../../../shared/ui/base/status-badge';
-import { type Column } from '../../../../shared/ui/data-grid/data-table';
-import { ErrorState } from '../../../../shared/ui/state/state-panel';
-import { RecordListFrame } from '../../../foundation/records';
+import { SelectField } from '../../../shared/ui/base/field';
+import { LinkButton } from '../../../shared/ui/base/link-button';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { type Column } from '../../../shared/ui/data-grid/data-table';
+import { ErrorState } from '../../../shared/ui/state/state-panel';
+import { RecordListFrame } from '../../foundation/records';
 import { useModel, useTables } from '../api/data-design';
 import { NO_SUBJECT, subjectMap, tablePath, tabPath, type TableRecord } from '../model/data-design';
 

@@ -3,7 +3,7 @@ import type {
   FieldValuesIntr,
   FieldValuesTbl,
   FieldValuesTrl,
-} from '../../../../shared/api/generated/types.gen';
+} from '../../../shared/api/generated/types.gen';
 
 /** 데이터 설계 기록 한 줄 — 조회 응답의 공통 꼴(종류마다 값 묶음이 다르다) */
 export interface DesignRecord<Values> {

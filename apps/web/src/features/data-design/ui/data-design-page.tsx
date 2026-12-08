@@ -1,7 +1,7 @@
+import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 
-import { DocumentFormPage } from '../../../documents';
-import { tabPath, TABS, type HubTab } from '../model/data-design';
+import { TABS, type HubTab } from '../model/data-design';
 import { DataDesignHub } from './data-design-hub';
 import { DataDesignOverview } from './data-design-overview';
 import { IntegrityTab } from './integrity-tab';
@@ -13,12 +13,19 @@ export const TABLE_SPEC_FORM = '테이블 정의서';
 
 /**
  * 데이터 설계 메뉴 — 탭은 주소의 질의(tab)에 실린다(새로 고침 · 뒤로 가기에 그대로). 띠와 탭은 남고 그 아래 고른 탭의 화면이 놓인다.
+ * 문서 탭의 문서 보기는 화면 자리(라우트)가 엮어 넘긴다 — 업무 모듈끼리 서로 가져오지 않는다.
  */
-export function DataDesignPage({ projectId }: { projectId: string }) {
+export function DataDesignPage({
+  projectId,
+  documents,
+}: {
+  projectId: string;
+  /** 문서 탭에 놓을 문서 보기(양식 「테이블 정의서」) */
+  documents: ReactNode;
+}) {
   const [search] = useSearchParams();
   const asked = search.get('tab');
   const tab: HubTab = TABS.some((item) => item.id === asked) ? (asked as HubTab) : 'overview';
-  const base = '/projects/' + encodeURIComponent(projectId);
   return (
     <DataDesignHub projectId={projectId} tab={tab}>
       {tab === 'overview' ? (
@@ -30,11 +37,7 @@ export function DataDesignPage({ projectId }: { projectId: string }) {
       ) : tab === 'integrity' ? (
         <IntegrityTab projectId={projectId} />
       ) : (
-        <DocumentFormPage
-          projectId={projectId}
-          form={TABLE_SPEC_FORM}
-          back={{ to: tabPath(base, 'tables'), label: '테이블 정의서로' }}
-        />
+        documents
       )}
     </DataDesignHub>
   );

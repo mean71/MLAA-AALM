@@ -72,6 +72,8 @@ public final class DocumentDtos {
    * @param columns 표 절의 열
    * @param rows 표 절의 줄
    * @param nextCursor 표 절의 줄이 더 있으면 다음 쪽 열쇠(없으면 끝)
+   * @param notApplicableReason 이 절을 「해당 없음(검토함)」으로 정했으면 그 이유
+   * @param textSources 글 절의 원천
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record Section(
@@ -82,7 +84,23 @@ public final class DocumentDtos {
       @Nullable String text,
       @Nullable List<Column> columns,
       @Nullable List<Row> rows,
-      @JsonProperty("next_cursor") @Nullable String nextCursor) {}
+      @JsonProperty("next_cursor") @Nullable String nextCursor,
+      @JsonProperty("not_applicable_reason") @Nullable String notApplicableReason,
+      @JsonProperty("text_sources") @Nullable List<Source> textSources) {
+
+    /** 해당 없음 이유 · 글 원천이 없는 절 */
+    public Section(
+        String id,
+        String title,
+        int level,
+        String kind,
+        @Nullable String text,
+        @Nullable List<Column> columns,
+        @Nullable List<Row> rows,
+        @Nullable String nextCursor) {
+      this(id, title, level, kind, text, columns, rows, nextCursor, null, null);
+    }
+  }
 
   /**
    * 문서 보기.

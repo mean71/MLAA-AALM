@@ -9,6 +9,7 @@ import { RelationGraph } from '../../../shared/ui/relation-graph';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { cn } from '../../../shared/lib/cn';
 import { useModel } from '../api/data-design';
+import { erdNotation } from './erd-notation';
 import {
   columnDetail,
   erdGraph,
@@ -361,6 +362,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
               edges={graph.lines}
               bands={graph.bands}
               wrap={WRAP}
+              notation={erdNotation}
               selected={selected && graph.boxes.some((b) => b.id === selected) ? selected : null}
               onSelect={(id) => set('sel', id ?? '')}
               {...(shownHits ? { highlight: shownHits } : {})}

@@ -19,7 +19,7 @@ function big(n: number, m: number) {
     from: 'n' + (i % n),
     to: 'n' + ((i * 7 + 3) % n),
     number: i + 1,
-    ends: i % 2 ? { from: 'one', to: 'many', optional: true, dashed: true } : undefined,
+    marks: i % 2 ? { start: 'bar', end: 'fork', dashed: true } : undefined,
   }));
   return { nodes, edges };
 }
@@ -34,6 +34,16 @@ test('상자 64 · 선 300을 그리고, + · - · 0 키와 단추로 배율을 
       edges={edges}
       bands={bands}
       wrap={8}
+      notation={({ id, color }) => (
+        <>
+          <marker id={id('bar')}>
+            <path d="M0,0 L0,10" stroke={color} />
+          </marker>
+          <marker id={id('fork')}>
+            <path d="M0,5 L10,0 M0,5 L10,10" stroke={color} />
+          </marker>
+        </>
+      )}
       selected={null}
       onSelect={() => undefined}
     />,
@@ -43,10 +53,15 @@ test('상자 64 · 선 300을 그리고, + · - · 0 키와 단추로 배율을 
   expect(screen.getByRole('button', { name: /상자 0 — 표 · ↑ 기록/ })).toBeTruthy();
   const lines = document.querySelectorAll('polyline');
   expect(lines).toHaveLength(300);
-  expect(lines[1].getAttribute('marker-end')).toBe('url(#relation-graph-many-opt)');
-  expect(lines[1].getAttribute('marker-start')).toBe('url(#relation-graph-one)');
-  expect(lines[1].getAttribute('stroke-dasharray')).toBe('6 4');
-  expect(lines[0].getAttribute('marker-end')).toBe('url(#relation-graph-arrow)');
+  // 표기는 쓰는 화면이 준 표지 — 선이 그 이름을 부르고, 표지가 그림 안에 있다
+  const byNumber = (n: number) =>
+    [...lines].find((l) => l.parentElement?.textContent === String(n))!;
+  const end = byNumber(2).getAttribute('marker-end')!;
+  expect(end).toMatch(/^url\(#rg-.+-fork\)$/);
+  expect(document.getElementById(end.slice(5, -1))).not.toBeNull();
+  expect(byNumber(2).getAttribute('marker-start')).toMatch(/-bar\)$/);
+  expect(byNumber(2).getAttribute('stroke-dasharray')).toBe('6 4');
+  expect(byNumber(1).getAttribute('marker-end')).toMatch(/-arrow\)$/);
 
   const box = screen.getByRole('button', { name: /상자 1 — 표/ });
   fireEvent.keyDown(box, { key: '+' });
@@ -79,4 +94,81 @@ test('배율을 쓰는 화면이 쥐면 그 값을 따르고 바뀐 값을 알�
   fireEvent.click(screen.getByRole('button', { name: '확대' }));
   fireEvent.click(screen.getByRole('button', { name: '축소' }));
   expect(seen).toEqual([2.5, 2.4]);
+});
+
+test('그리는 수 — 상자 70 · 173 그리기(jsdom — 실제 브라우저 아님)', () => {
+  const rows: string[] = [];
+  for (const [n, m] of [
+    [70, 160],
+    [173, 387],
+  ] as const) {
+    const { nodes, edges } = big(n, m);
+    const started = performance.now();
+    const view = render(
+      <RelationGraph
+        title={`그림 ${n}`}
+        nodes={nodes}
+        edges={edges}
+        bands={bands}
+        wrap={8}
+        selected={null}
+        onSelect={() => undefined}
+      />,
+    );
+    rows.push(`그리기(jsdom) 상자 ${n} · 선 ${m}: ${(performance.now() - started).toFixed(0)}ms`);
+    expect(view.container.querySelectorAll('[data-graph-node]')).toHaveLength(n);
+    view.unmount();
+  }
+  console.info(rows.join('\n'));
+});
+
+test('처음 열 때 화면에 맞춤으로 열고(맞춤 단추 눌림), 사람이 바꾼 배율은 지키며, 내용이 바뀌면 다시 맞춘다', () => {
+  const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get: () => 900,
+  });
+  try {
+    const wide = big(24, 10);
+    const props = { title: '넓은 그림', bands, selected: null, onSelect: () => undefined };
+    const view = render(<RelationGraph {...props} nodes={wide.nodes} edges={wide.edges} />);
+    const fitButton = screen.getByRole('button', { name: '화면에 맞춤' });
+    expect(fitButton.getAttribute('aria-pressed')).toBe('true');
+    const opened = Number(
+      screen.getByText(/^\d+%$/, { selector: 'span' }).textContent!.replace('%', ''),
+    );
+    expect(opened).toBeLessThan(100);
+    fireEvent.click(screen.getByRole('button', { name: '확대' }));
+    expect(fitButton.getAttribute('aria-pressed')).toBe('false');
+    view.rerender(<RelationGraph {...props} nodes={[...wide.nodes]} edges={wide.edges} />);
+    expect(screen.getByText(`${opened + 10}%`, { selector: 'span' })).toBeTruthy();
+    const small = big(3, 1);
+    view.rerender(<RelationGraph {...props} nodes={small.nodes} edges={small.edges} />);
+    expect(screen.getByText('100%', { selector: 'span' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '화면에 맞춤' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+  } finally {
+    if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width);
+    else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+  }
+});
+
+test('선 위 짧은 글은 배율 90% 이상 · 선이 적을 때만 번호 옆에', () => {
+  const { nodes, edges } = big(6, 3);
+  const labelled = edges.map((e) => ({ ...e, short: 'HTTPS 443' }));
+  render(
+    <RelationGraph
+      title="짧은 글"
+      nodes={nodes}
+      edges={labelled}
+      bands={bands}
+      selected={null}
+      onSelect={() => undefined}
+    />,
+  );
+  expect(screen.getAllByText('HTTPS 443')).toHaveLength(3);
+  fireEvent.click(screen.getByRole('button', { name: '축소' }));
+  fireEvent.click(screen.getByRole('button', { name: '축소' }));
+  expect(screen.queryAllByText('HTTPS 443')).toHaveLength(0);
 });

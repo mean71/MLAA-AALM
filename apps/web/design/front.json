@@ -394,6 +394,36 @@
       "actions": ["P-DECISION-WRITE", "P-BASELINE-CHANGE", "P-CHANGE-PROPOSE"]
     },
     {
+      "id": "PG-DSN-01",
+      "path": "/projects/:projectId/architecture",
+      "file": "pages/architecture/pg-dsn-01.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0046-01", "Q-0049-02"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-DSN-02",
+      "path": "/projects/:projectId/architecture/views/:viewId",
+      "file": "pages/architecture/pg-dsn-02.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0049-02"],
+      "ownerQueries": ["Q-0049-02"],
+      "actions": []
+    },
+    {
+      "id": "PG-REQ-08",
+      "path": "/projects/:projectId/architecture/drivers",
+      "file": "pages/architecture/pg-req-08.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0049-03"],
+      "ownerQueries": ["Q-0049-03"],
+      "actions": []
+    },
+    {
       "id": "PG-DSN-11",
       "path": "/projects/:projectId/design/screens",
       "file": "pages/design/pg-dsn-11.route.tsx",

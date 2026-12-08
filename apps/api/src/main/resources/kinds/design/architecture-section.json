@@ -1,0 +1,26 @@
+{
+ "kind": "정의서 절 글",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "ASC-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "asc.no",
+   "type": "integer",
+   "required": true
+  },
+  {
+   "key": "asc.na_reason",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  }
+ ],
+ "line_arrays": []
+}

@@ -252,19 +252,23 @@ export function tableName(table: TableRecord, physical: boolean): string {
 
 export interface ErdBox {
   id: string;
+  key: string;
   label: string;
   kind: string;
   sub?: string;
   band: string;
   tone: 'plain' | 'external';
 }
+/** ERD 선 끝 표지의 이름 — 그리는 모양은 ui/erd-notation */
+export type ErdMark = 'one' | 'many' | 'zero-one';
 export interface ErdLine {
   id: string;
   from: string;
   to: string;
   number: number;
   label?: string;
-  ends: { from: 'one'; to: 'one' | 'many'; optional: boolean; dashed: boolean };
+  /** 시작 = 부모 쪽 · 끝 = 자식 쪽 */
+  marks: { start: ErdMark; end: ErdMark; dashed: boolean };
   relation: RelationRecord;
 }
 
@@ -314,6 +318,7 @@ export function erdGraph(
     const outside = !inside.has(table.id);
     return {
       id: table.id,
+      key: table.no,
       label: tableName(table, options.physical),
       kind: outside
         ? `이웃 · ${subjectOf(table)}`
@@ -336,10 +341,9 @@ export function erdGraph(
       to: values?.['trl.child'] ?? '',
       number: index + 1,
       ...(relation.title ? { label: relation.title } : {}),
-      ends: {
-        from: 'one',
-        to: values?.['trl.card'] === '1:1' ? 'one' : 'many',
-        optional: Boolean(values?.['trl.optional']),
+      marks: {
+        start: values?.['trl.optional'] ? 'zero-one' : 'one',
+        end: values?.['trl.card'] === '1:1' ? 'one' : 'many',
         dashed: !values?.['trl.ident'],
       },
       relation,

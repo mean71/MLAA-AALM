@@ -1,0 +1,37 @@
+{
+ "kind": "제약",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "CNS-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "cns.kind",
+   "type": "code",
+   "required": true,
+   "values": [
+    "기술",
+    "조직",
+    "규제",
+    "일정"
+   ]
+  },
+  {
+   "key": "cns.source",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "cns.driver",
+   "type": "boolean",
+   "required": true
+  }
+ ],
+ "line_arrays": []
+}

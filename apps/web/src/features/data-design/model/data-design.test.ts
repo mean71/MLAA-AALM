@@ -139,7 +139,7 @@ describe('ERD 표기', () => {
 
   it('끝 모양 — 부모 하나 · 1:N 여럿 · 비식별 점선, 자기 참조는 부모 = 자식', () => {
     const graph = erdGraph(tables, relations, ['계정'], { physical: false });
-    expect(graph.lines[0].ends).toEqual({ from: 'one', to: 'many', optional: false, dashed: true });
+    expect(graph.lines[0].marks).toEqual({ start: 'one', end: 'many', dashed: true });
     expect(graph.lines[1].from).toBe(graph.lines[1].to);
   });
 

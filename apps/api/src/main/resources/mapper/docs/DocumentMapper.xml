@@ -80,6 +80,67 @@
     order by r.no
   </select>
 
+  <resultMap id="recordText" type="dev.mlaa.reporting.docs.domain.RecordText">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved" javaType="_boolean"/>
+      <arg column="title" javaType="string"/>
+      <arg column="description" javaType="string"/>
+      <arg column="field_values" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 번호는 숫자 구간을 수로 견준다(AEL-2 &lt; AEL-10) -->
+  <select id="recordTexts" resultMap="recordText">
+    select r.id, r.kind, r.no, v.ver,
+           coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) = v.ver, false)
+             as approved,
+           v.title, v.description, v.field_values::text as field_values
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.project_id = #{projectId}
+      and r.kind in <foreach collection="kinds" item="kind" open="(" separator="," close=")">#{kind}</foreach>
+      and r.trashed_at is null and r.purged_at is null and not v.archived
+    order by array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
+                     from regexp_matches(r.no, '([0-9]+|[^0-9]+)', 'g') parts(part))
+  </select>
+
+  <resultMap id="linkedRecord" type="dev.mlaa.reporting.docs.domain.LinkedRecord">
+    <constructor>
+      <arg column="arch_id" javaType="java.util.UUID"/>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved" javaType="_boolean"/>
+      <arg column="title" javaType="string"/>
+      <arg column="field_values" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="architectureLinks" resultMap="linkedRecord">
+    select distinct a.id as arch_id, o.id, o.kind, o.no, ov.ver,
+           coalesce((select x.approved_ver from mlaa.v_record_approved x where x.rec_id = o.id) = ov.ver, false)
+             as approved,
+           ov.title, ov.field_values::text as field_values
+      from mlaa.trace_link l
+      join mlaa.record a
+        on a.id in (l.from_id, l.to_id) and a.project_id = #{projectId}
+       and a.kind in ('아키텍처 요소', '아키텍처 관계', '품질 속성 시나리오', '제약')
+       and a.trashed_at is null and a.purged_at is null
+      join mlaa.record o
+        on o.id in (l.from_id, l.to_id) and o.id &lt;&gt; a.id and o.project_id = #{projectId}
+       and o.kind in ('결정', '위험', '기술 부채')
+       and o.trashed_at is null and o.purged_at is null
+      join mlaa.record_version ov
+        on ov.rec_id = o.id and ov.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = o.id)
+     where l.ended_at is null
+  </select>
+
   <resultMap id="decision" type="dev.mlaa.reporting.docs.domain.DecisionLine">
     <constructor>
       <arg column="id" javaType="java.util.UUID"/>

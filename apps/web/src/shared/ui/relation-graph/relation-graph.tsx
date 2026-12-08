@@ -1,4 +1,14 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 
 import { cn } from '../../lib/cn';
 import {
@@ -6,13 +16,14 @@ import {
   neighborhood,
   nextNode,
   type Direction,
-  type EdgeEnd,
   type GraphBand,
   type GraphEdge,
+  type GraphLayout,
   type GraphNode,
   type GraphTone,
   type Orientation,
 } from './layout';
+import { openScale } from './view';
 
 /** 상자 종류마다 바탕 · 테두리 — 디자인 토큰만. 색만으로 가르지 않게 상자에 종류 글을 늘 함께 적는다 */
 const TONE: Record<GraphTone, string> = {
@@ -23,59 +34,38 @@ const TONE: Record<GraphTone, string> = {
   node: 'border-surface-border-strong bg-surface-raised',
   store: 'border-tone-review-border bg-tone-review-bg',
   plain: 'border-surface-border bg-surface-raised',
+  fold: 'border-dashed border-surface-border-strong bg-surface-sunken',
 };
 
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 2.5;
 
-/** 선 끝 표지 — 화살표 · 막대(one) · 까마귀발(many), 빈 동그라미(선택). 끝이 상자 변(x=20)에 닿는다 */
-const END_PATHS: Record<'arrow' | EdgeEnd, string> = {
-  arrow: 'M10,0 L20,5 L10,10 z',
-  one: 'M14,0 L14,10 M4,5 L20,5',
-  many: 'M8,5 L20,0 M8,5 L20,5 M8,5 L20,10 M8,0 L8,10',
-};
+/**
+ * ③ 표기 고리 — 그림 종류의 모듈이 선 끝 표지(`<marker>`)를 짓는다. `id(name)`로 이름을 붙이면 선의 `marks.start · end`가 그 이름을 부른다.
+ * 색은 넘겨받은 값(보통 · 강조)을 쓴다. 부품은 기본 화살표만 갖는다
+ */
+export type GraphNotation = (props: { id: (name: string) => string; color: string }) => ReactNode;
 
-function endMarkers(color: string, suffix: string): ReactNode[] {
-  const shapes = [
-    ...(['arrow', 'one', 'many'] as const).map((shape) => [shape, false] as const),
-    ...(['one', 'many'] as const).map((shape) => [shape, true] as const),
-  ];
-  return shapes.map(([shape, optional]) => (
+function Arrow({ id, color }: { id: string; color: string }) {
+  return (
     <marker
-      key={`${shape}${optional ? '-opt' : ''}${suffix}`}
-      id={`relation-graph-${shape}${optional ? '-opt' : ''}${suffix}`}
-      viewBox="-12 0 32 10"
-      refX="20"
+      id={id}
+      viewBox="0 0 10 10"
+      refX="9"
       refY="5"
-      markerWidth="24"
-      markerHeight="12"
-      markerUnits="userSpaceOnUse"
+      markerWidth="7"
+      markerHeight="7"
       orient="auto-start-reverse"
     >
-      <path
-        d={END_PATHS[shape]}
-        fill={shape === 'arrow' ? color : 'none'}
-        stroke={color}
-        strokeWidth={1.25}
-      />
-      {optional ? (
-        <circle
-          cx={-4}
-          cy={5}
-          r={3.5}
-          fill="var(--mlaa-color-surface-raised)"
-          stroke={color}
-          strokeWidth={1.25}
-        />
-      ) : null}
+      <path d="M0,0 L10,5 L0,10 z" fill={color} />
     </marker>
-  ));
+  );
 }
 
-function markerOf(shape: EdgeEnd | 'arrow' | undefined, optional: boolean, on: boolean) {
-  if (!shape) return undefined;
-  return `url(#relation-graph-${shape}${optional && shape !== 'arrow' ? '-opt' : ''}${on ? '-on' : ''})`;
-}
+/** 자세함 줄이기의 문턱[가설 — 실측 뒤 고침]: 이 배율 아래면 둘째 줄 · 꼬리표를 빼고, 더 아래면 글을 빼고 상자만(읽어 주는 이름은 그대로) */
+export const DETAIL_STEPS = { labelOnly: 0.6, boxOnly: 0.35 } as const;
+/** 선 위 짧은 글을 보이는 조건[가설 — 실측 뒤 고침] */
+export const SHORT_LABELS = { scale: 0.9, edges: 40 } as const;
 
 const KEYS: Record<string, Direction> = {
   ArrowUp: 'up',
@@ -106,12 +96,15 @@ export function RelationGraph({
   wrap,
   zoom: zoomValue,
   onZoom,
+  layout: givenLayout,
+  notation,
 }: {
   /** 그림 이름 — 대체 글의 머리 */
   title: string;
   nodes: readonly GraphNode[];
   edges: readonly GraphEdge[];
-  bands: readonly GraphBand[];
+  /** 띠 배치를 쓸 때의 띠 — `layout`을 주면 쓰지 않는다 */
+  bands?: readonly GraphBand[];
   orientation?: Orientation;
   selected: string | null;
   onSelect: (id: string | null) => void;
@@ -123,35 +116,100 @@ export function RelationGraph({
   /** 배율(0.25 ~ 2.5) — 주면 쓰는 화면이 쥐고, 없으면 부품이 쥔다(처음 100%) */
   zoom?: number;
   onZoom?: (value: number) => void;
+  /** 다른 배치기(묶음 격자 · 나무 · 흐름)로 계산한 자리 — 주면 띠 배치를 하지 않는다 */
+  layout?: GraphLayout;
+  /** ③ 표기 — 선 끝 표지 */
+  notation?: GraphNotation;
 }) {
   const layout = useMemo(
-    () => layoutGraph(nodes, edges, bands, { orientation, boxWidth, wrap }),
-    [nodes, edges, bands, orientation, boxWidth, wrap],
+    () => givenLayout ?? layoutGraph(nodes, edges, bands ?? [], { orientation, boxWidth, wrap }),
+    [givenLayout, nodes, edges, bands, orientation, boxWidth, wrap],
   );
+  const uid = useId().replace(/:/g, '');
+  const markerId = (name: string, on: boolean) => `rg-${uid}-${name}${on ? '-on' : ''}`;
+  const markerUrl = (name: string | null | undefined, on: boolean) =>
+    name ? `url(#${markerId(name, on)})` : undefined;
   const [focus, setFocus] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const boxes = useRef(new Map<string, HTMLButtonElement>());
   const frame = useRef<HTMLDivElement>(null);
   const [ownScale, setOwnScale] = useState(1);
+  /** 끌어 옮기기 — 상자가 아닌 바탕을 누른 채 끌면 그림 칸이 따라 굴러간다 */
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return;
+    const el = frame.current;
+    if (!el) return;
+    drag.current = { x: event.clientX, y: event.clientY, left: el.scrollLeft, top: el.scrollTop };
+    el.setPointerCapture?.(event.pointerId);
+  };
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const start = drag.current;
+    const el = frame.current;
+    if (!start || !el) return;
+    el.scrollLeft = start.left - (event.clientX - start.x);
+    el.scrollTop = start.top - (event.clientY - start.y);
+  };
+  const onPointerUp = () => {
+    drag.current = null;
+  };
   const scale = zoomValue ?? ownScale;
-  const zoom = (next: number) => {
-    const value = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(next * 100) / 100));
+  /** 사람이 배율을 바꿨나(같은 그림 안에서) — 바꿨으면 칸 폭이 바뀌어도 다시 맞추지 않는다 */
+  const touched = useRef(false);
+  /** 지금 칸에서 전체가 드는 배율 · 열 때 잘린 것이 있었나 */
+  const [fitted, setFitted] = useState<{ fit: number; cut: boolean }>({ fit: 1, cut: false });
+  const setScale = (value: number) => {
     setOwnScale(value);
     onZoom?.(value);
+  };
+  const zoom = (next: number) => {
+    touched.current = true;
+    const value = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(next * 100) / 100));
+    setScale(value);
     setSaid(`배율 ${Math.round(value * 100)}%`);
   };
-  /** 화면에 맞춤 — 그림 전체가 보이는 칸의 폭 · 높이에 들게(키우지는 않음) */
-  const fit = () => {
-    const width = frame.current?.clientWidth ?? layout.width;
-    const height = frame.current?.clientHeight || Number.POSITIVE_INFINITY;
-    zoom(
-      Math.min(
-        1,
-        (width - 24) / Math.max(1, layout.width + 16),
-        (height - 24) / Math.max(1, layout.height + 16),
-      ),
-    );
+  /** 칸의 크기 — 높이는 칸의 상한(화면 높이의 80%) */
+  const frameSize = () => {
+    const el = frame.current;
+    const height = typeof window === 'undefined' ? 0 : window.innerHeight * 0.8;
+    return { width: el?.clientWidth ?? 0, height: height || Number.POSITIVE_INFINITY };
   };
+  /** 처음 열 때 · 내용이 바뀔 때 · (사람이 손대지 않았으면) 칸 폭이 바뀔 때 — 화면에 맞춤으로 연다 */
+  const open = () => {
+    const size = frameSize();
+    if (size.width <= 0) return;
+    const next = openScale(layout, size, DETAIL_STEPS.labelOnly);
+    setFitted({ fit: next.fit, cut: next.cut });
+    setScale(next.scale);
+  };
+  /** 화면에 맞춤 — 그림 전체가 칸에 들게(키우지는 않음, 읽기 어려운 배율이어도 맞춤) */
+  const fit = () => {
+    const size = frameSize();
+    const next = openScale(
+      layout,
+      size.width > 0 ? size : { width: layout.width + 40, height: size.height },
+      0,
+    );
+    setFitted({ fit: next.fit, cut: false });
+    zoom(next.fit);
+  };
+  const content = `${layout.width}x${layout.height}:${layout.nodes.map((n) => n.id).join(',')}`;
+  useLayoutEffect(() => {
+    touched.current = false;
+    open();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 내용(content)이 바뀔 때만 다시 맞춘다
+  }, [content]);
+  useEffect(() => {
+    const el = frame.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => {
+      if (!touched.current) open();
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 칸 크기만 본다
+  }, [content]);
+  const fitOn = Math.abs(scale - fitted.fit) < 0.005;
   /** 그림 안 어디서든 + · - · 0(맞춤) */
   const onZoomKey = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === '+' || event.key === '=') zoom(scale + 0.1);
@@ -160,6 +218,12 @@ export function RelationGraph({
     else return;
     event.preventDefault();
   };
+  /** 자세함 — 배율이 낮으면 덜 그린다(사람이 고른 것보다 더 그리지는 않음) */
+  const detail =
+    scale < DETAIL_STEPS.boxOnly ? 'box' : scale < DETAIL_STEPS.labelOnly ? 'label' : 'full';
+  /** 선 위 짧은 글 — 자세함이 충분할 때(배율 90% 이상 · 선이 적을 때)만, 아니면 번호만(뜻은 짝 표) */
+  const showShort =
+    detail === 'full' && scale >= SHORT_LABELS.scale && edges.length <= SHORT_LABELS.edges;
   const near = useMemo(() => neighborhood(edges, selected), [edges, selected]);
   const names = useMemo(() => new Map(nodes.map((n) => [n.id, n.label])), [nodes]);
   const current = focus ?? selected ?? layout.nodes[0]?.id ?? null;
@@ -222,7 +286,8 @@ export function RelationGraph({
         <button
           type="button"
           onClick={fit}
-          className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover"
+          aria-pressed={fitOn}
+          className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover aria-pressed:border-brand-primary aria-pressed:bg-state-selected"
         >
           화면에 맞춤
         </button>
@@ -234,10 +299,19 @@ export function RelationGraph({
           100%
         </button>
         <span className="text-text-muted">{Math.round(scale * 100)}%</span>
+        {!fitOn && scale > fitted.fit + 0.005 ? (
+          <span className="text-text-muted">
+            · 그림이 칸보다 큼 — 끌어 옮기거나 [화면에 맞춤]으로 전체를 봅니다
+          </span>
+        ) : null}
       </div>
       <div
         ref={frame}
-        className="max-h-[80vh] overflow-auto rounded-card border border-surface-border bg-surface-sunken"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        className="max-h-[80vh] cursor-grab overflow-auto active:cursor-grabbing rounded-card border border-surface-border bg-surface-sunken"
       >
         <div style={{ width: (layout.width + 16) * scale, height: (layout.height + 16) * scale }}>
           <div
@@ -259,8 +333,16 @@ export function RelationGraph({
                 className="absolute top-0 left-0"
               >
                 <defs>
-                  {endMarkers('var(--mlaa-color-text-muted)', '')}
-                  {endMarkers('var(--mlaa-color-brand-primary)', '-on')}
+                  <Arrow id={markerId('arrow', false)} color="var(--mlaa-color-text-muted)" />
+                  <Arrow id={markerId('arrow', true)} color="var(--mlaa-color-brand-primary)" />
+                  {notation?.({
+                    id: (name) => markerId(name, false),
+                    color: 'var(--mlaa-color-text-muted)',
+                  })}
+                  {notation?.({
+                    id: (name) => markerId(name, true),
+                    color: 'var(--mlaa-color-brand-primary)',
+                  })}
                 </defs>
                 {layout.bands.map((band) => (
                   <g key={band.id || 'none'}>
@@ -275,8 +357,8 @@ export function RelationGraph({
                       strokeDasharray="6 4"
                     />
                     <text
-                      x={orientation === 'rows' ? band.x + 12 : band.x + 12}
-                      y={orientation === 'rows' ? band.y + band.h / 2 + 4 : band.y + 20}
+                      x={band.x + 12}
+                      y={band.y + 18}
                       fill="var(--mlaa-color-text-muted)"
                       fontSize="var(--mlaa-font-size-md)"
                       fontWeight={700}
@@ -297,11 +379,10 @@ export function RelationGraph({
                           on ? 'var(--mlaa-color-brand-primary)' : 'var(--mlaa-color-text-muted)'
                         }
                         strokeWidth={on ? 2 : 1.25}
-                        strokeDasharray={edge.ends?.dashed ? '6 4' : undefined}
-                        markerStart={markerOf(edge.ends?.from, false, on)}
-                        markerEnd={markerOf(
-                          edge.ends ? edge.ends.to : 'arrow',
-                          edge.ends?.optional ?? false,
+                        strokeDasharray={edge.marks?.dashed ? '6 4' : undefined}
+                        markerStart={markerUrl(edge.marks?.start, on)}
+                        markerEnd={markerUrl(
+                          edge.marks?.end === undefined ? 'arrow' : edge.marks.end,
                           on,
                         )}
                       />
@@ -323,6 +404,19 @@ export function RelationGraph({
                       >
                         {edge.number}
                       </text>
+                      {showShort && edge.short ? (
+                        <text
+                          x={edge.at[0] + 12}
+                          y={edge.at[1] + 4}
+                          fontSize="var(--mlaa-font-size-xs)"
+                          fill="var(--mlaa-color-text-default)"
+                          stroke="var(--mlaa-color-surface-sunken)"
+                          strokeWidth={3}
+                          paintOrder="stroke"
+                        >
+                          {edge.short.length > 16 ? edge.short.slice(0, 15) + '…' : edge.short}
+                        </text>
+                      ) : null}
                     </g>
                   );
                 })}
@@ -356,21 +450,27 @@ export function RelationGraph({
                     )}
                     style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
                   >
-                    <span className="flex w-full items-center gap-1">
-                      <b className="truncate text-md text-text-strong">{node.label}</b>
-                      {node.mark ? (
-                        <span className="ml-auto shrink-0 rounded-sm border border-tone-warning-border bg-tone-warning-bg px-1 text-xs text-tone-warning-fg">
-                          미정
-                        </span>
-                      ) : null}
-                    </span>
-                    <small className="w-full truncate text-sm text-text-muted">[{node.kind}]</small>
-                    {node.sub ? (
+                    {detail === 'box' ? null : (
+                      <span className="flex w-full items-center gap-1">
+                        <b className="truncate text-md text-text-strong">{node.label}</b>
+                        {node.mark ? (
+                          <span className="ml-auto shrink-0 rounded-sm border border-tone-warning-border bg-tone-warning-bg px-1 text-xs text-tone-warning-fg">
+                            미정
+                          </span>
+                        ) : null}
+                      </span>
+                    )}
+                    {detail === 'full' ? (
+                      <small className="w-full truncate text-sm text-text-muted">
+                        [{node.kind}]
+                      </small>
+                    ) : null}
+                    {detail === 'full' && node.sub ? (
                       <small className="w-full truncate text-sm text-text-default">
                         {node.sub}
                       </small>
                     ) : null}
-                    {node.tags?.length ? (
+                    {detail === 'full' && node.tags?.length ? (
                       <small className="w-full truncate text-xs text-text-muted">
                         {node.tags.join(' · ')}
                       </small>

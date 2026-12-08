@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.webauthn4j.test.client.ClientPlatform;
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.service.KindRegistry;
 import dev.mlaa.global.common.Ids;
@@ -57,6 +58,7 @@ class DataDesignHeadStoreIntegrationTests {
 
   private PasskeyFlows flows;
   private Cookie admin;
+  private ClientPlatform adminDevice;
   private String project;
 
   private final UUID order = Ids.next();
@@ -74,6 +76,7 @@ class DataDesignHeadStoreIntegrationTests {
         new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
     Cookie owner = flows.ownerSession("owner@example.test", "설계 조직");
     admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    adminDevice = flows.lastDevice();
     project =
         flows
             .body(
@@ -531,5 +534,112 @@ class DataDesignHeadStoreIntegrationTests {
                 "select count(*) from pg_trigger where tgrelid = 'mlaa.record_version'::regclass"
                     + " and tgname = 'tg_record_version__guard' and tgenabled = 'O'"))
         .isEqualTo(1);
+  }
+
+  /** 변경 요청을 승인 화면(영향 미리보기의 지문을 실은)과 패스키 재확인으로 승인받아 반영한다 */
+  private void approveAndApply(String request) throws Exception {
+    String fingerprint =
+        read("/api/v1/change-requests/" + request + "/impact-preview")
+            .path("fingerprint")
+            .asString();
+    JsonNode opened =
+        flows.body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/approval-challenges",
+                        "{\"target_kind\":\"변경 요청\",\"target_id\":\"%s\",\"target_version\":0,\"impact_fingerprint\":\"%s\"}"
+                            .formatted(request, fingerprint),
+                        admin))
+                .andExpect(status().isCreated()));
+    String approval =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/approvals",
+                            "{\"challenge_id\":\"%s\",\"credential\":%s}"
+                                .formatted(
+                                    opened.path("id").asString(),
+                                    flows.assertion(adminDevice, opened.path("public_key"))),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    mvc.perform(
+            flows.write(
+                "/api/v1/change-requests/" + request + "/apply",
+                "{\"approval_id\":\"%s\"}".formatted(approval),
+                admin))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void 변경_요청을_반영하면_머리_표에_새_버전의_줄이_생기고_바꾸지_않은_칸은_이어진다() throws Exception {
+    load();
+    flows.grantApprover(postgres, admin, project);
+    String request =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/change-requests",
+                            """
+                            {"reason":"컬럼 차례와 관계 차수를 고친다","targets":[
+                              {"target_id":"%s","seen_ver":1,"changes":[
+                                {"path":{"field":"col.order"},"new_value":3},
+                                {"path":{"field":"col.pii"},"new_value":false}]},
+                              {"target_id":"%s","seen_ver":1,"changes":[
+                                {"path":{"field":"trl.card"},"new_value":"1:1"}]}]}
+                            """
+                                .formatted(lineOrderId, relation),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+
+    // 올리기만 해서는 머리 표가 바뀌지 않는다
+    assertThat(
+            count(
+                "select count(*) from mlaa.data_column_version where rec_id = '"
+                    + lineOrderId
+                    + "'"))
+        .isEqualTo(1);
+
+    approveAndApply(request);
+
+    // 반영한 판은 머리 표에 새 줄로 놓이고, 앞 판의 줄은 그대로다. 값 묶음은 비어 있다
+    assertThat(
+            text(
+                "select string_agg(concat_ws(':', ver, sort_order, pii, enc, len, coalesce(pname, '-')),"
+                    + " ',' order by ver) from mlaa.data_column_version where rec_id = '"
+                    + lineOrderId
+                    + "'"))
+        .isEqualTo("1:0:t:t:36:-,2:3:f:t:36:-");
+    assertThat(
+            text(
+                "select string_agg(concat_ws(':', ver, card, on_delete), ',' order by ver)"
+                    + " from mlaa.table_relation_version where rec_id = '"
+                    + relation
+                    + "'"))
+        .isEqualTo("1:1:N:막음,2:1:1:막음");
+    assertThat(
+            count(
+                "select count(*) from mlaa.record_version where rec_id in ('"
+                    + lineOrderId
+                    + "', '"
+                    + relation
+                    + "') and ver = 2 and proposal_id is not null and field_values = '{}'::jsonb"))
+        .isEqualTo(2);
+
+    // 읽은 값 묶음은 바꾼 칸만 다르고 나머지는 앞 판에서 이어진다
+    JsonNode column = json(lineOrderIdValues());
+    ((tools.jackson.databind.node.ObjectNode) column).put("col.order", 3).put("col.pii", false);
+    assertThat(values(lineOrderId)).isEqualTo(column);
+    JsonNode rel = json(relationValues());
+    ((tools.jackson.databind.node.ObjectNode) rel).put("trl.card", "1:1");
+    assertThat(values(relation)).isEqualTo(rel);
+    JsonNode detail = read("/api/v1/records/" + line + "/table-detail");
+    assertThat(detail.path("columns").get(0).path("field_values")).isEqualTo(column);
+    assertThat(detail.path("relations").get(0).path("field_values")).isEqualTo(rel);
   }
 }

@@ -61,7 +61,6 @@ export function AreaEditor({
     watch,
   } = form;
   const common = editing?.is_common === true;
-  const parent = before['rg.parent'];
   const status = watch('status');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -167,26 +166,25 @@ export function AreaEditor({
     <aside
       aria-label={readOnly ? '기능 영역 보기' : editing ? '기능 영역 편집' : t('area.new')}
       data-screen-id="PG-REQ-06-D1"
-      className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4"
+      className="sticky top-0 max-h-[calc(100dvh-7rem)] w-full shrink-0 overflow-y-auto rounded-card border border-surface-border bg-surface-raised p-4"
     >
       <form noValidate onSubmit={(event) => void save(event)} className="flex flex-col gap-3">
-        <h2 className="text-xl font-bold text-text-strong">
+        <h2 data-design-id="PG-REQ-06-D1:title" className="text-xl font-bold text-text-strong">
           {readOnly ? '기능 영역 보기' : editing ? '기능 영역 편집' : t('area.new')}
         </h2>
-        <p className="text-md text-text-muted">
+        <p data-design-id="PG-REQ-06-D1:help" className="text-md text-text-muted">
           ① 범위에 따로 넣고 뺄 수 있는 기능 묶음입니다 ② 요구가 두 영역에 걸치면 요구를 나누거나
           공통에 둡니다 ③ 기능 영역은 문서 상태(후보 · 승인 · 보류 · 폐기)를 가진 요구사항
           문서입니다
         </p>
-        <p className="font-mono text-md text-text-subtle">
+        <p data-design-id="PG-REQ-06-D1:no" className="font-mono text-md text-text-subtle">
           {editing?.no ?? t('req.edit.no.pending')}
           {common ? <span className="ml-2 font-sans text-text-muted">공통 영역</span> : null}
         </p>
-        {editing?.requirement_count !== undefined ? (
-          <p className="text-md text-text-muted">
-            {editing.requirement_count
-              ? `이 영역의 요구 ${editing.requirement_count}개`
-              : '요구가 없습니다'}
+        {editing ? (
+          <p data-design-id="PG-REQ-06-D1:n-req" className="text-md text-text-muted">
+            이 기능 영역의 요구{' '}
+            <span className="font-semibold text-text-strong">{editing.requirement_count ?? 0}</span>
           </p>
         ) : null}
         {failure ? (
@@ -195,6 +193,7 @@ export function AreaEditor({
           </p>
         ) : null}
         <TextField
+          data-design-id="PG-REQ-06-D1:name"
           label="이름"
           autoComplete="off"
           autoFocus={!common && !readOnly}
@@ -207,6 +206,7 @@ export function AreaEditor({
           })}
         />
         <TextField
+          data-design-id="PG-REQ-06-D1:abbr"
           label="약칭"
           optional
           readOnly={readOnly}
@@ -218,17 +218,8 @@ export function AreaEditor({
               '영문 두세 글자로, 쓰지 않은 약칭을 적어 주세요',
           })}
         />
-        <div className="flex flex-col gap-1">
-          <span className="text-lg text-text-default">상위 영역</span>
-          <span className="text-md text-text-muted">
-            {parent
-              ? (areas.data?.find((area) => area.id === parent)?.title ?? parent) +
-                ' — 기능 영역은 평면으로 둡니다. 있던 값은 그대로 남깁니다'
-              : '범위 밖 — 기능 영역은 평면으로 둡니다'}
-          </span>
-        </div>
         {editing ? (
-          <div className="flex flex-col gap-1 text-lg">
+          <div data-design-id="PG-REQ-06-D1:owner" className="flex flex-col gap-1 text-lg">
             <AssignmentField projectId={projectId} recordId={editing.id} />
           </div>
         ) : null}
@@ -239,6 +230,7 @@ export function AreaEditor({
           </p>
         ) : null}
         <TextField
+          data-design-id="PG-REQ-06-D1:order"
           label="순서"
           type="number"
           min={1}
@@ -253,7 +245,11 @@ export function AreaEditor({
               '1 이상의 수를 적어 주세요',
           })}
         />
-        <fieldset className="flex flex-col gap-1" aria-describedby="area-status-hint">
+        <fieldset
+          data-design-id="PG-REQ-06-D1:state"
+          className="flex flex-col gap-1"
+          aria-describedby="area-status-hint"
+        >
           <legend className="text-lg text-text-default">상태</legend>
           <div className="flex flex-wrap gap-4">
             {AREA_STATUSES.map((value) => (
@@ -276,13 +272,15 @@ export function AreaEditor({
               : '승인은 사람 승인으로만 정해집니다'}
           </span>
           {editing ? (
-            <ApprovalRequestAction
-              projectId={projectId}
-              recordId={editing.id}
-              kind="요구사항 문서"
-              version={editing.version}
-              approved={approved}
-            />
+            <span data-design-id="PG-REQ-06-D1:b-req" className="contents">
+              <ApprovalRequestAction
+                projectId={projectId}
+                recordId={editing.id}
+                kind="요구사항 문서"
+                version={editing.version}
+                approved={approved}
+              />
+            </span>
           ) : null}
           {editing && fromRequest?.target_id === editing.id ? (
             <span role="status" className="text-md text-text-muted" data-field-id="from-request">
@@ -298,6 +296,7 @@ export function AreaEditor({
           {editing && canApprove && !approved ? (
             <span className="flex flex-wrap items-center gap-2" data-action-id="b-approve">
               <Button
+                data-design-id="PG-REQ-06-D1:b-ok"
                 variant="primary"
                 busy={approving}
                 busyLabel={t('req.approve.busy')}
@@ -374,8 +373,9 @@ export function AreaEditor({
             {trashFailure}
           </p>
         ) : null}
-        <div className="flex justify-end gap-2">
+        <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end gap-2 border-t border-surface-border bg-surface-raised px-4 py-3">
           <Button
+            data-design-id="PG-REQ-06-D1:b-cancel"
             disabled={busy}
             onClick={() => {
               if (!isDirty || window.confirm(t('area.discard'))) onClose();
@@ -385,6 +385,7 @@ export function AreaEditor({
           </Button>
           {readOnly ? null : (
             <Button
+              data-design-id="PG-REQ-06-D1:b-save"
               type="submit"
               variant="primary"
               busy={busy}

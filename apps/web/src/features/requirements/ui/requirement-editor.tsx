@@ -14,8 +14,16 @@ import { Checkbox, SelectField, TextareaField, TextField } from '../../../shared
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { diffFields, proposeChange } from '../../change';
 import { createTraceLink } from '../../trace';
-import { APPLICABLE_FIELDS, toFieldValues, type RequirementDraft } from '../model/requirements';
+import {
+  APPLICABLE_FIELDS,
+  PRIORITY_EMPTY,
+  requirementPriority,
+  toFieldValues,
+  type RequirementDraft,
+} from '../model/requirements';
 import { createRequirement, saveRequirementVersion } from '../api/requirements';
+import { useQ } from '../../../shared/api/queries.generated';
+import { AssignmentField } from './assignment-field';
 
 export interface EditingRequirement {
   id: string;
@@ -121,6 +129,9 @@ export function RequirementEditor({
   const requestKey = useRef<string | null>(null);
   // 하위 요구는 만든 뒤 상위 링크를 잇는다 — 잇기만 실패하면 다시 저장할 때 요구를 또 만들지 않는다
   const [created, setCreated] = useState<string | null>(null);
+  // 새 요구에서 고른 상위 요구 — 저장한 뒤 하위 요구 만들기와 같은 상위 링크를 잇는다
+  const [pickedParent, setPickedParent] = useState<ParentRequirementRef | null>(null);
+  const linkTo = parent ?? pickedParent;
   const linkKey = useRef<string | null>(null);
   const onSave = form.handleSubmit(async ({ reason, ...entered }) => {
     // 고치기 · 변경 요청에서 아키텍처 대상은 사람이 바꿨을 때만 싣는다
@@ -167,11 +178,11 @@ export function RequirementEditor({
         onSaved(editing.id);
       } else {
         const id = created ?? (await createRequirement(projectId, value, requestKey.current));
-        if (parent) {
+        if (linkTo) {
           linkKey.current ??= crypto.randomUUID();
           try {
             await createTraceLink(
-              { fromId: id, fromVer: 1, toId: parent.id, toVer: parent.version, kind: '상위' },
+              { fromId: id, fromVer: 1, toId: linkTo.id, toVer: linkTo.version, kind: '상위' },
               linkKey.current,
             );
           } catch (error) {
@@ -259,19 +270,26 @@ export function RequirementEditor({
         propose ? 'req.propose.title' : editing ? 'req.edit.title.edit' : 'req.edit.title.new',
       )}
       data-screen-id="PG-REQ-04"
-      className="w-full shrink-0 rounded-card border border-surface-border bg-surface-raised p-4"
+      className="sticky top-0 max-h-[calc(100dvh-7rem)] w-full shrink-0 overflow-y-auto rounded-card border border-surface-border bg-surface-raised p-4"
     >
       <form noValidate onSubmit={(e) => void onSave(e)} className="flex flex-col gap-3">
-        <h2 className="text-xl font-bold text-text-strong">
+        <h2 data-design-id="PG-REQ-04:title" className="text-xl font-bold text-text-strong">
           {t(
             propose ? 'req.propose.title' : editing ? 'req.edit.title.edit' : 'req.edit.title.new',
           )}
         </h2>
-        <p className="font-mono text-md text-text-subtle">
+        <p data-design-id="PG-REQ-04:no" className="font-mono text-md text-text-subtle">
           {editing ? editing.no : t('req.edit.no.pending')}
         </p>
+        {!parent && !editing ? (
+          <ParentPicker projectId={projectId} value={pickedParent} onChange={setPickedParent} />
+        ) : null}
         {parent && !editing ? (
-          <p className="text-md text-text-default" data-field-id="parent">
+          <p
+            className="text-md text-text-default"
+            data-field-id="parent"
+            data-design-id="PG-REQ-04:parent"
+          >
             <span className="text-text-muted">{t('req.child.parent')}: </span>
             {`${parent.no} ${parent.title}`.trim()}
           </p>
@@ -307,6 +325,7 @@ export function RequirementEditor({
           </p>
         ) : null}
         <TextField
+          data-design-id="PG-REQ-04:name"
           label={t('req.field.name')}
           autoComplete="off"
           maxLength={200}
@@ -315,11 +334,41 @@ export function RequirementEditor({
             validate: (value) => !!value.trim() || t('req.field.name.required'),
           })}
         />
-        <SelectField error={errors.kind?.message} label={t('req.field.kind')} {...register('kind')}>
-          <option>기능</option>
-          <option>비기능</option>
-        </SelectField>
+        <fieldset
+          data-design-id="PG-REQ-04:kind"
+          role="radiogroup"
+          aria-labelledby="req-kind-legend"
+          aria-invalid={errors.kind ? true : undefined}
+          aria-describedby={errors.kind ? 'req-kind-error' : undefined}
+          className="flex flex-col gap-1"
+        >
+          <legend id="req-kind-legend" className="text-lg text-text-default">
+            {t('req.field.kind')}
+          </legend>
+          <div className="inline-flex w-max overflow-hidden rounded-md border border-surface-border-strong">
+            {(['기능', '비기능'] as const).map((value) => (
+              <label
+                key={value}
+                className={
+                  'flex h-8 cursor-pointer items-center px-4 text-lg ' +
+                  (draft.kind === value
+                    ? 'bg-state-selected font-semibold text-text-strong'
+                    : 'bg-surface-raised text-text-default')
+                }
+              >
+                <input type="radio" value={value} className="sr-only" {...register('kind')} />
+                {value}
+              </label>
+            ))}
+          </div>
+          {errors.kind?.message ? (
+            <span id="req-kind-error" role="alert" className="text-md text-tone-danger-fg">
+              {errors.kind.message}
+            </span>
+          ) : null}
+        </fieldset>
         <SelectField
+          data-design-id="PG-REQ-04:doc"
           label={t('req.field.area')}
           error={errors.areaId?.message}
           {...register('areaId', { validate: (value) => !!value || t('req.field.area.required') })}
@@ -345,7 +394,12 @@ export function RequirementEditor({
             </Button>
           </p>
         ) : null}
-        <fieldset className="flex flex-col gap-1">
+        {editing && !propose ? (
+          <div data-design-id="PG-REQ-04:owner" className="flex flex-col gap-1 text-lg">
+            <AssignmentField projectId={projectId} recordId={editing.id} />
+          </div>
+        ) : null}
+        <fieldset data-design-id="PG-REQ-04:rarea" className="flex flex-col gap-1">
           <legend className="text-lg text-text-default">
             적용 분야 <span className="text-md text-text-muted">선택</span>
           </legend>
@@ -355,7 +409,18 @@ export function RequirementEditor({
             ))}
           </div>
         </fieldset>
+        {/* 우선순위는 적는 칸이 아니다 — 수용 기준 줄의 등급에서 계산한 값을 읽기만 한다 */}
+        <div data-design-id="PG-REQ-04:pri" className="flex flex-col gap-1 text-lg">
+          <span className="text-text-default">우선순위</span>
+          <span className="font-semibold text-text-strong">
+            {requirementPriority(before.aci_lines) ?? PRIORITY_EMPTY}
+          </span>
+          <span className="text-md text-text-muted">
+            R1 수용 기준 줄의 등급 가운데 가장 높은 것입니다 — 요구에 따로 적지 않습니다
+          </span>
+        </div>
         <Checkbox
+          data-design-id="PG-REQ-04:drv"
           label="아키텍처 대상"
           hint="아키텍처 설계가 직접 다루는 요구이면 켭니다"
           error={errors.driver?.message}
@@ -363,6 +428,7 @@ export function RequirementEditor({
         />
         {!propose ? (
           <TextareaField
+            data-design-id="PG-REQ-04:text"
             label="설명"
             optional
             rows={4}
@@ -374,6 +440,7 @@ export function RequirementEditor({
           />
         ) : null}
         <TextareaField
+          data-design-id="PG-REQ-04:solve"
           label={t('req.field.solution')}
           error={errors.solution?.message}
           optional
@@ -381,6 +448,7 @@ export function RequirementEditor({
           {...register('solution')}
         />
         <TextareaField
+          data-design-id="PG-REQ-04:note"
           error={errors.memo?.message}
           label={t('req.field.memo')}
           optional
@@ -388,6 +456,7 @@ export function RequirementEditor({
           {...register('memo')}
         />
         <TextField
+          data-design-id="PG-REQ-04:order"
           label="순서"
           type="number"
           min={1}
@@ -402,6 +471,7 @@ export function RequirementEditor({
           })}
         />
         <SelectField
+          data-design-id="PG-REQ-04:state"
           error={errors.status?.message}
           label={t('req.field.status')}
           {...register('status')}
@@ -413,6 +483,7 @@ export function RequirementEditor({
         {!propose ? (
           <>
             <TextField
+              data-design-id="PG-REQ-04:git"
               label="바깥 링크"
               hint="커밋 · PR · 이슈 주소 하나"
               optional
@@ -434,6 +505,7 @@ export function RequirementEditor({
               })}
             />
             <Checkbox
+              data-design-id="PG-REQ-04:ok-path"
               hint="설명에 파일 경로나 코드 조각이 있다는 경고를 본 뒤에만 켭니다"
               label="경로나 코드 조각이 들어 있어도 저장"
               {...register('warnAck')}
@@ -464,8 +536,9 @@ export function RequirementEditor({
             {...register('reason')}
           />
         ) : null}
-        <div className="mt-2 flex justify-end gap-2">
+        <div className="sticky -bottom-4 -mx-4 -mb-4 mt-2 flex justify-end gap-2 border-t border-surface-border bg-surface-raised px-4 py-3">
           <Button
+            data-design-id="PG-REQ-04:b-cancel"
             disabled={busy}
             onClick={() => {
               if (!isDirty || window.confirm('적은 것을 버릴까요?')) onClose();
@@ -473,11 +546,76 @@ export function RequirementEditor({
           >
             {t('common.cancel')}
           </Button>
-          <Button type="submit" variant="primary" busy={busy} busyLabel={t('req.edit.busy')}>
+          <Button
+            data-design-id="PG-REQ-04:b-save"
+            type="submit"
+            variant="primary"
+            busy={busy}
+            busyLabel={t('req.edit.busy')}
+          >
             {t(propose ? 'req.propose.submit' : 'req.edit.save')}
           </Button>
         </div>
       </form>
     </aside>
+  );
+}
+
+/** 상위 요구 고르기 — 번호 · 이름으로 찾아 하나를 고른다(목록의 상위 요구 거르기와 같은 조회) */
+function ParentPicker({
+  projectId,
+  value,
+  onChange,
+}: {
+  projectId: string;
+  value: ParentRequirementRef | null;
+  onChange: (value: ParentRequirementRef | null) => void;
+}) {
+  const [keyword, setKeyword] = useState('');
+  const found = useQ(
+    'Q-0023-08',
+    {
+      path: { project_id: projectId },
+      query: { ...(keyword.trim() ? { q: keyword.trim() } : {}), page: 1, size: 25 },
+    },
+    { retry: false },
+  );
+  const choices = found.data?.items ?? [];
+  return (
+    <div
+      className="flex flex-col gap-2"
+      role="group"
+      aria-label="상위 요구 고르기"
+      data-design-id="PG-REQ-04:parent"
+    >
+      <TextField
+        label="상위 요구 찾기"
+        optional
+        type="search"
+        maxLength={200}
+        value={keyword}
+        onChange={(event) => setKeyword(event.target.value)}
+      />
+      <SelectField
+        label="상위 요구"
+        value={value?.id ?? ''}
+        onChange={(event) => {
+          const row = choices.find((item) => item.id === event.target.value);
+          onChange(
+            row ? { id: row.id, no: row.no, title: row.title ?? '', version: row.version } : null,
+          );
+        }}
+      >
+        <option value="">없음 — 맨 위 요구</option>
+        {value && !choices.some((row) => row.id === value.id) ? (
+          <option value={value.id}>{`${value.no} ${value.title}`.trim()}</option>
+        ) : null}
+        {choices.map((row) => (
+          <option key={row.id} value={row.id}>
+            {`${row.no} ${row.title ?? ''}`.trim()}
+          </option>
+        ))}
+      </SelectField>
+    </div>
   );
 }

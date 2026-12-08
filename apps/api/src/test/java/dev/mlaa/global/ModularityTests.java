@@ -28,6 +28,7 @@ class ModularityTests {
           "changerequest",
           "dashboard",
           "design",
+          "design.architecture",
           "design.data",
           "design.detailed",
           "design.screen",

@@ -1,0 +1,209 @@
+{
+ "kind": "아키텍처 요소",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "AEL-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "ael.kind",
+   "type": "code",
+   "required": true,
+   "values": [
+    "사람",
+    "대상 시스템",
+    "바깥 시스템",
+    "컨테이너",
+    "배포 노드",
+    "공유 코드",
+    "컴포넌트",
+    "계층",
+    "규칙 틀"
+   ]
+  },
+  {
+   "key": "ael.phase",
+   "type": "code",
+   "required": true,
+   "values": [
+    "현행",
+    "목표"
+   ]
+  },
+  {
+   "key": "ael.ckind",
+   "type": "code",
+   "required": false,
+   "values": [
+    "웹 앱",
+    "서버 앱",
+    "DB",
+    "큐",
+    "파일 저장소"
+   ]
+  },
+  {
+   "key": "ael.tech",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "ael.resp",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "ael.spec",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "ael.env",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "ael.parent",
+   "type": "id",
+   "required": false,
+   "ref_kind": "아키텍처 요소",
+   "link_kind": "포함"
+  },
+  {
+   "key": "ael.comp_kind",
+   "type": "code",
+   "required": false,
+   "values": [
+    "묶음 폴더",
+    "모듈",
+    "예외 폴더"
+   ]
+  },
+  {
+   "key": "ael.folder",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "ael.code_root",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "ael.layout",
+   "type": "code",
+   "required": false,
+   "values": [
+    "기능 먼저",
+    "계층 먼저"
+   ]
+  },
+  {
+   "key": "ael.frame",
+   "type": "id",
+   "required": false,
+   "ref_kind": "아키텍처 요소",
+   "link_kind": "관련"
+  },
+  {
+   "key": "ael.frame_ver",
+   "type": "integer",
+   "required": false
+  },
+  {
+   "key": "ael.public",
+   "type": "code",
+   "required": false,
+   "values": [
+    "공개",
+    "안쪽"
+   ]
+  },
+  {
+   "key": "ael.required",
+   "type": "code",
+   "required": false,
+   "values": [
+    "반드시",
+    "있어도 됨"
+   ]
+  },
+  {
+   "key": "ael.exc_kind",
+   "type": "code",
+   "required": false,
+   "values": [
+    "횡단 공통 폴더",
+    "더한 폴더",
+    "빠진 필수 계층",
+    "배치 폴더",
+    "연계 어댑터",
+    "읽기 모듈",
+    "생성 코드",
+    "옮기는 중",
+    "다른 자리"
+   ]
+  },
+  {
+   "key": "ael.exc_rule",
+   "type": "code",
+   "required": false,
+   "values": [
+    "배치 방식",
+    "계층 목록",
+    "필수 계층",
+    "허용 의존",
+    "공개 면"
+   ]
+  },
+  {
+   "key": "ael.exc_reason",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "ael.review_on",
+   "type": "date",
+   "required": false
+  },
+  {
+   "key": "ael.allow_state",
+   "type": "code",
+   "required": false,
+   "values": [
+    "미정",
+    "작성함"
+   ]
+  },
+  {
+   "key": "ael.parent_ver",
+   "type": "integer",
+   "required": false
+  },
+  {
+   "key": "ael.provider",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "ael.node_kind",
+   "type": "text",
+   "required": false,
+   "max": 200
+  }
+ ],
+ "line_arrays": []
+}

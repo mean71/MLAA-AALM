@@ -2,7 +2,9 @@ package dev.mlaa.reporting.docs.mapper;
 
 import dev.mlaa.reporting.docs.domain.AreaLine;
 import dev.mlaa.reporting.docs.domain.DecisionLine;
+import dev.mlaa.reporting.docs.domain.LinkedRecord;
 import dev.mlaa.reporting.docs.domain.RecordLine;
+import dev.mlaa.reporting.docs.domain.RecordText;
 import dev.mlaa.reporting.docs.domain.RequirementLine;
 import dev.mlaa.reporting.docs.domain.TraceCount;
 import dev.mlaa.reporting.docs.domain.TraceLine;
@@ -29,6 +31,13 @@ public interface DocumentMapper {
 
   /** 프로젝트의 그 종류 기록(지금 판 · 번호 순) — 휴지통 · 보관된 것은 뺀다 */
   List<RecordLine> records(@Param("projectId") UUID projectId, @Param("kind") String kind);
+
+  /** 프로젝트의 그 종류들 기록(지금 판 · 설명까지 · 번호 순) — 휴지통 · 보관된 것은 뺀다 */
+  List<RecordText> recordTexts(
+      @Param("projectId") UUID projectId, @Param("kinds") List<String> kinds);
+
+  /** 아키텍처 기록(요소 · 관계 · 시나리오 · 제약)과 끊기지 않은 링크로 이어진 결정 · 위험 · 기술 부채 — 두 끝 모두 휴지통 밖 */
+  List<LinkedRecord> architectureLinks(@Param("projectId") UUID projectId);
 
   /** 프로젝트의 결정(번호 순) — 휴지통의 것은 뺀다. 보이는 상태 · 대체 표시 · 조항 · 대체 · 보완 관계를 함께 읽는다 */
   List<DecisionLine> decisions(@Param("projectId") UUID projectId);

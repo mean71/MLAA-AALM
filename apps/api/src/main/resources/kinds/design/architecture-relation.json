@@ -1,0 +1,77 @@
+{
+ "kind": "아키텍처 관계",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "ARL-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "arl.from",
+   "type": "id",
+   "required": true,
+   "ref_kind": "아키텍처 요소",
+   "link_kind": "관련"
+  },
+  {
+   "key": "arl.to",
+   "type": "id",
+   "required": true,
+   "ref_kind": "아키텍처 요소",
+   "link_kind": "관련"
+  },
+  {
+   "key": "arl.kind",
+   "type": "code",
+   "required": true,
+   "values": [
+    "통신",
+    "허용 의존",
+    "코드 사용"
+   ]
+  },
+  {
+   "key": "arl.what",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "arl.dir",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "arl.tech",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "arl.scope",
+   "type": "code",
+   "required": false,
+   "values": [
+    "어디서나",
+    "같은 모듈 안만"
+   ]
+  },
+  {
+   "key": "arl.exc_reason",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "arl.review_on",
+   "type": "date",
+   "required": false
+  }
+ ],
+ "line_arrays": []
+}

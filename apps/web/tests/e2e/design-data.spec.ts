@@ -422,7 +422,7 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
   });
 
   await test.step('관계를 더하고 고치고 보관하고 되살린다', async () => {
-    await member.goto(`${base}?tab=model&view=표`);
+    await member.goto(`${base}?tab=erd&view=표`);
     await member.getByRole('button', { name: '관계 더하기' }).click();
     const panel = member.getByRole('complementary', { name: '관계 더하기' });
     await panel.getByLabel(/^관계 이름/).fill('계정이 주문을 낸다');
@@ -449,7 +449,7 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     const trash = member.getByRole('region', { name: '데이터 설계 휴지통' });
     await trash.getByRole('button', { name: '테이블 관계', exact: true }).click();
     await trash.getByRole('button', { name: '계정이 주문을 낸다 되살리기' }).click();
-    await member.goto(`${base}?tab=model&view=표`);
+    await member.goto(`${base}?tab=erd&view=표`);
     await expect(member.getByRole('table', { name: '관계 표' })).toContainText(
       '계정이 주문을 낸다',
     );

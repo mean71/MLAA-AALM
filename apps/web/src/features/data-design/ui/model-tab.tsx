@@ -1,0 +1,553 @@
+import { useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router';
+
+import { SelectField, TextField } from '../../../shared/ui/base/field';
+import { LinkButton } from '../../../shared/ui/base/link-button';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { DataTable } from '../../../shared/ui/data-grid/data-table';
+import { RelationGraph } from '../../../shared/ui/relation-graph';
+import { ErrorState } from '../../../shared/ui/state/state-panel';
+import { cn } from '../../../shared/lib/cn';
+import { useModel } from '../api/data-design';
+import { erdNotation } from './erd-notation';
+import {
+  columnDetail,
+  erdGraph,
+  levelOf,
+  LEVELS,
+  parentNeed,
+  subjectMap,
+  subjectOf,
+  tableName,
+  tablePath,
+  tabPath,
+  type ErdLine,
+  type RelationRecord,
+  type SubjectLink,
+  type TableRecord,
+} from '../model/data-design';
+
+/** 큰 영역에서 한 줄에 놓는 상자 수 — 가장 큰 영역(68)도 화면 몇 폭 안에 든다 */
+const WRAP = 6;
+
+interface RelationRow {
+  id: string;
+  number: number;
+  relation: RelationRecord;
+}
+
+/**
+ * 관계 모델(ERD) — 보기 단계 넷(영역 · 이름만 · 키 · 전체). 「영역」은 주제 영역 지도(영역마다 상자 하나 · 테이블 수 · 영역 안 관계 수 · 건너는 관계 수),
+ * 지도에서 영역을 여럿 고르면 나머지 단계에서 그 영역의 테이블(진하게)과 관계로 이어진 이웃 테이블(흐리게)을 그림과 짝 표(같은 번호)로 본다.
+ * 조회: 지도 · 이름만은 컬럼 없는 ERD 한 번(지도 요약은 화면이 셈), 키 · 전체는 연 영역이 하나면 그 영역만 · 여럿이면 전체를 컬럼과 함께 한 번 더.
+ * 그림 면(확대 · 맞춤 · 고름 · 강조)과 배치는 공통 관계 그림 부품이 하고, 이 화면은 ERD 표기와 지도 · 보기 단계 · 이름 · 찾기만 한다.
+ */
+export function ModelTab({ projectId }: { projectId: string }) {
+  const [search, setSearch] = useSearchParams();
+  const base = '/projects/' + encodeURIComponent(projectId);
+  const areas = search.getAll('area');
+  const areaKey = areas.join('\u0000');
+  const level = levelOf(search.get('lv'));
+  const physical = search.get('nm') === '물리';
+  const asTable = search.get('view') === '표';
+  const selected = search.get('sel');
+  const keyword = (search.get('q') ?? '').trim();
+  const change = (apply: (next: URLSearchParams) => void, replace = false) => {
+    const next = new URLSearchParams(search);
+    apply(next);
+    setSearch(next, { replace });
+  };
+  const set = (name: string, value: string) =>
+    change((next) => {
+      if (value) next.set(name, value);
+      else next.delete(name);
+    }, name === 'q');
+  const toggleArea = (name: string) =>
+    change((next) => {
+      const list = next.getAll('area');
+      next.delete('area');
+      next.delete('sel');
+      for (const item of list.includes(name) ? list.filter((a) => a !== name) : [...list, name])
+        next.append('area', item);
+    });
+  const whole = useModel(projectId);
+  const columnsMode = level === '키' ? '키' : level === '전체' ? '모두' : '없음';
+  const detailed = useModel(
+    projectId,
+    areas.length === 1 ? areas[0] : undefined,
+    columnsMode,
+    columnsMode !== '없음' && areas.length > 0,
+  );
+  const tables = useMemo(() => whole.data?.tables ?? [], [whole.data]);
+  const relations = useMemo(() => whole.data?.relations ?? [], [whole.data]);
+  const map = useMemo(() => subjectMap(tables, relations), [tables, relations]);
+  const names = useMemo(() => new Map(tables.map((table) => [table.id, table])), [tables]);
+  const detail = useMemo(
+    () =>
+      columnsMode === '없음' || !detailed.data
+        ? undefined
+        : columnDetail(detailed.data.columns, level, physical),
+    [columnsMode, detailed.data, level, physical],
+  );
+  const graph = useMemo(
+    () =>
+      erdGraph(tables, relations, areaKey ? areaKey.split('\u0000') : [], {
+        physical,
+        ...(detail ? { detail } : {}),
+      }),
+    [tables, relations, areaKey, physical, detail],
+  );
+  if (whole.isError && !whole.data) {
+    return (
+      <ErrorState
+        error={whole.error}
+        title="관계 모델을 불러오지 못했습니다"
+        onRetry={() => void whole.refetch()}
+        retrying={whole.isFetching}
+      />
+    );
+  }
+  const hit = (table: TableRecord) =>
+    !keyword ||
+    `${table.no} ${table.title ?? ''} ${table.field_values?.['tbl.pname'] ?? ''}`
+      .toLowerCase()
+      .includes(keyword.toLowerCase());
+  const hits = tables.filter(hit);
+  const hitAreas = new Set(hits.map(subjectOf));
+  const shownHits = keyword
+    ? new Set(
+        graph.boxes
+          .filter((box) => {
+            const table = names.get(box.id);
+            return table ? hit(table) : false;
+          })
+          .map((box) => box.id),
+      )
+    : undefined;
+  const linked = new Map<string, number>();
+  for (const link of map.links) {
+    if (areas.includes(link.from)) linked.set(link.to, (linked.get(link.to) ?? 0) + link.count);
+    if (areas.includes(link.to)) linked.set(link.from, (linked.get(link.from) ?? 0) + link.count);
+  }
+  const drawing = level !== '영역' && areas.length > 0;
+  const chosen = selected ? names.get(selected) : undefined;
+  const tableCell = (id: string | undefined) => {
+    const table = id ? names.get(id) : undefined;
+    if (!table) return <span className="text-text-muted">볼 수 없는 테이블</span>;
+    const outside = areas.length > 0 && !areas.includes(subjectOf(table));
+    return (
+      <Link
+        to={tablePath(base, table.id)}
+        className={cn('underline', outside ? 'text-text-muted' : 'text-text-link')}
+      >
+        {tableName(table, physical)}
+        {outside ? <span className="ml-1 text-sm">({subjectOf(table)})</span> : null}
+      </Link>
+    );
+  };
+  const relationRows: RelationRow[] | undefined = !whole.data
+    ? undefined
+    : areas.length
+      ? graph.lines.map((line) => ({
+          id: line.id,
+          number: line.number,
+          relation: line.relation,
+        }))
+      : relations
+          .filter((relation) => {
+            if (!keyword) return true;
+            const parent = names.get(relation.field_values?.['trl.parent'] ?? '');
+            const child = names.get(relation.field_values?.['trl.child'] ?? '');
+            return (parent && hit(parent)) || (child && hit(child));
+          })
+          .slice(0, 100)
+          .map((relation, index) => ({ id: relation.id, number: index + 1, relation }));
+  const areaLabel = areas.join(' · ');
+  const pill = (on: boolean) =>
+    cn(
+      'border border-surface-border-strong px-3 py-1 text-md first:rounded-l-md last:rounded-r-md',
+      on
+        ? 'bg-state-selected font-semibold text-text-strong'
+        : 'bg-surface-raised text-text-muted hover:bg-state-hover',
+    );
+  return (
+    <div data-screen-id="PG-DSN-20">
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 data-design-id="PG-DSN-20:title" className="text-xl font-bold text-text-strong">
+          관계 모델
+        </h2>
+        <span className="text-md text-text-muted">
+          주제 영역 {map.subjects.length} · 테이블 {tables.length} · 관계 {relations.length} ·{' '}
+          <span data-design-id="PG-DSN-20:model">모델 목표</span> ·{' '}
+          <span data-design-id="PG-DSN-20:store">저장 위치 미정</span>
+        </span>
+        <span className="ml-auto">
+          <LinkButton data-design-id="PG-DSN-20:l-doc" to={tabPath(base, 'documents')}>
+            문서로 보기
+          </LinkButton>
+        </span>
+      </div>
+      <div className="mb-3 flex flex-wrap items-end gap-3">
+        <span
+          data-design-id="PG-DSN-20:lv"
+          role="group"
+          aria-label="보기 단계"
+          className="flex pb-1"
+        >
+          {LEVELS.map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={level === value}
+              onClick={() => set('lv', value === '영역' ? '' : value)}
+              className={pill(level === value)}
+            >
+              {value}
+            </button>
+          ))}
+        </span>
+        <span data-design-id="PG-DSN-20:view" role="group" aria-label="보기" className="flex pb-1">
+          {(['그림', '표'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={asTable === (value === '표')}
+              onClick={() => set('view', value === '표' ? '표' : '')}
+              className={pill(asTable === (value === '표'))}
+            >
+              {value === '그림' ? '그림' : '관계 표'}
+            </button>
+          ))}
+        </span>
+        <span
+          data-design-id="PG-DSN-20:nm"
+          role="group"
+          aria-label="읽는 이름"
+          className="flex pb-1"
+        >
+          {(['논리', '물리'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={physical === (value === '물리')}
+              onClick={() => set('nm', value === '물리' ? '물리' : '')}
+              className={pill(physical === (value === '물리'))}
+            >
+              {value} 이름
+            </button>
+          ))}
+        </span>
+        <div className="w-56" data-design-id="PG-DSN-20:subj">
+          <SelectField
+            label="주제 영역 더하기"
+            value=""
+            onChange={(event) => {
+              if (event.target.value) toggleArea(event.target.value);
+            }}
+          >
+            <option value="">{areas.length ? `연 영역 ${areas.length}` : '연 영역 없음'}</option>
+            {map.subjects
+              .filter((subject) => !areas.includes(subject.name))
+              .map((subject) => (
+                <option key={subject.name} value={subject.name}>
+                  {subject.name} ({subject.tables})
+                </option>
+              ))}
+          </SelectField>
+        </div>
+        <div className="w-64" data-design-id="PG-DSN-20:kw">
+          <TextField
+            label="테이블 찾기"
+            value={search.get('q') ?? ''}
+            maxLength={200}
+            onChange={(event) => set('q', event.target.value)}
+          />
+        </div>
+        <p role="status" data-design-id="PG-DSN-20:n-hit" className="pb-2 text-md text-text-muted">
+          {keyword ? `찾은 테이블 ${hits.length} / ${tables.length} · 영역 ${hitAreas.size}` : ''}
+        </p>
+      </div>
+      {areas.length ? (
+        <ul className="mb-3 flex flex-wrap items-center gap-2" aria-label="연 주제 영역">
+          {areas.map((name) => (
+            <li key={name}>
+              <button
+                type="button"
+                onClick={() => toggleArea(name)}
+                className="rounded-md border border-brand-primary bg-state-selected px-2 py-0.5 text-md"
+              >
+                {name} 닫기
+              </button>
+            </li>
+          ))}
+          {level === '영역' ? (
+            <li>
+              <button
+                type="button"
+                data-design-id="PG-DSN-20:b-open"
+                onClick={() => set('lv', '이름만')}
+                className="rounded-md border border-surface-border-strong bg-surface-raised px-3 py-0.5 text-md font-semibold hover:bg-state-hover"
+              >
+                연 영역을 그림으로 보기
+              </button>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+      <p data-design-id="PG-DSN-20:d-legend" className="mb-3 text-md text-text-muted">
+        {level === '영역'
+          ? '상자 = 주제 영역(테이블 수 · 영역 안 관계 수) · 「건넘」 = 다른 영역과 잇는 관계 수 · 상자를 누르면 영역을 열고(여럿), 다시 누르면 닫습니다'
+          : '진한 상자 = 연 영역의 테이블 · 흐린 상자 = 관계로 이어진 다른 영역 테이블 · 선 끝: 한 줄 = 하나 · 갈래 = 여럿 · 빈 동그라미 = 부모 없이 있을 수 있음 · 점선 = 비식별 · 상자 오른쪽 고리 = 자기 참조 · 「← 이름」 = 상위 유형 · 선의 번호 = 아래 관계 표의 번호'}
+      </p>
+      {level === '영역' && !asTable ? (
+        <section aria-label="주제 영역 지도" data-design-id="PG-DSN-20:d-map">
+          {!whole.data ? (
+            <p role="status" className="text-md text-text-muted">
+              그리는 중…
+            </p>
+          ) : (
+            <ul className="grid gap-3 tablet:grid-cols-2 desktop:grid-cols-4">
+              {map.subjects.map((subject) => {
+                const isOpen = areas.includes(subject.name);
+                const neighbor = linked.get(subject.name);
+                const dim =
+                  (areas.length > 0 && !isOpen && !neighbor) ||
+                  (keyword && !hitAreas.has(subject.name));
+                return (
+                  <li key={subject.name}>
+                    <button
+                      type="button"
+                      aria-pressed={isOpen}
+                      aria-label={`${subject.name} — 테이블 ${subject.tables} · 영역 안 관계 ${subject.inner} · 건너는 관계 ${subject.cross}${neighbor ? ` · 연 영역과 관계 ${neighbor}` : ''}`}
+                      onClick={() => toggleArea(subject.name)}
+                      className={cn(
+                        'flex w-full flex-col gap-1 rounded-card border-2 bg-surface-raised p-3 text-left transition-opacity hover:bg-state-hover',
+                        isOpen ? 'border-brand-primary' : 'border-surface-border',
+                        dim && 'opacity-40',
+                      )}
+                    >
+                      <span className="flex items-baseline justify-between gap-2">
+                        <b className="min-w-0 text-lg text-text-strong">{subject.name}</b>
+                        <b className="font-mono text-xl text-text-strong">{subject.tables}</b>
+                      </span>
+                      <span className="text-md text-text-muted">
+                        영역 안 관계 {subject.inner} · 건넘 {subject.cross}
+                      </span>
+                      {neighbor ? (
+                        <span className="text-md font-semibold text-tone-info-fg">
+                          연 영역과 관계 {neighbor}
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
+      {level !== '영역' && !areas.length ? (
+        <p role="status" className="mb-3 rounded-card border border-surface-border p-3 text-md">
+          그릴 주제 영역을 고릅니다 — 「주제 영역 더하기」에서 고르거나 보기 단계 「영역」의
+          지도에서 상자를 누릅니다(여럿 고를 수 있음)
+        </p>
+      ) : null}
+      {drawing && !asTable ? (
+        <div className="grid gap-3 desktop:grid-cols-[minmax(0,1fr)_18rem]">
+          <section aria-label={`${areaLabel} 관계 그림`} className="min-w-0">
+            <RelationGraph
+              designId="PG-DSN-20:d-erd"
+              title={`${areaLabel} ERD`}
+              nodes={graph.boxes}
+              edges={graph.lines}
+              bands={graph.bands}
+              wrap={WRAP}
+              notation={erdNotation}
+              selected={selected && graph.boxes.some((b) => b.id === selected) ? selected : null}
+              onSelect={(id) => set('sel', id ?? '')}
+              {...(shownHits ? { highlight: shownHits } : {})}
+            />
+          </section>
+          <aside
+            aria-label="고른 테이블"
+            className="rounded-card border border-surface-border bg-surface-raised p-3 text-md"
+          >
+            {chosen ? (
+              <ChosenTable
+                table={chosen}
+                lines={graph.lines}
+                names={names}
+                physical={physical}
+                href={tablePath(base, chosen.id)}
+              />
+            ) : (
+              <p className="text-text-muted">
+                상자를 누르거나 화살표로 옮겨 Enter를 누르면 그 테이블의 관계를 여기서 봅니다
+              </p>
+            )}
+          </aside>
+        </div>
+      ) : null}
+      <section aria-label="관계 표" className="mt-4" data-design-id="PG-DSN-20:t-rel">
+        {areas.length || asTable ? (
+          <DataTable<RelationRow>
+            label={areas.length ? `${areaLabel} 영역의 관계 표` : '관계 표'}
+            rows={relationRows}
+            rowKey={(row) => row.id}
+            emptyText="맞는 관계가 없습니다 — 영역을 바꾸거나 찾기를 비웁니다"
+            emptyDesignId="PG-DSN-20:empty"
+            stack
+            columns={[
+              {
+                key: 'no',
+                header: '번호',
+                className: 'text-right font-mono',
+                cell: (row) => String(row.number),
+              },
+              {
+                key: 'name',
+                header: '관계 이름',
+                className: 'min-w-40',
+                cell: (row) => row.relation.title ?? '',
+              },
+              {
+                key: 'parent',
+                header: '부모 테이블',
+                cell: (row) => tableCell(row.relation.field_values?.['trl.parent']),
+              },
+              {
+                key: 'child',
+                header: '자식 테이블',
+                cell: (row) => tableCell(row.relation.field_values?.['trl.child']),
+              },
+              {
+                key: 'card',
+                header: '카디널리티',
+                className: 'font-mono',
+                cell: (row) => row.relation.field_values?.['trl.card'] ?? '',
+              },
+              {
+                key: 'opt',
+                header: '자식의 부모',
+                cell: (row) => parentNeed(row.relation.field_values),
+              },
+              {
+                key: 'ident',
+                header: '식별',
+                cell: (row) => (row.relation.field_values?.['trl.ident'] ? '식별' : '비식별'),
+              },
+              {
+                key: 'state',
+                header: '상태',
+                cell: (row) => (
+                  <StatusBadge tone={row.relation.state === '승인' ? 'success' : 'progress'}>
+                    {row.relation.state}
+                  </StatusBadge>
+                ),
+              },
+            ]}
+          />
+        ) : (
+          <DataTable<SubjectLink>
+            label="영역 사이 관계"
+            rows={whole.data ? map.links : undefined}
+            rowKey={(row) => row.from + '→' + row.to}
+            emptyText="영역을 건너는 관계가 없습니다"
+            columns={[
+              {
+                key: 'from',
+                header: '부모 영역',
+                cell: (row) => (
+                  <button
+                    type="button"
+                    onClick={() => toggleArea(row.from)}
+                    className="text-text-link underline"
+                  >
+                    {row.from}
+                  </button>
+                ),
+              },
+              { key: 'arrow', header: '', cell: () => '→' },
+              {
+                key: 'to',
+                header: '자식 영역',
+                cell: (row) => (
+                  <button
+                    type="button"
+                    onClick={() => toggleArea(row.to)}
+                    className="text-text-link underline"
+                  >
+                    {row.to}
+                  </button>
+                ),
+              },
+              {
+                key: 'count',
+                header: '관계 수',
+                className: 'text-right font-mono',
+                cell: (row) => String(row.count),
+              },
+            ]}
+          />
+        )}
+        {!areas.length && asTable && relations.length > 100 ? (
+          <p className="mt-2 text-md text-text-muted">
+            관계가 많아 처음 100줄만 보입니다 — 주제 영역을 열거나 테이블을 찾아 좁힙니다
+          </p>
+        ) : null}
+      </section>
+    </div>
+  );
+}
+
+/** 옆 패널 — 고른 테이블의 영역 · 유형 · 상위 유형과 그림에 보이는 관계(번호 = 관계 표) */
+function ChosenTable({
+  table,
+  lines,
+  names,
+  physical,
+  href,
+}: {
+  table: TableRecord;
+  lines: readonly ErdLine[];
+  names: ReadonlyMap<string, TableRecord>;
+  physical: boolean;
+  href: string;
+}) {
+  const values = table.field_values;
+  const parent = values?.['tbl.super'] ? names.get(values['tbl.super']) : undefined;
+  const mine = lines.filter((line) => line.from === table.id || line.to === table.id);
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-lg font-semibold text-text-strong">{tableName(table, physical)}</h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <dt className="text-text-muted">주제 영역</dt>
+        <dd>{subjectOf(table)}</dd>
+        <dt className="text-text-muted">유형</dt>
+        <dd>{values?.['tbl.type'] ?? '미정'}</dd>
+        <dt className="text-text-muted">상위 유형</dt>
+        <dd>{parent ? tableName(parent, physical) : '없음'}</dd>
+        <dt className="text-text-muted">그림의 관계</dt>
+        <dd>{mine.length}</dd>
+      </dl>
+      {mine.length ? (
+        <ul className="flex flex-col gap-1" aria-label="이 테이블의 관계">
+          {mine.map((line) => {
+            const self = line.from === line.to;
+            const target = names.get(line.from === table.id ? line.to : line.from);
+            return (
+              <li key={line.id}>
+                <span className="font-mono">{line.number}</span>{' '}
+                {self ? '자기 참조' : line.from === table.id ? '자식' : '부모'}
+                {!self && target ? ' ' + tableName(target, physical) : ''}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <Link to={href} className="text-text-link underline">
+        테이블 상세 열기
+      </Link>
+    </div>
+  );
+}

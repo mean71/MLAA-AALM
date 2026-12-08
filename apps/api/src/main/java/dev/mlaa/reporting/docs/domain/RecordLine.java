@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
  * @param title 제목
  * @param fieldValues 값 묶음(JSON 글)
  * @param at 지금 판을 넣은 때
+ * @param description 지금 판의 설명(없으면 null)
  */
 public record RecordLine(
     UUID id,
@@ -24,4 +25,5 @@ public record RecordLine(
     boolean approved,
     @Nullable String title,
     String fieldValues,
-    OffsetDateTime at) {}
+    OffsetDateTime at,
+    @Nullable String description) {}

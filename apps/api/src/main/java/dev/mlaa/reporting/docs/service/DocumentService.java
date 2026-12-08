@@ -45,6 +45,7 @@ public class DocumentService {
   private final DocumentForms forms;
   private final Map<String, FormRows> suppliers = new LinkedHashMap<>();
   private final TraceDocument trace;
+  private final TableSpecDocument tableSpec;
   private final ArchitectureDocument architecture;
 
   DocumentService(
@@ -55,6 +56,7 @@ public class DocumentService {
       DocumentForms forms,
       List<FormRows> suppliers,
       TraceDocument trace,
+      TableSpecDocument tableSpec,
       ArchitectureDocument architecture) {
     this.mapper = mapper;
     this.permissions = permissions;
@@ -63,6 +65,7 @@ public class DocumentService {
     this.forms = forms;
     suppliers.forEach(supplier -> this.suppliers.put(supplier.name(), supplier));
     this.trace = trace;
+    this.tableSpec = tableSpec;
     this.architecture = architecture;
   }
 
@@ -91,8 +94,12 @@ public class DocumentService {
         || !permissions.allowed(current, "P-VIEW-CONTENT", projectId)
         || (form == null
             && !formName.equals(TraceDocument.FORM)
+            && !formName.equals(TableSpecDocument.FORM)
             && !formName.equals(ArchitectureDocument.FORM))) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    if (form == null && formName.equals(TableSpecDocument.FORM)) {
+      return tableSpec.view(projectId, projectName, section, cursor);
     }
     if (form == null && formName.equals(ArchitectureDocument.FORM)) {
       return architecture.view(projectId, projectName);

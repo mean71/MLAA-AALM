@@ -49,6 +49,8 @@ export default [
       route('architecture/drivers', 'pages/architecture/pg-req-08.route.tsx', { id: 'PG-REQ-08' }),
       route('design/screens', 'pages/design/pg-dsn-11.route.tsx', { id: 'PG-DSN-11' }),
       route('design/screens/:screenId', 'pages/design/pg-dsn-12.route.tsx', { id: 'PG-DSN-12' }),
+      route('design/data', 'pages/design/pg-dsn-27.route.tsx', { id: 'PG-DSN-27' }),
+      route('design/data/tables/:tableId', 'pages/design/pg-dsn-22.route.tsx', { id: 'PG-DSN-22' }),
       route('design/detailed', 'pages/design/pg-dsn-40.route.tsx', { id: 'PG-DSN-40' }),
       route('design/authz-matrix', 'pages/design/pg-dsn-41.route.tsx', { id: 'PG-DSN-41' }),
       route('design/interfaces', 'pages/design/pg-dsn-30.route.tsx', { id: 'PG-DSN-30' }),

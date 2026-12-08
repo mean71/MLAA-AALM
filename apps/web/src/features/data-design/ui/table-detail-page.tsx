@@ -1,0 +1,437 @@
+import { Link, useSearchParams } from 'react-router';
+
+import { HttpError } from '../../../shared/api/http-error';
+import { problemShape } from '../../../shared/api/problem-display';
+import { useRecord } from '../../../shared/api/use-record';
+import { LinkButton } from '../../../shared/ui/base/link-button';
+import { Skeleton } from '../../../shared/ui/base/skeleton';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { DataTable } from '../../../shared/ui/data-grid/data-table';
+import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
+import { RecordDetailFrame, RecordFieldRow, RecordSection } from '../../foundation/records';
+import { RecordHistoryPanel } from '../../overview';
+import { TraceLinksPanel } from '../../trace';
+import { useIncoming, useModel, useTableDetail } from '../api/data-design';
+import {
+  parentNeed,
+  relationFrom,
+  tablePath,
+  tabPath,
+  yesNo,
+  type ColumnRecord,
+  type RelationRecord,
+} from '../model/data-design';
+
+const TABS = [
+  { id: 'body', label: '본문' },
+  { id: 'trace', label: '추적 링크' },
+  { id: 'history', label: '이력' },
+] as const;
+
+/**
+ * 테이블 상세 — 테이블 하나의 칸 · 컬럼 · 키와 제약 · 관계 · 색인 · 칸 역조회 · 걸린 무결성 규칙을 읽고, 관계로 이어진 테이블 · 무결성 규칙 · 추적
+ * 링크로 건너간다. 조회는 본문 하나(컬럼 · 관계 한 번에)와 이름 찾기 하나(테이블 · 관계 — 목록과 함께 쓰는 캐시), 걸린 규칙 하나. 쓰기는 아직 두지 않는다.
+ */
+export function TableDetailPage({ projectId, tableId }: { projectId: string; tableId: string }) {
+  const [search, setSearch] = useSearchParams();
+  const base = '/projects/' + encodeURIComponent(projectId);
+  const tab = TABS.find((item) => item.id === search.get('tab'))?.id ?? 'body';
+  const detail = useTableDetail(tableId);
+  const record = useRecord({ path: { record_id: tableId } }, { retry: false });
+  const model = useModel(projectId);
+  const incoming = useIncoming(tableId);
+  const names = new Map(
+    (model.data?.tables ?? []).map((table) => [
+      table.id,
+      { no: table.no, title: table.title ?? '' },
+    ]),
+  );
+  if (detail.isError && !detail.data) {
+    if (detail.error instanceof HttpError && problemShape(detail.error) === 'not-found')
+      return <NotFoundState onHome={() => window.location.assign('/')} />;
+    return (
+      <ErrorState
+        error={detail.error}
+        title="테이블을 불러오지 못했습니다"
+        onRetry={() => void detail.refetch()}
+        retrying={detail.isFetching}
+      />
+    );
+  }
+  const data = detail.data;
+  const table = data?.table;
+  if (!data || !table) {
+    return (
+      <div aria-busy className="flex flex-col gap-3">
+        <Skeleton className="h-8 w-1/2" />
+        <Skeleton className="h-40 w-full" />
+      </div>
+    );
+  }
+  const values = table.field_values;
+  const subject = values?.['tbl.subject'] ?? '';
+  const superId = values?.['tbl.super'];
+  // 규칙이 이 테이블을 가리키는 링크 — 손으로 잇는 링크 종류에 「무결성 대상」이 아직 없어 종류는 가리지 않는다
+  const rules = (incoming.data?.items ?? []).filter((link) => link.record_kind === '무결성 규칙');
+  const otherTable = (id: string) => {
+    const found = names.get(id);
+    return found ? (
+      <Link to={tablePath(base, id)} className="text-text-link underline">
+        <span className="font-mono">{found.no}</span> {found.title}
+      </Link>
+    ) : (
+      <span className="text-text-muted">볼 수 없는 테이블</span>
+    );
+  };
+  const param = (name: string, value: string | undefined) => {
+    const next = new URLSearchParams(search);
+    if (value === undefined) next.delete(name);
+    else next.set(name, value);
+    setSearch(next);
+  };
+  return (
+    <RecordDetailFrame
+      screenId="PG-DSN-22"
+      back={{ to: tabPath(base, 'tables'), label: '테이블 정의서로' }}
+      titleDesignId="PG-DSN-22:title"
+      title={`${table.no} ${table.title ?? ''}`.trim()}
+      titleBadge={
+        <span className="flex flex-wrap gap-1">
+          <span data-design-id="PG-DSN-22:status">
+            <StatusBadge tone={table.state === '승인' ? 'success' : 'progress'}>
+              {table.state}
+            </StatusBadge>
+          </span>
+        </span>
+      }
+      actions={
+        <LinkButton
+          data-design-id="PG-DSN-22:b-erd"
+          to={tabPath(base, 'erd', { area: subject, focus: table.id })}
+        >
+          그림에서 보기
+        </LinkButton>
+      }
+      meta={{
+        state: table.state,
+        version: table.version,
+        latestVersion: table.version,
+        onVersion: () => param('tab', 'history'),
+        versionDesignId: 'PG-DSN-22:ver',
+        approvedVersion: table.approved_version,
+        at: record.data?.record_version_at,
+      }}
+      tabs={{
+        designId: 'PG-DSN-22:tabs',
+        label: '테이블 상세의 면',
+        items: TABS.map((item) => ({ id: item.id, label: item.label })),
+        value: tab,
+        onChange: (value) => param('tab', value === 'body' ? undefined : value),
+      }}
+    >
+      {tab === 'body' ? (
+        <div className="grid gap-4 desktop:grid-cols-12">
+          <div className="min-w-0 desktop:col-span-8">
+            <RecordSection title="설명">
+              <p data-design-id="PG-DSN-22-T1:f-desc" className="text-lg whitespace-pre-wrap">
+                {table.description || '미정 — 아직 적지 않음'}
+              </p>
+            </RecordSection>
+          </div>
+          <div className="min-w-0 desktop:col-span-4">
+            <RecordSection title="개요">
+              <dl>
+                <RecordFieldRow
+                  designId="PG-DSN-22-T1:f-lname"
+                  label="논리 이름"
+                  value={values?.['tbl.lname'] ?? ''}
+                />
+                <RecordFieldRow
+                  designId="PG-DSN-22-T1:f-pname"
+                  label="물리 이름"
+                  value={values?.['tbl.pname'] || '미정'}
+                />
+                <RecordFieldRow
+                  designId="PG-DSN-22-T1:f-type"
+                  label="유형"
+                  value={values?.['tbl.type'] ?? ''}
+                />
+                <RecordFieldRow
+                  designId="PG-DSN-22-T1:f-subj"
+                  label="주제 영역"
+                  value={subject || '미정'}
+                />
+                <div className="flex gap-3 py-1 text-lg" data-design-id="PG-DSN-22-T1:f-super">
+                  <dt className="w-24 shrink-0 text-text-muted">상위 유형</dt>
+                  <dd className="min-w-0">{superId ? otherTable(superId) : '해당 없음'}</dd>
+                </div>
+                <RecordFieldRow
+                  designId="PG-DSN-22-T1:f-show"
+                  label="표시"
+                  value={values?.['tbl.view'] ?? ''}
+                />
+                <RecordFieldRow
+                  designId="PG-DSN-22-T1:f-store"
+                  label="저장 위치"
+                  value={values?.['tbl.store'] ? '이어짐' : '미정'}
+                />
+                <RecordFieldRow
+                  designId="PG-DSN-22-T1:f-schema"
+                  label="스키마"
+                  value={values?.['tbl.schema'] || '미정'}
+                />
+                <RecordFieldRow designId="PG-DSN-22-T1:d-model" label="현행 / 목표" value="목표" />
+                <RecordFieldRow
+                  designId="PG-DSN-22-T1:f-rows"
+                  label="예상 건수"
+                  value={values?.['tbl.rows'] === undefined ? '미정' : String(values['tbl.rows'])}
+                />
+                <RecordFieldRow
+                  designId="PG-DSN-22-T1:d-owner"
+                  label="소유 모듈"
+                  value="미정 — 테이블 작업이 실리면 계산"
+                />
+                <div className="flex gap-3 py-1 text-lg" data-design-id="PG-DSN-22-T1:d-src">
+                  <dt className="w-24 shrink-0 text-text-muted">출처</dt>
+                  <dd className="min-w-0">
+                    <Link to="?tab=history" className="text-text-link underline">
+                      이력에서 보기
+                    </Link>
+                  </dd>
+                </div>
+                <div className="flex gap-3 py-1 text-lg" data-design-id="PG-DSN-22-T1:f-req">
+                  <dt className="w-24 shrink-0 text-text-muted">관련 요구</dt>
+                  <dd className="min-w-0">
+                    <Link to="?tab=trace" className="text-text-link underline">
+                      추적 링크에서 보기
+                    </Link>
+                  </dd>
+                </div>
+                <div className="flex gap-3 py-1 text-lg" data-design-id="PG-DSN-22-T1:f-dec">
+                  <dt className="w-24 shrink-0 text-text-muted">근거 결정</dt>
+                  <dd className="min-w-0">
+                    <Link to="?tab=trace" className="text-text-link underline">
+                      추적 링크에서 보기
+                    </Link>
+                  </dd>
+                </div>
+              </dl>
+            </RecordSection>
+          </div>
+          <div className="min-w-0 desktop:col-span-12">
+            <RecordSection title={`컬럼 ${data.columns.length}`}>
+              <div data-design-id="PG-DSN-22-T1:t-col">
+                <DataTable<ColumnRecord>
+                  label="컬럼 표"
+                  rows={data.columns}
+                  rowKey={(row) => row.id}
+                  emptyText="컬럼이 없습니다"
+                  stack
+                  columns={[
+                    {
+                      key: 'order',
+                      header: '순서',
+                      className: 'text-right font-mono',
+                      cell: (row) => String(row.field_values?.['col.order'] ?? ''),
+                    },
+                    {
+                      key: 'lname',
+                      header: '논리 이름',
+                      className: 'font-semibold text-text-strong',
+                      cell: (row) => row.field_values?.['col.lname'] ?? '',
+                    },
+                    {
+                      key: 'pname',
+                      header: '물리 이름',
+                      cell: (row) =>
+                        row.field_values?.['col.pname'] || (
+                          <span className="text-text-muted">미정</span>
+                        ),
+                    },
+                    {
+                      key: 'domain',
+                      header: '논리 자료형',
+                      cell: (row) => row.field_values?.['col.ldomain'] || '미정',
+                    },
+                    {
+                      key: 'type',
+                      header: '물리 데이터 타입',
+                      cell: (row) =>
+                        row.field_values?.['col.ptype'] || (
+                          <span className="text-text-muted">미정</span>
+                        ),
+                    },
+                    {
+                      key: 'notnull',
+                      header: '필수',
+                      cell: (row) => yesNo(row.field_values?.['col.notnull']),
+                    },
+                    {
+                      key: 'pii',
+                      header: '개인정보',
+                      cell: (row) =>
+                        row.field_values?.['col.pii'] ? (
+                          <StatusBadge tone="warning">개인정보</StatusBadge>
+                        ) : (
+                          '아니오'
+                        ),
+                    },
+                    {
+                      key: 'enc',
+                      header: '암호화',
+                      cell: (row) => yesNo(row.field_values?.['col.enc']),
+                    },
+                    {
+                      key: 'desc',
+                      header: '설명',
+                      className: 'min-w-48',
+                      cell: (row) => row.description ?? '',
+                    },
+                  ]}
+                />
+              </div>
+            </RecordSection>
+          </div>
+          <div className="min-w-0 desktop:col-span-7">
+            <RecordSection title={`이 테이블의 관계 ${data.relations.length}`}>
+              <div data-design-id="PG-DSN-22-T1:t-rel">
+                <DataTable<RelationRecord>
+                  label="이 테이블의 관계"
+                  rows={data.relations}
+                  rowKey={(row) => row.id}
+                  emptyText="관계가 없습니다 — 홀로 선 테이블"
+                  stack
+                  columns={[
+                    {
+                      key: 'name',
+                      header: '관계 이름',
+                      className: 'min-w-40',
+                      cell: (row) => row.title ?? '',
+                    },
+                    {
+                      key: 'other',
+                      header: '상대 테이블',
+                      cell: (row) => otherTable(relationFrom(row, table.id).other),
+                    },
+                    {
+                      key: 'role',
+                      header: '이 테이블은',
+                      cell: (row) => relationFrom(row, table.id).role,
+                    },
+                    {
+                      key: 'card',
+                      header: '카디널리티',
+                      className: 'font-mono',
+                      cell: (row) => row.field_values?.['trl.card'] ?? '',
+                    },
+                    {
+                      key: 'opt',
+                      header: '자식의 부모',
+                      cell: (row) => parentNeed(row.field_values),
+                    },
+                    {
+                      key: 'ident',
+                      header: '식별',
+                      cell: (row) => (row.field_values?.['trl.ident'] ? '식별' : '비식별'),
+                    },
+                  ]}
+                />
+              </div>
+            </RecordSection>
+          </div>
+          <div className="min-w-0 desktop:col-span-5">
+            <RecordSection title={`걸린 무결성 규칙 ${incoming.data ? rules.length : ''}`}>
+              {incoming.data ? (
+                rules.length ? (
+                  <p className="text-md">
+                    이 테이블을 대상으로 한 규칙 {rules.length}개 —{' '}
+                    <Link to="?tab=trace" className="text-text-link underline">
+                      추적 링크에서 하나씩 열기
+                    </Link>{' '}
+                    ·{' '}
+                    <Link to={tabPath(base, 'integrity')} className="text-text-link underline">
+                      무결성 탭
+                    </Link>
+                  </p>
+                ) : (
+                  <p className="text-md text-text-muted">걸린 규칙 없음</p>
+                )
+              ) : (
+                <p role="status" className="text-md text-text-muted">
+                  세는 중…
+                </p>
+              )}
+            </RecordSection>
+            <RecordSection title="키와 제약 · 색인">
+              <div data-design-id="PG-DSN-22-T1:t-key" className="mb-2 text-md text-text-muted">
+                키와 제약 {data.constraints.length} — 물리 설계에서 기본 키 · 유일 키 · CHECK를
+                적으면 보입니다
+              </div>
+              <div data-design-id="PG-DSN-22-T1:t-idx" className="text-md text-text-muted">
+                색인 {data.indexes.length} — 물리 설계에서 색인을 적으면 보입니다
+              </div>
+            </RecordSection>
+          </div>
+          <div className="min-w-0 desktop:col-span-12">
+            <RecordSection title={`칸 역조회 ${data.referrers.length}`}>
+              <div data-design-id="PG-DSN-22-T1:t-use">
+                <DataTable
+                  label="칸 역조회"
+                  rows={data.referrers}
+                  rowKey={(row) => `${row.column_id}:${row.from_id}:${row.from_field ?? ''}`}
+                  emptyText="이 테이블의 컬럼을 쓰는 곳이 아직 이어지지 않았습니다"
+                  columns={[
+                    {
+                      key: 'column',
+                      header: '컬럼',
+                      cell: (row) =>
+                        data.columns.find((column) => column.id === row.column_id)?.field_values?.[
+                          'col.lname'
+                        ] ?? '',
+                    },
+                    { key: 'kind', header: '쓰는 곳의 종류', cell: (row) => row.from_kind ?? '' },
+                    {
+                      key: 'no',
+                      header: '번호와 이름',
+                      cell: (row) => `${row.from_no ?? ''} ${row.from_title ?? ''}`,
+                    },
+                    {
+                      key: 'ver',
+                      header: '가리킬 때의 버전',
+                      cell: (row) => (row.to_version ? `버전 ${row.to_version}` : '미정'),
+                    },
+                  ]}
+                />
+              </div>
+            </RecordSection>
+          </div>
+        </div>
+      ) : tab === 'trace' ? (
+        <TraceLinksPanel
+          key={tableId}
+          projectId={projectId}
+          recordId={tableId}
+          designIds={{ up: 'PG-DSN-22-T2:t-up', down: 'PG-DSN-22-T2:t-down' }}
+        />
+      ) : (
+        <RecordHistoryPanel
+          key={tableId}
+          projectId={projectId}
+          recordId={tableId}
+          kind="테이블"
+          designIds={{
+            kind: 'PG-DSN-22-T3:kind',
+            open: 'PG-DSN-22-T3:t-open',
+            stem: 'PG-DSN-22-T3:t-stem',
+            compare: 'PG-DSN-22-T3:d-cmp',
+            diff: 'PG-DSN-22-T3:n-diff',
+            changes: 'PG-DSN-22-T3:t-cr',
+            rechecks: 'PG-DSN-22-T3:t-rf',
+            audit: 'PG-DSN-22-T3:t-aud',
+            toAudit: 'PG-DSN-22-T3:b-aud',
+          }}
+        />
+      )}
+    </RecordDetailFrame>
+  );
+}

@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.alm.design.data.mapper.DataDesignMapper">
+
+  <resultMap id="row" type="dev.mlaa.alm.design.data.domain.DesignRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved_ver" javaType="java.lang.Integer"/>
+      <arg column="title" javaType="string"/>
+      <arg column="field_values" javaType="string"/>
+      <arg column="description" javaType="string"/>
+      <arg column="column_count" javaType="java.lang.Integer"/>
+      <arg column="req_count" javaType="java.lang.Integer"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="gap" type="dev.mlaa.alm.design.data.domain.GapCount">
+    <constructor>
+      <arg column="name" javaType="string"/>
+      <arg column="count" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="head" type="dev.mlaa.alm.design.data.domain.RecordHead">
+    <constructor>
+      <arg column="project_id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="referrer" type="dev.mlaa.alm.design.data.domain.ColumnReferrer">
+    <constructor>
+      <arg column="column_id" javaType="java.util.UUID"/>
+      <arg column="from_id" javaType="java.util.UUID"/>
+      <arg column="from_kind" javaType="string"/>
+      <arg column="from_no" javaType="string"/>
+      <arg column="from_title" javaType="string"/>
+      <arg column="from_field" javaType="string"/>
+      <arg column="from_item" javaType="java.lang.Integer"/>
+      <arg column="to_ver" javaType="java.lang.Integer"/>
+    </constructor>
+  </resultMap>
+
+  <select id="projectExists" resultType="boolean">
+    select exists (select 1 from mlaa.project where id = #{projectId})
+  </select>
+
+  <select id="head" resultMap="head">
+    select r.project_id, r.kind from mlaa.record r
+    where r.id = #{id} and r.trashed_at is null and r.purged_at is null
+  </select>
+
+  <!-- 한 종류의 기록 — 지금 버전 · 승인본 버전. 휴지통 · 영구 삭제는 뺀다. 상태(초안 · 승인 · 승인 뒤 고침)는 저장하지 않고 승인본 버전에서 계산 -->
+  <sql id="current">
+    select r.id, r.no, v.ver, a.approved_ver, v.title, v.field_values, v.description,
+           case when a.approved_ver is null then '초안'
+                when a.approved_ver = v.ver then '승인'
+                else '승인 뒤 고침' end as state
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    left join mlaa.v_record_approved a on a.rec_id = r.id
+    where r.project_id = #{projectId} and r.kind = '${kind}'
+      and r.trashed_at is null and r.purged_at is null
+  </sql>
+
+  <!-- 번호는 숫자 구간을 수로 견준다(TBL-2 &lt; TBL-10) -->
+  <sql id="numberOrder">
+    array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
+          from regexp_matches(d.no, '([0-9]+|[^0-9]+)', 'g') parts(part))
+  </sql>
+
+  <!-- 테이블마다 컬럼 수 · 이어진 요구 수 -->
+  <sql id="tableRows">
+    select t.*,
+           (select count(*) from (<include refid="current"><property name="kind" value="컬럼"/></include>) c
+             where c.field_values ->> 'col.table' = t.id::text) as column_count,
+           (select count(distinct q.id)
+              from mlaa.trace_link l
+              join mlaa.record q on q.kind = '요구' and q.trashed_at is null and q.purged_at is null
+               and q.id = case when l.from_id = t.id then l.to_id else l.from_id end
+             where (l.from_id = t.id or l.to_id = t.id) and l.ended_at is null) as req_count
+    from (<include refid="current"><property name="kind" value="테이블"/></include>) t
+  </sql>
+
+  <sql id="tableConditions">
+    <where>
+      <if test="query.search != null">
+        position(lower(#{query.search}) in lower(concat_ws(' ', d.no, d.title, d.description, d.field_values::text))) > 0
+      </if>
+      <if test="query.subject != null">
+        <choose>
+          <when test="query.subject == '주제 영역 미정'">and coalesce(d.field_values ->> 'tbl.subject', '') = ''</when>
+          <otherwise>and d.field_values ->> 'tbl.subject' = #{query.subject}</otherwise>
+        </choose>
+      </if>
+      <if test="query.store != null">and d.field_values ->> 'tbl.store' = #{query.store}</if>
+      <if test="query.state != null">and d.state = #{query.state}</if>
+    </where>
+  </sql>
+
+  <sql id="orders">
+    order by
+    <foreach collection="query.orders" item="order">
+      <choose>
+        <when test="order.field == 'title'">d.title</when>
+        <when test="order.field == 'subject'">d.field_values ->> 'tbl.subject'</when>
+        <otherwise><include refid="numberOrder"/></otherwise>
+      </choose>
+      <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
+    </foreach>
+    <include refid="numberOrder"/>, d.id
+  </sql>
+
+  <select id="tables" resultMap="row">
+    select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
+           d.column_count, d.req_count
+    from (<include refid="tableRows"/>) d
+    <include refid="tableConditions"/>
+    <include refid="orders"/>
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countTables" resultType="int">
+    select count(*) from (<include refid="current"><property name="kind" value="테이블"/></include>) d
+    <include refid="tableConditions"/>
+  </select>
+
+  <select id="tableGaps" resultMap="gap">
+    with t as (<include refid="tableRows"/>),
+         c as (<include refid="current"><property name="kind" value="컬럼"/></include>)
+    select '물리 이름 미정' as name, count(*)::int as count from t where coalesce(t.field_values ->> 'tbl.pname', '') = ''
+    union all
+    select '관련 요구 없는 테이블', count(*)::int from t where t.req_count = 0
+    union all
+    select '개인정보인데 암호화하지 않은 컬럼', count(*)::int from c
+     where (c.field_values ->> 'col.pii')::boolean and not coalesce((c.field_values ->> 'col.enc')::boolean, false)
+  </select>
+
+  <select id="table" resultMap="row">
+    select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
+           null::int as column_count, null::int as req_count
+    from (<include refid="current"><property name="kind" value="테이블"/></include>) d
+    where d.id = #{id}
+  </select>
+
+  <select id="columns" resultMap="row">
+    select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
+           null::int as column_count, null::int as req_count
+    from (<include refid="current"><property name="kind" value="컬럼"/></include>) d
+    <where>
+      <if test="tableIds != null">
+        (d.field_values ->> 'col.table')::uuid in
+        <foreach collection="tableIds" item="tid" open="(" separator="," close=")">#{tid}</foreach>
+      </if>
+      <if test="onlyForeign">and coalesce(d.field_values ->> 'col.fk', '') &lt;&gt; ''</if>
+    </where>
+    order by d.field_values ->> 'col.table', (d.field_values ->> 'col.order')::int nulls last, d.no
+  </select>
+
+  <select id="relations" resultMap="row">
+    select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
+           null::int as column_count, null::int as req_count
+    from (<include refid="current"><property name="kind" value="테이블 관계"/></include>) d
+    <where>
+      <if test="tableIds != null">
+        (d.field_values ->> 'trl.parent')::uuid in
+        <foreach collection="tableIds" item="tid" open="(" separator="," close=")">#{tid}</foreach>
+        or (d.field_values ->> 'trl.child')::uuid in
+        <foreach collection="tableIds" item="tid" open="(" separator="," close=")">#{tid}</foreach>
+      </if>
+    </where>
+    order by <include refid="numberOrder"/>, d.id
+  </select>
+
+  <select id="erdTables" resultMap="row">
+    with t as (<include refid="current"><property name="kind" value="테이블"/></include>)
+    select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
+           null::int as column_count, null::int as req_count
+    from t d
+    <if test="subject != null">
+      where d.field_values ->> 'tbl.subject' = #{subject}
+         or d.id in (
+              select case when (rl.field_values ->> 'trl.parent')::uuid = s.id
+                          then (rl.field_values ->> 'trl.child')::uuid
+                          else (rl.field_values ->> 'trl.parent')::uuid end
+                from (<include refid="current"><property name="kind" value="테이블 관계"/></include>) rl
+                join t s on s.field_values ->> 'tbl.subject' = #{subject}
+                 and s.id in ((rl.field_values ->> 'trl.parent')::uuid, (rl.field_values ->> 'trl.child')::uuid))
+    </if>
+    order by <include refid="numberOrder"/>, d.id
+  </select>
+
+  <select id="referrers" resultMap="referrer">
+    select l.to_id as column_id, f.id as from_id, f.kind as from_kind, f.no as from_no, fv.title as from_title,
+           l.from_field, l.from_item, l.to_ver
+    from mlaa.trace_link l
+    join mlaa.record f on f.id = l.from_id and f.trashed_at is null and f.purged_at is null
+    join mlaa.record_version fv
+      on fv.rec_id = f.id and fv.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = f.id)
+    where l.ended_at is null and l.to_id in
+      <foreach collection="columnIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+    order by l.to_id, f.no
+  </select>
+
+  <sql id="ruleConditions">
+    <where>
+      <if test="query.search != null">
+        position(lower(#{query.search}) in lower(concat_ws(' ', d.no, d.title, d.field_values ->> 'itr.text'))) > 0
+      </if>
+      <if test="query.kind != null">and d.field_values ->> 'itr.kind' = #{query.kind}</if>
+      <if test="query.where != null">
+        <choose>
+          <when test="query.where == 'DB 밖에서만 지킴'">and d.field_values ->> 'itr.where' in ('서비스', '검사기')</when>
+          <otherwise>and d.field_values ->> 'itr.where' = #{query.where}</otherwise>
+        </choose>
+      </if>
+      <if test="query.only != null">
+        <choose>
+          <when test="query.only == '강제 위치 없음'">and d.field_values ->> 'itr.where' = '없음'</when>
+          <otherwise>and d.field_values ->> 'itr.where' in ('서비스', '검사기')</otherwise>
+        </choose>
+      </if>
+    </where>
+  </sql>
+
+  <select id="rules" resultMap="row">
+    select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
+           null::int as column_count, null::int as req_count
+    from (<include refid="current"><property name="kind" value="무결성 규칙"/></include>) d
+    <include refid="ruleConditions"/>
+    <include refid="orders"/>
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countRules" resultType="int">
+    select count(*) from (<include refid="current"><property name="kind" value="무결성 규칙"/></include>) d
+    <include refid="ruleConditions"/>
+  </select>
+
+  <select id="ruleGaps" resultMap="gap">
+    with d as (<include refid="current"><property name="kind" value="무결성 규칙"/></include>)
+    select '강제 위치 없음' as name, count(*) filter (where d.field_values ->> 'itr.where' = '없음')::int as count from d
+    union all
+    select 'DB 밖에서만 지킴', count(*) filter (where d.field_values ->> 'itr.where' in ('서비스', '검사기'))::int from d
+  </select>
+
+</mapper>

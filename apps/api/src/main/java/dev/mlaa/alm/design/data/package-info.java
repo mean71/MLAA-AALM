@@ -5,10 +5,11 @@
     displayName = "데이터 설계·스키마 변경(후보)",
     allowedDependencies = {
       "records :: api",
-      "files :: api",
       "records :: spi",
       "project :: api",
       "permission :: api",
-      "approval :: api"
+      "audit :: api",
+      "global :: common",
+      "global :: port"
     })
 package dev.mlaa.alm.design.data;

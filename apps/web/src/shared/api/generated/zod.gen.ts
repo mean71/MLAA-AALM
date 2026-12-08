@@ -647,10 +647,12 @@ export const zFieldValuesIntr = z.object({
     'itr.kind': z.enum([
         '개체',
         '참조',
-        '사용자 정의'
+        '사용자 정의',
+        '도메인'
     ]),
     'itr.where': z.enum([
         'DB 제약',
+        'DB 제약 + 서비스',
         '트리거',
         '서비스',
         '검사기',
@@ -669,7 +671,8 @@ export const zFieldValuesTbl = z.object({
         '행위',
         '추적 링크',
         '이력',
-        '코드'
+        '코드',
+        '연관'
     ]),
     'tbl.super': z.uuid().optional(),
     'tbl.view': z.enum([
@@ -7464,7 +7467,11 @@ export const zGetProjectsProjectIdDataDesignTablesResponse = z.object({
         version: z.int(),
         state: z.string().readonly(),
         approved_version: z.int().optional(),
-        field_values: zFieldValuesTbl.optional()
+        field_values: zFieldValuesTbl.optional(),
+        description: z.string().optional(),
+        column_count: z.int().gte(0).optional(),
+        req_count: z.int().gte(0).optional(),
+        owner: z.string().optional()
     })),
     total: z.int(),
     page: z.int(),
@@ -7558,7 +7565,11 @@ export const zGetProjectsProjectIdDataDesignErdPath = z.object({
 
 export const zGetProjectsProjectIdDataDesignErdQuery = z.object({
     subject: z.string().optional(),
-    columns: z.enum(['키', '모두']).optional(),
+    columns: z.enum([
+        '키',
+        '모두',
+        '없음'
+    ]).optional(),
     view: z.string().optional()
 });
 

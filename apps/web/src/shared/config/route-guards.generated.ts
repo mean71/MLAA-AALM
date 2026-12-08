@@ -65,6 +65,8 @@ export const ROUTE_ACCESS = {
   'PG-REQ-08': ['P-VIEW-CONTENT'],
   'PG-DSN-11': ['P-VIEW-CONTENT'],
   'PG-DSN-12': ['P-VIEW-CONTENT'],
+  'PG-DSN-27': ['P-VIEW-CONTENT'],
+  'PG-DSN-22': ['P-VIEW-CONTENT'],
   'PG-COM-20': 'public',
   'PG-DSN-40': ['P-VIEW-CONTENT'],
   'PG-DSN-41': ['P-VIEW-CONTENT'],

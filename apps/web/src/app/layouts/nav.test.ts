@@ -62,6 +62,7 @@ describe('권한에 맞춘 메뉴', () => {
       'PG-SCH-01',
       'PG-DSN-01',
       'PG-DSN-11',
+      'PG-DSN-27',
       'PG-DSN-30',
       'PG-DSN-40',
       'PG-DSN-41',

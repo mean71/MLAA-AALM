@@ -96,6 +96,13 @@ export const PROJECT_NAV: NavTree = {
           to: '/projects/:projectId/design/screens',
         },
         {
+          // 데이터 설계 메뉴는 현황 탭으로 연다 — 탭(현황 · 문서 · 관계 모델 · 테이블 정의서 · 무결성)은 주소의 질의에 있다
+          id: 'PG-DSN-27',
+          label: 'nav.dataDesign',
+          icon: 'document',
+          to: '/projects/:projectId/design/data',
+        },
+        {
           id: 'PG-DSN-30',
           label: 'nav.interfaces',
           icon: 'document',
@@ -221,6 +228,8 @@ const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-REQ-12': 'page.requirementsDocument.title',
   'PG-SET-01': 'page.projectSettings.title',
   'PG-TRC-02': 'page.traceDocument.title',
+  'PG-DSN-27': 'page.dataDesign.title',
+  'PG-DSN-22': 'page.tableDetail.title',
   'PG-DSN-01': 'page.architecture.title',
   'PG-DSN-02': 'page.architectureViews.title',
   'PG-REQ-08': 'page.architectureDrivers.title',

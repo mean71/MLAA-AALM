@@ -7,7 +7,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * 권한 판정의 자리 — 「이 계정이 이 범위에서 이 행위를 할 수 있나」. 권한 모듈이 채운다.
  *
- * <p>쓰기와 조회의 첫 줄에서 부른다. 부르는 쪽이 조직 맥락을 건 트랜잭션 안이어야 한다. 원천은 내 유효 권한과 같다(끊지 않은 역할 할당 → 역할 버전의 허용 행위).
+ * <p>쓰기와 조회의 첫 줄에서 부른다. 부르는 쪽이 조직 맥락을 건 트랜잭션 안이어야 한다. 원천은 내 유효 권한과 같다 — 계정의 유효 행위(끊지 않은 역할 할당 → 역할
+ * 버전의 허용 행위, 그리고 계정에 직접 켠 행위).
  */
 public interface AuthorizationPort {
 
@@ -38,7 +39,10 @@ public interface AuthorizationPort {
 
     /** 감사 근거 요약 — 고정 키와 ID · 판만 */
     public @Nullable String basis() {
-      return grant == null ? null : "할당=" + grant.id() + ";역할판=" + grant.version();
+      if (grant == null) {
+        return null;
+      }
+      return grant.direct() ? "직접허용=" + grant.id() : "할당=" + grant.id() + ";역할판=" + grant.version();
     }
   }
 
@@ -53,8 +57,20 @@ public interface AuthorizationPort {
       UUID projectId,
       String attemptedAction);
 
-  /** 역할 할당의 근거와 판정에 쓴 그 역할의 지금 버전 */
-  record GrantBasis(UUID id, int version) {}
+  /**
+   * 판정의 근거 한 줄.
+   *
+   * @param id 역할 할당, 또는 계정에 직접 켠 행위(직접 허용)의 ID
+   * @param version 판정에 쓴 그 역할의 지금 버전 — 직접 허용이면 0
+   * @param direct 직접 허용에서 왔는가. 위임 · 회수 · 승인의 근거는 늘 역할 할당이다(직접 허용은 근거가 되지 못한다)
+   */
+  record GrantBasis(UUID id, int version, boolean direct) {
+
+    /** 역할 할당의 근거와 판정에 쓴 그 역할의 지금 버전 */
+    public GrantBasis(UUID id, int version) {
+      this(id, version, false);
+    }
+  }
 
   /** 새 역할 전체를 혼자 덮는 근거. 없으면 null. projectId 없는 프로젝트 범위는 목록 미리 보기다. */
   @Nullable GrantBasis delegationBasis(

@@ -328,6 +328,12 @@
         <when test="order.field == 'version'">v.ver</when>
         <when test="order.field == 'state'"><include refid="requirementState"/></when>
         <when test="order.field == 'req.class'">v.field_values ->> 'req.class'</when>
+        <!-- 기능 영역 — 그 영역 기록의 번호 차례(목차와 같은 차례). 묶어 보기가 영역끼리 붙여 쪽을 나눈다 -->
+        <when test="order.field == 'req.group'">
+          (select array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
+                        from regexp_matches(ar.no, '([0-9]+|[^0-9]+)', 'g') parts(part))
+             from mlaa.record ar where ar.id::text = v.field_values ->> 'req.group')
+        </when>
         <when test="order.field == 'req.status'">v.field_values ->> 'req.status'</when>
         <when test="order.field == 'req.order'">(v.field_values ->> 'req.order')::integer</when>
         <otherwise>v.at</otherwise>

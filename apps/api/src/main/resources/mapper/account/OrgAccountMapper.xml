@@ -58,6 +58,25 @@
       <arg column="action_id" javaType="string"/>
       <arg column="scope_kind" javaType="string"/>
       <arg column="scope_prj_id" javaType="java.util.UUID"/>
+      <arg column="source" javaType="string"/>
+      <arg column="source_id" javaType="java.util.UUID"/>
+      <arg column="role_id" javaType="java.util.UUID"/>
+      <arg column="role_name" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="actionGrant" type="dev.mlaa.foundation.account.domain.ActionGrantRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="action_id" javaType="string"/>
+      <arg column="scope_kind" javaType="string"/>
+      <arg column="scope_prj_id" javaType="java.util.UUID"/>
+      <arg column="state" javaType="string"/>
+      <arg column="by_id" javaType="java.util.UUID"/>
+      <arg column="by_name" javaType="string"/>
+      <arg column="basis_grant_id" javaType="java.util.UUID"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="same_person" javaType="_boolean"/>
     </constructor>
   </resultMap>
 
@@ -293,17 +312,39 @@
     <include refid="memberChoiceFrom"/>
   </select>
 
-  <!-- 권한 판정과 같은 원천: 끊지 않은 할당 → 보관 안 한 역할의 지금 버전 → 허용 행위. 폐기 · 해제 · 떠난 구성원이면 없음 -->
+  <!-- 권한 판정과 같은 원천: 계정의 유효 행위(역할에서 온 행위 ∪ 직접 켠 행위). 폐기 · 해제 · 떠난 구성원이면 없음 -->
   <select id="effectiveActions" resultMap="effective">
-    select distinct ra.action_id, g.scope_kind, g.scope_prj_id
-    from mlaa.v_effective_grant g
-    join mlaa.access_role r on r.id = g.role_id and r.archived_at is null
-    join mlaa.role_allowed_action ra on ra.role_id = r.id and ra.ver = r.cur_ver
+    select g.action_id, g.scope_kind, g.scope_prj_id, g.source, g.source_id, g.role_id,
+           (select v.name from mlaa.access_role_version v
+             where v.role_id = g.role_id and v.ver = g.role_ver) as role_name
+    from mlaa.v_account_action g
     join mlaa.account a on a.id = g.subject_id and a.retired_at is null
     join mlaa.account_link l on l.acc_id = a.id and l.unlinked_at is null
     join mlaa.member m on m.id = l.mem_id and m.left_at is null and m.held_at is null
     where g.subject_id = #{accountId} and g.scope_kind in ('조직', '프로젝트')
-    order by ra.action_id, g.scope_kind, g.scope_prj_id
+    order by g.action_id, g.scope_kind, g.scope_prj_id, (g.source = '역할') desc, g.at, g.source_id
+  </select>
+
+  <!-- 직접 허용의 상태는 저장하지 않고 계산한다: 끔 줄이 있으면 꺼짐, 행위가 지금도 직접 켤 수 있고 계정이 유효하면 켜짐, 그 밖은 효력 없음 -->
+  <select id="actionGrants" resultMap="actionGrant">
+    select d.id, d.action_id, d.scope_kind, d.scope_prj_id,
+           case when exists (select 1 from mlaa.account_action_grant_revocation r where r.grant_id = d.id) then '꺼짐'
+                when act.direct_ok and exists (
+                  select 1 from mlaa.account a
+                    join mlaa.account_link l on l.acc_id = a.id and l.unlinked_at is null
+                    join mlaa.member m on m.id = l.mem_id and m.left_at is null and m.held_at is null
+                   where a.id = d.subject_id and a.retired_at is null) then '켜짐'
+                else '효력 없음' end as state,
+           d.by_id,
+           (select m.name from mlaa.account_link k
+              join mlaa.member m on m.id = k.mem_id
+             where k.acc_id = d.by_id and k.unlinked_at is null
+             limit 1) as by_name,
+           d.basis_grant_id, d.at, d.same_person
+    from mlaa.account_action_grant d
+    join mlaa.action act on act.id = d.action_id
+    where d.subject_id = #{accountId}
+    order by d.at, d.id
   </select>
 
   <select id="memberships" resultMap="membership">

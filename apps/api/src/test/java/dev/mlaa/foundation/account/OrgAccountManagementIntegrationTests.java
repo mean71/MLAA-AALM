@@ -548,7 +548,7 @@ class OrgAccountManagementIntegrationTests {
     assertThat(grant.path("basis_grant_id").isString()).isTrue();
     assertThat(detail.path("effective_actions").size()).isEqualTo(1);
     assertThat(detail.path("effective_actions").get(0).path("action_id").asString())
-        .isEqualTo("P-PROJECT");
+        .isEqualTo("P-PROJECT-CREATE");
     assertThat(detail.path("effective_actions").get(0).path("scope_kind").asString())
         .isEqualTo("조직");
     assertThat(detail.path("issuer_id").asString()).isEqualTo(me(owner));

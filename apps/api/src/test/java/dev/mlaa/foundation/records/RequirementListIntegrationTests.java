@@ -278,4 +278,41 @@ class RequirementListIntegrationTests {
         .andExpect(status().isUnprocessableContent())
         .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/schema_violation"));
   }
+
+  @Test
+  void 기능_영역으로_정렬하면_영역_번호_차례로_묶이고_내림이면_거꾸로다() throws Exception {
+    String other =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            "{\"kind\":\"요구사항 문서\",\"title\":\"결제\","
+                                + "\"field_values\":{\"rg.status\":\"후보\"}}",
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    // 먼저 만든 요구를 뒤 번호 영역으로 옮기고, 뒤에 만든 요구는 앞 번호 영역에 둔다
+    String pay = requirement("결제 화면", "", "");
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + pay,
+                """
+                {"base_version":1,"field_values":{"req.class":"기능","req.status":"후보",
+                 "req.group":"%s","req.order":1}}
+                """
+                    .formatted(other),
+                admin))
+        .andExpect(status().isOk());
+    String login = requirement("로그인 화면", "", "");
+
+    list("?sort=no").andExpect(jsonPath("$.items[0].id").value(pay));
+    list("?sort=req.group,no")
+        .andExpect(responseSchema("get", LIST, 200))
+        .andExpect(jsonPath("$.items[0].id").value(login))
+        .andExpect(jsonPath("$.items[1].id").value(pay));
+    list("?sort=-req.group,no").andExpect(jsonPath("$.items[0].id").value(pay));
+    list("?sort=req.class,req.group,no").andExpect(jsonPath("$.items[0].id").value(login));
+  }
 }

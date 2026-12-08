@@ -26,6 +26,7 @@ public final class RoleDefinitionDtos {
    * @param requires 함께 켜야 하는 행위
    * @param assignable 역할에 담을 수 있나
    * @param agentOk 에이전트가 받을 수 있나
+   * @param directGrantable 계정에 직접 켤 수 있나
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record ActionItem(
@@ -39,7 +40,8 @@ public final class RoleDefinitionDtos {
       @JsonProperty("scope_kinds") List<String> scopeKinds,
       List<String> requires,
       boolean assignable,
-      @JsonProperty("agent_ok") boolean agentOk) {}
+      @JsonProperty("agent_ok") boolean agentOk,
+      @JsonProperty("direct_grantable") boolean directGrantable) {}
 
   /** 행위 사전 */
   public record ActionPage(List<ActionItem> items, int total) {}

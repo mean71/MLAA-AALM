@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { decideRoute, isLandingPath, loginPath, nextPath, routeAccess } from './guard';
+import {
+  decideRoute,
+  isLandingPath,
+  loginPath,
+  nextPath,
+  routeAccess,
+  staysOnPreAuth,
+} from './guard';
 
 describe('로그인하지 않은 사람의 첫 주소', () => {
   it('검색어 없는 첫 주소만 메인 페이지 자리다', () => {
@@ -60,6 +67,25 @@ describe('로그인 뒤 돌아갈 주소', () => {
   it('로그인 전 화면으로는 돌아가지 않는다', () => {
     expect(nextPath('?next=%2Flogin')).toBe('/');
     expect(nextPath('?next=%2Fsignup')).toBe('/');
+  });
+
+  it('가입의 마지막 단계(내 업무 계정 만들기)로만은 돌아간다', () => {
+    expect(nextPath('?next=%2Fsignup%3Fstep%3Dwork-account')).toBe('/signup?step=work-account');
+    expect(nextPath('?next=%2Fsignup%3Fstep%3Dother')).toBe('/');
+    expect(nextPath('?next=%2Fsignup%3Fstep%3Dwork-account%26x%3D1')).toBe('/');
+  });
+});
+
+describe('로그인 전 화면에 머무는 로그인한 사람', () => {
+  it('소유자 계정으로 로그인한 사람에게만 가입 화면의 마지막 단계를 연다', () => {
+    expect(staysOnPreAuth([{ id: 'layout' }, { id: 'PG-AUTH-02' }], '소유자')).toBe(true);
+    expect(staysOnPreAuth([{ id: 'PG-AUTH-02' }], '작업')).toBe(false);
+    expect(staysOnPreAuth([{ id: 'PG-AUTH-02' }], '서비스 관리자')).toBe(false);
+    expect(staysOnPreAuth([{ id: 'PG-AUTH-02' }], undefined)).toBe(false);
+  });
+  it('로그인 화면 · 첫 접속 화면은 소유자에게도 열지 않는다', () => {
+    expect(staysOnPreAuth([{ id: 'PG-AUTH-01' }], '소유자')).toBe(false);
+    expect(staysOnPreAuth([{ id: 'PG-AUTH-03' }], '소유자')).toBe(false);
   });
 });
 

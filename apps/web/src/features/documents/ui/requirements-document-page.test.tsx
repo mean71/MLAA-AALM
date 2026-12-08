@@ -127,17 +127,15 @@ test('문서가 받은 승인본 버전과 제목을 그대로 읽고 지금 기
   expect(screen.queryByRole('button', { name: '저장' })).toBeNull();
 });
 
-test('종이 표 — 시각은 화면 공통 날짜 꼴, 원천 줄은 종이에 찍지 않고 읽어 주기에만, 머리는 낱말 단위로 꺾는다', async () => {
+test('종이 표 — 시각은 날짜만(한 줄), 원천 줄은 종이에 찍지 않고 읽어 주기에만, 머리는 낱말 단위로 꺾는다', async () => {
   renderPage();
   const article = await screen.findByRole('article', { name: '요구사항 정의서' });
   const table = within(article).getByRole('table', { name: '기능 요구사항' });
   expect(within(table).queryByText(/2026-12-02T/)).toBeNull();
   expect(
     within(table).getByText(
-      new Date('2026-12-02T08:03:29.083644Z').toLocaleString('ko-KR', {
-        dateStyle: 'short',
-        timeStyle: 'short',
-      }),
+      // 열이 많은 정의서 표는 날짜만 — 날짜와 시각이 두 줄로 꺾이지 않게
+      new Date('2026-12-02T08:03:29.083644Z').toLocaleDateString('ko-KR', { dateStyle: 'short' }),
     ),
   ).toBeInTheDocument();
   const sources = within(table).getByRole('list', { name: '원천 버전' });
@@ -199,5 +197,9 @@ test('종이에 제 · 개정 이력 · 머리 칸 · 승인란을 두고, 종�
   const ready = screen.getByRole('region', { name: '발행 준비' });
   expect(ready).toHaveTextContent('값이 없는 칸 0');
   expect(ready).toHaveTextContent('발행 전에 채울 것이 없습니다');
-  expect(screen.queryByRole('button', { name: /내보내기|인쇄|발행/ })).toBeNull();
+  // 내보내기 · 발행 연산은 없다 — 인쇄 미리보기(브라우저 인쇄)와 문서 · 표 보기만
+  expect(screen.queryByRole('button', { name: /내보내기|발행/ })).toBeNull();
+  expect(screen.getByRole('button', { name: '인쇄 미리보기' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: '표' }));
+  expect(screen.queryByRole('table', { name: '제 · 개정 이력' })).toBeNull();
 });

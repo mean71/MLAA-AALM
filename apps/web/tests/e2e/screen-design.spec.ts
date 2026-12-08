@@ -147,6 +147,17 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await expect(page.getByRole('heading', { name: /^화면 설계/ })).toBeVisible();
   await expect(page.getByText('PG-REQ-01')).toBeVisible();
   await shot(page, 'm12-PG-DSN-11');
+  // 종류로 거르면 서버가 그 종류만 돌려준다 — 「틀」은 부모 화면 하나, 설계서 없는 화면만도 그 하나
+  await page.getByLabel('종류').selectOption('틀');
+  await expect(page.getByRole('link', { name: '요구 목록' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '설계', exact: true })).toBeVisible();
+  await page.getByLabel('종류').selectOption('');
+  const noDesign = page.getByLabel('화면 설계서 없는 화면만');
+  await noDesign.click();
+  await expect(noDesign).toBeChecked();
+  await expect(page.getByRole('link', { name: '요구 목록' })).toHaveCount(0);
+  await noDesign.click();
+  await expect(noDesign).not.toBeChecked();
   await page.getByRole('link', { name: '요구 목록' }).click();
   await expect(page).toHaveURL(new RegExp(`/design/screens/${ids.screen}$`));
   await expect(page.getByRole('heading', { level: 1, name: 'PG-REQ-01 요구 목록' })).toBeVisible();
@@ -159,6 +170,11 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await expect(picture).toHaveAccessibleName(/그릴 수 없음 1\)$/);
   await expect(page.getByText(/PC \d+px · \d+%로 줄여 봄/)).toBeVisible();
   await expect(page.getByText(/화면 설계 v1 · 대응표 판 1 · 토큰 판 3 · 밝은 테마/)).toBeVisible();
+  // 실제 크기로 보면 대체 글도 실제 크기 — 다시 폭에 맞춤
+  await page.getByRole('button', { name: '실제 크기' }).click();
+  await expect(page.getByRole('img', { name: /PC \d+px 실제 크기 · / })).toBeVisible();
+  await page.getByRole('button', { name: '폭에 맞춤' }).click();
+  await expect(picture).toBeVisible();
   await shot(page, 'm12-PG-DSN-12-밝음');
 
   // 테마를 바꾸면 그림도 같은 토큰으로 다시 칠해지고 근거에 테마가 바뀐다

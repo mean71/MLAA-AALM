@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { getProjectsProjectIdRecordsOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
 import {
@@ -9,7 +9,7 @@ import {
   postRecordsRecordIdRestore,
   putRecordsRecordId,
 } from '../../../shared/api/generated/sdk.gen';
-import { useWriteInvalidation } from '../../../shared/api/invalidation';
+import { shouldInvalidate, useWriteInvalidation } from '../../../shared/api/invalidation';
 import { qOptions } from '../../../shared/api/queries.generated';
 import { writeHeaders } from '../../../shared/api/write-headers';
 import type { ColumnRecord, RelationRecord, RuleRecord, TableRecord } from '../model/data-design';
@@ -168,6 +168,29 @@ export function useDataDesignRefresh(projectId: string, recordId?: string) {
     ],
     { project_id: projectId, ...(recordId ? { record_id: recordId } : {}) },
   );
+}
+
+/**
+ * 지금 보는 기록을 보관하고 떠날 때 — 같은 범위의 읽기를 낡음으로만 표시하고 지금 다시 읽지 않는다.
+ * 보관한 기록의 상세를 다시 읽으면 「찾을 수 없음」이 나므로, 옮겨 간 화면이 열리며 새로 읽게 둔다.
+ */
+export function useDataDesignStale(projectId: string) {
+  const client = useQueryClient();
+  return () =>
+    client.invalidateQueries({
+      predicate: (query) =>
+        shouldInvalidate(
+          query.queryKey,
+          [
+            'post_projects_project_id_records',
+            'put_records_record_id',
+            'post_records_record_id_delete',
+            'post_records_record_id_restore',
+          ],
+          { project_id: projectId },
+        ),
+      refetchType: 'none',
+    });
 }
 
 export interface DesignWrite {

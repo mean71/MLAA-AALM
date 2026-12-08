@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.records.spi;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -24,4 +25,14 @@ public interface KindChecks {
    * @param values 검증을 지난 값 묶음(줄 배열을 뺀 칸)
    */
   void check(UUID projectId, @Nullable UUID recordId, Map<String, Object> values);
+
+  /**
+   * 그 종류의 딸린 줄을 본다 — 한 줄 안의 칸끼리 얽힌 규칙(한 칸의 값에 따라 다른 칸이 필요함 같은 것). 기본은 보지 않는다.
+   *
+   * @param projectId 프로젝트
+   * @param recordId 고치는 기록(새 기록이면 null)
+   * @param lines 검증을 지난 줄 배열(배열 이름 → 줄들)
+   */
+  default void checkLines(
+      UUID projectId, @Nullable UUID recordId, Map<String, List<Map<String, Object>>> lines) {}
 }

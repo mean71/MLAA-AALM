@@ -984,6 +984,8 @@ export const messages = {
   'page.requirements.title': '요구사항',
   'nav.group.design': '설계',
   'nav.screenDesign': '화면 설계',
+  'nav.detailedDesign': '상세 설계',
+  'nav.authzMatrix': '권한 매트릭스',
   'nav.group.change': '변경 관리',
   'nav.changes': '변경 요청',
   'page.changes.title': '변경 요청',

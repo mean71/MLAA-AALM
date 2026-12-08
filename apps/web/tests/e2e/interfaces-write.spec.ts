@@ -161,13 +161,17 @@ test('인터페이스를 만들고 고치고, 충돌을 풀고, 버전을 견주
     await expect(detail).toHaveCount(0);
     const paths = member.getByRole('table', { name: '경로 표' });
     await expect(paths.getByText('/api/v1/records/{record_id}')).toHaveCount(0);
-    await member.getByLabel('휴지통').check();
+    // 휴지통 켜기는 주소의 조건을 바꾸므로 화면이 다시 그려진 뒤에 켜짐으로 보인다
+    const binToggle = member.getByRole('checkbox', { name: '휴지통' });
+    await binToggle.click();
+    await expect(binToggle).toBeChecked();
     const bin = member.getByRole('table', { name: '휴지통의 인터페이스' });
     await expect(bin.getByRole('row', { name: /기록 고치기/ })).toBeVisible();
     await shot(member, 'write-trash');
     await bin.getByRole('button', { name: /복원/ }).click();
     await expect(member.getByText('복원했습니다')).toBeVisible();
-    await member.getByLabel('휴지통').uncheck();
+    await binToggle.click();
+    await expect(binToggle).not.toBeChecked();
     await expect(paths.getByText('/api/v1/records/{record_id}')).toBeVisible();
   });
 

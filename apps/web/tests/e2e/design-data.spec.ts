@@ -504,6 +504,7 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
       .fill('주문');
     await member
       .getByRole('table', { name: '테이블 표' })
+      .getByRole('row', { name: /주문/ })
       .getByRole('link', { name: /^TBL-/ })
       .click();
     await member.getByRole('button', { name: '보관', exact: true }).click();

@@ -12,8 +12,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * 권한 설계의 고유 검사 — 셀마다 ① 행위는 같은 버전의 행위 ID ② 역할은 「*」(모든 역할)이거나 같은 버전의 역할 ID ③ 값이 「조건」이면 조건 글이 있어야
- * 한다. ①③은 DB에도 같은 규칙(외래 키 · CHECK)이 있지만 저장 전에 그 칸을 짚어 알린다. ②는 「*」 때문에 DB가 외래 키로 지킬 수 없어 여기서만 본다.
+ * 권한 설계의 고유 검사 — 셀마다 ① 행위는 같은 버전의 행위 ID ② 역할은 「*」(모든 역할)이거나 같은 버전의 역할 ID ③ 값이 「조건」이면 조건 글이 있어야 한다.
+ * ①③은 DB에도 같은 규칙(외래 키 · CHECK)이 있지만 저장 전에 그 칸을 짚어 알린다. ②는 「*」 때문에 DB가 외래 키로 지킬 수 없어 여기서만 본다.
  */
 @Component
 class AuthzDesignChecks implements KindChecks {

@@ -829,7 +829,6 @@ export function DetailedDesignPage({ projectId }: { projectId: string }) {
             <h2 className="text-lg font-bold text-text-strong">프로그램 설계 — 칸마다 채운 수</h2>
             <table
               aria-label="프로그램 설계 — 칸마다 채운 수"
-              data-design-id="PG-DSN-40:t-fill"
               className="w-full max-w-2xl border-collapse text-md"
             >
               <thead>

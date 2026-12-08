@@ -2126,6 +2126,36 @@ export const zScreenDrawingModel = z.object({
 });
 
 /**
+ * 화면 목록 한 쪽
+ */
+export const zScreenListPage = z.object({
+    items: z.array(z.object({
+        id: z.uuid(),
+        no: z.string(),
+        title: z.string().optional(),
+        ext_no: z.string().optional(),
+        page_kind: z.string().optional(),
+        parent: z.object({
+            id: z.uuid(),
+            no: z.string(),
+            title: z.string().optional(),
+            ext_no: z.string().optional()
+        }).nullable(),
+        state: z.enum([
+            '초안',
+            '승인',
+            '승인 뒤 고침'
+        ]),
+        version: z.int().gte(1),
+        changed_at: z.iso.datetime(),
+        design_record_id: z.uuid().nullable()
+    })),
+    total: z.int().gte(0),
+    page: z.int().gte(1),
+    size: z.int()
+});
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -7723,3 +7753,34 @@ export const zPostRecheckTargetsReopenResponse = z.object({
     id: z.uuid(),
     version: z.int().optional()
 });
+
+export const zGetProjectsProjectIdScreensPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdScreensQuery = z.object({
+    q: z.string().max(200).optional(),
+    page_kind: z.string().optional(),
+    state: z.enum([
+        '초안',
+        '승인',
+        '승인 뒤 고침'
+    ]).optional(),
+    only: z.enum(['화면 설계서 없음']).optional(),
+    sort: z.enum([
+        'no',
+        '-no',
+        'title'
+    ]).optional().default('no'),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdScreensResponse = zScreenListPage;

@@ -8,32 +8,36 @@ export interface ScreenRow {
   title: string;
   extNo?: string;
   pageKind?: string;
-  parentId?: string;
+  parent?: string;
   state: string;
   changedAt?: string;
+  hasDesign: boolean;
 }
 
-const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
-
-/** 기록 목록의 줄 하나 → 화면 줄 */
-export function screenRowOf(record: {
+/** 화면 목록의 줄 하나 → 화면 줄 */
+export function screenRowOf(item: {
   id: string;
   no: string;
   title?: string;
+  ext_no?: string;
+  page_kind?: string;
+  parent: { no: string; title?: string; ext_no?: string } | null;
   state: string;
-  record_version_at?: string;
-  field_values?: unknown;
+  changed_at: string;
+  design_record_id: string | null;
 }): ScreenRow {
-  const values = (record.field_values ?? {}) as Record<string, unknown>;
   return {
-    id: record.id,
-    no: record.no,
-    title: record.title ?? '',
-    extNo: text(values['scr.ext_no']),
-    pageKind: text(values['scr.page_kind']),
-    parentId: text(values['scr.parent']),
-    state: record.state,
-    changedAt: record.record_version_at,
+    id: item.id,
+    no: item.no,
+    title: item.title ?? '',
+    extNo: item.ext_no || undefined,
+    pageKind: item.page_kind || undefined,
+    parent: item.parent
+      ? [item.parent.ext_no || item.parent.no, item.parent.title].filter(Boolean).join(' ')
+      : undefined,
+    state: item.state,
+    changedAt: item.changed_at,
+    hasDesign: !!item.design_record_id,
   };
 }
 

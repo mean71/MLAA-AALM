@@ -2,27 +2,50 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { formatWhen } from '../../../shared/lib/when';
+import { Checkbox, SelectField } from '../../../shared/ui/base/field';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import type { Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { RecordListFrame } from '../../foundation/records';
-import { useScreenNames, useScreens } from '../api/screens';
+import { useScreens } from '../api/screens';
 import { screenRowOf, stateTone, type ScreenRow } from '../model/screens';
 
 const SIZES = [25, 50, 100] as const;
 
 const SORTS: ReadonlyArray<readonly [string, string]> = [
-  ['no', '등록 순'],
-  ['-no', '등록 거꾸로'],
+  ['no', '화면 번호 순'],
+  ['-no', '화면 번호 거꾸로'],
   ['title', '이름 순'],
 ];
+
+/** 페이지 종류 — 화면 설계에서 쓰는 값 */
+const PAGE_KINDS = [
+  '틀',
+  '목록',
+  '상세',
+  '탭',
+  '현황',
+  '양식',
+  '대화 상자',
+  '옆 패널',
+  '그림',
+  '문서',
+  '상태',
+  '정적',
+] as const;
+
+const STATES = ['초안', '승인', '승인 뒤 고침'] as const;
 
 function readQuery(search: URLSearchParams) {
   const rawPage = Number(search.get('page'));
   const rawSize = Number(search.get('size'));
   const sort = search.get('sort') ?? 'no';
+  const state = search.get('state') ?? '';
   return {
     keyword: search.get('q') ?? '',
+    pageKind: search.get('kind') ?? '',
+    state: (STATES as readonly string[]).includes(state) ? state : '',
+    noDesign: search.get('only') === 'nodesign',
     sort: SORTS.some(([value]) => value === sort) ? sort : 'no',
     page: Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1,
     size: (SIZES as readonly number[]).includes(rawSize) ? (rawSize as (typeof SIZES)[number]) : 50,
@@ -40,20 +63,6 @@ export function ScreenListPage({ projectId }: { projectId: string }) {
   const screens = useScreens(projectId, query);
   const base = `/projects/${projectId}/design/screens`;
   const rows = screens.data?.items.map(screenRowOf);
-  const onPage = new Map(rows?.map((r) => [r.id, r]) ?? []);
-  const missing = [
-    ...new Set(
-      (rows ?? []).map((r) => r.parentId).filter((id): id is string => !!id && !onPage.has(id)),
-    ),
-  ];
-  const names = useScreenNames(missing);
-  const parentText = (id: string | undefined) => {
-    if (!id) return '';
-    const row = onPage.get(id);
-    if (row) return [row.extNo, row.title].filter(Boolean).join(' ');
-    const name = names.get(id);
-    return name ? [name.ext ?? name.no, name.title].filter(Boolean).join(' ') : '…';
-  };
   const update = (name: string, value: string) => {
     const next = new URLSearchParams(search);
     if (value) next.set(name, value);
@@ -81,13 +90,19 @@ export function ScreenListPage({ projectId }: { projectId: string }) {
     {
       key: 'parent',
       header: '부모',
-      cell: (row) => parentText(row.parentId) || '없음',
+      cell: (row) => row.parent || '없음',
       phone: false,
     },
     {
       key: 'state',
       header: '상태',
       cell: (row) => <StatusBadge tone={stateTone(row.state)}>{row.state}</StatusBadge>,
+    },
+    {
+      key: 'design',
+      header: '화면 설계서',
+      className: 'whitespace-nowrap',
+      cell: (row) => (row.hasDesign ? '있음' : '없음'),
     },
     {
       key: 'at',
@@ -114,13 +129,51 @@ export function ScreenListPage({ projectId }: { projectId: string }) {
         keywordDesignId: 'PG-DSN-11:kw',
         moreOpen,
         onMore: () => setMoreOpen((open) => !open),
-        filterCount: 0,
+        filterCount: [query.pageKind, query.state, query.noDesign].filter(Boolean).length,
         onClear: () => {
           const next = new URLSearchParams(search);
-          for (const name of ['q', 'page']) next.delete(name);
+          for (const name of ['q', 'kind', 'state', 'only', 'page']) next.delete(name);
           setSearch(next);
         },
       }}
+      conditionsDesignId="PG-DSN-11:q"
+      conditions={
+        <>
+          <SelectField
+            label="종류"
+            value={query.pageKind}
+            onChange={(event) => update('kind', event.target.value)}
+          >
+            <option value="">전체</option>
+            {PAGE_KINDS.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label="상태"
+            value={query.state}
+            onChange={(event) => update('state', event.target.value)}
+          >
+            <option value="">전체</option>
+            {STATES.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </SelectField>
+        </>
+      }
+      toolbarStart={
+        <span data-design-id="PG-DSN-11:only">
+          <Checkbox
+            label="화면 설계서 없는 화면만"
+            checked={query.noDesign}
+            onChange={(event) => update('only', event.target.checked ? 'nodesign' : '')}
+          />
+        </span>
+      }
       pageSize={{
         value: query.size,
         options: SIZES,
@@ -147,7 +200,10 @@ export function ScreenListPage({ projectId }: { projectId: string }) {
         columns,
         rows,
         rowKey: (row) => row.id,
-        emptyText: query.keyword ? '찾는 말에 맞는 화면이 없습니다' : '화면이 아직 없습니다',
+        emptyText:
+          query.keyword || query.pageKind || query.state || query.noDesign
+            ? '조건에 맞는 화면이 없습니다'
+            : '화면이 아직 없습니다',
         emptyDesignId: 'PG-DSN-11:empty',
         onRowClick: (row) => void navigate(`${base}/${row.id}`),
         paging: screens.data

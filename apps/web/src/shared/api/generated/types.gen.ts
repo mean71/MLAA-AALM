@@ -4096,6 +4096,62 @@ export type ScreenDrawingModel = {
 };
 
 /**
+ * 화면 목록 한 쪽
+ */
+export type ScreenListPage = {
+    items: Array<{
+        id: string;
+        /**
+         * 기록 번호
+         */
+        no: string;
+        /**
+         * 화면 이름
+         */
+        title?: string;
+        /**
+         * 화면 번호(원래 번호, 없으면 빔)
+         */
+        ext_no?: string;
+        /**
+         * 페이지 종류(없으면 빔)
+         */
+        page_kind?: string;
+        /**
+         * 부모 화면(없으면 null)
+         */
+        parent: {
+            id: string;
+            /**
+             * 기록 번호
+             */
+            no: string;
+            title?: string;
+            /**
+             * 원래 번호(없으면 빔)
+             */
+            ext_no?: string;
+        } | null;
+        /**
+         * 상태(계산)
+         */
+        state: '초안' | '승인' | '승인 뒤 고침';
+        version: number;
+        /**
+         * 지금 버전을 쓴 때
+         */
+        changed_at: string;
+        /**
+         * 이 화면의 화면 설계서(없으면 null — 화면 설계서 유무, 계산)
+         */
+        design_record_id: string | null;
+    }>;
+    total: number;
+    page: number;
+    size: number;
+};
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export type RecordViewWritable = {
@@ -18065,3 +18121,77 @@ export type PostRecheckTargetsReopenResponses = {
 };
 
 export type PostRecheckTargetsReopenResponse = PostRecheckTargetsReopenResponses[keyof PostRecheckTargetsReopenResponses];
+
+export type GetProjectsProjectIdScreensData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        /**
+         * 조건 — 페이지 종류(목록 · 상세 · 탭 …)
+         */
+        page_kind?: string;
+        /**
+         * 조건 — 상태(계산)
+         */
+        state?: '초안' | '승인' | '승인 뒤 고침';
+        /**
+         * 조건 — 공백 칩: 화면 설계서가 없는 화면만
+         */
+        only?: '화면 설계서 없음';
+        /**
+         * 정렬 — 화면 번호 순(기본) · 거꾸로 · 이름 순
+         */
+        sort?: 'no' | '-no' | 'title';
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/screens';
+};
+
+export type GetProjectsProjectIdScreensErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답(볼 수 없거나 없는 프로젝트)
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답(조건 값이 맞지 않음)
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdScreensError = GetProjectsProjectIdScreensErrors[keyof GetProjectsProjectIdScreensErrors];
+
+export type GetProjectsProjectIdScreensResponses = {
+    /**
+     * 성공
+     */
+    200: ScreenListPage;
+};
+
+export type GetProjectsProjectIdScreensResponse = GetProjectsProjectIdScreensResponses[keyof GetProjectsProjectIdScreensResponses];

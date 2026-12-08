@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AxiosAdapter } from 'axios';
 import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -53,35 +53,40 @@ const MODEL: DrawingModel = {
 
 const originalAdapter = client.defaults.adapter;
 let calls: string[] = [];
+let queries: string[] = [];
 const adapter: AxiosAdapter = (config) => {
   const path = (config.url ?? '').split('?')[0];
   calls.push(path);
   let data: unknown = {};
   if (path.endsWith('/drawing-model')) data = MODEL;
-  else if (path.endsWith('/records'))
+  else if (path.endsWith('/screens')) {
+    queries.push(decodeURIComponent(config.url ?? '') + ' ' + JSON.stringify(config.params ?? {}));
     data = {
       items: [
         {
           id: ME,
-          kind: '화면',
           no: 'SCR-0002',
           title: '요구 목록',
-          version: 1,
+          ext_no: 'PG-REQ-01',
+          page_kind: '목록',
+          parent: { id: 'p0', no: 'SCR-0001', title: '요구', ext_no: 'PG-REQ-00' },
           state: '초안',
-          record_version_at: '2026-12-08T01:00:00Z',
-          acc_id: 'a1',
-          field_values: { 'scr.ext_no': 'PG-REQ-01', 'scr.page_kind': '목록' },
+          version: 1,
+          changed_at: '2026-12-08T01:00:00Z',
+          design_record_id: null,
         },
       ],
       total: 1,
       page: 1,
       size: 50,
     };
+  }
   return Promise.resolve({ data, status: 200, statusText: '', headers: {}, config });
 };
 
 beforeEach(() => {
   calls = [];
+  queries = [];
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -198,11 +203,21 @@ test('그릴 수 없는 까닭 띠의 구성요소를 누르면 표의 그 줄�
   expect(row.getAttribute('aria-selected')).toBe('true');
 });
 
-test('화면 목록 — 원래 번호 · 이름 링크 · 종류 · 상태, 종류 「화면」만 읽는다', async () => {
+test('화면 목록 — 화면 번호 · 이름 링크 · 종류 · 부모 · 상태 · 화면 설계서 유무, 종류 · 상태 · 설계서 없음으로 서버에서 거른다', async () => {
   show('/projects/p1/design/screens');
   const link = await screen.findByRole('link', { name: '요구 목록' });
   expect(link.getAttribute('href')).toBe('/projects/p1/design/screens/' + ME);
   expect(screen.getByText('PG-REQ-01')).toBeTruthy();
+  expect(screen.getByText('PG-REQ-00 요구')).toBeTruthy();
   expect(screen.getByRole('heading', { name: /화면 설계/ })).toBeTruthy();
-  expect(calls).toContain('/api/v1/projects/p1/records');
+  expect(calls).toContain('/api/v1/projects/p1/screens');
+  fireEvent.change(screen.getByLabelText('종류'), { target: { value: '목록' } });
+  fireEvent.change(screen.getByLabelText('상태'), { target: { value: '승인' } });
+  fireEvent.click(screen.getByLabelText('화면 설계서 없는 화면만'));
+  await waitFor(() => {
+    const last = queries.at(-1) ?? '';
+    expect(last).toMatch(/page_kind\W+목록/);
+    expect(last).toMatch(/state\W+승인/);
+    expect(last).toMatch(/only\W+화면 설계서 없음/);
+  });
 });

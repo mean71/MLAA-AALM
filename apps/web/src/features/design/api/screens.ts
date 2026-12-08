@@ -1,26 +1,28 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 
 import { qOptions, useQ } from '../../../shared/api/queries.generated';
 
-/** 기록 종류 「화면」 */
-export const SCREEN_KIND = '화면';
-
 export interface ScreenListQuery {
   keyword: string;
+  pageKind: string;
+  state: string;
+  noDesign: boolean;
   sort: string;
   page: number;
   size: 25 | 50 | 100;
 }
 
-/** 화면 목록 — 일반 기록 목록(종류 「화면」)의 찾기 · 정렬 · 쪽 나누기 */
+/** 화면 목록 — 서버가 상태 · 화면 설계서 유무를 계산해 내려주고, 페이지 종류 · 상태 · 설계서 없음으로 거른다 */
 export function useScreens(projectId: string, query: ScreenListQuery) {
   return useQuery({
-    ...qOptions('Q-0023-01', 'get_projects_project_id_records', {
+    ...qOptions('Q-0048-01', {
       path: { project_id: projectId },
       query: {
-        kind: SCREEN_KIND,
         ...(query.keyword.trim() ? { q: query.keyword.trim() } : {}),
-        sort: query.sort,
+        ...(query.pageKind ? { page_kind: query.pageKind } : {}),
+        ...(query.state ? { state: query.state as '초안' | '승인' | '승인 뒤 고침' } : {}),
+        ...(query.noDesign ? { only: '화면 설계서 없음' as const } : {}),
+        sort: query.sort as 'no' | '-no' | 'title',
         page: query.page,
         size: query.size,
       },
@@ -28,32 +30,6 @@ export function useScreens(projectId: string, query: ScreenListQuery) {
     placeholderData: (previous) => previous,
     retry: false,
   });
-}
-
-/** 이 쪽에 없는 부모 화면들의 이름 — 기록 하나 읽기(부모 칸은 기록 ID라 이름을 따로 읽는다) */
-export function useScreenNames(ids: readonly string[]) {
-  const results = useQueries({
-    queries: ids.map((id) => ({
-      ...qOptions('Q-0023-02', 'get_records_record_id', { path: { record_id: id } }),
-      retry: false,
-      staleTime: 60_000,
-    })),
-  });
-  const names = new Map<string, { no: string; title?: string; ext?: string }>();
-  results.forEach((result, i) => {
-    const record = result.data as
-      { no: string; title?: string; field_values?: Record<string, unknown> } | undefined;
-    if (record)
-      names.set(ids[i], {
-        no: record.no,
-        title: record.title,
-        ext:
-          typeof record.field_values?.['scr.ext_no'] === 'string'
-            ? (record.field_values['scr.ext_no'] as string)
-            : undefined,
-      });
-  });
-  return names;
 }
 
 /** 화면 하나의 그림 자료 — 화면 기록(또는 화면 설계서) ID로 머리 · 탭 합침 · 영역 · 구성요소를 한 번에 */

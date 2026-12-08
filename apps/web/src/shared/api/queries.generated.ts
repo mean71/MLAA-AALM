@@ -143,6 +143,8 @@ import {
   getProjectsProjectIdRisksQueryKey,
   getProjectsProjectIdTechDebtsOptions,
   getProjectsProjectIdTechDebtsQueryKey,
+  getProjectsProjectIdScreensOptions,
+  getProjectsProjectIdScreensQueryKey,
 } from './generated/@tanstack/react-query.gen';
 import {
   getPublicSignupGate,
@@ -219,6 +221,7 @@ import {
   getMeWork,
   getProjectsProjectIdRisks,
   getProjectsProjectIdTechDebts,
+  getProjectsProjectIdScreens,
 } from './generated/sdk.gen';
 export const READ_CALLS = {
   get 'Q-0040-09'() {
@@ -438,6 +441,9 @@ export const READ_CALLS = {
   get 'Q-0052-02'() {
     return getProjectsProjectIdTechDebts;
   },
+  get 'Q-0048-01'() {
+    return getProjectsProjectIdScreens;
+  },
 } as const;
 export const QUERY_OPERATIONS = {
   'Q-0010-01': ['get_public_legal_documents'],
@@ -491,6 +497,7 @@ export const QUERY_OPERATIONS = {
   'Q-0047-03': ['get_me_pending'],
   'Q-0047-04': ['get_projects_project_id_dashboard'],
   'Q-0047-07': ['get_me_work'],
+  'Q-0048-01': ['get_projects_project_id_screens'],
   'Q-0048-05': ['get_projects_project_id_data_design_tables'],
   'Q-0048-06': ['get_records_record_id_table_detail'],
   'Q-0048-07': ['get_projects_project_id_data_design_erd'],
@@ -576,6 +583,7 @@ export const QUERY_FACTORIES = {
   'Q-0047-03': getMePendingOptions,
   'Q-0047-04': getProjectsProjectIdDashboardOptions,
   'Q-0047-07': getMeWorkOptions,
+  'Q-0048-01': getProjectsProjectIdScreensOptions,
   'Q-0048-05': getProjectsProjectIdDataDesignTablesOptions,
   'Q-0048-06': getRecordsRecordIdTableDetailOptions,
   'Q-0048-07': getProjectsProjectIdDataDesignErdOptions,
@@ -817,6 +825,10 @@ export function qOptions(
   ...args: Parameters<typeof getMeWorkOptions>
 ): ReturnType<typeof getMeWorkOptions>;
 export function qOptions(
+  id: 'Q-0048-01',
+  ...args: Parameters<typeof getProjectsProjectIdScreensOptions>
+): ReturnType<typeof getProjectsProjectIdScreensOptions>;
+export function qOptions(
   id: 'Q-0048-05',
   ...args: Parameters<typeof getProjectsProjectIdDataDesignTablesOptions>
 ): ReturnType<typeof getProjectsProjectIdDataDesignTablesOptions>;
@@ -961,6 +973,7 @@ const QUERY_HOOKS = {
   'Q-0047-07': useGetMeWork,
   'Q-0052-01': useGetProjectsProjectIdRisks,
   'Q-0052-02': useGetProjectsProjectIdTechDebts,
+  'Q-0048-01': useGetProjectsProjectIdScreens,
 } as const;
 function useGetPublicSignupGate(
   options: Parameters<typeof getPublicSignupGateOptions>[0],
@@ -1319,6 +1332,12 @@ function useGetProjectsProjectIdTechDebts(
 ) {
   return useQuery({ ...getProjectsProjectIdTechDebtsOptions(options), ...settings });
 }
+function useGetProjectsProjectIdScreens(
+  options: Parameters<typeof getProjectsProjectIdScreensOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdScreensOptions(options), ...settings });
+}
 export function useQ(
   id: 'Q-0040-09',
   options: Parameters<typeof getPublicSignupGateOptions>[0],
@@ -1620,6 +1639,11 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetProjectsProjectIdTechDebts>;
 export function useQ(
+  id: 'Q-0048-01',
+  options: Parameters<typeof getProjectsProjectIdScreensOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdScreens>;
+export function useQ(
   id: keyof typeof QUERY_HOOKS,
   options: unknown,
   settings?: QuerySettings,
@@ -1702,4 +1726,5 @@ export const QUERY_KEYS = {
   get_me_work: getMeWorkQueryKey,
   get_projects_project_id_risks: getProjectsProjectIdRisksQueryKey,
   get_projects_project_id_tech_debts: getProjectsProjectIdTechDebtsQueryKey,
+  get_projects_project_id_screens: getProjectsProjectIdScreensQueryKey,
 } as const;

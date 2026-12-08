@@ -267,6 +267,29 @@ test('바뀐 것이 있으면 취소는 한 번 묻고, 서버의 칸 오류는 
   expect(close).toHaveBeenCalledTimes(1);
 });
 
+test('칸 오류는 값을 맞게 고치면 그 자리에서 사라지고, 여전히 틀리면 남는다', () => {
+  const save = vi.fn();
+  render(
+    <RecordEditor
+      screen={KIND}
+      title="경로 더하기"
+      initialValues={{ 'k.method': 'GET' }}
+      submitLabel="저장"
+      onSave={save}
+      onClose={vi.fn()}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText('이름'), { target: { value: '새 경로' } });
+  fireEvent.change(screen.getByLabelText('경로'), { target: { value: 'a' } });
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  expect(screen.getByText('「/」로 시작합니다')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('경로'), { target: { value: 'ab' } });
+  expect(screen.getByText('「/」로 시작합니다')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('경로'), { target: { value: '/ab' } });
+  expect(screen.queryByText('「/」로 시작합니다')).not.toBeInTheDocument();
+  expect(save).not.toHaveBeenCalled();
+});
+
 test('두 버전 비교는 바뀐 것만 보이다가 끄면 같은 칸도 보이고, 이전 · 다음 바뀐 곳으로 옮긴다', () => {
   versions.set(1, { version: 1, title: '목록 읽기', field_values: base.values });
   versions.set(2, {

@@ -302,7 +302,7 @@ export function RecordEditor({
 
   const set = (key: string, value: unknown) => {
     requestKey.current = null;
-    setDraft((old) => {
+    const next = ((old: RecordSnapshot): RecordSnapshot => {
       if (key === TITLE_KEY) return { ...old, title: typeof value === 'string' ? value : '' };
       if (key === BODY_KEY)
         return { ...old, description: typeof value === 'string' ? value : undefined };
@@ -310,7 +310,18 @@ export function RecordEditor({
       if (value === undefined) delete values[key];
       else values[key] = value;
       return { ...old, values };
-    });
+    })(draft);
+    setDraft(next);
+    // 오류가 떠 있던 칸은 값이 바뀌면 다시 판정한다 — 맞게 고치면 그 자리에서 지운다
+    if (errors[key]) {
+      const again = checkDraft(screen, next)[key];
+      setErrors((old) => {
+        const rest = { ...old };
+        if (again) rest[key] = again;
+        else delete rest[key];
+        return rest;
+      });
+    }
   };
 
   const save = async () => {

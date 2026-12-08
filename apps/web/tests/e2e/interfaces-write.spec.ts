@@ -85,6 +85,8 @@ test('인터페이스를 만들고 고치고, 충돌을 풀고, 버전을 견주
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(panel.getByText('경로는 「/」로 시작합니다', { exact: false })).toBeVisible();
     await panel.getByLabel('경로', { exact: true }).fill('/api/v1/records/{record_id}');
+    // 고치면 그 칸의 오류 글이 그 자리에서 사라진다
+    await expect(panel.getByText('경로는 「/」로 시작합니다', { exact: false })).toHaveCount(0);
     await panel.getByLabel('묶음(태그)').fill('기록 엔진');
     await panel.getByLabel('not_visible', { exact: false }).check();
     await shot(member, 'write-new-panel');

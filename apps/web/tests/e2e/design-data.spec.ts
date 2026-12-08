@@ -449,6 +449,9 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     const trash = member.getByRole('region', { name: '데이터 설계 휴지통' });
     await trash.getByRole('button', { name: '테이블 관계', exact: true }).click();
     await trash.getByRole('button', { name: '계정이 주문을 낸다 되살리기' }).click();
+    await expect(trash.getByRole('table', { name: '휴지통의 테이블 관계' })).not.toContainText(
+      '계정이 주문을 낸다',
+    );
     await member.goto(`${base}?tab=erd&view=표`);
     await expect(member.getByRole('table', { name: '관계 표' })).toContainText(
       '계정이 주문을 낸다',
@@ -484,6 +487,9 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     const trash = member.getByRole('region', { name: '데이터 설계 휴지통' });
     await trash.getByRole('button', { name: '무결성 규칙', exact: true }).click();
     await trash.getByRole('button', { name: '주문은 계정 없이 남지 않는다 되살리기' }).click();
+    await expect(trash.getByRole('table', { name: '휴지통의 무결성 규칙' })).not.toContainText(
+      '주문은 계정 없이 남지 않는다',
+    );
     await member.goto(`${base}?tab=integrity`);
     await expect(member.getByRole('table', { name: '규칙 표' })).toContainText(
       '주문은 계정 없이 남지 않는다',

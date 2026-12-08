@@ -15,7 +15,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /**
  * API 오류 코드 줄 표의 DB 정책 시험 — 조직 경계 · 넣기만 · 줄 ID · 같은 오류 코드 겹침 · 다른 조직의 오류 코드를 가리키지 못함이 DB에서 지켜지는지.
  *
- * <p>시험 파일(db/policy/w24-*.sql)의 단계를 차례대로 돌린다. 변경 파일은 끝까지 넣은 DB에서 돈다 — 뒤 물결의 변경 파일이 앞 물결의 규칙을 깨지
+ * <p>시험 파일(db/policy/w26-*.sql)의 단계를 차례대로 돌린다. 변경 파일은 끝까지 넣은 DB에서 돈다 — 뒤 물결의 변경 파일이 앞 물결의 규칙을 깨지
  * 않는지도 함께 본다.
  */
 @Testcontainers
@@ -30,6 +30,6 @@ class ApiErrorLineDbPolicyTests {
 
   @TestFactory
   Stream<DynamicTest> 정책_시험_파일의_단계를_차례대로_돌린다() throws IOException {
-    return PolicyRunner.tests(postgres, "w24-");
+    return PolicyRunner.tests(postgres, "w26-");
   }
 }

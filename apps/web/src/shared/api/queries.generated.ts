@@ -145,6 +145,10 @@ import {
   getProjectsProjectIdTechDebtsQueryKey,
   getProjectsProjectIdScreensOptions,
   getProjectsProjectIdScreensQueryKey,
+  getProjectsProjectIdDetailedDesignSummaryOptions,
+  getProjectsProjectIdDetailedDesignSummaryQueryKey,
+  getProjectsProjectIdAuthzDesignsMatrixOptions,
+  getProjectsProjectIdAuthzDesignsMatrixQueryKey,
   getProjectsProjectIdInterfacesSummaryOptions,
   getProjectsProjectIdInterfacesSummaryQueryKey,
   getProjectsProjectIdInterfacesOptions,
@@ -234,6 +238,8 @@ import {
   getProjectsProjectIdRisks,
   getProjectsProjectIdTechDebts,
   getProjectsProjectIdScreens,
+  getProjectsProjectIdDetailedDesignSummary,
+  getProjectsProjectIdAuthzDesignsMatrix,
   getProjectsProjectIdInterfacesSummary,
   getProjectsProjectIdInterfaces,
   getProjectsProjectIdInterfacesQueries,
@@ -462,6 +468,12 @@ export const READ_CALLS = {
   get 'Q-0048-01'() {
     return getProjectsProjectIdScreens;
   },
+  get 'Q-0048-14'() {
+    return getProjectsProjectIdDetailedDesignSummary;
+  },
+  get 'Q-0048-23'() {
+    return getProjectsProjectIdAuthzDesignsMatrix;
+  },
   get 'Q-0048-10'() {
     return {
       get_projects_project_id_interfaces_summary: getProjectsProjectIdInterfacesSummary,
@@ -544,10 +556,12 @@ export const QUERY_OPERATIONS = {
     'get_records_record_id_interface',
     'get_records_record_id_interface_links',
   ],
+  'Q-0048-14': ['get_projects_project_id_detailed_design_summary'],
   'Q-0048-16': ['get_records_record_id_capacity_result'],
   'Q-0048-20': ['get_projects_project_id_data_design_modeling_policies'],
   'Q-0048-21': ['get_projects_project_id_data_design_integrity_rules'],
   'Q-0048-22': ['get_records_record_id_drawing_model'],
+  'Q-0048-23': ['get_projects_project_id_authz_designs_matrix'],
   'Q-0051-01': ['get_projects_project_id_charter'],
   'Q-0051-02': ['get_projects_project_id_stakeholders'],
   'Q-0051-03': ['get_projects_project_id_personas'],
@@ -640,10 +654,12 @@ export const QUERY_FACTORIES = {
     get_records_record_id_interface: getRecordsRecordIdInterfaceOptions,
     get_records_record_id_interface_links: getRecordsRecordIdInterfaceLinksOptions,
   },
+  'Q-0048-14': getProjectsProjectIdDetailedDesignSummaryOptions,
   'Q-0048-16': getRecordsRecordIdCapacityResultOptions,
   'Q-0048-20': getProjectsProjectIdDataDesignModelingPoliciesOptions,
   'Q-0048-21': getProjectsProjectIdDataDesignIntegrityRulesOptions,
   'Q-0048-22': getRecordsRecordIdDrawingModelOptions,
+  'Q-0048-23': getProjectsProjectIdAuthzDesignsMatrixOptions,
   'Q-0051-01': getProjectsProjectIdCharterOptions,
   'Q-0051-02': getProjectsProjectIdStakeholdersOptions,
   'Q-0051-03': getProjectsProjectIdPersonasOptions,
@@ -927,6 +943,10 @@ export function qOptions(
   ...args: Parameters<typeof getRecordsRecordIdInterfaceLinksOptions>
 ): ReturnType<typeof getRecordsRecordIdInterfaceLinksOptions>;
 export function qOptions(
+  id: 'Q-0048-14',
+  ...args: Parameters<typeof getProjectsProjectIdDetailedDesignSummaryOptions>
+): ReturnType<typeof getProjectsProjectIdDetailedDesignSummaryOptions>;
+export function qOptions(
   id: 'Q-0048-16',
   ...args: Parameters<typeof getRecordsRecordIdCapacityResultOptions>
 ): ReturnType<typeof getRecordsRecordIdCapacityResultOptions>;
@@ -942,6 +962,10 @@ export function qOptions(
   id: 'Q-0048-22',
   ...args: Parameters<typeof getRecordsRecordIdDrawingModelOptions>
 ): ReturnType<typeof getRecordsRecordIdDrawingModelOptions>;
+export function qOptions(
+  id: 'Q-0048-23',
+  ...args: Parameters<typeof getProjectsProjectIdAuthzDesignsMatrixOptions>
+): ReturnType<typeof getProjectsProjectIdAuthzDesignsMatrixOptions>;
 export function qOptions(
   id: 'Q-0051-01',
   ...args: Parameters<typeof getProjectsProjectIdCharterOptions>
@@ -1056,6 +1080,8 @@ const QUERY_HOOKS = {
   'Q-0052-01': useGetProjectsProjectIdRisks,
   'Q-0052-02': useGetProjectsProjectIdTechDebts,
   'Q-0048-01': useGetProjectsProjectIdScreens,
+  'Q-0048-14': useGetProjectsProjectIdDetailedDesignSummary,
+  'Q-0048-23': useGetProjectsProjectIdAuthzDesignsMatrix,
 } as const;
 function useGetPublicSignupGate(
   options: Parameters<typeof getPublicSignupGateOptions>[0],
@@ -1420,6 +1446,18 @@ function useGetProjectsProjectIdScreens(
 ) {
   return useQuery({ ...getProjectsProjectIdScreensOptions(options), ...settings });
 }
+function useGetProjectsProjectIdDetailedDesignSummary(
+  options: Parameters<typeof getProjectsProjectIdDetailedDesignSummaryOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdDetailedDesignSummaryOptions(options), ...settings });
+}
+function useGetProjectsProjectIdAuthzDesignsMatrix(
+  options: Parameters<typeof getProjectsProjectIdAuthzDesignsMatrixOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdAuthzDesignsMatrixOptions(options), ...settings });
+}
 export function useQ(
   id: 'Q-0040-09',
   options: Parameters<typeof getPublicSignupGateOptions>[0],
@@ -1726,6 +1764,16 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetProjectsProjectIdScreens>;
 export function useQ(
+  id: 'Q-0048-14',
+  options: Parameters<typeof getProjectsProjectIdDetailedDesignSummaryOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdDetailedDesignSummary>;
+export function useQ(
+  id: 'Q-0048-23',
+  options: Parameters<typeof getProjectsProjectIdAuthzDesignsMatrixOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdAuthzDesignsMatrix>;
+export function useQ(
   id: keyof typeof QUERY_HOOKS,
   options: unknown,
   settings?: QuerySettings,
@@ -1809,6 +1857,9 @@ export const QUERY_KEYS = {
   get_projects_project_id_risks: getProjectsProjectIdRisksQueryKey,
   get_projects_project_id_tech_debts: getProjectsProjectIdTechDebtsQueryKey,
   get_projects_project_id_screens: getProjectsProjectIdScreensQueryKey,
+  get_projects_project_id_detailed_design_summary:
+    getProjectsProjectIdDetailedDesignSummaryQueryKey,
+  get_projects_project_id_authz_designs_matrix: getProjectsProjectIdAuthzDesignsMatrixQueryKey,
   get_projects_project_id_interfaces_summary: getProjectsProjectIdInterfacesSummaryQueryKey,
   get_projects_project_id_interfaces: getProjectsProjectIdInterfacesQueryKey,
   get_projects_project_id_interfaces_queries: getProjectsProjectIdInterfacesQueriesQueryKey,

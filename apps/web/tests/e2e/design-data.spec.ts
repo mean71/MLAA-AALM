@@ -568,6 +568,7 @@ test('실제 DB의 정의 글을 읽어 설계와 견주고, 짝을 손으로 �
     await member.goto(`${base}?tab=compare`);
     await member.getByLabel('정의 글(DDL)').fill(DB_DDL);
     await member.getByRole('button', { name: '읽기' }).click();
+    await expect(member.getByRole('heading', { name: '스키마 비교', level: 2 })).toBeFocused();
     const compare = member.getByRole('region', { name: '스키마 비교' });
     await expect(compare).toContainText(
       /짝이 맞은 테이블 1\(이름 짝 1 · 추정 짝 0\) · 짝 없는 테이블 5\(설계에만 3 · DB에만 2\)/,

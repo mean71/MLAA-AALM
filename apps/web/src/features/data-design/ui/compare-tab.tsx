@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
@@ -87,6 +87,14 @@ export function CompareTab({ projectId }: { projectId: string }) {
   const [confirming, setConfirming] = useState(false);
   const [importing, setImporting] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useRef(false);
+  useEffect(() => {
+    if (current && focusHeading.current) {
+      focusHeading.current = false;
+      heading.current?.focus();
+    }
+  }, [current]);
   const canWrite = canWriteDesign(useProjectPermissions(projectId).data);
   const refresh = useDataDesignRefresh(projectId);
   const model = useModel(projectId, undefined, '모두', Boolean(current));
@@ -108,6 +116,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
     }
     const next = { name, schema };
     loaded.set(projectId, next);
+    focusHeading.current = true;
     setCurrent(next);
     setText('');
     setPage(1);
@@ -253,7 +262,9 @@ export function CompareTab({ projectId }: { projectId: string }) {
   return (
     <section aria-label="스키마 비교" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-xl font-bold text-text-strong">스키마 비교</h2>
+        <h2 ref={heading} tabIndex={-1} className="text-xl font-bold text-text-strong">
+          스키마 비교
+        </h2>
         <span className="text-md text-text-muted">
           {current.name} — 테이블 {current.schema.tables.length} · 읽은 문{' '}
           {current.schema.statements} · 건너뛴 문 {current.schema.skipped}

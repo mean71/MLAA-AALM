@@ -429,6 +429,42 @@ export const TOUR = {
       ],
       notYet: ['키와 제약 · 색인(물리 설계를 적으면 보인다)'],
     },
+    {
+      id: 'PG-DSN-40',
+      title: '상세 설계',
+      path: '/projects/:projectId/design/detailed',
+      open: 'in-project',
+      who: 'project-role',
+      feature: 'design',
+      try: [
+        '왼쪽 메뉴 [상세 설계]로 열고 현황의 수를 눌러 그 탭으로 간다',
+        '[상태 전이] 탭에서 「살필 것만」을 켜고 줄의 대상을 눌러 상태 × 사건 표를 본다',
+        '[문서] 탭에서 상세 설계서를 종이 모양으로 본다',
+      ],
+      notYet: [
+        '모듈 명세 · 구현 순서 · 규칙 · 결정 카드 보기',
+        '상태 기계 그림 — 지금은 상태 × 사건 표와 전이 표',
+        '상세 설계를 화면에서 쓰고 고치기',
+      ],
+    },
+    {
+      id: 'PG-DSN-41',
+      title: '권한 매트릭스',
+      path: '/projects/:projectId/design/authz-matrix',
+      open: 'in-project',
+      who: 'project-role',
+      feature: 'design',
+      try: [
+        '왼쪽 메뉴 [권한 매트릭스]로 열고 「역할」에서 역할 하나를 골라 그 열만 따라 읽는다',
+        '◐ 조건 칸을 눌러 조건 글과 근거를 펼친다 — 화살표 · Enter로도 된다',
+        '[역할] 탭에서 역할마다 예 · 조건 수를 본다',
+      ],
+      notYet: [
+        '권한 설계를 화면에서 쓰고 고치기',
+        '행위를 필요로 하는 API 보기',
+        '화면 진입 표 · 권한 시험 기준',
+      ],
+    },
   ],
   flows: [
     {
@@ -478,6 +514,15 @@ export const TOUR = {
     },
     {
       title: '마우스 없이 — 데이터 설계를 글쇠만으로 찾아 테이블 상세까지 간다',
+      steps: [],
+    },
+    {
+      title:
+        '권한 매트릭스에서 역할 하나를 따라 읽고 조건을 펼친 뒤, 프로그램 설계 · 상태 전이로 건너가 문서로 본다',
+      steps: [],
+    },
+    {
+      title: '키보드만으로 권한 매트릭스의 조건을 펼치고 상세 설계의 탭을 옮긴다',
       steps: [],
     },
     {
@@ -681,7 +726,7 @@ export const TOUR = {
   ],
   planned: {
     total: 167,
-    open: 33,
+    open: 35,
     groups: [
       {
         name: '로그인 전',
@@ -757,7 +802,7 @@ export const TOUR = {
       {
         name: '설계',
         total: 45,
-        open: 4,
+        open: 6,
         titles: [
           '아키텍처 정의서',
           '아키텍처 뷰(맥락·컨테이너·배포)',
@@ -795,8 +840,6 @@ export const TOUR = {
           '재확인',
           '감사',
           '외부 연계 인터페이스 정의서',
-          '상세 설계',
-          '권한 매트릭스',
           '용량 산정서',
           '모델링 방침',
           '무결성',

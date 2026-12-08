@@ -1,2 +1,4 @@
 export { ScreenListPage } from './ui/screen-list-page';
 export { ScreenDesignPage } from './ui/screen-design-page';
+export { AuthzMatrixPage } from './ui/authz-matrix-page';
+export { DetailedDesignPage } from './ui/detailed-design-page';

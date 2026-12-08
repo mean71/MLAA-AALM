@@ -296,14 +296,14 @@ class ReleasedDbUpgradeTests {
     Flyway current = flyway("classpath:db/migration").load();
     int applied = current.migrate().migrationsExecuted;
 
-    assertThat(applied).isEqualTo(7);
+    assertThat(applied).isEqualTo(8);
     assertThat(current.info().pending()).isEmpty();
     assertThat(current.validateWithResult().validationSuccessful).isTrue();
     assertThat(
             lines(
                 "select coalesce(version, 'R') from mlaa.flyway_schema_history"
                     + " where success and installed_rank > 15 order by installed_rank"))
-        .containsExactly("15", "19", "20", "21", "22", "23", "R");
+        .containsExactly("15", "19", "20", "21", "22", "23", "25", "R");
     assertThat(count("select count(*) from mlaa.action")).isEqualTo(61);
     assertThat(lines("select id from mlaa.action where direct_ok"))
         .containsExactly("P-PROJECT-CREATE");

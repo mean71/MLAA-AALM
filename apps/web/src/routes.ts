@@ -46,6 +46,8 @@ export default [
       route('design/screens/:screenId', 'pages/design/pg-dsn-12.route.tsx', { id: 'PG-DSN-12' }),
       route('design/data', 'pages/design/pg-dsn-27.route.tsx', { id: 'PG-DSN-27' }),
       route('design/data/tables/:tableId', 'pages/design/pg-dsn-22.route.tsx', { id: 'PG-DSN-22' }),
+      route('design/detailed', 'pages/design/pg-dsn-40.route.tsx', { id: 'PG-DSN-40' }),
+      route('design/authz-matrix', 'pages/design/pg-dsn-41.route.tsx', { id: 'PG-DSN-41' }),
     ]),
   ]),
   layout('app/layouts/lost-layout.tsx', [

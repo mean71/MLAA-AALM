@@ -2160,6 +2160,178 @@ export const zScreenListPage = z.object({
 });
 
 /**
+ * 프로그램 설계 버전의 종류별 칸 값 — 부르는 API · 다루는 테이블 · 관련 화면은 추적 링크
+ */
+export const zFieldValuesPgm = z.object({
+    'pgm.input': z.string().optional(),
+    'pgm.logic': z.string().optional(),
+    'pgm.output': z.string().optional(),
+    'pgm.exception': z.string().optional(),
+    'pgm.perf': z.string().optional()
+});
+
+/**
+ * 상태 전이 버전의 종류별 칸 값 — 상태 · 전이는 딸린 줄
+ */
+export const zFieldValuesStm = z.object({
+    sts_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'sts.name': z.string().max(200),
+        'sts.start': z.boolean(),
+        'sts.end': z.boolean()
+    })).optional(),
+    stt_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'stt.no': z.string().max(50).optional(),
+        'stt.from': z.string().max(200),
+        'stt.event': z.string().max(500),
+        'stt.cond': z.string().optional(),
+        'stt.to': z.string().max(200),
+        'stt.perm': z.string().max(200).optional()
+    })).optional()
+});
+
+/**
+ * 권한 설계의 역할 줄
+ */
+export const zAuthzRole = z.object({
+    line_id: z.int().gte(1).optional(),
+    'azr.id': z.string().max(100),
+    'azr.name': z.string().max(200),
+    'azr.scope': z.string().max(200).optional(),
+    'azr.holder': z.string().optional(),
+    'azr.duty': z.string().optional()
+});
+
+/**
+ * 권한 설계 버전의 종류별 칸 값 — 그 프로젝트가 만드는 시스템의 권한을 설계한 기록(이 서비스의 권한 설정과 다른 자료). 역할 · 행위 · 셀은 딸린 줄
+ */
+export const zFieldValuesAzd = z.object({
+    'azd.system': z.string().max(200).optional(),
+    azr_lines: z.array(zAuthzRole).optional(),
+    aza_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'aza.id': z.string().max(100),
+        'aza.name': z.string().max(200),
+        'aza.human_only': z.boolean(),
+        'aza.agent': z.enum(['예', '아니오']),
+        'aza.agent_rule': z.string().optional(),
+        'aza.basis': z.string().optional()
+    })).optional(),
+    azc_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'azc.action': z.string().max(100),
+        'azc.role': z.string().max(100),
+        'azc.value': z.enum([
+            '예',
+            '조건',
+            '아니오'
+        ]),
+        'azc.rule': z.string().optional(),
+        'azc.reason': z.string().optional(),
+        'azc.basis': z.string().optional()
+    })).optional()
+});
+
+/**
+ * 권한 매트릭스 — 권한 설계 기록 하나의 머리 · 역할 · 행위 · 셀과 수(한 번의 조회). 이 서비스의 권한 설정은 읽지 않는다
+ */
+export const zAuthzMatrix = z.object({
+    design: z.object({
+        id: z.uuid(),
+        no: z.string(),
+        title: z.string().optional(),
+        version: z.int(),
+        approved_version: z.int().optional(),
+        state: z.enum([
+            '초안',
+            '승인',
+            '승인 뒤 고침'
+        ]).readonly(),
+        system: z.string().optional(),
+        record_version_at: z.iso.datetime()
+    }).optional(),
+    designs: z.array(z.object({
+        id: z.uuid(),
+        no: z.string(),
+        title: z.string().optional()
+    })),
+    roles: z.array(z.object({
+        role_id: z.string(),
+        name: z.string(),
+        scope: z.string().optional(),
+        holder: z.string().optional(),
+        duty: z.string().optional(),
+        yes: z.int(),
+        conditional: z.int()
+    })),
+    actions: z.array(z.object({
+        action_id: z.string(),
+        name: z.string(),
+        human_only: z.boolean(),
+        agent: z.enum(['예', '아니오']),
+        agent_rule: z.string().optional(),
+        basis: z.string().optional(),
+        no_role: z.boolean()
+    })),
+    cells: z.array(z.object({
+        action_id: z.string(),
+        role_id: z.string(),
+        value: z.enum([
+            '예',
+            '조건',
+            '아니오'
+        ]),
+        rule: z.string().optional(),
+        reason: z.string().optional(),
+        basis: z.string().optional()
+    })),
+    counts: z.object({
+        roles: z.int(),
+        actions: z.int(),
+        yes: z.int(),
+        conditional: z.int(),
+        no: z.int(),
+        no_role: z.int()
+    })
+});
+
+/**
+ * 설계 기록의 칸 하나를 채운 기록 수
+ */
+export const zDesignFieldFill = z.object({
+    key: z.string(),
+    label: z.string(),
+    filled: z.int()
+});
+
+/**
+ * 상세 설계 현황 — 휴지통 밖 기록의 지금 버전에서 조회 때 센 값(저장하지 않음)
+ */
+export const zDetailedDesignSummary = z.object({
+    programs: z.int(),
+    programs_without_location: z.int(),
+    state_machines: z.int(),
+    states: z.int(),
+    transitions: z.int(),
+    unreachable_states: z.int(),
+    dead_end_states: z.int(),
+    transitions_without_test: z.int(),
+    sequences: z.int(),
+    authz_designs: z.int(),
+    program_fields: z.array(zDesignFieldFill),
+    programs_tested: z.int(),
+    checks: z.array(z.object({
+        id: z.uuid(),
+        states: z.int(),
+        transitions: z.int(),
+        unreachable: z.array(z.string()),
+        dead_end: z.array(z.string()),
+        tested: z.boolean()
+    }))
+});
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -2834,6 +3006,64 @@ export const zFieldValues2aWritable = z.union([
     zFieldValuesScr,
     zFieldValuesSdsWritable
 ]);
+
+/**
+ * 권한 매트릭스 — 권한 설계 기록 하나의 머리 · 역할 · 행위 · 셀과 수(한 번의 조회). 이 서비스의 권한 설정은 읽지 않는다
+ */
+export const zAuthzMatrixWritable = z.object({
+    design: z.object({
+        id: z.uuid(),
+        no: z.string(),
+        title: z.string().optional(),
+        version: z.int(),
+        approved_version: z.int().optional(),
+        system: z.string().optional(),
+        record_version_at: z.iso.datetime()
+    }).optional(),
+    designs: z.array(z.object({
+        id: z.uuid(),
+        no: z.string(),
+        title: z.string().optional()
+    })),
+    roles: z.array(z.object({
+        role_id: z.string(),
+        name: z.string(),
+        scope: z.string().optional(),
+        holder: z.string().optional(),
+        duty: z.string().optional(),
+        yes: z.int(),
+        conditional: z.int()
+    })),
+    actions: z.array(z.object({
+        action_id: z.string(),
+        name: z.string(),
+        human_only: z.boolean(),
+        agent: z.enum(['예', '아니오']),
+        agent_rule: z.string().optional(),
+        basis: z.string().optional(),
+        no_role: z.boolean()
+    })),
+    cells: z.array(z.object({
+        action_id: z.string(),
+        role_id: z.string(),
+        value: z.enum([
+            '예',
+            '조건',
+            '아니오'
+        ]),
+        rule: z.string().optional(),
+        reason: z.string().optional(),
+        basis: z.string().optional()
+    })),
+    counts: z.object({
+        roles: z.int(),
+        actions: z.int(),
+        yes: z.int(),
+        conditional: z.int(),
+        no: z.int(),
+        no_role: z.int()
+    })
+});
 
 /**
  * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
@@ -4292,7 +4522,8 @@ export const zGetAuditLogsQuery = z.object({
         '보존 정책 항목',
         '테이블 제약',
         '모델링 방침',
-        '무결성 규칙'
+        '무결성 규칙',
+        '권한 설계'
     ]).optional(),
     target_id: z.uuid().optional(),
     q: z.string().max(200).optional(),
@@ -4386,7 +4617,8 @@ export const zGetAuditLogsResponse = z.object({
             '보존 정책 항목',
             '테이블 제약',
             '모델링 방침',
-            '무결성 규칙'
+            '무결성 규칙',
+            '권한 설계'
         ]).optional(),
         target_id: z.uuid().optional(),
         from_ver: z.int().optional(),
@@ -4467,7 +4699,8 @@ export const zGetProjectsProjectIdRecordsQuery = z.object({
         '보존 정책 항목',
         '테이블 제약',
         '모델링 방침',
-        '무결성 규칙'
+        '무결성 규칙',
+        '권한 설계'
     ]).optional(),
     archived: z.boolean().optional(),
     acc_id: z.uuid().optional(),
@@ -4564,7 +4797,8 @@ export const zPostProjectsProjectIdRecordsBody = z.intersection(z.unknown(), z.o
         '보존 정책 항목',
         '테이블 제약',
         '모델링 방침',
-        '무결성 규칙'
+        '무결성 규칙',
+        '권한 설계'
     ]),
     field_values: z.record(z.string(), z.unknown()).optional(),
     warn_ack: z.boolean().optional(),
@@ -4944,7 +5178,8 @@ export const zGetProjectsProjectIdChangeRequestsQuery = z.object({
         '보존 정책 항목',
         '테이블 제약',
         '모델링 방침',
-        '무결성 규칙'
+        '무결성 규칙',
+        '권한 설계'
     ]).optional(),
     target_id: z.uuid().optional(),
     status: z.string().optional(),
@@ -5191,7 +5426,8 @@ export const zGetProjectsProjectIdRecheckTargetsResponse = z.object({
             '보존 정책 항목',
             '테이블 제약',
             '모델링 방침',
-            '무결성 규칙'
+            '무결성 규칙',
+            '권한 설계'
         ]).optional(),
         cause_rec_id: z.uuid().optional(),
         cause_ver: z.int().optional(),
@@ -5257,7 +5493,8 @@ export const zGetProjectsProjectIdRecheckTargetsResponse = z.object({
             '보존 정책 항목',
             '테이블 제약',
             '모델링 방침',
-            '무결성 규칙'
+            '무결성 규칙',
+            '권한 설계'
         ]).optional(),
         target_no: z.string().optional(),
         target_title: z.string().optional(),
@@ -5625,7 +5862,8 @@ export const zGetRecordsRecordIdReferrersResponse = z.object({
             '보존 정책 항목',
             '테이블 제약',
             '모델링 방침',
-            '무결성 규칙'
+            '무결성 규칙',
+            '권한 설계'
         ]).optional(),
         no: z.string().max(500).optional(),
         title: z.string().max(200).optional(),
@@ -5764,7 +6002,8 @@ export const zGetProjectsProjectIdTraceMatrixResponse = z.object({
         '보존 정책 항목',
         '테이블 제약',
         '모델링 방침',
-        '무결성 규칙'
+        '무결성 규칙',
+        '권한 설계'
     ]).optional(),
     dstate: z.string().readonly().optional(),
     latest: z.string().readonly().optional(),
@@ -5894,7 +6133,8 @@ export const zGetProjectsProjectIdBaselinesPreviewQuery = z.object({
         '보존 정책 항목',
         '테이블 제약',
         '모델링 방침',
-        '무결성 규칙'
+        '무결성 규칙',
+        '권한 설계'
     ]).optional()
 });
 
@@ -5973,7 +6213,8 @@ export const zGetBaselinesBaselineIdResponse = z.object({
         '보존 정책 항목',
         '테이블 제약',
         '모델링 방침',
-        '무결성 규칙'
+        '무결성 규칙',
+        '권한 설계'
     ]).optional(),
     no: z.string().max(500).optional(),
     rec: z.uuid().optional(),
@@ -7866,3 +8107,25 @@ export const zPostOrgActionGrantsGrantIdRevokePath = z.object({
 export const zPostOrgActionGrantsGrantIdRevokeResponse = z.object({
     id: z.uuid()
 });
+
+export const zGetProjectsProjectIdDetailedDesignSummaryPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdDetailedDesignSummaryResponse = zDetailedDesignSummary;
+
+export const zGetProjectsProjectIdAuthzDesignsMatrixPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdAuthzDesignsMatrixQuery = z.object({
+    record_id: z.uuid().optional()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdAuthzDesignsMatrixResponse = zAuthzMatrix;

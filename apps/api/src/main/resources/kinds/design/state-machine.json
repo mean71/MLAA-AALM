@@ -1,0 +1,105 @@
+{
+ "kind": "상태 전이",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "STM-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [],
+ "line_arrays": [
+  {
+   "name": "sts_lines",
+   "unique": [
+    "sts.name"
+   ],
+   "fields": [
+    {
+     "key": "sts.name",
+     "type": "text",
+     "required": true,
+     "max": 200
+    },
+    {
+     "key": "sts.start",
+     "type": "boolean",
+     "required": true
+    },
+    {
+     "key": "sts.end",
+     "type": "boolean",
+     "required": true
+    }
+   ],
+   "store": {
+    "table": "stm_state",
+    "columns": {
+     "sts.name": "name",
+     "sts.start": "is_start",
+     "sts.end": "is_end"
+    }
+   }
+  },
+  {
+   "name": "stt_lines",
+   "unique": [
+    "stt.no"
+   ],
+   "fields": [
+    {
+     "key": "stt.no",
+     "type": "text",
+     "required": true,
+     "max": 50
+    },
+    {
+     "key": "stt.from",
+     "type": "text",
+     "required": true,
+     "max": 200
+    },
+    {
+     "key": "stt.event",
+     "type": "text",
+     "required": true,
+     "max": 500
+    },
+    {
+     "key": "stt.cond",
+     "type": "text",
+     "required": false,
+     "max": 20000
+    },
+    {
+     "key": "stt.to",
+     "type": "text",
+     "required": true,
+     "max": 200
+    },
+    {
+     "key": "stt.perm",
+     "type": "text",
+     "required": false,
+     "max": 200
+    }
+   ],
+   "store": {
+    "table": "stm_transition",
+    "columns": {
+     "stt.no": "trans_no",
+     "stt.from": "from_state",
+     "stt.event": "event",
+     "stt.cond": "cond",
+     "stt.to": "to_state",
+     "stt.perm": "perm"
+    }
+   },
+   "number": {
+    "field": "stt.no"
+   }
+  }
+ ]
+}

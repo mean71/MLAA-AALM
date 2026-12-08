@@ -1,8 +1,11 @@
-import { Link, useSearchParams } from 'react-router';
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
+import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { useRecord } from '../../../shared/api/use-record';
+import { Button } from '../../../shared/ui/base/button';
 import { LinkButton } from '../../../shared/ui/base/link-button';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
@@ -11,7 +14,7 @@ import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel'
 import { RecordDetailFrame, RecordFieldRow, RecordSection } from '../../foundation/records';
 import { RecordHistoryPanel } from '../../overview';
 import { TraceLinksPanel } from '../../trace';
-import { useIncoming, useModel, useTableDetail } from '../api/data-design';
+import { useDataDesignRefresh, useIncoming, useModel, useTableDetail } from '../api/data-design';
 import {
   parentNeed,
   relationFrom,
@@ -21,6 +24,11 @@ import {
   type ColumnRecord,
   type RelationRecord,
 } from '../model/data-design';
+import { canWriteDesign, emptyDraft, nextOrder } from '../model/forms';
+import { DesignEditor, RecordEditor, RemoveConfirm, type TableChoice } from './design-editor';
+
+/** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 하나(새로 · 고침) */
+type Editing = { kind: 'table' } | { kind: 'column'; column?: ColumnRecord } | null;
 
 const TABS = [
   { id: 'body', label: '본문' },
@@ -30,7 +38,8 @@ const TABS = [
 
 /**
  * 테이블 상세 — 테이블 하나의 칸 · 컬럼 · 키와 제약 · 관계 · 색인 · 칸 역조회 · 걸린 무결성 규칙을 읽고, 관계로 이어진 테이블 · 무결성 규칙 · 추적
- * 링크로 건너간다. 조회는 본문 하나(컬럼 · 관계 한 번에)와 이름 찾기 하나(테이블 · 관계 — 목록과 함께 쓰는 캐시), 걸린 규칙 하나. 쓰기는 아직 두지 않는다.
+ * 링크로 건너간다. 조회는 본문 하나(컬럼 · 관계 한 번에)와 이름 찾기 하나(테이블 · 관계 — 목록과 함께 쓰는 캐시), 걸린 규칙 하나.
+ * 쓰기: 테이블 칸 편집 · 보관, 컬럼 더하기 · 편집 · 보관 — 편집은 본문 위 편집 패널, 보관은 그 자리 확인 뒤 휴지통(테이블 정의서의 휴지통에서 되살림).
  */
 export function TableDetailPage({ projectId, tableId }: { projectId: string; tableId: string }) {
   const [search, setSearch] = useSearchParams();
@@ -40,6 +49,13 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   const record = useRecord({ path: { record_id: tableId } }, { retry: false });
   const model = useModel(projectId);
   const incoming = useIncoming(tableId);
+  const navigate = useNavigate();
+  const refresh = useDataDesignRefresh(projectId);
+  const canWrite = canWriteDesign(useProjectPermissions(projectId).data);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [removing, setRemoving] = useState<{ what: string; id: string; version: number } | null>(
+    null,
+  );
   const names = new Map(
     (model.data?.tables ?? []).map((table) => [
       table.id,
@@ -83,6 +99,16 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
       <span className="text-text-muted">볼 수 없는 테이블</span>
     );
   };
+  /** 고를 테이블 — 상위 유형은 자기 빼고, 컬럼이 가리키는 곳은 자기 포함(자기 참조) */
+  const allTables: TableChoice[] = (model.data?.tables ?? []).map((other) => ({
+    id: other.id,
+    label: `${other.no} ${other.title ?? ''}`.trim(),
+  }));
+  const choices = allTables.filter((other) => other.id !== table.id);
+  const saved = () => {
+    setEditing(null);
+    void refresh();
+  };
   const param = (name: string, value: string | undefined) => {
     const next = new URLSearchParams(search);
     if (value === undefined) next.delete(name);
@@ -105,12 +131,36 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
         </span>
       }
       actions={
-        <LinkButton
-          data-design-id="PG-DSN-22:b-erd"
-          to={tabPath(base, 'erd', { area: subject, focus: table.id })}
-        >
-          그림에서 보기
-        </LinkButton>
+        <span className="flex flex-wrap gap-2">
+          {canWrite ? (
+            <>
+              <Button
+                data-design-id="PG-DSN-22:b-edit"
+                disabled={editing !== null}
+                onClick={() => {
+                  setRemoving(null);
+                  setEditing({ kind: 'table' });
+                }}
+              >
+                편집
+              </Button>
+              <Button
+                data-design-id="PG-DSN-22:b-del"
+                onClick={() =>
+                  setRemoving({ what: `테이블 ${table.no}`, id: table.id, version: table.version })
+                }
+              >
+                보관
+              </Button>
+            </>
+          ) : null}
+          <LinkButton
+            data-design-id="PG-DSN-22:b-erd"
+            to={tabPath(base, 'erd', { area: subject, focus: table.id })}
+          >
+            그림에서 보기
+          </LinkButton>
+        </span>
       }
       meta={{
         state: table.state,
@@ -129,6 +179,35 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
         onChange: (value) => param('tab', value === 'body' ? undefined : value),
       }}
     >
+      {removing ? (
+        <div className="mb-3">
+          <RemoveConfirm
+            what={removing.what}
+            record={removing}
+            onCancel={() => setRemoving(null)}
+            onDone={() => {
+              setRemoving(null);
+              void refresh();
+              if (removing.id === table.id) void navigate(tabPath(base, 'tables'));
+            }}
+          />
+        </div>
+      ) : null}
+      {editing?.kind === 'table' ? (
+        <div className="mb-4">
+          <RecordEditor
+            recordId={table.id}
+            projectId={projectId}
+            kind="table"
+            heading={`${table.no} 편집`}
+            tables={choices}
+            saveDesignId="PG-DSN-22-T1:b-save"
+            cancelDesignId="PG-DSN-22-T1:b-cancel"
+            onSaved={saved}
+            onCancel={() => setEditing(null)}
+          />
+        </div>
+      ) : null}
       {tab === 'body' ? (
         <div className="grid gap-4 desktop:grid-cols-12">
           <div className="min-w-0 desktop:col-span-8">
@@ -220,6 +299,47 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
           </div>
           <div className="min-w-0 desktop:col-span-12">
             <RecordSection title={`컬럼 ${data.columns.length}`}>
+              {canWrite ? (
+                <div className="mb-2">
+                  <Button
+                    data-design-id="PG-DSN-22-T1:b-cadd"
+                    disabled={editing !== null}
+                    onClick={() => setEditing({ kind: 'column' })}
+                  >
+                    컬럼 더하기
+                  </Button>
+                </div>
+              ) : null}
+              {editing?.kind === 'column' ? (
+                <div className="mb-3" data-design-id="PG-DSN-22-T1:f-col">
+                  {editing.column ? (
+                    <RecordEditor
+                      recordId={editing.column.id}
+                      projectId={projectId}
+                      kind="column"
+                      heading={`컬럼 ${editing.column.field_values?.['col.lname'] ?? ''} 편집`}
+                      fixed={{ 'col.table': table.id }}
+                      tables={allTables}
+                      onSaved={saved}
+                      onCancel={() => setEditing(null)}
+                    />
+                  ) : (
+                    <DesignEditor
+                      projectId={projectId}
+                      kind="column"
+                      heading="컬럼 더하기"
+                      initial={emptyDraft('column', {
+                        'col.order': String(nextOrder(data.columns)),
+                        'col.view': '둘 다',
+                      })}
+                      fixed={{ 'col.table': table.id }}
+                      tables={allTables}
+                      onSaved={saved}
+                      onCancel={() => setEditing(null)}
+                    />
+                  )}
+                </div>
+              ) : null}
               <div data-design-id="PG-DSN-22-T1:t-col">
                 <DataTable<ColumnRecord>
                   label="컬럼 표"
@@ -287,6 +407,40 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                       className: 'min-w-48',
                       cell: (row) => row.description ?? '',
                     },
+                    ...(canWrite
+                      ? [
+                          {
+                            key: 'act',
+                            header: '고치기',
+                            cell: (row: ColumnRecord) => {
+                              const name = row.field_values?.['col.lname'] ?? '';
+                              return (
+                                <span className="flex gap-1">
+                                  <Button
+                                    aria-label={`${name} 편집`}
+                                    disabled={editing !== null}
+                                    onClick={() => setEditing({ kind: 'column', column: row })}
+                                  >
+                                    편집
+                                  </Button>
+                                  <Button
+                                    aria-label={`${name} 보관`}
+                                    onClick={() =>
+                                      setRemoving({
+                                        what: `컬럼 ${name}`,
+                                        id: row.id,
+                                        version: row.version,
+                                      })
+                                    }
+                                  >
+                                    보관
+                                  </Button>
+                                </span>
+                              );
+                            },
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               </div>

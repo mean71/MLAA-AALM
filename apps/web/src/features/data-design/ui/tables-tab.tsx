@@ -1,14 +1,19 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
+import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import { Button } from '../../../shared/ui/base/button';
 import { SelectField } from '../../../shared/ui/base/field';
 import { LinkButton } from '../../../shared/ui/base/link-button';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { RecordListFrame } from '../../foundation/records';
-import { useModel, useTables } from '../api/data-design';
+import { useDataDesignRefresh, useModel, useTables } from '../api/data-design';
 import { NO_SUBJECT, subjectMap, tablePath, tabPath, type TableRecord } from '../model/data-design';
+import { canWriteDesign, emptyDraft } from '../model/forms';
+import { DesignEditor } from './design-editor';
+import { DesignTrash } from './trash-panel';
 
 const SIZES = [25, 50, 100] as const;
 const STATES = ['초안', '승인'] as const;
@@ -45,13 +50,19 @@ function readQuery(search: URLSearchParams) {
 
 /**
  * 테이블 정의서 — 테이블을 이름 · 번호로 찾고, 주제 영역 · 상태로 거르고, 살필 것의 수를 본다. 왼쪽 목차는 주제 영역마다의 테이블 수(누르면 그
- * 영역만). 줄을 누르면 테이블 상세(컬럼 · 관계 · 무결성 · 추적 링크)로 간다. 쓰기(만들기 · DDL 가져오기)는 아직 두지 않는다.
+ * 영역만). 줄을 누르면 테이블 상세(컬럼 · 관계 · 무결성 · 추적 링크)로 간다. [테이블 만들기]는 옆 패널에서 만들고 그 상세로 간다.
+ * [휴지통]은 보관한 테이블 · 컬럼 · 관계 · 규칙을 보고 되살린다. DDL 가져오기는 아직 두지 않는다.
  */
 export function TablesTab({ projectId }: { projectId: string }) {
   const [search, setSearch] = useSearchParams();
   const base = '/projects/' + encodeURIComponent(projectId);
   const query = readQuery(search);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [panel, setPanel] = useState<'new' | 'trash' | null>(null);
+  const navigate = useNavigate();
+  const permissions = useProjectPermissions(projectId);
+  const canWrite = canWriteDesign(permissions.data);
+  const refresh = useDataDesignRefresh(projectId);
   const update = (name: string, value: string) => {
     const next = new URLSearchParams(search);
     if (value) next.set(name, value);
@@ -181,6 +192,23 @@ export function TablesTab({ projectId }: { projectId: string }) {
           <LinkButton data-design-id="PG-DSN-21:l-doc" to={tabPath(base, 'documents')}>
             문서로 보기
           </LinkButton>
+          <Button
+            data-design-id="PG-DSN-21:del"
+            aria-pressed={panel === 'trash'}
+            onClick={() => setPanel(panel === 'trash' ? null : 'trash')}
+          >
+            휴지통
+          </Button>
+          {canWrite ? (
+            <Button
+              variant="primary"
+              data-design-id="PG-DSN-21:b-new"
+              disabled={panel === 'new'}
+              onClick={() => setPanel('new')}
+            >
+              테이블 만들기
+            </Button>
+          ) : null}
         </>
       }
       search={{
@@ -239,6 +267,30 @@ export function TablesTab({ projectId }: { projectId: string }) {
       optional={{ columns: [], chosen: [], onToggle: () => undefined }}
       bands={
         <div className="mb-3 flex flex-col gap-2">
+          {panel === 'new' ? (
+            <DesignEditor
+              projectId={projectId}
+              kind="table"
+              heading="테이블 만들기"
+              initial={emptyDraft('table', {
+                'tbl.subject': query.subject === NO_SUBJECT ? '' : query.subject,
+              })}
+              tables={(model.data?.tables ?? []).map((table) => ({
+                id: table.id,
+                label:
+                  `${table.no ?? ''} ${table.field_values?.['tbl.lname'] || table.title || ''}`.trim(),
+              }))}
+              saveDesignId="PG-DSN-22-T1:b-save"
+              cancelDesignId="PG-DSN-22-T1:b-cancel"
+              onSaved={(id) => {
+                setPanel(null);
+                void refresh();
+                void navigate(tablePath(base, id));
+              }}
+              onCancel={() => setPanel(null)}
+            />
+          ) : null}
+          {panel === 'trash' ? <DesignTrash projectId={projectId} canWrite={canWrite} /> : null}
           <p
             data-design-id="PG-DSN-21:t-db"
             className="rounded-md border border-dashed border-surface-border-strong px-3 py-1 text-md text-text-muted"

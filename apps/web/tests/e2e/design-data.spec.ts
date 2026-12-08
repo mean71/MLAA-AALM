@@ -330,3 +330,188 @@ test('마우스 없이 — 데이터 설계를 글쇠만으로 찾아 테이블 
   await expect(member.getByRole('tab', { name: '추적 링크' })).toBeFocused();
   await memberContext.close();
 });
+
+/** 고름 칸에서 글이 든 선택지를 고른다(선택지 글은 「번호 이름」) */
+async function pick(panel: import('@playwright/test').Locator, label: RegExp, text: string) {
+  const select = panel.getByLabel(label);
+  const option = select.locator('option', { hasText: text }).first();
+  await select.selectOption({ label: (await option.innerText()).trim() });
+}
+
+test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 · 규칙을 만들고 고치고 보관하고 되살린다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const tag = String(Date.now());
+  const { member, memberContext, projectId } = await memberProject(page, context, browser, tag);
+  const failures = collectFailures(member);
+  await load(member, memberContext, projectId);
+  const base = `/projects/${projectId}/design/data`;
+
+  await test.step('테이블을 만들고 그 상세로 간다', async () => {
+    await member.goto(`${base}?tab=tables`);
+    await member.getByRole('button', { name: '테이블 만들기' }).click();
+    const panel = member.getByRole('complementary', { name: '테이블 만들기' });
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel.getByText('논리 이름을(를) 적어 주세요')).toBeVisible();
+    await panel.getByLabel(/^논리 이름/).fill('주문');
+    await panel.getByLabel(/^물리 이름/).fill('orders');
+    await panel.getByLabel(/^유형/).selectOption('행위');
+    await panel.getByLabel(/^주제 영역/).fill('그룹·계정');
+    expect(await unnamed(member)).toEqual([]);
+    await shot(member, '테이블-만들기');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(member.getByRole('heading', { name: /^TBL-\d+ 주문$/ })).toBeVisible();
+  });
+
+  await test.step('컬럼을 더하고 고친다', async () => {
+    await member.getByRole('button', { name: '컬럼 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '컬럼 더하기' });
+    await expect(panel.getByLabel(/^순서/)).toHaveValue('1');
+    await panel.getByLabel(/^논리 이름/).fill('주문 ID');
+    await panel.getByLabel(/^물리 이름/).fill('id');
+    await panel.getByLabel(/^값 필수/).selectOption('예');
+    await panel.getByRole('button', { name: '저장' }).click();
+    const columns = member.getByRole('table', { name: '컬럼 표' });
+    await expect(columns).toContainText('주문 ID');
+    await member.getByRole('button', { name: '컬럼 더하기' }).click();
+    const second = member.getByRole('complementary', { name: '컬럼 더하기' });
+    await expect(second.getByLabel(/^순서/)).toHaveValue('2');
+    await second.getByLabel(/^논리 이름/).fill('주문한 계정');
+    await pick(second, /^가리키는 컬럼 — 테이블/, '계정');
+    await pick(second, /^가리키는 컬럼 — 컬럼/, '계정 ID');
+    await second.getByRole('button', { name: '저장' }).click();
+    await expect(columns).toContainText('주문한 계정');
+    await member.getByRole('button', { name: '주문 ID 편집' }).click();
+    const edit = member.getByRole('complementary', { name: '컬럼 주문 ID 편집' });
+    await expect(edit.getByLabel(/^물리 이름/)).toHaveValue('id');
+    await edit.getByLabel(/^물리 데이터 타입/).fill('uuid');
+    await edit.getByRole('button', { name: '저장' }).click();
+    await expect(edit).toBeHidden();
+  });
+
+  await test.step('테이블 설명을 고친다', async () => {
+    await member.getByRole('button', { name: '편집', exact: true }).click();
+    const panel = member.getByRole('complementary', { name: /^TBL-\d+ 편집$/ });
+    await expect(panel.getByLabel(/^논리 이름/)).toHaveValue('주문');
+    await panel.getByLabel(/^설명/).fill('계정이 낸 주문 한 건');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(member.getByText('계정이 낸 주문 한 건')).toBeVisible();
+  });
+
+  await test.step('컬럼을 보관하고 휴지통에서 되살린다', async () => {
+    await member.getByRole('button', { name: '주문 ID 보관' }).click();
+    const confirm = member.getByRole('group', { name: '보관 확인' });
+    await expect(confirm).toContainText('휴지통에서 되살릴 수 있습니다');
+    await confirm.getByRole('button', { name: '보관' }).click();
+    const columns = member.getByRole('table', { name: '컬럼 표' });
+    await expect(columns).not.toContainText('주문 ID');
+    const detailUrl = member.url();
+    await member.goto(`${base}?tab=tables`);
+    await member.getByRole('button', { name: '휴지통' }).click();
+    const trash = member.getByRole('region', { name: '데이터 설계 휴지통' });
+    await trash.getByRole('button', { name: '컬럼', exact: true }).click();
+    await expect(trash.getByRole('table', { name: '휴지통의 컬럼' })).toContainText('주문 ID');
+    await shot(member, '데이터-설계-휴지통');
+    await trash.getByRole('button', { name: '주문 ID 되살리기' }).click();
+    await expect(trash.getByRole('table', { name: '휴지통의 컬럼' })).not.toContainText('주문 ID');
+    await member.goto(detailUrl);
+    await expect(member.getByRole('table', { name: '컬럼 표' })).toContainText('주문 ID');
+  });
+
+  await test.step('관계를 더하고 고치고 보관하고 되살린다', async () => {
+    await member.goto(`${base}?tab=model&view=표`);
+    await member.getByRole('button', { name: '관계 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '관계 더하기' });
+    await panel.getByLabel(/^관계 이름/).fill('계정이 주문을 낸다');
+    await pick(panel, /^부모 테이블/, '계정');
+    await pick(panel, /^자식 테이블/, '주문');
+    await panel.getByRole('button', { name: '저장' }).click();
+    const relations = member.getByRole('table', { name: '관계 표' });
+    await expect(relations).toContainText('계정이 주문을 낸다');
+    await member.getByRole('button', { name: '계정이 주문을 낸다 편집' }).click();
+    const edit = member.getByRole('complementary', { name: '관계 편집' });
+    await expect(edit.getByLabel(/^카디널리티/)).toHaveValue('1:N');
+    await edit.getByLabel(/^식별 관계/).selectOption('예');
+    await edit.getByRole('button', { name: '저장' }).click();
+    await expect(edit).toBeHidden();
+    await expect(relations.getByRole('row', { name: /계정이 주문을 낸다/ })).toContainText('식별');
+    await member.getByRole('button', { name: '계정이 주문을 낸다 보관' }).click();
+    await member
+      .getByRole('group', { name: '보관 확인' })
+      .getByRole('button', { name: '보관' })
+      .click();
+    await expect(relations).not.toContainText('계정이 주문을 낸다');
+    await member.goto(`${base}?tab=tables`);
+    await member.getByRole('button', { name: '휴지통' }).click();
+    const trash = member.getByRole('region', { name: '데이터 설계 휴지통' });
+    await trash.getByRole('button', { name: '테이블 관계', exact: true }).click();
+    await trash.getByRole('button', { name: '계정이 주문을 낸다 되살리기' }).click();
+    await member.goto(`${base}?tab=model&view=표`);
+    await expect(member.getByRole('table', { name: '관계 표' })).toContainText(
+      '계정이 주문을 낸다',
+    );
+  });
+
+  await test.step('규칙을 더하고 고치고 보관하고 되살린다', async () => {
+    await member.goto(`${base}?tab=integrity`);
+    await member.getByRole('button', { name: '규칙 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '규칙 더하기' });
+    await panel.getByLabel(/^규칙/).fill('주문은 계정 없이 남지 않는다');
+    await panel.getByLabel(/^강제 위치/).selectOption('서비스');
+    await panel.getByRole('button', { name: '저장' }).click();
+    const rules = member.getByRole('table', { name: '규칙 표' });
+    await expect(rules).toContainText('주문은 계정 없이 남지 않는다');
+    const row = rules.getByRole('row', { name: /주문은 계정 없이/ });
+    const no = (await row.getByRole('cell').first().innerText()).trim();
+    await member.getByRole('button', { name: `${no} 편집` }).click();
+    const edit = member.getByRole('complementary', { name: '규칙 편집' });
+    await edit.getByLabel(/^강제 위치/).selectOption('DB 제약 + 서비스');
+    await edit.getByRole('button', { name: '저장' }).click();
+    await expect(rules.getByRole('row', { name: /주문은 계정 없이/ })).toContainText(
+      'DB 제약 + 서비스',
+    );
+    await member.getByRole('button', { name: `${no} 보관` }).click();
+    await member
+      .getByRole('group', { name: '보관 확인' })
+      .getByRole('button', { name: '보관' })
+      .click();
+    await expect(rules).not.toContainText('주문은 계정 없이 남지 않는다');
+    await member.goto(`${base}?tab=tables`);
+    await member.getByRole('button', { name: '휴지통' }).click();
+    const trash = member.getByRole('region', { name: '데이터 설계 휴지통' });
+    await trash.getByRole('button', { name: '무결성 규칙', exact: true }).click();
+    await trash.getByRole('button', { name: '주문은 계정 없이 남지 않는다 되살리기' }).click();
+    await member.goto(`${base}?tab=integrity`);
+    await expect(member.getByRole('table', { name: '규칙 표' })).toContainText(
+      '주문은 계정 없이 남지 않는다',
+    );
+  });
+
+  await test.step('테이블을 보관하면 정의서로 돌아가고, 휴지통에서 되살린다', async () => {
+    await member.goto(`${base}?tab=tables`);
+    await member
+      .getByRole('search', { name: '테이블 찾기' })
+      .getByRole('searchbox', { name: '검색어' })
+      .fill('주문');
+    await member
+      .getByRole('table', { name: '테이블 표' })
+      .getByRole('link', { name: /^TBL-/ })
+      .click();
+    await member.getByRole('button', { name: '보관', exact: true }).click();
+    await member
+      .getByRole('group', { name: '보관 확인' })
+      .getByRole('button', { name: '보관' })
+      .click();
+    await expect(member.getByRole('heading', { name: '테이블 정의서', level: 2 })).toBeVisible();
+    await member.getByRole('button', { name: '휴지통' }).click();
+    const trash = member.getByRole('region', { name: '데이터 설계 휴지통' });
+    await trash.getByRole('button', { name: '주문 되살리기' }).click();
+    await expect(trash.getByRole('table', { name: '휴지통의 테이블' })).not.toContainText('주문');
+  });
+
+  expect(failures).toEqual([]);
+  await memberContext.close();
+});

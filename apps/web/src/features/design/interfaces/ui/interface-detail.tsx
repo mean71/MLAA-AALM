@@ -12,7 +12,10 @@ import { Skeleton } from '../../../../shared/ui/base/skeleton';
 import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import { Tabs } from '../../../../shared/ui/base/tabs';
 import { ErrorState } from '../../../../shared/ui/state/state-panel';
+import { TrashConfirm, trashSummary } from '../../../foundation/records';
+import { RecordHistoryPanel } from '../../../overview';
 import { useInterfaceDetail, useInterfaceLinks } from '../api/interfaces';
+import { ApiWritePanel, useApiScreen, useCanWriteApi } from './api-write';
 import { readRows, sourceText, splitFields, stateTone } from '../model/interfaces';
 import { MethodChip, Pager } from './parts';
 
@@ -317,7 +320,13 @@ export function InterfaceDetailPanel({
   onClose: () => void;
 }) {
   const detail = useInterfaceDetail(recordId);
-  const [tab, setTab] = useState<'body' | 'links'>('body');
+  const [tab, setTab] = useState<'body' | 'links' | 'history'>('body');
+  const canWrite = useCanWriteApi(projectId);
+  const { screen } = useApiScreen(projectId);
+  // 편집 옆 패널 · 휴지통으로 옮기기 확인(그 자리에서 한 번)
+  const [editing, setEditing] = useState(false);
+  const [trashing, setTrashing] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const loaded = Boolean(detail.data);
   useEffect(() => {
@@ -348,6 +357,8 @@ export function InterfaceDetailPanel({
       </div>
     );
   const data = detail.data;
+  // 승인된 적이 없는 초안만 여기서 고치고 휴지통으로 옮긴다 — 승인된 인터페이스는 변경 요청으로
+  const draft = data.state === '초안';
   return (
     <section
       aria-labelledby={'ifc-head-' + recordId}
@@ -373,12 +384,63 @@ export function InterfaceDetailPanel({
           <MethodChip method={data.method} />
           <span className="font-mono text-md break-all">{data.path}</span>
         </span>
-        <span className="ml-auto">
+        <span className="ml-auto flex flex-wrap gap-2">
+          {canWrite && draft ? (
+            <>
+              <Button
+                data-design-id="PG-DSN-31:b-edit"
+                disabled={editing}
+                onClick={() => {
+                  setNote(null);
+                  setTrashing(false);
+                  setEditing(true);
+                }}
+              >
+                편집
+              </Button>
+              <Button
+                data-design-id="PG-DSN-31:b-discard"
+                variant="danger"
+                disabled={trashing}
+                onClick={() => {
+                  setEditing(false);
+                  setTrashing(true);
+                }}
+              >
+                휴지통으로
+              </Button>
+            </>
+          ) : null}
           <Button data-design-id="PG-DSN-31:parent" onClick={close}>
             접기
           </Button>
         </span>
       </header>
+      {note ? (
+        <p
+          role={note.ok ? 'status' : 'alert'}
+          className={cn('mb-3 text-md', note.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+        >
+          {note.text}
+        </p>
+      ) : null}
+      {trashing ? (
+        <div className="mb-3">
+          <TrashConfirm
+            projectId={projectId}
+            targets={[
+              { id: recordId, no: data.no, title: data.title ?? '', version: data.version },
+            ]}
+            onCancel={() => setTrashing(false)}
+            onDone={(results) => {
+              setTrashing(false);
+              const summary = trashSummary(results);
+              if (summary.failed) setNote({ ok: false, text: summary.failed });
+              else onClose();
+            }}
+          />
+        </div>
+      ) : null}
       <p data-design-id="PG-DSN-31:d-ops" className="mb-3 text-md">
         <span className="text-text-muted">짝지은 연산 </span>
         {data.pairs.length ? (
@@ -397,29 +459,52 @@ export function InterfaceDetailPanel({
           <span className="font-semibold text-tone-warning-fg">짝 없음</span>
         )}
       </p>
-      <div data-design-id="PG-DSN-31:tabs">
-        <Tabs
-          label={data.no + '의 탭'}
-          items={[
-            { id: 'body', label: '본문' },
-            { id: 'links', label: '추적 링크' },
-          ]}
-          value={tab}
-          onChange={setTab}
-        >
-          {tab === 'body' ? (
-            <BodyTab detail={data} />
-          ) : (
-            <div data-screen-id="PG-DSN-31-T2" className="flex flex-col gap-5">
-              <p data-design-id="PG-DSN-31-T2:n-up" className="text-md text-text-muted">
-                이어진 기록을 위쪽(이 API가 따르는 요구 · 결정 · 조회 정의)과 아래쪽(이 API를 쓰는
-                화면 · 시험 · 작업)으로 나눠 봅니다 — 이 API의 칸은 본문 탭에 있습니다
-              </p>
-              <LinkTable projectId={projectId} recordId={recordId} side="up" />
-              <LinkTable projectId={projectId} recordId={recordId} side="down" />
-            </div>
-          )}
-        </Tabs>
+      <div className="body-split">
+        <div className="split-pair">
+          <div data-design-id="PG-DSN-31:tabs" className="w-full min-w-0 flex-1">
+            <Tabs
+              label={data.no + '의 탭'}
+              items={[
+                { id: 'body', label: '본문' },
+                { id: 'links', label: '추적 링크' },
+                { id: 'history', label: '이력' },
+              ]}
+              value={tab}
+              onChange={setTab}
+            >
+              {tab === 'body' ? (
+                <BodyTab detail={data} />
+              ) : tab === 'history' ? (
+                <RecordHistoryPanel
+                  recordId={recordId}
+                  projectId={projectId}
+                  kind="API"
+                  screen={screen}
+                />
+              ) : (
+                <div data-screen-id="PG-DSN-31-T2" className="flex flex-col gap-5">
+                  <p data-design-id="PG-DSN-31-T2:n-up" className="text-md text-text-muted">
+                    이어진 기록을 위쪽(이 API가 따르는 요구 · 결정 · 조회 정의)과 아래쪽(이 API를
+                    쓰는 화면 · 시험 · 작업)으로 나눠 봅니다 — 이 API의 칸은 본문 탭에 있습니다
+                  </p>
+                  <LinkTable projectId={projectId} recordId={recordId} side="up" />
+                  <LinkTable projectId={projectId} recordId={recordId} side="down" />
+                </div>
+              )}
+            </Tabs>
+          </div>
+          {editing ? (
+            <ApiWritePanel
+              projectId={projectId}
+              recordId={recordId}
+              onClose={() => setEditing(false)}
+              onSaved={() => {
+                setEditing(false);
+                setNote({ ok: true, text: '저장했습니다' });
+              }}
+            />
+          ) : null}
+        </div>
       </div>
     </section>
   );

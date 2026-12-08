@@ -90,25 +90,6 @@ export const PROJECT_NAV: NavTree = {
           to: '/projects/:projectId/architecture',
         },
         {
-          id: 'PG-DSN-11',
-          label: 'nav.screenDesign',
-          icon: 'document',
-          to: '/projects/:projectId/design/screens',
-        },
-        {
-          // 데이터 설계 메뉴는 현황 탭으로 연다 — 탭(현황 · 문서 · 관계 모델 · 테이블 정의서 · 무결성)은 주소의 질의에 있다
-          id: 'PG-DSN-27',
-          label: 'nav.dataDesign',
-          icon: 'document',
-          to: '/projects/:projectId/design/data',
-        },
-        {
-          id: 'PG-DSN-30',
-          label: 'nav.interfaces',
-          icon: 'document',
-          to: '/projects/:projectId/design/interfaces',
-        },
-        {
           // 상세 설계 메뉴는 현황 탭으로 연다 — 탭(현황 · 문서 · 프로그램 설계 · 시퀀스 · 상태 전이)은 주소의 tab
           id: 'PG-DSN-40',
           label: 'nav.detailedDesign',
@@ -120,6 +101,25 @@ export const PROJECT_NAV: NavTree = {
           label: 'nav.authzMatrix',
           icon: 'key',
           to: '/projects/:projectId/design/authz-matrix',
+        },
+        {
+          id: 'PG-DSN-11',
+          label: 'nav.screenDesign',
+          icon: 'document',
+          to: '/projects/:projectId/design/screens',
+        },
+        {
+          id: 'PG-DSN-30',
+          label: 'nav.interfaces',
+          icon: 'document',
+          to: '/projects/:projectId/design/interfaces',
+        },
+        {
+          // 데이터 설계 메뉴는 현황 탭으로 연다 — 탭(현황 · 문서 · 관계 모델 · 테이블 정의서 · 무결성)은 주소의 질의에 있다
+          id: 'PG-DSN-27',
+          label: 'nav.dataDesign',
+          icon: 'document',
+          to: '/projects/:projectId/design/data',
         },
       ],
     },

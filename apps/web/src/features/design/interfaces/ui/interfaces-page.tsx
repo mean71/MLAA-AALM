@@ -8,7 +8,7 @@ import type {
 } from '../../../../shared/api/generated/types.gen';
 import { cn } from '../../../../shared/lib/cn';
 import { Button } from '../../../../shared/ui/base/button';
-import { SelectField } from '../../../../shared/ui/base/field';
+import { Checkbox, SelectField } from '../../../../shared/ui/base/field';
 import { Skeleton } from '../../../../shared/ui/base/skeleton';
 import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import { Tabs } from '../../../../shared/ui/base/tabs';
@@ -31,6 +31,8 @@ import {
   type InterfaceTab,
   type InterfaceView,
 } from '../model/interfaces';
+import { TrashList } from '../../../foundation/records';
+import { ApiWritePanel, useCanWriteApi } from './api-write';
 import { InterfaceDetailPanel } from './interface-detail';
 import { MethodChip, Pager } from './parts';
 import { InterfaceDocument } from './interface-document';
@@ -288,6 +290,9 @@ function ProvidePanel({
   update: Update;
 }) {
   const [open, setOpen] = useState(false);
+  // 경로 더하기 옆 패널
+  const [writing, setWriting] = useState(false);
+  const canWrite = useCanWriteApi(projectId);
   const paths = query.view === 'paths';
   const filters = (
     <>
@@ -334,33 +339,46 @@ function ProvidePanel({
   );
   return (
     <section aria-label="제공">
-      <div
-        role="group"
-        aria-label="보기"
-        data-design-id="PG-DSN-30:view"
-        className="mb-3 inline-flex overflow-hidden rounded-md border border-surface-border-strong"
-      >
-        {(
-          [
-            ['ops', '연산 목록'],
-            ['paths', 'HTTP 경로'],
-          ] as const
-        ).map(([view, label]) => (
-          <button
-            key={view}
-            type="button"
-            aria-pressed={query.view === view}
-            onClick={() => update({ view: view === 'paths' ? '' : view, method: '', tag: '' })}
-            className={cn(
-              'px-4 py-1.5 text-md font-semibold',
-              query.view === view
-                ? 'bg-state-selected text-text-strong'
-                : 'bg-surface-raised text-text-muted hover:bg-state-hover',
-            )}
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <div
+          role="group"
+          aria-label="보기"
+          data-design-id="PG-DSN-30:view"
+          className="inline-flex overflow-hidden rounded-md border border-surface-border-strong"
+        >
+          {(
+            [
+              ['ops', '연산 목록'],
+              ['paths', 'HTTP 경로'],
+            ] as const
+          ).map(([view, label]) => (
+            <button
+              key={view}
+              type="button"
+              aria-pressed={query.view === view}
+              onClick={() => update({ view: view === 'paths' ? '' : view, method: '', tag: '' })}
+              className={cn(
+                'px-4 py-1.5 text-md font-semibold',
+                query.view === view
+                  ? 'bg-state-selected text-text-strong'
+                  : 'bg-surface-raised text-text-muted hover:bg-state-hover',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {paths && canWrite && !query.bin ? (
+          <Button
+            data-design-id="PG-DSN-30:b-new"
+            variant="primary"
+            className="ml-auto"
+            disabled={writing}
+            onClick={() => setWriting(true)}
           >
-            {label}
-          </button>
-        ))}
+            경로 더하기
+          </Button>
+        ) : null}
       </div>
       <ListConditionBar
         label={paths ? 'HTTP 경로 찾기' : '연산 찾기'}
@@ -375,23 +393,63 @@ function ProvidePanel({
         open={open}
         onToggle={() => setOpen(!open)}
         tools={
-          <SelectField
-            label="쪽 크기"
-            value={query.size}
-            onChange={(event) =>
-              update({ size: event.target.value === '50' ? '' : event.target.value })
-            }
-          >
-            {SIZES.map((size) => (
-              <option key={size} value={size}>
-                {size}줄씩
-              </option>
-            ))}
-          </SelectField>
+          <>
+            {paths ? (
+              <span data-design-id="PG-COM-12:f-bin">
+                <Checkbox
+                  label="휴지통"
+                  checked={query.bin}
+                  onChange={(event) => {
+                    setWriting(false);
+                    update({ bin: event.target.checked ? '1' : '' });
+                  }}
+                />
+              </span>
+            ) : null}
+            <SelectField
+              label="쪽 크기"
+              value={query.size}
+              onChange={(event) =>
+                update({ size: event.target.value === '50' ? '' : event.target.value })
+              }
+            >
+              {SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size}줄씩
+                </option>
+              ))}
+            </SelectField>
+          </>
         }
       />
-      {paths ? (
-        <PathsTable projectId={projectId} query={query} summary={summary} update={update} />
+      {paths && query.bin ? (
+        <TrashList
+          projectId={projectId}
+          kind="API"
+          label="휴지통의 인터페이스"
+          canWrite={canWrite}
+          page={query.page}
+          size={query.size}
+          onPage={(page) => update({ page: page > 1 ? String(page) : '' })}
+        />
+      ) : paths ? (
+        <div className="body-split">
+          <div className="split-pair">
+            <div className="w-full min-w-0 flex-1">
+              <PathsTable projectId={projectId} query={query} summary={summary} update={update} />
+            </div>
+            {writing ? (
+              <ApiWritePanel
+                projectId={projectId}
+                onClose={() => setWriting(false)}
+                onSaved={(id) => {
+                  setWriting(false);
+                  update({ q: '', method: '', tag: '', pair: '', open: id });
+                }}
+              />
+            ) : null}
+          </div>
+        </div>
       ) : (
         <OpsTable projectId={projectId} query={query} update={update} />
       )}

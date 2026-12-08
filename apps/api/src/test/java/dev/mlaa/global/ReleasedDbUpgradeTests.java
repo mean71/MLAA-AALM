@@ -14,10 +14,16 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationVersion;
 import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -36,6 +42,7 @@ class ReleasedDbUpgradeTests {
   @Container static PostgreSQLContainer postgres = LocalContainers.newPostgres();
 
   private static final String DATABASE = "released";
+  private static final String RELEASED_VERSION = "14";
   private static final String RELEASED_REFERENCE = "classpath:db/upgrade/v0.1.1";
   private static final String OPERATOR = "00000000-0000-7000-8000-0000000000f0";
   private static final String CUSTOMER = "e0000000-0000-7000-8000-0000000000c0";
@@ -90,6 +97,30 @@ class ReleasedDbUpgradeTests {
         .cleanDisabled(true);
   }
 
+  private static MigrationVersion version(String script) {
+    return MigrationVersion.fromVersion(script.substring(1, script.indexOf("__")));
+  }
+
+  private static List<String> upgradeScripts(Flyway current) throws IOException {
+    List<String> scripts = new ArrayList<>();
+    for (Resource file :
+        new PathMatchingResourcePatternResolver()
+            .getResources("classpath:db/migration/V*__*.sql")) {
+      String script = file.getFilename();
+      assertThat(script).isNotNull();
+      if (version(script).compareTo(MigrationVersion.fromVersion(RELEASED_VERSION)) > 0) {
+        scripts.add(script);
+      }
+    }
+    scripts.sort(Comparator.comparing(ReleasedDbUpgradeTests::version));
+    // 반복 파일은 앞 판과 체크섬이 같은 파일을 빼고, 이번 올리기에서 실행될 것만 센다.
+    Arrays.stream(current.info().pending())
+        .filter(migration -> migration.getVersion() == null)
+        .map(MigrationInfo::getScript)
+        .forEach(scripts::add);
+    return scripts;
+  }
+
   private static Connection admin() throws SQLException {
     return DriverManager.getConnection(url(), postgres.getUsername(), postgres.getPassword());
   }
@@ -142,7 +173,7 @@ class ReleasedDbUpgradeTests {
       statement.execute("grant create on database " + DATABASE + " to " + DbAccounts.MIGRATOR);
     }
     flyway("classpath:db/migration")
-        .target("14")
+        .target(RELEASED_VERSION)
         // 지금 판의 기준 자료 파일은 지금 구조를 가정한다 — 이 단계에서는 돌리지 않고 아래에서 앞 판의 것을 넣는다
         .repeatableSqlMigrationPrefix("NOT_REPEATABLE_")
         .load()
@@ -283,7 +314,7 @@ class ReleasedDbUpgradeTests {
             lines(
                 "select version from mlaa.flyway_schema_history where version is not null"
                     + " order by installed_rank desc limit 1"))
-        .containsExactly("14");
+        .containsExactly(RELEASED_VERSION);
     assertThat(count("select count(*) from mlaa.action")).isEqualTo(60);
     List<String> before = lines(HELD_BEFORE);
     long settingsRows =
@@ -294,16 +325,20 @@ class ReleasedDbUpgradeTests {
 
     // 올리기 — 운영과 같이 변경 파일용 계정으로. 기준 자료 끝의 대조가 어긋나면 여기서 멈춘다
     Flyway current = flyway("classpath:db/migration").load();
+    List<String> expectedScripts = upgradeScripts(current);
+    long installedRank = count("select max(installed_rank) from mlaa.flyway_schema_history");
     int applied = current.migrate().migrationsExecuted;
 
-    assertThat(applied).isEqualTo(9);
+    assertThat(applied).isEqualTo(expectedScripts.size());
     assertThat(current.info().pending()).isEmpty();
     assertThat(current.validateWithResult().validationSuccessful).isTrue();
     assertThat(
             lines(
-                "select coalesce(version, 'R') from mlaa.flyway_schema_history"
-                    + " where success and installed_rank > 15 order by installed_rank"))
-        .containsExactly("15", "19", "20", "21", "22", "23", "25", "26", "R");
+                "select script from mlaa.flyway_schema_history"
+                    + " where success and installed_rank > "
+                    + installedRank
+                    + " order by installed_rank"))
+        .containsExactlyElementsOf(expectedScripts);
     assertThat(count("select count(*) from mlaa.action")).isEqualTo(61);
     assertThat(lines("select id from mlaa.action where direct_ok"))
         .containsExactly("P-PROJECT-CREATE");

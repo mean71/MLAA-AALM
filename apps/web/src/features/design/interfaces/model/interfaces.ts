@@ -28,6 +28,8 @@ export interface InterfaceListQuery {
   size: PageSize;
   /** 펼친 줄(기록 ID) — 한 번에 하나 */
   open: string;
+  /** 휴지통 보기(HTTP 경로) */
+  bin: boolean;
 }
 
 function oneOf<T extends string>(values: readonly T[], value: string | null, fallback: T): T {
@@ -53,6 +55,7 @@ export function readQuery(search: URLSearchParams): InterfaceListQuery {
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     size: (SIZES as readonly number[]).includes(size) ? (size as PageSize) : 50,
     open: search.get('open') ?? '',
+    bin: search.get('bin') === '1',
   };
 }
 

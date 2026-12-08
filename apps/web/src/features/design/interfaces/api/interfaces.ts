@@ -7,6 +7,7 @@ import {
   getProjectsProjectIdInterfacesSummaryOptions,
   getRecordsRecordIdInterfaceLinksOptions,
   getRecordsRecordIdInterfaceOptions,
+  getProjectsProjectIdRecordsOptions,
 } from '../../../../shared/api/generated/@tanstack/react-query.gen';
 import type { InterfaceListQuery } from '../model/interfaces';
 
@@ -91,5 +92,22 @@ export function useInterfaceLinks(recordId: string, side: 'up' | 'down', page: n
       query: { side, page, size: 50 },
     }),
     placeholderData: (previous) => previous,
+  });
+}
+
+/** 고를 거리 — 그 종류의 기록(휴지통 밖) 앞 100개의 「번호 이름」. 편집 패널의 고르기 칸과 비교의 이름표가 쓴다 */
+export function useRecordChoices(
+  projectId: string,
+  kind: '오류 코드' | '아키텍처 요소',
+  enabled = true,
+) {
+  return useQuery({
+    ...getProjectsProjectIdRecordsOptions({
+      path: { project_id: projectId },
+      query: { kind, sort: 'no', page: 1, size: 100 },
+    }),
+    enabled,
+    select: (data) =>
+      (data.items ?? []).map((item) => [item.id, `${item.no} ${item.title ?? ''}`.trim()] as const),
   });
 }

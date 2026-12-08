@@ -23,7 +23,8 @@ public record KindDefinition(
     @JsonProperty("line_arrays") @Nullable List<LineArray> lineArrays,
     @Nullable Rule rule,
     @Nullable Boolean assignable,
-    @JsonProperty("approval_request") @Nullable Boolean approvalRequest) {
+    @JsonProperty("approval_request") @Nullable Boolean approvalRequest,
+    @Nullable HeadStore store) {
 
   /** 담당을 둘 수 있는가 */
   public boolean canAssign() {
@@ -49,6 +50,7 @@ public record KindDefinition(
    * @param required 꼭 있어야 하는가
    * @param values 코드 값(형이 code · code-list일 때)
    * @param max 글의 최대 길이
+   * @param min 수의 가장 작은 값(형이 integer일 때, 없으면 가리지 않는다)
    * @param refKind 가리키는 기록의 종류(형이 id일 때 — 같은 프로젝트의 그 종류 기록이어야 한다)
    * @param linkKind 이 칸이 가리켜서 생기는 추적 링크의 종류(형이 id일 때)
    * @param uniqueItems 코드 여럿이 겹치면 안 되는가(형이 code-list일 때)
@@ -60,6 +62,7 @@ public record KindDefinition(
       boolean required,
       @Nullable List<String> values,
       @Nullable Integer max,
+      @Nullable Integer min,
       @JsonProperty("ref_kind") @Nullable String refKind,
       @JsonProperty("link_kind") @Nullable String linkKind,
       @JsonProperty("unique_items") @Nullable Boolean uniqueItems,
@@ -124,6 +127,15 @@ public record KindDefinition(
    */
   public record LineStore(
       String table, Map<String, String> columns, @Nullable List<String> order) {}
+
+  /**
+   * 값 묶음의 칸을 두는 머리 표 — 종류마다 따로 둔, 버전마다 한 줄인 표. 표는 기록 · 버전 · 조직 칸(rec_id · ver · org_id)을 갖고, 칸 대응에
+   * 적은 칸은 그 표의 칸에만 놓인다(값 묶음에는 두지 않는다). 대응에 없는 칸은 값 묶음에 남는다.
+   *
+   * @param table 표 이름(mlaa 스키마)
+   * @param columns 칸 키 → 표의 칸 이름
+   */
+  public record HeadStore(String table, Map<String, String> columns) {}
 
   /**
    * 프로젝트에 넣는 종류 규칙의 처음 값.

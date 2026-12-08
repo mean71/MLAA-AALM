@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 종류마다 따로 둔 머리 표. ${table} · ${value.column}은 종류 정의의 이름(등록 때 [a-z_][a-z0-9_]* 꼴만 받음)이고 요청 값이 아니다 -->
+<mapper namespace="dev.mlaa.foundation.records.mapper.HeadStoreMapper">
+
+  <resultMap id="read" type="dev.mlaa.foundation.records.domain.HeadRead">
+    <constructor>
+      <arg column="rec_id" javaType="java.util.UUID"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="row" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <insert id="insert">
+    insert into mlaa.${table} (rec_id, ver, org_id<foreach collection="values" item="value">, ${value.column}</foreach>)
+    values (#{id}, #{version}, #{organizationId}
+    <foreach collection="values" item="value">,
+      <choose>
+        <when test="value.type == 'integer'">#{value.value,jdbcType=INTEGER}</when>
+        <when test="value.type == 'boolean'">#{value.value,jdbcType=BOOLEAN}</when>
+        <when test="value.type == 'id'">cast(#{value.value,jdbcType=VARCHAR} as uuid)</when>
+        <otherwise>#{value.value,jdbcType=VARCHAR}</otherwise>
+      </choose>
+    </foreach>)
+  </insert>
+
+  <select id="rows" resultMap="read">
+    select t.rec_id, t.ver, to_jsonb(t)::text as row
+    from mlaa.${table} t
+    where (t.rec_id, t.ver) in
+    <foreach collection="keys" item="key" open="(" separator="," close=")">(#{key.recordId}, #{key.version})</foreach>
+  </select>
+
+</mapper>

@@ -127,6 +127,7 @@ public class RecordService implements RecordAccess {
   private final AuditLog audit;
   private final AssignmentReader assignments;
   private final LineStores lineStores;
+  private final HeadStores headStores;
   private final Map<String, KindChecks> checks = new LinkedHashMap<>();
   private final JsonMapper json = JsonMapper.builder().build();
 
@@ -142,6 +143,7 @@ public class RecordService implements RecordAccess {
       AuditLog audit,
       AssignmentReader assignments,
       LineStores lineStores,
+      HeadStores headStores,
       List<KindChecks> checks) {
     checks.forEach(check -> this.checks.put(check.kind(), check));
     this.mapper = mapper;
@@ -155,6 +157,7 @@ public class RecordService implements RecordAccess {
     this.audit = audit;
     this.assignments = assignments;
     this.lineStores = lineStores;
+    this.headStores = headStores;
   }
 
   // ---------------------------------------------------------------- 쓰기
@@ -703,7 +706,7 @@ public class RecordService implements RecordAccess {
     return requested;
   }
 
-  /** 버전 한 줄과 그 버전의 수용 기준 줄을 넣는다 — 새 줄의 짝을 돌려준다 */
+  /** 버전 한 줄과 그 버전의 머리 표 줄 · 딸린 줄을 넣는다 — 새 줄의 짝을 돌려준다 */
   private List<LineKey> writeVersion(
       CurrentAccount current,
       UUID recordId,
@@ -721,10 +724,12 @@ public class RecordService implements RecordAccess {
         title,
         definition.defVer(),
         current.accountId(),
-        json.writeValueAsString(values.scalars()),
+        json.writeValueAsString(HeadStores.kept(definition, values.scalars())),
         changeRequestId,
         description,
         gitLink);
+    // 머리 표가 있는 종류 — 그 칸의 값은 머리 표에만 둔다(버전마다 한 줄, 같은 트랜잭션)
+    headStores.insert(definition, current.organizationId(), recordId, version, values.scalars());
     // 칸이 다른 기록을 가리키면 그것도 추적 링크다 — 같은 트랜잭션에서 맞춘다
     List<FieldReferences.Reference> refs = new ArrayList<>();
     for (KindDefinition.Field field : definition.fields()) {
@@ -1136,6 +1141,13 @@ public class RecordService implements RecordAccess {
         rule.action(),
         row.description(),
         row.gitLink());
+  }
+
+  @Override
+  public @Nullable HeadTable headTable(String kind) {
+    KindDefinition definition = kinds.find(kind);
+    KindDefinition.HeadStore store = definition == null ? null : definition.store();
+    return store == null ? null : new HeadTable(store.table(), store.columns());
   }
 
   @Override
@@ -1554,6 +1566,7 @@ public class RecordService implements RecordAccess {
         withLines || needle != null ? lineSets(rows) : Map.of();
     Map<RecordVersionKey, Map<String, Integer>> counts =
         withLines || needle != null ? sizes(loaded) : lineCounts(rows);
+    Map<RecordVersionKey, Map<String, Object>> heads = headValues(rows);
     List<RecordView> views =
         rows.stream()
             .map(row ->
@@ -1563,7 +1576,8 @@ public class RecordService implements RecordAccess {
                         row,
                         withLines,
                         counts.getOrDefault(key(row), Map.of()),
-                        withLines ? loaded.getOrDefault(key(row), Map.of()) : null)))
+                        withLines ? loaded.getOrDefault(key(row), Map.of()) : null,
+                        heads)))
             .toList();
     Set<UUID> assigned = new LinkedHashSet<>(ids);
     for (RecordView view : views) {
@@ -1726,18 +1740,23 @@ public class RecordService implements RecordAccess {
   }
 
   private RecordView view(RecordRow row, boolean withLines) {
-    return view(row, withLines, null, null);
+    return view(row, withLines, null, null, headValues(List.of(row)));
   }
 
-  /** 기록 한 버전의 보기 — 미리 센 줄 수(counted)나 미리 읽은 줄(loaded)이 있으면 그것을 쓴다 */
+  /** 기록 한 버전의 보기 — 미리 센 줄 수(counted)나 미리 읽은 줄(loaded)이 있으면 그것을 쓴다. 머리 표 값(heads)은 늘 미리 읽어 준다 */
   private RecordView view(
       RecordRow row,
       boolean withLines,
       @Nullable Map<String, Integer> counted,
-      @Nullable Map<String, List<Map<String, Object>>> loaded) {
+      @Nullable Map<String, List<Map<String, Object>>> loaded,
+      Map<RecordVersionKey, Map<String, Object>> heads) {
     Map<String, Object> values =
         new LinkedHashMap<>(json.readValue(row.fieldValues(), new TypeReference<>() {}));
     KindDefinition definition = kinds.find(row.kind());
+    if (definition != null) {
+      // 머리 표가 있는 종류 — 머리 표의 값을 붙여 값 묶음 하나로 돌려준다
+      values = HeadStores.merged(definition, key(row), values, heads);
+    }
     Map<String, Integer> counts = new LinkedHashMap<>();
     if (definition != null) {
       for (KindDefinition.LineArray array : definition.arrays()) {
@@ -1795,6 +1814,18 @@ public class RecordService implements RecordAccess {
     return versions.isEmpty() ? Map.of() : lineStores.counts(versions);
   }
 
+  /** 여러 기록 버전의 머리 표 값 — 머리 표마다 한 번씩 읽는다(머리 표가 있는 종류만) */
+  private Map<RecordVersionKey, Map<String, Object>> headValues(List<RecordRow> rows) {
+    List<Map.Entry<RecordVersionKey, KindDefinition>> versions = new ArrayList<>();
+    for (RecordRow row : rows) {
+      KindDefinition definition = kinds.find(row.kind());
+      if (definition != null && definition.store() != null) {
+        versions.add(Map.entry(key(row), definition));
+      }
+    }
+    return versions.isEmpty() ? Map.of() : headStores.read(versions);
+  }
+
   /** 여러 기록 버전의 딸린 줄 — 줄 표마다 한 번씩 읽는다 */
   private Map<RecordVersionKey, Map<String, List<Map<String, Object>>>> lineSets(
       List<RecordRow> rows) {
@@ -1822,15 +1853,16 @@ public class RecordService implements RecordAccess {
 
   /** 여러 줄의 보기 — 줄 수나 줄을 줄 표마다 한 번에 읽는다(쪽 크기만큼 질의하지 않는다) */
   private List<RecordView> views(List<RecordRow> rows, boolean withLines) {
+    Map<RecordVersionKey, Map<String, Object>> heads = headValues(rows);
     if (withLines) {
       Map<RecordVersionKey, Map<String, List<Map<String, Object>>>> lines = lineSets(rows);
       return rows.stream()
-          .map(row -> view(row, true, null, lines.getOrDefault(key(row), Map.of())))
+          .map(row -> view(row, true, null, lines.getOrDefault(key(row), Map.of()), heads))
           .toList();
     }
     Map<RecordVersionKey, Map<String, Integer>> counts = lineCounts(rows);
     return rows.stream()
-        .map(row -> view(row, false, counts.getOrDefault(key(row), Map.of()), null))
+        .map(row -> view(row, false, counts.getOrDefault(key(row), Map.of()), null, heads))
         .toList();
   }
 }

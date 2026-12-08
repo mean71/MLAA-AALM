@@ -67,7 +67,8 @@
   {
    "key": "tbl.rows",
    "type": "integer",
-   "required": false
+   "required": false,
+   "min": 0
   },
   {
    "key": "tbl.schema",
@@ -75,5 +76,19 @@
    "required": false,
    "max": 200
   }
- ]
+ ],
+ "store": {
+  "table": "data_table_version",
+  "columns": {
+   "tbl.lname": "lname",
+   "tbl.pname": "pname",
+   "tbl.type": "type",
+   "tbl.super": "super_id",
+   "tbl.view": "view",
+   "tbl.subject": "subject",
+   "tbl.store": "store_id",
+   "tbl.rows": "rows",
+   "tbl.schema": "schema"
+  }
+ }
 }

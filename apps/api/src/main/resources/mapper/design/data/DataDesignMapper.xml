@@ -52,7 +52,7 @@
     where r.id = #{id} and r.trashed_at is null and r.purged_at is null
   </select>
 
-  <!-- 한 종류의 기록 — 지금 버전 · 승인본 버전. 휴지통 · 영구 삭제는 뺀다. 상태(초안 · 승인 · 승인 뒤 고침)는 저장하지 않고 승인본 버전에서 계산 -->
+  <!-- 값이 값 묶음에 있는 한 종류의 기록 — 지금 버전 · 승인본 버전. 휴지통 · 영구 삭제는 뺀다. 상태(초안 · 승인 · 승인 뒤 고침)는 저장하지 않고 승인본 버전에서 계산 -->
   <sql id="current">
     select r.id, r.no, v.ver, a.approved_ver, v.title, v.field_values, v.description,
            case when a.approved_ver is null then '초안'
@@ -66,6 +66,74 @@
       and r.trashed_at is null and r.purged_at is null
   </sql>
 
+  <!-- 테이블 · 컬럼 · 테이블 관계는 값이 머리 표(버전마다 한 줄)에 있다 — 거르기 · 세기 · 정렬은 머리 표의 칸으로 하고,
+       값 묶음(field_values)은 값 묶음에 남은 칸에 머리 표의 값을 붙여 돌려준다(값이 없는 칸은 싣지 않는다).
+       칸 키 ↔ 머리 표 칸의 대응은 종류 정의(kinds/design)의 머리 표 대응과 같아야 한다 -->
+  <sql id="currentOf">
+    select r.id, r.no, v.ver, a.approved_ver, v.title, v.description,
+           case when a.approved_ver is null then '초안'
+                when a.approved_ver = v.ver then '승인'
+                else '승인 뒤 고침' end as state,
+           <include refid="${values}"/>
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    join mlaa.${head} h on h.rec_id = v.rec_id and h.ver = v.ver
+    left join mlaa.v_record_approved a on a.rec_id = r.id
+    where r.project_id = #{projectId} and r.kind = '${kind}'
+      and r.trashed_at is null and r.purged_at is null
+  </sql>
+
+  <sql id="tableValues">
+    h.pname, h.subject, h.store_id,
+    v.field_values || jsonb_strip_nulls(jsonb_build_object(
+      'tbl.lname', h.lname, 'tbl.pname', h.pname, 'tbl.type', h.type, 'tbl.super', h.super_id,
+      'tbl.view', h.view, 'tbl.subject', h.subject, 'tbl.store', h.store_id, 'tbl.rows', h.rows,
+      'tbl.schema', h.schema)) as field_values
+  </sql>
+
+  <sql id="columnValues">
+    h.table_id, h.sort_order, h.fk_id, h.pii, h.enc,
+    v.field_values || jsonb_strip_nulls(jsonb_build_object(
+      'col.table', h.table_id, 'col.order', h.sort_order, 'col.lname', h.lname, 'col.pname', h.pname,
+      'col.ldomain', h.ldomain, 'col.ptype', h.ptype, 'col.len', h.len, 'col.notnull', h.is_not_null,
+      'col.default', h.default_value, 'col.fk', h.fk_id, 'col.range', h.range, 'col.pii', h.pii,
+      'col.enc', h.enc, 'col.view', h.view, 'col.purge_mode', h.purge_mode,
+      'col.purge_marker', h.purge_marker, 'col.avg_len', h.avg_len)) as field_values
+  </sql>
+
+  <sql id="relationValues">
+    h.parent_id, h.child_id,
+    v.field_values || jsonb_strip_nulls(jsonb_build_object(
+      'trl.parent', h.parent_id, 'trl.child', h.child_id, 'trl.card', h.card, 'trl.optional', h.optional,
+      'trl.ident', h.ident, 'trl.on_delete', h.on_delete, 'trl.db_on_delete', h.db_on_delete,
+      'trl.deferrable', h.defer_mode)) as field_values
+  </sql>
+
+  <sql id="currentTables">
+    <include refid="currentOf">
+      <property name="kind" value="테이블"/>
+      <property name="head" value="data_table_version"/>
+      <property name="values" value="tableValues"/>
+    </include>
+  </sql>
+
+  <sql id="currentColumns">
+    <include refid="currentOf">
+      <property name="kind" value="컬럼"/>
+      <property name="head" value="data_column_version"/>
+      <property name="values" value="columnValues"/>
+    </include>
+  </sql>
+
+  <sql id="currentRelations">
+    <include refid="currentOf">
+      <property name="kind" value="테이블 관계"/>
+      <property name="head" value="table_relation_version"/>
+      <property name="values" value="relationValues"/>
+    </include>
+  </sql>
+
   <!-- 번호는 숫자 구간을 수로 견준다(TBL-2 &lt; TBL-10) -->
   <sql id="numberOrder">
     array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
@@ -75,14 +143,14 @@
   <!-- 테이블마다 컬럼 수 · 이어진 요구 수 -->
   <sql id="tableRows">
     select t.*,
-           (select count(*) from (<include refid="current"><property name="kind" value="컬럼"/></include>) c
-             where c.field_values ->> 'col.table' = t.id::text) as column_count,
+           (select count(*) from (<include refid="currentColumns"/>) c
+             where c.table_id = t.id) as column_count,
            (select count(distinct q.id)
               from mlaa.trace_link l
               join mlaa.record q on q.kind = '요구' and q.trashed_at is null and q.purged_at is null
                and q.id = case when l.from_id = t.id then l.to_id else l.from_id end
              where (l.from_id = t.id or l.to_id = t.id) and l.ended_at is null) as req_count
-    from (<include refid="current"><property name="kind" value="테이블"/></include>) t
+    from (<include refid="currentTables"/>) t
   </sql>
 
   <sql id="tableConditions">
@@ -92,11 +160,11 @@
       </if>
       <if test="query.subject != null">
         <choose>
-          <when test="query.subject == '주제 영역 미정'">and coalesce(d.field_values ->> 'tbl.subject', '') = ''</when>
-          <otherwise>and d.field_values ->> 'tbl.subject' = #{query.subject}</otherwise>
+          <when test="query.subject == '주제 영역 미정'">and coalesce(d.subject, '') = ''</when>
+          <otherwise>and d.subject = #{query.subject}</otherwise>
         </choose>
       </if>
-      <if test="query.store != null">and d.field_values ->> 'tbl.store' = #{query.store}</if>
+      <if test="query.store != null">and d.store_id::text = #{query.store}</if>
       <if test="query.state != null">and d.state = #{query.state}</if>
     </where>
   </sql>
@@ -106,7 +174,7 @@
     <foreach collection="query.orders" item="order">
       <choose>
         <when test="order.field == 'title'">d.title</when>
-        <when test="order.field == 'subject'">d.field_values ->> 'tbl.subject'</when>
+        <when test="order.field == 'subject'">d.subject</when>
         <otherwise><include refid="numberOrder"/></otherwise>
       </choose>
       <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
@@ -124,51 +192,51 @@
   </select>
 
   <select id="countTables" resultType="int">
-    select count(*) from (<include refid="current"><property name="kind" value="테이블"/></include>) d
+    select count(*) from (<include refid="currentTables"/>) d
     <include refid="tableConditions"/>
   </select>
 
   <select id="tableGaps" resultMap="gap">
     with t as (<include refid="tableRows"/>),
-         c as (<include refid="current"><property name="kind" value="컬럼"/></include>)
-    select '물리 이름 미정' as name, count(*)::int as count from t where coalesce(t.field_values ->> 'tbl.pname', '') = ''
+         c as (<include refid="currentColumns"/>)
+    select '물리 이름 미정' as name, count(*)::int as count from t where coalesce(t.pname, '') = ''
     union all
     select '관련 요구 없는 테이블', count(*)::int from t where t.req_count = 0
     union all
     select '개인정보인데 암호화하지 않은 컬럼', count(*)::int from c
-     where (c.field_values ->> 'col.pii')::boolean and not coalesce((c.field_values ->> 'col.enc')::boolean, false)
+     where c.pii and not c.enc
   </select>
 
   <select id="table" resultMap="row">
     select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
            null::int as column_count, null::int as req_count
-    from (<include refid="current"><property name="kind" value="테이블"/></include>) d
+    from (<include refid="currentTables"/>) d
     where d.id = #{id}
   </select>
 
   <select id="columns" resultMap="row">
     select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
            null::int as column_count, null::int as req_count
-    from (<include refid="current"><property name="kind" value="컬럼"/></include>) d
+    from (<include refid="currentColumns"/>) d
     <where>
       <if test="tableIds != null">
-        (d.field_values ->> 'col.table')::uuid in
+        d.table_id in
         <foreach collection="tableIds" item="tid" open="(" separator="," close=")">#{tid}</foreach>
       </if>
-      <if test="onlyForeign">and coalesce(d.field_values ->> 'col.fk', '') &lt;&gt; ''</if>
+      <if test="onlyForeign">and d.fk_id is not null</if>
     </where>
-    order by d.field_values ->> 'col.table', (d.field_values ->> 'col.order')::int nulls last, d.no
+    order by d.table_id::text, d.sort_order, d.no
   </select>
 
   <select id="relations" resultMap="row">
     select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
            null::int as column_count, null::int as req_count
-    from (<include refid="current"><property name="kind" value="테이블 관계"/></include>) d
+    from (<include refid="currentRelations"/>) d
     <where>
       <if test="tableIds != null">
-        (d.field_values ->> 'trl.parent')::uuid in
+        d.parent_id in
         <foreach collection="tableIds" item="tid" open="(" separator="," close=")">#{tid}</foreach>
-        or (d.field_values ->> 'trl.child')::uuid in
+        or d.child_id in
         <foreach collection="tableIds" item="tid" open="(" separator="," close=")">#{tid}</foreach>
       </if>
     </where>
@@ -176,19 +244,17 @@
   </select>
 
   <select id="erdTables" resultMap="row">
-    with t as (<include refid="current"><property name="kind" value="테이블"/></include>)
+    with t as (<include refid="currentTables"/>)
     select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
            null::int as column_count, null::int as req_count
     from t d
     <if test="subject != null">
-      where d.field_values ->> 'tbl.subject' = #{subject}
+      where d.subject = #{subject}
          or d.id in (
-              select case when (rl.field_values ->> 'trl.parent')::uuid = s.id
-                          then (rl.field_values ->> 'trl.child')::uuid
-                          else (rl.field_values ->> 'trl.parent')::uuid end
-                from (<include refid="current"><property name="kind" value="테이블 관계"/></include>) rl
-                join t s on s.field_values ->> 'tbl.subject' = #{subject}
-                 and s.id in ((rl.field_values ->> 'trl.parent')::uuid, (rl.field_values ->> 'trl.child')::uuid))
+              select case when rl.parent_id = s.id then rl.child_id else rl.parent_id end
+                from (<include refid="currentRelations"/>) rl
+                join t s on s.subject = #{subject}
+                 and s.id in (rl.parent_id, rl.child_id))
     </if>
     order by <include refid="numberOrder"/>, d.id
   </select>

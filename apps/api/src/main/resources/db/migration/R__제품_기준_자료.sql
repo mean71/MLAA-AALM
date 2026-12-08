@@ -1,10 +1,11 @@
 -- 제품 기준 자료 — 행위 목록 · 제품 기본 역할(허용 행위 · 줄 수 있는 행위) · 고지 문서 첫 판 · 운영 제어 기본값.
--- 생성 파일 — 손으로 고치지 않는다. 원천: 권한 표(행위 60 · 역할 8) · 화면용 역할 · 행위 추림(묶음 · 줄 수 있음) · 행위 표시 자료(이름 · 한 줄 풀이 · 차례).
+-- 생성 파일 — 손으로 고치지 않는다. 원천: 권한 표(행위 61 · 역할 8) · 화면용 역할 · 행위 추림(묶음 · 줄 수 있음) · 행위 표시 자료(이름 · 한 줄 풀이 · 차례).
 -- 거둔 기본 역할: 「프로젝트 등록」 — 프로젝트 만들기는 역할이 아니라 역할 안의 세부 권한이다. 이미 적용된 DB에서는 보관한다.
 -- 고지 문서 첫 판은 자리만 잡는 글이다 — 공개 전에 서비스 관리자가 실제 문안으로 새 판을 게시한다.
 -- 규칙
 --   - 반복 변경 파일: 내용이 바뀌면 다시 돈다. 모든 넣기는 ON CONFLICT DO NOTHING — 운영에서 바꾼 값(가입 문 · 상한 · 새 고지 판)을 덮지 않는다.
 --   - 행위의 표시 칸(이름 · 묶음 · 한 줄 풀이 · 차례)만은 덮어쓴다 — 판정에 쓰지 않는 화면 글이라서다.
+--   - 행위의 「직접 켤 수 있음」도 덮어쓴다 — 조직이 고치지 못하는 제품 값이고, 넓히는 것이 값 변경 하나로 끝나야 해서다.
 --   - 끝의 대조: 이미 있는 기준 자료가 이 파일과 다르면 멈추고 되돌린다(조용히 넘어가지 않음). 제품 기본 역할의 내용을 바꿀 때는 옛 줄을 고치지 않고 새 버전 줄을 더한다.
 --     첫 배포 전에는 버전 1에 줄을 더하는 것만 그 자리에서 한다(이미 적용된 로컬 DB도 넣기가 그 줄을 채워 대조가 통과한다).
 --   - 역할 표 넷은 행 단위 격리가 강제(FORCE)되어 있다 — 이 파일 안에서만 풀고 끝에서 다시 건다(한 파일 = 한 트랜잭션).
@@ -26,12 +27,12 @@ INSERT INTO ref_action VALUES
   ('P-DECISION-WRITE', '일반', '결정 쓰기', '요구와 결정', false, '결정을 적어 「제안됨」까지 올린다 — 확정은 승인', '4'),
   ('P-EXPORT', '일반', '확정본 발행', '내보내기', false, '승인본으로 확정 문서를 낸다', '22'),
   ('P-GRANT', '일반', '역할 주기 · 회수', '권한', false, '다른 계정에 역할을 주고 거둔다 — 남에게 줄 수 있는 범위 안에서', '28'),
-  ('P-GROUP-WRITE', '일반', '조직 이름 바꾸기', '조직 설정', false, '조직 이름을 바꾼다', '32'),
+  ('P-GROUP-WRITE', '일반', '조직 이름 바꾸기', '조직 설정', false, '조직 이름을 바꾼다', '33'),
   ('P-IMPACT-CLOSE', '일반', '재확인 대상 닫기', '요구와 결정', false, '바뀐 기록 때문에 다시 볼 곳을 「고침 · 영향 없음」으로 닫는다', '6'),
   ('P-INTERFACE-WRITE', '일반', '인터페이스 문서 쓰기', '설계 문서', false, 'API · 외부 연계 초안을 쓴다', '19'),
   ('P-JUDGMENT-ANSWER', '일반', '결정 요청에 답하기', '승인과 판단', false, '올라온 물음에 답해 일을 잇는다', '14'),
   ('P-JUDGMENT-DRAFT', '일반', '결정 요청 올리기', '승인과 판단', true, '사람의 판단이 필요한 물음을 올린다', '13'),
-  ('P-MCP-CONN', '일반', '에이전트 연결 맺기 · 끊기', '연결', false, '에이전트 도구가 내 권한 안에서 이 프로젝트에 접속하게 한다', '34'),
+  ('P-MCP-CONN', '일반', '에이전트 연결 맺기 · 끊기', '연결', false, '에이전트 도구가 내 권한 안에서 이 프로젝트에 접속하게 한다', '35'),
   ('P-MEMBER-WRITE', '일반', '구성원 정보 쓰기', '계정과 구성원', false, '구성원의 이름 등 정보를 등록하고 고친다 — 연락처 빼고', '26'),
   ('P-OP-ENTITLEMENT', '서비스', '조직 상한 변경(증액·감액·되돌림 — 서비스 관리자)', NULL, false, NULL, NULL),
   ('P-OP-GROUP-RESUME', '서비스', '악용 조직 정지 해제(서비스 관리자)', NULL, false, NULL, NULL),
@@ -56,9 +57,10 @@ INSERT INTO ref_action VALUES
   ('P-PREAUTH-RECOVER', '일반', '인증 수단 복구 신청(로그인 화면 — 복구 코드·등록 이메일)', NULL, false, NULL, NULL),
   ('P-PREAUTH-RECOVERY-REPORT', '일반', '메일 링크로 ''본인 신청 아님'' 신고', NULL, false, NULL, NULL),
   ('P-PREAUTH-SIGNUP', '일반', '가입(바로 가입 — 가입 문이 열렸을 때)', NULL, false, NULL, NULL),
-  ('P-PROJECT', '일반', '프로젝트 만들기 · 설정', '조직 설정', false, '조직 역할이면 새 프로젝트를 만들고, 프로젝트 역할이면 그 프로젝트의 설정 · 보관을 한다', '31'),
+  ('P-PROJECT', '일반', '프로젝트 설정 · 보관', '조직 설정', false, '프로젝트의 설정을 고치고 보관 · 되살리기를 한다 — 프로젝트 역할이면 그 프로젝트만, 조직 전체 역할이면 모든 프로젝트', '32'),
+  ('P-PROJECT-CREATE', '일반', '프로젝트 만들기', '조직 설정', false, '새 프로젝트를 만든다 — 만든 계정은 그 프로젝트의 관리자가 된다. 있는 프로젝트의 설정 · 보관은 열지 않는다', '31'),
   ('P-PUBLIC', '일반', '공개 고지·문서 보기(로그인 없이)', NULL, false, NULL, NULL),
-  ('P-RECOVERY-REPORT', '일반', '계정 복구 경고 보기 · 신고', '조직 설정', false, '누가 계정 복구를 신청하면 경고를 보고 「본인 아님」을 신고한다', '33'),
+  ('P-RECOVERY-REPORT', '일반', '계정 복구 경고 보기 · 신고', '조직 설정', false, '누가 계정 복구를 신청하면 경고를 보고 「본인 아님」을 신고한다', '34'),
   ('P-REPORT-SUBMIT', '일반', '제품 안 문의·권리 요청 쓰기·내 요청 보기', NULL, false, NULL, NULL),
   ('P-REQ', '일반', '요구 쓰기', '요구와 결정', false, '요구를 만들고 고치고 보관한다 — 승인된 요구는 변경 요청으로', '3'),
   ('P-REVIEW-EXPORT', '일반', '검토본 내보내기', '내보내기', false, 'CSV · Markdown · OpenAPI 파일로 내려받는다 — 확정본 아님', '23'),
@@ -111,6 +113,7 @@ INSERT INTO ref_allowed VALUES
   ('00000000-0000-7000-8000-0000000000a1', 'P-PLANNING-WRITE', '조직', '주인', '일반'),
   ('00000000-0000-7000-8000-0000000000a1', 'P-POLICY-CHANGE', '조직', '주인', '주인'),
   ('00000000-0000-7000-8000-0000000000a1', 'P-PROJECT', '조직', '주인', '일반'),
+  ('00000000-0000-7000-8000-0000000000a1', 'P-PROJECT-CREATE', '조직', '주인', '일반'),
   ('00000000-0000-7000-8000-0000000000a1', 'P-RECOVERY-REPORT', '조직', '주인', '일반'),
   ('00000000-0000-7000-8000-0000000000a1', 'P-REQ', '조직', '주인', '일반'),
   ('00000000-0000-7000-8000-0000000000a1', 'P-REVIEW-EXPORT', '조직', '주인', '일반'),
@@ -130,6 +133,7 @@ INSERT INTO ref_allowed VALUES
   ('00000000-0000-7000-8000-0000000000a3', 'P-GROUP-WRITE', '조직', '일반', '일반'),
   ('00000000-0000-7000-8000-0000000000a3', 'P-MEMBER-WRITE', '조직', '일반', '일반'),
   ('00000000-0000-7000-8000-0000000000a3', 'P-PROJECT', '조직', '일반', '일반'),
+  ('00000000-0000-7000-8000-0000000000a3', 'P-PROJECT-CREATE', '조직', '일반', '일반'),
   ('00000000-0000-7000-8000-0000000000a3', 'P-RECOVERY-REPORT', '조직', '일반', '일반'),
   ('00000000-0000-7000-8000-0000000000a3', 'P-REVIEW-EXPORT', '조직', '일반', '일반'),
   ('00000000-0000-7000-8000-0000000000a3', 'P-ROLE-WRITE', '조직', '일반', '일반'),
@@ -225,6 +229,7 @@ INSERT INTO ref_grantable VALUES
   ('00000000-0000-7000-8000-0000000000a1', 'P-PLAN-EDIT', '조직'),
   ('00000000-0000-7000-8000-0000000000a1', 'P-PLANNING-WRITE', '조직'),
   ('00000000-0000-7000-8000-0000000000a1', 'P-PROJECT', '조직'),
+  ('00000000-0000-7000-8000-0000000000a1', 'P-PROJECT-CREATE', '조직'),
   ('00000000-0000-7000-8000-0000000000a1', 'P-RECOVERY-REPORT', '조직'),
   ('00000000-0000-7000-8000-0000000000a1', 'P-REQ', '조직'),
   ('00000000-0000-7000-8000-0000000000a1', 'P-REVIEW-EXPORT', '조직'),
@@ -256,6 +261,7 @@ INSERT INTO ref_grantable VALUES
   ('00000000-0000-7000-8000-0000000000a3', 'P-PLAN-EDIT', '조직'),
   ('00000000-0000-7000-8000-0000000000a3', 'P-PLANNING-WRITE', '조직'),
   ('00000000-0000-7000-8000-0000000000a3', 'P-PROJECT', '조직'),
+  ('00000000-0000-7000-8000-0000000000a3', 'P-PROJECT-CREATE', '조직'),
   ('00000000-0000-7000-8000-0000000000a3', 'P-RECOVERY-REPORT', '조직'),
   ('00000000-0000-7000-8000-0000000000a3', 'P-REQ', '조직'),
   ('00000000-0000-7000-8000-0000000000a3', 'P-REVIEW-EXPORT', '조직'),
@@ -279,9 +285,21 @@ SELECT id, agent_ok, false, class, name, action_group, summary, sort_no FROM ref
 ON CONFLICT (id) DO NOTHING;
 -- 행위의 표시 칸(이름 · 묶음 · 한 줄 풀이 · 차례)은 덮어쓴다 — 화면에 보이는 글일 뿐 권한 판정 · 역할 · 할당 · 감사가 읽지 않아
 -- 바꿔도 지난 기록의 뜻이 바뀌지 않는다. 판정에 쓰는 칸(종류 · 에이전트 · MCP)은 덮지 않고 끝의 대조로 지킨다.
+-- 차례는 겹칠 수 없다(유일 색인) — 차례가 바뀌는 줄은 먼저 비운 뒤 채운다(한 문장 안에서 서로 자리를 바꾸다 걸리지 않게)
+UPDATE mlaa.action a SET sort_no = NULL FROM ref_action r
+WHERE a.id = r.id AND a.sort_no IS DISTINCT FROM r.sort_no;
 UPDATE mlaa.action a SET name = r.name, action_group = r.action_group, summary = r.summary, sort_no = r.sort_no
 FROM ref_action r
 WHERE a.id = r.id AND (a.name, a.action_group, a.summary, a.sort_no) IS DISTINCT FROM (r.name, r.action_group, r.summary, r.sort_no);
+
+-- 계정에 직접 켤 수 있는 행위 — 이 목록에 있는 행위만 예, 나머지는 아니오. 제품이 정하는 값이라 이 파일의 지금 값으로 덮어쓴다
+-- (목록을 넓히거나 좁히는 것이 이 파일의 값 변경 하나로 끝난다 — 빠진 행위의 직접 허용 줄은 남고 판정이 다시 본다).
+-- 승인 · 주인 · 서비스 행위와 역할 주기 권한이 있어야 작동하는 행위는 넣지 않는다.
+CREATE TEMP TABLE ref_direct (id text PRIMARY KEY) ON COMMIT DROP;
+INSERT INTO ref_direct VALUES
+  ('P-PROJECT-CREATE');
+UPDATE mlaa.action a SET direct_ok = (a.id IN (SELECT id FROM ref_direct))
+WHERE a.direct_ok IS DISTINCT FROM (a.id IN (SELECT id FROM ref_direct));
 
 -- 제품 기본 역할(조직 없음) — 버전 1
 INSERT INTO mlaa.access_role (id, org_id, class, cur_ver)
@@ -325,6 +343,11 @@ BEGIN
   WHERE (a.class, a.name, a.action_group, a.agent_ok, a.mcp_ok, a.summary, a.sort_no)
         IS DISTINCT FROM (r.class, r.name, r.action_group, r.agent_ok, false, r.summary, r.sort_no);
   IF n > 0 THEN RAISE EXCEPTION '기준 자료 대조 실패 — 행위 % 줄의 칸이 이 파일과 다릅니다', n; END IF;
+
+  SELECT count(*) INTO n FROM mlaa.action a WHERE a.direct_ok IS DISTINCT FROM (a.id IN (SELECT id FROM ref_direct));
+  IF n > 0 THEN RAISE EXCEPTION '기준 자료 대조 실패 — 행위 % 줄의 「직접 켤 수 있음」이 이 파일과 다릅니다', n; END IF;
+  SELECT count(*) INTO n FROM ref_direct d WHERE NOT EXISTS (SELECT 1 FROM ref_action r WHERE r.id = d.id AND r.class = '일반');
+  IF n > 0 THEN RAISE EXCEPTION '기준 자료 대조 실패 — 직접 켤 수 있는 행위 % 줄이 행위 목록의 일반 행위가 아닙니다', n; END IF;
 
   SELECT count(*) INTO n FROM ref_role r JOIN mlaa.access_role a ON a.id = r.id
   WHERE (a.org_id, a.class, a.cur_ver, a.archived_at) IS DISTINCT FROM (NULL::uuid, r.class, 1, NULL::timestamptz);

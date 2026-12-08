@@ -1107,7 +1107,8 @@ export const zActionItem = z.object({
     scope_kinds: z.array(z.enum(['조직', '프로젝트'])),
     requires: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)),
     assignable: z.boolean(),
-    agent_ok: z.boolean()
+    agent_ok: z.boolean(),
+    direct_grantable: z.boolean().optional()
 });
 
 /**
@@ -1539,41 +1540,6 @@ export const zFieldValuesTd = z.object({
 });
 
 /**
- * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
- */
-export const zFieldValues2a = z.union([
-    zFieldValuesReq,
-    zFieldValuesRg,
-    zFieldValuesDgm,
-    zFieldValuesMig,
-    zFieldValuesMrun,
-    zFieldValuesCht,
-    zFieldValuesGoal,
-    zFieldValuesKpi,
-    zFieldValuesStk,
-    zFieldValuesPer,
-    zFieldValuesOreq,
-    zFieldValuesBpf,
-    zFieldValuesBpa,
-    zFieldValuesIss,
-    zFieldValuesImpv,
-    zFieldValuesUcs,
-    zFieldValuesMpol,
-    zFieldValuesIntr,
-    zFieldValuesTbl,
-    zFieldValuesCol,
-    zFieldValuesTrl,
-    zFieldValuesIdx,
-    zFieldValuesTcn,
-    zFieldValuesCap,
-    zFieldValuesDec,
-    zFieldValuesJi,
-    zFieldValuesWbs,
-    zFieldValuesRsk,
-    zFieldValuesTd
-]);
-
-/**
  * 가리키는 기록
  */
 export const zRecordRef = z.object({
@@ -1945,6 +1911,252 @@ export const zDecisionItem = z.object({
     replaces: z.array(zDecisionLinked).optional(),
     replaced_by: z.array(zDecisionLinked).optional(),
     related_requirements: z.array(zDecisionLinked).optional()
+});
+
+/**
+ * 화면 버전의 종류별 칸 값
+ */
+export const zFieldValuesScr = z.object({
+    'scr.path': z.string().max(500).optional(),
+    'scr.parent': z.uuid().optional(),
+    'scr.order': z.int().optional(),
+    'scr.purpose': z.string().max(4000).optional(),
+    'scr.page_kind': z.string().max(50).optional(),
+    'scr.persona': z.string().max(200).optional(),
+    'scr.release': z.string().max(50).optional(),
+    'scr.frame': z.string().max(200).optional(),
+    'scr.done': z.string().max(4000).optional(),
+    'scr.ext_no': z.string().max(100).optional()
+});
+
+/**
+ * 화면 설계서 버전의 종류별 칸 값 — 항목 · 영역 배치 · 동작 · 검증 · 권한별 차이 · 상태 문구 줄
+ */
+export const zFieldValuesSds = z.object({
+    'sds.screen': z.uuid(),
+    'scr.figma': z.string().max(2048).optional(),
+    'scr.figma_at': z.iso.date().optional(),
+    sci_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'sci.no': z.string().max(20).optional(),
+        'sci.name': z.string().max(200),
+        'sci.kind': z.enum([
+            '입력',
+            '표시',
+            '버튼',
+            '링크',
+            '표',
+            '영역'
+        ]),
+        'sci.parent': z.string().max(20).optional(),
+        'sci.ui_type': z.string().max(50).optional(),
+        'sci.expr': z.string().max(50).optional(),
+        'sci.size': z.string().max(20).optional(),
+        'sci.icon': z.string().max(50).optional(),
+        'sci.required': z.boolean().optional(),
+        'sci.default': z.string().max(500).optional(),
+        'sci.fmt': z.string().max(500).optional(),
+        'sci.calc_rule': z.string().max(4000).optional(),
+        'sci.meaning': z.string().max(4000).optional(),
+        'sci.example': z.string().max(1000).optional(),
+        'sci.columns': z.string().max(4000).optional(),
+        'sci.options': z.string().max(4000).optional()
+    })).optional(),
+    scl_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'scl.area': z.string().max(20),
+        'scl.place': z.enum([
+            '위',
+            '본문',
+            '옆',
+            '아래'
+        ]),
+        'scl.width': z.int().optional(),
+        'scl.shape': z.string().max(50).optional(),
+        'scl.layout': z.string().max(50).optional(),
+        'scl.align': z.string().max(50).optional(),
+        'scl.side': z.string().max(50).optional()
+    })).optional(),
+    sca_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'sca.no': z.string().max(20).optional(),
+        'sca.trigger': z.string().max(50).optional(),
+        'sca.item': z.string().max(20).optional(),
+        'sca.cond': z.string().max(4000).optional(),
+        'sca.process': z.string().max(4000).optional(),
+        'sca.message': z.string().max(4000).optional(),
+        'sca.on_fail': z.string().max(4000).optional()
+    })).optional(),
+    scv_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'scv.no': z.string().max(20).optional(),
+        'scv.item': z.string().max(20).optional(),
+        'scv.rule': z.string().max(4000),
+        'scv.message': z.string().max(4000).optional(),
+        'scv.when': z.string().max(50).optional()
+    })).optional(),
+    scp_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'scp.role': z.string().max(200),
+        'scp.target': z.string().max(4000).optional(),
+        'scp.allowed': z.boolean().optional()
+    })).optional(),
+    scs_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        'scs.state': z.string().max(50),
+        'scs.text': z.string().max(4000).optional(),
+        'scs.next': z.string().max(4000).optional()
+    })).optional()
+});
+
+/**
+ * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
+ */
+export const zFieldValues2a = z.union([
+    zFieldValuesReq,
+    zFieldValuesRg,
+    zFieldValuesDgm,
+    zFieldValuesMig,
+    zFieldValuesMrun,
+    zFieldValuesCht,
+    zFieldValuesGoal,
+    zFieldValuesKpi,
+    zFieldValuesStk,
+    zFieldValuesPer,
+    zFieldValuesOreq,
+    zFieldValuesBpf,
+    zFieldValuesBpa,
+    zFieldValuesIss,
+    zFieldValuesImpv,
+    zFieldValuesUcs,
+    zFieldValuesMpol,
+    zFieldValuesIntr,
+    zFieldValuesTbl,
+    zFieldValuesCol,
+    zFieldValuesTrl,
+    zFieldValuesIdx,
+    zFieldValuesTcn,
+    zFieldValuesCap,
+    zFieldValuesDec,
+    zFieldValuesJi,
+    zFieldValuesWbs,
+    zFieldValuesRsk,
+    zFieldValuesTd,
+    zFieldValuesScr,
+    zFieldValuesSds
+]);
+
+/**
+ * 화면 하나를 그리는 데 쓰는 값 — 화면 설계서의 지금 버전과 그 화면 · 부모 화면 · 형제 탭. 탭이 있는 화면은 부모와 탭의 항목을 합쳐 싣는다. 대응 결과 · 수 · 대응표 판 · 토큰 판 · 폭 · 테마는 화면이 계산한다(저장하지 않음)
+ */
+export const zScreenDrawingModel = z.object({
+    head: z.object({
+        screen_record_id: z.uuid(),
+        design_record_id: z.uuid(),
+        no: z.string(),
+        title: z.string().optional(),
+        ext_no: z.string().optional(),
+        page_kind: z.string().optional(),
+        purpose: z.string().optional(),
+        done: z.string().optional(),
+        parent: z.object({
+            id: z.uuid(),
+            no: z.string(),
+            title: z.string().optional(),
+            ext_no: z.string().optional()
+        }).nullish(),
+        tabs: z.array(z.object({
+            id: z.uuid(),
+            no: z.string(),
+            title: z.string().optional(),
+            ext_no: z.string().optional(),
+            design_record_id: z.uuid().optional(),
+            current: z.boolean()
+        }))
+    }),
+    areas: z.array(z.object({
+        source_screen_id: z.uuid(),
+        no: z.string(),
+        name: z.string(),
+        parent: z.string().optional(),
+        layout: z.object({
+            place: z.enum([
+                '위',
+                '본문',
+                '옆',
+                '아래'
+            ]).optional(),
+            width: z.int().optional(),
+            shape: z.string().optional(),
+            layout: z.string().optional(),
+            align: z.string().optional(),
+            side: z.string().optional()
+        }).nullish()
+    })),
+    items: z.array(z.object({
+        source_screen_id: z.uuid(),
+        no: z.string().max(20),
+        name: z.string().max(200),
+        kind: z.enum([
+            '입력',
+            '표시',
+            '버튼',
+            '링크',
+            '표',
+            '영역'
+        ]),
+        parent: z.string().max(20).optional(),
+        ui_type: z.string().max(50).optional(),
+        expr: z.string().max(50).optional(),
+        size: z.string().max(20).optional(),
+        icon: z.string().max(50).optional(),
+        required: z.boolean().optional(),
+        default: z.string().max(500).optional(),
+        example: z.string().max(1000).optional(),
+        options: z.string().max(4000).optional(),
+        columns: z.string().max(4000).optional(),
+        meaning: z.string().max(4000).optional()
+    })),
+    basis: z.object({
+        design_version: z.int().gte(1),
+        approved_version: z.int().gte(1).optional(),
+        state: z.enum([
+            '초안',
+            '승인',
+            '승인 뒤 고침',
+            '폐기'
+        ])
+    })
+});
+
+/**
+ * 화면 목록 한 쪽
+ */
+export const zScreenListPage = z.object({
+    items: z.array(z.object({
+        id: z.uuid(),
+        no: z.string(),
+        title: z.string().optional(),
+        ext_no: z.string().optional(),
+        page_kind: z.string().optional(),
+        parent: z.object({
+            id: z.uuid(),
+            no: z.string(),
+            title: z.string().optional(),
+            ext_no: z.string().optional()
+        }).nullable(),
+        state: z.enum([
+            '초안',
+            '승인',
+            '승인 뒤 고침'
+        ]),
+        version: z.int().gte(1),
+        changed_at: z.iso.datetime(),
+        design_record_id: z.uuid().nullable()
+    })),
+    total: z.int().gte(0),
+    page: z.int().gte(1),
+    size: z.int()
 });
 
 /**
@@ -2384,41 +2596,6 @@ export const zFieldValuesJiWritable = z.object({
 });
 
 /**
- * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
- */
-export const zFieldValues2aWritable = z.union([
-    zFieldValuesReqWritable,
-    zFieldValuesRg,
-    zFieldValuesDgmWritable,
-    zFieldValuesMigWritable,
-    zFieldValuesMrunWritable,
-    zFieldValuesCht,
-    zFieldValuesGoal,
-    zFieldValuesKpi,
-    zFieldValuesStk,
-    zFieldValuesPer,
-    zFieldValuesOreq,
-    zFieldValuesBpfWritable,
-    zFieldValuesBpaWritable,
-    zFieldValuesIss,
-    zFieldValuesImpv,
-    zFieldValuesUcsWritable,
-    zFieldValuesMpol,
-    zFieldValuesIntr,
-    zFieldValuesTbl,
-    zFieldValuesCol,
-    zFieldValuesTrl,
-    zFieldValuesIdx,
-    zFieldValuesTcn,
-    zFieldValuesCap,
-    zFieldValuesDecWritable,
-    zFieldValuesJiWritable,
-    zFieldValuesWbs,
-    zFieldValuesRsk,
-    zFieldValuesTd
-]);
-
-/**
  * 결정 목록 한 줄
  */
 export const zDecisionItemWritable = z.object({
@@ -2534,6 +2711,129 @@ export const zTechDebtItemWritable = z.object({
     assignee: zShownAssignee.optional(),
     related: z.array(zRecordRef).optional()
 });
+
+/**
+ * 화면 설계서 버전의 종류별 칸 값 — 항목 · 영역 배치 · 동작 · 검증 · 권한별 차이 · 상태 문구 줄
+ */
+export const zFieldValuesSdsWritable = z.object({
+    'sds.screen': z.uuid(),
+    'scr.figma': z.string().max(2048).optional(),
+    'scr.figma_at': z.iso.date().optional(),
+    sci_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        client_line_key: z.string().max(100).optional(),
+        'sci.no': z.string().max(20).optional(),
+        'sci.name': z.string().max(200),
+        'sci.kind': z.enum([
+            '입력',
+            '표시',
+            '버튼',
+            '링크',
+            '표',
+            '영역'
+        ]),
+        'sci.parent': z.string().max(20).optional(),
+        'sci.ui_type': z.string().max(50).optional(),
+        'sci.expr': z.string().max(50).optional(),
+        'sci.size': z.string().max(20).optional(),
+        'sci.icon': z.string().max(50).optional(),
+        'sci.required': z.boolean().optional(),
+        'sci.default': z.string().max(500).optional(),
+        'sci.fmt': z.string().max(500).optional(),
+        'sci.calc_rule': z.string().max(4000).optional(),
+        'sci.meaning': z.string().max(4000).optional(),
+        'sci.example': z.string().max(1000).optional(),
+        'sci.columns': z.string().max(4000).optional(),
+        'sci.options': z.string().max(4000).optional()
+    })).optional(),
+    scl_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        client_line_key: z.string().max(100).optional(),
+        'scl.area': z.string().max(20),
+        'scl.place': z.enum([
+            '위',
+            '본문',
+            '옆',
+            '아래'
+        ]),
+        'scl.width': z.int().optional(),
+        'scl.shape': z.string().max(50).optional(),
+        'scl.layout': z.string().max(50).optional(),
+        'scl.align': z.string().max(50).optional(),
+        'scl.side': z.string().max(50).optional()
+    })).optional(),
+    sca_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        client_line_key: z.string().max(100).optional(),
+        'sca.no': z.string().max(20).optional(),
+        'sca.trigger': z.string().max(50).optional(),
+        'sca.item': z.string().max(20).optional(),
+        'sca.cond': z.string().max(4000).optional(),
+        'sca.process': z.string().max(4000).optional(),
+        'sca.message': z.string().max(4000).optional(),
+        'sca.on_fail': z.string().max(4000).optional()
+    })).optional(),
+    scv_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        client_line_key: z.string().max(100).optional(),
+        'scv.no': z.string().max(20).optional(),
+        'scv.item': z.string().max(20).optional(),
+        'scv.rule': z.string().max(4000),
+        'scv.message': z.string().max(4000).optional(),
+        'scv.when': z.string().max(50).optional()
+    })).optional(),
+    scp_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        client_line_key: z.string().max(100).optional(),
+        'scp.role': z.string().max(200),
+        'scp.target': z.string().max(4000).optional(),
+        'scp.allowed': z.boolean().optional()
+    })).optional(),
+    scs_lines: z.array(z.object({
+        line_id: z.int().gte(1).optional(),
+        client_line_key: z.string().max(100).optional(),
+        'scs.state': z.string().max(50),
+        'scs.text': z.string().max(4000).optional(),
+        'scs.next': z.string().max(4000).optional()
+    })).optional()
+});
+
+/**
+ * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
+ */
+export const zFieldValues2aWritable = z.union([
+    zFieldValuesReqWritable,
+    zFieldValuesRg,
+    zFieldValuesDgmWritable,
+    zFieldValuesMigWritable,
+    zFieldValuesMrunWritable,
+    zFieldValuesCht,
+    zFieldValuesGoal,
+    zFieldValuesKpi,
+    zFieldValuesStk,
+    zFieldValuesPer,
+    zFieldValuesOreq,
+    zFieldValuesBpfWritable,
+    zFieldValuesBpaWritable,
+    zFieldValuesIss,
+    zFieldValuesImpv,
+    zFieldValuesUcsWritable,
+    zFieldValuesMpol,
+    zFieldValuesIntr,
+    zFieldValuesTbl,
+    zFieldValuesCol,
+    zFieldValuesTrl,
+    zFieldValuesIdx,
+    zFieldValuesTcn,
+    zFieldValuesCap,
+    zFieldValuesDecWritable,
+    zFieldValuesJiWritable,
+    zFieldValuesWbs,
+    zFieldValuesRsk,
+    zFieldValuesTd,
+    zFieldValuesScr,
+    zFieldValuesSdsWritable
+]);
 
 /**
  * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
@@ -3054,7 +3354,12 @@ export const zPostOrgAccountsBody = z.object({
         role_id: z.uuid(),
         scope_kind: z.enum(['조직', '프로젝트']),
         scope_project_id: z.uuid().optional()
-    })).min(1)
+    })).min(1),
+    action_grants: z.array(z.object({
+        action_id: z.string().regex(/^P-[A-Z0-9-]+$/),
+        scope_kind: z.enum(['조직', '프로젝트']),
+        scope_project_id: z.uuid().optional()
+    })).max(20).optional()
 });
 
 export const zPostOrgAccountsHeaders = z.object({
@@ -3115,10 +3420,32 @@ export const zGetOrgAccountsAccountIdResponse = z.object({
     effective_actions: z.array(z.object({
         action_id: z.string(),
         scope_kind: z.enum(['조직', '프로젝트']),
-        scope_project_id: z.uuid().optional()
+        scope_project_id: z.uuid().optional(),
+        sources: z.array(z.object({
+            kind: z.enum(['역할', '직접']),
+            grant_id: z.uuid(),
+            role_id: z.uuid().optional(),
+            role_name: z.string().optional()
+        })).optional()
     })).optional(),
     issuer_id: z.uuid().optional(),
-    issued_at: z.iso.datetime().optional()
+    issued_at: z.iso.datetime().optional(),
+    action_grants: z.array(z.object({
+        id: z.uuid(),
+        action_id: z.string().regex(/^P-[A-Z0-9-]+$/),
+        scope_kind: z.enum(['조직', '프로젝트']),
+        scope_project_id: z.uuid().optional(),
+        state: z.enum([
+            '켜짐',
+            '꺼짐',
+            '효력 없음'
+        ]).readonly(),
+        by_id: z.uuid(),
+        by_name: z.string().optional(),
+        basis_grant_id: z.uuid(),
+        granted_at: z.iso.datetime(),
+        same_person: z.boolean()
+    })).optional()
 });
 
 /**
@@ -4467,7 +4794,9 @@ export const zPostApprovalChallengesBody = z.object({
         '고지 게시',
         '공개 승인',
         '종료 기준 예외',
-        '테이블 구성'
+        '테이블 구성',
+        '직접 허용',
+        '직접 허용 끔'
     ]),
     target_id: z.uuid().optional(),
     target_version: z.int().gte(1).optional(),
@@ -5827,7 +6156,8 @@ export const zGetApiV1MePermissionsResponse = z.object({
     authz_version: z.int(),
     actions: z.array(z.string().regex(/^P-[A-Z0-9-]+$/)),
     record_kind_actions: z.record(z.string(), z.string()).optional(),
-    project_archived: z.boolean().optional()
+    project_archived: z.boolean().optional(),
+    action_sources: z.record(z.string(), z.array(z.enum(['역할', '직접']))).optional()
 });
 
 export const zGetProjectsProjectIdRequirementAreasPath = z.object({
@@ -6435,6 +6765,15 @@ export const zGetRecordsRecordIdTableDetailResponse = z.object({
         to_version: z.int().optional()
     })).optional()
 });
+
+export const zGetRecordsRecordIdDrawingModelPath = z.object({
+    record_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetRecordsRecordIdDrawingModelResponse = zScreenDrawingModel;
 
 export const zGetProjectsProjectIdDataDesignErdPath = z.object({
     project_id: z.uuid()
@@ -7455,4 +7794,75 @@ export const zPostRecheckTargetsReopenHeaders = z.object({
 export const zPostRecheckTargetsReopenResponse = z.object({
     id: z.uuid(),
     version: z.int().optional()
+});
+
+export const zGetProjectsProjectIdScreensPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdScreensQuery = z.object({
+    q: z.string().max(200).optional(),
+    page_kind: z.string().optional(),
+    state: z.enum([
+        '초안',
+        '승인',
+        '승인 뒤 고침'
+    ]).optional(),
+    only: z.enum(['화면 설계서 없음']).optional(),
+    sort: z.enum([
+        'no',
+        '-no',
+        'title'
+    ]).optional().default('no'),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdScreensResponse = zScreenListPage;
+
+export const zPostOrgActionGrantsBody = z.object({
+    subject_id: z.uuid(),
+    action_id: z.string().regex(/^P-[A-Z0-9-]+$/),
+    scope_kind: z.enum(['조직', '프로젝트']),
+    scope_prj_id: z.uuid().optional(),
+    approval_id: z.uuid()
+});
+
+export const zPostOrgActionGrantsHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 성공
+ */
+export const zPostOrgActionGrantsResponse = z.object({
+    id: z.uuid()
+});
+
+export const zPostOrgActionGrantsGrantIdRevokeBody = z.object({
+    approval_id: z.uuid()
+});
+
+export const zPostOrgActionGrantsGrantIdRevokeHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostOrgActionGrantsGrantIdRevokePath = z.object({
+    grant_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zPostOrgActionGrantsGrantIdRevokeResponse = z.object({
+    id: z.uuid()
 });

@@ -29,6 +29,7 @@ class ModularityTests {
           "dashboard",
           "design",
           "design.data",
+          "design.screen",
           "docs",
           "events",
           "files",

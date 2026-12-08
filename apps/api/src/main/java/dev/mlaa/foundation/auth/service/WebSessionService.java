@@ -3,6 +3,7 @@ package dev.mlaa.foundation.auth.service;
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.auth.config.OpsSessionProperties;
+import dev.mlaa.foundation.auth.domain.ActionSource;
 import dev.mlaa.foundation.auth.domain.KindAction;
 import dev.mlaa.foundation.auth.domain.LinkedAccount;
 import dev.mlaa.foundation.auth.domain.MyAccount;
@@ -23,7 +24,9 @@ import dev.mlaa.global.port.SessionPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -191,12 +194,17 @@ public class WebSessionService implements SessionPort {
     }
     // 서비스 관리자 계정은 조직 · 프로젝트 범위 할당이 없다 — 범위가 서비스인 할당의 행위로 답한다(메뉴 거르기용)
     boolean service = projectId == null && current.kind().equals(SERVICE_ADMIN);
+    Map<String, List<String>> sources = new LinkedHashMap<>();
+    for (ActionSource row : sessions.actionSources(current.accountId(), projectId, service)) {
+      sources.computeIfAbsent(row.actionId(), action -> new ArrayList<>()).add(row.source());
+    }
     return new PermissionsResponse(
         service ? "서비스" : projectId == null ? "조직" : "프로젝트",
         projectId,
         sessions.authzVersion(current.organizationId()),
         sessions.allowedActions(current.accountId(), projectId, service),
         kinds,
-        projectId == null ? null : projects.archived(projectId));
+        projectId == null ? null : projects.archived(projectId),
+        sources);
   }
 }

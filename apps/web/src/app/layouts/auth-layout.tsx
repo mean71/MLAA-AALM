@@ -4,7 +4,7 @@ import { Button } from '../../shared/ui/base/button';
 import { SERVICE_LINE } from '../../features/foundation/public';
 import { t } from '../../shared/i18n/t';
 import { DevMailLink } from '../dev-tools/dev-mail-link';
-import { decideRoute, nextPath, routeAccess } from '../router/guard';
+import { decideRoute, nextPath, routeAccess, staysOnPreAuth } from '../router/guard';
 import { PublicFoot } from './public-layout';
 import { PublicHead } from './public-head';
 
@@ -24,7 +24,10 @@ export default function AuthLayout() {
   // 로그인한 채 활성화 링크를 열면 대시보드로 보내지 않는다 — 보내면 주소의 코드가 사라진다
   const activating = matches.some((match) => match.id === 'PG-AUTH-03');
 
-  if (decision === 'to-home' && !activating) {
+  // 소유자 계정으로 로그인한 사람에게는 가입의 마지막 단계(내 업무 계정 만들기)를 연다
+  const lastSignupStep = decision === 'to-home' && staysOnPreAuth(matches, session.me?.kind);
+
+  if (decision === 'to-home' && !activating && !lastSignupStep) {
     return <Navigate to={nextPath(location.search)} replace />;
   }
   return (
@@ -45,7 +48,7 @@ export default function AuthLayout() {
         >
           {decision === 'wait' ? (
             <p role="status">{t('common.loading')}</p>
-          ) : decision === 'to-home' ? (
+          ) : decision === 'to-home' && !lastSignupStep ? (
             <SignedInActivation onLoggedOut={session.retry} />
           ) : (
             <Outlet />

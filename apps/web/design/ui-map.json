@@ -1,0 +1,823 @@
+{
+  "version": "1",
+  "note": "화면 설계의 UI 유형 · 표현을 디자인 시스템 부품과 짜임으로 잇는 대응표. 찾는 차례: 유형 + 표현 + 크기 + 놓인 곳(영역 모양) + 안에 든 것 → 놓인 곳을 비운 줄 → 없으면 그릴 수 없음",
+  "expressions": ["글자", "아이콘만", "아이콘과 글자", "값", "이름과 값", "이미지"],
+  "shapes": ["없음", "머리", "카드", "띠", "위 띠", "옆 판"],
+  "typeDefaults": {
+    "버튼": "글자",
+    "링크": "글자",
+    "화면 제목": "글자",
+    "상태 배지": "글자",
+    "탭": "글자",
+    "표시 값": "이름과 값",
+    "프로필 이미지": "이미지"
+  },
+  "kinds": {
+    "틀": {
+      "places": {
+        "위": "나란히",
+        "아래": "나란히"
+      },
+      "areas": {
+        "위": {
+          "shape": "없음",
+          "layout": "나란히",
+          "align": "왼쪽"
+        },
+        "본문": {
+          "shape": "없음",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "옆": {
+          "shape": "없음",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "아래": {
+          "shape": "없음",
+          "layout": "나란히",
+          "align": "왼쪽"
+        }
+      }
+    },
+    "목록": {
+      "places": {
+        "위": "쌓기",
+        "아래": "쌓기"
+      },
+      "areas": {
+        "위": {
+          "shape": "머리",
+          "layout": "나란히",
+          "align": "양끝"
+        },
+        "본문": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "옆": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "아래": {
+          "shape": "없음",
+          "layout": "나란히",
+          "align": "왼쪽"
+        }
+      }
+    },
+    "상세": {
+      "places": {
+        "위": "쌓기",
+        "아래": "쌓기"
+      },
+      "areas": {
+        "위": {
+          "shape": "머리",
+          "layout": "나란히",
+          "align": "양끝"
+        },
+        "본문": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "옆": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "아래": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        }
+      }
+    },
+    "탭": {
+      "places": {
+        "위": "쌓기",
+        "아래": "쌓기"
+      },
+      "areas": {
+        "위": {
+          "shape": "머리",
+          "layout": "나란히",
+          "align": "양끝"
+        },
+        "본문": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "옆": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "아래": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        }
+      }
+    },
+    "양식": {
+      "places": {
+        "위": "쌓기",
+        "아래": "쌓기"
+      },
+      "areas": {
+        "위": {
+          "shape": "머리",
+          "layout": "나란히",
+          "align": "양끝"
+        },
+        "본문": {
+          "shape": "카드",
+          "layout": "격자 2칸",
+          "align": "왼쪽"
+        },
+        "옆": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "아래": {
+          "shape": "없음",
+          "layout": "나란히",
+          "align": "오른쪽"
+        }
+      }
+    },
+    "대화 상자": {
+      "places": {
+        "위": "쌓기",
+        "아래": "쌓기"
+      },
+      "areas": {
+        "위": {
+          "shape": "머리",
+          "layout": "나란히",
+          "align": "양끝"
+        },
+        "본문": {
+          "shape": "없음",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "옆": {
+          "shape": "없음",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "아래": {
+          "shape": "없음",
+          "layout": "나란히",
+          "align": "오른쪽"
+        }
+      }
+    },
+    "현황": {
+      "places": {
+        "위": "쌓기",
+        "아래": "쌓기"
+      },
+      "areas": {
+        "위": {
+          "shape": "머리",
+          "layout": "나란히",
+          "align": "양끝"
+        },
+        "본문": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "옆": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "아래": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        }
+      }
+    },
+    "문서": {
+      "places": {
+        "위": "쌓기",
+        "아래": "쌓기"
+      },
+      "areas": {
+        "위": {
+          "shape": "머리",
+          "layout": "나란히",
+          "align": "양끝"
+        },
+        "본문": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "옆": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "아래": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        }
+      }
+    },
+    "그림": {
+      "places": {
+        "위": "쌓기",
+        "아래": "쌓기"
+      },
+      "areas": {
+        "위": {
+          "shape": "머리",
+          "layout": "나란히",
+          "align": "양끝"
+        },
+        "본문": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "옆": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "아래": {
+          "shape": "카드",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        }
+      }
+    },
+    "정적": {
+      "places": {
+        "위": "쌓기",
+        "아래": "쌓기"
+      },
+      "areas": {
+        "위": {
+          "shape": "머리",
+          "layout": "나란히",
+          "align": "양끝"
+        },
+        "본문": {
+          "shape": "없음",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "옆": {
+          "shape": "없음",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "아래": {
+          "shape": "없음",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        }
+      }
+    },
+    "상태": {
+      "places": {
+        "위": "쌓기",
+        "아래": "쌓기"
+      },
+      "areas": {
+        "위": {
+          "shape": "머리",
+          "layout": "나란히",
+          "align": "양끝"
+        },
+        "본문": {
+          "shape": "없음",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "옆": {
+          "shape": "없음",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        },
+        "아래": {
+          "shape": "없음",
+          "layout": "쌓기",
+          "align": "왼쪽"
+        }
+      }
+    }
+  },
+  "notDrawn": ["대화 상자(모달)"],
+  "rows": [
+    {
+      "type": "링크",
+      "expr": "아이콘과 글자",
+      "place": "위 띠",
+      "size": "",
+      "contains": "",
+      "component": "C-LINK",
+      "styled": false,
+      "assembly": "표지와 글"
+    },
+    {
+      "type": "버튼",
+      "expr": "아이콘만",
+      "place": "위 띠",
+      "size": "",
+      "contains": "",
+      "component": "C-BUTTON",
+      "styled": true,
+      "assembly": "단추"
+    },
+    {
+      "type": "버튼",
+      "expr": "아이콘과 글자",
+      "place": "위 띠",
+      "size": "",
+      "contains": "",
+      "component": "C-BUTTON",
+      "styled": true,
+      "assembly": "단추"
+    },
+    {
+      "type": "버튼",
+      "expr": "값",
+      "place": "위 띠",
+      "size": "",
+      "contains": "프로필 이미지",
+      "component": "C-BUTTON",
+      "styled": true,
+      "assembly": "단추"
+    },
+    {
+      "type": "버튼",
+      "expr": "아이콘만",
+      "place": "위 띠",
+      "size": "",
+      "contains": "프로필 이미지",
+      "component": "C-BUTTON",
+      "styled": true,
+      "assembly": "단추"
+    },
+    {
+      "type": "버튼",
+      "expr": "값",
+      "place": "위 띠",
+      "size": "",
+      "contains": "",
+      "component": "C-BUTTON",
+      "styled": true,
+      "assembly": "단추"
+    },
+    {
+      "type": "표시 값",
+      "expr": "값",
+      "place": "위 띠",
+      "size": "",
+      "contains": "",
+      "component": "",
+      "styled": true,
+      "assembly": "지금 위치"
+    },
+    {
+      "type": "링크",
+      "expr": "글자",
+      "place": "위 띠",
+      "size": "",
+      "contains": "",
+      "component": "C-LINK",
+      "styled": false,
+      "assembly": "글"
+    },
+    {
+      "type": "링크",
+      "expr": "값",
+      "place": "위 띠",
+      "size": "",
+      "contains": "",
+      "component": "C-LINK",
+      "styled": false,
+      "assembly": "글"
+    },
+    {
+      "type": "검색 조건",
+      "expr": "아이콘만",
+      "place": "위 띠",
+      "size": "",
+      "contains": "",
+      "component": "",
+      "styled": true,
+      "assembly": "단추"
+    },
+    {
+      "type": "버튼",
+      "expr": "값",
+      "place": "옆 판",
+      "size": "",
+      "contains": "",
+      "component": "C-SIDEBAR",
+      "styled": true,
+      "assembly": "표지와 글"
+    },
+    {
+      "type": "링크",
+      "expr": "아이콘과 글자",
+      "place": "옆 판",
+      "size": "",
+      "contains": "",
+      "component": "C-SIDEBAR",
+      "styled": true,
+      "assembly": "단추",
+      "wide": true
+    },
+    {
+      "type": "트리",
+      "expr": "기본",
+      "place": "옆 판",
+      "size": "",
+      "contains": "",
+      "component": "C-SIDEBAR",
+      "styled": true,
+      "assembly": "메뉴 나무",
+      "wide": true
+    },
+    {
+      "type": "표시 값",
+      "expr": "값",
+      "place": "옆 판",
+      "size": "",
+      "contains": "",
+      "component": "",
+      "styled": false,
+      "assembly": "값"
+    },
+    {
+      "type": "버튼",
+      "expr": "아이콘만",
+      "place": "옆 판",
+      "size": "",
+      "contains": "",
+      "component": "C-BUTTON",
+      "styled": true,
+      "assembly": "단추"
+    },
+    {
+      "type": "화면 제목",
+      "expr": "글자",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-PAGE-HEAD",
+      "styled": false,
+      "assembly": "제목"
+    },
+    {
+      "type": "버튼",
+      "expr": "글자",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-BUTTON",
+      "styled": true,
+      "assembly": "단추"
+    },
+    {
+      "type": "버튼",
+      "expr": "아이콘과 글자",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-BUTTON",
+      "styled": true,
+      "assembly": "단추"
+    },
+    {
+      "type": "버튼",
+      "expr": "아이콘만",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-BUTTON",
+      "styled": true,
+      "assembly": "단추"
+    },
+    {
+      "type": "버튼",
+      "expr": "값",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-BUTTON",
+      "styled": true,
+      "assembly": "단추"
+    },
+    {
+      "type": "링크",
+      "expr": "글자",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-LINK",
+      "styled": false,
+      "assembly": "글"
+    },
+    {
+      "type": "링크",
+      "expr": "아이콘과 글자",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-LINK",
+      "styled": false,
+      "assembly": "글"
+    },
+    {
+      "type": "링크",
+      "expr": "값",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-LINK",
+      "styled": false,
+      "assembly": "글"
+    },
+    {
+      "type": "상태 배지",
+      "expr": "글자",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-STATUS",
+      "styled": true,
+      "assembly": "배지"
+    },
+    {
+      "type": "표시 값",
+      "expr": "이름과 값",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "",
+      "styled": false,
+      "assembly": "이름과 값"
+    },
+    {
+      "type": "표시 값",
+      "expr": "값",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "",
+      "styled": false,
+      "assembly": "값"
+    },
+    {
+      "type": "탭",
+      "expr": "글자",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-TABS",
+      "styled": true,
+      "assembly": "탭 줄",
+      "wide": true
+    },
+    {
+      "type": "탭",
+      "expr": "글자",
+      "place": "",
+      "size": "작게",
+      "contains": "",
+      "component": "C-TABS",
+      "styled": true,
+      "assembly": "작은 탭"
+    },
+    {
+      "type": "검색 조건",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-FILTER-BAR",
+      "styled": true,
+      "assembly": "거르는 줄",
+      "wide": true
+    },
+    {
+      "type": "입력 필드",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-FORM-FIELD",
+      "styled": false,
+      "assembly": "칸"
+    },
+    {
+      "type": "여러 줄 입력",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-FORM-FIELD",
+      "styled": false,
+      "assembly": "칸",
+      "wide": true
+    },
+    {
+      "type": "날짜 선택",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-FORM-FIELD",
+      "styled": false,
+      "assembly": "칸"
+    },
+    {
+      "type": "드롭다운",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-FORM-FIELD",
+      "styled": false,
+      "assembly": "칸"
+    },
+    {
+      "type": "체크박스",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-FORM-FIELD",
+      "styled": false,
+      "assembly": "체크"
+    },
+    {
+      "type": "스위치",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-FORM-FIELD",
+      "styled": false,
+      "assembly": "체크"
+    },
+    {
+      "type": "라디오 버튼",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-FORM-FIELD",
+      "styled": true,
+      "assembly": "고르는 묶음"
+    },
+    {
+      "type": "입력 양식",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-FORM-FIELD",
+      "styled": false,
+      "assembly": "뼈대",
+      "wide": true
+    },
+    {
+      "type": "표(그리드)",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-TABLE",
+      "styled": true,
+      "assembly": "표",
+      "wide": true
+    },
+    {
+      "type": "프로필 이미지",
+      "expr": "이미지",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-AVATAR",
+      "styled": true,
+      "assembly": "이미지"
+    },
+    {
+      "type": "빈 화면 안내",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-EMPTY",
+      "styled": true,
+      "assembly": "안내",
+      "wide": true
+    },
+    {
+      "type": "오류 안내",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-ERROR",
+      "styled": false,
+      "assembly": "뼈대",
+      "wide": true
+    },
+    {
+      "type": "알림 메시지(토스트)",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-TOAST",
+      "styled": false,
+      "assembly": "뼈대"
+    },
+    {
+      "type": "트리",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-TREE",
+      "styled": false,
+      "assembly": "뼈대",
+      "wide": true
+    },
+    {
+      "type": "행렬",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "",
+      "styled": false,
+      "assembly": "뼈대",
+      "wide": true
+    },
+    {
+      "type": "다이어그램",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-DIAGRAM",
+      "styled": false,
+      "assembly": "뼈대",
+      "wide": true
+    },
+    {
+      "type": "화면 그림",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-MOCKUP",
+      "styled": false,
+      "assembly": "뼈대",
+      "wide": true
+    },
+    {
+      "type": "파일 첨부",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-FILE-UPLOAD",
+      "styled": false,
+      "assembly": "뼈대",
+      "wide": true
+    },
+    {
+      "type": "비교 보기",
+      "expr": "기본",
+      "place": "",
+      "size": "",
+      "contains": "",
+      "component": "C-DIFF",
+      "styled": false,
+      "assembly": "뼈대",
+      "wide": true
+    }
+  ]
+}

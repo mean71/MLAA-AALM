@@ -6,7 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.jspecify.annotations.Nullable;
 
-/** 권한 판정 — 끊지 않은 역할 할당이 그 행위를 허용하는가 */
+/** 권한 판정 — 계정의 유효 행위(끊지 않은 역할 할당이 허용하는 행위와 계정에 직접 켠 행위)에 그 행위가 있는가 */
 @Mapper
 public interface PermissionMapper {
 
@@ -15,7 +15,7 @@ public interface PermissionMapper {
       @Param("actionId") String actionId,
       @Param("projectId") @Nullable UUID projectId);
 
-  /** 그 행위를 허용하는 할당 하나와 판정에 쓴 역할 버전. 없으면 null */
+  /** 그 행위를 허용하는 줄 하나(역할 할당이면 판정에 쓴 역할 버전도, 직접 허용이면 그 표지). 없으면 null */
   @Nullable GrantBasis grant(
       @Param("accountId") UUID accountId,
       @Param("actionId") String actionId,

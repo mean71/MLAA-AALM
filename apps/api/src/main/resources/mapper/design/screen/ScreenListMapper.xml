@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.alm.design.screen.mapper.ScreenListMapper">
+
+  <resultMap id="row" type="dev.mlaa.alm.design.screen.domain.ScreenListRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="title" javaType="string"/>
+      <arg column="ext_no" javaType="string"/>
+      <arg column="page_kind" javaType="string"/>
+      <arg column="parent_id" javaType="java.util.UUID"/>
+      <arg column="parent_no" javaType="string"/>
+      <arg column="parent_title" javaType="string"/>
+      <arg column="parent_ext_no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved_ver" javaType="java.lang.Integer"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="design_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 화면의 지금 버전 · 승인본 버전 · 부모 화면 · 화면 설계서(지금 버전이 이 화면을 가리키는 것, 휴지통 밖 · 번호 차례 첫째) -->
+  <sql id="rows">
+    with s as (
+      select r.id, r.no, v.title, v.ver, v.at,
+             v.field_values ->> 'scr.ext_no' as ext_no,
+             v.field_values ->> 'scr.page_kind' as page_kind,
+             v.field_values ->> 'scr.parent' as parent_ref,
+             (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
+             (select d.id
+                from mlaa.record d
+                join mlaa.record_version dv
+                  on dv.rec_id = d.id and dv.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = d.id)
+               where d.project_id = r.project_id and d.kind = '화면 설계서'
+                 and d.trashed_at is null and d.purged_at is null
+                 and dv.field_values ->> 'sds.screen' = r.id::text
+               order by d.no
+               limit 1) as design_id
+      from mlaa.record r
+      join mlaa.record_version v
+        on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+      where r.project_id = #{projectId} and r.kind = '화면'
+        and r.trashed_at is null and r.purged_at is null
+    ), t as (
+      select s.*,
+             case when s.approved_ver is null then '초안'
+                  when s.approved_ver = s.ver then '승인'
+                  else '승인 뒤 고침' end as state
+      from s
+    )
+  </sql>
+
+  <sql id="where">
+    where true
+    <if test="search != null">
+      and position(lower(#{search}) in lower(concat_ws(' ', t.no, t.ext_no, t.title))) > 0
+    </if>
+    <if test="pageKind != null">and t.page_kind = #{pageKind}</if>
+    <if test="state != null">and t.state = #{state}</if>
+    <if test="noDesign">and t.design_id is null</if>
+  </sql>
+
+  <select id="screens" resultMap="row">
+    <include refid="rows"/>
+    select t.id, t.no, t.title, t.ext_no, t.page_kind, p.id as parent_id, p.no as parent_no,
+           pv.title as parent_title, pv.field_values ->> 'scr.ext_no' as parent_ext_no,
+           t.ver, t.approved_ver, t.at, t.design_id
+    from t
+    left join mlaa.record p
+      on p.id::text = t.parent_ref and p.project_id = #{projectId} and p.kind = '화면'
+     and p.trashed_at is null and p.purged_at is null
+    left join mlaa.record_version pv
+      on pv.rec_id = p.id and pv.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = p.id)
+    <include refid="where"/>
+    order by
+    <choose>
+      <when test="sort == 'title'">t.title asc nulls last,</when>
+      <when test="sort == '-no'">coalesce(t.ext_no, t.no) desc,</when>
+      <otherwise>coalesce(t.ext_no, t.no) asc,</otherwise>
+    </choose>
+    t.id
+    limit #{size} offset #{offset}
+  </select>
+
+  <select id="countScreens" resultType="int">
+    <include refid="rows"/>
+    select count(*) from t
+    <include refid="where"/>
+  </select>
+</mapper>

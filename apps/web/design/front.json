@@ -452,6 +452,26 @@
       "queries": [],
       "ownerQueries": [],
       "actions": []
+    },
+    {
+      "id": "PG-DSN-40",
+      "path": "/projects/:projectId/design/detailed",
+      "file": "pages/design/pg-dsn-40.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0048-14", "Q-0023-01", "Q-0023-02"],
+      "ownerQueries": ["Q-0048-14"],
+      "actions": []
+    },
+    {
+      "id": "PG-DSN-41",
+      "path": "/projects/:projectId/design/authz-matrix",
+      "file": "pages/design/pg-dsn-41.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0048-23"],
+      "ownerQueries": ["Q-0048-23"],
+      "actions": []
     }
   ],
   "entities": [
@@ -477,6 +497,10 @@
     "ASG",
     "AST",
     "AUD",
+    "AZA",
+    "AZC",
+    "AZD",
+    "AZR",
     "BAT",
     "BPA",
     "BPAN",
@@ -2502,6 +2526,11 @@
     {
       "id": "Q-0052-04",
       "entities": [],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-23",
+      "entities": ["AZA", "AZC", "AZD", "AZR", "REC", "RV"],
       "aggregate": false
     }
   ]

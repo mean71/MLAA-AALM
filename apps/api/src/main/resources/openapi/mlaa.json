@@ -10986,7 +10986,8 @@
                "보존 정책 항목",
                "테이블 제약",
                "모델링 방침",
-               "무결성 규칙"
+               "무결성 규칙",
+               "권한 설계"
               ],
               "description": "감사 대상 종류",
               "x-mlaa-item": "DI-266",
@@ -11189,7 +11190,8 @@
         "보존 정책 항목",
         "테이블 제약",
         "모델링 방침",
-        "무결성 규칙"
+        "무결성 규칙",
+        "권한 설계"
        ]
       },
       "description": "조건 — 감사 대상 종류",
@@ -11455,7 +11457,8 @@
         "보존 정책 항목",
         "테이블 제약",
         "모델링 방침",
-        "무결성 규칙"
+        "무결성 규칙",
+        "권한 설계"
        ]
       },
       "description": "조건 — 기록 종류",
@@ -11836,7 +11839,8 @@
            "보존 정책 항목",
            "테이블 제약",
            "모델링 방침",
-           "무결성 규칙"
+           "무결성 규칙",
+           "권한 설계"
           ],
           "description": "기록 종류",
           "x-mlaa-item": "DI-142",
@@ -14605,7 +14609,8 @@
         "보존 정책 항목",
         "테이블 제약",
         "모델링 방침",
-        "무결성 규칙"
+        "무결성 규칙",
+        "권한 설계"
        ]
       },
       "description": "조건 — 기록 종류",
@@ -15390,7 +15395,8 @@
                "보존 정책 항목",
                "테이블 제약",
                "모델링 방침",
-               "무결성 규칙"
+               "무결성 규칙",
+               "권한 설계"
               ],
               "description": "기록 종류",
               "x-mlaa-item": "DI-142",
@@ -15492,7 +15498,8 @@
                "보존 정책 항목",
                "테이블 제약",
                "모델링 방침",
-               "무결성 규칙"
+               "무결성 규칙",
+               "권한 설계"
               ],
               "description": "영향받는 기록의 종류 — 닫을 수 있는지(그 종류의 쓰기 행위)를 화면이 내 유효 권한으로 계산한다",
               "x-mlaa-field": "영향받은 기록(번호·기대던 버전)"
@@ -16969,7 +16976,8 @@
                "보존 정책 항목",
                "테이블 제약",
                "모델링 방침",
-               "무결성 규칙"
+               "무결성 규칙",
+               "권한 설계"
               ],
               "description": "기록 종류",
               "x-mlaa-item": "DI-142",
@@ -17388,7 +17396,8 @@
             "보존 정책 항목",
             "테이블 제약",
             "모델링 방침",
-            "무결성 규칙"
+            "무결성 규칙",
+            "권한 설계"
            ],
            "description": "기록 종류",
            "x-mlaa-item": "DI-142",
@@ -18165,7 +18174,8 @@
         "보존 정책 항목",
         "테이블 제약",
         "모델링 방침",
-        "무결성 규칙"
+        "무결성 규칙",
+        "권한 설계"
        ]
       },
       "description": "조건 — 기록 종류",
@@ -18257,7 +18267,8 @@
             "보존 정책 항목",
             "테이블 제약",
             "모델링 방침",
-            "무결성 규칙"
+            "무결성 규칙",
+            "권한 설계"
            ],
            "description": "기록 종류",
            "x-mlaa-item": "DI-142",
@@ -31884,6 +31895,223 @@
     "x-mlaa-hand": true,
     "description": "승인 화면은 대상 종류 「직접 허용 끔」 · 대상 = 끌 직접 허용으로 연다"
    }
+  },
+  "/api/v1/projects/{project_id}/detailed-design/summary": {
+   "get": {
+    "operationId": "get_projects_project_id_detailed_design_summary",
+    "tags": [
+     "상세 설계"
+    ],
+    "summary": "상세 설계 현황 — 프로그램 설계 · 상태 전이 · 시퀀스 · 권한 설계의 수와 살필 것",
+    "x-mlaa-definition": "Q-0048-14",
+    "x-mlaa-action": "P-VIEW-CONTENT",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DetailedDesignSummary"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{project_id}/authz-designs/matrix": {
+   "get": {
+    "operationId": "get_projects_project_id_authz_designs_matrix",
+    "tags": [
+     "상세 설계"
+    ],
+    "summary": "권한 매트릭스 — 권한 설계 기록 하나의 역할 × 행위 셀(한 번의 조회)",
+    "x-mlaa-definition": "Q-0048-23",
+    "x-mlaa-action": "P-VIEW-CONTENT",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "record_id",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "description": "권한 설계 기록 — 비우면 번호가 가장 앞선 것"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AuthzMatrix"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -39935,6 +40163,675 @@
      },
      "size": {
       "type": "integer"
+     }
+    }
+   },
+   "FieldValuesPGM": {
+    "type": "object",
+    "description": "프로그램 설계 버전의 종류별 칸 값 — 부르는 API · 다루는 테이블 · 관련 화면은 추적 링크",
+    "properties": {
+     "pgm.input": {
+      "type": "string",
+      "description": "프로그램 입력",
+      "x-mlaa-item": "DI-698"
+     },
+     "pgm.logic": {
+      "type": "string",
+      "description": "처리 로직(단계 글)",
+      "x-mlaa-item": "DI-699"
+     },
+     "pgm.output": {
+      "type": "string",
+      "description": "프로그램 출력",
+      "x-mlaa-item": "DI-700"
+     },
+     "pgm.exception": {
+      "type": "string",
+      "description": "예외 처리",
+      "x-mlaa-item": "DI-701"
+     },
+     "pgm.perf": {
+      "type": "string",
+      "description": "성능 고려",
+      "x-mlaa-item": "DI-702"
+     }
+    }
+   },
+   "FieldValuesSTM": {
+    "type": "object",
+    "description": "상태 전이 버전의 종류별 칸 값 — 상태 · 전이는 딸린 줄",
+    "properties": {
+     "sts_lines": {
+      "type": "array",
+      "description": "상태 — 이름이 버전 안 유일",
+      "items": {
+       "type": "object",
+       "required": [
+        "sts.name",
+        "sts.start",
+        "sts.end"
+       ],
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다",
+         "minimum": 1
+        },
+        "sts.name": {
+         "type": "string",
+         "description": "상태 이름",
+         "x-mlaa-item": "DI-688",
+         "maxLength": 200
+        },
+        "sts.start": {
+         "type": "boolean",
+         "description": "시작 상태 여부",
+         "x-mlaa-item": "DI-689"
+        },
+        "sts.end": {
+         "type": "boolean",
+         "description": "끝 상태 여부",
+         "x-mlaa-item": "DI-690"
+        }
+       }
+      }
+     },
+     "stt_lines": {
+      "type": "array",
+      "description": "전이 — 출발 · 도착은 같은 버전의 상태 이름(처음 들어오는 전이의 출발은 「(없음)」)",
+      "items": {
+       "type": "object",
+       "required": [
+        "stt.from",
+        "stt.event",
+        "stt.to"
+       ],
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다",
+         "minimum": 1
+        },
+        "stt.no": {
+         "type": "string",
+         "description": "전이 순번 — 비우면 서버가 매김",
+         "x-mlaa-item": "DI-691",
+         "maxLength": 50
+        },
+        "stt.from": {
+         "type": "string",
+         "description": "출발 상태",
+         "x-mlaa-item": "DI-692",
+         "maxLength": 200
+        },
+        "stt.event": {
+         "type": "string",
+         "description": "전이 사건",
+         "x-mlaa-item": "DI-693",
+         "maxLength": 500
+        },
+        "stt.cond": {
+         "type": "string",
+         "description": "전이 조건",
+         "x-mlaa-item": "DI-694"
+        },
+        "stt.to": {
+         "type": "string",
+         "description": "도착 상태",
+         "x-mlaa-item": "DI-695",
+         "maxLength": 200
+        },
+        "stt.perm": {
+         "type": "string",
+         "description": "전이에 필요한 권한(행위)",
+         "x-mlaa-item": "DI-696",
+         "maxLength": 200
+        }
+       }
+      }
+     }
+    }
+   },
+   "FieldValuesAZD": {
+    "type": "object",
+    "description": "권한 설계 버전의 종류별 칸 값 — 그 프로젝트가 만드는 시스템의 권한을 설계한 기록(이 서비스의 권한 설정과 다른 자료). 역할 · 행위 · 셀은 딸린 줄",
+    "properties": {
+     "azd.system": {
+      "type": "string",
+      "description": "권한을 설계하는 시스템의 이름",
+      "x-mlaa-item": "DI-1442",
+      "maxLength": 200
+     },
+     "azr_lines": {
+      "type": "array",
+      "description": "역할 — 역할 ID가 버전 안 유일",
+      "items": {
+       "$ref": "#/components/schemas/AuthzRole"
+      }
+     },
+     "aza_lines": {
+      "type": "array",
+      "description": "행위 — 행위 ID가 버전 안 유일",
+      "items": {
+       "type": "object",
+       "required": [
+        "aza.id",
+        "aza.name",
+        "aza.human_only",
+        "aza.agent"
+       ],
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다",
+         "minimum": 1
+        },
+        "aza.id": {
+         "type": "string",
+         "description": "행위 ID",
+         "x-mlaa-item": "DI-1448",
+         "maxLength": 100
+        },
+        "aza.name": {
+         "type": "string",
+         "description": "행위 이름",
+         "x-mlaa-item": "DI-1449",
+         "maxLength": 200
+        },
+        "aza.human_only": {
+         "type": "boolean",
+         "description": "사람만 하는 행위",
+         "x-mlaa-item": "DI-1450"
+        },
+        "aza.agent": {
+         "type": "string",
+         "description": "에이전트 허용",
+         "x-mlaa-item": "DI-1451",
+         "enum": [
+          "예",
+          "아니오"
+         ]
+        },
+        "aza.agent_rule": {
+         "type": "string",
+         "description": "에이전트 조건 글 · 아니오면 까닭",
+         "x-mlaa-item": "DI-1452"
+        },
+        "aza.basis": {
+         "type": "string",
+         "description": "근거",
+         "x-mlaa-item": "DI-1453"
+        }
+       }
+      }
+     },
+     "azc_lines": {
+      "type": "array",
+      "description": "셀 — (행위 ID, 역할 ID) 짝마다 하나, 줄이 없는 짝은 기본 거부",
+      "items": {
+       "type": "object",
+       "required": [
+        "azc.action",
+        "azc.role",
+        "azc.value"
+       ],
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다",
+         "minimum": 1
+        },
+        "azc.action": {
+         "type": "string",
+         "description": "행위 ID",
+         "x-mlaa-item": "DI-1455",
+         "maxLength": 100
+        },
+        "azc.role": {
+         "type": "string",
+         "description": "역할 ID — 모든 역할이면 *",
+         "x-mlaa-item": "DI-1456",
+         "maxLength": 100
+        },
+        "azc.value": {
+         "type": "string",
+         "description": "셀 값",
+         "x-mlaa-item": "DI-1457",
+         "enum": [
+          "예",
+          "조건",
+          "아니오"
+         ]
+        },
+        "azc.rule": {
+         "type": "string",
+         "description": "조건 글 — 값이 조건이면 필수",
+         "x-mlaa-item": "DI-1458"
+        },
+        "azc.reason": {
+         "type": "string",
+         "description": "아니오의 이유",
+         "x-mlaa-item": "DI-1459"
+        },
+        "azc.basis": {
+         "type": "string",
+         "description": "근거",
+         "x-mlaa-item": "DI-1460"
+        }
+       }
+      }
+     }
+    }
+   },
+   "AuthzRole": {
+    "type": "object",
+    "description": "권한 설계의 역할 줄",
+    "required": [
+     "azr.id",
+     "azr.name"
+    ],
+    "properties": {
+     "line_id": {
+      "type": "integer",
+      "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다",
+      "minimum": 1
+     },
+     "azr.id": {
+      "type": "string",
+      "description": "역할 ID",
+      "x-mlaa-item": "DI-1443",
+      "maxLength": 100
+     },
+     "azr.name": {
+      "type": "string",
+      "description": "역할 이름",
+      "x-mlaa-item": "DI-1444",
+      "maxLength": 200
+     },
+     "azr.scope": {
+      "type": "string",
+      "description": "범위",
+      "x-mlaa-item": "DI-1445",
+      "maxLength": 200
+     },
+     "azr.holder": {
+      "type": "string",
+      "description": "붙는 계정",
+      "x-mlaa-item": "DI-1446"
+     },
+     "azr.duty": {
+      "type": "string",
+      "description": "하는 일",
+      "x-mlaa-item": "DI-1447"
+     }
+    }
+   },
+   "DetailedDesignSummary": {
+    "type": "object",
+    "description": "상세 설계 현황 — 휴지통 밖 기록의 지금 버전에서 조회 때 센 값(저장하지 않음)",
+    "required": [
+     "programs",
+     "programs_without_location",
+     "state_machines",
+     "states",
+     "transitions",
+     "unreachable_states",
+     "dead_end_states",
+     "transitions_without_test",
+     "sequences",
+     "authz_designs",
+     "program_fields",
+     "programs_tested",
+     "checks"
+    ],
+    "properties": {
+     "programs": {
+      "type": "integer",
+      "description": "프로그램 설계 수"
+     },
+     "programs_without_location": {
+      "type": "integer",
+      "description": "구현 위치(모듈)가 빈 프로그램 설계 수"
+     },
+     "state_machines": {
+      "type": "integer",
+      "description": "상태 전이 수"
+     },
+     "states": {
+      "type": "integer",
+      "description": "상태 줄 수"
+     },
+     "transitions": {
+      "type": "integer",
+      "description": "전이 줄 수"
+     },
+     "unreachable_states": {
+      "type": "integer",
+      "description": "시작이 아닌데 들어오는 전이가 없는 상태 수"
+     },
+     "dead_end_states": {
+      "type": "integer",
+      "description": "끝이 아닌데 나가는 전이가 없는 상태 수"
+     },
+     "transitions_without_test": {
+      "type": "integer",
+      "description": "시험 케이스와 이어지지 않은 상태 전이 기록의 전이 수"
+     },
+     "sequences": {
+      "type": "integer",
+      "description": "시퀀스 수"
+     },
+     "authz_designs": {
+      "type": "integer",
+      "description": "권한 설계 수"
+     },
+     "program_fields": {
+      "type": "array",
+      "description": "프로그램 설계의 칸마다 채운 기록 수(맡은 일 · 입력 · 처리 로직 · 출력 · 예외 처리 · 성능 고려 차례)",
+      "items": {
+       "$ref": "#/components/schemas/DesignFieldFill"
+      }
+     },
+     "programs_tested": {
+      "type": "integer",
+      "description": "시험 케이스와 이어진 프로그램 설계 수"
+     },
+     "checks": {
+      "type": "array",
+      "description": "상태 전이 기록마다 살필 것(번호 차례)",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "states",
+        "transitions",
+        "unreachable",
+        "dead_end",
+        "tested"
+       ],
+       "properties": {
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "states": {
+         "type": "integer"
+        },
+        "transitions": {
+         "type": "integer"
+        },
+        "unreachable": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "description": "들어갈 수 없는 상태 이름"
+        },
+        "dead_end": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "description": "끝이 아닌데 나갈 수 없는 상태 이름"
+        },
+        "tested": {
+         "type": "boolean",
+         "description": "시험 케이스와 이어졌는가"
+        }
+       }
+      }
+     }
+    }
+   },
+   "AuthzMatrix": {
+    "type": "object",
+    "description": "권한 매트릭스 — 권한 설계 기록 하나의 머리 · 역할 · 행위 · 셀과 수(한 번의 조회). 이 서비스의 권한 설정은 읽지 않는다",
+    "required": [
+     "designs",
+     "roles",
+     "actions",
+     "cells",
+     "counts"
+    ],
+    "properties": {
+     "design": {
+      "type": "object",
+      "description": "권한 설계 기록의 지금 버전 머리 — 프로젝트에 권한 설계가 없으면 빔",
+      "required": [
+       "id",
+       "no",
+       "version",
+       "state",
+       "record_version_at"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "no": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       },
+       "version": {
+        "type": "integer"
+       },
+       "approved_version": {
+        "type": "integer"
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "초안",
+         "승인",
+         "승인 뒤 고침"
+        ],
+        "readOnly": true
+       },
+       "system": {
+        "type": "string",
+        "description": "대상 시스템"
+       },
+       "record_version_at": {
+        "type": "string",
+        "format": "date-time"
+       }
+      }
+     },
+     "designs": {
+      "type": "array",
+      "description": "그 프로젝트의 권한 설계 기록(번호 차례 — 고르기)",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "no"
+       ],
+       "properties": {
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "no": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "roles": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "role_id",
+        "name",
+        "yes",
+        "conditional"
+       ],
+       "properties": {
+        "role_id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "scope": {
+         "type": "string"
+        },
+        "holder": {
+         "type": "string"
+        },
+        "duty": {
+         "type": "string"
+        },
+        "yes": {
+         "type": "integer",
+         "description": "예 셀 수(모든 역할 셀 포함)"
+        },
+        "conditional": {
+         "type": "integer",
+         "description": "조건 셀 수(모든 역할 셀 포함)"
+        }
+       }
+      }
+     },
+     "actions": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "action_id",
+        "name",
+        "human_only",
+        "agent",
+        "no_role"
+       ],
+       "properties": {
+        "action_id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "human_only": {
+         "type": "boolean"
+        },
+        "agent": {
+         "type": "string",
+         "enum": [
+          "예",
+          "아니오"
+         ]
+        },
+        "agent_rule": {
+         "type": "string"
+        },
+        "basis": {
+         "type": "string"
+        },
+        "no_role": {
+         "type": "boolean",
+         "description": "어느 역할의 셀도 예 · 조건이 아닌가(계산)"
+        }
+       }
+      }
+     },
+     "cells": {
+      "type": "array",
+      "description": "셀 — 줄이 없는 (행위, 역할) 짝은 기본 거부",
+      "items": {
+       "type": "object",
+       "required": [
+        "action_id",
+        "role_id",
+        "value"
+       ],
+       "properties": {
+        "action_id": {
+         "type": "string"
+        },
+        "role_id": {
+         "type": "string",
+         "description": "역할 ID — 모든 역할이면 *"
+        },
+        "value": {
+         "type": "string",
+         "enum": [
+          "예",
+          "조건",
+          "아니오"
+         ]
+        },
+        "rule": {
+         "type": "string"
+        },
+        "reason": {
+         "type": "string"
+        },
+        "basis": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "counts": {
+      "type": "object",
+      "required": [
+       "roles",
+       "actions",
+       "yes",
+       "conditional",
+       "no",
+       "no_role"
+      ],
+      "properties": {
+       "roles": {
+        "type": "integer"
+       },
+       "actions": {
+        "type": "integer"
+       },
+       "yes": {
+        "type": "integer"
+       },
+       "conditional": {
+        "type": "integer"
+       },
+       "no": {
+        "type": "integer"
+       },
+       "no_role": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   "DesignFieldFill": {
+    "type": "object",
+    "description": "설계 기록의 칸 하나를 채운 기록 수",
+    "required": [
+     "key",
+     "label",
+     "filled"
+    ],
+    "properties": {
+     "key": {
+      "type": "string",
+      "description": "칸(맡은 일은 description)"
+     },
+     "label": {
+      "type": "string",
+      "description": "칸 이름"
+     },
+     "filled": {
+      "type": "integer",
+      "description": "채운 기록 수"
      }
     }
    }

@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import dev.mlaa.foundation.records.service.KindRegistry;
 import dev.mlaa.global.config.AuthProperties;
 import dev.mlaa.global.config.SessionProperties;
 import dev.mlaa.global.testing.CapturingMail;
@@ -34,6 +35,7 @@ class ProjectRoleIntegrationTests {
   @Autowired CapturingMail.Outbox outbox;
   @Autowired AuthProperties auth;
   @Autowired SessionProperties sessionProperties;
+  @Autowired KindRegistry kinds;
 
   private PasskeyFlows flows;
   private Cookie owner;
@@ -205,6 +207,11 @@ class ProjectRoleIntegrationTests {
         .isEqualTo(1);
   }
 
+  /** 번호 규칙이 있는 제품 종류 수 — 종류 정의를 더하면 함께 늘어난다(프로젝트 만들 때 종류마다 한 줄) */
+  private long ruledKinds() {
+    return kinds.all().stream().filter(definition -> definition.rule() != null).count();
+  }
+
   @Test
   void 프로젝트는_만든_사람과_역할을_받은_사람만_보고_회수하면_다음_요청부터_안_보인다() throws Exception {
     String project = createProject(admin, "첫 프로젝트");
@@ -219,14 +226,13 @@ class ProjectRoleIntegrationTests {
     assertThat(
             count(
                 "select count(*) from mlaa.record_kind_rule where project_id = '" + project + "'"))
-        // 규칙이 있는 제품 종류 수 — 기본 여섯 + 아키텍처 다섯(요소 · 관계 · 품질 속성 시나리오 · 제약 · 정의서 절)
-        .isEqualTo(11);
+        .isEqualTo(ruledKinds());
     assertThat(
             count(
                 "select count(*) from mlaa.record_number_counter where project_id = '"
                     + project
                     + "'"))
-        .isEqualTo(11);
+        .isEqualTo(ruledKinds());
     mvc.perform(get("/api/v1/projects").cookie(admin))
         .andExpect(jsonPath("$.items.length()").value(1))
         .andExpect(jsonPath("$.items[0].name").value("첫 프로젝트"));

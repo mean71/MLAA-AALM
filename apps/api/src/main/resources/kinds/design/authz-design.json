@@ -1,0 +1,187 @@
+{
+ "kind": "권한 설계",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "AZD-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "azd.system",
+   "type": "text",
+   "required": false,
+   "max": 200
+  }
+ ],
+ "line_arrays": [
+  {
+   "name": "azr_lines",
+   "unique": [
+    "azr.id"
+   ],
+   "fields": [
+    {
+     "key": "azr.id",
+     "type": "text",
+     "required": true,
+     "max": 100
+    },
+    {
+     "key": "azr.name",
+     "type": "text",
+     "required": true,
+     "max": 200
+    },
+    {
+     "key": "azr.scope",
+     "type": "text",
+     "required": false,
+     "max": 200
+    },
+    {
+     "key": "azr.holder",
+     "type": "text",
+     "required": false,
+     "max": 20000
+    },
+    {
+     "key": "azr.duty",
+     "type": "text",
+     "required": false,
+     "max": 20000
+    }
+   ],
+   "store": {
+    "table": "authz_design_role",
+    "columns": {
+     "azr.id": "role_id",
+     "azr.name": "name",
+     "azr.scope": "scope",
+     "azr.holder": "holder",
+     "azr.duty": "duty"
+    }
+   }
+  },
+  {
+   "name": "aza_lines",
+   "unique": [
+    "aza.id"
+   ],
+   "fields": [
+    {
+     "key": "aza.id",
+     "type": "text",
+     "required": true,
+     "max": 100
+    },
+    {
+     "key": "aza.name",
+     "type": "text",
+     "required": true,
+     "max": 200
+    },
+    {
+     "key": "aza.human_only",
+     "type": "boolean",
+     "required": true
+    },
+    {
+     "key": "aza.agent",
+     "type": "code",
+     "required": true,
+     "values": [
+      "예",
+      "아니오"
+     ]
+    },
+    {
+     "key": "aza.agent_rule",
+     "type": "text",
+     "required": false,
+     "max": 20000
+    },
+    {
+     "key": "aza.basis",
+     "type": "text",
+     "required": false,
+     "max": 20000
+    }
+   ],
+   "store": {
+    "table": "authz_design_action",
+    "columns": {
+     "aza.id": "action_id",
+     "aza.name": "name",
+     "aza.human_only": "human_only",
+     "aza.agent": "agent",
+     "aza.agent_rule": "agent_rule",
+     "aza.basis": "basis"
+    }
+   }
+  },
+  {
+   "name": "azc_lines",
+   "unique": [
+    "azc.action",
+    "azc.role"
+   ],
+   "fields": [
+    {
+     "key": "azc.action",
+     "type": "text",
+     "required": true,
+     "max": 100
+    },
+    {
+     "key": "azc.role",
+     "type": "text",
+     "required": true,
+     "max": 100
+    },
+    {
+     "key": "azc.value",
+     "type": "code",
+     "required": true,
+     "values": [
+      "예",
+      "조건",
+      "아니오"
+     ]
+    },
+    {
+     "key": "azc.rule",
+     "type": "text",
+     "required": false,
+     "max": 20000
+    },
+    {
+     "key": "azc.reason",
+     "type": "text",
+     "required": false,
+     "max": 20000
+    },
+    {
+     "key": "azc.basis",
+     "type": "text",
+     "required": false,
+     "max": 20000
+    }
+   ],
+   "store": {
+    "table": "authz_design_cell",
+    "columns": {
+     "azc.action": "action_id",
+     "azc.role": "role_id",
+     "azc.value": "value",
+     "azc.rule": "rule",
+     "azc.reason": "reason",
+     "azc.basis": "basis"
+    }
+   }
+  }
+ ]
+}

@@ -15,6 +15,7 @@ import { Tabs } from '../../../shared/ui/base/tabs';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { changeFieldName, RecheckTable, useRechecks } from '../../change';
+import { RecordVersionDiff, type KindScreen } from '../../foundation/records';
 import { AuditPanel, type AuditRow, type AuditTarget } from './audit-panel';
 import { VersionCompare } from './version-compare';
 import { formatWhen } from '../../../shared/lib/when';
@@ -96,10 +97,16 @@ export function RecordHistoryPanel({
   kind,
   projectId,
   designIds,
+  screen,
 }: {
   recordId: string;
   projectId?: string;
   kind: AuditTarget['target_kind'];
+  /**
+   * 종류 화면 정의 — 주면 버전 비교를 칸마다 두 값 나란히(바뀐 것만 · 이전/다음 바뀐 곳 · 줄 더함/뺌/바뀜)로 보인다.
+   * 주지 않으면 서버가 계산한 차이 표
+   */
+  screen?: KindScreen;
   /** 쓰는 화면의 설계 항목 ID — 종류 칩 · 지금 열린 것 · 줄기 · 비교 · 바뀐 것 수 · 변경 요청 · 재확인 · 감사 */
   designIds?: {
     kind?: string;
@@ -107,6 +114,9 @@ export function RecordHistoryPanel({
     stem?: string;
     compare?: string;
     diff?: string;
+    only?: string;
+    prev?: string;
+    next?: string;
     changes?: string;
     rechecks?: string;
     audit?: string;
@@ -336,7 +346,20 @@ export function RecordHistoryPanel({
                 retrying={versions.isFetching}
               />
             ) : null}
-            {versions.data?.total ? (
+            {versions.data?.total && screen ? (
+              <RecordVersionDiff
+                recordId={recordId}
+                screen={screen}
+                latest={versions.data.total}
+                designIds={{
+                  compare: designIds?.compare,
+                  count: designIds?.diff,
+                  only: designIds?.only,
+                  prev: designIds?.prev,
+                  next: designIds?.next,
+                }}
+              />
+            ) : versions.data?.total ? (
               <VersionCompare
                 recordId={recordId}
                 latest={versions.data.total}

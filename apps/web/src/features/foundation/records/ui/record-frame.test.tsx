@@ -224,9 +224,13 @@ test('편집 틀은 꼭 있어야 하는 칸이 비면 저장하지 않고, 채�
   fireEvent.change(screen.getByLabelText(/크기/), { target: { value: '3' } });
   fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await vi.waitFor(() => expect(save).toHaveBeenCalled());
-  expect(save).toHaveBeenCalledWith('첫 헌장', {
-    'ch.status': '작성',
-    'ch.tags': ['가'],
-    'ch.size': 3,
-  });
+  expect(save).toHaveBeenCalledWith(
+    '첫 헌장',
+    {
+      'ch.status': '작성',
+      'ch.tags': ['가'],
+      'ch.size': 3,
+    },
+    expect.objectContaining({ baseVersion: undefined, requestKey: expect.any(String) }),
+  );
 });

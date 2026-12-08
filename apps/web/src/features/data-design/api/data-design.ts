@@ -1,19 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { getProjectsProjectIdRecordsOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
-import {
-  getRecordsRecordId,
-  postProjectsProjectIdRecords,
-  postProjectsProjectIdRecordsBatch,
-  postRecordsRecordIdDelete,
-  postRecordsRecordIdRestore,
-  putRecordsRecordId,
-} from '../../../shared/api/generated/sdk.gen';
+import { postProjectsProjectIdRecordsBatch } from '../../../shared/api/generated/sdk.gen';
 import { shouldInvalidate, useWriteInvalidation } from '../../../shared/api/invalidation';
 import { qOptions } from '../../../shared/api/queries.generated';
 import { writeHeaders } from '../../../shared/api/write-headers';
 import type { ColumnRecord, RelationRecord, RuleRecord, TableRecord } from '../model/data-design';
-import { keepOutside, KINDS, type DesignKind } from '../model/forms';
 import type { BatchItem, ImportPlan } from '../model/import';
 
 export interface TableListQuery {
@@ -147,12 +138,13 @@ export function useColumnTotal(projectId: string) {
 }
 
 /** 이 테이블에 이어진 기록 — 들어오는 링크(무결성 규칙의 「무결성 대상」 등) 한 번 */
-export function useIncoming(recordId: string) {
+export function useIncoming(recordId: string, enabled = true) {
   return useQuery({
     ...qOptions('Q-0023-05', {
       path: { record_id: recordId },
       query: { direction: 'in', page: 1, size: 100 },
     }),
+    enabled,
     retry: false,
   });
 }
@@ -171,8 +163,8 @@ export function useDataDesignRefresh(projectId: string, recordId?: string) {
 }
 
 /**
- * 지금 보는 기록을 보관하고 떠날 때 — 같은 범위의 읽기를 낡음으로만 표시하고 지금 다시 읽지 않는다.
- * 보관한 기록의 상세를 다시 읽으면 「찾을 수 없음」이 나므로, 옮겨 간 화면이 열리며 새로 읽게 둔다.
+ * 지금 보는 기록을 휴지통에 옮기고 떠날 때 — 같은 범위의 읽기를 낡음으로만 표시하고 지금 다시 읽지 않는다.
+ * 옮긴 기록의 상세를 다시 읽으면 「찾을 수 없음」이 나므로, 옮겨 간 화면이 열리며 새로 읽게 둔다.
  */
 export function useDataDesignStale(projectId: string) {
   const client = useQueryClient();
@@ -191,103 +183,6 @@ export function useDataDesignStale(projectId: string) {
         ),
       refetchType: 'none',
     });
-}
-
-export interface DesignWrite {
-  title: string;
-  description?: string;
-  fieldValues: Record<string, unknown>;
-}
-
-/** 만들기 — 초안 버전 1, 번호는 서버가 매긴다 */
-export async function createDesignRecord(
-  projectId: string,
-  kind: DesignKind,
-  write: DesignWrite,
-  requestKey: string,
-): Promise<string> {
-  const { data } = await postProjectsProjectIdRecords({
-    headers: writeHeaders(requestKey),
-    path: { project_id: projectId },
-    body: {
-      kind: KINDS[kind],
-      title: write.title,
-      ...(write.description !== undefined ? { description: write.description } : {}),
-      field_values: write.fieldValues,
-    },
-    throwOnError: true,
-  });
-  if (!data.id) throw new Error('만든 기록의 ID가 응답에 없다');
-  return data.id;
-}
-
-/** 고치기 — 새 버전. 본 버전을 함께 보내 그 사이 바뀌었으면 서버가 거부한다 */
-/**
- * 고쳐 저장 — 서버는 칸 값 묶음을 통째로 바꾸므로, 양식에 없는 칸(예: 값 범위 · 파기 방식)은 지금 기록의 값을 그대로 얹어 보낸다.
- * 양식의 칸은 양식 값이 이긴다(비운 선택 칸은 빠진다). 읽은 뒤 누가 고쳤으면 서버가 버전 충돌로 막는다.
- */
-export async function saveDesignRecord(
-  kind: DesignKind,
-  recordId: string,
-  baseVersion: number,
-  write: DesignWrite,
-  requestKey: string,
-): Promise<void> {
-  const { data: current } = await getRecordsRecordId({
-    path: { record_id: recordId },
-    throwOnError: true,
-  });
-  await putRecordsRecordId({
-    headers: writeHeaders(requestKey),
-    path: { record_id: recordId },
-    body: {
-      base_version: baseVersion,
-      title: write.title,
-      description: write.description ?? null,
-      field_values: keepOutside(
-        kind,
-        (current as { field_values?: unknown }).field_values,
-        write.fieldValues,
-      ),
-    },
-    throwOnError: true,
-  });
-}
-
-/** 보관 — 승인된 적이 없으면 휴지통으로, 있으면 범위에서 뺀다(서버가 가른다) */
-export async function removeDesignRecord(recordId: string, version: number): Promise<void> {
-  await postRecordsRecordIdDelete({
-    headers: writeHeaders(crypto.randomUUID()),
-    path: { record_id: recordId },
-    body: { base_version: version },
-    throwOnError: true,
-  });
-}
-
-/** 되살리기 — 휴지통에서 꺼낸다 */
-export async function restoreDesignRecord(recordId: string, version: number): Promise<void> {
-  await postRecordsRecordIdRestore({
-    headers: writeHeaders(crypto.randomUUID()),
-    path: { record_id: recordId },
-    body: { base_version: version },
-    throwOnError: true,
-  });
-}
-
-/** 휴지통의 데이터 설계 기록 — 종류 하나, 옮긴 때가 늦은 것부터 */
-export function useDesignTrash(
-  projectId: string,
-  kind: DesignKind,
-  page: number,
-  enabled: boolean,
-) {
-  return useQuery({
-    ...getProjectsProjectIdRecordsOptions({
-      path: { project_id: projectId },
-      query: { kind: KINDS[kind], trash: true, sort: '-trashed_at', page, size: 25 },
-    }),
-    enabled,
-  });
 }
 
 /** 정의 들이기 실행 — 만들기 묶음을 차례로(묶음마다 전부 아니면 없음), 그다음 외래 키 잇기. 거부가 나면 거기서 멈추고 까닭을 낸다 */

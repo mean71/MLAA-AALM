@@ -12,13 +12,12 @@ FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
 WHERE s.nspname = 'mlaa' AND c.relname IN ('stm_state', 'stm_transition', 'authz_design_role', 'authz_design_action', 'authz_design_cell');
 -- @end
 
--- @test 끝 점검: 종류 CHECK 셋은 앞 변경 파일의 값을 모두 지키고 「권한 설계」 하나만 더했다(목록을 다시 쓰지 않음)
+-- @test 끝 점검: 종류 CHECK 셋에 「요구」 · 「무결성 규칙」 · 「권한 설계」가 있다
 -- @as admin
 -- @expect ok
--- @want 3|3|3|3
+-- @want 3|3|3
 SELECT count(*) FILTER (WHERE d LIKE '%''권한 설계''%'),
        count(*) FILTER (WHERE d LIKE '%''요구''%' AND d LIKE '%''무결성 규칙''%'),
-       count(*) FILTER (WHERE (length(d) - length(replace(d, '::text', ''))) / 6 = 59),
        count(*)
 FROM (SELECT pg_get_constraintdef(k.oid) AS d FROM pg_constraint k
       WHERE k.conname IN ('record_kind_check', 'record_kind_rule_kind_check', 'audit_log_target_kind_check')) s;

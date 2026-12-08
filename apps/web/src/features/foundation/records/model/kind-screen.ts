@@ -4,7 +4,7 @@
  */
 
 /** 칸의 형 — 서버 종류 정의의 형과 같다 */
-export type FieldType = 'text' | 'integer' | 'boolean' | 'code' | 'code-list' | 'id';
+export type FieldType = 'text' | 'integer' | 'boolean' | 'code' | 'code-list' | 'id' | 'date';
 
 /** 값 묶음 — 칸 키 → 값(줄 배열이면 줄 목록) */
 export type FieldValues = Record<string, unknown>;
@@ -28,6 +28,16 @@ export interface FieldScreen {
   multiline?: boolean;
   /** 화면 설계 항목 ID(「화면 ID:항목 ID」) */
   designId?: string;
+  /** 글의 최대 글자 수(서버 종류 정의의 max와 같게) — 넘으면 저장하지 않고 그 칸에 까닭 */
+  max?: number;
+  /** 글의 꼴 — 맞지 않으면 저장하지 않고 그 칸에 message */
+  pattern?: { regex: string; message: string };
+  /** 칸 아래 도움 글(무엇을 적는지) */
+  hint?: string;
+  /** 편집 패널에 두지 않는 칸(다른 화면이 주인인 값) */
+  readOnly?: boolean;
+  /** 값을 글로 바꾸는 법(다른 기록을 가리키는 칸의 이름 등) — 없으면 값 그대로 */
+  format?: (value: unknown) => string;
 }
 
 export interface LineColumnScreen {
@@ -39,6 +49,8 @@ export interface LineColumnScreen {
   empty?: string;
   /** 고정 폭 글자로 보이는가(번호) */
   mono?: boolean;
+  /** 값을 글로 바꾸는 법(다른 기록을 가리키는 칸의 이름 등) */
+  format?: (value: unknown) => string;
 }
 
 export interface LineArrayScreen {
@@ -49,6 +61,11 @@ export interface LineArrayScreen {
   columns: readonly LineColumnScreen[];
   /** 줄이 없을 때 */
   emptyText: string;
+  /**
+   * 편집에서 이 배열을 「다른 기록 고르기」로 다룬다 — 줄마다 칸 하나(field)가 다른 기록을 가리킬 때.
+   * 고를 거리는 편집 패널의 choices[배열 이름]으로 받는다. 없으면 편집 패널은 줄을 그대로 넘긴다
+   */
+  pick?: { field: string };
 }
 
 export interface KindScreen {
@@ -78,6 +95,7 @@ export function fieldOf(screen: KindScreen, key: string): FieldScreen | undefine
 /** 칸 값을 사람이 읽는 글로 — 여럿은 가운뎃점으로, 참 · 거짓은 예 · 아니오, 없으면 정의의 빈 값 글 */
 export function fieldText(field: FieldScreen, value: unknown): string {
   if (value === undefined || value === null || value === '') return field.empty ?? '미정';
+  if (field.format) return field.format(value);
   if (Array.isArray(value)) return value.length ? value.join(' · ') : (field.empty ?? '미정');
   if (typeof value === 'boolean') return value ? '예' : '아니오';
   return String(value);
@@ -85,6 +103,8 @@ export function fieldText(field: FieldScreen, value: unknown): string {
 
 /** 줄 칸 값을 글로 — 여럿은 가운뎃점으로 */
 export function lineText(column: LineColumnScreen, value: unknown): string {
+  if (column.format && value !== undefined && value !== null && value !== '')
+    return column.format(value);
   if (Array.isArray(value)) return value.length ? value.join(' · ') : (column.empty ?? '');
   if (value === undefined || value === null || value === '') return column.empty ?? '';
   return String(value);

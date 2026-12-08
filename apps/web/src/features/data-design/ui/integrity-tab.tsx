@@ -8,10 +8,11 @@ import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { Tabs } from '../../../shared/ui/base/tabs';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { useDataDesignRefresh, useRules, useRuleTotal } from '../api/data-design';
+import { TrashConfirm, trashSummary } from '../../foundation/records';
+import { useRules, useRuleTotal } from '../api/data-design';
 import { RULE_KINDS, WHERES, type RuleRecord } from '../model/data-design';
-import { canWriteDesign, emptyDraft } from '../model/forms';
-import { DesignEditor, RecordEditor, RemoveConfirm } from './design-editor';
+import { canWriteDesign, newValues } from '../model/forms';
+import { DesignWritePanel } from './design-write';
 
 const ONLY = ['강제 위치 없음', 'DB 밖에서만 지킴'] as const;
 type Kind = (typeof RULE_KINDS)[number];
@@ -40,7 +41,7 @@ export function splitRule(text: string | undefined) {
 /**
  * 무결성 — 지켜야 하는 규칙(불변식)마다 종류와 강제 위치(DB · DB와 서비스 · 서비스 · 검사기)를 본다. 종류 탭의 수는 지금 자료에서 센다(종류마다 한
  * 번 — 25줄 한 쪽). 걸린 테이블은 테이블 상세의 「걸린 무결성 규칙」과 추적 링크에서 본다. [규칙 더하기] · 줄의 편집은 표 위 편집 패널,
- * 보관은 그 자리 확인 뒤 휴지통(테이블 정의서의 휴지통에서 되살림).
+ * 삭제는 공통 휴지통 확인(그 자리 한 번) 뒤 휴지통으로(테이블 정의서의 휴지통에서 복원).
  */
 export function IntegrityTab({ projectId }: { projectId: string }) {
   const [search, setSearch] = useSearchParams();
@@ -68,20 +69,9 @@ export function IntegrityTab({ projectId }: { projectId: string }) {
   };
   const gaps = list.data?.gaps ?? {};
   const canWrite = canWriteDesign(useProjectPermissions(projectId).data);
-  const refresh = useDataDesignRefresh(projectId);
   const [editing, setEditing] = useState<{ id: string | null } | null>(null);
   const [removing, setRemoving] = useState<RuleRecord | null>(null);
-  const editorProps = {
-    projectId,
-    kind: 'rule' as const,
-    tables: [],
-    saveDesignId: 'PG-DSN-27-T2:b-save',
-    onSaved: () => {
-      setEditing(null);
-      void refresh();
-    },
-    onCancel: () => setEditing(null),
-  };
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   return (
     <div data-screen-id="PG-DSN-27-T2">
       <h2 className="mb-3 text-xl font-bold text-text-strong">무결성</h2>
@@ -142,6 +132,7 @@ export function IntegrityTab({ projectId }: { projectId: string }) {
             disabled={editing !== null}
             onClick={() => {
               setRemoving(null);
+              setNotice(null);
               setEditing({ id: null });
             }}
           >
@@ -151,29 +142,50 @@ export function IntegrityTab({ projectId }: { projectId: string }) {
       </div>
       {editing ? (
         <div className="mb-3">
-          {editing.id ? (
-            <RecordEditor {...editorProps} recordId={editing.id} heading="규칙 편집" />
-          ) : (
-            <DesignEditor
-              {...editorProps}
-              heading="규칙 더하기"
-              initial={emptyDraft('rule', { 'itr.kind': kind })}
-            />
-          )}
+          <DesignWritePanel
+            projectId={projectId}
+            kind="rule"
+            recordId={editing.id ?? undefined}
+            title={editing.id ? '규칙 편집' : '규칙 더하기'}
+            initialValues={newValues('rule', { 'itr.kind': kind })}
+            onSaved={() => setEditing(null)}
+            onClose={() => setEditing(null)}
+          />
         </div>
       ) : null}
       {removing ? (
         <div className="mb-3">
-          <RemoveConfirm
-            what={`규칙 ${removing.no}`}
-            record={removing}
-            onDone={() => {
+          <TrashConfirm
+            projectId={projectId}
+            targets={[
+              {
+                id: removing.id,
+                no: removing.no,
+                title: removing.title ?? '',
+                version: removing.version,
+              },
+            ]}
+            designId="PG-DSN-27-T2:b-del"
+            onDone={(results) => {
               setRemoving(null);
-              void refresh();
+              const summary = trashSummary(results);
+              setNotice(
+                summary.failed
+                  ? { ok: false, text: summary.failed }
+                  : { ok: true, text: summary.done ?? '' },
+              );
             }}
             onCancel={() => setRemoving(null)}
           />
         </div>
+      ) : null}
+      {notice ? (
+        <p
+          role={notice.ok ? 'status' : 'alert'}
+          className={'mb-3 ' + (notice.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+        >
+          {notice.text}
+        </p>
       ) : null}
       <div data-design-id="PG-DSN-27-T2:kind">
         <Tabs<Kind>
@@ -265,11 +277,13 @@ export function IntegrityTab({ projectId }: { projectId: string }) {
                                 편집
                               </Button>
                               <Button
-                                aria-label={`${row.no} 보관`}
-                                data-design-id="PG-DSN-27-T2:b-del"
-                                onClick={() => setRemoving(row)}
+                                aria-label={`${row.no} 삭제`}
+                                onClick={() => {
+                                  setNotice(null);
+                                  setRemoving(row);
+                                }}
                               >
-                                보관
+                                삭제
                               </Button>
                             </span>
                           ),

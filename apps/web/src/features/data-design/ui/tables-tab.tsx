@@ -9,10 +9,10 @@ import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { RecordListFrame } from '../../foundation/records';
-import { useDataDesignRefresh, useModel, useTables } from '../api/data-design';
+import { useModel, useTables } from '../api/data-design';
 import { NO_SUBJECT, subjectMap, tablePath, tabPath, type TableRecord } from '../model/data-design';
-import { canWriteDesign, emptyDraft } from '../model/forms';
-import { DesignEditor } from './design-editor';
+import { canWriteDesign, newValues } from '../model/forms';
+import { DesignWritePanel } from './design-write';
 import { DesignTrash } from './trash-panel';
 
 const SIZES = [25, 50, 100] as const;
@@ -51,7 +51,7 @@ function readQuery(search: URLSearchParams) {
 /**
  * 테이블 정의서 — 테이블을 이름 · 번호로 찾고, 주제 영역 · 상태로 거르고, 살필 것의 수를 본다. 왼쪽 목차는 주제 영역마다의 테이블 수(누르면 그
  * 영역만). 줄을 누르면 테이블 상세(컬럼 · 관계 · 무결성 · 추적 링크)로 간다. [테이블 만들기]는 옆 패널에서 만들고 그 상세로 간다.
- * [휴지통]은 보관한 테이블 · 컬럼 · 관계 · 규칙을 보고 되살린다. DDL 가져오기는 아직 두지 않는다.
+ * [휴지통]은 휴지통에 옮긴 테이블 · 컬럼 · 관계 · 규칙을 보고 복원한다(공통 휴지통 목록).
  */
 export function TablesTab({ projectId }: { projectId: string }) {
   const [search, setSearch] = useSearchParams();
@@ -62,7 +62,6 @@ export function TablesTab({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
   const permissions = useProjectPermissions(projectId);
   const canWrite = canWriteDesign(permissions.data);
-  const refresh = useDataDesignRefresh(projectId);
   const update = (name: string, value: string) => {
     const next = new URLSearchParams(search);
     if (value) next.set(name, value);
@@ -268,26 +267,20 @@ export function TablesTab({ projectId }: { projectId: string }) {
       bands={
         <div className="mb-3 flex flex-col gap-2">
           {panel === 'new' ? (
-            <DesignEditor
+            <DesignWritePanel
               projectId={projectId}
               kind="table"
-              heading="테이블 만들기"
-              initial={emptyDraft('table', {
-                'tbl.subject': query.subject === NO_SUBJECT ? '' : query.subject,
+              title="테이블 만들기"
+              initialValues={newValues('table', {
+                ...(query.subject && query.subject !== NO_SUBJECT
+                  ? { 'tbl.subject': query.subject }
+                  : {}),
               })}
-              tables={(model.data?.tables ?? []).map((table) => ({
-                id: table.id,
-                label:
-                  `${table.no ?? ''} ${table.field_values?.['tbl.lname'] || table.title || ''}`.trim(),
-              }))}
-              saveDesignId="PG-DSN-22-T1:b-save"
-              cancelDesignId="PG-DSN-22-T1:b-cancel"
               onSaved={(id) => {
                 setPanel(null);
-                void refresh();
                 void navigate(tablePath(base, id));
               }}
-              onCancel={() => setPanel(null)}
+              onClose={() => setPanel(null)}
             />
           ) : null}
           {panel === 'trash' ? <DesignTrash projectId={projectId} canWrite={canWrite} /> : null}

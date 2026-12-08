@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
@@ -11,16 +12,17 @@ import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
-import { RecordDetailFrame, RecordFieldRow, RecordSection } from '../../foundation/records';
+import {
+  RecordDetailFrame,
+  RecordFieldRow,
+  RecordSection,
+  TrashConfirm,
+  trashSummary,
+  type TrashTarget,
+} from '../../foundation/records';
 import { RecordHistoryPanel } from '../../overview';
 import { TraceLinksPanel } from '../../trace';
-import {
-  useDataDesignRefresh,
-  useDataDesignStale,
-  useIncoming,
-  useModel,
-  useTableDetail,
-} from '../api/data-design';
+import { useDataDesignStale, useIncoming, useModel, useTableDetail } from '../api/data-design';
 import {
   parentNeed,
   relationFrom,
@@ -30,8 +32,8 @@ import {
   type ColumnRecord,
   type RelationRecord,
 } from '../model/data-design';
-import { canWriteDesign, emptyDraft, nextOrder } from '../model/forms';
-import { DesignEditor, RecordEditor, RemoveConfirm, type TableChoice } from './design-editor';
+import { canWriteDesign, newValues, nextOrder } from '../model/forms';
+import { DesignWritePanel } from './design-write';
 
 /** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 하나(새로 · 고침) */
 type Editing = { kind: 'table' } | { kind: 'column'; column?: ColumnRecord } | null;
@@ -45,24 +47,24 @@ const TABS = [
 /**
  * 테이블 상세 — 테이블 하나의 칸 · 컬럼 · 키와 제약 · 관계 · 색인 · 칸 역조회 · 걸린 무결성 규칙을 읽고, 관계로 이어진 테이블 · 무결성 규칙 · 추적
  * 링크로 건너간다. 조회는 본문 하나(컬럼 · 관계 한 번에)와 이름 찾기 하나(테이블 · 관계 — 목록과 함께 쓰는 캐시), 걸린 규칙 하나.
- * 쓰기: 테이블 칸 편집 · 보관, 컬럼 더하기 · 편집 · 보관 — 편집은 본문 위 편집 패널, 보관은 그 자리 확인 뒤 휴지통(테이블 정의서의 휴지통에서 되살림).
+ * 쓰기: 테이블 칸 편집 · 삭제, 컬럼 더하기 · 편집 · 삭제 — 공통 편집 틀의 옆 패널과 공통 휴지통 확인(그 자리 한 번). 삭제한 것은 테이블 정의서의 휴지통에서 복원한다.
  */
 export function TableDetailPage({ projectId, tableId }: { projectId: string; tableId: string }) {
   const [search, setSearch] = useSearchParams();
   const base = '/projects/' + encodeURIComponent(projectId);
   const tab = TABS.find((item) => item.id === search.get('tab'))?.id ?? 'body';
-  const detail = useTableDetail(tableId);
-  const record = useRecord({ path: { record_id: tableId } }, { retry: false });
+  /** 이 테이블을 휴지통에 옮겼다 — 떠나는 동안 이 테이블의 조회를 다시 부르지 않는다(옮긴 기록은 「찾을 수 없음」) */
+  const [gone, setGone] = useState(false);
+  const detail = useTableDetail(tableId, !gone);
+  const record = useRecord({ path: { record_id: tableId } }, { retry: false, enabled: !gone });
   const model = useModel(projectId);
-  const incoming = useIncoming(tableId);
+  const incoming = useIncoming(tableId, !gone);
   const navigate = useNavigate();
-  const refresh = useDataDesignRefresh(projectId);
   const stale = useDataDesignStale(projectId);
   const canWrite = canWriteDesign(useProjectPermissions(projectId).data);
   const [editing, setEditing] = useState<Editing>(null);
-  const [removing, setRemoving] = useState<{ what: string; id: string; version: number } | null>(
-    null,
-  );
+  const [removing, setRemoving] = useState<TrashTarget | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const names = new Map(
     (model.data?.tables ?? []).map((table) => [
       table.id,
@@ -106,16 +108,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
       <span className="text-text-muted">볼 수 없는 테이블</span>
     );
   };
-  /** 고를 테이블 — 상위 유형은 자기 빼고, 컬럼이 가리키는 곳은 자기 포함(자기 참조) */
-  const allTables: TableChoice[] = (model.data?.tables ?? []).map((other) => ({
-    id: other.id,
-    label: `${other.no} ${other.title ?? ''}`.trim(),
-  }));
-  const choices = allTables.filter((other) => other.id !== table.id);
-  const saved = () => {
-    setEditing(null);
-    void refresh();
-  };
+  const saved = () => setEditing(null);
   const param = (name: string, value: string | undefined) => {
     const next = new URLSearchParams(search);
     if (value === undefined) next.delete(name);
@@ -146,6 +139,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                 disabled={editing !== null}
                 onClick={() => {
                   setRemoving(null);
+                  setNotice(null);
                   setEditing({ kind: 'table' });
                 }}
               >
@@ -153,11 +147,17 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
               </Button>
               <Button
                 data-design-id="PG-DSN-22:b-del"
-                onClick={() =>
-                  setRemoving({ what: `테이블 ${table.no}`, id: table.id, version: table.version })
-                }
+                onClick={() => {
+                  setNotice(null);
+                  setRemoving({
+                    id: table.id,
+                    no: table.no,
+                    title: table.title ?? '',
+                    version: table.version,
+                  });
+                }}
               >
-                보관
+                삭제
               </Button>
             </>
           ) : null}
@@ -188,33 +188,49 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
     >
       {removing ? (
         <div className="mb-3">
-          <RemoveConfirm
-            what={removing.what}
-            record={removing}
+          <TrashConfirm
+            projectId={projectId}
+            targets={[removing]}
+            designId={removing.id === table.id ? 'PG-DSN-22:b-del' : undefined}
             onCancel={() => setRemoving(null)}
-            onDone={() => {
+            onDone={(results) => {
               setRemoving(null);
-              if (removing.id === table.id) {
-                // 보관한 테이블의 상세를 다시 읽지 않게 낡음만 표시하고 정의서로 간다
+              const summary = trashSummary(results);
+              if (removing.id === table.id && results[0]?.ok) {
+                // 옮긴 테이블의 조회를 먼저 끈다 — 공통 확인이 곧바로 다시 읽기를 부르므로 그리기를 기다리지 않고 지금 반영한다.
+                // 같은 범위는 낡음만 표시하고 정의서로 간다(옮겨 간 화면이 열리며 새로 읽는다)
+                flushSync(() => setGone(true));
                 void stale();
                 void navigate(tabPath(base, 'tables'));
-              } else void refresh();
+                return;
+              }
+              setNotice(
+                summary.failed
+                  ? { ok: false, text: summary.failed }
+                  : { ok: true, text: summary.done ?? '' },
+              );
             }}
           />
         </div>
       ) : null}
+      {notice ? (
+        <p
+          role={notice.ok ? 'status' : 'alert'}
+          className={'mb-3 ' + (notice.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+        >
+          {notice.text}
+        </p>
+      ) : null}
       {editing?.kind === 'table' ? (
         <div className="mb-4">
-          <RecordEditor
-            recordId={table.id}
+          <DesignWritePanel
             projectId={projectId}
             kind="table"
-            heading={`${table.no} 편집`}
-            tables={choices}
-            saveDesignId="PG-DSN-22-T1:b-save"
-            cancelDesignId="PG-DSN-22-T1:b-cancel"
+            recordId={table.id}
+            selfId={table.id}
+            title={`${table.no} 편집`}
             onSaved={saved}
-            onCancel={() => setEditing(null)}
+            onClose={() => setEditing(null)}
           />
         </div>
       ) : null}
@@ -322,32 +338,22 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
               ) : null}
               {editing?.kind === 'column' ? (
                 <div className="mb-3" data-design-id="PG-DSN-22-T1:f-col">
-                  {editing.column ? (
-                    <RecordEditor
-                      recordId={editing.column.id}
-                      projectId={projectId}
-                      kind="column"
-                      heading={`컬럼 ${editing.column.field_values?.['col.lname'] ?? ''} 편집`}
-                      fixed={{ 'col.table': table.id }}
-                      tables={allTables}
-                      onSaved={saved}
-                      onCancel={() => setEditing(null)}
-                    />
-                  ) : (
-                    <DesignEditor
-                      projectId={projectId}
-                      kind="column"
-                      heading="컬럼 더하기"
-                      initial={emptyDraft('column', {
-                        'col.order': String(nextOrder(data.columns)),
-                        'col.view': '둘 다',
-                      })}
-                      fixed={{ 'col.table': table.id }}
-                      tables={allTables}
-                      onSaved={saved}
-                      onCancel={() => setEditing(null)}
-                    />
-                  )}
+                  <DesignWritePanel
+                    projectId={projectId}
+                    kind="column"
+                    recordId={editing.column?.id}
+                    title={
+                      editing.column
+                        ? `컬럼 ${editing.column.field_values?.['col.lname'] ?? ''} 편집`
+                        : '컬럼 더하기'
+                    }
+                    initialValues={newValues('column', {
+                      'col.table': table.id,
+                      'col.order': nextOrder(data.columns),
+                    })}
+                    onSaved={saved}
+                    onClose={() => setEditing(null)}
+                  />
                 </div>
               ) : null}
               <div data-design-id="PG-DSN-22-T1:t-col">
@@ -434,16 +440,18 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                                     편집
                                   </Button>
                                   <Button
-                                    aria-label={`${name} 보관`}
-                                    onClick={() =>
+                                    aria-label={`${name} 삭제`}
+                                    onClick={() => {
+                                      setNotice(null);
                                       setRemoving({
-                                        what: `컬럼 ${name}`,
                                         id: row.id,
+                                        no: row.no,
+                                        title: name,
                                         version: row.version,
-                                      })
-                                    }
+                                      });
+                                    }}
                                   >
-                                    보관
+                                    삭제
                                   </Button>
                                 </span>
                               );

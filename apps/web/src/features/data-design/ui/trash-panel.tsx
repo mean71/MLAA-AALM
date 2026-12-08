@@ -1,22 +1,23 @@
 import { useState } from 'react';
 
-import { formatWhen } from '../../../shared/lib/when';
-import { DataTable } from '../../../shared/ui/data-grid/data-table';
-import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { useDataDesignRefresh, useDesignTrash } from '../api/data-design';
+import { TrashList } from '../../foundation/records';
+import { useDataDesignRefresh } from '../api/data-design';
 import { KINDS, type DesignKind } from '../model/forms';
-import { RestoreButton } from './design-editor';
+
+/** 종류마다 복원 자리의 화면 설계 항목 ID(설계에 복원 자리가 있는 종류만 — 나머지는 공통 휴지통 목록의 ID) */
+const RESTORE_IDS: Partial<Record<DesignKind, string>> = {
+  table: 'PG-DSN-22:b-restore',
+  rule: 'PG-DSN-27-T2:b-restore',
+};
 
 /**
- * 데이터 설계의 휴지통 — 보관한 테이블 · 컬럼 · 관계 · 규칙을 종류마다 보고 되살린다. 옮긴 때가 늦은 것부터, 25줄씩.
+ * 데이터 설계의 휴지통 — 옮긴 테이블 · 컬럼 · 관계 · 규칙을 종류마다 보고 복원한다(공통 휴지통 목록, 옮긴 때가 늦은 것부터 25줄씩).
+ * 공통 목록은 종류 하나를 받으므로 종류 고르기는 이 화면이 둔다.
  */
 export function DesignTrash({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {
   const [kind, setKind] = useState<DesignKind>('table');
   const [page, setPage] = useState(1);
-  const trashed = useDesignTrash(projectId, kind, page, true);
   const refresh = useDataDesignRefresh(projectId);
-  type Row = NonNullable<typeof trashed.data>['items'][number];
-
   return (
     <section aria-label="데이터 설계 휴지통" className="flex flex-col gap-2">
       <div role="group" aria-label="휴지통의 종류" className="flex flex-wrap gap-2">
@@ -40,45 +41,18 @@ export function DesignTrash({ projectId, canWrite }: { projectId: string; canWri
           </button>
         ))}
       </div>
-      {trashed.isError && !trashed.data ? (
-        <ErrorState
-          error={trashed.error}
-          onRetry={() => void trashed.refetch()}
-          retrying={trashed.isFetching}
-        />
-      ) : (
-        <DataTable<Row>
-          label={`휴지통의 ${KINDS[kind]}`}
-          columns={[
-            {
-              key: 'no',
-              header: '번호',
-              cell: (row) => <span className="font-mono">{row.no}</span>,
-            },
-            { key: 'title', header: '이름', className: 'min-w-48', cell: (row) => row.title ?? '' },
-            { key: 'at', header: '옮긴 때', cell: (row) => formatWhen(row.trashed_at) },
-            ...(canWrite
-              ? [
-                  {
-                    key: 'actions',
-                    header: '줄 동작',
-                    cell: (row: Row) => (
-                      <RestoreButton
-                        record={{ id: row.id, version: row.version }}
-                        label={row.title ?? row.no ?? ''}
-                        onDone={() => void refresh()}
-                      />
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-          rows={trashed.data?.items}
-          rowKey={(row) => row.id}
-          emptyText={`휴지통에 ${KINDS[kind]}이(가) 없습니다 — 보관한 것은 여기 머뭅니다`}
-          paging={{ page, size: 25, total: trashed.data?.total ?? 0, onPage: setPage }}
-        />
-      )}
+      <TrashList
+        key={kind}
+        projectId={projectId}
+        kind={KINDS[kind]}
+        canWrite={canWrite}
+        page={page}
+        size={25}
+        onPage={setPage}
+        label={`휴지통의 ${KINDS[kind]}`}
+        designId={RESTORE_IDS[kind]}
+        onRestored={() => void refresh()}
+      />
     </section>
   );
 }

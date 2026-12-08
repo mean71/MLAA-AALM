@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
 import { TextareaField, TextField } from '../../../shared/ui/base/field';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
@@ -73,7 +74,7 @@ function Chips<T extends string>({
 /**
  * 스키마 비교 — 실제 DB의 정의 글(DDL)을 붙여 넣거나 파일로 올려 읽고, 설계의 테이블 · 컬럼과 견준다. 읽은 글과 결과는 저장하지 않는다(열 때마다 셈).
  * 먼저 짝이 맞은 수 · 짝 없는 수를 보이고, 줄마다 같음 · 정의가 다름 · 설계에만 · DB에만으로 가른다. 설계 줄은 테이블 상세로 가서 그 자리에서 고친다.
- * DB에만 있는 테이블은 [설계로 들이기]로 초안(테이블 · 컬럼)을 만든다 — 휴지통으로 되돌릴 수 있다.
+ * DB에만 있는 테이블은 [설계로 들이기]로 초안(테이블 · 컬럼)을 만든다 — 휴지통에서 복원할 수 있다.
  */
 export function CompareTab({ projectId }: { projectId: string }) {
   const [current, setCurrent] = useState(() => loaded.get(projectId));
@@ -125,8 +126,10 @@ export function CompareTab({ projectId }: { projectId: string }) {
   if (!current) {
     return (
       <section aria-label="정의 가져오기" className="flex max-w-3xl flex-col gap-3">
-        <h2 className="text-xl font-bold text-text-strong">스키마 비교</h2>
-        <p className="text-md text-text-muted">
+        <h2 data-design-id="PG-DSN-21-D1:title" className="text-xl font-bold text-text-strong">
+          스키마 비교
+        </h2>
+        <p data-design-id="PG-DSN-21-D1:d-note" className="text-md text-text-muted">
           실제 DB의 정의 글을 읽어 설계와 견줍니다. PostgreSQL이면{' '}
           <code>pg_dump --schema-only</code>의 글이나 변경 파일을 차례대로 이은 글을 붙여 넣습니다.
           읽은 글은 이 창에서 계산에만 쓰고 저장하지 않습니다.
@@ -140,6 +143,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
         />
         <div className="flex flex-wrap items-center gap-2">
           <Button
+            data-design-id="PG-DSN-21-D1:b-read"
             variant="primary"
             disabled={!text.trim()}
             onClick={() => read('붙여 넣은 글', text)}
@@ -149,6 +153,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
           <label className="text-md text-text-muted">
             또는 파일(.sql){' '}
             <input
+              data-design-id="PG-DSN-21-D1:f-file"
               type="file"
               accept=".sql,.txt,text/plain"
               aria-label="정의 파일 고르기"
@@ -265,7 +270,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
         <h2 ref={heading} tabIndex={-1} className="text-xl font-bold text-text-strong">
           스키마 비교
         </h2>
-        <span className="text-md text-text-muted">
+        <span data-design-id="PG-DSN-21-D1:t-skip" className="text-md text-text-muted">
           {current.name} — 테이블 {current.schema.tables.length} · 읽은 문{' '}
           {current.schema.statements} · 건너뛴 문 {current.schema.skipped}
           {current.schema.problems.length
@@ -285,6 +290,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
       </div>
       {counts ? (
         <p
+          data-design-id="PG-DSN-21-D1:n-sum"
           role="status"
           className="rounded-md border border-surface-border bg-surface-raised px-3 py-2 text-lg"
         >
@@ -301,7 +307,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
         <p className="text-md text-text-muted">설계를 읽는 중…</p>
       )}
       {canWrite && dbOnly.length ? (
-        <div className="flex flex-wrap items-center gap-2">
+        <div data-design-id="PG-DSN-21-D1:t-add" className="flex flex-wrap items-center gap-2">
           {confirming ? (
             <div
               role="group"
@@ -310,12 +316,18 @@ export function CompareTab({ projectId }: { projectId: string }) {
             >
               <span>
                 DB에만 있는 테이블 {dbOnly.length}을(를) 설계 초안(테이블 · 컬럼)으로 만듭니다 —
-                휴지통으로 되돌릴 수 있습니다
+                휴지통에서 복원할 수 있습니다
               </span>
-              <Button variant="primary" onClick={() => void startImport()}>
+              <Button
+                data-design-id="PG-DSN-21-D1:b-save"
+                variant="primary"
+                onClick={() => void startImport()}
+              >
                 들이기
               </Button>
-              <Button onClick={() => setConfirming(false)}>그만두기</Button>
+              <Button data-design-id="PG-DSN-21-D1:b-cancel" onClick={() => setConfirming(false)}>
+                {t('common.cancel')}
+              </Button>
             </div>
           ) : (
             <Button disabled={Boolean(importing)} onClick={() => setConfirming(true)}>

@@ -95,6 +95,8 @@ export function DataDesignHub({
           {TABS.map((item) => (
             <li key={item.id}>
               <NavLink
+                // 스키마 비교 탭 — 테이블 정의서 · 관계 모델의 「스키마 비교」 링크 자리(따로 링크를 두지 않음)
+                data-design-id={item.id === 'compare' ? 'PG-DSN-21:l-cmp' : undefined}
                 to={tabPath(base, item.id)}
                 aria-current={item.id === tab ? 'page' : undefined}
                 className={cn(
@@ -104,7 +106,12 @@ export function DataDesignHub({
                     : 'text-text-muted hover:text-text-strong',
                 )}
               >
-                <span className={cn(item.id === tab && 'font-semibold')}>{item.label}</span>
+                <span
+                  data-design-id={item.id === 'compare' ? 'PG-DSN-20:l-cmp' : undefined}
+                  className={cn(item.id === tab && 'font-semibold')}
+                >
+                  {item.label}
+                </span>
                 <span className="text-sm text-text-subtle">{item.note}</span>
               </NavLink>
             </li>

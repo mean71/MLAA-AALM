@@ -1,6 +1,7 @@
 /**
  * 정의 들이기 — DB에만 있는 테이블을 설계 초안(테이블 · 컬럼 기록)으로 만드는 일괄 쓰기 묶음을 짠다. 순수 함수.
- * 한 번에 보내는 건 수는 계약의 상한(500) 안. 컬럼이 가리키는 컬럼(외래 키)은 모든 기록을 만든 뒤 칸 고치기로 잇는다
+ * 한 번에 보내는 건 수는 계약의 상한(500) 안. 컬럼이 가리키는 컬럼(외래 키)은 모든 기록을 만든 뒤 고치기(버전 1의 값 묶음 + 가리키는 컬럼)로 잇는다
+ * — 서버의 일괄 쓰기가 칸 고치기에도 값 묶음을 요구하므로 통째 고치기로 보낸다.
  * — 묶음이 여럿으로 나뉘어도 가리킬 기록이 먼저 있게.
  */
 import type { DbTable } from './ddl';
@@ -8,14 +9,13 @@ import type { DbTable } from './ddl';
 export const BATCH_LIMIT = 500;
 
 export interface BatchItem {
-  op: '만들기' | '칸 고치기';
+  op: '만들기' | '고치기';
   client_key: string;
   record_id: string;
   kind?: string;
   title?: string;
   field_values?: Record<string, unknown>;
   base_version?: number;
-  changes?: { path: { field: string }; new_value: unknown }[];
 }
 
 /** 시각이 앞에 든 UUID(v7) — 화면이 새 기록 ID를 정할 때 */
@@ -53,7 +53,7 @@ export interface ExistingColumn {
 export interface ImportPlan {
   /** 만들기 묶음들 — 묶음마다 테이블과 그 컬럼이 함께 */
   creates: BatchItem[][];
-  /** 외래 키 잇기 묶음들(칸 고치기) */
+  /** 외래 키 잇기 묶음들(고치기) */
   links: BatchItem[][];
   tables: number;
   columns: number;
@@ -74,7 +74,11 @@ export function planImport(
   const creates: BatchItem[][] = [];
   let current: BatchItem[] = [];
   let columnCount = 0;
-  const planned: { table: DbTable; ids: Map<string, string> }[] = [];
+  const planned: {
+    table: DbTable;
+    ids: Map<string, string>;
+    created: Map<string, { title: string; values: Record<string, unknown> }>;
+  }[] = [];
   for (const table of tables) {
     const tableId = newId();
     const items: BatchItem[] = [
@@ -94,6 +98,7 @@ export function planImport(
       },
     ];
     const ids = new Map<string, string>();
+    const created = new Map<string, { title: string; values: Record<string, unknown> }>();
     table.columns.forEach((column, index) => {
       const id = newId();
       ids.set(column.name, id);
@@ -110,6 +115,7 @@ export function planImport(
         'col.view': '둘 다',
       };
       if (column.default !== undefined) values['col.default'] = column.default.slice(0, 500);
+      created.set(column.name, { title: String(values['col.lname']), values });
       items.push({
         op: '만들기',
         client_key: `c:${table.key}.${column.name}`,
@@ -125,13 +131,13 @@ export function planImport(
       current = [];
     }
     current.push(...items);
-    planned.push({ table, ids });
+    planned.push({ table, ids, created });
   }
   if (current.length) creates.push(current);
 
   const linkItems: BatchItem[] = [];
   const unlinked: string[] = [];
-  for (const { table, ids } of planned) {
+  for (const { table, ids, created } of planned) {
     for (const fk of table.foreignKeys) {
       if (fk.columns.length !== 1 || fk.refColumns.length !== 1) {
         unlinked.push(`${table.name}(${fk.columns.join(', ')})`);
@@ -139,16 +145,18 @@ export function planImport(
       }
       const target = columnIds.get(`${fk.refTable.split('.').pop()}.${fk.refColumns[0]}`);
       const own = ids.get(fk.columns[0]!);
-      if (!target || !own) {
+      const first = created.get(fk.columns[0]!);
+      if (!target || !own || !first) {
         unlinked.push(`${table.name}.${fk.columns[0]}`);
         continue;
       }
       linkItems.push({
-        op: '칸 고치기',
+        op: '고치기',
         client_key: `fk:${table.key}.${fk.columns[0]}`,
         record_id: own,
         base_version: 1,
-        changes: [{ path: { field: 'col.fk' }, new_value: target }],
+        title: first.title,
+        field_values: { ...first.values, 'col.fk': target },
       });
     }
   }

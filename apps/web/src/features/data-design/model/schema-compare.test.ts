@@ -200,7 +200,7 @@ describe('설계 ↔ DB 대조', () => {
 });
 
 describe('정의 들이기', () => {
-  it('DB에만 있는 테이블을 테이블 · 컬럼 초안으로, 외래 키는 만든 뒤 칸 고치기로 잇는다', () => {
+  it('DB에만 있는 테이블을 테이블 · 컬럼 초안으로, 외래 키는 만든 뒤 고치기로 잇는다', () => {
     let n = 0;
     const plan = planImport(parseDdl(DDL).tables, [], () => `id-${++n}`);
     expect(plan).toMatchObject({ tables: 2, columns: 7, unlinked: [] });
@@ -226,13 +226,16 @@ describe('정의 들이기', () => {
         'col.notnull': true,
       },
     });
+    // 서버의 일괄 쓰기가 칸 고치기에도 값 묶음을 요구하므로 — 만든 값 묶음 그대로에 가리키는 컬럼만 더해 고친다
+    const created = items.find((item) => item.record_id === 'id-8');
     expect(plan.links.flat()).toEqual([
       {
-        op: '칸 고치기',
+        op: '고치기',
         client_key: 'fk:app.orders.account_id',
         record_id: 'id-8',
         base_version: 1,
-        changes: [{ path: { field: 'col.fk' }, new_value: 'id-2' }],
+        title: created?.title,
+        field_values: { ...created?.field_values, 'col.fk': 'id-2' },
       },
     ]);
   });

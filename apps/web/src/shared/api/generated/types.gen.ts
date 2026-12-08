@@ -3865,6 +3865,14 @@ export type DetailedDesignSummary = {
      */
     authz_designs: number;
     /**
+     * 프로그램 설계의 칸마다 채운 기록 수(맡은 일 · 입력 · 처리 로직 · 출력 · 예외 처리 · 성능 고려 차례)
+     */
+    program_fields: Array<DesignFieldFill>;
+    /**
+     * 시험 케이스와 이어진 프로그램 설계 수
+     */
+    programs_tested: number;
+    /**
      * 상태 전이 기록마다 살필 것(번호 차례)
      */
     checks: Array<{
@@ -3963,6 +3971,24 @@ export type AuthzMatrix = {
         no: number;
         no_role: number;
     };
+};
+
+/**
+ * 설계 기록의 칸 하나를 채운 기록 수
+ */
+export type DesignFieldFill = {
+    /**
+     * 칸(맡은 일은 description)
+     */
+    key: string;
+    /**
+     * 칸 이름
+     */
+    label: string;
+    /**
+     * 채운 기록 수
+     */
+    filled: number;
 };
 
 /**

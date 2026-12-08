@@ -38,7 +38,18 @@ public final class DetailedDesignDtos {
       @JsonProperty("transitions_without_test") int transitionsWithoutTest,
       int sequences,
       @JsonProperty("authz_designs") int authzDesigns,
+      @JsonProperty("program_fields") List<DesignFieldFill> programFields,
+      @JsonProperty("programs_tested") int programsTested,
       List<StateMachineCheck> checks) {}
+
+  /**
+   * 프로그램 설계의 칸 하나를 채운 기록 수.
+   *
+   * @param key 칸(맡은 일은 description)
+   * @param label 칸 이름
+   * @param filled 채운 프로그램 설계 수
+   */
+  public record DesignFieldFill(String key, String label, int filled) {}
 
   /**
    * 상태 전이 기록 하나의 살필 것.

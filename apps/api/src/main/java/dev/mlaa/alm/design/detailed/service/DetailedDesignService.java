@@ -15,6 +15,7 @@ import dev.mlaa.alm.design.detailed.dto.DetailedDesignDtos.AuthzHead;
 import dev.mlaa.alm.design.detailed.dto.DetailedDesignDtos.AuthzMatrix;
 import dev.mlaa.alm.design.detailed.dto.DetailedDesignDtos.AuthzRole;
 import dev.mlaa.alm.design.detailed.dto.DetailedDesignDtos.DetailedDesignSummary;
+import dev.mlaa.alm.design.detailed.dto.DetailedDesignDtos.DesignFieldFill;
 import dev.mlaa.alm.design.detailed.dto.DetailedDesignDtos.StateMachineCheck;
 import dev.mlaa.alm.design.detailed.mapper.DetailedDesignMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
@@ -93,6 +94,14 @@ public class DetailedDesignService {
         untested,
         counts.sequences(),
         counts.authzDesigns(),
+        List.of(
+            new DesignFieldFill("description", "맡은 일", counts.programsWithDuty()),
+            new DesignFieldFill("pgm.input", "입력", counts.programsWithInput()),
+            new DesignFieldFill("pgm.logic", "처리 로직", counts.programsWithLogic()),
+            new DesignFieldFill("pgm.output", "출력", counts.programsWithOutput()),
+            new DesignFieldFill("pgm.exception", "예외 처리", counts.programsWithException()),
+            new DesignFieldFill("pgm.perf", "성능 고려", counts.programsWithPerf())),
+        counts.programsTested(),
         checks);
   }
 

@@ -2019,30 +2019,6 @@ export const zFieldValuesAzd = z.object({
 });
 
 /**
- * 상세 설계 현황 — 휴지통 밖 기록의 지금 버전에서 조회 때 센 값(저장하지 않음)
- */
-export const zDetailedDesignSummary = z.object({
-    programs: z.int(),
-    programs_without_location: z.int(),
-    state_machines: z.int(),
-    states: z.int(),
-    transitions: z.int(),
-    unreachable_states: z.int(),
-    dead_end_states: z.int(),
-    transitions_without_test: z.int(),
-    sequences: z.int(),
-    authz_designs: z.int(),
-    checks: z.array(z.object({
-        id: z.uuid(),
-        states: z.int(),
-        transitions: z.int(),
-        unreachable: z.array(z.string()),
-        dead_end: z.array(z.string()),
-        tested: z.boolean()
-    }))
-});
-
-/**
  * 권한 매트릭스 — 권한 설계 기록 하나의 머리 · 역할 · 행위 · 셀과 수(한 번의 조회). 이 서비스의 권한 설정은 읽지 않는다
  */
 export const zAuthzMatrix = z.object({
@@ -2103,6 +2079,41 @@ export const zAuthzMatrix = z.object({
         no: z.int(),
         no_role: z.int()
     })
+});
+
+/**
+ * 설계 기록의 칸 하나를 채운 기록 수
+ */
+export const zDesignFieldFill = z.object({
+    key: z.string(),
+    label: z.string(),
+    filled: z.int()
+});
+
+/**
+ * 상세 설계 현황 — 휴지통 밖 기록의 지금 버전에서 조회 때 센 값(저장하지 않음)
+ */
+export const zDetailedDesignSummary = z.object({
+    programs: z.int(),
+    programs_without_location: z.int(),
+    state_machines: z.int(),
+    states: z.int(),
+    transitions: z.int(),
+    unreachable_states: z.int(),
+    dead_end_states: z.int(),
+    transitions_without_test: z.int(),
+    sequences: z.int(),
+    authz_designs: z.int(),
+    program_fields: z.array(zDesignFieldFill),
+    programs_tested: z.int(),
+    checks: z.array(z.object({
+        id: z.uuid(),
+        states: z.int(),
+        transitions: z.int(),
+        unreachable: z.array(z.string()),
+        dead_end: z.array(z.string()),
+        tested: z.boolean()
+    }))
 });
 
 /**

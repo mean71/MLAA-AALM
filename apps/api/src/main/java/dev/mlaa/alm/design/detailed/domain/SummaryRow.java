@@ -6,4 +6,11 @@ public record SummaryRow(
     int programsWithoutLocation,
     int stateMachines,
     int sequences,
-    int authzDesigns) {}
+    int authzDesigns,
+    int programsWithDuty,
+    int programsWithInput,
+    int programsWithLogic,
+    int programsWithOutput,
+    int programsWithException,
+    int programsWithPerf,
+    int programsTested) {}

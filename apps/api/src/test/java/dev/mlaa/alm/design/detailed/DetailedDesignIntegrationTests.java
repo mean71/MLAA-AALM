@@ -129,6 +129,42 @@ class DetailedDesignIntegrationTests {
   }
 
   @Test
+  void 조건_셀에_조건_글이_없으면_그_칸을_짚어_422로_막는다() throws Exception {
+    String body = AUTHZ.replace(",\"azc.rule\":\"본인 담당 주문만\"", "");
+    assertThat(body).isNotEqualTo(AUTHZ);
+    mvc.perform(flows.write("/api/v1/projects/" + project + "/records", body, admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"))
+        .andExpect(jsonPath("$.errors[0].field").value("/field_values/azc_lines/3/azc.rule"));
+    // 아무것도 저장되지 않았다
+    assertThat(matrix().path("roles").size()).isZero();
+  }
+
+  @Test
+  void 셀의_역할과_행위는_그_버전에_있어야_하고_역할만_모든_역할을_받는다() throws Exception {
+    String role =
+        AUTHZ.replace(
+            "\"azc.action\":\"P-REFUND\",\"azc.role\":\"R-AGENT\"",
+            "\"azc.action\":\"P-REFUND\",\"azc.role\":\"R-NONE\"");
+    assertThat(role).isNotEqualTo(AUTHZ);
+    mvc.perform(flows.write("/api/v1/projects/" + project + "/records", role, admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"))
+        .andExpect(jsonPath("$.errors[0].field").value("/field_values/azc_lines/4/azc.role"));
+    String action =
+        AUTHZ.replace(
+            "\"azc.action\":\"P-REFUND\",\"azc.role\":\"R-AGENT\"",
+            "\"azc.action\":\"P-NONE\",\"azc.role\":\"R-AGENT\"");
+    mvc.perform(flows.write("/api/v1/projects/" + project + "/records", action, admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/field_values/azc_lines/4/azc.action"));
+    // 아무것도 저장되지 않았다 — 「*」 셀이 든 원래 자료는 그대로 받는다
+    assertThat(matrix().path("roles").size()).isZero();
+    create(AUTHZ);
+    assertThat(matrix().path("roles").size()).isEqualTo(2);
+  }
+
+  @Test
   void 없는_기록이나_남의_프로젝트는_없는_것으로_답한다() throws Exception {
     create(AUTHZ);
     mvc.perform(
@@ -199,5 +235,10 @@ class DetailedDesignIntegrationTests {
     assertThat(summary.path("checks").get(0).path("unreachable").get(0).asString()).isEqualTo("보류");
     assertThat(summary.path("checks").get(0).path("tested").asBoolean()).isFalse();
     assertThat(summary.path("sequences").asInt()).isZero();
+    // 프로그램 설계의 칸마다 채운 수 — 맡은 일 · 입력 · 처리 로직 · 출력 · 예외 처리 · 성능 고려 차례
+    assertThat(summary.path("program_fields").size()).isEqualTo(6);
+    assertThat(summary.path("program_fields").get(0).path("label").asString()).isEqualTo("맡은 일");
+    assertThat(summary.path("program_fields").get(0).path("filled").asInt()).isEqualTo(1);
+    assertThat(summary.path("programs_tested").asInt()).isZero();
   }
 }

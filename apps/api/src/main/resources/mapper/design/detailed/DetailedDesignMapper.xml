@@ -9,6 +9,13 @@
       <arg column="state_machines" javaType="_int"/>
       <arg column="sequences" javaType="_int"/>
       <arg column="authz_designs" javaType="_int"/>
+      <arg column="programs_with_duty" javaType="_int"/>
+      <arg column="programs_with_input" javaType="_int"/>
+      <arg column="programs_with_logic" javaType="_int"/>
+      <arg column="programs_with_output" javaType="_int"/>
+      <arg column="programs_with_exception" javaType="_int"/>
+      <arg column="programs_with_perf" javaType="_int"/>
+      <arg column="programs_tested" javaType="_int"/>
     </constructor>
   </resultMap>
 
@@ -96,7 +103,18 @@
                               and coalesce(v.field_values ->> 'pgm.module', '') = '') as programs_without_location,
            count(*) filter (where l.kind = '상태 전이') as state_machines,
            count(*) filter (where l.kind = '시퀀스') as sequences,
-           count(*) filter (where l.kind = '권한 설계') as authz_designs
+           count(*) filter (where l.kind = '권한 설계') as authz_designs,
+           count(*) filter (where l.kind = '프로그램 설계' and coalesce(v.description, '') &lt;&gt; '') as programs_with_duty,
+           count(*) filter (where l.kind = '프로그램 설계' and coalesce(v.field_values ->> 'pgm.input', '') &lt;&gt; '') as programs_with_input,
+           count(*) filter (where l.kind = '프로그램 설계' and coalesce(v.field_values ->> 'pgm.logic', '') &lt;&gt; '') as programs_with_logic,
+           count(*) filter (where l.kind = '프로그램 설계' and coalesce(v.field_values ->> 'pgm.output', '') &lt;&gt; '') as programs_with_output,
+           count(*) filter (where l.kind = '프로그램 설계' and coalesce(v.field_values ->> 'pgm.exception', '') &lt;&gt; '') as programs_with_exception,
+           count(*) filter (where l.kind = '프로그램 설계' and coalesce(v.field_values ->> 'pgm.perf', '') &lt;&gt; '') as programs_with_perf,
+           count(*) filter (where l.kind = '프로그램 설계'
+                              and exists (select 1 from mlaa.trace_link k
+                                            join mlaa.record o on o.id = case when k.from_id = l.id then k.to_id else k.from_id end
+                                           where (k.from_id = l.id or k.to_id = l.id) and k.ended_at is null
+                                             and o.kind = '시험 케이스' and o.trashed_at is null and o.purged_at is null)) as programs_tested
       from live l
       join mlaa.record_version v on v.rec_id = l.id and v.ver = l.ver
   </select>

@@ -37449,6 +37449,8 @@
      "transitions_without_test",
      "sequences",
      "authz_designs",
+     "program_fields",
+     "programs_tested",
      "checks"
     ],
     "properties": {
@@ -37491,6 +37493,17 @@
      "authz_designs": {
       "type": "integer",
       "description": "권한 설계 수"
+     },
+     "program_fields": {
+      "type": "array",
+      "description": "프로그램 설계의 칸마다 채운 기록 수(맡은 일 · 입력 · 처리 로직 · 출력 · 예외 처리 · 성능 고려 차례)",
+      "items": {
+       "$ref": "#/components/schemas/DesignFieldFill"
+      }
+     },
+     "programs_tested": {
+      "type": "integer",
+      "description": "시험 케이스와 이어진 프로그램 설계 수"
      },
      "checks": {
       "type": "array",
@@ -37765,6 +37778,29 @@
         "type": "integer"
        }
       }
+     }
+    }
+   },
+   "DesignFieldFill": {
+    "type": "object",
+    "description": "설계 기록의 칸 하나를 채운 기록 수",
+    "required": [
+     "key",
+     "label",
+     "filled"
+    ],
+    "properties": {
+     "key": {
+      "type": "string",
+      "description": "칸(맡은 일은 description)"
+     },
+     "label": {
+      "type": "string",
+      "description": "칸 이름"
+     },
+     "filled": {
+      "type": "integer",
+      "description": "채운 기록 수"
      }
     }
    }

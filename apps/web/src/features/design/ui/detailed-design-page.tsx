@@ -288,12 +288,14 @@ function Programs({ projectId }: { projectId: string }) {
 function StateMachines({
   projectId,
   checks,
+  onlyFlagged = false,
 }: {
   projectId: string;
   checks: ReadonlyMap<string, Check>;
+  onlyFlagged?: boolean;
 }) {
   const [keyword, setKeyword] = useState('');
-  const [only, setOnly] = useState(false);
+  const [only, setOnly] = useState(onlyFlagged);
   const [picked, setPicked] = useState('');
   const list = useDesignRecords(projectId, { kind: '상태 전이', keyword, page: 1, size: 100 });
   const record = useDesignRecord(picked);
@@ -808,14 +810,60 @@ export function DetailedDesignPage({ projectId }: { projectId: string }) {
             <h2 className="text-lg font-bold text-text-strong">상태 전이에서 살펴볼 것</h2>
             <div className="grid grid-cols-2 gap-2 tablet:grid-cols-4">
               <Tile label="상태 · 전이" value={(s?.states ?? 0) + (s?.transitions ?? 0)} />
-              <Tile label="들어갈 수 없는 상태" value={s?.unreachable_states} to={'?tab=states'} />
+              <Tile
+                label="들어갈 수 없는 상태"
+                value={s?.unreachable_states}
+                to={'?tab=states&only=1'}
+              />
               <Tile
                 label="끝이 아닌데 나갈 수 없는 상태"
                 value={s?.dead_end_states}
-                to={'?tab=states'}
+                to={'?tab=states&only=1'}
               />
-              <Tile label="시험 없는 전이" value={s?.transitions_without_test} to={'?tab=states'} />
+              <Tile
+                label="시험 없는 전이"
+                value={s?.transitions_without_test}
+                to={'?tab=states&only=1'}
+              />
             </div>
+            <h2 className="text-lg font-bold text-text-strong">프로그램 설계 — 칸마다 채운 수</h2>
+            <table
+              aria-label="프로그램 설계 — 칸마다 채운 수"
+              data-design-id="PG-DSN-40:t-fill"
+              className="w-full max-w-2xl border-collapse text-md"
+            >
+              <thead>
+                <tr>
+                  {['칸', '채운 프로그램', '빈 프로그램', '채움'].map((h) => (
+                    <th key={h} scope="col" className={PAPER_HEAD}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ...(s?.program_fields ?? []).map((f) => ({ label: f.label, filled: f.filled })),
+                  { label: '시험 케이스와 이어짐', filled: s?.programs_tested ?? 0 },
+                ].map((f) => {
+                  const total = s?.programs ?? 0;
+                  return (
+                    <tr key={f.label}>
+                      <th scope="row" className={PAPER_CELL + ' text-left font-normal'}>
+                        <Link to="?tab=programs" className="underline">
+                          {f.label}
+                        </Link>
+                      </th>
+                      <td className={PAPER_CELL}>{f.filled}</td>
+                      <td className={PAPER_CELL}>{total - f.filled}</td>
+                      <td className={PAPER_CELL}>
+                        {total ? Math.round((f.filled * 100) / total) + '%' : '해당 없음'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </section>
         )
       ) : tab === 'programs' ? (
@@ -823,7 +871,11 @@ export function DetailedDesignPage({ projectId }: { projectId: string }) {
       ) : tab === 'sequences' ? (
         <Sequences projectId={projectId} />
       ) : tab === 'states' ? (
-        <StateMachines projectId={projectId} checks={checks} />
+        <StateMachines
+          projectId={projectId}
+          checks={checks}
+          onlyFlagged={params.get('only') === '1'}
+        />
       ) : (
         <DocumentView projectId={projectId} summary={s} base={base} />
       )}

@@ -1,4 +1,4 @@
--- DB 정책 시험(상세 설계 · 권한 설계 줄 표) 01 — 줄 표 다섯의 조직 경계 · 넣기만 · 줄 ID · 겹침 · 조건 셀의 조건 글 · 종류 「권한 설계」
+-- DB 정책 시험(상세 설계 · 권한 설계 줄 표) 01 — 줄 표 다섯의 조직 경계 · 넣기만 · 줄 ID · 겹침 · 조건 셀의 조건 글 · 셀의 행위 참조 · 종류 「권한 설계」
 -- 파일 안에서는 위에서 아래로 돈다(앞 단계가 넣은 줄을 뒤 단계가 쓴다).
 -- 단계 머리: @test 이름(기대를 보는 시험) · @do(준비) / @as 접속 계정 / @expect ok|fail / @want 마지막 출력 줄
 
@@ -10,6 +10,18 @@ SELECT count(*) FILTER (WHERE c.relrowsecurity AND c.relforcerowsecurity),
        (SELECT count(*) FROM pg_policies p WHERE p.schemaname = 'mlaa' AND p.tablename IN ('stm_state', 'stm_transition', 'authz_design_role', 'authz_design_action', 'authz_design_cell') AND p.policyname = 'p_org')
 FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
 WHERE s.nspname = 'mlaa' AND c.relname IN ('stm_state', 'stm_transition', 'authz_design_role', 'authz_design_action', 'authz_design_cell');
+-- @end
+
+-- @test 끝 점검: 종류 CHECK 셋은 앞 변경 파일의 값을 모두 지키고 「권한 설계」 하나만 더했다(목록을 다시 쓰지 않음)
+-- @as admin
+-- @expect ok
+-- @want 3|3|3|3
+SELECT count(*) FILTER (WHERE d LIKE '%''권한 설계''%'),
+       count(*) FILTER (WHERE d LIKE '%''요구''%' AND d LIKE '%''무결성 규칙''%'),
+       count(*) FILTER (WHERE (length(d) - length(replace(d, '::text', ''))) / 6 = 59),
+       count(*)
+FROM (SELECT pg_get_constraintdef(k.oid) AS d FROM pg_constraint k
+      WHERE k.conname IN ('record_kind_check', 'record_kind_rule_kind_check', 'audit_log_target_kind_check')) s;
 -- @end
 
 -- @test 씨앗: 조직 둘 · 계정 · 프로젝트 · 권한 설계 하나씩(다음 줄 ID 4)
@@ -64,6 +76,15 @@ COMMIT;
 BEGIN;
 SET LOCAL app.org_id = '25000000-0000-4000-8000-0000000000a1';
 INSERT INTO mlaa.authz_design_cell (rec_id, ver, no, org_id, action_id, role_id, value, rule) VALUES ('25000000-0000-4000-8000-0000000000f1', 1, 4, '25000000-0000-4000-8000-0000000000a1', 'P-A', 'R-A', '허용', NULL);
+COMMIT;
+-- @end
+
+-- @test 셀: 그 버전에 없는 행위를 가리키는 셀은 넣지 못한다
+-- @as mlaa_app
+-- @expect fail
+BEGIN;
+SET LOCAL app.org_id = '25000000-0000-4000-8000-0000000000a1';
+INSERT INTO mlaa.authz_design_cell (rec_id, ver, no, org_id, action_id, role_id, value, rule) VALUES ('25000000-0000-4000-8000-0000000000f1', 1, 4, '25000000-0000-4000-8000-0000000000a1', 'P-X', 'R-A', '예', NULL);
 COMMIT;
 -- @end
 

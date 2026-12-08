@@ -2,13 +2,37 @@
 -- 꼴은 다른 줄 표와 같다: 기록 · 버전 · 줄 ID · 조직 + 줄의 칸. 버전은 고치지 않으므로 줄도 넣기만 한다.
 -- 권한 설계는 그 프로젝트가 만드는 시스템의 권한을 설계한 기록이다 — 이 서비스의 권한(권한 역할 · 직접 허용)과 잇는 칸이 없다.
 
--- 기록 종류 목록에 「권한 설계」를 더한다(기록 · 종류 규칙 · 감사 대상 종류 — 같은 목록)
-ALTER TABLE mlaa.record DROP CONSTRAINT record_kind_check;
-ALTER TABLE mlaa.record ADD CONSTRAINT record_kind_check CHECK (kind IN ('요구', '결정', 'WBS 요소', '결정 요청', '요구사항 문서', '화면', '화면 흐름', '화면 이동', '테이블', '컬럼', '테이블 관계', '색인', '전환 계획', '전환 회차', 'API', 'API 칸', '오류 코드', '외부 연계', '전문 항목', '아키텍처 요소', '아키텍처 관계', '자산', '신뢰 경계', '위협', '대응책', '시퀀스', '상태 전이', '프로그램 설계', '품질 속성 시나리오', '제약', '정의서 절 글', '그림', '시험 계획', '시험 시나리오', '시험 케이스', '시험 회차', '결함', '헌장', '목표', '성과 지표', '이해관계자', '페르소나', '원 요구', '업무 흐름', '활동', '문제점', '개선', '유스케이스', '위험', '기술 부채', '화면 설계서', '용량 산정', '조회 정의', '조회 항목', '보존 정책 항목', '테이블 제약', '모델링 방침', '무결성 규칙', '권한 설계'));
-ALTER TABLE mlaa.record_kind_rule DROP CONSTRAINT record_kind_rule_kind_check;
-ALTER TABLE mlaa.record_kind_rule ADD CONSTRAINT record_kind_rule_kind_check CHECK (kind IN ('요구', '결정', 'WBS 요소', '결정 요청', '요구사항 문서', '화면', '화면 흐름', '화면 이동', '테이블', '컬럼', '테이블 관계', '색인', '전환 계획', '전환 회차', 'API', 'API 칸', '오류 코드', '외부 연계', '전문 항목', '아키텍처 요소', '아키텍처 관계', '자산', '신뢰 경계', '위협', '대응책', '시퀀스', '상태 전이', '프로그램 설계', '품질 속성 시나리오', '제약', '정의서 절 글', '그림', '시험 계획', '시험 시나리오', '시험 케이스', '시험 회차', '결함', '헌장', '목표', '성과 지표', '이해관계자', '페르소나', '원 요구', '업무 흐름', '활동', '문제점', '개선', '유스케이스', '위험', '기술 부채', '화면 설계서', '용량 산정', '조회 정의', '조회 항목', '보존 정책 항목', '테이블 제약', '모델링 방침', '무결성 규칙', '권한 설계'));
-ALTER TABLE mlaa.audit_log DROP CONSTRAINT audit_log_target_kind_check;
-ALTER TABLE mlaa.audit_log ADD CONSTRAINT audit_log_target_kind_check CHECK (target_kind IN ('요구', '결정', 'WBS 요소', '결정 요청', '요구사항 문서', '화면', '화면 흐름', '화면 이동', '테이블', '컬럼', '테이블 관계', '색인', '전환 계획', '전환 회차', 'API', 'API 칸', '오류 코드', '외부 연계', '전문 항목', '아키텍처 요소', '아키텍처 관계', '자산', '신뢰 경계', '위협', '대응책', '시퀀스', '상태 전이', '프로그램 설계', '품질 속성 시나리오', '제약', '정의서 절 글', '그림', '시험 계획', '시험 시나리오', '시험 케이스', '시험 회차', '결함', '헌장', '목표', '성과 지표', '이해관계자', '페르소나', '원 요구', '업무 흐름', '활동', '문제점', '개선', '유스케이스', '위험', '기술 부채', '화면 설계서', '용량 산정', '조회 정의', '조회 항목', '보존 정책 항목', '테이블 제약', '모델링 방침', '무결성 규칙', '권한 설계'));
+-- 기록 종류 목록에 「권한 설계」를 더한다(기록 · 종류 규칙 · 감사 대상 종류 — 같은 목록).
+-- 목록 전체를 다시 쓰지 않고, 지금 DB에 걸린 CHECK의 값을 읽어 없을 때만 하나를 더한다 —
+-- 이 파일 앞뒤의 다른 변경 파일이 종류를 더해도 서로 지우지 않는다(병합 차례에 기대지 않음).
+DO $$
+DECLARE
+  c record;
+  def text;
+  vals text[];
+BEGIN
+  FOR c IN SELECT * FROM (VALUES
+      ('mlaa.record', 'record_kind_check', 'kind'),
+      ('mlaa.record_kind_rule', 'record_kind_rule_kind_check', 'kind'),
+      ('mlaa.audit_log', 'audit_log_target_kind_check', 'target_kind')) AS t(tbl, con, col)
+  LOOP
+    SELECT pg_get_constraintdef(k.oid) INTO def
+    FROM pg_constraint k WHERE k.conrelid = c.tbl::regclass AND k.conname = c.con;
+    IF def IS NULL OR position('ARRAY[' IN def) = 0 OR position('''''' IN def) > 0 THEN
+      RAISE EXCEPTION '%의 꼴이 예상과 다릅니다: %', c.con, def;
+    END IF;
+    SELECT array_agg(x.m[1] ORDER BY x.n) INTO vals
+    FROM regexp_matches(def, '''([^'']*)''', 'g') WITH ORDINALITY AS x(m, n);
+    IF NOT ('권한 설계' = ANY (vals)) THEN
+      EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.tbl, c.con);
+      -- 앞 변경 파일과 같은 꼴(IN 목록)로 다시 건다 — 다음 변경 파일도 같은 방법으로 읽을 수 있다
+      EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I CHECK (%I IN (%s))',
+        c.tbl, c.con, c.col,
+        (SELECT string_agg(quote_literal(v), ', ' ORDER BY n) FROM unnest(vals || '권한 설계'::text) WITH ORDINALITY AS u(v, n)));
+    END IF;
+  END LOOP;
+END
+$$;
 
 -- 줄 ID는 기록의 다음 줄 ID에서 받는다 — 한 번도 쓰지 않은 빈 번호를 받지 않는다(수용 기준 줄 · 결정 조항과 같은 규칙, 이 변경의 줄 표 다섯이 함께 쓴다)
 CREATE FUNCTION mlaa.tg_design_line_id() RETURNS trigger LANGUAGE plpgsql AS $f$
@@ -141,7 +165,8 @@ CREATE TABLE mlaa.authz_design_action (
     agent_rule text CHECK (agent_rule IS NULL OR char_length(agent_rule) BETWEEN 1 AND 20000),
     basis text CHECK (basis IS NULL OR char_length(basis) BETWEEN 1 AND 20000),
     CONSTRAINT pk_authz_design_action PRIMARY KEY (rec_id, ver, no),
-    CONSTRAINT uq_authz_design_action__action_id UNIQUE (rec_id, ver, action_id)
+    CONSTRAINT uq_authz_design_action__action_id UNIQUE (rec_id, ver, action_id),
+    CONSTRAINT uq_authz_design_action__org_key UNIQUE (org_id, rec_id, ver, action_id)
 );
 COMMENT ON TABLE mlaa.authz_design_action IS '권한 설계 행위 [LE-184]';
 COMMENT ON COLUMN mlaa.authz_design_action.rec_id IS '줄의 기록 [DI-144]';
@@ -194,6 +219,7 @@ COMMENT ON COLUMN mlaa.authz_design_cell.basis IS '권한 설계 셀 근거 [DI-
 
 ALTER TABLE mlaa.authz_design_cell ADD CONSTRAINT fk_authz_design_cell__record_version_1 FOREIGN KEY (org_id, rec_id, ver) REFERENCES mlaa.record_version (org_id, rec_id, ver);  -- 기록 버전이 줄을 가진다
 ALTER TABLE mlaa.authz_design_cell ADD CONSTRAINT fk_authz_design_cell__organization_2 FOREIGN KEY (org_id) REFERENCES mlaa.organization (id);  -- 조직 경계
+ALTER TABLE mlaa.authz_design_cell ADD CONSTRAINT fk_authz_design_cell__authz_design_action_3 FOREIGN KEY (org_id, rec_id, ver, action_id) REFERENCES mlaa.authz_design_action (org_id, rec_id, ver, action_id);  -- 셀은 같은 버전에 있는 행위를 가리킨다(역할은 「*」(모든 역할) 때문에 저장 검증이 본다)
 GRANT SELECT, INSERT ON mlaa.authz_design_cell TO mlaa_app;
 GRANT SELECT ON mlaa.authz_design_cell TO mlaa_maintenance;
 ALTER TABLE mlaa.authz_design_cell ENABLE ROW LEVEL SECURITY;

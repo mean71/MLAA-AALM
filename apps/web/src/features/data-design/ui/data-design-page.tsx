@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { TABS, type HubTab } from '../model/data-design';
 import { DataDesignHub } from './data-design-hub';
 import { DataDesignOverview } from './data-design-overview';
+import { CompareTab } from './compare-tab';
 import { IntegrityTab } from './integrity-tab';
 import { ModelTab } from './model-tab';
 import { TablesTab } from './tables-tab';
@@ -36,6 +37,8 @@ export function DataDesignPage({
         <ModelTab projectId={projectId} />
       ) : tab === 'integrity' ? (
         <IntegrityTab projectId={projectId} />
+      ) : tab === 'compare' ? (
+        <CompareTab projectId={projectId} />
       ) : (
         documents
       )}

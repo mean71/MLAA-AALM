@@ -31,6 +31,7 @@ export const TABS = [
   { id: 'erd', label: '관계 모델', note: 'ERD · 관계 표' },
   { id: 'tables', label: '테이블 정의서', note: '테이블 · 컬럼' },
   { id: 'integrity', label: '무결성', note: '규칙 · 강제 위치' },
+  { id: 'compare', label: '스키마 비교', note: '설계 ↔ 실제 DB' },
 ] as const;
 export type HubTab = (typeof TABS)[number]['id'];
 

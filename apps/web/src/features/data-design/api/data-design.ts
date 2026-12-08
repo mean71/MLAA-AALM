@@ -4,6 +4,7 @@ import { getProjectsProjectIdRecordsOptions } from '../../../shared/api/generate
 import {
   getRecordsRecordId,
   postProjectsProjectIdRecords,
+  postProjectsProjectIdRecordsBatch,
   postRecordsRecordIdDelete,
   postRecordsRecordIdRestore,
   putRecordsRecordId,
@@ -13,6 +14,7 @@ import { qOptions } from '../../../shared/api/queries.generated';
 import { writeHeaders } from '../../../shared/api/write-headers';
 import type { ColumnRecord, RelationRecord, RuleRecord, TableRecord } from '../model/data-design';
 import { keepOutside, KINDS, type DesignKind } from '../model/forms';
+import type { BatchItem, ImportPlan } from '../model/import';
 
 export interface TableListQuery {
   keyword: string;
@@ -263,4 +265,32 @@ export function useDesignTrash(
     }),
     enabled,
   });
+}
+
+/** 정의 들이기 실행 — 만들기 묶음을 차례로(묶음마다 전부 아니면 없음), 그다음 외래 키 잇기. 거부가 나면 거기서 멈추고 까닭을 낸다 */
+export async function runImport(
+  projectId: string,
+  plan: ImportPlan,
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ saved: number; linked: number }> {
+  const batches = [...plan.creates, ...plan.links];
+  let saved = 0;
+  let linked = 0;
+  for (const [index, items] of batches.entries()) {
+    const { data } = await postProjectsProjectIdRecordsBatch({
+      headers: writeHeaders(crypto.randomUUID()),
+      path: { project_id: projectId },
+      body: { mode: '전부 아니면 없음', items: items as BatchItem[] as never },
+      throwOnError: true,
+    });
+    const refused = data.results.find((r) => r.status === '거부');
+    if (refused)
+      throw new Error(
+        `${refused.client_key} — ${refused.problem?.detail ?? refused.problem?.title ?? '거부'}`,
+      );
+    if (index < plan.creates.length) saved += data.results.length;
+    else linked += data.results.length;
+    onProgress?.(index + 1, batches.length);
+  }
+  return { saved, linked };
 }

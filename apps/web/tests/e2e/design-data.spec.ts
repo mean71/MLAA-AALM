@@ -553,8 +553,8 @@ test('실제 DB의 정의 글을 읽어 설계와 견주고, 짝을 손으로 �
       .fill('조직');
     await member
       .getByRole('table', { name: '테이블 표' })
+      .getByRole('row', { name: /조직/ })
       .getByRole('link', { name: /^TBL-/ })
-      .first()
       .click();
     await member.getByRole('button', { name: '편집', exact: true }).click();
     const panel = member.getByRole('complementary', { name: /^TBL-\d+ 편집$/ });

@@ -515,3 +515,82 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
   expect(failures).toEqual([]);
   await memberContext.close();
 });
+
+const DB_DDL = `
+CREATE TABLE app.organization (id uuid NOT NULL PRIMARY KEY, name text NOT NULL);
+CREATE TABLE app.member_account (id uuid NOT NULL PRIMARY KEY, email text NOT NULL);
+CREATE TABLE app.login_session (
+  id uuid NOT NULL PRIMARY KEY,
+  account_id uuid NOT NULL REFERENCES app.member_account (id)
+);
+COMMENT ON TABLE app.member_account IS '구성원 계정';
+`;
+
+test('실제 DB의 정의 글을 읽어 설계와 견주고, 짝을 손으로 맞추고, DB에만 있는 테이블을 설계로 들인다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const tag = String(Date.now());
+  const { member, memberContext, projectId } = await memberProject(page, context, browser, tag);
+  const failures = collectFailures(member);
+  await load(member, memberContext, projectId);
+  const base = `/projects/${projectId}/design/data`;
+
+  await test.step('설계 테이블에 물리 이름을 적어 DB 테이블과 짝을 맞춘다', async () => {
+    await member.goto(`${base}?tab=tables`);
+    await member
+      .getByRole('search', { name: '테이블 찾기' })
+      .getByRole('searchbox', { name: '검색어' })
+      .fill('조직');
+    await member
+      .getByRole('table', { name: '테이블 표' })
+      .getByRole('row')
+      .filter({ has: member.getByRole('cell', { name: /^(논리 이름\s*)?조직$/ }) })
+      .getByRole('link', { name: /^TBL-/ })
+      .click();
+    await member.getByRole('button', { name: '편집', exact: true }).click();
+    const panel = member.getByRole('complementary', { name: /^TBL-\d+ 편집$/ });
+    await panel.getByLabel(/^물리 이름/).fill('organization');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel).toBeHidden();
+  });
+
+  await test.step('정의 글을 붙여 넣어 읽으면 짝이 맞은 수와 짝 없는 수를 먼저 본다', async () => {
+    await member.goto(`${base}?tab=compare`);
+    await member.getByLabel('정의 글(DDL)').fill(DB_DDL);
+    await member.getByRole('button', { name: '읽기' }).click();
+    await expect(member.getByRole('heading', { name: '스키마 비교', level: 2 })).toBeFocused();
+    const compare = member.getByRole('region', { name: '스키마 비교' });
+    await expect(compare).toContainText(
+      /짝이 맞은 테이블 1\(이름 짝 1 · 추정 짝 0\) · 짝 없는 테이블 5\(설계에만 3 · DB에만 2\)/,
+    );
+    const table = member.getByRole('table', { name: '스키마 비교 표' });
+    await expect(table.getByRole('row', { name: /organization/ })).toContainText('정의가 다름');
+    expect(await unnamed(member)).toEqual([]);
+    await shot(member, '스키마-비교');
+  });
+
+  await test.step('DB에만 있는 테이블을 설계 초안으로 들이면 짝 없는 수가 준다', async () => {
+    await member.getByRole('button', { name: 'DB에만 있는 테이블 2을(를) 설계로 들이기' }).click();
+    await member
+      .getByRole('group', { name: '들이기 확인' })
+      .getByRole('button', { name: '들이기' })
+      .click();
+    // 일괄 쓰기 두 번(만들기 · 외래 키 잇기)을 기다린다 — 로컬 실측 6테이블 약 7초
+    await expect(member.getByText(/테이블 2 · 컬럼 4을 초안으로 들였습니다/)).toBeVisible({
+      timeout: 60_000,
+    });
+    const compare = member.getByRole('region', { name: '스키마 비교' });
+    await expect(compare).toContainText(
+      /짝이 맞은 테이블 3\(이름 짝 3 · 추정 짝 0\) · 짝 없는 테이블 3\(설계에만 3 · DB에만 0\)/,
+    );
+    await expect(compare).toContainText(/짝 가운데 같음 2 · 정의가 다름 1/);
+    await member.goto(`${base}?tab=tables`);
+    await expect(member.getByRole('table', { name: '테이블 표' })).toContainText('구성원 계정');
+  });
+
+  expect(failures).toEqual([]);
+  await memberContext.close();
+});

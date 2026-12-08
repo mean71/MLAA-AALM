@@ -51,7 +51,7 @@ function readQuery(search: URLSearchParams) {
 /**
  * 테이블 정의서 — 테이블을 이름 · 번호로 찾고, 주제 영역 · 상태로 거르고, 살필 것의 수를 본다. 왼쪽 목차는 주제 영역마다의 테이블 수(누르면 그
  * 영역만). 줄을 누르면 테이블 상세(컬럼 · 관계 · 무결성 · 추적 링크)로 간다. [테이블 만들기]는 옆 패널에서 만들고 그 상세로 간다.
- * [휴지통]은 보관한 테이블 · 컬럼 · 관계 · 규칙을 보고 되살린다. DDL 가져오기는 아직 두지 않는다.
+ * [휴지통]은 휴지통에 옮긴 테이블 · 컬럼 · 관계 · 규칙을 보고 복원한다(공통 휴지통 목록).
  */
 export function TablesTab({ projectId }: { projectId: string }) {
   const [search, setSearch] = useSearchParams();

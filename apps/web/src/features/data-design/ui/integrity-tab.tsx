@@ -41,7 +41,7 @@ export function splitRule(text: string | undefined) {
 /**
  * 무결성 — 지켜야 하는 규칙(불변식)마다 종류와 강제 위치(DB · DB와 서비스 · 서비스 · 검사기)를 본다. 종류 탭의 수는 지금 자료에서 센다(종류마다 한
  * 번 — 25줄 한 쪽). 걸린 테이블은 테이블 상세의 「걸린 무결성 규칙」과 추적 링크에서 본다. [규칙 더하기] · 줄의 편집은 표 위 편집 패널,
- * 보관은 그 자리 확인 뒤 휴지통(테이블 정의서의 휴지통에서 되살림).
+ * 삭제는 공통 휴지통 확인(그 자리 한 번) 뒤 휴지통으로(테이블 정의서의 휴지통에서 복원).
  */
 export function IntegrityTab({ projectId }: { projectId: string }) {
   const [search, setSearch] = useSearchParams();

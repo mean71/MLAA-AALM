@@ -1,8 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { postProjectsProjectIdRecordsBatch } from '../../../shared/api/generated/sdk.gen';
 import { shouldInvalidate, useWriteInvalidation } from '../../../shared/api/invalidation';
 import { qOptions } from '../../../shared/api/queries.generated';
+import { writeHeaders } from '../../../shared/api/write-headers';
 import type { ColumnRecord, RelationRecord, RuleRecord, TableRecord } from '../model/data-design';
+import type { BatchItem, ImportPlan } from '../model/import';
 
 export interface TableListQuery {
   keyword: string;
@@ -160,8 +163,8 @@ export function useDataDesignRefresh(projectId: string, recordId?: string) {
 }
 
 /**
- * 지금 보는 기록을 보관하고 떠날 때 — 같은 범위의 읽기를 낡음으로만 표시하고 지금 다시 읽지 않는다.
- * 보관한 기록의 상세를 다시 읽으면 「찾을 수 없음」이 나므로, 옮겨 간 화면이 열리며 새로 읽게 둔다.
+ * 지금 보는 기록을 휴지통에 옮기고 떠날 때 — 같은 범위의 읽기를 낡음으로만 표시하고 지금 다시 읽지 않는다.
+ * 옮긴 기록의 상세를 다시 읽으면 「찾을 수 없음」이 나므로, 옮겨 간 화면이 열리며 새로 읽게 둔다.
  */
 export function useDataDesignStale(projectId: string) {
   const client = useQueryClient();
@@ -180,4 +183,32 @@ export function useDataDesignStale(projectId: string) {
         ),
       refetchType: 'none',
     });
+}
+
+/** 정의 들이기 실행 — 만들기 묶음을 차례로(묶음마다 전부 아니면 없음), 그다음 외래 키 잇기. 거부가 나면 거기서 멈추고 까닭을 낸다 */
+export async function runImport(
+  projectId: string,
+  plan: ImportPlan,
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ saved: number; linked: number }> {
+  const batches = [...plan.creates, ...plan.links];
+  let saved = 0;
+  let linked = 0;
+  for (const [index, items] of batches.entries()) {
+    const { data } = await postProjectsProjectIdRecordsBatch({
+      headers: writeHeaders(crypto.randomUUID()),
+      path: { project_id: projectId },
+      body: { mode: '전부 아니면 없음', items: items as BatchItem[] as never },
+      throwOnError: true,
+    });
+    const refused = data.results.find((r) => r.status === '거부');
+    if (refused)
+      throw new Error(
+        `${refused.client_key} — ${refused.problem?.detail ?? refused.problem?.title ?? '거부'}`,
+      );
+    if (index < plan.creates.length) saved += data.results.length;
+    else linked += data.results.length;
+    onProgress?.(index + 1, batches.length);
+  }
+  return { saved, linked };
 }

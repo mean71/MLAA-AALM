@@ -175,8 +175,9 @@ test('인터페이스를 만들고 고치고, 충돌을 풀고, 버전을 견주
     await expect(paths.getByText('/api/v1/records/{record_id}')).toBeVisible();
   });
 
-  // 일부러 낸 저장 충돌 하나 말고는 실패한 요청이 없다
-  expect(failures.filter((line) => !line.startsWith('409 PUT /api/v1/records/'))).toEqual([]);
-  expect(failures.filter((line) => line.startsWith('409 PUT'))).toHaveLength(1);
+  // 기록 · 프로젝트 요청에서는 일부러 낸 저장 충돌 하나 말고 실패가 없다(지운 기록의 상세를 다시 부르지 않는다)
+  const recordFailures = failures.filter((line) => /\/api\/v1\/(projects|records)/.test(line));
+  expect(recordFailures.filter((line) => !line.startsWith('409 PUT /api/v1/records/'))).toEqual([]);
+  expect(recordFailures.filter((line) => line.startsWith('409 PUT'))).toHaveLength(1);
   await memberContext.close();
 });

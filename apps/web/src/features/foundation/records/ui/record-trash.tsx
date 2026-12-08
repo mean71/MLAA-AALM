@@ -138,8 +138,9 @@ export function TrashConfirm({
             setBusy(true);
             void deleteRecords(targets)
               .then(async (results) => {
-                await refresh();
+                // 먼저 알린다 — 지운 기록의 상세를 닫은 뒤에 다시 읽어야 사라진 기록을 다시 부르지 않는다
                 onDone(results);
+                await refresh();
               })
               .finally(() => setBusy(false));
           }}

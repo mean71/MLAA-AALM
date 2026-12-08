@@ -1,5 +1,5 @@
-import { DESCRIPTION_FIELD, STATE_FIELD, type KindScreen } from '../../foundation/records';
-import { APPLICABLE_FIELDS } from './requirements';
+import { DESCRIPTION_FIELD, type KindScreen } from '../../foundation/records';
+import { APPLICABLE_FIELDS, PRIORITY_EMPTY, PRIORITY_ORDER } from './requirements';
 
 /** 줄 번호 · 내용 · 검증 방법 — 요구의 줄 표가 함께 쓰는 열 */
 const LINE_NO = { key: 'aci.line_no', label: '번호' } as const;
@@ -45,6 +45,15 @@ export const REQUIREMENT_SCREEN: KindScreen = {
       designId: 'PG-REQ-03:order',
     },
     {
+      // 계산 값 — 저장하지 않는다. 상세는 그 버전의 수용 기준 줄에서 센다(목록의 우선순위 열과 같은 계산)
+      key: 'req.moscow',
+      label: '우선순위',
+      type: 'code',
+      options: PRIORITY_ORDER,
+      empty: PRIORITY_EMPTY,
+      designId: 'PG-REQ-03:pri',
+    },
+    {
       key: 'rqa.area',
       label: '적용 분야',
       type: 'code-list',
@@ -75,11 +84,13 @@ export const REQUIREMENT_SCREEN: KindScreen = {
       designId: 'PG-REQ-03:note',
     },
   ],
-  peekFields: ['req.class', STATE_FIELD, 'req.group', 'req.solution', 'req.memo'],
+  // 상태는 요구 상태(후보 · 승인 · 보류 · 폐기) — 기록의 초안 · 승인이 아니다
+  peekFields: ['req.class', 'req.status', 'req.group', 'req.solution', 'req.memo'],
   detailFields: [
     'req.class',
     'req.group',
     'req.order',
+    'req.moscow',
     'rqa.area',
     'req.driver',
     DESCRIPTION_FIELD,

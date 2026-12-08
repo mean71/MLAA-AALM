@@ -585,7 +585,10 @@ test('실제 DB의 정의 글을 읽어 설계와 견주고, 짝을 손으로 �
       .getByRole('group', { name: '들이기 확인' })
       .getByRole('button', { name: '들이기' })
       .click();
-    await expect(member.getByText(/테이블 2 · 컬럼 4을 초안으로 들였습니다/)).toBeVisible();
+    // 일괄 쓰기 두 번(만들기 · 외래 키 잇기)을 기다린다 — 로컬 실측 6테이블 약 7초
+    await expect(member.getByText(/테이블 2 · 컬럼 4을 초안으로 들였습니다/)).toBeVisible({
+      timeout: 60_000,
+    });
     const compare = member.getByRole('region', { name: '스키마 비교' });
     await expect(compare).toContainText(
       /짝이 맞은 테이블 3\(이름 짝 3 · 추정 짝 0\) · 짝 없는 테이블 3\(설계에만 3 · DB에만 0\)/,

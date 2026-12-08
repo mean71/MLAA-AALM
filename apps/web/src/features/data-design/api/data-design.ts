@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { shouldInvalidate, useWriteInvalidation } from '../../../shared/api/invalidation';
 import { qOptions } from '../../../shared/api/queries.generated';
 import type { ColumnRecord, RelationRecord, RuleRecord, TableRecord } from '../model/data-design';
 
@@ -33,9 +34,10 @@ export function useTables(projectId: string, query: TableListQuery, enabled = tr
 }
 
 /** 테이블 하나의 본문 — 컬럼 · 관계 · 칸 역조회를 한 번에 */
-export function useTableDetail(recordId: string) {
+export function useTableDetail(recordId: string, enabled = true) {
   return useQuery({
     ...qOptions('Q-0048-06', { path: { record_id: recordId } }),
+    enabled,
     retry: false,
     select: (data) => ({
       table: data.table as TableRecord | undefined,
@@ -133,12 +135,49 @@ export function useColumnTotal(projectId: string) {
 }
 
 /** 이 테이블에 이어진 기록 — 들어오는 링크(무결성 규칙의 「무결성 대상」 등) 한 번 */
-export function useIncoming(recordId: string) {
+export function useIncoming(recordId: string, enabled = true) {
   return useQuery({
     ...qOptions('Q-0023-05', {
       path: { record_id: recordId },
       query: { direction: 'in', page: 1, size: 100 },
     }),
+    enabled,
     retry: false,
   });
+}
+
+/** 데이터 설계 기록을 쓴 뒤 다시 읽을 것 — 목록 · 본문 · ERD · 규칙 · 휴지통 */
+export function useDataDesignRefresh(projectId: string, recordId?: string) {
+  return useWriteInvalidation(
+    [
+      'post_projects_project_id_records',
+      'put_records_record_id',
+      'post_records_record_id_delete',
+      'post_records_record_id_restore',
+    ],
+    { project_id: projectId, ...(recordId ? { record_id: recordId } : {}) },
+  );
+}
+
+/**
+ * 지금 보는 기록을 보관하고 떠날 때 — 같은 범위의 읽기를 낡음으로만 표시하고 지금 다시 읽지 않는다.
+ * 보관한 기록의 상세를 다시 읽으면 「찾을 수 없음」이 나므로, 옮겨 간 화면이 열리며 새로 읽게 둔다.
+ */
+export function useDataDesignStale(projectId: string) {
+  const client = useQueryClient();
+  return () =>
+    client.invalidateQueries({
+      predicate: (query) =>
+        shouldInvalidate(
+          query.queryKey,
+          [
+            'post_projects_project_id_records',
+            'put_records_record_id',
+            'post_records_record_id_delete',
+            'post_records_record_id_restore',
+          ],
+          { project_id: projectId },
+        ),
+      refetchType: 'none',
+    });
 }

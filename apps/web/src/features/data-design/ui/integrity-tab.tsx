@@ -1,12 +1,18 @@
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import { Button } from '../../../shared/ui/base/button';
 import { SelectField, TextField } from '../../../shared/ui/base/field';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { Tabs } from '../../../shared/ui/base/tabs';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
+import { TrashConfirm, trashSummary } from '../../foundation/records';
 import { useRules, useRuleTotal } from '../api/data-design';
 import { RULE_KINDS, WHERES, type RuleRecord } from '../model/data-design';
+import { canWriteDesign, newValues } from '../model/forms';
+import { DesignWritePanel } from './design-write';
 
 const ONLY = ['강제 위치 없음', 'DB 밖에서만 지킴'] as const;
 type Kind = (typeof RULE_KINDS)[number];
@@ -34,7 +40,8 @@ export function splitRule(text: string | undefined) {
 
 /**
  * 무결성 — 지켜야 하는 규칙(불변식)마다 종류와 강제 위치(DB · DB와 서비스 · 서비스 · 검사기)를 본다. 종류 탭의 수는 지금 자료에서 센다(종류마다 한
- * 번 — 25줄 한 쪽). 걸린 테이블은 테이블 상세의 「걸린 무결성 규칙」과 추적 링크에서 본다.
+ * 번 — 25줄 한 쪽). 걸린 테이블은 테이블 상세의 「걸린 무결성 규칙」과 추적 링크에서 본다. [규칙 더하기] · 줄의 편집은 표 위 편집 패널,
+ * 보관은 그 자리 확인 뒤 휴지통(테이블 정의서의 휴지통에서 되살림).
  */
 export function IntegrityTab({ projectId }: { projectId: string }) {
   const [search, setSearch] = useSearchParams();
@@ -61,6 +68,10 @@ export function IntegrityTab({ projectId }: { projectId: string }) {
     도메인: useRuleTotal(projectId, '도메인'),
   };
   const gaps = list.data?.gaps ?? {};
+  const canWrite = canWriteDesign(useProjectPermissions(projectId).data);
+  const [editing, setEditing] = useState<{ id: string | null } | null>(null);
+  const [removing, setRemoving] = useState<RuleRecord | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   return (
     <div data-screen-id="PG-DSN-27-T2">
       <h2 className="mb-3 text-xl font-bold text-text-strong">무결성</h2>
@@ -114,7 +125,68 @@ export function IntegrityTab({ projectId }: { projectId: string }) {
         <p role="status" className="ml-auto pb-1 text-md text-text-muted">
           {list.data ? `${list.data.total}개` : ''}
         </p>
+        {canWrite ? (
+          <Button
+            variant="primary"
+            data-design-id="PG-DSN-27-T2:b-add"
+            disabled={editing !== null}
+            onClick={() => {
+              setRemoving(null);
+              setNotice(null);
+              setEditing({ id: null });
+            }}
+          >
+            규칙 더하기
+          </Button>
+        ) : null}
       </div>
+      {editing ? (
+        <div className="mb-3">
+          <DesignWritePanel
+            projectId={projectId}
+            kind="rule"
+            recordId={editing.id ?? undefined}
+            title={editing.id ? '규칙 편집' : '규칙 더하기'}
+            initialValues={newValues('rule', { 'itr.kind': kind })}
+            onSaved={() => setEditing(null)}
+            onClose={() => setEditing(null)}
+          />
+        </div>
+      ) : null}
+      {removing ? (
+        <div className="mb-3">
+          <TrashConfirm
+            projectId={projectId}
+            targets={[
+              {
+                id: removing.id,
+                no: removing.no,
+                title: removing.title ?? '',
+                version: removing.version,
+              },
+            ]}
+            designId="PG-DSN-27-T2:b-del"
+            onDone={(results) => {
+              setRemoving(null);
+              const summary = trashSummary(results);
+              setNotice(
+                summary.failed
+                  ? { ok: false, text: summary.failed }
+                  : { ok: true, text: summary.done ?? '' },
+              );
+            }}
+            onCancel={() => setRemoving(null)}
+          />
+        </div>
+      ) : null}
+      {notice ? (
+        <p
+          role={notice.ok ? 'status' : 'alert'}
+          className={'mb-3 ' + (notice.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+        >
+          {notice.text}
+        </p>
+      ) : null}
       <div data-design-id="PG-DSN-27-T2:kind">
         <Tabs<Kind>
           label="무결성 종류"
@@ -187,6 +259,37 @@ export function IntegrityTab({ projectId }: { projectId: string }) {
                       );
                     },
                   },
+                  ...(canWrite
+                    ? [
+                        {
+                          key: 'act',
+                          header: '고치기',
+                          cell: (row: RuleRecord) => (
+                            <span className="flex gap-1">
+                              <Button
+                                aria-label={`${row.no} 편집`}
+                                disabled={editing !== null}
+                                onClick={() => {
+                                  setRemoving(null);
+                                  setEditing({ id: row.id });
+                                }}
+                              >
+                                편집
+                              </Button>
+                              <Button
+                                aria-label={`${row.no} 삭제`}
+                                onClick={() => {
+                                  setNotice(null);
+                                  setRemoving(row);
+                                }}
+                              >
+                                삭제
+                              </Button>
+                            </span>
+                          ),
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </div>

@@ -1,14 +1,19 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
+import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import { Button } from '../../../shared/ui/base/button';
 import { SelectField, TextField } from '../../../shared/ui/base/field';
 import { LinkButton } from '../../../shared/ui/base/link-button';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { RelationGraph } from '../../../shared/ui/relation-graph';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
+import { TrashConfirm, trashSummary } from '../../foundation/records';
 import { cn } from '../../../shared/lib/cn';
 import { useModel } from '../api/data-design';
+import { canWriteDesign, newValues } from '../model/forms';
+import { DesignWritePanel } from './design-write';
 import { erdNotation } from './erd-notation';
 import {
   columnDetail,
@@ -71,6 +76,11 @@ export function ModelTab({ projectId }: { projectId: string }) {
         next.append('area', item);
     });
   const whole = useModel(projectId);
+  const canWrite = canWriteDesign(useProjectPermissions(projectId).data);
+  /** 연 관계 편집 — 새로(null id) · 고침(그 관계) */
+  const [editing, setEditing] = useState<{ id: string | null } | null>(null);
+  const [removing, setRemoving] = useState<RelationRecord | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const columnsMode = level === '키' ? '키' : level === '전체' ? '모두' : '없음';
   const detailed = useModel(
     projectId,
@@ -389,6 +399,65 @@ export function ModelTab({ projectId }: { projectId: string }) {
         </div>
       ) : null}
       <section aria-label="관계 표" className="mt-4" data-design-id="PG-DSN-20:t-rel">
+        {canWrite ? (
+          <div className="mb-2 flex flex-col gap-2">
+            <span>
+              <Button
+                data-design-id="PG-DSN-20:b-rel"
+                disabled={editing !== null}
+                onClick={() => {
+                  setRemoving(null);
+                  setNotice(null);
+                  setEditing({ id: null });
+                }}
+              >
+                관계 더하기
+              </Button>
+            </span>
+            {editing ? (
+              <DesignWritePanel
+                projectId={projectId}
+                kind="relation"
+                recordId={editing.id ?? undefined}
+                title={editing.id ? '관계 편집' : '관계 더하기'}
+                initialValues={newValues('relation')}
+                onSaved={() => setEditing(null)}
+                onClose={() => setEditing(null)}
+              />
+            ) : null}
+            {removing ? (
+              <TrashConfirm
+                projectId={projectId}
+                targets={[
+                  {
+                    id: removing.id,
+                    no: removing.no,
+                    title: removing.title ?? '',
+                    version: removing.version,
+                  },
+                ]}
+                onDone={(results) => {
+                  setRemoving(null);
+                  const summary = trashSummary(results);
+                  setNotice(
+                    summary.failed
+                      ? { ok: false, text: summary.failed }
+                      : { ok: true, text: summary.done ?? '' },
+                  );
+                }}
+                onCancel={() => setRemoving(null)}
+              />
+            ) : null}
+            {notice ? (
+              <p
+                role={notice.ok ? 'status' : 'alert'}
+                className={notice.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg'}
+              >
+                {notice.text}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         {areas.length || asTable ? (
           <DataTable<RelationRow>
             label={areas.length ? `${areaLabel} 영역의 관계 표` : '관계 표'}
@@ -445,6 +514,42 @@ export function ModelTab({ projectId }: { projectId: string }) {
                   </StatusBadge>
                 ),
               },
+              ...(canWrite
+                ? [
+                    {
+                      key: 'act',
+                      header: '고치기',
+                      cell: (row: RelationRow) => {
+                        const name = row.relation.title ?? row.relation.no;
+                        return (
+                          <span className="flex gap-1">
+                            <Button
+                              aria-label={`${name} 편집`}
+                              data-design-id="PG-DSN-20:b-redit"
+                              disabled={editing !== null}
+                              onClick={() => {
+                                setRemoving(null);
+                                setEditing({ id: row.relation.id });
+                              }}
+                            >
+                              편집
+                            </Button>
+                            <Button
+                              aria-label={`${name} 삭제`}
+                              data-design-id="PG-DSN-20:b-rdel"
+                              onClick={() => {
+                                setNotice(null);
+                                setRemoving(row.relation);
+                              }}
+                            >
+                              삭제
+                            </Button>
+                          </span>
+                        );
+                      },
+                    },
+                  ]
+                : []),
             ]}
           />
         ) : (

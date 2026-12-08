@@ -3,5 +3,5 @@
 @org.springframework.modulith.ApplicationModule(
     id = "design.detailed",
     displayName = "상세 설계",
-    allowedDependencies = {"audit :: api", "global :: common", "global :: port"})
+    allowedDependencies = {"records :: spi", "audit :: api", "global :: common", "global :: port"})
 package dev.mlaa.alm.design.detailed;

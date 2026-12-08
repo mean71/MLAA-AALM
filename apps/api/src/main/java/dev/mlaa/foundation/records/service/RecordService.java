@@ -679,6 +679,7 @@ public class RecordService implements RecordAccess {
     KindChecks check = checks.get(definition.kind());
     if (check != null) {
       check.check(projectId, recordId, values.scalars());
+      check.checkLines(projectId, recordId, values.lines());
     }
   }
 

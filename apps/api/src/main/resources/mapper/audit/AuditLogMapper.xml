@@ -62,6 +62,8 @@
     union all
     select scope_prj_id from mlaa.role_grant where id = #{targetId} and scope_kind = '프로젝트'
     union all
+    select scope_prj_id from mlaa.account_action_grant where id = #{targetId} and scope_kind = '프로젝트'
+    union all
     select r.project_id from mlaa.trace_link l join mlaa.record r on r.id = l.from_id
       where l.id = #{targetId}
     limit 1
@@ -78,14 +80,15 @@
       <if test="decision != null">and a.decision = #{decision}</if>
       <!-- 프로젝트로 좁힘 — 아래 보이는 범위 식과 같은 해석(대상의 프로젝트)으로 그 프로젝트의 것만 -->
       <if test="projectId != null">
-        and coalesce(r.project_id, p.id, c.project_id, g.scope_prj_id, lr.project_id) = #{projectId}
+        and coalesce(r.project_id, p.id, c.project_id, g.scope_prj_id, dg.scope_prj_id, lr.project_id) = #{projectId}
       </if>
       <if test="relatedAccountId != null">
-        <!-- 관련 계정 — 그 계정이 한 일, 그 계정 · 그 계정의 역할 할당 · 그 계정과 이어졌던 구성원 · 그 계정의 연결과
+        <!-- 관련 계정 — 그 계정이 한 일, 그 계정 · 그 계정의 역할 할당과 직접 허용 · 그 계정과 이어졌던 구성원 · 그 계정의 연결과
              그 연결의 활성화 코드 · 패스키 · 로그인 세션에 한 일 -->
         and (a.acc_id = #{relatedAccountId}
           or a.target_id = #{relatedAccountId}
           or exists (select 1 from mlaa.role_grant rg where rg.id = a.target_id and rg.subject_id = #{relatedAccountId})
+          or exists (select 1 from mlaa.account_action_grant rd where rd.id = a.target_id and rd.subject_id = #{relatedAccountId})
           or exists (select 1 from mlaa.account_link rk where rk.acc_id = #{relatedAccountId}
                       and (rk.id = a.target_id or rk.mem_id = a.target_id
                         or exists (select 1 from mlaa.activation_code rc where rc.id = a.target_id and rc.link_id = rk.id)
@@ -107,8 +110,9 @@
           or exists (select 1 from mlaa.activation_code ac where ac.id = a.target_id and ac.org_id = a.org_id)
         ))
         or (g.id is not null and g.scope_kind = '조직')
+        or (dg.id is not null and dg.scope_kind = '조직')
         <if test="!projects.isEmpty()">
-          or coalesce(r.project_id, p.id, c.project_id, g.scope_prj_id, lr.project_id) in
+          or coalesce(r.project_id, p.id, c.project_id, g.scope_prj_id, dg.scope_prj_id, lr.project_id) in
           <foreach collection="projects" item="project" open="(" separator="," close=")">
             #{project}
           </foreach>
@@ -135,6 +139,7 @@
     left join mlaa.project p on p.id = a.target_id
     left join mlaa.change_request c on c.id = a.target_id
     left join mlaa.role_grant g on g.id = a.target_id
+    left join mlaa.account_action_grant dg on dg.id = a.target_id
     left join mlaa.trace_link l on l.id = a.target_id
     left join mlaa.record lr on lr.id = l.from_id
     <include refid="visibleAudits"/>
@@ -160,6 +165,7 @@
     left join mlaa.project p on p.id = a.target_id
     left join mlaa.change_request c on c.id = a.target_id
     left join mlaa.role_grant g on g.id = a.target_id
+    left join mlaa.account_action_grant dg on dg.id = a.target_id
     left join mlaa.trace_link l on l.id = a.target_id
     left join mlaa.record lr on lr.id = l.from_id
     <include refid="visibleAudits"/>

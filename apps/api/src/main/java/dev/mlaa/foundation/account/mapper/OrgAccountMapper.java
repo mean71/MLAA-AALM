@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.account.mapper;
 
+import dev.mlaa.foundation.account.domain.ActionGrantRow;
 import dev.mlaa.foundation.account.domain.ActivationCodeRow;
 import dev.mlaa.foundation.account.domain.EffectiveActionRow;
 import dev.mlaa.foundation.account.domain.GrantRow;
@@ -107,8 +108,11 @@ public interface OrgAccountMapper {
 
   int countMembers(@Param("search") @Nullable String search);
 
-  /** 계정의 유효 권한 — 권한 판정과 같은 원천 */
+  /** 계정의 유효 권한 — 권한 판정과 같은 원천. 줄마다 온 곳(역할 할당 · 직접 허용) 하나 */
   List<EffectiveActionRow> effectiveActions(@Param("accountId") UUID accountId);
+
+  /** 계정에 직접 켠 행위(끈 것 포함) — 상태는 계산 */
+  List<ActionGrantRow> actionGrants(@Param("accountId") UUID accountId);
 
   /** 구성원의 팀 소속 줄(뺀 줄 포함) */
   List<MembershipRow> memberships(@Param("memberId") UUID memberId);

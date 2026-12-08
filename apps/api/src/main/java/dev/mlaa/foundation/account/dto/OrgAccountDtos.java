@@ -41,9 +41,24 @@ public final class OrgAccountDtos {
    * 계정 발급.
    *
    * @param roleGrants 함께 붙일 역할
+   * @param actionGrants 역할과 따로 계정에 직접 켤 행위(없으면 켜지 않는다)
    */
   public record AccountCreate(
-      @JsonProperty("role_grants") @NotNull @Size(max = 20) List<@Valid RoleGrant> roleGrants) {}
+      @JsonProperty("role_grants") @NotNull @Size(max = 20) List<@Valid RoleGrant> roleGrants,
+      @JsonProperty("action_grants") @Nullable @Size(max = 20)
+          List<@Valid ActionGrant> actionGrants) {}
+
+  /**
+   * 직접 켤 행위 하나.
+   *
+   * @param actionId 행위 — 「직접 켤 수 있음」인 것만
+   * @param scopeKind 조직 · 프로젝트
+   * @param projectId 프로젝트 범위일 때
+   */
+  public record ActionGrant(
+      @JsonProperty("action_id") @NotBlank @Pattern(regexp = "^P-[A-Z0-9-]+$") String actionId,
+      @JsonProperty("scope_kind") @NotBlank String scopeKind,
+      @JsonProperty("scope_project_id") @Nullable UUID projectId) {}
 
   /**
    * 붙일 역할 하나.
@@ -205,17 +220,61 @@ public final class OrgAccountDtos {
       @JsonProperty("left_at") @Nullable OffsetDateTime leftAt) {}
 
   /**
+   * 유효 권한이 어디서 왔는가 한 줄.
+   *
+   * @param kind 역할 · 직접
+   * @param grantId 그 역할 할당, 또는 그 직접 허용
+   * @param roleId 역할(역할에서 왔을 때)
+   * @param roleName 역할 이름(역할에서 왔을 때)
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record ActionSource(
+      String kind,
+      @JsonProperty("grant_id") UUID grantId,
+      @JsonProperty("role_id") @Nullable UUID roleId,
+      @JsonProperty("role_name") @Nullable String roleName) {}
+
+  /**
    * 유효 권한 한 줄.
    *
    * @param actionId 행위
    * @param scopeKind 조직 · 프로젝트
    * @param projectId 프로젝트 범위일 때
+   * @param sources 어디서 왔는가 — 역할 할당과 직접 허용 둘 다면 둘 다
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record EffectiveAction(
       @JsonProperty("action_id") String actionId,
       @JsonProperty("scope_kind") String scopeKind,
-      @JsonProperty("scope_project_id") @Nullable UUID projectId) {}
+      @JsonProperty("scope_project_id") @Nullable UUID projectId,
+      List<ActionSource> sources) {}
+
+  /**
+   * 계정 상세의 직접 허용 한 줄.
+   *
+   * @param id 직접 허용
+   * @param actionId 켠 행위
+   * @param scopeKind 조직 · 프로젝트
+   * @param projectId 프로젝트 범위일 때
+   * @param state 켜짐 · 꺼짐 · 효력 없음(끄지 않았지만 지금은 판정에 들지 않는다)
+   * @param byId 켠 계정
+   * @param byName 켠 사람 이름
+   * @param basisGrantId 근거가 된 켠 계정의 역할 할당
+   * @param grantedAt 켠 때
+   * @param samePerson 켠 때 켠 계정과 받는 계정이 같은 사람에게 이어져 있었나
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record ActionGrantLine(
+      UUID id,
+      @JsonProperty("action_id") String actionId,
+      @JsonProperty("scope_kind") String scopeKind,
+      @JsonProperty("scope_project_id") @Nullable UUID projectId,
+      String state,
+      @JsonProperty("by_id") UUID byId,
+      @JsonProperty("by_name") @Nullable String byName,
+      @JsonProperty("basis_grant_id") UUID basisGrantId,
+      @JsonProperty("granted_at") OffsetDateTime grantedAt,
+      @JsonProperty("same_person") boolean samePerson) {}
 
   /**
    * 계정 상세.
@@ -236,6 +295,7 @@ public final class OrgAccountDtos {
    * @param roleGrants 역할 할당
    * @param effectiveActions 유효 권한
    * @param issuerId 발급한 계정
+   * @param actionGrants 계정에 직접 켠 행위(끈 것 포함)
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record AccountDetail(
@@ -254,7 +314,8 @@ public final class OrgAccountDtos {
       @JsonProperty("team_memberships") List<MembershipLine> teamMemberships,
       @JsonProperty("role_grants") List<GrantLine> roleGrants,
       @JsonProperty("effective_actions") List<EffectiveAction> effectiveActions,
-      @JsonProperty("issuer_id") @Nullable UUID issuerId) {}
+      @JsonProperty("issuer_id") @Nullable UUID issuerId,
+      @JsonProperty("action_grants") List<ActionGrantLine> actionGrants) {}
 
   /**
    * 구성원 고치기 — 보내지 않은 휴대폰은 비운다.

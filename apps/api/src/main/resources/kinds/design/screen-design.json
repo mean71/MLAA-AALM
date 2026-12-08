@@ -1,0 +1,446 @@
+{
+ "kind": "화면 설계서",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "SDS-",
+  "digits": 4,
+  "action": "P-SCREEN-DESIGN-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "sds.screen",
+   "type": "id",
+   "required": true,
+   "ref_kind": "화면",
+   "link_kind": "관련"
+  },
+  {
+   "key": "scr.figma",
+   "type": "text",
+   "required": false,
+   "max": 2048
+  },
+  {
+   "key": "scr.figma_at",
+   "type": "date",
+   "required": false
+  }
+ ],
+ "line_arrays": [
+  {
+   "name": "sci_lines",
+   "unique": [
+    "sci.no"
+   ],
+   "fields": [
+    {
+     "key": "sci.no",
+     "type": "text",
+     "required": true,
+     "max": 20
+    },
+    {
+     "key": "sci.name",
+     "type": "text",
+     "required": true,
+     "max": 200
+    },
+    {
+     "key": "sci.kind",
+     "type": "code",
+     "required": true,
+     "values": [
+      "입력",
+      "표시",
+      "버튼",
+      "링크",
+      "표",
+      "영역"
+     ]
+    },
+    {
+     "key": "sci.parent",
+     "type": "text",
+     "required": false,
+     "max": 20
+    },
+    {
+     "key": "sci.ui_type",
+     "type": "text",
+     "required": false,
+     "max": 50
+    },
+    {
+     "key": "sci.expr",
+     "type": "text",
+     "required": false,
+     "max": 50
+    },
+    {
+     "key": "sci.size",
+     "type": "text",
+     "required": false,
+     "max": 20
+    },
+    {
+     "key": "sci.icon",
+     "type": "text",
+     "required": false,
+     "max": 50
+    },
+    {
+     "key": "sci.required",
+     "type": "boolean",
+     "required": false
+    },
+    {
+     "key": "sci.default",
+     "type": "text",
+     "required": false,
+     "max": 500
+    },
+    {
+     "key": "sci.fmt",
+     "type": "text",
+     "required": false,
+     "max": 500
+    },
+    {
+     "key": "sci.calc_rule",
+     "type": "text",
+     "required": false,
+     "max": 4000
+    },
+    {
+     "key": "sci.meaning",
+     "type": "text",
+     "required": false,
+     "max": 4000
+    },
+    {
+     "key": "sci.example",
+     "type": "text",
+     "required": false,
+     "max": 1000
+    },
+    {
+     "key": "sci.columns",
+     "type": "text",
+     "required": false,
+     "max": 4000
+    },
+    {
+     "key": "sci.options",
+     "type": "text",
+     "required": false,
+     "max": 4000
+    }
+   ],
+   "store": {
+    "table": "screen_item_line",
+    "columns": {
+     "sci.no": "item_no",
+     "sci.name": "name",
+     "sci.kind": "item_kind",
+     "sci.parent": "parent_no",
+     "sci.ui_type": "ui_type",
+     "sci.expr": "expr",
+     "sci.size": "size",
+     "sci.icon": "icon",
+     "sci.required": "required",
+     "sci.default": "default_value",
+     "sci.fmt": "fmt",
+     "sci.calc_rule": "calc_rule",
+     "sci.meaning": "meaning",
+     "sci.example": "example",
+     "sci.columns": "columns_text",
+     "sci.options": "options_text"
+    }
+   },
+   "number": {
+    "field": "sci.no"
+   },
+   "refs": [
+    {
+     "field": "sci.parent",
+     "array": "sci_lines",
+     "key": "sci.no",
+     "where": {
+      "sci.kind": "영역"
+     },
+     "acyclic": true
+    }
+   ]
+  },
+  {
+   "name": "scl_lines",
+   "unique": [
+    "scl.area"
+   ],
+   "fields": [
+    {
+     "key": "scl.area",
+     "type": "text",
+     "required": true,
+     "max": 20
+    },
+    {
+     "key": "scl.place",
+     "type": "code",
+     "required": true,
+     "values": [
+      "위",
+      "본문",
+      "옆",
+      "아래"
+     ]
+    },
+    {
+     "key": "scl.width",
+     "type": "integer",
+     "required": false
+    },
+    {
+     "key": "scl.shape",
+     "type": "text",
+     "required": false,
+     "max": 50
+    },
+    {
+     "key": "scl.layout",
+     "type": "text",
+     "required": false,
+     "max": 50
+    },
+    {
+     "key": "scl.align",
+     "type": "text",
+     "required": false,
+     "max": 50
+    },
+    {
+     "key": "scl.side",
+     "type": "text",
+     "required": false,
+     "max": 50
+    }
+   ],
+   "store": {
+    "table": "screen_area_layout_line",
+    "columns": {
+     "scl.area": "area_no",
+     "scl.place": "place",
+     "scl.width": "width",
+     "scl.shape": "shape",
+     "scl.layout": "layout",
+     "scl.align": "align",
+     "scl.side": "side"
+    }
+   },
+   "refs": [
+    {
+     "field": "scl.area",
+     "array": "sci_lines",
+     "key": "sci.no",
+     "where": {
+      "sci.kind": "영역"
+     }
+    }
+   ]
+  },
+  {
+   "name": "sca_lines",
+   "unique": [
+    "sca.no"
+   ],
+   "fields": [
+    {
+     "key": "sca.no",
+     "type": "text",
+     "required": true,
+     "max": 20
+    },
+    {
+     "key": "sca.trigger",
+     "type": "text",
+     "required": false,
+     "max": 50
+    },
+    {
+     "key": "sca.item",
+     "type": "text",
+     "required": false,
+     "max": 20
+    },
+    {
+     "key": "sca.cond",
+     "type": "text",
+     "required": false,
+     "max": 4000
+    },
+    {
+     "key": "sca.process",
+     "type": "text",
+     "required": false,
+     "max": 4000
+    },
+    {
+     "key": "sca.message",
+     "type": "text",
+     "required": false,
+     "max": 4000
+    },
+    {
+     "key": "sca.on_fail",
+     "type": "text",
+     "required": false,
+     "max": 4000
+    }
+   ],
+   "store": {
+    "table": "screen_action_line",
+    "columns": {
+     "sca.no": "action_no",
+     "sca.trigger": "trigger_text",
+     "sca.item": "item_no",
+     "sca.cond": "cond",
+     "sca.process": "process",
+     "sca.message": "message",
+     "sca.on_fail": "on_fail"
+    }
+   },
+   "number": {
+    "field": "sca.no"
+   },
+   "refs": [
+    {
+     "field": "sca.item",
+     "array": "sci_lines",
+     "key": "sci.no"
+    }
+   ]
+  },
+  {
+   "name": "scv_lines",
+   "unique": [
+    "scv.no"
+   ],
+   "fields": [
+    {
+     "key": "scv.no",
+     "type": "text",
+     "required": true,
+     "max": 20
+    },
+    {
+     "key": "scv.item",
+     "type": "text",
+     "required": false,
+     "max": 20
+    },
+    {
+     "key": "scv.rule",
+     "type": "text",
+     "required": true,
+     "max": 4000
+    },
+    {
+     "key": "scv.message",
+     "type": "text",
+     "required": false,
+     "max": 4000
+    },
+    {
+     "key": "scv.when",
+     "type": "text",
+     "required": false,
+     "max": 50
+    }
+   ],
+   "store": {
+    "table": "screen_validation_line",
+    "columns": {
+     "scv.no": "validation_no",
+     "scv.item": "item_no",
+     "scv.rule": "rule",
+     "scv.message": "message",
+     "scv.when": "when_text"
+    }
+   },
+   "number": {
+    "field": "scv.no"
+   },
+   "refs": [
+    {
+     "field": "scv.item",
+     "array": "sci_lines",
+     "key": "sci.no"
+    }
+   ]
+  },
+  {
+   "name": "scp_lines",
+   "fields": [
+    {
+     "key": "scp.role",
+     "type": "text",
+     "required": true,
+     "max": 200
+    },
+    {
+     "key": "scp.target",
+     "type": "text",
+     "required": false,
+     "max": 4000
+    },
+    {
+     "key": "scp.allowed",
+     "type": "boolean",
+     "required": false
+    }
+   ],
+   "store": {
+    "table": "screen_role_diff_line",
+    "columns": {
+     "scp.role": "role",
+     "scp.target": "target",
+     "scp.allowed": "allowed"
+    }
+   }
+  },
+  {
+   "name": "scs_lines",
+   "fields": [
+    {
+     "key": "scs.state",
+     "type": "text",
+     "required": true,
+     "max": 50
+    },
+    {
+     "key": "scs.text",
+     "type": "text",
+     "required": false,
+     "max": 4000
+    },
+    {
+     "key": "scs.next",
+     "type": "text",
+     "required": false,
+     "max": 4000
+    }
+   ],
+   "store": {
+    "table": "screen_state_text_line",
+    "columns": {
+     "scs.state": "state",
+     "scs.text": "text",
+     "scs.next": "next_action"
+    }
+   }
+  }
+ ]
+}

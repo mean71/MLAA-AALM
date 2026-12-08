@@ -16,7 +16,7 @@ import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
 import { formatWhen } from '../../../shared/lib/when';
 import { Button, IconButton } from '../../../shared/ui/base/button';
-import { Checkbox, TextField, TextareaField } from '../../../shared/ui/base/field';
+import { Checkbox, SelectField, TextField, TextareaField } from '../../../shared/ui/base/field';
 import { Icon } from '../../../shared/ui/icon/icon';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
@@ -24,7 +24,11 @@ import {
   fieldValuesOf,
   isApprovedState,
   newCriteriaLine,
+  PRIORITY_EMPTY,
   readFieldValues,
+  REQUIREMENT_STATE_TONE,
+  requirementPriority,
+  requirementState,
   toFieldValues,
   VERIFY_METHODS,
   type CriteriaLine,
@@ -35,7 +39,9 @@ import { RequirementEditor } from './requirement-editor';
 import { RequirementFamily } from './requirement-family';
 import { ApprovalRequestAction, requestedWhen } from './approval-request-action';
 import { TrashConfirm, trashSummary } from './trash';
-import { restoreRecord, useTrashRefresh } from '../api/trash';
+import { deleteRecords, restoreRecord, useTrashRefresh } from '../api/trash';
+import { useQ } from '../../../shared/api/queries.generated';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { useApprovalRequests } from '../api/approval-requests';
 import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
 import {
@@ -66,7 +72,6 @@ function sameMethods(a: readonly string[], b: readonly string[]): boolean {
 const DETAIL_TABS = [
   { id: 'body', label: 'req.detail.body' },
   { id: 'criteria', label: 'req.detail.criteria' },
-  { id: 'family', label: 'req.detail.family' },
   { id: 'trace', label: 'req.detail.trace' },
   { id: 'history', label: 'req.detail.history' },
 ] as const;
@@ -102,6 +107,9 @@ export function RequirementDetailPage({
   // 줄 안 편집 — 더하는 중인 줄(구분)이나 고치는 줄(순번). 내용과 검증 방법을 줄 안에서 바로 적는다
   const [lineDraft, setLineDraft] = useState<{ add: LineKind } | { edit: number } | null>(null);
   const [lineVerify, setLineVerify] = useState<string[]>([]);
+  // 수용 기준 탭의 줄 거르기 — 화면 안에서만(조회를 다시 하지 않는다)
+  const [methodFilter, setMethodFilter] = useState('');
+  const [onlyMissing, setOnlyMissing] = useState(false);
   // ?version=n — 지난 버전을 읽기 전용으로 본다(지금 버전과 같으면 지금 버전)
   const asked = Number(search.get('version')) || undefined;
   const latest = useRecord({ path: { record_id: requirementId } });
@@ -143,6 +151,17 @@ export function RequirementDetailPage({
   const permissions = useProjectPermissions(projectId);
   const canWrite = canWriteKind(permissions.data, '요구');
   const canApprove = canDoIn(permissions.data, APPROVE_ACTION);
+  // 머리 요약의 열린 변경 요청 수 — 이 요구를 대상으로 한 열린 요청
+  const openChanges = useQ('Q-0023-07', {
+    path: { project_id: projectId },
+    query: { target_id: requirementId, status: '열림', page: 1, size: 25 },
+  });
+  // 범위에서 빼기 · 복원 — 승인본이면 상태만 바꾸는 변경 요청을 채운 패널, 아니면 그 자리에서
+  const [preset, setPreset] = useState<{ values: Record<string, unknown>; note: string } | null>(
+    null,
+  );
+  const [scoping, setScoping] = useState(false);
+  const [scopeBusy, setScopeBusy] = useState(false);
 
   if (record.isError && !record.data) {
     if (record.error instanceof HttpError && problemShape(record.error) === 'not-found') {
@@ -383,6 +402,89 @@ export function RequirementDetailPage({
       setRestoring(false);
     }
   };
+  const status = values['req.status'];
+  const everApproved = data.approved_version != null;
+  const reqState = requirementState(data);
+  // 승인된 적 있는 초안 — 같은 휴지통 연산이 상태 폐기의 새 버전을 쌓는다(요구는 휴지통으로 가지 않는다)
+  const onScopeOut = async () => {
+    setScopeBusy(true);
+    setTrashNote(null);
+    const [result] = await deleteRecords([{ id: requirementId, version }]);
+    setScopeBusy(false);
+    setScoping(false);
+    setTrashNote(
+      result?.ok
+        ? { ok: true, text: '범위에서 뺐습니다 — 상태가 폐기인 새 버전입니다. 복원으로 되돌립니다' }
+        : { ok: false, text: result?.reason ?? '범위에서 빼지 못했습니다' },
+    );
+    await trashRefresh();
+    reload();
+  };
+  const openPreset = (values: Record<string, unknown>, note: string) => {
+    setNewChild(false);
+    setPreset({ values, note });
+    setEditing(true);
+  };
+  const scopeAction =
+    !canWrite || viewing ? null : status === '폐기' ? (
+      <Button
+        data-design-id="PG-REQ-03:b-rest"
+        busy={restoring}
+        onClick={() =>
+          approved
+            ? openPreset(
+                { 'req.status': '후보' },
+                '범위에 되돌리는 변경 요청입니다 — 상태를 폐기 앞으로 고쳐 올리고, 승인되면 반영됩니다',
+              )
+            : void onRestore()
+        }
+      >
+        {t('trash.restore')}
+      </Button>
+    ) : everApproved ? (
+      <Button
+        data-design-id="PG-REQ-03:b-arch"
+        disabled={scoping}
+        onClick={() =>
+          approved
+            ? openPreset(
+                { 'req.status': '폐기' },
+                '범위에서 빼는 변경 요청입니다 — 상태를 폐기로 바꾸고, 승인되면 반영됩니다',
+              )
+            : (setTrashNote(null), setScoping(true))
+        }
+      >
+        범위에서 빼기
+      </Button>
+    ) : (
+      <Button
+        data-design-id="PG-REQ-03:b-discard"
+        variant="danger"
+        disabled={trashing}
+        onClick={() => {
+          setTrashNote(null);
+          setTrashing(true);
+        }}
+      >
+        초안 버리기
+      </Button>
+    );
+  const newChildAction =
+    canWrite && !viewing ? (
+      <Button
+        data-design-id="PG-REQ-03:b-child"
+        onClick={() => {
+          setEditing(false);
+          setNewChild(true);
+        }}
+      >
+        {t('req.family.newChild')}
+      </Button>
+    ) : null;
+  const criteriaLines = lines.filter((line) => line['aci.line_kind'] === '수용 기준');
+  const noMethod = criteriaLines.filter((line) => !line.verify_methods?.length).length;
+  const areaTitle =
+    areas.data?.find((area) => area.id === values['req.group'])?.title ?? values['req.group'];
 
   return (
     <RecordDetailFrame
@@ -394,90 +496,180 @@ export function RequirementDetailPage({
       }}
       titleDesignId="PG-REQ-03:title"
       title={`${data.no ?? ''} ${data.title ?? ''}`.trim()}
+      titleBadge={
+        <span className="inline-flex items-center gap-1">
+          <span data-design-id="PG-REQ-03:kindb">
+            <StatusBadge tone="neutral">{values['req.class'] ?? '분류 미정'}</StatusBadge>
+          </span>
+          <span data-design-id="PG-REQ-03:status">
+            <StatusBadge tone={REQUIREMENT_STATE_TONE[reqState]}>{reqState}</StatusBadge>
+          </span>
+        </span>
+      }
       actions={
-        trashed ? (
-          canWrite ? (
-            <Button variant="primary" busy={restoring} onClick={() => void onRestore()}>
-              {t('trash.restore')}
-            </Button>
-          ) : null
-        ) : viewing ? (
-          <>
-            <span className="text-md text-text-muted">{t('req.detail.pastNote', { version })}</span>
-            <Button variant="primary" onClick={() => showVersion(undefined)}>
-              {t('req.detail.toLatest')}
-            </Button>
-          </>
-        ) : approved ? (
-          <>
-            <span className="text-md text-text-muted">{t('req.detail.approvedNote')}</span>
-            {canWrite ? (
-              <Button
-                data-design-id="PG-REQ-03:b-cr"
-                variant="primary"
-                onClick={() => {
-                  setNewChild(false);
-                  setEditing(true);
-                }}
-              >
-                {t('req.propose')}
+        // 좁은 폭에서 단추가 화면 밖으로 밀리지 않게 줄을 바꾼다
+        <span className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          {trashed ? (
+            canWrite ? (
+              <Button variant="primary" busy={restoring} onClick={() => void onRestore()}>
+                {t('trash.restore')}
               </Button>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <ApprovalRequestAction
-              projectId={projectId}
-              recordId={requirementId}
-              kind="요구"
-              version={version}
-              approved={approved}
-            />
-            {canWrite ? (
-              <Button
-                data-design-id="PG-REQ-03:b-edit"
-                onClick={() => {
-                  setNewChild(false);
-                  setEditing(true);
-                }}
-              >
-                {t('req.detail.edit')}
-              </Button>
-            ) : null}
-            {canWrite && data.approved_version == null ? (
-              <Button
-                variant="danger"
-                disabled={trashing}
-                onClick={() => {
-                  setTrashNote(null);
-                  setTrashing(true);
-                }}
-              >
-                {t('trash.delete')}
-              </Button>
-            ) : canWrite ? (
-              <span className="text-md text-text-muted">{t('trash.delete.approved')}</span>
-            ) : null}
-            {canApprove ? (
-              <Button
-                data-design-id="PG-REQ-03:b-ok"
-                variant="primary"
-                busy={approving}
-                busyLabel={t('req.approve.busy')}
-                onClick={() => void onApprove()}
-              >
-                {t('req.approve')}
-              </Button>
-            ) : permissions.data ? (
-              <span className="text-md text-text-muted" data-field-id="approve-why">
-                {t('req.approve.noRole')}
+            ) : null
+          ) : viewing ? (
+            <>
+              <span className="text-md text-text-muted">
+                {t('req.detail.pastNote', { version })}
               </span>
-            ) : null}
-          </>
-        )
+              <Button variant="primary" onClick={() => showVersion(undefined)}>
+                {t('req.detail.toLatest')}
+              </Button>
+            </>
+          ) : approved ? (
+            <>
+              {canWrite ? (
+                <Button
+                  data-design-id="PG-REQ-03:b-cr"
+                  variant="primary"
+                  onClick={() => {
+                    setNewChild(false);
+                    setPreset(null);
+                    setEditing(true);
+                  }}
+                >
+                  {t('req.propose')}
+                </Button>
+              ) : null}
+              {newChildAction}
+              {scopeAction}
+            </>
+          ) : (
+            <>
+              <ApprovalRequestAction
+                projectId={projectId}
+                recordId={requirementId}
+                kind="요구"
+                version={version}
+                approved={approved}
+              />
+              {canWrite ? (
+                <Button
+                  data-design-id="PG-REQ-03:b-edit"
+                  onClick={() => {
+                    setNewChild(false);
+                    setPreset(null);
+                    setEditing(true);
+                  }}
+                >
+                  {t('req.detail.edit')}
+                </Button>
+              ) : null}
+              {newChildAction}
+              {scopeAction}
+              {canApprove ? (
+                <Button
+                  data-design-id="PG-REQ-03:b-ok"
+                  variant="primary"
+                  busy={approving}
+                  busyLabel={t('req.approve.busy')}
+                  onClick={() => void onApprove()}
+                >
+                  {t('req.approve')}
+                </Button>
+              ) : null}
+            </>
+          )}
+        </span>
       }
       notices={
         <>
+          {!trashed && !viewing && (approved || (!canApprove && permissions.data)) ? (
+            <p className="mb-2 text-md text-text-muted">
+              {approved ? (
+                t('req.detail.approvedNote')
+              ) : (
+                <span data-field-id="approve-why" data-design-id="PG-REQ-03:d-approve-why">
+                  {t('req.approve.noRole')}
+                </span>
+              )}
+            </p>
+          ) : null}
+          {!trashed ? (
+            <dl
+              aria-label="요약"
+              className="mb-3 grid grid-cols-2 gap-x-6 gap-y-2 rounded-card border border-surface-border bg-surface-raised px-4 py-3 text-md tablet:grid-cols-[repeat(5,max-content)]"
+            >
+              <div data-design-id="PG-REQ-03:doc">
+                <dt className="text-text-muted">기능 영역</dt>
+                <dd className="font-semibold text-text-strong">{areaTitle ?? '미정'}</dd>
+              </div>
+              {!viewing ? (
+                <div data-design-id="PG-REQ-03:owner" className="self-center">
+                  {/* 담당 칸 부품이 「담당:」 이름을 스스로 보인다 */}
+                  <dd className="text-text-strong">
+                    <AssignmentField projectId={projectId} recordId={requirementId} />
+                  </dd>
+                </div>
+              ) : null}
+              <div data-design-id="PG-REQ-03:n-ac">
+                <dt className="text-text-muted">수용 기준 요약</dt>
+                <dd className="font-semibold text-text-strong">
+                  {criteriaLines.length} · 검증 방법 없음 {noMethod}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-text-muted">열린 변경 요청</dt>
+                <dd>
+                  <Link
+                    data-design-id="PG-REQ-03:n-cr"
+                    to={`/projects/${encodeURIComponent(projectId)}/changes?target_id=${encodeURIComponent(requirementId)}`}
+                    className="font-semibold text-text-link underline"
+                    aria-label={`열린 변경 요청 ${openChanges.data?.total ?? '…'}`}
+                  >
+                    {openChanges.data?.total ?? '…'}
+                  </Link>
+                </dd>
+              </div>
+              {rechecks.open !== undefined ? (
+                <div>
+                  <dt className="text-text-muted">열린 재확인</dt>
+                  <dd>
+                    {/* 누르면 변경 관리의 재확인 대상을 이 요구로 거른 채 연다 — 닫는 곳은 거기다 */}
+                    <Link
+                      data-design-id="PG-REQ-03:n-re"
+                      to={`/projects/${encodeURIComponent(projectId)}/rechecks?target_id=${encodeURIComponent(requirementId)}`}
+                      aria-label={t('req.detail.openRechecks', { n: rechecks.open })}
+                      className={
+                        'font-semibold underline ' +
+                        (rechecks.open > 0 ? 'text-tone-warning-fg' : 'text-text-link')
+                      }
+                    >
+                      {rechecks.open}
+                    </Link>
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+          ) : null}
+          {scoping ? (
+            <div
+              role="group"
+              aria-label="범위에서 빼기 확인"
+              className="mb-3 flex flex-col gap-2 rounded-card border border-tone-warning-border bg-tone-warning-bg p-3"
+            >
+              <p className="text-md text-text-strong">
+                이 요구를 범위에서 뺍니다 — 상태가 폐기인 새 버전이 쌓이고, 복원으로 되돌릴 수
+                있습니다
+              </p>
+              <div className="flex gap-2">
+                <Button busy={scopeBusy} onClick={() => void onScopeOut()}>
+                  범위에서 빼기
+                </Button>
+                <Button disabled={scopeBusy} onClick={() => setScoping(false)}>
+                  {t('common.cancel')}
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {trashed ? (
             <p
               role="note"
@@ -514,7 +706,12 @@ export function RequirementDetailPage({
             </div>
           ) : null}
           {fromRequest && !viewing ? (
-            <p role="status" className="mb-2 text-md text-text-muted" data-field-id="from-request">
+            <p
+              role="status"
+              className="mb-2 text-md text-text-muted"
+              data-field-id="from-request"
+              data-design-id="PG-REQ-03:d-from-req"
+            >
               {boundRequest
                 ? t('req.approve.fromRequest', {
                     who: personLabel(people, fromRequest.requester_id),
@@ -540,27 +737,6 @@ export function RequirementDetailPage({
         latestVersion,
         onVersion: showVersion,
         versionDesignId: 'PG-REQ-03:ver',
-        extra: (
-          <>
-            {!viewing ? (
-              <span data-design-id="PG-REQ-03:owner">
-                <AssignmentField projectId={projectId} recordId={requirementId} />
-              </span>
-            ) : null}
-            {rechecks.open !== undefined ? (
-              // 누르면 변경 관리의 재확인 대상을 이 요구로 거른 채 연다 — 닫는 곳은 거기다
-              <Link
-                data-design-id="PG-REQ-03:n-re"
-                to={`/projects/${encodeURIComponent(projectId)}/rechecks?target_id=${encodeURIComponent(requirementId)}`}
-                className={
-                  'underline ' + (rechecks.open > 0 ? 'text-tone-warning-fg' : 'text-text-link')
-                }
-              >
-                {t('req.detail.openRechecks', { n: rechecks.open })}
-              </Link>
-            ) : null}
-          </>
-        ),
         approvedVersion: data.approved_version,
         at: data.record_version_at,
       }}
@@ -600,20 +776,22 @@ export function RequirementDetailPage({
           ) : null}
           {editing && !viewing && canWrite && !again.loading ? (
             <RequirementEditor
-              key={again.value ? 'again' : 'plain'}
+              key={preset ? 'preset' + preset.note : again.value ? 'again' : 'plain'}
               projectId={projectId}
               propose={approved}
               proposal={
-                approved && again.value
-                  ? {
-                      values: again.value.values,
-                      note: again.value.skipped
-                        ? t('req.again.noteSkipped', { n: again.value.skipped })
-                        : t('req.again.note'),
-                    }
-                  : approved && again.failed
-                    ? { values: {}, note: t('req.again.failed') }
-                    : undefined
+                approved && preset
+                  ? preset
+                  : approved && again.value
+                    ? {
+                        values: again.value.values,
+                        note: again.value.skipped
+                          ? t('req.again.noteSkipped', { n: again.value.skipped })
+                          : t('req.again.note'),
+                      }
+                    : approved && again.failed
+                      ? { values: {}, note: t('req.again.failed') }
+                      : undefined
               }
               editing={{
                 id: requirementId,
@@ -624,9 +802,13 @@ export function RequirementDetailPage({
                 gitLink: data.git_link,
                 description: data.description,
               }}
-              onClose={() => setEditing(false)}
+              onClose={() => {
+                setEditing(false);
+                setPreset(null);
+              }}
               onSaved={(savedId) => {
                 setEditing(false);
+                setPreset(null);
                 if (approved) {
                   // 올린 변경 요청의 상세로 — 거기서 견주어 보고 승인한다
                   void navigate(`/projects/${projectId}/changes/${savedId}`);
@@ -640,48 +822,72 @@ export function RequirementDetailPage({
       }
     >
       {tab === 'body' ? (
-        <RecordSection title={t('req.detail.spec')}>
-          <RecordFields
-            screen={REQUIREMENT_SCREEN}
-            values={values}
-            description={data.description}
-            display={(key) =>
-              key === 'req.class'
-                ? (values['req.class'] ?? '미정 — 분류를 아직 정하지 않은 요구')
-                : key === 'req.group'
-                  ? (areas.data?.find((area) => area.id === values['req.group'])?.title ??
-                    values['req.group'] ??
-                    '미정')
-                  : undefined
-            }
-          />
-          {data.git_link && /^https?:\/\//i.test(data.git_link) ? (
-            <a
-              data-design-id="PG-REQ-03:git"
-              href={data.git_link}
-              className="mt-3 inline-block rounded-sm text-text-link underline"
-              rel="noreferrer"
-              target="_blank"
-            >
-              바깥 링크
-            </a>
-          ) : null}
-        </RecordSection>
-      ) : null}
-      {tab === 'family' ? (
-        <RequirementFamily
-          key={requirementId}
-          projectId={projectId}
-          recordId={requirementId}
-          everApproved={data.approved_version !== undefined}
-          onNewChild={() => {
-            setEditing(false);
-            setNewChild(true);
-          }}
-        />
+        // 넓으면 두 단(본문 | 상위 · 하위 카드), 좁으면 카드가 본문 아래로
+        <div className="@container">
+          <div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+            <RecordSection title={t('req.detail.spec')}>
+              <RecordFields
+                screen={REQUIREMENT_SCREEN}
+                values={values}
+                description={data.description}
+                display={(key) =>
+                  key === 'req.class'
+                    ? (values['req.class'] ?? '미정 — 분류를 아직 정하지 않은 요구')
+                    : key === 'req.group'
+                      ? (areas.data?.find((area) => area.id === values['req.group'])?.title ??
+                        values['req.group'] ??
+                        '미정')
+                      : key === 'req.moscow'
+                        ? (requirementPriority(lines) ?? PRIORITY_EMPTY)
+                        : undefined
+                }
+              />
+              {data.git_link && /^https?:\/\//i.test(data.git_link) ? (
+                <a
+                  data-design-id="PG-REQ-03:git"
+                  href={data.git_link}
+                  className="mt-3 inline-block rounded-sm text-text-link underline"
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  바깥 링크
+                </a>
+              ) : null}
+            </RecordSection>
+            <RequirementFamily
+              key={requirementId}
+              projectId={projectId}
+              recordId={requirementId}
+              everApproved={data.approved_version != null}
+            />
+          </div>
+        </div>
       ) : null}
       {tab === 'criteria' ? (
         <RecordSection title={t('req.detail.criteria')}>
+          <p className="mb-2 text-md text-text-muted" data-design-id="PG-REQ-03:help">
+            수용 기준은 이 요구가 끝났는지 가르는 조건이고 검증 방법으로 확인합니다. 업무 규칙은 늘
+            지켜야 하는 규칙이라 검증 방법을 두지 않습니다. 한 줄에 조건 하나를 적습니다.
+          </p>
+          <div className="mb-3 flex flex-wrap items-end gap-3">
+            <SelectField
+              data-design-id="PG-REQ-03:q"
+              label="검증 방법"
+              value={methodFilter}
+              onChange={(event) => setMethodFilter(event.target.value)}
+            >
+              <option value="">전부</option>
+              {VERIFY_METHODS.map((method) => (
+                <option key={method}>{method}</option>
+              ))}
+            </SelectField>
+            <Checkbox
+              data-design-id="PG-REQ-03:only"
+              label="검증 방법이 없는 줄만"
+              checked={onlyMissing}
+              onChange={(event) => setOnlyMissing(event.target.checked)}
+            />
+          </div>
           <p className="mb-3 text-md text-text-muted" data-design-id="PG-REQ-03:n-lines">
             {t('req.line.count', {
               criteria: lines.filter((line) => line['aci.line_kind'] === '수용 기준').length,
@@ -703,7 +909,14 @@ export function RequirementDetailPage({
                     label={kind}
                     columns={kind === '수용 기준' ? CRITERIA_COLUMNS : RULE_COLUMNS}
                     lines={[
-                      ...lines.filter((line) => line['aci.line_kind'] === kind),
+                      ...lines.filter(
+                        (line) =>
+                          line['aci.line_kind'] === kind &&
+                          (kind !== '수용 기준' ||
+                            ((!methodFilter ||
+                              (line.verify_methods ?? []).some((m) => m === methodFilter)) &&
+                              (!onlyMissing || !line.verify_methods?.length))),
+                      ),
                       ...(adding ? [NEW_LINE] : []),
                     ]}
                     emptyText={t(

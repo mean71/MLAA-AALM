@@ -416,4 +416,47 @@ class RecordApprovalRequestIntegrationTests {
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"));
   }
+
+  @Test
+  void 볼_수_없는_프로젝트의_결재_요청은_없는_요청과_같게_답한다() throws Exception {
+    String id = flows.body(request(record, 1, writer)).path("id").asString();
+    // 그 프로젝트를 볼 수 없는 계정(조직 구성원 역할뿐)
+    Cookie outsider = flows.workSession(owner, "outsider@example.test", Seeds.MEMBER_ROLE);
+    java.util.List<String> bodies =
+        java.util.List.of(
+            "{\"target_kind\":\"요구\",\"approval_request_id\":\"%s\"}".formatted(id),
+            "{\"target_kind\":\"요구\",\"approval_request_id\":\"%s\",\"target_id\":\"%s\",\"target_version\":1}"
+                .formatted(id, record),
+            "{\"target_kind\":\"요구\",\"approval_request_id\":\"%s\",\"target_id\":\"%s\",\"target_version\":9}"
+                .formatted(id, record),
+            "{\"target_kind\":\"요구\",\"approval_request_id\":\"%s\",\"target_id\":\"%s\",\"target_version\":1}"
+                .formatted(id, UUID.randomUUID()),
+            "{\"target_kind\":\"요구\",\"approval_request_id\":\"%s\"}".formatted(UUID.randomUUID()));
+    java.util.Set<String> replies = new java.util.LinkedHashSet<>();
+    for (String body : bodies) {
+      var reply =
+          mvc.perform(flows.write("/api/v1/approval-challenges", body, outsider))
+              .andReturn()
+              .getResponse();
+      replies.add(
+          reply.getStatus()
+              + " "
+              + flows
+                  .body(mvc.perform(flows.write("/api/v1/approval-challenges", body, outsider)))
+                  .path("detail")
+                  .asString(""));
+    }
+    assertThat(replies).hasSize(1);
+    assertThat(replies.iterator().next()).startsWith("422 ");
+
+    // 볼 수 있는 승인자에게는 지금처럼 대상 · 버전이 다른 것을 가려 알려 준다
+    mvc.perform(
+            flows.write(
+                "/api/v1/approval-challenges",
+                "{\"target_kind\":\"요구\",\"approval_request_id\":\"%s\",\"target_id\":\"%s\",\"target_version\":9}"
+                    .formatted(id, record),
+                admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].message").value("결재 요청의 대상 · 버전과 다릅니다"));
+  }
 }

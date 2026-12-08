@@ -219,7 +219,7 @@ class ProjectRoleIntegrationTests {
     assertThat(
             count(
                 "select count(*) from mlaa.record_kind_rule where project_id = '" + project + "'"))
-        // 규칙이 있는 제품 종류 수 — 요구 · 요구사항 문서 · 결정 · 작업 · 화면 설계 둘(화면 설계서 · 화면) · 데이터 설계 넷(테이블 · 컬럼 · 테이블 관계 · 무결성 규칙)
+        // 규칙이 있는 제품 종류 수 — 요구 · 요구사항 문서 · 결정 · 작업 · 화면 설계 둘 · 데이터 설계 넷
         .isEqualTo(10);
     assertThat(
             count(

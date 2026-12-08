@@ -14,7 +14,13 @@ import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel'
 import { RecordDetailFrame, RecordFieldRow, RecordSection } from '../../foundation/records';
 import { RecordHistoryPanel } from '../../overview';
 import { TraceLinksPanel } from '../../trace';
-import { useDataDesignRefresh, useIncoming, useModel, useTableDetail } from '../api/data-design';
+import {
+  useDataDesignRefresh,
+  useDataDesignStale,
+  useIncoming,
+  useModel,
+  useTableDetail,
+} from '../api/data-design';
 import {
   parentNeed,
   relationFrom,
@@ -51,6 +57,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   const incoming = useIncoming(tableId);
   const navigate = useNavigate();
   const refresh = useDataDesignRefresh(projectId);
+  const stale = useDataDesignStale(projectId);
   const canWrite = canWriteDesign(useProjectPermissions(projectId).data);
   const [editing, setEditing] = useState<Editing>(null);
   const [removing, setRemoving] = useState<{ what: string; id: string; version: number } | null>(
@@ -187,8 +194,11 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
             onCancel={() => setRemoving(null)}
             onDone={() => {
               setRemoving(null);
-              void refresh();
-              if (removing.id === table.id) void navigate(tabPath(base, 'tables'));
+              if (removing.id === table.id) {
+                // 보관한 테이블의 상세를 다시 읽지 않게 낡음만 표시하고 정의서로 간다
+                void stale();
+                void navigate(tabPath(base, 'tables'));
+              } else void refresh();
             }}
           />
         </div>

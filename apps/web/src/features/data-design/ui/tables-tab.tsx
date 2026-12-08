@@ -9,10 +9,10 @@ import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { RecordListFrame } from '../../foundation/records';
-import { useDataDesignRefresh, useModel, useTables } from '../api/data-design';
+import { useModel, useTables } from '../api/data-design';
 import { NO_SUBJECT, subjectMap, tablePath, tabPath, type TableRecord } from '../model/data-design';
-import { canWriteDesign, emptyDraft } from '../model/forms';
-import { DesignEditor } from './design-editor';
+import { canWriteDesign, newValues } from '../model/forms';
+import { DesignWritePanel } from './design-write';
 import { DesignTrash } from './trash-panel';
 
 const SIZES = [25, 50, 100] as const;
@@ -62,7 +62,6 @@ export function TablesTab({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
   const permissions = useProjectPermissions(projectId);
   const canWrite = canWriteDesign(permissions.data);
-  const refresh = useDataDesignRefresh(projectId);
   const update = (name: string, value: string) => {
     const next = new URLSearchParams(search);
     if (value) next.set(name, value);
@@ -268,26 +267,20 @@ export function TablesTab({ projectId }: { projectId: string }) {
       bands={
         <div className="mb-3 flex flex-col gap-2">
           {panel === 'new' ? (
-            <DesignEditor
+            <DesignWritePanel
               projectId={projectId}
               kind="table"
-              heading="테이블 만들기"
-              initial={emptyDraft('table', {
-                'tbl.subject': query.subject === NO_SUBJECT ? '' : query.subject,
+              title="테이블 만들기"
+              initialValues={newValues('table', {
+                ...(query.subject && query.subject !== NO_SUBJECT
+                  ? { 'tbl.subject': query.subject }
+                  : {}),
               })}
-              tables={(model.data?.tables ?? []).map((table) => ({
-                id: table.id,
-                label:
-                  `${table.no ?? ''} ${table.field_values?.['tbl.lname'] || table.title || ''}`.trim(),
-              }))}
-              saveDesignId="PG-DSN-22-T1:b-save"
-              cancelDesignId="PG-DSN-22-T1:b-cancel"
               onSaved={(id) => {
                 setPanel(null);
-                void refresh();
                 void navigate(tablePath(base, id));
               }}
-              onCancel={() => setPanel(null)}
+              onClose={() => setPanel(null)}
             />
           ) : null}
           {panel === 'trash' ? <DesignTrash projectId={projectId} canWrite={canWrite} /> : null}

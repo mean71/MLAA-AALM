@@ -58,7 +58,7 @@ public final class Seeds {
         insert into mlaa.access_role_version (role_id, ver, org_id, name, at, self_widen)
         values ('%1$s', 1, null, '프로젝트 만드는 사람', now(), '없음') on conflict do nothing;
         insert into mlaa.role_allowed_action (role_id, ver, action_id, org_id, scope, role_class, act_class)
-        values ('%1$s', 1, 'P-PROJECT', null, '조직', '일반', '일반') on conflict do nothing;
+        values ('%1$s', 1, 'P-PROJECT-CREATE', null, '조직', '일반', '일반') on conflict do nothing;
         """
             .formatted(id));
     return id;

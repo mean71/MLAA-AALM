@@ -552,7 +552,7 @@ class ProjectRoleIntegrationTests {
         .andExpect(
             jsonPath(
                     "$.items[?(@.id == '" + Seeds.ORG_ADMIN_ROLE + "')].grantable_actions.length()")
-                .value(31))
+                .value(32))
         .andExpect(jsonPath("$.items[0].access_role_version_name").doesNotExist());
   }
 }

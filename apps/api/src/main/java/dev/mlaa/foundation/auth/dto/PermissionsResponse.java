@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
  * @param actions 허용된 행위 ID
  * @param recordKindActions 기록 종류 → 그 종류의 쓰기 행위
  * @param projectArchived 프로젝트 범위일 때 그 프로젝트를 보관했는가 — 보관한 프로젝트는 읽기만 된다(행위 목록은 그대로, 쓰기는 서버가 거부)
+ * @param actionSources 행위 ID → 그 행위가 온 곳(역할 · 직접 — 둘 다면 둘 다)
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PermissionsResponse(
@@ -24,4 +25,5 @@ public record PermissionsResponse(
     @JsonProperty("authz_version") int authzVersion,
     List<String> actions,
     @JsonProperty("record_kind_actions") @Nullable Map<String, String> recordKindActions,
-    @JsonProperty("project_archived") @Nullable Boolean projectArchived) {}
+    @JsonProperty("project_archived") @Nullable Boolean projectArchived,
+    @JsonProperty("action_sources") Map<String, List<String>> actionSources) {}

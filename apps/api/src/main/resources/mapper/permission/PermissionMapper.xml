@@ -3,19 +3,17 @@
 <mapper namespace="dev.mlaa.foundation.permission.mapper.PermissionMapper">
 
   <!--
-    판정과 근거 읽기가 같은 조건을 쓴다.
+    판정과 근거 읽기가 같은 조건을 쓴다. 원천은 계정의 유효 행위(역할에서 온 행위 ∪ 계정에 직접 켠 행위) 한 곳이다.
     서비스 관리 행위(행위 분류 「서비스」)는 계정 종류가 서비스 관리자이고 범위가 서비스인 할당으로만 판정한다 — 조직 · 프로젝트 범위의
     할당에 그 행위가 들어 있어도(손으로 넣은 자료여도) 열리지 않는다. 그 밖의 행위는 조직 · 프로젝트 범위의 할당으로만 판정한다.
   -->
   <sql id="grants">
-      from mlaa.v_effective_grant g
-      join mlaa.access_role r on r.id = g.role_id and r.archived_at is null
-      join mlaa.role_allowed_action ra on ra.role_id = r.id and ra.ver = r.cur_ver
-      join mlaa.action act on act.id = ra.action_id
+      from mlaa.v_account_action g
+      join mlaa.action act on act.id = g.action_id
       join mlaa.account a on a.id = g.subject_id and a.retired_at is null
       join mlaa.account_link l on l.acc_id = a.id and l.unlinked_at is null
       join mlaa.member m on m.id = l.mem_id and m.left_at is null and m.held_at is null
-      where g.subject_id = #{accountId} and ra.action_id = #{actionId}
+      where g.subject_id = #{accountId} and g.action_id = #{actionId}
         <if test="projectId != null">
           and exists (select 1 from mlaa.project p where p.id = #{projectId})
         </if>
@@ -34,14 +32,15 @@
     <constructor>
       <arg column="id" javaType="java.util.UUID"/>
       <arg column="cur_ver" javaType="_int"/>
+      <arg column="direct" javaType="_boolean"/>
     </constructor>
   </resultMap>
 
-  <!-- 허용하는 할당 하나와 판정에 쓴 그 역할의 지금 버전. 프로젝트 범위 할당을 먼저, 같으면 오래된 것 -->
+  <!-- 허용하는 줄 하나 — 역할 할당이면 판정에 쓴 그 역할의 지금 버전도. 프로젝트 범위를 먼저, 같으면 역할 할당을 먼저, 같으면 오래된 것 -->
   <select id="grant" resultMap="basis">
-    select g.id, r.cur_ver
+    select g.source_id as id, coalesce(g.role_ver, 0) as cur_ver, (g.source = '직접') as direct
     <include refid="grants"/>
-    order by (g.scope_kind = '프로젝트') desc, g.at, g.id
+    order by (g.scope_kind = '프로젝트') desc, (g.source = '역할') desc, g.at, g.source_id
     limit 1
   </select>
 

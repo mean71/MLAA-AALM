@@ -15,7 +15,7 @@ import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../../shared/ui/page-head/page-head';
 import { ErrorState, NotFoundState } from '../../../../shared/ui/state/state-panel';
-import { useSession } from '../../auth';
+import { WORK_ACCOUNT_PATH, useSession } from '../../auth';
 import {
   STATE_TONE,
   accountLabel,
@@ -88,6 +88,15 @@ export function UsersPage() {
     allAccounts.data && allAccounts.data.total <= allAccounts.data.items.length
       ? allAccounts.data.items.filter((row) => !row.linked).length
       : undefined;
+  // 소유자 계정으로 보고 있고 내 구성원에 이어진 업무 계정이 없으면 「내 업무 계정 만들기」로 가는 길을 보인다
+  const me = session.me;
+  const needsWorkAccount =
+    me?.kind === '소유자' &&
+    !!allAccounts.data &&
+    allAccounts.data.total <= allAccounts.data.items.length &&
+    !allAccounts.data.items.some(
+      (row) => row.kind === '작업' && row.linked && row.member_id === me.mem_id,
+    );
   const projects = useQ('Q-0019-08', undefined);
   const canIssue = canDo(permissions, 'P-ACCOUNT-ISSUE');
   const canGrant = canDo(permissions, 'P-GRANT') === true;
@@ -279,6 +288,14 @@ export function UsersPage() {
         }
       />
       {counts.length ? <p className="mb-3 text-md text-text-muted">{counts.join(' · ')}</p> : null}
+      {needsWorkAccount ? (
+        <p className="mb-3 text-md text-text-default">
+          {t('org.users.workAccount.guide')}{' '}
+          <Link to={WORK_ACCOUNT_PATH} className="rounded-sm text-text-link underline">
+            {t('org.users.workAccount.link')}
+          </Link>
+        </p>
+      ) : null}
       {retired ? (
         <p role="status" className="mb-3 text-tone-success-fg">
           {t('org.user.delete.done')}

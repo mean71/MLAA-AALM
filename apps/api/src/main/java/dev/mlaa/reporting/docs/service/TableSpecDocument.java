@@ -1,5 +1,6 @@
 package dev.mlaa.reporting.docs.service;
 
+import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.reporting.docs.domain.RecordLine;
@@ -65,11 +66,13 @@ class TableSpecDocument {
           new Column("enc", "암호화"));
 
   private final DocumentMapper mapper;
+  private final RecordAccess access;
   private final Clock clock;
   private final JsonMapper json = JsonMapper.builder().build();
 
-  TableSpecDocument(DocumentMapper mapper, Clock clock) {
+  TableSpecDocument(DocumentMapper mapper, RecordAccess access, Clock clock) {
     this.mapper = mapper;
+    this.access = access;
     this.clock = clock;
   }
 
@@ -78,8 +81,8 @@ class TableSpecDocument {
   /** 권한 · 조직 경계는 부른 쪽(문서 보기)이 이미 판정했다 */
   DocumentView view(
       UUID projectId, String projectName, @Nullable String section, @Nullable String cursor) {
-    List<Line> tables = lines(mapper.records(projectId, TABLE));
-    List<Line> columns = lines(mapper.records(projectId, COLUMN));
+    List<Line> tables = lines(records(projectId, TABLE));
+    List<Line> columns = lines(records(projectId, COLUMN));
     Map<String, Line> tableById = new HashMap<>();
     tables.forEach(table -> tableById.put(table.record().id().toString(), table));
     Map<String, Integer> columnCounts = new HashMap<>();
@@ -254,6 +257,13 @@ class TableSpecDocument {
                     self.version(),
                     self.approved(),
                     new FieldPath(field, null))));
+  }
+
+  /** 그 종류의 기록 — 값을 머리 표에 두는 종류면 머리 표의 값을 붙여 읽는다 */
+  private List<RecordLine> records(UUID projectId, String kind) {
+    RecordAccess.HeadTable head = access.headTable(kind);
+    return mapper.records(
+        projectId, kind, head == null ? null : head.table(), head == null ? null : head.columns());
   }
 
   private List<Line> lines(List<RecordLine> records) {

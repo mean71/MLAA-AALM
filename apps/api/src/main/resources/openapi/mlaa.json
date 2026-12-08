@@ -4242,6 +4242,37 @@
            ]
           },
           "minItems": 1
+         },
+         "action_grants": {
+          "type": "array",
+          "description": "역할과 따로 계정에 직접 켤 행위(선택) — 「직접 켤 수 있음」인 행위만, 위임 상한 안에서만",
+          "items": {
+           "type": "object",
+           "properties": {
+            "action_id": {
+             "type": "string",
+             "pattern": "^P-[A-Z0-9-]+$",
+             "description": "직접 켤 행위"
+            },
+            "scope_kind": {
+             "type": "string",
+             "enum": [
+              "조직",
+              "프로젝트"
+             ]
+            },
+            "scope_project_id": {
+             "type": "string",
+             "description": "범위가 프로젝트일 때 필수",
+             "format": "uuid"
+            }
+           },
+           "required": [
+            "action_id",
+            "scope_kind"
+           ]
+          },
+          "maxItems": 20
          }
         },
         "required": [
@@ -4258,7 +4289,9 @@
      "조직 상한(구성원·계정 수 — 값은 가설) — 조직 잠금 뒤 지금 사용량을 다시 세고 상한 안일 때만 확보(여러 요청·앱 서버가 동시에 와도 넘지 않음). 넘으면 거부하고 상한·지금 값·문의 경로를 보임",
      "가입 흐름의 첫 업무 계정은 소유자 계정과 화면에서 가름 — 계정 전환으로 권한이 섞이지 않음, 1인 조직의 승인자 지정은 소유자 계정의 역할 할당으로 안내",
      "운영 조직(우리 쪽 개인정보취급자) 계정의 접근 권한이 직접 또는 계산으로 바뀌면 같은 처리에서 조직 밖 사건 \"접근 권한 변경\" 한 줄 — 대상 계정 ID·당시 표시 이름·변경 종류·변경 전후 권한과 범위·처리자·시각(참조 원천이 파기돼도 내역을 재현 — 내부 ID가 기준, 표시 이름은 식별 보조이고 유일성을 요구하지 않음) — 계정 발급이 역할 할당을 함께 하면 그 할당 사건을 빠뜨리지 않음",
-     "이 세션의 마지막 패스키 확인이 정책 값(가설 5분) 안일 때만 받는다 — 지났으면 403 reauth_required로 답하고 화면이 패스키를 다시 확인한 뒤 같은 요청을 보낸다. 가입 직후의 「내 업무 계정 만들기」는 방금 로그인했으므로 다시 묻지 않는다"
+     "이 세션의 마지막 패스키 확인이 정책 값(가설 5분) 안일 때만 받는다 — 지났으면 403 reauth_required로 답하고 화면이 패스키를 다시 확인한 뒤 같은 요청을 보낸다. 가입 직후의 「내 업무 계정 만들기」는 방금 로그인했으므로 다시 묻지 않는다",
+     "직접 켜는 행위도 위임 상한 안뿐 — 발급자의 역할 할당 하나가 역할 주기 권한을 갖고 그 행위를 「남에게 줄 수 있음」에 갖고 범위를 혼자 덮을 때만. 하나라도 밖이면 계정을 만들지 않는다(직접 켜기와 같은 검사)",
+     "직접 켤 행위는 「직접 켤 수 있음」인 것만 — 아니면 거부(값 검사 실패)"
     ],
     "parameters": [
      {
@@ -4481,6 +4514,40 @@
              "scope_project_id": {
               "type": "string",
               "format": "uuid"
+             },
+             "sources": {
+              "type": "array",
+              "description": "어디서 왔는가 — 역할 할당과 직접 허용 둘 다면 둘 다(계산)",
+              "items": {
+               "type": "object",
+               "properties": {
+                "kind": {
+                 "type": "string",
+                 "enum": [
+                  "역할",
+                  "직접"
+                 ]
+                },
+                "grant_id": {
+                 "type": "string",
+                 "description": "그 역할 할당 ID, 또는 그 직접 허용 ID",
+                 "format": "uuid"
+                },
+                "role_id": {
+                 "type": "string",
+                 "description": "역할에서 왔을 때",
+                 "format": "uuid"
+                },
+                "role_name": {
+                 "type": "string",
+                 "description": "역할에서 왔을 때"
+                }
+               },
+               "required": [
+                "kind",
+                "grant_id"
+               ]
+              }
              }
             },
             "required": [
@@ -4498,6 +4565,79 @@
            "type": "string",
            "description": "발급한 때",
            "format": "date-time"
+          },
+          "action_grants": {
+           "type": "array",
+           "description": "계정에 직접 켠 행위(끈 것 포함)",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string",
+              "description": "직접 허용 ID",
+              "format": "uuid"
+             },
+             "action_id": {
+              "type": "string",
+              "pattern": "^P-[A-Z0-9-]+$"
+             },
+             "scope_kind": {
+              "type": "string",
+              "enum": [
+               "조직",
+               "프로젝트"
+              ]
+             },
+             "scope_project_id": {
+              "type": "string",
+              "description": "범위가 프로젝트일 때",
+              "format": "uuid"
+             },
+             "state": {
+              "type": "string",
+              "description": "계산 — 끔 줄이 있으면 꺼짐, 끄지 않았지만 지금 판정에 들지 않으면(행위가 직접 켤 수 있음에서 빠짐 · 계정 폐기 · 연결 없음) 효력 없음",
+              "enum": [
+               "켜짐",
+               "꺼짐",
+               "효력 없음"
+              ],
+              "readOnly": true
+             },
+             "by_id": {
+              "type": "string",
+              "description": "켠 계정",
+              "format": "uuid"
+             },
+             "by_name": {
+              "type": "string",
+              "description": "켠 사람의 표시 이름 · 개인정보"
+             },
+             "basis_grant_id": {
+              "type": "string",
+              "description": "근거가 된 켠 계정의 역할 할당",
+              "format": "uuid"
+             },
+             "granted_at": {
+              "type": "string",
+              "description": "켠 때",
+              "format": "date-time"
+             },
+             "same_person": {
+              "type": "boolean",
+              "description": "같은 사람 표지 — 켠 때 켠 계정과 받는 계정이 같은 구성원에게 이어져 있었나(계정 발급에 실려 온 줄은 연결 전이라 거짓)"
+             }
+            },
+            "required": [
+             "id",
+             "action_id",
+             "scope_kind",
+             "state",
+             "by_id",
+             "basis_grant_id",
+             "granted_at",
+             "same_person"
+            ]
+           }
           }
          },
          "required": [
@@ -4768,7 +4908,8 @@
      "지금 소유자 계정 또는 발급 권한(P-ACCOUNT-ISSUE)을 받은 계정만",
      "연결된 구성원이 있으면 같은 처리 안에서 연결을 끊는다(따로 끊고 오라고 막지 않음)",
      "지금 소유자 계정·이전 대기 소유자 계정(열린 이전의 새 계정)과 그 연결(후임 연결)은 해제·폐기 거부 — 이전 대기 계정은 이전 취소(CMD-0019-37)로만 끝남, 옛 소유자 계정은 허용",
-     "운영 조직(우리 쪽 개인정보취급자) 계정의 접근 권한이 직접 또는 계산으로 바뀌면 같은 처리에서 조직 밖 사건 \"접근 권한 변경\" 한 줄 — 대상 계정 ID·당시 표시 이름·변경 종류·변경 전후 권한과 범위·처리자·시각(참조 원천이 파기돼도 내역을 재현 — 내부 ID가 기준, 표시 이름은 식별 보조이고 유일성을 요구하지 않음) — 계정 폐기"
+     "운영 조직(우리 쪽 개인정보취급자) 계정의 접근 권한이 직접 또는 계산으로 바뀌면 같은 처리에서 조직 밖 사건 \"접근 권한 변경\" 한 줄 — 대상 계정 ID·당시 표시 이름·변경 종류·변경 전후 권한과 범위·처리자·시각(참조 원천이 파기돼도 내역을 재현 — 내부 ID가 기준, 표시 이름은 식별 보조이고 유일성을 요구하지 않음) — 계정 폐기",
+     "줄이는 쪽의 상한 — 대상이 가진 권한을 내가 전부 줄 수 있을 때만(내 역할 할당 하나가 그 행위와 범위를 혼자 덮음). 밖이면 403(범위 밖). 자기 계정의 권한을 스스로 내려놓는 것은 상한 밖"
     ],
     "parameters": [
      {
@@ -5728,7 +5869,8 @@
      "범위 밖이면 거부 — 볼 수 있으면 403(범위_밖), 없으면 404",
      "지금 소유자 계정·이전 대기 소유자 계정(열린 이전의 새 계정)과 그 연결(후임 연결)은 해제·폐기 거부 — 이전 대기 계정은 이전 취소(CMD-0019-37)로만 끝남, 옛 소유자 계정은 허용",
      "해제 대상 판정은 조직 잠금(FOR SHARE) 뒤 다시 읽음",
-     "운영 조직(우리 쪽 개인정보취급자) 계정의 접근 권한이 직접 또는 계산으로 바뀌면 같은 처리에서 조직 밖 사건 \"접근 권한 변경\" 한 줄 — 대상 계정 ID·당시 표시 이름·변경 종류·변경 전후 권한과 범위·처리자·시각(참조 원천이 파기돼도 내역을 재현 — 내부 ID가 기준, 표시 이름은 식별 보조이고 유일성을 요구하지 않음) — 연결 해제"
+     "운영 조직(우리 쪽 개인정보취급자) 계정의 접근 권한이 직접 또는 계산으로 바뀌면 같은 처리에서 조직 밖 사건 \"접근 권한 변경\" 한 줄 — 대상 계정 ID·당시 표시 이름·변경 종류·변경 전후 권한과 범위·처리자·시각(참조 원천이 파기돼도 내역을 재현 — 내부 ID가 기준, 표시 이름은 식별 보조이고 유일성을 요구하지 않음) — 연결 해제",
+     "줄이는 쪽의 상한 — 대상이 가진 권한을 내가 전부 줄 수 있을 때만(내 역할 할당 하나가 그 행위와 범위를 혼자 덮음). 밖이면 403(범위 밖). 자기 계정의 권한을 스스로 내려놓는 것은 상한 밖"
     ],
     "parameters": [
      {
@@ -7956,7 +8098,7 @@
     ],
     "summary": "프로젝트를 만든다. 새 프로젝트는 만든 사람과 명시 부여받은 사람만 본다. 만든 계정은 그 프로젝트의 관리 역할을 자동으로 받고, 그 역할 할당은 감사에 남는다. 기록 종류 규칙 행을 종류마다 하나 만들고 정본 위치 기본값은 서비스(바깥 원천 행은 데이터 전환 준비로만 — 우리 프로젝트",
     "x-mlaa-definition": "CMD-0019-19",
-    "x-mlaa-action": "P-PROJECT",
+    "x-mlaa-action": "P-PROJECT-CREATE",
     "x-mlaa-wave": 0,
     "responses": {
      "201": {
@@ -9892,7 +10034,8 @@
      "9판: 이름은 보관하지 않은 이 조직 역할 · 제품 기본 역할의 지금 이름과 겹치면 422 /name(앞뒤 빈칸 · 대소문자 무시)",
      "9판: 담는 울타리 — 만드는 사람이 남에게 줄 수 있는 행위만 담는다: 역할 주기가 든 조직 범위 할당 하나의 남에게 줄 수 있음이 승인 행위 밖 전부를 덮어야 하고, 승인 행위는 승인 역할 주기 권한이 있어야 한다. 밖이면 422(그 행위). 소유자 계정은 막힘 없음. 승인 전용 역할을 만들거나 고치면 승인 역할 주기 권한도 필요(없으면 403)",
      "9판: 고치기 — 제품 기본 · 소유자 · 보관한 역할 422 /role_id, 범위 종류 · 역할 종류를 바꾸려 하면 422, base_version 다름 409. 받은 사람이 있으면 impact_fingerprint 필수 — 같은 처리에서 다시 계산한 영향 지문과 다르면 409 version_conflict(/impact_fingerprint). 더는 줄 수 없게 되는 할당이 있으면 422(errors에 할당 수)",
-     "9판: 자기가 받은 역할을 넓히면 거부하지 않고 버전에 자기 권한 넓힘 표지(자기 계정 · 같은 사람의 다른 계정)를 남기고 감사에 따로 남긴다. 저장은 역할 지금 버전을 올리고 조직 권한 버전을 올린다"
+     "9판: 자기가 받은 역할을 넓히면 거부하지 않고 버전에 자기 권한 넓힘 표지(자기 계정 · 같은 사람의 다른 계정)를 남기고 감사에 따로 남긴다. 저장은 역할 지금 버전을 올리고 조직 권한 버전을 올린다",
+     "줄이는 쪽의 상한 — 남의 계정이 받은 유효 역할 할당이 있는 역할에서 행위(할 수 있음 · 남에게 줄 수 있음)를 빼는 새 버전은, 빼는 것마다 내 역할 할당 하나가 그 행위를 「남에게 줄 수 있음」에 갖고 그 역할이 쓰이는 범위를 혼자 덮을 때만. 밖이면 403(범위 밖 — 넘친 행위를 까닭으로). 받은 할당이 없거나 모두 자기 계정의 것이면 상한 밖, 소유자 계정은 전부"
     ],
     "parameters": [
      {
@@ -10466,7 +10609,8 @@
      "받은 승인은 이 처리에 묶인 것일 때만 — 계정·연결·조직/프로젝트 범위·행위·대상 ID·대상 버전·중요 입력값 지문이 모두 같을 때",
      "실행 직전 다시 판정 — 지금 권한·연결(해제 안 됨)·대상 버전이 승인 때와 같고 승인이 무효가 아닐 때만",
      "승인 사용 기한(승인 시각 + 정책 값 — 도전값 유효 시간과 다른 값, 가설) 안이고 아직 쓰이지 않은 승인만 — 같은 요청 ID 재시도는 기존 결과, 다른 요청은 거부(⑦)",
-     "운영 조직(우리 쪽 개인정보취급자) 계정의 접근 권한이 직접 또는 계산으로 바뀌면 같은 처리에서 조직 밖 사건 \"접근 권한 변경\" 한 줄 — 대상 계정 ID·당시 표시 이름·변경 종류·변경 전후 권한과 범위·처리자·시각(참조 원천이 파기돼도 내역을 재현 — 내부 ID가 기준, 표시 이름은 식별 보조이고 유일성을 요구하지 않음)"
+     "운영 조직(우리 쪽 개인정보취급자) 계정의 접근 권한이 직접 또는 계산으로 바뀌면 같은 처리에서 조직 밖 사건 \"접근 권한 변경\" 한 줄 — 대상 계정 ID·당시 표시 이름·변경 종류·변경 전후 권한과 범위·처리자·시각(참조 원천이 파기돼도 내역을 재현 — 내부 ID가 기준, 표시 이름은 식별 보조이고 유일성을 요구하지 않음)",
+     "줄이는 쪽의 상한 — 대상이 가진 권한을 내가 전부 줄 수 있을 때만(내 역할 할당 하나가 그 행위와 범위를 혼자 덮음). 밖이면 403(범위 밖). 자기 계정의 권한을 스스로 내려놓는 것은 상한 밖"
     ],
     "parameters": [
      {
@@ -10700,7 +10844,8 @@
      "받은 승인은 이 처리에 묶인 것일 때만 — 계정·연결·조직/프로젝트 범위·행위·대상 ID·대상 버전·중요 입력값 지문이 모두 같을 때",
      "실행 직전 다시 판정 — 지금 권한·연결(해제 안 됨)·대상 버전이 승인 때와 같고 승인이 무효가 아닐 때만",
      "승인 사용 기한(승인 시각 + 정책 값 — 도전값 유효 시간과 다른 값, 가설) 안이고 아직 쓰이지 않은 승인만 — 같은 요청 ID 재시도는 기존 결과, 다른 요청은 거부(⑦)",
-     "운영 조직(우리 쪽 개인정보취급자) 계정의 접근 권한이 직접 또는 계산으로 바뀌면 같은 처리에서 조직 밖 사건 \"접근 권한 변경\" 한 줄 — 대상 계정 ID·당시 표시 이름·변경 종류·변경 전후 권한과 범위·처리자·시각(참조 원천이 파기돼도 내역을 재현 — 내부 ID가 기준, 표시 이름은 식별 보조이고 유일성을 요구하지 않음)"
+     "운영 조직(우리 쪽 개인정보취급자) 계정의 접근 권한이 직접 또는 계산으로 바뀌면 같은 처리에서 조직 밖 사건 \"접근 권한 변경\" 한 줄 — 대상 계정 ID·당시 표시 이름·변경 종류·변경 전후 권한과 범위·처리자·시각(참조 원천이 파기돼도 내역을 재현 — 내부 ID가 기준, 표시 이름은 식별 보조이고 유일성을 요구하지 않음)",
+     "줄이는 쪽의 상한 — 대상이 가진 권한을 내가 전부 줄 수 있을 때만(내 역할 할당 하나가 그 행위와 범위를 혼자 덮음). 밖이면 403(범위 밖). 자기 계정의 권한을 스스로 내려놓는 것은 상한 밖"
     ],
     "parameters": [
      {
@@ -13326,7 +13471,9 @@
            "고지 게시",
            "공개 승인",
            "종료 기준 예외",
-           "테이블 구성"
+           "테이블 구성",
+           "직접 허용",
+           "직접 허용 끔"
           ]
          },
          "target_id": {
@@ -19700,6 +19847,20 @@
           "project_archived": {
            "type": "boolean",
            "description": "프로젝트 범위일 때 그 프로젝트를 보관했는가 — 보관한 프로젝트는 읽기만 된다. 행위 목록은 그대로 두고, 화면은 쓰기 단추를 감추고 까닭을 보인다(쓰기는 서버가 거부)"
+          },
+          "action_sources": {
+           "type": "object",
+           "description": "행위 ID → 그 행위가 온 곳(역할 · 직접 — 둘 다면 둘 다). actions와 같은 원천에서 계산한다",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string",
+             "enum": [
+              "역할",
+              "직접"
+             ]
+            }
+           }
           }
          }
         }
@@ -22901,6 +23062,122 @@
      },
      "404": {
       "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/records/{record_id}/drawing-model": {
+   "get": {
+    "operationId": "get_records_record_id_drawing_model",
+    "tags": [
+     "화면 설계"
+    ],
+    "summary": "화면 설계서 하나의 화면 그림 자료 — 머리 · 탭 합침 · 영역 · 구성요소 · 그린 근거 버전",
+    "x-mlaa-definition": "Q-0048-22",
+    "x-mlaa-action": "P-VIEW-CONTENT",
+    "x-mlaa-wave": "2-가",
+    "parameters": [
+     {
+      "name": "record_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "description": "화면 설계서 기록 — 화면 기록이면 그 화면의 화면 설계서"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScreenDrawingModel"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "실패 — 문제 응답(볼 수 없거나 없는 기록 · 휴지통 · 화면 설계서가 아직 없는 화면)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "실패 — 문제 응답(화면 설계서 · 화면이 아닌 기록)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -30728,6 +31005,604 @@
     }
    }
   },
+  "/api/v1/projects/{project_id}/screens": {
+   "get": {
+    "operationId": "get_projects_project_id_screens",
+    "tags": [
+     "화면 설계"
+    ],
+    "summary": "화면 목록 — 화면마다 한 줄(번호 · 이름 · 페이지 종류 · 부모 화면 · 상태 · 화면 설계서 유무), 거르기 · 정렬 · 쪽 나누기",
+    "x-mlaa-definition": "Q-0048-01",
+    "x-mlaa-action": "P-VIEW-CONTENT",
+    "x-mlaa-wave": "2-가",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/q"
+     },
+     {
+      "name": "page_kind",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      },
+      "description": "조건 — 페이지 종류(목록 · 상세 · 탭 …)"
+     },
+     {
+      "name": "state",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "초안",
+        "승인",
+        "승인 뒤 고침"
+       ]
+      },
+      "description": "조건 — 상태(계산)"
+     },
+     {
+      "name": "only",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "화면 설계서 없음"
+       ]
+      },
+      "description": "조건 — 공백 칩: 화면 설계서가 없는 화면만"
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "no",
+        "-no",
+        "title"
+       ],
+       "default": "no"
+      },
+      "description": "정렬 — 화면 번호 순(기본) · 거꾸로 · 이름 순"
+     },
+     {
+      "$ref": "#/components/parameters/page"
+     },
+     {
+      "$ref": "#/components/parameters/size"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScreenListPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "실패 — 문제 응답(볼 수 없거나 없는 프로젝트)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "실패 — 문제 응답(조건 값이 맞지 않음)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/org/action-grants": {
+   "post": {
+    "operationId": "post_org_action_grants",
+    "tags": [
+     "프로젝트 · 역할 할당"
+    ],
+    "summary": "계정 하나에 행위 하나를 범위와 함께 직접 켠다 — 직접 허용 한 줄을 더한다(한 번 쓰고 고치지 않음). 같은 받는 계정·행위·범위의 끄지 않은 줄이 있으면 새 줄 없이 그 줄을 돌려준다. 감사에 남기고 다음 판정부터 효력이 난다",
+    "x-mlaa-definition": "CMD-0019-61",
+    "x-mlaa-action": "P-GRANT",
+    "x-mlaa-wave": 0,
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "subject_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "직접 허용 받는 계정",
+          "x-mlaa-item": "DI-1413",
+          "x-mlaa-field": "받는 계정(같은 조직의 작업 계정)"
+         },
+         "action_id": {
+          "type": "string",
+          "pattern": "^P-[A-Z0-9-]+$",
+          "description": "직접 켠 행위",
+          "x-mlaa-item": "DI-1415",
+          "x-mlaa-field": "행위(직접 켤 수 있는 행위)"
+         },
+         "scope_kind": {
+          "type": "string",
+          "enum": [
+           "조직",
+           "프로젝트"
+          ],
+          "description": "직접 허용 범위 종류",
+          "x-mlaa-item": "DI-1416",
+          "x-mlaa-field": "범위(조직 / 프로젝트 하나)"
+         },
+         "scope_prj_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "직접 허용 범위 프로젝트",
+          "x-mlaa-item": "DI-1417",
+          "x-mlaa-field": "범위(조직 / 프로젝트 하나)"
+         },
+         "approval_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "승인 ID",
+          "x-mlaa-item": "DI-1421",
+          "x-mlaa-field": "승인 ID(사람 승인 CMD-0019-09가 만든 승인 기록 — 같은 패스키 재확인)"
+         }
+        },
+        "required": [
+         "subject_id",
+         "action_id",
+         "scope_kind",
+         "approval_id"
+        ]
+       }
+      }
+     }
+    },
+    "x-mlaa-checks": [
+     "행위는 「직접 켤 수 있음」인 것만 — 아니면 거부(값 검사 실패)",
+     "받는 계정은 같은 조직의 작업 계정이고 폐기되지 않았을 때만 — 소유자 계정·서비스 관리자 계정이면 거부(값 검사 실패)",
+     "자기 계정에는 켜지 못함 — 거부(권한 없음)하고 감사에 남김",
+     "켜는 사람의 역할 할당 하나가 역할 주기 권한을 갖고 그 행위를 「남에게 줄 수 있음」에 갖고 켤 범위를 혼자 덮을 때만 — 여러 할당의 합으로 덮지 않음. 그 할당이 근거로 남음. 밖이면 거부(범위 밖)",
+     "직접 허용은 근거가 되지 못함 — 근거를 찾을 때 역할 할당만 읽음",
+     "범위가 프로젝트면 같은 조직의 프로젝트 하나 — 서비스 범위는 받지 않음",
+     "사람이 로그인 세션에서 직접 — 프로젝트 연결(에이전트) 주체는 거부",
+     "받은 승인은 이 처리에 묶인 것일 때만 — 계정·연결·조직/프로젝트 범위·행위·대상 ID·대상 버전·중요 입력값 지문이 모두 같을 때",
+     "실행 직전 다시 판정 — 지금 권한·연결(해제 안 됨)·대상 버전이 승인 때와 같고 승인이 무효가 아닐 때만",
+     "승인 사용 기한 안이고 아직 쓰이지 않은 승인만 — 같은 요청 ID 재시도는 기존 결과, 다른 요청은 거부"
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     },
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ],
+    "x-mlaa-hand": true,
+    "description": "승인 화면은 대상 종류 「직접 허용」으로 연다 — 입력 지문은 subject_id · action_id · scope_kind · scope_prj_id",
+    "responses": {
+     "201": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid",
+           "description": "직접 허용 ID"
+          }
+         },
+         "required": [
+          "id"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "409": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "version_conflict",
+       "request_in_progress"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    }
+   }
+  },
+  "/api/v1/org/action-grants/{grant_id}/revoke": {
+   "post": {
+    "operationId": "post_org_action_grants_grant_id_revoke",
+    "tags": [
+     "프로젝트 · 역할 할당"
+    ],
+    "summary": "직접 허용 하나를 끈다 — 끔 한 줄을 더하고 직접 허용 줄은 고치지 않는다(끔은 허용마다 하나). 감사에 남기고 다음 판정부터 거부한다. 이미 끝난 호출은 되돌리지 않는다",
+    "x-mlaa-definition": "CMD-0019-62",
+    "x-mlaa-action": "P-GRANT",
+    "x-mlaa-wave": 0,
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid",
+           "description": "끈 직접 허용 ID"
+          }
+         },
+         "required": [
+          "id"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "409": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "version_conflict",
+       "request_in_progress"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "approval_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "승인 ID",
+          "x-mlaa-item": "DI-1428",
+          "x-mlaa-field": "승인 ID(사람 승인 CMD-0019-09가 만든 승인 기록 — 같은 패스키 재확인)"
+         }
+        },
+        "required": [
+         "approval_id"
+        ]
+       }
+      }
+     }
+    },
+    "x-mlaa-checks": [
+     "끄는 사람의 역할 주기 권한이 든 역할 할당 하나가 그 직접 허용의 범위를 혼자 덮을 때만 — 범위 밖이면 대상을 볼 수 있으면 403(범위 밖), 볼 수 없으면 404",
+     "이미 꺼진 직접 허용이면 거부(값 검사 실패)",
+     "사람이 로그인 세션에서 직접 — 프로젝트 연결(에이전트) 주체는 거부",
+     "받은 승인은 이 처리에 묶인 것일 때만 — 계정·연결·조직/프로젝트 범위·행위·대상 ID·대상 버전·중요 입력값 지문이 모두 같을 때",
+     "실행 직전 다시 판정 — 지금 권한·연결(해제 안 됨)·대상 버전이 승인 때와 같고 승인이 무효가 아닐 때만",
+     "승인 사용 기한 안이고 아직 쓰이지 않은 승인만 — 같은 요청 ID 재시도는 기존 결과, 다른 요청은 거부",
+     "줄이는 쪽의 상한 — 대상이 가진 권한을 내가 전부 줄 수 있을 때만(내 역할 할당 하나가 그 행위와 범위를 혼자 덮음). 밖이면 403(범위 밖). 자기 계정의 권한을 스스로 내려놓는 것은 상한 밖"
+    ],
+    "parameters": [
+     {
+      "name": "grant_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     },
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ],
+    "x-mlaa-hand": true,
+    "description": "승인 화면은 대상 종류 「직접 허용 끔」 · 대상 = 끌 직접 허용으로 연다"
+   }
+  },
   "/api/v1/projects/{project_id}/interfaces/summary": {
    "get": {
     "operationId": "get_projects_project_id_interfaces_summary",
@@ -34638,6 +35513,12 @@
      },
      {
       "$ref": "#/components/schemas/FieldValuesTD"
+     },
+     {
+      "$ref": "#/components/schemas/FieldValuesSCR"
+     },
+     {
+      "$ref": "#/components/schemas/FieldValuesSDS"
      }
     ]
    },
@@ -35424,6 +36305,10 @@
      "agent_ok": {
       "type": "boolean",
       "description": "에이전트가 받을 수 있나"
+     },
+     "direct_grantable": {
+      "type": "boolean",
+      "description": "계정에 직접 켤 수 있는 행위인가 — 제품 기준 자료(조직이 고치지 못함)"
      }
     }
    },
@@ -37855,6 +38740,949 @@
      "id",
      "no"
     ]
+   },
+   "FieldValuesSCR": {
+    "type": "object",
+    "description": "화면 버전의 종류별 칸 값",
+    "properties": {
+     "scr.path": {
+      "type": "string",
+      "description": "화면 경로(URL)",
+      "maxLength": 500,
+      "x-mlaa-item": "DI-489"
+     },
+     "scr.parent": {
+      "type": "string",
+      "format": "uuid",
+      "description": "부모 화면 — 메뉴 구조에서 바로 위 화면 기록 ID",
+      "x-mlaa-item": "DI-490"
+     },
+     "scr.order": {
+      "type": "integer",
+      "description": "형제 화면 안 차례",
+      "x-mlaa-item": "DI-491"
+     },
+     "scr.purpose": {
+      "type": "string",
+      "description": "화면 목적",
+      "maxLength": 4000,
+      "x-mlaa-item": "DI-492"
+     },
+     "scr.page_kind": {
+      "type": "string",
+      "description": "화면 종류(목록 · 상세 · 탭 · 대화 상자 등 — 값 목록은 정하는 중이라 글)",
+      "maxLength": 50,
+      "x-mlaa-item": "DI-493"
+     },
+     "scr.persona": {
+      "type": "string",
+      "description": "주 사용자",
+      "maxLength": 200,
+      "x-mlaa-item": "DI-494"
+     },
+     "scr.release": {
+      "type": "string",
+      "description": "화면 릴리스",
+      "maxLength": 50,
+      "x-mlaa-item": "DI-495"
+     },
+     "scr.frame": {
+      "type": "string",
+      "description": "화면 틀",
+      "maxLength": 200,
+      "x-mlaa-item": "DI-496"
+     },
+     "scr.done": {
+      "type": "string",
+      "description": "화면 완료 결과 — 일을 끝내면 어떻게 되나",
+      "maxLength": 4000,
+      "x-mlaa-item": "DI-1391"
+     },
+     "scr.ext_no": {
+      "type": "string",
+      "description": "원래 번호 — 다른 곳에서 가져온 화면의 번호(가져온 번호를 찾기 · 머리에 보임)",
+      "maxLength": 100
+     }
+    },
+    "additionalProperties": false
+   },
+   "FieldValuesSDS": {
+    "type": "object",
+    "description": "화면 설계서 버전의 종류별 칸 값 — 항목 · 영역 배치 · 동작 · 검증 · 권한별 차이 · 상태 문구 줄",
+    "properties": {
+     "sds.screen": {
+      "type": "string",
+      "format": "uuid",
+      "description": "설계서의 화면 기록 ID",
+      "x-mlaa-item": "DI-943"
+     },
+     "scr.figma": {
+      "type": "string",
+      "description": "그림 도구 링크",
+      "maxLength": 2048,
+      "x-mlaa-item": "DI-497"
+     },
+     "scr.figma_at": {
+      "type": "string",
+      "format": "date",
+      "description": "그림 도구 링크 확인 날짜",
+      "x-mlaa-item": "DI-498"
+     },
+     "sci_lines": {
+      "type": "array",
+      "description": "화면 항목(구성요소 · 영역)",
+      "items": {
+       "type": "object",
+       "description": "화면 항목(구성요소 · 영역) 한 줄",
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422",
+         "minimum": 1
+        },
+        "client_line_key": {
+         "type": "string",
+         "description": "새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다",
+         "maxLength": 100,
+         "writeOnly": true
+        },
+        "sci.no": {
+         "type": "string",
+         "description": "화면 항목 번호 — 그림 위 번호와 같음. 새 줄은 비워 보내면 서버가 매김",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-503"
+        },
+        "sci.name": {
+         "type": "string",
+         "description": "항목 이름",
+         "maxLength": 200,
+         "x-mlaa-item": "DI-504"
+        },
+        "sci.kind": {
+         "type": "string",
+         "description": "항목 종류",
+         "enum": [
+          "입력",
+          "표시",
+          "버튼",
+          "링크",
+          "표",
+          "영역"
+         ],
+         "x-mlaa-item": "DI-505"
+        },
+        "sci.parent": {
+         "type": "string",
+         "description": "부모 영역 — 같은 버전 안 종류가 영역인 항목의 번호(비면 화면 바로 아래, 순환 없음)",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-1274"
+        },
+        "sci.ui_type": {
+         "type": "string",
+         "description": "UI 유형",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1431"
+        },
+        "sci.expr": {
+         "type": "string",
+         "description": "표현",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1432"
+        },
+        "sci.size": {
+         "type": "string",
+         "description": "크기",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-1433"
+        },
+        "sci.icon": {
+         "type": "string",
+         "description": "아이콘 낱말",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1434"
+        },
+        "sci.required": {
+         "type": "boolean",
+         "description": "입력이 필수인가",
+         "x-mlaa-item": "DI-506"
+        },
+        "sci.default": {
+         "type": "string",
+         "description": "기본값",
+         "maxLength": 500,
+         "x-mlaa-item": "DI-507"
+        },
+        "sci.fmt": {
+         "type": "string",
+         "description": "형식",
+         "maxLength": 500,
+         "x-mlaa-item": "DI-509"
+        },
+        "sci.calc_rule": {
+         "type": "string",
+         "description": "계산 규칙",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1272"
+        },
+        "sci.meaning": {
+         "type": "string",
+         "description": "값의 뜻",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1392"
+        },
+        "sci.example": {
+         "type": "string",
+         "description": "예시 값",
+         "maxLength": 1000,
+         "x-mlaa-item": "DI-1393"
+        },
+        "sci.columns": {
+         "type": "string",
+         "description": "표의 열 이름 — 한 줄에 하나",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1394"
+        },
+        "sci.options": {
+         "type": "string",
+         "description": "선택지 — 한 줄에 하나",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1395"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "sci.name",
+        "sci.kind"
+       ]
+      }
+     },
+     "scl_lines": {
+      "type": "array",
+      "description": "영역 배치 — 영역 항목 하나에 한 줄",
+      "items": {
+       "type": "object",
+       "description": "영역 배치 — 영역 항목 하나에 한 줄 한 줄",
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422",
+         "minimum": 1
+        },
+        "client_line_key": {
+         "type": "string",
+         "description": "새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다",
+         "maxLength": 100,
+         "writeOnly": true
+        },
+        "scl.area": {
+         "type": "string",
+         "description": "배치할 영역 — 같은 버전 안 종류가 영역인 항목의 번호",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-1435"
+        },
+        "scl.place": {
+         "type": "string",
+         "description": "영역 자리",
+         "enum": [
+          "위",
+          "본문",
+          "옆",
+          "아래"
+         ],
+         "x-mlaa-item": "DI-1436"
+        },
+        "scl.width": {
+         "type": "integer",
+         "description": "12칸 폭 가운데 몫(1 ~ 12)",
+         "x-mlaa-item": "DI-1437"
+        },
+        "scl.shape": {
+         "type": "string",
+         "description": "영역 모양",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1438"
+        },
+        "scl.layout": {
+         "type": "string",
+         "description": "영역 안 항목 배치(쌓기 · 나란히 · 격자 n칸)",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1439"
+        },
+        "scl.align": {
+         "type": "string",
+         "description": "정렬",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1440"
+        },
+        "scl.side": {
+         "type": "string",
+         "description": "옆 자리의 쪽",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1441"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "scl.area",
+        "scl.place"
+       ]
+      }
+     },
+     "sca_lines": {
+      "type": "array",
+      "description": "동작",
+      "items": {
+       "type": "object",
+       "description": "동작 한 줄",
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422",
+         "minimum": 1
+        },
+        "client_line_key": {
+         "type": "string",
+         "description": "새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다",
+         "maxLength": 100,
+         "writeOnly": true
+        },
+        "sca.no": {
+         "type": "string",
+         "description": "동작 번호 — 새 줄은 비워 보내면 서버가 매김",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-510"
+        },
+        "sca.trigger": {
+         "type": "string",
+         "description": "계기",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-511"
+        },
+        "sca.item": {
+         "type": "string",
+         "description": "대상 항목 번호(화면 열림이면 빔)",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-512"
+        },
+        "sca.cond": {
+         "type": "string",
+         "description": "조건",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-513"
+        },
+        "sca.process": {
+         "type": "string",
+         "description": "처리",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1396"
+        },
+        "sca.message": {
+         "type": "string",
+         "description": "메시지",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-516"
+        },
+        "sca.on_fail": {
+         "type": "string",
+         "description": "실패했을 때",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1400"
+        }
+       },
+       "additionalProperties": false
+      }
+     },
+     "scv_lines": {
+      "type": "array",
+      "description": "입력 검증",
+      "items": {
+       "type": "object",
+       "description": "입력 검증 한 줄",
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422",
+         "minimum": 1
+        },
+        "client_line_key": {
+         "type": "string",
+         "description": "새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다",
+         "maxLength": 100,
+         "writeOnly": true
+        },
+        "scv.no": {
+         "type": "string",
+         "description": "검증 번호 — 새 줄은 비워 보내면 서버가 매김",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-517"
+        },
+        "scv.item": {
+         "type": "string",
+         "description": "대상 항목 번호",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-518"
+        },
+        "scv.rule": {
+         "type": "string",
+         "description": "규칙",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-519"
+        },
+        "scv.message": {
+         "type": "string",
+         "description": "실패 문구",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-520"
+        },
+        "scv.when": {
+         "type": "string",
+         "description": "검증 시점",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1401"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "scv.rule"
+       ]
+      }
+     },
+     "scp_lines": {
+      "type": "array",
+      "description": "권한별 차이",
+      "items": {
+       "type": "object",
+       "description": "권한별 차이 한 줄",
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422",
+         "minimum": 1
+        },
+        "client_line_key": {
+         "type": "string",
+         "description": "새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다",
+         "maxLength": 100,
+         "writeOnly": true
+        },
+        "scp.role": {
+         "type": "string",
+         "description": "역할",
+         "maxLength": 200,
+         "x-mlaa-item": "DI-521"
+        },
+        "scp.target": {
+         "type": "string",
+         "description": "대상",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-522"
+        },
+        "scp.allowed": {
+         "type": "boolean",
+         "description": "그 역할에 허용",
+         "x-mlaa-item": "DI-523"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "scp.role"
+       ]
+      }
+     },
+     "scs_lines": {
+      "type": "array",
+      "description": "상태 문구",
+      "items": {
+       "type": "object",
+       "description": "상태 문구 한 줄",
+       "properties": {
+        "line_id": {
+         "type": "integer",
+         "description": "줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422",
+         "minimum": 1
+        },
+        "client_line_key": {
+         "type": "string",
+         "description": "새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다",
+         "maxLength": 100,
+         "writeOnly": true
+        },
+        "scs.state": {
+         "type": "string",
+         "description": "상태",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-524"
+        },
+        "scs.text": {
+         "type": "string",
+         "description": "보일 문구",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-525"
+        },
+        "scs.next": {
+         "type": "string",
+         "description": "다음 행동",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-526"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "scs.state"
+       ]
+      }
+     }
+    },
+    "required": [
+     "sds.screen"
+    ],
+    "additionalProperties": false
+   },
+   "ScreenDrawingModel": {
+    "type": "object",
+    "description": "화면 하나를 그리는 데 쓰는 값 — 화면 설계서의 지금 버전과 그 화면 · 부모 화면 · 형제 탭. 탭이 있는 화면은 부모와 탭의 항목을 합쳐 싣는다. 대응 결과 · 수 · 대응표 판 · 토큰 판 · 폭 · 테마는 화면이 계산한다(저장하지 않음)",
+    "required": [
+     "head",
+     "areas",
+     "items",
+     "basis"
+    ],
+    "properties": {
+     "head": {
+      "type": "object",
+      "required": [
+       "screen_record_id",
+       "design_record_id",
+       "no",
+       "tabs"
+      ],
+      "properties": {
+       "screen_record_id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "design_record_id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "no": {
+        "type": "string",
+        "description": "화면 기록 번호"
+       },
+       "title": {
+        "type": "string"
+       },
+       "ext_no": {
+        "type": "string",
+        "description": "원래 번호(없으면 빔)"
+       },
+       "page_kind": {
+        "type": "string",
+        "description": "화면 종류(없으면 빔)"
+       },
+       "purpose": {
+        "type": "string"
+       },
+       "done": {
+        "type": "string"
+       },
+       "parent": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "required": [
+         "id",
+         "no"
+        ],
+        "properties": {
+         "id": {
+          "type": "string",
+          "format": "uuid"
+         },
+         "no": {
+          "type": "string",
+          "description": "기록 번호"
+         },
+         "title": {
+          "type": "string"
+         },
+         "ext_no": {
+          "type": "string",
+          "description": "원래 번호(없으면 빔)"
+         }
+        },
+        "description": "부모 화면(없으면 null)"
+       },
+       "tabs": {
+        "type": "array",
+        "description": "함께 그리는 탭 — 탭이면 그 형제 탭, 탭을 가진 화면이면 그 탭(없으면 빈 목록)",
+        "items": {
+         "type": "object",
+         "required": [
+          "id",
+          "no",
+          "current"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "no": {
+           "type": "string",
+           "description": "기록 번호"
+          },
+          "title": {
+           "type": "string"
+          },
+          "ext_no": {
+           "type": "string",
+           "description": "원래 번호(없으면 빔)"
+          },
+          "design_record_id": {
+           "type": "string",
+           "format": "uuid",
+           "description": "그 탭의 화면 설계서(없으면 빔)"
+          },
+          "current": {
+           "type": "boolean",
+           "description": "지금 보는 화면인가"
+          }
+         }
+        }
+       }
+      }
+     },
+     "areas": {
+      "type": "array",
+      "description": "영역 — 종류가 영역인 항목 줄과 그 배치 줄",
+      "items": {
+       "type": "object",
+       "required": [
+        "source_screen_id",
+        "no",
+        "name"
+       ],
+       "properties": {
+        "source_screen_id": {
+         "type": "string",
+         "format": "uuid",
+         "description": "이 줄이 온 화면 기록 — 탭이면 부모 화면이나 그 탭"
+        },
+        "no": {
+         "type": "string",
+         "description": "영역 항목 번호"
+        },
+        "name": {
+         "type": "string"
+        },
+        "parent": {
+         "type": "string",
+         "description": "부모 영역 번호(없으면 빔)"
+        },
+        "layout": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "description": "영역 배치 줄(없으면 null — 화면이 화면 종류의 기본 배치로 채움)",
+         "properties": {
+          "place": {
+           "type": "string",
+           "description": "영역 자리",
+           "enum": [
+            "위",
+            "본문",
+            "옆",
+            "아래"
+           ],
+           "x-mlaa-item": "DI-1436"
+          },
+          "width": {
+           "type": "integer",
+           "description": "12칸 폭 가운데 몫(1 ~ 12)",
+           "x-mlaa-item": "DI-1437"
+          },
+          "shape": {
+           "type": "string",
+           "description": "영역 모양",
+           "x-mlaa-item": "DI-1438"
+          },
+          "layout": {
+           "type": "string",
+           "description": "영역 안 항목 배치(쌓기 · 나란히 · 격자 n칸)",
+           "x-mlaa-item": "DI-1439"
+          },
+          "align": {
+           "type": "string",
+           "description": "정렬",
+           "x-mlaa-item": "DI-1440"
+          },
+          "side": {
+           "type": "string",
+           "description": "옆 자리의 쪽",
+           "x-mlaa-item": "DI-1441"
+          }
+         }
+        }
+       }
+      }
+     },
+     "items": {
+      "type": "array",
+      "description": "구성요소 — 영역이 아닌 항목 줄(영역 차례 · 번호 차례)",
+      "items": {
+       "type": "object",
+       "required": [
+        "source_screen_id",
+        "no",
+        "name",
+        "kind"
+       ],
+       "properties": {
+        "source_screen_id": {
+         "type": "string",
+         "format": "uuid",
+         "description": "이 줄이 온 화면 기록 — 탭이면 부모 화면이나 그 탭"
+        },
+        "no": {
+         "type": "string",
+         "description": "화면 항목 번호 — 그림 위 번호와 같음. 새 줄은 비워 보내면 서버가 매김",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-503"
+        },
+        "name": {
+         "type": "string",
+         "description": "항목 이름",
+         "maxLength": 200,
+         "x-mlaa-item": "DI-504"
+        },
+        "kind": {
+         "type": "string",
+         "description": "항목 종류",
+         "enum": [
+          "입력",
+          "표시",
+          "버튼",
+          "링크",
+          "표",
+          "영역"
+         ],
+         "x-mlaa-item": "DI-505"
+        },
+        "parent": {
+         "type": "string",
+         "description": "부모 영역 — 같은 버전 안 종류가 영역인 항목의 번호(비면 화면 바로 아래, 순환 없음)",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-1274"
+        },
+        "ui_type": {
+         "type": "string",
+         "description": "UI 유형",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1431"
+        },
+        "expr": {
+         "type": "string",
+         "description": "표현",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1432"
+        },
+        "size": {
+         "type": "string",
+         "description": "크기",
+         "maxLength": 20,
+         "x-mlaa-item": "DI-1433"
+        },
+        "icon": {
+         "type": "string",
+         "description": "아이콘 낱말",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-1434"
+        },
+        "required": {
+         "type": "boolean",
+         "description": "입력이 필수인가",
+         "x-mlaa-item": "DI-506"
+        },
+        "default": {
+         "type": "string",
+         "description": "기본값",
+         "maxLength": 500,
+         "x-mlaa-item": "DI-507"
+        },
+        "example": {
+         "type": "string",
+         "description": "예시 값",
+         "maxLength": 1000,
+         "x-mlaa-item": "DI-1393"
+        },
+        "options": {
+         "type": "string",
+         "description": "선택지 — 한 줄에 하나",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1395"
+        },
+        "columns": {
+         "type": "string",
+         "description": "표의 열 이름 — 한 줄에 하나",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1394"
+        },
+        "meaning": {
+         "type": "string",
+         "description": "값의 뜻",
+         "maxLength": 4000,
+         "x-mlaa-item": "DI-1392"
+        }
+       }
+      }
+     },
+     "basis": {
+      "type": "object",
+      "required": [
+       "design_version",
+       "state"
+      ],
+      "properties": {
+       "design_version": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "그린 화면 설계서 버전(지금 버전)"
+       },
+       "approved_version": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "승인본 버전(없으면 빔)"
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "초안",
+         "승인",
+         "승인 뒤 고침",
+         "폐기"
+        ],
+        "description": "화면 설계서의 상태(계산)"
+       }
+      }
+     }
+    }
+   },
+   "ScreenListPage": {
+    "type": "object",
+    "required": [
+     "items",
+     "total",
+     "page",
+     "size"
+    ],
+    "description": "화면 목록 한 쪽",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "no",
+        "parent",
+        "state",
+        "version",
+        "changed_at",
+        "design_record_id"
+       ],
+       "properties": {
+        "id": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "no": {
+         "type": "string",
+         "description": "기록 번호"
+        },
+        "title": {
+         "type": "string",
+         "description": "화면 이름"
+        },
+        "ext_no": {
+         "type": "string",
+         "description": "화면 번호(원래 번호, 없으면 빔)"
+        },
+        "page_kind": {
+         "type": "string",
+         "description": "페이지 종류(없으면 빔)"
+        },
+        "parent": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "required": [
+          "id",
+          "no"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "no": {
+           "type": "string",
+           "description": "기록 번호"
+          },
+          "title": {
+           "type": "string"
+          },
+          "ext_no": {
+           "type": "string",
+           "description": "원래 번호(없으면 빔)"
+          }
+         },
+         "description": "부모 화면(없으면 null)"
+        },
+        "state": {
+         "type": "string",
+         "enum": [
+          "초안",
+          "승인",
+          "승인 뒤 고침"
+         ],
+         "description": "상태(계산)"
+        },
+        "version": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "changed_at": {
+         "type": "string",
+         "format": "date-time",
+         "description": "지금 버전을 쓴 때"
+        },
+        "design_record_id": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "format": "uuid",
+         "description": "이 화면의 화면 설계서(없으면 null — 화면 설계서 유무, 계산)"
+        }
+       }
+      }
+     },
+     "total": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "page": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "size": {
+      "type": "integer"
+     }
+    }
    },
    "InterfaceRef": {
     "type": "object",

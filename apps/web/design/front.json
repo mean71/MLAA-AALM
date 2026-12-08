@@ -394,13 +394,23 @@
       "actions": ["P-DECISION-WRITE", "P-BASELINE-CHANGE", "P-CHANGE-PROPOSE"]
     },
     {
-      "id": "PG-DSN-30",
-      "path": "/projects/:projectId/design/interfaces",
-      "file": "pages/design/pg-dsn-30.route.tsx",
+      "id": "PG-DSN-11",
+      "path": "/projects/:projectId/design/screens",
+      "file": "pages/design/pg-dsn-11.route.tsx",
       "layout": "project",
       "access": ["P-VIEW-CONTENT"],
-      "queries": ["Q-0048-10", "Q-0048-11", "Q-0023-05"],
-      "ownerQueries": ["Q-0048-10"],
+      "queries": ["Q-0048-01"],
+      "ownerQueries": ["Q-0048-01"],
+      "actions": []
+    },
+    {
+      "id": "PG-DSN-12",
+      "path": "/projects/:projectId/design/screens/:screenId",
+      "file": "pages/design/pg-dsn-12.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0048-22"],
+      "ownerQueries": ["Q-0048-22"],
       "actions": []
     },
     {
@@ -411,6 +421,16 @@
       "access": "public",
       "queries": [],
       "ownerQueries": [],
+      "actions": []
+    },
+    {
+      "id": "PG-DSN-30",
+      "path": "/projects/:projectId/design/interfaces",
+      "file": "pages/design/pg-dsn-30.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0048-10", "Q-0048-11", "Q-0023-05"],
+      "ownerQueries": ["Q-0048-10"],
       "actions": []
     }
   ],
@@ -463,6 +483,8 @@
     "DEP",
     "DGM",
     "DGP",
+    "DGR",
+    "DGRO",
     "DOCNA",
     "ERC",
     "EVC",
@@ -534,6 +556,7 @@
     "SAUD",
     "SCA",
     "SCI",
+    "SCL",
     "SCP",
     "SCR",
     "SCRR",
@@ -673,12 +696,12 @@
     },
     {
       "id": "CMD-0019-03",
-      "entities": ["ACC", "AUD", "GRP", "GRT", "MEM", "RGA", "ROLE", "SAUD"],
+      "entities": ["ACC", "ACT", "AUD", "DGR", "GRP", "GRT", "MEM", "RGA", "ROLE", "SAUD"],
       "aggregate": false
     },
     {
       "id": "CMD-0019-04",
-      "entities": ["ACC", "AUD", "GRP", "KEY", "LNK"],
+      "entities": ["ACC", "AUD", "DGR", "DGRO", "GRP", "KEY", "LNK"],
       "aggregate": false
     },
     {
@@ -1083,6 +1106,44 @@
     {
       "id": "CMD-0019-58",
       "entities": ["ACC", "AUD", "EVC", "GRP", "KEY", "LNK", "MEM", "SAUD"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-61",
+      "entities": [
+        "ACC",
+        "ACT",
+        "APR",
+        "APRU",
+        "AUD",
+        "CHL",
+        "DGR",
+        "DGRO",
+        "GRP",
+        "GRT",
+        "LNK",
+        "MEM",
+        "RGA",
+        "ROLE"
+      ],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0019-62",
+      "entities": [
+        "ACT",
+        "APR",
+        "APRU",
+        "AUD",
+        "CHL",
+        "DGR",
+        "DGRO",
+        "GRP",
+        "GRT",
+        "LNK",
+        "MEM",
+        "ROLE"
+      ],
       "aggregate": false
     },
     {
@@ -1767,7 +1828,20 @@
     },
     {
       "id": "Q-0019-17",
-      "entities": ["ACC", "AUD", "GRT", "GRTR", "LNK", "MEM", "RACT", "TEAM", "TMB"],
+      "entities": [
+        "ACC",
+        "ACT",
+        "AUD",
+        "DGR",
+        "DGRO",
+        "GRT",
+        "GRTR",
+        "LNK",
+        "MEM",
+        "RACT",
+        "TEAM",
+        "TMB"
+      ],
       "aggregate": false
     },
     {
@@ -2293,6 +2367,11 @@
     {
       "id": "Q-0048-21",
       "entities": ["COL", "INTR", "LNKR", "NFMT", "REC", "RV", "TBL", "TCN"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-22",
+      "entities": ["REC", "RV", "SCI", "SCL", "SCR", "SDS"],
       "aggregate": false
     },
     {

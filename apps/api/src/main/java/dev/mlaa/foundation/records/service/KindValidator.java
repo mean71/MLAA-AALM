@@ -54,7 +54,59 @@ final class KindValidator {
     for (KindDefinition.LineArray array : arrays.values()) {
       lines.put(array.name(), lines(array, input.get(array.name())));
     }
+    for (KindDefinition.LineArray array : arrays.values()) {
+      for (KindDefinition.LineRef ref : array.lineRefs()) {
+        lineRef(array.name(), ref, lines);
+      }
+    }
     return new Validated(scalars, lines);
+  }
+
+  /** 같은 버전 안 줄 가리킴 — 가리킨 값이 대상 배열의 조건 맞는 줄의 열쇠여야 하고, 순환 검사면 사슬이 제자리로 돌아오지 않아야 한다 */
+  private static void lineRef(
+      String arrayName, KindDefinition.LineRef ref, Map<String, List<Map<String, Object>>> lines) {
+    Map<String, String> where = ref.where() == null ? Map.of() : ref.where();
+    Set<Object> keys = new HashSet<>();
+    for (Map<String, Object> target : lines.getOrDefault(ref.array(), List.of())) {
+      Object key = target.get(ref.key());
+      if (key != null
+          && where.entrySet().stream().allMatch(e -> e.getValue().equals(target.get(e.getKey())))) {
+        keys.add(key);
+      }
+    }
+    List<Map<String, Object>> own = lines.getOrDefault(arrayName, List.of());
+    for (int i = 0; i < own.size(); i++) {
+      Object value = own.get(i).get(ref.field());
+      if (value != null && !keys.contains(value)) {
+        throw MlaaException.field(
+            ErrorCode.VALUE_CHECK_FAILED,
+            "/field_values/" + arrayName + "/" + i + "/" + pointerPart(ref.field()),
+            "같은 기록 안에 가리킨 번호의 줄이 없습니다"
+                + (where.isEmpty() ? "" : "(" + String.join(" · ", where.values()) + ")"));
+      }
+    }
+    if (!Boolean.TRUE.equals(ref.acyclic())) {
+      return;
+    }
+    Map<Object, Object> up = new LinkedHashMap<>();
+    own.forEach(line -> {
+      if (line.get(ref.key()) != null && line.get(ref.field()) != null) {
+        up.put(line.get(ref.key()), line.get(ref.field()));
+      }
+    });
+    for (int i = 0; i < own.size(); i++) {
+      Object start = own.get(i).get(ref.key());
+      Object at = own.get(i).get(ref.field());
+      for (int step = 0; at != null && step <= up.size(); step++) {
+        if (at.equals(start)) {
+          throw MlaaException.field(
+              ErrorCode.VALUE_CHECK_FAILED,
+              "/field_values/" + arrayName + "/" + i + "/" + pointerPart(ref.field()),
+              "가리킴이 돌고 돌아 제자리로 옵니다");
+        }
+        at = up.get(at);
+      }
+    }
   }
 
   private static List<Map<String, Object>> lines(

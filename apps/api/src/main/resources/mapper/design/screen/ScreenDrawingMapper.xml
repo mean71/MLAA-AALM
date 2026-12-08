@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.alm.design.screen.mapper.ScreenDrawingMapper">
+
+  <resultMap id="screen" type="dev.mlaa.alm.design.screen.domain.ScreenRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="title" javaType="string"/>
+      <arg column="field_values" javaType="string"/>
+      <arg column="design_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 화면의 지금 버전과, 그 화면을 가리키는 화면 설계서(지금 버전 기준 · 휴지통 밖 · 번호 차례 첫째) -->
+  <sql id="screens">
+    select r.id, r.no, v.title, v.field_values::text as field_values,
+           (select d.id
+              from mlaa.record d
+              join mlaa.record_version dv
+                on dv.rec_id = d.id and dv.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = d.id)
+             where d.project_id = r.project_id and d.kind = '화면 설계서'
+               and d.trashed_at is null and d.purged_at is null
+               and dv.field_values ->> 'sds.screen' = r.id::text
+             order by d.no
+             limit 1) as design_id,
+           v.field_values ->> 'scr.order' as screen_order
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.project_id = #{projectId} and r.kind = '화면'
+      and r.trashed_at is null and r.purged_at is null
+  </sql>
+
+  <select id="screen" resultMap="screen">
+    <include refid="screens"/>
+      and r.id = #{screenId}
+  </select>
+
+  <select id="tabs" resultMap="screen">
+    <include refid="screens"/>
+      and v.field_values ->> 'scr.parent' = #{parentId}::text
+      and v.field_values ->> 'scr.page_kind' = '탭'
+    order by (v.field_values ->> 'scr.order')::integer nulls last, r.no
+  </select>
+</mapper>

@@ -73,13 +73,38 @@ public record KindDefinition(
    * @param fields 줄의 칸
    * @param store 줄을 두는 표
    * @param number 서버가 매기는 줄 번호(없으면 번호를 매기지 않는 줄 배열)
+   * @param refs 같은 버전 안의 다른 줄을 가리키는 칸(없으면 가리키지 않음)
    */
   public record LineArray(
       String name,
       @Nullable List<String> unique,
       List<Field> fields,
       @Nullable LineStore store,
-      @Nullable LineNumber number) {}
+      @Nullable LineNumber number,
+      @Nullable List<LineRef> refs) {
+
+    /** 줄 가리킴 목록(없으면 빈 목록) */
+    public List<LineRef> lineRefs() {
+      return refs == null ? List.of() : refs;
+    }
+  }
+
+  /**
+   * 같은 버전 안의 다른 줄을 가리키는 줄 칸 — 이 줄의 칸 값이 대상 배열의 어느 줄의 열쇠 칸 값과 같아야 한다(화면 항목의 부모 영역처럼). 같은 요청에 실린 줄만
+   * 본다 — 번호가 아직 없는 새 줄(서버가 매길 줄)은 가리킬 수 없다.
+   *
+   * @param field 가리키는 이 줄의 칸(글 칸)
+   * @param array 가리키는 대상 줄 배열
+   * @param key 대상 줄의 열쇠 칸
+   * @param where 대상 줄이 가져야 하는 칸 값(없으면 아무 줄)
+   * @param acyclic 같은 배열을 따라가 제자리로 돌아오면 안 되는가
+   */
+  public record LineRef(
+      String field,
+      String array,
+      String key,
+      @Nullable Map<String, String> where,
+      @Nullable Boolean acyclic) {}
 
   /**
    * 서버가 매기는 줄 번호 — 번호 없이 온 새 줄에 그 기록의 모든 버전에서 쓴 가장 큰 숫자 번호의 다음부터 보낸 차례로 매긴다. 걷어낸 줄의 번호는 새 줄에 다시 쓰지

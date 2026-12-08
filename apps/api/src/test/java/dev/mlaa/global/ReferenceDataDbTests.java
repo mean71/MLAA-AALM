@@ -114,7 +114,7 @@ class ReferenceDataDbTests {
 
   @Test
   void 변경_파일만으로_기준_자료가_들어간다() throws SQLException {
-    assertThat(one("select count(*) from mlaa.action")).isEqualTo(60);
+    assertThat(one("select count(*) from mlaa.action")).isEqualTo(61);
     assertThat(one("select count(*) from mlaa.access_role where org_id is null")).isEqualTo(8);
     assertThat(
             asAdmin(
@@ -181,7 +181,7 @@ class ReferenceDataDbTests {
       assertThat(lines(app, "select count(*)::text from mlaa.access_role")).containsExactly("8");
       assertThat(lines(app, "select count(*)::text from mlaa.role_allowed_action"))
           .containsExactly(String.valueOf(one("select count(*) from mlaa.role_allowed_action")));
-      assertThat(lines(app, "select count(*)::text from mlaa.action")).containsExactly("60");
+      assertThat(lines(app, "select count(*)::text from mlaa.action")).containsExactly("61");
     }
   }
 
@@ -283,7 +283,7 @@ class ReferenceDataDbTests {
             one(
                 "select count(*) from mlaa.action where action_group is not null"
                     + " and summary is not null and sort_no is not null"))
-        .isEqualTo(34);
+        .isEqualTo(35);
     assertThat(
             one(
                 "select count(*) from mlaa.action where action_group is null"
@@ -293,7 +293,7 @@ class ReferenceDataDbTests {
         .containsExactly(
             String.join(
                 ",",
-                java.util.stream.IntStream.rangeClosed(1, 34).mapToObj(String::valueOf).toList()));
+                java.util.stream.IntStream.rangeClosed(1, 35).mapToObj(String::valueOf).toList()));
     // 화면에 보이는 이름에 행위 ID · 옛 낱말이 없다
     assertThat(
             one(

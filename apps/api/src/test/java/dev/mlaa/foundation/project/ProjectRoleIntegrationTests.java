@@ -210,7 +210,7 @@ class ProjectRoleIntegrationTests {
     String project = createProject(admin, "첫 프로젝트");
 
     // 만든 계정은 그 프로젝트의 관리 역할을 저절로 받고, 기록 종류 규칙과 번호 발급 줄이 함께 생긴다
-    // (요구 · 기능 영역 · 결정 · WBS 요소 · API · API 칸 · 오류 코드 · 조회 정의 — 여덟)
+    // (요구 · 기능 영역 · 결정 · WBS 요소 · 화면 · 화면 설계 · API · API 칸 · 오류 코드 · 조회 정의 — 열)
     assertThat(
             count(
                 "select count(*) from mlaa.role_grant where basis_kind = '프로젝트 만든 사람' and scope_prj_id = '"
@@ -220,13 +220,13 @@ class ProjectRoleIntegrationTests {
     assertThat(
             count(
                 "select count(*) from mlaa.record_kind_rule where project_id = '" + project + "'"))
-        .isEqualTo(8);
+        .isEqualTo(10);
     assertThat(
             count(
                 "select count(*) from mlaa.record_number_counter where project_id = '"
                     + project
                     + "'"))
-        .isEqualTo(8);
+        .isEqualTo(10);
     mvc.perform(get("/api/v1/projects").cookie(admin))
         .andExpect(jsonPath("$.items.length()").value(1))
         .andExpect(jsonPath("$.items[0].name").value("첫 프로젝트"));
@@ -553,7 +553,7 @@ class ProjectRoleIntegrationTests {
         .andExpect(
             jsonPath(
                     "$.items[?(@.id == '" + Seeds.ORG_ADMIN_ROLE + "')].grantable_actions.length()")
-                .value(31))
+                .value(32))
         .andExpect(jsonPath("$.items[0].access_role_version_name").doesNotExist());
   }
 }

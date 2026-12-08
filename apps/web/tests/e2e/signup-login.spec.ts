@@ -111,6 +111,23 @@ test('가입해 패스키를 등록하고 로그인한 뒤 로그아웃한다', 
   await shot(page, '진짜-05-로그인');
   await page.getByRole('button', { name: '패스키로 로그인' }).click();
 
+  // ⑤ 내 업무 계정 만들기 — 소유자 계정으로 로그인하면 가입의 마지막 단계가 열린다
+  await expect(page.getByRole('heading', { name: '내 업무 계정 만들기' })).toBeVisible();
+  await expect(page).toHaveURL(/\/signup\?step=work-account$/);
+  await expect(page.getByText('아직 없음')).toBeVisible();
+  await expect(
+    page.getByText(/권한을 받지 않은 프로젝트의 설정 · 보관은 하지 못합니다/),
+  ).toBeVisible();
+  await shot(page, '진짜-05b-내-업무-계정-만들기');
+  // 이 흐름에서는 만들지 않고 소유자 계정으로 첫 화면에 간다(만드는 길은 가입 초대 흐름이 끝까지 간다)
+  await page.getByRole('button', { name: '나중에 하기' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  // 돌아오는 길 — 사용자 관리의 안내가 같은 단계로 보낸다
+  await page.goto('/org/users');
+  await page.getByRole('link', { name: '내 업무 계정 만들기' }).click();
+  await expect(page.getByRole('heading', { name: '내 업무 계정 만들기' })).toBeVisible();
+  await page.getByRole('button', { name: '나중에 하기' }).click();
+
   // 로그인 뒤 — 상단 바에 내 계정
   const account = page.getByRole('button', { name: '내 계정 메뉴' });
   await expect(account).toBeVisible();

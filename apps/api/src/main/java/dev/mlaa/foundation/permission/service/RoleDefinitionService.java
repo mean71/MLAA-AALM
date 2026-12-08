@@ -135,7 +135,8 @@ public class RoleDefinitionService {
               kinds,
               assignable ? requires(row) : List.of(),
               assignable,
-              row.agentOk()));
+              row.agentOk(),
+              row.directOk()));
     }
     return out;
   }
@@ -261,6 +262,7 @@ public class RoleDefinitionService {
       requireName(name, roleId);
     }
     Impact impact = impact(head, content);
+    requireRemovalsWithinCeiling(current, head, scopeKind, impact);
     if (!impact.overflow().isEmpty()) {
       throw MlaaException.field(
           ErrorCode.VALUE_CHECK_FAILED,
@@ -586,6 +588,43 @@ public class RoleDefinitionService {
     if (!wanted.isEmpty() && !mapper.fenceCovers(current.accountId(), List.copyOf(wanted))) {
       audit.denied(current, ROLE_WRITE, null, DenyReason.OUT_OF_SCOPE);
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "내가 남에게 줄 수 없는 일은 역할에 담을 수 없습니다")
+          .audited();
+    }
+  }
+
+  /**
+   * 빼는 울타리 — 남의 계정이 받은 유효 할당이 있는 역할에서 행위(할 수 있음 · 남에게 줄 수 있음)를 빼는 새 버전은 그 계정들의 권한을 줄인다. 빼는 것마다 내 역할
+   * 할당 하나가 그 행위를 남에게 줄 수 있고 그 역할이 쓰이는 범위를 혼자 덮을 때만 한다(역할 회수와 같은 꼴). 소유자 계정은 막힘 없음. 받은 할당이 없거나 모두 자기
+   * 계정의 것이면 보지 않는다. 승인 전용 역할은 승인 역할 주기 권한으로 이미 판정했고 승인 행위는 남에게 줄 수 있음에 없어 여기서 세지 않는다.
+   */
+  private void requireRemovalsWithinCeiling(
+      CurrentAccount current, RoleHead head, String scopeKind, Impact impact) {
+    if (head.roleClass().equals("승인 전용")
+        || impact.held().stream().allMatch(g -> g.subjectId().equals(current.accountId()))
+        || mapper.owner(current.accountId())) {
+      return;
+    }
+    Map<String, ActionItem> catalog = catalog();
+    Set<String> removed = new TreeSet<>(impact.removedActions());
+    removed.addAll(impact.removedGrantable());
+    removed.removeIf(a -> isApproval(catalog, a));
+    if (removed.isEmpty()) {
+      return;
+    }
+    List<String> beyond =
+        mapper.removalsBeyondCeiling(
+            current.accountId(), head.id(), scopeKind, List.copyOf(removed));
+    if (!beyond.isEmpty()) {
+      audit.denied(current, ROLE_WRITE, head.id(), DenyReason.OUT_OF_SCOPE);
+      String names =
+          beyond.stream()
+              .map(a -> {
+                ActionItem item = catalog.get(a);
+                return item == null ? a : item.name();
+              })
+              .collect(java.util.stream.Collectors.joining(" · "));
+      throw new MlaaException(
+              ErrorCode.ACTION_NOT_PERMITTED, "받은 계정이 있는 역할에서 내가 남에게 줄 수 없는 일은 빼지 못합니다 — " + names)
           .audited();
     }
   }

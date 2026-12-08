@@ -101,6 +101,7 @@ public class KindRegistry {
       }
       checkStore(array, where);
     }
+    checkLineRefs(definition, file);
     KindDefinition.Rule rule = definition.rule();
     if (rule != null
         && (rule.prefix() == null
@@ -110,6 +111,35 @@ public class KindRegistry {
             || !ACTION.matcher(rule.action()).matches())) {
       throw new IllegalStateException(file + ": 종류 규칙은 번호 접두 · 자릿수(0 이상) · 쓰기 행위(P-…)를 갖는다");
     }
+  }
+
+  /** 줄 가리킴 — 이 배열의 글 칸이 있는 배열의 칸을 가리키고, 조건 칸도 그 배열에 있어야 한다 */
+  private static void checkLineRefs(KindDefinition definition, String file) {
+    Map<String, KindDefinition.LineArray> arrays = new LinkedHashMap<>();
+    definition.arrays().forEach(array -> arrays.put(array.name(), array));
+    for (KindDefinition.LineArray array : definition.arrays()) {
+      for (KindDefinition.LineRef ref : array.lineRefs()) {
+        String where = file + " · " + array.name() + " · 줄 가리킴 " + ref.field();
+        KindDefinition.LineArray target = ref.array() == null ? null : arrays.get(ref.array());
+        boolean fieldOk =
+            array.fields().stream()
+                .anyMatch(f -> f.key().equals(ref.field()) && f.type().equals("text"));
+        if (!fieldOk || target == null || !hasField(target, ref.key())) {
+          throw new IllegalStateException(where + ": 가리키는 칸은 이 줄의 글 칸, 대상은 있는 줄 배열의 칸이어야 한다");
+        }
+        if (ref.where() != null
+            && !ref.where().keySet().stream().allMatch(k -> hasField(target, k))) {
+          throw new IllegalStateException(where + ": 대상 조건의 칸이 대상 줄 배열에 없다");
+        }
+        if (Boolean.TRUE.equals(ref.acyclic()) && !target.name().equals(array.name())) {
+          throw new IllegalStateException(where + ": 순환 검사는 같은 줄 배열을 가리킬 때만 쓴다");
+        }
+      }
+    }
+  }
+
+  private static boolean hasField(KindDefinition.LineArray array, @Nullable String key) {
+    return key != null && array.fields().stream().anyMatch(f -> f.key().equals(key));
   }
 
   private static void checkStore(KindDefinition.LineArray array, String where) {

@@ -8,7 +8,8 @@ import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { fieldValuesOf, readFieldValues } from '../model/requirements';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { REQUIREMENT_STATE_TONE, requirementState } from '../model/requirements';
 
 const SIZES = [25, 50, 100] as const;
 
@@ -54,7 +55,8 @@ export function RequirementFamily({
   recordId: string;
   /** 승인된 적이 있으면 상위 바꾸기는 변경 요청으로 */
   everApproved: boolean;
-  onNewChild: () => void;
+  /** 주면 카드 머리에 [하위 요구 만들기] — 상세는 머리 단추로 두고 주지 않는다 */
+  onNewChild?: () => void;
 }) {
   const permissions = useProjectPermissions(projectId);
   const canCreate =
@@ -71,19 +73,17 @@ export function RequirementFamily({
     <section
       aria-label={t('req.family.title')}
       data-field-id="family"
-      className="mb-4 rounded-card border border-surface-border bg-surface-raised p-4"
+      className="rounded-card border border-surface-border bg-surface-raised p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-bold text-text-strong">{t('req.family.title')}</h2>
-        {canCreate ? (
-          <Button data-design-id="PG-REQ-03:b-child" onClick={onNewChild}>
-            {t('req.family.newChild')}
-          </Button>
+        <h2 className="text-lg font-bold text-text-strong">{t('req.family.title')}</h2>
+        {canCreate && onNewChild ? (
+          <Button onClick={onNewChild}>{t('req.family.newChild')}</Button>
         ) : null}
       </div>
       <dl className="mb-3">
         <div className="flex gap-3 py-1 text-lg">
-          <dt className="w-24 shrink-0 text-text-muted">{t('req.family.parent')}</dt>
+          <dt className="w-20 shrink-0 text-text-muted">{t('req.family.parent')}</dt>
           <dd
             className="min-w-0 text-text-default"
             data-field-id="d-up"
@@ -123,11 +123,14 @@ export function RequirementFamily({
               },
               { key: 'title', header: '이름', cell: (row) => row.title },
               {
-                key: 'class',
-                header: '분류',
-                cell: (row) => readFieldValues(fieldValuesOf(row))['req.class'] ?? '미정',
+                key: 'state',
+                header: '상태',
+                className: 'whitespace-nowrap',
+                cell: (row) => {
+                  const value = requirementState(row);
+                  return <StatusBadge tone={REQUIREMENT_STATE_TONE[value]}>{value}</StatusBadge>;
+                },
               },
-              { key: 'state', header: '상태', cell: (row) => row.state },
             ]}
             rows={children.data?.items}
             rowKey={(row) => row.id}

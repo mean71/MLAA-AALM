@@ -1497,6 +1497,7 @@ public class RecordService implements RecordAccess {
               "version",
               "state",
               "req.class",
+              "req.group",
               "req.status",
               "req.order",
               "record_version_at"));

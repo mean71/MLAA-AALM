@@ -2,7 +2,7 @@ import { useActivationCheck, sendActivationCode, verifyActivationCode } from '..
 
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
@@ -14,6 +14,26 @@ import { Skeleton } from '../../../../shared/ui/base/skeleton';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { registerFirstPasskey } from '../api/passkey';
 import { readFragmentCode } from '../model/signup';
+
+// 이 창에서 주소의 # 조각으로 받은 활성화 코드 — 주소에서 지운 뒤 화면이 곧바로 다시 그려져도(로그아웃 직후 세션을 다시 읽는 동안 등)
+// 잃지 않게 메모리에만 잠깐 둔다. 첫 접속을 끝내거나 손으로 코드를 넣거나 1분이 지나면 쓰지 않는다.
+const HELD_FOR_MS = 60_000;
+let held: { code: string; at: number } | null = null;
+
+/** 주소의 코드를 읽고, 없으면 이 창에서 방금 받은 코드를 쓴다 */
+function initialCode(hash: string): string | null {
+  const fromHash = readFragmentCode(hash);
+  if (fromHash) {
+    held = { code: fromHash, at: Date.now() };
+    return fromHash;
+  }
+  return held && Date.now() - held.at < HELD_FOR_MS ? held.code : null;
+}
+
+/** 잠깐 둔 코드를 버린다 */
+export function forgetHeldActivationCode() {
+  held = null;
+}
 
 function failureText(error: unknown, fallback: string): string {
   if (error instanceof HttpError && problemShape(error) === 'rate-limited') {
@@ -253,7 +273,9 @@ function PasskeyStep({
  */
 export function ActivationPage() {
   const navigate = useNavigate();
-  const [code, setCode] = useState(() => readFragmentCode(window.location.hash));
+  // 라우터가 가진 주소를 먼저 본다 — 창의 주소는 라우터가 이 화면을 그린 뒤에 맞춰질 수 있다
+  const { hash } = useLocation();
+  const [code, setCode] = useState(() => initialCode(hash || window.location.hash));
   const [step, setStep] = useState<1 | 2 | 3>(1);
   // ① 단계에서 확인한 계정 표시 — ③ 패스키 등록에서 다시 보인다(다시 조회하지 않는다)
   const [account, setAccount] = useState<string | null>(null);
@@ -275,7 +297,10 @@ export function ActivationPage() {
         noValidate
         className="flex flex-col gap-4"
         onSubmit={(event) =>
-          void manual.handleSubmit((values) => setCode(values.code.trim()))(event)
+          void manual.handleSubmit((values) => {
+            forgetHeldActivationCode();
+            setCode(values.code.trim());
+          })(event)
         }
       >
         <TextField
@@ -309,7 +334,10 @@ export function ActivationPage() {
       <PasskeyStep
         code={code}
         account={account ?? t('activate.account.unknown')}
-        onDone={() => navigate('/login', { replace: true })}
+        onDone={() => {
+          forgetHeldActivationCode();
+          void navigate('/login', { replace: true });
+        }}
       />
     );
   }

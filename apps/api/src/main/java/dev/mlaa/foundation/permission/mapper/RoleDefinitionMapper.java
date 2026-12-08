@@ -33,6 +33,17 @@ public interface RoleDefinitionMapper {
   /** 역할 주기가 든 조직 범위 할당 하나가 wanted 전부를 남에게 줄 수 있음으로 덮나 */
   boolean fenceCovers(@Param("accountId") UUID accountId, @Param("wanted") List<String> wanted);
 
+  /**
+   * 이 역할에서 빼려는 행위 가운데, 내 역할 할당 하나가 「남에게 줄 수 있음」과 이 역할이 남의 계정에 쓰이는 범위를 혼자 덮지 못하는 것
+   *
+   * @param scopeKind 이 역할의 범위 종류
+   */
+  List<String> removalsBeyondCeiling(
+      @Param("accountId") UUID accountId,
+      @Param("roleId") UUID roleId,
+      @Param("scopeKind") String scopeKind,
+      @Param("removed") List<String> removed);
+
   /** 이 역할을 받은 계정이 나(자기 계정)인지, 나와 같은 사람의 다른 계정인지 — 없음 · 자기 계정 · 같은 사람의 다른 계정 */
   String holder(@Param("roleId") UUID roleId, @Param("accountId") UUID accountId);
 

@@ -95,6 +95,8 @@ import {
   getProjectsProjectIdDataDesignTablesQueryKey,
   getRecordsRecordIdTableDetailOptions,
   getRecordsRecordIdTableDetailQueryKey,
+  getRecordsRecordIdDrawingModelOptions,
+  getRecordsRecordIdDrawingModelQueryKey,
   getProjectsProjectIdDataDesignErdOptions,
   getProjectsProjectIdDataDesignErdQueryKey,
   getRecordsRecordIdCapacityResultOptions,
@@ -145,6 +147,8 @@ import {
   getProjectsProjectIdArchitectureViewsViewQueryKey,
   getProjectsProjectIdArchitectureDriversOptions,
   getProjectsProjectIdArchitectureDriversQueryKey,
+  getProjectsProjectIdScreensOptions,
+  getProjectsProjectIdScreensQueryKey,
 } from './generated/@tanstack/react-query.gen';
 import {
   getPublicSignupGate,
@@ -197,6 +201,7 @@ import {
   getProjectsProjectIdUseCases,
   getProjectsProjectIdDataDesignTables,
   getRecordsRecordIdTableDetail,
+  getRecordsRecordIdDrawingModel,
   getProjectsProjectIdDataDesignErd,
   getRecordsRecordIdCapacityResult,
   getRecordsRecordIdMigrationGaps,
@@ -222,6 +227,7 @@ import {
   getProjectsProjectIdTechDebts,
   getProjectsProjectIdArchitectureViewsView,
   getProjectsProjectIdArchitectureDrivers,
+  getProjectsProjectIdScreens,
 } from './generated/sdk.gen';
 export const READ_CALLS = {
   get 'Q-0040-09'() {
@@ -384,6 +390,9 @@ export const READ_CALLS = {
   get 'Q-0048-06'() {
     return getRecordsRecordIdTableDetail;
   },
+  get 'Q-0048-22'() {
+    return getRecordsRecordIdDrawingModel;
+  },
   get 'Q-0048-07'() {
     return getProjectsProjectIdDataDesignErd;
   },
@@ -444,6 +453,9 @@ export const READ_CALLS = {
   get 'Q-0049-03'() {
     return getProjectsProjectIdArchitectureDrivers;
   },
+  get 'Q-0048-01'() {
+    return getProjectsProjectIdScreens;
+  },
 } as const;
 export const QUERY_OPERATIONS = {
   'Q-0010-01': ['get_public_legal_documents'],
@@ -497,6 +509,7 @@ export const QUERY_OPERATIONS = {
   'Q-0047-03': ['get_me_pending'],
   'Q-0047-04': ['get_projects_project_id_dashboard'],
   'Q-0047-07': ['get_me_work'],
+  'Q-0048-01': ['get_projects_project_id_screens'],
   'Q-0048-05': ['get_projects_project_id_data_design_tables'],
   'Q-0048-06': ['get_records_record_id_table_detail'],
   'Q-0048-07': ['get_projects_project_id_data_design_erd'],
@@ -504,6 +517,7 @@ export const QUERY_OPERATIONS = {
   'Q-0048-16': ['get_records_record_id_capacity_result'],
   'Q-0048-20': ['get_projects_project_id_data_design_modeling_policies'],
   'Q-0048-21': ['get_projects_project_id_data_design_integrity_rules'],
+  'Q-0048-22': ['get_records_record_id_drawing_model'],
   'Q-0049-02': ['get_projects_project_id_architecture_views_view'],
   'Q-0049-03': ['get_projects_project_id_architecture_drivers'],
   'Q-0051-01': ['get_projects_project_id_charter'],
@@ -583,6 +597,7 @@ export const QUERY_FACTORIES = {
   'Q-0047-03': getMePendingOptions,
   'Q-0047-04': getProjectsProjectIdDashboardOptions,
   'Q-0047-07': getMeWorkOptions,
+  'Q-0048-01': getProjectsProjectIdScreensOptions,
   'Q-0048-05': getProjectsProjectIdDataDesignTablesOptions,
   'Q-0048-06': getRecordsRecordIdTableDetailOptions,
   'Q-0048-07': getProjectsProjectIdDataDesignErdOptions,
@@ -590,6 +605,7 @@ export const QUERY_FACTORIES = {
   'Q-0048-16': getRecordsRecordIdCapacityResultOptions,
   'Q-0048-20': getProjectsProjectIdDataDesignModelingPoliciesOptions,
   'Q-0048-21': getProjectsProjectIdDataDesignIntegrityRulesOptions,
+  'Q-0048-22': getRecordsRecordIdDrawingModelOptions,
   'Q-0049-02': getProjectsProjectIdArchitectureViewsViewOptions,
   'Q-0049-03': getProjectsProjectIdArchitectureDriversOptions,
   'Q-0051-01': getProjectsProjectIdCharterOptions,
@@ -825,6 +841,10 @@ export function qOptions(
   ...args: Parameters<typeof getMeWorkOptions>
 ): ReturnType<typeof getMeWorkOptions>;
 export function qOptions(
+  id: 'Q-0048-01',
+  ...args: Parameters<typeof getProjectsProjectIdScreensOptions>
+): ReturnType<typeof getProjectsProjectIdScreensOptions>;
+export function qOptions(
   id: 'Q-0048-05',
   ...args: Parameters<typeof getProjectsProjectIdDataDesignTablesOptions>
 ): ReturnType<typeof getProjectsProjectIdDataDesignTablesOptions>;
@@ -852,6 +872,10 @@ export function qOptions(
   id: 'Q-0048-21',
   ...args: Parameters<typeof getProjectsProjectIdDataDesignIntegrityRulesOptions>
 ): ReturnType<typeof getProjectsProjectIdDataDesignIntegrityRulesOptions>;
+export function qOptions(
+  id: 'Q-0048-22',
+  ...args: Parameters<typeof getRecordsRecordIdDrawingModelOptions>
+): ReturnType<typeof getRecordsRecordIdDrawingModelOptions>;
 export function qOptions(
   id: 'Q-0049-02',
   ...args: Parameters<typeof getProjectsProjectIdArchitectureViewsViewOptions>
@@ -953,6 +977,7 @@ const QUERY_HOOKS = {
   'Q-0051-07': useGetProjectsProjectIdUseCases,
   'Q-0048-05': useGetProjectsProjectIdDataDesignTables,
   'Q-0048-06': useGetRecordsRecordIdTableDetail,
+  'Q-0048-22': useGetRecordsRecordIdDrawingModel,
   'Q-0048-07': useGetProjectsProjectIdDataDesignErd,
   'Q-0048-16': useGetRecordsRecordIdCapacityResult,
   'Q-0048-09': useGetRecordsRecordIdMigrationGaps,
@@ -974,6 +999,7 @@ const QUERY_HOOKS = {
   'Q-0052-02': useGetProjectsProjectIdTechDebts,
   'Q-0049-02': useGetProjectsProjectIdArchitectureViewsView,
   'Q-0049-03': useGetProjectsProjectIdArchitectureDrivers,
+  'Q-0048-01': useGetProjectsProjectIdScreens,
 } as const;
 function useGetPublicSignupGate(
   options: Parameters<typeof getPublicSignupGateOptions>[0],
@@ -1209,6 +1235,12 @@ function useGetRecordsRecordIdTableDetail(
 ) {
   return useQuery({ ...getRecordsRecordIdTableDetailOptions(options), ...settings });
 }
+function useGetRecordsRecordIdDrawingModel(
+  options: Parameters<typeof getRecordsRecordIdDrawingModelOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getRecordsRecordIdDrawingModelOptions(options), ...settings });
+}
 function useGetProjectsProjectIdDataDesignErd(
   options: Parameters<typeof getProjectsProjectIdDataDesignErdOptions>[0],
   settings?: QuerySettings,
@@ -1337,6 +1369,12 @@ function useGetProjectsProjectIdArchitectureDrivers(
   settings?: QuerySettings,
 ) {
   return useQuery({ ...getProjectsProjectIdArchitectureDriversOptions(options), ...settings });
+}
+function useGetProjectsProjectIdScreens(
+  options: Parameters<typeof getProjectsProjectIdScreensOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdScreensOptions(options), ...settings });
 }
 export function useQ(
   id: 'Q-0040-09',
@@ -1539,6 +1577,11 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetRecordsRecordIdTableDetail>;
 export function useQ(
+  id: 'Q-0048-22',
+  options: Parameters<typeof getRecordsRecordIdDrawingModelOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetRecordsRecordIdDrawingModel>;
+export function useQ(
   id: 'Q-0048-07',
   options: Parameters<typeof getProjectsProjectIdDataDesignErdOptions>[0],
   settings?: QuerySettings,
@@ -1644,6 +1687,11 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetProjectsProjectIdArchitectureDrivers>;
 export function useQ(
+  id: 'Q-0048-01',
+  options: Parameters<typeof getProjectsProjectIdScreensOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdScreens>;
+export function useQ(
   id: keyof typeof QUERY_HOOKS,
   options: unknown,
   settings?: QuerySettings,
@@ -1699,6 +1747,7 @@ export const QUERY_KEYS = {
   get_projects_project_id_use_cases: getProjectsProjectIdUseCasesQueryKey,
   get_projects_project_id_data_design_tables: getProjectsProjectIdDataDesignTablesQueryKey,
   get_records_record_id_table_detail: getRecordsRecordIdTableDetailQueryKey,
+  get_records_record_id_drawing_model: getRecordsRecordIdDrawingModelQueryKey,
   get_projects_project_id_data_design_erd: getProjectsProjectIdDataDesignErdQueryKey,
   get_records_record_id_capacity_result: getRecordsRecordIdCapacityResultQueryKey,
   get_records_record_id_migration_gaps: getRecordsRecordIdMigrationGapsQueryKey,
@@ -1728,4 +1777,5 @@ export const QUERY_KEYS = {
   get_projects_project_id_architecture_views_view:
     getProjectsProjectIdArchitectureViewsViewQueryKey,
   get_projects_project_id_architecture_drivers: getProjectsProjectIdArchitectureDriversQueryKey,
+  get_projects_project_id_screens: getProjectsProjectIdScreensQueryKey,
 } as const;

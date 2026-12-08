@@ -30,6 +30,7 @@ class ModularityTests {
           "design",
           "design.architecture",
           "design.data",
+          "design.screen",
           "docs",
           "events",
           "files",

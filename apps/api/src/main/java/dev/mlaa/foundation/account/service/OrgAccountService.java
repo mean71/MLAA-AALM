@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.account.service;
 
 import dev.mlaa.foundation.account.domain.ActivationCodeRow;
+import dev.mlaa.foundation.account.domain.EffectiveActionRow;
 import dev.mlaa.foundation.account.domain.GrantRow;
 import dev.mlaa.foundation.account.domain.IssuedCode;
 import dev.mlaa.foundation.account.domain.MemberRef;
@@ -10,6 +11,9 @@ import dev.mlaa.foundation.account.dto.OrgAccountDtos.AccountCreate;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.AccountDetail;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.AccountItem;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.AccountPage;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.ActionGrant;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.ActionGrantLine;
+import dev.mlaa.foundation.account.dto.OrgAccountDtos.ActionSource;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.ActivationCodeItem;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.ActivationCodePage;
 import dev.mlaa.foundation.account.dto.OrgAccountDtos.Created;
@@ -39,10 +43,15 @@ import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.common.PublicLinks;
 import dev.mlaa.global.common.RoleScope;
 import dev.mlaa.global.port.AuthorizationPort;
+import dev.mlaa.global.port.DirectGrantPort;
 import dev.mlaa.global.port.LinkCredentialsPort;
 import dev.mlaa.global.port.RequestLedgerPort;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -78,6 +87,7 @@ public class OrgAccountService {
   private final PublicLinks links;
   private final LinkCredentialsPort credentials;
   private final RequestLedgerPort ledger;
+  private final DirectGrantPort directGrants;
 
   OrgAccountService(
       OrgAccountMapper mapper,
@@ -88,7 +98,8 @@ public class OrgAccountService {
       MailPort mail,
       PublicLinks links,
       LinkCredentialsPort credentials,
-      RequestLedgerPort ledger) {
+      RequestLedgerPort ledger,
+      DirectGrantPort directGrants) {
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;
@@ -98,6 +109,7 @@ public class OrgAccountService {
     this.links = links;
     this.credentials = credentials;
     this.ledger = ledger;
+    this.directGrants = directGrants;
   }
 
   /** 구성원 등록 — 같은 요청 ID로 다시 오면(발급 중 끊겨 다시 누름) 새로 만들지 않고 처음 결과를 준다. 권한은 그때도 지금 판정한다. */
@@ -207,6 +219,16 @@ public class OrgAccountService {
     for (int i = 0; i < request.roleGrants().size(); i++) {
       grant(current, accountId, request.roleGrants().get(i), "/role_grants/" + i + "/scope_kind");
     }
+    // 역할과 따로 계정에 직접 켜는 행위 — 있는 계정에 켜는 것과 같은 검사, 하나라도 밖이면 계정도 만들어지지 않는다
+    List<ActionGrant> direct = request.actionGrants() == null ? List.of() : request.actionGrants();
+    for (int i = 0; i < direct.size(); i++) {
+      ActionGrant wanted = direct.get(i);
+      directGrants.grantOnIssue(
+          current,
+          accountId,
+          new DirectGrantPort.Wanted(wanted.actionId(), wanted.scopeKind(), wanted.projectId()),
+          "/action_grants/" + i);
+    }
     audit.allowed(current, "P-ACCOUNT-ISSUE", accountId);
     return new Created(accountId);
   }
@@ -280,7 +302,7 @@ public class OrgAccountService {
     if (memberEmail == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "구성원을 찾을 수 없습니다");
     }
-    requireWithinGrantable(current, accountId);
+    requireWithinGrantable(current, accountId, "P-ACCOUNT-LINK", false);
     UUID linkId = Ids.next();
     mapper.insertLink(
         linkId,
@@ -296,19 +318,35 @@ public class OrgAccountService {
 
   /**
    * 다시 연결에도 줄 수 있는 범위 상한 — 대상 계정의 유효 할당마다, 연결하는 사람이 그 역할을 그 범위로 줄 수 있어야 한다(발급 때 역할을 붙이는 것과 같은 검사).
-   * 밖이면 그 권한을 사람에게 넘겨주는 길이 되므로 거부한다.
+   * 밖이면 그 권한을 사람에게 넘겨주는 길이 되므로 거부한다. 계정 폐기와 연결 끊기(줄이는 쪽)에도 같은 검사를 건다 — 대상 계정이 가진 권한을 내가 전부 줄 수 있을
+   * 때만 없앤다.
    */
-  private void requireWithinGrantable(CurrentAccount current, UUID accountId) {
+  private void requireWithinGrantable(
+      CurrentAccount current, UUID accountId, String action, boolean reducing) {
+    // 자기 계정의 권한을 스스로 내려놓는 것은 상한 밖이다
+    if (reducing && accountId.equals(current.accountId())) {
+      return;
+    }
     for (GrantRow grant : mapper.grants(accountId)) {
       if (grant.revoked()) {
         continue;
       }
+      // 줄이는 쪽에서는 보관한 역할의 할당을 세지 않는다 — 아무 권한도 주지 않는 할당이다
+      if (reducing && mapper.role(grant.roleId()) == null) {
+        continue;
+      }
       if (permissions.delegationBasis(current, grant.roleId(), grant.scopeKind(), grant.projectId())
           == null) {
-        audit.denied(current, "P-ACCOUNT-LINK", accountId, DenyReason.OUT_OF_SCOPE);
+        audit.denied(current, action, accountId, DenyReason.OUT_OF_SCOPE);
         throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 줄 수 있는 범위 밖의 권한을 가진 계정입니다")
             .audited();
       }
+    }
+    // 계정에 직접 켠 행위도 같다 — 연결하는 사람이 모두 켤 수 있어야 한다
+    if (!directGrants.allGrantable(current, accountId)) {
+      audit.denied(current, action, accountId, DenyReason.OUT_OF_SCOPE);
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "내가 줄 수 있는 범위 밖의 권한을 가진 계정입니다")
+          .audited();
     }
   }
 
@@ -372,6 +410,7 @@ public class OrgAccountService {
     if (account.linkId() == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "연결된 사람이 없는 계정입니다");
     }
+    requireWithinGrantable(current, accountId, "P-ACCOUNT-LINK", true);
     cut(account.linkId());
     mapper.bumpAuthzVersion(current.organizationId());
     audit.allowed(current, "P-ACCOUNT-LINK", accountId);
@@ -392,6 +431,7 @@ public class OrgAccountService {
     if (account.retiredAt() != null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 폐기된 계정입니다");
     }
+    requireWithinGrantable(current, accountId, "P-ACCOUNT-ISSUE", true);
     if (account.linkId() != null) {
       cut(account.linkId());
       audit.allowed(current, "P-ACCOUNT-LINK", accountId);
@@ -527,10 +567,38 @@ public class OrgAccountService {
                     g.samePerson(),
                     g.basisGrantId()))
             .toList(),
-        mapper.effectiveActions(accountId).stream()
-            .map(a -> new EffectiveAction(a.actionId(), a.scopeKind(), a.projectId()))
-            .toList(),
-        row.issuerId());
+        effectiveActions(accountId),
+        row.issuerId(),
+        mapper.actionGrants(accountId).stream()
+            .map(d ->
+                new ActionGrantLine(
+                    d.id(),
+                    d.actionId(),
+                    d.scopeKind(),
+                    d.projectId(),
+                    d.state(),
+                    d.byId(),
+                    d.byName(),
+                    d.basisGrantId(),
+                    d.at(),
+                    d.samePerson()))
+            .toList());
+  }
+
+  /** 유효 권한 — 행위 · 범위마다 한 줄, 온 곳(역할 할당 · 직접 허용)은 줄 안에 모은다 */
+  private List<EffectiveAction> effectiveActions(UUID accountId) {
+    Map<List<Object>, EffectiveAction> lines = new LinkedHashMap<>();
+    for (EffectiveActionRow row : mapper.effectiveActions(accountId)) {
+      lines
+          .computeIfAbsent(
+              Arrays.asList(row.actionId(), row.scopeKind(), row.projectId()),
+              key ->
+                  new EffectiveAction(
+                      row.actionId(), row.scopeKind(), row.projectId(), new ArrayList<>()))
+          .sources()
+          .add(new ActionSource(row.source(), row.sourceId(), row.roleId(), row.roleName()));
+    }
+    return List.copyOf(lines.values());
   }
 
   /** 그 계정의 활성화 코드 — 연결 발급 권한을 가진 관리자 누구나(발급자 무관). 코드 원문과 해시는 돌려주지 않는다. */

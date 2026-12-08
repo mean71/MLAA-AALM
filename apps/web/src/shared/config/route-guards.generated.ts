@@ -63,6 +63,8 @@ export const ROUTE_ACCESS = {
   'PG-DSN-01': ['P-VIEW-CONTENT'],
   'PG-DSN-02': ['P-VIEW-CONTENT'],
   'PG-REQ-08': ['P-VIEW-CONTENT'],
+  'PG-DSN-11': ['P-VIEW-CONTENT'],
+  'PG-DSN-12': ['P-VIEW-CONTENT'],
   'PG-COM-20': 'public',
 } as const satisfies Record<string, RouteAccess>;
 export type RouteId = keyof typeof ROUTE_ACCESS;

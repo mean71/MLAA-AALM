@@ -83,7 +83,10 @@ export interface Owner {
   organization: string;
 }
 
-/** 가입해 소유자 계정의 패스키를 등록하고 로그인까지 한다 — 끝나면 로그인 뒤 첫 화면이다 */
+/**
+ * 가입해 소유자 계정의 패스키를 등록하고 로그인까지 한다 — 끝나면 로그인 뒤 첫 화면이다.
+ * 가입의 마지막 단계(내 업무 계정 만들기)는 건너뛴다 — 그 단계는 가입 초대 흐름이 끝까지 간다.
+ */
 export async function signupOwnerAndLogin(page: Page, tag: string): Promise<Owner> {
   const owner: Owner = {
     email: `owner-${tag}@example.com`,
@@ -106,6 +109,9 @@ export async function signupOwnerAndLogin(page: Page, tag: string): Promise<Owne
   await page.getByLabel('복구 코드를 보관했습니다').check();
   await page.getByRole('button', { name: '다음' }).click();
   await page.getByRole('button', { name: '패스키로 로그인' }).click();
+  // 가입의 마지막 단계(내 업무 계정 만들기)가 열린다 — 여기서는 만들지 않고 소유자 계정으로 첫 화면에 간다
+  await expect(page.getByRole('heading', { name: '내 업무 계정 만들기' })).toBeVisible();
+  await page.goto('/');
   await expect(page.getByRole('button', { name: '내 계정 메뉴' })).toBeVisible();
   return owner;
 }

@@ -219,14 +219,14 @@ class ProjectRoleIntegrationTests {
     assertThat(
             count(
                 "select count(*) from mlaa.record_kind_rule where project_id = '" + project + "'"))
-        // 규칙이 있는 제품 종류 수 — 요구 · 요구사항 문서 · 결정 · 작업 · 아키텍처 다섯(요소 · 관계 · 품질 속성 시나리오 · 제약 · 정의서 절 글)
-        .isEqualTo(9);
+        // 규칙이 있는 제품 종류 수 — 기본 여섯 + 아키텍처 다섯(요소 · 관계 · 품질 속성 시나리오 · 제약 · 정의서 절)
+        .isEqualTo(11);
     assertThat(
             count(
                 "select count(*) from mlaa.record_number_counter where project_id = '"
                     + project
                     + "'"))
-        .isEqualTo(9);
+        .isEqualTo(11);
     mvc.perform(get("/api/v1/projects").cookie(admin))
         .andExpect(jsonPath("$.items.length()").value(1))
         .andExpect(jsonPath("$.items[0].name").value("첫 프로젝트"));
@@ -553,7 +553,7 @@ class ProjectRoleIntegrationTests {
         .andExpect(
             jsonPath(
                     "$.items[?(@.id == '" + Seeds.ORG_ADMIN_ROLE + "')].grantable_actions.length()")
-                .value(31))
+                .value(32))
         .andExpect(jsonPath("$.items[0].access_role_version_name").doesNotExist());
   }
 }

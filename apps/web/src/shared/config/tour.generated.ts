@@ -403,6 +403,42 @@ export const TOUR = {
       ],
       notYet: ['시나리오 · 제약을 화면에서 적는 일은 아직 없다'],
     },
+    {
+      id: 'PG-DSN-11',
+      title: '화면 설계서',
+      path: '/projects/:projectId/design/screens',
+      open: 'in-project',
+      who: 'project-role',
+      feature: 'design',
+      try: [
+        '왼쪽 메뉴 [설계 › 화면 설계]로 열고 화면 번호나 이름으로 찾는다',
+        '종류 · 상태로 거르고 「화면 설계서 없는 화면만」으로 빈 곳을 찾는다',
+        '이름을 눌러 그 화면의 화면 상세 설계로 간다',
+      ],
+      notYet: [
+        '화면 만들기 · 고치기',
+        '화면마다 구성요소 수 · 채울 것 · 이어진 요구 열',
+        '화면이 부르는 처리 보기',
+      ],
+    },
+    {
+      id: 'PG-DSN-12',
+      title: '화면 상세',
+      path: '/projects/:projectId/design/screens/:screenId',
+      open: 'from-list',
+      who: 'project-role',
+      feature: 'design',
+      try: [
+        '화면 그림 머리의 [폭에 맞춤] · [실제 크기]로 그림을 보고, 뼈대 · 그릴 수 없는 구성요소를 목록으로 연다',
+        '구성요소 표의 줄을 누르거나 Enter로 그림의 그 번호를 강조하고 Esc로 푼다 — 그림의 번호를 누르면 표의 그 줄로 간다',
+        '오른쪽 위 테마를 바꾸면 그림도 같은 토큰으로 다시 칠해진다',
+      ],
+      notYet: [
+        '태블릿 · 휴대폰 폭 그림과 나란히 보기',
+        '동작 · 검증 · 상태 문구 · 권한별 차이 · 공백 표',
+        '추적 링크 · 이력 탭과 쓰기 · 승인',
+      ],
+    },
   ],
   flows: [
     {
@@ -512,11 +548,20 @@ export const TOUR = {
       steps: [],
     },
     {
+      title:
+        '화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 구성요소를 찾고, 그릴 수 없는 까닭을 본다 — 키보드로도',
+      steps: [],
+    },
+    {
       title: '가입해 패스키를 등록하고 로그인한 뒤 로그아웃한다',
       steps: [],
     },
     {
       title: '요구를 휴지통에 보내고 복원하고, 프로젝트를 보관하면 읽기만 된다',
+      steps: [],
+    },
+    {
+      title: '키보드만으로 내 업무 계정 만들기를 미뤘다가 사용자 관리에서 돌아와 만든다',
       steps: [],
     },
     {
@@ -627,6 +672,14 @@ export const TOUR = {
       anchor: 'design',
     },
     {
+      key: 'design',
+      name: '설계',
+      headline: '설계만 하세요. 문서는 따라 나옵니다',
+      body: '같은 기록을 표·그림·문서로 봅니다. 화면 설계서, ERD, 테이블 정의서를 따로 맞추지 않습니다.',
+      open: true,
+      anchor: 'design',
+    },
+    {
       key: 'test',
       name: '시험',
       headline: '수용 기준이 곧 완료 기준입니다',
@@ -645,7 +698,7 @@ export const TOUR = {
   ],
   planned: {
     total: 166,
-    open: 32,
+    open: 34,
     groups: [
       {
         name: '로그인 전',
@@ -720,7 +773,7 @@ export const TOUR = {
       {
         name: '설계',
         total: 44,
-        open: 2,
+        open: 4,
         titles: [
           '컴포넌트·패키지 구조도',
           '패키지 구조',
@@ -729,8 +782,6 @@ export const TOUR = {
           '요소 상세',
           '보안 설계·위협 모델',
           '정보 구조(IA)',
-          '화면 설계서',
-          '화면 상세',
           '본문',
           '추적 링크',
           '버전 이력·비교',

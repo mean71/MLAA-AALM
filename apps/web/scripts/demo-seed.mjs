@@ -11,6 +11,11 @@ import path from 'node:path';
 import readline from 'node:readline/promises';
 import {
   changeOf,
+  designBatches,
+  designItem,
+  designOrder,
+  designRecordId,
+  resolveRefs,
   managementDigest,
   parseArgs,
   requirementDone,
@@ -26,6 +31,9 @@ const log = (text) =>
 
 const options = parseArgs(process.argv.slice(2));
 const data = JSON.parse(readFileSync(options.data, 'utf8'));
+// 설계 기록만 든 자료처럼 요구 절이 없는 자료도 싣는다
+data.areas ??= [];
+data.requirements ??= [];
 const problems = validateSeed(data);
 if (problems.length) {
   console.error(`자료 파일에 문제가 ${problems.length}개 — 싣지 않는다`);
@@ -137,9 +145,9 @@ async function login(session) {
 }
 
 // ── API(그 계정의 세션으로) ─────────────────────────────────────────
-async function api(session, method, url, body, allow = []) {
+async function api(session, method, url, body, allow = [], idempotencyKey) {
   const result = await session.page.evaluate(
-    async ({ method, url, body }) => {
+    async ({ method, url, body, idempotencyKey }) => {
       const xsrf = document.cookie
         .split(';')
         .map((part) => part.trim().split('='))
@@ -147,7 +155,7 @@ async function api(session, method, url, body, allow = []) {
       const headers = { Accept: 'application/json, application/problem+json' };
       if (method !== 'GET') {
         headers['Content-Type'] = 'application/json';
-        headers['Idempotency-Key'] = crypto.randomUUID();
+        headers['Idempotency-Key'] = idempotencyKey ?? crypto.randomUUID();
         headers['X-XSRF-TOKEN'] = xsrf ? decodeURIComponent(xsrf.slice(1).join('=')) : '';
       }
       const response = await fetch(url, {
@@ -165,7 +173,7 @@ async function api(session, method, url, body, allow = []) {
       }
       return { status: response.status, json };
     },
-    { method, url: `/api/v1${url}`, body },
+    { method, url: `/api/v1${url}`, body, idempotencyKey },
   );
   if (result.status >= 400 && !allow.includes(result.status)) {
     const error = new Error(
@@ -535,10 +543,12 @@ async function loadAll() {
 
   // 기능 영역
   const areaIds = {};
-  const areaRows = await getAll(
-    as(data.areas[0].author),
-    `/projects/${projectId}/requirement-areas?include_discarded=true`,
-  );
+  const areaRows = data.areas.length
+    ? await getAll(
+        as(data.areas[0].author),
+        `/projects/${projectId}/requirement-areas?include_discarded=true`,
+      )
+    : [];
   for (const area of data.areas) {
     const found = areaRows.find((row) => row.title === area.name || row.name === area.name);
     if (found) {
@@ -782,6 +792,13 @@ async function loadAll() {
   }
   log(`재확인 닫기 ${(data.recheck_closes ?? []).length}`);
 
+  // 설계 산출물 기록
+  await loadDesignRecords(projectId, async (key) => {
+    if (key === ownerAccount.key) return owner;
+    if (!sessions.has(key)) await login(await openWindow(key));
+    return sessions.get(key);
+  });
+
   // 실린 상태를 서버에서 다시 세어 보인다
   rows = await listRows();
   const all = [...rows.values()];
@@ -800,6 +817,49 @@ async function loadAll() {
   log(`이번에 한 것 — ${summaryLine(counts) || '없음(이미 모두 있음)'}`);
   log(`서버에 있는 것 — ${summaryLine(final)}`);
   for (const session of sessions.values()) await keepCredentials(session);
+}
+
+// ── 설계 산출물 기록 — 종류에 묶이지 않는 절(화면 · 화면 설계서 · 테이블 · API …) ─────────────
+// 가리키는 기록이 먼저 · 같은 계정 · 같은 종류끼리 한 번에 50건씩 일괄 쓰기(전부 아니면 없음). 기록 ID는 처음 실을 때
+// 시각 꼴(7판)로 정해 상태 파일에 남기므로 다시 돌려도 같은 기록이다 — 서버에 없으면 만들고, 값이 다르면 지금 버전에서 고치고, 같으면 건너뛴다.
+// 실은 기록은 모두 초안이다(승인은 화면에서 사람이 한다).
+async function loadDesignRecords(projectId, sessionOf) {
+  const records = designOrder(data.design_records ?? []);
+  if (!records.length) return;
+  const byKey = new Map(records.map((r) => [r.key, r]));
+  const known = { ...(state.ids.design ?? {}) };
+  for (const record of records) known[record.key] = designRecordId(known, record.key);
+  const idOf = (key) => {
+    if (!byKey.has(key)) throw new Error(`설계 기록 key 없음: ${key}`);
+    return known[key];
+  };
+  const items = [];
+  let kept = 0;
+  for (const record of records) {
+    const id = idOf(record.key);
+    const session = await sessionOf(record.author);
+    const found = await api(session, 'GET', `/records/${id}`, undefined, [404]);
+    const existing = found.status === 404 ? null : found.json;
+    const fields = resolveRefs(record.fields ?? {}, idOf);
+    const body = designItem(record, id, fields, existing, data.design_line_keys ?? {});
+    if (body) items.push({ author: record.author, kind: record.kind, body });
+    else kept += 1;
+  }
+  for (const batch of designBatches(items)) {
+    const session = await sessionOf(batch.author);
+    await api(
+      session,
+      'POST',
+      `/projects/${projectId}/records:batch`,
+      batch.request,
+      [],
+      batch.idempotencyKey,
+    );
+    for (const item of batch.request.items) bump(`설계 기록 ${item.op}`);
+  }
+  state.ids.design = Object.fromEntries(records.map((r) => [r.key, idOf(r.key)]));
+  saveState();
+  log(`설계 기록 ${records.length} — 새로 · 고침 ${items.length}, 같아서 건너뜀 ${kept}`);
 }
 
 try {

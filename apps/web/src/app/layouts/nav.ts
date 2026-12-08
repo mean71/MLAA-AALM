@@ -83,6 +83,13 @@ export const PROJECT_NAV: NavTree = {
       label: 'nav.group.design',
       items: [
         {
+          // 아키텍처 설계 메뉴는 정의서 탭으로 연다 — 탭(문서 · 정의서 · 뷰 · 드라이버)은 정의서 화면의 틀 안에 있다
+          id: 'PG-DSN-01',
+          label: 'nav.architecture',
+          icon: 'document',
+          to: '/projects/:projectId/architecture',
+        },
+        {
           id: 'PG-DSN-11',
           label: 'nav.screenDesign',
           icon: 'document',
@@ -214,6 +221,9 @@ const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-REQ-12': 'page.requirementsDocument.title',
   'PG-SET-01': 'page.projectSettings.title',
   'PG-TRC-02': 'page.traceDocument.title',
+  'PG-DSN-01': 'page.architecture.title',
+  'PG-DSN-02': 'page.architectureViews.title',
+  'PG-REQ-08': 'page.architectureDrivers.title',
   'PG-DSN-30': 'page.interfaces.title',
 };
 

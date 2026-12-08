@@ -143,6 +143,10 @@ import {
   getProjectsProjectIdRisksQueryKey,
   getProjectsProjectIdTechDebtsOptions,
   getProjectsProjectIdTechDebtsQueryKey,
+  getProjectsProjectIdArchitectureViewsViewOptions,
+  getProjectsProjectIdArchitectureViewsViewQueryKey,
+  getProjectsProjectIdArchitectureDriversOptions,
+  getProjectsProjectIdArchitectureDriversQueryKey,
   getProjectsProjectIdScreensOptions,
   getProjectsProjectIdScreensQueryKey,
   getProjectsProjectIdDetailedDesignSummaryOptions,
@@ -237,6 +241,8 @@ import {
   getMeWork,
   getProjectsProjectIdRisks,
   getProjectsProjectIdTechDebts,
+  getProjectsProjectIdArchitectureViewsView,
+  getProjectsProjectIdArchitectureDrivers,
   getProjectsProjectIdScreens,
   getProjectsProjectIdDetailedDesignSummary,
   getProjectsProjectIdAuthzDesignsMatrix,
@@ -465,6 +471,12 @@ export const READ_CALLS = {
   get 'Q-0052-02'() {
     return getProjectsProjectIdTechDebts;
   },
+  get 'Q-0049-02'() {
+    return getProjectsProjectIdArchitectureViewsView;
+  },
+  get 'Q-0049-03'() {
+    return getProjectsProjectIdArchitectureDrivers;
+  },
   get 'Q-0048-01'() {
     return getProjectsProjectIdScreens;
   },
@@ -562,6 +574,8 @@ export const QUERY_OPERATIONS = {
   'Q-0048-21': ['get_projects_project_id_data_design_integrity_rules'],
   'Q-0048-22': ['get_records_record_id_drawing_model'],
   'Q-0048-23': ['get_projects_project_id_authz_designs_matrix'],
+  'Q-0049-02': ['get_projects_project_id_architecture_views_view'],
+  'Q-0049-03': ['get_projects_project_id_architecture_drivers'],
   'Q-0051-01': ['get_projects_project_id_charter'],
   'Q-0051-02': ['get_projects_project_id_stakeholders'],
   'Q-0051-03': ['get_projects_project_id_personas'],
@@ -660,6 +674,8 @@ export const QUERY_FACTORIES = {
   'Q-0048-21': getProjectsProjectIdDataDesignIntegrityRulesOptions,
   'Q-0048-22': getRecordsRecordIdDrawingModelOptions,
   'Q-0048-23': getProjectsProjectIdAuthzDesignsMatrixOptions,
+  'Q-0049-02': getProjectsProjectIdArchitectureViewsViewOptions,
+  'Q-0049-03': getProjectsProjectIdArchitectureDriversOptions,
   'Q-0051-01': getProjectsProjectIdCharterOptions,
   'Q-0051-02': getProjectsProjectIdStakeholdersOptions,
   'Q-0051-03': getProjectsProjectIdPersonasOptions,
@@ -967,6 +983,14 @@ export function qOptions(
   ...args: Parameters<typeof getProjectsProjectIdAuthzDesignsMatrixOptions>
 ): ReturnType<typeof getProjectsProjectIdAuthzDesignsMatrixOptions>;
 export function qOptions(
+  id: 'Q-0049-02',
+  ...args: Parameters<typeof getProjectsProjectIdArchitectureViewsViewOptions>
+): ReturnType<typeof getProjectsProjectIdArchitectureViewsViewOptions>;
+export function qOptions(
+  id: 'Q-0049-03',
+  ...args: Parameters<typeof getProjectsProjectIdArchitectureDriversOptions>
+): ReturnType<typeof getProjectsProjectIdArchitectureDriversOptions>;
+export function qOptions(
   id: 'Q-0051-01',
   ...args: Parameters<typeof getProjectsProjectIdCharterOptions>
 ): ReturnType<typeof getProjectsProjectIdCharterOptions>;
@@ -1079,6 +1103,8 @@ const QUERY_HOOKS = {
   'Q-0047-07': useGetMeWork,
   'Q-0052-01': useGetProjectsProjectIdRisks,
   'Q-0052-02': useGetProjectsProjectIdTechDebts,
+  'Q-0049-02': useGetProjectsProjectIdArchitectureViewsView,
+  'Q-0049-03': useGetProjectsProjectIdArchitectureDrivers,
   'Q-0048-01': useGetProjectsProjectIdScreens,
   'Q-0048-14': useGetProjectsProjectIdDetailedDesignSummary,
   'Q-0048-23': useGetProjectsProjectIdAuthzDesignsMatrix,
@@ -1440,6 +1466,18 @@ function useGetProjectsProjectIdTechDebts(
 ) {
   return useQuery({ ...getProjectsProjectIdTechDebtsOptions(options), ...settings });
 }
+function useGetProjectsProjectIdArchitectureViewsView(
+  options: Parameters<typeof getProjectsProjectIdArchitectureViewsViewOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdArchitectureViewsViewOptions(options), ...settings });
+}
+function useGetProjectsProjectIdArchitectureDrivers(
+  options: Parameters<typeof getProjectsProjectIdArchitectureDriversOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdArchitectureDriversOptions(options), ...settings });
+}
 function useGetProjectsProjectIdScreens(
   options: Parameters<typeof getProjectsProjectIdScreensOptions>[0],
   settings?: QuerySettings,
@@ -1759,6 +1797,16 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetProjectsProjectIdTechDebts>;
 export function useQ(
+  id: 'Q-0049-02',
+  options: Parameters<typeof getProjectsProjectIdArchitectureViewsViewOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdArchitectureViewsView>;
+export function useQ(
+  id: 'Q-0049-03',
+  options: Parameters<typeof getProjectsProjectIdArchitectureDriversOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdArchitectureDrivers>;
+export function useQ(
   id: 'Q-0048-01',
   options: Parameters<typeof getProjectsProjectIdScreensOptions>[0],
   settings?: QuerySettings,
@@ -1856,6 +1904,9 @@ export const QUERY_KEYS = {
   get_me_work: getMeWorkQueryKey,
   get_projects_project_id_risks: getProjectsProjectIdRisksQueryKey,
   get_projects_project_id_tech_debts: getProjectsProjectIdTechDebtsQueryKey,
+  get_projects_project_id_architecture_views_view:
+    getProjectsProjectIdArchitectureViewsViewQueryKey,
+  get_projects_project_id_architecture_drivers: getProjectsProjectIdArchitectureDriversQueryKey,
   get_projects_project_id_screens: getProjectsProjectIdScreensQueryKey,
   get_projects_project_id_detailed_design_summary:
     getProjectsProjectIdDetailedDesignSummaryQueryKey,

@@ -3629,6 +3629,539 @@ export type DecisionLinked = {
 };
 
 /**
+ * 아키텍처 요소 버전의 종류별 칸 값
+ */
+export type FieldValuesAel = {
+    /**
+     * 요소 종류
+     */
+    'ael.kind': '사람' | '대상 시스템' | '바깥 시스템' | '컨테이너' | '배포 노드' | '공유 코드' | '컴포넌트' | '계층' | '규칙 틀';
+    /**
+     * 현행 목표 표시
+     */
+    'ael.phase': '현행' | '목표';
+    /**
+     * 컨테이너 종류(컨테이너만)
+     */
+    'ael.ckind'?: '웹 앱' | '서버 앱' | 'DB' | '큐' | '파일 저장소';
+    /**
+     * 요소 기술
+     */
+    'ael.tech'?: string;
+    /**
+     * 컨테이너 책임
+     */
+    'ael.resp'?: string;
+    /**
+     * 노드 사양
+     */
+    'ael.spec'?: string;
+    /**
+     * 배포 환경
+     */
+    'ael.env'?: string;
+    /**
+     * 부모 요소 · 참조 칸(저장할 때 추적 링크 「포함」을 함께 만든다)
+     */
+    'ael.parent'?: string;
+    /**
+     * 컴포넌트 구분
+     */
+    'ael.comp_kind'?: '묶음 폴더' | '모듈' | '예외 폴더';
+    /**
+     * 폴더 이름
+     */
+    'ael.folder'?: string;
+    /**
+     * 코드 뿌리
+     */
+    'ael.code_root'?: string;
+    /**
+     * 배치 방식
+     */
+    'ael.layout'?: '기능 먼저' | '계층 먼저';
+    /**
+     * 따르는 규칙 틀 · 참조 칸(추적 링크 「관련」)
+     */
+    'ael.frame'?: string;
+    /**
+     * 규칙 틀 버전
+     */
+    'ael.frame_ver'?: number;
+    /**
+     * 공개 여부
+     */
+    'ael.public'?: '공개' | '안쪽';
+    /**
+     * 필수 여부
+     */
+    'ael.required'?: '반드시' | '있어도 됨';
+    /**
+     * 예외 종류
+     */
+    'ael.exc_kind'?: '횡단 공통 폴더' | '더한 폴더' | '빠진 필수 계층' | '배치 폴더' | '연계 어댑터' | '읽기 모듈' | '생성 코드' | '옮기는 중' | '다른 자리';
+    /**
+     * 벗어난 규칙
+     */
+    'ael.exc_rule'?: '배치 방식' | '계층 목록' | '필수 계층' | '허용 의존' | '공개 면';
+    /**
+     * 예외 이유
+     */
+    'ael.exc_reason'?: string;
+    /**
+     * 다시 볼 날
+     */
+    'ael.review_on'?: string;
+    /**
+     * 허용 목록 상태
+     */
+    'ael.allow_state'?: '미정' | '작성함';
+    /**
+     * 부모 버전
+     */
+    'ael.parent_ver'?: number;
+    /**
+     * 요소 제공자
+     */
+    'ael.provider'?: string;
+    /**
+     * 노드 종류
+     */
+    'ael.node_kind'?: string;
+};
+
+/**
+ * 아키텍처 관계 버전의 종류별 칸 값
+ */
+export type FieldValuesArl = {
+    /**
+     * 출발 요소 · 참조 칸(추적 링크 「관련」)
+     */
+    'arl.from': string;
+    /**
+     * 도착 요소 · 참조 칸(추적 링크 「관련」)
+     */
+    'arl.to': string;
+    /**
+     * 관계 종류 — 그림 셋은 통신만 그린다
+     */
+    'arl.kind': '통신' | '허용 의존' | '코드 사용';
+    /**
+     * 주고받는 것
+     */
+    'arl.what'?: string;
+    /**
+     * 관계 방향
+     */
+    'arl.dir'?: string;
+    /**
+     * 관계 기술(프로토콜)
+     */
+    'arl.tech'?: string;
+    /**
+     * 허용 범위(허용 의존만)
+     */
+    'arl.scope'?: '어디서나' | '같은 모듈 안만';
+    /**
+     * 의존 예외 이유
+     */
+    'arl.exc_reason'?: string;
+    /**
+     * 의존 예외 다시 볼 날
+     */
+    'arl.review_on'?: string;
+};
+
+/**
+ * 품질 속성 시나리오 버전의 종류별 칸 값
+ */
+export type FieldValuesQas = {
+    /**
+     * 품질 속성
+     */
+    'qas.attr': string;
+    /**
+     * 세부 속성
+     */
+    'qas.sub'?: string;
+    /**
+     * 자극원
+     */
+    'qas.source'?: string;
+    /**
+     * 자극
+     */
+    'qas.stimulus'?: string;
+    /**
+     * 시나리오 환경
+     */
+    'qas.env'?: string;
+    /**
+     * 시나리오 대상
+     */
+    'qas.artifact'?: string;
+    /**
+     * 시나리오 응답
+     */
+    'qas.response'?: string;
+    /**
+     * 응답 목표치
+     */
+    'qas.target'?: string;
+    /**
+     * 응답 단위
+     */
+    'qas.unit'?: string;
+    /**
+     * 목표치 근거
+     */
+    'qas.basis'?: '요구·결정에 있음' | '실측 전 가설';
+    /**
+     * 기준선 실측값
+     */
+    'qas.baseline'?: string;
+    /**
+     * 시나리오 중요도
+     */
+    'qas.importance': '상' | '중' | '하';
+    /**
+     * 시나리오 난이도
+     */
+    'qas.difficulty': '상' | '중' | '하';
+    /**
+     * 시나리오 검증 방법
+     */
+    'qas.verify'?: Array<'시험' | '검토(인스펙션)' | '시연' | '분석'>;
+    /**
+     * 시나리오 드라이버 표시
+     */
+    'qas.driver': boolean;
+};
+
+/**
+ * 제약 버전의 종류별 칸 값
+ */
+export type FieldValuesCns = {
+    /**
+     * 제약 종류
+     */
+    'cns.kind': '기술' | '조직' | '규제' | '일정';
+    /**
+     * 제약 출처(바깥 조건은 글, 기록이면 추적 링크)
+     */
+    'cns.source'?: string;
+    /**
+     * 제약 드라이버 표시
+     */
+    'cns.driver': boolean;
+};
+
+/**
+ * 정의서 절 글 버전의 종류별 칸 값 — 절의 글은 기록의 설명
+ */
+export type FieldValuesAsc = {
+    /**
+     * 정의서 절 번호(1 ~ 12)
+     */
+    'asc.no': number;
+    /**
+     * 절 해당 없음 이유
+     */
+    'asc.na_reason'?: string;
+};
+
+/**
+ * 이어진 기록 하나
+ */
+export type ArchitectureLinked = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no: string;
+    /**
+     * 제목·이름
+     */
+    title: string;
+};
+
+/**
+ * 그림의 요소 한 줄 — 아키텍처 요소의 지금 판
+ */
+export type ArchitectureElement = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no: string;
+    /**
+     * 이름
+     */
+    title: string;
+    /**
+     * 설명
+     */
+    description?: string;
+    /**
+     * 요소 종류
+     */
+    kind: '사람' | '대상 시스템' | '바깥 시스템' | '컨테이너' | '배포 노드' | '공유 코드' | '컴포넌트' | '계층' | '규칙 틀';
+    /**
+     * 현행 목표 표시
+     */
+    phase: '현행' | '목표';
+    /**
+     * 컨테이너 종류(컨테이너만)
+     */
+    ckind?: '웹 앱' | '서버 앱' | 'DB' | '큐' | '파일 저장소';
+    /**
+     * 기술
+     */
+    tech?: string;
+    /**
+     * 책임
+     */
+    resp?: string;
+    /**
+     * 사양
+     */
+    spec?: string;
+    /**
+     * 배포 환경
+     */
+    env?: string;
+    /**
+     * 제공자
+     */
+    provider?: string;
+    /**
+     * 노드 종류
+     */
+    node_kind?: string;
+    /**
+     * 부모 요소(그림 안에 있으면 그 상자 안에 그린다)
+     */
+    parent_id?: string;
+    /**
+     * 지금 버전
+     */
+    version: number;
+    /**
+     * 지금 판이 승인본인가
+     */
+    approved: boolean;
+};
+
+/**
+ * 그림의 관계 한 줄 — 통신 관계. 범위가 넓은 그림은 끝 요소를 그 그림에 보이는 조상으로 올려 같은 짝을 하나로 묶는다
+ */
+export type ArchitectureRelation = {
+    /**
+     * 관계 기록 ID(묶인 줄이면 그 가운데 번호가 가장 앞인 것)
+     */
+    id: string;
+    /**
+     * 관계 번호
+     */
+    no: string;
+    /**
+     * 출발 요소(그림에 보이는 것)
+     */
+    from_id: string;
+    /**
+     * 도착 요소(그림에 보이는 것)
+     */
+    to_id: string;
+    /**
+     * 주고받는 것
+     */
+    what?: string;
+    /**
+     * 방향
+     */
+    dir?: string;
+    /**
+     * 기술(프로토콜)
+     */
+    tech?: string;
+    /**
+     * 지금 버전
+     */
+    version: number;
+    /**
+     * 이 줄로 묶인 관계 기록 수(1이면 그대로)
+     */
+    merged: number;
+};
+
+/**
+ * 아키텍처 뷰 하나 — 요소 · 관계 기록에서 그 범위만 골라 계산한다(저장하지 않음)
+ */
+export type ArchitectureView = {
+    /**
+     * 뷰
+     */
+    view: 'context' | 'container' | 'deployment';
+    /**
+     * 고른 배포 환경(배포 뷰만 — 없으면 전부)
+     */
+    env?: string;
+    /**
+     * 배포 노드에 적힌 환경 전부(배포 뷰의 고르기 값)
+     */
+    environments: Array<string>;
+    elements: Array<ArchitectureElement>;
+    relations: Array<ArchitectureRelation>;
+};
+
+/**
+ * 아키텍처 기록에 이어진 결정
+ */
+export type ArchitectureDecision = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 결정 번호
+     */
+    no: string;
+    /**
+     * 제목
+     */
+    title: string;
+    /**
+     * 보이는 상태 — 저장 상태(반려 · 폐기)는 그대로, 지금 판이 승인본이면 승인, 그 밖은 제안(계산)
+     */
+    state: string;
+    /**
+     * 결정일
+     */
+    date?: string;
+    /**
+     * 닿는 요소 · 드라이버
+     */
+    targets: Array<ArchitectureLinked>;
+};
+
+/**
+ * 아키텍처 기록에 이어진 위험 · 기술 부채
+ */
+export type ArchitectureRisk = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 설명
+     */
+    title: string;
+    /**
+     * 기록 종류
+     */
+    kind: '위험' | '기술 부채';
+    targets: Array<ArchitectureLinked>;
+};
+
+/**
+ * 품질 속성 시나리오 한 줄
+ */
+export type ArchitectureScenario = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no: string;
+    /**
+     * 제목
+     */
+    title: string;
+    /**
+     * 설명
+     */
+    description?: string;
+    /**
+     * 지금 버전
+     */
+    version: number;
+    /**
+     * 지금 판이 승인본인가
+     */
+    approved: boolean;
+    /**
+     * 이 드라이버를 다루는 결정(추적 링크)
+     */
+    decisions: Array<ArchitectureLinked>;
+    /**
+     * 이 드라이버에 이은 요구(추적 링크)
+     */
+    requirements: Array<ArchitectureLinked>;
+    field_values: FieldValuesQas;
+};
+
+/**
+ * 제약 한 줄
+ */
+export type ArchitectureConstraint = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no: string;
+    /**
+     * 제목
+     */
+    title: string;
+    /**
+     * 설명
+     */
+    description?: string;
+    /**
+     * 지금 버전
+     */
+    version: number;
+    /**
+     * 지금 판이 승인본인가
+     */
+    approved: boolean;
+    /**
+     * 이 드라이버를 다루는 결정(추적 링크)
+     */
+    decisions: Array<ArchitectureLinked>;
+    /**
+     * 이 드라이버에 이은 요구(추적 링크)
+     */
+    requirements: Array<ArchitectureLinked>;
+    field_values: FieldValuesCns;
+};
+
+/**
+ * 아키텍처 드라이버 — 품질 속성 시나리오 · 제약과 아키텍처 기록에 이어진 결정 · 위험(조회 때 계산)
+ */
+export type ArchitectureDrivers = {
+    scenarios: Array<ArchitectureScenario>;
+    constraints: Array<ArchitectureConstraint>;
+    decisions: Array<ArchitectureDecision>;
+    risks: Array<ArchitectureRisk>;
+};
+
+/**
  * 화면 버전의 종류별 칸 값
  */
 export type FieldValuesScr = {
@@ -18985,6 +19518,109 @@ export type PostRecheckTargetsReopenResponses = {
 };
 
 export type PostRecheckTargetsReopenResponse = PostRecheckTargetsReopenResponses[keyof PostRecheckTargetsReopenResponses];
+
+export type GetProjectsProjectIdArchitectureViewsViewData = {
+    body?: never;
+    path: {
+        project_id: string;
+        /**
+         * context 맥락(사람 · 대상 시스템 · 바깥 시스템) · container 컨테이너(사람 · 바깥 시스템 · 대상 시스템 · 컨테이너) · deployment 배포(배포 노드와 그 노드와 통신하는 사람 · 바깥 시스템)
+         */
+        view: 'context' | 'container' | 'deployment';
+    };
+    query?: {
+        /**
+         * 배포 환경 — 배포 뷰에서만 거른다(그 환경의 배포 노드와 그 조상만)
+         */
+        env?: string;
+    };
+    url: '/api/v1/projects/{project_id}/architecture/views/{view}';
+};
+
+export type GetProjectsProjectIdArchitectureViewsViewErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdArchitectureViewsViewError = GetProjectsProjectIdArchitectureViewsViewErrors[keyof GetProjectsProjectIdArchitectureViewsViewErrors];
+
+export type GetProjectsProjectIdArchitectureViewsViewResponses = {
+    /**
+     * 성공
+     */
+    200: ArchitectureView;
+};
+
+export type GetProjectsProjectIdArchitectureViewsViewResponse = GetProjectsProjectIdArchitectureViewsViewResponses[keyof GetProjectsProjectIdArchitectureViewsViewResponses];
+
+export type GetProjectsProjectIdArchitectureDriversData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/architecture/drivers';
+};
+
+export type GetProjectsProjectIdArchitectureDriversErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdArchitectureDriversError = GetProjectsProjectIdArchitectureDriversErrors[keyof GetProjectsProjectIdArchitectureDriversErrors];
+
+export type GetProjectsProjectIdArchitectureDriversResponses = {
+    /**
+     * 성공
+     */
+    200: ArchitectureDrivers;
+};
+
+export type GetProjectsProjectIdArchitectureDriversResponse = GetProjectsProjectIdArchitectureDriversResponses[keyof GetProjectsProjectIdArchitectureDriversResponses];
 
 export type GetProjectsProjectIdScreensData = {
     body?: never;

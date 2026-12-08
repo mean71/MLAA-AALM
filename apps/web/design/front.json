@@ -492,6 +492,16 @@
       "queries": ["Q-0048-23"],
       "ownerQueries": ["Q-0048-23"],
       "actions": []
+    },
+    {
+      "id": "PG-DSN-30",
+      "path": "/projects/:projectId/design/interfaces",
+      "file": "pages/design/pg-dsn-30.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0048-10", "Q-0048-11", "Q-0023-05"],
+      "ownerQueries": ["Q-0048-10"],
+      "actions": []
     }
   ],
   "entities": [

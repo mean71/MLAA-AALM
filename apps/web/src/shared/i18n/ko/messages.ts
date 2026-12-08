@@ -991,6 +991,8 @@ export const messages = {
   'nav.work': 'WBS · 일정',
   'page.requirements.title': '요구사항',
   'nav.screenDesign': '화면 설계',
+  'nav.interfaces': '인터페이스 설계',
+  'page.interfaces.title': '인터페이스 설계',
   'nav.detailedDesign': '상세 설계',
   'nav.authzMatrix': '권한 매트릭스',
   'nav.group.change': '변경 관리',

@@ -53,6 +53,7 @@ export default [
       route('design/data/tables/:tableId', 'pages/design/pg-dsn-22.route.tsx', { id: 'PG-DSN-22' }),
       route('design/detailed', 'pages/design/pg-dsn-40.route.tsx', { id: 'PG-DSN-40' }),
       route('design/authz-matrix', 'pages/design/pg-dsn-41.route.tsx', { id: 'PG-DSN-41' }),
+      route('design/interfaces', 'pages/design/pg-dsn-30.route.tsx', { id: 'PG-DSN-30' }),
     ]),
   ]),
   layout('app/layouts/lost-layout.tsx', [

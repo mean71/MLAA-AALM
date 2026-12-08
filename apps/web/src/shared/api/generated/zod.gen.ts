@@ -2613,6 +2613,268 @@ export const zDetailedDesignSummary = z.object({
 });
 
 /**
+ * 이어진 기록 하나
+ */
+export const zInterfaceRef = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional()
+});
+
+/**
+ * 짝지은 경로 하나
+ */
+export const zInterfacePathRef = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    method: z.string(),
+    path: z.string()
+});
+
+/**
+ * 이름별 수 — 이름이 없으면 그 값이 빈 기록의 수(묶음 없음 · 모듈 미정)
+ */
+export const zInterfaceCount = z.object({
+    id: z.string().optional(),
+    name: z.string().optional(),
+    count: z.int()
+});
+
+/**
+ * 인터페이스 설계 현황 — 열 때 계산하고 저장하지 않는다
+ */
+export const zInterfaceSummary = z.object({
+    queries: z.int(),
+    queries_paired: z.int(),
+    apis: z.int(),
+    apis_paired: z.int(),
+    apis_with_body: z.int(),
+    request_fields: z.int(),
+    response_fields: z.int(),
+    response_fields_without_source: z.int(),
+    error_codes: z.int(),
+    apis_without_errors: z.int(),
+    external: z.int(),
+    tags: z.array(zInterfaceCount),
+    methods: z.array(zInterfaceCount),
+    modules: z.array(zInterfaceCount)
+});
+
+/**
+ * HTTP 경로(API) 목록 한 줄
+ */
+export const zInterfaceItem = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int(),
+    approved_version: z.int().optional(),
+    state: z.enum([
+        '초안',
+        '승인',
+        '승인 뒤 고침'
+    ]),
+    method: z.string(),
+    path: z.string(),
+    tag: z.string().optional(),
+    summary: z.string().optional(),
+    perm: z.string().optional(),
+    module: zInterfaceRef.optional(),
+    pairs: z.array(zInterfaceRef),
+    request_fields: z.int(),
+    response_fields: z.int(),
+    errors: z.int()
+});
+
+/**
+ * 조회 정의 한 줄 — 짝지은 경로와 함께
+ */
+export const zInterfaceQueryItem = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int(),
+    approved_version: z.int().optional(),
+    state: z.enum([
+        '초안',
+        '승인',
+        '승인 뒤 고침'
+    ]),
+    purpose: z.string(),
+    paging: z.string().optional(),
+    scope: z.string(),
+    apis: z.array(zInterfacePathRef)
+});
+
+/**
+ * 오류 코드 한 줄
+ */
+export const zInterfaceErrorCodeItem = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    version: z.int(),
+    approved_version: z.int().optional(),
+    state: z.enum([
+        '초안',
+        '승인',
+        '승인 뒤 고침'
+    ]),
+    code: z.string(),
+    http: z.string(),
+    message: z.string(),
+    action: z.string().optional(),
+    apis: z.int()
+});
+
+/**
+ * API 칸 하나
+ */
+export const zInterfaceField = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    loc: z.enum([
+        '경로',
+        '질의',
+        '머리',
+        '요청 본문',
+        '응답 본문'
+    ]),
+    status: z.string().optional(),
+    name: z.string(),
+    type: z.string(),
+    required: z.boolean(),
+    fmt: z.string().optional(),
+    example: z.string().optional(),
+    description: z.string().optional(),
+    calc_rule: z.string().optional(),
+    source: zInterfaceRef.optional()
+});
+
+/**
+ * 이 API가 낼 수 있는 오류 코드 하나
+ */
+export const zInterfaceErrorRef = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    code: z.string(),
+    http: z.string(),
+    message: z.string(),
+    action: z.string().optional()
+});
+
+/**
+ * 인터페이스 하나 — 본문(요청 · 응답 칸 · 오류 코드)과 짝
+ */
+export const zInterfaceDetail = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string().optional(),
+    version: z.int(),
+    approved_version: z.int().optional(),
+    state: z.enum([
+        '초안',
+        '승인',
+        '승인 뒤 고침'
+    ]),
+    method: z.string(),
+    path: z.string(),
+    tag: z.string().optional(),
+    summary: z.string().optional(),
+    perm: z.string().optional(),
+    paging: z.string().optional(),
+    idem: z.string().optional(),
+    module: zInterfaceRef.optional(),
+    container: zInterfaceRef.optional(),
+    pairs: z.array(zInterfaceRef),
+    fields: z.array(zInterfaceField),
+    errors: z.array(zInterfaceErrorRef)
+});
+
+/**
+ * 기록 종류 API의 값 묶음
+ */
+export const zFieldValuesApi = z.object({
+    'api.method': z.enum([
+        'GET',
+        'POST',
+        'PUT',
+        'PATCH',
+        'DELETE'
+    ]),
+    'api.path': z.string().max(500),
+    'api.summary': z.string().max(20000).optional(),
+    'api.tag': z.string().max(200).optional(),
+    'api.container': z.uuid().optional(),
+    'api.module': z.uuid().optional(),
+    'api.perm': z.string().max(200).optional(),
+    'api.paging': z.string().max(20000).optional(),
+    'api.idem': z.string().max(20000).optional(),
+    ape_lines: z.array(z.object({
+        'ape.err': z.uuid()
+    })).optional()
+});
+
+/**
+ * 기록 종류 API 칸의 값 묶음
+ */
+export const zFieldValuesApf = z.object({
+    'apf.api': z.uuid(),
+    'apf.loc': z.enum([
+        '경로',
+        '질의',
+        '머리',
+        '요청 본문',
+        '응답 본문'
+    ]),
+    'apf.status': z.string().max(10).optional(),
+    'apf.name': z.string().max(200),
+    'apf.type': z.string().max(200),
+    'apf.required': z.boolean(),
+    'apf.fmt': z.string().max(200).optional(),
+    'apf.example': z.string().max(500).optional(),
+    'apf.src': z.uuid().optional(),
+    'apf.calc_rule': z.string().max(20000).optional()
+});
+
+/**
+ * 기록 종류 오류 코드의 값 묶음
+ */
+export const zFieldValuesErc = z.object({
+    'erc.code': z.string().max(200),
+    'erc.http': z.string().max(50),
+    'erc.message': z.string().max(2000),
+    'erc.action': z.string().max(20000).optional()
+});
+
+/**
+ * 기록 종류 조회 정의의 값 묶음
+ */
+export const zFieldValuesQry = z.object({
+    'qry.purpose': z.string().max(20000),
+    'qry.paging': z.string().max(500).optional(),
+    'qry.scope': z.string().max(20000)
+});
+
+/**
+ * 이어진 기록 한 줄 — 상대 기록과 링크 종류 · 방향
+ */
+export const zInterfaceLinkItem = z.object({
+    link_id: z.uuid(),
+    link_kind: z.string(),
+    direction: z.enum(['out', 'in']),
+    id: z.uuid(),
+    no: z.string(),
+    kind: z.string(),
+    title: z.string().optional(),
+    version: z.int(),
+    state: z.enum([
+        '초안',
+        '승인',
+        '승인 뒤 고침'
+    ])
+});
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -8437,3 +8699,126 @@ export const zGetProjectsProjectIdAuthzDesignsMatrixQuery = z.object({
  * 성공
  */
 export const zGetProjectsProjectIdAuthzDesignsMatrixResponse = zAuthzMatrix;
+
+export const zGetProjectsProjectIdInterfacesSummaryPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdInterfacesSummaryResponse = zInterfaceSummary;
+
+export const zGetProjectsProjectIdInterfacesPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdInterfacesQuery = z.object({
+    q: z.string().max(200).optional(),
+    method: z.enum([
+        'GET',
+        'POST',
+        'PUT',
+        'PATCH',
+        'DELETE'
+    ]).optional(),
+    tag: z.string().max(200).optional(),
+    pair: z.enum(['있음', '없음']).optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdInterfacesResponse = z.object({
+    items: z.array(zInterfaceItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
+export const zGetProjectsProjectIdInterfacesQueriesPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdInterfacesQueriesQuery = z.object({
+    q: z.string().max(200).optional(),
+    pair: z.enum(['있음', '없음']).optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdInterfacesQueriesResponse = z.object({
+    items: z.array(zInterfaceQueryItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
+export const zGetProjectsProjectIdInterfacesErrorCodesPath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdInterfacesErrorCodesQuery = z.object({
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdInterfacesErrorCodesResponse = z.object({
+    items: z.array(zInterfaceErrorCodeItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});
+
+export const zGetRecordsRecordIdInterfacePath = z.object({
+    record_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetRecordsRecordIdInterfaceResponse = zInterfaceDetail;
+
+export const zGetRecordsRecordIdInterfaceLinksPath = z.object({
+    record_id: z.uuid()
+});
+
+export const zGetRecordsRecordIdInterfaceLinksQuery = z.object({
+    side: z.enum(['up', 'down']).optional().default('up'),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetRecordsRecordIdInterfaceLinksResponse = z.object({
+    items: z.array(zInterfaceLinkItem),
+    total: z.int(),
+    page: z.int(),
+    size: z.int()
+});

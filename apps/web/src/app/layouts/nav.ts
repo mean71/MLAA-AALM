@@ -96,6 +96,12 @@ export const PROJECT_NAV: NavTree = {
           to: '/projects/:projectId/design/screens',
         },
         {
+          id: 'PG-DSN-30',
+          label: 'nav.interfaces',
+          icon: 'document',
+          to: '/projects/:projectId/design/interfaces',
+        },
+        {
           // 상세 설계 메뉴는 현황 탭으로 연다 — 탭(현황 · 문서 · 프로그램 설계 · 시퀀스 · 상태 전이)은 주소의 tab
           id: 'PG-DSN-40',
           label: 'nav.detailedDesign',
@@ -218,6 +224,7 @@ const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-DSN-01': 'page.architecture.title',
   'PG-DSN-02': 'page.architectureViews.title',
   'PG-REQ-08': 'page.architectureDrivers.title',
+  'PG-DSN-30': 'page.interfaces.title',
 };
 
 /** 주소로는 겹치지 않는 상세 화면의 위 단 — 정보 구조의 부모(상세 › 그 목록) */

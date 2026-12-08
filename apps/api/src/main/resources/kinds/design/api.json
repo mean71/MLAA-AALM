@@ -1,0 +1,36 @@
+{
+ "kind": "API",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "API-",
+  "digits": 4,
+  "action": "P-INTERFACE-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {"key": "api.method", "type": "code", "required": true, "values": ["GET", "POST", "PUT", "PATCH", "DELETE"]},
+  {"key": "api.path", "type": "text", "required": true, "max": 500},
+  {"key": "api.summary", "type": "text", "required": false, "max": 20000},
+  {"key": "api.tag", "type": "text", "required": false, "max": 200},
+  {"key": "api.container", "type": "id", "required": false, "ref_kind": "아키텍처 요소", "link_kind": "관련"},
+  {"key": "api.module", "type": "id", "required": false, "ref_kind": "아키텍처 요소", "link_kind": "관련"},
+  {"key": "api.perm", "type": "text", "required": false, "max": 200},
+  {"key": "api.paging", "type": "text", "required": false, "max": 20000},
+  {"key": "api.idem", "type": "text", "required": false, "max": 20000}
+ ],
+ "line_arrays": [
+  {
+   "name": "ape_lines",
+   "unique": ["ape.err"],
+   "fields": [
+    {"key": "ape.err", "type": "id", "required": true, "ref_kind": "오류 코드", "link_kind": "관련"}
+   ],
+   "store": {
+    "table": "api_error_line",
+    "columns": {"ape.err": "err_id"}
+   }
+  }
+ ]
+}

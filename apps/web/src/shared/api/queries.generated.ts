@@ -153,6 +153,18 @@ import {
   getProjectsProjectIdDetailedDesignSummaryQueryKey,
   getProjectsProjectIdAuthzDesignsMatrixOptions,
   getProjectsProjectIdAuthzDesignsMatrixQueryKey,
+  getProjectsProjectIdInterfacesSummaryOptions,
+  getProjectsProjectIdInterfacesSummaryQueryKey,
+  getProjectsProjectIdInterfacesOptions,
+  getProjectsProjectIdInterfacesQueryKey,
+  getProjectsProjectIdInterfacesQueriesOptions,
+  getProjectsProjectIdInterfacesQueriesQueryKey,
+  getProjectsProjectIdInterfacesErrorCodesOptions,
+  getProjectsProjectIdInterfacesErrorCodesQueryKey,
+  getRecordsRecordIdInterfaceOptions,
+  getRecordsRecordIdInterfaceQueryKey,
+  getRecordsRecordIdInterfaceLinksOptions,
+  getRecordsRecordIdInterfaceLinksQueryKey,
 } from './generated/@tanstack/react-query.gen';
 import {
   getPublicSignupGate,
@@ -234,6 +246,12 @@ import {
   getProjectsProjectIdScreens,
   getProjectsProjectIdDetailedDesignSummary,
   getProjectsProjectIdAuthzDesignsMatrix,
+  getProjectsProjectIdInterfacesSummary,
+  getProjectsProjectIdInterfaces,
+  getProjectsProjectIdInterfacesQueries,
+  getProjectsProjectIdInterfacesErrorCodes,
+  getRecordsRecordIdInterface,
+  getRecordsRecordIdInterfaceLinks,
 } from './generated/sdk.gen';
 export const READ_CALLS = {
   get 'Q-0040-09'() {
@@ -468,6 +486,20 @@ export const READ_CALLS = {
   get 'Q-0048-23'() {
     return getProjectsProjectIdAuthzDesignsMatrix;
   },
+  get 'Q-0048-10'() {
+    return {
+      get_projects_project_id_interfaces_summary: getProjectsProjectIdInterfacesSummary,
+      get_projects_project_id_interfaces: getProjectsProjectIdInterfaces,
+      get_projects_project_id_interfaces_queries: getProjectsProjectIdInterfacesQueries,
+    };
+  },
+  get 'Q-0048-11'() {
+    return {
+      get_projects_project_id_interfaces_error_codes: getProjectsProjectIdInterfacesErrorCodes,
+      get_records_record_id_interface: getRecordsRecordIdInterface,
+      get_records_record_id_interface_links: getRecordsRecordIdInterfaceLinks,
+    };
+  },
 } as const;
 export const QUERY_OPERATIONS = {
   'Q-0010-01': ['get_public_legal_documents'],
@@ -526,6 +558,16 @@ export const QUERY_OPERATIONS = {
   'Q-0048-06': ['get_records_record_id_table_detail'],
   'Q-0048-07': ['get_projects_project_id_data_design_erd'],
   'Q-0048-09': ['get_records_record_id_migration_gaps'],
+  'Q-0048-10': [
+    'get_projects_project_id_interfaces_summary',
+    'get_projects_project_id_interfaces',
+    'get_projects_project_id_interfaces_queries',
+  ],
+  'Q-0048-11': [
+    'get_projects_project_id_interfaces_error_codes',
+    'get_records_record_id_interface',
+    'get_records_record_id_interface_links',
+  ],
   'Q-0048-14': ['get_projects_project_id_detailed_design_summary'],
   'Q-0048-16': ['get_records_record_id_capacity_result'],
   'Q-0048-20': ['get_projects_project_id_data_design_modeling_policies'],
@@ -616,6 +658,16 @@ export const QUERY_FACTORIES = {
   'Q-0048-06': getRecordsRecordIdTableDetailOptions,
   'Q-0048-07': getProjectsProjectIdDataDesignErdOptions,
   'Q-0048-09': getRecordsRecordIdMigrationGapsOptions,
+  'Q-0048-10': {
+    get_projects_project_id_interfaces_summary: getProjectsProjectIdInterfacesSummaryOptions,
+    get_projects_project_id_interfaces: getProjectsProjectIdInterfacesOptions,
+    get_projects_project_id_interfaces_queries: getProjectsProjectIdInterfacesQueriesOptions,
+  },
+  'Q-0048-11': {
+    get_projects_project_id_interfaces_error_codes: getProjectsProjectIdInterfacesErrorCodesOptions,
+    get_records_record_id_interface: getRecordsRecordIdInterfaceOptions,
+    get_records_record_id_interface_links: getRecordsRecordIdInterfaceLinksOptions,
+  },
   'Q-0048-14': getProjectsProjectIdDetailedDesignSummaryOptions,
   'Q-0048-16': getRecordsRecordIdCapacityResultOptions,
   'Q-0048-20': getProjectsProjectIdDataDesignModelingPoliciesOptions,
@@ -876,6 +928,36 @@ export function qOptions(
   id: 'Q-0048-09',
   ...args: Parameters<typeof getRecordsRecordIdMigrationGapsOptions>
 ): ReturnType<typeof getRecordsRecordIdMigrationGapsOptions>;
+export function qOptions(
+  id: 'Q-0048-10',
+  operation: 'get_projects_project_id_interfaces_summary',
+  ...args: Parameters<typeof getProjectsProjectIdInterfacesSummaryOptions>
+): ReturnType<typeof getProjectsProjectIdInterfacesSummaryOptions>;
+export function qOptions(
+  id: 'Q-0048-10',
+  operation: 'get_projects_project_id_interfaces',
+  ...args: Parameters<typeof getProjectsProjectIdInterfacesOptions>
+): ReturnType<typeof getProjectsProjectIdInterfacesOptions>;
+export function qOptions(
+  id: 'Q-0048-10',
+  operation: 'get_projects_project_id_interfaces_queries',
+  ...args: Parameters<typeof getProjectsProjectIdInterfacesQueriesOptions>
+): ReturnType<typeof getProjectsProjectIdInterfacesQueriesOptions>;
+export function qOptions(
+  id: 'Q-0048-11',
+  operation: 'get_projects_project_id_interfaces_error_codes',
+  ...args: Parameters<typeof getProjectsProjectIdInterfacesErrorCodesOptions>
+): ReturnType<typeof getProjectsProjectIdInterfacesErrorCodesOptions>;
+export function qOptions(
+  id: 'Q-0048-11',
+  operation: 'get_records_record_id_interface',
+  ...args: Parameters<typeof getRecordsRecordIdInterfaceOptions>
+): ReturnType<typeof getRecordsRecordIdInterfaceOptions>;
+export function qOptions(
+  id: 'Q-0048-11',
+  operation: 'get_records_record_id_interface_links',
+  ...args: Parameters<typeof getRecordsRecordIdInterfaceLinksOptions>
+): ReturnType<typeof getRecordsRecordIdInterfaceLinksOptions>;
 export function qOptions(
   id: 'Q-0048-14',
   ...args: Parameters<typeof getProjectsProjectIdDetailedDesignSummaryOptions>
@@ -1829,4 +1911,10 @@ export const QUERY_KEYS = {
   get_projects_project_id_detailed_design_summary:
     getProjectsProjectIdDetailedDesignSummaryQueryKey,
   get_projects_project_id_authz_designs_matrix: getProjectsProjectIdAuthzDesignsMatrixQueryKey,
+  get_projects_project_id_interfaces_summary: getProjectsProjectIdInterfacesSummaryQueryKey,
+  get_projects_project_id_interfaces: getProjectsProjectIdInterfacesQueryKey,
+  get_projects_project_id_interfaces_queries: getProjectsProjectIdInterfacesQueriesQueryKey,
+  get_projects_project_id_interfaces_error_codes: getProjectsProjectIdInterfacesErrorCodesQueryKey,
+  get_records_record_id_interface: getRecordsRecordIdInterfaceQueryKey,
+  get_records_record_id_interface_links: getRecordsRecordIdInterfaceLinksQueryKey,
 } as const;

@@ -44,10 +44,13 @@ function ItemCell({
   return (
     <button
       type="button"
-      className="rounded-sm text-left text-text-link underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+      className="inline-flex items-baseline gap-1.5 rounded-sm text-left text-text-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
       onClick={() => onItem(item.no)}
     >
-      <span className="font-mono">{item.no}</span> {item.name}
+      <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center self-center rounded-full bg-tone-danger-fg px-1 text-xs font-bold text-text-inverse">
+        {item.no}
+      </span>{' '}
+      {item.name}
     </button>
   );
 }

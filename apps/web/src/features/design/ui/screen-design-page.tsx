@@ -11,9 +11,11 @@ import { useDrawingModel } from '../api/screens';
 import type { DrawingModel } from '../drawing/model/drawing';
 import { ScreenDrawing } from '../drawing/ui/screen-drawing';
 import { componentRows, itemValue, screenName, stateTone } from '../model/screens';
+import { ScreenDesignTables } from './screen-design-tables';
 
 /**
- * 화면 상세 설계(읽기) — 머리(화면 번호와 이름 · 상태 · 작성 책임) · 본문 탭: 의도 · 자료에서 그린 화면 그림 · 구성요소 표.
+ * 화면 상세 설계(읽기) — 머리(화면 번호와 이름 · 상태 · 작성 책임) · 본문 탭: 의도 · 자료에서 그린 화면 그림 · 구성요소 표 ·
+ * 그 아래 동작 · 검증과 문구 · 상태 · 권한별 차이 표.
  * 그림의 번호와 표의 줄은 서로 오간다: 표 줄에서 Enter(또는 누름)면 그림의 그 번호가 강조되고 Esc로 풀린다, 그림의 번호를 누르면 표의 그 줄로 간다.
  */
 export function ScreenDesignPage({ projectId, screenId }: { projectId: string; screenId: string }) {
@@ -284,6 +286,7 @@ function ScreenDesignBody({
                 </p>
               </section>
             </div>
+            <ScreenDesignTables model={model} onItem={toRow} />
           </div>
         </Tabs>
       </div>

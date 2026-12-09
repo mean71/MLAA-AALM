@@ -3,7 +3,8 @@ import { addVirtualAuthenticator, collectFailures, shot, signupOwnerAndLogin } f
 
 // 진짜 서버로 도는 줄 — 화면과 화면 설계서를 일괄 쓰기(로그인한 계정의 쓰기 길)로 싣고 →
 // 메뉴 「설계 › 화면 설계」의 화면 목록에서 찾아 화면 상세 설계를 열고 → 자료에서 그린 화면 그림을 보고 →
-// 테마를 바꾸고 → 구성요소 표의 줄로 그림의 번호를 찾고 → 그릴 수 없는 구성요소의 까닭을 본다.
+// 테마를 바꾸고 → 구성요소 표의 줄로 그림의 번호를 찾고 → 그릴 수 없는 구성요소의 까닭을 보고 →
+// 그림 아래 동작 · 검증과 문구 · 상태 · 권한별 차이 표를 읽고 동작의 구성요소로 그림의 번호를 찾는다.
 // 같은 일을 마우스 없이 키보드로 끝까지 한 번 더 한다.
 
 async function api(page: Page, method: string, url: string, body?: unknown) {
@@ -37,6 +38,13 @@ function idV7(seq: number) {
   const tail = crypto.randomUUID().replace(/-/g, '').slice(0, 15);
   const hex = `${time}7${seq.toString(16).padStart(3, '0')}${'89ab'[seq % 4]}${tail}`;
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** 사진에 읽기 표 넷이 함께 들어오도록 동작 표의 머리를 화면 위로 올린다 */
+async function tablesToTop(page: Page) {
+  await page
+    .getByRole('heading', { level: 2, name: /^동작 / })
+    .evaluate((el) => el.scrollIntoView({ block: 'start' }));
 }
 
 function batch() {
@@ -115,6 +123,27 @@ function batch() {
             scl_lines: [
               { 'scl.area': '1', 'scl.place': '위' },
               { 'scl.area': '4', 'scl.place': '본문', 'scl.width': 12 },
+            ],
+            sca_lines: [
+              {
+                'sca.no': '1',
+                'sca.item': '3',
+                'sca.trigger': '누름',
+                'sca.cond': '쓰기 권한이 있을 때',
+                'sca.process': '요구 쓰기 화면을 연다',
+                'sca.message': '저장했습니다',
+                'sca.on_fail': '적던 값을 남긴다',
+              },
+              { 'sca.no': '2', 'sca.trigger': '열림', 'sca.process': '첫 쪽을 읽는다' },
+            ],
+            scv_lines: [{ 'scv.no': '1', 'scv.item': '5', 'scv.rule': '한 쪽에 100줄까지' }],
+            scs_lines: [
+              { 'scs.state': '빈', 'scs.text': '요구가 아직 없습니다', 'scs.next': '요구 만들기' },
+              { 'scs.state': '오류', 'scs.text': '불러오지 못했습니다 — 다시 시도' },
+            ],
+            scp_lines: [
+              { 'scp.role': '보기 권한만', 'scp.target': '전부 / 읽기' },
+              { 'scp.role': '쓰기 권한', 'scp.target': '요구 만들기', 'scp.allowed': true },
             ],
           },
         },
@@ -198,6 +227,38 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await page.getByRole('button', { name: '6 분류 목차' }).click();
   await expect(page.locator('tr[data-row-no="6"]')).toBeFocused();
 
+  // 그림 아래 읽기 표 넷 — 동작 · 검증과 문구 · 상태 · 권한별 차이(설계서의 줄, 적지 않은 칸은 그 뜻의 글)
+  const actions = page.getByRole('table', { name: '동작 표' });
+  await expect(actions.getByRole('row')).toHaveCount(3);
+  await expect(actions.getByRole('row').nth(1)).toContainText(
+    /3 요구 만들기.*누름.*쓰기 권한이 있을 때.*요구 쓰기 화면을 연다 「저장했습니다」.*적던 값을 남긴다/,
+  );
+  await expect(actions.getByRole('row').nth(2)).toContainText(
+    /화면.*열림.*늘.*첫 쪽을 읽는다.*미정/,
+  );
+  const validations = page.getByRole('table', { name: '검증과 문구 표' });
+  await expect(validations.getByRole('row').nth(1)).toContainText(
+    /5 요구 표.*한 쪽에 100줄까지.*적지 않음/,
+  );
+  const states = page.getByRole('table', { name: '상태 표' });
+  await expect(states.getByRole('row')).toHaveCount(5);
+  await expect(states.getByRole('row').nth(1)).toContainText(
+    /빈.*요구가 아직 없습니다.*요구 만들기/,
+  );
+  await expect(states.getByRole('row').nth(2)).toContainText(/불러오는 중.*적지 않음/);
+  await expect(states.getByRole('row').nth(3)).toContainText(/오류.*다시 시도.*문구에 들어 있음/);
+  const roles = page.getByRole('table', { name: '권한별 차이 표' });
+  await expect(roles.getByRole('row').nth(1)).toContainText(
+    /보기 권한만.*전부 \/ 읽기.*대상에 풀어 적음/,
+  );
+  await expect(roles.getByRole('row').nth(2)).toContainText(/쓰기 권한.*요구 만들기.*예/);
+  // 동작의 구성요소 → 그림의 번호 · 구성요소 표의 그 줄
+  await actions.getByRole('button', { name: '3 요구 만들기' }).click();
+  await expect(page.locator('tr[data-row-no="3"]')).toBeFocused();
+  await expect(page.locator('[data-drawing-no="3"]')).toHaveClass(/ring-2/);
+  await tablesToTop(page);
+  await shot(page, 'm12-PG-DSN-12-T1-읽기-표-어두움');
+
   // 키보드만으로 — 목록에서 Tab으로 이름 링크에 가 Enter, 표의 줄에서 Enter · Esc
   await page.getByRole('button', { name: '밝게 바꾸기' }).click();
   await page.goto(`/projects/${projectId}/design/screens`);
@@ -220,6 +281,22 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await expect(page.getByRole('status').filter({ hasText: '구성요소 3' })).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(page.locator('tr[data-row-no="3"]')).toHaveAttribute('aria-selected', 'false');
+  // 검증 줄의 구성요소 단추까지 Tab으로 가 Enter — 구성요소 표의 그 줄로 돌아간다
+  const ruleItem = page
+    .getByRole('table', { name: '검증과 문구 표' })
+    .getByRole('button', { name: '5 요구 표' });
+  for (
+    let i = 0;
+    i < 80 && !(await ruleItem.evaluate((el) => el === document.activeElement));
+    i += 1
+  )
+    await page.keyboard.press('Tab');
+  await expect(ruleItem).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('tr[data-row-no="5"]')).toBeFocused();
+  await expect(page.locator('[data-drawing-no="5"]')).toHaveClass(/ring-2/);
+  await tablesToTop(page);
+  await shot(page, 'm12-PG-DSN-12-T1-읽기-표-밝음');
 
   // 로그인 전 내 계정 401 · 아직 게시하지 않은 고지 문서 404는 가입 · 로그인 화면이 늘 받는 응답이라 뺀다
   expect(

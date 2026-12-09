@@ -5393,6 +5393,90 @@ export type InterfaceLinkItem = {
     state: '초안' | '승인' | '승인 뒤 고침';
 };
 
+export type HomeSummaryOpenCount = {
+    /**
+     * 열린 전체 수
+     */
+    total: number;
+    /**
+     * 그 가운데 내가 처리할 수 있는 수
+     */
+    mine: number;
+};
+
+export type HomeSummaryProject = {
+    project_id: string;
+    name: string;
+    archived: boolean;
+    /**
+     * 작업 상태별 수 — 차단 · 사람 답변 대기 · 승인 필요 · 재확인 필요 · 진행 중 · 다음 예정 · 준비 안 됨 · 완료(모두 들어 있음, 없으면 0)
+     */
+    work_counts: {
+        [key: string]: number;
+    };
+    /**
+     * 열린 일 종류별 수 — 변경 요청 · 결정 제안 · 재확인 대상
+     */
+    open: {
+        [key: string]: HomeSummaryOpenCount;
+    };
+};
+
+export type HomeSummaryPendingItem = {
+    kind: '변경 요청' | '결정 제안' | '재확인 대상';
+    project_id: string;
+    project_name: string;
+    /**
+     * 그 일의 ID — 변경 요청 · 재확인 대상 · 결정
+     */
+    ref_id: string;
+    title: string;
+    /**
+     * 생긴 때
+     */
+    at: string;
+};
+
+export type HomeSummary = {
+    items: Array<HomeSummaryProject>;
+    /**
+     * 볼 수 있는 프로젝트 수
+     */
+    total: number;
+    page: number;
+    size: number;
+    /**
+     * 볼 수 있는 모든 프로젝트의 합
+     */
+    totals: {
+        work_counts: {
+            [key: string]: number;
+        };
+        open: {
+            [key: string]: HomeSummaryOpenCount;
+        };
+    };
+    /**
+     * 내가 처리할 일
+     */
+    pending: {
+        /**
+         * 내가 처리할 수 있는 전체 수
+         */
+        total: number;
+        /**
+         * 묵은 기간별 수 — 오늘 · 1~3일 · 4~7일 · 7일 넘음(생긴 때부터, 모두 들어 있음)
+         */
+        ages: {
+            [key: string]: number;
+        };
+        /**
+         * 오래된 것부터 앞쪽 몇 건
+         */
+        items: Array<HomeSummaryPendingItem>;
+    };
+};
+
 /**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
@@ -19250,6 +19334,50 @@ export type GetMePendingResponses = {
 };
 
 export type GetMePendingResponse = GetMePendingResponses[keyof GetMePendingResponses];
+
+export type GetMeHomeSummaryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/me/home-summary';
+};
+
+export type GetMeHomeSummaryErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetMeHomeSummaryError = GetMeHomeSummaryErrors[keyof GetMeHomeSummaryErrors];
+
+export type GetMeHomeSummaryResponses = {
+    /**
+     * 성공
+     */
+    200: HomeSummary;
+};
+
+export type GetMeHomeSummaryResponse = GetMeHomeSummaryResponses[keyof GetMeHomeSummaryResponses];
 
 export type GetMeWorkData = {
     body?: never;

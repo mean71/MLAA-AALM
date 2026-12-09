@@ -90,6 +90,15 @@ describe('권한에 맞춘 메뉴', () => {
     expect(ids(tree)).toEqual(['PG-ORG-01', 'PG-ORG-07']);
   });
 
+  it('프로젝트를 연 동안 맨 위 자리는 그 프로젝트의 대시보드다', () => {
+    expect(PROJECT_NAV.top).toMatchObject({
+      id: 'PG-PRJ-01',
+      to: '/projects/:projectId',
+      exact: true,
+    });
+    expect(fillPath(PROJECT_NAV.top.to, { projectId: 'p1' })).toBe('/projects/p1');
+  });
+
   it('권한을 아직 모르면 메뉴를 그대로 둔다', () => {
     expect(visibleNav(APP_NAV, null)).toBe(APP_NAV);
   });

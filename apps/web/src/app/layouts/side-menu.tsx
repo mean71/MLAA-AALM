@@ -21,7 +21,7 @@ function MenuLink({
   return (
     <NavLink
       to={fillPath(item.to, params)}
-      end={item.to === '/'}
+      end={item.to === '/' || item.exact === true}
       onClick={onNavigate}
       title={rail ? label : undefined}
       aria-label={rail ? label : undefined}

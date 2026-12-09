@@ -52,6 +52,7 @@ export const messages = {
   'shell.topbar.error': '상단 바를 그리지 못했습니다',
 
   'nav.dashboard': '프로젝트',
+  'nav.projectDashboard': '프로젝트 대시보드',
 
   'page.login.title': '로그인',
 

@@ -1,10 +1,15 @@
 import { useProjectRefresh } from '../api/projects';
 import { useQ } from '../../../shared/api/queries.generated';
+import { useHomeSummary, workPath } from '../api/home-summary';
+import { HomeSummaryPanels, WorkBand } from './home-summary';
 
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
-import type { GetProjectsResponse } from '../../../shared/api/generated/types.gen';
+import type {
+  GetProjectsResponse,
+  HomeSummaryProject,
+} from '../../../shared/api/generated/types.gen';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
 import { Tabs } from '../../../shared/ui/base/tabs';
@@ -37,31 +42,75 @@ function clock(at: number): string {
     : `${date.getMonth() + 1}월 ${date.getDate()}일 ${hm}`;
 }
 
-const COLUMNS: ReadonlyArray<Column<ProjectRow>> = [
-  {
-    key: 'name',
-    header: t('projects.col.name'),
-    cell: (row) => (
-      <Link
-        to={`/projects/${encodeURIComponent(row.id ?? '')}`}
-        className="rounded-sm font-semibold text-text-link underline"
-      >
-        {row.name}
-      </Link>
-    ),
-  },
-  {
-    key: 'state',
-    header: t('settings.state'),
-    className: 'whitespace-nowrap',
-    cell: (row) =>
-      row.archived ? (
-        <StatusBadge tone="warning">{t('settings.state.archived')}</StatusBadge>
-      ) : (
-        t('settings.state.active')
+function columns(
+  summary: ReadonlyMap<string, HomeSummaryProject> | undefined,
+): ReadonlyArray<Column<ProjectRow>> {
+  return [
+    {
+      key: 'name',
+      header: t('projects.col.name'),
+      cell: (row) => (
+        <Link
+          to={`/projects/${encodeURIComponent(row.id ?? '')}`}
+          className="rounded-sm font-semibold text-text-link underline"
+        >
+          {row.name}
+        </Link>
       ),
-  },
-];
+    },
+    {
+      key: 'state',
+      header: t('settings.state'),
+      className: 'whitespace-nowrap',
+      cell: (row) =>
+        row.archived ? (
+          <StatusBadge tone="warning">{t('settings.state.archived')}</StatusBadge>
+        ) : (
+          t('settings.state.active')
+        ),
+    },
+    ...(summary
+      ? ([
+          {
+            key: 'work',
+            header: '작업 상태',
+            cell: (row) => {
+              const found = summary.get(row.id ?? '');
+              return found ? <WorkBand counts={found.work_counts} /> : null;
+            },
+          },
+          {
+            key: 'blocked',
+            header: '막힌 작업',
+            className: 'whitespace-nowrap text-right',
+            cell: (row) => {
+              const n = summary.get(row.id ?? '')?.work_counts['차단'] ?? 0;
+              return n > 0 ? (
+                <Link
+                  to={workPath(row.id ?? '', '차단')}
+                  className="rounded-sm font-semibold text-text-link underline"
+                >
+                  {n}
+                </Link>
+              ) : (
+                <span className="text-text-muted">0</span>
+              );
+            },
+          },
+          {
+            key: 'mine',
+            header: '내가 처리할 일',
+            className: 'whitespace-nowrap text-right',
+            cell: (row) => {
+              const open = summary.get(row.id ?? '')?.open ?? {};
+              const n = Object.values(open).reduce((total, count) => total + count.mine, 0);
+              return n > 0 ? <b>{n}</b> : <span className="text-text-muted">0</span>;
+            },
+          },
+        ] satisfies ReadonlyArray<Column<ProjectRow>>)
+      : []),
+  ];
+}
 
 /**
  * 로그인 뒤 첫 화면 — 내가 볼 수 있는 프로젝트. 고르면 그 프로젝트가 열린다.
@@ -76,6 +125,10 @@ export function DashboardPage({ canCreate }: { canCreate: boolean }) {
   const navigate = useNavigate();
   const refresh = useProjectRefresh();
   const projects = useQ('Q-0019-08', { query: { page, size } });
+  const summary = useHomeSummary(page, size);
+  const byId = summary.data
+    ? new Map(summary.data.items.map((item) => [item.project_id, item]))
+    : undefined;
 
   const setDialog = (open: boolean) => {
     const next = new URLSearchParams(search);
@@ -91,7 +144,7 @@ export function DashboardPage({ canCreate }: { canCreate: boolean }) {
     <div data-design-id="PG-HOME-01:t-prj">
       <DataTable
         label={t('projects.table')}
-        columns={COLUMNS}
+        columns={columns(byId)}
         rows={projects.data ? (projects.data.items ?? []) : undefined}
         rowKey={(row) => row.id ?? ''}
         emptyText={t('projects.empty')}
@@ -138,7 +191,13 @@ export function DashboardPage({ canCreate }: { canCreate: boolean }) {
         }
         actions={
           <>
-            <Button data-design-id="PG-HOME-01:b-re" onClick={() => void projects.refetch()}>
+            <Button
+              data-design-id="PG-HOME-01:b-re"
+              onClick={() => {
+                void projects.refetch();
+                void summary.refetch();
+              }}
+            >
               다시 불러오기
             </Button>
             {canCreate ? (
@@ -153,6 +212,20 @@ export function DashboardPage({ canCreate }: { canCreate: boolean }) {
           </>
         }
       />
+      {summary.data ? (
+        <HomeSummaryPanels summary={summary.data} />
+      ) : summary.isError ? (
+        <p role="status" className="text-md text-text-muted">
+          요약을 불러오지 못했습니다.{' '}
+          <button type="button" className="underline" onClick={() => void summary.refetch()}>
+            다시 시도
+          </button>
+        </p>
+      ) : (
+        <p role="status" className="text-md text-text-muted">
+          요약을 세는 중…
+        </p>
+      )}
       <div data-design-id="PG-HOME-01:f-view">
         <Tabs
           label="내 프로젝트 보기"

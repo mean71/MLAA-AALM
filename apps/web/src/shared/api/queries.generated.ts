@@ -593,6 +593,7 @@ export const UNMAPPED_OPERATIONS = [
   'get_org_members',
   'get_projects_project_id',
   'get_projects_project_id_data_design_load_order',
+  'get_projects_project_id_export',
   'get_records_record_id_table_composition_preview',
 ] as const;
 export const QUERY_FACTORIES = {

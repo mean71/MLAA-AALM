@@ -6813,6 +6813,39 @@ export const zGetProjectsProjectIdDocumentsFormExportResponse = z.object({
     filter: z.string().max(20000).optional()
 });
 
+export const zGetProjectsProjectIdExportPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공 — 파일로 내려받는다(Content-Disposition: attachment)
+ */
+export const zGetProjectsProjectIdExportResponse = z.object({
+    format_version: z.int().optional(),
+    form: z.string().optional(),
+    form_name: z.string().optional(),
+    project_id: z.uuid().optional(),
+    project_name: z.string().optional(),
+    generated_at: z.iso.datetime().optional(),
+    review_copy: z.boolean().optional(),
+    filters: z.record(z.string(), z.unknown()).optional(),
+    summary: z.record(z.string(), z.int()).optional(),
+    trashed_summary: z.record(z.string(), z.int()).optional(),
+    missing_kinds: z.array(z.object({
+        kind: z.string().optional(),
+        reason: z.string().optional()
+    })).optional(),
+    sections: z.array(z.object({
+        id: z.string().optional(),
+        title: z.string().optional(),
+        level: z.int().optional(),
+        kind: z.string().optional(),
+        of: z.string().optional(),
+        count: z.int().optional(),
+        rows: z.array(z.record(z.string(), z.unknown())).optional()
+    })).optional()
+});
+
 export const zPostAuthPasskeysOptionsBody = z.object({
     activation_code: z.string().max(200)
 });

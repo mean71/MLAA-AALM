@@ -1255,6 +1255,13 @@ export const messages = {
   'doc.need.none': '발행 전에 채울 것이 없습니다',
   'doc.toc': '절 차례',
   'doc.review': '검토본 — 확정 아님',
+  'doc.export.title': '내보내기',
+  'doc.export.project': '이 프로젝트 전체(JSON)',
+  'doc.export.hint':
+    '내가 읽을 수 있는 이 프로젝트의 모든 자료를 지금 판으로 한 파일에 담아 받습니다. 휴지통의 것은 표시와 함께 들어가고, 구성원은 이름 표시만 들어갑니다.',
+  'doc.export.busy': '파일을 만드는 중…',
+  'doc.export.done': '내려받았습니다 — {name}',
+  'doc.export.failed': '내려받지 못했습니다',
   'doc.unapproved': '승인 전 원천 포함',
   'doc.project': '프로젝트',
   'doc.generated': '조회 시각',

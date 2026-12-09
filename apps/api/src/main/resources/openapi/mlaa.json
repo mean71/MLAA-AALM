@@ -18761,6 +18761,222 @@
     ]
    }
   },
+  "/api/v1/projects/{project_id}/export": {
+   "get": {
+    "operationId": "get_projects_project_id_export",
+    "tags": [
+     "문서 보기"
+    ],
+    "summary": "프로젝트 전체 내보내기 — 로그인한 구성원이 그 프로젝트에서 읽을 수 있는 모든 기록 종류의 지금 판과 추적 링크 · 작업 의존 · 변경 요청 · 담당 · 기준선 · 재확인 대상을 JSON 한 파일로 받는다(검토본 — 확정본 아님)",
+    "x-mlaa-action": "P-REVIEW-EXPORT",
+    "x-mlaa-wave": 1,
+    "responses": {
+     "200": {
+      "description": "성공 — 파일로 내려받는다(Content-Disposition: attachment)",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "format_version": {
+           "type": "integer",
+           "description": "파일 양식 버전"
+          },
+          "form": {
+           "type": "string",
+           "description": "project-export"
+          },
+          "form_name": {
+           "type": "string"
+          },
+          "project_id": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "project_name": {
+           "type": "string"
+          },
+          "generated_at": {
+           "type": "string",
+           "format": "date-time"
+          },
+          "review_copy": {
+           "type": "boolean"
+          },
+          "filters": {
+           "type": "object"
+          },
+          "summary": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "integer"
+           },
+           "description": "기록 종류 · 구역 이름 → 건수(휴지통 포함)"
+          },
+          "trashed_summary": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "integer"
+           }
+          },
+          "missing_kinds": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "kind": {
+              "type": "string"
+             },
+             "reason": {
+              "type": "string"
+             }
+            }
+           }
+          },
+          "sections": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "title": {
+              "type": "string"
+             },
+             "level": {
+              "type": "integer"
+             },
+             "kind": {
+              "type": "string"
+             },
+             "of": {
+              "type": "string"
+             },
+             "count": {
+              "type": "integer"
+             },
+             "rows": {
+              "type": "array",
+              "items": {
+               "type": "object"
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "x-mlaa-conditions": "프로젝트 하나 · 조직 단위 내보내기 없음 · 읽을 수 있는 구역만(못 읽는 구역은 missing_kinds) · 휴지통의 기록은 trashed_at과 함께 · 구성원은 이름 표시만(메일 · 인증 정보 · 연결 · 감사 · 접근 기록 · 파일 내용 제외) · 줄이 20,000건을 넘으면 422 value_check_failed",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "x-mlaa-checks": [
+     "쪽 단위로 읽어 흘려보낸다 — 한꺼번에 메모리에 올리지 않는다",
+     "권한 · 상한 판정은 첫 바이트 전에 끝난다(거절은 문제 응답)"
+    ]
+   }
+  },
   "/api/v1/auth/passkeys/options": {
    "post": {
     "operationId": "post_auth_passkeys_options",

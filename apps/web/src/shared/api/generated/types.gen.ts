@@ -14484,6 +14484,94 @@ export type GetProjectsProjectIdDocumentsFormExportResponses = {
 
 export type GetProjectsProjectIdDocumentsFormExportResponse = GetProjectsProjectIdDocumentsFormExportResponses[keyof GetProjectsProjectIdDocumentsFormExportResponses];
 
+export type GetProjectsProjectIdExportData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/export';
+};
+
+export type GetProjectsProjectIdExportErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdExportError = GetProjectsProjectIdExportErrors[keyof GetProjectsProjectIdExportErrors];
+
+export type GetProjectsProjectIdExportResponses = {
+    /**
+     * 성공 — 파일로 내려받는다(Content-Disposition: attachment)
+     */
+    200: {
+        /**
+         * 파일 양식 버전
+         */
+        format_version?: number;
+        /**
+         * project-export
+         */
+        form?: string;
+        form_name?: string;
+        project_id?: string;
+        project_name?: string;
+        generated_at?: string;
+        review_copy?: boolean;
+        filters?: {
+            [key: string]: unknown;
+        };
+        /**
+         * 기록 종류 · 구역 이름 → 건수(휴지통 포함)
+         */
+        summary?: {
+            [key: string]: number;
+        };
+        trashed_summary?: {
+            [key: string]: number;
+        };
+        missing_kinds?: Array<{
+            kind?: string;
+            reason?: string;
+        }>;
+        sections?: Array<{
+            id?: string;
+            title?: string;
+            level?: number;
+            kind?: string;
+            of?: string;
+            count?: number;
+            rows?: Array<{
+                [key: string]: unknown;
+            }>;
+        }>;
+    };
+};
+
+export type GetProjectsProjectIdExportResponse = GetProjectsProjectIdExportResponses[keyof GetProjectsProjectIdExportResponses];
+
 export type PostAuthPasskeysOptionsData = {
     body: {
         /**

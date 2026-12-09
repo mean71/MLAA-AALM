@@ -448,4 +448,138 @@
     order by l.from_id, l.kind, o.no, l.id
   </select>
 
+  <!-- ───────── 프로젝트 전체 내보내기 — 읽기만. 칸은 식에서 골라 적는다(메일 · 인증 정보 · 연결 · 승인 근거는 넣지 않는다) ───────── -->
+  <resultMap id="exportKindCount" type="dev.mlaa.reporting.docs.domain.ExportKindCount">
+    <constructor>
+      <arg column="kind" javaType="string"/>
+      <arg column="active" javaType="_int"/>
+      <arg column="trashed" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="exportRow" type="dev.mlaa.reporting.docs.domain.ExportRow">
+    <constructor>
+      <arg column="key" javaType="string"/>
+      <arg column="doc" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="exportKindCounts" resultMap="exportKindCount">
+    select r.kind,
+           (count(*) filter (where r.trashed_at is null))::int as active,
+           (count(*) filter (where r.trashed_at is not null))::int as trashed
+    from mlaa.record r
+    where r.project_id = #{projectId} and r.purged_at is null
+    group by r.kind
+    order by r.kind
+  </select>
+
+  <sql id="exportTraceFrom">
+    from mlaa.trace_link l
+    join mlaa.record f on f.id = l.from_id and f.project_id = #{projectId} and f.purged_at is null
+    join mlaa.record t on t.id = l.to_id and t.project_id = #{projectId} and t.purged_at is null
+  </sql>
+  <sql id="exportDependencyFrom">
+    from mlaa.wbs_dependency d
+    join mlaa.record a on a.id = d.after_id and a.project_id = #{projectId} and a.purged_at is null
+    join mlaa.record b on b.id = d.before_id and b.project_id = #{projectId} and b.purged_at is null
+  </sql>
+  <sql id="exportChangeFrom">
+    from mlaa.change_request c where c.project_id = #{projectId}
+  </sql>
+  <sql id="exportAssignmentFrom">
+    from mlaa.assignment a
+    join mlaa.record r on r.id = a.target_id and r.project_id = #{projectId} and r.purged_at is null
+    left join mlaa.member m on m.id = a.member_id
+  </sql>
+  <sql id="exportBaselineFrom">
+    from mlaa.baseline b where b.project_id = #{projectId}
+  </sql>
+  <sql id="exportBaselineRecordFrom">
+    from mlaa.baseline_record br
+    join mlaa.baseline b on b.id = br.bsl_id and b.project_id = #{projectId}
+  </sql>
+  <sql id="exportRecheckFrom">
+    from mlaa.recheck_target x
+    join mlaa.record t on t.id = x.target_id and t.project_id = #{projectId} and t.purged_at is null
+  </sql>
+
+  <select id="exportCount" resultType="_int">
+    select count(*)::int
+    <choose>
+      <when test="section == 'trace_links'"><include refid="exportTraceFrom"/></when>
+      <when test="section == 'work_dependencies'"><include refid="exportDependencyFrom"/></when>
+      <when test="section == 'change_requests'"><include refid="exportChangeFrom"/></when>
+      <when test="section == 'assignments'"><include refid="exportAssignmentFrom"/></when>
+      <when test="section == 'baselines'"><include refid="exportBaselineFrom"/></when>
+      <when test="section == 'baseline_records'"><include refid="exportBaselineRecordFrom"/></when>
+      <when test="section == 'recheck_targets'"><include refid="exportRecheckFrom"/></when>
+      <otherwise>from (select 1) none where false</otherwise>
+    </choose>
+  </select>
+
+  <!-- 열쇠 순 한 쪽 — 구역마다 (열쇠, 줄 JSON)을 만든 뒤 열쇠로 자른다 -->
+  <select id="exportRows" resultMap="exportRow">
+    select e.key, e.doc from (
+    <choose>
+      <when test="section == 'trace_links'">
+        select l.id::text as key,
+               jsonb_build_object('id', l.id, 'from_id', l.from_id, 'from_no', f.no, 'to_id', l.to_id, 'to_no', t.no,
+                 'to_version', l.to_ver, 'kind', l.kind, 'ended_at', l.ended_at, 'to_clause', l.to_clause,
+                 'reason', l.reason, 'reason_kind', l.reason_kind, 'verdict', l.verdict,
+                 'from_item', l.from_item, 'from_version', l.from_ver, 'to_item', l.to_item)::text as doc
+        <include refid="exportTraceFrom"/>
+      </when>
+      <when test="section == 'work_dependencies'">
+        select d.id::text as key,
+               jsonb_build_object('id', d.id, 'after_id', d.after_id, 'after_no', a.no, 'before_id', d.before_id,
+                 'before_no', b.no, 'before_version', d.before_ver, 'kind', d.kind, 'ended_at', d.ended_at)::text as doc
+        <include refid="exportDependencyFrom"/>
+      </when>
+      <when test="section == 'change_requests'">
+        select c.id::text as key,
+               jsonb_build_object('id', c.id, 'origin', c.origin, 'reason', c.reason, 'at', c.at,
+                 'proposer_id', c.acc_id, 'end_kind', c.end_kind, 'rejected_at', c.rejected_at,
+                 'reject_reason', c.reject_reason, 'apply_kind', c.apply_kind,
+                 'targets', coalesce((select jsonb_agg(jsonb_build_object('target_id', g.target_id,
+                     'seen_version', g.seen_ver) order by g.target_id)
+                   from mlaa.change_request_target g where g.cp_id = c.id), '[]'::jsonb),
+                 'fields', coalesce((select jsonb_agg(jsonb_build_object('target_id', f.target_id,
+                     'field', f.field, 'new_value', f.new_value) order by f.target_id, f.field)
+                   from mlaa.change_request_field f where f.cp_id = c.id), '[]'::jsonb))::text as doc
+        <include refid="exportChangeFrom"/>
+      </when>
+      <when test="section == 'assignments'">
+        select a.id::text as key,
+               jsonb_build_object('id', a.id, 'target_id', a.target_id, 'target_no', r.no, 'member_id', a.member_id,
+                 'member_name', case when m.erased_at is null then m.name end, 'ended_at', a.ended_at)::text as doc
+        <include refid="exportAssignmentFrom"/>
+      </when>
+      <when test="section == 'baselines'">
+        select b.id::text as key,
+               jsonb_build_object('id', b.id, 'name', b.name, 'description', b.description, 'scope', b.scope,
+                 'kind', b.kind, 'at', b.at, 'by_id', b.by_id)::text as doc
+        <include refid="exportBaselineFrom"/>
+      </when>
+      <when test="section == 'baseline_records'">
+        select (br.bsl_id::text || ':' || br.rec::text) as key,
+               jsonb_build_object('baseline_id', br.bsl_id, 'record_id', br.rec, 'version', br.ver)::text as doc
+        <include refid="exportBaselineRecordFrom"/>
+      </when>
+      <when test="section == 'recheck_targets'">
+        select x.id::text as key,
+               jsonb_build_object('id', x.id, 'cause_record_id', x.cause_rec_id, 'cause_version', x.cause_ver,
+                 'cause_item', x.cause_item, 'target_id', x.target_id, 'target_no', t.no, 'target_version', x.target_ver,
+                 'target_item', x.target_item, 'via_kind', x.via_kind, 'closed', x."close", 'reason', x.reason,
+                 'at', x.at, 'fix_version', x.fix_ver, 'fix_change_request_id', x.fix_cp_id)::text as doc
+        <include refid="exportRecheckFrom"/>
+      </when>
+      <otherwise>select null::text as key, null::text as doc where false</otherwise>
+    </choose>
+    ) e
+    <if test="after != null">where e.key &gt; #{after}</if>
+    order by e.key
+    limit #{limit}
+  </select>
+
 </mapper>

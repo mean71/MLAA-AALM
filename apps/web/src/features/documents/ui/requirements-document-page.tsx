@@ -10,6 +10,7 @@ import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
+import { ProjectExportItem } from './project-export-item';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 import { formatDay, formatWhen, isIsoTime } from '../../../shared/lib/when';
@@ -442,6 +443,7 @@ const IDS = {
     body: 'PG-REQ-12:d-doc',
     missing: 'PG-REQ-12:n-miss',
     need: 'PG-REQ-12:t-need',
+    exp: 'PG-REQ-12:b-exp',
   },
   'PG-TRC-02': {
     title: 'PG-TRC-02:title',
@@ -451,6 +453,7 @@ const IDS = {
     body: 'PG-TRC-02:t-mx',
     missing: 'PG-TRC-02:n-miss',
     need: 'PG-TRC-02:t-need',
+    exp: 'PG-TRC-02:b-exp',
   },
 } as const;
 
@@ -510,7 +513,7 @@ function TraceSummary({ data, projectId }: { data: DocumentView; projectId: stri
 /**
  * 문서 양식 보기의 틀 — 서버가 양식 정의(종류 · 열 · 묶는 기준)나 양식 고유 계산으로 그린 문서를 종이 모양으로 읽는다. 저장 동작은 없다.
  * 왼쪽 칸: 머리(문서 상태) · 문서 도구 · 절 차례. 오른쪽: (추적표는 요약) · 종이(제 · 개정 이력 · 머리 칸 · 절 · 승인란). 종이 아래: 발행 준비.
- * 서버에 없는 구성 고르기 · 범위 · 확정본 · 인쇄 · 내보내기 · 발행은 두지 않는다.
+ * 내보내기는 이 프로젝트 전체(JSON) 하나만 둔다. 서버에 없는 구성 고르기 · 범위 · 확정본 · 인쇄 · 발행은 두지 않는다.
  */
 export function DocumentFormPage({
   projectId,
@@ -661,6 +664,11 @@ export function DocumentFormPage({
                 </Button>
               </div>
             ) : null}
+            <ProjectExportItem
+              projectId={projectId}
+              projectName={data.project_name}
+              designId={ids.exp}
+            />
             <nav aria-label={t('doc.toc')} data-design-id={ids.toc}>
               <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.toc')}</h2>
               <ul className="space-y-2">

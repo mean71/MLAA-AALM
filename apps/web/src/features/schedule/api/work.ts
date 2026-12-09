@@ -12,7 +12,9 @@ import {
 import type { FieldValuesWbs, WorkItem } from '../../../shared/api/generated/types.gen';
 import { qOptions, useQ } from '../../../shared/api/queries.generated';
 import { writeHeaders } from '../../../shared/api/write-headers';
-import { WORK_KIND } from '../model/work';
+import { proposeChange } from '../../change';
+import { approveWithPasskey } from '../../foundation/auth';
+import { WORK_KIND, type WorkChange } from '../model/work';
 
 /** 작업 목록의 조건 — 거르기는 서버의 「열:eq:값」 꼴로 보낸다 */
 export interface WorkListQuery {
@@ -90,8 +92,8 @@ export function useDependencies(recordId: string, enabled = true) {
 }
 
 /** 작업 하나의 진행 상태와 기다리는 이유 */
-export function useWorkStatus(recordId: string) {
-  return useQ('Q-0012-04', { path: { record_id: recordId } });
+export function useWorkStatus(recordId: string, enabled = true) {
+  return useQ('Q-0012-04', { path: { record_id: recordId } }, { enabled });
 }
 
 /** 작업에 나가는 추적 링크(연결된 요구를 끊으려면 링크 ID가 필요하다) */
@@ -133,6 +135,49 @@ export function useAssignment(recordId: string) {
     }),
     retry: false,
   });
+}
+
+/** 이 작업을 대상으로 한 열린 변경 요청 — 승인된 작업의 머리에 그 사실과 가는 길을 보인다 */
+export function useOpenChanges(projectId: string, recordId: string, enabled = true) {
+  return useQ(
+    'Q-0023-07',
+    {
+      path: { project_id: projectId },
+      query: { target_id: recordId, status: '열림', page: 1, size: 25 },
+    },
+    { enabled },
+  );
+}
+
+/** 작업 승인 — 내가 본 버전을 도전값에 묶고 패스키로 본인임을 다시 확인한다. 그 버전이 승인본이 된다 */
+export async function approveWork(
+  projectId: string,
+  recordId: string,
+  version: number,
+): Promise<void> {
+  await approveWithPasskey({
+    target_kind: '기록(종류 무관)',
+    target_id: recordId,
+    target_version: version,
+    project_id: projectId,
+  });
+}
+
+/** 승인된 작업 고치기 — 바뀐 칸을 변경 요청으로 올린다(승인되기 전에는 작업이 그대로다). 올린 요청의 ID를 돌려준다 */
+export function proposeWorkChange(
+  projectId: string,
+  recordId: string,
+  seenVersion: number,
+  changes: readonly WorkChange[],
+  reason: string,
+  requestKey: string,
+): Promise<string> {
+  return proposeChange(
+    projectId,
+    { target_id: recordId, seen_ver: seenVersion, changes: [...changes] },
+    reason,
+    requestKey,
+  );
 }
 
 /** 작업에 닿는 조회를 모두 다시 읽게 한다 — 쓰기 뒤에 부른다(번호 · 상태 · 다음 작업은 서로 물려 있다) */

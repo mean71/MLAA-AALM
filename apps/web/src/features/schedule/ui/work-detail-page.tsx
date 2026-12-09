@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
 import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
-import { canDoIn, useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import {
+  APPROVE_ACTION,
+  canDoIn,
+  useProjectPermissions,
+} from '../../../shared/api/use-project-permissions';
 import type { RecordRef } from '../../../shared/api/generated/types.gen';
 import { useRecord } from '../../../shared/api/use-record';
 import { formatDay, formatWhen } from '../../../shared/lib/when';
@@ -17,19 +21,26 @@ import {
   RecordDetailFrame,
   RecordFieldRow,
   RecordSection,
+  TrashConfirm,
+  restoreRecord,
+  trashSummary,
+  useTrashRefresh,
   valuesOf,
 } from '../../foundation/records';
 import { RecordHistoryPanel } from '../../overview';
 import {
+  approveWork,
   endDependency,
   endRequirementLink,
   linkDependency,
   linkRequirement,
+  proposeWorkChange,
   saveAssignment,
   saveWork,
   useAssignment,
   useDependencies,
   useMemberNames,
+  useOpenChanges,
   useRequirementSearch,
   useWorkItems,
   useWorkLinks,
@@ -41,6 +52,7 @@ import {
   PICKED_STATUSES,
   dayIso,
   draftOf,
+  proposalChanges,
   statusTone,
   toFieldValues,
   type WorkDraft,
@@ -48,6 +60,11 @@ import {
 import { WorkEditor } from './work-editor';
 
 type Tab = 'body' | 'trace' | 'order' | 'history';
+/** 휴지통에 있는 작업 — 본문과 이력만 본다(연결 · 선후는 살아 있는 작업 사이에서만 센다) */
+const TRASHED_TABS = [
+  { id: 'body', label: '본문' },
+  { id: 'history', label: '이력' },
+] as const;
 const TABS = [
   { id: 'body', label: '본문' },
   { id: 'trace', label: '추적 링크' },
@@ -58,6 +75,8 @@ const TABS = [
 const APPROVED_NOTE = '승인된 작업은 바로 고치지 못합니다 — 변경 요청으로 바꿉니다';
 const workPath = (projectId: string, id: string) => `/projects/${projectId}/work/${id}`;
 const day = (value: unknown) => formatDay(dayIso(value)) || '미정';
+const reasonOf = (cause: unknown, fallback: string) =>
+  (cause instanceof HttpError && (cause.errors[0]?.message || cause.detail)) || fallback;
 
 /** 한 번의 쓰기 — 같은 요청 열쇠로 다시 보내도 한 번만 적용된다. 실패하면 까닭을 돌려준다 */
 function useWrite(after: () => Promise<unknown>) {
@@ -450,6 +469,13 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
   const [tab, setTab] = useState<Tab>('body');
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [trashing, setTrashing] = useState(false);
+  const [working, setWorking] = useState<'approve' | 'restore' | null>(null);
+  const proposeKey = useRef<string | null>(null);
+  // 휴지통 보기에서 연 작업 — 살아 있는 작업에만 있는 조회(진행 상태 · 열린 변경 요청)를 부르지 않는다
+  const [search] = useSearchParams();
+  const fromTrash = search.get('trash') === '1';
   const editBox = useRef<HTMLSpanElement>(null);
   const wasEditing = useRef(false);
   // 고치기 카드를 닫으면(저장 · 취소) 초점을 머리의 [편집]으로 돌린다 — 결과는 상태 알림이 읽는다
@@ -462,7 +488,12 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
     query: version ? { version } : undefined,
   });
   const latest = useRecord({ path: { record_id: workId } });
-  const status = useWorkStatus(workId);
+  const trashed = !!latest.data?.trashed_at;
+  const approved = !!latest.data && latest.data.approved_version === latest.data.version;
+  const status = useWorkStatus(workId, !fromTrash && !trashed);
+  const openChanges = useOpenChanges(projectId, workId, approved && !trashed);
+  const successors = useDependencies(workId, trashing);
+  const trashRefresh = useTrashRefresh(projectId);
   const permissions = useProjectPermissions(projectId);
   const people = useProjectPeople(projectId);
   const refresh = useWorkRefresh();
@@ -498,9 +529,18 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
   const values = valuesOf(record.data);
   const latestValues = valuesOf(latest.data);
   const atLatest = record.data.version === latest.data.version;
-  const approved = latest.data.approved_version === latest.data.version;
-  const canWrite = canDoIn(permissions.data, 'P-TASK') && atLatest;
+  const everApproved = latest.data.approved_version != null;
+  const canWrite = canDoIn(permissions.data, 'P-TASK') && atLatest && !trashed;
   const direct = canWrite && !approved;
+  const canPropose =
+    canDoIn(permissions.data, 'P-CHANGE-PROPOSE') && atLatest && approved && !trashed;
+  const canApprove = canDoIn(permissions.data, APPROVE_ACTION) && atLatest && !approved && !trashed;
+  const canTrash = canWrite && !everApproved;
+  const openList = openChanges.data?.items ?? [];
+  const waitingHere = (successors.data?.items ?? []).filter(
+    (row) => row.before.id === workId,
+  ).length;
+  const childCount = (item?.children_done ?? 0) + (item?.children_left ?? 0);
   const parentId = typeof values['wbs.parent'] === 'string' ? values['wbs.parent'] : undefined;
 
   const pick = (picked: string) =>
@@ -520,6 +560,73 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
     await refresh();
   };
 
+  // 승인된 작업 — 승인본과 견주어 바뀐 칸만 변경 요청으로 올리고, 올린 요청으로 간다(승인되기 전에는 작업이 그대로다)
+  const propose = async (draft: WorkDraft, reason: string) => {
+    const changes = proposalChanges(
+      draftOf({ ...latest.data, field_values: latestValues } as never),
+      draft,
+    );
+    if (!changes.length) throw new Error('바뀐 것이 없습니다');
+    proposeKey.current ??= crypto.randomUUID();
+    try {
+      const created = await proposeWorkChange(
+        projectId,
+        workId,
+        latest.data.version,
+        changes,
+        reason,
+        proposeKey.current,
+      );
+      proposeKey.current = null;
+      await refresh();
+      void navigate(`/projects/${projectId}/changes/${created}`);
+    } catch (cause) {
+      if (cause instanceof HttpError && cause.status !== 0) proposeKey.current = null;
+      throw cause;
+    }
+  };
+
+  const open = () => {
+    setNote(null);
+    setFailure(null);
+    setTrashing(false);
+    setEditing(true);
+  };
+
+  // 승인 — 지금 버전이 승인본이 된다. 그 뒤로는 변경 요청으로만 고친다
+  const approve = async () => {
+    setWorking('approve');
+    setNote(null);
+    setFailure(null);
+    try {
+      await approveWork(projectId, workId, latest.data.version);
+      setNote(`승인했습니다 — 버전 ${latest.data.version}이 승인본입니다`);
+      await refresh();
+    } catch (cause) {
+      setFailure(reasonOf(cause, '승인하지 못했습니다'));
+    } finally {
+      setWorking(null);
+    }
+  };
+
+  // 복원 — 휴지통에서 꺼낸다(버전은 그대로). 되돌릴 수 있는 일이라 확인을 묻지 않는다
+  const restore = async () => {
+    setWorking('restore');
+    setNote(null);
+    setFailure(null);
+    try {
+      await restoreRecord(workId, latest.data.version);
+      await trashRefresh();
+      await refresh();
+      setNote('복원했습니다');
+      void navigate(workPath(projectId, workId), { replace: true });
+    } catch (cause) {
+      setFailure(reasonOf(cause, '복원하지 못했습니다'));
+    } finally {
+      setWorking(null);
+    }
+  };
+
   return (
     <RecordDetailFrame<Tab>
       screenId="PG-SCH-04"
@@ -531,19 +638,59 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
       title={`${item?.wbs_no ? `${item.wbs_no} ` : ''}${record.data.title ?? ''}`}
       titleDesignId="PG-SCH-04:title"
       actions={
-        direct && tab === 'body' && !editing ? (
-          <span ref={editBox} className="contents">
+        trashed ? (
+          canDoIn(permissions.data, 'P-TASK') ? (
             <Button
-              data-design-id="PG-SCH-04:b-edit"
-              onClick={() => {
-                setNote(null);
-                setEditing(true);
-              }}
+              data-design-id="PG-SCH-04:b-rest"
+              variant="primary"
+              busy={working === 'restore'}
+              onClick={() => void restore()}
             >
-              편집
+              복원
             </Button>
-          </span>
-        ) : null
+          ) : null
+        ) : editing ? null : (
+          <>
+            {direct && tab === 'body' ? (
+              <span ref={editBox} className="contents">
+                <Button data-design-id="PG-SCH-04:b-edit" onClick={open}>
+                  편집
+                </Button>
+              </span>
+            ) : null}
+            {canPropose && tab === 'body' ? (
+              <span ref={editBox} className="contents">
+                <Button data-design-id="PG-SCH-04:b-cr" variant="primary" onClick={open}>
+                  변경 요청으로 올리기
+                </Button>
+              </span>
+            ) : null}
+            {canTrash ? (
+              <Button
+                data-design-id="PG-SCH-04:b-arch"
+                variant="danger"
+                disabled={trashing}
+                onClick={() => {
+                  setNote(null);
+                  setFailure(null);
+                  setTrashing(true);
+                }}
+              >
+                삭제
+              </Button>
+            ) : null}
+            {canApprove ? (
+              <Button
+                data-design-id="PG-SCH-04:b-ap"
+                busy={working === 'approve'}
+                busyLabel="패스키 확인 중…"
+                onClick={() => void approve()}
+              >
+                승인
+              </Button>
+            ) : null}
+          </>
+        )
       }
       notices={
         <>
@@ -553,10 +700,73 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
             </p>
           ) : null}
           <Failure text={write.error} />
+          <Failure text={failure} />
+          {trashed ? (
+            <p
+              role="note"
+              className="mb-3 rounded-card border border-tone-warning-border bg-tone-warning-bg px-4 py-3 text-md text-tone-warning-fg"
+            >
+              휴지통에 있는 작업입니다({formatWhen(latest.data.trashed_at)}에 옮김) — 목록 · 다음
+              작업 · WBS 번호 · WBS 표에서 빠집니다. [복원]으로 되돌립니다
+            </p>
+          ) : null}
+          {trashing && !trashed ? (
+            <div className="mb-3 flex flex-col gap-2">
+              {childCount || waitingHere ? (
+                <p className="text-md text-text-strong">
+                  {childCount
+                    ? `하위 작업 ${childCount}건은 함께 옮겨지지 않습니다 — 이 작업이 휴지통에 있는 동안 맨 위 작업으로 보입니다. `
+                    : ''}
+                  {waitingHere
+                    ? `이 작업을 기다리는 뒤 작업 ${waitingHere}건은 기다림이 풀립니다. `
+                    : ''}
+                </p>
+              ) : null}
+              <p className="text-md text-text-muted">
+                WBS 번호는 남은 작업으로 다시 셉니다 — 뒤 형제의 번호가 당겨지고, 복원하면 제자리로
+                돌아옵니다.
+              </p>
+              <TrashConfirm
+                projectId={projectId}
+                targets={[
+                  {
+                    id: workId,
+                    no: latest.data.no,
+                    title: latest.data.title ?? '',
+                    version: latest.data.version,
+                  },
+                ]}
+                onCancel={() => setTrashing(false)}
+                onDone={(results) => {
+                  setTrashing(false);
+                  const summary = trashSummary(results);
+                  if (summary.failed) setFailure(summary.failed);
+                  else
+                    void navigate(`/projects/${projectId}/work`, {
+                      state: { note: summary.done },
+                    });
+                }}
+              />
+            </div>
+          ) : null}
+          {openList.length ? (
+            <p className="mb-3 text-md text-tone-warning-fg">
+              열린 변경 요청 {openChanges.data?.total ?? openList.length}건이 승인을 기다립니다 —{' '}
+              {openList.map((request, index) => (
+                <Link
+                  key={request.id}
+                  className="mr-2 underline"
+                  to={`/projects/${projectId}/changes/${request.id}`}
+                >
+                  변경 요청 {index + 1} 보기
+                </Link>
+              ))}
+            </p>
+          ) : null}
           <div className="mb-3 flex flex-wrap items-center gap-3 text-lg">
             <span data-design-id="PG-SCH-04:status">
-              <StatusBadge tone={statusTone(status.data?.status)}>
-                {status.data?.status ?? '읽는 중'}
+              <StatusBadge tone={trashed ? 'neutral' : statusTone(status.data?.status)}>
+                {trashed ? '휴지통' : (status.data?.status ?? '읽는 중')}
               </StatusBadge>
             </span>
             {status.data?.waiting ? (
@@ -582,16 +792,18 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
                 ))}
               </SelectField>
             ) : null}
-            <Assignee
-              projectId={projectId}
-              workId={workId}
-              canAssign={canDoIn(permissions.data, 'P-ASSIGN')}
-            />
+            {trashed ? null : (
+              <Assignee
+                projectId={projectId}
+                workId={workId}
+                canAssign={canDoIn(permissions.data, 'P-ASSIGN')}
+              />
+            )}
           </div>
           <p className="mb-3 text-sm text-text-subtle">
             진행 중 · 완료 · 차단은 사람이 고르고, 다음 예정 · 준비 안 됨 · 승인 필요 · 재확인
             필요는 앞 작업의 상태, 열린 변경 요청, 재확인 대상에서 셈합니다.
-            {approved ? ` ${APPROVED_NOTE}(변경 관리 메뉴).` : ''}
+            {approved ? ` ${APPROVED_NOTE}.` : ''}
           </p>
           <p
             data-design-id="PG-SCH-04:my"
@@ -608,6 +820,17 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
               상태 · 칸 바로 고치기 —{' '}
               {direct ? '할 수 있음' : approved ? '승인된 작업이라 변경 요청으로' : '할 수 없음'}
             </span>
+            {approved ? (
+              <span>변경 요청 — {canPropose ? '변경 요청으로 올릴 수 있음' : '올릴 수 없음'}</span>
+            ) : null}
+            <span>
+              삭제 —{' '}
+              {canTrash
+                ? '할 수 있음(휴지통으로 · 복원할 수 있음)'
+                : everApproved
+                  ? '승인된 적이 있는 작업은 지우지 못함'
+                  : '할 수 없음'}
+            </span>
           </p>
         </>
       }
@@ -621,14 +844,26 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
       }}
       tabs={{
         label: '작업 상세의 면',
-        items: TABS,
-        value: tab,
+        items: trashed ? TRASHED_TABS : TABS,
+        value: trashed && tab !== 'history' ? 'body' : tab,
         onChange: setTab,
         designId: 'PG-SCH-04:tabs',
       }}
     >
-      {tab === 'body' ? (
-        editing ? (
+      {tab === 'body' || (trashed && tab !== 'history') ? (
+        editing && approved ? (
+          <WorkEditor
+            title="변경 요청으로 올리기"
+            initial={draftOf({ ...latest.data, field_values: latestValues } as never)}
+            parents={(parents.data?.items ?? [])
+              .filter((row) => row.id !== workId && valuesOf(row)['wbs.level'] !== '마일스톤')
+              .map((row) => [row.id, `${row.wbs_no} ${row.title ?? ''}`] as const)}
+            submitLabel="변경 요청 올리기"
+            propose
+            onSave={propose}
+            onClose={() => setEditing(false)}
+          />
+        ) : editing ? (
           <WorkEditor
             title="작업 고치기"
             initial={draftOf({ ...latest.data, field_values: latestValues } as never)}
@@ -643,8 +878,16 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
           <>
             <RecordSection title="작업 묶음 칸">
               {approved ? (
-                <p data-design-id="PG-SCH-04-T1:lock" className="mb-2 text-sm text-text-subtle">
+                <p
+                  data-design-id="PG-SCH-04-T1:lock"
+                  className="mb-2 flex flex-wrap items-center gap-2 text-sm text-text-subtle"
+                >
                   {APPROVED_NOTE}
+                  {canPropose ? (
+                    <Button data-design-id="PG-SCH-04-T1:b-cr-base" onClick={open}>
+                      변경 요청으로 올리기
+                    </Button>
+                  ) : null}
                 </p>
               ) : null}
               <dl className="grid gap-x-6 tablet:grid-cols-2 desktop:grid-cols-3">

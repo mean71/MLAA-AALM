@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 
 import type { WorkItem } from '../../../shared/api/generated/types.gen';
 import { canDoIn, useProjectPermissions } from '../../../shared/api/use-project-permissions';
@@ -12,7 +12,7 @@ import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { useSession } from '../../foundation/auth';
-import { valuesOf } from '../../foundation/records';
+import { TrashList, valuesOf } from '../../foundation/records';
 import {
   createWork,
   useDependencies,
@@ -28,6 +28,7 @@ import {
   EMPTY_DRAFT,
   LEVELS,
   SHOWN_STATUSES,
+  WORK_KIND,
   dayIso,
   hasChildren,
   statusTone,
@@ -334,7 +335,21 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [parentKeyword, setParentKeyword] = useState('');
-  const [note, setNote] = useState<string | null>(null);
+  // 작업 상세에서 지우고 돌아오면 그 결과를 한 번 알린다
+  const arrived = (useLocation().state as { note?: string } | null)?.note ?? null;
+  const [note, setNote] = useState<string | null>(arrived);
+  // 휴지통 보기 — 주소에 남아 새로 고침 · 뒤로 가기에 그대로다
+  const [search, setSearch] = useSearchParams();
+  const trash = search.get('trash') === '1';
+  const [trashPage, setTrashPage] = useState(1);
+  const showTrash = (on: boolean) => {
+    const next = new URLSearchParams(search);
+    if (on) next.set('trash', '1');
+    else next.delete('trash');
+    setNote(null);
+    setTrashPage(1);
+    setSearch(next);
+  };
   const requestKey = useRef<string | null>(null);
   const newButtonBox = useRef<HTMLSpanElement>(null);
   const wasCreating = useRef(false);
@@ -366,7 +381,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     page,
     size,
   };
-  const list = useWorkItems(projectId, query);
+  const list = useWorkItems(projectId, query, !trash);
   // 전체 작업 수 — 거르기 없이 건수만 본다(쪽 크기와 무관하게 한 번)
   const everything = useWorkItems(projectId, { page: 1, size: 25 });
   const openIds = flat ? [] : [...expanded];
@@ -529,6 +544,12 @@ export function WorkListPage({ projectId }: { projectId: string }) {
                 </option>
               ))}
             </SelectField>
+            <Checkbox
+              label="휴지통"
+              hint="켜면 삭제한 작업만 보입니다"
+              checked={trash}
+              onChange={(event) => showTrash(event.target.checked)}
+            />
             <details className="relative">
               <summary className="cursor-pointer text-md text-text-link">열 고르기</summary>
               <div className="absolute right-0 z-dropdown mt-1 grid w-max max-w-80 gap-2 rounded-md border border-surface-border bg-surface-popover p-3 shadow-md">
@@ -576,7 +597,32 @@ export function WorkListPage({ projectId }: { projectId: string }) {
       ) : null}
       <div className="grid items-start gap-4 desktop:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="min-w-0" data-design-id="PG-SCH-01:t-wbs">
-          {list.isError ? (
+          {trash ? (
+            <TrashList
+              projectId={projectId}
+              kind={WORK_KIND}
+              label="휴지통의 작업"
+              canWrite={canWrite}
+              page={trashPage}
+              size={25}
+              onPage={setTrashPage}
+              extra={[
+                {
+                  key: 'open',
+                  header: '작업 상세',
+                  cell: (row) => (
+                    <Link
+                      className="text-text-link underline"
+                      aria-label={`상세 보기 — ${row.no}`}
+                      to={`${workPath(projectId, row.id)}?trash=1`}
+                    >
+                      상세 보기
+                    </Link>
+                  ),
+                },
+              ]}
+            />
+          ) : list.isError ? (
             <ErrorState
               error={list.error}
               title="일정을 불러오지 못했습니다"
@@ -607,7 +653,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
               stack
             />
           )}
-          {cut ? (
+          {cut && !trash ? (
             <p className="mt-2 text-md text-text-subtle">
               펼친 작업 가운데 하위 작업이 100건을 넘는 것이 {cut}건 — 앞의 100건만 보입니다.
               나머지는 「작업 찾기」나 상위 작업으로 좁혀 봅니다.

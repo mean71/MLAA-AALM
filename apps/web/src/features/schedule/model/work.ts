@@ -166,6 +166,28 @@ export function toFieldValues(draft: WorkDraft): Record<string, unknown> {
   return values;
 }
 
+/** 변경 요청에 싣는 한 줄 — 칸 하나와 새 값(비우면 null) */
+export interface WorkChange {
+  path: { field: string };
+  new_value: unknown;
+}
+
+/**
+ * 승인된 작업을 고칠 때 — 승인본과 견주어 바뀐 칸만 변경 요청에 싣는다.
+ * 작업 이름이 바뀌면 기록의 제목도 함께 바꾼다(직접 고칠 때와 같게).
+ */
+export function proposalChanges(before: WorkDraft, after: WorkDraft): WorkChange[] {
+  const old = toFieldValues(before);
+  const now = toFieldValues(after);
+  const changes: WorkChange[] = [];
+  for (const key of new Set([...Object.keys(old), ...Object.keys(now)])) {
+    if (old[key] === now[key]) continue;
+    changes.push({ path: { field: key }, new_value: now[key] ?? null });
+    if (key === 'wbs.name') changes.push({ path: { field: 'title' }, new_value: now[key] });
+  }
+  return changes;
+}
+
 /** 서버의 칸 경로를 입력 칸으로 */
 export const FIELD_OF_PATH: Readonly<Record<string, keyof WorkDraft>> = {
   '/title': 'name',

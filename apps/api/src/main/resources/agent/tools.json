@@ -1,0 +1,1105 @@
+{
+ "tools": [
+  {
+   "name": "requirement_list",
+   "mode": "read",
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_projects_project_id_requirements",
+   "service": "RecordReads.requirements",
+   "description": "요구 목록 — 요구와 수용 기준 줄 수. 거르기 · 찾기 · 정렬은 사람 화면의 요구 목록과 같습니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "class": {
+      "type": "string",
+      "description": "분류"
+     },
+     "area_id": {
+      "type": "string",
+      "description": "기능 영역 ID"
+     },
+     "release": {
+      "type": "string",
+      "description": "릴리스"
+     },
+     "moscow": {
+      "type": "string",
+      "description": "우선순위"
+     },
+     "state": {
+      "type": "string",
+      "description": "상태"
+     },
+     "include_discarded": {
+      "type": "boolean",
+      "description": "폐기된 요구도"
+     },
+     "only": {
+      "type": "string",
+      "description": "한 가지만 보기"
+     },
+     "include": {
+      "type": "string",
+      "description": "함께 읽을 것(lines)"
+     },
+     "q": {
+      "type": "string",
+      "description": "찾기 글자"
+     },
+     "sort": {
+      "type": "string",
+      "description": "정렬"
+     },
+     "page": {
+      "type": "integer",
+      "description": "쪽 번호(1부터)",
+      "minimum": 1
+     },
+     "size": {
+      "type": "integer",
+      "description": "쪽 크기(25 · 50 · 100)",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    }
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "area_list",
+   "mode": "read",
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_projects_project_id_requirement_areas",
+   "service": "RecordReads.areas",
+   "description": "기능 영역 목록 — 요구를 묶는 영역(평면).",
+   "input": {
+    "type": "object",
+    "properties": {
+     "include_discarded": {
+      "type": "boolean",
+      "description": "폐기된 영역도"
+     },
+     "use": {
+      "type": "string",
+      "description": "쓰임 거르기"
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    }
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "record_get",
+   "mode": "read",
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_records_record_id",
+   "service": "RecordReads.get",
+   "description": "기록 한 건 — 요구 · 결정 · 작업 · 기능 영역 · 설계 기록 모두. version을 주면 그 버전을 읽습니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "record_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "기록 ID"
+     },
+     "version": {
+      "type": "integer",
+      "description": "읽을 버전(없으면 지금 버전)",
+      "minimum": 1
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "record_id"
+    ]
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "record_versions",
+   "mode": "read",
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_records_record_id_versions",
+   "service": "RecordReads.versions",
+   "description": "기록의 버전 목록 — 누가 언제 어느 길로 넣었는지.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "record_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "기록 ID"
+     },
+     "q": {
+      "type": "string",
+      "description": "찾기 글자"
+     },
+     "filter": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "열 규칙 목록"
+     },
+     "sort": {
+      "type": "string",
+      "description": "정렬"
+     },
+     "group": {
+      "type": "string",
+      "description": "묶기"
+     },
+     "page": {
+      "type": "integer",
+      "description": "쪽 번호(1부터)",
+      "minimum": 1
+     },
+     "size": {
+      "type": "integer",
+      "description": "쪽 크기(25 · 50 · 100)",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "record_id"
+    ]
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "record_compare",
+   "mode": "read",
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_records_record_id_versions_compare",
+   "service": "RecordReads.compare",
+   "description": "기록의 두 버전 비교 — 달라진 칸마다 한 줄.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "record_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "기록 ID"
+     },
+     "from_version": {
+      "type": "integer",
+      "description": "앞 버전",
+      "minimum": 1
+     },
+     "to_version": {
+      "type": "integer",
+      "description": "뒤 버전",
+      "minimum": 1
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "record_id",
+     "from_version",
+     "to_version"
+    ]
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "trace_links",
+   "mode": "read",
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_records_record_id_trace_links",
+   "service": "TraceLinks.list",
+   "description": "기록의 추적 링크 — 나가는 연결(기본)이나 들어오는 연결. 이 프로젝트 안의 연결만 냅니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "record_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "기록 ID"
+     },
+     "direction": {
+      "type": "string",
+      "enum": [
+       "out",
+       "in"
+      ],
+      "description": "out(기본) · in"
+     },
+     "include": {
+      "type": "string",
+      "description": "끊긴 링크도 보려면 ended"
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "record_id"
+    ]
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "change_request_list",
+   "mode": "read",
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_projects_project_id_change_requests",
+   "service": "ChangeRequests.list",
+   "description": "변경 요청 목록 — 올린 요청의 처리 상태를 봅니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "description": "대상 기록 종류"
+     },
+     "target_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "대상 기록 ID"
+     },
+     "status": {
+      "type": "string",
+      "description": "상태(열림 · 낡음 · 반영됨 · 반려됨)"
+     },
+     "q": {
+      "type": "string",
+      "description": "찾기 글자"
+     },
+     "sort": {
+      "type": "string",
+      "description": "정렬"
+     },
+     "page": {
+      "type": "integer",
+      "description": "쪽 번호(1부터)",
+      "minimum": 1
+     },
+     "size": {
+      "type": "integer",
+      "description": "쪽 크기(25 · 50 · 100)",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    }
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "change_request_get",
+   "mode": "read",
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_change_requests_change_request_id",
+   "service": "ChangeRequests.get",
+   "description": "변경 요청 한 건 — 대상마다 바뀔 칸.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "변경 요청 ID"
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "document_view",
+   "mode": "read",
+   "heavy": true,
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_projects_project_id_documents_form",
+   "service": "DocumentViews.view",
+   "description": "문서 보기 — 요구 · 결정 · 일정 양식을 종이 모양으로. section과 cursor로 이어 받습니다. 무거운 요청으로 따로 셉니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "form": {
+      "type": "string",
+      "description": "양식 이름"
+     },
+     "section": {
+      "type": "string",
+      "description": "이어 받을 절"
+     },
+     "cursor": {
+      "type": "string",
+      "description": "이어 받을 자리"
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "form"
+    ]
+   },
+   "optional": false
+  },
+  {
+   "name": "decision_list",
+   "mode": "read",
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_projects_project_id_decisions",
+   "service": "DecisionReads.list",
+   "description": "결정 목록.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string",
+      "description": "찾기 글자"
+     },
+     "filter": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "열 규칙 목록"
+     },
+     "sort": {
+      "type": "string",
+      "description": "정렬"
+     },
+     "page": {
+      "type": "integer",
+      "description": "쪽 번호(1부터)",
+      "minimum": 1
+     },
+     "size": {
+      "type": "integer",
+      "description": "쪽 크기(25 · 50 · 100)",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    }
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "work_item_list",
+   "mode": "read",
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_projects_project_id_work_items",
+   "service": "WorkItemReads.list",
+   "description": "작업 목록 — 일정의 작업.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string",
+      "description": "찾기 글자"
+     },
+     "filter": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "열 규칙 목록"
+     },
+     "sort": {
+      "type": "string",
+      "description": "정렬"
+     },
+     "page": {
+      "type": "integer",
+      "description": "쪽 번호(1부터)",
+      "minimum": 1
+     },
+     "size": {
+      "type": "integer",
+      "description": "쪽 크기(25 · 50 · 100)",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    }
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "work_dependencies",
+   "mode": "read",
+   "optional": true,
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_records_record_id_dependencies",
+   "service": "WorkDependencies.list",
+   "description": "작업의 의존 — 앞 작업과 뒤 작업.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "record_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "작업 기록 ID"
+     },
+     "include_ended": {
+      "type": "boolean",
+      "description": "끊긴 의존도"
+     },
+     "page": {
+      "type": "integer",
+      "description": "쪽 번호(1부터)",
+      "minimum": 1
+     },
+     "size": {
+      "type": "integer",
+      "description": "쪽 크기(25 · 50 · 100)",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "record_id"
+    ]
+   },
+   "heavy": false
+  },
+  {
+   "name": "record_list",
+   "mode": "read",
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_projects_project_id_records",
+   "service": "RecordReads.list",
+   "description": "종류별 기록 목록 — 설계 자료를 포함한 모든 종류. 요구 · 결정 · 작업은 전용 목록도 있습니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "description": "기록 종류 이름"
+     },
+     "include": {
+      "type": "string",
+      "description": "딸린 줄도 읽으려면 lines"
+     },
+     "trash": {
+      "type": "boolean",
+      "description": "휴지통의 기록을 보려면 참"
+     },
+     "q": {
+      "type": "string",
+      "description": "찾기 글자"
+     },
+     "filter": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "열 규칙 목록"
+     },
+     "sort": {
+      "type": "string",
+      "description": "정렬"
+     },
+     "group": {
+      "type": "string",
+      "description": "묶기"
+     },
+     "page": {
+      "type": "integer",
+      "description": "쪽 번호(1부터)",
+      "minimum": 1
+     },
+     "size": {
+      "type": "integer",
+      "description": "쪽 크기(25 · 50 · 100)",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "offset": {
+      "type": "integer",
+      "description": "결과가 5만 자를 넘어 잘렸을 때 이어 받을 글자 위치(결과의 next_offset)",
+      "minimum": 0
+     }
+    }
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "record_create",
+   "mode": "write",
+   "actions": [
+    "@kinds"
+   ],
+   "operation": "post_projects_project_id_records",
+   "service": "RecordWrites.create",
+   "description": "기록 만들기 — kind마다 정해진 칸으로. 승인본이 아닌 초안을 직접 씁니다. mode를 빼면 저장 없이 검사 결과만 돌려줍니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "description": "기록 종류(이 연결이 쓸 수 있는 종류만)",
+      "x-kind": true
+     },
+     "title": {
+      "type": "string",
+      "description": "제목",
+      "maxLength": 500
+     },
+     "field_values": {
+      "type": "object",
+      "description": "kind가 정한 값 칸(아래 oneOf)"
+     },
+     "description": {
+      "type": "string",
+      "description": "설명",
+      "maxLength": 20000
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "preview",
+       "confirm"
+      ],
+      "description": "preview(기본) — 저장 없이 결과만 · confirm — 저장(request_id 필요)"
+     },
+     "request_id": {
+      "type": "string",
+      "description": "확정할 때 필요한 요청 ID(1~200자) — 같은 ID로 다시 부르면 처음 결과를 돌려줍니다",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "kind"
+    ],
+    "x-kind-values": "create"
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "record_update",
+   "mode": "write",
+   "actions": [
+    "@kinds"
+   ],
+   "operation": "put_records_record_id",
+   "service": "RecordWrites.update",
+   "description": "기록 고치기 — 새 버전을 만듭니다. base_version은 읽은 버전이며 그 사이 바뀌었으면 거절합니다. 승인된 기록은 change_request_create로 올립니다. 값 칸은 record_create의 kind별 모양과 같습니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "record_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "기록 ID"
+     },
+     "base_version": {
+      "type": "integer",
+      "description": "읽은 버전",
+      "minimum": 1
+     },
+     "title": {
+      "type": "string",
+      "description": "제목",
+      "maxLength": 500
+     },
+     "field_values": {
+      "type": "object",
+      "description": "고칠 값 칸 — 그 기록 종류의 칸(record_create의 모양과 같음)"
+     },
+     "description": {
+      "type": "string",
+      "description": "설명",
+      "maxLength": 20000
+     },
+     "git_link": {
+      "type": "string",
+      "description": "Git 링크"
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "preview",
+       "confirm"
+      ],
+      "description": "preview(기본) — 저장 없이 결과만 · confirm — 저장(request_id 필요)"
+     },
+     "request_id": {
+      "type": "string",
+      "description": "확정할 때 필요한 요청 ID(1~200자) — 같은 ID로 다시 부르면 처음 결과를 돌려줍니다",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "record_id",
+     "base_version"
+    ]
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "record_delete",
+   "mode": "write",
+   "actions": [
+    "@kinds"
+   ],
+   "operation": "post_records_record_id_delete",
+   "service": "RecordWrites.delete",
+   "description": "휴지통으로 옮기기 — 승인된 적 없는 기록만. 승인된 적 있는 기록의 범위 빼기는 사람이 합니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "record_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "기록 ID"
+     },
+     "base_version": {
+      "type": "integer",
+      "description": "읽은 버전",
+      "minimum": 1
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "preview",
+       "confirm"
+      ],
+      "description": "preview(기본) — 저장 없이 결과만 · confirm — 저장(request_id 필요)"
+     },
+     "request_id": {
+      "type": "string",
+      "description": "확정할 때 필요한 요청 ID(1~200자) — 같은 ID로 다시 부르면 처음 결과를 돌려줍니다",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "record_id",
+     "base_version"
+    ]
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "record_restore",
+   "mode": "write",
+   "actions": [
+    "@kinds"
+   ],
+   "operation": "post_records_record_id_restore",
+   "service": "RecordWrites.restore",
+   "description": "휴지통에서 꺼내기 — 휴지통에 있는 기록만.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "record_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "기록 ID"
+     },
+     "base_version": {
+      "type": "integer",
+      "description": "읽은 버전",
+      "minimum": 1
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "preview",
+       "confirm"
+      ],
+      "description": "preview(기본) — 저장 없이 결과만 · confirm — 저장(request_id 필요)"
+     },
+     "request_id": {
+      "type": "string",
+      "description": "확정할 때 필요한 요청 ID(1~200자) — 같은 ID로 다시 부르면 처음 결과를 돌려줍니다",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "record_id",
+     "base_version"
+    ]
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "records_batch",
+   "mode": "write",
+   "heavy": true,
+   "actions": [
+    "@kinds"
+   ],
+   "operation": "post_projects_project_id_records_batch",
+   "service": "RecordBatchWrites.write",
+   "description": "일괄 쓰기 — 여러 기록을 한 번에, 전부 되거나 하나도 되지 않습니다. 한 번에 한 가지 쓰기 행위의 기록만. 무거운 요청으로 따로 셉니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "description": "건마다 하나",
+      "items": {
+       "type": "object",
+       "properties": {
+        "op": {
+         "type": "string",
+         "description": "create · update"
+        },
+        "client_key": {
+         "type": "string",
+         "description": "건 열쇠(1~100자)",
+         "maxLength": 100
+        },
+        "record_id": {
+         "type": "string",
+         "format": "uuid",
+         "description": "고칠 기록"
+        },
+        "kind": {
+         "type": "string",
+         "description": "만들 기록 종류",
+         "x-kind": true
+        },
+        "base_version": {
+         "type": "integer",
+         "description": "읽은 버전",
+         "minimum": 1
+        },
+        "title": {
+         "type": "string",
+         "description": "제목",
+         "maxLength": 500
+        },
+        "field_values": {
+         "type": "object",
+         "description": "값 칸(record_create의 모양과 같음)"
+        },
+        "reason": {
+         "type": "string",
+         "description": "이유",
+         "maxLength": 20000
+        }
+       },
+       "required": [
+        "op",
+        "client_key"
+       ]
+      }
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "preview",
+       "confirm"
+      ],
+      "description": "preview(기본) — 저장 없이 결과만 · confirm — 저장(request_id 필요)"
+     },
+     "request_id": {
+      "type": "string",
+      "description": "확정할 때 필요한 요청 ID(1~200자) — 같은 ID로 다시 부르면 처음 결과를 돌려줍니다",
+      "maxLength": 200
+     },
+     "write_mode": {
+      "type": "string",
+      "enum": [
+       "전부 아니면 없음",
+       "되는 것만"
+      ],
+      "description": "쓰는 방식(기본 「전부 아니면 없음」 — 지금은 이것만 받습니다)"
+     }
+    },
+    "required": [
+     "items"
+    ]
+   },
+   "optional": false
+  },
+  {
+   "name": "change_request_create",
+   "mode": "write",
+   "actions": [
+    "P-CHANGE-PROPOSE"
+   ],
+   "operation": "post_projects_project_id_change_requests",
+   "service": "ChangeRequests.create",
+   "description": "변경 요청 올리기 — 승인된 기록을 바꾸려면 이 길로 올립니다. 반영은 사람이 합니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "targets": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+       "type": "object",
+       "properties": {
+        "target_id": {
+         "type": "string",
+         "format": "uuid",
+         "description": "대상 기록"
+        },
+        "seen_ver": {
+         "type": "integer",
+         "description": "읽은 버전",
+         "minimum": 1
+        },
+        "changes": {
+         "type": "array",
+         "minItems": 1,
+         "maxItems": 200,
+         "items": {
+          "type": "object",
+          "description": "바꿀 칸 — path · old · new_value"
+         }
+        }
+       },
+       "required": [
+        "target_id",
+        "seen_ver",
+        "changes"
+       ]
+      }
+     },
+     "reason": {
+      "type": "string",
+      "description": "이유",
+      "maxLength": 2000
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "preview",
+       "confirm"
+      ],
+      "description": "preview(기본) — 저장 없이 결과만 · confirm — 저장(request_id 필요)"
+     },
+     "request_id": {
+      "type": "string",
+      "description": "확정할 때 필요한 요청 ID(1~200자) — 같은 ID로 다시 부르면 처음 결과를 돌려줍니다",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "targets"
+    ]
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "trace_link_create",
+   "mode": "write",
+   "actions": [
+    "@kinds"
+   ],
+   "operation": "post_trace_links",
+   "service": "TraceLinks.link",
+   "description": "추적 링크 잇기 — 출발 기록에서 상대 기록으로.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "from_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "출발 기록"
+     },
+     "from_ver": {
+      "type": "integer",
+      "description": "출발 버전",
+      "minimum": 1
+     },
+     "to_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "상대 기록"
+     },
+     "to_ver": {
+      "type": "integer",
+      "description": "상대 버전",
+      "minimum": 1
+     },
+     "kind": {
+      "type": "string",
+      "description": "링크 종류",
+      "maxLength": 100
+     },
+     "to_clause": {
+      "type": "string",
+      "description": "상대 조항",
+      "maxLength": 500
+     },
+     "reason": {
+      "type": "string",
+      "description": "이유",
+      "maxLength": 20000
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "preview",
+       "confirm"
+      ],
+      "description": "preview(기본) — 저장 없이 결과만 · confirm — 저장(request_id 필요)"
+     },
+     "request_id": {
+      "type": "string",
+      "description": "확정할 때 필요한 요청 ID(1~200자) — 같은 ID로 다시 부르면 처음 결과를 돌려줍니다",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "from_id",
+     "to_id"
+    ]
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "work_dependency_create",
+   "mode": "write",
+   "optional": true,
+   "actions": [
+    "P-TASK"
+   ],
+   "operation": "post_records_record_id_dependencies",
+   "service": "WorkDependencies.link",
+   "description": "작업 의존 잇기 — 이 작업(뒤)이 다른 작업(앞)을 기다립니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "record_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "뒤 작업 기록 ID"
+     },
+     "before_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "앞 작업 기록 ID"
+     },
+     "kind": {
+      "type": "string",
+      "description": "의존 종류"
+     },
+     "base_version": {
+      "type": "integer",
+      "description": "뒤 작업의 읽은 버전",
+      "minimum": 1
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "preview",
+       "confirm"
+      ],
+      "description": "preview(기본) — 저장 없이 결과만 · confirm — 저장(request_id 필요)"
+     },
+     "request_id": {
+      "type": "string",
+      "description": "확정할 때 필요한 요청 ID(1~200자) — 같은 ID로 다시 부르면 처음 결과를 돌려줍니다",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "record_id",
+     "before_id",
+     "kind",
+     "base_version"
+    ]
+   },
+   "heavy": false
+  }
+ ]
+}

@@ -95,7 +95,7 @@ class AgentBoundaryTests {
         .check(CLASSES);
   }
 
-  /** MCP 라이브러리 import는 MCP 입구만 */
+  /** MCP 라이브러리 import는 MCP 입구만 — 입구 쪽에는 실제로 쓰는 코드가 있어야 한다(빈 규칙으로 통과하지 않게) */
   @Test
   void MCP_라이브러리는_MCP_입구만() {
     noClasses()
@@ -104,6 +104,47 @@ class AgentBoundaryTests {
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(MCP_LIBRARY)
+        .allowEmptyShould(false)
+        .check(CLASSES);
+    assertThat(
+            CLASSES.stream()
+                .filter(k -> k.getPackageName().startsWith("dev.mlaa.agent.mcp"))
+                .filter(k ->
+                    k.getDirectDependenciesFromSelf().stream()
+                        .anyMatch(d ->
+                            d.getTargetClass()
+                                .getPackageName()
+                                .startsWith("io.modelcontextprotocol")))
+                .count())
+        .isPositive();
+  }
+
+  /** 관문 우회 0 — 입구는 도구 구현(읽기 · 쓰기 · 등록표)을 직접 부르지 않고, 도구의 run은 관문만 부른다 */
+  @Test
+  void 입구는_관문만_거치고_도구_run은_관문만_부른다() {
+    noClasses()
+        .that()
+        .resideInAPackage("dev.mlaa.agent.mcp..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage(
+            "dev.mlaa.agent.context..", "dev.mlaa.agent.write..", "dev.mlaa.agent.registry..")
+        .allowEmptyShould(false)
+        .check(CLASSES);
+    noClasses()
+        .that()
+        .resideOutsideOfPackages("dev.mlaa.agent.gateway..", "dev.mlaa.agent.registry..")
+        .and()
+        .haveSimpleNameNotEndingWith("Tests")
+        .should()
+        .callMethodWhere(
+            com.tngtech.archunit.base.DescribedPredicate
+                .<com.tngtech.archunit.core.domain.JavaMethodCall>describe(
+                    "도구 정의의 run",
+                    call ->
+                        call.getTarget().getName().equals("run")
+                            && call.getTargetOwner()
+                                .isAssignableTo("dev.mlaa.agent.gateway.ToolDefinition")))
         .allowEmptyShould(true)
         .check(CLASSES);
   }

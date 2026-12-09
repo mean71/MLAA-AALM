@@ -67,29 +67,67 @@ public class AgentGateway {
    * @param tools 도구 이름들
    * @param sourceVersion 판정에 쓴 조직의 권한 판 — 권한이 바뀌면 달라진다
    */
-  public record ToolList(List<String> tools, @Nullable Integer sourceVersion) {}
+  public record ToolList(
+      List<String> tools, @Nullable Integer sourceVersion, Set<String> allowedActions) {}
+
+  /** 도구 목록에 싣을 도구와 그 입력 모양 */
+  public record ToolView(
+      String name, String description, java.util.Map<String, Object> inputSchema) {}
+
+  /** 도구 목록에 싣을 것 — 이 연결이 지금 부를 수 있는 도구마다 이름 · 설명 · 입력 모양, 권한 판과 함께 */
+  public record ToolCatalog(List<ToolView> tools, @Nullable Integer sourceVersion) {}
 
   /** 지금 부를 수 있는 도구와 그 판정에 쓴 권한 판 */
   public ToolList tools(AgentConnection connection) {
     return new TransactionTemplate(transactions)
         .execute(status -> {
           scope.organization(connection.organizationId());
-          Integer[] version = new Integer[1];
-          List<String> names = new ArrayList<>();
+          return listed(connection);
+        });
+  }
+
+  /** 지금 부를 수 있는 도구를 입력 모양과 함께 — 값 목록(종류)은 이 연결이 할 수 있는 행위 안으로 줄어든다 */
+  public ToolCatalog catalog(AgentConnection connection) {
+    return new TransactionTemplate(transactions)
+        .execute(status -> {
+          scope.organization(connection.organizationId());
+          ToolList list = listed(connection);
+          Set<String> names = Set.copyOf(list.tools());
+          List<ToolView> views = new ArrayList<>();
           for (ToolDefinition tool : all()) {
-            if (callable(connection, tool, version)) {
-              names.add(tool.name());
+            if (names.contains(tool.name())) {
+              views.add(
+                  new ToolView(
+                      tool.name(), tool.description(), tool.inputSchema(list.allowedActions())));
             }
           }
-          return new ToolList(List.copyOf(names), version[0]);
+          return new ToolCatalog(List.copyOf(views), list.sourceVersion());
         });
+  }
+
+  private ToolList listed(AgentConnection connection) {
+    Integer[] version = new Integer[1];
+    java.util.Map<String, Boolean> judged = new java.util.HashMap<>();
+    List<String> names = new ArrayList<>();
+    for (ToolDefinition tool : all()) {
+      if (callable(connection, tool, version, judged)) {
+        names.add(tool.name());
+      }
+    }
+    Set<String> allowed =
+        judged.entrySet().stream()
+            .filter(java.util.Map.Entry::getValue)
+            .map(java.util.Map.Entry::getKey)
+            .collect(Collectors.toUnmodifiableSet());
+    return new ToolList(List.copyOf(names), version[0], allowed);
   }
 
   /** 도구를 부른다 — 거절하면 예외, 실행하면 결과. 어느 쪽이든 접근 기록 한 줄이 남는다 */
   public ToolResult call(AgentConnection connection, ToolCall call) {
     ToolDefinition tool = find(call.tool());
     String requestId = requestId(call);
-    String action = tool.action(call);
+    // 호출이 가리킨 기록이나 종류로 정해지는 행위는 관문 판정 안에서 정한다 — 한도에 걸린 호출은 도구의 첫 행위로 남긴다
+    String action = tool.actions().get(0);
     UUID connectionId = connection.connectionId();
     try {
       limits.acquire(connectionId);
@@ -115,6 +153,7 @@ public class AgentGateway {
     }
     boolean preview = tool.writes() && call.mode() != ToolCall.Mode.CONFIRM;
     Check check = check(connection, tool, call, action);
+    action = check.action;
     if (check.refusal != null) {
       log.denied(
           connection.account(), action, connection.projectId(), check.refusal, check.sourceVersion);
@@ -182,7 +221,11 @@ public class AgentGateway {
 
   /** 관문의 판정 — 거절이면 까닭과 판 */
   private record Check(
-      @Nullable Refusal refusal, @Nullable Integer sourceVersion, @Nullable Target target) {}
+      @Nullable Refusal refusal,
+      @Nullable Integer sourceVersion,
+      @Nullable Target target,
+      String action,
+      @Nullable String message) {}
 
   private Check check(
       AgentConnection connection, ToolDefinition tool, ToolCall call, String action) {
@@ -195,41 +238,60 @@ public class AgentGateway {
             RecordAccess.Snapshot snapshot = records.find(recordId, null);
             // 없는 기록과 다른 프로젝트의 기록은 같은 모습으로 거절한다
             if (snapshot == null || !snapshot.projectId().equals(connection.projectId())) {
-              return new Check(Refusal.NOT_VISIBLE, null, null);
+              return new Check(Refusal.NOT_VISIBLE, null, null, action, null);
             }
             target = new Target(snapshot.id(), snapshot.version());
           }
-          if (!authorization.agentCallable(action)) {
-            return new Check(Refusal.ACTION_NOT_PERMITTED, null, target);
+          String resolved = tool.action(call);
+          if (!authorization.agentCallable(resolved)) {
+            return new Check(Refusal.ACTION_NOT_PERMITTED, null, target, resolved, null);
           }
           if (tool.writes() && !connection.writeAllowed()) {
-            return new Check(Refusal.OUT_OF_SCOPE, null, target);
+            return new Check(Refusal.OUT_OF_SCOPE, null, target, resolved, null);
           }
           AuthorizationPort.Judgement judgement =
-              authorization.judge(connection.account(), action, connection.projectId());
+              authorization.judge(connection.account(), resolved, connection.projectId());
           if (!judgement.allowed()) {
-            return new Check(Refusal.PERMISSION_VERSION_CHANGED, judgement.sourceVersion(), target);
+            return new Check(
+                Refusal.PERMISSION_VERSION_CHANGED,
+                judgement.sourceVersion(),
+                target,
+                resolved,
+                null);
           }
-          return new Check(null, judgement.sourceVersion(), target);
+          String rule = tool.refusal(connection, call);
+          if (rule != null) {
+            return new Check(
+                Refusal.OUT_OF_SCOPE, judgement.sourceVersion(), target, resolved, rule);
+          }
+          return new Check(null, judgement.sourceVersion(), target, resolved, null);
         });
   }
 
-  private boolean callable(AgentConnection connection, ToolDefinition tool, Integer[] version) {
+  private boolean callable(
+      AgentConnection connection,
+      ToolDefinition tool,
+      Integer[] version,
+      java.util.Map<String, Boolean> judged) {
     if (tool.writes() && !connection.writeAllowed()) {
       return false;
     }
+    boolean any = false;
     for (String action : tool.actions()) {
-      if (!authorization.agentCallable(action)) {
-        continue;
+      Boolean known = judged.get(action);
+      if (known == null) {
+        known = false;
+        if (authorization.agentCallable(action)) {
+          AuthorizationPort.Judgement judgement =
+              authorization.judge(connection.account(), action, connection.projectId());
+          version[0] = judgement.sourceVersion();
+          known = judgement.allowed();
+        }
+        judged.put(action, known);
       }
-      AuthorizationPort.Judgement judgement =
-          authorization.judge(connection.account(), action, connection.projectId());
-      version[0] = judgement.sourceVersion();
-      if (judgement.allowed()) {
-        return true;
-      }
+      any |= known;
     }
-    return false;
+    return any;
   }
 
   private static MlaaException refusal(Check check) {
@@ -238,7 +300,10 @@ public class AgentGateway {
       case ACTION_NOT_PERMITTED ->
           new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "이 도구는 에이전트가 부를 수 없습니다").audited();
       case OUT_OF_SCOPE ->
-          new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "이 연결은 읽기만 할 수 있습니다").audited();
+          new MlaaException(
+                  ErrorCode.ACTION_NOT_PERMITTED,
+                  check.message == null ? "이 연결은 읽기만 할 수 있습니다" : check.message)
+              .audited();
       case PERMISSION_VERSION_CHANGED ->
           new MlaaException(
                   ErrorCode.ACTION_NOT_PERMITTED,

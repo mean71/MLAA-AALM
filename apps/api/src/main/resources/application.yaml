@@ -71,6 +71,9 @@ mlaa:
     concurrent-per-connection: 2
     concurrent-total: 5
     busy-retry-after: 1s
+    mcp:
+      # 원격 MCP 끝점 — 기본 꺼짐. 연결을 확인하는 인증 사슬이 들어온 뒤에만 켠다
+      enabled: false
   bootstrap:
     # 첫 서비스 관리자 설치 명령(한 번 실행 — --mlaa.bootstrap.run=first-admin). 운영 조직 이름은 공개 설정이라 공통에 둔다.
     # 첫 관리자 이름 · 주소(admin-name · admin-email)는 실행 때만 준다 — 개인정보라 저장소에 두지 않는다

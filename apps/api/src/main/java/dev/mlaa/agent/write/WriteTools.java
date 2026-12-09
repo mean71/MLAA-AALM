@@ -1,0 +1,468 @@
+package dev.mlaa.agent.write;
+
+import dev.mlaa.agent.gateway.AgentConnection;
+import dev.mlaa.agent.gateway.ToolCall;
+import dev.mlaa.agent.gateway.ToolDefinition;
+import dev.mlaa.agent.gateway.ToolResult;
+import dev.mlaa.agent.registry.Args;
+import dev.mlaa.agent.registry.KindCatalog;
+import dev.mlaa.agent.registry.SpecTool;
+import dev.mlaa.agent.registry.ToolRegistry;
+import dev.mlaa.alm.planning.api.WorkDependencies;
+import dev.mlaa.alm.planning.api.WorkDtos.DependencyCreate;
+import dev.mlaa.foundation.changerequest.api.ChangeRequests;
+import dev.mlaa.foundation.changerequest.api.TraceLinks;
+import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Create;
+import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Write;
+import dev.mlaa.foundation.records.api.RecordAccess;
+import dev.mlaa.foundation.records.api.RecordBatchWrites;
+import dev.mlaa.foundation.records.api.RecordReads;
+import dev.mlaa.foundation.records.api.RecordWrites;
+import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchRequest;
+import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchResult;
+import dev.mlaa.foundation.records.dto.RecordDtos.BaseVersion;
+import dev.mlaa.foundation.records.dto.RecordDtos.Moved;
+import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
+import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
+import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
+import dev.mlaa.foundation.records.dto.RecordDtos.VersionItem;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.port.RequestLedgerPort;
+import jakarta.validation.Validator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * 쓰기 도구 여덟 — 사람 화면과 같은 쓰기 서비스를 부른다. 방식(mode)이 미리보기면(기본) 관문이 같은 호출을 저장 없이 돌리고, 확정이면 요청 ID로 저장한다.
+ *
+ * <p>요청 열쇠의 연산 ID · 상태 · 입력은 사람 길의 컨트롤러와 같다 — 같은 장부에서 재시도 규칙이 같다.
+ */
+@Configuration(proxyBeanMethods = false)
+class WriteTools {
+
+  private static final String PREVIEW_NO = "확정 때 정해짐";
+  private static final String DELETE_REFUSAL = "사람이 하는 지우기입니다 — 범위에서 빼기는 사람 화면에서, 승인본은 변경 요청으로 하세요";
+  private static final String RESTORE_REFUSAL = "휴지통에 있는 기록만 꺼낼 수 있습니다 — 폐기를 되돌리는 일은 사람이 합니다";
+
+  private final ToolRegistry registry;
+  private final KindCatalog kinds;
+  private final RecordWrites writes;
+  private final RecordReads reads;
+  private final RecordBatchWrites batches;
+  private final ChangeRequests changeRequests;
+  private final TraceLinks traces;
+  private final WorkDependencies dependencies;
+  private final RecordAccess access;
+  private final Validator validator;
+  private final TextGuard guard;
+
+  WriteTools(
+      ToolRegistry registry,
+      KindCatalog kinds,
+      RecordWrites writes,
+      RecordReads reads,
+      RecordBatchWrites batches,
+      ChangeRequests changeRequests,
+      TraceLinks traces,
+      WorkDependencies dependencies,
+      RecordAccess access,
+      Validator validator,
+      TextGuard guard) {
+    this.registry = registry;
+    this.kinds = kinds;
+    this.writes = writes;
+    this.reads = reads;
+    this.batches = batches;
+    this.changeRequests = changeRequests;
+    this.traces = traces;
+    this.dependencies = dependencies;
+    this.access = access;
+    this.validator = validator;
+    this.guard = guard;
+  }
+
+  private static boolean confirm(ToolCall call) {
+    return call.mode() == ToolCall.Mode.CONFIRM;
+  }
+
+  /** 확정이면 사람 길과 같은 요청 열쇠, 미리보기면 없음(장부에 남지 않는다) */
+  private RequestLedgerPort.@Nullable Key key(
+      ToolCall call, String operation, int status, Object... inputs) {
+    if (!confirm(call)) {
+      return null;
+    }
+    String id = call.requestId();
+    if (id == null || id.isBlank()) {
+      throw Args.bad("request_id", "확정하려면 요청 ID가 필요합니다");
+    }
+    return RequestLedgerPort.Key.of(id, operation, status, inputs);
+  }
+
+  private static Map<String, Object> body(ToolCall call) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("mode", confirm(call) ? "confirm" : "preview");
+    return body;
+  }
+
+  private static UUID recordId(ToolCall call) {
+    return new Args(call.arguments()).uuid("record_id");
+  }
+
+  private RecordAccess.Snapshot snapshot(UUID id) {
+    RecordAccess.Snapshot snapshot = access.find(id, null);
+    if (snapshot == null) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    return snapshot;
+  }
+
+  private String actionOfKind(@Nullable String kind) {
+    String action = kind == null ? null : kinds.action(kind);
+    if (action == null) {
+      throw Args.bad("kind", "알 수 없는 기록 종류입니다");
+    }
+    return action;
+  }
+
+  @Bean
+  ToolDefinition recordCreate() {
+    return SpecTool.of(
+            registry.get("record_create"),
+            kinds,
+            (c, call) -> {
+              guard.check(call.arguments());
+              Args a = new Args(call.arguments());
+              RecordCreate request =
+                  a.dto(
+                      a.only(Set.of("kind", "title", "field_values", "description")),
+                      RecordCreate.class,
+                      validator);
+              actionOfKind(request.kind());
+              Saved saved =
+                  writes.create(
+                      c.account(),
+                      c.projectId(),
+                      request,
+                      key(call, "post_projects_project_id_records", 201, c.projectId(), request));
+              Map<String, Object> body = body(call);
+              if (confirm(call)) {
+                body.put("id", saved.id());
+                body.put("version", saved.version());
+                body.put("line_keys", saved.lineKeys());
+                return ToolResult.of(body, saved.id(), saved.version());
+              }
+              body.put("valid", true);
+              body.put("no", PREVIEW_NO);
+              Map<String, Object> will = new LinkedHashMap<>();
+              will.put("kind", request.kind());
+              will.put("title", request.title());
+              will.put("field_values", request.fieldValues());
+              will.put("description", request.description());
+              body.put("will_create", will);
+              return ToolResult.of(body);
+            })
+        .actionBy(call -> actionOfKindOrFirst(new Args(call.arguments()).text("kind")));
+  }
+
+  /** 종류를 모르면 첫 행위로 판정을 받고 실행에서 입력 오류로 거절한다 */
+  private String actionOfKindOrFirst(@Nullable String kind) {
+    String action = kind == null ? null : kinds.action(kind);
+    return action != null ? action : kinds.allActions().iterator().next();
+  }
+
+  @Bean
+  ToolDefinition recordUpdate() {
+    return SpecTool.of(
+            registry.get("record_update"),
+            kinds,
+            (c, call) -> {
+              guard.check(call.arguments());
+              Args a = new Args(call.arguments());
+              UUID id = a.uuid("record_id");
+              RecordUpdate request =
+                  a.dto(
+                      a.only(
+                          Set.of(
+                              "base_version", "title", "field_values", "description", "git_link")),
+                      RecordUpdate.class,
+                      validator);
+              Saved saved =
+                  writes.update(
+                      c.account(),
+                      id,
+                      request,
+                      key(call, "put_records_record_id", 200, id, request));
+              Map<String, Object> body = body(call);
+              if (confirm(call)) {
+                body.put("id", saved.id());
+                body.put("version", saved.version());
+                body.put("line_keys", saved.lineKeys());
+                return ToolResult.of(body, saved.id(), saved.version());
+              }
+              body.put("valid", true);
+              body.put("base_version", request.baseVersion());
+              // 같은 트랜잭션 안에서 기준 판과 새 판을 견준다 — 되돌려지므로 저장되지 않는다
+              body.put(
+                  "changes",
+                  saved.version() == request.baseVersion()
+                      ? List.of()
+                      : reads
+                          .compare(c.account(), id, request.baseVersion(), saved.version())
+                          .changes());
+              return ToolResult.of(body);
+            })
+        .onRecord(WriteTools::recordId)
+        .actionBy(call -> snapshot(recordId(call)).writeAction());
+  }
+
+  @Bean
+  ToolDefinition recordDelete() {
+    return SpecTool.of(
+            registry.get("record_delete"),
+            kinds,
+            (c, call) -> {
+              Args a = new Args(call.arguments());
+              UUID id = a.uuid("record_id");
+              BaseVersion request =
+                  a.dto(a.only(Set.of("base_version")), BaseVersion.class, validator);
+              Moved moved =
+                  writes.delete(
+                      c.account(),
+                      id,
+                      request.baseVersion(),
+                      key(call, "post_records_record_id_delete", 200, id, request));
+              return moved(call, moved, "trash");
+            })
+        .onRecord(WriteTools::recordId)
+        .actionBy(call -> snapshot(recordId(call)).writeAction())
+        .refusing((c, call) -> {
+          UUID id = recordId(call);
+          RecordAccess.Snapshot snapshot = snapshot(id);
+          return approvedBefore(c, snapshot) ? DELETE_REFUSAL : null;
+        });
+  }
+
+  /** 승인된 적 있는 기록인가 — 지금 승인본이거나 버전 가운데 승인된 것이 있다 */
+  private boolean approvedBefore(AgentConnection c, RecordAccess.Snapshot snapshot) {
+    if (snapshot.approvedVersion() != null) {
+      return true;
+    }
+    int page = 1;
+    while (true) {
+      var versions =
+          reads.versions(c.account(), snapshot.id(), null, null, null, null, null, page, 100);
+      for (VersionItem item : versions.items()) {
+        if (item.approved()) {
+          return true;
+        }
+      }
+      if (page * 100 >= versions.total() || versions.items().isEmpty()) {
+        return false;
+      }
+      page++;
+    }
+  }
+
+  @Bean
+  ToolDefinition recordRestore() {
+    return SpecTool.of(
+            registry.get("record_restore"),
+            kinds,
+            (c, call) -> {
+              Args a = new Args(call.arguments());
+              UUID id = a.uuid("record_id");
+              BaseVersion request =
+                  a.dto(a.only(Set.of("base_version")), BaseVersion.class, validator);
+              Moved moved =
+                  writes.restore(
+                      c.account(),
+                      id,
+                      request.baseVersion(),
+                      key(call, "post_records_record_id_restore", 200, id, request));
+              return moved(call, moved, "restore");
+            })
+        .onRecord(WriteTools::recordId)
+        .actionBy(call -> snapshot(recordId(call)).writeAction())
+        .refusing((c, call) -> snapshot(recordId(call)).trashed() ? null : RESTORE_REFUSAL);
+  }
+
+  private static ToolResult moved(ToolCall call, Moved moved, String what) {
+    Map<String, Object> body = body(call);
+    body.put("id", moved.id());
+    body.put("version", moved.version());
+    if (!confirm(call)) {
+      body.put("valid", true);
+      body.put("would", what);
+    }
+    return confirm(call) ? ToolResult.of(body, moved.id(), moved.version()) : ToolResult.of(body);
+  }
+
+  @Bean
+  ToolDefinition recordsBatch() {
+    return SpecTool.of(
+            registry.get("records_batch"),
+            kinds,
+            (c, call) -> {
+              guard.check(call.arguments());
+              Args a = new Args(call.arguments());
+              Map<String, Object> source = new LinkedHashMap<>(a.only(Set.of("items")));
+              String mode = a.text("write_mode");
+              source.put("mode", mode == null ? "전부 아니면 없음" : mode);
+              BatchRequest request = a.dto(source, BatchRequest.class, validator);
+              BatchResult result =
+                  batches.write(
+                      c.account(),
+                      c.projectId(),
+                      request,
+                      key(
+                          call,
+                          "post_projects_project_id_records_batch",
+                          201,
+                          c.projectId(),
+                          request));
+              Map<String, Object> body = body(call);
+              body.put("results", result.results());
+              return ToolResult.of(body);
+            })
+        .actionBy(this::batchAction);
+  }
+
+  /** 일괄 쓰기의 행위 — 건들은 모두 같은 행위여야 하며(서비스가 강제) 첫 건으로 판정을 받는다 */
+  @SuppressWarnings("unchecked")
+  private String batchAction(ToolCall call) {
+    Object items = call.arguments().get("items");
+    if (items instanceof List<?> list
+        && !list.isEmpty()
+        && list.get(0) instanceof Map<?, ?> first) {
+      Map<String, Object> item = (Map<String, Object>) first;
+      Object kind = item.get("kind");
+      if (kind instanceof String text && kinds.action(text) != null) {
+        return kinds.action(text);
+      }
+      Object record = item.get("record_id");
+      if (record instanceof String text) {
+        try {
+          RecordAccess.Snapshot snapshot = access.find(UUID.fromString(text), null);
+          if (snapshot != null) {
+            return snapshot.writeAction();
+          }
+        } catch (IllegalArgumentException e) {
+          // 형식 오류는 실행에서 입력 오류로 거절한다
+        }
+      }
+    }
+    return kinds.allActions().iterator().next();
+  }
+
+  @Bean
+  ToolDefinition changeRequestCreate() {
+    return SpecTool.of(
+        registry.get("change_request_create"),
+        kinds,
+        (c, call) -> {
+          guard.check(call.arguments());
+          Args a = new Args(call.arguments());
+          Create request = a.dto(a.only(Set.of("targets", "reason")), Create.class, validator);
+          var changed =
+              changeRequests.create(
+                  c.account(),
+                  c.projectId(),
+                  request,
+                  key(
+                      call,
+                      "post_projects_project_id_change_requests",
+                      201,
+                      c.projectId(),
+                      request));
+          Map<String, Object> body = body(call);
+          if (confirm(call)) {
+            body.put("id", changed.id());
+            body.put("version", changed.version());
+            return ToolResult.of(body);
+          }
+          body.put("valid", true);
+          body.put("targets", request.targets().size());
+          return ToolResult.of(body);
+        });
+  }
+
+  @Bean
+  ToolDefinition traceLinkCreate() {
+    return SpecTool.of(
+            registry.get("trace_link_create"),
+            kinds,
+            (c, call) -> {
+              guard.check(call.arguments());
+              Args a = new Args(call.arguments());
+              Write request =
+                  a.dto(
+                      a.only(
+                          Set.of(
+                              "from_id",
+                              "from_ver",
+                              "to_id",
+                              "to_ver",
+                              "kind",
+                              "to_clause",
+                              "reason")),
+                      Write.class,
+                      validator);
+              var linked =
+                  traces.link(c.account(), request, key(call, "post_trace_links", 201, request));
+              Map<String, Object> body = body(call);
+              if (confirm(call)) {
+                body.put("id", linked.id());
+                body.put("from_ver", linked.fromVersion());
+                body.put("to_ver", linked.toVersion());
+                body.put("kind", linked.kind());
+              } else {
+                body.put("valid", true);
+              }
+              return ToolResult.of(body);
+            })
+        .onRecord(call -> new Args(call.arguments()).uuid("from_id"))
+        .actionBy(call -> snapshot(new Args(call.arguments()).uuid("from_id")).writeAction());
+  }
+
+  @Bean
+  ToolDefinition workDependencyCreate() {
+    return SpecTool.of(
+            registry.get("work_dependency_create"),
+            kinds,
+            (c, call) -> {
+              Args a = new Args(call.arguments());
+              UUID id = a.uuid("record_id");
+              UUID before = a.uuid("before_id");
+              RecordAccess.Snapshot other = access.find(before, null);
+              if (other == null || !other.projectId().equals(c.projectId())) {
+                throw new MlaaException(ErrorCode.NOT_VISIBLE);
+              }
+              DependencyCreate request =
+                  a.dto(
+                      a.only(Set.of("before_id", "kind", "base_version")),
+                      DependencyCreate.class,
+                      validator);
+              var created =
+                  dependencies.link(
+                      c.account(),
+                      id,
+                      request,
+                      key(call, "post_records_record_id_dependencies", 200, id, request));
+              Map<String, Object> body = body(call);
+              if (confirm(call)) {
+                body.put("id", created.id());
+              } else {
+                body.put("valid", true);
+              }
+              return ToolResult.of(body);
+            })
+        .onRecord(WriteTools::recordId);
+  }
+}

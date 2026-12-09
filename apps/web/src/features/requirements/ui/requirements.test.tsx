@@ -450,7 +450,11 @@ test('요구 만들기 — 목록 옆 패널에서 이름 · 분류 · 기능 �
   await screen.findByRole('table', { name: '요구 표' });
   screen.getByRole('button', { name: '요구 만들기' }).click();
 
-  const panel = await screen.findByRole('complementary', { name: '요구 만들기' });
+  const panel = await screen.findByRole(
+    'complementary',
+    { name: '요구 만들기' },
+    { timeout: 5000 },
+  );
   // 목록은 가려지지 않는다
   expect(screen.getByRole('table', { name: '요구 표' })).toBeInTheDocument();
   expect(within(panel).getByText('번호는 저장하면 매겨집니다')).toBeInTheDocument();

@@ -2,6 +2,8 @@ package dev.mlaa.reporting.docs.mapper;
 
 import dev.mlaa.reporting.docs.domain.AreaLine;
 import dev.mlaa.reporting.docs.domain.DecisionLine;
+import dev.mlaa.reporting.docs.domain.ExportKindCount;
+import dev.mlaa.reporting.docs.domain.ExportRow;
 import dev.mlaa.reporting.docs.domain.LinkedRecord;
 import dev.mlaa.reporting.docs.domain.RecordLine;
 import dev.mlaa.reporting.docs.domain.RecordText;
@@ -75,4 +77,17 @@ public interface DocumentMapper {
 
   /** 요구 줄들에서 나가는 살아 있는 링크(상대가 요구일 때) */
   List<TraceRef> traceRefs(@Param("ids") List<UUID> ids);
+
+  /** 프로젝트 전체 내보내기 — 기록 종류마다 휴지통 밖 · 안 건수(영구 삭제 제외, 종류 이름 순) */
+  List<ExportKindCount> exportKindCounts(@Param("projectId") UUID projectId);
+
+  /** 프로젝트 전체 내보내기 — 기록 밖 구역(추적 링크 · 작업 의존 · 변경 요청 · 담당 · 기준선 · 기준선 구성 · 재확인 대상)의 건수 */
+  int exportCount(@Param("section") String section, @Param("projectId") UUID projectId);
+
+  /** 그 구역의 줄을 열쇠 순으로 한 쪽 — after 뒤의 limit 줄. 두 끝이 모두 이 프로젝트 안인 줄만 */
+  List<ExportRow> exportRows(
+      @Param("section") String section,
+      @Param("projectId") UUID projectId,
+      @Param("after") @Nullable String after,
+      @Param("limit") int limit);
 }

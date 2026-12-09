@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import dev.mlaa.agent.policy.AgentRejection;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.config.AuthProperties;
@@ -138,6 +137,9 @@ class AgentToolsIntegrationTests {
     ToolResult viaTool = confirm(writer, "record_create", "eq-1", area("로그인"));
     JsonNode a = human(viaHuman);
     JsonNode b = human(idOf(viaTool));
+    // 번호(rg.no)는 만든 차례로 매겨지므로 같은 칸만 본다
+    ((tools.jackson.databind.node.ObjectNode) a.path("field_values")).remove("rg.no");
+    ((tools.jackson.databind.node.ObjectNode) b.path("field_values")).remove("rg.no");
     for (String key : new String[] {"kind", "title", "version", "field_values"}) {
       assertThat(b.path(key)).as(key).isEqualTo(a.path(key));
     }
@@ -167,7 +169,8 @@ class AgentToolsIntegrationTests {
   @Test
   void 쓰기를_허용하지_않은_연결은_쓰기_도구를_부를_수_없다() {
     assertThatThrownBy(() -> confirm(reader, "record_create", "ro-1", area("거절")))
-        .isInstanceOf(AgentRejection.class);
+        .isInstanceOf(MlaaException.class)
+        .hasMessageContaining("읽기만");
     assertThat(gateway.tools(reader).tools()).doesNotContain("record_create");
     assertThat(gateway.tools(writer).tools()).contains("record_create", "record_get");
   }

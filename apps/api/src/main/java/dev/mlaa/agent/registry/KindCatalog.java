@@ -5,13 +5,17 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,11 +28,19 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class KindCatalog {
 
-  private final KindSource source;
+  /** 제품의 종류 정의 자리 — 기록 등록부와 같다 */
+  static final String PRODUCT_KINDS = "classpath*:kinds/**/*.json";
+
+  private final List<KindSource> sources;
   private volatile @Nullable Map<String, JsonNode> kinds;
 
-  KindCatalog(KindSource source) {
-    this.source = source;
+  @Autowired
+  KindCatalog(ObjectProvider<KindSource> sources) {
+    this(sources.orderedStream().toList());
+  }
+
+  KindCatalog(List<KindSource> sources) {
+    this.sources = sources;
   }
 
   /** 종류 이름 → 쓰기 행위 */
@@ -158,7 +170,14 @@ public class KindCatalog {
       JsonMapper mapper = JsonMapper.builder().build();
       Map<String, JsonNode> read = new LinkedHashMap<>();
       try {
-        for (Resource file : source.files()) {
+        List<Resource> files =
+            new ArrayList<>(
+                Arrays.asList(
+                    new PathMatchingResourcePatternResolver().getResources(PRODUCT_KINDS)));
+        for (KindSource source : sources) {
+          files.addAll(source.files());
+        }
+        for (Resource file : files) {
           try (InputStream in = file.getInputStream()) {
             JsonNode node = mapper.readTree(in);
             read.put(node.path("kind").asString(), node);

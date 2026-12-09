@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 도구 목록 크기 — 모든 행위가 허용된 가장 큰 경우가 한 번에 5만 글자 안인지 잰다(DB 없이). */
@@ -18,12 +17,7 @@ class ToolCatalogSizeTests {
 
   @Test
   void 모든_행위가_허용된_도구_목록이_한도_안이다() throws Exception {
-    KindSource source =
-        () ->
-            List.of(
-                new PathMatchingResourcePatternResolver()
-                    .getResources("classpath*:kinds/**/*.json"));
-    KindCatalog kinds = new KindCatalog(source);
+    KindCatalog kinds = new KindCatalog(List.<KindSource>of());
     ToolRegistry registry = new ToolRegistry();
     Set<String> all = new java.util.TreeSet<>(kinds.allActions());
     for (ToolSpec spec : registry.all()) {

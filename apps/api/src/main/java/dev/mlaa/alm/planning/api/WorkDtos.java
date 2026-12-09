@@ -1,8 +1,8 @@
-package dev.mlaa.alm.planning.work.dto;
+package dev.mlaa.alm.planning.api;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import dev.mlaa.alm.planning.work.dto.AssignmentDtos.ShownAssignee;
+import dev.mlaa.alm.planning.api.AssignmentDtos.ShownAssignee;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;

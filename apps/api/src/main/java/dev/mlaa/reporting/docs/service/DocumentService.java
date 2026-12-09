@@ -5,6 +5,7 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
+import dev.mlaa.reporting.docs.api.DocumentViews;
 import dev.mlaa.reporting.docs.domain.AreaLine;
 import dev.mlaa.reporting.docs.domain.DocumentForm;
 import dev.mlaa.reporting.docs.domain.FormRow;
@@ -34,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 하나. 요구사항 추적표(절마다 쪽 나누기) · 아키텍처 정의서(절 열둘의 원천이 절마다 다름)는 고유 계산이 있어 따로 그린다. 모르는 양식은 없는 것으로 답한다.
  */
 @Service
-public class DocumentService {
+public class DocumentService implements DocumentViews {
 
   private static final String NOT_SET = "미정";
 
@@ -80,6 +81,7 @@ public class DocumentService {
    * @param section 다음 쪽을 읽을 절
    * @param cursor 그 절의 next_cursor
    */
+  @Override
   @Transactional(readOnly = true)
   public DocumentView view(
       CurrentAccount current,

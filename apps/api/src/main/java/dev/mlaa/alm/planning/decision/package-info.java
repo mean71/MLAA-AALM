@@ -4,6 +4,7 @@
     id = "planning.decision",
     displayName = "설계 결정·판단",
     allowedDependencies = {
+      "planning :: api",
       "records :: api",
       "records :: spi",
       "project :: api",

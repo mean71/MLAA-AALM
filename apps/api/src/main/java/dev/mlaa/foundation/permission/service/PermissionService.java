@@ -65,6 +65,12 @@ class PermissionService implements AuthorizationPort {
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
+  public boolean agentCallable(String actionId) {
+    return mapper.agentCallable(actionId);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
   public void requireForAccount(
       CurrentAccount current,
       UUID accountId,

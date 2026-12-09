@@ -44,6 +44,11 @@
     limit 1
   </select>
 
+  <!-- 두 칸이 모두 참일 때만 — 하나라도 거짓이거나 없는 행위면 거짓 -->
+  <select id="agentCallable" resultType="boolean">
+    select exists (select 1 from mlaa.action where id = #{actionId} and agent_ok and mcp_ok)
+  </select>
+
   <select id="authVersion" resultType="java.lang.Integer">
     select auth_ver from mlaa.organization where id = #{organizationId}
   </select>

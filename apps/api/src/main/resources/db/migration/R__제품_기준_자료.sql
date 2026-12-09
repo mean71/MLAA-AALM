@@ -11,69 +11,69 @@
 --   - 역할 표 넷은 행 단위 격리가 강제(FORCE)되어 있다 — 이 파일 안에서만 풀고 끝에서 다시 건다(한 파일 = 한 트랜잭션).
 SET search_path = mlaa, public;
 
-CREATE TEMP TABLE ref_action (id text PRIMARY KEY, class text NOT NULL, name text NOT NULL, action_group text, agent_ok boolean NOT NULL, summary text, sort_no integer) ON COMMIT DROP;
+CREATE TEMP TABLE ref_action (id text PRIMARY KEY, class text NOT NULL, name text NOT NULL, action_group text, agent_ok boolean NOT NULL, mcp_ok boolean NOT NULL, summary text, sort_no integer) ON COMMIT DROP;
 INSERT INTO ref_action VALUES
-  ('P-ACCOUNT-ISSUE', '일반', '계정 발급 · 폐기', '계정과 구성원', false, '새 계정을 만들고 쓰지 않는 계정을 닫는다', '24'),
-  ('P-ACCOUNT-LINK', '일반', '사람을 계정에 잇기 · 끊기', '계정과 구성원', false, '구성원을 계정에 연결하고 활성화 코드를 보내거나 철회한다', '25'),
-  ('P-APPROVER-GRANT', '일반', '승인 역할 주기 · 회수', '권한', false, '승인을 맡기는 역할을 주고 거둔다 — 패스키 다시 확인', '29'),
-  ('P-ARCH-WRITE', '일반', '아키텍처 문서 쓰기', '설계 문서', false, '보안 · 상세 설계를 포함한 초안을 쓴다', '16'),
-  ('P-ASSIGN', '일반', '담당 정하기', '일정과 담당', false, '기록 · 작업의 담당을 정하거나 푼다 — 담당은 권한을 주지 않음', '9'),
-  ('P-AUTH-METHOD', '일반', '내 패스키 더하기·지우기', NULL, false, NULL, NULL),
-  ('P-BASELINE-CHANGE', '승인', '승인', '승인과 판단', false, '올라온 요구 · 결정 · 작업 묶음과 변경 요청을 승인본으로 만든다', '10'),
-  ('P-BASELINE-REJECT', '승인', '반려', '승인과 판단', false, '올라온 변경 요청을 반려한다', '11'),
-  ('P-CANON-SWITCH', '승인', '기준 자료 바꾸기 승인', '승인과 판단', false, '가져온 자료를 이 프로젝트의 기준으로 바꾸는 것을 승인한다', '12'),
-  ('P-CHANGE-PROPOSE', '일반', '변경 요청 올리기', '요구와 결정', true, '승인된 기록을 바꾸자고 요청한다', '5'),
-  ('P-DATA-DESIGN-WRITE', '일반', '데이터 설계 문서 쓰기', '설계 문서', false, 'ERD · 테이블 · 데이터 전환 초안을 쓴다', '18'),
-  ('P-DECISION-WRITE', '일반', '결정 쓰기', '요구와 결정', false, '결정을 적어 「제안됨」까지 올린다 — 확정은 승인', '4'),
-  ('P-EXPORT', '일반', '확정본 발행', '내보내기', false, '승인본으로 확정 문서를 낸다', '22'),
-  ('P-GRANT', '일반', '역할 주기 · 회수', '권한', false, '다른 계정에 역할을 주고 거둔다 — 남에게 줄 수 있는 범위 안에서', '28'),
-  ('P-GROUP-WRITE', '일반', '조직 이름 바꾸기', '조직 설정', false, '조직 이름을 바꾼다', '33'),
-  ('P-IMPACT-CLOSE', '일반', '재확인 대상 닫기', '요구와 결정', false, '바뀐 기록 때문에 다시 볼 곳을 「고침 · 영향 없음」으로 닫는다', '6'),
-  ('P-INTERFACE-WRITE', '일반', '인터페이스 문서 쓰기', '설계 문서', false, 'API · 외부 연계 초안을 쓴다', '19'),
-  ('P-JUDGMENT-ANSWER', '일반', '결정 요청에 답하기', '승인과 판단', false, '올라온 물음에 답해 일을 잇는다', '14'),
-  ('P-JUDGMENT-DRAFT', '일반', '결정 요청 올리기', '승인과 판단', true, '사람의 판단이 필요한 물음을 올린다', '13'),
-  ('P-MCP-CONN', '일반', '에이전트 연결 맺기 · 끊기', '연결', false, '에이전트 도구가 내 권한 안에서 이 프로젝트에 접속하게 한다', '35'),
-  ('P-MEMBER-WRITE', '일반', '구성원 정보 쓰기', '계정과 구성원', false, '구성원의 이름 등 정보를 등록하고 고친다 — 연락처 빼고', '26'),
-  ('P-OP-ENTITLEMENT', '서비스', '조직 상한 변경(증액·감액·되돌림 — 서비스 관리자)', NULL, false, NULL, NULL),
-  ('P-OP-GROUP-RESUME', '서비스', '악용 조직 정지 해제(서비스 관리자)', NULL, false, NULL, NULL),
-  ('P-OP-GROUP-SUSPEND', '서비스', '악용 조직 정지(서비스 관리자)', NULL, false, NULL, NULL),
-  ('P-OP-INVITE', '서비스', '가입 초대 발급·회수', NULL, false, NULL, NULL),
-  ('P-OP-LEGAL-DOC', '서비스', '고지 문서 새 판 게시(약관·처리방침·운영 고지 — 서비스 관리자)', NULL, false, NULL, NULL),
-  ('P-OP-OWNER-RECOVER', '서비스', '주인 인증 수단 복구 처리(서비스 관리자)', NULL, false, NULL, NULL),
-  ('P-OP-PRIVACY-HANDLE', '서비스', '권리 요청 처리·결과 통지(서비스 관리자)', NULL, false, NULL, NULL),
-  ('P-OP-REPORT-HANDLE', '서비스', '문의 접수·처리 상태·답변(서비스 관리자)', NULL, false, NULL, NULL),
-  ('P-OP-SERVICE-CONTROL', '서비스', '공개 운영 제어(가입 문·하루 상한·신규 가입/초대/일반 메일 제한·중지)', NULL, false, NULL, NULL),
-  ('P-OP-TRANSFER-CANCEL', '서비스', '소유권 이전 취소(서비스 관리자 — 제한된 취소)', NULL, false, NULL, NULL),
-  ('P-OP-VIEW-EVENTS', '서비스', '그룹 밖 사건 읽기(운영자)', NULL, false, NULL, NULL),
-  ('P-ORG-CLOSE', '주인', '조직 폐쇄 요청(소유자 계정 — 실행은 서비스 관리자)', NULL, false, NULL, NULL),
-  ('P-OWNER-ACCEPT', '일반', '소유권 이전 수락·거절(지정된 후임)', NULL, false, NULL, NULL),
-  ('P-OWNER-CONTACT', '주인', '소유자 이메일 바꾸기(지금 소유자 본인)', NULL, false, NULL, NULL),
-  ('P-PLAN-EDIT', '일반', '작업 묶음 안 고치기', '일정과 담당', false, '작업 묶음 아래의 작업 구성을 고친다', '8'),
-  ('P-PLANNING-WRITE', '일반', '기획 · 분석 문서 쓰기', '설계 문서', false, '초안을 만들고 고치고 폐기한다', '15'),
-  ('P-POLICY-CHANGE', '주인', '그룹 정책 바꾸기·주인 넘기기', NULL, false, NULL, NULL),
-  ('P-PREAUTH-CONTACT', '일반', '이메일 인증번호 받기·맞히기(다시 받기 포함)', NULL, false, NULL, NULL),
-  ('P-PREAUTH-ENROLL', '일반', '등록 키로 첫 접속·패스키 등록', NULL, false, NULL, NULL),
-  ('P-PREAUTH-LOGIN', '일반', '로그인', NULL, false, NULL, NULL),
-  ('P-PREAUTH-RECOVER', '일반', '인증 수단 복구 신청(로그인 화면 — 복구 코드·등록 이메일)', NULL, false, NULL, NULL),
-  ('P-PREAUTH-RECOVERY-REPORT', '일반', '메일 링크로 ''본인 신청 아님'' 신고', NULL, false, NULL, NULL),
-  ('P-PREAUTH-SIGNUP', '일반', '가입(바로 가입 — 가입 문이 열렸을 때)', NULL, false, NULL, NULL),
-  ('P-PROJECT', '일반', '프로젝트 설정 · 보관', '조직 설정', false, '프로젝트의 설정을 고치고 보관 · 되살리기를 한다 — 프로젝트 역할이면 그 프로젝트만, 조직 전체 역할이면 모든 프로젝트', '32'),
-  ('P-PROJECT-CREATE', '일반', '프로젝트 만들기', '조직 설정', false, '새 프로젝트를 만든다 — 만든 계정은 그 프로젝트의 관리자가 된다. 있는 프로젝트의 설정 · 보관은 열지 않는다', '31'),
-  ('P-PUBLIC', '일반', '공개 고지·문서 보기(로그인 없이)', NULL, false, NULL, NULL),
-  ('P-RECOVERY-REPORT', '일반', '계정 복구 경고 보기 · 신고', '조직 설정', false, '누가 계정 복구를 신청하면 경고를 보고 「본인 아님」을 신고한다', '34'),
-  ('P-REPORT-SUBMIT', '일반', '제품 안 문의·권리 요청 쓰기·내 요청 보기', NULL, false, NULL, NULL),
-  ('P-REQ', '일반', '요구 쓰기', '요구와 결정', false, '요구를 만들고 고치고 보관한다 — 승인된 요구는 변경 요청으로', '3'),
-  ('P-REVIEW-EXPORT', '일반', '검토본 내보내기', '내보내기', false, 'CSV · Markdown · OpenAPI 파일로 내려받는다 — 확정본 아님', '23'),
-  ('P-RISK-WRITE', '일반', '위험 · 기술 부채 쓰기', '시험과 위험', false, '위험과 기술 부채를 바로 적고 고친다', '21'),
-  ('P-ROLE-WRITE', '일반', '역할 만들기 · 고치기', '권한', false, '역할을 만들고 세부 권한을 고치고 보관한다', '30'),
-  ('P-SCREEN-DESIGN-WRITE', '일반', '화면 설계 문서 쓰기', '설계 문서', false, '메뉴 구조 · 화면 설계 · 화면 흐름 초안을 쓴다', '17'),
-  ('P-SELF', '일반', '자기 자신에 대한 행위(세션 끝내기·계정 바꾸기·내 제안 철회·내 보안 보기·내 정보 조회·일반 프로필 수정·탈퇴 진입)', NULL, false, NULL, NULL),
-  ('P-SELF-RECOVERY-CODE', '주인', '본인 복구 코드 발급·다시 발급', NULL, false, NULL, NULL),
-  ('P-TASK', '일반', '작업 만들기', '일정과 담당', false, 'WBS 작업을 만들고 범위 · 완료 기준을 적는다', '7'),
-  ('P-TEAM-WRITE', '일반', '팀 관리', '계정과 구성원', false, '팀을 만들고 고치고 보관하며 사람을 넣고 뺀다', '27'),
-  ('P-TEST-WRITE', '일반', '시험 문서 쓰기', '시험과 위험', false, '시험 계획 · 케이스 · 결과 · 결함을 쓴다', '20'),
-  ('P-VIEW-CONTENT', '일반', '내용 보기', '프로젝트 보기', true, '요구 · 작업 · 결정 · 설계 문서의 본문을 읽는다', '2'),
-  ('P-VIEW-META', '일반', '프로젝트 목록 · 활동 기록 보기', '프로젝트 보기', false, '어떤 프로젝트가 있고 누가 언제 무엇을 했는지 본다 — 내용은 보지 않음', '1');
+  ('P-ACCOUNT-ISSUE', '일반', '계정 발급 · 폐기', '계정과 구성원', false, false, '새 계정을 만들고 쓰지 않는 계정을 닫는다', '24'),
+  ('P-ACCOUNT-LINK', '일반', '사람을 계정에 잇기 · 끊기', '계정과 구성원', false, false, '구성원을 계정에 연결하고 활성화 코드를 보내거나 철회한다', '25'),
+  ('P-APPROVER-GRANT', '일반', '승인 역할 주기 · 회수', '권한', false, false, '승인을 맡기는 역할을 주고 거둔다 — 패스키 다시 확인', '29'),
+  ('P-ARCH-WRITE', '일반', '아키텍처 문서 쓰기', '설계 문서', false, false, '보안 · 상세 설계를 포함한 초안을 쓴다', '16'),
+  ('P-ASSIGN', '일반', '담당 정하기', '일정과 담당', false, false, '기록 · 작업의 담당을 정하거나 푼다 — 담당은 권한을 주지 않음', '9'),
+  ('P-AUTH-METHOD', '일반', '내 패스키 더하기·지우기', NULL, false, false, NULL, NULL),
+  ('P-BASELINE-CHANGE', '승인', '승인', '승인과 판단', false, false, '올라온 요구 · 결정 · 작업 묶음과 변경 요청을 승인본으로 만든다', '10'),
+  ('P-BASELINE-REJECT', '승인', '반려', '승인과 판단', false, false, '올라온 변경 요청을 반려한다', '11'),
+  ('P-CANON-SWITCH', '승인', '기준 자료 바꾸기 승인', '승인과 판단', false, false, '가져온 자료를 이 프로젝트의 기준으로 바꾸는 것을 승인한다', '12'),
+  ('P-CHANGE-PROPOSE', '일반', '변경 요청 올리기', '요구와 결정', true, true, '승인된 기록을 바꾸자고 요청한다', '5'),
+  ('P-DATA-DESIGN-WRITE', '일반', '데이터 설계 문서 쓰기', '설계 문서', false, false, 'ERD · 테이블 · 데이터 전환 초안을 쓴다', '18'),
+  ('P-DECISION-WRITE', '일반', '결정 쓰기', '요구와 결정', true, true, '결정을 적어 「제안됨」까지 올린다 — 확정은 승인', '4'),
+  ('P-EXPORT', '일반', '확정본 발행', '내보내기', false, false, '승인본으로 확정 문서를 낸다', '22'),
+  ('P-GRANT', '일반', '역할 주기 · 회수', '권한', false, false, '다른 계정에 역할을 주고 거둔다 — 남에게 줄 수 있는 범위 안에서', '28'),
+  ('P-GROUP-WRITE', '일반', '조직 이름 바꾸기', '조직 설정', false, false, '조직 이름을 바꾼다', '33'),
+  ('P-IMPACT-CLOSE', '일반', '재확인 대상 닫기', '요구와 결정', false, false, '바뀐 기록 때문에 다시 볼 곳을 「고침 · 영향 없음」으로 닫는다', '6'),
+  ('P-INTERFACE-WRITE', '일반', '인터페이스 문서 쓰기', '설계 문서', false, false, 'API · 외부 연계 초안을 쓴다', '19'),
+  ('P-JUDGMENT-ANSWER', '일반', '결정 요청에 답하기', '승인과 판단', false, false, '올라온 물음에 답해 일을 잇는다', '14'),
+  ('P-JUDGMENT-DRAFT', '일반', '결정 요청 올리기', '승인과 판단', true, false, '사람의 판단이 필요한 물음을 올린다', '13'),
+  ('P-MCP-CONN', '일반', '에이전트 연결 맺기 · 끊기', '연결', false, false, '에이전트 도구가 내 권한 안에서 이 프로젝트에 접속하게 한다', '35'),
+  ('P-MEMBER-WRITE', '일반', '구성원 정보 쓰기', '계정과 구성원', false, false, '구성원의 이름 등 정보를 등록하고 고친다 — 연락처 빼고', '26'),
+  ('P-OP-ENTITLEMENT', '서비스', '조직 상한 변경(증액·감액·되돌림 — 서비스 관리자)', NULL, false, false, NULL, NULL),
+  ('P-OP-GROUP-RESUME', '서비스', '악용 조직 정지 해제(서비스 관리자)', NULL, false, false, NULL, NULL),
+  ('P-OP-GROUP-SUSPEND', '서비스', '악용 조직 정지(서비스 관리자)', NULL, false, false, NULL, NULL),
+  ('P-OP-INVITE', '서비스', '가입 초대 발급·회수', NULL, false, false, NULL, NULL),
+  ('P-OP-LEGAL-DOC', '서비스', '고지 문서 새 판 게시(약관·처리방침·운영 고지 — 서비스 관리자)', NULL, false, false, NULL, NULL),
+  ('P-OP-OWNER-RECOVER', '서비스', '주인 인증 수단 복구 처리(서비스 관리자)', NULL, false, false, NULL, NULL),
+  ('P-OP-PRIVACY-HANDLE', '서비스', '권리 요청 처리·결과 통지(서비스 관리자)', NULL, false, false, NULL, NULL),
+  ('P-OP-REPORT-HANDLE', '서비스', '문의 접수·처리 상태·답변(서비스 관리자)', NULL, false, false, NULL, NULL),
+  ('P-OP-SERVICE-CONTROL', '서비스', '공개 운영 제어(가입 문·하루 상한·신규 가입/초대/일반 메일 제한·중지)', NULL, false, false, NULL, NULL),
+  ('P-OP-TRANSFER-CANCEL', '서비스', '소유권 이전 취소(서비스 관리자 — 제한된 취소)', NULL, false, false, NULL, NULL),
+  ('P-OP-VIEW-EVENTS', '서비스', '그룹 밖 사건 읽기(운영자)', NULL, false, false, NULL, NULL),
+  ('P-ORG-CLOSE', '주인', '조직 폐쇄 요청(소유자 계정 — 실행은 서비스 관리자)', NULL, false, false, NULL, NULL),
+  ('P-OWNER-ACCEPT', '일반', '소유권 이전 수락·거절(지정된 후임)', NULL, false, false, NULL, NULL),
+  ('P-OWNER-CONTACT', '주인', '소유자 이메일 바꾸기(지금 소유자 본인)', NULL, false, false, NULL, NULL),
+  ('P-PLAN-EDIT', '일반', '작업 묶음 안 고치기', '일정과 담당', false, false, '작업 묶음 아래의 작업 구성을 고친다', '8'),
+  ('P-PLANNING-WRITE', '일반', '기획 · 분석 문서 쓰기', '설계 문서', false, false, '초안을 만들고 고치고 폐기한다', '15'),
+  ('P-POLICY-CHANGE', '주인', '그룹 정책 바꾸기·주인 넘기기', NULL, false, false, NULL, NULL),
+  ('P-PREAUTH-CONTACT', '일반', '이메일 인증번호 받기·맞히기(다시 받기 포함)', NULL, false, false, NULL, NULL),
+  ('P-PREAUTH-ENROLL', '일반', '등록 키로 첫 접속·패스키 등록', NULL, false, false, NULL, NULL),
+  ('P-PREAUTH-LOGIN', '일반', '로그인', NULL, false, false, NULL, NULL),
+  ('P-PREAUTH-RECOVER', '일반', '인증 수단 복구 신청(로그인 화면 — 복구 코드·등록 이메일)', NULL, false, false, NULL, NULL),
+  ('P-PREAUTH-RECOVERY-REPORT', '일반', '메일 링크로 ''본인 신청 아님'' 신고', NULL, false, false, NULL, NULL),
+  ('P-PREAUTH-SIGNUP', '일반', '가입(바로 가입 — 가입 문이 열렸을 때)', NULL, false, false, NULL, NULL),
+  ('P-PROJECT', '일반', '프로젝트 설정 · 보관', '조직 설정', false, false, '프로젝트의 설정을 고치고 보관 · 되살리기를 한다 — 프로젝트 역할이면 그 프로젝트만, 조직 전체 역할이면 모든 프로젝트', '32'),
+  ('P-PROJECT-CREATE', '일반', '프로젝트 만들기', '조직 설정', false, false, '새 프로젝트를 만든다 — 만든 계정은 그 프로젝트의 관리자가 된다. 있는 프로젝트의 설정 · 보관은 열지 않는다', '31'),
+  ('P-PUBLIC', '일반', '공개 고지·문서 보기(로그인 없이)', NULL, false, false, NULL, NULL),
+  ('P-RECOVERY-REPORT', '일반', '계정 복구 경고 보기 · 신고', '조직 설정', false, false, '누가 계정 복구를 신청하면 경고를 보고 「본인 아님」을 신고한다', '34'),
+  ('P-REPORT-SUBMIT', '일반', '제품 안 문의·권리 요청 쓰기·내 요청 보기', NULL, false, false, NULL, NULL),
+  ('P-REQ', '일반', '요구 쓰기', '요구와 결정', true, true, '요구를 만들고 고치고 보관한다 — 승인된 요구는 변경 요청으로', '3'),
+  ('P-REVIEW-EXPORT', '일반', '검토본 내보내기', '내보내기', false, false, 'CSV · Markdown · OpenAPI 파일로 내려받는다 — 확정본 아님', '23'),
+  ('P-RISK-WRITE', '일반', '위험 · 기술 부채 쓰기', '시험과 위험', false, false, '위험과 기술 부채를 바로 적고 고친다', '21'),
+  ('P-ROLE-WRITE', '일반', '역할 만들기 · 고치기', '권한', false, false, '역할을 만들고 세부 권한을 고치고 보관한다', '30'),
+  ('P-SCREEN-DESIGN-WRITE', '일반', '화면 설계 문서 쓰기', '설계 문서', false, false, '메뉴 구조 · 화면 설계 · 화면 흐름 초안을 쓴다', '17'),
+  ('P-SELF', '일반', '자기 자신에 대한 행위(세션 끝내기·계정 바꾸기·내 제안 철회·내 보안 보기·내 정보 조회·일반 프로필 수정·탈퇴 진입)', NULL, false, false, NULL, NULL),
+  ('P-SELF-RECOVERY-CODE', '주인', '본인 복구 코드 발급·다시 발급', NULL, false, false, NULL, NULL),
+  ('P-TASK', '일반', '작업 만들기', '일정과 담당', true, true, 'WBS 작업을 만들고 범위 · 완료 기준을 적는다', '7'),
+  ('P-TEAM-WRITE', '일반', '팀 관리', '계정과 구성원', false, false, '팀을 만들고 고치고 보관하며 사람을 넣고 뺀다', '27'),
+  ('P-TEST-WRITE', '일반', '시험 문서 쓰기', '시험과 위험', false, false, '시험 계획 · 케이스 · 결과 · 결함을 쓴다', '20'),
+  ('P-VIEW-CONTENT', '일반', '내용 보기', '프로젝트 보기', true, true, '요구 · 작업 · 결정 · 설계 문서의 본문을 읽는다', '2'),
+  ('P-VIEW-META', '일반', '프로젝트 목록 · 활동 기록 보기', '프로젝트 보기', false, false, '어떤 프로젝트가 있고 누가 언제 무엇을 했는지 본다 — 내용은 보지 않음', '1');
 
 CREATE TEMP TABLE ref_role (id uuid PRIMARY KEY, class text NOT NULL, name text NOT NULL) ON COMMIT DROP;
 INSERT INTO ref_role VALUES
@@ -279,9 +279,9 @@ ALTER TABLE mlaa.access_role_version NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE mlaa.role_allowed_action NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE mlaa.role_grantable_action NO FORCE ROW LEVEL SECURITY;
 
--- 행위 목록(MCP 도구로 부를 수 있음은 첫 범위에서 모두 아님)
+-- 행위 목록(에이전트가 받나 · MCP 도구로 부를 수 있나는 권한 표의 두 칸 — 둘 다 참이어야 에이전트 입구가 부름)
 INSERT INTO mlaa.action (id, agent_ok, mcp_ok, class, name, action_group, summary, sort_no)
-SELECT id, agent_ok, false, class, name, action_group, summary, sort_no FROM ref_action
+SELECT id, agent_ok, mcp_ok, class, name, action_group, summary, sort_no FROM ref_action
 ON CONFLICT (id) DO NOTHING;
 -- 행위의 표시 칸(이름 · 묶음 · 한 줄 풀이 · 차례)은 덮어쓴다 — 화면에 보이는 글일 뿐 권한 판정 · 역할 · 할당 · 감사가 읽지 않아
 -- 바꿔도 지난 기록의 뜻이 바뀌지 않는다. 판정에 쓰는 칸(종류 · 에이전트 · MCP)은 덮지 않고 끝의 대조로 지킨다.
@@ -341,7 +341,7 @@ DECLARE n bigint;
 BEGIN
   SELECT count(*) INTO n FROM ref_action r JOIN mlaa.action a ON a.id = r.id
   WHERE (a.class, a.name, a.action_group, a.agent_ok, a.mcp_ok, a.summary, a.sort_no)
-        IS DISTINCT FROM (r.class, r.name, r.action_group, r.agent_ok, false, r.summary, r.sort_no);
+        IS DISTINCT FROM (r.class, r.name, r.action_group, r.agent_ok, r.mcp_ok, r.summary, r.sort_no);
   IF n > 0 THEN RAISE EXCEPTION '기준 자료 대조 실패 — 행위 % 줄의 칸이 이 파일과 다릅니다', n; END IF;
 
   SELECT count(*) INTO n FROM mlaa.action a WHERE a.direct_ok IS DISTINCT FROM (a.id IN (SELECT id FROM ref_direct));

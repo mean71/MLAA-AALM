@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addVirtualAuthenticator, collectFailures, shot, signupOwnerAndLogin } from './helpers';
+import {
+  addVirtualAuthenticator,
+  collectFailures,
+  shot,
+  signupOwnerAndLogin,
+  enterRequirements,
+} from './helpers';
 
 // 진짜 서버로 도는 줄 — 화면과 화면 설계서를 일괄 쓰기(로그인한 계정의 쓰기 길)로 싣고 →
 // 메뉴 「설계 › 화면 설계」의 화면 목록에서 찾아 화면 상세 설계를 열고 → 자료에서 그린 화면 그림을 보고 →
@@ -164,7 +170,7 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await page.getByRole('button', { name: '프로젝트 만들기' }).click();
   await page.getByLabel('프로젝트 이름').fill(`화면 설계 ${tag.slice(-6)}`);
   await page.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(page).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(page);
   const projectId = new URL(page.url()).pathname.split('/')[2]!;
 
   const { request, ids } = batch();

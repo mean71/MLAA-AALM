@@ -6,6 +6,7 @@ import {
   issueMember,
   shot,
   signupOwnerAndLogin,
+  enterRequirements,
 } from './helpers';
 
 // 진짜 서버로 도는 셋째 줄 — 발급 → 역할 주기 → (받은 사람) 활성화 · 로그인 → 프로젝트 만들기 →
@@ -43,7 +44,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await member.getByRole('button', { name: '만들기', exact: true }).click();
 
   // 만들면 그 프로젝트의 요구 목록(비어 있음)
-  await expect(member).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(member);
   await expect(member.getByText('아직 요구가 없습니다')).toBeVisible();
   await shot(member, '진짜-21-요구-목록-빈');
 

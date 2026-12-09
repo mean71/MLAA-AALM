@@ -7,6 +7,7 @@ import {
   orgMenuLink,
   shot,
   signupOwnerAndLogin,
+  enterRequirements,
 } from './helpers';
 
 // 한 조직과 두 업무 계정을 끝까지 재사용한다. 재시도와 응답 대역 없이 시연 순서로 돈다.
@@ -69,7 +70,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await writer.getByRole('button', { name: '프로젝트 만들기' }).click();
       await writer.getByLabel('프로젝트 이름').fill(projectName);
       await writer.getByRole('button', { name: '만들기', exact: true }).click();
-      await expect(writer).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+      await enterRequirements(writer);
       projectId = new URL(writer.url()).pathname.split('/')[2];
       await writer.getByRole('button', { name: '기능 영역 추가' }).click();
       const area = writer.getByRole('complementary', { name: '기능 영역 만들기' });

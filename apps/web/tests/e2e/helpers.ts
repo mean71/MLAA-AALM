@@ -314,3 +314,11 @@ export async function saveRoleWithPasskey(
   );
   expect(saved.request().postDataJSON().approval_id).toBe((await confirmed.json()).id);
 }
+
+/** 프로젝트를 만들면 대시보드가 첫 화면이다 — 확인한 뒤 왼쪽 메뉴로 요구사항에 들어간다 */
+export async function enterRequirements(page: Page) {
+  await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+  await expect(page.getByRole('heading', { name: '프로젝트 대시보드' })).toBeVisible();
+  await page.getByRole('link', { name: '요구사항', exact: true }).first().click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+}

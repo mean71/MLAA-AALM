@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useSession } from '../../features/foundation/auth';
-import { onSessionEnded } from '../../shared/api/auth-transport';
+import { endSelfLogout, onSessionEnded } from '../../shared/api/auth-transport';
 import { t } from '../../shared/i18n/t';
 import { Button } from '../../shared/ui/base/button';
 import { Dialog } from '../../shared/ui/base/dialog';
@@ -20,6 +20,13 @@ export function SessionBootstrap({ children }: { children: ReactNode }) {
   const location = useLocation();
   const [ended, setEnded] = useState(false);
   const signedIn = session.status === 'signed-in';
+
+  useEffect(() => {
+    // 다시 로그인했으면 그 뒤의 401은 다시 「쓰던 중에 끝남」이다
+    if (signedIn) {
+      endSelfLogout();
+    }
+  }, [signedIn]);
 
   useEffect(() => {
     // 로그인한 적이 없으면(로그인 전 화면의 401) 덮개를 띄우지 않는다

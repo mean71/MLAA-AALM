@@ -327,6 +327,51 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await member.getByLabel('내 담당').uncheck();
   });
 
+  await test.step('보기를 간트 · 네트워크로 바꾼다 — 같은 작업을 그림으로 읽고, 주소에 남는다', async () => {
+    await member.getByRole('tab', { name: '간트' }).click();
+    await expect(member).toHaveURL(/view=gantt/);
+    // 기간이 있는 작업은 막대로 — 줄의 이름이 번호 · 기간 · 상태를 읽어 준다
+    const row = member.getByRole('button', {
+      name: /^1\.2 로그인 화면 · 시작 예정 26\. 12\. 9\. · 마감 26\. 12\. 11\./,
+    });
+    await expect(row.first()).toBeVisible();
+    await shot(member, '작업-간트');
+    checked['간트'] = await unnamed(member);
+    // 묶음 머리를 접으면 하위 작업 줄이 빠진다
+    await member.getByRole('button', { name: /묶음 접기$/ }).click();
+    await expect(row).toHaveCount(0);
+    await member.getByRole('button', { name: /묶음 펼치기$/ }).click();
+    await expect(row.first()).toBeVisible();
+    // 새로 고쳐도 그 보기 그대로
+    await member.reload();
+    await expect(member.getByRole('tab', { name: '간트' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(row.first()).toBeVisible();
+    await member.setViewportSize({ width: 390, height: 844 });
+    await shot(member, '작업-간트-휴대폰');
+    await member.setViewportSize({ width: 1440, height: 900 });
+
+    await member.getByRole('tab', { name: '네트워크' }).click();
+    await expect(member).toHaveURL(/view=net/);
+    const net = member.getByRole('group', { name: '작업 네트워크 — 상자 3 · 선 1' });
+    await expect(net).toBeVisible();
+    // 상자를 누르면 옆에 고른 작업 — 선행이 보인다
+    await net.getByRole('button', { name: /^1\.2 로그인 화면 —/ }).click();
+    const chosen = member.getByRole('complementary', { name: '고른 작업' });
+    await expect(chosen.getByRole('link', { name: /패스키 등록 화면$/ })).toBeVisible();
+    await shot(member, '작업-네트워크');
+    checked['네트워크'] = await unnamed(member);
+    await member.setViewportSize({ width: 390, height: 844 });
+    await shot(member, '작업-네트워크-휴대폰');
+    await member.setViewportSize({ width: 1440, height: 900 });
+    // 같은 내용을 표로 읽는 길
+    await member.getByRole('button', { name: '보기 「표」' }).click();
+    await expect(member).not.toHaveURL(/view=/);
+    await expect(table).toBeVisible();
+  });
+
   await test.step('WBS 표로 본다 — 종이 모양, 계층 번호 순', async () => {
     await member.getByRole('link', { name: '문서로 보기' }).click();
     await expect(member.getByRole('heading', { name: 'WBS 표', level: 1 })).toBeVisible();
@@ -353,6 +398,8 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     '작업 상세 — 이력': [],
     '작업 상세 — 머리 · 본문': [],
     '작업 상세 — 선후 작업': [],
+    간트: [],
+    네트워크: [],
   });
 
   // 로그인 전의 401 · 공개 고지 조회 404는 이 흐름의 일이 아니다 — 프로젝트 안의 요청만 본다(돌고 도는 의존을 막은 422 POST는 이 흐름이 일부러 낸 것)

@@ -6,6 +6,7 @@ import {
   issueMember,
   shot,
   signupOwnerAndLogin,
+  enterRequirements,
 } from './helpers';
 
 // 진짜 서버로 도는 줄 — 인터페이스 설계 자료(오류 코드 · 조회 정의 · API · API 칸)를 일괄 쓰기로 싣고(사람이 화면에서 쓰는 것과 같은 쓰기 길),
@@ -73,7 +74,7 @@ test('인터페이스를 찾아 펼쳐 칸을 읽고, 이어진 조회 정의로
   await member.getByRole('button', { name: '프로젝트 만들기' }).click();
   await member.getByLabel('프로젝트 이름').fill(`인터페이스 프로젝트 ${tag.slice(-6)}`);
   await member.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(member).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(member);
   const projectId = new URL(member.url()).pathname.split('/')[2]!;
 
   const ids = {

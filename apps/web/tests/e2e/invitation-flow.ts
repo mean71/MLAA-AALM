@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { codeFor, shot } from './helpers';
+import { codeFor, shot, enterRequirements } from './helpers';
 
 // 가입 초대 흐름 — 서비스 관리자의 창(패스키를 가진 창)에서 이어 돈다.
 // 가입 문을 초대만으로 낮추고 → 초대를 만들어 링크를 한 번 보고 → 받은 사람이 다른 창에서 그 링크로 가입 · 로그인 →
@@ -228,7 +228,7 @@ export async function invitationFlow(page: Page, browser: Browser) {
   await guest.getByRole('button', { name: '프로젝트 만들기' }).click();
   await guest.getByLabel('프로젝트 이름').fill(`첫 프로젝트 ${tag}`);
   await guest.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(guest).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(guest);
   const firstProject = new URL(guest.url()).pathname.split('/')[2];
   const members = await (
     await guest.request.get(`/api/v1/projects/${firstProject}/members`)

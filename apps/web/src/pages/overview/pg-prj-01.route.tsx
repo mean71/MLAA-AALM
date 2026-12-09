@@ -1,6 +1,8 @@
-import { Navigate } from 'react-router';
+import { useParams } from 'react-router';
+import { ProjectDashboardPage } from '../../features/overview';
 
-/** 프로젝트를 열면 요구사항으로 보낸다 — 프로젝트 대시보드의 현황은 아직 읽을 것이 없다 */
+/** 프로젝트를 열면 처음 보이는 화면 — 요구 · 작업 · 열린 일의 현황 */
 export default function ProjectDashboardRoute() {
-  return <Navigate to="requirements" replace />;
+  const { projectId = '' } = useParams();
+  return <ProjectDashboardPage projectId={projectId} />;
 }

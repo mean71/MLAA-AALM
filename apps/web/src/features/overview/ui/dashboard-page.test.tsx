@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
 import { createRoutesStub } from 'react-router';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { client } from '../../../shared/api/client';
 import { createQueryClient } from '../../../shared/api/query-client';
 import { DashboardPage } from './dashboard-page';
@@ -138,4 +138,26 @@ test('프로젝트 표는 서버 쪽 나누기로 한 쪽 50줄을 읽는다', a
   expect(urls.some((url) => /page=1/.test(url) && /size=50/.test(url))).toBe(true);
   // 받지 않는 조건(찾기 · 거르기 · 묶기)은 보내지 않는다
   expect(urls.every((url) => !/[?&](q|filter|group)=/.test(url))).toBe(true);
+});
+
+test('읽은 시각과 다시 불러오기를 보이고, 다시 불러오면 목록을 다시 읽는다', async () => {
+  renderDashboard(false);
+  await screen.findByRole('link', { name: 'MLAA' });
+  expect(await screen.findByText(/기준$/)).toBeInTheDocument();
+  const before = seen.filter((entry) => entry.call === 'GET /api/v1/projects').length;
+  fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+  await vi.waitFor(() =>
+    expect(seen.filter((entry) => entry.call === 'GET /api/v1/projects').length).toBeGreaterThan(
+      before,
+    ),
+  );
+});
+
+test('보기를 카드로 바꾸면 같은 프로젝트를 카드로 보이고 이름이 그 프로젝트로 잇는다', async () => {
+  renderDashboard(false);
+  await screen.findByRole('link', { name: 'MLAA' });
+  fireEvent.click(screen.getByRole('tab', { name: '카드' }));
+  const link = await screen.findByRole('link', { name: 'MLAA' });
+  expect(link).toHaveAttribute('href', '/projects/p1');
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });

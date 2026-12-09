@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addVirtualAuthenticator, collectFailures, shot, signupOwnerAndLogin } from './helpers';
+import {
+  addVirtualAuthenticator,
+  collectFailures,
+  shot,
+  signupOwnerAndLogin,
+  enterRequirements,
+} from './helpers';
 
 // 진짜 서버로 도는 줄 — 아키텍처 설계 자료를 실은 뒤(로그인한 계정의 여러 기록 한 처리 — 설계 자료 싣기와 같은 길)
 // 아키텍처 정의서를 열고 → 절의 원천인 뷰로 가서 → 상자를 눌러 이웃을 보고 → 드라이버에서 결정 · 요구로 건너가고 →
@@ -44,7 +50,7 @@ async function setup(page: Page, tag: string): Promise<Loaded> {
   await page.getByRole('button', { name: '프로젝트 만들기' }).click();
   await page.getByLabel('프로젝트 이름').fill(`설계 프로젝트 ${tag.slice(-6)}`);
   await page.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(page).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(page);
   const projectId = new URL(page.url()).pathname.split('/')[2]!;
   const base = `/api/v1/projects/${projectId}`;
   const e = (id: string, title: string, kind: string, extra: object = {}) => ({

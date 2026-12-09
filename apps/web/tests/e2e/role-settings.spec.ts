@@ -7,6 +7,7 @@ import {
   orgMenuLink,
   shot,
   signupOwnerAndLogin,
+  enterRequirements,
 } from './helpers';
 
 // 권한 설정 — 역할을 세부 권한(할 수 있음 · 남에게 줄 수 있음)으로 만들고 고치고 보관하고, 그 역할을 사람에게 준다.
@@ -121,7 +122,7 @@ test('역할을 만들고 사람에게 주면 그 사람이 그 권한으로 일
   await member.getByRole('button', { name: '프로젝트 만들기' }).click();
   await member.getByLabel('프로젝트 이름').fill(`역할 시험 ${tag.slice(-6)}`);
   await member.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(member).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(member);
   projectId = new URL(member.url()).pathname.split('/')[2];
   expect(failures).toEqual([]);
 });

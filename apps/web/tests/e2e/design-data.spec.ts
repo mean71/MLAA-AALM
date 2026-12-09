@@ -12,6 +12,7 @@ import {
   issueMember,
   shot,
   signupOwnerAndLogin,
+  enterRequirements,
 } from './helpers';
 
 // 진짜 서버로 도는 줄 — 데이터 설계 자료(테이블 · 컬럼 · 관계 · 무결성 규칙)를 일괄 쓰기로 싣고(설계 자료 싣기와 같은 길),
@@ -187,7 +188,7 @@ async function memberProject(
   await member.getByRole('button', { name: '프로젝트 만들기' }).click();
   await member.getByLabel('프로젝트 이름').fill(`데이터 설계 ${tag.slice(-6)}`);
   await member.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(member).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(member);
   const projectId = new URL(member.url()).pathname.split('/')[2]!;
   return { member, memberContext, projectId };
 }

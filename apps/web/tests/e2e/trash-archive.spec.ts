@@ -6,6 +6,7 @@ import {
   issueMember,
   shot,
   signupOwnerAndLogin,
+  enterRequirements,
 } from './helpers';
 
 // 진짜 서버로 도는 줄 — 요구를 지우면 휴지통에 가고 복원된다. 프로젝트를 보관하면 편집 단추가 사라지고
@@ -33,7 +34,7 @@ test('요구를 휴지통에 보내고 복원하고, 프로젝트를 보관하�
   await member.getByRole('button', { name: '프로젝트 만들기' }).click();
   await member.getByLabel('프로젝트 이름').fill(`휴지통 프로젝트 ${tag.slice(-6)}`);
   await member.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(member).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(member);
   const projectId = new URL(member.url()).pathname.split('/')[2]!;
   await member.getByRole('button', { name: '기능 영역 추가' }).click();
   const areaPanel = member.getByRole('complementary', { name: '기능 영역 만들기' });

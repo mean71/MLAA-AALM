@@ -53,6 +53,25 @@ public record CurrentAccount(
         null);
   }
 
+  /** 유효한 프로젝트 연결에서 읽은 에이전트 — 책임 계정과 그 구성원으로 일한다 */
+  public static CurrentAccount projectConnection(
+      UUID accountId,
+      UUID organizationId,
+      UUID linkId,
+      UUID memberId,
+      UUID connectionId,
+      String kind) {
+    return new CurrentAccount(
+        accountId,
+        organizationId,
+        linkId,
+        memberId,
+        null,
+        kind,
+        PrincipalKind.PROJECT_CONNECTION,
+        connectionId);
+  }
+
   /** 사람이 로그인 세션으로 직접 보낸 요청인가 */
   public boolean human() {
     return principalKind == PrincipalKind.HUMAN_SESSION;

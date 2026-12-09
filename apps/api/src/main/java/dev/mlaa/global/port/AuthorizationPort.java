@@ -49,6 +49,11 @@ public interface AuthorizationPort {
   /** 판정만 한다(감사에 남기지 않는다) */
   boolean allowed(CurrentAccount current, String actionId, @Nullable UUID projectId);
 
+  /** 이 행위를 에이전트가 MCP로 부를 수 있는가 — 계정의 권한과 별개로 행위마다 정한 값이다. 채우지 않은 구현은 부를 수 없다고 답한다. */
+  default boolean agentCallable(String actionId) {
+    return false;
+  }
+
   /** 다른 계정이 지금도 그 행위를 할 수 있는지 확인한다. 거부 감사의 주체는 실행을 요청한 계정이다. */
   void requireForAccount(
       CurrentAccount current,

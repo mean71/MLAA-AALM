@@ -18,7 +18,9 @@ public interface ChangeRequestMapper {
       @Param("organizationId") UUID organizationId,
       @Param("projectId") UUID projectId,
       @Param("accountId") UUID accountId,
-      @Param("reason") @Nullable String reason);
+      @Param("reason") @Nullable String reason,
+      @Param("origin") String origin,
+      @Param("connectionId") @Nullable UUID connectionId);
 
   void insertTarget(
       @Param("id") UUID id,

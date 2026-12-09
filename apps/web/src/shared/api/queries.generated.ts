@@ -137,6 +137,8 @@ import {
   getProjectsProjectIdDashboardQueryKey,
   getMePendingOptions,
   getMePendingQueryKey,
+  getMeHomeSummaryOptions,
+  getMeHomeSummaryQueryKey,
   getMeWorkOptions,
   getMeWorkQueryKey,
   getProjectsProjectIdRisksOptions,
@@ -238,6 +240,7 @@ import {
   getRecordsRecordIdWorkStatus,
   getProjectsProjectIdDashboard,
   getMePending,
+  getMeHomeSummary,
   getMeWork,
   getProjectsProjectIdRisks,
   getProjectsProjectIdTechDebts,
@@ -460,7 +463,7 @@ export const READ_CALLS = {
     return getProjectsProjectIdDashboard;
   },
   get 'Q-0047-03'() {
-    return getMePending;
+    return { get_me_pending: getMePending, get_me_home_summary: getMeHomeSummary };
   },
   get 'Q-0047-07'() {
     return getMeWork;
@@ -550,7 +553,7 @@ export const QUERY_OPERATIONS = {
   'Q-0046-02': ['get_projects_project_id_documents_form_export'],
   'Q-0047-01': ['get_projects_project_id_trace_matrix'],
   'Q-0047-02': ['get_projects_project_id_recheck_targets'],
-  'Q-0047-03': ['get_me_pending'],
+  'Q-0047-03': ['get_me_pending', 'get_me_home_summary'],
   'Q-0047-04': ['get_projects_project_id_dashboard'],
   'Q-0047-07': ['get_me_work'],
   'Q-0048-01': ['get_projects_project_id_screens'],
@@ -593,6 +596,7 @@ export const UNMAPPED_OPERATIONS = [
   'get_org_members',
   'get_projects_project_id',
   'get_projects_project_id_data_design_load_order',
+  'get_projects_project_id_export',
   'get_records_record_id_table_composition_preview',
 ] as const;
 export const QUERY_FACTORIES = {
@@ -650,7 +654,10 @@ export const QUERY_FACTORIES = {
   'Q-0046-02': getProjectsProjectIdDocumentsFormExportOptions,
   'Q-0047-01': getProjectsProjectIdTraceMatrixOptions,
   'Q-0047-02': getProjectsProjectIdRecheckTargetsOptions,
-  'Q-0047-03': getMePendingOptions,
+  'Q-0047-03': {
+    get_me_pending: getMePendingOptions,
+    get_me_home_summary: getMeHomeSummaryOptions,
+  },
   'Q-0047-04': getProjectsProjectIdDashboardOptions,
   'Q-0047-07': getMeWorkOptions,
   'Q-0048-01': getProjectsProjectIdScreensOptions,
@@ -898,8 +905,14 @@ export function qOptions(
 ): ReturnType<typeof getProjectsProjectIdRecheckTargetsOptions>;
 export function qOptions(
   id: 'Q-0047-03',
+  operation: 'get_me_pending',
   ...args: Parameters<typeof getMePendingOptions>
 ): ReturnType<typeof getMePendingOptions>;
+export function qOptions(
+  id: 'Q-0047-03',
+  operation: 'get_me_home_summary',
+  ...args: Parameters<typeof getMeHomeSummaryOptions>
+): ReturnType<typeof getMeHomeSummaryOptions>;
 export function qOptions(
   id: 'Q-0047-04',
   ...args: Parameters<typeof getProjectsProjectIdDashboardOptions>
@@ -1099,7 +1112,6 @@ const QUERY_HOOKS = {
   'Q-0012-03': useGetProjectsProjectIdNextWork,
   'Q-0012-04': useGetRecordsRecordIdWorkStatus,
   'Q-0047-04': useGetProjectsProjectIdDashboard,
-  'Q-0047-03': useGetMePending,
   'Q-0047-07': useGetMeWork,
   'Q-0052-01': useGetProjectsProjectIdRisks,
   'Q-0052-02': useGetProjectsProjectIdTechDebts,
@@ -1445,12 +1457,6 @@ function useGetProjectsProjectIdDashboard(
 ) {
   return useQuery({ ...getProjectsProjectIdDashboardOptions(options), ...settings });
 }
-function useGetMePending(
-  options: Parameters<typeof getMePendingOptions>[0],
-  settings?: QuerySettings,
-) {
-  return useQuery({ ...getMePendingOptions(options), ...settings });
-}
 function useGetMeWork(options: Parameters<typeof getMeWorkOptions>[0], settings?: QuerySettings) {
   return useQuery({ ...getMeWorkOptions(options), ...settings });
 }
@@ -1777,11 +1783,6 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetProjectsProjectIdDashboard>;
 export function useQ(
-  id: 'Q-0047-03',
-  options: Parameters<typeof getMePendingOptions>[0],
-  settings?: QuerySettings,
-): ReturnType<typeof useGetMePending>;
-export function useQ(
   id: 'Q-0047-07',
   options: Parameters<typeof getMeWorkOptions>[0],
   settings?: QuerySettings,
@@ -1901,6 +1902,7 @@ export const QUERY_KEYS = {
   get_records_record_id_work_status: getRecordsRecordIdWorkStatusQueryKey,
   get_projects_project_id_dashboard: getProjectsProjectIdDashboardQueryKey,
   get_me_pending: getMePendingQueryKey,
+  get_me_home_summary: getMeHomeSummaryQueryKey,
   get_me_work: getMeWorkQueryKey,
   get_projects_project_id_risks: getProjectsProjectIdRisksQueryKey,
   get_projects_project_id_tech_debts: getProjectsProjectIdTechDebtsQueryKey,

@@ -1,10 +1,10 @@
 package dev.mlaa.alm.planning.work.service;
 
+import dev.mlaa.alm.planning.api.AssignmentDtos.Assignment;
+import dev.mlaa.alm.planning.api.AssignmentDtos.AssignmentView;
+import dev.mlaa.alm.planning.api.AssignmentDtos.ShownAssignee;
+import dev.mlaa.alm.planning.api.AssignmentDtos.Write;
 import dev.mlaa.alm.planning.work.domain.AssignmentRow;
-import dev.mlaa.alm.planning.work.dto.AssignmentDtos.Assignment;
-import dev.mlaa.alm.planning.work.dto.AssignmentDtos.AssignmentView;
-import dev.mlaa.alm.planning.work.dto.AssignmentDtos.ShownAssignee;
-import dev.mlaa.alm.planning.work.dto.AssignmentDtos.Write;
 import dev.mlaa.alm.planning.work.mapper.AssignmentMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.DenyReason;

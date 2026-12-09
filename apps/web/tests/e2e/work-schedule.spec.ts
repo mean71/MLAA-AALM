@@ -13,6 +13,7 @@ import {
   issueMember,
   shot,
   signupOwnerAndLogin,
+  enterRequirements,
 } from './helpers';
 
 // 진짜 서버로 도는 줄 — 요구 하나를 작업 셋(묶음 하나와 그 아래 둘)으로 나누고 → 담당과 기간을 정하고 →
@@ -104,7 +105,7 @@ async function memberWithProject(
   await member.getByRole('button', { name: '프로젝트 만들기' }).click();
   await member.getByLabel('프로젝트 이름').fill(`일정 프로젝트 ${tag.slice(-6)}`);
   await member.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(member).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(member);
   const projectId = new URL(member.url()).pathname.split('/')[2]!;
   return { member, memberContext, issued, projectId };
 }
@@ -128,7 +129,7 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
   await member.getByRole('button', { name: '프로젝트 만들기' }).click();
   await member.getByLabel('프로젝트 이름').fill(`일정 프로젝트 ${tag.slice(-6)}`);
   await member.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(member).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(member);
   const projectId = new URL(member.url()).pathname.split('/')[2]!;
 
   // 나눌 요구 하나 — 기능 영역부터 만든다

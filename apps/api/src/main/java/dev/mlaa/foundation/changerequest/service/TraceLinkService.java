@@ -2,6 +2,7 @@ package dev.mlaa.foundation.changerequest.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.DenyReason;
+import dev.mlaa.foundation.changerequest.api.TraceLinks;
 import dev.mlaa.foundation.changerequest.domain.RecheckMark;
 import dev.mlaa.foundation.changerequest.domain.TraceLinkRow;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.End;
@@ -52,7 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>사람의 잇기 · 끊기는 공통 쓰기 틀을 지난다 — 출발 기록 종류의 쓰기 행위로 판정하고, 허용 감사는 같은 트랜잭션, 거부 감사는 트랜잭션 밖(대상 = 출발 기록).
  */
 @Service
-public class TraceLinkService implements FieldReferences {
+public class TraceLinkService implements FieldReferences, TraceLinks {
 
   /** 지금 지은 종류만 받는다 — 나머지 종류는 저마다의 검사(이유 필수 · 판정 · 줄 고르기)와 함께 그 쪽을 지을 때 연다 */
   private static final Set<String> KINDS =
@@ -111,6 +112,7 @@ public class TraceLinkService implements FieldReferences {
 
   // ---------------------------------------------------------------- 잇기
 
+  @Override
   @Transactional
   public Linked link(
       CurrentAccount current, Write request, RequestLedgerPort.@Nullable Key requestKey) {
@@ -328,6 +330,7 @@ public class TraceLinkService implements FieldReferences {
 
   // ---------------------------------------------------------------- 목록
 
+  @Override
   @Transactional(readOnly = true)
   public Page list(CurrentAccount current, UUID recordId, boolean incoming, boolean withEnded) {
     return AuditLog.attempt(

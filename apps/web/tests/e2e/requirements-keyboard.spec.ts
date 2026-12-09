@@ -5,6 +5,7 @@ import {
   collectFailures,
   issueMember,
   signupOwnerAndLogin,
+  enterRequirements,
 } from './helpers';
 
 // 요구 화면을 글쇠만으로 쓰고, 화면마다 이름 없는 조작이 없는지 본다.
@@ -52,7 +53,7 @@ test('키보드만으로 요구를 만들고 수용 기준 줄을 더한다 — 
   await m.getByRole('button', { name: '프로젝트 만들기' }).click();
   await m.getByLabel('프로젝트 이름').fill(`글쇠 시험 ${tag.slice(-6)}`);
   await m.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(m).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(m);
   // 화면마다 바로 견준다(멈추지 않음) — 실패하면 어느 화면의 어느 조작인지 모두 나온다
   const sweep = async (name: string) => {
     expect.soft(await unnamedControls(m.locator('body')), name).toEqual([]);

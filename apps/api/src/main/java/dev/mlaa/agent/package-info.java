@@ -3,23 +3,18 @@
 @org.springframework.modulith.ApplicationModule(
     id = "agent",
     displayName = "에이전트(공통 핵심)",
+    // 다른 모듈의 이름 인터페이스는 그 모듈이 만들어질 때 더한다 — 지금 있는 것만 적는다(설계 데이터의 모듈 표에는 남아 있다)
     allowedDependencies = {
       "audit :: toolcall",
       "records :: api",
       "records :: spi",
       "changerequest :: api",
       "events :: api",
-      "events :: spi",
       "project :: api",
-      "auth :: token",
       "permission :: api",
       "planning :: api",
-      "design :: api",
-      "verification :: api",
-      "budget :: api",
-      "vcs :: api",
-      "deploy :: api",
-      "ops",
-      "dashboard :: api"
+      "docs :: api",
+      "global :: common",
+      "global :: port"
     })
 package dev.mlaa.agent;

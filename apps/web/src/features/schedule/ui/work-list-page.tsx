@@ -322,7 +322,12 @@ const INDENT = ['', 'pl-5', 'pl-10', 'pl-14', 'pl-18'] as const;
 /** WBS · 일정 — 작업을 계층대로 보고, 더하고, 다음에 할 일을 본다 */
 export function WorkListPage({ projectId }: { projectId: string }) {
   const [keyword, setKeyword] = useState('');
-  const [status, setStatus] = useState('');
+  // 대시보드의 막대에서 오면 주소의 status 값으로 그 상태만 거른 채 열린다(목록에 없는 값은 무시)
+  const [search, setSearch] = useSearchParams();
+  const askedStatus = search.get('status') ?? '';
+  const [status, setStatus] = useState<string>(
+    (SHOWN_STATUSES as readonly string[]).includes(askedStatus) ? askedStatus : '',
+  );
   const [level, setLevel] = useState('');
   const [overdue, setOverdue] = useState(false);
   const [mine, setMine] = useState(false);
@@ -333,13 +338,12 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creatingHere, setCreatingHere] = useState(false);
   const [parentKeyword, setParentKeyword] = useState('');
   // 작업 상세에서 지우고 돌아오면 그 결과를 한 번 알린다
   const arrived = (useLocation().state as { note?: string } | null)?.note ?? null;
   const [note, setNote] = useState<string | null>(arrived);
   // 휴지통 보기 — 주소에 남아 새로 고침 · 뒤로 가기에 그대로다
-  const [search, setSearch] = useSearchParams();
   const trash = search.get('trash') === '1';
   const [trashPage, setTrashPage] = useState(1);
   const showTrash = (on: boolean) => {
@@ -349,6 +353,18 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     setNote(null);
     setTrashPage(1);
     setSearch(next);
+  };
+  const permissions = useProjectPermissions(projectId);
+  const canWrite = canDoIn(permissions.data, 'P-TASK');
+  // 상단 바의 [만들기]로 오면 주소의 panel 값이 새 작업 카드를 연다 — 닫으면 주소에서 지운다
+  const askedNew = search.get('panel') === 'new-work';
+  const creating = creatingHere || (askedNew && canWrite);
+  const setCreating = (on: boolean) => {
+    setCreatingHere(on);
+    if (on || !askedNew) return;
+    const next = new URLSearchParams(search);
+    next.delete('panel');
+    setSearch(next, { replace: true });
   };
   const requestKey = useRef<string | null>(null);
   const newButtonBox = useRef<HTMLSpanElement>(null);
@@ -360,8 +376,6 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     wasCreating.current = creating;
   }, [creating]);
 
-  const permissions = useProjectPermissions(projectId);
-  const canWrite = canDoIn(permissions.data, 'P-TASK');
   const members = useMemberNames(projectId);
   const session = useSession();
   const myMemberId = useMyMemberId(projectId, session.me?.id);

@@ -6,6 +6,7 @@ import {
   issueMember,
   shot,
   signupOwnerAndLogin,
+  enterRequirements,
 } from './helpers';
 
 // 진짜 서버로 도는 줄 — 설계 기록(권한 설계 · 상태 전이 · 프로그램 설계)을 기록 쓰기로 싣고 →
@@ -149,7 +150,7 @@ async function seed(page: Page, browserNew: () => Promise<Page>, tag: string) {
   await member.getByRole('button', { name: '프로젝트 만들기' }).click();
   await member.getByLabel('프로젝트 이름').fill(`설계 프로젝트 ${tag.slice(-6)}`);
   await member.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(member).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(member);
   const projectId = new URL(member.url()).pathname.split('/')[2]!;
   for (const record of [AUTHZ, MACHINE, PROGRAM]) {
     expect(await write(member, `/api/v1/projects/${projectId}/records`, record)).toBe(201);

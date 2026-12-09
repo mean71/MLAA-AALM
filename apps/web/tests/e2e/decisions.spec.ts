@@ -6,6 +6,7 @@ import {
   issueMember,
   shot,
   signupOwnerAndLogin,
+  enterRequirements,
 } from './helpers';
 
 // 진짜 서버로 도는 줄 — 결정을 올리고(맥락 · 조항 · 대안 · 결과) → 소유자 계정이 패스키로 채택하고 →
@@ -36,7 +37,7 @@ test('결정을 올리고, 채택하고, 요구에 잇고, 다른 결정으로 �
   await member.getByRole('button', { name: '프로젝트 만들기' }).click();
   await member.getByLabel('프로젝트 이름').fill(`결정 프로젝트 ${tag.slice(-6)}`);
   await member.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(member).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(member);
   const projectId = new URL(member.url()).pathname.split('/')[2]!;
 
   // 결정이 가리킬 요구 하나 — 기능 영역부터 만든다

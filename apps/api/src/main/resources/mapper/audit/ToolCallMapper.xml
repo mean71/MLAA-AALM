@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.audit.mapper.ToolCallMapper">
+
+  <!-- 돌려준 기록이 있으면 같은 문장에서 함께 넣는다(왕복 한 번) -->
+  <insert id="insert">
+    <if test="!returnedIds.isEmpty()">
+      with entry as (
+    </if>
+    insert into mlaa.agent_access_log
+      (org_id, id, conn_id, rq, tool, action_id, target_id, target_ver, at, result)
+    values
+      (#{organizationId}, #{id}, #{connectionId}, #{requestId}, #{tool}, #{actionId},
+       #{targetId,jdbcType=OTHER}, #{targetVersion,jdbcType=INTEGER}, #{at}, #{result})
+    <if test="!returnedIds.isEmpty()">
+      returning org_id, id)
+      insert into mlaa.agent_access_target (org_id, id, no, rec_id, ver)
+      select entry.org_id, entry.id, v.no, v.rec_id, v.ver
+      from entry,
+      (values
+      <foreach collection="returnedIds" item="recordId" index="no" separator=",">
+        (#{no}::integer, #{recordId}::uuid, #{returnedVersions[${no}]}::integer)
+      </foreach>
+      ) as v(no, rec_id, ver)
+    </if>
+  </insert>
+
+  <resultMap id="call" type="dev.mlaa.foundation.audit.domain.ToolCallRow">
+    <constructor>
+      <arg column="conn_id" javaType="java.util.UUID"/>
+      <arg column="tool" javaType="java.lang.String"/>
+      <arg column="at" javaType="java.time.Instant"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 거부된 호출은 한도 셈에 넣지 않는다 — 거절받는 동안에도 창이 풀리게 -->
+  <select id="since" resultMap="call">
+    select conn_id, tool, at
+    from mlaa.agent_access_log
+    where org_id = #{organizationId} and at &gt; #{since} and result &lt;&gt; '거부'
+    order by at
+  </select>
+
+</mapper>

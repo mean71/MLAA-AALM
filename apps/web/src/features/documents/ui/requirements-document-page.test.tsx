@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
 import { createRoutesStub } from 'react-router';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { client } from '../../../shared/api/client';
 import type { DocumentView } from '../../../shared/api/generated/types.gen';
 import { createQueryClient } from '../../../shared/api/query-client';
@@ -73,6 +73,14 @@ const adapter: AxiosAdapter = (config) => {
         data: { code: code === 403 ? 'action_not_permitted' : 'not_visible' },
       }),
     );
+  if (path === '/api/v1/projects/p1/export')
+    return Promise.resolve({
+      config,
+      status: 200,
+      statusText: '',
+      headers: {},
+      data: '{"format_version":1}',
+    });
   if (path !== '/api/v1/projects/p1/documents/요구사항 정의서')
     return Promise.reject(new Error('모르는 호출 ' + path));
   const data: DocumentView = query.get('cursor')
@@ -202,4 +210,30 @@ test('종이에 제 · 개정 이력 · 머리 칸 · 승인란을 두고, 종�
   expect(screen.getByRole('button', { name: '인쇄 미리보기' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('radio', { name: '표' }));
   expect(screen.queryByRole('table', { name: '제 · 개정 이력' })).toBeNull();
+});
+
+test('내보내기는 도구 칸에 「이 프로젝트 전체(JSON)」 하나만 있고 누르면 그 프로젝트의 내보내기를 부른다', async () => {
+  Object.assign(URL, { createObjectURL: () => 'blob:test', revokeObjectURL: () => undefined });
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  try {
+    renderPage();
+    await screen.findByRole('article', { name: '요구사항 정의서' });
+    const tools = screen.getByRole('complementary', { name: '문서 도구' });
+    const buttons = within(tools)
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+    expect(buttons.filter((text) => text?.includes('내보내기') || text?.includes('JSON'))).toEqual([
+      '이 프로젝트 전체(JSON)',
+    ]);
+    fireEvent.click(within(tools).getByRole('button', { name: '이 프로젝트 전체(JSON)' }));
+    await waitFor(() =>
+      expect(calls.some((call) => call.path.endsWith('/projects/p1/export'))).toBe(true),
+    );
+    await waitFor(() =>
+      expect(within(tools).getByRole('status').textContent).toContain('내려받았습니다'),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
 });

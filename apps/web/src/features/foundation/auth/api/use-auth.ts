@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 
 import { deleteAuthSessionsCurrent } from '../../../../shared/api/generated/sdk.gen';
+import { beginSelfLogout, endSelfLogout } from '../../../../shared/api/auth-transport';
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
 import { writeHeaders } from '../../../../shared/api/write-headers';
@@ -65,11 +66,14 @@ export function useLogout(): { logout: () => Promise<boolean>; busy: boolean; fa
   const logout = useCallback(async () => {
     setBusy(true);
     setFailed(false);
+    // 로그아웃하는 사이에 돌던 조회의 401이 「로그인이 끝났습니다」 덮개를 띄우지 않게 한다
+    beginSelfLogout();
     try {
       await deleteAuthSessionsCurrent({ headers: writeHeaders(), throwOnError: true });
       queryClient.clear();
       return true;
     } catch {
+      endSelfLogout();
       setFailed(true);
       return false;
     } finally {

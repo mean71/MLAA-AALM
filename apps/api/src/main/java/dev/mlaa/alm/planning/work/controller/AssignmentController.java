@@ -1,7 +1,7 @@
 package dev.mlaa.alm.planning.work.controller;
 
-import dev.mlaa.alm.planning.work.dto.AssignmentDtos.AssignmentView;
-import dev.mlaa.alm.planning.work.dto.AssignmentDtos.Write;
+import dev.mlaa.alm.planning.api.AssignmentDtos.AssignmentView;
+import dev.mlaa.alm.planning.api.AssignmentDtos.Write;
 import dev.mlaa.alm.planning.work.service.AssignmentService;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.port.RequestLedgerPort;

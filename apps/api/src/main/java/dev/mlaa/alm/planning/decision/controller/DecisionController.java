@@ -1,6 +1,6 @@
 package dev.mlaa.alm.planning.decision.controller;
 
-import dev.mlaa.alm.planning.decision.dto.DecisionDtos.DecisionPage;
+import dev.mlaa.alm.planning.api.DecisionDtos.DecisionPage;
 import dev.mlaa.alm.planning.decision.service.DecisionService;
 import dev.mlaa.global.common.CurrentAccount;
 import java.util.List;

@@ -112,7 +112,12 @@ function Frame({ nav }: { nav: NavTree }) {
       <TopBar menuOpen={menuOpen} onToggleMenu={menu.toggle} me={session.me} />
       <div className="shell-row">
         {decision === 'render' ? (
-          <SideMenu tree={nav} mode={menu.mode} onCloseDrawer={menu.closeDrawer} />
+          <SideMenu
+            tree={nav}
+            mode={menu.mode}
+            onCloseDrawer={menu.closeDrawer}
+            orgName={session.me?.org_name}
+          />
         ) : null}
         <main id="main" data-shell-region="main" tabIndex={-1} className="shell-main bg-surface-bg">
           <div className="shell-content p-4">

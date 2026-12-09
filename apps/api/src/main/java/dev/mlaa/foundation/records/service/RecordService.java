@@ -4,6 +4,8 @@ import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.records.api.FieldChanges;
 import dev.mlaa.foundation.records.api.RecordAccess;
+import dev.mlaa.foundation.records.api.RecordReads;
+import dev.mlaa.foundation.records.api.RecordWrites;
 import dev.mlaa.foundation.records.api.WriteCommand;
 import dev.mlaa.foundation.records.api.WriteStep;
 import dev.mlaa.foundation.records.api.WriteTemplate;
@@ -76,7 +78,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 않는다.
  */
 @Service
-public class RecordService implements RecordAccess {
+public class RecordService implements RecordAccess, RecordReads, RecordWrites {
 
   /** 요구의 딸린 줄(수용 기준 · 업무 규칙) — 요구 목록의 찾은 곳 계산에만 */
   private static final String LINES = "aci_lines";
@@ -167,6 +169,7 @@ public class RecordService implements RecordAccess {
     return create(current, projectId, request, null);
   }
 
+  @Override
   @Transactional
   public Saved create(
       CurrentAccount current,
@@ -418,6 +421,7 @@ public class RecordService implements RecordAccess {
     return update(current, recordId, request, null);
   }
 
+  @Override
   @Transactional
   public Saved update(
       CurrentAccount current,
@@ -727,7 +731,9 @@ public class RecordService implements RecordAccess {
         json.writeValueAsString(HeadStores.kept(definition, values.scalars())),
         changeRequestId,
         description,
-        gitLink);
+        gitLink,
+        current.principalKind().origin(),
+        current.connectionId());
     // 머리 표가 있는 종류 — 그 칸의 값은 머리 표에만 둔다(버전마다 한 줄, 같은 트랜잭션)
     headStores.insert(definition, current.organizationId(), recordId, version, values.scalars());
     // 칸이 다른 기록을 가리키면 그것도 추적 링크다 — 같은 트랜잭션에서 맞춘다
@@ -814,6 +820,7 @@ public class RecordService implements RecordAccess {
    * 지우기 — 승인된 적이 없는 기록은 버전을 더하지 않고 휴지통으로 옮기고(옮긴 때 · 옮긴 계정), 승인된 적이 있는 기록은 상태 「폐기」의 새 버전을 만든다(범위에서
    * 빼기). 지금 승인본이면 변경 요청으로만 한다. 공통 기능 영역은 지우지 못한다.
    */
+  @Override
   @Transactional
   public Moved delete(
       CurrentAccount current,
@@ -935,6 +942,7 @@ public class RecordService implements RecordAccess {
    * 복원 — 휴지통의 기록은 버전을 더하지 않고 꺼내고(영구 삭제 전일 때만), 범위에서 뺀(폐기) 기록은 폐기 앞 상태로 되돌린 새 버전을 만든다. 지금 승인본이면 변경
    * 요청으로만 한다. 가리키던 기록이 휴지통에 있으면 그것을 먼저 복원해야 한다.
    */
+  @Override
   @Transactional
   public Moved restore(
       CurrentAccount current,
@@ -1301,6 +1309,7 @@ public class RecordService implements RecordAccess {
   // ---------------------------------------------------------------- 읽기
 
   /** 기능 영역 목록(평면) — 쓰임별 보이는 상태 집합, 공통 표지, 직접 속한 요구 수 */
+  @Override
   @Transactional(readOnly = true)
   public AreaPage areas(
       CurrentAccount current, UUID projectId, boolean includeDiscarded, @Nullable String use) {
@@ -1356,6 +1365,7 @@ public class RecordService implements RecordAccess {
   }
 
   /** 지금 버전(version이 없으면)이나 그 버전 하나 — 없는 버전은 404. 승인본 버전은 기록의 것 그대로 */
+  @Override
   @Transactional(readOnly = true)
   public RecordView get(CurrentAccount current, UUID recordId, @Nullable Integer version) {
     return AuditLog.attempt(
@@ -1368,6 +1378,7 @@ public class RecordService implements RecordAccess {
   }
 
   /** 두 판 비교(from → to) — 없는 버전은 404 */
+  @Override
   @Transactional(readOnly = true)
   public Comparison compare(CurrentAccount current, UUID recordId, int fromVersion, int toVersion) {
     return AuditLog.attempt(
@@ -1384,6 +1395,7 @@ public class RecordService implements RecordAccess {
         });
   }
 
+  @Override
   @Transactional(readOnly = true)
   public RecordPage list(
       CurrentAccount current,
@@ -1418,6 +1430,7 @@ public class RecordService implements RecordAccess {
         conditions.size());
   }
 
+  @Override
   @Transactional(readOnly = true)
   public RequirementPage requirements(
       CurrentAccount current,
@@ -1685,6 +1698,7 @@ public class RecordService implements RecordAccess {
         item.trashedById());
   }
 
+  @Override
   @Transactional(readOnly = true)
   public VersionPage versions(
       CurrentAccount current,

@@ -17,6 +17,8 @@ export interface NavItem {
   icon: IconName;
   /** 주소 — 프로젝트 메뉴는 :projectId 자리를 가진다 */
   to: string;
+  /** 이 주소와 꼭 같을 때만 「지금 여기」로 표시한다 — 아래 화면들의 머리가 되는 주소에 쓴다 */
+  exact?: boolean;
 }
 
 export interface NavGroup {
@@ -53,7 +55,14 @@ export const APP_NAV: NavTree = {
 /** 프로젝트를 연 동안의 메뉴 */
 export const PROJECT_NAV: NavTree = {
   menuDesignId: 'PG-COM-10:tr-menu',
-  top: { id: 'PG-HOME-01', label: 'nav.dashboard', icon: 'dashboard', to: '/' },
+  // 프로젝트를 연 동안 맨 위 자리는 그 프로젝트의 대시보드다 — 조직 대시보드로는 상단의 조직 이름과 프로젝트 바꾸기로 나간다
+  top: {
+    id: 'PG-PRJ-01',
+    label: 'nav.projectDashboard',
+    icon: 'dashboard',
+    to: '/projects/:projectId',
+    exact: true,
+  },
   groups: [
     {
       label: 'nav.group.plan',

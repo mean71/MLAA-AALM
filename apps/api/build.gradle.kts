@@ -54,6 +54,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.springframework.modulith:spring-modulith-api")
+    // 에이전트 입구(MCP) 전송 부품 — 스타터 없이 이 하나만. 모델 호출 부품은 들이지 않는다
+    implementation("org.springframework.ai:mcp-spring-webmvc:2.0.2")
     runtimeOnly("org.postgresql:postgresql")
 
     errorprone("com.google.errorprone:error_prone_core:2.53.0")
@@ -90,6 +92,8 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.test {
     useJUnitPlatform()
+    // 시험 묶음이 늘어 기본 힙(512MB)에서 시험 실행기가 메모리 부족으로 멈췄다 — 붙잡아 두는 스프링 문맥 수에 맞춰 올린다
+    maxHeapSize = "1g"
     // DB 대기는 연결별 제한으로 먼저 끊고, 시험·준비·정리 단계에도 마지막 시간 상한을 둔다.
     systemProperty("junit.jupiter.execution.timeout.default", "2 m")
     systemProperty("junit.jupiter.execution.timeout.thread.mode.default", "SAME_THREAD")

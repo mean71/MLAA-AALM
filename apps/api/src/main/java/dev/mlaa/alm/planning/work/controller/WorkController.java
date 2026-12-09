@@ -1,13 +1,13 @@
 package dev.mlaa.alm.planning.work.controller;
 
-import dev.mlaa.alm.planning.work.dto.WorkDtos.DependencyCreate;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.DependencyCreated;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.DependencyEnd;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.DependencyEnded;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.NextWorkPage;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkDependencyPage;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkItemPage;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkStatus;
+import dev.mlaa.alm.planning.api.WorkDtos.DependencyCreate;
+import dev.mlaa.alm.planning.api.WorkDtos.DependencyCreated;
+import dev.mlaa.alm.planning.api.WorkDtos.DependencyEnd;
+import dev.mlaa.alm.planning.api.WorkDtos.DependencyEnded;
+import dev.mlaa.alm.planning.api.WorkDtos.NextWorkPage;
+import dev.mlaa.alm.planning.api.WorkDtos.WorkDependencyPage;
+import dev.mlaa.alm.planning.api.WorkDtos.WorkItemPage;
+import dev.mlaa.alm.planning.api.WorkDtos.WorkStatus;
 import dev.mlaa.alm.planning.work.service.WorkDependencyService;
 import dev.mlaa.alm.planning.work.service.WorkItemService;
 import dev.mlaa.global.common.CurrentAccount;

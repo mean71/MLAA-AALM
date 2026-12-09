@@ -1,19 +1,20 @@
 package dev.mlaa.alm.planning.work.service;
 
+import dev.mlaa.alm.planning.api.AssignmentDtos.ShownAssignee;
+import dev.mlaa.alm.planning.api.WorkDtos.NextWorkItem;
+import dev.mlaa.alm.planning.api.WorkDtos.NextWorkPage;
+import dev.mlaa.alm.planning.api.WorkDtos.RecordRef;
+import dev.mlaa.alm.planning.api.WorkDtos.WorkItem;
+import dev.mlaa.alm.planning.api.WorkDtos.WorkItemPage;
+import dev.mlaa.alm.planning.api.WorkDtos.WorkPredecessor;
+import dev.mlaa.alm.planning.api.WorkDtos.WorkStatus;
+import dev.mlaa.alm.planning.api.WorkItemReads;
 import dev.mlaa.alm.planning.work.domain.NextWorkRow;
 import dev.mlaa.alm.planning.work.domain.PredecessorRow;
 import dev.mlaa.alm.planning.work.domain.WorkItemRow;
 import dev.mlaa.alm.planning.work.domain.WorkLinkRow;
 import dev.mlaa.alm.planning.work.domain.WorkQuery;
 import dev.mlaa.alm.planning.work.domain.WorkWait;
-import dev.mlaa.alm.planning.work.dto.AssignmentDtos.ShownAssignee;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.NextWorkItem;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.NextWorkPage;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.RecordRef;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkItem;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkItemPage;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkPredecessor;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkStatus;
 import dev.mlaa.alm.planning.work.mapper.WorkMapper;
 import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.spi.AssignmentReader;
@@ -48,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
  * · 담당).
  */
 @Service
-public class WorkItemService {
+public class WorkItemService implements WorkItemReads {
 
   /** 작업의 기록 종류 */
   static final String KIND = "WBS 요소";
@@ -95,6 +96,7 @@ public class WorkItemService {
    * 작업 목록 — 기본 차례는 WBS 번호. 거르기는 「열:eq:값」: parent(상위 작업 ID, none이면 맨 위 작업만) · level(계층 단계) ·
    * status(보이는 상태) · overdue(true) · assignee(담당 구성원 ID).
    */
+  @Override
   @Transactional(readOnly = true)
   public WorkItemPage list(
       CurrentAccount current,

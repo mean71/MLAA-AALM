@@ -82,6 +82,7 @@ export function AccountMenu({ me }: { me: Me | null }) {
       <button
         type="button"
         aria-label={t('account.menu.open')}
+        data-design-id="PG-COM-01:b-my"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((before) => !before)}
@@ -91,7 +92,9 @@ export function AccountMenu({ me }: { me: Me | null }) {
           <Skeleton className="h-4 w-24" />
         ) : (
           <>
-            <Avatar name={name} />
+            <span data-design-id="PG-COM-01:p-av">
+              <Avatar name={name} />
+            </span>
             <span className="hidden text-md font-bold text-text-strong desktop:inline">{name}</span>
           </>
         )}

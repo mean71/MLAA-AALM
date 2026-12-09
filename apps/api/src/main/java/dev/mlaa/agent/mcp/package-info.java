@@ -9,17 +9,14 @@
       "records :: spi",
       "changerequest :: api",
       "events :: api",
-      "events :: spi",
       "project :: api",
-      "auth :: token",
       "permission :: api",
       "planning :: api",
-      "design :: api",
-      "verification :: api",
-      "budget :: api",
       "vcs :: api",
-      "deploy :: api",
       "ops",
-      "dashboard :: api"
+      "docs :: api",
+      "global :: common",
+      "agent :: gateway",
+      "agent :: policy"
     })
 package dev.mlaa.agent.mcp;

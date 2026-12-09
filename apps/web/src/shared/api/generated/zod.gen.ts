@@ -2874,6 +2874,48 @@ export const zInterfaceLinkItem = z.object({
     ])
 });
 
+export const zHomeSummaryOpenCount = z.object({
+    total: z.int(),
+    mine: z.int()
+});
+
+export const zHomeSummaryProject = z.object({
+    project_id: z.uuid(),
+    name: z.string(),
+    archived: z.boolean(),
+    work_counts: z.record(z.string(), z.int()),
+    open: z.record(z.string(), zHomeSummaryOpenCount)
+});
+
+export const zHomeSummaryPendingItem = z.object({
+    kind: z.enum([
+        '변경 요청',
+        '결정 제안',
+        '재확인 대상'
+    ]),
+    project_id: z.uuid(),
+    project_name: z.string(),
+    ref_id: z.uuid(),
+    title: z.string(),
+    at: z.iso.datetime()
+});
+
+export const zHomeSummary = z.object({
+    items: z.array(zHomeSummaryProject),
+    total: z.int(),
+    page: z.int(),
+    size: z.int(),
+    totals: z.object({
+        work_counts: z.record(z.string(), z.int()),
+        open: z.record(z.string(), zHomeSummaryOpenCount)
+    }),
+    pending: z.object({
+        total: z.int(),
+        ages: z.record(z.string(), z.int()),
+        items: z.array(zHomeSummaryPendingItem)
+    })
+});
+
 /**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
@@ -6813,6 +6855,39 @@ export const zGetProjectsProjectIdDocumentsFormExportResponse = z.object({
     filter: z.string().max(20000).optional()
 });
 
+export const zGetProjectsProjectIdExportPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공 — 파일로 내려받는다(Content-Disposition: attachment)
+ */
+export const zGetProjectsProjectIdExportResponse = z.object({
+    format_version: z.int().optional(),
+    form: z.string().optional(),
+    form_name: z.string().optional(),
+    project_id: z.uuid().optional(),
+    project_name: z.string().optional(),
+    generated_at: z.iso.datetime().optional(),
+    review_copy: z.boolean().optional(),
+    filters: z.record(z.string(), z.unknown()).optional(),
+    summary: z.record(z.string(), z.int()).optional(),
+    trashed_summary: z.record(z.string(), z.int()).optional(),
+    missing_kinds: z.array(z.object({
+        kind: z.string().optional(),
+        reason: z.string().optional()
+    })).optional(),
+    sections: z.array(z.object({
+        id: z.string().optional(),
+        title: z.string().optional(),
+        level: z.int().optional(),
+        kind: z.string().optional(),
+        of: z.string().optional(),
+        count: z.int().optional(),
+        rows: z.array(z.record(z.string(), z.unknown())).optional()
+    })).optional()
+});
+
 export const zPostAuthPasskeysOptionsBody = z.object({
     activation_code: z.string().max(200)
 });
@@ -8424,6 +8499,20 @@ export const zGetMePendingResponse = z.object({
     size: z.int(),
     counts: z.record(z.string(), z.int())
 });
+
+export const zGetMeHomeSummaryQuery = z.object({
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetMeHomeSummaryResponse = zHomeSummary;
 
 export const zGetMeWorkQuery = z.object({
     project_id: z.uuid().optional(),

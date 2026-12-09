@@ -21,6 +21,9 @@ public interface PermissionMapper {
       @Param("actionId") String actionId,
       @Param("projectId") @Nullable UUID projectId);
 
+  /** 행위가 「에이전트가 받을 수 있음」과 「MCP 도구로 부를 수 있음」을 모두 갖는가 */
+  boolean agentCallable(@Param("actionId") String actionId);
+
   /** 조직의 지금 권한 판 */
   @Nullable Integer authVersion(@Param("organizationId") UUID organizationId);
 }

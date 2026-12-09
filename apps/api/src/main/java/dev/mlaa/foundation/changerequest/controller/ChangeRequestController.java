@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.changerequest.controller;
 
+import dev.mlaa.foundation.changerequest.api.ChangeRequests.ListQuery;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Apply;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Changed;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Create;
@@ -70,8 +71,7 @@ class ChangeRequestController {
     return requests.list(
         current,
         projectId,
-        new ChangeRequestService.ListQuery(
-            kind, targetId, status, search, filter, sort, group, page, size));
+        new ListQuery(kind, targetId, status, search, filter, sort, group, page, size));
   }
 
   /** 변경 요청 상세(계약: get_change_requests_change_request_id) */

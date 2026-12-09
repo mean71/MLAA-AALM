@@ -4,6 +4,7 @@
     id = "docs",
     displayName = "문서 출력·조회 페이지·그림 보기",
     allowedDependencies = {
+      "audit :: api",
       "records :: api",
       "records :: spi",
       "project :: api",

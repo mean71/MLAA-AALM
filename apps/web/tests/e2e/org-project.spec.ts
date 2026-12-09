@@ -8,6 +8,7 @@ import {
   saveRoleWithPasskey,
   shot,
   signupOwnerAndLogin,
+  enterRequirements,
 } from './helpers';
 
 // 진짜 서버로 도는 둘째 줄 — 가입한 소유자 → 사용자 관리 → 구성원 발급 → (받은 사람) 활성화 · 로그인.
@@ -115,7 +116,7 @@ test('소유자 계정이 프로젝트를 만들어 그 안에서 일하고, 그
   const projectName = `소유자 프로젝트 ${tag.slice(-6)}`;
   await page.getByLabel('프로젝트 이름').fill(projectName);
   await page.getByRole('button', { name: '만들기', exact: true }).click();
-  await expect(page).toHaveURL(/\/projects\/[^/]+\/requirements$/);
+  await enterRequirements(page);
   await expect(page.getByRole('button', { name: '기능 영역 추가' })).toBeVisible();
   await shot(page, '소유자-프로젝트-만든-뒤');
   // 그 프로젝트의 편집자 역할을 켜서 발급한다(프로젝트 역할은 프로젝트 범위로만)

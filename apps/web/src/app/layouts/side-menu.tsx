@@ -4,6 +4,7 @@ import { cn } from '../../shared/lib/cn';
 import { t } from '../../shared/i18n/t';
 import { Icon } from '../../shared/ui/icon/icon';
 import type { MenuMode } from './menu-state';
+import { ProjectCard } from './project-switcher';
 import { fillPath, type NavItem, type NavTree } from './nav';
 
 function MenuLink({
@@ -20,7 +21,7 @@ function MenuLink({
   return (
     <NavLink
       to={fillPath(item.to, params)}
-      end={item.to === '/'}
+      end={item.to === '/' || item.exact === true}
       onClick={onNavigate}
       title={rail ? label : undefined}
       aria-label={rail ? label : undefined}
@@ -49,9 +50,12 @@ export function SideMenu({
   tree,
   mode,
   onCloseDrawer,
+  orgName,
 }: {
   tree: NavTree;
   mode: MenuMode;
+  /** 휴대폰 서랍 맨 위에 보이는 조직 이름 — 그 폭에서는 상단 바에 자리가 없다 */
+  orgName?: string | null;
   onCloseDrawer: () => void;
 }) {
   const drawer = mode === 'drawer';
@@ -74,6 +78,14 @@ export function SideMenu({
         drawer && 'shell-menu-in-drawer',
       )}
     >
+      {drawer && orgName ? (
+        <p className="px-2 py-1 font-mono text-lg font-bold break-words text-text-strong">
+          {orgName}
+        </p>
+      ) : null}
+      {tree.menuDesignId === 'PG-COM-10:tr-menu' ? (
+        <ProjectCard rail={rail} inDrawer={drawer} onPick={onNavigate} />
+      ) : null}
       <MenuLink item={tree.top} rail={rail} onNavigate={onNavigate} />
       {tree.groups.map((group) => (
         <section

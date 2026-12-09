@@ -3,6 +3,7 @@ package dev.mlaa.agent.gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.mlaa.global.common.CurrentAccount;
@@ -18,6 +19,8 @@ import jakarta.servlet.http.Cookie;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,12 +29,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 에이전트 도구 — 사람 길과 같은 서비스를 부르는지(같은 입력 → 같은 업무 결과), 미리보기 · 확정 · 거절. */
+/**
+ * 에이전트 도구 — 사람 길과 같은 서비스를 부르는지(같은 입력 → 같은 업무 결과, 출처 · 연결만 다름), 미리보기 · 확정 · 거절 · 접근 기록. 스프링 문맥을 하나만
+ * 쓰도록 모아 둔다.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import({LocalContainers.class, CapturingMail.class})
@@ -47,11 +54,15 @@ class AgentToolsIntegrationTests {
   @Autowired AgentGateway gateway;
 
   private PasskeyFlows flows;
+  private Cookie owner;
   private Cookie admin;
+  private Cookie stranger;
   private String project;
   private String project2;
+  private String area;
   private AgentConnection writer;
   private AgentConnection reader;
+  private AgentConnection outsider;
 
   @BeforeEach
   void seed() throws Exception {
@@ -60,13 +71,22 @@ class AgentToolsIntegrationTests {
     Seeds.gate(postgres, "열림");
     flows =
         new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
-    Cookie owner = flows.ownerSession("owner@example.test", "시연 조직");
+    owner = flows.ownerSession("owner@example.test", "시연 조직");
     admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    adminDevice = flows.lastDevice();
+    stranger = flows.workSession(owner, "stranger@example.test", Seeds.MEMBER_ROLE);
     project = newProject("첫 프로젝트");
     project2 = newProject("둘째 프로젝트");
-    writer = connection(project, true);
-    reader = connection(project, false);
+    flows.grantApprover(postgres, admin, project);
+    area = flows.functionArea(admin, project);
+    writer = connection(admin, project, true);
+    reader = connection(admin, project, false);
+    outsider = connection(stranger, project, true);
   }
+
+  private com.webauthn4j.test.client.ClientPlatform adminDevice;
+
+  // ------------------------------------------------------------------ 도우미
 
   private String newProject(String name) throws Exception {
     return flows
@@ -77,10 +97,11 @@ class AgentToolsIntegrationTests {
         .asString();
   }
 
-  private AgentConnection connection(String projectId, boolean write) throws Exception {
+  private AgentConnection connection(Cookie session, String projectId, boolean write)
+      throws Exception {
     UUID account =
         UUID.fromString(
-            flows.body(mvc.perform(get("/api/v1/me").cookie(admin))).path("id").asString());
+            flows.body(mvc.perform(get("/api/v1/me").cookie(session))).path("id").asString());
     try (Connection db = DbAccounts.connectAsAdmin(postgres);
         PreparedStatement statement =
             db.prepareStatement(
@@ -107,9 +128,51 @@ class AgentToolsIntegrationTests {
     return Map.of("kind", "요구사항 문서", "title", title, "field_values", Map.of("rg.status", "후보"));
   }
 
+  private Map<String, Object> req(String title, int order) {
+    return Map.of(
+        "kind",
+        "요구",
+        "title",
+        title,
+        "field_values",
+        Map.of("req.class", "기능", "req.status", "후보", "req.group", area, "req.order", order));
+  }
+
+  private Map<String, Object> work(String name, int order) {
+    return Map.of(
+        "kind",
+        "WBS 요소",
+        "title",
+        name,
+        "field_values",
+        Map.of(
+            "wbs.name", name, "wbs.done", "끝났다고 볼 기준", "wbs.level", "작업 패키지", "wbs.order", order));
+  }
+
+  private String humanCreate(Map<String, Object> body) throws Exception {
+    return flows
+        .body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/projects/" + project + "/records",
+                        JSON.writeValueAsString(body),
+                        admin))
+                .andExpect(status().isCreated()))
+        .path("id")
+        .asString();
+  }
+
   private ToolResult confirm(
       AgentConnection c, String tool, String requestId, Map<String, Object> args) {
     return gateway.call(c, new ToolCall(tool, requestId, ToolCall.Mode.CONFIRM, args));
+  }
+
+  private ToolResult preview(AgentConnection c, String tool, Map<String, Object> args) {
+    return gateway.call(c, new ToolCall(tool, null, null, args));
+  }
+
+  private ToolResult read(String tool, Map<String, Object> args) {
+    return gateway.call(writer, new ToolCall(tool, null, null, args));
   }
 
   private JsonNode human(String id) throws Exception {
@@ -117,40 +180,335 @@ class AgentToolsIntegrationTests {
         mvc.perform(get("/api/v1/records/" + id).cookie(admin)).andExpect(status().isOk()));
   }
 
+  private JsonNode humanGet(String path) throws Exception {
+    return flows.body(mvc.perform(get(path).cookie(admin)).andExpect(status().isOk()));
+  }
+
   private int count(String projectId) throws Exception {
-    return flows
-        .body(
-            mvc.perform(
-                    get("/api/v1/projects/" + projectId + "/records?kind=요구사항 문서").cookie(admin))
-                .andExpect(status().isOk()))
-        .path("items")
-        .size();
+    return humanGet("/api/v1/projects/" + projectId + "/records?kind=요구사항 문서").path("items").size();
   }
 
   private static String idOf(ToolResult result) {
     return JSON.valueToTree(result.body()).path("id").asString();
   }
 
-  @Test
-  void 같은_입력이면_사람_길과_도구_길의_업무_결과가_같다() throws Exception {
-    String viaHuman = flows.functionArea(admin, project);
-    ToolResult viaTool = confirm(writer, "record_create", "eq-1", area("로그인"));
-    JsonNode a = human(viaHuman);
-    JsonNode b = human(idOf(viaTool));
-    // 번호(rg.no)는 만든 차례로 매겨지므로 같은 칸만 본다
-    ((tools.jackson.databind.node.ObjectNode) a.path("field_values")).remove("rg.no");
-    ((tools.jackson.databind.node.ObjectNode) b.path("field_values")).remove("rg.no");
-    for (String key : new String[] {"kind", "title", "version", "field_values"}) {
-      assertThat(b.path(key)).as(key).isEqualTo(a.path(key));
-    }
-    assertThat(viaTool.targetVersion()).isEqualTo(a.path("version").asInt());
+  /** 서버가 정하는 값(아이디 · 번호 · 시각)을 같은 자리표시로 바꿔, 같은 업무 결과인지 글로 견준다 */
+  private static String norm(Object value) {
+    return JSON.valueToTree(value)
+        .toString()
+        .replaceAll("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<id>")
+        .replaceAll("\\d{4}-\\d{2}-\\d{2}T[0-9:.]+(Z|[+-]\\d{2}:\\d{2})?", "<at>")
+        .replaceAll("\\b[A-Z]{1,6}-\\d+\\b", "<no>");
   }
+
+  private long scalar(String sql, Object... args) throws Exception {
+    try (Connection db = DbAccounts.connectAsAdmin(postgres);
+        PreparedStatement statement = db.prepareStatement(sql)) {
+      for (int i = 0; i < args.length; i++) {
+        statement.setObject(i + 1, args[i]);
+      }
+      try (ResultSet row = statement.executeQuery()) {
+        assertThat(row.next()).isTrue();
+        return row.getLong(1);
+      }
+    }
+  }
+
+  private List<String> accessRows(AgentConnection c) throws Exception {
+    List<String> rows = new ArrayList<>();
+    try (Connection db = DbAccounts.connectAsAdmin(postgres);
+        PreparedStatement statement =
+            db.prepareStatement(
+                "select tool || '|' || result from mlaa.agent_access_log where conn_id = ?"
+                    + " order by at, id")) {
+      statement.setObject(1, c.connectionId());
+      try (ResultSet row = statement.executeQuery()) {
+        while (row.next()) {
+          rows.add(row.getString(1));
+        }
+      }
+    }
+    return rows;
+  }
+
+  /** 출처가 MCP이고 그 연결로 남은 기록 버전 수 / 웹이고 연결이 없는 수 */
+  private long versions(String record, String origin, boolean connected) throws Exception {
+    return scalar(
+        "select count(*) from mlaa.record_version where rec_id = ?::uuid and origin = ? and conn_id is "
+            + (connected ? "not null" : "null"),
+        record,
+        origin);
+  }
+
+  private long auditOrigin(String origin) throws Exception {
+    return scalar("select count(*) from mlaa.audit_log where origin = ?", origin);
+  }
+
+  private String approve(String id, int version) throws Exception {
+    JsonNode opened =
+        flows.body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/approval-challenges",
+                        "{\"target_kind\":\"기록(종류 무관)\",\"target_id\":\"%s\",\"target_version\":%d}"
+                            .formatted(id, version),
+                        admin))
+                .andExpect(status().isCreated()));
+    return flows
+        .body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/approvals",
+                        "{\"challenge_id\":\"%s\",\"credential\":%s}"
+                            .formatted(
+                                opened.path("id").asString(),
+                                flows.assertion(adminDevice, opened.path("public_key"))),
+                        admin))
+                .andExpect(status().isCreated()))
+        .path("id")
+        .asString();
+  }
+
+  // ------------------------------------------------------------------ 동치: 쓰기 도구 여덟
+
+  @Test
+  void 기록_만들기는_사람_길과_업무_결과가_같고_출처_연결만_다르다() throws Exception {
+    String viaHuman = humanCreate(req("같은 요구", 1));
+    ToolResult viaTool = confirm(writer, "record_create", "eq-create", req("같은 요구", 1));
+    String tool = idOf(viaTool);
+    assertThat(norm(human(tool))).isEqualTo(norm(human(viaHuman)));
+    assertThat(viaTool.targetVersion()).isEqualTo(human(viaHuman).path("version").asInt());
+    assertThat(versions(viaHuman, "웹", false)).isOne();
+    assertThat(versions(tool, "MCP", true)).isOne();
+  }
+
+  @Test
+  void 기록_고치기는_사람_길과_업무_결과가_같고_출처_연결만_다르다() throws Exception {
+    String a = humanCreate(req("고칠 요구", 1));
+    String b = humanCreate(req("고칠 요구", 1));
+    Map<String, Object> edit =
+        Map.of(
+            "base_version",
+            1,
+            "title",
+            "고친 요구",
+            "field_values",
+            Map.of("req.class", "기능", "req.status", "후보", "req.group", area, "req.order", 2));
+    mvc.perform(flows.put("/api/v1/records/" + a, JSON.writeValueAsString(edit), admin))
+        .andExpect(status().isOk());
+    Map<String, Object> args = new java.util.LinkedHashMap<>(edit);
+    args.put("record_id", b);
+    confirm(writer, "record_update", "eq-update", args);
+    assertThat(norm(human(b))).isEqualTo(norm(human(a)));
+    assertThat(human(b).path("version").asInt()).isEqualTo(2);
+    assertThat(versions(a, "웹", false)).isEqualTo(2);
+    assertThat(versions(b, "MCP", true)).isOne();
+  }
+
+  @Test
+  void 지우기와_복원은_사람_길과_업무_결과가_같다() throws Exception {
+    String a = humanCreate(req("지울 요구", 1));
+    String b = humanCreate(req("지울 요구", 1));
+    mvc.perform(flows.write("/api/v1/records/" + a + "/delete", "{\"base_version\":1}", admin))
+        .andExpect(status().isOk());
+    confirm(writer, "record_delete", "eq-delete", Map.of("record_id", b, "base_version", 1));
+    assertThat(norm(human(b))).isEqualTo(norm(human(a)));
+    int after = human(a).path("version").asInt();
+    mvc.perform(
+            flows.write(
+                "/api/v1/records/" + a + "/restore", "{\"base_version\":" + after + "}", admin))
+        .andExpect(status().isOk());
+    confirm(writer, "record_restore", "eq-restore", Map.of("record_id", b, "base_version", after));
+    assertThat(norm(human(b))).isEqualTo(norm(human(a)));
+  }
+
+  @Test
+  void 여러_기록_한_처리는_사람_길과_업무_결과가_같다() throws Exception {
+    Map<String, Object> items =
+        Map.of("items", List.of(batchItem("k1", "일괄 하나", 1), batchItem("k2", "일괄 둘", 2)));
+    Map<String, Object> request = new java.util.LinkedHashMap<>(items);
+    request.put("mode", "전부 아니면 없음");
+    JsonNode viaHuman =
+        flows.body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/projects/" + project + "/records:batch",
+                        JSON.writeValueAsString(request),
+                        admin))
+                .andExpect(status().isCreated()));
+    ToolResult viaTool = confirm(writer, "records_batch", "eq-batch", items);
+    JsonNode tool = JSON.valueToTree(viaTool.body());
+    assertThat(norm(tool.path("results"))).isEqualTo(norm(viaHuman.path("results")));
+    assertThat(viaHuman.path("results").size()).isEqualTo(2);
+  }
+
+  private Map<String, Object> batchItem(String key, String title, int order) {
+    Map<String, Object> item = new java.util.LinkedHashMap<>(req(title, order));
+    item.put("op", "만들기");
+    item.put("client_key", key);
+    return item;
+  }
+
+  @Test
+  void 변경_요청_올리기는_사람_길과_업무_결과가_같고_출처_연결만_다르다() throws Exception {
+    String a = humanCreate(req("제안 대상", 1));
+    String b = humanCreate(req("제안 대상", 1));
+    Map<String, Object> body =
+        Map.of(
+            "reason",
+            "문구를 다듬는다",
+            "targets",
+            List.of(
+                Map.of(
+                    "target_id",
+                    "%s",
+                    "seen_ver",
+                    1,
+                    "changes",
+                    List.of(Map.of("path", Map.of("field", "title"), "new_value", "다듬은 제목")))));
+    String text = JSON.writeValueAsString(body);
+    String viaHuman =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/change-requests",
+                            text.replace("%s", a),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    @SuppressWarnings("unchecked")
+    Map<String, Object> args = JSON.readValue(text.replace("%s", b), Map.class);
+    String viaTool = idOf(confirm(writer, "change_request_create", "eq-cr", args));
+    assertThat(norm(humanGet("/api/v1/change-requests/" + viaTool)))
+        .isEqualTo(norm(humanGet("/api/v1/change-requests/" + viaHuman)));
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.change_request where id = ?::uuid and origin = 'MCP'"
+                    + " and conn_id is not null",
+                viaTool))
+        .isOne();
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.change_request where id = ?::uuid and origin = '웹'"
+                    + " and conn_id is null",
+                viaHuman))
+        .isOne();
+  }
+
+  @Test
+  void 추적_링크_잇기는_사람_길과_업무_결과가_같다() throws Exception {
+    String from = humanCreate(req("출발", 1));
+    String to1 = humanCreate(req("상대", 2));
+    String to2 = humanCreate(req("상대", 2));
+    long before = auditOrigin("MCP");
+    mvc.perform(
+            flows.write(
+                "/api/v1/trace-links",
+                "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":1,\"kind\":\"관련\"}"
+                    .formatted(from, to1),
+                admin))
+        .andExpect(status().isCreated());
+    int known = humanGet("/api/v1/records/" + from + "/trace-links").path("items").size();
+    confirm(
+        writer,
+        "trace_link_create",
+        "eq-link",
+        Map.of("from_id", from, "to_id", to2, "to_ver", 1, "kind", "관련"));
+    JsonNode links = humanGet("/api/v1/records/" + from + "/trace-links").path("items");
+    assertThat(links.size()).isEqualTo(known + 1);
+    // 같은 종류로 이은 두 줄은 상대 아이디만 다르다
+    List<String> made = new ArrayList<>();
+    for (JsonNode link : links) {
+      String line = norm(link);
+      if (link.toString().contains(to1) || link.toString().contains(to2)) {
+        made.add(line);
+      }
+    }
+    assertThat(made).hasSize(2);
+    assertThat(made.get(0)).isEqualTo(made.get(1));
+    assertThat(auditOrigin("MCP")).isGreaterThan(before);
+  }
+
+  @Test
+  void 작업_의존_잇기는_사람_길과_업무_결과가_같다() throws Exception {
+    String before = humanCreate(work("앞 작업", 1));
+    String a = humanCreate(work("뒤 작업", 2));
+    String b = humanCreate(work("뒤 작업", 2));
+    mvc.perform(
+            flows.write(
+                "/api/v1/records/" + a + "/dependencies",
+                "{\"before_id\":\"%s\",\"kind\":\"실행 선행\",\"base_version\":1}".formatted(before),
+                admin))
+        .andExpect(status().isOk());
+    confirm(
+        writer,
+        "work_dependency_create",
+        "eq-dep",
+        Map.of("record_id", b, "before_id", before, "kind", "실행 선행", "base_version", 1));
+    assertThat(norm(humanGet("/api/v1/records/" + b + "/dependencies")))
+        .isEqualTo(norm(humanGet("/api/v1/records/" + a + "/dependencies")));
+  }
+
+  // ------------------------------------------------------------------ 동치: 읽기 도구 대표
+
+  @Test
+  void 읽기_도구는_사람_길과_같은_내용을_돌려준다() throws Exception {
+    String id = humanCreate(req("읽을 요구", 1));
+    assertThat(norm(read("record_get", Map.of("record_id", id)).body())).isEqualTo(norm(human(id)));
+    assertThat(norm(read("requirement_list", Map.of()).body()))
+        .isEqualTo(norm(humanGet("/api/v1/projects/" + project + "/requirements")));
+    assertThat(norm(read("area_list", Map.of()).body()))
+        .isEqualTo(norm(humanGet("/api/v1/projects/" + project + "/requirement-areas")));
+  }
+
+  // ------------------------------------------------------------------ 목록 · 권한
+
+  @Test
+  void 도구_목록은_유효_권한_안의_도구만_낸다() throws Exception {
+    List<String> writes =
+        List.of(
+            "record_create",
+            "record_update",
+            "record_delete",
+            "record_restore",
+            "records_batch",
+            "change_request_create",
+            "trace_link_create",
+            "work_dependency_create");
+    assertThat(gateway.tools(writer).tools()).contains("record_get").containsAnyElementsOf(writes);
+    // 읽기만 허용한 연결 — 쓰기 도구가 하나도 없다
+    assertThat(gateway.tools(reader).tools())
+        .contains("record_get")
+        .doesNotContainAnyElementsOf(writes);
+    // 프로젝트에서 아무 권한이 없는 계정 — 도구가 없다
+    assertThat(gateway.tools(outsider).tools()).isEmpty();
+    int before = count(project);
+    assertThatThrownBy(() -> confirm(outsider, "record_create", "out-1", area("몰래")))
+        .isInstanceOf(MlaaException.class);
+    assertThat(count(project)).isEqualTo(before);
+  }
+
+  @Test
+  void 종류_목록에는_에이전트가_쓸_수_있는_종류만_있다() {
+    AgentGateway.ToolView create =
+        gateway.catalog(writer).tools().stream()
+            .filter(t -> t.name().equals("record_create"))
+            .findFirst()
+            .orElseThrow();
+    String schema = JSON.valueToTree(create.inputSchema()).toString();
+    assertThat(schema).contains("요구사항 문서").contains("WBS 요소");
+    // 설계 종류의 쓰기 행위는 아직 열려 있지 않다
+    assertThat(schema).doesNotContain("화면 설계");
+  }
+
+  // ------------------------------------------------------------------ 미리보기 · 확정 · 요청 번호
 
   @Test
   void 미리보기는_저장하지_않고_확정만_저장한다() throws Exception {
     int before = count(project);
-    ToolResult preview =
-        gateway.call(writer, new ToolCall("record_create", null, null, area("미리보기")));
+    ToolResult preview = preview(writer, "record_create", area("미리보기"));
     assertThat(JSON.valueToTree(preview.body()).path("valid").asBoolean()).isTrue();
     assertThat(count(project)).isEqualTo(before);
     confirm(writer, "record_create", "pv-1", area("미리보기"));
@@ -167,12 +525,65 @@ class AgentToolsIntegrationTests {
   }
 
   @Test
+  void 미리보기와_거부된_미리보기도_접근_기록에_남는다() throws Exception {
+    preview(writer, "record_create", area("남길 미리보기"));
+    assertThat(accessRows(writer)).contains("record_create|미리보기");
+    String id = humanCreate(req("승인될 요구", 1));
+    approve(id, 1);
+    // 승인된 적 있는 기록을 지우는 미리보기는 거부되고, 그 거부도 남는다
+    assertThatThrownBy(
+            () -> preview(writer, "record_delete", Map.of("record_id", id, "base_version", 1)))
+        .isInstanceOf(MlaaException.class);
+    assertThat(accessRows(writer)).contains("record_delete|거부");
+  }
+
+  // ------------------------------------------------------------------ 거절
+
+  @Test
   void 쓰기를_허용하지_않은_연결은_쓰기_도구를_부를_수_없다() {
     assertThatThrownBy(() -> confirm(reader, "record_create", "ro-1", area("거절")))
         .isInstanceOf(MlaaException.class)
         .hasMessageContaining("읽기만");
-    assertThat(gateway.tools(reader).tools()).doesNotContain("record_create");
-    assertThat(gateway.tools(writer).tools()).contains("record_create", "record_get");
+  }
+
+  @Test
+  void 일괄_쓰기의_되는_것만은_422로_거절하고_아무것도_남기지_않는다() throws Exception {
+    Map<String, Object> args =
+        Map.of("write_mode", "되는 것만", "items", List.of(batchItem("k1", "일괄", 1)));
+    int before = humanGet("/api/v1/projects/" + project + "/requirements").path("items").size();
+    assertThatThrownBy(() -> confirm(writer, "records_batch", "wm-1", args))
+        .isInstanceOfSatisfying(
+            MlaaException.class, e -> assertThat(e.errorCode().status().value()).isEqualTo(422));
+    assertThat(humanGet("/api/v1/projects/" + project + "/requirements").path("items").size())
+        .isEqualTo(before);
+  }
+
+  @Test
+  void 승인본_고치기는_422이고_승인된_적_있는_기록_지우기는_거부되며_업무_변화가_없다() throws Exception {
+    String id = humanCreate(req("승인될 요구", 1));
+    approve(id, 1);
+    JsonNode before = human(id);
+    assertThatThrownBy(() ->
+            confirm(
+                writer,
+                "record_update",
+                "ap-1",
+                Map.of("record_id", id, "base_version", 1, "title", "바꿈")))
+        .isInstanceOfSatisfying(
+            MlaaException.class, e -> assertThat(e.errorCode().status().value()).isEqualTo(422));
+    long denied =
+        scalar(
+            "select count(*) from mlaa.audit_log where conn_id = ? and decision = '거부'",
+            writer.connectionId());
+    assertThatThrownBy(() ->
+            confirm(writer, "record_delete", "ap-2", Map.of("record_id", id, "base_version", 1)))
+        .isInstanceOf(MlaaException.class);
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.audit_log where conn_id = ? and decision = '거부'",
+                writer.connectionId()))
+        .isGreaterThan(denied);
+    assertThat(human(id)).isEqualTo(before);
   }
 
   @Test
@@ -192,9 +603,7 @@ class AgentToolsIntegrationTests {
   @Test
   void 다른_프로젝트_기록은_읽을_수_없다() throws Exception {
     String foreign = flows.functionArea(admin, project2);
-    assertThatThrownBy(() ->
-            gateway.call(
-                writer, new ToolCall("record_get", null, null, Map.of("record_id", foreign))))
+    assertThatThrownBy(() -> read("record_get", Map.of("record_id", foreign)))
         .isInstanceOf(RuntimeException.class);
   }
 
@@ -210,5 +619,29 @@ class AgentToolsIntegrationTests {
     int afterDelete = human(id).path("version").asInt();
     confirm(writer, "record_restore", "rs-2", Map.of("record_id", id, "base_version", afterDelete));
     assertThat(human(id).path("title").asString()).isEqualTo("로그인");
+  }
+
+  // ------------------------------------------------------------------ 끝점
+
+  @Autowired org.springframework.context.ApplicationContext context;
+
+  @Test
+  void 끝점_설정이_꺼져_있으면_경로가_등록되지_않는다() throws Exception {
+    // 끝점 빈이 없고, 그 주소로 보낸 요청은 어떤 응답도 성공하지 못한다(보안 사슬이 먼저 막으면 403, 없으면 404)
+    assertThat(context.containsBean("mcpRoutes")).isFalse();
+    int code =
+        mvc.perform(
+                post("/api/mcp/p/" + project)
+                    .with(
+                        org.springframework.security.test.web.servlet.request
+                            .SecurityMockMvcRequestPostProcessors.csrf())
+                    .cookie(admin)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                    .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"))
+            .andReturn()
+            .getResponse()
+            .getStatus();
+    assertThat(code).isIn(403, 404);
   }
 }

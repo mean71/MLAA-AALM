@@ -1,4 +1,4 @@
-package dev.mlaa.alm.planning.work.dto;
+package dev.mlaa.alm.planning.api;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;

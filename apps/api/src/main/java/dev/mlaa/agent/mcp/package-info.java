@@ -20,6 +20,7 @@
       "vcs :: api",
       "deploy :: api",
       "ops",
-      "dashboard :: api"
+      "dashboard :: api",
+      "docs :: api"
     })
 package dev.mlaa.agent.mcp;

@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.changerequest.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.changerequest.api.ChangeRequests;
 import dev.mlaa.foundation.changerequest.domain.ChangeLine;
 import dev.mlaa.foundation.changerequest.domain.ChangeRequestRow;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Change;
@@ -45,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 때 대상의 버전이 제안이 본 버전과 다르면 반영하지 않는다(덮어쓰지 않는다). 승인 하나는 한 번의 반영에만 쓰인다.
  */
 @Service
-public class ChangeRequestService {
+public class ChangeRequestService implements ChangeRequests {
 
   private static final String PROPOSE = "P-CHANGE-PROPOSE";
   private static final String APPLY = "P-BASELINE-CHANGE";
@@ -97,6 +98,7 @@ public class ChangeRequestService {
     return create(current, projectId, request, null);
   }
 
+  @Override
   @Transactional
   public Changed create(
       CurrentAccount current,
@@ -127,7 +129,14 @@ public class ChangeRequestService {
     }
     projects.requireWritable(projectId);
     UUID id = Ids.next();
-    mapper.insert(id, current.organizationId(), projectId, current.accountId(), request.reason());
+    mapper.insert(
+        id,
+        current.organizationId(),
+        projectId,
+        current.accountId(),
+        request.reason(),
+        current.principalKind().origin(),
+        current.connectionId());
     Set<UUID> seen = new HashSet<>();
     for (Target target : request.targets()) {
       if (!seen.add(target.targetId())) {
@@ -292,6 +301,7 @@ public class ChangeRequestService {
     return changed;
   }
 
+  @Override
   @Transactional(readOnly = true)
   public View get(CurrentAccount current, UUID id) {
     return AuditLog.attempt(audit, current, "P-VIEW-CONTENT", id, () -> getWork(current, id));
@@ -302,30 +312,7 @@ public class ChangeRequestService {
     return view(visible(current, mapper.find(id)));
   }
 
-  /**
-   * 목록 조건 — 대상 종류 · 대상 기록 · 상태와 공통 목록 조건.
-   *
-   * @param kind 대상 기록 종류(대상 줄 가운데 하나라도 그 종류면)
-   * @param targetId 대상 기록(대상 줄 가운데 하나라도 그 기록이면)
-   * @param status 상태(열림 · 낡음 · 반영됨 · 반려됨)
-   * @param search 찾기 글자
-   * @param filter 열 규칙(받지 않음)
-   * @param sort 정렬
-   * @param group 묶기(받지 않음)
-   * @param page 쪽 번호
-   * @param size 쪽 크기
-   */
-  public record ListQuery(
-      @Nullable String kind,
-      @Nullable UUID targetId,
-      @Nullable String status,
-      @Nullable String search,
-      @Nullable List<String> filter,
-      @Nullable String sort,
-      @Nullable String group,
-      int page,
-      int size) {}
-
+  @Override
   @Transactional(readOnly = true)
   public Page list(CurrentAccount current, UUID projectId, ListQuery query) {
     return AuditLog.attempt(

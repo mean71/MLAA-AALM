@@ -1,14 +1,15 @@
 package dev.mlaa.alm.planning.work.service;
 
+import dev.mlaa.alm.planning.api.WorkDependencies;
+import dev.mlaa.alm.planning.api.WorkDtos.DependencyCreate;
+import dev.mlaa.alm.planning.api.WorkDtos.DependencyCreated;
+import dev.mlaa.alm.planning.api.WorkDtos.DependencyEnd;
+import dev.mlaa.alm.planning.api.WorkDtos.DependencyEnded;
+import dev.mlaa.alm.planning.api.WorkDtos.RecordRef;
+import dev.mlaa.alm.planning.api.WorkDtos.WorkDependency;
+import dev.mlaa.alm.planning.api.WorkDtos.WorkDependencyPage;
 import dev.mlaa.alm.planning.work.domain.DependencyEdge;
 import dev.mlaa.alm.planning.work.domain.DependencyRow;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.DependencyCreate;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.DependencyCreated;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.DependencyEnd;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.DependencyEnded;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.RecordRef;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkDependency;
-import dev.mlaa.alm.planning.work.dto.WorkDtos.WorkDependencyPage;
 import dev.mlaa.alm.planning.work.mapper.WorkMapper;
 import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.api.WriteCommand;
@@ -39,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 뒤 작업의 버전을 대조하고 돌고 도는 의존인지 본다. 의존을 바꿔도 작업의 버전은 오르지 않는다. 지금 판이 승인본인 작업의 의존은 여기서 바꾸지 못한다.
  */
 @Service
-public class WorkDependencyService {
+public class WorkDependencyService implements WorkDependencies {
 
   private static final Set<String> KINDS = Set.of("산출물 의존", "실행 선행", "검증 의존");
 
@@ -66,6 +67,7 @@ public class WorkDependencyService {
   }
 
   /** 작업 하나의 의존 — 이 작업이 뒤인 것 먼저, 그다음 앞인 것 */
+  @Override
   @Transactional(readOnly = true)
   public WorkDependencyPage list(
       CurrentAccount current, UUID recordId, boolean includeEnded, int page, int size) {
@@ -96,6 +98,7 @@ public class WorkDependencyService {
   }
 
   /** 잇기 — 경로의 작업(뒤 작업)이 앞 작업을 기다린다 */
+  @Override
   @Transactional
   public DependencyCreated link(
       CurrentAccount current,

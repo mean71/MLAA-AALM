@@ -29,8 +29,9 @@
   </resultMap>
 
   <insert id="insert">
-    insert into mlaa.change_request (id, org_id, acc_id, origin, reason, at, project_id)
-    values (#{id}, #{organizationId}, #{accountId}, '웹', #{reason,jdbcType=VARCHAR}, clock_timestamp(), #{projectId})
+    insert into mlaa.change_request (id, org_id, acc_id, origin, reason, at, project_id, conn_id)
+    values (#{id}, #{organizationId}, #{accountId}, #{origin}, #{reason,jdbcType=VARCHAR}, clock_timestamp(), #{projectId},
+            #{connectionId,jdbcType=OTHER})
   </insert>
 
   <insert id="insertTarget">

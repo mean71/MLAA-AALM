@@ -1,10 +1,11 @@
 package dev.mlaa.alm.planning.decision.service;
 
+import dev.mlaa.alm.planning.api.DecisionDtos.DecisionItem;
+import dev.mlaa.alm.planning.api.DecisionDtos.DecisionPage;
+import dev.mlaa.alm.planning.api.DecisionDtos.Linked;
+import dev.mlaa.alm.planning.api.DecisionReads;
 import dev.mlaa.alm.planning.decision.domain.DecisionQuery;
 import dev.mlaa.alm.planning.decision.domain.DecisionRow;
-import dev.mlaa.alm.planning.decision.dto.DecisionDtos.DecisionItem;
-import dev.mlaa.alm.planning.decision.dto.DecisionDtos.DecisionPage;
-import dev.mlaa.alm.planning.decision.dto.DecisionDtos.Linked;
 import dev.mlaa.alm.planning.decision.mapper.DecisionMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.DenyReason;
@@ -34,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 대상 조항에서 조회 때 계산한다. 쓰기(만들기 · 고치기 · 채택 · 변경 요청)는 기록 엔진의 연산을 그대로 쓴다. 휴지통의 결정은 빠진다.
  */
 @Service
-public class DecisionService {
+public class DecisionService implements DecisionReads {
 
   private static final String VIEW = "P-VIEW-CONTENT";
 
@@ -65,6 +66,7 @@ public class DecisionService {
     this.scope = scope;
   }
 
+  @Override
   @Transactional(readOnly = true)
   public DecisionPage list(
       CurrentAccount current,

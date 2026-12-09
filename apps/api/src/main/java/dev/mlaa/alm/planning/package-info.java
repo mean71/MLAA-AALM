@@ -8,6 +8,7 @@
       "records :: spi",
       "project :: api",
       "permission :: api",
-      "approval :: api"
+      "global :: common",
+      "global :: port"
     })
 package dev.mlaa.alm.planning;

@@ -117,10 +117,10 @@
   <insert id="insertVersion">
     insert into mlaa.record_version
       (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values, proposal_id,
-       description, git_link)
-    values (#{id}, #{version}, #{organizationId}, false, #{title}, '웹', clock_timestamp(), #{defVer}, #{accountId},
+       description, git_link, conn_id)
+    values (#{id}, #{version}, #{organizationId}, false, #{title}, #{origin}, clock_timestamp(), #{defVer}, #{accountId},
             #{fieldValues}::jsonb, #{changeRequestId,jdbcType=OTHER}, #{description,jdbcType=VARCHAR},
-            #{gitLink,jdbcType=VARCHAR})
+            #{gitLink,jdbcType=VARCHAR}, #{connectionId,jdbcType=OTHER})
   </insert>
 
   <select id="record" resultMap="row">

@@ -4,6 +4,7 @@
     id = "planning.work",
     displayName = "계획·WBS·담당",
     allowedDependencies = {
+      "planning :: api",
       "records :: api",
       "records :: spi",
       "project :: api",

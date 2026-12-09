@@ -74,7 +74,9 @@ public interface RecordMapper {
       @Param("fieldValues") String fieldValues,
       @Param("changeRequestId") @Nullable UUID changeRequestId,
       @Param("description") @Nullable String description,
-      @Param("gitLink") @Nullable String gitLink);
+      @Param("gitLink") @Nullable String gitLink,
+      @Param("origin") String origin,
+      @Param("connectionId") @Nullable UUID connectionId);
 
   /** 지금 버전(version이 없으면)이나 그 버전의 기록 한 줄 */
   @Nullable RecordRow record(@Param("id") UUID id, @Param("version") @Nullable Integer version);

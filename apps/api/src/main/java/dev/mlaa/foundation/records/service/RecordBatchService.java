@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.records.service;
 
+import dev.mlaa.foundation.records.api.RecordBatchWrites;
 import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchRequest;
 import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchResult;
 import dev.mlaa.foundation.records.dto.RecordBatchDtos.Item;
@@ -41,7 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>아직 하지 않는 건(그 건 때문에 요청 전부 422): 범위에서 빼기 · 휴지통으로.
  */
 @Service
-public class RecordBatchService {
+public class RecordBatchService implements RecordBatchWrites {
 
   private static final String CREATE = "만들기";
   private static final String UPDATE = "고치기";
@@ -62,6 +63,7 @@ public class RecordBatchService {
     this.scope = scope;
   }
 
+  @Override
   @Transactional
   public BatchResult write(
       CurrentAccount current,

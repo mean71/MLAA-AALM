@@ -13,6 +13,7 @@ const PATHS = {
   ),
   chevronRight: <path d="m9 6 6 6-6 6" />,
   chevronDown: <path d="m6 9 6 6 6-6" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   sun: (
     <>
       <circle cx="12" cy="12" r="4" />

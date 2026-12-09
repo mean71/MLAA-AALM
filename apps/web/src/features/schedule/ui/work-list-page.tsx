@@ -333,7 +333,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creatingHere, setCreatingHere] = useState(false);
   const [parentKeyword, setParentKeyword] = useState('');
   // 작업 상세에서 지우고 돌아오면 그 결과를 한 번 알린다
   const arrived = (useLocation().state as { note?: string } | null)?.note ?? null;
@@ -350,6 +350,18 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     setTrashPage(1);
     setSearch(next);
   };
+  const permissions = useProjectPermissions(projectId);
+  const canWrite = canDoIn(permissions.data, 'P-TASK');
+  // 상단 바의 [만들기]로 오면 주소의 panel 값이 새 작업 카드를 연다 — 닫으면 주소에서 지운다
+  const asked = search.get('panel') === 'new-work';
+  const creating = creatingHere || (asked && canWrite);
+  const setCreating = (on: boolean) => {
+    setCreatingHere(on);
+    if (on || !asked) return;
+    const next = new URLSearchParams(search);
+    next.delete('panel');
+    setSearch(next, { replace: true });
+  };
   const requestKey = useRef<string | null>(null);
   const newButtonBox = useRef<HTMLSpanElement>(null);
   const wasCreating = useRef(false);
@@ -360,8 +372,6 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     wasCreating.current = creating;
   }, [creating]);
 
-  const permissions = useProjectPermissions(projectId);
-  const canWrite = canDoIn(permissions.data, 'P-TASK');
   const members = useMemberNames(projectId);
   const session = useSession();
   const myMemberId = useMyMemberId(projectId, session.me?.id);

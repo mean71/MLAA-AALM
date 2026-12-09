@@ -32,6 +32,7 @@ export function HelpMenu() {
     <div ref={rootRef} className="relative">
       <IconButton
         label={t('help.menu.open')}
+        data-design-id="PG-COM-01:b-help"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((before) => !before)}

@@ -169,6 +169,11 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await expect(picture).toBeVisible();
   await expect(picture).toHaveAccessibleName(/그릴 수 없음 1\)$/);
   await expect(page.getByText(/PC \d+px · \d+%로 줄여 봄/)).toBeVisible();
+  // 고른 적이 없으면 어두운 테마다 — 밝게 바꿔 밝은 그림부터 본다
+  await expect(
+    page.getByText(/화면 설계 v1 · 대응표 판 1 · 토큰 판 3 · 어두운 테마/),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '밝게 바꾸기' }).click();
   await expect(page.getByText(/화면 설계 v1 · 대응표 판 1 · 토큰 판 3 · 밝은 테마/)).toBeVisible();
   // 실제 크기로 보면 대체 글도 실제 크기 — 다시 폭에 맞춤
   await page.getByRole('button', { name: '실제 크기' }).click();

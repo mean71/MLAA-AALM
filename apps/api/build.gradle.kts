@@ -54,6 +54,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.springframework.modulith:spring-modulith-api")
+    // 에이전트 입구(MCP) 전송 부품 — 스타터 없이 이 하나만. 모델 호출 부품은 들이지 않는다
+    implementation("org.springframework.ai:mcp-spring-webmvc:2.0.2")
     runtimeOnly("org.postgresql:postgresql")
 
     errorprone("com.google.errorprone:error_prone_core:2.53.0")

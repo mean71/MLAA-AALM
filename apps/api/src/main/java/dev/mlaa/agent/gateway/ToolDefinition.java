@@ -1,6 +1,8 @@
 package dev.mlaa.agent.gateway;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -17,8 +19,30 @@ public interface ToolDefinition {
   /** 이 도구가 부를 수 있는 행위들 — 목록에는 이 가운데 하나라도 할 수 있어야 나온다 */
   List<String> actions();
 
-  /** 이 호출이 판정받을 행위 — 인자에 따라 종류별 쓰기 행위로 갈리는 도구가 채운다 */
+  /**
+   * 이 호출이 판정받을 행위 — 인자나 대상 기록의 종류에 따라 종류별 쓰기 행위로 갈리는 도구가 채운다. 관문이 조직 맥락이 걸린 트랜잭션 안에서 부르므로 기록을 읽어도
+   * 된다
+   */
   String action(ToolCall call);
+
+  /** 행위 판정을 지난 뒤에도 사람이 하는 일이라 도구가 받지 않는 경우의 까닭(없으면 null). 관문이 거부로 남긴다 — 조직 맥락이 걸린 트랜잭션 안에서 부른다 */
+  default @Nullable String refusal(AgentConnection connection, ToolCall call) {
+    return null;
+  }
+
+  /** 도구 목록에 싣는 설명 */
+  default String description() {
+    return name();
+  }
+
+  /**
+   * 도구 목록에 싣는 입력 모양(JSON Schema) — 이 연결이 지금 할 수 있는 행위들 안에서만 값 목록을 낸다
+   *
+   * @param allowedActions 이 연결이 부를 수 있고 책임 계정이 할 수 있는 행위들
+   */
+  default Map<String, Object> inputSchema(Set<String> allowedActions) {
+    return Map.of("type", "object");
+  }
 
   /** 쓰는 도구인가 */
   boolean writes();

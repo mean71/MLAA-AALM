@@ -40,6 +40,13 @@ function idV7(seq: number) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
+/** 사진에 읽기 표 넷이 함께 들어오도록 동작 표의 머리를 화면 위로 올린다 */
+async function tablesToTop(page: Page) {
+  await page
+    .getByRole('heading', { level: 2, name: /^동작 / })
+    .evaluate((el) => el.scrollIntoView({ block: 'start' }));
+}
+
 function batch() {
   const parent = idV7(1);
   const screen = idV7(2);
@@ -249,7 +256,7 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await actions.getByRole('button', { name: '3 요구 만들기' }).click();
   await expect(page.locator('tr[data-row-no="3"]')).toBeFocused();
   await expect(page.locator('[data-drawing-no="3"]')).toHaveClass(/ring-2/);
-  await actions.scrollIntoViewIfNeeded();
+  await tablesToTop(page);
   await shot(page, 'm12-PG-DSN-12-T1-읽기-표-어두움');
 
   // 키보드만으로 — 목록에서 Tab으로 이름 링크에 가 Enter, 표의 줄에서 Enter · Esc
@@ -288,6 +295,7 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await page.keyboard.press('Enter');
   await expect(page.locator('tr[data-row-no="5"]')).toBeFocused();
   await expect(page.locator('[data-drawing-no="5"]')).toHaveClass(/ring-2/);
+  await tablesToTop(page);
   await shot(page, 'm12-PG-DSN-12-T1-읽기-표-밝음');
 
   // 로그인 전 내 계정 401 · 아직 게시하지 않은 고지 문서 404는 가입 · 로그인 화면이 늘 받는 응답이라 뺀다

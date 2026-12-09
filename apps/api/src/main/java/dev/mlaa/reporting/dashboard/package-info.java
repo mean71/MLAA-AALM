@@ -7,14 +7,12 @@
       "records :: api",
       "records :: spi",
       "events :: api",
-      "events :: spi",
       "project :: api",
       "permission :: api",
-      "approval :: api",
       "planning :: api",
-      "budget :: api",
       "vcs :: api",
-      "deploy :: api",
-      "ops"
+      "ops",
+      "global :: common",
+      "global :: port"
     })
 package dev.mlaa.reporting.dashboard;

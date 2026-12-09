@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { AxiosError, AxiosHeaders, type AxiosAdapter } from 'axios';
 import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -20,8 +20,25 @@ const adapter: AxiosAdapter = (config) => {
     Promise.resolve({ status: 200, statusText: '', data, headers: {}, config });
   const params = new URLSearchParams(url.split('?')[1] ?? '');
   const page = (items: unknown[], total: number) => ok({ items, total, page: 1, size: 25 });
-  if (path?.endsWith('/change-requests')) return page([], 3);
-  if (path?.endsWith('/recheck-targets')) return page([], 5);
+  const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  if (path?.endsWith('/change-requests'))
+    return page(
+      [
+        { id: 'c1', at: daysAgo(0) },
+        { id: 'c2', at: daysAgo(2) },
+        { id: 'c3', at: daysAgo(30) },
+      ],
+      3,
+    );
+  if (path?.endsWith('/recheck-targets'))
+    return page(
+      [1, 5, 9, 20, 40].map((days) => ({ id: `r${days}`, recheck_target_at: daysAgo(days) })),
+      5,
+    );
+  if (path?.endsWith('/decisions')) {
+    const status = params.get('filter') ?? '';
+    return page([], status.includes('제안') ? 2 : status.includes('승인') ? 9 : 0);
+  }
   if (path?.endsWith('/next-work'))
     return page([{ id: 'w9', version: 1, name: '다음에 할 일', moscow: '필수' }], 1);
   if (path?.endsWith('/work-items')) {
@@ -67,14 +84,29 @@ function renderPage() {
   );
 }
 
-test('열린 변경 요청 · 재확인 대상의 수를 주인 화면으로 가는 링크로 보인다', async () => {
+test('열린 일은 큰 수와 종류별 수를 주인 화면으로 가는 링크로 보인다', async () => {
   renderPage();
-  const changes = await screen.findByRole('link', { name: /열린 변경 요청/ });
+  const openCard = await screen.findByRole('region', { name: '열린 일' });
+  // 변경 요청 3 + 결정 제안 2 + 재확인 대상 5
+  expect(await within(openCard).findByText('10')).toBeInTheDocument();
+  const changes = within(openCard).getByRole('link', { name: /변경 요청/ });
   expect(changes).toHaveAttribute('href', '/projects/p1/changes');
   expect(await within(changes).findByText('3')).toBeInTheDocument();
-  const rechecks = screen.getByRole('link', { name: /열린 재확인 대상/ });
+  const proposed = within(openCard).getByRole('link', { name: /결정 제안/ });
+  expect(proposed).toHaveAttribute('href', '/projects/p1/decisions?status=%EC%A0%9C%EC%95%88');
+  expect(await within(proposed).findByText('2')).toBeInTheDocument();
+  const rechecks = within(openCard).getByRole('link', { name: /재확인 대상/ });
   expect(rechecks).toHaveAttribute('href', '/projects/p1/rechecks');
   expect(await within(rechecks).findByText('5')).toBeInTheDocument();
+});
+
+test('묵은 기간은 생긴 때로 계산해 기간마다 수를 글로 보인다(변경 요청 · 재확인 대상 합)', async () => {
+  renderPage();
+  const openCard = await screen.findByRole('region', { name: '열린 일' });
+  const bar = await within(openCard).findByRole('img', { name: /묵은|오늘/ });
+  // 오늘 1(변경) · 1~3일 2(변경 1 + 재확인 1) · 4~7일 1(재확인 5일) · 7일 넘음 4(변경 30일 + 재확인 9 · 20 · 40일)
+  expect(bar).toHaveAccessibleName('오늘 1 · 1~3일 2 · 4~7일 1 · 7일 넘음 4');
+  expect(within(openCard).queryByText('앞 100건으로 센 값입니다')).not.toBeInTheDocument();
 });
 
 test('작업 상태 분포는 상태마다 센 수를 글로 보이고, 누르면 그 상태의 작업 목록으로 간다', async () => {
@@ -87,20 +119,34 @@ test('작업 상태 분포는 상태마다 센 수를 글로 보이고, 누르�
   expect(screen.getByRole('button', { name: '다시 불러오기' })).toBeInTheDocument();
 });
 
-test('그림 보기를 요구로 바꾸면 요구의 상태 · 우선순위 · 릴리스별 수를 센다', async () => {
+test('요구 카드는 탭 없이 상태 · 우선순위 · 릴리스별 수를 한 번에 보이고, 0뿐이어도 띠와 범례가 있다', async () => {
   renderPage();
-  fireEvent.click(await screen.findByRole('tab', { name: '요구' }));
-  const approved = await screen.findByRole('link', { name: /승인\s*11/ });
+  const card = await screen.findByRole('region', { name: '요구' });
+  const approved = await within(card).findByRole('link', { name: /승인\s*11/ });
   expect(approved).toHaveAttribute('href', '/projects/p1/requirements?state=%EC%8A%B9%EC%9D%B8');
+  expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   expect(seen.some((url) => /requirements\?.*release=R1/.test(url))).toBe(true);
+  expect(await within(card).findByRole('link', { name: /초안\s*4/ })).toBeInTheDocument();
+  // 수가 0인 작업 상태도 띠와 범례에 남는다
+  const work = await screen.findByRole('region', { name: '작업' });
+  expect(await within(work).findByRole('link', { name: /준비 안 됨\s*0/ })).toBeInTheDocument();
+});
+
+test('의사결정 카드는 상태마다 센 수를 결정 목록으로 가는 링크로 보인다', async () => {
+  renderPage();
+  const card = await screen.findByRole('region', { name: '의사결정' });
+  const approved = await within(card).findByRole('link', { name: /승인\s*9/ });
+  expect(approved).toHaveAttribute('href', '/projects/p1/decisions?status=%EC%8A%B9%EC%9D%B8');
+  expect(await within(card).findByRole('link', { name: /반려\s*0/ })).toBeInTheDocument();
 });
 
 test('WBS 요소별 진척과 다음 작업을 주인 화면으로 가는 링크와 함께 보인다', async () => {
   renderPage();
-  expect(await screen.findByRole('link', { name: /설계/ })).toHaveAttribute(
+  expect(await screen.findByRole('link', { name: /1\s*설계/ })).toHaveAttribute(
     'href',
     '/projects/p1/work/w1',
   );
+  expect(screen.getByRole('img', { name: '설계 끝남 2 / 전체 6' })).toBeInTheDocument();
   expect(await screen.findByRole('link', { name: '다음에 할 일' })).toHaveAttribute(
     'href',
     '/projects/p1/work/w9',

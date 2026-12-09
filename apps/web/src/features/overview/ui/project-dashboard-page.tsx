@@ -1,19 +1,20 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { cn } from '../../../shared/lib/cn';
 import { Button } from '../../../shared/ui/base/button';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
-import { Tabs } from '../../../shared/ui/base/tabs';
-import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import {
+  AGE_BUCKETS,
+  DECISION_STATUSES,
   REQUIREMENT_MOSCOW,
   REQUIREMENT_RELEASES,
   REQUIREMENT_STATES,
   WORK_STATUSES,
   useDashboardReload,
+  useDecisionStatusCounts,
   useNextWorkSummary,
   useOpenWorkCounts,
   useRequirementCounts,
@@ -21,14 +22,6 @@ import {
   useWorkStatusCounts,
   type Counted,
 } from '../api/project-dashboard';
-
-const PICTURES = [
-  { id: 'work', label: '작업 상태' },
-  { id: 'req', label: '요구' },
-] as const;
-type Picture = (typeof PICTURES)[number]['id'];
-
-const SIZES = [25, 50, 100] as const;
 
 /** 작업 상태마다 막대의 색 — 문제(차단 · 기다림)는 눈에 띄게, 끝난 것은 차분하게 */
 const WORK_TONE: Record<string, string> = {
@@ -41,6 +34,18 @@ const WORK_TONE: Record<string, string> = {
   '준비 안 됨': 'bg-text-muted',
   완료: 'bg-tone-success-fg',
 };
+const DECISION_TONE: Record<string, string> = {
+  제안: 'bg-tone-warning-fg',
+  승인: 'bg-tone-success-fg',
+  반려: 'bg-tone-danger-fg',
+  폐기: 'bg-text-muted',
+};
+const AGE_TONE = [
+  'bg-tone-success-fg',
+  'bg-tone-info-fg',
+  'bg-tone-warning-fg',
+  'bg-tone-danger-fg',
+];
 const REQ_TONE = [
   'bg-tone-progress-fg',
   'bg-tone-success-fg',
@@ -102,7 +107,7 @@ interface Piece {
   label: string;
   n: number | undefined;
   tone: string;
-  to: string;
+  to?: string;
 }
 
 /** 막대 하나를 조각으로 나눠 그리고, 조각마다 이름 · 수를 글로 함께 보인다(색만으로 구분하지 않는다) */
@@ -116,12 +121,14 @@ function Bar({ label, pieces, emptyText }: { label: string; pieces: Piece[]; emp
         <p role="status" className="text-md text-text-muted">
           세는 중…
         </p>
-      ) : sum === 0 ? (
-        <p className="text-md text-text-muted">{emptyText}</p>
       ) : (
         <div
           role="img"
-          aria-label={pieces.map((piece) => `${piece.label} ${piece.n}`).join(' · ')}
+          aria-label={
+            sum === 0
+              ? `${emptyText} — ${pieces.map((piece) => `${piece.label} 0`).join(' · ')}`
+              : pieces.map((piece) => `${piece.label} ${piece.n}`).join(' · ')
+          }
           className="flex h-3 w-full overflow-hidden rounded-full bg-surface-sunken"
         >
           {pieces.map((piece) =>
@@ -138,14 +145,22 @@ function Bar({ label, pieces, emptyText }: { label: string; pieces: Piece[]; emp
       <ul className="flex flex-wrap gap-2">
         {pieces.map((piece) => (
           <li key={piece.key}>
-            <Link
-              to={piece.to}
-              className="flex items-center gap-2 rounded-full border border-surface-border px-3 py-1 text-md hover:bg-state-hover"
-            >
-              <span aria-hidden className={cn('size-2 rounded-full', piece.tone)} />
-              {piece.label}
-              <b className="text-text-strong">{piece.n ?? '…'}</b>
-            </Link>
+            {piece.to ? (
+              <Link
+                to={piece.to}
+                className="flex items-center gap-2 rounded-full border border-surface-border px-3 py-1 text-md hover:bg-state-hover"
+              >
+                <span aria-hidden className={cn('size-2 rounded-full', piece.tone)} />
+                {piece.label}
+                <b className="text-text-strong">{piece.n ?? '…'}</b>
+              </Link>
+            ) : (
+              <span className="flex items-center gap-2 rounded-full border border-surface-border px-3 py-1 text-md">
+                <span aria-hidden className={cn('size-2 rounded-full', piece.tone)} />
+                {piece.label}
+                <b className="text-text-strong">{piece.n ?? '…'}</b>
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -169,44 +184,48 @@ function pieces<Key extends string>(
   }));
 }
 
-function OpenCard({
+function Kind({
   label,
   n,
   to,
-  hint,
+  tone,
+  max,
 }: {
   label: string;
   n: number | undefined;
   to: string;
-  hint: string;
+  tone: string;
+  max: number;
 }) {
   return (
-    <Link
-      to={to}
-      className="flex flex-col gap-1 rounded-card border border-surface-border bg-surface-raised p-4 hover:bg-state-hover"
-    >
-      <span className="text-md text-text-muted">{label}</span>
-      <b className="text-3xl text-text-strong">{n ?? '…'}</b>
-      <span className="text-sm text-text-muted">{hint}</span>
-    </Link>
+    <li>
+      <Link to={to} className="flex items-center gap-3 rounded-md py-1 hover:bg-state-hover">
+        <span className="w-28 shrink-0 text-md text-text-body">{label}</span>
+        <span aria-hidden className="h-2 flex-1 overflow-hidden rounded-full bg-surface-sunken">
+          <span
+            className={cn('block h-full rounded-full', tone)}
+            style={{ width: max > 0 && n ? `${(100 * n) / max}%` : '0%' }}
+          />
+        </span>
+        <b className="w-8 text-right text-text-strong">{n ?? '…'}</b>
+      </Link>
+    </li>
   );
 }
 
 /**
  * 프로젝트를 열면 처음 보이는 화면 — 요구 · 작업 · 열린 일이 어디까지 왔는지 한눈에.
  * 수는 모두 주인 화면의 목록 조회가 센 전체 수이고(볼 권한이 닿는 기록만), 수를 누르면 그 값으로 거른 주인 화면이 열린다.
- * 읽기만 한다. 고치는 곳은 요구사항 · 변경 관리 · WBS · 일정.
+ * 읽기만 한다. 고치는 곳은 요구사항 · 의사결정 · 변경 관리 · WBS · 일정.
  */
 export function ProjectDashboardPage({ projectId }: { projectId: string }) {
   const base = '/projects/' + encodeURIComponent(projectId);
-  const [picture, setPicture] = useState<Picture>('work');
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState<(typeof SIZES)[number]>(25);
 
   const open = useOpenWorkCounts(projectId);
-  const work = useWorkStatusCounts(projectId, picture === 'work');
-  const reqs = useRequirementCounts(projectId, picture === 'req');
-  const wbs = useWbsProgress(projectId, page, size);
+  const work = useWorkStatusCounts(projectId, true);
+  const reqs = useRequirementCounts(projectId, true);
+  const decisions = useDecisionStatusCounts(projectId);
+  const wbs = useWbsProgress(projectId, 1, 25);
   const next = useNextWorkSummary(projectId);
   const reload = useDashboardReload(projectId);
 
@@ -214,41 +233,22 @@ export function ProjectDashboardPage({ projectId }: { projectId: string }) {
     open.updatedAt,
     work.updatedAt,
     reqs.updatedAt,
+    decisions.updatedAt,
     wbs.dataUpdatedAt,
     next.dataUpdatedAt,
   );
-  const failed = open.failed || (picture === 'work' ? work.failed : reqs.failed) || wbs.isError;
+  const failed =
+    open.failed || work.failed || reqs.failed || decisions.failed || wbs.isError || next.isError;
 
-  const workTotal = WORK_STATUSES.reduce((total, status) => total + (work.counts[status] ?? 0), 0);
+  const sum = (counts: Record<string, number | undefined>) =>
+    Object.values(counts).reduce<number>((total, n) => total + (n ?? 0), 0);
+  const openTotal =
+    open.changes === undefined || open.rechecks === undefined || open.proposed === undefined
+      ? undefined
+      : open.changes + open.rechecks + open.proposed;
+  const kindMax = Math.max(open.changes ?? 0, open.rechecks ?? 0, open.proposed ?? 0);
   const nextItems = next.data?.items ?? [];
-
-  const wbsColumns: ReadonlyArray<Column<NonNullable<typeof wbs.data>['items'][number]>> = [
-    {
-      key: 'name',
-      header: 'WBS 요소',
-      className: 'min-w-40',
-      cell: (row) => (
-        <Link
-          to={`${base}/work/${encodeURIComponent(row.id)}`}
-          className="rounded-sm text-text-link underline"
-        >
-          <span className="font-mono text-text-muted">{row.wbs_no}</span> {row.title}
-        </Link>
-      ),
-    },
-    {
-      key: 'done',
-      header: '완료된 하위 작업 수',
-      className: 'whitespace-nowrap',
-      cell: (row) => row.children_done ?? 0,
-    },
-    {
-      key: 'left',
-      header: '남은 하위 작업 수',
-      className: 'whitespace-nowrap',
-      cell: (row) => row.children_left ?? 0,
-    },
-  ];
+  const groups = wbs.data?.items ?? [];
 
   return (
     <>
@@ -277,144 +277,175 @@ export function ProjectDashboardPage({ projectId }: { projectId: string }) {
         <Section
           id="prj-open"
           title="열린 일"
-          note="처리하면 줄어듭니다 — 주인 화면에서 처리합니다"
-          className="desktop:col-span-12"
+          designId="PG-PRJ-01:n-open"
+          note="처리하면 줄어듭니다"
+          className="desktop:col-span-4"
         >
-          <div data-design-id="PG-PRJ-01:n-open" className="grid gap-3 tablet:grid-cols-2">
-            <OpenCard
-              label="열린 변경 요청"
-              n={open.changes}
-              to={`${base}/changes`}
-              hint="변경 관리 › 변경 요청에서 승인 · 반려"
-            />
-            <OpenCard
-              label="열린 재확인 대상"
-              n={open.rechecks}
-              to={`${base}/rechecks`}
-              hint="변경 관리 › 재확인 대상에서 닫기"
-            />
-          </div>
-        </Section>
-
-        <Section
-          id="prj-how"
-          title="어디까지 왔나"
-          note="막대는 볼 권한이 닿는 기록만 센 수입니다"
-          className="desktop:col-span-12"
-        >
-          <div data-design-id="PG-PRJ-01:f-pic">
-            <Tabs
-              label="그림 보기"
-              items={PICTURES.map(({ id, label }) => ({ id, label }))}
-              value={picture}
-              onChange={setPicture}
-              variant="pills"
-            >
-              {picture === 'work' ? (
-                <div data-design-id="PG-PRJ-01:d-work">
-                  <Bar
-                    label="작업 상태 분포 — 누르면 그 상태의 작업"
-                    emptyText="작업 없음"
-                    pieces={pieces(
-                      WORK_STATUSES,
-                      work.counts,
-                      (status) => WORK_TONE[status] ?? 'bg-text-muted',
-                      (status) => `${base}/work?status=${encodeURIComponent(status)}`,
-                    )}
-                  />
-                  <p className="mt-2 text-sm text-text-muted">
-                    {work.ready ? `작업 ${workTotal}건` : ''} · 상태는 고른 값과 계산한 값이 섞여
-                    있습니다 — 고치는 곳은 WBS · 일정 › 작업 상세
-                  </p>
-                </div>
-              ) : (
-                <div data-design-id="PG-PRJ-01:d-req" className="flex flex-col gap-4">
-                  <Bar
-                    label="상태별 요구 수 — 누르면 그 상태의 요구"
-                    emptyText="요구 없음"
-                    pieces={pieces(
-                      REQUIREMENT_STATES,
-                      reqs.byState.counts,
-                      (_, index) => REQ_TONE[index] ?? 'bg-text-muted',
-                      (state) => `${base}/requirements?state=${encodeURIComponent(state)}`,
-                    )}
-                  />
-                  <Bar
-                    label="우선순위별 — 그 우선순위의 수용 기준이 든 요구"
-                    emptyText="요구 없음"
-                    pieces={pieces(
-                      REQUIREMENT_MOSCOW,
-                      reqs.byMoscow.counts,
-                      (_, index) => REQ_TONE[index] ?? 'bg-text-muted',
-                      (value) => `${base}/requirements?moscow=${encodeURIComponent(value)}`,
-                    )}
-                  />
-                  <Bar
-                    label="릴리스별 — 그 릴리스의 수용 기준이 든 요구"
-                    emptyText="요구 없음"
-                    pieces={pieces(
-                      REQUIREMENT_RELEASES,
-                      reqs.byRelease.counts,
-                      (_, index) => REQ_TONE[index] ?? 'bg-text-muted',
-                      (value) => `${base}/requirements?release=${encodeURIComponent(value)}`,
-                    )}
-                  />
-                  <p className="text-sm text-text-muted">
-                    우선순위 · 릴리스는 수용 기준 줄의 값이라 한 요구가 여러 값에 들 수 있습니다 —
-                    고치는 곳은 요구사항 상세
-                  </p>
-                </div>
-              )}
-            </Tabs>
-          </div>
-        </Section>
-
-        <Section
-          id="prj-wbs"
-          title="WBS 요소별 진척"
-          designId="PG-PRJ-01:t-wbs"
-          note="맨 위 작업마다 하위 작업이 끝난 수와 남은 수"
-          className="desktop:col-span-7"
-        >
-          {wbs.isError && !wbs.data ? (
-            <ErrorState
-              error={wbs.error}
-              onRetry={() => void wbs.refetch()}
-              retrying={wbs.isFetching}
-            />
-          ) : (
-            <DataTable
-              label="WBS 요소별 진척"
-              columns={wbsColumns}
-              rows={wbs.data?.items}
-              rowKey={(row) => row.id}
-              emptyText="작업 없음"
-              paging={
-                wbs.data
-                  ? {
-                      page,
-                      size,
-                      total: wbs.data.total,
-                      onPage: setPage,
-                      sizes: SIZES,
-                      onSize: (value) => {
-                        setSize(value as (typeof SIZES)[number]);
-                        setPage(1);
-                      },
-                    }
-                  : undefined
-              }
-            />
-          )}
-          <p className="text-sm text-text-muted">
-            <Link
-              data-design-id="PG-PRJ-01:l-wbs"
-              to={`${base}/work`}
-              className="text-text-link underline"
-            >
-              WBS · 일정 전체 보기
-            </Link>
+          <p className="flex items-baseline gap-2">
+            <b className="text-4xl text-text-strong">{openTotal ?? '…'}</b>
+            <span className="text-md text-text-muted">건 · 주인 화면에서 처리합니다</span>
           </p>
+          <div className="flex flex-col gap-1">
+            <h3 className="text-md font-semibold text-text-strong">종류</h3>
+            <ul className="flex flex-col">
+              <Kind
+                label="변경 요청"
+                n={open.changes}
+                to={`${base}/changes`}
+                tone="bg-tone-progress-fg"
+                max={kindMax}
+              />
+              <Kind
+                label="결정 제안(승인 대기)"
+                n={open.proposed}
+                to={`${base}/decisions?status=${encodeURIComponent('제안')}`}
+                tone="bg-tone-warning-fg"
+                max={kindMax}
+              />
+              <Kind
+                label="재확인 대상"
+                n={open.rechecks}
+                to={`${base}/rechecks`}
+                tone="bg-tone-danger-fg"
+                max={kindMax}
+              />
+            </ul>
+          </div>
+          <div data-design-id="PG-PRJ-01:d-age">
+            <Bar
+              label="묵은 기간 — 변경 요청 · 재확인 대상이 생긴 때부터"
+              emptyText="열린 일 없음"
+              pieces={AGE_BUCKETS.map((bucket, index) => ({
+                key: bucket,
+                label: bucket,
+                n: open.ages?.[bucket],
+                tone: AGE_TONE[index] ?? 'bg-text-muted',
+              }))}
+            />
+            {open.partial ? (
+              <p className="mt-1 text-sm text-text-muted">앞 100건으로 센 값입니다</p>
+            ) : null}
+          </div>
+        </Section>
+
+        <Section
+          id="prj-req"
+          title="요구"
+          designId="PG-PRJ-01:d-req"
+          note={reqs.byState.ready ? `${sum(reqs.byState.counts)}건` : undefined}
+          className="desktop:col-span-4"
+        >
+          <Bar
+            label="상태"
+            emptyText="요구 없음"
+            pieces={pieces(
+              REQUIREMENT_STATES,
+              reqs.byState.counts,
+              (_, index) => REQ_TONE[index] ?? 'bg-text-muted',
+              (state) => `${base}/requirements?state=${encodeURIComponent(state)}`,
+            )}
+          />
+          <Bar
+            label="우선순위 — 그 우선순위의 수용 기준이 든 요구"
+            emptyText="요구 없음"
+            pieces={pieces(
+              REQUIREMENT_MOSCOW,
+              reqs.byMoscow.counts,
+              (_, index) => REQ_TONE[index] ?? 'bg-text-muted',
+              (value) => `${base}/requirements?moscow=${encodeURIComponent(value)}`,
+            )}
+          />
+          <Bar
+            label="릴리스 — 그 릴리스의 수용 기준이 든 요구"
+            emptyText="요구 없음"
+            pieces={pieces(
+              REQUIREMENT_RELEASES,
+              reqs.byRelease.counts,
+              (_, index) => REQ_TONE[index] ?? 'bg-text-muted',
+              (value) => `${base}/requirements?release=${encodeURIComponent(value)}`,
+            )}
+          />
+          <p className="text-sm text-text-muted">
+            우선순위 · 릴리스는 수용 기준 줄의 값이라 한 요구가 여러 값에 들 수 있습니다 — 고치는
+            곳은 요구사항 상세
+          </p>
+        </Section>
+
+        <Section
+          id="prj-work"
+          title="작업"
+          designId="PG-PRJ-01:d-work"
+          note={work.ready ? `${sum(work.counts)}건` : undefined}
+          className="desktop:col-span-4"
+        >
+          <Bar
+            label="상태 — 누르면 그 상태의 작업"
+            emptyText="작업 없음"
+            pieces={pieces(
+              WORK_STATUSES,
+              work.counts,
+              (status) => WORK_TONE[status] ?? 'bg-text-muted',
+              (status) => `${base}/work?status=${encodeURIComponent(status)}`,
+            )}
+          />
+          <div data-design-id="PG-PRJ-01:t-wbs" className="flex flex-col gap-2">
+            <h3 className="text-md font-semibold text-text-strong">
+              묶음별 끝남 / 전체 — 맨 위 작업마다 하위 작업
+            </h3>
+            {wbs.isError && !wbs.data ? (
+              <ErrorState
+                error={wbs.error}
+                onRetry={() => void wbs.refetch()}
+                retrying={wbs.isFetching}
+              />
+            ) : !wbs.data ? (
+              <p role="status" className="text-md text-text-muted">
+                읽는 중…
+              </p>
+            ) : groups.length === 0 ? (
+              <p className="text-md text-text-muted">작업 없음</p>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {groups.slice(0, 8).map((row) => {
+                  const done = row.children_done ?? 0;
+                  const all = done + (row.children_left ?? 0);
+                  return (
+                    <li key={row.id} className="flex items-center gap-3">
+                      <Link
+                        to={`${base}/work/${encodeURIComponent(row.id)}`}
+                        className="w-32 shrink-0 truncate rounded-sm text-md text-text-link underline"
+                      >
+                        <span className="font-mono text-text-muted">{row.wbs_no}</span> {row.title}
+                      </Link>
+                      <span
+                        role="img"
+                        aria-label={`${row.title} 끝남 ${done} / 전체 ${all}`}
+                        className="h-2 flex-1 overflow-hidden rounded-full bg-surface-sunken"
+                      >
+                        <span
+                          className="block h-full rounded-full bg-tone-success-fg"
+                          style={{ width: all > 0 ? `${(100 * done) / all}%` : '0%' }}
+                        />
+                      </span>
+                      <b className="w-12 text-right text-text-strong">
+                        {done}/{all}
+                      </b>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <p className="text-sm text-text-muted">
+              {(wbs.data?.total ?? 0) > 8 ? `앞 8개 — 맨 위 작업 ${wbs.data?.total}개 · ` : ''}
+              <Link
+                data-design-id="PG-PRJ-01:l-wbs"
+                to={`${base}/work`}
+                className="text-text-link underline"
+              >
+                WBS · 일정 전체 보기
+              </Link>
+            </p>
+          </div>
         </Section>
 
         <Section
@@ -422,7 +453,7 @@ export function ProjectDashboardPage({ projectId }: { projectId: string }) {
           title="다음 작업"
           designId="PG-PRJ-01:t-next"
           note="앞 작업이 모두 끝났고 사람의 답을 기다리지 않는 작업"
-          className="desktop:col-span-5"
+          className="desktop:col-span-7"
         >
           {next.isError && !next.data ? (
             <ErrorState
@@ -460,6 +491,28 @@ export function ProjectDashboardPage({ projectId }: { projectId: string }) {
               앞 10건 — 전체 {next.data.total}건은 WBS · 일정에서 봅니다
             </p>
           ) : null}
+        </Section>
+
+        <Section
+          id="prj-dec"
+          title="의사결정"
+          designId="PG-PRJ-01:d-dec"
+          note={decisions.ready ? `${sum(decisions.counts)}건` : undefined}
+          className="desktop:col-span-5"
+        >
+          <Bar
+            label="상태 — 누르면 그 상태의 결정"
+            emptyText="결정 없음"
+            pieces={pieces(
+              DECISION_STATUSES,
+              decisions.counts,
+              (status) => DECISION_TONE[status] ?? 'bg-text-muted',
+              (status) => `${base}/decisions?status=${encodeURIComponent(status)}`,
+            )}
+          />
+          <p className="text-sm text-text-muted">
+            제안은 승인을 기다리는 결정입니다 — 승인 · 반려는 의사결정에서 합니다
+          </p>
         </Section>
       </div>
     </>

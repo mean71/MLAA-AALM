@@ -56,6 +56,22 @@ const CHILD = {
   children_done: 0,
   children_left: 0,
 };
+/** 그림 보기에만 나오는 셋째 작업 — 기간이 있고, 「로그인 화면」이 끝나야 시작한다 */
+const LATER = {
+  ...CHILD,
+  id: 'w3',
+  no: 'WBS-0003',
+  title: '로그인 시험',
+  wbs_no: '1.2',
+  field_values: {
+    ...CHILD.field_values,
+    'wbs.name': '로그인 시험',
+    'wbs.order': 2,
+    'wbs.start_plan': '2026-12-11',
+    'wbs.due': '2026-12-15',
+  },
+  predecessors: [{ id: 'w2', wbs_no: '1.1' }],
+};
 const page = (items: unknown[]) => ({ items, total: items.length, page: 1, size: 50 });
 
 const adapter: AxiosAdapter = (config) => {
@@ -73,6 +89,7 @@ const adapter: AxiosAdapter = (config) => {
     const filter = query.getAll('filter');
     if (filter.includes('parent:eq:none')) data = page([TOP]);
     else if (filter.includes('parent:eq:w1')) data = page([CHILD]);
+    else if (query.get('size') === '100' && !query.get('q')) data = page([TOP, CHILD, LATER]);
     else data = page([TOP, CHILD]);
   } else if (path === '/api/v1/projects/p1/next-work')
     data = page([{ id: 'w2', version: 1, name: '로그인 화면', moscow: '필수' }]);
@@ -397,4 +414,39 @@ test('목록 — 휴지통을 켜면 지운 작업만 쪽으로 읽고, 줄에�
   // 휴지통을 끄면 작업 표로 돌아온다
   fireEvent.click(screen.getByRole('checkbox', { name: /^휴지통/ }));
   expect(await screen.findByRole('table', { name: '작업 표' })).toBeInTheDocument();
+});
+
+test('보기 — 탭으로 간트를 고르면 주소에 남고, 계층을 접지 않은 작업을 100건씩 읽어 막대로 그린다', async () => {
+  show('/projects/p1/work');
+  fireEvent.click(await screen.findByRole('tab', { name: '간트' }));
+  const names = await screen.findAllByRole('button', { name: /로그인 시험 · 시작 예정/ });
+  expect(names[0]).toHaveAccessibleName(
+    '1.2 로그인 시험 · 시작 예정 26. 12. 11. · 마감 26. 12. 15. · 다음 예정',
+  );
+  expect(screen.getByRole('tab', { name: '간트' })).toHaveAttribute('aria-selected', 'true');
+  const read = listCalls().find((call) => call.query.get('size') === '100');
+  expect(read?.query.getAll('filter')).toEqual([]);
+  expect(read?.query.get('page')).toBe('1');
+  // 기간이 빈 작업은 막대 대신 글로
+  expect(screen.getByText('날짜 없음')).toBeInTheDocument();
+  // 묶음 머리를 접으면 하위 작업 줄이 빠진다
+  fireEvent.click(screen.getByRole('button', { name: '1 로그인 묶음 접기' }));
+  expect(screen.queryByRole('button', { name: /로그인 시험 · 시작 예정/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '1 로그인 묶음 펼치기' }));
+  // 줄을 고르면 옆에 고른 작업
+  fireEvent.click(screen.getAllByRole('button', { name: /^1 로그인 · 시작 예정/ })[0]);
+  expect(await screen.findByRole('complementary', { name: '고른 작업' })).toBeInTheDocument();
+  // 같은 내용을 표로 읽는 길
+  fireEvent.click(screen.getByRole('button', { name: '보기 「표」' }));
+  expect(await screen.findByRole('table', { name: '작업 표' })).toBeInTheDocument();
+});
+
+test('보기 — 주소의 view=net으로 열면 네트워크가 작업을 상자로, 앞 작업을 화살표로 그린다', async () => {
+  show('/projects/p1/work?view=net');
+  const figure = await screen.findByRole('group', { name: '작업 네트워크 — 상자 3 · 선 1' });
+  expect(within(figure).getByRole('button', { name: /1\.2 로그인 시험/ })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: '네트워크' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.queryByRole('table', { name: '작업 표' })).not.toBeInTheDocument();
+  fireEvent.click(within(figure).getByRole('button', { name: /^1 로그인 —/ }));
+  expect(await screen.findByRole('complementary', { name: '고른 작업' })).toBeInTheDocument();
 });

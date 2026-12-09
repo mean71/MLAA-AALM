@@ -59,6 +59,34 @@ export function useWorkItems(projectId: string, query: WorkListQuery, enabled = 
   );
 }
 
+/** 그림 한 장의 작업 — 계층을 접지 않고 WBS 번호 순으로 200건(100건씩 두 번)만 읽는다. 앞 작업은 줄에 실려 온다 */
+export function useWorkChunk(
+  projectId: string,
+  query: Omit<WorkListQuery, 'page' | 'size' | 'sort' | 'parent'>,
+  chunk: number,
+  enabled = true,
+) {
+  const firstPage = chunk * 2 - 1;
+  const first = useWorkItems(projectId, { ...query, page: firstPage, size: 100 }, enabled);
+  const total = first.data?.total ?? 0;
+  const more = total > firstPage * 100;
+  const second = useWorkItems(
+    projectId,
+    { ...query, page: firstPage + 1, size: 100 },
+    enabled && more,
+  );
+  const ready = !!first.data && (!more || !!second.data);
+  return {
+    items: ready
+      ? [...(first.data?.items ?? []), ...(more ? (second.data?.items ?? []) : [])]
+      : undefined,
+    total,
+    isError: first.isError || second.isError,
+    error: first.error ?? second.error,
+    refetch: () => Promise.all([first.refetch(), more ? second.refetch() : null]),
+  };
+}
+
 /** 펼친 작업들의 하위 작업 — 펼친 줄마다 한 번, 한 줄에 100건까지(상위 작업 ID → 그 쪽) */
 export function useWorkChildren(projectId: string, parentIds: readonly string[]) {
   const results = useQueries({

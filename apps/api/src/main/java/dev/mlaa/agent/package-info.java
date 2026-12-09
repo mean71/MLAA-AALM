@@ -12,13 +12,6 @@
       "project :: api",
       "permission :: api",
       "planning :: api",
-      "design :: api",
-      "verification :: api",
-      "budget :: api",
-      "vcs :: api",
-      "deploy :: api",
-      "ops",
-      "dashboard :: api",
       "docs :: api",
       "global :: common",
       "global :: port"

@@ -158,6 +158,33 @@ class ProjectExportIntegrationTests {
   }
 
   @Test
+  void 내보내기가_성공하면_누가_어느_프로젝트를_몇_줄_받았는지_감사_한_줄이_남는다() throws Exception {
+    String sql =
+        "select count(*) from mlaa.audit_log where action_id = 'P-REVIEW-EXPORT'"
+            + " and decision = '허용' and target_id = '%s'";
+    assertThat(Seeds.count(postgres, sql.formatted(project))).isZero();
+
+    JsonNode file = JSON.readTree(exportText(project, admin));
+
+    assertThat(Seeds.count(postgres, sql.formatted(project))).isEqualTo(1);
+    long lines = 0;
+    for (JsonNode section : file.path("sections")) {
+      lines += section.path("count").asLong();
+    }
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.audit_log where action_id = 'P-REVIEW-EXPORT'"
+                    + " and target_id = '%s' and acc_id is not null and basis like '%%줄=%d'"
+                        .formatted(project, lines)))
+        .isEqualTo(1);
+    // 권한이 없어 404인 요청은 허용 줄을 남기지 않는다
+    mvc.perform(get("/api/v1/projects/" + project + "/export").cookie(outsider))
+        .andExpect(status().isNotFound());
+    assertThat(Seeds.count(postgres, sql.formatted(project))).isEqualTo(1);
+  }
+
+  @Test
   void 머리에_양식_버전과_프로젝트와_종류별_건수가_있고_문서_보기_칸_이름을_따른다() throws Exception {
     JsonNode file = JSON.readTree(exportText(project, admin));
     assertThat(file.path("format_version").asInt()).isEqualTo(1);

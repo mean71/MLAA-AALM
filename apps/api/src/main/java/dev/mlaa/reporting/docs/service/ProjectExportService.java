@@ -1,5 +1,8 @@
 package dev.mlaa.reporting.docs.service;
 
+import dev.mlaa.foundation.audit.api.AuditActor;
+import dev.mlaa.foundation.audit.api.AuditEntry;
+import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.records.api.RecordReads;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
 import dev.mlaa.global.common.CurrentAccount;
@@ -73,6 +76,7 @@ public class ProjectExportService implements ProjectExports {
   private final RecordReads records;
   private final AuthorizationPort permissions;
   private final DbScope scope;
+  private final AuditLog audit;
   private final Clock clock;
   private final JsonMapper json;
   private final Map<String, String> kindActions;
@@ -84,12 +88,13 @@ public class ProjectExportService implements ProjectExports {
       RecordReads records,
       AuthorizationPort permissions,
       DbScope scope,
+      AuditLog audit,
       Clock clock,
       JsonMapper json,
       @org.springframework.beans.factory.annotation.Value(
               "${mlaa.export.max-rows:" + DEFAULT_MAX_ROWS + "}")
           int maxRows) {
-    this(mapper, records, permissions, scope, clock, json, Map.of(), maxRows);
+    this(mapper, records, permissions, scope, audit, clock, json, Map.of(), maxRows);
   }
 
   /** 기록 종류마다 읽기 행위가 다르면 그 표를 준다(없는 종류는 내용 보기) */
@@ -98,6 +103,7 @@ public class ProjectExportService implements ProjectExports {
       RecordReads records,
       AuthorizationPort permissions,
       DbScope scope,
+      AuditLog audit,
       Clock clock,
       JsonMapper json,
       Map<String, String> kindActions,
@@ -106,6 +112,7 @@ public class ProjectExportService implements ProjectExports {
     this.records = records;
     this.permissions = permissions;
     this.scope = scope;
+    this.audit = audit;
     this.clock = clock;
     this.json = json;
     this.kindActions = kindActions;
@@ -113,7 +120,8 @@ public class ProjectExportService implements ProjectExports {
   }
 
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  // 감사 한 줄을 같은 트랜잭션에 쓰므로 읽기 전용이 아니다 — 읽는 쪽은 같은 시점 보기(REPEATABLE_READ)로 둔다
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public void export(CurrentAccount current, UUID projectId, Supplier<OutputStream> sink) {
     scope.organization(current.organizationId());
     String projectName = mapper.projectName(projectId);
@@ -155,6 +163,12 @@ public class ProjectExportService implements ProjectExports {
               + maxRows
               + "건을 넘습니다. 문서 보기에서 양식별로 받아 주세요");
     }
+
+    // 성공한 내보내기만 남긴다 — 첫 바이트 전에 같은 트랜잭션에 쓰므로, 보내다 실패하면 이 줄도 되돌려진다.
+    // 「몇 줄」은 근거 칸에 고정 키로 적는다(프로젝트는 대상 ID, 종류 칸은 비움)
+    audit.allowed(
+        AuditActor.of(current),
+        AuditEntry.of(EXPORT, projectId).judged("내보내기=프로젝트 전체;줄=" + total, null));
 
     try (OutputStream out = sink.get();
         JsonGenerator generator = json.createGenerator(out)) {

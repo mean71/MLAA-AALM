@@ -67,5 +67,12 @@ class ProjectExportLimitIntegrationTests {
             .getResponse();
     assertThat(result.getContentAsString()).contains("3건을 넘습니다").doesNotContain("format_version");
     assertThat(result.getHeader("Content-Disposition")).isNull();
+    // 상한 초과로 거절된 요청은 감사 허용 줄을 남기지 않는다
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.audit_log where action_id = 'P-REVIEW-EXPORT'"
+                    + " and decision = '허용'"))
+        .isZero();
   }
 }

@@ -12,6 +12,7 @@ const originalAdapter = client.defaults.adapter;
 let calls: Array<{ method: string; path: string; query: URLSearchParams; body: unknown }> = [];
 let actions: string[] = [];
 let approvedVersion: number | undefined;
+let trashedAt: string | undefined;
 
 const TOP = {
   id: 'w1',
@@ -99,13 +100,27 @@ const adapter: AxiosAdapter = (config) => {
       acc_id: 'a1',
       record_version_at: '2026-12-03T01:00:00Z',
       ...(approvedVersion ? { approved_version: approvedVersion, state: '승인' } : {}),
+      ...(trashedAt ? { trashed_at: trashedAt } : {}),
     };
   else if (path === '/api/v1/records/w1' && config.method === 'put')
     data = { id: 'w1', version: 2 };
   else if (path === '/api/v1/projects/p1/records' && config.method === 'post') {
     data = { id: 'w9', version: 1 };
     status = 201;
-  }
+  } else if (path === '/api/v1/projects/p1/records' && config.method === 'get')
+    data = page([
+      {
+        ...CHILD,
+        kind: 'WBS 요소',
+        trashed_at: '2026-12-09T02:00:00Z',
+        trashed_by_id: 'a1',
+      },
+    ]);
+  else if (path === '/api/v1/projects/p1/change-requests' && config.method === 'post') {
+    data = { id: 'cr1' };
+    status = 201;
+  } else if (path === '/api/v1/projects/p1/change-requests')
+    data = page(approvedVersion ? [{ id: 'cr0', status: '열림' }] : []);
   return Promise.resolve({ data, status, statusText: '', headers: {}, config });
 };
 
@@ -113,6 +128,7 @@ beforeEach(() => {
   calls = [];
   actions = ['P-VIEW-CONTENT', 'P-TASK', 'P-ASSIGN'];
   approvedVersion = undefined;
+  trashedAt = undefined;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -257,4 +273,128 @@ test('상세 — 승인된 작업은 편집 · 상태 고르기 · 선행 더하
   expect(await screen.findByRole('link', { name: 'WBS-0002 로그인 화면' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '선행 더하기' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '끊기' })).not.toBeInTheDocument();
+});
+
+test('상세 — [삭제]는 그 자리에서 한 번 확인받고 휴지통으로 옮긴 뒤 목록에서 결과를 알린다', async () => {
+  show('/projects/p1/work/w1');
+  expect(await screen.findByRole('heading', { name: '1 로그인' })).toBeInTheDocument();
+  expect(
+    await screen.findByText('삭제 — 할 수 있음(휴지통으로 · 복원할 수 있음)'),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '삭제' }));
+  // 딸린 하위 작업 · 뒤 작업에 생기는 일과 번호가 당겨지는 것을 확인 자리에서 알린다
+  expect(await screen.findByText(/하위 작업 2건은 함께 옮겨지지 않습니다/)).toBeInTheDocument();
+  expect(screen.getByText(/뒤 형제의 번호가 당겨지고/)).toBeInTheDocument();
+  expect(screen.getByText(/「WBS-0001 로그인」을 휴지통으로 옮깁니다/)).toBeInTheDocument();
+  expect(calls.some((call) => call.path.endsWith('/delete'))).toBe(false);
+  fireEvent.click(await screen.findByRole('button', { name: '휴지통으로 옮기기' }));
+  expect(await screen.findByText('휴지통으로 옮겼습니다')).toBeInTheDocument();
+  expect(screen.getByRole('table', { name: '작업 표' })).toBeInTheDocument();
+  const sent = calls.find((call) => call.path === '/api/v1/records/w1/delete');
+  expect(sent?.method).toBe('post');
+  expect(sent?.body).toEqual({ base_version: 1 });
+});
+
+test('상세 — 승인된 작업은 [변경 요청으로 올리기]로 바뀐 칸만 올리고 그 요청으로 간다', async () => {
+  approvedVersion = 1;
+  actions = ['P-VIEW-CONTENT', 'P-TASK', 'P-CHANGE-PROPOSE'];
+  show('/projects/p1/work/w1');
+  expect(await screen.findByRole('heading', { name: '1 로그인' })).toBeInTheDocument();
+  expect(await screen.findByText('변경 요청 — 변경 요청으로 올릴 수 있음')).toBeInTheDocument();
+  expect(screen.getByText('삭제 — 승인된 적이 있는 작업은 지우지 못함')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '삭제' })).not.toBeInTheDocument();
+  // 열린 변경 요청이 있으면 머리에 그 사실과 가는 길
+  expect(await screen.findByRole('link', { name: '변경 요청 1 보기' })).toHaveAttribute(
+    'href',
+    '/projects/p1/changes/cr0',
+  );
+  // 머리와 작업 묶음 칸 — 두 곳에서 같은 카드를 연다
+  expect(screen.getAllByRole('button', { name: '변경 요청으로 올리기' })).toHaveLength(2);
+  fireEvent.click(screen.getAllByRole('button', { name: '변경 요청으로 올리기' })[0]!);
+  const card = screen.getByRole('region', { name: '변경 요청으로 올리기' });
+  fireEvent.change(within(card).getByLabelText(/^마감/), { target: { value: '2026-12-20' } });
+  fireEvent.change(within(card).getByLabelText('고른 상태'), { target: { value: '완료' } });
+  // 바꾸는 이유가 없으면 그 칸에서 막는다
+  fireEvent.click(within(card).getByRole('button', { name: '변경 요청 올리기' }));
+  expect(await within(card).findByText('바꾸는 이유를 적어 주세요')).toBeInTheDocument();
+  expect(calls.some((call) => call.method === 'post')).toBe(false);
+  fireEvent.change(within(card).getByLabelText('바꾸는 이유'), {
+    target: { value: '앞 작업이 늦어졌다' },
+  });
+  fireEvent.click(within(card).getByRole('button', { name: '변경 요청 올리기' }));
+  expect(await screen.findByText('다른 화면')).toBeInTheDocument();
+  const sent = calls.find(
+    (call) => call.path === '/api/v1/projects/p1/change-requests' && call.method === 'post',
+  );
+  expect(sent?.body).toEqual({
+    targets: [
+      {
+        target_id: 'w1',
+        seen_ver: 1,
+        changes: [
+          { path: { field: 'wbs.due' }, new_value: '2026-12-20' },
+          { path: { field: 'wbs.status' }, new_value: '완료' },
+        ],
+      },
+    ],
+    reason: '앞 작업이 늦어졌다',
+  });
+  // 승인본은 직접 고치지 않는다
+  expect(calls.some((call) => call.method === 'put')).toBe(false);
+});
+
+test('상세 — 승인 권한이 있으면 초안 작업에 [승인]이 있고, 승인된 작업에는 없다', async () => {
+  actions = ['P-VIEW-CONTENT', 'P-BASELINE-CHANGE'];
+  const first = show('/projects/p1/work/w1');
+  expect(await screen.findByRole('button', { name: '승인' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '편집' })).not.toBeInTheDocument();
+  first.unmount();
+  approvedVersion = 1;
+  show('/projects/p1/work/w1');
+  expect(await screen.findByRole('heading', { name: '1 로그인' })).toBeInTheDocument();
+  await screen.findByText('변경 요청 — 올릴 수 없음');
+  expect(screen.queryByRole('button', { name: '승인' })).not.toBeInTheDocument();
+});
+
+test('상세 — 휴지통에 있는 작업은 읽기만 되고 [복원]으로 되돌린다', async () => {
+  trashedAt = '2026-12-09T02:00:00Z';
+  show('/projects/p1/work/w1?trash=1');
+  expect(await screen.findByText(/휴지통에 있는 작업입니다/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '편집' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '삭제' })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('상태 고르기')).not.toBeInTheDocument();
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['본문', '이력']);
+  // 살아 있는 작업에만 있는 조회는 부르지 않는다
+  expect(calls.some((call) => call.path.endsWith('/work-status'))).toBe(false);
+  trashedAt = undefined;
+  fireEvent.click(await screen.findByRole('button', { name: '복원' }));
+  expect(await screen.findByText('복원했습니다')).toBeInTheDocument();
+  const sent = calls.find((call) => call.path === '/api/v1/records/w1/restore');
+  expect(sent?.body).toEqual({ base_version: 1 });
+  expect(await screen.findByRole('button', { name: '편집' })).toBeInTheDocument();
+});
+
+test('목록 — 휴지통을 켜면 지운 작업만 쪽으로 읽고, 줄에서 복원하거나 상세로 간다', async () => {
+  show('/projects/p1/work?trash=1');
+  const trash = await screen.findByRole('table', { name: '휴지통의 작업' });
+  expect(await within(trash).findByText('로그인 화면')).toBeInTheDocument();
+  expect(screen.queryByRole('table', { name: '작업 표' })).not.toBeInTheDocument();
+  const read = calls.find(
+    (call) => call.path === '/api/v1/projects/p1/records' && call.method === 'get',
+  );
+  expect(read?.query.get('kind')).toBe('WBS 요소');
+  expect(read?.query.get('trash')).toBe('true');
+  expect(read?.query.get('size')).toBe('25');
+  expect(within(trash).getByRole('link', { name: '상세 보기 — WBS-0002' })).toHaveAttribute(
+    'href',
+    '/projects/p1/work/w2?trash=1',
+  );
+  fireEvent.click(within(trash).getByRole('button', { name: '복원 — WBS-0002' }));
+  expect(await screen.findByText('복원했습니다')).toBeInTheDocument();
+  expect(calls.find((call) => call.path === '/api/v1/records/w2/restore')?.body).toEqual({
+    base_version: 1,
+  });
+  // 휴지통을 끄면 작업 표로 돌아온다
+  fireEvent.click(screen.getByRole('checkbox', { name: /^휴지통/ }));
+  expect(await screen.findByRole('table', { name: '작업 표' })).toBeInTheDocument();
 });

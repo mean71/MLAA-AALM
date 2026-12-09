@@ -7,6 +7,7 @@ import { errorMessage } from '../../../shared/ui/state/state-panel';
 import {
   FIELD_OF_PATH,
   LEVELS,
+  PICKED_STATUSES,
   validateDraft,
   type DraftErrors,
   type WorkDraft,
@@ -15,6 +16,7 @@ import {
 /**
  * 작업의 입력 카드 — 새 작업은 목록 맨 위에, 고치기는 작업 상세 본문에 펼친다(대화 상자를 띄우지 않는다).
  * 꼭 넣는 칸에는 표시가 없고, 비워도 되는 칸에만 「선택」이 붙는다.
+ * 승인된 작업이면(propose) 같은 카드에서 고친 칸을 변경 요청으로 올린다 — 상태도 이 카드에서 고르고, 바꾸는 이유를 함께 적는다.
  */
 export function WorkEditor({
   title,
@@ -23,6 +25,7 @@ export function WorkEditor({
   parentsMore,
   onParentSearch,
   submitLabel,
+  propose = false,
   onSave,
   onClose,
   designIds,
@@ -35,12 +38,16 @@ export function WorkEditor({
   parentsMore?: boolean;
   onParentSearch?: (keyword: string) => void;
   submitLabel: string;
-  onSave: (draft: WorkDraft) => Promise<void>;
+  /** 승인된 작업 — 저장하지 않고 바뀐 칸을 변경 요청으로 올린다(상태 칸과 바꾸는 이유 칸이 더 보인다) */
+  propose?: boolean;
+  onSave: (draft: WorkDraft, reason: string) => Promise<void>;
   onClose: () => void;
   designIds?: Partial<Record<'name' | 'level' | 'up' | 'done' | 'due' | 'save' | 'cancel', string>>;
 }) {
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<DraftErrors>({});
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState<string | undefined>(undefined);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
@@ -54,20 +61,22 @@ export function WorkEditor({
   }, []);
   // 저장이 막히면 첫 오류 칸으로 — 칸 아래 오류 글을 바로 읽는다
   useEffect(() => {
-    if (Object.keys(errors).length)
+    if (Object.keys(errors).length || reasonError)
       card.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [errors]);
+  }, [errors, reasonError]);
 
   const submit = async () => {
     if (saving.current) return;
     const found = validateDraft(draft);
+    const noReason = propose && !reason.trim();
+    setReasonError(noReason ? '바꾸는 이유를 적어 주세요' : undefined);
     setErrors(found);
     setFailure(null);
-    if (Object.keys(found).length) return;
+    if (Object.keys(found).length || noReason) return;
     saving.current = true;
     setBusy(true);
     try {
-      await onSave(draft);
+      await onSave(draft, reason);
     } catch (error) {
       // 서버가 칸을 짚어 거부하면 그 칸 아래에, 아니면 카드 위에 까닭을 보인다
       const fromServer: DraftErrors = {};
@@ -190,6 +199,34 @@ export function WorkEditor({
           onChange={(event) => set({ size: event.target.value })}
         />
       </div>
+      {propose ? (
+        <div className="grid gap-3 tablet:grid-cols-3">
+          <SelectField
+            label="고른 상태"
+            value={draft.status}
+            error={errors.status}
+            onChange={(event) => set({ status: event.target.value })}
+          >
+            <option value="">미정 — 계산한 상태만</option>
+            {PICKED_STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </SelectField>
+          <div className="tablet:col-span-2">
+            <TextareaField
+              label="바꾸는 이유"
+              rows={2}
+              maxLength={2000}
+              value={reason}
+              error={reasonError}
+              placeholder="승인하는 사람이 읽습니다 — 왜 바꾸는지"
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </div>
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button
           data-design-id={designIds?.save}

@@ -7,6 +7,7 @@ import {
   draftOf,
   hasChildren,
   isApproved,
+  proposalChanges,
   statusTone,
   toFieldValues,
   validateDraft,
@@ -129,4 +130,26 @@ test('하위 작업 수와 승인본 여부', () => {
   expect(hasChildren(item({ children_done: 1, children_left: 0 }))).toBe(true);
   expect(isApproved(item({ state: '승인' }))).toBe(true);
   expect(isApproved(item({}))).toBe(false);
+});
+
+test('변경 요청에는 바뀐 칸만 싣는다 — 비운 칸은 null, 이름이 바뀌면 제목도 함께', () => {
+  const before = {
+    ...EMPTY_DRAFT,
+    name: '로그인 화면',
+    done: '화면이 뜬다',
+    due: '2026-12-10',
+    size: '3일',
+  };
+  expect(proposalChanges(before, before)).toEqual([]);
+  expect(
+    proposalChanges(before, { ...before, due: '2026-12-15', size: '', status: '진행 중' }),
+  ).toEqual([
+    { path: { field: 'wbs.due' }, new_value: '2026-12-15' },
+    { path: { field: 'wbs.size' }, new_value: null },
+    { path: { field: 'wbs.status' }, new_value: '진행 중' },
+  ]);
+  expect(proposalChanges(before, { ...before, name: '들어가기 화면' })).toEqual([
+    { path: { field: 'wbs.name' }, new_value: '들어가기 화면' },
+    { path: { field: 'title' }, new_value: '들어가기 화면' },
+  ]);
 });

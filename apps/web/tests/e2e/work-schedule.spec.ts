@@ -437,3 +437,183 @@ test('키보드만으로 작업을 더하고, 상세로 가서 상태를 고르�
   await shot(member, '작업-키보드-이력');
   await memberContext.close();
 });
+
+test('작업을 지우고 휴지통에서 복원하고, 승인된 작업은 변경 요청으로 고친다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  const tag = String(Date.now());
+  const { member, memberContext, projectId } = await memberWithProject(page, context, browser, tag);
+  const failures = collectFailures(member);
+  const table = member.getByRole('table', { name: '작업 표' });
+  const checked: Record<string, string[]> = {};
+  await member.goto(`/projects/${projectId}/work`);
+  await expect(member.getByText(/작업이 아직 없습니다/)).toBeVisible();
+
+  const first = await addWork(member, {
+    name: '지울 작업',
+    done: '휴지통에 갔다가 돌아온다',
+    due: '2026-12-10',
+  });
+  await first.getByRole('button', { name: '저장' }).click();
+  await expect(member.getByText('작업을 만들었습니다')).toBeVisible();
+  const second = await addWork(member, { name: '남는 작업', done: '앞 작업을 기다린다' });
+  await second.getByLabel('형제 안 순서').fill('2');
+  await second.getByRole('button', { name: '저장' }).click();
+  await expect(table.getByRole('link', { name: '남는 작업', exact: true })).toBeVisible();
+
+  let firstPath = '';
+  await test.step('뒤 작업이 기다리는 작업을 지운다 — 확인 자리에서 무엇이 달라지는지 본다', async () => {
+    await table.getByRole('link', { name: '남는 작업', exact: true }).click();
+    await expect(member.getByRole('heading', { name: '2 남는 작업' })).toBeVisible();
+    await member.getByRole('tab', { name: '선후 작업' }).click();
+    await member.getByRole('button', { name: '선행 더하기' }).click();
+    await member.getByLabel(/^앞 작업 찾기/).fill('지울 작업');
+    await member.getByRole('button', { name: '앞 작업으로 잇기' }).click();
+    await expect(member.getByText('준비 안 됨', { exact: true })).toBeVisible();
+
+    await member.getByRole('link', { name: /지울 작업$/ }).click();
+    await expect(member.getByRole('heading', { name: '1 지울 작업' })).toBeVisible();
+    firstPath = new URL(member.url()).pathname;
+    await expect(member.getByText('삭제 — 할 수 있음(휴지통으로 · 복원할 수 있음)')).toBeVisible();
+    await shot(member, '작업-상세-초안-머리');
+    await member.getByRole('button', { name: '삭제', exact: true }).click();
+    await expect(
+      member.getByText(/이 작업을 기다리는 뒤 작업 1건은 기다림이 풀립니다/),
+    ).toBeVisible();
+    await expect(member.getByText(/휴지통으로 옮깁니다/)).toBeVisible();
+    await shot(member, '작업-삭제-확인');
+    checked['작업 상세 — 삭제 확인'] = await unnamed(member);
+    await member.getByRole('button', { name: '휴지통으로 옮기기' }).click();
+    await expect(member).toHaveURL(/\/work$/);
+    await expect(member.getByText('휴지통으로 옮겼습니다')).toBeVisible();
+    await expect(table.getByRole('link', { name: '지울 작업', exact: true })).toHaveCount(0);
+    // 번호는 남은 작업으로 다시 세고, 기다리던 뒤 작업은 풀려 다음 작업에 나온다
+    const next = member.getByRole('complementary', { name: '다음 작업' });
+    await expect(next.getByRole('link', { name: '남는 작업', exact: true })).toBeVisible();
+    await table.getByRole('link', { name: '남는 작업', exact: true }).click();
+    await expect(member.getByRole('heading', { name: '1 남는 작업' })).toBeVisible();
+  });
+
+  await test.step('휴지통 보기에서 찾아 상세를 열고 복원한다 — 번호와 기다림이 제자리로', async () => {
+    await member.goto(`/projects/${projectId}/work`);
+    await expect(table.getByRole('link', { name: '남는 작업', exact: true })).toBeVisible();
+    // 켠 것은 주소에 남는다 — 주소가 바뀐 뒤에 체크가 켜진다
+    await member.getByRole('checkbox', { name: /^휴지통/ }).click();
+    await expect(member).toHaveURL(/trash=1/);
+    await expect(member.getByRole('checkbox', { name: /^휴지통/ })).toBeChecked();
+    const trash = member.getByRole('table', { name: '휴지통의 작업' });
+    await expect(trash).toContainText('지울 작업');
+    await shot(member, '작업-목록-휴지통-보기');
+    checked['작업 목록 — 휴지통 보기'] = await unnamed(member);
+    await trash.getByRole('link', { name: /^상세 보기 — / }).click();
+    await expect(member.getByRole('heading', { name: /지울 작업$/ })).toBeVisible();
+    await expect(member.getByText(/^휴지통에 있는 작업입니다/)).toBeVisible();
+    await expect(member.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
+    await expect(member.getByRole('button', { name: '삭제', exact: true })).toHaveCount(0);
+    await shot(member, '작업-상세-휴지통-머리');
+    checked['작업 상세 — 휴지통'] = await unnamed(member);
+    await member.getByRole('button', { name: '복원', exact: true }).click();
+    await expect(member.getByText('복원했습니다')).toBeVisible();
+    await expect(member.getByRole('heading', { name: '1 지울 작업' })).toBeVisible();
+    await expect(member.getByRole('button', { name: '편집', exact: true })).toBeVisible();
+
+    await member.goto(`/projects/${projectId}/work`);
+    const next = member.getByRole('complementary', { name: '다음 작업' });
+    await expect(next.getByRole('link', { name: '지울 작업', exact: true })).toBeVisible();
+    await expect(next.getByRole('link', { name: '남는 작업', exact: true })).toHaveCount(0);
+    await table.getByRole('link', { name: '남는 작업', exact: true }).click();
+    await expect(member.getByRole('heading', { name: '2 남는 작업' })).toBeVisible();
+    await member.goto(`/projects/${projectId}/work?trash=1`);
+    await expect(member.getByText(/휴지통이 비었습니다/)).toBeVisible();
+  });
+
+  let changePath = '';
+  await test.step('소유자가 승인하면 편집 · 삭제 대신 변경 요청으로 올린다', async () => {
+    await page.goto(firstPath);
+    await expect(page.getByRole('heading', { name: '1 지울 작업' })).toBeVisible();
+    await page.getByRole('button', { name: '승인', exact: true }).click();
+    await expect(page.getByText(/^승인했습니다 — 버전 \d+이 승인본입니다$/)).toBeVisible();
+
+    await member.goto(firstPath);
+    await expect(member.getByRole('heading', { name: '1 지울 작업' })).toBeVisible();
+    await expect(member.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
+    await expect(member.getByRole('button', { name: '삭제', exact: true })).toHaveCount(0);
+    await expect(member.getByText('삭제 — 승인된 적이 있는 작업은 지우지 못함')).toBeVisible();
+    await expect(member.getByLabel('상태 고르기')).toHaveCount(0);
+    await shot(member, '작업-상세-승인본-머리');
+    checked['작업 상세 — 승인본'] = await unnamed(member);
+
+    await member.getByRole('button', { name: '변경 요청으로 올리기' }).first().click();
+    const editor = member.getByRole('region', { name: '변경 요청으로 올리기' });
+    await editor.getByLabel(/^마감/).fill('2026-12-20');
+    await editor.getByLabel('고른 상태').selectOption('진행 중');
+    await editor.getByRole('button', { name: '변경 요청 올리기' }).click();
+    await expect(editor.getByText('바꾸는 이유를 적어 주세요')).toBeVisible();
+    await editor.getByLabel('바꾸는 이유').fill('앞 일이 밀려 마감을 늦추고 시작한 것을 알린다');
+    await shot(member, '작업-변경-요청-카드');
+    checked['작업 상세 — 변경 요청 카드'] = await unnamed(member);
+    await editor.getByRole('button', { name: '변경 요청 올리기' }).click();
+    await expect(member).toHaveURL(/\/changes\/[^/]+$/);
+    changePath = new URL(member.url()).pathname;
+    await expect(member.getByRole('table', { name: '바뀌는 것 비교' })).toBeVisible();
+    await shot(member, '작업-변경-요청-상세');
+
+    // 승인되기 전에는 작업이 그대로이고, 열린 변경 요청으로 가는 길이 머리에 보인다
+    await member.goto(firstPath);
+    await expect(member.getByText(/^열린 변경 요청 1건이 승인을 기다립니다/)).toBeVisible();
+    await expect(member.getByRole('link', { name: '변경 요청 1 보기' })).toHaveAttribute(
+      'href',
+      changePath,
+    );
+    await shot(member, '작업-상세-열린-변경-요청');
+  });
+
+  await test.step('소유자가 변경 요청을 승인하면 새 버전이 승인본이 된다', async () => {
+    await page.goto(changePath);
+    await expect(page.getByRole('table', { name: '바뀌는 것 비교' })).toBeVisible();
+    const applied = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname.endsWith('/apply'),
+    );
+    await page.getByRole('button', { name: '승인', exact: true }).click();
+    await page
+      .getByRole('group', { name: '승인할 것' })
+      .getByRole('button', { name: '패스키로 승인' })
+      .click();
+    const response = await applied;
+    console.log(`작업 변경 반영: ${response.status()} ${await response.text()}`);
+    expect(response.status()).toBe(200);
+
+    await member.goto(firstPath);
+    await expect(member.getByRole('heading', { name: '1 지울 작업' })).toBeVisible();
+    await expect(member.getByText(/26\. 12\. 20\./).first()).toBeVisible();
+    await expect(member.getByText('진행 중', { exact: true }).first()).toBeVisible();
+    await expect(member.getByText(/^열린 변경 요청/)).toHaveCount(0);
+    await expect(
+      member.getByRole('button', { name: '변경 요청으로 올리기' }).first(),
+    ).toBeVisible();
+    await member.getByRole('tab', { name: '이력' }).click();
+    await expect(member.getByRole('table', { name: '이력 줄기' })).toBeVisible();
+    await shot(member, '작업-상세-변경-반영-뒤-이력');
+  });
+
+  console.log(
+    `이름 없는 조작 — ${Object.entries(checked)
+      .map(([screen, found]) => `${screen} ${found.length}`)
+      .join(' · ')}`,
+  );
+  expect(checked).toEqual({
+    '작업 상세 — 삭제 확인': [],
+    '작업 목록 — 휴지통 보기': [],
+    '작업 상세 — 휴지통': [],
+    '작업 상세 — 승인본': [],
+    '작업 상세 — 변경 요청 카드': [],
+  });
+  expect(
+    failures.filter((line) => /\/api\/v1\/(projects|records|trace-links|dependencies)/.test(line)),
+  ).toEqual([]);
+  await memberContext.close();
+});

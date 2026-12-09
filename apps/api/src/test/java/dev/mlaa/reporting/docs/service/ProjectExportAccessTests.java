@@ -40,6 +40,8 @@ class ProjectExportAccessTests {
     AuthorizationPort permissions = mock(AuthorizationPort.class);
     UUID project = UUID.randomUUID();
     CurrentAccount current = mock(CurrentAccount.class);
+    when(current.organizationId()).thenReturn(UUID.randomUUID());
+    when(current.principalKind()).thenReturn(dev.mlaa.global.common.PrincipalKind.HUMAN_SESSION);
     when(mapper.projectName(project)).thenReturn("권한 시험");
     when(mapper.exportKindCounts(project))
         .thenReturn(List.of(new ExportKindCount("결정", 0, 0), new ExportKindCount("요구", 0, 0)));
@@ -65,6 +67,7 @@ class ProjectExportAccessTests {
             records,
             permissions,
             mock(DbScope.class),
+            mock(dev.mlaa.foundation.audit.api.AuditLog.class),
             Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"), ZoneOffset.UTC),
             JSON,
             Map.of("결정", "P-DECISION-READ"),

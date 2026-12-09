@@ -1,4 +1,4 @@
-import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { qOptions, useQ } from '../../../shared/api/queries.generated';
 
@@ -117,25 +117,93 @@ export function useRequirementCounts(projectId: string, enabled: boolean) {
   };
 }
 
-/** 열린 일 — 열린 변경 요청 수 · 열린 재확인 대상 수(결정 요청은 읽는 화면이 아직 없어 세지 않는다) */
+/** 묵은 기간 — 생긴 때부터 지금까지(달력 날짜 차이) */
+export const AGE_BUCKETS = ['오늘', '1~3일', '4~7일', '7일 넘음'] as const;
+export type AgeBucket = (typeof AGE_BUCKETS)[number];
+
+function ageBucket(at: string | undefined, now: number): AgeBucket | undefined {
+  const time = at ? Date.parse(at) : NaN;
+  if (Number.isNaN(time)) return undefined;
+  const day = (ms: number) => {
+    const date = new Date(ms);
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  };
+  const days = Math.max(0, Math.round((day(now) - day(time)) / 86_400_000));
+  if (days === 0) return '오늘';
+  if (days <= 3) return '1~3일';
+  if (days <= 7) return '4~7일';
+  return '7일 넘음';
+}
+
+/**
+ * 열린 일 — 열린 변경 요청 · 열린 재확인 대상 · 승인을 기다리는 결정 제안의 수와, 앞 100건으로 센 묵은 기간.
+ * 수는 목록 조회의 전체 수이고, 묵은 기간은 읽어 온 줄의 생긴 때로 계산한다(전체가 100건을 넘으면 앞 100건 기준).
+ */
 export function useOpenWorkCounts(projectId: string) {
   const path = { project_id: projectId };
   const changes = useQ(
     'Q-0023-07',
-    { path, query: { status: '열림', page: 1, size: 25 } },
+    { path, query: { status: '열림', page: 1, size: 100 } },
     { retry: false },
   );
-  const rechecks = useQ('Q-0047-02', { path, query: { page: 1, size: 25 } }, { retry: false });
+  const rechecks = useQ('Q-0047-02', { path, query: { page: 1, size: 100 } }, { retry: false });
+  const proposed = useQuery({
+    ...qOptions('Q-0023-01', 'get_projects_project_id_decisions', {
+      path,
+      query: { filter: ['dec.status:eq:제안'], sort: 'no', page: 1, size: 25 },
+    }),
+    retry: false,
+  });
+  const now = Date.now();
+  const ages: Record<AgeBucket, number> = { 오늘: 0, '1~3일': 0, '4~7일': 0, '7일 넘음': 0 };
+  let dated = 0;
+  const times = [
+    ...(changes.data?.items ?? []).map((row) => row.at),
+    ...(rechecks.data?.items ?? []).map((row) => row.recheck_target_at),
+  ];
+  for (const at of times) {
+    const bucket = ageBucket(at, now);
+    if (bucket) {
+      ages[bucket] += 1;
+      dated += 1;
+    }
+  }
+  const ready = changes.data !== undefined && rechecks.data !== undefined;
+  const loaded = (changes.data?.items?.length ?? 0) + (rechecks.data?.items?.length ?? 0);
+  const total = (changes.data?.total ?? 0) + (rechecks.data?.total ?? 0);
   return {
     changes: changes.data?.total,
     rechecks: rechecks.data?.total,
-    failed: changes.isError || rechecks.isError,
-    updatedAt: Math.max(changes.dataUpdatedAt, rechecks.dataUpdatedAt),
+    proposed: proposed.data?.total,
+    ages: ready ? ages : undefined,
+    /** 묵은 기간에 든 줄 수 — 전체보다 적으면 앞 100건 기준 */
+    aged: dated,
+    partial: ready && loaded < total,
+    failed: changes.isError || rechecks.isError || proposed.isError,
+    updatedAt: Math.max(changes.dataUpdatedAt, rechecks.dataUpdatedAt, proposed.dataUpdatedAt),
     refetch: () => {
       void changes.refetch();
       void rechecks.refetch();
+      void proposed.refetch();
     },
   };
+}
+
+/** 결정 기록의 상태 */
+export const DECISION_STATUSES = ['제안', '승인', '반려', '폐기'] as const;
+
+/** 결정 수 — 상태마다(결정 목록과 같은 조건이라 그 화면과 캐시를 함께 쓴다) */
+export function useDecisionStatusCounts(projectId: string) {
+  const results = useQueries({
+    queries: DECISION_STATUSES.map((status) => ({
+      ...qOptions('Q-0023-01', 'get_projects_project_id_decisions', {
+        path: { project_id: projectId },
+        query: { filter: [`dec.status:eq:${status}`], sort: 'no', page: 1, size: 25 as const },
+      }),
+      retry: false,
+    })),
+  });
+  return gather(DECISION_STATUSES, results);
 }
 
 /** WBS 요소별 진척 — 맨 위 작업마다 완료 · 남은 하위 작업 수(작업 목록이 계산해 준다) */

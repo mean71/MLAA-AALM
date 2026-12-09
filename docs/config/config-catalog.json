@@ -714,6 +714,20 @@
   "fail": true
  },
  {
+  "id": "S-75",
+  "area": "서버",
+  "key": "mlaa.agent.window · mlaa.agent.per-connection · mlaa.agent.per-organization · mlaa.agent.heavy-per-connection · mlaa.agent.concurrent-per-connection · mlaa.agent.concurrent-total · mlaa.agent.busy-retry-after",
+  "env": "—",
+  "mean": "에이전트 호출 한도: 창 길이 · 창 안 연결별 · 조직 합계 · 무거운 도구 연결별 횟수 · 동시 실행(연결별 · 서버 전체) · 동시 상한에 닿았을 때 다시 해 볼 시간",
+  "local": "1m / 60 / 120 / 6 / 2 / 5 / 1s",
+  "test": "같음",
+  "prod": "같음",
+  "kind": "공개 설정",
+  "who": "코드(yaml)",
+  "missing": "기본값으로 시동 — 값을 0 이하로 주면 기본값",
+  "fail": false
+ },
+ {
   "id": "S-84",
   "area": "서버",
   "key": "mlaa.ops-session.max",

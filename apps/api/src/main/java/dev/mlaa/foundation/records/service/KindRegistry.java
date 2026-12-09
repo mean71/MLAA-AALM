@@ -25,8 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 기록 종류의 등록부 — 서버가 뜰 때 종류 정의 파일을 모두 읽어 검사하고 등록한다.
  *
- * <p>정의가 어긋나면(모르는 형 · 코드 값 없는 코드 칸 · 겹친 종류 · 겹친 키 · 줄 표 대응이 칸과 다름 · 이름 꼴이 틀린 표 · 칸) 서버가 뜨지 않는다. 새
- * 종류는 정의 파일 하나를 더하는 것으로 시작한다.
+ * <p>정의가 어긋나면(모르는 형 · 코드 값 없는 코드 칸 · 겹친 종류 · 겹친 키 · 줄 표 대응이 칸과 다름 · 머리 표 대응이 없는 칸을 가리킴 · 이름 꼴이 틀린 표
+ * · 칸) 서버가 뜨지 않는다. 새 종류는 정의 파일 하나를 더하는 것으로 시작한다.
  */
 @Component
 public class KindRegistry {
@@ -37,11 +37,17 @@ public class KindRegistry {
   private static final Set<String> TYPES =
       Set.of("text", "integer", "code", "code-list", "id", "boolean", "date", "member");
 
-  /** 줄 표 · 칸 이름 — 정의 파일에서만 오지만 SQL에 이름으로 들어가므로 꼴을 좁힌다 */
+  /** 줄 표 · 머리 표와 그 칸의 이름 — 정의 파일에서만 오지만 SQL에 이름으로 들어가므로 꼴을 좁힌다 */
   private static final Pattern NAME = Pattern.compile("[a-z_][a-z0-9_]{0,62}");
 
   /** 줄 표가 늘 갖는 칸 — 칸 대응에 쓰지 못한다 */
   private static final Set<String> KEY_COLUMNS = Set.of("rec_id", "ver", "no", "org_id");
+
+  /** 머리 표가 늘 갖는 칸 — 칸 대응에 쓰지 못한다 */
+  private static final Set<String> HEAD_KEY_COLUMNS = Set.of("rec_id", "ver", "org_id");
+
+  /** 머리 표의 칸에 놓을 수 있는 형 */
+  private static final Set<String> HEAD_TYPES = Set.of("text", "integer", "boolean", "code", "id");
 
   private static final Pattern ACTION = Pattern.compile("P-[A-Z0-9-]+");
 
@@ -86,6 +92,7 @@ public class KindRegistry {
       throw new IllegalStateException(file + ": 종류 · 정의 버전 · 칸이 있어야 한다");
     }
     checkFields(definition.fields(), file);
+    checkHead(definition, file);
     Set<String> arrayNames = new HashSet<>();
     for (KindDefinition.LineArray array : definition.arrays()) {
       String where = file + " · " + array.name();
@@ -142,6 +149,37 @@ public class KindRegistry {
     return key != null && array.fields().stream().anyMatch(f -> f.key().equals(key));
   }
 
+  /** 머리 표 — 표 · 칸 이름의 꼴이 맞고, 대응은 이 종류의 칸만 가리키며, 표의 칸에 놓을 수 있는 형이어야 한다 */
+  private static void checkHead(KindDefinition definition, String file) {
+    KindDefinition.HeadStore store = definition.store();
+    if (store == null) {
+      return;
+    }
+    if (store.table() == null || store.columns() == null || store.columns().isEmpty()) {
+      throw new IllegalStateException(file + ": 머리 표는 표 이름과 칸 대응을 적는다");
+    }
+    if (!NAME.matcher(store.table()).matches()) {
+      throw new IllegalStateException(file + ": 머리 표 이름의 꼴이 틀렸다 — " + store.table());
+    }
+    Map<String, KindDefinition.Field> fields = new LinkedHashMap<>();
+    definition.fields().forEach(field -> fields.put(field.key(), field));
+    Set<String> columns = new HashSet<>();
+    for (Map.Entry<String, String> entry : store.columns().entrySet()) {
+      KindDefinition.Field field = fields.get(entry.getKey());
+      if (field == null || !HEAD_TYPES.contains(field.type())) {
+        throw new IllegalStateException(
+            file + ": 머리 표 칸 대응은 이 종류의 글 · 수 · 참거짓 · 코드 · 기록 칸만 가리킨다 — " + entry.getKey());
+      }
+      String column = entry.getValue();
+      if (column == null || !NAME.matcher(column).matches() || HEAD_KEY_COLUMNS.contains(column)) {
+        throw new IllegalStateException(file + ": 머리 표 칸 이름의 꼴이 틀렸다 — " + column);
+      }
+      if (!columns.add(column)) {
+        throw new IllegalStateException(file + ": 머리 표 칸이 겹친다 — " + column);
+      }
+    }
+  }
+
   private static void checkStore(KindDefinition.LineArray array, String where) {
     KindDefinition.LineStore store = array.store();
     if (store == null || store.table() == null || store.columns() == null) {
@@ -188,6 +226,9 @@ public class KindRegistry {
       if (field.type().equals("id") != (field.refKind() != null)
           || field.type().equals("id") != (field.linkKind() != null)) {
         throw new IllegalStateException(where + ": 다른 기록을 가리키는 칸은 가리키는 종류와 링크 종류를 함께 적는다");
+      }
+      if (field.min() != null && !field.type().equals("integer")) {
+        throw new IllegalStateException(where + ": 가장 작은 값은 수 칸에만 적는다 — " + field.key());
       }
       List<String> values = field.values();
       boolean coded = field.type().startsWith("code");

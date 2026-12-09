@@ -67,11 +67,22 @@
     order by r.no
   </select>
 
+  <!-- 값을 머리 표(버전마다 한 줄)에 두는 종류는 그 값을 값 묶음에 붙여 읽는다 — 값이 없는 칸은 싣지 않는다.
+       ${headTable} · ${column}은 종류 정의의 이름(등록 때 [a-z_][a-z0-9_]* 꼴만 받음)이고 요청 값이 아니다 -->
   <select id="records" resultMap="record">
     select r.id, r.kind, r.no, v.ver,
            coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) = v.ver, false)
              as approved,
-           v.title, v.field_values::text as field_values, v.at, v.description
+           v.title,
+           <choose>
+             <when test="headTable != null">
+               (v.field_values || (select jsonb_strip_nulls(jsonb_build_object(
+                  <foreach collection="headColumns" index="field" item="column" separator=",">#{field}::text, h.${column}</foreach>))
+                from mlaa.${headTable} h where h.rec_id = v.rec_id and h.ver = v.ver))::text
+             </when>
+             <otherwise>v.field_values::text</otherwise>
+           </choose> as field_values,
+           v.at, v.description
     from mlaa.record r
     join mlaa.record_version v
       on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)

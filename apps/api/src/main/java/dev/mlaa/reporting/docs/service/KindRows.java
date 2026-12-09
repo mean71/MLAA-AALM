@@ -1,5 +1,6 @@
 package dev.mlaa.reporting.docs.service;
 
+import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.reporting.docs.domain.DocumentForm;
 import dev.mlaa.reporting.docs.domain.FormRow;
 import dev.mlaa.reporting.docs.domain.RecordLine;
@@ -23,10 +24,12 @@ import tools.jackson.databind.json.JsonMapper;
 class KindRows implements FormRows {
 
   private final DocumentMapper mapper;
+  private final RecordAccess records;
   private final JsonMapper json = JsonMapper.builder().build();
 
-  KindRows(DocumentMapper mapper) {
+  KindRows(DocumentMapper mapper, RecordAccess records) {
     this.mapper = mapper;
+    this.records = records;
   }
 
   @Override
@@ -38,7 +41,13 @@ class KindRows implements FormRows {
   public List<FormRow> rows(UUID projectId, DocumentForm form) {
     List<FormRow> rows = new ArrayList<>();
     DocumentForm.Group group = form.group();
-    for (RecordLine line : mapper.records(projectId, form.kind())) {
+    RecordAccess.HeadTable head = records.headTable(form.kind());
+    for (RecordLine line :
+        mapper.records(
+            projectId,
+            form.kind(),
+            head == null ? null : head.table(),
+            head == null ? null : head.columns())) {
       Map<String, Object> values = json.readValue(line.fieldValues(), new TypeReference<>() {});
       Map<String, @Nullable String> cells = new LinkedHashMap<>();
       for (DocumentForm.Column column : form.columns()) {

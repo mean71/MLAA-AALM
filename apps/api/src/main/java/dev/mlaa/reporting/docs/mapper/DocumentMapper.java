@@ -12,6 +12,7 @@ import dev.mlaa.reporting.docs.domain.TraceRef;
 import dev.mlaa.reporting.docs.domain.TraceSummary;
 import dev.mlaa.reporting.docs.domain.WorkLine;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -29,8 +30,15 @@ public interface DocumentMapper {
       @Param("kind") String kind,
       @Param("statusField") @Nullable String statusField);
 
-  /** 프로젝트의 그 종류 기록(지금 판 · 번호 순) — 휴지통 · 보관된 것은 뺀다 */
-  List<RecordLine> records(@Param("projectId") UUID projectId, @Param("kind") String kind);
+  /**
+   * 프로젝트의 그 종류 기록(지금 판 · 번호 순) — 휴지통 · 보관된 것은 뺀다. 값을 머리 표에 두는 종류면 그 머리 표의 이름(headTable)과 칸 키 → 표의 칸
+   * 대응(headColumns)을 주어 값을 값 묶음에 붙여 읽는다(이름은 종류 정의에서만 온다). 값 묶음에만 두는 종류면 둘 다 null
+   */
+  List<RecordLine> records(
+      @Param("projectId") UUID projectId,
+      @Param("kind") String kind,
+      @Param("headTable") @Nullable String headTable,
+      @Param("headColumns") @Nullable Map<String, String> headColumns);
 
   /** 프로젝트의 그 종류들 기록(지금 판 · 설명까지 · 번호 순) — 휴지통 · 보관된 것은 뺀다 */
   List<RecordText> recordTexts(

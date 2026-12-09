@@ -197,8 +197,12 @@ final class KindValidator {
     List<String> codes = field.values() == null ? List.of() : field.values();
     String type = field.type();
     if (type.equals("integer")) {
-      if (!(value instanceof Integer)) {
+      if (!(value instanceof Integer number)) {
         throw invalid(at, "정수여야 합니다");
+      }
+      Integer min = field.min();
+      if (min != null && number < min) {
+        throw invalid(at, "너무 작습니다(" + min + " 이상)");
       }
       return value;
     }

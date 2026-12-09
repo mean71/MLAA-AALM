@@ -71,6 +71,20 @@ public interface RecordAccess {
   @Nullable KindTraits kindTraits(String kind);
 
   /**
+   * 종류의 값을 두는 머리 표 — 버전마다 한 줄(rec_id · ver)이고, 칸 대응에 적힌 칸의 값은 값 묶음이 아니라 이 표에만 있다. 이름은 종류 정의에서만 오고
+   * 등록 때 꼴을 검사한 것이다.
+   *
+   * @param table 표 이름(mlaa 스키마)
+   * @param columns 칸 키 → 표의 칸 이름
+   */
+  record HeadTable(String table, Map<String, String> columns) {}
+
+  /**
+   * 그 종류의 머리 표(값을 값 묶음에만 두는 종류나 모르는 종류면 null) — 기록 버전의 값 묶음을 직접 읽는 조회는 머리 표가 있는 종류면 그 값을 붙여 읽어야 한다.
+   */
+  @Nullable HeadTable headTable(String kind);
+
+  /**
    * 기록 하나가 마지막으로 바뀐 때.
    *
    * @param id 기록

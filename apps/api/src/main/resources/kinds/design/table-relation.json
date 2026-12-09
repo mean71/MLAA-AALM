@@ -77,5 +77,18 @@
     "지연 가능·기본 트랜잭션 끝"
    ]
   }
- ]
+ ],
+ "store": {
+  "table": "table_relation_version",
+  "columns": {
+   "trl.parent": "parent_id",
+   "trl.child": "child_id",
+   "trl.card": "card",
+   "trl.optional": "optional",
+   "trl.ident": "ident",
+   "trl.on_delete": "on_delete",
+   "trl.db_on_delete": "db_on_delete",
+   "trl.deferrable": "defer_mode"
+  }
+ }
 }

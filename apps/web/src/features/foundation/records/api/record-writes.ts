@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { HttpError } from '../../../../shared/api/http-error';
 import {
@@ -13,7 +13,7 @@ import type {
   GetProjectsProjectIdRecordsData,
   PostProjectsProjectIdRecordsData,
 } from '../../../../shared/api/generated/types.gen';
-import { useWriteInvalidation } from '../../../../shared/api/invalidation';
+import { shouldInvalidate, useWriteInvalidation } from '../../../../shared/api/invalidation';
 import { qOptions } from '../../../../shared/api/queries.generated';
 import { writeHeaders } from '../../../../shared/api/write-headers';
 import type { RecordSnapshot } from '../model/record-draft';
@@ -126,11 +126,29 @@ export function useReferrers(recordIds: readonly string[]) {
   });
 }
 
-/** 지운 뒤 · 복원한 뒤 다시 읽을 것 */
+const TRASH_WRITES = ['post_records_record_id_delete', 'post_records_record_id_restore'] as const;
+
+/**
+ * 지운 뒤 · 복원한 뒤 다시 읽을 것. 방금 지운 기록(gone)을 가리키는 조회는 낡았다고만 표시하고 다시 부르지 않는다 —
+ * 그 상세가 화면에서 내려가기 전에 다시 읽으면 사라진 기록을 불러 「찾을 수 없습니다」가 난다.
+ */
 export function useTrashRefresh(projectId: string) {
-  return useWriteInvalidation(['post_records_record_id_delete', 'post_records_record_id_restore'], {
-    project_id: projectId,
-  });
+  const client = useQueryClient();
+  return async (gone: readonly string[] = []) => {
+    const ofGone = (key: readonly unknown[]) => {
+      const id = (key[0] as { path?: Record<string, string> } | undefined)?.path?.record_id;
+      return !!id && gone.includes(id);
+    };
+    const touched = (key: readonly unknown[]) =>
+      shouldInvalidate(key, TRASH_WRITES, { project_id: projectId });
+    await client.invalidateQueries({
+      predicate: (query) => touched(query.queryKey) && ofGone(query.queryKey),
+      refetchType: 'none',
+    });
+    await client.invalidateQueries({
+      predicate: (query) => touched(query.queryKey) && !ofGone(query.queryKey),
+    });
+  };
 }
 
 /** 건마다의 결과 — 실패한 건은 서버가 준 까닭과 함께 */

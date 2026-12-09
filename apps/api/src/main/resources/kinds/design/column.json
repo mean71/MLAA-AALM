@@ -20,7 +20,8 @@
   {
    "key": "col.order",
    "type": "integer",
-   "required": true
+   "required": true,
+   "min": 0
   },
   {
    "key": "col.lname",
@@ -117,7 +118,30 @@
   {
    "key": "col.avg_len",
    "type": "integer",
-   "required": false
+   "required": false,
+   "min": 0
   }
- ]
+ ],
+ "store": {
+  "table": "data_column_version",
+  "columns": {
+   "col.table": "table_id",
+   "col.order": "sort_order",
+   "col.lname": "lname",
+   "col.pname": "pname",
+   "col.ldomain": "ldomain",
+   "col.ptype": "ptype",
+   "col.len": "len",
+   "col.notnull": "is_not_null",
+   "col.default": "default_value",
+   "col.fk": "fk_id",
+   "col.range": "range",
+   "col.pii": "pii",
+   "col.enc": "enc",
+   "col.view": "view",
+   "col.purge_mode": "purge_mode",
+   "col.purge_marker": "purge_marker",
+   "col.avg_len": "avg_len"
+  }
+ }
 }

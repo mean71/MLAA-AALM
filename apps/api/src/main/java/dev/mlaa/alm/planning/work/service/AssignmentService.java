@@ -24,7 +24,6 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
@@ -42,9 +41,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class AssignmentService implements AssignmentReader {
 
   private static final String ACTION = "P-ASSIGN";
-
-  /** 이번 범위의 담당 대상 종류 */
-  private static final Set<String> KINDS = Set.of("요구", "요구사항 문서");
 
   /** 요구가 든 기능 영역의 칸 */
   private static final String AREA_FIELD = "req.group";
@@ -116,7 +112,9 @@ public class AssignmentService implements AssignmentReader {
 
           @Override
           public void validate() {
-            if (!KINDS.contains(latest.kind())) {
+            // 담당을 둘 수 있는 종류는 종류 정의가 정한다
+            RecordAccess.KindTraits traits = records.kindTraits(latest.kind());
+            if (traits == null || !traits.assignable()) {
               throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "담당을 둘 수 없는 기록 종류입니다");
             }
             requireNotRecoveryHold();

@@ -7,6 +7,7 @@ $scripts = Join-Path $repo 'infra/scripts'
 . (Join-Path $scripts 'deploy-test.ps1')
 . (Join-Path $scripts 'db-first-setup.ps1')
 . (Join-Path $scripts 'server-first-setup.ps1')
+. (Join-Path $scripts 'put-config-value.ps1')
 
 $script:passed = 0
 function Assert-True($Cond, [string]$What) { if (-not $Cond) { throw "실패: $What" }; $script:passed++ }
@@ -31,6 +32,8 @@ function Reset-World {
     $script:world = @{
         account = $ACCOUNT; configAccount = $ACCOUNT; deployed = $null; previous = $null
         releaseDigest = $DIGEST; originVerify = $true
+        params = @('/mlaa/test/bootstrap/name', '/mlaa/test/bootstrap/email')
+        cmdStatus = 'Success'; cmdCode = '0'; cmdOut = '준비됨'; cmdErr = ''
     }
 }
 function aws {
@@ -52,10 +55,18 @@ function aws {
         'get-parameter --name /mlaa/test/config/previous-image ' { if ($w.previous) { return $w.previous }; $global:LASTEXITCODE = 254; Write-Error 'ParameterNotFound' -ErrorAction Continue; return }
         '^ecr describe-images' { return "latest`t$COMMIT" }
         '^s3 cp s3://.*/release.json -' { return (@{ commit = $COMMIT; digest = $w.releaseDigest; image = 'x' } | ConvertTo-Json -Compress) }
-        '^ssm describe-parameters' { if ($w.originVerify) { return '/mlaa/test/config/origin-verify' }; return '' }
+        '^ssm describe-parameters' {
+            # 거르개의 이름들 가운데 가짜 세계에 있는 것만(값은 돌려주지 않는다 — 진짜 호출도 이름 · 꼴만 준다)
+            $asked = @(); if ($line -match 'Values=(\S+)') { $asked = $Matches[1] -split ',' }
+            $have = @($asked | Where-Object { ($_ -eq '/mlaa/test/config/origin-verify' -and $w.originVerify) -or ($w.params -contains $_) })
+            return ($have -join "`t")
+        }
         '^ssm send-command' { return 'cmd-1' }
-        '^ssm get-command-invocation .*Status' { return 'Success' }
-        '^ssm get-command-invocation' { return '준비됨' }
+        '^ssm get-command-invocation .*--query Status' { return $w.cmdStatus }
+        '^ssm get-command-invocation .*--query ResponseCode' { return $w.cmdCode }
+        '^ssm get-command-invocation .*--query StandardOutputContent' { return $w.cmdOut }
+        '^ssm get-command-invocation .*--query StandardErrorContent' { return $w.cmdErr }
+        '^ssm put-parameter --cli-input-json file://(\S+)' { $script:lastPut = Get-Content -LiteralPath $Matches[1] -Raw -Encoding UTF8; return '' }
         '^cloudfront create-invalidation' { return 'I123' }
         default { return '' }
     }
@@ -87,7 +98,7 @@ Assert-Throws { Invoke-DeployTest (New-Opts @{ Profile = 'mlaa-prod' }) } '운�
 Assert-Throws { Invoke-DeployTest (New-Opts @{ Profile = '' }) } '기본 프로필' '프로필 없음'
 Assert-Throws { Invoke-DeployTest (New-Opts @{ AccountLast4 = '0000' }) } '다르다' '계정 끝 네 자리 다름'
 Assert-Throws { Invoke-DeployTest (New-Opts @{ ImageDigest = 'latest' }) } 'sha256' '지문 형식'
-Assert-Throws { Invoke-DeployTest (New-Opts @{ Bootstrap = $true }) } '아직 구현 전' '-Bootstrap 자리만'
+Assert-Throws { Invoke-DeployTest (New-Opts @{ Resend = $true }) } '-Bootstrap 과 함께' '-Resend 는 설치와 함께만'
 Assert-Throws { Invoke-DeployTest (New-Opts @{ Seed = $true }) } '아직 구현 전' '-Seed 자리만'
 $script:world.configAccount = '999999999999'
 Assert-Throws { Invoke-DeployTest (New-Opts @{}) } 'account-id' '설정의 계정이 다름'
@@ -117,6 +128,116 @@ Assert-True (($w | Where-Object { $_ -match "deployed-image --type String --valu
 Reset-World; $script:world.deployed = $DIGEST; $script:world.previous = $OLD; $script:world.releaseDigest = $OLD
 $plan = $null; $null = Get-Output { $script:plan = Invoke-DeployTest (New-Opts @{ Rollback = $true; ImageDigest = $null }) }
 Assert-True ($script:plan.Digest -eq $OLD) '되돌리기는 직전 지문을 고른다'
+
+# ---- 첫 서비스 관리자 설치(-Bootstrap) ----
+function New-BootOpts([hashtable]$Over) { $o = New-Opts @{ Bootstrap = $true; ImageDigest = $null }; foreach ($k in $Over.Keys) { $o[$k] = $Over[$k] }; return $o }
+$RESULT_MADE = '설치 결과 — 상태 첫 관리자 대기 · 운영 조직과 첫 서비스 관리자 계정을 만듦 · 링크 보냄(o**@mlaa.dev) · 링크 기한 2026-12-05 10:00(한국 시간)'
+
+# 미리보기: 무엇을 할지 · 설정 값 이름이 있는지(이름만) · 쓰기 0 · 개인 값을 읽지 않음
+Reset-World; $script:world.deployed = $DIGEST
+$out = Get-Output { $null = Invoke-DeployTest (New-BootOpts @{}) }
+Assert-True ($out -match '첫 서비스 관리자 설치' -and $out -match $DIGEST) '설치 미리보기: 종류 · 지금 배포된 지문'
+Assert-True ($out -match '/mlaa/test/bootstrap/name: 있음' -and $out -match '/mlaa/test/bootstrap/email: 있음') '설치 미리보기: 설정 값 이름이 있는지'
+Assert-True ($out -match '되돌릴 수 없음' -and $out -match '일회용 컨테이너') '설치 미리보기: 되돌릴 수 없는 DB 줄 · 일회용 컨테이너를 알림'
+Assert-True ($out -match '미리보기만 했다') '설치 미리보기: 실행 스위치가 없으면 미리보기만'
+Assert-True ((Get-Writes).Count -eq 0) "설치 미리보기: 쓰기 0 (실제: $((Get-Writes) -join ' | '))"
+Assert-True (-not ($script:calls | Where-Object { $_ -match 'get-parameter.*/bootstrap/' })) '설치: 첫 관리자 값을 읽지 않는다(이름만 본다)'
+Assert-True (-not ($script:calls | Where-Object { $_ -match '/secret/' })) '설치: 비밀 경로를 읽지 않음'
+
+# 멈춤 조건: 값 없음 · 첫 배포 전 · 지문을 따로 줌
+Reset-World; $script:world.deployed = $DIGEST; $script:world.params = @('/mlaa/test/bootstrap/name')
+$out = Get-Output { try { $null = Invoke-DeployTest (New-BootOpts @{ Execute = $true }) } catch { Write-Host "멈춤: $($_.Exception.Message)" } }
+Assert-True ($out -match '/mlaa/test/bootstrap/email: 없음') '값 없음: 미리보기에 없는 이름을 보인다'
+$flat = $out -replace "`r?`n", ''   # 화면 폭에서 접힌 줄을 잇는다
+Assert-True ($flat -match '멈춤: 첫 관리자 설정 값이 없어 멈춘다: /mlaa/test/bootstrap/email' -and $flat -match 'put-config-value\.ps1') '값 없음: 까닭과 넣는 명령을 알리고 멈춘다'
+Assert-True ((Get-Writes).Count -eq 0) '값 없음: -Execute 여도 쓰기 0'
+Reset-World
+Assert-Throws { Invoke-DeployTest (New-BootOpts @{}) } '첫 배포를 먼저' '설치: 배포된 지문이 없으면 멈춘다'
+Reset-World; $script:world.deployed = $DIGEST
+Assert-Throws { Invoke-DeployTest (New-BootOpts @{ ImageDigest = $DIGEST }) } '지금 배포된 지문으로만' '설치: 지문을 따로 받지 않는다'
+Assert-Throws { Invoke-DeployTest (New-BootOpts @{ Environment = 'prod' }) } '시연\(test\) 전용' '설치: 운영 거부'
+
+# 실행(가짜): 차례 · 방식 · 종료 코드별 결과 글
+Reset-World; $script:world.deployed = $DIGEST; $script:world.cmdOut = "$RESULT_MADE"
+$r = $null; $out = Get-Output { $script:r = Invoke-DeployTest (New-BootOpts @{ Execute = $true }) }
+$w = Get-Writes
+Assert-True ($w[0] -match '^s3 cp .*render-env.sh s3://mk1-test-registry-bundles-abc/infra/render-env.sh') '설치 실행 1) 서버 스크립트 올림'
+Assert-True ($w[1] -match "^ssm send-command --document-name mk1-test-deploy .*--parameters ImageDigest=$DIGEST,Mode=bootstrap ") '설치 실행 2) 같은 배포 문서 · 방식 bootstrap · 배포된 지문'
+Assert-True ($w.Count -eq 2) "설치 실행: 쓰기 2건뿐 — 배포 지문 · 화면은 그대로 (실제 $($w.Count))"
+Assert-True ($script:r.Kind -eq '만듦' -and $script:r.ExitCode -eq 0 -and $out -match '끝남 — 만듦') '종료 코드 0 + 만듦 → 만듦'
+Assert-True ($out -match [regex]::Escape($RESULT_MADE)) '결과 줄은 서버가 낸 그대로 옮긴다'
+
+Reset-World; $script:world.deployed = $DIGEST; $script:world.cmdOut = '설치 결과 — 상태 설치 끝 · 바꾼 것 없음'
+$null = Get-Output { $script:r = Invoke-DeployTest (New-BootOpts @{ Execute = $true }) }
+Assert-True ($script:r.Kind -eq '이미 있음 · 바뀐 것 없음' -and $script:r.ExitCode -eq 0) '종료 코드 0 + 바꾼 것 없음 → 이미 있음'
+
+Reset-World; $script:world.deployed = $DIGEST; $script:world.cmdStatus = 'Failed'; $script:world.cmdCode = '1'
+$script:world.cmdOut = '설치 결과 — 멈춤: 설정의 첫 관리자 주소가 저장된 주소와 다르다 — 바꾸지 않는다 · 상태 첫 관리자 대기'
+$out = Get-Output { $script:r = Invoke-DeployTest (New-BootOpts @{ Execute = $true }) }
+Assert-True ($script:r.Kind -eq '멈춤' -and $script:r.ExitCode -eq 1 -and $out -match '바뀐 것 없음') '종료 코드 1 → 멈춤(바뀐 것 없음)'
+
+Reset-World; $script:world.deployed = $DIGEST; $script:world.cmdStatus = 'Failed'; $script:world.cmdCode = '2'
+$script:world.cmdOut = '설치 결과 — 상태 첫 관리자 대기 · 운영 조직과 첫 서비스 관리자 계정을 만듦 · 메일을 보내지 못함 — 다시 보내기로(mlaa.bootstrap.resend=true)'
+$out = Get-Output { $script:r = Invoke-DeployTest (New-BootOpts @{ Execute = $true }) }
+Assert-True ($script:r.Kind -eq '메일 실패' -and $script:r.ExitCode -eq 2 -and $out -match '되돌릴 수 없음' -and $out -match '-Resend') '종료 코드 2 → 메일 실패 · 다시 보내기 안내'
+
+Reset-World; $script:world.deployed = $DIGEST; $script:world.cmdStatus = 'Failed'; $script:world.cmdCode = '3'; $script:world.cmdOut = ''
+$script:world.cmdErr = '서버 컨테이너가 이 지문으로 떠 있지 않다 — 배포가 끝난 판에서만 설치한다'
+$out = Get-Output { $script:r = Invoke-DeployTest (New-BootOpts @{ Execute = $true }) }
+Assert-True ($script:r.Kind -eq '시작하지 않음' -and $script:r.ExitCode -eq 3 -and $out -match '떠 있지 않다') '종료 코드 3 → 시작하지 않음 · 서버 쪽 까닭'
+
+Reset-World; $script:world.deployed = $DIGEST; $script:world.cmdStatus = 'Failed'; $script:world.cmdCode = '1'; $script:world.cmdOut = ''
+$script:world.cmdErr = '설치 결과 줄이 없다(종료 코드 1) — 서버가 뜨지 못했다'
+$null = Get-Output { $script:r = Invoke-DeployTest (New-BootOpts @{ Execute = $true }) }
+Assert-True ($script:r.Kind -eq '실패' -and $script:r.ExitCode -eq 1) '결과 줄 없는 종료 코드 1 → 실패(멈춤과 가른다)'
+
+# 결과 글은 결과 줄만 옮긴다 — 서버 출력에 다른 줄이 섞여도 싣지 않는다
+$o = Get-BootstrapOutcome ([pscustomobject]@{ Status = 'Success'; Code = 0; Output = "잡음 https://x/activate?code=ABC`n$RESULT_MADE"; Error = '' })
+Assert-True ($o.Lines.Count -eq 1 -and ($o.Lines -join '') -notmatch 'code=') '결과 글에 결과 줄 밖의 글(링크 등)을 싣지 않는다'
+
+Reset-World; $script:world.deployed = $DIGEST; $script:world.cmdOut = '설치 결과 — 상태 첫 관리자 대기 · 쓰지 않은 링크를 거두고 새 링크를 냄 · 링크 보냄(o**@mlaa.dev)'
+$out = Get-Output { $script:r = Invoke-DeployTest (New-BootOpts @{ Resend = $true; Execute = $true }) }
+Assert-True ((Get-Writes)[1] -match 'Mode=bootstrap-resend ') '-Resend → 방식 bootstrap-resend'
+Assert-True ($script:r.Kind -eq '링크 다시 보냄') '-Resend 결과 → 링크 다시 보냄'
+
+# ---- 설정 값 넣기(put-config-value) ----
+$pv = @{ RepoRoot = $repo; Environment = 'test'; Profile = 'demo-admin'; AccountLast4 = '9012'; Name = 'bootstrap-email'; Execute = $false; Value = $null }
+function New-PvOpts([hashtable]$Over) { $o = $pv.Clone(); foreach ($k in $Over.Keys) { $o[$k] = $Over[$k] }; return $o }
+Reset-World; $script:world.params = @()
+$out = Get-Output { $null = Invoke-PutConfigValue (New-PvOpts @{}) }
+Assert-True ($out -match '/mlaa/test/bootstrap/email — 지금 없음' -and $out -match '미리보기만 했다') '값 넣기 미리보기: 이름 · 있음/없음만'
+Assert-True ((Get-Writes).Count -eq 0) '값 넣기 미리보기: 쓰기 0'
+foreach ($bad in @('', '   ', '<첫 관리자 주소>', 'ops@example.com', 'not-an-email', "a@b.c`nx")) {
+    Reset-World
+    Assert-Throws { Invoke-PutConfigValue (New-PvOpts @{ Execute = $true; Value = $bad }) } '' "값 넣기: 받지 않는 값 거부 [$($bad -replace "`n", '\n')]"
+    Assert-True ((Get-Writes).Count -eq 0) '값 넣기: 거부하면 쓰기 0'
+}
+Reset-World; $script:world.params = @(); $script:lastPut = $null
+$out = Get-Output { $null = Invoke-PutConfigValue (New-PvOpts @{ Execute = $true; Value = '  Ops.Lead@MLAA.dev ' }) }
+$put = $script:lastPut | ConvertFrom-Json
+Assert-True ($put.Name -eq '/mlaa/test/bootstrap/email' -and $put.Value -eq 'ops.lead@mlaa.dev' -and $put.Type -eq 'String') '값 넣기: 다듬은 값(소문자 · 공백 없음)을 넣는다'
+Assert-True (($put.Tags | ForEach-Object { $_.Key }) -contains 'mk1:env' -and -not $put.Overwrite) '값 넣기: 새로 만들 때 이름표'
+Assert-True ($out -match '넣음: /mlaa/test/bootstrap/email' -and $out -notmatch 'ops\.lead') '값 넣기: 「넣음」만 보이고 값은 다시 보이지 않는다'
+Assert-True (-not ($script:calls | Where-Object { $_ -match 'ops\.lead' })) '값 넣기: 값이 명령 줄 인자에 없다(입력 파일로만)'
+Reset-World; $script:lastPut = $null
+$null = Get-Output { $null = Invoke-PutConfigValue (New-PvOpts @{ Name = 'bootstrap-name'; Execute = $true; Value = '김 운영' }) }
+$put = $script:lastPut | ConvertFrom-Json
+Assert-True ($put.Value -eq '김 운영' -and $put.Overwrite -eq $true -and -not $put.Tags) '값 넣기: 있으면 덮어쓴다(이름표는 처음 한 번)'
+Assert-True ((ConvertTo-ConfigValue 'mail-allowlist' 'OFF') -ceq 'OFF') '허용 목록: 낱말 OFF'
+Assert-True ((ConvertTo-ConfigValue 'mail-allowlist' ' A@mlaa.dev , b@mlaa.dev,a@mlaa.dev') -eq 'a@mlaa.dev,b@mlaa.dev') '허용 목록: 쉼표로 이은 주소들(다듬고 겹침 없앰)'
+Assert-Throws { ConvertTo-ConfigValue 'mail-allowlist' 'off' } 'OFF' '허용 목록: 소문자 off 는 거부'
+Assert-Throws { ConvertTo-ConfigValue 'mail-allowlist' 'a@mlaa.dev,,b@mlaa.dev' } '빈 주소' '허용 목록: 빈 칸 거부'
+Assert-Throws { ConvertTo-ConfigValue 'alarm-email' 'a@mlaa.dev,b@mlaa.dev' } '이메일' '알림 주소는 하나'
+Assert-Throws { Invoke-PutConfigValue (New-PvOpts @{ Environment = 'prod' }) } '시연\(test\) 전용' '값 넣기: 운영 거부'
+
+# ---- 도구 찾기 ----
+$toolDir = Join-Path 'D:/mlaa-work/tmp' ('tool-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force -Path (Join-Path $toolDir '17/bin') | Out-Null
+Set-Content -LiteralPath (Join-Path $toolDir '17/bin/no-such-tool-x.exe') -Value 'x'
+Assert-Throws { Find-DemoTool -Command 'no-such-tool-x' -Label '가짜 도구' -Candidates @((Join-Path $toolDir '*/bin/no-such-tool-x.exe')) } '(?s)다시 열거나.*\$env:Path \+=' '도구 찾기: 설치 위치를 찾으면 다시 열기 · 한 줄 고침을 알린다'
+Assert-Throws { Find-DemoTool -Command 'no-such-tool-x' -Label '가짜 도구' -Candidates @((Join-Path $toolDir 'none/*.exe')) } '없다' '도구 찾기: 어디에도 없으면 없다고 알린다'
+Assert-True ((Find-DemoTool -Command 'powershell' -Label 'PowerShell' -Candidates @()) -match 'powershell') '도구 찾기: PATH에 있으면 그 위치'
+Remove-Item -LiteralPath $toolDir -Recurse -Force -ErrorAction SilentlyContinue
 
 # ---- DB 첫 준비 ----
 $tmpRoot = 'D:/mlaa-work/tmp/test-demo-deploy'

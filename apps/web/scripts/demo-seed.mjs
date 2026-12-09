@@ -2,6 +2,8 @@
 // 계정마다 브라우저 창(맥락) 하나와 가상 인증기(패스키)를 두고, 가입 · 첫 접속은 화면으로, 나머지 쓰기는 그 계정의 로그인 세션으로 API를 부른다.
 // 승인은 화면과 같이 도전값 → 패스키 서명 → 승인 기록으로 한다. 요구를 쓴 계정과 승인하는 계정은 다르다.
 // 다시 돌리면 이미 된 것은 건너뛴다 — 계정의 패스키와 만든 기록 ID는 상태 파일(--state)에 남긴다. 상태 파일은 비밀이다(공유 · 커밋 금지).
+// --relink <계정 열쇠>: 다 실은 뒤 그 업무 계정을 사람에게 넘긴다 — 소유자가 연결을 끊고 같은 구성원으로 다시 이어(계정 복구 길) 활성화 링크를
+// 그 구성원의 메일로 보낸다. 사람은 자기 기기에서 첫 접속으로 패스키를 등록한다. 넘긴 계정은 이 스크립트가 다시 쓰지 않는다.
 // 쓰는 법: docs/로컬-시연.md 「시연 자료 싣기」
 import { chromium } from '@playwright/test';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -9,12 +11,18 @@ import path from 'node:path';
 import readline from 'node:readline/promises';
 import {
   changeOf,
+  designBatches,
+  designItem,
+  designOrder,
+  designRecordId,
+  resolveRefs,
   managementDigest,
   parseArgs,
   requirementDone,
   requirementFields,
   summaryLine,
   validateSeed,
+  versionsBeforeRecheck,
 } from './demo-seed-plan.mjs';
 
 const started = Date.now();
@@ -23,6 +31,9 @@ const log = (text) =>
 
 const options = parseArgs(process.argv.slice(2));
 const data = JSON.parse(readFileSync(options.data, 'utf8'));
+// 설계 기록만 든 자료처럼 요구 절이 없는 자료도 싣는다
+data.areas ??= [];
+data.requirements ??= [];
 const problems = validateSeed(data);
 if (problems.length) {
   console.error(`자료 파일에 문제가 ${problems.length}개 — 싣지 않는다`);
@@ -44,6 +55,15 @@ const saveState = () => {
 const emailOf = (account) => `${account.email}@${data.email_domain ?? 'example.com'}`;
 const approverKey = data.approver ?? 'approver';
 const accountsByKey = new Map(data.accounts.map((a) => [a.key, a]));
+
+const handedOver = Object.entries(state.accounts)
+  .filter(([, account]) => account.handed_over)
+  .map(([key]) => key);
+if (handedOver.length && !options.relink) {
+  throw new Error(
+    `사람에게 넘긴 계정이 있다(${handedOver.join(' · ')}) — 그 계정의 패스키는 이제 사람의 기기에 있어 다시 싣지 않는다. 빈 DB에서 새 상태 파일로 싣는다`,
+  );
+}
 
 const browser = await chromium.launch({ channel: 'chrome', headless: !options.headed });
 const sessions = new Map();
@@ -125,9 +145,9 @@ async function login(session) {
 }
 
 // ── API(그 계정의 세션으로) ─────────────────────────────────────────
-async function api(session, method, url, body, allow = []) {
+async function api(session, method, url, body, allow = [], idempotencyKey) {
   const result = await session.page.evaluate(
-    async ({ method, url, body }) => {
+    async ({ method, url, body, idempotencyKey }) => {
       const xsrf = document.cookie
         .split(';')
         .map((part) => part.trim().split('='))
@@ -135,7 +155,7 @@ async function api(session, method, url, body, allow = []) {
       const headers = { Accept: 'application/json, application/problem+json' };
       if (method !== 'GET') {
         headers['Content-Type'] = 'application/json';
-        headers['Idempotency-Key'] = crypto.randomUUID();
+        headers['Idempotency-Key'] = idempotencyKey ?? crypto.randomUUID();
         headers['X-XSRF-TOKEN'] = xsrf ? decodeURIComponent(xsrf.slice(1).join('=')) : '';
       }
       const response = await fetch(url, {
@@ -153,7 +173,7 @@ async function api(session, method, url, body, allow = []) {
       }
       return { status: response.status, json };
     },
-    { method, url: `/api/v1${url}`, body },
+    { method, url: `/api/v1${url}`, body, idempotencyKey },
   );
   if (result.status >= 400 && !allow.includes(result.status)) {
     const error = new Error(
@@ -350,7 +370,54 @@ function grantFor(role) {
 const counts = {};
 const bump = (name) => (counts[name] = (counts[name] ?? 0) + 1);
 
-try {
+/**
+ * 계정 넘기기 — 다 실은 뒤, 가상 패스키로 만든 업무 계정을 사람의 기기로 옮긴다. 소유자가 그 계정의 연결을 끊고(옛 패스키 · 세션 · 쓰지 않은
+ * 코드가 무효) 같은 구성원으로 다시 이어(다른 길로 본인을 확인했다는 표시) 새 활성화 링크를 그 구성원의 메일로 보낸다 — 계정 복구와 같은 길.
+ * 역할 할당은 계정에 남는다. 사람은 링크를 자기 기기에서 열어 이메일 인증번호와 기기 패스키로 첫 접속을 마친다.
+ */
+async function handOver(key) {
+  const account = accountsByKey.get(key);
+  if (!account) throw new Error(`자료에 없는 계정 ${key}`);
+  if (account.role === '소유자') {
+    throw new Error(
+      '소유자 계정은 연결을 끊어 다시 잇지 못한다 — 소유자의 기기 패스키는 주인 인증 수단 복구로만 등록한다(아직 없음)',
+    );
+  }
+  const accountId = state.accounts[key]?.account_id;
+  const memberId = state.accounts[key]?.member_id;
+  if (!accountId || !memberId)
+    throw new Error(`${account.name}: 상태 파일에 계정 · 구성원 ID가 없다 — 먼저 싣는다`);
+  const ownerAccount = data.accounts.find((a) => a.role === '소유자');
+  if (!state.accounts[ownerAccount.key]?.credentials?.length) {
+    throw new Error('소유자 계정의 패스키가 상태 파일에 없다 — 먼저 싣는다');
+  }
+  const owner = await openWindow(ownerAccount.key);
+  await login(owner);
+  const email = emailOf(account);
+  const detail = await get(owner, `/org/accounts/${accountId}`);
+  if (detail.linked) {
+    await api(owner, 'POST', `/org/accounts/${accountId}/unlink`, {});
+  }
+  const before = await mailCount(owner.page, email);
+  await api(owner, 'POST', `/org/accounts/${accountId}/link`, {
+    member_id: memberId,
+    confirmed_out_of_band: true,
+    send_link_mail: true,
+  });
+  state.accounts[key] = { ...state.accounts[key], credentials: [], handed_over: true };
+  saveState();
+  await keepCredentials(owner);
+  log(`${account.name} — 연결을 끊고 다시 이었다. 활성화 링크를 ${email}로 보냈다`);
+  if (options.mail === 'dev') {
+    const code = await fromMail(owner.page, email, before, activationIn, '활성화 링크의 # 뒤 코드');
+    log(`발표 기기의 브라우저에서 열 주소: ${options.base}/activate#${code}`);
+    log(`인증번호는 ${options.base}/dev/mail(로컬 보낸 메일 보기)에서 읽는다`);
+  } else {
+    log('그 구성원의 메일함에서 활성화 링크를 발표 기기의 브라우저로 연다');
+  }
+}
+
+async function loadAll() {
   log(`싣기 시작 — ${options.base} · 자료 ${path.basename(options.data)} · 메일 ${options.mail}`);
   const ownerAccount = data.accounts.find((a) => a.role === '소유자');
   let owner;
@@ -476,10 +543,12 @@ try {
 
   // 기능 영역
   const areaIds = {};
-  const areaRows = await getAll(
-    as(data.areas[0].author),
-    `/projects/${projectId}/requirement-areas?include_discarded=true`,
-  );
+  const areaRows = data.areas.length
+    ? await getAll(
+        as(data.areas[0].author),
+        `/projects/${projectId}/requirement-areas?include_discarded=true`,
+      )
+    : [];
   for (const area of data.areas) {
     const found = areaRows.find((row) => row.title === area.name || row.name === area.name);
     if (found) {
@@ -523,7 +592,7 @@ try {
       bump('버전');
     }
     reqIds[req.key] = row.id;
-    for (let index = row.version; index < req.versions.length; index += 1) {
+    for (let index = row.version; index < versionsBeforeRecheck(req); index += 1) {
       const current = await get(writer, `/records/${row.id}`);
       const version = req.versions[index];
       await api(writer, 'PUT', `/records/${row.id}`, {
@@ -595,6 +664,28 @@ try {
   }
   log('결재 요청 · 승인');
 
+  // 기능 영역 승인 — 원천에서 통째로 승인된 문서만, 영역 패널의 승인과 같은 길(도전값 → 패스키 → 승인 기록)
+  const approvedAreas = (data.areas ?? []).filter((area) => area.approve);
+  if (approvedAreas.length) {
+    const areaNow = await getAll(
+      as(approverKey),
+      `/projects/${projectId}/requirement-areas?include_discarded=true`,
+    );
+    for (const area of approvedAreas) {
+      const row = areaNow.find((item) => item.id === areaIds[area.key]);
+      if (!row) throw new Error(`기능 영역 「${area.name}」을 서버에서 찾지 못했다`);
+      if (row.display_status === '승인') continue;
+      await approve(as(approverKey), {
+        target_kind: '기록(종류 무관)',
+        target_id: row.id,
+        target_version: row.version,
+        project_id: projectId,
+      });
+      bump('영역 승인');
+    }
+  }
+  log(`기능 영역 승인 ${approvedAreas.length}`);
+
   // 변경 요청 — 모두 올린 뒤 처리한다(같은 승인본에서 올라온 다른 요청은 반영 뒤 낡는다)
   const crIds = state.ids.changes ?? {};
   const existingCrs = await getAll(owner, `/projects/${projectId}/change-requests`);
@@ -615,7 +706,11 @@ try {
         {
           target_id: targetId,
           seen_ver: current.version,
-          changes: changeOf(cr, current.field_values?.aci_lines ?? []),
+          changes: changeOf(
+            cr,
+            current.field_values?.aci_lines ?? [],
+            data.requirements.find((r) => r.key === cr.target),
+          ),
         },
       ],
       reason: cr.reason,
@@ -652,6 +747,58 @@ try {
   }
   log('변경 요청 · 반영 · 반려');
 
+  // 미룬 마지막 버전 — 가리키던 요구가 새 승인본이 된 뒤에 고친다(그 버전으로 재확인 대상을 갱신함으로 닫는다)
+  for (const req of data.requirements.filter((r) => r.defer_last)) {
+    const id = reqIds[req.key];
+    const current = await get(as(req.author), `/records/${id}`);
+    if (current.version >= req.versions.length) continue;
+    const version = req.versions.at(-1);
+    await api(as(req.author), 'PUT', `/records/${id}`, {
+      base_version: current.version,
+      title: version.title,
+      field_values: requirementFields(
+        req,
+        req.versions.length - 1,
+        areaIds[req.area],
+        current.field_values?.aci_lines ?? [],
+      ),
+      ...(version.description ? { description: version.description } : {}),
+    });
+    bump('버전');
+  }
+
+  // 재확인 닫기 — 영향받은 요구의 쓰기 권한이 있는 계정이 닫는다. 이미 닫았으면 건너뛰고, 나머지 재확인은 열린 채 둔다
+  for (const close of data.recheck_closes ?? []) {
+    const who = as(close.by);
+    const targetId = reqIds[close.target];
+    const causeId = reqIds[close.cause];
+    const where = `/projects/${projectId}/recheck-targets?target_id=${targetId}&cause_rec_id=${causeId}`;
+    const done = await getAll(who, `${where}&close=${encodeURIComponent(close.close)}`);
+    if (done.length) continue;
+    const open = (await getAll(who, where))[0];
+    if (!open) {
+      throw new Error(`재확인 대상이 열리지 않았다 — ${close.target}이 ${close.cause}를 가리킴`);
+    }
+    const body =
+      close.close === '갱신함'
+        ? {
+            id: open.id,
+            close: '갱신함',
+            fix_ver: (await get(who, `/records/${targetId}`)).version,
+          }
+        : { id: open.id, close: '영향 없음', reason: close.reason };
+    await api(who, 'POST', '/recheck-targets/close', body);
+    bump('재확인 닫기');
+  }
+  log(`재확인 닫기 ${(data.recheck_closes ?? []).length}`);
+
+  // 설계 산출물 기록
+  await loadDesignRecords(projectId, async (key) => {
+    if (key === ownerAccount.key) return owner;
+    if (!sessions.has(key)) await login(await openWindow(key));
+    return sessions.get(key);
+  });
+
   // 실린 상태를 서버에서 다시 세어 보인다
   rows = await listRows();
   const all = [...rows.values()];
@@ -670,6 +817,54 @@ try {
   log(`이번에 한 것 — ${summaryLine(counts) || '없음(이미 모두 있음)'}`);
   log(`서버에 있는 것 — ${summaryLine(final)}`);
   for (const session of sessions.values()) await keepCredentials(session);
+}
+
+// ── 설계 산출물 기록 — 종류에 묶이지 않는 절(화면 · 화면 설계서 · 테이블 · API …) ─────────────
+// 가리키는 기록이 먼저 · 같은 계정 · 같은 종류끼리 한 번에 50건씩 일괄 쓰기(전부 아니면 없음). 기록 ID는 처음 실을 때
+// 시각 꼴(7판)로 정해 상태 파일에 남기므로 다시 돌려도 같은 기록이다 — 서버에 없으면 만들고, 값이 다르면 지금 버전에서 고치고, 같으면 건너뛴다.
+// 실은 기록은 모두 초안이다(승인은 화면에서 사람이 한다).
+async function loadDesignRecords(projectId, sessionOf) {
+  const records = designOrder(data.design_records ?? []);
+  if (!records.length) return;
+  const byKey = new Map(records.map((r) => [r.key, r]));
+  const known = { ...(state.ids.design ?? {}) };
+  for (const record of records) known[record.key] = designRecordId(known, record.key);
+  const idOf = (key) => {
+    if (!byKey.has(key)) throw new Error(`설계 기록 key 없음: ${key}`);
+    return known[key];
+  };
+  const items = [];
+  let kept = 0;
+  for (const record of records) {
+    const id = idOf(record.key);
+    const session = await sessionOf(record.author);
+    const found = await api(session, 'GET', `/records/${id}`, undefined, [404]);
+    const existing = found.status === 404 ? null : found.json;
+    const fields = resolveRefs(record.fields ?? {}, idOf);
+    const body = designItem(record, id, fields, existing, data.design_line_keys ?? {});
+    if (body) items.push({ author: record.author, kind: record.kind, body });
+    else kept += 1;
+  }
+  for (const batch of designBatches(items)) {
+    const session = await sessionOf(batch.author);
+    await api(
+      session,
+      'POST',
+      `/projects/${projectId}/records:batch`,
+      batch.request,
+      [],
+      batch.idempotencyKey,
+    );
+    for (const item of batch.request.items) bump(`설계 기록 ${item.op}`);
+  }
+  state.ids.design = Object.fromEntries(records.map((r) => [r.key, idOf(r.key)]));
+  saveState();
+  log(`설계 기록 ${records.length} — 새로 · 고침 ${items.length}, 같아서 건너뜀 ${kept}`);
+}
+
+try {
+  if (options.relink) await handOver(options.relink);
+  else await loadAll();
 } finally {
   prompt?.close();
   await browser.close();

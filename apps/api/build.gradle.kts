@@ -94,3 +94,8 @@ tasks.test {
     systemProperty("junit.jupiter.execution.timeout.default", "2 m")
     systemProperty("junit.jupiter.execution.timeout.thread.mode.default", "SAME_THREAD")
 }
+
+// 흐름 시험용 서버 실행 — 한 출발지에서 흐름 시험 전체가 인증번호를 받으므로 출발지 상한만 넉넉히 둔다(운영 기본값은 그대로)
+tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootTestRun") {
+    systemProperty("mlaa.signup-code.sends-per-source", "1000")
+}

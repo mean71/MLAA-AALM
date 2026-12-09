@@ -40,6 +40,7 @@ class RecheckTargetController {
       @RequestParam(name = "cause_rec_id", required = false) @Nullable UUID causeId,
       @RequestParam(name = "target_id", required = false) @Nullable UUID targetId,
       @RequestParam(name = "close", required = false) @Nullable String close,
+      @RequestParam(name = "include_closed", defaultValue = "false") boolean includeClosed,
       @RequestParam(name = "q", required = false) @Nullable String search,
       @RequestParam(name = "filter", required = false) @Nullable List<String> filter,
       @RequestParam(name = "sort", required = false) @Nullable String sort,
@@ -50,7 +51,7 @@ class RecheckTargetController {
         current,
         projectId,
         new RecheckTargetService.ListQuery(
-            causeId, targetId, close, search, filter, sort, group, page, size));
+            causeId, targetId, close, includeClosed, search, filter, sort, group, page, size));
   }
 
   /** 닫기 — 해결 유형 하나로 닫고 닫은 계정 · 때를 남긴다(계약: post_recheck_targets_close) */

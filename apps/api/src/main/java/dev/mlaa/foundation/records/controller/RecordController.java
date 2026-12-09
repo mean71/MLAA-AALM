@@ -1,16 +1,25 @@
 package dev.mlaa.foundation.records.controller;
 
+import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchRequest;
+import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchResult;
 import dev.mlaa.foundation.records.dto.RecordDtos.AreaPage;
+import dev.mlaa.foundation.records.dto.RecordDtos.BaseVersion;
 import dev.mlaa.foundation.records.dto.RecordDtos.Comparison;
+import dev.mlaa.foundation.records.dto.RecordDtos.Moved;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
+import dev.mlaa.foundation.records.dto.RecordDtos.ReferrerPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RequirementPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
+import dev.mlaa.foundation.records.service.RecordBatchService;
 import dev.mlaa.foundation.records.service.RecordService;
 import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.ListConditions;
+import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.RequestLedgerPort;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -18,6 +27,7 @@ import jakarta.validation.constraints.NotBlank;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -37,11 +47,31 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Validated
 class RecordController {
+  /** 가리키는 기록 목록의 쪽 크기 — 계약의 값 */
+  private static final Set<Integer> REFERRER_SIZES = Set.of(25, 50, 100);
 
   private final RecordService records;
+  private final RecordBatchService batches;
 
-  RecordController(RecordService records) {
+  RecordController(RecordService records, RecordBatchService batches) {
     this.records = records;
+    this.batches = batches;
+  }
+
+  /** 여러 기록 한 처리(계약: post_projects_project_id_records_batch) — 201이어도 건마다 결과를 본다 */
+  @PostMapping("/api/v1/projects/{projectId}/records:batch")
+  @ResponseStatus(HttpStatus.CREATED)
+  BatchResult batch(
+      @RequestHeader("Idempotency-Key") @NotBlank String idempotencyKey,
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("projectId") UUID projectId,
+      @Valid @RequestBody BatchRequest request) {
+    return batches.write(
+        current,
+        projectId,
+        request,
+        RequestLedgerPort.Key.of(
+            idempotencyKey, "post_projects_project_id_records_batch", 201, projectId, request));
   }
 
   /** 기록 만들기(계약: post_projects_project_id_records) */
@@ -74,6 +104,67 @@ class RecordController {
         RequestLedgerPort.Key.of(idempotencyKey, "put_records_record_id", 200, recordId, request));
   }
 
+  /** 지우기 — 휴지통으로 옮기거나 범위에서 뺀다(계약: post_records_record_id_delete) */
+  @PostMapping("/api/v1/records/{recordId}/delete")
+  Moved delete(
+      @RequestHeader("Idempotency-Key") @NotBlank String idempotencyKey,
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("recordId") UUID recordId,
+      @Valid @RequestBody BaseVersion request) {
+    return records.delete(
+        current,
+        recordId,
+        request.baseVersion(),
+        RequestLedgerPort.Key.of(
+            idempotencyKey, "post_records_record_id_delete", 200, recordId, request));
+  }
+
+  /** 복원 — 휴지통에서 꺼내거나 범위에서 뺀 것을 되돌린다(계약: post_records_record_id_restore) */
+  @PostMapping("/api/v1/records/{recordId}/restore")
+  Moved restore(
+      @RequestHeader("Idempotency-Key") @NotBlank String idempotencyKey,
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("recordId") UUID recordId,
+      @Valid @RequestBody BaseVersion request) {
+    return records.restore(
+        current,
+        recordId,
+        request.baseVersion(),
+        RequestLedgerPort.Key.of(
+            idempotencyKey, "post_records_record_id_restore", 200, recordId, request));
+  }
+
+  /** 이 기록을 가리키는 기록(계약: get_records_record_id_referrers) */
+  @GetMapping("/api/v1/records/{recordId}/referrers")
+  ReferrerPage referrers(
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("recordId") UUID recordId,
+      @RequestParam(name = "to_id", required = false) @Nullable UUID toId,
+      @RequestParam(name = "ended_at", required = false) @Nullable String endedAt,
+      @RequestParam(name = "target_id", required = false) @Nullable UUID targetId,
+      @RequestParam(name = "q", required = false) @Nullable String search,
+      @RequestParam(name = "filter", required = false) @Nullable List<String> filter,
+      @RequestParam(name = "sort", required = false) @Nullable String sort,
+      @RequestParam(name = "group", required = false) @Nullable String group,
+      @RequestParam(name = "page", defaultValue = "1") int page,
+      @RequestParam(name = "size", defaultValue = "50") int size) {
+    unsupportedCondition("/to_id", toId);
+    unsupportedCondition("/ended_at", endedAt);
+    unsupportedCondition("/target_id", targetId);
+    if (page < 1 || !REFERRER_SIZES.contains(size)) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "쪽 · 쪽 크기의 값이 맞지 않습니다");
+    }
+    return records.referrers(
+        current, recordId, ListConditions.of(search, filter, sort, group, page, size, Set.of()));
+  }
+
+  /** 아직 받지 않는 조건 — 조용히 무시하면 거른 것처럼 보이므로 거부한다 */
+  private static void unsupportedCondition(String field, @Nullable Object value) {
+    if (value != null) {
+      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, field, "아직 받지 않는 조건입니다");
+    }
+  }
+
   /** 기록 목록(계약: get_projects_project_id_records) */
   @GetMapping("/api/v1/projects/{projectId}/records")
   RecordPage list(
@@ -81,6 +172,7 @@ class RecordController {
       @PathVariable("projectId") UUID projectId,
       @RequestParam(name = "kind", required = false) @Nullable String kind,
       @RequestParam(name = "include", required = false) @Nullable String include,
+      @RequestParam(name = "trash", defaultValue = "false") boolean trash,
       @RequestParam(name = "archived", required = false) @Nullable String archived,
       @RequestParam(name = "acc_id", required = false) @Nullable String accountId,
       @RequestParam(name = "target_id", required = false) @Nullable String targetId,
@@ -115,6 +207,7 @@ class RecordController {
         projectId,
         kind,
         "lines".equals(include),
+        trash,
         unsupported,
         search,
         filter,

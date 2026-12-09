@@ -24,6 +24,9 @@ import {
   type SignupGate,
 } from '../model/signup';
 import { sendSignupCode, signup, verifySignupCode } from '../api/signup';
+import { formatTime } from '../../../../shared/lib/when';
+import { WORK_ACCOUNT_LOGIN_PATH } from '../model/work-account';
+import { SignupSteps } from './signup-steps';
 
 /** 속도 제한이면 다시 시도할 수 있는 때를, 아니면 넘겨받은 글을 돌려준다 */
 function failureText(error: unknown, fallback: string): string {
@@ -85,31 +88,6 @@ function LegalLink({ designId, to, children }: { designId: string; to: string; c
   );
 }
 
-/** 가입 단계 — 지금 단계에 표시 */
-function Steps({ current }: { current: 1 | 2 | 3 }) {
-  const steps = [t('signup.steps.1'), t('signup.steps.2'), t('signup.steps.3')];
-  return (
-    <ol
-      data-design-id={STAGES[current].stepsId}
-      aria-label={t('signup.steps.label')}
-      className="flex flex-wrap gap-x-4 gap-y-1 text-md"
-    >
-      {steps.map((label, index) => {
-        const now = index + 1 === current;
-        return (
-          <li
-            key={label}
-            aria-current={now ? 'step' : undefined}
-            className={now ? 'font-bold text-text-strong' : 'text-text-subtle'}
-          >
-            {index + 1}. {label}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 interface FormValues {
   invite: string;
   email: string;
@@ -130,7 +108,7 @@ function dayText(iso: string): string {
 }
 
 function clock(iso: string): string {
-  return new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+  return formatTime(iso);
 }
 
 /** ① 이메일 확인 · 조직과 이름 · 동의 */
@@ -506,6 +484,7 @@ type Stage =
 
 /**
  * 가입 — ① 이메일 확인 · 조직과 이름 · 동의 → ② 소유자 계정 패스키 → ③ 복구 코드 보관.
+ * ③ 뒤에는 로그인 화면으로 가고(④), 소유자 계정으로 로그인하면 ⑤ 내 업무 계정 만들기로 돌아온다.
  * 가입 등록 코드와 복구 코드는 이 화면의 메모리에만 있다: 새로 고치면 사라진다.
  */
 export function SignupPage() {
@@ -543,7 +522,7 @@ export function SignupPage() {
     body = (
       <RecoveryStep
         recoveryCode={stage.recoveryCode}
-        onNext={() => navigate('/login', { replace: true })}
+        onNext={() => navigate(WORK_ACCOUNT_LOGIN_PATH, { replace: true })}
       />
     );
   } else if (failed) {
@@ -590,7 +569,7 @@ export function SignupPage() {
       >
         {t(STAGES[stage.step].title)}
       </h1>
-      <Steps current={stage.step} />
+      <SignupSteps current={stage.step} designId={STAGES[stage.step].stepsId} />
       {body}
     </section>
   );

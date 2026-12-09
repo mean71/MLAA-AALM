@@ -7,14 +7,45 @@ import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import type { Recheck } from '../api/rechecks';
 
-/** 기록의 번호와 제목 — 요구면 그 상세로 잇는다 */
-export function RecordLabel({ projectId, recordId }: { projectId: string; recordId: string }) {
-  const record = useRecord({ path: { record_id: recordId } }, { retry: false });
-  if (!record.data) {
+/** 목록이 이미 실어 준 기록의 이름 — 있으면 기록을 따로 읽지 않는다 */
+export interface KnownRecord {
+  no?: string;
+  title?: string;
+  kind?: string;
+}
+
+/** 재확인 줄이 실어 온 원인 기록 · 영향받은 기록의 이름 */
+export function knownCause(item: Recheck): KnownRecord {
+  return { no: item.cause_no, title: item.cause_title, kind: item.kind };
+}
+export function knownTarget(item: Recheck): KnownRecord {
+  return { no: item.target_no, title: item.target_title, kind: item.target_kind };
+}
+
+/**
+ * 기록의 번호와 제목 — 요구면 그 상세로 잇는다.
+ * 목록이 이름을 실어 줬으면(known) 그것으로 그리고, 없을 때만 기록을 읽는다.
+ */
+export function RecordLabel({
+  projectId,
+  recordId,
+  known,
+}: {
+  projectId: string;
+  recordId: string;
+  known?: KnownRecord;
+}) {
+  const given = known?.no ? known : undefined;
+  const record = useRecord(
+    { path: { record_id: recordId } },
+    { retry: false, enabled: !given && !!recordId },
+  );
+  const shown = given ?? record.data;
+  if (!shown) {
     return <span>{record.isError ? t('chg.target.hidden') : '…'}</span>;
   }
-  const label = `${record.data.no ?? ''} ${record.data.title ?? ''}`.trim();
-  return record.data.kind === '요구' ? (
+  const label = `${shown.no ?? ''} ${shown.title ?? ''}`.trim();
+  return shown.kind === '요구' ? (
     <Link
       to={`/projects/${encodeURIComponent(projectId)}/requirements/${encodeURIComponent(recordId)}`}
       className="text-text-link underline"
@@ -63,7 +94,11 @@ export function RecheckTable({
             key: 'cause',
             header: t('recheck.col.cause'),
             cell: (row: Row) => (
-              <RecordLabel projectId={projectId} recordId={row.cause_rec_id ?? ''} />
+              <RecordLabel
+                projectId={projectId}
+                recordId={row.cause_rec_id ?? ''}
+                known={knownCause(row)}
+              />
             ),
           },
           {
@@ -76,7 +111,13 @@ export function RecheckTable({
     {
       key: 'target',
       header: t('recheck.col.target'),
-      cell: (row) => <RecordLabel projectId={projectId} recordId={row.target_id ?? ''} />,
+      cell: (row) => (
+        <RecordLabel
+          projectId={projectId}
+          recordId={row.target_id ?? ''}
+          known={knownTarget(row)}
+        />
+      ),
     },
     {
       key: 'targetVer',

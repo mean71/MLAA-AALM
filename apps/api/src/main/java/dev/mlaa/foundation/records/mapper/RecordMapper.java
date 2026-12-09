@@ -1,8 +1,9 @@
 package dev.mlaa.foundation.records.mapper;
 
-import dev.mlaa.foundation.records.domain.CriterionLine;
 import dev.mlaa.foundation.records.domain.KindRule;
+import dev.mlaa.foundation.records.domain.LastChangeRow;
 import dev.mlaa.foundation.records.domain.RecordRow;
+import dev.mlaa.foundation.records.domain.ReferrerRow;
 import dev.mlaa.foundation.records.domain.RequirementExtra;
 import dev.mlaa.foundation.records.domain.RequirementQuery;
 import dev.mlaa.foundation.records.domain.VersionRow;
@@ -13,7 +14,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.jspecify.annotations.Nullable;
 
-/** 기록 · 버전 · 수용 기준 줄 */
+/** 기록 · 버전 · 종류 규칙(딸린 줄은 줄 표 매퍼) */
 @Mapper
 public interface RecordMapper {
 
@@ -21,6 +22,29 @@ public interface RecordMapper {
   boolean projectExists(@Param("projectId") UUID projectId);
 
   @Nullable KindRule kindRule(@Param("projectId") UUID projectId, @Param("kind") String kind);
+
+  /** 종류 규칙 한 줄을 넣는다 — 이미 있으면 그대로 */
+  void insertKindRule(
+      @Param("projectId") UUID projectId,
+      @Param("organizationId") UUID organizationId,
+      @Param("kind") String kind,
+      @Param("prefix") String prefix,
+      @Param("digits") int digits,
+      @Param("approvable") boolean approvable,
+      @Param("action") String action);
+
+  /** 번호 발급 줄을 넣는다 — 이미 있으면 그대로 */
+  void insertCounter(
+      @Param("projectId") UUID projectId,
+      @Param("organizationId") UUID organizationId,
+      @Param("kind") String kind);
+
+  /** 마지막으로 바뀐 차례대로 기록(종류 무관) */
+  List<LastChangeRow> lastChanges(
+      @Param("projectId") UUID projectId,
+      @Param("kind") @Nullable String kind,
+      @Param("after") java.time.@Nullable OffsetDateTime after,
+      @Param("limit") int limit);
 
   /** 번호 하나를 받아 간다(그 종류의 다음 번호를 올린다) */
   @Nullable Integer takeNumber(@Param("projectId") UUID projectId, @Param("kind") String kind);
@@ -40,9 +64,6 @@ public interface RecordMapper {
 
   void setLineSeq(@Param("id") UUID id, @Param("lineSeq") int lineSeq);
 
-  /** 이 기록의 어느 버전에든 있었던 줄 ID */
-  List<Integer> lineIdsEver(@Param("id") UUID id);
-
   void insertVersion(
       @Param("id") UUID id,
       @Param("version") int version,
@@ -55,20 +76,50 @@ public interface RecordMapper {
       @Param("description") @Nullable String description,
       @Param("gitLink") @Nullable String gitLink);
 
-  void insertLine(@Param("organizationId") UUID organizationId, @Param("line") CriterionLine line);
-
   /** 지금 버전(version이 없으면)이나 그 버전의 기록 한 줄 */
   @Nullable RecordRow record(@Param("id") UUID id, @Param("version") @Nullable Integer version);
 
+  /** 기록 목록 — 휴지통이면 휴지통의 기록만, 아니면 휴지통 밖의 기록만 */
   List<RecordRow> records(
       @Param("projectId") UUID projectId,
       @Param("kind") @Nullable String kind,
+      @Param("trash") boolean trash,
       @Param("conditions") ListConditions conditions);
 
   int countRecords(
       @Param("projectId") UUID projectId,
       @Param("kind") @Nullable String kind,
+      @Param("trash") boolean trash,
       @Param("conditions") ListConditions conditions);
+
+  /** 휴지통으로 옮긴다 — 바뀐 줄 수(이미 휴지통이면 0) */
+  int trash(@Param("id") UUID id, @Param("accountId") UUID accountId);
+
+  /** 휴지통에서 꺼낸다 — 바뀐 줄 수(휴지통에 없거나 영구 삭제됐으면 0) */
+  int untrash(@Param("id") UUID id);
+
+  /** 그 상태 칸이 폐기가 아닌 가장 늦은 버전의 값(없으면 null) */
+  @Nullable String lastStatusBeforeDiscard(@Param("id") UUID id, @Param("key") String key);
+
+  /** 이 기록을 가리키는 같은 프로젝트의 지금 기록 한 쪽 */
+  List<ReferrerRow> referrers(
+      @Param("id") UUID id,
+      @Param("projectId") UUID projectId,
+      @Param("search") @Nullable String search,
+      @Param("limit") int limit,
+      @Param("offset") long offset);
+
+  int countReferrers(
+      @Param("id") UUID id,
+      @Param("projectId") UUID projectId,
+      @Param("search") @Nullable String search);
+
+  /** 이 기록을 가리키는 그 종류의 지금 기록 수(휴지통 빼고) */
+  int countReferrersOfKind(
+      @Param("id") UUID id,
+      @Param("projectId") UUID projectId,
+      @Param("search") @Nullable String search,
+      @Param("kind") String kind);
 
   List<RecordRow> requirements(
       @Param("projectId") UUID projectId,
@@ -82,11 +133,12 @@ public interface RecordMapper {
 
   int countVersions(@Param("id") UUID id, @Param("conditions") ListConditions conditions);
 
-  List<CriterionLine> lines(@Param("id") UUID id, @Param("version") int version);
-
   /** 같은 프로젝트에 그 종류의, 휴지통에 없는 기록이 있는가 */
   boolean refExists(
       @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("kind") String kind);
+
+  /** 이 조직의 구성원인가(떠난 구성원도 구성원이다 — 옛 기록이 가리킨 채 남는다) */
+  boolean memberExists(@Param("memberId") UUID memberId);
 
   /** 그 기록이 어느 프로젝트의 공통 기능 영역인가 */
   boolean isCommonArea(@Param("recordId") UUID recordId);

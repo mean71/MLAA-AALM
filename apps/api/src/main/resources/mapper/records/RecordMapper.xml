@@ -18,26 +18,9 @@
       <arg column="acc_id" javaType="java.util.UUID"/>
       <arg column="origin" javaType="string"/>
       <arg column="approved" javaType="_boolean"/>
-      <arg column="line_count" javaType="_int"/>
       <arg column="description" javaType="string"/>
       <arg column="git_link" javaType="string"/>
-    </constructor>
-  </resultMap>
-
-  <resultMap id="line" type="dev.mlaa.foundation.records.domain.CriterionLine">
-    <constructor>
-      <arg column="rec_id" javaType="java.util.UUID"/>
-      <arg column="ver" javaType="_int"/>
-      <arg column="no" javaType="_int"/>
-      <arg column="text" javaType="string"/>
-      <arg column="line_no" javaType="string"/>
-      <arg column="line_kind" javaType="string"/>
-      <arg column="release" javaType="string"/>
-      <arg column="moscow" javaType="string"/>
-      <arg column="cleanup" javaType="string"/>
-      <arg column="release_reason" javaType="string"/>
-      <arg column="moscow_reason" javaType="string"/>
-      <arg column="verify_methods" javaType="string"/>
+      <arg column="trashed_by_id" javaType="java.util.UUID"/>
     </constructor>
   </resultMap>
 
@@ -60,9 +43,52 @@
       where id = #{id} and project_id = #{projectId} and kind = #{kind} and trashed_at is null)
   </select>
 
+  <select id="memberExists" resultType="boolean">
+    select exists (select 1 from mlaa.member where id = #{memberId})
+  </select>
+
   <select id="kindRule" resultMap="rule">
     select prefix, digits, action, approvable from mlaa.record_kind_rule
     where project_id = #{projectId} and kind = #{kind}
+  </select>
+
+  <!-- 종류 규칙 — 처음 값은 종류 정의에서. 이미 있으면 그대로(프로젝트 만들기 · 그 종류 첫 기록 쓰기가 같은 문장을 부른다) -->
+  <insert id="insertKindRule">
+    insert into mlaa.record_kind_rule (project_id, kind, org_id, prefix, digits, approvable, canon, action)
+    values (#{projectId}, #{kind}, #{organizationId}, #{prefix}, #{digits}, #{approvable}, '서비스', #{action})
+    on conflict (project_id, kind) do nothing
+  </insert>
+
+  <insert id="insertCounter">
+    insert into mlaa.record_number_counter (project_id, kind, org_id, next_no)
+    values (#{projectId}, #{kind}, #{organizationId}, 1)
+    on conflict do nothing
+  </insert>
+
+  <resultMap id="lastChange" type="dev.mlaa.foundation.records.domain.LastChangeRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="no" javaType="string"/>
+      <arg column="latest_ver" javaType="_int"/>
+      <arg column="changed_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="trashed" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 마지막으로 바뀐 차례 — 지금 판을 넣은 때와 휴지통에 넣은 때 가운데 늦은 것, 같으면 기록 ID 순 -->
+  <select id="lastChanges" resultMap="lastChange">
+    select r.id, r.kind, r.no, m.ver as latest_ver,
+           greatest(m.at, coalesce(r.trashed_at, m.at)) as changed_at,
+           (r.trashed_at is not null) as trashed
+    from mlaa.record r
+    join lateral (select v.ver, v.at from mlaa.record_version v where v.rec_id = r.id
+                  order by v.ver desc limit 1) m on true
+    where r.project_id = #{projectId} and r.purged_at is null
+      <if test="kind != null">and r.kind = #{kind}</if>
+      <if test="after != null">and greatest(m.at, coalesce(r.trashed_at, m.at)) &gt; #{after}</if>
+    order by changed_at, r.id
+    limit #{limit}
   </select>
 
   <select id="takeNumber" resultType="java.lang.Integer">
@@ -88,10 +114,6 @@
     update mlaa.record set line_seq = #{lineSeq} where id = #{id}
   </update>
 
-  <select id="lineIdsEver" resultType="java.lang.Integer">
-    select distinct no from mlaa.acceptance_criterion where rec_id = #{id}
-  </select>
-
   <insert id="insertVersion">
     insert into mlaa.record_version
       (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values, proposal_id,
@@ -101,24 +123,12 @@
             #{gitLink,jdbcType=VARCHAR})
   </insert>
 
-  <insert id="insertLine">
-    insert into mlaa.acceptance_criterion
-      (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup, release_reason, moscow_reason,
-       verify_methods)
-    values
-      (#{line.recordId}, #{line.version}, #{line.lineId}, #{organizationId}, #{line.text}, #{line.lineNo},
-       #{line.lineKind}, #{line.release}, #{line.moscow}, #{line.cleanup}, #{line.releaseReason,jdbcType=VARCHAR},
-       #{line.moscowReason,jdbcType=VARCHAR},
-       coalesce(string_to_array(nullif(#{line.verifyMethods,jdbcType=VARCHAR}, ''), ','), '{}'::text[]))
-  </insert>
-
   <select id="record" resultMap="row">
-    select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
+    select r.id, r.project_id, r.kind, r.no, r.trashed_at, r.trashed_by_id, v.ver,
            (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id) as latest_ver,
            (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
            v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin, v.description, v.git_link,
-           (v.approval_id is not null) as approved,
-           (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
+           (v.approval_id is not null) as approved
     from mlaa.record r
     join mlaa.record_version v on v.rec_id = r.id
     where r.id = #{id} and r.purged_at is null
@@ -129,12 +139,11 @@
   </select>
 
   <select id="records" resultMap="row">
-    select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
+    select r.id, r.project_id, r.kind, r.no, r.trashed_at, r.trashed_by_id, v.ver,
            (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id) as latest_ver,
            (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
            v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin, v.description, v.git_link,
-           (v.approval_id is not null) as approved,
-           (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
+           (v.approval_id is not null) as approved
     from mlaa.record r
     join mlaa.record_version v on v.rec_id = r.id
      and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
@@ -145,6 +154,7 @@
         <when test="order.field == 'title'">v.title</when>
         <when test="order.field == 'version'">v.ver</when>
         <when test="order.field == 'kind'">r.kind</when>
+        <when test="order.field == 'trashed_at'">r.trashed_at</when>
         <otherwise><include refid="numberOrder"/></otherwise>
       </choose>
       <choose><when test="order.descending">desc nulls last</when><otherwise>asc nulls last</otherwise></choose>,
@@ -160,8 +170,13 @@
           from regexp_matches(r.no, '([0-9]+|[^0-9]+)', 'g') parts(part))
   </sql>
 
+  <!-- 휴지통이면 휴지통의 기록만, 아니면 휴지통 밖의 기록만 — 영구 삭제된 기록은 어느 쪽에도 없다 -->
   <sql id="recordsWhere">
-    where r.project_id = #{projectId} and r.trashed_at is null and r.purged_at is null
+    where r.project_id = #{projectId} and r.purged_at is null
+      <choose>
+        <when test="trash">and r.trashed_at is not null</when>
+        <otherwise>and r.trashed_at is null</otherwise>
+      </choose>
       <if test="kind != null">and r.kind = #{kind}</if>
       <if test="conditions.search != null">
         and position(lower(#{conditions.search}) in lower(concat_ws(' ', r.no, r.kind, v.title))) > 0
@@ -235,14 +250,6 @@
     <include refid="versionsWhere"/>
   </select>
 
-  <select id="lines" resultMap="line">
-    select rec_id, ver, no, text, line_no, line_kind, release, moscow, cleanup, release_reason, moscow_reason,
-           array_to_string(verify_methods, ',') as verify_methods
-    from mlaa.acceptance_criterion
-    where rec_id = #{id} and ver = #{version}
-    order by line_no, no
-  </select>
-
 
   <sql id="requirementState">
     case when v.field_values ->> 'req.status' = '폐기' then '폐기'
@@ -283,28 +290,32 @@
           and strpos(lower(concat_ws(' ', c.text, c.line_no, c.line_kind, c.release, c.moscow,
                         array_to_string(c.verify_methods, ' '))), lower(#{query.search})) > 0))
     </if>
-    <if test="query.only == '검증 방법 없음'">
-      and exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
-        and c.line_kind = '수용 기준' and cardinality(c.verify_methods) = 0)
-    </if>
-    <if test="query.only == '시험 케이스 없음'">
-      and exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
-        and c.line_kind = '수용 기준' and '시험' = any(c.verify_methods)
-        and not exists (select 1 from mlaa.trace_link l join mlaa.record t on t.id = l.from_id
-          where l.to_id = r.id and l.to_item = c.no and l.kind = '시험함' and l.ended_at is null
-            and t.kind = '시험 케이스' and t.trashed_at is null and t.purged_at is null))
-    </if>
-    <if test="query.only == '받은 설계 없음'">
-      and not exists (select 1 from mlaa.trace_link l join mlaa.record d on d.id = l.from_id
-        where l.to_id = r.id and l.kind = '만족' and l.ended_at is null
-          and d.trashed_at is null and d.purged_at is null)
-    </if>
+    <if test="query.only == '검증 방법 없음'">and <include refid="gapNoVerify"/></if>
+    <if test="query.only == '시험 케이스 없음'">and <include refid="gapNoCase"/></if>
+    <if test="query.only == '받은 설계 없음'">and <include refid="gapNoDesign"/></if>
+  </sql>
+
+  <!-- 요구의 미추적 항목 — 요구 r의 판 v에 대한 참 · 거짓 식. 요구 목록의 「없음 n」과 요구사항 추적표가 이 식 하나를 함께 쓴다 -->
+  <sql id="gapNoVerify">
+    exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
+      and c.line_kind = '수용 기준' and cardinality(c.verify_methods) = 0)
+  </sql>
+  <sql id="gapNoCase">
+    exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
+      and c.line_kind = '수용 기준' and '시험' = any(c.verify_methods)
+      and not exists (select 1 from mlaa.trace_link l join mlaa.record t on t.id = l.from_id
+        where l.to_id = r.id and l.to_item = c.no and l.kind = '시험함' and l.ended_at is null
+          and t.kind = '시험 케이스' and t.trashed_at is null and t.purged_at is null))
+  </sql>
+  <sql id="gapNoDesign">
+    not exists (select 1 from mlaa.trace_link l join mlaa.record d on d.id = l.from_id
+      where l.to_id = r.id and l.kind = '만족' and l.ended_at is null
+        and d.trashed_at is null and d.purged_at is null)
   </sql>
   <select id="requirements" resultMap="row">
-    select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver, v.ver as latest_ver,
+    select r.id, r.project_id, r.kind, r.no, r.trashed_at, r.trashed_by_id, v.ver, v.ver as latest_ver,
            a.approved_ver, v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin, v.description, v.git_link,
-           (v.approval_id is not null) as approved,
-           (select count(*) from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver)::int as line_count
+           (v.approval_id is not null) as approved
     <include refid="requirementFrom"/>
     order by
     <foreach collection="query.orders" item="order" separator=",">
@@ -317,6 +328,12 @@
         <when test="order.field == 'version'">v.ver</when>
         <when test="order.field == 'state'"><include refid="requirementState"/></when>
         <when test="order.field == 'req.class'">v.field_values ->> 'req.class'</when>
+        <!-- 기능 영역 — 그 영역 기록의 번호 차례(목차와 같은 차례). 묶어 보기가 영역끼리 붙여 쪽을 나눈다 -->
+        <when test="order.field == 'req.group'">
+          (select array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
+                        from regexp_matches(ar.no, '([0-9]+|[^0-9]+)', 'g') parts(part))
+             from mlaa.record ar where ar.id::text = v.field_values ->> 'req.group')
+        </when>
         <when test="order.field == 'req.status'">v.field_values ->> 'req.status'</when>
         <when test="order.field == 'req.order'">(v.field_values ->> 'req.order')::integer</when>
         <otherwise>v.at</otherwise>
@@ -353,12 +370,11 @@
   </select>
 
   <select id="areas" resultMap="row">
-    select r.id, r.project_id, r.kind, r.no, r.trashed_at, v.ver,
+    select r.id, r.project_id, r.kind, r.no, r.trashed_at, r.trashed_by_id, v.ver,
            v.ver as latest_ver,
            (select a.approved_ver from mlaa.v_record_approved a where a.rec_id = r.id) as approved_ver,
            v.title, v.field_values::text as field_values, v.at, v.acc_id, v.origin, v.description, v.git_link,
-           (v.approval_id is not null) as approved,
-           0 as line_count
+           (v.approval_id is not null) as approved
     from mlaa.record r
     join mlaa.record_version v on v.rec_id = r.id
      and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
@@ -376,6 +392,92 @@
       and r.trashed_at is null and r.purged_at is null
       and v.field_values ->> 'req.group' is not null
     group by v.field_values ->> 'req.group'
+  </select>
+
+  <!-- 휴지통으로 — 버전을 더하지 않고 옮긴 때 · 옮긴 계정만 적는다 -->
+  <update id="trash">
+    update mlaa.record set trashed_at = clock_timestamp(), trashed_by_id = #{accountId}
+    where id = #{id} and trashed_at is null and purged_at is null
+  </update>
+
+  <!-- 휴지통에서 꺼냄 — 영구 삭제 전일 때만 -->
+  <update id="untrash">
+    update mlaa.record set trashed_at = null, trashed_by_id = null
+    where id = #{id} and trashed_at is not null and purged_at is null
+  </update>
+
+  <!-- 범위에서 빼기 전의 상태 — 그 칸이 폐기가 아닌 가장 늦은 버전의 값 -->
+  <select id="lastStatusBeforeDiscard" resultType="string">
+    select v.field_values ->> #{key}
+    from mlaa.record_version v
+    where v.rec_id = #{id} and (v.field_values ->> #{key}) is not null and (v.field_values ->> #{key}) &lt;&gt; '폐기'
+    order by v.ver desc
+    limit 1
+  </select>
+
+  <!-- 이 기록을 가리키는 같은 프로젝트의 지금 기록 — 끊지 않은 추적 링크와 가리키는 기록의 지금 판의 본문 인용(휴지통 · 영구 삭제 빼고) -->
+  <sql id="referrersFrom">
+    from (
+      select l.from_id, l.kind as link_kind, null::text as field, l.to_ver, l.to_clause,
+             null::text as target_item, null::int as target_ver, l.id::text as line_key
+      from mlaa.trace_link l
+      where l.to_id = #{id} and l.ended_at is null and l.from_id &lt;&gt; #{id}
+      union all
+      select c.rec_id, '본문 인용', c.field, null, null, c.target_item, c.target_ver,
+             c.rec_id::text || ':' || c.ver || ':' || c.no
+      from mlaa.body_citation c
+      where c.target_id = #{id} and c.rec_id &lt;&gt; #{id}
+        and c.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = c.rec_id)
+    ) g
+    join mlaa.record f on f.id = g.from_id
+    join mlaa.record_version fv on fv.rec_id = f.id
+      and fv.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = f.id)
+    left join lateral (
+      select t.target_id, t.close
+      from mlaa.recheck_target t
+      where t.target_id = g.from_id and t.cause_rec_id = #{id}
+      order by (t.close is null) desc, t.at desc nulls first, t.id desc
+      limit 1
+    ) m on true
+    where f.project_id = #{projectId} and f.trashed_at is null and f.purged_at is null
+    <if test="search != null">
+      and position(lower(#{search}) in lower(f.no || ' ' || coalesce(fv.title, '') || ' ' || g.link_kind)) &gt; 0
+    </if>
+  </sql>
+
+  <resultMap id="referrer" type="dev.mlaa.foundation.records.domain.ReferrerRow">
+    <constructor>
+      <arg column="from_id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="no" javaType="string"/>
+      <arg column="title" javaType="string"/>
+      <arg column="link_kind" javaType="string"/>
+      <arg column="field" javaType="string"/>
+      <arg column="to_ver" javaType="java.lang.Integer"/>
+      <arg column="to_clause" javaType="string"/>
+      <arg column="target_item" javaType="string"/>
+      <arg column="target_ver" javaType="java.lang.Integer"/>
+      <arg column="recheck_target_id" javaType="java.util.UUID"/>
+      <arg column="close" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="referrers" resultMap="referrer">
+    select g.from_id, f.kind, f.no, fv.title, g.link_kind, g.field,
+           g.to_ver, g.to_clause, g.target_item, g.target_ver,
+           m.target_id as recheck_target_id, m.close
+    <include refid="referrersFrom"/>
+    order by f.kind, array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
+                           from regexp_matches(f.no, '([0-9]+|[^0-9]+)', 'g') parts(part)), g.line_key
+    limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countReferrers" resultType="int">
+    select count(*)::int <include refid="referrersFrom"/>
+  </select>
+
+  <select id="countReferrersOfKind" resultType="int">
+    select count(distinct g.from_id)::int <include refid="referrersFrom"/> and f.kind = #{kind}
   </select>
 
 </mapper>

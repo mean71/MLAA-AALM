@@ -4,13 +4,25 @@
 # 교체: 지금 컨테이너를 멈춰 mlaa-api-prev 로 이름을 바꾸고 새 컨테이너를 같은 이름 · 포트로 띄운다.
 #       시동 확인(/actuator/health)이 실패하면 새 컨테이너를 지우고 직전 컨테이너를 되살린다(끝 상태 = 배포 전과 같음).
 # 로그는 CloudWatch 로그 그룹 /mlaa/<환경>/api 로 보낸다(awslogs).
+#
+# 셋째 인자(방식)가 bootstrap · bootstrap-resend 이면 교체하지 않고 첫 서비스 관리자 설치 명령을 한 번 돌린다:
+#   지금 떠 있는 서버 컨테이너와 같은 이미지를 일회용 컨테이너(포트 없음 · 끝나면 지움)로 --mlaa.bootstrap.run=first-admin 설정과 함께 실행.
+#   첫 관리자 이름 · 주소는 SSM bootstrap/name · bootstrap/email 에서 읽어 메모리 환경 파일로만 넘긴다(명령 줄 · 출력에 없음).
+#   표준 출력에는 서버가 낸 「설치 결과」 줄만 옮긴다(링크 · 코드 · 주소 원문 없음 — 서버가 가린다). 전체 로그는 CloudWatch 로만.
+#   종료 코드: 0 끝남 · 1 멈춤(바뀐 것 없음) 또는 서버가 뜨지 못함 · 2 메일을 보내지 못함(바뀐 것은 남음) · 3 설치를 시작하지 않음(준비 안 됨)
 set -euo pipefail
 set +x
 
-ENV_NAME="${1:?사용법: render-env.sh <test|prod> <이미지 식별자>}"
+MODE="${3:-deploy}"
+case "$MODE" in
+  deploy) ARG_FAIL=2; PRE_FAIL=1 ;;
+  bootstrap|bootstrap-resend) ARG_FAIL=3; PRE_FAIL=3 ;;
+  *) echo "방식은 deploy · bootstrap · bootstrap-resend" >&2; exit 2 ;;
+esac
+ENV_NAME="${1:?사용법: render-env.sh <test|prod> <이미지 식별자> [deploy|bootstrap|bootstrap-resend]}"
 IMAGE="${2:?이미지 식별자(<저장소 주소>@sha256:…)}"
-case "$ENV_NAME" in test|prod) ;; *) echo "환경 이름은 test 또는 prod" >&2; exit 2 ;; esac
-[[ "$IMAGE" =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/mk1-${ENV_NAME}-api@sha256:[a-f0-9]{64}$ ]] || { echo "이미지 식별자 형식이 다르다" >&2; exit 2; }
+case "$ENV_NAME" in test|prod) ;; *) echo "환경 이름은 test 또는 prod" >&2; exit "$ARG_FAIL" ;; esac
+[[ "$IMAGE" =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/mk1-${ENV_NAME}-api@sha256:[a-f0-9]{64}$ ]] || { echo "이미지 식별자 형식이 다르다" >&2; exit "$ARG_FAIL"; }
 REGION="ap-northeast-2"
 NAME="mlaa-api"
 PREV="mlaa-api-prev"
@@ -19,6 +31,13 @@ LOG_GROUP="/mlaa/${ENV_NAME}/api"
 HEALTH_TRIES=90                    # 2초 간격 — 최대 3분
 mkdir -p /run/mlaa
 umask 077
+
+if [ "$MODE" != "deploy" ]; then
+  OUT="/run/mlaa/bootstrap.env"
+  # 설치는 배포가 끝난 판에서만 — 변경 파일 · 환경 표지가 그 이미지와 맞아야 한다
+  running="$(docker container inspect -f '{{.State.Running}} {{.Config.Image}}' "$NAME" 2>/dev/null || true)"
+  [ "$running" = "true ${IMAGE}" ] || { echo "서버 컨테이너가 이 지문으로 떠 있지 않다 — 배포가 끝난 판에서만 설치한다" >&2; exit "$PRE_FAIL"; }
+fi
 
 get() {  # get <종류 config|secret> <이름> — 없거나 비면 멈춘다(빈 값으로 컨테이너를 띄우지 않는다)
   local v
@@ -29,17 +48,24 @@ get() {  # get <종류 config|secret> <이름> — 없거나 비면 멈춘다(�
 }
 
 # 값을 먼저 변수에 받는다 — 명령 치환 실패가 echo 뒤로 숨지 않게
-account_id="$(get config account-id)"
-db_endpoint="$(get config db-endpoint)"
-db_password="$(get secret db-app-password)"
-code_hash_key="$(get secret auth-code-hash-key)"
+account_id="$(get config account-id)" || exit "$PRE_FAIL"
+db_endpoint="$(get config db-endpoint)" || exit "$PRE_FAIL"
+db_password="$(get secret db-app-password)" || exit "$PRE_FAIL"
+code_hash_key="$(get secret auth-code-hash-key)" || exit "$PRE_FAIL"
 allowlist=""
 if [ "$ENV_NAME" = "test" ]; then
-  allowlist="$(get config mail-allowlist)"
+  allowlist="$(get config mail-allowlist)" || exit "$PRE_FAIL"
   # 허용 목록을 끄는 것은 빈 값이 아니라 적어 둔 낱말 OFF로만 한다 — 실수로 빈 값과 일부러 끈 것을 가른다
   if [ "$allowlist" = "OFF" ]; then allowlist=""; echo "메일 허용 목록 끔(OFF) — 모든 주소로 보낸다" >&2; fi
 fi
-mail_config_set="$(get config mail-configuration-set)"
+mail_config_set="$(get config mail-configuration-set)" || exit "$PRE_FAIL"
+admin_name=""; admin_email=""
+if [ "$MODE" != "deploy" ]; then
+  # 담당이 넣는 개인 값 — 없으면 설치하지 않는다(서버도 빈 값이면 멈추지만 여기서 까닭을 먼저 알린다)
+  admin_name="$(get bootstrap name)" || { echo "첫 서비스 관리자 이름(/mlaa/${ENV_NAME}/bootstrap/name)이 없다 — 담당이 값 넣기 스크립트로 넣는다" >&2; exit "$PRE_FAIL"; }
+  admin_email="$(get bootstrap email)" || { echo "첫 서비스 관리자 주소(/mlaa/${ENV_NAME}/bootstrap/email)가 없다 — 담당이 값 넣기 스크립트로 넣는다" >&2; exit "$PRE_FAIL"; }
+  case "${admin_name}${admin_email}" in *$'\n'*|*$'\r'*) echo "첫 관리자 값에 줄바꿈이 있다 — 다시 넣는다" >&2; exit "$PRE_FAIL" ;; esac
+fi
 
 {
   echo "MK1_ENV=${ENV_NAME}"
@@ -50,10 +76,38 @@ mail_config_set="$(get config mail-configuration-set)"
   echo "MLAA_AUTH_CODE_HASH_KEY=${code_hash_key}"
   if [ "$ENV_NAME" = "test" ]; then echo "MLAA_MAIL_ALLOWLIST=${allowlist}"; fi
   echo "MLAA_MAIL_CONFIGURATION_SET=${mail_config_set}"
+  if [ "$MODE" != "deploy" ]; then
+    echo "MLAA_BOOTSTRAP_RUN=first-admin"
+    if [ "$MODE" = "bootstrap-resend" ]; then echo "MLAA_BOOTSTRAP_RESEND=true"; else echo "MLAA_BOOTSTRAP_RESEND=false"; fi
+    echo "MLAA_BOOTSTRAP_ADMIN_NAME=${admin_name}"
+    echo "MLAA_BOOTSTRAP_ADMIN_EMAIL=${admin_email}"
+  fi
 } > "$OUT"
-unset db_password code_hash_key allowlist
+unset db_password code_hash_key allowlist admin_name admin_email
 chmod 600 "$OUT"
 trap 'rm -f "$OUT"' EXIT
+
+if [ "$MODE" != "deploy" ]; then
+  # 일회용 컨테이너 — 이미지는 떠 있는 서버와 같은 것이라 이미 받아 두었다. 포트를 열지 않고(명령 모드는 웹을 띄우지 않음) 끝나면 지운다
+  RUN_OUT="/run/mlaa/bootstrap.out"
+  trap 'rm -f "$OUT" "$RUN_OUT"' EXIT
+  docker rm -f mlaa-bootstrap >/dev/null 2>&1 || true
+  set +e
+  docker run --rm --name mlaa-bootstrap --env-file "$OUT" \
+    --log-driver awslogs --log-opt "awslogs-group=${LOG_GROUP}" --log-opt "awslogs-region=${REGION}" \
+    --log-opt "awslogs-stream=bootstrap-$(date -u +%Y%m%dT%H%M%SZ)" "$IMAGE" > "$RUN_OUT" 2>&1
+  code=$?
+  set -e
+  rm -f "$OUT"
+  # 결과 줄만 옮긴다 — 로그 줄(링크 · 코드가 없더라도)은 출력에 싣지 않는다
+  if grep -a '^설치 결과' "$RUN_OUT"; then exit "$code"; fi
+  echo "설치 결과 줄이 없다(종료 코드 ${code}) — 서버가 뜨지 못했다. 전체 로그: CloudWatch ${LOG_GROUP} 의 bootstrap-… 흐름" >&2
+  # 시동 검사가 막은 까닭(설정 이름만 — 값 없음)이 있으면 함께
+  grep -aoE '환경 설정이 어긋나 서버를 띄우지 않는다[^"]*' "$RUN_OUT" | head -n 1 | sed 's/\\n/\n/g' >&2 || true
+  grep -aE '^ - ' "$RUN_OUT" | head -n 20 >&2 || true
+  if [ "$code" = 0 ]; then exit 1; fi
+  exit "$code"
+fi
 
 # 이미지 받기 — 서버 역할로 이미지 저장소에 로그인(토큰은 root의 docker 설정에만)
 registry="${IMAGE%%/*}"

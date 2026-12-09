@@ -101,14 +101,35 @@ function Get-SecretValue {
     return $v
 }
 
+# 흔한 설치 위치 — 설치 직후 이 터미널의 PATH가 옛것이라 못 찾는 일이 잦다(그때는 위치와 한 줄 고침을 알린다)
+$script:ToolCandidates = @{
+    aws = @('C:\Program Files\Amazon\AWSCLIV2\aws.exe')
+    'session-manager-plugin' = @('C:\Program Files\Amazon\SessionManagerPlugin\bin\session-manager-plugin.exe')
+    psql = @('C:\Program Files\PostgreSQL\*\bin\psql.exe')
+    java = @('C:\Program Files\Eclipse Adoptium\jdk-21*\bin\java.exe', 'C:\Program Files\Microsoft\jdk-21*\bin\java.exe', 'C:\Program Files\Java\jdk-21*\bin\java.exe')
+}
+
 function Assert-Tools {
     param([hashtable]$Options)
+    $null = Find-DemoTool -Command 'aws' -Label 'AWS 명령줄' -Candidates $script:ToolCandidates.aws
+    $null = Find-DemoTool -Command 'session-manager-plugin' -Label '세션 관리 플러그인' -Candidates $script:ToolCandidates['session-manager-plugin']
+    $null = Find-DemoTool -Command 'psql' -Label 'psql(15 이상)' -Candidates $script:ToolCandidates.psql
     $psqlText = & psql --version
-    if ($LASTEXITCODE -ne 0 -or $psqlText -notmatch '(\d+)\.') { throw 'psql 이 없다(15 이상 필요)' }
+    if ($LASTEXITCODE -ne 0 -or $psqlText -notmatch '(\d+)\.') { throw 'psql 판을 읽지 못했다(15 이상 필요)' }
     if ([int]$Matches[1] -lt 15) { throw "psql $($Matches[1]) — 15 이상 필요(\getenv)" }
-    if (-not (Get-Command session-manager-plugin -ErrorAction SilentlyContinue)) { throw '세션 관리 플러그인(session-manager-plugin)이 없다' }
-    $java = 'java'; if ($Options.JavaHome) { $java = Join-Path $Options.JavaHome 'bin/java' }
-    $ver = (& $java -version 2>&1 | Out-String)
+    $java = 'java'
+    if ($Options.JavaHome) {
+        $java = Join-Path $Options.JavaHome 'bin/java'
+    } elseif (-not (Get-Command java -ErrorAction SilentlyContinue)) {
+        $jdk = $script:ToolCandidates.java | ForEach-Object { Get-ChildItem -Path $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+        if ($jdk) { throw "java 를 PATH에서 찾지 못했다. 설치된 Java 21이 있다 — 같은 명령에 -JavaHome '$(Split-Path (Split-Path $jdk.FullName -Parent) -Parent)' 를 붙인다" }
+        throw 'Java 21이 없다 — 설치한 뒤 터미널을 다시 열거나 -JavaHome 으로 위치를 준다'
+    }
+    # java -version 은 판 글을 오류 글 쪽으로 낸다. Windows PowerShell 5.1은 멈춤 설정 아래에서 그 글을 모으면
+    # 그 한 줄로 멈추므로, 이 호출 동안만 멈춤 설정을 푼다.
+    $prevPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $ver = (& $java -version 2>&1 | Out-String) } finally { $ErrorActionPreference = $prevPreference }
     if ($ver -notmatch 'version "(\d+)') { throw 'Java를 찾지 못했다' }
     if ([int]$Matches[1] -lt 21) { throw "Java $($Matches[1]) — 21 이상 필요(-JavaHome 으로 지정)" }
     return $java
@@ -184,7 +205,7 @@ function Invoke-RolesStage {
 function Invoke-MigrateStage {
     param($Plan, [string]$RepoRoot, [string]$Java, [string]$MigratorPassword)
     $extract = Join-Path $script:WorkRoot ([Guid]::NewGuid().ToString('N'))
-    & $Java '-Djarmode=tools' '-jar' $Plan.Jar 'extract' '--destination' $extract
+    $null = & $Java '-Djarmode=tools' '-jar' $Plan.Jar 'extract' '--destination' $extract
     if ($LASTEXITCODE -ne 0) { throw 'jar 풀기 실패' }
     try {
         $appJar = Get-ChildItem -LiteralPath $extract -Filter '*.jar' | Select-Object -First 1
@@ -194,8 +215,11 @@ function Invoke-MigrateStage {
         $env:FLYWAY_USER = 'mlaa_migrator'
         $env:FLYWAY_PASSWORD = $MigratorPassword
         try {
-            & $Java '-cp' $cp (Join-Path $RepoRoot 'infra/scripts/db/FlywayMigrate.java') 'migrate'
-            if ($LASTEXITCODE -ne 0) { throw '변경 파일 적용 실패 — 위 글을 본다(비밀번호는 출력되지 않음)' }
+            # 적용기의 결과 줄(적용 수 · 지금 판)을 화면에 낸다 — 함수의 반환으로 흘러가면 호출 쪽에서 버려진다
+            $applied = @(& $Java '-cp' $cp (Join-Path $RepoRoot 'infra/scripts/db/FlywayMigrate.java') 'migrate')
+            $code = $LASTEXITCODE
+            foreach ($l in $applied) { Write-Host "   $l" }
+            if ($code -ne 0) { throw '변경 파일 적용 실패 — 위 글을 본다(비밀번호는 출력되지 않음)' }
         } finally { Remove-Item Env:FLYWAY_URL, Env:FLYWAY_USER, Env:FLYWAY_PASSWORD -ErrorAction SilentlyContinue }
     } finally { Remove-Item -LiteralPath $extract -Recurse -Force -ErrorAction SilentlyContinue }
 }

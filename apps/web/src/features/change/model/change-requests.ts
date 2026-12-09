@@ -4,7 +4,7 @@ import type {
   GetProjectsProjectIdChangeRequestsResponse,
 } from '../../../shared/api/generated/types.gen';
 
-import type { MessageKey } from '../../../shared/i18n/t';
+import { t, type MessageKey } from '../../../shared/i18n/t';
 
 /** 바뀌는 칸 하나 — 어느 칸을, 무엇에서 무엇으로 */
 export interface FieldChange {
@@ -112,26 +112,98 @@ export function changeCount(request: ChangeRequest): number {
   return request.targets.reduce((sum, target) => sum + target.changes.length, 0);
 }
 
+/** 칸의 화면 이름 — 기록 종류 정의(요구 · 기능 영역 · 딸린 줄)의 모든 칸. 화면에 칸 키를 내지 않는다 */
 const FIELD_LABELS: Readonly<Record<string, MessageKey>> = {
   title: 'req.field.name',
+  description: 'fld.description',
+  git_link: 'fld.gitLink',
   'req.class': 'req.field.kind',
   'req.status': 'req.field.status',
   'req.group': 'req.field.area',
+  'req.order': 'fld.order',
   'req.solution': 'req.field.solution',
   'req.memo': 'req.field.memo',
+  'rqa.area': 'fld.domain',
+  'req.driver': 'fld.driver',
+  'rg.no': 'fld.area.no',
+  'rg.status': 'fld.area.status',
+  'rg.abbr': 'fld.area.abbr',
+  'rg.parent': 'fld.area.parent',
+  'rg.order': 'fld.order',
+  aci_lines: 'fld.lines',
+  'aci.text': 'fld.line.text',
+  'aci.line_no': 'fld.line.no',
+  'aci.line_kind': 'fld.line.kind',
+  'aci.release': 'fld.line.release',
+  'aci.moscow': 'fld.line.moscow',
+  'aci.cleanup': 'fld.line.cleanup',
+  'aci.release_reason': 'fld.line.releaseReason',
+  'aci.moscow_reason': 'fld.line.moscowReason',
+  verify_methods: 'fld.line.verify',
 };
 
-/** 칸의 화면 이름 — 모르는 칸은 null(칸 키를 그대로 보인다) */
+/** 칸의 화면 이름 — 모르는 칸은 null */
 export function fieldLabelKey(field: string): MessageKey | null {
   return FIELD_LABELS[field] ?? null;
 }
 
-/** 값을 글로 — 빈 값은 빈 글 */
-export function valueText(value: unknown): string {
+/** 줄 묶음(딸린 줄 하나)인가 — 줄 본문 칸이 있으면 줄이다 */
+export function isLine(value: unknown): value is Readonly<Record<string, unknown>> {
+  return (
+    typeof value === 'object' && value !== null && !Array.isArray(value) && 'aci.text' in value
+  );
+}
+
+/** 줄의 사람이 읽는 이름 — 「수용 기준 1-2」(줄 구분 + 하위 번호) */
+export function lineName(line: Readonly<Record<string, unknown>>): string {
+  const kind = typeof line['aci.line_kind'] === 'string' ? line['aci.line_kind'] : t('fld.line');
+  const no = typeof line['aci.line_no'] === 'string' ? line['aci.line_no'] : '';
+  return `${kind} ${no}`.trim();
+}
+
+/** 화면에 내지 않는 줄의 칸 — 줄 ID · 화면이 붙인 임시 열쇠 */
+const HIDDEN_KEYS = new Set(['line_id', 'client_line_key']);
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * 값을 사람이 읽는 글로 — 빈 값은 빈 글, 목록은 「 · 」로, 예 · 아니오, 딸린 줄은 본문과 릴리스 · 우선순위 · 검증 방법.
+ * names를 주면 기록 ID(기능 영역 등)를 그 이름으로 바꾼다 — 이름을 모르면 「기록」으로 갈음하고 ID는 내지 않는다.
+ */
+export function valueText(value: unknown, names?: (id: string) => string | undefined): string {
   if (value === null || value === undefined) {
     return '';
   }
-  return typeof value === 'string' ? value : JSON.stringify(value);
+  if (typeof value === 'string') {
+    return UUID.test(value) ? (names?.(value) ?? t('fld.record')) : value;
+  }
+  if (typeof value === 'boolean') {
+    return t(value ? 'fld.yes' : 'fld.no');
+  }
+  if (typeof value === 'number') {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => valueText(item, names)).join(' · ');
+  }
+  if (typeof value === 'object') {
+    const record = value as Readonly<Record<string, unknown>>;
+    if (isLine(record)) {
+      const details = (['aci.release', 'aci.moscow', 'verify_methods'] as const)
+        .filter((key) => valueText(record[key]) !== '')
+        .map((key) => `${t(FIELD_LABELS[key]!)} ${valueText(record[key])}`);
+      const text = valueText(record['aci.text']);
+      return details.length ? `${text} — ${details.join(' · ')}` : text;
+    }
+    return Object.entries(record)
+      .filter(([key]) => !HIDDEN_KEYS.has(key))
+      .map(([key, item]) => {
+        const label = fieldLabelKey(key);
+        return `${label ? t(label) : t('fld.other')} ${valueText(item, names)}`;
+      })
+      .join(' · ');
+  }
+  return String(value);
 }
 
 function same(a: unknown, b: unknown): boolean {
@@ -175,11 +247,77 @@ export function statusTone(status: string): 'progress' | 'warning' | 'success' |
         : 'neutral';
 }
 
-/** 칸 하나의 화면 이름 — 줄의 칸이면 「줄 n · 칸」 */
-export function changeFieldName(change: FieldChange, label: (key: MessageKey) => string): string {
-  const key = fieldLabelKey(change.path.field ?? change.path.array ?? '');
-  const name = key ? label(key) : (change.path.field ?? change.path.array ?? '');
-  return change.path.array ? `줄 ${change.path.line_id ?? ''} · ${name}` : name;
+/** 글로 적은 칸 경로(「배열#줄 ID#칸」 — 추적 링크의 출발 칸 등)를 칸 경로 구조로 */
+export function pathOf(text: string): FieldPath {
+  const parts = text.split('#');
+  if (parts.length !== 3) return { field: text };
+  const lineId = Number(parts[1]);
+  return {
+    array: parts[0],
+    ...(parts[2] ? { field: parts[2] } : {}),
+    ...(parts[1] && Number.isInteger(lineId) ? { line_id: lineId } : {}),
+  };
+}
+
+/** 기록 종류의 화면 이름 — 요구사항 문서(데이터 정의의 이름)는 화면에서 기능 영역이다 */
+export function kindName(kind: string): string {
+  return kind === '요구사항 문서' ? t('req.field.area') : kind;
+}
+
+/** 줄 ID로 줄을 찾는 함수 — 대상 기록의 본 버전 · 지금 버전에서 찾는다 */
+export type LineLookup = (
+  array: string,
+  lineId: number,
+) => Readonly<Record<string, unknown>> | undefined;
+
+/** 기록 값 묶음에서 줄 ID로 줄을 찾는 함수를 만든다 — 앞의 묶음에서 먼저 찾는다 */
+export function lineLookup(
+  ...sources: ReadonlyArray<Readonly<Record<string, unknown>> | undefined>
+): LineLookup {
+  return (array, lineId) => {
+    for (const values of sources) {
+      const lines = values?.[array];
+      if (!Array.isArray(lines)) continue;
+      const found = lines.find(
+        (line: unknown) =>
+          typeof line === 'object' &&
+          line !== null &&
+          (line as Record<string, unknown>)['line_id'] === lineId,
+      ) as Readonly<Record<string, unknown>> | undefined;
+      if (found) return found;
+    }
+    return undefined;
+  };
+}
+
+/**
+ * 칸 하나의 화면 이름 — 머리의 칸은 칸 이름, 줄의 칸은 「수용 기준 1-2 · 우선순위(MoSCoW)」, 줄 하나는 「수용 기준 1-2」,
+ * 새 줄은 「새 줄 · 수용 기준 3」. 줄 ID · 칸 키는 내지 않는다 — 줄을 찾지 못하면 「수용 기준 · 업무 규칙 줄」.
+ */
+export function changeFieldName(
+  change: FieldChange,
+  label: (key: MessageKey) => string,
+  lines?: LineLookup,
+): string {
+  const { field, array } = change.path;
+  const fieldName = (key: string) => {
+    const found = fieldLabelKey(key);
+    return found ? label(found) : label('fld.other');
+  };
+  if (!array) return fieldName(field ?? '');
+  const arrayName = fieldName(array);
+  const lineId = change.path.line_id;
+  const line =
+    (lineId !== undefined ? lines?.(array, lineId) : undefined) ??
+    (isLine(change.old) ? change.old : isLine(change.new_value) ? change.new_value : undefined);
+  const lineText = line ? lineName(line) : `${arrayName} ${label('fld.line')}`;
+  if (change.path.client_line_key !== undefined) {
+    // 번호 없이 올린 새 줄 — 번호는 반영할 때 서버가 매긴다
+    const numbered = line && typeof line['aci.line_no'] === 'string';
+    return `${label('fld.line.new')} · ${lineText}${numbered || !line ? '' : ` · ${label('fld.line.no.pending')}`}`;
+  }
+  if (lineId === undefined) return arrayName;
+  return field ? `${lineText} · ${fieldName(field)}` : lineText;
 }
 
 /** 바뀌는 칸의 종류 — 앞 값이 없으면 더함, 새 값이 없으면 뺌, 둘 다 있으면 고침 */

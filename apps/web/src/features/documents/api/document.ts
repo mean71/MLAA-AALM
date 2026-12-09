@@ -5,8 +5,10 @@ import type { DocumentView } from '../../../shared/api/generated/types.gen';
 import { t } from '../../../shared/i18n/t';
 export type Section = DocumentView['sections'][number];
 export const FORM = '요구사항 정의서';
+export const TRACE_FORM = '요구사항 추적표';
+export const DECISION_FORM = '의사결정 기록';
 /** 같은 절의 커서만 이어 읽고 원천 버전은 유지한다. */
-export function useDocumentSection(initial: Section, projectId: string) {
+export function useDocumentSection(initial: Section, projectId: string, form: string = FORM) {
   const queryClient = useQueryClient();
   const [section, setSection] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -18,7 +20,7 @@ export function useDocumentSection(initial: Section, projectId: string) {
     try {
       const page = await queryClient.fetchQuery(
         qOptions('Q-0046-01', {
-          path: { project_id: projectId, form: FORM },
+          path: { project_id: projectId, form },
           query: { section: section.id, cursor: section.next_cursor },
         }),
       );

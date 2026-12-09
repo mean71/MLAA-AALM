@@ -7,14 +7,13 @@ import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState, NotFoundState, StatePanel } from '../../../shared/ui/state/state-panel';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { t } from '../../../shared/i18n/t';
+import { formatWhen } from '../../../shared/lib/when';
 
 /** 승인 기록을 여는 권한 — 기록 승인 행위 또는 감사 보기(어느 하나면 된다) */
 const APPROVAL_VIEW_ACTIONS = ['P-BASELINE-CHANGE', 'P-VIEW-META'] as const;
 
 function when(value: string | undefined): string {
-  return value
-    ? new Date(value).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })
-    : t('audit.none');
+  return value ? formatWhen(value) : t('audit.none');
 }
 
 /**

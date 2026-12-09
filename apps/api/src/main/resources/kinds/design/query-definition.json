@@ -1,0 +1,17 @@
+{
+ "kind": "조회 정의",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "QRY-",
+  "digits": 4,
+  "action": "P-INTERFACE-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {"key": "qry.purpose", "type": "text", "required": true, "max": 20000},
+  {"key": "qry.paging", "type": "text", "required": false, "max": 500},
+  {"key": "qry.scope", "type": "text", "required": true, "max": 20000}
+ ]
+}

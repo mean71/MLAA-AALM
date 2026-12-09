@@ -2,12 +2,15 @@ package dev.mlaa.foundation.changerequest.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.DenyReason;
+import dev.mlaa.foundation.changerequest.domain.RecheckMark;
 import dev.mlaa.foundation.changerequest.domain.TraceLinkRow;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.End;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Ended;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Item;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Linked;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Page;
+import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.StaleItem;
+import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.StalePage;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Write;
 import dev.mlaa.foundation.changerequest.mapper.TraceLinkMapper;
 import dev.mlaa.foundation.records.api.RecordAccess;
@@ -19,13 +22,17 @@ import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ProjectLockPort;
 import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -48,12 +55,28 @@ import org.springframework.transaction.annotation.Transactional;
 public class TraceLinkService implements FieldReferences {
 
   /** 지금 지은 종류만 받는다 — 나머지 종류는 저마다의 검사(이유 필수 · 판정 · 줄 고르기)와 함께 그 쪽을 지을 때 연다 */
-  private static final Set<String> KINDS = Set.of("관련", "근거", "만족", "대체", "보완", "포함", "출처", "상위");
+  private static final Set<String> KINDS =
+      Set.of("관련", "근거", "만족", "대체", "보완", "포함", "출처", "상위", "요구–WBS 연결");
+
+  /** 작업이 맡은 요구 — 작업(출발) → 요구(상대) */
+  private static final String WORK_LINK = "요구–WBS 연결";
+
+  private static final String WORK = "WBS 요소";
 
   /** 상위 요구 — 하위(출발) → 상위(상대), 둘 다 같은 프로젝트의 요구, 기록마다 지금 상위 하나 */
   private static final String PARENT = "상위";
 
   private static final String REQUIREMENT = "요구";
+
+  /** 결정 — 대체 · 보완은 결정끼리만 잇고, 대상 조항은 결정의 조항 번호다 */
+  private static final String DECISION = "결정";
+
+  private static final Set<String> BETWEEN_DECISIONS = Set.of("대체", "보완");
+
+  /** 결정의 조항 줄 배열과 조항 번호 칸 */
+  private static final String CLAUSES = "dcl_lines";
+
+  private static final String CLAUSE_NO = "dcl.no";
 
   /** 상위를 거슬러 오를 때의 안전 한도 — 정상 자료는 순환이 없어 여기에 닿지 않는다 */
   private static final int MAX_DEPTH = 10_000;
@@ -176,9 +199,18 @@ public class TraceLinkService implements FieldReferences {
             if (mapper.openExists(fromId, to.id(), kind)) {
               throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 이어져 있습니다");
             }
+            if (WORK_LINK.equals(kind)
+                && !(WORK.equals(source.kind()) && REQUIREMENT.equals(to.kind()))) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "요구–WBS 연결은 작업에서 요구로만 잇습니다");
+            }
             if (PARENT.equals(kind)) {
               requireParentAllowed(source, to);
             }
+            if (BETWEEN_DECISIONS.contains(kind)
+                && !(DECISION.equals(source.kind()) && DECISION.equals(to.kind()))) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "대체 · 보완은 같은 프로젝트의 결정끼리만 잇습니다");
+            }
+            requireClause(to, blankToNull(request.toClause()));
           }
 
           @Override
@@ -343,6 +375,86 @@ public class TraceLinkService implements FieldReferences {
     return new Page(items, items.size(), 1, Math.max(items.size(), 1));
   }
 
+  // ---------------------------------------------------------------- 낡은 링크 · 가리키는 기록
+
+  /**
+   * 기록의 낡은 링크 — 이 기록에서 나가는 살아 있는 링크 가운데 상대가 그 뒤 새 판이 됐거나(낡은 버전 참조) 보관된 것. 낡음은 기록의 추적 링크 목록과 같은 식이고,
+   * 그 상대가 원인인 이 기록의 재확인 대상이 있으면 그 표지를 붙인다. 볼 수 없는 상대는 줄 · 건수에서 뺀다.
+   */
+  @Transactional(readOnly = true)
+  public StalePage staleLinks(CurrentAccount current, UUID recordId, ListConditions conditions) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        "P-VIEW-CONTENT",
+        recordId,
+        () -> {
+          scope.organization(current.organizationId());
+          visible(current, recordId);
+          List<RecheckMark> marks = mapper.rechecks(recordId);
+          List<StaleItem> items = new ArrayList<>();
+          for (TraceLinkRow row : sorted(mapper.ofRecord(recordId, false, false))) {
+            boolean stale = row.otherLatest() > row.toVersion();
+            if ((!stale && !row.otherArchived())
+                || !permissions.allowed(current, "P-VIEW-CONTENT", row.otherProjectId())
+                || !matches(row, conditions.search())) {
+              continue;
+            }
+            RecheckMark mark = mark(marks, recordId, row.toId());
+            items.add(
+                new StaleItem(
+                    row.toId(),
+                    row.toVersion(),
+                    row.otherLatest(),
+                    stale,
+                    row.otherArchived(),
+                    mark != null && mark.close() == null,
+                    mark == null ? null : mark.targetId(),
+                    mark == null ? null : mark.targetVersion(),
+                    mark == null ? null : mark.close()));
+          }
+          return new StalePage(
+              slice(items, conditions), items.size(), conditions.page(), conditions.size());
+        });
+  }
+
+  /** 기본 차례 — 표시 상대의 종류, 그 안은 번호 */
+  private static List<TraceLinkRow> sorted(List<TraceLinkRow> rows) {
+    return rows.stream()
+        .sorted(
+            Comparator.comparing(TraceLinkRow::otherKind)
+                .thenComparing(TraceLinkRow::otherNo)
+                .thenComparing(TraceLinkRow::id))
+        .toList();
+  }
+
+  /** 찾기 — 표시 상대의 번호 · 제목 · 링크 종류 */
+  private static boolean matches(TraceLinkRow row, @Nullable String search) {
+    if (search == null) {
+      return true;
+    }
+    String needle = search.toLowerCase(Locale.ROOT);
+    return (row.otherNo() + ' ' + Objects.toString(row.otherTitle(), "") + ' ' + row.kind())
+        .toLowerCase(Locale.ROOT)
+        .contains(needle);
+  }
+
+  /** 영향받는 기록 · 원인 기록이 맞는 재확인 대상 가운데 첫 줄(열린 것이 먼저) */
+  private static @Nullable RecheckMark mark(List<RecheckMark> marks, UUID targetId, UUID causeId) {
+    for (RecheckMark mark : marks) {
+      if (mark.targetId().equals(targetId) && causeId.equals(mark.causeId())) {
+        return mark;
+      }
+    }
+    return null;
+  }
+
+  private static <T> List<T> slice(List<T> items, ListConditions conditions) {
+    int from = (int) Math.min(items.size(), conditions.offset());
+    int to = Math.min(items.size(), from + conditions.size());
+    return List.copyOf(items.subList(from, to));
+  }
+
   // ---------------------------------------------------------------- 칸 참조(기록 엔진이 부른다)
 
   @Override
@@ -393,6 +505,25 @@ public class TraceLinkService implements FieldReferences {
         throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "상위 관계가 돌게 됩니다");
       }
       at = mapper.currentParent(at);
+    }
+  }
+
+  /** 대상 조항 — 상대가 결정이고 그 결정의 지금 판에 그 번호의 조항이 있을 때만 받는다(없는 조항으로 조용히 잇지 않는다) */
+  private static void requireClause(RecordAccess.Snapshot to, @Nullable String clause) {
+    if (clause == null) {
+      return;
+    }
+    if (!DECISION.equals(to.kind())) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED, "/to_clause", "대상 조항은 결정을 가리킬 때만 고릅니다");
+    }
+    boolean found =
+        to.values().get(CLAUSES) instanceof List<?> lines
+            && lines.stream()
+                .anyMatch(
+                    line -> line instanceof Map<?, ?> map && clause.equals(map.get(CLAUSE_NO)));
+    if (!found) {
+      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/to_clause", "그 결정의 지금 판에 없는 조항입니다");
     }
   }
 

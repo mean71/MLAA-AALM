@@ -714,6 +714,48 @@
   "fail": true
  },
  {
+  "id": "S-84",
+  "area": "서버",
+  "key": "mlaa.ops-session.max",
+  "env": "—",
+  "mean": "서비스 관리자 계정의 세션 유효 시간 상한 — 조직 정책 값(기본 12시간)과 견주어 짧은 쪽",
+  "local": "2h [가설]",
+  "test": "같음",
+  "prod": "같음",
+  "kind": "공개 설정",
+  "who": "코드(yaml)",
+  "missing": "기본 2h",
+  "fail": false
+ },
+ {
+  "id": "S-85",
+  "area": "서버",
+  "key": "mlaa.ops-session.idle",
+  "env": "—",
+  "mean": "서비스 관리자 계정의 쉬는 시간 만료 상한 — 조직 정책 값(기본 30분)과 견주어 짧은 쪽",
+  "local": "15m [가설]",
+  "test": "같음",
+  "prod": "같음",
+  "kind": "공개 설정",
+  "who": "코드(yaml)",
+  "missing": "기본 15m",
+  "fail": false
+ },
+ {
+  "id": "S-86",
+  "area": "서버",
+  "key": "mlaa.signup-code.sends-per-source",
+  "env": "—",
+  "mean": "출발지 하나가 한 시간에 인증번호를 보낼 수 있는 수 — 넘으면 429",
+  "local": "20 (bootTestRun 실행만 1000)",
+  "test": "같음",
+  "prod": "같음",
+  "kind": "공개 설정",
+  "who": "코드(yaml)",
+  "missing": "기본 20",
+  "fail": false
+ },
+ {
   "id": "W-01",
   "area": "화면",
   "key": "import.meta.env.VITE_BUILD_ID",

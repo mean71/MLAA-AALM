@@ -173,6 +173,23 @@ describe('서버', () => {
     expect(text).not.toMatch(/\/secret\/\*/);
   });
 
+  test('서버 역할은 첫 서비스 관리자 이름 · 주소 두 이름만 더 읽는다(bootstrap 경로 전체가 아님)', () => {
+    const text = JSON.stringify(build().findResources('AWS::IAM::Policy'));
+    expect(text).toContain('/mlaa/test/bootstrap/name');
+    expect(text).toContain('/mlaa/test/bootstrap/email');
+    expect(text).not.toMatch(/\/bootstrap\/\*/);
+  });
+
+  test('배포 문서의 방식은 배포(기본) · 설치 · 다시 보내기 셋뿐이고 같은 배포 스크립트로 넘긴다', () => {
+    const docs = build().findResources('AWS::SSM::Document');
+    const deploy = Object.values(docs).find((d: any) => d.Properties.Name === 'mk1-test-deploy') as any;
+    const mode = deploy.Properties.Content.parameters.Mode;
+    expect(mode.default).toBe('deploy');
+    expect(mode.allowedValues).toEqual(['deploy', 'bootstrap', 'bootstrap-resend']);
+    expect(JSON.stringify(deploy.Properties.Content.mainSteps)).toContain('{{ Mode }}');
+    expect(deploy.Properties.Content.parameters.ImageDigest.allowedPattern).toBe('^sha256:[a-f0-9]{64}$');
+  });
+
   test('메일 보내기는 이 환경의 발신 주소로만', () => {
     build().hasResourceProperties('AWS::IAM::Policy', {
       PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
@@ -313,5 +330,20 @@ describe('환경 맥락 검사', () => {
   });
   test('환경 이름이 집합 밖이면 멈춘다', () => {
     expect(() => loadEnvContext(appFor('staging'), { synthOnly: true })).toThrow(/test 또는 prod/);
+  });
+});
+
+describe('게시 역할의 신뢰 주체', () => {
+  const subOf = (ctx: typeof testCtx) => {
+    const app = new cdk.App();
+    const t = Template.fromStack(new RegistryStack(app, 'reg', { ctx, env }));
+    const role = Object.values(t.findResources('AWS::IAM::Role')).find((r: any) => r.Properties.RoleName === 'mk1-test-publish') as any;
+    return role.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringEquals['token.actions.githubusercontent.com:sub'];
+  };
+  test('주체 앞머리가 없으면 저장소 이름으로 묶는다', () => {
+    expect(subOf(testCtx)).toBe('repo:owner/repo:environment:publish-test');
+  });
+  test('주체 앞머리가 있으면(ID가 든 꼴) 그것으로 묶는다', () => {
+    expect(subOf({ ...testCtx, githubSubjectPrefix: 'repo:owner@1/repo@2' })).toBe('repo:owner@1/repo@2:environment:publish-test');
   });
 });

@@ -1,0 +1,147 @@
+{
+ "kind": "컬럼",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "COL-",
+  "digits": 4,
+  "action": "P-DATA-DESIGN-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "col.table",
+   "type": "id",
+   "required": true,
+   "ref_kind": "테이블",
+   "link_kind": "포함"
+  },
+  {
+   "key": "col.order",
+   "type": "integer",
+   "required": true,
+   "min": 0
+  },
+  {
+   "key": "col.lname",
+   "type": "text",
+   "required": true,
+   "max": 200
+  },
+  {
+   "key": "col.pname",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "col.ldomain",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "col.ptype",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "col.len",
+   "type": "text",
+   "required": false,
+   "max": 50
+  },
+  {
+   "key": "col.notnull",
+   "type": "boolean",
+   "required": true
+  },
+  {
+   "key": "col.default",
+   "type": "text",
+   "required": false,
+   "max": 500
+  },
+  {
+   "key": "col.fk",
+   "type": "id",
+   "required": false,
+   "ref_kind": "컬럼",
+   "link_kind": "관련"
+  },
+  {
+   "key": "col.range",
+   "type": "text",
+   "required": false,
+   "max": 2000
+  },
+  {
+   "key": "col.pii",
+   "type": "boolean",
+   "required": true
+  },
+  {
+   "key": "col.enc",
+   "type": "boolean",
+   "required": true
+  },
+  {
+   "key": "col.view",
+   "type": "code",
+   "required": true,
+   "values": [
+    "둘 다",
+    "논리만",
+    "물리만"
+   ]
+  },
+  {
+   "key": "col.purge_mode",
+   "type": "code",
+   "required": false,
+   "values": [
+    "행 삭제",
+    "값 비움",
+    "명시적 파기 상태",
+    "표지 값",
+    "파기 대상 아님"
+   ]
+  },
+  {
+   "key": "col.purge_marker",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "col.avg_len",
+   "type": "integer",
+   "required": false,
+   "min": 0
+  }
+ ],
+ "store": {
+  "table": "data_column_version",
+  "columns": {
+   "col.table": "table_id",
+   "col.order": "sort_order",
+   "col.lname": "lname",
+   "col.pname": "pname",
+   "col.ldomain": "ldomain",
+   "col.ptype": "ptype",
+   "col.len": "len",
+   "col.notnull": "is_not_null",
+   "col.default": "default_value",
+   "col.fk": "fk_id",
+   "col.range": "range",
+   "col.pii": "pii",
+   "col.enc": "enc",
+   "col.view": "view",
+   "col.purge_mode": "purge_mode",
+   "col.purge_marker": "purge_marker",
+   "col.avg_len": "avg_len"
+  }
+ }
+}

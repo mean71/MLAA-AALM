@@ -64,6 +64,63 @@ export const PROJECT_NAV: NavTree = {
           icon: 'document',
           to: '/projects/:projectId/requirements',
         },
+        {
+          // 의사결정 메뉴는 현황 탭으로 연다 — 탭(현황 · 문서 · 결정 기록)은 결정 기록 화면의 주소 안에 있다
+          id: 'PG-DEC-01',
+          label: 'nav.decisions',
+          icon: 'document',
+          to: '/projects/:projectId/decisions?tab=overview',
+        },
+        {
+          id: 'PG-SCH-01',
+          label: 'nav.work',
+          icon: 'document',
+          to: '/projects/:projectId/work',
+        },
+      ],
+    },
+    {
+      label: 'nav.group.design',
+      items: [
+        {
+          // 아키텍처 설계 메뉴는 정의서 탭으로 연다 — 탭(문서 · 정의서 · 뷰 · 드라이버)은 정의서 화면의 틀 안에 있다
+          id: 'PG-DSN-01',
+          label: 'nav.architecture',
+          icon: 'document',
+          to: '/projects/:projectId/architecture',
+        },
+        {
+          // 상세 설계 메뉴는 현황 탭으로 연다 — 탭(현황 · 문서 · 프로그램 설계 · 시퀀스 · 상태 전이)은 주소의 tab
+          id: 'PG-DSN-40',
+          label: 'nav.detailedDesign',
+          icon: 'document',
+          to: '/projects/:projectId/design/detailed',
+        },
+        {
+          id: 'PG-DSN-41',
+          label: 'nav.authzMatrix',
+          icon: 'key',
+          to: '/projects/:projectId/design/authz-matrix',
+        },
+        {
+          id: 'PG-DSN-11',
+          label: 'nav.screenDesign',
+          icon: 'document',
+          to: '/projects/:projectId/design/screens',
+        },
+        {
+          id: 'PG-DSN-30',
+          label: 'nav.interfaces',
+          icon: 'document',
+          to: '/projects/:projectId/design/interfaces',
+        },
+        {
+          // 데이터 설계 메뉴는 현황 탭으로 연다 — 탭(현황 · 문서 · 관계 모델 · 테이블 정의서 · 무결성)은 주소의 질의에 있다
+          id: 'PG-DSN-27',
+          label: 'nav.dataDesign',
+          icon: 'document',
+          to: '/projects/:projectId/design/data',
+        },
       ],
     },
     {
@@ -90,7 +147,12 @@ export const PROJECT_NAV: NavTree = {
       ],
     },
   ],
-  bottom: null,
+  bottom: {
+    id: 'PG-SET-01',
+    label: 'nav.projectSettings',
+    icon: 'key',
+    to: '/projects/:projectId/settings',
+  },
 };
 
 /**
@@ -164,6 +226,14 @@ const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-CHG-01': 'page.changes.title',
   'PG-CHG-04': 'page.rechecks.title',
   'PG-REQ-12': 'page.requirementsDocument.title',
+  'PG-SET-01': 'page.projectSettings.title',
+  'PG-TRC-02': 'page.traceDocument.title',
+  'PG-DSN-27': 'page.dataDesign.title',
+  'PG-DSN-22': 'page.tableDetail.title',
+  'PG-DSN-01': 'page.architecture.title',
+  'PG-DSN-02': 'page.architectureViews.title',
+  'PG-REQ-08': 'page.architectureDrivers.title',
+  'PG-DSN-30': 'page.interfaces.title',
 };
 
 /** 주소로는 겹치지 않는 상세 화면의 위 단 — 정보 구조의 부모(상세 › 그 목록) */

@@ -26,6 +26,8 @@ class MapperDefinitionTests {
     Configuration configuration = configuration();
     for (String resource :
         List.of(
+            // 문서 매퍼가 작업 매퍼의 계층 번호 토막을 가져다 쓰므로 먼저 읽는다
+            "mapper/planning/work/WorkMapper.xml",
             "mapper/docs/DocumentMapper.xml",
             "mapper/audit/AuditLogMapper.xml",
             "mapper/records/RecordMapper.xml")) {

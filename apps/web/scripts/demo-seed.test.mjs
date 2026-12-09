@@ -4,12 +4,20 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   changeOf,
+  designBatches,
+  designItem,
+  designOrder,
+  designRecordId,
+  forbiddenIn,
+  resolveRefs,
+  validateDesignRecords,
   defaultStatePath,
   managementDigest,
   parseArgs,
   requirementDone,
   requirementFields,
   validateSeed,
+  versionsBeforeRecheck,
 } from './demo-seed-plan.mjs';
 
 const example = () =>
@@ -111,4 +119,207 @@ test('역할 주기의 입력 지문은 키 차례와 무관하게 같다', () =
   const b = managementDigest({ scope_prj_id: null, subject_id: 's', role_id: 'r' });
   assert.equal(a, b);
   assert.match(a, /^[0-9a-f]{64}$/);
+});
+
+test('줄 더하기는 새 줄 열쇠와 줄 전체, 줄 빼기는 그 줄 ID와 빈 값', () => {
+  const data = example();
+  const [req] = data.requirements;
+  const add = data.change_requests.find((c) => c.add_line);
+  assert.deepEqual(changeOf(add, [], req), [
+    {
+      path: { array: 'aci_lines', client_line_key: 'n1' },
+      new_value: {
+        'aci.text': '예시 기록의 지난 버전을 읽을 수 있다',
+        'aci.line_no': '1-3',
+        'aci.line_kind': '수용 기준',
+        'aci.release': 'R1',
+        'aci.moscow': '권장',
+        'aci.cleanup': '정리 전',
+      },
+    },
+  ]);
+  const remove = { key: 'c09', remove_line: '1-2' };
+  assert.deepEqual(changeOf(remove, [{ 'aci.line_no': '1-2', line_id: 4 }], req), [
+    { path: { array: 'aci_lines', line_id: 4 }, new_value: null },
+  ]);
+  assert.throws(() => changeOf(remove, [], req), /줄 1-2이 없다/);
+});
+
+test('줄 더하기는 승인본에 없는 줄만, 줄 빼기는 승인본에 있는 줄만', () => {
+  const data = example();
+  data.change_requests[1].add_line = '1-2';
+  data.change_requests.push({
+    ...data.change_requests[0],
+    key: 'c03',
+    set_line: undefined,
+    remove_line: '1-3',
+  });
+  delete data.change_requests[2].set_line;
+  const problems = validateSeed(data);
+  assert.ok(problems.some((p) => p.includes('승인본에 이미 있는 줄 1-2')));
+  assert.ok(problems.some((p) => p.includes('승인본에 없는 줄 1-3')));
+});
+
+test('기능 영역 승인과 적용 분야 — 쓴 계정이 승인하거나 값 목록 밖이면 막는다', () => {
+  const data = example();
+  assert.deepEqual(requirementFields(data.requirements[0], 1, 'a')['rqa.area'], ['보안']);
+  data.areas[0].author = 'approver';
+  data.requirements[0].fields = ['보안', '접근성'];
+  const problems = validateSeed(data);
+  assert.ok(problems.some((p) => p.includes('기능 영역 a01: 쓴 계정과 승인하는 계정이 같다')));
+  assert.ok(problems.some((p) => p.includes('적용 분야는 데이터 · 보안 · 성능')));
+});
+
+test('재확인 닫기 — 영향 없음은 이유, 갱신함은 마지막 버전을 미룬 요구에만, 링크가 있어야', () => {
+  const data = example();
+  data.recheck_closes.push({ target: 'r002', cause: 'r001', close: '갱신함', by: 'writer' });
+  data.recheck_closes.push({ target: 'r001', cause: 'r002', close: '영향 없음', by: 'writer' });
+  const problems = validateSeed(data);
+  assert.ok(problems.some((p) => p.includes('갱신함은 마지막 버전을 미룬 요구에만')));
+  assert.ok(problems.some((p) => p.includes('영향 없음은 이유가 있어야 한다')));
+  assert.ok(problems.some((p) => p.includes('r001가 r002를 가리키는 링크가 없다')));
+});
+
+test('마지막 버전을 미룬 요구는 처음 싣는 단계에서 버전 하나 덜 만든다', () => {
+  const req = {
+    ...example().requirements[1],
+    versions: [{}, {}],
+    approval: 'none',
+    defer_last: true,
+  };
+  assert.equal(versionsBeforeRecheck(req), 1);
+  assert.equal(requirementDone(req, { version: 1 }), true);
+  assert.equal(versionsBeforeRecheck(example().requirements[0]), 2);
+});
+
+test('한 번 쓰는 로그인 길 — 다시 연결할 계정 열쇠를 받는다', () => {
+  const out = parseArgs([
+    '--base',
+    'http://localhost:5173',
+    '--data',
+    'd.json',
+    '--relink',
+    'approver',
+  ]);
+  assert.equal(out.relink, 'approver');
+});
+
+// ── 설계 산출물 기록 ──────────────────────────────────────────────
+const designRecords = () => [
+  {
+    key: 'd-b',
+    kind: '화면 설계서',
+    author: 'owner',
+    title: '목록 설계',
+    fields: { 'sds.screen': { ref: 's-b' } },
+  },
+  {
+    key: 's-b',
+    kind: '화면',
+    author: 'owner',
+    title: '목록',
+    fields: { 'scr.parent': { ref: 's-a' } },
+  },
+  { key: 's-a', kind: '화면', author: 'owner', title: '홈', fields: {} },
+  {
+    key: 'd-a',
+    kind: '화면 설계서',
+    author: 'owner',
+    title: '홈 설계',
+    fields: { 'sds.screen': { ref: 's-a' } },
+  },
+];
+
+test('설계 기록은 가리키는 종류 먼저, 같은 종류 안에서는 부모 먼저 싣는다', () => {
+  assert.deepEqual(
+    designOrder(designRecords()).map((r) => r.key),
+    ['s-a', 's-b', 'd-b', 'd-a'],
+  );
+});
+
+test('설계 기록의 검사 — 없는 기록 · 고리 · 없는 계정 · 금지 무늬를 막는다', () => {
+  assert.deepEqual(validateDesignRecords(designRecords(), ['owner']), []);
+  const bad = designRecords();
+  bad[2].fields = { 'scr.parent': { ref: 's-b' } };
+  bad[0].fields['sds.screen'] = { ref: '없음' };
+  bad[3].author = 'nobody';
+  bad[1].title = '목록 — C:/Users/someone/notes';
+  const errors = validateDesignRecords(bad, ['owner']);
+  assert.ok(errors.some((e) => e.includes('없는 기록 없음')));
+  assert.ok(errors.some((e) => e.includes('고리')));
+  assert.ok(errors.some((e) => e.includes('없는 계정 nobody')));
+  assert.ok(errors.some((e) => e.includes('개인 작업 경로')));
+  assert.deepEqual(forbiddenIn('결정 이유 — 담당이 정함'), []);
+  assert.deepEqual(forbiddenIn('근거 ' + 'A' + 'R-12 · ' + 'Q' + '-0048-22'), ['내부 관리 번호']);
+});
+
+test('설계 기록 ID는 실은 적이 있으면 그 ID, 없으면 지금 시각의 7판 ID', () => {
+  const now = Date.UTC(2026, 11, 8);
+  const a = designRecordId({}, 's-a', now, Buffer.alloc(10, 0xab));
+  assert.match(a, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(parseInt(a.replace(/-/g, '').slice(0, 12), 16), now);
+  assert.equal(designRecordId({ 's-a': 'old' }, 's-a', now), 'old');
+  assert.notEqual(designRecordId({}, 's-a'), designRecordId({}, 's-a'));
+  assert.deepEqual(
+    resolveRefs({ x: { ref: 's-a' }, y: [{ ref: 's-a' }], z: 1 }, () => 'ID'),
+    {
+      x: 'ID',
+      y: ['ID'],
+      z: 1,
+    },
+  );
+});
+
+test('서버에 없으면 만들고, 같으면 건너뛰고, 다르면 지금 버전에서 줄 ID를 이어 받아 고친다', () => {
+  const record = { key: 'd-a', kind: '화면 설계서', title: '홈 설계' };
+  const fields = { 'sds.screen': 'S', sci_lines: [{ 'sci.no': '1', 'sci.name': '제목' }] };
+  assert.equal(designItem(record, 'ID', fields, null).op, '만들기');
+  const existing = {
+    title: '홈 설계',
+    version: 3,
+    field_values: {
+      'sds.screen': 'S',
+      sci_lines: [{ line_id: 7, 'sci.no': '1', 'sci.name': '제목' }],
+    },
+  };
+  assert.equal(designItem(record, 'ID', fields, existing), null);
+  const changed = { ...fields, sci_lines: [{ 'sci.no': '1', 'sci.name': '머리 제목' }] };
+  const item = designItem(record, 'ID', changed, existing, { sci_lines: 'sci.no' });
+  assert.equal(item.op, '고치기');
+  assert.equal(item.base_version, 3);
+  assert.deepEqual(item.field_values.sci_lines, [
+    { line_id: 7, 'sci.no': '1', 'sci.name': '머리 제목' },
+  ]);
+});
+
+test('일괄 쓰기는 같은 계정 · 종류끼리 50건씩, 같은 요청이면 같은 멱등 열쇠', () => {
+  const items = Array.from({ length: 120 }, (_, i) => ({
+    author: 'owner',
+    kind: i < 110 ? '화면' : '화면 설계서',
+    body: { op: '만들기', client_key: `k${i}` },
+  }));
+  const batches = designBatches(items);
+  assert.deepEqual(
+    batches.map((b) => [b.kind, b.request.items.length]),
+    [
+      ['화면', 50],
+      ['화면', 50],
+      ['화면', 10],
+      ['화면 설계서', 10],
+    ],
+  );
+  assert.equal(batches[0].request.mode, '전부 아니면 없음');
+  assert.equal(designBatches(items)[1].idempotencyKey, batches[1].idempotencyKey);
+  assert.notEqual(batches[0].idempotencyKey, batches[1].idempotencyKey);
+});
+
+test('서버가 칸 차례를 바꿔 돌려주거나 빈 배열을 더해도 같은 기록이면 건너뛴다', () => {
+  const record = { key: 's', kind: '화면 설계서', title: '설계' };
+  const fields = { a: 1, lines: [{ no: 1, name: 'x' }] };
+  const existing = {
+    version: 2,
+    title: '설계',
+    field_values: { empty: [], lines: [{ name: 'x', line_id: 'L1', no: 1 }], a: 1 },
+  };
+  assert.equal(designItem(record, 'id', fields, existing), null);
 });

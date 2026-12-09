@@ -1,5 +1,6 @@
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
+  DEFAULT_APPEARANCE,
   isAppearance,
   resolveAppearance,
   type Appearance,
@@ -23,9 +24,9 @@ export const ThemeContext = createContext<ThemeValue | null>(null);
 function readStored(): Appearance {
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    return isAppearance(stored) ? stored : 'system';
+    return isAppearance(stored) ? stored : DEFAULT_APPEARANCE;
   } catch {
-    return 'system';
+    return DEFAULT_APPEARANCE;
   }
 }
 

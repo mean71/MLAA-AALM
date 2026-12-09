@@ -24,3 +24,20 @@
 - 단순 조회는 useQ(Q ID, SDK 매개변수)를 쓴다. 복합 조회·쓰기 조립·캐시 갱신은 features의 api, 입력 검증·표시 변환·화면 상태는 model이 맡는다.
 - 활성화의 POST 읽기와 전체 쪽을 합친 기능 영역 목록은 api가 감싼다. 생성 SDK의 요청을 유지한다.
 - 클라이언트 가드는 편의 판정이다. 서버가 호출마다 권한을 판정한다.
+
+## 기록 쓰기 공통 틀 — 모듈이 받아 쓰는 법
+
+공통 부품은 `src/features/foundation/records`의 index에서만 가져온다. 본보기는 설계의 인터페이스 화면(`src/features/design/interfaces`의 api-screen · api-write)이다.
+
+- 화면 정의(KindScreen) 하나를 만든다. 칸 키 · 형 · 글자 수 · 꼭 있어야 하는지는 서버의 종류 정의와 같게 둔다.
+  - 칸 형: text(여러 줄이면 multiline) · code(options) · code-list · id(고를 거리는 choices로) · boolean · integer · date. max · pattern(정규식과 까닭) · hint · readOnly를 칸에 둔다.
+  - 다른 기록을 가리키는 칸은 format으로 이름표 글을 만든다. 줄 배열이 「다른 기록 고르기」면 pick으로 그 칸을 적는다.
+  - data-design-id는 칸의 designId로 단다.
+- 편집: RecordEditor를 옆 패널로 둔다(창을 띄우지 않는다). 꼭 있어야 하는 칸에는 표시를 하지 않고, 아닌 칸에만 「선택」이 붙는다.
+  - 만들기는 createRecord, 고치기는 saveRecord(base_version과 열 때의 모습을 넘긴다). 저장 뒤 useRecordWriteRefresh로 목록 · 상세를 다시 읽는다.
+  - 고치기에는 readLatest(readLatestRecord)를 넘긴다. 서버가 409(version_conflict)로 거부하면 틀이 지금 판을 다시 읽어 달라진 칸을 보이고, 「다시 읽기」나 「내 것 다시 적용」을 고르게 한다. 다시 적용한 뒤에도 저장은 사람이 누른다.
+  - 바뀐 것이 있으면 「바뀐 것 있음」이 보이고, 닫기 · 취소는 그 자리에서 한 번 묻는다. 서버의 칸 오류(422)는 그 칸 아래에 보인다.
+- 버전 비교: RecordVersionDiff에 같은 화면 정의를 넘긴다. 이력 패널(RecordHistoryPanel)에 screen을 넘기면 버전 탭이 이것으로 바뀐다.
+- 휴지통: 지우기 확인은 TrashConfirm(여러 개를 골라도 한 번), 휴지통 보기는 TrashList(kind · label). 승인된 적 없는 기록은 휴지통으로 가고 복원할 수 있다. 승인된 기록은 「범위에서 빼기」 버전이 되므로 종류에 상태 칸이 있어야 한다.
+- 목록: RecordListFrame의 조건 줄을 그대로 쓰고, 묶기가 필요하면 grouping과 useGroupFolding을 넘긴다. 쪽 나누기는 그대로 남는다.
+- 다 붙이면 screen-items.json의 그 화면 항목 판정을 고치고, 흐름 시험 하나로 만들기부터 되살리기까지 잇는다(본보기: tests/e2e/interfaces-write.spec.ts).

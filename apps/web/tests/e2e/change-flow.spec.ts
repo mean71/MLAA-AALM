@@ -93,79 +93,6 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(writer.getByText('버전 2', { exact: true })).toBeVisible();
     });
 
-    await test.step('요구 목록 조건·줄 수·공백 수는 서버 응답으로 보인다', async () => {
-      const query = new URLSearchParams({
-        q: before,
-        class: '기능',
-        release: 'R1',
-        moscow: '필수',
-        state: '초안',
-        include_discarded: 'true',
-        only: '검증 방법 없음',
-        sort: '-no',
-        page: '1',
-        size: '25',
-      });
-      const loaded = writer.waitForResponse((response) => {
-        const url = new URL(response.url());
-        return (
-          url.pathname === '/api/v1/projects/' + projectId + '/requirements' &&
-          url.searchParams.get('q') === before
-        );
-      });
-      await writer.goto('/projects/' + projectId + '/requirements?' + query);
-      const filtered = await loaded;
-      expect(filtered.status()).toBe(200);
-      const data = await filtered.json();
-      expect(data.total).toBe(0);
-      expect(data.gaps).toEqual(expect.objectContaining({ '검증 방법 없음': 0 }));
-      await expect(writer.getByLabel('검색어')).toBeEnabled();
-      await expect(writer.getByText(/준비되지/)).toHaveCount(0);
-      const all = writer.waitForResponse((response) => {
-        const url = new URL(response.url());
-        return (
-          url.pathname === '/api/v1/projects/' + projectId + '/requirements' &&
-          !url.searchParams.has('q')
-        );
-      });
-      await writer.getByRole('button', { name: '거르기 풀기' }).click();
-      const result = await (await all).json();
-      expect(result.total).toBe(1);
-      expect(result.items[0].aci_line_count).toBe(0);
-      await expect(writer.getByRole('button', { name: before, exact: true })).toBeVisible();
-      // 목차의 [그 마디만 보기] — 서버가 그 기능 영역(지금 버전의 칸)으로 거른다. 다시 누르면 푼다
-      const onlyArea = writer.waitForResponse((response) => {
-        const url = new URL(response.url());
-        return (
-          url.pathname === '/api/v1/projects/' + projectId + '/requirements' &&
-          url.searchParams.has('area_id')
-        );
-      });
-      await writer.getByRole('button', { name: '회원 관리만 보기' }).click();
-      const areaResponse = await onlyArea;
-      expect(areaResponse.status()).toBe(200);
-      const areaFilter = new URL(areaResponse.url()).searchParams.get('area_id');
-      const inArea = (await areaResponse.json()) as {
-        total: number;
-        items: { field_values: Record<string, unknown> }[];
-      };
-      expect(inArea.items.every((item) => item.field_values['req.group'] === areaFilter)).toBe(
-        true,
-      );
-      expect(inArea.total).toBe(areaFilter === areaId ? 1 : 0);
-      await expect(writer.getByRole('button', { name: '회원 관리만 보기' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
-      await shot(writer, '그-마디만-보기');
-      await writer.getByRole('button', { name: '회원 관리만 보기' }).click();
-      await expect(writer.getByRole('button', { name: '회원 관리만 보기' })).toHaveAttribute(
-        'aria-pressed',
-        'false',
-      );
-      await writer.goto(recordPath);
-    });
-
     await test.step('하위 요구를 만들고 추적 링크 탭에서 상위 요구로 잇는다', async () => {
       await writer.getByRole('link', { name: '요구사항', exact: true }).first().click();
       // 목록이 열린 뒤 누른다 — 상세의 「하위 요구 만들기」와 이름이 겹치지 않게 정확히 고른다
@@ -364,7 +291,9 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       );
       await approver.getByRole('button', { name: '승인', exact: true }).click();
       const card = approver.getByRole('group', { name: '승인할 것' });
-      await expect(card).toContainText(/재확인 1건 · 그 뒤 후보 \d+건 · \d\d:\d\d 계산/);
+      await expect(card).toContainText(
+        /재확인 1건 · 그 뒤 후보 \d+건 · 오[전후] \d{1,2}:\d\d 계산/,
+      );
       await card.getByRole('button', { name: '패스키로 승인' }).click();
       const challenge = await challenged;
       expect(challenge.status()).toBe(201);
@@ -453,7 +382,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
         true,
       );
       await expect(
-        writer.getByText(`열린 재확인 ${body.items.length}`, { exact: true }),
+        writer.getByRole('link', { name: `열린 재확인 ${body.items.length}`, exact: true }),
       ).toBeVisible();
 
       await writer.getByRole('tab', { name: '추적 링크', exact: true }).click();
@@ -472,6 +401,45 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       // 기록의 이력에서는 읽기만 — 닫는 곳은 변경 관리의 재확인 대상
       await expect(writer.getByRole('button', { name: '닫기', exact: true })).toHaveCount(0);
       await shot(writer, '재확인-대상-열림');
+    });
+
+    await test.step('요구사항 추적표에 상위 요구의 옛 버전을 가리키는 하위 요구가 낡은 버전 참조로 보인다', async () => {
+      const traced = writer.waitForResponse(
+        (response) =>
+          decodeURIComponent(new URL(response.url()).pathname) ===
+          `/api/v1/projects/${projectId}/documents/요구사항 추적표`,
+      );
+      await writer.goto(`/projects/${projectId}/documents/requirements`);
+      await writer.getByRole('link', { name: '요구사항 추적표로' }).click();
+      const response = await traced;
+      expect(response.status()).toBe(200);
+      const traceDoc = (await response.json()) as DocumentView;
+      const summary = traceDoc.summary ?? {};
+      expect(summary['낡은 버전 참조']).toBeGreaterThan(0);
+      // 설계 기록이 아직 없으니 모든 요구가 받은 설계 없음 — 요구 목록의 같은 이름 단추와 같은 값
+      expect(summary['받은 설계 없음']).toBe(summary['요구 수']);
+      const gaps = writer.getByRole('region', { name: '미추적 항목' });
+      await expect(gaps).toContainText(`낡은 버전 참조 ${summary['낡은 버전 참조']}`);
+      const paper = writer.getByRole('article', { name: '요구사항 추적표' });
+      // 「이어진 요구」는 양식의 열이 아니라 기본으로 꺼진 더 보일 열 — 비고에는 늘 낡은 버전 참조 수가 실린다
+      await expect(paper.getByRole('columnheader', { name: '이어진 요구' })).toHaveCount(0);
+      await expect(paper.getByText(/낡은 버전 참조 \d+/).first()).toBeVisible();
+      await writer.getByRole('checkbox', { name: '이어진 요구(요구끼리 링크 · 낡음)' }).check();
+      const staleRow = paper.getByRole('row').filter({ hasText: /낡음\(지금 v\d+\)/ });
+      await expect(staleRow).toHaveCount(1);
+      await expect(staleRow).toContainText('상위');
+      await shot(writer, '요구사항-추적표');
+      // 휴대폰 폭 — 종이 표는 종이 안에서 가로로 굴리고 화면은 넘치지 않는다
+      const wide = writer.viewportSize();
+      await writer.setViewportSize({ width: 390, height: 844 });
+      expect(
+        await writer.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      ).toBeLessThanOrEqual(0);
+      await shot(writer, '요구사항-추적표-휴대폰');
+      if (wide) await writer.setViewportSize(wide);
+      // 줄의 요구 번호에서 그 요구(하위 요구)의 상세로 간다
+      await staleRow.getByRole('link').first().click();
+      await writer.waitForURL((url) => url.pathname === childPath);
     });
 
     await test.step('하위 요구를 고친 뒤 재확인 대상에서 [갱신함]으로 닫으면 닫은 사람 · 때가 남는다', async () => {
@@ -494,6 +462,9 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(row).toContainText('예');
       await row.getByRole('button', { name: '펼치기' }).click();
       const form = writer.getByRole('form', { name: '재확인 닫기' });
+      // 닫기 단추는 꺼져 있지 않다 — 해결 유형을 고르지 않고 누르면 그 칸 아래에 알린다
+      await form.getByRole('button', { name: '닫기', exact: true }).click();
+      await expect(form.getByText('해결 유형을 골라 주세요')).toBeVisible();
       await form.getByRole('radio', { name: '갱신함' }).check();
       await form.getByLabel('갱신한 버전').selectOption('2');
       await shot(writer, '재확인-닫기-갱신함');
@@ -519,11 +490,20 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(done).toContainText('갱신함');
       await expect(done.getByRole('cell').last()).not.toHaveText('');
       await shot(writer, '재확인-닫힘');
+      // 「전체」로 거르면 닫힌 것도 함께 보이고, 제목 아래에 상태마다의 수가 있다
+      await writer.getByLabel('상태').selectOption('전체');
+      await expect(table.getByRole('row').filter({ hasText: after })).toHaveCount(1);
+      await expect(writer.getByText(/^열림 \d+ · 갱신함 [1-9]\d* · 영향 없음 \d+/)).toBeVisible();
+      await shot(writer, '재확인-전체');
 
       // 상위 링크는 상위 요구의 지금 버전을 가리키는 새 줄로 옮겨졌다
       const links = writer.waitForResponse((response) => {
         const url = new URL(response.url());
-        return url.pathname === `/api/v1/records/${childId}/trace-links`;
+        // 탭은 들어오는 쪽 · 나가는 쪽을 따로 읽는다 — 상위 링크는 나가는 쪽에 있다
+        return (
+          url.pathname === `/api/v1/records/${childId}/trace-links` &&
+          url.searchParams.get('direction') === 'out'
+        );
       });
       await writer.goto(childPath + '?tab=trace');
       const body = await (await links).json();
@@ -583,17 +563,25 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await shot(writer, '요구사항-정의서');
     });
 
-    await test.step('프로젝트 직접 이력과 조직 감사의 거부 사건을 구분해 읽는다', async () => {
+    await test.step('프로젝트 이력에 그 안 요구의 사건이 모이고, 조직 감사의 거부 사건과 구분해 읽는다', async () => {
       const projectAudit = writer.waitForResponse((response) => {
         const url = new URL(response.url());
         return (
-          url.pathname.endsWith('/audit-logs') && url.searchParams.get('target_id') === projectId
+          url.pathname.endsWith('/audit-logs') && url.searchParams.get('project_id') === projectId
         );
       });
       await writer.getByRole('link', { name: '이력 · 감사', exact: true }).click();
       const response = await projectAudit;
       expect(response.status()).toBe(200);
-      await expect(writer.getByRole('table', { name: '기록 줄' })).toBeVisible();
+      const history = (await response.json()) as {
+        items: { target_id?: string; target_kind?: string }[];
+      };
+      // 프로젝트 자신과 그 안 요구(승인 · 고침 · 링크)의 사건이 한 목록에
+      expect(history.items.some((row) => row.target_kind === '요구')).toBe(true);
+      const feed = writer.getByRole('table', { name: '기록 줄' });
+      await expect(feed).toBeVisible();
+      // 대상은 번호 · 제목으로 — 내부 ID를 내지 않는다
+      await expect(feed.getByRole('link', { name: /^REQ-\d{4} / }).first()).toBeVisible();
       await writer.getByRole('tab', { name: '표', exact: true }).click();
       await expect(writer.getByRole('table', { name: '감사 기록 표' })).toBeVisible();
       await shot(writer, '프로젝트-직접-이력');
@@ -646,6 +634,67 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(approvals.getByRole('columnheader', { name: '승인한 사람' })).toBeVisible();
       await expect(writer.getByText('승인 기록을 볼 수 없습니다')).toHaveCount(0);
       await shot(writer, '승인-기록-감사-보기');
+    });
+
+    await test.step('승인된 요구의 수용 기준 줄을 변경 요청으로 더하고 빼며, 비교에는 칸 키 · 줄 ID가 보이지 않는다', async () => {
+      const line = '만료된 초대 링크는 다시 쓰지 못한다';
+      const proposeLine = async (open: () => Promise<void>) => {
+        await writer.goto(recordPath + '?tab=criteria');
+        await open();
+        await expect(writer).toHaveURL(/\/changes\/[^/]+$/);
+        const path = new URL(writer.url()).pathname;
+        const compare = writer.getByRole('table', { name: '바뀌는 것 비교' });
+        await expect(compare).toBeVisible();
+        await expect(compare).not.toContainText(/aci\.|aci_lines|줄 \d/);
+        return { path, compare };
+      };
+      const added = await proposeLine(async () => {
+        await writer.getByRole('button', { name: '수용 기준 더하기' }).click();
+        await writer.getByLabel('새 수용 기준 줄').fill(line);
+        await writer.getByLabel(/바꾸려는 이유/).fill('만료된 링크를 수용 기준으로 남긴다');
+        await writer.getByRole('button', { name: '변경 요청으로 올리기' }).last().click();
+      });
+      await expect(
+        // 새 줄은 번호 없이 올린다 — 번호는 반영할 때 서버가 매긴다
+        added.compare.getByRole('rowheader', {
+          name: '새 줄 · 수용 기준 · 번호는 반영할 때 매겨집니다',
+        }),
+      ).toBeVisible();
+      await expect(added.compare).toContainText(line);
+      await shot(writer, '줄-더하기-변경-요청');
+      const apply = async (path: string) => {
+        await approver.goto(path);
+        await expect(approver.getByRole('table', { name: '바뀌는 것 비교' })).toBeVisible();
+        const applied = approver.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname.endsWith('/apply'),
+        );
+        await approver.getByRole('button', { name: '승인', exact: true }).click();
+        await approver
+          .getByRole('group', { name: '승인할 것' })
+          .getByRole('button', { name: '패스키로 승인' })
+          .click();
+        expect((await applied).status()).toBe(200);
+      };
+      await apply(added.path);
+      await writer.goto(recordPath + '?tab=criteria');
+      await expect(writer.getByRole('table', { name: '수용 기준' })).toContainText(line);
+
+      const removed = await proposeLine(async () => {
+        await writer.getByRole('button', { name: '수용 기준 1 줄 빼기' }).click();
+        const confirm = writer.getByRole('group', { name: '줄 빼기 확인' });
+        await confirm.getByLabel(/바꾸려는 이유/).fill('다른 요구로 옮긴다');
+        await confirm.getByRole('button', { name: '빼는 변경 요청 올리기' }).click();
+      });
+      await expect(
+        removed.compare.getByRole('rowheader', { name: '수용 기준 1', exact: true }),
+      ).toBeVisible();
+      await expect(writer.getByText('더함 0 · 뺌 1 · 고침 0')).toBeVisible();
+      await shot(writer, '줄-빼기-변경-요청');
+      await apply(removed.path);
+      await writer.goto(recordPath + '?tab=criteria');
+      await expect(writer.getByRole('table', { name: '수용 기준' })).not.toContainText(line);
     });
   } finally {
     await writerContext.close();

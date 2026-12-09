@@ -14,9 +14,11 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.AuthorizationPort.Judgement;
+import dev.mlaa.global.port.ProjectStatePort;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,6 +28,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>감사의 주인은 이 틀 하나다 — 허용은 저장과 같은 트랜잭션에, 권한 거부 · 업무 검사 거부 · 버전 충돌은 트랜잭션 밖에서 한 번 남긴다(감사 쓰기가 바깥이 끝난 뒤
  * 따로 된 트랜잭션으로 넣는다). 권한은 감사 부작용 없는 판정으로 묻는다.
+ *
+ * <p>보관한 프로젝트의 쓰기는 권한 판정 바로 뒤에서 거부한다(같은 요청의 다시 보내기는 처음 결과를 돌려준다) — 이 틀을 지나는 쓰기는 모두 같은 판정을 받는다.
  */
 @Service
 public class WriteTemplateService implements WriteTemplate {
@@ -33,6 +37,7 @@ public class WriteTemplateService implements WriteTemplate {
   private final AuditLog audit;
   private final DbScope scope;
   private final RequestLedger ledger;
+  private final ProjectStatePort projects;
   private final TransactionTemplate transactions;
 
   public WriteTemplateService(
@@ -40,11 +45,13 @@ public class WriteTemplateService implements WriteTemplate {
       AuditLog audit,
       DbScope scope,
       RequestLedger ledger,
+      ProjectStatePort projects,
       PlatformTransactionManager manager) {
     this.permissions = permissions;
     this.audit = audit;
     this.scope = scope;
     this.ledger = ledger;
+    this.projects = projects;
     this.transactions = new TransactionTemplate(manager);
   }
 
@@ -69,6 +76,7 @@ public class WriteTemplateService implements WriteTemplate {
               // 처음 결과를 그대로 — 저장도 감사도 다시 하지 않는다(효과는 처음 요청에서 이미 남았다)
               return earlier;
             }
+            projects.requireWritable(command.projectId());
             step.checkVersion();
             step.validate();
             T result = step.apply();
@@ -76,7 +84,8 @@ public class WriteTemplateService implements WriteTemplate {
                 AuditActor.of(current),
                 AuditEntry.of(command.actionId(), step.targetId(result))
                     .versions(step.baseVersion(), step.newVersion(result))
-                    .judged(judgement.basis(), judgement.sourceVersion()));
+                    .judged(
+                        withNote(judgement.basis(), step.auditNote()), judgement.sourceVersion()));
             if (resultType != null) {
               ledger.complete(command, result);
             }
@@ -99,5 +108,13 @@ public class WriteTemplateService implements WriteTemplate {
       }
       throw e;
     }
+  }
+
+  /** 판정 근거 뒤에 처리 종류를 고정 키로 붙인다(버전이 생기지 않는 쓰기 — 휴지통으로 · 휴지통에서 꺼냄을 가르려고) */
+  private static @Nullable String withNote(@Nullable String basis, @Nullable String note) {
+    if (note == null) {
+      return basis;
+    }
+    return basis == null ? "처리=" + note : basis + ";처리=" + note;
   }
 }

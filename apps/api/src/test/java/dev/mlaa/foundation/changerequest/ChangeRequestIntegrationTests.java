@@ -516,6 +516,208 @@ class ChangeRequestIntegrationTests {
     assertThat(count("select count(*) from mlaa.change_request")).isZero();
   }
 
+  /** 수용 기준 줄 하나 — 본문 · 하위 번호만 바꿔 쓴다 */
+  private static String line(String text, String lineNo) {
+    return String.join(
+        ",",
+        "{\"aci.text\":\"" + text + "\"",
+        "\"aci.line_no\":\"" + lineNo + "\"",
+        "\"aci.line_kind\":\"수용 기준\"",
+        "\"aci.release\":\"R1\"",
+        "\"aci.moscow\":\"필수\"",
+        "\"aci.cleanup\":\"정리됨\"",
+        "\"verify_methods\":[\"시험\"]}");
+  }
+
+  /** 수용 기준 두 줄을 가진 판 2를 만들고 승인한 뒤 줄 ID 둘을 돌려준다 */
+  private int[] approvedWithTwoLines() throws Exception {
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record,
+                """
+                {"base_version":1,"title":"첫 요구","field_values":{"req.class":"기능","req.status":"후보",
+                 "req.group":"%s","req.order":1,"aci_lines":[%s,%s]}}
+                """
+                    .formatted(area, line("첫 줄", "1"), line("둘째 줄", "2")),
+                admin))
+        .andExpect(status().isOk());
+    approval(admin, adminDevice, "요구", record, 2);
+    JsonNode lines =
+        flows
+            .body(mvc.perform(get("/api/v1/records/" + record).cookie(admin)))
+            .path("field_values")
+            .path("aci_lines");
+    return new int[] {lines.get(0).path("line_id").asInt(), lines.get(1).path("line_id").asInt()};
+  }
+
+  @Test
+  void 변경_요청으로_딸린_줄을_더하고_빼고_고쳐_반영한다() throws Exception {
+    int[] ids = approvedWithTwoLines();
+    Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
+    grantProjectRole(member, Seeds.PROJECT_MEMBER_ROLE);
+    String request =
+        flows
+            .body(
+                propose(
+                        member,
+                        2,
+                        """
+                        {"path":{"array":"aci_lines","line_id":%d},"new_value":null},
+                        {"path":{"array":"aci_lines","client_line_key":"n1"},"new_value":%s},
+                        {"path":{"field":"aci.moscow","array":"aci_lines","line_id":%d},"new_value":"권장"}
+                        """
+                            .formatted(ids[0], line("새 줄", "3"), ids[1]))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    // 올리기만 해서는 대상이 바뀌지 않는다. 비교의 이전 값: 빼는 줄은 그 줄 전체, 새 줄은 없음
+    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+        .andExpect(jsonPath("$.version").value(2))
+        .andExpect(jsonPath("$.field_values.aci_lines.length()").value(2));
+    JsonNode changes =
+        flows
+            .body(mvc.perform(get("/api/v1/change-requests/" + request).cookie(member)))
+            .path("targets")
+            .get(0)
+            .path("changes");
+    assertThat(changes.size()).isEqualTo(3);
+    for (JsonNode change : changes) {
+      JsonNode path = change.path("path");
+      if (path.has("client_line_key")) {
+        assertThat(path.path("client_line_key").asString()).isEqualTo("n1");
+        assertThat(path.has("field")).isFalse();
+        assertThat(change.path("old").isMissingNode() || change.path("old").isNull()).isTrue();
+        assertThat(change.path("new_value").path("aci.text").asString()).isEqualTo("새 줄");
+      } else if (!path.has("field")) {
+        assertThat(path.path("line_id").asInt()).isEqualTo(ids[0]);
+        assertThat(change.path("old").path("aci.text").asString()).isEqualTo("첫 줄");
+        assertThat(change.path("new_value").isMissingNode() || change.path("new_value").isNull())
+            .isTrue();
+      } else {
+        assertThat(change.path("old").asString()).isEqualTo("필수");
+      }
+    }
+    // 줄 단위 경로 · 줄 묶음 값도 계약의 응답 꼴에 맞는다
+    mvc.perform(get("/api/v1/change-requests/" + request).cookie(admin))
+        .andExpect(responseSchema("/api/v1/change-requests/{change_request_id}"));
+    mvc.perform(get("/api/v1/projects/" + project + "/change-requests").cookie(admin))
+        .andExpect(responseSchema("/api/v1/projects/{project_id}/change-requests"));
+
+    String approvalId = approval(admin, adminDevice, "변경 요청", request, 0);
+    apply(admin, request, approvalId).andExpect(status().isOk());
+    JsonNode lines =
+        flows
+            .body(mvc.perform(get("/api/v1/records/" + record).cookie(admin)))
+            .path("field_values")
+            .path("aci_lines");
+    assertThat(lines.size()).isEqualTo(2);
+    assertThat(lines.get(0).path("line_id").asInt()).isEqualTo(ids[1]);
+    assertThat(lines.get(0).path("aci.moscow").asString()).isEqualTo("권장");
+    assertThat(lines.get(1).path("aci.text").asString()).isEqualTo("새 줄");
+    // 새 줄은 기록 엔진이 다음 줄 ID를 매긴다 — 뺀 줄의 ID를 다시 쓰지 않는다
+    assertThat(lines.get(1).path("line_id").asInt()).isGreaterThan(ids[1]);
+    assertThat(lines.get(1).has("client_line_key")).isFalse();
+    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.approved_version").value(3));
+  }
+
+  @Test
+  void 변경_요청으로_더한_줄의_번호는_반영할_때_매기고_뺀_줄의_번호를_다시_쓰지_않는다() throws Exception {
+    int[] ids = approvedWithTwoLines();
+    Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
+    grantProjectRole(member, Seeds.PROJECT_MEMBER_ROLE);
+    // 끝 줄(번호 2)을 빼는 변경 요청을 반영한다
+    String removal =
+        flows
+            .body(
+                propose(
+                        member,
+                        2,
+                        "{\"path\":{\"array\":\"aci_lines\",\"line_id\":%d},\"new_value\":null}"
+                            .formatted(ids[1]))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    apply(admin, removal, approval(admin, adminDevice, "변경 요청", removal, 0))
+        .andExpect(status().isOk());
+    // 번호 없이 새 줄을 더하는 변경 요청 — 올릴 때는 번호가 없고 반영할 때 받는다
+    String unnumbered = line("더한 줄", "").replace("\"aci.line_no\":\"\",", "");
+    String addition =
+        flows
+            .body(
+                propose(
+                        member,
+                        3,
+                        """
+                        {"path":{"array":"aci_lines","client_line_key":"n1"},"new_value":%s},
+                        {"path":{"field":"verify_methods","array":"aci_lines","line_id":%d},"new_value":["시연","분석"]}
+                        """
+                            .formatted(unnumbered, ids[0]))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    apply(admin, addition, approval(admin, adminDevice, "변경 요청", addition, 0))
+        .andExpect(status().isOk());
+    JsonNode lines =
+        flows
+            .body(mvc.perform(get("/api/v1/records/" + record).cookie(admin)))
+            .path("field_values")
+            .path("aci_lines");
+    assertThat(lines.size()).isEqualTo(2);
+    int addedAt = lines.get(0).path("aci.text").asString().equals("더한 줄") ? 0 : 1;
+    JsonNode added = lines.get(addedAt);
+    assertThat(added.path("aci.text").asString()).isEqualTo("더한 줄");
+    // 뺀 줄의 번호 2가 아니라 3, 줄 ID도 뺀 줄의 것과 다르다(뺀 줄을 가리키던 참조가 새 줄로 옮겨 가지 않는다)
+    assertThat(added.path("aci.line_no").asString()).isEqualTo("3");
+    assertThat(added.path("line_id").asInt()).isGreaterThan(ids[1]);
+    // 남은 줄의 검증 방법도 같은 길(줄의 칸 고치기)로 바뀐다
+    JsonNode kept = lines.get(1 - addedAt);
+    assertThat(kept.path("line_id").asInt()).isEqualTo(ids[0]);
+    assertThat(kept.path("verify_methods").size()).isEqualTo(2);
+  }
+
+  @Test
+  void 빼는_줄의_칸을_함께_고치거나_경로가_맞지_않는_줄_제안은_거른다() throws Exception {
+    int[] ids = approvedWithTwoLines();
+    // 빼는 줄의 칸을 함께 고침
+    propose(
+            admin,
+            2,
+            """
+            {"path":{"array":"aci_lines","line_id":%d},"new_value":null},
+            {"path":{"field":"aci.moscow","array":"aci_lines","line_id":%d},"new_value":"권장"}
+            """
+                .formatted(ids[0], ids[0]))
+        .andExpect(status().isUnprocessableContent());
+    // 새 줄에 칸 이름을 붙임 · 줄 ID와 임시 열쇠를 함께 씀
+    propose(
+            admin,
+            2,
+            "{\"path\":{\"field\":\"aci.text\",\"array\":\"aci_lines\",\"client_line_key\":\"n1\"},\"new_value\":\"x\"}")
+        .andExpect(status().isUnprocessableContent());
+    propose(
+            admin,
+            2,
+            "{\"path\":{\"array\":\"aci_lines\",\"line_id\":%d,\"client_line_key\":\"n1\"},\"new_value\":null}"
+                .formatted(ids[0]))
+        .andExpect(status().isUnprocessableContent());
+    // 새 줄의 값이 줄 묶음이 아님 · 없는 줄 빼기 · 새 줄이 종류 정의에 맞지 않음(필수 칸 빠짐)
+    propose(
+            admin,
+            2,
+            "{\"path\":{\"array\":\"aci_lines\",\"client_line_key\":\"n1\"},\"new_value\":\"글\"}")
+        .andExpect(status().isUnprocessableContent());
+    propose(admin, 2, "{\"path\":{\"array\":\"aci_lines\",\"line_id\":999},\"new_value\":null}")
+        .andExpect(status().isUnprocessableContent());
+    propose(
+            admin,
+            2,
+            "{\"path\":{\"array\":\"aci_lines\",\"client_line_key\":\"n1\"},\"new_value\":{\"aci.text\":\"번호 없는 줄\"}}")
+        .andExpect(status().isUnprocessableContent());
+    assertThat(count("select count(*) from mlaa.change_request")).isZero();
+  }
+
   @Test
   void 볼_수_없는_사람은_변경_요청을_올리지_못한다() throws Exception {
     Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);

@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.alm.design.detailed.mapper.DetailedDesignMapper">
+
+  <resultMap id="summary" type="dev.mlaa.alm.design.detailed.domain.SummaryRow">
+    <constructor>
+      <arg column="programs" javaType="_int"/>
+      <arg column="programs_without_location" javaType="_int"/>
+      <arg column="state_machines" javaType="_int"/>
+      <arg column="sequences" javaType="_int"/>
+      <arg column="authz_designs" javaType="_int"/>
+      <arg column="programs_with_duty" javaType="_int"/>
+      <arg column="programs_with_input" javaType="_int"/>
+      <arg column="programs_with_logic" javaType="_int"/>
+      <arg column="programs_with_output" javaType="_int"/>
+      <arg column="programs_with_exception" javaType="_int"/>
+      <arg column="programs_with_perf" javaType="_int"/>
+      <arg column="programs_tested" javaType="_int"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="stateMachine" type="dev.mlaa.alm.design.detailed.domain.StateMachineRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="states" javaType="_int"/>
+      <arg column="transitions" javaType="_int"/>
+      <arg column="unreachable" javaType="string"/>
+      <arg column="dead_end" javaType="string"/>
+      <arg column="tested" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="ref" type="dev.mlaa.alm.design.detailed.domain.DesignRefRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="title" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="head" type="dev.mlaa.alm.design.detailed.domain.AuthzHeadRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved_ver" javaType="java.lang.Integer"/>
+      <arg column="title" javaType="string"/>
+      <arg column="system" javaType="string"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="role" type="dev.mlaa.alm.design.detailed.domain.AuthzRoleRow">
+    <constructor>
+      <arg column="role_id" javaType="string"/>
+      <arg column="name" javaType="string"/>
+      <arg column="scope" javaType="string"/>
+      <arg column="holder" javaType="string"/>
+      <arg column="duty" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="action" type="dev.mlaa.alm.design.detailed.domain.AuthzActionRow">
+    <constructor>
+      <arg column="action_id" javaType="string"/>
+      <arg column="name" javaType="string"/>
+      <arg column="human_only" javaType="_boolean"/>
+      <arg column="agent" javaType="string"/>
+      <arg column="agent_rule" javaType="string"/>
+      <arg column="basis" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="cell" type="dev.mlaa.alm.design.detailed.domain.AuthzCellRow">
+    <constructor>
+      <arg column="action_id" javaType="string"/>
+      <arg column="role_id" javaType="string"/>
+      <arg column="value" javaType="string"/>
+      <arg column="rule" javaType="string"/>
+      <arg column="reason" javaType="string"/>
+      <arg column="basis" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="projectExists" resultType="boolean">
+    select exists (select 1 from mlaa.project where id = #{projectId})
+  </select>
+
+  <!-- 휴지통 밖 기록과 그 지금 버전 -->
+  <sql id="live">
+    select r.id, r.kind, r.no,
+           (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id) as ver
+      from mlaa.record r
+     where r.project_id = #{projectId} and r.trashed_at is null and r.purged_at is null
+  </sql>
+
+  <!-- 구현 위치는 모듈 칸(pgm.module)이 빈 프로그램 설계를 센다 — 칸이 없는 버전도 비었다고 본다 -->
+  <select id="summary" resultMap="summary">
+    with live as (<include refid="live"/>
+       and r.kind in ('프로그램 설계', '상태 전이', '시퀀스', '권한 설계'))
+    select count(*) filter (where l.kind = '프로그램 설계') as programs,
+           count(*) filter (where l.kind = '프로그램 설계'
+                              and coalesce(v.field_values ->> 'pgm.module', '') = '') as programs_without_location,
+           count(*) filter (where l.kind = '상태 전이') as state_machines,
+           count(*) filter (where l.kind = '시퀀스') as sequences,
+           count(*) filter (where l.kind = '권한 설계') as authz_designs,
+           count(*) filter (where l.kind = '프로그램 설계' and coalesce(v.description, '') &lt;&gt; '') as programs_with_duty,
+           count(*) filter (where l.kind = '프로그램 설계' and coalesce(v.field_values ->> 'pgm.input', '') &lt;&gt; '') as programs_with_input,
+           count(*) filter (where l.kind = '프로그램 설계' and coalesce(v.field_values ->> 'pgm.logic', '') &lt;&gt; '') as programs_with_logic,
+           count(*) filter (where l.kind = '프로그램 설계' and coalesce(v.field_values ->> 'pgm.output', '') &lt;&gt; '') as programs_with_output,
+           count(*) filter (where l.kind = '프로그램 설계' and coalesce(v.field_values ->> 'pgm.exception', '') &lt;&gt; '') as programs_with_exception,
+           count(*) filter (where l.kind = '프로그램 설계' and coalesce(v.field_values ->> 'pgm.perf', '') &lt;&gt; '') as programs_with_perf,
+           count(*) filter (where l.kind = '프로그램 설계'
+                              and exists (select 1 from mlaa.trace_link k
+                                            join mlaa.record o on o.id = case when k.from_id = l.id then k.to_id else k.from_id end
+                                           where (k.from_id = l.id or k.to_id = l.id) and k.ended_at is null
+                                             and o.kind = '시험 케이스' and o.trashed_at is null and o.purged_at is null)) as programs_tested
+      from live l
+      join mlaa.record_version v on v.rec_id = l.id and v.ver = l.ver
+  </select>
+
+  <!-- 들어갈 수 없는 상태 = 시작이 아닌데 다른 상태에서 들어오는 전이가 없음 · 나갈 수 없는 상태 = 끝이 아닌데 다른 상태로 나가는 전이가 없음.
+       시험 = 시험 케이스 기록과 살아 있는 추적 링크(어느 쪽이든). 줄 표는 기록마다 한 번씩 — 기록 수만큼 문장을 따로 보내지 않는다 -->
+  <select id="stateMachines" resultMap="stateMachine">
+    with live as (<include refid="live"/> and r.kind = '상태 전이')
+    select l.id,
+           (select count(*) from mlaa.stm_state s where s.rec_id = l.id and s.ver = l.ver) as states,
+           (select count(*) from mlaa.stm_transition t where t.rec_id = l.id and t.ver = l.ver) as transitions,
+           (select string_agg(s.name, E'\n' order by s.no) from mlaa.stm_state s
+             where s.rec_id = l.id and s.ver = l.ver and not s.is_start
+               and not exists (select 1 from mlaa.stm_transition t
+                                where t.rec_id = l.id and t.ver = l.ver and t.to_state = s.name and t.from_state &lt;&gt; s.name)) as unreachable,
+           (select string_agg(s.name, E'\n' order by s.no) from mlaa.stm_state s
+             where s.rec_id = l.id and s.ver = l.ver and not s.is_end
+               and not exists (select 1 from mlaa.stm_transition t
+                                where t.rec_id = l.id and t.ver = l.ver and t.from_state = s.name and t.to_state &lt;&gt; s.name)) as dead_end,
+           exists (select 1 from mlaa.trace_link k
+                     join mlaa.record o on o.id = case when k.from_id = l.id then k.to_id else k.from_id end
+                    where (k.from_id = l.id or k.to_id = l.id) and k.ended_at is null
+                      and o.kind = '시험 케이스' and o.trashed_at is null and o.purged_at is null) as tested
+      from live l
+     order by l.no
+  </select>
+
+  <select id="authzDesigns" resultMap="ref">
+    with live as (<include refid="live"/> and r.kind = '권한 설계')
+    select l.id, l.no, v.title
+      from live l join mlaa.record_version v on v.rec_id = l.id and v.ver = l.ver
+     order by l.no
+  </select>
+
+  <select id="authzHead" resultMap="head">
+    with live as (<include refid="live"/> and r.kind = '권한 설계' and r.id = #{id})
+    select l.id, l.no, l.ver, a.approved_ver, v.title, v.field_values ->> 'azd.system' as system, v.at
+      from live l
+      join mlaa.record_version v on v.rec_id = l.id and v.ver = l.ver
+      left join mlaa.v_record_approved a on a.rec_id = l.id
+  </select>
+
+  <select id="authzRoles" resultMap="role">
+    select role_id, name, scope, holder, duty from mlaa.authz_design_role
+     where rec_id = #{id} and ver = #{version} order by no
+  </select>
+
+  <select id="authzActions" resultMap="action">
+    select action_id, name, human_only, agent, agent_rule, basis from mlaa.authz_design_action
+     where rec_id = #{id} and ver = #{version} order by no
+  </select>
+
+  <select id="authzCells" resultMap="cell">
+    select action_id, role_id, value, rule, reason, basis from mlaa.authz_design_cell
+     where rec_id = #{id} and ver = #{version} order by no
+  </select>
+</mapper>

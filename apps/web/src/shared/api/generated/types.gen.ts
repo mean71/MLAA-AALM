@@ -457,6 +457,14 @@ export type ProjectItem = {
      * 공통 기능 영역 — 프로젝트를 만들 때 함께 만든 요구사항 문서. 연결 전의 옛 프로젝트는 빔
      */
     common_area_id?: string;
+    /**
+     * 프로젝트 보관 상태 — 보관한 프로젝트는 읽기만 된다(목록에도 남는다)
+     */
+    archived?: boolean;
+    /**
+     * 프로젝트 버전 — 설정을 바꿀 때 ver(내가 본 버전)로 돌려보낸다
+     */
+    version?: number;
 };
 
 /**
@@ -559,9 +567,9 @@ export type FieldValuesReq = {
          */
         'aci.text': string;
         /**
-         * 요구 ID 하위 번호
+         * 요구 ID 하위 번호 — 새 줄(line_id 없음)은 비워 보내면 서버가 매긴다: 그 기록의 모든 버전에서 쓴 가장 큰 숫자 번호 + 1부터 보낸 차례로(빠진 번호는 비워 둠 · 걷어낸 줄의 번호를 다시 쓰지 않음). 이미 있는 줄(line_id 있음)에는 꼭 있어야 한다. 조회 응답에는 늘 있다
          */
-        'aci.line_no': string;
+        'aci.line_no'?: string;
         /**
          * 요구 항목 구분
          */
@@ -1313,11 +1321,11 @@ export type FieldValuesIntr = {
     /**
      * 무결성 종류
      */
-    'itr.kind': '개체' | '참조' | '사용자 정의';
+    'itr.kind': '개체' | '참조' | '사용자 정의' | '도메인';
     /**
      * 강제 위치
      */
-    'itr.where': 'DB 제약' | '트리거' | '서비스' | '검사기' | '없음';
+    'itr.where': 'DB 제약' | 'DB 제약 + 서비스' | '트리거' | '서비스' | '검사기' | '없음';
 };
 
 /**
@@ -1335,7 +1343,7 @@ export type FieldValuesTbl = {
     /**
      * 테이블 유형
      */
-    'tbl.type': '기본' | '행위' | '추적 링크' | '이력' | '코드';
+    'tbl.type': '기본' | '행위' | '추적 링크' | '이력' | '코드' | '연관';
     /**
      * 상위 유형 테이블 · 참조 칸(저장할 때 추적 링크를 함께 만든다)
      */
@@ -1675,7 +1683,7 @@ export type FieldValuesCap = {
 /**
  * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
  */
-export type FieldValues2a = FieldValuesReq | FieldValuesRg | FieldValuesDgm | FieldValuesMig | FieldValuesMrun | FieldValuesCht | FieldValuesGoal | FieldValuesKpi | FieldValuesStk | FieldValuesPer | FieldValuesOreq | FieldValuesBpf | FieldValuesBpa | FieldValuesIss | FieldValuesImpv | FieldValuesUcs | FieldValuesMpol | FieldValuesIntr | FieldValuesTbl | FieldValuesCol | FieldValuesTrl | FieldValuesIdx | FieldValuesTcn | FieldValuesCap;
+export type FieldValues2a = FieldValuesReq | FieldValuesRg | FieldValuesDgm | FieldValuesMig | FieldValuesMrun | FieldValuesCht | FieldValuesGoal | FieldValuesKpi | FieldValuesStk | FieldValuesPer | FieldValuesOreq | FieldValuesBpf | FieldValuesBpa | FieldValuesIss | FieldValuesImpv | FieldValuesUcs | FieldValuesMpol | FieldValuesIntr | FieldValuesTbl | FieldValuesCol | FieldValuesTrl | FieldValuesIdx | FieldValuesTcn | FieldValuesCap | FieldValuesDec | FieldValuesJi | FieldValuesWbs | FieldValuesRsk | FieldValuesTd | FieldValuesScr | FieldValuesSds;
 
 /**
  * API 밖 쓰기 조사 결론의 지금 값(가장 큰 변경 번호)
@@ -2115,6 +2123,10 @@ export type ActionItem = {
      * 에이전트가 받을 수 있나
      */
     agent_ok: boolean;
+    /**
+     * 계정에 직접 켤 수 있는 행위인가 — 제품 기준 자료(조직이 고치지 못함)
+     */
+    direct_grantable?: boolean;
 };
 
 /**
@@ -2401,6 +2413,2987 @@ export type OpsServiceControlChanged = {
 };
 
 /**
+ * 운영 제어 하나의 바꿈(묶음의 한 줄)
+ */
+export type OpsServiceControlChangeItem = {
+    /**
+     * 바꿀 운영 제어 — 가입 문 · 하루 가입 상한 · 인증번호 하루 상한
+     */
+    control: 'signup-gate' | 'signup-daily-limit' | 'code-daily-limit';
+    /**
+     * 화면이 본 지금 값 — 지금 값과 다르면 409 version_conflict
+     */
+    base_value: string;
+    /**
+     * 새 값 — 가입 문은 열림 · 초대만 · 닫힘, 상한은 0 이상의 정수 글
+     */
+    value: string;
+};
+
+/**
+ * 운영 제어 여럿을 한 처리로 바꾸기
+ */
+export type OpsServiceControlsUpdate = {
+    /**
+     * 바꿀 제어 — 제어마다 한 줄
+     */
+    changes: Array<OpsServiceControlChangeItem>;
+    /**
+     * 사유 — 줄마다의 사건에 함께 남는다
+     */
+    reason: string;
+    /**
+     * 올리는 바꿈이 한 줄이라도 있을 때 — 대상 종류 「운영 제어」로 연 승인(본인 패스키 다시 확인) 하나
+     */
+    approval_id?: string;
+};
+
+/**
+ * 묶음으로 바꾼 결과
+ */
+export type OpsServiceControlsChanged = {
+    /**
+     * 제어마다 남은 운영 제어 바꿈 사건 — 보낸 차례
+     */
+    events: Array<{
+        /**
+         * 바꾼 운영 제어
+         */
+        control: 'signup-gate' | 'signup-daily-limit' | 'code-daily-limit';
+        /**
+         * 운영 제어 바꿈 사건
+         */
+        event_id: string;
+    }>;
+    /**
+     * 바꾼 때
+     */
+    at: string;
+};
+
+/**
+ * 가입 초대 한 줄 — 코드와 링크의 원문은 없다
+ */
+export type OpsInvitation = {
+    /**
+     * 초대 ID
+     */
+    id: string;
+    /**
+     * 받는 사람 메모 — 없으면 칸이 없음
+     */
+    memo?: string;
+    /**
+     * 읽는 때 기준으로 계산 — 쓰임 · 회수됨이 기한 지남보다 먼저
+     */
+    status: '안 쓰임' | '쓰임' | '기한 지남' | '회수됨';
+    /**
+     * 만든 때 — 조직 밖 사건 「가입 초대 발급」의 시각
+     */
+    created_at?: string;
+    /**
+     * 기한이 끝나는 시각 — 고른 날(서비스 날짜)의 끝
+     */
+    expires_at: string;
+    /**
+     * 쓰인 때
+     */
+    used_at?: string;
+    /**
+     * 회수한 때
+     */
+    revoked_at?: string;
+    /**
+     * 회수 이유 — 조직 밖 사건 「가입 초대 회수」의 이유
+     */
+    revoke_reason?: string;
+    /**
+     * 만든 사람 — 서비스 관리자의 이름
+     */
+    issued_by?: string;
+};
+
+export type OpsInvitationPage = {
+    items: Array<OpsInvitation>;
+    /**
+     * 조건에 맞는 전체 수
+     */
+    total: number;
+    page: number;
+    size: number;
+};
+
+export type OpsInvitationCreate = {
+    /**
+     * 받는 사람 메모(선택) — 누구에게 줄 초대인지 알아보는 글
+     */
+    memo?: string;
+    /**
+     * 기한 — 이 날(서비스 날짜 · 한국 시각)까지 쓸 수 있다. 오늘부터 30일 뒤까지
+     */
+    expires_on: string;
+};
+
+/**
+ * 만든 초대 — 코드와 링크의 원문은 이 응답에만 싣는다(서버는 해시만 남김)
+ */
+export type OpsInvitationCreated = {
+    id: string;
+    /**
+     * 초대 코드 원문
+     */
+    invitation_code: string;
+    /**
+     * 가입 화면 링크 — 코드는 주소의 # 뒤
+     */
+    invitation_link: string;
+    expires_at: string;
+};
+
+export type OpsInvitationRevoke = {
+    /**
+     * 회수 이유 — 조직 밖 감사에 함께 남는다
+     */
+    reason: string;
+};
+
+export type OpsInvitationRevoked = {
+    id: string;
+    revoked_at: string;
+};
+
+/**
+ * 13판: 고지 문서 새 버전 게시
+ */
+export type OpsLegalDocumentPublish = {
+    /**
+     * 문서 종류
+     */
+    kind: '이용약관' | '개인정보 처리방침' | '운영 고지';
+    /**
+     * 시행일(서비스 날짜 — 한국 시각)
+     */
+    effective_date: string;
+    /**
+     * 바뀐 요지 — 변경 이력에 실린다
+     */
+    summary: string;
+    /**
+     * 전문 — 글. 빈 줄로 문단, **굵게**, | 칸 | 표, - 목록만 꾸밈으로 읽는다(HTML은 글자 그대로)
+     */
+    body: string;
+    /**
+     * 이용자에게 불리한 변경 — 가입자가 있으면 안내 기간 30일(아니면 7일). 게시한 버전에 남는다
+     */
+    adverse?: boolean;
+    /**
+     * 이 게시에 묶인 본인 패스키 승인
+     */
+    approval_id: string;
+};
+
+/**
+ * 13판: 게시한 버전
+ */
+export type OpsLegalDocumentPublished = {
+    kind: '이용약관' | '개인정보 처리방침' | '운영 고지';
+    version: number;
+    /**
+     * 시행 시각
+     */
+    effective_at: string;
+    /**
+     * 게시 시각
+     */
+    posted_at: string;
+    /**
+     * 이용자에게 불리한 변경
+     */
+    adverse: boolean;
+    /**
+     * 조직 밖 사건 「고지 문서 게시」
+     */
+    event_id: string;
+};
+
+/**
+ * 결정 버전의 종류별 칸 값
+ */
+export type FieldValuesDec = {
+    /**
+     * 결정일
+     */
+    'dec.date': string;
+    /**
+     * 결정 담당 · 구성원 ID
+     */
+    'dec.owner': string;
+    /**
+     * 맥락
+     */
+    'dec.context'?: string;
+    /**
+     * 검토한 대안
+     */
+    'dec.options'?: string;
+    /**
+     * 결과
+     */
+    'dec.result'?: string;
+    /**
+     * 결정 상태
+     */
+    'dec.status': '제안' | '승인' | '반려' | '폐기';
+    /**
+     * 결정 내용 항목(조항) — 조항마다 대체될 수 있다
+     */
+    dcl_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 조항 번호
+         */
+        'dcl.no': string;
+        /**
+         * 조항 본문
+         */
+        'dcl.text': string;
+    }>;
+};
+
+/**
+ * 결정 요청(판단 항목) 버전의 종류별 칸 값
+ */
+export type FieldValuesJi = {
+    /**
+     * 물음
+     */
+    'ji.question': string;
+    /**
+     * 분류
+     */
+    'ji.class': '계정·권한' | '승인·병합' | '다리·실행' | '원문 기록' | '환경·비용' | '화면' | '값·조사';
+    /**
+     * 종류
+     */
+    'ji.kind': '제품 동작' | '보장 수준' | '비용' | '값' | '사용자 행동' | '문서 승인' | '기술 선택' | '수정 요청' | '저장 필요성 검토';
+    /**
+     * 묶음 종류
+     */
+    'ji.bundle': '가' | '나' | '다';
+    /**
+     * 막는 WBS 요소
+     */
+    'ji.blocks'?: string;
+    /**
+     * 막는 WBS 요소의 버전
+     */
+    'ji.blocks_ver'?: number;
+    /**
+     * 추천 선택지 — 선택지 줄의 줄 ID(opt_lines.line_id). 추천하지 못하면 비우고 추천 못 함 이유를 쓴다
+     */
+    'ji.reco'?: number;
+    /**
+     * 추천 못 함 이유
+     */
+    'ji.noreco_reason'?: string;
+    /**
+     * 결정 요청 닫음 — 기록 쓰기로는 바꾸지 않는다(닫기 연산으로만)
+     */
+    readonly 'ji.close'?: '보류' | '대체' | '취소' | '반영 확인';
+    /**
+     * 저장 필요성 결론(종류 저장 필요성 검토)
+     */
+    'ji.verdict'?: '저장' | '조회로 대체' | '기존 구조에 통합' | '판단 보류';
+    /**
+     * 검토 후보 이름(종류 저장 필요성 검토)
+     */
+    'ji.cand'?: string;
+    /**
+     * 조사 범위(종류 저장 필요성 검토)
+     */
+    'ji.scope'?: string;
+    /**
+     * 판단 선택지
+     */
+    opt_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 선택지 이름
+         */
+        'opt.name': string;
+        /**
+         * 고르면 무엇이 바뀌나 / 사람이 겪는 일
+         */
+        'opt.effect': string;
+        /**
+         * 비용·보장 영향
+         */
+        'opt.cost'?: string;
+        /**
+         * 결과로 생기는 후속
+         */
+        'opt.follow'?: string;
+    }>;
+    /**
+     * 판단 근거 — 근거마다 표시
+     */
+    jb_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 근거 글
+         */
+        'jb.text': string;
+        /**
+         * 근거 표시
+         */
+        'jb.mark': '확인함' | '일반 사실 — 확인 안 함';
+        /**
+         * 검토 항목(종류 저장 필요성 검토)
+         */
+        'jb.item'?: '독립 사실' | '생성 책임' | '직접 수정' | '기존 원천' | '조회 대안' | '보존 이유' | '동기화 책임';
+        /**
+         * 항목 상태(종류 저장 필요성 검토)
+         */
+        'jb.state'?: '미확인' | '해당 없음' | '판정 완료';
+    }>;
+};
+
+/**
+ * WBS 요소(작업) 버전의 종류별 칸 값 — 고른 상태만 저장하고 보이는 상태는 계산
+ */
+export type FieldValuesWbs = {
+    /**
+     * 작업 이름
+     */
+    'wbs.name': string;
+    /**
+     * 완료 기준
+     */
+    'wbs.done': string;
+    /**
+     * 고른 작업 상태 — 고르지 않으면 빔
+     */
+    'wbs.status'?: '진행 중' | '완료' | '차단';
+    /**
+     * 계층 단계
+     */
+    'wbs.level': '요약' | '작업 패키지' | '마일스톤';
+    /**
+     * 상위 작업 · 참조 칸
+     */
+    'wbs.parent'?: string;
+    /**
+     * 시작 예정
+     */
+    'wbs.start_plan'?: string;
+    /**
+     * 마감
+     */
+    'wbs.due'?: string;
+    /**
+     * 추정 크기
+     */
+    'wbs.size'?: string;
+    /**
+     * 형제 안 순서
+     */
+    'wbs.order': number;
+};
+
+/**
+ * 위험 버전의 종류별 칸 값 — 상태는 위험 상태 연산, 담당은 담당 연산, 관련 요소 · 결정은 추적 링크
+ */
+export type FieldValuesRsk = {
+    /**
+     * 위험 종류
+     */
+    'rsk.kind': '기술' | '보안' | '일정' | '비용' | '조직';
+    /**
+     * 위험 원인
+     */
+    'rsk.cause'?: string;
+    /**
+     * 위험 확률
+     */
+    'rsk.prob': '상' | '중' | '하';
+    /**
+     * 위험 영향
+     */
+    'rsk.impact': '상' | '중' | '하';
+    /**
+     * 대응 방법
+     */
+    'rsk.response'?: '회피' | '완화' | '전가' | '수용';
+    /**
+     * 대응 내용
+     */
+    'rsk.plan'?: string;
+    /**
+     * 위험 기한
+     */
+    'rsk.due'?: string;
+};
+
+/**
+ * 기술 부채 버전의 종류별 칸 값 — 상태는 위험 상태 연산, 담당은 담당 연산, 관련 요소 · 결정은 추적 링크
+ */
+export type FieldValuesTd = {
+    /**
+     * 부채 원인
+     */
+    'tdb.cause'?: string;
+    /**
+     * 부채 영향
+     */
+    'tdb.impact'?: string;
+    /**
+     * 상환 방법
+     */
+    'tdb.repay'?: string;
+    /**
+     * 추정 비용
+     */
+    'tdb.cost'?: string;
+    /**
+     * 부채 기한
+     */
+    'tdb.due'?: string;
+};
+
+/**
+ * 가리키는 기록
+ */
+export type RecordRef = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no?: string;
+    /**
+     * 버전
+     */
+    version?: number;
+    /**
+     * 지금 제목(작업의 연결된 요구에만 실린다)
+     */
+    title?: string;
+};
+
+/**
+ * 결정 목록 한 줄
+ */
+export type DecisionItem = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호(다시 쓰지 않음)
+     */
+    no: string;
+    /**
+     * 제목·이름
+     */
+    title?: string;
+    /**
+     * 버전 번호
+     */
+    version: number;
+    /**
+     * 승인본 버전(없으면 빔)
+     */
+    approved_version?: number;
+    /**
+     * 초안 · 승인 · 승인 뒤 고침 · 폐기(계산)
+     */
+    readonly state: string;
+    field_values: FieldValuesDec;
+    /**
+     * 대체 표시(계산) — 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체, 아니면 빔
+     */
+    superseded?: '일부 대체' | '전부 대체';
+    /**
+     * 이 결정이 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 상대, 조항까지)
+     */
+    replaces?: Array<DecisionLinked>;
+    /**
+     * 이 결정을 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 출발, 조항까지)
+     */
+    replaced_by?: Array<DecisionLinked>;
+    /**
+     * 이 결정에서 추적 링크로 이어진 요구(계산)
+     */
+    related_requirements?: Array<DecisionLinked>;
+};
+
+/**
+ * 사람의 답 — 서버가 기록한 값
+ */
+export type JudgmentAnswer = {
+    /**
+     * 일괄 응답 ID
+     */
+    batch_id: string;
+    /**
+     * 고른 선택지(선택지 줄 ID) — 종류 수정 요청의 글 답이면 빔
+     */
+    choice?: number;
+    /**
+     * 추천과 같았나(계산)
+     */
+    same_as_reco?: boolean;
+    /**
+     * 답한 계정
+     */
+    by_id?: string;
+    /**
+     * 답한 시각
+     */
+    at: string;
+    /**
+     * 원천 발언
+     */
+    utterance?: string;
+};
+
+/**
+ * 판단 항목(결정 요청) 한 줄
+ */
+export type JudgmentItem = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호(다시 쓰지 않음)
+     */
+    no: string;
+    /**
+     * 제목·이름
+     */
+    title?: string;
+    /**
+     * 버전 번호
+     */
+    version: number;
+    /**
+     * 승인본 버전(없으면 빔)
+     */
+    approved_version?: number;
+    /**
+     * 초안 · 승인 · 승인 뒤 고침 · 폐기(계산)
+     */
+    readonly state: string;
+    field_values: FieldValuesJi;
+    /**
+     * 상태(보이는 값) — 보류 · 대체 · 취소 · 반영 확인은 사람이 닫은 값, 열림 · 답함 · 결정됨은 답 기록에서 계산
+     */
+    readonly status: '열림' | '답함' | '결정됨' | '보류' | '대체' | '취소' | '반영 확인';
+    blocks?: RecordRef;
+    /**
+     * 올린 사람 — 이 버전을 만든 계정(근거 기록은 추적 링크 「근거」로 읽는다)
+     */
+    acc_id?: string;
+    answer?: JudgmentAnswer;
+    /**
+     * 미확인 검토 항목 수(계산 — 종류 저장 필요성 검토)
+     */
+    unchecked_count?: number;
+};
+
+/**
+ * 선택 양식의 항목 하나 — 내가 답할 수 있는 열린 결정 요청의 지금 버전
+ */
+export type JudgmentFormItem = {
+    /**
+     * 항목 ID
+     */
+    id: string;
+    /**
+     * 항목 버전 — 답할 때 그대로 보낸다
+     */
+    version: number;
+    /**
+     * 항목 번호
+     */
+    no?: string;
+    /**
+     * 물음
+     */
+    question: string;
+    /**
+     * 추천 선택지(선택지 줄 ID) — 양식은 이것을 미리 고른 상태로 보인다. 추천 못 함이면 빔
+     */
+    reco?: number;
+    /**
+     * 추천 못 함 이유
+     */
+    noreco_reason?: string;
+    /**
+     * 근거 목록 — 근거마다 표시(약어 · 내부 코드 풀이도 작성자가 여기에 적는다)
+     */
+    basis: Array<{
+        /**
+         * 근거 글
+         */
+        text: string;
+        /**
+         * 근거 표시
+         */
+        mark: '확인함' | '일반 사실 — 확인 안 함';
+    }>;
+    /**
+     * 선택지별 결과
+     */
+    options: Array<{
+        /**
+         * 선택지 줄 ID — 답의 choice
+         */
+        line_id: number;
+        /**
+         * 선택지 이름
+         */
+        name: string;
+        /**
+         * 고르면 무엇이 바뀌나 / 사람이 겪는 일
+         */
+        effect: string;
+        /**
+         * 비용·보장 영향
+         */
+        cost?: string;
+        /**
+         * 결과로 생기는 후속
+         */
+        follow?: string;
+    }>;
+};
+
+/**
+ * 선택 양식 — 저장하지 않는 조회 결과. 묶음 종류(가 · 나 · 다)와 막는 WBS 요소 차례로 묶는다
+ */
+export type JudgmentForm = {
+    /**
+     * 묶음
+     */
+    groups: Array<{
+        /**
+         * 묶음 종류
+         */
+        bundle: '가' | '나' | '다';
+        blocks?: RecordRef;
+        /**
+         * 항목
+         */
+        items: Array<JudgmentFormItem>;
+    }>;
+};
+
+/**
+ * 일괄 응답 결과 — 항목마다 효력(한 항목이 거부돼도 나머지는 기록)
+ */
+export type JudgmentAnswerResult = {
+    /**
+     * 일괄 응답 ID
+     */
+    batch_id: string;
+    /**
+     * 항목마다 결과
+     */
+    results: Array<{
+        /**
+         * 항목 ID
+         */
+        item_id: string;
+        /**
+         * 결과
+         */
+        result: '기록됨' | '거부됨' | '물음이 바뀜 — 다시 보기';
+        /**
+         * 거부 이유(거부됨일 때)
+         */
+        reason?: string;
+    }>;
+};
+
+/**
+ * 작업 줄의 앞 작업 하나
+ */
+export type WorkPredecessor = {
+    /**
+     * 앞 작업의 기록 ID
+     */
+    id: string;
+    /**
+     * 앞 작업의 WBS 번호(계층 번호 — 계산)
+     */
+    wbs_no: string;
+};
+
+/**
+ * WBS 요소(작업) 한 줄
+ */
+export type WorkItem = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호(다시 쓰지 않음)
+     */
+    no: string;
+    /**
+     * 제목·이름
+     */
+    title?: string;
+    /**
+     * 버전 번호
+     */
+    version: number;
+    /**
+     * 승인본 버전(없으면 빔)
+     */
+    approved_version?: number;
+    /**
+     * 초안 · 승인 · 승인 뒤 고침 · 폐기(계산)
+     */
+    readonly state: string;
+    field_values: FieldValuesWbs;
+    /**
+     * 보이는 작업 상태 — 고른 값(진행 중 · 완료 · 차단)은 저장, 나머지는 계산. 값 차례가 우선순위
+     */
+    readonly status: '차단' | '사람 답변 대기' | '승인 필요' | '재확인 필요' | '완료' | '진행 중' | '다음 예정' | '준비 안 됨';
+    /**
+     * WBS 번호(계층 번호 — 계산)
+     */
+    wbs_no?: string;
+    /**
+     * 연결된 요구(요구–WBS 연결)
+     */
+    linked_requirements?: Array<RecordRef>;
+    /**
+     * 만든 사람 — 쓸 때 박은 계정
+     */
+    acc_id?: string;
+    /**
+     * 재확인 대상 여부(열린 재확인 대상이 있나)
+     */
+    recheck?: boolean;
+    /**
+     * 마지막 갱신 시각
+     */
+    updated_at?: string;
+    /**
+     * 실제 시작(계산)
+     */
+    actual_start?: string;
+    /**
+     * 실제 끝(계산)
+     */
+    actual_end?: string;
+    /**
+     * 마감 지남(계산)
+     */
+    overdue?: boolean;
+    /**
+     * 완료된 하위 작업 수(계산)
+     */
+    children_done?: number;
+    /**
+     * 남은 하위 작업 수(계산)
+     */
+    children_left?: number;
+    assignee?: ShownAssignee;
+    /**
+     * 앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호 차례. 목록 한 쪽에 한 번 읽는다
+     */
+    predecessors?: Array<WorkPredecessor>;
+};
+
+/**
+ * 작업 사이의 의존 한 줄 — 의존은 종류와 상관없이 앞 작업의 완료로만 풀린다
+ */
+export type WorkDependency = {
+    /**
+     * 의존 ID
+     */
+    id: string;
+    /**
+     * 의존 종류
+     */
+    kind: '산출물 의존' | '실행 선행' | '검증 의존';
+    after: RecordRef;
+    before: RecordRef;
+    /**
+     * 앞 작업의 완료 여부
+     */
+    before_done: boolean;
+    /**
+     * 끊은 시각 — 끊은 의존은 지우지 않는다
+     */
+    ended_at?: string;
+    /**
+     * 뒤 작업의 이름
+     */
+    after_name?: string;
+    /**
+     * 뒤 작업의 보이는 상태(계산)
+     */
+    readonly after_status?: '차단' | '사람 답변 대기' | '승인 필요' | '재확인 필요' | '완료' | '진행 중' | '다음 예정' | '준비 안 됨';
+    /**
+     * 앞 작업의 이름
+     */
+    before_name?: string;
+};
+
+/**
+ * 다음 작업 한 줄 — 앞 작업이 모두 완료됐고 사람의 답을 기다리지 않는 작업
+ */
+export type NextWorkItem = {
+    /**
+     * 작업 ID
+     */
+    id: string;
+    /**
+     * 버전
+     */
+    version: number;
+    /**
+     * 작업 이름
+     */
+    name: string;
+    /**
+     * 연결된 요구의 MoSCoW 우선순위
+     */
+    moscow?: '필수' | '권장' | '선택' | '제외';
+};
+
+/**
+ * 작업 하나의 진행 상태와 기다리는 이유
+ */
+export type WorkStatus = {
+    /**
+     * 보이는 작업 상태
+     */
+    status: '차단' | '사람 답변 대기' | '승인 필요' | '재확인 필요' | '완료' | '진행 중' | '다음 예정' | '준비 안 됨';
+    /**
+     * 기다리는 것 한 줄
+     */
+    waiting?: string;
+    /**
+     * 기다리는 것의 종류
+     */
+    waiting_kind?: '앞 작업' | '사람의 판단';
+    /**
+     * 승인 필요의 종류(승인 필요일 때)
+     */
+    approval_kind?: '맡기기' | '변경 적용' | '커밋';
+};
+
+/**
+ * 프로젝트 현황 — 볼 권한이 있는 기록만 센다. 릴리스로 좁히면 모든 숫자를 그 릴리스로 다시 계산
+ */
+export type ProjectDashboard = {
+    /**
+     * 요구 수 — 보이는 요구 상태별(계산)
+     */
+    requirements_by_state?: {
+        [key: string]: number;
+    };
+    /**
+     * 요구 수 — MoSCoW별(계산)
+     */
+    requirements_by_moscow?: {
+        [key: string]: number;
+    };
+    /**
+     * 요구 수 — 릴리스별(계산)
+     */
+    requirements_by_release?: {
+        [key: string]: number;
+    };
+    /**
+     * 작업 없는 수용 기준 수(계산)
+     */
+    criteria_without_work: number;
+    /**
+     * 작업 상태 분포 — 보이는 작업 상태별(계산). 작업 종류가 아직 없으면 칸이 빈다
+     */
+    work_by_status?: {
+        [key: string]: number;
+    };
+    /**
+     * 열린 변경 요청 수(계산)
+     */
+    open_change_requests: number;
+    /**
+     * 열린 결정 요청 수(계산) — 결정 요청 종류가 아직 없으면 칸이 빈다(0이 아님)
+     */
+    open_judgment_items?: number;
+    /**
+     * 열린 재확인 대상 수(계산)
+     */
+    open_recheck_targets: number;
+    /**
+     * 다음 작업 목록 — 다음 작업 조회의 첫 쪽과 같다
+     */
+    next_work: Array<NextWorkItem>;
+    /**
+     * WBS 요소별 완료 · 남은 하위 작업 수(계산)
+     */
+    work_progress?: Array<{
+        /**
+         * 작업 ID
+         */
+        id: string;
+        /**
+         * WBS 번호(계산)
+         */
+        wbs_no?: string;
+        /**
+         * 작업 이름
+         */
+        name?: string;
+        /**
+         * 완료된 하위 작업 수
+         */
+        children_done: number;
+        /**
+         * 남은 하위 작업 수
+         */
+        children_left: number;
+    }>;
+    /**
+     * 마지막 갱신 시각
+     */
+    updated_at: string;
+};
+
+/**
+ * 프로젝트
+ */
+export type ProjectRef = {
+    /**
+     * 프로젝트 ID
+     */
+    id: string;
+    /**
+     * 프로젝트 이름
+     */
+    name: string;
+};
+
+/**
+ * 승인 · 확인 대기 한 줄 — 줄에서 바로 승인하지 않는다(줄을 누르면 원래 화면)
+ */
+export type PendingItem = {
+    /**
+     * 종류 표지
+     */
+    kind: '변경 요청' | '결정 요청' | '재확인 대상' | '승인 기다리는 초안' | '수정 요청';
+    project: ProjectRef;
+    /**
+     * 일 — 번호 · 제목
+     */
+    target: {
+        /**
+         * 대상 ID
+         */
+        id: string;
+        /**
+         * 번호
+         */
+        no?: string;
+        /**
+         * 제목
+         */
+        title?: string;
+    };
+    /**
+     * 막고 있는 작업 수(계산)
+     */
+    blocking_work?: number;
+    /**
+     * 생긴 시각
+     */
+    created_at: string;
+    /**
+     * 내가 처리할 수 있음(계산 — 같은 요청의 권한 판정)
+     */
+    can_handle: boolean;
+};
+
+/**
+ * 나에게 담당된 작업 한 줄
+ */
+export type MyWorkItem = {
+    project: ProjectRef;
+    /**
+     * 작업 ID
+     */
+    id: string;
+    /**
+     * 버전
+     */
+    version: number;
+    /**
+     * WBS 번호(계산)
+     */
+    wbs_no?: string;
+    /**
+     * 작업 이름
+     */
+    name: string;
+    /**
+     * 보이는 작업 상태
+     */
+    status: '차단' | '사람 답변 대기' | '승인 필요' | '재확인 필요' | '완료' | '진행 중' | '다음 예정' | '준비 안 됨';
+    /**
+     * 마감
+     */
+    due?: string;
+    /**
+     * 마감 지남(계산)
+     */
+    overdue?: boolean;
+    /**
+     * 막고 있는 결정 요청(계산)
+     */
+    blocking_judgments?: Array<RecordRef>;
+    /**
+     * 넘겨받은 확정본 — 고정된 버전
+     */
+    received_documents?: Array<{
+        /**
+         * 확정본 ID
+         */
+        id: string;
+        /**
+         * 번호
+         */
+        no?: string;
+        /**
+         * 양식
+         */
+        form?: string;
+        /**
+         * 발행 시각
+         */
+        published_at?: string;
+    }>;
+};
+
+/**
+ * 위험 대장 한 줄
+ */
+export type RiskItem = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호(다시 쓰지 않음)
+     */
+    no: string;
+    /**
+     * 제목·이름
+     */
+    title?: string;
+    /**
+     * 버전 번호
+     */
+    version: number;
+    /**
+     * 승인본 버전(없으면 빔)
+     */
+    approved_version?: number;
+    /**
+     * 초안 · 승인 · 승인 뒤 고침 · 폐기(계산)
+     */
+    readonly state: string;
+    /**
+     * 설명
+     */
+    description?: string;
+    field_values: FieldValuesRsk;
+    /**
+     * 위험 상태 — 승인본이 아닌 칸
+     */
+    risk_state: '열림' | '대응 중' | '닫힘';
+    /**
+     * 상태를 바꾼 시각
+     */
+    risk_state_at?: string;
+    assignee?: ShownAssignee;
+    /**
+     * 관련 요소 · 결정(추적 링크)
+     */
+    related?: Array<RecordRef>;
+    /**
+     * 기한 지남(계산)
+     */
+    overdue?: boolean;
+};
+
+/**
+ * 기술 부채 대장 한 줄
+ */
+export type TechDebtItem = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호(다시 쓰지 않음)
+     */
+    no: string;
+    /**
+     * 제목·이름
+     */
+    title?: string;
+    /**
+     * 버전 번호
+     */
+    version: number;
+    /**
+     * 승인본 버전(없으면 빔)
+     */
+    approved_version?: number;
+    /**
+     * 초안 · 승인 · 승인 뒤 고침 · 폐기(계산)
+     */
+    readonly state: string;
+    /**
+     * 설명
+     */
+    description?: string;
+    field_values: FieldValuesTd;
+    /**
+     * 부채 상태 — 승인본이 아닌 칸
+     */
+    risk_state: '열림' | '대응 중' | '닫힘';
+    /**
+     * 상태를 바꾼 시각
+     */
+    risk_state_at?: string;
+    assignee?: ShownAssignee;
+    /**
+     * 관련 요소 · 결정(추적 링크)
+     */
+    related?: Array<RecordRef>;
+};
+
+/**
+ * 칸 하나의 변경 — 칸 경로 → 새 값. 변경 요청의 바뀌는 칸 · 일괄 연산의 칸 고치기가 같은 꼴을 쓴다(통째 고치기는 기록 고치기 연산 그대로)
+ */
+export type FieldChange = {
+    path: FieldPath;
+    /**
+     * 새 값 — 그 칸의 형 그대로(글 · 수 · 예 아니오 · 배열 · 묶음). 줄 단위 경로({array, line_id} 또는 {array, client_line_key})면: 더하기는 줄 전체를 값으로, 빼기는 null
+     */
+    new_value: unknown;
+};
+
+/**
+ * 결정 목록 한 줄에 이어진 기록 하나 — 대체한 · 대체된 결정이나 이어진 요구
+ */
+export type DecisionLinked = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no: string;
+    /**
+     * 제목
+     */
+    title?: string;
+    /**
+     * 대상 조항(결정 전체면 빔)
+     */
+    clause?: string;
+};
+
+/**
+ * 아키텍처 요소 버전의 종류별 칸 값
+ */
+export type FieldValuesAel = {
+    /**
+     * 요소 종류
+     */
+    'ael.kind': '사람' | '대상 시스템' | '바깥 시스템' | '컨테이너' | '배포 노드' | '공유 코드' | '컴포넌트' | '계층' | '규칙 틀';
+    /**
+     * 현행 목표 표시
+     */
+    'ael.phase': '현행' | '목표';
+    /**
+     * 컨테이너 종류(컨테이너만)
+     */
+    'ael.ckind'?: '웹 앱' | '서버 앱' | 'DB' | '큐' | '파일 저장소';
+    /**
+     * 요소 기술
+     */
+    'ael.tech'?: string;
+    /**
+     * 컨테이너 책임
+     */
+    'ael.resp'?: string;
+    /**
+     * 노드 사양
+     */
+    'ael.spec'?: string;
+    /**
+     * 배포 환경
+     */
+    'ael.env'?: string;
+    /**
+     * 부모 요소 · 참조 칸(저장할 때 추적 링크 「포함」을 함께 만든다)
+     */
+    'ael.parent'?: string;
+    /**
+     * 컴포넌트 구분
+     */
+    'ael.comp_kind'?: '묶음 폴더' | '모듈' | '예외 폴더';
+    /**
+     * 폴더 이름
+     */
+    'ael.folder'?: string;
+    /**
+     * 코드 뿌리
+     */
+    'ael.code_root'?: string;
+    /**
+     * 배치 방식
+     */
+    'ael.layout'?: '기능 먼저' | '계층 먼저';
+    /**
+     * 따르는 규칙 틀 · 참조 칸(추적 링크 「관련」)
+     */
+    'ael.frame'?: string;
+    /**
+     * 규칙 틀 버전
+     */
+    'ael.frame_ver'?: number;
+    /**
+     * 공개 여부
+     */
+    'ael.public'?: '공개' | '안쪽';
+    /**
+     * 필수 여부
+     */
+    'ael.required'?: '반드시' | '있어도 됨';
+    /**
+     * 예외 종류
+     */
+    'ael.exc_kind'?: '횡단 공통 폴더' | '더한 폴더' | '빠진 필수 계층' | '배치 폴더' | '연계 어댑터' | '읽기 모듈' | '생성 코드' | '옮기는 중' | '다른 자리';
+    /**
+     * 벗어난 규칙
+     */
+    'ael.exc_rule'?: '배치 방식' | '계층 목록' | '필수 계층' | '허용 의존' | '공개 면';
+    /**
+     * 예외 이유
+     */
+    'ael.exc_reason'?: string;
+    /**
+     * 다시 볼 날
+     */
+    'ael.review_on'?: string;
+    /**
+     * 허용 목록 상태
+     */
+    'ael.allow_state'?: '미정' | '작성함';
+    /**
+     * 부모 버전
+     */
+    'ael.parent_ver'?: number;
+    /**
+     * 요소 제공자
+     */
+    'ael.provider'?: string;
+    /**
+     * 노드 종류
+     */
+    'ael.node_kind'?: string;
+};
+
+/**
+ * 아키텍처 관계 버전의 종류별 칸 값
+ */
+export type FieldValuesArl = {
+    /**
+     * 출발 요소 · 참조 칸(추적 링크 「관련」)
+     */
+    'arl.from': string;
+    /**
+     * 도착 요소 · 참조 칸(추적 링크 「관련」)
+     */
+    'arl.to': string;
+    /**
+     * 관계 종류 — 그림 셋은 통신만 그린다
+     */
+    'arl.kind': '통신' | '허용 의존' | '코드 사용';
+    /**
+     * 주고받는 것
+     */
+    'arl.what'?: string;
+    /**
+     * 관계 방향
+     */
+    'arl.dir'?: string;
+    /**
+     * 관계 기술(프로토콜)
+     */
+    'arl.tech'?: string;
+    /**
+     * 허용 범위(허용 의존만)
+     */
+    'arl.scope'?: '어디서나' | '같은 모듈 안만';
+    /**
+     * 의존 예외 이유
+     */
+    'arl.exc_reason'?: string;
+    /**
+     * 의존 예외 다시 볼 날
+     */
+    'arl.review_on'?: string;
+};
+
+/**
+ * 품질 속성 시나리오 버전의 종류별 칸 값
+ */
+export type FieldValuesQas = {
+    /**
+     * 품질 속성
+     */
+    'qas.attr': string;
+    /**
+     * 세부 속성
+     */
+    'qas.sub'?: string;
+    /**
+     * 자극원
+     */
+    'qas.source'?: string;
+    /**
+     * 자극
+     */
+    'qas.stimulus'?: string;
+    /**
+     * 시나리오 환경
+     */
+    'qas.env'?: string;
+    /**
+     * 시나리오 대상
+     */
+    'qas.artifact'?: string;
+    /**
+     * 시나리오 응답
+     */
+    'qas.response'?: string;
+    /**
+     * 응답 목표치
+     */
+    'qas.target'?: string;
+    /**
+     * 응답 단위
+     */
+    'qas.unit'?: string;
+    /**
+     * 목표치 근거
+     */
+    'qas.basis'?: '요구·결정에 있음' | '실측 전 가설';
+    /**
+     * 기준선 실측값
+     */
+    'qas.baseline'?: string;
+    /**
+     * 시나리오 중요도
+     */
+    'qas.importance': '상' | '중' | '하';
+    /**
+     * 시나리오 난이도
+     */
+    'qas.difficulty': '상' | '중' | '하';
+    /**
+     * 시나리오 검증 방법
+     */
+    'qas.verify'?: Array<'시험' | '검토(인스펙션)' | '시연' | '분석'>;
+    /**
+     * 시나리오 드라이버 표시
+     */
+    'qas.driver': boolean;
+};
+
+/**
+ * 제약 버전의 종류별 칸 값
+ */
+export type FieldValuesCns = {
+    /**
+     * 제약 종류
+     */
+    'cns.kind': '기술' | '조직' | '규제' | '일정';
+    /**
+     * 제약 출처(바깥 조건은 글, 기록이면 추적 링크)
+     */
+    'cns.source'?: string;
+    /**
+     * 제약 드라이버 표시
+     */
+    'cns.driver': boolean;
+};
+
+/**
+ * 정의서 절 글 버전의 종류별 칸 값 — 절의 글은 기록의 설명
+ */
+export type FieldValuesAsc = {
+    /**
+     * 정의서 절 번호(1 ~ 12)
+     */
+    'asc.no': number;
+    /**
+     * 절 해당 없음 이유
+     */
+    'asc.na_reason'?: string;
+};
+
+/**
+ * 이어진 기록 하나
+ */
+export type ArchitectureLinked = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no: string;
+    /**
+     * 제목·이름
+     */
+    title: string;
+};
+
+/**
+ * 그림의 요소 한 줄 — 아키텍처 요소의 지금 판
+ */
+export type ArchitectureElement = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no: string;
+    /**
+     * 이름
+     */
+    title: string;
+    /**
+     * 설명
+     */
+    description?: string;
+    /**
+     * 요소 종류
+     */
+    kind: '사람' | '대상 시스템' | '바깥 시스템' | '컨테이너' | '배포 노드' | '공유 코드' | '컴포넌트' | '계층' | '규칙 틀';
+    /**
+     * 현행 목표 표시
+     */
+    phase: '현행' | '목표';
+    /**
+     * 컨테이너 종류(컨테이너만)
+     */
+    ckind?: '웹 앱' | '서버 앱' | 'DB' | '큐' | '파일 저장소';
+    /**
+     * 기술
+     */
+    tech?: string;
+    /**
+     * 책임
+     */
+    resp?: string;
+    /**
+     * 사양
+     */
+    spec?: string;
+    /**
+     * 배포 환경
+     */
+    env?: string;
+    /**
+     * 제공자
+     */
+    provider?: string;
+    /**
+     * 노드 종류
+     */
+    node_kind?: string;
+    /**
+     * 부모 요소(그림 안에 있으면 그 상자 안에 그린다)
+     */
+    parent_id?: string;
+    /**
+     * 지금 버전
+     */
+    version: number;
+    /**
+     * 지금 판이 승인본인가
+     */
+    approved: boolean;
+};
+
+/**
+ * 그림의 관계 한 줄 — 통신 관계. 범위가 넓은 그림은 끝 요소를 그 그림에 보이는 조상으로 올려 같은 짝을 하나로 묶는다
+ */
+export type ArchitectureRelation = {
+    /**
+     * 관계 기록 ID(묶인 줄이면 그 가운데 번호가 가장 앞인 것)
+     */
+    id: string;
+    /**
+     * 관계 번호
+     */
+    no: string;
+    /**
+     * 출발 요소(그림에 보이는 것)
+     */
+    from_id: string;
+    /**
+     * 도착 요소(그림에 보이는 것)
+     */
+    to_id: string;
+    /**
+     * 주고받는 것
+     */
+    what?: string;
+    /**
+     * 방향
+     */
+    dir?: string;
+    /**
+     * 기술(프로토콜)
+     */
+    tech?: string;
+    /**
+     * 지금 버전
+     */
+    version: number;
+    /**
+     * 이 줄로 묶인 관계 기록 수(1이면 그대로)
+     */
+    merged: number;
+};
+
+/**
+ * 아키텍처 뷰 하나 — 요소 · 관계 기록에서 그 범위만 골라 계산한다(저장하지 않음)
+ */
+export type ArchitectureView = {
+    /**
+     * 뷰
+     */
+    view: 'context' | 'container' | 'deployment';
+    /**
+     * 고른 배포 환경(배포 뷰만 — 없으면 전부)
+     */
+    env?: string;
+    /**
+     * 배포 노드에 적힌 환경 전부(배포 뷰의 고르기 값)
+     */
+    environments: Array<string>;
+    elements: Array<ArchitectureElement>;
+    relations: Array<ArchitectureRelation>;
+};
+
+/**
+ * 아키텍처 기록에 이어진 결정
+ */
+export type ArchitectureDecision = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 결정 번호
+     */
+    no: string;
+    /**
+     * 제목
+     */
+    title: string;
+    /**
+     * 보이는 상태 — 저장 상태(반려 · 폐기)는 그대로, 지금 판이 승인본이면 승인, 그 밖은 제안(계산)
+     */
+    state: string;
+    /**
+     * 결정일
+     */
+    date?: string;
+    /**
+     * 닿는 요소 · 드라이버
+     */
+    targets: Array<ArchitectureLinked>;
+};
+
+/**
+ * 아키텍처 기록에 이어진 위험 · 기술 부채
+ */
+export type ArchitectureRisk = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 설명
+     */
+    title: string;
+    /**
+     * 기록 종류
+     */
+    kind: '위험' | '기술 부채';
+    targets: Array<ArchitectureLinked>;
+};
+
+/**
+ * 품질 속성 시나리오 한 줄
+ */
+export type ArchitectureScenario = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no: string;
+    /**
+     * 제목
+     */
+    title: string;
+    /**
+     * 설명
+     */
+    description?: string;
+    /**
+     * 지금 버전
+     */
+    version: number;
+    /**
+     * 지금 판이 승인본인가
+     */
+    approved: boolean;
+    /**
+     * 이 드라이버를 다루는 결정(추적 링크)
+     */
+    decisions: Array<ArchitectureLinked>;
+    /**
+     * 이 드라이버에 이은 요구(추적 링크)
+     */
+    requirements: Array<ArchitectureLinked>;
+    field_values: FieldValuesQas;
+};
+
+/**
+ * 제약 한 줄
+ */
+export type ArchitectureConstraint = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no: string;
+    /**
+     * 제목
+     */
+    title: string;
+    /**
+     * 설명
+     */
+    description?: string;
+    /**
+     * 지금 버전
+     */
+    version: number;
+    /**
+     * 지금 판이 승인본인가
+     */
+    approved: boolean;
+    /**
+     * 이 드라이버를 다루는 결정(추적 링크)
+     */
+    decisions: Array<ArchitectureLinked>;
+    /**
+     * 이 드라이버에 이은 요구(추적 링크)
+     */
+    requirements: Array<ArchitectureLinked>;
+    field_values: FieldValuesCns;
+};
+
+/**
+ * 아키텍처 드라이버 — 품질 속성 시나리오 · 제약과 아키텍처 기록에 이어진 결정 · 위험(조회 때 계산)
+ */
+export type ArchitectureDrivers = {
+    scenarios: Array<ArchitectureScenario>;
+    constraints: Array<ArchitectureConstraint>;
+    decisions: Array<ArchitectureDecision>;
+    risks: Array<ArchitectureRisk>;
+};
+
+/**
+ * 화면 버전의 종류별 칸 값
+ */
+export type FieldValuesScr = {
+    /**
+     * 화면 경로(URL)
+     */
+    'scr.path'?: string;
+    /**
+     * 부모 화면 — 메뉴 구조에서 바로 위 화면 기록 ID
+     */
+    'scr.parent'?: string;
+    /**
+     * 형제 화면 안 차례
+     */
+    'scr.order'?: number;
+    /**
+     * 화면 목적
+     */
+    'scr.purpose'?: string;
+    /**
+     * 화면 종류(목록 · 상세 · 탭 · 대화 상자 등 — 값 목록은 정하는 중이라 글)
+     */
+    'scr.page_kind'?: string;
+    /**
+     * 주 사용자
+     */
+    'scr.persona'?: string;
+    /**
+     * 화면 릴리스
+     */
+    'scr.release'?: string;
+    /**
+     * 화면 틀
+     */
+    'scr.frame'?: string;
+    /**
+     * 화면 완료 결과 — 일을 끝내면 어떻게 되나
+     */
+    'scr.done'?: string;
+    /**
+     * 원래 번호 — 다른 곳에서 가져온 화면의 번호(가져온 번호를 찾기 · 머리에 보임)
+     */
+    'scr.ext_no'?: string;
+};
+
+/**
+ * 화면 설계서 버전의 종류별 칸 값 — 항목 · 영역 배치 · 동작 · 검증 · 권한별 차이 · 상태 문구 줄
+ */
+export type FieldValuesSds = {
+    /**
+     * 설계서의 화면 기록 ID
+     */
+    'sds.screen': string;
+    /**
+     * 그림 도구 링크
+     */
+    'scr.figma'?: string;
+    /**
+     * 그림 도구 링크 확인 날짜
+     */
+    'scr.figma_at'?: string;
+    /**
+     * 화면 항목(구성요소 · 영역)
+     */
+    sci_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 화면 항목 번호 — 그림 위 번호와 같음. 새 줄은 비워 보내면 서버가 매김
+         */
+        'sci.no'?: string;
+        /**
+         * 항목 이름
+         */
+        'sci.name': string;
+        /**
+         * 항목 종류
+         */
+        'sci.kind': '입력' | '표시' | '버튼' | '링크' | '표' | '영역';
+        /**
+         * 부모 영역 — 같은 버전 안 종류가 영역인 항목의 번호(비면 화면 바로 아래, 순환 없음)
+         */
+        'sci.parent'?: string;
+        /**
+         * UI 유형
+         */
+        'sci.ui_type'?: string;
+        /**
+         * 표현
+         */
+        'sci.expr'?: string;
+        /**
+         * 크기
+         */
+        'sci.size'?: string;
+        /**
+         * 아이콘 낱말
+         */
+        'sci.icon'?: string;
+        /**
+         * 입력이 필수인가
+         */
+        'sci.required'?: boolean;
+        /**
+         * 기본값
+         */
+        'sci.default'?: string;
+        /**
+         * 형식
+         */
+        'sci.fmt'?: string;
+        /**
+         * 계산 규칙
+         */
+        'sci.calc_rule'?: string;
+        /**
+         * 값의 뜻
+         */
+        'sci.meaning'?: string;
+        /**
+         * 예시 값
+         */
+        'sci.example'?: string;
+        /**
+         * 표의 열 이름 — 한 줄에 하나
+         */
+        'sci.columns'?: string;
+        /**
+         * 선택지 — 한 줄에 하나
+         */
+        'sci.options'?: string;
+    }>;
+    /**
+     * 영역 배치 — 영역 항목 하나에 한 줄
+     */
+    scl_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 배치할 영역 — 같은 버전 안 종류가 영역인 항목의 번호
+         */
+        'scl.area': string;
+        /**
+         * 영역 자리
+         */
+        'scl.place': '위' | '본문' | '옆' | '아래';
+        /**
+         * 12칸 폭 가운데 몫(1 ~ 12)
+         */
+        'scl.width'?: number;
+        /**
+         * 영역 모양
+         */
+        'scl.shape'?: string;
+        /**
+         * 영역 안 항목 배치(쌓기 · 나란히 · 격자 n칸)
+         */
+        'scl.layout'?: string;
+        /**
+         * 정렬
+         */
+        'scl.align'?: string;
+        /**
+         * 옆 자리의 쪽
+         */
+        'scl.side'?: string;
+    }>;
+    /**
+     * 동작
+     */
+    sca_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 동작 번호 — 새 줄은 비워 보내면 서버가 매김
+         */
+        'sca.no'?: string;
+        /**
+         * 계기
+         */
+        'sca.trigger'?: string;
+        /**
+         * 대상 항목 번호(화면 열림이면 빔)
+         */
+        'sca.item'?: string;
+        /**
+         * 조건
+         */
+        'sca.cond'?: string;
+        /**
+         * 처리
+         */
+        'sca.process'?: string;
+        /**
+         * 메시지
+         */
+        'sca.message'?: string;
+        /**
+         * 실패했을 때
+         */
+        'sca.on_fail'?: string;
+    }>;
+    /**
+     * 입력 검증
+     */
+    scv_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 검증 번호 — 새 줄은 비워 보내면 서버가 매김
+         */
+        'scv.no'?: string;
+        /**
+         * 대상 항목 번호
+         */
+        'scv.item'?: string;
+        /**
+         * 규칙
+         */
+        'scv.rule': string;
+        /**
+         * 실패 문구
+         */
+        'scv.message'?: string;
+        /**
+         * 검증 시점
+         */
+        'scv.when'?: string;
+    }>;
+    /**
+     * 권한별 차이
+     */
+    scp_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 역할
+         */
+        'scp.role': string;
+        /**
+         * 대상
+         */
+        'scp.target'?: string;
+        /**
+         * 그 역할에 허용
+         */
+        'scp.allowed'?: boolean;
+    }>;
+    /**
+     * 상태 문구
+     */
+    scs_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 상태
+         */
+        'scs.state': string;
+        /**
+         * 보일 문구
+         */
+        'scs.text'?: string;
+        /**
+         * 다음 행동
+         */
+        'scs.next'?: string;
+    }>;
+};
+
+/**
+ * 화면 하나를 그리는 데 쓰는 값 — 화면 설계서의 지금 버전과 그 화면 · 부모 화면 · 형제 탭. 탭이 있는 화면은 부모와 탭의 항목을 합쳐 싣는다. 대응 결과 · 수 · 대응표 판 · 토큰 판 · 폭 · 테마는 화면이 계산한다(저장하지 않음)
+ */
+export type ScreenDrawingModel = {
+    head: {
+        screen_record_id: string;
+        design_record_id: string;
+        /**
+         * 화면 기록 번호
+         */
+        no: string;
+        title?: string;
+        /**
+         * 원래 번호(없으면 빔)
+         */
+        ext_no?: string;
+        /**
+         * 화면 종류(없으면 빔)
+         */
+        page_kind?: string;
+        purpose?: string;
+        done?: string;
+        /**
+         * 부모 화면(없으면 null)
+         */
+        parent?: {
+            id: string;
+            /**
+             * 기록 번호
+             */
+            no: string;
+            title?: string;
+            /**
+             * 원래 번호(없으면 빔)
+             */
+            ext_no?: string;
+        } | null;
+        /**
+         * 함께 그리는 탭 — 탭이면 그 형제 탭, 탭을 가진 화면이면 그 탭(없으면 빈 목록)
+         */
+        tabs: Array<{
+            id: string;
+            /**
+             * 기록 번호
+             */
+            no: string;
+            title?: string;
+            /**
+             * 원래 번호(없으면 빔)
+             */
+            ext_no?: string;
+            /**
+             * 그 탭의 화면 설계서(없으면 빔)
+             */
+            design_record_id?: string;
+            /**
+             * 지금 보는 화면인가
+             */
+            current: boolean;
+        }>;
+    };
+    /**
+     * 영역 — 종류가 영역인 항목 줄과 그 배치 줄
+     */
+    areas: Array<{
+        /**
+         * 이 줄이 온 화면 기록 — 탭이면 부모 화면이나 그 탭
+         */
+        source_screen_id: string;
+        /**
+         * 영역 항목 번호
+         */
+        no: string;
+        name: string;
+        /**
+         * 부모 영역 번호(없으면 빔)
+         */
+        parent?: string;
+        /**
+         * 영역 배치 줄(없으면 null — 화면이 화면 종류의 기본 배치로 채움)
+         */
+        layout?: {
+            /**
+             * 영역 자리
+             */
+            place?: '위' | '본문' | '옆' | '아래';
+            /**
+             * 12칸 폭 가운데 몫(1 ~ 12)
+             */
+            width?: number;
+            /**
+             * 영역 모양
+             */
+            shape?: string;
+            /**
+             * 영역 안 항목 배치(쌓기 · 나란히 · 격자 n칸)
+             */
+            layout?: string;
+            /**
+             * 정렬
+             */
+            align?: string;
+            /**
+             * 옆 자리의 쪽
+             */
+            side?: string;
+        } | null;
+    }>;
+    /**
+     * 구성요소 — 영역이 아닌 항목 줄(영역 차례 · 번호 차례)
+     */
+    items: Array<{
+        /**
+         * 이 줄이 온 화면 기록 — 탭이면 부모 화면이나 그 탭
+         */
+        source_screen_id: string;
+        /**
+         * 화면 항목 번호 — 그림 위 번호와 같음. 새 줄은 비워 보내면 서버가 매김
+         */
+        no: string;
+        /**
+         * 항목 이름
+         */
+        name: string;
+        /**
+         * 항목 종류
+         */
+        kind: '입력' | '표시' | '버튼' | '링크' | '표' | '영역';
+        /**
+         * 부모 영역 — 같은 버전 안 종류가 영역인 항목의 번호(비면 화면 바로 아래, 순환 없음)
+         */
+        parent?: string;
+        /**
+         * UI 유형
+         */
+        ui_type?: string;
+        /**
+         * 표현
+         */
+        expr?: string;
+        /**
+         * 크기
+         */
+        size?: string;
+        /**
+         * 아이콘 낱말
+         */
+        icon?: string;
+        /**
+         * 입력이 필수인가
+         */
+        required?: boolean;
+        /**
+         * 기본값
+         */
+        default?: string;
+        /**
+         * 예시 값
+         */
+        example?: string;
+        /**
+         * 선택지 — 한 줄에 하나
+         */
+        options?: string;
+        /**
+         * 표의 열 이름 — 한 줄에 하나
+         */
+        columns?: string;
+        /**
+         * 값의 뜻
+         */
+        meaning?: string;
+    }>;
+    basis: {
+        /**
+         * 그린 화면 설계서 버전(지금 버전)
+         */
+        design_version: number;
+        /**
+         * 승인본 버전(없으면 빔)
+         */
+        approved_version?: number;
+        /**
+         * 화면 설계서의 상태(계산)
+         */
+        state: '초안' | '승인' | '승인 뒤 고침' | '폐기';
+    };
+};
+
+/**
+ * 화면 목록 한 쪽
+ */
+export type ScreenListPage = {
+    items: Array<{
+        id: string;
+        /**
+         * 기록 번호
+         */
+        no: string;
+        /**
+         * 화면 이름
+         */
+        title?: string;
+        /**
+         * 화면 번호(원래 번호, 없으면 빔)
+         */
+        ext_no?: string;
+        /**
+         * 페이지 종류(없으면 빔)
+         */
+        page_kind?: string;
+        /**
+         * 부모 화면(없으면 null)
+         */
+        parent: {
+            id: string;
+            /**
+             * 기록 번호
+             */
+            no: string;
+            title?: string;
+            /**
+             * 원래 번호(없으면 빔)
+             */
+            ext_no?: string;
+        } | null;
+        /**
+         * 상태(계산)
+         */
+        state: '초안' | '승인' | '승인 뒤 고침';
+        version: number;
+        /**
+         * 지금 버전을 쓴 때
+         */
+        changed_at: string;
+        /**
+         * 이 화면의 화면 설계서(없으면 null — 화면 설계서 유무, 계산)
+         */
+        design_record_id: string | null;
+    }>;
+    total: number;
+    page: number;
+    size: number;
+};
+
+/**
+ * 프로그램 설계 버전의 종류별 칸 값 — 부르는 API · 다루는 테이블 · 관련 화면은 추적 링크
+ */
+export type FieldValuesPgm = {
+    /**
+     * 프로그램 입력
+     */
+    'pgm.input'?: string;
+    /**
+     * 처리 로직(단계 글)
+     */
+    'pgm.logic'?: string;
+    /**
+     * 프로그램 출력
+     */
+    'pgm.output'?: string;
+    /**
+     * 예외 처리
+     */
+    'pgm.exception'?: string;
+    /**
+     * 성능 고려
+     */
+    'pgm.perf'?: string;
+};
+
+/**
+ * 상태 전이 버전의 종류별 칸 값 — 상태 · 전이는 딸린 줄
+ */
+export type FieldValuesStm = {
+    /**
+     * 상태 — 이름이 버전 안 유일
+     */
+    sts_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다
+         */
+        line_id?: number;
+        /**
+         * 상태 이름
+         */
+        'sts.name': string;
+        /**
+         * 시작 상태 여부
+         */
+        'sts.start': boolean;
+        /**
+         * 끝 상태 여부
+         */
+        'sts.end': boolean;
+    }>;
+    /**
+     * 전이 — 출발 · 도착은 같은 버전의 상태 이름(처음 들어오는 전이의 출발은 「(없음)」)
+     */
+    stt_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다
+         */
+        line_id?: number;
+        /**
+         * 전이 순번 — 비우면 서버가 매김
+         */
+        'stt.no'?: string;
+        /**
+         * 출발 상태
+         */
+        'stt.from': string;
+        /**
+         * 전이 사건
+         */
+        'stt.event': string;
+        /**
+         * 전이 조건
+         */
+        'stt.cond'?: string;
+        /**
+         * 도착 상태
+         */
+        'stt.to': string;
+        /**
+         * 전이에 필요한 권한(행위)
+         */
+        'stt.perm'?: string;
+    }>;
+};
+
+/**
+ * 권한 설계 버전의 종류별 칸 값 — 그 프로젝트가 만드는 시스템의 권한을 설계한 기록(이 서비스의 권한 설정과 다른 자료). 역할 · 행위 · 셀은 딸린 줄
+ */
+export type FieldValuesAzd = {
+    /**
+     * 권한을 설계하는 시스템의 이름
+     */
+    'azd.system'?: string;
+    /**
+     * 역할 — 역할 ID가 버전 안 유일
+     */
+    azr_lines?: Array<AuthzRole>;
+    /**
+     * 행위 — 행위 ID가 버전 안 유일
+     */
+    aza_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다
+         */
+        line_id?: number;
+        /**
+         * 행위 ID
+         */
+        'aza.id': string;
+        /**
+         * 행위 이름
+         */
+        'aza.name': string;
+        /**
+         * 사람만 하는 행위
+         */
+        'aza.human_only': boolean;
+        /**
+         * 에이전트 허용
+         */
+        'aza.agent': '예' | '아니오';
+        /**
+         * 에이전트 조건 글 · 아니오면 까닭
+         */
+        'aza.agent_rule'?: string;
+        /**
+         * 근거
+         */
+        'aza.basis'?: string;
+    }>;
+    /**
+     * 셀 — (행위 ID, 역할 ID) 짝마다 하나, 줄이 없는 짝은 기본 거부
+     */
+    azc_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다
+         */
+        line_id?: number;
+        /**
+         * 행위 ID
+         */
+        'azc.action': string;
+        /**
+         * 역할 ID — 모든 역할이면 *
+         */
+        'azc.role': string;
+        /**
+         * 셀 값
+         */
+        'azc.value': '예' | '조건' | '아니오';
+        /**
+         * 조건 글 — 값이 조건이면 필수
+         */
+        'azc.rule'?: string;
+        /**
+         * 아니오의 이유
+         */
+        'azc.reason'?: string;
+        /**
+         * 근거
+         */
+        'azc.basis'?: string;
+    }>;
+};
+
+/**
+ * 권한 설계의 역할 줄
+ */
+export type AuthzRole = {
+    /**
+     * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다
+     */
+    line_id?: number;
+    /**
+     * 역할 ID
+     */
+    'azr.id': string;
+    /**
+     * 역할 이름
+     */
+    'azr.name': string;
+    /**
+     * 범위
+     */
+    'azr.scope'?: string;
+    /**
+     * 붙는 계정
+     */
+    'azr.holder'?: string;
+    /**
+     * 하는 일
+     */
+    'azr.duty'?: string;
+};
+
+/**
+ * 상세 설계 현황 — 휴지통 밖 기록의 지금 버전에서 조회 때 센 값(저장하지 않음)
+ */
+export type DetailedDesignSummary = {
+    /**
+     * 프로그램 설계 수
+     */
+    programs: number;
+    /**
+     * 구현 위치(모듈)가 빈 프로그램 설계 수
+     */
+    programs_without_location: number;
+    /**
+     * 상태 전이 수
+     */
+    state_machines: number;
+    /**
+     * 상태 줄 수
+     */
+    states: number;
+    /**
+     * 전이 줄 수
+     */
+    transitions: number;
+    /**
+     * 시작이 아닌데 들어오는 전이가 없는 상태 수
+     */
+    unreachable_states: number;
+    /**
+     * 끝이 아닌데 나가는 전이가 없는 상태 수
+     */
+    dead_end_states: number;
+    /**
+     * 시험 케이스와 이어지지 않은 상태 전이 기록의 전이 수
+     */
+    transitions_without_test: number;
+    /**
+     * 시퀀스 수
+     */
+    sequences: number;
+    /**
+     * 권한 설계 수
+     */
+    authz_designs: number;
+    /**
+     * 프로그램 설계의 칸마다 채운 기록 수(맡은 일 · 입력 · 처리 로직 · 출력 · 예외 처리 · 성능 고려 차례)
+     */
+    program_fields: Array<DesignFieldFill>;
+    /**
+     * 시험 케이스와 이어진 프로그램 설계 수
+     */
+    programs_tested: number;
+    /**
+     * 상태 전이 기록마다 살필 것(번호 차례)
+     */
+    checks: Array<{
+        id: string;
+        states: number;
+        transitions: number;
+        /**
+         * 들어갈 수 없는 상태 이름
+         */
+        unreachable: Array<string>;
+        /**
+         * 끝이 아닌데 나갈 수 없는 상태 이름
+         */
+        dead_end: Array<string>;
+        /**
+         * 시험 케이스와 이어졌는가
+         */
+        tested: boolean;
+    }>;
+};
+
+/**
+ * 권한 매트릭스 — 권한 설계 기록 하나의 머리 · 역할 · 행위 · 셀과 수(한 번의 조회). 이 서비스의 권한 설정은 읽지 않는다
+ */
+export type AuthzMatrix = {
+    /**
+     * 권한 설계 기록의 지금 버전 머리 — 프로젝트에 권한 설계가 없으면 빔
+     */
+    design?: {
+        id: string;
+        no: string;
+        title?: string;
+        version: number;
+        approved_version?: number;
+        readonly state: '초안' | '승인' | '승인 뒤 고침';
+        /**
+         * 대상 시스템
+         */
+        system?: string;
+        record_version_at: string;
+    };
+    /**
+     * 그 프로젝트의 권한 설계 기록(번호 차례 — 고르기)
+     */
+    designs: Array<{
+        id: string;
+        no: string;
+        title?: string;
+    }>;
+    roles: Array<{
+        role_id: string;
+        name: string;
+        scope?: string;
+        holder?: string;
+        duty?: string;
+        /**
+         * 예 셀 수(모든 역할 셀 포함)
+         */
+        yes: number;
+        /**
+         * 조건 셀 수(모든 역할 셀 포함)
+         */
+        conditional: number;
+    }>;
+    actions: Array<{
+        action_id: string;
+        name: string;
+        human_only: boolean;
+        agent: '예' | '아니오';
+        agent_rule?: string;
+        basis?: string;
+        /**
+         * 어느 역할의 셀도 예 · 조건이 아닌가(계산)
+         */
+        no_role: boolean;
+    }>;
+    /**
+     * 셀 — 줄이 없는 (행위, 역할) 짝은 기본 거부
+     */
+    cells: Array<{
+        action_id: string;
+        /**
+         * 역할 ID — 모든 역할이면 *
+         */
+        role_id: string;
+        value: '예' | '조건' | '아니오';
+        rule?: string;
+        reason?: string;
+        basis?: string;
+    }>;
+    counts: {
+        roles: number;
+        actions: number;
+        yes: number;
+        conditional: number;
+        no: number;
+        no_role: number;
+    };
+};
+
+/**
+ * 설계 기록의 칸 하나를 채운 기록 수
+ */
+export type DesignFieldFill = {
+    /**
+     * 칸(맡은 일은 description)
+     */
+    key: string;
+    /**
+     * 칸 이름
+     */
+    label: string;
+    /**
+     * 채운 기록 수
+     */
+    filled: number;
+};
+
+/**
+ * 이어진 기록 하나
+ */
+export type InterfaceRef = {
+    id: string;
+    no: string;
+    title?: string;
+};
+
+/**
+ * 짝지은 경로 하나
+ */
+export type InterfacePathRef = {
+    id: string;
+    no: string;
+    method: string;
+    path: string;
+};
+
+/**
+ * 이름별 수 — 이름이 없으면 그 값이 빈 기록의 수(묶음 없음 · 모듈 미정)
+ */
+export type InterfaceCount = {
+    /**
+     * 모듈 기록(모듈 분포만)
+     */
+    id?: string;
+    name?: string;
+    count: number;
+};
+
+/**
+ * 인터페이스 설계 현황 — 열 때 계산하고 저장하지 않는다
+ */
+export type InterfaceSummary = {
+    /**
+     * 조회 정의 수
+     */
+    queries: number;
+    /**
+     * 경로를 짝지은 조회 정의 수(API에서 오는 「쓰는 조회」 · 「관련」 추적 링크)
+     */
+    queries_paired: number;
+    /**
+     * API(HTTP 경로) 수
+     */
+    apis: number;
+    /**
+     * 조회 정의와 짝지은 API 수
+     */
+    apis_paired: number;
+    /**
+     * 칸이 하나라도 적힌 API 수(본문이 정해진 경로)
+     */
+    apis_with_body: number;
+    /**
+     * 요청 칸 수(경로 · 질의 · 머리 · 요청 본문)
+     */
+    request_fields: number;
+    /**
+     * 응답 칸 수
+     */
+    response_fields: number;
+    /**
+     * 원천 컬럼도 계산 규칙도 없는 응답 칸 수
+     */
+    response_fields_without_source: number;
+    /**
+     * 오류 코드 수
+     */
+    error_codes: number;
+    /**
+     * 오류 코드를 하나도 고르지 않은 API 수
+     */
+    apis_without_errors: number;
+    /**
+     * 외부 연계 수
+     */
+    external: number;
+    /**
+     * 묶음(태그)마다 API 수
+     */
+    tags: Array<InterfaceCount>;
+    /**
+     * 메서드마다 API 수
+     */
+    methods: Array<InterfaceCount>;
+    /**
+     * 소속 모듈마다 API 수 — 비면 「모듈 미정」(이름 없음)
+     */
+    modules: Array<InterfaceCount>;
+};
+
+/**
+ * HTTP 경로(API) 목록 한 줄
+ */
+export type InterfaceItem = {
+    id: string;
+    no: string;
+    title?: string;
+    version: number;
+    approved_version?: number;
+    /**
+     * 보이는 상태(승인 사실에서 계산)
+     */
+    state: '초안' | '승인' | '승인 뒤 고침';
+    method: string;
+    path: string;
+    tag?: string;
+    summary?: string;
+    /**
+     * 필요한 권한(행위)
+     */
+    perm?: string;
+    module?: InterfaceRef;
+    /**
+     * 짝지은 조회 정의
+     */
+    pairs: Array<InterfaceRef>;
+    /**
+     * 요청 칸 수
+     */
+    request_fields: number;
+    /**
+     * 응답 칸 수
+     */
+    response_fields: number;
+    /**
+     * 고른 오류 코드 수
+     */
+    errors: number;
+};
+
+/**
+ * 조회 정의 한 줄 — 짝지은 경로와 함께
+ */
+export type InterfaceQueryItem = {
+    id: string;
+    no: string;
+    title?: string;
+    version: number;
+    approved_version?: number;
+    /**
+     * 보이는 상태(승인 사실에서 계산)
+     */
+    state: '초안' | '승인' | '승인 뒤 고침';
+    purpose: string;
+    paging?: string;
+    scope: string;
+    apis: Array<InterfacePathRef>;
+};
+
+/**
+ * 오류 코드 한 줄
+ */
+export type InterfaceErrorCodeItem = {
+    id: string;
+    no: string;
+    version: number;
+    approved_version?: number;
+    /**
+     * 보이는 상태(승인 사실에서 계산)
+     */
+    state: '초안' | '승인' | '승인 뒤 고침';
+    code: string;
+    http: string;
+    message: string;
+    action?: string;
+    /**
+     * 이 코드를 고른 API 수(지금 판)
+     */
+    apis: number;
+};
+
+/**
+ * API 칸 하나
+ */
+export type InterfaceField = {
+    id: string;
+    no: string;
+    loc: '경로' | '질의' | '머리' | '요청 본문' | '응답 본문';
+    /**
+     * 응답 칸의 상태 코드
+     */
+    status?: string;
+    name: string;
+    type: string;
+    required: boolean;
+    fmt?: string;
+    example?: string;
+    description?: string;
+    calc_rule?: string;
+    source?: InterfaceRef;
+};
+
+/**
+ * 이 API가 낼 수 있는 오류 코드 하나
+ */
+export type InterfaceErrorRef = {
+    id: string;
+    no: string;
+    code: string;
+    http: string;
+    message: string;
+    action?: string;
+};
+
+/**
+ * 인터페이스 하나 — 본문(요청 · 응답 칸 · 오류 코드)과 짝
+ */
+export type InterfaceDetail = {
+    id: string;
+    no: string;
+    title?: string;
+    version: number;
+    approved_version?: number;
+    /**
+     * 보이는 상태(승인 사실에서 계산)
+     */
+    state: '초안' | '승인' | '승인 뒤 고침';
+    method: string;
+    path: string;
+    tag?: string;
+    summary?: string;
+    perm?: string;
+    /**
+     * 쪽 넘김 · 정렬 · 찾기 방식
+     */
+    paging?: string;
+    /**
+     * 같은 요청을 다시 보냈을 때
+     */
+    idem?: string;
+    module?: InterfaceRef;
+    container?: InterfaceRef;
+    pairs: Array<InterfaceRef>;
+    /**
+     * 위치 순(경로 · 질의 · 머리 · 요청 본문 · 응답 본문)
+     */
+    fields: Array<InterfaceField>;
+    errors: Array<InterfaceErrorRef>;
+};
+
+/**
+ * 기록 종류 API의 값 묶음
+ */
+export type FieldValuesApi = {
+    'api.method': 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    'api.path': string;
+    'api.summary'?: string;
+    'api.tag'?: string;
+    /**
+     * 제공 컨테이너(아키텍처 요소 기록)
+     */
+    'api.container'?: string;
+    /**
+     * 소속 모듈(아키텍처 요소 기록) — 비면 모듈 미정
+     */
+    'api.module'?: string;
+    /**
+     * 필요한 권한(행위)
+     */
+    'api.perm'?: string;
+    'api.paging'?: string;
+    'api.idem'?: string;
+    /**
+     * 이 API가 낼 수 있는 오류 코드 줄
+     */
+    ape_lines?: Array<{
+        /**
+         * 오류 코드 기록
+         */
+        'ape.err': string;
+    }>;
+};
+
+/**
+ * 기록 종류 API 칸의 값 묶음
+ */
+export type FieldValuesApf = {
+    /**
+     * 이 칸의 API 기록
+     */
+    'apf.api': string;
+    'apf.loc': '경로' | '질의' | '머리' | '요청 본문' | '응답 본문';
+    'apf.status'?: string;
+    'apf.name': string;
+    'apf.type': string;
+    'apf.required': boolean;
+    'apf.fmt'?: string;
+    'apf.example'?: string;
+    /**
+     * 원천 컬럼(컬럼 기록)
+     */
+    'apf.src'?: string;
+    'apf.calc_rule'?: string;
+};
+
+/**
+ * 기록 종류 오류 코드의 값 묶음
+ */
+export type FieldValuesErc = {
+    'erc.code': string;
+    'erc.http': string;
+    'erc.message': string;
+    'erc.action'?: string;
+};
+
+/**
+ * 기록 종류 조회 정의의 값 묶음
+ */
+export type FieldValuesQry = {
+    'qry.purpose': string;
+    'qry.paging'?: string;
+    'qry.scope': string;
+};
+
+/**
+ * 이어진 기록 한 줄 — 상대 기록과 링크 종류 · 방향
+ */
+export type InterfaceLinkItem = {
+    link_id: string;
+    link_kind: string;
+    /**
+     * out = 이 API가 가리킴, in = 상대가 이 API를 가리킴
+     */
+    direction: 'out' | 'in';
+    id: string;
+    no: string;
+    /**
+     * 상대 기록의 종류
+     */
+    kind: string;
+    title?: string;
+    version: number;
+    state: '초안' | '승인' | '승인 뒤 고침';
+};
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export type RecordViewWritable = {
@@ -2500,9 +5493,9 @@ export type FieldValuesReqWritable = {
          */
         'aci.text': string;
         /**
-         * 요구 ID 하위 번호
+         * 요구 ID 하위 번호 — 새 줄(line_id 없음)은 비워 보내면 서버가 매긴다: 그 기록의 모든 버전에서 쓴 가장 큰 숫자 번호 + 1부터 보낸 차례로(빠진 번호는 비워 둠 · 걷어낸 줄의 번호를 다시 쓰지 않음). 이미 있는 줄(line_id 있음)에는 꼭 있어야 한다. 조회 응답에는 늘 있다
          */
-        'aci.line_no': string;
+        'aci.line_no'?: string;
         /**
          * 요구 항목 구분
          */
@@ -2970,7 +5963,7 @@ export type FieldValuesUcsWritable = {
 /**
  * 물결 2-가의 기록 종류 — 기록 종류(kind)에 맞는 하나. 물결 1의 기록 연산(만들기 · 고치기 · 상세 · 변경 요청의 바뀌는 값)이 이 스키마로 검증한다
  */
-export type FieldValues2aWritable = FieldValuesReqWritable | FieldValuesRg | FieldValuesDgmWritable | FieldValuesMigWritable | FieldValuesMrunWritable | FieldValuesCht | FieldValuesGoal | FieldValuesKpi | FieldValuesStk | FieldValuesPer | FieldValuesOreq | FieldValuesBpfWritable | FieldValuesBpaWritable | FieldValuesIss | FieldValuesImpv | FieldValuesUcsWritable | FieldValuesMpol | FieldValuesIntr | FieldValuesTbl | FieldValuesCol | FieldValuesTrl | FieldValuesIdx | FieldValuesTcn | FieldValuesCap;
+export type FieldValues2aWritable = FieldValuesReqWritable | FieldValuesRg | FieldValuesDgmWritable | FieldValuesMigWritable | FieldValuesMrunWritable | FieldValuesCht | FieldValuesGoal | FieldValuesKpi | FieldValuesStk | FieldValuesPer | FieldValuesOreq | FieldValuesBpfWritable | FieldValuesBpaWritable | FieldValuesIss | FieldValuesImpv | FieldValuesUcsWritable | FieldValuesMpol | FieldValuesIntr | FieldValuesTbl | FieldValuesCol | FieldValuesTrl | FieldValuesIdx | FieldValuesTcn | FieldValuesCap | FieldValuesDecWritable | FieldValuesJiWritable | FieldValuesWbs | FieldValuesRsk | FieldValuesTd | FieldValuesScr | FieldValuesSdsWritable;
 
 /**
  * 기준 기록에 직접 이어진 링크 하나. 저장된 출발 → 상대 방향을 뒤집지 않는다. direction=in이면 표시 상대는 출발 끝(상대 판 = from_ver), out이면 상대 끝(상대 판 = to_ver)
@@ -3139,6 +6132,779 @@ export type MemberItemWritable = {
 };
 
 /**
+ * 결정 버전의 종류별 칸 값
+ */
+export type FieldValuesDecWritable = {
+    /**
+     * 결정일
+     */
+    'dec.date': string;
+    /**
+     * 결정 담당 · 구성원 ID
+     */
+    'dec.owner': string;
+    /**
+     * 맥락
+     */
+    'dec.context'?: string;
+    /**
+     * 검토한 대안
+     */
+    'dec.options'?: string;
+    /**
+     * 결과
+     */
+    'dec.result'?: string;
+    /**
+     * 결정 상태
+     */
+    'dec.status': '제안' | '승인' | '반려' | '폐기';
+    /**
+     * 결정 내용 항목(조항) — 조항마다 대체될 수 있다
+     */
+    dcl_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 조항 번호
+         */
+        'dcl.no': string;
+        /**
+         * 조항 본문
+         */
+        'dcl.text': string;
+    }>;
+};
+
+/**
+ * 결정 요청(판단 항목) 버전의 종류별 칸 값
+ */
+export type FieldValuesJiWritable = {
+    /**
+     * 물음
+     */
+    'ji.question': string;
+    /**
+     * 분류
+     */
+    'ji.class': '계정·권한' | '승인·병합' | '다리·실행' | '원문 기록' | '환경·비용' | '화면' | '값·조사';
+    /**
+     * 종류
+     */
+    'ji.kind': '제품 동작' | '보장 수준' | '비용' | '값' | '사용자 행동' | '문서 승인' | '기술 선택' | '수정 요청' | '저장 필요성 검토';
+    /**
+     * 묶음 종류
+     */
+    'ji.bundle': '가' | '나' | '다';
+    /**
+     * 막는 WBS 요소
+     */
+    'ji.blocks'?: string;
+    /**
+     * 막는 WBS 요소의 버전
+     */
+    'ji.blocks_ver'?: number;
+    /**
+     * 추천 선택지 — 선택지 줄의 줄 ID(opt_lines.line_id). 추천하지 못하면 비우고 추천 못 함 이유를 쓴다
+     */
+    'ji.reco'?: number;
+    /**
+     * 추천 못 함 이유
+     */
+    'ji.noreco_reason'?: string;
+    /**
+     * 저장 필요성 결론(종류 저장 필요성 검토)
+     */
+    'ji.verdict'?: '저장' | '조회로 대체' | '기존 구조에 통합' | '판단 보류';
+    /**
+     * 검토 후보 이름(종류 저장 필요성 검토)
+     */
+    'ji.cand'?: string;
+    /**
+     * 조사 범위(종류 저장 필요성 검토)
+     */
+    'ji.scope'?: string;
+    /**
+     * 판단 선택지
+     */
+    opt_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 선택지 이름
+         */
+        'opt.name': string;
+        /**
+         * 고르면 무엇이 바뀌나 / 사람이 겪는 일
+         */
+        'opt.effect': string;
+        /**
+         * 비용·보장 영향
+         */
+        'opt.cost'?: string;
+        /**
+         * 결과로 생기는 후속
+         */
+        'opt.follow'?: string;
+    }>;
+    /**
+     * 판단 근거 — 근거마다 표시
+     */
+    jb_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 근거 글
+         */
+        'jb.text': string;
+        /**
+         * 근거 표시
+         */
+        'jb.mark': '확인함' | '일반 사실 — 확인 안 함';
+        /**
+         * 검토 항목(종류 저장 필요성 검토)
+         */
+        'jb.item'?: '독립 사실' | '생성 책임' | '직접 수정' | '기존 원천' | '조회 대안' | '보존 이유' | '동기화 책임';
+        /**
+         * 항목 상태(종류 저장 필요성 검토)
+         */
+        'jb.state'?: '미확인' | '해당 없음' | '판정 완료';
+    }>;
+};
+
+/**
+ * 결정 목록 한 줄
+ */
+export type DecisionItemWritable = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호(다시 쓰지 않음)
+     */
+    no: string;
+    /**
+     * 제목·이름
+     */
+    title?: string;
+    /**
+     * 버전 번호
+     */
+    version: number;
+    /**
+     * 승인본 버전(없으면 빔)
+     */
+    approved_version?: number;
+    field_values: FieldValuesDecWritable;
+    /**
+     * 대체 표시(계산) — 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체, 아니면 빔
+     */
+    superseded?: '일부 대체' | '전부 대체';
+    /**
+     * 이 결정이 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 상대, 조항까지)
+     */
+    replaces?: Array<DecisionLinked>;
+    /**
+     * 이 결정을 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 출발, 조항까지)
+     */
+    replaced_by?: Array<DecisionLinked>;
+    /**
+     * 이 결정에서 추적 링크로 이어진 요구(계산)
+     */
+    related_requirements?: Array<DecisionLinked>;
+};
+
+/**
+ * 판단 항목(결정 요청) 한 줄
+ */
+export type JudgmentItemWritable = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호(다시 쓰지 않음)
+     */
+    no: string;
+    /**
+     * 제목·이름
+     */
+    title?: string;
+    /**
+     * 버전 번호
+     */
+    version: number;
+    /**
+     * 승인본 버전(없으면 빔)
+     */
+    approved_version?: number;
+    field_values: FieldValuesJiWritable;
+    blocks?: RecordRef;
+    /**
+     * 올린 사람 — 이 버전을 만든 계정(근거 기록은 추적 링크 「근거」로 읽는다)
+     */
+    acc_id?: string;
+    answer?: JudgmentAnswer;
+    /**
+     * 미확인 검토 항목 수(계산 — 종류 저장 필요성 검토)
+     */
+    unchecked_count?: number;
+};
+
+/**
+ * WBS 요소(작업) 한 줄
+ */
+export type WorkItemWritable = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호(다시 쓰지 않음)
+     */
+    no: string;
+    /**
+     * 제목·이름
+     */
+    title?: string;
+    /**
+     * 버전 번호
+     */
+    version: number;
+    /**
+     * 승인본 버전(없으면 빔)
+     */
+    approved_version?: number;
+    field_values: FieldValuesWbs;
+    /**
+     * WBS 번호(계층 번호 — 계산)
+     */
+    wbs_no?: string;
+    /**
+     * 연결된 요구(요구–WBS 연결)
+     */
+    linked_requirements?: Array<RecordRef>;
+    /**
+     * 만든 사람 — 쓸 때 박은 계정
+     */
+    acc_id?: string;
+    /**
+     * 재확인 대상 여부(열린 재확인 대상이 있나)
+     */
+    recheck?: boolean;
+    /**
+     * 마지막 갱신 시각
+     */
+    updated_at?: string;
+    /**
+     * 실제 시작(계산)
+     */
+    actual_start?: string;
+    /**
+     * 실제 끝(계산)
+     */
+    actual_end?: string;
+    /**
+     * 마감 지남(계산)
+     */
+    overdue?: boolean;
+    /**
+     * 완료된 하위 작업 수(계산)
+     */
+    children_done?: number;
+    /**
+     * 남은 하위 작업 수(계산)
+     */
+    children_left?: number;
+    assignee?: ShownAssignee;
+    /**
+     * 앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호 차례. 목록 한 쪽에 한 번 읽는다
+     */
+    predecessors?: Array<WorkPredecessor>;
+};
+
+/**
+ * 작업 사이의 의존 한 줄 — 의존은 종류와 상관없이 앞 작업의 완료로만 풀린다
+ */
+export type WorkDependencyWritable = {
+    /**
+     * 의존 ID
+     */
+    id: string;
+    /**
+     * 의존 종류
+     */
+    kind: '산출물 의존' | '실행 선행' | '검증 의존';
+    after: RecordRef;
+    before: RecordRef;
+    /**
+     * 앞 작업의 완료 여부
+     */
+    before_done: boolean;
+    /**
+     * 끊은 시각 — 끊은 의존은 지우지 않는다
+     */
+    ended_at?: string;
+    /**
+     * 뒤 작업의 이름
+     */
+    after_name?: string;
+    /**
+     * 앞 작업의 이름
+     */
+    before_name?: string;
+};
+
+/**
+ * 위험 대장 한 줄
+ */
+export type RiskItemWritable = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호(다시 쓰지 않음)
+     */
+    no: string;
+    /**
+     * 제목·이름
+     */
+    title?: string;
+    /**
+     * 버전 번호
+     */
+    version: number;
+    /**
+     * 승인본 버전(없으면 빔)
+     */
+    approved_version?: number;
+    /**
+     * 설명
+     */
+    description?: string;
+    field_values: FieldValuesRsk;
+    /**
+     * 위험 상태 — 승인본이 아닌 칸
+     */
+    risk_state: '열림' | '대응 중' | '닫힘';
+    /**
+     * 상태를 바꾼 시각
+     */
+    risk_state_at?: string;
+    assignee?: ShownAssignee;
+    /**
+     * 관련 요소 · 결정(추적 링크)
+     */
+    related?: Array<RecordRef>;
+    /**
+     * 기한 지남(계산)
+     */
+    overdue?: boolean;
+};
+
+/**
+ * 기술 부채 대장 한 줄
+ */
+export type TechDebtItemWritable = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호(다시 쓰지 않음)
+     */
+    no: string;
+    /**
+     * 제목·이름
+     */
+    title?: string;
+    /**
+     * 버전 번호
+     */
+    version: number;
+    /**
+     * 승인본 버전(없으면 빔)
+     */
+    approved_version?: number;
+    /**
+     * 설명
+     */
+    description?: string;
+    field_values: FieldValuesTd;
+    /**
+     * 부채 상태 — 승인본이 아닌 칸
+     */
+    risk_state: '열림' | '대응 중' | '닫힘';
+    /**
+     * 상태를 바꾼 시각
+     */
+    risk_state_at?: string;
+    assignee?: ShownAssignee;
+    /**
+     * 관련 요소 · 결정(추적 링크)
+     */
+    related?: Array<RecordRef>;
+};
+
+/**
+ * 화면 설계서 버전의 종류별 칸 값 — 항목 · 영역 배치 · 동작 · 검증 · 권한별 차이 · 상태 문구 줄
+ */
+export type FieldValuesSdsWritable = {
+    /**
+     * 설계서의 화면 기록 ID
+     */
+    'sds.screen': string;
+    /**
+     * 그림 도구 링크
+     */
+    'scr.figma'?: string;
+    /**
+     * 그림 도구 링크 확인 날짜
+     */
+    'scr.figma_at'?: string;
+    /**
+     * 화면 항목(구성요소 · 영역)
+     */
+    sci_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 화면 항목 번호 — 그림 위 번호와 같음. 새 줄은 비워 보내면 서버가 매김
+         */
+        'sci.no'?: string;
+        /**
+         * 항목 이름
+         */
+        'sci.name': string;
+        /**
+         * 항목 종류
+         */
+        'sci.kind': '입력' | '표시' | '버튼' | '링크' | '표' | '영역';
+        /**
+         * 부모 영역 — 같은 버전 안 종류가 영역인 항목의 번호(비면 화면 바로 아래, 순환 없음)
+         */
+        'sci.parent'?: string;
+        /**
+         * UI 유형
+         */
+        'sci.ui_type'?: string;
+        /**
+         * 표현
+         */
+        'sci.expr'?: string;
+        /**
+         * 크기
+         */
+        'sci.size'?: string;
+        /**
+         * 아이콘 낱말
+         */
+        'sci.icon'?: string;
+        /**
+         * 입력이 필수인가
+         */
+        'sci.required'?: boolean;
+        /**
+         * 기본값
+         */
+        'sci.default'?: string;
+        /**
+         * 형식
+         */
+        'sci.fmt'?: string;
+        /**
+         * 계산 규칙
+         */
+        'sci.calc_rule'?: string;
+        /**
+         * 값의 뜻
+         */
+        'sci.meaning'?: string;
+        /**
+         * 예시 값
+         */
+        'sci.example'?: string;
+        /**
+         * 표의 열 이름 — 한 줄에 하나
+         */
+        'sci.columns'?: string;
+        /**
+         * 선택지 — 한 줄에 하나
+         */
+        'sci.options'?: string;
+    }>;
+    /**
+     * 영역 배치 — 영역 항목 하나에 한 줄
+     */
+    scl_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 배치할 영역 — 같은 버전 안 종류가 영역인 항목의 번호
+         */
+        'scl.area': string;
+        /**
+         * 영역 자리
+         */
+        'scl.place': '위' | '본문' | '옆' | '아래';
+        /**
+         * 12칸 폭 가운데 몫(1 ~ 12)
+         */
+        'scl.width'?: number;
+        /**
+         * 영역 모양
+         */
+        'scl.shape'?: string;
+        /**
+         * 영역 안 항목 배치(쌓기 · 나란히 · 격자 n칸)
+         */
+        'scl.layout'?: string;
+        /**
+         * 정렬
+         */
+        'scl.align'?: string;
+        /**
+         * 옆 자리의 쪽
+         */
+        'scl.side'?: string;
+    }>;
+    /**
+     * 동작
+     */
+    sca_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 동작 번호 — 새 줄은 비워 보내면 서버가 매김
+         */
+        'sca.no'?: string;
+        /**
+         * 계기
+         */
+        'sca.trigger'?: string;
+        /**
+         * 대상 항목 번호(화면 열림이면 빔)
+         */
+        'sca.item'?: string;
+        /**
+         * 조건
+         */
+        'sca.cond'?: string;
+        /**
+         * 처리
+         */
+        'sca.process'?: string;
+        /**
+         * 메시지
+         */
+        'sca.message'?: string;
+        /**
+         * 실패했을 때
+         */
+        'sca.on_fail'?: string;
+    }>;
+    /**
+     * 입력 검증
+     */
+    scv_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 검증 번호 — 새 줄은 비워 보내면 서버가 매김
+         */
+        'scv.no'?: string;
+        /**
+         * 대상 항목 번호
+         */
+        'scv.item'?: string;
+        /**
+         * 규칙
+         */
+        'scv.rule': string;
+        /**
+         * 실패 문구
+         */
+        'scv.message'?: string;
+        /**
+         * 검증 시점
+         */
+        'scv.when'?: string;
+    }>;
+    /**
+     * 권한별 차이
+     */
+    scp_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 역할
+         */
+        'scp.role': string;
+        /**
+         * 대상
+         */
+        'scp.target'?: string;
+        /**
+         * 그 역할에 허용
+         */
+        'scp.allowed'?: boolean;
+    }>;
+    /**
+     * 상태 문구
+     */
+    scs_lines?: Array<{
+        /**
+         * 줄 ID — 기록의 다음 줄 ID에서 받는다(바뀌지 않음 · 다시 쓰지 않음). 새 줄은 비워 보내면 서버가 매긴다. 그 기록에 없던 줄 ID · 한 요청 안에서 겹친 줄 ID는 422
+         */
+        line_id?: number;
+        /**
+         * 새 줄을 같은 요청 안에서 가리키려고 클라이언트가 붙이는 임시 열쇠 — 저장하지 않는다. 응답의 line_keys가 이 열쇠 → 매긴 줄 ID를 돌려준다
+         */
+        client_line_key?: string;
+        /**
+         * 상태
+         */
+        'scs.state': string;
+        /**
+         * 보일 문구
+         */
+        'scs.text'?: string;
+        /**
+         * 다음 행동
+         */
+        'scs.next'?: string;
+    }>;
+};
+
+/**
+ * 권한 매트릭스 — 권한 설계 기록 하나의 머리 · 역할 · 행위 · 셀과 수(한 번의 조회). 이 서비스의 권한 설정은 읽지 않는다
+ */
+export type AuthzMatrixWritable = {
+    /**
+     * 권한 설계 기록의 지금 버전 머리 — 프로젝트에 권한 설계가 없으면 빔
+     */
+    design?: {
+        id: string;
+        no: string;
+        title?: string;
+        version: number;
+        approved_version?: number;
+        /**
+         * 대상 시스템
+         */
+        system?: string;
+        record_version_at: string;
+    };
+    /**
+     * 그 프로젝트의 권한 설계 기록(번호 차례 — 고르기)
+     */
+    designs: Array<{
+        id: string;
+        no: string;
+        title?: string;
+    }>;
+    roles: Array<{
+        role_id: string;
+        name: string;
+        scope?: string;
+        holder?: string;
+        duty?: string;
+        /**
+         * 예 셀 수(모든 역할 셀 포함)
+         */
+        yes: number;
+        /**
+         * 조건 셀 수(모든 역할 셀 포함)
+         */
+        conditional: number;
+    }>;
+    actions: Array<{
+        action_id: string;
+        name: string;
+        human_only: boolean;
+        agent: '예' | '아니오';
+        agent_rule?: string;
+        basis?: string;
+        /**
+         * 어느 역할의 셀도 예 · 조건이 아닌가(계산)
+         */
+        no_role: boolean;
+    }>;
+    /**
+     * 셀 — 줄이 없는 (행위, 역할) 짝은 기본 거부
+     */
+    cells: Array<{
+        action_id: string;
+        /**
+         * 역할 ID — 모든 역할이면 *
+         */
+        role_id: string;
+        value: '예' | '조건' | '아니오';
+        rule?: string;
+        reason?: string;
+        basis?: string;
+    }>;
+    counts: {
+        roles: number;
+        actions: number;
+        yes: number;
+        conditional: number;
+        no: number;
+        no_role: number;
+    };
+};
+
+/**
  * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
  */
 export type IdempotencyKey = string;
@@ -3289,6 +7055,10 @@ export type GetPublicLegalDocumentsResponses = {
              * 변경 요지
              */
             summary?: string;
+            /**
+             * 이용자에게 불리한 변경
+             */
+            adverse?: boolean;
         }>;
         /**
          * 상태 페이지 주소(운영 고지의 연락처 줄 — 우리 밖 주소)
@@ -4378,6 +8148,81 @@ export type GetMeSecurityResponses = {
 
 export type GetMeSecurityResponse = GetMeSecurityResponses[keyof GetMeSecurityResponses];
 
+export type GetMePasskeysData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/me/passkeys';
+};
+
+export type GetMePasskeysErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetMePasskeysError = GetMePasskeysErrors[keyof GetMePasskeysErrors];
+
+export type GetMePasskeysResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        /**
+         * 지우지 않은 것 먼저(등록한 차례), 지운 것은 뒤 — 쪽 나누지 않는다
+         */
+        items: Array<{
+            /**
+             * 확인 수단 ID
+             */
+            id: string;
+            /**
+             * 확인 수단 종류
+             */
+            kind: '패스키';
+            /**
+             * 기기 이름 — 사람이 붙인 이름(없으면 빔)
+             */
+            label?: string;
+            /**
+             * 여러 기기에 동기화되는 패스키인가 — 기기가 등록 때 알린 값
+             */
+            synced: boolean;
+            /**
+             * 추가 시각
+             */
+            added_at: string;
+            /**
+             * 마지막으로 쓴 때
+             */
+            last_used?: string;
+            /**
+             * 삭제 시각 — 지우지 않았으면 없음
+             */
+            removed_at?: string;
+        }>;
+    };
+};
+
+export type GetMePasskeysResponse = GetMePasskeysResponses[keyof GetMePasskeysResponses];
+
 export type PostMePasskeysData = {
     body: {
         ceremony_id: string;
@@ -4753,6 +8598,20 @@ export type PostOrgAccountsData = {
              */
             scope_project_id?: string;
         }>;
+        /**
+         * 역할과 따로 계정에 직접 켤 행위(선택) — 「직접 켤 수 있음」인 행위만, 위임 상한 안에서만
+         */
+        action_grants?: Array<{
+            /**
+             * 직접 켤 행위
+             */
+            action_id: string;
+            scope_kind: '조직' | '프로젝트';
+            /**
+             * 범위가 프로젝트일 때 필수
+             */
+            scope_project_id?: string;
+        }>;
     };
     headers: {
         /**
@@ -4957,6 +8816,24 @@ export type GetOrgAccountsAccountIdResponses = {
             action_id: string;
             scope_kind: '조직' | '프로젝트';
             scope_project_id?: string;
+            /**
+             * 어디서 왔는가 — 역할 할당과 직접 허용 둘 다면 둘 다(계산)
+             */
+            sources?: Array<{
+                kind: '역할' | '직접';
+                /**
+                 * 그 역할 할당 ID, 또는 그 직접 허용 ID
+                 */
+                grant_id: string;
+                /**
+                 * 역할에서 왔을 때
+                 */
+                role_id?: string;
+                /**
+                 * 역할에서 왔을 때
+                 */
+                role_name?: string;
+            }>;
         }>;
         /**
          * 발급한 계정
@@ -4966,6 +8843,45 @@ export type GetOrgAccountsAccountIdResponses = {
          * 발급한 때
          */
         issued_at?: string;
+        /**
+         * 계정에 직접 켠 행위(끈 것 포함)
+         */
+        action_grants?: Array<{
+            /**
+             * 직접 허용 ID
+             */
+            id: string;
+            action_id: string;
+            scope_kind: '조직' | '프로젝트';
+            /**
+             * 범위가 프로젝트일 때
+             */
+            scope_project_id?: string;
+            /**
+             * 계산 — 끔 줄이 있으면 꺼짐, 끄지 않았지만 지금 판정에 들지 않으면(행위가 직접 켤 수 있음에서 빠짐 · 계정 폐기 · 연결 없음) 효력 없음
+             */
+            readonly state: '켜짐' | '꺼짐' | '효력 없음';
+            /**
+             * 켠 계정
+             */
+            by_id: string;
+            /**
+             * 켠 사람의 표시 이름 · 개인정보
+             */
+            by_name?: string;
+            /**
+             * 근거가 된 켠 계정의 역할 할당
+             */
+            basis_grant_id: string;
+            /**
+             * 켠 때
+             */
+            granted_at: string;
+            /**
+             * 같은 사람 표지 — 켠 때 켠 계정과 받는 계정이 같은 구성원에게 이어져 있었나(계정 발급에 실려 온 줄은 연결 전이라 거짓)
+             */
+            same_person: boolean;
+        }>;
     };
 };
 
@@ -6398,6 +10314,45 @@ export type PostProjectsResponses = {
 
 export type PostProjectsResponse = PostProjectsResponses[keyof PostProjectsResponses];
 
+export type GetProjectsProjectIdData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}';
+};
+
+export type GetProjectsProjectIdErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdError = GetProjectsProjectIdErrors[keyof GetProjectsProjectIdErrors];
+
+export type GetProjectsProjectIdResponses = {
+    /**
+     * 성공
+     */
+    200: ProjectItem;
+};
+
+export type GetProjectsProjectIdResponse = GetProjectsProjectIdResponses[keyof GetProjectsProjectIdResponses];
+
 export type PatchProjectsProjectIdData = {
     body: {
         /**
@@ -7459,7 +11414,7 @@ export type GetAuditLogsData = {
         /**
          * 조건 — 감사 대상 종류
          */
-        target_kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
+        target_kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙' | '권한 설계';
         /**
          * 조건 — 감사 대상 ID
          */
@@ -7490,6 +11445,10 @@ export type GetAuditLogsData = {
          * 관련 계정 — 그 계정이 한 일과 그 계정에 대해 한 일(계정 상세의 감사)
          */
         related_account_id?: string;
+        /**
+         * 프로젝트 하나로 좁힘 — 그 프로젝트와 그 안 대상(기록 · 변경 요청 · 역할 할당 · 추적 링크)의 사건(프로젝트 이력). target_id와 함께 주지 않는다
+         */
+        project_id?: string;
     };
     url: '/api/v1/audit-logs';
 };
@@ -7544,7 +11503,7 @@ export type GetAuditLogsResponses = {
             /**
              * 감사 대상 종류
              */
-            target_kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
+            target_kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙' | '권한 설계';
             /**
              * 감사 대상 ID
              */
@@ -7587,7 +11546,7 @@ export type GetProjectsProjectIdRecordsData = {
         /**
          * 조건 — 기록 종류
          */
-        kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
+        kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙' | '권한 설계';
         /**
          * 조건 — 보관 상태
          */
@@ -7628,6 +11587,10 @@ export type GetProjectsProjectIdRecordsData = {
          * 조건 — 적용 분야
          */
         area?: string;
+        /**
+         * 휴지통 — 참이면 휴지통의 기록만(옮긴 때 trashed_at · 옮긴 계정 trashed_by_id가 실린다), 거짓이면 휴지통 밖의 기록만. 영구 삭제된 기록은 어느 쪽에도 없다
+         */
+        trash?: boolean;
         /**
          * 조건 — 휴지통에 옮긴 때
          */
@@ -7706,7 +11669,7 @@ export type PostProjectsProjectIdRecordsData = {
         /**
          * 기록 종류
          */
-        kind: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
+        kind: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙' | '권한 설계';
         /**
          * 종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: 검증 방법 · 검토한 대안 · 결과 · 결정 담당 · 결정 상태 · 결정일 · 등급 판단 이유 · 릴리스 배정 이유 · 마감 · 맥락 · 묶음 안 순서 · 수용 기준 항목 ID · 수용 기준 항목 본문 · 시작 예정 · 요구 ID 하위 번호 · 요구 분류 · 요구 상태 · 요구 항목 구분 · 요구사항 문서 번호 · 요구사항 문서 상태 · 요구의 묶음 · 적용 분야 · 조항 번호 · 조항 본문 · 줄 MoSCoW 우선순위 · 줄 릴리스 · 추정 크기 · 형제 안 순서 딸린 줄은 배열로 보낸다 — 있던 줄은 line_id를 그대로, 새 줄은 line_id를 비우고 client_line_key를 붙인다(응답의 line_keys가 임시 열쇠 → 매긴 줄 ID). 그 기록에 없던 line_id · 한 요청 안에서 겹친 line_id는 422
          */
@@ -8346,7 +12309,7 @@ export type PostApprovalChallengesData = {
         /**
          * 승인 대상 종류 — 값 목록은 approval_challenge.target_kind의 코드 값
          */
-        target_kind: '변경 요청' | '요구' | '역할 할당' | '권한 역할' | '조직 정책' | '에이전트 연결' | '기록(종류 무관)' | '기준선' | '가져오기 회차' | '역할 할당 회수' | '소유권 이전' | '정본 전환' | '주인 이메일 바꾸기' | '인증 수단 복구' | '소유자 계정 바꾸기' | '확인 수단 추가·삭제' | '복구 코드 다시 발급' | '가져오기 회차 되돌리기' | '복구 신고 기각' | '현행 구조 확인' | '탈퇴' | '권리 요청 처리' | '운영 제어' | '조직 정지' | '조직 정지 해제' | '조직 상한' | '조직 폐쇄' | '조직 폐쇄 요청' | '조직 폐쇄 취소' | '고지 게시' | '공개 승인' | '종료 기준 예외' | '테이블 구성';
+        target_kind: '변경 요청' | '요구' | '역할 할당' | '권한 역할' | '조직 정책' | '에이전트 연결' | '기록(종류 무관)' | '기준선' | '가져오기 회차' | '역할 할당 회수' | '소유권 이전' | '정본 전환' | '주인 이메일 바꾸기' | '인증 수단 복구' | '소유자 계정 바꾸기' | '확인 수단 추가·삭제' | '복구 코드 다시 발급' | '가져오기 회차 되돌리기' | '복구 신고 기각' | '현행 구조 확인' | '탈퇴' | '권리 요청 처리' | '운영 제어' | '조직 정지' | '조직 정지 해제' | '조직 상한' | '조직 폐쇄' | '조직 폐쇄 요청' | '조직 폐쇄 취소' | '고지 게시' | '공개 승인' | '종료 기준 예외' | '테이블 구성' | '직접 허용' | '직접 허용 끔';
         /**
          * 승인 대상 ID — 대상 ID가 없는 종류는 비움
          */
@@ -8668,7 +12631,7 @@ export type GetProjectsProjectIdChangeRequestsData = {
         /**
          * 조건 — 기록 종류
          */
-        kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
+        kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙' | '권한 설계';
         /**
          * 조건 — 대상 기록
          */
@@ -9219,6 +13182,10 @@ export type GetProjectsProjectIdRecheckTargetsData = {
          */
         close?: '갱신함' | '영향 없음' | '보류' | '취소';
         /**
+         * 조건 — 참이면 열린 것과 닫힌 것을 함께(상태로 거르지 않음). close를 함께 주면 close가 앞선다
+         */
+        include_closed?: boolean;
+        /**
          * 보이는 열의 글자 찾기(요구 0047 1-1)
          */
         q?: string;
@@ -9278,7 +13245,7 @@ export type GetProjectsProjectIdRecheckTargetsResponses = {
             /**
              * 기록 종류
              */
-            kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
+            kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙' | '권한 설계';
             /**
              * 원인 기록
              */
@@ -9288,6 +13255,14 @@ export type GetProjectsProjectIdRecheckTargetsResponses = {
              */
             cause_ver?: number;
             /**
+             * 원인 기록의 번호 — 원인 기록이 이 프로젝트의 것일 때만
+             */
+            cause_no?: string;
+            /**
+             * 원인 기록의 지금 제목 — 원인 기록이 이 프로젝트의 것일 때만
+             */
+            cause_title?: string;
+            /**
              * 영향받는 기록
              */
             target_id?: string;
@@ -9295,6 +13270,18 @@ export type GetProjectsProjectIdRecheckTargetsResponses = {
              * 기대던 버전
              */
             target_ver?: number;
+            /**
+             * 영향받는 기록의 종류 — 닫을 수 있는지(그 종류의 쓰기 행위)를 화면이 내 유효 권한으로 계산한다
+             */
+            target_kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙' | '권한 설계';
+            /**
+             * 영향받는 기록의 번호
+             */
+            target_no?: string;
+            /**
+             * 영향받는 기록의 지금 제목
+             */
+            target_title?: string;
             /**
              * 후보가 된 추적 링크 종류
              */
@@ -9351,6 +13338,19 @@ export type GetProjectsProjectIdRecheckTargetsResponses = {
         total?: number;
         page?: number;
         size?: number;
+        /**
+         * 상태마다의 수 — 열림과 해결 유형 넷. 원인 기록 · 영향받는 기록 · 찾기 조건은 목록과 같고 상태 조건(close · include_closed)만 뺀 셈
+         */
+        state_counts?: Array<{
+            /**
+             * 열림 또는 해결 유형
+             */
+            state: '열림' | '갱신함' | '영향 없음' | '보류' | '취소';
+            /**
+             * 그 상태의 재확인 대상 수
+             */
+            count: number;
+        }>;
     };
 };
 
@@ -9837,7 +13837,11 @@ export type GetRecordsRecordIdReferrersResponses = {
             /**
              * 기록 종류
              */
-            kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
+            kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙' | '권한 설계';
+            /**
+             * 가리키는 기록의 번호
+             */
+            no?: string;
             /**
              * 제목·이름
              */
@@ -9990,7 +13994,7 @@ export type GetProjectsProjectIdTraceMatrixResponses = {
         /**
          * 기록 종류
          */
-        record_kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
+        record_kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙' | '권한 설계';
         /**
          * 설계 기록 상태 — 계산 값(저장 안 함)
          */
@@ -10204,7 +14208,7 @@ export type GetProjectsProjectIdBaselinesPreviewData = {
         /**
          * 조건 — 기록 종류
          */
-        kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
+        kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙' | '권한 설계';
     };
     url: '/api/v1/projects/{project_id}/baselines/preview';
 };
@@ -10298,7 +14302,7 @@ export type GetBaselinesBaselineIdResponses = {
         /**
          * 기록 종류
          */
-        kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙';
+        kind?: '요구' | '결정' | 'WBS 요소' | '결정 요청' | '요구사항 문서' | '화면' | '화면 흐름' | '화면 이동' | '테이블' | '컬럼' | '테이블 관계' | '색인' | '전환 계획' | '전환 회차' | 'API' | 'API 칸' | '오류 코드' | '외부 연계' | '전문 항목' | '아키텍처 요소' | '아키텍처 관계' | '자산' | '신뢰 경계' | '위협' | '대응책' | '시퀀스' | '상태 전이' | '프로그램 설계' | '품질 속성 시나리오' | '제약' | '정의서 절 글' | '그림' | '시험 계획' | '시험 시나리오' | '시험 케이스' | '시험 회차' | '결함' | '헌장' | '목표' | '성과 지표' | '이해관계자' | '페르소나' | '원 요구' | '업무 흐름' | '활동' | '문제점' | '개선' | '유스케이스' | '위험' | '기술 부채' | '화면 설계서' | '용량 산정' | '조회 정의' | '조회 항목' | '보존 정책 항목' | '테이블 제약' | '모델링 방침' | '무결성 규칙' | '권한 설계';
         /**
          * 기록 번호
          */
@@ -10750,7 +14754,7 @@ export type PostProjectsProjectIdRecordsBatchData = {
             /**
              * 만들기 · 고치기는 field_values가 있어야 한다(없으면 422). 범위에서 빼기는 승인된 적이 있는 기록에(폐기 버전 — 지금 승인본이면 변경 요청으로), 휴지통으로는 승인된 적이 없는 기록에만 — 맞지 않으면 그 건은 422
              */
-            op: '만들기' | '고치기' | '범위에서 빼기' | '휴지통으로';
+            op: '만들기' | '고치기' | '범위에서 빼기' | '휴지통으로' | '칸 고치기';
             /**
              * 범위에서 빼기 · 휴지통으로의 이유(선택)
              */
@@ -10790,6 +14794,10 @@ export type PostProjectsProjectIdRecordsBatchData = {
              * 경로 · 코드 조각 경고에 대한 확인
              */
             warn_ack?: boolean;
+            /**
+             * 칸 고치기의 바뀌는 칸 — 칸 경로 → 새 값(op 칸 고치기에서만)
+             */
+            changes?: Array<FieldChange>;
         }>;
     };
     headers: {
@@ -10931,6 +14939,16 @@ export type GetApiV1MePermissionsResponses = {
          */
         record_kind_actions?: {
             [key: string]: string;
+        };
+        /**
+         * 프로젝트 범위일 때 그 프로젝트를 보관했는가 — 보관한 프로젝트는 읽기만 된다. 행위 목록은 그대로 두고, 화면은 쓰기 단추를 감추고 까닭을 보인다(쓰기는 서버가 거부)
+         */
+        project_archived?: boolean;
+        /**
+         * 행위 ID → 그 행위가 온 곳(역할 · 직접 — 둘 다면 둘 다). actions와 같은 원천에서 계산한다
+         */
+        action_sources?: {
+            [key: string]: Array<'역할' | '직접'>;
         };
     };
 };
@@ -12206,6 +16224,22 @@ export type GetProjectsProjectIdDataDesignTablesResponses = {
              */
             approved_version?: number;
             field_values?: FieldValuesTbl;
+            /**
+             * 설명(없으면 빔)
+             */
+            description?: string;
+            /**
+             * 컬럼 수 — 이 테이블을 가리키는 컬럼 기록(휴지통 · 폐기 뺌)을 센다
+             */
+            column_count?: number;
+            /**
+             * 관련 요구 수 — 이 테이블과 이어진 요구 기록(살아 있는 추적 링크)을 센다
+             */
+            req_count?: number;
+            /**
+             * 소유 모듈(없으면 빔 — 테이블 소유자를 정한 기록이 있을 때만)
+             */
+            owner?: string;
         }>;
         total: number;
         page: number;
@@ -12382,6 +16416,60 @@ export type GetRecordsRecordIdTableDetailResponses = {
 
 export type GetRecordsRecordIdTableDetailResponse = GetRecordsRecordIdTableDetailResponses[keyof GetRecordsRecordIdTableDetailResponses];
 
+export type GetRecordsRecordIdDrawingModelData = {
+    body?: never;
+    path: {
+        /**
+         * 화면 설계서 기록 — 화면 기록이면 그 화면의 화면 설계서
+         */
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/drawing-model';
+};
+
+export type GetRecordsRecordIdDrawingModelErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답(볼 수 없거나 없는 기록 · 휴지통 · 화면 설계서가 아직 없는 화면)
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답(화면 설계서 · 화면이 아닌 기록)
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetRecordsRecordIdDrawingModelError = GetRecordsRecordIdDrawingModelErrors[keyof GetRecordsRecordIdDrawingModelErrors];
+
+export type GetRecordsRecordIdDrawingModelResponses = {
+    /**
+     * 성공
+     */
+    200: ScreenDrawingModel;
+};
+
+export type GetRecordsRecordIdDrawingModelResponse = GetRecordsRecordIdDrawingModelResponses[keyof GetRecordsRecordIdDrawingModelResponses];
+
 export type GetProjectsProjectIdDataDesignErdData = {
     body?: never;
     path: {
@@ -12393,9 +16481,9 @@ export type GetProjectsProjectIdDataDesignErdData = {
          */
         subject?: string;
         /**
-         * 키 컬럼만 / 모든 컬럼
+         * 키 컬럼만 / 모든 컬럼 / 컬럼 없이(테이블과 관계만 — 주제 영역 지도)
          */
-        columns?: '키' | '모두';
+        columns?: '키' | '모두' | '없음';
         /**
          * 논리 / 물리 보기
          */
@@ -13873,6 +17961,69 @@ export type GetOpsServiceControlsResponses = {
 
 export type GetOpsServiceControlsResponse = GetOpsServiceControlsResponses[keyof GetOpsServiceControlsResponses];
 
+export type PutOpsServiceControlsData = {
+    body: OpsServiceControlsUpdate;
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ops/service-controls';
+};
+
+export type PutOpsServiceControlsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PutOpsServiceControlsError = PutOpsServiceControlsErrors[keyof PutOpsServiceControlsErrors];
+
+export type PutOpsServiceControlsResponses = {
+    /**
+     * 성공
+     */
+    200: OpsServiceControlsChanged;
+};
+
+export type PutOpsServiceControlsResponse = PutOpsServiceControlsResponses[keyof PutOpsServiceControlsResponses];
+
 export type PutOpsServiceControlsControlData = {
     body: OpsServiceControlUpdate;
     headers: {
@@ -13940,3 +18091,2233 @@ export type PutOpsServiceControlsControlResponses = {
 };
 
 export type PutOpsServiceControlsControlResponse = PutOpsServiceControlsControlResponses[keyof PutOpsServiceControlsControlResponses];
+
+export type GetOpsInvitationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 상태 하나 — status:안 쓰임 · status:쓰임 · status:기한 지남 · status:회수됨
+         */
+        filter?: Array<string>;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/ops/invitations';
+};
+
+export type GetOpsInvitationsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetOpsInvitationsError = GetOpsInvitationsErrors[keyof GetOpsInvitationsErrors];
+
+export type GetOpsInvitationsResponses = {
+    /**
+     * 성공
+     */
+    200: OpsInvitationPage;
+};
+
+export type GetOpsInvitationsResponse = GetOpsInvitationsResponses[keyof GetOpsInvitationsResponses];
+
+export type PostOpsInvitationsData = {
+    body: OpsInvitationCreate;
+    headers: {
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ops/invitations';
+};
+
+export type PostOpsInvitationsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOpsInvitationsError = PostOpsInvitationsErrors[keyof PostOpsInvitationsErrors];
+
+export type PostOpsInvitationsResponses = {
+    /**
+     * 만듦
+     */
+    201: OpsInvitationCreated;
+};
+
+export type PostOpsInvitationsResponse = PostOpsInvitationsResponses[keyof PostOpsInvitationsResponses];
+
+export type PostOpsInvitationsInvitationIdRevokeData = {
+    body: OpsInvitationRevoke;
+    headers: {
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        invitation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/ops/invitations/{invitation_id}/revoke';
+};
+
+export type PostOpsInvitationsInvitationIdRevokeErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOpsInvitationsInvitationIdRevokeError = PostOpsInvitationsInvitationIdRevokeErrors[keyof PostOpsInvitationsInvitationIdRevokeErrors];
+
+export type PostOpsInvitationsInvitationIdRevokeResponses = {
+    /**
+     * 성공
+     */
+    200: OpsInvitationRevoked;
+};
+
+export type PostOpsInvitationsInvitationIdRevokeResponse = PostOpsInvitationsInvitationIdRevokeResponses[keyof PostOpsInvitationsInvitationIdRevokeResponses];
+
+export type PostOpsLegalDocumentsData = {
+    body: OpsLegalDocumentPublish;
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ops/legal-documents';
+};
+
+export type PostOpsLegalDocumentsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOpsLegalDocumentsError = PostOpsLegalDocumentsErrors[keyof PostOpsLegalDocumentsErrors];
+
+export type PostOpsLegalDocumentsResponses = {
+    /**
+     * 게시함
+     */
+    201: OpsLegalDocumentPublished;
+};
+
+export type PostOpsLegalDocumentsResponse = PostOpsLegalDocumentsResponses[keyof PostOpsLegalDocumentsResponses];
+
+export type GetProjectsProjectIdDecisionsData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        /**
+         * 열 규칙 — `열:연산:값` 꼴 여럿(요구 0047 1-2 · 1-3). 열 이름은 응답의 속성 이름
+         */
+        filter?: Array<string>;
+        /**
+         * 정렬 — `열` 또는 `-열`(내림), 쉼표로 여럿(요구 0047 1-4)
+         */
+        sort?: string;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/decisions';
+};
+
+export type GetProjectsProjectIdDecisionsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdDecisionsError = GetProjectsProjectIdDecisionsErrors[keyof GetProjectsProjectIdDecisionsErrors];
+
+export type GetProjectsProjectIdDecisionsResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<DecisionItem>;
+        /**
+         * 거른 뒤 건수(볼 권한 없는 기록은 빼고 셈)
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetProjectsProjectIdDecisionsResponse = GetProjectsProjectIdDecisionsResponses[keyof GetProjectsProjectIdDecisionsResponses];
+
+export type GetProjectsProjectIdJudgmentItemsData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        status?: '열림' | '답함' | '결정됨' | '보류' | '대체' | '취소' | '반영 확인';
+        /**
+         * 막는 WBS 요소 하나가 기다리는 항목들
+         */
+        blocks_id?: string;
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        /**
+         * 열 규칙 — `열:연산:값` 꼴 여럿(요구 0047 1-2 · 1-3). 열 이름은 응답의 속성 이름
+         */
+        filter?: Array<string>;
+        /**
+         * 정렬 — `열` 또는 `-열`(내림), 쉼표로 여럿(요구 0047 1-4)
+         */
+        sort?: string;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/judgment-items';
+};
+
+export type GetProjectsProjectIdJudgmentItemsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdJudgmentItemsError = GetProjectsProjectIdJudgmentItemsErrors[keyof GetProjectsProjectIdJudgmentItemsErrors];
+
+export type GetProjectsProjectIdJudgmentItemsResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<JudgmentItem>;
+        /**
+         * 거른 뒤 건수(볼 권한 없는 기록은 빼고 셈)
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetProjectsProjectIdJudgmentItemsResponse = GetProjectsProjectIdJudgmentItemsResponses[keyof GetProjectsProjectIdJudgmentItemsResponses];
+
+export type GetProjectsProjectIdJudgmentFormData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/judgment-form';
+};
+
+export type GetProjectsProjectIdJudgmentFormErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdJudgmentFormError = GetProjectsProjectIdJudgmentFormErrors[keyof GetProjectsProjectIdJudgmentFormErrors];
+
+export type GetProjectsProjectIdJudgmentFormResponses = {
+    /**
+     * 성공
+     */
+    200: JudgmentForm;
+};
+
+export type GetProjectsProjectIdJudgmentFormResponse = GetProjectsProjectIdJudgmentFormResponses[keyof GetProjectsProjectIdJudgmentFormResponses];
+
+export type PostProjectsProjectIdJudgmentAnswersData = {
+    body: {
+        /**
+         * 답 — 항목마다 하나
+         */
+        answers: Array<{
+            /**
+             * 항목 ID
+             */
+            item_id: string;
+            /**
+             * 보내는 순간 사람이 본 항목 버전
+             */
+            item_version: number;
+            /**
+             * 고른 선택지 — 선택지 줄 ID(종류 수정 요청은 비움)
+             */
+            choice?: number;
+            /**
+             * 원천 발언(메모 · 사람이 친 글)
+             */
+            utterance?: string;
+        }>;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/judgment-answers';
+};
+
+export type PostProjectsProjectIdJudgmentAnswersErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostProjectsProjectIdJudgmentAnswersError = PostProjectsProjectIdJudgmentAnswersErrors[keyof PostProjectsProjectIdJudgmentAnswersErrors];
+
+export type PostProjectsProjectIdJudgmentAnswersResponses = {
+    /**
+     * 성공
+     */
+    200: JudgmentAnswerResult;
+};
+
+export type PostProjectsProjectIdJudgmentAnswersResponse = PostProjectsProjectIdJudgmentAnswersResponses[keyof PostProjectsProjectIdJudgmentAnswersResponses];
+
+export type PostRecordsRecordIdJudgmentCloseData = {
+    body: {
+        /**
+         * 닫음 — null이면 다시 열기
+         */
+        close: '보류' | '대체' | '취소' | '반영 확인' | null;
+        /**
+         * 내가 본 버전
+         */
+        base_version: number;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/judgment-close';
+};
+
+export type PostRecordsRecordIdJudgmentCloseErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostRecordsRecordIdJudgmentCloseError = PostRecordsRecordIdJudgmentCloseErrors[keyof PostRecordsRecordIdJudgmentCloseErrors];
+
+export type PostRecordsRecordIdJudgmentCloseResponses = {
+    /**
+     * 바뀐 대상의 ID와 새 버전 번호
+     */
+    200: {
+        id: string;
+        version: number;
+    };
+};
+
+export type PostRecordsRecordIdJudgmentCloseResponse = PostRecordsRecordIdJudgmentCloseResponses[keyof PostRecordsRecordIdJudgmentCloseResponses];
+
+export type GetProjectsProjectIdWorkItemsData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        /**
+         * 열 규칙 — `열:연산:값` 꼴 여럿(요구 0047 1-2 · 1-3). 열 이름은 응답의 속성 이름
+         */
+        filter?: Array<string>;
+        /**
+         * 정렬 — `열` 또는 `-열`(내림), 쉼표로 여럿(요구 0047 1-4)
+         */
+        sort?: string;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/work-items';
+};
+
+export type GetProjectsProjectIdWorkItemsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdWorkItemsError = GetProjectsProjectIdWorkItemsErrors[keyof GetProjectsProjectIdWorkItemsErrors];
+
+export type GetProjectsProjectIdWorkItemsResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<WorkItem>;
+        /**
+         * 거른 뒤 건수(볼 권한 없는 기록은 빼고 셈)
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetProjectsProjectIdWorkItemsResponse = GetProjectsProjectIdWorkItemsResponses[keyof GetProjectsProjectIdWorkItemsResponses];
+
+export type GetRecordsRecordIdDependenciesData = {
+    body?: never;
+    path: {
+        record_id: string;
+    };
+    query?: {
+        /**
+         * 끊은 의존 포함(기본 아니오)
+         */
+        include_ended?: boolean;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/records/{record_id}/dependencies';
+};
+
+export type GetRecordsRecordIdDependenciesErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetRecordsRecordIdDependenciesError = GetRecordsRecordIdDependenciesErrors[keyof GetRecordsRecordIdDependenciesErrors];
+
+export type GetRecordsRecordIdDependenciesResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<WorkDependency>;
+        /**
+         * 거른 뒤 건수(볼 권한 없는 기록은 빼고 셈)
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetRecordsRecordIdDependenciesResponse = GetRecordsRecordIdDependenciesResponses[keyof GetRecordsRecordIdDependenciesResponses];
+
+export type PostRecordsRecordIdDependenciesData = {
+    body: {
+        /**
+         * 앞 작업
+         */
+        before_id: string;
+        /**
+         * 의존 종류
+         */
+        kind: '산출물 의존' | '실행 선행' | '검증 의존';
+        /**
+         * 뒤 작업의 내가 본 버전
+         */
+        base_version: number;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/dependencies';
+};
+
+export type PostRecordsRecordIdDependenciesErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostRecordsRecordIdDependenciesError = PostRecordsRecordIdDependenciesErrors[keyof PostRecordsRecordIdDependenciesErrors];
+
+export type PostRecordsRecordIdDependenciesResponses = {
+    /**
+     * 만든 의존
+     */
+    200: {
+        /**
+         * 의존 ID
+         */
+        id: string;
+    };
+};
+
+export type PostRecordsRecordIdDependenciesResponse = PostRecordsRecordIdDependenciesResponses[keyof PostRecordsRecordIdDependenciesResponses];
+
+export type PostDependenciesDependencyIdEndData = {
+    body: {
+        /**
+         * 뒤 작업의 내가 본 버전
+         */
+        base_version: number;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        dependency_id: string;
+    };
+    query?: never;
+    url: '/api/v1/dependencies/{dependency_id}/end';
+};
+
+export type PostDependenciesDependencyIdEndErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostDependenciesDependencyIdEndError = PostDependenciesDependencyIdEndErrors[keyof PostDependenciesDependencyIdEndErrors];
+
+export type PostDependenciesDependencyIdEndResponses = {
+    /**
+     * 끊은 의존
+     */
+    200: {
+        id: string;
+        ended_at: string;
+    };
+};
+
+export type PostDependenciesDependencyIdEndResponse = PostDependenciesDependencyIdEndResponses[keyof PostDependenciesDependencyIdEndResponses];
+
+export type GetProjectsProjectIdNextWorkData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/next-work';
+};
+
+export type GetProjectsProjectIdNextWorkErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdNextWorkError = GetProjectsProjectIdNextWorkErrors[keyof GetProjectsProjectIdNextWorkErrors];
+
+export type GetProjectsProjectIdNextWorkResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<NextWorkItem>;
+        /**
+         * 거른 뒤 건수(볼 권한 없는 기록은 빼고 셈)
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetProjectsProjectIdNextWorkResponse = GetProjectsProjectIdNextWorkResponses[keyof GetProjectsProjectIdNextWorkResponses];
+
+export type GetRecordsRecordIdWorkStatusData = {
+    body?: never;
+    path: {
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/work-status';
+};
+
+export type GetRecordsRecordIdWorkStatusErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetRecordsRecordIdWorkStatusError = GetRecordsRecordIdWorkStatusErrors[keyof GetRecordsRecordIdWorkStatusErrors];
+
+export type GetRecordsRecordIdWorkStatusResponses = {
+    /**
+     * 성공
+     */
+    200: WorkStatus;
+};
+
+export type GetRecordsRecordIdWorkStatusResponse = GetRecordsRecordIdWorkStatusResponses[keyof GetRecordsRecordIdWorkStatusResponses];
+
+export type GetProjectsProjectIdDashboardData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 릴리스 하나로 좁힘 — 모든 숫자를 그 릴리스로 다시 계산
+         */
+        release?: 'R1' | 'R2' | '나중' | '제외';
+    };
+    url: '/api/v1/projects/{project_id}/dashboard';
+};
+
+export type GetProjectsProjectIdDashboardErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdDashboardError = GetProjectsProjectIdDashboardErrors[keyof GetProjectsProjectIdDashboardErrors];
+
+export type GetProjectsProjectIdDashboardResponses = {
+    /**
+     * 성공
+     */
+    200: ProjectDashboard;
+};
+
+export type GetProjectsProjectIdDashboardResponse = GetProjectsProjectIdDashboardResponses[keyof GetProjectsProjectIdDashboardResponses];
+
+export type GetMePendingData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 종류로 거름
+         */
+        kind?: '변경 요청' | '결정 요청' | '재확인 대상' | '승인 기다리는 초안' | '수정 요청';
+        /**
+         * 프로젝트로 거름
+         */
+        project_id?: string;
+        /**
+         * 내가 처리할 수 있는 것만(기본 아니오 — 전체)
+         */
+        mine?: boolean;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/me/pending';
+};
+
+export type GetMePendingErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetMePendingError = GetMePendingErrors[keyof GetMePendingErrors];
+
+export type GetMePendingResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<PendingItem>;
+        total: number;
+        page: number;
+        size: number;
+        /**
+         * 종류별 수(계산)
+         */
+        counts: {
+            [key: string]: number;
+        };
+    };
+};
+
+export type GetMePendingResponse = GetMePendingResponses[keyof GetMePendingResponses];
+
+export type GetMeWorkData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 프로젝트로 거름
+         */
+        project_id?: string;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/me/work';
+};
+
+export type GetMeWorkErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetMeWorkError = GetMeWorkErrors[keyof GetMeWorkErrors];
+
+export type GetMeWorkResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<MyWorkItem>;
+        /**
+         * 거른 뒤 건수(볼 권한 없는 기록은 빼고 셈)
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetMeWorkResponse = GetMeWorkResponses[keyof GetMeWorkResponses];
+
+export type GetProjectsProjectIdRisksData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 상태로 거름 — 비우면 닫힘이 아닌 것
+         */
+        risk_state?: Array<'열림' | '대응 중' | '닫힘'>;
+        prob?: '상' | '중' | '하';
+        impact?: '상' | '중' | '하';
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        /**
+         * 열 규칙 — `열:연산:값` 꼴 여럿(요구 0047 1-2 · 1-3). 열 이름은 응답의 속성 이름
+         */
+        filter?: Array<string>;
+        /**
+         * 정렬 — `열` 또는 `-열`(내림), 쉼표로 여럿(요구 0047 1-4)
+         */
+        sort?: string;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/risks';
+};
+
+export type GetProjectsProjectIdRisksErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdRisksError = GetProjectsProjectIdRisksErrors[keyof GetProjectsProjectIdRisksErrors];
+
+export type GetProjectsProjectIdRisksResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<RiskItem>;
+        total: number;
+        page: number;
+        size: number;
+        /**
+         * 확률 × 영향 행렬 칸 수(계산 — 행렬 칸 거르기 전)
+         */
+        matrix: Array<{
+            /**
+             * 확률
+             */
+            prob: '상' | '중' | '하';
+            /**
+             * 영향
+             */
+            impact: '상' | '중' | '하';
+            /**
+             * 수
+             */
+            count: number;
+        }>;
+    };
+};
+
+export type GetProjectsProjectIdRisksResponse = GetProjectsProjectIdRisksResponses[keyof GetProjectsProjectIdRisksResponses];
+
+export type GetProjectsProjectIdTechDebtsData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 상태로 거름 — 비우면 닫힘이 아닌 것
+         */
+        risk_state?: Array<'열림' | '대응 중' | '닫힘'>;
+        /**
+         * 요소 하나 — 그 요소와 추적 링크로 이어진 부채만
+         */
+        element_id?: string;
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        /**
+         * 열 규칙 — `열:연산:값` 꼴 여럿(요구 0047 1-2 · 1-3). 열 이름은 응답의 속성 이름
+         */
+        filter?: Array<string>;
+        /**
+         * 정렬 — `열` 또는 `-열`(내림), 쉼표로 여럿(요구 0047 1-4)
+         */
+        sort?: string;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/tech-debts';
+};
+
+export type GetProjectsProjectIdTechDebtsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdTechDebtsError = GetProjectsProjectIdTechDebtsErrors[keyof GetProjectsProjectIdTechDebtsErrors];
+
+export type GetProjectsProjectIdTechDebtsResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<TechDebtItem>;
+        /**
+         * 거른 뒤 건수(볼 권한 없는 기록은 빼고 셈)
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetProjectsProjectIdTechDebtsResponse = GetProjectsProjectIdTechDebtsResponses[keyof GetProjectsProjectIdTechDebtsResponses];
+
+export type PutRecordsRecordIdRiskStateData = {
+    body: {
+        /**
+         * 새 상태
+         */
+        risk_state: '열림' | '대응 중' | '닫힘';
+        /**
+         * 내가 본 기록 버전
+         */
+        base_version: number;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/risk-state';
+};
+
+export type PutRecordsRecordIdRiskStateErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PutRecordsRecordIdRiskStateError = PutRecordsRecordIdRiskStateErrors[keyof PutRecordsRecordIdRiskStateErrors];
+
+export type PutRecordsRecordIdRiskStateResponses = {
+    /**
+     * 바뀐 상태
+     */
+    200: {
+        id: string;
+        /**
+         * 위험 · 부채 상태
+         */
+        risk_state: '열림' | '대응 중' | '닫힘';
+        at: string;
+    };
+};
+
+export type PutRecordsRecordIdRiskStateResponse = PutRecordsRecordIdRiskStateResponses[keyof PutRecordsRecordIdRiskStateResponses];
+
+export type PostRecheckTargetsReopenData = {
+    body: {
+        /**
+         * 재확인 대상 ID
+         */
+        id: string;
+        /**
+         * 다시 여는 이유
+         */
+        reason: string;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/recheck-targets/reopen';
+};
+
+export type PostRecheckTargetsReopenErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostRecheckTargetsReopenError = PostRecheckTargetsReopenErrors[keyof PostRecheckTargetsReopenErrors];
+
+export type PostRecheckTargetsReopenResponses = {
+    /**
+     * 다시 연 재확인 대상
+     */
+    200: {
+        id: string;
+        version?: number;
+    };
+};
+
+export type PostRecheckTargetsReopenResponse = PostRecheckTargetsReopenResponses[keyof PostRecheckTargetsReopenResponses];
+
+export type GetProjectsProjectIdArchitectureViewsViewData = {
+    body?: never;
+    path: {
+        project_id: string;
+        /**
+         * context 맥락(사람 · 대상 시스템 · 바깥 시스템) · container 컨테이너(사람 · 바깥 시스템 · 대상 시스템 · 컨테이너) · deployment 배포(배포 노드와 그 노드와 통신하는 사람 · 바깥 시스템)
+         */
+        view: 'context' | 'container' | 'deployment';
+    };
+    query?: {
+        /**
+         * 배포 환경 — 배포 뷰에서만 거른다(그 환경의 배포 노드와 그 조상만)
+         */
+        env?: string;
+    };
+    url: '/api/v1/projects/{project_id}/architecture/views/{view}';
+};
+
+export type GetProjectsProjectIdArchitectureViewsViewErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdArchitectureViewsViewError = GetProjectsProjectIdArchitectureViewsViewErrors[keyof GetProjectsProjectIdArchitectureViewsViewErrors];
+
+export type GetProjectsProjectIdArchitectureViewsViewResponses = {
+    /**
+     * 성공
+     */
+    200: ArchitectureView;
+};
+
+export type GetProjectsProjectIdArchitectureViewsViewResponse = GetProjectsProjectIdArchitectureViewsViewResponses[keyof GetProjectsProjectIdArchitectureViewsViewResponses];
+
+export type GetProjectsProjectIdArchitectureDriversData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/architecture/drivers';
+};
+
+export type GetProjectsProjectIdArchitectureDriversErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdArchitectureDriversError = GetProjectsProjectIdArchitectureDriversErrors[keyof GetProjectsProjectIdArchitectureDriversErrors];
+
+export type GetProjectsProjectIdArchitectureDriversResponses = {
+    /**
+     * 성공
+     */
+    200: ArchitectureDrivers;
+};
+
+export type GetProjectsProjectIdArchitectureDriversResponse = GetProjectsProjectIdArchitectureDriversResponses[keyof GetProjectsProjectIdArchitectureDriversResponses];
+
+export type GetProjectsProjectIdScreensData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        /**
+         * 조건 — 페이지 종류(목록 · 상세 · 탭 …)
+         */
+        page_kind?: string;
+        /**
+         * 조건 — 상태(계산)
+         */
+        state?: '초안' | '승인' | '승인 뒤 고침';
+        /**
+         * 조건 — 공백 칩: 화면 설계서가 없는 화면만
+         */
+        only?: '화면 설계서 없음';
+        /**
+         * 정렬 — 화면 번호 순(기본) · 거꾸로 · 이름 순
+         */
+        sort?: 'no' | '-no' | 'title';
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/screens';
+};
+
+export type GetProjectsProjectIdScreensErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답(볼 수 없거나 없는 프로젝트)
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답(조건 값이 맞지 않음)
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdScreensError = GetProjectsProjectIdScreensErrors[keyof GetProjectsProjectIdScreensErrors];
+
+export type GetProjectsProjectIdScreensResponses = {
+    /**
+     * 성공
+     */
+    200: ScreenListPage;
+};
+
+export type GetProjectsProjectIdScreensResponse = GetProjectsProjectIdScreensResponses[keyof GetProjectsProjectIdScreensResponses];
+
+export type PostOrgActionGrantsData = {
+    body: {
+        /**
+         * 직접 허용 받는 계정
+         */
+        subject_id: string;
+        /**
+         * 직접 켠 행위
+         */
+        action_id: string;
+        /**
+         * 직접 허용 범위 종류
+         */
+        scope_kind: '조직' | '프로젝트';
+        /**
+         * 직접 허용 범위 프로젝트
+         */
+        scope_prj_id?: string;
+        /**
+         * 승인 ID
+         */
+        approval_id: string;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/org/action-grants';
+};
+
+export type PostOrgActionGrantsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOrgActionGrantsError = PostOrgActionGrantsErrors[keyof PostOrgActionGrantsErrors];
+
+export type PostOrgActionGrantsResponses = {
+    /**
+     * 성공
+     */
+    201: {
+        /**
+         * 직접 허용 ID
+         */
+        id: string;
+    };
+};
+
+export type PostOrgActionGrantsResponse = PostOrgActionGrantsResponses[keyof PostOrgActionGrantsResponses];
+
+export type PostOrgActionGrantsGrantIdRevokeData = {
+    body: {
+        /**
+         * 승인 ID
+         */
+        approval_id: string;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        grant_id: string;
+    };
+    query?: never;
+    url: '/api/v1/org/action-grants/{grant_id}/revoke';
+};
+
+export type PostOrgActionGrantsGrantIdRevokeErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOrgActionGrantsGrantIdRevokeError = PostOrgActionGrantsGrantIdRevokeErrors[keyof PostOrgActionGrantsGrantIdRevokeErrors];
+
+export type PostOrgActionGrantsGrantIdRevokeResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        /**
+         * 끈 직접 허용 ID
+         */
+        id: string;
+    };
+};
+
+export type PostOrgActionGrantsGrantIdRevokeResponse = PostOrgActionGrantsGrantIdRevokeResponses[keyof PostOrgActionGrantsGrantIdRevokeResponses];
+
+export type GetProjectsProjectIdDetailedDesignSummaryData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/detailed-design/summary';
+};
+
+export type GetProjectsProjectIdDetailedDesignSummaryErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdDetailedDesignSummaryError = GetProjectsProjectIdDetailedDesignSummaryErrors[keyof GetProjectsProjectIdDetailedDesignSummaryErrors];
+
+export type GetProjectsProjectIdDetailedDesignSummaryResponses = {
+    /**
+     * 성공
+     */
+    200: DetailedDesignSummary;
+};
+
+export type GetProjectsProjectIdDetailedDesignSummaryResponse = GetProjectsProjectIdDetailedDesignSummaryResponses[keyof GetProjectsProjectIdDetailedDesignSummaryResponses];
+
+export type GetProjectsProjectIdAuthzDesignsMatrixData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 권한 설계 기록 — 비우면 번호가 가장 앞선 것
+         */
+        record_id?: string;
+    };
+    url: '/api/v1/projects/{project_id}/authz-designs/matrix';
+};
+
+export type GetProjectsProjectIdAuthzDesignsMatrixErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdAuthzDesignsMatrixError = GetProjectsProjectIdAuthzDesignsMatrixErrors[keyof GetProjectsProjectIdAuthzDesignsMatrixErrors];
+
+export type GetProjectsProjectIdAuthzDesignsMatrixResponses = {
+    /**
+     * 성공
+     */
+    200: AuthzMatrix;
+};
+
+export type GetProjectsProjectIdAuthzDesignsMatrixResponse = GetProjectsProjectIdAuthzDesignsMatrixResponses[keyof GetProjectsProjectIdAuthzDesignsMatrixResponses];
+
+export type GetProjectsProjectIdInterfacesSummaryData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/interfaces/summary';
+};
+
+export type GetProjectsProjectIdInterfacesSummaryErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdInterfacesSummaryError = GetProjectsProjectIdInterfacesSummaryErrors[keyof GetProjectsProjectIdInterfacesSummaryErrors];
+
+export type GetProjectsProjectIdInterfacesSummaryResponses = {
+    /**
+     * 성공
+     */
+    200: InterfaceSummary;
+};
+
+export type GetProjectsProjectIdInterfacesSummaryResponse = GetProjectsProjectIdInterfacesSummaryResponses[keyof GetProjectsProjectIdInterfacesSummaryResponses];
+
+export type GetProjectsProjectIdInterfacesData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+        /**
+         * 묶음(태그) 하나
+         */
+        tag?: string;
+        /**
+         * 짝(조회 정의로 가는 「쓰는 조회」 · 「관련」 추적 링크)이 있는 것 · 없는 것만
+         */
+        pair?: '있음' | '없음';
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/interfaces';
+};
+
+export type GetProjectsProjectIdInterfacesErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdInterfacesError = GetProjectsProjectIdInterfacesErrors[keyof GetProjectsProjectIdInterfacesErrors];
+
+export type GetProjectsProjectIdInterfacesResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<InterfaceItem>;
+        /**
+         * 거른 뒤 건수
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetProjectsProjectIdInterfacesResponse = GetProjectsProjectIdInterfacesResponses[keyof GetProjectsProjectIdInterfacesResponses];
+
+export type GetProjectsProjectIdInterfacesQueriesData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 보이는 열의 글자 찾기(요구 0047 1-1)
+         */
+        q?: string;
+        /**
+         * 짝(조회 정의로 가는 「쓰는 조회」 · 「관련」 추적 링크)이 있는 것 · 없는 것만
+         */
+        pair?: '있음' | '없음';
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/interfaces/queries';
+};
+
+export type GetProjectsProjectIdInterfacesQueriesErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdInterfacesQueriesError = GetProjectsProjectIdInterfacesQueriesErrors[keyof GetProjectsProjectIdInterfacesQueriesErrors];
+
+export type GetProjectsProjectIdInterfacesQueriesResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<InterfaceQueryItem>;
+        /**
+         * 거른 뒤 건수
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetProjectsProjectIdInterfacesQueriesResponse = GetProjectsProjectIdInterfacesQueriesResponses[keyof GetProjectsProjectIdInterfacesQueriesResponses];
+
+export type GetProjectsProjectIdInterfacesErrorCodesData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/projects/{project_id}/interfaces/error-codes';
+};
+
+export type GetProjectsProjectIdInterfacesErrorCodesErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdInterfacesErrorCodesError = GetProjectsProjectIdInterfacesErrorCodesErrors[keyof GetProjectsProjectIdInterfacesErrorCodesErrors];
+
+export type GetProjectsProjectIdInterfacesErrorCodesResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<InterfaceErrorCodeItem>;
+        /**
+         * 거른 뒤 건수
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetProjectsProjectIdInterfacesErrorCodesResponse = GetProjectsProjectIdInterfacesErrorCodesResponses[keyof GetProjectsProjectIdInterfacesErrorCodesResponses];
+
+export type GetRecordsRecordIdInterfaceData = {
+    body?: never;
+    path: {
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/interface';
+};
+
+export type GetRecordsRecordIdInterfaceErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetRecordsRecordIdInterfaceError = GetRecordsRecordIdInterfaceErrors[keyof GetRecordsRecordIdInterfaceErrors];
+
+export type GetRecordsRecordIdInterfaceResponses = {
+    /**
+     * 성공
+     */
+    200: InterfaceDetail;
+};
+
+export type GetRecordsRecordIdInterfaceResponse = GetRecordsRecordIdInterfaceResponses[keyof GetRecordsRecordIdInterfaceResponses];
+
+export type GetRecordsRecordIdInterfaceLinksData = {
+    body?: never;
+    path: {
+        record_id: string;
+    };
+    query?: {
+        /**
+         * up = 위쪽 종류, down = 아래쪽 종류
+         */
+        side?: 'up' | 'down';
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/records/{record_id}/interface/links';
+};
+
+export type GetRecordsRecordIdInterfaceLinksErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetRecordsRecordIdInterfaceLinksError = GetRecordsRecordIdInterfaceLinksErrors[keyof GetRecordsRecordIdInterfaceLinksErrors];
+
+export type GetRecordsRecordIdInterfaceLinksResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        items: Array<InterfaceLinkItem>;
+        /**
+         * 거른 뒤 건수
+         */
+        total: number;
+        page: number;
+        size: number;
+    };
+};
+
+export type GetRecordsRecordIdInterfaceLinksResponse = GetRecordsRecordIdInterfaceLinksResponses[keyof GetRecordsRecordIdInterfaceLinksResponses];

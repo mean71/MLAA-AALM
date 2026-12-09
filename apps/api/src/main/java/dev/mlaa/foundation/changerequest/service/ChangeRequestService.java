@@ -12,6 +12,7 @@ import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Page;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Target;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.View;
 import dev.mlaa.foundation.changerequest.mapper.ChangeRequestMapper;
+import dev.mlaa.foundation.records.api.FieldChanges;
 import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
@@ -22,6 +23,7 @@ import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ConfirmationPort;
 import dev.mlaa.global.port.ImpactPreviewPort;
+import dev.mlaa.global.port.ProjectStatePort;
 import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -48,7 +50,6 @@ public class ChangeRequestService {
   private static final String PROPOSE = "P-CHANGE-PROPOSE";
   private static final String APPLY = "P-BASELINE-CHANGE";
   private static final String REJECT = "P-BASELINE-REJECT";
-  private static final String TITLE = "title";
 
   /** 변경 요청 승인의 입력 열쇠 — 승인 화면 열기가 묶은 영향 지문 */
   private static final String IMPACT_INPUT = "impact_fingerprint";
@@ -67,6 +68,7 @@ public class ChangeRequestService {
   private final ConfirmationPort confirmations;
   private final RequestLedgerPort ledger;
   private final ImpactPreviewService previews;
+  private final ProjectStatePort projects;
   private final JsonMapper json = JsonMapper.builder().build();
 
   ChangeRequestService(
@@ -77,7 +79,8 @@ public class ChangeRequestService {
       DbScope scope,
       ConfirmationPort confirmations,
       RequestLedgerPort ledger,
-      ImpactPreviewService previews) {
+      ImpactPreviewService previews,
+      ProjectStatePort projects) {
     this.mapper = mapper;
     this.records = records;
     this.permissions = permissions;
@@ -86,6 +89,7 @@ public class ChangeRequestService {
     this.confirmations = confirmations;
     this.ledger = ledger;
     this.previews = previews;
+    this.projects = projects;
   }
 
   @Transactional
@@ -121,6 +125,7 @@ public class ChangeRequestService {
     if (earlier != null) {
       return earlier;
     }
+    projects.requireWritable(projectId);
     UUID id = Ids.next();
     mapper.insert(id, current.organizationId(), projectId, current.accountId(), request.reason());
     Set<UUID> seen = new HashSet<>();
@@ -137,22 +142,18 @@ public class ChangeRequestService {
       if (snapshot.latestVersion() != target.seenVersion()) {
         throw new MlaaException(ErrorCode.VERSION_CONFLICT);
       }
+      Map<String, @Nullable Object> changes = changes(target);
       // 새 버전이 될 값을 미리 검증한다 — 반영할 때 실패할 제안은 받지 않는다
-      Applied applied = apply(snapshot, changes(target));
+      FieldChanges.Applied applied = apply(snapshot, changes);
       records.validate(projectId, snapshot.kind(), applied.title(), applied.values());
       mapper.insertTarget(id, current.organizationId(), target.targetId(), target.seenVersion());
-      Set<String> fields = new HashSet<>();
-      for (Change change : target.changes()) {
-        String field = path(change.path());
-        if (!fields.add(field)) {
-          throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "같은 칸을 두 번 넣을 수 없습니다");
-        }
+      for (Map.Entry<String, @Nullable Object> change : changes.entrySet()) {
         mapper.insertField(
             id,
             current.organizationId(),
             target.targetId(),
-            field,
-            json.writeValueAsString(change.newValue()));
+            change.getKey(),
+            json.writeValueAsString(change.getValue()));
       }
     }
     audit.allowed(current, PROPOSE, id);
@@ -177,6 +178,7 @@ public class ChangeRequestService {
     if (earlier != null) {
       return earlier;
     }
+    projects.requireWritable(row.projectId());
     if (!row.open()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
@@ -228,10 +230,10 @@ public class ChangeRequestService {
       List<ChangeLine> lines = byTarget.get(entry.getKey());
       int seenVersion = lines.get(0).seenVersion();
       RecordAccess.Snapshot snapshot = entry.getValue();
-      Map<String, Object> parsed = new LinkedHashMap<>();
+      Map<String, @Nullable Object> parsed = new LinkedHashMap<>();
       lines.forEach(
           line -> parsed.put(line.field(), json.readValue(line.newValue(), Object.class)));
-      Applied applied = apply(snapshot, parsed);
+      FieldChanges.Applied applied = apply(snapshot, parsed);
       // 그 사이 대상의 버전이 올랐으면 기록 엔진이 409로 막는다
       written.put(
           entry.getKey(),
@@ -279,6 +281,7 @@ public class ChangeRequestService {
     if (earlier != null) {
       return earlier;
     }
+    projects.requireWritable(row.projectId());
     if (!row.open()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 닫힌 변경 요청입니다");
     }
@@ -425,101 +428,33 @@ public class ChangeRequestService {
     return row.rejectedAt() != null ? row.rejectedAt() : row.approvalAt();
   }
 
-  // ---------------------------------------------------------------- 칸 경로와 값 얹기
+  // ---------------------------------------------------------------- 칸 경로와 값 얹기(기록 엔진의 한 꼴)
 
-  /**
-   * 바뀐 값을 얹은 결과.
-   *
-   * @param title 제목
-   * @param values 값 묶음
-   */
-  private record Applied(@Nullable String title, Map<String, Object> values) {}
-
-  private static Map<String, Object> changes(Target target) {
-    Map<String, Object> changes = new LinkedHashMap<>();
-    target.changes().forEach(change -> changes.put(path(change.path()), change.newValue()));
-    return changes;
+  /** 한 대상의 바뀌는 칸 — 경로 글 → 새 값 */
+  private static Map<String, @Nullable Object> changes(Target target) {
+    List<FieldChanges.Change> list = new ArrayList<>();
+    for (Change change : target.changes()) {
+      list.add(new FieldChanges.Change(path(change.path()), change.newValue()));
+    }
+    return FieldChanges.keyed(list);
   }
 
-  /** 글로 적은 칸 경로 — 줄의 칸은 「배열#줄 ID#속성」(#은 속성 이름에 쓰지 않는 글자다) */
-  private static String path(FieldPath path) {
-    String array = path.array();
-    Integer lineId = path.lineId();
-    if ((array == null) != (lineId == null) || path.field().contains("#")) {
-      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "칸 경로가 맞지 않습니다");
-    }
-    return array == null ? path.field() : array + "#" + lineId + "#" + path.field();
+  private static FieldChanges.Path path(FieldPath path) {
+    return new FieldChanges.Path(path.field(), path.array(), path.lineId(), path.clientLineKey());
   }
 
   private static FieldPath parse(String field) {
-    String[] parts = field.split("#", -1);
-    return parts.length == 3
-        ? new FieldPath(parts[2], parts[0], Integer.valueOf(parts[1]))
-        : new FieldPath(field, null, null);
+    FieldChanges.Path path = FieldChanges.parse(field);
+    return new FieldPath(path.field(), path.array(), path.lineId(), path.clientLineKey());
   }
 
-  /** 기록의 지금 값에 바뀌는 칸을 얹는다 — 줄의 칸은 그 줄 ID의 줄에만(없는 줄이면 받지 않는다) */
-  private static Applied apply(RecordAccess.Snapshot snapshot, Map<String, Object> changes) {
-    String title = snapshot.title();
-    Map<String, Object> values = new LinkedHashMap<>(snapshot.values());
-    for (Map.Entry<String, Object> change : changes.entrySet()) {
-      FieldPath path = parse(change.getKey());
-      Object value = change.getValue();
-      String array = path.array();
-      if (array != null) {
-        Map<String, Object> line = line(values, array, path.lineId());
-        put(line, path.field(), value);
-      } else if (path.field().equals(TITLE)) {
-        title = value == null ? null : String.valueOf(value);
-      } else {
-        put(values, path.field(), value);
-      }
-    }
-    return new Applied(title, values);
+  private static FieldChanges.Applied apply(
+      RecordAccess.Snapshot snapshot, Map<String, @Nullable Object> changes) {
+    return FieldChanges.apply(snapshot.title(), snapshot.values(), changes);
   }
 
-  private static void put(Map<String, Object> target, String field, @Nullable Object value) {
-    if (value == null) {
-      target.remove(field);
-    } else {
-      target.put(field, value);
-    }
-  }
-
-  /** 그 배열에서 그 줄 ID의 줄을 찾아, 고칠 수 있는 사본으로 바꿔 끼우고 돌려준다 */
-  private static Map<String, Object> line(
-      Map<String, Object> values, String array, @Nullable Integer lineId) {
-    if (values.get(array) instanceof List<?> list) {
-      List<Object> copy = new ArrayList<>(list);
-      for (int i = 0; i < copy.size(); i++) {
-        if (copy.get(i) instanceof Map<?, ?> map
-            && lineId != null
-            && lineId.equals(map.get("line_id"))) {
-          Map<String, Object> line = new LinkedHashMap<>();
-          map.forEach((key, value) -> line.put(String.valueOf(key), value));
-          copy.set(i, line);
-          values.put(array, copy);
-          return line;
-        }
-      }
-    }
-    throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "바꾸려는 줄이 없습니다");
-  }
-
+  /** 제안이 본 버전의 값 — 줄 하나면 그 줄 전체, 새 줄이면 없음, 배열 전체면 그 배열 */
   private static @Nullable Object read(RecordAccess.Snapshot snapshot, FieldPath path) {
-    String array = path.array();
-    if (array == null) {
-      return path.field().equals(TITLE) ? snapshot.title() : snapshot.values().get(path.field());
-    }
-    if (snapshot.values().get(array) instanceof List<?> list) {
-      for (Object item : list) {
-        if (item instanceof Map<?, ?> map
-            && path.lineId() != null
-            && path.lineId().equals(map.get("line_id"))) {
-          return map.get(path.field());
-        }
-      }
-    }
-    return null;
+    return FieldChanges.read(snapshot.title(), snapshot.values(), path(path));
   }
 }

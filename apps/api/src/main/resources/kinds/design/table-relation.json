@@ -1,0 +1,94 @@
+{
+ "kind": "테이블 관계",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "TRL-",
+  "digits": 4,
+  "action": "P-DATA-DESIGN-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "trl.parent",
+   "type": "id",
+   "required": true,
+   "ref_kind": "테이블",
+   "link_kind": "관련"
+  },
+  {
+   "key": "trl.child",
+   "type": "id",
+   "required": true,
+   "ref_kind": "테이블",
+   "link_kind": "관련"
+  },
+  {
+   "key": "trl.card",
+   "type": "code",
+   "required": true,
+   "values": [
+    "1:1",
+    "1:N"
+   ]
+  },
+  {
+   "key": "trl.optional",
+   "type": "boolean",
+   "required": true
+  },
+  {
+   "key": "trl.ident",
+   "type": "boolean",
+   "required": true
+  },
+  {
+   "key": "trl.on_delete",
+   "type": "code",
+   "required": false,
+   "values": [
+    "막음",
+    "연쇄 삭제",
+    "NULL로",
+    "기본값으로",
+    "지정 없음"
+   ]
+  },
+  {
+   "key": "trl.db_on_delete",
+   "type": "code",
+   "required": false,
+   "values": [
+    "막음",
+    "연쇄 삭제",
+    "NULL로",
+    "기본값으로",
+    "지정 없음"
+   ]
+  },
+  {
+   "key": "trl.deferrable",
+   "type": "code",
+   "required": true,
+   "values": [
+    "지연 불가",
+    "지연 가능·기본 즉시",
+    "지연 가능·기본 트랜잭션 끝"
+   ]
+  }
+ ],
+ "store": {
+  "table": "table_relation_version",
+  "columns": {
+   "trl.parent": "parent_id",
+   "trl.child": "child_id",
+   "trl.card": "card",
+   "trl.optional": "optional",
+   "trl.ident": "ident",
+   "trl.on_delete": "on_delete",
+   "trl.db_on_delete": "db_on_delete",
+   "trl.deferrable": "defer_mode"
+  }
+ }
+}

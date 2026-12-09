@@ -13,6 +13,7 @@ public final class RoleDefinitionRows {
    * 행위 한 줄.
    *
    * @param scopeKinds 제품 기본 역할(주인 · 서비스 빼고)이 이 행위를 담은 범위 종류 — 쉼표로 이은 글(없으면 null)
+   * @param directOk 계정에 직접 켤 수 있는 행위인가
    */
   public record ActionRow(
       String id,
@@ -23,7 +24,8 @@ public final class RoleDefinitionRows {
       String actionClass,
       @Nullable String condition,
       boolean agentOk,
-      @Nullable String scopeKinds) {}
+      @Nullable String scopeKinds,
+      boolean directOk) {}
 
   /**
    * 역할 목록 한 줄.

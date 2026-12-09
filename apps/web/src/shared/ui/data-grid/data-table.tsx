@@ -12,6 +12,24 @@ export interface Column<Row> {
   phone?: boolean;
 }
 
+/**
+ * 묶음 — 차례대로 놓인 줄을 같은 열쇠끼리 묶어 머리 줄을 넣는다(종류에 묶이지 않는다).
+ * 줄은 쓰는 쪽(서버 정렬)이 묶음끼리 붙여 준다 — 표는 열쇠가 바뀌는 자리에 머리를 넣을 뿐이다.
+ */
+export interface RowGroups<Row> {
+  /** 줄의 묶음 열쇠 */
+  keyOf: (row: Row) => string;
+  /** 머리 줄의 글(묶음 이름 · 수) — 접기 단추 안에 놓인다 */
+  header: (key: string, first: Row) => ReactNode;
+  /** 접힌 묶음의 열쇠 */
+  collapsed: readonly string[];
+  onToggle: (key: string) => void;
+  /** 이 쪽의 첫 묶음이 앞 쪽에서 이어지면 true — 머리에 「이어짐」을 붙인다 */
+  continuesFromPrevious?: boolean;
+  /** 머리 줄에 다는 화면 설계 항목 ID */
+  designId?: string;
+}
+
 export interface DataTableProps<Row> {
   /** 표의 이름(읽어 주는 말) */
   label: string;
@@ -45,6 +63,10 @@ export interface DataTableProps<Row> {
    * 넓은 폭에서는 보통 표와 같다.
    */
   stack?: boolean;
+  /** 묶음 머리 줄 — 주지 않으면 줄을 그대로 늘어놓는다 */
+  groups?: RowGroups<Row>;
+  /** 머리 줄 바로 아래 한 줄(빠른 줄 같은 입력 줄) — 줄이 없어도 보인다 */
+  leadRow?: ReactNode;
 }
 
 /** 쌓는 표(stack)의 좁은 폭 · 넓은 폭 모양 — 주지 않으면 보통 표 */
@@ -73,6 +95,8 @@ export function DataTable<Row>({
   rowId,
   expandedRow,
   stack = false,
+  groups,
+  leadRow,
 }: DataTableProps<Row>) {
   const pages = paging ? Math.max(1, Math.ceil(paging.total / paging.size)) : 1;
   const cellClass = (column: Column<Row>) =>
@@ -110,6 +134,19 @@ export function DataTable<Row>({
             </tr>
           </thead>
           <tbody className={stack ? STACK.body : undefined}>
+            {leadRow && rows !== undefined ? (
+              <tr className={stack ? STACK.full : undefined}>
+                <td
+                  colSpan={columns.length}
+                  className={
+                    'border-b border-surface-divider bg-surface-sunken px-3 py-2 ' +
+                    (stack ? 'block tablet:table-cell' : '')
+                  }
+                >
+                  {leadRow}
+                </td>
+              </tr>
+            ) : null}
             {rows === undefined ? (
               <tr className={stack ? STACK.full : undefined}>
                 <td
@@ -141,53 +178,90 @@ export function DataTable<Row>({
                 </td>
               </tr>
             ) : (
-              rows.map((row) => (
-                <Fragment key={rowKey(row)}>
-                  <tr
-                    id={rowId?.(row)}
-                    aria-selected={onRowClick ? selectedKey === rowKey(row) : undefined}
-                    className={
-                      (stack ? STACK.row + ' ' : '') +
-                      (selectedKey === rowKey(row)
-                        ? 'border-l-2 border-state-selected-border bg-state-selected'
-                        : 'hover:bg-table-row-hover')
-                    }
-                    onClick={
-                      onRowClick
-                        ? (event) => {
-                            if (
-                              !(event.target as HTMLElement).closest(
-                                'form,button,a,input,select,textarea,summary,label',
-                              )
-                            )
-                              onRowClick(row);
+              rows.map((row, index) => {
+                const groupKey = groups?.keyOf(row);
+                const startsGroup =
+                  groups !== undefined &&
+                  (index === 0 || groups.keyOf(rows[index - 1] as Row) !== groupKey);
+                const folded = groupKey !== undefined && !!groups?.collapsed.includes(groupKey);
+                return (
+                  <Fragment key={rowKey(row)}>
+                    {startsGroup && groups && groupKey !== undefined ? (
+                      <tr className={stack ? STACK.full : undefined}>
+                        <th
+                          scope="colgroup"
+                          colSpan={columns.length}
+                          data-design-id={groups.designId}
+                          className={
+                            'border-b border-surface-divider bg-table-header-bg px-3 py-1 text-left font-semibold text-text-strong ' +
+                            (stack ? 'block tablet:table-cell' : '')
                           }
-                        : undefined
-                    }
-                  >
-                    {columns.map((column) => (
-                      <td key={column.key} className={cellClass(column)}>
-                        {stack ? (
-                          <span className="block text-sm text-text-subtle tablet:hidden">
-                            {column.header}
-                          </span>
+                        >
+                          <button
+                            type="button"
+                            aria-expanded={!folded}
+                            className="flex w-full items-center gap-2 rounded-sm text-left"
+                            onClick={() => groups.onToggle(groupKey)}
+                          >
+                            <span aria-hidden="true">{folded ? '▸' : '▾'}</span>
+                            {groups.header(groupKey, row)}
+                            {index === 0 && groups.continuesFromPrevious ? (
+                              <span className="text-sm font-regular text-text-muted">이어짐</span>
+                            ) : null}
+                          </button>
+                        </th>
+                      </tr>
+                    ) : null}
+                    {folded ? null : (
+                      <>
+                        <tr
+                          id={rowId?.(row)}
+                          aria-selected={onRowClick ? selectedKey === rowKey(row) : undefined}
+                          className={
+                            (stack ? STACK.row + ' ' : '') +
+                            (selectedKey === rowKey(row)
+                              ? 'border-l-2 border-state-selected-border bg-state-selected'
+                              : 'hover:bg-table-row-hover')
+                          }
+                          onClick={
+                            onRowClick
+                              ? (event) => {
+                                  if (
+                                    !(event.target as HTMLElement).closest(
+                                      'form,button,a,input,select,textarea,summary,label',
+                                    )
+                                  )
+                                    onRowClick(row);
+                                }
+                              : undefined
+                          }
+                        >
+                          {columns.map((column) => (
+                            <td key={column.key} className={cellClass(column)}>
+                              {stack ? (
+                                <span className="block text-sm text-text-subtle tablet:hidden">
+                                  {column.header}
+                                </span>
+                              ) : null}
+                              {column.cell(row)}
+                            </td>
+                          ))}
+                        </tr>
+                        {expandedRow?.(row) ? (
+                          <tr>
+                            <td
+                              colSpan={columns.length}
+                              className="border-b border-surface-divider bg-surface-raised p-3"
+                            >
+                              {expandedRow(row)}
+                            </td>
+                          </tr>
                         ) : null}
-                        {column.cell(row)}
-                      </td>
-                    ))}
-                  </tr>
-                  {expandedRow?.(row) ? (
-                    <tr>
-                      <td
-                        colSpan={columns.length}
-                        className="border-b border-surface-divider bg-surface-raised p-3"
-                      >
-                        {expandedRow(row)}
-                      </td>
-                    </tr>
-                  ) : null}
-                </Fragment>
-              ))
+                      </>
+                    )}
+                  </Fragment>
+                );
+              })
             )}
           </tbody>
         </table>

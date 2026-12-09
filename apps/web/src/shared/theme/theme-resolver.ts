@@ -1,10 +1,13 @@
-/** 사용자가 고르는 모양 — 기본값은 기기 따름 */
+/** 사용자가 고르는 모양 — 고른 적이 없으면 어두움(DEFAULT_APPEARANCE) */
 export type Appearance = 'light' | 'dark' | 'system';
 
 /** 문서 뿌리에 걸리는 모양 */
 export type AppliedAppearance = 'light' | 'dark';
 
 export const APPEARANCES: readonly Appearance[] = ['light', 'dark', 'system'];
+
+/** 고른 적이 없을 때의 모양 — 제품 기본은 어두움이다. 기기 따름은 사용자가 골랐을 때만 */
+export const DEFAULT_APPEARANCE: Appearance = 'dark';
 
 export function isAppearance(value: unknown): value is Appearance {
   return typeof value === 'string' && (APPEARANCES as readonly string[]).includes(value);

@@ -1,0 +1,94 @@
+{
+ "kind": "테이블",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "TBL-",
+  "digits": 4,
+  "action": "P-DATA-DESIGN-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "tbl.lname",
+   "type": "text",
+   "required": true,
+   "max": 200
+  },
+  {
+   "key": "tbl.pname",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "tbl.type",
+   "type": "code",
+   "required": true,
+   "values": [
+    "기본",
+    "행위",
+    "연관",
+    "이력",
+    "코드"
+   ]
+  },
+  {
+   "key": "tbl.super",
+   "type": "id",
+   "required": false,
+   "ref_kind": "테이블",
+   "link_kind": "관련"
+  },
+  {
+   "key": "tbl.view",
+   "type": "code",
+   "required": true,
+   "values": [
+    "둘 다",
+    "논리만",
+    "물리만"
+   ]
+  },
+  {
+   "key": "tbl.subject",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "tbl.store",
+   "type": "id",
+   "required": false,
+   "ref_kind": "아키텍처 요소",
+   "link_kind": "관련"
+  },
+  {
+   "key": "tbl.rows",
+   "type": "integer",
+   "required": false,
+   "min": 0
+  },
+  {
+   "key": "tbl.schema",
+   "type": "text",
+   "required": false,
+   "max": 200
+  }
+ ],
+ "store": {
+  "table": "data_table_version",
+  "columns": {
+   "tbl.lname": "lname",
+   "tbl.pname": "pname",
+   "tbl.type": "type",
+   "tbl.super": "super_id",
+   "tbl.view": "view",
+   "tbl.subject": "subject",
+   "tbl.store": "store_id",
+   "tbl.rows": "rows",
+   "tbl.schema": "schema"
+  }
+ }
+}

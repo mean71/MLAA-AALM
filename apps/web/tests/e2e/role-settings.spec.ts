@@ -74,6 +74,8 @@ function cell(page: Page, action: string, column: '할 수 있음' | '남에게 
 
 test.beforeAll(async ({ browser }) => {
   ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // 이 시험은 기기 설정(emulateMedia)으로 밝음 · 어두움을 오간다 — 모양을 「기기 따름」으로 골라 둔다(고른 적이 없으면 어두움)
+  await ownerContext.addInitScript(() => window.localStorage.setItem('mlaa.appearance', 'system'));
   owner = await ownerContext.newPage();
   await addVirtualAuthenticator(ownerContext, owner);
   await signupOwnerAndLogin(owner, String(Date.now()));
@@ -95,7 +97,7 @@ test('역할을 만들고 사람에게 주면 그 사람이 그 권한으로 일
   await owner.getByRole('radio', { name: /^조직/ }).check();
   // 칸을 켜고 끄는 동안 서버를 부르지 않는다 — 따름(목록 · 활동 기록 보기)은 화면이 함께 켠다
   const calls = await countApiCalls(owner, async () => {
-    await cell(owner, '프로젝트 만들기 · 설정', '할 수 있음').check();
+    await cell(owner, '프로젝트 만들기', '할 수 있음').check();
     await expect(cell(owner, '프로젝트 목록 · 활동 기록 보기', '할 수 있음')).toBeChecked();
     await cell(owner, '팀 관리', '할 수 있음').check();
     await cell(owner, '팀 관리', '할 수 있음').uncheck();
@@ -129,7 +131,7 @@ test('고치기 — 저장 전 확인에서 잃는 사람을 보고 저장하면
   await owner.getByRole('button', { name: new RegExp(`^${ROLE}`) }).click();
   await expect(owner.getByText(/받은 사람 1/).first()).toBeVisible();
   await owner.getByRole('button', { name: '편집', exact: true }).click();
-  await cell(owner, '프로젝트 만들기 · 설정', '할 수 있음').uncheck();
+  await cell(owner, '프로젝트 만들기', '할 수 있음').uncheck();
   await expect(owner.getByText(/할 수 있음 \+0 −1/)).toBeVisible();
   await owner.getByRole('button', { name: '저장 전 확인' }).click();
   const confirm = owner.getByRole('region', { name: '저장 전 확인' });
@@ -137,7 +139,7 @@ test('고치기 — 저장 전 확인에서 잃는 사람을 보고 저장하면
     confirm.getByText(/받은 사람 1 · 할 수 있는 일이 느는 사람 0 · 주는 사람 1/),
   ).toBeVisible();
   await confirm.getByText(/사람별 바뀌는 일/).click();
-  await expect(confirm.getByText(/못 하게 되는 일: 프로젝트 만들기 · 설정/)).toBeVisible();
+  await expect(confirm.getByText(/못 하게 되는 일: 프로젝트 만들기/)).toBeVisible();
   await shot(owner, '권한설정-1440-고치기-확인');
   // 확인 뒤 칸을 바꾸면 확인이 닫히고 다시 확인해야 한다
   await cell(owner, '팀 관리', '할 수 있음').check();
@@ -264,6 +266,8 @@ test('있는 계정에 승인자 역할을 패스키로 주면 그 계정이 승
   await long
     .getByLabel('이름')
     .fill('초대받은 사람만 이메일 인증을 마친 뒤 조직에 가입하고 첫 패스키를 등록한다');
+  // 기능 영역의 기본값은 선택지가 도착한 뒤에 놓인다 — 놓인 것을 보고 저장한다
+  await expect(long.getByLabel('기능 영역')).not.toHaveValue('');
   await long.getByRole('button', { name: '저장' }).click();
   await expect(member.getByRole('heading', { name: /^REQ-\d+ 초대받은/ })).toBeVisible();
   await member.getByRole('button', { name: '결재 요청', exact: true }).click();

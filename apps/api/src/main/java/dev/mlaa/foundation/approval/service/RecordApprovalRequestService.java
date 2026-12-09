@@ -38,9 +38,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RecordApprovalRequestService {
 
-  /** 이번 범위의 결재 요청 대상 종류 */
-  private static final Set<String> KINDS = Set.of("요구", "요구사항 문서");
-
   private static final Set<Integer> SIZES = Set.of(25, 50, 100);
 
   private final RecordApprovalRequestMapper mapper;
@@ -102,7 +99,10 @@ public class RecordApprovalRequestService {
           @Override
           public void validate() {
             ApprovalTarget checked = Objects.requireNonNull(target);
-            if (!KINDS.contains(checked.kind())
+            // 결재를 요청할 수 있는 종류는 종류 정의가 정한다
+            RecordAccess.KindTraits traits = records.kindTraits(checked.kind());
+            if (traits == null
+                || !traits.approvalRequest()
                 || !checked.approvable()
                 || checked.trashed()
                 || mapper.projectArchived(checked.projectId())) {

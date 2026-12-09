@@ -1,6 +1,8 @@
 package dev.mlaa.foundation.records.api;
 
 import dev.mlaa.global.common.CurrentAccount;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -50,6 +52,62 @@ public interface RecordAccess {
    * 새 기록 ID를 돌려준다
    */
   UUID createCommonArea(CurrentAccount current, UUID projectId);
+
+  /**
+   * 새 프로젝트에 종류 규칙과 번호 발급 줄을 넣는다 — 종류 정의마다 적힌 규칙대로. 프로젝트 만들기와 같은 트랜잭션에서 부른다. 프로젝트를 만든 뒤 더한 종류는 그 종류의
+   * 첫 기록을 쓸 때 같은 규칙으로 채워진다.
+   */
+  void prepareProject(CurrentAccount current, UUID projectId);
+
+  /**
+   * 종류마다 정한 쓰임 — 종류 정의에서 읽는다.
+   *
+   * @param assignable 담당을 둘 수 있는가
+   * @param approvalRequest 결재를 요청할 수 있는가
+   */
+  record KindTraits(boolean assignable, boolean approvalRequest) {}
+
+  /** 그 종류의 쓰임(모르는 종류면 null) */
+  @Nullable KindTraits kindTraits(String kind);
+
+  /**
+   * 종류의 값을 두는 머리 표 — 버전마다 한 줄(rec_id · ver)이고, 칸 대응에 적힌 칸의 값은 값 묶음이 아니라 이 표에만 있다. 이름은 종류 정의에서만 오고
+   * 등록 때 꼴을 검사한 것이다.
+   *
+   * @param table 표 이름(mlaa 스키마)
+   * @param columns 칸 키 → 표의 칸 이름
+   */
+  record HeadTable(String table, Map<String, String> columns) {}
+
+  /**
+   * 그 종류의 머리 표(값을 값 묶음에만 두는 종류나 모르는 종류면 null) — 기록 버전의 값 묶음을 직접 읽는 조회는 머리 표가 있는 종류면 그 값을 붙여 읽어야 한다.
+   */
+  @Nullable HeadTable headTable(String kind);
+
+  /**
+   * 기록 하나가 마지막으로 바뀐 때.
+   *
+   * @param id 기록
+   * @param kind 종류
+   * @param no 번호
+   * @param latestVersion 지금 버전
+   * @param changedAt 지금 버전을 넣은 때와 휴지통에 넣은 때 가운데 늦은 것
+   * @param trashed 휴지통에 있는가
+   */
+  record LastChange(
+      UUID id,
+      String kind,
+      String no,
+      int latestVersion,
+      OffsetDateTime changedAt,
+      boolean trashed) {}
+
+  /**
+   * 프로젝트의 기록을 마지막으로 바뀐 차례대로 — 종류와 무관하게 읽는다(종류를 주면 그 종류만, 시각을 주면 그 뒤에 바뀐 것만). 권한 판정은 부르는 쪽이 한다. 한 번에
+   * 최대 500.
+   */
+  List<LastChange> lastChanges(
+      UUID projectId, @Nullable String kind, @Nullable OffsetDateTime after, int limit);
 
   /** 기록을 현재 트랜잭션이 끝날 때까지 잠근다. 여러 대상은 ID 순서로 모두 잠근 뒤 읽고 판정한다. */
   void lock(UUID recordId);

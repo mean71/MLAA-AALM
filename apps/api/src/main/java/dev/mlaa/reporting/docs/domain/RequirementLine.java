@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
  * @param release 수용 기준 줄들의 릴리스(겹치지 않게)
  * @param openChangeRequests 열린 변경 요청 수
  * @param staleLinks 재확인 대상 수(상대가 그 뒤에 새 버전이 된 연결)
+ * @param domain 적용 분야(고른 것을 「 · 」로 이음 — 고르지 않았으면 빔)
  */
 public record RequirementLine(
     UUID id,
@@ -36,4 +37,5 @@ public record RequirementLine(
     @Nullable String moscow,
     @Nullable String release,
     int openChangeRequests,
-    int staleLinks) {}
+    int staleLinks,
+    @Nullable String domain) {}

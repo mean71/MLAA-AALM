@@ -66,4 +66,11 @@ mlaa:
     # 첫 서비스 관리자 설치 명령(한 번 실행 — --mlaa.bootstrap.run=first-admin). 운영 조직 이름은 공개 설정이라 공통에 둔다.
     # 첫 관리자 이름 · 주소(admin-name · admin-email)는 실행 때만 준다 — 개인정보라 저장소에 두지 않는다
     operator-org-name: MLAA 운영
+  signup-code:
+    # 출발지 하나가 한 시간에 인증번호를 보낼 수 있는 수 (설정 값 목록 S-86)
+    sends-per-source: 20
+  ops-session:
+    # 서비스 관리자 계정의 세션 상한 — 조직 정책 값과 견주어 짧은 쪽을 쓴다 (설정 값 목록 S-84 · S-85, 값은 가설)
+    max: 2h
+    idle: 15m
   # 나머지(http · session · auth · mail · seed · payment · storage 버킷)는 환경 파일에만 둔다 — 공통에 두면 환경이 섞인다

@@ -87,7 +87,11 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
 
   // 수용 기준 줄 더하기 → 버전 2
   await member.getByRole('tab', { name: /^수용 기준(?: \d+)?$/, exact: true }).click();
+  // 줄 안에서 바로 적는다 — 더하기를 누르면 표 끝에 새 줄이 열린다(번호는 저장하면 서버가 매긴다)
+  await member.getByRole('button', { name: '수용 기준 더하기' }).click();
   await member.getByLabel('새 수용 기준 줄').fill('초대 코드 없이 가입하면 거부한다');
+  await member.getByRole('checkbox', { name: '시험' }).check();
+  await shot(member, '수용-기준-줄-안-편집');
   await member.getByRole('button', { name: '수용 기준 저장' }).click();
   await expect(
     member
@@ -185,14 +189,25 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(member.getByRole('table', { name: '감사 기록 표' })).toBeVisible();
   await shot(member, '요구-감사');
 
-  // 하위 요구 만들기 — 상위를 이 요구로 채운 패널, 저장하면 상위 링크까지 잇고 새 요구로 간다
-  await member.getByRole('tab', { name: '상위 · 하위 요구', exact: true }).click();
+  // 머리 — 제목 옆 분류 · 요구 상태 칩(승인본이 있어 「승인」), 요약에 기능 영역 · 수용 기준 · 열린 변경 요청
+  await expect(member.locator('[data-design-id="PG-REQ-03:status"]')).toHaveText('승인');
+  await expect(member.locator('[data-design-id="PG-REQ-03:kindb"]')).toHaveText('기능');
+  await expect(member.locator('[data-design-id="PG-REQ-03:n-ac"]')).toContainText(
+    '1 · 검증 방법 없음 0',
+  );
+  await expect(member.getByRole('link', { name: '열린 변경 요청 0' })).toBeVisible();
+  await expect(member.getByRole('button', { name: '범위에서 빼기' })).toBeVisible();
+  await shot(member, '요구-상세-머리-승인본');
+
+  // 하위 요구 만들기 — 머리 단추. 상위를 이 요구로 채운 패널, 저장하면 상위 링크까지 잇고 새 요구로 간다
+  // 상위 · 하위 요구는 본문 탭의 오른쪽 카드
+  await member.getByRole('tab', { name: '본문', exact: true }).click();
   const family = member.getByRole('region', { name: '상위 · 하위 요구' });
   await expect(family.getByText('없음 — 맨 위 요구')).toBeVisible();
   await expect(
     family.getByText(/승인된 적이 있는 요구라 상위 요구를 바꾸려면 변경 요청으로/),
   ).toBeVisible();
-  await family.getByRole('button', { name: '하위 요구 만들기' }).click();
+  await member.getByRole('button', { name: '하위 요구 만들기' }).click();
   const childPanel = member.getByRole('complementary', { name: '요구 만들기' });
   await expect(childPanel.getByText(/상위 요구: REQ-\d+ 초대받은 사람만 가입한다$/)).toBeVisible();
   await expect(
@@ -211,7 +226,6 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(
     member.getByRole('heading', { name: /^REQ-\d+ 초대 링크는 한 번만 쓴다$/ }),
   ).toBeVisible();
-  await member.getByRole('tab', { name: '상위 · 하위 요구', exact: true }).click();
   const childFamily = member.getByRole('region', { name: '상위 · 하위 요구' });
   await expect(
     childFamily.getByRole('link', { name: /^REQ-\d+ 초대받은 사람만 가입한다$/ }),
@@ -228,6 +242,9 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await expect(member.getByRole('columnheader', { name: '우선순위' })).toBeVisible();
   await expect(row.getByText('필수', { exact: true })).toBeVisible();
   await expect(row.getByText('담당 없음')).toBeVisible();
+  // 상태는 요구 상태 칩, 제목 옆에 요구 수
+  await expect(row.getByText('승인', { exact: true })).toBeVisible();
+  await expect(member.locator('[data-design-id="PG-REQ-01:n-hit"]')).toHaveText('전체 2');
   await member.getByText('열 고르기').click();
   await member.getByRole('checkbox', { name: '상위 요구' }).check();
   const childRow = member.getByRole('row', { name: /초대 링크는 한 번만 쓴다/ });
@@ -241,6 +258,59 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await member.getByLabel('검색어', { exact: true }).fill('');
   await expect(childRow).toBeVisible();
   await shot(member, '진짜-25-요구-목록');
+
+  // 목록 조건 · 줄 수 · 공백 수는 서버 응답으로 보인다 — 거르면 제목 옆이 「찾음 n / 전체 n」
+  const projectId = new URL(member.url()).pathname.split('/')[2];
+  const listPath = '/api/v1/projects/' + projectId + '/requirements';
+  const narrowed = member.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === listPath && url.searchParams.get('only') === '검증 방법 없음';
+  });
+  await member.goto(
+    '/projects/' +
+      projectId +
+      '/requirements?' +
+      new URLSearchParams({
+        class: '기능',
+        release: 'R1',
+        moscow: '필수',
+        include_discarded: 'true',
+        only: '검증 방법 없음',
+        sort: '-no',
+      }),
+  );
+  const narrowedData = await (await narrowed).json();
+  expect(narrowedData.gaps).toEqual(expect.objectContaining({ '검증 방법 없음': 0 }));
+  await expect(member.locator('[data-design-id="PG-REQ-01:n-hit"]')).toHaveText(
+    `찾음 ${narrowedData.total} / 전체 2`,
+  );
+  const cleared = member.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === listPath && !url.searchParams.has('only') && url.searchParams.has('sort')
+    );
+  });
+  await member.getByRole('button', { name: '거르기 풀기' }).click();
+  const clearedData = await (await cleared).json();
+  expect(clearedData.total).toBe(2);
+  // 목차의 [그 마디만 보기] — 서버가 그 기능 영역(지금 버전의 칸)으로 거른다. 다시 누르면 푼다
+  const onlyArea = member.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === listPath && url.searchParams.has('area_id');
+  });
+  await member.getByRole('button', { name: '회원 관리만 보기' }).click();
+  const inArea = await (await onlyArea).json();
+  expect(inArea.total).toBe(2);
+  await expect(member.getByRole('button', { name: '회원 관리만 보기' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await shot(member, '그-마디만-보기');
+  await member.getByRole('button', { name: '회원 관리만 보기' }).click();
+  await expect(member.getByRole('button', { name: '회원 관리만 보기' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
   await expect(member.getByLabel('검색어', { exact: true })).toBeEnabled();
   await expect(member.getByText(/준비되지/)).toHaveCount(0);
   await row.getByRole('button', { name: '초대받은 사람만 가입한다', exact: true }).click();

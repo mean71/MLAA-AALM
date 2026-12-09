@@ -2,11 +2,14 @@ package dev.mlaa.foundation.changerequest.service;
 
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.DenyReason;
+import dev.mlaa.foundation.changerequest.domain.RecheckStateCount;
+import dev.mlaa.foundation.changerequest.domain.RecheckTargetListRow;
 import dev.mlaa.foundation.changerequest.domain.RecheckTargetRow;
 import dev.mlaa.foundation.changerequest.dto.RecheckTargetDtos.Close;
 import dev.mlaa.foundation.changerequest.dto.RecheckTargetDtos.Closed;
 import dev.mlaa.foundation.changerequest.dto.RecheckTargetDtos.Item;
 import dev.mlaa.foundation.changerequest.dto.RecheckTargetDtos.Page;
+import dev.mlaa.foundation.changerequest.dto.RecheckTargetDtos.StateCount;
 import dev.mlaa.foundation.changerequest.mapper.RecheckTargetMapper;
 import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.api.WriteCommand;
@@ -46,6 +49,9 @@ public class RecheckTargetService implements VersionFollowers {
 
   /** 계약의 해결 유형 */
   private static final Set<String> CLOSES = Set.of("갱신함", "영향 없음", "보류", "취소");
+
+  /** 상태별 수를 싣는 차례 — 열림 뒤에 해결 유형 넷 */
+  private static final List<String> STATES = List.of("열림", "갱신함", "영향 없음", "보류", "취소");
 
   /** 닫으면 낳은 링크를 원인의 지금 버전으로 옮기는 해결 유형 */
   private static final Set<String> RELINK = Set.of("갱신함", "영향 없음");
@@ -98,6 +104,7 @@ public class RecheckTargetService implements VersionFollowers {
    * @param causeId 원인 기록
    * @param targetId 영향받는 기록
    * @param close 해결 유형(고르지 않으면 열린 것만)
+   * @param includeClosed 닫힌 것 포함 — 해결 유형을 고르지 않았을 때 열린 것과 닫힌 것을 함께
    * @param search 찾기 글자
    * @param filter 열 규칙(받지 않음)
    * @param sort 정렬
@@ -109,6 +116,7 @@ public class RecheckTargetService implements VersionFollowers {
       @Nullable UUID causeId,
       @Nullable UUID targetId,
       @Nullable String close,
+      boolean includeClosed,
       @Nullable String search,
       @Nullable List<String> filter,
       @Nullable String sort,
@@ -143,15 +151,32 @@ public class RecheckTargetService implements VersionFollowers {
             query.page(),
             query.size(),
             SORTABLE);
+    boolean includeClosed = query.includeClosed();
     List<Item> items =
-        mapper.list(projectId, query.causeId(), query.targetId(), close, conditions).stream()
+        mapper
+            .list(projectId, query.causeId(), query.targetId(), close, includeClosed, conditions)
+            .stream()
             .map(RecheckTargetService::item)
+            .toList();
+    List<RecheckStateCount> counted =
+        mapper.stateCounts(projectId, query.causeId(), query.targetId(), conditions);
+    List<StateCount> stateCounts =
+        STATES.stream()
+            .map(state ->
+                new StateCount(
+                    state,
+                    counted.stream()
+                        .filter(row -> state.equals(row.close() == null ? "열림" : row.close()))
+                        .mapToInt(RecheckStateCount::count)
+                        .sum()))
             .toList();
     return new Page(
         items,
-        mapper.count(projectId, query.causeId(), query.targetId(), close, conditions),
+        mapper.count(
+            projectId, query.causeId(), query.targetId(), close, includeClosed, conditions),
         conditions.page(),
-        conditions.size());
+        conditions.size(),
+        stateCounts);
   }
 
   // ---------------------------------------------------------------- 닫기
@@ -292,14 +317,19 @@ public class RecheckTargetService implements VersionFollowers {
     return value == null || value.isBlank() ? null : value.strip();
   }
 
-  private static Item item(RecheckTargetRow row) {
+  private static Item item(RecheckTargetListRow row) {
     return new Item(
         row.id(),
         row.causeKind(),
         row.causeId(),
         row.causeVersion(),
+        row.causeNo(),
+        row.causeTitle(),
         row.targetId(),
         row.targetVersion(),
+        row.targetKind(),
+        row.targetNo(),
+        row.targetTitle(),
         row.viaKind(),
         row.close(),
         row.reason(),

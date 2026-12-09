@@ -18,6 +18,8 @@ export interface EnvContext {
   expires?: string;
   sizing: string;
   githubRepo: string;
+  /** GitHub가 이 저장소의 신원 토큰에 쓰는 주체 앞머리(저장소 · 소유자 ID가 든 꼴). 없으면 `repo:<소유자>/<저장소>` */
+  githubSubjectPrefix?: string;
   /** 계정에 이미 GitHub OIDC 신원이 있으면 그 ARN(새로 만들지도 지우지도 않는다). 없으면 undefined — 이 환경이 만든다 */
   githubOidcProviderArn?: string;
   cloudfrontPrefixListId: string;
@@ -80,6 +82,7 @@ export function loadEnvContext(app: cdk.App, opts: LoadOptions = {}): EnvContext
     expires: raw['mk1:expires'] ?? undefined,
     sizing: need<string>('mk1:sizing'),
     githubRepo: need<string>('mk1:githubRepo'),
+    githubSubjectPrefix: raw['mk1:githubSubjectPrefix'] ? String(raw['mk1:githubSubjectPrefix']) : undefined,
     githubOidcProviderArn: raw['mk1:githubOidcProviderArn'] ? String(raw['mk1:githubOidcProviderArn']) : undefined,
     cloudfrontPrefixListId: need<string>('mk1:cloudfrontPrefixListId'),
     db: {
@@ -99,6 +102,13 @@ export function loadEnvContext(app: cdk.App, opts: LoadOptions = {}): EnvContext
   if (ctx.sizing !== 'demo-min') errors.push(`mk1:sizing은 지금 demo-min뿐이다(받은 값: ${ctx.sizing})`);
   if (ctx.githubOidcProviderArn && !/^arn:aws:iam::\d{12}:oidc-provider\/token\.actions\.githubusercontent\.com$/.test(ctx.githubOidcProviderArn)) {
     errors.push('mk1:githubOidcProviderArn은 token.actions.githubusercontent.com 신원의 ARN이어야 한다');
+  }
+  if (ctx.githubSubjectPrefix) {
+    // 꼴: repo:<소유자>@<소유자 ID>/<저장소>@<저장소 ID> — 이름 부분이 mk1:githubRepo와 같아야 한다
+    const m = /^repo:([^@/:]+)@\d+\/([^@/:]+)@\d+$/.exec(ctx.githubSubjectPrefix);
+    if (!m || `${m[1]}/${m[2]}` !== ctx.githubRepo) {
+      errors.push('mk1:githubSubjectPrefix는 repo:<소유자>@<ID>/<저장소>@<ID> 꼴이고 mk1:githubRepo와 같은 저장소여야 한다');
+    }
   }
   if (ctx.ssmPrefix !== `/mlaa/${envName}`) errors.push(`mk1:ssmPrefix는 /mlaa/${envName}여야 한다(받은 값: ${ctx.ssmPrefix})`);
   if (ctx.zone && ctx.domain && !ctx.zone.endsWith(`.${ctx.domain}`)) errors.push(`zone(${ctx.zone})이 domain(${ctx.domain}) 아래가 아니다`);

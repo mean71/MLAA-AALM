@@ -85,7 +85,8 @@ class ChangeRequestRulesTests {
             scope,
             confirmations,
             mock(RequestLedgerPort.class),
-            mock(ImpactPreviewService.class));
+            mock(ImpactPreviewService.class),
+            mock(dev.mlaa.global.port.ProjectStatePort.class));
 
     assertThatThrownBy(() ->
             service.applyRequest(

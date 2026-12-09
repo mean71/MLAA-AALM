@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { reactRouter } from '@react-router/dev/vite';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -50,5 +51,9 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
+    // 코어가 많은 PC에서 코어 수만큼 한꺼번에 돌리면 무거운 화면 시험이 제한 시간을 넘겨 매번 다른 시험이 떨어진다
+    // — 동시에 도는 수를 묶고 제한 시간을 넉넉히 둔다. 코어가 적은 곳(원격 검사)은 그 코어 수를 그대로 쓴다
+    maxWorkers: Math.min(4, availableParallelism()),
+    testTimeout: 15_000,
   },
 });

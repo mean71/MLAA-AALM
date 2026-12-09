@@ -151,12 +151,16 @@ test('밝게 · 어둡게 바꾸기는 문서 뿌리의 모양을 바꾸고 기�
   renderShell();
   await screen.findByText('본문');
 
-  screen.getByRole('button', { name: '어둡게 바꾸기' }).click();
+  // 고른 적이 없으면 어두운 모양으로 시작한다
   await waitFor(() => expect(document.documentElement).toHaveClass('dark'));
-  expect(window.localStorage.getItem('mlaa.appearance')).toBe('dark');
 
   screen.getByRole('button', { name: '밝게 바꾸기' }).click();
   await waitFor(() => expect(document.documentElement).not.toHaveClass('dark'));
+  expect(window.localStorage.getItem('mlaa.appearance')).toBe('light');
+
+  screen.getByRole('button', { name: '어둡게 바꾸기' }).click();
+  await waitFor(() => expect(document.documentElement).toHaveClass('dark'));
+  expect(window.localStorage.getItem('mlaa.appearance')).toBe('dark');
 });
 
 test('쓰던 중 로그인이 끝나면 보던 화면 위에 덮개를 띄우고, 다시 로그인하러 갈 때 캐시를 비운다', async () => {

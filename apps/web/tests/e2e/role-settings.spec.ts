@@ -74,6 +74,8 @@ function cell(page: Page, action: string, column: '할 수 있음' | '남에게 
 
 test.beforeAll(async ({ browser }) => {
   ownerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // 이 시험은 기기 설정(emulateMedia)으로 밝음 · 어두움을 오간다 — 모양을 「기기 따름」으로 골라 둔다(고른 적이 없으면 어두움)
+  await ownerContext.addInitScript(() => window.localStorage.setItem('mlaa.appearance', 'system'));
   owner = await ownerContext.newPage();
   await addVirtualAuthenticator(ownerContext, owner);
   await signupOwnerAndLogin(owner, String(Date.now()));
@@ -264,6 +266,8 @@ test('있는 계정에 승인자 역할을 패스키로 주면 그 계정이 승
   await long
     .getByLabel('이름')
     .fill('초대받은 사람만 이메일 인증을 마친 뒤 조직에 가입하고 첫 패스키를 등록한다');
+  // 기능 영역의 기본값은 선택지가 도착한 뒤에 놓인다 — 놓인 것을 보고 저장한다
+  await expect(long.getByLabel('기능 영역')).not.toHaveValue('');
   await long.getByRole('button', { name: '저장' }).click();
   await expect(member.getByRole('heading', { name: /^REQ-\d+ 초대받은/ })).toBeVisible();
   await member.getByRole('button', { name: '결재 요청', exact: true }).click();

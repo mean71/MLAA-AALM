@@ -85,3 +85,153 @@ export function itemValue(item: ModelItem): string {
     item.example || item.default || (options.length ? options.join(' · ') : item.meaning || '')
   );
 }
+
+/** 화면 설계서의 줄 — 기록 읽기가 준 값 묶음의 줄 배열(칸 이름은 종류 정의 그대로) */
+type Line = Record<string, unknown>;
+
+function linesOf(record: unknown, name: string): Line[] {
+  const values = (record as { field_values?: unknown } | undefined)?.field_values;
+  const found = values && typeof values === 'object' ? (values as Line)[name] : undefined;
+  return Array.isArray(found) ? (found as Line[]) : [];
+}
+
+function text(line: Line, key: string): string {
+  const value = line[key];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** 줄이 가리키는 구성요소 — 번호와, 이 화면의 구성요소 · 영역이면 그 이름 */
+export interface ItemRef {
+  no: string;
+  name: string;
+  /** 구성요소 표에 그 번호의 줄이 있는가(있으면 그 줄 · 그림의 번호로 갈 수 있다) */
+  known: boolean;
+}
+
+function itemRef(no: string, names: ReadonlyMap<string, string>): ItemRef | null {
+  if (!no) return null;
+  const name = names.get(no);
+  return { no, name: name ?? '', known: name !== undefined };
+}
+
+/** 지금 보는 화면의 구성요소 · 영역 번호 → 이름 */
+export function itemNames(model: DrawingModel): Map<string, string> {
+  const me = model.head.screen_record_id;
+  const names = new Map<string, string>();
+  for (const area of model.areas) if (area.source_screen_id === me) names.set(area.no, area.name);
+  for (const item of model.items) if (item.source_screen_id === me) names.set(item.no, item.name);
+  return names;
+}
+
+function lineKey(line: Line, index: number): string {
+  return typeof line.line_id === 'number' ? `l${line.line_id}` : `i${index}`;
+}
+
+export interface ActionRow {
+  key: string;
+  /** 대상 구성요소 — 없으면 화면이 열릴 때의 동작 */
+  item: ItemRef | null;
+  trigger: string;
+  cond: string;
+  /** 결과 — 처리와 메시지 */
+  process: string;
+  message: string;
+  onFail: string;
+}
+
+/** 동작 표의 줄 — 동작 번호 차례 */
+export function actionRows(record: unknown, names: ReadonlyMap<string, string>): ActionRow[] {
+  return linesOf(record, 'sca_lines')
+    .map((line, index) => ({
+      no: text(line, 'sca.no'),
+      row: {
+        key: lineKey(line, index),
+        item: itemRef(text(line, 'sca.item'), names),
+        trigger: text(line, 'sca.trigger'),
+        cond: text(line, 'sca.cond'),
+        process: text(line, 'sca.process'),
+        message: text(line, 'sca.message'),
+        onFail: text(line, 'sca.on_fail'),
+      },
+    }))
+    .sort(byNo)
+    .map((entry) => entry.row);
+}
+
+export interface ValidationRow {
+  key: string;
+  item: ItemRef | null;
+  rule: string;
+  message: string;
+}
+
+/** 검증과 문구 표의 줄 — 검증 번호 차례 */
+export function validationRows(
+  record: unknown,
+  names: ReadonlyMap<string, string>,
+): ValidationRow[] {
+  return linesOf(record, 'scv_lines')
+    .map((line, index) => ({
+      no: text(line, 'scv.no'),
+      row: {
+        key: lineKey(line, index),
+        item: itemRef(text(line, 'scv.item'), names),
+        rule: text(line, 'scv.rule'),
+        message: text(line, 'scv.message'),
+      },
+    }))
+    .sort(byNo)
+    .map((entry) => entry.row);
+}
+
+/** 화면마다 적는 네 상태 — 이 차례로 보이고, 줄이 없는 상태는 「적지 않음」 줄로 채운다 */
+export const SCREEN_STATES = ['빈', '불러오는 중', '오류', '권한 없음'] as const;
+
+export interface StateRow {
+  key: string;
+  state: string;
+  text: string;
+  next: string;
+  /** 네 상태 가운데 줄이 없어 채운 줄 */
+  missing: boolean;
+}
+
+/** 상태 표의 줄 — 줄이 하나도 없으면 빈 목록(표가 빈 글을 보인다), 있으면 네 상태 먼저 · 그 밖의 상태는 적힌 차례 */
+export function stateRows(record: unknown): StateRow[] {
+  const lines = linesOf(record, 'scs_lines');
+  if (!lines.length) return [];
+  const written = lines.map((line, index) => ({
+    key: lineKey(line, index),
+    state: text(line, 'scs.state'),
+    text: text(line, 'scs.text'),
+    next: text(line, 'scs.next'),
+    missing: false,
+  }));
+  const fixed: readonly string[] = SCREEN_STATES;
+  const rows: StateRow[] = [];
+  for (const state of fixed) {
+    const found = written.filter((row) => row.state === state);
+    if (found.length) rows.push(...found);
+    else rows.push({ key: `m${state}`, state, text: '', next: '', missing: true });
+  }
+  rows.push(...written.filter((row) => !fixed.includes(row.state)));
+  return rows;
+}
+
+export interface RoleRow {
+  key: string;
+  role: string;
+  target: string;
+  /** 허용 — 적지 않았으면 null(대상 글에 풀어 적은 줄) */
+  allowed: boolean | null;
+}
+
+/** 권한별 차이 표의 줄 — 적힌 차례 */
+export function roleRows(record: unknown): RoleRow[] {
+  return linesOf(record, 'scp_lines').map((line, index) => ({
+    key: lineKey(line, index),
+    role: text(line, 'scp.role'),
+    target: text(line, 'scp.target'),
+    allowed: typeof line['scp.allowed'] === 'boolean' ? line['scp.allowed'] : null,
+  }));
+}

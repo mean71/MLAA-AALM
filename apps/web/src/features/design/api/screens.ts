@@ -36,3 +36,12 @@ export function useScreens(projectId: string, query: ScreenListQuery) {
 export function useDrawingModel(recordId: string) {
   return useQ('Q-0048-22', { path: { record_id: recordId } }, { retry: false });
 }
+
+/** 화면 설계서 하나(딸린 줄 포함) — 동작 · 검증 · 상태 문구 · 권한별 차이 표. 그림 자료와 따로 읽어 그림을 늦추지 않는다 */
+export function useScreenDesignRecord(recordId: string) {
+  return useQuery({
+    ...qOptions('Q-0023-02', 'get_records_record_id', { path: { record_id: recordId } }),
+    enabled: !!recordId,
+    retry: false,
+  });
+}

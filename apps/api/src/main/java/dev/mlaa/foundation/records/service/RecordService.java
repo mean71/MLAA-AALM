@@ -735,6 +735,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
         check.check(current, projectId, recordId, values.scalars());
       }
       check.checkLines(projectId, recordId, values.lines());
+      check.arrange(current, projectId, recordId, values.scalars(), values.lines());
     }
   }
 

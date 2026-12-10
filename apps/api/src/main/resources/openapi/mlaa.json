@@ -29037,6 +29037,12 @@
           "type": "integer",
           "description": "내가 본 버전",
           "minimum": 1
+         },
+         "close_reason": {
+          "type": "string",
+          "description": "닫는 까닭(비워도 됨 — 다시 열 때는 받지 않음)",
+          "maxLength": 20000,
+          "x-mlaa-item": "DI-1476"
          }
         }
        }
@@ -38369,6 +38375,12 @@
          "type": "string",
          "description": "결과로 생기는 후속",
          "x-mlaa-item": "DI-210"
+        },
+        "opt.no": {
+         "type": "string",
+         "description": "그 버전 안의 선택지 번호(서버가 매김) — 추천과 답이 가리킨다",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-206"
         }
        },
        "required": [
@@ -38433,6 +38445,12 @@
           "판정 완료"
          ],
          "x-mlaa-item": "DI-1231"
+        },
+        "jb.no": {
+         "type": "string",
+         "description": "근거 순번(서버가 매김)",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-199"
         }
        },
        "required": [
@@ -38441,6 +38459,12 @@
        ],
        "additionalProperties": false
       }
+     },
+     "ji.close_reason": {
+      "type": "string",
+      "description": "닫는 까닭",
+      "maxLength": 20000,
+      "x-mlaa-item": "DI-1476"
      }
     },
     "required": [

@@ -50,6 +50,22 @@ public interface KindChecks {
       UUID projectId, @Nullable UUID recordId, Map<String, List<Map<String, Object>>> lines) {}
 
   /**
+   * 값과 딸린 줄을 함께 보고 서버가 정하는 칸을 채운다 — 칸과 줄에 걸친 규칙(추천이 선택지 하나를 가리킴 같은 것), 앞 버전에 비춘 규칙(닫힌 기록은 고치지 못함 같은
+   * 것). 위의 두 검사 뒤에 부른다. 기본은 아무 일도 하지 않는다.
+   *
+   * @param current 이 쓰기를 보낸 계정(보낸 계정이 없는 길이면 null)
+   * @param recordId 고치는 기록(새 기록이면 null)
+   * @param values 검증을 지난 값 묶음(줄 배열을 뺀 칸)
+   * @param lines 검증을 지난 줄 배열 — 서버가 정하는 칸은 여기에 넣는다
+   */
+  default void arrange(
+      @Nullable CurrentAccount current,
+      UUID projectId,
+      @Nullable UUID recordId,
+      Map<String, Object> values,
+      Map<String, List<Map<String, Object>>> lines) {}
+
+  /**
    * 이 고치기를 종류의 쓰기 행위가 아닌 다른 행위로 판정해야 하면 그것(결정의 반려처럼 승인하는 사람의 일). 없으면 null — 종류의 쓰기 행위로 판정한다. 기본은
    * 없음.
    *

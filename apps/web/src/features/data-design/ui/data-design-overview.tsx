@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { formatWhen } from '../../../shared/lib/when';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { useModel } from '../api/data-design';
+import { useModel, useKindTotal } from '../api/data-design';
 import { steps, subjectMap, tabPath, type Step } from '../model/data-design';
 import { useDesignCounts } from './data-design-hub';
 
@@ -17,6 +17,8 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
   const base = '/projects/' + encodeURIComponent(projectId);
   const model = useModel(projectId);
   const counts = useDesignCounts(projectId);
+  const constraints = useKindTotal(projectId, '테이블 제약');
+  const indexes = useKindTotal(projectId, '색인');
   if (model.isError && !model.data) {
     return (
       <ErrorState
@@ -65,6 +67,8 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
     ? [
         ['테이블', counts.tables],
         ['컬럼', counts.columns],
+        ...(constraints === undefined ? [] : [['키와 제약', constraints] as const]),
+        ...(indexes === undefined ? [] : [['색인', indexes] as const]),
         ['관계', counts.relations],
         ['무결성 규칙', counts.rules],
       ]

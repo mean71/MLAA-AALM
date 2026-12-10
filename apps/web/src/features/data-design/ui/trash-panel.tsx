@@ -11,7 +11,7 @@ const RESTORE_IDS: Partial<Record<DesignKind, string>> = {
 };
 
 /**
- * 데이터 설계의 휴지통 — 옮긴 테이블 · 컬럼 · 관계 · 규칙을 종류마다 보고 복원한다(공통 휴지통 목록, 옮긴 때가 늦은 것부터 25줄씩).
+ * 데이터 설계의 휴지통 — 옮긴 테이블 · 컬럼 · 키와 제약 · 색인 · 관계 · 규칙을 종류마다 보고 복원한다(공통 휴지통 목록, 옮긴 때가 늦은 것부터 25줄씩).
  * 공통 목록은 종류 하나를 받으므로 종류 고르기는 이 화면이 둔다.
  */
 export function DesignTrash({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {

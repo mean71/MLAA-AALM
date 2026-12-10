@@ -292,7 +292,13 @@ export function ArchitectureDefinitionPage({ projectId }: { projectId: string })
             </div>
           </section>
         ) : (
-          <SectionBody projectId={projectId} section={current} no={chosen} keyword={keyword} />
+          <SectionBody
+            key={chosen}
+            projectId={projectId}
+            section={current}
+            no={chosen}
+            keyword={keyword}
+          />
         )}
       </div>
     </div>

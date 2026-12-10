@@ -402,6 +402,7 @@ export function scenarioScreen(): KindScreen {
       key: 'qas.basis',
       label: '목표치 근거',
       type: 'code',
+      required: true,
       options: ['요구·결정에 있음', '실측 전 가설'],
       designId: DRIVER_IDS.basis,
     },

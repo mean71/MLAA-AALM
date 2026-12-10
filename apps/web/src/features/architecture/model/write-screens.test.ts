@@ -7,6 +7,7 @@ import {
   elementFields,
   ELEMENT_KINDS,
   isElementKind,
+  scenarioScreen,
 } from './write-screens';
 
 const keys = (kind: (typeof ELEMENT_KINDS)[number]) => elementFields(kind).map((f) => f.key);
@@ -44,4 +45,11 @@ test('종류 이름 검사와 컨테이너 종류 값', () => {
   expect(isElementKind('컨테이너')).toBe(true);
   expect(isElementKind('컴포넌트')).toBe(false);
   expect(CONTAINER_KINDS).toContain('DB');
+});
+
+test('늘 값이 있어야 하는 시나리오 칸에는 「선택」이 붙지 않는다', () => {
+  const required = scenarioScreen()
+    .fields.filter((field) => field.required)
+    .map((field) => field.label);
+  expect(required).toEqual(['품질 속성', '자극', '응답', '목표치 근거', '중요도', '난이도']);
 });

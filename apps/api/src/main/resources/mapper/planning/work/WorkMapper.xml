@@ -147,11 +147,24 @@
     exists (select 1 from mlaa.recheck_target rt where rt.target_id = s.id and rt.close is null)
   </sql>
 
-  <!-- 보이는 상태 — 문제 먼저: 차단, 승인 필요, 재확인 필요, 완료, 진행 중, 다음 예정, 준비 안 됨의 차례.
-       고른 값(차단 · 완료 · 진행 중)만 저장돼 있고 나머지는 열린 변경 요청 · 재확인 대상 · 의존에서 계산한다 -->
+  <!-- 이 작업을 막는 결정 요청 가운데 사람의 답을 기다리는 것 — 지금 버전이 닫히지 않았고 답이 없다 -->
+  <sql id="awaitingAnswer">
+    exists (select 1
+              from mlaa.decision_request_version jq
+              join mlaa.record jr on jr.id = jq.rec_id and jr.trashed_at is null and jr.purged_at is null
+             where jq.blocks_id = s.id and jq.close is null
+               and jq.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = jq.rec_id)
+               and not exists (select 1 from mlaa.decision_answer ja
+                                where ja.item_id = jq.rec_id and ja.item_ver = jq.ver))
+  </sql>
+
+  <!-- 보이는 상태 — 문제 먼저: 차단, 사람 답변 대기, 승인 필요, 재확인 필요, 완료, 진행 중, 다음 예정, 준비 안 됨의 차례.
+       고른 값(차단 · 완료 · 진행 중)만 저장돼 있고 나머지는 막는 결정 요청 · 열린 변경 요청 · 재확인 대상 · 의존에서 계산한다.
+       완료한 작업은 답을 기다리지 않는다 -->
   <sql id="status">
     case
       when s.f ->> 'wbs.status' = '차단' then '차단'
+      when s.f ->> 'wbs.status' is distinct from '완료' and <include refid="awaitingAnswer"/> then '사람 답변 대기'
       when <include refid="openChange"/> then '승인 필요'
       when <include refid="openRecheck"/> then '재확인 필요'
       when s.f ->> 'wbs.status' = '완료' then '완료'
@@ -319,6 +332,18 @@
                    where d.after_id = #{id} and d.before_id = b.id and d.ended_at is null)
     order by b.no
     limit #{limit}
+  </select>
+
+  <!-- 「사람 답변 대기」의 기다리는 것 — 이 작업을 막는, 닫히지 않고 답이 없는 결정 요청의 번호와 물음 -->
+  <select id="awaitingRequests" resultMap="wait">
+    select jr.no, jq.question as name
+      from mlaa.decision_request_version jq
+      join mlaa.record jr on jr.id = jq.rec_id and jr.trashed_at is null and jr.purged_at is null
+     where jq.blocks_id = #{id} and jq.close is null
+       and jq.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = jq.rec_id)
+       and not exists (select 1 from mlaa.decision_answer ja where ja.item_id = jq.rec_id and ja.item_ver = jq.ver)
+     order by jr.no
+     limit #{limit}
   </select>
 
   <!-- 다음 작업 = 완료 · 차단이 아니고 끝나지 않은 앞 작업이 없는 작업 -->

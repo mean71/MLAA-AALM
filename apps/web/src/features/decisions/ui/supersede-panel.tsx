@@ -10,7 +10,7 @@ import { Button } from '../../../shared/ui/base/button';
 import { SelectField, TextField } from '../../../shared/ui/base/field';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { useDecisionChoices } from '../api/decisions';
-import { readDecisionValues, shownStatus, type IncomingReplace } from '../model/decisions';
+import { readDecisionValues, shownStatus } from '../model/decisions';
 
 /** 결정 사이의 관계 한 줄 — 이 결정에서 나갔거나(대체함 · 보완함) 이 결정으로 들어온(대체됨 · 보완됨) 링크 */
 export interface DecisionRelation {
@@ -54,13 +54,6 @@ export function useDecisionRelations(recordId: string) {
       void incoming.refetch();
     },
   };
-}
-
-/** 이 결정을 대체한 링크만 — 조항의 대체 표시와 대체 표시 계산에 쓴다(결정 번호는 표가 따로 읽는다) */
-export function incomingReplaces(relations: readonly DecisionRelation[]): IncomingReplace[] {
-  return relations
-    .filter((relation) => relation.direction === 'in' && relation.kind === '대체')
-    .map((relation) => ({ id: relation.otherId, no: '', clause: relation.clause }));
 }
 
 /** 결정 하나의 번호와 제목 — 그 결정으로 가는 길 */
@@ -175,7 +168,8 @@ export function SupersedeForm({
   const alreadyReplaced =
     picked !== undefined &&
     (picked.superseded === '전부 대체' ||
-      (clause !== '' && (picked.replaced_by ?? []).some((link) => link.clause === clause)));
+      (clause !== '' &&
+        (picked.replaced_by ?? []).some((link) => !link.planned && link.clause === clause)));
 
   if (!open) {
     return (

@@ -59,6 +59,9 @@ public interface WorkMapper {
       @Param("id") UUID id,
       @Param("includeEnded") boolean includeEnded);
 
+  /** 이 작업을 막는 결정 요청 가운데 사람의 답을 기다리는 것 */
+  List<WorkWait> awaitingRequests(@Param("id") UUID id, @Param("limit") int limit);
+
   /** 끝나지 않은 앞 작업(번호 순, 몇 건만) */
   List<WorkWait> waiting(
       @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("limit") int limit);

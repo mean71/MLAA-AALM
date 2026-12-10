@@ -25,8 +25,8 @@ export interface DecisionListQuery {
   size: 25 | 50 | 100;
 }
 
-/** 상태 거르기에서 고르는 대체 표시 — 승인된 결정 가운데 다른 결정이 바꾼 것 */
-export const SUPERSEDE_VALUES = ['일부 대체', '전부 대체'] as const;
+/** 상태 거르기에서 고르는 대체 표시 — 다른 결정이 바꿨거나(일부 · 전부 대체) 바꾸려고 올라온 것(대체 예정) */
+export const SUPERSEDE_VALUES = ['일부 대체', '전부 대체', '대체 예정'] as const;
 
 /** 목록 조건을 열 규칙으로 — 상태 칸의 「일부 대체 · 전부 대체」는 대체 표시 열로 거른다 */
 export function listFilters(query: Pick<DecisionListQuery, 'status' | 'owner' | 'all'>): string[] {

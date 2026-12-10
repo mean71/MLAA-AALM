@@ -361,7 +361,7 @@
       "file": "pages/decisions/pg-dec-01.route.tsx",
       "layout": "project",
       "access": ["P-VIEW-CONTENT"],
-      "queries": ["Q-0023-01", "Q-0019-01", "Q-0019-19"],
+      "queries": ["Q-0023-01", "Q-0019-01", "Q-0019-19", "Q-0026-03", "Q-0026-02"],
       "ownerQueries": ["Q-0023-01"],
       "actions": ["P-DECISION-WRITE"]
     },
@@ -374,6 +374,26 @@
       "queries": ["Q-0019-01", "Q-0019-19"],
       "ownerQueries": [],
       "actions": ["P-DECISION-WRITE"]
+    },
+    {
+      "id": "PG-DEC-10",
+      "path": "/projects/:projectId/decision-requests",
+      "file": "pages/decisions/pg-dec-10.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0026-03", "Q-0026-02", "Q-0012-01", "Q-0019-19"],
+      "ownerQueries": ["Q-0026-03"],
+      "actions": ["P-JUDGMENT-DRAFT"]
+    },
+    {
+      "id": "PG-DEC-11",
+      "path": "/projects/:projectId/decision-requests/batch-answer",
+      "file": "pages/decisions/pg-dec-11.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0026-02"],
+      "ownerQueries": ["Q-0026-02"],
+      "actions": ["P-JUDGMENT-ANSWER"]
     },
     {
       "id": "PG-DEC-03",

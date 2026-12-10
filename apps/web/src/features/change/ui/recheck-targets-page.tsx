@@ -31,6 +31,7 @@ import {
 } from '../api/rechecks';
 import { formatWhen } from '../../../shared/lib/when';
 import { knownCause, knownTarget, RecheckState, RecordLabel } from './recheck-table';
+import { VersionCompare } from './version-compare';
 
 /** 닫기의 행위 — 영향받은 기록 종류의 쓰기 권한도 함께 있어야 한다 */
 const CLOSE_ACTION = 'P-IMPACT-CLOSE';
@@ -448,16 +449,25 @@ export function RecheckTargetsPage({ projectId }: { projectId: string }) {
             selectedKey={opened ?? undefined}
             expandedRow={(row) =>
               opened === row.key && !row.close ? (
-                <CloseForm
-                  projectId={projectId}
-                  item={row}
-                  permissions={permissions.data}
-                  onCancel={() => setOpened(null)}
-                  onDone={(close) => {
-                    setOpened(null);
-                    setNotice(t('recheck.close.done', { close }));
-                  }}
-                />
+                <>
+                  {/* 무엇이 달라져 다시 봐야 하는지 — 원인 기록의 앞 버전과 바뀐 버전 */}
+                  <VersionCompare
+                    recordId={row.cause_rec_id ?? ''}
+                    latest={row.cause_ver ?? 1}
+                    projectId={projectId}
+                    designIds={{ compare: 'PG-CHG-04:d-cmp' }}
+                  />
+                  <CloseForm
+                    projectId={projectId}
+                    item={row}
+                    permissions={permissions.data}
+                    onCancel={() => setOpened(null)}
+                    onDone={(close) => {
+                      setOpened(null);
+                      setNotice(t('recheck.close.done', { close }));
+                    }}
+                  />
+                </>
               ) : null
             }
             paging={

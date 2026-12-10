@@ -14,10 +14,9 @@ import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { Tabs } from '../../../shared/ui/base/tabs';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { changeFieldName, RecheckTable, useRechecks } from '../../change';
+import { changeFieldName, RecheckTable, useRechecks, VersionCompare } from '../../change';
 import { RecordVersionDiff, type KindScreen } from '../../foundation/records';
 import { AuditPanel, type AuditRow, type AuditTarget } from './audit-panel';
-import { VersionCompare } from './version-compare';
 import { formatWhen } from '../../../shared/lib/when';
 
 type Kind = 'all' | 'versions' | 'changes' | 'rechecks' | 'audit';

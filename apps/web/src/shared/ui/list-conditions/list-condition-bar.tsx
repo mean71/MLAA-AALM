@@ -10,6 +10,8 @@ export interface ListConditionBarProps {
     value: string;
     onChange: (value: string) => void;
     designId?: string;
+    /** 무엇으로 찾는지 — 번호 · 제목으로 찾지 않는 목록만 준다 */
+    placeholder?: string;
   };
   /** 거르기 칸들 — 넓은 폭에서는 같은 줄에 놓이고 이름이 칸 옆에 붙는다 */
   filters?: ReactNode;
@@ -54,7 +56,7 @@ export function ListConditionBar({
       <input
         data-design-id={keyword.designId}
         aria-label="검색어"
-        placeholder="번호나 제목으로 찾기"
+        placeholder={keyword.placeholder ?? '번호나 제목으로 찾기'}
         type="search"
         maxLength={200}
         value={keyword.value}

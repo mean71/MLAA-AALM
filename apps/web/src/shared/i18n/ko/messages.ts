@@ -1061,7 +1061,6 @@ export const messages = {
   'page.rechecks.title': '재확인 대상',
   'chg.list.titleCount': '변경 요청 {open} / {total}',
   'chg.list.q': '글자로 찾기',
-  'chg.list.findSubmit': '찾기',
   'chg.sort': '정렬',
   'chg.sort.recent': '낸 시각 최신 순',
   'chg.sort.oldest': '낸 시각 오래된 순',

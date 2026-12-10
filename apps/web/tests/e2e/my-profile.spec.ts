@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { collectFailures, shot, signupOwnerAndLogin } from './helpers';
+import { addVirtualAuthenticator, collectFailures, shot, signupOwnerAndLogin } from './helpers';
 
 // 내 계정 › 프로필 — 로그인한 사람이 프로필 면에서 표시 이름을 고친다(본 구성원 버전을 함께 보냄).
 // 비우고 저장하면 보내지 않고 이유를 보이고, 취소하면 그대로이며, 저장하면 오른쪽 위 이름과 머리 줄까지 바뀐다.
 
-test('로그인한 사람이 프로필 면에서 표시 이름을 고친다', async ({ page }) => {
-  const failed = collectFailures(page);
+test('로그인한 사람이 프로필 면에서 표시 이름을 고친다', async ({ page, context }) => {
+  await addVirtualAuthenticator(context, page);
   const owner = await signupOwnerAndLogin(page, `prof-${Date.now()}`);
+  // 로그인 전의 「로그인이 필요합니다」는 세지 않는다 — 로그인한 뒤부터 실패한 응답을 모은다
+  const failed = collectFailures(page);
 
   await page.getByRole('button', { name: '내 계정 메뉴' }).click();
   await page.getByRole('link', { name: '내 계정' }).click();

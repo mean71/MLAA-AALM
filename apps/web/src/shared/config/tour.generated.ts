@@ -524,6 +524,19 @@ export const TOUR = {
         '외부 연계 그림',
       ],
     },
+    {
+      id: 'PG-DSN-06',
+      title: '보안 설계·위협 모델',
+      path: '/projects/:projectId/architecture/threat-model',
+      open: 'in-project',
+      who: 'project-role',
+      feature: 'design',
+      try: [
+        '왼쪽 메뉴 [아키텍처 설계]의 [보안 설계] 탭에서 자산 · 신뢰 경계 · 위협 · 대응책을 더한다',
+        '위협 줄을 눌러 대응책을 잇고, [빠진 것만]에서 대응책 없는 위협을 골라낸다',
+      ],
+      notYet: ['자료 흐름 그림과 보안 설계 문서 보기'],
+    },
   ],
   flows: [
     {
@@ -883,7 +896,7 @@ export const TOUR = {
   ],
   planned: {
     total: 167,
-    open: 39,
+    open: 40,
     groups: [
       {
         name: '로그인 전',
@@ -958,14 +971,13 @@ export const TOUR = {
       {
         name: '설계',
         total: 45,
-        open: 9,
+        open: 10,
         titles: [
           '컴포넌트·패키지 구조도',
           '패키지 구조',
           '의존 그림',
           '의존 규칙',
           '요소 상세',
-          '보안 설계·위협 모델',
           '정보 구조(IA)',
           '본문',
           '추적 링크',

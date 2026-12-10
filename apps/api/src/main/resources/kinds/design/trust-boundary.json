@@ -1,0 +1,13 @@
+{
+ "kind": "신뢰 경계",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "TB-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": []
+}

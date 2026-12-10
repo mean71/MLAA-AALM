@@ -8361,6 +8361,224 @@
       "name": "외부 연계 인터페이스 정의서"
     },
     {
+      "id": "PG-DSN-06",
+      "route": "PG-DSN-06",
+      "items": [
+        {
+          "id": "title",
+          "name": "보안 설계 · 위협 모델",
+          "type": "화면 제목",
+          "status": "구현"
+        },
+        {
+          "id": "view",
+          "name": "보기",
+          "type": "탭",
+          "status": "구현"
+        },
+        {
+          "id": "b-new",
+          "name": "더하기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "only",
+          "name": "빠진 것만",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "dead",
+          "name": "삭제된 것 포함",
+          "type": "체크박스",
+          "status": "구현"
+        },
+        {
+          "id": "kw",
+          "name": "찾기",
+          "type": "입력 필드",
+          "status": "구현"
+        },
+        {
+          "id": "cmp",
+          "name": "견줄 버전",
+          "type": "드롭다운",
+          "status": "미룸",
+          "why": "견줄 확정본이 아직 없다"
+        },
+        {
+          "id": "d-cmp",
+          "name": "달라진 것 비교",
+          "type": "비교 보기",
+          "status": "미룸",
+          "why": "견줄 확정본이 아직 없다"
+        },
+        {
+          "id": "mx-risk",
+          "name": "위험도 행렬",
+          "type": "행렬",
+          "status": "구현"
+        },
+        {
+          "id": "t-asset",
+          "name": "자산 표",
+          "type": "표(그리드)",
+          "status": "구현"
+        },
+        {
+          "id": "t-bound",
+          "name": "신뢰 경계 표",
+          "type": "표(그리드)",
+          "status": "구현"
+        },
+        {
+          "id": "t-threat",
+          "name": "위협 표",
+          "type": "표(그리드)",
+          "status": "구현"
+        },
+        {
+          "id": "t-ctrl",
+          "name": "대응책 표",
+          "type": "표(그리드)",
+          "status": "구현"
+        },
+        {
+          "id": "d-dfd",
+          "name": "자료 흐름 그림",
+          "type": "다이어그램",
+          "status": "미룸",
+          "why": "자료 흐름 그림은 그림 부품과 함께"
+        },
+        {
+          "id": "b-ap",
+          "name": "승인",
+          "type": "버튼",
+          "status": "미룸",
+          "why": "승인은 변경 요청 화면에서 한다"
+        },
+        {
+          "id": "b-dq",
+          "name": "결정 요청 올리기",
+          "type": "버튼",
+          "status": "미룸",
+          "why": "결정 요청 올리기는 결정 요청 쓰기가 열리면"
+        },
+        {
+          "id": "l-doc",
+          "name": "문서로 보기",
+          "type": "링크",
+          "status": "미룸",
+          "why": "문서 보기의 보안 설계 구성이 아직 없다"
+        }
+      ]
+    },
+    {
+      "id": "PG-DSN-06-D1",
+      "route": "PG-DSN-06",
+      "items": [
+        {
+          "id": "title",
+          "name": "보안 항목 편집",
+          "type": "화면 제목",
+          "status": "미룸",
+          "why": "패널 제목은 공통 편집 틀이 적는다"
+        },
+        {
+          "id": "kind",
+          "name": "무엇을 적나",
+          "type": "라디오 버튼",
+          "status": "미룸",
+          "why": "적을 종류는 보고 있는 탭이 정한다"
+        },
+        {
+          "id": "name",
+          "name": "이름 · 시나리오",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "akind",
+          "name": "자산 종류 · 민감도",
+          "type": "입력 필드",
+          "status": "구현"
+        },
+        {
+          "id": "acol",
+          "name": "관련 테이블 · 컬럼 · 요소",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "inside",
+          "name": "경계 안 요소",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "stride",
+          "name": "분류",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "asset",
+          "name": "자산 · 관계",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "prob",
+          "name": "가능성",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "imp",
+          "name": "영향",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "ctrl",
+          "name": "대응책",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "resid",
+          "name": "잔여 위험",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "ckind",
+          "name": "대응책 종류",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "rel",
+          "name": "관련 요구 · 결정 · 시험 케이스",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "b-save",
+          "name": "저장",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-cancel",
+          "name": "취소",
+          "type": "버튼",
+          "status": "구현"
+        }
+      ]
+    },
+    {
       "id": "PG-DSN-27",
       "route": "PG-DSN-27",
       "items": [

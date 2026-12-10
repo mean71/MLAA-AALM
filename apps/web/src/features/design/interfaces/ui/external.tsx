@@ -206,6 +206,11 @@ export function ExternalPanel({ projectId }: { projectId: string }) {
       .map((field) => text(field, 'exf.ext')),
   );
   const partners = new Set((externals.data ?? []).map((record) => text(record, 'ext.partner')));
+  const outside = elements.data?.filter((element) => text(element, 'ael.kind') === '바깥 시스템');
+  // 이미 가리키는 요소는 종류가 바뀌었어도 목록에 남긴다 — 고칠 때 값이 사라지지 않게
+  const selectable = elements.data?.filter(
+    (element) => text(element, 'ael.kind') === '바깥 시스템' || partners.has(element.id),
+  );
   return (
     <section aria-label="외부 연계" data-screen-id="PG-DSN-33">
       <h2 data-design-id="PG-DSN-33:title" className="text-md text-text-muted">
@@ -219,9 +224,9 @@ export function ExternalPanel({ projectId }: { projectId: string }) {
           <option value="unmapped">우리 쪽 대응이 없는 항목이 있는 연계</option>
         </SelectField>
       </div>
-      {elements.data && !elements.data.length ? (
+      {outside && !outside.length ? (
         <p role="status" className="mb-2 text-md">
-          먼저 아키텍처 요소를 적으세요 — 상대 시스템은 아키텍처 요소에서 고릅니다.{' '}
+          먼저 아키텍처 설계에서 바깥 시스템을 적으세요 — 상대 시스템은 거기서 고릅니다.{' '}
           <Link
             to={`/projects/${encodeURIComponent(projectId)}/architecture/views/context`}
             className="text-text-link underline"
@@ -235,7 +240,7 @@ export function ExternalPanel({ projectId }: { projectId: string }) {
         screen={externalScreen(names)}
         records={externals}
         canWrite={canWrite}
-        choices={{ 'ext.partner': choicesOf(elements.data) }}
+        choices={{ 'ext.partner': choicesOf(selectable) }}
         only={(record) =>
           (only !== 'nofail' || !text(record, 'ext.error')) &&
           (only !== 'unmapped' || unmapped.has(record.id))

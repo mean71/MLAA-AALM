@@ -91,14 +91,20 @@ test('외부 연계는 전문 항목을 차례대로 보이고 차례 바꾸기�
   });
 });
 
-test('아키텍처 요소가 하나도 없으면 먼저 적으라는 안내와 그리로 가는 길을 보인다', async () => {
+test('바깥 시스템 요소가 없으면 고를 목록에 다른 요소를 넣지 않고 먼저 적을 곳을 보인다', async () => {
   const keep = RECORDS['아키텍처 요소'];
-  RECORDS['아키텍처 요소'] = [];
+  const keepExternals = RECORDS['외부 연계'];
+  RECORDS['외부 연계'] = [];
+  RECORDS['아키텍처 요소'] = [record('a2', 'AEL-0002', '웹 앱', { 'ael.kind': '컨테이너' })];
   try {
     open(external);
     const link = await screen.findByRole('link', { name: '아키텍처 뷰로 가기' });
     expect(link.getAttribute('href')).toBe(`/projects/${PROJECT}/architecture/views/context`);
+    fireEvent.click(screen.getByRole('button', { name: '외부 연계 더하기' }));
+    await screen.findByRole('complementary', { name: '외부 연계 더하기' });
+    expect(screen.queryByRole('option', { name: /웹 앱/ })).toBeNull();
   } finally {
     RECORDS['아키텍처 요소'] = keep;
+    RECORDS['외부 연계'] = keepExternals;
   }
 });

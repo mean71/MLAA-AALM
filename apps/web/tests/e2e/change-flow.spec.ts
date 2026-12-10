@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { DocumentView, ImpactPreview } from '../../src/shared/api/generated/types.gen';
 import {
+  saveRoleWithPasskey,
+  grantProjectRole,
   activateMember,
   addVirtualAuthenticator,
   issueMember,
@@ -155,6 +157,45 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(viewer.getByRole('button', { name: '기능 영역 추가' })).toHaveCount(0);
       await expect(viewer.getByRole('button', { name: /^기능 영역 편집/ })).toHaveCount(0);
       await shot(viewer, '조회자-요구-목록');
+
+      // 막힘 → 역할 줌 → 새로 고치면 열림 → 열린 채 회수하면 저장이 거부되고 감사에 남는다
+      const granted = owner.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/v1/org/role-grants' &&
+          response.request().method() === 'POST',
+      );
+      await grantProjectRole(owner, viewerAccount.memberName, '편집자', projectId);
+      const grantId = (await (await granted).json()).id;
+      await viewer.reload();
+      const create = viewer.getByRole('button', { name: '요구 만들기', exact: true });
+      await expect(create).not.toHaveAttribute('aria-disabled', 'true');
+      await create.click();
+      const writing = viewer.getByRole('complementary', { name: '요구 만들기' });
+      await writing.getByLabel('이름').fill('회수 뒤에는 저장되지 않는다');
+      await owner
+        .locator('[id="role-grant-' + grantId + '"]')
+        .getByRole('button', { name: '편집자 회수' })
+        .click();
+      const confirm = owner
+        .getByRole('table', { name: '역할 할당 표' })
+        .getByRole('row')
+        .filter({
+          has: owner.getByText('회수할까요? 다음 판정부터 효력이 없습니다', { exact: true }),
+        });
+      await saveRoleWithPasskey(
+        owner,
+        confirm,
+        '/api/v1/org/role-grants/' + grantId + '/revoke',
+        '회수',
+      );
+      const refused = viewer.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === `/api/v1/projects/${projectId}/records`,
+      );
+      await writing.getByRole('button', { name: '저장', exact: true }).click();
+      expect((await refused).status()).toBe(403);
+      await shot(viewer, '회수-뒤-저장-거부');
       await viewer.goto('/');
       await expect(viewer.getByRole('heading', { name: '프로젝트' })).toBeVisible();
       await expect(viewer.getByRole('button', { name: '프로젝트 만들기' })).toHaveCount(0);
@@ -597,6 +638,11 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       expect(organization.items.length).toBeGreaterThan(0);
       await expect(owner.getByRole('table', { name: '감사 기록 표' })).toBeVisible();
       await shot(owner, '조직-감사');
+      await owner.getByLabel('판정 결과').selectOption('거부');
+      await expect(
+        owner.getByRole('table', { name: '감사 기록 표' }).getByRole('cell', { name: '거부' }).first(),
+      ).toBeVisible();
+      await shot(owner, '조직-감사-거부');
     });
 
     await test.step('낡은 변경 요청의 [다시 올리기]는 바꾸려던 값이 채워진 채 올리기 패널을 연다', async () => {

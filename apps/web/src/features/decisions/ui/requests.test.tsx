@@ -167,10 +167,18 @@ test('일괄 응답 — 추천이 골라진 채 시작하고, 건너뛴 것은 �
   show('/projects/p1/decision-requests/batch-answer');
   const recommended = await screen.findByRole('radio', { name: /두지 않는다/ });
   expect(recommended).toBeChecked();
+  expect(screen.getByRole('table', { name: '물음 차례' })).toHaveTextContent(
+    '가 · 추천대로 한 번에',
+  );
+  expect(screen.getByRole('list', { name: '근거' })).toHaveTextContent('확인함');
   fireEvent.click(screen.getByRole('checkbox', { name: '이번엔 답하지 않음' }));
   expect(screen.getByRole('button', { name: '보내기' })).toBeDisabled();
   fireEvent.click(screen.getByRole('checkbox', { name: '이번엔 답하지 않음' }));
   fireEvent.click(screen.getByRole('radio', { name: /^둔다/ }));
+  expect(screen.getByText('추천과 다름', { selector: 'span' })).toBeInTheDocument();
+  expect(
+    screen.getByText(/보낼 1 · 추천과 다름 1 · 답하지 않음 0 · 고르지 않음 0/),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '보내기' }));
   await waitFor(() => expect(writes()).toHaveLength(1));
   expect(writes()[0].body).toEqual({

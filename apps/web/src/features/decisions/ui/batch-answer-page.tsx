@@ -3,14 +3,25 @@ import { Link, useNavigate } from 'react-router';
 
 import type { JudgmentAnswerResult, JudgmentForm } from '../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../shared/api/http-error';
+import { cn } from '../../../shared/lib/cn';
 import { Button } from '../../../shared/ui/base/button';
 import { Checkbox, TextareaField } from '../../../shared/ui/base/field';
 import { LinkButton } from '../../../shared/ui/base/link-button';
+import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { sendAnswers, useRequestForm, useRequestRefresh, type GivenAnswer } from '../api/requests';
 import { DecisionsHub } from './decisions-hub';
 
-type Item = JudgmentForm['groups'][number]['items'][number];
+type Group = JudgmentForm['groups'][number];
+type Item = Group['items'][number];
+
+const BUNDLE_MEANING: Record<Group['bundle'], string> = {
+  가: '추천대로 한 번에',
+  나: '따로 설명이 필요',
+  다: '추천 못 함',
+};
+const groupKey = (group: Group) => group.bundle + (group.blocks?.id ?? '');
 
 interface Picked {
   choice?: number;
@@ -52,6 +63,15 @@ export function BatchAnswerPage({ projectId }: { projectId: string }) {
     const state = stateOf(item);
     return !state.skip && state.choice !== undefined;
   });
+  const isUnpicked = (item: Item) => {
+    const state = stateOf(item);
+    return !state.skip && state.choice === undefined;
+  };
+  const unpicked = items.filter(isUnpicked).length;
+  const skipped = items.filter((item) => stateOf(item).skip).length;
+  const differing = ready.filter(
+    (item) => item.reco !== undefined && stateOf(item).choice !== item.reco,
+  ).length;
 
   const send = async () => {
     const answers: GivenAnswer[] = ready.map((item) => {
@@ -88,6 +108,11 @@ export function BatchAnswerPage({ projectId }: { projectId: string }) {
       <section data-screen-id="PG-DEC-11">
         <h2 data-design-id="PG-DEC-11:title" className="mb-3 text-xl font-bold text-text-strong">
           일괄 응답
+          {items.length ? (
+            <span className="ml-2 text-md font-normal text-text-muted">
+              답할 물음 {items.length}
+            </span>
+          ) : null}
         </h2>
         {result ? (
           <div data-design-id="PG-DEC-11:t-res" className="mb-5">
@@ -124,73 +149,146 @@ export function BatchAnswerPage({ projectId }: { projectId: string }) {
             </Link>
           </p>
         ) : (
-          <>
-            <nav aria-label="물음 차례" data-design-id="PG-DEC-11:t-toc" className="mb-4">
-              <ol className="flex flex-col gap-1 text-md">
-                {items.map((item) => (
-                  <li key={item.id}>
-                    <a href={'#q-' + item.id} className="text-text-link underline">
-                      {item.no} {item.question}
-                    </a>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-            {form.data.groups.map((group) => (
-              <div key={group.bundle + (group.blocks?.id ?? '')} className="mb-4">
-                <h3 className="mb-2 font-semibold">
-                  묶음 {group.bundle}
-                  {group.blocks ? ` · 막는 작업 ${group.blocks.no} ${group.blocks.title}` : ''}
-                </h3>
-                {group.items.map((item) => {
+          <div className="flex flex-col gap-4 desktop:flex-row desktop:items-start">
+            <details
+              open
+              data-design-id="PG-DEC-11:t-toc"
+              className="desktop:sticky desktop:top-0 desktop:w-96 desktop:shrink-0"
+            >
+              <summary className="mb-2 cursor-pointer font-semibold">차례</summary>
+              <DataTable
+                label="물음 차례"
+                rows={form.data.groups}
+                rowKey={groupKey}
+                emptyText="답할 물음이 없습니다"
+                columns={[
+                  {
+                    key: 'bundle',
+                    header: '묶음',
+                    cell: (group) => (
+                      <button
+                        type="button"
+                        className="text-left whitespace-nowrap text-text-link underline"
+                        onClick={() =>
+                          document
+                            .getElementById('q-' + group.items[0]?.id)
+                            ?.scrollIntoView({ block: 'start' })
+                        }
+                      >
+                        {group.bundle} · {BUNDLE_MEANING[group.bundle]}
+                      </button>
+                    ),
+                  },
+                  {
+                    key: 'blocks',
+                    header: '막는 작업',
+                    cell: (group) =>
+                      group.blocks ? `${group.blocks.no} ${group.blocks.title}` : '—',
+                  },
+                  { key: 'count', header: '물음 수', cell: (group) => group.items.length },
+                  {
+                    key: 'unpicked',
+                    header: '고르지 않은 수',
+                    cell: (group) => group.items.filter(isUnpicked).length,
+                  },
+                ]}
+              />
+            </details>
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
+              {form.data.groups.map((group) =>
+                group.items.map((item) => {
                   const state = stateOf(item);
+                  const differs =
+                    !state.skip && item.reco !== undefined && state.choice !== item.reco;
                   return (
                     <fieldset
                       key={item.id}
                       id={'q-' + item.id}
                       data-design-id="PG-DEC-11:d-item"
-                      className="mb-3 flex flex-col gap-2 rounded-card border border-surface-border bg-surface-raised p-3"
+                      className="flex flex-col gap-3 rounded-card border border-surface-border bg-surface-raised p-4"
                     >
-                      <legend className="px-1 font-semibold">
+                      <legend className="px-1 text-lg font-semibold text-text-strong">
                         {item.no} {item.question}
                       </legend>
-                      {item.basis.length ? (
-                        <ul className="text-md text-text-muted">
-                          {item.basis.map((line, index) => (
-                            <li key={index}>
-                              {line.text} ({line.mark})
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-                      {item.noreco_reason ? (
-                        <p className="text-md">추천하지 못하는 이유: {item.noreco_reason}</p>
-                      ) : null}
-                      <div data-design-id="PG-DEC-11:f-pick" className="flex flex-col gap-1">
-                        {item.options.map((option) => (
-                          <label key={option.line_id} className="flex gap-2">
-                            <input
-                              type="radio"
-                              name={'pick-' + item.id}
-                              checked={!state.skip && state.choice === option.line_id}
-                              disabled={state.skip}
-                              onChange={() => set(item, { choice: option.line_id })}
-                            />
+                      <div className={cn('flex flex-col gap-3', state.skip && 'opacity-60')}>
+                        <div className="flex flex-wrap items-center gap-2 text-md text-text-muted">
+                          <StatusBadge tone="info">
+                            {group.bundle} · {BUNDLE_MEANING[group.bundle]}
+                          </StatusBadge>
+                          {group.blocks ? (
                             <span>
-                              <b>{option.name}</b>
-                              {option.line_id === item.reco ? ' (추천)' : ''} — {option.effect}
-                              {option.cost ? (
-                                <span className="text-text-muted">
-                                  {' '}
-                                  · 비용과 보장: {option.cost}
-                                </span>
-                              ) : null}
-                              {option.follow ? (
-                                <span className="text-text-muted"> · 후속: {option.follow}</span>
-                              ) : null}
+                              막는 작업 {group.blocks.no} {group.blocks.title}
                             </span>
-                          </label>
-                        ))}
+                          ) : null}
+                          {differs ? <StatusBadge tone="warning">추천과 다름</StatusBadge> : null}
+                        </div>
+                        {item.noreco_reason ? (
+                          <p className="flex flex-wrap items-center gap-2 text-md">
+                            <StatusBadge tone="warning">추천 못 함</StatusBadge>
+                            {item.noreco_reason}
+                          </p>
+                        ) : null}
+                        <div
+                          data-design-id="PG-DEC-11:f-pick"
+                          className="grid gap-2 tablet:grid-cols-2"
+                        >
+                          {item.options.map((option) => (
+                            <label
+                              key={option.line_id}
+                              className={cn(
+                                'flex gap-2 rounded-card border p-3',
+                                !state.skip && state.choice === option.line_id
+                                  ? 'border-text-link'
+                                  : 'border-surface-border',
+                              )}
+                            >
+                              <input
+                                type="radio"
+                                className="mt-1 self-start"
+                                name={'pick-' + item.id}
+                                checked={!state.skip && state.choice === option.line_id}
+                                disabled={state.skip}
+                                onChange={() => set(item, { choice: option.line_id })}
+                              />
+                              <span className="flex min-w-0 flex-col gap-1">
+                                <span className="flex flex-wrap items-center gap-2">
+                                  <b>{option.name}</b>
+                                  {option.line_id === item.reco ? (
+                                    <StatusBadge tone="success">추천</StatusBadge>
+                                  ) : null}
+                                </span>
+                                <span>{option.effect}</span>
+                                {option.cost ? (
+                                  <span className="text-md text-text-muted">
+                                    비용과 보장: {option.cost}
+                                  </span>
+                                ) : null}
+                                {option.follow ? (
+                                  <span className="text-md text-text-muted">
+                                    후속: {option.follow}
+                                  </span>
+                                ) : null}
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                        {isUnpicked(item) ? (
+                          <p className="text-md text-tone-danger-fg">
+                            이 물음은 추천이 없습니다 — 고르거나 "이번엔 답하지 않음"으로 두세요
+                          </p>
+                        ) : null}
+                        {item.basis.length ? (
+                          <ul aria-label="근거" className="flex flex-col gap-1 text-md">
+                            {item.basis.map((line, index) => (
+                              <li key={index} className="flex flex-wrap items-center gap-2">
+                                {line.text}
+                                <StatusBadge tone={line.mark === '확인함' ? 'success' : 'warning'}>
+                                  {line.mark}
+                                </StatusBadge>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
                       </div>
                       <div data-design-id="PG-DEC-11:f-skip">
                         <Checkbox
@@ -212,51 +310,56 @@ export function BatchAnswerPage({ projectId }: { projectId: string }) {
                       </div>
                     </fieldset>
                   );
-                })}
-              </div>
-            ))}
-            <p data-design-id="PG-DEC-11:n-sum" className="mb-2">
-              보낼 답 {ready.length} · 남기는 물음 {items.length - ready.length}
-            </p>
-          </>
-        )}
-        {failure ? (
-          <p role="alert" className="mb-2 text-tone-danger-fg">
-            {failure}
-          </p>
-        ) : null}
-        {leaving ? (
-          <div role="alert" className="mb-2 flex flex-wrap items-center gap-2">
-            <span>고른 답을 보내지 않고 나갈까요?</span>
-            <Button variant="danger" onClick={() => void navigate(base)}>
-              보내지 않고 나가기
-            </Button>
-            <Button onClick={() => setLeaving(false)}>계속 고르기</Button>
+                }),
+              )}
+            </div>
           </div>
-        ) : null}
-        <footer className="flex flex-wrap gap-2">
+        )}
+        <div className="sticky bottom-0 z-sticky mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-surface-border bg-surface-bg py-3">
           {items.length ? (
-            <Button
-              data-design-id="PG-DEC-11:b-send"
-              variant="primary"
-              disabled={!ready.length}
-              busy={busy}
-              busyLabel="보내는 중"
-              onClick={() => void send()}
-            >
-              보내기
-            </Button>
+            <p data-design-id="PG-DEC-11:n-sum">
+              보낼 {ready.length} · 추천과 다름 {differing} · 답하지 않음 {skipped} · 고르지 않음{' '}
+              {unpicked}
+            </p>
           ) : null}
-          {Object.keys(picked).length ? (
-            <Button data-design-id="PG-DEC-11:b-cancel" onClick={() => setLeaving(true)}>
-              취소
-            </Button>
-          ) : (
-            <LinkButton data-design-id="PG-DEC-11:b-cancel" to={base}>
-              {result ? '목록으로' : '취소'}
-            </LinkButton>
-          )}
-        </footer>
+          {failure ? (
+            <p role="alert" className="w-full text-tone-danger-fg">
+              {failure}
+            </p>
+          ) : null}
+          {leaving ? (
+            <div role="alert" className="flex w-full flex-wrap items-center gap-2">
+              <span>고른 답을 보내지 않고 나갈까요?</span>
+              <Button variant="danger" onClick={() => void navigate(base)}>
+                보내지 않고 나가기
+              </Button>
+              <Button onClick={() => setLeaving(false)}>계속 고르기</Button>
+            </div>
+          ) : null}
+          <footer className="ml-auto flex flex-wrap gap-2">
+            {items.length ? (
+              <Button
+                data-design-id="PG-DEC-11:b-send"
+                variant="primary"
+                disabled={!ready.length || unpicked > 0}
+                busy={busy}
+                busyLabel="보내는 중"
+                onClick={() => void send()}
+              >
+                보내기
+              </Button>
+            ) : null}
+            {Object.keys(picked).length ? (
+              <Button data-design-id="PG-DEC-11:b-cancel" onClick={() => setLeaving(true)}>
+                취소
+              </Button>
+            ) : (
+              <LinkButton data-design-id="PG-DEC-11:b-cancel" to={base}>
+                {result ? '목록으로' : '취소'}
+              </LinkButton>
+            )}
+          </footer>
+        </div>
       </section>
     </DecisionsHub>
   );

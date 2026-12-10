@@ -12,6 +12,7 @@ import { ArchitectureViewsPage } from './views-page';
 
 const originalAdapter = client.defaults.adapter;
 let paths: string[] = [];
+let writable = false;
 
 const element = (id: string, title: string, kind: string, extra: object = {}) => ({
   id,
@@ -71,7 +72,13 @@ const adapter: AxiosAdapter = (config) => {
   const path = decodeURIComponent((config.url ?? '').split('?')[0]);
   paths.push(path);
   let data: unknown = {};
-  if (path.endsWith('/architecture/views/context')) data = CONTEXT;
+  if (path.endsWith('/me/permissions'))
+    data = {
+      actions: writable ? ['P-ARCH-WRITE', 'P-VIEW-CONTENT'] : ['P-VIEW-CONTENT'],
+      record_kind_actions: { '아키텍처 요소': 'P-ARCH-WRITE' },
+      project_archived: false,
+    };
+  else if (path.endsWith('/architecture/views/context')) data = CONTEXT;
   else if (path.endsWith('/architecture/drivers'))
     data = {
       scenarios: [
@@ -119,6 +126,7 @@ const adapter: AxiosAdapter = (config) => {
 
 beforeEach(() => {
   paths = [];
+  writable = false;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -206,4 +214,30 @@ test('정의서 — 목차는 절 열둘과 채움 · 미정, 개요 표에서 �
     'href',
     '/projects/p1/architecture/views/context',
   );
+});
+
+test('쓰기 권한이 없으면 뷰에 더하기 · 고치기 단추가 없다', async () => {
+  show('/projects/p1/architecture/views/context');
+  await screen.findByRole('button', { name: /^사용자 — 사람/ });
+  expect(screen.queryByRole('button', { name: '요소 더하기' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '관계 더하기' })).toBeNull();
+});
+
+test('쓰기 권한이 있으면 뷰에 더하기 단추가 있고, 고른 요소에서 고치기 · 관계 잇기가 열린다', async () => {
+  writable = true;
+  show('/projects/p1/architecture/views/context');
+  const box = await screen.findByRole('button', { name: /^사용자 — 사람/ });
+  expect(await screen.findByRole('button', { name: '요소 더하기' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '관계 더하기' })).toBeInTheDocument();
+  fireEvent.click(box);
+  expect(screen.getByRole('button', { name: '이 요소 고치기' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '이 요소에서 관계 더하기' })).toBeInTheDocument();
+});
+
+test('드라이버 — 쓰기 권한이 있으면 시나리오 더하기가 열려 칸이 보인다', async () => {
+  writable = true;
+  show('/projects/p1/architecture/drivers');
+  fireEvent.click(await screen.findByRole('button', { name: '시나리오 더하기' }));
+  expect(await screen.findByLabelText(/자극원/)).toBeInTheDocument();
+  expect(screen.getAllByLabelText(/^목표치/).length).toBeGreaterThan(0);
 });

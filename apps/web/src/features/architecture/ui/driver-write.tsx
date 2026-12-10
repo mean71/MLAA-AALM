@@ -1,0 +1,114 @@
+import {
+  createRecord,
+  readLatestRecord,
+  RecordEditor,
+  saveRecord,
+  snapshotOf,
+  useRecordWriteRefresh,
+} from '../../foundation/records';
+import {
+  CONSTRAINT_DEFAULTS,
+  constraintScreen,
+  DRIVER_IDS,
+  SCENARIO_DEFAULTS,
+  scenarioScreen,
+} from '../model/write-screens';
+import { fieldProblem, WithRecord } from './write-parts';
+
+/** 쓰는 갈래 — 시나리오와 제약은 칸이 달라 따로 연다 */
+export type DriverKind = 'scenario' | 'constraint';
+
+/** 기록 종류 이름 */
+export const DRIVER_RECORD: Record<DriverKind, '품질 속성 시나리오' | '제약'> = {
+  scenario: '품질 속성 시나리오',
+  constraint: '제약',
+};
+
+/**
+ * 품질 속성 시나리오 · 제약 쓰기 옆 패널 — 무엇을 적는지(갈래)는 열 때 정해지고 고치는 중에는 바꿀 수 없다.
+ * 목표치를 적었으면 단위도 적어야 하고, 시나리오는 자극과 응답을 비울 수 없다. 제약은 설명을 비울 수 없다.
+ */
+export function DriverWritePanel({
+  projectId,
+  kind,
+  recordId,
+  onClose,
+  onSaved,
+}: {
+  projectId: string;
+  kind: DriverKind;
+  /** 없으면 새로 만들기 */
+  recordId?: string;
+  onClose: () => void;
+  onSaved: (id: string) => void;
+}) {
+  const refresh = useRecordWriteRefresh(projectId);
+  const scenario = kind === 'scenario';
+  return (
+    <WithRecord recordId={recordId} failure="고칠 기록을 불러오지 못했습니다">
+      {(record) => {
+        const start = recordId ? snapshotOf(record) : undefined;
+        return (
+          <RecordEditor
+            key={(recordId ?? 'new') + ':' + kind}
+            screen={scenario ? scenarioScreen() : constraintScreen()}
+            title={
+              (recordId ? '고치기' : '더하기') + ' — ' + (scenario ? '품질 속성 시나리오' : '제약')
+            }
+            initialTitle={start?.title}
+            initialValues={start?.values ?? (scenario ? SCENARIO_DEFAULTS : CONSTRAINT_DEFAULTS)}
+            initialDescription={start?.description}
+            baseVersion={
+              recordId ? (record as { version?: number } | undefined)?.version : undefined
+            }
+            readLatest={recordId ? () => readLatestRecord(recordId) : undefined}
+            submitLabel="저장"
+            designIds={{ name: DRIVER_IDS.title, save: DRIVER_IDS.save, cancel: DRIVER_IDS.cancel }}
+            onClose={onClose}
+            onSave={async (name, values, more) => {
+              if (scenario) {
+                if (
+                  !String(values['qas.stimulus'] ?? '').trim() ||
+                  !String(values['qas.response'] ?? '').trim()
+                )
+                  throw fieldProblem('/field_values/qas.response', '자극과 응답을 적어 주세요');
+                const target = String(values['qas.target'] ?? '').trim();
+                if (target && !String(values['qas.unit'] ?? '').trim())
+                  throw fieldProblem('/field_values/qas.unit', '목표치의 단위를 적어 주세요');
+                // 수로 적는 칸 — 이미 적혀 있던 글(옛 자료)은 건드리지 않았으면 그대로 둔다
+                const numeric = (key: string) => {
+                  const value = String(values[key] ?? '').trim();
+                  return (
+                    !value ||
+                    value === String(more.before.values[key] ?? '').trim() ||
+                    /^-?\d+(\.\d+)?$/.test(value)
+                  );
+                };
+                if (!numeric('qas.target'))
+                  throw fieldProblem('/field_values/qas.target', '목표치는 수로 적어 주세요');
+                if (!numeric('qas.baseline'))
+                  throw fieldProblem('/field_values/qas.baseline', '실측값은 잰 수로 적어 주세요');
+              } else if (!(more.description ?? '').trim())
+                throw fieldProblem('/description', '무엇을 지켜야 하는지 적어 주세요');
+              const draft = { title: name, values, description: more.description };
+              if (recordId && more.baseVersion !== undefined) {
+                await saveRecord(recordId, more.baseVersion, draft, more.before, more.requestKey);
+                await refresh();
+                onSaved(recordId);
+              } else {
+                const made = await createRecord(
+                  projectId,
+                  DRIVER_RECORD[kind],
+                  draft,
+                  more.requestKey,
+                );
+                await refresh();
+                onSaved(made.id);
+              }
+            }}
+          />
+        );
+      }}
+    </WithRecord>
+  );
+}

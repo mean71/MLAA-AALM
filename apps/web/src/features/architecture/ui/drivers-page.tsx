@@ -11,7 +11,10 @@ import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { Tabs } from '../../../shared/ui/base/tabs';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
+import { TrashConfirm, trashSummary } from '../../foundation/records';
 import { useArchitectureDrivers } from '../api/architecture';
+import { useCanWriteArchitecture } from '../api/write';
+import { DriverWritePanel, type DriverKind } from './driver-write';
 import { DRIVER_TABS, type DriverTab } from '../model/architecture';
 
 const CELL =
@@ -81,6 +84,15 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
   const [attr, setAttr] = useState('');
   const [only, setOnly] = useState<Only>('전부');
   const [picked, setPicked] = useState<Picked | null>(null);
+  const canWrite = useCanWriteArchitecture(projectId);
+  const [writing, setWriting] = useState<{ kind: DriverKind; id?: string } | null>(null);
+  const [removing, setRemoving] = useState<{
+    id: string;
+    no: string;
+    title: string;
+    version: number;
+  } | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const query = useArchitectureDrivers(projectId);
   const data = query.data;
   const base = '/projects/' + encodeURIComponent(projectId);
@@ -172,6 +184,48 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
               </label>
             </div>
           ) : null}
+          {canWrite && (tab === '품질 시나리오' || tab === '제약') ? (
+            <div className="mb-3">
+              <button
+                type="button"
+                data-design-id="PG-DSN-09:b-new"
+                onClick={() => {
+                  setRemoving(null);
+                  setWriting({ kind: tab === '제약' ? 'constraint' : 'scenario' });
+                }}
+                className="rounded-md border border-surface-border-strong bg-surface-raised px-3 py-1 text-md hover:bg-state-hover"
+              >
+                {tab === '제약' ? '제약 더하기' : '시나리오 더하기'}
+              </button>
+            </div>
+          ) : null}
+          {notice ? (
+            <p
+              role={notice.ok ? 'status' : 'alert'}
+              className={cn('mb-3', notice.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+            >
+              {notice.text}
+            </p>
+          ) : null}
+          {removing ? (
+            <div className="mb-3">
+              <TrashConfirm
+                projectId={projectId}
+                targets={[removing]}
+                onCancel={() => setRemoving(null)}
+                onDone={(results) => {
+                  setRemoving(null);
+                  setPicked(null);
+                  const summary = trashSummary(results);
+                  setNotice(
+                    summary.failed
+                      ? { ok: false, text: summary.failed }
+                      : { ok: true, text: summary.done ?? '' },
+                  );
+                }}
+              />
+            </div>
+          ) : null}
           {query.isError && !data ? (
             <ErrorState
               error={query.error}
@@ -187,7 +241,7 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
             <div
               className={cn(
                 'grid gap-4',
-                picked &&
+                (picked || writing) &&
                   (tab === '품질 시나리오' || tab === '제약') &&
                   'desktop:grid-cols-[minmax(0,1fr)_22rem]',
               )}
@@ -247,7 +301,19 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
                   />
                 )}
               </div>
-              {picked && (tab === '품질 시나리오' || tab === '제약') ? (
+              {writing && (tab === '품질 시나리오' || tab === '제약') ? (
+                <DriverWritePanel
+                  projectId={projectId}
+                  kind={writing.kind}
+                  recordId={writing.id}
+                  onClose={() => setWriting(null)}
+                  onSaved={() => {
+                    setWriting(null);
+                    setPicked(null);
+                    setNotice({ ok: true, text: '저장했습니다' });
+                  }}
+                />
+              ) : picked && (tab === '품질 시나리오' || tab === '제약') ? (
                 <aside
                   data-design-id="PG-DSN-09:p-pick"
                   aria-labelledby="driver-picked"
@@ -268,6 +334,35 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
                       닫기
                     </button>
                   </div>
+                  {canWrite ? (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRemoving(null);
+                          setWriting({ kind: picked.kind, id: picked.row.id });
+                        }}
+                        className="rounded-md border border-surface-border-strong px-3 py-1 text-md hover:bg-state-hover"
+                      >
+                        고치기
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWriting(null);
+                          setRemoving({
+                            id: picked.row.id,
+                            no: picked.row.no,
+                            title: picked.row.title,
+                            version: picked.row.version,
+                          });
+                        }}
+                        className="rounded-md border border-surface-border-strong px-3 py-1 text-md hover:bg-state-hover"
+                      >
+                        휴지통에 넣기
+                      </button>
+                    </div>
+                  ) : null}
                   <Detail picked={picked} />
                   <section
                     data-design-id="PG-DSN-09:b-more"

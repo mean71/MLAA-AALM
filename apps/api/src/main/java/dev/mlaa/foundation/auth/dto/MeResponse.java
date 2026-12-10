@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
  * @param memberName 구성원 이름
  * @param memberId 구성원
  * @param email 이메일
+ * @param memberVersion 구성원 버전
  * @param roleId 조직 범위의 역할
  * @param scopeKind 그 역할의 범위
  * @param organizationId 조직
@@ -25,6 +26,7 @@ public record MeResponse(
     @JsonProperty("member_name") String memberName,
     @JsonProperty("mem_id") UUID memberId,
     String email,
+    @JsonProperty("mem_ver") int memberVersion,
     @JsonProperty("role_id") @Nullable UUID roleId,
     @JsonProperty("scope_kind") @Nullable String scopeKind,
     @JsonProperty("org_id") UUID organizationId,

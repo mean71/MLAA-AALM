@@ -174,7 +174,7 @@ export const TOUR = {
     {
       id: 'PG-ME-01',
       title: '내 계정',
-      path: '/me/security',
+      path: '/me',
       open: 'direct',
       who: 'signed-in',
       feature: 'account',
@@ -644,6 +644,10 @@ export const TOUR = {
     },
     {
       title: '로그인한 사람이 새 기기의 패스키를 더해 그 기기로 로그인하고 옛 패스키를 지운다',
+      steps: [],
+    },
+    {
+      title: '로그인한 사람이 프로필 면에서 표시 이름을 고친다',
       steps: [],
     },
     {

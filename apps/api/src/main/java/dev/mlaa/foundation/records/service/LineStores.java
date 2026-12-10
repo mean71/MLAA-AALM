@@ -34,7 +34,7 @@ class LineStores {
 
   /** 이 줄 배열의 어느 버전에든 있었던 줄 ID */
   List<Integer> lineIdsEver(KindDefinition.LineArray array, UUID recordId) {
-    return mapper.lineIdsEver(store(array).table(), recordId);
+    return mapper.lineIdsEver(store(array).table(), store(array).idColumn(), recordId);
   }
 
   /**
@@ -114,14 +114,15 @@ class LineStores {
       }
       rows.add(new StoredLine(recordId, version, lineIds.get(i), values));
     }
-    mapper.insert(store.table(), organizationId, columns, rows);
+    mapper.insert(store.table(), store.idColumn(), organizationId, columns, rows);
   }
 
   /** 한 버전의 줄 — 줄마다 line_id와 값이 있는 칸(코드 여럿은 늘 목록) */
   List<Map<String, Object>> read(KindDefinition.LineArray array, UUID recordId, int version) {
     KindDefinition.LineStore store = store(array);
     List<Map<String, Object>> result = new ArrayList<>();
-    for (LineRead row : mapper.lines(store.table(), order(store), recordId, version)) {
+    for (LineRead row :
+        mapper.lines(store.table(), store.idColumn(), order(store), recordId, version)) {
       result.add(line(array, row));
     }
     return result;
@@ -144,7 +145,7 @@ class LineStores {
       KindDefinition.LineArray array = entry.getKey();
       KindDefinition.LineStore store = store(array);
       List<RecordVersionKey> keys = entry.getValue().stream().distinct().toList();
-      for (LineRead row : mapper.linesOf(store.table(), order(store), keys)) {
+      for (LineRead row : mapper.linesOf(store.table(), store.idColumn(), order(store), keys)) {
         RecordVersionKey key = new RecordVersionKey(row.recordId(), row.version());
         Map<String, List<Map<String, Object>>> arrays = result.get(key);
         if (arrays != null) {

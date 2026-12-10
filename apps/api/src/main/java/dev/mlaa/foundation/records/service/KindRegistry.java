@@ -202,6 +202,14 @@ public class KindRegistry {
         throw new IllegalStateException(where + ": 줄 표 칸이 겹친다 — " + column);
       }
     }
+    String position = store.position();
+    if (position != null
+        && (!NAME.matcher(position).matches()
+            || KEY_COLUMNS.contains(position)
+            || columns.contains(position)
+            || array.number() != null)) {
+      throw new IllegalStateException(where + ": 줄 차례 칸의 이름이 틀렸다 — " + position);
+    }
     if (store.order() != null && !keys.containsAll(store.order())) {
       throw new IllegalStateException(where + ": 줄 차례는 줄의 칸으로 적는다");
     }

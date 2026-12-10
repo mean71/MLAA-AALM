@@ -29037,6 +29037,12 @@
           "type": "integer",
           "description": "내가 본 버전",
           "minimum": 1
+         },
+         "close_reason": {
+          "type": "string",
+          "description": "닫는 까닭(비워도 됨 — 다시 열 때는 받지 않음)",
+          "maxLength": 20000,
+          "x-mlaa-item": "DI-1476"
          }
         }
        }
@@ -38369,6 +38375,12 @@
          "type": "string",
          "description": "결과로 생기는 후속",
          "x-mlaa-item": "DI-210"
+        },
+        "opt.no": {
+         "type": "string",
+         "description": "그 버전 안의 선택지 번호(서버가 매김) — 추천과 답이 가리킨다",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-206"
         }
        },
        "required": [
@@ -38433,6 +38445,12 @@
           "판정 완료"
          ],
          "x-mlaa-item": "DI-1231"
+        },
+        "jb.no": {
+         "type": "string",
+         "description": "근거 순번(서버가 매김)",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-199"
         }
        },
        "required": [
@@ -38441,6 +38459,12 @@
        ],
        "additionalProperties": false
       }
+     },
+     "ji.close_reason": {
+      "type": "string",
+      "description": "닫는 까닭",
+      "maxLength": 20000,
+      "x-mlaa-item": "DI-1476"
      }
     },
     "required": [
@@ -38720,10 +38744,11 @@
      },
      "superseded": {
       "type": "string",
-      "description": "대체 표시(계산) — 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체, 아니면 빔",
+      "description": "대체 표시(계산) — 승인본인 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체. 아직 제안인 결정의 대체만 있으면 대체 예정, 아니면 빔",
       "enum": [
        "일부 대체",
-       "전부 대체"
+       "전부 대체",
+       "대체 예정"
       ]
      },
      "replaces": {
@@ -39864,6 +39889,11 @@
       "type": "string",
       "description": "대상 조항(결정 전체면 빔)",
       "x-mlaa-item": "DI-349"
+     },
+     "planned": {
+      "type": "boolean",
+      "description": "아직 일어나지 않은 대체 — 대체하는 결정에 승인본이 없으면 참, 그 밖은 빔",
+      "x-mlaa-item": "DI-344"
      }
     },
     "required": [

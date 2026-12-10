@@ -93,7 +93,9 @@ class DecisionRows implements FormRows {
 
   private static String end(Map<String, @Nullable String> link) {
     String clause = link.get("clause");
-    return clause == null ? String.valueOf(link.get("no")) : link.get("no") + " 조항 " + clause;
+    String name =
+        clause == null ? String.valueOf(link.get("no")) : link.get("no") + " 조항 " + clause;
+    return link.get("planned") == null ? name : name + "(예정)";
   }
 
   /** 조항 — 번호와 본문 한 줄씩, 대체된 조항에는 대체한 결정을 붙인다 */
@@ -103,17 +105,19 @@ class DecisionRows implements FormRows {
     for (Map<String, @Nullable String> clause : clauses) {
       String no = clause.get("no");
       List<String> by = new ArrayList<>();
+      List<String> planned = new ArrayList<>();
       for (Map<String, @Nullable String> link : incoming) {
         String target = link.get("clause");
         if ("대체".equals(link.get("kind")) && (target == null || target.equals(no))) {
-          by.add(String.valueOf(link.get("no")));
+          (link.get("planned") == null ? by : planned).add(String.valueOf(link.get("no")));
         }
       }
       lines.add(
           no
               + ". "
               + clause.get("text")
-              + (by.isEmpty() ? "" : " — " + String.join(", ", by) + "(으)로 대체됨"));
+              + (by.isEmpty() ? "" : " — " + String.join(", ", by) + "(으)로 대체됨")
+              + (planned.isEmpty() ? "" : " — " + String.join(", ", planned) + "(으)로 대체 예정"));
     }
     return lines.isEmpty() ? null : String.join("\n", lines);
   }
@@ -132,7 +136,8 @@ class DecisionRows implements FormRows {
               + link.get("kind")
               + "함: "
               + link.get("no")
-              + (clause == null ? "" : "(조항 " + clause + ")"));
+              + (clause == null ? "" : "(조항 " + clause + ")")
+              + (link.get("planned") == null ? "" : "(예정)"));
     }
     return lines.isEmpty() ? null : String.join("\n", lines);
   }

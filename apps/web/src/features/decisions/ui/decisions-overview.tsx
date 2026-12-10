@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { useDecisionCounts, useDecisionMembers, useDecisions } from '../api/decisions';
+import { useRequestsIn } from '../api/requests';
 import { SHOWN_STATUSES, type DecisionRow } from '../model/decisions';
 
 /** 상태마다 막대 · 칩의 색 — 토큰의 톤 */
@@ -16,7 +17,7 @@ const TONE: Record<string, string> = {
 
 /**
  * 의사결정의 현황 — 결정 기록이 상태마다 어디에 쌓였는지(막대와 수)와 채택을 기다리는 결정. 수는 결정 목록 조회의 전체 수로 센다
- * (볼 권한이 닿는 기록만). 결정 요청(물음)의 흐름 · 내가 답할 것 · 이어지지 않은 물음은 결정 요청을 읽는 길이 열리면 같은 자리에 선다.
+ * (볼 권한이 닿는 기록만). 결정 요청은 열림 → 답함 → 결정됨의 수와, 답했지만 결정 기록으로 이어지지 않은 물음을 함께 보인다.
  */
 export function DecisionsOverview({ projectId }: { projectId: string }) {
   const base = '/projects/' + encodeURIComponent(projectId);
@@ -32,6 +33,16 @@ export function DecisionsOverview({ projectId }: { projectId: string }) {
     page,
     size: 25,
   });
+  const open = useRequestsIn(projectId, '열림');
+  const answered = useRequestsIn(projectId, '답함');
+  const decided = useRequestsIn(projectId, '결정됨');
+  const flow = [
+    ['열림', open.data?.total],
+    ['답함', answered.data?.total],
+    ['결정됨', decided.data?.total],
+  ] as const;
+  const requestsTo = (status: string) =>
+    `${base}/decision-requests?status=${encodeURIComponent(status)}`;
   const known = SHOWN_STATUSES.map((status) => [status, counts.byStatus[status]] as const);
   const sum = known.reduce((total, [, n]) => total + (n ?? 0), 0);
   const ready = known.every(([, n]) => n !== undefined);
@@ -40,6 +51,44 @@ export function DecisionsOverview({ projectId }: { projectId: string }) {
 
   return (
     <div className="grid gap-4 desktop:grid-cols-12">
+      <section
+        aria-labelledby="dec-flow"
+        data-design-id="PG-DEC-00:d-flow"
+        className="rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-12"
+      >
+        <h2 id="dec-flow" className="mb-3 text-lg font-semibold">
+          결정의 흐름
+        </h2>
+        <ol className="flex flex-col gap-2 tablet:flex-row tablet:items-center">
+          {flow.map(([status, total], index) => (
+            <li key={status} className="flex items-center gap-2">
+              {index ? <span aria-hidden="true">→</span> : null}
+              <Link
+                to={requestsTo(status)}
+                className="rounded-md border border-surface-border-strong px-3 py-1 hover:bg-state-hover"
+              >
+                {status} <b>{total ?? '…'}</b>
+              </Link>
+            </li>
+          ))}
+        </ol>
+        <div data-design-id="PG-DEC-00:t-gap" className="mt-3">
+          <h3 className="mb-1 text-md font-semibold">답했지만 결정 기록으로 이어지지 않은 물음</h3>
+          {answered.data && !answered.data.items.length ? (
+            <p className="text-md text-text-muted">없습니다</p>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {answered.data?.items.slice(0, 5).map((item) => (
+                <li key={item.id}>
+                  <Link to={requestsTo('답함')} className="text-text-link underline">
+                    {item.no} {item.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
       <section
         aria-labelledby="dec-waiting"
         className="rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-7"

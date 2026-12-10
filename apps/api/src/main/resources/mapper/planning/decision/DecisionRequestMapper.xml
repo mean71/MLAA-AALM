@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.alm.planning.decision.mapper.DecisionRequestMapper">
+
+  <resultMap id="row" type="dev.mlaa.alm.planning.decision.domain.DecisionRequestRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="title" javaType="string"/>
+      <arg column="acc_id" javaType="java.util.UUID"/>
+      <arg column="head" javaType="string"/>
+      <arg column="status" javaType="string"/>
+      <arg column="bundle" javaType="string"/>
+      <arg column="options" javaType="string"/>
+      <arg column="basis" javaType="string"/>
+      <arg column="blocks" javaType="string"/>
+      <arg column="answer" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 결정 요청의 지금 버전. 상태: 닫음 값이 있으면 그 값, 지금 버전에 답이 있고 그 요청을 출처로 이은 살아 있는 결정 기록이 있으면 결정됨,
+       답이 있으면 답함, 그 밖은 열림. 묶음 종류: 추천이 없으면 다, 확인하지 않은 근거가 있으면 나, 그 밖은 가. 둘 다 저장하지 않는다 -->
+  <sql id="current">
+    select r.id, r.no, v.ver, v.title, v.at, first.acc_id, h.question, h.blocks_id, to_jsonb(h) as head,
+           case when h.close is not null then h.close
+                when ans.answer is null then '열림'
+                when exists (select 1 from mlaa.trace_link l
+                               join mlaa.record d on d.id = l.from_id and d.kind = '결정'
+                                and d.trashed_at is null and d.purged_at is null
+                              where l.to_id = r.id and l.kind = '출처' and l.ended_at is null) then '결정됨'
+                else '답함' end as status,
+           case when h.reco_no is null then '다'
+                when exists (select 1 from mlaa.decision_request_basis b
+                              where b.rec_id = r.id and b.ver = v.ver and b.mark = '일반 사실 — 확인 안 함') then '나'
+                else '가' end as bundle,
+           ans.answer
+      from mlaa.record r
+      join mlaa.record_version v
+        on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+      join mlaa.record_version first on first.rec_id = r.id and first.ver = 1
+      join mlaa.decision_request_version h on h.rec_id = r.id and h.ver = v.ver
+      left join lateral (
+        select jsonb_build_object('batch_id', a.batch_id, 'choice', a.choice_no::int,
+                                  'same_as_reco', case when h.reco_no is not null and a.choice_no is not null
+                                                       then a.choice_no = h.reco_no end,
+                                  'by_id', k.acc_id, 'at', b.at, 'utterance', a.utter) as answer
+          from mlaa.decision_answer a
+          join mlaa.response_batch b on b.id = a.batch_id
+          join mlaa.account_link k on k.id = b.link_id
+         where a.item_id = r.id and a.item_ver = v.ver
+         order by b.at desc, a.id desc
+         limit 1) ans on true
+     where r.kind = '결정 요청' and r.trashed_at is null and r.purged_at is null
+  </sql>
+
+  <sql id="columns">
+    q.id, q.no, q.ver, q.title, q.acc_id, q.head::text as head, q.status, q.bundle,
+    coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+                'line_id', o.no, 'opt.no', o.opt_no, 'opt.name', o.name, 'opt.effect', o.effect,
+                'opt.cost', o.cost, 'opt.follow', o.follow)) order by o.opt_no::int)
+                from mlaa.decision_request_option o where o.rec_id = q.id and o.ver = q.ver), '[]'::jsonb)::text as options,
+    coalesce((select jsonb_agg(jsonb_build_object('line_id', b.no, 'jb.no', b.basis_no, 'jb.text', b.basis_text,
+                'jb.mark', b.mark) order by b.no)
+                from mlaa.decision_request_basis b where b.rec_id = q.id and b.ver = q.ver), '[]'::jsonb)::text as basis,
+    (select jsonb_build_object('id', w.id, 'no', w.no, 'version', wv.ver, 'title', wv.title)
+       from mlaa.record w
+       join mlaa.record_version wv on wv.rec_id = w.id
+        and wv.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = w.id)
+      where w.id = q.blocks_id and w.trashed_at is null and w.purged_at is null)::text as blocks,
+    q.answer::text as answer
+  </sql>
+
+  <sql id="conditions">
+    <where>
+      <if test="status != null">q.status = #{status}</if>
+      <if test="blocksId != null">and q.blocks_id = #{blocksId}</if>
+      <if test="category != null">and q.head ->> 'class' = #{category}</if>
+      <if test="type != null">and q.head ->> 'kind' = #{type}</if>
+      <if test="search != null">and position(lower(#{search}) in lower(concat_ws(' ', q.no, q.question))) > 0</if>
+    </where>
+  </sql>
+
+  <!-- 새로 올렸거나 고친 것부터 -->
+  <select id="requests" resultMap="row">
+    select <include refid="columns"/>
+      from (<include refid="current"/> and r.project_id = #{projectId}) q
+    <include refid="conditions"/>
+     order by q.at desc, q.id
+     limit #{limit} offset #{offset}
+  </select>
+
+  <select id="countRequests" resultType="int">
+    select count(*) from (<include refid="current"/> and r.project_id = #{projectId}) q
+    <include refid="conditions"/>
+  </select>
+
+  <select id="request" resultMap="row">
+    select <include refid="columns"/>
+      from (<include refid="current"/> and r.id = #{id}) q
+  </select>
+
+  <select id="projectOf" resultType="java.util.UUID">
+    select project_id from mlaa.record
+     where id = #{id} and kind = '결정 요청' and trashed_at is null and purged_at is null
+  </select>
+
+  <select id="lock" resultType="java.util.UUID">
+    select id from mlaa.record where id = #{id} for update
+  </select>
+
+  <insert id="insertBatch">
+    insert into mlaa.response_batch (id, org_id, link_id, at, session_id)
+    values (#{id}, #{organizationId}, #{linkId}, now(), #{sessionId})
+  </insert>
+
+  <insert id="insertAnswer">
+    insert into mlaa.decision_answer (id, org_id, batch_id, item_id, item_ver, choice_no, utter)
+    values (#{id}, #{organizationId}, #{batchId}, #{itemId}, #{itemVersion}, #{choice},
+            #{utterance,jdbcType=VARCHAR})
+  </insert>
+
+</mapper>

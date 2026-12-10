@@ -160,7 +160,7 @@ export const SCREEN_DATA = {
     actions: [],
   },
   'PG-DEC-01': {
-    queries: ['Q-0023-01', 'Q-0019-01', 'Q-0019-19'],
+    queries: ['Q-0023-01', 'Q-0019-01', 'Q-0019-19', 'Q-0026-03', 'Q-0026-02'],
     ownerQueries: ['Q-0023-01'],
     actions: ['P-DECISION-WRITE'],
   },
@@ -168,6 +168,16 @@ export const SCREEN_DATA = {
     queries: ['Q-0019-01', 'Q-0019-19'],
     ownerQueries: [],
     actions: ['P-DECISION-WRITE'],
+  },
+  'PG-DEC-10': {
+    queries: ['Q-0026-03', 'Q-0026-02', 'Q-0012-01', 'Q-0019-19'],
+    ownerQueries: ['Q-0026-03'],
+    actions: ['P-JUDGMENT-DRAFT'],
+  },
+  'PG-DEC-11': {
+    queries: ['Q-0026-02'],
+    ownerQueries: ['Q-0026-02'],
+    actions: ['P-JUDGMENT-ANSWER'],
   },
   'PG-DEC-03': {
     queries: [

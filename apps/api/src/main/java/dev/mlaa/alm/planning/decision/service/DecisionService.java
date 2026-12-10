@@ -31,8 +31,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 의사결정 기록 목록 — 결정의 지금 판에 저장하지 않는 값을 얹어 낸다.
  *
- * <p>보이는 상태(제안 · 승인 · 반려 · 폐기)의 「승인」은 지금 판이 승인본이라는 사실에서, 대체 표시(일부 대체 · 전부 대체)는 결정 사이의 「대체」 추적 링크와
- * 대상 조항에서 조회 때 계산한다. 쓰기(만들기 · 고치기 · 채택 · 변경 요청)는 기록 엔진의 연산을 그대로 쓴다. 휴지통의 결정은 빠진다.
+ * <p>보이는 상태(제안 · 승인 · 반려 · 폐기)의 「승인」은 지금 판이 승인본이라는 사실에서, 대체 표시(일부 대체 · 전부 대체 · 대체 예정)는 결정 사이의 「대체」
+ * 추적 링크와 대상 조항에서 조회 때 계산한다. 쓰기(만들기 · 고치기 · 채택 · 변경 요청)는 기록 엔진의 연산을 그대로 쓴다. 휴지통의 결정은 빠진다.
  */
 @Service
 public class DecisionService implements DecisionReads {
@@ -40,7 +40,7 @@ public class DecisionService implements DecisionReads {
   private static final String VIEW = "P-VIEW-CONTENT";
 
   private static final Set<String> STATUSES = Set.of("제안", "승인", "반려", "폐기");
-  private static final Set<String> SUPERSEDED = Set.of("일부 대체", "전부 대체", "없음");
+  private static final Set<String> SUPERSEDED = Set.of("일부 대체", "전부 대체", "대체 예정", "없음");
 
   /** 열 규칙을 받는 열 */
   private static final Set<String> FILTERS = Set.of("dec.status", "dec.owner", "superseded");

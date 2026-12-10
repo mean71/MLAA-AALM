@@ -1,0 +1,67 @@
+{
+ "kind": "결정 요청",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "DQ-",
+  "digits": 4,
+  "action": "P-JUDGMENT-DRAFT",
+  "approvable": false
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {"key": "ji.question", "type": "text", "required": true, "max": 4000},
+  {"key": "ji.class", "type": "code", "required": true, "values": ["계정·권한", "승인·병합", "다리·실행", "원문 기록", "환경·비용", "화면", "값·조사"]},
+  {"key": "ji.kind", "type": "code", "required": true, "values": ["제품 동작", "보장 수준", "비용", "값", "사용자 행동", "문서 승인", "기술 선택"]},
+  {"key": "ji.blocks", "type": "id", "required": false, "ref_kind": "WBS 요소", "link_kind": "관련"},
+  {"key": "ji.blocks_ver", "type": "integer", "required": false, "min": 1},
+  {"key": "ji.reco", "type": "integer", "required": false, "min": 1},
+  {"key": "ji.noreco_reason", "type": "text", "required": false, "max": 4000},
+  {"key": "ji.close", "type": "code", "required": false, "values": ["보류", "대체", "취소"]},
+  {"key": "ji.close_reason", "type": "text", "required": false, "max": 20000}
+ ],
+ "store": {
+  "table": "decision_request_version",
+  "columns": {
+   "ji.question": "question",
+   "ji.class": "class",
+   "ji.kind": "kind",
+   "ji.blocks": "blocks_id",
+   "ji.blocks_ver": "blocks_ver",
+   "ji.reco": "reco_no",
+   "ji.noreco_reason": "noreco_reason",
+   "ji.close": "close",
+   "ji.close_reason": "close_reason"
+  }
+ },
+ "line_arrays": [
+  {
+   "name": "opt_lines",
+   "fields": [
+    {"key": "opt.no", "type": "text", "required": false, "max": 50},
+    {"key": "opt.name", "type": "text", "required": true, "max": 4000},
+    {"key": "opt.effect", "type": "text", "required": true, "max": 4000},
+    {"key": "opt.cost", "type": "text", "required": false, "max": 4000},
+    {"key": "opt.follow", "type": "text", "required": false, "max": 4000}
+   ],
+   "store": {
+    "table": "decision_request_option",
+    "columns": {"opt.no": "opt_no", "opt.name": "name", "opt.effect": "effect", "opt.cost": "cost", "opt.follow": "follow"}
+   }
+  },
+  {
+   "name": "jb_lines",
+   "unique": ["jb.no"],
+   "fields": [
+    {"key": "jb.no", "type": "text", "required": true, "max": 50},
+    {"key": "jb.text", "type": "text", "required": true, "max": 4000},
+    {"key": "jb.mark", "type": "code", "required": true, "values": ["확인함", "일반 사실 — 확인 안 함"]}
+   ],
+   "store": {
+    "table": "decision_request_basis",
+    "columns": {"jb.no": "basis_no", "jb.text": "basis_text", "jb.mark": "mark"}
+   },
+   "number": {"field": "jb.no"}
+  }
+ ]
+}

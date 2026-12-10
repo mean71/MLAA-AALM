@@ -1,11 +1,17 @@
 package dev.mlaa.alm.planning.decision;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.webauthn4j.test.client.ClientPlatform;
+import dev.mlaa.foundation.records.api.RecordWrites;
+import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
+import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.config.AuthProperties;
 import dev.mlaa.global.config.SessionProperties;
 import dev.mlaa.global.testing.CapturingMail;
@@ -14,6 +20,7 @@ import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +30,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 의사결정 기록 — 종류 「결정」이 기록 엔진 위에서 도는가: 새 결정은 제안으로만, 조항 번호는 서버가 매기고 다시 쓰지 않음, 채택(승인)은 보이는 상태로 계산, 대체 ·
@@ -38,6 +46,7 @@ class DecisionIntegrationTests {
   @Autowired CapturingMail.Outbox outbox;
   @Autowired AuthProperties auth;
   @Autowired SessionProperties sessionProperties;
+  @Autowired RecordWrites records;
 
   private PasskeyFlows flows;
   private Cookie owner;
@@ -290,8 +299,17 @@ class DecisionIntegrationTests {
     link(next, area, 1, "관련", "1").andExpect(status().isUnprocessableContent());
 
     link(next, old, 1, "대체", "1").andExpect(status().isCreated());
+    // 대체하는 결정이 승인본이 되기 전에는 대체 예정 — 옛 결정은 유효한 목록에 남는다
+    JsonNode before = list("filter", "superseded:ne:전부 대체");
+    assertThat(item(before, old).path("superseded").asString()).isEqualTo("대체 예정");
+    assertThat(item(before, old).path("replaced_by").get(0).path("planned").asBoolean()).isTrue();
+    assertThat(item(before, next).path("replaces").get(0).path("planned").asBoolean()).isTrue();
+    assertThat(list("filter", "superseded:eq:대체 예정").path("total").asInt()).isEqualTo(1);
+
+    approve(next, 1);
     JsonNode page = list();
     assertThat(item(page, old).path("superseded").asString()).isEqualTo("일부 대체");
+    assertThat(item(page, old).path("replaced_by").get(0).has("planned")).isFalse();
     assertThat(item(page, old).path("replaced_by").get(0).path("no").asString())
         .isEqualTo("DEC-0002");
     assertThat(item(page, old).path("replaced_by").get(0).path("clause").asString()).isEqualTo("1");
@@ -299,8 +317,10 @@ class DecisionIntegrationTests {
         .isEqualTo("DEC-0001");
     assertThat(item(page, next).has("superseded")).isFalse();
 
-    // 남은 조항까지 대체되면 전부 대체
+    // 남은 조항을 바꾸려는 결정이 아직 제안이면 일부 대체 그대로, 승인되면 전부 대체
     link(other, old, 1, "대체", "2").andExpect(status().isCreated());
+    assertThat(item(list(), old).path("superseded").asString()).isEqualTo("일부 대체");
+    approve(other, 1);
     assertThat(item(list(), old).path("superseded").asString()).isEqualTo("전부 대체");
     assertThat(list("filter", "superseded:ne:전부 대체").path("total").asInt()).isEqualTo(2);
     assertThat(list("filter", "superseded:eq:전부 대체").path("total").asInt()).isEqualTo(1);
@@ -315,6 +335,92 @@ class DecisionIntegrationTests {
     assertThat(item(list(), next).path("related_requirements")).isEmpty();
   }
 
+  /** 그 결정의 상태를 반려로 하는 고치기 — 나머지는 읽은 그대로(제목만 바꿔 넣을 수 있다) */
+  private String rejection(String id, String title) throws Exception {
+    int lineId = read(id).path("field_values").path("dcl_lines").get(0).path("line_id").asInt();
+    return """
+    {"base_version":1,"title":"%s","field_values":{"dec.date":"2026-12-03","dec.owner":"%s",
+     "dec.context":"%s 맥락","dec.options":"다른 안","dec.result":"얻는 것과 치르는 것","dec.status":"반려",
+     "dcl_lines":[{"line_id":%d,"dcl.no":"1","dcl.text":"첫 조항"}]}}
+    """
+        .formatted(title, member, read(id).path("title").asString(), lineId);
+  }
+
+  @Test
+  void 반려는_승인_권한자만_한다_쓰기_권한만으로는_거부한다() throws Exception {
+    String target = create("반려할 결정", clause("a", "첫 조항"));
+    String withEdit = create("고치며 반려할 결정", clause("a", "첫 조항"));
+    Cookie writer = flows.workSession(owner, "writer@example.test", Seeds.ORG_ADMIN_ROLE);
+    Cookie approver = flows.workSession(owner, "approver@example.test", Seeds.MEMBER_ROLE);
+    flows.grantApprover(postgres, approver, project);
+
+    mvc.perform(flows.put("/api/v1/records/" + target, rejection(target, "반려할 결정"), writer))
+        .andExpect(status().isForbidden());
+    assertThat(read(target).path("field_values").path("dec.status").asString()).isEqualTo("제안");
+    assertThat(
+            Seeds.count(
+                postgres,
+                "select count(*) from mlaa.audit_log where decision = '거부' and action_id = 'P-BASELINE-CHANGE'"))
+        .isOne();
+
+    // 승인 권한만으로는 반려하면서 다른 것을 고치지 못하고, 상태만이면 반려한다
+    mvc.perform(flows.put("/api/v1/records/" + withEdit, rejection(withEdit, "제목도 바꾼다"), approver))
+        .andExpect(status().isForbidden());
+    mvc.perform(flows.put("/api/v1/records/" + target, rejection(target, "반려할 결정"), approver))
+        .andExpect(status().isOk());
+    assertThat(item(list(), target).path("field_values").path("dec.status").asString())
+        .isEqualTo("반려");
+    // 둘 다 가진 사람은 고치며 반려할 수 있다
+    mvc.perform(flows.put("/api/v1/records/" + withEdit, rejection(withEdit, "제목도 바꾼다"), admin))
+        .andExpect(status().isOk());
+
+    // 반려한 결정이 바꾸려던 것은 대체 예정도 아니다
+    String old = create("옛 결정", clause("a", "첫 조항"));
+    String proposal = create("바꾸려던 결정", clause("a", "첫 조항"));
+    link(proposal, old, 1, "대체", null).andExpect(status().isCreated());
+    assertThat(item(list(), old).path("superseded").asString()).isEqualTo("대체 예정");
+    mvc.perform(flows.put("/api/v1/records/" + proposal, rejection(proposal, "바꾸려던 결정"), approver))
+        .andExpect(status().isOk());
+    assertThat(item(list(), old).has("superseded")).isFalse();
+    assertThat(item(list(), old).path("replaced_by")).isEmpty();
+    assertThat(item(list(), proposal).path("replaces")).isEmpty();
+  }
+
+  @Test
+  void 에이전트_연결은_승인_권한이_있는_계정으로도_반려하지_못한다() throws Exception {
+    String target = create("연결이 반려할 결정", clause("a", "첫 조항"));
+    RecordUpdate request =
+        JsonMapper.builder().build().readValue(rejection(target, "연결이 반려할 결정"), RecordUpdate.class);
+
+    assertThatThrownBy(() -> records.update(connection(), UUID.fromString(target), request, null))
+        .isInstanceOfSatisfying(
+            MlaaException.class,
+            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.ACTION_NOT_PERMITTED));
+    assertThat(read(target).path("field_values").path("dec.status").asString()).isEqualTo("제안");
+  }
+
+  /** 승인 권한이 있는 계정(admin)을 책임 계정으로 하는 연결 주체 */
+  private CurrentAccount connection() throws Exception {
+    try (var db = DbAccounts.connectAsAdmin(postgres);
+        var statement = db.createStatement();
+        var row =
+            statement.executeQuery(
+                "select a.id, a.org_id, l.id, l.mem_id, a.kind from mlaa.account a join mlaa.account_link l"
+                    + " on l.org_id = a.org_id and l.acc_id = a.id and l.unlinked_at is null"
+                    + " where l.mem_id = '"
+                    + member
+                    + "'")) {
+      assertThat(row.next()).isTrue();
+      return CurrentAccount.projectConnection(
+          row.getObject(1, UUID.class),
+          row.getObject(2, UUID.class),
+          row.getObject(3, UUID.class),
+          row.getObject(4, UUID.class),
+          UUID.fromString("00000000-0000-7000-8000-0000000000e2"),
+          row.getString(5));
+    }
+  }
+
   @Test
   void 의사결정_관리대장은_대장_표와_결정마다의_본문을_싣는다() throws Exception {
     String old = create("옛 결정", clause("a", "첫 조항"));
@@ -322,15 +428,28 @@ class DecisionIntegrationTests {
     approve(old, 1);
     link(next, old, 1, "대체", "1").andExpect(status().isCreated());
 
+    // 대체하는 결정이 아직 제안이면 문서도 대체 예정으로 적는다
+    JsonNode planned =
+        flows.body(
+            mvc.perform(get("/api/v1/projects/" + project + "/documents/의사결정 기록").cookie(admin))
+                .andExpect(status().isOk()));
+    JsonNode plannedRow = planned.path("sections").get(0).path("rows").get(0).path("cells");
+    assertThat(plannedRow.path("status").asString()).isEqualTo("승인 · 대체 예정");
+    assertThat(plannedRow.path("replaced_by").asString()).isEqualTo("DEC-0002 조항 1(예정)");
+    assertThat(planned.path("sections").get(1).path("text").asString())
+        .contains("1. 첫 조항 — DEC-0002(으)로 대체 예정")
+        .doesNotContain("대체됨");
+    approve(next, 1);
+
     JsonNode document =
         flows.body(
             mvc.perform(get("/api/v1/projects/" + project + "/documents/의사결정 기록").cookie(admin))
                 .andExpect(status().isOk()));
     assertThat(document.path("form_name").asString()).isEqualTo("의사결정 관리대장");
-    // 승인되지 않은 결정이 들었으므로 검토본
-    assertThat(document.path("review_copy").asBoolean()).isTrue();
+    assertThat(planned.path("review_copy").asBoolean()).isTrue();
+    assertThat(document.path("review_copy").asBoolean()).isFalse();
     assertThat(document.path("summary").path("결정 수").asInt()).isEqualTo(2);
-    assertThat(document.path("summary").path("승인된 결정 수").asInt()).isEqualTo(1);
+    assertThat(document.path("summary").path("승인된 결정 수").asInt()).isEqualTo(2);
     JsonNode sections = document.path("sections");
     assertThat(sections).hasSize(3);
     JsonNode ledger = sections.get(0);

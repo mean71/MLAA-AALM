@@ -750,7 +750,7 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
             </div>
           ) : null}
           {openList.length ? (
-            <p className="mb-3 text-md text-tone-warning-fg">
+            <p data-design-id="PG-SCH-04:l-cr" className="mb-3 text-md text-tone-warning-fg">
               열린 변경 요청 {openChanges.data?.total ?? openList.length}건이 승인을 기다립니다 —{' '}
               {openList.map((request, index) => (
                 <Link

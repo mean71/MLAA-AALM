@@ -3,6 +3,7 @@ import { Link, useLocation, useSearchParams } from 'react-router';
 
 import type { WorkItem } from '../../../shared/api/generated/types.gen';
 import { canDoIn, useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import { MEDIA, useMediaQuery } from '../../../shared/hooks/use-media-query';
 import { formatDay } from '../../../shared/lib/when';
 import { Button, IconButton } from '../../../shared/ui/base/button';
 import { Checkbox, SelectField } from '../../../shared/ui/base/field';
@@ -38,6 +39,7 @@ import {
 } from '../model/work';
 import { WorkDiagram } from './work-diagram';
 import { WorkEditor } from './work-editor';
+import { WorkRaci } from './work-raci';
 
 const SCREEN = 'PG-SCH-01';
 const PAGE_SIZES = [25, 50, 100] as const;
@@ -49,11 +51,15 @@ const SORTS = [
   ['title', '이름 순'],
 ] as const;
 
-/** 보기 — 같은 작업을 표 · 간트 · 네트워크로 본다. 주소의 view 값에 남는다(표는 값 없음) */
+/**
+ * 보기 — 같은 작업을 간트 · 네트워크 · 표 · 책임 배정으로 본다. 고른 보기는 주소의 view 값에 남는다.
+ * 값이 없으면 넓은 폭은 간트, 휴대폰 폭은 표로 연다
+ */
 const VIEWS = [
-  { id: 'table', label: '표' },
   { id: 'gantt', label: '간트' },
   { id: 'net', label: '네트워크' },
+  { id: 'table', label: '표' },
+  { id: 'raci', label: '책임 배정' },
 ] as const;
 type View = (typeof VIEWS)[number]['id'];
 
@@ -364,14 +370,14 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     setTrashPage(1);
     setSearch(next);
   };
+  const wide = useMediaQuery(MEDIA.tablet);
   const askedView = search.get('view');
-  const view: View = askedView === 'gantt' || askedView === 'net' ? askedView : 'table';
-  const drawing = view !== 'table' && !trash;
+  const view: View = VIEWS.find((item) => item.id === askedView)?.id ?? (wide ? 'gantt' : 'table');
+  const drawing = (view === 'gantt' || view === 'net') && !trash;
+  // 보기를 바꿔도 고른 작업은 남는다
   const setView = (next: View) => {
     const params = new URLSearchParams(search);
-    if (next === 'table') params.delete('view');
-    else params.set('view', next);
-    setSelectedId(null);
+    params.set('view', next);
     setSearch(params);
   };
   const permissions = useProjectPermissions(projectId);
@@ -415,7 +421,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     page,
     size,
   };
-  const list = useWorkItems(projectId, query, !trash && !drawing);
+  const list = useWorkItems(projectId, query, !trash && view === 'table');
   // 전체 작업 수 — 거르기 없이 건수만 본다(쪽 크기와 무관하게 한 번)
   const everything = useWorkItems(projectId, { page: 1, size: 25 });
   const openIds = flat ? [] : [...expanded];
@@ -463,6 +469,12 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     await refresh();
   };
 
+  // 빈 글 — 조건을 걸었으면 조건 이야기, 아니면 첫 작업을 만드는 길
+  const emptyText = (narrowed: boolean) =>
+    narrowed || !canWrite
+      ? '조건에 맞는 작업이 없습니다'
+      : '작업이 아직 없습니다 — [작업 더하기]로 첫 작업을 만듭니다';
+
   const optional = [
     { key: 'actual_start', header: '실제 시작' },
     { key: 'actual_end', header: '실제 끝' },
@@ -484,7 +496,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
           </span>
         ) : null}
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {drawing ? null : (
+          {view !== 'table' ? null : (
             <span className="text-md text-text-muted" title="표에 보이는 줄 / 프로젝트의 모든 작업">
               {lines.length} / {everything.data?.total ?? '…'}
             </span>
@@ -570,7 +582,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
         }
         tools={
           <>
-            {drawing ? null : (
+            {view !== 'table' ? null : (
               <SelectField
                 label="정렬"
                 value={sort}
@@ -584,12 +596,13 @@ export function WorkListPage({ projectId }: { projectId: string }) {
               </SelectField>
             )}
             <Checkbox
+              data-design-id="PG-SCH-01:trash"
               label="휴지통"
               hint="켜면 삭제한 작업만 보입니다"
               checked={trash}
               onChange={(event) => showTrash(event.target.checked)}
             />
-            <details className={drawing ? 'hidden' : 'relative'}>
+            <details className={view !== 'table' ? 'hidden' : 'relative'}>
               <summary className="cursor-pointer text-md text-text-link">열 고르기</summary>
               <div className="absolute right-0 z-dropdown mt-1 grid w-max max-w-80 gap-2 rounded-md border border-surface-border bg-surface-popover p-3 shadow-md">
                 {optional.map((col) => (
@@ -641,6 +654,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
               projectId={projectId}
               kind={WORK_KIND}
               label="휴지통의 작업"
+              designId="PG-SCH-01:t-trash"
               canWrite={canWrite}
               page={trashPage}
               size={25}
@@ -677,11 +691,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
                       columns={columns}
                       rows={list.data ? lines : undefined}
                       rowKey={(row) => row.id}
-                      emptyText={
-                        flat || !canWrite
-                          ? '조건에 맞는 작업이 없습니다'
-                          : '작업이 아직 없습니다 — [작업 더하기]로 첫 작업을 만듭니다'
-                      }
+                      emptyText={emptyText(flat)}
                       paging={{
                         page,
                         size,
@@ -705,6 +715,22 @@ export function WorkListPage({ projectId }: { projectId: string }) {
                     </p>
                   ) : null}
                 </div>
+              ) : view === 'raci' ? (
+                <WorkRaci
+                  key={[keyword.trim(), status, level, overdue, mine].join('|')}
+                  projectId={projectId}
+                  query={{
+                    keyword: keyword.trim() || undefined,
+                    status: status || undefined,
+                    level: level || undefined,
+                    overdue,
+                    assigneeId: mine && myMemberId ? myMemberId : undefined,
+                  }}
+                  members={members}
+                  canAssign={canDoIn(permissions.data, 'P-ASSIGN')}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                />
               ) : (
                 <WorkDiagram
                   key={[view, keyword.trim(), status, level, overdue].join('|')}
@@ -721,6 +747,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
                   selectedId={selectedId}
                   onSelect={setSelectedId}
                   onTable={() => setView('table')}
+                  emptyText={emptyText(!!keyword.trim() || !!status || !!level || overdue)}
                 />
               )}
             </Tabs>

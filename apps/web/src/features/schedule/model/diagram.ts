@@ -59,13 +59,16 @@ export function spanOf(item: WorkItem): Span | null {
   return { start: Math.min(from, to), end: Math.max(from, to) };
 }
 
-/** 진한 부분의 비율 — 완료면 전부, 착수했으면 시작부터 오늘까지, 착수 전이면 0 */
-export function fillOf(item: WorkItem, span: Span, today: number): number {
-  if (item.status === '완료' || item.actual_end) return 1;
-  if (!item.actual_start) return 0;
-  const length = span.end - span.start + 1;
-  const done = Math.min(today, span.end) - span.start + 1;
-  return Math.min(1, Math.max(0.05, done / length));
+/**
+ * 진한 막대의 기간 — 실제로 착수한 날부터 오늘(끝났으면 끝난 날)까지.
+ * 착수 전이면 null. 완료인데 실제 날짜를 읽지 못하면 계획 기간 전부
+ */
+export function progressOf(item: WorkItem, span: Span | null, today: number): Span | null {
+  const start = dayNumber(item.actual_start);
+  const end = dayNumber(item.actual_end);
+  if (start === null) return item.status === '완료' || end !== null ? span : null;
+  const to = end ?? today;
+  return { start: Math.min(start, to), end: Math.max(start, to) };
 }
 
 /** 간트의 한 줄 */
@@ -79,7 +82,8 @@ export interface GanttRow {
   folded: boolean;
   /** 그릴 기간 — 묶음은 제 날짜가 없으면 읽은 하위 작업의 기간을 합친 것 */
   span: Span | null;
-  fill: number;
+  /** 진한 막대 — 실제 시작부터 오늘 · 실제 끝까지(계획 기간 밖으로 나갈 수 있다) */
+  progress: Span | null;
   milestone: boolean;
 }
 
@@ -138,7 +142,7 @@ export function ganttRows(
       group,
       folded: folded.has(item.id),
       span,
-      fill: span ? fillOf(item, span, today) : 0,
+      progress: span && !group ? progressOf(item, span, today) : null,
       milestone: valuesOf(item)['wbs.level'] === '마일스톤',
     });
   }
@@ -150,7 +154,10 @@ export function ganttAxis(
   rows: readonly GanttRow[],
   today: number,
 ): { from: number; days: number } {
-  const spans = rows.flatMap((row) => (row.span ? [row.span] : []));
+  const spans = rows.flatMap((row) => [
+    ...(row.span ? [row.span] : []),
+    ...(row.progress ? [row.progress] : []),
+  ]);
   if (!spans.length) return { from: today - 7, days: 28 };
   const from = Math.min(today, ...spans.map((span) => span.start)) - 3;
   const to = Math.max(today, ...spans.map((span) => span.end)) + 7;

@@ -13,6 +13,9 @@ let calls: Array<{ method: string; path: string; query: URLSearchParams; body: u
 let actions: string[] = [];
 let approvedVersion: number | undefined;
 let trashedAt: string | undefined;
+/** 책임 배정에서 정한 담당 — 연결된 업무 계정이 없는 구성원이면 서버가 담당으로 보이지 않는다 */
+let assignedTo: string | null = null;
+let linked = true;
 
 const TOP = {
   id: 'w1',
@@ -71,6 +74,7 @@ const LATER = {
     'wbs.due': '2026-12-15',
   },
   predecessors: [{ id: 'w2', wbs_no: '1.1' }],
+  actual_start: '2026-12-11T03:00:00Z',
 };
 const page = (items: unknown[]) => ({ items, total: items.length, page: 1, size: 50 });
 
@@ -84,7 +88,10 @@ const adapter: AxiosAdapter = (config) => {
   if (path === '/api/v1/me/permissions')
     data = { actions, project_archived: false, record_kind_actions: {} };
   else if (path === '/api/v1/projects/p1/members')
-    data = page([{ id: 'a1', mem_id: 'm1', member_name: '한지우' }]);
+    data = page([
+      { id: 'a1', mem_id: 'm1', member_name: '한지우' },
+      { id: 'a2', mem_id: 'm2', member_name: '박서연' },
+    ]);
   else if (path === '/api/v1/projects/p1/work-items') {
     const filter = query.getAll('filter');
     if (filter.includes('parent:eq:none')) data = page([TOP]);
@@ -110,7 +117,15 @@ const adapter: AxiosAdapter = (config) => {
     data = { status: '진행 중', waiting: '로그인 화면', waiting_kind: '앞 작업' };
   else if (path === '/api/v1/records/w1/assignment')
     data = { direct_assignment: { id: 'as1', member_id: 'm1' } };
-  else if (path === '/api/v1/records/w1' && config.method === 'get')
+  else if (path === '/api/v1/records/w2/assignment') {
+    if (config.method === 'put') assignedTo = (body as { member_id: string | null }).member_id;
+    data = assignedTo
+      ? {
+          direct_assignment: { id: 'as2', member_id: assignedTo },
+          ...(linked ? { shown_assignee: { member_id: assignedTo, inherited: false } } : {}),
+        }
+      : {};
+  } else if (path === '/api/v1/records/w1' && config.method === 'get')
     data = {
       ...TOP,
       kind: 'WBS 요소',
@@ -146,6 +161,8 @@ beforeEach(() => {
   actions = ['P-VIEW-CONTENT', 'P-TASK', 'P-ASSIGN'];
   approvedVersion = undefined;
   trashedAt = undefined;
+  assignedTo = null;
+  linked = true;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -172,7 +189,7 @@ const listCalls = () =>
   calls.filter((call) => call.path === '/api/v1/projects/p1/work-items' && call.method === 'get');
 
 test('목록 — 맨 위 작업만 한 쪽 읽고, 담당은 구성원 이름으로, 셈한 값과 다음 작업을 보인다', async () => {
-  show('/projects/p1/work');
+  show('/projects/p1/work?view=table');
   const table = await screen.findByRole('table', { name: '작업 표' });
   await within(table).findByRole('link', { name: '로그인' });
   expect(listCalls()[0].query.getAll('filter')).toEqual(['parent:eq:none']);
@@ -199,7 +216,7 @@ test('목록 — 맨 위 작업만 한 쪽 읽고, 담당은 구성원 이름으
 });
 
 test('목록 — 누른 줄의 하위 작업만 그때 읽어 같은 표에 들여 잇는다', async () => {
-  show('/projects/p1/work');
+  show('/projects/p1/work?view=table');
   const table = await screen.findByRole('table', { name: '작업 표' });
   fireEvent.click(await within(table).findByRole('button', { name: '하위 작업 펼치기' }));
   // 표 안의 표를 만들지 않는다 — 하위 작업은 같은 표의 줄이다
@@ -211,7 +228,7 @@ test('목록 — 누른 줄의 하위 작업만 그때 읽어 같은 표에 들�
 });
 
 test('목록 — 조건을 걸면 계층을 접지 않고 맞는 작업을 서버에서 걸러 읽는다', async () => {
-  show('/projects/p1/work');
+  show('/projects/p1/work?view=table');
   await screen.findByRole('table', { name: '작업 표' });
   // 거르기는 도구 줄 한 줄에 바로 있다
   fireEvent.click(screen.getByRole('checkbox', { name: '마감 지난 것만' }));
@@ -223,7 +240,7 @@ test('목록 — 조건을 걸면 계층을 접지 않고 맞는 작업을 서�
 
 test('목록 — 쓰기 권한이 없으면 작업 더하기가 없다', async () => {
   actions = ['P-VIEW-CONTENT'];
-  show('/projects/p1/work');
+  show('/projects/p1/work?view=table');
   await screen.findByRole('table', { name: '작업 표' });
   await waitFor(() =>
     expect(calls.some((call) => call.path === '/api/v1/me/permissions')).toBe(true),
@@ -306,7 +323,7 @@ test('상세 — [삭제]는 그 자리에서 한 번 확인받고 휴지통으�
   expect(calls.some((call) => call.path.endsWith('/delete'))).toBe(false);
   fireEvent.click(await screen.findByRole('button', { name: '휴지통으로 옮기기' }));
   expect(await screen.findByText('휴지통으로 옮겼습니다')).toBeInTheDocument();
-  expect(screen.getByRole('table', { name: '작업 표' })).toBeInTheDocument();
+  expect(screen.getByRole('tablist', { name: '보기' })).toBeInTheDocument();
   const sent = calls.find((call) => call.path === '/api/v1/records/w1/delete');
   expect(sent?.method).toBe('post');
   expect(sent?.body).toEqual({ base_version: 1 });
@@ -392,7 +409,7 @@ test('상세 — 휴지통에 있는 작업은 읽기만 되고 [복원]으로 �
 });
 
 test('목록 — 휴지통을 켜면 지운 작업만 쪽으로 읽고, 줄에서 복원하거나 상세로 간다', async () => {
-  show('/projects/p1/work?trash=1');
+  show('/projects/p1/work?trash=1&view=table');
   const trash = await screen.findByRole('table', { name: '휴지통의 작업' });
   expect(await within(trash).findByText('로그인 화면')).toBeInTheDocument();
   expect(screen.queryByRole('table', { name: '작업 표' })).not.toBeInTheDocument();
@@ -416,17 +433,24 @@ test('목록 — 휴지통을 켜면 지운 작업만 쪽으로 읽고, 줄에�
   expect(await screen.findByRole('table', { name: '작업 표' })).toBeInTheDocument();
 });
 
-test('보기 — 탭으로 간트를 고르면 주소에 남고, 계층을 접지 않은 작업을 100건씩 읽어 막대로 그린다', async () => {
-  show('/projects/p1/work');
-  fireEvent.click(await screen.findByRole('tab', { name: '간트' }));
+test('보기 — 보기 값 없이 열면 간트로 열리고, 계층을 접지 않은 작업을 100건씩 읽어 막대로 그린다', async () => {
+  const view = show('/projects/p1/work');
+  expect((await screen.findAllByRole('tab')).map((tab) => tab.textContent)).toEqual([
+    '간트',
+    '네트워크',
+    '표',
+    '책임 배정',
+  ]);
   const names = await screen.findAllByRole('button', { name: /로그인 시험 · 시작 예정/ });
   expect(names[0]).toHaveAccessibleName(
-    '1.2 로그인 시험 · 시작 예정 26. 12. 11. · 마감 26. 12. 15. · 다음 예정',
+    '1.2 로그인 시험 · 시작 예정 26. 12. 11. · 마감 26. 12. 15. · 실제 시작 26. 12. 11. · 다음 예정',
   );
   expect(screen.getByRole('tab', { name: '간트' })).toHaveAttribute('aria-selected', 'true');
   const read = listCalls().find((call) => call.query.get('size') === '100');
   expect(read?.query.getAll('filter')).toEqual([]);
   expect(read?.query.get('page')).toBe('1');
+  // 착수한 작업에는 실제 시작부터 오늘까지의 진한 막대가 따로 놓인다
+  expect(view.container.querySelectorAll('[data-progress]')).toHaveLength(1);
   // 기간이 빈 작업은 막대 대신 글로
   expect(screen.getByText('날짜 없음')).toBeInTheDocument();
   // 묶음 머리를 접으면 하위 작업 줄이 빠진다
@@ -439,6 +463,8 @@ test('보기 — 탭으로 간트를 고르면 주소에 남고, 계층을 접�
   // 같은 내용을 표로 읽는 길
   fireEvent.click(screen.getByRole('button', { name: '보기 「표」' }));
   expect(await screen.findByRole('table', { name: '작업 표' })).toBeInTheDocument();
+  // 보기를 바꿔도 고른 작업은 남는다
+  expect(screen.getByRole('complementary', { name: '고른 작업' })).toBeInTheDocument();
 });
 
 test('보기 — 주소의 view=net으로 열면 네트워크가 작업을 상자로, 앞 작업을 화살표로 그린다', async () => {
@@ -449,4 +475,59 @@ test('보기 — 주소의 view=net으로 열면 네트워크가 작업을 상�
   expect(screen.queryByRole('table', { name: '작업 표' })).not.toBeInTheDocument();
   fireEvent.click(within(figure).getByRole('button', { name: /^1 로그인 —/ }));
   expect(await screen.findByRole('complementary', { name: '고른 작업' })).toBeInTheDocument();
+});
+
+test('책임 배정 — 작업 × 구성원 행렬에서 칸을 눌러 담당을 정하고, 담당인 칸은 한 번 확인한 뒤 해제한다', async () => {
+  show('/projects/p1/work?view=raci');
+  const matrix = await screen.findByRole('table', { name: '작업 책임 행렬' });
+  expect(
+    await within(matrix).findByRole('columnheader', { name: '한지우 · 1' }),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/담당 없음 — 이 쪽 2건 가운데/)).toHaveTextContent('1 담당 없음');
+  // 한 쪽 50줄 — 계층을 접지 않고 읽는다
+  const read = listCalls().find((call) => call.query.get('size') === '50');
+  expect(read?.query.getAll('filter')).toEqual([]);
+  // 담당 없는 작업의 칸을 누르면 그 구성원이 담당이 된다
+  fireEvent.click(
+    within(matrix).getByRole('button', { name: '1.1 로그인 화면 — 박서연: 담당 아님' }),
+  );
+  expect(await screen.findByText('담당을 정했습니다')).toBeInTheDocument();
+  const put = calls.find(
+    (call) => call.path === '/api/v1/records/w2/assignment' && call.method === 'put',
+  );
+  expect(put?.body).toEqual({ member_id: 'm2', current_assignment_id: null });
+  // 담당인 칸은 바로 해제하지 않고 한 번 묻는다
+  fireEvent.click(within(matrix).getByRole('button', { name: '1 로그인 — 한지우: 담당' }));
+  const ask = screen.getByRole('alertdialog', { name: '담당 해제 확인' });
+  expect(
+    calls.some((call) => call.path === '/api/v1/records/w1/assignment' && call.method === 'put'),
+  ).toBe(false);
+  fireEvent.click(within(ask).getByRole('button', { name: '해제' }));
+  expect(await screen.findByText('담당을 해제했습니다')).toBeInTheDocument();
+  expect(
+    calls.find((call) => call.path === '/api/v1/records/w1/assignment' && call.method === 'put')
+      ?.body,
+  ).toEqual({ member_id: null, current_assignment_id: 'as1' });
+});
+
+test('책임 배정 — 담당을 정할 권한이 없으면 칸이 눌리지 않고 읽기만 한다', async () => {
+  actions = ['P-VIEW-CONTENT'];
+  show('/projects/p1/work?view=raci');
+  const matrix = await screen.findByRole('table', { name: '작업 책임 행렬' });
+  expect(await within(matrix).findByLabelText('1 로그인 — 한지우: 담당')).toHaveTextContent('R');
+  expect(within(matrix).queryByRole('button', { name: /담당 아님/ })).not.toBeInTheDocument();
+  expect(screen.getByText(/담당을 정할 권한이 없어 읽기만 합니다/)).toBeInTheDocument();
+});
+
+test('책임 배정 — 정한 구성원에게 연결된 업무 계정이 없어 담당으로 보이지 않으면 그 까닭을 알린다', async () => {
+  linked = false;
+  show('/projects/p1/work?view=raci');
+  const matrix = await screen.findByRole('table', { name: '작업 책임 행렬' });
+  fireEvent.click(
+    await within(matrix).findByRole('button', { name: '1.1 로그인 화면 — 박서연: 담당 아님' }),
+  );
+  expect(
+    await screen.findByText(/박서연 님을 담당으로 적었지만 연결된 업무 계정이 없어/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText('담당을 정했습니다')).not.toBeInTheDocument();
 });

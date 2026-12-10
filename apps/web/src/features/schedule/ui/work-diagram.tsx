@@ -27,6 +27,7 @@ export function WorkDiagram({
   selectedId,
   onSelect,
   onTable,
+  emptyText,
 }: {
   projectId: string;
   view: 'gantt' | 'net';
@@ -38,6 +39,8 @@ export function WorkDiagram({
   onSelect: (id: string | null) => void;
   /** 보기 「표」로 */
   onTable: () => void;
+  /** 그릴 작업이 없을 때의 글 — 조건을 걸었는지, 작업을 더할 수 있는지에 따라 다르다 */
+  emptyText: string;
 }) {
   const [chunk, setChunk] = useState(1);
   const [folded, setFolded] = useState<ReadonlySet<string> | null>(null);
@@ -141,6 +144,7 @@ export function WorkDiagram({
           onSelect={(id) => onSelect(selectedId === id ? null : id)}
           onFold={fold}
           today={today}
+          emptyText={emptyText}
         />
       ) : graph ? (
         <>
@@ -190,7 +194,7 @@ export function WorkDiagram({
             />
           ) : (
             <p className="rounded-md border border-surface-border bg-surface-raised p-4 text-md text-text-subtle">
-              조건에 맞는 작업이 없습니다
+              {emptyText}
             </p>
           )}
           <p className="text-md text-text-muted">

@@ -4,7 +4,7 @@ import {
   axisMonths,
   dayNumber,
   dependencyLines,
-  fillOf,
+  progressOf,
   ganttAxis,
   ganttRows,
   networkGraph,
@@ -48,12 +48,20 @@ test('기간 — 시작 예정 ~ 마감, 하나만 있으면 그 하루, 둘 다
   expect(D('2026-12-02') - D('2026-12-01')).toBe(1);
 });
 
-test('진한 부분 — 착수 전 0, 착수했으면 오늘까지, 완료면 전부', () => {
-  const span = { start: 10, end: 19 };
-  expect(fillOf(item('a', '1'), span, 14)).toBe(0);
-  expect(fillOf(item('a', '1', { actual_start: '2026-12-01T00:00:00Z' }), span, 14)).toBe(0.5);
-  expect(fillOf(item('a', '1', { actual_start: '2026-12-01T00:00:00Z' }), span, 99)).toBe(1);
-  expect(fillOf(item('a', '1', { status: '완료' }), span, 10)).toBe(1);
+test('진한 막대 — 착수 전이면 없음, 착수했으면 실제 시작부터 오늘까지, 끝났으면 실제 끝까지', () => {
+  const span = { start: D('2026-12-01'), end: D('2026-12-10') };
+  expect(progressOf(item('a', '1'), span, D('2026-12-05'))).toBeNull();
+  expect(
+    progressOf(item('a', '1', { actual_start: '2026-12-03T09:00:00Z' }), span, D('2026-12-05')),
+  ).toEqual({ start: D('2026-12-03'), end: D('2026-12-05') });
+  expect(
+    progressOf(
+      item('a', '1', { actual_start: '2026-12-03T09:00:00Z', actual_end: '2026-12-12T09:00:00Z' }),
+      span,
+      D('2026-12-20'),
+    ),
+  ).toEqual({ start: D('2026-12-03'), end: D('2026-12-12') });
+  expect(progressOf(item('a', '1', { status: '완료' }), span, D('2026-12-05'))).toEqual(span);
 });
 
 test('간트 줄 — 받은 차례 그대로, 접은 묶음의 하위는 빼고, 날짜 없는 묶음은 하위의 기간을 합친다', () => {

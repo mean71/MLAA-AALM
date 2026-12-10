@@ -27,12 +27,15 @@ const day = (value: unknown) => formatDay(dayIso(value)) || '미정';
 /** 줄의 읽어 주는 이름 — 번호 · 이름 · 기간 · 상태 */
 function rowLabel(row: GanttRow): string {
   const values = valuesOf(row.item);
-  return `${row.item.wbs_no ?? ''} ${row.item.title ?? ''} · 시작 예정 ${day(values['wbs.start_plan'])} · 마감 ${day(values['wbs.due'])} · ${row.item.status}`;
+  const actual =
+    (row.item.actual_start ? ` · 실제 시작 ${formatDay(row.item.actual_start)}` : '') +
+    (row.item.actual_end ? ` · 실제 끝 ${formatDay(row.item.actual_end)}` : '');
+  return `${row.item.wbs_no ?? ''} ${row.item.title ?? ''} · 시작 예정 ${day(values['wbs.start_plan'])} · 마감 ${day(values['wbs.due'])}${actual} · ${row.item.status}`;
 }
 
 /**
  * 간트(읽기) — 왼쪽은 작업(묶음 머리 · 작업 줄), 오른쪽은 날짜 축의 막대.
- * 연한 바탕은 계획, 진한 색은 착수해서 지금까지, 전부 진하면 완료. 고치는 곳은 작업 상세다.
+ * 연한 막대는 계획, 진한 막대는 실제(착수한 날 ~ 오늘 또는 끝난 날). 고치는 곳은 작업 상세다.
  */
 export function WorkGantt({
   rows,
@@ -43,6 +46,7 @@ export function WorkGantt({
   onSelect,
   onFold,
   today,
+  emptyText,
 }: {
   rows: readonly GanttRow[];
   lines: ReadonlyArray<{ from: string; to: string }>;
@@ -53,6 +57,8 @@ export function WorkGantt({
   onSelect: (id: string) => void;
   onFold: (id: string) => void;
   today: number;
+  /** 그릴 작업이 없을 때의 글 */
+  emptyText: string;
 }) {
   const [step, setStep] = useState(2);
   const width = WIDTHS[step];
@@ -111,8 +117,9 @@ export function WorkGantt({
         <details data-design-id="PG-SCH-01:key" className="text-md text-text-muted">
           <summary className="cursor-pointer text-text-link">범례</summary>
           <p className="mt-1">
-            막대는 시작 예정 ~ 마감. 연한 바탕은 계획, 진한 색은 착수해서 오늘까지, 전부 진하면
-            완료입니다. 막대 색은 상태, 붉은 테두리는 마감 지남, 마름모는 마일스톤, 가는 막대는
+            연한 막대는 계획(시작 예정 ~ 마감), 진한 막대는 실제 — 착수한 날부터 오늘까지, 끝났으면
+            끝난 날까지입니다. 진한 막대가 연한 막대 밖으로 나가면 계획보다 일찍 시작했거나 늦게
+            끝난 것입니다. 막대 색은 상태, 붉은 테두리는 마감 지남, 마름모는 마일스톤, 가는 막대는
             묶음(하위 작업의 기간), 세로 선은 오늘, 화살표는 앞 작업 → 뒤 작업입니다. 날짜는 작업
             상세의 본문에서 고칩니다.
           </p>
@@ -270,13 +277,20 @@ export function WorkGantt({
                             : undefined,
                         }}
                         onClick={() => onSelect(row.item.id)}
-                      >
-                        <span
-                          className="absolute inset-y-0 left-0"
-                          style={{ width: `${row.fill * 100}%`, background: color }}
-                        />
-                      </button>
+                      ></button>
                     )}
+                    {row.span && row.progress && !row.milestone ? (
+                      <span
+                        aria-hidden="true"
+                        data-progress=""
+                        className="pointer-events-none absolute top-2 h-4 rounded-sm"
+                        style={{
+                          left: left(row.progress.start),
+                          width: (row.progress.end - row.progress.start + 1) * width,
+                          background: color,
+                        }}
+                      />
+                    ) : null}
                   </div>
                 );
               })}
@@ -322,7 +336,7 @@ export function WorkGantt({
         </div>
       ) : (
         <p className="rounded-md border border-surface-border bg-surface-raised p-4 text-md text-text-subtle">
-          조건에 맞는 작업이 없습니다
+          {emptyText}
         </p>
       )}
     </figure>

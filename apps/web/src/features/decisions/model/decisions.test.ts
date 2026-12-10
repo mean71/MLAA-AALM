@@ -7,7 +7,6 @@ import {
   proposalChanges,
   replacedBy,
   shownStatus,
-  supersededOf,
   today,
   toFieldValues,
   type ClauseLine,
@@ -24,19 +23,10 @@ test('보이는 상태 — 반려 · 폐기는 저장 값, 지금 판이 승인�
   expect(shownStatus('폐기', 3, 2)).toBe('폐기');
 });
 
-test('대체 표시 — 조항이 모두 대체되거나 결정 전체가 대체되면 전부 대체', () => {
-  const clauses = [clause('1', 1), clause('2', 2)];
-  expect(supersededOf(clauses, [])).toBeUndefined();
-  expect(supersededOf(clauses, [{ id: 'b', no: '', clause: '1' }])).toBe('일부 대체');
-  expect(
-    supersededOf(clauses, [
-      { id: 'b', no: '', clause: '1' },
-      { id: 'c', no: '', clause: '2' },
-    ]),
-  ).toBe('전부 대체');
-  expect(supersededOf(clauses, [{ id: 'b', no: '' }])).toBe('전부 대체');
+test('대체한 결정 — 결정 전체를 대체한 것은 모든 조항에 닿고, 조항을 지정하면 그 조항에만', () => {
   expect(replacedBy('2', [{ id: 'b', no: '', clause: '1' }])).toEqual([]);
   expect(replacedBy('2', [{ id: 'b', no: '' }])).toHaveLength(1);
+  expect(replacedBy('1', [{ id: 'b', no: '', clause: '1', planned: true }])).toHaveLength(1);
   expect(linkedText({ no: 'DEC-0002', clause: '1' })).toBe('DEC-0002 조항 1');
   expect(linkedText({ no: 'DEC-0002' })).toBe('DEC-0002');
 });

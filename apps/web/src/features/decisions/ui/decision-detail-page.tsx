@@ -45,15 +45,12 @@ import {
   replacedBy,
   shownStatus,
   statusTone,
-  supersededOf,
-  toFieldValues,
   type StoredStatus,
 } from '../model/decisions';
 import { DecisionEditor } from './decision-editor';
 import { decisionDay } from './decisions-page';
 import {
   DecisionName,
-  incomingReplaces,
   RelationsTable,
   SupersedeForm,
   useDecisionRelations,
@@ -170,7 +167,6 @@ export function DecisionDetailPage({
   const approvedNow = data.approved_version !== undefined && data.approved_version === version;
   const trashed = !!data.trashed_at;
   const clauses = values['dcl_lines'] ?? [];
-  const incoming = incomingReplaces(links.relations);
   const before =
     version > 1 && previous.data
       ? (readDecisionValues(valuesOf(previous.data))['dcl_lines'] ?? [])
@@ -181,9 +177,12 @@ export function DecisionDetailPage({
     const old = before.find((item) => item.line_id === line.line_id);
     return !old ? '더함' : old['dcl.text'] !== line['dcl.text'] ? '바뀜' : '같음';
   };
-  const related = listed.data?.items.find((row) => row.id === decisionId)?.related_requirements;
+  const row = listed.data?.items.find((item) => item.id === decisionId);
+  const related = row?.related_requirements;
+  // 대체 표시와 대체한(대체할) 결정 — 대체하는 결정이 승인본인지는 서버가 가른다
+  const incoming = row?.replaced_by ?? [];
+  const superseded = row?.superseded;
   const openChangeCount = openChanges.data?.total;
-  const superseded = links.loaded ? supersededOf(clauses, incoming) : undefined;
   const reload = () => {
     void refresh();
     links.refetch();
@@ -227,7 +226,7 @@ export function DecisionDetailPage({
       '채택했습니다',
       '채택하지 못했습니다',
     );
-  // 반려 — 상태를 반려로 한 새 버전을 남긴다
+  // 반려 — 상태만 바꾼 새 버전을 남긴다(승인 권한자의 일이라 다른 칸은 읽은 그대로 보낸다)
   const onReject = () =>
     run(
       () =>
@@ -235,7 +234,7 @@ export function DecisionDetailPage({
           decisionId,
           version,
           data.title ?? '',
-          toFieldValues(draftOf(data.title ?? '', values), '반려'),
+          { ...(valuesOf(data) as Record<string, unknown>), 'dec.status': '반려' },
           crypto.randomUUID(),
         ),
       '반려했습니다',
@@ -335,7 +334,7 @@ export function DecisionDetailPage({
                   편집
                 </Button>
               ) : null}
-              {writable && stored === '제안' ? (
+              {!viewing && !trashed && stored === '제안' && canApprove ? (
                 <Button
                   data-design-id="PG-DEC-03:b-rej"
                   disabled={busy}
@@ -493,7 +492,9 @@ export function DecisionDetailPage({
                     current
                       ? {
                           active: (line) =>
-                            replacedBy(line['dcl.no'] as string | undefined, incoming).length > 0,
+                            replacedBy(line['dcl.no'] as string | undefined, incoming).some(
+                              (link) => !link.planned,
+                            ),
                           cell: (key) =>
                             key === 'dcl.text' ? (
                               <span className="text-text-muted">대체됨 — 옮겨 간 결정은 옆 칸</span>
@@ -510,11 +511,12 @@ export function DecisionDetailPage({
                         return by.length ? (
                           <span className="flex flex-col">
                             {by.map((link) => (
-                              <DecisionName
-                                key={link.id}
-                                projectId={projectId}
-                                recordId={link.id}
-                              />
+                              <span key={link.id} className="flex flex-wrap items-center gap-1">
+                                <DecisionName projectId={projectId} recordId={link.id} />
+                                {link.planned ? (
+                                  <StatusBadge tone="neutral">대체 예정</StatusBadge>
+                                ) : null}
+                              </span>
                             ))}
                           </span>
                         ) : (

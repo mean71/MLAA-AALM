@@ -243,8 +243,9 @@ export function WorkDiagram({
               {...(zoom === undefined ? {} : { zoom })}
               onZoom={(value) =>
                 setZoom((before) =>
-                  // 처음 열 때 부품이 고르는 가장 작은 배율은 글자가 작다 — 읽히는 배율로 올려 연다(사람이 줄이면 그대로)
-                  value === OPEN_FLOOR && (before === undefined || before > READABLE)
+                  // 처음 열 때 · 칸 크기가 바뀔 때 부품이 고르는 가장 작은 배율은 글자가 작다 — 읽히는 배율로 올려 연다.
+                  // 사람이 한 칸씩 줄여 내려온 값(바로 앞이 읽히는 배율보다 작음)은 그대로 둔다
+                  value === OPEN_FLOOR && (before === undefined || before >= READABLE)
                     ? READABLE
                     : value,
                 )

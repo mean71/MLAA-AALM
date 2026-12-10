@@ -2,21 +2,25 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 
 import type { WorkItem } from '../../../shared/api/generated/types.gen';
+import { HttpError } from '../../../shared/api/http-error';
 import { canDoIn, useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import { useRecord } from '../../../shared/api/use-record';
 import { MEDIA, useMediaQuery } from '../../../shared/hooks/use-media-query';
 import { formatDay } from '../../../shared/lib/when';
 import { Button, IconButton } from '../../../shared/ui/base/button';
-import { Checkbox, SelectField } from '../../../shared/ui/base/field';
+import { Checkbox, SelectField, TextField } from '../../../shared/ui/base/field';
 import { ListConditionBar } from '../../../shared/ui/list-conditions/list-condition-bar';
 import { LinkButton } from '../../../shared/ui/base/link-button';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { Tabs } from '../../../shared/ui/base/tabs';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
-import { ErrorState } from '../../../shared/ui/state/state-panel';
+import { ErrorState, errorMessage } from '../../../shared/ui/state/state-panel';
 import { useSession } from '../../foundation/auth';
 import { TrashList, valuesOf } from '../../foundation/records';
 import {
   createWork,
+  linkDependency,
+  saveWork,
   useDependencies,
   useMemberNames,
   useMyMemberId,
@@ -27,12 +31,15 @@ import {
   type WorkListQuery,
 } from '../api/work';
 import {
+  DEPENDENCY_KINDS,
   EMPTY_DRAFT,
   LEVELS,
+  PHASES,
   SHOWN_STATUSES,
   WORK_KIND,
   dayIso,
   hasChildren,
+  phaseLabel,
   statusTone,
   toFieldValues,
   type WorkDraft,
@@ -129,6 +136,13 @@ function useColumns(
       ),
     },
     {
+      key: 'phase',
+      header: '단계',
+      phone: false,
+      className: NOWRAP,
+      cell: (row) => (row.phase ? phaseLabel(row.phase) : '—'),
+    },
+    {
       key: 'level',
       header: '계층',
       className: NOWRAP,
@@ -216,14 +230,237 @@ function useColumns(
   return columns;
 }
 
-/** 옆 — 고른 작업의 선행 · 후행(없으면 다음 작업) */
+const failureOf = (cause: unknown) =>
+  (cause instanceof HttpError && (cause.errors[0]?.message || cause.detail)) || errorMessage(cause);
+
+/**
+ * 옆 상자의 편집 — 고른 작업의 기간(시작 예정 · 마감)과 선행. 작업 상세에서 고치는 것과 같은 쓰기다.
+ * 승인된 작업이나 권한이 없으면 값과 까닭만 보인다
+ */
+function SelectedEdit({
+  projectId,
+  workId,
+  canWrite,
+}: {
+  projectId: string;
+  workId: string;
+  canWrite: boolean;
+}) {
+  const record = useRecord({ path: { record_id: workId } });
+  const refresh = useWorkRefresh();
+  const [start, setStart] = useState<string | null>(null);
+  const [due, setDue] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [keyword, setKeyword] = useState('');
+  const [beforeId, setBeforeId] = useState('');
+  const [kind, setKind] = useState<(typeof DEPENDENCY_KINDS)[number]>('실행 선행');
+  const requestKey = useRef<string | null>(null);
+  const candidates = useWorkItems(
+    projectId,
+    { keyword: keyword.trim() || undefined, page: 1, size: 25 },
+    adding,
+  );
+  if (!record.data) return null;
+  const values = valuesOf(record.data);
+  const saved = (key: string) => (typeof values[key] === 'string' ? (values[key] as string) : '');
+  const approved = record.data.approved_version === record.data.version;
+  const trashed = !!record.data.trashed_at;
+  const editable = canWrite && !approved && !trashed;
+  const startNow = start ?? saved('wbs.start_plan');
+  const dueNow = due ?? saved('wbs.due');
+  const changed = startNow !== saved('wbs.start_plan') || dueNow !== saved('wbs.due');
+  const reversed = !!startNow && !!dueNow && dueNow < startNow;
+  const why = trashed
+    ? '휴지통에 있는 작업입니다'
+    : approved
+      ? '승인된 작업은 바로 고치지 못합니다 — 자세히 보기에서 변경 요청으로 바꿉니다'
+      : '작업을 고칠 권한이 없습니다';
+
+  const run = async (work: (key: string) => Promise<void>, done: string) => {
+    setBusy(true);
+    setNote(null);
+    setFailure(null);
+    try {
+      requestKey.current ??= crypto.randomUUID();
+      await work(requestKey.current);
+      requestKey.current = null;
+      setNote(done);
+      await Promise.all([refresh(), record.refetch()]);
+      return true;
+    } catch (cause) {
+      if (cause instanceof HttpError && cause.status !== 0) requestKey.current = null;
+      setFailure(failureOf(cause));
+      if (cause instanceof HttpError && cause.status === 409) await record.refetch();
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const savePeriod = () => {
+    const next: Record<string, unknown> = { ...values };
+    if (startNow) next['wbs.start_plan'] = startNow;
+    else delete next['wbs.start_plan'];
+    if (dueNow) next['wbs.due'] = dueNow;
+    else delete next['wbs.due'];
+    void run(
+      (key) => saveWork(workId, record.data.version, next, key),
+      '기간을 저장했습니다 — 새 버전이 됐습니다',
+    ).then((ok) => {
+      if (!ok) return;
+      setStart(null);
+      setDue(null);
+    });
+  };
+  const link = () =>
+    void run(
+      (key) => linkDependency(workId, beforeId, kind, record.data.version, key),
+      '선행을 이었습니다',
+    ).then((ok) => {
+      if (!ok) return;
+      setAdding(false);
+      setBeforeId('');
+      setKeyword('');
+    });
+
+  return (
+    <section aria-label="기간과 선행 고치기" className="flex flex-col gap-2">
+      <h3 className="text-md font-semibold text-text-strong">
+        {record.data.no} {record.data.title}
+      </h3>
+      {editable ? (
+        <>
+          <TextField
+            data-design-id="PG-SCH-01:s-start"
+            label="시작 예정"
+            type="date"
+            optional
+            value={startNow}
+            disabled={busy}
+            onChange={(event) => setStart(event.target.value)}
+          />
+          <TextField
+            data-design-id="PG-SCH-01:s-due"
+            label="마감"
+            type="date"
+            optional
+            value={dueNow}
+            disabled={busy}
+            error={reversed ? '마감이 시작 예정보다 앞입니다' : undefined}
+            onChange={(event) => setDue(event.target.value)}
+          />
+          {changed ? (
+            <div className="flex gap-2">
+              <Button
+                data-design-id="PG-SCH-01:b-s-save"
+                variant="primary"
+                disabled={busy || reversed}
+                onClick={savePeriod}
+              >
+                기간 저장
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  setStart(null);
+                  setDue(null);
+                }}
+              >
+                되돌리기
+              </Button>
+            </div>
+          ) : null}
+          {adding ? (
+            <div className="flex flex-col gap-2 rounded-md border border-surface-border p-2">
+              <TextField
+                label="앞 작업 찾기"
+                type="search"
+                optional
+                hint="번호나 이름으로 좁힙니다"
+                value={keyword}
+                onChange={(event) => setKeyword(event.target.value)}
+              />
+              <SelectField
+                label="앞 작업"
+                value={beforeId}
+                onChange={(event) => setBeforeId(event.target.value)}
+              >
+                <option value="">고르세요</option>
+                {(candidates.data?.items ?? [])
+                  .filter((item) => item.id !== workId)
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.wbs_no} {item.title}
+                    </option>
+                  ))}
+              </SelectField>
+              <SelectField
+                label="의존 종류"
+                value={kind}
+                onChange={(event) =>
+                  setKind(event.target.value as (typeof DEPENDENCY_KINDS)[number])
+                }
+              >
+                {DEPENDENCY_KINDS.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </SelectField>
+              <div className="flex gap-2">
+                <Button variant="primary" disabled={busy || !beforeId} onClick={link}>
+                  잇기
+                </Button>
+                <Button disabled={busy} onClick={() => setAdding(false)}>
+                  취소
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <Button data-design-id="PG-SCH-01:b-s-add" onClick={() => setAdding(true)}>
+                선행 잇기
+              </Button>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <p data-design-id="PG-SCH-01:s-start" className="text-md">
+            시작 예정 {day(saved('wbs.start_plan'))}
+          </p>
+          <p data-design-id="PG-SCH-01:s-due" className="text-md">
+            마감 {day(saved('wbs.due'))}
+          </p>
+          <p className="text-sm text-text-subtle">{why}</p>
+        </>
+      )}
+      {note ? (
+        <p role="status" className="text-md text-status-success">
+          {note}
+        </p>
+      ) : null}
+      {failure ? (
+        <p role="alert" className="text-md text-status-danger">
+          {failure}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** 옆 — 고른 작업의 기간 · 선행 · 후행(없으면 다음 작업) */
 function SelectedWork({
   projectId,
   workId,
+  canWrite,
   onClose,
 }: {
   projectId: string;
   workId: string;
+  canWrite: boolean;
   onClose: () => void;
 }) {
   const dependencies = useDependencies(workId);
@@ -237,6 +474,7 @@ function SelectedWork({
       className="flex w-full flex-col gap-3 rounded-md border border-surface-border bg-surface-raised p-4"
     >
       <h2 className="text-xl font-semibold text-text-strong">고른 작업</h2>
+      <SelectedEdit projectId={projectId} workId={workId} canWrite={canWrite} />
       {waiting ? (
         <p data-design-id="PG-SCH-01:s-block" className="text-md text-status-warning">
           끝나지 않은 선행 {waiting}건
@@ -345,6 +583,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     (SHOWN_STATUSES as readonly string[]).includes(askedStatus) ? askedStatus : '',
   );
   const [level, setLevel] = useState('');
+  const [phase, setPhase] = useState('');
   const [overdue, setOverdue] = useState(false);
   const [mine, setMine] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -408,13 +647,15 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const refresh = useWorkRefresh();
 
   // 조건을 걸거나 차례를 바꾸면 계층을 접지 않고 맞는 작업을 한 줄씩 보인다. 아니면 맨 위 작업만 읽고 누른 줄만 펼친다
-  const filterCount = Number(!!status) + Number(!!level) + Number(overdue) + Number(mine);
+  const filterCount =
+    Number(!!status) + Number(!!level) + Number(!!phase) + Number(overdue) + Number(mine);
   const flat = !!keyword.trim() || filterCount > 0 || sort !== 'wbs_no';
   const query: WorkListQuery = {
     keyword: keyword.trim() || undefined,
     parent: flat ? undefined : 'none',
     status: status || undefined,
     level: level || undefined,
+    phase: phase || undefined,
     overdue,
     assigneeId: mine && myMemberId ? myMemberId : undefined,
     sort: sort === 'wbs_no' ? undefined : sort,
@@ -534,6 +775,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
           setKeyword('');
           setStatus('');
           setLevel('');
+          setPhase('');
           setOverdue(false);
           setMine(false);
           setPage(1);
@@ -561,6 +803,19 @@ export function WorkListPage({ projectId }: { projectId: string }) {
               {LEVELS.map((value) => (
                 <option key={value} value={value}>
                   {value}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              data-design-id="PG-SCH-01:phase-f"
+              label="단계"
+              value={phase}
+              onChange={(event) => firstPage(setPhase)(event.target.value)}
+            >
+              <option value="">모든 단계</option>
+              {PHASES.map((value) => (
+                <option key={value} value={value}>
+                  {phaseLabel(value)}
                 </option>
               ))}
             </SelectField>
@@ -627,7 +882,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
       {creating ? (
         <WorkEditor
           title="새 작업"
-          initial={{ ...EMPTY_DRAFT, parentId: selectedId ?? '' }}
+          initial={{ ...EMPTY_DRAFT, parentId: selectedId ?? '', phase }}
           parents={(parents.data?.items ?? [])
             .filter((item) => valuesOf(item)['wbs.level'] !== '마일스톤')
             .map((item) => [item.id, `${item.wbs_no} ${item.title ?? ''}`] as const)}
@@ -640,6 +895,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
             name: 'PG-SCH-01:c-name',
             level: 'PG-SCH-01:c-level',
             up: 'PG-SCH-01:c-up',
+            phase: 'PG-SCH-01:c-phase',
             done: 'PG-SCH-01:c-done',
             due: 'PG-SCH-01:c-due',
             save: 'PG-SCH-01:c-save',
@@ -717,12 +973,13 @@ export function WorkListPage({ projectId }: { projectId: string }) {
                 </div>
               ) : view === 'raci' ? (
                 <WorkRaci
-                  key={[keyword.trim(), status, level, overdue, mine].join('|')}
+                  key={[keyword.trim(), status, level, phase, overdue, mine].join('|')}
                   projectId={projectId}
                   query={{
                     keyword: keyword.trim() || undefined,
                     status: status || undefined,
                     level: level || undefined,
+                    phase: phase || undefined,
                     overdue,
                     assigneeId: mine && myMemberId ? myMemberId : undefined,
                   }}
@@ -733,13 +990,14 @@ export function WorkListPage({ projectId }: { projectId: string }) {
                 />
               ) : (
                 <WorkDiagram
-                  key={[view, keyword.trim(), status, level, overdue].join('|')}
+                  key={[view, keyword.trim(), status, level, phase, overdue].join('|')}
                   projectId={projectId}
                   view={view}
                   query={{
                     keyword: keyword.trim() || undefined,
                     status: status || undefined,
                     level: level || undefined,
+                    phase: phase || undefined,
                     overdue,
                   }}
                   members={members}
@@ -747,7 +1005,10 @@ export function WorkListPage({ projectId }: { projectId: string }) {
                   selectedId={selectedId}
                   onSelect={setSelectedId}
                   onTable={() => setView('table')}
-                  emptyText={emptyText(!!keyword.trim() || !!status || !!level || overdue)}
+                  onPhase={firstPage(setPhase)}
+                  emptyText={emptyText(
+                    !!keyword.trim() || !!status || !!level || !!phase || overdue,
+                  )}
                 />
               )}
             </Tabs>
@@ -758,6 +1019,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
             key={selectedId}
             projectId={projectId}
             workId={selectedId}
+            canWrite={canWrite}
             onClose={() => setSelectedId(null)}
           />
         ) : (

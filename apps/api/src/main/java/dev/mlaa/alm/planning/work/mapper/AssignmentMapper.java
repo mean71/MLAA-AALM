@@ -18,6 +18,9 @@ public interface AssignmentMapper {
   /** 여러 기록의 지금 담당 */
   List<AssignmentRow> currentOf(@Param("targetIds") Collection<UUID> targetIds);
 
+  /** 그 구성원에 끊지 않은 연결로 이어진, 폐기하지 않은 작업 계정들 */
+  List<UUID> workAccounts(@Param("memberId") UUID memberId);
+
   /** 이 조직의 구성원이고 탈퇴 · 파기 표지가 없는가 */
   boolean assignable(@Param("memberId") UUID memberId);
 

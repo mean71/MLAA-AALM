@@ -60,10 +60,11 @@ public class WorkItemService implements WorkItemReads {
   private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
 
   private static final Set<String> SORTABLE =
-      Set.of("wbs_no", "title", "due", "start_plan", "updated_at");
+      Set.of("wbs_no", "title", "due", "start_plan", "updated_at", "phase");
   private static final Set<String> STATUSES =
       Set.of("차단", "사람 답변 대기", "승인 필요", "재확인 필요", "완료", "진행 중", "다음 예정", "준비 안 됨");
   private static final Set<String> LEVELS = Set.of("요약", "작업 패키지", "마일스톤");
+  private static final Set<String> PHASES = Set.of("기획·요구", "설계", "개발", "시험", "배포·운영", "관리");
   private static final Pattern COLON = Pattern.compile(":");
 
   /** 기다리는 것 한 줄에 이름을 적는 앞 작업 수 */
@@ -72,6 +73,7 @@ public class WorkItemService implements WorkItemReads {
   private final WorkMapper mapper;
   private final RecordAccess records;
   private final AssignmentReader assignments;
+  private final AssigneeEditRights editRights;
   private final AuthorizationPort permissions;
   private final DbScope scope;
   private final Clock clock;
@@ -81,12 +83,14 @@ public class WorkItemService implements WorkItemReads {
       WorkMapper mapper,
       @Lazy RecordAccess records,
       AssignmentReader assignments,
+      AssigneeEditRights editRights,
       AuthorizationPort permissions,
       DbScope scope,
       Clock clock) {
     this.mapper = mapper;
     this.records = records;
     this.assignments = assignments;
+    this.editRights = editRights;
     this.permissions = permissions;
     this.scope = scope;
     this.clock = clock;
@@ -94,7 +98,7 @@ public class WorkItemService implements WorkItemReads {
 
   /**
    * 작업 목록 — 기본 차례는 WBS 번호. 거르기는 「열:eq:값」: parent(상위 작업 ID, none이면 맨 위 작업만) · level(계층 단계) ·
-   * status(보이는 상태) · overdue(true) · assignee(담당 구성원 ID).
+   * status(보이는 상태) · overdue(true) · assignee(담당 구성원 ID) · phase(물려받은 단계).
    */
   @Override
   @Transactional(readOnly = true)
@@ -119,6 +123,7 @@ public class WorkItemService implements WorkItemReads {
             filters.byParent,
             filters.parentId,
             filters.level,
+            filters.phase,
             filters.status,
             filters.overdue,
             filters.assigneeId,
@@ -210,12 +215,24 @@ public class WorkItemService implements WorkItemReads {
     for (PredecessorRow row : mapper.predecessors(projectId, ids)) {
       before
           .computeIfAbsent(row.workId(), id -> new ArrayList<>())
-          .add(new WorkPredecessor(row.beforeId(), row.wbsNo()));
+          .add(new WorkPredecessor(row.beforeId(), row.wbsNo(), row.kind()));
     }
     Map<UUID, AssignmentReader.Current> assigned = assignments.current(ids);
+    Map<UUID, AssignmentReader.Shown> shownOf = new LinkedHashMap<>();
+    for (UUID id : ids) {
+      AssignmentReader.Shown shown = AssignmentReader.shown(assigned.get(id), null);
+      if (shown != null) {
+        shownOf.put(id, shown);
+      }
+    }
+    // 담당인데 고칠 수 없는 사람을 화면이 알리도록 — 이 쪽에 나오는 담당 구성원마다 한 번만 판정한다
+    Map<UUID, Boolean> canEdit =
+        editRights.of(
+            projectId,
+            shownOf.values().stream().map(AssignmentReader.Shown::memberId).distinct().toList());
     List<WorkItem> items = new ArrayList<>();
     for (WorkItemRow row : rows) {
-      AssignmentReader.Shown shown = AssignmentReader.shown(assigned.get(row.id()), null);
+      AssignmentReader.Shown shown = shownOf.get(row.id());
       Integer approved = row.approvedVersion();
       items.add(
           new WorkItem(
@@ -228,6 +245,7 @@ public class WorkItemService implements WorkItemReads {
               json.readValue(row.fieldValues(), new TypeReference<Map<String, Object>>() {}),
               row.status(),
               row.wbsNo(),
+              row.phase(),
               linked.getOrDefault(row.id(), List.of()),
               row.accountId(),
               row.recheck(),
@@ -239,7 +257,11 @@ public class WorkItemService implements WorkItemReads {
               row.childrenLeft(),
               shown == null
                   ? null
-                  : new ShownAssignee(shown.memberId(), shown.sourceRecordId(), shown.inherited()),
+                  : new ShownAssignee(
+                      shown.memberId(),
+                      shown.sourceRecordId(),
+                      shown.inherited(),
+                      canEdit.get(shown.memberId())),
               before.getOrDefault(row.id(), List.of())));
     }
     return items;
@@ -257,6 +279,7 @@ public class WorkItemService implements WorkItemReads {
     private boolean byParent;
     private @Nullable UUID parentId;
     private @Nullable String level;
+    private @Nullable String phase;
     private @Nullable String status;
     private boolean overdue;
     private @Nullable UUID assigneeId;
@@ -282,6 +305,7 @@ public class WorkItemService implements WorkItemReads {
           filters.parentId = value.equals("none") ? null : id(value);
         }
         case "level" -> filters.level = oneOf(LEVELS, value);
+        case "phase" -> filters.phase = oneOf(PHASES, value);
         case "status" -> filters.status = oneOf(STATUSES, value);
         case "overdue" -> filters.overdue = value.equals("true");
         case "assignee" -> filters.assigneeId = id(value);

@@ -7,6 +7,7 @@ import {
   draftOf,
   hasChildren,
   isApproved,
+  phaseLabel,
   proposalChanges,
   statusTone,
   toFieldValues,
@@ -61,7 +62,7 @@ test('상위 · 시작 예정 · 추정 크기 · 고른 상태는 적었을 때
 test('이름 · 완료 기준이 비었거나 순서가 1보다 작으면 저장 전에 짚는다', () => {
   expect(validateDraft({ ...EMPTY_DRAFT, order: '0' })).toEqual({
     name: '작업 이름을 적어 주세요',
-    done: '완료 기준을 적어 주세요',
+    done: '완료 기준을 적어 주세요 — 요약 작업만 비울 수 있습니다',
     order: '순서는 1 이상의 수로 적어 주세요',
   });
   expect(validateDraft({ ...EMPTY_DRAFT, name: '화면', done: '끝', order: '3' })).toEqual({});
@@ -101,7 +102,36 @@ test('지금 값에서 입력을 만든다 — 없는 칸은 빈 칸', () => {
     due: '2026-12-10',
     size: '',
     status: '',
+    phase: '',
+    code: '',
+    actualStartSrc: '',
+    actualEndSrc: '',
   });
+});
+
+test('단계는 맨 위 작업만 싣고, 요약은 완료 기준을 비울 수 있으며, 가져온 실제 날짜는 그대로 잇는다', () => {
+  const top = { ...EMPTY_DRAFT, name: '설계', level: '요약', phase: '설계', code: ' D-1 ' };
+  expect(validateDraft(top)).toEqual({});
+  expect(toFieldValues(top)).toEqual({
+    'wbs.name': '설계',
+    'wbs.level': '요약',
+    'wbs.order': 1,
+    'wbs.phase': '설계',
+    'wbs.code': 'D-1',
+  });
+  const child = toFieldValues({
+    ...top,
+    level: '작업 패키지',
+    done: '끝',
+    parentId: 'p1',
+    actualStartSrc: '2026-11-02',
+    actualEndSrc: '2026-11-05',
+  });
+  expect(child['wbs.phase']).toBeUndefined();
+  expect(child['wbs.actual_start_src']).toBe('2026-11-02');
+  expect(child['wbs.actual_end_src']).toBe('2026-11-05');
+  expect(phaseLabel('배포·운영')).toBe('배포 · 운영');
+  expect(phaseLabel(undefined)).toBe('단계 없음');
 });
 
 test('서버가 짚은 칸 경로를 입력 칸으로 옮긴다', () => {

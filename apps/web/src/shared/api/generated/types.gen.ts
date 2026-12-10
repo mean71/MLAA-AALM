@@ -1909,6 +1909,10 @@ export type ShownAssignee = {
      * 물려받음 표지
      */
     inherited: boolean;
+    /**
+     * 담당 구성원에 연결된 계정이 이 프로젝트의 작업을 고칠 수 있는가(계산 · 저장 안 함) — 작업 목록 줄과 작업의 담당 보기에서만 채움, 다른 응답에서는 빔
+     */
+    readonly can_edit?: boolean;
 };
 
 /**
@@ -2776,9 +2780,9 @@ export type FieldValuesWbs = {
      */
     'wbs.name': string;
     /**
-     * 완료 기준
+     * 완료 기준 — 계층 단계가 요약이 아니면 꼭 채움
      */
-    'wbs.done': string;
+    'wbs.done'?: string;
     /**
      * 고른 작업 상태 — 고르지 않으면 빔
      */
@@ -2807,6 +2811,22 @@ export type FieldValuesWbs = {
      * 형제 안 순서
      */
     'wbs.order': number;
+    /**
+     * 작업 단계 — 맨 위 작업만 적음(상위 작업이 있으면 비움). 하위 작업은 맨 위 작업의 값을 물려받음
+     */
+    'wbs.phase'?: '기획·요구' | '설계' | '개발' | '시험' | '배포·운영' | '관리';
+    /**
+     * 작업 코드 — 프로젝트 안에서 겹치지 않음. 비우면 계산한 WBS 번호를 보임
+     */
+    'wbs.code'?: string;
+    /**
+     * 가져온 실제 시작 — 다른 곳에서 진행하던 일정을 만들 때만 적음. 고칠 때는 앞 버전의 값을 그대로 보냄
+     */
+    'wbs.actual_start_src'?: string;
+    /**
+     * 가져온 실제 끝 — 가져온 실제 시작과 같은 길. 시작보다 앞설 수 없음
+     */
+    'wbs.actual_end_src'?: string;
 };
 
 /**
@@ -3140,6 +3160,10 @@ export type WorkPredecessor = {
      * 앞 작업의 WBS 번호(계층 번호 — 계산)
      */
     wbs_no: string;
+    /**
+     * 의존 종류 — 같은 앞 작업에 종류가 다른 의존이 둘이면 줄도 둘
+     */
+    kind: '산출물 의존' | '실행 선행' | '검증 의존';
 };
 
 /**
@@ -3180,6 +3204,10 @@ export type WorkItem = {
      */
     wbs_no?: string;
     /**
+     * 작업 단계(계산) — 맨 위 작업은 적은 값, 하위 작업은 맨 위 작업의 값. 맨 위 작업이 비웠으면 빔
+     */
+    readonly phase?: '기획·요구' | '설계' | '개발' | '시험' | '배포·운영' | '관리';
+    /**
      * 연결된 요구(요구–WBS 연결)
      */
     linked_requirements?: Array<RecordRef>;
@@ -3196,11 +3224,11 @@ export type WorkItem = {
      */
     updated_at?: string;
     /**
-     * 실제 시작(계산)
+     * 실제 시작(계산) — 가져온 실제 시작이 있으면 그날, 없으면 고른 상태가 처음 진행 중이 된 때
      */
     actual_start?: string;
     /**
-     * 실제 끝(계산)
+     * 실제 끝(계산) — 지금 완료일 때만. 가져온 실제 끝이 있고 그 뒤로 완료에서 벗어난 적이 없으면 그날, 아니면 완료가 된 때
      */
     actual_end?: string;
     /**
@@ -3215,6 +3243,9 @@ export type WorkItem = {
      * 남은 하위 작업 수(계산)
      */
     children_left?: number;
+    /**
+     * 보이는 담당 — 없으면 빔. 작업 목록에서는 can_edit을 채움
+     */
     assignee?: ShownAssignee;
     /**
      * 앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호 차례. 목록 한 쪽에 한 번 읽는다
@@ -6108,6 +6139,35 @@ export type TraceLinkItemWritable = {
 };
 
 /**
+ * 보이는 담당(계산 · 저장 안 함) — 직접 담당이 있으면 그것, 없으면 소속 기능 영역의 직접 담당을 물려받음. 둘 다 없으면 이 칸이 빔
+ */
+export type ShownAssigneeWritable = {
+    member_id: string;
+    /**
+     * 담당을 가져온 기록(자기 자신 또는 소속 기능 영역)
+     */
+    source_record_id: string;
+    /**
+     * 물려받음 표지
+     */
+    inherited: boolean;
+};
+
+/**
+ * 기록의 담당
+ */
+export type AssignmentViewWritable = {
+    /**
+     * 직접 담당 — 없으면 빔
+     */
+    direct_assignment?: Assignment;
+    /**
+     * 보이는 담당 — 없으면 빔
+     */
+    shown_assignee?: ShownAssigneeWritable;
+};
+
+/**
  * 결재 요청 하나 — 기록 한 버전의 승인 요청. 상태는 저장하지 않고 계산
  */
 export type ApprovalRequestItemWritable = {
@@ -6191,10 +6251,43 @@ export type ImpactPreviewWritable = {
          */
         cut_off: boolean;
     };
-    items: Array<ImpactPreviewItem>;
+    items: Array<ImpactPreviewItemWritable>;
     total: number;
     page: number;
     size: number;
+};
+
+export type ImpactPreviewItemWritable = {
+    /**
+     * 가리킨 대상 기록
+     */
+    cause_id: string;
+    /**
+     * 대상의 새 판
+     */
+    cause_version: number;
+    record_id: string;
+    kind: string;
+    no: string;
+    title?: string;
+    /**
+     * 영향 기록의 지금 판 — 보이기용(지문에 없음)
+     */
+    version: number;
+    via_kind: string;
+    /**
+     * 칸 참조면 칸 키
+     */
+    via_field?: string;
+    /**
+     * 링크가 가리킨 대상의 옛 판
+     */
+    via_version: number;
+    from_item?: string;
+    to_item?: string;
+    assignee?: ShownAssigneeWritable;
+    state: '생김' | '이미 열림';
+    archived?: boolean;
 };
 
 /**
@@ -6500,11 +6593,11 @@ export type WorkItemWritable = {
      */
     updated_at?: string;
     /**
-     * 실제 시작(계산)
+     * 실제 시작(계산) — 가져온 실제 시작이 있으면 그날, 없으면 고른 상태가 처음 진행 중이 된 때
      */
     actual_start?: string;
     /**
-     * 실제 끝(계산)
+     * 실제 끝(계산) — 지금 완료일 때만. 가져온 실제 끝이 있고 그 뒤로 완료에서 벗어난 적이 없으면 그날, 아니면 완료가 된 때
      */
     actual_end?: string;
     /**
@@ -6519,7 +6612,10 @@ export type WorkItemWritable = {
      * 남은 하위 작업 수(계산)
      */
     children_left?: number;
-    assignee?: ShownAssignee;
+    /**
+     * 보이는 담당 — 없으면 빔. 작업 목록에서는 can_edit을 채움
+     */
+    assignee?: ShownAssigneeWritable;
     /**
      * 앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호 차례. 목록 한 쪽에 한 번 읽는다
      */
@@ -6595,7 +6691,7 @@ export type RiskItemWritable = {
      * 상태를 바꾼 시각
      */
     risk_state_at?: string;
-    assignee?: ShownAssignee;
+    assignee?: ShownAssigneeWritable;
     /**
      * 관련 요소 · 결정(추적 링크)
      */
@@ -6643,7 +6739,7 @@ export type TechDebtItemWritable = {
      * 상태를 바꾼 시각
      */
     risk_state_at?: string;
-    assignee?: ShownAssignee;
+    assignee?: ShownAssigneeWritable;
     /**
      * 관련 요소 · 결정(추적 링크)
      */

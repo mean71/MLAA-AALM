@@ -1,21 +1,30 @@
 import { useMemo, useState } from 'react';
 
 import { Button } from '../../../shared/ui/base/button';
+import { Checkbox } from '../../../shared/ui/base/field';
 import { RelationGraph } from '../../../shared/ui/relation-graph';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { useWorkChunk, type WorkListQuery } from '../api/work';
 import {
   CHUNK,
+  criticalPath,
   dependencyLines,
   ganttRows,
   networkGraph,
+  phaseCounts,
   todayNumber,
   topGroups,
+  withPhaseHeads,
 } from '../model/diagram';
+import { PHASES, phaseLabel } from '../model/work';
 import { WorkGantt } from './work-gantt';
 
+/** 그림 부품이 처음 열 때 고르는 가장 작은 배율과, 그 대신 여는 읽히는 배율 */
+const OPEN_FLOOR = 0.6;
+const READABLE = 0.8;
+
 /**
- * 그림 보기(간트 · 네트워크) — 같은 작업을 그림으로 읽는다. 고치는 곳은 작업 상세다.
+ * 그림 보기(간트 · 네트워크) — 같은 작업을 그림으로 읽는다. 줄 · 상자를 고르면 옆 상자에서 기간과 선행을 고친다.
  * 한 장에 200건까지만 읽어 그리고, 넘으면 장을 넘긴다(그때 간트의 맨 위 묶음은 접힌 채 연다).
  */
 export function WorkDiagram({
@@ -27,6 +36,7 @@ export function WorkDiagram({
   selectedId,
   onSelect,
   onTable,
+  onPhase,
   emptyText,
 }: {
   projectId: string;
@@ -39,12 +49,16 @@ export function WorkDiagram({
   onSelect: (id: string | null) => void;
   /** 보기 「표」로 */
   onTable: () => void;
+  /** 단계 하나로 좁히기 — 네트워크가 커서 읽기 어려울 때 */
+  onPhase: (phase: string) => void;
   /** 그릴 작업이 없을 때의 글 — 조건을 걸었는지, 작업을 더할 수 있는지에 따라 다르다 */
   emptyText: string;
 }) {
   const [chunk, setChunk] = useState(1);
   const [folded, setFolded] = useState<ReadonlySet<string> | null>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const [crit, setCrit] = useState(false);
+  const [zoom, setZoom] = useState<number | undefined>(undefined);
   const read = useWorkChunk(projectId, query, chunk);
   const items = read.items;
   const chunks = Math.max(1, Math.ceil(read.total / CHUNK));
@@ -55,11 +69,16 @@ export function WorkDiagram({
     () => folded ?? (items && read.total > CHUNK ? topGroups(items) : new Set<string>()),
     [folded, items, read.total],
   );
+  const counts = useMemo(() => phaseCounts(items ?? []), [items]);
   const rows = useMemo(
-    () => (items ? ganttRows(items, closed, today) : []),
-    [items, closed, today],
+    () => (items ? withPhaseHeads(ganttRows(items, closed, today), counts, closed) : []),
+    [items, closed, today, counts],
   );
   const deps = useMemo(() => dependencyLines(items ?? []), [items]);
+  const critical = useMemo(
+    () => (crit ? criticalPath(items ?? [], deps.lines) : new Set<string>()),
+    [crit, items, deps],
+  );
   const graph = useMemo(
     () => (items && view === 'net' ? networkGraph(items, members, opened) : null),
     [items, view, members, opened],
@@ -104,10 +123,10 @@ export function WorkDiagram({
     <div className="flex min-w-0 flex-col gap-2">
       <p className="text-md text-text-muted">
         {view === 'gantt'
-          ? `작업 ${items.length}건 가운데 ${rows.length}줄 · 선 ${deps.lines.length}`
+          ? `작업 ${items.length}건 가운데 ${rows.filter((row) => !row.phaseHead).length}줄 · 선 ${deps.lines.length}`
           : `작업 ${items.length}건 · 선 ${deps.lines.length}`}
-        {mineId ? ` · 내 담당 ${mine.size}건을 도드라지게` : ''} — 그림은 읽기만 합니다. 같은 내용을
-        표로 읽으려면{' '}
+        {mineId ? ` · 내 담당 ${mine.size}건을 도드라지게` : ''} — 줄이나 상자를 고르면 옆 상자에서
+        기간과 선행을 고칩니다. 같은 내용을 표로 읽으려면{' '}
         <button type="button" className="text-text-link underline" onClick={onTable}>
           보기 「표」
         </button>
@@ -128,6 +147,21 @@ export function WorkDiagram({
           <span className="text-text-muted">한 장에 {CHUNK}건까지 그립니다</span>
         </div>
       ) : null}
+      <div className="flex flex-wrap items-center gap-3 text-md">
+        <Checkbox
+          data-design-id="PG-SCH-01:crit"
+          label="임계 경로"
+          checked={crit}
+          onChange={(event) => setCrit(event.target.checked)}
+        />
+        {crit ? (
+          <span className="text-text-muted" role="status">
+            {critical.size
+              ? `끝 날짜를 정하는 가장 긴 줄기 — 작업 ${critical.size}건(이 장에서 날짜와 선이 있는 작업으로 셈)`
+              : '이 장에는 날짜가 있는 작업을 잇는 선이 없어 셈할 줄기가 없습니다'}
+          </span>
+        ) : null}
+      </div>
       {deps.outside ? (
         <p className="text-md text-text-muted">
           이 장에 없는 앞 작업으로 가는 선 {deps.outside}개는 그리지 않았습니다 — 작업 상세의 선후
@@ -138,6 +172,7 @@ export function WorkDiagram({
         <WorkGantt
           rows={rows}
           lines={deps.lines}
+          {...(crit ? { critical } : {})}
           members={members}
           mineId={mineId}
           selectedId={selectedId}
@@ -176,6 +211,16 @@ export function WorkDiagram({
               </button>
             </p>
           ) : null}
+          {!query.phase && items.length > 40 && counts.size > 1 ? (
+            <p className="flex flex-wrap items-center gap-2 text-md text-text-muted">
+              상자가 많아 글자가 작으면 단계 하나만 봅니다:
+              {PHASES.filter((phase) => counts.has(phase)).map((phase) => (
+                <Button key={phase} onClick={() => onPhase(phase)}>
+                  {phaseLabel(phase)} {counts.get(phase)}
+                </Button>
+              ))}
+            </p>
+          ) : null}
           {items.length ? (
             <RelationGraph
               designId="PG-SCH-01:d-net"
@@ -190,7 +235,21 @@ export function WorkDiagram({
                 if (id && graph.folded.has(id)) setOpened(new Set([...opened, id]));
                 else onSelect(id);
               }}
-              {...(mine.size ? { highlight: mine } : {})}
+              {...(crit && critical.size
+                ? { highlight: critical }
+                : mine.size
+                  ? { highlight: mine }
+                  : {})}
+              {...(zoom === undefined ? {} : { zoom })}
+              onZoom={(value) =>
+                setZoom((before) =>
+                  // 처음 열 때 · 칸 크기가 바뀔 때 부품이 고르는 가장 작은 배율은 글자가 작다 — 읽히는 배율로 올려 연다.
+                  // 사람이 한 칸씩 줄여 내려온 값(바로 앞이 읽히는 배율보다 작음)은 그대로 둔다
+                  value === OPEN_FLOOR && (before === undefined || before >= READABLE)
+                    ? READABLE
+                    : value,
+                )
+              }
             />
           ) : (
             <p className="rounded-md border border-surface-border bg-surface-raised p-4 text-md text-text-subtle">
@@ -199,7 +258,9 @@ export function WorkDiagram({
           )}
           <p className="text-md text-text-muted">
             상자는 작업(번호 · 이름 · 상태 · 담당), 화살표는 앞 작업 → 뒤 작업입니다. 왼쪽 줄일수록
-            먼저 시작합니다. 의존의 종류와 잇기 · 끊기는 작업 상세의 선후 작업 탭에서 합니다.
+            먼저 시작합니다. 실선은 실행 선행, 점선은 산출물 의존 · 검증 의존입니다(아래 표의 선
+            이름에 종류가 적혀 있습니다). 선행은 상자를 고른 뒤 옆 상자에서 잇고, 끊기는 작업 상세의
+            선후 작업 탭에서 합니다.
           </p>
         </>
       ) : null}

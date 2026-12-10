@@ -122,6 +122,34 @@ export function useDependencies(recordId: string, enabled = true) {
   );
 }
 
+/**
+ * 함께 시작할 수 있는 작업 — 고른 작업과 같은 앞 작업을 기다리는 작업(앞 작업마다 그 뒤 작업을 한 번씩 읽는다).
+ * 같은 작업이 여러 앞 작업에 걸려 있어도 한 줄로 모은다
+ */
+export function useParallelWork(workId: string, beforeIds: readonly string[]) {
+  const results = useQueries({
+    queries: beforeIds.map((id) =>
+      qOptions('Q-0012-02', { path: { record_id: id }, query: { page: 1, size: 100 } }),
+    ),
+  });
+  const found = new Map<string, { id: string; no: string; name: string; status: string }>();
+  results.forEach((result, index) => {
+    for (const row of result.data?.items ?? [])
+      if (row.before.id === beforeIds[index] && row.after.id !== workId && !row.ended_at)
+        found.set(row.after.id, {
+          id: row.after.id,
+          no: row.after.no ?? '',
+          name: row.after_name ?? '',
+          status: row.after_status ?? '',
+        });
+  });
+  return {
+    rows: [...found.values()].sort((a, b) => a.no.localeCompare(b.no, 'ko', { numeric: true })),
+    loading: results.some((result) => result.isPending),
+    failed: results.some((result) => result.isError),
+  };
+}
+
 /** 작업 하나의 진행 상태와 기다리는 이유 */
 export function useWorkStatus(recordId: string, enabled = true) {
   return useQ('Q-0012-04', { path: { record_id: recordId } }, { enabled });

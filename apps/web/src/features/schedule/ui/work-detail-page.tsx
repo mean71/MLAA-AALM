@@ -15,7 +15,9 @@ import { Button } from '../../../shared/ui/base/button';
 import { SelectField, TextField } from '../../../shared/ui/base/field';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
+import { Tabs } from '../../../shared/ui/base/tabs';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
+import { RelationGraph } from '../../../shared/ui/relation-graph';
 import { ErrorState, NotFoundState, errorMessage } from '../../../shared/ui/state/state-panel';
 import {
   RecordDetailFrame,
@@ -60,6 +62,7 @@ import {
   toFieldValues,
   type WorkDraft,
 } from '../model/work';
+import { neighborGraph, type NeighborSelf } from '../model/diagram';
 import { useSession } from '../../foundation/auth';
 import { WorkEditor } from './work-editor';
 
@@ -74,6 +77,12 @@ const TABS = [
   { id: 'trace', label: '추적 링크' },
   { id: 'order', label: '선후 작업' },
   { id: 'history', label: '이력' },
+] as const;
+
+/** 선후 작업을 보는 모양 — 같은 의존을 표로(잇고 끊는 곳) · 그래프로(읽기) */
+const ORDER_SHAPES = [
+  { id: 'table', label: '표' },
+  { id: 'graph', label: '그래프' },
 ] as const;
 
 const APPROVED_NOTE = '승인된 작업은 바로 고치지 못합니다 — 변경 요청으로 바꿉니다';
@@ -303,13 +312,25 @@ function Dependencies({
   version,
   canWrite,
   approved,
+  self,
 }: {
   projectId: string;
   workId: string;
   version: number;
   canWrite: boolean;
   approved: boolean;
+  /** 그래프의 가운데 상자 — 이 작업의 번호 · 이름 · 상태 */
+  self: NeighborSelf;
 }) {
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const shape = params.get('order') === 'graph' ? 'graph' : 'table';
+  const setShape = (next: 'table' | 'graph') => {
+    const query = new URLSearchParams(params);
+    if (next === 'graph') query.set('order', 'graph');
+    else query.delete('order');
+    setParams(query, { replace: true });
+  };
   const dependencies = useDependencies(workId);
   const refresh = useWorkRefresh();
   const write = useWrite(refresh);
@@ -326,143 +347,199 @@ function Dependencies({
   const after = rows.filter((row) => row.before.id === workId);
   if (dependencies.isError)
     return <ErrorState error={dependencies.error} onRetry={() => void dependencies.refetch()} />;
+  const graph = shape === 'graph' && dependencies.data ? neighborGraph(self, rows) : null;
   return (
-    <>
-      <RecordSection title="앞 작업 — 이 작업이 기다리는 작업">
-        <Failure text={write.error} />
-        {approved ? <p className="mb-2 text-md text-text-subtle">{APPROVED_NOTE}</p> : null}
-        <div data-design-id="PG-SCH-04-T3:t-pre" className="mb-3">
-          <DataTable
-            label="앞 작업 표"
-            rows={dependencies.data ? before : undefined}
-            rowKey={(row) => row.id}
-            emptyText="앞 작업이 없습니다"
-            columns={[
-              { key: 'kind', header: '의존 종류', cell: (row) => row.kind },
-              {
-                key: 'before',
-                header: '앞 작업',
-                cell: (row) => (
-                  <Link className="text-text-link" to={workPath(projectId, row.before.id)}>
-                    {row.before.no} {row.before_name}
-                  </Link>
-                ),
-              },
-              {
-                key: 'done',
-                header: '완료 여부',
-                cell: (row) => (
-                  <StatusBadge tone={row.before_done ? 'success' : 'neutral'}>
-                    {row.before_done ? '완료' : '끝나지 않음'}
-                  </StatusBadge>
-                ),
-              },
-              {
-                key: 'end',
-                header: '끊기',
-                cell: (row) =>
-                  canWrite && !approved ? (
-                    <Button
-                      disabled={write.busy}
-                      onClick={() => void write.run((key) => endDependency(row.id, version, key))}
-                    >
-                      끊기
-                    </Button>
-                  ) : (
-                    '—'
-                  ),
-              },
-            ]}
-          />
-        </div>
-        {canWrite && !approved && !adding ? (
-          <Button
-            data-design-id="PG-SCH-04-T3:b-add"
-            variant="primary"
-            onClick={() => setAdding(true)}
-          >
-            선행 더하기
-          </Button>
-        ) : null}
-        {adding ? (
-          <div className="flex flex-col gap-2 rounded-md border border-surface-border p-3">
-            <div className="flex flex-wrap items-end gap-2">
-              <SelectField
-                label="의존 종류"
-                value={kind}
-                onChange={(event) =>
-                  setKind(event.target.value as (typeof DEPENDENCY_KINDS)[number])
-                }
+    <div data-design-id="PG-SCH-04-T3:view">
+      <Tabs
+        label="선후 작업을 보는 모양"
+        variant="pills"
+        items={ORDER_SHAPES}
+        value={shape}
+        onChange={setShape}
+      >
+        {shape === 'graph' ? (
+          <RecordSection title="의존 그래프 — 이 작업의 앞 작업과 뒤 작업">
+            {!graph ? (
+              <p className="text-md text-text-subtle">읽는 중입니다</p>
+            ) : graph.edges.length ? (
+              <>
+                <p className="mb-2 text-md text-text-muted">
+                  앞 작업 {graph.before} · 뒤 작업 {graph.after} · 선 {graph.edges.length} — 상자를
+                  고르면 그 작업으로 갑니다. 잇고 끊는 것은 보는 모양 「표」에서 합니다.
+                </p>
+                <RelationGraph
+                  designId="PG-SCH-04-T3:d-graph"
+                  title="의존 그래프"
+                  nodes={graph.nodes}
+                  edges={graph.edges}
+                  layout={graph.layout}
+                  selected={workId}
+                  onSelect={(id) => {
+                    if (id && id !== workId)
+                      void navigate(`${workPath(projectId, id)}?tab=order&order=graph`);
+                  }}
+                />
+                <p className="mt-2 text-md text-text-muted">
+                  화살표는 앞 작업 → 뒤 작업입니다. 실선은 실행 선행, 점선은 산출물 의존 · 검증
+                  의존입니다. 앞 작업의 앞 작업처럼 한 걸음 더 먼 작업은 그 상자를 골라 가서 봅니다.
+                </p>
+              </>
+            ) : (
+              <p
+                data-design-id="PG-SCH-04-T3:d-graph"
+                className="rounded-md border border-surface-border bg-surface-raised p-4 text-md text-text-subtle"
               >
-                {DEPENDENCY_KINDS.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </SelectField>
-              <TextField
-                label="앞 작업 찾기"
-                type="search"
-                optional
-                value={keyword}
-                onChange={(event) => setKeyword(event.target.value)}
-              />
-              <Button onClick={() => setAdding(false)}>닫기</Button>
-            </div>
-            <ul className="flex flex-col gap-1 text-md">
-              {(candidates.data?.items ?? [])
-                .filter((item) => item.id !== workId)
-                .map((item) => (
-                  <li key={item.id} className="flex flex-wrap items-center gap-2">
-                    <span>
-                      {item.wbs_no} {item.title}
-                    </span>
-                    <Button
-                      disabled={write.busy}
-                      onClick={() =>
-                        void write
-                          .run((key) => linkDependency(workId, item.id, kind, version, key))
-                          .then((ok) => ok && setAdding(false))
+                이 작업에 이어진 앞 작업 · 뒤 작업이 없어 그릴 선이 없습니다
+                {canWrite && !approved
+                  ? ' — 보는 모양 「표」의 [선행 더하기]로 앞 작업을 잇습니다'
+                  : ''}
+              </p>
+            )}
+          </RecordSection>
+        ) : (
+          <>
+            <RecordSection title="앞 작업 — 이 작업이 기다리는 작업">
+              <Failure text={write.error} />
+              {approved ? <p className="mb-2 text-md text-text-subtle">{APPROVED_NOTE}</p> : null}
+              <div data-design-id="PG-SCH-04-T3:t-pre" className="mb-3">
+                <DataTable
+                  label="앞 작업 표"
+                  rows={dependencies.data ? before : undefined}
+                  rowKey={(row) => row.id}
+                  emptyText="앞 작업이 없습니다"
+                  columns={[
+                    { key: 'kind', header: '의존 종류', cell: (row) => row.kind },
+                    {
+                      key: 'before',
+                      header: '앞 작업',
+                      cell: (row) => (
+                        <Link className="text-text-link" to={workPath(projectId, row.before.id)}>
+                          {row.before.no} {row.before_name}
+                        </Link>
+                      ),
+                    },
+                    {
+                      key: 'done',
+                      header: '완료 여부',
+                      cell: (row) => (
+                        <StatusBadge tone={row.before_done ? 'success' : 'neutral'}>
+                          {row.before_done ? '완료' : '끝나지 않음'}
+                        </StatusBadge>
+                      ),
+                    },
+                    {
+                      key: 'end',
+                      header: '끊기',
+                      cell: (row) =>
+                        canWrite && !approved ? (
+                          <Button
+                            disabled={write.busy}
+                            onClick={() =>
+                              void write.run((key) => endDependency(row.id, version, key))
+                            }
+                          >
+                            끊기
+                          </Button>
+                        ) : (
+                          '—'
+                        ),
+                    },
+                  ]}
+                />
+              </div>
+              {canWrite && !approved && !adding ? (
+                <Button
+                  data-design-id="PG-SCH-04-T3:b-add"
+                  variant="primary"
+                  onClick={() => setAdding(true)}
+                >
+                  선행 더하기
+                </Button>
+              ) : null}
+              {adding ? (
+                <div className="flex flex-col gap-2 rounded-md border border-surface-border p-3">
+                  <div className="flex flex-wrap items-end gap-2">
+                    <SelectField
+                      label="의존 종류"
+                      value={kind}
+                      onChange={(event) =>
+                        setKind(event.target.value as (typeof DEPENDENCY_KINDS)[number])
                       }
                     >
-                      앞 작업으로 잇기
-                    </Button>
-                  </li>
-                ))}
-            </ul>
-          </div>
-        ) : null}
-      </RecordSection>
-      <RecordSection title="뒤 작업 — 이 작업을 기다리는 작업">
-        <div data-design-id="PG-SCH-04-T3:t-suc">
-          <DataTable
-            label="뒤 작업 표"
-            rows={dependencies.data ? after : undefined}
-            rowKey={(row) => row.id}
-            emptyText="뒤 작업이 없습니다 — 뒤 작업은 그 작업의 선후 작업 탭에서 이 작업을 앞 작업으로 이으면 생깁니다"
-            columns={[
-              { key: 'kind', header: '의존 종류', cell: (row) => row.kind },
-              {
-                key: 'after',
-                header: '뒤 작업',
-                cell: (row) => (
-                  <Link className="text-text-link" to={workPath(projectId, row.after.id)}>
-                    {row.after.no} {row.after_name}
-                  </Link>
-                ),
-              },
-              {
-                key: 'status',
-                header: '상태',
-                cell: (row) => (
-                  <StatusBadge tone={statusTone(row.after_status)}>{row.after_status}</StatusBadge>
-                ),
-              },
-            ]}
-          />
-        </div>
-      </RecordSection>
-    </>
+                      {DEPENDENCY_KINDS.map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </SelectField>
+                    <TextField
+                      label="앞 작업 찾기"
+                      type="search"
+                      optional
+                      value={keyword}
+                      onChange={(event) => setKeyword(event.target.value)}
+                    />
+                    <Button onClick={() => setAdding(false)}>닫기</Button>
+                  </div>
+                  <ul className="flex flex-col gap-1 text-md">
+                    {(candidates.data?.items ?? [])
+                      .filter((item) => item.id !== workId)
+                      .map((item) => (
+                        <li key={item.id} className="flex flex-wrap items-center gap-2">
+                          <span>
+                            {item.wbs_no} {item.title}
+                          </span>
+                          <Button
+                            disabled={write.busy}
+                            onClick={() =>
+                              void write
+                                .run((key) => linkDependency(workId, item.id, kind, version, key))
+                                .then((ok) => ok && setAdding(false))
+                            }
+                          >
+                            앞 작업으로 잇기
+                          </Button>
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              ) : null}
+            </RecordSection>
+            <RecordSection title="뒤 작업 — 이 작업을 기다리는 작업">
+              <div data-design-id="PG-SCH-04-T3:t-suc">
+                <DataTable
+                  label="뒤 작업 표"
+                  rows={dependencies.data ? after : undefined}
+                  rowKey={(row) => row.id}
+                  emptyText="뒤 작업이 없습니다 — 뒤 작업은 그 작업의 선후 작업 탭에서 이 작업을 앞 작업으로 이으면 생깁니다"
+                  columns={[
+                    { key: 'kind', header: '의존 종류', cell: (row) => row.kind },
+                    {
+                      key: 'after',
+                      header: '뒤 작업',
+                      cell: (row) => (
+                        <Link className="text-text-link" to={workPath(projectId, row.after.id)}>
+                          {row.after.no} {row.after_name}
+                        </Link>
+                      ),
+                    },
+                    {
+                      key: 'status',
+                      header: '상태',
+                      cell: (row) => (
+                        <StatusBadge tone={statusTone(row.after_status)}>
+                          {row.after_status}
+                        </StatusBadge>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            </RecordSection>
+          </>
+        )}
+      </Tabs>
+    </div>
   );
 }
 
@@ -1054,6 +1131,12 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
           version={latest.data.version}
           canWrite={canWrite}
           approved={approved}
+          self={{
+            id: workId,
+            no: item?.wbs_no ?? latest.data.no,
+            title: latest.data.title ?? '',
+            status: status.data?.status ?? item?.status ?? '상태를 읽는 중',
+          }}
         />
       ) : null}
       {tab === 'history' ? (

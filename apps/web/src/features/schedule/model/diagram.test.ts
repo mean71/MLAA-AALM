@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { WorkItem } from '../../../shared/api/generated/types.gen';
+import type { WorkDependency, WorkItem } from '../../../shared/api/generated/types.gen';
 import {
   axisMonths,
   criticalPath,
@@ -11,6 +11,7 @@ import {
   progressOf,
   ganttAxis,
   ganttRows,
+  neighborGraph,
   networkGraph,
   spanOf,
   topGroups,
@@ -183,4 +184,48 @@ test('임계 경로 — 선으로 이은 줄기 가운데 기간의 합이 가�
   const { lines } = dependencyLines(items);
   expect([...criticalPath(items, lines)].sort()).toEqual(['a', 'c', 'd']);
   expect(criticalPath(items, []).size).toBe(0);
+});
+
+test('앞뒤 그림 — 앞 작업 · 이 작업 · 뒤 작업 세 줄, 같은 두 작업의 의존은 선 하나, 끊은 의존은 뺀다', () => {
+  const dep = (
+    id: string,
+    before: string,
+    after: string,
+    patch: Partial<WorkDependency> = {},
+  ): WorkDependency => ({
+    id,
+    kind: '실행 선행',
+    before: { id: before, no: `WBS-${before}` },
+    after: { id: after, no: `WBS-${after}` },
+    before_name: `작업 ${before}`,
+    after_name: `작업 ${after}`,
+    before_done: false,
+    ...patch,
+  });
+  const graph = neighborGraph({ id: 'm', no: '1.2', title: '가운데', status: '준비 안 됨' }, [
+    dep('d1', 'a', 'm', { before_done: true }),
+    dep('d2', 'a', 'm', { kind: '산출물 의존', before_done: true }),
+    dep('d3', 'b', 'm', { kind: '검증 의존' }),
+    dep('d4', 'm', 'z'),
+    dep('d5', 'm', 'gone', { ended_at: '2026-12-01T00:00:00Z' }),
+  ]);
+  expect(graph.before).toBe(2);
+  expect(graph.after).toBe(1);
+  expect(graph.nodes.map((node) => `${node.band}:${node.id}`).sort()).toEqual([
+    'after:z',
+    'before:a',
+    'before:b',
+    'self:m',
+  ]);
+  expect(graph.nodes.find((node) => node.id === 'a')?.kind).toBe('완료');
+  expect(graph.edges.map((edge) => edge.id).sort()).toEqual(['a>m', 'b>m', 'm>z']);
+  // 실행 선행이 하나라도 있으면 실선, 나머지는 점선
+  expect(graph.edges.find((edge) => edge.id === 'a>m')?.marks).toBeUndefined();
+  expect(graph.edges.find((edge) => edge.id === 'b>m')?.marks).toEqual({ dashed: true });
+  expect(graph.layout.bands.map((band) => band.id)).toEqual(['before', 'self', 'after']);
+
+  // 이어진 것이 없으면 이 작업 상자 하나 · 선 0
+  const alone = neighborGraph({ id: 'm', no: '1', title: '혼자', status: '다음 예정' }, []);
+  expect(alone.nodes).toHaveLength(1);
+  expect(alone.edges).toHaveLength(0);
 });

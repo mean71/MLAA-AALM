@@ -138,6 +138,7 @@ public class WorkItemService implements WorkItemReads {
   }
 
   /** 작업 하나의 진행 상태와 기다리는 이유 — 작업이 아닌 기록은 없는 것으로 답한다 */
+  @Override
   @Transactional(readOnly = true)
   public WorkStatus status(CurrentAccount current, UUID recordId) {
     scope.organization(current.organizationId());
@@ -170,6 +171,7 @@ public class WorkItemService implements WorkItemReads {
   }
 
   /** 다음 작업 — 완료 · 차단이 아니고 앞 작업이 모두 완료된 작업을 연결된 요구의 우선순위 순으로 */
+  @Override
   @Transactional(readOnly = true)
   public NextWorkPage next(CurrentAccount current, UUID projectId, int page, int size) {
     scope.organization(current.organizationId());

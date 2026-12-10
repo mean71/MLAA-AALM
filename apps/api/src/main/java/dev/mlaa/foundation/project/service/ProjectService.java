@@ -3,6 +3,7 @@ package dev.mlaa.foundation.project.service;
 import dev.mlaa.foundation.audit.api.AuditActor;
 import dev.mlaa.foundation.audit.api.AuditEntry;
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.project.api.ProjectMembers;
 import dev.mlaa.foundation.project.domain.ProjectRow;
 import dev.mlaa.foundation.project.dto.ProjectDtos.Created;
 import dev.mlaa.foundation.project.dto.ProjectDtos.MemberItem;
@@ -37,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 번호 발급 줄을 함께 넣는다.
  */
 @Service
-public class ProjectService {
+public class ProjectService implements ProjectMembers {
 
   /** 프로젝트 목록에서 정렬할 수 있는 열 */
   private static final Set<String> PROJECT_SORT = Set.of("name", "type");
@@ -251,6 +252,14 @@ public class ProjectService {
   public MemberPage members(CurrentAccount current, UUID projectId) {
     return AuditLog.attempt(
         audit, current, "P-VIEW-CONTENT", projectId, () -> membersWork(current, projectId));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<Assigned> assigned(CurrentAccount current, UUID projectId) {
+    return members(current, projectId).items().stream()
+        .map(item -> new Assigned(item.memberId(), item.memberName(), item.roleId()))
+        .toList();
   }
 
   private MemberPage membersWork(CurrentAccount current, UUID projectId) {

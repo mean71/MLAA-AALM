@@ -20,6 +20,6 @@ class ToolRegistryTests {
       assertThat(spec.description()).as(spec.name() + " 설명").isNotBlank();
       assertThat(spec.input()).as(spec.name() + " 입력").isNotEmpty();
     }
-    assertThat(all).hasSize(21);
+    assertThat(all).hasSize(26);
   }
 }

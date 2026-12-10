@@ -1100,6 +1100,187 @@
     ]
    },
    "heavy": false
+  },
+  {
+   "name": "next_work",
+   "mode": "read",
+   "optional": false,
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_projects_project_id_next_work",
+   "service": "WorkItemReads.next",
+   "description": "다음 작업 — 완료 · 차단이 아니고 앞 작업이 모두 끝난 작업을 연결된 요구의 우선순위 순으로.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "page": {
+      "type": "integer",
+      "description": "쪽 번호(1부터)",
+      "minimum": 1
+     },
+     "size": {
+      "type": "integer",
+      "description": "쪽 크기(25 · 50 · 100)",
+      "minimum": 1,
+      "maximum": 100
+     }
+    }
+   },
+   "heavy": false
+  },
+  {
+   "name": "work_status",
+   "mode": "read",
+   "optional": false,
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_records_record_id_work_status",
+   "service": "WorkItemReads.status",
+   "description": "작업 하나의 진행 상태와 기다리는 이유.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "record_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "작업 기록 ID"
+     }
+    },
+    "required": [
+     "record_id"
+    ]
+   },
+   "heavy": false
+  },
+  {
+   "name": "project_members",
+   "mode": "read",
+   "optional": false,
+   "actions": [
+    "P-VIEW-CONTENT"
+   ],
+   "operation": "get_projects_project_id_members",
+   "service": "ProjectMembers.assigned",
+   "description": "프로젝트 구성원 — 구성원마다 이름과 역할. 담당을 정할 때 구성원 ID를 여기서 고릅니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "page": {
+      "type": "integer",
+      "description": "쪽 번호(1부터)",
+      "minimum": 1
+     },
+     "size": {
+      "type": "integer",
+      "description": "쪽 크기(25 · 50 · 100)",
+      "minimum": 1,
+      "maximum": 100
+     }
+    }
+   },
+   "heavy": false
+  },
+  {
+   "name": "work_dependency_end",
+   "mode": "write",
+   "optional": false,
+   "actions": [
+    "P-TASK"
+   ],
+   "operation": "post_dependencies_dependency_id_end",
+   "service": "WorkDependencies.end",
+   "description": "작업 의존 끊기 — 의존 줄은 지우지 않고 끊은 때를 남깁니다. 의존 ID와 뒤 작업의 버전은 work_dependencies · record_get에서 얻습니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "dependency_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "의존 줄 ID"
+     },
+     "base_version": {
+      "type": "integer",
+      "description": "내가 본 뒤 작업의 버전",
+      "minimum": 1
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "preview",
+       "confirm"
+      ],
+      "description": "preview(기본) — 저장 없이 결과만 · confirm — 저장(request_id 필요)"
+     },
+     "request_id": {
+      "type": "string",
+      "description": "확정할 때 필요한 요청 ID(1~200자) — 같은 ID로 다시 부르면 처음 결과를 돌려줍니다",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "dependency_id",
+     "base_version"
+    ]
+   },
+   "heavy": false
+  },
+  {
+   "name": "assignment_set",
+   "mode": "write",
+   "optional": false,
+   "actions": [
+    "P-ASSIGN"
+   ],
+   "operation": "put_records_record_id_assignment",
+   "service": "Assignments.write",
+   "description": "담당 정하기 · 바꾸기 · 풀기 — 한 번에 기록 하나. member_id를 빼면 풉니다. 지금 담당 줄은 record_get의 direct_assignment에서 얻습니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "record_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "담당을 둘 기록 ID"
+     },
+     "member_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid",
+      "description": "새 담당 구성원 ID — 빼거나 null이면 풀기"
+     },
+     "current_assignment_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uuid",
+      "description": "내가 본 지금 담당 줄 ID — 담당이 없으면 null"
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "preview",
+       "confirm"
+      ],
+      "description": "preview(기본) — 저장 없이 결과만 · confirm — 저장(request_id 필요)"
+     },
+     "request_id": {
+      "type": "string",
+      "description": "확정할 때 필요한 요청 ID(1~200자) — 같은 ID로 다시 부르면 처음 결과를 돌려줍니다",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "record_id",
+     "current_assignment_id"
+    ],
+    "additionalProperties": false
+   },
+   "heavy": false
   }
  ]
 }

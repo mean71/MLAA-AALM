@@ -3,7 +3,7 @@ import { NavLink } from 'react-router';
 
 import { cn } from '../../../shared/lib/cn';
 
-export type ArchitectureTab = 'document' | 'definition' | 'views' | 'drivers';
+export type ArchitectureTab = 'document' | 'definition' | 'views' | 'drivers' | 'stack';
 
 /**
  * 아키텍처 설계 메뉴의 틀 — 제목과 탭(문서 · 아키텍처 정의서 · 아키텍처 뷰 · 드라이버 · 결정 · 위험). 탭 아래 같은 자리에 고른 탭의 화면이 놓인다.
@@ -24,6 +24,7 @@ export function ArchitectureHub({
     { id: 'definition', label: '아키텍처 정의서', to: base },
     { id: 'views', label: '아키텍처 뷰', to: base + '/views/context' },
     { id: 'drivers', label: '드라이버 · 결정 · 위험', to: base + '/drivers' },
+    { id: 'stack', label: '기술 스택', to: base + '/stack' },
   ];
   return (
     <div>

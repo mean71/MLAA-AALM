@@ -6,7 +6,8 @@ import { t } from '../../../shared/i18n/t';
 import { SelectField } from '../../../shared/ui/base/field';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { changeFieldName, lineLookup, useRecordNames, valueText } from '../../change';
+import { changeFieldName, lineLookup, valueText } from '../model/change-requests';
+import { useRecordNames } from '../api/record-names';
 import { useRecord } from '../../../shared/api/use-record';
 
 const KINDS = ['더함', '고침', '지움', '옮김'] as const;

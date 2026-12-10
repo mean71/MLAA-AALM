@@ -76,6 +76,8 @@
   <sql id="listWhere">
     where c.project_id = #{projectId}
     <if test="status != null">and (<include refid="status"/>) = #{status}</if>
+    <if test="accountId != null">and c.acc_id = #{accountId}</if>
+    <if test="applyKind != null">and c.apply_kind = #{applyKind}</if>
     <if test="targetId != null">
       and exists (select 1 from mlaa.change_request_target t where t.cp_id = c.id and t.target_id = #{targetId})
     </if>
@@ -99,6 +101,8 @@
     <foreach collection="conditions.orders" item="order">
       <choose>
         <when test="order.field == 'approval_at'">ap.at</when>
+        <when test="order.field == 'acc_id'">c.acc_id</when>
+        <when test="order.field == 'apply_kind'">c.apply_kind</when>
         <when test="order.field == 'done_at'">coalesce(c.rejected_at, ap.at)</when>
         <when test="order.field == 'status'"><include refid="status"/></when>
         <otherwise>c.at</otherwise>

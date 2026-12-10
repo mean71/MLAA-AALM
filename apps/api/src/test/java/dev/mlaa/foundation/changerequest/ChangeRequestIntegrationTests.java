@@ -15,6 +15,7 @@ import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -954,6 +955,48 @@ class ChangeRequestIntegrationTests {
         .andExpect(jsonPath("$.page").value(2))
         .andExpect(jsonPath("$.items").isEmpty());
 
+    // 올린 사람 · 반영 종류로 거른다 — 전체 수와 쪽도 같은 조건으로 센다
+    String proposer =
+        flows
+            .body(mvc.perform(get(list).param("target_id", other).cookie(admin)))
+            .path("items")
+            .get(0)
+            .path("acc_id")
+            .asString();
+    mvc.perform(
+            get(list).param("filter", "acc_id:eq:" + proposer).param("size", "25").cookie(admin))
+        .andExpect(status().isOk())
+        .andExpect(responseSchema("/api/v1/projects/{project_id}/change-requests"))
+        .andExpect(jsonPath("$.total").value(3));
+    mvc.perform(
+            get(list)
+                .param("filter", "acc_id:eq:" + proposer)
+                .param("page", "2")
+                .param("size", "25")
+                .cookie(admin))
+        .andExpect(jsonPath("$.total").value(3))
+        .andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(get(list).param("filter", "acc_id:eq:" + UUID.randomUUID()).cookie(admin))
+        .andExpect(jsonPath("$.total").value(0));
+    mvc.perform(get(list).param("filter", "apply_kind:eq:승인본 변경").cookie(admin))
+        .andExpect(jsonPath("$.total").value(0));
+    // 묶기는 묶을 열을 앞에 둔 정렬로 — 같은 묶음의 줄이 붙어 온다
+    var grouped =
+        flows.body(mvc.perform(get(list).param("sort", "status,-at").cookie(admin))).path("items");
+    var order =
+        java.util.stream.IntStream.range(0, grouped.size())
+            .mapToObj(i -> grouped.get(i).path("id").asString())
+            .toList();
+    // 묶음끼리의 차례는 DB 정렬 규칙을 따른다 — 열림 둘이 붙어 있고 그 안은 최신 순이면 된다
+    assertThat(order).containsExactlyInAnyOrder(first, rejected, special);
+    assertThat(order.indexOf(first) - order.indexOf(special)).isEqualTo(1);
+    mvc.perform(get(list).param("sort", "acc_id,apply_kind,-at").cookie(admin))
+        .andExpect(status().isOk());
+    mvc.perform(get(list).param("filter", "acc_id:eq:사람").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(get(list).param("filter", "apply_kind:eq:없는 종류").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+
     // 받지 않는 조건은 조용히 무시하지 않는다
     mvc.perform(get(list).param("sort", "reason").cookie(admin))
         .andExpect(status().isUnprocessableContent());
@@ -966,6 +1009,8 @@ class ChangeRequestIntegrationTests {
     Cookie stranger = flows.ownerSession("stranger@example.test", "다른 조직");
     Cookie strangerWork = flows.workSession(stranger, "worker@example.test", Seeds.ORG_ADMIN_ROLE);
     mvc.perform(get(list).param("status", "열림").cookie(strangerWork))
+        .andExpect(status().isNotFound());
+    mvc.perform(get(list).param("filter", "acc_id:eq:" + proposer).cookie(strangerWork))
         .andExpect(status().isNotFound());
   }
 

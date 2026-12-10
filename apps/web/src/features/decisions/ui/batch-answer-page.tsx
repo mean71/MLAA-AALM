@@ -8,7 +8,6 @@ import { Checkbox, TextareaField } from '../../../shared/ui/base/field';
 import { LinkButton } from '../../../shared/ui/base/link-button';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { sendAnswers, useRequestForm, useRequestRefresh, type GivenAnswer } from '../api/requests';
-import { UNCHECKED } from '../model/requests';
 import { DecisionsHub } from './decisions-hub';
 
 type Item = JudgmentForm['groups'][number]['items'][number];
@@ -159,8 +158,7 @@ export function BatchAnswerPage({ projectId }: { projectId: string }) {
                         <ul className="text-md text-text-muted">
                           {item.basis.map((line, index) => (
                             <li key={index}>
-                              {line.text}
-                              {line.mark === UNCHECKED ? ` (${line.mark})` : ''}
+                              {line.text} ({line.mark})
                             </li>
                           ))}
                         </ul>
@@ -182,7 +180,10 @@ export function BatchAnswerPage({ projectId }: { projectId: string }) {
                               <b>{option.name}</b>
                               {option.line_id === item.reco ? ' (추천)' : ''} — {option.effect}
                               {option.cost ? (
-                                <span className="text-text-muted"> · {option.cost}</span>
+                                <span className="text-text-muted">
+                                  {' '}
+                                  · 비용과 보장: {option.cost}
+                                </span>
                               ) : null}
                               {option.follow ? (
                                 <span className="text-text-muted"> · 후속: {option.follow}</span>

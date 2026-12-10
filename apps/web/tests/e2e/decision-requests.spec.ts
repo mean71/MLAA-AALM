@@ -49,6 +49,10 @@ test('물음을 올리고, 일괄로 답하고, 결정으로 잇고, 닫았다�
     await panel.getByLabel('선택지 2 — 고르면 무엇이 바뀌나').fill('내는 곳이 하나가 된다');
     await panel.getByLabel('추천').selectOption({ label: '2. 문서 보기에만' });
     await panel.getByLabel('근거 1', { exact: true }).fill('화면마다 단추 자리가 달랐다');
+    if (question.startsWith('내보내기')) {
+      await panel.getByRole('heading', { name: '결정 요청 올리기' }).scrollIntoViewIfNeeded();
+      await shot(member, '결정요청-쓰기');
+    }
     await panel.getByRole('button', { name: '올리기', exact: true }).click();
     await expect(member.getByText('결정 요청을 올렸습니다')).toBeVisible();
   };

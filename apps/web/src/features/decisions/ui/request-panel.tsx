@@ -36,6 +36,8 @@ export function RequestPanel({ projectId, initial, editing, onClose, onSaved }: 
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  /** 방금 더한 선택지 · 근거 줄 — 그 줄의 첫 칸으로 초점을 옮긴다 */
+  const [added, setAdded] = useState('');
   const requestKey = useRef<string | null>(null);
   const fresh = useRef(100);
   const [workKeyword, setWorkKeyword] = useState('');
@@ -123,76 +125,78 @@ export function RequestPanel({ projectId, initial, editing, onClose, onSaved }: 
             닫기
           </Button>
         </header>
-        <div data-design-id="PG-DEC-12:f-q">
-          <TextareaField
-            label="물음"
-            rows={3}
-            value={draft.question}
-            maxLength={4000}
-            error={errors['question']}
-            onChange={(event) => set('question', event.target.value)}
-          />
-        </div>
-        <div className="grid gap-3 tablet:grid-cols-2">
-          <div data-design-id="PG-DEC-12:f-cat">
+        <div data-design-id="PG-DEC-12:ask" className="flex flex-col gap-4">
+          <div data-design-id="PG-DEC-12:f-q">
+            <TextareaField
+              label="물음"
+              rows={3}
+              value={draft.question}
+              maxLength={4000}
+              error={errors['question']}
+              onChange={(event) => set('question', event.target.value)}
+            />
+          </div>
+          <div className="grid gap-3 tablet:grid-cols-2">
+            <div data-design-id="PG-DEC-12:f-cat">
+              <SelectField
+                label="분류"
+                value={draft.category}
+                disabled={!!editing}
+                error={errors['category']}
+                onChange={(event) => set('category', event.target.value)}
+              >
+                <option value="">고르기</option>
+                {CLASSES.map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </SelectField>
+            </div>
+            <div data-design-id="PG-DEC-12:f-kind">
+              <SelectField
+                label="종류"
+                value={draft.type}
+                disabled={!!editing}
+                error={errors['type']}
+                onChange={(event) => set('type', event.target.value)}
+              >
+                <option value="">고르기</option>
+                {TYPES.map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </SelectField>
+            </div>
+          </div>
+          <div data-design-id="PG-DEC-12:f-block" className="flex flex-col gap-2">
+            <TextField
+              label="막는 작업 찾기"
+              optional
+              value={workKeyword}
+              onChange={(event) => setWorkKeyword(event.target.value)}
+            />
             <SelectField
-              label="분류"
-              value={draft.category}
-              disabled={!!editing}
-              error={errors['category']}
-              onChange={(event) => set('category', event.target.value)}
+              label="막는 작업"
+              optional
+              value={draft.blocks}
+              onChange={(event) => {
+                const chosen = workChoices.find((work) => work.id === event.target.value);
+                setDraft((old) => ({
+                  ...old,
+                  blocks: event.target.value,
+                  blocksVersion: chosen?.version ?? null,
+                }));
+              }}
             >
-              <option value="">고르기</option>
-              {CLASSES.map((value) => (
-                <option key={value}>{value}</option>
+              <option value="">없음 — 언젠가 정할 것</option>
+              {draft.blocks && !workChoices.some((work) => work.id === draft.blocks) ? (
+                <option value={draft.blocks}>지금 고른 작업</option>
+              ) : null}
+              {workChoices.map((work) => (
+                <option key={work.id} value={work.id}>
+                  {work.no} {work.title}
+                </option>
               ))}
             </SelectField>
           </div>
-          <div data-design-id="PG-DEC-12:f-kind">
-            <SelectField
-              label="종류"
-              value={draft.type}
-              disabled={!!editing}
-              error={errors['type']}
-              onChange={(event) => set('type', event.target.value)}
-            >
-              <option value="">고르기</option>
-              {TYPES.map((value) => (
-                <option key={value}>{value}</option>
-              ))}
-            </SelectField>
-          </div>
-        </div>
-        <div data-design-id="PG-DEC-12:f-block" className="flex flex-col gap-2">
-          <TextField
-            label="막는 작업 찾기"
-            optional
-            value={workKeyword}
-            onChange={(event) => setWorkKeyword(event.target.value)}
-          />
-          <SelectField
-            label="막는 작업"
-            optional
-            value={draft.blocks}
-            onChange={(event) => {
-              const chosen = workChoices.find((work) => work.id === event.target.value);
-              setDraft((old) => ({
-                ...old,
-                blocks: event.target.value,
-                blocksVersion: chosen?.version ?? null,
-              }));
-            }}
-          >
-            <option value="">없음 — 언젠가 정할 것</option>
-            {draft.blocks && !workChoices.some((work) => work.id === draft.blocks) ? (
-              <option value={draft.blocks}>지금 고른 작업</option>
-            ) : null}
-            {workChoices.map((work) => (
-              <option key={work.id} value={work.id}>
-                {work.no} {work.title}
-              </option>
-            ))}
-          </SelectField>
         </div>
 
         <fieldset data-design-id="PG-DEC-12:t-opt" className="flex flex-col gap-3">
@@ -205,6 +209,7 @@ export function RequestPanel({ projectId, initial, editing, onClose, onSaved }: 
               <div data-design-id="PG-DEC-12:f-oname">
                 <TextField
                   label={`선택지 ${index + 1} 이름`}
+                  autoFocus={option.key === added}
                   value={option.name}
                   maxLength={300}
                   error={errors['name-' + option.key]}
@@ -259,78 +264,89 @@ export function RequestPanel({ projectId, initial, editing, onClose, onSaved }: 
           ))}
           <Button
             data-design-id="PG-DEC-12:b-oadd"
-            onClick={() => set('options', [...draft.options, emptyOption(nextKey('o'))])}
+            onClick={() => {
+              const key = nextKey('o');
+              setAdded(key);
+              set('options', [...draft.options, emptyOption(key)]);
+            }}
           >
             선택지 더하기
           </Button>
         </fieldset>
 
-        <div data-design-id="PG-DEC-12:f-rec">
-          <SelectField
-            label="추천"
-            value={draft.recommend}
-            error={errors['recommend']}
-            onChange={(event) => set('recommend', event.target.value)}
-          >
-            <option value="">고르기</option>
-            {draft.options.map((option, index) => (
-              <option key={option.key} value={option.key}>
-                {index + 1}. {option.name}
-              </option>
-            ))}
-            <option value="none">추천하지 못함</option>
-          </SelectField>
-        </div>
-        {draft.recommend === 'none' ? (
-          <div data-design-id="PG-DEC-12:f-recwhy">
-            <TextareaField
-              label="추천하지 못하는 이유"
-              rows={2}
-              value={draft.noReason}
-              maxLength={4000}
-              error={errors['noReason']}
-              onChange={(event) => set('noReason', event.target.value)}
-            />
+        <div data-design-id="PG-DEC-12:ev" className="flex flex-col gap-4">
+          <div data-design-id="PG-DEC-12:f-rec">
+            <SelectField
+              label="추천"
+              value={draft.recommend}
+              error={errors['recommend']}
+              onChange={(event) => set('recommend', event.target.value)}
+            >
+              <option value="">고르기</option>
+              {draft.options.map((option, index) => (
+                <option key={option.key} value={option.key}>
+                  {index + 1}. {option.name}
+                </option>
+              ))}
+              <option value="none">추천하지 못함</option>
+            </SelectField>
           </div>
-        ) : null}
-
-        <fieldset data-design-id="PG-DEC-12:t-ev" className="flex flex-col gap-3">
-          <legend className="mb-2 font-semibold">근거</legend>
-          {draft.basis.map((basis, index) => (
-            <div key={basis.key} className="flex flex-col gap-2">
-              <div data-design-id="PG-DEC-12:f-ev">
-                <TextareaField
-                  label={`근거 ${index + 1}`}
-                  rows={2}
-                  value={basis.text}
-                  maxLength={4000}
-                  onChange={(event) => setBasis(basis.key, { text: event.target.value })}
-                />
-              </div>
-              <div data-design-id="PG-DEC-12:f-evk">
-                <SelectField
-                  label={`근거 ${index + 1} 확인했나`}
-                  value={basis.mark}
-                  onChange={(event) => setBasis(basis.key, { mark: event.target.value })}
-                >
-                  <option value={CHECKED}>{CHECKED}</option>
-                  <option value={UNCHECKED}>{UNCHECKED}</option>
-                </SelectField>
-              </div>
+          {draft.recommend === 'none' ? (
+            <div data-design-id="PG-DEC-12:f-recwhy">
+              <TextareaField
+                label="추천하지 못하는 이유"
+                rows={2}
+                value={draft.noReason}
+                maxLength={4000}
+                error={errors['noReason']}
+                onChange={(event) => set('noReason', event.target.value)}
+              />
             </div>
-          ))}
-          {errors['basis'] ? (
-            <p role="alert" className="text-tone-danger-fg">
-              {errors['basis']}
-            </p>
           ) : null}
-          <Button
-            data-design-id="PG-DEC-12:b-evadd"
-            onClick={() => set('basis', [...draft.basis, emptyBasis(nextKey('b'))])}
-          >
-            근거 더하기
-          </Button>
-        </fieldset>
+
+          <fieldset data-design-id="PG-DEC-12:t-ev" className="flex flex-col gap-3">
+            <legend className="mb-2 font-semibold">근거</legend>
+            {draft.basis.map((basis, index) => (
+              <div key={basis.key} className="flex flex-col gap-2">
+                <div data-design-id="PG-DEC-12:f-ev">
+                  <TextareaField
+                    label={`근거 ${index + 1}`}
+                    autoFocus={basis.key === added}
+                    rows={2}
+                    value={basis.text}
+                    maxLength={4000}
+                    onChange={(event) => setBasis(basis.key, { text: event.target.value })}
+                  />
+                </div>
+                <div data-design-id="PG-DEC-12:f-evk">
+                  <SelectField
+                    label={`근거 ${index + 1} 확인했나`}
+                    value={basis.mark}
+                    onChange={(event) => setBasis(basis.key, { mark: event.target.value })}
+                  >
+                    <option value={CHECKED}>{CHECKED}</option>
+                    <option value={UNCHECKED}>{UNCHECKED}</option>
+                  </SelectField>
+                </div>
+              </div>
+            ))}
+            {errors['basis'] ? (
+              <p role="alert" className="text-tone-danger-fg">
+                {errors['basis']}
+              </p>
+            ) : null}
+            <Button
+              data-design-id="PG-DEC-12:b-evadd"
+              onClick={() => {
+                const key = nextKey('b');
+                setAdded(key);
+                set('basis', [...draft.basis, emptyBasis(key)]);
+              }}
+            >
+              근거 더하기
+            </Button>
+          </fieldset>
+        </div>
 
         <p data-design-id="PG-DEC-12:f-bundle" className="text-md text-text-muted">
           묶음 종류 <b>{bundleOf(draft)}</b> — 가: 확인한 근거로 추천 · 나: 확인하지 않은 근거가

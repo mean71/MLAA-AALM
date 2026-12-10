@@ -6293,6 +6293,18 @@
       "route": "PG-DEC-10",
       "items": [
         {
+          "id": "ask",
+          "name": "물음",
+          "type": "영역",
+          "status": "구현"
+        },
+        {
+          "id": "ev",
+          "name": "추천과 근거",
+          "type": "영역",
+          "status": "구현"
+        },
+        {
           "id": "title",
           "name": "결정 요청 쓰기",
           "type": "화면 제목",

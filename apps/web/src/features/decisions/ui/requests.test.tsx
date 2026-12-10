@@ -178,3 +178,12 @@ test('일괄 응답 — 추천이 골라진 채 시작하고, 건너뛴 것은 �
   });
   expect(await screen.findByRole('heading', { name: '보낸 결과' })).toBeInTheDocument();
 });
+
+test('선택지와 근거를 더하면 더한 줄의 첫 칸으로 초점이 간다', async () => {
+  show('/projects/p1/decision-requests?new=1');
+  const panel = await screen.findByRole('dialog', { name: '결정 요청 올리기' });
+  fireEvent.click(within(panel).getByRole('button', { name: '선택지 더하기' }));
+  expect(within(panel).getByLabelText('선택지 3 이름')).toHaveFocus();
+  fireEvent.click(within(panel).getByRole('button', { name: '근거 더하기' }));
+  expect(within(panel).getByLabelText('근거 2')).toHaveFocus();
+});

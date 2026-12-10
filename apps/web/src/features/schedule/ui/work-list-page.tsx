@@ -25,6 +25,7 @@ import {
   useMemberNames,
   useMyMemberId,
   useNextWork,
+  useParallelWork,
   useWorkChildren,
   useWorkItems,
   useWorkRefresh,
@@ -230,6 +231,9 @@ function useColumns(
   return columns;
 }
 
+/** 옆 상자의 「함께 시작할 수 있는 작업」 표에 한 번에 보이는 줄 수 */
+const PARALLEL_SHOWN = 50;
+
 const failureOf = (cause: unknown) =>
   (cause instanceof HttpError && (cause.errors[0]?.message || cause.detail)) || errorMessage(cause);
 
@@ -327,9 +331,6 @@ function SelectedEdit({
 
   return (
     <section aria-label="기간과 선행 고치기" className="flex flex-col gap-2">
-      <h3 className="text-md font-semibold text-text-strong">
-        {record.data.no} {record.data.title}
-      </h3>
       {editable ? (
         <>
           <TextField
@@ -456,24 +457,61 @@ function SelectedWork({
   projectId,
   workId,
   canWrite,
+  members,
+  onPick,
   onClose,
 }: {
   projectId: string;
   workId: string;
   canWrite: boolean;
+  members: ReadonlyMap<string, string>;
+  /** 옆 상자의 줄에서 다른 작업을 고름 */
+  onPick: (id: string) => void;
   onClose: () => void;
 }) {
+  const record = useRecord({ path: { record_id: workId } });
+  // 계산 값(WBS 번호 · 물려받은 단계 · 보이는 상태 · 담당)은 목록 조회가 준다 — 번호로 좁혀 이 작업 한 줄을 읽는다
+  const computed = useWorkItems(
+    projectId,
+    { keyword: record.data?.no, page: 1, size: 25 },
+    !!record.data?.no,
+  );
+  const item = computed.data?.items.find((row) => row.id === workId);
   const dependencies = useDependencies(workId);
   const rows = dependencies.data?.items ?? [];
-  const before = rows.filter((row) => row.after.id === workId);
-  const after = rows.filter((row) => row.before.id === workId);
+  const before = rows.filter((row) => row.after.id === workId && !row.ended_at);
+  const after = rows.filter((row) => row.before.id === workId && !row.ended_at);
   const waiting = before.filter((row) => !row.before_done).length;
+  const parallel = useParallelWork(workId, [...new Set(before.map((row) => row.before.id))]);
   return (
     <aside
       aria-label="고른 작업"
       className="flex w-full flex-col gap-3 rounded-md border border-surface-border bg-surface-raised p-4"
     >
       <h2 className="text-xl font-semibold text-text-strong">고른 작업</h2>
+      {record.data ? (
+        <div data-design-id="PG-SCH-01:s-head" className="flex flex-col gap-1">
+          <h3 className="text-md font-semibold text-text-strong">
+            {item?.wbs_no ? `${item.wbs_no} ` : ''}
+            {record.data.title}
+          </h3>
+          <p className="flex flex-wrap items-center gap-2 text-md text-text-muted">
+            <span>{record.data.no}</span>
+            <span>단계 {item ? (item.phase ? phaseLabel(item.phase) : '없음') : '…'}</span>
+            {item?.status ? (
+              <StatusBadge tone={statusTone(item.status)}>{item.status}</StatusBadge>
+            ) : null}
+            <span>
+              담당{' '}
+              {item
+                ? item.assignee
+                  ? members.get(item.assignee.member_id) || '이름을 읽지 못함'
+                  : '없음'
+                : '…'}
+            </span>
+          </p>
+        </div>
+      ) : null}
       <SelectedEdit projectId={projectId} workId={workId} canWrite={canWrite} />
       {waiting ? (
         <p data-design-id="PG-SCH-01:s-block" className="text-md text-status-warning">
@@ -512,6 +550,67 @@ function SelectedWork({
           </ul>
         ) : (
           <p className="text-md text-text-subtle">후행이 없습니다</p>
+        )}
+      </section>
+      <section data-design-id="PG-SCH-01:s-par" aria-label="함께 시작할 수 있는 작업">
+        <h3 className="text-md font-semibold text-text-strong">병렬 — 함께 시작할 수 있는 작업</h3>
+        <p className="text-sm text-text-subtle">
+          같은 선행을 기다리는 작업입니다 — 그 선행이 끝나면 함께 시작할 수 있습니다(기간이
+          겹치는지는 따지지 않습니다).
+        </p>
+        {!before.length ? (
+          <p className="text-md text-text-subtle">선행이 없어 견줄 작업이 없습니다</p>
+        ) : parallel.failed ? (
+          <p role="alert" className="text-md text-status-danger">
+            함께 시작할 수 있는 작업을 읽지 못했습니다
+          </p>
+        ) : parallel.loading ? (
+          <p className="text-md text-text-subtle">읽는 중입니다</p>
+        ) : parallel.rows.length ? (
+          <>
+            <table className="w-full text-left text-md">
+              <caption className="sr-only">함께 시작할 수 있는 작업 표</caption>
+              <thead className="text-text-muted">
+                <tr>
+                  <th scope="col" className="py-1 pr-2 font-normal">
+                    번호
+                  </th>
+                  <th scope="col" className="py-1 pr-2 font-normal">
+                    작업
+                  </th>
+                  <th scope="col" className="py-1 font-normal">
+                    상태
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {parallel.rows.slice(0, PARALLEL_SHOWN).map((row) => (
+                  <tr key={row.id} className="border-t border-surface-border">
+                    <td className="py-1 pr-2 whitespace-nowrap">{row.no}</td>
+                    <td className="py-1 pr-2">
+                      <button
+                        type="button"
+                        className="text-left text-text-link underline"
+                        aria-label={`${row.no} ${row.name} 고르기`}
+                        onClick={() => onPick(row.id)}
+                      >
+                        {row.name || row.no}
+                      </button>
+                    </td>
+                    <td className="py-1 whitespace-nowrap">{row.status || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {parallel.rows.length > PARALLEL_SHOWN ? (
+              <p className="text-sm text-text-subtle">
+                {parallel.rows.length}건 가운데 {PARALLEL_SHOWN}건을 보입니다 — 나머지는 선행 작업의
+                선후 작업 탭에서 봅니다
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <p className="text-md text-text-subtle">같은 선행을 기다리는 다른 작업이 없습니다</p>
         )}
       </section>
       <div className="flex gap-2">
@@ -1019,6 +1118,8 @@ export function WorkListPage({ projectId }: { projectId: string }) {
             key={selectedId}
             projectId={projectId}
             workId={selectedId}
+            members={members}
+            onPick={setSelectedId}
             canWrite={canWrite}
             onClose={() => setSelectedId(null)}
           />

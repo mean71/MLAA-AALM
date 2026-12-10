@@ -21,7 +21,7 @@
   </resultMap>
 
   <insert id="insert">
-    insert into mlaa.${table} (rec_id, ver, no, org_id<foreach collection="columns" item="column">, ${column}</foreach>)
+    insert into mlaa.${table} (rec_id, ver, ${idColumn}, org_id<foreach collection="columns" item="column">, ${column}</foreach>)
     values
     <foreach collection="lines" item="line" separator=",">
       (#{line.recordId}, #{line.version}, #{line.lineId}, #{organizationId}
@@ -40,22 +40,22 @@
   </insert>
 
   <select id="lines" resultMap="read">
-    select t.rec_id, t.ver, t.no, to_jsonb(t)::text as row
+    select t.rec_id, t.ver, t.${idColumn} as no, to_jsonb(t)::text as row
     from mlaa.${table} t
     where t.rec_id = #{id} and t.ver = #{version}
-    order by <foreach collection="order" item="column">t.${column}, </foreach>t.no
+    order by <foreach collection="order" item="column">t.${column}, </foreach>t.${idColumn}
   </select>
 
   <select id="linesOf" resultMap="read">
-    select t.rec_id, t.ver, t.no, to_jsonb(t)::text as row
+    select t.rec_id, t.ver, t.${idColumn} as no, to_jsonb(t)::text as row
     from mlaa.${table} t
     where (t.rec_id, t.ver) in
     <foreach collection="keys" item="key" open="(" separator="," close=")">(#{key.recordId}, #{key.version})</foreach>
-    order by t.rec_id, t.ver, <foreach collection="order" item="column">t.${column}, </foreach>t.no
+    order by t.rec_id, t.ver, <foreach collection="order" item="column">t.${column}, </foreach>t.${idColumn}
   </select>
 
   <select id="lineIdsEver" resultType="java.lang.Integer">
-    select distinct no from mlaa.${table} where rec_id = #{id}
+    select distinct ${idColumn} from mlaa.${table} where rec_id = #{id}
   </select>
 
   <select id="valuesEver" resultType="string">

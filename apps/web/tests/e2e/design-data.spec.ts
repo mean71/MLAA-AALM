@@ -595,3 +595,113 @@ test('실제 DB의 정의 글을 읽어 설계와 견주고, 짝을 손으로 �
   expect(failures).toEqual([]);
   await memberContext.close();
 });
+
+test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복원하면 수가 따라온다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const tag = String(Date.now());
+  const { member, memberContext, projectId } = await memberProject(page, context, browser, tag);
+  const failures = collectFailures(member);
+  const ids = await load(member, memberContext, projectId);
+  const base = `/projects/${projectId}/design/data`;
+  await member.goto(`${base}?tab=tables`);
+  await member
+    .getByRole('table', { name: '테이블 표' })
+    .getByRole('row')
+    .filter({ has: member.getByRole('cell', { name: /^(논리 이름\s*)?계정$/ }) })
+    .getByRole('link', { name: /^TBL-/ })
+    .click();
+  await expect(member.getByRole('heading', { name: /^TBL-\d+ 계정$/ })).toBeVisible();
+  const detailUrl = member.url();
+  const keys = member.getByRole('table', { name: '키와 제약' });
+  const indexes = member.getByRole('table', { name: '색인' });
+
+  const addConstraint = async (name: string, kind: string, column?: RegExp, expr?: string) => {
+    await member.getByRole('button', { name: '제약 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '제약 더하기' });
+    await panel.getByLabel('이름', { exact: true }).fill(name);
+    await panel.getByLabel(/^종류/).selectOption(kind);
+    if (expr) await panel.getByLabel(/^CHECK 식/).fill(expr);
+    if (column) await panel.getByRole('checkbox', { name: column }).check();
+    if (kind === 'CHECK') await shot(member, '데이터-설계-제약-패널');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel).toBeHidden();
+    await expect(keys).toContainText(name);
+  };
+  const addIndex = async (name: string, columns: RegExp[], why: string) => {
+    await member.getByRole('button', { name: '색인 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '색인 더하기' });
+    await panel.getByLabel('이름', { exact: true }).fill(name);
+    await panel.getByLabel(/^목적/).selectOption('조회 성능');
+    await panel.getByLabel(/^둔 까닭/).fill(why);
+    for (const column of columns) await panel.getByRole('checkbox', { name: column }).check();
+    if (columns.length > 1) await shot(member, '데이터-설계-색인-패널');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel).toBeHidden();
+    await expect(indexes).toContainText(name);
+  };
+
+  await test.step('기본 키 · 유일 키 · CHECK 하나씩과 색인 둘을 만든다', async () => {
+    await addConstraint('pk_account', '기본 키', /^계정 ID/);
+    await addConstraint('uq_account__email', '유일 키', /^메일/);
+    await addConstraint('ck_account__email', 'CHECK', undefined, "email like '%@%'");
+    await addIndex('ix_account__email', [/^메일/], '메일로 계정을 찾는다');
+    await addIndex('ix_account__email_id', [/^메일/, /^계정 ID/], '메일 순 목록');
+    await expect(indexes.getByRole('row', { name: /ix_account__email_id/ })).toContainText(
+      '1. 메일 · 2. 계정 ID',
+    );
+  });
+
+  await test.step('기본 키를 하나 더 만들면 패널에 까닭이 보이고 저장되지 않는다', async () => {
+    await member.getByRole('button', { name: '제약 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '제약 더하기' });
+    await panel.getByLabel('이름', { exact: true }).fill('pk_account2');
+    await panel.getByLabel(/^종류/).selectOption('기본 키');
+    await panel.getByRole('checkbox', { name: /^메일/ }).check();
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel).toContainText('기본 키가 이미 있습니다');
+    await panel.getByRole('button', { name: '취소' }).click();
+    await panel.getByRole('button', { name: '버리고 닫기' }).click();
+    await expect(panel).toBeHidden();
+  });
+
+  await test.step('색인의 컬럼 순서를 고친다', async () => {
+    await member.getByRole('button', { name: 'ix_account__email_id 편집' }).click();
+    const panel = member.getByRole('complementary', { name: /^IDX-\d+ 편집$/ });
+    await panel.getByRole('checkbox', { name: /^메일/ }).uncheck();
+    await panel.getByRole('checkbox', { name: /^메일/ }).check();
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel).toBeHidden();
+    await expect(indexes.getByRole('row', { name: /ix_account__email_id/ })).toContainText(
+      '1. 계정 ID · 2. 메일',
+    );
+    await shot(member, '데이터-설계-색인-제약');
+  });
+
+  await test.step('휴지통에 옮기고 복원하면 본문과 현황의 수가 따라온다', async () => {
+    await member.getByRole('button', { name: 'ix_account__email 삭제', exact: true }).click();
+    await moveToTrash(member);
+    await expect(member.getByRole('heading', { name: '색인 1' })).toBeVisible();
+    await member.getByRole('button', { name: 'pk_account 삭제', exact: true }).click();
+    await moveToTrash(member);
+    await expect(keys).not.toContainText('pk_account');
+    await member.goto(`${base}?tab=overview`);
+    const size = member.getByRole('region', { name: '규모' });
+    await expect(size).toContainText(/2\s*키와 제약/);
+    await expect(size).toContainText(/1\s*색인/);
+    await restore(member, base, '테이블 제약', /pk_account/);
+    await restore(member, base, '색인', /ix_account__email/);
+    await member.goto(`${base}?tab=overview`);
+    await expect(size).toContainText(/3\s*키와 제약/);
+    await expect(size).toContainText(/2\s*색인/);
+    await member.goto(detailUrl);
+    await expect(keys).toContainText('pk_account');
+    await expect(indexes).toContainText('ix_account__email');
+  });
+
+  expect(failures.filter((failure) => !failure.startsWith('422 '))).toEqual([]);
+  await memberContext.close();
+});

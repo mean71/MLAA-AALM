@@ -50,6 +50,20 @@ public interface KindChecks {
       UUID projectId, @Nullable UUID recordId, Map<String, List<Map<String, Object>>> lines) {}
 
   /**
+   * 머리의 칸과 딸린 줄이 얽힌 규칙(줄이 가리키는 것이 머리의 칸이 고른 것에 속해야 함 같은 것)을 본다. 기본은 보지 않는다.
+   *
+   * @param projectId 프로젝트
+   * @param recordId 고치는 기록(새 기록이면 null)
+   * @param values 검증을 지난 값 묶음(줄 배열을 뺀 칸)
+   * @param lines 검증을 지난 줄 배열(배열 이름 → 줄들)
+   */
+  default void checkWithLines(
+      UUID projectId,
+      @Nullable UUID recordId,
+      Map<String, Object> values,
+      Map<String, List<Map<String, Object>>> lines) {}
+
+  /**
    * 값과 딸린 줄을 함께 보고 서버가 정하는 칸을 채운다 — 칸과 줄에 걸친 규칙(추천이 선택지 하나를 가리킴 같은 것), 앞 버전에 비춘 규칙(닫힌 기록은 고치지 못함 같은
    * 것). 위의 두 검사 뒤에 부른다. 기본은 아무 일도 하지 않는다.
    *

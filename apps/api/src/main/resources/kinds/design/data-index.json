@@ -1,0 +1,41 @@
+{
+ "kind": "색인",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "IDX-",
+  "digits": 4,
+  "action": "P-DATA-DESIGN-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {"key": "idx.table", "type": "id", "required": true, "ref_kind": "테이블", "link_kind": "관련"},
+  {"key": "idx.unique", "type": "boolean", "required": true},
+  {"key": "idx.purpose", "type": "code", "required": false, "values": ["조회 성능", "유일성·무결성", "외래 키 지원", "기타"]},
+  {"key": "idx.queries", "type": "text", "required": false, "max": 20000}
+ ],
+ "line_arrays": [
+  {
+   "name": "idxc_lines",
+   "unique": ["idc.col"],
+   "fields": [
+    {"key": "idc.col", "type": "id", "required": true, "ref_kind": "컬럼", "link_kind": "관련"}
+   ],
+   "store": {
+    "table": "data_index_column",
+    "columns": {"idc.col": "col_id"},
+    "position": "sort_order"
+   }
+  }
+ ],
+ "store": {
+  "table": "data_index_version",
+  "columns": {
+   "idx.table": "table_id",
+   "idx.unique": "is_unique",
+   "idx.purpose": "purpose",
+   "idx.queries": "queries"
+  }
+ }
+}

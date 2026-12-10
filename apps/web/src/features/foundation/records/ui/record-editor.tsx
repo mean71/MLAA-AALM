@@ -168,23 +168,29 @@ function LinePicker({
   lines,
   choices,
   onChange,
+  error,
 }: {
-  array: LineArrayScreen & { pick: { field: string } };
+  array: LineArrayScreen & { pick: NonNullable<LineArrayScreen['pick']> };
   lines: readonly LineValues[];
   choices: Choices;
   onChange: (lines: LineValues[]) => void;
+  error?: string;
 }) {
   const [find, setFind] = useState('');
   const key = array.pick.field;
-  const picked = new Set(lines.map((line) => String(line[key] ?? '')));
+  const order = lines.map((line) => String(line[key] ?? ''));
+  const picked = new Set(order);
+  const { required, ordered, designId } = array.pick;
   const shown = choices
     .filter(([id, name]) => picked.has(id) || name.toLowerCase().includes(find.toLowerCase()))
     .slice(0, 50);
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset data-design-id={designId} className="flex flex-col gap-2">
       <legend className="mb-1 text-md font-semibold text-text-strong">
         {array.label}
-        <span className="ml-1 font-regular text-text-subtle">{t('field.optional')}</span>
+        {required ? null : (
+          <span className="ml-1 font-regular text-text-subtle">{t('field.optional')}</span>
+        )}
         <span className="ml-2 font-regular text-text-muted">고름 {picked.size}</span>
       </legend>
       {choices.length > 10 ? (
@@ -199,7 +205,7 @@ function LinePicker({
           {shown.map(([id, name]) => (
             <Checkbox
               key={id}
-              label={name}
+              label={ordered && picked.has(id) ? `${name} — ${order.indexOf(id) + 1}번째` : name}
               checked={picked.has(id)}
               onChange={() =>
                 onChange(
@@ -214,6 +220,14 @@ function LinePicker({
       ) : (
         <p className="text-md text-text-muted">{array.emptyText}</p>
       )}
+      {ordered && choices.length ? (
+        <p className="text-md text-text-muted">고른 차례가 순서가 됩니다</p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-md text-tone-danger-fg">
+          {error}
+        </p>
+      ) : null}
     </fieldset>
   );
 }
@@ -469,7 +483,8 @@ export function RecordEditor({
           array.pick ? (
             <LinePicker
               key={array.name}
-              array={array as LineArrayScreen & { pick: { field: string } }}
+              array={array as LineArrayScreen & { pick: NonNullable<LineArrayScreen['pick']> }}
+              error={errors[array.name]}
               lines={
                 Array.isArray(draft.values[array.name])
                   ? (draft.values[array.name] as LineValues[])

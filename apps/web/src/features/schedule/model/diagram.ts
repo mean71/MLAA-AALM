@@ -1,4 +1,4 @@
-import type { WorkItem } from '../../../shared/api/generated/types.gen';
+import type { WorkDependency, WorkItem } from '../../../shared/api/generated/types.gen';
 import {
   capNodes,
   flowBands,
@@ -373,4 +373,85 @@ export function networkGraph(
     over: capped.over,
     outside,
   };
+}
+
+/** 작업 하나의 앞뒤 그림에서 가운데 상자 — 그 작업 자신 */
+export interface NeighborSelf {
+  id: string;
+  no: string;
+  title: string;
+  status: string;
+}
+
+/**
+ * 작업 하나의 앞뒤 — 앞 작업 · 이 작업 · 뒤 작업 세 줄. 같은 두 작업을 잇는 의존이 여럿이면 종류를 모아 선 하나로 그린다.
+ * 끊은 의존은 그리지 않는다
+ */
+export function neighborGraph(
+  self: NeighborSelf,
+  rows: readonly WorkDependency[],
+): { layout: GraphLayout; nodes: GraphNode[]; edges: GraphEdge[]; before: number; after: number } {
+  const live = rows.filter((row) => !row.ended_at);
+  const boxes = new Map<string, GraphNode>();
+  const lines = new Map<string, DependencyLine>();
+  boxes.set(self.id, {
+    id: self.id,
+    key: self.no,
+    label: `${self.no} ${self.title}`.trim(),
+    kind: self.status,
+    sub: '이 작업',
+    band: 'self',
+    tone: 'container',
+  });
+  const join = (from: string, to: string, kind: string) => {
+    const key = `${from}>${to}`;
+    const line = lines.get(key);
+    if (line) line.kinds.push(kind);
+    else lines.set(key, { from, to, kinds: [kind] });
+  };
+  for (const row of live) {
+    if (row.after.id === self.id && row.before.id !== self.id) {
+      boxes.set(row.before.id, {
+        id: row.before.id,
+        key: row.before.no,
+        label: `${row.before.no} ${row.before_name ?? ''}`.trim(),
+        kind: row.before_done ? '완료' : '끝나지 않음',
+        band: 'before',
+        tone: row.before_done ? 'external' : 'plain',
+      });
+      join(row.before.id, self.id, row.kind);
+    } else if (row.before.id === self.id && row.after.id !== self.id) {
+      if (!boxes.has(row.after.id))
+        boxes.set(row.after.id, {
+          id: row.after.id,
+          key: row.after.no,
+          label: `${row.after.no} ${row.after_name ?? ''}`.trim(),
+          kind: row.after_status ?? '상태를 읽지 못함',
+          band: 'after',
+          tone: row.after_status === '완료' ? 'external' : 'plain',
+        });
+      join(self.id, row.after.id, row.kind);
+    }
+  }
+  const nodes = [...boxes.values()];
+  const names = new Map(nodes.map((box) => [box.id, box.label]));
+  const edges: GraphEdge[] = [...lines.values()].map((line, index) => ({
+    id: `${line.from}>${line.to}`,
+    from: line.from,
+    to: line.to,
+    number: index + 1,
+    label: `${names.get(line.from)} → ${names.get(line.to)} (${line.kinds.join(' · ')})`,
+    ...(lineKind(line) === '실행 선행'
+      ? {}
+      : { short: lineKind(line).replace(' 의존', ''), marks: { dashed: true } }),
+  }));
+  const before = nodes.filter((box) => box.band === 'before').length;
+  const after = nodes.filter((box) => box.band === 'after').length;
+  const bands = [
+    { id: 'before', label: `앞 작업 ${before}` },
+    { id: 'self', label: '이 작업' },
+    { id: 'after', label: `뒤 작업 ${after}` },
+  ].filter((band) => band.id === 'self' || nodes.some((box) => box.band === band.id));
+  const layout = layoutGraph(nodes, edges, bands, { orientation: 'columns', wrap: 12 });
+  return { layout, nodes, edges, before, after };
 }

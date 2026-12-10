@@ -19,9 +19,15 @@ public final class DecisionDtos {
    * @param no 번호
    * @param title 제목
    * @param clause 대상 조항(결정 전체면 null)
+   * @param planned 아직 일어나지 않은 대체 — 대체하는 결정에 승인본이 없으면 참, 그 밖은 null
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
-  public record Linked(UUID id, String no, @Nullable String title, @Nullable String clause) {}
+  public record Linked(
+      UUID id,
+      String no,
+      @Nullable String title,
+      @Nullable String clause,
+      @Nullable Boolean planned) {}
 
   /**
    * 결정 목록 한 줄.

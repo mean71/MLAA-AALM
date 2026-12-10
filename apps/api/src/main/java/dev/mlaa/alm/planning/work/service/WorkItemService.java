@@ -153,7 +153,11 @@ public class WorkItemService implements WorkItemReads {
     if (status.equals("완료")) {
       return new WorkStatus(status, null, null, null);
     }
-    List<WorkWait> waits = mapper.waiting(work.projectId(), recordId, WAIT_NAMES + 1);
+    boolean asking = status.equals("사람 답변 대기");
+    List<WorkWait> waits =
+        asking
+            ? mapper.awaitingRequests(recordId, WAIT_NAMES + 1)
+            : mapper.waiting(work.projectId(), recordId, WAIT_NAMES + 1);
     if (waits.isEmpty()) {
       return new WorkStatus(status, null, null, null);
     }
@@ -162,7 +166,7 @@ public class WorkItemService implements WorkItemReads {
       names.add(wait.no() + " " + wait.name());
     }
     String line = String.join(" · ", names) + (waits.size() > WAIT_NAMES ? " 외" : "");
-    return new WorkStatus(status, line, "앞 작업", null);
+    return new WorkStatus(status, line, asking ? "사람의 판단" : "앞 작업", null);
   }
 
   /** 다음 작업 — 완료 · 차단이 아니고 앞 작업이 모두 완료된 작업을 연결된 요구의 우선순위 순으로 */

@@ -371,3 +371,85 @@ test('오류 코드를 만들고, API에서 고르고, 대응을 채우고, 휴�
   expect(recordFailures.filter((line) => line.startsWith('409 PUT'))).toHaveLength(1);
   await memberContext.close();
 });
+
+// 조회 정의 — 연산 목록에서 만들고 고치고, 휴지통으로 옮겼다가 복원한다(공통 편집 틀 그대로)
+test('조회 정의를 만들고 고치고, 휴지통에 넣었다가 되살린다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const tag = String(Date.now());
+  await addVirtualAuthenticator(context, page);
+  await signupOwnerAndLogin(page, tag);
+  const issued = await issueMember(page, tag, ROLE);
+
+  const memberContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const member = await memberContext.newPage();
+  await addVirtualAuthenticator(memberContext, member);
+  const failures = collectFailures(member);
+  await activateMember(member, issued, { standInForCheck: false });
+
+  await member.getByRole('button', { name: '프로젝트 만들기' }).click();
+  await member.getByLabel('프로젝트 이름').fill(`조회 정의 프로젝트 ${tag.slice(-6)}`);
+  await member.getByRole('button', { name: '만들기', exact: true }).click();
+  await enterRequirements(member);
+  const projectId = new URL(member.url()).pathname.split('/')[2]!;
+  const ops = member.getByRole('table', { name: '연산 표' });
+
+  await test.step('조회 정의 더하기 — 빈 칸은 그 칸 아래에 알리고, 저장하면 새 줄이 펼쳐진다', async () => {
+    await member.goto(`/projects/${projectId}/design/interfaces?view=ops`);
+    await expect(ops).toContainText('[조회 정의 더하기]로 만듭니다');
+    await member.getByRole('button', { name: '조회 정의 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '조회 정의 더하기' });
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel.getByText('이름을 적어 주세요')).toBeVisible();
+    await expect(panel.getByText('조회 목적을(를) 정해 주세요')).toBeVisible();
+    await expect(panel.getByText('권한 범위을(를) 정해 주세요')).toBeVisible();
+    await panel.getByLabel('이름').fill('요구 목록 조회');
+    await panel.getByLabel('조회 목적').fill('기획자가 프로젝트의 요구를 찾아 읽는다');
+    await panel.getByLabel('권한 범위').fill('프로젝트 구성원 — 자기 프로젝트의 것만');
+    await shot(member, 'query-new-panel');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(member.getByText('저장했습니다')).toBeVisible();
+    await expect(ops.getByRole('row', { name: /요구 목록 조회/ })).toBeVisible();
+    await expect(ops).toContainText('기획자가 프로젝트의 요구를 찾아 읽는다');
+    await expect(ops).toContainText('해당 없음');
+  });
+
+  await test.step('펼친 줄에서 편집 — 쪽 넘김을 적어 고친다', async () => {
+    await ops.getByRole('button', { name: /^QRY-\d+ 편집$/ }).click();
+    const panel = member.getByRole('complementary', { name: '조회 정의 고치기' });
+    await expect(panel.getByLabel('이름')).toHaveValue('요구 목록 조회');
+    await panel.getByLabel('쪽 넘김').fill('쪽 번호 · 한 쪽 50줄');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(member.getByText('저장했습니다')).toBeVisible();
+    await expect(ops).toContainText('쪽 번호 · 한 쪽 50줄');
+    await shot(member, 'query-edited');
+  });
+
+  await test.step('휴지통으로 옮기고 휴지통에서 되살린다', async () => {
+    await ops.getByRole('button', { name: /^QRY-\d+ 휴지통으로$/ }).click();
+    await member
+      .getByRole('group', { name: '휴지통으로 옮기기' })
+      .getByRole('button', { name: '휴지통으로 옮기기' })
+      .click();
+    await expect(member.getByText('휴지통으로 옮겼습니다', { exact: false })).toBeVisible();
+    await expect(ops.getByRole('row', { name: /요구 목록 조회/ })).toHaveCount(0);
+    const binToggle = member.getByRole('checkbox', { name: '휴지통' });
+    await binToggle.click();
+    await expect(binToggle).toBeChecked();
+    const bin = member.getByRole('table', { name: '휴지통의 조회 정의' });
+    await expect(bin.getByRole('row', { name: /요구 목록 조회/ })).toBeVisible();
+    await shot(member, 'query-trash');
+    await bin.getByRole('button', { name: /복원/ }).click();
+    await expect(member.getByText('복원했습니다')).toBeVisible();
+    await binToggle.click();
+    await expect(binToggle).not.toBeChecked();
+    await expect(ops.getByRole('row', { name: /요구 목록 조회/ })).toBeVisible();
+  });
+
+  const recordFailures = failures.filter((line) => /\/api\/v1\/(projects|records)/.test(line));
+  expect(recordFailures).toEqual([]);
+  await memberContext.close();
+});

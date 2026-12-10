@@ -35,6 +35,7 @@ import {
 import { TrashConfirm, TrashList, trashSummary } from '../../../foundation/records';
 import { ApiWritePanel, useCanWriteApi } from './api-write';
 import { ErrorCodeWritePanel, useCanWriteErrorCode } from './error-code-write';
+import { QueryWritePanel, useCanWriteQuery } from './query-write';
 import { InterfaceDetailPanel } from './interface-detail';
 import { MethodChip, Pager } from './parts';
 import { InterfaceDocument } from './interface-document';
@@ -295,6 +296,11 @@ function ProvidePanel({
   // 경로 더하기 옆 패널
   const [writing, setWriting] = useState(false);
   const canWrite = useCanWriteApi(projectId);
+  const canWriteQuery = useCanWriteQuery(projectId);
+  // 조회 정의 옆 패널(id가 없으면 새로 만들기) · 휴지통으로 옮길 조회 정의 · 한 일의 결과 글
+  const [queryWriting, setQueryWriting] = useState<{ id?: string } | null>(null);
+  const [queryTrashing, setQueryTrashing] = useState<InterfaceQueryItem | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const paths = query.view === 'paths';
   const filters = (
     <>
@@ -381,7 +387,30 @@ function ProvidePanel({
             경로 더하기
           </Button>
         ) : null}
+        {!paths && canWriteQuery && !query.bin ? (
+          <Button
+            data-design-id="PG-DSN-30:b-qnew"
+            variant="primary"
+            className="ml-auto"
+            disabled={queryWriting !== null}
+            onClick={() => {
+              setNote(null);
+              setQueryTrashing(null);
+              setQueryWriting({});
+            }}
+          >
+            조회 정의 더하기
+          </Button>
+        ) : null}
       </div>
+      {note ? (
+        <p
+          role={note.ok ? 'status' : 'alert'}
+          className={cn('mb-3 text-md', note.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+        >
+          {note.text}
+        </p>
+      ) : null}
       <p data-design-id="PG-DSN-30:d-impl" className="mb-2 text-md text-text-muted">
         이 목록은 설계한 인터페이스입니다. 구현된 API는 프로젝트의 API 문서에서 확인합니다 — 이
         프로젝트에 적힌 API 문서 주소가 없습니다
@@ -400,18 +429,19 @@ function ProvidePanel({
         onToggle={() => setOpen(!open)}
         tools={
           <>
-            {paths ? (
-              <span data-design-id="PG-COM-12:f-bin">
-                <Checkbox
-                  label="휴지통"
-                  checked={query.bin}
-                  onChange={(event) => {
-                    setWriting(false);
-                    update({ bin: event.target.checked ? '1' : '' });
-                  }}
-                />
-              </span>
-            ) : null}
+            <span data-design-id="PG-COM-12:f-bin">
+              <Checkbox
+                label="휴지통"
+                checked={query.bin}
+                onChange={(event) => {
+                  setWriting(false);
+                  setQueryWriting(null);
+                  setQueryTrashing(null);
+                  setNote(null);
+                  update({ bin: event.target.checked ? '1' : '' });
+                }}
+              />
+            </span>
             <SelectField
               label="쪽 크기"
               value={query.size}
@@ -456,8 +486,83 @@ function ProvidePanel({
             ) : null}
           </div>
         </div>
+      ) : query.bin ? (
+        <TrashList
+          projectId={projectId}
+          kind="조회 정의"
+          label="휴지통의 조회 정의"
+          canWrite={canWriteQuery}
+          page={query.page}
+          size={query.size}
+          onPage={(page) => update({ page: page > 1 ? String(page) : '' })}
+        />
       ) : (
-        <OpsTable projectId={projectId} query={query} update={update} />
+        <div className="body-split">
+          <div className="split-pair">
+            <div className="w-full min-w-0 flex-1">
+              {queryTrashing ? (
+                <div className="mb-3">
+                  {queryTrashing.apis.length > 0 ? (
+                    <p role="status" className="mb-2 text-md font-semibold text-text-strong">
+                      이 조회 정의({queryTrashing.no})와 짝지은 경로가 {queryTrashing.apis.length}곳
+                      있습니다 — 옮기면 그 경로들은 연산과 짝이 없는 경로로 보입니다
+                    </p>
+                  ) : null}
+                  <TrashConfirm
+                    projectId={projectId}
+                    targets={[
+                      {
+                        id: queryTrashing.id,
+                        no: queryTrashing.no,
+                        title: queryTrashing.title ?? queryTrashing.no,
+                        version: queryTrashing.version,
+                      },
+                    ]}
+                    onCancel={() => setQueryTrashing(null)}
+                    onDone={(results) => {
+                      setQueryTrashing(null);
+                      const summary = trashSummary(results);
+                      setNote(
+                        summary.failed
+                          ? { ok: false, text: summary.failed }
+                          : { ok: true, text: '휴지통으로 옮겼습니다 — 「휴지통」에서 복원합니다' },
+                      );
+                    }}
+                  />
+                </div>
+              ) : null}
+              <OpsTable
+                projectId={projectId}
+                query={query}
+                update={update}
+                canWrite={canWriteQuery}
+                onEdit={(item) => {
+                  setNote(null);
+                  setQueryTrashing(null);
+                  setQueryWriting({ id: item.id });
+                }}
+                onTrash={(item) => {
+                  setNote(null);
+                  setQueryWriting(null);
+                  setQueryTrashing(item);
+                }}
+              />
+            </div>
+            {queryWriting ? (
+              <QueryWritePanel
+                key={queryWriting.id ?? 'new'}
+                projectId={projectId}
+                recordId={queryWriting.id}
+                onClose={() => setQueryWriting(null)}
+                onSaved={(id) => {
+                  setQueryWriting(null);
+                  setNote({ ok: true, text: '저장했습니다' });
+                  update({ q: '', pair: '', open: id });
+                }}
+              />
+            ) : null}
+          </div>
+        </div>
       )}
     </section>
   );
@@ -642,10 +747,16 @@ function OpsTable({
   projectId,
   query,
   update,
+  canWrite,
+  onEdit,
+  onTrash,
 }: {
   projectId: string;
   query: InterfaceListQuery;
   update: Update;
+  canWrite: boolean;
+  onEdit: (item: InterfaceQueryItem) => void;
+  onTrash: (item: InterfaceQueryItem) => void;
 }) {
   const list = useInterfaceQueries(projectId, query);
   const span = 4;
@@ -689,7 +800,9 @@ function OpsTable({
             text={
               query.keyword || query.pair
                 ? '조건에 맞는 연산이 없습니다 — 거르기를 풀어 보세요'
-                : '아직 조회 정의가 없습니다 — 요구에서 정의가 생기면 여기에 줄이 생깁니다'
+                : canWrite
+                  ? '아직 조회 정의가 없습니다 — [조회 정의 더하기]로 만듭니다'
+                  : '아직 조회 정의가 없습니다'
             }
           />
         ) : (
@@ -746,7 +859,13 @@ function OpsTable({
                       colSpan={span}
                       className="border-b border-surface-divider bg-surface-bg p-4"
                     >
-                      <OperationOpen item={item} update={update} />
+                      <OperationOpen
+                        item={item}
+                        update={update}
+                        canWrite={canWrite}
+                        onEdit={() => onEdit(item)}
+                        onTrash={() => onTrash(item)}
+                      />
                     </td>
                   </tr>
                 ) : null}
@@ -768,10 +887,43 @@ function OpsTable({
 }
 
 /** 연산 펼침 — 조회 목적 · 권한 범위 · 쪽 넘김 · 짝지은 경로(누르면 그 경로를 펼친 HTTP 경로 보기로) */
-function OperationOpen({ item, update }: { item: InterfaceQueryItem; update: Update }) {
+function OperationOpen({
+  item,
+  update,
+  canWrite,
+  onEdit,
+  onTrash,
+}: {
+  item: InterfaceQueryItem;
+  update: Update;
+  canWrite: boolean;
+  onEdit: () => void;
+  onTrash: () => void;
+}) {
   return (
     <div data-design-id="PG-DSN-30:d-op" className="grid gap-4 desktop:grid-cols-[2fr_1fr]">
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-md">
+        {canWrite ? (
+          <>
+            <dt className="sr-only">할 수 있는 일</dt>
+            <dd className="col-span-2 flex flex-wrap items-center gap-2">
+              {item.state === '초안' ? (
+                <>
+                  <Button aria-label={item.no + ' 편집'} onClick={onEdit}>
+                    편집
+                  </Button>
+                  <Button aria-label={item.no + ' 휴지통으로'} onClick={onTrash}>
+                    휴지통으로
+                  </Button>
+                </>
+              ) : (
+                <span className="text-sm text-text-muted">
+                  {item.state} — 변경 요청으로 고칩니다
+                </span>
+              )}
+            </dd>
+          </>
+        ) : null}
         <dt className="text-text-muted">조회 목적</dt>
         <dd className="text-text-strong">{item.purpose}</dd>
         <dt className="text-text-muted">권한 범위</dt>

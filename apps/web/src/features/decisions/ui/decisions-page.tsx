@@ -10,6 +10,7 @@ import { LinkButton } from '../../../shared/ui/base/link-button';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
+import { ValueChips } from '../../../shared/ui/list-conditions/value-chips';
 import { RecordListFrame } from '../../foundation/records';
 import {
   restoreDecision,
@@ -278,6 +279,13 @@ function DecisionRecords({
       }
       toolbarStart={
         <>
+          <ValueChips
+            designId="PG-COM-12:f-chip"
+            label="상태 칩"
+            values={STATUS_CHOICES}
+            chosen={status ? [status] : []}
+            onToggle={(value) => update('status', value === status ? '' : value)}
+          />
           <span data-design-id="PG-DEC-01:all">
             <Checkbox
               label="모두 보기"

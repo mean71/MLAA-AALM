@@ -7,3 +7,4 @@ export { WORK_ACCOUNT_PATH } from './model/work-account';
 export { ActivationPage } from './ui/activation-page';
 export { approveWithPasskey, type ApprovalTarget } from './api/approval';
 export { SecurityPage } from './ui/security-page';
+export { ProfilePage } from './ui/profile-page';

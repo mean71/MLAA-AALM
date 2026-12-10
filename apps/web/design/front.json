@@ -522,6 +522,16 @@
       "queries": ["Q-0048-10", "Q-0048-11", "Q-0023-05"],
       "ownerQueries": ["Q-0048-10"],
       "actions": []
+    },
+    {
+      "id": "PG-DSN-06",
+      "path": "/projects/:projectId/architecture/threat-model",
+      "file": "pages/architecture/pg-dsn-06.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": [],
+      "ownerQueries": [],
+      "actions": ["P-ARCH-WRITE"]
     }
   ],
   "entities": [

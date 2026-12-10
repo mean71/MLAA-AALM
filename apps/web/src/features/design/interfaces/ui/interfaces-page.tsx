@@ -2,6 +2,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 
 import type {
+  InterfaceErrorCodeItem,
   InterfaceItem,
   InterfaceQueryItem,
   InterfaceSummary,
@@ -31,8 +32,9 @@ import {
   type InterfaceTab,
   type InterfaceView,
 } from '../model/interfaces';
-import { TrashList } from '../../../foundation/records';
+import { TrashConfirm, TrashList, trashSummary } from '../../../foundation/records';
 import { ApiWritePanel, useCanWriteApi } from './api-write';
+import { ErrorCodeWritePanel, useCanWriteErrorCode } from './error-code-write';
 import { InterfaceDetailPanel } from './interface-detail';
 import { MethodChip, Pager } from './parts';
 import { InterfaceDocument } from './interface-document';
@@ -198,7 +200,7 @@ function ModuleStrip({ summary }: { summary: InterfaceSummary | undefined }) {
 
 /**
  * 인터페이스 설계 — 이 앱이 내놓는 연산과 HTTP 경로를 찾고(현황 · 조건), 줄을 펼쳐 요청 · 응답 칸과 오류 코드를 읽고, 이어진 요구 · 조회 정의로 건너가고,
- * 문서로 읽는다. 읽기만 한다 — 쓰기는 기록 연산이 맡는다.
+ * 문서로 읽는다. 경로와 오류 코드는 여기서 만들고 고친다(공통 기록 쓰기).
  */
 export function InterfacesPage({ projectId }: { projectId: string }) {
   const [search, setSearch] = useSearchParams();
@@ -800,6 +802,10 @@ function OperationOpen({ item, update }: { item: InterfaceQueryItem; update: Upd
   );
 }
 
+/**
+ * 오류 코드 — 모아 보기(읽기)에 만들기 · 편집 · 휴지통으로 옮기기 · 복원을 더한다.
+ * 쓰기는 오류 코드 쓰기 권한이 있을 때만 보이고, 승인된 적이 없는 초안만 여기서 고친다.
+ */
 function ErrorCodesPanel({
   projectId,
   query,
@@ -809,9 +815,19 @@ function ErrorCodesPanel({
   query: InterfaceListQuery;
   update: Update;
 }) {
-  const list = useInterfaceErrorCodes(projectId, query.page, query.size);
-  const span = 5;
-  if (list.isError && !list.data)
+  const canWrite = useCanWriteErrorCode(projectId);
+  const list = useInterfaceErrorCodes(projectId, query.page, query.size, !query.bin);
+  // 같은 코드가 이미 있는지 견줄 거리 — 쓸 수 있는 사람에게만, 앞 100개
+  const all = useInterfaceErrorCodes(projectId, 1, 100, canWrite && !query.bin);
+  // 옆 패널: 'new' = 더하기, 기록 ID = 편집
+  const [writing, setWriting] = useState<string | null>(null);
+  const [trashing, setTrashing] = useState<InterfaceErrorCodeItem | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const span = canWrite ? 6 : 5;
+  const taken = (all.data?.items ?? [])
+    .filter((item) => item.id !== writing)
+    .map((item) => item.code);
+  if (!query.bin && list.isError && !list.data)
     return (
       <ErrorState
         error={list.error}
@@ -821,62 +837,213 @@ function ErrorCodesPanel({
       />
     );
   return (
-    <section aria-label="오류 코드" data-design-id="PG-DSN-30:t-errs">
-      <p className="mb-3 text-md text-text-muted">
-        실패 응답은 모두 같은 모양(문제 응답)에 이유 코드를 담습니다 — 쓰는 경로 수는 인터페이스마다
-        고른 오류 코드에서 셉니다
-      </p>
-      <Table
-        label="오류 코드 모아 보기"
-        head={
-          <tr>
-            <th scope="col" className={TH}>
-              HTTP 상태
-            </th>
-            <th scope="col" className={TH}>
-              오류 코드
-            </th>
-            <th scope="col" className={TH}>
-              보일 메시지
-            </th>
-            <th scope="col" className={cn(TH, 'hidden tablet:table-cell')}>
-              대응
-            </th>
-            <th scope="col" className={TH}>
-              쓰는 경로 수
-            </th>
-          </tr>
-        }
-      >
-        {!list.data ? (
-          <LoadingRows span={span} />
-        ) : list.data.items.length === 0 ? (
-          <EmptyRow
-            span={span}
-            text="적힌 오류 코드가 없습니다 — 인터페이스 상세의 오류 코드 표에서 고른 것이 여기 모입니다"
+    <section aria-label="오류 코드">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <p className="min-w-0 flex-1 basis-80 text-md text-text-muted">
+          실패 응답은 모두 같은 모양(문제 응답)에 이유 코드를 담습니다 — 쓰는 경로 수는
+          인터페이스마다 고른 오류 코드에서 셉니다
+        </p>
+        <span data-design-id="PG-COM-12:f-bin">
+          <Checkbox
+            label="휴지통"
+            checked={query.bin}
+            onChange={(event) => {
+              setWriting(null);
+              setTrashing(null);
+              setNote(null);
+              update({ bin: event.target.checked ? '1' : '' });
+            }}
           />
-        ) : (
-          list.data.items.map((item) => (
-            <tr key={item.id} className="hover:bg-table-row-hover">
-              <td className={cn(TD, 'font-mono')}>{item.http}</td>
-              <td className={cn(TD, 'font-mono font-semibold text-text-strong')}>{item.code}</td>
-              <td className={TD}>{item.message}</td>
-              <td className={cn(TD, 'hidden text-text-muted tablet:table-cell')}>
-                {item.action ?? '미정'}
-              </td>
-              <td className={cn(TD, 'font-mono')}>{item.apis}</td>
-            </tr>
-          ))
-        )}
-      </Table>
-      {list.data ? (
-        <Pager
-          total={list.data.total}
+        </span>
+        {canWrite && !query.bin ? (
+          <Button
+            data-design-id="PG-DSN-30:b-enew"
+            variant="primary"
+            disabled={writing === 'new'}
+            onClick={() => {
+              setNote(null);
+              setTrashing(null);
+              setWriting('new');
+            }}
+          >
+            오류 코드 더하기
+          </Button>
+        ) : null}
+      </div>
+      {note ? (
+        <p
+          role={note.ok ? 'status' : 'alert'}
+          className={cn('mb-3 text-md', note.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+        >
+          {note.text}
+        </p>
+      ) : null}
+      {query.bin ? (
+        <TrashList
+          projectId={projectId}
+          kind="오류 코드"
+          label="휴지통의 오류 코드"
+          canWrite={canWrite}
           page={query.page}
           size={query.size}
           onPage={(page) => update({ page: page > 1 ? String(page) : '' })}
         />
-      ) : null}
+      ) : (
+        <div className="body-split">
+          <div className="split-pair">
+            <div className="w-full min-w-0 flex-1" data-design-id="PG-DSN-30:t-errs">
+              {trashing ? (
+                <div className="mb-3">
+                  {trashing.apis > 0 ? (
+                    <p role="status" className="mb-2 text-md font-semibold text-text-strong">
+                      이 오류 코드(<span className="font-mono">{trashing.code}</span>)를 고른 경로가{' '}
+                      {trashing.apis}곳 있습니다 — 옮기면 그 경로들의 오류 코드 표에서 빠진 것으로
+                      보입니다
+                    </p>
+                  ) : null}
+                  <TrashConfirm
+                    projectId={projectId}
+                    targets={[
+                      {
+                        id: trashing.id,
+                        no: trashing.no,
+                        title: trashing.code,
+                        version: trashing.version,
+                      },
+                    ]}
+                    onCancel={() => setTrashing(null)}
+                    onDone={(results) => {
+                      setTrashing(null);
+                      const summary = trashSummary(results);
+                      setNote(
+                        summary.failed
+                          ? { ok: false, text: summary.failed }
+                          : { ok: true, text: '휴지통으로 옮겼습니다 — 「휴지통」에서 복원합니다' },
+                      );
+                    }}
+                  />
+                </div>
+              ) : null}
+              <Table
+                label="오류 코드 모아 보기"
+                head={
+                  <tr>
+                    <th scope="col" className={TH}>
+                      HTTP 상태
+                    </th>
+                    <th scope="col" className={TH}>
+                      오류 코드
+                    </th>
+                    <th scope="col" className={TH}>
+                      보일 메시지
+                    </th>
+                    <th scope="col" className={cn(TH, 'hidden tablet:table-cell')}>
+                      대응
+                    </th>
+                    <th scope="col" className={TH}>
+                      쓰는 경로 수
+                    </th>
+                    {canWrite ? (
+                      <th scope="col" className={TH}>
+                        <span className="sr-only">줄 동작</span>
+                      </th>
+                    ) : null}
+                  </tr>
+                }
+              >
+                {!list.data ? (
+                  <LoadingRows span={span} />
+                ) : list.data.items.length === 0 ? (
+                  <EmptyRow
+                    span={span}
+                    text={
+                      canWrite
+                        ? '적힌 오류 코드가 없습니다 — [오류 코드 더하기]로 만들고, 인터페이스 상세의 오류 코드 표에서 고릅니다'
+                        : '적힌 오류 코드가 없습니다'
+                    }
+                  />
+                ) : (
+                  list.data.items.map((item) => (
+                    <tr
+                      key={item.id}
+                      aria-current={writing === item.id || undefined}
+                      className={cn(
+                        'hover:bg-table-row-hover',
+                        writing === item.id && 'bg-state-selected',
+                      )}
+                    >
+                      <td className={cn(TD, 'font-mono')}>{item.http}</td>
+                      <td className={cn(TD, 'font-mono font-semibold text-text-strong')}>
+                        {item.code}
+                      </td>
+                      <td className={TD}>{item.message}</td>
+                      <td className={cn(TD, 'hidden text-text-muted tablet:table-cell')}>
+                        {item.action ?? '미정'}
+                      </td>
+                      <td className={cn(TD, 'font-mono')}>{item.apis}</td>
+                      {canWrite ? (
+                        <td className={cn(TD, 'whitespace-nowrap')}>
+                          {item.state === '초안' ? (
+                            <span className="flex justify-end gap-2">
+                              <Button
+                                aria-label={item.code + ' 편집'}
+                                disabled={writing === item.id}
+                                onClick={() => {
+                                  setNote(null);
+                                  setTrashing(null);
+                                  setWriting(item.id);
+                                }}
+                              >
+                                편집
+                              </Button>
+                              <Button
+                                aria-label={item.code + ' 휴지통으로'}
+                                disabled={trashing?.id === item.id}
+                                onClick={() => {
+                                  setNote(null);
+                                  setWriting(null);
+                                  setTrashing(item);
+                                }}
+                              >
+                                휴지통으로
+                              </Button>
+                            </span>
+                          ) : (
+                            <span className="text-sm text-text-muted">
+                              {item.state} — 변경 요청으로 고칩니다
+                            </span>
+                          )}
+                        </td>
+                      ) : null}
+                    </tr>
+                  ))
+                )}
+              </Table>
+              {list.data ? (
+                <Pager
+                  total={list.data.total}
+                  page={query.page}
+                  size={query.size}
+                  onPage={(page) => update({ page: page > 1 ? String(page) : '' })}
+                />
+              ) : null}
+            </div>
+            {writing ? (
+              <ErrorCodeWritePanel
+                key={writing}
+                projectId={projectId}
+                recordId={writing === 'new' ? undefined : writing}
+                taken={taken}
+                onClose={() => setWriting(null)}
+                onSaved={() => {
+                  setWriting(null);
+                  setNote({ ok: true, text: '저장했습니다' });
+                }}
+              />
+            ) : null}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

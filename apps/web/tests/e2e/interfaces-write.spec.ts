@@ -184,3 +184,181 @@ test('인터페이스를 만들고 고치고, 충돌을 풀고, 버전을 견주
   expect(recordFailures.filter((line) => line.startsWith('409 PUT'))).toHaveLength(1);
   await memberContext.close();
 });
+
+// 오류 코드 탭의 쓰기 — 만들기(같은 코드 막기) → API에서 고르면 쓰는 경로 수가 는다 → 대응을 적어 고치는 사이 충돌 →
+// 휴지통으로(쓰는 경로 수를 알림) → 복원 → 쓰기 권한이 없는 계정에는 단추가 없다.
+test('오류 코드를 만들고, API에서 고르고, 대응을 채우고, 휴지통에 넣었다가 되살린다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const tag = String(Date.now());
+  await addVirtualAuthenticator(context, page);
+  await signupOwnerAndLogin(page, tag);
+  const issued = await issueMember(page, tag, ROLE);
+
+  const memberContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const member = await memberContext.newPage();
+  await addVirtualAuthenticator(memberContext, member);
+  const failures = collectFailures(member);
+  await activateMember(member, issued, { standInForCheck: false });
+
+  const projectName = `오류 코드 프로젝트 ${tag.slice(-6)}`;
+  await member.getByRole('button', { name: '프로젝트 만들기' }).click();
+  await member.getByLabel('프로젝트 이름').fill(projectName);
+  await member.getByRole('button', { name: '만들기', exact: true }).click();
+  await enterRequirements(member);
+  const projectId = new URL(member.url()).pathname.split('/')[2]!;
+  const errorsUrl = `/projects/${projectId}/design/interfaces?tab=errors`;
+  const table = member.getByRole('table', { name: '오류 코드 모아 보기' });
+
+  let codeId = '';
+  await test.step('오류 코드 더하기 — 빈 칸은 그 칸 아래에 알리고, 저장하면 표에 한 줄 는다', async () => {
+    await member.goto(errorsUrl);
+    await expect(table).toContainText('[오류 코드 더하기]로 만들고');
+    await member.getByRole('button', { name: '오류 코드 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '오류 코드 더하기' });
+    await expect(panel.getByLabel('오류 코드', { exact: true })).toBeFocused();
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel.getByText('오류 코드을(를) 정해 주세요')).toBeVisible();
+    await expect(panel.getByText('HTTP 상태을(를) 정해 주세요')).toBeVisible();
+    await panel.getByLabel('오류 코드', { exact: true }).fill('stale_version');
+    await expect(panel.getByText('오류 코드을(를) 정해 주세요')).toHaveCount(0);
+    await panel.getByLabel('HTTP 상태').fill('409');
+    await panel.getByLabel('보일 메시지').fill('그 사이 다른 저장이 있었습니다');
+    await shot(member, 'error-code-new-panel');
+    const made = member.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === `/api/v1/projects/${projectId}/records`,
+    );
+    await panel.getByRole('button', { name: '저장' }).click();
+    const response = await made;
+    expect(response.status()).toBe(201);
+    // 이름을 따로 묻지 않고 코드로 둔다
+    expect(response.request().postDataJSON()).toEqual(
+      expect.objectContaining({ kind: '오류 코드', title: 'stale_version' }),
+    );
+    codeId = ((await response.json()) as { id: string }).id;
+    await expect(member.getByText('저장했습니다')).toBeVisible();
+    const row = table.getByRole('row', { name: /stale_version/ });
+    await expect(row).toContainText('409');
+    await expect(row).toContainText('미정');
+    await expect(row.getByRole('cell').nth(4)).toHaveText('0');
+  });
+
+  await test.step('같은 코드는 저장하지 않고 코드 칸 아래에 알린다 — 적은 것이 있으면 닫기 전에 한 번 묻는다', async () => {
+    await member.getByRole('button', { name: '오류 코드 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '오류 코드 더하기' });
+    await panel.getByLabel('오류 코드', { exact: true }).fill('Stale_Version');
+    await panel.getByLabel('HTTP 상태').fill('409');
+    await panel.getByLabel('보일 메시지').fill('같은 코드');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel.getByText('같은 코드가 이미 있습니다', { exact: false })).toBeVisible();
+    await panel.getByRole('button', { name: '취소' }).click();
+    await panel
+      .getByRole('group', { name: '적은 것을 버릴까요' })
+      .getByRole('button', { name: '버리고 닫기' })
+      .click();
+    await expect(panel).toHaveCount(0);
+    await expect(table.getByRole('row', { name: /stale_version/i })).toHaveCount(1);
+  });
+
+  await test.step('API 하나의 편집에서 그 코드를 고르면 쓰는 경로 수가 1이 된다', async () => {
+    await member.goto(`/projects/${projectId}/design/interfaces`);
+    await member.getByRole('button', { name: '경로 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '경로 더하기' });
+    await panel.getByLabel('이름').fill('기록 고치기');
+    await panel.getByLabel('메서드').selectOption('PUT');
+    await panel.getByLabel('경로', { exact: true }).fill('/api/v1/records/{record_id}');
+    await panel.getByLabel('stale_version', { exact: false }).check();
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(member.getByRole('region', { name: /^API-\d+ 기록 고치기$/ })).toBeVisible();
+    await member.goto(errorsUrl);
+    await expect(
+      table
+        .getByRole('row', { name: /stale_version/ })
+        .getByRole('cell')
+        .nth(4),
+    ).toHaveText('1');
+  });
+
+  await test.step('대응을 적어 고친다 — 그 사이 다른 저장이 끼면 두 값을 나란히 보이고 내 것을 다시 적용한다', async () => {
+    await table.getByRole('button', { name: 'stale_version 편집' }).click();
+    const panel = member.getByRole('complementary', { name: '오류 코드 고치기' });
+    await expect(panel.getByText(/버전 1에서 고치는 중/)).toBeVisible();
+    await expect(panel.getByLabel('오류 코드', { exact: true })).toHaveValue('stale_version');
+    await panel.getByLabel('대응').fill('지금 판을 다시 읽고 바꾼 칸만 다시 적용한다');
+    const other = await send(member, 'PUT', `/api/v1/records/${codeId}`, {
+      base_version: 1,
+      title: 'stale_version',
+      field_values: {
+        'erc.code': 'stale_version',
+        'erc.http': '409',
+        'erc.message': '다른 사람이 먼저 저장했습니다',
+      },
+    });
+    expect(other.status).toBe(200);
+    await panel.getByRole('button', { name: '저장' }).click();
+    const conflict = panel.getByRole('region', { name: '그 사이 다른 저장이 있었습니다' });
+    await expect(conflict).toBeVisible();
+    const rows = conflict.getByRole('table', { name: '달라진 칸' });
+    await expect(rows.getByRole('row', { name: /보일 메시지/ })).toContainText('먼저 저장했습니다');
+    await expect(rows.getByRole('row', { name: /대응/ })).toContainText('다시 적용한다');
+    await expect(rows.getByRole('row', { name: /^이름/ })).toHaveCount(0);
+    await shot(member, 'error-code-conflict');
+    await conflict.getByRole('button', { name: /내 것 다시 적용/ }).click();
+    await expect(panel.getByText(/버전 2 위에 내가 바꾼 칸을 다시 얹었습니다/)).toBeVisible();
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(member.getByText('저장했습니다')).toBeVisible();
+    const row = table.getByRole('row', { name: /stale_version/ });
+    await expect(row).toContainText('다시 적용한다');
+    await expect(row).toContainText('먼저 저장했습니다');
+    await expect(row).not.toContainText('미정');
+    await shot(member, 'error-code-filled');
+  });
+
+  await test.step('휴지통으로 옮길 때 쓰는 경로 수를 알리고, 휴지통에서 되살린다', async () => {
+    await table.getByRole('button', { name: 'stale_version 휴지통으로' }).click();
+    await expect(member.getByText(/고른 경로가\s*1곳 있습니다/)).toBeVisible();
+    await shot(member, 'error-code-trash-confirm');
+    await member
+      .getByRole('group', { name: '휴지통으로 옮기기' })
+      .getByRole('button', { name: '휴지통으로 옮기기' })
+      .click();
+    await expect(member.getByText('휴지통으로 옮겼습니다', { exact: false })).toBeVisible();
+    await expect(table.getByRole('row', { name: /stale_version/ })).toHaveCount(0);
+    const binToggle = member.getByRole('checkbox', { name: '휴지통' });
+    await binToggle.click();
+    await expect(binToggle).toBeChecked();
+    const bin = member.getByRole('table', { name: '휴지통의 오류 코드' });
+    await expect(bin.getByRole('row', { name: /stale_version/ })).toBeVisible();
+    await expect(member.getByRole('button', { name: '오류 코드 더하기' })).toHaveCount(0);
+    await bin.getByRole('button', { name: /복원/ }).click();
+    await expect(member.getByText('복원했습니다')).toBeVisible();
+    await binToggle.click();
+    await expect(binToggle).not.toBeChecked();
+    await expect(table.getByRole('row', { name: /stale_version/ })).toBeVisible();
+  });
+
+  await test.step('쓰기 권한이 없는 계정에는 더하기 · 편집 · 휴지통으로 단추가 없다', async () => {
+    const viewerAccount = await issueMember(page, `${tag}-v`, '조회자', projectName);
+    const viewerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const viewer = await viewerContext.newPage();
+    await addVirtualAuthenticator(viewerContext, viewer);
+    await activateMember(viewer, viewerAccount, { standInForCheck: false });
+    await viewer.goto(errorsUrl);
+    const seen = viewer.getByRole('table', { name: '오류 코드 모아 보기' });
+    await expect(seen.getByRole('row', { name: /stale_version/ })).toBeVisible();
+    await expect(viewer.getByRole('button', { name: '오류 코드 더하기' })).toHaveCount(0);
+    await expect(viewer.getByRole('button', { name: /편집$/ })).toHaveCount(0);
+    await expect(viewer.getByRole('button', { name: /휴지통으로$/ })).toHaveCount(0);
+    await viewerContext.close();
+  });
+
+  const recordFailures = failures.filter((line) => /\/api\/v1\/(projects|records)/.test(line));
+  expect(recordFailures.filter((line) => !line.startsWith('409 PUT /api/v1/records/'))).toEqual([]);
+  expect(recordFailures.filter((line) => line.startsWith('409 PUT'))).toHaveLength(1);
+  await memberContext.close();
+});

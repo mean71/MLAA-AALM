@@ -298,6 +298,9 @@ export function DecisionDetailPage({
       }
       actions={
         <>
+          <LinkButton data-design-id="PG-DEC-03:b-dq" to={base + '/decision-requests?new=1'}>
+            결정 요청 올리기
+          </LinkButton>
           <LinkButton data-design-id="PG-DEC-03:b-doc" to={base + '/documents/decisions'}>
             문서 보기
           </LinkButton>

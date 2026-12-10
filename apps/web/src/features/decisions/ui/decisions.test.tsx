@@ -59,6 +59,7 @@ const adapter: AxiosAdapter = (config) => {
       page: 1,
       size: 50,
     };
+  else if (path === '/api/v1/projects/p1/judgment-form') data = { groups: [] };
   else if (path === '/api/v1/projects/p1/decisions')
     data = {
       items: [
@@ -353,10 +354,9 @@ test('현황 — 상태마다 수와 채택을 기다리는 결정, 다음 할 �
   show('/projects/p1/decisions?tab=overview');
   expect(await screen.findByRole('heading', { name: '의사결정', level: 1 })).toBeInTheDocument();
   const tabs = screen.getByRole('navigation', { name: '의사결정의 탭' });
-  for (const name of ['현황', '문서', /결정 기록\(ADR\)/])
+  for (const name of ['현황', '문서', /결정 요청/, /결정 기록\(ADR\)/])
     expect(within(tabs).getByRole('link', { name })).toBeInTheDocument();
-  // 결정 요청을 읽는 길이 없어 그 탭은 두지 않는다(누를 수 없는 탭을 보이지 않는다)
-  expect(within(tabs).queryByRole('link', { name: /결정 요청/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: '결정의 흐름' })).toBeInTheDocument();
   expect(
     await screen.findByRole('table', { name: '채택을 기다리는 결정 기록' }),
   ).toBeInTheDocument();

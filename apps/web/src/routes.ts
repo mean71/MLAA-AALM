@@ -41,6 +41,10 @@ export default [
       route('documents/decisions', 'pages/documents/pg-dec-02.route.tsx', { id: 'PG-DEC-02' }),
       route('decisions', 'pages/decisions/pg-dec-01.route.tsx', { id: 'PG-DEC-01' }),
       route('decisions/new', 'pages/decisions/pg-dec-04.route.tsx', { id: 'PG-DEC-04' }),
+      route('decision-requests', 'pages/decisions/pg-dec-10.route.tsx', { id: 'PG-DEC-10' }),
+      route('decision-requests/batch-answer', 'pages/decisions/pg-dec-11.route.tsx', {
+        id: 'PG-DEC-11',
+      }),
       route('decisions/:decisionId', 'pages/decisions/pg-dec-03.route.tsx', { id: 'PG-DEC-03' }),
       route('architecture', 'pages/architecture/pg-dsn-01.route.tsx', { id: 'PG-DSN-01' }),
       route('architecture/views/:viewId', 'pages/architecture/pg-dsn-02.route.tsx', {

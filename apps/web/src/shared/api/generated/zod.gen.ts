@@ -1451,7 +1451,8 @@ export const zFieldValuesJi = z.object({
         'opt.name': z.string(),
         'opt.effect': z.string(),
         'opt.cost': z.string().optional(),
-        'opt.follow': z.string().optional()
+        'opt.follow': z.string().optional(),
+        'opt.no': z.string().max(50).optional()
     })).optional(),
     jb_lines: z.array(z.object({
         line_id: z.int().gte(1).optional(),
@@ -1470,8 +1471,10 @@ export const zFieldValuesJi = z.object({
             '미확인',
             '해당 없음',
             '판정 완료'
-        ]).optional()
-    })).optional()
+        ]).optional(),
+        'jb.no': z.string().max(50).optional()
+    })).optional(),
+    'ji.close_reason': z.string().max(20000).optional()
 });
 
 /**
@@ -3393,7 +3396,8 @@ export const zFieldValuesJiWritable = z.object({
         'opt.name': z.string(),
         'opt.effect': z.string(),
         'opt.cost': z.string().optional(),
-        'opt.follow': z.string().optional()
+        'opt.follow': z.string().optional(),
+        'opt.no': z.string().max(50).optional()
     })).optional(),
     jb_lines: z.array(z.object({
         line_id: z.int().gte(1).optional(),
@@ -3413,8 +3417,10 @@ export const zFieldValuesJiWritable = z.object({
             '미확인',
             '해당 없음',
             '판정 완료'
-        ]).optional()
-    })).optional()
+        ]).optional(),
+        'jb.no': z.string().max(50).optional()
+    })).optional(),
+    'ji.close_reason': z.string().max(20000).optional()
 });
 
 /**
@@ -8393,7 +8399,8 @@ export const zPostRecordsRecordIdJudgmentCloseBody = z.object({
         '취소',
         '반영 확인'
     ]).nullable(),
-    base_version: z.int().gte(1)
+    base_version: z.int().gte(1),
+    close_reason: z.string().max(20000).optional()
 });
 
 export const zPostRecordsRecordIdJudgmentCloseHeaders = z.object({

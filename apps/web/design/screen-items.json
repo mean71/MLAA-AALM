@@ -5628,15 +5628,13 @@
           "id": "b-batch",
           "name": "모두 답하기",
           "type": "버튼",
-          "status": "서버 없음",
-          "why": "결정 요청(물음)을 읽고 답하는 서버 연산이 아직 없다 — 계약에만 있다"
+          "status": "구현"
         },
         {
           "id": "d-flow",
           "name": "결정의 흐름",
           "type": "다이어그램",
-          "status": "서버 없음",
-          "why": "결정 요청(물음)을 읽고 답하는 서버 연산이 아직 없다 — 계약에만 있다"
+          "status": "구현"
         },
         {
           "id": "d-rec",
@@ -5648,8 +5646,7 @@
           "id": "t-gap",
           "name": "답했지만 결정 기록으로 이어지지 않은 물음",
           "type": "표(그리드)",
-          "status": "서버 없음",
-          "why": "결정 요청(물음)을 읽고 답하는 서버 연산이 아직 없다 — 계약에만 있다"
+          "status": "구현"
         },
         {
           "id": "t-prop",
@@ -5797,8 +5794,7 @@
           "id": "b-dq",
           "name": "결정 요청 올리기",
           "type": "버튼",
-          "status": "서버 없음",
-          "why": "결정 요청 종류와 그 연산이 아직 없다"
+          "status": "구현"
         },
         {
           "id": "b-arch",
@@ -6142,6 +6138,285 @@
         }
       ],
       "name": "의사결정 편집"
+    },
+    {
+      "id": "PG-DEC-10",
+      "route": "PG-DEC-10",
+      "items": [
+        {
+          "id": "title",
+          "name": "결정 요청",
+          "type": "화면 제목",
+          "status": "구현"
+        },
+        {
+          "id": "b-new",
+          "name": "결정 요청 올리기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-batch",
+          "name": "일괄 응답",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "q",
+          "name": "조건",
+          "type": "검색 조건",
+          "status": "구현"
+        },
+        {
+          "id": "mine",
+          "name": "내가 답할 수 있는 것만",
+          "type": "스위치",
+          "status": "서버 없음",
+          "why": "목록 조회에 내가 처리할 수 있는 것만 거르는 조건이 없다 — 일괄 응답 양식이 답할 수 있는 것만 보인다"
+        },
+        {
+          "id": "t-dq",
+          "name": "결정 요청 표",
+          "type": "표(그리드)",
+          "status": "구현"
+        },
+        {
+          "id": "d-item",
+          "name": "물음의 내용",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "f-close",
+          "name": "닫는 까닭",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "b-torec",
+          "name": "이 답으로 결정 기록 쓰기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-close",
+          "name": "물음 닫기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-reopen",
+          "name": "다시 열기",
+          "type": "버튼",
+          "status": "구현"
+        }
+      ]
+    },
+    {
+      "id": "PG-DEC-11",
+      "route": "PG-DEC-11",
+      "items": [
+        {
+          "id": "title",
+          "name": "일괄 응답",
+          "type": "화면 제목",
+          "status": "구현"
+        },
+        {
+          "id": "t-toc",
+          "name": "차례",
+          "type": "표(그리드)",
+          "status": "구현"
+        },
+        {
+          "id": "d-item",
+          "name": "판단할 물음 카드",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "f-pick",
+          "name": "고를 선택지",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "f-skip",
+          "name": "이번엔 답하지 않음",
+          "type": "스위치",
+          "status": "구현"
+        },
+        {
+          "id": "d-route",
+          "name": "들어온 경로",
+          "type": "표시 값",
+          "status": "서버 없음",
+          "why": "선택 양식에 들어온 경로 칸이 없다"
+        },
+        {
+          "id": "f-memo",
+          "name": "덧붙이는 말",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "d-draft",
+          "name": "함께 생길 결정 기록 초안",
+          "type": "표시 값",
+          "status": "서버 없음",
+          "why": "답이 결정 기록 초안을 저절로 만드는 연산이 없다 — 목록의 「이 답으로 결정 기록 쓰기」로 쓴다"
+        },
+        {
+          "id": "n-sum",
+          "name": "보낼 것",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "b-send",
+          "name": "보내기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-cancel",
+          "name": "취소",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "t-res",
+          "name": "보낸 결과",
+          "type": "표(그리드)",
+          "status": "구현"
+        }
+      ]
+    },
+    {
+      "id": "PG-DEC-12",
+      "route": "PG-DEC-10",
+      "items": [
+        {
+          "id": "title",
+          "name": "결정 요청 쓰기",
+          "type": "화면 제목",
+          "status": "구현"
+        },
+        {
+          "id": "f-q",
+          "name": "물음",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "f-cat",
+          "name": "분류",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "f-kind",
+          "name": "종류",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "f-bundle",
+          "name": "묶음 종류",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "f-block",
+          "name": "막는 작업",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "t-opt",
+          "name": "선택지",
+          "type": "표(그리드)",
+          "status": "구현"
+        },
+        {
+          "id": "f-oname",
+          "name": "선택지 이름",
+          "type": "입력 필드",
+          "status": "구현"
+        },
+        {
+          "id": "f-oeff",
+          "name": "고르면 무엇이 바뀌나",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "f-ocost",
+          "name": "비용과 보장",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "f-onext",
+          "name": "후속",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "b-oadd",
+          "name": "선택지 더하기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "f-rec",
+          "name": "추천",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "f-recwhy",
+          "name": "추천하지 못하는 이유",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "t-ev",
+          "name": "근거",
+          "type": "표(그리드)",
+          "status": "구현"
+        },
+        {
+          "id": "f-ev",
+          "name": "근거 글",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "f-evk",
+          "name": "확인했나",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "b-evadd",
+          "name": "근거 더하기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-save",
+          "name": "올리기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-cancel",
+          "name": "취소",
+          "type": "버튼",
+          "status": "구현"
+        }
+      ]
     },
     {
       "id": "PG-DSN-01",

@@ -2743,6 +2743,10 @@ export type FieldValuesJi = {
          * 결과로 생기는 후속
          */
         'opt.follow'?: string;
+        /**
+         * 그 버전 안의 선택지 번호(서버가 매김) — 추천과 답이 가리킨다
+         */
+        'opt.no'?: string;
     }>;
     /**
      * 판단 근거 — 근거마다 표시
@@ -2768,7 +2772,15 @@ export type FieldValuesJi = {
          * 항목 상태(종류 저장 필요성 검토)
          */
         'jb.state'?: '미확인' | '해당 없음' | '판정 완료';
+        /**
+         * 근거 순번(서버가 매김)
+         */
+        'jb.no'?: string;
     }>;
+    /**
+     * 닫는 까닭
+     */
+    'ji.close_reason'?: string;
 };
 
 /**
@@ -6439,6 +6451,10 @@ export type FieldValuesJiWritable = {
          * 결과로 생기는 후속
          */
         'opt.follow'?: string;
+        /**
+         * 그 버전 안의 선택지 번호(서버가 매김) — 추천과 답이 가리킨다
+         */
+        'opt.no'?: string;
     }>;
     /**
      * 판단 근거 — 근거마다 표시
@@ -6468,7 +6484,15 @@ export type FieldValuesJiWritable = {
          * 항목 상태(종류 저장 필요성 검토)
          */
         'jb.state'?: '미확인' | '해당 없음' | '판정 완료';
+        /**
+         * 근거 순번(서버가 매김)
+         */
+        'jb.no'?: string;
     }>;
+    /**
+     * 닫는 까닭
+     */
+    'ji.close_reason'?: string;
 };
 
 /**
@@ -18965,6 +18989,10 @@ export type PostRecordsRecordIdJudgmentCloseData = {
          * 내가 본 버전
          */
         base_version: number;
+        /**
+         * 닫는 까닭(비워도 됨 — 다시 열 때는 받지 않음)
+         */
+        close_reason?: string;
     };
     headers: {
         /**

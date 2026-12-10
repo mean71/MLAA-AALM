@@ -349,6 +349,30 @@ export const TOUR = {
       ],
     },
     {
+      id: 'PG-DEC-10',
+      title: '결정 요청',
+      path: '/projects/:projectId/decision-requests',
+      open: 'in-project',
+      who: 'project-role',
+      feature: 'decision',
+      try: [
+        '의사결정의 [결정 요청] 탭에서 [결정 요청 올리기]로 물음 · 선택지 · 근거를 적는다',
+        '물음 글을 눌러 펼쳐 선택지와 근거를 읽고, 닫거나(보류 · 대체 · 취소) 보류를 다시 연다',
+        '답한 물음에서 [이 답으로 결정 기록 쓰기]를 누르면 저장한 결정이 그 물음에 이어진다',
+      ],
+      notYet: ['내가 답할 수 있는 것만 거르기', '결정 요청 관리대장 문서'],
+    },
+    {
+      id: 'PG-DEC-11',
+      title: '일괄 응답',
+      path: '/projects/:projectId/decision-requests/batch-answer',
+      open: 'in-project',
+      who: 'project-role',
+      feature: 'decision',
+      try: ['승인 권한이 있는 구성원으로 [일괄 응답]을 열어 물음마다 선택지를 고르고 [보내기]'],
+      notYet: ['답을 보낼 때 결정 기록 초안을 저절로 만들기'],
+    },
+    {
       id: 'PG-DEC-03',
       title: '의사결정 상세',
       path: '/projects/:projectId/decisions/:decisionId',
@@ -560,6 +584,17 @@ export const TOUR = {
         '낡은 변경 요청의 [다시 올리기]는 바꾸려던 값이 채워진 채 올리기 패널을 연다',
         '승인 권한이 없어도 활동 기록을 보는 계정은 승인 줄을 펴서 승인한 사람 · 때를 본다',
         '승인된 요구의 수용 기준 줄을 변경 요청으로 더하고 빼며, 비교에는 칸 키 · 줄 ID가 보이지 않는다',
+      ],
+    },
+    {
+      title: '물음을 올리고, 일괄로 답하고, 결정으로 잇고, 닫았다가 다시 연다',
+      steps: [
+        '의사결정의 결정 요청 탭에서 물음 둘을 올린다',
+        '소유자가 구성원에게 이 프로젝트의 승인자 역할을 준다',
+        '일괄 응답에서 하나는 답하고 하나는 남긴다',
+        '답한 물음으로 결정 기록을 쓰면 결정됨이 된다',
+        '남긴 물음은 보류했다가 다시 열고 취소한다',
+        '현황에서 흐름의 수를 본다',
       ],
     },
     {
@@ -876,7 +911,7 @@ export const TOUR = {
   ],
   planned: {
     total: 167,
-    open: 39,
+    open: 41,
     groups: [
       {
         name: '로그인 전',
@@ -1028,7 +1063,7 @@ export const TOUR = {
       {
         name: '의사결정·변경·추적',
         total: 23,
-        open: 8,
+        open: 10,
         titles: [
           '본문',
           '추적 링크',
@@ -1036,8 +1071,6 @@ export const TOUR = {
           '변경 요청',
           '재확인',
           '감사',
-          '결정 요청',
-          '일괄 응답',
           '결정 요청 등록·편집',
           '결정 요청 관리대장(질의응답)',
           '변경 요청서',

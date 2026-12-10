@@ -74,7 +74,7 @@ function Links({
 
 /**
  * 드라이버 · 결정 · 위험 — 구조를 정하게 만든 품질 속성 시나리오와 제약, 그 드라이버 · 요소에 이은 결정과 위험. 줄을 고르면 옆 상세에서 이은 요구 ·
- * 결정으로 건너간다. 쓰기(시나리오 · 제약 더하기 · 고치기)는 두지 않는다.
+ * 결정으로 건너간다. 쓰기(시나리오 · 제약 더하기 · 편집)는 두지 않는다.
  */
 export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
   const [params, setParams] = useSearchParams();
@@ -200,7 +200,7 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
                 }}
                 className="rounded-md border border-surface-border-strong bg-surface-raised px-3 py-1 text-md hover:bg-state-hover"
               >
-                {tab === '제약' ? '제약 더하기' : '시나리오 더하기'}
+                시나리오 · 제약 더하기
               </button>
             </div>
           ) : null}
@@ -308,10 +308,11 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
               </div>
               {writing && (tab === '품질 시나리오' || tab === '제약') ? (
                 <DriverWritePanel
-                  key={writing.id ?? `new:${writing.kind}`}
+                  key={writing.id ?? 'new'}
                   projectId={projectId}
                   kind={writing.kind}
                   recordId={writing.id}
+                  onKind={(kind) => setWriting({ kind })}
                   onClose={() => setWriting(null)}
                   onSaved={() => {
                     setWriting((current) => (current === writing ? null : current));
@@ -350,7 +351,7 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
                         }}
                         className="rounded-md border border-surface-border-strong px-3 py-1 text-md hover:bg-state-hover"
                       >
-                        고치기
+                        편집
                       </button>
                       <button
                         type="button"
@@ -365,7 +366,7 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
                         }}
                         className="rounded-md border border-surface-border-strong px-3 py-1 text-md hover:bg-state-hover"
                       >
-                        휴지통에 넣기
+                        삭제
                       </button>
                     </div>
                   ) : null}

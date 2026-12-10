@@ -88,7 +88,7 @@ function RelationForm({
     <RecordEditor
       key={recordId ?? 'new'}
       screen={relationScreen(names)}
-      title={recordId ? '관계 고치기' : '관계 더하기'}
+      title={recordId ? '관계 편집' : '관계 더하기'}
       initialTitle={start?.title ?? '통신 관계'}
       initialValues={
         start?.values ?? {

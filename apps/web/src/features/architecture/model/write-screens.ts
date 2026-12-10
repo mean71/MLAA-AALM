@@ -58,6 +58,7 @@ export const RELATION_IDS = {
 /** 화면 설계 항목 ID — 절 글 편집 */
 export const SECTION_IDS = {
   sec: 'PG-DSN-01-D1:sec',
+  na: 'PG-DSN-01-D1:na',
   why: 'PG-DSN-01-D1:why',
   save: 'PG-DSN-01-D1:b-save',
   cancel: 'PG-DSN-01-D1:b-cancel',
@@ -66,6 +67,7 @@ export const SECTION_IDS = {
 /** 화면 설계 항목 ID — 시나리오 · 제약 편집 */
 export const DRIVER_IDS = {
   title: 'PG-DSN-09-D1:title',
+  kind: 'PG-DSN-09-D1:kind',
   qa: 'PG-DSN-09-D1:qa',
   subqa: 'PG-DSN-09-D1:subqa',
   src: 'PG-DSN-09-D1:src',
@@ -300,16 +302,22 @@ export function relationScreen(names: RecordNames = new Map()): KindScreen {
 }
 
 /** 절 글 편집 화면 정의 — 글 본문은 기록의 설명 칸이다 */
+/** 「해당 없음」을 켰는지 — 화면에만 있는 값 */
+export const NA_KEY = 'ui.na';
+
 export function sectionScreen(): KindScreen {
   return emptyScreen('정의서 절 글', '절 글', [
     { key: 'asc.no', label: '절 번호', type: 'integer', required: true, readOnly: true },
+    // 저장하지 않는 칸 — 까닭이 있으면 해당 없음이다
+    { key: NA_KEY, label: '해당 없음(검토함)', type: 'boolean', designId: SECTION_IDS.na },
     {
       key: 'asc.na_reason',
       label: '해당 없음의 까닭',
       type: 'text',
+      required: true,
       multiline: true,
       max: TEXT_MAX,
-      hint: '이 프로젝트에 이 절이 필요 없다고 검토했다면 왜 필요 없는지 적습니다. 적으면 이 절은 「해당 없음」으로 보입니다',
+      hint: '이 프로젝트에 이 절이 왜 필요 없는지 적습니다',
       designId: SECTION_IDS.why,
     },
   ]);

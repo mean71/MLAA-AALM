@@ -272,6 +272,8 @@ export function RecordEditor({
   designIds,
   afterName,
   bodyRequired,
+  hideName,
+  shows,
 }: {
   screen: KindScreen;
   /** 패널 제목 */
@@ -294,6 +296,10 @@ export function RecordEditor({
   afterName?: ReactNode;
   /** 설명을 꼭 적어야 하는 화면 — 「선택」을 붙이지 않는다(검사는 저장하는 쪽이 한다) */
   bodyRequired?: boolean;
+  /** 이름을 화면이 정하는 곳(처음 이름 그대로 저장) — 이름 칸을 그리지 않는다 */
+  hideName?: boolean;
+  /** 지금 값에 따라 보이는 칸 — 숨은 칸은 검사하지도 않는다 */
+  shows?: (key: string, values: FieldValues) => boolean;
 }) {
   const withBody = screen.detailFields.includes(BODY_KEY);
   const [start, setStart] = useState<RecordSnapshot>({
@@ -311,6 +317,8 @@ export function RecordEditor({
   const [asking, setAsking] = useState(false);
   const requestKey = useRef<string | null>(null);
   const dirty = changedKeys(screen, start, draft).length > 0;
+  const shownOf = (values: FieldValues) =>
+    shows ? { ...screen, fields: screen.fields.filter((f) => shows(f.key, values)) } : screen;
 
   // 바뀐 것이 있는 채로 창을 닫거나 새로 고치면 브라우저가 한 번 묻는다
   useEffect(() => {
@@ -334,7 +342,7 @@ export function RecordEditor({
     setDraft(next);
     // 오류가 떠 있던 칸은 값이 바뀌면 다시 판정한다 — 맞게 고치면 그 자리에서 지운다
     if (errors[key]) {
-      const again = checkDraft(screen, next)[key];
+      const again = checkDraft(shownOf(next.values), next)[key];
       setErrors((old) => {
         const rest = { ...old };
         if (again) rest[key] = again;
@@ -345,7 +353,7 @@ export function RecordEditor({
   };
 
   const save = async () => {
-    const found = checkDraft(screen, draft);
+    const found = checkDraft(shownOf(draft.values), draft);
     setErrors(found);
     if (Object.keys(found).length) return;
     setBusy(true);
@@ -456,14 +464,16 @@ export function RecordEditor({
           void save();
         }}
       >
-        <TextField
-          data-design-id={designIds?.name}
-          label="이름"
-          value={draft.title}
-          maxLength={500}
-          error={errors[TITLE_KEY]}
-          onChange={(event) => set(TITLE_KEY, event.target.value)}
-        />
+        {hideName ? null : (
+          <TextField
+            data-design-id={designIds?.name}
+            label="이름"
+            value={draft.title}
+            maxLength={500}
+            error={errors[TITLE_KEY]}
+            onChange={(event) => set(TITLE_KEY, event.target.value)}
+          />
+        )}
         {afterName}
         {withBody ? (
           <TextareaField
@@ -474,8 +484,8 @@ export function RecordEditor({
             onChange={(event) => set(BODY_KEY, event.target.value || undefined)}
           />
         ) : null}
-        {screen.fields
-          .filter((field) => !field.readOnly)
+        {shownOf(draft.values)
+          .fields.filter((field) => !field.readOnly)
           .map((field) => (
             <FieldInput
               key={field.key}

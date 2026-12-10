@@ -62,7 +62,7 @@ export function ArchitectureStackPage({ projectId }: { projectId: string }) {
             setEditing(row.element.id);
           }}
         >
-          {row.empty ? '기술 적기' : '고치기'}
+          {row.empty ? '기술 적기' : '편집'}
         </button>
       ) : null}
     </li>

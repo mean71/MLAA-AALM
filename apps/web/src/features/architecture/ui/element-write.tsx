@@ -100,7 +100,7 @@ function ElementForm({
   );
   const names = new Map(elements.map((e) => [e.id, `${e.no} ${e.title}`.trim()]));
   const initial = start ? carryValues(kind, start.values) : elementDefaults(kind);
-  const title = recordId ? '요소 고치기' : '요소 더하기';
+  const title = recordId ? '요소 편집' : '요소 더하기';
   return (
     <RecordEditor
       afterName={

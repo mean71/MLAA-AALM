@@ -347,9 +347,7 @@ function SectionBody({
             }}
             className="rounded-md border border-surface-border-strong bg-surface-raised px-3 py-1 text-md hover:bg-state-hover"
           >
-            {section.text?.trim() || section.not_applicable_reason
-              ? '이 절 글 고치기'
-              : '이 절 쓰기'}
+            글 편집
           </button>
         ) : null}
         {to ? (

@@ -44,8 +44,8 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
 
   await test.step('정의서 — 글 절에 글을 쓰고, 다른 글 절은 해당 없음으로 정한다', async () => {
     await member.goto(`${base}?sec=1`);
-    await member.getByRole('button', { name: '이 절 쓰기' }).click();
-    const panel = member.getByRole('complementary', { name: /절 글 쓰기/ });
+    await member.getByRole('button', { name: '글 편집' }).click();
+    const panel = member.getByRole('complementary', { name: /절 글 (쓰기|편집)/ });
     await panel.getByLabel('설명').fill('요구와 설계를 잇는 시스템이다');
     await shot(member, 'PG-DSN-01-D1');
     await panel.getByRole('button', { name: '저장' }).click();
@@ -53,8 +53,9 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await expect(member.getByText('요구와 설계를 잇는 시스템이다')).toBeVisible();
 
     await member.goto(`${base}?sec=4`);
-    await member.getByRole('button', { name: '이 절 쓰기' }).click();
-    const second = member.getByRole('complementary', { name: /절 글 쓰기/ });
+    await member.getByRole('button', { name: '글 편집' }).click();
+    const second = member.getByRole('complementary', { name: /절 글 (쓰기|편집)/ });
+    await second.getByLabel('해당 없음(검토함)').check();
     await second.getByLabel('해당 없음의 까닭').fill('이 프로젝트에는 바깥 제약이 없다');
     await second.getByRole('button', { name: '저장' }).click();
     await expect(member.getByText('이 프로젝트에는 바깥 제약이 없다')).toBeVisible();
@@ -104,7 +105,7 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
 
   await test.step('드라이버 — 시나리오(드라이버로 표시)와 제약을 더한다', async () => {
     await member.goto(`${base}/drivers`);
-    await member.getByRole('button', { name: '시나리오 더하기' }).click();
+    await member.getByRole('button', { name: '시나리오 · 제약 더하기' }).click();
     const panel = member.getByRole('complementary', { name: /더하기 — 품질 속성 시나리오/ });
     await panel.getByLabel('이름').fill('목록이 빨리 뜬다');
     await panel.getByLabel('품질 속성').fill('성능');
@@ -120,7 +121,8 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await expect(member.getByRole('table', { name: /시나리오/ })).toContainText('목록이 빨리 뜬다');
 
     await member.getByRole('tab', { name: '제약' }).click();
-    await member.getByRole('button', { name: '제약 더하기' }).click();
+    await member.getByRole('button', { name: '시나리오 · 제약 더하기' }).click();
+    await member.getByRole('radio', { name: '제약' }).check();
     const constraint = member.getByRole('complementary', { name: /더하기 — 제약/ });
     await constraint.getByLabel('이름').fill('한국어 화면');
     await constraint.getByLabel('종류').selectOption('조직');
@@ -131,13 +133,16 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
   });
 
   await test.step('휴지통에 넣고 되살리면 뷰에 다시 나온다', async () => {
-    await member.goto(`${base}/views/container`);
-    await member.getByRole('button', { name: '화면 앱 휴지통에 넣기' }).click();
+    // 줄마다 있는 단추는 표 보기에 있다
+    await member.goto(`${base}/views/container?mode=table`);
+    await member.getByRole('button', { name: '화면 앱 삭제' }).click();
     await member.getByRole('button', { name: '휴지통으로 옮기기' }).click();
-    await expect(member.getByRole('button', { name: '화면 앱 고치기' })).toHaveCount(0);
+    await expect(member.getByRole('button', { name: '화면 앱 편집' })).toHaveCount(0);
     await member.getByRole('button', { name: /^휴지통/ }).click();
     await member.getByRole('button', { name: /복원/ }).first().click();
     await expect(member.getByText('복원했습니다')).toBeVisible();
+    await member.getByRole('button', { name: '휴지통 닫기' }).click();
+    await expect(member.getByRole('button', { name: '화면 앱 편집' })).toBeVisible();
   });
 
   await test.step('기술 스택 — 기술이 빈 앱에 「미정」, 적으면 카드에 나온다', async () => {
@@ -146,7 +151,7 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await expect(card).toContainText('미정');
     await member.getByLabel('빠진 것만').selectOption('기술이 빈 요소만');
     await card.getByRole('button', { name: '서버 앱 기술 적기' }).click();
-    const panel = member.getByRole('complementary', { name: '요소 고치기' });
+    const panel = member.getByRole('complementary', { name: '요소 편집' });
     await panel.getByLabel('기술', { exact: false }).fill('Spring Boot');
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(member.getByText('저장했습니다')).toBeVisible();
@@ -157,7 +162,7 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
 
   await test.step('코드 구조 — 컨테이너를 고르면 나무가, 의존 규칙 탭에는 허용 의존 표가 보인다', async () => {
     await member.goto(`${base}/structure`);
-    await member.getByLabel('컨테이너').selectOption({ label: '서버 앱' });
+    await member.getByRole('combobox', { name: /^컨테이너/ }).selectOption({ label: '서버 앱' });
     await expect(member.getByRole('table', { name: '패키지 구조 트리' })).toContainText('서버 앱');
     await shot(member, 'PG-DSN-03-T1');
     await member.getByRole('tab', { name: '의존 규칙' }).click();

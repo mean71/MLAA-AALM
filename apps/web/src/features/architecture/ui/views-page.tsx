@@ -395,18 +395,18 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
                         <button
                           type="button"
                           className="mr-2 text-text-link underline"
-                          aria-label={`관계 ${number(r)} 고치기`}
+                          aria-label={`관계 ${number(r)} 편집`}
                           onClick={() => {
                             setRemoving(null);
                             openWriting({ type: 'relation', id: r.id });
                           }}
                         >
-                          고치기
+                          편집
                         </button>
                         <button
                           type="button"
                           className="text-text-link underline"
-                          aria-label={`관계 ${number(r)} 휴지통에 넣기`}
+                          aria-label={`관계 ${number(r)} 삭제`}
                           onClick={() => {
                             setWriting(null);
                             setRemoving({
@@ -417,7 +417,7 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
                             });
                           }}
                         >
-                          휴지통에 넣기
+                          삭제
                         </button>
                       </td>
                     ) : null}
@@ -675,7 +675,7 @@ function Neighbors({
                   className={BUTTON}
                   onClick={onEdit}
                 >
-                  이 요소 고치기
+                  이 요소 편집
                 </button>
               ) : null}
               {onRelate ? (
@@ -685,7 +685,7 @@ function Neighbors({
               ) : null}
               {onRemove ? (
                 <button type="button" className={BUTTON} onClick={onRemove}>
-                  휴지통에 넣기
+                  삭제
                 </button>
               ) : null}
             </div>
@@ -821,19 +821,19 @@ function ElementTable({
                     <button
                       type="button"
                       className="mr-2 text-text-link underline"
-                      aria-label={`${e.title} 고치기`}
+                      aria-label={`${e.title} 편집`}
                       onClick={() => onEdit(e)}
                     >
-                      고치기
+                      편집
                     </button>
                     {onRemove ? (
                       <button
                         type="button"
                         className="text-text-link underline"
-                        aria-label={`${e.title} 휴지통에 넣기`}
+                        aria-label={`${e.title} 삭제`}
                         onClick={() => onRemove(e)}
                       >
-                        휴지통에 넣기
+                        삭제
                       </button>
                     ) : null}
                   </td>

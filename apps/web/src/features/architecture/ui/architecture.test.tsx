@@ -12,6 +12,7 @@ import { ArchitectureViewsPage } from './views-page';
 
 const originalAdapter = client.defaults.adapter;
 let paths: string[] = [];
+let writable = false;
 
 const element = (id: string, title: string, kind: string, extra: object = {}) => ({
   id,
@@ -71,7 +72,13 @@ const adapter: AxiosAdapter = (config) => {
   const path = decodeURIComponent((config.url ?? '').split('?')[0]);
   paths.push(path);
   let data: unknown = {};
-  if (path.endsWith('/architecture/views/context')) data = CONTEXT;
+  if (path.endsWith('/me/permissions'))
+    data = {
+      actions: writable ? ['P-ARCH-WRITE', 'P-VIEW-CONTENT'] : ['P-VIEW-CONTENT'],
+      record_kind_actions: { '아키텍처 요소': 'P-ARCH-WRITE' },
+      project_archived: false,
+    };
+  else if (path.endsWith('/architecture/views/context')) data = CONTEXT;
   else if (path.endsWith('/architecture/drivers'))
     data = {
       scenarios: [
@@ -119,6 +126,7 @@ const adapter: AxiosAdapter = (config) => {
 
 beforeEach(() => {
   paths = [];
+  writable = false;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -206,4 +214,51 @@ test('정의서 — 목차는 절 열둘과 채움 · 미정, 개요 표에서 �
     'href',
     '/projects/p1/architecture/views/context',
   );
+});
+
+test('쓰기 권한이 없으면 뷰에 더하기 · 편집 단추가 없다', async () => {
+  show('/projects/p1/architecture/views/context');
+  await screen.findByRole('button', { name: /^사용자 — 사람/ });
+  expect(screen.queryByRole('button', { name: '요소 더하기' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '관계 더하기' })).toBeNull();
+});
+
+test('쓰기 권한이 있으면 뷰에 더하기 단추가 있고, 고른 요소에서 편집 · 관계 잇기가 열린다', async () => {
+  writable = true;
+  show('/projects/p1/architecture/views/context');
+  const box = await screen.findByRole('button', { name: /^사용자 — 사람/ });
+  expect(await screen.findByRole('button', { name: '요소 더하기' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '관계 더하기' })).toBeInTheDocument();
+  fireEvent.click(box);
+  expect(screen.getByRole('button', { name: '이 요소 편집' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '이 요소에서 관계 더하기' })).toBeInTheDocument();
+});
+
+test('드라이버 — 쓰기 권한이 있으면 시나리오 더하기가 열려 칸이 보인다', async () => {
+  writable = true;
+  show('/projects/p1/architecture/drivers');
+  fireEvent.click(await screen.findByRole('button', { name: '시나리오 · 제약 더하기' }));
+  expect(await screen.findByLabelText(/자극원/)).toBeInTheDocument();
+  expect(screen.getAllByLabelText(/^목표치/).length).toBeGreaterThan(0);
+});
+
+test('절 글 — 이름 칸 없이 열리고, 「해당 없음」을 켜야 까닭 칸이 나온다', async () => {
+  writable = true;
+  show('/projects/p1/architecture?sec=1');
+  fireEvent.click(await screen.findByRole('button', { name: '글 편집' }));
+  const toggle = await screen.findByLabelText('해당 없음(검토함)');
+  expect(screen.queryByLabelText('이름')).toBeNull();
+  expect(screen.queryByLabelText('해당 없음의 까닭')).toBeNull();
+  fireEvent.click(toggle);
+  expect(screen.getByLabelText('해당 없음의 까닭')).toBeInTheDocument();
+});
+
+test('드라이버 — 쓰는 중에 「무엇을 적나」를 바꿔도 이름이 남는다', async () => {
+  writable = true;
+  show('/projects/p1/architecture/drivers');
+  fireEvent.click(await screen.findByRole('button', { name: '시나리오 · 제약 더하기' }));
+  fireEvent.change(await screen.findByLabelText('이름'), { target: { value: '한국어 화면' } });
+  fireEvent.click(screen.getByRole('radio', { name: '제약' }));
+  expect(screen.getByLabelText('이름')).toHaveValue('한국어 화면');
+  expect(screen.queryByLabelText(/자극원/)).toBeNull();
 });

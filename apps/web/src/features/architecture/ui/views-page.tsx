@@ -11,7 +11,9 @@ import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { RelationGraph } from '../../../shared/ui/relation-graph';
 import { Segmented } from './segmented';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
+import { TrashConfirm, TrashList, trashSummary } from '../../foundation/records';
 import { useArchitectureView } from '../api/architecture';
+import { useCanWriteArchitecture } from '../api/write';
 import {
   graphOf,
   shapeGraph,
@@ -23,6 +25,10 @@ import {
   type Only,
   type ViewId,
 } from '../model/architecture';
+import type { ElementKind } from '../model/write-screens';
+import { isElementKind } from '../model/write-screens';
+import { ElementWritePanel } from './element-write';
+import { RelationWritePanel } from './relation-write';
 
 const CELL =
   'border-b border-surface-divider px-3 py-2 align-top break-keep [overflow-wrap:anywhere]';
@@ -44,9 +50,21 @@ const LEGEND: ReadonlyArray<{ label: string; className: string }> = [
   { label: '배포 노드', className: 'border-surface-border-strong bg-surface-raised' },
 ];
 
+/** 열려 있는 쓰기 옆 패널 — 요소 · 관계 */
+type Writing =
+  | { type: 'element'; id?: string; kind?: ElementKind }
+  | { type: 'relation'; id?: string; from?: string }
+  | null;
+
+/** 휴지통으로 옮기려고 확인을 묻는 기록 */
+type Removing = { id: string; no: string; title: string; version: number } | null;
+
+const BUTTON =
+  'rounded-md border border-surface-border-strong bg-surface-raised px-2 py-1 text-md hover:bg-state-hover';
+
 /**
  * 아키텍처 뷰 — 맥락 · 컨테이너 · 배포 그림과 같은 내용의 표. 상자를 고르면 오른쪽에 이웃이 보이고, 선의 번호는 아래 관계 표의 번호다.
- * 쓰기(요소 · 관계 더하기 · 배치 저장)는 두지 않는다 — 읽기만.
+ * 요소 · 관계는 쓰기 권한이 있을 때 더하고 고치고 휴지통에 넣고 되살린다(옆 패널). 그림 배치 저장은 두지 않는다.
  */
 export function ArchitectureViewsPage({ projectId, view }: { projectId: string; view: ViewId }) {
   const navigate = useNavigate();
@@ -63,6 +81,16 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   const query = useArchitectureView(projectId, view, env || undefined);
   const data = query.data;
+  const canWrite = useCanWriteArchitecture(projectId);
+  const [writing, setWriting] = useState<Writing>(null);
+  const [removing, setRemoving] = useState<Removing>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  /** 새 패널을 열 때 앞 저장의 알림을 지운다 — 남아 있으면 이번 것이 저장된 줄 안다 */
+  const openWriting = (next: Writing) => {
+    setNotice(null);
+    setWriting(next);
+  };
+  const bin = params.get('bin') === '1';
   const setParam = (name: string, value: string, empty: string) => {
     const next = new URLSearchParams(params);
     if (value === empty) next.delete(name);
@@ -197,8 +225,101 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
           맞는 요소 {hits.size}
         </span>
       ) : null}
+      {canWrite ? (
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-design-id="PG-DSN-02:b-new"
+            className={BUTTON}
+            onClick={() => {
+              setRemoving(null);
+              openWriting({
+                type: 'element',
+                kind:
+                  view === 'deployment' ? '배포 노드' : view === 'context' ? '사람' : '컨테이너',
+              });
+            }}
+          >
+            요소 더하기
+          </button>
+          <button
+            type="button"
+            data-design-id="PG-DSN-02:b-rel"
+            className={BUTTON}
+            onClick={() => {
+              setRemoving(null);
+              openWriting({ type: 'relation' });
+            }}
+          >
+            관계 더하기
+          </button>
+          <button
+            type="button"
+            aria-pressed={bin}
+            className={cn(BUTTON, bin && 'bg-state-selected')}
+            onClick={() => {
+              setWriting(null);
+              setRemoving(null);
+              setParam('bin', bin ? '' : '1', '');
+            }}
+          >
+            휴지통{bin ? ' 닫기' : ''}
+          </button>
+        </span>
+      ) : null}
     </div>
   );
+
+  // 늦게 끝난 저장이 그 사이 연 다른 패널을 닫지 않는다 — 저장한 그 패널일 때만 닫는다
+  const done = (target: Writing, text: string) => {
+    setWriting((current) => (current === target ? null : current));
+    setNotice({ ok: true, text });
+  };
+  const panel =
+    writing?.type === 'element' ? (
+      <ElementWritePanel
+        key={writing.id ?? `new:${writing.kind}`}
+        projectId={projectId}
+        recordId={writing.id}
+        initialKind={writing.kind}
+        onClose={() => setWriting(null)}
+        onSaved={() => done(writing, '저장했습니다')}
+      />
+    ) : writing?.type === 'relation' ? (
+      <RelationWritePanel
+        key={writing.id ?? 'new'}
+        projectId={projectId}
+        recordId={writing.id}
+        initialFrom={writing.from ?? picked?.id}
+        onClose={() => setWriting(null)}
+        onSaved={() => done(writing, '저장했습니다')}
+      />
+    ) : null;
+  const confirm = removing ? (
+    <TrashConfirm
+      projectId={projectId}
+      targets={[removing]}
+      onCancel={() => setRemoving(null)}
+      onDone={(results) => {
+        setRemoving(null);
+        setSelected(null);
+        const summary = trashSummary(results);
+        setNotice(
+          summary.failed
+            ? { ok: false, text: summary.failed }
+            : { ok: true, text: summary.done ?? '' },
+        );
+      }}
+    />
+  ) : null;
+  const message = notice ? (
+    <p
+      role={notice.ok ? 'status' : 'alert'}
+      className={cn('mb-3', notice.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+    >
+      {notice.text}
+    </p>
+  ) : null;
 
   if (query.isError && !data) {
     return (
@@ -241,6 +362,11 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
               <th scope="col" className={HEAD}>
                 기술
               </th>
+              {canWrite ? (
+                <th scope="col" className={HEAD}>
+                  작업
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -264,12 +390,43 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
                     <td className={CELL}>
                       {r.tech ?? <span className="text-text-muted">미정</span>}
                     </td>
+                    {canWrite ? (
+                      <td className={CELL + ' whitespace-nowrap'}>
+                        <button
+                          type="button"
+                          className="mr-2 text-text-link underline"
+                          aria-label={`관계 ${number(r)} 편집`}
+                          onClick={() => {
+                            setRemoving(null);
+                            openWriting({ type: 'relation', id: r.id });
+                          }}
+                        >
+                          편집
+                        </button>
+                        <button
+                          type="button"
+                          className="text-text-link underline"
+                          aria-label={`관계 ${number(r)} 삭제`}
+                          onClick={() => {
+                            setWriting(null);
+                            setRemoving({
+                              id: r.id,
+                              no: r.no,
+                              title: `${byId.get(r.from_id)?.title ?? ''} → ${byId.get(r.to_id)?.title ?? ''}`,
+                              version: r.version,
+                            });
+                          }}
+                        >
+                          삭제
+                        </button>
+                      </td>
+                    ) : null}
                   </tr>
                 );
               })
             ) : (
               <tr>
-                <td colSpan={6} className={CELL + ' py-4 text-text-muted'}>
+                <td colSpan={canWrite ? 7 : 6} className={CELL + ' py-4 text-text-muted'}>
                   {elements.length
                     ? '요소 사이 통신 관계가 없습니다 — 미정'
                     : '관계가 아직 없습니다'}
@@ -302,14 +459,41 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
         <span>선의 번호 = 관계 표의 번호 · 점선 상자 = 띠(무리)</span>
         <span>미정 표지 = 기술 칸이 빔</span>
       </p>
-      {!data ? (
+      {message}
+      {confirm}
+      {bin ? (
+        <div className="flex flex-col gap-4">
+          <TrashList
+            projectId={projectId}
+            kind="아키텍처 요소"
+            label="휴지통의 요소"
+            canWrite={canWrite}
+            page={1}
+            size={25}
+            onPage={() => undefined}
+          />
+          <TrashList
+            projectId={projectId}
+            kind="아키텍처 관계"
+            label="휴지통의 관계"
+            canWrite={canWrite}
+            page={1}
+            size={25}
+            onPage={() => undefined}
+          />
+        </div>
+      ) : !data ? (
         <div role="status" aria-label="불러오는 중">
           <Skeleton className="h-80 w-full" />
         </div>
       ) : !data.elements.length ? (
-        <p className="rounded-card border border-surface-border bg-surface-raised p-6 text-text-default">
-          요소가 아직 없습니다 — 시스템과 바깥 것을 먼저 적으면 그림이 그려집니다
-        </p>
+        <div className="grid gap-4 desktop:grid-cols-[minmax(0,1fr)_20rem]">
+          <p className="rounded-card border border-surface-border bg-surface-raised p-6 text-text-default">
+            요소가 아직 없습니다 — 시스템과 바깥 것을 먼저 적으면 그림이 그려집니다
+            {canWrite ? ' (위의 「요소 더하기」로 적습니다)' : ''}
+          </p>
+          {panel}
+        </div>
       ) : mode === 'figure' ? (
         <div className="flex flex-col gap-4">
           {graph.over ? (
@@ -321,7 +505,12 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
             </p>
           ) : null}
           {/* 그림이 넓게 — 이웃 패널은 요소를 고를 때만 연다(목업과 같음) */}
-          <div className={cn('grid gap-4', picked && 'desktop:grid-cols-[minmax(0,1fr)_20rem]')}>
+          <div
+            className={cn(
+              'grid gap-4',
+              (picked || panel) && 'desktop:grid-cols-[minmax(0,1fr)_20rem]',
+            )}
+          >
             <RelationGraph
               designId="PG-DSN-02:d-view"
               title={`${viewLabel} 뷰 그림`}
@@ -333,23 +522,82 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
               onSelect={pick}
               highlight={hits}
             />
-            {picked ? (
-              <Neighbors
-                picked={picked}
-                relations={relations}
-                byId={byId}
-                number={number}
-                onPick={setSelected}
-              />
-            ) : null}
+            {panel ??
+              (picked ? (
+                <Neighbors
+                  picked={picked}
+                  relations={relations}
+                  byId={byId}
+                  number={number}
+                  onPick={setSelected}
+                  onEdit={
+                    canWrite && isElementKind(picked.kind)
+                      ? () => {
+                          setRemoving(null);
+                          openWriting({ type: 'element', id: picked.id });
+                        }
+                      : undefined
+                  }
+                  onRelate={
+                    canWrite
+                      ? () => {
+                          setRemoving(null);
+                          openWriting({ type: 'relation', from: picked.id });
+                        }
+                      : undefined
+                  }
+                  onRemove={
+                    canWrite && isElementKind(picked.kind)
+                      ? () => {
+                          setWriting(null);
+                          setRemoving({
+                            id: picked.id,
+                            no: picked.no,
+                            title: picked.title,
+                            version: picked.version,
+                          });
+                        }
+                      : undefined
+                  }
+                />
+              ) : null)}
           </div>
           {relationTable}
         </div>
       ) : (
-        <div className="flex flex-col gap-4">
-          <ElementTable elements={elements} hits={hits} onPick={setSelected} selected={selected} />
-          {view === 'container' ? <AppTable elements={elements} /> : null}
-          {relationTable}
+        <div className={cn('grid gap-4', panel && 'desktop:grid-cols-[minmax(0,1fr)_20rem]')}>
+          <div className="flex min-w-0 flex-col gap-4">
+            <ElementTable
+              elements={elements}
+              hits={hits}
+              onPick={setSelected}
+              selected={selected}
+              onEdit={
+                canWrite
+                  ? (element) => {
+                      setRemoving(null);
+                      openWriting({ type: 'element', id: element.id });
+                    }
+                  : undefined
+              }
+              onRemove={
+                canWrite
+                  ? (element) => {
+                      setWriting(null);
+                      setRemoving({
+                        id: element.id,
+                        no: element.no,
+                        title: element.title,
+                        version: element.version,
+                      });
+                    }
+                  : undefined
+              }
+            />
+            {view === 'container' ? <AppTable elements={elements} /> : null}
+            {relationTable}
+          </div>
+          {panel}
         </div>
       )}
     </div>
@@ -363,12 +611,19 @@ function Neighbors({
   byId,
   number,
   onPick,
+  onEdit,
+  onRelate,
+  onRemove,
 }: {
   picked: ArchitectureElement | null;
   relations: readonly ArchitectureRelation[];
   byId: ReadonlyMap<string, ArchitectureElement>;
   number: (r: ArchitectureRelation) => number;
   onPick: (id: string) => void;
+  /** 쓰기 권한이 있을 때만 — 이 요소를 고치고, 이 요소에서 관계를 잇고, 휴지통에 넣는다 */
+  onEdit?: () => void;
+  onRelate?: () => void;
+  onRemove?: () => void;
 }) {
   const near = picked
     ? relations.filter((r) => r.from_id === picked.id || r.to_id === picked.id)
@@ -411,6 +666,30 @@ function Neighbors({
             <dt className="text-text-muted">현행 · 목표</dt>
             <dd>{picked.phase}</dd>
           </dl>
+          {onEdit || onRelate || onRemove ? (
+            <div className="flex flex-wrap gap-2">
+              {onEdit ? (
+                <button
+                  type="button"
+                  data-design-id="PG-DSN-02:b-nbedit"
+                  className={BUTTON}
+                  onClick={onEdit}
+                >
+                  이 요소 편집
+                </button>
+              ) : null}
+              {onRelate ? (
+                <button type="button" className={BUTTON} onClick={onRelate}>
+                  이 요소에서 관계 더하기
+                </button>
+              ) : null}
+              {onRemove ? (
+                <button type="button" className={BUTTON} onClick={onRemove}>
+                  삭제
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           <table data-design-id="PG-DSN-02:t-nb" className="w-full border-collapse text-md">
             <caption className="sr-only">고른 요소의 이웃</caption>
             <thead>
@@ -469,11 +748,16 @@ function ElementTable({
   hits,
   selected,
   onPick,
+  onEdit,
+  onRemove,
 }: {
   elements: readonly ArchitectureElement[];
   hits: ReadonlySet<string>;
   selected: string | null;
   onPick: (id: string) => void;
+  /** 쓰기 권한이 있을 때만 */
+  onEdit?: (element: ArchitectureElement) => void;
+  onRemove?: (element: ArchitectureElement) => void;
 }) {
   return (
     <section aria-labelledby="arch-elements" className="min-w-0">
@@ -484,13 +768,22 @@ function ElementTable({
         <table data-design-id="PG-DSN-02:t-el" className="w-full border-collapse text-md">
           <thead>
             <tr>
-              {['번호', '이름', '종류', '설명', '현행 · 목표', '기술', '책임', '상태', '버전'].map(
-                (name) => (
-                  <th key={name} scope="col" className={HEAD}>
-                    {name}
-                  </th>
-                ),
-              )}
+              {[
+                '번호',
+                '이름',
+                '종류',
+                '설명',
+                '현행 · 목표',
+                '기술',
+                '책임',
+                '상태',
+                '버전',
+                ...(onEdit ? ['작업'] : []),
+              ].map((name) => (
+                <th key={name} scope="col" className={HEAD}>
+                  {name}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -523,6 +816,28 @@ function ElementTable({
                   </StatusBadge>
                 </td>
                 <td className={CELL + ' font-mono'}>{e.version}</td>
+                {onEdit ? (
+                  <td className={CELL + ' whitespace-nowrap'}>
+                    <button
+                      type="button"
+                      className="mr-2 text-text-link underline"
+                      aria-label={`${e.title} 편집`}
+                      onClick={() => onEdit(e)}
+                    >
+                      편집
+                    </button>
+                    {onRemove ? (
+                      <button
+                        type="button"
+                        className="text-text-link underline"
+                        aria-label={`${e.title} 삭제`}
+                        onClick={() => onRemove(e)}
+                      >
+                        삭제
+                      </button>
+                    ) : null}
+                  </td>
+                ) : null}
               </tr>
             ))}
           </tbody>

@@ -8,6 +8,9 @@ import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Drivers;
 import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Element;
 import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Linked;
 import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Risk;
+import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Structure;
+import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.StructureElement;
+import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.StructureRelation;
 import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.View;
 import dev.mlaa.alm.design.architecture.mapper.ArchitectureMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
@@ -19,9 +22,11 @@ import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -39,6 +44,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class ArchitectureService {
 
   private static final String VIEW = "P-VIEW-CONTENT";
+  private static final List<String> STRUCTURE_KINDS =
+      List.of("컨테이너", "공유 코드", "컴포넌트", "계층", "규칙 틀");
   private static final TypeReference<Map<String, Object>> VALUES = new TypeReference<>() {};
 
   private final ArchitectureMapper mapper;
@@ -90,6 +97,97 @@ public class ArchitectureService {
               row.version()));
     }
     return ArchitectureViews.view(view, env, elements, links);
+  }
+
+  /**
+   * 코드 구조 — 컨테이너 · 공유 코드 · 컴포넌트 · 계층 · 규칙 틀과 「허용 의존」 관계를 기록 그대로 낸다(경로 · 물려받음 · 레이어 행렬은 화면이 계산).
+   * 컨테이너를 주면 그 컨테이너 아래와 규칙 틀 아래만.
+   */
+  @Transactional(readOnly = true)
+  public Structure structure(CurrentAccount current, UUID projectId, @Nullable UUID container) {
+    visible(current, projectId);
+    List<StructureElement> all = new ArrayList<>();
+    for (ArchitectureRecordRow row : mapper.records(projectId, "아키텍처 요소")) {
+      StructureElement element = structureElement(row);
+      if (STRUCTURE_KINDS.contains(element.kind())) {
+        all.add(element);
+      }
+    }
+    List<StructureElement> elements = container == null ? all : under(all, container);
+    Set<UUID> ids = new HashSet<>();
+    elements.forEach(element -> ids.add(element.id()));
+    List<StructureRelation> relations = new ArrayList<>();
+    for (ArchitectureRecordRow row : mapper.records(projectId, "아키텍처 관계")) {
+      Map<String, Object> values = values(row);
+      UUID from = id(values.get("arl.from"));
+      UUID to = id(values.get("arl.to"));
+      if (!"허용 의존".equals(values.get("arl.kind"))
+          || from == null
+          || to == null
+          || !ids.contains(from)
+          || !ids.contains(to)) {
+        continue;
+      }
+      relations.add(
+          new StructureRelation(
+              row.id(),
+              row.no(),
+              from,
+              to,
+              text(values.get("arl.what")),
+              text(values.get("arl.dir")),
+              text(values.get("arl.tech")),
+              text(values.get("arl.scope")),
+              text(values.get("arl.exc_reason")),
+              text(values.get("arl.review_on")),
+              row.version()));
+    }
+    return new Structure(elements, relations);
+  }
+
+  /** 그 컨테이너와 부모를 따라 그 아래인 것, 규칙 틀과 그 아래 */
+  private static List<StructureElement> under(List<StructureElement> all, UUID container) {
+    Map<UUID, StructureElement> byId = new LinkedHashMap<>();
+    all.forEach(element -> byId.put(element.id(), element));
+    List<StructureElement> kept = new ArrayList<>();
+    for (StructureElement element : all) {
+      StructureElement at = element;
+      Set<UUID> seen = new HashSet<>();
+      while (at != null && seen.add(at.id())) {
+        if (at.id().equals(container) || "규칙 틀".equals(at.kind())) {
+          kept.add(element);
+          break;
+        }
+        at = at.parentId() == null ? null : byId.get(at.parentId());
+      }
+    }
+    return kept;
+  }
+
+  private StructureElement structureElement(ArchitectureRecordRow row) {
+    Map<String, Object> values = values(row);
+    return new StructureElement(
+        row.id(),
+        row.no(),
+        title(row),
+        row.description(),
+        String.valueOf(values.getOrDefault("ael.kind", "")),
+        text(values.get("ael.comp_kind")),
+        text(values.get("ael.folder")),
+        text(values.get("ael.code_root")),
+        text(values.get("ael.layout")),
+        id(values.get("ael.frame")),
+        values.get("ael.frame_ver") instanceof Number number ? number.intValue() : null,
+        text(values.get("ael.public")),
+        text(values.get("ael.required")),
+        text(values.get("ael.exc_kind")),
+        text(values.get("ael.exc_rule")),
+        text(values.get("ael.exc_reason")),
+        text(values.get("ael.review_on")),
+        text(values.get("ael.allow_state")),
+        id(values.get("ael.parent")),
+        row.version(),
+        row.approved());
   }
 
   /** 드라이버 — 시나리오 · 제약과 아키텍처 기록에 이어진 결정 · 위험 */

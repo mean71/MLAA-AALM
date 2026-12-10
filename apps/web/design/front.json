@@ -444,6 +444,26 @@
       "actions": []
     },
     {
+      "id": "PG-DSN-03",
+      "path": "/projects/:projectId/architecture/structure",
+      "file": "pages/architecture/pg-dsn-03.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0049-04", "Q-0049-02"],
+      "ownerQueries": ["Q-0049-04"],
+      "actions": []
+    },
+    {
+      "id": "PG-DSN-05",
+      "path": "/projects/:projectId/architecture/stack",
+      "file": "pages/architecture/pg-dsn-05.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0049-02"],
+      "ownerQueries": [],
+      "actions": []
+    },
+    {
       "id": "PG-DSN-11",
       "path": "/projects/:projectId/design/screens",
       "file": "pages/design/pg-dsn-11.route.tsx",

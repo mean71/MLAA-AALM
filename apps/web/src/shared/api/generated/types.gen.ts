@@ -4068,6 +4068,154 @@ export type ArchitectureView = {
 };
 
 /**
+ * 코드 구조의 요소 한 줄 — 컨테이너 · 공유 코드 · 컴포넌트 · 계층 · 규칙 틀의 지금 판(기록 칸 그대로)
+ */
+export type ArchitectureStructureElement = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no: string;
+    /**
+     * 이름
+     */
+    title: string;
+    /**
+     * 설명
+     */
+    description?: string;
+    /**
+     * 요소 종류
+     */
+    kind: '컨테이너' | '공유 코드' | '컴포넌트' | '계층' | '규칙 틀';
+    /**
+     * 컴포넌트 구분(묶음 폴더 · 모듈 · 예외 폴더)
+     */
+    comp_kind?: string;
+    /**
+     * 폴더 이름
+     */
+    folder?: string;
+    /**
+     * 코드 뿌리
+     */
+    code_root?: string;
+    /**
+     * 배치 방식(기능 먼저 · 계층 먼저)
+     */
+    layout?: string;
+    /**
+     * 따르는 규칙 틀
+     */
+    frame_id?: string;
+    /**
+     * 따르는 규칙 틀의 버전
+     */
+    frame_ver?: number;
+    /**
+     * 공개 여부(공개 · 안쪽)
+     */
+    public?: string;
+    /**
+     * 필수 여부(반드시 · 있어도 됨)
+     */
+    required_folder?: string;
+    /**
+     * 예외 종류
+     */
+    exc_kind?: string;
+    /**
+     * 벗어난 규칙
+     */
+    exc_rule?: string;
+    /**
+     * 예외 이유
+     */
+    exc_reason?: string;
+    /**
+     * 다시 볼 날
+     */
+    review_on?: string;
+    /**
+     * 허용 목록 상태(미정 · 작성함)
+     */
+    allow_state?: string;
+    /**
+     * 부모 요소
+     */
+    parent_id?: string;
+    /**
+     * 버전
+     */
+    version: number;
+    /**
+     * 지금 판이 승인본인가
+     */
+    approved: boolean;
+};
+
+/**
+ * 허용 의존 관계 한 줄 — 아키텍처 관계의 지금 판(기록 칸 그대로)
+ */
+export type ArchitectureStructureRelation = {
+    /**
+     * 관계 기록 ID
+     */
+    id: string;
+    /**
+     * 관계 번호
+     */
+    no: string;
+    /**
+     * 출발 요소
+     */
+    from_id: string;
+    /**
+     * 도착 요소
+     */
+    to_id: string;
+    /**
+     * 주고받는 것
+     */
+    what?: string;
+    /**
+     * 방향
+     */
+    dir?: string;
+    /**
+     * 기술
+     */
+    tech?: string;
+    /**
+     * 허용 범위(어디서나 · 같은 모듈 안만)
+     */
+    scope?: string;
+    /**
+     * 예외 이유
+     */
+    exc_reason?: string;
+    /**
+     * 다시 볼 날
+     */
+    review_on?: string;
+    /**
+     * 버전
+     */
+    version: number;
+};
+
+/**
+ * 코드 구조 — 구조 요소와 허용 의존(기록에서 읽기만, 저장하지 않음). 경로 · 물려받음 · 레이어 행렬은 화면이 계산한다
+ */
+export type ArchitectureStructure = {
+    elements: Array<ArchitectureStructureElement>;
+    relations: Array<ArchitectureStructureRelation>;
+};
+
+/**
  * 아키텍처 기록에 이어진 결정
  */
 export type ArchitectureDecision = {
@@ -20070,6 +20218,58 @@ export type GetProjectsProjectIdArchitectureDriversResponses = {
 };
 
 export type GetProjectsProjectIdArchitectureDriversResponse = GetProjectsProjectIdArchitectureDriversResponses[keyof GetProjectsProjectIdArchitectureDriversResponses];
+
+export type GetProjectsProjectIdArchitectureStructureData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 컨테이너 — 그 컨테이너 아래의 요소와 규칙 틀만. 없으면 전체
+         */
+        container?: string;
+    };
+    url: '/api/v1/projects/{project_id}/architecture/structure';
+};
+
+export type GetProjectsProjectIdArchitectureStructureErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdArchitectureStructureError = GetProjectsProjectIdArchitectureStructureErrors[keyof GetProjectsProjectIdArchitectureStructureErrors];
+
+export type GetProjectsProjectIdArchitectureStructureResponses = {
+    /**
+     * 성공
+     */
+    200: ArchitectureStructure;
+};
+
+export type GetProjectsProjectIdArchitectureStructureResponse = GetProjectsProjectIdArchitectureStructureResponses[keyof GetProjectsProjectIdArchitectureStructureResponses];
 
 export type GetProjectsProjectIdScreensData = {
     body?: never;

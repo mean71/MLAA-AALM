@@ -2165,6 +2165,64 @@ export const zArchitectureView = z.object({
 });
 
 /**
+ * 코드 구조의 요소 한 줄 — 컨테이너 · 공유 코드 · 컴포넌트 · 계층 · 규칙 틀의 지금 판(기록 칸 그대로)
+ */
+export const zArchitectureStructureElement = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string(),
+    description: z.string().optional(),
+    kind: z.enum([
+        '컨테이너',
+        '공유 코드',
+        '컴포넌트',
+        '계층',
+        '규칙 틀'
+    ]),
+    comp_kind: z.string().optional(),
+    folder: z.string().optional(),
+    code_root: z.string().optional(),
+    layout: z.string().optional(),
+    frame_id: z.uuid().optional(),
+    frame_ver: z.int().optional(),
+    public: z.string().optional(),
+    required_folder: z.string().optional(),
+    exc_kind: z.string().optional(),
+    exc_rule: z.string().optional(),
+    exc_reason: z.string().optional(),
+    review_on: z.iso.date().optional(),
+    allow_state: z.string().optional(),
+    parent_id: z.uuid().optional(),
+    version: z.int(),
+    approved: z.boolean()
+});
+
+/**
+ * 허용 의존 관계 한 줄 — 아키텍처 관계의 지금 판(기록 칸 그대로)
+ */
+export const zArchitectureStructureRelation = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    from_id: z.uuid(),
+    to_id: z.uuid(),
+    what: z.string().optional(),
+    dir: z.string().optional(),
+    tech: z.string().optional(),
+    scope: z.string().optional(),
+    exc_reason: z.string().optional(),
+    review_on: z.iso.date().optional(),
+    version: z.int()
+});
+
+/**
+ * 코드 구조 — 구조 요소와 허용 의존(기록에서 읽기만, 저장하지 않음). 경로 · 물려받음 · 레이어 행렬은 화면이 계산한다
+ */
+export const zArchitectureStructure = z.object({
+    elements: z.array(zArchitectureStructureElement),
+    relations: z.array(zArchitectureStructureRelation)
+});
+
+/**
  * 아키텍처 기록에 이어진 결정
  */
 export const zArchitectureDecision = z.object({
@@ -8791,6 +8849,19 @@ export const zGetProjectsProjectIdArchitectureDriversPath = z.object({
  * 성공
  */
 export const zGetProjectsProjectIdArchitectureDriversResponse = zArchitectureDrivers;
+
+export const zGetProjectsProjectIdArchitectureStructurePath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdArchitectureStructureQuery = z.object({
+    container: z.uuid().optional()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdArchitectureStructureResponse = zArchitectureStructure;
 
 export const zGetProjectsProjectIdScreensPath = z.object({
     project_id: z.uuid()

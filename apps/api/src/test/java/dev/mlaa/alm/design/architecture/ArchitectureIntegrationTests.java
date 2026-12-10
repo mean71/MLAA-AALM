@@ -42,6 +42,7 @@ class ArchitectureIntegrationTests {
 
   private static final String VIEWS = "/api/v1/projects/{project_id}/architecture/views/{view}";
   private static final String DRIVERS = "/api/v1/projects/{project_id}/architecture/drivers";
+  private static final String STRUCTURE = "/api/v1/projects/{project_id}/architecture/structure";
 
   @Autowired MockMvc mvc;
   @Autowired PostgreSQLContainer postgres;
@@ -264,6 +265,56 @@ class ArchitectureIntegrationTests {
     assertThat(linked.path("date").asString()).isEqualTo("2026-12-08");
     assertThat(linked.path("targets").size()).isEqualTo(2);
     assertThat(drivers.path("risks").size()).isZero();
+  }
+
+  @Test
+  void 코드_구조는_구조_요소와_허용_의존만_낸다() throws Exception {
+    UUID app = Ids.next();
+    UUID other = Ids.next();
+    UUID module = Ids.next();
+    UUID target = Ids.next();
+    UUID frame = Ids.next();
+    UUID layer = Ids.next();
+    batch(
+            String.join(
+                ",",
+                element(app, "서버 앱", "컨테이너", ",\"ael.code_root\":\"apps/api\""),
+                element(other, "화면 앱", "컨테이너", ""),
+                element(
+                    module,
+                    "기록",
+                    "컴포넌트",
+                    ",\"ael.comp_kind\":\"모듈\",\"ael.folder\":\"records\"" + parent(app)),
+                element(target, "감사", "컴포넌트", parent(app)),
+                element(frame, "계층 틀", "규칙 틀", ""),
+                element(layer, "서비스", "계층", parent(frame))))
+        .andExpect(status().isCreated());
+    batch(
+            String.join(
+                ",",
+                relation(Ids.next(), module, target, "허용 의존", "의존"),
+                relation(Ids.next(), module, target, "통신", "호출")))
+        .andExpect(status().isCreated());
+
+    JsonNode all = structure();
+    assertThat(titles(all)).containsExactly("서버 앱", "화면 앱", "기록", "감사", "계층 틀", "서비스");
+    assertThat(pairs(all)).containsExactly("기록 → 감사");
+    assertThat(all.path("elements").get(2).path("folder").asString()).isEqualTo("records");
+    assertThat(titles(structure("container", other.toString())))
+        .containsExactly("화면 앱", "계층 틀", "서비스");
+
+    Cookie stranger = flows.ownerSession("stranger@example.test", "다른 조직");
+    mvc.perform(get("/api/v1/projects/" + project + "/architecture/structure").cookie(stranger))
+        .andExpect(status().isNotFound());
+  }
+
+  private JsonNode structure(String... params) throws Exception {
+    var request = get("/api/v1/projects/" + project + "/architecture/structure").cookie(owner);
+    for (int i = 0; i < params.length; i += 2) {
+      request.param(params[i], params[i + 1]);
+    }
+    return flows.body(
+        mvc.perform(request).andExpect(status().isOk()).andExpect(responseSchema(STRUCTURE)));
   }
 
   @Test

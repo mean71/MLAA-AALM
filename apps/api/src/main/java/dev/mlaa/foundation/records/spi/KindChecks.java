@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.records.spi;
 
+import dev.mlaa.global.common.CurrentAccount;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -25,6 +26,17 @@ public interface KindChecks {
    * @param values 검증을 지난 값 묶음(줄 배열을 뺀 칸)
    */
   void check(UUID projectId, @Nullable UUID recordId, Map<String, Object> values);
+
+  /**
+   * 누가 쓰는지에 따라 달라지는 규칙이 있는 종류가 채운다(칸마다 고를 수 있는 사람이 정해진 것 같은 것). 기본은 {@link #check(UUID, UUID,
+   * Map)}와 같다 — 기록 엔진은 이 메서드를 부른다.
+   *
+   * @param current 이 쓰기를 보낸 계정
+   */
+  default void check(
+      CurrentAccount current, UUID projectId, @Nullable UUID recordId, Map<String, Object> values) {
+    check(projectId, recordId, values);
+  }
 
   /**
    * 그 종류의 딸린 줄을 본다 — 한 줄 안의 칸끼리 얽힌 규칙(한 칸의 값에 따라 다른 칸이 필요함 같은 것). 기본은 보지 않는다.

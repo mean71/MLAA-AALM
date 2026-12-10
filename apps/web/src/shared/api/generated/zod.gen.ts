@@ -984,7 +984,8 @@ export const zAssignment = z.object({
 export const zShownAssignee = z.object({
     member_id: z.uuid(),
     source_record_id: z.uuid(),
-    inherited: z.boolean()
+    inherited: z.boolean(),
+    can_edit: z.boolean().readonly().optional()
 });
 
 /**
@@ -1478,7 +1479,7 @@ export const zFieldValuesJi = z.object({
  */
 export const zFieldValuesWbs = z.object({
     'wbs.name': z.string(),
-    'wbs.done': z.string(),
+    'wbs.done': z.string().optional(),
     'wbs.status': z.enum([
         '진행 중',
         '완료',
@@ -1493,7 +1494,18 @@ export const zFieldValuesWbs = z.object({
     'wbs.start_plan': z.iso.date().optional(),
     'wbs.due': z.iso.date().optional(),
     'wbs.size': z.string().optional(),
-    'wbs.order': z.int()
+    'wbs.order': z.int(),
+    'wbs.phase': z.enum([
+        '기획·요구',
+        '설계',
+        '개발',
+        '시험',
+        '배포·운영',
+        '관리'
+    ]).optional(),
+    'wbs.code': z.string().max(100).optional(),
+    'wbs.actual_start_src': z.iso.date().optional(),
+    'wbs.actual_end_src': z.iso.date().optional()
 });
 
 /**
@@ -1646,7 +1658,12 @@ export const zJudgmentAnswerResult = z.object({
  */
 export const zWorkPredecessor = z.object({
     id: z.uuid(),
-    wbs_no: z.string()
+    wbs_no: z.string(),
+    kind: z.enum([
+        '산출물 의존',
+        '실행 선행',
+        '검증 의존'
+    ])
 });
 
 /**
@@ -1671,6 +1688,14 @@ export const zWorkItem = z.object({
         '준비 안 됨'
     ]).readonly(),
     wbs_no: z.string().optional(),
+    phase: z.enum([
+        '기획·요구',
+        '설계',
+        '개발',
+        '시험',
+        '배포·운영',
+        '관리'
+    ]).readonly().optional(),
     linked_requirements: z.array(zRecordRef).optional(),
     acc_id: z.uuid().optional(),
     recheck: z.boolean().optional(),
@@ -3201,6 +3226,23 @@ export const zTraceLinkItemWritable = z.object({
 });
 
 /**
+ * 보이는 담당(계산 · 저장 안 함) — 직접 담당이 있으면 그것, 없으면 소속 기능 영역의 직접 담당을 물려받음. 둘 다 없으면 이 칸이 빔
+ */
+export const zShownAssigneeWritable = z.object({
+    member_id: z.uuid(),
+    source_record_id: z.uuid(),
+    inherited: z.boolean()
+});
+
+/**
+ * 기록의 담당
+ */
+export const zAssignmentViewWritable = z.object({
+    direct_assignment: zAssignment.optional(),
+    shown_assignee: zShownAssigneeWritable.optional()
+});
+
+/**
  * 결재 요청 하나 — 기록 한 버전의 승인 요청. 상태는 저장하지 않고 계산
  */
 export const zApprovalRequestItemWritable = z.object({
@@ -3213,6 +3255,24 @@ export const zApprovalRequestItemWritable = z.object({
     target_version: z.int().gte(1),
     requester_id: z.uuid(),
     at: z.iso.datetime()
+});
+
+export const zImpactPreviewItemWritable = z.object({
+    cause_id: z.uuid(),
+    cause_version: z.int(),
+    record_id: z.uuid(),
+    kind: z.string(),
+    no: z.string(),
+    title: z.string().max(200).optional(),
+    version: z.int(),
+    via_kind: z.string(),
+    via_field: z.string().optional(),
+    via_version: z.int(),
+    from_item: z.string().optional(),
+    to_item: z.string().optional(),
+    assignee: zShownAssigneeWritable.optional(),
+    state: z.enum(['생김', '이미 열림']),
+    archived: z.boolean().optional()
 });
 
 export const zImpactPreviewWritable = z.object({
@@ -3242,7 +3302,7 @@ export const zImpactPreviewWritable = z.object({
         max_depth: z.int(),
         cut_off: z.boolean()
     }),
-    items: z.array(zImpactPreviewItem),
+    items: z.array(zImpactPreviewItemWritable),
     total: z.int(),
     page: z.int(),
     size: z.int()
@@ -3404,7 +3464,7 @@ export const zWorkItemWritable = z.object({
     overdue: z.boolean().optional(),
     children_done: z.int().optional(),
     children_left: z.int().optional(),
-    assignee: zShownAssignee.optional(),
+    assignee: zShownAssigneeWritable.optional(),
     predecessors: z.array(zWorkPredecessor).optional()
 });
 
@@ -3443,7 +3503,7 @@ export const zRiskItemWritable = z.object({
         '닫힘'
     ]),
     risk_state_at: z.iso.datetime().optional(),
-    assignee: zShownAssignee.optional(),
+    assignee: zShownAssigneeWritable.optional(),
     related: z.array(zRecordRef).optional(),
     overdue: z.boolean().optional()
 });
@@ -3465,7 +3525,7 @@ export const zTechDebtItemWritable = z.object({
         '닫힘'
     ]),
     risk_state_at: z.iso.datetime().optional(),
-    assignee: zShownAssignee.optional(),
+    assignee: zShownAssigneeWritable.optional(),
     related: z.array(zRecordRef).optional()
 });
 

@@ -7,7 +7,10 @@ import { errorMessage } from '../../../shared/ui/state/state-panel';
 import {
   FIELD_OF_PATH,
   LEVELS,
+  PHASES,
+  phaseLabel,
   PICKED_STATUSES,
+  STATUS_CHOOSER_NOTE,
   validateDraft,
   type DraftErrors,
   type WorkDraft,
@@ -26,6 +29,7 @@ export function WorkEditor({
   onParentSearch,
   submitLabel,
   propose = false,
+  canPickStatus = true,
   onSave,
   onClose,
   designIds,
@@ -40,9 +44,13 @@ export function WorkEditor({
   submitLabel: string;
   /** 승인된 작업 — 저장하지 않고 바뀐 칸을 변경 요청으로 올린다(상태 칸과 바꾸는 이유 칸이 더 보인다) */
   propose?: boolean;
+  /** 상태를 고를 수 있는 사람인가 — 그 작업의 담당과 프로젝트 관리자만 고른다 */
+  canPickStatus?: boolean;
   onSave: (draft: WorkDraft, reason: string) => Promise<void>;
   onClose: () => void;
-  designIds?: Partial<Record<'name' | 'level' | 'up' | 'done' | 'due' | 'save' | 'cancel', string>>;
+  designIds?: Partial<
+    Record<'name' | 'level' | 'up' | 'phase' | 'done' | 'due' | 'save' | 'cancel', string>
+  >;
 }) {
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<DraftErrors>({});
@@ -152,6 +160,22 @@ export function WorkEditor({
             onChange={(event) => onParentSearch(event.target.value)}
           />
         ) : null}
+        <SelectField
+          data-design-id={designIds?.phase}
+          label="단계"
+          optional
+          value={draft.parentId ? '' : draft.phase}
+          error={errors.phase}
+          disabled={!!draft.parentId}
+          onChange={(event) => set({ phase: event.target.value })}
+        >
+          <option value="">{draft.parentId ? '물려받음 — 맨 위 작업의 단계' : '단계 없음'}</option>
+          {PHASES.map((phase) => (
+            <option key={phase} value={phase}>
+              {phaseLabel(phase)}
+            </option>
+          ))}
+        </SelectField>
         <TextField
           label="형제 안 순서"
           inputMode="numeric"
@@ -164,6 +188,7 @@ export function WorkEditor({
       <TextareaField
         data-design-id={designIds?.done}
         label="완료 기준"
+        optional={draft.level === '요약'}
         rows={3}
         maxLength={20000}
         value={draft.done}
@@ -198,6 +223,15 @@ export function WorkEditor({
           hint="예: 3일, 중간"
           onChange={(event) => set({ size: event.target.value })}
         />
+        <TextField
+          label="작업 코드"
+          optional
+          maxLength={100}
+          value={draft.code}
+          error={errors.code}
+          hint="다른 도구에서 쓰던 번호 — 이 프로젝트 안에서 겹치지 않게"
+          onChange={(event) => set({ code: event.target.value })}
+        />
       </div>
       {propose ? (
         <div className="grid gap-3 tablet:grid-cols-3">
@@ -205,9 +239,13 @@ export function WorkEditor({
             label="고른 상태"
             value={draft.status}
             error={errors.status}
+            disabled={!canPickStatus}
+            title={canPickStatus ? undefined : STATUS_CHOOSER_NOTE}
             onChange={(event) => set({ status: event.target.value })}
           >
-            <option value="">미정 — 계산한 상태만</option>
+            <option value="">
+              {canPickStatus ? '미정 — 계산한 상태만' : '담당 · 프로젝트 관리자가 고름'}
+            </option>
             {PICKED_STATUSES.map((value) => (
               <option key={value} value={value}>
                 {value}

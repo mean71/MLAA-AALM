@@ -23,6 +23,8 @@ export interface WorkListQuery {
   parent?: string;
   status?: string;
   level?: string;
+  /** 단계(맨 위 작업에서 물려받은 것 포함) */
+  phase?: string;
   overdue?: boolean;
   assigneeId?: string;
   sort?: string;
@@ -35,6 +37,7 @@ function filters(query: WorkListQuery): string[] {
   if (query.parent) rules.push(`parent:eq:${query.parent}`);
   if (query.status) rules.push(`status:eq:${query.status}`);
   if (query.level) rules.push(`level:eq:${query.level}`);
+  if (query.phase) rules.push(`phase:eq:${query.phase}`);
   if (query.overdue) rules.push('overdue:eq:true');
   if (query.assigneeId) rules.push(`assignee:eq:${query.assigneeId}`);
   return rules;

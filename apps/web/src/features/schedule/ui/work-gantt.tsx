@@ -5,7 +5,14 @@ import { cn } from '../../../shared/lib/cn';
 import { Button } from '../../../shared/ui/base/button';
 import { StatusBadge, type StatusTone } from '../../../shared/ui/base/status-badge';
 import { valuesOf } from '../../foundation/records';
-import { axisMonths, dayParts, ganttAxis, type GanttRow } from '../model/diagram';
+import {
+  axisMonths,
+  dayParts,
+  ganttAxis,
+  lineKind,
+  type DependencyLine,
+  type GanttRow,
+} from '../model/diagram';
 import { dayIso, statusTone } from '../model/work';
 
 const ROW = 32;
@@ -21,6 +28,25 @@ const TONE_COLOR: Record<StatusTone, string> = {
   warning: 'var(--color-tone-warning-fg)',
   danger: 'var(--color-tone-danger-fg)',
 };
+
+/** 단계 색 — 머리줄의 띠와 작업 줄 왼쪽 끝의 가는 띠 */
+const PHASE_COLOR: Record<string, string> = {
+  '기획·요구': 'var(--color-tone-info-fg)',
+  설계: 'var(--color-tone-progress-fg)',
+  개발: 'var(--color-tone-success-fg)',
+  시험: 'var(--color-tone-warning-fg)',
+  '배포·운영': 'var(--color-brand-primary)',
+  관리: 'var(--color-tone-neutral-fg)',
+};
+const phaseColor = (phase: string | undefined) =>
+  (phase && PHASE_COLOR[phase]) || 'var(--color-surface-border-strong)';
+/** 선의 모양 — 의존 종류마다 다르다(색만으로 가르지 않는다) */
+const LINE_DASH: Record<string, string | undefined> = {
+  '실행 선행': undefined,
+  '산출물 의존': '6 3',
+  '검증 의존': '1.5 3',
+};
+const CRITICAL = 'var(--color-tone-danger-fg)';
 
 const day = (value: unknown) => formatDay(dayIso(value)) || '미정';
 
@@ -40,6 +66,7 @@ function rowLabel(row: GanttRow): string {
 export function WorkGantt({
   rows,
   lines,
+  critical,
   members,
   mineId,
   selectedId,
@@ -49,7 +76,9 @@ export function WorkGantt({
   emptyText,
 }: {
   rows: readonly GanttRow[];
-  lines: ReadonlyArray<{ from: string; to: string }>;
+  lines: readonly DependencyLine[];
+  /** 임계 경로에 든 작업 — 켰을 때만(끄면 없음) */
+  critical?: ReadonlySet<string>;
   members: ReadonlyMap<string, string>;
   /** 내 담당을 도드라지게 — 내 구성원 ID(끄면 없음) */
   mineId?: string;
@@ -82,6 +111,8 @@ export function WorkGantt({
       {
         key: `${line.from}>${line.to}`,
         d: `M${x1} ${y1}h5V${y2}H${Math.max(x2, x1 + 9)}`,
+        dash: LINE_DASH[lineKind(line)],
+        hot: !!critical?.has(line.from) && !!critical.has(line.to),
       },
     ];
   });
@@ -120,8 +151,10 @@ export function WorkGantt({
             연한 막대는 계획(시작 예정 ~ 마감), 진한 막대는 실제 — 착수한 날부터 오늘까지, 끝났으면
             끝난 날까지입니다. 진한 막대가 연한 막대 밖으로 나가면 계획보다 일찍 시작했거나 늦게
             끝난 것입니다. 막대 색은 상태, 붉은 테두리는 마감 지남, 마름모는 마일스톤, 가는 막대는
-            묶음(하위 작업의 기간), 세로 선은 오늘, 화살표는 앞 작업 → 뒤 작업입니다. 날짜는 작업
-            상세의 본문에서 고칩니다.
+            묶음(하위 작업의 기간), 세로 선은 오늘, 화살표는 앞 작업 → 뒤 작업입니다. 화살표의
+            실선은 실행 선행, 긴 점선은 산출물 의존, 짧은 점선은 검증 의존입니다. 단계 머리줄과 줄
+            왼쪽 끝의 띠 색은 단계이고, 임계 경로를 켜면 끝 날짜를 정하는 가장 긴 줄기의 막대와
+            화살표가 붉고 굵게 보입니다. 날짜는 줄을 고른 뒤 옆 상자에서 고칩니다.
           </p>
         </details>
       </div>
@@ -134,56 +167,84 @@ export function WorkGantt({
             >
               작업 · 상태 · 담당
             </div>
-            {rows.map((row) => (
-              <div
-                key={row.item.id}
-                style={{ height: ROW }}
-                className={cn(
-                  'flex items-center gap-1 border-b border-surface-border px-2 text-md',
-                  row.group && 'bg-surface-sunken font-semibold',
-                  row.item.id === selectedId && 'bg-state-selected',
-                  dim(row) && 'opacity-40',
-                )}
-              >
-                <span aria-hidden="true" className="shrink-0" style={{ width: row.depth * 12 }} />
-                {row.group ? (
+            {rows.map((row) =>
+              row.phaseHead ? (
+                <div
+                  key={row.item.id}
+                  data-design-id="PG-SCH-01:cut"
+                  style={{ height: ROW, borderLeftColor: phaseColor(row.phaseHead.phase) }}
+                  className="flex items-center gap-1 border-b border-l-4 border-surface-border bg-surface-sunken px-2 text-md font-bold text-text-strong"
+                >
                   <button
                     type="button"
-                    aria-expanded={!row.folded}
-                    aria-label={`${row.item.wbs_no ?? ''} ${row.item.title ?? ''} 묶음 ${row.folded ? '펼치기' : '접기'}`}
-                    className="shrink-0 rounded-sm px-1 hover:bg-state-hover"
+                    aria-expanded={!row.phaseHead.folded}
+                    disabled={row.phaseHead.count === 0}
+                    aria-label={`단계 ${row.phaseHead.label} — 작업 ${row.phaseHead.count}건 ${row.phaseHead.folded ? '펼치기' : '접기'}`}
+                    className="min-w-0 flex-1 truncate rounded-sm px-1 text-left hover:bg-state-hover disabled:hover:bg-transparent"
                     onClick={() => onFold(row.item.id)}
                   >
-                    <span aria-hidden="true">{row.folded ? '▸' : '▾'}</span>
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  aria-label={rowLabel(row)}
-                  aria-pressed={row.item.id === selectedId}
-                  className="min-w-0 flex-1 truncate text-left hover:underline"
-                  onClick={() => onSelect(row.item.id)}
-                >
-                  <span className="font-mono text-text-muted">{row.item.wbs_no}</span>{' '}
-                  {row.item.title}
-                  {row.group ? (
+                    <span aria-hidden="true">
+                      {row.phaseHead.count === 0 ? '·' : row.phaseHead.folded ? '▸' : '▾'}
+                    </span>{' '}
+                    {row.phaseHead.label}
                     <span className="font-normal text-text-muted">
                       {' '}
-                      · {row.item.children_done ?? 0}/
-                      {(row.item.children_done ?? 0) + (row.item.children_left ?? 0)}
+                      · {row.phaseHead.count ? `${row.phaseHead.count}건` : '없음'}
                     </span>
+                  </button>
+                </div>
+              ) : (
+                <div
+                  key={row.item.id}
+                  style={{ height: ROW, borderLeftColor: phaseColor(row.phase) }}
+                  className={cn(
+                    'flex items-center gap-1 border-b border-surface-border px-2 text-md',
+                    row.phase && 'border-l-4',
+                    row.group && 'bg-surface-sunken font-semibold',
+                    row.item.id === selectedId && 'bg-state-selected',
+                    dim(row) && 'opacity-40',
+                  )}
+                >
+                  <span aria-hidden="true" className="shrink-0" style={{ width: row.depth * 12 }} />
+                  {row.group ? (
+                    <button
+                      type="button"
+                      aria-expanded={!row.folded}
+                      aria-label={`${row.item.wbs_no ?? ''} ${row.item.title ?? ''} 묶음 ${row.folded ? '펼치기' : '접기'}`}
+                      className="shrink-0 rounded-sm px-1 hover:bg-state-hover"
+                      onClick={() => onFold(row.item.id)}
+                    >
+                      <span aria-hidden="true">{row.folded ? '▸' : '▾'}</span>
+                    </button>
                   ) : null}
-                </button>
-                <span className="hidden shrink-0 tablet:inline-flex">
-                  <StatusBadge tone={statusTone(row.item.status)}>{row.item.status}</StatusBadge>
-                </span>
-                <span className="hidden max-w-24 shrink-0 truncate text-sm font-normal text-text-muted desktop:inline">
-                  {row.item.assignee
-                    ? members.get(row.item.assignee.member_id) || '이름을 읽지 못함'
-                    : '담당 없음'}
-                </span>
-              </div>
-            ))}
+                  <button
+                    type="button"
+                    aria-label={rowLabel(row)}
+                    aria-pressed={row.item.id === selectedId}
+                    className="min-w-0 flex-1 truncate text-left hover:underline"
+                    onClick={() => onSelect(row.item.id)}
+                  >
+                    <span className="font-mono text-text-muted">{row.item.wbs_no}</span>{' '}
+                    {row.item.title}
+                    {row.group ? (
+                      <span className="font-normal text-text-muted">
+                        {' '}
+                        · {row.item.children_done ?? 0}/
+                        {(row.item.children_done ?? 0) + (row.item.children_left ?? 0)}
+                      </span>
+                    ) : null}
+                  </button>
+                  <span className="hidden shrink-0 tablet:inline-flex">
+                    <StatusBadge tone={statusTone(row.item.status)}>{row.item.status}</StatusBadge>
+                  </span>
+                  <span className="hidden max-w-24 shrink-0 truncate text-sm font-normal text-text-muted desktop:inline">
+                    {row.item.assignee
+                      ? members.get(row.item.assignee.member_id) || '이름을 읽지 못함'
+                      : '담당 없음'}
+                  </span>
+                </div>
+              ),
+            )}
           </div>
           <div
             ref={scroll}
@@ -226,7 +287,17 @@ export function WorkGantt({
                 </div>
               </div>
               {rows.map((row) => {
+                if (row.phaseHead)
+                  return (
+                    <div
+                      key={row.item.id}
+                      aria-hidden="true"
+                      style={{ height: ROW }}
+                      className="border-b border-surface-border bg-surface-sunken"
+                    />
+                  );
                 const color = TONE_COLOR[statusTone(row.item.status)];
+                const hot = !!critical?.has(row.item.id);
                 return (
                   <div
                     key={row.item.id}
@@ -272,9 +343,11 @@ export function WorkGantt({
                           width: Math.max(width, (row.span.end - row.span.start + 1) * width),
                           borderColor: color,
                           background: `color-mix(in srgb, ${color} 22%, transparent)`,
-                          boxShadow: row.item.overdue
-                            ? '0 0 0 2px var(--color-tone-danger-fg)'
-                            : undefined,
+                          boxShadow: hot
+                            ? `0 0 0 3px ${CRITICAL}`
+                            : row.item.overdue
+                              ? '0 0 0 2px var(--color-tone-danger-fg)'
+                              : undefined,
                         }}
                         onClick={() => onSelect(row.item.id)}
                       ></button>
@@ -319,8 +392,9 @@ export function WorkGantt({
                     key={path.key}
                     d={path.d}
                     fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.2"
+                    stroke={path.hot ? CRITICAL : 'currentColor'}
+                    strokeWidth={path.hot ? 2.4 : 1.2}
+                    strokeDasharray={path.dash}
                     markerEnd={`url(#${arrowId})`}
                   />
                 ))}

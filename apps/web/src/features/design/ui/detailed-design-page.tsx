@@ -227,10 +227,12 @@ function WriteBar({
   writing,
   newLabel,
   newId,
+  trashId,
 }: {
   writing: ReturnType<typeof useWriting>;
   newLabel: string;
   newId: string;
+  trashId: string;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -244,7 +246,7 @@ function WriteBar({
           {newLabel}
         </Button>
       ) : null}
-      <Button aria-pressed={writing.trash} onClick={writing.toggleTrash}>
+      <Button data-design-id={trashId} aria-pressed={writing.trash} onClick={writing.toggleTrash}>
         {writing.trash ? '목록 보기' : '휴지통'}
       </Button>
       <span role="status" className="text-md text-text-muted">
@@ -276,7 +278,12 @@ function Programs({ projectId, onChanged }: { projectId: string; onChanged: () =
       className="grid gap-4 desktop:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
     >
       <div className="flex min-w-0 flex-col gap-2">
-        <WriteBar writing={writing} newLabel="프로그램 만들기" newId="PG-DSN-40-T3:b-new" />
+        <WriteBar
+          writing={writing}
+          newLabel="프로그램 만들기"
+          newId="PG-DSN-40-T3:b-new"
+          trashId="PG-DSN-40-T3:del"
+        />
         {writing.trash ? (
           <TrashList
             projectId={projectId}
@@ -472,7 +479,12 @@ function StateMachines({
       className="grid gap-4 desktop:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
     >
       <div className="flex min-w-0 flex-col gap-2">
-        <WriteBar writing={writing} newLabel="상태 전이 만들기" newId="PG-DSN-40-T2:b-new" />
+        <WriteBar
+          writing={writing}
+          newLabel="상태 전이 만들기"
+          newId="PG-DSN-40-T2:b-new"
+          trashId="PG-DSN-40-T2:del"
+        />
         {writing.trash ? (
           <TrashList
             projectId={projectId}

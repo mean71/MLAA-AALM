@@ -85,6 +85,11 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
   const [writing, setWriting] = useState<Writing>(null);
   const [removing, setRemoving] = useState<Removing>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  /** 새 패널을 열 때 앞 저장의 알림을 지운다 — 남아 있으면 이번 것이 저장된 줄 안다 */
+  const openWriting = (next: Writing) => {
+    setNotice(null);
+    setWriting(next);
+  };
   const bin = params.get('bin') === '1';
   const setParam = (name: string, value: string, empty: string) => {
     const next = new URLSearchParams(params);
@@ -228,7 +233,7 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
             className={BUTTON}
             onClick={() => {
               setRemoving(null);
-              setWriting({
+              openWriting({
                 type: 'element',
                 kind:
                   view === 'deployment' ? '배포 노드' : view === 'context' ? '사람' : '컨테이너',
@@ -243,7 +248,7 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
             className={BUTTON}
             onClick={() => {
               setRemoving(null);
-              setWriting({ type: 'relation' });
+              openWriting({ type: 'relation' });
             }}
           >
             관계 더하기
@@ -265,26 +270,29 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
     </div>
   );
 
-  const done = (text: string) => {
-    setWriting(null);
+  // 늦게 끝난 저장이 그 사이 연 다른 패널을 닫지 않는다 — 저장한 그 패널일 때만 닫는다
+  const done = (target: Writing, text: string) => {
+    setWriting((current) => (current === target ? null : current));
     setNotice({ ok: true, text });
   };
   const panel =
     writing?.type === 'element' ? (
       <ElementWritePanel
+        key={writing.id ?? `new:${writing.kind}`}
         projectId={projectId}
         recordId={writing.id}
         initialKind={writing.kind}
         onClose={() => setWriting(null)}
-        onSaved={() => done('저장했습니다')}
+        onSaved={() => done(writing, '저장했습니다')}
       />
     ) : writing?.type === 'relation' ? (
       <RelationWritePanel
+        key={writing.id ?? 'new'}
         projectId={projectId}
         recordId={writing.id}
         initialFrom={writing.from ?? picked?.id}
         onClose={() => setWriting(null)}
-        onSaved={() => done('저장했습니다')}
+        onSaved={() => done(writing, '저장했습니다')}
       />
     ) : null;
   const confirm = removing ? (
@@ -390,7 +398,7 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
                           aria-label={`관계 ${number(r)} 고치기`}
                           onClick={() => {
                             setRemoving(null);
-                            setWriting({ type: 'relation', id: r.id });
+                            openWriting({ type: 'relation', id: r.id });
                           }}
                         >
                           고치기
@@ -526,7 +534,7 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
                     canWrite && isElementKind(picked.kind)
                       ? () => {
                           setRemoving(null);
-                          setWriting({ type: 'element', id: picked.id });
+                          openWriting({ type: 'element', id: picked.id });
                         }
                       : undefined
                   }
@@ -534,7 +542,7 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
                     canWrite
                       ? () => {
                           setRemoving(null);
-                          setWriting({ type: 'relation', from: picked.id });
+                          openWriting({ type: 'relation', from: picked.id });
                         }
                       : undefined
                   }
@@ -568,7 +576,7 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
                 canWrite
                   ? (element) => {
                       setRemoving(null);
-                      setWriting({ type: 'element', id: element.id });
+                      openWriting({ type: 'element', id: element.id });
                     }
                   : undefined
               }

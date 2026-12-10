@@ -148,11 +148,12 @@ export function ArchitectureStackPage({ projectId }: { projectId: string }) {
           </div>
           {editing ? (
             <ElementWritePanel
+              key={editing}
               projectId={projectId}
               recordId={editing}
               onClose={() => setEditing(null)}
               onSaved={() => {
-                setEditing(null);
+                setEditing((current) => (current === editing ? null : current));
                 setSaved(true);
               }}
             />

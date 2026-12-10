@@ -370,6 +370,7 @@ function SectionBody({
       ) : null}
       {editing ? (
         <SectionWritePanel
+          key={no}
           projectId={projectId}
           no={no}
           sectionTitle={section.title}

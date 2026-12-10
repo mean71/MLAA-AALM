@@ -93,6 +93,11 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
     version: number;
   } | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  /** 새 패널을 열 때 앞 저장의 알림을 지운다 */
+  const openWriting = (next: { kind: DriverKind; id?: string }) => {
+    setNotice(null);
+    setWriting(next);
+  };
   const query = useArchitectureDrivers(projectId);
   const data = query.data;
   const base = '/projects/' + encodeURIComponent(projectId);
@@ -191,7 +196,7 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
                 data-design-id="PG-DSN-09:b-new"
                 onClick={() => {
                   setRemoving(null);
-                  setWriting({ kind: tab === '제약' ? 'constraint' : 'scenario' });
+                  openWriting({ kind: tab === '제약' ? 'constraint' : 'scenario' });
                 }}
                 className="rounded-md border border-surface-border-strong bg-surface-raised px-3 py-1 text-md hover:bg-state-hover"
               >
@@ -303,12 +308,13 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
               </div>
               {writing && (tab === '품질 시나리오' || tab === '제약') ? (
                 <DriverWritePanel
+                  key={writing.id ?? `new:${writing.kind}`}
                   projectId={projectId}
                   kind={writing.kind}
                   recordId={writing.id}
                   onClose={() => setWriting(null)}
                   onSaved={() => {
-                    setWriting(null);
+                    setWriting((current) => (current === writing ? null : current));
                     setPicked(null);
                     setNotice({ ok: true, text: '저장했습니다' });
                   }}
@@ -340,7 +346,7 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
                         type="button"
                         onClick={() => {
                           setRemoving(null);
-                          setWriting({ kind: picked.kind, id: picked.row.id });
+                          openWriting({ kind: picked.kind, id: picked.row.id });
                         }}
                         className="rounded-md border border-surface-border-strong px-3 py-1 text-md hover:bg-state-hover"
                       >

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { AxiosAdapter } from 'axios';
+import { AxiosError, type AxiosAdapter } from 'axios';
 import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
@@ -103,12 +103,51 @@ const LINES = {
 const originalAdapter = client.defaults.adapter;
 let calls: string[] = [];
 let queries: string[] = [];
+let sent: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
+let actions: string[] = [];
+let noDesign = false;
+/** 저장 뒤 다시 읽기를 붙잡아 둔다 */
+let holdModel = false;
 const adapter: AxiosAdapter = (config) => {
+  if (holdModel && config.method === 'get' && (config.url ?? '').includes('/drawing-model'))
+    return new Promise(() => undefined);
   const path = (config.url ?? '').split('?')[0];
   calls.push(path);
   let data: unknown = {};
-  if (path.endsWith('/drawing-model')) data = MODEL;
-  else if (path.endsWith('/records/' + DESIGN)) data = { id: DESIGN, field_values: designValues };
+  if (config.method !== 'get') {
+    sent.push({ method: config.method ?? '', path, body: JSON.parse(String(config.data ?? '{}')) });
+    data = { id: DESIGN, version: 2 };
+  } else if (path.endsWith('/me/permissions'))
+    data = { actions, record_kind_actions: { 화면: 'P-SCREEN-DESIGN-WRITE' } };
+  else if (noDesign && path.endsWith('/drawing-model'))
+    return Promise.reject(
+      new AxiosError(
+        '없음',
+        '404',
+        config,
+        {},
+        {
+          data: { detail: '이 화면의 화면 설계서가 아직 없습니다' },
+          status: 404,
+          statusText: '',
+          headers: {},
+          config,
+        },
+      ),
+    );
+  else if (noDesign && path.endsWith('/records/' + ME))
+    data = {
+      id: ME,
+      kind: '화면',
+      no: 'SCR-0002',
+      title: '요구 목록',
+      version: 1,
+      state: '초안',
+      field_values: { 'scr.ext_no': 'PG-REQ-01' },
+    };
+  else if (path.endsWith('/drawing-model')) data = MODEL;
+  else if (path.endsWith('/records/' + DESIGN))
+    data = { id: DESIGN, version: 1, title: '요구 목록 화면 설계', field_values: designValues };
   else if (path.endsWith('/screens')) {
     queries.push(decodeURIComponent(config.url ?? '') + ' ' + JSON.stringify(config.params ?? {}));
     data = {
@@ -138,6 +177,10 @@ beforeEach(() => {
   calls = [];
   queries = [];
   designValues = {};
+  sent = [];
+  actions = [];
+  noDesign = false;
+  holdModel = false;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -420,4 +463,66 @@ test('화면 목록 — 화면 번호 · 이름 링크 · 종류 · 부모 · �
     expect(last).toMatch(/state\W+승인/);
     expect(last).toMatch(/only\W+화면 설계서 없음/);
   });
+});
+
+test('화면 설계서가 아직 없는 화면도 열려 첫 구성요소를 더할 수 있다', async () => {
+  actions = ['P-SCREEN-DESIGN-WRITE'];
+  noDesign = true;
+  show('/projects/p1/design/screens/' + ME);
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'PG-REQ-01 요구 목록' }),
+  ).toBeInTheDocument();
+  expect(screen.getAllByText(/구성요소가 아직 없습니다/).length).toBeGreaterThan(0);
+  fireEvent.click(await screen.findByRole('button', { name: '편집' }));
+  fireEvent.click(await screen.findByRole('button', { name: '구성요소 더하기' }));
+  expect(await screen.findByRole('complementary', { name: '구성요소 더하기' })).toBeInTheDocument();
+});
+
+test('쓰기 권한이 없으면 만들기 · 편집 단추가 없다', async () => {
+  show('/projects/p1/design/screens/' + ME);
+  expect(await screen.findByRole('table', { name: '상태 표' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '편집' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '구성요소 더하기' })).not.toBeInTheDocument();
+});
+
+test('[편집]을 켜면 구성요소를 지울 때 함께 지울 동작 · 검증을 보이고 한 번에 저장한다', async () => {
+  actions = ['P-SCREEN-DESIGN-WRITE'];
+  designValues = {
+    'sds.screen': ME,
+    sci_lines: [
+      { line_id: 1, 'sci.no': '1', 'sci.name': '머리', 'sci.kind': '영역' },
+      { line_id: 2, 'sci.no': '3', 'sci.name': '새 요구', 'sci.kind': '버튼', 'sci.parent': '1' },
+    ],
+    sca_lines: [{ line_id: 3, 'sca.no': '1', 'sca.item': '3', 'sca.trigger': '누름' }],
+    scv_lines: [],
+  };
+  show('/projects/p1/design/screens/' + ME);
+  fireEvent.click(await screen.findByRole('button', { name: '편집' }));
+  fireEvent.click(await screen.findByRole('button', { name: '구성요소 3 삭제' }));
+  const confirm = screen.getByRole('group', { name: '삭제 확인' });
+  expect(confirm).toHaveTextContent('함께 지울 것: 동작 1 · 검증 0');
+  holdModel = true;
+  fireEvent.click(within(confirm).getByRole('button', { name: '삭제' }));
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]!.method).toBe('put');
+  const values = sent[0]!.body.field_values as Record<string, unknown[]>;
+  expect(values.sci_lines).toHaveLength(1);
+  expect(values.sca_lines).toHaveLength(0);
+  expect(sent[0]!.body.base_version).toBe(1);
+  // 다시 읽는 동안에는 편집을 열 수 없다
+  expect(screen.queryByRole('button', { name: '구성요소 더하기' })).not.toBeInTheDocument();
+});
+
+test('동작 더하기 — 처리를 적으면 실패했을 때도 있어야 저장한다', async () => {
+  actions = ['P-SCREEN-DESIGN-WRITE'];
+  show('/projects/p1/design/screens/' + ME);
+  fireEvent.click(await screen.findByRole('button', { name: '편집' }));
+  fireEvent.click(await screen.findByRole('button', { name: '동작 더하기' }));
+  const panel = await screen.findByRole('complementary', { name: '동작 더하기' });
+  fireEvent.change(within(panel).getByLabelText('처리'), {
+    target: { value: '목록을 다시 읽는다' },
+  });
+  fireEvent.click(within(panel).getByRole('button', { name: '저장' }));
+  expect(await within(panel).findByText(/사용자가 무엇을 보는지/)).toBeInTheDocument();
+  expect(sent).toHaveLength(0);
 });

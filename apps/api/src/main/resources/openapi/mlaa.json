@@ -2689,6 +2689,12 @@
            "x-mlaa-item": "DI-024",
            "x-mlaa-field": "이어진 구성원 정보"
           },
+          "mem_ver": {
+           "type": "integer",
+           "description": "구성원 버전 — 표시 이름을 고칠 때 되돌려 보낸다",
+           "x-mlaa-item": "DI-309",
+           "x-mlaa-field": "이어진 구성원 정보"
+          },
           "role_id": {
            "type": "string",
            "format": "uuid",
@@ -2821,6 +2827,203 @@
       "x-mlaa-item": "DI-015"
      }
     ]
+   },
+   "patch": {
+    "operationId": "patch_me",
+    "tags": [
+     "내 계정"
+    ],
+    "summary": "내 표시 이름을 고친다 — 본인만, 구성원 버전이 맞을 때만 고치고 버전을 하나 올린다. 이메일 바꾸기 · 탈퇴는 따로(이 연산에 넣지 않음). 감사 기록에 남긴다",
+    "x-mlaa-definition": "CMD-0019-55",
+    "x-mlaa-action": "P-SELF",
+    "x-mlaa-wave": 0,
+    "x-mlaa-hand": true,
+    "responses": {
+     "200": {
+      "description": "성공 — 고친 뒤의 이름과 구성원 버전",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "mem_id": {
+           "type": "string",
+           "format": "uuid",
+           "description": "연결된 구성원"
+          },
+          "member_name": {
+           "type": "string",
+           "maxLength": 200,
+           "description": "고친 표시 이름"
+          },
+          "mem_ver": {
+           "type": "integer",
+           "description": "고친 뒤의 구성원 버전"
+          }
+         },
+         "required": [
+          "mem_id",
+          "member_name",
+          "mem_ver"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "409": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "version_conflict",
+       "request_in_progress"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     },
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "member_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "새 표시 이름 — 앞뒤 공백은 지우고, 비어 있으면 안 된다",
+          "x-mlaa-item": "DI-025"
+         },
+         "mem_ver": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "본 구성원 버전 — 그 사이 다른 바꿈이 있었으면 409",
+          "x-mlaa-item": "DI-309"
+         }
+        },
+        "required": [
+         "member_name",
+         "mem_ver"
+        ]
+       }
+      }
+     }
+    }
    }
   },
   "/api/v1/me/security": {

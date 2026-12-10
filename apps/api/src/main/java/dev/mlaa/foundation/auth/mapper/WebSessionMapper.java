@@ -37,6 +37,13 @@ public interface WebSessionMapper {
 
   @Nullable MyAccount me(@Param("accountId") UUID accountId);
 
+  /** 본인(계정 → 연결된 구성원)의 표시 이름을 고친다 — 구성원 버전이 맞을 때만, 고친 줄 수(0이면 충돌 또는 안 보임) */
+  int renameMember(
+      @Param("organizationId") UUID organizationId,
+      @Param("accountId") UUID accountId,
+      @Param("name") String name,
+      @Param("version") int version);
+
   int authzVersion(@Param("organizationId") UUID organizationId);
 
   /**

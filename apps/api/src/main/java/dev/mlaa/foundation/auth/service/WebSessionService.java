@@ -8,6 +8,7 @@ import dev.mlaa.foundation.auth.domain.KindAction;
 import dev.mlaa.foundation.auth.domain.LinkedAccount;
 import dev.mlaa.foundation.auth.domain.MyAccount;
 import dev.mlaa.foundation.auth.domain.StoredSession;
+import dev.mlaa.foundation.auth.dto.MeRenameDtos;
 import dev.mlaa.foundation.auth.dto.MeResponse;
 import dev.mlaa.foundation.auth.dto.PermissionsResponse;
 import dev.mlaa.foundation.auth.mapper.PasskeyMapper;
@@ -20,6 +21,7 @@ import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ProjectStatePort;
+import dev.mlaa.global.port.RequestLedgerPort;
 import dev.mlaa.global.port.SessionPort;
 import java.time.Clock;
 import java.time.Duration;
@@ -56,6 +58,7 @@ public class WebSessionService implements SessionPort {
   private final AuthorizationPort permissions;
   private final ProjectStatePort projects;
   private final OpsSessionProperties opsSession;
+  private final RequestLedgerPort ledger;
 
   /** 계정 종류 — 서비스 관리자 */
   private static final String SERVICE_ADMIN = "서비스 관리자";
@@ -69,7 +72,8 @@ public class WebSessionService implements SessionPort {
       Clock clock,
       AuthorizationPort permissions,
       ProjectStatePort projects,
-      OpsSessionProperties opsSession) {
+      OpsSessionProperties opsSession,
+      RequestLedgerPort ledger) {
     this.sessions = sessions;
     this.accounts = accounts;
     this.audit = audit;
@@ -79,6 +83,7 @@ public class WebSessionService implements SessionPort {
     this.permissions = permissions;
     this.projects = projects;
     this.opsSession = opsSession;
+    this.ledger = ledger;
   }
 
   /**
@@ -170,10 +175,48 @@ public class WebSessionService implements SessionPort {
         mine.memberName(),
         mine.memberId(),
         mine.email(),
+        mine.memberVersion(),
         mine.roleId(),
         mine.roleId() == null ? null : "조직",
         mine.organizationId(),
         mine.organizationName());
+  }
+
+  /** 내 표시 이름 고치기(CMD-0019-55) — 본인만, 구성원 버전이 맞을 때만 고치고 버전을 하나 올린다. 같은 요청 번호로 다시 오면 처음 결과를 돌려준다. */
+  @Transactional
+  public MeRenameDtos.Result rename(
+      CurrentAccount current, MeRenameDtos.Request request, RequestLedgerPort.Key key) {
+    return AuditLog.attempt(
+        audit,
+        current,
+        "P-SELF",
+        current.accountId(),
+        () -> {
+          scope.organization(current.organizationId());
+          MeRenameDtos.Result earlier = ledger.begin(current, key, MeRenameDtos.Result.class);
+          if (earlier != null) {
+            return earlier;
+          }
+          String name = request.memberName().strip();
+          if (name.isEmpty() || name.length() > 200) {
+            throw MlaaException.field(
+                ErrorCode.VALUE_CHECK_FAILED, "/member_name", "표시 이름은 1자 이상 200자 이하로 적어 주세요");
+          }
+          MyAccount mine = sessions.me(current.accountId());
+          if (mine == null) {
+            throw new MlaaException(ErrorCode.NOT_VISIBLE);
+          }
+          if (sessions.renameMember(
+                  current.organizationId(), current.accountId(), name, request.memberVersion())
+              != 1) {
+            throw new MlaaException(ErrorCode.VERSION_CONFLICT, "그 사이 다른 바꿈이 있었습니다 — 다시 읽어 주세요");
+          }
+          audit.allowed(current, "P-SELF", mine.memberId());
+          MeRenameDtos.Result result =
+              new MeRenameDtos.Result(mine.memberId(), name, request.memberVersion() + 1);
+          ledger.complete(current, key, result);
+          return result;
+        });
   }
 
   @Transactional(readOnly = true)

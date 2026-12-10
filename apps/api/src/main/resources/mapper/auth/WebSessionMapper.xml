@@ -20,6 +20,7 @@
       <arg column="name" javaType="string"/>
       <arg column="mem_id" javaType="java.util.UUID"/>
       <arg column="email" javaType="string"/>
+      <arg column="mem_ver" javaType="int"/>
       <arg column="role_id" javaType="java.util.UUID"/>
       <arg column="org_id" javaType="java.util.UUID"/>
       <arg column="org_name" javaType="string"/>
@@ -61,7 +62,7 @@
   </update>
 
   <select id="me" resultMap="me">
-    select a.id, a.kind, m.name, m.id as mem_id, m.email,
+    select a.id, a.kind, m.name, m.id as mem_id, m.email, m.ver as mem_ver,
            (select g.role_id from mlaa.v_effective_grant g
              where g.org_id = a.org_id and g.subject_id = a.id and g.scope_kind = '조직'
              order by g.at desc limit 1) as role_id,
@@ -72,6 +73,15 @@
     join mlaa.organization o on o.id = a.org_id
     where a.id = #{accountId}
   </select>
+
+  <!-- 본인의 구성원 줄 이름 고치기 — 구성원 버전이 맞을 때만(고친 줄 수 0이면 충돌이거나 보이지 않음) -->
+  <update id="renameMember">
+    update mlaa.member m
+       set name = #{name}, ver = m.ver + 1
+      from mlaa.account_link l
+     where l.org_id = #{organizationId} and l.acc_id = #{accountId} and l.unlinked_at is null
+       and m.org_id = l.org_id and m.id = l.mem_id and m.ver = #{version}
+  </update>
 
   <select id="authzVersion" resultType="int">
     select auth_ver from mlaa.organization where id = #{organizationId}

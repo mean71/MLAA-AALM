@@ -1,11 +1,17 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
+import { HttpError } from '../../../../shared/api/http-error';
+import { problemShape } from '../../../../shared/api/problem-display';
 import { useQ } from '../../../../shared/api/queries.generated';
 import { t } from '../../../../shared/i18n/t';
+import { Button } from '../../../../shared/ui/base/button';
+import { TextField } from '../../../../shared/ui/base/field';
 import { Skeleton } from '../../../../shared/ui/base/skeleton';
 import { DataTable, type Column } from '../../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../../shared/ui/state/state-panel';
 import { MeFrame } from './me-frame';
 import { useSession } from '../model/session';
+import { renameSelf, useRenameSelfRefresh } from '../api/rename-self';
 
 /** 한 번에 싣는 프로젝트 수 — 프로젝트 바꾸기와 같은 크기 */
 const SIZE = 50;
@@ -18,10 +24,57 @@ interface ProjectRow {
 
 /**
  * 내 계정 › 프로필 — 지금 쓰는 계정의 이름 · 이메일 · 조직과 내가 볼 수 있는 프로젝트를 읽는다.
- * 표시 이름 고치기 · 이메일 바꾸기 · 탈퇴는 서버 연산이 계약에 아직 없어 두지 않는다(눌러도 되지 않는 단추를 만들지 않는다).
+ * 표시 이름은 [이름 고치기]로 그 자리에서 고친다(저장 · 취소, 본 구성원 버전을 함께 보냄). 이메일 바꾸기 · 탈퇴는 서버 연산이 계약에 아직 없어 두지 않는다.
  */
 export function ProfilePage() {
   const { me } = useSession();
+  const refreshMe = useRenameSelfRefresh();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ message: string; stale: boolean } | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
+  const editing = draft !== null;
+
+  const close = () => {
+    setDraft(null);
+    setFieldError(null);
+    setFailure(null);
+  };
+  const save = async () => {
+    const name = (draft ?? '').trim();
+    if (name === '') return setFieldError(t('me.prof.name.empty'));
+    if (name.length > 200) return setFieldError(t('me.prof.name.long'));
+    if (!me) return;
+    setBusy(true);
+    setFieldError(null);
+    setFailure(null);
+    try {
+      await renameSelf(name, me.mem_ver ?? 1, requestKey);
+      setRequestKey(crypto.randomUUID());
+      setDraft(null);
+      setSaved(true);
+      await refreshMe();
+    } catch (error) {
+      if (error instanceof HttpError && error.status !== 0) setRequestKey(crypto.randomUUID());
+      const stale = error instanceof HttpError && error.status === 409;
+      if (error instanceof HttpError && error.status === 422 && error.detail) {
+        setFieldError(error.detail);
+      } else {
+        setFailure({
+          message: stale
+            ? t('me.prof.stale')
+            : error instanceof HttpError && problemShape(error) === 'form-error' && error.detail
+              ? error.detail
+              : t('me.prof.failed'),
+          stale,
+        });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
   const projects = useQ('Q-0019-08', { query: { page: 1, size: SIZE } });
   const items = projects.data?.items as ProjectRow[] | undefined;
   const columns: Column<ProjectRow>[] = [
@@ -50,10 +103,91 @@ export function ProfilePage() {
           <h2 id="me-info" className="text-xl font-bold text-text-strong">
             {t('me.prof.info')}
           </h2>
+          {saved && !editing ? (
+            <p role="status" className="text-md text-tone-success-fg">
+              {t('me.prof.saved')}
+            </p>
+          ) : null}
+          {failure ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-2 text-md text-tone-danger-fg"
+            >
+              <span>{failure.message}</span>
+              {failure.stale ? (
+                <Button
+                  onClick={() => {
+                    close();
+                    void refreshMe();
+                  }}
+                >
+                  {t('me.prof.reload')}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           {me ? (
             <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-lg">
               <dt className="text-text-muted">{t('me.prof.name')}</dt>
-              <dd className="font-semibold text-text-strong">{me.member_name}</dd>
+              <dd className="font-semibold text-text-strong">
+                {editing ? (
+                  <form
+                    className="flex max-w-120 flex-col gap-2 font-regular"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void save();
+                    }}
+                  >
+                    <span data-design-id="PG-ME-01-T1:f-name">
+                      <TextField
+                        label={t('me.prof.name')}
+                        value={draft}
+                        maxLength={200}
+                        autoFocus
+                        autoComplete="name"
+                        error={fieldError ?? undefined}
+                        onChange={(event) => {
+                          setDraft(event.target.value);
+                          setFieldError(null);
+                        }}
+                      />
+                    </span>
+                    <div className="flex gap-2">
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        busy={busy}
+                        busyLabel={t('me.prof.saving')}
+                        data-design-id="PG-ME-01-T1:b-save"
+                      >
+                        {t('me.prof.save')}
+                      </Button>
+                      <Button
+                        type="button"
+                        onClick={close}
+                        disabled={busy}
+                        data-design-id="PG-ME-01-T1:b-cancel"
+                      >
+                        {t('common.cancel')}
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <span className="flex flex-wrap items-center gap-3">
+                    {me.member_name}
+                    <Button
+                      variant="text"
+                      data-design-id="PG-ME-01-T1:b-edit"
+                      onClick={() => {
+                        setSaved(false);
+                        setDraft(me.member_name ?? '');
+                      }}
+                    >
+                      {t('me.prof.edit')}
+                    </Button>
+                  </span>
+                )}
+              </dd>
               <dt className="text-text-muted">{t('me.prof.mail')}</dt>
               <dd data-design-id="PG-ME-01-T1:d-mail" className="break-all text-text-default">
                 {me.email ?? t('me.prof.none')}

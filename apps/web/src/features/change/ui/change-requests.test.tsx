@@ -329,6 +329,12 @@ test('목록은 상태 = 열림이 기본이고, 상태를 「모두」로 바�
 
   fireEvent.change(screen.getByLabelText('상태'), { target: { value: '모두' } });
   expect(await within(table).findByText('옛 요청')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('대상 기록 종류'), { target: { value: '요구' } });
+  await waitFor(() => expect(listQueries.at(-1)?.get('kind')).toBe('요구'));
+  // 거르기 풀기는 기본 조건(상태 = 열림 · 모든 종류)으로 돌린다
+  fireEvent.click(screen.getByRole('button', { name: '거르기 풀기' }));
+  expect(screen.getByLabelText('상태')).toHaveValue('열림');
+  expect(screen.getByLabelText('대상 기록 종류')).toHaveValue('');
   // 받지 않는 조건(거르기 · 묶기)은 보내지 않는다
   expect(listQueries.every((q) => !q.has('filter') && !q.has('group'))).toBe(true);
 });
@@ -337,8 +343,7 @@ test('글자 찾기 · 정렬은 서버 조건으로 보내고 1쪽부터 다시
   renderAt('/projects/p1/changes');
   const table = await screen.findByRole('table', { name: '변경 요청 표' });
   fireEvent.change(screen.getByLabelText('상태'), { target: { value: '모두' } });
-  fireEvent.change(screen.getByLabelText('글자로 찾기'), { target: { value: '옛' } });
-  fireEvent.click(screen.getByRole('button', { name: '찾기' }));
+  fireEvent.change(screen.getByLabelText('검색어'), { target: { value: '옛' } });
   expect(await within(table).findByText('옛 요청')).toBeInTheDocument();
   await waitFor(() => expect(within(table).queryByText('반영한 요청')).not.toBeInTheDocument());
   expect(listQueries.at(-1)?.get('q')).toBe('옛');

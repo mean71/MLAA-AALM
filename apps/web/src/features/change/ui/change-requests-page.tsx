@@ -1,8 +1,8 @@
 import { formatWhen } from '../../../shared/lib/when';
 import { useQ } from '../../../shared/api/queries.generated';
 
-import { useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { useRecord } from '../../../shared/api/use-record';
 import { HttpError } from '../../../shared/api/http-error';
@@ -11,9 +11,10 @@ import { useProjectPermissions } from '../../../shared/api/use-project-permissio
 import { personLabel, useProjectPeople } from '../../../shared/api/use-project-people';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
-import { SelectField, TextField } from '../../../shared/ui/base/field';
+import { SelectField } from '../../../shared/ui/base/field';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table';
+import { ListConditionBar } from '../../../shared/ui/list-conditions/list-condition-bar';
 import { PageHead } from '../../../shared/ui/page-head/page-head';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 import { useSession } from '../../foundation/auth';
@@ -30,6 +31,8 @@ import {
 
 const SIZES = [25, 50, 100] as const;
 const ALL = '모두';
+/** 대상 기록 종류 — 화면에서 변경 요청을 올릴 수 있는 종류 */
+const KINDS = ['요구', '결정'] as const;
 /** 정렬 — 서버가 받는 열만. 비우면 서버의 기본(낸 시각 최신 순) */
 const SORTS = [
   ['', 'chg.sort.recent'],
@@ -169,10 +172,13 @@ function PickRecord({ projectId, onClose }: { projectId: string; onClose: () => 
 export function ChangeRequestsPage({ projectId }: { projectId: string }) {
   const location = useLocation();
   const notice = (location.state as { notice?: string } | null)?.notice;
-  const [status, setStatus] = useState<string>('열림');
-  const [typed, setTyped] = useState('');
-  const [q, setQ] = useState('');
-  const [sort, setSort] = useState<ChangeSort>('');
+  // 조건은 주소에 남긴다 — 새로 고침 · 뒤로 가기에 유지
+  const [search, setSearch] = useSearchParams();
+  const status = search.get('status') ?? '열림';
+  const kind = KINDS.find((value) => value === search.get('kind'));
+  const q = search.get('q') ?? '';
+  const sort: ChangeSort = SORTS.find(([value]) => value === search.get('sort'))?.[0] ?? '';
+  const [more, setMore] = useState(false);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(50);
   const [open, setOpen] = useState<string | null>(null);
@@ -184,7 +190,8 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
       page,
       size: size as 25 | 50 | 100,
       ...(status === ALL ? {} : { status }),
-      ...(q ? { q } : {}),
+      ...(kind ? { kind } : {}),
+      ...(q.trim() ? { q: q.trim() } : {}),
       ...(sort ? { sort } : {}),
     },
   });
@@ -214,9 +221,14 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
     setPage(1);
     setOpen(null);
   };
-  const onFind = (event: FormEvent) => {
-    event.preventDefault();
-    setQ(typed.trim());
+  /** 조건을 바꾸면 1쪽부터 — 빈 값은 주소에서 뺀다 */
+  const change = (values: Record<string, string>) => {
+    const next = new URLSearchParams(search);
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    setSearch(next, { replace: true });
     reset();
   };
   const detailPath = (row: ChangeRequest) => `/projects/${projectId}/changes/${row.id}`;
@@ -322,46 +334,51 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
           {notice}
         </p>
       ) : null}
-      <form
-        role="search"
-        data-design-id="PG-CHG-01:q"
-        aria-label={t('chg.list.find')}
-        className="mb-3 flex flex-wrap items-end gap-3"
-        onSubmit={onFind}
-      >
-        <TextField
-          label={t('chg.list.q')}
-          type="search"
-          maxLength={200}
-          value={typed}
-          onChange={(event) => setTyped(event.target.value)}
-        />
-        <Button type="submit">{t('chg.list.findSubmit')}</Button>
-        <div className="w-48">
-          <SelectField
-            label={t('chg.col.status')}
-            value={status}
-            onChange={(event) => {
-              setStatus(event.target.value);
-              reset();
-            }}
-          >
-            {CHANGE_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-            <option value={ALL}>{ALL}</option>
-          </SelectField>
-        </div>
-        <div className="w-48">
+      <ListConditionBar
+        label={t('chg.list.find')}
+        keyword={{
+          value: q,
+          onChange: (value) => change({ q: value }),
+          designId: 'PG-CHG-01:q',
+          placeholder: t('chg.list.q'),
+        }}
+        filterCount={(status === '열림' ? 0 : 1) + (kind ? 1 : 0)}
+        open={more}
+        onToggle={() => setMore(!more)}
+        onClear={() => change({ q: '', status: '', kind: '' })}
+        filters={
+          <>
+            <SelectField
+              label={t('chg.col.status')}
+              value={status}
+              onChange={(event) => change({ status: event.target.value })}
+            >
+              {CHANGE_STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+              <option value={ALL}>모든 상태</option>
+            </SelectField>
+            <SelectField
+              label="대상 기록 종류"
+              value={kind ?? ''}
+              onChange={(event) => change({ kind: event.target.value })}
+            >
+              <option value="">모든 종류</option>
+              {KINDS.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </SelectField>
+          </>
+        }
+        tools={
           <SelectField
             label={t('chg.sort')}
             value={sort}
-            onChange={(event) => {
-              setSort(SORTS.find(([value]) => value === event.target.value)?.[0] ?? '');
-              reset();
-            }}
+            onChange={(event) => change({ sort: event.target.value })}
           >
             {SORTS.map(([value, label]) => (
               <option key={value} value={value}>
@@ -369,8 +386,8 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
               </option>
             ))}
           </SelectField>
-        </div>
-      </form>
+        }
+      />
       {list.isError ? (
         <ErrorState
           error={list.error}

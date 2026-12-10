@@ -1,6 +1,6 @@
 {
  "kind": "프로그램 설계",
- "def_ver": "1",
+ "def_ver": "2",
  "rule": {
   "prefix": "PGM-",
   "digits": 4,
@@ -39,6 +39,39 @@
    "type": "text",
    "required": false,
    "max": 20000
+  },
+  {
+   "key": "pgm.module",
+   "type": "id",
+   "required": false,
+   "ref_kind": "아키텍처 요소",
+   "link_kind": "관련"
+  },
+  {
+   "key": "pgm.layer",
+   "type": "id",
+   "required": false,
+   "ref_kind": "아키텍처 요소",
+   "link_kind": "관련"
+  },
+  {
+   "key": "pgm.exc_folder",
+   "type": "id",
+   "required": false,
+   "ref_kind": "아키텍처 요소",
+   "link_kind": "관련"
+  },
+  {
+   "key": "pgm.kind",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "pgm.when",
+   "type": "text",
+   "required": false,
+   "max": 200
   }
  ]
 }

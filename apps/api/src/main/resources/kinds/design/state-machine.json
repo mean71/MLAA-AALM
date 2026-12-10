@@ -1,6 +1,6 @@
 {
  "kind": "상태 전이",
- "def_ver": "1",
+ "def_ver": "2",
  "rule": {
   "prefix": "STM-",
   "digits": 4,
@@ -9,7 +9,15 @@
  },
  "assignable": false,
  "approval_request": false,
- "fields": [],
+ "fields": [
+  {
+   "key": "stm.table",
+   "type": "id",
+   "required": false,
+   "ref_kind": "테이블",
+   "link_kind": "관련"
+  }
+ ],
  "line_arrays": [
   {
    "name": "sts_lines",

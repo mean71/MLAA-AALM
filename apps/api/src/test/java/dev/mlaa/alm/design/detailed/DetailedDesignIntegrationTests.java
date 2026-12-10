@@ -241,4 +241,36 @@ class DetailedDesignIntegrationTests {
     assertThat(summary.path("program_fields").get(0).path("filled").asInt()).isEqualTo(1);
     assertThat(summary.path("programs_tested").asInt()).isZero();
   }
+
+  @Test
+  void 프로그램의_놓이는_자리를_적으면_구현_위치_없는_수에서_빠지고_다른_종류는_가리키지_못한다() throws Exception {
+    String module =
+        create(
+            """
+            {"kind":"아키텍처 요소","title":"주문 모듈","field_values":{
+             "ael.kind":"컴포넌트","ael.phase":"목표","ael.comp_kind":"모듈","ael.folder":"orders"}}
+            """);
+    create(
+        """
+        {"kind":"프로그램 설계","title":"OrderService","field_values":{"pgm.module":"%s","pgm.kind":"서비스"}}
+        """
+            .formatted(module));
+    JsonNode summary =
+        flows.body(
+            mvc.perform(
+                    get("/api/v1/projects/" + project + "/detailed-design/summary").cookie(admin))
+                .andExpect(status().isOk()));
+    assertThat(summary.path("programs").asInt()).isEqualTo(1);
+    assertThat(summary.path("programs_without_location").asInt()).isZero();
+    // 대상 테이블 칸은 테이블 기록만 받는다
+    mvc.perform(
+            flows.write(
+                "/api/v1/projects/" + project + "/records",
+                """
+                {"kind":"상태 전이","title":"주문","field_values":{"stm.table":"%s"}}
+                """
+                    .formatted(module),
+                admin))
+        .andExpect(status().isUnprocessableContent());
+  }
 }

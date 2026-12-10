@@ -130,6 +130,31 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await expect(member.getByText('복원했습니다')).toBeVisible();
   });
 
+  await test.step('기술 스택 — 기술이 빈 앱에 「미정」, 적으면 카드에 나온다', async () => {
+    await member.goto(`${base}/stack`);
+    const card = member.getByRole('region', { name: '앱 서버 앱' });
+    await expect(card).toContainText('미정');
+    await member.getByLabel('빠진 것만').selectOption('기술이 빈 요소만');
+    await card.getByRole('button', { name: '서버 앱 기술 적기' }).click();
+    const panel = member.getByRole('complementary', { name: '요소 고치기' });
+    await panel.getByLabel('기술', { exact: false }).fill('Spring Boot');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(member.getByText('저장했습니다')).toBeVisible();
+    await member.getByLabel('빠진 것만').selectOption('전부');
+    await expect(card).toContainText('Spring Boot');
+    await shot(member, 'arch-write-stack');
+  });
+
+  await test.step('코드 구조 — 컨테이너를 고르면 나무가, 의존 규칙 탭에는 허용 의존 표가 보인다', async () => {
+    await member.goto(`${base}/structure`);
+    await member.getByLabel('컨테이너').selectOption({ label: '서버 앱' });
+    await expect(member.getByRole('table', { name: '패키지 구조 트리' })).toContainText('서버 앱');
+    await member.getByRole('tab', { name: '의존 규칙' }).click();
+    await expect(member.getByRole('table', { name: '허용 의존 표' })).toContainText(
+      '허용 의존이 아직 없습니다',
+    );
+  });
+
   expect(failures).toEqual([]);
   await memberContext.close();
 });

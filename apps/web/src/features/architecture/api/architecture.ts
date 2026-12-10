@@ -18,3 +18,8 @@ export function useArchitectureDrivers(projectId: string) {
 export function useArchitectureDocument(projectId: string) {
   return useQ('Q-0046-01', { path: { project_id: projectId, form: DOCUMENT_FORM } });
 }
+
+/** 코드 구조 — 구조 요소와 허용 의존(경로 · 행렬은 화면이 계산) */
+export function useArchitectureStructure(projectId: string) {
+  return useQ('Q-0049-04', { path: { project_id: projectId } });
+}

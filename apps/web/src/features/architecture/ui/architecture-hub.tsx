@@ -3,11 +3,12 @@ import { NavLink } from 'react-router';
 
 import { cn } from '../../../shared/lib/cn';
 
-export type ArchitectureTab = 'document' | 'definition' | 'views' | 'drivers' | 'stack';
+export type ArchitectureTab =
+  'document' | 'definition' | 'views' | 'drivers' | 'structure' | 'stack';
 
 /**
  * 아키텍처 설계 메뉴의 틀 — 제목과 탭(문서 · 아키텍처 정의서 · 아키텍처 뷰 · 드라이버 · 결정 · 위험). 탭 아래 같은 자리에 고른 탭의 화면이 놓인다.
- * 아직 열리지 않은 화면(구조도 · 런타임 · 전략과 횡단 규칙 · 보안 설계)은 탭을 두지 않는다 — 누를 수 없는 탭을 보이지 않는다.
+ * 아직 열리지 않은 화면(런타임 · 전략과 횡단 규칙 · 보안 설계)은 탭을 두지 않는다 — 누를 수 없는 탭을 보이지 않는다.
  */
 export function ArchitectureHub({
   projectId,
@@ -24,6 +25,7 @@ export function ArchitectureHub({
     { id: 'definition', label: '아키텍처 정의서', to: base },
     { id: 'views', label: '아키텍처 뷰', to: base + '/views/context' },
     { id: 'drivers', label: '드라이버 · 결정 · 위험', to: base + '/drivers' },
+    { id: 'structure', label: '코드 구조', to: base + '/structure' },
     { id: 'stack', label: '기술 스택', to: base + '/stack' },
   ];
   return (

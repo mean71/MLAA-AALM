@@ -47,6 +47,9 @@ export default [
         id: 'PG-DSN-02',
       }),
       route('architecture/drivers', 'pages/architecture/pg-req-08.route.tsx', { id: 'PG-REQ-08' }),
+      route('architecture/structure', 'pages/architecture/pg-dsn-03.route.tsx', {
+        id: 'PG-DSN-03',
+      }),
       route('architecture/stack', 'pages/architecture/pg-dsn-05.route.tsx', { id: 'PG-DSN-05' }),
       route('design/screens', 'pages/design/pg-dsn-11.route.tsx', { id: 'PG-DSN-11' }),
       route('design/screens/:screenId', 'pages/design/pg-dsn-12.route.tsx', { id: 'PG-DSN-12' }),

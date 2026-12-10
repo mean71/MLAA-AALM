@@ -149,6 +149,8 @@ import {
   getProjectsProjectIdArchitectureViewsViewQueryKey,
   getProjectsProjectIdArchitectureDriversOptions,
   getProjectsProjectIdArchitectureDriversQueryKey,
+  getProjectsProjectIdArchitectureStructureOptions,
+  getProjectsProjectIdArchitectureStructureQueryKey,
   getProjectsProjectIdScreensOptions,
   getProjectsProjectIdScreensQueryKey,
   getProjectsProjectIdDetailedDesignSummaryOptions,
@@ -246,6 +248,7 @@ import {
   getProjectsProjectIdTechDebts,
   getProjectsProjectIdArchitectureViewsView,
   getProjectsProjectIdArchitectureDrivers,
+  getProjectsProjectIdArchitectureStructure,
   getProjectsProjectIdScreens,
   getProjectsProjectIdDetailedDesignSummary,
   getProjectsProjectIdAuthzDesignsMatrix,
@@ -480,6 +483,9 @@ export const READ_CALLS = {
   get 'Q-0049-03'() {
     return getProjectsProjectIdArchitectureDrivers;
   },
+  get 'Q-0049-04'() {
+    return getProjectsProjectIdArchitectureStructure;
+  },
   get 'Q-0048-01'() {
     return getProjectsProjectIdScreens;
   },
@@ -579,6 +585,7 @@ export const QUERY_OPERATIONS = {
   'Q-0048-23': ['get_projects_project_id_authz_designs_matrix'],
   'Q-0049-02': ['get_projects_project_id_architecture_views_view'],
   'Q-0049-03': ['get_projects_project_id_architecture_drivers'],
+  'Q-0049-04': ['get_projects_project_id_architecture_structure'],
   'Q-0051-01': ['get_projects_project_id_charter'],
   'Q-0051-02': ['get_projects_project_id_stakeholders'],
   'Q-0051-03': ['get_projects_project_id_personas'],
@@ -683,6 +690,7 @@ export const QUERY_FACTORIES = {
   'Q-0048-23': getProjectsProjectIdAuthzDesignsMatrixOptions,
   'Q-0049-02': getProjectsProjectIdArchitectureViewsViewOptions,
   'Q-0049-03': getProjectsProjectIdArchitectureDriversOptions,
+  'Q-0049-04': getProjectsProjectIdArchitectureStructureOptions,
   'Q-0051-01': getProjectsProjectIdCharterOptions,
   'Q-0051-02': getProjectsProjectIdStakeholdersOptions,
   'Q-0051-03': getProjectsProjectIdPersonasOptions,
@@ -1004,6 +1012,10 @@ export function qOptions(
   ...args: Parameters<typeof getProjectsProjectIdArchitectureDriversOptions>
 ): ReturnType<typeof getProjectsProjectIdArchitectureDriversOptions>;
 export function qOptions(
+  id: 'Q-0049-04',
+  ...args: Parameters<typeof getProjectsProjectIdArchitectureStructureOptions>
+): ReturnType<typeof getProjectsProjectIdArchitectureStructureOptions>;
+export function qOptions(
   id: 'Q-0051-01',
   ...args: Parameters<typeof getProjectsProjectIdCharterOptions>
 ): ReturnType<typeof getProjectsProjectIdCharterOptions>;
@@ -1117,6 +1129,7 @@ const QUERY_HOOKS = {
   'Q-0052-02': useGetProjectsProjectIdTechDebts,
   'Q-0049-02': useGetProjectsProjectIdArchitectureViewsView,
   'Q-0049-03': useGetProjectsProjectIdArchitectureDrivers,
+  'Q-0049-04': useGetProjectsProjectIdArchitectureStructure,
   'Q-0048-01': useGetProjectsProjectIdScreens,
   'Q-0048-14': useGetProjectsProjectIdDetailedDesignSummary,
   'Q-0048-23': useGetProjectsProjectIdAuthzDesignsMatrix,
@@ -1484,6 +1497,12 @@ function useGetProjectsProjectIdArchitectureDrivers(
 ) {
   return useQuery({ ...getProjectsProjectIdArchitectureDriversOptions(options), ...settings });
 }
+function useGetProjectsProjectIdArchitectureStructure(
+  options: Parameters<typeof getProjectsProjectIdArchitectureStructureOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdArchitectureStructureOptions(options), ...settings });
+}
 function useGetProjectsProjectIdScreens(
   options: Parameters<typeof getProjectsProjectIdScreensOptions>[0],
   settings?: QuerySettings,
@@ -1808,6 +1827,11 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetProjectsProjectIdArchitectureDrivers>;
 export function useQ(
+  id: 'Q-0049-04',
+  options: Parameters<typeof getProjectsProjectIdArchitectureStructureOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdArchitectureStructure>;
+export function useQ(
   id: 'Q-0048-01',
   options: Parameters<typeof getProjectsProjectIdScreensOptions>[0],
   settings?: QuerySettings,
@@ -1909,6 +1933,7 @@ export const QUERY_KEYS = {
   get_projects_project_id_architecture_views_view:
     getProjectsProjectIdArchitectureViewsViewQueryKey,
   get_projects_project_id_architecture_drivers: getProjectsProjectIdArchitectureDriversQueryKey,
+  get_projects_project_id_architecture_structure: getProjectsProjectIdArchitectureStructureQueryKey,
   get_projects_project_id_screens: getProjectsProjectIdScreensQueryKey,
   get_projects_project_id_detailed_design_summary:
     getProjectsProjectIdDetailedDesignSummaryQueryKey,

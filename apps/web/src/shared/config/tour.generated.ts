@@ -404,6 +404,19 @@ export const TOUR = {
       notYet: ['시나리오 · 제약을 요구에 잇는 일은 아직 없다'],
     },
     {
+      id: 'PG-DSN-03',
+      title: '컴포넌트·패키지 구조도',
+      path: '/projects/:projectId/architecture/structure',
+      open: 'in-project',
+      who: 'project-role',
+      feature: 'design',
+      try: [
+        '[컨테이너]를 골라 패키지 구조 나무와 이름에서 계산한 경로를 본다',
+        '[의존 규칙]에서 허용 의존을 출발 · 도착으로 거르고 레이어 허용 행렬을 본다',
+      ],
+      notYet: ['구조 요소 · 허용 의존을 화면에서 더하는 일과 의존 그림은 아직 없다'],
+    },
+    {
       id: 'PG-DSN-05',
       title: '기술 스택',
       path: '/projects/:projectId/architecture/stack',
@@ -548,6 +561,8 @@ export const TOUR = {
         '통신 관계 — 출발 · 도착을 요소에서 고르고 주고받는 것을 적는다',
         '드라이버 — 시나리오(드라이버로 표시)와 제약을 더한다',
         '휴지통에 넣고 되살리면 뷰에 다시 나온다',
+        '기술 스택 — 기술이 빈 앱에 「미정」, 적으면 카드에 나온다',
+        '코드 구조 — 컨테이너를 고르면 나무가, 의존 규칙 탭에는 허용 의존 표가 보인다',
       ],
     },
     {
@@ -907,7 +922,7 @@ export const TOUR = {
   ],
   planned: {
     total: 168,
-    open: 40,
+    open: 41,
     groups: [
       {
         name: '로그인 전',
@@ -965,9 +980,8 @@ export const TOUR = {
       {
         name: '설계',
         total: 46,
-        open: 10,
+        open: 11,
         titles: [
-          '컴포넌트·패키지 구조도',
           '패키지 구조',
           '의존 그림',
           '의존 규칙',

@@ -111,3 +111,19 @@ export function useRecordChoices(
       (data.items ?? []).map((item) => [item.id, `${item.no} ${item.title ?? ''}`.trim()] as const),
   });
 }
+
+/** 원천 컬럼 고를 거리 한 쪽 — 컬럼은 수천 건이라 찾는 말로 좁혀 쪽마다 받는다 */
+export function useColumnChoicePage(projectId: string, keyword: string, page: number, size: 25) {
+  return useQuery({
+    ...getProjectsProjectIdRecordsOptions({
+      path: { project_id: projectId },
+      query: { kind: '컬럼', sort: 'no', page, size, ...(keyword ? { q: keyword } : {}) },
+    }),
+    select: (data) => ({
+      total: data.total ?? 0,
+      items: (data.items ?? []).map(
+        (item) => [item.id, `${item.no} ${item.title ?? ''}`.trim()] as const,
+      ),
+    }),
+  });
+}

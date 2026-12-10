@@ -1,0 +1,15 @@
+{
+ "kind": "대응책",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "CT-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {"key": "ctm.kind", "type": "code", "required": true, "values": ["예방", "탐지", "대응"]}
+ ]
+}

@@ -1,0 +1,26 @@
+{
+ "kind": "외부 연계",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "EXT-",
+  "digits": 4,
+  "action": "P-INTERFACE-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {"key": "ext.partner", "type": "id", "required": true, "ref_kind": "아키텍처 요소", "link_kind": "관련"},
+  {"key": "ext.dir", "type": "code", "required": true, "values": ["보냄", "받음", "주고받음"]},
+  {"key": "ext.method", "type": "code", "required": true, "values": ["API", "파일", "DB 연계", "메시지"]},
+  {"key": "ext.proto", "type": "text", "required": false, "max": 200},
+  {"key": "ext.cycle", "type": "text", "required": false, "max": 200},
+  {"key": "ext.time", "type": "text", "required": false, "max": 200},
+  {"key": "ext.error", "type": "text", "required": false, "max": 20000},
+  {"key": "ext.retry", "type": "text", "required": false, "max": 20000},
+  {"key": "ext.security", "type": "text", "required": false, "max": 20000},
+  {"key": "ext.caller", "type": "text", "required": false, "max": 200},
+  {"key": "ext.quota", "type": "text", "required": false, "max": 20000},
+  {"key": "ext.payload", "type": "text", "required": false, "max": 20000}
+ ]
+}

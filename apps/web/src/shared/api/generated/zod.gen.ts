@@ -1451,7 +1451,8 @@ export const zFieldValuesJi = z.object({
         'opt.name': z.string(),
         'opt.effect': z.string(),
         'opt.cost': z.string().optional(),
-        'opt.follow': z.string().optional()
+        'opt.follow': z.string().optional(),
+        'opt.no': z.string().max(50).optional()
     })).optional(),
     jb_lines: z.array(z.object({
         line_id: z.int().gte(1).optional(),
@@ -1470,8 +1471,10 @@ export const zFieldValuesJi = z.object({
             '미확인',
             '해당 없음',
             '판정 완료'
-        ]).optional()
-    })).optional()
+        ]).optional(),
+        'jb.no': z.string().max(50).optional()
+    })).optional(),
+    'ji.close_reason': z.string().max(20000).optional()
 });
 
 /**
@@ -1918,7 +1921,8 @@ export const zDecisionLinked = z.object({
     id: z.uuid(),
     no: z.string(),
     title: z.string().optional(),
-    clause: z.string().optional()
+    clause: z.string().optional(),
+    planned: z.boolean().optional()
 });
 
 /**
@@ -1932,7 +1936,11 @@ export const zDecisionItem = z.object({
     approved_version: z.int().gte(1).optional(),
     state: z.string().readonly(),
     field_values: zFieldValuesDec,
-    superseded: z.enum(['일부 대체', '전부 대체']).optional(),
+    superseded: z.enum([
+        '일부 대체',
+        '전부 대체',
+        '대체 예정'
+    ]).optional(),
     replaces: z.array(zDecisionLinked).optional(),
     replaced_by: z.array(zDecisionLinked).optional(),
     related_requirements: z.array(zDecisionLinked).optional()
@@ -3388,7 +3396,8 @@ export const zFieldValuesJiWritable = z.object({
         'opt.name': z.string(),
         'opt.effect': z.string(),
         'opt.cost': z.string().optional(),
-        'opt.follow': z.string().optional()
+        'opt.follow': z.string().optional(),
+        'opt.no': z.string().max(50).optional()
     })).optional(),
     jb_lines: z.array(z.object({
         line_id: z.int().gte(1).optional(),
@@ -3408,8 +3417,10 @@ export const zFieldValuesJiWritable = z.object({
             '미확인',
             '해당 없음',
             '판정 완료'
-        ]).optional()
-    })).optional()
+        ]).optional(),
+        'jb.no': z.string().max(50).optional()
+    })).optional(),
+    'ji.close_reason': z.string().max(20000).optional()
 });
 
 /**
@@ -3422,7 +3433,11 @@ export const zDecisionItemWritable = z.object({
     version: z.int().gte(1),
     approved_version: z.int().gte(1).optional(),
     field_values: zFieldValuesDecWritable,
-    superseded: z.enum(['일부 대체', '전부 대체']).optional(),
+    superseded: z.enum([
+        '일부 대체',
+        '전부 대체',
+        '대체 예정'
+    ]).optional(),
     replaces: z.array(zDecisionLinked).optional(),
     replaced_by: z.array(zDecisionLinked).optional(),
     related_requirements: z.array(zDecisionLinked).optional()
@@ -8384,7 +8399,8 @@ export const zPostRecordsRecordIdJudgmentCloseBody = z.object({
         '취소',
         '반영 확인'
     ]).nullable(),
-    base_version: z.int().gte(1)
+    base_version: z.int().gte(1),
+    close_reason: z.string().max(20000).optional()
 });
 
 export const zPostRecordsRecordIdJudgmentCloseHeaders = z.object({

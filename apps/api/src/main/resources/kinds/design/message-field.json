@@ -1,0 +1,21 @@
+{
+ "kind": "전문 항목",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "EXF-",
+  "digits": 5,
+  "action": "P-INTERFACE-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {"key": "exf.ext", "type": "id", "required": true, "ref_kind": "외부 연계", "link_kind": "관련"},
+  {"key": "exf.order", "type": "integer", "required": true, "min": 1},
+  {"key": "exf.name", "type": "text", "required": true, "max": 200},
+  {"key": "exf.type", "type": "text", "required": true, "max": 200},
+  {"key": "exf.len", "type": "text", "required": false, "max": 200},
+  {"key": "exf.required", "type": "boolean", "required": true},
+  {"key": "exf.ours", "type": "id", "required": false, "ref_kind": "컬럼", "link_kind": "관련"}
+ ]
+}

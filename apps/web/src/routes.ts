@@ -41,6 +41,10 @@ export default [
       route('documents/decisions', 'pages/documents/pg-dec-02.route.tsx', { id: 'PG-DEC-02' }),
       route('decisions', 'pages/decisions/pg-dec-01.route.tsx', { id: 'PG-DEC-01' }),
       route('decisions/new', 'pages/decisions/pg-dec-04.route.tsx', { id: 'PG-DEC-04' }),
+      route('decision-requests', 'pages/decisions/pg-dec-10.route.tsx', { id: 'PG-DEC-10' }),
+      route('decision-requests/batch-answer', 'pages/decisions/pg-dec-11.route.tsx', {
+        id: 'PG-DEC-11',
+      }),
       route('decisions/:decisionId', 'pages/decisions/pg-dec-03.route.tsx', { id: 'PG-DEC-03' }),
       route('architecture', 'pages/architecture/pg-dsn-01.route.tsx', { id: 'PG-DSN-01' }),
       route('architecture/views/:viewId', 'pages/architecture/pg-dsn-02.route.tsx', {
@@ -54,6 +58,9 @@ export default [
       route('design/detailed', 'pages/design/pg-dsn-40.route.tsx', { id: 'PG-DSN-40' }),
       route('design/authz-matrix', 'pages/design/pg-dsn-41.route.tsx', { id: 'PG-DSN-41' }),
       route('design/interfaces', 'pages/design/pg-dsn-30.route.tsx', { id: 'PG-DSN-30' }),
+      route('architecture/threat-model', 'pages/architecture/pg-dsn-06.route.tsx', {
+        id: 'PG-DSN-06',
+      }),
     ]),
   ]),
   layout('app/layouts/lost-layout.tsx', [

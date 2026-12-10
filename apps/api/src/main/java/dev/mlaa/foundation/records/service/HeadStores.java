@@ -106,13 +106,21 @@ class HeadStores {
             .forEach((field, column) -> {
               Object value = raw.get(column);
               if (value != null) {
-                values.put(field, value);
+                values.put(field, typed(definition, field, value));
               }
             });
         result.put(key, values);
       }
     }
     return result;
+  }
+
+  /** 수 칸을 글 컬럼에 두는 표(줄 번호를 가리키는 칸)는 읽을 때 수로 돌려놓는다 */
+  private static Object typed(KindDefinition definition, String key, Object value) {
+    boolean number =
+        definition.fields().stream()
+            .anyMatch(field -> field.key().equals(key) && field.type().equals("integer"));
+    return number && value instanceof String text ? Integer.valueOf(text) : value;
   }
 
   /**

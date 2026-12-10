@@ -45,6 +45,19 @@ jobs:
           [ -n "${JAVA_HOME_21_X64:-}" ] || { echo "::error title=검사할 수 없음::실행기에 Java 21이 없음"; exit 1; }
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           "$JAVA_HOME_21_X64/bin/java" -version
+      - name: 의존성 내려받기(패키지 저장소가 요청을 거부하면 기다렸다 다시)
+        working-directory: apps/api
+        run: |
+          set -euo pipefail
+          # 패키지 저장소가 잠깐 요청을 거부(429)하면 빌드가 시작도 못 한다. 내려받기만 따로, 세 번까지 다시 한다.
+          # 시험은 여기서 돌지 않으므로 다시 해도 시험 실패를 가리지 않는다.
+          for wait in 0 45 120; do
+            sleep "$wait"
+            if ./gradlew --no-daemon compileTestJava; then exit 0; fi
+            echo "::warning title=내려받기 다시 함::의존성 내려받기 또는 컴파일 실패 — 잠시 뒤 다시 한다"
+          done
+          echo "::error title=검사할 수 없음::의존성 내려받기 또는 컴파일이 세 번 실패함"
+          exit 1
       - name: 빌드·형식 검사·린트·시험
         working-directory: apps/api
         run: ./gradlew --no-daemon cleanTest build

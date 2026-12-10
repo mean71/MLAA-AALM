@@ -52,12 +52,12 @@ export function SessionBootstrap({ children }: { children: ReactNode }) {
         title={t('session.ended.title')}
         dismissible={false}
         actions={
-          <Button variant="primary" onClick={loginAgain}>
+          <Button data-design-id="PG-COM-21:b-login" variant="primary" onClick={loginAgain}>
             {t('session.ended.login')}
           </Button>
         }
       >
-        {t('session.ended.message')}
+        <span data-design-id="PG-COM-21:d-sess">{t('session.ended.message')}</span>
       </Dialog>
     </>
   );

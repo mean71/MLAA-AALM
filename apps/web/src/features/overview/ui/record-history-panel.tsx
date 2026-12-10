@@ -197,7 +197,7 @@ export function RecordHistoryPanel({
   return (
     <section
       data-screen-id="PG-COM-18"
-      data-design-id={designIds?.kind}
+      data-design-id={designIds?.kind ?? 'PG-COM-18:kind'}
       className="rounded-card border border-surface-border bg-surface-raised p-4"
     >
       {opened.length || openRechecks?.length ? (

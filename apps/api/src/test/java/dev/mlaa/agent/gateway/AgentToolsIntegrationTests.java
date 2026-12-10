@@ -454,6 +454,97 @@ class AgentToolsIntegrationTests {
   // ------------------------------------------------------------------ 동치: 읽기 도구 대표
 
   @Test
+  void 일정_쓰기는_연결의_책임_구성원이_화면에서_하는_것과_같은_검사와_판정을_받는다() throws Exception {
+    // 값 검사가 같다 — 단계는 맨 위 작업에만, 결과도 사람 길과 같다
+    Map<String, Object> top =
+        Map.of(
+            "kind",
+            "WBS 요소",
+            "title",
+            "개발 묶음",
+            "field_values",
+            Map.of("wbs.name", "개발 묶음", "wbs.level", "요약", "wbs.order", 1, "wbs.phase", "개발"));
+    String viaHuman = humanCreate(top);
+    String viaTool = idOf(confirm(writer, "record_create", "wbs-top", top));
+    assertThat(norm(human(viaTool))).isEqualTo(norm(human(viaHuman)));
+    Map<String, Object> child =
+        Map.of(
+            "kind",
+            "WBS 요소",
+            "title",
+            "하위",
+            "field_values",
+            Map.of(
+                "wbs.name",
+                "하위",
+                "wbs.done",
+                "기준",
+                "wbs.level",
+                "작업 패키지",
+                "wbs.order",
+                1,
+                "wbs.parent",
+                viaTool,
+                "wbs.phase",
+                "시험"));
+    assertThatThrownBy(() -> confirm(writer, "record_create", "wbs-child", child))
+        .isInstanceOfSatisfying(
+            MlaaException.class, e -> assertThat(e.errorCode().status().value()).isEqualTo(422));
+
+    // 판정이 같다 — 쓰기 권한만 있는 구성원의 연결은 담당이 되기 전에는 상태를 고르지 못한다
+    Cookie editor = flows.workSession(owner, "editor@example.test", Seeds.MEMBER_ROLE);
+    flows.grantProjectRole(owner, editor, Seeds.PROJECT_MEMBER_ROLE, project);
+    AgentConnection editing = connection(editor, project, true);
+    String task = humanCreate(work("맡을 작업", 2));
+    Map<String, Object> pick =
+        Map.of(
+            "record_id",
+            task,
+            "base_version",
+            1,
+            "title",
+            "맡을 작업",
+            "field_values",
+            Map.of(
+                "wbs.name",
+                "맡을 작업",
+                "wbs.done",
+                "끝났다고 볼 기준",
+                "wbs.level",
+                "작업 패키지",
+                "wbs.order",
+                2,
+                "wbs.status",
+                "진행 중"));
+    assertThatThrownBy(() -> confirm(editing, "record_update", "wbs-pick-1", pick))
+        .isInstanceOfSatisfying(
+            MlaaException.class, e -> assertThat(e.errorCode().status().value()).isEqualTo(403));
+    assertThat(human(task).path("version").asInt()).isOne();
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + task + "/assignment",
+                "{\"member_id\":\"%s\",\"current_assignment_id\":null}"
+                    .formatted(memberOf("editor@example.test")),
+                owner))
+        .andExpect(status().isOk());
+    confirm(editing, "record_update", "wbs-pick-2", pick);
+    assertThat(human(task).path("field_values").path("wbs.status").asString()).isEqualTo("진행 중");
+    assertThat(versions(task, "MCP", true)).isOne();
+  }
+
+  private String memberOf(String email) throws Exception {
+    try (var connection = DbAccounts.connectAsAdmin(postgres);
+        var statement =
+            connection.prepareStatement("select id::text from mlaa.member where email = ?")) {
+      statement.setString(1, email);
+      try (var row = statement.executeQuery()) {
+        assertThat(row.next()).isTrue();
+        return row.getString(1);
+      }
+    }
+  }
+
+  @Test
   void 읽기_도구는_사람_길과_같은_내용을_돌려준다() throws Exception {
     String id = humanCreate(req("읽을 요구", 1));
     assertThat(norm(read("record_get", Map.of("record_id", id)).body())).isEqualTo(norm(human(id)));

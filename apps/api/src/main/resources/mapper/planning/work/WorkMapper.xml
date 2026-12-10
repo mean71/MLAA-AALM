@@ -13,6 +13,7 @@
       <arg column="at" javaType="java.time.OffsetDateTime"/>
       <arg column="acc_id" javaType="java.util.UUID"/>
       <arg column="wbs_no" javaType="string"/>
+      <arg column="phase" javaType="string"/>
       <arg column="status" javaType="string"/>
       <arg column="recheck" javaType="_boolean"/>
       <arg column="actual_start" javaType="java.time.OffsetDateTime"/>
@@ -38,6 +39,7 @@
       <arg column="work_id" javaType="java.util.UUID"/>
       <arg column="before_id" javaType="java.util.UUID"/>
       <arg column="wbs_no" javaType="string"/>
+      <arg column="kind" javaType="string"/>
     </constructor>
   </resultMap>
 
@@ -110,7 +112,8 @@
   </sql>
 
   <!-- 문서 양식의 줄 조회가 이 토막을 가져다 쓰므로 안에서 부르는 토막은 온전한 이름으로 적는다.
-       s = 살아 있는 상위만 상위로 본 작업과 형제 안 차례(순서 칸, 같으면 번호), t = 맨 위에서 내려오며 매긴 계층 번호.
+       s = 살아 있는 상위만 상위로 본 작업과 형제 안 차례(순서 칸, 같으면 번호), t = 맨 위에서 내려오며 매긴 계층 번호와
+       물려받은 단계(맨 위 작업이 적은 값을 아래로 그대로 내린다).
        번호는 정수 배열이라 차례가 사람이 읽는 순서와 같다(1.2가 1.10보다 앞) -->
   <sql id="tree">
     with recursive <include refid="dev.mlaa.alm.planning.work.mapper.WorkMapper.alive"/>,
@@ -122,9 +125,9 @@
       from w left join w p on p.id::text = w.f ->> 'wbs.parent'
     ),
     t as (
-      select s.id, array[s.rn] as path from s where s.parent_id is null
+      select s.id, array[s.rn] as path, s.f ->> 'wbs.phase' as phase from s where s.parent_id is null
       union all
-      select s.id, t.path || s.rn from s join t on s.parent_id = t.id
+      select s.id, t.path || s.rn, t.phase from s join t on s.parent_id = t.id
     )
   </sql>
 
@@ -161,16 +164,28 @@
   <sql id="itemColumns">
     s.id, s.no, s.ver, s.title, s.f::text as field_values, s.approved_ver, s.at, s.acc_id,
     array_to_string(t.path, '.') as wbs_no,
+    t.phase,
     <include refid="status"/> as status,
     <include refid="openRecheck"/> as recheck,
-    (select min(x.at) from mlaa.record_version x
-      where x.rec_id = s.id and x.field_values ->> 'wbs.status' = '진행 중') as actual_start,
-    case when s.f ->> 'wbs.status' = '완료' then
+    <!-- 실제 시작 · 끝: 다른 곳에서 진행하던 일정을 가져올 때 적은 날이 있으면 그날(서비스 시간대의 0시), 없으면 고른 상태가 바뀐 버전의 시각.
+         가져온 실제 끝은 그 뒤로 완료에서 벗어난 적이 없을 때만 쓴다 — 벗어났다 다시 완료가 되면 그때가 끝이다 -->
+    coalesce(
+      (s.f ->> 'wbs.actual_start_src')::date::timestamp at time zone 'Asia/Seoul',
       (select min(x.at) from mlaa.record_version x
-        where x.rec_id = s.id
-          and x.ver > coalesce((select max(y.ver) from mlaa.record_version y
-                                 where y.rec_id = s.id
-                                   and y.field_values ->> 'wbs.status' is distinct from '완료'), 0))
+        where x.rec_id = s.id and x.field_values ->> 'wbs.status' = '진행 중')) as actual_start,
+    case
+      when s.f ->> 'wbs.status' is distinct from '완료' then null
+      when s.f ->> 'wbs.actual_end_src' is not null
+           and not exists (select 1 from mlaa.record_version y
+                            where y.rec_id = s.id
+                              and y.field_values ->> 'wbs.status' is distinct from '완료')
+        then (s.f ->> 'wbs.actual_end_src')::date::timestamp at time zone 'Asia/Seoul'
+      else
+        (select min(x.at) from mlaa.record_version x
+          where x.rec_id = s.id
+            and x.ver > coalesce((select max(y.ver) from mlaa.record_version y
+                                   where y.rec_id = s.id
+                                     and y.field_values ->> 'wbs.status' is distinct from '완료'), 0))
     end as actual_end,
     (s.f ->> 'wbs.due' is not null and (s.f ->> 'wbs.due')::date &lt; #{today}
      and s.f ->> 'wbs.status' is distinct from '완료') as overdue,
@@ -194,6 +209,7 @@
         </choose>
       </if>
       <if test="q.level != null">and s.f ->> 'wbs.level' = #{q.level}</if>
+      <if test="q.phase != null">and t.phase = #{q.phase}</if>
       <if test="q.status != null">and (<include refid="status"/>) = #{q.status}</if>
       <if test="q.overdue">
         and (s.f ->> 'wbs.due' is not null and (s.f ->> 'wbs.due')::date &lt; #{q.today}
@@ -219,6 +235,7 @@
       <when test="q.sort == 'due'">s.f ->> 'wbs.due' <if test="q.descending">desc</if> nulls last,</when>
       <when test="q.sort == 'start_plan'">s.f ->> 'wbs.start_plan' <if test="q.descending">desc</if> nulls last,</when>
       <when test="q.sort == 'updated_at'">s.at <if test="q.descending">desc</if>,</when>
+      <when test="q.sort == 'phase'">array_position(array['기획·요구', '설계', '개발', '시험', '배포·운영', '관리']::text[], t.phase) <if test="q.descending">desc</if> nulls last,</when>
       <when test="q.sort == 'wbs_no' and q.descending">t.path desc,</when>
     </choose>
     t.path
@@ -251,16 +268,16 @@
     order by l.from_id, o.no, l.id
   </select>
 
-  <!-- 여러 작업의 앞 작업 — 끊지 않은 의존, 앞 작업마다 한 번(종류가 달라도), WBS 번호 차례(목록 한 쪽에 한 번) -->
+  <!-- 여러 작업의 앞 작업 — 끊지 않은 의존, 종류가 다르면 줄도 따로, WBS 번호 차례(목록 한 쪽에 한 번) -->
   <select id="predecessors" resultMap="predecessor">
     <include refid="tree"/>
-    select x.work_id, x.before_id, array_to_string(x.path, '.') as wbs_no
-    from (select distinct d.after_id as work_id, d.before_id, t.path
+    select x.work_id, x.before_id, array_to_string(x.path, '.') as wbs_no, x.kind
+    from (select d.after_id as work_id, d.before_id, d.kind, t.path
             from mlaa.wbs_dependency d
             join t on t.id = d.before_id
            where d.ended_at is null and d.after_id in
            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>) x
-    order by x.work_id, x.path
+    order by x.work_id, x.path, x.kind
   </select>
 
   <sql id="dependencyFrom">
@@ -361,6 +378,36 @@
   <select id="hasChildren" resultType="boolean">
     with <include refid="alive"/>
     select exists (select 1 from w where w.f ->> 'wbs.parent' = #{id}::text)
+  </select>
+
+  <!-- 같은 프로젝트의 살아 있는 다른 작업이 지금 버전에 그 작업 코드를 쓰고 있는가 -->
+  <select id="codeTaken" resultType="boolean">
+    with <include refid="alive"/>
+    select exists (
+      select 1 from w
+       where w.f ->> 'wbs.code' = #{code}
+         <if test="exceptId != null">and w.id &lt;&gt; #{exceptId}</if>)
+  </select>
+
+  <resultMap id="latest" type="dev.mlaa.alm.planning.work.domain.WorkLatest">
+    <constructor>
+      <arg column="status" javaType="string"/>
+      <arg column="actual_start_src" javaType="string"/>
+      <arg column="actual_end_src" javaType="string"/>
+      <arg column="approved" javaType="_boolean"/>
+    </constructor>
+  </resultMap>
+
+  <select id="latest" resultMap="latest">
+    select v.field_values ->> 'wbs.status' as status,
+           v.field_values ->> 'wbs.actual_start_src' as actual_start_src,
+           v.field_values ->> 'wbs.actual_end_src' as actual_end_src,
+           coalesce((select a.approved_ver from mlaa.v_record_approved a where a.rec_id = v.rec_id) = v.ver,
+                    false) as approved
+      from mlaa.record_version v
+     where v.rec_id = #{id}
+     order by v.ver desc
+     limit 1
   </select>
 
   <select id="dependencyExists" resultType="boolean">

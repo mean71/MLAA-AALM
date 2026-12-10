@@ -25706,7 +25706,7 @@
     },
     "x-mlaa-checks": [
      "P-ASSIGN 판정(그 기록의 프로젝트 범위). 기록 종류 쓰기 권한만으로는 안 됨",
-     "이번 범위의 대상 종류는 요구 · 요구사항 문서 — 다른 종류는 422 value_check_failed",
+     "대상은 담당을 둘 수 있는 기록 종류(종류 정의의 표지 — 요구 · 요구사항 문서 · 작업 등) — 아니면 422 value_check_failed",
      "담당 구성원은 같은 조직의 구성원(파기 · 탈퇴 표지 구성원은 422)",
      "대상 기록을 잠근 뒤 지금 담당 줄을 다시 읽어 current_assignment_id와 대조(다르면 409). 바꾸기 = 옛 줄에 끊은 시각 + 새 줄, 풀기 = 끊은 시각만. 기록 버전은 올리지 않음",
      "담당은 권한을 주지 않음 — 본문 고치기 권한 · 조직 권한 버전을 바꾸지 않음",
@@ -29031,7 +29031,8 @@
      "볼 권한이 있는 기록만 — 볼 권한 없는 기록은 줄 · 건수 · 집계 · 링크로도 드러나지 않음. 다른 조직 · 보이지 않는 프로젝트는 404 not_visible",
      "한 번에 50줄(size 25 · 50 · 100) — 나눠 읽은 쪽은 같은 버전",
      "기본 정렬은 WBS 번호(계층 차례 · 형제 안 순서)",
-     "보이는 상태: 고른 값은 저장 값, 사람 답변 대기 · 승인 필요 · 재확인 필요 · 다음 예정 · 준비 안 됨은 계산"
+     "보이는 상태: 고른 값은 저장 값, 사람 답변 대기 · 승인 필요 · 재확인 필요 · 다음 예정 · 준비 안 됨은 계산",
+     "거르기(filter)는 「열:eq:값」 — parent · level · status · overdue · assignee · phase(물려받은 단계). 정렬(sort) 열: wbs_no · title · due · start_plan · updated_at · phase"
     ],
     "responses": {
      "200": {
@@ -29367,6 +29368,7 @@
      "두 작업 모두 같은 프로젝트의 WBS 요소 — 아니면 422 value_check_failed. 자기 자신은 422",
      "앞 작업의 그때 버전을 의존에 고정해 남김",
      "같은 두 작업 · 같은 종류의 끊지 않은 의존이 이미 있으면 422 value_check_failed",
+     "앞 작업이 이미 이 작업을 직접이든 여러 단계를 거쳐서든 기다리고 있으면 422 value_check_failed(가리키는 곳 /before_id) — 프로젝트를 잠그고 봄",
      "뒤 작업 종류의 쓰기 행위로 판정 — 보관 프로젝트 · 휴지통 기록이면 거부",
      "base_version이 지금 버전과 다르면 저장하지 않고 409 version_conflict. 같은 요청 ID는 한 번만 적용(뒤 작업의 버전)",
      "같은 처리에서 감사. 거부도 감사"
@@ -36734,6 +36736,11 @@
      "inherited": {
       "type": "boolean",
       "description": "물려받음 표지"
+     },
+     "can_edit": {
+      "type": "boolean",
+      "description": "담당 구성원에 연결된 계정이 이 프로젝트의 작업을 고칠 수 있는가(계산 · 저장 안 함) — 작업 목록 줄과 작업의 담당 보기에서만 채움, 다른 응답에서는 빔",
+      "readOnly": true
      }
     }
    },
@@ -38252,7 +38259,7 @@
      },
      "wbs.done": {
       "type": "string",
-      "description": "완료 기준",
+      "description": "완료 기준 — 계층 단계가 요약이 아니면 꼭 채움",
       "x-mlaa-item": "DI-168"
      },
      "wbs.status": {
@@ -38302,11 +38309,41 @@
       "type": "integer",
       "description": "형제 안 순서",
       "x-mlaa-item": "DI-353"
+     },
+     "wbs.phase": {
+      "type": "string",
+      "description": "작업 단계 — 맨 위 작업만 적음(상위 작업이 있으면 비움). 하위 작업은 맨 위 작업의 값을 물려받음",
+      "enum": [
+       "기획·요구",
+       "설계",
+       "개발",
+       "시험",
+       "배포·운영",
+       "관리"
+      ],
+      "x-mlaa-item": "DI-1477"
+     },
+     "wbs.code": {
+      "type": "string",
+      "description": "작업 코드 — 프로젝트 안에서 겹치지 않음. 비우면 계산한 WBS 번호를 보임",
+      "maxLength": 100,
+      "x-mlaa-item": "DI-1478"
+     },
+     "wbs.actual_start_src": {
+      "type": "string",
+      "format": "date",
+      "description": "가져온 실제 시작 — 다른 곳에서 진행하던 일정을 만들 때만 적음. 고칠 때는 앞 버전의 값을 그대로 보냄",
+      "x-mlaa-item": "DI-1483"
+     },
+     "wbs.actual_end_src": {
+      "type": "string",
+      "format": "date",
+      "description": "가져온 실제 끝 — 가져온 실제 시작과 같은 길. 시작보다 앞설 수 없음",
+      "x-mlaa-item": "DI-1484"
      }
     },
     "required": [
      "wbs.name",
-     "wbs.done",
      "wbs.level",
      "wbs.order"
     ],
@@ -38847,11 +38884,21 @@
      "wbs_no": {
       "type": "string",
       "description": "앞 작업의 WBS 번호(계층 번호 — 계산)"
+     },
+     "kind": {
+      "type": "string",
+      "description": "의존 종류 — 같은 앞 작업에 종류가 다른 의존이 둘이면 줄도 둘",
+      "enum": [
+       "산출물 의존",
+       "실행 선행",
+       "검증 의존"
+      ]
      }
     },
     "required": [
      "id",
-     "wbs_no"
+     "wbs_no",
+     "kind"
     ]
    },
    "WorkItem": {
@@ -38908,6 +38955,19 @@
       "type": "string",
       "description": "WBS 번호(계층 번호 — 계산)"
      },
+     "phase": {
+      "type": "string",
+      "description": "작업 단계(계산) — 맨 위 작업은 적은 값, 하위 작업은 맨 위 작업의 값. 맨 위 작업이 비웠으면 빔",
+      "enum": [
+       "기획·요구",
+       "설계",
+       "개발",
+       "시험",
+       "배포·운영",
+       "관리"
+      ],
+      "readOnly": true
+     },
      "linked_requirements": {
       "type": "array",
       "description": "연결된 요구(요구–WBS 연결)",
@@ -38932,12 +38992,12 @@
      "actual_start": {
       "type": "string",
       "format": "date-time",
-      "description": "실제 시작(계산)"
+      "description": "실제 시작(계산) — 가져온 실제 시작이 있으면 그날, 없으면 고른 상태가 처음 진행 중이 된 때"
      },
      "actual_end": {
       "type": "string",
       "format": "date-time",
-      "description": "실제 끝(계산)"
+      "description": "실제 끝(계산) — 지금 완료일 때만. 가져온 실제 끝이 있고 그 뒤로 완료에서 벗어난 적이 없으면 그날, 아니면 완료가 된 때"
      },
      "overdue": {
       "type": "boolean",
@@ -38952,7 +39012,12 @@
       "description": "남은 하위 작업 수(계산)"
      },
      "assignee": {
-      "$ref": "#/components/schemas/ShownAssignee"
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ShownAssignee"
+       }
+      ],
+      "description": "보이는 담당 — 없으면 빔. 작업 목록에서는 can_edit을 채움"
      },
      "predecessors": {
       "type": "array",

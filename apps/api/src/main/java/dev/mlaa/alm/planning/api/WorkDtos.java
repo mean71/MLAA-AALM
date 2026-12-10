@@ -29,6 +29,7 @@ public final class WorkDtos {
    * @param state 초안 · 승인 · 승인 뒤 고침(계산)
    * @param status 보이는 작업 상태(계산)
    * @param wbsNo WBS 번호(계층 번호 — 계산)
+   * @param phase 물려받은 단계(계산 — 맨 위 작업의 값. 맨 위 작업이 비웠으면 빔)
    * @param accountId 지금 버전을 저장한 계정
    * @param assignee 보이는 담당(없으면 빔)
    * @param predecessors 앞 작업(끊지 않은 의존 — 앞 작업의 WBS 번호 차례)
@@ -44,6 +45,7 @@ public final class WorkDtos {
       @JsonProperty("field_values") Map<String, Object> fieldValues,
       String status,
       @JsonProperty("wbs_no") String wbsNo,
+      @Nullable String phase,
       @JsonProperty("linked_requirements") List<RecordRef> linkedRequirements,
       @JsonProperty("acc_id") UUID accountId,
       boolean recheck,
@@ -60,8 +62,9 @@ public final class WorkDtos {
    * 작업 줄의 앞 작업 하나.
    *
    * @param wbsNo 앞 작업의 WBS 번호(계산)
+   * @param kind 의존 종류 — 같은 앞 작업에 종류가 다른 의존이 둘이면 줄도 둘
    */
-  public record WorkPredecessor(UUID id, @JsonProperty("wbs_no") String wbsNo) {}
+  public record WorkPredecessor(UUID id, @JsonProperty("wbs_no") String wbsNo, String kind) {}
 
   public record WorkItemPage(List<WorkItem> items, int total, int page, int size) {}
 

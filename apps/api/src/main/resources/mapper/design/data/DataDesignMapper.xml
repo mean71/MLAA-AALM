@@ -110,6 +110,41 @@
       'trl.deferrable', h.defer_mode)) as field_values
   </sql>
 
+  <!-- 색인 · 테이블 제약은 컬럼 줄 표를 함께 읽는다 — 줄은 차례(sort_order) 순서의 배열 -->
+  <sql id="indexValues">
+    h.table_id,
+    v.field_values || jsonb_strip_nulls(jsonb_build_object(
+      'idx.table', h.table_id, 'idx.unique', h.is_unique, 'idx.purpose', h.purpose, 'idx.queries', h.queries))
+      || jsonb_build_object('idxc_lines', coalesce((
+           select jsonb_agg(jsonb_build_object('idc.col', l.col_id) order by l.sort_order)
+             from mlaa.data_index_column l where l.rec_id = h.rec_id and l.ver = h.ver), '[]'::jsonb)) as field_values
+  </sql>
+
+  <sql id="constraintValues">
+    h.table_id, h.kind as constraint_kind, h.pname,
+    v.field_values || jsonb_strip_nulls(jsonb_build_object(
+      'tcn.table', h.table_id, 'tcn.kind', h.kind, 'tcn.pname', h.pname, 'tcn.expr', h.expr))
+      || jsonb_build_object('tcnc_lines', coalesce((
+           select jsonb_agg(jsonb_build_object('tcc.col', l.col_id) order by l.sort_order)
+             from mlaa.table_constraint_column l where l.rec_id = h.rec_id and l.ver = h.ver), '[]'::jsonb)) as field_values
+  </sql>
+
+  <sql id="currentIndexes">
+    <include refid="currentOf">
+      <property name="kind" value="색인"/>
+      <property name="head" value="data_index_version"/>
+      <property name="values" value="indexValues"/>
+    </include>
+  </sql>
+
+  <sql id="currentConstraints">
+    <include refid="currentOf">
+      <property name="kind" value="테이블 제약"/>
+      <property name="head" value="table_constraint_version"/>
+      <property name="values" value="constraintValues"/>
+    </include>
+  </sql>
+
   <sql id="currentTables">
     <include refid="currentOf">
       <property name="kind" value="테이블"/>
@@ -241,6 +276,40 @@
       </if>
     </where>
     order by <include refid="numberOrder"/>, d.id
+  </select>
+
+  <select id="indexes" resultMap="row">
+    select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
+           null::int as column_count, null::int as req_count
+    from (<include refid="currentIndexes"/>) d
+    where d.table_id = #{tableId}
+    order by <include refid="numberOrder"/>, d.id
+  </select>
+
+  <!-- 기본 키 → 유일 키 → CHECK, 그 안은 번호 순 -->
+  <select id="constraints" resultMap="row">
+    select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
+           null::int as column_count, null::int as req_count
+    from (<include refid="currentConstraints"/>) d
+    where d.table_id = #{tableId}
+    order by case d.constraint_kind when '기본 키' then 0 when '유일 키' then 1 else 2 end,
+             <include refid="numberOrder"/>, d.id
+  </select>
+
+  <!-- 그 테이블의 살아 있는 컬럼 ID — 색인 · 제약의 컬럼 줄 검사 -->
+  <select id="columnIdsOfTable" resultType="java.util.UUID">
+    select d.id from (<include refid="currentColumns"/>) d where d.table_id = #{tableId}
+  </select>
+
+  <!-- 같은 테이블의 다른 제약 가운데 겹치는 것의 번호 — kind(기본 키 하나) 또는 pname(이름 겹침) -->
+  <select id="conflictingConstraint" resultType="string">
+    select d.no from (<include refid="currentConstraints"/>) d
+    where d.table_id = #{tableId}
+    <if test="self != null">and d.id != #{self}</if>
+    <if test="kind != null">and d.constraint_kind = #{kind}</if>
+    <if test="pname != null">and d.pname = #{pname}</if>
+    order by <include refid="numberOrder"/>
+    limit 1
   </select>
 
   <select id="erdTables" resultMap="row">

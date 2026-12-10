@@ -6,12 +6,12 @@ const widths = [320, 760, 761, 1023, 1024, 1439, 1440, 1920];
 const expected = [
   [320, 320, 320, 320, 320, 320],
   [760, 760, 760, 760, 760, 760],
-  [713, 505, 713, 505, 713, 505],
-  [975, 767, 975, 767, 975, 767],
-  [976, 768, 640, 768, 640, 768],
-  [1391, 1183, 1031, 823, 695, 847],
-  [1392, 1184, 1032, 824, 696, 848],
-  [1872, 1664, 1512, 1304, 1176, 968],
+  [713, 601, 713, 601, 713, 601],
+  [975, 815, 975, 815, 975, 815],
+  [976, 816, 640, 816, 640, 816],
+  [1391, 1231, 1031, 871, 695, 895],
+  [1392, 1232, 1032, 872, 696, 896],
+  [1872, 1712, 1512, 1352, 1176, 1016],
 ];
 async function start(page: Page, width: number, rail = false) {
   await page.setViewportSize({ width, height: 900 });
@@ -254,4 +254,76 @@ test('업무 편집은 본문 자리의 최소 합에서 쌓이고 덮개가 되
       expect((await editor.boundingBox())!.width).toBeGreaterThanOrEqual(320);
     }
   }
+});
+
+test.describe('왼쪽 메뉴 너비 조절', () => {
+  const bar = (page: Page) => page.getByRole('separator', { name: '메뉴 너비' });
+  const menuBox = async (page: Page) =>
+    Math.round((await page.locator('#side-menu').boundingBox())!.width);
+  const drag = async (page: Page, to: number) => {
+    const box = (await bar(page).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, 300);
+    await page.mouse.down();
+    await page.mouse.move(to, 300, { steps: 6 });
+    await page.mouse.up();
+  };
+  test('끌어 넓히고 좁히면 본문이 함께 줄고 늘며, 새로 고쳐도 너비가 남는다', async ({ page }) => {
+    await start(page, 1440);
+    expect(await menuBox(page)).toBe(208);
+    const wide = Math.round((await page.locator('#main').boundingBox())!.width);
+    await drag(page, 256);
+    expect(await menuBox(page)).toBe(256);
+    expect(Math.round((await page.locator('#main').boundingBox())!.width)).toBe(wide - 48);
+    await drag(page, 120);
+    expect(await menuBox(page)).toBe(160);
+    await drag(page, 180);
+    expect(await menuBox(page)).toBe(180);
+    await page.reload();
+    await expect(bar(page)).toHaveAttribute('aria-valuenow', '180');
+    expect(await menuBox(page)).toBe(180);
+  });
+  test('하한과 아이콘 줄 가운데보다 왼쪽으로 끌면 접히고, 오른쪽으로 끌면 펴진다', async ({
+    page,
+  }) => {
+    await start(page, 1440);
+    await drag(page, 90);
+    expect(await menuBox(page)).toBe(48);
+    await expect(page.getByRole('button', { name: '메뉴 펴기', exact: true })).toBeVisible();
+    await drag(page, 230);
+    expect(await menuBox(page)).toBe(230);
+    await expect(page.getByRole('button', { name: '메뉴 접기', exact: true })).toBeVisible();
+  });
+  test('경계에 초점을 두고 화살표 · Home · End · Enter로 조절하고 두 번 누르면 기본값이다', async ({
+    page,
+  }) => {
+    await start(page, 1440);
+    await bar(page).focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await menuBox(page)).toBe(216);
+    await page.keyboard.press('Home');
+    expect(await menuBox(page)).toBe(160);
+    await page.keyboard.press('ArrowLeft');
+    expect(await menuBox(page)).toBe(48);
+    await expect(bar(page)).toHaveAttribute('aria-valuetext', '아이콘 줄로 접힘');
+    await page.keyboard.press('ArrowRight');
+    expect(await menuBox(page)).toBe(160);
+    await page.keyboard.press('End');
+    expect(await menuBox(page)).toBe(256);
+    await bar(page).dblclick();
+    expect(await menuBox(page)).toBe(208);
+    await expect(bar(page)).toHaveAttribute('aria-valuetext', '메뉴 너비 208픽셀');
+  });
+  test('화면 폭이 좁으면 상한이 본문 최소 폭에 맞춰 줄고, 휴대폰 서랍에는 경계가 없다', async ({
+    page,
+  }) => {
+    await start(page, 861);
+    await bar(page).focus();
+    await page.keyboard.press('End');
+    expect(await menuBox(page)).toBe(221);
+    await page.setViewportSize({ width: 375, height: 800 });
+    await expect(bar(page)).toHaveCount(0);
+    await page.getByRole('button', { name: '메뉴 펴기', exact: true }).click();
+    expect(await menuBox(page)).toBe(288);
+    await expect(bar(page)).toHaveCount(0);
+  });
 });

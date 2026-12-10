@@ -565,7 +565,9 @@ test('요청 칸과 응답 칸을 더하고, 원천 컬럼을 잇고, 휴지통�
     await finder.getByLabel('원천 컬럼 찾기').fill('요구 제목');
     await finder.getByRole('button', { name: '찾기' }).click();
     await expect(finder.getByRole('status')).toContainText('맞는 컬럼 1개');
-    await panel.getByLabel('원천 컬럼').selectOption({ label: /요구 제목/ });
+    const source = panel.getByLabel('원천 컬럼');
+    const columnId = await source.locator('option', { hasText: '요구 제목' }).getAttribute('value');
+    await source.selectOption(columnId ?? '');
     await shot(member, 'field-response-source');
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(detail.getByText('칸을 저장했습니다')).toBeVisible();

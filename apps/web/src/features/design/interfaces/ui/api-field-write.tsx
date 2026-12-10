@@ -1,7 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { getProjectsProjectIdRecordsOptions } from '../../../../shared/api/generated/@tanstack/react-query.gen';
 import { useRecord } from '../../../../shared/api/use-record';
 import { Button } from '../../../../shared/ui/base/button';
 import { TextField } from '../../../../shared/ui/base/field';
@@ -15,6 +13,7 @@ import {
   snapshotOf,
   useRecordWriteRefresh,
 } from '../../../foundation/records';
+import { useColumnChoicePage } from '../api/interfaces';
 import {
   apiFieldScreen,
   fieldValuesToSave,
@@ -35,24 +34,7 @@ function useColumnChoices(projectId: string, picked: Choice | undefined) {
   const [typed, setTyped] = useState('');
   const [asked, setAsked] = useState({ q: '', page: 1 });
   const [seen, setSeen] = useState<Map<string, string>>(() => new Map(picked ? [picked] : []));
-  const found = useQuery({
-    ...getProjectsProjectIdRecordsOptions({
-      path: { project_id: projectId },
-      query: {
-        kind: '컬럼',
-        sort: 'no',
-        page: asked.page,
-        size: COLUMN_PAGE,
-        ...(asked.q ? { q: asked.q } : {}),
-      },
-    }),
-    select: (data) => ({
-      total: data.total ?? 0,
-      items: (data.items ?? []).map(
-        (item) => [item.id, `${item.no} ${item.title ?? ''}`.trim()] as const,
-      ),
-    }),
-  });
+  const found = useColumnChoicePage(projectId, asked.q, asked.page, COLUMN_PAGE);
   // 받은 쪽을 모아 둔 것에 더한다 — 그리는 동안 상태를 맞춘다(같은 쪽은 한 번만)
   const [merged, setMerged] = useState<unknown>(null);
   if (found.data && merged !== found.data) {

@@ -46,6 +46,8 @@ public interface ChangeRequestMapper {
       @Param("kind") @Nullable String kind,
       @Param("targetId") @Nullable UUID targetId,
       @Param("status") @Nullable String status,
+      @Param("accountId") @Nullable UUID accountId,
+      @Param("applyKind") @Nullable String applyKind,
       @Param("conditions") ListConditions conditions);
 
   /** 같은 조건의 전체 수 */
@@ -54,6 +56,8 @@ public interface ChangeRequestMapper {
       @Param("kind") @Nullable String kind,
       @Param("targetId") @Nullable UUID targetId,
       @Param("status") @Nullable String status,
+      @Param("accountId") @Nullable UUID accountId,
+      @Param("applyKind") @Nullable String applyKind,
       @Param("conditions") ListConditions conditions);
 
   /** 그 변경 요청의 바뀌는 칸 전부(대상 · 칸 차례) */

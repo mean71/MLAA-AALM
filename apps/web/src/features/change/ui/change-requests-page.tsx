@@ -33,6 +33,14 @@ const SIZES = [25, 50, 100] as const;
 const ALL = '모두';
 /** 대상 기록 종류 — 화면에서 변경 요청을 올릴 수 있는 종류 */
 const KINDS = ['요구', '결정'] as const;
+const APPLY_KINDS = ['승인본 변경', '제안 반영'] as const;
+/** 묶기 — 묶을 열을 앞에 둔 정렬로 같은 묶음의 줄을 붙여 받는다 */
+const GROUPINGS = [
+  ['', '묶지 않음'],
+  ['status', '상태'],
+  ['acc_id', '올린 사람'],
+  ['apply_kind', '반영 종류'],
+] as const;
 /** 정렬 — 서버가 받는 열만. 비우면 서버의 기본(낸 시각 최신 순) */
 const SORTS = [
   ['', 'chg.sort.recent'],
@@ -178,7 +186,19 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
   const kind = KINDS.find((value) => value === search.get('kind'));
   const q = search.get('q') ?? '';
   const sort: ChangeSort = SORTS.find(([value]) => value === search.get('sort'))?.[0] ?? '';
+  const author = search.get('by') ?? '';
+  const applied = APPLY_KINDS.find((value) => value === search.get('apply'));
+  const grouping = GROUPINGS.find(([value]) => value === search.get('group'))?.[0] ?? '';
   const [more, setMore] = useState(false);
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const rules = [
+    ...(author ? [`acc_id:eq:${author}`] : []),
+    ...(applied ? [`apply_kind:eq:${applied}`] : []),
+  ];
+  // 묶으면 묶을 열이 첫 정렬이고, 고른 정렬(없거나 같은 열이면 낸 시각 최신 순)은 묶음 안의 차례다
+  const ordered = grouping
+    ? `${grouping},${sort && sort.replace('-', '') !== grouping ? sort : '-at'}`
+    : sort;
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(50);
   const [open, setOpen] = useState<string | null>(null);
@@ -192,7 +212,8 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
       ...(status === ALL ? {} : { status }),
       ...(kind ? { kind } : {}),
       ...(q.trim() ? { q: q.trim() } : {}),
-      ...(sort ? { sort } : {}),
+      ...(rules.length ? { filter: rules } : {}),
+      ...(ordered ? { sort: ordered } : {}),
     },
   });
   // 머리의 「열림 수 / 전체 수」 — 찾기 조건과 상관없이 서버가 센 수
@@ -230,7 +251,18 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
     }
     setSearch(next, { replace: true });
     reset();
+    setCollapsed([]);
   };
+  const groupKeyOf = (row: ChangeRequest) =>
+    grouping === 'status'
+      ? row.status
+      : grouping === 'acc_id'
+        ? (row.acc_id ?? '')
+        : (row.apply_kind ?? '');
+  const groupName = (key: string) =>
+    grouping === 'acc_id'
+      ? personLabel(people, key, meId)
+      : key || (grouping === 'apply_kind' ? '아직 반영 안 함' : key);
   const detailPath = (row: ChangeRequest) => `/projects/${projectId}/changes/${row.id}`;
   const toggle = (row: ChangeRequest) => setOpen(open === row.id ? null : row.id);
 
@@ -342,10 +374,10 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
           designId: 'PG-CHG-01:q',
           placeholder: t('chg.list.q'),
         }}
-        filterCount={(status === '열림' ? 0 : 1) + (kind ? 1 : 0)}
+        filterCount={(status === '열림' ? 0 : 1) + (kind ? 1 : 0) + rules.length}
         open={more}
         onToggle={() => setMore(!more)}
-        onClear={() => change({ q: '', status: '', kind: '' })}
+        onClear={() => change({ q: '', status: '', kind: '', by: '', apply: '' })}
         filters={
           <>
             <SelectField
@@ -372,20 +404,57 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
                 </option>
               ))}
             </SelectField>
+            <SelectField
+              label="올린 사람"
+              value={author}
+              onChange={(event) => change({ by: event.target.value })}
+            >
+              <option value="">모든 사람</option>
+              {[...people.keys()].map((id) => (
+                <option key={id} value={id}>
+                  {personLabel(people, id, meId)}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label="반영 종류"
+              value={applied ?? ''}
+              onChange={(event) => change({ apply: event.target.value })}
+            >
+              <option value="">모든 반영 종류</option>
+              {APPLY_KINDS.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </SelectField>
           </>
         }
         tools={
-          <SelectField
-            label={t('chg.sort')}
-            value={sort}
-            onChange={(event) => change({ sort: event.target.value })}
-          >
-            {SORTS.map(([value, label]) => (
-              <option key={value} value={value}>
-                {t(label)}
-              </option>
-            ))}
-          </SelectField>
+          <>
+            <SelectField
+              label="묶기"
+              value={grouping}
+              onChange={(event) => change({ group: event.target.value })}
+            >
+              {GROUPINGS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {value ? `${label}로 묶기` : label}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label={t('chg.sort')}
+              value={sort}
+              onChange={(event) => change({ sort: event.target.value })}
+            >
+              {SORTS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {t(label)}
+                </option>
+              ))}
+            </SelectField>
+          </>
         }
       />
       {list.isError ? (
@@ -418,6 +487,24 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
                 : undefined
             }
             rowKey={(row) => row.id}
+            groups={
+              grouping
+                ? {
+                    keyOf: groupKeyOf,
+                    header: (key) => {
+                      const shown = rows?.filter((row) => groupKeyOf(row) === key).length ?? 0;
+                      // 쪽이 나뉘면 이 쪽에 보이는 수만 안다
+                      const whole = (list.data?.total ?? 0) <= (rows?.length ?? 0);
+                      return `${groupName(key)} · ${whole ? '' : '이 쪽 '}${shown}건`;
+                    },
+                    collapsed,
+                    onToggle: (key) =>
+                      setCollapsed((old) =>
+                        old.includes(key) ? old.filter((one) => one !== key) : [...old, key],
+                      ),
+                  }
+                : undefined
+            }
             onRowClick={toggle}
             selectedKey={open ?? undefined}
             expandedRow={(row) =>

@@ -158,6 +158,13 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(viewer.getByRole('button', { name: /^기능 영역 편집/ })).toHaveCount(0);
       await shot(viewer, '조회자-요구-목록');
 
+      // 메뉴에 없는 조직 감사를 주소로 열면 서버가 거부하고 그 시도가 감사에 남는다
+      const direct = viewer.waitForResponse(
+        (response) => new URL(response.url()).pathname === '/api/v1/audit-logs',
+      );
+      await viewer.goto('/org/audit');
+      expect((await direct).status()).toBe(403);
+      await viewer.goto('/projects/' + projectId + '/requirements');
       // 막힘 → 역할 줌 → 새로 고치면 열림 → 열린 채 회수하면 저장이 거부되고 감사에 남는다
       const granted = owner.waitForResponse(
         (response) =>
@@ -640,13 +647,32 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await shot(owner, '조직-감사');
       await owner.getByLabel('판정 결과').selectOption('거부');
       await expect(
-        owner.getByRole('table', { name: '감사 기록 표' }).getByRole('cell', { name: '거부' }).first(),
+        owner
+          .getByRole('table', { name: '감사 기록 표' })
+          .getByRole('cell', { name: '거부' })
+          .first(),
+      ).toBeVisible();
+      await expect(
+        owner
+          .getByRole('table', { name: '감사 기록 표' })
+          .getByRole('row', { name: /활동 기록 보기/ })
+          .first(),
       ).toBeVisible();
       await shot(owner, '조직-감사-거부');
     });
 
     await test.step('낡은 변경 요청의 [다시 올리기]는 바꾸려던 값이 채워진 채 올리기 패널을 연다', async () => {
       await writer.goto(`/projects/${projectId}/changes`);
+      await writer.getByLabel('상태', { exact: true }).selectOption('모두');
+      await writer.getByLabel('묶기', { exact: true }).selectOption('status');
+      await expect(writer.getByRole('button', { name: /반영됨 · \d+건/ })).toBeVisible();
+      await writer.getByLabel('반영 종류', { exact: true }).selectOption('승인본 변경');
+      await expect(writer.getByRole('button', { name: /낡음 · / })).toHaveCount(0);
+      // 거른 목록이 다 뜬 뒤에 — 반영된 묶음만 남는다
+      await expect(writer.getByRole('button', { name: /반영됨 · \d+건/ })).toBeVisible();
+      await shot(writer, '변경-요청-목록-묶기');
+      await writer.getByRole('button', { name: '거르기 풀기' }).click();
+      await writer.getByLabel('묶기', { exact: true }).selectOption('');
       await writer.getByLabel('상태', { exact: true }).selectOption('낡음');
       const table = writer.getByRole('table', { name: '변경 요청 표' });
       await expect(table.getByRole('button', { name: '요약 펴기' })).toHaveCount(1);

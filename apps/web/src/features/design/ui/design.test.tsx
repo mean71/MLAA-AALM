@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { AxiosAdapter } from 'axios';
+import { AxiosError, type AxiosAdapter } from 'axios';
 import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
@@ -105,6 +105,7 @@ let calls: string[] = [];
 let queries: string[] = [];
 let sent: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
 let actions: string[] = [];
+let noDesign = false;
 const adapter: AxiosAdapter = (config) => {
   const path = (config.url ?? '').split('?')[0];
   calls.push(path);
@@ -114,6 +115,32 @@ const adapter: AxiosAdapter = (config) => {
     data = { id: DESIGN, version: 2 };
   } else if (path.endsWith('/me/permissions'))
     data = { actions, record_kind_actions: { 화면: 'P-SCREEN-DESIGN-WRITE' } };
+  else if (noDesign && path.endsWith('/drawing-model'))
+    return Promise.reject(
+      new AxiosError(
+        '없음',
+        '404',
+        config,
+        {},
+        {
+          data: { detail: '이 화면의 화면 설계서가 아직 없습니다' },
+          status: 404,
+          statusText: '',
+          headers: {},
+          config,
+        },
+      ),
+    );
+  else if (noDesign && path.endsWith('/records/' + ME))
+    data = {
+      id: ME,
+      kind: '화면',
+      no: 'SCR-0002',
+      title: '요구 목록',
+      version: 1,
+      state: '초안',
+      field_values: { 'scr.ext_no': 'PG-REQ-01' },
+    };
   else if (path.endsWith('/drawing-model')) data = MODEL;
   else if (path.endsWith('/records/' + DESIGN))
     data = { id: DESIGN, version: 1, title: '요구 목록 화면 설계', field_values: designValues };
@@ -148,6 +175,7 @@ beforeEach(() => {
   designValues = {};
   sent = [];
   actions = [];
+  noDesign = false;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -430,6 +458,19 @@ test('화면 목록 — 화면 번호 · 이름 링크 · 종류 · 부모 · �
     expect(last).toMatch(/state\W+승인/);
     expect(last).toMatch(/only\W+화면 설계서 없음/);
   });
+});
+
+test('화면 설계서가 아직 없는 화면도 열려 첫 구성요소를 더할 수 있다', async () => {
+  actions = ['P-SCREEN-DESIGN-WRITE'];
+  noDesign = true;
+  show('/projects/p1/design/screens/' + ME);
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'PG-REQ-01 요구 목록' }),
+  ).toBeInTheDocument();
+  expect(screen.getAllByText(/구성요소가 아직 없습니다/).length).toBeGreaterThan(0);
+  fireEvent.click(await screen.findByRole('button', { name: '편집' }));
+  fireEvent.click(await screen.findByRole('button', { name: '구성요소 더하기' }));
+  expect(await screen.findByRole('complementary', { name: '구성요소 더하기' })).toBeInTheDocument();
 });
 
 test('쓰기 권한이 없으면 만들기 · 편집 단추가 없다', async () => {

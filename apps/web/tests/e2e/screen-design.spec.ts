@@ -348,6 +348,7 @@ test('화면을 만들고 구성요소 · 동작 · 검증을 적으면 그림�
   await make.getByRole('button', { name: '만들기' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'PG-ORD-01 주문 목록' })).toBeVisible();
   await expect(page.getByText('화면을 만들었습니다')).toBeVisible();
+  await expect(page.getByText(/구성요소가 아직 없습니다/).first()).toBeVisible();
 
   // 구성요소 둘 — 설계서는 첫 저장 때 생긴다
   const addItem = async (name: string, type: string, area?: string) => {
@@ -449,14 +450,15 @@ test('화면을 만들고 구성요소 · 동작 · 검증을 적으면 그림�
   await page.getByRole('button', { name: '화면 목록 보기' }).click();
   await expect(page.getByRole('link', { name: '주문 목록' })).toBeVisible();
 
-  // 저장 충돌의 409와, 로그인 전 응답 둘은 뺀다
+  // 저장 충돌의 409, 설계서가 아직 없는 화면의 그림 자료 404, 로그인 전 응답 둘은 뺀다
   expect(
     failures.filter(
       (line) =>
         !/^401 GET \/api\/v1\/me /.test(line) &&
         !/^404 GET \/api\/v1\/public\/legal-documents /.test(line) &&
         !/^409 PUT \/api\/v1\/records\//.test(line) &&
-        !/Failed to load resource.*409/.test(line),
+        !/^404 GET \/api\/v1\/records\/[^/]+\/drawing-model /.test(line) &&
+        !/Failed to load resource.*(401|404|409)/.test(line),
     ),
   ).toEqual([]);
 });

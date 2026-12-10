@@ -34,45 +34,74 @@ type Panel = LineTarget | { kind: 'screen' };
 export function ScreenDesignPage({ projectId, screenId }: { projectId: string; screenId: string }) {
   const model = useDrawingModel(screenId);
   const list = `/projects/${projectId}/design/screens`;
-  if (model.isPending) {
+  // 화면 설계서가 아직 없는 화면은 그림 자료가 없다 — 화면 기록을 읽어 빈 화면 설계로 연다.
+  // 한 번 못 읽은 뒤 다시 읽는 동안에도 화면을 그대로 두려고 오류 수로 판단한다.
+  const missed = !model.data && model.errorUpdateCount > 0;
+  const record = useRecord({ path: { record_id: screenId } }, { enabled: missed, retry: false });
+  const shown = model.data ?? (missed ? blankModel(record.data) : null);
+  if (shown) {
+    return (
+      <ScreenDesignBody
+        projectId={projectId}
+        model={shown}
+        list={list}
+        reload={() => model.refetch()}
+      />
+    );
+  }
+  if (model.isPending || (missed && record.isPending)) {
     return (
       <p role="status" className="text-text-muted">
         화면 설계를 불러오는 중입니다
       </p>
     );
   }
-  if (model.isError) {
-    const missing = model.error instanceof HttpError && model.error.status === 404;
-    return missing ? (
-      <StatePanel
-        title="없는 화면 설계"
-        message={
-          model.error instanceof HttpError && model.error.detail
-            ? model.error.detail
-            : '이 화면의 화면 설계를 찾을 수 없습니다'
-        }
-        actions={
-          <Link className="text-text-link underline" to={list}>
-            화면 목록으로
-          </Link>
-        }
-      />
-    ) : (
-      <ErrorState
-        error={model.error}
-        onRetry={() => void model.refetch()}
-        retrying={model.isFetching}
-      />
-    );
-  }
-  return (
-    <ScreenDesignBody
-      projectId={projectId}
-      model={model.data}
-      list={list}
-      reload={() => model.refetch()}
+  const missing = model.error instanceof HttpError && model.error.status === 404;
+  return missing ? (
+    <StatePanel
+      title="없는 화면 설계"
+      message={
+        model.error instanceof HttpError && model.error.detail
+          ? model.error.detail
+          : '이 화면의 화면 설계를 찾을 수 없습니다'
+      }
+      actions={
+        <Link className="text-text-link underline" to={list}>
+          화면 목록으로
+        </Link>
+      }
+    />
+  ) : (
+    <ErrorState
+      error={model.error}
+      onRetry={() => void model.refetch()}
+      retrying={model.isFetching}
     />
   );
+}
+
+/** 화면 설계서가 없는 화면의 빈 그림 자료. 화면 기록이 아니거나 휴지통이면 null */
+function blankModel(record: RecordView | undefined): DrawingModel | null {
+  if (!record || record.kind !== '화면' || record.trashed_at) return null;
+  const values = valuesOf(record);
+  const text = (key: string) => (typeof values[key] === 'string' ? (values[key] as string) : '');
+  return {
+    head: {
+      screen_record_id: record.id,
+      design_record_id: '',
+      no: record.no,
+      title: record.title,
+      ext_no: text('scr.ext_no'),
+      page_kind: text('scr.page_kind'),
+      purpose: text('scr.purpose'),
+      done: text('scr.done'),
+      parent: null,
+      tabs: [],
+    },
+    areas: [],
+    items: [],
+    basis: { design_version: 0, state: record.state },
+  };
 }
 
 function ScreenDesignBody({
@@ -506,7 +535,10 @@ function ScreenDesignBody({
                         </table>
                       </div>
                     ) : (
-                      <p className="text-text-muted">구성요소가 아직 없습니다</p>
+                      <p className="text-text-muted">
+                        구성요소가 아직 없습니다
+                        {editing ? ' — [구성요소 더하기]로 시작합니다' : ''}
+                      </p>
                     )}
                     <p role="status" className="sr-only">
                       {highlight ? `구성요소 ${highlight}을 그림에서 강조함` : ''}

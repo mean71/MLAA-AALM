@@ -1,0 +1,1035 @@
+{
+ "version": "2",
+ "groups": [
+  {
+   "id": "common",
+   "name": "공통",
+   "scope": "프로젝트",
+   "items": [
+    {
+     "id": "c-vcs",
+     "name": "버전 관리 시스템",
+     "level": "필수",
+     "version_required": false,
+     "why": "코드 이력이 없으면 변경 추적 · 되돌리기 · 검토가 모두 안 된다",
+     "only_when_followed": false
+    },
+    {
+     "id": "c-repo",
+     "name": "코드 저장소 호스팅",
+     "level": "필수",
+     "version_required": false,
+     "why": "여럿이 함께 쓰는 저장소와 권한 · 검토 흐름이 있어야 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "c-issue",
+     "name": "이슈 추적",
+     "level": "권장",
+     "version_required": false,
+     "why": "일감 추적은 다른 도구(일정 · 작업)로 대신할 수 있다",
+     "only_when_followed": false
+    },
+    {
+     "id": "c-doc",
+     "name": "문서 · 협업 도구",
+     "level": "선택",
+     "version_required": false,
+     "why": "문서를 저장소 안에 두면 따로 고르지 않아도 된다",
+     "only_when_followed": false
+    }
+   ]
+  },
+  {
+   "id": "devenv",
+   "name": "개발 환경",
+   "scope": "프로젝트",
+   "items": [
+    {
+     "id": "e-local",
+     "name": "로컬 실행 구성",
+     "level": "필수",
+     "version_required": false,
+     "why": "새로 온 사람이 문서 한 장으로 제 PC에서 띄울 수 있어야 한다 — 방식(컨테이너 묶음 · 스크립트 등)이 정해져야 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "e-rtpin",
+     "name": "런타임 버전 고정 도구",
+     "level": "권장",
+     "version_required": false,
+     "why": "사람마다 런타임 버전이 어긋나는 것을 막는다 — 빌드 도구가 런타임을 내려받아 고정하면 없어도 된다",
+     "only_when_followed": false
+    },
+    {
+     "id": "e-editor",
+     "name": "편집기 · 형식 설정",
+     "level": "권장",
+     "version_required": false,
+     "why": "들여쓰기 · 줄 끝 같은 차이가 변경 내역을 더럽히지 않게 한다 — 포매터 검사가 있으면 보조다",
+     "only_when_followed": false
+    },
+    {
+     "id": "e-emul",
+     "name": "로컬 대역 서비스",
+     "level": "선택",
+     "version_required": true,
+     "why": "바깥 서비스(클라우드 · 메일 등)를 부르는 코드를 로컬 · CI에서 시험할 때만 쓴다",
+     "only_when_followed": false
+    }
+   ]
+  },
+  {
+   "id": "backend",
+   "name": "백엔드",
+   "scope": "서버 앱",
+   "items": [
+    {
+     "id": "b-lang",
+     "name": "언어",
+     "level": "필수",
+     "version_required": true,
+     "why": "빌드 · 채용 · 지원 기간이 모두 언어에서 정해진다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-rt",
+     "name": "런타임 · 배포판",
+     "level": "필수",
+     "version_required": true,
+     "why": "같은 언어 버전이라도 배포판마다 지원 기간 · 보안 수정이 다르다 — 운영과 시험이 같은 런타임이어야 한다",
+     "only_when_followed": true
+    },
+    {
+     "id": "b-core",
+     "name": "프레임워크 본체",
+     "level": "필수",
+     "version_required": true,
+     "why": "의존성 버전 묶음 · 설정 방식 · 지원 기간이 본체에서 정해진다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-fw",
+     "name": "웹 계층(웹 프레임워크)",
+     "level": "필수",
+     "version_required": true,
+     "why": "요청 처리 방식(서블릿 · 리액티브 등)에 따라 코드 모양이 갈린다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-build",
+     "name": "빌드 도구",
+     "level": "필수",
+     "version_required": true,
+     "why": "빌드가 재현되려면 도구와 버전이 정해져야 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-deplock",
+     "name": "의존성 잠금",
+     "level": "필수",
+     "version_required": false,
+     "why": "같은 소스에서 같은 산출물이 나오려면 간접 의존성까지 버전이 잠겨야 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-data",
+     "name": "데이터 접근(ORM · SQL 매퍼)",
+     "level": "필수",
+     "version_required": true,
+     "why": "저장소 계층의 코드 모양과 시험 방법이 여기서 정해진다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-mig",
+     "name": "DB 스키마 변경 관리(마이그레이션)",
+     "level": "필수",
+     "version_required": true,
+     "why": "스키마 변경을 손으로 하면 환경마다 어긋난다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-api",
+     "name": "API 방식 · 명세",
+     "level": "필수",
+     "version_required": false,
+     "why": "화면 · 바깥과 주고받는 약속의 형식이 있어야 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-auth",
+     "name": "인증 · 인가",
+     "level": "필수",
+     "version_required": false,
+     "why": "인증 · 인가 없이 공개할 수 없다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-valid",
+     "name": "입력 검증",
+     "level": "필수",
+     "version_required": false,
+     "why": "바깥에서 들어오는 값의 최종 검증은 서버가 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-test",
+     "name": "테스트 프레임워크",
+     "level": "필수",
+     "version_required": true,
+     "why": "자동 시험 없이 변경을 검증할 수 없다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-log",
+     "name": "로깅",
+     "level": "필수",
+     "version_required": false,
+     "why": "장애 때 원인을 찾는 첫 자료다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-json",
+     "name": "직렬화",
+     "level": "권장",
+     "version_required": true,
+     "why": "프레임워크 기본 도구를 그대로 쓰면 따로 고르지 않아도 된다 — 날짜 · 빈 값 규칙을 한곳에서 정하려면 적는다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-arch",
+     "name": "아키텍처 테스트(모듈 경계 검사)",
+     "level": "권장",
+     "version_required": true,
+     "why": "모듈 경계는 검토로도 지킬 수 있으나 검사로 강제하는 편이 안전하다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-http",
+     "name": "바깥 호출 클라이언트",
+     "level": "필수",
+     "version_required": false,
+     "why": "바깥 서비스를 부르면 시간 제한 · 재시도 · 오류 처리를 한 가지 방식으로 해야 한다",
+     "only_when_followed": true
+    },
+    {
+     "id": "b-cache",
+     "name": "캐시",
+     "level": "선택",
+     "version_required": true,
+     "why": "읽기 부하가 측정으로 드러날 때만 필요하다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-session",
+     "name": "세션 · 공유 상태 저장소",
+     "level": "선택",
+     "version_required": true,
+     "why": "서버가 한 대이거나 상태를 DB에 두면 따로 없어도 된다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-msg",
+     "name": "메시징 · 이벤트",
+     "level": "선택",
+     "version_required": true,
+     "why": "비동기 처리 · 서버 사이 전달이 필요할 때만 쓴다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-lock",
+     "name": "분산 잠금 · 스케줄러",
+     "level": "선택",
+     "version_required": false,
+     "why": "예약 작업을 멱등하게 만들면 없어도 된다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-wf",
+     "name": "워크플로 엔진",
+     "level": "선택",
+     "version_required": true,
+     "why": "실행 상태를 업무 표로 다루면 없어도 된다",
+     "only_when_followed": false
+    },
+    {
+     "id": "b-mcp",
+     "name": "에이전트 연동(MCP)",
+     "level": "선택",
+     "version_required": false,
+     "why": "에이전트 연동을 하는 제품에만 해당한다",
+     "only_when_followed": false
+    }
+   ]
+  },
+  {
+   "id": "frontend",
+   "name": "프런트엔드",
+   "scope": "웹 앱",
+   "items": [
+    {
+     "id": "f-lang",
+     "name": "언어",
+     "level": "필수",
+     "version_required": true,
+     "why": "빌드 · 형 검사 · 채용이 언어에서 정해진다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-jsmix",
+     "name": "JS 파일 혼용",
+     "level": "필수",
+     "version_required": false,
+     "why": "TypeScript는 JavaScript의 위 집합이라 언어를 둘로 적지 않는다 — 대신 JavaScript 파일을 섞어 쓸지(허용 / 금지)를 정한다",
+     "values": [
+      "허용",
+      "금지"
+     ],
+     "only_when_followed": true
+    },
+    {
+     "id": "f-node",
+     "name": "런타임",
+     "level": "필수",
+     "version_required": true,
+     "why": "빌드 · 시험 · 미리 만들기가 도는 런타임과 버전이 정해져야 CI와 PC가 같게 돈다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-fw",
+     "name": "UI 프레임워크 · 라이브러리",
+     "level": "필수",
+     "version_required": true,
+     "why": "화면 구조와 생태계가 여기서 정해진다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-build",
+     "name": "빌드 도구 · 번들러",
+     "level": "필수",
+     "version_required": true,
+     "why": "묶음(번들) 없이 배포할 수 없다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-pkg",
+     "name": "패키지 관리자",
+     "level": "필수",
+     "version_required": true,
+     "why": "잠금 파일의 형식과 설치 재현이 여기서 정해진다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-api",
+     "name": "API 클라이언트",
+     "level": "필수",
+     "version_required": false,
+     "why": "서버 계약과 화면 코드가 어긋나지 않게 하는 길이다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-test",
+     "name": "테스트 프레임워크",
+     "level": "필수",
+     "version_required": true,
+     "why": "자동 시험 없이 화면 변경을 검증할 수 없다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-host",
+     "name": "정적 호스팅",
+     "level": "필수",
+     "version_required": false,
+     "why": "화면 파일을 어디서 내보낼지 정해야 배포할 수 있다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-browsers",
+     "name": "브라우저 지원 범위",
+     "level": "필수",
+     "version_required": false,
+     "why": "묶음 결과의 문법 수준 · 시험 대상 · 쓸 수 있는 웹 기능이 여기서 정해진다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-state",
+     "name": "상태 관리 · 라우팅",
+     "level": "권장",
+     "version_required": true,
+     "why": "프레임워크 기본 기능으로 시작할 수 있다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-ui",
+     "name": "UI 컴포넌트 · 스타일",
+     "level": "권장",
+     "version_required": true,
+     "why": "직접 만들 수도 있으나 접근성 · 일관성을 위해 권한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-valid",
+     "name": "입력 검증",
+     "level": "권장",
+     "version_required": true,
+     "why": "최종 검증은 서버가 하므로 화면 쪽은 권장이다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-form",
+     "name": "양식 상태",
+     "level": "권장",
+     "version_required": false,
+     "why": "칸 오류 · 고친 표시 · 제출 상태를 직접 다룰 수도 있으나 양식이 많으면 도구가 실수를 줄인다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-grid",
+     "name": "복합 표 엔진",
+     "level": "선택",
+     "version_required": false,
+     "why": "정렬 · 거르기 · 묶기 · 열 순서가 있는 표를 쓰는 제품에만 해당한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-arch",
+     "name": "의존 규칙 검사",
+     "level": "권장",
+     "version_required": false,
+     "why": "폴더 사이 의존 방향 · 순환은 검토로도 지킬 수 있으나 검사로 강제하는 편이 안전하다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-mock",
+     "name": "모의 응답",
+     "level": "선택",
+     "version_required": false,
+     "why": "서버 없이 화면 시험을 돌려야 할 때만 쓴다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-a11y",
+     "name": "접근성 검사",
+     "level": "권장",
+     "version_required": false,
+     "why": "사람 검토로도 할 수 있으나 자동 검사가 빠뜨림을 줄인다 — 공공 · 법적 요구가 있으면 사실상 필수다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-i18n",
+     "name": "국제화",
+     "level": "선택",
+     "version_required": true,
+     "why": "여러 언어 · 지역을 지원할 때만 쓴다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-rt",
+     "name": "실시간 통신",
+     "level": "선택",
+     "version_required": false,
+     "why": "서버가 먼저 알릴 일이 있을 때만 쓴다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-chart",
+     "name": "다이어그램 · 차트",
+     "level": "선택",
+     "version_required": true,
+     "why": "그림 · 차트 화면이 있을 때만 쓴다",
+     "only_when_followed": false
+    },
+    {
+     "id": "f-ssg",
+     "name": "사전 렌더링(SSG · SSR)",
+     "level": "선택",
+     "version_required": false,
+     "why": "검색 노출 · 첫 화면 속도가 필요할 때만 쓴다",
+     "only_when_followed": false
+    }
+   ]
+  },
+  {
+   "id": "cli",
+   "name": "명령줄 도구 · 플러그인",
+   "scope": "명령줄 도구",
+   "items": [
+    {
+     "id": "t-pack",
+     "name": "배포 형식",
+     "level": "필수",
+     "version_required": false,
+     "why": "쓰는 사람에게 어떤 모양으로 줄지 정해야 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "t-lang",
+     "name": "스크립트 언어",
+     "level": "필수",
+     "version_required": true,
+     "why": "돌아가는 환경(운영 체제 · 셸)이 여기서 정해진다",
+     "only_when_followed": false
+    },
+    {
+     "id": "t-dist",
+     "name": "배포 · 버전 고정",
+     "level": "필수",
+     "version_required": false,
+     "why": "쓰는 사람마다 같은 버전을 쓰게 해야 한다",
+     "only_when_followed": false
+    }
+   ]
+  },
+  {
+   "id": "data",
+   "name": "데이터",
+   "scope": "프로젝트",
+   "items": [
+    {
+     "id": "d-dbms",
+     "name": "DBMS",
+     "level": "필수",
+     "version_required": true,
+     "why": "데이터 모델 · 운영 · 비용이 모두 여기서 정해진다",
+     "only_when_followed": false
+    },
+    {
+     "id": "d-cache",
+     "name": "캐시 저장소",
+     "level": "필수",
+     "version_required": true,
+     "why": "캐시를 쓰기로 했으면 저장소가 있어야 한다",
+     "only_when_followed": true
+    },
+    {
+     "id": "d-ext",
+     "name": "DB 확장 기능",
+     "level": "선택",
+     "version_required": true,
+     "why": "DBMS 기본 기능으로 충분하면 없어도 된다",
+     "only_when_followed": false
+    },
+    {
+     "id": "d-obj",
+     "name": "객체 저장소",
+     "level": "선택",
+     "version_required": false,
+     "why": "파일을 다루지 않으면 없어도 된다",
+     "only_when_followed": false
+    },
+    {
+     "id": "d-search",
+     "name": "검색 엔진",
+     "level": "선택",
+     "version_required": true,
+     "why": "DBMS의 검색으로 충분하면 없어도 된다",
+     "only_when_followed": false
+    },
+    {
+     "id": "d-mq",
+     "name": "메시지 브로커",
+     "level": "필수",
+     "version_required": true,
+     "why": "메시징을 쓰기로 했으면 브로커가 있어야 한다",
+     "only_when_followed": true
+    }
+   ]
+  },
+  {
+   "id": "quality",
+   "name": "코드 품질",
+   "scope": "프로젝트",
+   "items": [
+    {
+     "id": "q-fmt",
+     "name": "포매터",
+     "level": "필수",
+     "version_required": false,
+     "why": "형식 차이가 검토를 방해하지 않게 한다 — 비용이 낮고 나중에 들이면 전체 파일이 바뀐다",
+     "only_when_followed": false
+    },
+    {
+     "id": "q-lint",
+     "name": "린터",
+     "level": "필수",
+     "version_required": false,
+     "why": "흔한 실수 · 금지한 쓰임을 병합 전에 잡는다",
+     "only_when_followed": false
+    },
+    {
+     "id": "q-static",
+     "name": "정적 분석",
+     "level": "권장",
+     "version_required": false,
+     "why": "린터가 못 잡는 결함(널 · 자원 누수 · 보안 약점)을 잡는다 — 규모가 작으면 뒤로 미룰 수 있다",
+     "only_when_followed": false
+    },
+    {
+     "id": "q-commit",
+     "name": "커밋 · 브랜치 규칙 검사",
+     "level": "권장",
+     "version_required": false,
+     "why": "규칙이 문서에만 있으면 지켜지지 않는다 — 검토로 대신할 수 있다",
+     "only_when_followed": false
+    },
+    {
+     "id": "q-load",
+     "name": "부하 시험 도구",
+     "level": "권장",
+     "version_required": false,
+     "why": "공개 전에 버티는 한계를 재 두면 장애를 줄인다 — 사용자가 적고 서버가 한 대면 뒤로 미룰 수 있다",
+     "only_when_followed": false
+    },
+    {
+     "id": "q-e2e",
+     "name": "브라우저 흐름 시험(E2E)",
+     "level": "권장",
+     "version_required": true,
+     "why": "화면과 서버를 함께 띄워 흐름을 끝까지 눌러 본다 — 화면이 없거나 손으로 눌러 보는 것으로 버티는 동안은 없어도 된다",
+     "only_when_followed": false
+    },
+    {
+     "id": "q-contract",
+     "name": "API 계약 검증",
+     "level": "권장",
+     "version_required": false,
+     "why": "응답이 계약과 어긋나면 화면과 바깥 클라이언트가 깨진다 — 계약 파일이 없으면 해당 없다",
+     "only_when_followed": false
+    },
+    {
+     "id": "q-double",
+     "name": "시험 대역(가짜 · 시험용 컨테이너)",
+     "level": "선택",
+     "version_required": false,
+     "why": "바깥 서비스나 DB를 시험에서 무엇으로 대신하는지 — 진짜를 상대로만 시험하면 없어도 된다",
+     "only_when_followed": false
+    }
+   ]
+  },
+  {
+   "id": "security",
+   "name": "보안 · 공급망",
+   "scope": "프로젝트",
+   "items": [
+    {
+     "id": "s-dep",
+     "name": "의존성 취약점 검사",
+     "level": "필수",
+     "version_required": false,
+     "why": "알려진 취약점이 있는 라이브러리를 모르고 배포하지 않게 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "s-secret",
+     "name": "비밀값 검사",
+     "level": "필수",
+     "version_required": false,
+     "why": "저장소에 올라간 비밀값은 지워도 이력에 남는다 — 올리기 전에 막아야 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "s-image",
+     "name": "컨테이너 이미지 검사",
+     "level": "필수",
+     "version_required": false,
+     "why": "바탕 이미지의 취약점은 의존성 검사에 잡히지 않는다",
+     "only_when_followed": true
+    },
+    {
+     "id": "s-kms",
+     "name": "암호화 키 관리",
+     "level": "필수",
+     "version_required": false,
+     "why": "저장 데이터 · 서명에 쓰는 키를 어디에 두고 누가 돌려 쓰는지 정해야 한다 — 다루는 키가 없으면 해당 없음",
+     "only_when_followed": false
+    },
+    {
+     "id": "s-update",
+     "name": "의존성 자동 갱신",
+     "level": "권장",
+     "version_required": false,
+     "why": "손으로도 올릴 수 있으나 밀리면 한꺼번에 올리게 된다",
+     "only_when_followed": false
+    },
+    {
+     "id": "s-license",
+     "name": "라이선스 검사",
+     "level": "권장",
+     "version_required": false,
+     "why": "배포 조건에 걸리는 라이선스를 미리 본다 — 의존성이 적으면 손으로 볼 수 있다",
+     "only_when_followed": false
+    },
+    {
+     "id": "s-dast",
+     "name": "보안 동적 점검",
+     "level": "선택",
+     "version_required": false,
+     "why": "띄운 서비스를 바깥에서 찔러 본다 — 공개 전에는 사람 점검으로 대신할 수 있다",
+     "only_when_followed": false
+    }
+   ]
+  },
+  {
+   "id": "infra",
+   "name": "인프라 · 배포",
+   "scope": "프로젝트",
+   "items": [
+    {
+     "id": "i-cloud",
+     "name": "클라우드 · 호스팅",
+     "level": "필수",
+     "version_required": false,
+     "why": "어디서 돌릴지 정해야 나머지 인프라를 고를 수 있다",
+     "only_when_followed": false
+    },
+    {
+     "id": "i-ci",
+     "name": "CI(지속적 통합)",
+     "level": "필수",
+     "version_required": false,
+     "why": "병합 전에 빌드 · 시험이 자동으로 돌아야 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "i-cd",
+     "name": "배포 방식(CD)",
+     "level": "필수",
+     "version_required": false,
+     "why": "배포 절차가 정해져야 되풀이할 수 있다",
+     "only_when_followed": false
+    },
+    {
+     "id": "i-dns",
+     "name": "도메인 · DNS",
+     "level": "필수",
+     "version_required": false,
+     "why": "공개 주소가 있어야 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "i-tls",
+     "name": "TLS 인증서",
+     "level": "필수",
+     "version_required": false,
+     "why": "암호화하지 않은 연결로 공개할 수 없다",
+     "only_when_followed": false
+    },
+    {
+     "id": "i-iac",
+     "name": "인프라 코드(IaC)",
+     "level": "권장",
+     "version_required": true,
+     "why": "손으로 만든 인프라는 환경마다 어긋나기 쉽다",
+     "only_when_followed": false
+    },
+    {
+     "id": "i-pack",
+     "name": "패키징(컨테이너 이미지)",
+     "level": "선택",
+     "version_required": false,
+     "why": "실행 파일을 그대로 올리는 배포도 있다",
+     "only_when_followed": false
+    },
+    {
+     "id": "i-proxy",
+     "name": "웹 서버 · 리버스 프록시",
+     "level": "선택",
+     "version_required": true,
+     "why": "클라우드의 부하 분산기가 대신할 수 있다",
+     "only_when_followed": false
+    },
+    {
+     "id": "i-reg",
+     "name": "컨테이너 이미지 저장소",
+     "level": "필수",
+     "version_required": false,
+     "why": "컨테이너로 묶기로 했으면 이미지를 둘 곳이 있어야 한다",
+     "only_when_followed": true
+    },
+    {
+     "id": "i-orch",
+     "name": "컨테이너 오케스트레이션",
+     "level": "선택",
+     "version_required": true,
+     "why": "서버가 한두 대면 없어도 된다",
+     "only_when_followed": true
+    }
+   ]
+  },
+  {
+   "id": "ops",
+   "name": "운영",
+   "scope": "프로젝트",
+   "items": [
+    {
+     "id": "o-mon",
+     "name": "모니터링 · 관측",
+     "level": "필수",
+     "version_required": false,
+     "why": "상태를 보지 못하면 운영할 수 없다",
+     "only_when_followed": false
+    },
+    {
+     "id": "o-log",
+     "name": "로그 수집",
+     "level": "필수",
+     "version_required": false,
+     "why": "서버에 들어가지 않고 로그를 볼 길이 있어야 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "o-backup",
+     "name": "백업",
+     "level": "필수",
+     "version_required": false,
+     "why": "데이터를 잃으면 되돌릴 길이 없다",
+     "only_when_followed": false
+    },
+    {
+     "id": "o-secret",
+     "name": "비밀 관리",
+     "level": "필수",
+     "version_required": false,
+     "why": "비밀값을 코드 · 설정 파일에 둘 수 없다",
+     "only_when_followed": false
+    },
+    {
+     "id": "o-alert",
+     "name": "알림",
+     "level": "권장",
+     "version_required": false,
+     "why": "모니터링을 사람이 지켜볼 수도 있으나 알림이 안전하다",
+     "only_when_followed": false
+    },
+    {
+     "id": "o-err",
+     "name": "오류 추적",
+     "level": "권장",
+     "version_required": false,
+     "why": "로그로도 볼 수 있으나 묶어 보는 도구가 편하다",
+     "only_when_followed": false
+    }
+   ]
+  },
+  {
+   "id": "external",
+   "name": "바깥 서비스 연동",
+   "scope": "프로젝트",
+   "items": [
+    {
+     "id": "x-api",
+     "name": "바깥 API",
+     "level": "선택",
+     "version_required": false,
+     "why": "바깥 시스템을 부르는 제품에만 해당한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "x-mail",
+     "name": "메일",
+     "level": "선택",
+     "version_required": false,
+     "why": "메일을 보내는 제품에만 해당한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "x-model",
+     "name": "모델 제공자",
+     "level": "선택",
+     "version_required": true,
+     "why": "서버가 모델을 부르는 제품에만 해당한다 — 모델 이름과 버전이 결과를 바꾼다",
+     "only_when_followed": false
+    },
+    {
+     "id": "x-pay",
+     "name": "결제",
+     "level": "선택",
+     "version_required": false,
+     "why": "돈을 받는 제품에만 해당한다",
+     "only_when_followed": false
+    }
+   ]
+  },
+  {
+   "id": "docs",
+   "name": "문서화",
+   "scope": "프로젝트",
+   "items": [
+    {
+     "id": "m-adr",
+     "name": "결정 기록 방식",
+     "level": "필수",
+     "version_required": false,
+     "why": "기술 선택마다 근거 결정을 잇는다 — 결정을 어디에 어떤 양식으로 남기는지 정해져야 한다",
+     "only_when_followed": false
+    },
+    {
+     "id": "m-apidoc",
+     "name": "API 문서 생성",
+     "level": "권장",
+     "version_required": false,
+     "why": "명세에서 읽는 문서를 만들면 손 문서가 낡지 않는다 — 명세 파일만으로 읽을 수도 있다",
+     "only_when_followed": false
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "id": "T1",
+   "name": "UI 프레임워크를 고르면",
+   "items": [
+    "f-fw"
+   ],
+   "values": [],
+   "then": [
+    "f-lang",
+    "f-node",
+    "f-pkg",
+    "f-build"
+   ],
+   "shows": [],
+   "version_required": true
+  },
+  {
+   "id": "T2",
+   "name": "백엔드 언어를 고르면",
+   "items": [
+    "b-lang"
+   ],
+   "values": [],
+   "then": [
+    "b-rt"
+   ],
+   "shows": [],
+   "version_required": true
+  },
+  {
+   "id": "T3",
+   "name": "프런트엔드 언어를 고르면",
+   "items": [
+    "f-lang"
+   ],
+   "values": [],
+   "then": [
+    "f-node"
+   ],
+   "shows": [],
+   "version_required": true
+  },
+  {
+   "id": "T4",
+   "name": "언어가 TypeScript면",
+   "items": [
+    "f-lang"
+   ],
+   "values": [
+    "TypeScript"
+   ],
+   "then": [
+    "f-jsmix"
+   ],
+   "shows": [],
+   "version_required": false
+  },
+  {
+   "id": "T5",
+   "name": "프레임워크 본체를 고르면",
+   "items": [
+    "b-core"
+   ],
+   "values": [],
+   "then": [
+    "b-lang",
+    "b-build",
+    "b-deplock"
+   ],
+   "shows": [],
+   "version_required": false
+  },
+  {
+   "id": "T6",
+   "name": "패키징이 컨테이너면",
+   "items": [
+    "i-pack"
+   ],
+   "values": [],
+   "then": [
+    "i-reg",
+    "s-image"
+   ],
+   "shows": [],
+   "version_required": false
+  },
+  {
+   "id": "T7",
+   "name": "캐시를 쓰면",
+   "items": [
+    "b-cache"
+   ],
+   "values": [],
+   "then": [
+    "d-cache"
+   ],
+   "shows": [],
+   "version_required": true
+  },
+  {
+   "id": "T8",
+   "name": "메시징을 쓰면",
+   "items": [
+    "b-msg"
+   ],
+   "values": [],
+   "then": [
+    "d-mq"
+   ],
+   "shows": [],
+   "version_required": true
+  },
+  {
+   "id": "T9",
+   "name": "바깥 서비스를 부르면",
+   "items": [
+    "x-api",
+    "x-mail",
+    "x-model",
+    "x-pay"
+   ],
+   "values": [],
+   "then": [
+    "b-http",
+    "o-secret"
+   ],
+   "shows": [],
+   "version_required": false
+  },
+  {
+   "id": "T10",
+   "name": "DBMS를 고르면",
+   "items": [
+    "d-dbms"
+   ],
+   "values": [],
+   "then": [
+    "b-mig",
+    "o-backup"
+   ],
+   "shows": [],
+   "version_required": false
+  },
+  {
+   "id": "T11",
+   "name": "컨테이너 오케스트레이션을 보려면",
+   "items": [
+    "i-pack"
+   ],
+   "values": [],
+   "then": [],
+   "shows": [
+    "i-orch"
+   ],
+   "version_required": false
+  }
+ ]
+}

@@ -8,6 +8,7 @@ import { Avatar } from '../../shared/ui/base/avatar';
 import { Button } from '../../shared/ui/base/button';
 import { Skeleton } from '../../shared/ui/base/skeleton';
 import { APP_NAV, visibleNav } from './nav';
+import { OPS_ENTRY_PATH } from '../../features/foundation/admin';
 import { useOrgPermissions } from '../../shared/api/use-org-permissions';
 
 /** 계정의 갈래 이름 */
@@ -123,7 +124,7 @@ export function AccountMenu({ me }: { me: Me | null }) {
           </div>
           <Link
             data-design-id="PG-COM-03:l-me"
-            to="/me/security"
+            to="/me"
             onClick={() => setOpen(false)}
             className="rounded-row px-2 py-1 text-lg text-text-default hover:bg-state-hover"
           >
@@ -149,6 +150,16 @@ export function AccountMenu({ me }: { me: Me | null }) {
               className="rounded-row px-2 py-1 text-lg text-text-default hover:bg-state-hover"
             >
               {t('account.toOrg')}
+            </Link>
+          ) : null}
+          {me?.kind === '서비스 관리자' ? (
+            <Link
+              data-design-id="PG-COM-03:l-adm"
+              to={OPS_ENTRY_PATH}
+              onClick={() => setOpen(false)}
+              className="rounded-row px-2 py-1 text-lg text-text-default hover:bg-state-hover"
+            >
+              {t('account.toOps')}
             </Link>
           ) : null}
           {failed ? (

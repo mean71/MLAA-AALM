@@ -92,12 +92,18 @@ export function ErrorState({
   return (
     <StatePanel
       role="alert"
+      designIds={{ message: 'PG-COM-21:d-err' }}
       title={title ?? t('state.error.title')}
       message={errorMessage(error)}
       note={requestId ? t('common.requestId', { id: requestId }) : undefined}
       actions={
         onRetry ? (
-          <Button onClick={onRetry} busy={retrying} busyLabel={t('common.loading')}>
+          <Button
+            data-design-id="PG-COM-21:b-retry"
+            onClick={onRetry}
+            busy={retrying}
+            busyLabel={t('common.loading')}
+          >
             <Icon name="refresh" size="sm" />
             {t('common.retry')}
           </Button>

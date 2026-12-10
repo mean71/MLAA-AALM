@@ -234,3 +234,71 @@ test('편집 틀은 꼭 있어야 하는 칸이 비면 저장하지 않고, 채�
     expect.objectContaining({ baseVersion: undefined, requestKey: expect.any(String) }),
   );
 });
+
+function renderFrame(extra: { filterCount?: number } = {}) {
+  const calls = { sort: vi.fn(), toggle: vi.fn(), clear: vi.fn() };
+  render(
+    <RecordListFrame
+      screenId="시험"
+      title="헌장"
+      search={{
+        label: '헌장 찾기',
+        keyword: '',
+        onKeyword: () => {},
+        moreOpen: false,
+        onMore: () => {},
+        filterCount: extra.filterCount ?? 0,
+        onClear: calls.clear,
+      }}
+      pageSize={{ value: 50, options: [25, 50, 100], onChange: () => {} }}
+      sort={{
+        value: 'old',
+        options: [
+          ['no', '번호 오름차순'],
+          ['old', '오래된 순'],
+        ],
+        onChange: calls.sort,
+      }}
+      optional={{
+        columns: [{ key: 'extra', header: '더 보는 열', cell: () => '' }],
+        chosen: ['extra'],
+        onToggle: calls.toggle,
+      }}
+      table={{
+        label: '헌장 목록',
+        columns: [{ key: 'no', header: '번호', cell: (row) => row.no }],
+        rows: [{ id: 'a', no: 'CH-001' }],
+        rowKey: (row) => row.id,
+        emptyText: '없음',
+      }}
+    />,
+  );
+  return calls;
+}
+
+test('목록 틀 — 줄 높이를 고르면 표에 퍼지고 이 브라우저에 남는다', () => {
+  window.localStorage.clear();
+  renderFrame();
+  const frame = document.querySelector('[data-screen-id="시험"]') as HTMLElement;
+  expect(frame).toHaveAttribute('data-density', 'normal');
+  fireEvent.click(screen.getByRole('radio', { name: '좁게' }));
+  expect(frame).toHaveAttribute('data-density', 'compact');
+  expect(window.localStorage.getItem('mlaa.list.density')).toBe('compact');
+});
+
+test('목록 틀 — [기본 보기로]는 정렬 · 열 · 줄 높이 · 거르기를 처음으로 돌린다', () => {
+  window.localStorage.clear();
+  const calls = renderFrame({ filterCount: 2 });
+  fireEvent.click(screen.getByRole('radio', { name: '넓게' }));
+  fireEvent.click(screen.getByRole('button', { name: '기본 보기로' }));
+  expect(calls.sort).toHaveBeenCalledWith('no');
+  expect(calls.toggle).toHaveBeenCalledWith('extra');
+  expect(calls.clear).toHaveBeenCalled();
+  expect(window.localStorage.getItem('mlaa.list.density')).toBeNull();
+});
+
+test('목록 틀 — 건수와 조회한 때 · 걸린 조건 수를 보인다', () => {
+  renderFrame({ filterCount: 2 });
+  expect(screen.getByText('거른 뒤 1건')).toBeInTheDocument();
+  expect(screen.getByText(/조회 .* · 걸린 조건 2개/)).toBeInTheDocument();
+});

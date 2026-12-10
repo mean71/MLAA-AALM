@@ -28,7 +28,9 @@ test('로그인한 사람이 새 기기의 패스키를 더해 그 기기로 로
   // 프로필 메뉴 › 내 계정 → 보안 설정
   await page.getByRole('button', { name: '내 계정 메뉴' }).click();
   await page.getByRole('link', { name: '내 계정' }).click();
-  await expect(page).toHaveURL(/\/me\/security$/);
+  await expect(page).toHaveURL(/\/me$/);
+  await page.getByRole('link', { name: '보안 설정' }).click();
+  await expect(page).toHaveURL(/\/me\?tab=security$/);
   const keys = page.getByRole('table', { name: '패스키' });
   await expect(keys.getByText('마지막 하나라 지울 수 없음')).toBeVisible();
   await shot(page, '내-패스키-하나');

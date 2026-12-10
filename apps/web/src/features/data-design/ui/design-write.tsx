@@ -11,7 +11,15 @@ import {
   type FieldValues,
 } from '../../foundation/records';
 import { useModel } from '../api/data-design';
-import { designScreen, EDITOR_IDS, KINDS, nameOf, toSave, type DesignKind } from '../model/forms';
+import {
+  COLUMN_LINES,
+  designScreen,
+  EDITOR_IDS,
+  KINDS,
+  nameOf,
+  toSave,
+  type DesignKind,
+} from '../model/forms';
 
 type Choice = readonly [string, string];
 
@@ -45,7 +53,7 @@ function useDesignChoices(projectId: string, kind: DesignKind, selfId?: string) 
 }
 
 /**
- * 데이터 설계 기록(테이블 · 컬럼 · 관계 · 규칙)의 쓰기 옆 패널 — 공통 편집 틀(RecordEditor)에 종류의 화면 정의를 넣어 만든다.
+ * 데이터 설계 기록(테이블 · 컬럼 · 제약 · 색인 · 관계 · 규칙)의 쓰기 옆 패널 — 공통 편집 틀(RecordEditor)에 종류의 화면 정의를 넣어 만든다.
  * 새로 만들기면 받은 처음 값으로, 고치기면 그 기록의 지금 판 전체(편집에 없는 칸 포함)를 읽어 연다.
  * 이름 칸은 테이블 · 컬럼의 논리 이름을 겸한다. 저장 충돌은 공통 틀이 지금 판을 다시 읽어 견줘 보인다.
  */
@@ -56,6 +64,7 @@ export function DesignWritePanel({
   title,
   initialValues,
   selfId,
+  columns,
   onClose,
   onSaved,
 }: {
@@ -69,6 +78,8 @@ export function DesignWritePanel({
   initialValues?: FieldValues;
   /** 상위 유형 고를 거리에서 뺄 테이블(자기) */
   selfId?: string;
+  /** 색인 · 제약이 고를 컬럼(그 테이블의 컬럼 — ID와 이름, 컬럼 순서대로) */
+  columns?: readonly Choice[];
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
@@ -93,17 +104,26 @@ export function DesignWritePanel({
       </div>
     );
   const start = recordId ? snapshotOf(record.data) : undefined;
+  const lines = kind === 'index' || kind === 'constraint' ? COLUMN_LINES[kind] : undefined;
+  // 휴지통에 간 컬럼을 아직 담고 있으면 고를 거리에 남겨 뺄 수 있게 한다(남긴 채 저장하면 서버가 거른다)
+  const kept = (lines && start?.values[lines]) as Record<string, unknown>[] | undefined;
+  const known = new Set(columns?.map(([id]) => id));
+  const lost: Choice[] = (kept ?? [])
+    .map((line) => String(line['idc.col'] ?? line['tcc.col'] ?? ''))
+    .filter((id) => id && !known.has(id))
+    .map((id) => [id, '휴지통에 있는 컬럼 — 빼 주세요']);
+  const columnChoices = [...(columns ?? []), ...lost];
   return (
     <RecordEditor
       key={recordId ?? 'new'}
-      screen={designScreen(kind, names)}
+      screen={designScreen(kind, lines ? new Map([...names, ...columnChoices]) : names)}
       title={title}
       initialTitle={record.data ? nameOf(kind, record.data) : ''}
       initialValues={start?.values ?? initialValues ?? {}}
       initialDescription={start?.description}
       baseVersion={recordId ? record.data?.version : undefined}
       readLatest={recordId ? () => readLatestRecord(recordId) : undefined}
-      choices={choices}
+      choices={lines ? { ...choices, [lines]: columnChoices } : choices}
       submitLabel="저장"
       designIds={EDITOR_IDS[kind]}
       onClose={onClose}

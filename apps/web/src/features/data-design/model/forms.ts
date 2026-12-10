@@ -3,10 +3,12 @@ import type { FieldScreen, FieldValues, KindScreen } from '../../foundation/reco
 
 import type { DesignRecord } from './data-design';
 
-/** 데이터 설계 기록 종류 넷 — 기록 엔진의 종류 이름 */
+/** 데이터 설계 기록 종류 — 기록 엔진의 종류 이름 */
 export const KINDS = {
   table: '테이블',
   column: '컬럼',
+  constraint: '테이블 제약',
+  index: '색인',
   relation: '테이블 관계',
   rule: '무결성 규칙',
 } as const;
@@ -14,7 +16,7 @@ export type DesignKind = keyof typeof KINDS;
 
 const WRITE_ACTION = 'P-DATA-DESIGN-WRITE';
 
-/** 데이터 설계를 쓸 수 있는가 — 종류의 쓰기 행위를 가졌는지(네 종류가 같은 행위) */
+/** 데이터 설계를 쓸 수 있는가 — 종류의 쓰기 행위를 가졌는지(종류가 모두 같은 행위) */
 export function canWriteDesign(data: GetApiV1MePermissionsResponse | undefined): boolean {
   if (!data) return false;
   return data.actions.includes(data.record_kind_actions?.[KINDS.table] ?? WRITE_ACTION);
@@ -30,6 +32,7 @@ const ON_DELETE = ['막음', '연쇄 삭제', 'NULL로', '기본값으로', '지
 export const NAME_FIELD: Partial<Record<DesignKind, string>> = {
   table: 'tbl.lname',
   column: 'col.lname',
+  constraint: 'tcn.pname',
 };
 
 /** 다른 기록을 가리키는 칸의 이름 — ID → 사람이 읽는 이름(모르면 ID 그대로) */
@@ -101,6 +104,33 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
         { key: 'col.pii', label: '개인정보', type: 'boolean' },
         { key: 'col.enc', label: '암호화', type: 'boolean' },
         { key: 'col.view', label: '표시', type: 'code', options: VIEWS, required: true },
+      ];
+    case 'constraint':
+      return [
+        {
+          key: 'tcn.kind',
+          label: '종류',
+          type: 'code',
+          options: ['기본 키', '유일 키', 'CHECK'],
+          required: true,
+        },
+        { key: 'tcn.expr', label: 'CHECK 식', type: 'text', multiline: true, max: 20000 },
+      ];
+    case 'index':
+      return [
+        {
+          key: 'idx.unique',
+          label: '유일 여부',
+          type: 'boolean',
+          designId: 'PG-DSN-22-T1:f-iuniq',
+        },
+        {
+          key: 'idx.purpose',
+          label: '목적',
+          type: 'code',
+          options: ['조회 성능', '유일성·무결성', '외래 키 지원', '기타'],
+        },
+        { key: 'idx.queries', label: '둔 까닭', type: 'text', multiline: true, max: 20000 },
       ];
     case 'relation':
       return [
@@ -176,7 +206,7 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
 
 /**
  * 종류마다 공통 편집 틀(RecordEditor)에 넣을 화면 정의. 이름은 공통 틀의 「이름」 칸이 맡는다
- * (테이블 · 컬럼은 논리 이름, 관계는 관계 이름, 규칙은 규칙을 부르는 짧은 이름).
+ * (테이블 · 컬럼은 논리 이름, 제약은 제약 이름, 색인은 색인 이름, 관계는 관계 이름, 규칙은 규칙을 부르는 짧은 이름).
  */
 export function designScreen(kind: DesignKind, names: Names = new Map()): KindScreen {
   const withBody = kind === 'table' || kind === 'column';
@@ -187,9 +217,32 @@ export function designScreen(kind: DesignKind, names: Names = new Map()): KindSc
     peekFields: [],
     detailFields: withBody ? ['@description'] : [],
     ...(kind === 'table' ? { descriptionDesignId: 'PG-DSN-22-T1:f-desc' } : {}),
-    lineArrays: [],
+    lineArrays: columnLines(kind, names),
   };
 }
+
+/** 색인 · 제약의 컬럼 줄 — 이 테이블의 컬럼에서 고른다(고른 차례가 순서) */
+function columnLines(kind: DesignKind, names: Names): KindScreen['lineArrays'] {
+  if (kind !== 'index' && kind !== 'constraint') return [];
+  const field = kind === 'index' ? 'idc.col' : 'tcc.col';
+  return [
+    {
+      name: COLUMN_LINES[kind],
+      label: '컬럼',
+      columns: [{ key: field, label: '컬럼', format: named(names) }],
+      emptyText: '이 테이블에 컬럼이 없습니다 — 컬럼을 먼저 더하세요',
+      pick: {
+        field,
+        required: true,
+        ordered: true,
+        ...(kind === 'index' ? { designId: 'PG-DSN-22-T1:f-icol' } : {}),
+      },
+    },
+  ];
+}
+
+/** 컬럼 줄 배열의 이름 */
+export const COLUMN_LINES = { index: 'idxc_lines', constraint: 'tcnc_lines' } as const;
 
 /** 종류마다 편집 패널의 화면 설계 항목 ID — 이름 칸 · 저장 · 취소 */
 export const EDITOR_IDS: Record<DesignKind, { name?: string; save?: string; cancel?: string }> = {
@@ -199,6 +252,8 @@ export const EDITOR_IDS: Record<DesignKind, { name?: string; save?: string; canc
     cancel: 'PG-DSN-22-T1:b-cancel',
   },
   column: {},
+  constraint: {},
+  index: { name: 'PG-DSN-22-T1:f-iname' },
   relation: { name: 'PG-DSN-20:f-rname', save: 'PG-DSN-20:b-rsave', cancel: 'PG-DSN-20:b-rcancel' },
   rule: { save: 'PG-DSN-27-T2:b-save' },
 };

@@ -127,10 +127,15 @@ export function useTableTotal(projectId: string) {
 
 /** 프로젝트의 컬럼 수 — 기록 목록의 전체 수(가장 작은 쪽 한 번) */
 export function useColumnTotal(projectId: string) {
+  return useKindTotal(projectId, '컬럼');
+}
+
+/** 그 종류 기록의 전체 수(휴지통 제외) */
+export function useKindTotal(projectId: string, kind: '컬럼' | '테이블 제약' | '색인') {
   const query = useQuery({
     ...qOptions('Q-0023-01', 'get_projects_project_id_records', {
       path: { project_id: projectId },
-      query: { kind: '컬럼', page: 1, size: 25 },
+      query: { kind, page: 1, size: 25 },
     }),
     retry: false,
   });

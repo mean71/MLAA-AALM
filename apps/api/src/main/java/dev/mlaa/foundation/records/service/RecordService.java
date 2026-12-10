@@ -692,6 +692,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
         check.check(current, projectId, recordId, values.scalars());
       }
       check.checkLines(projectId, recordId, values.lines());
+      check.checkWithLines(projectId, recordId, values.scalars(), values.lines());
     }
   }
 
@@ -767,6 +768,10 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       if (lines.isEmpty()) {
         continue;
       }
+      if (array.store() != null && array.store().position() != null) {
+        ids.put(array, positions(array, lines, keys));
+        continue;
+      }
       Set<Integer> known = new HashSet<>(lineStores.lineIdsEver(array, recordId));
       List<Integer> lineIds = new ArrayList<>();
       for (Map<String, Object> line : lines) {
@@ -817,6 +822,19 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
           entry.getValue());
     }
     return keys;
+  }
+
+  /** 차례가 곧 줄 ID인 줄 배열 — 받은 line_id는 보지 않고 보낸 차례(0부터)로 다시 매긴다. 줄 ID 번호를 쓰지 않는다 */
+  private static List<Integer> positions(
+      KindDefinition.LineArray array, List<Map<String, Object>> lines, List<LineKey> keys) {
+    List<Integer> positions = new ArrayList<>();
+    for (int i = 0; i < lines.size(); i++) {
+      if (lines.get(i).get(KindValidator.CLIENT_KEY) instanceof String key) {
+        keys.add(new LineKey(array.name(), key, i));
+      }
+      positions.add(i);
+    }
+    return positions;
   }
 
   // ---------------------------------------------------------------- 지우기 · 복원

@@ -58,7 +58,7 @@ public final class DataDesignDtos {
       @JsonProperty("to_version") @Nullable Integer toVersion) {}
 
   /**
-   * 테이블 하나의 본문 — 제약 · 색인 · API 밖 사용처는 그 기록이 생길 때 찬다(지금은 빈 배열).
+   * 테이블 하나의 본문 — API 밖 사용처는 그 기록이 생길 때 찬다(지금은 빈 배열).
    *
    * @param table 테이블
    * @param columns 이 테이블의 컬럼(컬럼 순서)

@@ -13,6 +13,7 @@ import {
   type ColumnRecord,
   type RelationRecord,
   type TableRecord,
+  columnList,
 } from './data-design';
 
 const table = (id: string, subject: string, state = '초안'): TableRecord => ({
@@ -169,5 +170,17 @@ describe('ERD 표기', () => {
     const columns = ['1', '2', '3'].map((id) => column(id, 'c'));
     expect(columnDetail(columns, '키', false).get('c')).toBe('FK 칸1, 칸2 외 1');
     expect(columnDetail(columns, '전체', false).get('c')).toBe('컬럼 3');
+  });
+});
+
+describe('색인 · 제약의 컬럼 글', () => {
+  it('고른 순서대로 번호를 붙이고, 목록에 없는 컬럼은 휴지통의 것으로 적는다', () => {
+    const columns = [
+      { id: 'a', no: 'COL-0001', version: 1, state: '초안', field_values: { 'col.lname': '주문' } },
+      { id: 'b', no: 'COL-0002', version: 1, state: '초안', field_values: { 'col.pname': 'at' } },
+    ];
+    expect(columnList(['b', 'a', 'x'], columns as never)).toBe(
+      '1. at · 2. 주문 · 3. 휴지통의 컬럼',
+    );
   });
 });

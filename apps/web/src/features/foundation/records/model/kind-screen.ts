@@ -65,7 +65,15 @@ export interface LineArrayScreen {
    * 편집에서 이 배열을 「다른 기록 고르기」로 다룬다 — 줄마다 칸 하나(field)가 다른 기록을 가리킬 때.
    * 고를 거리는 편집 패널의 choices[배열 이름]으로 받는다. 없으면 편집 패널은 줄을 그대로 넘긴다
    */
-  pick?: { field: string };
+  pick?: {
+    field: string;
+    /** 하나 이상 골라야 하는 배열 — 「선택」 표시를 두지 않는다 */
+    required?: boolean;
+    /** 고른 차례에 뜻이 있다(색인의 컬럼 순서) — 고른 것마다 몇째인지 보인다 */
+    ordered?: boolean;
+    /** 화면 설계 항목 ID */
+    designId?: string;
+  };
 }
 
 export interface KindScreen {

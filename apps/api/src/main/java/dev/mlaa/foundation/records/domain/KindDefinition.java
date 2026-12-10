@@ -124,9 +124,19 @@ public record KindDefinition(
    * @param table 표 이름(mlaa 스키마)
    * @param columns 줄의 칸 키 → 표의 칸 이름
    * @param order 읽을 때 줄의 차례(줄의 칸 키 — 그 뒤는 줄 ID 순)
+   * @param position 줄의 차례(0부터)를 담는 칸 이름 — 적으면 그 표에는 줄 ID 칸(no)이 없고 보낸 차례가 곧 줄 ID다
    */
   public record LineStore(
-      String table, Map<String, String> columns, @Nullable List<String> order) {}
+      String table,
+      Map<String, String> columns,
+      @Nullable List<String> order,
+      @Nullable String position) {
+
+    /** 줄 ID를 담는 칸 — 차례가 곧 줄 ID인 표면 그 차례 칸, 아니면 no */
+    public String idColumn() {
+      return position == null ? "no" : position;
+    }
+  }
 
   /**
    * 값 묶음의 칸을 두는 머리 표 — 종류마다 따로 둔, 버전마다 한 줄인 표. 표는 기록 · 버전 · 조직 칸(rec_id · ver · org_id)을 갖고, 칸 대응에

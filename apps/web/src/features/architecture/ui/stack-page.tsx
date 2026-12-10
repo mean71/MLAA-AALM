@@ -74,8 +74,9 @@ export function ArchitectureStackPage({ projectId }: { projectId: string }) {
     panel && (panel.mode === 'peek' || panel.mode === 'edit')
       ? stack?.selections.find((one) => one.id === panel.id)
       : undefined;
-  const saved = (warning?: string) => {
-    setPanel(null);
+  // 늦게 끝난 저장이 그 사이 연 다른 패널을 닫지 않는다 — 저장한 그 패널일 때만 닫는다
+  const saved = (target: Panel | null, warning?: string) => {
+    setPanel((current) => (current === target ? null : current));
     setNotice(warning ? { ok: false, text: warning } : { ok: true, text: '저장했습니다' });
   };
   const counts = stack?.counts;
@@ -225,7 +226,7 @@ export function ArchitectureStackPage({ projectId }: { projectId: string }) {
               selection={panel.mode === 'edit' ? selected : undefined}
               presetItem={panel.mode === 'new' ? panel.item : undefined}
               onClose={() => setPanel(null)}
-              onSaved={(_, warning) => saved(warning)}
+              onSaved={(_, warning) => saved(panel, warning)}
             />
           ) : panel?.mode === 'element' ? (
             <ElementWritePanel
@@ -233,7 +234,7 @@ export function ArchitectureStackPage({ projectId }: { projectId: string }) {
               projectId={projectId}
               recordId={panel.id}
               onClose={() => setPanel(null)}
-              onSaved={(_, warning) => saved(warning)}
+              onSaved={(_, warning) => saved(panel, warning)}
             />
           ) : null}
         </div>

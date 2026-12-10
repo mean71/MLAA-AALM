@@ -132,13 +132,13 @@ export function StackTable({
                     <td className={CELL}>{entry?.group}</td>
                     <td className={CELL}>{entry?.item.name ?? '그 밖의 기술 선택'}</td>
                     <td className={CELL}>{apps.get(selection.app_id ?? '') ?? '프로젝트 전체'}</td>
-                    <td className={CELL}>
+                    <td className={CELL + ' min-w-40'}>
                       <button
                         type="button"
                         className="text-left font-semibold text-text-link underline"
                         onClick={() => actions.peek(selection)}
                       >
-                        {selection.name}
+                        {selection.sel_state === '해당 없음' ? '해당 없음' : selection.name}
                       </button>
                     </td>
                     <td className={CELL}>{selection.description}</td>

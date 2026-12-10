@@ -153,7 +153,7 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await expect(member.getByRole('button', { name: '화면 앱 편집' })).toBeVisible();
   });
 
-  await test.step('기술 스택 — 표준 항목에 기술을 적으면 셈이 바뀌고, 버전 · 해당 없음 검사가 걸린다', async () => {
+  await test.step('기술 스택 — 표준 항목에 기술을 적으면 셈이 바뀌고, 빈 버전은 「버전 필요」로 센다', async () => {
     await member.goto(`${base}/stack`);
     const sum = member.locator('[data-design-id="PG-DSN-05:sum"]');
     await expect(sum).toContainText('채움 0');
@@ -169,12 +169,17 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await member.getByRole('button', { name: '언어 적기' }).first().click();
     const language = member.getByRole('complementary', { name: '기술 더하기' });
     await language.getByLabel('제품 이름').fill('Java');
-    await language.getByRole('button', { name: '저장' }).click();
-    await expect(language.getByText('버전을 적는 항목입니다', { exact: false })).toBeVisible();
-    await language.getByLabel(/^버전\s*선택$/).fill('21');
     await shot(member, 'arch-stack-panel');
+    // 버전이 비어도 저장되고 「버전 필요」로 센다 — 적으면 셈에서 빠진다
     await language.getByRole('button', { name: '저장' }).click();
     await expect(sum).toContainText('채움 2');
+    await expect(sum).toContainText('버전 필요 1');
+    await shot(member, 'arch-stack-version-needed');
+    await member.getByRole('button', { name: 'Java 편집' }).click();
+    const version = member.getByRole('complementary', { name: '기술 편집' });
+    await version.getByLabel(/^버전\s*선택$/).fill('21');
+    await version.getByRole('button', { name: '저장' }).click();
+    await expect(sum).toContainText('버전 필요 0');
 
     await member.getByRole('button', { name: '코드 저장소 호스팅 적기' }).click();
     const none = member.getByRole('complementary', { name: '기술 더하기' });
@@ -189,6 +194,8 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     const edit = member.getByRole('complementary', { name: '기술 편집' });
     await edit.getByLabel('설명').fill('브랜치는 짧게 둔다');
     await edit.getByRole('button', { name: '저장' }).click();
+    // 저장이 끝나 패널이 닫힌 뒤에 지운다 — 앞 버전으로 지우면 충돌한다
+    await expect(edit).toHaveCount(0);
     await expect(member.getByText('브랜치는 짧게 둔다')).toBeVisible();
     await member.getByRole('button', { name: 'Git 삭제' }).click();
     await member.getByRole('button', { name: '휴지통으로 옮기기' }).click();

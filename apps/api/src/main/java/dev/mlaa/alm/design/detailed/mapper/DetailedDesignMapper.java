@@ -36,4 +36,10 @@ public interface DetailedDesignMapper {
   List<AuthzActionRow> authzActions(@Param("id") UUID id, @Param("version") int version);
 
   List<AuthzCellRow> authzCells(@Param("id") UUID id, @Param("version") int version);
+
+  /** 시퀀스의 참여자로 삼을 수 있는 요소인가 — 이 프로젝트의 사람 · 컨테이너 · 바깥 시스템 */
+  boolean sequenceParticipantExists(@Param("projectId") UUID projectId, @Param("id") UUID id);
+
+  /** 이 프로젝트의 API 기록인가 */
+  boolean apiExists(@Param("projectId") UUID projectId, @Param("id") UUID id);
 }

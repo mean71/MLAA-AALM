@@ -32,8 +32,9 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
   memberContext.setDefaultTimeout(20_000);
   const member = await memberContext.newPage();
   await addVirtualAuthenticator(memberContext, member);
-  const failures = collectFailures(member);
   await activateMember(member, issued, { standInForCheck: false });
+  // 로그인 전의 401은 정상이라 활성화 뒤부터 센다
+  const failures = collectFailures(member);
 
   await member.getByRole('button', { name: '프로젝트 만들기' }).click();
   await member.getByLabel('프로젝트 이름').fill(`아키텍처 쓰기 ${tag.slice(-6)}`);

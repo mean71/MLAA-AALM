@@ -327,3 +327,73 @@ test.describe('왼쪽 메뉴 너비 조절', () => {
     await expect(bar(page)).toHaveCount(0);
   });
 });
+
+test.describe('앱 틀의 접근성 · 키보드', () => {
+  test('이름 없는 조작 요소가 없다', async ({ page }) => {
+    await start(page, 1440);
+    const unnamed = await page.evaluate(() => {
+      const nameOf = (el: Element) => {
+        const label = el.getAttribute('aria-label');
+        if (label?.trim()) return label.trim();
+        const by = el.getAttribute('aria-labelledby');
+        if (by)
+          return by
+            .split(' ')
+            .map((id) => document.getElementById(id)?.textContent ?? '')
+            .join(' ')
+            .trim();
+        const id = el.getAttribute('id');
+        const wrapper =
+          el.closest('label') ?? (id ? document.querySelector(`label[for="${id}"]`) : null);
+        if (wrapper?.textContent?.trim()) return wrapper.textContent.trim();
+        return (el.textContent ?? '').trim() || (el.getAttribute('title') ?? '').trim();
+      };
+      return [
+        ...document.querySelectorAll(
+          'button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=separator], [role=tab]',
+        ),
+      ]
+        .filter((el) => (el as HTMLElement).offsetParent !== null || el.getClientRects().length > 0)
+        .filter((el) => !nameOf(el))
+        .map((el) => el.outerHTML.slice(0, 120));
+    });
+    expect(unnamed).toEqual([]);
+  });
+
+  test('Tab만으로 상단 바 → 왼쪽 메뉴 → 본문 차례로 돈다', async ({ page }) => {
+    await start(page, 1440);
+    await page.locator('body').click({ position: { x: 1, y: 1 } });
+    const order: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press('Tab');
+      const region = await page.evaluate(() => {
+        const el = document.activeElement;
+        if (!el || el === document.body) return 'none';
+        if (el.closest('.shell-topbar')) return 'top';
+        if (el.closest('[data-shell-region="menu"]')) return 'menu';
+        if (el.closest('#main')) return 'main';
+        return 'other';
+      });
+      if (order[order.length - 1] !== region) order.push(region);
+    }
+    const first = (name: string) => order.indexOf(name);
+    expect(first('top')).toBeGreaterThanOrEqual(0);
+    expect(first('menu')).toBeGreaterThan(first('top'));
+    expect(first('main')).toBeGreaterThan(first('menu'));
+  });
+
+  test('작은 창은 Esc로 닫히고 초점이 연 단추로 돌아온다 — 내 계정 메뉴 · 도움말 · 프로젝트 바꾸기', async ({
+    page,
+  }) => {
+    await start(page, 1440);
+    for (const name of ['소개 · 도움말', /내 계정 메뉴/, /프로젝트 (고르기|바꾸기)/]) {
+      const opener = page.getByRole('button', { name });
+      await opener.focus();
+      await page.keyboard.press('Enter');
+      await expect(opener).toHaveAttribute('aria-expanded', 'true');
+      await page.keyboard.press('Escape');
+      await expect(opener).toHaveAttribute('aria-expanded', 'false');
+      await expect(opener).toBeFocused();
+    }
+  });
+});

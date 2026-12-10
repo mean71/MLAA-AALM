@@ -228,11 +228,11 @@
     },
     {
       "id": "PG-ME-01",
-      "path": "/me/security",
+      "path": "/me",
       "file": "pages/foundation/me/pg-me-01.route.tsx",
       "layout": "app",
       "access": "signed-in",
-      "queries": ["Q-0019-12"],
+      "queries": ["Q-0019-12", "Q-0019-08"],
       "ownerQueries": ["Q-0019-12"],
       "actions": ["P-AUTH-METHOD"]
     },

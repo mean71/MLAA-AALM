@@ -86,7 +86,7 @@ export const SCREEN_DATA = {
     actions: [],
   },
   'PG-ME-01': {
-    queries: ['Q-0019-12'],
+    queries: ['Q-0019-12', 'Q-0019-08'],
     ownerQueries: ['Q-0019-12'],
     actions: ['P-AUTH-METHOD'],
   },

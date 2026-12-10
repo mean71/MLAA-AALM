@@ -18,7 +18,7 @@ export default [
     route('org/users', 'pages/foundation/org/pg-org-01.route.tsx', { id: 'PG-ORG-01' }),
     route('org/users/:accountId', 'pages/foundation/org/pg-org-02.route.tsx', { id: 'PG-ORG-02' }),
     route('org/audit', 'pages/foundation/org/pg-org-07.route.tsx', { id: 'PG-ORG-07' }),
-    route('me/security', 'pages/foundation/me/pg-me-01.route.tsx', { id: 'PG-ME-01' }),
+    route('me', 'pages/foundation/me/pg-me-01.route.tsx', { id: 'PG-ME-01' }),
     index('pages/overview/pg-home-01.route.tsx', { id: 'PG-HOME-01' }),
   ]),
   layout('app/layouts/project-shell.tsx', [

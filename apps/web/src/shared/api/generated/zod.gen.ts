@@ -4052,6 +4052,7 @@ export const zGetMeResponse = z.object({
     member_name: z.string().max(200).optional(),
     mem_id: z.uuid().optional(),
     email: z.string().max(254).optional(),
+    mem_ver: z.int().optional(),
     role_id: z.uuid().optional(),
     scope_kind: z.enum([
         '조직',
@@ -4062,6 +4063,25 @@ export const zGetMeResponse = z.object({
     project_name: z.string().max(200).optional(),
     org_id: z.uuid().optional(),
     org_name: z.string().max(200).optional()
+});
+
+export const zPatchMeBody = z.object({
+    member_name: z.string().min(1).max(200),
+    mem_ver: z.int().gte(1)
+});
+
+export const zPatchMeHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 성공 — 고친 뒤의 이름과 구성원 버전
+ */
+export const zPatchMeResponse = z.object({
+    mem_id: z.uuid(),
+    member_name: z.string().max(200),
+    mem_ver: z.int()
 });
 
 export const zGetMeSecurityQuery = z.object({

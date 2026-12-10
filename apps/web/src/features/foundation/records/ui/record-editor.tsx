@@ -271,6 +271,7 @@ export function RecordEditor({
   onClose,
   designIds,
   afterName,
+  bodyRequired,
 }: {
   screen: KindScreen;
   /** 패널 제목 */
@@ -291,6 +292,8 @@ export function RecordEditor({
   designIds?: { name?: string; save?: string; cancel?: string };
   /** 이름 칸 바로 아래에 넣는 칸 — 아래 칸의 구성을 바꾸는 고르기처럼 화면 정의 밖의 것 */
   afterName?: ReactNode;
+  /** 설명을 꼭 적어야 하는 화면 — 「선택」을 붙이지 않는다(검사는 저장하는 쪽이 한다) */
+  bodyRequired?: boolean;
 }) {
   const withBody = screen.detailFields.includes(BODY_KEY);
   const [start, setStart] = useState<RecordSnapshot>({
@@ -465,7 +468,7 @@ export function RecordEditor({
         {withBody ? (
           <TextareaField
             label="설명"
-            optional
+            optional={!bodyRequired}
             value={draft.description ?? ''}
             error={errors[BODY_KEY]}
             onChange={(event) => set(BODY_KEY, event.target.value || undefined)}

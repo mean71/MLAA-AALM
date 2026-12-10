@@ -63,15 +63,11 @@ export function DriverWritePanel({
             }
             readLatest={recordId ? () => readLatestRecord(recordId) : undefined}
             submitLabel="저장"
+            bodyRequired={!scenario}
             designIds={{ name: DRIVER_IDS.title, save: DRIVER_IDS.save, cancel: DRIVER_IDS.cancel }}
             onClose={onClose}
             onSave={async (name, values, more) => {
               if (scenario) {
-                if (
-                  !String(values['qas.stimulus'] ?? '').trim() ||
-                  !String(values['qas.response'] ?? '').trim()
-                )
-                  throw fieldProblem('/field_values/qas.response', '자극과 응답을 적어 주세요');
                 const target = String(values['qas.target'] ?? '').trim();
                 if (target && !String(values['qas.unit'] ?? '').trim())
                   throw fieldProblem('/field_values/qas.unit', '목표치의 단위를 적어 주세요');

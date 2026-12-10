@@ -206,6 +206,14 @@ export function ProgramPanel({
         value={value('pgm.kind')}
         onChange={(event) => set('pgm.kind', event.target.value)}
       />
+      <TextField
+        label="만들 때"
+        optional
+        data-design-id="PG-DSN-40-D3:f-when"
+        maxLength={200}
+        value={value('pgm.when')}
+        onChange={(event) => set('pgm.when', event.target.value)}
+      />
       <TextareaField
         label="맡은 일"
         optional
@@ -219,14 +227,7 @@ export function ProgramPanel({
       {approved ? (
         <p className="text-sm text-text-muted">맡은 일은 변경 요청에 담지 못합니다</p>
       ) : null}
-      <TextField
-        label="만들 때"
-        optional
-        data-design-id="PG-DSN-40-D3:f-when"
-        maxLength={200}
-        value={value('pgm.when')}
-        onChange={(event) => set('pgm.when', event.target.value)}
-      />
+      <h3 className="mt-1 font-bold text-text-strong">구현 위치</h3>
       {isError ? (
         <p role="alert" className="text-md text-tone-danger-fg">
           아키텍처 요소를 불러오지 못해 모듈 · 계층을 고를 수 없습니다
@@ -245,6 +246,7 @@ export function ProgramPanel({
           </span>
         )}
       </p>
+      <h3 className="mt-1 font-bold text-text-strong">명세</h3>
       {TEXTS.map((field) => (
         <TextareaField
           key={field.key}

@@ -111,10 +111,13 @@ test('상태 전이와 프로그램을 만들어 고치고, 충돌 · 휴지통 
   await second.getByLabel('출발 상태').selectOption({ label: '접수' });
   await second.getByLabel('도착 상태').selectOption({ label: '배송' });
   await second.getByLabel('사건').fill('출고');
+  await panel.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await shot(member, 'dsn-40-state-edit');
   await panel.getByRole('button', { name: '만들기', exact: true }).click();
   await expect(member.getByRole('status').filter({ hasText: '저장했습니다' })).toBeVisible();
   await expect(member.getByText('들어갈 수 없는 상태 1 (보류)', { exact: false })).toBeVisible();
+
+  await shot(member, 'dsn-40-state-list');
 
   // 상태 이름을 바꾸면 전이가 따라온다
   await member.getByRole('button', { name: '편집', exact: true }).click();
@@ -134,10 +137,13 @@ test('상태 전이와 프로그램을 만들어 고치고, 충돌 · 휴지통 
   await program.getByLabel('계층').selectOption({ label: '서비스 계층' });
   await expect(program.getByText('apps/api/src/orders/service')).toBeVisible();
   await program.getByLabel('처리 로직').fill('주문을 받는다\n상태를 바꾼다');
+  await program.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await shot(member, 'dsn-40-program-edit');
   await program.getByRole('button', { name: '만들기', exact: true }).click();
   const card = member.getByRole('region', { name: /OrderService/ });
   await expect(card.getByText('apps/api/src/orders/service')).toBeVisible();
+
+  await shot(member, 'dsn-40-program-list');
 
   // 저장 충돌 — 편집을 연 사이 다른 저장
   await card.getByRole('button', { name: '편집', exact: true }).click();

@@ -215,8 +215,9 @@ function useWriting(projectId: string, kind: '프로그램 설계' | '상태 전
       setNotice('휴지통으로 옮겼습니다');
       onChanged();
     },
+    /** 복원했다는 알림은 휴지통 표가 낸다 */
     restored: () => {
-      setNotice('복원했습니다');
+      setNotice('');
       onChanged();
     },
   };

@@ -14,8 +14,8 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 아키텍처 요소의 고유 검사 — 기술 선택(요소 종류 「기술」)의 칸. 선택 상태는 꼭 있고, 해당 없음은 까닭이 있어야 하며, 표준 항목은 항목표의 번호만 받고, 버전을 적는
- * 항목을 정함 · 조건부로 두면 버전이 있어야 한다. 그 밖의 요소 종류는 기술 선택의 칸을 받지 않는다.
+ * 아키텍처 요소의 고유 검사 — 기술 선택(요소 종류 「기술」)의 칸. 선택 상태는 꼭 있고, 해당 없음은 까닭이 있어야 하며, 표준 항목은 항목표의 번호만 받는다. 버전은
+ * 비어도 저장한다 — 버전을 적는 항목은 셈에서 「버전 필요」로 센다. 그 밖의 요소 종류는 기술 선택의 칸을 받지 않는다.
  */
 @Component
 class TechSelectionChecks implements KindChecks {
@@ -71,13 +71,8 @@ class TechSelectionChecks implements KindChecks {
     if (blank(values.get("ael.std_item"))) {
       return;
     }
-    TechCatalog.Item item = catalog.item(String.valueOf(values.get("ael.std_item")));
-    if (item == null) {
+    if (catalog.item(String.valueOf(values.get("ael.std_item"))) == null) {
       throw fail("ael.std_item", "표준 항목표에 없는 항목입니다");
-    }
-    boolean chosen = "정함".equals(state) || "조건부".equals(state);
-    if (chosen && blank(values.get("ael.tech_ver")) && needsVersion(projectId, item)) {
-      throw fail("ael.tech_ver", "버전을 적는 항목입니다 — 버전을 적어 주세요");
     }
   }
 
@@ -91,24 +86,6 @@ class TechSelectionChecks implements KindChecks {
       }
     }
     throw fail("ael.parent", "적용 앱은 컨테이너를 고릅니다");
-  }
-
-  /** 항목표가 버전을 요구하거나, 「버전도 필수」 규칙의 조건 항목에 값이 있어 따라온 것 */
-  private boolean needsVersion(UUID projectId, TechCatalog.Item item) {
-    if (item.versionRequired()) {
-      return true;
-    }
-    List<Map<String, Object>> others =
-        mapper.records(projectId, "아키텍처 요소").stream().map(this::values).toList();
-    return catalog.table().rules().stream()
-        .filter(rule -> rule.versionRequired() && rule.then().contains(item.id()))
-        .anyMatch(rule ->
-            others.stream()
-                .anyMatch(v ->
-                    TECH.equals(v.get("ael.kind"))
-                        && ("정함".equals(v.get("ael.sel_state"))
-                            || "조건부".equals(v.get("ael.sel_state")))
-                        && rule.items().contains(String.valueOf(v.get("ael.std_item")))));
   }
 
   private Map<String, Object> values(ArchitectureRecordRow row) {

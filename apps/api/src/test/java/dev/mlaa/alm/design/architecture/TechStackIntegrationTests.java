@@ -27,8 +27,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 기술 스택 — 기술 선택은 요소 종류 「기술」인 아키텍처 요소다. 저장 검사(선택 상태 · 해당 없음의 까닭 · 항목표의 번호 · 버전 · 다른 종류에는 받지 않음)와 꼭
- * 적는 항목의 셈, 쓰이는 요소 · 근거 결정 · 올라가는 컨테이너를 본다.
+ * 기술 스택 — 기술 선택은 요소 종류 「기술」인 아키텍처 요소다. 저장 검사(선택 상태 · 해당 없음의 까닭 · 항목표의 번호 · 다른 종류에는 받지 않음 · 빈 버전은
+ * 저장)와 꼭 적는 항목의 셈, 쓰이는 요소 · 근거 결정 · 올라가는 컨테이너를 본다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -151,12 +151,18 @@ class TechStackIntegrationTests {
     rejected("기술", "", "ael.sel_state");
     rejected("기술", ",\"ael.sel_state\":\"해당 없음\"", "ael.na_reason");
     rejected("기술", ",\"ael.sel_state\":\"정함\",\"ael.std_item\":\"없는-항목\"", "ael.std_item");
-    rejected("기술", ",\"ael.sel_state\":\"정함\",\"ael.std_item\":\"b-lang\"", "ael.tech_ver");
     UUID person = element("사용자", "사람", "");
     rejected("기술", ",\"ael.sel_state\":\"미정\",\"ael.parent\":\"" + person + "\"", "ael.parent");
     rejected("컨테이너", ",\"ael.tech_ver\":\"1\"", "ael.tech_ver");
-    // 미정이면 버전 없이 둘 수 있다
+    // 미정이면 버전 없이 두고 「버전 필요」로 세지 않는다
     tech("언어", "b-lang", "미정", "");
+    assertThat(count(stack(), "version_missing")).isZero();
+    // 버전을 적는 항목은 버전이 비어도 저장되고 「버전 필요」로 센다
+    element("API", "컨테이너", ",\"ael.ckind\":\"서버 앱\"");
+    tech("Java", "b-lang", "정함", "");
+    JsonNode body = stack();
+    assertThat(count(body, "version_missing")).isEqualTo(1);
+    assertThat(item(body, "b-lang").path("state").asString()).isEqualTo("채움");
   }
 
   @Test

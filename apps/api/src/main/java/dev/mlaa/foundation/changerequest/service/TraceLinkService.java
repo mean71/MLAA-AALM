@@ -57,7 +57,7 @@ public class TraceLinkService implements FieldReferences, TraceLinks {
 
   /** 지금 지은 종류만 받는다 — 나머지 종류는 저마다의 검사(이유 필수 · 판정 · 줄 고르기)와 함께 그 쪽을 지을 때 연다 */
   private static final Set<String> KINDS =
-      Set.of("관련", "근거", "만족", "대체", "보완", "포함", "출처", "상위", "요구–WBS 연결");
+      Set.of("관련", "근거", "만족", "대체", "보완", "포함", "출처", "상위", "요구–WBS 연결", "대응");
 
   /** 작업이 맡은 요구 — 작업(출발) → 요구(상대) */
   private static final String WORK_LINK = "요구–WBS 연결";
@@ -68,6 +68,13 @@ public class TraceLinkService implements FieldReferences, TraceLinks {
   private static final String PARENT = "상위";
 
   private static final String REQUIREMENT = "요구";
+
+  /** 대응 — 대응책(출발) → 위협(상대). 위협 하나에 대응책 여럿, 대응책 하나에 위협 여럿 */
+  private static final String MITIGATES = "대응";
+
+  private static final String COUNTERMEASURE = "대응책";
+
+  private static final String THREAT = "위협";
 
   /** 결정 — 대체 · 보완은 결정끼리만 잇고, 대상 조항은 결정의 조항 번호다 */
   private static final String DECISION = "결정";
@@ -207,6 +214,10 @@ public class TraceLinkService implements FieldReferences, TraceLinks {
             }
             if (PARENT.equals(kind)) {
               requireParentAllowed(source, to);
+            }
+            if (MITIGATES.equals(kind)
+                && !(COUNTERMEASURE.equals(source.kind()) && THREAT.equals(to.kind()))) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "대응 연결은 대응책에서 위협으로만 잇습니다");
             }
             if (BETWEEN_DECISIONS.contains(kind)
                 && !(DECISION.equals(source.kind()) && DECISION.equals(to.kind()))) {

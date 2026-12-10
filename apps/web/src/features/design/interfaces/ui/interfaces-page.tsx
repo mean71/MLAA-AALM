@@ -36,6 +36,7 @@ import { TrashConfirm, TrashList, trashSummary } from '../../../foundation/recor
 import { ApiWritePanel, useCanWriteApi } from './api-write';
 import { ErrorCodeWritePanel, useCanWriteErrorCode } from './error-code-write';
 import { QueryWritePanel, useCanWriteQuery } from './query-write';
+import { ExternalPanel } from './external';
 import { InterfaceDetailPanel } from './interface-detail';
 import { MethodChip, Pager } from './parts';
 import { InterfaceDocument } from './interface-document';
@@ -269,7 +270,7 @@ export function InterfacesPage({ projectId }: { projectId: string }) {
           ) : query.tab === 'errors' ? (
             <ErrorCodesPanel projectId={projectId} query={query} update={update} />
           ) : query.tab === 'external' ? (
-            <ExternalPanel count={summary.data?.external} />
+            <ExternalPanel projectId={projectId} />
           ) : (
             <InterfaceDocument projectId={projectId} summary={summary.data} />
           )}
@@ -1200,53 +1201,6 @@ function ErrorCodesPanel({
           </div>
         </div>
       )}
-    </section>
-  );
-}
-
-const EXTERNAL_COLUMNS = [
-  '번호',
-  '이름',
-  '제공자',
-  '방향',
-  '방식 · 프로토콜',
-  '부르는 앱',
-  '한도 · 요금',
-  '안 될 때의 처리',
-  '넘어가는 데이터',
-  '상태 · 버전',
-];
-
-/** 외부 연계 — 이 앱이 바깥 서비스를 부르는 것. 적힌 것이 없으면 표 자리에 그 사실을 적는다 */
-function ExternalPanel({ count }: { count: number | undefined }) {
-  return (
-    <section aria-label="외부 연계" data-screen-id="PG-DSN-33">
-      <h2 data-design-id="PG-DSN-33:title" className="sr-only">
-        외부 연계
-      </h2>
-      <div data-design-id="PG-DSN-33:t-ext">
-        <Table
-          label="외부 연계 표"
-          head={
-            <tr>
-              {EXTERNAL_COLUMNS.map((column) => (
-                <th key={column} scope="col" className={TH}>
-                  {column}
-                </th>
-              ))}
-            </tr>
-          }
-        >
-          {count === undefined ? (
-            <LoadingRows span={EXTERNAL_COLUMNS.length} />
-          ) : (
-            <EmptyRow
-              span={EXTERNAL_COLUMNS.length}
-              text="적힌 외부 연계가 없습니다 — 메일 · 결제 · 저장소처럼 이 앱이 바깥 서비스를 부르면 여기에 한 줄씩 적힙니다"
-            />
-          )}
-        </Table>
-      </div>
     </section>
   );
 }

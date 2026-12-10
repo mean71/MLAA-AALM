@@ -1,0 +1,16 @@
+{
+ "kind": "자산",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "AS-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {"key": "ast.kind", "type": "code", "required": true, "values": ["데이터", "기능", "자격 증명", "기반"]},
+  {"key": "ast.sens", "type": "code", "required": true, "values": ["공개", "내부", "기밀", "개인정보"]}
+ ]
+}

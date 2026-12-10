@@ -50,7 +50,8 @@ test('시퀀스를 만들어 그림으로 보고, 고치고, 충돌 · 휴지통
   await addVirtualAuthenticator(own, member);
   await activateMember(member, issued, { standInForCheck: false });
   await member.getByRole('button', { name: '프로젝트 만들기' }).click();
-  await member.getByLabel('프로젝트 이름').fill(`시퀀스 ${tag.slice(-6)}`);
+  const projectName = `시퀀스 ${tag.slice(-6)}`;
+  await member.getByLabel('프로젝트 이름').fill(projectName);
   await member.getByRole('button', { name: '만들기', exact: true }).click();
   await enterRequirements(member);
   const projectId = new URL(member.url()).pathname.split('/')[2]!;
@@ -154,6 +155,18 @@ test('시퀀스를 만들어 그림으로 보고, 고치고, 충돌 · 휴지통
   await member.getByRole('button', { name: '휴지통', exact: true }).click();
   await member.getByRole('button', { name: /복원/ }).click();
   await expect(member.getByRole('status').filter({ hasText: '복원했습니다' })).toBeVisible();
+
+  // 쓰기 권한이 없는 계정에는 읽기만 — 만들기 · 편집 단추가 없다
+  const viewerAccount = await issueMember(page, `${tag}-v`, '조회자', projectName);
+  const viewerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const viewer = await viewerContext.newPage();
+  await addVirtualAuthenticator(viewerContext, viewer);
+  await activateMember(viewer, viewerAccount, { standInForCheck: false });
+  await viewer.goto(`/projects/${projectId}/design/detailed?tab=sequences`);
+  await expect(viewer.getByRole('region', { name: /주문 접수 흐름/ })).toBeVisible();
+  await expect(viewer.getByRole('button', { name: '시퀀스 만들기' })).toHaveCount(0);
+  await expect(viewer.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
+  await viewerContext.close();
 
   // 충돌을 만든 409 말고는 실패한 요청이 없다
   expect(failures.filter((line) => !line.includes('409'))).toEqual([]);

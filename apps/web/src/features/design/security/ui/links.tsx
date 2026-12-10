@@ -98,20 +98,23 @@ export function LinkSection({
       )}
       {canWrite ? (
         <div className="flex items-end gap-2">
-          <SelectField
-            label={title + ' 고르기'}
-            value={picked}
-            onChange={(event) => setPicked(event.target.value)}
-          >
-            <option value="">고르기</option>
-            {others
-              .filter((other) => !taken.has(other.id) && other.id !== record.id)
-              .map((other) => (
-                <option key={other.id} value={other.id}>
-                  {labelOf(other)}
-                </option>
-              ))}
-          </SelectField>
+          {/* 긴 이름이 있어도 고르기 칸이 옆 패널을 넘지 않는다 */}
+          <div className="min-w-0 flex-1">
+            <SelectField
+              label={title + ' 고르기'}
+              value={picked}
+              onChange={(event) => setPicked(event.target.value)}
+            >
+              <option value="">고르기</option>
+              {others
+                .filter((other) => !taken.has(other.id) && other.id !== record.id)
+                .map((other) => (
+                  <option key={other.id} value={other.id}>
+                    {labelOf(other)}
+                  </option>
+                ))}
+            </SelectField>
+          </div>
           <Button disabled={!picked || busy} aria-label={title + ' 잇기'} onClick={add}>
             잇기
           </Button>

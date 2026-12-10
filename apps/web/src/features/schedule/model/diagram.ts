@@ -8,7 +8,7 @@ import {
   type GraphNode,
 } from '../../../shared/ui/relation-graph';
 import { valuesOf } from '../../foundation/records';
-import { hasChildren } from './work';
+import { hasChildren, PHASES, phaseLabel } from './work';
 
 /** 그림 한 장에 올리는 작업 수 — 넘으면 다음 장으로 나누고 묶음은 접은 채 연다 */
 export const CHUNK = 200;
@@ -85,6 +85,53 @@ export interface GanttRow {
   /** 진한 막대 — 실제 시작부터 오늘 · 실제 끝까지(계획 기간 밖으로 나갈 수 있다) */
   progress: Span | null;
   milestone: boolean;
+  /** 단계 머리줄 — 이 줄은 작업이 아니라 단계다(item은 자리만 채운다) */
+  phaseHead?: { phase: string; label: string; count: number; folded: boolean };
+  /** 이 줄이 든 단계(없으면 빔) */
+  phase?: string;
+}
+
+/** 단계 머리줄의 접기 열쇠 */
+export const phaseKey = (phase: string) => `phase:${phase}`;
+const NO_PHASE = '';
+
+/**
+ * 단계 머리줄을 끼운 간트 줄 — 단계 여섯의 차례대로, 그 아래 받은 차례(WBS 번호 순)의 작업.
+ * 작업이 없는 단계는 접힌 머리줄만 남는다. 단계를 적은 작업이 하나도 없으면 머리줄 없이 그대로 돌려준다
+ */
+export function withPhaseHeads(
+  rows: readonly GanttRow[],
+  counts: ReadonlyMap<string, number>,
+  folded: ReadonlySet<string>,
+): GanttRow[] {
+  if (![...counts.keys()].some((phase) => phase !== NO_PHASE)) return [...rows];
+  const out: GanttRow[] = [];
+  const phases: string[] = [...PHASES, ...(counts.has(NO_PHASE) ? [NO_PHASE] : [])];
+  for (const phase of phases) {
+    const count = counts.get(phase) ?? 0;
+    const closed = count === 0 || folded.has(phaseKey(phase));
+    out.push({
+      item: { id: phaseKey(phase) } as WorkItem,
+      depth: 0,
+      group: true,
+      folded: closed,
+      span: null,
+      progress: null,
+      milestone: false,
+      phase,
+      phaseHead: { phase, label: phaseLabel(phase || undefined), count, folded: closed },
+    });
+    if (!closed) out.push(...rows.filter((row) => (row.phase ?? NO_PHASE) === phase));
+  }
+  return out;
+}
+
+/** 단계마다 읽은 작업 수 */
+export function phaseCounts(items: readonly WorkItem[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const item of items)
+    counts.set(item.phase ?? NO_PHASE, (counts.get(item.phase ?? NO_PHASE) ?? 0) + 1);
+  return counts;
 }
 
 const parentOf = (item: WorkItem) => {
@@ -144,6 +191,7 @@ export function ganttRows(
       span,
       progress: span && !group ? progressOf(item, span, today) : null,
       milestone: valuesOf(item)['wbs.level'] === '마일스톤',
+      phase: item.phase,
     });
   }
   return rows;
@@ -155,7 +203,7 @@ export function ganttAxis(
   today: number,
 ): { from: number; days: number } {
   const spans = rows.flatMap((row) => [
-    ...(row.span ? [row.span] : []),
+    ...(row.span && !row.phaseHead ? [row.span] : []),
     ...(row.progress ? [row.progress] : []),
   ]);
   if (!spans.length) return { from: today - 7, days: 28 };
@@ -177,20 +225,100 @@ export function axisMonths(from: number, days: number): Array<{ label: string; d
   return months;
 }
 
+/** 작업 사이의 선 하나 — 같은 두 작업을 잇는 의존이 여럿이면 종류를 모아 선 하나로 그린다 */
+export interface DependencyLine {
+  from: string;
+  to: string;
+  kinds: string[];
+}
+
 /** 작업 사이의 선(앞 작업 → 뒤 작업) — 읽은 작업끼리만. 읽지 않은 앞 작업은 수만 센다 */
 export function dependencyLines(items: readonly WorkItem[]): {
-  lines: Array<{ from: string; to: string }>;
+  lines: DependencyLine[];
   outside: number;
 } {
   const ids = new Set(items.map((item) => item.id));
-  const lines: Array<{ from: string; to: string }> = [];
+  const found = new Map<string, DependencyLine>();
   let outside = 0;
   for (const item of items)
     for (const before of item.predecessors ?? []) {
-      if (ids.has(before.id)) lines.push({ from: before.id, to: item.id });
-      else outside += 1;
+      if (!ids.has(before.id)) {
+        outside += 1;
+        continue;
+      }
+      const key = `${before.id}>${item.id}`;
+      const line = found.get(key);
+      if (line) line.kinds.push(before.kind);
+      else found.set(key, { from: before.id, to: item.id, kinds: [before.kind] });
     }
-  return { lines, outside };
+  return { lines: [...found.values()], outside };
+}
+
+/** 선의 모양을 정하는 종류 — 실행 선행이 하나라도 있으면 실선 */
+export function lineKind(line: Pick<DependencyLine, 'kinds'>): string {
+  return (
+    ['실행 선행', '산출물 의존', '검증 의존'].find((kind) => line.kinds.includes(kind)) ??
+    '실행 선행'
+  );
+}
+
+/**
+ * 임계 경로 — 끝 날짜를 정하는 가장 긴 줄기. 기간이 있는 작업만 세고, 앞 작업의 줄기에 제 기간(일)을 더해
+ * 가장 긴 것을 고른다(길이가 같으면 늦게 끝나는 쪽). 선이 하나도 없으면 빈 집합
+ */
+export function criticalPath(
+  items: readonly WorkItem[],
+  lines: readonly DependencyLine[],
+): Set<string> {
+  const spans = new Map<string, Span>();
+  for (const item of items) {
+    const span = hasChildren(item) ? null : spanOf(item);
+    if (span) spans.set(item.id, span);
+  }
+  const before = new Map<string, string[]>();
+  for (const line of lines)
+    if (spans.has(line.from) && spans.has(line.to))
+      before.set(line.to, [...(before.get(line.to) ?? []), line.from]);
+  if (!before.size) return new Set();
+  const length = new Map<string, number>();
+  const via = new Map<string, string>();
+  const walking = new Set<string>();
+  const measure = (id: string): number => {
+    const known = length.get(id);
+    if (known !== undefined) return known;
+    if (walking.has(id)) return 0;
+    walking.add(id);
+    const span = spans.get(id) as Span;
+    let best = 0;
+    for (const prev of before.get(id) ?? []) {
+      const reach = measure(prev);
+      if (reach > best) {
+        best = reach;
+        via.set(id, prev);
+      }
+    }
+    walking.delete(id);
+    const total = best + (span.end - span.start + 1);
+    length.set(id, total);
+    return total;
+  };
+  let last: string | undefined;
+  for (const id of spans.keys()) {
+    const total = measure(id);
+    if (!before.has(id) && ![...before.values()].some((list) => list.includes(id))) continue;
+    const lead = last === undefined ? -1 : (length.get(last) as number);
+    if (
+      total > lead ||
+      (total === lead && (spans.get(id) as Span).end > (spans.get(last as string) as Span).end)
+    )
+      last = id;
+  }
+  const path = new Set<string>();
+  while (last && !path.has(last)) {
+    path.add(last);
+    last = via.get(last);
+  }
+  return path;
 }
 
 /** 네트워크 — 작업은 상자, 의존은 화살표. 앞 작업이 없는 작업이 첫 줄, 그 뒤는 가장 긴 길의 줄 */
@@ -223,7 +351,10 @@ export function networkGraph(
     from: line.from,
     to: line.to,
     number: index + 1,
-    label: `${names.get(line.from)} → ${names.get(line.to)}`,
+    label: `${names.get(line.from)} → ${names.get(line.to)} (${line.kinds.join(' · ')})`,
+    ...(lineKind(line) === '실행 선행'
+      ? {}
+      : { short: lineKind(line).replace(' 의존', ''), marks: { dashed: true } }),
   }));
   const capped = capNodes(boxes, arrows, NETWORK_LIMIT, { open });
   const flow = flowBands(capped.nodes, capped.edges, (layer) =>

@@ -40,6 +40,7 @@ import {
   useAssignment,
   useDependencies,
   useMemberNames,
+  useMyMemberId,
   useOpenChanges,
   useRequirementSearch,
   useWorkItems,
@@ -50,13 +51,16 @@ import {
 import {
   DEPENDENCY_KINDS,
   PICKED_STATUSES,
+  STATUS_CHOOSER_NOTE,
   dayIso,
   draftOf,
+  phaseLabel,
   proposalChanges,
   statusTone,
   toFieldValues,
   type WorkDraft,
 } from '../model/work';
+import { useSession } from '../../foundation/auth';
 import { WorkEditor } from './work-editor';
 
 type Tab = 'body' | 'trace' | 'order' | 'history';
@@ -498,6 +502,9 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
   const people = useProjectPeople(projectId);
   const refresh = useWorkRefresh();
   const write = useWrite(refresh);
+  const session = useSession();
+  const myMemberId = useMyMemberId(projectId, session.me?.id);
+  const assignment = useAssignment(workId);
   // 계산 값(WBS 번호 · 실제 시작과 끝 · 하위 작업)은 목록 조회가 준다 — 번호로 좁혀 이 작업 한 줄을 읽는다
   const computed = useWorkItems(
     projectId,
@@ -536,6 +543,10 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
     canDoIn(permissions.data, 'P-CHANGE-PROPOSE') && atLatest && approved && !trashed;
   const canApprove = canDoIn(permissions.data, APPROVE_ACTION) && atLatest && !approved && !trashed;
   const canTrash = canWrite && !everApproved;
+  // 상태는 그 작업의 담당과 프로젝트 관리자(담당을 정할 수 있는 사람)가 고른다
+  const assigneeId = assignment.data?.shown_assignee?.member_id;
+  const canPickStatus =
+    canDoIn(permissions.data, 'P-ASSIGN') || (!!assigneeId && assigneeId === myMemberId);
   const openList = openChanges.data?.items ?? [];
   const waitingHere = (successors.data?.items ?? []).filter(
     (row) => row.before.id === workId,
@@ -781,7 +792,8 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
                 value={
                   typeof latestValues['wbs.status'] === 'string' ? latestValues['wbs.status'] : ''
                 }
-                disabled={write.busy}
+                disabled={write.busy || !canPickStatus}
+                title={canPickStatus ? undefined : STATUS_CHOOSER_NOTE}
                 onChange={(event) => pick(event.target.value)}
               >
                 <option value="">미정 — 계산한 상태만</option>
@@ -817,8 +829,18 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
               담당 지정 — {canDoIn(permissions.data, 'P-ASSIGN') ? '할 수 있음' : '할 수 없음'}
             </span>
             <span>
-              상태 · 칸 바로 고치기 —{' '}
+              칸 바로 고치기 —{' '}
               {direct ? '할 수 있음' : approved ? '승인된 작업이라 변경 요청으로' : '할 수 없음'}
+            </span>
+            <span>
+              상태 고르기 —{' '}
+              {!canWrite
+                ? '할 수 없음'
+                : canPickStatus
+                  ? approved
+                    ? '변경 요청으로'
+                    : '할 수 있음'
+                  : '할 수 없음 — 이 작업의 담당과 프로젝트 관리자가 고름'}
             </span>
             {approved ? (
               <span>변경 요청 — {canPropose ? '변경 요청으로 올릴 수 있음' : '올릴 수 없음'}</span>
@@ -860,6 +882,7 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
               .map((row) => [row.id, `${row.wbs_no} ${row.title ?? ''}`] as const)}
             submitLabel="변경 요청 올리기"
             propose
+            canPickStatus={canPickStatus}
             onSave={propose}
             onClose={() => setEditing(false)}
           />
@@ -920,6 +943,21 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
                   value={day(values['wbs.due'])}
                   designId="PG-SCH-04-T1:due"
                 />
+                <RecordFieldRow
+                  label="단계"
+                  value={
+                    parentId
+                      ? `${phaseLabel(item?.phase)} — 맨 위 작업에서 물려받음`
+                      : phaseLabel(
+                          typeof values['wbs.phase'] === 'string' ? values['wbs.phase'] : undefined,
+                        )
+                  }
+                  designId="PG-SCH-04-T1:phase"
+                />
+                <RecordFieldRow
+                  label="작업 코드"
+                  value={typeof values['wbs.code'] === 'string' ? values['wbs.code'] : '없음'}
+                />
               </dl>
               <dl>
                 <RecordFieldRow
@@ -947,8 +985,9 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
               <RecordSection title="계산 칸">
                 <p className="mb-2 text-sm text-text-subtle">
                   아래 값은 저장하지 않고 셈합니다 — 실제 시작 · 끝은 상태를 진행 중 · 완료로 고른
-                  때, 하위 작업은 이 작업을 상위로 둔 작업의 상태, 작업 묶음 · 블록은 상위 작업의
-                  계층입니다. 고치려면 머리의 상태나 하위 작업의 상태, 상위 작업을 바꿉니다.
+                  때(가져올 때 실린 날짜가 있으면 상태를 바꾸기 전까지 그 날짜), 하위 작업은 이
+                  작업을 상위로 둔 작업의 상태, 작업 묶음 · 블록은 상위 작업의 계층입니다. 고치려면
+                  머리의 상태나 하위 작업의 상태, 상위 작업을 바꿉니다.
                 </p>
                 <dl className="grid gap-x-6 tablet:grid-cols-2">
                   <RecordFieldRow

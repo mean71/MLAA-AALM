@@ -8,6 +8,8 @@ export const WORK_KIND = 'WBS 요소';
 export const LEVELS = ['요약', '작업 패키지', '마일스톤'] as const;
 /** 사람이 고르는 상태 — 나머지 보이는 상태는 서비스가 계산한다 */
 export const PICKED_STATUSES = ['진행 중', '완료', '차단'] as const;
+/** 상태를 고르지 못하는 사람에게 보이는 까닭 */
+export const STATUS_CHOOSER_NOTE = '상태는 이 작업의 담당과 프로젝트 관리자가 고릅니다';
 export const SHOWN_STATUSES = [
   '차단',
   '승인 필요',
@@ -18,6 +20,11 @@ export const SHOWN_STATUSES = [
   '준비 안 됨',
 ] as const;
 export const DEPENDENCY_KINDS = ['실행 선행', '산출물 의존', '검증 의존'] as const;
+/** 단계 — 맨 위 작업에서 고르고 아래 작업은 물려받는다(차례가 곧 단계의 차례) */
+export const PHASES = ['기획·요구', '설계', '개발', '시험', '배포·운영', '관리'] as const;
+/** 단계의 화면 이름 — 값은 그대로, 가운뎃점 둘레만 띄운다 */
+export const phaseLabel = (phase: string | undefined): string =>
+  phase ? phase.replace('·', ' · ') : '단계 없음';
 
 /**
  * 작업의 종류 화면 정의 — 칸 이름과 빈 값의 뜻.
@@ -55,9 +62,17 @@ export const WORK_SCREEN: KindScreen = {
       label: '완료 기준',
       type: 'text',
       multiline: true,
-      required: true,
+      empty: '없음 — 요약 작업은 하위 작업의 완료 기준으로 본다',
       designId: 'PG-SCH-04-T1:done',
     },
+    {
+      key: 'wbs.phase',
+      label: '단계',
+      type: 'code',
+      options: PHASES,
+      empty: '해당 없음 — 맨 위 작업에서 물려받는다',
+    },
+    { key: 'wbs.code', label: '작업 코드', type: 'text', empty: '없음' },
     { key: 'wbs.due', label: '마감', type: 'text', designId: 'PG-SCH-04-T1:due' },
     { key: 'wbs.start_plan', label: '시작 예정', type: 'text', designId: 'PG-SCH-04-T1:start' },
     { key: 'wbs.size', label: '추정 크기', type: 'text', designId: 'PG-SCH-04-T1:size' },
@@ -105,6 +120,13 @@ export interface WorkDraft {
   due: string;
   size: string;
   status: string;
+  /** 맨 위 작업만 — 상위가 있으면 물려받아 싣지 않는다 */
+  phase: string;
+  /** 프로젝트 안에서 하나뿐인 작업 코드(다른 도구의 번호를 이을 때) */
+  code: string;
+  /** 가져올 때 실린 실제 시작 · 끝 — 화면에서 고치지 않고 그대로 잇는다 */
+  actualStartSrc: string;
+  actualEndSrc: string;
 }
 
 export const EMPTY_DRAFT: WorkDraft = {
@@ -117,6 +139,10 @@ export const EMPTY_DRAFT: WorkDraft = {
   due: '',
   size: '',
   status: '',
+  phase: '',
+  code: '',
+  actualStartSrc: '',
+  actualEndSrc: '',
 };
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -133,6 +159,10 @@ export function draftOf(item: WorkItem): WorkDraft {
     due: text(values['wbs.due']),
     size: text(values['wbs.size']),
     status: text(values['wbs.status']),
+    phase: text(values['wbs.phase']),
+    code: text(values['wbs.code']),
+    actualStartSrc: text(values['wbs.actual_start_src']),
+    actualEndSrc: text(values['wbs.actual_end_src']),
   };
 }
 
@@ -142,7 +172,8 @@ export type DraftErrors = Partial<Record<keyof WorkDraft, string>>;
 export function validateDraft(draft: WorkDraft): DraftErrors {
   const errors: DraftErrors = {};
   if (!draft.name.trim()) errors.name = '작업 이름을 적어 주세요';
-  if (!draft.done.trim()) errors.done = '완료 기준을 적어 주세요';
+  if (!draft.done.trim() && draft.level !== '요약')
+    errors.done = '완료 기준을 적어 주세요 — 요약 작업만 비울 수 있습니다';
   if (!/^\d+$/.test(draft.order.trim()) || Number(draft.order) < 1)
     errors.order = '순서는 1 이상의 수로 적어 주세요';
   if (draft.startPlan && draft.due && draft.due < draft.startPlan)
@@ -154,11 +185,15 @@ export function validateDraft(draft: WorkDraft): DraftErrors {
 export function toFieldValues(draft: WorkDraft): Record<string, unknown> {
   const values: Record<string, unknown> = {
     'wbs.name': draft.name.trim(),
-    'wbs.done': draft.done.trim(),
     'wbs.level': draft.level,
     'wbs.order': Number(draft.order),
   };
+  if (draft.done.trim()) values['wbs.done'] = draft.done.trim();
   if (draft.parentId) values['wbs.parent'] = draft.parentId;
+  else if (draft.phase) values['wbs.phase'] = draft.phase;
+  if (draft.code.trim()) values['wbs.code'] = draft.code.trim();
+  if (draft.actualStartSrc) values['wbs.actual_start_src'] = draft.actualStartSrc;
+  if (draft.actualEndSrc) values['wbs.actual_end_src'] = draft.actualEndSrc;
   if (draft.startPlan) values['wbs.start_plan'] = draft.startPlan;
   if (draft.due) values['wbs.due'] = draft.due;
   if (draft.size.trim()) values['wbs.size'] = draft.size.trim();
@@ -200,6 +235,8 @@ export const FIELD_OF_PATH: Readonly<Record<string, keyof WorkDraft>> = {
   '/field_values/wbs.due': 'due',
   '/field_values/wbs.size': 'size',
   '/field_values/wbs.status': 'status',
+  '/field_values/wbs.phase': 'phase',
+  '/field_values/wbs.code': 'code',
 };
 
 /** 연-월-일 글을 화면 공통 날짜 꼴로 — 시간대에 따라 하루가 밀리지 않게 그 날의 낮 12시로 읽는다 */

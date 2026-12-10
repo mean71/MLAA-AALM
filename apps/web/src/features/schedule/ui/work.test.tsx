@@ -254,7 +254,7 @@ test('새 작업 — 빈 칸은 그 칸에 까닭을 보이고, 채우면 적은
   const card = screen.getByRole('region', { name: '새 작업' });
   fireEvent.click(within(card).getByRole('button', { name: '저장' }));
   expect(await within(card).findByText('작업 이름을 적어 주세요')).toBeInTheDocument();
-  expect(within(card).getByText('완료 기준을 적어 주세요')).toBeInTheDocument();
+  expect(within(card).getByText(/^완료 기준을 적어 주세요/)).toBeInTheDocument();
   fireEvent.change(within(card).getByLabelText('작업 이름'), { target: { value: '가입 화면' } });
   fireEvent.change(within(card).getByLabelText('완료 기준'), { target: { value: '가입이 된다' } });
   fireEvent.change(within(card).getByLabelText(/^마감/), { target: { value: '2026-12-12' } });
@@ -298,9 +298,7 @@ test('상세 — 승인된 작업은 편집 · 상태 고르기 · 선행 더하
   expect(await screen.findByRole('heading', { name: '1 로그인' })).toBeInTheDocument();
   // 머리의 상태 풀이와 작업 묶음 칸의 잠금 글 — 두 곳에 까닭이 보인다
   expect(await screen.findAllByText(/승인된 작업은 바로 고치지 못합니다/)).toHaveLength(2);
-  expect(
-    screen.getByText('상태 · 칸 바로 고치기 — 승인된 작업이라 변경 요청으로'),
-  ).toBeInTheDocument();
+  expect(screen.getByText('칸 바로 고치기 — 승인된 작업이라 변경 요청으로')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '편집' })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('상태 고르기')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '선후 작업' }));

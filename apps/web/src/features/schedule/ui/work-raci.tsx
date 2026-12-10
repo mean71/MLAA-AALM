@@ -146,13 +146,17 @@ export function WorkRaci({
         cell: (row) => {
           const held = row.assignee?.member_id === memberId;
           const inherited = held && !!row.assignee?.inherited;
-          const mark = held ? (inherited ? 'R · 물려받음' : 'R') : '';
+          const gap = held && row.assignee?.can_edit === false;
+          const mark = held ? (inherited ? 'R · 물려받음' : 'R') + (gap ? ' !' : '') : '';
           const label = `${row.wbs_no ?? ''} ${row.title ?? ''} — ${name}: ${
             held ? (inherited ? '담당(상위에서 물려받음)' : '담당') : '담당 아님'
-          }`;
+          }${gap ? ' · 담당인데 이 프로젝트의 작업을 고칠 권한이 없음' : ''}`;
           if (!canAssign)
             return held ? (
-              <span aria-label={label} className="font-bold text-text-strong">
+              <span
+                aria-label={label}
+                className={cn('font-bold', gap ? 'text-status-warning' : 'text-text-strong')}
+              >
                 {mark}
               </span>
             ) : (
@@ -171,7 +175,9 @@ export function WorkRaci({
               className={cn(
                 'min-h-8 min-w-10 rounded-sm border px-2 font-bold',
                 held
-                  ? 'border-brand-primary bg-state-selected text-text-strong'
+                  ? gap
+                    ? 'border-status-warning bg-state-selected text-status-warning'
+                    : 'border-brand-primary bg-state-selected text-text-strong'
                   : 'border-transparent text-text-subtle hover:border-surface-border hover:bg-state-hover',
               )}
               onClick={(event) => {
@@ -221,6 +227,12 @@ export function WorkRaci({
     },
   ];
   const none = (rows ?? []).filter((row) => !row.assignee).length;
+  /** 담당인데 이 프로젝트의 작업을 고칠 권한이 없는 구성원 — 구성원 ID → 이 쪽에서 맡은 작업 수 */
+  const gaps = new Map<string, number>();
+  for (const row of rows ?? [])
+    if (row.assignee?.can_edit === false)
+      gaps.set(row.assignee.member_id, (gaps.get(row.assignee.member_id) ?? 0) + 1);
+  const gapCount = [...gaps.values()].reduce((sum, count) => sum + count, 0);
 
   if (list.isError)
     return (
@@ -246,13 +258,40 @@ export function WorkRaci({
           <b className="text-text-strong">{rows ? none : '…'}</b> 담당 없음 — 이 쪽{' '}
           {rows?.length ?? '…'}건 가운데
         </span>
+        <span
+          className={cn(
+            'rounded-md border border-surface-border bg-surface-raised px-2 py-1',
+            gapCount > 0 && 'border-status-warning',
+          )}
+        >
+          <b className="text-text-strong">{rows ? gapCount : '…'}</b> 담당인데 편집 권한 없음
+        </span>
         <span>
-          칸의 R은 그 작업의 담당입니다.
+          칸의 R은 그 작업의 담당, !는 담당인데 이 프로젝트의 작업을 고칠 권한이 없다는 뜻입니다.
           {canAssign
             ? ' 칸을 누르면 담당으로 정하고, 담당인 칸을 누르면 해제합니다.'
             : ' 담당을 정할 권한이 없어 읽기만 합니다.'}
         </span>
       </div>
+      {gaps.size ? (
+        <div
+          data-design-id="PG-SCH-06:t-gap"
+          className="rounded-md border border-status-warning bg-surface-raised p-2 text-md"
+        >
+          <p className="font-semibold text-text-strong">담당인데 편집 권한이 없는 구성원</p>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1">
+            {[...gaps].map(([memberId, count]) => (
+              <li key={memberId}>
+                {nameOf(memberId)} — 이 쪽에서 담당 {count}건
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-text-muted">
+            담당은 권한을 주지 않습니다 — 고칠 수 있게 하려면 조직 관리의 사용자 상세에서 이
+            프로젝트의 역할을 줍니다.
+          </p>
+        </div>
+      ) : null}
       {release ? (
         <p
           role="alertdialog"

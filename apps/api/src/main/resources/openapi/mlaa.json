@@ -31852,6 +31852,144 @@
     }
    }
   },
+  "/api/v1/projects/{project_id}/architecture/structure": {
+   "get": {
+    "operationId": "get_projects_project_id_architecture_structure",
+    "tags": [
+     "아키텍처 설계"
+    ],
+    "summary": "코드 구조 — 패키지 구조의 요소와 허용 의존(읽기)",
+    "x-mlaa-definition": "Q-0049-04",
+    "x-mlaa-action": "P-VIEW-CONTENT",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "container",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "description": "컨테이너 — 그 컨테이너 아래의 요소와 규칙 틀만. 없으면 전체"
+     }
+    ],
+    "x-mlaa-checks": [
+     "볼 권한(P-VIEW-CONTENT)이 있는 프로젝트만 — 다른 조직 · 보이지 않는 프로젝트는 404 not_visible",
+     "휴지통 · 영구 삭제된 요소 · 관계는 빠짐",
+     "관계는 종류 「허용 의존」만 — 두 끝이 응답의 요소에 있는 것",
+     "컨테이너를 주면 그 컨테이너와 그 아래(부모를 따라) 요소, 규칙 틀과 그 아래만"
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ArchitectureStructure"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     }
+    }
+   }
+  },
   "/api/v1/projects/{project_id}/screens": {
    "get": {
     "operationId": "get_projects_project_id_screens",
@@ -40552,6 +40690,198 @@
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/ArchitectureRelation"
+      }
+     }
+    }
+   },
+   "ArchitectureStructureElement": {
+    "type": "object",
+    "description": "코드 구조의 요소 한 줄 — 컨테이너 · 공유 코드 · 컴포넌트 · 계층 · 규칙 틀의 지금 판(기록 칸 그대로)",
+    "required": [
+     "id",
+     "no",
+     "title",
+     "kind",
+     "version",
+     "approved"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "기록 ID",
+      "format": "uuid"
+     },
+     "no": {
+      "type": "string",
+      "description": "기록 번호"
+     },
+     "title": {
+      "type": "string",
+      "description": "이름"
+     },
+     "description": {
+      "type": "string",
+      "description": "설명"
+     },
+     "kind": {
+      "type": "string",
+      "description": "요소 종류",
+      "enum": [
+       "컨테이너",
+       "공유 코드",
+       "컴포넌트",
+       "계층",
+       "규칙 틀"
+      ]
+     },
+     "comp_kind": {
+      "type": "string",
+      "description": "컴포넌트 구분(묶음 폴더 · 모듈 · 예외 폴더)"
+     },
+     "folder": {
+      "type": "string",
+      "description": "폴더 이름"
+     },
+     "code_root": {
+      "type": "string",
+      "description": "코드 뿌리"
+     },
+     "layout": {
+      "type": "string",
+      "description": "배치 방식(기능 먼저 · 계층 먼저)"
+     },
+     "frame_id": {
+      "type": "string",
+      "description": "따르는 규칙 틀",
+      "format": "uuid"
+     },
+     "frame_ver": {
+      "type": "integer",
+      "description": "따르는 규칙 틀의 버전"
+     },
+     "public": {
+      "type": "string",
+      "description": "공개 여부(공개 · 안쪽)"
+     },
+     "required_folder": {
+      "type": "string",
+      "description": "필수 여부(반드시 · 있어도 됨)"
+     },
+     "exc_kind": {
+      "type": "string",
+      "description": "예외 종류"
+     },
+     "exc_rule": {
+      "type": "string",
+      "description": "벗어난 규칙"
+     },
+     "exc_reason": {
+      "type": "string",
+      "description": "예외 이유"
+     },
+     "review_on": {
+      "type": "string",
+      "description": "다시 볼 날",
+      "format": "date"
+     },
+     "allow_state": {
+      "type": "string",
+      "description": "허용 목록 상태(미정 · 작성함)"
+     },
+     "parent_id": {
+      "type": "string",
+      "description": "부모 요소",
+      "format": "uuid"
+     },
+     "version": {
+      "type": "integer",
+      "description": "버전"
+     },
+     "approved": {
+      "type": "boolean",
+      "description": "지금 판이 승인본인가"
+     }
+    }
+   },
+   "ArchitectureStructureRelation": {
+    "type": "object",
+    "description": "허용 의존 관계 한 줄 — 아키텍처 관계의 지금 판(기록 칸 그대로)",
+    "required": [
+     "id",
+     "no",
+     "from_id",
+     "to_id",
+     "version"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "관계 기록 ID",
+      "format": "uuid"
+     },
+     "no": {
+      "type": "string",
+      "description": "관계 번호"
+     },
+     "from_id": {
+      "type": "string",
+      "description": "출발 요소",
+      "format": "uuid"
+     },
+     "to_id": {
+      "type": "string",
+      "description": "도착 요소",
+      "format": "uuid"
+     },
+     "what": {
+      "type": "string",
+      "description": "주고받는 것"
+     },
+     "dir": {
+      "type": "string",
+      "description": "방향"
+     },
+     "tech": {
+      "type": "string",
+      "description": "기술"
+     },
+     "scope": {
+      "type": "string",
+      "description": "허용 범위(어디서나 · 같은 모듈 안만)"
+     },
+     "exc_reason": {
+      "type": "string",
+      "description": "예외 이유"
+     },
+     "review_on": {
+      "type": "string",
+      "description": "다시 볼 날",
+      "format": "date"
+     },
+     "version": {
+      "type": "integer",
+      "description": "버전"
+     }
+    }
+   },
+   "ArchitectureStructure": {
+    "type": "object",
+    "description": "코드 구조 — 구조 요소와 허용 의존(기록에서 읽기만, 저장하지 않음). 경로 · 물려받음 · 레이어 행렬은 화면이 계산한다",
+    "required": [
+     "elements",
+     "relations"
+    ],
+    "properties": {
+     "elements": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ArchitectureStructureElement"
+      }
+     },
+     "relations": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ArchitectureStructureRelation"
       }
      }
     }

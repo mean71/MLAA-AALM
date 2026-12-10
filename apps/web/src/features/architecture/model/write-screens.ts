@@ -247,7 +247,8 @@ export function carryValues(kind: ElementKind, from: FieldValues): FieldValues {
 /** 통신 관계 편집 화면 정의 — 끝은 요소 기록만 고른다 */
 export function relationScreen(names: RecordNames = new Map()): KindScreen {
   const name = (value: unknown) => names.get(String(value)) ?? '이름을 모르는 기록';
-  return emptyScreen('아키텍처 관계', '관계', [
+  // 화면 설계의 관계 편집에는 이름 · 설명 칸이 없다(있던 설명은 그대로 둔다)
+  const fields: FieldScreen[] = [
     {
       key: 'arl.kind',
       label: '종류',
@@ -298,7 +299,8 @@ export function relationScreen(names: RecordNames = new Map()): KindScreen {
       hint: '프로토콜과 포트를 글로 적는다(예: HTTPS 443)',
       designId: RELATION_IDS.tech,
     },
-  ]);
+  ];
+  return { ...emptyScreen('아키텍처 관계', '관계', fields), detailFields: [] };
 }
 
 /** 절 글 편집 화면 정의 — 글 본문은 기록의 설명 칸이다 */

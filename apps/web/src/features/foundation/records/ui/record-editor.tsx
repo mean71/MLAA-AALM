@@ -343,6 +343,8 @@ export function RecordEditor({
     // 오류가 떠 있던 칸은 값이 바뀌면 다시 판정한다 — 맞게 고치면 그 자리에서 지운다
     if (errors[key]) {
       const again = checkDraft(shownOf(next.values), next)[key];
+      // 걸린 칸을 다 고치면 아래의 「확인해 주세요」도 지운다
+      if (!again && Object.keys(errors).length === 1) setFailure(null);
       setErrors((old) => {
         const rest = { ...old };
         if (again) rest[key] = again;

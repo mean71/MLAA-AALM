@@ -102,6 +102,7 @@ function RelationForm({
       readLatest={recordId ? () => readLatestRecord(recordId) : undefined}
       choices={{ 'arl.from': choices, 'arl.to': choices }}
       submitLabel="저장"
+      hideName
       designIds={{ name: RELATION_IDS.title, save: RELATION_IDS.save, cancel: RELATION_IDS.cancel }}
       onClose={onClose}
       onSave={async (name, values, more) => {

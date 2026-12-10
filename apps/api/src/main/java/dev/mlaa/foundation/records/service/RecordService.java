@@ -45,6 +45,7 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.common.PrincipalKind;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.Clock;
@@ -452,8 +453,10 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     if (definition == null || rule == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
     }
+    KindChecks.Judged judged = judgedAs(row, request, changes);
+    String action = judged == null ? rule.action() : judged.actionId();
     return writes.execute(
-        new WriteCommand(current, row.projectId(), rule.action(), recordId, requestKey),
+        new WriteCommand(current, row.projectId(), action, recordId, requestKey),
         new WriteStep<Saved>() {
           private RecordRow latest = row;
           private String checkedTitle;
@@ -502,6 +505,27 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             if (checkedGitLink != null && !GIT_LINK.matcher(checkedGitLink).matches()) {
               throw MlaaException.field(
                   ErrorCode.VALUE_CHECK_FAILED, "/git_link", "http:// 또는 https:// 주소여야 합니다");
+            }
+            if (judged != null) {
+              requireJudged(judged);
+            }
+          }
+
+          // 다른 행위로 판정한 고치기 — 에이전트가 부를 수 없는 행위면 연결에서는 거부하고, 그 행위의 칸 밖을 바꾸면 쓰기 권한도 본다
+          private void requireJudged(KindChecks.Judged other) {
+            if (current.principalKind() != PrincipalKind.HUMAN_SESSION
+                && !permissions.agentCallable(action)) {
+              throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED);
+            }
+            Map<String, Object> kept = new LinkedHashMap<>(view(latest, true).fieldValues());
+            other.fields().forEach(key -> kept.put(key, checkedValues.scalars().get(key)));
+            boolean more =
+                !Objects.equals(checkedTitle, latest.title())
+                    || !Objects.equals(checkedDescription, latest.description())
+                    || !Objects.equals(checkedGitLink, latest.gitLink())
+                    || !KindValidator.validate(definition, kept).equals(checkedValues);
+            if (more) {
+              permissions.require(current, rule.action(), latest.projectId(), recordId);
             }
           }
 
@@ -559,6 +583,25 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             return Saved.class;
           }
         });
+  }
+
+  /** 이 고치기를 쓰기 행위 대신 다른 행위로 판정해야 하는가 — 종류가 정한다. 칸 경로 변경이 어긋난 꼴이면 여기서는 넘기고 검증에서 거부한다 */
+  private KindChecks.@Nullable Judged judgedAs(
+      RecordRow row, RecordUpdate request, @Nullable List<FieldChanges.Change> changes) {
+    KindChecks check = checks.get(row.kind());
+    if (check == null || (changes == null && request.fieldValues() == null)) {
+      return null;
+    }
+    Map<String, Object> before = view(row, true).fieldValues();
+    Map<String, Object> after = request.fieldValues();
+    if (changes != null) {
+      try {
+        after = FieldChanges.apply(row.title(), before, FieldChanges.keyed(changes)).values();
+      } catch (MlaaException e) {
+        return null;
+      }
+    }
+    return after == null ? null : check.judgedAs(before, after);
   }
 
   /**

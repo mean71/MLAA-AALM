@@ -1918,7 +1918,8 @@ export const zDecisionLinked = z.object({
     id: z.uuid(),
     no: z.string(),
     title: z.string().optional(),
-    clause: z.string().optional()
+    clause: z.string().optional(),
+    planned: z.boolean().optional()
 });
 
 /**
@@ -1932,7 +1933,11 @@ export const zDecisionItem = z.object({
     approved_version: z.int().gte(1).optional(),
     state: z.string().readonly(),
     field_values: zFieldValuesDec,
-    superseded: z.enum(['일부 대체', '전부 대체']).optional(),
+    superseded: z.enum([
+        '일부 대체',
+        '전부 대체',
+        '대체 예정'
+    ]).optional(),
     replaces: z.array(zDecisionLinked).optional(),
     replaced_by: z.array(zDecisionLinked).optional(),
     related_requirements: z.array(zDecisionLinked).optional()
@@ -3422,7 +3427,11 @@ export const zDecisionItemWritable = z.object({
     version: z.int().gte(1),
     approved_version: z.int().gte(1).optional(),
     field_values: zFieldValuesDecWritable,
-    superseded: z.enum(['일부 대체', '전부 대체']).optional(),
+    superseded: z.enum([
+        '일부 대체',
+        '전부 대체',
+        '대체 예정'
+    ]).optional(),
     replaces: z.array(zDecisionLinked).optional(),
     replaced_by: z.array(zDecisionLinked).optional(),
     related_requirements: z.array(zDecisionLinked).optional()

@@ -2941,9 +2941,9 @@ export type DecisionItem = {
     readonly state: string;
     field_values: FieldValuesDec;
     /**
-     * 대체 표시(계산) — 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체, 아니면 빔
+     * 대체 표시(계산) — 승인본인 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체. 아직 제안인 결정의 대체만 있으면 대체 예정, 아니면 빔
      */
-    superseded?: '일부 대체' | '전부 대체';
+    superseded?: '일부 대체' | '전부 대체' | '대체 예정';
     /**
      * 이 결정이 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 상대, 조항까지)
      */
@@ -3657,6 +3657,10 @@ export type DecisionLinked = {
      * 대상 조항(결정 전체면 빔)
      */
     clause?: string;
+    /**
+     * 아직 일어나지 않은 대체 — 대체하는 결정에 승인본이 없으면 참, 그 밖은 빔
+     */
+    planned?: boolean;
 };
 
 /**
@@ -6493,9 +6497,9 @@ export type DecisionItemWritable = {
     approved_version?: number;
     field_values: FieldValuesDecWritable;
     /**
-     * 대체 표시(계산) — 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체, 아니면 빔
+     * 대체 표시(계산) — 승인본인 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체. 아직 제안인 결정의 대체만 있으면 대체 예정, 아니면 빔
      */
-    superseded?: '일부 대체' | '전부 대체';
+    superseded?: '일부 대체' | '전부 대체' | '대체 예정';
     /**
      * 이 결정이 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 상대, 조항까지)
      */

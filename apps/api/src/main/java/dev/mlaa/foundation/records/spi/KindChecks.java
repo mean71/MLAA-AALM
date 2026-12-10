@@ -3,6 +3,7 @@ package dev.mlaa.foundation.records.spi;
 import dev.mlaa.global.common.CurrentAccount;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -47,4 +48,23 @@ public interface KindChecks {
    */
   default void checkLines(
       UUID projectId, @Nullable UUID recordId, Map<String, List<Map<String, Object>>> lines) {}
+
+  /**
+   * 이 고치기를 종류의 쓰기 행위가 아닌 다른 행위로 판정해야 하면 그것(결정의 반려처럼 승인하는 사람의 일). 없으면 null — 종류의 쓰기 행위로 판정한다. 기본은
+   * 없음.
+   *
+   * @param before 고치기 앞의 값 묶음
+   * @param after 이번에 넣으려는 값 묶음(아직 검증 전)
+   */
+  default @Nullable Judged judgedAs(Map<String, Object> before, Map<String, Object> after) {
+    return null;
+  }
+
+  /**
+   * 다른 행위의 판정.
+   *
+   * @param actionId 판정할 행위
+   * @param fields 그 행위만으로 바꿀 수 있는 칸 — 이 밖의 것(제목 · 다른 칸 · 줄)을 함께 바꾸면 종류의 쓰기 행위도 있어야 한다
+   */
+  record Judged(String actionId, Set<String> fields) {}
 }

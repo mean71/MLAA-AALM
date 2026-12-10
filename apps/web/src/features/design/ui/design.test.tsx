@@ -106,7 +106,11 @@ let queries: string[] = [];
 let sent: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
 let actions: string[] = [];
 let noDesign = false;
+/** 저장 뒤 다시 읽기를 붙잡아 둔다 */
+let holdModel = false;
 const adapter: AxiosAdapter = (config) => {
+  if (holdModel && config.method === 'get' && (config.url ?? '').includes('/drawing-model'))
+    return new Promise(() => undefined);
   const path = (config.url ?? '').split('?')[0];
   calls.push(path);
   let data: unknown = {};
@@ -176,6 +180,7 @@ beforeEach(() => {
   sent = [];
   actions = [];
   noDesign = false;
+  holdModel = false;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -496,6 +501,7 @@ test('[편집]을 켜면 구성요소를 지울 때 함께 지울 동작 · 검�
   fireEvent.click(await screen.findByRole('button', { name: '구성요소 3 삭제' }));
   const confirm = screen.getByRole('group', { name: '삭제 확인' });
   expect(confirm).toHaveTextContent('함께 지울 것: 동작 1 · 검증 0');
+  holdModel = true;
   fireEvent.click(within(confirm).getByRole('button', { name: '삭제' }));
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]!.method).toBe('put');
@@ -503,6 +509,8 @@ test('[편집]을 켜면 구성요소를 지울 때 함께 지울 동작 · 검�
   expect(values.sci_lines).toHaveLength(1);
   expect(values.sca_lines).toHaveLength(0);
   expect(sent[0]!.body.base_version).toBe(1);
+  // 다시 읽는 동안에는 편집을 열 수 없다
+  expect(screen.queryByRole('button', { name: '구성요소 더하기' })).not.toBeInTheDocument();
 });
 
 test('동작 더하기 — 처리를 적으면 실패했을 때도 있어야 저장한다', async () => {

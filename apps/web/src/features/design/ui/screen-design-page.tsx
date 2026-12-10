@@ -137,8 +137,10 @@ function ScreenDesignBody({
     made ? { ok: true, text: '화면을 만들었습니다' } : null,
   );
   const editing = canWrite && editMode;
-  // 설계서가 있으면 그 판을 읽은 뒤에 고친다
-  const ready = !designRecordId || designRecord.data !== undefined;
+  const [settling, setSettling] = useState(false);
+  // 설계서가 있으면 그 판을 읽은 뒤에 고친다. 저장 뒤 다시 읽는 동안에는 편집을 열지 않는다 —
+  // 그 사이에 연 패널은 새 값이 오면 다시 만들어져 적던 것이 지워진다
+  const ready = !settling && (!designRecordId || designRecord.data !== undefined);
   const design = designRecordId ? (designRecord.data as RecordView | undefined) : undefined;
   const screenView = screenRecord.data;
 
@@ -150,12 +152,17 @@ function ScreenDesignBody({
         ? { ok: true, text: '저장했습니다' }
         : { ok: true, text: '변경 요청을 올렸습니다', request: outcome.changeRequestId },
     );
-    await refresh();
-    await Promise.all([
-      reload(),
-      designRecordId ? designRecord.refetch() : undefined,
-      canWrite ? screenRecord.refetch() : undefined,
-    ]);
+    setSettling(true);
+    try {
+      await refresh();
+      await Promise.all([
+        reload(),
+        designRecordId ? designRecord.refetch() : undefined,
+        canWrite ? screenRecord.refetch() : undefined,
+      ]);
+    } finally {
+      setSettling(false);
+    }
   };
   const removeItem = async (no: string) => {
     setBusy(true);

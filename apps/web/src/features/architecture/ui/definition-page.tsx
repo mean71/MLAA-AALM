@@ -1,3 +1,5 @@
+import { useCanWriteArchitecture } from '../api/write';
+import { SectionWritePanel } from './section-write';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
@@ -310,6 +312,9 @@ function SectionBody({
 }) {
   const meta = SECTIONS.find((s) => s.no === no);
   const to = meta ? targetPath(projectId, meta.target) : null;
+  const canWrite = useCanWriteArchitecture(projectId);
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
   const q = keyword.trim().toLowerCase();
   const rows = (section.rows ?? []).filter(
     (row) => !q || Object.values(row.cells).some((v) => v.toLowerCase().includes(q)),
@@ -326,6 +331,21 @@ function SectionBody({
           {section.title}
         </h3>
         <FillBadge section={section} />
+        {canWrite && section.kind === '글' ? (
+          <button
+            type="button"
+            data-design-id="PG-DSN-01:b-text"
+            onClick={() => {
+              setSaved(false);
+              setEditing(true);
+            }}
+            className="rounded-md border border-surface-border-strong bg-surface-raised px-3 py-1 text-md hover:bg-state-hover"
+          >
+            {section.text?.trim() || section.not_applicable_reason
+              ? '이 절 글 고치기'
+              : '이 절 쓰기'}
+          </button>
+        ) : null}
         {to ? (
           <Link
             data-design-id="PG-DSN-01:b-go"
@@ -343,6 +363,23 @@ function SectionBody({
         <dt className="text-text-muted">이 절이 채워지는 곳</dt>
         <dd className="text-text-default">{meta?.source}</dd>
       </dl>
+      {saved ? (
+        <p role="status" className="text-tone-success-fg">
+          저장했습니다
+        </p>
+      ) : null}
+      {editing ? (
+        <SectionWritePanel
+          projectId={projectId}
+          no={no}
+          sectionTitle={section.title}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            setSaved(true);
+          }}
+        />
+      ) : null}
       {section.kind === '글' || section.not_applicable_reason ? (
         <div
           data-design-id="PG-DSN-01:s-text"

@@ -16,6 +16,8 @@ import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +32,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 작업(WBS 요소) — 만들기 · 계층 번호 · 계층과 기간의 검사 · 보이는 상태 · 의존(잇기 · 끊기 · 돌고 도는 의존) · 다음 작업 · 진행 상태, 권한과 조직
@@ -369,14 +372,18 @@ class WorkItemIntegrationTests {
         .isEqualTo(1);
     // 끊은 뒤에는 같은 것을 다시 이을 수 있다(새 줄)
     link(b, a, "실행 선행", 1, admin).andExpect(status().isOk());
-    // 목록 줄에 앞 작업이 WBS 번호 차례로 실린다 — 종류가 달라도 앞 작업마다 한 번
+    // 목록 줄에 앞 작업이 WBS 번호 차례로 실린다 — 같은 앞 작업에 종류가 다른 의존이 둘이면 줄도 둘
     items("?sort=wbs_no", admin)
         .andExpect(status().isOk())
         .andExpect(
             jsonPath("$.items[?(@.id == '" + c + "')].predecessors[*].wbs_no")
                 .value(contains("1", "2")))
         .andExpect(
-            jsonPath("$.items[?(@.id == '" + b + "')].predecessors[*].wbs_no").value(contains("1")))
+            jsonPath("$.items[?(@.id == '" + b + "')].predecessors[*].wbs_no")
+                .value(contains("1", "1")))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + b + "')].predecessors[*].kind")
+                .value(contains("산출물 의존", "실행 선행")))
         .andExpect(jsonPath("$.items[?(@.id == '" + a + "')].predecessors[*]").value(empty()));
     // 잇기 · 끊기는 허용도 거부도 감사에 남는다
     assertThat(
@@ -470,6 +477,204 @@ class WorkItemIntegrationTests {
         .andExpect(status().isNotFound());
     assertThat(count("select count(*) from mlaa.wbs_dependency where ended_at is null"))
         .isEqualTo(1);
+  }
+
+  @Test
+  void 단계는_맨_위_작업에만_적고_아래로_물려주며_작업_코드는_겹치지_않는다() throws Exception {
+    String root =
+        flows
+            .body(
+                create(
+                        "설계 묶음",
+                        """
+                        {"wbs.name":"설계 묶음","wbs.level":"요약","wbs.order":1,
+                         "wbs.phase":"설계","wbs.code":"D-100"}
+                        """)
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String child = work("화면 설계", "작업 패키지", root, 1);
+    String other = work("배포 준비", "작업 패키지", null, 2);
+
+    // 하위 작업에는 단계를 적지 못한다 · 작업 코드는 프로젝트 안에서 하나 · 완료 기준은 요약만 비운다
+    create(
+            "데이터 설계",
+            """
+            {"wbs.name":"데이터 설계","wbs.done":"기준","wbs.level":"작업 패키지","wbs.order":2,
+             "wbs.parent":"%s","wbs.phase":"개발"}
+            """
+                .formatted(root))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/field_values/wbs.phase"));
+    create(
+            "겹친 코드",
+            """
+            {"wbs.name":"겹친 코드","wbs.done":"기준","wbs.level":"작업 패키지","wbs.order":3,
+             "wbs.code":"D-100"}
+            """)
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/field_values/wbs.code"));
+    create("기준 없음", "{\"wbs.name\":\"기준 없음\",\"wbs.level\":\"작업 패키지\",\"wbs.order\":3}")
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/field_values/wbs.done"));
+    // 자기 코드를 그대로 둔 고치기는 겹침이 아니다
+    update(
+            root,
+            1,
+            "설계 묶음",
+            """
+            {"wbs.name":"설계 묶음","wbs.level":"요약","wbs.order":1,
+             "wbs.phase":"설계","wbs.code":"D-100","wbs.size":"3주"}
+            """)
+        .andExpect(status().isOk());
+
+    items("", viewer)
+        .andExpect(responseSchema("get", ITEMS, 200))
+        .andExpect(jsonPath("$.items[0].phase").value("설계"))
+        .andExpect(jsonPath("$.items[1].id").value(child))
+        .andExpect(jsonPath("$.items[1].phase").value("설계"))
+        .andExpect(jsonPath("$.items[1].field_values['wbs.phase']").doesNotExist())
+        .andExpect(jsonPath("$.items[2].phase").doesNotExist());
+    items("?filter=phase:eq:설계", viewer)
+        .andExpect(jsonPath("$.total").value(2))
+        .andExpect(jsonPath("$.items[1].id").value(child));
+    items("?sort=-phase", viewer).andExpect(jsonPath("$.items[0].id").value(root));
+    items("?filter=phase:eq:없는 단계", viewer).andExpect(status().isUnprocessableContent());
+
+    // 같은 앞 작업에 종류가 다른 의존이 둘이면 앞 작업 줄도 둘 — 종류가 함께 실린다
+    link(other, child, "실행 선행", 1, admin).andExpect(status().isOk());
+    link(other, child, "검증 의존", 1, admin).andExpect(status().isOk());
+    items("", viewer)
+        .andExpect(responseSchema("get", ITEMS, 200))
+        .andExpect(jsonPath("$.items[2].predecessors.length()").value(2))
+        .andExpect(jsonPath("$.items[2].predecessors[0].id").value(child))
+        .andExpect(jsonPath("$.items[2].predecessors[0].kind").value("검증 의존"))
+        .andExpect(jsonPath("$.items[2].predecessors[1].kind").value("실행 선행"));
+  }
+
+  @Test
+  void 가져온_실제_시작과_끝은_만들_때만_적고_상태를_바꾸기_전까지_그날로_보인다() throws Exception {
+    String id =
+        flows
+            .body(
+                create(
+                        "지난 일",
+                        """
+                        {"wbs.name":"지난 일","wbs.done":"기준","wbs.level":"작업 패키지","wbs.order":1,
+                         "wbs.status":"완료","wbs.actual_start_src":"2026-11-02","wbs.actual_end_src":"2026-11-05"}
+                        """)
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    create(
+            "거꾸로",
+            """
+            {"wbs.name":"거꾸로","wbs.done":"기준","wbs.level":"작업 패키지","wbs.order":2,
+             "wbs.actual_start_src":"2026-11-05","wbs.actual_end_src":"2026-11-02"}
+            """)
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/field_values/wbs.actual_end_src"));
+
+    JsonNode first = flows.body(items("", viewer).andExpect(responseSchema("get", ITEMS, 200)));
+    assertThat(OffsetDateTime.parse(first.at("/items/0/actual_start").asString()).toInstant())
+        .isEqualTo(Instant.parse("2026-11-01T15:00:00Z"));
+    assertThat(OffsetDateTime.parse(first.at("/items/0/actual_end").asString()).toInstant())
+        .isEqualTo(Instant.parse("2026-11-04T15:00:00Z"));
+
+    // 고칠 때는 앞 버전의 값을 그대로 이어야 한다 — 바꾸거나 빼면 저장하지 않는다
+    update(
+            id,
+            1,
+            "지난 일",
+            """
+            {"wbs.name":"지난 일","wbs.done":"기준","wbs.level":"작업 패키지","wbs.order":1,
+             "wbs.status":"완료","wbs.actual_start_src":"2026-11-03","wbs.actual_end_src":"2026-11-05"}
+            """)
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.errors[0].field").value("/field_values/wbs.actual_start_src"));
+    update(
+            id,
+            1,
+            "지난 일",
+            "{\"wbs.name\":\"지난 일\",\"wbs.done\":\"기준\",\"wbs.level\":\"작업 패키지\",\"wbs.order\":1}")
+        .andExpect(status().isUnprocessableContent());
+
+    // 완료에서 벗어났다 다시 완료가 되면 끝은 그때다(가져온 시작은 그대로)
+    String moving =
+        """
+        {"wbs.name":"지난 일","wbs.done":"기준","wbs.level":"작업 패키지","wbs.order":1,
+         "wbs.status":"%s","wbs.actual_start_src":"2026-11-02","wbs.actual_end_src":"2026-11-05"}
+        """;
+    update(id, 1, "지난 일", moving.formatted("진행 중")).andExpect(status().isOk());
+    items("", viewer).andExpect(jsonPath("$.items[0].actual_end").doesNotExist());
+    update(id, 2, "지난 일", moving.formatted("완료")).andExpect(status().isOk());
+    JsonNode again = flows.body(items("", viewer));
+    assertThat(OffsetDateTime.parse(again.at("/items/0/actual_start").asString()).toInstant())
+        .isEqualTo(Instant.parse("2026-11-01T15:00:00Z"));
+    assertThat(OffsetDateTime.parse(again.at("/items/0/actual_end").asString()).toInstant())
+        .isAfter(Instant.parse("2026-11-30T00:00:00Z"));
+  }
+
+  @Test
+  void 상태는_담당과_프로젝트_관리자가_고르고_담당의_편집_권한이_줄에_실린다() throws Exception {
+    Cookie editor = flows.workSession(owner, "editor@example.test", Seeds.MEMBER_ROLE);
+    flows.grantProjectRole(owner, editor, Seeds.PROJECT_MEMBER_ROLE, project);
+    String id = work("화면 구현", "작업 패키지", null, 1);
+    String watched = work("검수", "작업 패키지", null, 2);
+    String picked =
+        """
+        {"base_version":%d,"title":"화면 구현","field_values":{"wbs.name":"화면 구현",
+         "wbs.done":"끝났다고 볼 기준","wbs.level":"작업 패키지","wbs.order":1,"wbs.status":"진행 중"%s}}
+        """;
+
+    // 쓰기 권한이 있어도 담당이 아니면 상태를 고르지 못한다 — 다른 칸은 고친다
+    mvc.perform(flows.put("/api/v1/records/" + id, picked.formatted(1, ""), editor))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + id,
+                """
+                {"base_version":1,"title":"화면 구현","field_values":{"wbs.name":"화면 구현",
+                 "wbs.done":"끝났다고 볼 기준","wbs.level":"작업 패키지","wbs.order":1,"wbs.size":"2일"}}
+                """,
+                editor))
+        .andExpect(status().isOk());
+    // 상태를 골라 만드는 것도 담당을 정할 수 있는 사람만
+    mvc.perform(
+            flows.write(
+                "/api/v1/projects/" + project + "/records",
+                """
+                {"kind":"WBS 요소","title":"바로 시작","field_values":{"wbs.name":"바로 시작",
+                 "wbs.done":"기준","wbs.level":"작업 패키지","wbs.order":3,"wbs.status":"진행 중"}}
+                """,
+                editor))
+        .andExpect(status().isForbidden());
+
+    // 담당이 되면 고른다 — 프로젝트 관리자(담당을 정할 수 있는 사람)는 담당이 아니어도 고른다
+    assign(id, member("editor@example.test"));
+    mvc.perform(
+            flows.put("/api/v1/records/" + id, picked.formatted(2, ",\"wbs.size\":\"2일\""), editor))
+        .andExpect(status().isOk());
+    pick(watched, 1, "검수", "차단", 2);
+
+    // 담당인데 고칠 수 없는 사람 — 보는 권한만 있는 구성원
+    assign(watched, member("viewer@example.test"));
+    items("", viewer)
+        .andExpect(responseSchema("get", ITEMS, 200))
+        .andExpect(jsonPath("$.items[0].assignee.can_edit").value(true))
+        .andExpect(jsonPath("$.items[1].assignee.can_edit").value(false));
+    mvc.perform(get("/api/v1/records/" + watched + "/assignment").cookie(viewer))
+        .andExpect(responseSchema("get", "/api/v1/records/{record_id}/assignment", 200))
+        .andExpect(jsonPath("$.shown_assignee.can_edit").value(false));
+  }
+
+  private void assign(String record, String member) throws Exception {
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record + "/assignment",
+                "{\"member_id\":\"%s\",\"current_assignment_id\":null}".formatted(member),
+                owner))
+        .andExpect(status().isOk());
   }
 
   private String member(String email) throws Exception {

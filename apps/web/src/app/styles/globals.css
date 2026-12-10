@@ -85,9 +85,35 @@ body:has(.app-shell) {
 }
 .shell-menu {
   grid-column: 1;
-  width: var(--mlaa-size-sidebar-width);
+  width: var(--shell-menu, var(--mlaa-size-sidebar-width));
   min-height: 0;
   min-width: 0;
+}
+.shell-menu-resize {
+  position: absolute;
+  inset: 0 auto 0 calc(var(--shell-menu) - var(--mlaa-space-1));
+  width: var(--mlaa-space-2);
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+}
+.shell-menu-resize::after {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--mlaa-space-1) - 1px);
+  background: transparent;
+}
+.shell-menu-resize:hover::after,
+.shell-menu-resize:focus-visible::after,
+.shell-resizing .shell-menu-resize::after {
+  background: var(--mlaa-color-brand-primary);
+}
+.shell-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+.shell-resizing * {
+  transition: none !important;
 }
 .shell-menu-rail {
   width: var(--mlaa-size-sidebar-width-icon);

@@ -128,7 +128,8 @@ export function ProfilePage() {
           ) : null}
           {me ? (
             <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-lg">
-              <dt className="text-text-muted">{t('me.prof.name')}</dt>
+              {/* 고치는 동안에는 입력 칸이 이름표를 가지므로 왼쪽 이름표는 자리만 둔다 */}
+              <dt className={editing ? 'invisible' : 'text-text-muted'}>{t('me.prof.name')}</dt>
               <dd className="font-semibold text-text-strong">
                 {editing ? (
                   <form

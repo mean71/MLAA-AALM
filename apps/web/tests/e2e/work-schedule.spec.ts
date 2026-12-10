@@ -269,6 +269,16 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await expect(member.getByText('끝나지 않음')).toBeVisible();
     await shot(member, '작업-상세-선후-작업');
     checked['작업 상세 — 선후 작업'] = await unnamed(member);
+    // 같은 의존을 그래프로 — 앞 작업 · 이 작업 두 상자와 선 하나, 상자를 고르면 그 작업으로 간다
+    await member.getByRole('tab', { name: '그래프' }).click();
+    await expect(member).toHaveURL(/order=graph/);
+    const around = member.getByRole('group', { name: '의존 그래프 — 상자 2 · 선 1' });
+    await expect(around).toBeVisible();
+    await expect(member.getByText('앞 작업 1 · 뒤 작업 0 · 선 1', { exact: false })).toBeVisible();
+    await shot(member, '작업-상세-의존-그래프');
+    checked['작업 상세 — 의존 그래프'] = await unnamed(member);
+    await member.getByRole('tab', { name: '표', exact: true }).click();
+    await expect(member).not.toHaveURL(/order=graph/);
     // 앞 작업이 끝나지 않아 「준비 안 됨」이고, 기다리는 것이 머리에 보인다
     await expect(member.getByText('준비 안 됨', { exact: true })).toBeVisible();
     await expect(member.getByText(/^기다리는 것\(앞 작업\): /)).toBeVisible();
@@ -411,6 +421,11 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await net.getByRole('button', { name: /^1\.2 로그인 화면 —/ }).click();
     const chosen = member.getByRole('complementary', { name: '고른 작업' });
     await expect(chosen.getByRole('link', { name: /패스키 등록 화면$/ })).toBeVisible();
+    // 옆 상자의 머리 — 번호 · 이름 · 단계 · 상태 · 담당, 그리고 같은 선행을 기다리는 작업
+    await expect(chosen.getByRole('heading', { name: '1.2 로그인 화면' })).toBeVisible();
+    await expect(chosen.getByText('단계 설계')).toBeVisible();
+    await expect(chosen.getByText(/^담당 /)).toBeVisible();
+    await expect(chosen.getByText('같은 선행을 기다리는 다른 작업이 없습니다')).toBeVisible();
     await shot(member, '작업-네트워크');
     checked['네트워크'] = await unnamed(member);
     await member.setViewportSize({ width: 390, height: 844 });
@@ -493,6 +508,7 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     '작업 상세 — 이력': [],
     '작업 상세 — 머리 · 본문': [],
     '작업 상세 — 선후 작업': [],
+    '작업 상세 — 의존 그래프': [],
     간트: [],
     '간트 — 옆 상자 편집': [],
     네트워크: [],

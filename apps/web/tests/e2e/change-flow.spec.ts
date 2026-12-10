@@ -516,6 +516,9 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(form.getByText('해결 유형을 골라 주세요')).toBeVisible();
       await form.getByRole('radio', { name: '갱신함' }).check();
       await form.getByLabel('갱신한 버전').selectOption('2');
+      // 닫기 전에 원인 기록의 앞 버전과 바뀐 버전의 차이를 본다
+      const compare = writer.getByRole('region', { name: '두 버전 비교' });
+      await expect(compare.getByRole('table')).toBeVisible();
       await shot(writer, '재확인-닫기-갱신함');
       const closed = writer.waitForResponse(
         (response) =>
@@ -670,6 +673,8 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(writer.getByRole('button', { name: /낡음 · / })).toHaveCount(0);
       // 거른 목록이 다 뜬 뒤에 — 반영된 묶음만 남는다
       await expect(writer.getByRole('button', { name: /반영됨 · \d+건/ })).toBeVisible();
+      // 대상 기록 칸은 기록의 번호 · 제목이 뜬 뒤에 본다
+      await expect(writer.getByRole('table').getByText('…', { exact: true })).toHaveCount(0);
       await shot(writer, '변경-요청-목록-묶기');
       await writer.getByRole('button', { name: '거르기 풀기' }).click();
       await writer.getByLabel('묶기', { exact: true }).selectOption('');

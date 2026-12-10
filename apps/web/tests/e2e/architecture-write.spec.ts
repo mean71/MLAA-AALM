@@ -108,7 +108,7 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await member.getByRole('button', { name: '시나리오 · 제약 더하기' }).click();
     const panel = member.getByRole('complementary', { name: /더하기 — 품질 속성 시나리오/ });
     await panel.getByLabel('이름').fill('목록이 빨리 뜬다');
-    await panel.getByLabel('품질 속성').fill('성능');
+    await panel.getByLabel('품질 속성', { exact: true }).fill('성능');
     await panel.getByLabel('자극', { exact: true }).fill('목록을 연다');
     await panel.getByLabel('응답', { exact: true }).fill('목록이 보인다');
     await panel.getByLabel(/^목표치\s*선택$/).fill('2');

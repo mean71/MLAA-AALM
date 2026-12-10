@@ -12,10 +12,18 @@ import { Skeleton } from '../../../../shared/ui/base/skeleton';
 import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import { Tabs } from '../../../../shared/ui/base/tabs';
 import { ErrorState } from '../../../../shared/ui/state/state-panel';
-import { TrashConfirm, trashSummary } from '../../../foundation/records';
+import {
+  readLatestRecord,
+  TrashConfirm,
+  TrashList,
+  trashSummary,
+  type TrashTarget,
+} from '../../../foundation/records';
 import { RecordHistoryPanel } from '../../../overview';
 import { useInterfaceDetail, useInterfaceLinks } from '../api/interfaces';
+import { ApiFieldWritePanel } from './api-field-write';
 import { ApiWritePanel, useApiScreen, useCanWriteApi } from './api-write';
+import { sideOfLoc, type FieldSide } from '../model/api-field-screen';
 import { readRows, sourceText, splitFields, stateTone } from '../model/interfaces';
 import { MethodChip, Pager } from './parts';
 
@@ -35,15 +43,25 @@ function recordPath(projectId: string, kind: string, id: string, no: string): st
   return null;
 }
 
+/** 칸 줄의 동작 — 본문이 받아 옆 패널 · 휴지통 확인을 연다 */
+interface FieldActions {
+  add: (side: FieldSide) => void;
+  edit: (field: InterfaceField) => void;
+  trash: (field: InterfaceField) => void;
+}
+
 /** 칸 표 하나 — 요청 칸 · 응답 칸(상태 코드마다) */
 function FieldTable({
   label,
   fields,
   withLoc,
+  actions,
 }: {
   label: string;
   fields: readonly InterfaceField[];
   withLoc: boolean;
+  /** 줄 동작(편집 · 휴지통으로) — 쓸 수 있을 때만 준다 */
+  actions?: FieldActions;
 }) {
   return (
     <div className="overflow-x-auto rounded-card border border-surface-border bg-surface-raised">
@@ -76,6 +94,11 @@ function FieldTable({
             <th scope="col" className={TH}>
               원천 컬럼 또는 계산 규칙
             </th>
+            {actions ? (
+              <th scope="col" className={TH}>
+                동작
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -97,6 +120,21 @@ function FieldTable({
                   {field.example ?? ''}
                 </td>
                 <td className={cn(TD, source.missing && 'text-tone-warning-fg')}>{source.text}</td>
+                {actions ? (
+                  <td className={cn(TD, 'whitespace-nowrap')}>
+                    <span className="flex gap-2">
+                      <Button aria-label={field.name + ' 편집'} onClick={() => actions.edit(field)}>
+                        편집
+                      </Button>
+                      <Button
+                        aria-label={field.name + ' 휴지통으로'}
+                        onClick={() => actions.trash(field)}
+                      >
+                        휴지통으로
+                      </Button>
+                    </span>
+                  </td>
+                ) : null}
               </tr>
             );
           })}
@@ -107,7 +145,7 @@ function FieldTable({
 }
 
 /** 본문 — 요약 칸(읽기) · 요청 칸 · 응답 칸 · 오류 코드 · 다루는 테이블 · 쓰는 화면 */
-function BodyTab({ detail }: { detail: InterfaceDetail }) {
+function BodyTab({ detail, actions }: { detail: InterfaceDetail; actions?: FieldActions }) {
   const { request, response } = splitFields(detail.fields);
   return (
     <div data-screen-id="PG-DSN-31-T1" className="flex flex-col gap-5">
@@ -132,17 +170,35 @@ function BodyTab({ detail }: { detail: InterfaceDetail }) {
         ))}
       </dl>
       <section aria-label="요청 칸 표" data-design-id="PG-DSN-31-T1:t-req">
-        <h4 className="mb-2 text-md font-bold text-text-strong">요청 칸 {request.length}</h4>
+        <div className="mb-2 flex flex-wrap items-center gap-3">
+          <h4 className="text-md font-bold text-text-strong">요청 칸 {request.length}</h4>
+          {actions ? (
+            <Button data-design-id="PG-DSN-31-T1:b-req" onClick={() => actions.add('request')}>
+              요청 칸 더하기
+            </Button>
+          ) : null}
+        </div>
         {request.length ? (
-          <FieldTable label="요청 칸 표" fields={request} withLoc />
+          <FieldTable label="요청 칸 표" fields={request} withLoc actions={actions} />
         ) : (
-          <p className="text-md text-text-muted">요청 칸이 없습니다</p>
+          <p className="text-md text-text-muted">
+            {actions
+              ? '요청 칸이 없습니다 — [요청 칸 더하기]로 경로 · 질의 · 머리 · 본문의 칸을 적습니다'
+              : '요청 칸이 없습니다'}
+          </p>
         )}
       </section>
       <section aria-label="응답 칸 표" data-design-id="PG-DSN-31-T1:t-res">
-        <h4 className="mb-2 text-md font-bold text-text-strong">
-          응답 칸 {response.reduce((sum, group) => sum + group.fields.length, 0)}
-        </h4>
+        <div className="mb-2 flex flex-wrap items-center gap-3">
+          <h4 className="text-md font-bold text-text-strong">
+            응답 칸 {response.reduce((sum, group) => sum + group.fields.length, 0)}
+          </h4>
+          {actions ? (
+            <Button data-design-id="PG-DSN-31-T1:b-res" onClick={() => actions.add('response')}>
+              응답 칸 더하기
+            </Button>
+          ) : null}
+        </div>
         {response.length ? (
           <div className="flex flex-col gap-3">
             {response.map((group) => (
@@ -152,12 +208,17 @@ function BodyTab({ detail }: { detail: InterfaceDetail }) {
                   label={'응답 칸 표 — ' + group.status}
                   fields={group.fields}
                   withLoc={false}
+                  actions={actions}
                 />
               </div>
             ))}
           </div>
         ) : (
-          <p className="text-md text-text-muted">응답 칸이 없습니다</p>
+          <p className="text-md text-text-muted">
+            {actions
+              ? '응답 칸이 없습니다 — [응답 칸 더하기]로 상태 코드마다 돌려주는 칸을 적습니다'
+              : '응답 칸이 없습니다'}
+          </p>
         )}
       </section>
       <section aria-label="오류 코드 표" data-design-id="PG-DSN-31-T1:t-err">
@@ -342,6 +403,11 @@ export function InterfaceDetailPanel({
   // 편집 옆 패널 · 휴지통으로 옮기기 확인(그 자리에서 한 번)
   const [editing, setEditing] = useState(false);
   const [trashing, setTrashing] = useState(false);
+  // 칸 옆 패널(id가 없으면 새 칸) · 휴지통으로 옮길 칸 · 칸 휴지통 보기
+  const [fieldWriting, setFieldWriting] = useState<{ side: FieldSide; id?: string } | null>(null);
+  const [fieldTrashing, setFieldTrashing] = useState<TrashTarget | null>(null);
+  const [fieldBin, setFieldBin] = useState(false);
+  const [binPage, setBinPage] = useState(1);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const loaded = Boolean(detail.data);
@@ -375,6 +441,42 @@ export function InterfaceDetailPanel({
   const data = detail.data;
   // 승인된 적이 없는 초안만 여기서 고치고 휴지통으로 옮긴다 — 승인된 인터페이스는 변경 요청으로
   const draft = data.state === '초안';
+  // 칸은 이 인터페이스가 초안일 때만 여기서 더하고 고친다
+  const fieldActions: FieldActions | undefined =
+    canWrite && draft
+      ? {
+          add: (side) => {
+            setNote(null);
+            setEditing(false);
+            setFieldTrashing(null);
+            setTab('body');
+            setFieldWriting({ side });
+          },
+          edit: (field) => {
+            setNote(null);
+            setEditing(false);
+            setFieldTrashing(null);
+            setFieldWriting({ side: sideOfLoc(field.loc), id: field.id });
+          },
+          trash: (field) => {
+            setNote(null);
+            setFieldWriting(null);
+            // 휴지통으로 옮기려면 그 칸의 지금 버전이 있어야 한다 — 누른 칸만 읽는다
+            void readLatestRecord(field.id)
+              .then((latest) =>
+                setFieldTrashing({
+                  id: field.id,
+                  no: field.no,
+                  title: field.name,
+                  version: latest.version ?? 1,
+                }),
+              )
+              .catch(() =>
+                setNote({ ok: false, text: '그 칸을 읽지 못했습니다 — 다시 눌러 주세요' }),
+              );
+          },
+        }
+      : undefined;
   return (
     <section
       aria-labelledby={'ifc-head-' + recordId}
@@ -409,6 +511,7 @@ export function InterfaceDetailPanel({
                 onClick={() => {
                   setNote(null);
                   setTrashing(false);
+                  setFieldWriting(null);
                   setEditing(true);
                 }}
               >
@@ -489,7 +592,61 @@ export function InterfaceDetailPanel({
               onChange={setTab}
             >
               {tab === 'body' ? (
-                <BodyTab detail={data} />
+                <>
+                  {fieldTrashing ? (
+                    <div className="mb-3">
+                      <TrashConfirm
+                        projectId={projectId}
+                        targets={[fieldTrashing]}
+                        onCancel={() => setFieldTrashing(null)}
+                        onDone={(results) => {
+                          setFieldTrashing(null);
+                          const summary = trashSummary(results);
+                          setNote(
+                            summary.failed
+                              ? { ok: false, text: summary.failed }
+                              : {
+                                  ok: true,
+                                  text: '칸을 휴지통으로 옮겼습니다 — 「칸 휴지통 보기」에서 복원합니다',
+                                },
+                          );
+                          void detail.refetch();
+                        }}
+                      />
+                    </div>
+                  ) : null}
+                  <BodyTab detail={data} actions={fieldActions} />
+                  {canWrite ? (
+                    <div className="mt-4">
+                      <Button
+                        aria-pressed={fieldBin}
+                        onClick={() => {
+                          setFieldBin(!fieldBin);
+                          void detail.refetch();
+                        }}
+                      >
+                        {fieldBin ? '칸 휴지통 닫기' : '칸 휴지통 보기'}
+                      </Button>
+                      {fieldBin ? (
+                        <div className="mt-2">
+                          <p className="mb-2 text-sm text-text-muted">
+                            이 프로젝트의 모든 인터페이스에서 휴지통으로 옮긴 칸입니다 — 복원한 뒤
+                            닫으면 표에 다시 보입니다
+                          </p>
+                          <TrashList
+                            projectId={projectId}
+                            kind="API 칸"
+                            label="휴지통의 칸"
+                            canWrite={canWrite}
+                            page={binPage}
+                            size={25}
+                            onPage={setBinPage}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </>
               ) : tab === 'history' ? (
                 <RecordHistoryPanel
                   recordId={recordId}
@@ -510,6 +667,22 @@ export function InterfaceDetailPanel({
               )}
             </Tabs>
           </div>
+          {fieldWriting ? (
+            <ApiFieldWritePanel
+              key={fieldWriting.id ?? 'new-' + fieldWriting.side}
+              projectId={projectId}
+              apiId={recordId}
+              apiLabel={`${data.no} ${data.title ?? ''}`.trim()}
+              side={fieldWriting.side}
+              recordId={fieldWriting.id}
+              onClose={() => setFieldWriting(null)}
+              onSaved={() => {
+                setFieldWriting(null);
+                setNote({ ok: true, text: '칸을 저장했습니다' });
+                void detail.refetch();
+              }}
+            />
+          ) : null}
           {editing ? (
             <ApiWritePanel
               projectId={projectId}

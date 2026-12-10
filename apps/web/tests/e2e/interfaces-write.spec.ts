@@ -453,3 +453,147 @@ test('조회 정의를 만들고 고치고, 휴지통에 넣었다가 되살린�
   expect(recordFailures).toEqual([]);
   await memberContext.close();
 });
+
+// 요청 칸 · 응답 칸 — 인터페이스 본문에서 더하고, 응답 칸에 원천 컬럼을 잇고, 고치고, 휴지통으로 옮겼다가 복원한다
+test('요청 칸과 응답 칸을 더하고, 원천 컬럼을 잇고, 휴지통에 넣었다가 되살린다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const tag = String(Date.now());
+  await addVirtualAuthenticator(context, page);
+  await signupOwnerAndLogin(page, tag);
+  const issued = await issueMember(page, tag, ROLE);
+
+  const memberContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const member = await memberContext.newPage();
+  await addVirtualAuthenticator(memberContext, member);
+  const failures = collectFailures(member);
+  await activateMember(member, issued, { standInForCheck: false });
+
+  await member.getByRole('button', { name: '프로젝트 만들기' }).click();
+  await member.getByLabel('프로젝트 이름').fill(`칸 편집 프로젝트 ${tag.slice(-6)}`);
+  await member.getByRole('button', { name: '만들기', exact: true }).click();
+  await enterRequirements(member);
+  const projectId = new URL(member.url()).pathname.split('/')[2]!;
+  const records = `/api/v1/projects/${projectId}/records`;
+  const withoutSource = async () => {
+    const summary = await member.evaluate(
+      async (url) => (await (await fetch(url)).json()) as Record<string, number>,
+      `/api/v1/projects/${projectId}/interfaces/summary`,
+    );
+    return summary.response_fields_without_source;
+  };
+
+  let apiId = '';
+  await test.step('인터페이스 하나와 테이블 · 컬럼 둘을 먼저 둔다', async () => {
+    const api = await send(member, 'POST', records, {
+      kind: 'API',
+      title: '요구 목록',
+      field_values: { 'api.method': 'GET', 'api.path': '/api/v1/requirements' },
+    });
+    expect(api.status).toBe(201);
+    apiId = String(api.body.id);
+    const table = await send(member, 'POST', records, {
+      kind: '테이블',
+      title: '요구',
+      field_values: { 'tbl.lname': '요구', 'tbl.type': '기본', 'tbl.view': '둘 다' },
+    });
+    expect(table.status).toBe(201);
+    for (const [order, name] of [
+      [1, '요구 제목'],
+      [2, '요구 상태'],
+    ] as const) {
+      const column = await send(member, 'POST', records, {
+        kind: '컬럼',
+        title: name,
+        field_values: {
+          'col.table': table.body.id,
+          'col.order': order,
+          'col.lname': name,
+          'col.notnull': true,
+          'col.pii': false,
+          'col.enc': false,
+          'col.view': '둘 다',
+        },
+      });
+      expect(column.status).toBe(201);
+    }
+  });
+
+  const detail = member.getByRole('region', { name: /^API-\d+ 요구 목록$/ });
+  const requestTable = detail.getByRole('table', { name: '요청 칸 표' });
+  const responseTable = detail.getByRole('table', { name: '응답 칸 표 — 200' });
+
+  await test.step('요청 칸 더하기 — 빈 칸은 그 칸 아래에 알리고, 저장하면 요청 칸 표에 한 줄 는다', async () => {
+    await member.goto(`/projects/${projectId}/design/interfaces?open=${apiId}`);
+    await expect(detail).toContainText('[요청 칸 더하기]로');
+    await detail.getByRole('button', { name: '요청 칸 더하기' }).click();
+    const panel = detail.getByRole('complementary', { name: '요청 칸 더하기' });
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel.getByText('이름을 적어 주세요')).toBeVisible();
+    await expect(panel.getByText('타입을(를) 정해 주세요')).toBeVisible();
+    await panel.getByLabel('이름').fill('page');
+    await expect(panel.getByLabel('위치')).toHaveValue('질의');
+    await panel.getByLabel('타입').fill('integer');
+    await panel.getByLabel('예시 값').fill('1');
+    await shot(member, 'field-request-new-panel');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(detail.getByText('칸을 저장했습니다')).toBeVisible();
+    await expect(requestTable.getByRole('row', { name: /page/ })).toContainText('integer');
+    await expect(requestTable.getByRole('row', { name: /page/ })).toContainText('질의');
+  });
+
+  await test.step('응답 칸 더하기 — 원천이 없으면 「원천 없음」으로 보이고 현황의 수에 든다', async () => {
+    await detail.getByRole('button', { name: '응답 칸 더하기' }).click();
+    const panel = detail.getByRole('complementary', { name: '응답 칸 더하기' });
+    await expect(panel.getByLabel('상태 코드')).toHaveValue('200');
+    await panel.getByLabel('이름').fill('title');
+    await panel.getByLabel('타입').fill('string');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(detail.getByText('칸을 저장했습니다')).toBeVisible();
+    await expect(responseTable.getByRole('row', { name: /title/ })).toContainText('원천 없음');
+    expect(await withoutSource()).toBe(1);
+  });
+
+  await test.step('응답 칸을 편집해 원천 컬럼을 찾아 잇는다 — 현황의 「원천 없는 응답 칸」이 1 준다', async () => {
+    await responseTable.getByRole('button', { name: 'title 편집' }).click();
+    const panel = detail.getByRole('complementary', { name: '응답 칸 고치기' });
+    await expect(panel.getByLabel('이름')).toHaveValue('title');
+    const finder = detail.getByRole('region', { name: '원천 컬럼 찾기' });
+    await finder.getByLabel('원천 컬럼 찾기').fill('요구 제목');
+    await finder.getByRole('button', { name: '찾기' }).click();
+    await expect(finder.getByRole('status')).toContainText('맞는 컬럼 1개');
+    await panel.getByLabel('원천 컬럼').selectOption({ label: /요구 제목/ });
+    await shot(member, 'field-response-source');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(detail.getByText('칸을 저장했습니다')).toBeVisible();
+    await expect(responseTable.getByRole('row', { name: /title/ })).toContainText('요구 제목');
+    await expect(responseTable.getByRole('row', { name: /title/ })).not.toContainText('원천 없음');
+    expect(await withoutSource()).toBe(0);
+    await shot(member, 'field-tables');
+  });
+
+  await test.step('요청 칸을 휴지통으로 옮기고 칸 휴지통에서 되살린다', async () => {
+    await requestTable.getByRole('button', { name: 'page 휴지통으로' }).click();
+    await detail
+      .getByRole('group', { name: '휴지통으로 옮기기' })
+      .getByRole('button', { name: '휴지통으로 옮기기' })
+      .click();
+    await expect(detail.getByText('칸을 휴지통으로 옮겼습니다', { exact: false })).toBeVisible();
+    await expect(detail).toContainText('[요청 칸 더하기]로');
+    await detail.getByRole('button', { name: '칸 휴지통 보기' }).click();
+    const bin = detail.getByRole('table', { name: '휴지통의 칸' });
+    await expect(bin.getByRole('row', { name: /page/ })).toBeVisible();
+    await shot(member, 'field-trash');
+    await bin.getByRole('button', { name: /복원/ }).click();
+    await expect(member.getByText('복원했습니다')).toBeVisible();
+    await detail.getByRole('button', { name: '칸 휴지통 닫기' }).click();
+    await expect(requestTable.getByRole('row', { name: /page/ })).toBeVisible();
+  });
+
+  const recordFailures = failures.filter((line) => /\/api\/v1\/(projects|records)/.test(line));
+  expect(recordFailures).toEqual([]);
+  await memberContext.close();
+});

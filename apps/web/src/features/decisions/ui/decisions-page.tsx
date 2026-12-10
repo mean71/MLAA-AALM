@@ -281,7 +281,7 @@ function DecisionRecords({
         <>
           <ValueChips
             designId="PG-COM-12:f-chip"
-            label="상태 칩"
+            label="빠른 거르기"
             values={STATUS_CHOICES}
             chosen={status ? [status] : []}
             onToggle={(value) => update('status', value === status ? '' : value)}

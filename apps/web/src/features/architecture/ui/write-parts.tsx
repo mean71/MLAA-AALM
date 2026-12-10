@@ -42,7 +42,8 @@ export function fieldProblem(field: string, message: string): HttpError {
     status: 422,
     code: 'value_check_failed',
     title: message,
-    detail: message,
+    // 까닭은 그 칸 아래에 보인다 — 폼 아래에는 같은 글을 되풀이하지 않는다
+    detail: '표시한 칸을 확인해 주세요',
     errors: [{ field, code: 'value_check_failed', message }],
     requestId: null,
   });

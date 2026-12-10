@@ -3007,6 +3007,100 @@ export const zHomeSummary = z.object({
     })
 });
 
+export const zTechStackCounts = z.object({
+    required: z.int(),
+    filled: z.int(),
+    not_applicable: z.int(),
+    missing: z.int(),
+    version_missing: z.int()
+});
+
+export const zTechStackItem = z.object({
+    id: z.string(),
+    name: z.string(),
+    level: z.string(),
+    why: z.string(),
+    values: z.array(z.string()).optional(),
+    visible: z.boolean(),
+    required: z.boolean(),
+    followed_by: z.string().optional(),
+    version_required: z.boolean(),
+    state: z.string().optional()
+});
+
+export const zTechStackGroup = z.object({
+    id: z.string(),
+    name: z.string(),
+    visible: z.boolean(),
+    missing: z.int(),
+    version_missing: z.int(),
+    items: z.array(zTechStackItem)
+});
+
+export const zTechStackUsed = z.object({
+    link_id: z.uuid(),
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string()
+});
+
+export const zTechStackBasis = z.object({
+    link_id: z.uuid(),
+    endable: z.boolean(),
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string(),
+    context: z.string().optional(),
+    options: z.string().optional(),
+    result: z.string().optional()
+});
+
+export const zTechStackSelection = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    name: z.string(),
+    description: z.string().optional(),
+    phase: z.string(),
+    std_item: z.string().optional(),
+    sel_state: z.string(),
+    na_reason: z.string().optional(),
+    app_id: z.uuid().optional(),
+    stage: z.string().optional(),
+    icon: z.string().optional(),
+    tech_ver: z.string().optional(),
+    pin: z.string().optional(),
+    eol: z.string().optional(),
+    license: z.string().optional(),
+    version_missing: z.boolean(),
+    used_by: z.array(zTechStackUsed),
+    decisions: z.array(zTechStackBasis),
+    version: z.int(),
+    approved: z.boolean()
+});
+
+export const zTechStackApp = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string(),
+    ckind: z.string().optional(),
+    version: z.int()
+});
+
+export const zTechStackPlacement = z.object({
+    link_id: z.uuid(),
+    node_id: z.uuid(),
+    container_id: z.uuid()
+});
+
+export const zArchitectureStack = z.object({
+    catalog_version: z.string(),
+    counts: zTechStackCounts,
+    groups: z.array(zTechStackGroup),
+    selections: z.array(zTechStackSelection),
+    apps: z.array(zTechStackApp),
+    placements: z.array(zTechStackPlacement)
+});
+
 /**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
@@ -8862,6 +8956,15 @@ export const zGetProjectsProjectIdArchitectureStructureQuery = z.object({
  * 성공
  */
 export const zGetProjectsProjectIdArchitectureStructureResponse = zArchitectureStructure;
+
+export const zGetProjectsProjectIdArchitectureStackPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdArchitectureStackResponse = zArchitectureStack;
 
 export const zGetProjectsProjectIdScreensPath = z.object({
     project_id: z.uuid()

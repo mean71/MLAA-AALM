@@ -74,7 +74,7 @@ function Links({
 
 /**
  * 드라이버 · 결정 · 위험 — 구조를 정하게 만든 품질 속성 시나리오와 제약, 그 드라이버 · 요소에 이은 결정과 위험. 줄을 고르면 옆 상세에서 이은 요구 ·
- * 결정으로 건너간다. 쓰기(시나리오 · 제약 더하기 · 편집)는 두지 않는다.
+ * 결정으로 건너간다. 쓰기 권한이 있으면 시나리오 · 제약 줄마다 [편집] · [삭제](휴지통)가 있다.
  */
 export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
   const [params, setParams] = useSearchParams();
@@ -125,6 +125,25 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
       ),
     [data, only],
   );
+  const rowActions: RowActions | undefined = canWrite
+    ? {
+        edit: (next) => {
+          setRemoving(null);
+          setPicked(null);
+          openWriting({ kind: next.kind, id: next.row.id });
+        },
+        remove: (next) => {
+          setWriting(null);
+          setNotice(null);
+          setRemoving({
+            id: next.row.id,
+            no: next.row.no,
+            title: next.row.title,
+            version: next.row.version,
+          });
+        },
+      }
+    : undefined;
   const setTab = (next: DriverTab) => {
     const p = new URLSearchParams(params);
     if (next === '품질 시나리오') p.delete('view');
@@ -253,11 +272,21 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
             >
               <div className="min-w-0">
                 {tab === '품질 시나리오' ? (
-                  <ScenarioTable rows={scenarios} picked={picked} onPick={setPicked} />
+                  <ScenarioTable
+                    rows={scenarios}
+                    picked={picked}
+                    onPick={setPicked}
+                    actions={rowActions}
+                  />
                 ) : tab === '유틸리티 트리' ? (
                   <UtilityTree rows={data.scenarios} />
                 ) : tab === '제약' ? (
-                  <ConstraintTable rows={constraints} picked={picked} onPick={setPicked} />
+                  <ConstraintTable
+                    rows={constraints}
+                    picked={picked}
+                    onPick={setPicked}
+                    actions={rowActions}
+                  />
                 ) : tab === '결정' ? (
                   <Table
                     designId="PG-DSN-09:t-dec"
@@ -452,11 +481,42 @@ function rowProps(on: boolean, pick: () => void) {
   };
 }
 
+interface RowActions {
+  edit: (target: Picked) => void;
+  remove: (target: Picked) => void;
+}
+
+/** 줄의 [편집] · [삭제] — 줄 누르기(옆에서 보기)와 겹치지 않게 사건을 여기서 멈춘다 */
+function RowButtons({ target, actions }: { target: Picked; actions: RowActions }) {
+  return (
+    <td className={CELL + ' whitespace-nowrap'}>
+      {(['편집', '삭제'] as const).map((name) => (
+        <button
+          key={name}
+          type="button"
+          aria-label={`${target.row.title} ${name}`}
+          className="mr-2 text-md text-text-link underline"
+          onKeyDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (name === '편집') actions.edit(target);
+            else actions.remove(target);
+          }}
+        >
+          {name}
+        </button>
+      ))}
+    </td>
+  );
+}
+
 function ScenarioTable({
   rows,
   picked,
   onPick,
+  actions,
 }: {
+  actions?: RowActions;
   rows: readonly ArchitectureScenario[];
   picked: Picked | null;
   onPick: (p: Picked) => void;
@@ -500,6 +560,11 @@ function ScenarioTable({
             <th scope="col" className={HEAD + ' w-20'}>
               드라이버
             </th>
+            {actions ? (
+              <th scope="col" className={HEAD + ' w-24'}>
+                <span className="sr-only">줄 동작</span>
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -547,12 +612,15 @@ function ScenarioTable({
                       '아님'
                     )}
                   </td>
+                  {actions ? (
+                    <RowButtons target={{ kind: 'scenario', row: s }} actions={actions} />
+                  ) : null}
                 </tr>
               );
             })
           ) : (
             <tr>
-              <td colSpan={10} className={CELL + ' py-4 text-text-muted'}>
+              <td colSpan={actions ? 11 : 10} className={CELL + ' py-4 text-text-muted'}>
                 품질 시나리오가 아직 없습니다
               </td>
             </tr>
@@ -567,7 +635,9 @@ function ConstraintTable({
   rows,
   picked,
   onPick,
+  actions,
 }: {
+  actions?: RowActions;
   rows: readonly ArchitectureConstraint[];
   picked: Picked | null;
   onPick: (p: Picked) => void;
@@ -583,6 +653,11 @@ function ConstraintTable({
                 {name}
               </th>
             ))}
+            {actions ? (
+              <th scope="col" className={HEAD}>
+                <span className="sr-only">줄 동작</span>
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -597,12 +672,15 @@ function ConstraintTable({
                   <td className={CELL}>{c.field_values['cns.source'] ?? '—'}</td>
                   <td className={CELL}>{c.field_values['cns.driver'] ? '예' : '아니오'}</td>
                   <td className={CELL}>{c.requirements.length}</td>
+                  {actions ? (
+                    <RowButtons target={{ kind: 'constraint', row: c }} actions={actions} />
+                  ) : null}
                 </tr>
               );
             })
           ) : (
             <tr>
-              <td colSpan={6} className={CELL + ' py-4 text-text-muted'}>
+              <td colSpan={actions ? 7 : 6} className={CELL + ' py-4 text-text-muted'}>
                 제약이 아직 없습니다
               </td>
             </tr>

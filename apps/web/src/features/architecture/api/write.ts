@@ -42,6 +42,16 @@ export function useAllElements(projectId: string, enabled = true) {
   return { elements: [...seen.values()], relations: [...links.values()], loading };
 }
 
+/** 근거로 고를 결정의 목록(휴지통 밖, 번호 순 100건) */
+export function useDecisionList(projectId: string) {
+  return useQuery(
+    getProjectsProjectIdRecordsOptions({
+      path: { project_id: projectId },
+      query: { kind: '결정', sort: 'no', page: 1, size: 100 },
+    }),
+  );
+}
+
 /** 정의서 절 글 기록의 목록(휴지통 밖) — 번호 · 이름 · ID */
 export function useSectionRecordList(projectId: string, enabled: boolean) {
   return useQuery({

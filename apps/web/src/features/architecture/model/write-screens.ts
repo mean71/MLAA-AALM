@@ -39,6 +39,7 @@ export const ELEMENT_IDS = {
   parent: 'PG-DSN-02-D1:parent',
   tech: 'PG-DSN-02-D1:tech',
   spec: 'PG-DSN-02-D1:spec',
+  runs: 'PG-DSN-02-D1:runs',
   save: 'PG-DSN-02-D1:b-save',
   cancel: 'PG-DSN-02-D1:b-cancel',
 } as const;
@@ -211,19 +212,42 @@ export function elementFields(kind: ElementKind, names: RecordNames = new Map())
   if (kind === '컨테이너' || kind === '배포 노드') {
     fields.push({
       key: 'ael.tech',
-      label: '기술',
+      label: '글로 적어 둔 기술',
       type: 'text',
       max: SHORT_MAX,
-      hint: '쓰는 기술을 글로 적는다',
-      designId: ELEMENT_IDS.tech,
+      // 새로 적지 않는다 — 적혀 있던 값만 실어 나른다
+      readOnly: true,
     });
   }
   return fields;
 }
 
+/** 고르는 줄 배열 — 값 묶음이 아니라 추적 링크로 저장한다 */
+export const TECH_LINES = 'ui.tech';
+export const RUN_LINES = 'ui.runs';
+
 /** 요소 편집 화면 정의 */
 export function elementScreen(kind: ElementKind, names: RecordNames = new Map()): KindScreen {
-  return emptyScreen('아키텍처 요소', '요소', elementFields(kind, names));
+  const pick = (name: string, label: string, emptyText: string, designId: string) => ({
+    name,
+    label,
+    columns: [],
+    emptyText,
+    pick: { field: 'rec', designId },
+  });
+  const lineArrays = [];
+  if (kind === '배포 노드')
+    lineArrays.push(pick(RUN_LINES, '올라가는 것', '컨테이너가 아직 없습니다', ELEMENT_IDS.runs));
+  if (kind === '컨테이너' || kind === '배포 노드')
+    lineArrays.push(
+      pick(
+        TECH_LINES,
+        '기술',
+        '정한 기술이 아직 없습니다 — 기술 스택에서 먼저 적어 주세요',
+        ELEMENT_IDS.tech,
+      ),
+    );
+  return { ...emptyScreen('아키텍처 요소', '요소', elementFields(kind, names)), lineArrays };
 }
 
 /** 새 요소의 처음 값 */

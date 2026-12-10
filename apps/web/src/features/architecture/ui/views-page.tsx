@@ -12,7 +12,7 @@ import { RelationGraph } from '../../../shared/ui/relation-graph';
 import { Segmented } from './segmented';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { TrashConfirm, TrashList, trashSummary } from '../../foundation/records';
-import { useArchitectureView } from '../api/architecture';
+import { useViewWithTech } from '../api/architecture';
 import { useCanWriteArchitecture } from '../api/write';
 import {
   graphOf,
@@ -79,7 +79,7 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
   /** 중심 보기 1단계의 중심 · 펼친 접은 묶음 */
   const [center, setCenter] = useState<string | null>(null);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
-  const query = useArchitectureView(projectId, view, env || undefined);
+  const query = useViewWithTech(projectId, view, env || undefined);
   const data = query.data;
   const canWrite = useCanWriteArchitecture(projectId);
   const [writing, setWriting] = useState<Writing>(null);
@@ -271,9 +271,9 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
   );
 
   // 늦게 끝난 저장이 그 사이 연 다른 패널을 닫지 않는다 — 저장한 그 패널일 때만 닫는다
-  const done = (target: Writing, text: string) => {
+  const done = (target: Writing, text: string, ok = true) => {
     setWriting((current) => (current === target ? null : current));
-    setNotice({ ok: true, text });
+    setNotice({ ok, text });
   };
   const panel =
     writing?.type === 'element' ? (
@@ -283,7 +283,7 @@ export function ArchitectureViewsPage({ projectId, view }: { projectId: string; 
         recordId={writing.id}
         initialKind={writing.kind}
         onClose={() => setWriting(null)}
-        onSaved={() => done(writing, '저장했습니다')}
+        onSaved={(_, warning) => done(writing, warning ?? '저장했습니다', !warning)}
       />
     ) : writing?.type === 'relation' ? (
       <RelationWritePanel

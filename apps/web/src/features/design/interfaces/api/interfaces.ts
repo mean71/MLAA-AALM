@@ -10,6 +10,7 @@ import {
   getProjectsProjectIdRecordsOptions,
 } from '../../../../shared/api/generated/@tanstack/react-query.gen';
 import type { InterfaceListQuery } from '../model/interfaces';
+import { isTechSelection } from '../../api/all-records';
 
 /** 현황 — 타일 · 모듈 분포 · 묶음 수를 한 번에(열 때 한 번) */
 export function useInterfaceSummary(projectId: string) {
@@ -108,7 +109,9 @@ export function useRecordChoices(
     }),
     enabled,
     select: (data) =>
-      (data.items ?? []).map((item) => [item.id, `${item.no} ${item.title ?? ''}`.trim()] as const),
+      (data.items ?? [])
+        .filter((item) => !isTechSelection(item))
+        .map((item) => [item.id, `${item.no} ${item.title ?? ''}`.trim()] as const),
   });
 }
 

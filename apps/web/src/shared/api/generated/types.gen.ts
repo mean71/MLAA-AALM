@@ -5672,6 +5672,100 @@ export type HomeSummary = {
     };
 };
 
+export type TechStackCounts = {
+    required: number;
+    filled: number;
+    not_applicable: number;
+    missing: number;
+    version_missing: number;
+};
+
+export type TechStackItem = {
+    id: string;
+    name: string;
+    level: string;
+    why: string;
+    values?: Array<string>;
+    visible: boolean;
+    required: boolean;
+    followed_by?: string;
+    version_required: boolean;
+    state?: string;
+};
+
+export type TechStackGroup = {
+    id: string;
+    name: string;
+    visible: boolean;
+    missing: number;
+    version_missing: number;
+    items: Array<TechStackItem>;
+};
+
+export type TechStackUsed = {
+    link_id: string;
+    id: string;
+    no: string;
+    title: string;
+};
+
+export type TechStackBasis = {
+    link_id: string;
+    endable: boolean;
+    id: string;
+    no: string;
+    title: string;
+    context?: string;
+    options?: string;
+    result?: string;
+};
+
+export type TechStackSelection = {
+    id: string;
+    no: string;
+    name: string;
+    description?: string;
+    phase: string;
+    std_item?: string;
+    sel_state: string;
+    na_reason?: string;
+    app_id?: string;
+    stage?: string;
+    icon?: string;
+    tech_ver?: string;
+    pin?: string;
+    eol?: string;
+    license?: string;
+    version_missing: boolean;
+    used_by: Array<TechStackUsed>;
+    decisions: Array<TechStackBasis>;
+    version: number;
+    approved: boolean;
+};
+
+export type TechStackApp = {
+    id: string;
+    no: string;
+    title: string;
+    ckind?: string;
+    version: number;
+};
+
+export type TechStackPlacement = {
+    link_id: string;
+    node_id: string;
+    container_id: string;
+};
+
+export type ArchitectureStack = {
+    catalog_version: string;
+    counts: TechStackCounts;
+    groups: Array<TechStackGroup>;
+    selections: Array<TechStackSelection>;
+    apps: Array<TechStackApp>;
+    placements: Array<TechStackPlacement>;
+};
+
 /**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
@@ -20270,6 +20364,53 @@ export type GetProjectsProjectIdArchitectureStructureResponses = {
 };
 
 export type GetProjectsProjectIdArchitectureStructureResponse = GetProjectsProjectIdArchitectureStructureResponses[keyof GetProjectsProjectIdArchitectureStructureResponses];
+
+export type GetProjectsProjectIdArchitectureStackData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/architecture/stack';
+};
+
+export type GetProjectsProjectIdArchitectureStackErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdArchitectureStackError = GetProjectsProjectIdArchitectureStackErrors[keyof GetProjectsProjectIdArchitectureStackErrors];
+
+export type GetProjectsProjectIdArchitectureStackResponses = {
+    /**
+     * 성공
+     */
+    200: ArchitectureStack;
+};
+
+export type GetProjectsProjectIdArchitectureStackResponse = GetProjectsProjectIdArchitectureStackResponses[keyof GetProjectsProjectIdArchitectureStackResponses];
 
 export type GetProjectsProjectIdScreensData = {
     body?: never;

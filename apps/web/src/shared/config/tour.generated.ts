@@ -174,7 +174,7 @@ export const TOUR = {
     {
       id: 'PG-ME-01',
       title: '내 계정',
-      path: '/me/security',
+      path: '/me',
       open: 'direct',
       who: 'signed-in',
       feature: 'account',

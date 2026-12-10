@@ -2,13 +2,11 @@ import { useRef, useState } from 'react';
 import { HttpError } from '../../../../shared/api/http-error';
 import { formatWhen } from '../../../../shared/lib/when';
 import { problemShape } from '../../../../shared/api/problem-display';
-import { t, type MessageKey } from '../../../../shared/i18n/t';
+import { t } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
 import { TextField } from '../../../../shared/ui/base/field';
-import { NavTabs } from '../../../../shared/ui/base/nav-tabs';
 import { DataTable, type Column } from '../../../../shared/ui/data-grid/data-table';
 import { Icon } from '../../../../shared/ui/icon/icon';
-import { PageHead } from '../../../../shared/ui/page-head/page-head';
 import { ErrorState, errorMessage } from '../../../../shared/ui/state/state-panel';
 import {
   addMyPasskey,
@@ -24,13 +22,7 @@ import {
   type MyPasskey,
   type PasskeyChange,
 } from '../model/my-passkeys';
-import { useSession } from '../model/session';
-
-const KIND_LABEL: Readonly<Record<string, MessageKey>> = {
-  소유자: 'account.kind.owner',
-  작업: 'account.kind.issued',
-  '서비스 관리자': 'account.kind.admin',
-};
+import { MeFrame } from './me-frame';
 
 type Notice = { tone: 'ok' | 'bad'; text: string } | null;
 
@@ -201,7 +193,6 @@ function RemoveAsk({
  * 다시 확인한 뒤 더하거나 지운다. 마지막 하나는 지울 수 없다. 더하고 지운 일은 바뀐 일에 남는다.
  */
 export function SecurityPage() {
-  const { me } = useSession();
   const passkeys = useMyPasskeys();
   const refresh = useRefreshMyPasskeys();
   const [adding, setAdding] = useState(false);
@@ -276,20 +267,7 @@ export function SecurityPage() {
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-240 flex-col">
-      <PageHead title={t('me.title')} titleDesignId="PG-ME-01:title" />
-      {me ? (
-        <p data-design-id="PG-ME-01:d-acc" className="-mt-2 mb-4 text-md text-text-muted">
-          {[
-            me.member_name,
-            me.kind && KIND_LABEL[me.kind] ? t(KIND_LABEL[me.kind]) : null,
-            me.org_name,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-      ) : null}
-      <NavTabs label={t('me.tabs')} items={[{ to: '/me/security', label: t('me.tab.security') }]} />
+    <MeFrame tab="security">
       {passkeys.isError ? (
         <ErrorState
           error={passkeys.error}
@@ -369,6 +347,6 @@ export function SecurityPage() {
           </section>
         </div>
       )}
-    </div>
+    </MeFrame>
   );
 }

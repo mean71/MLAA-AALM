@@ -1,3 +1,4 @@
+import { useMenuTodo } from '../../features/overview';
 import { Sheet } from '../../shared/ui/shell/sheet';
 import { NavLink, useParams } from 'react-router';
 import { cn } from '../../shared/lib/cn';
@@ -11,20 +12,27 @@ function MenuLink({
   item,
   rail,
   onNavigate,
+  designId,
+  todo,
 }: {
   item: NavItem;
   rail: boolean;
   onNavigate: () => void;
+  designId?: string;
+  /** 손댈 것 수 — 0 · 모름이면 보이지 않는다 */
+  todo?: number;
 }) {
   const params = useParams();
   const label = t(item.label);
+  const todoText = todo ? t('shell.nav.todo', { n: todo }) : null;
   return (
     <NavLink
       to={fillPath(item.to, params)}
       end={item.to === '/' || item.exact === true}
       onClick={onNavigate}
-      title={label}
-      aria-label={rail ? label : undefined}
+      title={todoText ? `${label} — ${todoText}` : label}
+      data-design-id={designId}
+      aria-label={rail ? (todoText ? `${label}, ${todoText}` : label) : undefined}
       className={({ isActive }) =>
         cn(
           // 지금 여기 표시는 바탕색만이 아니라 왼쪽 띠로도 알린다
@@ -38,6 +46,15 @@ function MenuLink({
     >
       <Icon name={item.icon} size="sm" />
       {rail ? null : <span className="truncate">{label}</span>}
+      {!rail && todo ? (
+        <span
+          data-design-id="PG-COM-10:n-todo"
+          className="ml-auto min-w-5 shrink-0 rounded-full bg-state-selected px-1 text-center text-sm font-bold text-text-strong"
+        >
+          <span aria-hidden="true">{todo}</span>
+          <span className="sr-only">{todoText}</span>
+        </span>
+      ) : null}
     </NavLink>
   );
 }
@@ -60,6 +77,11 @@ export function SideMenu({
 }) {
   const drawer = mode === 'drawer';
   const rail = mode === 'rail';
+  const { projectId = '' } = useParams();
+  const todo = useMenuTodo(
+    projectId,
+    tree.menuDesignId === 'PG-COM-10:tr-menu' && mode !== 'hidden',
+  );
 
   if (mode === 'hidden') {
     return null;
@@ -86,7 +108,16 @@ export function SideMenu({
       {tree.menuDesignId === 'PG-COM-10:tr-menu' ? (
         <ProjectCard rail={rail} inDrawer={drawer} onPick={onNavigate} />
       ) : null}
-      <MenuLink item={tree.top} rail={rail} onNavigate={onNavigate} />
+      <MenuLink
+        item={tree.top}
+        rail={rail}
+        onNavigate={onNavigate}
+        designId={
+          tree.menuDesignId === 'PG-COM-10:tr-menu' && tree.top.id === 'PG-PRJ-01'
+            ? 'PG-COM-10:l-top'
+            : undefined
+        }
+      />
       {tree.groups.map((group) => (
         <section
           key={group.label}
@@ -97,7 +128,13 @@ export function SideMenu({
             <h2 className="px-2 text-xs font-bold text-text-subtle">{t(group.label)}</h2>
           )}
           {group.items.map((item) => (
-            <MenuLink key={item.id} item={item} rail={rail} onNavigate={onNavigate} />
+            <MenuLink
+              key={item.id}
+              item={item}
+              rail={rail}
+              onNavigate={onNavigate}
+              todo={todo[item.id as keyof typeof todo]}
+            />
           ))}
         </section>
       ))}

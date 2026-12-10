@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { Button } from '../../../../shared/ui/base/button';
 import { Checkbox, SelectField } from '../../../../shared/ui/base/field';
@@ -8,6 +8,7 @@ import {
   type DataTableProps,
 } from '../../../../shared/ui/data-grid/data-table';
 import { ListConditionBar } from '../../../../shared/ui/list-conditions/list-condition-bar';
+import { cn } from '../../../../shared/lib/cn';
 import { PageHead } from '../../../../shared/ui/page-head/page-head';
 
 /**
@@ -51,6 +52,49 @@ export function useGroupFolding(resetKey: string) {
       }),
     setAll: (keys: string[]) => setState({ key: resetKey, collapsed: keys }),
   };
+}
+
+/** 줄 높이 — 좁게 · 보통 · 넓게. 고른 값은 이 브라우저에 남는다(목록마다 따로가 아니라 모든 목록이 같이) */
+type Density = 'compact' | 'normal' | 'roomy';
+const DENSITY_KEY = 'mlaa.list.density';
+const DENSITY_LABEL: Readonly<Record<Density, string>> = {
+  compact: '좁게',
+  normal: '보통',
+  roomy: '넓게',
+};
+
+function readDensity(): Density {
+  try {
+    const value = window.localStorage.getItem(DENSITY_KEY);
+    return value === 'compact' || value === 'roomy' ? value : 'normal';
+  } catch {
+    return 'normal';
+  }
+}
+
+function useDensity() {
+  const [density, setDensity] = useState<Density>('normal');
+  // 저장된 값은 화면이 뜬 뒤에 읽는다(서버에서 먼저 그린 것과 어긋나지 않게)
+  useEffect(() => setDensity(readDensity()), []);
+  const choose = (next: Density) => {
+    setDensity(next);
+    try {
+      if (next === 'normal') window.localStorage.removeItem(DENSITY_KEY);
+      else window.localStorage.setItem(DENSITY_KEY, next);
+    } catch {
+      // 저장하지 못해도 이 화면에서는 바뀐다
+    }
+  };
+  return [density, choose] as const;
+}
+
+/** 조회한 때 — 줄이 새로 들어올 때마다 갱신한다(이 화면이 아는 값은 받은 때뿐이다) */
+function useLoadedAt(rows: unknown) {
+  const [at, setAt] = useState<Date | null>(null);
+  useEffect(() => {
+    if (rows !== undefined) setAt(new Date());
+  }, [rows]);
+  return at;
 }
 
 export interface RecordListFrameProps<Row> {
@@ -147,6 +191,17 @@ export function RecordListFrame<Row>({
   selection,
 }: RecordListFrameProps<Row>) {
   const { designId: tableDesignId, ...tableProps } = table;
+  const [density, setDensity] = useDensity();
+  const loadedAt = useLoadedAt(table.rows);
+  // 기본 보기 — 정렬은 첫 거리 · 열은 처음 모양 · 줄 높이는 보통 · 거르기는 없음
+  const resetView = () => {
+    const first = sort.options[0]?.[0];
+    if (first !== undefined && first !== sort.value) sort.onChange(first);
+    for (const key of optional.chosen) optional.onToggle(key);
+    setDensity('normal');
+    search.onClear();
+  };
+  const count = table.paging?.total ?? table.rows?.length;
   const grouped = grouping && grouping.value !== '' ? grouping : undefined;
   const pageGroups = grouped ? [...new Set((table.rows ?? []).map(grouped.keyOf))] : [];
   const allFolded =
@@ -154,6 +209,8 @@ export function RecordListFrame<Row>({
   return (
     <div
       data-screen-id={screenId}
+      data-density={density}
+      className={cn(density === 'compact' && '[&_td]:py-0.5', density === 'roomy' && '[&_td]:py-4')}
       onKeyDown={(event) => {
         if (
           !selection?.selectedId ||
@@ -244,7 +301,12 @@ export function RecordListFrame<Row>({
             </SelectField>
             {optional.columns.length ? (
               <details className="relative">
-                <summary className="cursor-pointer text-md text-text-link">열 고르기</summary>
+                <summary
+                  data-design-id="PG-COM-12:f-cols"
+                  className="cursor-pointer text-md text-text-link"
+                >
+                  열 고르기
+                </summary>
                 <div className="absolute right-0 z-dropdown mt-1 grid w-max max-w-80 gap-2 rounded-md border border-surface-border bg-surface-popover p-3 shadow-md">
                   {optional.columns.map((col) => (
                     <Checkbox
@@ -257,9 +319,39 @@ export function RecordListFrame<Row>({
                 </div>
               </details>
             ) : null}
+            <fieldset data-design-id="PG-COM-12:f-row" className="flex items-center gap-2">
+              <legend className="sr-only">줄 높이</legend>
+              <span aria-hidden="true">줄 높이</span>
+              {(['compact', 'normal', 'roomy'] as const).map((value) => (
+                <label key={value} className="flex items-center gap-1">
+                  <input
+                    type="radio"
+                    name={`row-height-${screenId}`}
+                    checked={density === value}
+                    onChange={() => setDensity(value)}
+                  />
+                  {DENSITY_LABEL[value]}
+                </label>
+              ))}
+            </fieldset>
+            <Button data-design-id="PG-COM-12:b-reset" onClick={resetView}>
+              기본 보기로
+            </Button>
           </>
         }
       />
+      {body === undefined && count !== undefined ? (
+        <p className="mb-2 flex flex-wrap gap-x-3 text-sm text-text-subtle">
+          <span data-design-id="PG-COM-12:n-count">
+            {search.filterCount > 0 ? `거른 뒤 ${count}건` : `전체 ${count}건`}
+          </span>
+          {loadedAt ? (
+            <span data-design-id="PG-COM-12:d-asof">
+              {`조회 ${new Intl.DateTimeFormat('ko-KR', { timeStyle: 'medium', timeZone: 'Asia/Seoul' }).format(loadedAt)} · 걸린 조건 ${search.filterCount}개`}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
       {bands}
       {body ?? (
         <div className="body-split">

@@ -320,7 +320,9 @@ test('바뀐 칸만 남긴다 — 딸린 줄(배열)은 견주지 않는다', ()
 test('목록은 상태 = 열림이 기본이고, 상태를 「모두」로 바꾸면 닫힌 요청도 보인다 — 조건은 서버로 보낸다', async () => {
   renderAt('/projects/p1/changes');
   // 머리의 수는 서버가 센 열림 수 / 전체 수
-  expect(await screen.findByRole('heading', { name: '변경 요청 1 / 3' })).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: '변경 요청 — 열림 1 · 전체 3' }),
+  ).toBeInTheDocument();
   const table = screen.getByRole('table', { name: '변경 요청 표' });
   expect(within(table).getByText('측정 단위를 분명히')).toBeInTheDocument();
   expect(await within(table).findByRole('cell', { name: '올린 사람' })).toBeInTheDocument();

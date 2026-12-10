@@ -23,7 +23,7 @@ function MenuLink({
       to={fillPath(item.to, params)}
       end={item.to === '/' || item.exact === true}
       onClick={onNavigate}
-      title={rail ? label : undefined}
+      title={label}
       aria-label={rail ? label : undefined}
       className={({ isActive }) =>
         cn(

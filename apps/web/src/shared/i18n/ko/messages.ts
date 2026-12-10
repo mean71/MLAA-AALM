@@ -10,6 +10,9 @@ export const messages = {
 
   'shell.skip': '본문으로 건너뛰기',
   'shell.nav.label': '왼쪽 메뉴',
+  'shell.nav.resize': '메뉴 너비',
+  'shell.nav.resize.value': '메뉴 너비 {px}픽셀',
+  'shell.nav.resize.folded': '아이콘 줄로 접힘',
   'shell.menu.collapse': '메뉴 접기',
   'shell.menu.expand': '메뉴 펴기',
   'shell.menu.empty': '들어갈 수 있는 메뉴가 없습니다 — 역할을 받으면 여기에 메뉴가 보입니다',

@@ -89,7 +89,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     writeFileSync(out, css);
     const sizes = Object.fromEntries(
       Object.entries(data.base)
-        .filter(([key]) => key.startsWith('size.') || key === 'space.4')
+        .filter(([key]) => key.startsWith('size.') || key === 'space.2' || key === 'space.4')
         .map(([key, value]) => [key, parseFloat(value)]),
     );
     const screens = Object.fromEntries(

@@ -1,14 +1,18 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
+import { canWriteKind, useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { formatWhen } from '../../../shared/lib/when';
+import { Button } from '../../../shared/ui/base/button';
 import { Checkbox, SelectField } from '../../../shared/ui/base/field';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import type { Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { RecordListFrame } from '../../foundation/records';
+import { RecordListFrame, TrashList } from '../../foundation/records';
 import { useScreens } from '../api/screens';
+import { PAGE_KINDS } from '../model/screen-write';
 import { screenRowOf, stateTone, type ScreenRow } from '../model/screens';
+import { ScreenHeadPanel } from './screen-panels';
 
 const SIZES = [25, 50, 100] as const;
 
@@ -17,22 +21,6 @@ const SORTS: ReadonlyArray<readonly [string, string]> = [
   ['-no', '화면 번호 거꾸로'],
   ['title', '이름 순'],
 ];
-
-/** 페이지 종류 — 화면 설계에서 쓰는 값 */
-const PAGE_KINDS = [
-  '틀',
-  '목록',
-  '상세',
-  '탭',
-  '현황',
-  '양식',
-  '대화 상자',
-  '옆 패널',
-  '그림',
-  '문서',
-  '상태',
-  '정적',
-] as const;
 
 const STATES = ['초안', '승인', '승인 뒤 고침'] as const;
 
@@ -53,13 +41,19 @@ function readQuery(search: URLSearchParams) {
 }
 
 /**
- * 화면 목록(읽기) — 프로젝트의 화면을 번호 · 이름으로 찾아 화면 상세 설계로 들어간다. 화면을 만들고 고치는 일은 이 판에 없다.
+ * 화면 목록 — 프로젝트의 화면을 번호 · 이름으로 찾아 화면 상세 설계로 들어간다. 화면을 만들고(옆 패널), 휴지통의 화면을 되살린다.
  */
 export function ScreenListPage({ projectId }: { projectId: string }) {
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
   const query = readQuery(search);
   const [moreOpen, setMoreOpen] = useState(false);
+  const permissions = useProjectPermissions(projectId);
+  const canWrite = canWriteKind(permissions.data, '화면');
+  const [making, setMaking] = useState(false);
+  const [trashPage, setTrashPage] = useState(1);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const trashed = (useLocation().state as { trashed?: boolean } | null)?.trashed === true;
   const screens = useScreens(projectId, query);
   const base = `/projects/${projectId}/design/screens`;
   const rows = screens.data?.items.map(screenRowOf);
@@ -136,6 +130,51 @@ export function ScreenListPage({ projectId }: { projectId: string }) {
           setSearch(next);
         },
       }}
+      headActions={
+        canWrite ? (
+          <span className="flex flex-wrap gap-2">
+            <Button
+              aria-pressed={trashOpen}
+              onClick={() => {
+                setMaking(false);
+                setTrashOpen((open) => !open);
+              }}
+            >
+              {trashOpen ? '화면 목록 보기' : '휴지통'}
+            </Button>
+            <Button
+              data-design-id="PG-DSN-11:b-new"
+              variant="primary"
+              disabled={making}
+              onClick={() => {
+                setTrashOpen(false);
+                setMaking(true);
+              }}
+            >
+              화면 만들기
+            </Button>
+          </span>
+        ) : undefined
+      }
+      bands={
+        trashed ? (
+          <p role="status" className="text-tone-success-fg">
+            휴지통으로 옮겼습니다
+          </p>
+        ) : undefined
+      }
+      side={
+        making ? (
+          <ScreenHeadPanel
+            projectId={projectId}
+            onClose={() => setMaking(false)}
+            onDone={(outcome) => {
+              if (outcome.kind === 'saved')
+                void navigate(`${base}/${outcome.recordId}`, { state: { made: true } });
+            }}
+          />
+        ) : undefined
+      }
       conditionsDesignId="PG-DSN-11:q"
       conditions={
         <>
@@ -186,7 +225,18 @@ export function ScreenListPage({ projectId }: { projectId: string }) {
       }}
       optional={{ columns: [], chosen: [], onToggle: () => undefined }}
       body={
-        screens.isError && !screens.data ? (
+        trashOpen ? (
+          <TrashList
+            projectId={projectId}
+            kind="화면"
+            label="휴지통의 화면"
+            canWrite={canWrite}
+            page={trashPage}
+            size={50}
+            onPage={setTrashPage}
+            onRestored={() => void screens.refetch()}
+          />
+        ) : screens.isError && !screens.data ? (
           <ErrorState
             error={screens.error}
             onRetry={() => void screens.refetch()}

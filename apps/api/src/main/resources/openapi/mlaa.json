@@ -32827,6 +32827,119 @@
     }
    }
   },
+  "/api/v1/projects/{project_id}/detailed-design/modules/{module_id}": {
+   "get": {
+    "operationId": "get_projects_project_id_detailed_design_modules_module_id",
+    "tags": [
+     "상세 설계"
+    ],
+    "summary": "모듈 명세 — 모듈 하나를 모듈 요소와 그것을 가리키는 기록에서 모은 한 장",
+    "x-mlaa-definition": "Q-0048-24",
+    "x-mlaa-action": "P-VIEW-CONTENT",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "module_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ModuleSpec"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/projects/{project_id}/authz-designs/matrix": {
    "get": {
     "operationId": "get_projects_project_id_authz_designs_matrix",
@@ -43827,6 +43940,406 @@
         }
        }
       }
+     }
+    }
+   },
+   "ModuleSpecRef": {
+    "type": "object",
+    "description": "기록 하나를 가리키는 번호와 이름",
+    "required": [
+     "id",
+     "no",
+     "name"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "기록"
+     },
+     "no": {
+      "type": "string",
+      "description": "번호"
+     },
+     "name": {
+      "type": "string",
+      "description": "이름"
+     }
+    }
+   },
+   "ModuleSpecLayer": {
+    "type": "object",
+    "description": "틀의 계층",
+    "required": [
+     "id",
+     "name"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "계층 요소"
+     },
+     "name": {
+      "type": "string",
+      "description": "이름"
+     },
+     "folder": {
+      "type": "string",
+      "description": "폴더 이름"
+     }
+    }
+   },
+   "ModuleSpecApi": {
+    "type": "object",
+    "description": "이 모듈의 API",
+    "required": [
+     "id",
+     "no",
+     "method",
+     "path"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "API"
+     },
+     "no": {
+      "type": "string",
+      "description": "번호"
+     },
+     "method": {
+      "type": "string",
+      "description": "메서드"
+     },
+     "path": {
+      "type": "string",
+      "description": "경로"
+     },
+     "permission": {
+      "type": "string",
+      "description": "필요한 권한"
+     }
+    }
+   },
+   "ModuleSpecError": {
+    "type": "object",
+    "description": "이 모듈의 API가 낼 수 있는 오류 코드",
+    "required": [
+     "id",
+     "no",
+     "code",
+     "http",
+     "message"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "오류 코드 기록"
+     },
+     "no": {
+      "type": "string",
+      "description": "번호"
+     },
+     "code": {
+      "type": "string",
+      "description": "코드"
+     },
+     "http": {
+      "type": "string",
+      "description": "응답 상태"
+     },
+     "message": {
+      "type": "string",
+      "description": "메시지"
+     }
+    }
+   },
+   "ModuleSpecTable": {
+    "type": "object",
+    "description": "프로그램 · API에서 테이블로 가는 「다룸」 연결 한 줄",
+    "required": [
+     "table_id",
+     "table_no",
+     "table_name",
+     "from_id",
+     "from_no",
+     "from_kind",
+     "from_name"
+    ],
+    "properties": {
+     "table_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "테이블"
+     },
+     "table_no": {
+      "type": "string",
+      "description": "테이블 번호"
+     },
+     "table_name": {
+      "type": "string",
+      "description": "테이블 이름"
+     },
+     "from_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "잇는 기록"
+     },
+     "from_no": {
+      "type": "string",
+      "description": "잇는 기록 번호"
+     },
+     "from_kind": {
+      "type": "string",
+      "description": "잇는 기록 종류"
+     },
+     "from_name": {
+      "type": "string",
+      "description": "잇는 기록 이름"
+     }
+    }
+   },
+   "ModuleSpecProgram": {
+    "type": "object",
+    "description": "이 모듈의 프로그램",
+    "required": [
+     "id",
+     "no",
+     "name"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "프로그램 설계"
+     },
+     "no": {
+      "type": "string",
+      "description": "번호"
+     },
+     "name": {
+      "type": "string",
+      "description": "이름"
+     },
+     "kind": {
+      "type": "string",
+      "description": "종류"
+     },
+     "layer": {
+      "type": "string",
+      "description": "계층 이름"
+     }
+    }
+   },
+   "ModuleSpecKindCount": {
+    "type": "object",
+    "description": "종류마다의 프로그램 수",
+    "required": [
+     "kind",
+     "count"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string",
+      "description": "종류 — 적지 않은 것은 빈 글"
+     },
+     "count": {
+      "type": "integer",
+      "description": "수"
+     }
+    }
+   },
+   "ModuleSpec": {
+    "type": "object",
+    "description": "모듈 명세 — 저장하지 않고 조회 때 모은다(휴지통의 기록은 빠짐). 많아질 수 있는 목록은 50줄에서 끊고 전체 수를 함께 낸다",
+    "required": [
+     "id",
+     "no",
+     "name",
+     "version",
+     "state",
+     "layers",
+     "public_elements",
+     "apis",
+     "api_total",
+     "errors",
+     "error_total",
+     "tables",
+     "table_total",
+     "programs",
+     "program_total",
+     "program_kinds",
+     "prior_modules",
+     "next_modules"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "모듈 요소"
+     },
+     "no": {
+      "type": "string",
+      "description": "번호"
+     },
+     "name": {
+      "type": "string",
+      "description": "이름"
+     },
+     "version": {
+      "type": "integer",
+      "description": "지금 버전"
+     },
+     "state": {
+      "type": "string",
+      "description": "초안 · 승인 · 승인 뒤 고침"
+     },
+     "responsibility": {
+      "type": "string",
+      "description": "책임"
+     },
+     "spec": {
+      "type": "string",
+      "description": "명세 글"
+     },
+     "folder": {
+      "type": "string",
+      "description": "패키지 폴더 이름"
+     },
+     "group": {
+      "type": "string",
+      "description": "묶음 폴더 이름"
+     },
+     "container": {
+      "type": "string",
+      "description": "속한 앱(컨테이너 · 공유 코드) 이름"
+     },
+     "frame": {
+      "type": "string",
+      "description": "따르는 규칙 틀 이름"
+     },
+     "frame_version": {
+      "type": "integer",
+      "description": "규칙 틀 버전"
+     },
+     "layout": {
+      "type": "string",
+      "description": "배치 방식"
+     },
+     "layers": {
+      "type": "array",
+      "description": "틀의 계층(지금 버전)",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecLayer"
+      }
+     },
+     "public_elements": {
+      "type": "array",
+      "description": "모듈 아래 요소 가운데 공개인 것",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecPublic"
+      }
+     },
+     "apis": {
+      "type": "array",
+      "description": "HTTP — 번호 순 50줄까지",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecApi"
+      }
+     },
+     "api_total": {
+      "type": "integer",
+      "description": "API 전체 수"
+     },
+     "errors": {
+      "type": "array",
+      "description": "오류 — 50줄까지",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecError"
+      }
+     },
+     "error_total": {
+      "type": "integer",
+      "description": "오류 코드 전체 수"
+     },
+     "tables": {
+      "type": "array",
+      "description": "DB 대응 — 50줄까지",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecTable"
+      }
+     },
+     "table_total": {
+      "type": "integer",
+      "description": "연결 전체 수"
+     },
+     "programs": {
+      "type": "array",
+      "description": "이 모듈의 프로그램 — 50줄까지",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecProgram"
+      }
+     },
+     "program_total": {
+      "type": "integer",
+      "description": "프로그램 전체 수"
+     },
+     "program_kinds": {
+      "type": "array",
+      "description": "종류마다의 수(전체)",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecKindCount"
+      }
+     },
+     "prior_modules": {
+      "type": "array",
+      "description": "앞선 모듈 — 이 모듈이 허용 의존으로 기대는 모듈",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecRef"
+      }
+     },
+     "next_modules": {
+      "type": "array",
+      "description": "뒤따르는 모듈 — 이 모듈에 기대는 모듈",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecRef"
+      }
+     }
+    }
+   },
+   "ModuleSpecPublic": {
+    "type": "object",
+    "description": "모듈 아래의 공개 요소",
+    "required": [
+     "id",
+     "no",
+     "name",
+     "element_kind"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "요소"
+     },
+     "no": {
+      "type": "string",
+      "description": "번호"
+     },
+     "name": {
+      "type": "string",
+      "description": "이름"
+     },
+     "element_kind": {
+      "type": "string",
+      "description": "요소 종류(컴포넌트는 컴포넌트 구분)"
+     },
+     "folder": {
+      "type": "string",
+      "description": "폴더 이름"
      }
     }
    },

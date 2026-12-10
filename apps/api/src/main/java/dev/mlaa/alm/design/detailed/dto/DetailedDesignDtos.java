@@ -148,4 +148,76 @@ public final class DetailedDesignDtos {
       int conditional,
       int no,
       @JsonProperty("no_role") int noRole) {}
+
+  /** 기록 하나를 가리키는 번호와 이름 */
+  public record ModuleSpecRef(UUID id, String no, String name) {}
+
+  /** 모듈 아래의 공개 요소 */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record ModuleSpecPublic(
+      UUID id,
+      String no,
+      String name,
+      @JsonProperty("element_kind") String elementKind,
+      @Nullable String folder) {}
+
+  /** 틀의 계층 */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record ModuleSpecLayer(UUID id, String name, @Nullable String folder) {}
+
+  /** 이 모듈의 API 한 줄 */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record ModuleSpecApi(
+      UUID id, String no, String method, String path, @Nullable String permission) {}
+
+  /** 이 모듈의 API가 낼 수 있는 오류 코드 */
+  public record ModuleSpecError(UUID id, String no, String code, String http, String message) {}
+
+  /** 프로그램 · API에서 테이블로 가는 「다룸」 연결 한 줄 */
+  public record ModuleSpecTable(
+      @JsonProperty("table_id") UUID tableId,
+      @JsonProperty("table_no") String tableNo,
+      @JsonProperty("table_name") String tableName,
+      @JsonProperty("from_id") UUID fromId,
+      @JsonProperty("from_no") String fromNo,
+      @JsonProperty("from_kind") String fromKind,
+      @JsonProperty("from_name") String fromName) {}
+
+  /** 이 모듈의 프로그램 */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record ModuleSpecProgram(
+      UUID id, String no, String name, @Nullable String kind, @Nullable String layer) {}
+
+  /** 종류마다의 프로그램 수 */
+  public record ModuleSpecKindCount(String kind, int count) {}
+
+  /** 모듈 명세 — 저장하지 않고 조회 때 모은 한 장. 많아질 수 있는 목록은 50줄까지이고 전체 수를 함께 낸다 */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record ModuleSpec(
+      UUID id,
+      String no,
+      String name,
+      int version,
+      String state,
+      @Nullable String responsibility,
+      @Nullable String spec,
+      @Nullable String folder,
+      @Nullable String group,
+      @Nullable String container,
+      @Nullable String frame,
+      @JsonProperty("frame_version") @Nullable Integer frameVersion,
+      @Nullable String layout,
+      List<ModuleSpecLayer> layers,
+      @JsonProperty("public_elements") List<ModuleSpecPublic> publicElements,
+      List<ModuleSpecApi> apis,
+      @JsonProperty("api_total") int apiTotal,
+      List<ModuleSpecError> errors,
+      @JsonProperty("error_total") int errorTotal,
+      List<ModuleSpecTable> tables,
+      @JsonProperty("table_total") int tableTotal,
+      List<ModuleSpecProgram> programs,
+      @JsonProperty("program_total") int programTotal,
+      @JsonProperty("program_kinds") List<ModuleSpecKindCount> programKinds,
+      @JsonProperty("prior_modules") List<ModuleSpecRef> priorModules,
+      @JsonProperty("next_modules") List<ModuleSpecRef> nextModules) {}
 }

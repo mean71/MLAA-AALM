@@ -16,6 +16,7 @@ import dev.mlaa.alm.design.detailed.dto.DetailedDesignDtos.AuthzMatrix;
 import dev.mlaa.alm.design.detailed.dto.DetailedDesignDtos.AuthzRole;
 import dev.mlaa.alm.design.detailed.dto.DetailedDesignDtos.DesignFieldFill;
 import dev.mlaa.alm.design.detailed.dto.DetailedDesignDtos.DetailedDesignSummary;
+import dev.mlaa.alm.design.detailed.dto.DetailedDesignDtos.ModuleSpec;
 import dev.mlaa.alm.design.detailed.dto.DetailedDesignDtos.StateMachineCheck;
 import dev.mlaa.alm.design.detailed.mapper.DetailedDesignMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
@@ -25,6 +26,7 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
+import tools.jackson.databind.json.JsonMapper;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -52,6 +54,8 @@ public class DetailedDesignService {
   private final AuthorizationPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
+
+  private final JsonMapper json = JsonMapper.builder().build();
 
   DetailedDesignService(
       DetailedDesignMapper mapper, AuthorizationPort permissions, AuditLog audit, DbScope scope) {
@@ -216,6 +220,21 @@ public class DetailedDesignService {
         actions,
         cells,
         new AuthzCounts(roles.size(), actions.size(), yes, conditional, no, noRole));
+  }
+
+  /**
+   * 모듈 명세 한 장.
+   *
+   * @param moduleId 모듈 요소(그 프로젝트의 휴지통 밖 모듈이 아니면 찾을 수 없음)
+   */
+  @Transactional(readOnly = true)
+  public ModuleSpec moduleSpec(CurrentAccount current, UUID projectId, UUID moduleId) {
+    requireVisible(current, projectId);
+    String body = mapper.moduleSpec(projectId, moduleId);
+    if (body == null) {
+      throw new MlaaException(ErrorCode.NOT_VISIBLE);
+    }
+    return json.readValue(body, ModuleSpec.class);
   }
 
   private void requireVisible(CurrentAccount current, UUID projectId) {

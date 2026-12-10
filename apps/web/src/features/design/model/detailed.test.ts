@@ -4,6 +4,7 @@ import { detailedTab, orUnset, stateEventTable } from './detailed';
 describe('상세 설계 모델', () => {
   test('모르는 탭은 현황', () => {
     expect(detailedTab('states')).toBe('states');
+    expect(detailedTab('modules')).toBe('modules');
     expect(detailedTab('rules')).toBe('overview');
     expect(detailedTab(null)).toBe('overview');
     expect(orUnset('  ')).toBe('미정');

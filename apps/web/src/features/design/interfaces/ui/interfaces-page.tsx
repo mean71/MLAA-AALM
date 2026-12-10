@@ -382,6 +382,10 @@ function ProvidePanel({
           </Button>
         ) : null}
       </div>
+      <p data-design-id="PG-DSN-30:d-impl" className="mb-2 text-md text-text-muted">
+        이 목록은 설계한 인터페이스입니다. 구현된 API는 프로젝트의 API 문서에서 확인합니다 — 이
+        프로젝트에 적힌 API 문서 주소가 없습니다
+      </p>
       <ListConditionBar
         label={paths ? 'HTTP 경로 찾기' : '연산 찾기'}
         keyword={{

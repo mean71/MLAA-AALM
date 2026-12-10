@@ -75,6 +75,10 @@ test('인터페이스를 만들고 고치고, 충돌을 풀고, 버전을 견주
   let recordId = '';
   await test.step('경로 더하기 — 옆 패널에서 칸을 채우고 저장하면 새 줄이 펼쳐진다', async () => {
     await member.goto(`/projects/${projectId}/design/interfaces`);
+    // 제공 탭은 설계한 인터페이스 목록이다 — 구현된 API를 볼 곳을 글로 알린다
+    await expect(
+      member.getByText('구현된 API는 프로젝트의 API 문서에서 확인합니다', { exact: false }),
+    ).toBeVisible();
     await member.getByRole('button', { name: '경로 더하기' }).click();
     const panel = member.getByRole('complementary', { name: '경로 더하기' });
     await panel.getByRole('button', { name: '저장' }).click();
@@ -137,7 +141,12 @@ test('인터페이스를 만들고 고치고, 충돌을 풀고, 버전을 견주
   await test.step('이력의 버전에서 두 버전을 나란히 견주고 바뀐 곳 사이를 옮긴다', async () => {
     const detail = member.getByRole('region', { name: /^API-\d+ 기록 고치기$/ });
     await detail.getByRole('tab', { name: '이력' }).click();
+    // 이력 탭의 자리마다 이 화면의 설계 항목 표지가 달려 있다(줄기 · 종류 · 비교)
+    await expect(detail.locator('[data-design-id="PG-DSN-31-T3:kind"]')).toBeVisible();
+    await expect(detail.locator('[data-design-id="PG-DSN-31-T3:t-stem"]')).toBeVisible();
+    await shot(member, 'history-stem');
     await detail.getByRole('tab', { name: /^버전/ }).click();
+    await expect(detail.locator('[data-design-id="PG-DSN-31-T3:d-cmp"]')).toBeVisible();
     const compare = detail.getByRole('region', { name: '두 버전 비교' });
     await compare.getByLabel('앞 버전').selectOption('1');
     await expect(compare.getByRole('status')).toContainText('바뀐 칸 2');

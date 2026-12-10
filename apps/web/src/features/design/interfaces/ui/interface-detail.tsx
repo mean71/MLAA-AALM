@@ -306,6 +306,22 @@ function LinkTable({
   );
 }
 
+/** 이력 탭(공통 이력 틀)의 자리마다 이 화면의 설계 항목 */
+const HISTORY_IDS = {
+  kind: 'PG-DSN-31-T3:kind',
+  open: 'PG-DSN-31-T3:t-open',
+  stem: 'PG-DSN-31-T3:t-stem',
+  compare: 'PG-DSN-31-T3:d-cmp',
+  diff: 'PG-DSN-31-T3:n-diff',
+  only: 'PG-DSN-31-T3:only',
+  prev: 'PG-DSN-31-T3:b-prev',
+  next: 'PG-DSN-31-T3:b-next',
+  changes: 'PG-DSN-31-T3:t-cr',
+  rechecks: 'PG-DSN-31-T3:t-rf',
+  audit: 'PG-DSN-31-T3:t-aud',
+  toAudit: 'PG-DSN-31-T3:b-aud',
+} as const;
+
 /**
  * 인터페이스 상세 — 경로 줄 바로 아래에 펼친다(화면을 바꾸지 않는다). 머리(번호 · 이름 · 상태 · 메서드 · 경로 · 짝지은 연산)와 탭(본문 · 추적 링크).
  * 펼치면 상세 제목으로 초점이 가고, 접기를 누르면 그 경로 줄의 펼침 단추로 돌아간다.
@@ -480,6 +496,7 @@ export function InterfaceDetailPanel({
                   projectId={projectId}
                   kind="API"
                   screen={screen}
+                  designIds={HISTORY_IDS}
                 />
               ) : (
                 <div data-screen-id="PG-DSN-31-T2" className="flex flex-col gap-5">

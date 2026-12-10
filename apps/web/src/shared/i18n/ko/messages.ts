@@ -1059,7 +1059,7 @@ export const messages = {
   'page.changes.title': '변경 요청',
   'nav.rechecks': '재확인 대상',
   'page.rechecks.title': '재확인 대상',
-  'chg.list.titleCount': '변경 요청 {open} / {total}',
+  'chg.list.titleCount': '변경 요청 — 열림 {open} · 전체 {total}',
   'chg.list.q': '글자로 찾기',
   'chg.sort': '정렬',
   'chg.sort.recent': '낸 시각 최신 순',

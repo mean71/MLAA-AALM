@@ -237,4 +237,9 @@ export const SCREEN_DATA = {
     ownerQueries: ['Q-0048-10'],
     actions: [],
   },
+  'PG-DSN-06': {
+    queries: [],
+    ownerQueries: [],
+    actions: ['P-ARCH-WRITE'],
+  },
 } as const;

@@ -1,0 +1,21 @@
+{
+ "kind": "위협",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "TH-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {"key": "thr.stride", "type": "code", "required": true, "values": ["위장", "변조", "부인", "정보 노출", "서비스 거부", "권한 상승"]},
+  {"key": "thr.scenario", "type": "text", "required": true, "max": 20000},
+  {"key": "thr.asset", "type": "id", "required": false, "ref_kind": "자산", "link_kind": "관련"},
+  {"key": "thr.rel", "type": "id", "required": false, "ref_kind": "아키텍처 관계", "link_kind": "관련"},
+  {"key": "thr.likely", "type": "code", "required": true, "values": ["상", "중", "하"]},
+  {"key": "thr.impact", "type": "code", "required": true, "values": ["상", "중", "하"]},
+  {"key": "thr.residual", "type": "code", "required": false, "values": ["상", "중", "하"]}
+ ]
+}

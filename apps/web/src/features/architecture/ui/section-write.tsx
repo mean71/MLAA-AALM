@@ -58,6 +58,11 @@ export function SectionWritePanel({
       initialTitle={start?.title ?? sectionTitle}
       initialValues={{ ...startValues, [NA_KEY]: !!startValues['asc.na_reason'] }}
       hideName
+      afterName={
+        <p data-design-id={SECTION_IDS.sec} className="text-md">
+          <span className="font-semibold text-text-strong">절</span> {sectionTitle}
+        </p>
+      }
       shows={(key, values) => key !== 'asc.na_reason' || values[NA_KEY] === true}
       initialDescription={start?.description}
       baseVersion={(record as { version?: number } | undefined)?.version}

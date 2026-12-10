@@ -90,3 +90,15 @@ test('외부 연계는 전문 항목을 차례대로 보이고 차례 바꾸기�
     ],
   });
 });
+
+test('아키텍처 요소가 하나도 없으면 먼저 적으라는 안내와 그리로 가는 길을 보인다', async () => {
+  const keep = RECORDS['아키텍처 요소'];
+  RECORDS['아키텍처 요소'] = [];
+  try {
+    open(external);
+    const link = await screen.findByRole('link', { name: '아키텍처 뷰로 가기' });
+    expect(link.getAttribute('href')).toBe(`/projects/${PROJECT}/architecture/views/context`);
+  } finally {
+    RECORDS['아키텍처 요소'] = keep;
+  }
+});

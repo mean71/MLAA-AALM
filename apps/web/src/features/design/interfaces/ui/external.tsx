@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import type { RecordView } from '../../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../../shared/api/http-error';
@@ -218,6 +219,17 @@ export function ExternalPanel({ projectId }: { projectId: string }) {
           <option value="unmapped">우리 쪽 대응이 없는 항목이 있는 연계</option>
         </SelectField>
       </div>
+      {elements.data && !elements.data.length ? (
+        <p role="status" className="mb-2 text-md">
+          먼저 아키텍처 요소를 적으세요 — 상대 시스템은 아키텍처 요소에서 고릅니다.{' '}
+          <Link
+            to={`/projects/${encodeURIComponent(projectId)}/architecture/views/context`}
+            className="text-text-link underline"
+          >
+            아키텍처 뷰로 가기
+          </Link>
+        </p>
+      ) : null}
       <KindTab
         projectId={projectId}
         screen={externalScreen(names)}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
@@ -270,6 +270,7 @@ export function RecordEditor({
   onSave,
   onClose,
   designIds,
+  afterName,
 }: {
   screen: KindScreen;
   /** 패널 제목 */
@@ -288,6 +289,8 @@ export function RecordEditor({
   onClose: () => void;
   /** 화면 설계 항목 ID — 이름 칸 · 저장 · 취소 */
   designIds?: { name?: string; save?: string; cancel?: string };
+  /** 이름 칸 바로 아래에 넣는 칸 — 아래 칸의 구성을 바꾸는 고르기처럼 화면 정의 밖의 것 */
+  afterName?: ReactNode;
 }) {
   const withBody = screen.detailFields.includes(BODY_KEY);
   const [start, setStart] = useState<RecordSnapshot>({
@@ -458,6 +461,7 @@ export function RecordEditor({
           error={errors[TITLE_KEY]}
           onChange={(event) => set(TITLE_KEY, event.target.value)}
         />
+        {afterName}
         {withBody ? (
           <TextareaField
             label="설명"

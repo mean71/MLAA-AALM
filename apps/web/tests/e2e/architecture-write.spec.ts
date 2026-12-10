@@ -21,12 +21,15 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
   browser,
 }) => {
   test.setTimeout(240_000);
+  // 걸음 하나가 시험 시간을 통째로 쓰지 않게 — 누르기 · 고르기 · 적기마다 한도를 둔다
+  context.setDefaultTimeout(20_000);
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, page);
   await signupOwnerAndLogin(page, tag);
   const issued = await issueMember(page, tag, ROLE);
 
   const memberContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  memberContext.setDefaultTimeout(20_000);
   const member = await memberContext.newPage();
   await addVirtualAuthenticator(memberContext, member);
   const failures = collectFailures(member);
@@ -44,6 +47,7 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await member.getByRole('button', { name: '이 절 쓰기' }).click();
     const panel = member.getByRole('complementary', { name: /절 글 쓰기/ });
     await panel.getByLabel('설명').fill('요구와 설계를 잇는 시스템이다');
+    await shot(member, 'PG-DSN-01-D1');
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(member.getByText('저장했습니다')).toBeVisible();
     await expect(member.getByText('요구와 설계를 잇는 시스템이다')).toBeVisible();
@@ -67,6 +71,7 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await expect(panel.getByText('이름을 적어 주세요')).toBeVisible();
     await panel.getByLabel('이름').fill('서버 앱');
     await panel.getByLabel('컨테이너 종류').selectOption('서버 앱');
+    await shot(member, 'PG-DSN-02-D1');
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(member.getByText('저장했습니다')).toBeVisible();
     await shot(member, 'arch-write-container');
@@ -91,6 +96,10 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await panel.getByLabel('주고받는 것').fill('요구 조회 요청');
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(panel.getByText('출발과 도착이 같습니다')).toBeVisible();
+    await panel.getByLabel('도착').selectOption({ index: 2 });
+    await shot(member, 'PG-DSN-02-D2');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(member.getByText('저장했습니다')).toBeVisible();
   });
 
   await test.step('드라이버 — 시나리오(드라이버로 표시)와 제약을 더한다', async () => {
@@ -105,6 +114,7 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(panel.getByText('목표치의 단위를 적어 주세요')).toBeVisible();
     await panel.getByLabel('단위').fill('초');
+    await shot(member, 'PG-DSN-09-D1');
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(member.getByText('저장했습니다')).toBeVisible();
     await expect(member.getByRole('table', { name: /시나리오/ })).toContainText('목록이 빨리 뜬다');
@@ -149,10 +159,12 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await member.goto(`${base}/structure`);
     await member.getByLabel('컨테이너').selectOption({ label: '서버 앱' });
     await expect(member.getByRole('table', { name: '패키지 구조 트리' })).toContainText('서버 앱');
+    await shot(member, 'PG-DSN-03-T1');
     await member.getByRole('tab', { name: '의존 규칙' }).click();
     await expect(member.getByRole('table', { name: '허용 의존 표' })).toContainText(
       '허용 의존이 아직 없습니다',
     );
+    await shot(member, 'PG-DSN-03-T3');
   });
 
   expect(failures).toEqual([]);

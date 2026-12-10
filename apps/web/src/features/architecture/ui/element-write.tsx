@@ -102,56 +102,59 @@ function ElementForm({
   const initial = start ? carryValues(kind, start.values) : elementDefaults(kind);
   const title = recordId ? '요소 고치기' : '요소 더하기';
   return (
-    <div className="flex w-full flex-col gap-3">
-      <SelectField
-        data-design-id={ELEMENT_IDS.kind}
-        label="종류"
-        value={kind}
-        onChange={(event) => {
-          if (isElementKind(event.target.value)) setKind(event.target.value);
-        }}
-      >
-        {ELEMENT_KINDS.map((value) => (
-          <option key={value} value={value}>
-            {value}
-          </option>
-        ))}
-      </SelectField>
-      <RecordEditor
-        key={(recordId ?? 'new') + ':' + kind}
-        screen={elementScreen(kind, names)}
-        title={title}
-        initialTitle={start?.title}
-        initialValues={initial}
-        initialDescription={start?.description}
-        baseVersion={recordId ? (record as { version?: number } | undefined)?.version : undefined}
-        readLatest={recordId ? () => readLatestRecord(recordId) : undefined}
-        choices={{ 'ael.parent': parentChoices(elements, recordId) }}
-        submitLabel="저장"
-        designIds={{ name: ELEMENT_IDS.name, save: ELEMENT_IDS.save, cancel: ELEMENT_IDS.cancel }}
-        onClose={onClose}
-        onSave={async (name, values, more) => {
-          const others = elements.filter((element) => element.id !== recordId);
-          if (others.some((element) => element.title.trim() === name))
-            throw fieldProblem('/title', '같은 이름의 요소가 있습니다');
-          if (kind === '대상 시스템' && others.some((element) => element.kind === '대상 시스템'))
-            throw fieldProblem('/title', '대상 시스템이 이미 있습니다');
-          const draft = {
-            title: name,
-            values: { ...values, 'ael.kind': kind },
-            description: more.description,
-          };
-          if (recordId && more.baseVersion !== undefined) {
-            await saveRecord(recordId, more.baseVersion, draft, more.before, more.requestKey);
-            await refresh();
-            onSaved(recordId);
-          } else {
-            const made = await createRecord(projectId, '아키텍처 요소', draft, more.requestKey);
-            await refresh();
-            onSaved(made.id);
-          }
-        }}
-      />
-    </div>
+    <RecordEditor
+      afterName={
+        <SelectField
+          data-design-id={ELEMENT_IDS.kind}
+          label="종류"
+          value={kind}
+          onChange={(event) => {
+            if (isElementKind(event.target.value)) setKind(event.target.value);
+          }}
+        >
+          {ELEMENT_KINDS.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </SelectField>
+      }
+      screen={elementScreen(kind, names)}
+      title={title}
+      initialTitle={start?.title}
+      initialValues={initial}
+      initialDescription={start?.description}
+      baseVersion={recordId ? (record as { version?: number } | undefined)?.version : undefined}
+      readLatest={recordId ? () => readLatestRecord(recordId) : undefined}
+      choices={{ 'ael.parent': parentChoices(elements, recordId) }}
+      submitLabel="저장"
+      designIds={{ name: ELEMENT_IDS.name, save: ELEMENT_IDS.save, cancel: ELEMENT_IDS.cancel }}
+      onClose={onClose}
+      onSave={async (name, values, more) => {
+        const others = elements.filter((element) => element.id !== recordId);
+        if (others.some((element) => element.title.trim() === name))
+          throw fieldProblem('/title', '같은 이름의 요소가 있습니다');
+        if (kind === '대상 시스템' && others.some((element) => element.kind === '대상 시스템'))
+          throw fieldProblem('/title', '대상 시스템이 이미 있습니다');
+        const draft = {
+          title: name,
+          // 고른 종류에 없는 칸은 버린다. 대상 시스템은 지금 있는 것이라 늘 「현행」
+          values: {
+            ...carryValues(kind, values),
+            ...(kind === '대상 시스템' ? { 'ael.phase': '현행' } : {}),
+          },
+          description: more.description,
+        };
+        if (recordId && more.baseVersion !== undefined) {
+          await saveRecord(recordId, more.baseVersion, draft, more.before, more.requestKey);
+          await refresh();
+          onSaved(recordId);
+        } else {
+          const made = await createRecord(projectId, '아키텍처 요소', draft, more.requestKey);
+          await refresh();
+          onSaved(made.id);
+        }
+      }}
+    />
   );
 }

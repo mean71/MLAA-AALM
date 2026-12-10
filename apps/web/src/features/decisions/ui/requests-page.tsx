@@ -115,6 +115,11 @@ export function RequestsPage({ projectId }: { projectId: string }) {
       cell: (row) => `${String(fieldsOf(row)['ji.class'])} · ${String(fieldsOf(row)['ji.kind'])}`,
     },
     {
+      key: 'bundle',
+      header: '묶음 종류',
+      cell: (row) => String(fieldsOf(row)['ji.bundle'] ?? '—'),
+    },
+    {
       key: 'reco',
       header: '추천',
       cell: (row) => optionName(row, fieldsOf(row)['ji.reco'] as number) || '추천 없음',

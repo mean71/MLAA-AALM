@@ -18,10 +18,11 @@ export function riskOf(likely: unknown, impact: unknown): Level | undefined {
 }
 
 export const SECURITY_VIEWS = [
-  { id: 'asset', kind: '자산', label: '자산' },
-  { id: 'boundary', kind: '신뢰 경계', label: '신뢰 경계' },
-  { id: 'threat', kind: '위협', label: '위협' },
-  { id: 'measure', kind: '대응책', label: '대응책' },
+  { id: 'threat', label: '위협' },
+  { id: 'matrix', label: '위험도 행렬' },
+  { id: 'asset', label: '자산' },
+  { id: 'boundary', label: '신뢰 경계' },
+  { id: 'measure', label: '대응책' },
 ] as const;
 export type SecurityView = (typeof SECURITY_VIEWS)[number]['id'];
 

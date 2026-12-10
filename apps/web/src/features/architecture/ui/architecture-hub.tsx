@@ -24,7 +24,7 @@ export function ArchitectureHub({
     { id: 'definition', label: '아키텍처 정의서', to: base },
     { id: 'views', label: '아키텍처 뷰', to: base + '/views/context' },
     { id: 'drivers', label: '드라이버 · 결정 · 위험', to: base + '/drivers' },
-    { id: 'security', label: '보안 설계', to: base + '/threat-model' },
+    { id: 'security', label: '검증', to: base + '/threat-model' },
   ];
   return (
     <div>

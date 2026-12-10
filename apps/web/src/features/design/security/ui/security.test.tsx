@@ -93,6 +93,16 @@ test('대응책 없는 위협의 수를 세고 그것만 골라낸다', async ()
   expect(within(table).getByRole('button', { name: '자료 변조' })).toBeTruthy();
 });
 
+test('위험도 행렬의 칸을 누르면 위협 보기에 그 칸의 위협만 남는다', async () => {
+  open(security);
+  fireEvent.click(await screen.findByRole('tab', { name: '위험도 행렬' }));
+  fireEvent.click(await screen.findByRole('button', { name: /가능성 상 영향 상 — 위협 2건/ }));
+  await screen.findByRole('table', { name: '위협 표' });
+  expect(screen.getByText(/행렬에서 고른 칸/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '칸 풀기' }));
+  expect(screen.queryByText(/행렬에서 고른 칸/)).toBeNull();
+});
+
 test('위협 패널에서 대응책을 이으면 대응책에서 위협으로 보낸다', async () => {
   open(security);
   fireEvent.click(await screen.findByRole('button', { name: '자료 변조' }));

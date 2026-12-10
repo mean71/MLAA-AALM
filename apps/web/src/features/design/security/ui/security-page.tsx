@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import type { RecordView } from '../../../../shared/api/generated/types.gen';
 import { canDoIn, useProjectPermissions } from '../../../../shared/api/use-project-permissions';
 import { cn } from '../../../../shared/lib/cn';
+import { Button } from '../../../../shared/ui/base/button';
 import { SelectField } from '../../../../shared/ui/base/field';
 import { Tabs } from '../../../../shared/ui/base/tabs';
 import { valuesOf } from '../../../foundation/records';
@@ -19,6 +20,7 @@ import {
   threatScreen,
   viewOf,
   type Level,
+  type SecurityView,
 } from '../model/security';
 import { useOutgoingLinks, type Link } from '../api/links';
 import { LinkSection } from './links';
@@ -30,7 +32,7 @@ const value = (record: RecordView, key: string) => {
 
 const IMPACT_ORDER: readonly Level[] = ['하', '중', '상'];
 
-/** 위험도 행렬 — 가능성과 영향이 만나는 칸의 위협 수. 칸을 누르면 그 위협만 남는다 */
+/** 위험도 행렬 — 가능성과 영향이 만나는 칸의 위협 수. 칸을 누르면 위협 보기에 그 위협만 남는다 */
 function RiskMatrix({
   threats,
   cell,
@@ -105,6 +107,11 @@ export function SecurityDesignPage({ projectId }: { projectId: string }) {
   const view = viewOf(params.get('view'));
   const [only, setOnly] = useState('');
   const [cell, setCell] = useState('');
+  const show = (next: SecurityView) => {
+    const query = new URLSearchParams(params);
+    query.set('view', next);
+    setParams(query);
+  };
   const permissions = useProjectPermissions(projectId);
   const canWrite = canDoIn(permissions.data, 'P-ARCH-WRITE');
 
@@ -172,15 +179,19 @@ export function SecurityDesignPage({ projectId }: { projectId: string }) {
           items={SECURITY_VIEWS.map((item) => ({ id: item.id, label: item.label }))}
           value={view}
           onChange={(next) => {
-            const query = new URLSearchParams(params);
-            query.set('view', next);
-            setParams(query);
+            setCell('');
+            show(next);
           }}
         >
           <div className="flex flex-col gap-3 pt-3">
             {view === 'threat' ? (
               <>
-                <RiskMatrix threats={threats.data ?? []} cell={cell} onPick={setCell} />
+                {cell ? (
+                  <p className="flex items-center gap-2 text-md">
+                    행렬에서 고른 칸: 가능성 {cell.split('/')[0]} · 영향 {cell.split('/')[1]}
+                    <Button onClick={() => setCell('')}>칸 풀기</Button>
+                  </p>
+                ) : null}
                 <div className="w-max" data-design-id="PG-DSN-06:only">
                   <SelectField
                     label="빠진 것만"
@@ -257,6 +268,15 @@ export function SecurityDesignPage({ projectId }: { projectId: string }) {
                   designIds={ids('PG-DSN-06:t-threat')}
                 />
               </>
+            ) : view === 'matrix' ? (
+              <RiskMatrix
+                threats={threats.data ?? []}
+                cell={cell}
+                onPick={(next) => {
+                  setCell(next);
+                  if (next) show('threat');
+                }}
+              />
             ) : view === 'asset' ? (
               <KindTab
                 {...common}

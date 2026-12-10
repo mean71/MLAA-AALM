@@ -25,11 +25,15 @@ import {
   type TransitionLine,
 } from '../model/detailed';
 import { packagePath, type Element } from '../model/detailed-write';
+import { fragmentsAt, sequenceDraft, type Message } from '../model/sequence';
 import { ProgramPanel, useElements } from './program-panel';
+import { SequenceDiagram } from './sequence-diagram';
+import { SequencePanel } from './sequence-panel';
 import { StateMachinePanel } from './state-machine-panel';
 
 /** 카드 머리의 설계 항목 ID */
 const PROGRAM_CARD = { title: 'PG-DSN-40-D3:title', close: 'PG-DSN-40-D3:b-close' };
+const SEQUENCE_CARD = { title: 'PG-DSN-40-D1:title', close: 'PG-DSN-40-D1:b-close' };
 const STATE_CARD = { title: 'PG-DSN-40-D2:title', close: 'PG-DSN-40-D2:b-close' };
 
 type Summary = NonNullable<ReturnType<typeof useDetailedSummary>['data']>;
@@ -164,7 +168,11 @@ function pathOf(elements: ReadonlyMap<string, Element> | undefined, record: unkn
 }
 
 /** 만들기 · 고치기 · 휴지통을 두 목록이 함께 다루는 상태 */
-function useWriting(projectId: string, kind: '프로그램 설계' | '상태 전이', onChanged: () => void) {
+function useWriting(
+  projectId: string,
+  kind: '프로그램 설계' | '상태 전이' | '시퀀스',
+  onChanged: () => void,
+) {
   const permissions = useProjectPermissions(projectId);
   const [picked, setPicked] = useState('');
   const [editing, setEditing] = useState<'new' | 'open' | null>(null);
@@ -717,56 +725,274 @@ function StateMachines({
   );
 }
 
-/** 시퀀스 — 기록 목록(쪽 50). 적힌 시퀀스가 없으면 빈 화면 안내 */
-function Sequences({ projectId }: { projectId: string }) {
+/** 고른 시퀀스의 카드 — 그림 · 메시지 표 · 참여자 · 조각 */
+function SequenceCard({
+  record,
+  nameOf,
+  kindOf,
+  canWrite,
+  onEdit,
+  onClose,
+}: {
+  record: RecordView;
+  nameOf: (id: string) => string;
+  /** 참여자 요소의 종류 */
+  kindOf: (id: string) => string;
+  canWrite: boolean;
+  onEdit: () => void;
+  onClose: () => void;
+}) {
+  const [view, setView] = useState<'picture' | 'table'>(() =>
+    // 좁은 화면에서는 같은 내용의 표가 먼저 열린다
+    window.matchMedia?.('(max-width: 760px)').matches ? 'table' : 'picture',
+  );
+  const draft = sequenceDraft(record.title ?? '', recordValues(record));
+  const column = new Map(draft.participants.map((p) => [p.key, nameOf(p.el)]));
+  return (
+    <Card title={`${record.no} ${record.title ?? ''}`} onClose={onClose} ids={SEQUENCE_CARD}>
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <span data-design-id="PG-DSN-40-D1:status" className="text-md text-text-muted">
+          {record.state} · {record.version}판
+        </span>
+        <fieldset data-design-id="PG-DSN-40-T1:view" className="flex gap-3 text-md">
+          <legend className="sr-only">보기</legend>
+          {(['picture', 'table'] as const).map((item) => (
+            <label key={item} className="flex items-center gap-1">
+              <input type="radio" checked={view === item} onChange={() => setView(item)} />
+              {item === 'picture' ? '그림' : '메시지 표'}
+            </label>
+          ))}
+        </fieldset>
+        {canWrite ? (
+          <Button className="ml-auto" data-design-id="PG-DSN-40-D1:b-edit" onClick={onEdit}>
+            편집
+          </Button>
+        ) : null}
+      </div>
+      {view === 'picture' ? (
+        <SequenceDiagram draft={draft} nameOf={nameOf} />
+      ) : (
+        <div data-design-id="PG-DSN-40-T1:t-msg">
+          <DataTable<Message & { position: number }>
+            label="메시지 표"
+            stack
+            columns={[
+              { key: 'no', header: '순서', cell: (m) => m.position },
+              { key: 'from', header: '보내는 참여자', cell: (m) => column.get(m.from) },
+              { key: 'to', header: '받는 참여자', cell: (m) => column.get(m.to) },
+              { key: 'text', header: '내용', cell: (m) => m.text },
+              {
+                key: 'api',
+                header: 'API',
+                cell: (m) => (m.api ? nameOf(m.api) : '해당 없음'),
+                phone: false,
+              },
+              { key: 'sync', header: '동기/비동기', cell: (m) => (m.sync ? '동기' : '비동기') },
+              { key: 'reply', header: '응답', cell: (m) => (m.reply ? '응답' : '') },
+              {
+                key: 'frag',
+                header: '조각',
+                cell: (m) => fragmentsAt(draft.fragments, m.position),
+              },
+            ]}
+            rows={draft.messages.map((m, index) => ({ ...m, position: index + 1 }))}
+            rowKey={(m) => m.key}
+            emptyText="메시지가 적히지 않았습니다"
+          />
+        </div>
+      )}
+      <h4 className="mt-4 mb-1 font-bold text-text-strong">참여자</h4>
+      <ol data-design-id="PG-DSN-40-D1:t-part" className="list-decimal pl-5 text-md">
+        {draft.participants.map((p) => (
+          <li key={p.key}>
+            {nameOf(p.el)}
+            <span className="text-text-muted"> · {kindOf(p.el)}</span>
+          </li>
+        ))}
+      </ol>
+      <h4 className="mt-4 mb-1 font-bold text-text-strong">조각</h4>
+      <ul data-design-id="PG-DSN-40-D1:t-frag" className="text-md">
+        {draft.fragments.length ? (
+          draft.fragments.map((f) => (
+            <li key={f.key}>
+              {f.kind}
+              {f.cond ? ` [${f.cond}]` : ''} — 메시지 {f.first}
+              {f.last === f.first ? '' : ` ~ ${f.last}`}
+            </li>
+          ))
+        ) : (
+          <li className="text-text-muted">해당 없음</li>
+        )}
+      </ul>
+    </Card>
+  );
+}
+
+/** 시퀀스 — 왼쪽 목록(쪽 50) · 오른쪽에 고른 시퀀스(처음에는 첫 줄) */
+function Sequences({ projectId, onChanged }: { projectId: string; onChanged: () => void }) {
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
-  const list = useDesignRecords(projectId, { kind: '시퀀스', keyword, page, size: 50 });
+  const [closed, setClosed] = useState(false);
+  const writing = useWriting(projectId, '시퀀스', () => {
+    onChanged();
+    void list.refetch();
+    if (shown) void record.refetch();
+  });
+  const list = useDesignRecords(projectId, {
+    kind: '시퀀스',
+    keyword,
+    page,
+    size: 50,
+    lines: true,
+  });
+  const shown =
+    writing.picked || (writing.editing || closed ? '' : (list.data?.items[0]?.id ?? ''));
+  const record = useDesignRecord(shown);
+  const elements = useAllRecords(projectId, '아키텍처 요소', !!shown);
+  const apis = useAllRecords(projectId, 'API', !!shown);
   if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
+  const titles = new Map(
+    [...(elements.data ?? []), ...(apis.data ?? [])].map((r) => [r.id, r.title ?? r.no]),
+  );
+  const nameOf = (id: string) => titles.get(id) ?? '…';
+  const kinds = new Map(
+    (elements.data ?? []).map((r) => [r.id, String(recordValues(r)['ael.kind'] ?? '')]),
+  );
+  const view = record.data;
+  const count = (r: RecordView, array: string) => lines(recordValues(r), array).length;
   return (
-    <div data-screen-id="PG-DSN-40-T1" className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-3">
-        <Find
-          designId="PG-DSN-40-T1:kw"
-          value={keyword}
-          onChange={(v) => {
-            setKeyword(v);
-            setPage(1);
-          }}
-          placeholder="번호 · 이름"
+    <div
+      data-screen-id="PG-DSN-40-T1"
+      className="grid gap-4 desktop:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+    >
+      <div className="flex min-w-0 flex-col gap-2">
+        <WriteBar
+          writing={writing}
+          newLabel="시퀀스 만들기"
+          newId="PG-DSN-40-T1:b-new"
+          trashId="PG-DSN-40-T1:del"
         />
-        <span
-          data-design-id="PG-DSN-40-T1:n-hit"
-          role="status"
-          aria-live="polite"
-          className="ml-auto text-md text-text-muted"
-        >
-          {list.data ? `${list.data.total} / ${list.data.total}` : ''}
-        </span>
+        {writing.trash ? (
+          <TrashList
+            projectId={projectId}
+            kind="시퀀스"
+            label="휴지통의 시퀀스"
+            canWrite={writing.canWrite}
+            page={writing.trashPage}
+            size={25}
+            onPage={writing.setTrashPage}
+            onRestored={writing.restored}
+          />
+        ) : null}
+        <div className="flex flex-wrap items-center gap-3">
+          <Find
+            designId="PG-DSN-40-T1:kw"
+            value={keyword}
+            onChange={(v) => {
+              setKeyword(v);
+              setPage(1);
+            }}
+            placeholder="번호 · 이름"
+          />
+          <span
+            data-design-id="PG-DSN-40-T1:n-hit"
+            role="status"
+            aria-live="polite"
+            className="ml-auto text-md text-text-muted"
+          >
+            {list.data ? `${list.data.total}건` : ''}
+          </span>
+        </div>
+        <div data-design-id="PG-DSN-40-T1:t-seq">
+          <DataTable<RecordView>
+            label="시퀀스 표"
+            stack
+            columns={[
+              {
+                key: 'no',
+                header: '번호',
+                className: 'whitespace-nowrap',
+                cell: (r) => <span className="font-mono text-sm">{r.no}</span>,
+              },
+              {
+                key: 'title',
+                header: '이름',
+                cell: (r) => (
+                  <button
+                    type="button"
+                    aria-current={r.id === shown ? 'true' : undefined}
+                    onClick={() => {
+                      setClosed(false);
+                      writing.pick(r.id);
+                    }}
+                    className="text-left font-semibold text-text-link hover:underline"
+                  >
+                    {r.title}
+                  </button>
+                ),
+              },
+              { key: 'parts', header: '참여자 수', cell: (r) => count(r, 'sqp_lines') },
+              { key: 'msgs', header: '메시지 수', cell: (r) => count(r, 'sqm_lines') },
+              {
+                key: 'state',
+                header: '상태',
+                className: 'whitespace-nowrap',
+                cell: (r) => `${r.state} · ${r.version}판`,
+              },
+            ]}
+            rows={list.data?.items}
+            rowKey={(r) => r.id}
+            emptyText="맞는 시퀀스가 없습니다 — 이 프로젝트에 적힌 시퀀스가 없습니다"
+            emptyDesignId="PG-DSN-40-T1:empty"
+            paging={
+              list.data && list.data.total > 0
+                ? { page, size: 50, total: list.data.total, onPage: setPage }
+                : undefined
+            }
+          />
+        </div>
       </div>
-      <div data-design-id="PG-DSN-40-T1:t-seq">
-        <DataTable<RecordView>
-          label="시퀀스 표"
-          columns={[
-            {
-              key: 'no',
-              header: '번호',
-              className: 'whitespace-nowrap',
-              cell: (r) => <span className="font-mono text-sm">{r.no}</span>,
-            },
-            { key: 'title', header: '이름', cell: (r) => r.title },
-            { key: 'state', header: '상태', className: 'whitespace-nowrap', cell: (r) => r.state },
-          ]}
-          rows={list.data?.items}
-          rowKey={(r) => r.id}
-          emptyText="맞는 시퀀스가 없습니다 — 이 프로젝트에 적힌 시퀀스가 없습니다"
-          emptyDesignId="PG-DSN-40-T1:empty"
-          paging={
-            list.data && list.data.total > 0
-              ? { page, size: 50, total: list.data.total, onPage: setPage }
-              : undefined
-          }
-        />
+      <div className="min-w-0">
+        {writing.editing === 'new' ? (
+          <SequencePanel
+            projectId={projectId}
+            onClose={writing.cancel}
+            onSaved={writing.saved}
+            onTrashed={writing.trashed}
+          />
+        ) : !shown ? (
+          <p className="text-text-muted">이름을 누르면 그 시퀀스가 여기에 열립니다</p>
+        ) : record.isError ? (
+          <ErrorState error={record.error} onRetry={() => void record.refetch()} />
+        ) : !view ? (
+          <Skeleton className="h-40" />
+        ) : writing.editing === 'open' ? (
+          <SequencePanel
+            key={view.id}
+            projectId={projectId}
+            record={view}
+            onClose={writing.cancel}
+            onSaved={writing.saved}
+            onTrashed={writing.trashed}
+          />
+        ) : (
+          <SequenceCard
+            key={view.id}
+            record={view}
+            nameOf={nameOf}
+            kindOf={(id) => kinds.get(id) ?? ''}
+            canWrite={writing.canWrite}
+            onEdit={() => {
+              // 처음 줄로 열린 카드를 고치면 그 기록을 고른 것으로 둔다
+              writing.pick(view.id);
+              writing.edit();
+            }}
+            onClose={() => {
+              setClosed(true);
+              writing.pick('');
+            }}
+          />
+        )}
       </div>
     </div>
   );
@@ -933,7 +1159,7 @@ function DocumentView({
 }
 
 /**
- * 상세 설계 — 현황 · 문서 · 프로그램 설계 · 시퀀스 · 상태 전이. 프로그램 설계와 상태 전이는 만들고 고친다(승인본은 변경 요청으로). 모듈 명세 ·
+ * 상세 설계 — 현황 · 문서 · 프로그램 설계 · 시퀀스 · 상태 전이. 프로그램 설계 · 시퀀스 · 상태 전이는 만들고 고친다(승인본은 변경 요청으로). 모듈 명세 ·
  * 구현 순서 · 규칙 · 결정 카드 · 공백 탭은 그 기록 종류가 생긴 뒤.
  */
 export function DetailedDesignPage({ projectId }: { projectId: string }) {
@@ -1076,7 +1302,7 @@ export function DetailedDesignPage({ projectId }: { projectId: string }) {
       ) : tab === 'programs' ? (
         <Programs projectId={projectId} onChanged={() => void summary.refetch()} />
       ) : tab === 'sequences' ? (
-        <Sequences projectId={projectId} />
+        <Sequences projectId={projectId} onChanged={() => void summary.refetch()} />
       ) : tab === 'states' ? (
         <StateMachines
           projectId={projectId}

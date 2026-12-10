@@ -171,4 +171,20 @@
     select action_id, role_id, value, rule, reason, basis from mlaa.authz_design_cell
      where rec_id = #{id} and ver = #{version} order by no
   </select>
+  <select id="sequenceParticipantExists" resultType="boolean">
+    select exists (
+      select 1
+      from mlaa.record r
+      join mlaa.record_version v on v.rec_id = r.id
+                                and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+      where r.id = #{id} and r.project_id = #{projectId} and r.kind = '아키텍처 요소' and r.trashed_at is null
+        and v.field_values ->> 'ael.kind' in ('사람', '컨테이너', '바깥 시스템'))
+  </select>
+
+  <select id="apiExists" resultType="boolean">
+    select exists (
+      select 1 from mlaa.record
+      where id = #{id} and project_id = #{projectId} and kind = 'API' and trashed_at is null)
+  </select>
+
 </mapper>

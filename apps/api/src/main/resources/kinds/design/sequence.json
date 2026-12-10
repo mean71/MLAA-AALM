@@ -1,0 +1,194 @@
+{
+ "kind": "시퀀스",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "SEQ-",
+  "digits": 4,
+  "action": "P-ARCH-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {
+   "key": "seq.uc",
+   "type": "id",
+   "required": false,
+   "ref_kind": "유스케이스",
+   "link_kind": "관련"
+  },
+  {
+   "key": "seq.uc_step",
+   "type": "text",
+   "required": false,
+   "max": 50
+  }
+ ],
+ "line_arrays": [
+  {
+   "name": "sqp_lines",
+   "unique": [
+    "sqp.no"
+   ],
+   "fields": [
+    {
+     "key": "sqp.no",
+     "type": "text",
+     "required": true,
+     "max": 50
+    },
+    {
+     "key": "sqp.el",
+     "type": "id",
+     "required": true,
+     "ref_kind": "아키텍처 요소",
+     "link_kind": "관련"
+    }
+   ],
+   "store": {
+    "table": "seq_participant",
+    "columns": {
+     "sqp.no": "part_no",
+     "sqp.el": "el_id"
+    }
+   }
+  },
+  {
+   "name": "sqm_lines",
+   "unique": [
+    "sqm.no"
+   ],
+   "fields": [
+    {
+     "key": "sqm.no",
+     "type": "text",
+     "required": true,
+     "max": 50
+    },
+    {
+     "key": "sqm.from",
+     "type": "text",
+     "required": true,
+     "max": 50
+    },
+    {
+     "key": "sqm.to",
+     "type": "text",
+     "required": true,
+     "max": 50
+    },
+    {
+     "key": "sqm.text",
+     "type": "text",
+     "required": true,
+     "max": 20000
+    },
+    {
+     "key": "sqm.api",
+     "type": "id",
+     "required": false,
+     "ref_kind": "API",
+     "link_kind": "관련"
+    },
+    {
+     "key": "sqm.sync",
+     "type": "boolean",
+     "required": true
+    },
+    {
+     "key": "sqm.reply",
+     "type": "boolean",
+     "required": true
+    }
+   ],
+   "store": {
+    "table": "seq_message",
+    "columns": {
+     "sqm.no": "msg_no",
+     "sqm.from": "from_part",
+     "sqm.to": "to_part",
+     "sqm.text": "msg_text",
+     "sqm.api": "api_id",
+     "sqm.sync": "is_sync",
+     "sqm.reply": "is_reply"
+    }
+   },
+   "refs": [
+    {
+     "field": "sqm.from",
+     "array": "sqp_lines",
+     "key": "sqp.no"
+    },
+    {
+     "field": "sqm.to",
+     "array": "sqp_lines",
+     "key": "sqp.no"
+    }
+   ]
+  },
+  {
+   "name": "sqf_lines",
+   "unique": [
+    "sqf.no"
+   ],
+   "fields": [
+    {
+     "key": "sqf.no",
+     "type": "text",
+     "required": true,
+     "max": 50
+    },
+    {
+     "key": "sqf.kind",
+     "type": "code",
+     "required": true,
+     "values": [
+      "대안",
+      "선택",
+      "반복"
+     ]
+    },
+    {
+     "key": "sqf.cond",
+     "type": "text",
+     "required": false,
+     "max": 20000
+    },
+    {
+     "key": "sqf.first",
+     "type": "text",
+     "required": true,
+     "max": 50
+    },
+    {
+     "key": "sqf.last",
+     "type": "text",
+     "required": true,
+     "max": 50
+    }
+   ],
+   "store": {
+    "table": "seq_fragment",
+    "columns": {
+     "sqf.no": "frag_no",
+     "sqf.kind": "kind",
+     "sqf.cond": "cond",
+     "sqf.first": "first_msg",
+     "sqf.last": "last_msg"
+    }
+   },
+   "refs": [
+    {
+     "field": "sqf.first",
+     "array": "sqm_lines",
+     "key": "sqm.no"
+    },
+    {
+     "field": "sqf.last",
+     "array": "sqm_lines",
+     "key": "sqm.no"
+    }
+   ]
+  }
+ ]
+}

@@ -62,4 +62,21 @@ public interface DataDesignMapper {
 
   /** 무결성 규칙의 빠진 것 — 강제 위치 없음 · DB 밖에서만 지킴 */
   List<GapCount> ruleGaps(@Param("projectId") UUID projectId);
+
+  /** 그 테이블의 색인(컬럼 줄 포함) */
+  List<DesignRow> indexes(@Param("projectId") UUID projectId, @Param("tableId") UUID tableId);
+
+  /** 그 테이블의 제약(컬럼 줄 포함) — 기본 키 · 유일 키 · CHECK 순 */
+  List<DesignRow> constraints(@Param("projectId") UUID projectId, @Param("tableId") UUID tableId);
+
+  /** 그 테이블의 살아 있는 컬럼 ID */
+  List<UUID> columnIdsOfTable(@Param("projectId") UUID projectId, @Param("tableId") UUID tableId);
+
+  /** 같은 테이블의 다른 제약 가운데 그 종류나 이름이 겹치는 것의 번호(없으면 null) */
+  @Nullable String conflictingConstraint(
+      @Param("projectId") UUID projectId,
+      @Param("tableId") UUID tableId,
+      @Param("self") @Nullable UUID self,
+      @Param("kind") @Nullable String kind,
+      @Param("pname") @Nullable String pname);
 }

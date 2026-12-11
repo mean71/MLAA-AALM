@@ -596,6 +596,137 @@ test('실제 DB의 정의 글을 읽어 설계와 견주고, 짝을 손으로 �
   await memberContext.close();
 });
 
+const VALUE_DDL = `
+CREATE TABLE app.organization (id uuid NOT NULL PRIMARY KEY, name text NOT NULL);
+CREATE TABLE app.member_account (id uuid NOT NULL PRIMARY KEY, email text NOT NULL);
+`;
+
+test('DB 값을 설계에 적는다 — 추정 짝을 물리 이름으로 적으면 이름 짝이 되고, 형 미정 칸을 채우면 0이 된다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const tag = String(Date.now());
+  const { member, memberContext, projectId } = await memberProject(page, context, browser, tag);
+  const failures = collectFailures(member);
+  const base = `/projects/${projectId}/design/data`;
+  // 설계: 「조직」은 물리 이름이 있고(이름 짝) 형이 하나 빔, 「구성원 계정」은 물리 이름이 없고 컬럼 이름만 있음(추정 짝)
+  const org = uuid7();
+  const account = uuid7();
+  const table = (id: string, name: string, pname?: string) => ({
+    op: '만들기',
+    client_key: id,
+    record_id: id,
+    kind: '테이블',
+    title: name,
+    field_values: {
+      'tbl.lname': name,
+      'tbl.type': '기본',
+      'tbl.view': '둘 다',
+      ...(pname ? { 'tbl.pname': pname } : {}),
+    },
+  });
+  const column = (tableId: string, order: number, pname: string, ptype?: string) => {
+    const id = uuid7();
+    return {
+      op: '만들기',
+      client_key: id,
+      record_id: id,
+      kind: '컬럼',
+      title: pname,
+      field_values: {
+        'col.table': tableId,
+        'col.order': order,
+        'col.lname': pname,
+        'col.pname': pname,
+        ...(ptype ? { 'col.ptype': ptype } : {}),
+        'col.notnull': true,
+        'col.pii': false,
+        'col.enc': false,
+        'col.view': '둘 다',
+      },
+    };
+  };
+  await write(member.request, memberContext, `/api/v1/projects/${projectId}/records:batch`, {
+    mode: '전부 아니면 없음',
+    items: [
+      table(org, '조직', 'organization'),
+      table(account, '구성원 계정'),
+      column(org, 1, 'id'),
+      column(org, 2, 'name', 'text'),
+      column(account, 1, 'id'),
+      column(account, 2, 'email'),
+    ],
+  });
+  const compare = member.getByRole('region', { name: '스키마 비교' });
+
+  await test.step('정의 글을 읽으면 추정 짝 줄에 고르기 칸과 [이 짝으로 적기]가 있다', async () => {
+    await member.goto(`${base}?tab=compare`);
+    await member.getByLabel('정의 글(DDL)').fill(VALUE_DDL);
+    await member.getByRole('button', { name: '읽기' }).click();
+    await expect(compare).toContainText(/짝이 맞은 테이블 2\(이름 짝 1 · 추정 짝 1\)/);
+    await expect(
+      member.getByRole('checkbox', { name: '구성원 계정 ↔ app.member_account 짝 고르기' }),
+    ).toBeVisible();
+    await expect(
+      member.getByRole('button', { name: '형 미정 1칸을 DB 값으로 채우기' }),
+    ).toBeVisible();
+    expect(await unnamed(member)).toEqual([]);
+    await shot(member, 'DB값-추정-짝');
+  });
+
+  await test.step('쓰기 권한이 없는 계정에는 적기 · 채우기 단추와 고르기 칸이 없다', async () => {
+    const viewerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const viewer = await viewerContext.newPage();
+    const issued = await issueMember(page, `${tag}-v`, '조회자', `데이터 설계 ${tag.slice(-6)}`);
+    await addVirtualAuthenticator(viewerContext, viewer);
+    await activateMember(viewer, issued, { standInForCheck: false });
+    await viewer.goto(`${base}?tab=compare`);
+    await viewer.getByLabel('정의 글(DDL)').fill(VALUE_DDL);
+    await viewer.getByRole('button', { name: '읽기' }).click();
+    const seen = viewer.getByRole('region', { name: '스키마 비교' });
+    await expect(seen).toContainText(/짝이 맞은 테이블 2\(이름 짝 1 · 추정 짝 1\)/);
+    await expect(seen.getByRole('table', { name: '스키마 비교 표' })).toContainText('추정 짝');
+    await expect(seen.getByRole('checkbox')).toHaveCount(0);
+    await expect(seen.getByRole('button', { name: /적기/ })).toHaveCount(0);
+    await expect(seen.getByRole('button', { name: /채우기/ })).toHaveCount(0);
+    await viewerContext.close();
+  });
+
+  await test.step('추정 짝 하나를 적으면 이름 짝이 된다', async () => {
+    await member
+      .getByRole('button', { name: '구성원 계정을(를) app.member_account(으)로 적기' })
+      .click();
+    const confirm = member.getByRole('group', { name: '적기 확인' });
+    await expect(confirm).toContainText(
+      '설계 테이블 구성원 계정의 물리 이름을 app.member_account(으)로 적습니다(새 버전)',
+    );
+    await expect(confirm.getByRole('button', { name: '적기' })).toBeFocused();
+    await shot(member, 'DB값-확인-줄');
+    await confirm.getByRole('button', { name: '적기' }).click();
+    await expect(member.getByText('적었습니다 — 테이블 1 · 컬럼 0(새 버전)')).toBeVisible();
+    await expect(compare).toContainText(/짝이 맞은 테이블 2\(이름 짝 2 · 추정 짝 0\)/);
+    await expect(compare.getByRole('checkbox')).toHaveCount(0);
+  });
+
+  await test.step('형 미정 칸을 DB 값으로 채우면 형 미정이 0이 된다 — 값이 있던 칸은 그대로', async () => {
+    await member.getByRole('button', { name: '형 미정 3칸을 DB 값으로 채우기' }).click();
+    const confirm = member.getByRole('group', { name: '적기 확인' });
+    await expect(confirm).toContainText('컬럼 기록 3개에 새 버전');
+    await confirm.getByRole('button', { name: '적기' }).click();
+    await expect(member.getByText('적었습니다 — 테이블 0 · 컬럼 3(새 버전)')).toBeVisible();
+    await expect(member.getByRole('button', { name: /^형 미정 \d+칸/ })).toHaveCount(0);
+    await expect(compare).toContainText(/짝 가운데 같음 2 · 정의가 다름 0/);
+    await member.getByRole('button', { name: '조직 컬럼 보기' }).click();
+    const columns = member.getByRole('table', { name: '조직 컬럼 대조' });
+    await expect(columns).not.toContainText('형 미정');
+  });
+
+  expect(failures).toEqual([]);
+  await memberContext.close();
+});
+
 test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복원하면 수가 따라온다', async ({
   page,
   context,

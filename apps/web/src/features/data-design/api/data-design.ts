@@ -217,3 +217,42 @@ export async function runImport(
   }
   return { saved, linked };
 }
+
+/** 고치기 묶음이 중간에 거절됨 — 앞 묶음에서 이미 적은 수와 까닭 */
+export class EditsStopped extends Error {
+  readonly saved: number;
+  readonly reason: unknown;
+  constructor(saved: number, reason: unknown) {
+    super(reason instanceof Error ? reason.message : String(reason));
+    this.name = 'EditsStopped';
+    this.saved = saved;
+    this.reason = reason;
+  }
+}
+
+/** DB 값 적기 — 고치기 묶음을 차례로(묶음마다 전부 아니면 없음). 거절된 묶음에서 멈추고 앞에서 적은 수를 함께 낸다 */
+export async function runEdits(
+  projectId: string,
+  batches: readonly BatchItem[][],
+  onProgress?: (done: number, total: number) => void,
+): Promise<number> {
+  let saved = 0;
+  for (const [index, items] of batches.entries()) {
+    try {
+      const { data } = await postProjectsProjectIdRecordsBatch({
+        headers: writeHeaders(crypto.randomUUID()),
+        path: { project_id: projectId },
+        body: { mode: '전부 아니면 없음', items: items as never },
+        throwOnError: true,
+      });
+      const refused = data.results.find((r) => r.status === '거부');
+      if (refused)
+        throw new Error(refused.problem?.detail ?? refused.problem?.title ?? '거부되었습니다');
+      saved += data.results.length;
+    } catch (error) {
+      throw new EditsStopped(saved, error);
+    }
+    onProgress?.(index + 1, batches.length);
+  }
+  return saved;
+}

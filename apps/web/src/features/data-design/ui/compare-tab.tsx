@@ -8,8 +8,22 @@ import { TextareaField, TextField } from '../../../shared/ui/base/field';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { runImport, useDataDesignRefresh, useModel } from '../api/data-design';
+import { HttpError } from '../../../shared/api/http-error';
+import {
+  EditsStopped,
+  runEdits,
+  runImport,
+  useDataDesignRefresh,
+  useModel,
+} from '../api/data-design';
 import { tablePath } from '../model/data-design';
+import {
+  planFill,
+  planPairs,
+  schemaDiffers,
+  untypedColumns,
+  type WritePlan,
+} from '../model/db-values';
 import { parseDdl, type DbSchema } from '../model/ddl';
 import { canWriteDesign } from '../model/forms';
 import { planImport } from '../model/import';
@@ -75,6 +89,8 @@ function Chips<T extends string>({
  * 스키마 비교 — 실제 DB의 정의 글(DDL)을 붙여 넣거나 파일로 올려 읽고, 설계의 테이블 · 컬럼과 견준다. 읽은 글과 결과는 저장하지 않는다(열 때마다 셈).
  * 먼저 짝이 맞은 수 · 짝 없는 수를 보이고, 줄마다 같음 · 정의가 다름 · 설계에만 · DB에만으로 가른다. 설계 줄은 테이블 상세로 가서 그 자리에서 고친다.
  * DB에만 있는 테이블은 [설계로 들이기]로 초안(테이블 · 컬럼)을 만든다 — 휴지통에서 복원할 수 있다.
+ * 쓰기 권한이 있으면 추정 짝을 설계의 물리 이름으로 적고, 이름 짝의 형 미정 컬럼을 DB 값으로 채운다 — 그 자리 확인 줄의 [적기]에서 쓰고,
+ * 값이 이미 있는 칸 · 승인본은 건드리지 않는다. 적은 뒤 설계를 다시 읽어 대조를 다시 계산한다.
  */
 export function CompareTab({ projectId }: { projectId: string }) {
   const [current, setCurrent] = useState(() => loaded.get(projectId));
@@ -88,6 +104,27 @@ export function CompareTab({ projectId }: { projectId: string }) {
   const [confirming, setConfirming] = useState(false);
   const [importing, setImporting] = useState<string | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  // DB 값 적기 — 고른 추정 짝(쪽을 넘겨도 남음) · 펴진 확인 줄 · 적는 중 · 결과
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  const [writing, setWriting] = useState<{ plan: WritePlan; text: string[] } | null>(null);
+  const [writeBusy, setWriteBusy] = useState<string | null>(null);
+  const [writeNote, setWriteNote] = useState<{
+    ok: boolean;
+    text: string;
+    plan?: WritePlan;
+  } | null>(null);
+  const confirmLine = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const writeNoteLine = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (writeNote) writeNoteLine.current?.focus();
+  }, [writeNote]);
+  useEffect(() => {
+    if (writing)
+      confirmLine.current
+        ?.querySelector<HTMLButtonElement>('[data-design-id="PG-DSN-21-D1:b-wsave"]')
+        ?.focus();
+  }, [writing]);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusHeading = useRef(false);
   useEffect(() => {
@@ -116,6 +153,9 @@ export function CompareTab({ projectId }: { projectId: string }) {
       return;
     }
     const next = { name, schema };
+    setPicked(new Set());
+    setWriting(null);
+    setWriteNote(null);
     loaded.set(projectId, next);
     focusHeading.current = true;
     setCurrent(next);
@@ -241,6 +281,118 @@ export function CompareTab({ projectId }: { projectId: string }) {
     }
   };
 
+  // DB 값 적기 — 쓰기 권한이 있을 때만. 추정 짝은 짝 적기, 이름 짝의 형 미정 컬럼은 채우기
+  const designTables = model.data?.tables ?? [];
+  const tableOf = (row: TableRow) => designTables.find((t) => t.id === row.designId);
+  const dbOf = (row: TableRow) => current.schema.tables.find((t) => t.key === row.dbKey);
+  const pickable = (row: TableRow) =>
+    row.pairing === '추정 짝' && !schemaDiffers(tableOf(row), dbOf(row));
+  const pickedRows = (result?.rows ?? []).filter((row) => picked.has(row.key) && pickable(row));
+  const untyped =
+    canWrite && result ? untypedColumns(result, model.data?.columns ?? [], current.schema) : [];
+  const writeOn = canWrite && Boolean(result) && !writeBusy;
+  const togglePick = (row: TableRow) => {
+    const next = new Set(picked);
+    if (next.has(row.key)) next.delete(row.key);
+    else next.add(row.key);
+    setPicked(next);
+  };
+  /** 승인본을 뺀 수와 다음 걸음 — 그 테이블 상세(있는 화면)에서 변경 요청으로 바꾼다 */
+  const approvedLine = (plan: WritePlan) =>
+    plan.approved ? (
+      <span>
+        {`승인된 ${plan.approved}건은 변경 요청으로 바꿉니다 — 이번에 적지 않음. 테이블 상세에서: `}
+        {plan.approvedTables.map((id, index) => {
+          const owner = designTables.find((t) => t.id === id);
+          return (
+            <span key={id}>
+              {index ? ' · ' : ''}
+              <Link
+                to={tablePath('/projects/' + encodeURIComponent(projectId), id)}
+                className="text-text-link underline"
+              >
+                {owner
+                  ? `${owner.no} ${owner.field_values?.['tbl.lname'] || owner.title || ''}`
+                  : id}
+              </Link>
+            </span>
+          );
+        })}
+      </span>
+    ) : null;
+  const openPairs = (rows: readonly TableRow[], from: HTMLElement) => {
+    const plan = planPairs(rows, designTables, current.schema);
+    const one = rows.length === 1 ? rows[0] : undefined;
+    const renames = plan.renames.map((r) => `${r.from} → ${r.to}`);
+    opener.current = from;
+    setWriteNote(null);
+    setWriting({
+      plan,
+      text: [
+        one
+          ? `설계 테이블 ${one.designName}의 물리 이름을 ${one.dbKey}(으)로 적습니다(새 버전)`
+          : `추정 짝 ${rows.length} — 설계 테이블 ${plan.tables}의 물리 이름(스키마가 비어 있으면 스키마도)을 DB 이름으로 적습니다(새 버전)`,
+        ...(renames.length ? [`옛 이름 → 새 이름: ${renames.join(' · ')}`] : []),
+      ],
+    });
+  };
+  const openFill = (from: HTMLElement) => {
+    const plan = planFill(result!, model.data?.columns ?? [], current.schema);
+    opener.current = from;
+    setWriteNote(null);
+    setWriting({
+      plan,
+      text: [
+        `형 미정 ${plan.types}칸을 DB 형으로 채웁니다${
+          plan.defaults ? `(기본값이 빈 칸 ${plan.defaults}도 DB 기본값으로)` : ''
+        }. 값이 이미 있는 칸은 바꾸지 않습니다 — 컬럼 기록 ${plan.columns}개에 새 버전`,
+      ],
+    });
+  };
+  const closeWriting = () => {
+    setWriting(null);
+    opener.current?.focus();
+  };
+  const startWrite = async () => {
+    if (!writing) return;
+    const { plan } = writing;
+    setWriting(null);
+    setWriteNote(null);
+    setWriteBusy('적는 중…');
+    try {
+      await runEdits(projectId, plan.batches, (n, all) => setWriteBusy(`적는 중… ${n} / ${all}`));
+      setPicked(new Set());
+      setWriteNote({
+        ok: true,
+        text: `적었습니다 — 테이블 ${plan.tables} · 컬럼 ${plan.columns}(새 버전)`,
+        plan,
+      });
+      await refresh();
+    } catch (error) {
+      const stopped = error instanceof EditsStopped ? error : undefined;
+      const reason = stopped ? stopped.reason : error;
+      const saved = stopped?.saved ?? 0;
+      const conflict = reason instanceof HttpError && reason.status === 409;
+      const detail =
+        reason instanceof HttpError
+          ? (reason.detail ?? reason.title)
+          : reason instanceof Error
+            ? reason.message
+            : String(reason);
+      setWriteNote({
+        ok: false,
+        text:
+          (conflict
+            ? '다른 사람이 먼저 고쳤습니다 — 설계를 새로 읽은 뒤 다시 적어 주세요'
+            : `적지 못했습니다 — ${detail}`) +
+          (saved ? ` · 앞 묶음에서 이미 적은 기록 ${saved}` : ''),
+      });
+      if (conflict || saved) await refresh();
+    } finally {
+      setWriteBusy(null);
+    }
+  };
+
   const columnTable = (row: TableRow) => (
     <DataTable<ColumnDiff>
       label={`${row.designName || row.dbKey} 컬럼 대조`}
@@ -283,6 +435,9 @@ export function CompareTab({ projectId }: { projectId: string }) {
             loaded.delete(projectId);
             setCurrent(undefined);
             setNote(null);
+            setPicked(new Set());
+            setWriting(null);
+            setWriteNote(null);
           }}
         >
           다른 글 읽기
@@ -379,6 +534,75 @@ export function CompareTab({ projectId }: { projectId: string }) {
           </div>
         </div>
       ) : null}
+      {canWrite && result && (pickedRows.length || untyped.length || writing || writeBusy) ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {writing ? (
+            <div
+              ref={confirmLine}
+              role="group"
+              aria-label="적기 확인"
+              className="flex flex-wrap items-center gap-2 rounded-md border border-tone-warning-border bg-tone-warning-bg p-2 text-md"
+            >
+              <span className="flex flex-col">
+                {writing.plan.batches.length
+                  ? writing.text.map((line) => <span key={line}>{line}</span>)
+                  : null}
+                {approvedLine(writing.plan)}
+              </span>
+              <Button
+                data-design-id="PG-DSN-21-D1:b-wsave"
+                variant="primary"
+                disabled={!writing.plan.batches.length}
+                onClick={() => void startWrite()}
+              >
+                적기
+              </Button>
+              <Button data-design-id="PG-DSN-21-D1:b-wcancel" onClick={closeWriting}>
+                그만두기
+              </Button>
+            </div>
+          ) : (
+            <>
+              {pickedRows.length ? (
+                <Button
+                  data-design-id="PG-DSN-21-D1:b-pairs"
+                  disabled={!writeOn}
+                  onClick={(event) => openPairs(pickedRows, event.currentTarget)}
+                >
+                  {`고른 짝 ${pickedRows.length}을(를) 설계에 적기`}
+                </Button>
+              ) : null}
+              {untyped.length ? (
+                <Button
+                  data-design-id="PG-DSN-21-D1:b-fill"
+                  disabled={!writeOn}
+                  onClick={(event) => openFill(event.currentTarget)}
+                >
+                  {`형 미정 ${untyped.length}칸을 DB 값으로 채우기`}
+                </Button>
+              ) : null}
+              {writeBusy ? (
+                <span role="status" className="text-md text-text-muted">
+                  {writeBusy}
+                </span>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
+      {writeNote ? (
+        <p
+          ref={writeNoteLine}
+          tabIndex={-1}
+          role={writeNote.ok ? 'status' : 'alert'}
+          className={writeNote.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg'}
+        >
+          {writeNote.text}
+          {writeNote.plan?.approved ? (
+            <span className="block text-text-strong">{approvedLine(writeNote.plan)}</span>
+          ) : null}
+        </p>
+      ) : null}
       <DataTable<TableRow>
         label="스키마 비교 표"
         rows={result ? shown : undefined}
@@ -388,6 +612,31 @@ export function CompareTab({ projectId }: { projectId: string }) {
         expandedRow={(row) => (open === row.key ? columnTable(row) : null)}
         paging={{ page, size: PAGE, total: rows.length, showRange: true, onPage: setPage }}
         columns={[
+          ...(canWrite && counts?.['추정 짝']
+            ? [
+                {
+                  key: 'pick',
+                  header: '고름',
+                  cell: (row: TableRow) =>
+                    row.pairing !== '추정 짝' ? (
+                      ''
+                    ) : pickable(row) ? (
+                      <input
+                        type="checkbox"
+                        data-design-id="PG-DSN-21-D1:f-pick"
+                        aria-label={`${row.designName} ↔ ${row.dbKey} 짝 고르기`}
+                        checked={picked.has(row.key)}
+                        disabled={!writeOn || Boolean(writing)}
+                        onChange={() => togglePick(row)}
+                      />
+                    ) : (
+                      <span className="text-md text-text-muted">
+                        스키마가 다름 — 테이블 상세에서 고침
+                      </span>
+                    ),
+                },
+              ]
+            : []),
           {
             key: 'v',
             header: '가름',
@@ -399,7 +648,25 @@ export function CompareTab({ projectId }: { projectId: string }) {
             key: 'p',
             header: '짝',
             className: 'whitespace-nowrap',
-            cell: (row) => (row.overlap ? `${row.pairing}(컬럼 ${row.overlap})` : row.pairing),
+            cell: (row) => (
+              <span className="flex items-center gap-2">
+                {row.overlap ? `${row.pairing}(컬럼 ${row.overlap})` : row.pairing}
+                {canWrite && pickable(row) ? (
+                  <Button
+                    data-design-id="PG-DSN-21-D1:b-pair"
+                    variant="text"
+                    disabled={!writeOn || Boolean(writing)}
+                    aria-label={`${row.designName}을(를) ${row.dbKey}(으)로 적기`}
+                    onClick={(event) => {
+                      setPicked(new Set([row.key]));
+                      openPairs([row], event.currentTarget);
+                    }}
+                  >
+                    이 짝으로 적기
+                  </Button>
+                ) : null}
+              </span>
+            ),
           },
           {
             key: 'd',

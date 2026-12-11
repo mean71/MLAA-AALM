@@ -23,6 +23,7 @@ import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.api.RecordBatchWrites;
 import dev.mlaa.foundation.records.api.RecordReads;
 import dev.mlaa.foundation.records.api.RecordWrites;
+import dev.mlaa.foundation.records.dto.RecordBatchDtos;
 import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchRequest;
 import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchResult;
 import dev.mlaa.foundation.records.dto.RecordDtos.BaseVersion;
@@ -35,7 +36,9 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.RequestLedgerPort;
 import jakarta.validation.Validator;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -176,13 +179,7 @@ class WriteTools {
               body.put("will_create", will);
               return ToolResult.of(body);
             })
-        .actionBy(call -> actionOfKindOrFirst(new Args(call.arguments()).text("kind")));
-  }
-
-  /** 종류를 모르면 첫 행위로 판정을 받고 실행에서 입력 오류로 거절한다 */
-  private String actionOfKindOrFirst(@Nullable String kind) {
-    String action = kind == null ? null : kinds.action(kind);
-    return action != null ? action : kinds.allActions().iterator().next();
+        .actionBy(call -> actionOfKind(new Args(call.arguments()).text("kind")));
   }
 
   @Bean
@@ -339,66 +336,96 @@ class WriteTools {
               body.put("results", result.results());
               return ToolResult.of(body);
             })
+        .onRecords(WriteTools::batchRecords)
         .actionBy(this::batchAction);
   }
 
-  /** 일괄 쓰기의 행위 — 건들은 모두 같은 행위여야 하며(서비스가 강제) 첫 건으로 판정을 받는다 */
-  @SuppressWarnings("unchecked")
-  private String batchAction(ToolCall call) {
-    Object items = call.arguments().get("items");
-    if (items instanceof List<?> list
-        && !list.isEmpty()
-        && list.get(0) instanceof Map<?, ?> first) {
-      Map<String, Object> item = (Map<String, Object>) first;
-      Object kind = item.get("kind");
-      if (kind instanceof String text && kinds.action(text) != null) {
-        return kinds.action(text);
+  /** 일괄의 건에서 새로 만드는 건 — 그 밖의 건은 있는 기록을 가리킨다 */
+  private static final String BATCH_CREATE = "만들기";
+
+  /** 목록 칸의 건들 — 모양이 틀리거나 상한을 넘으면 서비스를 부르기 전에 거절한다 */
+  private static List<Args> entries(ToolCall call, String name, int max) {
+    if (!(call.arguments().get(name) instanceof List<?> list) || list.isEmpty()) {
+      throw Args.bad(name, "한 건 이상의 목록이어야 합니다");
+    }
+    if (list.size() > max) {
+      throw Args.bad(name, "한 번에 " + max + "건까지입니다");
+    }
+    List<Args> entries = new ArrayList<>();
+    for (Object entry : list) {
+      if (!(entry instanceof Map<?, ?> map)) {
+        throw Args.bad(name, "건의 모양이 아닙니다");
       }
-      Object record = item.get("record_id");
-      if (record instanceof String text) {
-        try {
-          RecordAccess.Snapshot snapshot = access.find(UUID.fromString(text), null);
-          if (snapshot != null) {
-            return snapshot.writeAction();
-          }
-        } catch (IllegalArgumentException e) {
-          // 형식 오류는 실행에서 입력 오류로 거절한다
+      Map<String, Object> values = new LinkedHashMap<>();
+      map.forEach((key, value) -> values.put(String.valueOf(key), value));
+      entries.add(new Args(values));
+    }
+    return entries;
+  }
+
+  /** 새로 만드는 건이 아닌 건이 가리키는 기록 전부 */
+  private static List<UUID> batchRecords(ToolCall call) {
+    List<UUID> ids = new ArrayList<>();
+    for (Args item : entries(call, "items", RecordBatchDtos.MAX_ITEMS)) {
+      if (!BATCH_CREATE.equals(item.text("op"))) {
+        UUID id = item.uuidOrNull("record_id");
+        if (id != null) {
+          ids.add(id);
         }
       }
     }
-    return kinds.allActions().iterator().next();
+    return ids;
+  }
+
+  /** 일괄 쓰기의 행위 — 모든 건에서 정한다. 만드는 건은 종류로, 그 밖의 건은 가리킨 기록으로(준 종류는 보지 않는다). 하나로 정해지지 않으면 판정하지 않는다 */
+  private String batchAction(ToolCall call) {
+    Set<String> actions = new LinkedHashSet<>();
+    for (Args item : entries(call, "items", RecordBatchDtos.MAX_ITEMS)) {
+      if (BATCH_CREATE.equals(item.text("op"))) {
+        actions.add(actionOfKind(item.text("kind")));
+      } else {
+        actions.add(snapshot(item.uuid("record_id")).writeAction());
+      }
+    }
+    if (actions.size() > 1) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED, "/items", "한 요청의 건은 모두 같은 쓰기 행위여야 합니다");
+    }
+    return actions.iterator().next();
   }
 
   @Bean
   ToolDefinition changeRequestCreate() {
     return SpecTool.of(
-        registry.get("change_request_create"),
-        kinds,
-        (c, call) -> {
-          guard.check(call.arguments());
-          Args a = new Args(call.arguments());
-          Create request = a.dto(a.only(Set.of("targets", "reason")), Create.class, validator);
-          var changed =
-              changeRequests.create(
-                  c.account(),
-                  c.projectId(),
-                  request,
-                  key(
-                      call,
-                      "post_projects_project_id_change_requests",
-                      201,
+            registry.get("change_request_create"),
+            kinds,
+            (c, call) -> {
+              guard.check(call.arguments());
+              Args a = new Args(call.arguments());
+              Create request = a.dto(a.only(Set.of("targets", "reason")), Create.class, validator);
+              var changed =
+                  changeRequests.create(
+                      c.account(),
                       c.projectId(),
-                      request));
-          Map<String, Object> body = body(call);
-          if (confirm(call)) {
-            body.put("id", changed.id());
-            body.put("version", changed.version());
-            return ToolResult.of(body);
-          }
-          body.put("valid", true);
-          body.put("targets", request.targets().size());
-          return ToolResult.of(body);
-        });
+                      request,
+                      key(
+                          call,
+                          "post_projects_project_id_change_requests",
+                          201,
+                          c.projectId(),
+                          request));
+              Map<String, Object> body = body(call);
+              if (confirm(call)) {
+                body.put("id", changed.id());
+                body.put("version", changed.version());
+                return ToolResult.of(body);
+              }
+              body.put("valid", true);
+              body.put("targets", request.targets().size());
+              return ToolResult.of(body);
+            })
+        .onRecords(call ->
+            entries(call, "targets", 50).stream().map(target -> target.uuid("target_id")).toList());
   }
 
   @Bean
@@ -435,7 +462,10 @@ class WriteTools {
               }
               return ToolResult.of(body);
             })
-        .onRecord(call -> new Args(call.arguments()).uuid("from_id"))
+        .onRecords(call -> {
+          Args a = new Args(call.arguments());
+          return List.of(a.uuid("from_id"), a.uuid("to_id"));
+        })
         .actionBy(call -> snapshot(new Args(call.arguments()).uuid("from_id")).writeAction());
   }
 
@@ -447,11 +477,6 @@ class WriteTools {
             (c, call) -> {
               Args a = new Args(call.arguments());
               UUID id = a.uuid("record_id");
-              UUID before = a.uuid("before_id");
-              RecordAccess.Snapshot other = access.find(before, null);
-              if (other == null || !other.projectId().equals(c.projectId())) {
-                throw new MlaaException(ErrorCode.NOT_VISIBLE);
-              }
               DependencyCreate request =
                   a.dto(
                       a.only(Set.of("before_id", "kind", "base_version")),
@@ -471,7 +496,7 @@ class WriteTools {
               }
               return ToolResult.of(body);
             })
-        .onRecord(WriteTools::recordId);
+        .onRecords(call -> List.of(recordId(call), new Args(call.arguments()).uuid("before_id")));
   }
 
   @Bean

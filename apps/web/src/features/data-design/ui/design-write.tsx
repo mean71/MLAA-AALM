@@ -27,7 +27,7 @@ type Choice = readonly [string, string];
  * 가리키는 칸의 고를 거리와 이름 — 테이블은 프로젝트의 테이블(상위 유형 · 부모 · 자식),
  * 컬럼(가리키는 컬럼)은 프로젝트의 모든 컬럼을 「테이블 · 컬럼」 이름으로. 컬럼은 컬럼 편집을 열 때만 읽는다.
  */
-function useDesignChoices(projectId: string, kind: DesignKind, selfId?: string) {
+export function useDesignChoices(projectId: string, kind: DesignKind, selfId?: string) {
   const model = useModel(projectId);
   const all = useModel(projectId, undefined, '모두', kind === 'column');
   const tableName = new Map(

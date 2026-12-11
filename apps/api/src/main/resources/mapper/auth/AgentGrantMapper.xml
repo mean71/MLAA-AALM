@@ -10,6 +10,18 @@
     </constructor>
   </resultMap>
 
+  <resultMap id="connectionRow" type="dev.mlaa.foundation.auth.domain.AgentConnectionRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="name" javaType="string"/>
+      <arg column="client_name" javaType="string"/>
+      <arg column="scope_write" javaType="_boolean"/>
+      <arg column="connected_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="state" javaType="string"/>
+      <arg column="revoked_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
   <resultMap id="request" type="dev.mlaa.foundation.auth.domain.AgentRequest">
     <constructor>
       <arg column="id" javaType="java.util.UUID"/>
@@ -221,8 +233,28 @@
      where prev_id = #{previousId} and rotated_at is null and refresh_expire_at &gt; #{now}
        and reissue_sealed is not null
   </select>
+  <select id="connectionsOf" resultMap="connectionRow">
+    select c.id, c.name, cl.name as client_name, c.scope_write, ap.at as connected_at,
+           case
+             when c.revoked_at is not null then '철회됨'
+             when exists(
+               select 1 from mlaa.connection_credential cr
+                where cr.org_id = c.org_id and cr.mcp_id = c.id
+                  and ((cr.refresh_expire_at &gt; #{now} and cr.rotated_at is null)
+                       or (cr.code_used_at is null and cr.code_expire_at &gt; #{now}))) then '유효'
+             else '만료됨'
+           end as state,
+           c.revoked_at
+      from mlaa.agent_connection c
+      join mlaa.agent_client cl on cl.id = c.client_id
+      join mlaa.approval ap on ap.org_id = c.org_id and ap.id = c.consent_apr_id
+     where c.acc_id = #{accountId} and c.project_id = #{projectId}
+     order by ap.at desc, c.id
+  </select>
 
-  <select id="responsibleAccount" resultType="java.util.UUID">
-    select acc_id from mlaa.agent_connection where id = #{connectionId}
+  <select id="owns" resultType="_boolean">
+    select exists(
+      select 1 from mlaa.agent_connection
+       where id = #{connectionId} and acc_id = #{accountId} and project_id = #{projectId})
   </select>
 </mapper>

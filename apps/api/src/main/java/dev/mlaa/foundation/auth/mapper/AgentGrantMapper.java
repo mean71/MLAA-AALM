@@ -1,6 +1,7 @@
 package dev.mlaa.foundation.auth.mapper;
 
 import dev.mlaa.foundation.auth.domain.AgentClient;
+import dev.mlaa.foundation.auth.domain.AgentConnectionRow;
 import dev.mlaa.foundation.auth.domain.AgentGrant;
 import dev.mlaa.foundation.auth.domain.AgentRequest;
 import java.time.OffsetDateTime;
@@ -140,6 +141,13 @@ public interface AgentGrantMapper {
   List<byte[]> sealedSuccessor(
       @Param("previousId") UUID previousId, @Param("now") OffsetDateTime now);
 
-  /** 연결의 책임 계정 */
-  @Nullable UUID responsibleAccount(@Param("connectionId") UUID connectionId);
+  List<AgentConnectionRow> connectionsOf(
+      @Param("accountId") UUID accountId,
+      @Param("projectId") UUID projectId,
+      @Param("now") OffsetDateTime now);
+
+  boolean owns(
+      @Param("connectionId") UUID connectionId,
+      @Param("accountId") UUID accountId,
+      @Param("projectId") UUID projectId);
 }

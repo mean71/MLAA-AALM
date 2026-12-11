@@ -517,6 +517,64 @@ class AgentAuthorizationIntegrationTests {
   // ------------------------------------------------------------------ 회수 · 사람 쪽 차단
 
   @Test
+  void 내_연결만_보이고_끊으면_다음_호출부터_거절된다() throws Exception {
+    JsonNode mine = connect(project, admin, true);
+    JsonNode others = connect(project, member, false);
+    String path = "/api/v1/projects/" + project + "/agent-connections";
+    JsonNode page = body(mvc.perform(get(path).cookie(admin)).andReturn().getResponse());
+    assertThat(page.path("mcp_url").asString()).isEqualTo(resource(project));
+    assertThat(page.path("items").size()).isEqualTo(1);
+    JsonNode item = page.path("items").get(0);
+    assertThat(item.path("state").asString()).isEqualTo("유효");
+    assertThat(item.path("scope_write").asBoolean()).isTrue();
+    assertThat(item.path("client_name").asString()).isEqualTo("코딩 에이전트");
+    String id = item.path("id").asString();
+
+    // 소유자 계정에는 연결 권한이 없다
+    assertThat(mvc.perform(get(path).cookie(owner)).andReturn().getResponse().getStatus())
+        .isIn(403, 404);
+    // 남의 연결은 없는 연결과 같다
+    assertThat(
+            mvc.perform(flows.write(path + "/" + id + "/disconnect", "{}", member))
+                .andReturn()
+                .getResponse()
+                .getStatus())
+        .isEqualTo(404);
+    assertThat(entryStatus(project, mine)).isEqualTo(200);
+
+    assertThat(
+            mvc.perform(flows.write(path + "/" + id + "/disconnect", "{}", admin))
+                .andReturn()
+                .getResponse()
+                .getStatus())
+        .isEqualTo(200);
+    assertThat(entryStatus(project, mine)).isEqualTo(401);
+    assertThat(entryStatus(project, others)).isEqualTo(200);
+    JsonNode after = body(mvc.perform(get(path).cookie(admin)).andReturn().getResponse());
+    assertThat(after.path("items").get(0).path("state").asString()).isEqualTo("철회됨");
+    // 접근 토큰으로는 사람의 연결 연산을 부를 수 없다
+    assertThat(
+            mvc.perform(
+                    get(path)
+                        .header(
+                            "Authorization", "Bearer " + others.path("access_token").asString()))
+                .andReturn()
+                .getResponse()
+                .getStatus())
+        .isEqualTo(401);
+  }
+
+  @Test
+  void 동의_화면은_허락할_수_없는_까닭을_알려준다() throws Exception {
+    JsonNode mine = body(consentView(handle(project), admin));
+    assertThat(mine.path("blocked").isNull()).isTrue();
+    assertThat(mine.path("idleDays").asInt()).isEqualTo(7);
+    assertThat(mine.path("maxDays").asInt()).isEqualTo(30);
+    assertThat(body(consentView(handle(project), owner)).path("blocked").asString())
+        .isEqualTo("owner_account");
+  }
+
+  @Test
   void 구성원_연결을_풀면_그_계정의_에이전트_연결이_모두_끊긴다() throws Exception {
     JsonNode one = connect(project, admin, true);
     JsonNode two = connect(otherProject, admin, true);

@@ -90,7 +90,7 @@ export const HOW = {
       feature: 'agent' as FeatureKey,
     },
     {
-      title: '사람이 승인하면 기준선이 됩니다',
+      title: '사람이 승인하면 기준이 됩니다',
       body: '승인된 것만 기준이 되고, 나중에 바뀌면 영향받는 곳을 다시 확인하게 합니다.',
     },
   ],
@@ -106,9 +106,6 @@ export interface Seat {
   lines: readonly Line[];
 }
 
-/** 실무 산출물 명세 카탈로그의 산출물 수(설계 자료에서 셈 — 카탈로그 1판의 줄 수) */
-export const FORM_COUNT = 122;
-
 export const WHO = {
   title: '누가 쓰든, 덜 하게 되는 일이 있습니다',
   lead: '자리를 고르면, 그 자리에서 달라지는 것을 보여 드립니다.',
@@ -122,8 +119,8 @@ export const WHO = {
       now: '요구는 말로 오고, 바뀐 건 회의에서 듣습니다.',
       here: '수용 기준이 붙은 요구를 받고, 기준이 바뀌면 그 요구에 "재확인"이 뜹니다.',
       lines: [
-        { text: '수용 기준이 곧 완료 기준입니다' },
-        { text: '화면이 부르는 조회·쓰기와 테이블이 이어져 있습니다', feature: 'design' },
+        { text: '수용 기준이 곧 완료 기준입니다', feature: 'test' },
+        { text: '화면이 부르는 조회 정의가 화면 설계에 이어져 있습니다', feature: 'design' },
         {
           text: '결정의 이유가 기록에 있어 "왜 이렇게 했더라"를 찾지 않습니다',
           feature: 'decision',
@@ -139,7 +136,7 @@ export const WHO = {
       lines: [
         { text: '문서끼리 맞는지 사람이 대조하지 않습니다', feature: 'design' },
         { text: '빠진 곳이 숫자로 나옵니다', feature: 'design' },
-        { text: '제출할 양식으로 골라 내보냅니다', feature: 'forms' },
+        { text: '프로젝트 전체를 JSON 파일 하나로 내려받습니다' },
       ],
     },
     {
@@ -161,8 +158,8 @@ export const WHO = {
       here: '무엇을 정해야 하는지 양식이 알려 주고, 다른 모델이 검토자 역할을 합니다.',
       feature: 'agent',
       lines: [
-        { text: `실무 양식 ${FORM_COUNT}종의 칸이 잡혀 있습니다`, feature: 'forms' },
-        { text: '개발 용어를 몰라도 빈 칸이 다음 할 일입니다', feature: 'forms' },
+        { text: '칸을 채우면 요구사항 정의서와 의사결정 기록이 문서로 나옵니다', feature: 'forms' },
+        { text: '데이터 설계에서는 빠진 것이 「다음 할 일」로 보입니다', feature: 'design' },
         { text: '나중에 팀이 생겨도 기록은 그대로 이어집니다' },
       ],
     },
@@ -243,7 +240,7 @@ export const NEXT = {
     ],
   },
   forms: {
-    title: `실무 양식 ${FORM_COUNT}종의 칸을 준비하고 있습니다`,
+    title: '실무 문서 양식을 더 늘려 갑니다',
     names: [
       '요구사항 정의서',
       '유스케이스',
@@ -311,7 +308,7 @@ export const TRIAL = {
       ['요금', '무료', ''],
       ['가입', '초대 없이 가입', '가입 문이 열려 있을 때'],
       ['로그인', '패스키', ''],
-      ['한도', '구성원 · 프로젝트 · 저장 용량 · 하루 기록 생성 수', '값은 정해지면 표시'],
+      ['한도', '하루 가입 수 · 하루 인증번호 수', '상한을 넘으면 그날은 막힘'],
     ],
   },
   know: {

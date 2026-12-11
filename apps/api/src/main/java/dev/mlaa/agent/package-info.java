@@ -6,6 +6,7 @@
     // 다른 모듈의 이름 인터페이스는 그 모듈이 만들어질 때 더한다 — 지금 있는 것만 적는다(설계 데이터의 모듈 표에는 남아 있다)
     allowedDependencies = {
       "audit :: toolcall",
+      "auth :: token",
       "records :: api",
       "records :: spi",
       "changerequest :: api",

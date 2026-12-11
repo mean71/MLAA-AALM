@@ -76,6 +76,8 @@ public class ApprovalService {
 
   private static final String DIRECT_GRANT_REVOKE = "직접 허용 끔";
 
+  private static final String AGENT_CONNECTION = "에이전트 연결";
+
   private static final Set<String> MANAGEMENT =
       Set.of(
           "역할 할당",
@@ -85,7 +87,8 @@ public class ApprovalService {
           LEGAL_DOCUMENT,
           AUTH_METHOD_CHANGE,
           DIRECT_GRANT,
-          DIRECT_GRANT_REVOKE);
+          DIRECT_GRANT_REVOKE,
+          AGENT_CONNECTION);
 
   private final ApprovalMapper mapper;
   private final AuthorizationPort permissions;
@@ -353,6 +356,10 @@ public class ApprovalService {
       }
       return managementAction(targetKind);
     }
+    if (targetKind.equals(AGENT_CONNECTION) && projectId == null) {
+      throw MlaaException.field(
+          ErrorCode.SCHEMA_VIOLATION, "/project_id", "에이전트 연결의 승인에는 프로젝트가 필요합니다");
+    }
     if (targetKind.equals("역할 할당 회수") && targetId == null) {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "회수할 할당이 필요합니다");
     }
@@ -389,6 +396,7 @@ public class ApprovalService {
       case SERVICE_CONTROL -> "P-OP-SERVICE-CONTROL";
       case LEGAL_DOCUMENT -> "P-OP-LEGAL-DOC";
       case AUTH_METHOD_CHANGE -> "P-AUTH-METHOD";
+      case AGENT_CONNECTION -> "P-MCP-CONN";
       default -> "P-GRANT";
     };
   }

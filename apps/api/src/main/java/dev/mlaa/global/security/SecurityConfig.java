@@ -1,10 +1,13 @@
 package dev.mlaa.global.security;
 
 import dev.mlaa.global.config.SessionProperties;
+import dev.mlaa.global.port.AgentSecurityPort;
 import dev.mlaa.global.port.SessionPort;
+import jakarta.servlet.Filter;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -43,15 +46,78 @@ public class SecurityConfig {
     return tokens;
   }
 
+  /**
+   * 인가 서버 경로 — 인가 · 토큰 · 철회는 로그인 없이 부르고, 동의는 사람의 세션과 위조 방지 값이 있어야 한다(제외는 토큰 · 철회뿐). 틀 안에 넣지 못하게 한다.
+   */
   @Bean
+  @Order(1)
+  SecurityFilterChain authorizationServerChain(
+      HttpSecurity http,
+      @Qualifier("handlerExceptionResolver") HandlerExceptionResolver problems,
+      CookieCsrfTokenRepository tokens,
+      SessionPort sessionPort,
+      SessionProperties sessionProperties,
+      AgentSecurityPort agents)
+      throws Exception {
+    http.securityMatcher("/api/oauth2/**", "/.well-known/oauth-authorization-server")
+        .authorizeHttpRequests(requests ->
+            requests
+                .requestMatchers("/api/oauth2/consent")
+                .authenticated()
+                .anyRequest()
+                .permitAll())
+        .sessionManagement(
+            sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .csrf(csrf ->
+            csrf.csrfTokenRepository(tokens)
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                .ignoringRequestMatchers("/api/oauth2/token", "/api/oauth2/revoke"))
+        .headers(headers ->
+            headers.contentSecurityPolicy(csp -> csp.policyDirectives(API_CONTENT_SECURITY_POLICY)))
+        .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
+        .addFilterBefore(
+            new SessionCookieFilter(sessionPort, sessionProperties.cookieName()),
+            AuthorizationFilter.class)
+        .exceptionHandling(handling ->
+            handling
+                .authenticationEntryPoint((request, response, ex) ->
+                    problems.resolveException(request, response, null, ex))
+                .accessDeniedHandler((request, response, ex) ->
+                    problems.resolveException(request, response, null, ex)));
+    for (Filter filter : agents.authorizationServerFilters()) {
+      http.addFilterBefore(filter, AuthorizationFilter.class);
+    }
+    return http.build();
+  }
+
+  /** 에이전트 입구 — 접근 토큰만(확인은 입구가 한다). 세션 쿠키는 보지 않는다 */
+  @Bean
+  @Order(2)
+  SecurityFilterChain agentEntryChain(HttpSecurity http, AgentSecurityPort agents)
+      throws Exception {
+    http.securityMatcher("/api/mcp/**", "/.well-known/oauth-protected-resource/**")
+        .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+        .sessionManagement(
+            sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .csrf(csrf -> csrf.disable())
+        .headers(headers ->
+            headers.contentSecurityPolicy(csp -> csp.policyDirectives(API_CONTENT_SECURITY_POLICY)))
+        .addFilterBefore(new AgentOriginFilter(agents.allowedOrigin()), AuthorizationFilter.class);
+    return http.build();
+  }
+
+  @Bean
+  @Order(3)
   SecurityFilterChain securityFilterChain(
       HttpSecurity http,
       @Qualifier("handlerExceptionResolver") HandlerExceptionResolver problems,
       CookieCsrfTokenRepository tokens,
       SessionPort sessionPort,
-      SessionProperties sessionProperties)
+      SessionProperties sessionProperties,
+      AgentSecurityPort agents)
       throws Exception {
-    http.authorizeHttpRequests(requests ->
+    http.addFilterBefore(new HumanBearerFilter(agents), CsrfFilter.class)
+        .authorizeHttpRequests(requests ->
             requests
                 .requestMatchers("/actuator/health/**", "/api/v1/public/**")
                 .permitAll()

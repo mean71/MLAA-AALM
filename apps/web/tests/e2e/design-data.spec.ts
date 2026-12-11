@@ -812,6 +812,62 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
     await shot(member, '데이터-설계-색인-제약');
   });
 
+  await test.step('컬럼 · 제약 · 색인을 고친 것을 그 줄의 이력에서 본다', async () => {
+    await member.getByRole('button', { name: '메일 편집' }).click();
+    const column = member.getByRole('complementary', { name: '컬럼 메일 편집' });
+    // 적는 동안에는 이력을 열지 않는다
+    await expect(member.getByRole('button', { name: '메일 이력' })).toBeDisabled();
+    await column.getByLabel('논리 자료형').fill('메일 주소');
+    await column.getByRole('button', { name: '저장' }).click();
+    await expect(column).toBeHidden();
+    await member.getByRole('button', { name: 'uq_account__email 편집' }).click();
+    const constraint = member.getByRole('complementary', { name: /^[A-Z]+-\d+ 편집$/ });
+    await constraint.getByRole('checkbox', { name: /^계정 ID/ }).check();
+    await constraint.getByRole('button', { name: '저장' }).click();
+    await expect(constraint).toBeHidden();
+
+    for (const [button, title, changed, file] of [
+      ['메일 이력', '컬럼 메일 이력', '메일 주소', '컬럼-이력'],
+      ['uq_account__email 이력', '제약 uq_account__email 이력', '계정 ID', '제약-이력'],
+      ['ix_account__email_id 이력', '색인 ix_account__email_id 이력', '계정 ID', '색인-이력'],
+    ] as const) {
+      await member.getByRole('button', { name: button, exact: true }).click();
+      const opened = member.getByRole('region', { name: title });
+      await expect(opened.getByRole('heading', { name: title })).toBeFocused();
+      const compare = opened.getByRole('region', { name: '두 버전 비교' });
+      await expect(compare.getByRole('table').first()).toContainText(changed);
+      await expect(compare.getByRole('status')).not.toHaveText('달라진 것 없음');
+      await opened.scrollIntoViewIfNeeded();
+      await shot(member, `데이터-설계-${file}`);
+      expect(await unnamed(member)).toEqual([]);
+    }
+    // 이력 틀의 나머지 종류도 줄 기록으로 답한다
+    const lineFrame = member.getByRole('region', { name: '색인 ix_account__email_id 이력' });
+    await lineFrame.getByRole('tab', { name: '모두' }).click();
+    await expect(lineFrame.getByRole('table', { name: '이력 줄기' })).toContainText('버전 2');
+    await lineFrame.getByRole('tab', { name: '감사' }).click();
+    await expect(lineFrame.getByRole('tab', { name: '감사' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(lineFrame.getByText('불러오는 중')).toHaveCount(0);
+    await shot(member, '데이터-설계-색인-이력-감사');
+    // 한 번에 한 줄 — 앞서 연 것은 닫혔다
+    await expect(member.getByRole('region', { name: '컬럼 메일 이력' })).toBeHidden();
+    await member.setViewportSize({ width: 390, height: 844 });
+    expect(
+      await member.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+    await member.getByRole('button', { name: '메일 이력' }).scrollIntoViewIfNeeded();
+    await shot(member, '데이터-설계-줄-이력-휴대폰');
+    await member.setViewportSize({ width: 1440, height: 900 });
+    await member.getByRole('button', { name: '이력 닫기' }).click();
+    await expect(member.getByRole('button', { name: 'ix_account__email_id 이력' })).toBeFocused();
+    await member.getByRole('tab', { name: '이력' }).click();
+    await expect(member.getByText('본문의 각 줄의 이력에서 봅니다')).toBeVisible();
+    await member.goto(detailUrl);
+  });
+
   await test.step('휴지통에 옮기고 복원하면 본문과 현황의 수가 따라온다', async () => {
     await member.getByRole('button', { name: 'ix_account__email 삭제', exact: true }).click();
     await moveToTrash(member);

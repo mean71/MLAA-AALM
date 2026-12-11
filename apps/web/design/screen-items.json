@@ -10777,6 +10777,36 @@
           "status": "구현"
         },
         {
+          "id": "b-chist",
+          "name": "컬럼 이력",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-khist",
+          "name": "제약 이력",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-ihist",
+          "name": "색인 이력",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "d-lhist",
+          "name": "고른 줄의 이력",
+          "type": "비교 보기",
+          "status": "구현"
+        },
+        {
+          "id": "b-lhclose",
+          "name": "이력 닫기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
           "id": "f-out",
           "name": "API 밖 쓰기",
           "type": "라디오 버튼",

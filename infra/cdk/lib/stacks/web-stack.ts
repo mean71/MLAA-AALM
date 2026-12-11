@@ -44,6 +44,27 @@ export class WebStack extends cdk.Stack {
       ),
     });
 
+    // 보안 응답 머리. 화면의 내용 보안 정책(script-src 등)은 빌드한 문서의 meta에 있다 — 여기에는 meta로 할 수 없는
+    // 끼워 넣기 금지만 둔다(script-src를 여기에도 두면 둘 다 강제되어 해시 없는 쪽이 화면을 막는다).
+    // 원본(API)이 같은 머리를 보내면 원본 값을 남긴다. 권한 정책은 쓰지 않는 장치만 닫는다(패스키는 기본값 그대로)
+    const securityHeaders = new cloudfront.ResponseHeadersPolicy(this, 'SecurityHeaders', {
+      securityHeadersBehavior: {
+        contentSecurityPolicy: { contentSecurityPolicy: "frame-ancestors 'none'", override: false },
+        contentTypeOptions: { override: true },
+        frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: false },
+        referrerPolicy: {
+          referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN,
+          override: false,
+        },
+        strictTransportSecurity: { accessControlMaxAge: cdk.Duration.days(365), override: false },
+      },
+      customHeadersBehavior: {
+        customHeaders: [
+          { header: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()', override: false },
+        ],
+      },
+    });
+
     // 앞단이 서버로 넘길 때 붙이는 값. CloudFront 설정에 그대로 보이는 값이라 SecureString으로는 못 읽는다
     // test는 SSM String(config/origin-verify)에서 읽는다 [제안 — 담당·아키텍처 확인 전]
     const originVerify = ssm.StringParameter.valueForStringParameter(this, `${ctx.ssmPrefix}/config/origin-verify`);
@@ -58,7 +79,7 @@ export class WebStack extends cdk.Stack {
         origin: origins.S3BucketOrigin.withOriginAccessControl(this.bucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-        responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+        responseHeadersPolicy: securityHeaders,
         functionAssociations: [{ function: spaFallback, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
       },
       additionalBehaviors: {
@@ -71,7 +92,7 @@ export class WebStack extends cdk.Stack {
           allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
-          responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+          responseHeadersPolicy: securityHeaders,
         },
       },
     });

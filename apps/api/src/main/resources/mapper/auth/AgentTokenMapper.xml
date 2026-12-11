@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.auth.mapper.AgentTokenMapper">
+
+  <resultMap id="credential" type="dev.mlaa.foundation.auth.domain.AgentCredential">
+    <constructor>
+      <arg column="mcp_id" javaType="java.util.UUID"/>
+      <arg column="project_id" javaType="java.util.UUID"/>
+      <arg column="scope_write" javaType="_boolean"/>
+      <arg column="revoked_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="link_id" javaType="java.util.UUID"/>
+      <arg column="audience" javaType="string"/>
+      <arg column="expire_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="suspended_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="closed_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <select id="organizationByAccess" resultType="java.util.UUID">
+    select org_id from mlaa.connection_credential where access_hash = #{hash}
+  </select>
+
+  <select id="byAccess" resultMap="credential">
+    select cr.mcp_id, c.project_id, c.scope_write, c.revoked_at, ap.link_id, cr.audience, cr.expire_at,
+           o.suspended_at, o.closed_at
+    from mlaa.connection_credential cr
+    join mlaa.agent_connection c on c.org_id = cr.org_id and c.id = cr.mcp_id
+    join mlaa.approval ap on ap.org_id = c.org_id and ap.id = c.consent_apr_id
+    join mlaa.account_link l on l.org_id = ap.org_id and l.id = ap.link_id and l.acc_id = c.acc_id
+    join mlaa.organization o on o.id = c.org_id
+    where cr.access_hash = #{hash}
+  </select>
+
+  <update id="endCredentialsOfLink">
+    update mlaa.connection_credential cr
+       set expire_at = case when cr.expire_at is not null then least(cr.expire_at, clock_timestamp()) end,
+           refresh_expire_at = case when cr.refresh_expire_at is not null
+                                    then least(cr.refresh_expire_at, clock_timestamp()) end,
+           code_expire_at = case when cr.code_expire_at is not null
+                                 then least(cr.code_expire_at, clock_timestamp()) end,
+           reissue_sealed = null
+      from mlaa.agent_connection c, mlaa.account_link l
+     where l.id = #{linkId} and c.org_id = l.org_id and c.acc_id = l.acc_id
+       and cr.org_id = c.org_id and cr.mcp_id = c.id
+  </update>
+
+  <update id="revokeConnectionsOfLink">
+    update mlaa.agent_connection c
+       set revoked_at = clock_timestamp(), ver = c.ver + 1
+      from mlaa.account_link l
+     where l.id = #{linkId} and c.org_id = l.org_id and c.acc_id = l.acc_id and c.revoked_at is null
+  </update>
+</mapper>

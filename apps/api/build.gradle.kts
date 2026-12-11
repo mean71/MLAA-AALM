@@ -49,6 +49,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     // 패스키 검증 부품 — 필터는 쓰지 않고 검증 부품만 쓴다(경로 · 본문은 API 계약대로)
     implementation("org.springframework.security:spring-security-webauthn")
+    // 에이전트 연결의 인가 서버(OAuth) — 판은 Boot가 관리하는 Security 판을 따른다. 필요한 끝점만 켠다
+    implementation("org.springframework.security:spring-security-oauth2-authorization-server")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-flyway")

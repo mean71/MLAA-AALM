@@ -69,6 +69,29 @@ public final class Seeds {
 
   private Seeds() {}
 
+  /** 접근 기록이 가리킬 연결 줄 하나 — 동의 흐름을 지나지 않는 시험용. 프로그램 · 동의 승인은 없는 값이라 참조 검사를 끄고 넣는다(최고 권한 접속). */
+  public static java.util.UUID agentConnection(
+      PostgreSQLContainer postgres,
+      java.util.UUID organizationId,
+      java.util.UUID accountId,
+      java.util.UUID projectId,
+      boolean write)
+      throws SQLException {
+    java.util.UUID id = java.util.UUID.randomUUID();
+    run(
+        postgres,
+        """
+        begin;
+        set local session_replication_role = replica;
+        insert into mlaa.agent_connection
+          (org_id, id, client_id, acc_id, project_id, name, scope_read, scope_write, consent_apr_id, ver)
+        values ('%s', '%s', gen_random_uuid(), '%s', '%s', '시험 연결', true, %s, gen_random_uuid(), 1);
+        commit;
+        """
+            .formatted(organizationId, id, accountId, projectId, write));
+    return id;
+  }
+
   public static void run(PostgreSQLContainer postgres, String sql) throws SQLException {
     try (Connection admin = DbAccounts.connectAsAdmin(postgres);
         Statement statement = admin.createStatement()) {
@@ -85,7 +108,7 @@ public final class Seeds {
     }
   }
 
-  /** 모든 표를 비우고(변경 이력 · DB 환경 표지는 그대로) 제품 기준 자료를 변경 파일로 되살린다 */
+  /** 모든 표를 비우고(변경 이력 · DB 환경 표지 · 미리 등록한 에이전트 프로그램은 그대로) 제품 기준 자료를 변경 파일로 되살린다 */
   public static void reset(PostgreSQLContainer postgres) throws SQLException {
     run(
         postgres,
@@ -95,7 +118,7 @@ public final class Seeds {
         begin
           select string_agg(format('mlaa.%I', tablename), ', ') into names
           from pg_tables where schemaname = 'mlaa'
-            and tablename not in ('flyway_schema_history', 'env_marker');
+            and tablename not in ('flyway_schema_history', 'env_marker', 'agent_client');
           execute 'truncate table ' || names || ' cascade';
         end $$;
         """);

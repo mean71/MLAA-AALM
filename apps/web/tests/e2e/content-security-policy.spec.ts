@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { execSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
 import {
   activateMember,
   addVirtualAuthenticator,
@@ -13,7 +14,9 @@ import {
 // 소유자 가입 → 패스키 → 로그아웃 · 로그인 → 구성원 발급 · 활성화(다른 창) → 구성원이 프로젝트를 만들고 자료를 싣는다 →
 // 주요 모듈 화면을 자료가 있는 상태로 연다(그림 · 간트 · 의존 그래프 · 화면 그림 · 인터페이스 상세 · 변경 요청 비교) →
 // 문서 보기마다 내려받기와 인쇄를 한다. 모든 창에서 정책 위반 사건과 콘솔의 정책 글을 모으고, 끝에 하나도 없어야 한다.
-// 개발 서버에는 정책을 걸지 않으므로 문서에 정책 meta가 없으면 건너뛴다 — 빌드한 화면에 붙여 돌린다.
+// 다른 흐름 시험처럼 화면 개발 서버(5173)와 시험용 서버를 띄운 채 돈다. 개발 서버에는 정책이 없으므로 이 시험은
+// 스스로 화면을 빌드해, 같은 주소에서 /api 밖의 요청에 빌드 산출 파일을 대신 답한다(주소가 같아 패스키 · 쿠키 · 메일
+// 링크가 그대로다. 새 포트를 열지 않는다). 따로 빌드한 화면을 띄울 필요가 없다.
 // MLAA_CSP_SHOTS(폴더)를 주면 위반이 난 화면과 그림 화면의 사진, 인쇄 모양의 PDF를 남긴다.
 
 const SHOTS = process.env.MLAA_CSP_SHOTS;
@@ -59,6 +62,24 @@ async function watchPolicy(context: BrowserContext, found: string[]) {
   };
   context.pages().forEach(listen);
   context.on('page', listen);
+}
+
+/** 이 창의 화면 요청에 빌드 산출을 답한다 — /api는 시험용 서버로 그대로. 점이 없는 경로는 index.html(배포와 같음) */
+async function serveBuild(context: BrowserContext, origin: string, root: string) {
+  await context.route(
+    (url) => url.origin === origin && !url.pathname.startsWith('/api/'),
+    async (route) => {
+      const path = decodeURIComponent(new URL(route.request().url()).pathname);
+      const file = resolve(root, `.${path}`);
+      if (file.startsWith(root + sep) && existsSync(file) && statSync(file).isFile()) {
+        await route.fulfill({ path: file });
+      } else if (!path.includes('.')) {
+        await route.fulfill({ path: join(root, 'index.html') });
+      } else {
+        await route.fulfill({ status: 404, body: '' });
+      }
+    },
+  );
 }
 
 /** 새 기록 ID — 서버가 받는 꼴(시각 순 UUID 7판). 일괄 쓰기의 새 기록 ID는 화면이 정한다 */
@@ -413,22 +434,32 @@ async function exportProject(page: Page) {
   await expect(page.getByText(/내려받았습니다 — /)).toBeVisible();
 }
 
+let buildRoot = '';
+
+test.beforeAll(() => {
+  test.setTimeout(240_000);
+  const web = resolve(test.info().project.testDir, '../..');
+  // 남은 산출을 믿지 않고 늘 새로 빌드한다. 끄는 환경 변수가 있어도 켠 채로 만든다
+  execSync('pnpm build', { cwd: web, stdio: 'inherit', env: { ...process.env, MLAA_CSP: '' } });
+  buildRoot = join(web, 'build', 'client');
+});
+
 test('빌드한 화면의 내용 보안 정책이 가입부터 그림 · 내려받기 · 인쇄까지 아무것도 막지 않는다', async ({
   page: owner,
   context,
   browser,
+  baseURL,
 }) => {
   test.setTimeout(480_000);
+  const origin = new URL(baseURL!).origin;
+  await serveBuild(context, origin, buildRoot);
   context.setDefaultTimeout(20_000);
   const found: string[] = [];
   await watchPolicy(context, found);
 
   await owner.goto('/');
-  const policies = await owner.locator('meta[data-mlaa-csp]').count();
-  test.skip(
-    policies === 0,
-    '문서에 내용 보안 정책이 없다 — 개발 서버에는 걸지 않는다(빌드한 화면에 붙여 돌린다)',
-  );
+  // 건너뛰지 않는다 — 정책이 없는 화면을 본 것이면 실패다
+  await expect(owner.locator('meta[data-mlaa-csp]')).toHaveCount(1);
 
   /** 걸음 하나 — 그 걸음에서 위반이 늘면 그 창의 사진을 남긴다 */
   const step = async (name: string, page: Page, body: () => Promise<void>) => {
@@ -465,6 +496,7 @@ test('빌드한 화면의 내용 보안 정책이 가입부터 그림 · 내려�
   const memberContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   memberContext.setDefaultTimeout(20_000);
   await watchPolicy(memberContext, found);
+  await serveBuild(memberContext, origin, buildRoot);
   const member = await memberContext.newPage();
 
   await step('구성원 발급 · 활성화(다른 창)', member, async () => {

@@ -19,11 +19,11 @@ SELECT count(*) FILTER (WHERE has_table_privilege('mlaa_app', t, 'SELECT') AND h
 FROM unnest(ARRAY['mlaa.agent_access_log', 'mlaa.agent_access_target']) AS t;
 -- @end
 
--- @test 끝 점검: 에이전트가 부를 수 있는 행위는 다섯이다(조회 · 요구 · 결정 쓰기 · 작업 · 변경 제안)
+-- @test 끝 점검: 에이전트가 부를 수 있는 행위는 여섯이다(조회 · 요구 · 결정 쓰기 · 작업 · 변경 제안 · 담당 지정)
 -- @as admin
 -- @expect ok
--- @want 5|5
-SELECT count(*) FILTER (WHERE agent_ok AND mcp_ok AND id IN ('P-VIEW-CONTENT', 'P-REQ', 'P-DECISION-WRITE', 'P-TASK', 'P-CHANGE-PROPOSE')),
+-- @want 6|6
+SELECT count(*) FILTER (WHERE agent_ok AND mcp_ok AND id IN ('P-VIEW-CONTENT', 'P-REQ', 'P-DECISION-WRITE', 'P-TASK', 'P-CHANGE-PROPOSE', 'P-ASSIGN')),
        count(*) FILTER (WHERE mcp_ok)
 FROM mlaa.action;
 -- @end

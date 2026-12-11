@@ -17,7 +17,7 @@ INSERT INTO ref_action VALUES
   ('P-ACCOUNT-LINK', '일반', '사람을 계정에 잇기 · 끊기', '계정과 구성원', false, false, '구성원을 계정에 연결하고 활성화 코드를 보내거나 철회한다', '25'),
   ('P-APPROVER-GRANT', '일반', '승인 역할 주기 · 회수', '권한', false, false, '승인을 맡기는 역할을 주고 거둔다 — 패스키 다시 확인', '29'),
   ('P-ARCH-WRITE', '일반', '아키텍처 문서 쓰기', '설계 문서', false, false, '보안 · 상세 설계를 포함한 초안을 쓴다', '16'),
-  ('P-ASSIGN', '일반', '담당 정하기', '일정과 담당', false, false, '기록 · 작업의 담당을 정하거나 푼다 — 담당은 권한을 주지 않음', '9'),
+  ('P-ASSIGN', '일반', '담당 정하기', '일정과 담당', true, true, '기록 · 작업의 담당을 정하거나 푼다 — 담당은 권한을 주지 않음', '9'),
   ('P-AUTH-METHOD', '일반', '내 패스키 더하기·지우기', NULL, false, false, NULL, NULL),
   ('P-BASELINE-CHANGE', '승인', '승인', '승인과 판단', false, false, '올라온 요구 · 결정 · 작업 묶음과 변경 요청을 승인본으로 만든다', '10'),
   ('P-BASELINE-REJECT', '승인', '반려', '승인과 판단', false, false, '올라온 변경 요청을 반려한다', '11'),

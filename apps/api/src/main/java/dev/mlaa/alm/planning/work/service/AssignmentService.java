@@ -4,6 +4,7 @@ import dev.mlaa.alm.planning.api.AssignmentDtos.Assignment;
 import dev.mlaa.alm.planning.api.AssignmentDtos.AssignmentView;
 import dev.mlaa.alm.planning.api.AssignmentDtos.ShownAssignee;
 import dev.mlaa.alm.planning.api.AssignmentDtos.Write;
+import dev.mlaa.alm.planning.api.Assignments;
 import dev.mlaa.alm.planning.work.domain.AssignmentRow;
 import dev.mlaa.alm.planning.work.mapper.AssignmentMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
@@ -38,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 보이는 담당은 계산한다: 직접 담당, 없으면 소속 기능 영역의 직접 담당(물려받음).
  */
 @Service
-public class AssignmentService implements AssignmentReader {
+public class AssignmentService implements AssignmentReader, Assignments {
 
   private static final String ACTION = "P-ASSIGN";
 
@@ -72,6 +73,7 @@ public class AssignmentService implements AssignmentReader {
 
   // ---------------------------------------------------------------- 읽기
 
+  @Override
   @Transactional(readOnly = true)
   public AssignmentView get(CurrentAccount current, UUID recordId) {
     return AuditLog.attempt(
@@ -87,6 +89,7 @@ public class AssignmentService implements AssignmentReader {
 
   // ---------------------------------------------------------------- 쓰기
 
+  @Override
   @Transactional
   public AssignmentView write(
       CurrentAccount current,

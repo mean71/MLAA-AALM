@@ -2,11 +2,13 @@ package dev.mlaa.global;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.mlaa.alm.planning.api.Assignments;
 import dev.mlaa.alm.planning.api.DecisionReads;
 import dev.mlaa.alm.planning.api.WorkDependencies;
 import dev.mlaa.alm.planning.api.WorkItemReads;
 import dev.mlaa.foundation.changerequest.api.ChangeRequests;
 import dev.mlaa.foundation.changerequest.api.TraceLinks;
+import dev.mlaa.foundation.project.api.ProjectMembers;
 import dev.mlaa.foundation.records.api.RecordBatchWrites;
 import dev.mlaa.foundation.records.api.RecordReads;
 import dev.mlaa.foundation.records.api.RecordWrites;
@@ -38,13 +40,15 @@ class PublicFaceTests {
           new Face("planning", DecisionReads.class),
           new Face("planning", WorkItemReads.class),
           new Face("planning", WorkDependencies.class),
+          new Face("planning", Assignments.class),
+          new Face("project", ProjectMembers.class),
           new Face("docs", DocumentViews.class));
 
   /**
-   * 에이전트 도구가 부를 서비스 메서드 수 — 읽기 13 + 쓰기 8 (기록 읽기 6 · 쓰기 4 · 일괄 1 · 변경 요청 3 · 추적 2 · 결정 1 · 작업 1 · 의존
-   * 2 · 문서 1 = 21)
+   * 에이전트 도구가 부를 서비스 메서드 수 — 기록 읽기 6 · 쓰기 4 · 일괄 1 · 변경 요청 3 · 추적 2 · 결정 1 · 작업 3 · 의존 4 · 담당 2 ·
+   * 구성원 1 · 문서 1 = 28
    */
-  private static final int METHODS = 21;
+  private static final int METHODS = 28;
 
   record Face(String module, Class<?> type) {}
 

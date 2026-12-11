@@ -930,8 +930,11 @@ class AgentToolsIntegrationTests {
               MlaaException.class, e -> assertThat(e.errorCode().status().value()).isEqualTo(422));
     }
     assertThat(assignmentRows()).isZero();
-    assertThat(scalar("select count(*) from mlaa.agent_access_log where tool = 'assignment_set'"))
-        .isZero();
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.agent_access_log where tool = 'assignment_set'"
+                    + " and target_id is null"))
+        .isEqualTo(2);
   }
 
   @Test
@@ -977,6 +980,154 @@ class AgentToolsIntegrationTests {
     assertThat(second.path("items").size()).isOne();
     assertThat(second.path("items").get(0).path("member_id").asString()).isEqualTo(ids.get(1));
     assertThat(second.path("total").asInt()).isEqualTo(ids.size());
+  }
+
+  // ------------------------------------------------------------------ 호출이 가리킨 모든 기록 · 행위 정하기
+
+  /** 둘째 프로젝트의 승인된 요구 — 연결(첫 프로젝트)에서는 없는 기록이어야 한다 */
+  private String foreignApproved() throws Exception {
+    flows.grantApprover(postgres, admin, project2);
+    String otherArea = flows.functionArea(admin, project2);
+    Map<String, Object> body =
+        Map.of(
+            "kind",
+            "요구",
+            "title",
+            "다른 프로젝트의 요구",
+            "field_values",
+            Map.of("req.class", "기능", "req.status", "후보", "req.group", otherArea, "req.order", 1));
+    String id =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project2 + "/records",
+                            JSON.writeValueAsString(body),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    approve(id, 1);
+    return id;
+  }
+
+  private static Map<String, Object> editItem(String key, String record, int version) {
+    return Map.of(
+        "op",
+        "고치기",
+        "client_key",
+        key,
+        "record_id",
+        record,
+        "base_version",
+        version,
+        "field_values",
+        Map.of());
+  }
+
+  private static Map<String, Object> target(String record) {
+    return Map.of(
+        "target_id",
+        record,
+        "seen_ver",
+        99,
+        "changes",
+        List.of(Map.of("path", Map.of("field", "title"), "new_value", "바꾼 제목")));
+  }
+
+  private MlaaException refused(String tool, String requestId, Map<String, Object> args) {
+    return org.assertj.core.api.Assertions.catchThrowableOfType(
+        MlaaException.class, () -> confirm(writer, tool, requestId, args));
+  }
+
+  private long saved() throws Exception {
+    return scalar("select count(*) from mlaa.record_version")
+        + scalar("select count(*) from mlaa.wbs_dependency")
+        + scalar("select count(*) from mlaa.trace_link");
+  }
+
+  @Test
+  void 둘째_자리의_다른_프로젝트_기록은_없는_기록과_똑같이_거절하고_아무것도_하지_않는다() throws Exception {
+    String mine = humanCreate(req("내 요구", 1));
+    String myWork = humanCreate(work("내 작업", 1));
+    String foreign = foreignApproved();
+    long before = saved();
+    List<java.util.function.Function<String, Map.Entry<String, Map<String, Object>>>> calls =
+        List.of(
+            id ->
+                Map.entry(
+                    "trace_link_create",
+                    Map.of("from_id", mine, "to_id", id, "to_ver", 99, "kind", "관련")),
+            id ->
+                Map.entry(
+                    "records_batch",
+                    Map.of("items", List.of(batchItem("k1", "새 요구", 2), editItem("k2", id, 99)))),
+            id ->
+                Map.entry(
+                    "change_request_create",
+                    Map.of("reason", "고침", "targets", List.of(target(mine), target(id)))),
+            id ->
+                Map.entry(
+                    "work_dependency_create",
+                    Map.of("record_id", myWork, "before_id", id, "base_version", 1)));
+    int n = 0;
+    for (var call : calls) {
+      var other = call.apply(foreign);
+      var none = call.apply(UUID.randomUUID().toString());
+      MlaaException first = refused(other.getKey(), "far-" + n++, other.getValue());
+      MlaaException second = refused(none.getKey(), "far-" + n++, none.getValue());
+      assertThat(first.errorCode().status().value()).as(other.getKey()).isEqualTo(404);
+      assertThat(second.errorCode()).isEqualTo(first.errorCode());
+      assertThat(second.getMessage()).isEqualTo(first.getMessage());
+    }
+    assertThat(saved()).isEqualTo(before);
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.agent_access_log where result = '거부' and target_id = ?::uuid",
+                foreign))
+        .isZero();
+  }
+
+  @Test
+  void 행위를_정할_수_없거나_섞인_쓰기는_422이고_실행하지_않는다() throws Exception {
+    String myWork = humanCreate(work("내 작업", 1));
+    long before = saved();
+    Map<String, Object> bare = Map.of("op", "만들기", "client_key", "k1", "field_values", Map.of());
+    Map<String, Object> unknown = new java.util.LinkedHashMap<>(req("모르는 종류", 1));
+    unknown.put("kind", "없는 종류");
+    List<Map.Entry<String, Map<String, Object>>> calls =
+        List.of(
+            Map.entry("records_batch", Map.of("items", List.of(bare, batchItem("k2", "새 요구", 2)))),
+            Map.entry(
+                "records_batch",
+                Map.of("items", List.of(batchItem("k1", "새 요구", 1), editItem("k2", myWork, 1)))),
+            Map.entry("record_create", unknown));
+    int n = 0;
+    for (var call : calls) {
+      assertThat(refused(call.getKey(), "act-" + n++, call.getValue()).errorCode().status().value())
+          .isEqualTo(422);
+    }
+    assertThat(saved()).isEqualTo(before);
+  }
+
+  @Test
+  void 고치기_건에_다른_종류를_끼워도_가리킨_기록의_행위로_판정한다() throws Exception {
+    String myWork = humanCreate(work("내 작업", 1));
+    Map<String, Object> item = new java.util.LinkedHashMap<>(editItem("k1", myWork, 1));
+    item.put("kind", "요구");
+    item.put("title", "내 작업");
+    item.put("field_values", work("내 작업", 1).get("field_values"));
+    preview(writer, "records_batch", Map.of("items", List.of(item)));
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.agent_access_log where tool = 'records_batch'"
+                    + " and action_id = 'P-TASK'"))
+        .isOne();
+    // 기록의 행위가 에이전트에 닫혀 있으면, 열린 행위의 종류를 끼워도 거절한다
+    Seeds.run(postgres, "update mlaa.action set mcp_ok = false where id = 'P-TASK'");
+    assertThat(refused("records_batch", "kind-closed", Map.of("items", List.of(item))).errorCode())
+        .isEqualTo(dev.mlaa.global.common.ErrorCode.ACTION_NOT_PERMITTED);
+    assertThat(human(myWork).path("version").asInt()).isOne();
   }
 
   // ------------------------------------------------------------------ 끝점

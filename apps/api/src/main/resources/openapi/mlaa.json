@@ -12882,31 +12882,31 @@
           },
           "field_values": {
            "type": "object",
-           "description": "종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: CHECK 식 · 구성원 기록 · 구성원 버전 · 구성의 테이블 버전 · 물리 데이터 타입 · 부모 쪽 컬럼 · 색인 컬럼 · 자식 쪽 컬럼 · 제약 종류 · 제약 컬럼 · 제약 컬럼 순서 · 지연 검사 · 컬럼 물리 이름 · 컬럼 짝 순서 · 테이블 구성 ID"
+           "description": "종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: CHECK 식 · 구성원 기록 · 구성원 버전 · 구성의 테이블 버전 · 물리 데이터 타입 · 부모 쪽 컬럼 · 색인 컬럼 · 자식 쪽 컬럼 · 제약 종류 · 제약 컬럼 · 제약 컬럼 순서 · 지연 검사 · 컬럼 물리 이름 · 컬럼 짝 순서 · 테이블 구성 ID (아직 돌려주지 않음)"
           },
           "rv_field_values": {
            "type": "object",
-           "description": "종류별 칸 값 묶음 — 기록 종류 정의로 검증",
+           "description": "종류별 칸 값 묶음 — 기록 종류 정의로 검증 (아직 돌려주지 않음)",
            "x-mlaa-field": "이전 값"
           },
           "file_id": {
            "type": "string",
            "format": "uuid",
-           "description": "버전에 묶인 파일",
+           "description": "버전에 묶인 파일 (아직 돌려주지 않음)",
            "x-mlaa-item": "DI-441",
            "x-mlaa-field": "화면 그림 두 버전 나란히(이미지)"
           },
           "diff": {
            "type": "string",
            "readOnly": true,
-           "description": "구성 차이 — 계산 값(저장 안 함)",
+           "description": "구성 차이 — 계산 값(저장 안 함) (아직 돌려주지 않음)",
            "x-mlaa-item": "DI-1345",
            "x-mlaa-field": "테이블이면 컬럼·제약·색인 차이(스키마 차이 — 두 구성의 구성원마다 더함·빠짐·바뀜·같음, 바뀜은 칸·키 컬럼 순서·관계 짝·CHECK 식 원문까지)"
           },
           "description": {
            "type": "string",
            "maxLength": 20000,
-           "description": "설명",
+           "description": "설명 (아직 돌려주지 않음)",
            "x-mlaa-item": "DI-148",
            "x-mlaa-field": "글 칸이면 절마다 바뀐 글"
           },

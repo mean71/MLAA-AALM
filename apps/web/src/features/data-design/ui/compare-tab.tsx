@@ -343,7 +343,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
     setWriting({
       plan,
       text: [
-        `형 미정 ${untyped.length}칸을 DB 형으로 채웁니다${
+        `형 미정 ${plan.types}칸을 DB 형으로 채웁니다${
           plan.defaults ? `(기본값이 빈 칸 ${plan.defaults}도 DB 기본값으로)` : ''
         }. 값이 이미 있는 칸은 바꾸지 않습니다 — 컬럼 기록 ${plan.columns}개에 새 버전`,
       ],

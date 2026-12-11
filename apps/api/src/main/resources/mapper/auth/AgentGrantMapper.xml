@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.foundation.auth.mapper.AgentGrantMapper">
+
+  <resultMap id="client" type="dev.mlaa.foundation.auth.domain.AgentClient">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="name" javaType="string"/>
+      <arg column="redirect_path" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="request" type="dev.mlaa.foundation.auth.domain.AgentRequest">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="client_id" javaType="java.util.UUID"/>
+      <arg column="client_name" javaType="string"/>
+      <arg column="account_id" javaType="java.util.UUID"/>
+      <arg column="redirect_uri" javaType="string"/>
+      <arg column="scope" javaType="string"/>
+      <arg column="resource" javaType="string"/>
+      <arg column="state" javaType="string"/>
+      <arg column="code_challenge" javaType="string"/>
+      <arg column="expires_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="grant" type="dev.mlaa.foundation.auth.domain.AgentGrant">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="mcp_id" javaType="java.util.UUID"/>
+      <arg column="client_id" javaType="java.util.UUID"/>
+      <arg column="project_id" javaType="java.util.UUID"/>
+      <arg column="scope_write" javaType="_boolean"/>
+      <arg column="revoked_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="consent_apr_id" javaType="java.util.UUID"/>
+      <arg column="link_id" javaType="java.util.UUID"/>
+      <arg column="consent_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="audience" javaType="string"/>
+      <arg column="code_challenge" javaType="string"/>
+      <arg column="redirect_uri" javaType="string"/>
+      <arg column="code_expire_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="code_used_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="refresh_expire_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="rotated_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="suspended_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="closed_at" javaType="java.time.OffsetDateTime"/>
+    </constructor>
+  </resultMap>
+
+  <select id="client" resultMap="client">
+    select id, name, redirect_path from mlaa.agent_client where id = #{id}
+  </select>
+
+  <select id="hit" resultType="int" affectData="true">
+    insert into mlaa.rate_counter (bucket, key_hash, window_start, hits)
+    values (#{bucket}, #{keyHash}, #{windowStart}, 1)
+    on conflict (bucket, key_hash, window_start) do update set hits = mlaa.rate_counter.hits + 1
+    returning hits
+  </select>
+
+  <insert id="insertRequest">
+    insert into mlaa.agent_authorization_request
+      (id, handle_hash, client_id, redirect_uri, scope, resource, state, code_challenge, created_at, expires_at)
+    values (#{id}, #{handleHash}, #{clientId}, #{redirectUri}, #{scope}, #{resource}, #{state,jdbcType=VARCHAR},
+            #{codeChallenge}, #{now}, #{expiresAt})
+  </insert>
+
+  <select id="request" resultMap="request">
+    select r.id, r.client_id, c.name as client_name, r.account_id, r.redirect_uri, r.scope, r.resource,
+           r.state, r.code_challenge, r.expires_at
+    from mlaa.agent_authorization_request r
+    join mlaa.agent_client c on c.id = r.client_id
+    where r.handle_hash = #{handleHash} and r.used_at is null and r.expires_at &gt; #{now}
+  </select>
+
+  <update id="bindRequest">
+    update mlaa.agent_authorization_request set account_id = #{accountId}
+     where handle_hash = #{handleHash} and account_id is null
+  </update>
+
+  <update id="useRequest">
+    update mlaa.agent_authorization_request set used_at = #{now}
+     where handle_hash = #{handleHash} and account_id = #{accountId} and used_at is null and expires_at &gt; #{now}
+  </update>
+
+  <delete id="deleteRequest">
+    delete from mlaa.agent_authorization_request where handle_hash = #{handleHash}
+  </delete>
+
+  <delete id="purgeRequests">
+    delete from mlaa.agent_authorization_request where expires_at &lt;= #{now}
+  </delete>
+
+  <select id="projectName" resultType="string">
+    select name from mlaa.project where id = #{projectId}
+  </select>
+
+  <select id="connectionId" resultType="java.util.UUID">
+    select id from mlaa.agent_connection
+     where acc_id = #{accountId} and project_id = #{projectId} and client_id = #{clientId}
+       for update
+  </select>
+
+  <select id="connectionWrite" resultType="_boolean">
+    select scope_write from mlaa.agent_connection where id = #{id}
+  </select>
+
+  <insert id="insertConnection">
+    insert into mlaa.agent_connection
+      (org_id, id, client_id, acc_id, project_id, name, scope_read, scope_write, consent_apr_id, ver)
+    values (#{organizationId}, #{id}, #{clientId}, #{accountId}, #{projectId}, #{name}, true, #{write},
+            #{approvalId}, 1)
+  </insert>
+
+  <update id="reconnect">
+    update mlaa.agent_connection
+       set name = #{name}, scope_write = #{write}, consent_apr_id = #{approvalId}, revoked_at = null,
+           ver = ver + 1
+     where id = #{id}
+  </update>
+
+  <update id="revokeConnection">
+    update mlaa.agent_connection set revoked_at = clock_timestamp(), ver = ver + 1
+     where id = #{id} and revoked_at is null
+  </update>
+
+  <sql id="endNow">
+    expire_at = case when expire_at is not null then least(expire_at, clock_timestamp()) end,
+    refresh_expire_at = case when refresh_expire_at is not null then least(refresh_expire_at, clock_timestamp()) end,
+    code_expire_at = case when code_expire_at is not null then least(code_expire_at, clock_timestamp()) end,
+    reissue_sealed = null
+  </sql>
+
+  <update id="endCredentials">
+    update mlaa.connection_credential set <include refid="endNow"/> where mcp_id = #{connectionId}
+  </update>
+
+  <update id="endChain">
+    with recursive chain as (
+      select id from mlaa.connection_credential where id = #{credentialId}
+      union all
+      select c.id from mlaa.connection_credential c join chain on c.prev_id = chain.id
+    )
+    update mlaa.connection_credential set <include refid="endNow"/> where id in (select id from chain)
+  </update>
+
+  <update id="endAccess">
+    update mlaa.connection_credential
+       set expire_at = least(expire_at, clock_timestamp()), reissue_sealed = null
+     where id = #{credentialId} and expire_at is not null
+  </update>
+
+  <select id="alive" resultType="_boolean">
+    select exists(
+      select 1 from mlaa.connection_credential
+       where mcp_id = #{connectionId}
+         and ((refresh_expire_at &gt; #{now} and rotated_at is null)
+              or (code_used_at is null and code_expire_at &gt; #{now})))
+  </select>
+
+  <insert id="insertCode">
+    insert into mlaa.connection_credential
+      (org_id, id, mcp_id, consent_apr_id, audience, code_hash, code_challenge, redirect_uri, code_expire_at)
+    values (#{organizationId}, #{id}, #{connectionId}, #{approvalId}, #{audience}, #{codeHash},
+            #{codeChallenge}, #{redirectUri}, #{expiresAt})
+  </insert>
+
+  <select id="organizationByHash" resultType="java.util.UUID">
+    select org_id from mlaa.connection_credential
+     where code_hash = #{hash} or access_hash = #{hash} or refresh_hash = #{hash}
+  </select>
+
+  <sql id="grantSelect">
+    select cr.id, cr.mcp_id, c.client_id, c.project_id, c.scope_write, c.revoked_at, cr.consent_apr_id,
+           ap.link_id, ap.at as consent_at, cr.audience, cr.code_challenge, cr.redirect_uri,
+           cr.code_expire_at, cr.code_used_at, cr.refresh_expire_at, cr.rotated_at,
+           o.suspended_at, o.closed_at
+    from mlaa.connection_credential cr
+    join mlaa.agent_connection c on c.org_id = cr.org_id and c.id = cr.mcp_id
+    join mlaa.approval ap on ap.org_id = cr.org_id and ap.id = cr.consent_apr_id
+    join mlaa.organization o on o.id = cr.org_id
+  </sql>
+
+  <select id="lockByCode" resultMap="grant">
+    <include refid="grantSelect"/> where cr.code_hash = #{hash} for update of cr, c
+  </select>
+
+  <select id="lockByRefresh" resultMap="grant">
+    <include refid="grantSelect"/> where cr.refresh_hash = #{hash} for update of cr, c
+  </select>
+
+  <select id="lockByAccess" resultMap="grant">
+    <include refid="grantSelect"/> where cr.access_hash = #{hash} for update of cr, c
+  </select>
+
+  <update id="exchange">
+    update mlaa.connection_credential
+       set code_used_at = #{now}, access_hash = #{accessHash}, expire_at = #{expiresAt},
+           refresh_hash = #{refreshHash}, refresh_expire_at = #{refreshExpiresAt}
+     where id = #{id} and code_used_at is null
+  </update>
+
+  <update id="rotated">
+    update mlaa.connection_credential
+       set rotated_at = #{now}, expire_at = least(expire_at, #{now}), reissue_sealed = null
+     where id = #{id}
+  </update>
+
+  <insert id="insertRotation">
+    insert into mlaa.connection_credential
+      (org_id, id, mcp_id, consent_apr_id, audience, access_hash, expire_at, refresh_hash, refresh_expire_at,
+       prev_id, reissue_sealed)
+    values (#{organizationId}, #{id}, #{previous.connectionId}, #{previous.consentApprovalId},
+            #{previous.audience}, #{accessHash}, #{expiresAt}, #{refreshHash}, #{refreshExpiresAt},
+            #{previous.id}, #{sealed})
+  </insert>
+
+  <select id="sealedSuccessor" resultType="_byte[]">
+    select reissue_sealed from mlaa.connection_credential
+     where prev_id = #{previousId} and rotated_at is null and refresh_expire_at &gt; #{now}
+       and reissue_sealed is not null
+  </select>
+
+  <select id="responsibleAccount" resultType="java.util.UUID">
+    select acc_id from mlaa.agent_connection where id = #{connectionId}
+  </select>
+</mapper>

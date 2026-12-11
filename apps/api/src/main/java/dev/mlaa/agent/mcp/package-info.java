@@ -5,6 +5,7 @@
     displayName = "원격 MCP 입구(들어오는 어댑터)",
     allowedDependencies = {
       "audit :: toolcall",
+      "auth :: token",
       "records :: api",
       "records :: spi",
       "changerequest :: api",

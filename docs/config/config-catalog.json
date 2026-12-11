@@ -770,6 +770,20 @@
   "fail": false
  },
  {
+  "id": "S-87",
+  "area": "서버",
+  "key": "mlaa.agent.mcp.enabled · mlaa.agent.oauth.issuer · mlaa.agent.oauth.consent-page · mlaa.agent.oauth.request-ttl · mlaa.agent.oauth.code-ttl · mlaa.agent.oauth.access-ttl · mlaa.agent.oauth.idle-ttl · mlaa.agent.oauth.max-ttl · mlaa.agent.oauth.reuse-grace · mlaa.agent.oauth.source-limit · mlaa.agent.oauth.client-limit",
+  "env": "—",
+  "mean": "에이전트 입구 켜기(기본 끔) · 연결의 인가: 발급자 주소(공개 주소) · 동의 화면 경로 · 동의 전 요청 · 인가 코드 · 접근 토큰 기한 · 쓰지 않으면 끊는 기간 · 동의부터 최대 기간 · 새로 고침 재사용 유예 · 출발지별 · 프로그램별 1분 한도",
+  "local": "false / 공개 주소 / /agent-consent / 10m / 60s / 15m / 7d / 30d / 10s / 30 / 300",
+  "test": "같음",
+  "prod": "같음",
+  "kind": "공개 설정",
+  "who": "코드(yaml)",
+  "missing": "기본값으로 시동",
+  "fail": false
+ },
+ {
   "id": "W-01",
   "area": "화면",
   "key": "import.meta.env.VITE_BUILD_ID",

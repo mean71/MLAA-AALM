@@ -61,7 +61,7 @@ class McpEndpoint {
           AgentConnection connection = resolver.resolve(projectId, request.servletRequest());
           if (connection == null || !connection.projectId().equals(projectId)) {
             return ServerResponse.status(HttpStatus.UNAUTHORIZED)
-                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .header(HttpHeaders.WWW_AUTHENTICATE, resolver.challenge(projectId))
                 .build();
           }
           request.attributes().put(ATTRIBUTE, connection);

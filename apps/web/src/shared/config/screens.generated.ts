@@ -55,6 +55,11 @@ export const SCREEN_DATA = {
     ownerQueries: ['Q-0040-04', 'Q-0040-02'],
     actions: ['P-OP-SERVICE-CONTROL', 'P-OP-INVITE', 'P-OP-LEGAL-DOC'],
   },
+  'PG-EXT-01': {
+    queries: [],
+    ownerQueries: [],
+    actions: ['P-MCP-CONN'],
+  },
   'PG-AUTH-01': {
     queries: [],
     ownerQueries: [],
@@ -98,7 +103,7 @@ export const SCREEN_DATA = {
   'PG-SET-01': {
     queries: [],
     ownerQueries: [],
-    actions: ['P-PROJECT'],
+    actions: ['P-PROJECT', 'P-MCP-CONN'],
   },
   'PG-HOME-01': {
     queries: ['Q-0019-08', 'Q-0047-03'],

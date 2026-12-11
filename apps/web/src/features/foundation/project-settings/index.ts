@@ -1,2 +1,2 @@
 export { CreateProjectDialog } from './ui/create-project-dialog';
-export { ProjectSettingsPage } from './ui/project-settings-page';
+export { ProjectSettingsPage, type SettingsTab } from './ui/project-settings-page';

@@ -7,6 +7,9 @@ export default [
     route('about', 'pages/foundation/public/pg-pub-05.route.tsx', { id: 'PG-PUB-05' }),
     route('about/tour', 'pages/foundation/public/pg-pub-06.route.tsx', { id: 'PG-PUB-06' }),
   ]),
+  layout('app/layouts/window-layout.tsx', [
+    route('agent-consent', 'pages/foundation/agent/pg-ext-01.route.tsx', { id: 'PG-EXT-01' }),
+  ]),
   layout('app/layouts/auth-layout.tsx', [
     route('login', 'pages/foundation/auth/pg-auth-01.route.tsx', { id: 'PG-AUTH-01' }),
     route('signup', 'pages/foundation/auth/pg-auth-02.route.tsx', { id: 'PG-AUTH-02' }),

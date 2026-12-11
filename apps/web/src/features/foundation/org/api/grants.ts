@@ -3,24 +3,12 @@ import {
   postOrgRoleGrantsGrantIdRevoke,
   postOrgRoleGrantsGrantIdReplace,
 } from '../../../../shared/api/generated/sdk.gen';
+import { managementDigest } from '../../../../shared/api/management-digest';
 import { writeHeaders } from '../../../../shared/api/write-headers';
 import { approveWithPasskey } from '../../auth';
 import { grantScope, type RoleOption } from '../model/accounts';
 
-/** 관리 입력: 키 순서가 같은 압축 JSON의 UTF-8 바이트를 SHA-256으로 묶는다. */
-export async function managementDigest(
-  input: Record<string, string | number | null>,
-): Promise<string> {
-  const canonical = JSON.stringify(
-    Object.fromEntries(
-      Object.keys(input)
-        .sort()
-        .map((key) => [key, input[key]]),
-    ),
-  );
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
-  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
+export { managementDigest };
 
 /** 매번 새 승인: 입력 사본을 확인하고 그 사본 그대로 저장한다. 승인을 다음 저장에 재사용하지 않는다. */
 export async function grantRole(

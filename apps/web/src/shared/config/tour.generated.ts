@@ -93,6 +93,20 @@ export const TOUR = {
       ],
     },
     {
+      id: 'PG-EXT-01',
+      title: '에이전트 연결 동의',
+      path: '/agent-consent',
+      open: 'direct',
+      who: 'signed-in',
+      feature: 'account',
+      try: [
+        '에이전트 프로그램에 연결 주소를 넣어 동의 화면을 연다',
+        '줄 범위를 고르고 [패스키로 확인하고 허락]을 누른다',
+        '프로젝트 설정의 에이전트 연결 탭에서 연결을 끊는다',
+      ],
+      notYet: [],
+    },
+    {
       id: 'PG-AUTH-01',
       title: '로그인',
       path: '/login',
@@ -591,6 +605,10 @@ export const TOUR = {
   ],
   flows: [
     {
+      title: '에이전트의 연결 요청을 패스키로 허락하고, 설정에서 보고 끊는다',
+      steps: [],
+    },
+    {
       title: '아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 쓰고 화면에서 확인한다',
       steps: [
         '정의서 — 글 절에 글을 쓰고, 다른 글 절은 해당 없음으로 정한다',
@@ -980,7 +998,7 @@ export const TOUR = {
       headline: '에이전트가 설계를 읽고 일합니다',
       body: '쓰던 에이전트에 주소 한 줄을 더하면, 권한 안에서 요구·설계·결정을 직접 읽고 시작합니다. 고칠 것은 변경 요청으로 제안하고, 승인은 사람이 합니다.',
       open: false,
-      anchor: null,
+      anchor: 'account',
     },
     {
       key: 'decision',
@@ -1041,7 +1059,7 @@ export const TOUR = {
   ],
   planned: {
     total: 168,
-    open: 44,
+    open: 45,
     groups: [
       {
         name: '로그인 전',
@@ -1057,8 +1075,8 @@ export const TOUR = {
       {
         name: '에이전트 연결',
         total: 1,
-        open: 0,
-        titles: ['에이전트 연결 동의'],
+        open: 1,
+        titles: [],
       },
       {
         name: '대시보드',

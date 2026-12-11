@@ -173,6 +173,8 @@ import {
   getRecordsRecordIdInterfaceQueryKey,
   getRecordsRecordIdInterfaceLinksOptions,
   getRecordsRecordIdInterfaceLinksQueryKey,
+  getProjectsProjectIdAgentConnectionsOptions,
+  getProjectsProjectIdAgentConnectionsQueryKey,
 } from './generated/@tanstack/react-query.gen';
 import {
   getPublicSignupGate,
@@ -264,6 +266,7 @@ import {
   getProjectsProjectIdInterfacesErrorCodes,
   getRecordsRecordIdInterface,
   getRecordsRecordIdInterfaceLinks,
+  getProjectsProjectIdAgentConnections,
 } from './generated/sdk.gen';
 export const READ_CALLS = {
   get 'Q-0040-09'() {
@@ -521,6 +524,9 @@ export const READ_CALLS = {
       get_records_record_id_interface_links: getRecordsRecordIdInterfaceLinks,
     };
   },
+  get 'Q-0019-11'() {
+    return getProjectsProjectIdAgentConnections;
+  },
 } as const;
 export const QUERY_OPERATIONS = {
   'Q-0010-01': ['get_public_legal_documents'],
@@ -540,6 +546,7 @@ export const QUERY_OPERATIONS = {
   'Q-0019-07': ['get_me_accounts'],
   'Q-0019-08': ['get_projects'],
   'Q-0019-09': ['get_audit_logs'],
+  'Q-0019-11': ['get_projects_project_id_agent_connections'],
   'Q-0019-12': ['get_me_security', 'get_me_passkeys'],
   'Q-0019-13': ['get_org_roles'],
   'Q-0019-14': ['get_org_policy'],
@@ -638,6 +645,7 @@ export const QUERY_FACTORIES = {
   'Q-0019-07': getMeAccountsOptions,
   'Q-0019-08': getProjectsOptions,
   'Q-0019-09': getAuditLogsOptions,
+  'Q-0019-11': getProjectsProjectIdAgentConnectionsOptions,
   'Q-0019-12': { get_me_security: getMeSecurityOptions, get_me_passkeys: getMePasskeysOptions },
   'Q-0019-13': getOrgRolesOptions,
   'Q-0019-14': getOrgPolicyOptions,
@@ -785,6 +793,10 @@ export function qOptions(
   id: 'Q-0019-09',
   ...args: Parameters<typeof getAuditLogsOptions>
 ): ReturnType<typeof getAuditLogsOptions>;
+export function qOptions(
+  id: 'Q-0019-11',
+  ...args: Parameters<typeof getProjectsProjectIdAgentConnectionsOptions>
+): ReturnType<typeof getProjectsProjectIdAgentConnectionsOptions>;
 export function qOptions(
   id: 'Q-0019-12',
   operation: 'get_me_security',
@@ -1159,6 +1171,7 @@ const QUERY_HOOKS = {
   'Q-0048-14': useGetProjectsProjectIdDetailedDesignSummary,
   'Q-0048-24': useGetProjectsProjectIdDetailedDesignModulesModuleId,
   'Q-0048-23': useGetProjectsProjectIdAuthzDesignsMatrix,
+  'Q-0019-11': useGetProjectsProjectIdAgentConnections,
 } as const;
 function useGetPublicSignupGate(
   options: Parameters<typeof getPublicSignupGateOptions>[0],
@@ -1562,6 +1575,12 @@ function useGetProjectsProjectIdAuthzDesignsMatrix(
 ) {
   return useQuery({ ...getProjectsProjectIdAuthzDesignsMatrixOptions(options), ...settings });
 }
+function useGetProjectsProjectIdAgentConnections(
+  options: Parameters<typeof getProjectsProjectIdAgentConnectionsOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getProjectsProjectIdAgentConnectionsOptions(options), ...settings });
+}
 export function useQ(
   id: 'Q-0040-09',
   options: Parameters<typeof getPublicSignupGateOptions>[0],
@@ -1898,6 +1917,11 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetProjectsProjectIdAuthzDesignsMatrix>;
 export function useQ(
+  id: 'Q-0019-11',
+  options: Parameters<typeof getProjectsProjectIdAgentConnectionsOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetProjectsProjectIdAgentConnections>;
+export function useQ(
   id: keyof typeof QUERY_HOOKS,
   options: unknown,
   settings?: QuerySettings,
@@ -1998,4 +2022,5 @@ export const QUERY_KEYS = {
   get_projects_project_id_interfaces_error_codes: getProjectsProjectIdInterfacesErrorCodesQueryKey,
   get_records_record_id_interface: getRecordsRecordIdInterfaceQueryKey,
   get_records_record_id_interface_links: getRecordsRecordIdInterfaceLinksQueryKey,
+  get_projects_project_id_agent_connections: getProjectsProjectIdAgentConnectionsQueryKey,
 } as const;

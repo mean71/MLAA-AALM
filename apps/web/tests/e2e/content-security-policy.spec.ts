@@ -638,6 +638,15 @@ test('빌드한 화면의 내용 보안 정책이 가입부터 그림 · 내려�
     await picture(member, '그림-ERD');
   });
 
+  await step('데이터 설계 — 스키마 비교', member, async () => {
+    await member.goto(at('/design/data?tab=compare'));
+    await member
+      .getByLabel('정의 글(DDL)')
+      .fill('create table app.organization (id uuid primary key);');
+    await member.getByRole('button', { name: '읽기' }).click();
+    await expect(member.getByRole('table', { name: '스키마 비교 표' })).toBeVisible();
+  });
+
   await step('화면 설계 — 목록 · 화면 그림 · 동작 표', member, async () => {
     await member.goto(at('/design/screens'));
     await expect(member.locator('[data-design-id="PG-DSN-11:title"]')).toBeVisible();

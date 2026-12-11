@@ -199,6 +199,12 @@ export function RecordHistoryPanel({
       data-design-id={designIds?.kind ?? 'PG-COM-18:kind'}
       className="rounded-card border border-surface-border bg-surface-raised p-4"
     >
+      {kind === '테이블' ? (
+        // 컬럼 · 제약 · 색인은 따로 버전을 가져 테이블의 버전 목록과 비교에 들지 않는다
+        <p className="mb-4 text-md text-text-muted">
+          컬럼 · 제약 · 색인을 고친 것은 이 이력에 나오지 않습니다
+        </p>
+      ) : null}
       {opened.length || openRechecks?.length ? (
         <div className="mb-4" data-design-id={designIds?.open}>
           <h2 className="mb-2 text-lg font-bold text-text-strong">{t('history.open')}</h2>

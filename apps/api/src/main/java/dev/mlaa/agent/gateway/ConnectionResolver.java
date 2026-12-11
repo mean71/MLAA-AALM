@@ -18,4 +18,9 @@ public interface ConnectionResolver {
    * @return 확인된 연결(연결의 프로젝트가 주소의 프로젝트와 같아야 한다) — 증명이 없거나 틀리면 null
    */
   @Nullable AgentConnection resolve(UUID projectId, HttpServletRequest request);
+
+  /** 확인하지 못한 요청에 줄 WWW-Authenticate 값 */
+  default String challenge(UUID projectId) {
+    return "Bearer";
+  }
 }

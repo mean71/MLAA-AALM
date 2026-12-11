@@ -117,7 +117,12 @@ class AgentToolsIntegrationTests {
                 row.getObject(3, UUID.class),
                 row.getObject(1, UUID.class),
                 row.getObject(2, UUID.class),
-                UUID.randomUUID(),
+                Seeds.agentConnection(
+                    postgres,
+                    row.getObject(3, UUID.class),
+                    account,
+                    UUID.fromString(projectId),
+                    write),
                 "작업");
         return new AgentConnection(current, UUID.fromString(projectId), write);
       }

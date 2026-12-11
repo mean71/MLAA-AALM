@@ -22,6 +22,16 @@ export function useDetailedSummary(projectId: string) {
   );
 }
 
+/** 모듈 명세 한 장 — 모듈 요소와 그것을 가리키는 기록에서 모은 것(저장하지 않는 계산) */
+export function useModuleSpec(projectId: string, moduleId: string) {
+  return useQuery({
+    ...qOptions('Q-0048-24', {
+      path: { project_id: projectId, module_id: moduleId },
+    }),
+    enabled: !!moduleId,
+  });
+}
+
 export interface DesignListQuery {
   kind: '프로그램 설계' | '상태 전이' | '시퀀스';
   keyword: string;

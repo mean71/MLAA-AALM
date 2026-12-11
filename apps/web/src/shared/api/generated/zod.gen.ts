@@ -3007,6 +3007,121 @@ export const zHomeSummary = z.object({
     })
 });
 
+/**
+ * 기록 하나를 가리키는 번호와 이름
+ */
+export const zModuleSpecRef = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    name: z.string()
+});
+
+/**
+ * 틀의 계층
+ */
+export const zModuleSpecLayer = z.object({
+    id: z.uuid(),
+    name: z.string(),
+    folder: z.string().optional()
+});
+
+/**
+ * 이 모듈의 API
+ */
+export const zModuleSpecApi = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    method: z.string(),
+    path: z.string(),
+    permission: z.string().optional()
+});
+
+/**
+ * 이 모듈의 API가 낼 수 있는 오류 코드
+ */
+export const zModuleSpecError = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    code: z.string(),
+    http: z.string(),
+    message: z.string()
+});
+
+/**
+ * 프로그램 · API에서 테이블로 가는 「다룸」 연결 한 줄
+ */
+export const zModuleSpecTable = z.object({
+    table_id: z.uuid(),
+    table_no: z.string(),
+    table_name: z.string(),
+    from_id: z.uuid(),
+    from_no: z.string(),
+    from_kind: z.string(),
+    from_name: z.string()
+});
+
+/**
+ * 이 모듈의 프로그램
+ */
+export const zModuleSpecProgram = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    name: z.string(),
+    kind: z.string().optional(),
+    layer: z.string().optional()
+});
+
+/**
+ * 종류마다의 프로그램 수
+ */
+export const zModuleSpecKindCount = z.object({
+    kind: z.string(),
+    count: z.int()
+});
+
+/**
+ * 모듈 아래의 공개 요소
+ */
+export const zModuleSpecPublic = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    name: z.string(),
+    element_kind: z.string(),
+    folder: z.string().optional()
+});
+
+/**
+ * 모듈 명세 — 저장하지 않고 조회 때 모은다(휴지통의 기록은 빠짐). 많아질 수 있는 목록은 50줄에서 끊고 전체 수를 함께 낸다
+ */
+export const zModuleSpec = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    name: z.string(),
+    version: z.int(),
+    state: z.string(),
+    responsibility: z.string().optional(),
+    spec: z.string().optional(),
+    folder: z.string().optional(),
+    group: z.string().optional(),
+    container: z.string().optional(),
+    frame: z.string().optional(),
+    frame_version: z.int().optional(),
+    layout: z.string().optional(),
+    layers: z.array(zModuleSpecLayer),
+    public_elements: z.array(zModuleSpecPublic),
+    apis: z.array(zModuleSpecApi),
+    api_total: z.int(),
+    errors: z.array(zModuleSpecError),
+    error_total: z.int(),
+    tables: z.array(zModuleSpecTable),
+    table_total: z.int(),
+    programs: z.array(zModuleSpecProgram),
+    program_total: z.int(),
+    program_kinds: z.array(zModuleSpecKindCount),
+    prior_modules: z.array(zModuleSpecRef),
+    next_modules: z.array(zModuleSpecRef)
+});
+
 export const zTechStackCounts = z.object({
     required: z.int(),
     filled: z.int(),
@@ -9045,6 +9160,16 @@ export const zGetProjectsProjectIdDetailedDesignSummaryPath = z.object({
  * 성공
  */
 export const zGetProjectsProjectIdDetailedDesignSummaryResponse = zDetailedDesignSummary;
+
+export const zGetProjectsProjectIdDetailedDesignModulesModuleIdPath = z.object({
+    project_id: z.uuid(),
+    module_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdDetailedDesignModulesModuleIdResponse = zModuleSpec;
 
 export const zGetProjectsProjectIdAuthzDesignsMatrixPath = z.object({
     project_id: z.uuid()

@@ -243,8 +243,8 @@ export const SCREEN_DATA = {
     actions: [],
   },
   'PG-DSN-40': {
-    queries: ['Q-0048-14', 'Q-0023-01', 'Q-0023-02'],
-    ownerQueries: ['Q-0048-14'],
+    queries: ['Q-0048-14', 'Q-0048-24', 'Q-0023-01', 'Q-0023-02'],
+    ownerQueries: ['Q-0048-14', 'Q-0048-24'],
     actions: [],
   },
   'PG-DSN-41': {

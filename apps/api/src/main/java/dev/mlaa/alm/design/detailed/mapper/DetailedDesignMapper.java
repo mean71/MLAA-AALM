@@ -42,4 +42,7 @@ public interface DetailedDesignMapper {
 
   /** 이 프로젝트의 API 기록인가 */
   boolean apiExists(@Param("projectId") UUID projectId, @Param("id") UUID id);
+
+  /** 모듈 명세 한 장(JSON) — 그 프로젝트의 휴지통 밖 모듈이 아니면 없음 */
+  @Nullable String moduleSpec(@Param("projectId") UUID projectId, @Param("moduleId") UUID moduleId);
 }

@@ -3,6 +3,7 @@ package dev.mlaa.alm.design.architecture.controller;
 import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Drivers;
 import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Structure;
 import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.View;
+import dev.mlaa.alm.design.architecture.dto.TechStackDtos.Stack;
 import dev.mlaa.alm.design.architecture.service.ArchitectureService;
 import dev.mlaa.global.common.CurrentAccount;
 import java.util.UUID;
@@ -47,5 +48,12 @@ class ArchitectureController {
       @PathVariable("projectId") UUID projectId,
       @RequestParam(name = "container", required = false) @Nullable UUID container) {
     return architecture.structure(current, projectId, container);
+  }
+
+  /** 기술 선택 목록과 꼭 적는 항목의 셈(계약: get_projects_project_id_architecture_stack) */
+  @GetMapping("/api/v1/projects/{projectId}/architecture/stack")
+  Stack stack(
+      @AuthenticationPrincipal CurrentAccount current, @PathVariable("projectId") UUID projectId) {
+    return architecture.stack(current, projectId);
   }
 }

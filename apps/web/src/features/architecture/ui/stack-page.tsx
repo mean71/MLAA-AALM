@@ -1,108 +1,183 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 
-import type { ArchitectureElement } from '../../../shared/api/generated/types.gen';
+import type {
+  ArchitectureElement,
+  TechStackSelection,
+} from '../../../shared/api/generated/types.gen';
 import { cn } from '../../../shared/lib/cn';
+import { Button } from '../../../shared/ui/base/button';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { useArchitectureView } from '../api/architecture';
+import { TrashConfirm, trashSummary } from '../../foundation/records';
+import { useTechStack, useViewWithTech } from '../api/architecture';
 import { useCanWriteArchitecture } from '../api/write';
-import { stackOf, type StackRow } from '../model/stack';
-import { isElementKind } from '../model/write-screens';
+import { stackOf } from '../model/stack';
 import { ElementWritePanel } from './element-write';
+import { Segmented } from './segmented';
+import { StackApps } from './stack-apps';
+import { StackCatalog, type SelectionActions } from './stack-catalog';
+import { StackCompare, StackTable } from './stack-tables';
+import { TechPeek, TechWritePanel } from './tech-write';
 
-const ONLY = ['전부', '기술이 빈 요소만'] as const;
-type Only = (typeof ONLY)[number];
+const VIEWS = ['표준 항목', '앱별', '표', '대안 견줌'] as const;
+type View = (typeof VIEWS)[number];
+
+type Panel =
+  | { mode: 'peek'; id: string }
+  | { mode: 'edit'; id: string }
+  | { mode: 'new'; item?: string }
+  | { mode: 'element'; id: string };
 
 /**
- * 기술 스택 › 앱별 보기(읽기 + 있는 요소 편집) — 앱(컨테이너)마다 카드, 그 안에 딸린 요소와 기술.
- * 컨테이너 뷰와 배포 뷰의 응답에서 계산한다(새 연산 · 새 칸 없음). 기술이 비면 점선과 「미정」.
- * 기술은 요소 편집 패널의 「기술」 칸에 적는다.
+ * 기술 스택 · 선택 표 — 표준 항목(항목표의 묶음마다) · 앱별 · 표 · 대안 견줌. 꼭 적는 항목의 셈은 서버가 계산한다.
+ * 기술 선택은 옆 패널에서 보고 적는다.
  */
 export function ArchitectureStackPage({ projectId }: { projectId: string }) {
-  const container = useArchitectureView(projectId, 'container');
-  const deployment = useArchitectureView(projectId, 'deployment');
+  const [params, setParams] = useSearchParams();
+  const view: View = VIEWS.find((one) => one === params.get('view')) ?? '표준 항목';
+  const query = useTechStack(projectId);
+  const container = useViewWithTech(projectId, 'container');
+  const deployment = useViewWithTech(projectId, 'deployment');
   const canWrite = useCanWriteArchitecture(projectId);
-  const [only, setOnly] = useState<Only>('전부');
-  const [editing, setEditing] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const failed = container.isError || deployment.isError;
-  const ready = container.data && deployment.data;
+  const [only, setOnly] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [removing, setRemoving] = useState<TechStackSelection | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const stack = query.data;
+  const open = (next: Panel) => {
+    setNotice(null);
+    setRemoving(null);
+    setPanel(next);
+  };
+  const actions: SelectionActions = {
+    peek: (selection) => open({ mode: 'peek', id: selection.id }),
+    ...(canWrite
+      ? {
+          edit: (selection: TechStackSelection) => open({ mode: 'edit', id: selection.id }),
+          remove: (selection: TechStackSelection) => {
+            setNotice(null);
+            setPanel(null);
+            setRemoving(selection);
+          },
+          add: (item: string) => open({ mode: 'new', item }),
+        }
+      : {}),
+  };
   const merged = new Map<string, ArchitectureElement>();
   for (const element of [...(container.data?.elements ?? []), ...(deployment.data?.elements ?? [])])
     merged.set(element.id, element);
-  const stack = stackOf([...merged.values()]);
-  const keep = (row: StackRow) => only === '전부' || row.empty;
-
-  const line = (row: StackRow) => (
-    <li
-      key={row.element.id}
-      style={{ paddingLeft: row.depth * 16 }}
-      className={cn(
-        'flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-surface-divider py-2',
-        row.empty && 'border border-dashed border-surface-border-strong',
-      )}
-    >
-      <span className="font-mono text-md text-text-muted">{row.element.no}</span>
-      <span className="font-semibold text-text-strong">{row.element.title}</span>
-      <span className="text-md text-text-muted">
-        {row.element.kind}
-        {row.element.env ? ` · ${row.element.env}` : ''}
-      </span>
-      <span className={cn('text-md', row.empty ? 'text-text-muted' : 'text-text-default')}>
-        {row.empty ? '미정' : row.element.tech}
-      </span>
-      {canWrite && isElementKind(row.element.kind) ? (
-        <button
-          type="button"
-          data-design-id="PG-DSN-05:b-edit"
-          aria-label={`${row.element.title} 기술 적기`}
-          className="ml-auto text-md text-text-link underline"
-          onClick={() => {
-            setSaved(false);
-            setEditing(row.element.id);
-          }}
-        >
-          {row.empty ? '기술 적기' : '편집'}
-        </button>
-      ) : null}
-    </li>
-  );
+  const apps = stackOf([...merged.values()]);
+  const failed = query.isError || container.isError || deployment.isError;
+  const ready = stack && container.data && deployment.data;
+  const selected =
+    panel && (panel.mode === 'peek' || panel.mode === 'edit')
+      ? stack?.selections.find((one) => one.id === panel.id)
+      : undefined;
+  // 늦게 끝난 저장이 그 사이 연 다른 패널을 닫지 않는다 — 저장한 그 패널일 때만 닫는다
+  const saved = (target: Panel | null, warning?: string) => {
+    setPanel((current) => (current === target ? null : current));
+    setNotice(warning ? { ok: false, text: warning } : { ok: true, text: '저장했습니다' });
+  };
+  const counts = stack?.counts;
 
   return (
     <div data-screen-id="PG-DSN-05">
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 data-design-id="PG-DSN-05:title" className="text-xl font-bold text-text-strong">
-          기술 스택 · 앱별
+          기술 스택 · 선택 표
         </h2>
-        <span className="text-md text-text-muted" role="status">
-          {ready ? `요소 ${stack.total} · 기술이 빈 요소 ${stack.missing}` : '…'}
-        </span>
-        <label className="flex items-center gap-2 text-md text-text-muted">
-          빠진 것만
-          <select
-            data-design-id="PG-DSN-05:only"
-            value={only}
-            onChange={(event) => setOnly(event.target.value as Only)}
-            className="rounded-md border border-surface-border-strong bg-surface-raised px-2 py-1 text-text-default"
-          >
-            {ONLY.map((value) => (
-              <option key={value} value={value}>
-                {value}
+        <Segmented
+          label="보기"
+          designId="PG-DSN-05:view"
+          items={VIEWS.map((id) => ({ id, label: id }))}
+          value={view}
+          onChange={(next) => {
+            const p = new URLSearchParams(params);
+            if (next === '표준 항목') p.delete('view');
+            else p.set('view', next);
+            setParams(p, { replace: true });
+            setOnly(false);
+            setPanel(null);
+          }}
+        />
+        {view === '대안 견줌' ? null : (
+          <label className="flex items-center gap-2 text-md text-text-muted">
+            빠진 것만
+            <select
+              data-design-id="PG-DSN-05:only"
+              value={only ? 'only' : 'all'}
+              onChange={(event) => setOnly(event.target.value === 'only')}
+              className="rounded-md border border-surface-border-strong bg-surface-raised px-2 py-1 text-text-default"
+            >
+              <option value="all">전부</option>
+              <option value="only">
+                {view === '앱별' ? '기술이 빈 요소만' : '미정인 기술 선택'}
               </option>
-            ))}
-          </select>
-        </label>
+            </select>
+          </label>
+        )}
+        {canWrite && stack ? (
+          <Button
+            data-design-id="PG-DSN-05:b-add"
+            className="ml-auto"
+            onClick={() => open({ mode: 'new' })}
+          >
+            기술 더하기
+          </Button>
+        ) : null}
       </div>
-      {saved ? (
-        <p role="status" className="mb-3 text-tone-success-fg">
-          저장했습니다
+      {view === '표준 항목' && counts ? (
+        <p data-design-id="PG-DSN-05:sum" role="status" className="mb-3 text-md text-text-default">
+          필수 {counts.required} 가운데 채움 {counts.filled} · 해당 없음 {counts.not_applicable} ·
+          입력 필요 {counts.missing} · 버전 필요 {counts.version_missing}
         </p>
+      ) : null}
+      {view === '앱별' && ready ? (
+        <p role="status" className="mb-3 text-md text-text-muted">
+          요소 {apps.total} · 기술이 빈 요소 {apps.missing}
+        </p>
+      ) : null}
+      {notice ? (
+        <p
+          role={notice.ok ? 'status' : 'alert'}
+          className={cn('mb-3', notice.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+        >
+          {notice.text}
+        </p>
+      ) : null}
+      {removing ? (
+        <div className="mb-3">
+          <TrashConfirm
+            projectId={projectId}
+            targets={[
+              {
+                id: removing.id,
+                no: removing.no,
+                title: removing.name,
+                version: removing.version,
+              },
+            ]}
+            onCancel={() => setRemoving(null)}
+            onDone={(results) => {
+              setRemoving(null);
+              void query.refetch();
+              const summary = trashSummary(results);
+              setNotice(
+                summary.failed
+                  ? { ok: false, text: summary.failed }
+                  : { ok: true, text: summary.done ?? '' },
+              );
+            }}
+          />
+        </div>
       ) : null}
       {failed && !ready ? (
         <ErrorState
-          error={container.error ?? deployment.error}
+          error={query.error ?? container.error ?? deployment.error}
           title="기술 스택을 불러오지 못했습니다"
           onRetry={() => {
+            void query.refetch();
             void container.refetch();
             void deployment.refetch();
           }}
@@ -111,51 +186,55 @@ export function ArchitectureStackPage({ projectId }: { projectId: string }) {
         <div role="status" aria-label="불러오는 중">
           <Skeleton className="h-64 w-full" />
         </div>
-      ) : !stack.total ? (
-        <p className="rounded-card border border-surface-border bg-surface-raised p-6 text-text-default">
-          컨테이너나 배포 노드가 아직 없습니다 — 아키텍처 뷰에서 요소를 더하면 앱별 기술이 여기에
-          보입니다
-        </p>
       ) : (
-        <div className={cn('grid gap-4', editing && 'desktop:grid-cols-[minmax(0,1fr)_20rem]')}>
-          <div data-design-id="PG-DSN-05:t-app" className="flex min-w-0 flex-col gap-4">
-            {stack.cards
-              .filter((card) => keep(card.app) || card.parts.some(keep))
-              .map((card) => (
-                <section
-                  key={card.app.element.id}
-                  aria-label={`앱 ${card.app.element.title}`}
-                  className="rounded-card border border-surface-border bg-surface-raised p-4"
-                >
-                  <ul>{[card.app, ...card.parts].filter(keep).map(line)}</ul>
-                </section>
-              ))}
-            {stack.nodes.some(keep) ? (
-              <section
-                aria-label="배포 노드"
-                className="rounded-card border border-surface-border bg-surface-raised p-4"
-              >
-                <h3 className="mb-2 text-lg font-bold text-text-strong">배포 노드</h3>
-                <ul>{stack.nodes.filter(keep).map(line)}</ul>
-              </section>
-            ) : null}
-            {!stack.cards.some((card) => keep(card.app) || card.parts.some(keep)) &&
-            !stack.nodes.some(keep) ? (
-              <p role="status" className="text-text-muted">
-                기술이 빈 요소가 없습니다 — 「전부」로 돌아가 모두 봅니다
-              </p>
-            ) : null}
+        <div className={cn('grid gap-4', panel && 'desktop:grid-cols-[minmax(0,1fr)_22rem]')}>
+          <div className="min-w-0">
+            {view === '표준 항목' ? (
+              <StackCatalog stack={stack} onlyUndecided={only} actions={actions} />
+            ) : view === '앱별' ? (
+              <StackApps
+                stack={apps}
+                onlyEmpty={only}
+                onEdit={
+                  canWrite ? (element) => open({ mode: 'element', id: element.id }) : undefined
+                }
+              />
+            ) : view === '표' ? (
+              <StackTable
+                projectId={projectId}
+                stack={stack}
+                onlyUndecided={only}
+                actions={actions}
+              />
+            ) : (
+              <StackCompare projectId={projectId} stack={stack} actions={actions} />
+            )}
           </div>
-          {editing ? (
-            <ElementWritePanel
-              key={editing}
+          {panel?.mode === 'peek' && selected ? (
+            <TechPeek
+              stack={stack}
+              selection={selected}
               projectId={projectId}
-              recordId={editing}
-              onClose={() => setEditing(null)}
-              onSaved={() => {
-                setEditing((current) => (current === editing ? null : current));
-                setSaved(true);
-              }}
+              onEdit={canWrite ? () => open({ mode: 'edit', id: selected.id }) : undefined}
+              onClose={() => setPanel(null)}
+            />
+          ) : panel?.mode === 'new' || (panel?.mode === 'edit' && selected) ? (
+            <TechWritePanel
+              key={panel.mode === 'edit' ? panel.id : `new-${panel.item ?? ''}`}
+              projectId={projectId}
+              stack={stack}
+              selection={panel.mode === 'edit' ? selected : undefined}
+              presetItem={panel.mode === 'new' ? panel.item : undefined}
+              onClose={() => setPanel(null)}
+              onSaved={(_, warning) => saved(panel, warning)}
+            />
+          ) : panel?.mode === 'element' ? (
+            <ElementWritePanel
+              key={panel.id}
+              projectId={projectId}
+              recordId={panel.id}
+              onClose={() => setPanel(null)}
+              onSaved={(_, warning) => saved(panel, warning)}
             />
           ) : null}
         </div>

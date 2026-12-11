@@ -11,7 +11,7 @@ import {
 
 // 진짜 서버로 도는 줄 — 아키텍처 설계 쓰기 넷을 화면에서 끝까지 쓴다:
 // 정의서 절 글(쓰기 → 해당 없음) · 컨테이너 요소 더하기/고치기 · 통신 관계 · 시나리오(드라이버 켜기)와 제약 ·
-// 휴지통에 넣고 되살리기. 뷰의 그림 · 드라이버 표 · 정의서에 쓴 것이 보이는지 확인한다.
+// 휴지통에 넣고 되살리기 · 기술 스택의 기술 선택. 뷰의 그림 · 드라이버 표 · 정의서에 쓴 것이 보이는지 확인한다.
 
 const ROLE = process.env.MLAA_E2E_MEMBER_ROLE ?? '조직 관리자';
 
@@ -20,7 +20,7 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
   context,
   browser,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   // 걸음 하나가 시험 시간을 통째로 쓰지 않게 — 누르기 · 고르기 · 적기마다 한도를 둔다
   context.setDefaultTimeout(20_000);
   const tag = String(Date.now());
@@ -131,6 +131,13 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await constraint.getByRole('button', { name: '저장' }).click();
     await expect(member.getByText('저장했습니다')).toBeVisible();
     await shot(member, 'arch-write-drivers');
+    // 줄에서 바로 편집 · 삭제할 수 있다
+    await expect(member.getByRole('button', { name: '한국어 화면 삭제' })).toBeVisible();
+    await member.getByRole('button', { name: '한국어 화면 편집' }).click();
+    await expect(
+      member.getByRole('complementary', { name: /편집 — 제약|제약 편집/ }),
+    ).toBeVisible();
+    await member.getByRole('button', { name: '편집 닫기' }).click();
   });
 
   await test.step('휴지통에 넣고 되살리면 뷰에 다시 나온다', async () => {
@@ -146,19 +153,76 @@ test('아키텍처의 요소 · 관계 · 절 글 · 시나리오와 제약을 �
     await expect(member.getByRole('button', { name: '화면 앱 편집' })).toBeVisible();
   });
 
-  await test.step('기술 스택 — 기술이 빈 앱에 「미정」, 적으면 카드에 나온다', async () => {
+  await test.step('기술 스택 — 표준 항목에 기술을 적으면 셈이 바뀌고, 빈 버전은 「버전 필요」로 센다', async () => {
     await member.goto(`${base}/stack`);
+    const sum = member.locator('[data-design-id="PG-DSN-05:sum"]');
+    await expect(sum).toContainText('채움 0');
+    await shot(member, 'arch-stack-empty');
+
+    await member.getByRole('button', { name: '버전 관리 시스템 적기' }).click();
+    const add = member.getByRole('complementary', { name: '기술 더하기' });
+    await add.getByLabel('제품 이름').fill('Git');
+    await add.getByRole('button', { name: '저장' }).click();
+    await expect(member.getByText('저장했습니다')).toBeVisible();
+    await expect(sum).toContainText('채움 1');
+
+    await member.getByRole('button', { name: '언어 적기' }).first().click();
+    const language = member.getByRole('complementary', { name: '기술 더하기' });
+    await language.getByLabel('제품 이름').fill('Java');
+    await shot(member, 'arch-stack-panel');
+    // 버전이 비어도 저장되고 「버전 필요」로 센다 — 적으면 셈에서 빠진다
+    await language.getByRole('button', { name: '저장' }).click();
+    await expect(sum).toContainText('채움 2');
+    await expect(sum).toContainText('버전 필요 1');
+    await shot(member, 'arch-stack-version-needed');
+    await member.getByRole('button', { name: 'Java 편집' }).click();
+    const version = member.getByRole('complementary', { name: '기술 편집' });
+    await version.getByLabel(/^버전\s*선택$/).fill('21');
+    await version.getByRole('button', { name: '저장' }).click();
+    await expect(sum).toContainText('버전 필요 0');
+
+    await member.getByRole('button', { name: '코드 저장소 호스팅 적기' }).click();
+    const none = member.getByRole('complementary', { name: '기술 더하기' });
+    await none.getByLabel('상태').selectOption('해당 없음');
+    await expect(none.getByLabel('제품 이름')).toHaveCount(0);
+    await none.getByLabel('해당 없음의 까닭').fill('저장소를 따로 두지 않는다');
+    await none.getByRole('button', { name: '저장' }).click();
+    await expect(sum).toContainText('해당 없음 1');
+    await shot(member, 'arch-stack-catalog');
+
+    await member.getByRole('button', { name: 'Git 편집' }).click();
+    const edit = member.getByRole('complementary', { name: '기술 편집' });
+    await edit.getByLabel('설명').fill('브랜치는 짧게 둔다');
+    await edit.getByRole('button', { name: '저장' }).click();
+    // 저장이 끝나 패널이 닫힌 뒤에 지운다 — 앞 버전으로 지우면 충돌한다
+    await expect(edit).toHaveCount(0);
+    await expect(member.getByText('브랜치는 짧게 둔다')).toBeVisible();
+    await member.getByRole('button', { name: 'Git 삭제' }).click();
+    await member.getByRole('button', { name: '휴지통으로 옮기기' }).click();
+    await expect(sum).toContainText('채움 1');
+  });
+
+  await test.step('앱별 — 요소에서 기술을 목록에서 고르면 카드에 이름이 나온다', async () => {
+    await member.goto(`${base}/stack?view=앱별`);
     const card = member.getByRole('region', { name: '앱 서버 앱' });
     await expect(card).toContainText('미정');
     await member.getByLabel('빠진 것만').selectOption('기술이 빈 요소만');
     await card.getByRole('button', { name: '서버 앱 기술 적기' }).click();
     const panel = member.getByRole('complementary', { name: '요소 편집' });
-    await panel.getByLabel('기술', { exact: false }).fill('Spring Boot');
+    await panel.getByRole('checkbox', { name: 'Java 21' }).check();
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(member.getByText('저장했습니다')).toBeVisible();
     await member.getByLabel('빠진 것만').selectOption('전부');
-    await expect(card).toContainText('Spring Boot');
+    await expect(card).toContainText('Java 21');
     await shot(member, 'arch-write-stack');
+
+    await member.getByRole('button', { name: '표', exact: true }).click();
+    await expect(member.getByRole('table', { name: '기술 선택 표' })).toContainText('서버 앱');
+    await shot(member, 'arch-stack-table');
+    await member.getByRole('button', { name: '대안 견줌' }).click();
+    await expect(
+      member.getByText('근거 결정을 이은 기술 선택이 없습니다', { exact: false }),
+    ).toBeVisible();
   });
 
   await test.step('코드 구조 — 컨테이너를 고르면 나무가, 의존 규칙 탭에는 허용 의존 표가 보인다', async () => {

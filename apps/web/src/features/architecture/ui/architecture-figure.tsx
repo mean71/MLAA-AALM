@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { RelationGraph } from '../../../shared/ui/relation-graph';
-import { useArchitectureView } from '../api/architecture';
+import { useViewWithTech } from '../api/architecture';
 import { graphOf, VIEWS, type ViewId } from '../model/architecture';
 
 /**
@@ -21,7 +21,7 @@ export function ArchitectureFigure({
   /** 그림 아래 선 번호의 뜻(출발 → 도착 · 주고받는 것)을 함께 — 종이처럼 표가 따로 없는 자리 */
   withRelations?: boolean;
 }) {
-  const query = useArchitectureView(projectId, view);
+  const query = useViewWithTech(projectId, view);
   const [selected, setSelected] = useState<string | null>(null);
   const graph = useMemo(
     () => (query.data ? graphOf(view, query.data.elements, query.data.relations) : null),

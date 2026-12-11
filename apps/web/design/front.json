@@ -459,8 +459,8 @@
       "file": "pages/architecture/pg-dsn-05.route.tsx",
       "layout": "project",
       "access": ["P-VIEW-CONTENT"],
-      "queries": ["Q-0049-02"],
-      "ownerQueries": [],
+      "queries": ["Q-0049-05", "Q-0049-02"],
+      "ownerQueries": ["Q-0049-05"],
       "actions": []
     },
     {
@@ -2516,6 +2516,11 @@
     {
       "id": "Q-0049-04",
       "entities": ["AEL", "APR", "ARL", "CHL", "DGM", "DGP", "MLY", "NFMT", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0049-05",
+      "entities": ["AEL", "LNKR", "NFMT", "REC", "RV"],
       "aggregate": false
     },
     {

@@ -274,6 +274,8 @@ export function RecordEditor({
   bodyRequired,
   hideName,
   shows,
+  nameLabel = '이름',
+  nameFor,
 }: {
   screen: KindScreen;
   /** 패널 제목 */
@@ -291,15 +293,19 @@ export function RecordEditor({
   onSave: (title: string, values: FieldValues, more: SaveMore) => Promise<void>;
   onClose: () => void;
   /** 화면 설계 항목 ID — 이름 칸 · 저장 · 취소 */
-  designIds?: { name?: string; save?: string; cancel?: string };
-  /** 이름 칸 바로 아래에 넣는 칸 — 아래 칸의 구성을 바꾸는 고르기처럼 화면 정의 밖의 것 */
-  afterName?: ReactNode;
+  designIds?: { name?: string; body?: string; save?: string; cancel?: string };
+  /** 이름 칸 바로 아래에 넣는 칸 — 아래 칸의 구성을 바꾸는 고르기처럼 화면 정의 밖의 것. 함수면 지금 값을 받는다 */
+  afterName?: ReactNode | ((values: FieldValues) => ReactNode);
   /** 설명을 꼭 적어야 하는 화면 — 「선택」을 붙이지 않는다(검사는 저장하는 쪽이 한다) */
   bodyRequired?: boolean;
   /** 이름을 화면이 정하는 곳(처음 이름 그대로 저장) — 이름 칸을 그리지 않는다 */
   hideName?: boolean;
   /** 지금 값에 따라 보이는 칸 — 숨은 칸은 검사하지도 않는다 */
   shows?: (key: string, values: FieldValues) => boolean;
+  /** 이름 칸의 이름표 */
+  nameLabel?: string;
+  /** 값에 따라 이름 칸을 숨기거나, 비었을 때 대신 쓸 이름 */
+  nameFor?: (values: FieldValues) => { hidden?: boolean; fallback?: string };
 }) {
   const withBody = screen.detailFields.includes(BODY_KEY);
   const [start, setStart] = useState<RecordSnapshot>({
@@ -354,15 +360,24 @@ export function RecordEditor({
     }
   };
 
+  /** 저장할 모습 — 이름을 숨겼거나 비웠으면 화면이 준 이름을 쓴다 */
+  const named = (from: RecordSnapshot): RecordSnapshot => {
+    const rule = nameFor?.(from.values);
+    return rule?.fallback && (rule.hidden || !from.title.trim())
+      ? { ...from, title: rule.fallback }
+      : from;
+  };
+
   const save = async () => {
-    const found = checkDraft(shownOf(draft.values), draft);
+    const sent = named(draft);
+    const found = checkDraft(shownOf(sent.values), sent);
     setErrors(found);
     if (Object.keys(found).length) return;
     setBusy(true);
     setFailure(null);
     requestKey.current ??= crypto.randomUUID();
     try {
-      await onSave(draft.title.trim(), draft.values, {
+      await onSave(sent.title.trim(), sent.values, {
         description: draft.description,
         baseVersion: version,
         before: start,
@@ -466,19 +481,20 @@ export function RecordEditor({
           void save();
         }}
       >
-        {hideName ? null : (
+        {hideName || nameFor?.(draft.values).hidden ? null : (
           <TextField
             data-design-id={designIds?.name}
-            label="이름"
+            label={nameLabel}
             value={draft.title}
             maxLength={500}
             error={errors[TITLE_KEY]}
             onChange={(event) => set(TITLE_KEY, event.target.value)}
           />
         )}
-        {afterName}
+        {typeof afterName === 'function' ? afterName(draft.values) : afterName}
         {withBody ? (
           <TextareaField
+            data-design-id={designIds?.body}
             label="설명"
             optional={!bodyRequired}
             value={draft.description ?? ''}

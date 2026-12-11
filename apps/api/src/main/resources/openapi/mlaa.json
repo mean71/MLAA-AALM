@@ -31996,6 +31996,135 @@
     }
    }
   },
+  "/api/v1/projects/{project_id}/architecture/stack": {
+   "get": {
+    "operationId": "get_projects_project_id_architecture_stack",
+    "tags": [
+     "아키텍처 설계"
+    ],
+    "summary": "기술 선택 목록과 꼭 적는 항목의 셈(읽기)",
+    "x-mlaa-definition": "Q-0049-05",
+    "x-mlaa-action": "P-VIEW-CONTENT",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "x-mlaa-checks": [
+     "볼 권한(P-VIEW-CONTENT)이 있는 프로젝트만 — 다른 조직 · 보이지 않는 프로젝트는 404 not_visible",
+     "휴지통 · 영구 삭제된 기록은 빠짐",
+     "꼭 적는 항목 = 구분이 필수인 항목 + 따라오는 필수 규칙에 걸린 항목(보이는 것만). 채움 = 선택 상태가 정함 · 조건부인 선택이 있음 · 해당 없음 = 까닭이 있음 · 그 밖은 입력 필요",
+     "쓰이는 요소 = 요소에서 그 기술 선택으로 이은 추적 링크 「관련」, 근거 결정 = 그 선택과 결정 사이의 추적 링크"
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ArchitectureStack"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     }
+    }
+   }
+  },
   "/api/v1/projects/{project_id}/screens": {
    "get": {
     "operationId": "get_projects_project_id_screens",
@@ -43697,6 +43826,363 @@
          "$ref": "#/components/schemas/HomeSummaryPendingItem"
         }
        }
+      }
+     }
+    }
+   },
+   "TechStackCounts": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "required",
+     "filled",
+     "not_applicable",
+     "missing",
+     "version_missing"
+    ],
+    "properties": {
+     "required": {
+      "type": "integer"
+     },
+     "filled": {
+      "type": "integer"
+     },
+     "not_applicable": {
+      "type": "integer"
+     },
+     "missing": {
+      "type": "integer"
+     },
+     "version_missing": {
+      "type": "integer"
+     }
+    }
+   },
+   "TechStackItem": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "name",
+     "level",
+     "why",
+     "visible",
+     "required",
+     "version_required"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "level": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     },
+     "values": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "visible": {
+      "type": "boolean"
+     },
+     "required": {
+      "type": "boolean"
+     },
+     "followed_by": {
+      "type": "string"
+     },
+     "version_required": {
+      "type": "boolean"
+     },
+     "state": {
+      "type": "string"
+     }
+    }
+   },
+   "TechStackGroup": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "name",
+     "visible",
+     "missing",
+     "version_missing",
+     "items"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "visible": {
+      "type": "boolean"
+     },
+     "missing": {
+      "type": "integer"
+     },
+     "version_missing": {
+      "type": "integer"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackItem"
+      }
+     }
+    }
+   },
+   "TechStackUsed": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "link_id",
+     "id",
+     "no",
+     "title"
+    ],
+    "properties": {
+     "link_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "no": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    }
+   },
+   "TechStackBasis": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "link_id",
+     "endable",
+     "id",
+     "no",
+     "title"
+    ],
+    "properties": {
+     "link_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "endable": {
+      "type": "boolean"
+     },
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "no": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "context": {
+      "type": "string"
+     },
+     "options": {
+      "type": "string"
+     },
+     "result": {
+      "type": "string"
+     }
+    }
+   },
+   "TechStackSelection": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "no",
+     "name",
+     "phase",
+     "sel_state",
+     "version_missing",
+     "used_by",
+     "decisions",
+     "version",
+     "approved"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "no": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "phase": {
+      "type": "string"
+     },
+     "std_item": {
+      "type": "string"
+     },
+     "sel_state": {
+      "type": "string"
+     },
+     "na_reason": {
+      "type": "string"
+     },
+     "app_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "stage": {
+      "type": "string"
+     },
+     "icon": {
+      "type": "string"
+     },
+     "tech_ver": {
+      "type": "string"
+     },
+     "pin": {
+      "type": "string"
+     },
+     "eol": {
+      "type": "string"
+     },
+     "license": {
+      "type": "string"
+     },
+     "version_missing": {
+      "type": "boolean"
+     },
+     "used_by": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackUsed"
+      }
+     },
+     "decisions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackBasis"
+      }
+     },
+     "version": {
+      "type": "integer"
+     },
+     "approved": {
+      "type": "boolean"
+     }
+    }
+   },
+   "TechStackApp": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "no",
+     "title",
+     "version"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "no": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "ckind": {
+      "type": "string"
+     },
+     "version": {
+      "type": "integer"
+     }
+    }
+   },
+   "TechStackPlacement": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "link_id",
+     "node_id",
+     "container_id"
+    ],
+    "properties": {
+     "link_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "node_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "container_id": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   },
+   "ArchitectureStack": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "catalog_version",
+     "counts",
+     "groups",
+     "selections",
+     "apps",
+     "placements"
+    ],
+    "properties": {
+     "catalog_version": {
+      "type": "string"
+     },
+     "counts": {
+      "$ref": "#/components/schemas/TechStackCounts"
+     },
+     "groups": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackGroup"
+      }
+     },
+     "selections": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackSelection"
+      }
+     },
+     "apps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackApp"
+      }
+     },
+     "placements": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackPlacement"
       }
      }
     }

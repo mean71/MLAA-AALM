@@ -282,6 +282,17 @@ class DocumentAndAuditIntegrationTests {
   }
 
   @Test
+  void 감사의_근거는_ID_없이_사람이_읽는_말이다() throws Exception {
+    String body =
+        mvc.perform(get("/api/v1/audit-logs").param("target_id", first).cookie(admin))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    assertThat(body).contains("」 역할").doesNotContain("할당=", "역할판", "주체=");
+  }
+
+  @Test
   void 감사_행위_권한이_없으면_403이고_거부된_시도도_조직의_감사에_남는다() throws Exception {
     Cookie member = flows.workSession(owner, "denied@example.test", Seeds.MEMBER_ROLE);
     Seeds.run(

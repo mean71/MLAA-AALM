@@ -34,6 +34,24 @@
                      (select o.auth_ver from mlaa.organization o where o.id = #{organizationId}), 1))
   </insert>
 
+  <resultMap id="grantRoleName" type="dev.mlaa.foundation.audit.domain.GrantRoleName">
+    <constructor>
+      <arg column="grant_id" javaType="java.util.UUID"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="name" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <select id="grantRoleNames" resultMap="grantRoleName">
+    select g.id as grant_id, v.ver, v.name
+    from mlaa.role_grant g
+    join mlaa.access_role_version v on v.role_id = g.role_id
+    where g.id in
+    <foreach collection="grantIds" item="id" open="(" separator="," close=")">
+      #{id}
+    </foreach>
+  </select>
+
   <resultMap id="auditRow" type="dev.mlaa.foundation.audit.domain.AuditRow">
     <constructor>
       <arg column="id" javaType="java.util.UUID"/>

@@ -1,5 +1,7 @@
 package dev.mlaa.foundation.audit.service;
 
+import dev.mlaa.foundation.audit.domain.AuditRow;
+import dev.mlaa.foundation.audit.domain.GrantRoleName;
 import dev.mlaa.foundation.audit.dto.AuditDtos.Item;
 import dev.mlaa.foundation.audit.dto.AuditDtos.Page;
 import dev.mlaa.foundation.audit.mapper.AuditLogMapper;
@@ -12,6 +14,8 @@ import dev.mlaa.global.port.AuthorizationPort;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -138,10 +142,12 @@ public class AuditQueryService {
             .toList();
     ListConditions conditions =
         ListConditions.of(search, filter, sort, group, page, size, AUDIT_SORT);
+    List<AuditRow> rows =
+        mapper.list(
+            targetKind, targetId, decision, relatedAccountId, inProject, projects, conditions);
+    BiFunction<UUID, Integer, @Nullable String> roleName = roleNames(rows);
     List<Item> items =
-        mapper
-            .list(targetKind, targetId, decision, relatedAccountId, inProject, projects, conditions)
-            .stream()
+        rows.stream()
             .map(row ->
                 new Item(
                     row.accountId(),
@@ -152,7 +158,7 @@ public class AuditQueryService {
                     row.targetId(),
                     row.fromVersion(),
                     row.toVersion(),
-                    row.basis(),
+                    AuditBasisText.of(row.basis(), roleName),
                     row.at(),
                     row.decision()))
             .toList();
@@ -162,5 +168,21 @@ public class AuditQueryService {
             targetKind, targetId, decision, relatedAccountId, inProject, projects, conditions),
         conditions.page(),
         conditions.size());
+  }
+
+  /** 근거에 든 할당의 역할 이름 — 한 쪽 분량을 한 번에 읽는다 */
+  private BiFunction<UUID, Integer, @Nullable String> roleNames(List<AuditRow> rows) {
+    Set<UUID> ids =
+        rows.stream()
+            .flatMap(row -> AuditBasisText.grant(row.basis()).stream())
+            .map(AuditBasisText.GrantRef::id)
+            .collect(Collectors.toSet());
+    List<GrantRoleName> names = ids.isEmpty() ? List.of() : mapper.grantRoleNames(ids);
+    return (id, version) ->
+        names.stream()
+            .filter(name -> name.grantId().equals(id) && name.version() == version)
+            .map(GrantRoleName::name)
+            .findFirst()
+            .orElse(null);
   }
 }

@@ -67,7 +67,10 @@ test('에이전트의 연결 요청을 패스키로 허락하고, 설정에서 �
     resource: `${baseURL}/api/mcp/p/${projectId}`,
   });
   await member.goto(`/api/oauth2/authorize?${authorize.toString()}`);
-  await expect(member.getByRole('heading', { name: '에이전트 연결 동의' })).toBeVisible();
+  // 바깥 주소에서 처음 여는 창이라 첫 불러오기를 넉넉히 기다린다
+  await expect(member.getByRole('heading', { name: '에이전트 연결 동의' })).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(member.getByText(projectName)).toBeVisible();
   await expect(member.getByText('127.0.0.1:51234')).toBeVisible();
   // 범위는 미리 켜 두지 않는다

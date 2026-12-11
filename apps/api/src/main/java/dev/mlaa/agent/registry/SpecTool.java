@@ -31,7 +31,7 @@ public final class SpecTool implements ToolDefinition {
 
   private final ToolSpec spec;
   private final KindCatalog kinds;
-  private final Function<ToolCall, @Nullable UUID> record;
+  private final Function<ToolCall, List<UUID>> records;
   private final @Nullable ActionOf action;
   private final @Nullable Refusal refusal;
   private final BiFunction<AgentConnection, ToolCall, ToolResult> run;
@@ -39,13 +39,13 @@ public final class SpecTool implements ToolDefinition {
   private SpecTool(
       ToolSpec spec,
       KindCatalog kinds,
-      Function<ToolCall, @Nullable UUID> record,
+      Function<ToolCall, List<UUID>> records,
       @Nullable ActionOf action,
       @Nullable Refusal refusal,
       BiFunction<AgentConnection, ToolCall, ToolResult> run) {
     this.spec = spec;
     this.kinds = kinds;
-    this.record = record;
+    this.records = records;
     this.action = action;
     this.refusal = refusal;
     this.run = run;
@@ -54,22 +54,30 @@ public final class SpecTool implements ToolDefinition {
   /** 기록에 닿지 않고 행위가 하나로 정해진 도구 */
   public static SpecTool of(
       ToolSpec spec, KindCatalog kinds, BiFunction<AgentConnection, ToolCall, ToolResult> run) {
-    return new SpecTool(spec, kinds, call -> null, null, null, run);
+    return new SpecTool(spec, kinds, call -> List.of(), null, null, run);
   }
 
   /** 호출이 기록 하나를 가리키는 도구 */
   public SpecTool onRecord(Function<ToolCall, @Nullable UUID> record) {
-    return new SpecTool(spec, kinds, record, action, refusal, run);
+    return onRecords(call -> {
+      UUID id = record.apply(call);
+      return id == null ? List.of() : List.of(id);
+    });
+  }
+
+  /** 호출이 기록 여럿을 가리키는 도구 — 첫 번째가 접근 기록의 대상 */
+  public SpecTool onRecords(Function<ToolCall, List<UUID>> records) {
+    return new SpecTool(spec, kinds, records, action, refusal, run);
   }
 
   /** 행위가 종류나 대상 기록으로 갈리는 도구 */
   public SpecTool actionBy(ActionOf action) {
-    return new SpecTool(spec, kinds, record, action, refusal, run);
+    return new SpecTool(spec, kinds, records, action, refusal, run);
   }
 
   /** 사람이 하는 일이라 받지 않는 경우가 있는 도구 */
   public SpecTool refusing(Refusal refusal) {
-    return new SpecTool(spec, kinds, record, action, refusal, run);
+    return new SpecTool(spec, kinds, records, action, refusal, run);
   }
 
   @Override
@@ -106,8 +114,8 @@ public final class SpecTool implements ToolDefinition {
   }
 
   @Override
-  public @Nullable UUID record(ToolCall call) {
-    return record.apply(call);
+  public List<UUID> records(ToolCall call) {
+    return records.apply(call);
   }
 
   @Override

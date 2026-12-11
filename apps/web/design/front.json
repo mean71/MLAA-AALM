@@ -5,6 +5,7 @@
       "id": "public",
       "file": "app/layouts/public-layout.tsx"
     },
+    { "id": "window", "file": "app/layouts/window-layout.tsx" },
     {
       "id": "auth",
       "file": "app/layouts/auth-layout.tsx"
@@ -139,6 +140,16 @@
       "actions": ["P-OP-SERVICE-CONTROL", "P-OP-INVITE", "P-OP-LEGAL-DOC"]
     },
     {
+      "id": "PG-EXT-01",
+      "path": "/agent-consent",
+      "file": "pages/foundation/agent/pg-ext-01.route.tsx",
+      "layout": "window",
+      "access": "signed-in",
+      "queries": [],
+      "ownerQueries": [],
+      "actions": ["P-MCP-CONN"]
+    },
+    {
       "id": "PG-AUTH-01",
       "path": "/login",
       "file": "pages/foundation/auth/pg-auth-01.route.tsx",
@@ -228,11 +239,11 @@
     },
     {
       "id": "PG-ME-01",
-      "path": "/me/security",
+      "path": "/me",
       "file": "pages/foundation/me/pg-me-01.route.tsx",
       "layout": "app",
       "access": "signed-in",
-      "queries": ["Q-0019-12"],
+      "queries": ["Q-0019-12", "Q-0019-08"],
       "ownerQueries": ["Q-0019-12"],
       "actions": ["P-AUTH-METHOD"]
     },
@@ -254,7 +265,7 @@
       "access": ["P-VIEW-CONTENT"],
       "queries": [],
       "ownerQueries": [],
-      "actions": ["P-PROJECT"]
+      "actions": ["P-PROJECT", "P-MCP-CONN"]
     },
     {
       "id": "PG-HOME-01",
@@ -361,7 +372,7 @@
       "file": "pages/decisions/pg-dec-01.route.tsx",
       "layout": "project",
       "access": ["P-VIEW-CONTENT"],
-      "queries": ["Q-0023-01", "Q-0019-01", "Q-0019-19"],
+      "queries": ["Q-0023-01", "Q-0019-01", "Q-0019-19", "Q-0026-03", "Q-0026-02"],
       "ownerQueries": ["Q-0023-01"],
       "actions": ["P-DECISION-WRITE"]
     },
@@ -374,6 +385,26 @@
       "queries": ["Q-0019-01", "Q-0019-19"],
       "ownerQueries": [],
       "actions": ["P-DECISION-WRITE"]
+    },
+    {
+      "id": "PG-DEC-10",
+      "path": "/projects/:projectId/decision-requests",
+      "file": "pages/decisions/pg-dec-10.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0026-03", "Q-0026-02", "Q-0012-01", "Q-0019-19"],
+      "ownerQueries": ["Q-0026-03"],
+      "actions": ["P-JUDGMENT-DRAFT"]
+    },
+    {
+      "id": "PG-DEC-11",
+      "path": "/projects/:projectId/decision-requests/batch-answer",
+      "file": "pages/decisions/pg-dec-11.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0026-02"],
+      "ownerQueries": ["Q-0026-02"],
+      "actions": ["P-JUDGMENT-ANSWER"]
     },
     {
       "id": "PG-DEC-03",
@@ -421,6 +452,26 @@
       "access": ["P-VIEW-CONTENT"],
       "queries": ["Q-0049-03"],
       "ownerQueries": ["Q-0049-03"],
+      "actions": []
+    },
+    {
+      "id": "PG-DSN-03",
+      "path": "/projects/:projectId/architecture/structure",
+      "file": "pages/architecture/pg-dsn-03.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0049-04", "Q-0049-02"],
+      "ownerQueries": ["Q-0049-04"],
+      "actions": []
+    },
+    {
+      "id": "PG-DSN-05",
+      "path": "/projects/:projectId/architecture/stack",
+      "file": "pages/architecture/pg-dsn-05.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": ["Q-0049-05", "Q-0049-02"],
+      "ownerQueries": ["Q-0049-05"],
       "actions": []
     },
     {
@@ -479,8 +530,8 @@
       "file": "pages/design/pg-dsn-40.route.tsx",
       "layout": "project",
       "access": ["P-VIEW-CONTENT"],
-      "queries": ["Q-0048-14", "Q-0023-01", "Q-0023-02"],
-      "ownerQueries": ["Q-0048-14"],
+      "queries": ["Q-0048-14", "Q-0048-24", "Q-0023-01", "Q-0023-02"],
+      "ownerQueries": ["Q-0048-14", "Q-0048-24"],
       "actions": []
     },
     {
@@ -502,6 +553,16 @@
       "queries": ["Q-0048-10", "Q-0048-11", "Q-0023-05"],
       "ownerQueries": ["Q-0048-10"],
       "actions": []
+    },
+    {
+      "id": "PG-DSN-06",
+      "path": "/projects/:projectId/architecture/threat-model",
+      "file": "pages/architecture/pg-dsn-06.route.tsx",
+      "layout": "project",
+      "access": ["P-VIEW-CONTENT"],
+      "queries": [],
+      "ownerQueries": [],
+      "actions": ["P-ARCH-WRITE"]
     }
   ],
   "entities": [
@@ -2469,6 +2530,11 @@
       "aggregate": false
     },
     {
+      "id": "Q-0049-05",
+      "entities": ["AEL", "LNKR", "NFMT", "REC", "RV"],
+      "aggregate": false
+    },
+    {
       "id": "Q-0050-01",
       "entities": ["ASG", "LNKR", "NFMT", "REC", "RV", "TEX", "TPL", "TSC"],
       "aggregate": false
@@ -2561,6 +2627,11 @@
     {
       "id": "Q-0048-23",
       "entities": ["AZA", "AZC", "AZD", "AZR", "REC", "RV"],
+      "aggregate": false
+    },
+    {
+      "id": "Q-0048-24",
+      "entities": ["AEL", "API", "APIE", "ARL", "ERC", "LNKR", "PGM", "REC", "RV", "TBL"],
       "aggregate": false
     }
   ]

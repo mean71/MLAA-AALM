@@ -23,6 +23,8 @@ export interface WorkListQuery {
   parent?: string;
   status?: string;
   level?: string;
+  /** 단계(맨 위 작업에서 물려받은 것 포함) */
+  phase?: string;
   overdue?: boolean;
   assigneeId?: string;
   sort?: string;
@@ -35,6 +37,7 @@ function filters(query: WorkListQuery): string[] {
   if (query.parent) rules.push(`parent:eq:${query.parent}`);
   if (query.status) rules.push(`status:eq:${query.status}`);
   if (query.level) rules.push(`level:eq:${query.level}`);
+  if (query.phase) rules.push(`phase:eq:${query.phase}`);
   if (query.overdue) rules.push('overdue:eq:true');
   if (query.assigneeId) rules.push(`assignee:eq:${query.assigneeId}`);
   return rules;
@@ -57,6 +60,34 @@ export function useWorkItems(projectId: string, query: WorkListQuery, enabled = 
     },
     { enabled },
   );
+}
+
+/** 그림 한 장의 작업 — 계층을 접지 않고 WBS 번호 순으로 200건(100건씩 두 번)만 읽는다. 앞 작업은 줄에 실려 온다 */
+export function useWorkChunk(
+  projectId: string,
+  query: Omit<WorkListQuery, 'page' | 'size' | 'sort' | 'parent'>,
+  chunk: number,
+  enabled = true,
+) {
+  const firstPage = chunk * 2 - 1;
+  const first = useWorkItems(projectId, { ...query, page: firstPage, size: 100 }, enabled);
+  const total = first.data?.total ?? 0;
+  const more = total > firstPage * 100;
+  const second = useWorkItems(
+    projectId,
+    { ...query, page: firstPage + 1, size: 100 },
+    enabled && more,
+  );
+  const ready = !!first.data && (!more || !!second.data);
+  return {
+    items: ready
+      ? [...(first.data?.items ?? []), ...(more ? (second.data?.items ?? []) : [])]
+      : undefined,
+    total,
+    isError: first.isError || second.isError,
+    error: first.error ?? second.error,
+    refetch: () => Promise.all([first.refetch(), more ? second.refetch() : null]),
+  };
 }
 
 /** 펼친 작업들의 하위 작업 — 펼친 줄마다 한 번, 한 줄에 100건까지(상위 작업 ID → 그 쪽) */
@@ -89,6 +120,34 @@ export function useDependencies(recordId: string, enabled = true) {
     { path: { record_id: recordId }, query: { page: 1, size: 100 } },
     { enabled },
   );
+}
+
+/**
+ * 함께 시작할 수 있는 작업 — 고른 작업과 같은 앞 작업을 기다리는 작업(앞 작업마다 그 뒤 작업을 한 번씩 읽는다).
+ * 같은 작업이 여러 앞 작업에 걸려 있어도 한 줄로 모은다
+ */
+export function useParallelWork(workId: string, beforeIds: readonly string[]) {
+  const results = useQueries({
+    queries: beforeIds.map((id) =>
+      qOptions('Q-0012-02', { path: { record_id: id }, query: { page: 1, size: 100 } }),
+    ),
+  });
+  const found = new Map<string, { id: string; no: string; name: string; status: string }>();
+  results.forEach((result, index) => {
+    for (const row of result.data?.items ?? [])
+      if (row.before.id === beforeIds[index] && row.after.id !== workId && !row.ended_at)
+        found.set(row.after.id, {
+          id: row.after.id,
+          no: row.after.no ?? '',
+          name: row.after_name ?? '',
+          status: row.after_status ?? '',
+        });
+  });
+  return {
+    rows: [...found.values()].sort((a, b) => a.no.localeCompare(b.no, 'ko', { numeric: true })),
+    loading: results.some((result) => result.isPending),
+    failed: results.some((result) => result.isError),
+  };
 }
 
 /** 작업 하나의 진행 상태와 기다리는 이유 */
@@ -128,13 +187,15 @@ export function useRequirementSearch(projectId: string, keyword: string) {
 }
 
 /** 기록의 담당(직접 담당 줄 — 바꿀 때 내가 본 줄을 함께 보낸다) */
-export function useAssignment(recordId: string) {
-  return useQuery({
-    ...qOptions('Q-0023-02', 'get_records_record_id_assignment', {
-      path: { record_id: recordId },
-    }),
-    retry: false,
+/** 작업 하나의 담당을 읽는 조회 — 담당을 바꾸기 직전에 지금의 직접 담당을 다시 읽을 때도 쓴다 */
+export function assignmentOptions(recordId: string) {
+  return qOptions('Q-0023-02', 'get_records_record_id_assignment', {
+    path: { record_id: recordId },
   });
+}
+
+export function useAssignment(recordId: string) {
+  return useQuery({ ...assignmentOptions(recordId), retry: false });
 }
 
 /** 이 작업을 대상으로 한 열린 변경 요청 — 승인된 작업의 머리에 그 사실과 가는 길을 보인다 */
@@ -301,4 +362,23 @@ export async function saveAssignment(
     body: { member_id: memberId, current_assignment_id: currentAssignmentId },
     throwOnError: true,
   });
+}
+
+/**
+ * 담당을 정하거나(구성원 ID) 푼다(null) — 지금의 직접 담당을 다시 읽어 그 줄을 끊고 새로 잇는다.
+ * 목록 줄에는 담당 줄의 ID가 없어 쓰기 직전에 한 번 읽고, 쓴 뒤 담당으로 보이는지 한 번 더 읽는다
+ */
+export function useAssign() {
+  const queryClient = useQueryClient();
+  return async (
+    recordId: string,
+    memberId: string | null,
+    requestKey: string,
+  ): Promise<{ shown: boolean }> => {
+    const read = () => queryClient.fetchQuery({ ...assignmentOptions(recordId), staleTime: 0 });
+    const now = await read();
+    await saveAssignment(recordId, memberId, now.direct_assignment?.id ?? null, requestKey);
+    // 정한 구성원에게 연결된 업무 계정이 없으면 서버가 담당으로 보이지 않는다 — 그 사실을 돌려준다
+    return { shown: !memberId || (await read()).shown_assignee?.member_id === memberId };
+  };
 }

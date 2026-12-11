@@ -14,6 +14,15 @@
     </constructor>
   </resultMap>
 
+  <resultMap id="edge" type="dev.mlaa.alm.design.architecture.domain.ArchitectureEdgeRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="from_id" javaType="java.util.UUID"/>
+      <arg column="to_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
   <resultMap id="link" type="dev.mlaa.alm.design.architecture.domain.ArchitectureLinkRow">
     <constructor>
       <arg column="arch_id" javaType="java.util.UUID"/>
@@ -63,5 +72,20 @@
       left join mlaa.v_record_approved oa on oa.rec_id = o.id
      where l.ended_at is null
      order by o.no
+  </select>
+
+  <!-- 아키텍처 요소에 닿는 살아 있는 링크 — 상대는 아키텍처 요소(관련) 또는 결정, 두 끝 모두 휴지통 밖 -->
+  <select id="edges" resultMap="edge">
+    select l.id, l.kind, l.from_id, l.to_id
+      from mlaa.trace_link l
+      join mlaa.record f
+        on f.id = l.from_id and f.project_id = #{projectId} and f.kind in ('아키텍처 요소', '결정')
+       and f.trashed_at is null and f.purged_at is null
+      join mlaa.record t
+        on t.id = l.to_id and t.project_id = #{projectId} and t.kind in ('아키텍처 요소', '결정')
+       and t.trashed_at is null and t.purged_at is null
+     where l.ended_at is null
+       and (f.kind = '아키텍처 요소' or t.kind = '아키텍처 요소')
+     order by f.no, t.no
   </select>
 </mapper>

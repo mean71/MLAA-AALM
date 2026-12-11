@@ -50,8 +50,8 @@ public interface ToolDefinition {
   /** 무거운 도구인가(목록 · 검색 · 문서) — 연결별 무거운 호출 한도를 더 본다 */
   boolean heavy();
 
-  /** 호출이 가리킨 기록(없으면 null) — 관문이 그 기록이 연결의 프로젝트 것인지 확인한다 */
-  @Nullable UUID record(ToolCall call);
+  /** 호출이 가리킨 기존 기록 전부(없으면 빈 목록) — 관문이 서비스를 부르기 전에 모두 연결의 프로젝트 것인지 확인한다. 첫 번째가 접근 기록의 대상이다 */
+  List<UUID> records(ToolCall call);
 
   /** 관문을 지난 호출을 돌린다 — 조직 맥락이 걸린 트랜잭션 안이다 */
   ToolResult run(AgentConnection connection, ToolCall call);

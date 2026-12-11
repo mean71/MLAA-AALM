@@ -11,7 +11,10 @@ import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { Tabs } from '../../../shared/ui/base/tabs';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
+import { TrashConfirm, trashSummary } from '../../foundation/records';
 import { useArchitectureDrivers } from '../api/architecture';
+import { useCanWriteArchitecture } from '../api/write';
+import { DriverWritePanel, type DriverKind } from './driver-write';
 import { DRIVER_TABS, type DriverTab } from '../model/architecture';
 
 const CELL =
@@ -71,7 +74,7 @@ function Links({
 
 /**
  * 드라이버 · 결정 · 위험 — 구조를 정하게 만든 품질 속성 시나리오와 제약, 그 드라이버 · 요소에 이은 결정과 위험. 줄을 고르면 옆 상세에서 이은 요구 ·
- * 결정으로 건너간다. 쓰기(시나리오 · 제약 더하기 · 고치기)는 두지 않는다.
+ * 결정으로 건너간다. 쓰기 권한이 있으면 시나리오 · 제약 줄마다 [편집] · [삭제](휴지통)가 있다.
  */
 export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
   const [params, setParams] = useSearchParams();
@@ -81,6 +84,20 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
   const [attr, setAttr] = useState('');
   const [only, setOnly] = useState<Only>('전부');
   const [picked, setPicked] = useState<Picked | null>(null);
+  const canWrite = useCanWriteArchitecture(projectId);
+  const [writing, setWriting] = useState<{ kind: DriverKind; id?: string } | null>(null);
+  const [removing, setRemoving] = useState<{
+    id: string;
+    no: string;
+    title: string;
+    version: number;
+  } | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  /** 새 패널을 열 때 앞 저장의 알림을 지운다 */
+  const openWriting = (next: { kind: DriverKind; id?: string }) => {
+    setNotice(null);
+    setWriting(next);
+  };
   const query = useArchitectureDrivers(projectId);
   const data = query.data;
   const base = '/projects/' + encodeURIComponent(projectId);
@@ -108,6 +125,25 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
       ),
     [data, only],
   );
+  const rowActions: RowActions | undefined = canWrite
+    ? {
+        edit: (next) => {
+          setRemoving(null);
+          setPicked(null);
+          openWriting({ kind: next.kind, id: next.row.id });
+        },
+        remove: (next) => {
+          setWriting(null);
+          setNotice(null);
+          setRemoving({
+            id: next.row.id,
+            no: next.row.no,
+            title: next.row.title,
+            version: next.row.version,
+          });
+        },
+      }
+    : undefined;
   const setTab = (next: DriverTab) => {
     const p = new URLSearchParams(params);
     if (next === '품질 시나리오') p.delete('view');
@@ -172,6 +208,48 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
               </label>
             </div>
           ) : null}
+          {canWrite && (tab === '품질 시나리오' || tab === '제약') ? (
+            <div className="mb-3">
+              <button
+                type="button"
+                data-design-id="PG-DSN-09:b-new"
+                onClick={() => {
+                  setRemoving(null);
+                  openWriting({ kind: tab === '제약' ? 'constraint' : 'scenario' });
+                }}
+                className="rounded-md border border-surface-border-strong bg-surface-raised px-3 py-1 text-md hover:bg-state-hover"
+              >
+                시나리오 · 제약 더하기
+              </button>
+            </div>
+          ) : null}
+          {notice ? (
+            <p
+              role={notice.ok ? 'status' : 'alert'}
+              className={cn('mb-3', notice.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+            >
+              {notice.text}
+            </p>
+          ) : null}
+          {removing ? (
+            <div className="mb-3">
+              <TrashConfirm
+                projectId={projectId}
+                targets={[removing]}
+                onCancel={() => setRemoving(null)}
+                onDone={(results) => {
+                  setRemoving(null);
+                  setPicked(null);
+                  const summary = trashSummary(results);
+                  setNotice(
+                    summary.failed
+                      ? { ok: false, text: summary.failed }
+                      : { ok: true, text: summary.done ?? '' },
+                  );
+                }}
+              />
+            </div>
+          ) : null}
           {query.isError && !data ? (
             <ErrorState
               error={query.error}
@@ -187,18 +265,28 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
             <div
               className={cn(
                 'grid gap-4',
-                picked &&
+                (picked || writing) &&
                   (tab === '품질 시나리오' || tab === '제약') &&
                   'desktop:grid-cols-[minmax(0,1fr)_22rem]',
               )}
             >
               <div className="min-w-0">
                 {tab === '품질 시나리오' ? (
-                  <ScenarioTable rows={scenarios} picked={picked} onPick={setPicked} />
+                  <ScenarioTable
+                    rows={scenarios}
+                    picked={picked}
+                    onPick={setPicked}
+                    actions={rowActions}
+                  />
                 ) : tab === '유틸리티 트리' ? (
                   <UtilityTree rows={data.scenarios} />
                 ) : tab === '제약' ? (
-                  <ConstraintTable rows={constraints} picked={picked} onPick={setPicked} />
+                  <ConstraintTable
+                    rows={constraints}
+                    picked={picked}
+                    onPick={setPicked}
+                    actions={rowActions}
+                  />
                 ) : tab === '결정' ? (
                   <Table
                     designId="PG-DSN-09:t-dec"
@@ -247,7 +335,21 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
                   />
                 )}
               </div>
-              {picked && (tab === '품질 시나리오' || tab === '제약') ? (
+              {writing && (tab === '품질 시나리오' || tab === '제약') ? (
+                <DriverWritePanel
+                  key={writing.id ?? 'new'}
+                  projectId={projectId}
+                  kind={writing.kind}
+                  recordId={writing.id}
+                  onKind={(kind) => setWriting({ kind })}
+                  onClose={() => setWriting(null)}
+                  onSaved={() => {
+                    setWriting((current) => (current === writing ? null : current));
+                    setPicked(null);
+                    setNotice({ ok: true, text: '저장했습니다' });
+                  }}
+                />
+              ) : picked && (tab === '품질 시나리오' || tab === '제약') ? (
                 <aside
                   data-design-id="PG-DSN-09:p-pick"
                   aria-labelledby="driver-picked"
@@ -268,6 +370,35 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
                       닫기
                     </button>
                   </div>
+                  {canWrite ? (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRemoving(null);
+                          openWriting({ kind: picked.kind, id: picked.row.id });
+                        }}
+                        className="rounded-md border border-surface-border-strong px-3 py-1 text-md hover:bg-state-hover"
+                      >
+                        편집
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWriting(null);
+                          setRemoving({
+                            id: picked.row.id,
+                            no: picked.row.no,
+                            title: picked.row.title,
+                            version: picked.row.version,
+                          });
+                        }}
+                        className="rounded-md border border-surface-border-strong px-3 py-1 text-md hover:bg-state-hover"
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  ) : null}
                   <Detail picked={picked} />
                   <section
                     data-design-id="PG-DSN-09:b-more"
@@ -350,11 +481,42 @@ function rowProps(on: boolean, pick: () => void) {
   };
 }
 
+interface RowActions {
+  edit: (target: Picked) => void;
+  remove: (target: Picked) => void;
+}
+
+/** 줄의 [편집] · [삭제] — 줄 누르기(옆에서 보기)와 겹치지 않게 사건을 여기서 멈춘다 */
+function RowButtons({ target, actions }: { target: Picked; actions: RowActions }) {
+  return (
+    <td className={CELL + ' whitespace-nowrap'}>
+      {(['편집', '삭제'] as const).map((name) => (
+        <button
+          key={name}
+          type="button"
+          aria-label={`${target.row.title} ${name}`}
+          className="mr-2 text-md text-text-link underline"
+          onKeyDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (name === '편집') actions.edit(target);
+            else actions.remove(target);
+          }}
+        >
+          {name}
+        </button>
+      ))}
+    </td>
+  );
+}
+
 function ScenarioTable({
   rows,
   picked,
   onPick,
+  actions,
 }: {
+  actions?: RowActions;
   rows: readonly ArchitectureScenario[];
   picked: Picked | null;
   onPick: (p: Picked) => void;
@@ -398,6 +560,11 @@ function ScenarioTable({
             <th scope="col" className={HEAD + ' w-20'}>
               드라이버
             </th>
+            {actions ? (
+              <th scope="col" className={HEAD + ' w-24'}>
+                <span className="sr-only">줄 동작</span>
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -445,12 +612,15 @@ function ScenarioTable({
                       '아님'
                     )}
                   </td>
+                  {actions ? (
+                    <RowButtons target={{ kind: 'scenario', row: s }} actions={actions} />
+                  ) : null}
                 </tr>
               );
             })
           ) : (
             <tr>
-              <td colSpan={10} className={CELL + ' py-4 text-text-muted'}>
+              <td colSpan={actions ? 11 : 10} className={CELL + ' py-4 text-text-muted'}>
                 품질 시나리오가 아직 없습니다
               </td>
             </tr>
@@ -465,7 +635,9 @@ function ConstraintTable({
   rows,
   picked,
   onPick,
+  actions,
 }: {
+  actions?: RowActions;
   rows: readonly ArchitectureConstraint[];
   picked: Picked | null;
   onPick: (p: Picked) => void;
@@ -481,6 +653,11 @@ function ConstraintTable({
                 {name}
               </th>
             ))}
+            {actions ? (
+              <th scope="col" className={HEAD}>
+                <span className="sr-only">줄 동작</span>
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -495,12 +672,15 @@ function ConstraintTable({
                   <td className={CELL}>{c.field_values['cns.source'] ?? '—'}</td>
                   <td className={CELL}>{c.field_values['cns.driver'] ? '예' : '아니오'}</td>
                   <td className={CELL}>{c.requirements.length}</td>
+                  {actions ? (
+                    <RowButtons target={{ kind: 'constraint', row: c }} actions={actions} />
+                  ) : null}
                 </tr>
               );
             })
           ) : (
             <tr>
-              <td colSpan={6} className={CELL + ' py-4 text-text-muted'}>
+              <td colSpan={actions ? 7 : 6} className={CELL + ' py-4 text-text-muted'}>
                 제약이 아직 없습니다
               </td>
             </tr>

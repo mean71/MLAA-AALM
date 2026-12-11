@@ -1,2 +1,7 @@
 packages:
   - apps/web
+
+# 간접 의존성의 알려진 취약점 고침 판을 강제한다(끌어오는 쪽이 옛 판에 고정)
+overrides:
+  cross-spawn: ^7.1.2
+  js-yaml: ^4.3.2

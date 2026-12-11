@@ -55,6 +55,11 @@ export const SCREEN_DATA = {
     ownerQueries: ['Q-0040-04', 'Q-0040-02'],
     actions: ['P-OP-SERVICE-CONTROL', 'P-OP-INVITE', 'P-OP-LEGAL-DOC'],
   },
+  'PG-EXT-01': {
+    queries: [],
+    ownerQueries: [],
+    actions: ['P-MCP-CONN'],
+  },
   'PG-AUTH-01': {
     queries: [],
     ownerQueries: [],
@@ -86,7 +91,7 @@ export const SCREEN_DATA = {
     actions: [],
   },
   'PG-ME-01': {
-    queries: ['Q-0019-12'],
+    queries: ['Q-0019-12', 'Q-0019-08'],
     ownerQueries: ['Q-0019-12'],
     actions: ['P-AUTH-METHOD'],
   },
@@ -98,7 +103,7 @@ export const SCREEN_DATA = {
   'PG-SET-01': {
     queries: [],
     ownerQueries: [],
-    actions: ['P-PROJECT'],
+    actions: ['P-PROJECT', 'P-MCP-CONN'],
   },
   'PG-HOME-01': {
     queries: ['Q-0019-08', 'Q-0047-03'],
@@ -160,7 +165,7 @@ export const SCREEN_DATA = {
     actions: [],
   },
   'PG-DEC-01': {
-    queries: ['Q-0023-01', 'Q-0019-01', 'Q-0019-19'],
+    queries: ['Q-0023-01', 'Q-0019-01', 'Q-0019-19', 'Q-0026-03', 'Q-0026-02'],
     ownerQueries: ['Q-0023-01'],
     actions: ['P-DECISION-WRITE'],
   },
@@ -168,6 +173,16 @@ export const SCREEN_DATA = {
     queries: ['Q-0019-01', 'Q-0019-19'],
     ownerQueries: [],
     actions: ['P-DECISION-WRITE'],
+  },
+  'PG-DEC-10': {
+    queries: ['Q-0026-03', 'Q-0026-02', 'Q-0012-01', 'Q-0019-19'],
+    ownerQueries: ['Q-0026-03'],
+    actions: ['P-JUDGMENT-DRAFT'],
+  },
+  'PG-DEC-11': {
+    queries: ['Q-0026-02'],
+    ownerQueries: ['Q-0026-02'],
+    actions: ['P-JUDGMENT-ANSWER'],
   },
   'PG-DEC-03': {
     queries: [
@@ -197,6 +212,16 @@ export const SCREEN_DATA = {
     ownerQueries: ['Q-0049-03'],
     actions: [],
   },
+  'PG-DSN-03': {
+    queries: ['Q-0049-04', 'Q-0049-02'],
+    ownerQueries: ['Q-0049-04'],
+    actions: [],
+  },
+  'PG-DSN-05': {
+    queries: ['Q-0049-05', 'Q-0049-02'],
+    ownerQueries: ['Q-0049-05'],
+    actions: [],
+  },
   'PG-DSN-11': {
     queries: ['Q-0048-01'],
     ownerQueries: ['Q-0048-01'],
@@ -223,8 +248,8 @@ export const SCREEN_DATA = {
     actions: [],
   },
   'PG-DSN-40': {
-    queries: ['Q-0048-14', 'Q-0023-01', 'Q-0023-02'],
-    ownerQueries: ['Q-0048-14'],
+    queries: ['Q-0048-14', 'Q-0048-24', 'Q-0023-01', 'Q-0023-02'],
+    ownerQueries: ['Q-0048-14', 'Q-0048-24'],
     actions: [],
   },
   'PG-DSN-41': {
@@ -236,5 +261,10 @@ export const SCREEN_DATA = {
     queries: ['Q-0048-10', 'Q-0048-11', 'Q-0023-05'],
     ownerQueries: ['Q-0048-10'],
     actions: [],
+  },
+  'PG-DSN-06': {
+    queries: [],
+    ownerQueries: [],
+    actions: ['P-ARCH-WRITE'],
   },
 } as const;

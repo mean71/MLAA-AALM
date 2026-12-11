@@ -1,5 +1,7 @@
 package dev.mlaa.agent.context;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import dev.mlaa.agent.gateway.AgentConnection;
 import dev.mlaa.agent.gateway.ToolCall;
 import dev.mlaa.agent.gateway.ToolDefinition;
 import dev.mlaa.agent.gateway.ToolResult;
@@ -7,9 +9,12 @@ import dev.mlaa.agent.registry.Args;
 import dev.mlaa.agent.registry.KindCatalog;
 import dev.mlaa.agent.registry.SpecTool;
 import dev.mlaa.agent.registry.ToolRegistry;
+import dev.mlaa.alm.planning.api.AssignmentDtos.AssignmentView;
+import dev.mlaa.alm.planning.api.Assignments;
 import dev.mlaa.alm.planning.api.DecisionDtos.DecisionPage;
 import dev.mlaa.alm.planning.api.DecisionReads;
 import dev.mlaa.alm.planning.api.WorkDependencies;
+import dev.mlaa.alm.planning.api.WorkDtos.NextWorkPage;
 import dev.mlaa.alm.planning.api.WorkDtos.WorkItemPage;
 import dev.mlaa.alm.planning.api.WorkItemReads;
 import dev.mlaa.foundation.audit.toolcall.ToolCallLog.Target;
@@ -17,6 +22,7 @@ import dev.mlaa.foundation.changerequest.api.ChangeRequests;
 import dev.mlaa.foundation.changerequest.api.TraceLinks;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos;
+import dev.mlaa.foundation.project.api.ProjectMembers;
 import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.api.RecordReads;
 import dev.mlaa.foundation.records.dto.RecordDtos.AreaPage;
@@ -25,20 +31,28 @@ import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
 import dev.mlaa.foundation.records.dto.RecordDtos.RequirementPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.reporting.docs.api.DocumentViews;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 읽기 도구 열세 — 컨트롤러를 지나지 않고 사람 화면과 같은 공개 면 메서드를 같은 인자로 부른다. 인자의 프로젝트는 연결의 프로젝트로 채운다(입력에 프로젝트 칸이 없다).
+ * 읽기 도구 열여섯 — 컨트롤러를 지나지 않고 사람 화면과 같은 공개 면 메서드를 같은 인자로 부른다. 인자의 프로젝트는 연결의 프로젝트로 채운다(입력에 프로젝트 칸이 없다).
  */
 @Configuration(proxyBeanMethods = false)
 class ReadTools {
+
+  private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private final ToolRegistry registry;
   private final KindCatalog kinds;
@@ -50,6 +64,8 @@ class ReadTools {
   private final DecisionReads decisions;
   private final WorkItemReads workItems;
   private final WorkDependencies dependencies;
+  private final Assignments assignments;
+  private final ProjectMembers members;
 
   ReadTools(
       ToolRegistry registry,
@@ -61,7 +77,9 @@ class ReadTools {
       DocumentViews documents,
       DecisionReads decisions,
       WorkItemReads workItems,
-      WorkDependencies dependencies) {
+      WorkDependencies dependencies,
+      Assignments assignments,
+      ProjectMembers members) {
     this.registry = registry;
     this.kinds = kinds;
     this.reads = reads;
@@ -72,6 +90,8 @@ class ReadTools {
     this.decisions = decisions;
     this.workItems = workItems;
     this.dependencies = dependencies;
+    this.assignments = assignments;
+    this.members = members;
   }
 
   private static Args args(ToolCall call) {
@@ -134,9 +154,22 @@ class ReadTools {
               Args a = args(call);
               RecordView view =
                   reads.get(c.account(), a.uuid("record_id"), a.integerOrNull("version"));
-              return ToolResult.of(view, view.id(), view.version());
+              return ToolResult.of(withAssignment(c, view), view.id(), view.version());
             })
         .onRecord(ReadTools::recordId);
+  }
+
+  /** 담당을 둘 수 있는 종류면 지금 담당(직접 · 보이는)을 기록 옆에 붙인다 — 담당 정하기에 넣을 지금 담당 줄을 얻는 자리 */
+  private Object withAssignment(AgentConnection c, RecordView view) {
+    RecordAccess.KindTraits traits = access.kindTraits(view.kind());
+    if (traits == null || !traits.assignable()) {
+      return view;
+    }
+    AssignmentView assignment = assignments.get(c.account(), view.id());
+    Map<String, Object> body = new LinkedHashMap<>();
+    JSON.valueToTree(view).properties().forEach(e -> body.put(e.getKey(), e.getValue()));
+    JSON.valueToTree(assignment).properties().forEach(e -> body.put(e.getKey(), e.getValue()));
+    return body;
   }
 
   @Bean
@@ -366,6 +399,76 @@ class ReadTools {
                   a.integer("size", 50));
           return ToolResult.list(
               page, page.items().stream().map(i -> new Target(i.id(), i.version())).toList());
+        });
+  }
+
+  @Bean
+  ToolDefinition nextWork() {
+    return SpecTool.of(
+        registry.get("next_work"),
+        kinds,
+        (c, call) -> {
+          Args a = args(call);
+          NextWorkPage page =
+              workItems.next(
+                  c.account(), c.projectId(), a.integer("page", 1), a.integer("size", 50));
+          return ToolResult.list(
+              page, page.items().stream().map(i -> new Target(i.id(), i.version())).toList());
+        });
+  }
+
+  @Bean
+  ToolDefinition workStatus() {
+    return SpecTool.of(
+            registry.get("work_status"),
+            kinds,
+            (c, call) -> {
+              UUID id = recordId(call);
+              var status = workItems.status(c.account(), id);
+              RecordAccess.Snapshot snapshot = access.find(id, null);
+              if (snapshot == null) {
+                throw new MlaaException(ErrorCode.NOT_VISIBLE);
+              }
+              return ToolResult.of(status, id, snapshot.version());
+            })
+        .onRecord(ReadTools::recordId);
+  }
+
+  /** 구성원 하나에 한 줄 — 메일 · 연락처 칸이 없다 */
+  record Member(
+      @JsonProperty("member_id") UUID memberId,
+      @Nullable String name,
+      @JsonProperty("role_ids") List<UUID> roleIds) {}
+
+  record MemberPage(List<Member> items, int total, int page, int size) {}
+
+  @Bean
+  ToolDefinition projectMembers() {
+    return SpecTool.of(
+        registry.get("project_members"),
+        kinds,
+        (c, call) -> {
+          Args a = args(call);
+          ListConditions paging =
+              ListConditions.of(
+                  null, null, null, null, a.integer("page", 1), a.integer("size", 50), Set.of());
+          // 화면의 목록은 역할 할당마다 한 줄이다 — 구성원으로 묶고, 담당을 맡을 수 없는 계정(구성원 없음)은 뺀다
+          Map<UUID, Set<UUID>> roles = new LinkedHashMap<>();
+          Map<UUID, String> names = new LinkedHashMap<>();
+          for (ProjectMembers.Assigned row : members.assigned(c.account(), c.projectId())) {
+            UUID member = row.memberId();
+            if (member != null) {
+              roles.computeIfAbsent(member, k -> new LinkedHashSet<>()).add(row.roleId());
+              names.putIfAbsent(member, row.name());
+            }
+          }
+          List<Member> all =
+              roles.entrySet().stream()
+                  .map(
+                      e -> new Member(e.getKey(), names.get(e.getKey()), List.copyOf(e.getValue())))
+                  .toList();
+          List<Member> items = all.stream().skip(paging.offset()).limit(paging.size()).toList();
+          return ToolResult.of(new MemberPage(items, all.size(), paging.page(), paging.size()));
         });
   }
 }

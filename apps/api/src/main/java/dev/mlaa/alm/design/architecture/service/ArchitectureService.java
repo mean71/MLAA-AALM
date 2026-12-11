@@ -1,5 +1,6 @@
 package dev.mlaa.alm.design.architecture.service;
 
+import dev.mlaa.alm.design.architecture.domain.ArchitectureEdgeRow;
 import dev.mlaa.alm.design.architecture.domain.ArchitectureLinkRow;
 import dev.mlaa.alm.design.architecture.domain.ArchitectureRecordRow;
 import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Decision;
@@ -8,7 +9,16 @@ import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Drivers;
 import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Element;
 import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Linked;
 import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Risk;
+import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.Structure;
+import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.StructureElement;
+import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.StructureRelation;
 import dev.mlaa.alm.design.architecture.dto.ArchitectureDtos.View;
+import dev.mlaa.alm.design.architecture.dto.TechStackDtos.App;
+import dev.mlaa.alm.design.architecture.dto.TechStackDtos.Basis;
+import dev.mlaa.alm.design.architecture.dto.TechStackDtos.Placement;
+import dev.mlaa.alm.design.architecture.dto.TechStackDtos.Selection;
+import dev.mlaa.alm.design.architecture.dto.TechStackDtos.Stack;
+import dev.mlaa.alm.design.architecture.dto.TechStackDtos.Used;
 import dev.mlaa.alm.design.architecture.mapper.ArchitectureMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.DenyReason;
@@ -19,9 +29,11 @@ import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -39,6 +51,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class ArchitectureService {
 
   private static final String VIEW = "P-VIEW-CONTENT";
+  private static final String TECH = "기술";
+  private static final List<String> STRUCTURE_KINDS =
+      List.of("컨테이너", "공유 코드", "컴포넌트", "계층", "규칙 틀");
   private static final TypeReference<Map<String, Object>> VALUES = new TypeReference<>() {};
 
   private final ArchitectureMapper mapper;
@@ -47,8 +62,15 @@ public class ArchitectureService {
   private final DbScope scope;
   private final JsonMapper json = JsonMapper.builder().build();
 
+  private final TechCatalog catalog;
+
   ArchitectureService(
-      ArchitectureMapper mapper, AuthorizationPort permissions, AuditLog audit, DbScope scope) {
+      ArchitectureMapper mapper,
+      AuthorizationPort permissions,
+      AuditLog audit,
+      DbScope scope,
+      TechCatalog catalog) {
+    this.catalog = catalog;
     this.mapper = mapper;
     this.permissions = permissions;
     this.audit = audit;
@@ -90,6 +112,218 @@ public class ArchitectureService {
               row.version()));
     }
     return ArchitectureViews.view(view, env, elements, links);
+  }
+
+  /**
+   * 코드 구조 — 컨테이너 · 공유 코드 · 컴포넌트 · 계층 · 규칙 틀과 「허용 의존」 관계를 기록 그대로 낸다(경로 · 물려받음 · 레이어 행렬은 화면이 계산).
+   * 컨테이너를 주면 그 컨테이너 아래와 규칙 틀 아래만.
+   */
+  @Transactional(readOnly = true)
+  public Structure structure(CurrentAccount current, UUID projectId, @Nullable UUID container) {
+    visible(current, projectId);
+    List<StructureElement> all = new ArrayList<>();
+    for (ArchitectureRecordRow row : mapper.records(projectId, "아키텍처 요소")) {
+      StructureElement element = structureElement(row);
+      if (STRUCTURE_KINDS.contains(element.kind())) {
+        all.add(element);
+      }
+    }
+    List<StructureElement> elements = container == null ? all : under(all, container);
+    Set<UUID> ids = new HashSet<>();
+    elements.forEach(element -> ids.add(element.id()));
+    List<StructureRelation> relations = new ArrayList<>();
+    for (ArchitectureRecordRow row : mapper.records(projectId, "아키텍처 관계")) {
+      Map<String, Object> values = values(row);
+      UUID from = id(values.get("arl.from"));
+      UUID to = id(values.get("arl.to"));
+      if (!"허용 의존".equals(values.get("arl.kind"))
+          || from == null
+          || to == null
+          || !ids.contains(from)
+          || !ids.contains(to)) {
+        continue;
+      }
+      relations.add(
+          new StructureRelation(
+              row.id(),
+              row.no(),
+              from,
+              to,
+              text(values.get("arl.what")),
+              text(values.get("arl.dir")),
+              text(values.get("arl.tech")),
+              text(values.get("arl.scope")),
+              text(values.get("arl.exc_reason")),
+              text(values.get("arl.review_on")),
+              row.version()));
+    }
+    return new Structure(elements, relations);
+  }
+
+  /** 그 컨테이너와 부모를 따라 그 아래인 것, 규칙 틀과 그 아래 */
+  private static List<StructureElement> under(List<StructureElement> all, UUID container) {
+    Map<UUID, StructureElement> byId = new LinkedHashMap<>();
+    all.forEach(element -> byId.put(element.id(), element));
+    List<StructureElement> kept = new ArrayList<>();
+    for (StructureElement element : all) {
+      StructureElement at = element;
+      Set<UUID> seen = new HashSet<>();
+      while (at != null && seen.add(at.id())) {
+        if (at.id().equals(container) || "규칙 틀".equals(at.kind())) {
+          kept.add(element);
+          break;
+        }
+        at = at.parentId() == null ? null : byId.get(at.parentId());
+      }
+    }
+    return kept;
+  }
+
+  private StructureElement structureElement(ArchitectureRecordRow row) {
+    Map<String, Object> values = values(row);
+    return new StructureElement(
+        row.id(),
+        row.no(),
+        title(row),
+        row.description(),
+        String.valueOf(values.getOrDefault("ael.kind", "")),
+        text(values.get("ael.comp_kind")),
+        text(values.get("ael.folder")),
+        text(values.get("ael.code_root")),
+        text(values.get("ael.layout")),
+        id(values.get("ael.frame")),
+        values.get("ael.frame_ver") instanceof Number number ? number.intValue() : null,
+        text(values.get("ael.public")),
+        text(values.get("ael.required")),
+        text(values.get("ael.exc_kind")),
+        text(values.get("ael.exc_rule")),
+        text(values.get("ael.exc_reason")),
+        text(values.get("ael.review_on")),
+        text(values.get("ael.allow_state")),
+        id(values.get("ael.parent")),
+        row.version(),
+        row.approved());
+  }
+
+  /** 기술 선택 목록과 꼭 적는 항목의 셈 — 선택마다 쓰이는 요소와 근거 결정, 배포 노드에 올라가는 컨테이너도 함께 낸다 */
+  @Transactional(readOnly = true)
+  public Stack stack(CurrentAccount current, UUID projectId) {
+    visible(current, projectId);
+    Map<UUID, ArchitectureRecordRow> elements = new LinkedHashMap<>();
+    Map<UUID, Map<String, Object>> of = new LinkedHashMap<>();
+    for (ArchitectureRecordRow row : mapper.records(projectId, "아키텍처 요소")) {
+      elements.put(row.id(), row);
+      of.put(row.id(), values(row));
+    }
+    Map<UUID, ArchitectureRecordRow> decisions = new LinkedHashMap<>();
+    mapper.records(projectId, "결정").forEach(row -> decisions.put(row.id(), row));
+    Map<UUID, List<Used>> usedBy = new LinkedHashMap<>();
+    Map<UUID, List<Basis>> basis = new LinkedHashMap<>();
+    List<Placement> placements = new ArrayList<>();
+    for (ArchitectureEdgeRow edge : mapper.edges(projectId)) {
+      String from = kindOf(of, edge.fromId());
+      String to = kindOf(of, edge.toId());
+      if (edge.kind().equals("관련") && TECH.equals(to) && from != null && !TECH.equals(from)) {
+        ArchitectureRecordRow user = elements.get(edge.fromId());
+        usedBy
+            .computeIfAbsent(edge.toId(), key -> new ArrayList<>())
+            .add(new Used(edge.id(), user.id(), user.no(), title(user)));
+      } else if (edge.kind().equals("관련") && "배포 노드".equals(from) && "컨테이너".equals(to)) {
+        placements.add(new Placement(edge.id(), edge.fromId(), edge.toId()));
+      } else {
+        boolean outward = decisions.containsKey(edge.toId());
+        UUID tech = outward ? edge.fromId() : edge.toId();
+        ArchitectureRecordRow decision = decisions.get(outward ? edge.toId() : edge.fromId());
+        if (decision == null || !TECH.equals(kindOf(of, tech))) {
+          continue;
+        }
+        Map<String, Object> values = values(decision);
+        basis
+            .computeIfAbsent(tech, key -> new ArrayList<>())
+            .add(
+                new Basis(
+                    edge.id(),
+                    outward,
+                    decision.id(),
+                    decision.no(),
+                    title(decision),
+                    text(values.get("dec.context")),
+                    text(values.get("dec.options")),
+                    text(values.get("dec.result"))));
+      }
+    }
+    List<TechStack.Chosen> chosen = new ArrayList<>();
+    List<App> apps = new ArrayList<>();
+    Set<String> appKinds = new HashSet<>();
+    List<ArchitectureRecordRow> selected = new ArrayList<>();
+    for (ArchitectureRecordRow row : elements.values()) {
+      Map<String, Object> values = of.get(row.id());
+      String kind = kindOf(of, row.id());
+      if ("컨테이너".equals(kind)) {
+        String ckind = text(values.get("ael.ckind"));
+        apps.add(new App(row.id(), row.no(), title(row), ckind, row.version()));
+        if (ckind != null) {
+          appKinds.add(ckind);
+        }
+      } else if (TECH.equals(kind)) {
+        selected.add(row);
+        chosen.add(
+            new TechStack.Chosen(
+                text(values.get("ael.std_item")),
+                title(row),
+                String.valueOf(values.getOrDefault("ael.sel_state", "미정")),
+                text(values.get("ael.na_reason")),
+                text(values.get("ael.tech_ver"))));
+      }
+    }
+    TechStack.Result result = TechStack.compute(catalog.table(), chosen, appKinds);
+    Set<String> versioned = new HashSet<>();
+    result
+        .groups()
+        .forEach(group ->
+            group.items().stream()
+                .filter(item -> item.versionRequired())
+                .forEach(item -> versioned.add(item.id())));
+    List<Selection> selections = new ArrayList<>();
+    for (int i = 0; i < selected.size(); i++) {
+      ArchitectureRecordRow row = selected.get(i);
+      TechStack.Chosen c = chosen.get(i);
+      Map<String, Object> values = of.get(row.id());
+      boolean versionMissing =
+          c.valued()
+              && c.item() != null
+              && versioned.contains(c.item())
+              && (c.version() == null || c.version().isBlank());
+      selections.add(
+          new Selection(
+              row.id(),
+              row.no(),
+              c.name(),
+              row.description(),
+              String.valueOf(values.getOrDefault("ael.phase", "목표")),
+              c.item(),
+              c.state(),
+              c.naReason(),
+              id(values.get("ael.parent")),
+              text(values.get("ael.stage")),
+              text(values.get("ael.icon")),
+              c.version(),
+              text(values.get("ael.pin")),
+              text(values.get("ael.eol")),
+              text(values.get("ael.license")),
+              versionMissing,
+              usedBy.getOrDefault(row.id(), List.of()),
+              basis.getOrDefault(row.id(), List.of()),
+              row.version(),
+              row.approved()));
+    }
+    return new Stack(
+        catalog.table().version(), result.counts(), result.groups(), selections, apps, placements);
+  }
+
+  private @Nullable String kindOf(Map<UUID, Map<String, Object>> of, UUID id) {
+    Map<String, Object> values = of.get(id);
+    return values == null ? null : text(values.get("ael.kind"));
   }
 
   /** 드라이버 — 시나리오 · 제약과 아키텍처 기록에 이어진 결정 · 위험 */

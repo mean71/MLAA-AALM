@@ -84,3 +84,23 @@ describe('데이터 설계 편집 정의', () => {
     expect(canWriteDesign(permissions(['P-DATA-DESIGN-WRITE'], { 테이블: 'P-OTHER' }))).toBe(false);
   });
 });
+
+describe('색인 · 테이블 제약 편집 정의', () => {
+  it('컬럼 줄은 고른 차례대로 담는 줄 배열이다', () => {
+    expect(designScreen('index').lineArrays).toMatchObject([
+      { name: 'idxc_lines', pick: { field: 'idc.col', ordered: true, required: true } },
+    ]);
+    expect(designScreen('constraint').lineArrays).toMatchObject([
+      { name: 'tcnc_lines', pick: { field: 'tcc.col' } },
+    ]);
+    expect(designScreen('column').lineArrays).toEqual([]);
+  });
+
+  it('제약의 이름 칸은 제약 이름을 겸하고, 색인의 이름은 기록 이름뿐이다', () => {
+    expect(toSave('constraint', ' pk_order ', { 'tcn.kind': '기본 키' })).toEqual({
+      'tcn.kind': '기본 키',
+      'tcn.pname': 'pk_order',
+    });
+    expect(toSave('index', 'ix_order', {})).toEqual({ 'idx.unique': false });
+  });
+});

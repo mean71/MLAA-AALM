@@ -117,7 +117,12 @@ class AgentToolsIntegrationTests {
                 row.getObject(3, UUID.class),
                 row.getObject(1, UUID.class),
                 row.getObject(2, UUID.class),
-                UUID.randomUUID(),
+                Seeds.agentConnection(
+                    postgres,
+                    row.getObject(3, UUID.class),
+                    account,
+                    UUID.fromString(projectId),
+                    write),
                 "작업");
         return new AgentConnection(current, UUID.fromString(projectId), write);
       }
@@ -454,6 +459,97 @@ class AgentToolsIntegrationTests {
   // ------------------------------------------------------------------ 동치: 읽기 도구 대표
 
   @Test
+  void 일정_쓰기는_연결의_책임_구성원이_화면에서_하는_것과_같은_검사와_판정을_받는다() throws Exception {
+    // 값 검사가 같다 — 단계는 맨 위 작업에만, 결과도 사람 길과 같다
+    Map<String, Object> top =
+        Map.of(
+            "kind",
+            "WBS 요소",
+            "title",
+            "개발 묶음",
+            "field_values",
+            Map.of("wbs.name", "개발 묶음", "wbs.level", "요약", "wbs.order", 1, "wbs.phase", "개발"));
+    String viaHuman = humanCreate(top);
+    String viaTool = idOf(confirm(writer, "record_create", "wbs-top", top));
+    assertThat(norm(human(viaTool))).isEqualTo(norm(human(viaHuman)));
+    Map<String, Object> child =
+        Map.of(
+            "kind",
+            "WBS 요소",
+            "title",
+            "하위",
+            "field_values",
+            Map.of(
+                "wbs.name",
+                "하위",
+                "wbs.done",
+                "기준",
+                "wbs.level",
+                "작업 패키지",
+                "wbs.order",
+                1,
+                "wbs.parent",
+                viaTool,
+                "wbs.phase",
+                "시험"));
+    assertThatThrownBy(() -> confirm(writer, "record_create", "wbs-child", child))
+        .isInstanceOfSatisfying(
+            MlaaException.class, e -> assertThat(e.errorCode().status().value()).isEqualTo(422));
+
+    // 판정이 같다 — 쓰기 권한만 있는 구성원의 연결은 담당이 되기 전에는 상태를 고르지 못한다
+    Cookie editor = flows.workSession(owner, "editor@example.test", Seeds.MEMBER_ROLE);
+    flows.grantProjectRole(owner, editor, Seeds.PROJECT_MEMBER_ROLE, project);
+    AgentConnection editing = connection(editor, project, true);
+    String task = humanCreate(work("맡을 작업", 2));
+    Map<String, Object> pick =
+        Map.of(
+            "record_id",
+            task,
+            "base_version",
+            1,
+            "title",
+            "맡을 작업",
+            "field_values",
+            Map.of(
+                "wbs.name",
+                "맡을 작업",
+                "wbs.done",
+                "끝났다고 볼 기준",
+                "wbs.level",
+                "작업 패키지",
+                "wbs.order",
+                2,
+                "wbs.status",
+                "진행 중"));
+    assertThatThrownBy(() -> confirm(editing, "record_update", "wbs-pick-1", pick))
+        .isInstanceOfSatisfying(
+            MlaaException.class, e -> assertThat(e.errorCode().status().value()).isEqualTo(403));
+    assertThat(human(task).path("version").asInt()).isOne();
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + task + "/assignment",
+                "{\"member_id\":\"%s\",\"current_assignment_id\":null}"
+                    .formatted(memberOf("editor@example.test")),
+                owner))
+        .andExpect(status().isOk());
+    confirm(editing, "record_update", "wbs-pick-2", pick);
+    assertThat(human(task).path("field_values").path("wbs.status").asString()).isEqualTo("진행 중");
+    assertThat(versions(task, "MCP", true)).isOne();
+  }
+
+  private String memberOf(String email) throws Exception {
+    try (var connection = DbAccounts.connectAsAdmin(postgres);
+        var statement =
+            connection.prepareStatement("select id::text from mlaa.member where email = ?")) {
+      statement.setString(1, email);
+      try (var row = statement.executeQuery()) {
+        assertThat(row.next()).isTrue();
+        return row.getString(1);
+      }
+    }
+  }
+
+  @Test
   void 읽기_도구는_사람_길과_같은_내용을_돌려준다() throws Exception {
     String id = humanCreate(req("읽을 요구", 1));
     assertThat(norm(read("record_get", Map.of("record_id", id)).body())).isEqualTo(norm(human(id)));
@@ -619,6 +715,424 @@ class AgentToolsIntegrationTests {
     int afterDelete = human(id).path("version").asInt();
     confirm(writer, "record_restore", "rs-2", Map.of("record_id", id, "base_version", afterDelete));
     assertThat(human(id).path("title").asString()).isEqualTo("로그인");
+  }
+
+  // ------------------------------------------------------------------ 일정 도구 · 담당
+
+  private String link(String after, String before) throws Exception {
+    return flows
+        .body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/records/" + after + "/dependencies",
+                        "{\"before_id\":\"%s\",\"kind\":\"실행 선행\",\"base_version\":%d}"
+                            .formatted(before, human(after).path("version").asInt()),
+                        admin))
+                .andExpect(status().isOk()))
+        .path("id")
+        .asString();
+  }
+
+  private long openDependencies() throws Exception {
+    return scalar("select count(*) from mlaa.wbs_dependency where ended_at is null");
+  }
+
+  private long assignmentRows() throws Exception {
+    return scalar("select count(*) from mlaa.assignment");
+  }
+
+  private static JsonNode json(ToolResult result) {
+    return JSON.valueToTree(result.body());
+  }
+
+  private static Map<String, Object> assign(String record, String member, String current) {
+    Map<String, Object> args = new java.util.LinkedHashMap<>();
+    args.put("record_id", record);
+    args.put("member_id", member);
+    args.put("current_assignment_id", current);
+    return args;
+  }
+
+  @Test
+  void 다음_작업과_진행_상태는_화면_조회와_같은_값이다() throws Exception {
+    String before = humanCreate(work("앞 작업", 1));
+    String after = humanCreate(work("뒤 작업", 2));
+    link(after, before);
+    ToolResult next = read("next_work", Map.of());
+    assertThat(norm(next.body()))
+        .isEqualTo(norm(humanGet("/api/v1/projects/" + project + "/next-work")));
+    assertThat(next.returned()).extracting(t -> t.recordId().toString()).containsExactly(before);
+    ToolResult state = read("work_status", Map.of("record_id", after));
+    assertThat(json(state)).isEqualTo(humanGet("/api/v1/records/" + after + "/work-status"));
+    assertThat(json(state).path("waiting_kind").asString()).isEqualTo("앞 작업");
+    // 작업이 아닌 기록은 화면처럼 없는 것으로 답한다
+    String requirement = humanCreate(req("작업이 아닌 것", 3));
+    assertThatThrownBy(() -> read("work_status", Map.of("record_id", requirement)))
+        .isInstanceOf(MlaaException.class);
+  }
+
+  @Test
+  void 의존_끊기는_미리보기에서_저장하지_않고_확정에서_끊는다() throws Exception {
+    String before = humanCreate(work("앞 작업", 1));
+    String after = humanCreate(work("뒤 작업", 2));
+    String dependency = link(after, before);
+    Map<String, Object> args =
+        Map.of("dependency_id", dependency, "base_version", human(after).path("version").asInt());
+    long open = openDependencies();
+    ToolResult preview = preview(writer, "work_dependency_end", args);
+    assertThat(json(preview).path("would").asString()).isEqualTo("end");
+    assertThat(openDependencies()).isEqualTo(open);
+    ToolResult ended = confirm(writer, "work_dependency_end", "end-1", args);
+    assertThat(openDependencies()).isEqualTo(open - 1);
+    assertThat(ended.target().toString()).isEqualTo(after);
+    // 같은 요청 ID를 다시 보내면 처음 결과를 돌려주고, 새 요청이면 이미 끊었다고 거절한다
+    assertThat(json(confirm(writer, "work_dependency_end", "end-1", args)).path("ended_at"))
+        .isEqualTo(json(ended).path("ended_at"));
+    assertThatThrownBy(() -> confirm(writer, "work_dependency_end", "end-2", args))
+        .hasMessageEndingWith("이미 끊은 의존입니다");
+  }
+
+  @Test
+  void 승인된_작업의_의존_끊기는_화면과_같은_문장으로_거절한다() throws Exception {
+    String before = humanCreate(work("앞 작업", 1));
+    String after = humanCreate(work("뒤 작업", 2));
+    String dependency = link(after, before);
+    int version = human(after).path("version").asInt();
+    approve(after, version);
+    long open = openDependencies();
+    String screen =
+        mvc.perform(
+                flows.write(
+                    "/api/v1/dependencies/" + dependency + "/end",
+                    "{\"base_version\":%d}".formatted(version),
+                    admin))
+            .andExpect(status().is4xxClientError())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    assertThatThrownBy(() ->
+            confirm(
+                writer,
+                "work_dependency_end",
+                "end-approved",
+                Map.of("dependency_id", dependency, "base_version", version)))
+        .isInstanceOfSatisfying(
+            MlaaException.class,
+            e ->
+                assertThat(screen)
+                    .contains(e.getMessage().substring(e.getMessage().indexOf(": ") + 2)))
+        .hasMessageContaining("승인된 작업의 선후 관계");
+    assertThat(openDependencies()).isEqualTo(open);
+  }
+
+  @Test
+  void 다른_프로젝트_연결은_의존을_끊지_못한다() throws Exception {
+    String before = humanCreate(work("앞 작업", 1));
+    String after = humanCreate(work("뒤 작업", 2));
+    String dependency = link(after, before);
+    AgentConnection elsewhere = connection(admin, project2, true);
+    assertThatThrownBy(() ->
+            confirm(
+                elsewhere,
+                "work_dependency_end",
+                "end-else",
+                Map.of("dependency_id", dependency, "base_version", 1)))
+        .isInstanceOfSatisfying(
+            MlaaException.class, e -> assertThat(e.errorCode().status().value()).isEqualTo(404));
+    assertThat(openDependencies()).isOne();
+  }
+
+  @Test
+  void 담당_정하기는_담당_권한을_가진_쓰기_연결에만_보인다() throws Exception {
+    assertThat(gateway.tools(writer).tools()).contains("assignment_set");
+    assertThat(gateway.tools(reader).tools())
+        .doesNotContain("assignment_set")
+        .contains("project_members", "next_work", "work_status");
+    // 행위의 MCP 칸이 꺼지면 권한이 있어도 목록에서 빠진다
+    Seeds.run(postgres, "update mlaa.action set mcp_ok = false where id = 'P-ASSIGN'");
+    assertThat(gateway.tools(writer).tools()).doesNotContain("assignment_set");
+  }
+
+  @Test
+  void 담당_정하기는_미리보기_확정_풀기가_되고_화면과_같은_값이_남는다() throws Exception {
+    String task = humanCreate(work("맡길 작업", 1));
+    String member = memberOf("admin@example.test");
+    ToolResult preview = preview(writer, "assignment_set", assign(task, member, null));
+    assertThat(json(preview).path("would").asString()).isEqualTo("assign");
+    assertThat(assignmentRows()).isZero();
+    confirm(writer, "assignment_set", "as-1", assign(task, member, null));
+    assertThat(assignmentRows()).isOne();
+    JsonNode screen = humanGet("/api/v1/records/" + task + "/assignment");
+    JsonNode got = json(read("record_get", Map.of("record_id", task)));
+    assertThat(got.path("direct_assignment")).isEqualTo(screen.path("direct_assignment"));
+    assertThat(got.path("direct_assignment").path("member_id").asString()).isEqualTo(member);
+    // 본 담당 줄이 지금과 다르면 충돌
+    assertThatThrownBy(() -> confirm(writer, "assignment_set", "as-2", assign(task, null, null)))
+        .isInstanceOfSatisfying(
+            MlaaException.class, e -> assertThat(e.errorCode().status().value()).isEqualTo(409));
+    String current = got.path("direct_assignment").path("id").asString();
+    confirm(writer, "assignment_set", "as-3", assign(task, null, current));
+    assertThat(scalar("select count(*) from mlaa.assignment where ended_at is null")).isZero();
+    // 담당을 둘 수 없는 종류
+    String decisionless =
+        humanCreate(
+            Map.of(
+                "kind",
+                "WBS 요소",
+                "title",
+                "구성원이 아닌 담당",
+                "field_values",
+                Map.of(
+                    "wbs.name",
+                    "구성원이 아닌 담당",
+                    "wbs.done",
+                    "기준",
+                    "wbs.level",
+                    "작업 패키지",
+                    "wbs.order",
+                    9)));
+    assertThatThrownBy(() ->
+            confirm(
+                writer,
+                "assignment_set",
+                "as-4",
+                assign(decisionless, UUID.randomUUID().toString(), null)))
+        .hasMessageEndingWith("이 조직에서 담당을 맡을 수 있는 구성원이 아닙니다");
+
+    String boundary =
+        humanCreate(Map.of("kind", "신뢰 경계", "title", "바깥 경계", "field_values", Map.of()));
+    assertThatThrownBy(
+            () -> confirm(writer, "assignment_set", "as-5", assign(boundary, member, null)))
+        .hasMessageEndingWith("담당을 둘 수 없는 기록 종류입니다");
+    assertThat(json(read("record_get", Map.of("record_id", boundary))).has("direct_assignment"))
+        .isFalse();
+  }
+
+  @Test
+  void 담당_정하기의_같은_요청_ID는_다른_기록에_다시_쓰지_못한다() throws Exception {
+    String first = humanCreate(work("첫 작업", 1));
+    String second = humanCreate(work("둘째 작업", 2));
+    String member = memberOf("admin@example.test");
+    confirm(writer, "assignment_set", "same-id", assign(first, member, null));
+    assertThatThrownBy(
+            () -> confirm(writer, "assignment_set", "same-id", assign(second, member, null)))
+        .isInstanceOf(MlaaException.class);
+    assertThat(assignmentRows()).isOne();
+  }
+
+  @Test
+  void 담당_정하기에_여러_기록을_넣으면_입력_모양에서_거절한다() throws Exception {
+    String first = humanCreate(work("첫 작업", 1));
+    String second = humanCreate(work("둘째 작업", 2));
+    String member = memberOf("admin@example.test");
+    Map<String, Object> array = assign(first, member, null);
+    array.put("record_id", List.of(first, second));
+    Map<String, Object> extra = assign(first, member, null);
+    extra.put("record_ids", List.of(second));
+    for (Map<String, Object> bad : List.of(array, extra)) {
+      assertThatThrownBy(() -> confirm(writer, "assignment_set", "many", bad))
+          .isInstanceOfSatisfying(
+              MlaaException.class, e -> assertThat(e.errorCode().status().value()).isEqualTo(422));
+    }
+    assertThat(assignmentRows()).isZero();
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.agent_access_log where tool = 'assignment_set'"
+                    + " and target_id is null"))
+        .isEqualTo(2);
+  }
+
+  @Test
+  void 편집자_연결의_담당_정하기는_거부되고_거부가_감사에_남는다() throws Exception {
+    flows.grantProjectRole(admin, stranger, Seeds.PROJECT_MEMBER_ROLE, project);
+    AgentConnection editor = connection(stranger, project, true);
+    String task = humanCreate(work("맡길 작업", 1));
+    assertThat(gateway.tools(editor).tools())
+        .contains("project_members", "work_dependency_end")
+        .doesNotContain("assignment_set");
+    assertThatThrownBy(() ->
+            confirm(
+                editor,
+                "assignment_set",
+                "ed-1",
+                assign(task, memberOf("stranger@example.test"), null)))
+        .isInstanceOfSatisfying(
+            MlaaException.class, e -> assertThat(e.errorCode().status().value()).isEqualTo(403));
+    assertThat(assignmentRows()).isZero();
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.audit_log where conn_id = ? and decision = '거부'",
+                editor.connectionId()))
+        .isOne();
+  }
+
+  @Test
+  void 구성원_읽기는_구성원마다_한_줄이고_메일이_없고_쪽을_나눈다() throws Exception {
+    flows.grantProjectRole(admin, stranger, Seeds.PROJECT_MEMBER_ROLE, project);
+    flows.grantProjectRole(admin, stranger, Seeds.VIEWER_ROLE, project);
+    JsonNode all = json(read("project_members", Map.of()));
+    assertThat(all.toString()).doesNotContain("@").doesNotContain("mail");
+    List<String> ids = new java.util.ArrayList<>();
+    all.path("items").forEach(item -> ids.add(item.path("member_id").asString()));
+    assertThat(ids).doesNotHaveDuplicates().contains(memberOf("stranger@example.test"));
+    assertThat(all.path("total").asInt()).isEqualTo(ids.size()).isGreaterThan(1);
+    for (JsonNode item : all.path("items")) {
+      if (item.path("member_id").asString().equals(memberOf("stranger@example.test"))) {
+        assertThat(item.path("role_ids").size()).isEqualTo(2);
+      }
+    }
+    JsonNode second = json(read("project_members", Map.of("page", 2, "size", 1)));
+    assertThat(second.path("items").size()).isOne();
+    assertThat(second.path("items").get(0).path("member_id").asString()).isEqualTo(ids.get(1));
+    assertThat(second.path("total").asInt()).isEqualTo(ids.size());
+  }
+
+  // ------------------------------------------------------------------ 호출이 가리킨 모든 기록 · 행위 정하기
+
+  /** 둘째 프로젝트의 승인된 요구 — 연결(첫 프로젝트)에서는 없는 기록이어야 한다 */
+  private String foreignApproved() throws Exception {
+    flows.grantApprover(postgres, admin, project2);
+    String otherArea = flows.functionArea(admin, project2);
+    Map<String, Object> body =
+        Map.of(
+            "kind",
+            "요구",
+            "title",
+            "다른 프로젝트의 요구",
+            "field_values",
+            Map.of("req.class", "기능", "req.status", "후보", "req.group", otherArea, "req.order", 1));
+    String id =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project2 + "/records",
+                            JSON.writeValueAsString(body),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    approve(id, 1);
+    return id;
+  }
+
+  private static Map<String, Object> editItem(String key, String record, int version) {
+    return Map.of(
+        "op",
+        "고치기",
+        "client_key",
+        key,
+        "record_id",
+        record,
+        "base_version",
+        version,
+        "field_values",
+        Map.of());
+  }
+
+  private static Map<String, Object> target(String record) {
+    return Map.of(
+        "target_id",
+        record,
+        "seen_ver",
+        99,
+        "changes",
+        List.of(Map.of("path", Map.of("field", "title"), "new_value", "바꾼 제목")));
+  }
+
+  private MlaaException refused(String tool, String requestId, Map<String, Object> args) {
+    return org.assertj.core.api.Assertions.catchThrowableOfType(
+        MlaaException.class, () -> confirm(writer, tool, requestId, args));
+  }
+
+  private long saved() throws Exception {
+    return scalar("select count(*) from mlaa.record_version")
+        + scalar("select count(*) from mlaa.wbs_dependency")
+        + scalar("select count(*) from mlaa.trace_link");
+  }
+
+  @Test
+  void 둘째_자리의_다른_프로젝트_기록은_없는_기록과_똑같이_거절하고_아무것도_하지_않는다() throws Exception {
+    String mine = humanCreate(req("내 요구", 1));
+    String myWork = humanCreate(work("내 작업", 1));
+    String foreign = foreignApproved();
+    long before = saved();
+    List<java.util.function.Function<String, Map.Entry<String, Map<String, Object>>>> calls =
+        List.of(
+            id ->
+                Map.entry(
+                    "trace_link_create",
+                    Map.of("from_id", mine, "to_id", id, "to_ver", 99, "kind", "관련")),
+            id ->
+                Map.entry(
+                    "records_batch",
+                    Map.of("items", List.of(batchItem("k1", "새 요구", 2), editItem("k2", id, 99)))),
+            id ->
+                Map.entry(
+                    "change_request_create",
+                    Map.of("reason", "고침", "targets", List.of(target(mine), target(id)))),
+            id ->
+                Map.entry(
+                    "work_dependency_create",
+                    Map.of("record_id", myWork, "before_id", id, "base_version", 1)));
+    int n = 0;
+    for (var call : calls) {
+      var other = call.apply(foreign);
+      var none = call.apply(UUID.randomUUID().toString());
+      MlaaException first = refused(other.getKey(), "far-" + n++, other.getValue());
+      MlaaException second = refused(none.getKey(), "far-" + n++, none.getValue());
+      assertThat(first.errorCode().status().value()).as(other.getKey()).isEqualTo(404);
+      assertThat(second.errorCode()).isEqualTo(first.errorCode());
+      assertThat(second.getMessage()).isEqualTo(first.getMessage());
+    }
+    assertThat(saved()).isEqualTo(before);
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.agent_access_log where result = '거부' and target_id = ?::uuid",
+                foreign))
+        .isZero();
+  }
+
+  @Test
+  void 행위를_정할_수_없거나_섞인_쓰기는_422이고_실행하지_않는다() throws Exception {
+    String myWork = humanCreate(work("내 작업", 1));
+    long before = saved();
+    Map<String, Object> bare = Map.of("op", "만들기", "client_key", "k1", "field_values", Map.of());
+    Map<String, Object> unknown = new java.util.LinkedHashMap<>(req("모르는 종류", 1));
+    unknown.put("kind", "없는 종류");
+    List<Map.Entry<String, Map<String, Object>>> calls =
+        List.of(
+            Map.entry("records_batch", Map.of("items", List.of(bare, batchItem("k2", "새 요구", 2)))),
+            Map.entry(
+                "records_batch",
+                Map.of("items", List.of(batchItem("k1", "새 요구", 1), editItem("k2", myWork, 1)))),
+            Map.entry("record_create", unknown));
+    int n = 0;
+    for (var call : calls) {
+      assertThat(refused(call.getKey(), "act-" + n++, call.getValue()).errorCode().status().value())
+          .isEqualTo(422);
+    }
+    assertThat(saved()).isEqualTo(before);
+  }
+
+  @Test
+  void 고치기_건에_다른_종류를_끼워도_가리킨_기록의_행위로_판정한다() throws Exception {
+    String myWork = humanCreate(work("내 작업", 1));
+    Map<String, Object> item = new java.util.LinkedHashMap<>(editItem("k1", myWork, 1));
+    item.put("kind", "요구");
+    item.put("title", "내 작업");
+    item.put("field_values", work("내 작업", 1).get("field_values"));
+    preview(writer, "records_batch", Map.of("items", List.of(item)));
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.agent_access_log where tool = 'records_batch'"
+                    + " and action_id = 'P-TASK'"))
+        .isOne();
+    // 기록의 행위가 에이전트에 닫혀 있으면, 열린 행위의 종류를 끼워도 거절한다
+    Seeds.run(postgres, "update mlaa.action set mcp_ok = false where id = 'P-TASK'");
+    assertThat(refused("records_batch", "kind-closed", Map.of("items", List.of(item))).errorCode())
+        .isEqualTo(dev.mlaa.global.common.ErrorCode.ACTION_NOT_PERMITTED);
+    assertThat(human(myWork).path("version").asInt()).isOne();
   }
 
   // ------------------------------------------------------------------ 끝점

@@ -1909,6 +1909,10 @@ export type ShownAssignee = {
      * 물려받음 표지
      */
     inherited: boolean;
+    /**
+     * 담당 구성원에 연결된 계정이 이 프로젝트의 작업을 고칠 수 있는가(계산 · 저장 안 함) — 작업 목록 줄과 작업의 담당 보기에서만 채움, 다른 응답에서는 빔
+     */
+    readonly can_edit?: boolean;
 };
 
 /**
@@ -2739,6 +2743,10 @@ export type FieldValuesJi = {
          * 결과로 생기는 후속
          */
         'opt.follow'?: string;
+        /**
+         * 그 버전 안의 선택지 번호(서버가 매김) — 추천과 답이 가리킨다
+         */
+        'opt.no'?: string;
     }>;
     /**
      * 판단 근거 — 근거마다 표시
@@ -2764,7 +2772,15 @@ export type FieldValuesJi = {
          * 항목 상태(종류 저장 필요성 검토)
          */
         'jb.state'?: '미확인' | '해당 없음' | '판정 완료';
+        /**
+         * 근거 순번(서버가 매김)
+         */
+        'jb.no'?: string;
     }>;
+    /**
+     * 닫는 까닭
+     */
+    'ji.close_reason'?: string;
 };
 
 /**
@@ -2776,9 +2792,9 @@ export type FieldValuesWbs = {
      */
     'wbs.name': string;
     /**
-     * 완료 기준
+     * 완료 기준 — 계층 단계가 요약이 아니면 꼭 채움
      */
-    'wbs.done': string;
+    'wbs.done'?: string;
     /**
      * 고른 작업 상태 — 고르지 않으면 빔
      */
@@ -2807,6 +2823,22 @@ export type FieldValuesWbs = {
      * 형제 안 순서
      */
     'wbs.order': number;
+    /**
+     * 작업 단계 — 맨 위 작업만 적음(상위 작업이 있으면 비움). 하위 작업은 맨 위 작업의 값을 물려받음
+     */
+    'wbs.phase'?: '기획·요구' | '설계' | '개발' | '시험' | '배포·운영' | '관리';
+    /**
+     * 작업 코드 — 프로젝트 안에서 겹치지 않음. 비우면 계산한 WBS 번호를 보임
+     */
+    'wbs.code'?: string;
+    /**
+     * 가져온 실제 시작 — 다른 곳에서 진행하던 일정을 만들 때만 적음. 고칠 때는 앞 버전의 값을 그대로 보냄
+     */
+    'wbs.actual_start_src'?: string;
+    /**
+     * 가져온 실제 끝 — 가져온 실제 시작과 같은 길. 시작보다 앞설 수 없음
+     */
+    'wbs.actual_end_src'?: string;
 };
 
 /**
@@ -2921,9 +2953,9 @@ export type DecisionItem = {
     readonly state: string;
     field_values: FieldValuesDec;
     /**
-     * 대체 표시(계산) — 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체, 아니면 빔
+     * 대체 표시(계산) — 승인본인 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체. 아직 제안인 결정의 대체만 있으면 대체 예정, 아니면 빔
      */
-    superseded?: '일부 대체' | '전부 대체';
+    superseded?: '일부 대체' | '전부 대체' | '대체 예정';
     /**
      * 이 결정이 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 상대, 조항까지)
      */
@@ -3140,6 +3172,10 @@ export type WorkPredecessor = {
      * 앞 작업의 WBS 번호(계층 번호 — 계산)
      */
     wbs_no: string;
+    /**
+     * 의존 종류 — 같은 앞 작업에 종류가 다른 의존이 둘이면 줄도 둘
+     */
+    kind: '산출물 의존' | '실행 선행' | '검증 의존';
 };
 
 /**
@@ -3180,6 +3216,10 @@ export type WorkItem = {
      */
     wbs_no?: string;
     /**
+     * 작업 단계(계산) — 맨 위 작업은 적은 값, 하위 작업은 맨 위 작업의 값. 맨 위 작업이 비웠으면 빔
+     */
+    readonly phase?: '기획·요구' | '설계' | '개발' | '시험' | '배포·운영' | '관리';
+    /**
      * 연결된 요구(요구–WBS 연결)
      */
     linked_requirements?: Array<RecordRef>;
@@ -3196,11 +3236,11 @@ export type WorkItem = {
      */
     updated_at?: string;
     /**
-     * 실제 시작(계산)
+     * 실제 시작(계산) — 가져온 실제 시작이 있으면 그날, 없으면 고른 상태가 처음 진행 중이 된 때
      */
     actual_start?: string;
     /**
-     * 실제 끝(계산)
+     * 실제 끝(계산) — 지금 완료일 때만. 가져온 실제 끝이 있고 그 뒤로 완료에서 벗어난 적이 없으면 그날, 아니면 완료가 된 때
      */
     actual_end?: string;
     /**
@@ -3215,6 +3255,9 @@ export type WorkItem = {
      * 남은 하위 작업 수(계산)
      */
     children_left?: number;
+    /**
+     * 보이는 담당 — 없으면 빔. 작업 목록에서는 can_edit을 채움
+     */
     assignee?: ShownAssignee;
     /**
      * 앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호 차례. 목록 한 쪽에 한 번 읽는다
@@ -3626,6 +3669,10 @@ export type DecisionLinked = {
      * 대상 조항(결정 전체면 빔)
      */
     clause?: string;
+    /**
+     * 아직 일어나지 않은 대체 — 대체하는 결정에 승인본이 없으면 참, 그 밖은 빔
+     */
+    planned?: boolean;
 };
 
 /**
@@ -4018,6 +4065,154 @@ export type ArchitectureView = {
     environments: Array<string>;
     elements: Array<ArchitectureElement>;
     relations: Array<ArchitectureRelation>;
+};
+
+/**
+ * 코드 구조의 요소 한 줄 — 컨테이너 · 공유 코드 · 컴포넌트 · 계층 · 규칙 틀의 지금 판(기록 칸 그대로)
+ */
+export type ArchitectureStructureElement = {
+    /**
+     * 기록 ID
+     */
+    id: string;
+    /**
+     * 기록 번호
+     */
+    no: string;
+    /**
+     * 이름
+     */
+    title: string;
+    /**
+     * 설명
+     */
+    description?: string;
+    /**
+     * 요소 종류
+     */
+    kind: '컨테이너' | '공유 코드' | '컴포넌트' | '계층' | '규칙 틀';
+    /**
+     * 컴포넌트 구분(묶음 폴더 · 모듈 · 예외 폴더)
+     */
+    comp_kind?: string;
+    /**
+     * 폴더 이름
+     */
+    folder?: string;
+    /**
+     * 코드 뿌리
+     */
+    code_root?: string;
+    /**
+     * 배치 방식(기능 먼저 · 계층 먼저)
+     */
+    layout?: string;
+    /**
+     * 따르는 규칙 틀
+     */
+    frame_id?: string;
+    /**
+     * 따르는 규칙 틀의 버전
+     */
+    frame_ver?: number;
+    /**
+     * 공개 여부(공개 · 안쪽)
+     */
+    public?: string;
+    /**
+     * 필수 여부(반드시 · 있어도 됨)
+     */
+    required_folder?: string;
+    /**
+     * 예외 종류
+     */
+    exc_kind?: string;
+    /**
+     * 벗어난 규칙
+     */
+    exc_rule?: string;
+    /**
+     * 예외 이유
+     */
+    exc_reason?: string;
+    /**
+     * 다시 볼 날
+     */
+    review_on?: string;
+    /**
+     * 허용 목록 상태(미정 · 작성함)
+     */
+    allow_state?: string;
+    /**
+     * 부모 요소
+     */
+    parent_id?: string;
+    /**
+     * 버전
+     */
+    version: number;
+    /**
+     * 지금 판이 승인본인가
+     */
+    approved: boolean;
+};
+
+/**
+ * 허용 의존 관계 한 줄 — 아키텍처 관계의 지금 판(기록 칸 그대로)
+ */
+export type ArchitectureStructureRelation = {
+    /**
+     * 관계 기록 ID
+     */
+    id: string;
+    /**
+     * 관계 번호
+     */
+    no: string;
+    /**
+     * 출발 요소
+     */
+    from_id: string;
+    /**
+     * 도착 요소
+     */
+    to_id: string;
+    /**
+     * 주고받는 것
+     */
+    what?: string;
+    /**
+     * 방향
+     */
+    dir?: string;
+    /**
+     * 기술
+     */
+    tech?: string;
+    /**
+     * 허용 범위(어디서나 · 같은 모듈 안만)
+     */
+    scope?: string;
+    /**
+     * 예외 이유
+     */
+    exc_reason?: string;
+    /**
+     * 다시 볼 날
+     */
+    review_on?: string;
+    /**
+     * 버전
+     */
+    version: number;
+};
+
+/**
+ * 코드 구조 — 구조 요소와 허용 의존(기록에서 읽기만, 저장하지 않음). 경로 · 물려받음 · 레이어 행렬은 화면이 계산한다
+ */
+export type ArchitectureStructure = {
+    elements: Array<ArchitectureStructureElement>;
+    relations: Array<ArchitectureStructureRelation>;
 };
 
 /**
@@ -5478,6 +5673,398 @@ export type HomeSummary = {
 };
 
 /**
+ * 기록 하나를 가리키는 번호와 이름
+ */
+export type ModuleSpecRef = {
+    /**
+     * 기록
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 이름
+     */
+    name: string;
+};
+
+/**
+ * 틀의 계층
+ */
+export type ModuleSpecLayer = {
+    /**
+     * 계층 요소
+     */
+    id: string;
+    /**
+     * 이름
+     */
+    name: string;
+    /**
+     * 폴더 이름
+     */
+    folder?: string;
+};
+
+/**
+ * 이 모듈의 API
+ */
+export type ModuleSpecApi = {
+    /**
+     * API
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 메서드
+     */
+    method: string;
+    /**
+     * 경로
+     */
+    path: string;
+    /**
+     * 필요한 권한
+     */
+    permission?: string;
+};
+
+/**
+ * 이 모듈의 API가 낼 수 있는 오류 코드
+ */
+export type ModuleSpecError = {
+    /**
+     * 오류 코드 기록
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 코드
+     */
+    code: string;
+    /**
+     * 응답 상태
+     */
+    http: string;
+    /**
+     * 메시지
+     */
+    message: string;
+};
+
+/**
+ * 프로그램 · API에서 테이블로 가는 「다룸」 연결 한 줄
+ */
+export type ModuleSpecTable = {
+    /**
+     * 테이블
+     */
+    table_id: string;
+    /**
+     * 테이블 번호
+     */
+    table_no: string;
+    /**
+     * 테이블 이름
+     */
+    table_name: string;
+    /**
+     * 잇는 기록
+     */
+    from_id: string;
+    /**
+     * 잇는 기록 번호
+     */
+    from_no: string;
+    /**
+     * 잇는 기록 종류
+     */
+    from_kind: string;
+    /**
+     * 잇는 기록 이름
+     */
+    from_name: string;
+};
+
+/**
+ * 이 모듈의 프로그램
+ */
+export type ModuleSpecProgram = {
+    /**
+     * 프로그램 설계
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 이름
+     */
+    name: string;
+    /**
+     * 종류
+     */
+    kind?: string;
+    /**
+     * 계층 이름
+     */
+    layer?: string;
+};
+
+/**
+ * 종류마다의 프로그램 수
+ */
+export type ModuleSpecKindCount = {
+    /**
+     * 종류 — 적지 않은 것은 빈 글
+     */
+    kind: string;
+    /**
+     * 수
+     */
+    count: number;
+};
+
+/**
+ * 모듈 명세 — 저장하지 않고 조회 때 모은다(휴지통의 기록은 빠짐). 많아질 수 있는 목록은 50줄에서 끊고 전체 수를 함께 낸다
+ */
+export type ModuleSpec = {
+    /**
+     * 모듈 요소
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 이름
+     */
+    name: string;
+    /**
+     * 지금 버전
+     */
+    version: number;
+    /**
+     * 초안 · 승인 · 승인 뒤 고침
+     */
+    state: string;
+    /**
+     * 책임
+     */
+    responsibility?: string;
+    /**
+     * 명세 글
+     */
+    spec?: string;
+    /**
+     * 패키지 폴더 이름
+     */
+    folder?: string;
+    /**
+     * 묶음 폴더 이름
+     */
+    group?: string;
+    /**
+     * 속한 앱(컨테이너 · 공유 코드) 이름
+     */
+    container?: string;
+    /**
+     * 따르는 규칙 틀 이름
+     */
+    frame?: string;
+    /**
+     * 규칙 틀 버전
+     */
+    frame_version?: number;
+    /**
+     * 배치 방식
+     */
+    layout?: string;
+    /**
+     * 틀의 계층(지금 버전)
+     */
+    layers: Array<ModuleSpecLayer>;
+    /**
+     * 모듈 아래 요소 가운데 공개인 것
+     */
+    public_elements: Array<ModuleSpecPublic>;
+    /**
+     * HTTP — 번호 순 50줄까지
+     */
+    apis: Array<ModuleSpecApi>;
+    /**
+     * API 전체 수
+     */
+    api_total: number;
+    /**
+     * 오류 — 50줄까지
+     */
+    errors: Array<ModuleSpecError>;
+    /**
+     * 오류 코드 전체 수
+     */
+    error_total: number;
+    /**
+     * DB 대응 — 50줄까지
+     */
+    tables: Array<ModuleSpecTable>;
+    /**
+     * 연결 전체 수
+     */
+    table_total: number;
+    /**
+     * 이 모듈의 프로그램 — 50줄까지
+     */
+    programs: Array<ModuleSpecProgram>;
+    /**
+     * 프로그램 전체 수
+     */
+    program_total: number;
+    /**
+     * 종류마다의 수(전체)
+     */
+    program_kinds: Array<ModuleSpecKindCount>;
+    /**
+     * 앞선 모듈 — 이 모듈이 허용 의존으로 기대는 모듈
+     */
+    prior_modules: Array<ModuleSpecRef>;
+    /**
+     * 뒤따르는 모듈 — 이 모듈에 기대는 모듈
+     */
+    next_modules: Array<ModuleSpecRef>;
+};
+
+/**
+ * 모듈 아래의 공개 요소
+ */
+export type ModuleSpecPublic = {
+    /**
+     * 요소
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 이름
+     */
+    name: string;
+    /**
+     * 요소 종류(컴포넌트는 컴포넌트 구분)
+     */
+    element_kind: string;
+    /**
+     * 폴더 이름
+     */
+    folder?: string;
+};
+
+export type TechStackCounts = {
+    required: number;
+    filled: number;
+    not_applicable: number;
+    missing: number;
+    version_missing: number;
+};
+
+export type TechStackItem = {
+    id: string;
+    name: string;
+    level: string;
+    why: string;
+    values?: Array<string>;
+    visible: boolean;
+    required: boolean;
+    followed_by?: string;
+    version_required: boolean;
+    state?: string;
+};
+
+export type TechStackGroup = {
+    id: string;
+    name: string;
+    visible: boolean;
+    missing: number;
+    version_missing: number;
+    items: Array<TechStackItem>;
+};
+
+export type TechStackUsed = {
+    link_id: string;
+    id: string;
+    no: string;
+    title: string;
+};
+
+export type TechStackBasis = {
+    link_id: string;
+    endable: boolean;
+    id: string;
+    no: string;
+    title: string;
+    context?: string;
+    options?: string;
+    result?: string;
+};
+
+export type TechStackSelection = {
+    id: string;
+    no: string;
+    name: string;
+    description?: string;
+    phase: string;
+    std_item?: string;
+    sel_state: string;
+    na_reason?: string;
+    app_id?: string;
+    stage?: string;
+    icon?: string;
+    tech_ver?: string;
+    pin?: string;
+    eol?: string;
+    license?: string;
+    version_missing: boolean;
+    used_by: Array<TechStackUsed>;
+    decisions: Array<TechStackBasis>;
+    version: number;
+    approved: boolean;
+};
+
+export type TechStackApp = {
+    id: string;
+    no: string;
+    title: string;
+    ckind?: string;
+    version: number;
+};
+
+export type TechStackPlacement = {
+    link_id: string;
+    node_id: string;
+    container_id: string;
+};
+
+export type ArchitectureStack = {
+    catalog_version: string;
+    counts: TechStackCounts;
+    groups: Array<TechStackGroup>;
+    selections: Array<TechStackSelection>;
+    apps: Array<TechStackApp>;
+    placements: Array<TechStackPlacement>;
+};
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export type RecordViewWritable = {
@@ -6108,6 +6695,35 @@ export type TraceLinkItemWritable = {
 };
 
 /**
+ * 보이는 담당(계산 · 저장 안 함) — 직접 담당이 있으면 그것, 없으면 소속 기능 영역의 직접 담당을 물려받음. 둘 다 없으면 이 칸이 빔
+ */
+export type ShownAssigneeWritable = {
+    member_id: string;
+    /**
+     * 담당을 가져온 기록(자기 자신 또는 소속 기능 영역)
+     */
+    source_record_id: string;
+    /**
+     * 물려받음 표지
+     */
+    inherited: boolean;
+};
+
+/**
+ * 기록의 담당
+ */
+export type AssignmentViewWritable = {
+    /**
+     * 직접 담당 — 없으면 빔
+     */
+    direct_assignment?: Assignment;
+    /**
+     * 보이는 담당 — 없으면 빔
+     */
+    shown_assignee?: ShownAssigneeWritable;
+};
+
+/**
  * 결재 요청 하나 — 기록 한 버전의 승인 요청. 상태는 저장하지 않고 계산
  */
 export type ApprovalRequestItemWritable = {
@@ -6191,10 +6807,43 @@ export type ImpactPreviewWritable = {
          */
         cut_off: boolean;
     };
-    items: Array<ImpactPreviewItem>;
+    items: Array<ImpactPreviewItemWritable>;
     total: number;
     page: number;
     size: number;
+};
+
+export type ImpactPreviewItemWritable = {
+    /**
+     * 가리킨 대상 기록
+     */
+    cause_id: string;
+    /**
+     * 대상의 새 판
+     */
+    cause_version: number;
+    record_id: string;
+    kind: string;
+    no: string;
+    title?: string;
+    /**
+     * 영향 기록의 지금 판 — 보이기용(지문에 없음)
+     */
+    version: number;
+    via_kind: string;
+    /**
+     * 칸 참조면 칸 키
+     */
+    via_field?: string;
+    /**
+     * 링크가 가리킨 대상의 옛 판
+     */
+    via_version: number;
+    from_item?: string;
+    to_item?: string;
+    assignee?: ShownAssigneeWritable;
+    state: '생김' | '이미 열림';
+    archived?: boolean;
 };
 
 /**
@@ -6342,6 +6991,10 @@ export type FieldValuesJiWritable = {
          * 결과로 생기는 후속
          */
         'opt.follow'?: string;
+        /**
+         * 그 버전 안의 선택지 번호(서버가 매김) — 추천과 답이 가리킨다
+         */
+        'opt.no'?: string;
     }>;
     /**
      * 판단 근거 — 근거마다 표시
@@ -6371,7 +7024,15 @@ export type FieldValuesJiWritable = {
          * 항목 상태(종류 저장 필요성 검토)
          */
         'jb.state'?: '미확인' | '해당 없음' | '판정 완료';
+        /**
+         * 근거 순번(서버가 매김)
+         */
+        'jb.no'?: string;
     }>;
+    /**
+     * 닫는 까닭
+     */
+    'ji.close_reason'?: string;
 };
 
 /**
@@ -6400,9 +7061,9 @@ export type DecisionItemWritable = {
     approved_version?: number;
     field_values: FieldValuesDecWritable;
     /**
-     * 대체 표시(계산) — 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체, 아니면 빔
+     * 대체 표시(계산) — 승인본인 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체. 아직 제안인 결정의 대체만 있으면 대체 예정, 아니면 빔
      */
-    superseded?: '일부 대체' | '전부 대체';
+    superseded?: '일부 대체' | '전부 대체' | '대체 예정';
     /**
      * 이 결정이 대체한 결정(계산 — 살아 있는 「대체」 추적 링크의 상대, 조항까지)
      */
@@ -6500,11 +7161,11 @@ export type WorkItemWritable = {
      */
     updated_at?: string;
     /**
-     * 실제 시작(계산)
+     * 실제 시작(계산) — 가져온 실제 시작이 있으면 그날, 없으면 고른 상태가 처음 진행 중이 된 때
      */
     actual_start?: string;
     /**
-     * 실제 끝(계산)
+     * 실제 끝(계산) — 지금 완료일 때만. 가져온 실제 끝이 있고 그 뒤로 완료에서 벗어난 적이 없으면 그날, 아니면 완료가 된 때
      */
     actual_end?: string;
     /**
@@ -6519,7 +7180,10 @@ export type WorkItemWritable = {
      * 남은 하위 작업 수(계산)
      */
     children_left?: number;
-    assignee?: ShownAssignee;
+    /**
+     * 보이는 담당 — 없으면 빔. 작업 목록에서는 can_edit을 채움
+     */
+    assignee?: ShownAssigneeWritable;
     /**
      * 앞 작업(끊지 않은 의존) — 앞 작업의 WBS 번호 차례. 목록 한 쪽에 한 번 읽는다
      */
@@ -6595,7 +7259,7 @@ export type RiskItemWritable = {
      * 상태를 바꾼 시각
      */
     risk_state_at?: string;
-    assignee?: ShownAssignee;
+    assignee?: ShownAssigneeWritable;
     /**
      * 관련 요소 · 결정(추적 링크)
      */
@@ -6643,7 +7307,7 @@ export type TechDebtItemWritable = {
      * 상태를 바꾼 시각
      */
     risk_state_at?: string;
-    assignee?: ShownAssignee;
+    assignee?: ShownAssigneeWritable;
     /**
      * 관련 요소 · 결정(추적 링크)
      */
@@ -8113,6 +8777,10 @@ export type GetMeResponses = {
          */
         email?: string;
         /**
+         * 구성원 버전 — 표시 이름을 고칠 때 되돌려 보낸다
+         */
+        mem_ver?: number;
+        /**
          * 부여한 역할
          */
         role_id?: string;
@@ -8140,6 +8808,91 @@ export type GetMeResponses = {
 };
 
 export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
+
+export type PatchMeData = {
+    body: {
+        /**
+         * 새 표시 이름 — 앞뒤 공백은 지우고, 비어 있으면 안 된다
+         */
+        member_name: string;
+        /**
+         * 본 구성원 버전 — 그 사이 다른 바꿈이 있었으면 409
+         */
+        mem_ver: number;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/me';
+};
+
+export type PatchMeErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PatchMeError = PatchMeErrors[keyof PatchMeErrors];
+
+export type PatchMeResponses = {
+    /**
+     * 성공 — 고친 뒤의 이름과 구성원 버전
+     */
+    200: {
+        /**
+         * 연결된 구성원
+         */
+        mem_id: string;
+        /**
+         * 고친 표시 이름
+         */
+        member_name: string;
+        /**
+         * 고친 뒤의 구성원 버전
+         */
+        mem_ver: number;
+    };
+};
+
+export type PatchMeResponse = PatchMeResponses[keyof PatchMeResponses];
 
 export type GetMeSecurityData = {
     body?: never;
@@ -12202,27 +12955,27 @@ export type GetRecordsRecordIdVersionsCompareResponses = {
             new?: unknown;
         }>;
         /**
-         * 종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: CHECK 식 · 구성원 기록 · 구성원 버전 · 구성의 테이블 버전 · 물리 데이터 타입 · 부모 쪽 컬럼 · 색인 컬럼 · 자식 쪽 컬럼 · 제약 종류 · 제약 컬럼 · 제약 컬럼 순서 · 지연 검사 · 컬럼 물리 이름 · 컬럼 짝 순서 · 테이블 구성 ID
+         * 종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: CHECK 식 · 구성원 기록 · 구성원 버전 · 구성의 테이블 버전 · 물리 데이터 타입 · 부모 쪽 컬럼 · 색인 컬럼 · 자식 쪽 컬럼 · 제약 종류 · 제약 컬럼 · 제약 컬럼 순서 · 지연 검사 · 컬럼 물리 이름 · 컬럼 짝 순서 · 테이블 구성 ID (아직 돌려주지 않음)
          */
         field_values?: {
             [key: string]: unknown;
         };
         /**
-         * 종류별 칸 값 묶음 — 기록 종류 정의로 검증
+         * 종류별 칸 값 묶음 — 기록 종류 정의로 검증 (아직 돌려주지 않음)
          */
         rv_field_values?: {
             [key: string]: unknown;
         };
         /**
-         * 버전에 묶인 파일
+         * 버전에 묶인 파일 (아직 돌려주지 않음)
          */
         file_id?: string;
         /**
-         * 구성 차이 — 계산 값(저장 안 함)
+         * 구성 차이 — 계산 값(저장 안 함) (아직 돌려주지 않음)
          */
         readonly diff?: string;
         /**
-         * 설명
+         * 설명 (아직 돌려주지 않음)
          */
         description?: string;
         /**
@@ -18776,6 +19529,10 @@ export type PostRecordsRecordIdJudgmentCloseData = {
          * 내가 본 버전
          */
         base_version: number;
+        /**
+         * 닫는 까닭(비워도 됨 — 다시 열 때는 받지 않음)
+         */
+        close_reason?: string;
     };
     headers: {
         /**
@@ -19854,6 +20611,105 @@ export type GetProjectsProjectIdArchitectureDriversResponses = {
 
 export type GetProjectsProjectIdArchitectureDriversResponse = GetProjectsProjectIdArchitectureDriversResponses[keyof GetProjectsProjectIdArchitectureDriversResponses];
 
+export type GetProjectsProjectIdArchitectureStructureData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: {
+        /**
+         * 컨테이너 — 그 컨테이너 아래의 요소와 규칙 틀만. 없으면 전체
+         */
+        container?: string;
+    };
+    url: '/api/v1/projects/{project_id}/architecture/structure';
+};
+
+export type GetProjectsProjectIdArchitectureStructureErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdArchitectureStructureError = GetProjectsProjectIdArchitectureStructureErrors[keyof GetProjectsProjectIdArchitectureStructureErrors];
+
+export type GetProjectsProjectIdArchitectureStructureResponses = {
+    /**
+     * 성공
+     */
+    200: ArchitectureStructure;
+};
+
+export type GetProjectsProjectIdArchitectureStructureResponse = GetProjectsProjectIdArchitectureStructureResponses[keyof GetProjectsProjectIdArchitectureStructureResponses];
+
+export type GetProjectsProjectIdArchitectureStackData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/architecture/stack';
+};
+
+export type GetProjectsProjectIdArchitectureStackErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdArchitectureStackError = GetProjectsProjectIdArchitectureStackErrors[keyof GetProjectsProjectIdArchitectureStackErrors];
+
+export type GetProjectsProjectIdArchitectureStackResponses = {
+    /**
+     * 성공
+     */
+    200: ArchitectureStack;
+};
+
+export type GetProjectsProjectIdArchitectureStackResponse = GetProjectsProjectIdArchitectureStackResponses[keyof GetProjectsProjectIdArchitectureStackResponses];
+
 export type GetProjectsProjectIdScreensData = {
     body?: never;
     path: {
@@ -20138,6 +20994,54 @@ export type GetProjectsProjectIdDetailedDesignSummaryResponses = {
 };
 
 export type GetProjectsProjectIdDetailedDesignSummaryResponse = GetProjectsProjectIdDetailedDesignSummaryResponses[keyof GetProjectsProjectIdDetailedDesignSummaryResponses];
+
+export type GetProjectsProjectIdDetailedDesignModulesModuleIdData = {
+    body?: never;
+    path: {
+        project_id: string;
+        module_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/detailed-design/modules/{module_id}';
+};
+
+export type GetProjectsProjectIdDetailedDesignModulesModuleIdErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdDetailedDesignModulesModuleIdError = GetProjectsProjectIdDetailedDesignModulesModuleIdErrors[keyof GetProjectsProjectIdDetailedDesignModulesModuleIdErrors];
+
+export type GetProjectsProjectIdDetailedDesignModulesModuleIdResponses = {
+    /**
+     * 성공
+     */
+    200: ModuleSpec;
+};
+
+export type GetProjectsProjectIdDetailedDesignModulesModuleIdResponse = GetProjectsProjectIdDetailedDesignModulesModuleIdResponses[keyof GetProjectsProjectIdDetailedDesignModulesModuleIdResponses];
 
 export type GetProjectsProjectIdAuthzDesignsMatrixData = {
     body?: never;
@@ -20537,3 +21441,146 @@ export type GetRecordsRecordIdInterfaceLinksResponses = {
 };
 
 export type GetRecordsRecordIdInterfaceLinksResponse = GetRecordsRecordIdInterfaceLinksResponses[keyof GetRecordsRecordIdInterfaceLinksResponses];
+
+export type GetProjectsProjectIdAgentConnectionsData = {
+    body?: never;
+    path: {
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/agent-connections';
+};
+
+export type GetProjectsProjectIdAgentConnectionsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdAgentConnectionsError = GetProjectsProjectIdAgentConnectionsErrors[keyof GetProjectsProjectIdAgentConnectionsErrors];
+
+export type GetProjectsProjectIdAgentConnectionsResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        /**
+         * 이 프로젝트에 연결할 주소 — 비밀값 없음
+         */
+        mcp_url?: string;
+        items: Array<{
+            id: string;
+            /**
+             * 연결 이름
+             */
+            name: string;
+            /**
+             * 연결한 프로그램
+             */
+            client_name: string;
+            /**
+             * 쓰기까지 허락했는가(거짓이면 읽기만)
+             */
+            scope_write: boolean;
+            /**
+             * 마지막으로 허락한 때
+             */
+            connected_at: string;
+            /**
+             * 저장하지 않고 읽을 때 셈함
+             */
+            state: '유효' | '만료됨' | '철회됨';
+            /**
+             * 끊은 때
+             */
+            revoked_at?: string;
+        }>;
+    };
+};
+
+export type GetProjectsProjectIdAgentConnectionsResponse = GetProjectsProjectIdAgentConnectionsResponses[keyof GetProjectsProjectIdAgentConnectionsResponses];
+
+export type PostProjectsProjectIdAgentConnectionsConnectionIdDisconnectData = {
+    body?: never;
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        project_id: string;
+        connection_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/agent-connections/{connection_id}/disconnect';
+};
+
+export type PostProjectsProjectIdAgentConnectionsConnectionIdDisconnectErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostProjectsProjectIdAgentConnectionsConnectionIdDisconnectError = PostProjectsProjectIdAgentConnectionsConnectionIdDisconnectErrors[keyof PostProjectsProjectIdAgentConnectionsConnectionIdDisconnectErrors];
+
+export type PostProjectsProjectIdAgentConnectionsConnectionIdDisconnectResponses = {
+    /**
+     * 성공
+     */
+    200: {
+        id: string;
+    };
+};
+
+export type PostProjectsProjectIdAgentConnectionsConnectionIdDisconnectResponse = PostProjectsProjectIdAgentConnectionsConnectionIdDisconnectResponses[keyof PostProjectsProjectIdAgentConnectionsConnectionIdDisconnectResponses];

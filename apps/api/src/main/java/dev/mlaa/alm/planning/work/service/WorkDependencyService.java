@@ -31,6 +31,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -183,7 +184,15 @@ public class WorkDependencyService implements WorkDependencies {
         });
   }
 
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public @Nullable UUID successorOf(UUID dependencyId) {
+    DependencyEdge edge = mapper.dependency(dependencyId);
+    return edge == null ? null : edge.afterId();
+  }
+
   /** 끊기 — 지우지 않고 끊은 시각을 남긴다 */
+  @Override
   @Transactional
   public DependencyEnded end(
       CurrentAccount current,

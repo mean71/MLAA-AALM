@@ -19,11 +19,11 @@ SELECT count(*) FILTER (WHERE has_table_privilege('mlaa_app', t, 'SELECT') AND h
 FROM unnest(ARRAY['mlaa.agent_access_log', 'mlaa.agent_access_target']) AS t;
 -- @end
 
--- @test 끝 점검: 에이전트가 부를 수 있는 행위는 다섯이다(조회 · 요구 · 결정 쓰기 · 작업 · 변경 제안)
+-- @test 끝 점검: 에이전트가 부를 수 있는 행위는 여섯이다(조회 · 요구 · 결정 쓰기 · 작업 · 변경 제안 · 담당 지정)
 -- @as admin
 -- @expect ok
--- @want 5|5
-SELECT count(*) FILTER (WHERE agent_ok AND mcp_ok AND id IN ('P-VIEW-CONTENT', 'P-REQ', 'P-DECISION-WRITE', 'P-TASK', 'P-CHANGE-PROPOSE')),
+-- @want 6|6
+SELECT count(*) FILTER (WHERE agent_ok AND mcp_ok AND id IN ('P-VIEW-CONTENT', 'P-REQ', 'P-DECISION-WRITE', 'P-TASK', 'P-CHANGE-PROPOSE', 'P-ASSIGN')),
        count(*) FILTER (WHERE mcp_ok)
 FROM mlaa.action;
 -- @end
@@ -41,6 +41,15 @@ INSERT INTO mlaa.project (id, org_id, name, creator_id, archived, ver) VALUES ('
 INSERT INTO mlaa.record (id, org_id, kind, project_id, no, line_seq) VALUES ('31000000-0000-4000-8000-0000000000f1', '31000000-0000-4000-8000-0000000000a1', 'API', '31000000-0000-4000-8000-0000000000e1', 'API-0001', 1);
 INSERT INTO mlaa.record (id, org_id, kind, project_id, no, line_seq) VALUES ('31000000-0000-4000-8000-0000000000f2', '31000000-0000-4000-8000-0000000000a1', 'API', '31000000-0000-4000-8000-0000000000e1', 'API-0002', 1);
 INSERT INTO mlaa.record (id, org_id, kind, project_id, no, line_seq) VALUES ('31000000-0000-4000-8000-000000000103', '31000000-0000-4000-8000-0000000000a2', 'API', '31000000-0000-4000-8000-0000000000e2', 'API-0001', 1);
+COMMIT;
+-- @end
+
+-- @test 씨앗: 접근 기록이 가리키는 연결 하나(동의 흐름 밖 — 참조 검사를 끄고 넣는다)
+-- @as admin
+-- @expect ok
+BEGIN;
+SET LOCAL session_replication_role = replica;
+INSERT INTO mlaa.agent_connection (org_id, id, client_id, acc_id, project_id, name, scope_read, scope_write, consent_apr_id, ver) VALUES ('31000000-0000-4000-8000-0000000000a1', '31000000-0000-4000-8000-0000000000c1', gen_random_uuid(), '31000000-0000-4000-8000-0000000000b1', '31000000-0000-4000-8000-0000000000e1', '시험 연결', true, true, gen_random_uuid(), 1);
 COMMIT;
 -- @end
 

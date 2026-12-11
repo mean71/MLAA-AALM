@@ -27,8 +27,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 에이전트가 도구를 부르는 길의 관문. 모든 호출이 여기를 지난다 — 사람의 요청은 지나지 않는다.
  *
- * <p>순서: 동시 실행 자리 → 창 안 호출 한도 → (호출이 가리킨 기록이 연결의 프로젝트 것인가 · 에이전트가 부를 수 있는 행위인가 · 연결이 쓰기를 허용하는가 · 책임
- * 계정이 그 행위를 할 수 있는가) → 도구 실행 → 접근 기록. 접근 기록은 업무 트랜잭션이 끝난 뒤 따로 쓴다 — 미리보기나 되돌려진 호출도 남는다.
+ * <p>순서: 동시 실행 자리 → 창 안 호출 한도 → (호출이 가리킨 기록이 모두 연결의 프로젝트 것인가 · 에이전트가 부를 수 있는 행위인가 · 연결이 쓰기를 허용하는가 ·
+ * 책임 계정이 그 행위를 할 수 있는가) → 도구 실행 → 접근 기록. 접근 기록은 업무 트랜잭션이 끝난 뒤 따로 쓴다 — 미리보기나 되돌려진 호출도 남는다.
  */
 @Component
 public class AgentGateway {
@@ -152,7 +152,14 @@ public class AgentGateway {
       throw e;
     }
     boolean preview = tool.writes() && call.mode() != ToolCall.Mode.CONFIRM;
-    Check check = check(connection, tool, call, action);
+    Check check;
+    try {
+      check = check(connection, tool, call, action);
+    } catch (RuntimeException e) {
+      // 판정 전에 입력 모양으로 거절한 호출도 접근 기록에 남는다
+      record(connection, tool, action, rq, resultOf(e), null, null, List.of());
+      throw e;
+    }
     action = check.action;
     if (check.refusal != null) {
       log.denied(
@@ -165,16 +172,12 @@ public class AgentGateway {
     try {
       result = run(connection, tool, call, preview);
     } catch (RuntimeException e) {
-      boolean denied =
-          e instanceof MlaaException m
-              && (m.errorCode() == ErrorCode.NOT_VISIBLE
-                  || m.errorCode() == ErrorCode.ACTION_NOT_PERMITTED);
       record(
           connection,
           tool,
           action,
           rq,
-          denied ? Result.DENIED : Result.FAILED,
+          resultOf(e),
           known == null ? null : known.recordId(),
           known == null ? null : known.version(),
           List.of());
@@ -205,6 +208,14 @@ public class AgentGateway {
     return result;
   }
 
+  private static Result resultOf(RuntimeException e) {
+    boolean denied =
+        e instanceof MlaaException m
+            && (m.errorCode() == ErrorCode.NOT_VISIBLE
+                || m.errorCode() == ErrorCode.ACTION_NOT_PERMITTED);
+    return denied ? Result.DENIED : Result.FAILED;
+  }
+
   private ToolResult run(
       AgentConnection connection, ToolDefinition tool, ToolCall call, boolean preview) {
     TransactionTemplate template = new TransactionTemplate(transactions);
@@ -233,14 +244,15 @@ public class AgentGateway {
         .execute(status -> {
           scope.organization(connection.organizationId());
           Target target = null;
-          UUID recordId = tool.record(call);
-          if (recordId != null) {
+          for (UUID recordId : tool.records(call)) {
             RecordAccess.Snapshot snapshot = records.find(recordId, null);
             // 없는 기록과 다른 프로젝트의 기록은 같은 모습으로 거절한다
             if (snapshot == null || !snapshot.projectId().equals(connection.projectId())) {
               return new Check(Refusal.NOT_VISIBLE, null, null, action, null);
             }
-            target = new Target(snapshot.id(), snapshot.version());
+            if (target == null) {
+              target = new Target(snapshot.id(), snapshot.version());
+            }
           }
           String resolved = tool.action(call);
           if (!authorization.agentCallable(resolved)) {

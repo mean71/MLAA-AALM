@@ -144,10 +144,10 @@ afterEach(() => {
 });
 
 async function renderPage() {
-  const Stub = createRoutesStub([{ path: '/me/security', Component: SecurityPage }]);
+  const Stub = createRoutesStub([{ path: '/me', Component: SecurityPage }]);
   render(
     <QueryClientProvider client={createQueryClient()}>
-      <Stub initialEntries={['/me/security']} />
+      <Stub initialEntries={['/me?tab=security']} />
     </QueryClientProvider>,
   );
   // 목록을 다 읽을 때까지(그 전에는 표가 뼈대이고 더하기 단추가 꺼져 있다)

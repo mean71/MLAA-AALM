@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { layoutTokens } from '../../shared/styles/generated/layout-tokens';
 import { MEDIA, useMediaQuery } from '../../shared/hooks/use-media-query';
 
 /**
@@ -34,6 +35,25 @@ export function menuMode(
   return state.drawerOpen ? 'drawer' : 'hidden';
 }
 
+/** 정한 펼친 너비 — 이 브라우저에만 남긴다(기본값이면 지운다). 구간과 무관하게 하나다 */
+const WIDTH_KEY = 'mlaa.menu.width';
+
+/** 남은 값이 범위를 벗어나면 버린다 */
+function readWidth(): number | null {
+  try {
+    const value = Number(window.localStorage.getItem(WIDTH_KEY));
+    const { min, max } = menuWidthBounds();
+    return Number.isInteger(value) && value >= min && value <= max ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function menuWidthBounds() {
+  const sizes = layoutTokens.sizes;
+  return { min: sizes['size.sidebar.width-min'], max: sizes['size.sidebar.width-max'] };
+}
+
 function readCollapsed(): boolean {
   try {
     return window.localStorage.getItem(STORAGE_KEY) === '1';
@@ -42,7 +62,19 @@ function readCollapsed(): boolean {
   }
 }
 
-export function useMenuState(): { mode: MenuMode; toggle: () => void; closeDrawer: () => void } {
+export type MenuState = {
+  mode: MenuMode;
+  toggle: () => void;
+  closeDrawer: () => void;
+  /** 정해 둔 펼친 너비(없으면 기본) */
+  width: number | null;
+  /** 끄는 동안 값만 바꾼다 — 남기지 않는다 */
+  preview: (next: { width?: number | null; folded?: boolean }) => void;
+  /** 지금 값을 이 브라우저에 남긴다 */
+  commit: () => void;
+};
+
+export function useMenuState(): MenuState {
   const isDesktop = useMediaQuery(MEDIA.desktop);
   const isTablet = useMediaQuery(MEDIA.tablet);
   const band: WidthBand = isDesktop ? 'desktop' : isTablet ? 'tablet' : 'phone';
@@ -56,6 +88,41 @@ export function useMenuState(): { mode: MenuMode; toggle: () => void; closeDrawe
     }
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [width, setWidth] = useState<number | null>(readWidth);
+
+  // 끄는 동안과 남기는 순간 사이에 다시 그리기를 기다리지 않도록 최신 값을 바로 쥔다
+  const latest = useRef({ width, collapsedOnDesktop, openedOnTablet, band });
+  latest.current = { width, collapsedOnDesktop, openedOnTablet, band };
+  const preview = useCallback(
+    (next: { width?: number | null; folded?: boolean }) => {
+      if (next.width !== undefined) {
+        latest.current.width = next.width;
+        setWidth(next.width);
+      }
+      if (next.folded === undefined) return;
+      if (band === 'desktop') {
+        latest.current.collapsedOnDesktop = next.folded;
+        setCollapsed(next.folded);
+      } else if (band === 'tablet') {
+        latest.current.openedOnTablet = !next.folded;
+        setOpenedOnTablet(!next.folded);
+      }
+    },
+    [band],
+  );
+  const commit = useCallback(() => {
+    const now = latest.current;
+    try {
+      if (now.width === null) window.localStorage.removeItem(WIDTH_KEY);
+      else window.localStorage.setItem(WIDTH_KEY, String(now.width));
+      if (now.band === 'desktop')
+        window.localStorage.setItem(STORAGE_KEY, now.collapsedOnDesktop ? '1' : '0');
+      else if (now.band === 'tablet')
+        window.localStorage.setItem('mlaa.menu.tablet.open', now.openedOnTablet ? '1' : '0');
+    } catch {
+      // 남기지 못해도 이번 화면에서는 바뀐다
+    }
+  }, []);
 
   const toggle = useCallback(() => {
     if (band === 'desktop') {
@@ -99,5 +166,8 @@ export function useMenuState(): { mode: MenuMode; toggle: () => void; closeDrawe
     mode: menuMode(band, { collapsedOnDesktop, openedOnTablet, drawerOpen }),
     toggle,
     closeDrawer,
+    width,
+    preview,
+    commit,
   };
 }

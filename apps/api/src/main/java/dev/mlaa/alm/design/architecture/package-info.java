@@ -5,6 +5,7 @@
     displayName = "아키텍처 설계",
     allowedDependencies = {
       "records :: api",
+      "records :: spi",
       "permission :: api",
       "audit :: api",
       "global :: common",

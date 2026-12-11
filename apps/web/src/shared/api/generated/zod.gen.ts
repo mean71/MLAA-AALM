@@ -984,7 +984,8 @@ export const zAssignment = z.object({
 export const zShownAssignee = z.object({
     member_id: z.uuid(),
     source_record_id: z.uuid(),
-    inherited: z.boolean()
+    inherited: z.boolean(),
+    can_edit: z.boolean().readonly().optional()
 });
 
 /**
@@ -1450,7 +1451,8 @@ export const zFieldValuesJi = z.object({
         'opt.name': z.string(),
         'opt.effect': z.string(),
         'opt.cost': z.string().optional(),
-        'opt.follow': z.string().optional()
+        'opt.follow': z.string().optional(),
+        'opt.no': z.string().max(50).optional()
     })).optional(),
     jb_lines: z.array(z.object({
         line_id: z.int().gte(1).optional(),
@@ -1469,8 +1471,10 @@ export const zFieldValuesJi = z.object({
             '미확인',
             '해당 없음',
             '판정 완료'
-        ]).optional()
-    })).optional()
+        ]).optional(),
+        'jb.no': z.string().max(50).optional()
+    })).optional(),
+    'ji.close_reason': z.string().max(20000).optional()
 });
 
 /**
@@ -1478,7 +1482,7 @@ export const zFieldValuesJi = z.object({
  */
 export const zFieldValuesWbs = z.object({
     'wbs.name': z.string(),
-    'wbs.done': z.string(),
+    'wbs.done': z.string().optional(),
     'wbs.status': z.enum([
         '진행 중',
         '완료',
@@ -1493,7 +1497,18 @@ export const zFieldValuesWbs = z.object({
     'wbs.start_plan': z.iso.date().optional(),
     'wbs.due': z.iso.date().optional(),
     'wbs.size': z.string().optional(),
-    'wbs.order': z.int()
+    'wbs.order': z.int(),
+    'wbs.phase': z.enum([
+        '기획·요구',
+        '설계',
+        '개발',
+        '시험',
+        '배포·운영',
+        '관리'
+    ]).optional(),
+    'wbs.code': z.string().max(100).optional(),
+    'wbs.actual_start_src': z.iso.date().optional(),
+    'wbs.actual_end_src': z.iso.date().optional()
 });
 
 /**
@@ -1646,7 +1661,12 @@ export const zJudgmentAnswerResult = z.object({
  */
 export const zWorkPredecessor = z.object({
     id: z.uuid(),
-    wbs_no: z.string()
+    wbs_no: z.string(),
+    kind: z.enum([
+        '산출물 의존',
+        '실행 선행',
+        '검증 의존'
+    ])
 });
 
 /**
@@ -1671,6 +1691,14 @@ export const zWorkItem = z.object({
         '준비 안 됨'
     ]).readonly(),
     wbs_no: z.string().optional(),
+    phase: z.enum([
+        '기획·요구',
+        '설계',
+        '개발',
+        '시험',
+        '배포·운영',
+        '관리'
+    ]).readonly().optional(),
     linked_requirements: z.array(zRecordRef).optional(),
     acc_id: z.uuid().optional(),
     recheck: z.boolean().optional(),
@@ -1893,7 +1921,8 @@ export const zDecisionLinked = z.object({
     id: z.uuid(),
     no: z.string(),
     title: z.string().optional(),
-    clause: z.string().optional()
+    clause: z.string().optional(),
+    planned: z.boolean().optional()
 });
 
 /**
@@ -1907,7 +1936,11 @@ export const zDecisionItem = z.object({
     approved_version: z.int().gte(1).optional(),
     state: z.string().readonly(),
     field_values: zFieldValuesDec,
-    superseded: z.enum(['일부 대체', '전부 대체']).optional(),
+    superseded: z.enum([
+        '일부 대체',
+        '전부 대체',
+        '대체 예정'
+    ]).optional(),
     replaces: z.array(zDecisionLinked).optional(),
     replaced_by: z.array(zDecisionLinked).optional(),
     related_requirements: z.array(zDecisionLinked).optional()
@@ -2129,6 +2162,64 @@ export const zArchitectureView = z.object({
     environments: z.array(z.string()),
     elements: z.array(zArchitectureElement),
     relations: z.array(zArchitectureRelation)
+});
+
+/**
+ * 코드 구조의 요소 한 줄 — 컨테이너 · 공유 코드 · 컴포넌트 · 계층 · 규칙 틀의 지금 판(기록 칸 그대로)
+ */
+export const zArchitectureStructureElement = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string(),
+    description: z.string().optional(),
+    kind: z.enum([
+        '컨테이너',
+        '공유 코드',
+        '컴포넌트',
+        '계층',
+        '규칙 틀'
+    ]),
+    comp_kind: z.string().optional(),
+    folder: z.string().optional(),
+    code_root: z.string().optional(),
+    layout: z.string().optional(),
+    frame_id: z.uuid().optional(),
+    frame_ver: z.int().optional(),
+    public: z.string().optional(),
+    required_folder: z.string().optional(),
+    exc_kind: z.string().optional(),
+    exc_rule: z.string().optional(),
+    exc_reason: z.string().optional(),
+    review_on: z.iso.date().optional(),
+    allow_state: z.string().optional(),
+    parent_id: z.uuid().optional(),
+    version: z.int(),
+    approved: z.boolean()
+});
+
+/**
+ * 허용 의존 관계 한 줄 — 아키텍처 관계의 지금 판(기록 칸 그대로)
+ */
+export const zArchitectureStructureRelation = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    from_id: z.uuid(),
+    to_id: z.uuid(),
+    what: z.string().optional(),
+    dir: z.string().optional(),
+    tech: z.string().optional(),
+    scope: z.string().optional(),
+    exc_reason: z.string().optional(),
+    review_on: z.iso.date().optional(),
+    version: z.int()
+});
+
+/**
+ * 코드 구조 — 구조 요소와 허용 의존(기록에서 읽기만, 저장하지 않음). 경로 · 물려받음 · 레이어 행렬은 화면이 계산한다
+ */
+export const zArchitectureStructure = z.object({
+    elements: z.array(zArchitectureStructureElement),
+    relations: z.array(zArchitectureStructureRelation)
 });
 
 /**
@@ -2917,6 +3008,215 @@ export const zHomeSummary = z.object({
 });
 
 /**
+ * 기록 하나를 가리키는 번호와 이름
+ */
+export const zModuleSpecRef = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    name: z.string()
+});
+
+/**
+ * 틀의 계층
+ */
+export const zModuleSpecLayer = z.object({
+    id: z.uuid(),
+    name: z.string(),
+    folder: z.string().optional()
+});
+
+/**
+ * 이 모듈의 API
+ */
+export const zModuleSpecApi = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    method: z.string(),
+    path: z.string(),
+    permission: z.string().optional()
+});
+
+/**
+ * 이 모듈의 API가 낼 수 있는 오류 코드
+ */
+export const zModuleSpecError = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    code: z.string(),
+    http: z.string(),
+    message: z.string()
+});
+
+/**
+ * 프로그램 · API에서 테이블로 가는 「다룸」 연결 한 줄
+ */
+export const zModuleSpecTable = z.object({
+    table_id: z.uuid(),
+    table_no: z.string(),
+    table_name: z.string(),
+    from_id: z.uuid(),
+    from_no: z.string(),
+    from_kind: z.string(),
+    from_name: z.string()
+});
+
+/**
+ * 이 모듈의 프로그램
+ */
+export const zModuleSpecProgram = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    name: z.string(),
+    kind: z.string().optional(),
+    layer: z.string().optional()
+});
+
+/**
+ * 종류마다의 프로그램 수
+ */
+export const zModuleSpecKindCount = z.object({
+    kind: z.string(),
+    count: z.int()
+});
+
+/**
+ * 모듈 아래의 공개 요소
+ */
+export const zModuleSpecPublic = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    name: z.string(),
+    element_kind: z.string(),
+    folder: z.string().optional()
+});
+
+/**
+ * 모듈 명세 — 저장하지 않고 조회 때 모은다(휴지통의 기록은 빠짐). 많아질 수 있는 목록은 50줄에서 끊고 전체 수를 함께 낸다
+ */
+export const zModuleSpec = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    name: z.string(),
+    version: z.int(),
+    state: z.string(),
+    responsibility: z.string().optional(),
+    spec: z.string().optional(),
+    folder: z.string().optional(),
+    group: z.string().optional(),
+    container: z.string().optional(),
+    frame: z.string().optional(),
+    frame_version: z.int().optional(),
+    layout: z.string().optional(),
+    layers: z.array(zModuleSpecLayer),
+    public_elements: z.array(zModuleSpecPublic),
+    apis: z.array(zModuleSpecApi),
+    api_total: z.int(),
+    errors: z.array(zModuleSpecError),
+    error_total: z.int(),
+    tables: z.array(zModuleSpecTable),
+    table_total: z.int(),
+    programs: z.array(zModuleSpecProgram),
+    program_total: z.int(),
+    program_kinds: z.array(zModuleSpecKindCount),
+    prior_modules: z.array(zModuleSpecRef),
+    next_modules: z.array(zModuleSpecRef)
+});
+
+export const zTechStackCounts = z.object({
+    required: z.int(),
+    filled: z.int(),
+    not_applicable: z.int(),
+    missing: z.int(),
+    version_missing: z.int()
+});
+
+export const zTechStackItem = z.object({
+    id: z.string(),
+    name: z.string(),
+    level: z.string(),
+    why: z.string(),
+    values: z.array(z.string()).optional(),
+    visible: z.boolean(),
+    required: z.boolean(),
+    followed_by: z.string().optional(),
+    version_required: z.boolean(),
+    state: z.string().optional()
+});
+
+export const zTechStackGroup = z.object({
+    id: z.string(),
+    name: z.string(),
+    visible: z.boolean(),
+    missing: z.int(),
+    version_missing: z.int(),
+    items: z.array(zTechStackItem)
+});
+
+export const zTechStackUsed = z.object({
+    link_id: z.uuid(),
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string()
+});
+
+export const zTechStackBasis = z.object({
+    link_id: z.uuid(),
+    endable: z.boolean(),
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string(),
+    context: z.string().optional(),
+    options: z.string().optional(),
+    result: z.string().optional()
+});
+
+export const zTechStackSelection = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    name: z.string(),
+    description: z.string().optional(),
+    phase: z.string(),
+    std_item: z.string().optional(),
+    sel_state: z.string(),
+    na_reason: z.string().optional(),
+    app_id: z.uuid().optional(),
+    stage: z.string().optional(),
+    icon: z.string().optional(),
+    tech_ver: z.string().optional(),
+    pin: z.string().optional(),
+    eol: z.string().optional(),
+    license: z.string().optional(),
+    version_missing: z.boolean(),
+    used_by: z.array(zTechStackUsed),
+    decisions: z.array(zTechStackBasis),
+    version: z.int(),
+    approved: z.boolean()
+});
+
+export const zTechStackApp = z.object({
+    id: z.uuid(),
+    no: z.string(),
+    title: z.string(),
+    ckind: z.string().optional(),
+    version: z.int()
+});
+
+export const zTechStackPlacement = z.object({
+    link_id: z.uuid(),
+    node_id: z.uuid(),
+    container_id: z.uuid()
+});
+
+export const zArchitectureStack = z.object({
+    catalog_version: z.string(),
+    counts: zTechStackCounts,
+    groups: z.array(zTechStackGroup),
+    selections: z.array(zTechStackSelection),
+    apps: z.array(zTechStackApp),
+    placements: z.array(zTechStackPlacement)
+});
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -3201,6 +3501,23 @@ export const zTraceLinkItemWritable = z.object({
 });
 
 /**
+ * 보이는 담당(계산 · 저장 안 함) — 직접 담당이 있으면 그것, 없으면 소속 기능 영역의 직접 담당을 물려받음. 둘 다 없으면 이 칸이 빔
+ */
+export const zShownAssigneeWritable = z.object({
+    member_id: z.uuid(),
+    source_record_id: z.uuid(),
+    inherited: z.boolean()
+});
+
+/**
+ * 기록의 담당
+ */
+export const zAssignmentViewWritable = z.object({
+    direct_assignment: zAssignment.optional(),
+    shown_assignee: zShownAssigneeWritable.optional()
+});
+
+/**
  * 결재 요청 하나 — 기록 한 버전의 승인 요청. 상태는 저장하지 않고 계산
  */
 export const zApprovalRequestItemWritable = z.object({
@@ -3213,6 +3530,24 @@ export const zApprovalRequestItemWritable = z.object({
     target_version: z.int().gte(1),
     requester_id: z.uuid(),
     at: z.iso.datetime()
+});
+
+export const zImpactPreviewItemWritable = z.object({
+    cause_id: z.uuid(),
+    cause_version: z.int(),
+    record_id: z.uuid(),
+    kind: z.string(),
+    no: z.string(),
+    title: z.string().max(200).optional(),
+    version: z.int(),
+    via_kind: z.string(),
+    via_field: z.string().optional(),
+    via_version: z.int(),
+    from_item: z.string().optional(),
+    to_item: z.string().optional(),
+    assignee: zShownAssigneeWritable.optional(),
+    state: z.enum(['생김', '이미 열림']),
+    archived: z.boolean().optional()
 });
 
 export const zImpactPreviewWritable = z.object({
@@ -3242,7 +3577,7 @@ export const zImpactPreviewWritable = z.object({
         max_depth: z.int(),
         cut_off: z.boolean()
     }),
-    items: z.array(zImpactPreviewItem),
+    items: z.array(zImpactPreviewItemWritable),
     total: z.int(),
     page: z.int(),
     size: z.int()
@@ -3328,7 +3663,8 @@ export const zFieldValuesJiWritable = z.object({
         'opt.name': z.string(),
         'opt.effect': z.string(),
         'opt.cost': z.string().optional(),
-        'opt.follow': z.string().optional()
+        'opt.follow': z.string().optional(),
+        'opt.no': z.string().max(50).optional()
     })).optional(),
     jb_lines: z.array(z.object({
         line_id: z.int().gte(1).optional(),
@@ -3348,8 +3684,10 @@ export const zFieldValuesJiWritable = z.object({
             '미확인',
             '해당 없음',
             '판정 완료'
-        ]).optional()
-    })).optional()
+        ]).optional(),
+        'jb.no': z.string().max(50).optional()
+    })).optional(),
+    'ji.close_reason': z.string().max(20000).optional()
 });
 
 /**
@@ -3362,7 +3700,11 @@ export const zDecisionItemWritable = z.object({
     version: z.int().gte(1),
     approved_version: z.int().gte(1).optional(),
     field_values: zFieldValuesDecWritable,
-    superseded: z.enum(['일부 대체', '전부 대체']).optional(),
+    superseded: z.enum([
+        '일부 대체',
+        '전부 대체',
+        '대체 예정'
+    ]).optional(),
     replaces: z.array(zDecisionLinked).optional(),
     replaced_by: z.array(zDecisionLinked).optional(),
     related_requirements: z.array(zDecisionLinked).optional()
@@ -3404,7 +3746,7 @@ export const zWorkItemWritable = z.object({
     overdue: z.boolean().optional(),
     children_done: z.int().optional(),
     children_left: z.int().optional(),
-    assignee: zShownAssignee.optional(),
+    assignee: zShownAssigneeWritable.optional(),
     predecessors: z.array(zWorkPredecessor).optional()
 });
 
@@ -3443,7 +3785,7 @@ export const zRiskItemWritable = z.object({
         '닫힘'
     ]),
     risk_state_at: z.iso.datetime().optional(),
-    assignee: zShownAssignee.optional(),
+    assignee: zShownAssigneeWritable.optional(),
     related: z.array(zRecordRef).optional(),
     overdue: z.boolean().optional()
 });
@@ -3465,7 +3807,7 @@ export const zTechDebtItemWritable = z.object({
         '닫힘'
     ]),
     risk_state_at: z.iso.datetime().optional(),
-    assignee: zShownAssignee.optional(),
+    assignee: zShownAssigneeWritable.optional(),
     related: z.array(zRecordRef).optional()
 });
 
@@ -3992,6 +4334,7 @@ export const zGetMeResponse = z.object({
     member_name: z.string().max(200).optional(),
     mem_id: z.uuid().optional(),
     email: z.string().max(254).optional(),
+    mem_ver: z.int().optional(),
     role_id: z.uuid().optional(),
     scope_kind: z.enum([
         '조직',
@@ -4002,6 +4345,25 @@ export const zGetMeResponse = z.object({
     project_name: z.string().max(200).optional(),
     org_id: z.uuid().optional(),
     org_name: z.string().max(200).optional()
+});
+
+export const zPatchMeBody = z.object({
+    member_name: z.string().min(1).max(200),
+    mem_ver: z.int().gte(1)
+});
+
+export const zPatchMeHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 성공 — 고친 뒤의 이름과 구성원 버전
+ */
+export const zPatchMeResponse = z.object({
+    mem_id: z.uuid(),
+    member_name: z.string().max(200),
+    mem_ver: z.int()
 });
 
 export const zGetMeSecurityQuery = z.object({
@@ -8304,7 +8666,8 @@ export const zPostRecordsRecordIdJudgmentCloseBody = z.object({
         '취소',
         '반영 확인'
     ]).nullable(),
-    base_version: z.int().gte(1)
+    base_version: z.int().gte(1),
+    close_reason: z.string().max(20000).optional()
 });
 
 export const zPostRecordsRecordIdJudgmentCloseHeaders = z.object({
@@ -8696,6 +9059,28 @@ export const zGetProjectsProjectIdArchitectureDriversPath = z.object({
  */
 export const zGetProjectsProjectIdArchitectureDriversResponse = zArchitectureDrivers;
 
+export const zGetProjectsProjectIdArchitectureStructurePath = z.object({
+    project_id: z.uuid()
+});
+
+export const zGetProjectsProjectIdArchitectureStructureQuery = z.object({
+    container: z.uuid().optional()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdArchitectureStructureResponse = zArchitectureStructure;
+
+export const zGetProjectsProjectIdArchitectureStackPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdArchitectureStackResponse = zArchitectureStack;
+
 export const zGetProjectsProjectIdScreensPath = z.object({
     project_id: z.uuid()
 });
@@ -8775,6 +9160,16 @@ export const zGetProjectsProjectIdDetailedDesignSummaryPath = z.object({
  * 성공
  */
 export const zGetProjectsProjectIdDetailedDesignSummaryResponse = zDetailedDesignSummary;
+
+export const zGetProjectsProjectIdDetailedDesignModulesModuleIdPath = z.object({
+    project_id: z.uuid(),
+    module_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdDetailedDesignModulesModuleIdResponse = zModuleSpec;
 
 export const zGetProjectsProjectIdAuthzDesignsMatrixPath = z.object({
     project_id: z.uuid()
@@ -8910,4 +9305,45 @@ export const zGetRecordsRecordIdInterfaceLinksResponse = z.object({
     total: z.int(),
     page: z.int(),
     size: z.int()
+});
+
+export const zGetProjectsProjectIdAgentConnectionsPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdAgentConnectionsResponse = z.object({
+    mcp_url: z.string().optional(),
+    items: z.array(z.object({
+        id: z.uuid(),
+        name: z.string(),
+        client_name: z.string(),
+        scope_write: z.boolean(),
+        connected_at: z.iso.datetime(),
+        state: z.enum([
+            '유효',
+            '만료됨',
+            '철회됨'
+        ]),
+        revoked_at: z.iso.datetime().optional()
+    }))
+});
+
+export const zPostProjectsProjectIdAgentConnectionsConnectionIdDisconnectHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostProjectsProjectIdAgentConnectionsConnectionIdDisconnectPath = z.object({
+    project_id: z.uuid(),
+    connection_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zPostProjectsProjectIdAgentConnectionsConnectionIdDisconnectResponse = z.object({
+    id: z.uuid()
 });

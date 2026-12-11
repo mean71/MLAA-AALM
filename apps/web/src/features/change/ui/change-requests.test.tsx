@@ -320,7 +320,9 @@ test('바뀐 칸만 남긴다 — 딸린 줄(배열)은 견주지 않는다', ()
 test('목록은 상태 = 열림이 기본이고, 상태를 「모두」로 바꾸면 닫힌 요청도 보인다 — 조건은 서버로 보낸다', async () => {
   renderAt('/projects/p1/changes');
   // 머리의 수는 서버가 센 열림 수 / 전체 수
-  expect(await screen.findByRole('heading', { name: '변경 요청 1 / 3' })).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: '변경 요청 — 열림 1 · 전체 3' }),
+  ).toBeInTheDocument();
   const table = screen.getByRole('table', { name: '변경 요청 표' });
   expect(within(table).getByText('측정 단위를 분명히')).toBeInTheDocument();
   expect(await within(table).findByRole('cell', { name: '올린 사람' })).toBeInTheDocument();
@@ -329,16 +331,27 @@ test('목록은 상태 = 열림이 기본이고, 상태를 「모두」로 바�
 
   fireEvent.change(screen.getByLabelText('상태'), { target: { value: '모두' } });
   expect(await within(table).findByText('옛 요청')).toBeInTheDocument();
-  // 받지 않는 조건(거르기 · 묶기)은 보내지 않는다
-  expect(listQueries.every((q) => !q.has('filter') && !q.has('group'))).toBe(true);
+  fireEvent.change(screen.getByLabelText('대상 기록 종류'), { target: { value: '요구' } });
+  await waitFor(() => expect(listQueries.at(-1)?.get('kind')).toBe('요구'));
+  // 거르기 풀기는 기본 조건(상태 = 열림 · 모든 종류)으로 돌린다
+  fireEvent.click(screen.getByRole('button', { name: '거르기 풀기' }));
+  expect(screen.getByLabelText('상태')).toHaveValue('열림');
+  expect(screen.getByLabelText('대상 기록 종류')).toHaveValue('');
+  // 묶기는 묶을 열을 앞에 둔 정렬로 보내고 묶음 머리를 보인다 — group 파라미터는 보내지 않는다
+  fireEvent.change(screen.getByLabelText('상태'), { target: { value: '모두' } });
+  fireEvent.change(screen.getByLabelText('묶기'), { target: { value: 'status' } });
+  await waitFor(() => expect(listQueries.at(-1)?.get('sort')).toBe('status,-at'));
+  expect(await within(table).findByRole('button', { name: /반영됨 · / })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('반영 종류'), { target: { value: '승인본 변경' } });
+  await waitFor(() => expect(listQueries.at(-1)?.get('filter')).toBe('apply_kind:eq:승인본 변경'));
+  expect(listQueries.every((q) => !q.has('group'))).toBe(true);
 });
 
 test('글자 찾기 · 정렬은 서버 조건으로 보내고 1쪽부터 다시 읽는다', async () => {
   renderAt('/projects/p1/changes');
   const table = await screen.findByRole('table', { name: '변경 요청 표' });
   fireEvent.change(screen.getByLabelText('상태'), { target: { value: '모두' } });
-  fireEvent.change(screen.getByLabelText('글자로 찾기'), { target: { value: '옛' } });
-  fireEvent.click(screen.getByRole('button', { name: '찾기' }));
+  fireEvent.change(screen.getByLabelText('검색어'), { target: { value: '옛' } });
   expect(await within(table).findByText('옛 요청')).toBeInTheDocument();
   await waitFor(() => expect(within(table).queryByText('반영한 요청')).not.toBeInTheDocument());
   expect(listQueries.at(-1)?.get('q')).toBe('옛');

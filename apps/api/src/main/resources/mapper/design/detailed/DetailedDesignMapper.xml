@@ -171,4 +171,131 @@
     select action_id, role_id, value, rule, reason, basis from mlaa.authz_design_cell
      where rec_id = #{id} and ver = #{version} order by no
   </select>
+  <select id="sequenceParticipantExists" resultType="boolean">
+    select exists (
+      select 1
+      from mlaa.record r
+      join mlaa.record_version v on v.rec_id = r.id
+                                and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+      where r.id = #{id} and r.project_id = #{projectId} and r.kind = '아키텍처 요소' and r.trashed_at is null
+        and v.field_values ->> 'ael.kind' in ('사람', '컨테이너', '바깥 시스템'))
+  </select>
+
+  <select id="apiExists" resultType="boolean">
+    select exists (
+      select 1 from mlaa.record
+      where id = #{id} and project_id = #{projectId} and kind = 'API' and trashed_at is null)
+  </select>
+
+  <!-- 모듈 명세 한 장 — 모듈 요소와 그것을 가리키는 기록의 지금 버전에서 모은다. 휴지통의 기록은 빠진다.
+       모듈이 아니면(없음 · 휴지통 · 다른 종류) 줄이 없다. 많아질 수 있는 목록은 50줄에서 끊고 전체 수를 함께 낸다 -->
+  <select id="moduleSpec" resultType="string">
+    with recursive live as (
+      select r.id, r.kind, r.no, v.ver, v.title as name, v.field_values as f
+        from mlaa.record r
+        join mlaa.record_version v
+          on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+       where r.project_id = #{projectId} and r.trashed_at is null and r.purged_at is null
+         and r.kind in ('아키텍처 요소', '아키텍처 관계', 'API', '프로그램 설계', '오류 코드', '테이블')
+    ),
+    el as (select * from live where kind = '아키텍처 요소'),
+    m as (
+      select * from el
+       where id = #{moduleId} and f ->> 'ael.kind' = '컴포넌트' and f ->> 'ael.comp_kind' = '모듈'
+    ),
+    up as (
+      select e.id, e.name, e.f, 1 as depth from m join el e on e.id::text = m.f ->> 'ael.parent'
+      union all
+      select e.id, e.name, e.f, up.depth + 1 from up join el e on e.id::text = up.f ->> 'ael.parent'
+       where up.depth &lt; 10
+    ),
+    app as (select * from up where f ->> 'ael.kind' in ('컨테이너', '공유 코드') order by depth limit 1),
+    frame as (
+      select coalesce(m.f ->> 'ael.frame', (select f ->> 'ael.frame' from app)) as id,
+             coalesce(m.f ->> 'ael.frame_ver', (select f ->> 'ael.frame_ver' from app)) as ver
+        from m
+    ),
+    api as (select l.* from live l join m on l.f ->> 'api.module' = m.id::text where l.kind = 'API'),
+    program as (select l.* from live l join m on l.f ->> 'pgm.module' = m.id::text where l.kind = '프로그램 설계'),
+    error as (
+      select e.* from live e
+       where e.kind = '오류 코드'
+         and e.id in (select x.err_id from mlaa.api_error_line x join api a on x.rec_id = a.id and x.ver = a.ver)
+    ),
+    handles as (
+      select distinct t.id as table_id, t.no as table_no, t.name as table_name,
+             s.id as from_id, s.no as from_no, s.kind as from_kind, s.name as from_name
+        from (select * from api union all select * from program) s
+        join mlaa.trace_link k on k.from_id = s.id and k.kind = '다룸' and k.ended_at is null
+        join live t on t.id = k.to_id and t.kind = '테이블'
+    ),
+    allowed as (
+      select f ->> 'arl.from' as from_id, f ->> 'arl.to' as to_id
+        from live where kind = '아키텍처 관계' and f ->> 'arl.kind' = '허용 의존'
+    ),
+    module as (select * from el where f ->> 'ael.kind' = '컴포넌트' and f ->> 'ael.comp_kind' = '모듈')
+    select jsonb_strip_nulls(jsonb_build_object(
+      'id', m.id, 'no', m.no, 'name', m.name, 'version', m.ver,
+      'state', case when a.approved_ver is null then '초안' when a.approved_ver = m.ver then '승인' else '승인 뒤 고침' end,
+      'responsibility', m.f ->> 'ael.resp',
+      'spec', m.f ->> 'ael.spec',
+      'folder', m.f ->> 'ael.folder',
+      'group', (select name from up where depth = 1 and f ->> 'ael.comp_kind' = '묶음 폴더'),
+      'container', (select name from app),
+      'frame', (select e.name from el e, frame where e.id::text = frame.id),
+      'frame_version', (select frame.ver::int from frame),
+      'layout', (select f ->> 'ael.layout' from app),
+      'layers', (
+        select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'folder', e.f ->> 'ael.folder')
+                                  order by length(e.no), e.no), '[]'::jsonb)
+          from el e, frame
+         where e.f ->> 'ael.kind' = '계층'
+           and e.f ->> 'ael.parent' = coalesce(frame.id, (select id::text from app))),
+      'public_elements', (
+        select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'no', e.no, 'name', e.name,
+                                                     'element_kind', coalesce(e.f ->> 'ael.comp_kind', e.f ->> 'ael.kind'),
+                                                     'folder', e.f ->> 'ael.folder')
+                                  order by length(e.no), e.no), '[]'::jsonb)
+          from el e where e.f ->> 'ael.parent' = m.id::text and e.f ->> 'ael.public' = '공개'),
+      'apis', (
+        select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'no', x.no, 'method', x.f ->> 'api.method',
+                                                     'path', x.f ->> 'api.path', 'permission', x.f ->> 'api.perm')
+                                  order by length(x.no), x.no), '[]'::jsonb)
+          from (select * from api order by length(no), no limit 50) x),
+      'api_total', (select count(*) from api),
+      'errors', (
+        select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'no', x.no, 'code', x.f ->> 'erc.code',
+                                                     'http', x.f ->> 'erc.http', 'message', x.f ->> 'erc.message')
+                                  order by length(x.no), x.no), '[]'::jsonb)
+          from (select * from error order by length(no), no limit 50) x),
+      'error_total', (select count(*) from error),
+      'tables', (
+        select coalesce(jsonb_agg(to_jsonb(x) order by length(x.table_no), x.table_no, length(x.from_no), x.from_no), '[]'::jsonb)
+          from (select * from handles order by length(table_no), table_no, from_no limit 50) x),
+      'table_total', (select count(*) from handles),
+      'programs', (
+        select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'no', x.no, 'name', x.name, 'kind', x.f ->> 'pgm.kind',
+                                                     'layer', (select e.name from el e where e.id::text = x.f ->> 'pgm.layer'))
+                                  order by length(x.no), x.no), '[]'::jsonb)
+          from (select * from program order by length(no), no limit 50) x),
+      'program_total', (select count(*) from program),
+      'program_kinds', (
+        select coalesce(jsonb_agg(jsonb_build_object('kind', x.kind, 'count', x.n) order by x.n desc, x.kind), '[]'::jsonb)
+          from (select coalesce(f ->> 'pgm.kind', '') as kind, count(*) as n from program group by 1) x),
+      'prior_modules', (
+        select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'no', o.no, 'name', o.name)
+                                  order by length(o.no), o.no), '[]'::jsonb)
+          from module o
+         where o.id &lt;&gt; m.id
+           and exists (select 1 from allowed d where d.from_id = m.id::text and d.to_id = o.id::text)),
+      'next_modules', (
+        select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'no', o.no, 'name', o.name)
+                                  order by length(o.no), o.no), '[]'::jsonb)
+          from module o
+         where o.id &lt;&gt; m.id
+           and exists (select 1 from allowed d where d.from_id = o.id::text and d.to_id = m.id::text))
+    ))::text
+      from m
+      left join mlaa.v_record_approved a on a.rec_id = m.id
+  </select>
 </mapper>

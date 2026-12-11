@@ -595,3 +595,300 @@ test('실제 DB의 정의 글을 읽어 설계와 견주고, 짝을 손으로 �
   expect(failures).toEqual([]);
   await memberContext.close();
 });
+
+const VALUE_DDL = `
+CREATE TABLE app.organization (id uuid NOT NULL PRIMARY KEY, name text NOT NULL);
+CREATE TABLE app.member_account (id uuid NOT NULL PRIMARY KEY, email text NOT NULL);
+`;
+
+test('DB 값을 설계에 적는다 — 추정 짝을 물리 이름으로 적으면 이름 짝이 되고, 형 미정 칸을 채우면 0이 된다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const tag = String(Date.now());
+  const { member, memberContext, projectId } = await memberProject(page, context, browser, tag);
+  const failures = collectFailures(member);
+  const base = `/projects/${projectId}/design/data`;
+  // 설계: 「조직」은 물리 이름이 있고(이름 짝) 형이 하나 빔, 「구성원 계정」은 물리 이름이 없고 컬럼 이름만 있음(추정 짝)
+  const org = uuid7();
+  const account = uuid7();
+  const table = (id: string, name: string, pname?: string) => ({
+    op: '만들기',
+    client_key: id,
+    record_id: id,
+    kind: '테이블',
+    title: name,
+    field_values: {
+      'tbl.lname': name,
+      'tbl.type': '기본',
+      'tbl.view': '둘 다',
+      ...(pname ? { 'tbl.pname': pname } : {}),
+    },
+  });
+  const column = (tableId: string, order: number, pname: string, ptype?: string) => {
+    const id = uuid7();
+    return {
+      op: '만들기',
+      client_key: id,
+      record_id: id,
+      kind: '컬럼',
+      title: pname,
+      field_values: {
+        'col.table': tableId,
+        'col.order': order,
+        'col.lname': pname,
+        'col.pname': pname,
+        ...(ptype ? { 'col.ptype': ptype } : {}),
+        'col.notnull': true,
+        'col.pii': false,
+        'col.enc': false,
+        'col.view': '둘 다',
+      },
+    };
+  };
+  await write(member.request, memberContext, `/api/v1/projects/${projectId}/records:batch`, {
+    mode: '전부 아니면 없음',
+    items: [
+      table(org, '조직', 'organization'),
+      table(account, '구성원 계정'),
+      column(org, 1, 'id'),
+      column(org, 2, 'name', 'text'),
+      column(account, 1, 'id'),
+      column(account, 2, 'email'),
+    ],
+  });
+  const compare = member.getByRole('region', { name: '스키마 비교' });
+
+  await test.step('정의 글을 읽으면 추정 짝 줄에 고르기 칸과 [이 짝으로 적기]가 있다', async () => {
+    await member.goto(`${base}?tab=compare`);
+    await member.getByLabel('정의 글(DDL)').fill(VALUE_DDL);
+    await member.getByRole('button', { name: '읽기' }).click();
+    await expect(compare).toContainText(/짝이 맞은 테이블 2\(이름 짝 1 · 추정 짝 1\)/);
+    await expect(
+      member.getByRole('checkbox', { name: '구성원 계정 ↔ app.member_account 짝 고르기' }),
+    ).toBeVisible();
+    await expect(
+      member.getByRole('button', { name: '형 미정 1칸을 DB 값으로 채우기' }),
+    ).toBeVisible();
+    expect(await unnamed(member)).toEqual([]);
+    await shot(member, 'DB값-추정-짝');
+  });
+
+  await test.step('쓰기 권한이 없는 계정에는 적기 · 채우기 단추와 고르기 칸이 없다', async () => {
+    const viewerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const viewer = await viewerContext.newPage();
+    const issued = await issueMember(page, `${tag}-v`, '조회자', `데이터 설계 ${tag.slice(-6)}`);
+    await addVirtualAuthenticator(viewerContext, viewer);
+    await activateMember(viewer, issued, { standInForCheck: false });
+    await viewer.goto(`${base}?tab=compare`);
+    await viewer.getByLabel('정의 글(DDL)').fill(VALUE_DDL);
+    await viewer.getByRole('button', { name: '읽기' }).click();
+    const seen = viewer.getByRole('region', { name: '스키마 비교' });
+    await expect(seen).toContainText(/짝이 맞은 테이블 2\(이름 짝 1 · 추정 짝 1\)/);
+    await expect(seen.getByRole('table', { name: '스키마 비교 표' })).toContainText('추정 짝');
+    await expect(seen.getByRole('checkbox')).toHaveCount(0);
+    await expect(seen.getByRole('button', { name: /적기/ })).toHaveCount(0);
+    await expect(seen.getByRole('button', { name: /채우기/ })).toHaveCount(0);
+    await viewerContext.close();
+  });
+
+  await test.step('추정 짝 하나를 적으면 이름 짝이 된다', async () => {
+    await member
+      .getByRole('button', { name: '구성원 계정을(를) app.member_account(으)로 적기' })
+      .click();
+    const confirm = member.getByRole('group', { name: '적기 확인' });
+    await expect(confirm).toContainText(
+      '설계 테이블 구성원 계정의 물리 이름을 app.member_account(으)로 적습니다(새 버전)',
+    );
+    await expect(confirm.getByRole('button', { name: '적기' })).toBeFocused();
+    await shot(member, 'DB값-확인-줄');
+    await confirm.getByRole('button', { name: '적기' }).click();
+    await expect(member.getByText('적었습니다 — 테이블 1 · 컬럼 0(새 버전)')).toBeVisible();
+    await expect(compare).toContainText(/짝이 맞은 테이블 2\(이름 짝 2 · 추정 짝 0\)/);
+    await expect(compare.getByRole('checkbox')).toHaveCount(0);
+  });
+
+  await test.step('형 미정 칸을 DB 값으로 채우면 형 미정이 0이 된다 — 값이 있던 칸은 그대로', async () => {
+    await member.getByRole('button', { name: '형 미정 3칸을 DB 값으로 채우기' }).click();
+    const confirm = member.getByRole('group', { name: '적기 확인' });
+    await expect(confirm).toContainText('컬럼 기록 3개에 새 버전');
+    await confirm.getByRole('button', { name: '적기' }).click();
+    await expect(member.getByText('적었습니다 — 테이블 0 · 컬럼 3(새 버전)')).toBeVisible();
+    await expect(member.getByRole('button', { name: /^형 미정 \d+칸/ })).toHaveCount(0);
+    await expect(compare).toContainText(/짝 가운데 같음 2 · 정의가 다름 0/);
+    await member.getByRole('button', { name: '조직 컬럼 보기' }).click();
+    const columns = member.getByRole('table', { name: '조직 컬럼 대조' });
+    await expect(columns).not.toContainText('형 미정');
+  });
+
+  expect(failures).toEqual([]);
+  await memberContext.close();
+});
+
+test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복원하면 수가 따라온다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const tag = String(Date.now());
+  const { member, memberContext, projectId } = await memberProject(page, context, browser, tag);
+  const failures = collectFailures(member);
+  const ids = await load(member, memberContext, projectId);
+  const base = `/projects/${projectId}/design/data`;
+  await member.goto(`${base}?tab=tables`);
+  await member
+    .getByRole('table', { name: '테이블 표' })
+    .getByRole('row')
+    .filter({ has: member.getByRole('cell', { name: /^(논리 이름\s*)?계정$/ }) })
+    .getByRole('link', { name: /^TBL-/ })
+    .click();
+  await expect(member.getByRole('heading', { name: /^TBL-\d+ 계정$/ })).toBeVisible();
+  const detailUrl = member.url();
+  const keys = member.getByRole('table', { name: '키와 제약' });
+  const indexes = member.getByRole('table', { name: '색인' });
+
+  const addConstraint = async (name: string, kind: string, column?: RegExp, expr?: string) => {
+    await member.getByRole('button', { name: '제약 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '제약 더하기' });
+    await panel.getByLabel('이름', { exact: true }).fill(name);
+    await panel.getByLabel(/^종류/).selectOption(kind);
+    if (expr) await panel.getByLabel(/^CHECK 식/).fill(expr);
+    if (column) await panel.getByRole('checkbox', { name: column }).check();
+    if (kind === 'CHECK') await shot(member, '데이터-설계-제약-패널');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel).toBeHidden();
+    await expect(keys).toContainText(name);
+  };
+  const addIndex = async (name: string, columns: RegExp[], why: string) => {
+    await member.getByRole('button', { name: '색인 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '색인 더하기' });
+    await panel.getByLabel('이름', { exact: true }).fill(name);
+    await panel.getByLabel(/^목적/).selectOption('조회 성능');
+    await panel.getByLabel(/^둔 까닭/).fill(why);
+    for (const column of columns) await panel.getByRole('checkbox', { name: column }).check();
+    if (columns.length > 1) await shot(member, '데이터-설계-색인-패널');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel).toBeHidden();
+    await expect(indexes).toContainText(name);
+  };
+
+  await test.step('기본 키 · 유일 키 · CHECK 하나씩과 색인 둘을 만든다', async () => {
+    await addConstraint('pk_account', '기본 키', /^계정 ID/);
+    await addConstraint('uq_account__email', '유일 키', /^메일/);
+    await addConstraint('ck_account__email', 'CHECK', undefined, "email like '%@%'");
+    await addIndex('ix_account__email', [/^메일/], '메일로 계정을 찾는다');
+    await addIndex('ix_account__email_id', [/^메일/, /^계정 ID/], '메일 순 목록');
+    await expect(indexes.getByRole('row', { name: /ix_account__email_id/ })).toContainText(
+      '1. 메일 · 2. 계정 ID',
+    );
+  });
+
+  await test.step('기본 키를 하나 더 만들면 패널에 까닭이 보이고 저장되지 않는다', async () => {
+    await member.getByRole('button', { name: '제약 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '제약 더하기' });
+    await panel.getByLabel('이름', { exact: true }).fill('pk_account2');
+    await panel.getByLabel(/^종류/).selectOption('기본 키');
+    await panel.getByRole('checkbox', { name: /^메일/ }).check();
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel).toContainText('기본 키가 이미 있습니다');
+    await panel.getByRole('button', { name: '취소' }).click();
+    await panel.getByRole('button', { name: '버리고 닫기' }).click();
+    await expect(panel).toBeHidden();
+  });
+
+  await test.step('색인의 컬럼 순서를 고친다', async () => {
+    await member.getByRole('button', { name: 'ix_account__email_id 편집' }).click();
+    const panel = member.getByRole('complementary', { name: /^IDX-\d+ 편집$/ });
+    await panel.getByRole('checkbox', { name: /^메일/ }).uncheck();
+    await panel.getByRole('checkbox', { name: /^메일/ }).check();
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(panel).toBeHidden();
+    await expect(indexes.getByRole('row', { name: /ix_account__email_id/ })).toContainText(
+      '1. 계정 ID · 2. 메일',
+    );
+    await shot(member, '데이터-설계-색인-제약');
+  });
+
+  await test.step('컬럼 · 제약 · 색인을 고친 것을 그 줄의 이력에서 본다', async () => {
+    await member.getByRole('button', { name: '메일 편집' }).click();
+    const column = member.getByRole('complementary', { name: '컬럼 메일 편집' });
+    // 적는 동안에는 이력을 열지 않는다
+    await expect(member.getByRole('button', { name: '메일 이력' })).toBeDisabled();
+    await column.getByLabel('논리 자료형').fill('메일 주소');
+    await column.getByRole('button', { name: '저장' }).click();
+    await expect(column).toBeHidden();
+    await member.getByRole('button', { name: 'uq_account__email 편집' }).click();
+    const constraint = member.getByRole('complementary', { name: /^[A-Z]+-\d+ 편집$/ });
+    await constraint.getByRole('checkbox', { name: /^계정 ID/ }).check();
+    await constraint.getByRole('button', { name: '저장' }).click();
+    await expect(constraint).toBeHidden();
+
+    for (const [button, title, changed, file] of [
+      ['메일 이력', '컬럼 메일 이력', '메일 주소', '컬럼-이력'],
+      ['uq_account__email 이력', '제약 uq_account__email 이력', '계정 ID', '제약-이력'],
+      ['ix_account__email_id 이력', '색인 ix_account__email_id 이력', '계정 ID', '색인-이력'],
+    ] as const) {
+      await member.getByRole('button', { name: button, exact: true }).click();
+      const opened = member.getByRole('region', { name: title });
+      await expect(opened.getByRole('heading', { name: title })).toBeFocused();
+      const compare = opened.getByRole('region', { name: '두 버전 비교' });
+      await expect(compare.getByRole('table').first()).toContainText(changed);
+      await expect(compare.getByRole('status')).not.toHaveText('달라진 것 없음');
+      await opened.scrollIntoViewIfNeeded();
+      await shot(member, `데이터-설계-${file}`);
+      expect(await unnamed(member)).toEqual([]);
+    }
+    // 이력 틀의 나머지 종류도 줄 기록으로 답한다
+    const lineFrame = member.getByRole('region', { name: '색인 ix_account__email_id 이력' });
+    await lineFrame.getByRole('tab', { name: '모두' }).click();
+    await expect(lineFrame.getByRole('table', { name: '이력 줄기' })).toContainText('버전 2');
+    await lineFrame.getByRole('tab', { name: '감사' }).click();
+    await expect(lineFrame.getByRole('tab', { name: '감사' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(lineFrame.getByText('불러오는 중')).toHaveCount(0);
+    await shot(member, '데이터-설계-색인-이력-감사');
+    // 한 번에 한 줄 — 앞서 연 것은 닫혔다
+    await expect(member.getByRole('region', { name: '컬럼 메일 이력' })).toBeHidden();
+    await member.setViewportSize({ width: 390, height: 844 });
+    expect(
+      await member.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+    await member.getByRole('button', { name: '메일 이력' }).scrollIntoViewIfNeeded();
+    await shot(member, '데이터-설계-줄-이력-휴대폰');
+    await member.setViewportSize({ width: 1440, height: 900 });
+    await member.getByRole('button', { name: '이력 닫기' }).click();
+    await expect(member.getByRole('button', { name: 'ix_account__email_id 이력' })).toBeFocused();
+    await member.getByRole('tab', { name: '이력' }).click();
+    await expect(member.getByText('본문의 각 줄의 이력에서 봅니다')).toBeVisible();
+    await member.goto(detailUrl);
+  });
+
+  await test.step('휴지통에 옮기고 복원하면 본문과 현황의 수가 따라온다', async () => {
+    await member.getByRole('button', { name: 'ix_account__email 삭제', exact: true }).click();
+    await moveToTrash(member);
+    await expect(member.getByRole('heading', { name: '색인 1' })).toBeVisible();
+    await member.getByRole('button', { name: 'pk_account 삭제', exact: true }).click();
+    await moveToTrash(member);
+    await expect(keys).not.toContainText('pk_account');
+    await member.goto(`${base}?tab=overview`);
+    const size = member.getByRole('region', { name: '규모' });
+    await expect(size).toContainText(/2\s*키와 제약/);
+    await expect(size).toContainText(/1\s*색인/);
+    await restore(member, base, '테이블 제약', /pk_account/);
+    await restore(member, base, '색인', /ix_account__email/);
+    await member.goto(`${base}?tab=overview`);
+    await expect(size).toContainText(/3\s*키와 제약/);
+    await expect(size).toContainText(/2\s*색인/);
+    await member.goto(detailUrl);
+    await expect(keys).toContainText('pk_account');
+    await expect(indexes).toContainText('ix_account__email');
+  });
+
+  expect(failures.filter((failure) => !failure.startsWith('422 '))).toEqual([]);
+  await memberContext.close();
+});

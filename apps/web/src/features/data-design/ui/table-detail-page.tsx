@@ -24,19 +24,28 @@ import { RecordHistoryPanel } from '../../overview';
 import { TraceLinksPanel } from '../../trace';
 import { useDataDesignStale, useIncoming, useModel, useTableDetail } from '../api/data-design';
 import {
+  columnList,
   parentNeed,
   relationFrom,
   tablePath,
   tabPath,
   yesNo,
   type ColumnRecord,
+  type ConstraintRecord,
+  type IndexRecord,
   type RelationRecord,
 } from '../model/data-design';
 import { canWriteDesign, newValues, nextOrder } from '../model/forms';
 import { DesignWritePanel } from './design-write';
+import { LineHistory, type LineKind } from './line-history';
 
-/** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 하나(새로 · 고침) */
-type Editing = { kind: 'table' } | { kind: 'column'; column?: ColumnRecord } | null;
+/** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 · 제약 · 색인 하나(새로 · 고침) */
+type Editing =
+  | { kind: 'table' }
+  | { kind: 'column'; column?: ColumnRecord }
+  | { kind: 'constraint'; record?: ConstraintRecord }
+  | { kind: 'index'; record?: IndexRecord }
+  | null;
 
 const TABS = [
   { id: 'body', label: '본문' },
@@ -44,10 +53,16 @@ const TABS = [
   { id: 'history', label: '이력' },
 ] as const;
 
+const HISTORY_BUTTON = {
+  column: 'PG-DSN-22-T1:b-chist',
+  constraint: 'PG-DSN-22-T1:b-khist',
+  index: 'PG-DSN-22-T1:b-ihist',
+} as const;
+
 /**
  * 테이블 상세 — 테이블 하나의 칸 · 컬럼 · 키와 제약 · 관계 · 색인 · 칸 역조회 · 걸린 무결성 규칙을 읽고, 관계로 이어진 테이블 · 무결성 규칙 · 추적
  * 링크로 건너간다. 조회는 본문 하나(컬럼 · 관계 한 번에)와 이름 찾기 하나(테이블 · 관계 — 목록과 함께 쓰는 캐시), 걸린 규칙 하나.
- * 쓰기: 테이블 칸 편집 · 삭제, 컬럼 더하기 · 편집 · 삭제 — 공통 편집 틀의 옆 패널과 공통 휴지통 확인(그 자리 한 번). 삭제한 것은 테이블 정의서의 휴지통에서 복원한다.
+ * 쓰기: 테이블 칸 편집 · 삭제, 컬럼 · 키와 제약 · 색인 더하기 · 편집 · 삭제 — 공통 편집 틀의 옆 패널과 공통 휴지통 확인(그 자리 한 번). 삭제한 것은 테이블 정의서의 휴지통에서 복원한다.
  */
 export function TableDetailPage({ projectId, tableId }: { projectId: string; tableId: string }) {
   const [search, setSearch] = useSearchParams();
@@ -63,6 +78,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   const stale = useDataDesignStale(projectId);
   const canWrite = canWriteDesign(useProjectPermissions(projectId).data);
   const [editing, setEditing] = useState<Editing>(null);
+  /** 이력을 열어 둔 줄 — 한 번에 하나 */
+  const [opened, setOpened] = useState<{ kind: LineKind; id: string } | null>(null);
   const [removing, setRemoving] = useState<TrashTarget | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const names = new Map(
@@ -109,8 +126,81 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
     );
   };
   const saved = () => setEditing(null);
+  const columnChoices = data.columns.map(
+    (column) =>
+      [column.id, column.field_values?.['col.lname'] || column.title || column.no] as const,
+  );
+  const hasPrimaryKey = data.constraints.some(
+    (item) => item.field_values?.['tcn.kind'] === '기본 키',
+  );
+  const historyId = (id: string) => `line-history-${id}`;
+  /** 이력 틀의 종류 선택(주소의 history)은 줄을 열 때 「버전」으로 — 바로 앞 버전과의 차이가 먼저 보인다 */
+  const showHistory = (next: { kind: LineKind; id: string } | null) => {
+    const closed = opened?.id;
+    flushSync(() => setOpened(next));
+    const params = new URLSearchParams(search);
+    if (next) params.set('history', 'versions');
+    else params.delete('history');
+    setSearch(params, { replace: true });
+    if (!next && closed) document.getElementById(historyId(closed))?.focus();
+  };
+  const lineHistory = (
+    kind: LineKind,
+    rows: readonly { id: string }[],
+    name: (id: string) => string,
+  ) =>
+    opened?.kind === kind && rows.some((row) => row.id === opened.id) ? (
+      <LineHistory
+        projectId={projectId}
+        kind={kind}
+        recordId={opened.id}
+        name={name(opened.id)}
+        columns={columnChoices}
+        onClose={() => showHistory(null)}
+      />
+    ) : null;
+  /** 줄의 [이력] · [편집] · [삭제] — 컬럼 · 제약 · 색인 표가 같이 쓴다. 이력은 보기 권한만으로 */
+  const rowActions = (
+    kind: LineKind,
+    row: { id: string; no: string; version: number },
+    name: string,
+    edit: () => void,
+  ) => (
+    <span className="flex flex-wrap gap-1">
+      <Button
+        id={historyId(row.id)}
+        data-design-id={HISTORY_BUTTON[kind]}
+        aria-label={`${name} 이력`}
+        disabled={editing !== null}
+        onClick={() => showHistory({ kind, id: row.id })}
+      >
+        이력
+      </Button>
+      {canWrite ? (
+        <>
+          <Button aria-label={`${name} 편집`} disabled={editing !== null} onClick={edit}>
+            편집
+          </Button>
+          <Button
+            aria-label={`${name} 삭제`}
+            onClick={() => {
+              setNotice(null);
+              setRemoving({ id: row.id, no: row.no, title: name, version: row.version });
+            }}
+          >
+            삭제
+          </Button>
+        </>
+      ) : null}
+    </span>
+  );
   const param = (name: string, value: string | undefined) => {
     const next = new URLSearchParams(search);
+    // 줄 이력을 연 채 탭을 옮기면 닫는다 — 줄 이력이 고른 종류가 테이블 이력 탭에 남지 않게
+    if (name === 'tab' && opened) {
+      setOpened(null);
+      next.delete('history');
+    }
     if (value === undefined) next.delete(name);
     else next.set(name, value);
     setSearch(next);
@@ -423,45 +513,191 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                       className: 'min-w-48',
                       cell: (row) => row.description ?? '',
                     },
-                    ...(canWrite
-                      ? [
-                          {
-                            key: 'act',
-                            header: '고치기',
-                            cell: (row: ColumnRecord) => {
-                              const name = row.field_values?.['col.lname'] ?? '';
-                              return (
-                                <span className="flex gap-1">
-                                  <Button
-                                    aria-label={`${name} 편집`}
-                                    disabled={editing !== null}
-                                    onClick={() => setEditing({ kind: 'column', column: row })}
-                                  >
-                                    편집
-                                  </Button>
-                                  <Button
-                                    aria-label={`${name} 삭제`}
-                                    onClick={() => {
-                                      setNotice(null);
-                                      setRemoving({
-                                        id: row.id,
-                                        no: row.no,
-                                        title: name,
-                                        version: row.version,
-                                      });
-                                    }}
-                                  >
-                                    삭제
-                                  </Button>
-                                </span>
-                              );
-                            },
-                          },
-                        ]
-                      : []),
+                    {
+                      key: 'act',
+                      header: canWrite ? '고치기' : '이력',
+                      cell: (row: ColumnRecord) =>
+                        rowActions('column', row, row.field_values?.['col.lname'] ?? '', () =>
+                          setEditing({ kind: 'column', column: row }),
+                        ),
+                    },
                   ]}
                 />
               </div>
+              {lineHistory(
+                'column',
+                data.columns,
+                (id) =>
+                  data.columns.find((row) => row.id === id)?.field_values?.['col.lname'] ?? '',
+              )}
+            </RecordSection>
+          </div>
+          <div className="min-w-0 desktop:col-span-12">
+            <RecordSection title={`키와 제약 ${data.constraints.length}`}>
+              {canWrite ? (
+                <div className="mb-2">
+                  <Button
+                    disabled={editing !== null}
+                    onClick={() => setEditing({ kind: 'constraint' })}
+                  >
+                    제약 더하기
+                  </Button>
+                </div>
+              ) : null}
+              {editing?.kind === 'constraint' ? (
+                <div className="mb-3">
+                  <DesignWritePanel
+                    projectId={projectId}
+                    kind="constraint"
+                    recordId={editing.record?.id}
+                    title={editing.record ? `${editing.record.no} 편집` : '제약 더하기'}
+                    initialValues={newValues('constraint', {
+                      'tcn.table': table.id,
+                      'tcn.kind': hasPrimaryKey ? '유일 키' : '기본 키',
+                    })}
+                    columns={columnChoices}
+                    onSaved={saved}
+                    onClose={() => setEditing(null)}
+                  />
+                </div>
+              ) : null}
+              <div data-design-id="PG-DSN-22-T1:t-key">
+                <DataTable<ConstraintRecord>
+                  label="키와 제약"
+                  rows={data.constraints}
+                  rowKey={(row) => row.id}
+                  emptyText="키와 제약이 없습니다 — 기본 키 없음"
+                  stack
+                  columns={[
+                    {
+                      key: 'kind',
+                      header: '종류',
+                      cell: (row) => row.field_values?.['tcn.kind'] ?? '',
+                    },
+                    {
+                      key: 'name',
+                      header: '제약 이름',
+                      className: 'font-mono',
+                      cell: (row) => row.field_values?.['tcn.pname'] || row.title || '',
+                    },
+                    {
+                      key: 'columns',
+                      header: '컬럼과 순서',
+                      cell: (row) =>
+                        columnList(
+                          (row.field_values?.tcnc_lines ?? []).map((line) => line['tcc.col']),
+                          data.columns,
+                        ),
+                    },
+                    {
+                      key: 'expr',
+                      header: '식',
+                      className: 'font-mono',
+                      cell: (row) => row.field_values?.['tcn.expr'] ?? '',
+                    },
+                    {
+                      key: 'act',
+                      header: canWrite ? '고치기' : '이력',
+                      cell: (row: ConstraintRecord) =>
+                        rowActions('constraint', row, row.title ?? row.no, () =>
+                          setEditing({ kind: 'constraint', record: row }),
+                        ),
+                    },
+                  ]}
+                />
+              </div>
+              {lineHistory(
+                'constraint',
+                data.constraints,
+                (id) => data.constraints.find((row) => row.id === id)?.title ?? '',
+              )}
+            </RecordSection>
+          </div>
+          <div className="min-w-0 desktop:col-span-12">
+            <RecordSection title={`색인 ${data.indexes.length}`}>
+              {canWrite ? (
+                <div className="mb-2">
+                  <Button
+                    data-design-id="PG-DSN-22-T1:b-iadd"
+                    disabled={editing !== null}
+                    onClick={() => setEditing({ kind: 'index' })}
+                  >
+                    색인 더하기
+                  </Button>
+                </div>
+              ) : null}
+              {editing?.kind === 'index' ? (
+                <div className="mb-3">
+                  <DesignWritePanel
+                    projectId={projectId}
+                    kind="index"
+                    recordId={editing.record?.id}
+                    title={editing.record ? `${editing.record.no} 편집` : '색인 더하기'}
+                    initialValues={newValues('index', { 'idx.table': table.id })}
+                    columns={columnChoices}
+                    onSaved={saved}
+                    onClose={() => setEditing(null)}
+                  />
+                </div>
+              ) : null}
+              <div data-design-id="PG-DSN-22-T1:t-idx">
+                <DataTable<IndexRecord>
+                  label="색인"
+                  rows={data.indexes}
+                  rowKey={(row) => row.id}
+                  emptyText="색인이 없습니다"
+                  stack
+                  columns={[
+                    {
+                      key: 'name',
+                      header: '이름',
+                      className: 'font-mono',
+                      cell: (row) => row.title ?? '',
+                    },
+                    {
+                      key: 'columns',
+                      header: '컬럼과 순서',
+                      cell: (row) =>
+                        columnList(
+                          (row.field_values?.idxc_lines ?? []).map((line) => line['idc.col']),
+                          data.columns,
+                        ),
+                    },
+                    {
+                      key: 'unique',
+                      header: '유일',
+                      cell: (row) => yesNo(row.field_values?.['idx.unique']),
+                    },
+                    {
+                      key: 'purpose',
+                      header: '목적',
+                      cell: (row) => row.field_values?.['idx.purpose'] ?? '미정',
+                    },
+                    {
+                      key: 'why',
+                      header: '둔 까닭',
+                      className: 'min-w-48 whitespace-pre-wrap',
+                      cell: (row) =>
+                        row.field_values?.['idx.queries'] || (
+                          <span className="text-text-muted">미정</span>
+                        ),
+                    },
+                    {
+                      key: 'act',
+                      header: canWrite ? '고치기' : '이력',
+                      cell: (row: IndexRecord) =>
+                        rowActions('index', row, row.title ?? row.no, () =>
+                          setEditing({ kind: 'index', record: row }),
+                        ),
+                    },
+                  ]}
+                />
+              </div>
+              {lineHistory(
+                'index',
+                data.indexes,
+                (id) => data.indexes.find((row) => row.id === id)?.title ?? '',
+              )}
             </RecordSection>
           </div>
           <div className="min-w-0 desktop:col-span-7">
@@ -533,15 +769,6 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                   세는 중…
                 </p>
               )}
-            </RecordSection>
-            <RecordSection title="키와 제약 · 색인">
-              <div data-design-id="PG-DSN-22-T1:t-key" className="mb-2 text-md text-text-muted">
-                키와 제약 {data.constraints.length} — 물리 설계에서 기본 키 · 유일 키 · CHECK를
-                적으면 보입니다
-              </div>
-              <div data-design-id="PG-DSN-22-T1:t-idx" className="text-md text-text-muted">
-                색인 {data.indexes.length} — 물리 설계에서 색인을 적으면 보입니다
-              </div>
             </RecordSection>
           </div>
           <div className="min-w-0 desktop:col-span-12">

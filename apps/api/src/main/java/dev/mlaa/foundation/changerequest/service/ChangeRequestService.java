@@ -59,7 +59,10 @@ public class ChangeRequestService implements ChangeRequests {
   private static final Set<String> STATUSES = Set.of("열림", "낡음", "반영됨", "반려됨");
 
   /** 목록에서 정렬할 수 있는 열(응답의 속성 이름) */
-  private static final Set<String> SORTABLE = Set.of("at", "approval_at", "done_at", "status");
+  private static final Set<String> SORTABLE =
+      Set.of("at", "approval_at", "done_at", "status", "acc_id", "apply_kind");
+
+  private static final Set<String> APPLY_KINDS = Set.of("승인본 변경", "제안 반영");
 
   private final ChangeRequestMapper mapper;
   private final RecordAccess records;
@@ -330,22 +333,39 @@ public class ChangeRequestService implements ChangeRequests {
           ErrorCode.VALUE_CHECK_FAILED, "/status", "상태는 열림 · 낡음 · 반영됨 · 반려됨 가운데 하나입니다");
     }
     String kind = blankToNull(query.kind());
+    ColumnRules rules = ColumnRules.of(query.filter());
     ListConditions conditions =
         ListConditions.of(
             query.search(),
-            query.filter(),
+            null,
             query.sort(),
             query.group(),
             query.page(),
             query.size(),
             SORTABLE);
     List<Item> items =
-        mapper.list(projectId, kind, query.targetId(), status, conditions).stream()
+        mapper
+            .list(
+                projectId,
+                kind,
+                query.targetId(),
+                status,
+                rules.accountId(),
+                rules.applyKind(),
+                conditions)
+            .stream()
             .map(this::item)
             .toList();
     return new Page(
         items,
-        mapper.count(projectId, kind, query.targetId(), status, conditions),
+        mapper.count(
+            projectId,
+            kind,
+            query.targetId(),
+            status,
+            rules.accountId(),
+            rules.applyKind(),
+            conditions),
         conditions.page(),
         conditions.size());
   }
@@ -443,5 +463,45 @@ public class ChangeRequestService implements ChangeRequests {
   /** 제안이 본 버전의 값 — 줄 하나면 그 줄 전체, 새 줄이면 없음, 배열 전체면 그 배열 */
   private static @Nullable Object read(RecordAccess.Snapshot snapshot, FieldPath path) {
     return FieldChanges.read(snapshot.title(), snapshot.values(), path(path));
+  }
+
+  /** 열 규칙 거르기 — 올린 사람 · 반영 종류의 「같음」만 받는다. 그 밖의 규칙은 조용히 버리지 않고 거부한다 */
+  private record ColumnRules(@Nullable UUID accountId, @Nullable String applyKind) {
+
+    private static final String BY_ACCOUNT = "acc_id:eq:";
+    private static final String BY_APPLY_KIND = "apply_kind:eq:";
+
+    static ColumnRules of(@Nullable List<String> filter) {
+      UUID accountId = null;
+      String applyKind = null;
+      for (String rule : filter == null ? List.<String>of() : filter) {
+        if (rule == null || rule.isBlank()) {
+          continue;
+        }
+        if (rule.startsWith(BY_ACCOUNT) && accountId == null) {
+          accountId = account(rule.substring(BY_ACCOUNT.length()));
+        } else if (rule.startsWith(BY_APPLY_KIND) && applyKind == null) {
+          applyKind = rule.substring(BY_APPLY_KIND.length());
+          if (!APPLY_KINDS.contains(applyKind)) {
+            throw refused("반영 종류는 승인본 변경 · 제안 반영 가운데 하나입니다");
+          }
+        } else {
+          throw refused("거를 수 있는 열은 올린 사람(acc_id) · 반영 종류(apply_kind)의 같음(eq) 하나씩입니다");
+        }
+      }
+      return new ColumnRules(accountId, applyKind);
+    }
+
+    private static UUID account(String value) {
+      try {
+        return UUID.fromString(value);
+      } catch (IllegalArgumentException e) {
+        throw refused("올린 사람은 계정 ID로 거릅니다");
+      }
+    }
+
+    private static MlaaException refused(String message) {
+      return MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/filter", message);
+    }
   }
 }

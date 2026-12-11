@@ -1,7 +1,9 @@
 package dev.mlaa.foundation.records.spi;
 
+import dev.mlaa.global.common.CurrentAccount;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -27,6 +29,17 @@ public interface KindChecks {
   void check(UUID projectId, @Nullable UUID recordId, Map<String, Object> values);
 
   /**
+   * 누가 쓰는지에 따라 달라지는 규칙이 있는 종류가 채운다(칸마다 고를 수 있는 사람이 정해진 것 같은 것). 기본은 {@link #check(UUID, UUID,
+   * Map)}와 같다 — 기록 엔진은 이 메서드를 부른다.
+   *
+   * @param current 이 쓰기를 보낸 계정
+   */
+  default void check(
+      CurrentAccount current, UUID projectId, @Nullable UUID recordId, Map<String, Object> values) {
+    check(projectId, recordId, values);
+  }
+
+  /**
    * 그 종류의 딸린 줄을 본다 — 한 줄 안의 칸끼리 얽힌 규칙(한 칸의 값에 따라 다른 칸이 필요함 같은 것). 기본은 보지 않는다.
    *
    * @param projectId 프로젝트
@@ -35,4 +48,53 @@ public interface KindChecks {
    */
   default void checkLines(
       UUID projectId, @Nullable UUID recordId, Map<String, List<Map<String, Object>>> lines) {}
+
+  /**
+   * 머리의 칸과 딸린 줄이 얽힌 규칙(줄이 가리키는 것이 머리의 칸이 고른 것에 속해야 함 같은 것)을 본다. 기본은 보지 않는다.
+   *
+   * @param projectId 프로젝트
+   * @param recordId 고치는 기록(새 기록이면 null)
+   * @param values 검증을 지난 값 묶음(줄 배열을 뺀 칸)
+   * @param lines 검증을 지난 줄 배열(배열 이름 → 줄들)
+   */
+  default void checkWithLines(
+      UUID projectId,
+      @Nullable UUID recordId,
+      Map<String, Object> values,
+      Map<String, List<Map<String, Object>>> lines) {}
+
+  /**
+   * 값과 딸린 줄을 함께 보고 서버가 정하는 칸을 채운다 — 칸과 줄에 걸친 규칙(추천이 선택지 하나를 가리킴 같은 것), 앞 버전에 비춘 규칙(닫힌 기록은 고치지 못함 같은
+   * 것). 위의 두 검사 뒤에 부른다. 기본은 아무 일도 하지 않는다.
+   *
+   * @param current 이 쓰기를 보낸 계정(보낸 계정이 없는 길이면 null)
+   * @param recordId 고치는 기록(새 기록이면 null)
+   * @param values 검증을 지난 값 묶음(줄 배열을 뺀 칸)
+   * @param lines 검증을 지난 줄 배열 — 서버가 정하는 칸은 여기에 넣는다
+   */
+  default void arrange(
+      @Nullable CurrentAccount current,
+      UUID projectId,
+      @Nullable UUID recordId,
+      Map<String, Object> values,
+      Map<String, List<Map<String, Object>>> lines) {}
+
+  /**
+   * 이 고치기를 종류의 쓰기 행위가 아닌 다른 행위로 판정해야 하면 그것(결정의 반려처럼 승인하는 사람의 일). 없으면 null — 종류의 쓰기 행위로 판정한다. 기본은
+   * 없음.
+   *
+   * @param before 고치기 앞의 값 묶음
+   * @param after 이번에 넣으려는 값 묶음(아직 검증 전)
+   */
+  default @Nullable Judged judgedAs(Map<String, Object> before, Map<String, Object> after) {
+    return null;
+  }
+
+  /**
+   * 다른 행위의 판정.
+   *
+   * @param actionId 판정할 행위
+   * @param fields 그 행위만으로 바꿀 수 있는 칸 — 이 밖의 것(제목 · 다른 칸 · 줄)을 함께 바꾸면 종류의 쓰기 행위도 있어야 한다
+   */
+  record Judged(String actionId, Set<String> fields) {}
 }

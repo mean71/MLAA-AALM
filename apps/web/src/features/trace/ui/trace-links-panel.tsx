@@ -127,6 +127,13 @@ const RECORD_PATHS: Readonly<Record<string, string>> = {
   'WBS 요소': 'work',
 };
 
+/** 잇기 칸의 화면 설계 항목 ID(종류 · 이을 기록 · 잇기 단추) — 쓰는 화면이 준다 */
+interface LinkFormIds {
+  kind: string;
+  target: string;
+  link: string;
+}
+
 /** 잇기 — 같은 프로젝트의 요구를 찾아 고른다. 상위는 이 요구가 초안일 때만 */
 function LinkForm({
   projectId,
@@ -135,6 +142,7 @@ function LinkForm({
   hasApproved,
   kinds,
   onLinked,
+  formIds,
 }: {
   projectId: string;
   recordId: string;
@@ -143,6 +151,7 @@ function LinkForm({
   /** 고를 수 있는 링크 종류 — 상위는 요구끼리만 */
   kinds: readonly TraceKind[];
   onLinked: () => void;
+  formIds?: LinkFormIds;
 }) {
   const [kind, setKind] = useState<TraceKind>('관련');
   const [keyword, setKeyword] = useState('');
@@ -201,6 +210,7 @@ function LinkForm({
       <div className="flex flex-wrap items-end gap-2">
         <SelectField
           label={t('trace.kind')}
+          data-design-id={formIds?.kind}
           value={kind}
           onChange={(event) => setKind(event.target.value as TraceKind)}
         >
@@ -218,6 +228,7 @@ function LinkForm({
         />
         <SelectField
           label={t('trace.target')}
+          data-design-id={formIds?.target}
           value={target}
           onChange={(event) => setTarget(event.target.value)}
         >
@@ -229,7 +240,7 @@ function LinkForm({
           ))}
         </SelectField>
         <Button
-          data-design-id="PG-REQ-03:b-link"
+          data-design-id={formIds?.link ?? 'PG-REQ-03:b-link'}
           type="submit"
           variant="primary"
           busy={busy}
@@ -259,11 +270,14 @@ export function TraceLinksPanel({
   projectId,
   recordId,
   designIds,
+  formIds,
 }: {
   projectId: string;
   recordId: string;
   /** 쓰는 화면의 설계 항목 ID(나가는 표 · 들어오는 표) — 없으면 요구 상세의 것 */
   designIds?: { up: string; down: string };
+  /** 잇기 칸의 설계 항목 ID — 없으면 요구 상세의 잇기 단추 ID만 단다 */
+  formIds?: LinkFormIds;
 }) {
   const [outPage, setOutPage] = useState(1);
   const [inPage, setInPage] = useState(1);
@@ -321,6 +335,7 @@ export function TraceLinksPanel({
           hasApproved={me.data.approved_version !== undefined}
           kinds={me.data.kind === '요구' ? LINK_KINDS : LINK_KINDS.filter((k) => k !== '상위')}
           onLinked={() => done(t('trace.linked'))}
+          formIds={formIds}
         />
       ) : null}
       <section

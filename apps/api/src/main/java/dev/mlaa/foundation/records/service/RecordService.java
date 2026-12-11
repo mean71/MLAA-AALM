@@ -45,6 +45,7 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.common.PrincipalKind;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.Clock;
@@ -359,7 +360,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             given = withInitial(definition, given);
             checkedValues = KindValidator.validate(definition, given);
             requireRefs(projectId, definition, checkedValues);
-            requireKindChecks(projectId, null, definition, checkedValues);
+            requireKindChecks(current, projectId, null, definition, checkedValues);
             id = newId(request.id());
           }
 
@@ -452,8 +453,10 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     if (definition == null || rule == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
     }
+    KindChecks.Judged judged = judgedAs(row, request, changes);
+    String action = judged == null ? rule.action() : judged.actionId();
     return writes.execute(
-        new WriteCommand(current, row.projectId(), rule.action(), recordId, requestKey),
+        new WriteCommand(current, row.projectId(), action, recordId, requestKey),
         new WriteStep<Saved>() {
           private RecordRow latest = row;
           private String checkedTitle;
@@ -494,7 +497,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             requireCommonKept(recordId, latest.kind(), given);
             checkedValues = KindValidator.validate(definition, given);
             requireRefs(latest.projectId(), definition, checkedValues);
-            requireKindChecks(latest.projectId(), recordId, definition, checkedValues);
+            requireKindChecks(current, latest.projectId(), recordId, definition, checkedValues);
             // 생략 = 그대로, null = 비움
             checkedDescription =
                 optionalText(request.description(), latest.description(), "/description", 20000);
@@ -502,6 +505,27 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             if (checkedGitLink != null && !GIT_LINK.matcher(checkedGitLink).matches()) {
               throw MlaaException.field(
                   ErrorCode.VALUE_CHECK_FAILED, "/git_link", "http:// 또는 https:// 주소여야 합니다");
+            }
+            if (judged != null) {
+              requireJudged(judged);
+            }
+          }
+
+          // 다른 행위로 판정한 고치기 — 에이전트가 부를 수 없는 행위면 연결에서는 거부하고, 그 행위의 칸 밖을 바꾸면 쓰기 권한도 본다
+          private void requireJudged(KindChecks.Judged other) {
+            if (current.principalKind() != PrincipalKind.HUMAN_SESSION
+                && !permissions.agentCallable(action)) {
+              throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED);
+            }
+            Map<String, Object> kept = new LinkedHashMap<>(view(latest, true).fieldValues());
+            other.fields().forEach(key -> kept.put(key, checkedValues.scalars().get(key)));
+            boolean more =
+                !Objects.equals(checkedTitle, latest.title())
+                    || !Objects.equals(checkedDescription, latest.description())
+                    || !Objects.equals(checkedGitLink, latest.gitLink())
+                    || !KindValidator.validate(definition, kept).equals(checkedValues);
+            if (more) {
+              permissions.require(current, rule.action(), latest.projectId(), recordId);
             }
           }
 
@@ -559,6 +583,25 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             return Saved.class;
           }
         });
+  }
+
+  /** 이 고치기를 쓰기 행위 대신 다른 행위로 판정해야 하는가 — 종류가 정한다. 칸 경로 변경이 어긋난 꼴이면 여기서는 넘기고 검증에서 거부한다 */
+  private KindChecks.@Nullable Judged judgedAs(
+      RecordRow row, RecordUpdate request, @Nullable List<FieldChanges.Change> changes) {
+    KindChecks check = checks.get(row.kind());
+    if (check == null || (changes == null && request.fieldValues() == null)) {
+      return null;
+    }
+    Map<String, Object> before = view(row, true).fieldValues();
+    Map<String, Object> after = request.fieldValues();
+    if (changes != null) {
+      try {
+        after = FieldChanges.apply(row.title(), before, FieldChanges.keyed(changes)).values();
+      } catch (MlaaException e) {
+        return null;
+      }
+    }
+    return after == null ? null : check.judgedAs(before, after);
   }
 
   /**
@@ -677,16 +720,23 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     }
   }
 
-  /** 그 종류의 고유 검사(있으면) — 가리키는 칸의 검사를 지난 값에만 부른다 */
+  /** 그 종류의 고유 검사(있으면) — 가리키는 칸의 검사를 지난 값에만 부른다. 보낸 계정이 없는 길(미리 검증 · 승인된 변경 요청의 반영)은 값 검사만 한다. */
   private void requireKindChecks(
+      @Nullable CurrentAccount current,
       UUID projectId,
       @Nullable UUID recordId,
       KindDefinition definition,
       KindValidator.Validated values) {
     KindChecks check = checks.get(definition.kind());
     if (check != null) {
-      check.check(projectId, recordId, values.scalars());
+      if (current == null) {
+        check.check(projectId, recordId, values.scalars());
+      } else {
+        check.check(current, projectId, recordId, values.scalars());
+      }
       check.checkLines(projectId, recordId, values.lines());
+      check.checkWithLines(projectId, recordId, values.scalars(), values.lines());
+      check.arrange(current, projectId, recordId, values.scalars(), values.lines());
     }
   }
 
@@ -762,6 +812,10 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       if (lines.isEmpty()) {
         continue;
       }
+      if (array.store() != null && array.store().position() != null) {
+        ids.put(array, positions(array, lines, keys));
+        continue;
+      }
       Set<Integer> known = new HashSet<>(lineStores.lineIdsEver(array, recordId));
       List<Integer> lineIds = new ArrayList<>();
       for (Map<String, Object> line : lines) {
@@ -812,6 +866,19 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
           entry.getValue());
     }
     return keys;
+  }
+
+  /** 차례가 곧 줄 ID인 줄 배열 — 받은 line_id는 보지 않고 보낸 차례(0부터)로 다시 매긴다. 줄 ID 번호를 쓰지 않는다 */
+  private static List<Integer> positions(
+      KindDefinition.LineArray array, List<Map<String, Object>> lines, List<LineKey> keys) {
+    List<Integer> positions = new ArrayList<>();
+    for (int i = 0; i < lines.size(); i++) {
+      if (lines.get(i).get(KindValidator.CLIENT_KEY) instanceof String key) {
+        keys.add(new LineKey(array.name(), key, i));
+      }
+      positions.add(i);
+    }
+    return positions;
   }
 
   // ---------------------------------------------------------------- 지우기 · 복원
@@ -886,7 +953,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             values.put(status, "폐기");
             discarded = KindValidator.validate(definition, values);
             requireRefs(latest.projectId(), definition, discarded);
-            requireKindChecks(latest.projectId(), recordId, definition, discarded);
+            requireKindChecks(current, latest.projectId(), recordId, definition, discarded);
           }
 
           @Override
@@ -979,7 +1046,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
               untrash = true;
               KindValidator.Validated kept = KindValidator.validate(definition, values);
               requireRefs(latest.projectId(), definition, kept);
-              requireKindChecks(latest.projectId(), recordId, definition, kept);
+              requireKindChecks(current, latest.projectId(), recordId, definition, kept);
               return;
             }
             String status = statusField(definition);
@@ -994,7 +1061,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             values.put(status, before == null ? firstNotDiscarded(definition, status) : before);
             restored = KindValidator.validate(definition, values);
             requireRefs(latest.projectId(), definition, restored);
-            requireKindChecks(latest.projectId(), recordId, definition, restored);
+            requireKindChecks(current, latest.projectId(), recordId, definition, restored);
           }
 
           @Override
@@ -1175,7 +1242,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     title(title);
     KindValidator.Validated validated = KindValidator.validate(definition, values);
     requireRefs(projectId, definition, validated);
-    requireKindChecks(projectId, null, definition, validated);
+    requireKindChecks(null, projectId, null, definition, validated);
   }
 
   @Override
@@ -1200,7 +1267,8 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     requireCommonKept(recordId, latest.kind(), values);
     KindValidator.Validated validated = KindValidator.validate(definition, values);
     requireRefs(latest.projectId(), definition, validated);
-    requireKindChecks(latest.projectId(), recordId, definition, validated);
+    // 승인된 변경 요청의 반영 — 「누가 고르나」 규칙은 승인이 이미 판단했으므로 값 검사만 한다
+    requireKindChecks(null, latest.projectId(), recordId, definition, validated);
     // 변경 요청이 바꾸지 않는 버전 칸(설명 · Git 링크)은 앞 버전 그대로
     writeVersion(
         current,

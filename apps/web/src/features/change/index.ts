@@ -15,3 +15,4 @@ export { useRecordNames } from './api/record-names';
 export { proposeChange, useResubmitValues } from './api/change-requests';
 export { useRechecks, type Recheck } from './api/rechecks';
 export { RecheckTable } from './ui/recheck-table';
+export { VersionCompare } from './ui/version-compare';

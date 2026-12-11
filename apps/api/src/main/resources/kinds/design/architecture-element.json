@@ -1,6 +1,6 @@
 {
  "kind": "아키텍처 요소",
- "def_ver": "1",
+ "def_ver": "2",
  "rule": {
   "prefix": "AEL-",
   "digits": 4,
@@ -23,7 +23,8 @@
     "공유 코드",
     "컴포넌트",
     "계층",
-    "규칙 틀"
+    "규칙 틀",
+    "기술"
    ]
   },
   {
@@ -200,6 +201,74 @@
   },
   {
    "key": "ael.node_kind",
+   "type": "text",
+   "required": false,
+   "max": 200
+  },
+  {
+   "key": "ael.std_item",
+   "type": "text",
+   "required": false,
+   "max": 40
+  },
+  {
+   "key": "ael.sel_state",
+   "type": "code",
+   "required": false,
+   "values": [
+    "정함",
+    "조건부",
+    "미정",
+    "해당 없음"
+   ]
+  },
+  {
+   "key": "ael.na_reason",
+   "type": "text",
+   "required": false,
+   "max": 20000
+  },
+  {
+   "key": "ael.stage",
+   "type": "code",
+   "required": false,
+   "values": [
+    "개발",
+    "검사 · 시험",
+    "빌드",
+    "배포",
+    "실행"
+   ]
+  },
+  {
+   "key": "ael.icon",
+   "type": "text",
+   "required": false,
+   "max": 60
+  },
+  {
+   "key": "ael.tech_ver",
+   "type": "text",
+   "required": false,
+   "max": 100
+  },
+  {
+   "key": "ael.pin",
+   "type": "code",
+   "required": false,
+   "values": [
+    "정확히",
+    "범위",
+    "잠금 파일"
+   ]
+  },
+  {
+   "key": "ael.eol",
+   "type": "date",
+   "required": false
+  },
+  {
+   "key": "ael.license",
    "type": "text",
    "required": false,
    "max": 200

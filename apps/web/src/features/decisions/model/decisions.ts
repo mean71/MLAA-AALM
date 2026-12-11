@@ -166,32 +166,23 @@ export function proposalChanges(before: DecisionDraft, after: DecisionDraft): Dr
   return changes;
 }
 
-/** 이 결정을 가리키는 대체 링크 하나 */
+/** 이 결정을 가리키는 대체 하나 — 목록 조회의 「대체한 결정」 */
 export interface IncomingReplace {
   /** 대체한 결정 */
   id: string;
   no: string;
   /** 대체한 조항(결정 전체면 없음) */
   clause?: string;
+  /** 대체하는 결정이 아직 승인본이 아니다 */
+  planned?: boolean;
 }
 
-/** 그 조항을 대체한 결정들 — 결정 전체를 대체한 링크도 모든 조항에 닿는다 */
+/** 그 조항을 대체한(대체할) 결정들 — 결정 전체를 대체한 것도 모든 조항에 닿는다 */
 export function replacedBy(
   clauseNo: string | undefined,
   incoming: readonly IncomingReplace[],
 ): IncomingReplace[] {
   return incoming.filter((link) => link.clause === undefined || link.clause === clauseNo);
-}
-
-/** 대체 표시 — 조항이 모두 대체됐으면 전부 대체, 일부면 일부 대체, 없으면 없음(서버 목록과 같은 식) */
-export function supersededOf(
-  clauses: readonly ClauseLine[],
-  incoming: readonly IncomingReplace[],
-): '일부 대체' | '전부 대체' | undefined {
-  if (!incoming.length) return undefined;
-  if (incoming.some((link) => link.clause === undefined)) return '전부 대체';
-  const covered = new Set(incoming.map((link) => link.clause));
-  return clauses.every((clause) => covered.has(clause['dcl.no'])) ? '전부 대체' : '일부 대체';
 }
 
 /** 「번호」 또는 「번호 조항 n」 */

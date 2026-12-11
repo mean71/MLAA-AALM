@@ -2,6 +2,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 
 import type {
+  InterfaceErrorCodeItem,
   InterfaceItem,
   InterfaceQueryItem,
   InterfaceSummary,
@@ -31,8 +32,11 @@ import {
   type InterfaceTab,
   type InterfaceView,
 } from '../model/interfaces';
-import { TrashList } from '../../../foundation/records';
+import { TrashConfirm, TrashList, trashSummary } from '../../../foundation/records';
 import { ApiWritePanel, useCanWriteApi } from './api-write';
+import { ErrorCodeWritePanel, useCanWriteErrorCode } from './error-code-write';
+import { QueryWritePanel, useCanWriteQuery } from './query-write';
+import { ExternalPanel } from './external';
 import { InterfaceDetailPanel } from './interface-detail';
 import { MethodChip, Pager } from './parts';
 import { InterfaceDocument } from './interface-document';
@@ -198,7 +202,7 @@ function ModuleStrip({ summary }: { summary: InterfaceSummary | undefined }) {
 
 /**
  * 인터페이스 설계 — 이 앱이 내놓는 연산과 HTTP 경로를 찾고(현황 · 조건), 줄을 펼쳐 요청 · 응답 칸과 오류 코드를 읽고, 이어진 요구 · 조회 정의로 건너가고,
- * 문서로 읽는다. 읽기만 한다 — 쓰기는 기록 연산이 맡는다.
+ * 문서로 읽는다. 경로와 오류 코드는 여기서 만들고 고친다(공통 기록 쓰기).
  */
 export function InterfacesPage({ projectId }: { projectId: string }) {
   const [search, setSearch] = useSearchParams();
@@ -266,7 +270,7 @@ export function InterfacesPage({ projectId }: { projectId: string }) {
           ) : query.tab === 'errors' ? (
             <ErrorCodesPanel projectId={projectId} query={query} update={update} />
           ) : query.tab === 'external' ? (
-            <ExternalPanel count={summary.data?.external} />
+            <ExternalPanel projectId={projectId} />
           ) : (
             <InterfaceDocument projectId={projectId} summary={summary.data} />
           )}
@@ -293,6 +297,11 @@ function ProvidePanel({
   // 경로 더하기 옆 패널
   const [writing, setWriting] = useState(false);
   const canWrite = useCanWriteApi(projectId);
+  const canWriteQuery = useCanWriteQuery(projectId);
+  // 조회 정의 옆 패널(id가 없으면 새로 만들기) · 휴지통으로 옮길 조회 정의 · 한 일의 결과 글
+  const [queryWriting, setQueryWriting] = useState<{ id?: string } | null>(null);
+  const [queryTrashing, setQueryTrashing] = useState<InterfaceQueryItem | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const paths = query.view === 'paths';
   const filters = (
     <>
@@ -379,7 +388,34 @@ function ProvidePanel({
             경로 더하기
           </Button>
         ) : null}
+        {!paths && canWriteQuery && !query.bin ? (
+          <Button
+            data-design-id="PG-DSN-30:b-qnew"
+            variant="primary"
+            className="ml-auto"
+            disabled={queryWriting !== null}
+            onClick={() => {
+              setNote(null);
+              setQueryTrashing(null);
+              setQueryWriting({});
+            }}
+          >
+            조회 정의 더하기
+          </Button>
+        ) : null}
       </div>
+      {note ? (
+        <p
+          role={note.ok ? 'status' : 'alert'}
+          className={cn('mb-3 text-md', note.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+        >
+          {note.text}
+        </p>
+      ) : null}
+      <p data-design-id="PG-DSN-30:d-impl" className="mb-2 text-md text-text-muted">
+        이 목록은 설계한 인터페이스입니다. 구현된 API는 프로젝트의 API 문서에서 확인합니다 — 이
+        프로젝트에 적힌 API 문서 주소가 없습니다
+      </p>
       <ListConditionBar
         label={paths ? 'HTTP 경로 찾기' : '연산 찾기'}
         keyword={{
@@ -394,18 +430,19 @@ function ProvidePanel({
         onToggle={() => setOpen(!open)}
         tools={
           <>
-            {paths ? (
-              <span data-design-id="PG-COM-12:f-bin">
-                <Checkbox
-                  label="휴지통"
-                  checked={query.bin}
-                  onChange={(event) => {
-                    setWriting(false);
-                    update({ bin: event.target.checked ? '1' : '' });
-                  }}
-                />
-              </span>
-            ) : null}
+            <span data-design-id="PG-COM-12:f-bin">
+              <Checkbox
+                label="휴지통"
+                checked={query.bin}
+                onChange={(event) => {
+                  setWriting(false);
+                  setQueryWriting(null);
+                  setQueryTrashing(null);
+                  setNote(null);
+                  update({ bin: event.target.checked ? '1' : '' });
+                }}
+              />
+            </span>
             <SelectField
               label="쪽 크기"
               value={query.size}
@@ -450,8 +487,83 @@ function ProvidePanel({
             ) : null}
           </div>
         </div>
+      ) : query.bin ? (
+        <TrashList
+          projectId={projectId}
+          kind="조회 정의"
+          label="휴지통의 조회 정의"
+          canWrite={canWriteQuery}
+          page={query.page}
+          size={query.size}
+          onPage={(page) => update({ page: page > 1 ? String(page) : '' })}
+        />
       ) : (
-        <OpsTable projectId={projectId} query={query} update={update} />
+        <div className="body-split">
+          <div className="split-pair">
+            <div className="w-full min-w-0 flex-1">
+              {queryTrashing ? (
+                <div className="mb-3">
+                  {queryTrashing.apis.length > 0 ? (
+                    <p role="status" className="mb-2 text-md font-semibold text-text-strong">
+                      이 조회 정의({queryTrashing.no})와 짝지은 경로가 {queryTrashing.apis.length}곳
+                      있습니다 — 옮기면 그 경로들은 연산과 짝이 없는 경로로 보입니다
+                    </p>
+                  ) : null}
+                  <TrashConfirm
+                    projectId={projectId}
+                    targets={[
+                      {
+                        id: queryTrashing.id,
+                        no: queryTrashing.no,
+                        title: queryTrashing.title ?? queryTrashing.no,
+                        version: queryTrashing.version,
+                      },
+                    ]}
+                    onCancel={() => setQueryTrashing(null)}
+                    onDone={(results) => {
+                      setQueryTrashing(null);
+                      const summary = trashSummary(results);
+                      setNote(
+                        summary.failed
+                          ? { ok: false, text: summary.failed }
+                          : { ok: true, text: '휴지통으로 옮겼습니다 — 「휴지통」에서 복원합니다' },
+                      );
+                    }}
+                  />
+                </div>
+              ) : null}
+              <OpsTable
+                projectId={projectId}
+                query={query}
+                update={update}
+                canWrite={canWriteQuery}
+                onEdit={(item) => {
+                  setNote(null);
+                  setQueryTrashing(null);
+                  setQueryWriting({ id: item.id });
+                }}
+                onTrash={(item) => {
+                  setNote(null);
+                  setQueryWriting(null);
+                  setQueryTrashing(item);
+                }}
+              />
+            </div>
+            {queryWriting ? (
+              <QueryWritePanel
+                key={queryWriting.id ?? 'new'}
+                projectId={projectId}
+                recordId={queryWriting.id}
+                onClose={() => setQueryWriting(null)}
+                onSaved={(id) => {
+                  setQueryWriting(null);
+                  setNote({ ok: true, text: '저장했습니다' });
+                  update({ q: '', pair: '', open: id });
+                }}
+              />
+            ) : null}
+          </div>
+        </div>
       )}
     </section>
   );
@@ -636,10 +748,16 @@ function OpsTable({
   projectId,
   query,
   update,
+  canWrite,
+  onEdit,
+  onTrash,
 }: {
   projectId: string;
   query: InterfaceListQuery;
   update: Update;
+  canWrite: boolean;
+  onEdit: (item: InterfaceQueryItem) => void;
+  onTrash: (item: InterfaceQueryItem) => void;
 }) {
   const list = useInterfaceQueries(projectId, query);
   const span = 4;
@@ -683,7 +801,9 @@ function OpsTable({
             text={
               query.keyword || query.pair
                 ? '조건에 맞는 연산이 없습니다 — 거르기를 풀어 보세요'
-                : '아직 조회 정의가 없습니다 — 요구에서 정의가 생기면 여기에 줄이 생깁니다'
+                : canWrite
+                  ? '아직 조회 정의가 없습니다 — [조회 정의 더하기]로 만듭니다'
+                  : '아직 조회 정의가 없습니다'
             }
           />
         ) : (
@@ -740,7 +860,13 @@ function OpsTable({
                       colSpan={span}
                       className="border-b border-surface-divider bg-surface-bg p-4"
                     >
-                      <OperationOpen item={item} update={update} />
+                      <OperationOpen
+                        item={item}
+                        update={update}
+                        canWrite={canWrite}
+                        onEdit={() => onEdit(item)}
+                        onTrash={() => onTrash(item)}
+                      />
                     </td>
                   </tr>
                 ) : null}
@@ -762,10 +888,43 @@ function OpsTable({
 }
 
 /** 연산 펼침 — 조회 목적 · 권한 범위 · 쪽 넘김 · 짝지은 경로(누르면 그 경로를 펼친 HTTP 경로 보기로) */
-function OperationOpen({ item, update }: { item: InterfaceQueryItem; update: Update }) {
+function OperationOpen({
+  item,
+  update,
+  canWrite,
+  onEdit,
+  onTrash,
+}: {
+  item: InterfaceQueryItem;
+  update: Update;
+  canWrite: boolean;
+  onEdit: () => void;
+  onTrash: () => void;
+}) {
   return (
     <div data-design-id="PG-DSN-30:d-op" className="grid gap-4 desktop:grid-cols-[2fr_1fr]">
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-md">
+        {canWrite ? (
+          <>
+            <dt className="sr-only">할 수 있는 일</dt>
+            <dd className="col-span-2 flex flex-wrap items-center gap-2">
+              {item.state === '초안' ? (
+                <>
+                  <Button aria-label={item.no + ' 편집'} onClick={onEdit}>
+                    편집
+                  </Button>
+                  <Button aria-label={item.no + ' 휴지통으로'} onClick={onTrash}>
+                    휴지통으로
+                  </Button>
+                </>
+              ) : (
+                <span className="text-sm text-text-muted">
+                  {item.state} — 변경 요청으로 고칩니다
+                </span>
+              )}
+            </dd>
+          </>
+        ) : null}
         <dt className="text-text-muted">조회 목적</dt>
         <dd className="text-text-strong">{item.purpose}</dd>
         <dt className="text-text-muted">권한 범위</dt>
@@ -800,6 +959,10 @@ function OperationOpen({ item, update }: { item: InterfaceQueryItem; update: Upd
   );
 }
 
+/**
+ * 오류 코드 — 모아 보기(읽기)에 만들기 · 편집 · 휴지통으로 옮기기 · 복원을 더한다.
+ * 쓰기는 오류 코드 쓰기 권한이 있을 때만 보이고, 승인된 적이 없는 초안만 여기서 고친다.
+ */
 function ErrorCodesPanel({
   projectId,
   query,
@@ -809,9 +972,19 @@ function ErrorCodesPanel({
   query: InterfaceListQuery;
   update: Update;
 }) {
-  const list = useInterfaceErrorCodes(projectId, query.page, query.size);
-  const span = 5;
-  if (list.isError && !list.data)
+  const canWrite = useCanWriteErrorCode(projectId);
+  const list = useInterfaceErrorCodes(projectId, query.page, query.size, !query.bin);
+  // 같은 코드가 이미 있는지 견줄 거리 — 쓸 수 있는 사람에게만, 앞 100개
+  const all = useInterfaceErrorCodes(projectId, 1, 100, canWrite && !query.bin);
+  // 옆 패널: 'new' = 더하기, 기록 ID = 편집
+  const [writing, setWriting] = useState<string | null>(null);
+  const [trashing, setTrashing] = useState<InterfaceErrorCodeItem | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const span = canWrite ? 6 : 5;
+  const taken = (all.data?.items ?? [])
+    .filter((item) => item.id !== writing)
+    .map((item) => item.code);
+  if (!query.bin && list.isError && !list.data)
     return (
       <ErrorState
         error={list.error}
@@ -821,109 +994,213 @@ function ErrorCodesPanel({
       />
     );
   return (
-    <section aria-label="오류 코드" data-design-id="PG-DSN-30:t-errs">
-      <p className="mb-3 text-md text-text-muted">
-        실패 응답은 모두 같은 모양(문제 응답)에 이유 코드를 담습니다 — 쓰는 경로 수는 인터페이스마다
-        고른 오류 코드에서 셉니다
-      </p>
-      <Table
-        label="오류 코드 모아 보기"
-        head={
-          <tr>
-            <th scope="col" className={TH}>
-              HTTP 상태
-            </th>
-            <th scope="col" className={TH}>
-              오류 코드
-            </th>
-            <th scope="col" className={TH}>
-              보일 메시지
-            </th>
-            <th scope="col" className={cn(TH, 'hidden tablet:table-cell')}>
-              대응
-            </th>
-            <th scope="col" className={TH}>
-              쓰는 경로 수
-            </th>
-          </tr>
-        }
-      >
-        {!list.data ? (
-          <LoadingRows span={span} />
-        ) : list.data.items.length === 0 ? (
-          <EmptyRow
-            span={span}
-            text="적힌 오류 코드가 없습니다 — 인터페이스 상세의 오류 코드 표에서 고른 것이 여기 모입니다"
+    <section aria-label="오류 코드">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <p className="min-w-0 flex-1 basis-80 text-md text-text-muted">
+          실패 응답은 모두 같은 모양(문제 응답)에 이유 코드를 담습니다 — 쓰는 경로 수는
+          인터페이스마다 고른 오류 코드에서 셉니다
+        </p>
+        <span data-design-id="PG-COM-12:f-bin">
+          <Checkbox
+            label="휴지통"
+            checked={query.bin}
+            onChange={(event) => {
+              setWriting(null);
+              setTrashing(null);
+              setNote(null);
+              update({ bin: event.target.checked ? '1' : '' });
+            }}
           />
-        ) : (
-          list.data.items.map((item) => (
-            <tr key={item.id} className="hover:bg-table-row-hover">
-              <td className={cn(TD, 'font-mono')}>{item.http}</td>
-              <td className={cn(TD, 'font-mono font-semibold text-text-strong')}>{item.code}</td>
-              <td className={TD}>{item.message}</td>
-              <td className={cn(TD, 'hidden text-text-muted tablet:table-cell')}>
-                {item.action ?? '미정'}
-              </td>
-              <td className={cn(TD, 'font-mono')}>{item.apis}</td>
-            </tr>
-          ))
-        )}
-      </Table>
-      {list.data ? (
-        <Pager
-          total={list.data.total}
+        </span>
+        {canWrite && !query.bin ? (
+          <Button
+            data-design-id="PG-DSN-30:b-enew"
+            variant="primary"
+            disabled={writing === 'new'}
+            onClick={() => {
+              setNote(null);
+              setTrashing(null);
+              setWriting('new');
+            }}
+          >
+            오류 코드 더하기
+          </Button>
+        ) : null}
+      </div>
+      {note ? (
+        <p
+          role={note.ok ? 'status' : 'alert'}
+          className={cn('mb-3 text-md', note.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
+        >
+          {note.text}
+        </p>
+      ) : null}
+      {query.bin ? (
+        <TrashList
+          projectId={projectId}
+          kind="오류 코드"
+          label="휴지통의 오류 코드"
+          canWrite={canWrite}
           page={query.page}
           size={query.size}
           onPage={(page) => update({ page: page > 1 ? String(page) : '' })}
         />
-      ) : null}
-    </section>
-  );
-}
-
-const EXTERNAL_COLUMNS = [
-  '번호',
-  '이름',
-  '제공자',
-  '방향',
-  '방식 · 프로토콜',
-  '부르는 앱',
-  '한도 · 요금',
-  '안 될 때의 처리',
-  '넘어가는 데이터',
-  '상태 · 버전',
-];
-
-/** 외부 연계 — 이 앱이 바깥 서비스를 부르는 것. 적힌 것이 없으면 표 자리에 그 사실을 적는다 */
-function ExternalPanel({ count }: { count: number | undefined }) {
-  return (
-    <section aria-label="외부 연계" data-screen-id="PG-DSN-33">
-      <h2 data-design-id="PG-DSN-33:title" className="sr-only">
-        외부 연계
-      </h2>
-      <div data-design-id="PG-DSN-33:t-ext">
-        <Table
-          label="외부 연계 표"
-          head={
-            <tr>
-              {EXTERNAL_COLUMNS.map((column) => (
-                <th key={column} scope="col" className={TH}>
-                  {column}
-                </th>
-              ))}
-            </tr>
-          }
-        >
-          {count === undefined ? (
-            <LoadingRows span={EXTERNAL_COLUMNS.length} />
-          ) : (
-            <EmptyRow
-              span={EXTERNAL_COLUMNS.length}
-              text="적힌 외부 연계가 없습니다 — 메일 · 결제 · 저장소처럼 이 앱이 바깥 서비스를 부르면 여기에 한 줄씩 적힙니다"
-            />
-          )}
-        </Table>
-      </div>
+      ) : (
+        <div className="body-split">
+          <div className="split-pair">
+            <div className="w-full min-w-0 flex-1" data-design-id="PG-DSN-30:t-errs">
+              {trashing ? (
+                <div className="mb-3">
+                  {trashing.apis > 0 ? (
+                    <p role="status" className="mb-2 text-md font-semibold text-text-strong">
+                      이 오류 코드(<span className="font-mono">{trashing.code}</span>)를 고른 경로가{' '}
+                      {trashing.apis}곳 있습니다 — 옮기면 그 경로들의 오류 코드 표에서 빠진 것으로
+                      보입니다
+                    </p>
+                  ) : null}
+                  <TrashConfirm
+                    projectId={projectId}
+                    targets={[
+                      {
+                        id: trashing.id,
+                        no: trashing.no,
+                        title: trashing.code,
+                        version: trashing.version,
+                      },
+                    ]}
+                    onCancel={() => setTrashing(null)}
+                    onDone={(results) => {
+                      setTrashing(null);
+                      const summary = trashSummary(results);
+                      setNote(
+                        summary.failed
+                          ? { ok: false, text: summary.failed }
+                          : { ok: true, text: '휴지통으로 옮겼습니다 — 「휴지통」에서 복원합니다' },
+                      );
+                    }}
+                  />
+                </div>
+              ) : null}
+              <Table
+                label="오류 코드 모아 보기"
+                head={
+                  <tr>
+                    <th scope="col" className={TH}>
+                      HTTP 상태
+                    </th>
+                    <th scope="col" className={TH}>
+                      오류 코드
+                    </th>
+                    <th scope="col" className={TH}>
+                      보일 메시지
+                    </th>
+                    <th scope="col" className={cn(TH, 'hidden tablet:table-cell')}>
+                      대응
+                    </th>
+                    <th scope="col" className={TH}>
+                      쓰는 경로 수
+                    </th>
+                    {canWrite ? (
+                      <th scope="col" className={TH}>
+                        <span className="sr-only">줄 동작</span>
+                      </th>
+                    ) : null}
+                  </tr>
+                }
+              >
+                {!list.data ? (
+                  <LoadingRows span={span} />
+                ) : list.data.items.length === 0 ? (
+                  <EmptyRow
+                    span={span}
+                    text={
+                      canWrite
+                        ? '적힌 오류 코드가 없습니다 — [오류 코드 더하기]로 만들고, 인터페이스 상세의 오류 코드 표에서 고릅니다'
+                        : '적힌 오류 코드가 없습니다'
+                    }
+                  />
+                ) : (
+                  list.data.items.map((item) => (
+                    <tr
+                      key={item.id}
+                      aria-current={writing === item.id || undefined}
+                      className={cn(
+                        'hover:bg-table-row-hover',
+                        writing === item.id && 'bg-state-selected',
+                      )}
+                    >
+                      <td className={cn(TD, 'font-mono')}>{item.http}</td>
+                      <td className={cn(TD, 'font-mono font-semibold text-text-strong')}>
+                        {item.code}
+                      </td>
+                      <td className={TD}>{item.message}</td>
+                      <td className={cn(TD, 'hidden text-text-muted tablet:table-cell')}>
+                        {item.action ?? '미정'}
+                      </td>
+                      <td className={cn(TD, 'font-mono')}>{item.apis}</td>
+                      {canWrite ? (
+                        <td className={cn(TD, 'whitespace-nowrap')}>
+                          {item.state === '초안' ? (
+                            <span className="flex justify-end gap-2">
+                              <Button
+                                aria-label={item.code + ' 편집'}
+                                disabled={writing === item.id}
+                                onClick={() => {
+                                  setNote(null);
+                                  setTrashing(null);
+                                  setWriting(item.id);
+                                }}
+                              >
+                                편집
+                              </Button>
+                              <Button
+                                aria-label={item.code + ' 휴지통으로'}
+                                disabled={trashing?.id === item.id}
+                                onClick={() => {
+                                  setNote(null);
+                                  setWriting(null);
+                                  setTrashing(item);
+                                }}
+                              >
+                                휴지통으로
+                              </Button>
+                            </span>
+                          ) : (
+                            <span className="text-sm text-text-muted">
+                              {item.state} — 변경 요청으로 고칩니다
+                            </span>
+                          )}
+                        </td>
+                      ) : null}
+                    </tr>
+                  ))
+                )}
+              </Table>
+              {list.data ? (
+                <Pager
+                  total={list.data.total}
+                  page={query.page}
+                  size={query.size}
+                  onPage={(page) => update({ page: page > 1 ? String(page) : '' })}
+                />
+              ) : null}
+            </div>
+            {writing ? (
+              <ErrorCodeWritePanel
+                key={writing}
+                projectId={projectId}
+                recordId={writing === 'new' ? undefined : writing}
+                taken={taken}
+                onClose={() => setWriting(null)}
+                onSaved={() => {
+                  setWriting(null);
+                  setNote({ ok: true, text: '저장했습니다' });
+                }}
+              />
+            ) : null}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

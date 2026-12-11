@@ -2689,6 +2689,12 @@
            "x-mlaa-item": "DI-024",
            "x-mlaa-field": "이어진 구성원 정보"
           },
+          "mem_ver": {
+           "type": "integer",
+           "description": "구성원 버전 — 표시 이름을 고칠 때 되돌려 보낸다",
+           "x-mlaa-item": "DI-309",
+           "x-mlaa-field": "이어진 구성원 정보"
+          },
           "role_id": {
            "type": "string",
            "format": "uuid",
@@ -2821,6 +2827,203 @@
       "x-mlaa-item": "DI-015"
      }
     ]
+   },
+   "patch": {
+    "operationId": "patch_me",
+    "tags": [
+     "내 계정"
+    ],
+    "summary": "내 표시 이름을 고친다 — 본인만, 구성원 버전이 맞을 때만 고치고 버전을 하나 올린다. 이메일 바꾸기 · 탈퇴는 따로(이 연산에 넣지 않음). 감사 기록에 남긴다",
+    "x-mlaa-definition": "CMD-0019-55",
+    "x-mlaa-action": "P-SELF",
+    "x-mlaa-wave": 0,
+    "x-mlaa-hand": true,
+    "responses": {
+     "200": {
+      "description": "성공 — 고친 뒤의 이름과 구성원 버전",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "mem_id": {
+           "type": "string",
+           "format": "uuid",
+           "description": "연결된 구성원"
+          },
+          "member_name": {
+           "type": "string",
+           "maxLength": 200,
+           "description": "고친 표시 이름"
+          },
+          "mem_ver": {
+           "type": "integer",
+           "description": "고친 뒤의 구성원 버전"
+          }
+         },
+         "required": [
+          "mem_id",
+          "member_name",
+          "mem_ver"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "409": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "version_conflict",
+       "request_in_progress"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     },
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "member_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "새 표시 이름 — 앞뒤 공백은 지우고, 비어 있으면 안 된다",
+          "x-mlaa-item": "DI-025"
+         },
+         "mem_ver": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "본 구성원 버전 — 그 사이 다른 바꿈이 있었으면 409",
+          "x-mlaa-item": "DI-309"
+         }
+        },
+        "required": [
+         "member_name",
+         "mem_ver"
+        ]
+       }
+      }
+     }
+    }
    }
   },
   "/api/v1/me/security": {
@@ -12679,31 +12882,31 @@
           },
           "field_values": {
            "type": "object",
-           "description": "종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: CHECK 식 · 구성원 기록 · 구성원 버전 · 구성의 테이블 버전 · 물리 데이터 타입 · 부모 쪽 컬럼 · 색인 컬럼 · 자식 쪽 컬럼 · 제약 종류 · 제약 컬럼 · 제약 컬럼 순서 · 지연 검사 · 컬럼 물리 이름 · 컬럼 짝 순서 · 테이블 구성 ID"
+           "description": "종류별 칸 값 묶음 — 기록 종류 정의로 검증. 이 정의가 다루는 종류별 칸: CHECK 식 · 구성원 기록 · 구성원 버전 · 구성의 테이블 버전 · 물리 데이터 타입 · 부모 쪽 컬럼 · 색인 컬럼 · 자식 쪽 컬럼 · 제약 종류 · 제약 컬럼 · 제약 컬럼 순서 · 지연 검사 · 컬럼 물리 이름 · 컬럼 짝 순서 · 테이블 구성 ID (아직 돌려주지 않음)"
           },
           "rv_field_values": {
            "type": "object",
-           "description": "종류별 칸 값 묶음 — 기록 종류 정의로 검증",
+           "description": "종류별 칸 값 묶음 — 기록 종류 정의로 검증 (아직 돌려주지 않음)",
            "x-mlaa-field": "이전 값"
           },
           "file_id": {
            "type": "string",
            "format": "uuid",
-           "description": "버전에 묶인 파일",
+           "description": "버전에 묶인 파일 (아직 돌려주지 않음)",
            "x-mlaa-item": "DI-441",
            "x-mlaa-field": "화면 그림 두 버전 나란히(이미지)"
           },
           "diff": {
            "type": "string",
            "readOnly": true,
-           "description": "구성 차이 — 계산 값(저장 안 함)",
+           "description": "구성 차이 — 계산 값(저장 안 함) (아직 돌려주지 않음)",
            "x-mlaa-item": "DI-1345",
            "x-mlaa-field": "테이블이면 컬럼·제약·색인 차이(스키마 차이 — 두 구성의 구성원마다 더함·빠짐·바뀜·같음, 바뀜은 칸·키 컬럼 순서·관계 짝·CHECK 식 원문까지)"
           },
           "description": {
            "type": "string",
            "maxLength": 20000,
-           "description": "설명",
+           "description": "설명 (아직 돌려주지 않음)",
            "x-mlaa-item": "DI-148",
            "x-mlaa-field": "글 칸이면 절마다 바뀐 글"
           },
@@ -25706,7 +25909,7 @@
     },
     "x-mlaa-checks": [
      "P-ASSIGN 판정(그 기록의 프로젝트 범위). 기록 종류 쓰기 권한만으로는 안 됨",
-     "이번 범위의 대상 종류는 요구 · 요구사항 문서 — 다른 종류는 422 value_check_failed",
+     "대상은 담당을 둘 수 있는 기록 종류(종류 정의의 표지 — 요구 · 요구사항 문서 · 작업 등) — 아니면 422 value_check_failed",
      "담당 구성원은 같은 조직의 구성원(파기 · 탈퇴 표지 구성원은 422)",
      "대상 기록을 잠근 뒤 지금 담당 줄을 다시 읽어 current_assignment_id와 대조(다르면 409). 바꾸기 = 옛 줄에 끊은 시각 + 새 줄, 풀기 = 끊은 시각만. 기록 버전은 올리지 않음",
      "담당은 권한을 주지 않음 — 본문 고치기 권한 · 조직 권한 버전을 바꾸지 않음",
@@ -28834,6 +29037,12 @@
           "type": "integer",
           "description": "내가 본 버전",
           "minimum": 1
+         },
+         "close_reason": {
+          "type": "string",
+          "description": "닫는 까닭(비워도 됨 — 다시 열 때는 받지 않음)",
+          "maxLength": 20000,
+          "x-mlaa-item": "DI-1476"
          }
         }
        }
@@ -29031,7 +29240,8 @@
      "볼 권한이 있는 기록만 — 볼 권한 없는 기록은 줄 · 건수 · 집계 · 링크로도 드러나지 않음. 다른 조직 · 보이지 않는 프로젝트는 404 not_visible",
      "한 번에 50줄(size 25 · 50 · 100) — 나눠 읽은 쪽은 같은 버전",
      "기본 정렬은 WBS 번호(계층 차례 · 형제 안 순서)",
-     "보이는 상태: 고른 값은 저장 값, 사람 답변 대기 · 승인 필요 · 재확인 필요 · 다음 예정 · 준비 안 됨은 계산"
+     "보이는 상태: 고른 값은 저장 값, 사람 답변 대기 · 승인 필요 · 재확인 필요 · 다음 예정 · 준비 안 됨은 계산",
+     "거르기(filter)는 「열:eq:값」 — parent · level · status · overdue · assignee · phase(물려받은 단계). 정렬(sort) 열: wbs_no · title · due · start_plan · updated_at · phase"
     ],
     "responses": {
      "200": {
@@ -29367,6 +29577,7 @@
      "두 작업 모두 같은 프로젝트의 WBS 요소 — 아니면 422 value_check_failed. 자기 자신은 422",
      "앞 작업의 그때 버전을 의존에 고정해 남김",
      "같은 두 작업 · 같은 종류의 끊지 않은 의존이 이미 있으면 422 value_check_failed",
+     "앞 작업이 이미 이 작업을 직접이든 여러 단계를 거쳐서든 기다리고 있으면 422 value_check_failed(가리키는 곳 /before_id) — 프로젝트를 잠그고 봄",
      "뒤 작업 종류의 쓰기 행위로 판정 — 보관 프로젝트 · 휴지통 기록이면 거부",
      "base_version이 지금 버전과 다르면 저장하지 않고 409 version_conflict. 같은 요청 ID는 한 번만 적용(뒤 작업의 버전)",
      "같은 처리에서 감사. 거부도 감사"
@@ -31647,6 +31858,273 @@
     }
    }
   },
+  "/api/v1/projects/{project_id}/architecture/structure": {
+   "get": {
+    "operationId": "get_projects_project_id_architecture_structure",
+    "tags": [
+     "아키텍처 설계"
+    ],
+    "summary": "코드 구조 — 패키지 구조의 요소와 허용 의존(읽기)",
+    "x-mlaa-definition": "Q-0049-04",
+    "x-mlaa-action": "P-VIEW-CONTENT",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "container",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "description": "컨테이너 — 그 컨테이너 아래의 요소와 규칙 틀만. 없으면 전체"
+     }
+    ],
+    "x-mlaa-checks": [
+     "볼 권한(P-VIEW-CONTENT)이 있는 프로젝트만 — 다른 조직 · 보이지 않는 프로젝트는 404 not_visible",
+     "휴지통 · 영구 삭제된 요소 · 관계는 빠짐",
+     "관계는 종류 「허용 의존」만 — 두 끝이 응답의 요소에 있는 것",
+     "컨테이너를 주면 그 컨테이너와 그 아래(부모를 따라) 요소, 규칙 틀과 그 아래만"
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ArchitectureStructure"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{project_id}/architecture/stack": {
+   "get": {
+    "operationId": "get_projects_project_id_architecture_stack",
+    "tags": [
+     "아키텍처 설계"
+    ],
+    "summary": "기술 선택 목록과 꼭 적는 항목의 셈(읽기)",
+    "x-mlaa-definition": "Q-0049-05",
+    "x-mlaa-action": "P-VIEW-CONTENT",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "x-mlaa-checks": [
+     "볼 권한(P-VIEW-CONTENT)이 있는 프로젝트만 — 다른 조직 · 보이지 않는 프로젝트는 404 not_visible",
+     "휴지통 · 영구 삭제된 기록은 빠짐",
+     "꼭 적는 항목 = 구분이 필수인 항목 + 따라오는 필수 규칙에 걸린 항목(보이는 것만). 채움 = 선택 상태가 정함 · 조건부인 선택이 있음 · 해당 없음 = 까닭이 있음 · 그 밖은 입력 필요",
+     "쓰이는 요소 = 요소에서 그 기술 선택으로 이은 추적 링크 「관련」, 근거 결정 = 그 선택과 결정 사이의 추적 링크"
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ArchitectureStack"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     }
+    }
+   }
+  },
   "/api/v1/projects/{project_id}/screens": {
    "get": {
     "operationId": "get_projects_project_id_screens",
@@ -32277,6 +32755,119 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/DetailedDesignSummary"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{project_id}/detailed-design/modules/{module_id}": {
+   "get": {
+    "operationId": "get_projects_project_id_detailed_design_modules_module_id",
+    "tags": [
+     "상세 설계"
+    ],
+    "summary": "모듈 명세 — 모듈 하나를 모듈 요소와 그것을 가리키는 기록에서 모은 한 장",
+    "x-mlaa-definition": "Q-0048-24",
+    "x-mlaa-action": "P-VIEW-CONTENT",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "module_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ModuleSpec"
         }
        }
       }
@@ -33406,6 +33997,351 @@
       "x-mlaa-problems": [
        "schema_violation",
        "value_check_failed"
+      ]
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{project_id}/agent-connections": {
+   "get": {
+    "operationId": "get_projects_project_id_agent_connections",
+    "tags": [
+     "에이전트 연결"
+    ],
+    "summary": "내가 책임 계정인 이 프로젝트의 에이전트 연결 목록과 이 프로젝트의 연결 주소(입구가 꺼져 있으면 주소 없음)",
+    "x-mlaa-definition": "Q-0019-11",
+    "x-mlaa-action": "P-MCP-CONN",
+    "x-mlaa-wave": 4,
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "items"
+         ],
+         "properties": {
+          "mcp_url": {
+           "type": "string",
+           "description": "이 프로젝트에 연결할 주소 — 비밀값 없음"
+          },
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "id",
+             "name",
+             "client_name",
+             "scope_write",
+             "connected_at",
+             "state"
+            ],
+            "properties": {
+             "id": {
+              "type": "string",
+              "format": "uuid"
+             },
+             "name": {
+              "type": "string",
+              "description": "연결 이름"
+             },
+             "client_name": {
+              "type": "string",
+              "description": "연결한 프로그램"
+             },
+             "scope_write": {
+              "type": "boolean",
+              "description": "쓰기까지 허락했는가(거짓이면 읽기만)"
+             },
+             "connected_at": {
+              "type": "string",
+              "format": "date-time",
+              "description": "마지막으로 허락한 때"
+             },
+             "state": {
+              "type": "string",
+              "enum": [
+               "유효",
+               "만료됨",
+               "철회됨"
+              ],
+              "description": "저장하지 않고 읽을 때 셈함"
+             },
+             "revoked_at": {
+              "type": "string",
+              "format": "date-time",
+              "description": "끊은 때"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{project_id}/agent-connections/{connection_id}/disconnect": {
+   "post": {
+    "operationId": "post_projects_project_id_agent_connections_connection_id_disconnect",
+    "tags": [
+     "에이전트 연결"
+    ],
+    "summary": "내 에이전트 연결 하나를 끊는다 — 로그인 세션만으로 바로. 다음 호출부터 거절하고 감사에 남긴다. 이미 끊긴 연결도 성공",
+    "x-mlaa-definition": "CMD-0019-21",
+    "x-mlaa-action": "P-MCP-CONN",
+    "x-mlaa-wave": 4,
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "connection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     },
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "id"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "409": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "version_conflict",
+       "request_in_progress"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
       ]
      }
     }
@@ -36734,6 +37670,11 @@
      "inherited": {
       "type": "boolean",
       "description": "물려받음 표지"
+     },
+     "can_edit": {
+      "type": "boolean",
+      "description": "담당 구성원에 연결된 계정이 이 프로젝트의 작업을 고칠 수 있는가(계산 · 저장 안 함) — 작업 목록 줄과 작업의 담당 보기에서만 채움, 다른 응답에서는 빔",
+      "readOnly": true
      }
     }
    },
@@ -38159,6 +39100,12 @@
          "type": "string",
          "description": "결과로 생기는 후속",
          "x-mlaa-item": "DI-210"
+        },
+        "opt.no": {
+         "type": "string",
+         "description": "그 버전 안의 선택지 번호(서버가 매김) — 추천과 답이 가리킨다",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-206"
         }
        },
        "required": [
@@ -38223,6 +39170,12 @@
           "판정 완료"
          ],
          "x-mlaa-item": "DI-1231"
+        },
+        "jb.no": {
+         "type": "string",
+         "description": "근거 순번(서버가 매김)",
+         "maxLength": 50,
+         "x-mlaa-item": "DI-199"
         }
        },
        "required": [
@@ -38231,6 +39184,12 @@
        ],
        "additionalProperties": false
       }
+     },
+     "ji.close_reason": {
+      "type": "string",
+      "description": "닫는 까닭",
+      "maxLength": 20000,
+      "x-mlaa-item": "DI-1476"
      }
     },
     "required": [
@@ -38252,7 +39211,7 @@
      },
      "wbs.done": {
       "type": "string",
-      "description": "완료 기준",
+      "description": "완료 기준 — 계층 단계가 요약이 아니면 꼭 채움",
       "x-mlaa-item": "DI-168"
      },
      "wbs.status": {
@@ -38302,11 +39261,41 @@
       "type": "integer",
       "description": "형제 안 순서",
       "x-mlaa-item": "DI-353"
+     },
+     "wbs.phase": {
+      "type": "string",
+      "description": "작업 단계 — 맨 위 작업만 적음(상위 작업이 있으면 비움). 하위 작업은 맨 위 작업의 값을 물려받음",
+      "enum": [
+       "기획·요구",
+       "설계",
+       "개발",
+       "시험",
+       "배포·운영",
+       "관리"
+      ],
+      "x-mlaa-item": "DI-1477"
+     },
+     "wbs.code": {
+      "type": "string",
+      "description": "작업 코드 — 프로젝트 안에서 겹치지 않음. 비우면 계산한 WBS 번호를 보임",
+      "maxLength": 100,
+      "x-mlaa-item": "DI-1478"
+     },
+     "wbs.actual_start_src": {
+      "type": "string",
+      "format": "date",
+      "description": "가져온 실제 시작 — 다른 곳에서 진행하던 일정을 만들 때만 적음. 고칠 때는 앞 버전의 값을 그대로 보냄",
+      "x-mlaa-item": "DI-1483"
+     },
+     "wbs.actual_end_src": {
+      "type": "string",
+      "format": "date",
+      "description": "가져온 실제 끝 — 가져온 실제 시작과 같은 길. 시작보다 앞설 수 없음",
+      "x-mlaa-item": "DI-1484"
      }
     },
     "required": [
      "wbs.name",
-     "wbs.done",
      "wbs.level",
      "wbs.order"
     ],
@@ -38480,10 +39469,11 @@
      },
      "superseded": {
       "type": "string",
-      "description": "대체 표시(계산) — 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체, 아니면 빔",
+      "description": "대체 표시(계산) — 승인본인 다른 결정이 이 결정의 조항 일부를 대체하면 일부 대체, 모두면 전부 대체. 아직 제안인 결정의 대체만 있으면 대체 예정, 아니면 빔",
       "enum": [
        "일부 대체",
-       "전부 대체"
+       "전부 대체",
+       "대체 예정"
       ]
      },
      "replaces": {
@@ -38847,11 +39837,21 @@
      "wbs_no": {
       "type": "string",
       "description": "앞 작업의 WBS 번호(계층 번호 — 계산)"
+     },
+     "kind": {
+      "type": "string",
+      "description": "의존 종류 — 같은 앞 작업에 종류가 다른 의존이 둘이면 줄도 둘",
+      "enum": [
+       "산출물 의존",
+       "실행 선행",
+       "검증 의존"
+      ]
      }
     },
     "required": [
      "id",
-     "wbs_no"
+     "wbs_no",
+     "kind"
     ]
    },
    "WorkItem": {
@@ -38908,6 +39908,19 @@
       "type": "string",
       "description": "WBS 번호(계층 번호 — 계산)"
      },
+     "phase": {
+      "type": "string",
+      "description": "작업 단계(계산) — 맨 위 작업은 적은 값, 하위 작업은 맨 위 작업의 값. 맨 위 작업이 비웠으면 빔",
+      "enum": [
+       "기획·요구",
+       "설계",
+       "개발",
+       "시험",
+       "배포·운영",
+       "관리"
+      ],
+      "readOnly": true
+     },
      "linked_requirements": {
       "type": "array",
       "description": "연결된 요구(요구–WBS 연결)",
@@ -38932,12 +39945,12 @@
      "actual_start": {
       "type": "string",
       "format": "date-time",
-      "description": "실제 시작(계산)"
+      "description": "실제 시작(계산) — 가져온 실제 시작이 있으면 그날, 없으면 고른 상태가 처음 진행 중이 된 때"
      },
      "actual_end": {
       "type": "string",
       "format": "date-time",
-      "description": "실제 끝(계산)"
+      "description": "실제 끝(계산) — 지금 완료일 때만. 가져온 실제 끝이 있고 그 뒤로 완료에서 벗어난 적이 없으면 그날, 아니면 완료가 된 때"
      },
      "overdue": {
       "type": "boolean",
@@ -38952,7 +39965,12 @@
       "description": "남은 하위 작업 수(계산)"
      },
      "assignee": {
-      "$ref": "#/components/schemas/ShownAssignee"
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ShownAssignee"
+       }
+      ],
+      "description": "보이는 담당 — 없으면 빔. 작업 목록에서는 can_edit을 채움"
      },
      "predecessors": {
       "type": "array",
@@ -39596,6 +40614,11 @@
       "type": "string",
       "description": "대상 조항(결정 전체면 빔)",
       "x-mlaa-item": "DI-349"
+     },
+     "planned": {
+      "type": "boolean",
+      "description": "아직 일어나지 않은 대체 — 대체하는 결정에 승인본이 없으면 참, 그 밖은 빔",
+      "x-mlaa-item": "DI-344"
      }
     },
     "required": [
@@ -40284,6 +41307,198 @@
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/ArchitectureRelation"
+      }
+     }
+    }
+   },
+   "ArchitectureStructureElement": {
+    "type": "object",
+    "description": "코드 구조의 요소 한 줄 — 컨테이너 · 공유 코드 · 컴포넌트 · 계층 · 규칙 틀의 지금 판(기록 칸 그대로)",
+    "required": [
+     "id",
+     "no",
+     "title",
+     "kind",
+     "version",
+     "approved"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "기록 ID",
+      "format": "uuid"
+     },
+     "no": {
+      "type": "string",
+      "description": "기록 번호"
+     },
+     "title": {
+      "type": "string",
+      "description": "이름"
+     },
+     "description": {
+      "type": "string",
+      "description": "설명"
+     },
+     "kind": {
+      "type": "string",
+      "description": "요소 종류",
+      "enum": [
+       "컨테이너",
+       "공유 코드",
+       "컴포넌트",
+       "계층",
+       "규칙 틀"
+      ]
+     },
+     "comp_kind": {
+      "type": "string",
+      "description": "컴포넌트 구분(묶음 폴더 · 모듈 · 예외 폴더)"
+     },
+     "folder": {
+      "type": "string",
+      "description": "폴더 이름"
+     },
+     "code_root": {
+      "type": "string",
+      "description": "코드 뿌리"
+     },
+     "layout": {
+      "type": "string",
+      "description": "배치 방식(기능 먼저 · 계층 먼저)"
+     },
+     "frame_id": {
+      "type": "string",
+      "description": "따르는 규칙 틀",
+      "format": "uuid"
+     },
+     "frame_ver": {
+      "type": "integer",
+      "description": "따르는 규칙 틀의 버전"
+     },
+     "public": {
+      "type": "string",
+      "description": "공개 여부(공개 · 안쪽)"
+     },
+     "required_folder": {
+      "type": "string",
+      "description": "필수 여부(반드시 · 있어도 됨)"
+     },
+     "exc_kind": {
+      "type": "string",
+      "description": "예외 종류"
+     },
+     "exc_rule": {
+      "type": "string",
+      "description": "벗어난 규칙"
+     },
+     "exc_reason": {
+      "type": "string",
+      "description": "예외 이유"
+     },
+     "review_on": {
+      "type": "string",
+      "description": "다시 볼 날",
+      "format": "date"
+     },
+     "allow_state": {
+      "type": "string",
+      "description": "허용 목록 상태(미정 · 작성함)"
+     },
+     "parent_id": {
+      "type": "string",
+      "description": "부모 요소",
+      "format": "uuid"
+     },
+     "version": {
+      "type": "integer",
+      "description": "버전"
+     },
+     "approved": {
+      "type": "boolean",
+      "description": "지금 판이 승인본인가"
+     }
+    }
+   },
+   "ArchitectureStructureRelation": {
+    "type": "object",
+    "description": "허용 의존 관계 한 줄 — 아키텍처 관계의 지금 판(기록 칸 그대로)",
+    "required": [
+     "id",
+     "no",
+     "from_id",
+     "to_id",
+     "version"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "관계 기록 ID",
+      "format": "uuid"
+     },
+     "no": {
+      "type": "string",
+      "description": "관계 번호"
+     },
+     "from_id": {
+      "type": "string",
+      "description": "출발 요소",
+      "format": "uuid"
+     },
+     "to_id": {
+      "type": "string",
+      "description": "도착 요소",
+      "format": "uuid"
+     },
+     "what": {
+      "type": "string",
+      "description": "주고받는 것"
+     },
+     "dir": {
+      "type": "string",
+      "description": "방향"
+     },
+     "tech": {
+      "type": "string",
+      "description": "기술"
+     },
+     "scope": {
+      "type": "string",
+      "description": "허용 범위(어디서나 · 같은 모듈 안만)"
+     },
+     "exc_reason": {
+      "type": "string",
+      "description": "예외 이유"
+     },
+     "review_on": {
+      "type": "string",
+      "description": "다시 볼 날",
+      "format": "date"
+     },
+     "version": {
+      "type": "integer",
+      "description": "버전"
+     }
+    }
+   },
+   "ArchitectureStructure": {
+    "type": "object",
+    "description": "코드 구조 — 구조 요소와 허용 의존(기록에서 읽기만, 저장하지 않음). 경로 · 물려받음 · 레이어 행렬은 화면이 계산한다",
+    "required": [
+     "elements",
+     "relations"
+    ],
+    "properties": {
+     "elements": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ArchitectureStructureElement"
+      }
+     },
+     "relations": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ArchitectureStructureRelation"
       }
      }
     }
@@ -43069,6 +44284,763 @@
          "$ref": "#/components/schemas/HomeSummaryPendingItem"
         }
        }
+      }
+     }
+    }
+   },
+   "ModuleSpecRef": {
+    "type": "object",
+    "description": "기록 하나를 가리키는 번호와 이름",
+    "required": [
+     "id",
+     "no",
+     "name"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "기록"
+     },
+     "no": {
+      "type": "string",
+      "description": "번호"
+     },
+     "name": {
+      "type": "string",
+      "description": "이름"
+     }
+    }
+   },
+   "ModuleSpecLayer": {
+    "type": "object",
+    "description": "틀의 계층",
+    "required": [
+     "id",
+     "name"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "계층 요소"
+     },
+     "name": {
+      "type": "string",
+      "description": "이름"
+     },
+     "folder": {
+      "type": "string",
+      "description": "폴더 이름"
+     }
+    }
+   },
+   "ModuleSpecApi": {
+    "type": "object",
+    "description": "이 모듈의 API",
+    "required": [
+     "id",
+     "no",
+     "method",
+     "path"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "API"
+     },
+     "no": {
+      "type": "string",
+      "description": "번호"
+     },
+     "method": {
+      "type": "string",
+      "description": "메서드"
+     },
+     "path": {
+      "type": "string",
+      "description": "경로"
+     },
+     "permission": {
+      "type": "string",
+      "description": "필요한 권한"
+     }
+    }
+   },
+   "ModuleSpecError": {
+    "type": "object",
+    "description": "이 모듈의 API가 낼 수 있는 오류 코드",
+    "required": [
+     "id",
+     "no",
+     "code",
+     "http",
+     "message"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "오류 코드 기록"
+     },
+     "no": {
+      "type": "string",
+      "description": "번호"
+     },
+     "code": {
+      "type": "string",
+      "description": "코드"
+     },
+     "http": {
+      "type": "string",
+      "description": "응답 상태"
+     },
+     "message": {
+      "type": "string",
+      "description": "메시지"
+     }
+    }
+   },
+   "ModuleSpecTable": {
+    "type": "object",
+    "description": "프로그램 · API에서 테이블로 가는 「다룸」 연결 한 줄",
+    "required": [
+     "table_id",
+     "table_no",
+     "table_name",
+     "from_id",
+     "from_no",
+     "from_kind",
+     "from_name"
+    ],
+    "properties": {
+     "table_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "테이블"
+     },
+     "table_no": {
+      "type": "string",
+      "description": "테이블 번호"
+     },
+     "table_name": {
+      "type": "string",
+      "description": "테이블 이름"
+     },
+     "from_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "잇는 기록"
+     },
+     "from_no": {
+      "type": "string",
+      "description": "잇는 기록 번호"
+     },
+     "from_kind": {
+      "type": "string",
+      "description": "잇는 기록 종류"
+     },
+     "from_name": {
+      "type": "string",
+      "description": "잇는 기록 이름"
+     }
+    }
+   },
+   "ModuleSpecProgram": {
+    "type": "object",
+    "description": "이 모듈의 프로그램",
+    "required": [
+     "id",
+     "no",
+     "name"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "프로그램 설계"
+     },
+     "no": {
+      "type": "string",
+      "description": "번호"
+     },
+     "name": {
+      "type": "string",
+      "description": "이름"
+     },
+     "kind": {
+      "type": "string",
+      "description": "종류"
+     },
+     "layer": {
+      "type": "string",
+      "description": "계층 이름"
+     }
+    }
+   },
+   "ModuleSpecKindCount": {
+    "type": "object",
+    "description": "종류마다의 프로그램 수",
+    "required": [
+     "kind",
+     "count"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string",
+      "description": "종류 — 적지 않은 것은 빈 글"
+     },
+     "count": {
+      "type": "integer",
+      "description": "수"
+     }
+    }
+   },
+   "ModuleSpec": {
+    "type": "object",
+    "description": "모듈 명세 — 저장하지 않고 조회 때 모은다(휴지통의 기록은 빠짐). 많아질 수 있는 목록은 50줄에서 끊고 전체 수를 함께 낸다",
+    "required": [
+     "id",
+     "no",
+     "name",
+     "version",
+     "state",
+     "layers",
+     "public_elements",
+     "apis",
+     "api_total",
+     "errors",
+     "error_total",
+     "tables",
+     "table_total",
+     "programs",
+     "program_total",
+     "program_kinds",
+     "prior_modules",
+     "next_modules"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "모듈 요소"
+     },
+     "no": {
+      "type": "string",
+      "description": "번호"
+     },
+     "name": {
+      "type": "string",
+      "description": "이름"
+     },
+     "version": {
+      "type": "integer",
+      "description": "지금 버전"
+     },
+     "state": {
+      "type": "string",
+      "description": "초안 · 승인 · 승인 뒤 고침"
+     },
+     "responsibility": {
+      "type": "string",
+      "description": "책임"
+     },
+     "spec": {
+      "type": "string",
+      "description": "명세 글"
+     },
+     "folder": {
+      "type": "string",
+      "description": "패키지 폴더 이름"
+     },
+     "group": {
+      "type": "string",
+      "description": "묶음 폴더 이름"
+     },
+     "container": {
+      "type": "string",
+      "description": "속한 앱(컨테이너 · 공유 코드) 이름"
+     },
+     "frame": {
+      "type": "string",
+      "description": "따르는 규칙 틀 이름"
+     },
+     "frame_version": {
+      "type": "integer",
+      "description": "규칙 틀 버전"
+     },
+     "layout": {
+      "type": "string",
+      "description": "배치 방식"
+     },
+     "layers": {
+      "type": "array",
+      "description": "틀의 계층(지금 버전)",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecLayer"
+      }
+     },
+     "public_elements": {
+      "type": "array",
+      "description": "모듈 아래 요소 가운데 공개인 것",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecPublic"
+      }
+     },
+     "apis": {
+      "type": "array",
+      "description": "HTTP — 번호 순 50줄까지",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecApi"
+      }
+     },
+     "api_total": {
+      "type": "integer",
+      "description": "API 전체 수"
+     },
+     "errors": {
+      "type": "array",
+      "description": "오류 — 50줄까지",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecError"
+      }
+     },
+     "error_total": {
+      "type": "integer",
+      "description": "오류 코드 전체 수"
+     },
+     "tables": {
+      "type": "array",
+      "description": "DB 대응 — 50줄까지",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecTable"
+      }
+     },
+     "table_total": {
+      "type": "integer",
+      "description": "연결 전체 수"
+     },
+     "programs": {
+      "type": "array",
+      "description": "이 모듈의 프로그램 — 50줄까지",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecProgram"
+      }
+     },
+     "program_total": {
+      "type": "integer",
+      "description": "프로그램 전체 수"
+     },
+     "program_kinds": {
+      "type": "array",
+      "description": "종류마다의 수(전체)",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecKindCount"
+      }
+     },
+     "prior_modules": {
+      "type": "array",
+      "description": "앞선 모듈 — 이 모듈이 허용 의존으로 기대는 모듈",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecRef"
+      }
+     },
+     "next_modules": {
+      "type": "array",
+      "description": "뒤따르는 모듈 — 이 모듈에 기대는 모듈",
+      "items": {
+       "$ref": "#/components/schemas/ModuleSpecRef"
+      }
+     }
+    }
+   },
+   "ModuleSpecPublic": {
+    "type": "object",
+    "description": "모듈 아래의 공개 요소",
+    "required": [
+     "id",
+     "no",
+     "name",
+     "element_kind"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "요소"
+     },
+     "no": {
+      "type": "string",
+      "description": "번호"
+     },
+     "name": {
+      "type": "string",
+      "description": "이름"
+     },
+     "element_kind": {
+      "type": "string",
+      "description": "요소 종류(컴포넌트는 컴포넌트 구분)"
+     },
+     "folder": {
+      "type": "string",
+      "description": "폴더 이름"
+     }
+    }
+   },
+   "TechStackCounts": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "required",
+     "filled",
+     "not_applicable",
+     "missing",
+     "version_missing"
+    ],
+    "properties": {
+     "required": {
+      "type": "integer"
+     },
+     "filled": {
+      "type": "integer"
+     },
+     "not_applicable": {
+      "type": "integer"
+     },
+     "missing": {
+      "type": "integer"
+     },
+     "version_missing": {
+      "type": "integer"
+     }
+    }
+   },
+   "TechStackItem": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "name",
+     "level",
+     "why",
+     "visible",
+     "required",
+     "version_required"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "level": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     },
+     "values": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "visible": {
+      "type": "boolean"
+     },
+     "required": {
+      "type": "boolean"
+     },
+     "followed_by": {
+      "type": "string"
+     },
+     "version_required": {
+      "type": "boolean"
+     },
+     "state": {
+      "type": "string"
+     }
+    }
+   },
+   "TechStackGroup": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "name",
+     "visible",
+     "missing",
+     "version_missing",
+     "items"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "visible": {
+      "type": "boolean"
+     },
+     "missing": {
+      "type": "integer"
+     },
+     "version_missing": {
+      "type": "integer"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackItem"
+      }
+     }
+    }
+   },
+   "TechStackUsed": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "link_id",
+     "id",
+     "no",
+     "title"
+    ],
+    "properties": {
+     "link_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "no": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    }
+   },
+   "TechStackBasis": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "link_id",
+     "endable",
+     "id",
+     "no",
+     "title"
+    ],
+    "properties": {
+     "link_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "endable": {
+      "type": "boolean"
+     },
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "no": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "context": {
+      "type": "string"
+     },
+     "options": {
+      "type": "string"
+     },
+     "result": {
+      "type": "string"
+     }
+    }
+   },
+   "TechStackSelection": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "no",
+     "name",
+     "phase",
+     "sel_state",
+     "version_missing",
+     "used_by",
+     "decisions",
+     "version",
+     "approved"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "no": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "phase": {
+      "type": "string"
+     },
+     "std_item": {
+      "type": "string"
+     },
+     "sel_state": {
+      "type": "string"
+     },
+     "na_reason": {
+      "type": "string"
+     },
+     "app_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "stage": {
+      "type": "string"
+     },
+     "icon": {
+      "type": "string"
+     },
+     "tech_ver": {
+      "type": "string"
+     },
+     "pin": {
+      "type": "string"
+     },
+     "eol": {
+      "type": "string"
+     },
+     "license": {
+      "type": "string"
+     },
+     "version_missing": {
+      "type": "boolean"
+     },
+     "used_by": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackUsed"
+      }
+     },
+     "decisions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackBasis"
+      }
+     },
+     "version": {
+      "type": "integer"
+     },
+     "approved": {
+      "type": "boolean"
+     }
+    }
+   },
+   "TechStackApp": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "no",
+     "title",
+     "version"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "no": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "ckind": {
+      "type": "string"
+     },
+     "version": {
+      "type": "integer"
+     }
+    }
+   },
+   "TechStackPlacement": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "link_id",
+     "node_id",
+     "container_id"
+    ],
+    "properties": {
+     "link_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "node_id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "container_id": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   },
+   "ArchitectureStack": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "catalog_version",
+     "counts",
+     "groups",
+     "selections",
+     "apps",
+     "placements"
+    ],
+    "properties": {
+     "catalog_version": {
+      "type": "string"
+     },
+     "counts": {
+      "$ref": "#/components/schemas/TechStackCounts"
+     },
+     "groups": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackGroup"
+      }
+     },
+     "selections": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackSelection"
+      }
+     },
+     "apps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackApp"
+      }
+     },
+     "placements": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TechStackPlacement"
       }
      }
     }

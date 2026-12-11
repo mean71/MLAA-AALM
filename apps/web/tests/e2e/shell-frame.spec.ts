@@ -6,12 +6,12 @@ const widths = [320, 760, 761, 1023, 1024, 1439, 1440, 1920];
 const expected = [
   [320, 320, 320, 320, 320, 320],
   [760, 760, 760, 760, 760, 760],
-  [713, 505, 713, 505, 713, 505],
-  [975, 767, 975, 767, 975, 767],
-  [976, 768, 640, 768, 640, 768],
-  [1391, 1183, 1031, 823, 695, 847],
-  [1392, 1184, 1032, 824, 696, 848],
-  [1872, 1664, 1512, 1304, 1176, 968],
+  [713, 601, 713, 601, 713, 601],
+  [975, 815, 975, 815, 975, 815],
+  [976, 816, 640, 816, 640, 816],
+  [1391, 1231, 1031, 871, 695, 895],
+  [1392, 1232, 1032, 872, 696, 896],
+  [1872, 1712, 1512, 1352, 1176, 1016],
 ];
 async function start(page: Page, width: number, rail = false) {
   await page.setViewportSize({ width, height: 900 });
@@ -254,4 +254,146 @@ test('업무 편집은 본문 자리의 최소 합에서 쌓이고 덮개가 되
       expect((await editor.boundingBox())!.width).toBeGreaterThanOrEqual(320);
     }
   }
+});
+
+test.describe('왼쪽 메뉴 너비 조절', () => {
+  const bar = (page: Page) => page.getByRole('separator', { name: '메뉴 너비' });
+  const menuBox = async (page: Page) =>
+    Math.round((await page.locator('#side-menu').boundingBox())!.width);
+  const drag = async (page: Page, to: number) => {
+    const box = (await bar(page).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, 300);
+    await page.mouse.down();
+    await page.mouse.move(to, 300, { steps: 6 });
+    await page.mouse.up();
+  };
+  test('끌어 넓히고 좁히면 본문이 함께 줄고 늘며, 새로 고쳐도 너비가 남는다', async ({ page }) => {
+    await start(page, 1440);
+    expect(await menuBox(page)).toBe(208);
+    const wide = Math.round((await page.locator('#main').boundingBox())!.width);
+    await drag(page, 256);
+    expect(await menuBox(page)).toBe(256);
+    expect(Math.round((await page.locator('#main').boundingBox())!.width)).toBe(wide - 48);
+    await drag(page, 120);
+    expect(await menuBox(page)).toBe(160);
+    await drag(page, 180);
+    expect(await menuBox(page)).toBe(180);
+    await page.reload();
+    await expect(bar(page)).toHaveAttribute('aria-valuenow', '180');
+    expect(await menuBox(page)).toBe(180);
+  });
+  test('하한과 아이콘 줄 가운데보다 왼쪽으로 끌면 접히고, 오른쪽으로 끌면 펴진다', async ({
+    page,
+  }) => {
+    await start(page, 1440);
+    await drag(page, 90);
+    expect(await menuBox(page)).toBe(48);
+    await expect(page.getByRole('button', { name: '메뉴 펴기', exact: true })).toBeVisible();
+    await drag(page, 230);
+    expect(await menuBox(page)).toBe(230);
+    await expect(page.getByRole('button', { name: '메뉴 접기', exact: true })).toBeVisible();
+  });
+  test('경계에 초점을 두고 화살표 · Home · End · Enter로 조절하고 두 번 누르면 기본값이다', async ({
+    page,
+  }) => {
+    await start(page, 1440);
+    await bar(page).focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await menuBox(page)).toBe(216);
+    await page.keyboard.press('Home');
+    expect(await menuBox(page)).toBe(160);
+    await page.keyboard.press('ArrowLeft');
+    expect(await menuBox(page)).toBe(48);
+    await expect(bar(page)).toHaveAttribute('aria-valuetext', '아이콘 줄로 접힘');
+    await page.keyboard.press('ArrowRight');
+    expect(await menuBox(page)).toBe(160);
+    await page.keyboard.press('End');
+    expect(await menuBox(page)).toBe(256);
+    await bar(page).dblclick();
+    expect(await menuBox(page)).toBe(208);
+    await expect(bar(page)).toHaveAttribute('aria-valuetext', '메뉴 너비 208픽셀');
+  });
+  test('화면 폭이 좁으면 상한이 본문 최소 폭에 맞춰 줄고, 휴대폰 서랍에는 경계가 없다', async ({
+    page,
+  }) => {
+    await start(page, 861);
+    await bar(page).focus();
+    await page.keyboard.press('End');
+    expect(await menuBox(page)).toBe(221);
+    await page.setViewportSize({ width: 375, height: 800 });
+    await expect(bar(page)).toHaveCount(0);
+    await page.getByRole('button', { name: '메뉴 펴기', exact: true }).click();
+    expect(await menuBox(page)).toBe(288);
+    await expect(bar(page)).toHaveCount(0);
+  });
+});
+
+test.describe('앱 틀의 접근성 · 키보드', () => {
+  test('이름 없는 조작 요소가 없다', async ({ page }) => {
+    await start(page, 1440);
+    const unnamed = await page.evaluate(() => {
+      const nameOf = (el: Element) => {
+        const label = el.getAttribute('aria-label');
+        if (label?.trim()) return label.trim();
+        const by = el.getAttribute('aria-labelledby');
+        if (by)
+          return by
+            .split(' ')
+            .map((id) => document.getElementById(id)?.textContent ?? '')
+            .join(' ')
+            .trim();
+        const id = el.getAttribute('id');
+        const wrapper =
+          el.closest('label') ?? (id ? document.querySelector(`label[for="${id}"]`) : null);
+        if (wrapper?.textContent?.trim()) return wrapper.textContent.trim();
+        return (el.textContent ?? '').trim() || (el.getAttribute('title') ?? '').trim();
+      };
+      return [
+        ...document.querySelectorAll(
+          'button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=separator], [role=tab]',
+        ),
+      ]
+        .filter((el) => (el as HTMLElement).offsetParent !== null || el.getClientRects().length > 0)
+        .filter((el) => !nameOf(el))
+        .map((el) => el.outerHTML.slice(0, 120));
+    });
+    expect(unnamed).toEqual([]);
+  });
+
+  test('Tab만으로 상단 바 → 왼쪽 메뉴 → 본문 차례로 돈다', async ({ page }) => {
+    await start(page, 1440);
+    await page.locator('body').click({ position: { x: 1, y: 1 } });
+    const order: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press('Tab');
+      const region = await page.evaluate(() => {
+        const el = document.activeElement;
+        if (!el || el === document.body) return 'none';
+        if (el.closest('.shell-topbar')) return 'top';
+        if (el.closest('[data-shell-region="menu"]')) return 'menu';
+        if (el.closest('#main')) return 'main';
+        return 'other';
+      });
+      if (order[order.length - 1] !== region) order.push(region);
+    }
+    const first = (name: string) => order.indexOf(name);
+    expect(first('top')).toBeGreaterThanOrEqual(0);
+    expect(first('menu')).toBeGreaterThan(first('top'));
+    expect(first('main')).toBeGreaterThan(first('menu'));
+  });
+
+  test('작은 창은 Esc로 닫히고 초점이 연 단추로 돌아온다 — 내 계정 메뉴 · 도움말 · 프로젝트 바꾸기', async ({
+    page,
+  }) => {
+    await start(page, 1440);
+    for (const name of ['소개 · 도움말', /내 계정 메뉴/, /프로젝트 (고르기|바꾸기)/]) {
+      const opener = page.getByRole('button', { name });
+      await opener.focus();
+      await page.keyboard.press('Enter');
+      await expect(opener).toHaveAttribute('aria-expanded', 'true');
+      await page.keyboard.press('Escape');
+      await expect(opener).toHaveAttribute('aria-expanded', 'false');
+      await expect(opener).toBeFocused();
+    }
+  });
 });

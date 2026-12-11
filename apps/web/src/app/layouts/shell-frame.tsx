@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { ShellPanelsProvider, useShellPanels } from '../../shared/ui/shell/panels';
 import { SidePanel } from '../../shared/ui/shell/side-panel';
 import { AgentPanel } from '../../shared/ui/shell/agent-panel';
-import { shellLayout } from './shell-layout';
+import { shellLayout, menuWidthRange } from './shell-layout';
+import { MenuResizer } from './menu-resizer';
 import { Navigate, Outlet, useLocation, useMatches } from 'react-router';
 import { useSession } from '../../features/foundation/auth';
 import { t } from '../../shared/i18n/t';
@@ -34,6 +35,7 @@ function Frame({ nav }: { nav: NavTree }) {
   const decision = decideRoute(routeAccess(useMatches(), 'signed-in'), session.status);
 
   const panels = useShellPanels();
+  const [resizing, setResizing] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 0 : window.innerWidth));
   useEffect(() => {
@@ -54,6 +56,7 @@ function Frame({ nav }: { nav: NavTree }) {
     agent: !!agent?.open,
     collapsed: agent?.collapsed,
     agentWidth: panels.agentWidth,
+    menuWidth: menu.width ?? undefined,
   });
   const overlays = panels.order
     .filter((kind) => layout[kind].mode === 'overlay' || layout[kind].mode === 'sheet')
@@ -78,7 +81,7 @@ function Frame({ nav }: { nav: NavTree }) {
   return (
     <div
       ref={frame}
-      className="app-shell bg-frame-bg"
+      className={resizing ? 'app-shell bg-frame-bg shell-resizing' : 'app-shell bg-frame-bg'}
       style={
         {
           '--shell-menu': layout.nav + 'px',
@@ -111,6 +114,15 @@ function Frame({ nav }: { nav: NavTree }) {
       </a>
       <TopBar menuOpen={menuOpen} onToggleMenu={menu.toggle} me={session.me} />
       <div className="shell-row">
+        {decision === 'render' && (menu.mode === 'open' || menu.mode === 'rail') ? (
+          <MenuResizer
+            folded={menu.mode === 'rail'}
+            current={layout.nav}
+            range={menuWidthRange(width)}
+            menu={menu}
+            onDragging={setResizing}
+          />
+        ) : null}
         {decision === 'render' ? (
           <SideMenu
             tree={nav}

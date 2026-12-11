@@ -39,11 +39,19 @@ public final class AssignmentDtos {
    * @param memberId 담당 구성원
    * @param sourceRecordId 담당을 가져온 기록(자기 자신 또는 소속 기능 영역)
    * @param inherited 물려받음 표지
+   * @param canEdit 담당 구성원에 이어진 계정이 이 프로젝트의 작업을 고칠 수 있는가(계산) — 작업 목록과 작업의 담당 보기에서만 채우고 그 밖에는 보내지 않는다
    */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
   public record ShownAssignee(
       @JsonProperty("member_id") UUID memberId,
       @JsonProperty("source_record_id") UUID sourceRecordId,
-      boolean inherited) {}
+      boolean inherited,
+      @JsonProperty("can_edit") @Nullable Boolean canEdit) {
+
+    public ShownAssignee(UUID memberId, UUID sourceRecordId, boolean inherited) {
+      this(memberId, sourceRecordId, inherited, null);
+    }
+  }
 
   /**
    * 기록의 담당 — 없는 칸은 보내지 않는다.

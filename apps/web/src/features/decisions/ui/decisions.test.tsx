@@ -36,6 +36,13 @@ const DECISION = {
   },
 };
 
+/** 목록 조회가 주는 대체 표시 — 서버가 대체하는 결정이 승인본인지로 가른다 */
+const PARTLY = {
+  superseded: '일부 대체',
+  replaced_by: [{ id: 'd2', no: 'DEC-0002', clause: '1' }],
+};
+let supersede: object = PARTLY;
+
 const adapter: AxiosAdapter = (config) => {
   const path = (config.url ?? '').split('?')[0];
   const query = new URL(config.url ?? '', 'http://localhost').searchParams;
@@ -52,6 +59,7 @@ const adapter: AxiosAdapter = (config) => {
       page: 1,
       size: 50,
     };
+  else if (path === '/api/v1/projects/p1/judgment-form') data = { groups: [] };
   else if (path === '/api/v1/projects/p1/decisions')
     data = {
       items: [
@@ -63,9 +71,8 @@ const adapter: AxiosAdapter = (config) => {
           approved_version: 2,
           state: '승인',
           field_values: { 'dec.date': '2026-12-03', 'dec.owner': 'm1', 'dec.status': '승인' },
-          superseded: '일부 대체',
           replaces: [],
-          replaced_by: [{ id: 'd2', no: 'DEC-0002', clause: '1' }],
+          ...supersede,
           related_requirements: [{ id: 'r1', no: 'REQ-0001' }],
         },
       ],
@@ -101,6 +108,7 @@ const adapter: AxiosAdapter = (config) => {
 
 beforeEach(() => {
   calls = [];
+  supersede = PARTLY;
   actions = ['P-VIEW-CONTENT', 'P-DECISION-WRITE', 'P-BASELINE-CHANGE', 'P-CHANGE-PROPOSE'];
   approvedVersion = undefined;
   links = [];
@@ -249,6 +257,7 @@ test('상세 — 제안이면 편집 · 반려 · 채택이 보이고, 대체된
 
 test('상세 — 채택된 결정은 편집 대신 변경 요청으로 올리고, 바꾸는 이유를 묻는다', async () => {
   approvedVersion = 1;
+  supersede = { replaced_by: [] };
   show('/projects/p1/decisions/d1');
   expect(await screen.findByText('상태 승인')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '편집' })).not.toBeInTheDocument();
@@ -277,8 +286,39 @@ test('상세 — 채택된 결정은 편집 대신 변경 요청으로 올리고
   });
 });
 
+test('상세 — 반려는 채택과 같은 승인 권한이 있어야 보인다(쓰기 권한만으로는 없다)', async () => {
+  actions = ['P-VIEW-CONTENT', 'P-DECISION-WRITE'];
+  show('/projects/p1/decisions/d1');
+  expect(await screen.findByRole('button', { name: '편집' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '반려' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '채택' })).not.toBeInTheDocument();
+});
+
+test('상세 — 승인 권한만 있으면 반려 · 채택만 하고 고치지 못한다', async () => {
+  actions = ['P-VIEW-CONTENT', 'P-BASELINE-CHANGE'];
+  show('/projects/p1/decisions/d1');
+  expect(await screen.findByRole('button', { name: '반려' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '채택' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '편집' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '초안 버리기' })).not.toBeInTheDocument();
+});
+
+test('상세 — 채택 전인 결정의 대체는 「대체 예정」이고 조항의 본문은 그대로 남는다', async () => {
+  supersede = {
+    superseded: '대체 예정',
+    replaced_by: [{ id: 'd2', no: 'DEC-0002', clause: '1', planned: true }],
+  };
+  show('/projects/p1/decisions/d1');
+  expect(await screen.findByText('상태 제안 · 대체 예정')).toBeInTheDocument();
+  const clauses = screen.getByRole('table', { name: '결정 내용 항목' });
+  expect(within(clauses).getByText('대체 예정')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('checkbox', { name: /현행본 보기/ }));
+  expect(within(clauses).getByText('목록에는 단추를 두지 않는다')).toBeInTheDocument();
+});
+
 test('상세 — 쓰기 · 승인 권한이 없으면 읽기만 한다', async () => {
   actions = ['P-VIEW-CONTENT'];
+  supersede = { replaced_by: [] };
   show('/projects/p1/decisions/d1');
   await screen.findByText('상태 제안');
   await waitFor(() =>
@@ -314,10 +354,9 @@ test('현황 — 상태마다 수와 채택을 기다리는 결정, 다음 할 �
   show('/projects/p1/decisions?tab=overview');
   expect(await screen.findByRole('heading', { name: '의사결정', level: 1 })).toBeInTheDocument();
   const tabs = screen.getByRole('navigation', { name: '의사결정의 탭' });
-  for (const name of ['현황', '문서', /결정 기록\(ADR\)/])
+  for (const name of ['현황', '문서', /결정 요청/, /결정 기록\(ADR\)/])
     expect(within(tabs).getByRole('link', { name })).toBeInTheDocument();
-  // 결정 요청을 읽는 길이 없어 그 탭은 두지 않는다(누를 수 없는 탭을 보이지 않는다)
-  expect(within(tabs).queryByRole('link', { name: /결정 요청/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: '결정의 흐름' })).toBeInTheDocument();
   expect(
     await screen.findByRole('table', { name: '채택을 기다리는 결정 기록' }),
   ).toBeInTheDocument();

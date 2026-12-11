@@ -34,8 +34,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 데이터 설계 조회 — 테이블 정의서 목록 · 테이블 하나의 본문 · ERD · 무결성 규칙.
  *
- * <p>모두 기록 엔진의 기록(테이블 · 컬럼 · 테이블 관계 · 무결성 규칙)의 지금 버전을 읽는다. 상태 · 컬럼 수 · 이어진 요구 수 · 빠진 것 셈은 저장하지 않고
- * 조회 때 계산한다. 쓰기는 기록 연산을 그대로 쓴다(이 조회는 쓰지 않는다). 휴지통의 기록은 빠진다.
+ * <p>모두 기록 엔진의 기록(테이블 · 컬럼 · 테이블 관계 · 색인 · 테이블 제약 · 무결성 규칙)의 지금 버전을 읽는다. 상태 · 컬럼 수 · 이어진 요구 수 · 빠진
+ * 것 셈은 저장하지 않고 조회 때 계산한다. 쓰기는 기록 연산을 그대로 쓴다(이 조회는 쓰지 않는다). 휴지통의 기록은 빠진다.
  */
 @Service
 public class DataDesignService {
@@ -161,9 +161,9 @@ public class DataDesignService {
     return new TableDetail(
         item(table),
         columns,
-        List.of(),
+        items(mapper.constraints(head.projectId(), recordId)),
         items(mapper.relations(head.projectId(), ids)),
-        List.of(),
+        items(mapper.indexes(head.projectId(), recordId)),
         List.of(),
         referrers);
   }

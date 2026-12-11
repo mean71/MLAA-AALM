@@ -29,6 +29,7 @@ async function addWork(
     name: string;
     level?: string;
     parent?: RegExp;
+    phase?: string;
     done: string;
     start?: string;
     due?: string;
@@ -43,6 +44,7 @@ async function addWork(
     const option = parent.locator('option').filter({ hasText: work.parent });
     await parent.selectOption((await option.getAttribute('value'))!);
   }
+  if (work.phase) await card.getByLabel(/^단계/).selectOption(work.phase);
   await card.getByLabel('완료 기준').fill(work.done);
   if (work.start) await card.getByLabel(/^시작 예정/).fill(work.start);
   if (work.due) await card.getByLabel(/^마감/).fill(work.due);
@@ -115,6 +117,8 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
   context,
   browser,
 }) => {
+  // 보기 넷(간트 · 네트워크 · 표 · 책임 배정)과 휴대폰 폭까지 한 흐름으로 본다
+  test.setTimeout(300_000);
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, page);
   await signupOwnerAndLogin(page, tag);
@@ -156,6 +160,13 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
   await test.step('메뉴에서 WBS · 일정으로 가서 요구를 작업 셋으로 나눈다', async () => {
     await member.getByRole('link', { name: 'WBS · 일정' }).click();
     await expect(member).toHaveURL(/\/work$/);
+    // 보기 값 없이 열면 간트 — 빈 프로젝트에서는 첫 작업을 만드는 길을 알린다
+    await expect(member.getByRole('tab', { name: '간트' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(member.getByText(/작업이 아직 없습니다/)).toBeVisible();
+    await member.getByRole('tab', { name: '표', exact: true }).click();
     await expect(member.getByText(/작업이 아직 없습니다/)).toBeVisible();
     await shot(member, '작업-목록-빈');
     checked['작업 목록'] = await unnamed(member);
@@ -163,6 +174,7 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     const top = await addWork(member, {
       name: '로그인',
       level: '요약',
+      phase: '설계',
       done: '패스키로 들어가고 나갈 수 있다',
     });
     await top.getByRole('button', { name: '저장' }).click();
@@ -202,6 +214,14 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     // 하위 작업은 같은 표의 줄로 들여 잇는다
     const children = table;
     await expect(children.getByText('1.1', { exact: true })).toBeVisible();
+    await expect(children.getByText('1.2', { exact: true })).toBeVisible();
+    // 단계는 맨 위 작업에서 고르고 아래 작업이 물려받는다 — 하위 작업의 새 작업 카드에서는 고르지 못한다
+    await expect(table.getByRole('cell', { name: '설계', exact: true })).toHaveCount(3);
+    await member.getByLabel(/^단계/).first().selectOption('개발');
+    await expect(member.getByText('조건에 맞는 작업이 없습니다')).toBeVisible();
+    await member.getByLabel(/^단계/).first().selectOption('설계');
+    await expect(table.getByRole('link', { name: '로그인 화면', exact: true })).toBeVisible();
+    await member.getByLabel(/^단계/).first().selectOption('');
     await expect(children.getByText('1.2', { exact: true })).toBeVisible();
     await shot(member, '작업-목록-펼침');
   });
@@ -249,6 +269,16 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await expect(member.getByText('끝나지 않음')).toBeVisible();
     await shot(member, '작업-상세-선후-작업');
     checked['작업 상세 — 선후 작업'] = await unnamed(member);
+    // 같은 의존을 그래프로 — 앞 작업 · 이 작업 두 상자와 선 하나, 상자를 고르면 그 작업으로 간다
+    await member.getByRole('tab', { name: '그래프' }).click();
+    await expect(member).toHaveURL(/order=graph/);
+    const around = member.getByRole('group', { name: '의존 그래프 — 상자 2 · 선 1' });
+    await expect(around).toBeVisible();
+    await expect(member.getByText('앞 작업 1 · 뒤 작업 0 · 선 1', { exact: false })).toBeVisible();
+    await shot(member, '작업-상세-의존-그래프');
+    checked['작업 상세 — 의존 그래프'] = await unnamed(member);
+    await member.getByRole('tab', { name: '표', exact: true }).click();
+    await expect(member).not.toHaveURL(/order=graph/);
     // 앞 작업이 끝나지 않아 「준비 안 됨」이고, 기다리는 것이 머리에 보인다
     await expect(member.getByText('준비 안 됨', { exact: true })).toBeVisible();
     await expect(member.getByText(/^기다리는 것\(앞 작업\): /)).toBeVisible();
@@ -273,7 +303,7 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
       if (request.method() === 'GET' && path.startsWith('/api/')) reads.push(path);
     };
     member.on('request', count);
-    await member.goto(`/projects/${projectId}/work`);
+    await member.goto(`/projects/${projectId}/work?view=table`);
     const next = member.getByRole('complementary', { name: '다음 작업' });
     await expect(next.getByRole('link', { name: '패스키 등록 화면' })).toBeVisible();
     await expect(next.getByRole('link', { name: '로그인 화면', exact: true })).toHaveCount(0);
@@ -304,7 +334,7 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await shot(member, '작업-상세-휴대폰');
     await member.setViewportSize({ width: 1440, height: 900 });
 
-    await member.goto(`/projects/${projectId}/work`);
+    await member.goto(`/projects/${projectId}/work?view=table`);
     const next = member.getByRole('complementary', { name: '다음 작업' });
     await expect(next.getByRole('link', { name: '로그인 화면', exact: true })).toBeVisible();
     await expect(next.getByRole('link', { name: '패스키 등록 화면' })).toHaveCount(0);
@@ -325,6 +355,131 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await expect(table.getByRole('link', { name: '패스키 등록 화면', exact: true })).toHaveCount(0);
     await shot(member, '작업-목록-내-담당');
     await member.getByLabel('내 담당').uncheck();
+  });
+
+  await test.step('보기를 간트 · 네트워크로 바꾼다 — 같은 작업을 그림으로 읽고, 주소에 남는다', async () => {
+    await member.getByRole('tab', { name: '간트' }).click();
+    await expect(member).toHaveURL(/view=gantt/);
+    // 기간이 있는 작업은 막대로 — 줄의 이름이 번호 · 기간 · 상태를 읽어 준다
+    const row = member.getByRole('button', {
+      name: /^1\.2 로그인 화면 · 시작 예정 26\. 12\. 9\. · 마감 26\. 12\. 11\./,
+    });
+    await expect(row.first()).toBeVisible();
+    await shot(member, '작업-간트');
+    checked['간트'] = await unnamed(member);
+    // 묶음 머리를 접으면 하위 작업 줄이 빠진다
+    await member.getByRole('button', { name: /묶음 접기$/ }).click();
+    await expect(row).toHaveCount(0);
+    await member.getByRole('button', { name: /묶음 펼치기$/ }).click();
+    await expect(row.first()).toBeVisible();
+    // 새로 고쳐도 그 보기 그대로
+    await member.reload();
+    await expect(member.getByRole('tab', { name: '간트' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(row.first()).toBeVisible();
+    // 단계 머리줄 — 작업이 있는 단계는 펼쳐지고 없는 단계는 접힌 채 「없음」
+    await expect(member.getByRole('button', { name: '단계 설계 — 작업 3건 접기' })).toBeVisible();
+    await expect(
+      member.getByRole('button', { name: '단계 개발 — 작업 0건 펼치기' }),
+    ).toBeDisabled();
+    // 임계 경로 — 끝 날짜를 정하는 가장 긴 줄기
+    await member.getByLabel('임계 경로').check();
+    await expect(member.getByText(/가장 긴 줄기 — 작업 2건/)).toBeVisible();
+    await shot(member, '작업-간트-임계-경로');
+    await member.getByLabel('임계 경로').uncheck();
+    // 줄을 고르면 옆 상자에서 기간을 고친다 — 작업 상세에서 고치는 것과 같은 쓰기
+    await row.first().click();
+    const side = member.getByRole('complementary', { name: '고른 작업' });
+    await side.getByLabel(/^마감/).fill('2026-12-12');
+    await shot(member, '작업-간트-옆-상자-편집');
+    checked['간트 — 옆 상자 편집'] = await unnamed(member);
+    await side.getByRole('button', { name: '기간 저장' }).click();
+    await expect(side.getByText(/^기간을 저장했습니다/)).toBeVisible();
+    await expect(
+      member
+        .getByRole('button', {
+          name: /^1\.2 로그인 화면 · 시작 예정 26\. 12\. 9\. · 마감 26\. 12\. 12\./,
+        })
+        .first(),
+    ).toBeVisible();
+    await side.getByLabel(/^마감/).fill('2026-12-11');
+    await side.getByRole('button', { name: '기간 저장' }).click();
+    await expect(row.first()).toBeVisible();
+    await expect(side.getByRole('button', { name: '선행 잇기' })).toBeVisible();
+    await side.getByRole('button', { name: '닫기' }).click();
+    await member.setViewportSize({ width: 390, height: 844 });
+    await shot(member, '작업-간트-휴대폰');
+    await member.setViewportSize({ width: 1440, height: 900 });
+
+    await member.getByRole('tab', { name: '네트워크' }).click();
+    await expect(member).toHaveURL(/view=net/);
+    const net = member.getByRole('group', { name: '작업 네트워크 — 상자 3 · 선 1' });
+    await expect(net).toBeVisible();
+    // 상자를 누르면 옆에 고른 작업 — 선행이 보인다
+    await net.getByRole('button', { name: /^1\.2 로그인 화면 —/ }).click();
+    const chosen = member.getByRole('complementary', { name: '고른 작업' });
+    await expect(chosen.getByRole('link', { name: /패스키 등록 화면$/ })).toBeVisible();
+    // 옆 상자의 머리 — 번호 · 이름 · 단계 · 상태 · 담당, 그리고 같은 선행을 기다리는 작업
+    await expect(chosen.getByRole('heading', { name: '1.2 로그인 화면' })).toBeVisible();
+    await expect(chosen.getByText('단계 설계')).toBeVisible();
+    await expect(chosen.getByText(/^담당 /)).toBeVisible();
+    await expect(chosen.getByText('같은 선행을 기다리는 다른 작업이 없습니다')).toBeVisible();
+    await shot(member, '작업-네트워크');
+    checked['네트워크'] = await unnamed(member);
+    await member.setViewportSize({ width: 390, height: 844 });
+    await shot(member, '작업-네트워크-휴대폰');
+    await member.setViewportSize({ width: 1440, height: 900 });
+    // 같은 내용을 표로 읽는 길
+    await member.getByRole('button', { name: '보기 「표」' }).click();
+    await expect(member).toHaveURL(/view=table/);
+    await expect(table).toBeVisible();
+    // 보기를 바꿔도 고른 작업은 남는다
+    await expect(chosen).toBeVisible();
+    // 보기 값 없이 열면 넓은 폭은 간트, 휴대폰 폭은 표
+    await member.goto(`/projects/${projectId}/work`);
+    await expect(member.getByRole('tab', { name: '간트' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await member.setViewportSize({ width: 390, height: 844 });
+    await expect(member.getByRole('tab', { name: '표', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await member.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  await test.step('책임 배정 — 작업 × 구성원 행렬에서 담당을 정하고 해제한다', async () => {
+    await member.getByRole('tab', { name: '책임 배정' }).click();
+    await expect(member).toHaveURL(/view=raci/);
+    const matrix = member.getByRole('table', { name: '작업 책임 행렬' });
+    // 담당인 칸에 R — 앞 걸음에서 정한 담당이 그대로 보인다
+    await expect(
+      matrix.getByRole('button', { name: /^1\.2 로그인 화면 — .*: 담당$/ }),
+    ).toBeVisible();
+    await shot(member, '작업-책임-배정');
+    checked['책임 배정'] = await unnamed(member);
+    // 담당 없는 작업의 칸을 누르면 담당이 된다
+    await matrix
+      .getByRole('button', { name: `1.1 패스키 등록 화면 — ${issued.memberName}: 담당 아님` })
+      .click();
+    await expect(member.getByText('담당을 정했습니다')).toBeVisible();
+    const held = matrix.getByRole('button', { name: /^1\.1 패스키 등록 화면 — .*: 담당$/ });
+    await expect(held).toBeVisible();
+    // 담당인 칸을 누르면 한 번 묻고 해제한다
+    await held.click();
+    const ask = member.getByRole('alertdialog', { name: '담당 해제 확인' });
+    await ask.getByRole('button', { name: '해제' }).click();
+    await expect(member.getByText('담당을 해제했습니다')).toBeVisible();
+    await expect(held).toHaveCount(0);
+    await member.setViewportSize({ width: 390, height: 844 });
+    await expect(matrix.getByLabel(/^담당 지정 — 1\.2 로그인 화면$/)).toBeVisible();
+    await shot(member, '작업-책임-배정-휴대폰');
+    await member.setViewportSize({ width: 1440, height: 900 });
+    await member.getByRole('tab', { name: '표', exact: true }).click();
+    await expect(table).toBeVisible();
   });
 
   await test.step('WBS 표로 본다 — 종이 모양, 계층 번호 순', async () => {
@@ -353,6 +508,11 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     '작업 상세 — 이력': [],
     '작업 상세 — 머리 · 본문': [],
     '작업 상세 — 선후 작업': [],
+    '작업 상세 — 의존 그래프': [],
+    간트: [],
+    '간트 — 옆 상자 편집': [],
+    네트워크: [],
+    '책임 배정': [],
   });
 
   // 로그인 전의 401 · 공개 고지 조회 404는 이 흐름의 일이 아니다 — 프로젝트 안의 요청만 본다(돌고 도는 의존을 막은 422 POST는 이 흐름이 일부러 낸 것)
@@ -373,7 +533,7 @@ test('키보드만으로 작업을 더하고, 상세로 가서 상태를 고르�
 }) => {
   const tag = String(Date.now());
   const { member, memberContext, projectId } = await memberWithProject(page, context, browser, tag);
-  await member.goto(`/projects/${projectId}/work`);
+  await member.goto(`/projects/${projectId}/work?view=table`);
   await expect(member.getByText(/작업이 아직 없습니다/)).toBeVisible();
 
   // [작업 더하기]까지 Tab, Enter면 카드가 펼쳐지고 초점은 첫 칸(작업 이름)
@@ -444,12 +604,14 @@ test('작업을 지우고 휴지통에서 복원하고, 승인된 작업은 변�
   context,
   browser,
 }) => {
+  // 지우기 · 복원 · 승인 · 변경 요청까지 한 흐름 — 걸음이 많다
+  test.setTimeout(180_000);
   const tag = String(Date.now());
   const { member, memberContext, projectId } = await memberWithProject(page, context, browser, tag);
   const failures = collectFailures(member);
   const table = member.getByRole('table', { name: '작업 표' });
   const checked: Record<string, string[]> = {};
-  await member.goto(`/projects/${projectId}/work`);
+  await member.goto(`/projects/${projectId}/work?view=table`);
   await expect(member.getByText(/작업이 아직 없습니다/)).toBeVisible();
 
   const first = await addWork(member, {
@@ -463,6 +625,15 @@ test('작업을 지우고 휴지통에서 복원하고, 승인된 작업은 변�
   await second.getByLabel('형제 안 순서').fill('2');
   await second.getByRole('button', { name: '저장' }).click();
   await expect(table.getByRole('link', { name: '남는 작업', exact: true })).toBeVisible();
+  // 지울 작업 아래에 하위 작업 하나 — 되살리면 상위 연결이 돌아오는지 본다
+  const under = await addWork(member, {
+    name: '딸린 작업',
+    parent: /지울 작업/,
+    done: '상위 작업 아래에 남는다',
+  });
+  await under.getByLabel('형제 안 순서').fill('9');
+  await under.getByRole('button', { name: '저장' }).click();
+  await expect(member.getByText('작업을 만들었습니다')).toBeVisible();
 
   let firstPath = '';
   await test.step('뒤 작업이 기다리는 작업을 지운다 — 확인 자리에서 무엇이 달라지는지 본다', async () => {
@@ -483,12 +654,15 @@ test('작업을 지우고 휴지통에서 복원하고, 승인된 작업은 변�
     await expect(
       member.getByText(/이 작업을 기다리는 뒤 작업 1건은 기다림이 풀립니다/),
     ).toBeVisible();
+    await expect(member.getByText(/하위 작업 1건은 함께 옮겨지지 않습니다/)).toBeVisible();
     await expect(member.getByText(/휴지통으로 옮깁니다/)).toBeVisible();
     await shot(member, '작업-삭제-확인');
     checked['작업 상세 — 삭제 확인'] = await unnamed(member);
     await member.getByRole('button', { name: '휴지통으로 옮기기' }).click();
     await expect(member).toHaveURL(/\/work$/);
     await expect(member.getByText('휴지통으로 옮겼습니다')).toBeVisible();
+    await member.getByRole('tab', { name: '표', exact: true }).click();
+    await expect(table.getByRole('link', { name: '남는 작업', exact: true })).toBeVisible();
     await expect(table.getByRole('link', { name: '지울 작업', exact: true })).toHaveCount(0);
     // 번호는 남은 작업으로 다시 세고, 기다리던 뒤 작업은 풀려 다음 작업에 나온다
     const next = member.getByRole('complementary', { name: '다음 작업' });
@@ -498,7 +672,7 @@ test('작업을 지우고 휴지통에서 복원하고, 승인된 작업은 변�
   });
 
   await test.step('휴지통 보기에서 찾아 상세를 열고 복원한다 — 번호와 기다림이 제자리로', async () => {
-    await member.goto(`/projects/${projectId}/work`);
+    await member.goto(`/projects/${projectId}/work?view=table`);
     await expect(table.getByRole('link', { name: '남는 작업', exact: true })).toBeVisible();
     // 켠 것은 주소에 남는다 — 주소가 바뀐 뒤에 체크가 켜진다
     await member.getByRole('checkbox', { name: /^휴지통/ }).click();
@@ -520,12 +694,22 @@ test('작업을 지우고 휴지통에서 복원하고, 승인된 작업은 변�
     await expect(member.getByRole('heading', { name: '1 지울 작업' })).toBeVisible();
     await expect(member.getByRole('button', { name: '편집', exact: true })).toBeVisible();
 
-    await member.goto(`/projects/${projectId}/work`);
+    await member.goto(`/projects/${projectId}/work?view=table`);
     const next = member.getByRole('complementary', { name: '다음 작업' });
     await expect(next.getByRole('link', { name: '지울 작업', exact: true })).toBeVisible();
     await expect(next.getByRole('link', { name: '남는 작업', exact: true })).toHaveCount(0);
     await table.getByRole('link', { name: '남는 작업', exact: true }).click();
     await expect(member.getByRole('heading', { name: '2 남는 작업' })).toBeVisible();
+    // 되살리면 앞뒤 연결과 상위 연결이 돌아온다 — 앞 작업 표에 다시 보이고, 하위 작업이 제 상위 아래로
+    await member.getByRole('tab', { name: '선후 작업' }).click();
+    await expect(
+      member.getByRole('table', { name: '앞 작업 표' }).getByRole('link', { name: /지울 작업$/ }),
+    ).toBeVisible();
+    await member.goto(`/projects/${projectId}/work?view=table`);
+    await member.getByRole('button', { name: '하위 작업 펼치기' }).click();
+    await expect(table.getByText('1.1', { exact: true })).toBeVisible();
+    await expect(table.getByRole('link', { name: '딸린 작업', exact: true })).toBeVisible();
+    await shot(member, '작업-목록-복원-뒤-상위-연결');
     await member.goto(`/projects/${projectId}/work?trash=1`);
     await expect(member.getByText(/휴지통이 비었습니다/)).toBeVisible();
   });

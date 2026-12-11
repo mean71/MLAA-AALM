@@ -5,6 +5,7 @@ import dev.mlaa.alm.planning.work.domain.DependencyRow;
 import dev.mlaa.alm.planning.work.domain.NextWorkRow;
 import dev.mlaa.alm.planning.work.domain.PredecessorRow;
 import dev.mlaa.alm.planning.work.domain.WorkItemRow;
+import dev.mlaa.alm.planning.work.domain.WorkLatest;
 import dev.mlaa.alm.planning.work.domain.WorkLinkRow;
 import dev.mlaa.alm.planning.work.domain.WorkNode;
 import dev.mlaa.alm.planning.work.domain.WorkQuery;
@@ -58,6 +59,9 @@ public interface WorkMapper {
       @Param("id") UUID id,
       @Param("includeEnded") boolean includeEnded);
 
+  /** 이 작업을 막는 결정 요청 가운데 사람의 답을 기다리는 것 */
+  List<WorkWait> awaitingRequests(@Param("id") UUID id, @Param("limit") int limit);
+
   /** 끝나지 않은 앞 작업(번호 순, 몇 건만) */
   List<WorkWait> waiting(
       @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("limit") int limit);
@@ -78,6 +82,15 @@ public interface WorkMapper {
 
   /** 그 작업 바로 아래에 살아 있는 작업이 있는가 */
   boolean hasChildren(@Param("projectId") UUID projectId, @Param("id") UUID id);
+
+  /** 그 작업 코드를 같은 프로젝트의 다른 살아 있는 작업이 쓰고 있는가 */
+  boolean codeTaken(
+      @Param("projectId") UUID projectId,
+      @Param("code") String code,
+      @Param("exceptId") @Nullable UUID exceptId);
+
+  /** 작업의 지금 버전에서 쓰기 검사가 견주는 값(없으면 null) */
+  @Nullable WorkLatest latest(@Param("id") UUID id);
 
   // ---------------------------------------------------------------- 의존 쓰기
 

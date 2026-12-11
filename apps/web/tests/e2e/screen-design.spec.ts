@@ -313,3 +313,152 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
     ),
   ).toEqual([]);
 });
+
+/** 옆 패널 하나 — 제목으로 찾는다 */
+const panel = (page: Page, name: string) => page.getByRole('complementary', { name });
+
+test('화면을 만들고 구성요소 · 동작 · 검증을 적으면 그림에 보이고, 충돌 · 번호 · 휴지통까지 끝까지 된다', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  const tag = String(Date.now());
+  await addVirtualAuthenticator(context, page);
+  const failures = collectFailures(page);
+  await signupOwnerAndLogin(page, tag);
+  await page.getByRole('button', { name: '프로젝트 만들기' }).click();
+  await page.getByLabel('프로젝트 이름').fill(`화면 쓰기 ${tag.slice(-6)}`);
+  await page.getByRole('button', { name: '만들기', exact: true }).click();
+  await enterRequirements(page);
+  const projectId = new URL(page.url()).pathname.split('/')[2]!;
+
+  // 화면 만들기 — 빈 채로 누르면 칸마다 까닭
+  await page.getByRole('link', { name: '화면 설계' }).click();
+  await page.getByRole('button', { name: '화면 만들기' }).click();
+  const make = panel(page, '화면 만들기');
+  await make.getByRole('button', { name: '만들기' }).click();
+  await expect(make.getByText('화면 종류를 골라 주세요')).toBeVisible();
+  await make.getByLabel('화면 종류').selectOption('목록');
+  await make.getByLabel('화면 번호').fill('PG-ORD-01');
+  await make.getByLabel('화면 이름').fill('주문 목록');
+  await make.getByLabel('누가').fill('주문 담당');
+  await make.getByLabel('하러 오는 일').fill('주문을 찾는다');
+  await make.getByLabel('끝나면').fill('찾던 주문이 열려 있다');
+  await shot(page, 'm12-쓰기-화면-만들기');
+  await make.getByRole('button', { name: '만들기' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'PG-ORD-01 주문 목록' })).toBeVisible();
+  await expect(page.getByText('화면을 만들었습니다')).toBeVisible();
+  await expect(page.getByText(/구성요소가 아직 없습니다/).first()).toBeVisible();
+
+  // 구성요소 둘 — 설계서는 첫 저장 때 생긴다
+  const addItem = async (name: string, type: string, area?: string) => {
+    await page.getByRole('button', { name: '구성요소 더하기' }).click();
+    const form = panel(page, '구성요소 더하기');
+    await form.getByLabel('이름', { exact: true }).fill(name);
+    await form.getByLabel('UI 유형').fill(type);
+    await form.getByLabel('영역').selectOption({ label: area ?? '본문' });
+    await form.getByRole('button', { name: /^(저장|만들기)$/ }).click();
+    await expect(form).toHaveCount(0);
+  };
+  await addItem('주문 번호', '입력 필드');
+  await addItem('찾기', '버튼');
+  const items = page.locator('tr[data-row-no]');
+  await expect(items).toHaveCount(3);
+  await expect(page.locator('tr[data-row-no="3"]')).toContainText('찾기');
+  await expect(page.locator('[data-drawing-no="2"]')).toBeVisible();
+  await expect(page.locator('[data-drawing-no="3"]')).toBeVisible();
+
+  // 동작 하나
+  await page.getByRole('button', { name: '동작 더하기' }).click();
+  const act = panel(page, '동작 더하기');
+  await act.getByLabel('구성요소').selectOption({ label: '3 찾기' });
+  await expect(act.getByLabel('누름')).toBeChecked();
+  await act.getByLabel('처리').fill('조건에 맞는 주문을 읽는다');
+  await act.getByLabel('실패했을 때').fill('적던 값을 남기고 까닭을 보인다');
+  await shot(page, 'm12-쓰기-동작-편집');
+  await act.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByRole('table', { name: '동작 표' })).toContainText('조건에 맞는 주문');
+
+  // 검증 하나
+  await page.getByRole('button', { name: '검증 더하기' }).click();
+  const rule = panel(page, '검증 더하기');
+  await rule.getByLabel('구성요소').selectOption({ label: '2 주문 번호' });
+  await rule.getByLabel('규칙').fill('숫자 10자리');
+  await rule.getByLabel('걸렸을 때 문구').fill('주문 번호 10자리를 적어 주세요');
+  await shot(page, 'm12-쓰기-검증-편집');
+  await rule.getByRole('button', { name: '저장' }).click();
+  await expect(page.getByRole('table', { name: '검증과 문구 표' })).toContainText('숫자 10자리');
+
+  // 상태 문구는 표 안에서
+  const states = page.getByRole('table', { name: '상태 표' });
+  await states.getByRole('button', { name: '상태 빈 편집' }).click();
+  await states.getByLabel('빈 — 보일 문구').fill('주문이 아직 없습니다');
+  await states.getByRole('button', { name: '저장' }).click();
+  await expect(states).toContainText('주문이 아직 없습니다');
+
+  // 저장 충돌 — 패널을 연 사이 다른 저장
+  await page.getByRole('button', { name: '구성요소 2 편집' }).click();
+  const edit = panel(page, '구성요소 편집');
+  await expect(edit.getByLabel('이름', { exact: true })).toHaveValue('주문 번호');
+  await shot(page, 'm12-쓰기-구성요소-편집');
+  const list = await api(
+    page,
+    'GET',
+    `/projects/${projectId}/records?kind=${encodeURIComponent('화면 설계서')}`,
+  );
+  const designId = list.json.items[0].id as string;
+  const now = (await api(page, 'GET', `/records/${designId}`)).json;
+  const values = now.field_values;
+  values.sci_lines = values.sci_lines.map((line: Record<string, unknown>) =>
+    line['sci.no'] === '2' ? { ...line, 'sci.meaning': '다른 사람이 적은 뜻' } : line,
+  );
+  const other = await api(page, 'PUT', `/records/${designId}`, {
+    base_version: now.version,
+    title: now.title,
+    field_values: values,
+  });
+  expect(other.status, JSON.stringify(other.json)).toBeLessThan(300);
+  await edit.getByLabel('이름', { exact: true }).fill('주문 번호 찾기');
+  await edit.getByRole('button', { name: '저장' }).click();
+  await expect(edit.getByRole('table', { name: '달라진 칸' })).toContainText('다른 사람이 적은 뜻');
+  await shot(page, 'm12-쓰기-저장-충돌');
+  await edit.getByRole('button', { name: /^내 것 다시 적용/ }).click();
+  await edit.getByRole('button', { name: '저장' }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(page.locator('tr[data-row-no="2"]')).toContainText('주문 번호 찾기');
+
+  // 구성요소를 지우면 번호는 다시 쓰지 않는다
+  await page.getByRole('button', { name: '구성요소 3 삭제' }).click();
+  const confirm = page.getByRole('group', { name: '삭제 확인' });
+  await expect(confirm).toContainText('동작 1 · 검증 0');
+  await confirm.getByRole('button', { name: '삭제' }).click();
+  await expect(page.locator('tr[data-row-no="3"]')).toHaveCount(0);
+  await addItem('내보내기', '버튼');
+  await expect(page.locator('tr[data-row-no="4"]')).toContainText('내보내기');
+  await shot(page, 'm12-쓰기-화면-상세');
+
+  // 화면을 휴지통으로 · 복원
+  await page.getByRole('button', { name: '휴지통으로' }).click();
+  await page
+    .getByRole('group', { name: /휴지통/ })
+    .getByRole('button', { name: /휴지통/ })
+    .click();
+  await expect(page.getByText('휴지통으로 옮겼습니다')).toBeVisible();
+  await expect(page.getByRole('link', { name: '주문 목록' })).toHaveCount(0);
+  await page.getByRole('button', { name: '휴지통', exact: true }).click();
+  await page.getByRole('table', { name: '휴지통의 화면' }).getByRole('button').click();
+  await page.getByRole('button', { name: '화면 목록 보기' }).click();
+  await expect(page.getByRole('link', { name: '주문 목록' })).toBeVisible();
+
+  // 저장 충돌의 409, 설계서가 아직 없는 화면의 그림 자료 404, 로그인 전 응답 둘은 뺀다
+  expect(
+    failures.filter(
+      (line) =>
+        !/^401 GET \/api\/v1\/me /.test(line) &&
+        !/^404 GET \/api\/v1\/public\/legal-documents /.test(line) &&
+        !/^409 PUT \/api\/v1\/records\//.test(line) &&
+        !/^404 GET \/api\/v1\/records\/[^/]+\/drawing-model /.test(line) &&
+        !/Failed to load resource.*(401|404|409)/.test(line),
+    ),
+  ).toEqual([]);
+});

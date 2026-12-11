@@ -1,6 +1,6 @@
 {
  "kind": "WBS 요소",
- "def_ver": "1",
+ "def_ver": "2",
  "rule": {
   "prefix": "WBS-",
   "digits": 4,
@@ -19,7 +19,7 @@
   {
    "key": "wbs.done",
    "type": "text",
-   "required": true,
+   "required": false,
    "max": 20000
   },
   {
@@ -69,6 +69,35 @@
    "key": "wbs.order",
    "type": "integer",
    "required": true
+  },
+  {
+   "key": "wbs.phase",
+   "type": "code",
+   "required": false,
+   "values": [
+    "기획·요구",
+    "설계",
+    "개발",
+    "시험",
+    "배포·운영",
+    "관리"
+   ]
+  },
+  {
+   "key": "wbs.code",
+   "type": "text",
+   "required": false,
+   "max": 100
+  },
+  {
+   "key": "wbs.actual_start_src",
+   "type": "date",
+   "required": false
+  },
+  {
+   "key": "wbs.actual_end_src",
+   "type": "date",
+   "required": false
   }
  ]
 }

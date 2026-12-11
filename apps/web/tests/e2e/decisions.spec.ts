@@ -10,8 +10,8 @@ import {
 } from './helpers';
 
 // 진짜 서버로 도는 줄 — 결정을 올리고(맥락 · 조항 · 대안 · 결과) → 소유자 계정이 패스키로 채택하고 →
-// 그 결정을 요구에 잇고 → 새 결정이 옛 결정의 조항을 대체한다고 잇고 → 목록에서 대체 표시를 보고 →
-// 의사결정 관리대장으로 낸다.
+// 그 결정을 요구에 잇고 → 새 결정이 옛 결정의 조항을 대체한다고 잇고 → 채택 전에는 「대체 예정」을 보고 →
+// 새 결정을 채택하면 「일부 대체」가 되고, 다른 결정은 승인 권한자만 반려하고 → 의사결정 관리대장으로 낸다.
 // 시험이 대신 답하는 요청은 없다. 승인은 소유자 계정(조직의 루트)이 한다.
 
 const ROLE = process.env.MLAA_E2E_MEMBER_ROLE ?? '조직 관리자';
@@ -159,12 +159,18 @@ test('결정을 올리고, 채택하고, 요구에 잇고, 다른 결정으로 �
     await member.setViewportSize({ width: 390, height: 844 });
     await shot(member, '결정-상세-휴대폰');
     await member.setViewportSize({ width: 1440, height: 900 });
+    // 쓰기 권한만 있는 사람에게는 반려 단추가 없다
+    await expect(member.getByRole('button', { name: '편집', exact: true })).toBeVisible();
+    await expect(member.getByRole('button', { name: '반려', exact: true })).toHaveCount(0);
   });
+  const secondUrl = new URL(member.url()).pathname;
 
   await test.step('목록에서 대체 표시와 대체한 · 대체된 결정을 본다', async () => {
     await member.goto(`/projects/${projectId}/decisions`);
     const table = member.getByRole('table', { name: '결정 기록 표' });
-    await expect(table.getByText('일부 대체')).toBeVisible();
+    // 대체하는 결정이 아직 채택 전이라 대체 예정이고, 옛 결정은 유효한 목록에 남아 있다
+    await expect(table.getByText('대체 예정').first()).toBeVisible();
+    await expect(table.getByRole('link', { name: 'DEC-0001', exact: true })).toBeVisible();
     await expect(table.getByRole('link', { name: 'DEC-0001 조항 2' })).toBeVisible();
     await expect(table.getByRole('link', { name: 'DEC-0002 조항 2' })).toBeVisible();
     await expect(table.getByText(issued.memberName).first()).toBeVisible();
@@ -198,6 +204,37 @@ test('결정을 올리고, 채택하고, 요구에 잇고, 다른 결정으로 �
       '제안',
     );
     await member.goto(`/projects/${projectId}/decisions`);
+  });
+
+  await test.step('새 결정을 채택하면 옛 결정이 일부 대체가 된다', async () => {
+    await page.goto(secondUrl);
+    await page.getByRole('button', { name: '채택', exact: true }).click();
+    await expect(page.getByText('채택했습니다')).toBeVisible();
+    await member.goto(`/projects/${projectId}/decisions`);
+    const table = member.getByRole('table', { name: '결정 기록 표' });
+    await expect(table.getByText('일부 대체')).toBeVisible();
+    await expect(table.getByText('대체 예정')).toHaveCount(0);
+    await shot(member, '결정-목록-일부-대체');
+  });
+
+  await test.step('승인 권한자가 다른 결정을 반려하면 유효 목록에서 빠진다', async () => {
+    await write('목록에도 내보내기를 둔다', ['목록마다 내보내기 단추를 둔다']);
+    await member.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(
+      member.getByRole('heading', { name: /^DEC-0003 목록에도 내보내기를 둔다$/ }),
+    ).toBeVisible();
+    await page.goto(new URL(member.url()).pathname);
+    await page.getByRole('button', { name: '반려', exact: true }).click();
+    const ask = page.getByRole('group', { name: '반려 확인' });
+    await shot(page, '결정-상세-반려-확인');
+    await ask.getByRole('button', { name: '반려', exact: true }).click();
+    await expect(page.getByText('반려했습니다')).toBeVisible();
+    await expect(page.getByText('상태 반려', { exact: true })).toBeVisible();
+    await shot(page, '결정-상세-반려');
+    await member.goto(`/projects/${projectId}/decisions`);
+    const table = member.getByRole('table', { name: '결정 기록 표' });
+    await expect(table.getByRole('link', { name: 'DEC-0002', exact: true })).toBeVisible();
+    await expect(table.getByRole('link', { name: 'DEC-0003', exact: true })).toHaveCount(0);
   });
 
   await test.step('의사결정 관리대장으로 낸다', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
@@ -168,23 +168,29 @@ function LinePicker({
   lines,
   choices,
   onChange,
+  error,
 }: {
-  array: LineArrayScreen & { pick: { field: string } };
+  array: LineArrayScreen & { pick: NonNullable<LineArrayScreen['pick']> };
   lines: readonly LineValues[];
   choices: Choices;
   onChange: (lines: LineValues[]) => void;
+  error?: string;
 }) {
   const [find, setFind] = useState('');
   const key = array.pick.field;
-  const picked = new Set(lines.map((line) => String(line[key] ?? '')));
+  const order = lines.map((line) => String(line[key] ?? ''));
+  const picked = new Set(order);
+  const { required, ordered, designId } = array.pick;
   const shown = choices
     .filter(([id, name]) => picked.has(id) || name.toLowerCase().includes(find.toLowerCase()))
     .slice(0, 50);
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset data-design-id={designId} className="flex flex-col gap-2">
       <legend className="mb-1 text-md font-semibold text-text-strong">
         {array.label}
-        <span className="ml-1 font-regular text-text-subtle">{t('field.optional')}</span>
+        {required ? null : (
+          <span className="ml-1 font-regular text-text-subtle">{t('field.optional')}</span>
+        )}
         <span className="ml-2 font-regular text-text-muted">고름 {picked.size}</span>
       </legend>
       {choices.length > 10 ? (
@@ -199,7 +205,7 @@ function LinePicker({
           {shown.map(([id, name]) => (
             <Checkbox
               key={id}
-              label={name}
+              label={ordered && picked.has(id) ? `${name} — ${order.indexOf(id) + 1}번째` : name}
               checked={picked.has(id)}
               onChange={() =>
                 onChange(
@@ -214,6 +220,14 @@ function LinePicker({
       ) : (
         <p className="text-md text-text-muted">{array.emptyText}</p>
       )}
+      {ordered && choices.length ? (
+        <p className="text-md text-text-muted">고른 차례가 순서가 됩니다</p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-md text-tone-danger-fg">
+          {error}
+        </p>
+      ) : null}
     </fieldset>
   );
 }
@@ -256,6 +270,12 @@ export function RecordEditor({
   onSave,
   onClose,
   designIds,
+  afterName,
+  bodyRequired,
+  hideName,
+  shows,
+  nameLabel = '이름',
+  nameFor,
 }: {
   screen: KindScreen;
   /** 패널 제목 */
@@ -273,7 +293,19 @@ export function RecordEditor({
   onSave: (title: string, values: FieldValues, more: SaveMore) => Promise<void>;
   onClose: () => void;
   /** 화면 설계 항목 ID — 이름 칸 · 저장 · 취소 */
-  designIds?: { name?: string; save?: string; cancel?: string };
+  designIds?: { name?: string; body?: string; save?: string; cancel?: string };
+  /** 이름 칸 바로 아래에 넣는 칸 — 아래 칸의 구성을 바꾸는 고르기처럼 화면 정의 밖의 것. 함수면 지금 값을 받는다 */
+  afterName?: ReactNode | ((values: FieldValues) => ReactNode);
+  /** 설명을 꼭 적어야 하는 화면 — 「선택」을 붙이지 않는다(검사는 저장하는 쪽이 한다) */
+  bodyRequired?: boolean;
+  /** 이름을 화면이 정하는 곳(처음 이름 그대로 저장) — 이름 칸을 그리지 않는다 */
+  hideName?: boolean;
+  /** 지금 값에 따라 보이는 칸 — 숨은 칸은 검사하지도 않는다 */
+  shows?: (key: string, values: FieldValues) => boolean;
+  /** 이름 칸의 이름표 */
+  nameLabel?: string;
+  /** 값에 따라 이름 칸을 숨기거나, 비었을 때 대신 쓸 이름 */
+  nameFor?: (values: FieldValues) => { hidden?: boolean; fallback?: string };
 }) {
   const withBody = screen.detailFields.includes(BODY_KEY);
   const [start, setStart] = useState<RecordSnapshot>({
@@ -291,6 +323,8 @@ export function RecordEditor({
   const [asking, setAsking] = useState(false);
   const requestKey = useRef<string | null>(null);
   const dirty = changedKeys(screen, start, draft).length > 0;
+  const shownOf = (values: FieldValues) =>
+    shows ? { ...screen, fields: screen.fields.filter((f) => shows(f.key, values)) } : screen;
 
   // 바뀐 것이 있는 채로 창을 닫거나 새로 고치면 브라우저가 한 번 묻는다
   useEffect(() => {
@@ -314,7 +348,9 @@ export function RecordEditor({
     setDraft(next);
     // 오류가 떠 있던 칸은 값이 바뀌면 다시 판정한다 — 맞게 고치면 그 자리에서 지운다
     if (errors[key]) {
-      const again = checkDraft(screen, next)[key];
+      const again = checkDraft(shownOf(next.values), next)[key];
+      // 걸린 칸을 다 고치면 아래의 「확인해 주세요」도 지운다
+      if (!again && Object.keys(errors).length === 1) setFailure(null);
       setErrors((old) => {
         const rest = { ...old };
         if (again) rest[key] = again;
@@ -324,15 +360,24 @@ export function RecordEditor({
     }
   };
 
+  /** 저장할 모습 — 이름을 숨겼거나 비웠으면 화면이 준 이름을 쓴다 */
+  const named = (from: RecordSnapshot): RecordSnapshot => {
+    const rule = nameFor?.(from.values);
+    return rule?.fallback && (rule.hidden || !from.title.trim())
+      ? { ...from, title: rule.fallback }
+      : from;
+  };
+
   const save = async () => {
-    const found = checkDraft(screen, draft);
+    const sent = named(draft);
+    const found = checkDraft(shownOf(sent.values), sent);
     setErrors(found);
     if (Object.keys(found).length) return;
     setBusy(true);
     setFailure(null);
     requestKey.current ??= crypto.randomUUID();
     try {
-      await onSave(draft.title.trim(), draft.values, {
+      await onSave(sent.title.trim(), sent.values, {
         description: draft.description,
         baseVersion: version,
         before: start,
@@ -436,25 +481,29 @@ export function RecordEditor({
           void save();
         }}
       >
-        <TextField
-          data-design-id={designIds?.name}
-          label="이름"
-          value={draft.title}
-          maxLength={500}
-          error={errors[TITLE_KEY]}
-          onChange={(event) => set(TITLE_KEY, event.target.value)}
-        />
+        {hideName || nameFor?.(draft.values).hidden ? null : (
+          <TextField
+            data-design-id={designIds?.name}
+            label={nameLabel}
+            value={draft.title}
+            maxLength={500}
+            error={errors[TITLE_KEY]}
+            onChange={(event) => set(TITLE_KEY, event.target.value)}
+          />
+        )}
+        {typeof afterName === 'function' ? afterName(draft.values) : afterName}
         {withBody ? (
           <TextareaField
+            data-design-id={designIds?.body}
             label="설명"
-            optional
+            optional={!bodyRequired}
             value={draft.description ?? ''}
             error={errors[BODY_KEY]}
             onChange={(event) => set(BODY_KEY, event.target.value || undefined)}
           />
         ) : null}
-        {screen.fields
-          .filter((field) => !field.readOnly)
+        {shownOf(draft.values)
+          .fields.filter((field) => !field.readOnly)
           .map((field) => (
             <FieldInput
               key={field.key}
@@ -469,7 +518,8 @@ export function RecordEditor({
           array.pick ? (
             <LinePicker
               key={array.name}
-              array={array as LineArrayScreen & { pick: { field: string } }}
+              array={array as LineArrayScreen & { pick: NonNullable<LineArrayScreen['pick']> }}
+              error={errors[array.name]}
               lines={
                 Array.isArray(draft.values[array.name])
                   ? (draft.values[array.name] as LineValues[])

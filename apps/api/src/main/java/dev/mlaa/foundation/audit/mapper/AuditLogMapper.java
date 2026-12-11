@@ -1,7 +1,9 @@
 package dev.mlaa.foundation.audit.mapper;
 
 import dev.mlaa.foundation.audit.domain.AuditRow;
+import dev.mlaa.foundation.audit.domain.GrantRoleName;
 import dev.mlaa.global.common.ListConditions;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -11,6 +13,9 @@ import org.jspecify.annotations.Nullable;
 /** 감사 기록 — 넣기만 한다 */
 @Mapper
 public interface AuditLogMapper {
+
+  /** 역할 할당들이 가리키는 역할의 버전별 이름 */
+  List<GrantRoleName> grantRoleNames(@Param("grantIds") Collection<UUID> grantIds);
 
   void unknownLoginDenied(@Param("id") UUID id);
 

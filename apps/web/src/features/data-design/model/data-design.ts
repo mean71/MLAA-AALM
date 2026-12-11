@@ -1,7 +1,9 @@
 import type {
   FieldValuesCol,
+  FieldValuesIdx,
   FieldValuesIntr,
   FieldValuesTbl,
+  FieldValuesTcn,
   FieldValuesTrl,
 } from '../../../shared/api/generated/types.gen';
 
@@ -23,6 +25,19 @@ export type TableRecord = DesignRecord<FieldValuesTbl>;
 export type ColumnRecord = DesignRecord<FieldValuesCol>;
 export type RelationRecord = DesignRecord<FieldValuesTrl>;
 export type RuleRecord = DesignRecord<FieldValuesIntr>;
+export type ConstraintRecord = DesignRecord<FieldValuesTcn>;
+export type IndexRecord = DesignRecord<FieldValuesIdx>;
+
+/** 색인 · 제약의 컬럼 줄을 순서대로 「1. 이름」 글로 — 없는 컬럼(휴지통)은 그렇게 적는다 */
+export function columnList(ids: readonly string[], columns: readonly ColumnRecord[]): string {
+  const names = new Map(
+    columns.map((column) => [
+      column.id,
+      column.field_values?.['col.pname'] || column.field_values?.['col.lname'] || column.no,
+    ]),
+  );
+  return ids.map((id, index) => `${index + 1}. ${names.get(id) ?? '휴지통의 컬럼'}`).join(' · ');
+}
 
 /** 탭 — 발표 전에 여는 다섯(나머지 여섯은 자료가 실리면 연다 — 빈 탭을 두지 않는다) */
 export const TABS = [

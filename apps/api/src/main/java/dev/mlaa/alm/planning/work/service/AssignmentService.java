@@ -4,6 +4,7 @@ import dev.mlaa.alm.planning.api.AssignmentDtos.Assignment;
 import dev.mlaa.alm.planning.api.AssignmentDtos.AssignmentView;
 import dev.mlaa.alm.planning.api.AssignmentDtos.ShownAssignee;
 import dev.mlaa.alm.planning.api.AssignmentDtos.Write;
+import dev.mlaa.alm.planning.api.Assignments;
 import dev.mlaa.alm.planning.work.domain.AssignmentRow;
 import dev.mlaa.alm.planning.work.mapper.AssignmentMapper;
 import dev.mlaa.foundation.audit.api.AuditLog;
@@ -38,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 보이는 담당은 계산한다: 직접 담당, 없으면 소속 기능 영역의 직접 담당(물려받음).
  */
 @Service
-public class AssignmentService implements AssignmentReader {
+public class AssignmentService implements AssignmentReader, Assignments {
 
   private static final String ACTION = "P-ASSIGN";
 
@@ -51,6 +52,7 @@ public class AssignmentService implements AssignmentReader {
   private final AuthorizationPort permissions;
   private final AuditLog audit;
   private final DbScope scope;
+  private final AssigneeEditRights editRights;
 
   AssignmentService(
       AssignmentMapper mapper,
@@ -58,7 +60,9 @@ public class AssignmentService implements AssignmentReader {
       @Lazy WriteTemplate writes,
       AuthorizationPort permissions,
       AuditLog audit,
-      DbScope scope) {
+      DbScope scope,
+      AssigneeEditRights editRights) {
+    this.editRights = editRights;
     this.mapper = mapper;
     this.records = records;
     this.writes = writes;
@@ -69,6 +73,7 @@ public class AssignmentService implements AssignmentReader {
 
   // ---------------------------------------------------------------- 읽기
 
+  @Override
   @Transactional(readOnly = true)
   public AssignmentView get(CurrentAccount current, UUID recordId) {
     return AuditLog.attempt(
@@ -84,6 +89,7 @@ public class AssignmentService implements AssignmentReader {
 
   // ---------------------------------------------------------------- 쓰기
 
+  @Override
   @Transactional
   public AssignmentView write(
       CurrentAccount current,
@@ -189,7 +195,14 @@ public class AssignmentService implements AssignmentReader {
         direct == null ? null : new Assignment(direct.id(), direct.targetId(), direct.memberId()),
         shown == null
             ? null
-            : new ShownAssignee(shown.memberId(), shown.sourceRecordId(), shown.inherited()));
+            : new ShownAssignee(
+                shown.memberId(),
+                shown.sourceRecordId(),
+                shown.inherited(),
+                // 편집 권한 표지는 작업일 때만 채운다(다른 종류는 비움)
+                record.kind().equals(WorkItemService.KIND)
+                    ? editRights.canEdit(record.projectId(), shown.memberId())
+                    : null));
   }
 
   /** 기록이 든 프로젝트의 내용을 볼 수 없으면 없는 것으로 답한다(거부 감사를 남긴다) */

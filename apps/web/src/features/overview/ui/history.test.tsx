@@ -387,6 +387,17 @@ test('기록 이력은 이 기록의 변경 요청을 서버 조건으로 읽고
   expect(await within(table).findByRole('link', { name: 'REQ-9 기록 9' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /닫기/ })).toBeNull();
 });
+test('테이블의 이력은 컬럼 · 제약 · 색인의 변경이 나오지 않음을 알린다', async () => {
+  const note =
+    '컬럼 · 제약 · 색인을 고친 것은 이 이력에 나오지 않습니다. 본문의 각 줄의 이력에서 봅니다';
+  show(<RecordHistoryPanel recordId="r1" kind="테이블" />);
+  expect(await screen.findByText(note)).toBeInTheDocument();
+});
+test('다른 기록의 이력에는 그 알림이 없다', async () => {
+  show(<RecordHistoryPanel recordId="r1" kind="요구" />);
+  await screen.findByRole('table', { name: '이력 줄기' });
+  expect(screen.queryByText(/컬럼 · 제약 · 색인/)).toBeNull();
+});
 test('닫힌 재확인 조회가 늦어도 재확인 종류는 열린 것을 먼저 그린다', async () => {
   holdClosed = true;
   show(<RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" />);

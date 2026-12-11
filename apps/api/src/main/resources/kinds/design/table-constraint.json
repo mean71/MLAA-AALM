@@ -1,0 +1,41 @@
+{
+ "kind": "테이블 제약",
+ "def_ver": "1",
+ "rule": {
+  "prefix": "TCN-",
+  "digits": 4,
+  "action": "P-DATA-DESIGN-WRITE",
+  "approvable": true
+ },
+ "assignable": false,
+ "approval_request": false,
+ "fields": [
+  {"key": "tcn.table", "type": "id", "required": true, "ref_kind": "테이블", "link_kind": "관련"},
+  {"key": "tcn.kind", "type": "code", "required": true, "values": ["기본 키", "유일 키", "CHECK"]},
+  {"key": "tcn.pname", "type": "text", "required": false, "max": 500},
+  {"key": "tcn.expr", "type": "text", "required": false, "max": 20000}
+ ],
+ "line_arrays": [
+  {
+   "name": "tcnc_lines",
+   "unique": ["tcc.col"],
+   "fields": [
+    {"key": "tcc.col", "type": "id", "required": true, "ref_kind": "컬럼", "link_kind": "관련"}
+   ],
+   "store": {
+    "table": "table_constraint_column",
+    "columns": {"tcc.col": "col_id"},
+    "position": "sort_order"
+   }
+  }
+ ],
+ "store": {
+  "table": "table_constraint_version",
+  "columns": {
+   "tcn.table": "table_id",
+   "tcn.kind": "kind",
+   "tcn.pname": "pname",
+   "tcn.expr": "expr"
+  }
+ }
+}

@@ -49,6 +49,12 @@ const adapter: AxiosAdapter = (config) => {
     return ok({ items, total: items.length, page: 1, size: 50 });
   }
   if (url === '/api/v1/projects/p1') return ok(PROJECTS[0]);
+  if (url === '/api/v1/projects/p1/change-requests')
+    return ok({ items: [], total: 6, page: 1, size: 25 });
+  if (url === '/api/v1/projects/p1/recheck-targets')
+    return ok({ items: [], total: 0, page: 1, size: 25 });
+  if (url === '/api/v1/projects/p1/decisions')
+    return ok({ items: [], total: 4, page: 1, size: 25 });
   return Promise.reject(
     new AxiosError('실패', 'ERR_BAD_REQUEST', config, null, {
       status: 404,
@@ -170,4 +176,15 @@ test('만들기 메뉴는 권한이 있는 것만 싣는다', async () => {
     '/projects/p1/work?panel=new-work',
   );
   expect(within(menu).queryByRole('link', { name: '의사결정 기록' })).toBeNull();
+});
+
+test('메뉴 옆에 손댈 것 수가 붙는다 — 열린 변경 요청 · 승인을 기다리는 결정만, 0이면 보이지 않는다', async () => {
+  renderProject();
+  const menu = await screen.findByRole('navigation', { name: '왼쪽 메뉴' });
+  await waitFor(() =>
+    expect(within(menu).getByRole('link', { name: /변경 요청/ })).toHaveTextContent('6'),
+  );
+  expect(within(menu).getByRole('link', { name: /의사결정/ })).toHaveTextContent('4');
+  expect(within(menu).getByRole('link', { name: /변경 요청/ })).toHaveAccessibleName(/손댈 것 6건/);
+  expect(within(menu).getByRole('link', { name: /재확인/ })).not.toHaveTextContent('0');
 });

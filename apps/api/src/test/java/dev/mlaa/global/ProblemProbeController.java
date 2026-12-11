@@ -2,6 +2,7 @@ package dev.mlaa.global;
 
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,6 +18,12 @@ class ProblemProbeController {
 
   @GetMapping("/probe/ok")
   String ok() {
+    return "ok";
+  }
+
+  @GetMapping("/probe/own-policy")
+  String ownPolicy(HttpServletResponse response) {
+    response.setHeader("Content-Security-Policy", "default-src 'self'");
     return "ok";
   }
 

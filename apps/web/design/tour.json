@@ -12,6 +12,10 @@
     {
       "file": "dev-mail.spec.ts",
       "why": "개발 서버 전용 도구 검사 — 제품 화면 아님"
+    },
+    {
+      "file": "content-security-policy.spec.ts",
+      "why": "빌드한 화면의 보안 정책 검사 — 사람이 따라 하는 흐름 아님"
     }
   ],
   "withoutRoute": [

@@ -12,6 +12,8 @@ import { NetworkStack } from '../lib/stacks/network-stack';
 import { DatabaseStack } from '../lib/stacks/database-stack';
 import { DnsStack } from '../lib/stacks/dns-stack';
 import { ServerStack } from '../lib/stacks/server-stack';
+import { WebCertStack } from '../lib/stacks/web-cert-stack';
+import { WebStack, WebStackProps } from '../lib/stacks/web-stack';
 import { reminderAt } from '../lib/stacks/monitoring-stack';
 import { MailStack, mailEventsConfigSetName } from '../lib/stacks/mail-stack';
 
@@ -345,5 +347,38 @@ describe('게시 역할의 신뢰 주체', () => {
   });
   test('주체 앞머리가 있으면(ID가 든 꼴) 그것으로 묶는다', () => {
     expect(subOf({ ...testCtx, githubSubjectPrefix: 'repo:owner@1/repo@2' })).toBe('repo:owner@1/repo@2:environment:publish-test');
+  });
+});
+
+describe('화면 — 보안 응답 머리', () => {
+  const template = () => {
+    const app = new cdk.App();
+    const common = { ctx: testCtx, env, crossRegionReferences: true };
+    const dns = new DnsStack(app, 'dns', common);
+    const webCert = new WebCertStack(app, 'cert', { ...common, env: { account: ACCOUNT, region: 'us-east-1' }, zone: dns.zone });
+    const server = {} as WebStackProps['server']; // 화면 스택은 서버 스택의 값을 읽지 않는다
+    return Template.fromStack(new WebStack(app, 'web', { ...common, dns, webCert, server }));
+  };
+
+  test('화면과 API 모두 우리 머리 정책을 쓴다', () => {
+    const t = template();
+    t.resourceCountIs('AWS::CloudFront::ResponseHeadersPolicy', 1);
+    const ref = { Ref: Match.stringLikeRegexp('^SecurityHeaders') };
+    t.hasResourceProperties('AWS::CloudFront::Distribution', {
+      DistributionConfig: {
+        DefaultCacheBehavior: Match.objectLike({ ResponseHeadersPolicyId: ref }),
+        CacheBehaviors: [Match.objectLike({ PathPattern: '/api/*', ResponseHeadersPolicyId: ref })],
+      },
+    });
+  });
+
+  test('머리의 내용 보안 정책은 끼워 넣기 금지뿐이다 — script-src를 두면 빌드한 문서의 해시와 겹쳐 화면이 막힌다', () => {
+    template().hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+      ResponseHeadersPolicyConfig: {
+        SecurityHeadersConfig: Match.objectLike({
+          ContentSecurityPolicy: { ContentSecurityPolicy: "frame-ancestors 'none'", Override: false },
+        }),
+      },
+    });
   });
 });

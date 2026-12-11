@@ -57,6 +57,24 @@ class ProblemResponseIntegrationTests {
   }
 
   @Test
+  void API_응답은_아무것도_불러오지_않는_내용_보안_정책을_싣는다() throws Exception {
+    String policy = "default-src 'none'; frame-ancestors 'none'";
+    mvc.perform(get("/api/v1/public/signup-gate"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Security-Policy", policy));
+    mvc.perform(get("/probe/ok"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(header().string("Content-Security-Policy", policy));
+  }
+
+  @Test
+  void 처리기가_먼저_적은_내용_보안_정책은_그대로_둔다() throws Exception {
+    mvc.perform(get("/probe/own-policy").with(user("someone")))
+        .andExpect(status().isOk())
+        .andExpect(header().stringValues("Content-Security-Policy", "default-src 'self'"));
+  }
+
+  @Test
   void 로그인하지_않으면_401_문제_응답() throws Exception {
     mvc.perform(get("/probe/ok"))
         .andExpect(status().isUnauthorized())

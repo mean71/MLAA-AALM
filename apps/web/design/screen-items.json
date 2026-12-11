@@ -10043,6 +10043,42 @@
           "name": "취소",
           "type": "버튼",
           "status": "구현"
+        },
+        {
+          "id": "f-pick",
+          "name": "이 짝 고르기",
+          "type": "체크박스",
+          "status": "구현"
+        },
+        {
+          "id": "b-pair",
+          "name": "이 짝으로 적기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-pairs",
+          "name": "고른 짝 n을 설계에 적기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-fill",
+          "name": "형 미정 n칸을 DB 값으로 채우기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-wsave",
+          "name": "적기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "b-wcancel",
+          "name": "그만두기",
+          "type": "버튼",
+          "status": "구현"
         }
       ]
     },

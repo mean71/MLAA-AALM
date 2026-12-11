@@ -44,6 +44,15 @@ INSERT INTO mlaa.record (id, org_id, kind, project_id, no, line_seq) VALUES ('31
 COMMIT;
 -- @end
 
+-- @test 씨앗: 접근 기록이 가리키는 연결 하나(동의 흐름 밖 — 참조 검사를 끄고 넣는다)
+-- @as admin
+-- @expect ok
+BEGIN;
+SET LOCAL session_replication_role = replica;
+INSERT INTO mlaa.agent_connection (org_id, id, client_id, acc_id, project_id, name, scope_read, scope_write, consent_apr_id, ver) VALUES ('31000000-0000-4000-8000-0000000000a1', '31000000-0000-4000-8000-0000000000c1', gen_random_uuid(), '31000000-0000-4000-8000-0000000000b1', '31000000-0000-4000-8000-0000000000e1', '시험 연결', true, true, gen_random_uuid(), 1);
+COMMIT;
+-- @end
+
 -- @test 줄: 앱 계정이 조직 맥락 안에서 접근 기록과 돌려준 기록 줄을 넣는다
 -- @as mlaa_app
 -- @expect ok

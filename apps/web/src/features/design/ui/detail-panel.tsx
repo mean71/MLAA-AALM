@@ -23,7 +23,7 @@ import {
 import { needsRequest, writeDetail, type WriteOutcome } from '../api/detailed-writes';
 
 /**
- * 상세 설계 편집 옆 패널의 틀 — 저장 · 취소(바뀐 것이 있으면 한 번 묻기) · 저장 충돌(두 판을 나란히) · 휴지통으로 옮기기.
+ * 상세 설계 편집 옆 패널의 틀 — 저장 · 취소(바뀐 것이 있으면 한 번 묻기) · 저장 충돌(두 판을 나란히) · 휴지통으로 옮기기(단추 ID가 있을 때만).
  * 승인된 적이 있는 기록이면 저장 대신 변경 요청으로 올린다. 칸은 부르는 쪽이 그린다.
  */
 export function DetailPanel({
@@ -59,9 +59,11 @@ export function DetailPanel({
   onRebase: (record: RecordView, next: RecordSnapshot) => void;
   onServerErrors?: (errors: Record<string, string>) => void;
   onSaved: (outcome: WriteOutcome) => void;
-  onTrashed: () => void;
+  /** 휴지통으로 옮긴 뒤 — 휴지통 단추가 없는 패널은 두지 않는다 */
+  onTrashed?: () => void;
   onClose: () => void;
-  designIds: { title: string; save: string; cancel: string; proposal: string; trash: string };
+  /** trash가 없으면 휴지통 단추를 그리지 않는다(따로 지우지 않는 기록의 일부를 고칠 때) */
+  designIds: { title: string; save: string; cancel: string; proposal: string; trash?: string };
   children: ReactNode;
 }) {
   const refresh = useRecordWriteRefresh(projectId);
@@ -230,7 +232,7 @@ export function DetailPanel({
           <Button data-design-id={designIds.cancel} disabled={busy} onClick={close}>
             {t('common.cancel')}
           </Button>
-          {base && !proposing ? (
+          {base && !proposing && designIds.trash ? (
             <Button
               className="ml-auto"
               data-design-id={designIds.trash}
@@ -252,7 +254,7 @@ export function DetailPanel({
               setAsking(null);
               const out = trashSummary(results);
               if (out.failed) setFailure(out.failed);
-              else onTrashed();
+              else onTrashed?.();
             }}
           />
         </div>

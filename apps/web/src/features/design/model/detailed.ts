@@ -22,10 +22,11 @@ export interface TransitionLine {
 /** 처음 들어오는 전이의 출발 — 상태가 아니라 시작점 */
 export const ORIGIN = '(없음)';
 
-/** 상세 설계의 탭 — 화면 설계 PG-DSN-40의 발표 전 탭(모듈 명세 · 구현 순서 · 규칙 · 결정 카드 · 공백은 뒤) */
+/** 상세 설계의 탭 — 화면 설계 PG-DSN-40의 탭(구현 순서 · 규칙 · 결정 카드 · 공백은 뒤) */
 export const DETAILED_TABS = [
   { id: 'overview', label: '현황' },
   { id: 'document', label: '문서' },
+  { id: 'modules', label: '모듈 명세' },
   { id: 'programs', label: '프로그램 설계' },
   { id: 'sequences', label: '시퀀스' },
   { id: 'states', label: '상태 전이' },

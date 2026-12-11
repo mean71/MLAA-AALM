@@ -11,7 +11,12 @@ import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { MatrixGrid } from '../../../shared/ui/matrix/matrix-grid';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
 import { TrashList } from '../../foundation/records';
-import { useDesignRecord, useDesignRecords, useDetailedSummary } from '../api/design';
+import {
+  useDesignRecord,
+  useDesignRecords,
+  useDetailedSummary,
+  useModuleSpec,
+} from '../api/design';
 import { useAllRecords, type WriteOutcome } from '../api/detailed-writes';
 import {
   DETAILED_TABS,
@@ -25,7 +30,10 @@ import {
   type TransitionLine,
 } from '../model/detailed';
 import { packagePath, type Element } from '../model/detailed-write';
+import { findModules, moduleRows } from '../model/module-spec';
 import { fragmentsAt, sequenceDraft, type Message } from '../model/sequence';
+import { ModuleSpecSections } from './module-spec-card';
+import { ModuleSpecPanel } from './module-spec-panel';
 import { ProgramPanel, useElements } from './program-panel';
 import { SequenceDiagram } from './sequence-diagram';
 import { SequencePanel } from './sequence-panel';
@@ -35,6 +43,7 @@ import { StateMachinePanel } from './state-machine-panel';
 const PROGRAM_CARD = { title: 'PG-DSN-40-D3:title', close: 'PG-DSN-40-D3:b-close' };
 const SEQUENCE_CARD = { title: 'PG-DSN-40-D1:title', close: 'PG-DSN-40-D1:b-close' };
 const STATE_CARD = { title: 'PG-DSN-40-D2:title', close: 'PG-DSN-40-D2:b-close' };
+const MODULE_CARD = { title: 'PG-DSN-40-D5:title', close: 'PG-DSN-40-D5:b-close' };
 
 type Summary = NonNullable<ReturnType<typeof useDetailedSummary>['data']>;
 type Check = Summary['checks'][number];
@@ -108,7 +117,7 @@ function Find({
   value: string;
   onChange: (v: string) => void;
   placeholder: string;
-  designId: string;
+  designId?: string;
 }) {
   return (
     <label className="flex items-center gap-2">
@@ -170,7 +179,7 @@ function pathOf(elements: ReadonlyMap<string, Element> | undefined, record: unkn
 /** 만들기 · 고치기 · 휴지통을 두 목록이 함께 다루는 상태 */
 function useWriting(
   projectId: string,
-  kind: '프로그램 설계' | '상태 전이' | '시퀀스',
+  kind: '프로그램 설계' | '상태 전이' | '시퀀스' | '아키텍처 요소',
   onChanged: () => void,
 ) {
   const permissions = useProjectPermissions(projectId);
@@ -752,7 +761,7 @@ function SequenceCard({
     <Card title={`${record.no} ${record.title ?? ''}`} onClose={onClose} ids={SEQUENCE_CARD}>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <span data-design-id="PG-DSN-40-D1:status" className="text-md text-text-muted">
-          {record.state} · {record.version}판
+          {record.state} · 버전 {record.version}
         </span>
         <fieldset data-design-id="PG-DSN-40-T1:view" className="flex gap-3 text-md">
           <legend className="sr-only">보기</legend>
@@ -937,7 +946,7 @@ function Sequences({ projectId, onChanged }: { projectId: string; onChanged: () 
                 key: 'state',
                 header: '상태',
                 className: 'whitespace-nowrap',
-                cell: (r) => `${r.state} · ${r.version}판`,
+                cell: (r) => `${r.state} · 버전 ${r.version}`,
               },
             ]}
             rows={list.data?.items}
@@ -992,6 +1001,151 @@ function Sequences({ projectId, onChanged }: { projectId: string; onChanged: () 
               writing.pick('');
             }}
           />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 모듈 명세 — 왼쪽 모듈 목록(쪽 50) · 오른쪽에 고른 모듈의 명세 카드(처음에는 첫 줄). 고치는 것은 책임 · 명세 글뿐 */
+function Modules({ projectId }: { projectId: string }) {
+  const [keyword, setKeyword] = useState('');
+  const [page, setPage] = useState(1);
+  const [closed, setClosed] = useState(false);
+  const writing = useWriting(projectId, '아키텍처 요소', () => {
+    void elements.refetch();
+    if (shown) {
+      void spec.refetch();
+      void record.refetch();
+    }
+  });
+  const elements = useAllRecords(projectId, '아키텍처 요소');
+  const all = moduleRows(elements.data ?? []);
+  const found = findModules(all, keyword);
+  const rows = found.slice((page - 1) * 50, page * 50);
+  const shown = writing.picked || (writing.editing || closed ? '' : (rows[0]?.id ?? ''));
+  const spec = useModuleSpec(projectId, shown);
+  // 편집 패널의 바탕 — 모듈 요소 기록(다른 칸 · 이름 · 설명을 그대로 두고 저장한다)
+  const record = useDesignRecord(shown);
+  if (elements.isError)
+    return <ErrorState error={elements.error} onRetry={() => void elements.refetch()} />;
+  const view = spec.data;
+  const open = (id: string) => {
+    setClosed(false);
+    writing.pick(id);
+  };
+  return (
+    <div
+      data-screen-id="PG-DSN-40-D5"
+      className="grid gap-4 desktop:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+    >
+      <div data-design-id="PG-DSN-40:d-mod" className="flex min-w-0 flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <Find
+            value={keyword}
+            onChange={(v) => {
+              setKeyword(v);
+              setPage(1);
+            }}
+            placeholder="번호 · 이름 · 폴더"
+          />
+          <span role="status" aria-live="polite" className="ml-auto text-md text-text-muted">
+            {elements.data ? `${found.length}건` : ''}
+          </span>
+        </div>
+        <p role="status" className="text-md text-text-muted">
+          {writing.notice}
+        </p>
+        <DataTable<(typeof all)[number]>
+          label="모듈 표"
+          stack
+          columns={[
+            {
+              key: 'folder',
+              header: '패키지 폴더',
+              cell: (r) => <span className="font-mono text-sm">{orUnset(r.folder)}</span>,
+            },
+            {
+              key: 'name',
+              header: '이름',
+              cell: (r) => (
+                <button
+                  type="button"
+                  aria-current={r.id === shown ? 'true' : undefined}
+                  onClick={() => open(r.id)}
+                  className="text-left font-semibold text-text-link hover:underline"
+                >
+                  {r.name}
+                </button>
+              ),
+            },
+            { key: 'group', header: '묶음', cell: (r) => r.group || '해당 없음' },
+          ]}
+          rows={elements.data ? rows : undefined}
+          rowKey={(r) => r.id}
+          selectedKey={shown}
+          emptyText={
+            keyword.trim()
+              ? '맞는 모듈이 없습니다'
+              : '적힌 모듈이 없습니다 — 모듈은 아키텍처 설계의 컴포넌트 · 패키지 구조에서 만듭니다'
+          }
+          paging={
+            found.length > 0 ? { page, size: 50, total: found.length, onPage: setPage } : undefined
+          }
+        />
+      </div>
+      <div data-design-id="PG-DSN-40:p-mod" className="min-w-0">
+        {!shown ? (
+          <p className="text-text-muted">이름을 누르면 그 모듈의 명세가 여기에 열립니다</p>
+        ) : writing.editing ? (
+          record.isError ? (
+            <ErrorState error={record.error} onRetry={() => void record.refetch()} />
+          ) : !record.data ? (
+            <Skeleton className="h-40" />
+          ) : (
+            <ModuleSpecPanel
+              key={record.data.id}
+              projectId={projectId}
+              record={record.data}
+              onClose={writing.cancel}
+              onSaved={writing.saved}
+            />
+          )
+        ) : spec.isError ? (
+          <ErrorState error={spec.error} onRetry={() => void spec.refetch()} />
+        ) : !view ? (
+          <Skeleton className="h-64" />
+        ) : (
+          <Card
+            key={view.id}
+            title={`${view.no} ${view.name}`}
+            onClose={() => {
+              setClosed(true);
+              writing.pick('');
+            }}
+            ids={MODULE_CARD}
+          >
+            <div className="mb-1 flex flex-wrap items-center gap-3">
+              <span data-design-id="PG-DSN-40-D5:status" className="text-md text-text-muted">
+                {view.state} · 버전 {view.version}
+              </span>
+              {writing.canWrite ? (
+                <Button
+                  className="ml-auto"
+                  data-design-id="PG-DSN-40-D5:b-edit"
+                  disabled={spec.isFetching}
+                  onClick={() => {
+                    // 처음 줄로 열린 카드를 고치면 그 모듈을 고른 것으로 둔다
+                    writing.pick(view.id);
+                    writing.edit();
+                  }}
+                >
+                  편집
+                </Button>
+              ) : null}
+            </div>
+            <ModuleSpecSections projectId={projectId} spec={view} onOpenModule={open} />
+          </Card>
         )}
       </div>
     </div>
@@ -1159,8 +1313,8 @@ function DocumentView({
 }
 
 /**
- * 상세 설계 — 현황 · 문서 · 프로그램 설계 · 시퀀스 · 상태 전이. 프로그램 설계 · 시퀀스 · 상태 전이는 만들고 고친다(승인본은 변경 요청으로). 모듈 명세 ·
- * 구현 순서 · 규칙 · 결정 카드 · 공백 탭은 그 기록 종류가 생긴 뒤.
+ * 상세 설계 — 현황 · 문서 · 모듈 명세 · 프로그램 설계 · 시퀀스 · 상태 전이. 프로그램 설계 · 시퀀스 · 상태 전이는 만들고 고치고, 모듈 명세는 책임 ·
+ * 명세 글만 고친다(승인본은 변경 요청으로). 구현 순서 · 규칙 · 결정 카드 · 공백 탭은 그 기록 종류가 생긴 뒤.
  */
 export function DetailedDesignPage({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
@@ -1299,6 +1453,8 @@ export function DetailedDesignPage({ projectId }: { projectId: string }) {
             </table>
           </section>
         )
+      ) : tab === 'modules' ? (
+        <Modules projectId={projectId} />
       ) : tab === 'programs' ? (
         <Programs projectId={projectId} onChanged={() => void summary.refetch()} />
       ) : tab === 'sequences' ? (

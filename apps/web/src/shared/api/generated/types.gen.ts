@@ -5672,6 +5672,304 @@ export type HomeSummary = {
     };
 };
 
+/**
+ * 기록 하나를 가리키는 번호와 이름
+ */
+export type ModuleSpecRef = {
+    /**
+     * 기록
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 이름
+     */
+    name: string;
+};
+
+/**
+ * 틀의 계층
+ */
+export type ModuleSpecLayer = {
+    /**
+     * 계층 요소
+     */
+    id: string;
+    /**
+     * 이름
+     */
+    name: string;
+    /**
+     * 폴더 이름
+     */
+    folder?: string;
+};
+
+/**
+ * 이 모듈의 API
+ */
+export type ModuleSpecApi = {
+    /**
+     * API
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 메서드
+     */
+    method: string;
+    /**
+     * 경로
+     */
+    path: string;
+    /**
+     * 필요한 권한
+     */
+    permission?: string;
+};
+
+/**
+ * 이 모듈의 API가 낼 수 있는 오류 코드
+ */
+export type ModuleSpecError = {
+    /**
+     * 오류 코드 기록
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 코드
+     */
+    code: string;
+    /**
+     * 응답 상태
+     */
+    http: string;
+    /**
+     * 메시지
+     */
+    message: string;
+};
+
+/**
+ * 프로그램 · API에서 테이블로 가는 「다룸」 연결 한 줄
+ */
+export type ModuleSpecTable = {
+    /**
+     * 테이블
+     */
+    table_id: string;
+    /**
+     * 테이블 번호
+     */
+    table_no: string;
+    /**
+     * 테이블 이름
+     */
+    table_name: string;
+    /**
+     * 잇는 기록
+     */
+    from_id: string;
+    /**
+     * 잇는 기록 번호
+     */
+    from_no: string;
+    /**
+     * 잇는 기록 종류
+     */
+    from_kind: string;
+    /**
+     * 잇는 기록 이름
+     */
+    from_name: string;
+};
+
+/**
+ * 이 모듈의 프로그램
+ */
+export type ModuleSpecProgram = {
+    /**
+     * 프로그램 설계
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 이름
+     */
+    name: string;
+    /**
+     * 종류
+     */
+    kind?: string;
+    /**
+     * 계층 이름
+     */
+    layer?: string;
+};
+
+/**
+ * 종류마다의 프로그램 수
+ */
+export type ModuleSpecKindCount = {
+    /**
+     * 종류 — 적지 않은 것은 빈 글
+     */
+    kind: string;
+    /**
+     * 수
+     */
+    count: number;
+};
+
+/**
+ * 모듈 명세 — 저장하지 않고 조회 때 모은다(휴지통의 기록은 빠짐). 많아질 수 있는 목록은 50줄에서 끊고 전체 수를 함께 낸다
+ */
+export type ModuleSpec = {
+    /**
+     * 모듈 요소
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 이름
+     */
+    name: string;
+    /**
+     * 지금 버전
+     */
+    version: number;
+    /**
+     * 초안 · 승인 · 승인 뒤 고침
+     */
+    state: string;
+    /**
+     * 책임
+     */
+    responsibility?: string;
+    /**
+     * 명세 글
+     */
+    spec?: string;
+    /**
+     * 패키지 폴더 이름
+     */
+    folder?: string;
+    /**
+     * 묶음 폴더 이름
+     */
+    group?: string;
+    /**
+     * 속한 앱(컨테이너 · 공유 코드) 이름
+     */
+    container?: string;
+    /**
+     * 따르는 규칙 틀 이름
+     */
+    frame?: string;
+    /**
+     * 규칙 틀 버전
+     */
+    frame_version?: number;
+    /**
+     * 배치 방식
+     */
+    layout?: string;
+    /**
+     * 틀의 계층(지금 버전)
+     */
+    layers: Array<ModuleSpecLayer>;
+    /**
+     * 모듈 아래 요소 가운데 공개인 것
+     */
+    public_elements: Array<ModuleSpecPublic>;
+    /**
+     * HTTP — 번호 순 50줄까지
+     */
+    apis: Array<ModuleSpecApi>;
+    /**
+     * API 전체 수
+     */
+    api_total: number;
+    /**
+     * 오류 — 50줄까지
+     */
+    errors: Array<ModuleSpecError>;
+    /**
+     * 오류 코드 전체 수
+     */
+    error_total: number;
+    /**
+     * DB 대응 — 50줄까지
+     */
+    tables: Array<ModuleSpecTable>;
+    /**
+     * 연결 전체 수
+     */
+    table_total: number;
+    /**
+     * 이 모듈의 프로그램 — 50줄까지
+     */
+    programs: Array<ModuleSpecProgram>;
+    /**
+     * 프로그램 전체 수
+     */
+    program_total: number;
+    /**
+     * 종류마다의 수(전체)
+     */
+    program_kinds: Array<ModuleSpecKindCount>;
+    /**
+     * 앞선 모듈 — 이 모듈이 허용 의존으로 기대는 모듈
+     */
+    prior_modules: Array<ModuleSpecRef>;
+    /**
+     * 뒤따르는 모듈 — 이 모듈에 기대는 모듈
+     */
+    next_modules: Array<ModuleSpecRef>;
+};
+
+/**
+ * 모듈 아래의 공개 요소
+ */
+export type ModuleSpecPublic = {
+    /**
+     * 요소
+     */
+    id: string;
+    /**
+     * 번호
+     */
+    no: string;
+    /**
+     * 이름
+     */
+    name: string;
+    /**
+     * 요소 종류(컴포넌트는 컴포넌트 구분)
+     */
+    element_kind: string;
+    /**
+     * 폴더 이름
+     */
+    folder?: string;
+};
+
 export type TechStackCounts = {
     required: number;
     filled: number;
@@ -20696,6 +20994,54 @@ export type GetProjectsProjectIdDetailedDesignSummaryResponses = {
 };
 
 export type GetProjectsProjectIdDetailedDesignSummaryResponse = GetProjectsProjectIdDetailedDesignSummaryResponses[keyof GetProjectsProjectIdDetailedDesignSummaryResponses];
+
+export type GetProjectsProjectIdDetailedDesignModulesModuleIdData = {
+    body?: never;
+    path: {
+        project_id: string;
+        module_id: string;
+    };
+    query?: never;
+    url: '/api/v1/projects/{project_id}/detailed-design/modules/{module_id}';
+};
+
+export type GetProjectsProjectIdDetailedDesignModulesModuleIdErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetProjectsProjectIdDetailedDesignModulesModuleIdError = GetProjectsProjectIdDetailedDesignModulesModuleIdErrors[keyof GetProjectsProjectIdDetailedDesignModulesModuleIdErrors];
+
+export type GetProjectsProjectIdDetailedDesignModulesModuleIdResponses = {
+    /**
+     * 성공
+     */
+    200: ModuleSpec;
+};
+
+export type GetProjectsProjectIdDetailedDesignModulesModuleIdResponse = GetProjectsProjectIdDetailedDesignModulesModuleIdResponses[keyof GetProjectsProjectIdDetailedDesignModulesModuleIdResponses];
 
 export type GetProjectsProjectIdAuthzDesignsMatrixData = {
     body?: never;

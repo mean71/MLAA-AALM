@@ -37,6 +37,7 @@ import {
 } from '../model/data-design';
 import { canWriteDesign, newValues, nextOrder } from '../model/forms';
 import { DesignWritePanel } from './design-write';
+import { LineHistory, type LineKind } from './line-history';
 
 /** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 · 제약 · 색인 하나(새로 · 고침) */
 type Editing =
@@ -51,6 +52,12 @@ const TABS = [
   { id: 'trace', label: '추적 링크' },
   { id: 'history', label: '이력' },
 ] as const;
+
+const HISTORY_BUTTON = {
+  column: 'PG-DSN-22-T1:b-chist',
+  constraint: 'PG-DSN-22-T1:b-khist',
+  index: 'PG-DSN-22-T1:b-ihist',
+} as const;
 
 /**
  * 테이블 상세 — 테이블 하나의 칸 · 컬럼 · 키와 제약 · 관계 · 색인 · 칸 역조회 · 걸린 무결성 규칙을 읽고, 관계로 이어진 테이블 · 무결성 규칙 · 추적
@@ -71,6 +78,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   const stale = useDataDesignStale(projectId);
   const canWrite = canWriteDesign(useProjectPermissions(projectId).data);
   const [editing, setEditing] = useState<Editing>(null);
+  /** 이력을 열어 둔 줄 — 한 번에 하나 */
+  const [opened, setOpened] = useState<{ kind: LineKind; id: string } | null>(null);
   const [removing, setRemoving] = useState<TrashTarget | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const names = new Map(
@@ -124,29 +133,74 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   const hasPrimaryKey = data.constraints.some(
     (item) => item.field_values?.['tcn.kind'] === '기본 키',
   );
-  /** 줄의 [편집] · [삭제] — 컬럼 · 제약 · 색인 표가 같이 쓴다 */
+  const historyId = (id: string) => `line-history-${id}`;
+  /** 이력 틀의 종류 선택(주소의 history)은 줄을 열 때 「버전」으로 — 바로 앞 버전과의 차이가 먼저 보인다 */
+  const showHistory = (next: { kind: LineKind; id: string } | null) => {
+    const closed = opened?.id;
+    flushSync(() => setOpened(next));
+    const params = new URLSearchParams(search);
+    if (next) params.set('history', 'versions');
+    else params.delete('history');
+    setSearch(params, { replace: true });
+    if (!next && closed) document.getElementById(historyId(closed))?.focus();
+  };
+  const lineHistory = (
+    kind: LineKind,
+    rows: readonly { id: string }[],
+    name: (id: string) => string,
+  ) =>
+    opened?.kind === kind && rows.some((row) => row.id === opened.id) ? (
+      <LineHistory
+        projectId={projectId}
+        kind={kind}
+        recordId={opened.id}
+        name={name(opened.id)}
+        columns={columnChoices}
+        onClose={() => showHistory(null)}
+      />
+    ) : null;
+  /** 줄의 [이력] · [편집] · [삭제] — 컬럼 · 제약 · 색인 표가 같이 쓴다. 이력은 보기 권한만으로 */
   const rowActions = (
+    kind: LineKind,
     row: { id: string; no: string; version: number },
     name: string,
     edit: () => void,
   ) => (
-    <span className="flex gap-1">
-      <Button aria-label={`${name} 편집`} disabled={editing !== null} onClick={edit}>
-        편집
-      </Button>
+    <span className="flex flex-wrap gap-1">
       <Button
-        aria-label={`${name} 삭제`}
-        onClick={() => {
-          setNotice(null);
-          setRemoving({ id: row.id, no: row.no, title: name, version: row.version });
-        }}
+        id={historyId(row.id)}
+        data-design-id={HISTORY_BUTTON[kind]}
+        aria-label={`${name} 이력`}
+        disabled={editing !== null}
+        onClick={() => showHistory({ kind, id: row.id })}
       >
-        삭제
+        이력
       </Button>
+      {canWrite ? (
+        <>
+          <Button aria-label={`${name} 편집`} disabled={editing !== null} onClick={edit}>
+            편집
+          </Button>
+          <Button
+            aria-label={`${name} 삭제`}
+            onClick={() => {
+              setNotice(null);
+              setRemoving({ id: row.id, no: row.no, title: name, version: row.version });
+            }}
+          >
+            삭제
+          </Button>
+        </>
+      ) : null}
     </span>
   );
   const param = (name: string, value: string | undefined) => {
     const next = new URLSearchParams(search);
+    // 줄 이력을 연 채 탭을 옮기면 닫는다 — 줄 이력이 고른 종류가 테이블 이력 탭에 남지 않게
+    if (name === 'tab' && opened) {
+      setOpened(null);
+      next.delete('history');
+    }
     if (value === undefined) next.delete(name);
     else next.set(name, value);
     setSearch(next);
@@ -459,21 +513,23 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                       className: 'min-w-48',
                       cell: (row) => row.description ?? '',
                     },
-                    ...(canWrite
-                      ? [
-                          {
-                            key: 'act',
-                            header: '고치기',
-                            cell: (row: ColumnRecord) =>
-                              rowActions(row, row.field_values?.['col.lname'] ?? '', () =>
-                                setEditing({ kind: 'column', column: row }),
-                              ),
-                          },
-                        ]
-                      : []),
+                    {
+                      key: 'act',
+                      header: canWrite ? '고치기' : '이력',
+                      cell: (row: ColumnRecord) =>
+                        rowActions('column', row, row.field_values?.['col.lname'] ?? '', () =>
+                          setEditing({ kind: 'column', column: row }),
+                        ),
+                    },
                   ]}
                 />
               </div>
+              {lineHistory(
+                'column',
+                data.columns,
+                (id) =>
+                  data.columns.find((row) => row.id === id)?.field_values?.['col.lname'] ?? '',
+              )}
             </RecordSection>
           </div>
           <div className="min-w-0 desktop:col-span-12">
@@ -539,21 +595,22 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                       className: 'font-mono',
                       cell: (row) => row.field_values?.['tcn.expr'] ?? '',
                     },
-                    ...(canWrite
-                      ? [
-                          {
-                            key: 'act',
-                            header: '고치기',
-                            cell: (row: ConstraintRecord) =>
-                              rowActions(row, row.title ?? row.no, () =>
-                                setEditing({ kind: 'constraint', record: row }),
-                              ),
-                          },
-                        ]
-                      : []),
+                    {
+                      key: 'act',
+                      header: canWrite ? '고치기' : '이력',
+                      cell: (row: ConstraintRecord) =>
+                        rowActions('constraint', row, row.title ?? row.no, () =>
+                          setEditing({ kind: 'constraint', record: row }),
+                        ),
+                    },
                   ]}
                 />
               </div>
+              {lineHistory(
+                'constraint',
+                data.constraints,
+                (id) => data.constraints.find((row) => row.id === id)?.title ?? '',
+              )}
             </RecordSection>
           </div>
           <div className="min-w-0 desktop:col-span-12">
@@ -625,21 +682,22 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                           <span className="text-text-muted">미정</span>
                         ),
                     },
-                    ...(canWrite
-                      ? [
-                          {
-                            key: 'act',
-                            header: '고치기',
-                            cell: (row: IndexRecord) =>
-                              rowActions(row, row.title ?? row.no, () =>
-                                setEditing({ kind: 'index', record: row }),
-                              ),
-                          },
-                        ]
-                      : []),
+                    {
+                      key: 'act',
+                      header: canWrite ? '고치기' : '이력',
+                      cell: (row: IndexRecord) =>
+                        rowActions('index', row, row.title ?? row.no, () =>
+                          setEditing({ kind: 'index', record: row }),
+                        ),
+                    },
                   ]}
                 />
               </div>
+              {lineHistory(
+                'index',
+                data.indexes,
+                (id) => data.indexes.find((row) => row.id === id)?.title ?? '',
+              )}
             </RecordSection>
           </div>
           <div className="min-w-0 desktop:col-span-7">

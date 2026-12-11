@@ -202,7 +202,7 @@ export function RecordHistoryPanel({
       {kind === '테이블' ? (
         // 컬럼 · 제약 · 색인은 따로 버전을 가져 테이블의 버전 목록과 비교에 들지 않는다
         <p className="mb-4 text-md text-text-muted">
-          컬럼 · 제약 · 색인을 고친 것은 이 이력에 나오지 않습니다
+          컬럼 · 제약 · 색인을 고친 것은 이 이력에 나오지 않습니다. 본문의 각 줄의 이력에서 봅니다
         </p>
       ) : null}
       {opened.length || openRechecks?.length ? (

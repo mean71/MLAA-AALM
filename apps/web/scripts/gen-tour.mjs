@@ -198,6 +198,7 @@ export function build({ front, plan, tour, specs }) {
     else flow.title = name;
   }
   // 묶음의 상태: 그 묶음을 여는 화면이 하나라도 열렸으면 지금 쓸 수 있음(open), 없으면 준비 중.
+  // 화면은 있어도 서버에서 기본으로 꺼 둔 기능(closed)은 켤 때까지 준비 중이다.
   // 시연 안내에서 갈 곳 — 그 묶음으로 나눈 화면이 있으면 그 묶음, 없으면 그 묶음을 여는 첫 화면이 든 묶음(준비 중이면 없음)
   const features = tour.features.map((f) => {
     const opened = (f.screens ?? []).filter((id) => openIds.has(id));
@@ -209,7 +210,7 @@ export function build({ front, plan, tour, specs }) {
       name: f.name,
       headline: f.headline,
       body: f.body,
-      open: opened.length > 0,
+      open: !f.closed && opened.length > 0,
       anchor,
     };
   });

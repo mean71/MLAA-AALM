@@ -9306,3 +9306,44 @@ export const zGetRecordsRecordIdInterfaceLinksResponse = z.object({
     page: z.int(),
     size: z.int()
 });
+
+export const zGetProjectsProjectIdAgentConnectionsPath = z.object({
+    project_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zGetProjectsProjectIdAgentConnectionsResponse = z.object({
+    mcp_url: z.string().optional(),
+    items: z.array(z.object({
+        id: z.uuid(),
+        name: z.string(),
+        client_name: z.string(),
+        scope_write: z.boolean(),
+        connected_at: z.iso.datetime(),
+        state: z.enum([
+            '유효',
+            '만료됨',
+            '철회됨'
+        ]),
+        revoked_at: z.iso.datetime().optional()
+    }))
+});
+
+export const zPostProjectsProjectIdAgentConnectionsConnectionIdDisconnectHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostProjectsProjectIdAgentConnectionsConnectionIdDisconnectPath = z.object({
+    project_id: z.uuid(),
+    connection_id: z.uuid()
+});
+
+/**
+ * 성공
+ */
+export const zPostProjectsProjectIdAgentConnectionsConnectionIdDisconnectResponse = z.object({
+    id: z.uuid()
+});

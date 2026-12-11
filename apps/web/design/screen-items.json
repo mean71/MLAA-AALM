@@ -12433,6 +12433,83 @@
           "why": "탈퇴 연산이 서버에 없다"
         }
       ]
+    },
+    {
+      "id": "PG-EXT-01",
+      "route": "PG-EXT-01",
+      "name": "에이전트 연결 동의",
+      "items": [
+        { "id": "title", "name": "에이전트 연결 동의", "type": "화면 제목", "status": "구현" },
+        { "id": "d-me", "name": "연결을 맡는 계정", "type": "표시 값", "status": "구현" },
+        { "id": "d-warn", "name": "직접 시작 확인", "type": "표시 값", "status": "구현" },
+        { "id": "d-prog", "name": "프로그램 이름", "type": "표시 값", "status": "구현" },
+        { "id": "d-redirect", "name": "되돌아갈 주소", "type": "표시 값", "status": "구현" },
+        { "id": "t-scope", "name": "요청한 범위", "type": "표(그리드)", "status": "구현" },
+        { "id": "f-project", "name": "연결할 프로젝트", "type": "표시 값", "status": "구현" },
+        { "id": "f-cname", "name": "연결 이름", "type": "입력 필드", "status": "구현" },
+        { "id": "c-scope", "name": "연결에 줄 범위", "type": "체크박스", "status": "구현" },
+        { "id": "d-eff", "name": "이 연결이 할 수 있는 것", "type": "표시 값", "status": "구현" },
+        { "id": "d-cannot", "name": "할 수 없는 일", "type": "표시 값", "status": "구현" },
+        { "id": "d-ttl", "name": "유지 기간", "type": "표시 값", "status": "구현" },
+        {
+          "id": "d-prot",
+          "name": "PC 쪽 보호",
+          "type": "표시 값",
+          "status": "미룸",
+          "why": "PC 쪽 보호 표지는 에이전트의 보고를 받는 기능과 함께 둔다 — 보이지 않는다"
+        },
+        { "id": "d-stop", "name": "멈추기", "type": "표시 값", "status": "구현" },
+        { "id": "b-allow", "name": "패스키로 확인하고 허락", "type": "버튼", "status": "구현" },
+        { "id": "b-deny", "name": "거절", "type": "버튼", "status": "구현" }
+      ]
+    },
+    {
+      "id": "PG-SET-01-T3",
+      "route": "PG-SET-01",
+      "name": "에이전트 연결",
+      "items": [
+        { "id": "q", "name": "조건", "type": "검색 조건", "status": "구현" },
+        { "id": "t-conn", "name": "에이전트 연결 표", "type": "표(그리드)", "status": "구현" },
+        { "id": "d-confirm", "name": "끊기 확인", "type": "표시 값", "status": "구현" },
+        { "id": "d-new", "name": "새 연결 안내", "type": "표시 값", "status": "구현" },
+        { "id": "b-copy", "name": "MCP 주소 복사", "type": "버튼", "status": "구현" },
+        {
+          "id": "d-prot",
+          "name": "PC 쪽 보호",
+          "type": "표시 값",
+          "status": "미룸",
+          "why": "PC 쪽 보호 표지는 에이전트의 보고를 받는 기능과 함께 둔다 — 보이지 않는다"
+        },
+        { "id": "d-stop", "name": "멈추기", "type": "표시 값", "status": "구현" },
+        {
+          "id": "period",
+          "name": "기간",
+          "type": "드롭다운",
+          "status": "서버 없음",
+          "why": "연결의 읽은 것을 보는 조회가 없다 — 보이지 않는다"
+        },
+        {
+          "id": "t-use",
+          "name": "도구별 호출 수",
+          "type": "표(그리드)",
+          "status": "서버 없음",
+          "why": "도구별 호출 수 조회가 없다 — 보이지 않는다"
+        },
+        {
+          "id": "t-limit",
+          "name": "서비스가 지키는 한도",
+          "type": "표(그리드)",
+          "status": "서버 없음",
+          "why": "연결마다의 한도 조회가 없다 — 보이지 않는다"
+        },
+        {
+          "id": "t-log",
+          "name": "호출 기록",
+          "type": "표(그리드)",
+          "status": "서버 없음",
+          "why": "호출 기록 조회가 없다 — 보이지 않는다"
+        }
+      ]
     }
   ]
 }

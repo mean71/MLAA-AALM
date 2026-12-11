@@ -5,6 +5,7 @@
       "id": "public",
       "file": "app/layouts/public-layout.tsx"
     },
+    { "id": "window", "file": "app/layouts/window-layout.tsx" },
     {
       "id": "auth",
       "file": "app/layouts/auth-layout.tsx"
@@ -139,6 +140,16 @@
       "actions": ["P-OP-SERVICE-CONTROL", "P-OP-INVITE", "P-OP-LEGAL-DOC"]
     },
     {
+      "id": "PG-EXT-01",
+      "path": "/agent-consent",
+      "file": "pages/foundation/agent/pg-ext-01.route.tsx",
+      "layout": "window",
+      "access": "signed-in",
+      "queries": [],
+      "ownerQueries": [],
+      "actions": ["P-MCP-CONN"]
+    },
+    {
       "id": "PG-AUTH-01",
       "path": "/login",
       "file": "pages/foundation/auth/pg-auth-01.route.tsx",
@@ -254,7 +265,7 @@
       "access": ["P-VIEW-CONTENT"],
       "queries": [],
       "ownerQueries": [],
-      "actions": ["P-PROJECT"]
+      "actions": ["P-PROJECT", "P-MCP-CONN"]
     },
     {
       "id": "PG-HOME-01",

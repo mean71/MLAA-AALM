@@ -6,9 +6,11 @@ import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.auth.config.AgentOAuthProperties;
 import dev.mlaa.foundation.auth.domain.AgentClient;
+import dev.mlaa.foundation.auth.domain.AgentConnectionRow;
 import dev.mlaa.foundation.auth.domain.AgentGrant;
 import dev.mlaa.foundation.auth.domain.AgentRequest;
 import dev.mlaa.foundation.auth.domain.LinkedAccount;
+import dev.mlaa.foundation.auth.dto.AgentConnectionDtos;
 import dev.mlaa.foundation.auth.mapper.AgentGrantMapper;
 import dev.mlaa.foundation.auth.mapper.PasskeyMapper;
 import dev.mlaa.global.common.CodeHasher;
@@ -19,6 +21,7 @@ import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.ConfirmationPort;
+import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -27,6 +30,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -62,6 +66,7 @@ public class AgentGrantService {
   private final CodeHasher hasher;
   private final DbScope scope;
   private final Clock clock;
+  private final RequestLedgerPort ledger;
 
   AgentGrantService(
       AgentGrantMapper grants,
@@ -72,7 +77,8 @@ public class AgentGrantService {
       AuditLog audit,
       CodeHasher hasher,
       DbScope scope,
-      Clock clock) {
+      Clock clock,
+      RequestLedgerPort ledger) {
     this.grants = grants;
     this.accounts = accounts;
     this.oauth = oauth;
@@ -82,6 +88,7 @@ public class AgentGrantService {
     this.hasher = hasher;
     this.scope = scope;
     this.clock = clock;
+    this.ledger = ledger;
   }
 
   /** 미리 등록한 프로그램 — 없으면 null(열린 등록 없음) */
@@ -152,7 +159,10 @@ public class AgentGrantService {
       String projectName,
       boolean writeRequested,
       String defaultName,
-      OffsetDateTime expiresAt) {}
+      OffsetDateTime expiresAt,
+      @Nullable String blocked,
+      long idleDays,
+      long maxDays) {}
 
   @Transactional
   public Consent consent(CurrentAccount current, String handle) {
@@ -171,7 +181,10 @@ public class AgentGrantService {
               pending.projectName(),
               words(request.scope()).contains(WRITE),
               defaultName(request.clientName()),
-              request.expiresAt());
+              request.expiresAt(),
+              blocked(current, pending.projectId()),
+              oauth.idleTtl().toDays(),
+              oauth.maxTtl().toDays());
         });
   }
 
@@ -450,17 +463,63 @@ public class AgentGrantService {
     }
   }
 
-  /** 책임 계정의 사람이 연결 하나를 끊는다 */
-  @Transactional
-  public void disconnect(CurrentAccount current, UUID connectionId) {
+  /** 내가 책임 계정인 이 프로젝트의 연결 */
+  @Transactional(readOnly = true)
+  public List<AgentConnectionRow> connections(CurrentAccount current, UUID projectId) {
+    requirePerson(current, projectId);
     scope.organization(current.organizationId());
-    if (!current.human() || !current.accountId().equals(grants.responsibleAccount(connectionId))) {
+    return grants.connectionsOf(current.accountId(), projectId, OffsetDateTime.now(clock));
+  }
+
+  /** 연결 끊기 — 로그인 세션만으로 바로. 다음 호출부터 거절한다. 남의 연결은 없는 연결과 같다 */
+  @Transactional
+  public AgentConnectionDtos.Disconnected disconnect(
+      CurrentAccount current, UUID projectId, UUID connectionId, RequestLedgerPort.Key key) {
+    requirePerson(current, projectId);
+    return AuditLog.attempt(
+        audit,
+        current,
+        ACTION,
+        connectionId,
+        () -> {
+          scope.organization(current.organizationId());
+          var earlier = ledger.begin(current, key, AgentConnectionDtos.Disconnected.class);
+          if (earlier != null) {
+            return earlier;
+          }
+          if (!grants.owns(connectionId, current.accountId(), projectId)) {
+            throw new MlaaException(ErrorCode.NOT_VISIBLE);
+          }
+          grants.endCredentials(connectionId);
+          if (grants.revokeConnection(connectionId) == 1) {
+            audit.allowed(current, ACTION, connectionId);
+          }
+          var result = new AgentConnectionDtos.Disconnected(connectionId);
+          ledger.complete(current, key, result);
+          return result;
+        });
+  }
+
+  private void requirePerson(CurrentAccount current, UUID projectId) {
+    if (!current.human()) {
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED);
+    }
+    scope.organization(current.organizationId());
+    if (grants.projectName(projectId) == null
+        || !permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
-    grants.endCredentials(connectionId);
-    if (grants.revokeConnection(connectionId) == 1) {
-      audit.allowed(current, ACTION, connectionId);
+    if (!permissions.allowed(current, ACTION, projectId)) {
+      throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED);
     }
+  }
+
+  /** 허락할 수 없는 까닭 — 허락할 수 있으면 null */
+  private @Nullable String blocked(CurrentAccount current, UUID projectId) {
+    if (!WORK_ACCOUNT.equals(current.kind())) {
+      return "owner_account";
+    }
+    return permissions.allowed(current, ACTION, projectId) ? null : "not_permitted";
   }
 
   private UUID organization(byte[] hash) {

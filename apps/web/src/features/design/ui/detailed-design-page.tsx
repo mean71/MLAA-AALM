@@ -761,7 +761,7 @@ function SequenceCard({
     <Card title={`${record.no} ${record.title ?? ''}`} onClose={onClose} ids={SEQUENCE_CARD}>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <span data-design-id="PG-DSN-40-D1:status" className="text-md text-text-muted">
-          {record.state} · {record.version}판
+          {record.state} · 버전 {record.version}
         </span>
         <fieldset data-design-id="PG-DSN-40-T1:view" className="flex gap-3 text-md">
           <legend className="sr-only">보기</legend>
@@ -946,7 +946,7 @@ function Sequences({ projectId, onChanged }: { projectId: string; onChanged: () 
                 key: 'state',
                 header: '상태',
                 className: 'whitespace-nowrap',
-                cell: (r) => `${r.state} · ${r.version}판`,
+                cell: (r) => `${r.state} · 버전 ${r.version}`,
               },
             ]}
             rows={list.data?.items}
@@ -1090,9 +1090,7 @@ function Modules({ projectId }: { projectId: string }) {
               : '적힌 모듈이 없습니다 — 모듈은 아키텍처 설계의 컴포넌트 · 패키지 구조에서 만듭니다'
           }
           paging={
-            found.length > 0
-              ? { page, size: 50, total: found.length, onPage: setPage }
-              : undefined
+            found.length > 0 ? { page, size: 50, total: found.length, onPage: setPage } : undefined
           }
         />
       </div>
@@ -1129,7 +1127,7 @@ function Modules({ projectId }: { projectId: string }) {
           >
             <div className="mb-1 flex flex-wrap items-center gap-3">
               <span data-design-id="PG-DSN-40-D5:status" className="text-md text-text-muted">
-                {view.state} · {view.version}판
+                {view.state} · 버전 {view.version}
               </span>
               {writing.canWrite ? (
                 <Button

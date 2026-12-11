@@ -26,7 +26,6 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
-import tools.jackson.databind.json.JsonMapper;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,6 +36,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 상세 설계 현황과 권한 매트릭스 — 설계 기록의 지금 버전을 읽어 수 · 살필 것을 조회 때 센다(저장하지 않는다).

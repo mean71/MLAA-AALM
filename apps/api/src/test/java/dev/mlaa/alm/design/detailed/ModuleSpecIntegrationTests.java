@@ -44,8 +44,8 @@ class ModuleSpecIntegrationTests {
 
   private PasskeyFlows flows;
   private Cookie owner;
+  private ClientPlatform ownerDevice;
   private Cookie admin;
-  private ClientPlatform adminDevice;
   private Cookie viewer;
   private String project;
 
@@ -57,8 +57,8 @@ class ModuleSpecIntegrationTests {
     flows =
         new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
     owner = flows.ownerSession("owner@example.test", "설계 조직");
+    ownerDevice = flows.lastDevice();
     admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
-    adminDevice = flows.lastDevice();
     project = newProject("설계 프로젝트");
     viewer = flows.workSession(owner, "viewer@example.test", Seeds.MEMBER_ROLE);
     flows.grantProjectRole(owner, viewer, Seeds.VIEWER_ROLE, project);
@@ -100,14 +100,19 @@ class ModuleSpecIntegrationTests {
     return ",\"ael.parent\":\"" + id + "\"";
   }
 
+  /** 「다룸」 연결은 아직 화면 · API로 만드는 길이 없어, 계산만 확인하려고 DB에 직접 넣는다 */
   private void handles(String from, String table) throws Exception {
-    mvc.perform(
-            flows.write(
-                "/api/v1/trace-links",
-                "{\"from_id\":\"%s\",\"from_ver\":1,\"to_id\":\"%s\",\"to_ver\":1,\"kind\":\"다룸\"}"
-                    .formatted(from, table),
-                admin))
-        .andExpect(status().isCreated());
+    try (var connection =
+            DriverManager.getConnection(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        var statement = connection.createStatement()) {
+      int added =
+          statement.executeUpdate(
+              "insert into mlaa.trace_link (id, org_id, from_id, to_id, to_ver, kind, from_ver)"
+                  + " select gen_random_uuid(), org_id, id, '%s', 1, '다룸', 1 from mlaa.record where id = '%s'"
+                      .formatted(table, from));
+      assertThat(added).isEqualTo(1);
+    }
   }
 
   private void trash(String id) throws Exception {
@@ -172,7 +177,8 @@ class ModuleSpecIntegrationTests {
             "컨테이너",
             ",\"ael.frame\":\"%s\",\"ael.frame_ver\":1,\"ael.layout\":\"기능 먼저\"".formatted(frame));
     String group =
-        element("설계", "컴포넌트", ",\"ael.comp_kind\":\"묶음 폴더\",\"ael.folder\":\"design\"" + parent(app));
+        element(
+            "설계", "컴포넌트", ",\"ael.comp_kind\":\"묶음 폴더\",\"ael.folder\":\"design\"" + parent(app));
     String module =
         element(
             "상세 설계",
@@ -183,9 +189,7 @@ class ModuleSpecIntegrationTests {
         element("기록", "컴포넌트", ",\"ael.comp_kind\":\"모듈\",\"ael.folder\":\"records\"" + parent(app));
     String face =
         element(
-            "상세 설계 입구",
-            "컴포넌트",
-            ",\"ael.public\":\"공개\",\"ael.folder\":\"api\"" + parent(module));
+            "상세 설계 입구", "컴포넌트", ",\"ael.public\":\"공개\",\"ael.folder\":\"api\"" + parent(module));
     element("안쪽 구현", "컴포넌트", ",\"ael.public\":\"안쪽\"" + parent(module));
     create(
         "아키텍처 관계",
@@ -213,10 +217,12 @@ class ModuleSpecIntegrationTests {
         create(
             "프로그램 설계",
             "모듈 명세 서비스",
-            "\"pgm.module\":\"%s\",\"pgm.layer\":\"%s\",\"pgm.kind\":\"서비스\"".formatted(module, layer));
+            "\"pgm.module\":\"%s\",\"pgm.layer\":\"%s\",\"pgm.kind\":\"서비스\""
+                .formatted(module, layer));
     create("프로그램 설계", "종류 없는 프로그램", "\"pgm.module\":\"%s\"".formatted(module));
     String trashedProgram =
-        create("프로그램 설계", "지운 프로그램", "\"pgm.module\":\"%s\",\"pgm.kind\":\"서비스\"".formatted(module));
+        create(
+            "프로그램 설계", "지운 프로그램", "\"pgm.module\":\"%s\",\"pgm.kind\":\"서비스\"".formatted(module));
     String table =
         create("테이블", "기록", "\"tbl.lname\":\"기록\",\"tbl.type\":\"기본\",\"tbl.view\":\"둘 다\"");
     handles(api, table);
@@ -250,8 +256,7 @@ class ModuleSpecIntegrationTests {
     assertThat(texts(got.path("tables"), "from_id")).containsExactlyInAnyOrder(api, program);
     assertThat(texts(got.path("tables"), "table_name")).containsOnly("기록");
     assertThat(got.path("table_total").asInt()).isEqualTo(2);
-    assertThat(texts(got.path("programs"), "name"))
-        .containsExactly("모듈 명세 서비스", "종류 없는 프로그램");
+    assertThat(texts(got.path("programs"), "name")).containsExactly("모듈 명세 서비스", "종류 없는 프로그램");
     assertThat(got.path("programs").get(0).path("layer").asString()).isEqualTo("서비스 계층");
     assertThat(got.path("program_total").asInt()).isEqualTo(2);
     assertThat(texts(got.path("program_kinds"), "kind")).containsExactlyInAnyOrder("서비스", "");
@@ -273,7 +278,11 @@ class ModuleSpecIntegrationTests {
     String module = element("상세 설계", "컴포넌트", ",\"ael.comp_kind\":\"모듈\"" + parent(app));
     String elsewhere = newProject("다른 프로젝트");
     String outside =
-        create(elsewhere, "아키텍처 요소", "밖 모듈", "\"ael.kind\":\"컴포넌트\",\"ael.phase\":\"목표\",\"ael.comp_kind\":\"모듈\"");
+        create(
+            elsewhere,
+            "아키텍처 요소",
+            "밖 모듈",
+            "\"ael.kind\":\"컴포넌트\",\"ael.phase\":\"목표\",\"ael.comp_kind\":\"모듈\"");
     String gone = element("지운 모듈", "컴포넌트", ",\"ael.comp_kind\":\"모듈\"" + parent(app));
     trash(gone);
 
@@ -295,9 +304,7 @@ class ModuleSpecIntegrationTests {
     String app = element("서버 앱", "컨테이너", "");
     String module =
         element(
-            "상세 설계",
-            "컴포넌트",
-            ",\"ael.comp_kind\":\"모듈\",\"ael.folder\":\"detailed\"" + parent(app));
+            "상세 설계", "컴포넌트", ",\"ael.comp_kind\":\"모듈\",\"ael.folder\":\"detailed\"" + parent(app));
 
     // 읽기 계정은 읽을 수 있지만 고치지 못한다
     spec(viewer, module);
@@ -349,7 +356,7 @@ class ModuleSpecIntegrationTests {
                         "/api/v1/approval-challenges",
                         "{\"target_kind\":\"기록(종류 무관)\",\"target_id\":\"%s\",\"target_version\":%d}"
                             .formatted(id, version),
-                        admin))
+                        owner))
                 .andExpect(status().isCreated()));
     mvc.perform(
             flows.write(
@@ -357,8 +364,8 @@ class ModuleSpecIntegrationTests {
                 "{\"challenge_id\":\"%s\",\"credential\":%s}"
                     .formatted(
                         opened.path("id").asString(),
-                        flows.assertion(adminDevice, opened.path("public_key"))),
-                admin))
+                        flows.assertion(ownerDevice, opened.path("public_key"))),
+                owner))
         .andExpect(status().isCreated());
   }
 }

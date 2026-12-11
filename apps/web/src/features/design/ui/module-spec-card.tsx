@@ -103,11 +103,7 @@ export function ModuleSpecSections({
 
       <Section title="모듈">
         <dl>
-          <Row
-            label="패키지 폴더"
-            value={orUnset(spec.folder)}
-            designId="PG-DSN-40-D5:d-pkg"
-          />
+          <Row label="패키지 폴더" value={orUnset(spec.folder)} designId="PG-DSN-40-D5:d-pkg" />
           <Row label="묶음" value={spec.group ?? '해당 없음'} designId="PG-DSN-40-D5:d-grp" />
           <Row label="속한 앱" value={spec.container ?? '해당 없음'} />
         </dl>

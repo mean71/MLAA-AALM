@@ -11,7 +11,11 @@ const element = (id: string, title: string, values: Record<string, unknown>) => 
 describe('모듈 명세 모델', () => {
   const elements = [
     element('1', '서버 앱', { 'ael.kind': '컨테이너' }),
-    element('2', '설계', { 'ael.kind': '컴포넌트', 'ael.comp_kind': '묶음 폴더', 'ael.parent': '1' }),
+    element('2', '설계', {
+      'ael.kind': '컴포넌트',
+      'ael.comp_kind': '묶음 폴더',
+      'ael.parent': '1',
+    }),
     element('3', '상세 설계', {
       'ael.kind': '컴포넌트',
       'ael.comp_kind': '모듈',

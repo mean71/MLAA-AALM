@@ -9,7 +9,7 @@ import {
   signupOwnerAndLogin,
 } from './helpers';
 
-// 진짜 서버로 도는 줄 — 모듈과 그것을 가리키는 기록(앱 · 틀 · 계층 · 허용 의존 · API · 오류 코드 · 프로그램 · 테이블 · 다룸 링크)을
+// 진짜 서버로 도는 줄 — 모듈과 그것을 가리키는 기록(앱 · 틀 · 계층 · 허용 의존 · API · 오류 코드 · 프로그램)을
 // 만들고 → 모듈 명세 탭에서 카드가 계산 표를 보이는 것 → 책임 · 명세 글을 고쳐 저장 → 저장 충돌 → 다시 적용 →
 // 휴지통 단추가 없음 → 쓰기 권한이 없는 계정에는 편집 단추가 없는 것까지.
 
@@ -119,7 +119,7 @@ test('모듈 명세 카드가 계산 표를 보이고, 책임 · 명세 글을 �
     'erc.http': '404',
     'erc.message': '찾을 수 없습니다',
   });
-  const api = await make('API', '모듈 명세 읽기', {
+  await make('API', '모듈 명세 읽기', {
     'api.method': 'GET',
     'api.path': '/api/v1/modules/{id}',
     'api.module': module,
@@ -131,30 +131,13 @@ test('모듈 명세 카드가 계산 표를 보이고, 책임 · 명세 글을 �
     'pgm.layer': layer,
     'pgm.kind': '서비스',
   });
-  const table = await make('테이블', '기록', {
-    'tbl.lname': '기록',
-    'tbl.type': '기본',
-    'tbl.view': '둘 다',
-  });
-  expect(
-    (
-      await send(member, 'POST', '/api/v1/trace-links', {
-        from_id: api,
-        from_ver: 1,
-        to_id: table,
-        to_ver: 1,
-        kind: '다룸',
-      })
-    ).status,
-  ).toBe(201);
-
   const failures = collectFailures(member);
   await member.goto(`/projects/${projectId}/design/detailed?tab=modules`);
 
   // 처음에는 첫 줄의 카드가 열린다 — 계산 표마다 줄
   const card = member.getByRole('region', { name: /^AEL-\d+ 상세 설계$/ });
   await expect(card.getByRole('heading', { name: /^AEL-\d+ 상세 설계$/ })).toBeVisible();
-  await expect(card.getByText('초안 · 2판')).toBeVisible();
+  await expect(card.getByText('초안 · 버전 2')).toBeVisible();
   const section = (name: string) => card.getByRole('region', { name, exact: true });
   await expect(section('모듈').getByText('설계', { exact: true })).toBeVisible();
   await expect(section('모듈').getByText('서버 앱')).toBeVisible();
@@ -163,10 +146,7 @@ test('모듈 명세 카드가 계산 표를 보이고, 책임 · 명세 글을 �
   await expect(section('HTTP').getByText('/api/v1/modules/{id}')).toBeVisible();
   await expect(section('HTTP').getByText('P-VIEW-CONTENT')).toBeVisible();
   await expect(section('오류').getByRole('link', { name: 'not_visible' })).toBeVisible();
-  await expect(section('DB 대응').getByRole('link', { name: /기록$/ })).toHaveAttribute(
-    'href',
-    `/projects/${projectId}/design/data/tables/${table}`,
-  );
+  await expect(section('DB 대응').getByText('DB 대응 없음')).toBeVisible();
   await expect(section('시험').getByText('이 모듈에 이어진 시험이 없습니다')).toBeVisible();
   await expect(section('파일').getByText('프로그램 1 — 서비스 1')).toBeVisible();
   await expect(section('이 모듈의 프로그램').getByText('모듈 명세 서비스')).toBeVisible();
@@ -192,7 +172,7 @@ test('모듈 명세 카드가 계산 표를 보이고, 책임 · 명세 글을 �
   await expect(member.getByRole('status').filter({ hasText: '저장했습니다' })).toBeVisible();
   await expect(section('책임').getByText('상세 설계 기록을 읽고 고친다')).toBeVisible();
   await expect(section('명세 글').getByText(/성능 예산: 카드 한 장 300ms 안/)).toBeVisible();
-  await expect(card.getByText('초안 · 3판')).toBeVisible();
+  await expect(card.getByText('초안 · 버전 3')).toBeVisible();
 
   // 저장 충돌 — 편집을 연 사이 다른 저장이 책임을 바꿨다
   await card.getByRole('button', { name: '편집', exact: true }).click();

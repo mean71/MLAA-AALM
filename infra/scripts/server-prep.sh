@@ -41,6 +41,13 @@ tmp="$(mktemp /etc/nginx/conf.d/.mlaa-origin.XXXXXX)"
 trap 'rm -f "$tmp"' EXIT
 cat > "$tmp" <<EOF
 # 서버 첫 준비 스크립트가 만든다. 손으로 고치지 않는다.
+# 연결한 사람의 주소 — 앞단(CloudFront)이 X-Forwarded-For의 맨 끝에 붙인 값. 보내는 쪽이 앞에 적은 값은 버린다.
+# 서버는 이 한 값만 받는다(믿을 앞단 목록 — 설정 값 목록 S-89). 머리가 없으면 연결한 쪽 주소.
+map \$http_x_forwarded_for \$mlaa_viewer_ip {
+    default \$remote_addr;
+    "~(?<mlaa_last>[^,\s]+)\s*\$" \$mlaa_last;
+}
+
 server {
     listen 443 ssl;
     server_name ${ORIGIN_HOST};
@@ -57,7 +64,7 @@ server {
         proxy_set_header X-Forwarded-Host ${PUBLIC_HOST};
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header X-Forwarded-Port 443;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For \$mlaa_viewer_ip;
         proxy_set_header X-Origin-Verify "";
         proxy_read_timeout 60s;
     }

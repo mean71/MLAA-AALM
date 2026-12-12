@@ -34,6 +34,13 @@ server:
   port: 8080
   shutdown: graceful
   # forward-headers-strategy는 환경 파일에서 정한다 (설정 값 목록 S-02)
+  # 믿을 앞단 목록 (설정 값 목록 S-89) — forward-headers-strategy가 native인 환경에서만 쓰이고, 이 주소에서 온 요청의
+  # X-Forwarded-For · X-Forwarded-Proto만 받아들인다(앞단 nginx가 연결한 사람의 주소 하나로 덮어쓴다). 목록 밖에서 온 요청의 머리는 무시한다.
+  tomcat:
+    remoteip:
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
+      internal-proxies: '127\.\d{1,3}\.\d{1,3}\.\d{1,3}|::1|0:0:0:0:0:0:0:1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}'
 
 logging:
   structured:
@@ -92,7 +99,9 @@ mlaa:
     operator-org-name: MLAA 운영
   signup-code:
     # 출발지 하나가 한 시간에 인증번호를 보낼 수 있는 수 (설정 값 목록 S-86)
-    sends-per-source: 20
+    sends-per-source: 100
+    # 계정이 있는 구성원의 첫 접속 인증번호 다시 받기는 출발지가 아니라 계정별로 센다 (설정 값 목록 S-88, 값은 가설)
+    sends-per-account: 10
   ops-session:
     # 서비스 관리자 계정의 세션 상한 — 조직 정책 값과 견주어 짧은 쪽을 쓴다 (설정 값 목록 S-84 · S-85, 값은 가설)
     max: 2h

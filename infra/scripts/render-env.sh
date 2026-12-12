@@ -47,6 +47,19 @@ get() {  # get <종류 config|secret> <이름> — 없거나 비면 멈춘다(�
   printf '%s' "$v"
 }
 
+get_optional_number() {  # get_optional_number <이름> — 설정 값이 없으면 빈 값(코드 기본값을 씀), 있으면 1~100000 숫자만. 다른 오류 · 숫자 아님은 멈춘다
+  local v err
+  err="$(mktemp)"
+  if v="$(aws ssm get-parameter --name "/mlaa/${ENV_NAME}/config/$1" --query Parameter.Value --output text --region "$REGION" 2>"$err")"; then
+    rm -f "$err"
+  else
+    if grep -q "ParameterNotFound" "$err"; then rm -f "$err"; return 0; fi
+    rm -f "$err"; echo "설정 값을 읽지 못했다: config/$1" >&2; exit 1
+  fi
+  [[ "$v" =~ ^[0-9]{1,6}$ ]] && [ "$v" -ge 1 ] && [ "$v" -le 100000 ] || { echo "설정 값이 1~100000 숫자가 아니다: config/$1" >&2; exit 1; }
+  printf '%s' "$v"
+}
+
 # 값을 먼저 변수에 받는다 — 명령 치환 실패가 echo 뒤로 숨지 않게
 account_id="$(get config account-id)" || exit "$PRE_FAIL"
 db_endpoint="$(get config db-endpoint)" || exit "$PRE_FAIL"
@@ -59,6 +72,9 @@ if [ "$ENV_NAME" = "test" ]; then
   if [ "$allowlist" = "OFF" ]; then allowlist=""; echo "메일 허용 목록 끔(OFF) — 모든 주소로 보낸다" >&2; fi
 fi
 mail_config_set="$(get config mail-configuration-set)" || exit "$PRE_FAIL"
+# 가입 인증번호 한도(설정 값 목록 S-86 · S-88) — 없으면 코드 기본값. 배포 없이 SSM 값만 바꾸고 서버를 다시 띄워 조정한다
+signup_per_source="$(get_optional_number signup-sends-per-source)" || exit "$PRE_FAIL"
+signup_per_account="$(get_optional_number signup-sends-per-account)" || exit "$PRE_FAIL"
 admin_name=""; admin_email=""
 if [ "$MODE" != "deploy" ]; then
   # 담당이 넣는 개인 값 — 없으면 설치하지 않는다(서버도 빈 값이면 멈추지만 여기서 까닭을 먼저 알린다)
@@ -76,6 +92,8 @@ fi
   echo "MLAA_AUTH_CODE_HASH_KEY=${code_hash_key}"
   if [ "$ENV_NAME" = "test" ]; then echo "MLAA_MAIL_ALLOWLIST=${allowlist}"; fi
   echo "MLAA_MAIL_CONFIGURATION_SET=${mail_config_set}"
+  if [ -n "$signup_per_source" ]; then echo "MLAA_SIGNUP_CODE_SENDS_PER_SOURCE=${signup_per_source}"; fi
+  if [ -n "$signup_per_account" ]; then echo "MLAA_SIGNUP_CODE_SENDS_PER_ACCOUNT=${signup_per_account}"; fi
   if [ "$MODE" != "deploy" ]; then
     echo "MLAA_BOOTSTRAP_RUN=first-admin"
     if [ "$MODE" = "bootstrap-resend" ]; then echo "MLAA_BOOTSTRAP_RESEND=true"; else echo "MLAA_BOOTSTRAP_RESEND=false"; fi

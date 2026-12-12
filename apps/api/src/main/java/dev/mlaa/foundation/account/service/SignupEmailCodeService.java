@@ -193,10 +193,6 @@ public class SignupEmailCodeService {
   private Sent issueForActivation(String activationCode, String source) {
     OffsetDateTime now = OffsetDateTime.now(clock);
     OffsetDateTime window = now.truncatedTo(ChronoUnit.HOURS);
-    if (mapper.hit("인증번호 보내기(출발지)", hasher.keyed("rate-source", source), window)
-        > limits.sendsPerSource()) {
-      throw new MlaaException(ErrorCode.RATE_LIMITED);
-    }
     String flowToken = hasher.randomToken();
     EmailCodeResponse response =
         new EmailCodeResponse(flowToken, now.plus(LIFETIME), now.plus(RESEND_AFTER));
@@ -204,7 +200,18 @@ public class SignupEmailCodeService {
     scope.authLookup(activationHash);
     ActivationTarget target = mapper.activationTarget(activationHash, now);
     if (target == null || !target.usable()) {
+      // 가리키는 계정이 없거나 쓸 수 없는 코드는 출발지 한도로 센다 — 코드를 이것저것 넣어 보는 시도를 막는다
+      if (mapper.hit("인증번호 보내기(출발지)", hasher.keyed("rate-source", source), window)
+          > limits.sendsPerSource()) {
+        throw new MlaaException(ErrorCode.RATE_LIMITED);
+      }
       return new Sent(response, null);
+    }
+    // 계정이 생긴 뒤 다시 받기는 출발지가 아니라 계정별로 센다 — 같은 장소의 여러 구성원이 서로의 몫을 쓰지 않는다
+    if (mapper.hit(
+            "인증번호 보내기(계정)", hasher.keyed("rate-account", target.memberId().toString()), window)
+        > limits.sendsPerAccount()) {
+      throw new MlaaException(ErrorCode.RATE_LIMITED);
     }
     scope.organization(target.organizationId());
     String address = mapper.memberEmail(target.memberId());

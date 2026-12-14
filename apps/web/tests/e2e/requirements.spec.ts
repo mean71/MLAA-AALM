@@ -173,8 +173,28 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
     approval_request_id: approvalRequestId,
   });
   await expect(approver.getByText(/버전 3이 승인본입니다/)).toBeVisible();
+  // 「이력」 안의 하위 탭을 뜨자마자 누른다 — 주소가 따라오기 전에 눌러도 「이력」에 남아야 한다
+  await approver.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const sub = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((tab) =>
+        tab.textContent?.startsWith('버전'),
+      );
+      if (!sub) return;
+      observer.disconnect();
+      sub.click();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
   await approver.getByRole('tab', { name: '이력', exact: true }).click();
-  await approver.getByRole('tab', { name: /^버전/ }).click();
+  await expect(approver).toHaveURL(/[?&]tab=history/);
+  await expect(approver.getByRole('tab', { name: /^버전/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(approver.getByRole('tab', { name: '이력', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   await expect(
     approver.getByRole('table', { name: '버전 이력' }).getByRole('cell', { name: '승인본' }),
   ).toBeVisible();

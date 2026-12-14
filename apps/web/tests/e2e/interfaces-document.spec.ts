@@ -37,7 +37,7 @@ function uuid7(): string {
 
 /** 그 창의 로그인 세션으로 쓰기 요청을 보낸다 — 위조 방지 값과 요청 번호를 붙인다 */
 async function send(page: Page, path: string, body: unknown): Promise<number> {
-  return page.evaluate(
+  const result = await page.evaluate(
     async ({ url, payload }) => {
       const xsrf = document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '';
       const response = await fetch(url, {
@@ -49,10 +49,13 @@ async function send(page: Page, path: string, body: unknown): Promise<number> {
         },
         body: JSON.stringify(payload),
       });
-      return response.status;
+      return { status: response.status, text: response.ok ? '' : await response.text() };
     },
     { url: path, payload: body },
   );
+  // 거부되면 까닭을 시험 기록에 남긴다
+  if (result.text) console.log(result.status, result.text);
+  return result.status;
 }
 
 test('인터페이스 정의서에서 API마다 요청 · 응답 칸과 오류 코드, 묶음 없는 인터페이스, 외부 연계의 전문 항목을 읽는다', async ({
@@ -115,38 +118,22 @@ test('인터페이스 정의서에서 API마다 요청 · 응답 칸과 오류 �
         'exf.required': order === 1,
         ...extra,
       });
-    const status = await send(member, `/api/v1/projects/${projectId}/records:batch`, {
-      mode: '전부 아니면 없음',
-      items: [
-        create('e1', ids.error, '오류 코드', 'not_visible', {
-          'erc.code': 'not_visible',
-          'erc.http': '404',
-          'erc.message': '찾을 수 없습니다',
+    // 한 번의 일괄 쓰기에는 같은 쓰기 행위만 — 아키텍처 · 데이터 설계 · 인터페이스를 따로 싣는다
+    const batch = (items: object[]) =>
+      send(member, `/api/v1/projects/${projectId}/records:batch`, {
+        mode: '전부 아니면 없음',
+        items,
+      });
+    expect(
+      await batch([
+        create('p1', ids.partner, '아키텍처 요소', '메일 발송 서비스', {
+          'ael.kind': '바깥 시스템',
+          'ael.phase': '현행',
         }),
-        create('a1', ids.list, 'API', '기록 목록', {
-          'api.method': 'GET',
-          'api.path': '/api/v1/projects/{project_id}/records',
-          'api.tag': '기록 엔진',
-          'api.summary': '보기 권한이 있는 기록을 쪽마다 돌려준다',
-          'api.perm': 'P-VIEW-CONTENT',
-          'api.paging': '쪽 번호 · 쪽 크기 50, 상한 100',
-          ape_lines: [{ 'ape.err': ids.error }],
-        }),
-        create('a2', ids.empty, 'API', '기록 지우기', {
-          'api.method': 'DELETE',
-          'api.path': '/api/v1/records/{record_id}',
-          'api.tag': '기록 엔진',
-        }),
-        create('a3', ids.loose, 'API', '상태 확인', {
-          'api.method': 'GET',
-          'api.path': '/api/v1/health',
-        }),
-        field('f1', '경로', 'project_id', { 'apf.fmt': 'uuid', 'apf.example': '0193a1b2-…' }),
-        field('f2', '질의', 'q'),
-        field('f3', '응답 본문', 'items', {
-          'apf.status': '200',
-          'apf.calc_rule': '보기 권한이 있는 기록만 번호 차례로',
-        }),
+      ]),
+    ).toBe(201);
+    expect(
+      await batch([
         create('t1', ids.table, '테이블', '받는 사람', {
           'tbl.lname': '받는 사람',
           'tbl.type': '기본',
@@ -161,21 +148,48 @@ test('인터페이스 정의서에서 API마다 요청 · 응답 칸과 오류 �
           'col.enc': false,
           'col.view': '둘 다',
         }),
-        create('p1', ids.partner, '아키텍처 요소', '메일 발송 서비스', {
-          'ael.kind': '바깥 시스템',
-          'ael.phase': '현행',
-        }),
-        create('x1', ids.external, '외부 연계', '가입 인증 메일 보내기', {
-          'ext.partner': ids.partner,
-          'ext.dir': '보냄',
-          'ext.method': 'API',
-          'ext.proto': 'HTTPS',
-          'ext.error': '세 번 다시 보내고 운영 알림',
-        }),
-        message('m2', 2, '제목', { 'exf.len': '200' }),
-        message('m1', 1, '받는 주소', { 'exf.len': '320', 'exf.ours': ids.column }),
-      ],
-    });
+      ]),
+    ).toBe(201);
+    const status = await batch([
+      create('e1', ids.error, '오류 코드', 'not_visible', {
+        'erc.code': 'not_visible',
+        'erc.http': '404',
+        'erc.message': '찾을 수 없습니다',
+      }),
+      create('a1', ids.list, 'API', '기록 목록', {
+        'api.method': 'GET',
+        'api.path': '/api/v1/projects/{project_id}/records',
+        'api.tag': '기록 엔진',
+        'api.summary': '보기 권한이 있는 기록을 쪽마다 돌려준다',
+        'api.perm': 'P-VIEW-CONTENT',
+        'api.paging': '쪽 번호 · 쪽 크기 50, 상한 100',
+        ape_lines: [{ 'ape.err': ids.error }],
+      }),
+      create('a2', ids.empty, 'API', '기록 지우기', {
+        'api.method': 'DELETE',
+        'api.path': '/api/v1/records/{record_id}',
+        'api.tag': '기록 엔진',
+      }),
+      create('a3', ids.loose, 'API', '상태 확인', {
+        'api.method': 'GET',
+        'api.path': '/api/v1/health',
+      }),
+      field('f1', '경로', 'project_id', { 'apf.fmt': 'uuid', 'apf.example': '0193a1b2-…' }),
+      field('f2', '질의', 'q'),
+      field('f3', '응답 본문', 'items', {
+        'apf.status': '200',
+        'apf.calc_rule': '보기 권한이 있는 기록만 번호 차례로',
+      }),
+      create('x1', ids.external, '외부 연계', '가입 인증 메일 보내기', {
+        'ext.partner': ids.partner,
+        'ext.dir': '보냄',
+        'ext.method': 'API',
+        'ext.proto': 'HTTPS',
+        'ext.error': '세 번 다시 보내고 운영 알림',
+      }),
+      message('m2', 2, '제목', { 'exf.len': '200' }),
+      message('m1', 1, '받는 주소', { 'exf.len': '320', 'exf.ours': ids.column }),
+    ]);
     expect(status).toBe(201);
   });
 

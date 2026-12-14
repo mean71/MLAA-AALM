@@ -284,7 +284,7 @@ export const zRecordView = z.object({
  * 요구 버전의 종류별 칸 값
  */
 export const zFieldValuesReq = z.object({
-    'req.class': z.enum(['기능', '비기능']),
+    'req.class': z.enum(['기능', '비기능']).optional(),
     'req.status': z.enum([
         '후보',
         '보류',
@@ -305,12 +305,7 @@ export const zFieldValuesReq = z.object({
             '추적 연결',
             '메모'
         ]),
-        'aci.release': z.enum([
-            'R1',
-            'R2',
-            '나중',
-            '제외'
-        ]),
+        'aci.release': z.int().gte(1).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
         'aci.moscow': z.enum([
             '필수',
             '권장',
@@ -3240,7 +3235,7 @@ export const zRecordViewWritable = z.object({
  * 요구 버전의 종류별 칸 값
  */
 export const zFieldValuesReqWritable = z.object({
-    'req.class': z.enum(['기능', '비기능']),
+    'req.class': z.enum(['기능', '비기능']).optional(),
     'req.status': z.enum([
         '후보',
         '보류',
@@ -3262,12 +3257,7 @@ export const zFieldValuesReqWritable = z.object({
             '추적 연결',
             '메모'
         ]),
-        'aci.release': z.enum([
-            'R1',
-            'R2',
-            '나중',
-            '제외'
-        ]),
+        'aci.release': z.int().gte(1).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
         'aci.moscow': z.enum([
             '필수',
             '권장',
@@ -8821,12 +8811,7 @@ export const zGetProjectsProjectIdDashboardPath = z.object({
 });
 
 export const zGetProjectsProjectIdDashboardQuery = z.object({
-    release: z.enum([
-        'R1',
-        'R2',
-        '나중',
-        '제외'
-    ]).optional()
+    release: z.string().regex(/^([1-9][0-9]{0,8}|미정)$/).optional()
 });
 
 /**

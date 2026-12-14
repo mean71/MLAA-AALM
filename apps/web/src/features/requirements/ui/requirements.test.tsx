@@ -140,7 +140,7 @@ const adapter: AxiosAdapter = (config) => {
           ),
           aci_line_count: ((item.field_values.aci_lines as unknown[]) ?? []).length,
           derived: (item.field_values.aci_lines as Array<Record<string, string>> | undefined)?.some(
-            (line) => line['aci.release'] === 'R1' && line['aci.moscow'] === '필수',
+            (line) => Number(line['aci.release']) === 1 && line['aci.moscow'] === '필수',
           )
             ? { 'req.moscow': '필수' }
             : {},
@@ -338,7 +338,7 @@ beforeEach(() => {
             'aci.text': '초대 코드 없이 가입하면 거부한다',
             'aci.line_no': '1',
             'aci.line_kind': '수용 기준',
-            'aci.release': 'R1',
+            'aci.release': 1,
             'aci.moscow': '필수',
             'aci.cleanup': '정리됨',
           },
@@ -756,7 +756,7 @@ test('목차의 [그 마디만 보기]는 그 기능 영역으로 거르고 다�
 
 test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 서버 조건으로 보낸다', async () => {
   renderApp(
-    '/projects/p1/requirements?q=초대&class=기능&page=3&size=25&state=초안&release=R1&moscow=필수&only=검증 방법 없음&include_discarded=true&sort=-no&area=area-x',
+    '/projects/p1/requirements?q=초대&class=기능&page=3&size=25&state=초안&release=1&moscow=필수&only=검증 방법 없음&include_discarded=true&sort=-no&area=area-x',
   );
   await screen.findByRole('button', { name: '초대로만 가입한다' });
   expect(screen.getByLabelText('검색어')).toBeEnabled();
@@ -772,7 +772,7 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
     q: '초대',
     class: '기능',
     state: '초안',
-    release: 'R1',
+    release: '1',
     moscow: '필수',
     only: '검증 방법 없음',
     include_discarded: 'true',
@@ -917,7 +917,7 @@ test('수용 기준 문장 편집은 줄 ID와 검증 방법·등급·릴리스�
       line_id: 1,
       verify_methods: ['inspection'],
       'aci.moscow': '필수',
-      'aci.release': 'R1',
+      'aci.release': 1,
     }),
   ]);
 });
@@ -1242,7 +1242,7 @@ test('요구 표 — 우선순위(계산) · 담당(물려받음 표시) 열, �
   )!;
   expect(within(first).getByText('필수')).toHaveAttribute(
     'title',
-    expect.stringContaining('릴리스 R1에 든 수용 기준 줄'),
+    expect.stringContaining('릴리스 1에 든 수용 기준 줄'),
   );
   expect(await within(first).findByText('김결재 · 물려받음')).toBeInTheDocument();
   const second = within(table)
@@ -1637,9 +1637,12 @@ test('빠른 줄 — 이름 · 분류 · 기능 영역만 넣고 더하면 후�
   // 기능 영역은 목차에서 고른 영역이 없으면 공통이 처음 값
   await waitFor(() => expect(within(form).getByLabelText('새 요구 기능 영역')).toHaveValue(AREA));
   fireEvent.change(name, { target: { value: '비밀번호를 다시 정한다' } });
+  // 분류를 고르지 않으면 「미정」 — 이름과 기능 영역만 있으면 더할 수 있다
+  expect(within(form).getByLabelText('새 요구 분류')).toHaveDisplayValue('미정');
   fireEvent.submit(form);
-  expect(await within(form).findByText('분류를 고르세요')).toBeInTheDocument();
-  expect(seen.some((item) => item.call === 'POST /api/v1/projects/p1/records')).toBe(false);
+  expect(await within(form).findByText('더했습니다')).toBeInTheDocument();
+  expect(bodyOf('POST /api/v1/projects/p1/records').field_values).not.toHaveProperty(['req.class']);
+  fireEvent.change(name, { target: { value: '비밀번호를 다시 정한다' } });
   fireEvent.change(within(form).getByLabelText('새 요구 분류'), { target: { value: '기능' } });
   fireEvent.submit(form);
   expect(await within(form).findByText('더했습니다')).toBeInTheDocument();

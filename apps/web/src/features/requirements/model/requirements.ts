@@ -15,7 +15,8 @@ export type RequirementStatus = FieldValuesReq['req.status'];
 /** 편집 패널의 칸 */
 export interface RequirementDraft {
   title: string;
-  kind: RequirementClass;
+  /** 빈 글 = 분류 미정 */
+  kind: NonNullable<RequirementClass> | '';
   /** 기능 영역(묶음)의 ID */
   areaId: string;
   status: RequirementStatus;
@@ -53,9 +54,11 @@ export function toFieldValues(
   // 아키텍처 대상은 사람이 정했을 때만 싣는다 — 빼면 서버가 앞 값을 지킨다(「미확인」이 「아니오」로 바뀌지 않게)
   const kept = { ...before };
   delete kept['req.driver'];
+  // 분류를 비우면 값 묶음에서 뺀다(분류 미정)
+  delete kept['req.class'];
   return {
     ...kept,
-    'req.class': draft.kind,
+    ...(draft.kind ? { 'req.class': draft.kind } : {}),
     'req.status': draft.status,
     'req.group': draft.areaId,
     'req.order': draft.order ?? before['req.order'] ?? 1,
@@ -69,6 +72,12 @@ export function toFieldValues(
 /** 수용 기준 줄의 검증 방법 — 여럿을 고를 수 있고 비워 둘 수 있다 */
 export const VERIFY_METHODS = ['시험', '검토(인스펙션)', '시연', '분석'] as const;
 
+/** 이번 릴리스 — 릴리스는 1부터의 순번이고, 비어 있으면 미정이다 */
+export const THIS_RELEASE = 1;
+
+/** 거르기 · 현황에서 고르는 릴리스 — 순번과 「미정」(비운 줄) */
+export const RELEASE_CHOICES = ['1', '2', '3', '4', '5', '미정'] as const;
+
 /**
  * 새 수용 기준 줄 — 줄 ID와 번호는 서버가 매긴다(번호를 보내지 않는다. 걷어낸 줄의 번호를 다시 쓰지 않게 서버가
  * 그 요구에서 쓴 가장 큰 번호의 다음을 준다).
@@ -77,7 +86,7 @@ export function newCriteriaLine(text: string): CriteriaLine {
   return {
     'aci.text': text.trim(),
     'aci.line_kind': '수용 기준',
-    'aci.release': 'R1',
+    'aci.release': THIS_RELEASE,
     'aci.moscow': '필수',
     'aci.cleanup': '정리 전',
   };
@@ -119,11 +128,11 @@ export function matchPlaces(
 export const PRIORITY_ORDER = ['필수', '권장', '선택', '제외'] as const;
 export type Priority = (typeof PRIORITY_ORDER)[number];
 
-/** 우선순위를 셀 R1 수용 기준 줄이 없을 때 */
-export const PRIORITY_EMPTY = '없음 — R1 수용 기준 줄이 없다';
+/** 우선순위를 셀 이번 릴리스의 수용 기준 줄이 없을 때 */
+export const PRIORITY_EMPTY = '없음 — 릴리스 1 수용 기준 줄이 없다';
 
 /**
- * 우선순위 — 그 버전의 R1 수용 기준 줄 등급 가운데 가장 높은 것(목록의 우선순위 열과 같은 계산).
+ * 우선순위 — 그 버전의 릴리스 1 수용 기준 줄 등급 가운데 가장 높은 것(목록의 우선순위 열과 같은 계산).
  * 요구에 따로 적는 값이 아니다 — 바꾸려면 수용 기준 줄의 등급을 고친다. 셀 줄이 없으면 undefined
  */
 export function requirementPriority(
@@ -131,7 +140,7 @@ export function requirementPriority(
 ): Priority | undefined {
   let best: number | undefined;
   for (const line of lines ?? []) {
-    if (line['aci.line_kind'] !== '수용 기준' || line['aci.release'] !== 'R1') continue;
+    if (line['aci.line_kind'] !== '수용 기준' || line['aci.release'] !== THIS_RELEASE) continue;
     const rank = PRIORITY_ORDER.indexOf(line['aci.moscow'] as Priority);
     if (rank >= 0 && (best === undefined || rank < best)) best = rank;
   }

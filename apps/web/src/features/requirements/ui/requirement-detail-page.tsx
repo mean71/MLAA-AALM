@@ -243,7 +243,8 @@ export function RequirementDetailPage({
     const group = values['req.group'];
     const kind = values['req.class'];
     const status = values['req.status'];
-    if (!approved && (!group || !kind || !status)) {
+    // 분류는 비어 있을 수 있다(미정)
+    if (!approved && (!group || !status)) {
       setLineFailure(t('req.edit.failed'));
       return;
     }
@@ -322,7 +323,7 @@ export function RequirementDetailPage({
           ...toFieldValues(
             {
               title: data.title ?? '',
-              kind: kind!,
+              kind: kind ?? '',
               areaId: group!,
               status: status!,
               solution: values['req.solution'] ?? '',

@@ -89,7 +89,8 @@ export function RequirementEditor({
     mode: 'onBlur',
     defaultValues: {
       title: startTitle,
-      kind: start['req.class'] ?? '기능',
+      // 새 요구는 「기능」에서 시작하고, 분류를 비운 요구를 고칠 때는 비운 채 연다
+      kind: start['req.class'] ?? (editing ? '' : '기능'),
       areaId: start['req.group'] ?? initialAreaId,
       status: start['req.status'] ?? '후보',
       solution: start['req.solution'] ?? '',
@@ -346,7 +347,7 @@ export function RequirementEditor({
             {t('req.field.kind')}
           </legend>
           <div className="inline-flex w-max overflow-hidden rounded-md border border-surface-border-strong">
-            {(['기능', '비기능'] as const).map((value) => (
+            {(['기능', '비기능', ''] as const).map((value) => (
               <label
                 key={value}
                 className={
@@ -357,7 +358,7 @@ export function RequirementEditor({
                 }
               >
                 <input type="radio" value={value} className="sr-only" {...register('kind')} />
-                {value}
+                {value || '미정'}
               </label>
             ))}
           </div>
@@ -416,7 +417,7 @@ export function RequirementEditor({
             {requirementPriority(before.aci_lines) ?? PRIORITY_EMPTY}
           </span>
           <span className="text-md text-text-muted">
-            R1 수용 기준 줄의 등급 가운데 가장 높은 것입니다 — 요구에 따로 적지 않습니다
+            릴리스 1 수용 기준 줄의 등급 가운데 가장 높은 것입니다 — 요구에 따로 적지 않습니다
           </span>
         </div>
         <Checkbox

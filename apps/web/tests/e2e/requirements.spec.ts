@@ -273,7 +273,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
       '/requirements?' +
       new URLSearchParams({
         class: '기능',
-        release: 'R1',
+        release: '1',
         moscow: '필수',
         include_discarded: 'true',
         only: '검증 방법 없음',

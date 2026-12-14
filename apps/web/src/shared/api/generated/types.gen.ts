@@ -531,9 +531,9 @@ export type RecordView = {
  */
 export type FieldValuesReq = {
     /**
-     * 요구 분류
+     * 요구 분류 — 비우면 미정
      */
-    'req.class': '기능' | '비기능';
+    'req.class'?: '기능' | '비기능';
     /**
      * 요구 상태
      */
@@ -575,9 +575,9 @@ export type FieldValuesReq = {
          */
         'aci.line_kind': '수용 기준' | '업무 규칙' | '설계 결정' | '추적 연결' | '메모';
         /**
-         * 줄 릴리스
+         * 줄 릴리스 — 1부터 순번, 비우면 미정
          */
-        'aci.release': 'R1' | 'R2' | '나중' | '제외';
+        'aci.release'?: number;
         /**
          * 줄 MoSCoW 우선순위
          */
@@ -6124,9 +6124,9 @@ export type RecordViewWritable = {
  */
 export type FieldValuesReqWritable = {
     /**
-     * 요구 분류
+     * 요구 분류 — 비우면 미정
      */
-    'req.class': '기능' | '비기능';
+    'req.class'?: '기능' | '비기능';
     /**
      * 요구 상태
      */
@@ -6172,9 +6172,9 @@ export type FieldValuesReqWritable = {
          */
         'aci.line_kind': '수용 기준' | '업무 규칙' | '설계 결정' | '추적 연결' | '메모';
         /**
-         * 줄 릴리스
+         * 줄 릴리스 — 1부터 순번, 비우면 미정
          */
-        'aci.release': 'R1' | 'R2' | '나중' | '제외';
+        'aci.release'?: number;
         /**
          * 줄 MoSCoW 우선순위
          */
@@ -12397,7 +12397,7 @@ export type GetProjectsProjectIdRecordsData = {
          */
         target_id?: string;
         /**
-         * 조건 — 요구 분류
+         * 조건 — 요구 분류(미정이면 분류를 비운 요구)
          */
         class?: string;
         /**
@@ -12405,7 +12405,7 @@ export type GetProjectsProjectIdRecordsData = {
          */
         group?: string;
         /**
-         * 조건 — 줄 릴리스
+         * 조건 — 줄 릴리스(1부터 순번, 미정이면 비운 줄)
          */
         release?: string;
         /**
@@ -14743,7 +14743,7 @@ export type GetProjectsProjectIdTraceMatrixData = {
          */
         group?: string;
         /**
-         * 조건 — 줄 릴리스
+         * 조건 — 줄 릴리스(1부터 순번, 미정이면 비운 줄)
          */
         release?: string;
         /**
@@ -15999,7 +15999,7 @@ export type GetProjectsProjectIdRequirementsData = {
          */
         area_id?: string;
         /**
-         * 줄 릴리스
+         * 줄 릴리스 — 1부터 순번, 미정이면 비운 줄
          */
         release?: string;
         /**
@@ -19986,7 +19986,7 @@ export type GetProjectsProjectIdDashboardData = {
         /**
          * 릴리스 하나로 좁힘 — 모든 숫자를 그 릴리스로 다시 계산
          */
-        release?: 'R1' | 'R2' | '나중' | '제외';
+        release?: string;
     };
     url: '/api/v1/projects/{project_id}/dashboard';
 };

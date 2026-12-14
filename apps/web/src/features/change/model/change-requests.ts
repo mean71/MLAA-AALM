@@ -190,8 +190,16 @@ export function valueText(value: unknown, names?: (id: string) => string | undef
     const record = value as Readonly<Record<string, unknown>>;
     if (isLine(record)) {
       const details = (['aci.release', 'aci.moscow', 'verify_methods'] as const)
-        .filter((key) => valueText(record[key]) !== '')
-        .map((key) => `${t(FIELD_LABELS[key]!)} ${valueText(record[key])}`);
+        // 릴리스를 비운 줄은 「미정」으로 보인다(서버는 빈 칸을 빼고 낸다)
+        .map(
+          (key) =>
+            [
+              key,
+              key === 'aci.release' && record[key] == null ? '미정' : valueText(record[key]),
+            ] as const,
+        )
+        .filter(([, text]) => text !== '')
+        .map(([key, text]) => `${t(FIELD_LABELS[key]!)} ${text}`);
       const text = valueText(record['aci.text']);
       return details.length ? `${text} — ${details.join(' · ')}` : text;
     }

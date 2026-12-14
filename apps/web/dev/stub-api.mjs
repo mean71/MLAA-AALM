@@ -13,7 +13,7 @@ const line = (id, text) => ({
   'aci.text': text,
   'aci.line_no': String(id),
   'aci.line_kind': '수용 기준',
-  'aci.release': 'R1',
+  'aci.release': 1,
   'aci.moscow': '필수',
   'aci.cleanup': '정리됨',
 });

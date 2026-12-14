@@ -804,6 +804,18 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
   fireEvent.click(screen.getByRole('button', { name: /^조건 더 보기/ }));
   for (const label of ['분류', '기록 상태', '우선순위', '중요도', '빠진 것만'])
     expect(screen.getByLabelText(label)).toBeEnabled();
+  // 우선순위 거르기는 1 · 2 · 3 · 미정으로 닫는다. 두 거르기는 「그 값의 줄이 든 요구」를 찾는다
+  const order = screen.getByRole('combobox', { name: '우선순위' });
+  expect(
+    within(order)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toEqual(['전부', '1', '2', '3', '미정']);
+  expect(order).toHaveAttribute('title', '그 우선순위의 줄이 든 요구');
+  expect(screen.getByRole('combobox', { name: '중요도' })).toHaveAttribute(
+    'title',
+    '그 중요도의 줄이 든 요구',
+  );
   fireEvent.click(screen.getByRole('button', { name: '거르기 풀기' }));
   expect(screen.getByLabelText('검색어')).toHaveValue('');
   await waitFor(() =>

@@ -198,7 +198,7 @@ export function ProjectDashboardPage({ projectId }: { projectId: string }) {
           />
           <p className="text-sm text-text-muted">
             중요도 · 우선순위는 수용 기준 줄의 값이라 한 요구가 여러 값에 들 수 있습니다 — 고치는
-            곳은 요구사항 상세. 우선순위 4부터는 요구 목록에서 거릅니다
+            곳은 요구사항 상세
           </p>
         </Section>
 

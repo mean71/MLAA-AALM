@@ -72,8 +72,8 @@ export function toFieldValues(
 /** 수용 기준 줄의 검증 방법 — 여럿을 고를 수 있고 비워 둘 수 있다 */
 export const VERIFY_METHODS = ['시험', '검토(인스펙션)', '시연', '분석'] as const;
 
-/** 목록 · 현황에서 거르는 줄 우선순위(구현 차례) — 1부터의 순번과 「미정」(비운 줄) */
-export const ORDER_FILTER_CHOICES = ['1', '2', '3', '4', '5', '미정'] as const;
+/** 목록에서 거르는 줄 우선순위(구현 차례) — 1 · 2 · 3과 「미정」(비운 줄). 4 이상인 줄은 줄 표에서 본다 */
+export const ORDER_FILTER_CHOICES = ['1', '2', '3', '미정'] as const;
 
 const ORDER_WORDS: Readonly<Record<string, string>> = { '1': '먼저', '2': '다음', '3': '그 뒤' };
 

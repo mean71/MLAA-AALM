@@ -920,6 +920,7 @@ export function RequirementsPage({
       <SelectField
         data-design-id="PG-REQ-01:relf"
         label="우선순위"
+        title="그 우선순위의 줄이 든 요구"
         value={release}
         onChange={(e) => update('release', e.target.value)}
       >
@@ -931,6 +932,7 @@ export function RequirementsPage({
       <SelectField
         data-design-id="PG-REQ-01:prif"
         label="중요도"
+        title="그 중요도의 줄이 든 요구"
         value={moscow}
         onChange={(e) => update('moscow', e.target.value)}
       >

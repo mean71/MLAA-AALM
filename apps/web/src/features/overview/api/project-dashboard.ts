@@ -18,7 +18,7 @@ export type WorkStatus = (typeof WORK_STATUSES)[number];
 /** 요구의 상태 · 중요도 · 우선순위(구현 차례) — 요구 목록이 거르는 값 그대로 */
 export const REQUIREMENT_STATES = ['초안', '승인'] as const;
 export const REQUIREMENT_MOSCOW = ['필수', '권장', '선택', '제외'] as const;
-/** 우선순위는 1부터의 순번 — 현황에는 앞의 셋과 「미정」(비운 줄)을 센다. 뒤 순번은 요구 목록에서 거른다 */
+/** 우선순위는 1부터의 순번 — 현황에는 앞의 셋과 「미정」(비운 줄)을 센다. 4 이상은 세지 않는다(요구의 줄 표에서 본다) */
 export const REQUIREMENT_RELEASES = ['1', '2', '3', '미정'] as const;
 
 /** 센 값 하나 — 아직 읽는 중이면 undefined */

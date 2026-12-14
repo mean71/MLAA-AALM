@@ -262,14 +262,20 @@
     left join mlaa.v_record_approved a on a.rec_id = r.id
     where r.project_id = #{projectId} and r.kind = '요구'
       and r.trashed_at is null and r.purged_at is null
-    <if test="query.classification != null">and v.field_values ->> 'req.class' = #{query.classification}</if>
+    <choose>
+      <when test="query.classification == '미정'">and coalesce(v.field_values ->> 'req.class', '') = ''</when>
+      <when test="query.classification != null">and v.field_values ->> 'req.class' = #{query.classification}</when>
+    </choose>
     <choose>
       <when test="query.state != null">and (<include refid="requirementState"/>) = #{query.state}</when>
       <when test="!query.includeDiscarded">and v.field_values ->> 'req.status' is distinct from '폐기'</when>
     </choose>
     <if test="query.release != null or query.moscow != null">
       and exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
-        <if test="query.release != null">and c.release = #{query.release}</if>
+        <choose>
+          <when test="query.release == '미정'">and c.release is null</when>
+          <when test="query.release != null">and c.release = #{query.release}::integer</when>
+        </choose>
         <if test="query.moscow != null">and c.moscow = #{query.moscow}</if>)
     </if>
     <if test="!query.qualityAreas.isEmpty()">
@@ -342,13 +348,13 @@
     </foreach>, r.id
     limit #{limit} offset #{offset}
   </select>
-  <!-- 요구 목록의 계산 재료 — 지금 상위, 지금 판의 R1 수용 기준 줄 가운데 가장 높은 등급(필수 > 권장 > 선택 > 제외) -->
+  <!-- 요구 목록의 계산 재료 — 지금 상위, 지금 판의 이번 릴리스(순번 1) 수용 기준 줄 가운데 가장 높은 등급(필수 > 권장 > 선택 > 제외) -->
   <select id="requirementExtras" resultType="dev.mlaa.foundation.records.domain.RequirementExtra">
     select r.id,
            (select l.to_id from mlaa.trace_link l
              where l.from_id = r.id and l.kind = '상위' and l.ended_at is null limit 1) as parentId,
            (select c.moscow from mlaa.acceptance_criterion c
-             where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준' and c.release = 'R1'
+             where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준' and c.release = 1
              order by array_position(array['필수', '권장', '선택', '제외']::text[], c.moscow) limit 1) as moscow
     from mlaa.record r
     join mlaa.record_version v on v.rec_id = r.id

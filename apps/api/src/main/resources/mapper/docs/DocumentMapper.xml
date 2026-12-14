@@ -255,8 +255,9 @@
              as criteria,
            (select string_agg(distinct c.moscow, ' · ' order by c.moscow)
               from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver) as moscow,
-           (select string_agg(distinct c.release, ' · ' order by c.release)
-              from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver) as release,
+           (select string_agg(coalesce(x.release::text, '미정'), ' · ' order by x.release)
+              from (select distinct c.release from mlaa.acceptance_criterion c
+                     where c.rec_id = r.id and c.ver = v.ver) x) as release,
            (select count(*) from mlaa.change_request_target t
               join mlaa.change_request q on q.id = t.cp_id
              where t.target_id = r.id and q.approval_id is null and q.rejected_at is null)::int
@@ -400,7 +401,7 @@
   <select id="traceLines" resultMap="traceLine">
     select r.id, r.no, v.ver, a.approved_ver, v.title, g.id as area_id,
            (select c.moscow from mlaa.acceptance_criterion c
-             where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준' and c.release = 'R1'
+             where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준' and c.release = 1
              order by array_position(array['필수', '권장', '선택', '제외']::text[], c.moscow) limit 1) as moscow,
            <include refid="criteriaCount"/> as criteria,
            (select string_agg(m.method || ' ' || m.n::text, ' · ' order by m.method)

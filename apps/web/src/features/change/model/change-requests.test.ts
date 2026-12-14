@@ -87,11 +87,13 @@ test('값 — 목록 · 예 아니오 · 줄 묶음 · 기록 ID를 사람이 �
     valueText({
       line_id: 3,
       'aci.text': '틀리면 거부된다',
-      'aci.release': 'R1',
+      'aci.release': 1,
       'aci.moscow': '필수',
       verify_methods: ['시험'],
     }),
-  ).toBe('틀리면 거부된다 — 릴리스 R1 · 우선순위(MoSCoW) 필수 · 검증 방법 시험');
+  ).toBe('틀리면 거부된다 — 릴리스 1 · 우선순위(MoSCoW) 필수 · 검증 방법 시험');
+  // 릴리스를 비운 줄은 「미정」
+  expect(valueText({ line_id: 4, 'aci.text': '언젠가 한다' })).toBe('언젠가 한다 — 릴리스 미정');
   const id = '01a235fc-f4d5-7cd7-9b9c-f4189ec90d52';
   expect(valueText(id, (value) => (value === id ? '회원 관리' : undefined))).toBe('회원 관리');
   expect(valueText(id)).toBe('다른 기록');

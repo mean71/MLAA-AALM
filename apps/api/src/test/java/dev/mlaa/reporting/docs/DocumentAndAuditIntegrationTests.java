@@ -34,7 +34,7 @@ class DocumentAndAuditIntegrationTests {
   private static final String LINE =
       """
       {"client_line_key":"%s","aci.text":"%s","aci.line_no":"%s","aci.line_kind":"수용 기준",
-       "aci.release":"R1","aci.moscow":"필수","aci.cleanup":"정리됨","verify_methods":["시험"]}
+       "aci.release":1,"aci.moscow":"필수","aci.cleanup":"정리됨","verify_methods":["시험"]}
       """;
 
   @Autowired MockMvc mvc;
@@ -152,7 +152,7 @@ class DocumentAndAuditIntegrationTests {
         .andExpect(jsonPath("$.sections[0].rows[0].cells.title").value("패스키로 로그인한다"))
         .andExpect(jsonPath("$.sections[0].rows[0].cells.class").value("기능"))
         .andExpect(jsonPath("$.sections[0].rows[0].cells.moscow").value("필수"))
-        .andExpect(jsonPath("$.sections[0].rows[0].cells.release").value("R1"))
+        .andExpect(jsonPath("$.sections[0].rows[0].cells.release").value("1"))
         .andExpect(jsonPath("$.sections[0].rows[0].cells.criteria").value("2"))
         .andExpect(jsonPath("$.sections[0].rows[0].cells.version").value("1"))
         // 칸마다 그 값이 온 기록 · 버전 · 칸

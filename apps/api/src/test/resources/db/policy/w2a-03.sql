@@ -12,7 +12,7 @@ SELECT (regexp_match(pg_get_constraintdef(oid), $$ARRAY\['([^']+)'$$))[1] FROM p
 -- @expect ok
 BEGIN;
 SET LOCAL app.org_id = 'ae233516-3b03-469e-88ec-a5c712d4d95f';
-UPDATE mlaa.record SET line_seq = 10 WHERE id = '7d376c06-7682-4d04-9c02-2365c61a3097';INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup, verify_methods) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 1, 1, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '첫 줄', '4-1', '수용 기준', 'R1', '필수', '정리됨', ARRAY['시험']);INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 1, 2, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '둘째 줄', '4-2', '수용 기준', 'R1', '필수', '정리됨');
+UPDATE mlaa.record SET line_seq = 10 WHERE id = '7d376c06-7682-4d04-9c02-2365c61a3097';INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup, verify_methods) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 1, 1, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '첫 줄', '4-1', '수용 기준', 1, '필수', '정리됨', ARRAY['시험']);INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 1, 2, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '둘째 줄', '4-2', '수용 기준', 1, '필수', '정리됨');
 COMMIT;
 -- @end
 
@@ -21,7 +21,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'ae233516-3b03-469e-88ec-a5c712d4d95f';
-INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 1, 2, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '겹침', '4-9', '수용 기준', 'R1', '필수', '정리됨');
+INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 1, 2, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '겹침', '4-9', '수용 기준', 1, '필수', '정리됨');
 COMMIT;
 -- @end
 
@@ -30,7 +30,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'ae233516-3b03-469e-88ec-a5c712d4d95f';
-INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 1, 9, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '겹침', '4-2', '수용 기준', 'R1', '필수', '정리됨');
+INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 1, 9, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '겹침', '4-2', '수용 기준', 1, '필수', '정리됨');
 COMMIT;
 -- @end
 
@@ -39,7 +39,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'ae233516-3b03-469e-88ec-a5c712d4d95f';
-INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup, verify_methods) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 1, 8, 'ae233516-3b03-469e-88ec-a5c712d4d95f', 'x', '4-8', '수용 기준', 'R1', '필수', '정리됨', ARRAY['없는 값']);
+INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup, verify_methods) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 1, 8, 'ae233516-3b03-469e-88ec-a5c712d4d95f', 'x', '4-8', '수용 기준', 1, '필수', '정리됨', ARRAY['없는 값']);
 COMMIT;
 -- @end
 
@@ -57,7 +57,7 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'ae233516-3b03-469e-88ec-a5c712d4d95f';
-INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 1, 15, 'ae233516-3b03-469e-88ec-a5c712d4d95f', 'x', '4-7', '수용 기준', 'R1', '필수', '정리됨');
+INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 1, 15, 'ae233516-3b03-469e-88ec-a5c712d4d95f', 'x', '4-7', '수용 기준', 1, '필수', '정리됨');
 COMMIT;
 -- @end
 
@@ -76,7 +76,7 @@ COMMIT;
 -- @want 2
 BEGIN;
 SET LOCAL app.org_id = 'ae233516-3b03-469e-88ec-a5c712d4d95f';
-INSERT INTO mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 2, 'ae233516-3b03-469e-88ec-a5c712d4d95f', false, '로그인', '웹', now(), 1, '27027823-389b-4df5-84c7-3e5030830129');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 2, 1, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '첫 줄', '4-1-a', '수용 기준', 'R1', '필수', '정리됨');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 2, 3, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '나눈 줄', '4-1-b', '수용 기준', 'R1', '필수', '정리됨');SELECT count(*) FROM mlaa.acceptance_criterion WHERE rec_id = '7d376c06-7682-4d04-9c02-2365c61a3097' AND no = 1;
+INSERT INTO mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 2, 'ae233516-3b03-469e-88ec-a5c712d4d95f', false, '로그인', '웹', now(), 1, '27027823-389b-4df5-84c7-3e5030830129');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 2, 1, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '첫 줄', '4-1-a', '수용 기준', 1, '필수', '정리됨');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 2, 3, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '나눈 줄', '4-1-b', '수용 기준', 1, '필수', '정리됨');SELECT count(*) FROM mlaa.acceptance_criterion WHERE rec_id = '7d376c06-7682-4d04-9c02-2365c61a3097' AND no = 1;
 COMMIT;
 -- @end
 
@@ -85,7 +85,7 @@ COMMIT;
 -- @expect ok
 BEGIN;
 SET LOCAL app.org_id = 'ae233516-3b03-469e-88ec-a5c712d4d95f';
-INSERT INTO mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 3, 'ae233516-3b03-469e-88ec-a5c712d4d95f', false, '로그인', '웹', now(), 1, '27027823-389b-4df5-84c7-3e5030830129');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 3, 1, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '첫 줄', '4-1-a', '수용 기준', 'R1', '필수', '정리됨');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 3, 3, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '나눈 줄', '4-1-b', '수용 기준', 'R1', '필수', '정리됨');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 3, 2, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '둘째 줄(되살림)', '4-2', '수용 기준', 'R1', '필수', '정리됨');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 3, 5, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '새 줄', '4-3', '수용 기준', 'R1', '필수', '정리됨');
+INSERT INTO mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 3, 'ae233516-3b03-469e-88ec-a5c712d4d95f', false, '로그인', '웹', now(), 1, '27027823-389b-4df5-84c7-3e5030830129');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 3, 1, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '첫 줄', '4-1-a', '수용 기준', 1, '필수', '정리됨');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 3, 3, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '나눈 줄', '4-1-b', '수용 기준', 1, '필수', '정리됨');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 3, 2, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '둘째 줄(되살림)', '4-2', '수용 기준', 1, '필수', '정리됨');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 3, 5, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '새 줄', '4-3', '수용 기준', 1, '필수', '정리됨');
 COMMIT;
 -- @end
 
@@ -94,6 +94,6 @@ COMMIT;
 -- @expect fail
 BEGIN;
 SET LOCAL app.org_id = 'ae233516-3b03-469e-88ec-a5c712d4d95f';
-INSERT INTO mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 4, 'ae233516-3b03-469e-88ec-a5c712d4d95f', false, '로그인', '웹', now(), 1, '27027823-389b-4df5-84c7-3e5030830129');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 4, 4, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '빈 번호', '4-4', '수용 기준', 'R1', '필수', '정리됨');
+INSERT INTO mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 4, 'ae233516-3b03-469e-88ec-a5c712d4d95f', false, '로그인', '웹', now(), 1, '27027823-389b-4df5-84c7-3e5030830129');INSERT INTO mlaa.acceptance_criterion (rec_id, ver, no, org_id, text, line_no, line_kind, release, moscow, cleanup) VALUES ('7d376c06-7682-4d04-9c02-2365c61a3097', 4, 4, 'ae233516-3b03-469e-88ec-a5c712d4d95f', '빈 번호', '4-4', '수용 기준', 1, '필수', '정리됨');
 COMMIT;
 -- @end

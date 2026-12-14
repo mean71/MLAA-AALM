@@ -4,7 +4,7 @@ import { type CriteriaLine, requirementPriority, requirementState } from './requ
 
 const line = (
   moscow: string,
-  release = 'R1',
+  release: number | null = 1,
   kind: '수용 기준' | '업무 규칙' = '수용 기준',
 ): CriteriaLine =>
   ({
@@ -15,11 +15,11 @@ const line = (
     'aci.cleanup': '정리됨',
   }) as CriteriaLine;
 
-test('우선순위 — R1 수용 기준 줄 등급의 가장 높은 것, 업무 규칙 · 다른 릴리스 줄은 세지 않음', () => {
+test('우선순위 — 릴리스 1 수용 기준 줄 등급의 가장 높은 것, 업무 규칙 · 다른 릴리스 줄은 세지 않음', () => {
   expect(requirementPriority([line('선택'), line('권장'), line('제외')])).toBe('권장');
-  expect(requirementPriority([line('선택'), line('필수', 'R2')])).toBe('선택');
-  expect(requirementPriority([line('필수', 'R1', '업무 규칙'), line('제외')])).toBe('제외');
-  expect(requirementPriority([line('필수', '나중')])).toBeUndefined();
+  expect(requirementPriority([line('선택'), line('필수', 2)])).toBe('선택');
+  expect(requirementPriority([line('필수', 1, '업무 규칙'), line('제외')])).toBe('제외');
+  expect(requirementPriority([line('필수', null)])).toBeUndefined();
   expect(requirementPriority([])).toBeUndefined();
   expect(requirementPriority(undefined)).toBeUndefined();
 });

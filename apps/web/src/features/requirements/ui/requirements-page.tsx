@@ -25,6 +25,7 @@ import {
   fieldValuesOf,
   isApprovedState,
   readFieldValues,
+  RELEASE_CHOICES,
   REQUIREMENT_STATE_TONE,
   requirementState,
   toFieldValues,
@@ -146,18 +147,12 @@ function InlineRequirementField({
   const values = readFieldValues(record.data ? fieldValuesOf(record.data) : undefined);
   const stale = record.data && record.data.version !== row.version;
   const save = async () => {
-    if (!value.trim()) {
+    // 분류는 비워 둘 수 있다(미정)
+    if (field !== 'req.class' && !value.trim()) {
       setFailure('값을 적거나 골라 주세요');
       return;
     }
-    if (
-      !record.data ||
-      stale ||
-      !values['req.class'] ||
-      !values['req.group'] ||
-      !values['req.status']
-    )
-      return;
+    if (!record.data || stale || !values['req.group'] || !values['req.status']) return;
     setBusy(true);
     setFailure(null);
     try {
@@ -169,7 +164,7 @@ function InlineRequirementField({
         toFieldValues(
           {
             title: row.title ?? '',
-            kind: next['req.class']!,
+            kind: next['req.class'] ?? '',
             areaId: next['req.group']!,
             status: next['req.status']!,
             solution: next['req.solution'] ?? '',
@@ -215,7 +210,7 @@ function InlineRequirementField({
           onChange={(event) => setValue(event.target.value)}
         >
           {(field === 'req.class'
-            ? ['기능', '비기능']
+            ? ['기능', '비기능', '']
             : field === 'req.status'
               ? ['후보', '보류', '폐기']
               : areas.map((area) => area.id)
@@ -223,7 +218,7 @@ function InlineRequirementField({
             <option key={option} value={option}>
               {field === 'req.group'
                 ? (areas.find((area) => area.id === option)?.title ?? option)
-                : option}
+                : option || '미정'}
             </option>
           ))}
         </SelectField>
@@ -576,7 +571,7 @@ export function RequirementsPage({
       header: '우선순위',
       className: 'whitespace-nowrap',
       cell: (row) => (
-        <span title="릴리스 R1에 든 수용 기준 줄 가운데 가장 높은 등급 — 줄의 등급을 고치면 바뀝니다">
+        <span title="릴리스 1에 든 수용 기준 줄 가운데 가장 높은 등급 — 줄의 등급을 고치면 바뀝니다">
           {row.derived?.['req.moscow'] ?? ''}
         </span>
       ),
@@ -922,12 +917,13 @@ export function RequirementsPage({
         <option>폐기</option>
       </SelectField>
       <SelectField
+        data-design-id="PG-REQ-01:relf"
         label="릴리스"
         value={release}
         onChange={(e) => update('release', e.target.value)}
       >
         <option value="">전부</option>
-        {['R1', 'R2', '나중', '제외'].map((value) => (
+        {RELEASE_CHOICES.map((value) => (
           <option key={value}>{value}</option>
         ))}
       </SelectField>

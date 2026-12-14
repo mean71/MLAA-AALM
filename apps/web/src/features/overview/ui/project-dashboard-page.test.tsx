@@ -125,7 +125,7 @@ test('요구 카드는 탭 없이 상태 · 우선순위 · 릴리스별 수를 
   const approved = await within(card).findByRole('link', { name: /승인\s*11/ });
   expect(approved).toHaveAttribute('href', '/projects/p1/requirements?state=%EC%8A%B9%EC%9D%B8');
   expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-  expect(seen.some((url) => /requirements\?.*release=R1/.test(url))).toBe(true);
+  expect(seen.some((url) => /requirements\?.*release=1(&|$)/.test(url))).toBe(true);
   expect(await within(card).findByRole('link', { name: /초안\s*4/ })).toBeInTheDocument();
   // 수가 0인 작업 상태도 띠와 범례에 남는다
   const work = await screen.findByRole('region', { name: '작업' });

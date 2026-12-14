@@ -79,6 +79,8 @@ import tools.jackson.databind.node.ObjectNode;
  *   <li>본문 검사(요청 본문의 형식 검사)는 컨트롤러에 들어가기 전에 돌아 권한 판정보다 먼저다. 그래서 연산마다 행위가 하나도 없는 시험 역할만 가진 계정(빈 계정)으로
  *       먼저 불러 보고, 거부도 성공도 아닌 실패(400 · 409 · 422 등)가 나면 그 연산은 응답으로 허용 · 거부를 가를 수 없어 뺀다. 빈 계정이
  *       성공(2xx)하면 빼지 않는다 — 거부 칸이 실패로 드러난다.
+ *   <li>계약이 겹친 조건을 적은 연산은 그 조건까지 기대값에 넣는다 — 함께 가져야 하는 행위({@code x-mlaa-action-also})를 모두 가진 역할, 적힌
+ *       계정 종류({@code x-mlaa-account-kinds})의 계정만 허용으로 기대한다.
  *   <li>프로젝트 범위로만 받은 행위는 경로(또는 본문의 대상)가 시험 프로젝트 안의 자료를 가리키는 연산에서만 허용으로 기대한다 — 판정이 프로젝트 범위 할당을 그
  *       프로젝트에만 통하게 하기 때문이다(조직 단위 연산에서는 거부를 기대).
  * </ul>
@@ -829,8 +831,11 @@ class RoleActionMatrixIntegrationTests {
     Cookie serviceAdmin = flows.login(flows.registerPasskey(code));
 
     Map<Role, Cookie> holders = new LinkedHashMap<>();
+    Map<Role, String> kinds = new HashMap<>();
     for (Role role : roles) {
-      holders.put(role, holder(role, serviceAdmin));
+      Cookie roleSession = holder(role, serviceAdmin);
+      holders.put(role, roleSession);
+      kinds.put(role, text("select kind from mlaa.account where id = '" + me(roleSession) + "'"));
     }
 
     // 거르기 — 규칙마다 뺀 연산
@@ -877,11 +882,11 @@ class RoleActionMatrixIntegrationTests {
       // 거부 칸을 먼저 — 허용 칸의 쓰기가 다른 칸의 자료를 바꾸지 않게 칸마다 새 자료로 부른다
       for (boolean allowSide : new boolean[] {false, true}) {
         for (Role role : roles) {
-          String scope = role.actions().get(op.action());
+          Cookie session = holders.get(role);
+          String scope = grantedScope(role, op, kinds.get(role));
           if ((scope != null) != allowSide) {
             continue;
           }
-          Cookie session = holders.get(role);
           cells.add(
               DynamicTest.dynamicTest(
                   role.name() + (allowSide ? " — 허용" : " — 거부"),
@@ -911,6 +916,38 @@ class RoleActionMatrixIntegrationTests {
       nodes.add(DynamicContainer.dynamicContainer(op.name() + " " + op.action(), cells));
     }
     return nodes.stream();
+  }
+
+  /**
+   * 역할이 그 연산을 받는 범위 — 받지 못하면 없음. 계약이 겹친 조건을 적은 연산은 그 조건까지 본다: 함께 가져야 하는 행위({@code
+   * x-mlaa-action-also})를 모두 가졌는지, 계정 종류({@code x-mlaa-account-kinds})가 맞는지. 범위가 섞이면 좁은 쪽(프로젝트)으로
+   * 본다.
+   */
+  private static @Nullable String grantedScope(Role role, Operation op, String accountKind) {
+    String scope = role.actions().get(op.action());
+    if (scope == null) {
+      return null;
+    }
+    for (JsonNode also : op.body().path("x-mlaa-action-also")) {
+      String other = role.actions().get(also.asString());
+      if (other == null) {
+        return null;
+      }
+      if (other.equals("프로젝트")) {
+        scope = other;
+      }
+    }
+    JsonNode kindsAllowed = op.body().path("x-mlaa-account-kinds");
+    if (!kindsAllowed.isEmpty()) {
+      boolean matches = false;
+      for (JsonNode kind : kindsAllowed) {
+        matches |= kind.asString().equals(accountKind);
+      }
+      if (!matches) {
+        return null;
+      }
+    }
+    return scope;
   }
 
   /** 계약 · 표만으로 정하는 제외 규칙(1 ~ 6) — 해당 없으면 없음 */

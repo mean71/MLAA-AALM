@@ -1,5 +1,8 @@
 # 서버 앱 빌드·시험(CONTRIBUTING.md "빌드·시험 검사") — 컴파일·형식 검사·린터·시험(시험 DB 컨테이너·모듈 경계 검사)
-# - 외부 Action을 쓰지 않는다(git과 실행기에 깔린 Java 21만)
+# - 외부 Action은 Gradle 캐시 하나만 쓰고 전체 커밋 해시로 고정한다(받기 · Java는 git과 실행기에 깔린 Java 21)
+# - 캐시는 모든 실행이 읽고, 저장은 main · develop의 push에서만 한다(브랜치마다 쌓이지 않게 · 믿는 브랜치만 쓰게).
+#   흐름 시험 검사가 같은 캐시를 읽는다
+# - 실패는 「환경 — 검사 못 함」(패키지 저장소가 요청을 거부)과 「코드 — 고칠 것 있음」으로 갈라 표시한다(scripts/ci/gradle-fetch.sh)
 # - 이 검사는 조기 알림이다. 무료 비공개 저장소는 필수 검사가 없어 병합을 막지 못한다 — 병합 승인 때 사람이 결과를 본다
 # - 저장소 규약 검사와 달리 이 검사는 검사받는 커밋의 코드를 돌리거나 읽는다. 그래서 권한은 저장소 읽기뿐이고
 #   비밀값을 넘기지 않는다(id-token 없음, pull_request_target 안 씀)
@@ -24,7 +27,8 @@ jobs:
     name: 서버 빌드·시험
     if: ${{ !(github.event_name == 'push' && github.event.deleted) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # 내려받기 다시 시도(합 9분)가 들어갈 자리를 둔다
+    timeout-minutes: 30
     steps:
       - name: 저장소 받기(git만)
         env:
@@ -45,19 +49,30 @@ jobs:
           [ -n "${JAVA_HOME_21_X64:-}" ] || { echo "::error title=검사할 수 없음::실행기에 Java 21이 없음"; exit 1; }
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           "$JAVA_HOME_21_X64/bin/java" -version
+      - name: Gradle 캐시 읽기(잠금 파일 · 래퍼 판 기준 — 딱 맞는 것이 없으면 앞 판)
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/api/gradle.lockfile', 'apps/api/gradle/wrapper/gradle-wrapper.properties', 'apps/api/build.gradle.kts') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
       - name: 의존성 내려받기(패키지 저장소가 요청을 거부하면 기다렸다 다시)
+        id: fetch
         working-directory: apps/api
-        run: |
-          set -euo pipefail
-          # 패키지 저장소가 잠깐 요청을 거부(429)하면 빌드가 시작도 못 한다. 내려받기만 따로, 세 번까지 다시 한다.
-          # 시험은 여기서 돌지 않으므로 다시 해도 시험 실패를 가리지 않는다.
-          for wait in 0 45 120; do
-            sleep "$wait"
-            if ./gradlew --no-daemon compileTestJava; then exit 0; fi
-            echo "::warning title=내려받기 다시 함::의존성 내려받기 또는 컴파일 실패 — 잠시 뒤 다시 한다"
-          done
-          echo "::error title=검사할 수 없음::의존성 내려받기 또는 컴파일이 세 번 실패함"
-          exit 1
+        # 내려받기만 따로 한다. 시험은 여기서 돌지 않으므로 다시 해도 시험 실패를 가리지 않는다
+        run: bash ../../scripts/ci/gradle-fetch.sh fetch -- ./gradlew --no-daemon compileTestJava
       - name: 빌드·형식 검사·린트·시험
         working-directory: apps/api
-        run: ./gradlew --no-daemon cleanTest build
+        run: bash ../../scripts/ci/gradle-fetch.sh run -- ./gradlew --no-daemon cleanTest build
+      - name: Gradle 캐시 저장(main · develop의 push에서만 · 딱 맞는 캐시가 없었을 때만)
+        # 시험이 실패해도 받은 것은 남긴다. 내려받기가 실패한 실행은 모자란 캐시가 되므로 저장하지 않는다
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && steps.gradle-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}

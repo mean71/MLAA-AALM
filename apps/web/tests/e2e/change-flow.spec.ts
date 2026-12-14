@@ -21,7 +21,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
   context,
   browser,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(360_000);
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, owner);
   await signupOwnerAndLogin(owner, tag);
@@ -705,6 +705,26 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await panel.getByRole('button', { name: '취소' }).click();
     });
 
+    await test.step('조건을 연달아 빠르게 바꿔도 고른 것이 모두 남는다', async () => {
+      await writer.goto(`/projects/${projectId}/changes`);
+      // 기다리지 않고 잇달아 고른다 — 앞 조건이 덮이면 주소에서 빠진다
+      await writer.getByLabel('상태', { exact: true }).selectOption('모두');
+      await writer.getByLabel('묶기', { exact: true }).selectOption('status');
+      await writer.getByLabel('반영 종류', { exact: true }).selectOption('승인본 변경');
+      await expect(writer).toHaveURL(
+        (url) =>
+          url.searchParams.get('status') === '모두' &&
+          url.searchParams.get('group') === 'status' &&
+          url.searchParams.get('apply') === '승인본 변경',
+      );
+      await writer.getByRole('button', { name: '거르기 풀기' }).click();
+      await writer.getByLabel('묶기', { exact: true }).selectOption('');
+      await expect(writer).toHaveURL(
+        (url) => !url.searchParams.has('apply') && !url.searchParams.has('group'),
+      );
+      await expect(writer.getByLabel('반영 종류', { exact: true })).toHaveValue('');
+    });
+
     await test.step('승인 권한이 없어도 활동 기록을 보는 계정은 승인 줄을 펴서 승인한 사람 · 때를 본다', async () => {
       await writer.goto(`/projects/${projectId}/history?target=${recordId}&kind=요구`);
       const feed = writer.getByRole('table', { name: '기록 줄' });
@@ -768,6 +788,21 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await apply(added.path);
       await writer.goto(recordPath + '?tab=criteria');
       await expect(writer.getByRole('table', { name: '수용 기준' })).toContainText(line);
+
+      // 줄의 릴리스 바꾸기 — 승인본은 그 칸만 바꾸는 변경 요청으로 올라간다
+      const released = await proposeLine(async () => {
+        await writer.getByRole('button', { name: '수용 기준 1 편집' }).click();
+        await writer.getByRole('combobox', { name: '수용 기준 1 릴리스' }).selectOption('미정');
+        await writer.getByLabel(/바꾸려는 이유/).fill('어느 릴리스인지 다시 정한다');
+        await writer.getByRole('button', { name: '변경 요청으로 올리기' }).last().click();
+      });
+      await expect(released.compare).toContainText('미정');
+      await shot(writer, '줄-릴리스-변경-요청');
+      await apply(released.path);
+      await writer.goto(recordPath + '?tab=criteria');
+      await expect(
+        writer.getByRole('table', { name: '수용 기준' }).getByRole('row', { name: /미정/ }),
+      ).toHaveCount(1);
 
       const removed = await proposeLine(async () => {
         await writer.getByRole('button', { name: '수용 기준 1 줄 빼기' }).click();

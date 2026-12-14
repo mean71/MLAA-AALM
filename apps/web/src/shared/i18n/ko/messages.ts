@@ -1466,6 +1466,8 @@ export const messages = {
   'req.line.new.rule': '새 업무 규칙 줄',
   'req.line.number.pending': '저장하면 매겨집니다',
   'req.line.text.of': '{kind} {no} 내용',
+  'req.line.release': '릴리스',
+  'req.line.release.of': '{kind} {no} 릴리스',
   'req.line.verify': '검증 방법',
   'req.line.verify.of': '{kind} {no} 검증 방법',
   'req.line.edit.of': '{kind} {no} 편집',

@@ -3,7 +3,7 @@ import { useAreas } from '../api/areas';
 
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { approveWithPasskey } from '../../foundation/auth';
 import { TraceLinksPanel } from '../../trace';
@@ -23,7 +23,10 @@ import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel'
 import {
   fieldValuesOf,
   isApprovedState,
+  lineReleaseChoices,
   newCriteriaLine,
+  THIS_RELEASE,
+  withRelease,
   PRIORITY_EMPTY,
   readFieldValues,
   REQUIREMENT_STATE_TONE,
@@ -58,6 +61,7 @@ import {
   RecordSection,
 } from '../../foundation/records';
 import { CRITERIA_COLUMNS, REQUIREMENT_SCREEN, RULE_COLUMNS } from '../model/requirement-screen';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 type LineKind = '수용 기준' | '업무 규칙';
 
@@ -88,7 +92,7 @@ export function RequirementDetailPage({
   requirementId: string;
 }) {
   const navigate = useNavigate();
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   // 위쪽이 바뀌어 이 요구에서 다시 볼 것 — 열린 재확인 대상의 수(닫는 곳은 변경 관리)
   const rechecks = useRechecks(projectId, [{ target_id: requirementId }]);
   const tab = DETAIL_TABS.find((item) => item.id === search.get('tab'))?.id ?? 'body';
@@ -107,6 +111,7 @@ export function RequirementDetailPage({
   // 줄 안 편집 — 더하는 중인 줄(구분)이나 고치는 줄(순번). 내용과 검증 방법을 줄 안에서 바로 적는다
   const [lineDraft, setLineDraft] = useState<{ add: LineKind } | { edit: number } | null>(null);
   const [lineVerify, setLineVerify] = useState<string[]>([]);
+  const [lineRelease, setLineRelease] = useState(String(THIS_RELEASE));
   // 수용 기준 탭의 줄 거르기 — 화면 안에서만(조회를 다시 하지 않는다)
   const [methodFilter, setMethodFilter] = useState('');
   const [onlyMissing, setOnlyMissing] = useState(false);
@@ -235,8 +240,8 @@ export function RequirementDetailPage({
    */
   const submitLine = async (
     change:
-      | { kind: 'add'; lineKind: LineKind; text: string; verify: string[] }
-      | { kind: 'edit'; index: number; text: string; verify: string[] }
+      | { kind: 'add'; lineKind: LineKind; text: string; verify: string[]; release?: number }
+      | { kind: 'edit'; index: number; text: string; verify: string[]; release?: number }
       | { kind: 'remove'; index: number },
     reason: string,
   ) => {
@@ -254,16 +259,19 @@ export function RequirementDetailPage({
     // 새 줄에는 번호를 싣지 않는다 — 저장할 때(변경 요청이면 반영할 때) 서버가 매긴다
     const added: CriteriaLine | null =
       change.kind === 'add'
-        ? {
-            ...newCriteriaLine(change.text),
-            'aci.line_kind': change.lineKind,
-            ...(change.verify.length ? { verify_methods: change.verify } : {}),
-          }
+        ? withRelease(
+            {
+              ...newCriteriaLine(change.text),
+              'aci.line_kind': change.lineKind,
+              ...(change.verify.length ? { verify_methods: change.verify } : {}),
+            },
+            change.release,
+          )
         : null;
     try {
       if (approved) {
         const target = change.kind === 'add' ? undefined : lines[change.index];
-        // 줄 하나가 요청 하나 — 더하기는 새 줄 전체, 고치기는 바뀐 칸(내용 · 검증 방법), 빼기는 그 줄 비움
+        // 줄 하나가 요청 하나 — 더하기는 새 줄 전체, 고치기는 바뀐 칸(내용 · 릴리스 · 검증 방법), 빼기는 그 줄 비움
         const changes =
           change.kind === 'add'
             ? [{ path: { array: 'aci_lines', client_line_key: 'n1' }, new_value: added }]
@@ -275,6 +283,18 @@ export function RequirementDetailPage({
                         {
                           path: { field: 'aci.text', array: 'aci_lines', line_id: target?.line_id },
                           new_value: change.text.trim(),
+                        },
+                      ]
+                    : []),
+                  ...(change.release !== target?.['aci.release']
+                    ? [
+                        {
+                          path: {
+                            field: 'aci.release',
+                            array: 'aci_lines',
+                            line_id: target?.line_id,
+                          },
+                          new_value: change.release ?? null,
                         },
                       ]
                     : []),
@@ -311,7 +331,10 @@ export function RequirementDetailPage({
           : change.kind === 'edit'
             ? lines.map((line, index) =>
                 index === change.index
-                  ? { ...line, 'aci.text': change.text.trim(), verify_methods: change.verify }
+                  ? withRelease(
+                      { ...line, 'aci.text': change.text.trim(), verify_methods: change.verify },
+                      change.release,
+                    )
                   : line,
               )
             : lines.filter((_, index) => index !== change.index);
@@ -362,10 +385,11 @@ export function RequirementDetailPage({
   };
   const onSaveLine = lineForm.handleSubmit(({ text, reason }) => {
     if (!lineDraft) return undefined;
+    const release = lineRelease === '미정' ? undefined : Number(lineRelease);
     return submitLine(
       'add' in lineDraft
-        ? { kind: 'add', lineKind: lineDraft.add, text, verify: lineVerify }
-        : { kind: 'edit', index: lineDraft.edit, text, verify: lineVerify },
+        ? { kind: 'add', lineKind: lineDraft.add, text, verify: lineVerify, release }
+        : { kind: 'edit', index: lineDraft.edit, text, verify: lineVerify, release },
       reason,
     );
   });
@@ -376,6 +400,7 @@ export function RequirementDetailPage({
     lineKey.current = null;
     lineForm.reset({ text: line?.['aci.text'] ?? '', reason: '' });
     setLineVerify([...(line?.verify_methods ?? [])]);
+    setLineRelease(line ? String(line['aci.release'] ?? '미정') : String(THIS_RELEASE));
     setLineDraft(draft);
   };
   const cancelLine = () => {
@@ -982,6 +1007,24 @@ export function RequirementDetailPage({
                                       </p>
                                     ) : null}
                                   </div>
+                                );
+                              }
+                              if (key === 'aci.release') {
+                                const current = fresh ? undefined : line['aci.release'];
+                                return (
+                                  <SelectField
+                                    label={
+                                      fresh
+                                        ? t('req.line.release')
+                                        : t('req.line.release.of', { kind, no: numberOf(line) })
+                                    }
+                                    value={lineRelease}
+                                    onChange={(event) => setLineRelease(event.target.value)}
+                                  >
+                                    {lineReleaseChoices(current).map((value) => (
+                                      <option key={value}>{value}</option>
+                                    ))}
+                                  </SelectField>
                                 );
                               }
                               if (key === 'verify_methods') {

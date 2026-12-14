@@ -922,6 +922,29 @@ test('수용 기준 문장 편집은 줄 ID와 검증 방법·등급·릴리스�
   ]);
 });
 
+test('줄의 릴리스는 줄 안에서 순번 · 미정을 고르고, 「미정」은 칸을 비워 저장한다', async () => {
+  renderApp('/projects/p1/requirements/r1?tab=criteria');
+  const table = await screen.findByRole('table', { name: /^수용 기준(?: \d+)?$/ });
+  const sent = () =>
+    (bodyOf('PUT /api/v1/records/r1').field_values as Record<string, unknown>).aci_lines as Array<
+      Record<string, unknown>
+    >;
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 편집' }));
+  const select = within(table).getByRole('combobox', { name: '수용 기준 1 릴리스' });
+  expect(select).toHaveValue('1');
+  fireEvent.change(select, { target: { value: '3' } });
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 저장' }));
+  await waitFor(() => expect(sent()[0]).toMatchObject({ line_id: 1, 'aci.release': 3 }));
+  await waitFor(() => expect(within(table).queryByRole('button', { name: '취소' })).toBeNull());
+
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 편집' }));
+  fireEvent.change(within(table).getByRole('combobox', { name: '수용 기준 1 릴리스' }), {
+    target: { value: '미정' },
+  });
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 저장' }));
+  await waitFor(() => expect(sent()[0]).not.toHaveProperty('aci.release'));
+});
+
 test('검증 방법은 줄 안에서 고르고 줄 빼기는 표 아래에서 한 번 확인한다', async () => {
   renderApp('/projects/p1/requirements/r1?tab=criteria');
   const table = await screen.findByRole('table', { name: /^수용 기준(?: \d+)?$/ });

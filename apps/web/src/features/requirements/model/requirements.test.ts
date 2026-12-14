@@ -1,6 +1,13 @@
 import { expect, test } from 'vitest';
 
-import { type CriteriaLine, requirementPriority, requirementState } from './requirements';
+import {
+  type CriteriaLine,
+  lineReleaseChoices,
+  newCriteriaLine,
+  requirementPriority,
+  requirementState,
+  withRelease,
+} from './requirements';
 
 const line = (
   moscow: string,
@@ -36,4 +43,17 @@ test('요구 상태 — 보류 · 폐기는 입력 값, 그 밖은 승인본이 
     '폐기',
   );
   expect(requirementState({})).toBe('후보');
+});
+
+test('줄의 릴리스 고를 거리 — 1 ~ 5 · 미정, 그 밖의 순번을 이미 가진 줄은 그 값도 든다', () => {
+  expect(lineReleaseChoices(undefined)).toEqual(['1', '2', '3', '4', '5', '미정']);
+  expect(lineReleaseChoices(3)).toEqual(['1', '2', '3', '4', '5', '미정']);
+  expect(lineReleaseChoices(8)).toEqual(['1', '2', '3', '4', '5', '8', '미정']);
+});
+
+test('줄의 릴리스를 「미정」으로 두면 칸을 비운다', () => {
+  const line = newCriteriaLine('한 줄');
+  expect(withRelease(line, 2)['aci.release']).toBe(2);
+  expect(withRelease(line, undefined)).not.toHaveProperty('aci.release');
+  expect(line['aci.release']).toBe(1);
 });

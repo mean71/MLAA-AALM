@@ -214,6 +214,16 @@ export function valueText(value: unknown, names?: (id: string) => string | undef
   return String(value);
 }
 
+/** 바뀌는 칸 하나의 값 — 줄의 릴리스 칸이 비면 「미정」 */
+export function changedValueText(
+  field: string | null | undefined,
+  value: unknown,
+  names?: (id: string) => string | undefined,
+): string {
+  if (field === 'aci.release' && (value === null || value === undefined)) return '미정';
+  return valueText(value, names);
+}
+
 function same(a: unknown, b: unknown): boolean {
   return valueText(a) === valueText(b);
 }

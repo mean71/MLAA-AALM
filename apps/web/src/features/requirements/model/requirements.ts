@@ -78,6 +78,22 @@ export const THIS_RELEASE = 1;
 /** 거르기 · 현황에서 고르는 릴리스 — 순번과 「미정」(비운 줄) */
 export const RELEASE_CHOICES = ['1', '2', '3', '4', '5', '미정'] as const;
 
+/** 줄에서 고르는 릴리스 — 「1 ~ 5 · 미정」. 이미 그 밖의 순번이면 그 값도 고를 거리에 든다 */
+export function lineReleaseChoices(current: number | undefined): string[] {
+  const value = current === undefined ? undefined : String(current);
+  const choices: string[] = [...RELEASE_CHOICES];
+  if (value && !choices.includes(value)) choices.splice(choices.length - 1, 0, value);
+  return choices;
+}
+
+/** 줄의 릴리스를 바꾼 새 줄 — 「미정」은 칸을 비운다 */
+export function withRelease(line: CriteriaLine, release: number | undefined): CriteriaLine {
+  const next: CriteriaLine = { ...line };
+  if (release === undefined) delete next['aci.release'];
+  else next['aci.release'] = release;
+  return next;
+}
+
 /**
  * 새 수용 기준 줄 — 줄 ID와 번호는 서버가 매긴다(번호를 보내지 않는다. 걷어낸 줄의 번호를 다시 쓰지 않게 서버가
  * 그 요구에서 쓴 가장 큰 번호의 다음을 준다).

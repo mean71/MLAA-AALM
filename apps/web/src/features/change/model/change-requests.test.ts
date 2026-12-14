@@ -7,6 +7,7 @@ import {
   pathOf,
   recordPath,
   resubmitValues,
+  changedValueText,
   valueText,
   type ChangeRequest,
 } from './change-requests';
@@ -107,4 +108,11 @@ test('글로 적은 칸 경로를 구조로 읽는다', () => {
   });
   expect(pathOf('req.group')).toEqual({ field: 'req.group' });
   expect(kindName('요구사항 문서')).toBe('기능 영역');
+});
+
+test('바뀌는 칸이 줄의 릴리스이고 비었으면 「미정」', () => {
+  expect(changedValueText('aci.release', null)).toBe('미정');
+  expect(changedValueText('aci.release', undefined)).toBe('미정');
+  expect(changedValueText('aci.release', 2)).toBe('2');
+  expect(changedValueText('aci.moscow', null)).toBe('');
 });

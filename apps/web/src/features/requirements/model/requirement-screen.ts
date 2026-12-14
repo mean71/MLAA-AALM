@@ -4,6 +4,8 @@ import { APPLICABLE_FIELDS, PRIORITY_EMPTY, PRIORITY_ORDER } from './requirement
 /** 줄 번호 · 내용 · 검증 방법 — 요구의 줄 표가 함께 쓰는 열 */
 const LINE_NO = { key: 'aci.line_no', label: '번호' } as const;
 const LINE_TEXT = { key: 'aci.text', label: '내용' } as const;
+/** 줄의 릴리스 — 비운 줄은 「미정」 */
+const LINE_RELEASE = { key: 'aci.release', label: '릴리스', empty: '미정' };
 const LINE_VERIFY = { key: 'verify_methods', label: '검증 방법', empty: '미정' } as const;
 
 /**
@@ -114,5 +116,10 @@ export const REQUIREMENT_SCREEN: KindScreen = {
 };
 
 /** 수용 기준 탭의 줄 표 열 — 수용 기준에는 검증 방법, 업무 규칙에는 없음 */
-export const CRITERIA_COLUMNS = [{ ...LINE_NO, mono: true }, LINE_TEXT, LINE_VERIFY] as const;
-export const RULE_COLUMNS = [{ ...LINE_NO, mono: true }, LINE_TEXT] as const;
+export const CRITERIA_COLUMNS = [
+  { ...LINE_NO, mono: true },
+  LINE_TEXT,
+  LINE_RELEASE,
+  LINE_VERIFY,
+] as const;
+export const RULE_COLUMNS = [{ ...LINE_NO, mono: true }, LINE_TEXT, LINE_RELEASE] as const;

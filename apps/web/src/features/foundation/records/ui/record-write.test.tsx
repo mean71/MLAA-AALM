@@ -383,3 +383,42 @@ test('목록 틀의 묶기는 묶음 머리를 세우고 모두 접고 편다', 
   fireEvent.click(screen.getByRole('button', { name: '모두 펴기' }));
   expect(screen.getByText('b1')).toBeInTheDocument();
 });
+
+test('칸 입력 자리를 넘긴 칸은 화면이 그린 입력으로 받고, 값 · 검사 · 저장은 틀이 그대로 맡는다', async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  render(
+    <RecordEditor
+      screen={KIND}
+      title="경로 더하기"
+      initialTitle="새 경로"
+      initialValues={{ 'k.method': 'GET' }}
+      submitLabel="저장"
+      onSave={save}
+      onClose={() => {}}
+      fieldInputs={{
+        'k.path': ({ field, value, error, onChange }) => (
+          <div role="group" aria-label={`${field.label} 두 단계`}>
+            <button type="button" onClick={() => onChange('/picked')}>
+              고르기
+            </button>
+            <span>{typeof value === 'string' ? value : '없음'}</span>
+            {error ? <span role="alert">{error}</span> : null}
+          </div>
+        ),
+      }}
+    />,
+  );
+  // 넘기지 않은 칸은 기본 입력 그대로
+  expect(screen.getByLabelText('메서드')).toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: '경로' })).not.toBeInTheDocument();
+  // 필수 칸을 비운 채 저장하면 틀의 검사 글이 그 칸의 입력에 간다
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  const group = screen.getByRole('group', { name: '경로 두 단계' });
+  expect(await within(group).findByRole('alert')).toBeInTheDocument();
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '고르기' }));
+  expect(screen.getByText('/picked')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(save.mock.calls[0]![1]).toMatchObject({ 'k.method': 'GET', 'k.path': '/picked' });
+});

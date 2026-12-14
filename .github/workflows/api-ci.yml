@@ -62,10 +62,12 @@ jobs:
       - name: 의존성 내려받기(패키지 저장소가 요청을 거부하면 기다렸다 다시)
         id: fetch
         working-directory: apps/api
-        # 내려받기만 따로 한다. 시험은 여기서 돌지 않으므로 다시 해도 시험 실패를 가리지 않는다
-        run: bash ../../scripts/ci/gradle-fetch.sh fetch -- ./gradlew --no-daemon compileTestJava
+        # 시험만 뺀 빌드 전체를 먼저 돌려, 형식 검사기 · 린터처럼 빌드 도중에야 받는 것까지 여기서 받는다.
+        # 시험은 여기서 돌지 않으므로 다시 해도 시험 실패를 가리지 않는다
+        run: bash ../../scripts/ci/gradle-fetch.sh fetch -- ./gradlew --no-daemon build compileTestJava -x test
       - name: 빌드·형식 검사·린트·시험
         working-directory: apps/api
+        # 시험이 시작되기 전에 패키지 저장소가 거부하면 다시 한다. 시험이 시작된 뒤에는 다시 하지 않는다
         run: bash ../../scripts/ci/gradle-fetch.sh run -- ./gradlew --no-daemon cleanTest build
       - name: Gradle 캐시 저장(main · develop의 push에서만 · 딱 맞는 캐시가 없었을 때만)
         # 시험이 실패해도 받은 것은 남긴다. 내려받기가 실패한 실행은 모자란 캐시가 되므로 저장하지 않는다

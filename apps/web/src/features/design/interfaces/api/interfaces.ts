@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 
 import {
   getProjectsProjectIdInterfacesErrorCodesOptions,
@@ -7,6 +7,7 @@ import {
   getProjectsProjectIdInterfacesSummaryOptions,
   getRecordsRecordIdInterfaceLinksOptions,
   getRecordsRecordIdInterfaceOptions,
+  getRecordsRecordIdOptions,
   getProjectsProjectIdRecordsOptions,
 } from '../../../../shared/api/generated/@tanstack/react-query.gen';
 import type { InterfaceListQuery } from '../model/interfaces';
@@ -129,4 +130,18 @@ export function useColumnChoicePage(projectId: string, keyword: string, page: nu
       ),
     }),
   });
+}
+
+/** 가리킨 기록들의 이름 — 그 기록마다 한 번(같은 ID는 한 번). 종류 전부를 읽지 않고 가리킨 것만 읽을 때 쓴다 */
+export function useRecordNames(ids: readonly string[]): (id: string) => string {
+  const unique = [...new Set(ids.filter(Boolean))];
+  const results = useQueries({
+    queries: unique.map((id) => getRecordsRecordIdOptions({ path: { record_id: id } })),
+  });
+  return (id: string) => {
+    if (!id) return '미정';
+    const found = results[unique.indexOf(id)];
+    if (found?.data) return found.data.title ?? found.data.no;
+    return found?.isError ? '읽지 못함' : '…';
+  };
 }

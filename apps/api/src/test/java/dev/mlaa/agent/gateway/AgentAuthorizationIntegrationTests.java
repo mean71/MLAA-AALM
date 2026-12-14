@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.mlaa.foundation.auth.config.AgentOAuthProperties;
+import dev.mlaa.global.port.AgentSecurityPort;
 import dev.mlaa.global.testing.CapturingMail;
 import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
@@ -35,6 +36,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -63,6 +65,8 @@ class AgentAuthorizationIntegrationTests {
   @Autowired dev.mlaa.global.config.AuthProperties auth;
   @Autowired dev.mlaa.global.config.SessionProperties sessionProperties;
   @Autowired AgentOAuthProperties oauth;
+  // 입구를 시험 중에 닫았다 여는 데만 쓴다 — 그 밖에는 실제 값(열림) 그대로
+  @MockitoSpyBean AgentSecurityPort agents;
 
   private PasskeyFlows flows;
   private Cookie owner;
@@ -687,6 +691,49 @@ class AgentAuthorizationIntegrationTests {
     assertThat(asApp(null)).containsExactly(0L, 0L);
     assertThat(asApp(hex)).containsExactly(1L, 0L);
     assertThat(asApp("00".repeat(32))).containsExactly(0L, 0L);
+  }
+
+  // ------------------------------------------------------------------ 입구 닫기 · 다시 열기
+
+  @Test
+  void 입구를_닫으면_전부_없는_경로이고_다시_열면_남은_연결이_그대로_쓰인다() throws Exception {
+    JsonNode tokens = connect(project, admin, true);
+    String access = tokens.path("access_token").asString();
+    String refresh = tokens.path("refresh_token").asString();
+    long audits = count("select count(*) from mlaa.audit_log");
+    long accessLogs = count("select count(*) from mlaa.agent_access_log");
+    long requests = count("select count(*) from mlaa.agent_authorization_request");
+
+    org.mockito.Mockito.doReturn(false).when(agents).entryOpen();
+    List<MockHttpServletResponse> closed =
+        List.of(
+            mvc.perform(get("/.well-known/oauth-authorization-server")).andReturn().getResponse(),
+            mvc.perform(get("/.well-known/oauth-protected-resource/api/mcp/p/" + project))
+                .andReturn()
+                .getResponse(),
+            authorize(request(project)),
+            token(refreshGrant(refresh)),
+            revoke(access),
+            revoke(refresh),
+            mcp(project, access, "tools/list", Map.of()));
+    for (MockHttpServletResponse response : closed) {
+      assertThat(response.getStatus()).isEqualTo(404);
+      assertThat(response.getContentType()).startsWith("application/problem+json");
+    }
+    // 닫힌 동안에는 기록 · 요청 줄이 생기지 않고 연결 · 토큰은 그대로
+    assertThat(count("select count(*) from mlaa.audit_log")).isEqualTo(audits);
+    assertThat(count("select count(*) from mlaa.agent_access_log")).isEqualTo(accessLogs);
+    assertThat(count("select count(*) from mlaa.agent_authorization_request")).isEqualTo(requests);
+    assertThat(count("select count(*) from mlaa.agent_connection where revoked_at is not null"))
+        .isZero();
+    // 사람 쪽 연결 목록은 닫혀도 열린다
+    String path = "/api/v1/projects/" + project + "/agent-connections";
+    JsonNode page = body(mvc.perform(get(path).cookie(admin)).andReturn().getResponse());
+    assertThat(page.path("items").get(0).path("state").asString()).isEqualTo("유효");
+
+    org.mockito.Mockito.doReturn(true).when(agents).entryOpen();
+    assertThat(entryStatus(project, tokens)).isEqualTo(200);
+    assertThat(token(refreshGrant(refresh)).getStatus()).isEqualTo(200);
   }
 
   // ------------------------------------------------------------------ 도우미

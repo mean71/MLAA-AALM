@@ -5,6 +5,8 @@
 # 하지 않는 일: DB 변경 파일 적용(담당이 db-first-setup.ps1 -Stage migrate — 변경 파일용 비밀번호는 이 프로필이 읽지 못함),
 #              비밀값 읽기 · 출력, 운영(prod).
 # 예) powershell -NoProfile -File infra/scripts/deploy-test.ps1 -Env test -Profile <시연 실행 프로필> -AccountLast4 1234 -ImageDigest sha256:<64자리>
+# 에이전트 발견 경로 확인(-AgentEntry Skip · Off · On, 기본 Skip): 바깥 확인 뒤 7)로 본다 — 모드의 뜻은 lib/outside-check.ps1 머리.
+#   앞단에 발견 경로가 들어간 뒤로는 입구 상태대로 Off 또는 On을 준다. 앞단 · nginx만 바꾼 뒤에는 check-outside.ps1을 혼자 돌린다.
 # 첫 서비스 관리자 설치(-Bootstrap, 첫 배포 뒤 한 번): 지금 배포된 지문의 이미지를 서버가 일회용 컨테이너로 설치 명령 한 번 돌린다
 #   (같은 배포 문서의 방식 bootstrap). 첫 관리자 이름 · 주소는 서버가 SSM bootstrap/name · email 에서 직접 읽는다 — 이 프로필은 이름이 있는지만 본다.
 #   링크를 다시 보내려면 -Bootstrap -Resend. 종료 코드: 0 끝남 · 1 멈춤(바뀐 것 없음) · 2 메일 실패(만든 것은 남음) · 3 시작하지 않음 · 그 밖 실패
@@ -20,11 +22,13 @@ param(
     [switch]$Resend,
     [switch]$Seed,
     [string]$Round,
+    [string]$AgentEntry = 'Skip',
     [switch]$Execute
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 . (Join-Path $PSScriptRoot 'lib/demo-common.ps1')
+. (Join-Path $PSScriptRoot 'lib/outside-check.ps1')
 
 $script:RenderEnvPath = 'infra/scripts/render-env.sh'
 $script:DeployDocument = 'mk1-test-deploy'
@@ -39,6 +43,8 @@ function Get-DeployPlan {
     if ($Options.Seed) { throw '-Seed(시연 씨앗 회차)는 아직 구현 전이다 — 씨앗 실행 명령 · 입력 위치 · 서버 역할 읽기 권한이 들어온 뒤 연다' }
     if ($Options.Rollback -and $Options.ImageDigest) { throw '-Rollback 은 직전 지문을 스스로 읽는다 — -ImageDigest 와 함께 주지 않는다' }
     if (-not $Options.Rollback) { Assert-ImageDigest $Options.ImageDigest }
+    $agentEntry = 'Skip'; if ($Options.AgentEntry) { $agentEntry = [string]$Options.AgentEntry }
+    Assert-AgentEntryMode $agentEntry
 
     $cfg = Read-DemoEnvFile $Options.RepoRoot $Options.Environment
     $account = Assert-DemoAccount -Profile $Options.Profile -AccountLast4 $Options.AccountLast4
@@ -54,6 +60,12 @@ function Get-DeployPlan {
     $document = Get-DemoConfigValue -Name 'deploy-document' -Profile $p
     $deployed = Get-DemoConfigValue -Name 'deployed-image' -Profile $p -Optional
     $previous = Get-DemoConfigValue -Name 'previous-image' -Profile $p -Optional
+    # 에이전트 입구 켜는 값 — 서버 환경 파일 스크립트가 읽는 그 값. 확인 모드와 어긋나면 바꾸기 전에 멈춘다
+    $entryValue = Get-DemoConfigValue -Name 'agent-mcp-enabled' -Profile $p -Optional
+    $entryState = Get-AgentEntryState $entryValue
+    if ($agentEntry -ne 'Skip' -and $agentEntry -ne $entryState) {
+        throw "-AgentEntry $agentEntry 인데 설정 값 config/agent-mcp-enabled 는 $(Format-AgentEntryValue $entryValue) — 입구가 $entryState 로 뜬다. 값이나 -AgentEntry 를 맞춘다"
+    }
 
     if ($repoUri -notmatch '/mk1-test-api$') { throw '이미지 저장소가 시연 저장소(mk1-test-api)가 아니다' }
     foreach ($b in @($bundles, $webBucket)) { if ($b -notmatch '^mk1-test-[a-z0-9.-]+$') { throw "버킷 이름이 시연 앞머리(mk1-test-)가 아니다: $b" } }
@@ -84,8 +96,20 @@ function Get-DeployPlan {
         RepoUri = $repoUri; Bundles = $bundles; WebBucket = $webBucket; Distribution = $distribution
         Instance = $instance; Document = $document
         RenderEnv = $renderFull; RenderEnvSha = (Get-FileSha256 $renderFull)
-        Rollback = [bool]$Options.Rollback
+        Rollback = [bool]$Options.Rollback; AgentEntry = $agentEntry; EntryValue = $entryValue
     }
+}
+
+# 켜는 값 → 입구 상태. 서버 환경 파일 스크립트와 같은 규칙: 없음 · false = 꺼짐, true = 켜짐, 그 밖 낱말은 서버가 뜨지 못한다
+function Get-AgentEntryState([string]$Value) {
+    if ([string]::IsNullOrEmpty($Value) -or $Value -ceq 'false') { return 'Off' }
+    if ($Value -ceq 'true') { return 'On' }
+    throw "설정 값 config/agent-mcp-enabled 가 true · false 가 아니다 — 서버 환경 파일 스크립트가 멈춘다. 값을 고친다"
+}
+function Format-AgentEntryValue([string]$Value) {
+    if ([string]::IsNullOrEmpty($Value)) { return '없음(꺼짐)' }
+    if ($Value -ceq 'true') { return 'true(켜짐)' }
+    return "$Value(꺼짐)"
 }
 
 function Show-DeployPlan {
@@ -99,7 +123,8 @@ function Show-DeployPlan {
         @('지금 배포된 지문', $now),
         @('서버', $Plan.Instance),
         @('화면 버킷 · 배포', "$($Plan.WebBucket) · $($Plan.Distribution)"),
-        @('서버 스크립트', "$($script:RenderEnvPath) sha256 $($Plan.RenderEnvSha)")
+        @('서버 스크립트', "$($script:RenderEnvPath) sha256 $($Plan.RenderEnvSha)"),
+        @('에이전트 입구 설정 값', (Format-AgentEntryValue $Plan.EntryValue))
     )
     $changes = @(
         "s3://$($Plan.Bundles)/infra/render-env.sh 를 위 판으로 올림",
@@ -107,7 +132,8 @@ function Show-DeployPlan {
         "화면: s3://$($Plan.Bundles)/web/$($Plan.Commit)/ → s3://$($Plan.WebBucket)/ 동기화(지운 파일도 지움, release.json 제외)",
         "CloudFront 무효화 /* ($($Plan.Distribution))",
         "config/previous-image ← $now · config/deployed-image ← 새 지문 (이름표 mk1:project · mk1:env · mk1:managed-by)",
-        "바깥 확인: https://$($Plan.Host)/ = 200 · https://$($Plan.Host)/api/v1/me = 401"
+        "바깥 확인: https://$($Plan.Host)/ = 200 · https://$($Plan.Host)/api/v1/me = 401",
+        "발견 경로 확인: -AgentEntry $($Plan.AgentEntry)"
     )
     Write-DemoPlan -Title "시연 배포 미리보기" -Account $Plan.Account -Profile $Plan.Profile -Rows $rows -Changes $changes -Execute $Execute
 }
@@ -274,6 +300,13 @@ function Invoke-DeployTest {
     Set-DeployMarker $plan 'deployed-image' $plan.Digest ([bool]$plan.Deployed)
     Write-Host '6) 바깥 확인'
     $result = Test-DeployOutside $plan
+    Write-Host '7) 발견 경로 확인'
+    try {
+        $discovery = Test-AgentDiscovery -PublicHost $plan.Host -Mode $plan.AgentEntry
+    } catch {
+        throw "$($_.Exception.Message). 배포는 끝났다(화면 200 · /api/v1/me 401). 입구를 켠 배포면 켜는 값을 false로 하고 같은 지문으로 다시 띄운다 · 앞단 경로가 없으면 앞단 묶음을 먼저"
+    }
+    Write-Host "   $discovery"
     Write-Host "끝: $result · 배포 지문 $($plan.Digest) · 되돌릴 곳 $($plan.Deployed)"
     return $plan
 }
@@ -282,7 +315,7 @@ if ($MyInvocation.InvocationName -ne '.') {
     $r = Invoke-DeployTest @{
         RepoRoot = $repoRoot; Environment = $Environment; Profile = $Profile; AccountLast4 = $AccountLast4
         ImageDigest = $ImageDigest; Rollback = [bool]$Rollback; Bootstrap = [bool]$Bootstrap; Resend = [bool]$Resend; Seed = [bool]$Seed
-        Round = $Round; Execute = [bool]$Execute
+        Round = $Round; AgentEntry = $AgentEntry; Execute = [bool]$Execute
     }
     # 설치는 서버의 종료 코드를 그대로 돌려준다(0 끝남 · 1 멈춤 · 2 메일 실패 · 3 시작하지 않음)
     if ($r -and $r.PSObject.Properties['ExitCode']) { exit $r.ExitCode }

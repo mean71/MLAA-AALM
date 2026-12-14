@@ -18,6 +18,7 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.header.HeaderWriterFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
@@ -60,6 +61,8 @@ public class SecurityConfig {
       AgentSecurityPort agents)
       throws Exception {
     http.securityMatcher("/api/oauth2/**", "/.well-known/oauth-authorization-server")
+        .addFilterAfter(
+            new AgentEntryClosedFilter(agents::entryOpen, problems), HeaderWriterFilter.class)
         .authorizeHttpRequests(requests ->
             requests
                 .requestMatchers("/api/oauth2/consent")
@@ -93,9 +96,14 @@ public class SecurityConfig {
   /** 에이전트 입구 — 접근 토큰만(확인은 입구가 한다). 세션 쿠키는 보지 않는다 */
   @Bean
   @Order(2)
-  SecurityFilterChain agentEntryChain(HttpSecurity http, AgentSecurityPort agents)
+  SecurityFilterChain agentEntryChain(
+      HttpSecurity http,
+      @Qualifier("handlerExceptionResolver") HandlerExceptionResolver problems,
+      AgentSecurityPort agents)
       throws Exception {
     http.securityMatcher("/api/mcp/**", "/.well-known/oauth-protected-resource/**")
+        .addFilterAfter(
+            new AgentEntryClosedFilter(agents::entryOpen, problems), HeaderWriterFilter.class)
         .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
         .sessionManagement(
             sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

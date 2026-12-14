@@ -367,7 +367,11 @@ describe('화면 — 보안 응답 머리', () => {
     t.hasResourceProperties('AWS::CloudFront::Distribution', {
       DistributionConfig: {
         DefaultCacheBehavior: Match.objectLike({ ResponseHeadersPolicyId: ref }),
-        CacheBehaviors: [Match.objectLike({ PathPattern: '/api/*', ResponseHeadersPolicyId: ref })],
+        CacheBehaviors: [
+          Match.objectLike({ PathPattern: '/api/*', ResponseHeadersPolicyId: ref }),
+          Match.objectLike({ PathPattern: '/.well-known/oauth-authorization-server*', ResponseHeadersPolicyId: ref }),
+          Match.objectLike({ PathPattern: '/.well-known/oauth-protected-resource*', ResponseHeadersPolicyId: ref }),
+        ],
       },
     });
   });
@@ -379,6 +383,44 @@ describe('화면 — 보안 응답 머리', () => {
           ContentSecurityPolicy: { ContentSecurityPolicy: "frame-ancestors 'none'", Override: false },
         }),
       },
+    });
+  });
+
+  describe('OAuth 발견 경로 둘은 서버로', () => {
+    const CACHING_DISABLED = '4135ea2d-6df8-44a3-9df3-4b5a84be39ad'; // 관리 캐시 정책 CachingDisabled
+    const config = () => {
+      const t = template();
+      const dist = Object.values(t.findResources('AWS::CloudFront::Distribution'))[0] as any;
+      return dist.Properties.DistributionConfig;
+    };
+    const behavior = (c: any, pattern: string) => c.CacheBehaviors.find((b: any) => b.PathPattern === pattern);
+    const PATTERNS = ['/.well-known/oauth-authorization-server*', '/.well-known/oauth-protected-resource*'];
+
+    test.each(PATTERNS)('%s — /api/* 와 같은 서버 원본 · 담지 않음 · 되쓰기 함수 없음', (pattern) => {
+      const c = config();
+      const api = behavior(c, '/api/*');
+      const b = behavior(c, pattern);
+      expect(b).toBeDefined();
+      expect(b.TargetOriginId).toBe(api.TargetOriginId);
+      expect(b.TargetOriginId).not.toBe(c.DefaultCacheBehavior.TargetOriginId);
+      expect(b.CachePolicyId).toBe(CACHING_DISABLED);
+      expect(b.FunctionAssociations).toBeUndefined();
+      expect(b.ViewerProtocolPolicy).toBe('https-only');
+    });
+
+    test.each(PATTERNS)('%s — 읽기 메서드만, 쿠키 · 질의 · 보는 쪽 머리를 넘기지 않음(원본 요청 정책 없음)', (pattern) => {
+      const b = behavior(config(), pattern);
+      expect(b.AllowedMethods).toEqual(['GET', 'HEAD']);
+      expect(b.OriginRequestPolicyId).toBeUndefined();
+    });
+
+    test('서버 원본은 하나 — 확인 머리를 붙인 같은 원본을 세 행동이 같이 쓴다', () => {
+      const c = config();
+      const custom = c.Origins.filter((o: any) => o.CustomOriginConfig);
+      expect(custom).toHaveLength(1);
+      expect(custom[0].DomainName).toBe(testCtx.originHost);
+      expect(custom[0].OriginCustomHeaders.map((h: any) => h.HeaderName)).toEqual(['X-Origin-Verify']);
+      expect(c.CacheBehaviors).toHaveLength(3);
     });
   });
 });

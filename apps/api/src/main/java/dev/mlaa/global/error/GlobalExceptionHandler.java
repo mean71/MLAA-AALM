@@ -2,9 +2,11 @@ package dev.mlaa.global.error;
 
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
+import java.sql.SQLException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -30,6 +32,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
   private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+  /** PostgreSQL 교착 · 잠금 얻기 실패 상태 코드 */
+  private static final String DEADLOCK = "40P01";
+
+  private static final String LOCK_NOT_AVAILABLE = "55P03";
+
+  private static final String LOCK_CONFLICT_DETAIL = "다른 저장과 겹쳤습니다 — 잠시 뒤 다시 시도해 주세요";
+
   @ExceptionHandler(MlaaException.class)
   ResponseEntity<ProblemDetail> onProblem(MlaaException ex) {
     ProblemDetail body = ProblemWriter.body(ex.errorCode(), ex.detail());
@@ -49,8 +58,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return respond(ErrorCode.ACTION_NOT_PERMITTED, null);
   }
 
+  /**
+   * DB가 교착을 끊었거나 잠금을 얻지 못한 쓰기 — 트랜잭션은 통째로 되돌려져 남은 것이 없다. 다른 저장과 겹친 것이므로 서버 오류가 아니라 409로 다시 시도하게 한다.
+   */
+  @ExceptionHandler(PessimisticLockingFailureException.class)
+  ResponseEntity<ProblemDetail> onLockFailure(PessimisticLockingFailureException ex) {
+    return lockConflict(ex);
+  }
+
   @ExceptionHandler(Exception.class)
   ResponseEntity<ProblemDetail> onUnexpected(Exception ex) {
+    // 변환되지 않고 감싸여 온 교착(40P01) · 잠금 실패(55P03)도 같이 다룬다
+    if (lockFailureState(ex)) {
+      return lockConflict(ex);
+    }
     log.error("처리하지 못한 오류", ex);
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
         .body(ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR));
@@ -85,6 +106,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                     error.getDefaultMessage() == null ? code.title() : error.getDefaultMessage()))
             .toList());
     return handleExceptionInternal(ex, body, headers, code.status(), request);
+  }
+
+  private static ResponseEntity<ProblemDetail> lockConflict(Exception ex) {
+    log.warn("다른 저장과 겹쳐 DB가 이 쓰기를 되돌림 — 409로 답함: {}", ex.getClass().getName());
+    return respond(ErrorCode.VERSION_CONFLICT, LOCK_CONFLICT_DETAIL);
+  }
+
+  private static boolean lockFailureState(Throwable ex) {
+    // 원인 사슬이 돌아도 끝나도록 깊이를 둔다
+    Throwable at = ex;
+    for (int depth = 0; at != null && depth < 16; depth++, at = at.getCause()) {
+      if (at instanceof PessimisticLockingFailureException) {
+        return true;
+      }
+      if (at instanceof SQLException sql
+          && (DEADLOCK.equals(sql.getSQLState()) || LOCK_NOT_AVAILABLE.equals(sql.getSQLState()))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static ResponseEntity<ProblemDetail> respond(ErrorCode code, @Nullable String detail) {

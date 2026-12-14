@@ -20,6 +20,7 @@ import { Checkbox, SelectField, TextField, TextareaField } from '../../../shared
 import { Icon } from '../../../shared/ui/icon/icon';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 import {
   fieldValuesOf,
   isApprovedState,

@@ -1,4 +1,4 @@
-// ⑤-2 화면 — 파일 버킷(S3) + CloudFront(화면은 버킷, /api/* 는 서버) + 호스트 이름 기록.
+// ⑤-2 화면 — 파일 버킷(S3) + CloudFront(화면은 버킷, /api/* 와 OAuth 발견 경로 둘은 서버) + 호스트 이름 기록.
 // 화면의 「없는 경로 → index.html」는 CloudFront 함수로 한다. 배포 전체의 오류 응답 바꾸기(403/404 → 200)를 쓰면
 // API의 403·404(권한 없음·없는 자료)까지 index.html로 바뀌므로 쓰지 않는다.
 import * as cdk from 'aws-cdk-lib';
@@ -69,6 +69,22 @@ export class WebStack extends cdk.Stack {
     // test는 SSM String(config/origin-verify)에서 읽는다 [제안 — 담당·아키텍처 확인 전]
     const originVerify = ssm.StringParameter.valueForStringParameter(this, `${ctx.ssmPrefix}/config/origin-verify`);
 
+    const server = new origins.HttpOrigin(ctx.originHost, {
+      protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+      customHeaders: { 'X-Origin-Verify': originVerify },
+    });
+
+    // 바깥 에이전트 프로그램이 연결 전에 읽는 OAuth 발견 문서 둘(인가 서버 · 보호 자원 메타데이터). 기본 행동으로 가면
+    // 되쓰기 함수가 index.html을 돌려주어 발견이 실패한다. 끝의 * 는 경로를 붙인 꼴과 뿌리 꼴도 앱의 404로 받게 한다.
+    // 입력이 없는 문서라 쿠키 · 질의 · 보는 쪽 머리를 넘기지 않고(원본 요청 정책 없음), 켜고 끄기가 바로 보이게 담아 두지 않는다
+    const discovery: cloudfront.BehaviorOptions = {
+      origin: server,
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+      cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+      responseHeadersPolicy: securityHeaders,
+    };
+
     this.distribution = new cloudfront.Distribution(this, 'Cdn', {
       domainNames: [ctx.host],
       certificate: webCert.certificate,
@@ -84,16 +100,15 @@ export class WebStack extends cdk.Stack {
       },
       additionalBehaviors: {
         '/api/*': {
-          origin: new origins.HttpOrigin(ctx.originHost, {
-            protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
-            customHeaders: { 'X-Origin-Verify': originVerify },
-          }),
+          origin: server,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
           allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
           responseHeadersPolicy: securityHeaders,
         },
+        '/.well-known/oauth-authorization-server*': discovery,
+        '/.well-known/oauth-protected-resource*': discovery,
       },
     });
 

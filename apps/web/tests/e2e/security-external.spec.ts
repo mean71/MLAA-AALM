@@ -222,6 +222,41 @@ test('위협을 적고 대응책을 잇고, 외부 연계의 전문 항목을 �
     await shot(member, 'external-compare');
   });
 
+  await test.step('추적 링크 탭은 이 연계에 이어진 기록을 위아래로 읽고, 줄을 눌러 그 기록을 연다', async () => {
+    const externals = await member.evaluate(async (id) => {
+      const response = await fetch(`/api/v1/projects/${id}/records?kind=외부 연계`);
+      return (await response.json()) as { items: { id: string }[] };
+    }, projectId);
+    const query = await send(member, 'POST', `/api/v1/projects/${projectId}/records`, {
+      kind: '조회 정의',
+      title: '인증 메일 받을 계정',
+      field_values: { 'qry.purpose': '인증 메일을 받을 계정', 'qry.scope': '그 계정만' },
+    });
+    expect(query.status).toBe(201);
+    const linked = await send(member, 'POST', '/api/v1/trace-links', {
+      from_id: externals.items[0].id,
+      to_id: query.body.id,
+      to_ver: 1,
+      kind: '관련',
+    });
+    expect(linked.status).toBe(201);
+    const detail = member.getByRole('complementary', { name: /^EXT-\d+ 인증 번호 메일 보내기$/ });
+    await detail
+      .getByRole('tablist', { name: /^EXT-\d+의 탭$/ })
+      .getByRole('tab', { name: '추적 링크' })
+      .click();
+    // 위쪽 = 따르는 조회 정의, 아래쪽 = 상대 시스템 요소(딸린 전문 항목은 빠짐)
+    await expect(detail.locator('[data-design-id="PG-DSN-33:n-lk"]')).toHaveText(
+      '위쪽 1 · 아래쪽 1',
+    );
+    const up = detail.getByRole('region', { name: '위쪽 표' });
+    await expect(up.getByRole('row')).toHaveCount(2);
+    await expect(detail.getByRole('region', { name: '아래쪽 표' })).toContainText('메일 서비스');
+    await shot(member, 'external-links');
+    await up.getByRole('link', { name: /인증 메일 받을 계정/ }).click();
+    await expect(member).toHaveURL(/view=ops/);
+  });
+
   await test.step('조회자에게는 만들기 · 편집 · 삭제 · 잇기 단추가 없다', async () => {
     await page.reload();
     const account = await issueMember(page, `${tag}-v`, '조회자', projectName);

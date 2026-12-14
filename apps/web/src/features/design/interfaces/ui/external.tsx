@@ -207,7 +207,7 @@ const HISTORY_IDS = {
   audit: 'PG-DSN-33:t-log',
 } as const;
 
-/** 연계 하나의 추적 — 위쪽(따르는 요구 · 결정) · 아래쪽(쓰는 화면 · 시험 · 작업). 읽기만 */
+/** 연계 하나의 추적 — 위쪽(따르는 요구 · 결정 · 조회 정의) · 아래쪽(그 밖 — 상대 시스템 · 화면 · 시험 · 작업). 읽기만 */
 function ExternalLinks({ projectId, recordId }: { projectId: string; recordId: string }) {
   return (
     <div className="flex flex-col gap-4">
@@ -222,8 +222,9 @@ function ExternalLinks({ projectId, recordId }: { projectId: string; recordId: s
         side="up"
         designId="PG-DSN-33:t-lkup"
         text={{
-          heading: '따르는 것(요구 · 결정)',
-          empty: '따르는 요구가 없습니다 — 요구나 결정의 추적 링크 탭에서 이 연계와 잇습니다',
+          heading: '따르는 것(요구 · 결정 · 조회 정의)',
+          empty:
+            '따르는 요구가 없습니다 — 요구 · 결정 · 조회 정의의 추적 링크 탭에서 이 연계와 잇습니다',
           out: '이 연계가 가리킴',
           in: '이 연계를 가리킴',
         }}

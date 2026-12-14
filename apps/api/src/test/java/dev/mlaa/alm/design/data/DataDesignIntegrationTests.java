@@ -375,8 +375,11 @@ class DataDesignIntegrationTests {
     assertThat(orgKey.path("name").asString()).isEqualTo("조직 키");
     assertThat(orgKey.path("pname").asString()).isEqualTo("org_id");
     assertThat(orgKey.path("ptype").asString()).isEqualTo("uuid");
-    assertThat(orgKey.path("pk").asString()).isEmpty();
+    assertThat(orgKey.path("pk").asString()).isEqualTo("—");
     assertThat(rows.get(2).path("empty_reasons").has("pk")).isFalse();
+    // 키가 아닌 칸은 「—」 — 문서 화면이 빈 칸을 「미정」으로 그리지 않게
+    assertThat(orgKey.path("fk").asString()).isEqualTo("—");
+    assertThat(orgKey.path("ak").asString()).isEqualTo("—");
     assertThat(rows.get(3).path("cells").path("ak").asString()).isEqualTo("AK");
     assertThat(rows.get(3).path("cells").path("default").asString()).isEqualTo("'NONE'");
     assertThat(rows.get(3).path("cells").path("description").asString()).isEqualTo("조직 코드 설명");

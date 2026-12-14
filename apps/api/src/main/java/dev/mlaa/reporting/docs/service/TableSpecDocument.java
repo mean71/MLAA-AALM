@@ -52,6 +52,10 @@ class TableSpecDocument {
   private static final String RELATION = "테이블 관계";
   private static final String NO_SUBJECT = "주제 영역 미정";
   private static final String NOT_SET = "미정";
+
+  /** 키 칸에서 그 컬럼이 그 키가 아님 */
+  private static final String NOT_KEY = "—";
+
   private static final String PRIMARY = "기본 키";
   private static final String UNIQUE = "유일 키";
 
@@ -387,14 +391,14 @@ class TableSpecDocument {
     put(cells, sources, empty, "len", text(column, "col.len"), self, "col.len");
     cells.put("notnull", yesNo(column.values().get("col.notnull")));
     put(cells, sources, empty, "default", text(column, "col.default"), self, "col.default");
-    // 키 표지가 없는 칸은 빈칸 그대로 — 키가 아닌 것이 까닭이라 「미정」을 달지 않는다
+    // 키가 아닌 칸은 「—」 — 정해지지 않은 것이 아니라 키가 아니라는 뜻이라 「미정」으로 읽히면 안 된다
     List<String> marks = model.keyMarks.getOrDefault(column.id(), List.of());
-    cells.put("pk", String.join(" · ", marks.stream().filter(m -> m.startsWith("PK")).toList()));
-    cells.put("ak", String.join(" · ", marks.stream().filter(m -> m.startsWith("AK")).toList()));
+    cells.put("pk", orNone(marks.stream().filter(m -> m.startsWith("PK")).toList()));
+    cells.put("ak", orNone(marks.stream().filter(m -> m.startsWith("AK")).toList()));
     String fk = text(column, "col.fk");
     Line target = fk == null ? null : model.columnById.get(fk);
     if (fk == null || fk.isBlank()) {
-      cells.put("fk", "");
+      cells.put("fk", NOT_KEY);
     } else if (target == null) {
       // 가리키던 컬럼이 휴지통에 있다 — 값은 남아 있으나 이을 곳이 없다
       cells.put("fk", "");
@@ -413,6 +417,10 @@ class TableSpecDocument {
     cells.put("enc", yesNo(column.values().get("col.enc")));
     put(cells, sources, empty, "description", record.description(), self, null);
     return new Row(cells, sources, empty);
+  }
+
+  private static String orNone(List<String> marks) {
+    return marks.isEmpty() ? NOT_KEY : String.join(" · ", marks);
   }
 
   private static Row keyRow(Model model, Line constraint) {

@@ -8,7 +8,7 @@
    ],
    "operation": "get_projects_project_id_requirements",
    "service": "RecordReads.requirements",
-   "description": "요구 목록 — 요구와 수용 기준 줄 수. 거르기 · 찾기 · 정렬은 사람 화면의 요구 목록과 같습니다.",
+   "description": "요구 목록 — 요구와 수용 기준 줄 수. 거르기 · 찾기 · 정렬은 사람 화면의 요구 목록과 같습니다. 요구의 중요도는 수용 기준 줄 중요도 가운데 가장 높은 값입니다.",
    "input": {
     "type": "object",
     "properties": {
@@ -22,11 +22,11 @@
      },
      "release": {
       "type": "string",
-      "description": "줄 릴리스 — 1부터 순번, 미정(비운 줄)"
+      "description": "우선순위(구현 차례) — 1 먼저 · 2 다음 · 3 그 뒤. 그 우선순위의 수용 기준 줄이 든 요구. 미정 = 우선순위를 비운 줄이 든 요구"
      },
      "moscow": {
       "type": "string",
-      "description": "우선순위"
+      "description": "중요도 — 필수 · 권장 · 선택 · 제외(이 차례로 높음). 그 중요도의 수용 기준 줄이 든 요구"
      },
      "state": {
       "type": "string",
@@ -616,7 +616,7 @@
    ],
    "operation": "post_projects_project_id_records",
    "service": "RecordWrites.create",
-   "description": "기록 만들기 — kind마다 정해진 칸으로. 승인본이 아닌 초안을 직접 씁니다. mode를 빼면 저장 없이 검사 결과만 돌려줍니다.",
+   "description": "기록 만들기 — kind마다 정해진 칸으로. 승인본이 아닌 초안을 직접 씁니다. mode를 빼면 저장 없이 검사 결과만 돌려줍니다. 요구의 수용 기준 줄: `aci.moscow` 중요도(필수 · 권장 · 선택 · 제외, 꼭 넣음), `aci.release` 우선순위(구현 차례 — 1 먼저 · 2 다음 · 3 그 뒤, 중요도와 따로 정함). 원천에 차례가 없으면 `aci.release`를 지어 넣지 말고 비워 둡니다 — 사람이 화면에서 고릅니다.",
    "input": {
     "type": "object",
     "properties": {
@@ -1110,7 +1110,7 @@
    ],
    "operation": "get_projects_project_id_next_work",
    "service": "WorkItemReads.next",
-   "description": "다음 작업 — 완료 · 차단이 아니고 앞 작업이 모두 끝난 작업을 연결된 요구의 우선순위 순으로.",
+   "description": "다음 작업 — 완료 · 차단이 아니고 앞 작업이 모두 끝난 작업을 연결된 요구의 중요도 순으로.",
    "input": {
     "type": "object",
     "properties": {

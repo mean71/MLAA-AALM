@@ -145,11 +145,15 @@ public class RoleGrantService {
     if (projectId != null && !mapper.projectExists(projectId)) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "프로젝트를 찾을 수 없습니다");
     }
+    // 권한 판정이 대상 검사보다 먼저다 — 줄 권한이 없는 계정에는 대상 계정 · 역할의 사정을 알리지 않는다
+    RoleRow role = mapper.role(request.roleId());
+    String action =
+        role != null && role.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
+    permissions.require(current, action, projectId, request.subjectId());
     String subjectKind = mapper.accountKind(request.subjectId());
     if (subjectKind == null || !subjectKind.equals("작업")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "역할을 받을 수 없는 계정입니다");
     }
-    RoleRow role = mapper.role(request.roleId());
     if (role == null || role.roleClass().equals("주인") || role.roleClass().equals("서비스")) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "줄 수 없는 역할입니다");
     }
@@ -157,8 +161,6 @@ public class RoleGrantService {
     if (role.version() != request.roleVersion()) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "역할이 바뀌었습니다 — 다시 읽어 주세요");
     }
-    String action = role.roleClass().equals("승인 전용") ? "P-APPROVER-GRANT" : "P-GRANT";
-    permissions.require(current, action, projectId, request.subjectId());
     if (request.subjectId().equals(current.accountId())) {
       audit.denied(current, action, request.subjectId(), DenyReason.ACTION_NOT_PERMITTED);
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "자기 계정에는 역할을 부여하지 못합니다").audited();

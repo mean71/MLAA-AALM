@@ -129,6 +129,27 @@ Reset-World; $script:world.deployed = $DIGEST; $script:world.previous = $OLD; $s
 $plan = $null; $null = Get-Output { $script:plan = Invoke-DeployTest (New-Opts @{ Rollback = $true; ImageDigest = $null }) }
 Assert-True ($script:plan.Digest -eq $OLD) '되돌리기는 직전 지문을 고른다'
 
+# ---- 발견 경로 확인(-AgentEntry) — 바깥 요청은 가짜가 받는다. 응답 꼴의 판정은 test_outside_check.ps1 ----
+$script:httpCalls = New-Object System.Collections.Generic.List[string]
+function Get-HttpResponse {
+    param([string]$Url, [string]$Method = 'GET', [hashtable]$Headers = @{}, [string]$Body)
+    $script:httpCalls.Add("$Method $Url")
+    return [pscustomobject]@{ Status = 200; ContentType = 'text/html'; CacheControl = ''; WwwAuthenticate = ''; Body = '<!doctype html>' }
+}
+Reset-World
+Assert-Throws { Invoke-DeployTest (New-Opts @{ AgentEntry = 'Maybe' }) } 'Skip · Off · On' '-AgentEntry 값 집합 밖이면 멈춤'
+Assert-True ((Get-Writes).Count -eq 0) '-AgentEntry 값이 틀리면 쓰기 호출 0'
+Reset-World
+$out = Get-Output { $null = Invoke-DeployTest (New-Opts @{}) }
+Assert-True ($out -match '발견 경로 확인: -AgentEntry Skip') '미리보기에 발견 경로 모드(기본 Skip)'
+Reset-World; $script:httpCalls.Clear()
+$out = Get-Output { $null = Invoke-DeployTest (New-Opts @{ Execute = $true }) }
+Assert-True ($script:httpCalls.Count -eq 0 -and $out -match '7\) 발견 경로 확인' -and $out -match '보지 않음') 'Skip이면 발견 경로에 요청 0'
+Reset-World; $script:httpCalls.Clear()
+Assert-Throws { Invoke-DeployTest (New-Opts @{ Execute = $true; AgentEntry = 'Off' }) } '화면 HTML[\s\S]*배포는 끝났다' 'Off: 발견 경로가 화면 HTML이면 멈추고 배포는 끝났다고 알림'
+Assert-True ((Get-Writes).Count -eq 5) '발견 경로 확인은 배포 뒤 — 쓰기 5건 그대로(스스로 되돌리지 않음)'
+Assert-True (@($script:httpCalls | Where-Object { $_ -match '^GET https://test\.kr\.mlaa\.dev/\.well-known/oauth-authorization-server$' }).Count -eq 1) 'Off: 환경 파일의 공개 주소로 인가 서버 메타데이터를 읽음'
+
 # ---- 첫 서비스 관리자 설치(-Bootstrap) ----
 function New-BootOpts([hashtable]$Over) { $o = New-Opts @{ Bootstrap = $true; ImageDigest = $null }; foreach ($k in $Over.Keys) { $o[$k] = $Over[$k] }; return $o }
 $RESULT_MADE = '설치 결과 — 상태 첫 관리자 대기 · 운영 조직과 첫 서비스 관리자 계정을 만듦 · 링크 보냄(o**@mlaa.dev) · 링크 기한 2026-12-05 10:00(한국 시간)'

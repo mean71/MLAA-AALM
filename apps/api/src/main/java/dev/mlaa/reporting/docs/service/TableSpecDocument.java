@@ -53,8 +53,25 @@ class TableSpecDocument {
   private static final String NO_SUBJECT = "주제 영역 미정";
   private static final String NOT_SET = "미정";
 
-  /** 키 칸에서 그 컬럼이 그 키가 아님 */
+  /** 그 칸이 이 줄에 해당하지 않거나 선택 칸이 빔 — 키가 아님 · 길이를 받지 않는 형 · CHECK가 아닌 제약의 식 · 설명 */
   private static final String NOT_KEY = "—";
+
+  /** 해당하지만 두지 않기로 한 것이 곧 설계 값 — 기본값 · 허용 범위 */
+  private static final String NONE = "없음";
+
+  /** 길이(정밀도)를 받는 형 — 이 형에 길이가 비면 「미정」, 그 밖의 형은 「—」 */
+  private static final java.util.Set<String> SIZED =
+      java.util.Set.of(
+          "varchar",
+          "character varying",
+          "char",
+          "character",
+          "bpchar",
+          "numeric",
+          "decimal",
+          "bit",
+          "varbit",
+          "bit varying");
 
   private static final String PRIMARY = "기본 키";
   private static final String UNIQUE = "유일 키";
@@ -372,7 +389,7 @@ class TableSpecDocument {
     put(cells, sources, empty, "type", text(table, "tbl.type"), self, "tbl.type");
     put(cells, sources, empty, "subject", text(table, "tbl.subject"), self, "tbl.subject");
     cells.put("columns", Integer.toString(columns));
-    put(cells, sources, empty, "description", record.description(), self, null);
+    orNot(cells, sources, "description", record.description(), self, null, NOT_KEY);
     return new Row(cells, sources, empty);
   }
 
@@ -388,9 +405,16 @@ class TableSpecDocument {
     put(cells, sources, empty, "pname", text(column, "col.pname"), self, "col.pname");
     put(cells, sources, empty, "domain", text(column, "col.ldomain"), self, "col.ldomain");
     put(cells, sources, empty, "ptype", text(column, "col.ptype"), self, "col.ptype");
-    put(cells, sources, empty, "len", text(column, "col.len"), self, "col.len");
+    String ptype = text(column, "col.ptype");
+    String len = text(column, "col.len");
+    if ((len == null || len.isBlank()) && ptype != null && !ptype.isBlank() && !sized(ptype)) {
+      // 길이를 받지 않는 형(uuid · integer · timestamptz · text 등) — 정하지 않은 것이 아니라 해당 없음
+      cells.put("len", NOT_KEY);
+    } else {
+      put(cells, sources, empty, "len", len, self, "col.len");
+    }
     cells.put("notnull", yesNo(column.values().get("col.notnull")));
-    put(cells, sources, empty, "default", text(column, "col.default"), self, "col.default");
+    orNot(cells, sources, "default", text(column, "col.default"), self, "col.default", NONE);
     // 키가 아닌 칸은 「—」 — 정해지지 않은 것이 아니라 키가 아니라는 뜻이라 「미정」으로 읽히면 안 된다
     List<String> marks = model.keyMarks.getOrDefault(column.id(), List.of());
     cells.put("pk", orNone(marks.stream().filter(m -> m.startsWith("PK")).toList()));
@@ -412,11 +436,44 @@ class TableSpecDocument {
               source(record, COLUMN, new FieldPath("col.fk", null)),
               source(target.record(), COLUMN, null)));
     }
-    put(cells, sources, empty, "range", text(column, "col.range"), self, "col.range");
+    orNot(cells, sources, "range", text(column, "col.range"), self, "col.range", NONE);
     cells.put("pii", yesNo(column.values().get("col.pii")));
     cells.put("enc", yesNo(column.values().get("col.enc")));
-    put(cells, sources, empty, "description", record.description(), self, null);
+    orNot(cells, sources, "description", record.description(), self, null, NOT_KEY);
     return new Row(cells, sources, empty);
+  }
+
+  private static boolean sized(String ptype) {
+    String base = ptype.toLowerCase(java.util.Locale.ROOT).replaceAll("\\(.*$", "").trim();
+    return SIZED.contains(base) && !ptype.contains("(");
+  }
+
+  /** 값이 있으면 그 값과 출처, 없으면 「미정」이 아닌 뜻이 정해진 글(없음 · —) */
+  private static void orNot(
+      Map<String, String> cells,
+      Map<String, List<Source>> sources,
+      String key,
+      @Nullable String value,
+      Source self,
+      @Nullable String field,
+      String none) {
+    if (value == null || value.isBlank()) {
+      cells.put(key, none);
+      return;
+    }
+    cells.put(key, value);
+    sources.put(
+        key,
+        List.of(
+            field == null
+                ? self
+                : new Source(
+                    self.recordId(),
+                    self.kind(),
+                    self.no(),
+                    self.version(),
+                    self.approved(),
+                    new FieldPath(field, null))));
   }
 
   private static String orNone(List<String> marks) {
@@ -448,10 +505,9 @@ class TableSpecDocument {
     if ("CHECK".equals(kind)) {
       put(cells, sources, empty, "expr", text(constraint, "tcn.expr"), self, "tcn.expr");
     } else {
-      cells.put("expr", "");
+      cells.put("expr", NOT_KEY);
     }
-    String description = record.description();
-    cells.put("description", description == null ? "" : description);
+    orNot(cells, sources, "description", record.description(), self, null, NOT_KEY);
     return new Row(cells, sources, empty);
   }
 

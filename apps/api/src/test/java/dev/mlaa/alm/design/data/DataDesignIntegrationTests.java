@@ -391,6 +391,12 @@ class DataDesignIntegrationTests {
     assertThat(foreign.path("cells").path("fk").asString()).isEqualTo("TBL-0001 조직 · 조직 키");
     assertThat(foreign.path("sources").path("fk")).hasSize(2);
     assertThat(rows.get(0).path("empty_reasons").path("ptype").asString()).isEqualTo("미정");
+    // 「미정」은 정하지 않은 설계 값에만 — 해당 없음 · 빈 선택 칸은 「—」, 두지 않기로 한 기본값 · 허용 범위는 「없음」
+    assertThat(orgKey.path("len").asString()).isEqualTo("—");
+    assertThat(orgKey.path("default").asString()).isEqualTo("없음");
+    assertThat(orgKey.path("range").asString()).isEqualTo("없음");
+    assertThat(rows.get(2).path("empty_reasons").size()).isZero();
+    assertThat(rows.get(0).path("empty_reasons").path("len").asString()).isEqualTo("미정");
 
     JsonNode keys = sections.get(3);
     assertThat(keys.path("id").asString()).isEqualTo("keys");
@@ -403,6 +409,8 @@ class DataDesignIntegrationTests {
     assertThat(primary.path("name").asString()).isEqualTo("pk_account");
     assertThat(primary.path("columns").asString()).isEqualTo("계정 키, 계정 번호");
     assertThat(primary.path("table").asString()).isEqualTo("TBL-0002 계정");
+    assertThat(primary.path("expr").asString()).isEqualTo("—");
+    assertThat(primary.path("description").asString()).isEqualTo("—");
 
     JsonNode indexes = sections.get(4);
     assertThat(indexes.path("id").asString()).isEqualTo("indexes");

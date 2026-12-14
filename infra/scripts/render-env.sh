@@ -60,6 +60,22 @@ get_optional_number() {  # get_optional_number <이름> — 설정 값이 없으
   printf '%s' "$v"
 }
 
+get_optional_word() {  # get_optional_word <이름> <허용 낱말…> — 설정 값이 없으면 빈 값, 있으면 허용 낱말과 정확히 같을 때만(대소문자 그대로). 다른 오류 · 허용 밖은 멈춘다
+  local name="$1" v err w
+  shift
+  err="$(mktemp)"
+  if v="$(aws ssm get-parameter --name "/mlaa/${ENV_NAME}/config/${name}" --query Parameter.Value --output text --region "$REGION" 2>"$err")"; then
+    rm -f "$err"
+  else
+    if grep -q "ParameterNotFound" "$err"; then rm -f "$err"; return 0; fi
+    rm -f "$err"; echo "설정 값을 읽지 못했다: config/${name}" >&2; exit 1
+  fi
+  for w in "$@"; do
+    if [ "$v" = "$w" ]; then printf '%s' "$v"; return 0; fi
+  done
+  echo "설정 값이 허용 낱말($*)이 아니다: config/${name}" >&2; exit 1
+}
+
 # 값을 먼저 변수에 받는다 — 명령 치환 실패가 echo 뒤로 숨지 않게
 account_id="$(get config account-id)" || exit "$PRE_FAIL"
 db_endpoint="$(get config db-endpoint)" || exit "$PRE_FAIL"
@@ -75,6 +91,9 @@ mail_config_set="$(get config mail-configuration-set)" || exit "$PRE_FAIL"
 # 가입 인증번호 한도(설정 값 목록 S-86 · S-88) — 없으면 코드 기본값. 배포 없이 SSM 값만 바꾸고 서버를 다시 띄워 조정한다
 signup_per_source="$(get_optional_number signup-sends-per-source)" || exit "$PRE_FAIL"
 signup_per_account="$(get_optional_number signup-sends-per-account)" || exit "$PRE_FAIL"
+# 에이전트 입구 켜기(설정 값 목록 S-87) — 낱말 true · false만, 없으면 꺼짐. 끄고 켜기는 SSM 값만 바꾸고 같은 지문으로 다시 띄운다
+agent_entry="$(get_optional_word agent-mcp-enabled true false)" || exit "$PRE_FAIL"
+[ -n "$agent_entry" ] || agent_entry="false"
 admin_name=""; admin_email=""
 if [ "$MODE" != "deploy" ]; then
   # 담당이 넣는 개인 값 — 없으면 설치하지 않는다(서버도 빈 값이면 멈추지만 여기서 까닭을 먼저 알린다)
@@ -94,6 +113,7 @@ fi
   echo "MLAA_MAIL_CONFIGURATION_SET=${mail_config_set}"
   if [ -n "$signup_per_source" ]; then echo "MLAA_SIGNUP_CODE_SENDS_PER_SOURCE=${signup_per_source}"; fi
   if [ -n "$signup_per_account" ]; then echo "MLAA_SIGNUP_CODE_SENDS_PER_ACCOUNT=${signup_per_account}"; fi
+  echo "MLAA_AGENT_MCP_ENABLED=${agent_entry}"
   if [ "$MODE" != "deploy" ]; then
     echo "MLAA_BOOTSTRAP_RUN=first-admin"
     if [ "$MODE" = "bootstrap-resend" ]; then echo "MLAA_BOOTSTRAP_RESEND=true"; else echo "MLAA_BOOTSTRAP_RESEND=false"; fi

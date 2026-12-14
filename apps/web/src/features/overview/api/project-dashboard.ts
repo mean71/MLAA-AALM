@@ -15,10 +15,10 @@ export const WORK_STATUSES = [
 ] as const;
 export type WorkStatus = (typeof WORK_STATUSES)[number];
 
-/** 요구의 상태 · 우선순위 · 릴리스 — 요구 목록이 거르는 값 그대로 */
+/** 요구의 상태 · 중요도 · 우선순위(구현 차례) — 요구 목록이 거르는 값 그대로 */
 export const REQUIREMENT_STATES = ['초안', '승인'] as const;
 export const REQUIREMENT_MOSCOW = ['필수', '권장', '선택', '제외'] as const;
-/** 릴리스는 1부터의 순번 — 현황에는 앞의 셋과 「미정」(비운 줄)을 센다. 뒤 순번은 요구 목록에서 거른다 */
+/** 우선순위는 1부터의 순번 — 현황에는 앞의 셋과 「미정」(비운 줄)을 센다. 뒤 순번은 요구 목록에서 거른다 */
 export const REQUIREMENT_RELEASES = ['1', '2', '3', '미정'] as const;
 
 /** 센 값 하나 — 아직 읽는 중이면 undefined */
@@ -75,7 +75,7 @@ export function useWorkStatusCounts(projectId: string, enabled: boolean) {
   return gather(WORK_STATUSES, results);
 }
 
-/** 요구 수 — 상태 · 우선순위 · 릴리스마다. 우선순위 · 릴리스는 수용 기준 줄의 값이라 한 요구가 여러 값에 들 수 있다 */
+/** 요구 수 — 상태 · 중요도 · 우선순위마다. 중요도 · 우선순위는 수용 기준 줄의 값이라 한 요구가 여러 값에 들 수 있다 */
 export function useRequirementCounts(projectId: string, enabled: boolean) {
   const path = { project_id: projectId };
   const page = { page: 1, size: 25 as const };

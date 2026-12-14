@@ -636,8 +636,8 @@ function NextWork({ projectId }: { projectId: string }) {
     >
       <h2 className="text-xl font-semibold text-text-strong">다음 작업</h2>
       <p className="text-sm text-text-subtle">
-        앞 작업이 모두 끝났고 차단이 아닌 작업을, 연결된 요구의 우선순위 순으로 셈합니다. 차례를
-        바꾸려면 앞 작업의 상태나 요구의 우선순위를 고칩니다.
+        앞 작업이 모두 끝났고 차단이 아닌 작업을, 연결된 요구의 중요도 순으로 셈합니다. 차례를
+        바꾸려면 앞 작업의 상태나 요구의 중요도를 고칩니다.
       </p>
       {next.isError ? (
         <ErrorState error={next.error} onRetry={() => void next.refetch()} />

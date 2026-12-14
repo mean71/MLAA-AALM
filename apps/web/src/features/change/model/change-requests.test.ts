@@ -56,7 +56,7 @@ test('칸 이름 — 칸 키 · 줄 ID를 내지 않고 표시 이름과 줄 이
   const lines = lineLookup({ aci_lines: [line] });
   const name = (change: Parameters<typeof changeFieldName>[0]) => changeFieldName(change, t, lines);
   expect(name({ path: { field: 'aci.moscow', array: 'aci_lines', line_id: 7 } })).toBe(
-    '수용 기준 1-2 · 우선순위(MoSCoW)',
+    '수용 기준 1-2 · 중요도',
   );
   expect(name({ path: { array: 'aci_lines', line_id: 7 }, old: line })).toBe('수용 기준 1-2');
   expect(
@@ -68,7 +68,7 @@ test('칸 이름 — 칸 키 · 줄 ID를 내지 않고 표시 이름과 줄 이
   // 줄을 찾지 못하면 ID 대신 「수용 기준 · 업무 규칙 줄」
   expect(
     changeFieldName({ path: { field: 'aci.release', array: 'aci_lines', line_id: 99 } }, t),
-  ).toBe('수용 기준 · 업무 규칙 줄 · 릴리스');
+  ).toBe('수용 기준 · 업무 규칙 줄 · 우선순위');
   expect(name({ path: { field: 'rqa.area' } })).toBe('적용 분야');
   expect(name({ path: { field: 'rg.status' } })).toBe('문서 상태');
   // 모르는 칸 키는 그대로 내지 않는다
@@ -92,9 +92,9 @@ test('값 — 목록 · 예 아니오 · 줄 묶음 · 기록 ID를 사람이 �
       'aci.moscow': '필수',
       verify_methods: ['시험'],
     }),
-  ).toBe('틀리면 거부된다 — 릴리스 1 · 우선순위(MoSCoW) 필수 · 검증 방법 시험');
-  // 릴리스를 비운 줄은 「미정」
-  expect(valueText({ line_id: 4, 'aci.text': '언젠가 한다' })).toBe('언젠가 한다 — 릴리스 미정');
+  ).toBe('틀리면 거부된다 — 우선순위 1 · 중요도 필수 · 검증 방법 시험');
+  // 우선순위를 비운 줄은 「미정」
+  expect(valueText({ line_id: 4, 'aci.text': '언젠가 한다' })).toBe('언젠가 한다 — 우선순위 미정');
   const id = '01a235fc-f4d5-7cd7-9b9c-f4189ec90d52';
   expect(valueText(id, (value) => (value === id ? '회원 관리' : undefined))).toBe('회원 관리');
   expect(valueText(id)).toBe('다른 기록');
@@ -110,7 +110,7 @@ test('글로 적은 칸 경로를 구조로 읽는다', () => {
   expect(kindName('요구사항 문서')).toBe('기능 영역');
 });
 
-test('바뀌는 칸이 줄의 릴리스이고 비었으면 「미정」', () => {
+test('바뀌는 칸이 줄의 우선순위이고 비었으면 「미정」', () => {
   expect(changedValueText('aci.release', null)).toBe('미정');
   expect(changedValueText('aci.release', undefined)).toBe('미정');
   expect(changedValueText('aci.release', 2)).toBe('2');

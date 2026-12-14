@@ -205,7 +205,7 @@ test('목록 — 맨 위 작업만 한 쪽 읽고, 담당은 구성원 이름으
   );
   const next = screen.getByRole('complementary', { name: '다음 작업' });
   expect(await within(next).findByRole('link', { name: '로그인 화면' })).toBeInTheDocument();
-  expect(within(next).getByText(/연결된 요구의 우선순위 순으로 셈합니다/)).toBeInTheDocument();
+  expect(within(next).getByText(/연결된 요구의 중요도 순으로 셈합니다/)).toBeInTheDocument();
   // 만든 주체 · 기계 표지 · 내부 ID · 내보내기 단추는 화면에 없다
   expect(document.body.textContent).not.toMatch(/만든 주체|에이전트|AI|\bm1\b|\bw1\b/);
   expect(screen.queryByRole('button', { name: /내보내기/ })).not.toBeInTheDocument();

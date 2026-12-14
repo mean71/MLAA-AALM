@@ -45,6 +45,8 @@ export interface LineColumnScreen {
   key: string;
   /** 열 이름 */
   label: string;
+  /** 열 머리에 올리면 보이는 도움말 */
+  help?: string;
   /** 값이 없을 때(없으면 빈칸) */
   empty?: string;
   /** 고정 폭 글자로 보이는가(번호) */

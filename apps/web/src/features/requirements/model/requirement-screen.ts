@@ -1,11 +1,22 @@
 import { DESCRIPTION_FIELD, type KindScreen } from '../../foundation/records';
-import { APPLICABLE_FIELDS, PRIORITY_EMPTY, PRIORITY_ORDER } from './requirements';
+import { APPLICABLE_FIELDS, orderText, PRIORITY_EMPTY, PRIORITY_ORDER } from './requirements';
 
 /** 줄 번호 · 내용 · 검증 방법 — 요구의 줄 표가 함께 쓰는 열 */
 const LINE_NO = { key: 'aci.line_no', label: '번호' } as const;
 const LINE_TEXT = { key: 'aci.text', label: '내용' } as const;
-/** 줄의 릴리스 — 비운 줄은 「미정」 */
-const LINE_RELEASE = { key: 'aci.release', label: '릴리스', empty: '미정' };
+/** 줄의 우선순위(구현 차례) — 비운 줄은 「미정」 */
+const LINE_RELEASE = {
+  key: 'aci.release',
+  label: '우선순위',
+  empty: '미정',
+  format: (value: unknown) => orderText(String(value)),
+  help: '지을 차례입니다 — 1 먼저 · 2 다음 · 3 그 뒤. 중요도와 따로 정합니다',
+};
+const LINE_IMPORTANCE = {
+  key: 'aci.moscow',
+  label: '중요도',
+  help: '필수 > 권장 > 선택 > 제외. 요구의 중요도는 수용 기준 줄 가운데 가장 높은 값입니다',
+};
 const LINE_VERIFY = { key: 'verify_methods', label: '검증 방법', empty: '미정' } as const;
 
 /**
@@ -120,6 +131,7 @@ export const CRITERIA_COLUMNS = [
   { ...LINE_NO, mono: true },
   LINE_TEXT,
   LINE_RELEASE,
+  LINE_IMPORTANCE,
   LINE_VERIFY,
 ] as const;
 export const RULE_COLUMNS = [{ ...LINE_NO, mono: true }, LINE_TEXT, LINE_RELEASE] as const;

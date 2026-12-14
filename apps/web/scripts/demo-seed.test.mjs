@@ -134,7 +134,7 @@ test('줄 더하기는 새 줄 열쇠와 줄 전체, 줄 빼기는 그 줄 ID와
         'aci.line_kind': '수용 기준',
         'aci.release': 1,
         'aci.moscow': '권장',
-        'aci.cleanup': '정리 전',
+        'aci.cleanup': '정리됨',
       },
     },
   ]);

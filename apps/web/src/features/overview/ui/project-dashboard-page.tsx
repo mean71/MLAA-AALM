@@ -177,7 +177,7 @@ export function ProjectDashboardPage({ projectId }: { projectId: string }) {
             )}
           />
           <Bar
-            label="우선순위 — 그 우선순위의 수용 기준이 든 요구"
+            label="중요도 — 그 중요도의 수용 기준이 든 요구"
             emptyText="요구 없음"
             pieces={pieces(
               REQUIREMENT_MOSCOW,
@@ -187,7 +187,7 @@ export function ProjectDashboardPage({ projectId }: { projectId: string }) {
             )}
           />
           <Bar
-            label="릴리스 — 그 릴리스의 수용 기준이 든 요구"
+            label="우선순위 — 그 우선순위의 수용 기준이 든 요구"
             emptyText="요구 없음"
             pieces={pieces(
               REQUIREMENT_RELEASES,
@@ -197,8 +197,8 @@ export function ProjectDashboardPage({ projectId }: { projectId: string }) {
             )}
           />
           <p className="text-sm text-text-muted">
-            우선순위 · 릴리스는 수용 기준 줄의 값이라 한 요구가 여러 값에 들 수 있습니다 — 고치는
-            곳은 요구사항 상세. 릴리스 4부터는 요구 목록에서 거릅니다
+            중요도 · 우선순위는 수용 기준 줄의 값이라 한 요구가 여러 값에 들 수 있습니다 — 고치는
+            곳은 요구사항 상세. 우선순위 4부터는 요구 목록에서 거릅니다
           </p>
         </Section>
 

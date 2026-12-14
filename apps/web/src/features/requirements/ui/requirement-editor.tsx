@@ -417,7 +417,7 @@ export function RequirementEditor({
             {requirementPriority(before.aci_lines) ?? PRIORITY_EMPTY}
           </span>
           <span className="text-md text-text-muted">
-            릴리스 1 수용 기준 줄의 등급 가운데 가장 높은 것입니다 — 요구에 따로 적지 않습니다
+            수용 기준 줄의 중요도 가운데 가장 높은 것입니다 — 요구에 따로 적지 않습니다
           </span>
         </div>
         <Checkbox

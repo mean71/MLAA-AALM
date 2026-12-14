@@ -759,6 +759,8 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       const added = await proposeLine(async () => {
         await writer.getByRole('button', { name: '수용 기준 더하기' }).click();
         await writer.getByLabel('새 수용 기준 줄').fill(line);
+        await writer.getByRole('combobox', { name: '우선순위', exact: true }).selectOption('1');
+        await writer.getByRole('combobox', { name: '중요도', exact: true }).selectOption('필수');
         await writer.getByLabel(/바꾸려는 이유/).fill('만료된 링크를 수용 기준으로 남긴다');
         await writer.getByRole('button', { name: '변경 요청으로 올리기' }).last().click();
       });
@@ -789,19 +791,19 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await writer.goto(recordPath + '?tab=criteria');
       await expect(writer.getByRole('table', { name: '수용 기준' })).toContainText(line);
 
-      // 줄의 릴리스 바꾸기 — 승인본은 그 칸만 바꾸는 변경 요청으로 올라간다
+      // 줄의 우선순위 바꾸기 — 승인본은 그 칸만 바꾸는 변경 요청으로 올라간다
       const released = await proposeLine(async () => {
         await writer.getByRole('button', { name: '수용 기준 1 편집' }).click();
-        await writer.getByRole('combobox', { name: '수용 기준 1 릴리스' }).selectOption('미정');
-        await writer.getByLabel(/바꾸려는 이유/).fill('어느 릴리스인지 다시 정한다');
+        await writer.getByRole('combobox', { name: '수용 기준 1 우선순위' }).selectOption('3');
+        await writer.getByLabel(/바꾸려는 이유/).fill('지을 차례를 다시 정한다');
         await writer.getByRole('button', { name: '변경 요청으로 올리기' }).last().click();
       });
-      await expect(released.compare).toContainText('미정');
-      await shot(writer, '줄-릴리스-변경-요청');
+      await expect(released.compare).toContainText('3');
+      await shot(writer, '줄-우선순위-변경-요청');
       await apply(released.path);
       await writer.goto(recordPath + '?tab=criteria');
       await expect(
-        writer.getByRole('table', { name: '수용 기준' }).getByRole('row', { name: /미정/ }),
+        writer.getByRole('table', { name: '수용 기준' }).getByRole('row', { name: /3 그 뒤/ }),
       ).toHaveCount(1);
 
       const removed = await proposeLine(async () => {

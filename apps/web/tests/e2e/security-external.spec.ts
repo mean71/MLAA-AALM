@@ -192,6 +192,36 @@ test('위협을 적고 대응책을 잇고, 외부 연계의 전문 항목을 �
     await expect(fields.getByRole('listitem')).toHaveCount(1);
   });
 
+  await test.step('연계를 고치면 표의 버전이 오르고, 이력 탭에서 두 버전을 견준다', async () => {
+    const detail = member.getByRole('complementary', { name: /^EXT-\d+ 인증 번호 메일 보내기$/ });
+    await detail.getByRole('button', { name: '편집', exact: true }).click();
+    const panel = member.getByRole('complementary', { name: '외부 연계 고치기' });
+    await panel
+      .getByLabel('안 될 때의 처리')
+      .fill('한 번 다시 보내고, 또 안 되면 다시 받기를 안내한다');
+    await panel.getByRole('button', { name: '저장' }).click();
+    await expect(
+      member.getByRole('table').getByRole('row', { name: /인증 번호 메일 보내기/ }),
+    ).toContainText('초안 · 버전 2');
+    const tabs = detail.getByRole('tablist', { name: /^EXT-\d+의 탭$/ });
+    await expect(tabs.getByRole('tab')).toHaveText(['전문 항목 1', '추적 링크', '이력']);
+    await tabs.getByRole('tab', { name: '이력' }).click();
+    await expect(detail.locator('[data-design-id="PG-DSN-33:st"]')).toBeVisible();
+    await expect(detail.locator('[data-design-id="PG-DSN-33:t-ver"]')).toBeVisible();
+    await shot(member, 'external-history');
+    await detail.getByRole('tab', { name: /^버전/ }).click();
+    const compare = detail.getByRole('region', { name: '두 버전 비교' });
+    await expect(detail.locator('[data-design-id="PG-DSN-33:t-diff"]')).toBeVisible();
+    await compare.getByLabel('앞 버전').selectOption('1');
+    await expect(compare.getByRole('status')).toContainText('바뀐 칸 1');
+    await expect(
+      compare.getByRole('table', { name: '버전 1과 버전 2의 칸' }).getByRole('row', {
+        name: /안 될 때의 처리/,
+      }),
+    ).toContainText('또 안 되면');
+    await shot(member, 'external-compare');
+  });
+
   await test.step('조회자에게는 만들기 · 편집 · 삭제 · 잇기 단추가 없다', async () => {
     await page.reload();
     const account = await issueMember(page, `${tag}-v`, '조회자', projectName);

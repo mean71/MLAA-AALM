@@ -541,6 +541,8 @@ export function ModelTab({ projectId }: { projectId: string }) {
               {
                 key: 'ident',
                 header: '식별',
+                // 「비식별」이 「비식 / 별」로 끊기지 않게
+                className: 'whitespace-nowrap',
                 cell: (row) => (row.relation.field_values?.['trl.ident'] ? '식별' : '비식별'),
               },
               {

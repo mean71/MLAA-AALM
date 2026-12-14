@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
@@ -30,6 +30,7 @@ import {
 } from '../model/decisions';
 import { DecisionsHub } from './decisions-hub';
 import { DecisionsOverview } from './decisions-overview';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 /** 상태 칸에서 고르는 값 — 보이는 상태 넷과 승인 가운데 대체 표시 둘 */
 const STATUS_CHOICES = [...SHOWN_STATUSES, ...SUPERSEDE_VALUES] as const;
@@ -55,7 +56,7 @@ export function decisionDay(value: unknown): string {
  * 폐기는 「모두 보기」로). 쓰기는 편집 양식에서, 문서로 내는 것은 문서 보기에서 한다.
  */
 export function DecisionsPage({ projectId }: { projectId: string }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch, following, changed] = useConditionParams();
   if (search.get('tab') === 'overview') {
     return (
       <DecisionsHub projectId={projectId} tab="overview">
@@ -65,7 +66,12 @@ export function DecisionsPage({ projectId }: { projectId: string }) {
   }
   return (
     <DecisionsHub projectId={projectId} tab="records">
-      <DecisionRecords projectId={projectId} search={search} setSearch={setSearch} />
+      <DecisionRecords
+        projectId={projectId}
+        search={search}
+        setSearch={setSearch}
+        applying={following || changed}
+      />
     </DecisionsHub>
   );
 }
@@ -92,10 +98,12 @@ function DecisionRecords({
   projectId,
   search,
   setSearch,
+  applying,
 }: {
   projectId: string;
   search: URLSearchParams;
-  setSearch: ReturnType<typeof useSearchParams>[1];
+  setSearch: ReturnType<typeof useConditionParams>[1];
+  applying: boolean;
 }) {
   const navigate = useNavigate();
   const base = '/projects/' + encodeURIComponent(projectId);
@@ -236,6 +244,7 @@ function DecisionRecords({
         </>
       }
       search={{
+        applying: applying && list.isLoading,
         label: '결정 찾기',
         keyword,
         onKeyword: (value) => update('q', value),

@@ -25,6 +25,8 @@ export interface ListConditionBarProps {
   toggleDesignId?: string;
   /** 정렬 · 쪽 크기 · 열 고르기처럼 줄 끝에 놓는 도구 */
   tools?: ReactNode;
+  /** 고른 조건으로 다시 읽는 중인가 — 「적용 중」을 보인다 */
+  applying?: boolean;
 }
 
 /**
@@ -43,6 +45,7 @@ export function ListConditionBar({
   onToggle,
   toggleDesignId,
   tools,
+  applying = false,
 }: ListConditionBarProps) {
   const id = useId();
   const filtersId = id + '-filters';
@@ -101,6 +104,9 @@ export function ListConditionBar({
         )}
       >
         {tools}
+        <span aria-live="polite" className="text-md text-text-muted">
+          {applying ? '적용 중' : ''}
+        </span>
         <Button onClick={onClear}>거르기 풀기</Button>
       </div>
     </form>

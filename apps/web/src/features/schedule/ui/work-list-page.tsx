@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 import type { WorkItem } from '../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../shared/api/http-error';
@@ -48,6 +48,7 @@ import {
 import { WorkDiagram } from './work-diagram';
 import { WorkEditor } from './work-editor';
 import { WorkRaci } from './work-raci';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const SCREEN = 'PG-SCH-01';
 const PAGE_SIZES = [25, 50, 100] as const;
@@ -676,7 +677,7 @@ const INDENT = ['', 'pl-5', 'pl-10', 'pl-14', 'pl-18'] as const;
 export function WorkListPage({ projectId }: { projectId: string }) {
   const [keyword, setKeyword] = useState('');
   // 대시보드의 막대에서 오면 주소의 status 값으로 그 상태만 거른 채 열린다(목록에 없는 값은 무시)
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const askedStatus = search.get('status') ?? '';
   const [status, setStatus] = useState<string>(
     (SHOWN_STATUSES as readonly string[]).includes(askedStatus) ? askedStatus : '',
@@ -861,6 +862,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
         </div>
       </header>
       <ListConditionBar
+        applying={list.isLoading && (filterCount > 0 || keyword !== '')}
         label="작업 찾기"
         keyword={{
           value: keyword,

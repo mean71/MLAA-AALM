@@ -65,6 +65,7 @@ import {
 import { neighborGraph, type NeighborSelf } from '../model/diagram';
 import { useSession } from '../../foundation/auth';
 import { WorkEditor } from './work-editor';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 type Tab = 'body' | 'trace' | 'order' | 'history';
 /** 휴지통에 있는 작업 — 본문과 이력만 본다(연결 · 선후는 살아 있는 작업 사이에서만 센다) */
@@ -323,7 +324,7 @@ function Dependencies({
   self: NeighborSelf;
 }) {
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useConditionParams();
   const shape = params.get('order') === 'graph' ? 'graph' : 'table';
   const setShape = (next: 'table' | 'graph') => {
     const query = new URLSearchParams(params);

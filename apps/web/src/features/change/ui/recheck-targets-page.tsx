@@ -1,7 +1,6 @@
 import { useQ } from '../../../shared/api/queries.generated';
 
 import { useRef, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
 
 import type {
   GetApiV1MePermissionsResponse,
@@ -32,6 +31,7 @@ import {
 import { formatWhen } from '../../../shared/lib/when';
 import { knownCause, knownTarget, RecheckState, RecordLabel } from './recheck-table';
 import { VersionCompare } from './version-compare';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 /** 닫기의 행위 — 영향받은 기록 종류의 쓰기 권한도 함께 있어야 한다 */
 const CLOSE_ACTION = 'P-IMPACT-CLOSE';
@@ -259,7 +259,7 @@ function CloseForm({
  * 두 기록의 이름 · 상태별 수는 목록 조회 하나에 실려 온다(줄마다 기록을 따로 읽지 않는다).
  */
 export function RecheckTargetsPage({ projectId }: { projectId: string }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const targetId = search.get('target_id') ?? undefined;
   const asked = search.get('state') as State | null;
   const state: State = asked && STATES.includes(asked) ? asked : OPEN;

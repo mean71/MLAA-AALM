@@ -45,6 +45,12 @@ public interface TraceLinkMapper {
   /** 기록의 지금 버전 */
   @Nullable Integer latestVersion(@Param("recordId") UUID recordId);
 
+  /**
+   * 링크가 가리킬 기록을 트랜잭션이 끝날 때까지 공유 잠금 — 그 기록을 고치는 쓰기(배타 잠금)와는 겹치지 않고 링크 잇기끼리는 막지 않는다. 없는 기록이면 아무것도 잠그지
+   * 않는다.
+   */
+  @Nullable Integer lockShared(@Param("recordId") UUID recordId);
+
   @Nullable TraceLinkRow find(@Param("id") UUID id);
 
   /** 그 기록에서 나가는 연결(incoming 거짓) 또는 그 기록으로 들어오는 연결(참) */

@@ -65,6 +65,11 @@
     select max(ver)::int from mlaa.record_version where rec_id = #{recordId}
   </select>
 
+  <!-- 가리킬 기록의 공유 잠금 — 승인본 변경 반영은 대상을 배타 잠금한 뒤 영향 계획을 고정한다. 링크가 이 잠금 뒤에 판을 읽어야 그 계획에서 빠지지 않는다 -->
+  <select id="lockShared" resultType="java.lang.Integer">
+    select 1 from mlaa.record where id = #{recordId} for share
+  </select>
+
   <!-- 표시 상대(o)의 지금 판 · 보관 · 종류 · 번호 · 제목 -->
   <sql id="columns">
     l.id, l.from_id, l.to_id, l.to_ver, l.kind, l.from_ver, l.to_pub_id, l.from_item, l.to_item,

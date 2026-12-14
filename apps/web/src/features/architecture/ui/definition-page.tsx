@@ -1,7 +1,7 @@
 import { useCanWriteArchitecture } from '../api/write';
 import { SectionWritePanel } from './section-write';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 
 import type { DocumentView } from '../../../shared/api/generated/types.gen';
 import { cn } from '../../../shared/lib/cn';
@@ -12,6 +12,7 @@ import { useArchitectureDocument } from '../api/architecture';
 import { SECTIONS, targetPath, VIEWS, type ViewId } from '../model/architecture';
 import { ArchitectureFigure } from './architecture-figure';
 import { Segmented } from './segmented';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 type Section = DocumentView['sections'][number];
 
@@ -56,7 +57,7 @@ function hit(section: Section, keyword: string): number {
  * 「개요」는 절마다 채움 · 미정을 한 표로. 절은 늘 열둘이고 채운 기록이 없는 절은 「미정」이다(문서 보기와 같은 응답을 읽는다).
  */
 export function ArchitectureDefinitionPage({ projectId }: { projectId: string }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useConditionParams();
   const view = params.get('view') === 'figures' ? 'figures' : 'document';
   const chosen = Number(params.get('sec') ?? '0');
   const [keyword, setKeyword] = useState('');

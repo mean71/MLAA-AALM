@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
 
 import type {
   ArchitectureElement,
@@ -19,6 +18,7 @@ import { StackApps } from './stack-apps';
 import { StackCatalog, type SelectionActions } from './stack-catalog';
 import { StackCompare, StackTable } from './stack-tables';
 import { TechPeek, TechWritePanel } from './tech-write';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const VIEWS = ['표준 항목', '앱별', '표', '대안 견줌'] as const;
 type View = (typeof VIEWS)[number];
@@ -34,7 +34,7 @@ type Panel =
  * 기술 선택은 옆 패널에서 보고 적는다.
  */
 export function ArchitectureStackPage({ projectId }: { projectId: string }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useConditionParams();
   const view: View = VIEWS.find((one) => one === params.get('view')) ?? '표준 항목';
   const query = useTechStack(projectId);
   const container = useViewWithTech(projectId, 'container');

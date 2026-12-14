@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
 
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { Button } from '../../../shared/ui/base/button';
@@ -13,6 +12,7 @@ import { useRules, useRuleTotal } from '../api/data-design';
 import { RULE_KINDS, WHERES, type RuleRecord } from '../model/data-design';
 import { canWriteDesign, newValues } from '../model/forms';
 import { DesignWritePanel } from './design-write';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const ONLY = ['강제 위치 없음', 'DB 밖에서만 지킴'] as const;
 type Kind = (typeof RULE_KINDS)[number];
@@ -44,7 +44,7 @@ export function splitRule(text: string | undefined) {
  * 삭제는 공통 휴지통 확인(그 자리 한 번) 뒤 휴지통으로(테이블 정의서의 휴지통에서 복원).
  */
 export function IntegrityTab({ projectId }: { projectId: string }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const rawKind = search.get('kind') ?? '';
   const kind: Kind = (RULE_KINDS as readonly string[]).includes(rawKind)
     ? (rawKind as Kind)

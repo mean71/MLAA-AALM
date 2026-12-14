@@ -121,6 +121,8 @@ export interface RecordListFrameProps<Row> {
     /** 걸린 조건 수 */
     filterCount: number;
     onClear: () => void;
+    /** 고른 조건으로 다시 읽는 중 */
+    applying?: boolean;
   };
   /** 더 보는 조건(종류마다 다르다) */
   conditions?: ReactNode;
@@ -243,6 +245,7 @@ export function RecordListFrame<Row>({
         }}
         filters={conditions}
         filtersDesignId={conditionsDesignId}
+        applying={search.applying}
         filterCount={search.filterCount}
         onClear={search.onClear}
         open={search.moreOpen}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { canWriteKind, useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { formatWhen } from '../../../shared/lib/when';
@@ -13,6 +13,7 @@ import { useScreens } from '../api/screens';
 import { PAGE_KINDS } from '../model/screen-write';
 import { screenRowOf, stateTone, type ScreenRow } from '../model/screens';
 import { ScreenHeadPanel } from './screen-panels';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const SIZES = [25, 50, 100] as const;
 
@@ -44,7 +45,7 @@ function readQuery(search: URLSearchParams) {
  * 화면 목록 — 프로젝트의 화면을 번호 · 이름으로 찾아 화면 상세 설계로 들어간다. 화면을 만들고(옆 패널), 휴지통의 화면을 되살린다.
  */
 export function ScreenListPage({ projectId }: { projectId: string }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch, following, changed] = useConditionParams();
   const navigate = useNavigate();
   const query = readQuery(search);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -117,6 +118,7 @@ export function ScreenListPage({ projectId }: { projectId: string }) {
         ) : undefined
       }
       search={{
+        applying: following || (changed && screens.isLoading),
         label: '화면 찾기',
         keyword: query.keyword,
         onKeyword: (value) => update('q', value),

@@ -2,7 +2,7 @@ import { useAccountRefresh } from '../api/refresh';
 import { useQ } from '../../../../shared/api/queries.generated';
 
 import { useRef, useState, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
@@ -21,6 +21,7 @@ import { ActivationTab } from './activation-tab';
 import { MemberInfoTab, day } from './member-info';
 import { RolesTab } from './roles-tab';
 import { keepsRequestKey, permission, serverReason, type Permission } from './server-reason';
+import { useConditionParams } from '../../../../shared/ui/list-conditions/use-condition-params';
 
 export { maskPhone } from './member-info';
 
@@ -141,7 +142,7 @@ function RetireControl({ account, canIssue }: { account: AccountDetail; canIssue
  */
 export function UserDetailPage({ auditPanel }: { auditPanel?: (accountId: string) => ReactNode }) {
   const { accountId = '' } = useParams();
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const location = useLocation();
   const issued = (location.state as { issued?: boolean } | null)?.issued === true;
   const refresh = useAccountRefresh(accountId);

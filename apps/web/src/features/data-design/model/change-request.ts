@@ -100,12 +100,12 @@ export function changeRows(list: readonly StagedChange[], names: Names): ChangeR
             key: `${item.id}:title`,
             record: item.name,
             field: '논리 이름',
-            before: item.before.title || '없음',
-            after: item.after.title || '없음',
+            before: item.before.title || '미정',
+            after: item.after.title || '미정',
           };
         const field = screen.fields.find((candidate) => candidate.key === key);
         const show = (value: unknown) => {
-          if (value === undefined || value === null || value === '') return field?.empty ?? '없음';
+          if (value === undefined || value === null || value === '') return field?.empty ?? '미정';
           if (typeof value === 'boolean') return value ? '예' : '아니오';
           return field?.format ? field.format(value) : String(value);
         };

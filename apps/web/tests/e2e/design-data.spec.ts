@@ -1090,6 +1090,11 @@ test('승인된 테이블을 변경 요청으로 고친다 — 테이블 칸과 
 
     await page.goto(changePath);
     await expect(page.getByRole('table', { name: '바뀌는 것 비교' })).toBeVisible();
+    // 승인하는 사람은 두 대상(테이블 · 컬럼)의 비교를 모두 본다
+    const targets = page.getByRole('table', { name: '대상 기록' });
+    await expect(targets.getByRole('button', { name: '이 기록의 비교 보기' })).toHaveCount(2);
+    await targets.getByRole('button', { name: '이 기록의 비교 보기' }).nth(1).click();
+    await expect(page.getByText(/아직 보지 않은 대상 기록/)).toHaveCount(0);
     const applied = page.waitForResponse(
       (response) =>
         response.request().method() === 'POST' &&

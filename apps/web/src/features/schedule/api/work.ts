@@ -108,7 +108,7 @@ export function useWorkChildren(projectId: string, parentIds: readonly string[])
   return byParent;
 }
 
-/** 다음 작업 — 앞 작업이 모두 끝났고 차단이 아닌 작업, 연결된 요구의 우선순위 순 */
+/** 다음 작업 — 앞 작업이 모두 끝났고 차단이 아닌 작업, 연결된 요구의 중요도 순 */
 export function useNextWork(projectId: string) {
   return useQ('Q-0012-03', { path: { project_id: projectId }, query: { page: 1, size: 25 } });
 }

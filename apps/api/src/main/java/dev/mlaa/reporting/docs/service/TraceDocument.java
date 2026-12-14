@@ -72,7 +72,7 @@ class TraceDocument {
           new Column("no", "요구"),
           new Column("title", "요구 이름"),
           new Column("state", "상태"),
-          new Column("moscow", "우선순위"),
+          new Column("moscow", "중요도"),
           new Column("criteria", "수용 기준 줄"),
           new Column("verify", "검증 방법"),
           new Column("related", "이어진 요구"),

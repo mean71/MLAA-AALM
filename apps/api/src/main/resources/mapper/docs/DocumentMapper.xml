@@ -434,7 +434,7 @@
   <select id="traceLines" resultMap="traceLine">
     select r.id, r.no, v.ver, a.approved_ver, v.title, g.id as area_id,
            (select c.moscow from mlaa.acceptance_criterion c
-             where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준' and c.release = 1
+             where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준'
              order by array_position(array['필수', '권장', '선택', '제외']::text[], c.moscow) limit 1) as moscow,
            <include refid="criteriaCount"/> as criteria,
            (select string_agg(m.method || ' ' || m.n::text, ' · ' order by m.method)

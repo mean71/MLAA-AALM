@@ -93,6 +93,8 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await member.getByLabel('새 수용 기준 줄').fill('초대 코드 없이 가입하면 거부한다');
   await member.getByRole('checkbox', { name: '시험' }).check();
   await shot(member, '수용-기준-줄-안-편집');
+  await member.getByRole('combobox', { name: '우선순위', exact: true }).selectOption('1');
+  await member.getByRole('combobox', { name: '중요도', exact: true }).selectOption('필수');
   await member.getByRole('button', { name: '수용 기준 저장' }).click();
   await expect(
     member
@@ -253,14 +255,14 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   ).toBeVisible();
   await shot(member, '하위-요구-만든-뒤');
 
-  // 목록으로 돌아가면 그 요구가 한 줄로 보인다 — 우선순위(계산) · 담당 열, 상위 요구는 열 고르기
+  // 목록으로 돌아가면 그 요구가 한 줄로 보인다 — 중요도(계산) · 담당 열, 상위 요구는 열 고르기
   await member.getByRole('link', { name: '요구사항' }).first().click();
   // 하위 요구 줄의 상위 요구 칸에도 이 이름이 보이므로 이름 단추로 줄을 고른다
   const row = member.getByRole('row').filter({
     has: member.getByRole('button', { name: '초대받은 사람만 가입한다', exact: true }),
   });
   await expect(row).toBeVisible();
-  await expect(member.getByRole('columnheader', { name: '우선순위' })).toBeVisible();
+  await expect(member.getByRole('columnheader', { name: '중요도' })).toBeVisible();
   await expect(row.getByText('필수', { exact: true })).toBeVisible();
   await expect(row.getByText('담당 없음')).toBeVisible();
   // 상태는 요구 상태 칩, 제목 옆에 요구 수

@@ -167,7 +167,7 @@ const HIDDEN_KEYS = new Set(['line_id', 'client_line_key']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * 값을 사람이 읽는 글로 — 빈 값은 빈 글, 목록은 「 · 」로, 예 · 아니오, 딸린 줄은 본문과 릴리스 · 우선순위 · 검증 방법.
+ * 값을 사람이 읽는 글로 — 빈 값은 빈 글, 목록은 「 · 」로, 예 · 아니오, 딸린 줄은 본문과 우선순위 · 중요도 · 검증 방법.
  * names를 주면 기록 ID(기능 영역 등)를 그 이름으로 바꾼다 — 이름을 모르면 「기록」으로 갈음하고 ID는 내지 않는다.
  */
 export function valueText(value: unknown, names?: (id: string) => string | undefined): string {
@@ -190,7 +190,7 @@ export function valueText(value: unknown, names?: (id: string) => string | undef
     const record = value as Readonly<Record<string, unknown>>;
     if (isLine(record)) {
       const details = (['aci.release', 'aci.moscow', 'verify_methods'] as const)
-        // 릴리스를 비운 줄은 「미정」으로 보인다(서버는 빈 칸을 빼고 낸다)
+        // 우선순위를 비운 줄은 「미정」으로 보인다(서버는 빈 칸을 빼고 낸다)
         .map(
           (key) =>
             [
@@ -212,6 +212,16 @@ export function valueText(value: unknown, names?: (id: string) => string | undef
       .join(' · ');
   }
   return String(value);
+}
+
+/** 바뀌는 칸 하나의 값 — 줄의 우선순위 칸이 비면 「미정」 */
+export function changedValueText(
+  field: string | null | undefined,
+  value: unknown,
+  names?: (id: string) => string | undefined,
+): string {
+  if (field === 'aci.release' && (value === null || value === undefined)) return '미정';
+  return valueText(value, names);
 }
 
 function same(a: unknown, b: unknown): boolean {
@@ -299,7 +309,7 @@ export function lineLookup(
 }
 
 /**
- * 칸 하나의 화면 이름 — 머리의 칸은 칸 이름, 줄의 칸은 「수용 기준 1-2 · 우선순위(MoSCoW)」, 줄 하나는 「수용 기준 1-2」,
+ * 칸 하나의 화면 이름 — 머리의 칸은 칸 이름, 줄의 칸은 「수용 기준 1-2 · 중요도」, 줄 하나는 「수용 기준 1-2」,
  * 새 줄은 「새 줄 · 수용 기준 3」. 줄 ID · 칸 키는 내지 않는다 — 줄을 찾지 못하면 「수용 기준 · 업무 규칙 줄」.
  */
 export function changeFieldName(

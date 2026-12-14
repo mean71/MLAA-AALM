@@ -14,8 +14,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * 요구의 줄 공급 — 칸 값에 더해 요구 고유 계산(줄의 등급 · 릴리스 · 수용 기준 수 · 열린 변경 요청 수 · 재확인 대상 수 · 적용 분야)을 낸다. 작업 · 결정은
- * 아직 이어진 것이 없어 비운다.
+ * 요구의 줄 공급 — 칸 값에 더해 요구 고유 계산(줄의 중요도 · 우선순위 · 수용 기준 수 · 열린 변경 요청 수 · 재확인 대상 수 · 적용 분야)을 낸다. 작업 ·
+ * 결정은 아직 이어진 것이 없어 비운다.
  */
 @Component
 class RequirementRows implements FormRows {

@@ -6,6 +6,8 @@ import { Skeleton } from '../base/skeleton';
 export interface Column<Row> {
   key: string;
   header: string;
+  /** 열 머리에 올리면 보이는 도움말 */
+  headerTitle?: string;
   cell: (row: Row) => ReactNode;
   className?: string;
   /** false면 좁은 폭 카드(stack)에서 뺀다 — 넓은 폭 표에는 그대로 */
@@ -128,7 +130,11 @@ export function DataTable<Row>({
                   scope="col"
                   className="border-b border-table-border bg-table-header-bg px-3 py-2 text-left text-sm font-bold whitespace-nowrap text-text-muted"
                 >
-                  {column.header}
+                  {column.headerTitle ? (
+                    <span title={column.headerTitle}>{column.header}</span>
+                  ) : (
+                    column.header
+                  )}
                 </th>
               ))}
             </tr>

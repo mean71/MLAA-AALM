@@ -221,7 +221,7 @@ function LinkedRequirements({
               label="연결된 요구 표"
               rows={links.data ? linked : undefined}
               rowKey={(row) => row.id}
-              emptyText="미연결 — 이 작업이 맡은 요구가 없습니다. 다음 작업의 차례는 연결된 요구의 우선순위로 정해집니다."
+              emptyText="미연결 — 이 작업이 맡은 요구가 없습니다. 다음 작업의 차례는 연결된 요구의 중요도로 정해집니다."
               columns={[
                 { key: 'kind', header: '종류', className: 'whitespace-nowrap', cell: () => '요구' },
                 {

@@ -121,6 +121,7 @@ export function RecordLinesTable({
         ...columns.map((column) => ({
           key: column.key,
           header: column.label,
+          headerTitle: column.help,
           cell: (line: LineValues) => {
             const input = editing?.active(line) ? editing.cell(column.key, line) : undefined;
             if (input !== undefined) return input;

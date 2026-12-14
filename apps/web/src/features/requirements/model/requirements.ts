@@ -72,11 +72,23 @@ export function toFieldValues(
 /** 수용 기준 줄의 검증 방법 — 여럿을 고를 수 있고 비워 둘 수 있다 */
 export const VERIFY_METHODS = ['시험', '검토(인스펙션)', '시연', '분석'] as const;
 
-/** 이번 릴리스 — 릴리스는 1부터의 순번이고, 비어 있으면 미정이다 */
-export const THIS_RELEASE = 1;
+/** 목록에서 거르는 줄 우선순위(구현 차례) — 1 · 2 · 3과 「미정」(비운 줄). 4 이상인 줄은 줄 표에서 본다 */
+export const ORDER_FILTER_CHOICES = ['1', '2', '3', '미정'] as const;
 
-/** 거르기 · 현황에서 고르는 릴리스 — 순번과 「미정」(비운 줄) */
-export const RELEASE_CHOICES = ['1', '2', '3', '4', '5', '미정'] as const;
+const ORDER_WORDS: Readonly<Record<string, string>> = { '1': '먼저', '2': '다음', '3': '그 뒤' };
+
+/** 우선순위(구현 차례)를 고르는 칸 · 줄 보기의 글 — 「1 먼저」. 그 밖의 순번과 「미정」은 그대로 */
+export function orderText(value: string): string {
+  return ORDER_WORDS[value] ? `${value} ${ORDER_WORDS[value]}` : value;
+}
+
+/** 줄에서 고르는 우선순위 — 「1 · 2 · 3」. 이미 그 밖의 순번이면 그 값도 고를 거리에 든다(「미정」은 고르지 않는다) */
+export function lineOrderChoices(current: number | undefined): string[] {
+  const value = current === undefined ? undefined : String(current);
+  const choices = ['1', '2', '3'];
+  if (value && !choices.includes(value)) choices.push(value);
+  return choices;
+}
 
 /**
  * 새 수용 기준 줄 — 줄 ID와 번호는 서버가 매긴다(번호를 보내지 않는다. 걷어낸 줄의 번호를 다시 쓰지 않게 서버가
@@ -86,9 +98,9 @@ export function newCriteriaLine(text: string): CriteriaLine {
   return {
     'aci.text': text.trim(),
     'aci.line_kind': '수용 기준',
-    'aci.release': THIS_RELEASE,
+    // 업무 규칙 줄의 값 — 수용 기준 줄은 화면에서 고른 중요도로 덮는다
     'aci.moscow': '필수',
-    'aci.cleanup': '정리 전',
+    'aci.cleanup': '정리됨',
   };
 }
 
@@ -124,23 +136,23 @@ export function matchPlaces(
     .join(' · ');
 }
 
-/** 우선순위의 등급 — 앞일수록 높다 */
+/** 중요도 — 앞일수록 높다 */
 export const PRIORITY_ORDER = ['필수', '권장', '선택', '제외'] as const;
 export type Priority = (typeof PRIORITY_ORDER)[number];
 
-/** 우선순위를 셀 이번 릴리스의 수용 기준 줄이 없을 때 */
-export const PRIORITY_EMPTY = '없음 — 릴리스 1 수용 기준 줄이 없다';
+/** 중요도를 셀 수용 기준 줄이 없을 때 */
+export const PRIORITY_EMPTY = '없음 — 수용 기준 줄이 없다';
 
 /**
- * 우선순위 — 그 버전의 릴리스 1 수용 기준 줄 등급 가운데 가장 높은 것(목록의 우선순위 열과 같은 계산).
- * 요구에 따로 적는 값이 아니다 — 바꾸려면 수용 기준 줄의 등급을 고친다. 셀 줄이 없으면 undefined
+ * 요구의 중요도 — 그 버전의 수용 기준 줄 중요도 가운데 가장 높은 것(목록의 중요도 열과 같은 계산). 줄의
+ * 우선순위(구현 차례)는 조건이 아니다. 요구에 따로 적는 값이 아니며, 셀 줄이 없으면 undefined
  */
 export function requirementPriority(
   lines: readonly CriteriaLine[] | undefined,
 ): Priority | undefined {
   let best: number | undefined;
   for (const line of lines ?? []) {
-    if (line['aci.line_kind'] !== '수용 기준' || line['aci.release'] !== THIS_RELEASE) continue;
+    if (line['aci.line_kind'] !== '수용 기준') continue;
     const rank = PRIORITY_ORDER.indexOf(line['aci.moscow'] as Priority);
     if (rank >= 0 && (best === undefined || rank < best)) best = rank;
   }

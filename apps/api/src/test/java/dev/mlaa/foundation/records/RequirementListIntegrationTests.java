@@ -209,10 +209,12 @@ class RequirementListIntegrationTests {
         .andExpect(status().isOk())
         .andExpect(responseSchema("get", LIST, 200))
         .andExpect(jsonPath("$.total").value(3))
-        // 우선순위 = 이번 릴리스(순번 1) 수용 기준 줄의 가장 높은 등급(메모 줄 · 순번 2 줄은 세지 않음), 대상 줄이 없으면 빔
+        // 중요도 = 수용 기준 줄의 가장 높은 값(메모 줄은 세지 않고, 줄의 우선순위는 조건이 아니다), 대상 줄이 없으면 빔
         .andExpect(
-            jsonPath("$.items[?(@.id == '" + security + "')].derived['req.moscow']").value("권장"))
-        .andExpect(jsonPath("$.items[?(@.id == '" + speed + "')].derived['req.moscow']").isEmpty())
+            jsonPath("$.items[?(@.id == '" + security + "')].derived['req.moscow']").value("필수"))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + speed + "')].derived['req.moscow']").value("필수"))
+        .andExpect(jsonPath("$.items[?(@.id == '" + child + "')].derived['req.moscow']").isEmpty())
         // 다루는 요소 · 결정은 계산하지 않아 빔
         .andExpect(
             jsonPath("$.items[?(@.id == '" + security + "')].derived.driver_has_element").isEmpty())
@@ -240,7 +242,7 @@ class RequirementListIntegrationTests {
   }
 
   @Test
-  void 분류와_릴리스는_비워_둘_수_있고_미정으로_거른다() throws Exception {
+  void 분류와_줄_우선순위는_비워_둘_수_있고_미정으로_거른다() throws Exception {
     String first = requirement("이번 릴리스 요구", "", line("첫 줄", "1-1", "수용 기준", "1", "권장"));
     String blank =
         flows
@@ -268,8 +270,8 @@ class RequirementListIntegrationTests {
         .andExpect(responseSchema("get", LIST, 200))
         .andExpect(jsonPath("$.total").value(1))
         .andExpect(jsonPath("$.items[0].id").value(blank))
-        // 순번이 비어 있는 줄은 이번 릴리스 우선순위에 세지 않는다
-        .andExpect(jsonPath("$.items[0].derived['req.moscow']").doesNotExist());
+        // 우선순위(구현 차례)가 비어 있는 줄도 중요도 계산에 든다
+        .andExpect(jsonPath("$.items[0].derived['req.moscow']").value("필수"));
     list("?class=미정")
         .andExpect(jsonPath("$.total").value(1))
         .andExpect(jsonPath("$.items[0].id").value(blank));

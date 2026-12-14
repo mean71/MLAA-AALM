@@ -25,7 +25,7 @@ import {
   fieldValuesOf,
   isApprovedState,
   readFieldValues,
-  RELEASE_CHOICES,
+  ORDER_FILTER_CHOICES,
   REQUIREMENT_STATE_TONE,
   requirementState,
   toFieldValues,
@@ -569,10 +569,10 @@ export function RequirementsPage({
     },
     {
       key: 'priority',
-      header: '우선순위',
+      header: '중요도',
       className: 'whitespace-nowrap',
       cell: (row) => (
-        <span title="릴리스 1에 든 수용 기준 줄 가운데 가장 높은 등급 — 줄의 등급을 고치면 바뀝니다">
+        <span title="필수 > 권장 > 선택 > 제외. 요구의 중요도는 수용 기준 줄 가운데 가장 높은 값입니다">
           {row.derived?.['req.moscow'] ?? ''}
         </span>
       ),
@@ -919,18 +919,20 @@ export function RequirementsPage({
       </SelectField>
       <SelectField
         data-design-id="PG-REQ-01:relf"
-        label="릴리스"
+        label="우선순위"
+        title="그 우선순위의 줄이 든 요구"
         value={release}
         onChange={(e) => update('release', e.target.value)}
       >
         <option value="">전부</option>
-        {RELEASE_CHOICES.map((value) => (
+        {ORDER_FILTER_CHOICES.map((value) => (
           <option key={value}>{value}</option>
         ))}
       </SelectField>
       <SelectField
         data-design-id="PG-REQ-01:prif"
-        label="줄 등급"
+        label="중요도"
+        title="그 중요도의 줄이 든 요구"
         value={moscow}
         onChange={(e) => update('moscow', e.target.value)}
       >

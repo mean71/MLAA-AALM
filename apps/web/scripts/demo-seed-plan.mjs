@@ -6,7 +6,7 @@ import path from 'node:path';
 export const FORMAT = 'mlaa-demo-seed/1';
 const ROLES = ['소유자', '프로젝트 관리자', '편집자', '승인자', '조회자', '조직 관리자'];
 const LINE_KINDS = ['수용 기준', '업무 규칙', '설계 결정', '추적 연결', '메모'];
-/** 줄의 릴리스는 1부터의 순번이고, 비우면(없음 · null) 미정이다 */
+/** 줄의 우선순위(구현 차례)는 1부터의 순번이고, 비우면(없음 · null) 미정이다 */
 const isRelease = (value) => value == null || (Number.isInteger(value) && value >= 1);
 const MOSCOW = ['필수', '권장', '선택', '제외'];
 const VERIFY = ['시험', '검토(인스펙션)', '시연', '분석'];
@@ -100,8 +100,8 @@ export function validateSeed(data) {
     const lines = new Map((r.lines ?? []).map((l) => [l.no, l]));
     for (const l of r.lines ?? []) {
       if (!l.text || !LINE_KINDS.includes(l.kind) || !isRelease(l.release))
-        fail(`요구 ${r.key} 줄 ${l.no}: 글 · 구분 · 릴리스`);
-      if (!MOSCOW.includes(l.moscow)) fail(`요구 ${r.key} 줄 ${l.no}: 우선순위`);
+        fail(`요구 ${r.key} 줄 ${l.no}: 글 · 구분 · 우선순위`);
+      if (!MOSCOW.includes(l.moscow)) fail(`요구 ${r.key} 줄 ${l.no}: 중요도`);
       if ((l.verify ?? []).some((v) => !VERIFY.includes(v)))
         fail(`요구 ${r.key} 줄 ${l.no}: 검증 방법`);
     }
@@ -151,7 +151,7 @@ export function validateSeed(data) {
         set.field === 'aci.release'
           ? isRelease(set.value)
           : allowed[set.field]?.includes(set.value);
-      if (!ok) fail(`변경 요청 ${c.key}: 바꿀 칸은 우선순위 · 릴리스 · 정리 상태(값 목록 안)`);
+      if (!ok) fail(`변경 요청 ${c.key}: 바꿀 칸은 중요도 · 우선순위 · 정리 상태(값 목록 안)`);
     }
   }
   for (const [i, c] of (data?.recheck_closes ?? []).entries()) {
@@ -401,7 +401,7 @@ export function lineValue(line) {
     'aci.line_kind': line.kind,
     ...(line.release != null ? { 'aci.release': line.release } : {}),
     'aci.moscow': line.moscow,
-    'aci.cleanup': line.cleanup ?? '정리 전',
+    'aci.cleanup': line.cleanup ?? '정리됨',
     ...(line.verify?.length ? { verify_methods: line.verify } : {}),
   };
 }
@@ -430,7 +430,7 @@ export function requirementFields(req, versionIndex, areaId, existing = []) {
 
 /**
  * 변경 요청의 바뀌는 것 — 화면의 줄 더하기 · 고치기 · 빼기와 같은 꼴.
- * - set_line: 승인본의 줄 하나의 값(우선순위 · 릴리스 · 정리 상태)을 바꾼다 — 줄은 줄 번호로 서버의 줄 ID를 찾는다
+ * - set_line: 승인본의 줄 하나의 값(중요도 · 우선순위 · 정리 상태)을 바꾼다 — 줄은 줄 번호로 서버의 줄 ID를 찾는다
  * - add_line: 요구의 줄 하나를 새 줄로 더한다(새 줄 열쇠 + 줄 전체)
  * - remove_line: 승인본의 줄 하나를 뺀다(그 줄 ID + 빈 값)
  */

@@ -119,7 +119,7 @@ test('작업 상태 분포는 상태마다 센 수를 글로 보이고, 누르�
   expect(screen.getByRole('button', { name: '다시 불러오기' })).toBeInTheDocument();
 });
 
-test('요구 카드는 탭 없이 상태 · 우선순위 · 릴리스별 수를 한 번에 보이고, 0뿐이어도 띠와 범례가 있다', async () => {
+test('요구 카드는 탭 없이 상태 · 중요도 · 우선순위별 수를 한 번에 보이고, 0뿐이어도 띠와 범례가 있다', async () => {
   renderPage();
   const card = await screen.findByRole('region', { name: '요구' });
   const approved = await within(card).findByRole('link', { name: /승인\s*11/ });

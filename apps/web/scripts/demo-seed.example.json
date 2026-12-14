@@ -64,7 +64,7 @@
           "text": "예시 기록을 고치면 버전이 하나 오른다",
           "release": 1,
           "moscow": "권장",
-          "cleanup": "정리 전",
+          "cleanup": "정리됨",
           "verify": []
         },
         {
@@ -73,7 +73,7 @@
           "text": "예시 기록의 지난 버전을 읽을 수 있다",
           "release": 1,
           "moscow": "권장",
-          "cleanup": "정리 전",
+          "cleanup": "정리됨",
           "verify": []
         }
       ],
@@ -106,7 +106,7 @@
           "text": "예시 목록은 한 쪽에 100줄까지 보인다",
           "release": 2,
           "moscow": "선택",
-          "cleanup": "정리 전",
+          "cleanup": "정리됨",
           "verify": []
         }
       ],

@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+
 import {
   useProjectPermissions,
   canWriteKind,
@@ -46,10 +48,13 @@ export function ApiWritePanel({
   recordId,
   onClose,
   onSaved,
+  focus,
 }: {
   projectId: string;
   /** 없으면 새로 만들기 */
   recordId?: string;
+  /** 열 때 그 자리로 — errors: 오류 코드 줄(고르기 칸) */
+  focus?: 'errors';
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
@@ -59,6 +64,17 @@ export function ApiWritePanel({
     { path: { record_id: recordId ?? '' } },
     { enabled: !!recordId, retry: false },
   );
+  const box = useRef<HTMLDivElement>(null);
+  const ready = !recordId || Boolean(record.data);
+  useEffect(() => {
+    if (focus !== 'errors' || !ready) return;
+    // 오류 코드 줄은 편집 틀의 고르기 칸(legend 「오류 코드」) — 그 칸으로 내리고 첫 입력에 초점
+    const set = [...(box.current?.querySelectorAll('fieldset') ?? [])].find((node) =>
+      node.querySelector('legend')?.textContent?.startsWith('오류 코드'),
+    );
+    set?.scrollIntoView({ block: 'center' });
+    set?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+  }, [focus, ready]);
   if (recordId && record.isError && !record.data)
     return (
       <ErrorState
@@ -75,34 +91,36 @@ export function ApiWritePanel({
     );
   const start = recordId ? snapshotOf(record.data) : undefined;
   return (
-    <RecordEditor
-      key={recordId ?? 'new'}
-      screen={screen}
-      title={recordId ? '인터페이스 고치기' : '경로 더하기'}
-      initialTitle={start?.title}
-      initialValues={start?.values ?? { 'api.method': 'GET' }}
-      baseVersion={recordId ? record.data?.version : undefined}
-      readLatest={recordId ? () => readLatestRecord(recordId) : undefined}
-      choices={choices}
-      submitLabel="저장"
-      designIds={{
-        name: 'PG-DSN-31-T1:f-name',
-        save: 'PG-DSN-31-T1:b-save',
-        cancel: 'PG-DSN-31-T1:b-cancel',
-      }}
-      onClose={onClose}
-      onSave={async (title, values, more) => {
-        const draft = { title, values };
-        if (recordId && more.baseVersion !== undefined) {
-          await saveRecord(recordId, more.baseVersion, draft, more.before, more.requestKey);
-          await refresh();
-          onSaved(recordId);
-        } else {
-          const made = await createRecord(projectId, 'API', draft, more.requestKey);
-          await refresh();
-          onSaved(made.id);
-        }
-      }}
-    />
+    <div ref={box} className="contents">
+      <RecordEditor
+        key={recordId ?? 'new'}
+        screen={screen}
+        title={recordId ? '인터페이스 고치기' : '경로 더하기'}
+        initialTitle={start?.title}
+        initialValues={start?.values ?? { 'api.method': 'GET' }}
+        baseVersion={recordId ? record.data?.version : undefined}
+        readLatest={recordId ? () => readLatestRecord(recordId) : undefined}
+        choices={choices}
+        submitLabel="저장"
+        designIds={{
+          name: 'PG-DSN-31-T1:f-name',
+          save: 'PG-DSN-31-T1:b-save',
+          cancel: 'PG-DSN-31-T1:b-cancel',
+        }}
+        onClose={onClose}
+        onSave={async (title, values, more) => {
+          const draft = { title, values };
+          if (recordId && more.baseVersion !== undefined) {
+            await saveRecord(recordId, more.baseVersion, draft, more.before, more.requestKey);
+            await refresh();
+            onSaved(recordId);
+          } else {
+            const made = await createRecord(projectId, 'API', draft, more.requestKey);
+            await refresh();
+            onSaved(made.id);
+          }
+        }}
+      />
+    </div>
   );
 }

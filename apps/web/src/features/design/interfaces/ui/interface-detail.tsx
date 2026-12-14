@@ -29,6 +29,8 @@ interface FieldActions {
   add: (side: FieldSide) => void;
   edit: (field: InterfaceField) => void;
   trash: (field: InterfaceField) => void;
+  /** 편집 패널을 오류 코드 줄 자리로 연다 */
+  errors: () => void;
 }
 
 /** 칸 표 하나 — 요청 칸 · 응답 칸(상태 코드마다) */
@@ -203,9 +205,14 @@ function BodyTab({ detail, actions }: { detail: InterfaceDetail; actions?: Field
         )}
       </section>
       <section aria-label="오류 코드 표" data-design-id="PG-DSN-31-T1:t-err">
-        <h4 className="mb-2 text-md font-bold text-text-strong">
-          오류 코드 {detail.errors.length}
-        </h4>
+        <div className="mb-2 flex flex-wrap items-center gap-3">
+          <h4 className="text-md font-bold text-text-strong">오류 코드 {detail.errors.length}</h4>
+          {actions ? (
+            <Button data-design-id="PG-DSN-31-T1:b-err" onClick={actions.errors}>
+              오류 코드 고르기
+            </Button>
+          ) : null}
+        </div>
         {detail.errors.length ? (
           <div className="overflow-x-auto rounded-card border border-surface-border bg-surface-raised">
             <table aria-label="오류 코드 표" className="w-full border-collapse">
@@ -281,7 +288,7 @@ export function InterfaceDetailPanel({
   const canWrite = useCanWriteApi(projectId);
   const { screen } = useApiScreen(projectId);
   // 편집 옆 패널 · 휴지통으로 옮기기 확인(그 자리에서 한 번)
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<false | 'all' | 'errors'>(false);
   const [trashing, setTrashing] = useState(false);
   // 칸 옆 패널(id가 없으면 새 칸) · 휴지통으로 옮길 칸 · 칸 휴지통 보기
   const [fieldWriting, setFieldWriting] = useState<{ side: FieldSide; id?: string } | null>(null);
@@ -355,6 +362,13 @@ export function InterfaceDetailPanel({
                 setNote({ ok: false, text: '그 칸을 읽지 못했습니다 — 다시 눌러 주세요' }),
               );
           },
+          errors: () => {
+            setNote(null);
+            setTrashing(false);
+            setFieldWriting(null);
+            setFieldTrashing(null);
+            setEditing('errors');
+          },
         }
       : undefined;
   return (
@@ -387,12 +401,12 @@ export function InterfaceDetailPanel({
             <>
               <Button
                 data-design-id="PG-DSN-31:b-edit"
-                disabled={editing}
+                disabled={editing !== false}
                 onClick={() => {
                   setNote(null);
                   setTrashing(false);
                   setFieldWriting(null);
-                  setEditing(true);
+                  setEditing('all');
                 }}
               >
                 편집
@@ -588,8 +602,10 @@ export function InterfaceDetailPanel({
           ) : null}
           {editing ? (
             <ApiWritePanel
+              key={editing}
               projectId={projectId}
               recordId={recordId}
+              focus={editing === 'errors' ? 'errors' : undefined}
               onClose={() => setEditing(false)}
               onSaved={() => {
                 setEditing(false);

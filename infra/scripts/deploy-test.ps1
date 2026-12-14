@@ -60,6 +60,12 @@ function Get-DeployPlan {
     $document = Get-DemoConfigValue -Name 'deploy-document' -Profile $p
     $deployed = Get-DemoConfigValue -Name 'deployed-image' -Profile $p -Optional
     $previous = Get-DemoConfigValue -Name 'previous-image' -Profile $p -Optional
+    # 에이전트 입구 켜는 값 — 서버 환경 파일 스크립트가 읽는 그 값. 확인 모드와 어긋나면 바꾸기 전에 멈춘다
+    $entryValue = Get-DemoConfigValue -Name 'agent-mcp-enabled' -Profile $p -Optional
+    $entryState = Get-AgentEntryState $entryValue
+    if ($agentEntry -ne 'Skip' -and $agentEntry -ne $entryState) {
+        throw "-AgentEntry $agentEntry 인데 설정 값 config/agent-mcp-enabled 는 $(Format-AgentEntryValue $entryValue) — 입구가 $entryState 로 뜬다. 값이나 -AgentEntry 를 맞춘다"
+    }
 
     if ($repoUri -notmatch '/mk1-test-api$') { throw '이미지 저장소가 시연 저장소(mk1-test-api)가 아니다' }
     foreach ($b in @($bundles, $webBucket)) { if ($b -notmatch '^mk1-test-[a-z0-9.-]+$') { throw "버킷 이름이 시연 앞머리(mk1-test-)가 아니다: $b" } }
@@ -90,8 +96,20 @@ function Get-DeployPlan {
         RepoUri = $repoUri; Bundles = $bundles; WebBucket = $webBucket; Distribution = $distribution
         Instance = $instance; Document = $document
         RenderEnv = $renderFull; RenderEnvSha = (Get-FileSha256 $renderFull)
-        Rollback = [bool]$Options.Rollback; AgentEntry = $agentEntry
+        Rollback = [bool]$Options.Rollback; AgentEntry = $agentEntry; EntryValue = $entryValue
     }
+}
+
+# 켜는 값 → 입구 상태. 서버 환경 파일 스크립트와 같은 규칙: 없음 · false = 꺼짐, true = 켜짐, 그 밖 낱말은 서버가 뜨지 못한다
+function Get-AgentEntryState([string]$Value) {
+    if ([string]::IsNullOrEmpty($Value) -or $Value -ceq 'false') { return 'Off' }
+    if ($Value -ceq 'true') { return 'On' }
+    throw "설정 값 config/agent-mcp-enabled 가 true · false 가 아니다 — 서버 환경 파일 스크립트가 멈춘다. 값을 고친다"
+}
+function Format-AgentEntryValue([string]$Value) {
+    if ([string]::IsNullOrEmpty($Value)) { return '없음(꺼짐)' }
+    if ($Value -ceq 'true') { return 'true(켜짐)' }
+    return "$Value(꺼짐)"
 }
 
 function Show-DeployPlan {
@@ -105,7 +123,8 @@ function Show-DeployPlan {
         @('지금 배포된 지문', $now),
         @('서버', $Plan.Instance),
         @('화면 버킷 · 배포', "$($Plan.WebBucket) · $($Plan.Distribution)"),
-        @('서버 스크립트', "$($script:RenderEnvPath) sha256 $($Plan.RenderEnvSha)")
+        @('서버 스크립트', "$($script:RenderEnvPath) sha256 $($Plan.RenderEnvSha)"),
+        @('에이전트 입구 설정 값', (Format-AgentEntryValue $Plan.EntryValue))
     )
     $changes = @(
         "s3://$($Plan.Bundles)/infra/render-env.sh 를 위 판으로 올림",

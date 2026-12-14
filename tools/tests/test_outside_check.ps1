@@ -49,16 +49,18 @@ Assert-Throws { Assert-PublicHostName 'https://test.example.dev' } '형식' '호
 Assert-True ((Check 'Skip' $null $null $null $null).Count -eq 0) 'Skip은 아무것도 보지 않음'
 
 # ---- Off(입구 꺼짐) ----
-Assert-True ((Check 'Off' $okServer $okResource (New-Res 404 'application/problem+json') $null).Count -eq 0) 'Off: 메타데이터 JSON(앱은 꺼짐에도 냄) · MCP 404 통과'
-Assert-True ((Check 'Off' (New-Res 404) (New-Res 404) (New-Res 405) $null).Count -eq 0) 'Off: 메타데이터 404 · MCP 405 통과'
-$p = Check 'Off' $html $html (New-Res 404) $null
+$gone = New-Res 404 'application/problem+json'
+Assert-True ((Check 'Off' $gone $gone $gone $null).Count -eq 0) 'Off: 메타데이터 404 · MCP 404 통과'
+$p = Check 'Off' $okServer $okResource $gone $null
+Assert-True ($p.Count -eq 2 -and @($p | Where-Object { $_ -match '꺼졌는데 광고함' }).Count -eq 2) "Off: 메타데이터 200이면 꺼졌는데 광고한다고 잡음($($p -join ' / '))"
+$p = Check 'Off' $gone $gone (New-Res 405) $null
+Assert-True ($p.Count -eq 1 -and $p[0] -match '꺼짐 기대 404') 'Off: MCP 405도 실패(닫힌 입구는 404 하나)'
+$p = Check 'Off' $html $html $gone $null
 Assert-True ($p.Count -eq 2 -and ($p -join ' ') -match '화면 HTML' -and ($p -join ' ') -match '서버로 보내지 않음') "Off: 화면 HTML 둘을 앞단 경로 없음으로 잡음($($p -join ' / '))"
-$p = Check 'Off' $okServer $okResource (New-Res 401 '' '' '' $challenge) $null
+$p = Check 'Off' $gone $gone (New-Res 401 '' '' '' $challenge) $null
 Assert-True ($p.Count -eq 1 -and $p[0] -match '입구가 열려 있음') 'Off: MCP 401이면 입구가 열려 있다고 잡음'
-$p = Check 'Off' (New-Res 200 'application/json' (Get-ServerJson @{ issuer = 'https://origin.test.example.dev' }) $NOSTORE) $okResource (New-Res 404) $null
-Assert-True ($p.Count -eq 1 -and $p[0] -match 'issuer') 'Off: 200이면 필드까지 봄(발급자가 원본 호스트면 실패)'
-$p = Check 'Off' (New-Res 502 'text/plain') $okResource (New-Res 404) $null
-Assert-True ($p.Count -eq 1 -and $p[0] -match '502') 'Off: 404 · 200 밖의 상태는 실패'
+$p = Check 'Off' (New-Res 502 'text/plain') $gone $gone $null
+Assert-True ($p.Count -eq 1 -and $p[0] -match '502') 'Off: 404 밖의 상태는 실패'
 
 # ---- On(입구 켜짐) ----
 $okAnon = New-Res 401 'application/json' '' $NOSTORE $challenge
@@ -86,7 +88,10 @@ function Get-HttpResponse {
     $script:http.Add([pscustomobject]@{ Url = $Url; Method = $Method; Headers = $Headers; Body = $Body })
     $project = ''; if ($Url -match '/api/mcp/p/([0-9a-f-]{36})$') { $project = $Matches[1] }
     if ($Url -match '/\.well-known/oauth-authorization-server$') { return $script:reply.server }
-    if ($Url -match '/\.well-known/oauth-protected-resource/api/mcp/p/') { return (New-Res 200 'application/json' (Get-ResourceJson $project) $NOSTORE) }
+    if ($Url -match '/\.well-known/oauth-protected-resource/api/mcp/p/') {
+        if ($script:reply.entryOpen) { return (New-Res 200 'application/json' (Get-ResourceJson $project) $NOSTORE) }
+        return (New-Res 404 'application/problem+json')
+    }
     if ($Url -match '/api/mcp/p/') {
         if ($Headers.Origin) { return (New-Res 403) }
         if ($script:reply.entryOpen) { return (New-Res 401 '' '' $NOSTORE "Bearer resource_metadata=`"$BASE/.well-known/oauth-protected-resource/api/mcp/p/$project`", scope=`"read`"") }
@@ -107,7 +112,7 @@ Assert-True (@($script:http | Where-Object { $_.Headers.Authorization }).Count -
 $ids = @($script:http | Where-Object { $_.Url -match 'mcp/p/([0-9a-f-]{36})$' } | ForEach-Object { $Matches[1] } | Sort-Object -Unique)
 Assert-True ($ids.Count -eq 1) '한 번의 확인은 같은 새 프로젝트 ID 하나로'
 
-$script:http.Clear(); $script:reply = @{ server = $okServer; entryOpen = $false }
+$script:http.Clear(); $script:reply = @{ server = $gone; entryOpen = $false }
 $msg = Test-AgentDiscovery -PublicHost 'test.example.dev' -Mode 'Off'
 Assert-True ($msg -match '토큰 없는 MCP 404' -and $script:http.Count -eq 3) 'Off: 다른 출처는 보내지 않음(요청 셋)'
 $script:http.Clear(); $script:reply = @{ server = $okServer; entryOpen = $true }
@@ -118,7 +123,7 @@ Assert-True ((Test-AgentDiscovery -PublicHost 'test.example.dev' -Mode 'Skip') -
 # ---- 혼자 돌리는 스크립트 ----
 $script:http.Clear(); $script:reply = @{ server = $html; entryOpen = $false }
 Assert-Throws { Invoke-OutsideCheck -PublicHost 'test.example.dev' -AgentEntry 'Off' } '화면 HTML' '혼자: 앞단 경로가 없으면 실패'
-$script:reply = @{ server = $okServer; entryOpen = $false }
+$script:reply = @{ server = $gone; entryOpen = $false }
 $msg = Invoke-OutsideCheck -PublicHost 'test.example.dev' -AgentEntry 'Off'
 Assert-True ($msg -match '^화면 200 · /api/v1/me 401 · 발견 경로\(Off\)') "혼자: 화면 · 사람 API · 발견 경로 요약($msg)"
 Assert-Throws { Invoke-OutsideCheck -PublicHost 'test.example.dev' -AgentEntry 'Yes' } 'Skip · Off · On' '혼자: 모드 값 검사'

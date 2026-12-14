@@ -91,6 +91,39 @@
     order by r.no
   </select>
 
+  <resultMap id="lineRef" type="dev.mlaa.reporting.docs.domain.LineRef">
+    <constructor>
+      <arg column="rec_id" javaType="java.util.UUID"/>
+      <arg column="col_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 줄 표(색인 · 테이블 제약의 컬럼 줄)를 지금 판으로 읽는다 — 줄은 기록 · 차례(sort_order) 순서 -->
+  <sql id="currentLines">
+    select l.rec_id, l.col_id
+    from mlaa.record r
+    join mlaa.record_version v
+      on v.rec_id = r.id and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    join mlaa.${lineTable} l on l.rec_id = v.rec_id and l.ver = v.ver
+    where r.project_id = #{projectId} and r.kind = '${lineKind}'
+      and r.trashed_at is null and r.purged_at is null and not v.archived
+    order by r.no, l.rec_id, l.sort_order
+  </sql>
+
+  <select id="indexColumns" resultMap="lineRef">
+    <include refid="currentLines">
+      <property name="lineTable" value="data_index_column"/>
+      <property name="lineKind" value="색인"/>
+    </include>
+  </select>
+
+  <select id="constraintColumns" resultMap="lineRef">
+    <include refid="currentLines">
+      <property name="lineTable" value="table_constraint_column"/>
+      <property name="lineKind" value="테이블 제약"/>
+    </include>
+  </select>
+
   <resultMap id="recordText" type="dev.mlaa.reporting.docs.domain.RecordText">
     <constructor>
       <arg column="id" javaType="java.util.UUID"/>

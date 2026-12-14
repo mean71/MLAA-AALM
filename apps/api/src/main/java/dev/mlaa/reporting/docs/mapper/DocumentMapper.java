@@ -4,6 +4,7 @@ import dev.mlaa.reporting.docs.domain.AreaLine;
 import dev.mlaa.reporting.docs.domain.DecisionLine;
 import dev.mlaa.reporting.docs.domain.ExportKindCount;
 import dev.mlaa.reporting.docs.domain.ExportRow;
+import dev.mlaa.reporting.docs.domain.LineRef;
 import dev.mlaa.reporting.docs.domain.LinkedRecord;
 import dev.mlaa.reporting.docs.domain.RecordLine;
 import dev.mlaa.reporting.docs.domain.RecordText;
@@ -41,6 +42,12 @@ public interface DocumentMapper {
       @Param("kind") String kind,
       @Param("headTable") @Nullable String headTable,
       @Param("headColumns") @Nullable Map<String, String> headColumns);
+
+  /** 프로젝트 색인의 컬럼 줄(지금 판 · 색인 안 차례) — 휴지통 · 보관된 색인은 뺀다 */
+  List<LineRef> indexColumns(@Param("projectId") UUID projectId);
+
+  /** 프로젝트 테이블 제약(기본 키 · 유일 키 · CHECK)의 컬럼 줄(지금 판 · 제약 안 차례) — 휴지통 · 보관된 제약은 뺀다 */
+  List<LineRef> constraintColumns(@Param("projectId") UUID projectId);
 
   /** 프로젝트의 그 종류들 기록(지금 판 · 설명까지 · 번호 순) — 휴지통 · 보관된 것은 뺀다 */
   List<RecordText> recordTexts(

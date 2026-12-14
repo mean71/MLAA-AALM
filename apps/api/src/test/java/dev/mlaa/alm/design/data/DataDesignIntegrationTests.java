@@ -285,8 +285,10 @@ class DataDesignIntegrationTests {
     assertThat(document.path("summary").path("테이블 수").asInt()).isEqualTo(4);
     assertThat(document.path("summary").path("컬럼 수").asInt()).isEqualTo(5);
     JsonNode sections = document.path("sections");
-    assertThat(sections).hasSize(3);
+    // 테이블 목록 · 주제 영역 둘의 컬럼 정의 · 관계(키와 제약 · 색인은 기록이 없어 절이 없다)
+    assertThat(sections).hasSize(4);
     assertThat(sections.get(0).path("title").asString()).isEqualTo("테이블 목록 (4)");
+    assertThat(sections.get(3).path("title").asString()).isEqualTo("관계 (3)");
     assertThat(sections.get(1).path("title").asString()).isEqualTo("그룹·계정 — 컬럼 정의 (4)");
     // 컬럼 줄은 테이블 번호 · 컬럼 순서의 차례 — 계정(TBL-0002)의 순서 1이 순서 2보다 앞
     JsonNode rows = sections.get(1).path("rows");
@@ -299,6 +301,136 @@ class DataDesignIntegrationTests {
     assertThat(again.path("sections").get(0).path("rows")).hasSize(1);
     mvc.perform(get(path).cookie(admin).param("section", "area-9"))
         .andExpect(status().isNotFound());
+  }
+
+  private static String keyColumn(UUID id, UUID table, int order, String name, String extra) {
+    return """
+    {"op":"만들기","client_key":"%s","record_id":"%s","kind":"컬럼","title":"%s","description":"%s 설명",
+     "field_values":{"col.table":"%s","col.order":%d,"col.lname":"%s","col.ldomain":"식별자",
+      "col.ptype":"uuid","col.notnull":true,"col.pii":false,"col.enc":false,"col.view":"둘 다"%s}}
+    """
+        .formatted(id, id, name, name, table, order, name, extra);
+  }
+
+  private static String lineRecord(String kind, String title, String values) {
+    UUID id = Ids.next();
+    return """
+    {"op":"만들기","client_key":"%s","record_id":"%s","kind":"%s","title":"%s","field_values":%s}
+    """
+        .formatted(id, id, kind, title, values);
+  }
+
+  @Test
+  void 테이블_정의서는_컬럼의_타입_키_참조와_키와_제약_색인_관계_절을_낸다() throws Exception {
+    load();
+    UUID orgId = Ids.next();
+    UUID orgName = Ids.next();
+    UUID accountId = Ids.next();
+    UUID accountOrg = Ids.next();
+    UUID accountNo = Ids.next();
+    List<String> items = new ArrayList<>();
+    items.add(keyColumn(orgId, org, 3, "조직 키", ",\"col.pname\":\"org_id\""));
+    items.add(keyColumn(orgName, org, 4, "조직 코드", ",\"col.default\":\"'NONE'\""));
+    items.add(keyColumn(accountId, account, 3, "계정 키", ""));
+    items.add(keyColumn(accountOrg, account, 4, "소속 조직", ",\"col.fk\":\"%s\"".formatted(orgId)));
+    items.add(keyColumn(accountNo, account, 5, "계정 번호", ""));
+    items.add(
+        lineRecord(
+            "테이블 제약",
+            "계정 기본 키",
+            "{\"tcn.table\":\"%s\",\"tcn.kind\":\"기본 키\",\"tcn.pname\":\"pk_account\",\"tcnc_lines\":[{\"tcc.col\":\"%s\"},{\"tcc.col\":\"%s\"}]}"
+                .formatted(account, accountId, accountNo)));
+    items.add(
+        lineRecord(
+            "테이블 제약",
+            "조직 코드 유일",
+            "{\"tcn.table\":\"%s\",\"tcn.kind\":\"유일 키\",\"tcnc_lines\":[{\"tcc.col\":\"%s\"}]}"
+                .formatted(org, orgName)));
+    items.add(
+        lineRecord(
+            "색인",
+            "ix_account__org",
+            "{\"idx.table\":\"%s\",\"idx.unique\":false,\"idx.purpose\":\"외래 키 지원\",\"idxc_lines\":[{\"idc.col\":\"%s\"},{\"idc.col\":\"%s\"}]}"
+                .formatted(account, accountOrg, accountId)));
+    batch(items);
+
+    String path = "/api/v1/projects/" + project + "/documents/테이블 정의서";
+    mvc.perform(get(path).cookie(admin))
+        .andExpect(responseSchema("/api/v1/projects/{project_id}/documents/{form}"));
+    JsonNode document = read(path);
+    assertThat(document.path("summary").path("키와 제약 수").asInt()).isEqualTo(2);
+    assertThat(document.path("summary").path("색인 수").asInt()).isEqualTo(1);
+    assertThat(document.path("summary").path("관계 수").asInt()).isEqualTo(3);
+    JsonNode sections = document.path("sections");
+    // 테이블 목록 · 영역 둘 · 키와 제약 · 색인 · 관계
+    assertThat(sections).hasSize(6);
+    JsonNode area = sections.get(1);
+    List<String> titles = new ArrayList<>();
+    area.path("columns").forEach(column -> titles.add(column.path("title").asString()));
+    assertThat(titles).contains("데이터 타입", "기본값", "PK", "FK(참조 테이블 · 컬럼)", "유일(AK)", "설명");
+    // 그룹·계정 영역: 조직(TBL-0001) 컬럼 넷 → 계정(TBL-0002) 컬럼 다섯, 컬럼 순서대로
+    JsonNode rows = area.path("rows");
+    assertThat(rows).hasSize(9);
+    JsonNode orgKey = rows.get(2).path("cells");
+    assertThat(orgKey.path("name").asString()).isEqualTo("조직 키");
+    assertThat(orgKey.path("pname").asString()).isEqualTo("org_id");
+    assertThat(orgKey.path("ptype").asString()).isEqualTo("uuid");
+    assertThat(orgKey.path("pk").asString()).isEmpty();
+    assertThat(rows.get(2).path("empty_reasons").has("pk")).isFalse();
+    assertThat(rows.get(3).path("cells").path("ak").asString()).isEqualTo("AK");
+    assertThat(rows.get(3).path("cells").path("default").asString()).isEqualTo("'NONE'");
+    assertThat(rows.get(3).path("cells").path("description").asString()).isEqualTo("조직 코드 설명");
+    JsonNode accountKey = rows.get(6).path("cells");
+    assertThat(accountKey.path("name").asString()).isEqualTo("계정 키");
+    assertThat(accountKey.path("pk").asString()).isEqualTo("PK 1");
+    assertThat(rows.get(8).path("cells").path("pk").asString()).isEqualTo("PK 2");
+    JsonNode foreign = rows.get(7);
+    assertThat(foreign.path("cells").path("fk").asString()).isEqualTo("TBL-0001 조직 · 조직 키");
+    assertThat(foreign.path("sources").path("fk")).hasSize(2);
+    assertThat(rows.get(0).path("empty_reasons").path("ptype").asString()).isEqualTo("미정");
+
+    JsonNode keys = sections.get(3);
+    assertThat(keys.path("id").asString()).isEqualTo("keys");
+    assertThat(keys.path("title").asString()).isEqualTo("키와 제약 (2)");
+    // 테이블 번호 차례 — 조직의 유일 키가 계정의 기본 키보다 앞
+    assertThat(keys.path("rows").get(0).path("cells").path("kind").asString()).isEqualTo("유일 키");
+    assertThat(keys.path("rows").get(0).path("cells").path("name").asString())
+        .isEqualTo("조직 코드 유일");
+    JsonNode primary = keys.path("rows").get(1).path("cells");
+    assertThat(primary.path("name").asString()).isEqualTo("pk_account");
+    assertThat(primary.path("columns").asString()).isEqualTo("계정 키, 계정 번호");
+    assertThat(primary.path("table").asString()).isEqualTo("TBL-0002 계정");
+
+    JsonNode indexes = sections.get(4);
+    assertThat(indexes.path("id").asString()).isEqualTo("indexes");
+    JsonNode index = indexes.path("rows").get(0).path("cells");
+    assertThat(index.path("columns").asString()).isEqualTo("소속 조직, 계정 키");
+    assertThat(index.path("unique").asString()).isEqualTo("아니오");
+    assertThat(index.path("purpose").asString()).isEqualTo("외래 키 지원");
+
+    JsonNode relations = sections.get(5);
+    assertThat(relations.path("id").asString()).isEqualTo("relations");
+    JsonNode first = relations.path("rows").get(0);
+    assertThat(first.path("cells").path("parent").asString()).isEqualTo("TBL-0001 조직");
+    assertThat(first.path("cells").path("child").asString()).isEqualTo("TBL-0002 계정");
+    // 관계의 FK 컬럼은 자식(계정)의 컬럼 가운데 부모(조직)의 컬럼을 가리키는 것
+    assertThat(first.path("cells").path("fk").asString()).isEqualTo("소속 조직");
+    assertThat(first.path("cells").path("optional").asString()).isEqualTo("필수");
+    assertThat(first.path("cells").path("on_delete").asString()).isEqualTo("막음");
+    // 가리키는 컬럼이 없는 관계는 비우고 까닭을 단다
+    JsonNode other = relations.path("rows").get(1);
+    assertThat(other.path("cells").path("fk").asString()).isEmpty();
+    assertThat(other.path("empty_reasons").path("fk").asString()).isEqualTo("미정");
+
+    // 절 하나를 다시 읽는다 — 키와 제약 절만
+    JsonNode again = read(path, "section", "keys");
+    assertThat(again.path("sections")).hasSize(1);
+    assertThat(again.path("sections").get(0).path("rows")).hasSize(2);
+    // 한 쪽에 다 들어가면 다음 쪽 열쇠가 없다
+    JsonNode next = again.path("sections").get(0).path("next_cursor");
+    assertThat(next.isMissingNode() || next.isNull()).isTrue();
+    mvc.perform(get(path).cookie(admin).param("section", "keys").param("cursor", "-1"))
+        .andExpect(status().isUnprocessableContent());
   }
 
   @Test

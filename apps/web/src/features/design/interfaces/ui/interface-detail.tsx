@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
-import type {
-  InterfaceDetail,
-  InterfaceField,
-  InterfaceLinkItem,
-} from '../../../../shared/api/generated/types.gen';
+import type { InterfaceDetail, InterfaceField } from '../../../../shared/api/generated/types.gen';
 import { cn } from '../../../../shared/lib/cn';
 import { Button } from '../../../../shared/ui/base/button';
 import { Skeleton } from '../../../../shared/ui/base/skeleton';
@@ -20,28 +16,13 @@ import {
   type TrashTarget,
 } from '../../../foundation/records';
 import { RecordHistoryPanel } from '../../../overview';
-import { useInterfaceDetail, useInterfaceLinks } from '../api/interfaces';
+import { useInterfaceDetail } from '../api/interfaces';
 import { ApiFieldWritePanel } from './api-field-write';
 import { ApiWritePanel, useApiScreen, useCanWriteApi } from './api-write';
 import { sideOfLoc, type FieldSide } from '../model/api-field-screen';
 import { readRows, sourceText, splitFields, stateTone } from '../model/interfaces';
-import { MethodChip, Pager } from './parts';
-
-const TH =
-  'border-b border-table-border bg-table-header-bg px-3 py-1.5 text-left text-sm font-bold whitespace-nowrap text-text-muted';
-const TD = 'border-b border-surface-divider px-3 py-1.5 align-top text-md text-text-default';
-
-/** 상대 기록으로 가는 길 — 요구 · 결정은 그 상세로, 조회 정의 · API는 이 화면의 그 줄로 */
-function recordPath(projectId: string, kind: string, id: string, no: string): string | null {
-  const base = '/projects/' + encodeURIComponent(projectId);
-  if (kind === '요구') return base + '/requirements/' + encodeURIComponent(id);
-  if (kind === '결정') return base + '/decisions/' + encodeURIComponent(id);
-  if (kind === '조회 정의')
-    return base + '/design/interfaces?view=ops&q=' + encodeURIComponent(no) + '&open=' + id;
-  if (kind === 'API')
-    return base + '/design/interfaces?q=' + encodeURIComponent(no) + '&open=' + id;
-  return null;
-}
+import { MethodChip } from './parts';
+import { LinkTable, recordPath, TD, TH } from './trace-tables';
 
 /** 칸 줄의 동작 — 본문이 받아 옆 패널 · 휴지통 확인을 연다 */
 interface FieldActions {
@@ -263,107 +244,6 @@ function BodyTab({ detail, actions }: { detail: InterfaceDetail; actions?: Field
         )}
       </section>
     </div>
-  );
-}
-
-/** 위쪽 · 아래쪽 표의 설계 항목 ID */
-const LINK_IDS = {
-  up: 'PG-DSN-31-T2:t-up',
-  down: 'PG-DSN-31-T2:t-down',
-} as const;
-
-function LinkTable({
-  projectId,
-  recordId,
-  side,
-}: {
-  projectId: string;
-  recordId: string;
-  side: 'up' | 'down';
-}) {
-  const [page, setPage] = useState(1);
-  const links = useInterfaceLinks(recordId, side, page);
-  const label = side === 'up' ? '위쪽 표' : '아래쪽 표';
-  if (links.isError && !links.data)
-    return (
-      <ErrorState
-        error={links.error}
-        onRetry={() => void links.refetch()}
-        retrying={links.isFetching}
-      />
-    );
-  if (!links.data) return <Skeleton className="h-16 w-full" />;
-  const rows: readonly InterfaceLinkItem[] = links.data.items;
-  return (
-    <section aria-label={label} data-design-id={LINK_IDS[side]}>
-      <h4 className="mb-2 text-md font-bold text-text-strong">
-        {side === 'up' ? '따르는 것(요구 · 결정 · 조회 정의)' : '쓰는 것(화면 · 시험 · 작업 등)'}{' '}
-        <span className="font-mono text-text-muted">{links.data.total}</span>
-      </h4>
-      {rows.length === 0 ? (
-        <p
-          className={cn(
-            'text-md',
-            side === 'up' ? 'font-semibold text-tone-warning-fg' : 'text-text-muted',
-          )}
-        >
-          {side === 'up'
-            ? '따르는 요구가 없습니다 — 요구나 조회 정의의 추적 링크 탭에서 이 API와 잇습니다'
-            : '이 API를 쓰는 화면 · 시험 · 작업이 없습니다'}
-        </p>
-      ) : (
-        <div className="overflow-x-auto rounded-card border border-surface-border bg-surface-raised">
-          <table aria-label={label} className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th scope="col" className={TH}>
-                  종류
-                </th>
-                <th scope="col" className={TH}>
-                  번호 · 제목
-                </th>
-                <th scope="col" className={TH}>
-                  링크
-                </th>
-                <th scope="col" className={TH}>
-                  상태
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => {
-                const to = recordPath(projectId, row.kind, row.id, row.no);
-                const name = row.no + ' ' + (row.title ?? '');
-                return (
-                  <tr key={row.link_id}>
-                    <td className={cn(TD, 'whitespace-nowrap')}>{row.kind}</td>
-                    <td className={TD}>
-                      {to ? (
-                        <Link to={to} className="text-text-link underline">
-                          {name}
-                        </Link>
-                      ) : (
-                        name
-                      )}
-                    </td>
-                    <td className={cn(TD, 'whitespace-nowrap text-text-muted')}>
-                      {row.link_kind} ·{' '}
-                      {row.direction === 'out' ? '이 API가 가리킴' : '이 API를 가리킴'}
-                    </td>
-                    <td className={TD}>
-                      <StatusBadge tone={stateTone(row.state)}>{row.state}</StatusBadge>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {links.data.total > 50 ? (
-        <Pager total={links.data.total} page={page} size={50} onPage={setPage} />
-      ) : null}
-    </section>
   );
 }
 
@@ -661,8 +541,31 @@ export function InterfaceDetailPanel({
                     이어진 기록을 위쪽(이 API가 따르는 요구 · 결정 · 조회 정의)과 아래쪽(이 API를
                     쓰는 화면 · 시험 · 작업)으로 나눠 봅니다 — 이 API의 칸은 본문 탭에 있습니다
                   </p>
-                  <LinkTable projectId={projectId} recordId={recordId} side="up" />
-                  <LinkTable projectId={projectId} recordId={recordId} side="down" />
+                  <LinkTable
+                    projectId={projectId}
+                    recordId={recordId}
+                    side="up"
+                    designId="PG-DSN-31-T2:t-up"
+                    text={{
+                      heading: '따르는 것(요구 · 결정 · 조회 정의)',
+                      empty:
+                        '따르는 요구가 없습니다 — 요구나 조회 정의의 추적 링크 탭에서 이 API와 잇습니다',
+                      out: '이 API가 가리킴',
+                      in: '이 API를 가리킴',
+                    }}
+                  />
+                  <LinkTable
+                    projectId={projectId}
+                    recordId={recordId}
+                    side="down"
+                    designId="PG-DSN-31-T2:t-down"
+                    text={{
+                      heading: '쓰는 것(화면 · 시험 · 작업 등)',
+                      empty: '이 API를 쓰는 화면 · 시험 · 작업이 없습니다',
+                      out: '이 API가 가리킴',
+                      in: '이 API를 가리킴',
+                    }}
+                  />
                 </div>
               )}
             </Tabs>

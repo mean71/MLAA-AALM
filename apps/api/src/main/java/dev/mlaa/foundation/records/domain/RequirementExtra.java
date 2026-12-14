@@ -8,6 +8,6 @@ import org.jspecify.annotations.Nullable;
  *
  * @param id 요구
  * @param parentId 지금 상위 요구(없으면 빔)
- * @param moscow 그 판의 R1 수용 기준 줄 가운데 가장 높은 등급(대상 줄이 없으면 빔)
+ * @param moscow 그 판의 수용 기준 줄 가운데 가장 높은 중요도(대상 줄이 없으면 빔)
  */
 public record RequirementExtra(UUID id, @Nullable UUID parentId, @Nullable String moscow) {}

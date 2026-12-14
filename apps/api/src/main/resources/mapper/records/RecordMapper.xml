@@ -348,13 +348,13 @@
     </foreach>, r.id
     limit #{limit} offset #{offset}
   </select>
-  <!-- 요구 목록의 계산 재료 — 지금 상위, 지금 판의 이번 릴리스(순번 1) 수용 기준 줄 가운데 가장 높은 등급(필수 > 권장 > 선택 > 제외) -->
+  <!-- 요구 목록의 계산 재료 — 지금 상위, 지금 판의 수용 기준 줄 가운데 가장 높은 중요도(필수 > 권장 > 선택 > 제외) -->
   <select id="requirementExtras" resultType="dev.mlaa.foundation.records.domain.RequirementExtra">
     select r.id,
            (select l.to_id from mlaa.trace_link l
              where l.from_id = r.id and l.kind = '상위' and l.ended_at is null limit 1) as parentId,
            (select c.moscow from mlaa.acceptance_criterion c
-             where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준' and c.release = 1
+             where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준'
              order by array_position(array['필수', '권장', '선택', '제외']::text[], c.moscow) limit 1) as moscow
     from mlaa.record r
     join mlaa.record_version v on v.rec_id = r.id

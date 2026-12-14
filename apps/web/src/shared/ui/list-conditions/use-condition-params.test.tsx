@@ -54,3 +54,59 @@ it('주소가 따라오기 전에 조건을 연달아 바꿔도 앞 조건이 �
   expect(router.state.location.search).toBe('?a=1&b=1&c=1');
   expect(screen.getByRole('status').textContent).toBe('a=1&b=1&c=1');
 });
+
+function Outer() {
+  const [search, setSearch] = useConditionParams();
+  const open = () => {
+    const next = new URLSearchParams(search);
+    next.set('tab', 'history');
+    setSearch(next);
+  };
+  return (
+    <>
+      <button onClick={open}>이력</button>
+      {search.get('tab') === 'history' ? <Inner /> : null}
+    </>
+  );
+}
+
+function Inner() {
+  const [search, setSearch] = useConditionParams();
+  const open = () => {
+    const next = new URLSearchParams(search);
+    next.set('kind', 'version');
+    setSearch(next);
+  };
+  return (
+    <>
+      <button onClick={open}>버전</button>
+      <output>{search.toString()}</output>
+    </>
+  );
+}
+
+it('화면과 그 안의 패널이 함께 써도 주소가 따라오기 전의 조건을 덮지 않는다', async () => {
+  const waiting: (() => void)[] = [];
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/',
+        element: <Outer />,
+        loader: ({ request }) =>
+          new URL(request.url).search
+            ? new Promise<null>((resolve) => waiting.push(() => resolve(null)))
+            : null,
+      },
+    ],
+    { initialEntries: ['/'] },
+  );
+  render(<RouterProvider router={router} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: '이력' }));
+  fireEvent.click(screen.getByRole('button', { name: '버전' }));
+  expect(screen.getByRole('status').textContent).toBe('tab=history&kind=version');
+
+  await act(async () => waiting.forEach((release) => release()));
+  expect(router.state.location.search).toBe('?tab=history&kind=version');
+  expect(screen.getByRole('status').textContent).toBe('tab=history&kind=version');
+});

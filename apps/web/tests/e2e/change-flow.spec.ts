@@ -21,7 +21,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
   context,
   browser,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(360_000);
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, owner);
   await signupOwnerAndLogin(owner, tag);
@@ -703,6 +703,26 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(panel.getByText(/낡은 변경 요청이 바꾸려던 값을 채웠습니다/)).toBeVisible();
       await shot(writer, '다시-올리기-채워짐');
       await panel.getByRole('button', { name: '취소' }).click();
+    });
+
+    await test.step('조건을 연달아 빠르게 바꿔도 고른 것이 모두 남는다', async () => {
+      await writer.goto(`/projects/${projectId}/changes`);
+      // 기다리지 않고 잇달아 고른다 — 앞 조건이 덮이면 주소에서 빠진다
+      await writer.getByLabel('상태', { exact: true }).selectOption('모두');
+      await writer.getByLabel('묶기', { exact: true }).selectOption('status');
+      await writer.getByLabel('반영 종류', { exact: true }).selectOption('승인본 변경');
+      await expect(writer).toHaveURL(
+        (url) =>
+          url.searchParams.get('status') === '모두' &&
+          url.searchParams.get('group') === 'status' &&
+          url.searchParams.get('apply') === '승인본 변경',
+      );
+      await writer.getByRole('button', { name: '거르기 풀기' }).click();
+      await writer.getByLabel('묶기', { exact: true }).selectOption('');
+      await expect(writer).toHaveURL(
+        (url) => !url.searchParams.has('apply') && !url.searchParams.has('group'),
+      );
+      await expect(writer.getByLabel('반영 종류', { exact: true })).toHaveValue('');
     });
 
     await test.step('승인 권한이 없어도 활동 기록을 보는 계정은 승인 줄을 펴서 승인한 사람 · 때를 본다', async () => {

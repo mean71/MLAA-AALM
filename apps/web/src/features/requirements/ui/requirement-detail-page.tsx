@@ -3,7 +3,7 @@ import { useAreas } from '../api/areas';
 
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { approveWithPasskey } from '../../foundation/auth';
 import { TraceLinksPanel } from '../../trace';
@@ -20,6 +20,7 @@ import { Checkbox, SelectField, TextField, TextareaField } from '../../../shared
 import { Icon } from '../../../shared/ui/icon/icon';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 import {
   fieldValuesOf,
   isApprovedState,
@@ -88,7 +89,7 @@ export function RequirementDetailPage({
   requirementId: string;
 }) {
   const navigate = useNavigate();
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   // 위쪽이 바뀌어 이 요구에서 다시 볼 것 — 열린 재확인 대상의 수(닫는 곳은 변경 관리)
   const rechecks = useRechecks(projectId, [{ target_id: requirementId }]);
   const tab = DETAIL_TABS.find((item) => item.id === search.get('tab'))?.id ?? 'body';

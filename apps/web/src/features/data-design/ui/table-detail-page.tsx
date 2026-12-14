@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Link, useNavigate } from 'react-router';
+import { Link, useBlocker, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
@@ -18,6 +18,7 @@ import {
   RecordSection,
   TrashConfirm,
   trashSummary,
+  useRecordWriteRefresh,
   type TrashTarget,
 } from '../../foundation/records';
 import { RecordHistoryPanel } from '../../overview';
@@ -35,15 +36,17 @@ import {
   type IndexRecord,
   type RelationRecord,
 } from '../model/data-design';
+import { stage, type StagedChange } from '../model/change-request';
 import { canWriteDesign, newValues, nextOrder } from '../model/forms';
+import { ChangeRequestPanel } from './change-request-panel';
 import { DesignWritePanel } from './design-write';
 import { LineHistory, type LineKind } from './line-history';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 /** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 · 제약 · 색인 하나(새로 · 고침) */
 type Editing =
-  | { kind: 'table' }
-  | { kind: 'column'; column?: ColumnRecord }
+  | { kind: 'table'; propose?: boolean }
+  | { kind: 'column'; column?: ColumnRecord; propose?: boolean }
   | { kind: 'constraint'; record?: ConstraintRecord }
   | { kind: 'index'; record?: IndexRecord }
   | null;
@@ -82,7 +85,27 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   /** 이력을 열어 둔 줄 — 한 번에 하나 */
   const [opened, setOpened] = useState<{ kind: LineKind; id: string } | null>(null);
   const [removing, setRemoving] = useState<TrashTarget | null>(null);
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    ok: boolean;
+    text: string;
+    /** 올린 변경 요청 — 상세로 가는 링크 */
+    changeId?: string;
+  } | null>(null);
+  /** 「변경 요청 편집」에서 담은 바뀜 — null이면 그 상태가 아니다 */
+  const [staged, setStaged] = useState<StagedChange[] | null>(null);
+  const refresh = useRecordWriteRefresh(projectId);
+  const holding = (staged?.length ?? 0) > 0;
+  // 담은 바뀜이 있는데 화면을 뜨면 사라진다 — 다른 화면으로 가기 전에 한 번 묻는다(같은 화면의 탭 · 거르기는 묻지 않음)
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      holding && currentLocation.pathname !== nextLocation.pathname,
+  );
+  useEffect(() => {
+    if (!holding) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [holding]);
   const names = new Map(
     (model.data?.tables ?? []).map((table) => [
       table.id,
@@ -131,6 +154,29 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
     (column) =>
       [column.id, column.field_values?.['col.lname'] || column.title || column.no] as const,
   );
+  const tableApproved = table.approved_version !== undefined && table.approved_version !== null;
+  const approved = (row: { approved_version?: number | null }) =>
+    row.approved_version !== undefined && row.approved_version !== null;
+  /** 변경 요청으로 올릴 것이 있는가 — 테이블이나 그 컬럼 가운데 승인본이 있다 */
+  const canPropose = canWrite && (tableApproved || data.columns.some(approved));
+  const proposing = staged !== null;
+  const tableName = `${table.no} ${values?.['tbl.lname'] || table.title || ''}`.trim();
+  const stagedNames = new Map<string, string>([
+    ...(model.data?.tables ?? []).map(
+      (item) => [item.id, `${item.no} ${item.title ?? ''}`.trim()] as const,
+    ),
+    ...columnChoices.map(([id, name]) => [id, `${tableName} · ${name}`] as const),
+  ]);
+  const stageChange =
+    (id: string, kind: StagedChange['kind'], name: string) =>
+    (change: Pick<StagedChange, 'seenVer' | 'before' | 'after'>) =>
+      setStaged((list) => stage(list ?? [], { id, kind, name, ...change }));
+  const startProposing = () => {
+    setRemoving(null);
+    setNotice(null);
+    setStaged([]);
+    setEditing(tableApproved ? { kind: 'table', propose: true } : null);
+  };
   const hasPrimaryKey = data.constraints.some(
     (item) => item.field_values?.['tcn.kind'] === '기본 키',
   );
@@ -165,7 +211,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
     kind: LineKind,
     row: { id: string; no: string; version: number },
     name: string,
-    edit: () => void,
+    /** 편집을 여는 일 — 글이면 단추 대신 그 글(승인본 컬럼은 테이블의 변경 요청으로) */
+    edit: (() => void) | string,
   ) => (
     <span className="flex flex-wrap gap-1">
       <Button
@@ -179,9 +226,13 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
       </Button>
       {canWrite ? (
         <>
-          <Button aria-label={`${name} 편집`} disabled={editing !== null} onClick={edit}>
-            편집
-          </Button>
+          {typeof edit === 'string' ? (
+            <span className="self-center text-sm text-text-subtle">{edit}</span>
+          ) : (
+            <Button aria-label={`${name} 편집`} disabled={editing !== null} onClick={edit}>
+              편집
+            </Button>
+          )}
           <Button
             aria-label={`${name} 삭제`}
             onClick={() => {
@@ -225,17 +276,29 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
         <span className="flex flex-wrap gap-2">
           {canWrite ? (
             <>
-              <Button
-                data-design-id="PG-DSN-22:b-edit"
-                disabled={editing !== null}
-                onClick={() => {
-                  setRemoving(null);
-                  setNotice(null);
-                  setEditing({ kind: 'table' });
-                }}
-              >
-                편집
-              </Button>
+              {canPropose && !proposing ? (
+                <Button
+                  variant="primary"
+                  data-design-id="PG-DSN-22:b-cr"
+                  disabled={editing !== null}
+                  onClick={startProposing}
+                >
+                  변경 요청으로 올리기
+                </Button>
+              ) : null}
+              {tableApproved ? null : (
+                <Button
+                  data-design-id="PG-DSN-22:b-edit"
+                  disabled={editing !== null}
+                  onClick={() => {
+                    setRemoving(null);
+                    setNotice(null);
+                    setEditing({ kind: 'table' });
+                  }}
+                >
+                  편집
+                </Button>
+              )}
               <Button
                 data-design-id="PG-DSN-22:b-del"
                 onClick={() => {
@@ -310,7 +373,59 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
           className={'mb-3 ' + (notice.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
         >
           {notice.text}
+          {notice.changeId ? (
+            <>
+              {' '}
+              <Link
+                to={`${base}/changes/${encodeURIComponent(notice.changeId)}`}
+                className="text-text-link underline"
+              >
+                변경 요청 보기
+              </Link>
+            </>
+          ) : null}
         </p>
+      ) : null}
+      {blocker.state === 'blocked' ? (
+        <div
+          role="group"
+          aria-label="담은 바뀜을 두고 떠날까요"
+          className="mb-3 flex flex-col gap-2 rounded-lg border border-tone-warning-border bg-tone-warning-bg p-3"
+        >
+          <p>담은 바뀜이 아직 올라가지 않았습니다 — 떠나면 사라집니다</p>
+          <div className="flex gap-2">
+            <Button variant="danger" onClick={() => blocker.proceed()}>
+              떠나기
+            </Button>
+            <Button onClick={() => blocker.reset()}>머물기</Button>
+          </div>
+        </div>
+      ) : null}
+      {proposing ? (
+        <ChangeRequestPanel
+          projectId={projectId}
+          staged={staged}
+          names={stagedNames}
+          editTable={
+            tableApproved && editing === null
+              ? () => setEditing({ kind: 'table', propose: true })
+              : undefined
+          }
+          onSubmitted={(id) => {
+            setStaged(null);
+            setEditing(null);
+            setNotice({
+              ok: true,
+              text: '변경 요청으로 올렸습니다 — 승인되기 전에는 지금 모습 그대로입니다.',
+              changeId: id,
+            });
+            void refresh();
+          }}
+          onCancel={() => {
+            setStaged(null);
+            setEditing(null);
+          }}
+        />
       ) : null}
       {editing?.kind === 'table' ? (
         <div className="mb-4">
@@ -319,7 +434,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
             kind="table"
             recordId={table.id}
             selfId={table.id}
-            title={`${table.no} 편집`}
+            title={editing.propose ? `${table.no} 변경 요청에 담기` : `${table.no} 편집`}
+            propose={editing.propose ? stageChange(table.id, 'table', tableName) : undefined}
             onSaved={saved}
             onClose={() => setEditing(null)}
           />
@@ -435,8 +551,17 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     recordId={editing.column?.id}
                     title={
                       editing.column
-                        ? `컬럼 ${editing.column.field_values?.['col.lname'] ?? ''} 편집`
+                        ? `컬럼 ${editing.column.field_values?.['col.lname'] ?? ''} ${editing.propose ? '변경 요청에 담기' : '편집'}`
                         : '컬럼 더하기'
+                    }
+                    propose={
+                      editing.propose && editing.column
+                        ? stageChange(
+                            editing.column.id,
+                            'column',
+                            `${tableName} · ${editing.column.field_values?.['col.lname'] ?? editing.column.no}`,
+                          )
+                        : undefined
                     }
                     initialValues={newValues('column', {
                       'col.table': table.id,
@@ -518,8 +643,15 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                       key: 'act',
                       header: canWrite ? '고치기' : '이력',
                       cell: (row: ColumnRecord) =>
-                        rowActions('column', row, row.field_values?.['col.lname'] ?? '', () =>
-                          setEditing({ kind: 'column', column: row }),
+                        rowActions(
+                          'column',
+                          row,
+                          row.field_values?.['col.lname'] ?? '',
+                          !approved(row)
+                            ? () => setEditing({ kind: 'column', column: row })
+                            : proposing
+                              ? () => setEditing({ kind: 'column', column: row, propose: true })
+                              : '테이블의 변경 요청으로 고칩니다',
                         ),
                     },
                   ]}

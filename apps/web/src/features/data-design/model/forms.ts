@@ -208,8 +208,13 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
  * 종류마다 공통 편집 틀(RecordEditor)에 넣을 화면 정의. 이름은 공통 틀의 「이름」 칸이 맡는다
  * (테이블 · 컬럼은 논리 이름, 제약은 제약 이름, 색인은 색인 이름, 관계는 관계 이름, 규칙은 규칙을 부르는 짧은 이름).
  */
-export function designScreen(kind: DesignKind, names: Names = new Map()): KindScreen {
-  const withBody = kind === 'table' || kind === 'column';
+export function designScreen(
+  kind: DesignKind,
+  names: Names = new Map(),
+  options: { body?: boolean } = {},
+): KindScreen {
+  // 설명(본문)은 변경 요청에 담지 못한다 — 변경 요청은 이름과 칸 값만 바꾼다. 그래서 변경 요청 편집에서는 빼고 연다
+  const withBody = (kind === 'table' || kind === 'column') && options.body !== false;
   return {
     kind: KINDS[kind],
     noun: KINDS[kind],

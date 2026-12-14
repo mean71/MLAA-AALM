@@ -20,6 +20,7 @@ import {
   toSave,
   type DesignKind,
 } from '../model/forms';
+import type { StagedShape } from '../model/change-request';
 import { ColumnPicker } from './column-picker';
 
 type Choice = readonly [string, string];
@@ -78,6 +79,7 @@ export function DesignWritePanel({
   columns,
   onClose,
   onSaved,
+  propose,
 }: {
   projectId: string;
   kind: DesignKind;
@@ -93,6 +95,11 @@ export function DesignWritePanel({
   columns?: readonly Choice[];
   onClose: () => void;
   onSaved: (id: string) => void;
+  /**
+   * 승인본을 고치는 「변경 요청 편집」 — 저장하지 않고 승인본(앞 모습)과 바꿀 모습을 넘긴다.
+   * 설명 칸은 빼고 연다(변경 요청은 이름과 칸 값만 바꾼다)
+   */
+  propose?: (change: { seenVer: number; before: StagedShape; after: StagedShape }) => void;
 }) {
   const { names, choices, fkTables } = useDesignChoices(projectId, kind, selfId);
   const refresh = useRecordWriteRefresh(projectId);
@@ -129,15 +136,20 @@ export function DesignWritePanel({
   return (
     <RecordEditor
       key={recordId ?? 'new'}
-      screen={designScreen(kind, lines ? new Map([...names, ...columnChoices]) : names)}
+      screen={designScreen(
+        kind,
+        lines ? new Map([...names, ...columnChoices]) : names,
+        propose ? { body: false } : {},
+      )}
       title={title}
       initialTitle={record.data ? nameOf(kind, record.data) : ''}
       initialValues={start?.values ?? initialValues ?? {}}
       initialDescription={start?.description}
-      baseVersion={recordId ? record.data?.version : undefined}
-      readLatest={recordId ? () => readLatestRecord(recordId) : undefined}
+      // 변경 요청 편집은 새 버전을 만들지 않는다 — 「저장하면 버전 n+1」 안내와 충돌 견줌을 쓰지 않는다
+      baseVersion={recordId && !propose ? record.data?.version : undefined}
+      readLatest={recordId && !propose ? () => readLatestRecord(recordId) : undefined}
       choices={lines ? { ...choices, [lines]: columnChoices } : choices}
-      submitLabel="저장"
+      submitLabel={propose ? '바뀌는 것에 담기' : '저장'}
       designIds={EDITOR_IDS[kind]}
       fieldInputs={
         kind === 'column'
@@ -159,6 +171,17 @@ export function DesignWritePanel({
       }
       onClose={onClose}
       onSave={async (name, values, more) => {
+        if (propose && recordId && record.data) {
+          // 앞 모습도 같은 꼴로 맞춰 견준다 — 비어 있던 예/아니오 칸이 「아니오」로 바뀐 것처럼 보이지 않게
+          const firstName = nameOf(kind, record.data);
+          propose({
+            seenVer: record.data.version,
+            before: { title: firstName, values: toSave(kind, firstName, start?.values ?? {}) },
+            after: { title: name, values: toSave(kind, name, values) },
+          });
+          onSaved(recordId);
+          return;
+        }
         const draft = {
           title: name,
           values: toSave(kind, name, values),

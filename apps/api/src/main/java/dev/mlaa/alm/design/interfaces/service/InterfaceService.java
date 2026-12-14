@@ -112,18 +112,18 @@ public class InterfaceService {
   /** 인터페이스 하나 — API 기록이 아니면 422, 볼 수 없으면 404 */
   @Transactional(readOnly = true)
   public InterfaceDetail detail(CurrentAccount current, UUID recordId) {
-    RecordPlace place = visibleApi(current, recordId);
+    RecordPlace place = visible(current, recordId, DETAIL_KINDS);
     return json.readValue(mapper.detail(recordId, place.projectId()), InterfaceDetail.class);
   }
 
-  /** 인터페이스 하나의 이어진 기록 — 위쪽(up) · 아래쪽(down), 쪽 나누기 */
+  /** 인터페이스(API) · 외부 연계 하나의 이어진 기록 — 위쪽(up) · 아래쪽(down), 쪽 나누기 */
   @Transactional(readOnly = true)
   public LinkPage links(CurrentAccount current, UUID recordId, String side, int page, int size) {
     if (!side.equals("up") && !side.equals("down")) {
       throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/side", "up 또는 down이어야 합니다");
     }
     query(null, null, null, null, page, size);
-    RecordPlace place = visibleApi(current, recordId);
+    RecordPlace place = visible(current, recordId, LINK_KINDS);
     boolean up = side.equals("up");
     List<LinkItem> items =
         mapper.links(recordId, place.projectId(), up, size, offset(page, size)).stream()
@@ -132,15 +132,24 @@ public class InterfaceService {
     return new LinkPage(items, mapper.countLinks(recordId, place.projectId(), up), page, size);
   }
 
-  private RecordPlace visibleApi(CurrentAccount current, UUID recordId) {
+  /** 인터페이스 하나를 읽는 종류 */
+  private static final Set<String> DETAIL_KINDS = Set.of("API");
+
+  /** 이어진 기록을 읽는 종류 — 내놓는 인터페이스와 바깥에서 쓰는 외부 연계 */
+  private static final Set<String> LINK_KINDS = Set.of("API", "외부 연계");
+
+  private RecordPlace visible(CurrentAccount current, UUID recordId, Set<String> kinds) {
     scope.organization(current.organizationId());
     RecordPlace place = mapper.place(recordId);
     if (place == null || !permissions.allowed(current, VIEW, place.projectId())) {
       audit.denied(current, VIEW, recordId, DenyReason.NOT_VISIBLE);
       throw new MlaaException(ErrorCode.NOT_VISIBLE).audited();
     }
-    if (!place.kind().equals("API")) {
-      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/record_id", "인터페이스(API) 기록이 아닙니다");
+    if (!kinds.contains(place.kind())) {
+      throw MlaaException.field(
+          ErrorCode.VALUE_CHECK_FAILED,
+          "/record_id",
+          kinds.size() == 1 ? "인터페이스(API) 기록이 아닙니다" : "인터페이스(API) · 외부 연계 기록이 아닙니다");
     }
     return place;
   }

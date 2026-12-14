@@ -2,8 +2,8 @@
 # 쓰는 곳: deploy-test.ps1(배포 끝) · check-outside.ps1(혼자 — 앞단 · nginx만 바꾼 뒤).
 # 에이전트 발견 경로 모드(-AgentEntry)
 #   Skip: 보지 않는다(앞단에 발견 경로가 들어가기 전의 보통 배포)
-#   Off : 입구 꺼짐 — 메타데이터 둘은 200 JSON(필드까지 맞아야) 또는 404, 화면 HTML이면 실패(앞단 · nginx가 서버로 안 보냄).
-#         토큰 없는 MCP POST는 404 · 405(끝점 없음), 401이면 실패(입구가 열려 있음)
+#   Off : 입구 꺼짐 — 메타데이터 둘은 404(광고하지 않음): 200이면 실패(꺼졌는데 광고함), 화면 HTML이면 실패(앞단 · nginx가 서버로 안 보냄).
+#         토큰 없는 MCP POST는 404, 401이면 실패(입구가 열려 있음)
 #   On  : 입구 켜짐 — 메타데이터 둘은 200 JSON 필드 · Cache-Control no-store, 토큰 없는 MCP POST는 401 + resource_metadata,
 #         다른 출처 MCP POST는 403
 # Windows PowerShell 5.1과 PowerShell 7 모두에서 돈다(삼항 · ?? 연산자를 쓰지 않는다).
@@ -61,13 +61,16 @@ function Test-HasField($Json, [string]$Name) { return (@($Json.PSObject.Properti
 
 # 메타데이터 응답 하나를 본다 — 문제 글 목록을 돌려준다(없으면 빈 목록)
 function Get-MetadataProblems {
-    param([string]$Label, $Response, [bool]$Allow404, [scriptblock]$Fields)
+    param([string]$Label, $Response, [bool]$Closed, [scriptblock]$Fields)
     $out = @()
     if ($null -eq $Response) { return @("${Label}: 응답 없음") }
     if ($Response.ContentType -match 'html') { return @("${Label}: 화면 HTML($($Response.Status))이 나옴 — 앞단 · nginx가 이 경로를 서버로 보내지 않음") }
-    if ($Allow404 -and $Response.Status -eq 404) { return @() }
-    $want = '200 JSON'; if ($Allow404) { $want = '200 JSON 또는 404' }
-    if ($Response.Status -ne 200) { return @("${Label}: $($Response.Status)(기대 $want)") }
+    if ($Closed) {
+        if ($Response.Status -eq 404) { return @() }
+        if ($Response.Status -eq 200) { return @("${Label}: 200 — 입구가 꺼졌는데 광고함(꺼짐 기대 404)") }
+        return @("${Label}: $($Response.Status)(꺼짐 기대 404)")
+    }
+    if ($Response.Status -ne 200) { return @("${Label}: $($Response.Status)(기대 200 JSON)") }
     if ($Response.ContentType -notmatch 'json') { $out += "${Label}: 내용 형식 '$($Response.ContentType)'(기대 JSON)" }
     $json = ConvertFrom-JsonOrNull $Response.Body
     if ($null -eq $json) { return ($out + "${Label}: 본문이 JSON이 아님") }
@@ -103,8 +106,8 @@ function Get-DiscoveryProblems {
 
     if ($null -eq $McpAnonymous) { $problems += 'MCP(토큰 없음): 응답 없음' }
     elseif ($off) {
-        if ($McpAnonymous.Status -eq 401) { $problems += 'MCP(토큰 없음): 401 — 입구가 열려 있음(꺼짐 기대 404 · 405)' }
-        elseif (@(404, 405) -notcontains $McpAnonymous.Status) { $problems += "MCP(토큰 없음): $($McpAnonymous.Status)(꺼짐 기대 404 · 405)" }
+        if ($McpAnonymous.Status -eq 401) { $problems += 'MCP(토큰 없음): 401 — 입구가 열려 있음(꺼짐 기대 404)' }
+        elseif ($McpAnonymous.Status -ne 404) { $problems += "MCP(토큰 없음): $($McpAnonymous.Status)(꺼짐 기대 404)" }
     } else {
         if ($McpAnonymous.Status -ne 401) { $problems += "MCP(토큰 없음): $($McpAnonymous.Status)(켜짐 기대 401)" }
         elseif ($McpAnonymous.WwwAuthenticate -notmatch [regex]::Escape("resource_metadata=`"$metadataUrl`"")) {

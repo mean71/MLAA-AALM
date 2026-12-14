@@ -1,6 +1,7 @@
 package dev.mlaa.global.error;
 
 import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.LogFields;
 import dev.mlaa.global.common.MlaaException;
 import java.sql.SQLException;
 import org.jspecify.annotations.Nullable;
@@ -72,7 +73,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     if (lockFailureState(ex)) {
       return lockConflict(ex);
     }
-    log.error("처리하지 못한 오류", ex);
+    SQLException sql = sqlCause(ex);
+    if (sql == null) {
+      log.atError()
+          .addKeyValue(LogFields.ERROR_CLASS, ex.getClass().getName())
+          .setCause(ex)
+          .log("처리하지 못한 오류");
+    } else {
+      // DB가 낸 글(유일 제약 위반의 키 값 · SQL 문)에는 입력 값이 실린다 — 예외 종류 · SQL 상태 값과 글을 가린 스택만 남긴다
+      log.atError()
+          .addKeyValue(LogFields.ERROR_CLASS, ex.getClass().getName())
+          .addKeyValue(LogFields.SQL_STATE, String.valueOf(sql.getSQLState()))
+          .setCause(RedactedFailure.of(ex))
+          .log("DB 오류로 처리하지 못함");
+    }
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
         .body(ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR));
   }
@@ -111,6 +125,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   private static ResponseEntity<ProblemDetail> lockConflict(Exception ex) {
     log.warn("다른 저장과 겹쳐 DB가 이 쓰기를 되돌림 — 409로 답함: {}", ex.getClass().getName());
     return respond(ErrorCode.VERSION_CONFLICT, LOCK_CONFLICT_DETAIL);
+  }
+
+  /** 원인 사슬에서 처음 만나는 DB 오류 — 없으면 null */
+  private static @Nullable SQLException sqlCause(Throwable ex) {
+    Throwable at = ex;
+    for (int depth = 0; at != null && depth < 16; depth++, at = at.getCause()) {
+      if (at instanceof SQLException sql) {
+        return sql;
+      }
+    }
+    return null;
   }
 
   private static boolean lockFailureState(Throwable ex) {

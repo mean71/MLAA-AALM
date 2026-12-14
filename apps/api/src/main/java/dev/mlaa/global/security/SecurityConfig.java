@@ -110,7 +110,8 @@ public class SecurityConfig {
         .csrf(csrf -> csrf.disable())
         .headers(headers ->
             headers.contentSecurityPolicy(csp -> csp.policyDirectives(API_CONTENT_SECURITY_POLICY)))
-        .addFilterBefore(new AgentOriginFilter(agents.allowedOrigin()), AuthorizationFilter.class);
+        .addFilterBefore(
+            new AgentOriginFilter(agents.allowedOrigin(), problems), AuthorizationFilter.class);
     return http.build();
   }
 
@@ -124,7 +125,7 @@ public class SecurityConfig {
       SessionProperties sessionProperties,
       AgentSecurityPort agents)
       throws Exception {
-    http.addFilterBefore(new HumanBearerFilter(agents), CsrfFilter.class)
+    http.addFilterBefore(new HumanBearerFilter(agents, problems), CsrfFilter.class)
         .authorizeHttpRequests(requests ->
             requests
                 .requestMatchers("/actuator/health/**", "/api/v1/public/**")

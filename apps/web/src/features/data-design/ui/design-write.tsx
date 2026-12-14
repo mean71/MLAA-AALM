@@ -20,6 +20,7 @@ import {
   toSave,
   type DesignKind,
 } from '../model/forms';
+import { ColumnPicker } from './column-picker';
 
 type Choice = readonly [string, string];
 
@@ -43,13 +44,23 @@ export function useDesignChoices(projectId: string, kind: DesignKind, selfId?: s
     return [column.id, owner ? `${owner} · ${name}` : name];
   });
   const names = new Map<string, string>([...tables, ...columns]);
+  const stores = new Map(
+    (model.data?.tables ?? []).map((table) => [table.id, table.field_values?.['tbl.store'] ?? '']),
+  );
+  /** 외래 키가 가리킬 수 있는 테이블 — 같은 저장 위치의 테이블(자기 포함), 저장 위치가 없으면 모든 테이블 */
+  const fkTables = (ownerTable: string | undefined) => {
+    const store = ownerTable ? stores.get(ownerTable) : '';
+    return tables
+      .filter(([id]) => !store || stores.get(id) === store)
+      .map(([id, label]) => ({ id, label }));
+  };
   const choices: Record<string, Choice[]> = {
     'tbl.super': tables.filter(([id]) => id !== selfId),
     'trl.parent': tables,
     'trl.child': tables,
     'col.fk': columns,
   };
-  return { names, choices };
+  return { names, choices, fkTables };
 }
 
 /**
@@ -83,7 +94,7 @@ export function DesignWritePanel({
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
-  const { names, choices } = useDesignChoices(projectId, kind, selfId);
+  const { names, choices, fkTables } = useDesignChoices(projectId, kind, selfId);
   const refresh = useRecordWriteRefresh(projectId);
   const record = useRecord(
     { path: { record_id: recordId ?? '' } },
@@ -113,6 +124,8 @@ export function DesignWritePanel({
     .filter((id) => id && !known.has(id))
     .map((id) => [id, '휴지통에 있는 컬럼 — 빼 주세요']);
   const columnChoices = [...(columns ?? []), ...lost];
+  const ownerTable = (start?.values['col.table'] ?? initialValues?.['col.table']) as
+    string | undefined;
   return (
     <RecordEditor
       key={recordId ?? 'new'}
@@ -126,6 +139,24 @@ export function DesignWritePanel({
       choices={lines ? { ...choices, [lines]: columnChoices } : choices}
       submitLabel="저장"
       designIds={EDITOR_IDS[kind]}
+      fieldInputs={
+        kind === 'column'
+          ? {
+              'col.fk': ({ field, value, error, onChange }) => (
+                <ColumnPicker
+                  label={field.label}
+                  hint={field.hint}
+                  value={typeof value === 'string' ? value : ''}
+                  tables={fkTables(ownerTable)}
+                  disabled={false}
+                  error={error}
+                  exclude={recordId}
+                  onChange={(next) => onChange(next || undefined)}
+                />
+              ),
+            }
+          : undefined
+      }
       onClose={onClose}
       onSave={async (name, values, more) => {
         const draft = {

@@ -12,8 +12,7 @@ export interface TableChoice {
 
 /**
  * 컬럼 고름(두 단계) — 테이블을 고르면 그 테이블의 컬럼이 나온다. 고친 컬럼을 열면 그 컬럼의 테이블을 읽어 먼저 고른다.
- * 공통 편집 틀은 아직 칸마다 다른 입력을 끼울 자리가 없어, 편집 패널의 「가리키는 컬럼」은 지금 한 목록(테이블 · 컬럼)으로 고른다.
- * 공통 틀이 칸 입력을 받게 되면 이 고름을 「가리키는 컬럼」 칸에 끼운다.
+ * 테이블을 바꾸면 앞에 고른 컬럼을 비운다. 컬럼 편집 패널의 「가리키는 컬럼」 칸에 공통 편집 틀의 칸 입력 자리로 끼운다.
  */
 export function ColumnPicker({
   label,
@@ -22,6 +21,7 @@ export function ColumnPicker({
   tables,
   disabled,
   error,
+  exclude,
   onChange,
 }: {
   label: string;
@@ -30,6 +30,8 @@ export function ColumnPicker({
   tables: readonly TableChoice[];
   disabled: boolean;
   error?: string;
+  /** 고를 거리에서 뺄 컬럼(고치는 컬럼 자신) */
+  exclude?: string;
   onChange: (value: string) => void;
 }) {
   const current = useRecord(
@@ -73,11 +75,13 @@ export function ColumnPicker({
             onChange={(event) => onChange(event.target.value)}
           >
             <option value="">{detail.data ? '컬럼을 고르세요' : '컬럼을 읽는 중…'}</option>
-            {(detail.data?.columns ?? []).map((column) => (
-              <option key={column.id} value={column.id}>
-                {column.field_values?.['col.lname'] ?? column.title ?? column.no}
-              </option>
-            ))}
+            {(detail.data?.columns ?? [])
+              .filter((column) => column.id !== exclude)
+              .map((column) => (
+                <option key={column.id} value={column.id}>
+                  {column.field_values?.['col.lname'] ?? column.title ?? column.no}
+                </option>
+              ))}
           </SelectField>
         </div>
       ) : null}

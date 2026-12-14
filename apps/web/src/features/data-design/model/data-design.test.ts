@@ -14,6 +14,8 @@ import {
   type RelationRecord,
   type TableRecord,
   columnList,
+  columnName,
+  foreignKeyFinder,
 } from './data-design';
 
 const table = (id: string, subject: string, state = '초안'): TableRecord => ({
@@ -182,5 +184,55 @@ describe('색인 · 제약의 컬럼 글', () => {
     expect(columnList(['b', 'a', 'x'], columns as never)).toBe(
       '1. at · 2. 주문 · 3. 휴지통의 컬럼',
     );
+  });
+});
+
+describe('관계의 FK 컬럼', () => {
+  const column = (
+    id: string,
+    owner: string,
+    order: number,
+    fk?: string,
+    pname?: string,
+  ): ColumnRecord => ({
+    id,
+    no: 'COL-' + id,
+    title: '칸' + id,
+    version: 1,
+    state: '초안',
+    field_values: {
+      'col.table': owner,
+      'col.order': order,
+      'col.lname': '칸' + id,
+      ...(fk ? { 'col.fk': fk } : {}),
+      ...(pname ? { 'col.pname': pname } : {}),
+      'col.notnull': true,
+      'col.pii': false,
+      'col.enc': false,
+      'col.view': '둘 다',
+    } as ColumnRecord['field_values'],
+  });
+
+  it('자식 테이블의 컬럼 가운데 부모 테이블의 컬럼을 가리키는 것만 컬럼 순서대로 낸다', () => {
+    const columns = [
+      column('p1', 'parent', 1),
+      column('p2', 'parent', 2),
+      column('o1', 'other', 1),
+      column('c3', 'child', 3, 'p2', 'parent_code'),
+      column('c1', 'child', 1, 'p1', 'parent_id'),
+      column('c2', 'child', 2, 'o1'),
+      column('c4', 'child', 4),
+    ];
+    const find = foreignKeyFinder(columns);
+    const keys = find(relation('r', 'parent', 'child'));
+    expect(keys.map((key) => key.id)).toEqual(['c1', 'c3']);
+    expect(keys.map((key) => columnName(key, true))).toEqual(['parent_id', 'parent_code']);
+    expect(find(relation('r2', 'other', 'child')).map((key) => key.id)).toEqual(['c2']);
+    // 가리키는 컬럼이 없는 관계 · 자식 쪽 컬럼을 읽지 않은 관계는 빈 목록
+    expect(find(relation('r3', 'child', 'parent'))).toEqual([]);
+  });
+
+  it('물리로 보아도 물리 이름이 비면 논리 이름', () => {
+    expect(columnName(column('x', 't', 1), true)).toBe('칸x');
   });
 });

@@ -17,7 +17,9 @@ import { DesignWritePanel } from './design-write';
 import { erdNotation } from './erd-notation';
 import {
   columnDetail,
+  columnName,
   erdGraph,
+  foreignKeyFinder,
   levelOf,
   LEVELS,
   parentNeed,
@@ -88,6 +90,18 @@ export function ModelTab({ projectId }: { projectId: string }) {
     areas.length === 1 ? areas[0] : undefined,
     columnsMode,
     columnsMode !== '없음' && areas.length > 0,
+  );
+  // 관계 표의 FK 컬럼 — 영역 하나면 그 영역과 이웃 테이블의 컬럼, 아니면 프로젝트의 컬럼을 읽어 계산한다
+  const relationTable = areas.length > 0 || asTable;
+  const keyColumns = useModel(
+    projectId,
+    areas.length === 1 ? areas[0] : undefined,
+    '모두',
+    relationTable,
+  );
+  const findKeys = useMemo(
+    () => (keyColumns.data ? foreignKeyFinder(keyColumns.data.columns) : undefined),
+    [keyColumns.data],
   );
   const tables = useMemo(() => whole.data?.tables ?? [], [whole.data]);
   const relations = useMemo(() => whole.data?.relations ?? [], [whole.data]);
@@ -491,6 +505,30 @@ export function ModelTab({ projectId }: { projectId: string }) {
                 cell: (row) => tableCell(row.relation.field_values?.['trl.child']),
               },
               {
+                key: 'fk',
+                header: 'FK 컬럼',
+                className: 'min-w-32',
+                cell: (row) => {
+                  if (!findKeys)
+                    return keyColumns.isError ? (
+                      <span className="text-text-muted">읽지 못함</span>
+                    ) : (
+                      <span className="text-text-muted">읽는 중…</span>
+                    );
+                  const keys = findKeys(row.relation);
+                  return keys.length ? (
+                    keys.map((key) => columnName(key, physical)).join(', ')
+                  ) : (
+                    <span
+                      className="text-text-muted"
+                      title="자식 테이블의 컬럼에 「가리키는 컬럼」을 적으면 보입니다"
+                    >
+                      미정
+                    </span>
+                  );
+                },
+              },
+              {
                 key: 'card',
                 header: '카디널리티',
                 className: 'font-mono',
@@ -504,6 +542,8 @@ export function ModelTab({ projectId }: { projectId: string }) {
               {
                 key: 'ident',
                 header: '식별',
+                // 「비식별」이 「비식 / 별」로 끊기지 않게
+                className: 'whitespace-nowrap',
                 cell: (row) => (row.relation.field_values?.['trl.ident'] ? '식별' : '비식별'),
               },
               {

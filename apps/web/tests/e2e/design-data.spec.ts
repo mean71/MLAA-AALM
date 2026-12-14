@@ -289,6 +289,8 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
     await member.getByRole('link', { name: '문서 보기 · 내보내기' }).click();
     await expect(member.getByRole('heading', { name: '테이블 목록 (4)' })).toBeVisible();
     await expect(member.getByRole('heading', { name: '그룹·계정 — 컬럼 정의 (4)' })).toBeVisible();
+    await expect(member.getByRole('columnheader', { name: '데이터 타입' }).first()).toBeVisible();
+    await expect(member.getByRole('heading', { name: '관계 (3)' })).toBeVisible();
     await shot(member, '테이블-정의서-문서');
   });
 
@@ -401,7 +403,9 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     const second = member.getByRole('complementary', { name: '컬럼 더하기' });
     await expect(second.getByLabel(/^순서/)).toHaveValue('2');
     await second.getByLabel('이름', { exact: true }).fill('주문한 계정');
-    await pick(second, /^가리키는 컬럼/, '계정 · 계정 ID');
+    // 가리키는 컬럼은 테이블을 먼저 고르고 그 테이블의 컬럼을 고른다
+    await pick(second, /^가리키는 컬럼 — 테이블/, '계정');
+    await pick(second, /^가리키는 컬럼 — 컬럼/, '계정 ID');
     await second.getByRole('button', { name: '저장' }).click();
     await expect(columns).toContainText('주문한 계정');
     await member.getByRole('button', { name: '주문 ID 편집' }).click();
@@ -455,7 +459,10 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     await edit.getByLabel('식별 관계').check();
     await edit.getByRole('button', { name: '저장' }).click();
     await expect(edit).toBeHidden();
-    await expect(relations.getByRole('row', { name: /계정이 주문을 낸다/ })).toContainText('식별');
+    const row = relations.getByRole('row', { name: /계정이 주문을 낸다/ });
+    await expect(row).toContainText('식별');
+    // 자식 테이블에서 부모를 가리키는 컬럼이 FK 컬럼 칸에 보인다
+    await expect(row).toContainText('주문한 계정');
     await member.getByRole('button', { name: '계정이 주문을 낸다 삭제' }).click();
     await moveToTrash(member);
     await expect(relations).not.toContainText('계정이 주문을 낸다');
@@ -784,6 +791,18 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
     await expect(indexes.getByRole('row', { name: /ix_account__email_id/ })).toContainText(
       '1. 메일 · 2. 계정 ID',
     );
+  });
+
+  await test.step('문서의 키와 제약 · 색인 절과 컬럼 정의의 키 열에 만든 것이 보인다', async () => {
+    await member.goto(`${base}?tab=tables`);
+    await member.getByRole('link', { name: '문서 보기 · 내보내기' }).click();
+    await expect(member.getByRole('heading', { name: '키와 제약 (3)' })).toBeVisible();
+    await expect(member.getByRole('heading', { name: '색인 (2)' })).toBeVisible();
+    await expect(
+      member.getByRole('row').filter({ hasText: 'ix_account__email_id' }).first(),
+    ).toContainText('메일, 계정 ID');
+    await shot(member, '테이블-정의서-키와-색인');
+    await member.goto(detailUrl);
   });
 
   await test.step('기본 키를 하나 더 만들면 패널에 까닭이 보이고 저장되지 않는다', async () => {

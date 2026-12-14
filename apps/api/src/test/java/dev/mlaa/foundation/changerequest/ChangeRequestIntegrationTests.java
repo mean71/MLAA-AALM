@@ -15,6 +15,8 @@ import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -790,6 +792,51 @@ class ChangeRequestIntegrationTests {
         .andExpect(jsonPath("$.version").value(3))
         .andExpect(jsonPath("$.field_values['req.solution']").value(text))
         .andExpect(jsonPath("$.field_values['req.memo']").doesNotExist());
+  }
+
+  @Test
+  void 변경_요청의_대상은_50건까지_받고_51건이면_형식_오류로_거른다() throws Exception {
+    List<String> targets = new ArrayList<>();
+    for (int i = 0; i < 51; i++) {
+      String target =
+          i == 0
+              ? record
+              : flows
+                  .body(
+                      mvc.perform(
+                              flows.write(
+                                  "/api/v1/projects/" + project + "/records",
+                                  requirement("대상 " + i),
+                                  admin))
+                          .andExpect(status().isCreated()))
+                  .path("id")
+                  .asString();
+      targets.add(
+          "{\"target_id\":\"%s\",\"seen_ver\":1,\"changes\":[%s]}"
+              .formatted(target, titleChange("고친 대상 " + i)));
+    }
+    String path = "/api/v1/projects/" + project + "/change-requests";
+
+    mvc.perform(
+            flows.write(
+                path,
+                "{\"reason\":\"한꺼번에\",\"targets\":[" + String.join(",", targets) + "]}",
+                admin))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/schema_violation"))
+        .andExpect(jsonPath("$.errors[0].field").value("/targets"));
+    assertThat(count("select count(*) from mlaa.change_request")).isZero();
+
+    // 경계 — 50건은 상한에 걸리지 않고 올라간다
+    mvc.perform(
+            flows.write(
+                path,
+                "{\"reason\":\"한꺼번에\",\"targets\":["
+                    + String.join(",", targets.subList(0, 50))
+                    + "]}",
+                admin))
+        .andExpect(status().isCreated());
+    assertThat(count("select count(*) from mlaa.change_request")).isEqualTo(1);
   }
 
   private void checkReadSchemas(String request) throws Exception {

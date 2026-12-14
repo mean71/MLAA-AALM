@@ -63,7 +63,6 @@ import {
   RecordSection,
 } from '../../foundation/records';
 import { CRITERIA_COLUMNS, REQUIREMENT_SCREEN, RULE_COLUMNS } from '../model/requirement-screen';
-import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 type LineKind = '수용 기준' | '업무 규칙';
 

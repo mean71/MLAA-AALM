@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
 
 import { cn } from '../../../shared/lib/cn';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
@@ -14,6 +13,7 @@ import {
   type Element,
   type Relation,
 } from '../model/structure';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const CELL =
   'border-b border-surface-divider px-3 py-2 align-top break-keep [overflow-wrap:anywhere]';
@@ -41,7 +41,7 @@ const blank = <span className="text-text-muted">—</span>;
  * 경로 · 행렬은 저장하지 않고 화면에서 계산한다. 긴 표는 50줄씩 나눠 그린다.
  */
 export function ArchitectureStructurePage({ projectId }: { projectId: string }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useConditionParams();
   const tab: SubTab = params.get('view') === '의존 규칙' ? '의존 규칙' : '패키지 구조';
   const query = useArchitectureStructure(projectId);
   const data = query.data;

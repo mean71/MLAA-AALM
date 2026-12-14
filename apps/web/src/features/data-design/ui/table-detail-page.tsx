@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
@@ -38,6 +38,7 @@ import {
 import { canWriteDesign, newValues, nextOrder } from '../model/forms';
 import { DesignWritePanel } from './design-write';
 import { LineHistory, type LineKind } from './line-history';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 /** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 · 제약 · 색인 하나(새로 · 고침) */
 type Editing =
@@ -65,7 +66,7 @@ const HISTORY_BUTTON = {
  * 쓰기: 테이블 칸 편집 · 삭제, 컬럼 · 키와 제약 · 색인 더하기 · 편집 · 삭제 — 공통 편집 틀의 옆 패널과 공통 휴지통 확인(그 자리 한 번). 삭제한 것은 테이블 정의서의 휴지통에서 복원한다.
  */
 export function TableDetailPage({ projectId, tableId }: { projectId: string; tableId: string }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const base = '/projects/' + encodeURIComponent(projectId);
   const tab = TABS.find((item) => item.id === search.get('tab'))?.id ?? 'body';
   /** 이 테이블을 휴지통에 옮겼다 — 떠나는 동안 이 테이블의 조회를 다시 부르지 않는다(옮긴 기록은 「찾을 수 없음」) */

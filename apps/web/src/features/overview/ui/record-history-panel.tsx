@@ -1,7 +1,7 @@
 import { useQ } from '../../../shared/api/queries.generated';
 
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 
 import type {
   GetProjectsProjectIdChangeRequestsResponse,
@@ -18,6 +18,7 @@ import { changeFieldName, RecheckTable, useRechecks, VersionCompare } from '../.
 import { RecordVersionDiff, type KindScreen } from '../../foundation/records';
 import { AuditPanel, type AuditRow, type AuditTarget } from './audit-panel';
 import { formatWhen } from '../../../shared/lib/when';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 type Kind = 'all' | 'versions' | 'changes' | 'rechecks' | 'audit';
 type Version = NonNullable<GetRecordsRecordIdVersionsResponse['items']>[number];
@@ -122,7 +123,7 @@ export function RecordHistoryPanel({
     toAudit?: string;
   };
 }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const asked = search.get('history') as Kind | null;
   const current: Kind = asked && KINDS.includes(asked) ? asked : 'all';
   const [page, setPage] = useState(1);

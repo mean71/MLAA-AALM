@@ -1,5 +1,4 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router';
 
 import type {
   InterfaceErrorCodeItem,
@@ -40,6 +39,8 @@ import { ExternalPanel } from './external';
 import { InterfaceDetailPanel } from './interface-detail';
 import { MethodChip, Pager } from './parts';
 import { InterfaceDocument } from './interface-document';
+import { useReading } from '../../../../shared/api/use-reading';
+import { useConditionParams } from '../../../../shared/ui/list-conditions/use-condition-params';
 
 const TAB_ITEMS: ReadonlyArray<{ id: InterfaceTab; label: string; note: string }> = [
   { id: 'provide', label: '제공', note: '이 앱이 바깥에 내놓는 것 — 연산(조회 정의)과 HTTP 경로' },
@@ -205,7 +206,8 @@ function ModuleStrip({ summary }: { summary: InterfaceSummary | undefined }) {
  * 문서로 읽는다. 경로와 오류 코드는 여기서 만들고 고친다(공통 기록 쓰기).
  */
 export function InterfacesPage({ projectId }: { projectId: string }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch, following, changed] = useConditionParams();
+  const reading = useReading();
   const query = readQuery(search);
   const summary = useInterfaceSummary(projectId);
   /** 조건 하나를 바꾼다 — 빈 값은 주소에서 빼고, 쪽이 아닌 조건을 바꾸면 1쪽으로 */
@@ -266,6 +268,7 @@ export function InterfacesPage({ projectId }: { projectId: string }) {
               query={query}
               summary={summary.data}
               update={update}
+              applying={following || (changed && reading)}
             />
           ) : query.tab === 'errors' ? (
             <ErrorCodesPanel projectId={projectId} query={query} update={update} />
@@ -287,11 +290,13 @@ function ProvidePanel({
   query,
   summary,
   update,
+  applying,
 }: {
   projectId: string;
   query: InterfaceListQuery;
   summary: InterfaceSummary | undefined;
   update: Update;
+  applying: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // 경로 더하기 옆 패널
@@ -417,6 +422,7 @@ function ProvidePanel({
         프로젝트에 적힌 API 문서 주소가 없습니다
       </p>
       <ListConditionBar
+        applying={applying}
         label={paths ? 'HTTP 경로 찾기' : '연산 찾기'}
         keyword={{
           value: query.keyword,

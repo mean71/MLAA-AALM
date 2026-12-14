@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { Button } from '../../../shared/ui/base/button';
@@ -14,6 +14,7 @@ import { NO_SUBJECT, subjectMap, tablePath, tabPath, type TableRecord } from '..
 import { canWriteDesign, newValues } from '../model/forms';
 import { DesignWritePanel } from './design-write';
 import { DesignTrash } from './trash-panel';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const SIZES = [25, 50, 100] as const;
 const STATES = ['초안', '승인'] as const;
@@ -54,7 +55,7 @@ function readQuery(search: URLSearchParams) {
  * [휴지통]은 휴지통에 옮긴 테이블 · 컬럼 · 관계 · 규칙을 보고 복원한다(공통 휴지통 목록).
  */
 export function TablesTab({ projectId }: { projectId: string }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch, following, changed] = useConditionParams();
   const base = '/projects/' + encodeURIComponent(projectId);
   const query = readQuery(search);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -211,6 +212,7 @@ export function TablesTab({ projectId }: { projectId: string }) {
         </>
       }
       search={{
+        applying: following || (changed && list.isLoading),
         label: '테이블 찾기',
         keyword: query.keyword,
         onKeyword: (value) => update('q', value),

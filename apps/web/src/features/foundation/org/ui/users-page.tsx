@@ -2,7 +2,7 @@ import { useAccountRefresh } from '../api/refresh';
 import { useQ } from '../../../../shared/api/queries.generated';
 
 import { useRef, useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
@@ -29,6 +29,7 @@ import { IssuePanel } from './issue-panel';
 import { RoleSettings } from './role-settings';
 import { permission } from './server-reason';
 import { TeamsView } from './teams-view';
+import { useConditionParams } from '../../../../shared/ui/list-conditions/use-condition-params';
 
 /** 쪽 크기 — 기본 50, 25 · 50 · 100에서 고른다(서버 상한 100) */
 const PAGE_SIZES = [25, 50, 100] as const;
@@ -53,7 +54,7 @@ type Sort = (typeof SORTS)[number][0];
 export function UsersPage() {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<PageSize>(50);
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const navigate = useNavigate();
   const location = useLocation();
   const retired = (location.state as { retired?: boolean } | null)?.retired === true;

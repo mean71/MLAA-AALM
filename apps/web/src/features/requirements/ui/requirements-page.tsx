@@ -3,7 +3,7 @@ import { useAreas } from '../api/areas';
 import { useQ } from '../../../shared/api/queries.generated';
 
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import type { RecordView } from '../../../shared/api/generated/types.gen';
 import { useRecord } from '../../../shared/api/use-record';
@@ -59,6 +59,7 @@ import {
   readGrouping,
   type Grouping,
 } from '../model/requirement-groups';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const PANEL = 'new-requirement';
 const AREA_PANEL = 'new-area';
@@ -260,7 +261,7 @@ export function RequirementsPage({
   projectId: string;
   canWrite: boolean | null;
 }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch, following, changed] = useConditionParams();
   const navigate = useNavigate();
   const refresh = useRequirementRefresh(projectId);
   const rawPage = Number(search.get('page'));
@@ -1222,6 +1223,7 @@ export function RequirementsPage({
         </>
       }
       search={{
+        applying: following || (changed && requirements.isLoading),
         label: '요구 찾기',
         keyword,
         onKeyword: (value) => update('q', value),

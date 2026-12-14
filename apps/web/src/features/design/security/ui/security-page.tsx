@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
 
 import type { RecordView } from '../../../../shared/api/generated/types.gen';
 import { canDoIn, useProjectPermissions } from '../../../../shared/api/use-project-permissions';
@@ -24,6 +23,7 @@ import {
 } from '../model/security';
 import { useOutgoingLinks, type Link } from '../api/links';
 import { LinkSection } from './links';
+import { useConditionParams } from '../../../../shared/ui/list-conditions/use-condition-params';
 
 const value = (record: RecordView, key: string) => {
   const found = valuesOf(record)[key];
@@ -103,7 +103,7 @@ function RiskMatrix({
  * 위협 ↔ 대응책은 「대응」 연결(대응책 → 위협), 경계 안 요소는 「포함」, 그 밖의 가리킴은 「관련」.
  */
 export function SecurityDesignPage({ projectId }: { projectId: string }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useConditionParams();
   const view = viewOf(params.get('view'));
   const [only, setOnly] = useState('');
   const [cell, setCell] = useState('');

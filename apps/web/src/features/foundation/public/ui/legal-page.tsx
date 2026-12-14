@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 import { t } from '../../../../shared/i18n/t';
 import { Button } from '../../../../shared/ui/base/button';
 import { Skeleton } from '../../../../shared/ui/base/skeleton';
@@ -8,6 +8,7 @@ import { DocText } from '../../../../shared/ui/doc-text/doc-text';
 import { Icon } from '../../../../shared/ui/icon/icon';
 import { useLegalDocument } from '../api/notice';
 import { serviceDay, upcomingVersion } from './upcoming-legal';
+import { useConditionParams } from '../../../../shared/ui/list-conditions/use-condition-params';
 
 type LegalPageKind = '이용약관' | '개인정보 처리방침';
 
@@ -58,7 +59,7 @@ const STATE_TEXT = {
  * 본문은 서비스 관리자가 게시한 고지 문서이고, 여기서는 읽기만 한다.
  */
 export function LegalPage({ kind }: { kind: LegalPageKind }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const asked = Number(search.get('version'));
   const picked = Number.isInteger(asked) && asked > 0 ? asked : undefined;
   const current = useLegalDocument(kind);

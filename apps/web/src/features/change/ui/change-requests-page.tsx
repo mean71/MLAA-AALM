@@ -2,7 +2,7 @@ import { formatWhen } from '../../../shared/lib/when';
 import { useQ } from '../../../shared/api/queries.generated';
 
 import { useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { useRecord } from '../../../shared/api/use-record';
 import { HttpError } from '../../../shared/api/http-error';
@@ -28,6 +28,7 @@ import {
   type ChangeRequest,
   type ChangeTarget,
 } from '../model/change-requests';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const SIZES = [25, 50, 100] as const;
 const ALL = '모두';
@@ -181,7 +182,7 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
   const location = useLocation();
   const notice = (location.state as { notice?: string } | null)?.notice;
   // 조건은 주소에 남긴다 — 새로 고침 · 뒤로 가기에 유지
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch, following, changed] = useConditionParams();
   const status = search.get('status') ?? '열림';
   const kind = KINDS.find((value) => value === search.get('kind'));
   const q = search.get('q') ?? '';
@@ -367,6 +368,7 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
         </p>
       ) : null}
       <ListConditionBar
+        applying={following || (changed && list.isLoading)}
         label={t('chg.list.find')}
         keyword={{
           value: q,

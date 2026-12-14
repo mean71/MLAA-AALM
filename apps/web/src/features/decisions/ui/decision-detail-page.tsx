@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { useRechecks } from '../../change';
 import { approveWithPasskey } from '../../foundation/auth';
@@ -55,6 +55,7 @@ import {
   SupersedeForm,
   useDecisionRelations,
 } from './supersede-panel';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const TABS = [
   { id: 'body', label: '본문' },
@@ -76,7 +77,7 @@ export function DecisionDetailPage({
   decisionId: string;
 }) {
   const navigate = useNavigate();
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const base = '/projects/' + encodeURIComponent(projectId);
   const tab = TABS.find((item) => item.id === search.get('tab'))?.id ?? 'body';
   const param = (name: string, value: string | undefined) => {

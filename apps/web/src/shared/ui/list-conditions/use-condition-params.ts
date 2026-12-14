@@ -1,11 +1,30 @@
-import { useCallback, useState } from 'react';
-import { useSearchParams, type SetURLSearchParams } from 'react-router';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useLocation, useSearchParams, type SetURLSearchParams } from 'react-router';
 
 interface Pending {
+  /** 이 조건을 고른 화면의 경로 — 다른 화면에서는 보지 않는다 */
+  path: string;
   /** 마지막으로 고른 조건 — 주소가 따라오기 전까지 화면은 이것을 본다 */
   next: URLSearchParams;
   /** 그 앞에 거쳐 온 주소들 — 주소가 아직 이 가운데 하나면 따라오는 중이다 */
   earlier: string[];
+}
+
+// 고른 조건은 한 곳에 둔다 — 화면과 그 안의 패널이 함께 이 훅을 써도 서로의 조건을 덮지 않는다
+let waiting: Pending | null = null;
+const listeners = new Set<() => void>();
+
+function keep(value: Pending | null) {
+  waiting = value;
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) waiting = null;
+  };
 }
 
 /**
@@ -16,14 +35,18 @@ interface Pending {
  */
 export function useConditionParams(): [URLSearchParams, SetURLSearchParams, boolean, boolean] {
   const [search, setSearch] = useSearchParams();
-  const [pending, setPending] = useState<Pending | null>(null);
+  const { pathname } = useLocation();
+  const stored = useSyncExternalStore(subscribe, () => waiting);
+  const pending = stored?.path === pathname ? stored : null;
   const [changed, setChanged] = useState(false);
   const now = search.toString();
   const following = pending !== null && pending.earlier.includes(now);
   const shown = following ? pending.next : search;
 
   // 따라왔거나 다른 곳으로 옮겨 갔으면 주소가 다시 기준이다
-  if (pending && !following) setPending(null);
+  useEffect(() => {
+    if (pending && !following && waiting === pending) keep(null);
+  }, [pending, following]);
 
   const set = useCallback<SetURLSearchParams>(
     (init, options) => {
@@ -31,10 +54,11 @@ export function useConditionParams(): [URLSearchParams, SetURLSearchParams, bool
       const next = value instanceof URLSearchParams ? value : toParams(value as ParamsInit);
       const text = next.toString();
       setChanged(true);
-      setPending(
+      keep(
         text === now
           ? null
           : {
+              path: pathname,
               next,
               earlier: [
                 ...(following ? [...pending.earlier, pending.next.toString()] : [now]),
@@ -43,7 +67,7 @@ export function useConditionParams(): [URLSearchParams, SetURLSearchParams, bool
       );
       setSearch(next, options);
     },
-    [shown, now, following, pending, setSearch],
+    [shown, now, following, pending, pathname, setSearch],
   );
 
   return [shown, set, following, changed];

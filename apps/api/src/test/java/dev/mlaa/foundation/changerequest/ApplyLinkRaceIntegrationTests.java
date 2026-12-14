@@ -2,6 +2,7 @@ package dev.mlaa.foundation.changerequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.webauthn4j.test.client.ClientPlatform;
 import dev.mlaa.foundation.changerequest.service.ImpactPreviewService;
+import dev.mlaa.foundation.changerequest.service.TraceLinkService;
 import dev.mlaa.global.config.AuthProperties;
 import dev.mlaa.global.config.SessionProperties;
 import dev.mlaa.global.testing.CapturingMail;
@@ -17,13 +19,16 @@ import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +47,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * 승인본 변경 반영과 링크 잇기가 실제로 겹칠 때 — 반영이 영향 계획을 고정한 뒤 커밋하기 전에 다른 요청이 대상의 옛 판을 가리키는 링크를 이으면, 그 링크가 재확인 대상
- * 없이 남으면 안 된다. 반영 트랜잭션을 계획 고정 직후에 세워 두고 그 사이에 링크 요청을 보낸다.
+ * 없이 남으면 안 된다. 반영 트랜잭션을 계획 고정 직후에 세워 두고 그 사이에 링크 요청을 보낸다. 서로를 가리키게 고치는 두 저장이 겹쳐 DB가 교착을 끊으면 끊긴 쪽은
+ * 409로 답하고 아무것도 남기지 않는다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -55,6 +61,7 @@ class ApplyLinkRaceIntegrationTests {
   @Autowired AuthProperties auth;
   @Autowired SessionProperties sessionProperties;
   @MockitoSpyBean ImpactPreviewService previews;
+  @MockitoSpyBean TraceLinkService links;
   @Autowired PlatformTransactionManager transactions;
 
   private static final tools.jackson.databind.json.JsonMapper JSON =
@@ -283,6 +290,84 @@ class ApplyLinkRaceIntegrationTests {
                     + target
                     + "' and target_id = '"
                     + uses
+                    + "'"))
+        .isEqualTo(1);
+  }
+
+  private String requirementDocument(String title) throws Exception {
+    return flows
+        .body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/projects/" + project + "/records",
+                        "{\"kind\":\"요구사항 문서\",\"title\":\"%s\",\"field_values\":{\"rg.status\":\"후보\"}}"
+                            .formatted(title),
+                        admin))
+                .andExpect(status().isCreated()))
+        .path("id")
+        .asString();
+  }
+
+  /** 문서의 상위 칸을 다른 문서로 고친다 — 칸 참조가 상대를 가리키는 링크를 만든다 */
+  private MockHttpServletResponse pointTo(String record, String title, String parent)
+      throws Exception {
+    return mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record,
+                "{\"base_version\":1,\"title\":\"%s\",\"field_values\":{\"rg.status\":\"후보\",\"rg.parent\":\"%s\"}}"
+                    .formatted(title, parent),
+                admin))
+        .andReturn()
+        .getResponse();
+  }
+
+  @Test
+  void 서로를_가리키게_고치는_두_저장이_교착하면_한쪽은_409이고_반쪽_저장이_없다() throws Exception {
+    String a = requirementDocument("가 문서");
+    String b = requirementDocument("나 문서");
+
+    // 두 저장이 저마다 자기 기록을 잠근 채 칸 참조 맞추기에 닿은 뒤에 함께 상대를 잡으러 가게 한다
+    AtomicInteger armed = new AtomicInteger(2);
+    CyclicBarrier both = new CyclicBarrier(2);
+    new TransactionTemplate(transactions)
+        .executeWithoutResult(status ->
+            doAnswer(
+                    invocation -> {
+                      if (armed.getAndDecrement() > 0) {
+                        both.await(30, TimeUnit.SECONDS);
+                      }
+                      return invocation.callRealMethod();
+                    })
+                .when(links)
+                .sync(any(), any(), anyInt(), any()));
+
+    Future<MockHttpServletResponse> first = pool.submit(() -> pointTo(a, "가 문서", b));
+    Future<MockHttpServletResponse> second = pool.submit(() -> pointTo(b, "나 문서", a));
+    MockHttpServletResponse one = first.get(60, TimeUnit.SECONDS);
+    MockHttpServletResponse two = second.get(60, TimeUnit.SECONDS);
+
+    assertThat(List.of(one.getStatus(), two.getStatus()))
+        .as("%s / %s", one.getContentAsString(), two.getContentAsString())
+        .containsExactlyInAnyOrder(200, 409);
+    boolean firstLost = one.getStatus() == 409;
+    assertThat((firstLost ? one : two).getContentAsString()).contains("version_conflict");
+    String loser = firstLost ? a : b;
+    String winner = firstLost ? b : a;
+    // 끊긴 쪽은 판도 링크도 남지 않았고, 이긴 쪽은 새 판과 상대로 가는 링크 하나
+    assertThat(latest(loser)).isEqualTo(1);
+    assertThat(latest(winner)).isEqualTo(2);
+    assertThat(
+            count(
+                "select count(*) from mlaa.trace_link where ended_at is null and from_id = '"
+                    + loser
+                    + "'"))
+        .isZero();
+    assertThat(
+            count(
+                "select count(*) from mlaa.trace_link where ended_at is null and from_id = '"
+                    + winner
+                    + "' and to_id = '"
+                    + loser
                     + "'"))
         .isEqualTo(1);
   }

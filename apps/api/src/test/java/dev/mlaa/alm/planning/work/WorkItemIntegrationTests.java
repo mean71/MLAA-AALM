@@ -697,7 +697,7 @@ class WorkItemIntegrationTests {
                         """
                         {"kind":"요구","title":"%s","field_values":{"req.class":"기능","req.status":"후보",
                          "req.group":"%s","req.order":1,"aci_lines":[{"client_line_key":"k1",
-                         "aci.text":"된다","aci.line_kind":"수용 기준","aci.release":"R1",
+                         "aci.text":"된다","aci.line_kind":"수용 기준","aci.release":1,
                          "aci.moscow":"%s","aci.cleanup":"정리됨"}]}}
                         """
                             .formatted(title, area, moscow),

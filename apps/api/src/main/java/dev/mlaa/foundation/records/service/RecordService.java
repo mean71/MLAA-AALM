@@ -1557,8 +1557,8 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       @Nullable UUID parentId) {
     scope.organization(current.organizationId());
     requireVisible(current, projectId);
-    choice(classification, Set.of("기능", "비기능"));
-    choice(release, Set.of("R1", "R2", "나중", "제외"));
+    choice(classification, Set.of("기능", "비기능", "미정"));
+    releaseChoice(release);
     choice(moscow, Set.of("필수", "권장", "선택", "제외"));
     choice(state, Set.of("초안", "승인", "폐기"));
     choice(include, Set.of("lines"));
@@ -1735,6 +1735,13 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
 
   private static boolean contains(@Nullable String text, String needle) {
     return text != null && text.toLowerCase(Locale.ROOT).contains(needle);
+  }
+
+  /** 릴리스 조건은 1부터의 순번이거나 비운 줄을 뜻하는 '미정'이다. */
+  private static void releaseChoice(@Nullable String value) {
+    if (value != null && !value.matches("[1-9][0-9]{0,8}|미정")) {
+      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "목록 조건의 값이 맞지 않습니다");
+    }
   }
 
   private static void choice(@Nullable String value, Set<String> allowed) {

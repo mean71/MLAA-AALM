@@ -12,6 +12,7 @@ import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,7 +63,7 @@ class RequirementListIntegrationTests {
 
   private static String line(String text, String no, String kind, String release, String moscow) {
     return """
-    {"aci.text":"%s","aci.line_no":"%s","aci.line_kind":"%s","aci.release":"%s",
+    {"aci.text":"%s","aci.line_no":"%s","aci.line_kind":"%s","aci.release":%s,
      "aci.moscow":"%s","aci.cleanup":"정리됨","verify_methods":[]}
     """
         .formatted(text, no, kind, release, moscow);
@@ -177,14 +178,14 @@ class RequirementListIntegrationTests {
         requirement(
             "비밀번호 없이 로그인",
             ",\"rqa.area\":[\"보안\"]",
-            line("패스키로 로그인된다", "1-1", "수용 기준", "R1", "권장")
+            line("패스키로 로그인된다", "1-1", "수용 기준", "1", "권장")
                 + ","
-                + line("비밀 메모", "1-2", "메모", "R1", "필수")
+                + line("비밀 메모", "1-2", "메모", "1", "필수")
                 + ","
-                + line("다음 판", "1-3", "수용 기준", "R2", "필수"));
+                + line("다음 판", "1-3", "수용 기준", "2", "필수"));
     String speed =
         requirement(
-            "빠른 응답", ",\"rqa.area\":[\"성능\",\"데이터\"]", line("1초 안", "2-1", "수용 기준", "R2", "필수"));
+            "빠른 응답", ",\"rqa.area\":[\"성능\",\"데이터\"]", line("1초 안", "2-1", "수용 기준", "2", "필수"));
     String child = requirement("하위 요구", "", "");
     mvc.perform(
             flows.write(
@@ -208,7 +209,7 @@ class RequirementListIntegrationTests {
         .andExpect(status().isOk())
         .andExpect(responseSchema("get", LIST, 200))
         .andExpect(jsonPath("$.total").value(3))
-        // 우선순위 = R1 수용 기준 줄의 가장 높은 등급(메모 줄 · R2 줄은 세지 않음), 대상 줄이 없으면 빔
+        // 우선순위 = 이번 릴리스(순번 1) 수용 기준 줄의 가장 높은 등급(메모 줄 · 순번 2 줄은 세지 않음), 대상 줄이 없으면 빔
         .andExpect(
             jsonPath("$.items[?(@.id == '" + security + "')].derived['req.moscow']").value("권장"))
         .andExpect(jsonPath("$.items[?(@.id == '" + speed + "')].derived['req.moscow']").isEmpty())
@@ -236,6 +237,50 @@ class RequirementListIntegrationTests {
         .andExpect(jsonPath("$.items[0].matches[0].field").value("title"))
         .andExpect(jsonPath("$.items[0].matches[1].field").value("aci.text"))
         .andExpect(jsonPath("$.items[0].matches[1].line_id").value(1));
+  }
+
+  @Test
+  void 분류와_릴리스는_비워_둘_수_있고_미정으로_거른다() throws Exception {
+    String first = requirement("이번 릴리스 요구", "", line("첫 줄", "1-1", "수용 기준", "1", "권장"));
+    String blank =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            """
+                            {"kind":"요구","title":"아직 정하지 않은 요구","field_values":{"req.status":"후보",
+                             "req.group":"%s","req.order":2,"aci_lines":[%s]}}
+                            """
+                                .formatted(area, line("언젠가", "2-1", "수용 기준", "null", "필수")),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+
+    mvc.perform(get("/api/v1/records/" + blank).cookie(admin))
+        .andExpect(jsonPath("$.field_values['req.class']").doesNotExist())
+        .andExpect(jsonPath("$.field_values.aci_lines[0]['aci.release']").doesNotExist());
+    list("?release=1")
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(first));
+    list("?release=미정")
+        .andExpect(responseSchema("get", LIST, 200))
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(blank))
+        // 순번이 비어 있는 줄은 이번 릴리스 우선순위에 세지 않는다
+        .andExpect(jsonPath("$.items[0].derived['req.moscow']").doesNotExist());
+    list("?class=미정")
+        .andExpect(jsonPath("$.total").value(1))
+        .andExpect(jsonPath("$.items[0].id").value(blank));
+    for (String refused : List.of("R1", "0", "01", "나중")) {
+      list("?release=" + refused).andExpect(status().isUnprocessableContent());
+    }
+
+    for (String refused : List.of("0", "\"R1\"", "1.5")) {
+      create("거절", "", line("줄", "1-1", "수용 기준", refused, "필수"))
+          .andExpect(status().isUnprocessableContent());
+    }
   }
 
   @Test

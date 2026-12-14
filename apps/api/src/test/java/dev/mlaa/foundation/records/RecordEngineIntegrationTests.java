@@ -32,7 +32,7 @@ class RecordEngineIntegrationTests {
 
   private static final String LINE =
       """
-      {%s"aci.text":"%s","aci.line_no":"%s","aci.line_kind":"수용 기준","aci.release":"R1",
+      {%s"aci.text":"%s","aci.line_no":"%s","aci.line_kind":"수용 기준","aci.release":1,
        "aci.moscow":"필수","aci.cleanup":"정리됨","verify_methods":["시험"]}
       """;
 
@@ -122,7 +122,7 @@ class RecordEngineIntegrationTests {
                 body("보류 품질 요구", newLine("k", "분석한다", "1"))
                     .replace("기능\"", "비기능\"")
                     .replace("후보", "보류")
-                    .replace("R1", "R2"),
+                    .replace("\"aci.release\":1", "\"aci.release\":2"),
                 admin))
         .andExpect(status().isCreated());
     mvc.perform(flows.write(records(), body("폐기 요구", "").replace("후보", "폐기"), admin))
@@ -132,7 +132,7 @@ class RecordEngineIntegrationTests {
             get(url)
                 .cookie(admin)
                 .param("class", "비기능")
-                .param("release", "R2")
+                .param("release", "2")
                 .param("moscow", "필수")
                 .param("state", "초안")
                 .param("q", "분석")
@@ -683,7 +683,7 @@ class RecordEngineIntegrationTests {
         .andExpect(status().isUnprocessableContent())
         .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/value_check_failed"))
         .andExpect(jsonPath("$.errors[0].field").value("/archived"));
-    mvc.perform(get(records()).param("release", "R1").cookie(admin))
+    mvc.perform(get(records()).param("release", "1").cookie(admin))
         .andExpect(status().isUnprocessableContent());
     mvc.perform(get(records()).param("sort", "field_values").cookie(admin))
         .andExpect(status().isUnprocessableContent());

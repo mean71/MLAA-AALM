@@ -97,7 +97,7 @@ class ProjectExportIntegrationTests {
     String lines =
         criteria
             ? "{\"client_line_key\":\"a\",\"aci.text\":\"등록한 패스키로 로그인된다\",\"aci.line_no\":\"1-1\","
-                + "\"aci.line_kind\":\"수용 기준\",\"aci.release\":\"R1\",\"aci.moscow\":\"필수\","
+                + "\"aci.line_kind\":\"수용 기준\",\"aci.release\":1,\"aci.moscow\":\"필수\","
                 + "\"aci.cleanup\":\"정리됨\",\"verify_methods\":[\"시험\"]}"
             : "";
     return flows

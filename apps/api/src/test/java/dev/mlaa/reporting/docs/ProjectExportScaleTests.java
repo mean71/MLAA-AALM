@@ -56,7 +56,7 @@ class ProjectExportScaleTests {
     String area = flows.functionArea(admin, project);
     String line =
         "{\"client_line_key\":\"%s\",\"aci.text\":\"등록한 패스키로 로그인되고 틀리면 거부되며 거부 사유가 기록된다\",\"aci.line_no\":\"1-%s\","
-            + "\"aci.line_kind\":\"수용 기준\",\"aci.release\":\"R1\",\"aci.moscow\":\"필수\","
+            + "\"aci.line_kind\":\"수용 기준\",\"aci.release\":1,\"aci.moscow\":\"필수\","
             + "\"aci.cleanup\":\"정리됨\",\"verify_methods\":[\"시험\"]}";
     for (int i = 0; i < COUNT; i++) {
       String lines =

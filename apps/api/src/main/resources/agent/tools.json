@@ -14,7 +14,7 @@
     "properties": {
      "class": {
       "type": "string",
-      "description": "분류"
+      "description": "분류 — 기능 · 비기능 · 미정(비운 요구)"
      },
      "area_id": {
       "type": "string",
@@ -22,7 +22,7 @@
      },
      "release": {
       "type": "string",
-      "description": "릴리스"
+      "description": "줄 릴리스 — 1부터 순번, 미정(비운 줄)"
      },
      "moscow": {
       "type": "string",

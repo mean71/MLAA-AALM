@@ -190,6 +190,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
     opened?.kind === kind && rows.some((row) => row.id === opened.id) ? (
       <LineHistory
         projectId={projectId}
+        canWrite={canWrite}
         kind={kind}
         recordId={opened.id}
         name={name(opened.id)}
@@ -932,6 +933,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
         />
       ) : (
         <RecordHistoryPanel
+          canWrite={canWrite}
           key={tableId}
           projectId={projectId}
           recordId={tableId}

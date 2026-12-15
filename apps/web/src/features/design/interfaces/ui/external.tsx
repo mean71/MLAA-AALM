@@ -290,6 +290,7 @@ function ExternalExpanded({
           <ExternalLinks projectId={projectId} recordId={external.id} />
         ) : (
           <RecordHistoryPanel
+            canWrite={canWrite}
             recordId={external.id}
             projectId={projectId}
             kind="외부 연계"

@@ -5,6 +5,7 @@ export {
   deleteRecords,
   readLatestRecord,
   restoreRecord,
+  revertRecord,
   saveRecord,
   useRecordWriteRefresh,
   useReferrers,

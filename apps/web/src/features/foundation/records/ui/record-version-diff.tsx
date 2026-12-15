@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { useRecord } from '../../../../shared/api/use-record';
 import { cn } from '../../../../shared/lib/cn';
@@ -31,9 +31,12 @@ export function RecordVersionDiff({
   screen,
   latest,
   designIds,
+  extra,
 }: {
   recordId: string;
   screen: KindScreen;
+  /** 고른 두 버전에 곁들이는 것(예: 되돌리기 단추) — 비교 줄 아래에 놓인다 */
+  extra?: (from: number, to: number) => ReactNode;
   /** 지금 버전 */
   latest: number;
   /** 쓰는 화면의 설계 항목 ID — 바뀐 것 수 · 바뀐 것만 · 이전 · 다음 · 비교 */
@@ -139,6 +142,7 @@ export function RecordVersionDiff({
           </span>
         ) : null}
       </div>
+      {extra?.(from, to)}
       {!ready ? (
         <p className="text-md text-text-muted">서로 다른 두 버전을 고르세요</p>
       ) : failed && !diff ? (

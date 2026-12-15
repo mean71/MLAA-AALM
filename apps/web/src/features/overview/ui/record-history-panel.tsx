@@ -17,6 +17,8 @@ import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { changeFieldName, RecheckTable, useRechecks, VersionCompare } from '../../change';
 import { RecordVersionDiff, type KindScreen } from '../../foundation/records';
 import { AuditPanel, type AuditRow, type AuditTarget } from './audit-panel';
+import { RevertControl, revertTarget, type RevertResult } from './revert-control';
+import { useRecord } from '../../../shared/api/use-record';
 import { formatWhen } from '../../../shared/lib/when';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
@@ -98,9 +100,12 @@ export function RecordHistoryPanel({
   projectId,
   designIds,
   screen,
+  canWrite = false,
 }: {
   recordId: string;
   projectId?: string;
+  /** 이 기록을 쓸 수 있는가 — 참이면 지난 버전 비교에 [이 버전으로 되돌리기]가 보인다 */
+  canWrite?: boolean;
   kind: AuditTarget['target_kind'];
   /**
    * 종류 화면 정의 — 주면 버전 비교를 칸마다 두 값 나란히(바뀐 것만 · 이전/다음 바뀐 곳 · 줄 더함/뺌/바뀜)로 보인다.
@@ -129,6 +134,7 @@ export function RecordHistoryPanel({
   const [page, setPage] = useState(1);
   const names = useProjectPeople(projectId);
   const actionNames = useActionNames();
+  const record = useRecord({ path: { record_id: recordId } }, { retry: false });
   const versions = useQ(
     'Q-0023-14',
     {
@@ -194,6 +200,22 @@ export function RecordHistoryPanel({
       label
     );
 
+  const latest = versions.data?.total ?? 0;
+  const [reverted, setReverted] = useState<RevertResult | null>(null);
+  // 비교에서 고른 지난 버전으로 되돌리기 — 프로젝트를 모르면 두지 않는다
+  const revert = projectId
+    ? (from: number, to: number) => (
+        <RevertControl
+          recordId={recordId}
+          projectId={projectId}
+          record={record.data}
+          canWrite={canWrite}
+          latest={latest}
+          target={revertTarget(from, to, latest)}
+          onResult={setReverted}
+        />
+      )
+    : undefined;
   return (
     <section
       data-screen-id="PG-COM-18"
@@ -240,6 +262,14 @@ export function RecordHistoryPanel({
             />
           ) : null}
         </div>
+      ) : null}
+      {record.data?.trashed_at ? (
+        <p data-design-id="PG-COM-18:trash" className="mb-2 text-md text-text-muted">
+          {t('history.trashed', {
+            at: when(record.data.trashed_at),
+            who: personLabel(names, record.data.trashed_by_id),
+          })}
+        </p>
       ) : null}
       <Tabs
         label={t('history.kind')}
@@ -352,11 +382,25 @@ export function RecordHistoryPanel({
                 retrying={versions.isFetching}
               />
             ) : null}
+            {reverted ? (
+              <p
+                role={reverted.ok ? 'status' : 'alert'}
+                className={
+                  reverted.ok
+                    ? 'mb-2 text-md text-text-default'
+                    : 'mb-2 text-md text-tone-danger-fg'
+                }
+              >
+                {reverted.text}
+              </p>
+            ) : null}
             {versions.data?.total && screen ? (
               <RecordVersionDiff
                 recordId={recordId}
                 screen={screen}
+                key={versions.data.total}
                 latest={versions.data.total}
+                extra={revert}
                 designIds={{
                   compare: designIds?.compare,
                   count: designIds?.diff,
@@ -368,8 +412,10 @@ export function RecordHistoryPanel({
             ) : versions.data?.total ? (
               <VersionCompare
                 recordId={recordId}
+                key={versions.data.total}
                 latest={versions.data.total}
                 projectId={projectId}
+                extra={revert}
                 designIds={{ compare: designIds?.compare, diff: designIds?.diff }}
               />
             ) : null}

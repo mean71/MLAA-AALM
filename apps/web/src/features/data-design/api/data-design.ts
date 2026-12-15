@@ -1,5 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { getRecordsRecordIdOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
 import { postProjectsProjectIdRecordsBatch } from '../../../shared/api/generated/sdk.gen';
 import { shouldInvalidate, useWriteInvalidation } from '../../../shared/api/invalidation';
 import { qOptions } from '../../../shared/api/queries.generated';
@@ -76,6 +77,25 @@ export function useModel(
       relations: (data.relations ?? []) as RelationRecord[],
     }),
   });
+}
+
+/**
+ * 테이블이 가리킨 저장 위치들의 이름 — 가리킨 기록마다 한 번 읽는다(같은 ID는 한 번).
+ * 테이블 응답은 저장 위치의 ID만 주므로 이름은 그 기록에서 읽는다. 읽는 중이면 「…」, 못 읽으면 「읽지 못함」.
+ */
+export function useStoreNames(ids: readonly string[]): (id: string) => string {
+  const unique = [...new Set(ids.filter(Boolean))].sort();
+  const results = useQueries({
+    queries: unique.map((id) => ({
+      ...getRecordsRecordIdOptions({ path: { record_id: id } }),
+      retry: false,
+    })),
+  });
+  return (id: string) => {
+    const found = results[unique.indexOf(id)];
+    if (found?.data) return found.data.title ?? found.data.no;
+    return found?.isError ? '읽지 못함' : '…';
+  };
 }
 
 export interface RuleListQuery {

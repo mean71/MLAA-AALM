@@ -65,7 +65,14 @@ class AgentLimitsTests {
   private static AgentProperties props(
       int perConnection, int perOrg, int heavy, int cPer, int cTotal) {
     return new AgentProperties(
-        Duration.ofMinutes(1), perConnection, perOrg, heavy, cPer, cTotal, Duration.ofSeconds(1));
+        Duration.ofMinutes(1),
+        perConnection,
+        perOrg,
+        heavy,
+        cPer,
+        cTotal,
+        Duration.ofSeconds(1),
+        Duration.ofSeconds(5));
   }
 
   @Test

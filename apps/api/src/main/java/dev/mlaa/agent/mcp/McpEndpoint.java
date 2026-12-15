@@ -49,7 +49,7 @@ class McpEndpoint {
                 McpTransportContext.create(
                     Map.of(McpHandler.CONNECTION, request.attribute(ATTRIBUTE).orElseThrow())))
             .build();
-    transport.setMcpHandler(new McpHandler(gateway, json));
+    transport.setMcpHandler(new McpHandler(gateway, json, AgentInstructions.load()));
     return transport
         .getRouterFunction()
         .filter((request, next) -> {

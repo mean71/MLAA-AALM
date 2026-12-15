@@ -1,5 +1,6 @@
 package dev.mlaa.global.common;
 
+import java.time.Duration;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -29,6 +30,14 @@ public class DbScope {
   public void authLookup(byte[] key) {
     set("app.scope", "auth");
     set("app.auth_key", CodeHasher.hex(key));
+  }
+
+  /** 문 하나의 시간 상한 — 이 트랜잭션이 끝날 때까지. 넘는 문은 DB가 멈춘다 */
+  public void statementTimeout(Duration limit) {
+    if (limit.isZero() || limit.isNegative()) {
+      throw new IllegalArgumentException("문 시간 상한은 0보다 커야 한다");
+    }
+    set("statement_timeout", limit.toMillis() + "ms");
   }
 
   private void set(String name, String value) {

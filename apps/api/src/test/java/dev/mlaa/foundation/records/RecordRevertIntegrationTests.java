@@ -348,4 +348,57 @@ class RecordRevertIntegrationTests {
         .andExpect(jsonPath("$.errors[0].field").value(containsString("aci.text")));
     assertThat(versions(id)).isEqualTo(2);
   }
+
+  @Test
+  void 머리_표에_값을_두는_종류도_되돌린다_데이터_설계의_컬럼() throws Exception {
+    String records = "/api/v1/projects/" + project + "/records";
+    String table =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            records,
+                            """
+                            {"kind":"테이블","title":"주문","field_values":{"tbl.lname":"주문","tbl.type":"기본",
+                             "tbl.view":"둘 다"}}
+                            """,
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    String column =
+        """
+        "field_values":{"col.table":"%s","col.order":1,"col.lname":"주문 ID","col.pname":"%s",
+         "col.notnull":%s,"col.pii":false,"col.enc":false,"col.view":"둘 다"}
+        """;
+    String id =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            records,
+                            "{\"kind\":\"컬럼\",\"title\":\"주문 ID\","
+                                + column.formatted(table, "order_id", "true")
+                                + "}",
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    update(id, 1, "\"title\":\"주문 번호\"," + column.formatted(table, "order_no", "false"))
+        .andExpect(status().isOk());
+
+    revert(id, 2, 1, admin).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+    mvc.perform(get("/api/v1/records/" + id).cookie(admin))
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.title").value("주문 ID"))
+        .andExpect(jsonPath("$.field_values['col.pname']").value("order_id"))
+        .andExpect(jsonPath("$.field_values['col.notnull']").value(true))
+        .andExpect(jsonPath("$.field_values['col.table']").value(table));
+    // 사이 버전은 그대로이고 머리 표에도 버전마다 한 줄
+    mvc.perform(get("/api/v1/records/" + id).param("version", "2").cookie(admin))
+        .andExpect(jsonPath("$.field_values['col.pname']").value("order_no"));
+    assertThat(
+            count("select count(*) from mlaa.data_column_version where rec_id = '" + id + "'"))
+        .isEqualTo(3);
+  }
 }

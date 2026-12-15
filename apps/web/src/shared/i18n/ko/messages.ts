@@ -72,7 +72,7 @@ export const messages = {
   'auth.side.passkey':
     '비밀번호가 없습니다 — 기기의 지문 · 얼굴 · PIN으로 확인합니다. 생체 정보는 기기 안에서만 확인되고, 서버에는 패스키의 공개 쪽만 남습니다',
   'auth.toLogin': '로그인',
-  'auth.rateLimited': '시도가 많아 잠시 막혔습니다. {seconds}초 뒤에 다시 시도해 주세요',
+  'auth.rateLimited': '시도가 많아 잠시 막혔습니다. {wait} 뒤에 다시 시도해 주세요',
   'auth.rateLimitedNoTime': '시도가 많아 잠시 막혔습니다. 잠시 뒤 다시 시도해 주세요',
 
   'publicHead.about': '소개',

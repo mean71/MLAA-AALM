@@ -26,6 +26,7 @@ import {
 } from '../model/signup';
 import { sendSignupCode, signup, verifySignupCode } from '../api/signup';
 import { formatTime } from '../../../../shared/lib/when';
+import { formatWait } from '../../../../shared/lib/wait';
 import { WORK_ACCOUNT_LOGIN_PATH } from '../model/work-account';
 import { SignupSteps } from './signup-steps';
 
@@ -38,7 +39,7 @@ function failureText(error: unknown, fallback: string): string {
     const next =
       error.retryAfterSeconds === null
         ? t('auth.rateLimitedNoTime')
-        : t('auth.rateLimited', { seconds: error.retryAfterSeconds });
+        : t('auth.rateLimited', { wait: formatWait(error.retryAfterSeconds) });
     return error.detail ? error.detail + ' — ' + next : next;
   }
   return fallback;

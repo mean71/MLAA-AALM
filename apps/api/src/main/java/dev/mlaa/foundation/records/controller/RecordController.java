@@ -12,6 +12,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
 import dev.mlaa.foundation.records.dto.RecordDtos.ReferrerPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RequirementPage;
+import dev.mlaa.foundation.records.dto.RecordDtos.RevertTo;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.service.RecordBatchService;
@@ -117,6 +118,22 @@ class RecordController {
         request.baseVersion(),
         RequestLedgerPort.Key.of(
             idempotencyKey, "post_records_record_id_delete", 200, recordId, request));
+  }
+
+  /** 이 판으로 되돌리기 — 지난 버전의 내용으로 새 버전을 쌓는다(계약: post_records_record_id_revert) */
+  @PostMapping("/api/v1/records/{recordId}/revert")
+  Saved revert(
+      @RequestHeader("Idempotency-Key") @NotBlank String idempotencyKey,
+      @AuthenticationPrincipal CurrentAccount current,
+      @PathVariable("recordId") UUID recordId,
+      @Valid @RequestBody RevertTo request) {
+    return records.revert(
+        current,
+        recordId,
+        request.baseVersion(),
+        request.toVersion(),
+        RequestLedgerPort.Key.of(
+            idempotencyKey, "post_records_record_id_revert", 200, recordId, request));
   }
 
   /** 복원 — 휴지통에서 꺼내거나 범위에서 뺀 것을 되돌린다(계약: post_records_record_id_restore) */

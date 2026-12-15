@@ -7,6 +7,7 @@ import { t } from '../../shared/i18n/t';
 import { cn } from '../../shared/lib/cn';
 import { Skeleton } from '../../shared/ui/base/skeleton';
 import { Icon } from '../../shared/ui/icon/icon';
+import { identityCard, identityMark } from './identity-card';
 import { usePopover } from './use-popover';
 
 /** 작은 창에 한 번에 싣는 프로젝트 수 — 넘으면 이름으로 좁힌다 */
@@ -231,8 +232,8 @@ export function ProjectCard({
       className={cn(
         'grid shrink-0 place-items-center rounded-md font-mono font-bold',
         rail
-          ? 'size-8 bg-brand-primary text-sm text-brand-on-primary'
-          : 'size-10 bg-surface-raised text-lg text-text-strong',
+          ? cn('size-8 text-sm', identityCard('project'))
+          : cn('size-10 text-lg', identityMark('project')),
       )}
     >
       {name ? mark(name) : '·'}
@@ -251,7 +252,7 @@ export function ProjectCard({
         'flex w-full min-w-0 items-center text-left',
         rail
           ? 'justify-center rounded-md hover:bg-state-hover'
-          : 'gap-3 rounded-card bg-brand-primary p-3 text-brand-on-primary shadow-panel hover:bg-brand-primary-hover',
+          : cn('gap-3 rounded-card p-3 shadow-panel', identityCard('project')),
       )}
     >
       {emblem}
@@ -265,7 +266,7 @@ export function ProjectCard({
             ) : (
               <Skeleton className="h-5 w-24" />
             )}
-            <span className="block text-sm">
+            <span className="identity-card-sub block text-sm">
               {t(project.data?.archived ? 'shell.project.archived' : 'shell.project.kind')}
             </span>
           </span>

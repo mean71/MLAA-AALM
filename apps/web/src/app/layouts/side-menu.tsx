@@ -4,6 +4,7 @@ import { NavLink, useParams } from 'react-router';
 import { cn } from '../../shared/lib/cn';
 import { t } from '../../shared/i18n/t';
 import { Icon } from '../../shared/ui/icon/icon';
+import { identityCard, identityMark } from './identity-card';
 import type { MenuMode } from './menu-state';
 import { ProjectCard } from './project-switcher';
 import { fillPath, type NavItem, type NavTree } from './nav';
@@ -105,8 +106,36 @@ export function SideMenu({
           {orgName}
         </p>
       ) : null}
-      {tree.menuDesignId === 'PG-COM-10:tr-menu' ? (
+      {tree.menuDesignId === 'PG-COM-10:tr-menu' && projectId ? (
         <ProjectCard rail={rail} inDrawer={drawer} onPick={onNavigate} />
+      ) : orgName && !drawer ? (
+        // 조직 메뉴의 맨 위 — 지금 있는 조직의 표지와 이름. 아이콘 줄에서는 표지만 남는다
+        <div
+          className={cn(
+            'mb-2 flex min-w-0 shrink-0 items-center',
+            rail
+              ? 'justify-center'
+              : cn('gap-3 rounded-card p-3 shadow-panel', identityCard('org')),
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              'grid shrink-0 place-items-center rounded-md font-mono font-bold',
+              rail
+                ? cn('size-8 text-sm', identityCard('org'))
+                : cn('size-10 text-lg', identityMark('org')),
+            )}
+          >
+            {[...orgName][0]}
+          </span>
+          {rail ? null : (
+            <span className="min-w-0 flex-1">
+              <b className="line-clamp-2 text-lg leading-body break-words">{orgName}</b>
+              <span className="identity-card-sub block text-sm">{t('shell.org.kind')}</span>
+            </span>
+          )}
+        </div>
       ) : null}
       <MenuLink
         item={tree.top}

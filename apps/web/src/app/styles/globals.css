@@ -242,3 +242,69 @@ body:has(.app-shell) {
   background: var(--mlaa-color-surface-raised);
   border: 1px solid var(--mlaa-color-surface-border);
 }
+
+/* 정체성 카드 — 조직 · 프로젝트 · 에이전트의 표지 카드. 색은 종류마다 토큰 세 개(시작 · 가운데 · 끝)로만 그린다 */
+.identity-card {
+  position: relative;
+  overflow: hidden;
+  color: var(--mlaa-color-identity-on);
+  border: 1px solid color-mix(in srgb, var(--mlaa-color-identity-on) 14%, transparent);
+  background-image: linear-gradient(
+    135deg,
+    var(--identity-from),
+    var(--identity-via) 55%,
+    var(--identity-to)
+  );
+}
+.identity-card > * {
+  position: relative;
+}
+.identity-card::before {
+  content: '';
+  position: absolute;
+  top: -2.25rem;
+  right: -1.875rem;
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--mlaa-color-identity-on) 18%, transparent);
+  box-shadow:
+    0 0 0 14px color-mix(in srgb, var(--mlaa-color-identity-on) 4%, transparent),
+    0 0 0 30px color-mix(in srgb, var(--mlaa-color-identity-on) 3%, transparent);
+  pointer-events: none;
+}
+button.identity-card:hover,
+a.identity-card:hover {
+  filter: brightness(1.1);
+}
+.identity-card-sub {
+  color: var(--mlaa-color-identity-on-muted);
+}
+.identity-card-org {
+  --identity-from: var(--mlaa-color-identity-org-from);
+  --identity-via: var(--mlaa-color-identity-org-via);
+  --identity-to: var(--mlaa-color-identity-org-to);
+}
+.identity-card-project {
+  --identity-from: var(--mlaa-color-identity-project-from);
+  --identity-via: var(--mlaa-color-identity-project-via);
+  --identity-to: var(--mlaa-color-identity-project-to);
+}
+.identity-card-agent {
+  --identity-from: var(--mlaa-color-identity-agent-from);
+  --identity-via: var(--mlaa-color-identity-agent-via);
+  --identity-to: var(--mlaa-color-identity-agent-to);
+}
+.identity-mark {
+  background: var(--mlaa-color-identity-on);
+}
+.identity-mark-org {
+  color: var(--mlaa-color-identity-org-from);
+}
+.identity-mark-project {
+  color: var(--mlaa-color-identity-project-from);
+}
+.identity-mark-agent {
+  color: var(--mlaa-color-identity-agent-via);
+}
+/* 정체성 카드 끝 */

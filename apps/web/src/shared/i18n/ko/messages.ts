@@ -18,6 +18,7 @@ export const messages = {
   'shell.menu.expand': '메뉴 펴기',
   'shell.menu.empty': '들어갈 수 있는 메뉴가 없습니다 — 역할을 받으면 여기에 메뉴가 보입니다',
   'shell.org.home': '{org} — 대시보드로',
+  'shell.org.kind': '조직',
   'shell.breadcrumb.label': '지금 위치',
   'shell.theme.toLight': '밝게 바꾸기',
   'shell.theme.toDark': '어둡게 바꾸기',

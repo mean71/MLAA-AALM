@@ -119,6 +119,8 @@ import {
   getOpsServiceControlsQueryKey,
   getOpsInvitationsOptions,
   getOpsInvitationsQueryKey,
+  getOpsReportsOptions,
+  getOpsReportsQueryKey,
   getProjectsProjectIdDecisionsOptions,
   getProjectsProjectIdDecisionsQueryKey,
   getProjectsProjectIdJudgmentItemsOptions,
@@ -239,6 +241,7 @@ import {
   getChangeRequestsChangeRequestIdImpactPreview,
   getOpsServiceControls,
   getOpsInvitations,
+  getOpsReports,
   getProjectsProjectIdDecisions,
   getProjectsProjectIdJudgmentItems,
   getProjectsProjectIdJudgmentForm,
@@ -453,6 +456,9 @@ export const READ_CALLS = {
   get 'Q-0040-04'() {
     return getOpsServiceControls;
   },
+  get 'Q-0040-01'() {
+    return getOpsReports;
+  },
   get 'Q-0026-03'() {
     return getProjectsProjectIdJudgmentItems;
   },
@@ -571,6 +577,7 @@ export const QUERY_OPERATIONS = {
   'Q-0023-15': ['get_records_record_id_referrers'],
   'Q-0026-02': ['get_projects_project_id_judgment_form'],
   'Q-0026-03': ['get_projects_project_id_judgment_items'],
+  'Q-0040-01': ['get_ops_reports'],
   'Q-0040-02': ['get_ops_invitations'],
   'Q-0040-04': ['get_ops_service_controls'],
   'Q-0040-09': ['get_public_signup_gate'],
@@ -676,6 +683,7 @@ export const QUERY_FACTORIES = {
   'Q-0023-15': getRecordsRecordIdReferrersOptions,
   'Q-0026-02': getProjectsProjectIdJudgmentFormOptions,
   'Q-0026-03': getProjectsProjectIdJudgmentItemsOptions,
+  'Q-0040-01': getOpsReportsOptions,
   'Q-0040-02': getOpsInvitationsOptions,
   'Q-0040-04': getOpsServiceControlsOptions,
   'Q-0040-09': getPublicSignupGateOptions,
@@ -911,6 +919,10 @@ export function qOptions(
   id: 'Q-0026-03',
   ...args: Parameters<typeof getProjectsProjectIdJudgmentItemsOptions>
 ): ReturnType<typeof getProjectsProjectIdJudgmentItemsOptions>;
+export function qOptions(
+  id: 'Q-0040-01',
+  ...args: Parameters<typeof getOpsReportsOptions>
+): ReturnType<typeof getOpsReportsOptions>;
 export function qOptions(
   id: 'Q-0040-02',
   ...args: Parameters<typeof getOpsInvitationsOptions>
@@ -1153,6 +1165,7 @@ const QUERY_HOOKS = {
   'Q-0017-01': useGetChangeRequestsChangeRequestIdImpactPreview,
   'Q-0040-04': useGetOpsServiceControls,
   'Q-0040-02': useGetOpsInvitations,
+  'Q-0040-01': useGetOpsReports,
   'Q-0026-03': useGetProjectsProjectIdJudgmentItems,
   'Q-0026-02': useGetProjectsProjectIdJudgmentForm,
   'Q-0012-01': useGetProjectsProjectIdWorkItems,
@@ -1466,6 +1479,12 @@ function useGetOpsInvitations(
   settings?: QuerySettings,
 ) {
   return useQuery({ ...getOpsInvitationsOptions(options), ...settings });
+}
+function useGetOpsReports(
+  options: Parameters<typeof getOpsReportsOptions>[0],
+  settings?: QuerySettings,
+) {
+  return useQuery({ ...getOpsReportsOptions(options), ...settings });
 }
 function useGetProjectsProjectIdJudgmentItems(
   options: Parameters<typeof getProjectsProjectIdJudgmentItemsOptions>[0],
@@ -1827,6 +1846,11 @@ export function useQ(
   settings?: QuerySettings,
 ): ReturnType<typeof useGetOpsInvitations>;
 export function useQ(
+  id: 'Q-0040-01',
+  options: Parameters<typeof getOpsReportsOptions>[0],
+  settings?: QuerySettings,
+): ReturnType<typeof useGetOpsReports>;
+export function useQ(
   id: 'Q-0026-03',
   options: Parameters<typeof getProjectsProjectIdJudgmentItemsOptions>[0],
   settings?: QuerySettings,
@@ -1992,6 +2016,7 @@ export const QUERY_KEYS = {
     getChangeRequestsChangeRequestIdImpactPreviewQueryKey,
   get_ops_service_controls: getOpsServiceControlsQueryKey,
   get_ops_invitations: getOpsInvitationsQueryKey,
+  get_ops_reports: getOpsReportsQueryKey,
   get_projects_project_id_decisions: getProjectsProjectIdDecisionsQueryKey,
   get_projects_project_id_judgment_items: getProjectsProjectIdJudgmentItemsQueryKey,
   get_projects_project_id_judgment_form: getProjectsProjectIdJudgmentFormQueryKey,

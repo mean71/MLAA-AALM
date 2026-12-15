@@ -7,6 +7,11 @@ export interface DialogProps {
   /** Esc로 닫을 수 있는가 — 꼭 답해야 하는 덮개는 false */
   dismissible?: boolean;
   onClose?: () => void;
+  /**
+   * Esc로 닫으려 할 때 — 주면 바로 닫지 않고 이것을 부른다(적은 값이 있으면 먼저 묻는 양식).
+   * 닫을지는 부른 쪽이 정한다
+   */
+  onDismiss?: () => void;
   children: ReactNode;
   /** 아래 단추 줄 */
   actions?: ReactNode;
@@ -20,6 +25,7 @@ export function Dialog({
   title,
   dismissible = true,
   onClose,
+  onDismiss,
   children,
   actions,
   titleDesignId,
@@ -28,11 +34,13 @@ export function Dialog({
   const titleId = useId();
 
   const dismiss = useCallback(() => {
-    if (dismissible) {
+    if (dismissible && onDismiss) {
+      onDismiss();
+    } else if (dismissible) {
       if (typeof ref.current?.close === 'function') ref.current.close();
       else onClose?.();
     }
-  }, [dismissible, onClose]);
+  }, [dismissible, onClose, onDismiss]);
   useDismissLayer(open, dismiss, 50);
   useEffect(() => {
     const dialog = ref.current;
@@ -61,9 +69,10 @@ export function Dialog({
       aria-labelledby={titleId}
       className="dialog m-auto rounded-panel border border-surface-border bg-surface-popover p-6 text-text-default shadow-lg"
       onCancel={(event) => {
-        if (!dismissible) {
+        if (!dismissible || onDismiss) {
           event.preventDefault();
         }
+        if (dismissible) onDismiss?.();
       }}
       onClose={onClose}
     >

@@ -9,7 +9,11 @@ import { Button } from '../../shared/ui/base/button';
 import { Skeleton } from '../../shared/ui/base/skeleton';
 import { APP_NAV, visibleNav } from './nav';
 import { OPS_ENTRY_PATH } from '../../features/foundation/admin';
+import { ReportDialog } from '../../features/foundation/report';
 import { useOrgPermissions } from '../../shared/api/use-org-permissions';
+
+/** 「보냈습니다」 알림을 보여 두는 시간 */
+const REPORTED_NOTICE_MS = 6000;
 
 /** 계정의 갈래 이름 */
 const KIND_LABEL: Readonly<Record<string, MessageKey>> = {
@@ -35,6 +39,7 @@ export function orgEntry(
  * 내 계정 메뉴 — 상단 바의 프로필을 누르면 옆에 작은 창으로 뜬다.
  * 지금 쓰는 계정과 가는 길만 싣는다. Esc · 바깥 누름 · 항목을 고름으로 닫힌다.
  * 계정을 읽지 못했으면 이름 자리에 뼈대를 두고 로그아웃만 누를 수 있다.
+ * 「문제 보고」는 로그인한 누구에게나 보이고(서비스 관리자 계정도) 대화 상자를 연다 — 닫으면 초점이 이 메뉴의 단추로 돌아온다.
  */
 export function AccountMenu({ me }: { me: Me | null }) {
   const [open, setOpen] = useState(false);
@@ -47,6 +52,9 @@ export function AccountMenu({ me }: { me: Me | null }) {
   // 메뉴를 펼쳤고 내 계정을 읽었을 때만 묻는다 — 세션을 확인하는 동안(로그인 전일 수 있음) 보내지 않는다
   const permissions = useOrgPermissions(open && me !== null && !leaving);
   const [switchOpen, setSwitchOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reported, setReported] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const toOrg = orgEntry(me?.kind, permissions.data?.actions);
   const name = me?.member_name ?? null;
   const kind = me?.kind ? KIND_LABEL[me.kind] : undefined;
@@ -68,6 +76,29 @@ export function AccountMenu({ me }: { me: Me | null }) {
     };
   }, [open]);
 
+  // 「보냈습니다」는 잠깐 보이고 사라진다 — 메뉴를 다시 열어도 지운다
+  useEffect(() => {
+    if (!reported) {
+      return;
+    }
+    const timer = window.setTimeout(() => setReported(false), REPORTED_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [reported]);
+
+  const onReportClose = (sent: boolean) => {
+    setReporting(false);
+    setReported(sent);
+    refocus.current = true;
+  };
+  // 대화 상자가 사라진 뒤에 연 단추(이 메뉴의 단추)로 초점을 돌린다 — 떠 있는 동안에는 뒤 화면이 초점을 받지 않는다
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!reporting && refocus.current) {
+      refocus.current = false;
+      toggleRef.current?.focus();
+    }
+  }, [reporting]);
+
   const onLogout = async () => {
     setLeaving(true);
     if (!(await logout())) {
@@ -81,12 +112,16 @@ export function AccountMenu({ me }: { me: Me | null }) {
   return (
     <div ref={rootRef} className="relative">
       <button
+        ref={toggleRef}
         type="button"
         aria-label={t('account.menu.open')}
         data-design-id="PG-COM-01:b-my"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((before) => !before)}
+        onClick={() => {
+          setReported(false);
+          setOpen((before) => !before);
+        }}
         className="flex h-10 items-center gap-2 rounded-card px-1 hover:bg-state-hover"
       >
         {name === null ? (
@@ -162,6 +197,19 @@ export function AccountMenu({ me }: { me: Me | null }) {
               {t('account.toOps')}
             </Link>
           ) : null}
+          {me ? (
+            <button
+              type="button"
+              data-design-id="PG-COM-03:l-report"
+              onClick={() => {
+                setOpen(false);
+                setReporting(true);
+              }}
+              className="rounded-row px-2 py-1 text-left text-lg text-text-default hover:bg-state-hover"
+            >
+              {t('account.report')}
+            </button>
+          ) : null}
           {failed ? (
             <p role="alert" className="text-md text-tone-danger-fg">
               {t('account.logout.failed')}
@@ -178,6 +226,18 @@ export function AccountMenu({ me }: { me: Me | null }) {
           </Button>
         </div>
       ) : null}
+      {/* 알림 자리는 늘 있고 글만 바뀐다 — 읽어 주는 영역 */}
+      <p
+        role="status"
+        className={
+          reported
+            ? 'absolute top-full right-0 z-dropdown mt-1 rounded-card border border-surface-border bg-surface-popover px-3 py-2 text-md whitespace-nowrap text-tone-success-fg shadow-panel'
+            : 'sr-only'
+        }
+      >
+        {reported ? t('report.sent') : ''}
+      </p>
+      {reporting ? <ReportDialog onClose={onReportClose} /> : null}
     </div>
   );
 }

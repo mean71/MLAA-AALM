@@ -39,6 +39,7 @@ class EnvironmentValidationTests {
     given.put("MK1_ENV", env);
     given.put("MLAA_AWS_ACCOUNT_ID", "000000000000");
     given.put("MLAA_MAIL_ALLOWLIST", "someone@example.com");
+    given.put("mlaa.operator.report.service-version", "0123456789ab");
     given.putAll(overrides);
     environment.getPropertySources().addFirst(new MapPropertySource("given", given));
     YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
@@ -149,6 +150,7 @@ class EnvironmentValidationTests {
     Map<String, Object> without = new HashMap<>();
     without.put("MK1_ENV", "test");
     without.put("MLAA_AWS_ACCOUNT_ID", "000000000000");
+    without.put("mlaa.operator.report.service-version", "0123456789ab");
     environment.getPropertySources().replace("given", new MapPropertySource("given", without));
 
     assertThat(environment.getProperty("mlaa.mail.recipient-allowlist")).isEmpty();
@@ -175,6 +177,22 @@ class EnvironmentValidationTests {
         .singleElement()
         .asString()
         .contains("from-address");
+  }
+
+  @ParameterizedTest
+  @CsvSource({"test,dev", "prod,dev", "test,''", "prod,''"})
+  void 배포_환경에서_문제_보고의_서비스_버전이_개발용_기본값이면_잡는다(String env, String value)
+      throws IOException {
+    assertThat(check(env, Map.of("mlaa.operator.report.service-version", value), NO_VARIABLES))
+        .singleElement()
+        .asString()
+        .contains("mlaa.operator.report.service-version");
+  }
+
+  @Test
+  void 개발_PC에서는_서비스_버전의_기본값을_그대로_쓴다() throws IOException {
+    assertThat(check("local", Map.of("mlaa.operator.report.service-version", "dev"), NO_VARIABLES))
+        .isEmpty();
   }
 
   @Test

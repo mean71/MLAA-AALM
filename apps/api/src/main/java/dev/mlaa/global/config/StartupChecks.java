@@ -164,6 +164,13 @@ public final class StartupChecks {
     if (!list("management.endpoints.web.exposure.include").equals(List.of("health"))) {
       found.add(env + "에서는 관측 입구가 health 하나여야 한다");
     }
+    String serviceVersion = text("mlaa.operator.report.service-version");
+    if (serviceVersion.isEmpty() || serviceVersion.equals("dev")) {
+      found.add(
+          env
+              + "에서는 문제 보고에 붙는 서비스 버전(mlaa.operator.report.service-version)이 이 배포의 값이어야 한다"
+              + " — 개발용 기본값 dev로는 띄우지 않는다");
+    }
     if (env.equals("prod") && flag("mlaa.seed.enabled")) {
       found.add("prod에서는 시험 자료(mlaa.seed.enabled)를 켤 수 없다");
     }

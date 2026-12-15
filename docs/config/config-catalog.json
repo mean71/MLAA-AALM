@@ -872,14 +872,14 @@
   "area": "서버",
   "key": "mlaa.operator.report.service-version",
   "env": "—",
-  "mean": "문제 보고에 자동으로 붙는 서비스 버전 — 배포가 그 출시의 이름(태그 · 이미지 지문 앞자리)을 넣는다. 넣지 않으면 dev로 남아 어느 출시에서 온 보고인지 알 수 없음 (환경변수 이름은 설정 키의 느슨한 규칙 MLAA_OPERATOR_REPORT_SERVICE_VERSION — 본보기 파일에는 두지 않음)",
+  "mean": "문제 보고에 자동으로 붙는 서비스 버전 — 배포의 서버 환경 파일 스크립트가 그 배포의 이미지 지문 앞 12자를 넣는다(배포 기록의 지문과 견주어 어느 출시에서 온 보고인지 가름). test · prod에서 비었거나 dev면 서버가 뜨지 않음 (환경변수 이름은 설정 키의 느슨한 규칙 MLAA_OPERATOR_REPORT_SERVICE_VERSION — 본보기 파일에는 두지 않음)",
   "local": "dev",
-  "test": "배포가 넣음(출시 이름)",
-  "prod": "배포가 넣음(출시 이름)",
+  "test": "배포가 넣음(이미지 지문 앞 12자)",
+  "prod": "배포가 넣음(이미지 지문 앞 12자)",
   "kind": "공개 설정",
   "who": "코드(yaml) · 배포",
-  "missing": "기본 dev",
-  "fail": false
+  "missing": "local 기본 dev — test · prod에서 비었거나 dev면 시동 실패",
+  "fail": true
  },
  {
   "id": "S-87",

@@ -52,6 +52,14 @@ test('에이전트의 연결 요청을 패스키로 허락하고, 설정에서 �
   await member.waitForURL(/\/projects\/[0-9a-f-]{36}/);
   const projectId = new URL(member.url()).pathname.split('/')[2]!;
 
+  // 연결이 없을 때 — 연결하는 법 판이 펼쳐져 있다
+  await member.goto(`/projects/${projectId}/settings?tab=agents`);
+  const guide = member.locator('details', { has: member.getByText('연결하는 법') });
+  await expect(guide).toHaveAttribute('open', '');
+  await expect(guide.getByRole('heading', { name: '연결하는 차례' })).toBeVisible();
+  await shot(member, 'PG-SET-01-T3-연결0');
+  expect(await unnamed(member)).toBe(0);
+
   // 돌아갈 주소는 프로그램이 여는 것 — 여기서는 가로채 받는다
   await own.route(`${BACK}**`, (route) =>
     route.fulfill({ contentType: 'text/plain; charset=utf-8', body: '돌아옴' }),
@@ -92,6 +100,10 @@ test('에이전트의 연결 요청을 패스키로 허락하고, 설정에서 �
   const table = member.getByRole('table', { name: '내 에이전트 연결' });
   await expect(table.getByText('노트북')).toBeVisible();
   await expect(table.getByText('읽기 · 쓰기')).toBeVisible();
+  // 연결이 하나라도 있으면 — 연결하는 법 판은 접힌 한 줄
+  await expect(
+    member.locator('details', { has: member.getByText('연결하는 법') }),
+  ).not.toHaveAttribute('open');
   await shot(member, 'PG-SET-01-T3');
   expect(await unnamed(member)).toBe(0);
   await member.getByRole('button', { name: '노트북 연결 끊기' }).focus();

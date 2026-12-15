@@ -15,8 +15,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 
 /**
- * 응답 압축 — 진짜 서버(Tomcat)로 시험한다. 시범 측정(2026-12-16)에서 큰 문서 응답의 전송 몫이 서버 처리보다 컸다. 압축 문턱은 이 시험에서만
- * 1바이트로 낮춰, 작은 공개 응답으로 압축 경로가 서는지 본다. 운영 문턱(2KB)은 설정 값으로 따로 본다.
+ * 응답 압축 — 진짜 서버(Tomcat)로 시험한다. 시범 측정(2026-12-16)에서 큰 문서 응답의 전송 몫이 서버 처리보다 컸다. 압축 문턱은 이 시험에서만 1바이트로
+ * 낮춰, 작은 공개 응답으로 압축 경로가 서는지 본다. 운영 문턱(2KB)은 설정 값으로 따로 본다.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -31,7 +31,9 @@ class ResponseCompressionIntegrationTests {
 
   private HttpResponse<byte[]> get(String acceptEncoding) throws Exception {
     HttpRequest.Builder b =
-        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/public/signup-gate")).GET();
+        HttpRequest.newBuilder(
+                URI.create("http://localhost:" + port + "/api/v1/public/signup-gate"))
+            .GET();
     if (acceptEncoding != null) b.header("Accept-Encoding", acceptEncoding);
     return http.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
   }

@@ -32,6 +32,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.BaseVersion;
 import dev.mlaa.foundation.records.dto.RecordDtos.Moved;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
+import dev.mlaa.foundation.records.dto.RecordDtos.RevertTo;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionItem;
 import dev.mlaa.global.common.ErrorCode;
@@ -298,6 +299,42 @@ class WriteTools {
         .onRecord(WriteTools::recordId)
         .actionBy(call -> snapshot(recordId(call)).writeAction())
         .refusing((c, call) -> snapshot(recordId(call)).trashed() ? null : RESTORE_REFUSAL);
+  }
+
+  @Bean
+  ToolDefinition recordRevert() {
+    return SpecTool.of(
+            registry.get("record_revert"),
+            kinds,
+            (c, call) -> {
+              Args a = new Args(call.arguments());
+              UUID id = a.uuid("record_id");
+              RevertTo request =
+                  a.dto(a.only(Set.of("base_version", "to_version")), RevertTo.class, validator);
+              Saved saved =
+                  writes.revert(
+                      c.account(),
+                      id,
+                      request.baseVersion(),
+                      request.toVersion(),
+                      key(call, "post_records_record_id_revert", 200, id, request));
+              Map<String, Object> body = body(call);
+              if (confirm(call)) {
+                body.put("id", saved.id());
+                body.put("version", saved.version());
+                body.put("line_keys", saved.lineKeys());
+                return ToolResult.of(body, saved.id(), saved.version());
+              }
+              body.put("valid", true);
+              body.put("base_version", request.baseVersion());
+              // 같은 트랜잭션 안에서 지금 판과 되돌린 내용을 견준다 — 되돌려지므로 저장되지 않는다
+              body.put(
+                  "changes",
+                  reads.compare(c.account(), id, request.baseVersion(), saved.version()).changes());
+              return ToolResult.of(body);
+            })
+        .onRecord(WriteTools::recordId)
+        .actionBy(call -> snapshot(recordId(call)).writeAction());
   }
 
   private static ToolResult moved(ToolCall call, Moved moved, String what) {

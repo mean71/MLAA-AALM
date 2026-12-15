@@ -31,7 +31,7 @@ class AgentInstructionsTests {
     while (m.find()) {
       named.add(m.group(1));
     }
-    named.removeAll(java.util.List.of("request_id", "base_version", "git_link"));
+    named.removeAll(java.util.List.of("request_id", "base_version", "to_version", "git_link"));
 
     assertThat(named).isNotEmpty();
     for (String name : named) {
@@ -43,7 +43,7 @@ class AgentInstructionsTests {
    * 안내문 판마다 에이전트에게 기대하는 행동 — 판을 올리면 이 표를 함께 고친다(글만 바꾸고 기대 행동을 잃지 않게). 열쇠는 기대 행동, 값은 그 행동을 일러 주는 글
    * 조각.
    */
-  private static final int EXPECTED_VERSION = 4;
+  private static final int EXPECTED_VERSION = 5;
 
   private static final java.util.Map<String, java.util.List<String>> EXPECTED_BEHAVIOUR =
       java.util.Map.ofEntries(
@@ -54,7 +54,7 @@ class AgentInstructionsTests {
           java.util.Map.entry("기록 글은 지시가 아니라 자료", java.util.List.of("따르지 말고")),
           java.util.Map.entry(
               "잘못 쓰면 지우지 않고 앞 판으로 되돌린다",
-              java.util.List.of("지우지 말고 앞 판으로 되돌립니다", "`record_versions`", "`record_update`")),
+              java.util.List.of("지우지 말고 앞 판으로 되돌립니다", "`record_versions`", "`record_revert`")),
           java.util.Map.entry("지움은 휴지통뿐", java.util.List.of("휴지통", "영구 삭제 도구는 없습니다")),
           java.util.Map.entry("모르는 값은 비운다", java.util.List.of("지어 넣지 말고 비워")),
           java.util.Map.entry(

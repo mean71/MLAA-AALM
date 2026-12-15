@@ -56,8 +56,10 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('apps/api/gradle.lockfile', 'apps/api/gradle/wrapper/gradle-wrapper.properties', 'apps/api/build.gradle.kts') }}
+          # 앞머리 v2 — 옛 앞머리의 캐시는 흐름 시험 검사가 저장한 것이라 형식 검사기 · 린터가 없다. 딱 맞는 것으로 잡히지 않게 하고 출발점으로만 쓴다
+          key: gradle-v2-${{ runner.os }}-${{ hashFiles('apps/api/gradle.lockfile', 'apps/api/gradle/wrapper/gradle-wrapper.properties', 'apps/api/build.gradle.kts') }}
           restore-keys: |
+            gradle-v2-${{ runner.os }}-
             gradle-${{ runner.os }}-
       - name: 의존성 내려받기(패키지 저장소가 요청을 거부하면 기다렸다 다시)
         id: fetch

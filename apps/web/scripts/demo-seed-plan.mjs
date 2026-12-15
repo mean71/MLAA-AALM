@@ -6,7 +6,8 @@ import path from 'node:path';
 export const FORMAT = 'mlaa-demo-seed/1';
 const ROLES = ['소유자', '프로젝트 관리자', '편집자', '승인자', '조회자', '조직 관리자'];
 const LINE_KINDS = ['수용 기준', '업무 규칙', '설계 결정', '추적 연결', '메모'];
-const RELEASES = ['R1', 'R2', '나중', '제외'];
+/** 줄의 우선순위(구현 차례)는 1부터의 순번이고, 비우면(없음 · null) 미정이다 */
+const isRelease = (value) => value == null || (Number.isInteger(value) && value >= 1);
 const MOSCOW = ['필수', '권장', '선택', '제외'];
 const VERIFY = ['시험', '검토(인스펙션)', '시연', '분석'];
 const OUTCOMES = ['apply', 'reject', 'open'];
@@ -88,7 +89,8 @@ export function validateSeed(data) {
     reqs.set(r.key, r);
     if (!areas.has(r.area)) fail(`요구 ${r.key}: 없는 기능 영역 ${r.area}`);
     if (!accounts.has(r.author)) fail(`요구 ${r.key}: 없는 계정 ${r.author}`);
-    if (!['기능', '비기능'].includes(r.class)) fail(`요구 ${r.key}: 분류는 기능 · 비기능`);
+    if (r.class != null && !['기능', '비기능'].includes(r.class))
+      fail(`요구 ${r.key}: 분류는 기능 · 비기능(비우면 미정)`);
     if (!['후보', '보류'].includes(r.status)) fail(`요구 ${r.key}: 상태는 후보 · 보류`);
     if (!['approve', 'request', 'none'].includes(r.approval)) fail(`요구 ${r.key}: approval 값`);
     if ((r.fields ?? []).some((f) => !FIELDS.includes(f)))
@@ -97,9 +99,9 @@ export function validateSeed(data) {
       fail(`요구 ${r.key}: 마지막 버전을 미루는 요구는 승인하지 않고 버전이 둘 이상`);
     const lines = new Map((r.lines ?? []).map((l) => [l.no, l]));
     for (const l of r.lines ?? []) {
-      if (!l.text || !LINE_KINDS.includes(l.kind) || !RELEASES.includes(l.release))
-        fail(`요구 ${r.key} 줄 ${l.no}: 글 · 구분 · 릴리스`);
-      if (!MOSCOW.includes(l.moscow)) fail(`요구 ${r.key} 줄 ${l.no}: 우선순위`);
+      if (!l.text || !LINE_KINDS.includes(l.kind) || !isRelease(l.release))
+        fail(`요구 ${r.key} 줄 ${l.no}: 글 · 구분 · 우선순위`);
+      if (!MOSCOW.includes(l.moscow)) fail(`요구 ${r.key} 줄 ${l.no}: 중요도`);
       if ((l.verify ?? []).some((v) => !VERIFY.includes(v)))
         fail(`요구 ${r.key} 줄 ${l.no}: 검증 방법`);
     }
@@ -144,9 +146,12 @@ export function validateSeed(data) {
       if (!final.has(c.remove_line)) fail(`변경 요청 ${c.key}: 승인본에 없는 줄 ${c.remove_line}`);
     } else if (set) {
       if (!final.has(set.line)) fail(`변경 요청 ${c.key}: 승인본에 없는 줄 ${set.line}`);
-      const allowed = { 'aci.moscow': MOSCOW, 'aci.release': RELEASES, 'aci.cleanup': CLEANUP };
-      if (!allowed[set.field]?.includes(set.value))
-        fail(`변경 요청 ${c.key}: 바꿀 칸은 우선순위 · 릴리스 · 정리 상태(값 목록 안)`);
+      const allowed = { 'aci.moscow': MOSCOW, 'aci.cleanup': CLEANUP };
+      const ok =
+        set.field === 'aci.release'
+          ? isRelease(set.value)
+          : allowed[set.field]?.includes(set.value);
+      if (!ok) fail(`변경 요청 ${c.key}: 바꿀 칸은 중요도 · 우선순위 · 정리 상태(값 목록 안)`);
     }
   }
   for (const [i, c] of (data?.recheck_closes ?? []).entries()) {
@@ -394,9 +399,9 @@ export function lineValue(line) {
     'aci.text': line.text,
     'aci.line_no': line.no,
     'aci.line_kind': line.kind,
-    'aci.release': line.release,
+    ...(line.release != null ? { 'aci.release': line.release } : {}),
     'aci.moscow': line.moscow,
-    'aci.cleanup': line.cleanup ?? '정리 전',
+    'aci.cleanup': line.cleanup ?? '정리됨',
     ...(line.verify?.length ? { verify_methods: line.verify } : {}),
   };
 }
@@ -414,7 +419,7 @@ export function requirementFields(req, versionIndex, areaId, existing = []) {
     return id === undefined ? value : { ...value, line_id: id };
   });
   return {
-    'req.class': req.class,
+    ...(req.class ? { 'req.class': req.class } : {}),
     'req.status': req.status,
     'req.group': areaId,
     'req.order': req.order,
@@ -425,7 +430,7 @@ export function requirementFields(req, versionIndex, areaId, existing = []) {
 
 /**
  * 변경 요청의 바뀌는 것 — 화면의 줄 더하기 · 고치기 · 빼기와 같은 꼴.
- * - set_line: 승인본의 줄 하나의 값(우선순위 · 릴리스 · 정리 상태)을 바꾼다 — 줄은 줄 번호로 서버의 줄 ID를 찾는다
+ * - set_line: 승인본의 줄 하나의 값(중요도 · 우선순위 · 정리 상태)을 바꾼다 — 줄은 줄 번호로 서버의 줄 ID를 찾는다
  * - add_line: 요구의 줄 하나를 새 줄로 더한다(새 줄 열쇠 + 줄 전체)
  * - remove_line: 승인본의 줄 하나를 뺀다(그 줄 ID + 빈 값)
  */

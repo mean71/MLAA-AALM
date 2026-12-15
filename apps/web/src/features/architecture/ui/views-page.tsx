@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
 
 import type {
   ArchitectureElement,
@@ -29,6 +29,7 @@ import type { ElementKind } from '../model/write-screens';
 import { isElementKind } from '../model/write-screens';
 import { ElementWritePanel } from './element-write';
 import { RelationWritePanel } from './relation-write';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const CELL =
   'border-b border-surface-divider px-3 py-2 align-top break-keep [overflow-wrap:anywhere]';
@@ -68,7 +69,7 @@ const BUTTON =
  */
 export function ArchitectureViewsPage({ projectId, view }: { projectId: string; view: ViewId }) {
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useConditionParams();
   const mode = params.get('mode') === 'table' ? 'table' : 'figure';
   const env = view === 'deployment' ? (params.get('env') ?? '') : '';
   const only = (ONLY as readonly string[]).includes(params.get('only') ?? '')

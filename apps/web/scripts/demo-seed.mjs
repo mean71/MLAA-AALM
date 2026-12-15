@@ -141,7 +141,19 @@ async function login(session) {
   const { page } = session;
   await page.goto('/login');
   await page.getByRole('button', { name: '패스키로 로그인' }).click();
-  await page.getByRole('button', { name: '내 계정 메뉴' }).waitFor({ timeout: 30_000 });
+  await enterHome(page);
+}
+
+// 소유자 계정은 로그인한 뒤 가입의 마지막 단계(내 업무 계정 만들기)에 머문다 — 그 화면이 보여도 로그인은 끝난 것이라
+// 홈으로 옮겨 이어 간다. 업무 계정은 자료의 계정 목록대로 사용자 발급에서 만든다.
+async function enterHome(page) {
+  const menu = page.getByRole('button', { name: '내 계정 메뉴' });
+  const lastStep = page.getByRole('heading', { name: '내 업무 계정 만들기' });
+  await menu.or(lastStep).first().waitFor({ timeout: 30_000 });
+  if (await lastStep.isVisible()) {
+    await page.goto('/');
+    await menu.waitFor({ timeout: 30_000 });
+  }
 }
 
 // ── API(그 계정의 세션으로) ─────────────────────────────────────────
@@ -292,7 +304,7 @@ async function signupOwner(owner) {
   await page.getByLabel('복구 코드를 보관했습니다').check();
   await page.getByRole('button', { name: '다음' }).click();
   await page.getByRole('button', { name: '패스키로 로그인' }).click();
-  await page.getByRole('button', { name: '내 계정 메뉴' }).waitFor({ timeout: 30_000 });
+  await enterHome(page);
   await keepCredentials(session);
   return session;
 }

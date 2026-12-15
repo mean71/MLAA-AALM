@@ -3,7 +3,7 @@ import { useAreas } from '../api/areas';
 import { useQ } from '../../../shared/api/queries.generated';
 
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import type { RecordView } from '../../../shared/api/generated/types.gen';
 import { useRecord } from '../../../shared/api/use-record';
@@ -25,6 +25,7 @@ import {
   fieldValuesOf,
   isApprovedState,
   readFieldValues,
+  ORDER_FILTER_CHOICES,
   REQUIREMENT_STATE_TONE,
   requirementState,
   toFieldValues,
@@ -58,6 +59,7 @@ import {
   readGrouping,
   type Grouping,
 } from '../model/requirement-groups';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const PANEL = 'new-requirement';
 const AREA_PANEL = 'new-area';
@@ -146,18 +148,12 @@ function InlineRequirementField({
   const values = readFieldValues(record.data ? fieldValuesOf(record.data) : undefined);
   const stale = record.data && record.data.version !== row.version;
   const save = async () => {
-    if (!value.trim()) {
+    // 분류는 비워 둘 수 있다(미정)
+    if (field !== 'req.class' && !value.trim()) {
       setFailure('값을 적거나 골라 주세요');
       return;
     }
-    if (
-      !record.data ||
-      stale ||
-      !values['req.class'] ||
-      !values['req.group'] ||
-      !values['req.status']
-    )
-      return;
+    if (!record.data || stale || !values['req.group'] || !values['req.status']) return;
     setBusy(true);
     setFailure(null);
     try {
@@ -169,7 +165,7 @@ function InlineRequirementField({
         toFieldValues(
           {
             title: row.title ?? '',
-            kind: next['req.class']!,
+            kind: next['req.class'] ?? '',
             areaId: next['req.group']!,
             status: next['req.status']!,
             solution: next['req.solution'] ?? '',
@@ -215,7 +211,7 @@ function InlineRequirementField({
           onChange={(event) => setValue(event.target.value)}
         >
           {(field === 'req.class'
-            ? ['기능', '비기능']
+            ? ['기능', '비기능', '']
             : field === 'req.status'
               ? ['후보', '보류', '폐기']
               : areas.map((area) => area.id)
@@ -223,7 +219,7 @@ function InlineRequirementField({
             <option key={option} value={option}>
               {field === 'req.group'
                 ? (areas.find((area) => area.id === option)?.title ?? option)
-                : option}
+                : option || '미정'}
             </option>
           ))}
         </SelectField>
@@ -265,7 +261,7 @@ export function RequirementsPage({
   projectId: string;
   canWrite: boolean | null;
 }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch, following, changed] = useConditionParams();
   const navigate = useNavigate();
   const refresh = useRequirementRefresh(projectId);
   const rawPage = Number(search.get('page'));
@@ -573,10 +569,10 @@ export function RequirementsPage({
     },
     {
       key: 'priority',
-      header: '우선순위',
+      header: '중요도',
       className: 'whitespace-nowrap',
       cell: (row) => (
-        <span title="릴리스 R1에 든 수용 기준 줄 가운데 가장 높은 등급 — 줄의 등급을 고치면 바뀝니다">
+        <span title="필수 > 권장 > 선택 > 제외. 요구의 중요도는 수용 기준 줄 가운데 가장 높은 값입니다">
           {row.derived?.['req.moscow'] ?? ''}
         </span>
       ),
@@ -922,18 +918,21 @@ export function RequirementsPage({
         <option>폐기</option>
       </SelectField>
       <SelectField
-        label="릴리스"
+        data-design-id="PG-REQ-01:relf"
+        label="우선순위"
+        title="그 우선순위의 줄이 든 요구"
         value={release}
         onChange={(e) => update('release', e.target.value)}
       >
         <option value="">전부</option>
-        {['R1', 'R2', '나중', '제외'].map((value) => (
+        {ORDER_FILTER_CHOICES.map((value) => (
           <option key={value}>{value}</option>
         ))}
       </SelectField>
       <SelectField
         data-design-id="PG-REQ-01:prif"
-        label="줄 등급"
+        label="중요도"
+        title="그 중요도의 줄이 든 요구"
         value={moscow}
         onChange={(e) => update('moscow', e.target.value)}
       >
@@ -1226,6 +1225,7 @@ export function RequirementsPage({
         </>
       }
       search={{
+        applying: following || (changed && requirements.isLoading),
         label: '요구 찾기',
         keyword,
         onKeyword: (value) => update('q', value),

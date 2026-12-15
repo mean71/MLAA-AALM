@@ -3,6 +3,7 @@ package dev.mlaa.agent.mcp;
 import dev.mlaa.agent.gateway.AgentConnection;
 import dev.mlaa.agent.gateway.AgentGateway;
 import dev.mlaa.agent.gateway.ConnectionResolver;
+import dev.mlaa.global.common.LogFields;
 import io.modelcontextprotocol.common.McpTransportContext;
 import java.util.Map;
 import java.util.UUID;
@@ -65,6 +66,7 @@ class McpEndpoint {
                 .build();
           }
           request.attributes().put(ATTRIBUTE, connection);
+          LogFields.bindPrincipal(connection.account());
           return next.handle(request);
         });
   }

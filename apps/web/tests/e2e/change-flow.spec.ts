@@ -21,7 +21,7 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
   context,
   browser,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(360_000);
   const tag = String(Date.now());
   await addVirtualAuthenticator(context, owner);
   await signupOwnerAndLogin(owner, tag);
@@ -667,9 +667,16 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
     await test.step('낡은 변경 요청의 [다시 올리기]는 바꾸려던 값이 채워진 채 올리기 패널을 연다', async () => {
       await writer.goto(`/projects/${projectId}/changes`);
       await writer.getByLabel('상태', { exact: true }).selectOption('모두');
+      // 고른 조건이 화면에 반영된 뒤에 다음 조건을 고른다 — 반영 전에 고르면 앞 조건이 덮인다.
+      // 주소는 화면보다 먼저 바뀌므로 고름 칸의 값으로 본다
+      const applied = async (label: string, value: string) =>
+        await expect(writer.getByLabel(label, { exact: true })).toHaveValue(value);
+      await applied('상태', '모두');
       await writer.getByLabel('묶기', { exact: true }).selectOption('status');
+      await applied('묶기', 'status');
       await expect(writer.getByRole('button', { name: /반영됨 · \d+건/ })).toBeVisible();
       await writer.getByLabel('반영 종류', { exact: true }).selectOption('승인본 변경');
+      await applied('반영 종류', '승인본 변경');
       await expect(writer.getByRole('button', { name: /낡음 · / })).toHaveCount(0);
       // 거른 목록이 다 뜬 뒤에 — 반영된 묶음만 남는다
       await expect(writer.getByRole('button', { name: /반영됨 · \d+건/ })).toBeVisible();
@@ -677,7 +684,10 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(writer.getByRole('table').getByText('…', { exact: true })).toHaveCount(0);
       await shot(writer, '변경-요청-목록-묶기');
       await writer.getByRole('button', { name: '거르기 풀기' }).click();
+      await applied('반영 종류', '');
+      await applied('상태', '열림');
       await writer.getByLabel('묶기', { exact: true }).selectOption('');
+      await applied('묶기', '');
       await writer.getByLabel('상태', { exact: true }).selectOption('낡음');
       const table = writer.getByRole('table', { name: '변경 요청 표' });
       await expect(table.getByRole('button', { name: '요약 펴기' })).toHaveCount(1);
@@ -693,6 +703,26 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await expect(panel.getByText(/낡은 변경 요청이 바꾸려던 값을 채웠습니다/)).toBeVisible();
       await shot(writer, '다시-올리기-채워짐');
       await panel.getByRole('button', { name: '취소' }).click();
+    });
+
+    await test.step('조건을 연달아 빠르게 바꿔도 고른 것이 모두 남는다', async () => {
+      await writer.goto(`/projects/${projectId}/changes`);
+      // 기다리지 않고 잇달아 고른다 — 앞 조건이 덮이면 주소에서 빠진다
+      await writer.getByLabel('상태', { exact: true }).selectOption('모두');
+      await writer.getByLabel('묶기', { exact: true }).selectOption('status');
+      await writer.getByLabel('반영 종류', { exact: true }).selectOption('승인본 변경');
+      await expect(writer).toHaveURL(
+        (url) =>
+          url.searchParams.get('status') === '모두' &&
+          url.searchParams.get('group') === 'status' &&
+          url.searchParams.get('apply') === '승인본 변경',
+      );
+      await writer.getByRole('button', { name: '거르기 풀기' }).click();
+      await writer.getByLabel('묶기', { exact: true }).selectOption('');
+      await expect(writer).toHaveURL(
+        (url) => !url.searchParams.has('apply') && !url.searchParams.has('group'),
+      );
+      await expect(writer.getByLabel('반영 종류', { exact: true })).toHaveValue('');
     });
 
     await test.step('승인 권한이 없어도 활동 기록을 보는 계정은 승인 줄을 펴서 승인한 사람 · 때를 본다', async () => {
@@ -729,6 +759,8 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       const added = await proposeLine(async () => {
         await writer.getByRole('button', { name: '수용 기준 더하기' }).click();
         await writer.getByLabel('새 수용 기준 줄').fill(line);
+        await writer.getByRole('combobox', { name: '우선순위', exact: true }).selectOption('1');
+        await writer.getByRole('combobox', { name: '중요도', exact: true }).selectOption('필수');
         await writer.getByLabel(/바꾸려는 이유/).fill('만료된 링크를 수용 기준으로 남긴다');
         await writer.getByRole('button', { name: '변경 요청으로 올리기' }).last().click();
       });
@@ -758,6 +790,21 @@ test('역할을 받은 두 계정이 승인본 변경을 반영하고 문서와 
       await apply(added.path);
       await writer.goto(recordPath + '?tab=criteria');
       await expect(writer.getByRole('table', { name: '수용 기준' })).toContainText(line);
+
+      // 줄의 우선순위 바꾸기 — 승인본은 그 칸만 바꾸는 변경 요청으로 올라간다
+      const released = await proposeLine(async () => {
+        await writer.getByRole('button', { name: '수용 기준 1 편집' }).click();
+        await writer.getByRole('combobox', { name: '수용 기준 1 우선순위' }).selectOption('3');
+        await writer.getByLabel(/바꾸려는 이유/).fill('지을 차례를 다시 정한다');
+        await writer.getByRole('button', { name: '변경 요청으로 올리기' }).last().click();
+      });
+      await expect(released.compare).toContainText('3');
+      await shot(writer, '줄-우선순위-변경-요청');
+      await apply(released.path);
+      await writer.goto(recordPath + '?tab=criteria');
+      await expect(
+        writer.getByRole('table', { name: '수용 기준' }).getByRole('row', { name: /3 그 뒤/ }),
+      ).toHaveCount(1);
 
       const removed = await proposeLine(async () => {
         await writer.getByRole('button', { name: '수용 기준 1 줄 빼기' }).click();

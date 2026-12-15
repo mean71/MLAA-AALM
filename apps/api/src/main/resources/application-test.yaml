@@ -9,7 +9,8 @@ spring:
       maximum-pool-size: 10 # [가설 — 측정 뒤 다시 정함]
 
 server:
-  forward-headers-strategy: framework
+  # native: 믿을 앞단 목록(S-89) 안에서 온 요청의 머리만 받아들인다 — framework는 가장 앞 값을 믿어 꾸민 머리로 출발지 한도를 피할 수 있었다
+  forward-headers-strategy: native
 
 logging:
   level:

@@ -221,7 +221,7 @@ public class PasskeyService implements PasskeyPort {
     } catch (MlaaException e) {
       throw e;
     } catch (RuntimeException e) {
-      log.info("패스키 등록 검증 실패: {}", e.toString());
+      log.info("패스키 등록 검증 실패 — 예외 종류 {}", e.getClass().getName());
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "패스키 등록 결과를 확인하지 못했습니다");
     } finally {
       store.clear();
@@ -310,7 +310,7 @@ public class PasskeyService implements PasskeyPort {
           operations.authenticate(new RelyingPartyAuthenticationRequest(options, credential));
       return user != null && user.getName().equals(current.accountId().toString());
     } catch (RuntimeException e) {
-      log.info("패스키 재확인 실패: {}", e.toString());
+      log.info("패스키 재확인 실패 — 예외 종류 {}", e.getClass().getName());
       return false;
     }
   }
@@ -410,7 +410,7 @@ public class PasskeyService implements PasskeyPort {
           } catch (MlaaException e) {
             throw e;
           } catch (RuntimeException e) {
-            log.info("패스키 더하기 검증 실패: {}", e.toString());
+            log.info("패스키 더하기 검증 실패 — 예외 종류 {}", e.getClass().getName());
             throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "패스키 등록 결과를 확인하지 못했습니다");
           } finally {
             store.clear();
@@ -540,7 +540,7 @@ public class PasskeyService implements PasskeyPort {
     try {
       user = operations.authenticate(new RelyingPartyAuthenticationRequest(options, credential));
     } catch (RuntimeException e) {
-      log.info("패스키 로그인 검증 실패: {}", e.toString());
+      log.info("패스키 로그인 검증 실패 — 예외 종류 {}", e.getClass().getName());
       throw loginDenied(stored, account);
     }
     // 기기가 돌려준 사용자 핸들이 있으면 자격의 계정과 같아야 한다

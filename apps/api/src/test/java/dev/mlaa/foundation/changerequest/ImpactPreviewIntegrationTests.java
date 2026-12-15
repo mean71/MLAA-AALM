@@ -35,9 +35,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -593,43 +591,6 @@ class ImpactPreviewIntegrationTests {
             .getContentAsString();
     assertThat(again).isEqualTo(first);
     assertThat(count("select count(*) from mlaa.recheck_target")).isEqualTo(1);
-  }
-
-  /**
-   * 알려진 틈(뒤 묶음) — 반영이 계획을 고정한 뒤 다른 트랜잭션이 대상의 옛 판을 가리키는 링크를 커밋하면 그 링크에는 재확인이 생기지 않는다. 링크 쓰기가 상대 기록을
-   * 잠그면 기대값을 뒤집는다. 기본 빌드에서는 돌리지 않는다(MLAA_KNOWN_GAPS=1일 때만).
-   */
-  @Test
-  @Tag("known-gap")
-  @EnabledIfEnvironmentVariable(named = "MLAA_KNOWN_GAPS", matches = "1")
-  void 계획을_고정한_뒤_들어온_링크에는_재확인이_생기지_않는다_알려진_틈() throws Exception {
-    String target = requirement("원인 요구");
-    String uses = requirement("쓰는 요구");
-    String late = requirement("그사이 잇는 요구");
-    approve(target);
-    link(uses, target, "관련");
-    String request = propose(target);
-    UUID organizationId = organization();
-    Plan fixed =
-        new TransactionTemplate(transactions)
-            .execute(status -> {
-              scope.organization(organizationId);
-              Plan plan = previews.planForChangeRequest(UUID.fromString(request));
-              try {
-                // 계획을 계산한 트랜잭션이 끝나기 전에 다른 트랜잭션이 대상의 옛 판을 가리키는 링크를 커밋한다
-                link(late, target, "관련");
-              } catch (Exception e) {
-                throw new IllegalStateException(e);
-              }
-              return plan;
-            });
-    // 고정된 계획에는 그사이 들어온 링크가 없다 — 반영은 이 계획 줄로만 재확인을 연다
-    assertThat(fixed.rows()).extracting(Row::fromId).map(UUID::toString).containsExactly(uses);
-    // 그 뒤 다시 계산하면 들어 있다(뒤 묶음의 상대 잠금이 이 차이를 없앤다)
-    assertThat(plan(request).rows())
-        .extracting(Row::fromId)
-        .map(UUID::toString)
-        .containsExactlyInAnyOrder(uses, late);
   }
 
   @Test

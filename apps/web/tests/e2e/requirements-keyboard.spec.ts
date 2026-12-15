@@ -74,7 +74,7 @@ test('키보드만으로 요구를 만들고 수용 기준 줄을 더한다 — 
   await expect(m.getByText('불러오는 중')).toHaveCount(0);
   await sweep('요구 상세');
 
-  // 수용 기준 탭 → 줄 더하기 → 내용 적기 → 검증 방법 확인란(Space) → 저장(Enter)
+  // 수용 기준 탭 → 줄 더하기 → 내용 적기 → 우선순위 · 중요도 고르기 → 검증 방법 확인란(Space) → 저장(Enter)
   // 탭 줄은 고른 탭 하나만 Tab 차례에 있고, 탭 사이는 화살표로 옮긴다(옮기면 바로 열린다)
   const criteriaTab = m.getByRole('tab', { name: /^수용 기준(?: \d+)?$/ });
   const tabList = m.getByRole('tablist').filter({ has: criteriaTab });
@@ -90,6 +90,16 @@ test('키보드만으로 요구를 만들고 수용 기준 줄을 더한다 — 
   await m.keyboard.press('Enter');
   await tabTo(m, m.getByLabel('새 수용 기준 줄'));
   await m.keyboard.type('초대 코드 없이 가입하면 거부한다');
+  // 우선순위 · 중요도는 처음 값이 없다 — 방향키로 첫 값을 고른다
+  for (const [name, value] of [
+    ['우선순위', '1'],
+    ['중요도', '필수'],
+  ]) {
+    const select = m.getByRole('combobox', { name, exact: true });
+    await tabTo(m, select);
+    await m.keyboard.press('ArrowDown');
+    await expect(select).toHaveValue(value);
+  }
   await tabTo(m, m.getByRole('checkbox', { name: '시험' }));
   await m.keyboard.press('Space');
   await expect(m.getByRole('checkbox', { name: '시험' })).toBeChecked();
@@ -99,7 +109,7 @@ test('키보드만으로 요구를 만들고 수용 기준 줄을 더한다 — 
   await expect(m.getByText('버전 2', { exact: true })).toBeVisible();
   await sweep('수용 기준 탭');
 
-  // 편집 패널 — 우선순위는 줄의 등급에서 계산한 값(필수)을 읽기만 한다
+  // 편집 패널 — 요구의 중요도는 줄에서 계산한 값(필수)을 읽기만 한다
   await tabTo(m, m.getByRole('button', { name: '편집', exact: true }));
   await m.keyboard.press('Enter');
   const editor = m.getByRole('complementary', { name: '요구 편집' });

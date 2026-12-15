@@ -132,9 +132,9 @@ test('줄 더하기는 새 줄 열쇠와 줄 전체, 줄 빼기는 그 줄 ID와
         'aci.text': '예시 기록의 지난 버전을 읽을 수 있다',
         'aci.line_no': '1-3',
         'aci.line_kind': '수용 기준',
-        'aci.release': 'R1',
+        'aci.release': 1,
         'aci.moscow': '권장',
-        'aci.cleanup': '정리 전',
+        'aci.cleanup': '정리됨',
       },
     },
   ]);

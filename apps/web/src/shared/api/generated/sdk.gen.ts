@@ -2604,7 +2604,7 @@ export const getRecordsRecordIdInterface = <ThrowOnError extends boolean = false
 });
 
 /**
- * 인터페이스 하나의 이어진 기록 — 위쪽(요구 · 결정 · 조회 정의 · 요구사항 문서) · 아래쪽(그 밖 — 화면 · 시험 · 작업 등), 쪽 나누기
+ * 인터페이스(API) · 외부 연계 하나의 이어진 기록 — 위쪽(요구 · 결정 · 조회 정의 · 요구사항 문서) · 아래쪽(그 밖 — 화면 · 시험 · 작업 등), 쪽 나누기
  */
 export const getRecordsRecordIdInterfaceLinks = <ThrowOnError extends boolean = false>(options: Options<GetRecordsRecordIdInterfaceLinksData, ThrowOnError>): RequestResult<GetRecordsRecordIdInterfaceLinksResponses, GetRecordsRecordIdInterfaceLinksErrors, ThrowOnError> => (options.client ?? client).get<GetRecordsRecordIdInterfaceLinksResponses, GetRecordsRecordIdInterfaceLinksErrors, ThrowOnError>({
     responseType: 'json',

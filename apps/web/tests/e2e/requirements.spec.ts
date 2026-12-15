@@ -93,6 +93,8 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   await member.getByLabel('새 수용 기준 줄').fill('초대 코드 없이 가입하면 거부한다');
   await member.getByRole('checkbox', { name: '시험' }).check();
   await shot(member, '수용-기준-줄-안-편집');
+  await member.getByRole('combobox', { name: '우선순위', exact: true }).selectOption('1');
+  await member.getByRole('combobox', { name: '중요도', exact: true }).selectOption('필수');
   await member.getByRole('button', { name: '수용 기준 저장' }).click();
   await expect(
     member
@@ -173,8 +175,28 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
     approval_request_id: approvalRequestId,
   });
   await expect(approver.getByText(/버전 3이 승인본입니다/)).toBeVisible();
+  // 「이력」 안의 하위 탭을 뜨자마자 누른다 — 주소가 따라오기 전에 눌러도 「이력」에 남아야 한다
+  await approver.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const sub = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((tab) =>
+        tab.textContent?.startsWith('버전'),
+      );
+      if (!sub) return;
+      observer.disconnect();
+      sub.click();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
   await approver.getByRole('tab', { name: '이력', exact: true }).click();
-  await approver.getByRole('tab', { name: /^버전/ }).click();
+  await expect(approver).toHaveURL(/[?&]tab=history/);
+  await expect(approver.getByRole('tab', { name: /^버전/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(approver.getByRole('tab', { name: '이력', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   await expect(
     approver.getByRole('table', { name: '버전 이력' }).getByRole('cell', { name: '승인본' }),
   ).toBeVisible();
@@ -233,14 +255,14 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
   ).toBeVisible();
   await shot(member, '하위-요구-만든-뒤');
 
-  // 목록으로 돌아가면 그 요구가 한 줄로 보인다 — 우선순위(계산) · 담당 열, 상위 요구는 열 고르기
+  // 목록으로 돌아가면 그 요구가 한 줄로 보인다 — 중요도(계산) · 담당 열, 상위 요구는 열 고르기
   await member.getByRole('link', { name: '요구사항' }).first().click();
   // 하위 요구 줄의 상위 요구 칸에도 이 이름이 보이므로 이름 단추로 줄을 고른다
   const row = member.getByRole('row').filter({
     has: member.getByRole('button', { name: '초대받은 사람만 가입한다', exact: true }),
   });
   await expect(row).toBeVisible();
-  await expect(member.getByRole('columnheader', { name: '우선순위' })).toBeVisible();
+  await expect(member.getByRole('columnheader', { name: '중요도' })).toBeVisible();
   await expect(row.getByText('필수', { exact: true })).toBeVisible();
   await expect(row.getByText('담당 없음')).toBeVisible();
   // 상태는 요구 상태 칩, 제목 옆에 요구 수
@@ -273,7 +295,7 @@ test('업무 계정으로 프로젝트와 요구를 만들고, 고치고, 승인
       '/requirements?' +
       new URLSearchParams({
         class: '기능',
-        release: 'R1',
+        release: '1',
         moscow: '필수',
         include_discarded: 'true',
         only: '검증 방법 없음',

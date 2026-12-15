@@ -57,7 +57,6 @@ export function QuickRequirementRow({
   const add = async () => {
     const next: Partial<Record<Field, string>> = {};
     if (!name.trim()) next.name = '이름을 적으세요';
-    if (kind !== '기능' && kind !== '비기능') next.kind = '분류를 고르세요';
     if (!area) next.area = t('req.field.area.required');
     setErrors(next);
     setFailure(null);
@@ -73,7 +72,7 @@ export function QuickRequirementRow({
         projectId,
         {
           title: name,
-          kind: kind as '기능' | '비기능',
+          kind: kind as '기능' | '비기능' | '',
           areaId: area,
           status: '후보',
           solution: '',
@@ -141,7 +140,7 @@ export function QuickRequirementRow({
           error={errors.kind}
           onChange={(event) => setKind(event.target.value)}
         >
-          <option value="">선택 전</option>
+          <option value="">미정</option>
           <option>기능</option>
           <option>비기능</option>
         </SelectField>

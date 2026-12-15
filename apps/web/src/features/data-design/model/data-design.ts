@@ -398,3 +398,37 @@ export function columnDetail(
   }
   return result;
 }
+
+/**
+ * 관계의 FK 컬럼 찾기 — 자식 테이블의 컬럼 가운데 「가리키는 컬럼」이 부모 테이블의 컬럼인 것(컬럼 순서대로).
+ * 관계 기록에는 FK 칸이 없어 컬럼에서 계산한다. 컬럼 목록을 한 번 묶어 두고 관계마다 부른다
+ */
+export function foreignKeyFinder(columns: readonly ColumnRecord[]) {
+  const tableOf = new Map(columns.map((column) => [column.id, column.field_values?.['col.table']]));
+  const byChild = new Map<string, ColumnRecord[]>();
+  for (const column of columns) {
+    const owner = column.field_values?.['col.table'];
+    if (!owner || !column.field_values?.['col.fk']) continue;
+    byChild.set(owner, [...(byChild.get(owner) ?? []), column]);
+  }
+  for (const list of byChild.values())
+    list.sort(
+      (a, b) =>
+        (a.field_values?.['col.order'] ?? Number.MAX_SAFE_INTEGER) -
+        (b.field_values?.['col.order'] ?? Number.MAX_SAFE_INTEGER),
+    );
+  return (relation: RelationRecord): ColumnRecord[] => {
+    const parent = relation.field_values?.['trl.parent'];
+    const child = relation.field_values?.['trl.child'];
+    if (!parent || !child) return [];
+    return (byChild.get(child) ?? []).filter(
+      (column) => tableOf.get(column.field_values?.['col.fk'] ?? '') === parent,
+    );
+  };
+}
+
+/** 컬럼 이름 — 물리로 보면 물리 이름(비었으면 논리 이름) */
+export function columnName(column: ColumnRecord, physical: boolean): string {
+  const logical = column.field_values?.['col.lname'] || column.title || column.no;
+  return physical ? column.field_values?.['col.pname'] || logical : logical;
+}

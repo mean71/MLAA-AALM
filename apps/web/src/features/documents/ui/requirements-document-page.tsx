@@ -89,7 +89,7 @@ const DENSE_SHAPE = {
   text: 'text-left whitespace-pre-wrap',
 } as const;
 /** 종이 위 열 머리를 짧은 낱말로 — 풀이는 문서 끝 일러두기에 */
-const DENSE_TITLES: Readonly<Record<string, string>> = { moscow: '우선순위' };
+const DENSE_TITLES: Readonly<Record<string, string>> = { moscow: '중요도' };
 
 /** 열의 모양 — 모든 줄이 수이면 좁게 가운데, 기록 번호 · 시각이면 꺾지 않음, 그 밖은 글 */
 function columnShape(rows: Section['rows'], key: string): 'number' | 'code' | 'time' | 'text' {
@@ -748,8 +748,7 @@ export function DocumentFormPage({
               )}
               {dense && hasPriority ? (
                 <p className="mt-2 text-sm">
-                  일러두기 — 우선순위: 필수 · 권장 · 선택 · 제외(MoSCoW). 수용 기준 줄의 등급 가운데
-                  가장 높은 것
+                  일러두기 — 중요도: 필수 · 권장 · 선택 · 제외. 수용 기준 줄 가운데 가장 높은 것
                 </p>
               ) : null}
               {asTable ? null : <SignBox screenId={screenId} />}

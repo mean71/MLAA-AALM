@@ -3,7 +3,7 @@ import { useAreas } from '../api/areas';
 
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { approveWithPasskey } from '../../foundation/auth';
 import { TraceLinksPanel } from '../../trace';
@@ -20,11 +20,16 @@ import { Checkbox, SelectField, TextField, TextareaField } from '../../../shared
 import { Icon } from '../../../shared/ui/icon/icon';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 import {
   fieldValuesOf,
   isApprovedState,
+  lineOrderChoices,
+  orderText,
   newCriteriaLine,
   PRIORITY_EMPTY,
+  type Priority,
+  PRIORITY_ORDER,
   readFieldValues,
   REQUIREMENT_STATE_TONE,
   requirementPriority,
@@ -65,6 +70,24 @@ type LineKind = '수용 기준' | '업무 규칙';
 const NEW_LINE = { 'aci.text': '' } as CriteriaLine;
 
 /** 고른 검증 방법이 같은가(차례 무관) */
+/** 줄 편집에서 받는 값 — 중요도와 그 까닭은 수용 기준 줄에만 */
+interface LineInput {
+  text: string;
+  verify: string[];
+  order: number;
+  importance?: string;
+  importanceReason?: string;
+}
+
+/** 고른 중요도와 까닭을 얹은 줄 — 까닭을 비우면 칸을 뺀다. 고르지 않는 줄(업무 규칙)은 그대로 */
+function withImportance(line: CriteriaLine, input: LineInput): CriteriaLine {
+  if (!input.importance) return line;
+  const next: CriteriaLine = { ...line, 'aci.moscow': input.importance as Priority };
+  if (input.importanceReason) next['aci.moscow_reason'] = input.importanceReason;
+  else delete next['aci.moscow_reason'];
+  return next;
+}
+
 function sameMethods(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((item) => b.includes(item));
 }
@@ -88,7 +111,7 @@ export function RequirementDetailPage({
   requirementId: string;
 }) {
   const navigate = useNavigate();
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   // 위쪽이 바뀌어 이 요구에서 다시 볼 것 — 열린 재확인 대상의 수(닫는 곳은 변경 관리)
   const rechecks = useRechecks(projectId, [{ target_id: requirementId }]);
   const tab = DETAIL_TABS.find((item) => item.id === search.get('tab'))?.id ?? 'body';
@@ -107,6 +130,11 @@ export function RequirementDetailPage({
   // 줄 안 편집 — 더하는 중인 줄(구분)이나 고치는 줄(순번). 내용과 검증 방법을 줄 안에서 바로 적는다
   const [lineDraft, setLineDraft] = useState<{ add: LineKind } | { edit: number } | null>(null);
   const [lineVerify, setLineVerify] = useState<string[]>([]);
+  // 줄의 우선순위(구현 차례)와 수용 기준 줄의 중요도 — 처음 값을 지어 넣지 않는다(고르지 않으면 저장하지 않는다)
+  const [lineRelease, setLineRelease] = useState('');
+  const [orderMissing, setOrderMissing] = useState(false);
+  const [lineImportance, setLineImportance] = useState('');
+  const [importanceMissing, setImportanceMissing] = useState(false);
   // 수용 기준 탭의 줄 거르기 — 화면 안에서만(조회를 다시 하지 않는다)
   const [methodFilter, setMethodFilter] = useState('');
   const [onlyMissing, setOnlyMissing] = useState(false);
@@ -125,8 +153,8 @@ export function RequirementDetailPage({
     else next.set('version', String(value));
     setSearch(next);
   };
-  const lineForm = useForm<{ text: string; reason: string }>({
-    defaultValues: { text: '', reason: '' },
+  const lineForm = useForm<{ text: string; reason: string; importanceReason: string }>({
+    defaultValues: { text: '', reason: '', importanceReason: '' },
   });
   // 빼려고 고른 줄 — 줄 아래에서 한 번 확인받고(창을 띄우지 않음) 빼거나 빼는 변경 요청을 올린다
   const [lineRemoving, setLineRemoving] = useState<number | null>(null);
@@ -235,15 +263,16 @@ export function RequirementDetailPage({
    */
   const submitLine = async (
     change:
-      | { kind: 'add'; lineKind: LineKind; text: string; verify: string[] }
-      | { kind: 'edit'; index: number; text: string; verify: string[] }
+      | ({ kind: 'add'; lineKind: LineKind } & LineInput)
+      | ({ kind: 'edit'; index: number } & LineInput)
       | { kind: 'remove'; index: number },
     reason: string,
   ) => {
     const group = values['req.group'];
     const kind = values['req.class'];
     const status = values['req.status'];
-    if (!approved && (!group || !kind || !status)) {
+    // 분류는 비어 있을 수 있다(미정)
+    if (!approved && (!group || !status)) {
       setLineFailure(t('req.edit.failed'));
       return;
     }
@@ -253,16 +282,20 @@ export function RequirementDetailPage({
     // 새 줄에는 번호를 싣지 않는다 — 저장할 때(변경 요청이면 반영할 때) 서버가 매긴다
     const added: CriteriaLine | null =
       change.kind === 'add'
-        ? {
-            ...newCriteriaLine(change.text),
-            'aci.line_kind': change.lineKind,
-            ...(change.verify.length ? { verify_methods: change.verify } : {}),
-          }
+        ? withImportance(
+            {
+              ...newCriteriaLine(change.text),
+              'aci.line_kind': change.lineKind,
+              'aci.release': change.order,
+              ...(change.verify.length ? { verify_methods: change.verify } : {}),
+            },
+            change,
+          )
         : null;
     try {
       if (approved) {
         const target = change.kind === 'add' ? undefined : lines[change.index];
-        // 줄 하나가 요청 하나 — 더하기는 새 줄 전체, 고치기는 바뀐 칸(내용 · 검증 방법), 빼기는 그 줄 비움
+        // 줄 하나가 요청 하나 — 더하기는 새 줄 전체, 고치기는 바뀐 칸(내용 · 우선순위 · 중요도 · 까닭 · 검증 방법), 빼기는 그 줄 비움
         const changes =
           change.kind === 'add'
             ? [{ path: { array: 'aci_lines', client_line_key: 'n1' }, new_value: added }]
@@ -274,6 +307,43 @@ export function RequirementDetailPage({
                         {
                           path: { field: 'aci.text', array: 'aci_lines', line_id: target?.line_id },
                           new_value: change.text.trim(),
+                        },
+                      ]
+                    : []),
+                  ...(change.order !== target?.['aci.release']
+                    ? [
+                        {
+                          path: {
+                            field: 'aci.release',
+                            array: 'aci_lines',
+                            line_id: target?.line_id,
+                          },
+                          new_value: change.order,
+                        },
+                      ]
+                    : []),
+                  ...(change.importance && change.importance !== target?.['aci.moscow']
+                    ? [
+                        {
+                          path: {
+                            field: 'aci.moscow',
+                            array: 'aci_lines',
+                            line_id: target?.line_id,
+                          },
+                          new_value: change.importance,
+                        },
+                      ]
+                    : []),
+                  ...(change.importance &&
+                  change.importanceReason !== String(target?.['aci.moscow_reason'] ?? '')
+                    ? [
+                        {
+                          path: {
+                            field: 'aci.moscow_reason',
+                            array: 'aci_lines',
+                            line_id: target?.line_id,
+                          },
+                          new_value: change.importanceReason || null,
                         },
                       ]
                     : []),
@@ -310,7 +380,15 @@ export function RequirementDetailPage({
           : change.kind === 'edit'
             ? lines.map((line, index) =>
                 index === change.index
-                  ? { ...line, 'aci.text': change.text.trim(), verify_methods: change.verify }
+                  ? withImportance(
+                      {
+                        ...line,
+                        'aci.text': change.text.trim(),
+                        'aci.release': change.order,
+                        verify_methods: change.verify,
+                      },
+                      change,
+                    )
                   : line,
               )
             : lines.filter((_, index) => index !== change.index);
@@ -322,7 +400,7 @@ export function RequirementDetailPage({
           ...toFieldValues(
             {
               title: data.title ?? '',
-              kind: kind!,
+              kind: kind ?? '',
               areaId: group!,
               status: status!,
               solution: values['req.solution'] ?? '',
@@ -359,12 +437,27 @@ export function RequirementDetailPage({
       setLineBusy(false);
     }
   };
-  const onSaveLine = lineForm.handleSubmit(({ text, reason }) => {
+  const onSaveLine = lineForm.handleSubmit(({ text, reason, importanceReason }) => {
     if (!lineDraft) return undefined;
+    const lineKind = 'add' in lineDraft ? lineDraft.add : lines[lineDraft.edit]?.['aci.line_kind'];
+    // 중요도는 수용 기준 줄에만 — 업무 규칙 줄은 가진 값을 그대로 둔다
+    const criteria = lineKind === '수용 기준';
+    const missingImportance = criteria && !lineImportance;
+    setOrderMissing(!lineRelease);
+    setImportanceMissing(missingImportance);
+    if (!lineRelease || missingImportance) return undefined;
+    const input: LineInput = {
+      text,
+      verify: lineVerify,
+      order: Number(lineRelease),
+      ...(criteria
+        ? { importance: lineImportance, importanceReason: importanceReason.trim() }
+        : {}),
+    };
     return submitLine(
       'add' in lineDraft
-        ? { kind: 'add', lineKind: lineDraft.add, text, verify: lineVerify }
-        : { kind: 'edit', index: lineDraft.edit, text, verify: lineVerify },
+        ? { kind: 'add', lineKind: lineDraft.add, ...input }
+        : { kind: 'edit', index: lineDraft.edit, ...input },
       reason,
     );
   });
@@ -373,8 +466,16 @@ export function RequirementDetailPage({
     setLineRemoving(null);
     setLineFailure(null);
     lineKey.current = null;
-    lineForm.reset({ text: line?.['aci.text'] ?? '', reason: '' });
+    lineForm.reset({
+      text: line?.['aci.text'] ?? '',
+      reason: '',
+      importanceReason: String(line?.['aci.moscow_reason'] ?? ''),
+    });
     setLineVerify([...(line?.verify_methods ?? [])]);
+    setLineRelease(String(line?.['aci.release'] ?? ''));
+    setOrderMissing(false);
+    setLineImportance(String(line?.['aci.moscow'] ?? ''));
+    setImportanceMissing(false);
     setLineDraft(draft);
   };
   const cancelLine = () => {
@@ -980,6 +1081,71 @@ export function RequirementDetailPage({
                                         {lineFailure}
                                       </p>
                                     ) : null}
+                                  </div>
+                                );
+                              }
+                              if (key === 'aci.release') {
+                                const current = fresh ? undefined : line['aci.release'];
+                                return (
+                                  <div className="flex flex-col gap-2">
+                                    <SelectField
+                                      label={
+                                        fresh
+                                          ? t('req.line.release')
+                                          : t('req.line.release.of', { kind, no: numberOf(line) })
+                                      }
+                                      value={lineRelease}
+                                      onChange={(event) => {
+                                        setLineRelease(event.target.value);
+                                        setOrderMissing(false);
+                                      }}
+                                    >
+                                      <option value="">{t('req.line.pick')}</option>
+                                      {lineOrderChoices(current).map((value) => (
+                                        <option key={value} value={value}>
+                                          {orderText(value)}
+                                        </option>
+                                      ))}
+                                    </SelectField>
+                                    {orderMissing ? (
+                                      <p role="alert" className="text-tone-danger-fg">
+                                        {t('req.line.release.required')}
+                                      </p>
+                                    ) : null}
+                                  </div>
+                                );
+                              }
+                              if (key === 'aci.moscow') {
+                                return (
+                                  <div className="flex flex-col gap-2">
+                                    <SelectField
+                                      label={
+                                        fresh
+                                          ? t('req.line.moscow')
+                                          : t('req.line.moscow.of', { kind, no: numberOf(line) })
+                                      }
+                                      value={lineImportance}
+                                      onChange={(event) => {
+                                        setLineImportance(event.target.value);
+                                        setImportanceMissing(false);
+                                      }}
+                                    >
+                                      <option value="">{t('req.line.pick')}</option>
+                                      {PRIORITY_ORDER.map((value) => (
+                                        <option key={value}>{value}</option>
+                                      ))}
+                                    </SelectField>
+                                    {importanceMissing ? (
+                                      <p role="alert" className="text-tone-danger-fg">
+                                        {t('req.line.moscow.required')}
+                                      </p>
+                                    ) : null}
+                                    <TextField
+                                      label={t('req.line.moscow.reason')}
+                                      optional
+                                      autoComplete="off"
+                                      {...lineForm.register('importanceReason')}
+                                    />
                                   </div>
                                 );
                               }

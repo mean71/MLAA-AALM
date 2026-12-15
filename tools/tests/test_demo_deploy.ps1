@@ -52,6 +52,7 @@ function aws {
         'get-parameter --name /mlaa/test/config/deploy-document ' { return 'mk1-test-deploy' }
         'get-parameter --name /mlaa/test/config/db-endpoint ' { return 'mk1-db.xyz.ap-northeast-2.rds.amazonaws.com:5432/mlaa' }
         'get-parameter --name /mlaa/test/config/deployed-image ' { if ($w.deployed) { return $w.deployed }; $global:LASTEXITCODE = 254; Write-Error 'ParameterNotFound' -ErrorAction Continue; return }
+        'get-parameter --name /mlaa/test/config/agent-mcp-enabled ' { if ($w.agentEnabled) { return $w.agentEnabled }; $global:LASTEXITCODE = 254; Write-Error 'ParameterNotFound' -ErrorAction Continue; return }
         'get-parameter --name /mlaa/test/config/previous-image ' { if ($w.previous) { return $w.previous }; $global:LASTEXITCODE = 254; Write-Error 'ParameterNotFound' -ErrorAction Continue; return }
         '^ecr describe-images' { return "latest`t$COMMIT" }
         '^s3 cp s3://.*/release.json -' { return (@{ commit = $COMMIT; digest = $w.releaseDigest; image = 'x' } | ConvertTo-Json -Compress) }
@@ -128,6 +129,48 @@ Assert-True (($w | Where-Object { $_ -match "deployed-image --type String --valu
 Reset-World; $script:world.deployed = $DIGEST; $script:world.previous = $OLD; $script:world.releaseDigest = $OLD
 $plan = $null; $null = Get-Output { $script:plan = Invoke-DeployTest (New-Opts @{ Rollback = $true; ImageDigest = $null }) }
 Assert-True ($script:plan.Digest -eq $OLD) '되돌리기는 직전 지문을 고른다'
+
+# ---- 발견 경로 확인(-AgentEntry) — 바깥 요청은 가짜가 받는다. 응답 꼴의 판정은 test_outside_check.ps1 ----
+$script:httpCalls = New-Object System.Collections.Generic.List[string]
+function Get-HttpResponse {
+    param([string]$Url, [string]$Method = 'GET', [hashtable]$Headers = @{}, [string]$Body)
+    $script:httpCalls.Add("$Method $Url")
+    return [pscustomobject]@{ Status = 200; ContentType = 'text/html'; CacheControl = ''; WwwAuthenticate = ''; Body = '<!doctype html>' }
+}
+Reset-World
+Assert-Throws { Invoke-DeployTest (New-Opts @{ AgentEntry = 'Maybe' }) } 'Skip · Off · On' '-AgentEntry 값 집합 밖이면 멈춤'
+Assert-True ((Get-Writes).Count -eq 0) '-AgentEntry 값이 틀리면 쓰기 호출 0'
+Reset-World
+$out = Get-Output { $null = Invoke-DeployTest (New-Opts @{}) }
+Assert-True ($out -match '발견 경로 확인: -AgentEntry Skip') '미리보기에 발견 경로 모드(기본 Skip)'
+Reset-World; $script:httpCalls.Clear()
+$out = Get-Output { $null = Invoke-DeployTest (New-Opts @{ Execute = $true }) }
+Assert-True ($script:httpCalls.Count -eq 0 -and $out -match '7\) 발견 경로 확인' -and $out -match '보지 않음') 'Skip이면 발견 경로에 요청 0'
+Reset-World; $script:httpCalls.Clear()
+Assert-Throws { Invoke-DeployTest (New-Opts @{ Execute = $true; AgentEntry = 'Off' }) } '화면 HTML[\s\S]*배포는 끝났다' 'Off: 발견 경로가 화면 HTML이면 멈추고 배포는 끝났다고 알림'
+Assert-True ((Get-Writes).Count -eq 5) '발견 경로 확인은 배포 뒤 — 쓰기 5건 그대로(스스로 되돌리지 않음)'
+Assert-True (@($script:httpCalls | Where-Object { $_ -match '^GET https://test\.kr\.mlaa\.dev/\.well-known/oauth-authorization-server$' }).Count -eq 1) 'Off: 환경 파일의 공개 주소로 인가 서버 메타데이터를 읽음'
+# 켜는 값과 확인 모드 대조 — 어긋나면 바꾸기 전에 멈춘다
+Reset-World
+$out = Get-Output { $null = Invoke-DeployTest (New-Opts @{}) }
+Assert-True ($out -match '에이전트 입구 설정 값' -and $out -match '없음\(꺼짐\)') '미리보기: 켜는 값이 없으면 없음(꺼짐)'
+Reset-World; $script:world.agentEnabled = 'true'
+$out = Get-Output { $null = Invoke-DeployTest (New-Opts @{ AgentEntry = 'On' }) }
+Assert-True ($out -match 'true\(켜짐\)') '미리보기: true면 켜짐'
+Reset-World
+Assert-Throws { Invoke-DeployTest (New-Opts @{ Execute = $true; AgentEntry = 'On' }) } '-AgentEntry On 인데[\s\S]*없음\(꺼짐\)' 'On인데 값이 없으면 멈춤'
+Assert-True ((Get-Writes).Count -eq 0) 'On · 값 없음: 쓰기 호출 0'
+Reset-World; $script:world.agentEnabled = 'true'
+Assert-Throws { Invoke-DeployTest (New-Opts @{ Execute = $true; AgentEntry = 'Off' }) } '-AgentEntry Off 인데' 'Off인데 값이 true면 멈춤'
+Assert-True ((Get-Writes).Count -eq 0) 'Off · 값 true: 쓰기 호출 0'
+Reset-World; $script:world.agentEnabled = 'True'
+Assert-Throws { Invoke-DeployTest (New-Opts @{}) } 'true · false 가 아니다' '값이 허용 낱말 밖이면(대소문자 포함) 미리보기에서 멈춤'
+Reset-World; $script:world.agentEnabled = 'false'
+$null = Get-Output { $null = Invoke-DeployTest (New-Opts @{ AgentEntry = 'Off' }) }
+Assert-True ((Get-Writes).Count -eq 0) 'Off · 값 false는 진행(미리보기)'
+Reset-World; $script:world.agentEnabled = 'true'
+$null = Get-Output { $null = Invoke-DeployTest (New-Opts @{ Execute = $true }) }
+Assert-True ((Get-Writes).Count -eq 5) 'Skip은 값과 대조하지 않음'
 
 # ---- 첫 서비스 관리자 설치(-Bootstrap) ----
 function New-BootOpts([hashtable]$Over) { $o = New-Opts @{ Bootstrap = $true; ImageDigest = $null }; foreach ($k in $Over.Keys) { $o[$k] = $Over[$k] }; return $o }

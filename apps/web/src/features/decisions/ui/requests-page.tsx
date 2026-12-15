@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import type { JudgmentItem } from '../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../shared/api/http-error';
@@ -37,11 +37,12 @@ import {
 } from '../model/requests';
 import { DecisionsHub } from './decisions-hub';
 import { RequestPanel } from './request-panel';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 /** 결정 요청 — 사람의 답이 필요한 물음. 줄을 펼쳐 선택지와 근거를 보고, 닫거나 답으로 결정 기록을 쓴다 */
 export function RequestsPage({ projectId }: { projectId: string }) {
   const base = '/projects/' + encodeURIComponent(projectId);
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const keyword = search.get('q') ?? '';
   const status = search.get('status') ?? '';
   const category = search.get('class') ?? '';

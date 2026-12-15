@@ -65,6 +65,7 @@ import {
 import { neighborGraph, type NeighborSelf } from '../model/diagram';
 import { useSession } from '../../foundation/auth';
 import { WorkEditor } from './work-editor';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 type Tab = 'body' | 'trace' | 'order' | 'history';
 /** 휴지통에 있는 작업 — 본문과 이력만 본다(연결 · 선후는 살아 있는 작업 사이에서만 센다) */
@@ -220,7 +221,7 @@ function LinkedRequirements({
               label="연결된 요구 표"
               rows={links.data ? linked : undefined}
               rowKey={(row) => row.id}
-              emptyText="미연결 — 이 작업이 맡은 요구가 없습니다. 다음 작업의 차례는 연결된 요구의 우선순위로 정해집니다."
+              emptyText="미연결 — 이 작업이 맡은 요구가 없습니다. 다음 작업의 차례는 연결된 요구의 중요도로 정해집니다."
               columns={[
                 { key: 'kind', header: '종류', className: 'whitespace-nowrap', cell: () => '요구' },
                 {
@@ -323,7 +324,7 @@ function Dependencies({
   self: NeighborSelf;
 }) {
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useConditionParams();
   const shape = params.get('order') === 'graph' ? 'graph' : 'table';
   const setShape = (next: 'table' | 'graph') => {
     const query = new URLSearchParams(params);

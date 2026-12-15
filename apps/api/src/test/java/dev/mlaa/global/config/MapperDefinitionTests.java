@@ -105,8 +105,9 @@ class MapperDefinitionTests {
         for (RequirementQuery query :
             List.of(
                 new RequirementQuery(null, null, null, null, false, null, null, orders),
-                new RequirementQuery("비기능", "R2", "필수", "초안", false, "검증 방법 없음", "분석", orders),
+                new RequirementQuery("비기능", "2", "필수", "초안", false, "검증 방법 없음", "분석", orders),
                 new RequirementQuery(null, null, null, null, true, "시험 케이스 없음", "%", orders),
+                new RequirementQuery("미정", "미정", null, null, false, null, null, orders),
                 new RequirementQuery(null, null, null, "폐기", true, "받은 설계 없음", null, orders))) {
           var params =
               Map.of("projectId", UUID.randomUUID(), "query", query, "limit", 25, "offset", 0L);

@@ -104,4 +104,6 @@ tasks.test {
 // 흐름 시험용 서버 실행 — 한 출발지에서 흐름 시험 전체가 인증번호를 받으므로 출발지 상한만 넉넉히 둔다(운영 기본값은 그대로)
 tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootTestRun") {
     systemProperty("mlaa.signup-code.sends-per-source", "1000")
+    // 흐름 시험은 에이전트 연결(인가 · 동의)까지 간다 — 시험 서버는 입구를 연다(기본은 닫힘)
+    systemProperty("mlaa.agent.mcp.enabled", "true")
 }

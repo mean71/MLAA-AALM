@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 
 import type {
   ArchitectureConstraint,
@@ -16,6 +16,7 @@ import { useArchitectureDrivers } from '../api/architecture';
 import { useCanWriteArchitecture } from '../api/write';
 import { DriverWritePanel, type DriverKind } from './driver-write';
 import { DRIVER_TABS, type DriverTab } from '../model/architecture';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const CELL =
   'border-b border-surface-divider px-3 py-2 align-top break-keep [overflow-wrap:anywhere]';
@@ -77,7 +78,7 @@ function Links({
  * 결정으로 건너간다. 쓰기 권한이 있으면 시나리오 · 제약 줄마다 [편집] · [삭제](휴지통)가 있다.
  */
 export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useConditionParams();
   const tab = (DRIVER_TABS as readonly string[]).includes(params.get('view') ?? '')
     ? (params.get('view') as DriverTab)
     : '품질 시나리오';

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
 import { canWriteKind, useProjectPermissions } from '../../../shared/api/use-project-permissions';
@@ -38,6 +38,7 @@ import { ProgramPanel, useElements } from './program-panel';
 import { SequenceDiagram } from './sequence-diagram';
 import { SequencePanel } from './sequence-panel';
 import { StateMachinePanel } from './state-machine-panel';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 /** 카드 머리의 설계 항목 ID */
 const PROGRAM_CARD = { title: 'PG-DSN-40-D3:title', close: 'PG-DSN-40-D3:b-close' };
@@ -1318,7 +1319,7 @@ function DocumentView({
  */
 export function DetailedDesignPage({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useConditionParams();
   const tab: DetailedTab = detailedTab(params.get('tab'));
   const summary = useDetailedSummary(projectId);
   const base = '/projects/' + encodeURIComponent(projectId);

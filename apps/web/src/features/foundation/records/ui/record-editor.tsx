@@ -27,6 +27,14 @@ import { RecordConflict } from './record-conflict';
 
 type Choices = ReadonlyArray<readonly [string, string]>;
 
+/** 칸 하나의 입력을 화면이 대신 그릴 때 받는 것 — 지금 값 · 바꾸기 · 그 칸의 오류 글 */
+export interface FieldInputProps {
+  field: FieldScreen;
+  value: unknown;
+  onChange: (value: unknown) => void;
+  error?: string;
+}
+
 /** 칸 하나의 입력 — 형마다 맞는 입력(글 · 수 · 날짜 · 코드 고르기 · 여럿 고르기 · 예/아니오) */
 function FieldInput({
   field,
@@ -276,6 +284,7 @@ export function RecordEditor({
   shows,
   nameLabel = '이름',
   nameFor,
+  fieldInputs,
 }: {
   screen: KindScreen;
   /** 패널 제목 */
@@ -306,6 +315,11 @@ export function RecordEditor({
   nameLabel?: string;
   /** 값에 따라 이름 칸을 숨기거나, 비었을 때 대신 쓸 이름 */
   nameFor?: (values: FieldValues) => { hidden?: boolean; fallback?: string };
+  /**
+   * 칸 키 → 그 칸의 입력을 대신 그리는 함수 — 형마다의 기본 입력으로는 고를 수 없는 칸(두 단계 고름 등). 값 · 검사 · 저장은 틀이 그대로 맡는다.
+   * 넘기지 않은 칸은 기본 입력
+   */
+  fieldInputs?: Record<string, (props: FieldInputProps) => ReactNode>;
 }) {
   const withBody = screen.detailFields.includes(BODY_KEY);
   const [start, setStart] = useState<RecordSnapshot>({
@@ -504,16 +518,20 @@ export function RecordEditor({
         ) : null}
         {shownOf(draft.values)
           .fields.filter((field) => !field.readOnly)
-          .map((field) => (
-            <FieldInput
-              key={field.key}
-              field={field}
-              value={draft.values[field.key]}
-              choices={choices?.[field.key]}
-              error={errors[field.key]}
-              onChange={(value) => set(field.key, value)}
-            />
-          ))}
+          .map((field) => {
+            const custom = fieldInputs?.[field.key];
+            const props: FieldInputProps = {
+              field,
+              value: draft.values[field.key],
+              error: errors[field.key],
+              onChange: (value) => set(field.key, value),
+            };
+            return custom ? (
+              <div key={field.key}>{custom(props)}</div>
+            ) : (
+              <FieldInput key={field.key} {...props} choices={choices?.[field.key]} />
+            );
+          })}
         {screen.lineArrays.map((array) =>
           array.pick ? (
             <LinePicker

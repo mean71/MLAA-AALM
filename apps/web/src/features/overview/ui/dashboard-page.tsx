@@ -4,7 +4,7 @@ import { useHomeSummary, workPath } from '../api/home-summary';
 import { HomeSummaryPanels, WorkBand } from './home-summary';
 
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import type {
   GetProjectsResponse,
@@ -18,6 +18,7 @@ import { DataTable, type Column } from '../../../shared/ui/data-grid/data-table'
 import { PageHead } from '../../../shared/ui/page-head/page-head';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { CreateProjectDialog } from '../../foundation/project-settings';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 type ProjectRow = NonNullable<GetProjectsResponse['items']>[number];
 
@@ -121,7 +122,7 @@ export function DashboardPage({ canCreate }: { canCreate: boolean }) {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<(typeof SIZES)[number]>(50);
   const [view, setView] = useState<View>('table');
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const navigate = useNavigate();
   const refresh = useProjectRefresh();
   const projects = useQ('Q-0019-08', { query: { page, size } });

@@ -17,8 +17,8 @@ import org.jspecify.annotations.Nullable;
  * @param areaId 기능 영역(요구사항 문서)
  * @param at 마지막 갱신
  * @param criteria 수용 기준 수
- * @param moscow 수용 기준 줄들의 MoSCoW(겹치지 않게)
- * @param release 수용 기준 줄들의 릴리스(겹치지 않게)
+ * @param moscow 수용 기준 줄들의 중요도(겹치지 않게)
+ * @param release 수용 기준 줄들의 우선순위(겹치지 않게)
  * @param openChangeRequests 열린 변경 요청 수
  * @param staleLinks 재확인 대상 수(상대가 그 뒤에 새 버전이 된 연결)
  * @param domain 적용 분야(고른 것을 「 · 」로 이음 — 고르지 않았으면 빔)

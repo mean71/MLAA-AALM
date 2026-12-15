@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DuplicateKeyException;
@@ -164,13 +165,25 @@ public class TraceLinkService implements FieldReferences, TraceLinks {
               // 순환 검사는 프로젝트의 상위 그래프 전체를 본다 — 프로젝트를 먼저 잠그고(차례: 프로젝트 → 기록) 다시 읽는다
               projects.lock(from.projectId());
             }
-            records.lock(fromId);
+            UUID toId = request.toId();
+            // 출발 · 상대를 ID 차례로 잠근다(반영이 대상을 잠그는 차례와 같음). 출발은 고치는 쓰기와 같은 배타 잠금, 상대는 공유 잠금 —
+            // 상대를 고치는 반영이 끝나기 전에는 상대의 판을 읽지 않아 반영이 고정한 영향 계획에서 빠지는 링크가 생기지 않는다
+            List<UUID> order =
+                toId == null || toId.equals(fromId)
+                    ? List.of(fromId)
+                    : Stream.of(fromId, toId).sorted().toList();
+            for (UUID id : order) {
+              if (id.equals(fromId)) {
+                records.lock(fromId);
+              } else {
+                mapper.lockShared(id);
+              }
+            }
             source = visible(current, fromId);
             Integer seenFrom = request.fromVersion();
             if (seenFrom != null && seenFrom != source.latestVersion()) {
               throw new MlaaException(ErrorCode.VERSION_CONFLICT);
             }
-            UUID toId = request.toId();
             if (toId != null) {
               target = records.find(toId, null);
               Integer seenTo = request.toVersion();
@@ -484,6 +497,10 @@ public class TraceLinkService implements FieldReferences, TraceLinks {
       if (mapper.fieldReferenceExists(
           recordId, reference.field(), reference.toId(), reference.linkKind())) {
         continue;
+      }
+      // 가리킬 기록을 공유 잠금한 뒤 판을 읽는다 — 그 기록의 승인본 변경 반영과 겹쳐 옛 판을 가리키는 링크가 재확인 없이 남지 않게
+      if (!reference.toId().equals(recordId)) {
+        mapper.lockShared(reference.toId());
       }
       Integer toVersion = mapper.latestVersion(reference.toId());
       if (toVersion == null) {

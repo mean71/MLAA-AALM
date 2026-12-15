@@ -13,7 +13,7 @@
   {
    "key": "req.class",
    "type": "code",
-   "required": true,
+   "required": false,
    "values": [
     "기능",
     "비기능"
@@ -103,14 +103,9 @@
     },
     {
      "key": "aci.release",
-     "type": "code",
-     "required": true,
-     "values": [
-      "R1",
-      "R2",
-      "나중",
-      "제외"
-     ]
+     "type": "integer",
+     "required": false,
+     "min": 1
     },
     {
      "key": "aci.moscow",

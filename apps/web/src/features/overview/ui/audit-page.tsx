@@ -1,7 +1,6 @@
 import { useQ } from '../../../shared/api/queries.generated';
 
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
 
 import { useProjectPeople } from '../../../shared/api/use-project-people';
 import { t } from '../../../shared/i18n/t';
@@ -11,6 +10,7 @@ import { PageHead } from '../../../shared/ui/page-head/page-head';
 import { useAuditTargetLabels } from '../api/audit-targets';
 import { ApprovalsPanel } from './approvals-panel';
 import { AuditPanel, useAuditTotal, type AuditTarget, type AuditView } from './audit-panel';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 /** 조직 계정의 표시 이름 — 조직 관리 권한이 없으면 빈 표(짧은 계정 번호가 보인다) */
 function useOrgNames(): ReadonlyMap<string, string> {
@@ -58,7 +58,7 @@ function OrganizationAudit() {
  * 「이 대상의 기록만」이나 기록 이력에서 넘어오면 그 대상으로 좁힌 채 연다(주소에 실린다).
  */
 function ProjectAudit({ projectId }: { projectId: string }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const [view, setView] = useState<AuditView>('feed');
   const names = useProjectPeople(projectId);
   const narrowed = search.get('target');

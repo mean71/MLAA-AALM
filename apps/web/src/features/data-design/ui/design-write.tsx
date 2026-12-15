@@ -20,6 +20,8 @@ import {
   toSave,
   type DesignKind,
 } from '../model/forms';
+import type { StagedShape } from '../model/change-request';
+import { ColumnPicker } from './column-picker';
 
 type Choice = readonly [string, string];
 
@@ -43,13 +45,23 @@ export function useDesignChoices(projectId: string, kind: DesignKind, selfId?: s
     return [column.id, owner ? `${owner} · ${name}` : name];
   });
   const names = new Map<string, string>([...tables, ...columns]);
+  const stores = new Map(
+    (model.data?.tables ?? []).map((table) => [table.id, table.field_values?.['tbl.store'] ?? '']),
+  );
+  /** 외래 키가 가리킬 수 있는 테이블 — 같은 저장 위치의 테이블(자기 포함), 저장 위치가 없으면 모든 테이블 */
+  const fkTables = (ownerTable: string | undefined) => {
+    const store = ownerTable ? stores.get(ownerTable) : '';
+    return tables
+      .filter(([id]) => !store || stores.get(id) === store)
+      .map(([id, label]) => ({ id, label }));
+  };
   const choices: Record<string, Choice[]> = {
     'tbl.super': tables.filter(([id]) => id !== selfId),
     'trl.parent': tables,
     'trl.child': tables,
     'col.fk': columns,
   };
-  return { names, choices };
+  return { names, choices, fkTables };
 }
 
 /**
@@ -67,6 +79,7 @@ export function DesignWritePanel({
   columns,
   onClose,
   onSaved,
+  propose,
 }: {
   projectId: string;
   kind: DesignKind;
@@ -82,8 +95,13 @@ export function DesignWritePanel({
   columns?: readonly Choice[];
   onClose: () => void;
   onSaved: (id: string) => void;
+  /**
+   * 승인본을 고치는 「변경 요청 편집」 — 저장하지 않고 승인본(앞 모습)과 바꿀 모습을 넘긴다.
+   * 설명 칸은 빼고 연다(변경 요청은 이름과 칸 값만 바꾼다)
+   */
+  propose?: (change: { seenVer: number; before: StagedShape; after: StagedShape }) => void;
 }) {
-  const { names, choices } = useDesignChoices(projectId, kind, selfId);
+  const { names, choices, fkTables } = useDesignChoices(projectId, kind, selfId);
   const refresh = useRecordWriteRefresh(projectId);
   const record = useRecord(
     { path: { record_id: recordId ?? '' } },
@@ -113,21 +131,57 @@ export function DesignWritePanel({
     .filter((id) => id && !known.has(id))
     .map((id) => [id, '휴지통에 있는 컬럼 — 빼 주세요']);
   const columnChoices = [...(columns ?? []), ...lost];
+  const ownerTable = (start?.values['col.table'] ?? initialValues?.['col.table']) as
+    string | undefined;
   return (
     <RecordEditor
       key={recordId ?? 'new'}
-      screen={designScreen(kind, lines ? new Map([...names, ...columnChoices]) : names)}
+      screen={designScreen(
+        kind,
+        lines ? new Map([...names, ...columnChoices]) : names,
+        propose ? { body: false } : {},
+      )}
       title={title}
       initialTitle={record.data ? nameOf(kind, record.data) : ''}
       initialValues={start?.values ?? initialValues ?? {}}
       initialDescription={start?.description}
-      baseVersion={recordId ? record.data?.version : undefined}
-      readLatest={recordId ? () => readLatestRecord(recordId) : undefined}
+      // 변경 요청 편집은 새 버전을 만들지 않는다 — 「저장하면 버전 n+1」 안내와 충돌 견줌을 쓰지 않는다
+      baseVersion={recordId && !propose ? record.data?.version : undefined}
+      readLatest={recordId && !propose ? () => readLatestRecord(recordId) : undefined}
       choices={lines ? { ...choices, [lines]: columnChoices } : choices}
-      submitLabel="저장"
+      submitLabel={propose ? '바뀌는 것에 담기' : '저장'}
       designIds={EDITOR_IDS[kind]}
+      fieldInputs={
+        kind === 'column'
+          ? {
+              'col.fk': ({ field, value, error, onChange }) => (
+                <ColumnPicker
+                  label={field.label}
+                  hint={field.hint}
+                  value={typeof value === 'string' ? value : ''}
+                  tables={fkTables(ownerTable)}
+                  disabled={false}
+                  error={error}
+                  exclude={recordId}
+                  onChange={(next) => onChange(next || undefined)}
+                />
+              ),
+            }
+          : undefined
+      }
       onClose={onClose}
       onSave={async (name, values, more) => {
+        if (propose && recordId && record.data) {
+          // 앞 모습도 같은 꼴로 맞춰 견준다 — 비어 있던 예/아니오 칸이 「아니오」로 바뀐 것처럼 보이지 않게
+          const firstName = nameOf(kind, record.data);
+          propose({
+            seenVer: record.data.version,
+            before: { title: firstName, values: toSave(kind, firstName, start?.values ?? {}) },
+            after: { title: name, values: toSave(kind, name, values) },
+          });
+          onSaved(recordId);
+          return;
+        }
         const draft = {
           title: name,
           values: toSave(kind, name, values),

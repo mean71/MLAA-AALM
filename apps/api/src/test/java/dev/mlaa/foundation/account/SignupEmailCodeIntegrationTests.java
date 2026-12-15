@@ -249,20 +249,31 @@ class SignupEmailCodeIntegrationTests {
   }
 
   @Test
-  void 한_출발지에서_한_시간에_스무_번을_넘으면_429로_막는다() throws Exception {
+  void 한_출발지에서_한_시간에_백_번까지_보내고_백한_번째는_429로_막는다() throws Exception {
     gate("열림");
 
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 100; i++) {
       send("{\"purpose\":\"가입\",\"email\":\"source%d@example.test\"}".formatted(i));
     }
     mvc.perform(
             write(
                 "/api/v1/auth/email-codes",
-                "{\"purpose\":\"가입\",\"email\":\"source20@example.test\"}"))
+                "{\"purpose\":\"가입\",\"email\":\"source100@example.test\"}"))
         .andExpect(status().isTooManyRequests())
         .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/rate_limited"));
+    assertThat(outbox.messages()).hasSize(100);
 
-    assertThat(outbox.messages()).hasSize(20);
+    // 다른 출발지는 따로 센다 — 같은 장소의 한도가 다 찼어도 다른 곳의 사람은 받는다
+    mvc.perform(
+            write(
+                    "/api/v1/auth/email-codes",
+                    "{\"purpose\":\"가입\",\"email\":\"other-place@example.test\"}")
+                .with(request -> {
+                  request.setRemoteAddr("203.0.113.77");
+                  return request;
+                }))
+        .andExpect(status().isAccepted());
+    assertThat(outbox.messages()).hasSize(101);
   }
 
   @Test

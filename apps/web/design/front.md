@@ -37,6 +37,7 @@
   - 만들기는 createRecord, 고치기는 saveRecord(base_version과 열 때의 모습을 넘긴다). 저장 뒤 useRecordWriteRefresh로 목록 · 상세를 다시 읽는다.
   - 고치기에는 readLatest(readLatestRecord)를 넘긴다. 서버가 409(version_conflict)로 거부하면 틀이 지금 판을 다시 읽어 달라진 칸을 보이고, 「다시 읽기」나 「내 것 다시 적용」을 고르게 한다. 다시 적용한 뒤에도 저장은 사람이 누른다.
   - 바뀐 것이 있으면 「바뀐 것 있음」이 보이고, 닫기 · 취소는 그 자리에서 한 번 묻는다. 서버의 칸 오류(422)는 그 칸 아래에 보인다.
+  - 형마다의 기본 입력으로 못 고르는 칸(두 단계 고름 등)은 fieldInputs에 칸 키로 입력을 끼운다. 값 · 검사 · 저장은 틀이 그대로 맡고, 끼운 입력은 받은 field로 칸 이름 · 「선택」(꼭 있어야 하는 칸이 아닐 때만) · 오류 글 · data-design-id를 스스로 그린다. 넘기지 않은 칸은 기본 입력이다.
 - 버전 비교: RecordVersionDiff에 같은 화면 정의를 넘긴다. 이력 패널(RecordHistoryPanel)에 screen을 넘기면 버전 탭이 이것으로 바뀐다.
 - 휴지통: 지우기 확인은 TrashConfirm(여러 개를 골라도 한 번), 휴지통 보기는 TrashList(kind · label). 승인된 적 없는 기록은 휴지통으로 가고 복원할 수 있다. 승인된 기록은 「범위에서 빼기」 버전이 되므로 종류에 상태 칸이 있어야 한다.
 - 목록: RecordListFrame의 조건 줄을 그대로 쓰고, 묶기가 필요하면 grouping과 useGroupFolding을 넘긴다. 쪽 나누기는 그대로 남는다.

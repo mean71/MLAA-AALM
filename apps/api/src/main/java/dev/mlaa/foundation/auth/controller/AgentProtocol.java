@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
@@ -56,11 +57,22 @@ class AgentProtocol implements AgentSecurityPort {
   private final AgentGrantService grants;
   private final AgentAccessService access;
   private final AgentOAuthProperties oauth;
+  private final boolean entryOpen;
 
-  AgentProtocol(AgentGrantService grants, AgentAccessService access, AgentOAuthProperties oauth) {
+  AgentProtocol(
+      AgentGrantService grants,
+      AgentAccessService access,
+      AgentOAuthProperties oauth,
+      @Value("${mlaa.agent.mcp.enabled:false}") boolean entryOpen) {
     this.grants = grants;
     this.access = access;
     this.oauth = oauth;
+    this.entryOpen = entryOpen;
+  }
+
+  @Override
+  public boolean entryOpen() {
+    return entryOpen;
   }
 
   @Override

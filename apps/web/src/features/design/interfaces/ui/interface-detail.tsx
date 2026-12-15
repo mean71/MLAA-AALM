@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
-import type {
-  InterfaceDetail,
-  InterfaceField,
-  InterfaceLinkItem,
-} from '../../../../shared/api/generated/types.gen';
+import type { InterfaceDetail, InterfaceField } from '../../../../shared/api/generated/types.gen';
 import { cn } from '../../../../shared/lib/cn';
 import { Button } from '../../../../shared/ui/base/button';
 import { Skeleton } from '../../../../shared/ui/base/skeleton';
@@ -20,34 +16,21 @@ import {
   type TrashTarget,
 } from '../../../foundation/records';
 import { RecordHistoryPanel } from '../../../overview';
-import { useInterfaceDetail, useInterfaceLinks } from '../api/interfaces';
+import { useInterfaceDetail } from '../api/interfaces';
 import { ApiFieldWritePanel } from './api-field-write';
 import { ApiWritePanel, useApiScreen, useCanWriteApi } from './api-write';
 import { sideOfLoc, type FieldSide } from '../model/api-field-screen';
 import { readRows, sourceText, splitFields, stateTone } from '../model/interfaces';
-import { MethodChip, Pager } from './parts';
-
-const TH =
-  'border-b border-table-border bg-table-header-bg px-3 py-1.5 text-left text-sm font-bold whitespace-nowrap text-text-muted';
-const TD = 'border-b border-surface-divider px-3 py-1.5 align-top text-md text-text-default';
-
-/** 상대 기록으로 가는 길 — 요구 · 결정은 그 상세로, 조회 정의 · API는 이 화면의 그 줄로 */
-function recordPath(projectId: string, kind: string, id: string, no: string): string | null {
-  const base = '/projects/' + encodeURIComponent(projectId);
-  if (kind === '요구') return base + '/requirements/' + encodeURIComponent(id);
-  if (kind === '결정') return base + '/decisions/' + encodeURIComponent(id);
-  if (kind === '조회 정의')
-    return base + '/design/interfaces?view=ops&q=' + encodeURIComponent(no) + '&open=' + id;
-  if (kind === 'API')
-    return base + '/design/interfaces?q=' + encodeURIComponent(no) + '&open=' + id;
-  return null;
-}
+import { MethodChip } from './parts';
+import { LinkTable, recordPath, TD, TH } from './trace-tables';
 
 /** 칸 줄의 동작 — 본문이 받아 옆 패널 · 휴지통 확인을 연다 */
 interface FieldActions {
   add: (side: FieldSide) => void;
   edit: (field: InterfaceField) => void;
   trash: (field: InterfaceField) => void;
+  /** 편집 패널을 오류 코드 줄 자리로 연다 */
+  errors: () => void;
 }
 
 /** 칸 표 하나 — 요청 칸 · 응답 칸(상태 코드마다) */
@@ -222,9 +205,14 @@ function BodyTab({ detail, actions }: { detail: InterfaceDetail; actions?: Field
         )}
       </section>
       <section aria-label="오류 코드 표" data-design-id="PG-DSN-31-T1:t-err">
-        <h4 className="mb-2 text-md font-bold text-text-strong">
-          오류 코드 {detail.errors.length}
-        </h4>
+        <div className="mb-2 flex flex-wrap items-center gap-3">
+          <h4 className="text-md font-bold text-text-strong">오류 코드 {detail.errors.length}</h4>
+          {actions ? (
+            <Button data-design-id="PG-DSN-31-T1:b-err" onClick={actions.errors}>
+              오류 코드 고르기
+            </Button>
+          ) : null}
+        </div>
         {detail.errors.length ? (
           <div className="overflow-x-auto rounded-card border border-surface-border bg-surface-raised">
             <table aria-label="오류 코드 표" className="w-full border-collapse">
@@ -266,107 +254,6 @@ function BodyTab({ detail, actions }: { detail: InterfaceDetail; actions?: Field
   );
 }
 
-/** 위쪽 · 아래쪽 표의 설계 항목 ID */
-const LINK_IDS = {
-  up: 'PG-DSN-31-T2:t-up',
-  down: 'PG-DSN-31-T2:t-down',
-} as const;
-
-function LinkTable({
-  projectId,
-  recordId,
-  side,
-}: {
-  projectId: string;
-  recordId: string;
-  side: 'up' | 'down';
-}) {
-  const [page, setPage] = useState(1);
-  const links = useInterfaceLinks(recordId, side, page);
-  const label = side === 'up' ? '위쪽 표' : '아래쪽 표';
-  if (links.isError && !links.data)
-    return (
-      <ErrorState
-        error={links.error}
-        onRetry={() => void links.refetch()}
-        retrying={links.isFetching}
-      />
-    );
-  if (!links.data) return <Skeleton className="h-16 w-full" />;
-  const rows: readonly InterfaceLinkItem[] = links.data.items;
-  return (
-    <section aria-label={label} data-design-id={LINK_IDS[side]}>
-      <h4 className="mb-2 text-md font-bold text-text-strong">
-        {side === 'up' ? '따르는 것(요구 · 결정 · 조회 정의)' : '쓰는 것(화면 · 시험 · 작업 등)'}{' '}
-        <span className="font-mono text-text-muted">{links.data.total}</span>
-      </h4>
-      {rows.length === 0 ? (
-        <p
-          className={cn(
-            'text-md',
-            side === 'up' ? 'font-semibold text-tone-warning-fg' : 'text-text-muted',
-          )}
-        >
-          {side === 'up'
-            ? '따르는 요구가 없습니다 — 요구나 조회 정의의 추적 링크 탭에서 이 API와 잇습니다'
-            : '이 API를 쓰는 화면 · 시험 · 작업이 없습니다'}
-        </p>
-      ) : (
-        <div className="overflow-x-auto rounded-card border border-surface-border bg-surface-raised">
-          <table aria-label={label} className="w-full border-collapse">
-            <thead>
-              <tr>
-                <th scope="col" className={TH}>
-                  종류
-                </th>
-                <th scope="col" className={TH}>
-                  번호 · 제목
-                </th>
-                <th scope="col" className={TH}>
-                  링크
-                </th>
-                <th scope="col" className={TH}>
-                  상태
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => {
-                const to = recordPath(projectId, row.kind, row.id, row.no);
-                const name = row.no + ' ' + (row.title ?? '');
-                return (
-                  <tr key={row.link_id}>
-                    <td className={cn(TD, 'whitespace-nowrap')}>{row.kind}</td>
-                    <td className={TD}>
-                      {to ? (
-                        <Link to={to} className="text-text-link underline">
-                          {name}
-                        </Link>
-                      ) : (
-                        name
-                      )}
-                    </td>
-                    <td className={cn(TD, 'whitespace-nowrap text-text-muted')}>
-                      {row.link_kind} ·{' '}
-                      {row.direction === 'out' ? '이 API가 가리킴' : '이 API를 가리킴'}
-                    </td>
-                    <td className={TD}>
-                      <StatusBadge tone={stateTone(row.state)}>{row.state}</StatusBadge>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {links.data.total > 50 ? (
-        <Pager total={links.data.total} page={page} size={50} onPage={setPage} />
-      ) : null}
-    </section>
-  );
-}
-
 /** 이력 탭(공통 이력 틀)의 자리마다 이 화면의 설계 항목 */
 const HISTORY_IDS = {
   kind: 'PG-DSN-31-T3:kind',
@@ -401,7 +288,7 @@ export function InterfaceDetailPanel({
   const canWrite = useCanWriteApi(projectId);
   const { screen } = useApiScreen(projectId);
   // 편집 옆 패널 · 휴지통으로 옮기기 확인(그 자리에서 한 번)
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<false | 'all' | 'errors'>(false);
   const [trashing, setTrashing] = useState(false);
   // 칸 옆 패널(id가 없으면 새 칸) · 휴지통으로 옮길 칸 · 칸 휴지통 보기
   const [fieldWriting, setFieldWriting] = useState<{ side: FieldSide; id?: string } | null>(null);
@@ -475,6 +362,13 @@ export function InterfaceDetailPanel({
                 setNote({ ok: false, text: '그 칸을 읽지 못했습니다 — 다시 눌러 주세요' }),
               );
           },
+          errors: () => {
+            setNote(null);
+            setTrashing(false);
+            setFieldWriting(null);
+            setFieldTrashing(null);
+            setEditing('errors');
+          },
         }
       : undefined;
   return (
@@ -507,12 +401,12 @@ export function InterfaceDetailPanel({
             <>
               <Button
                 data-design-id="PG-DSN-31:b-edit"
-                disabled={editing}
+                disabled={editing !== false}
                 onClick={() => {
                   setNote(null);
                   setTrashing(false);
                   setFieldWriting(null);
-                  setEditing(true);
+                  setEditing('all');
                 }}
               >
                 편집
@@ -661,8 +555,31 @@ export function InterfaceDetailPanel({
                     이어진 기록을 위쪽(이 API가 따르는 요구 · 결정 · 조회 정의)과 아래쪽(이 API를
                     쓰는 화면 · 시험 · 작업)으로 나눠 봅니다 — 이 API의 칸은 본문 탭에 있습니다
                   </p>
-                  <LinkTable projectId={projectId} recordId={recordId} side="up" />
-                  <LinkTable projectId={projectId} recordId={recordId} side="down" />
+                  <LinkTable
+                    projectId={projectId}
+                    recordId={recordId}
+                    side="up"
+                    designId="PG-DSN-31-T2:t-up"
+                    text={{
+                      heading: '따르는 것(요구 · 결정 · 조회 정의)',
+                      empty:
+                        '따르는 요구가 없습니다 — 요구나 조회 정의의 추적 링크 탭에서 이 API와 잇습니다',
+                      out: '이 API가 가리킴',
+                      in: '이 API를 가리킴',
+                    }}
+                  />
+                  <LinkTable
+                    projectId={projectId}
+                    recordId={recordId}
+                    side="down"
+                    designId="PG-DSN-31-T2:t-down"
+                    text={{
+                      heading: '쓰는 것(화면 · 시험 · 작업 등)',
+                      empty: '이 API를 쓰는 화면 · 시험 · 작업이 없습니다',
+                      out: '이 API가 가리킴',
+                      in: '이 API를 가리킴',
+                    }}
+                  />
                 </div>
               )}
             </Tabs>
@@ -685,8 +602,10 @@ export function InterfaceDetailPanel({
           ) : null}
           {editing ? (
             <ApiWritePanel
+              key={editing}
               projectId={projectId}
               recordId={recordId}
+              focus={editing === 'errors' ? 'errors' : undefined}
               onClose={() => setEditing(false)}
               onSaved={() => {
                 setEditing(false);

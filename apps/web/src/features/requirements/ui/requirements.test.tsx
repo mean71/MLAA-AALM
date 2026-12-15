@@ -140,7 +140,7 @@ const adapter: AxiosAdapter = (config) => {
           ),
           aci_line_count: ((item.field_values.aci_lines as unknown[]) ?? []).length,
           derived: (item.field_values.aci_lines as Array<Record<string, string>> | undefined)?.some(
-            (line) => line['aci.release'] === 'R1' && line['aci.moscow'] === '필수',
+            (line) => Number(line['aci.release']) === 1 && line['aci.moscow'] === '필수',
           )
             ? { 'req.moscow': '필수' }
             : {},
@@ -338,7 +338,7 @@ beforeEach(() => {
             'aci.text': '초대 코드 없이 가입하면 거부한다',
             'aci.line_no': '1',
             'aci.line_kind': '수용 기준',
-            'aci.release': 'R1',
+            'aci.release': 1,
             'aci.moscow': '필수',
             'aci.cleanup': '정리됨',
           },
@@ -547,6 +547,16 @@ test('수용 기준 줄을 더하면 있던 줄 뒤에 붙어 새 버전으로 �
   expect(await screen.findByText('수용 기준의 내용을 적어 주세요')).toBeInTheDocument();
   type('새 수용 기준 줄', '쓴 초대 코드는 다시 쓰지 못한다');
   fireEvent.click(within(criteria).getByRole('checkbox', { name: '시연' }));
+  // 중요도는 처음 값이 없다 — 고르기 전에는 저장하지 않는다
+  fireEvent.click(within(criteria).getByRole('button', { name: '수용 기준 저장' }));
+  expect(await within(criteria).findByText('중요도를 고르세요')).toBeInTheDocument();
+  expect(within(criteria).getByText('우선순위를 고르세요')).toBeInTheDocument();
+  fireEvent.change(within(criteria).getByRole('combobox', { name: '우선순위' }), {
+    target: { value: '2' },
+  });
+  fireEvent.change(within(criteria).getByRole('combobox', { name: '중요도' }), {
+    target: { value: '필수' },
+  });
   fireEvent.click(within(criteria).getByRole('button', { name: '수용 기준 저장' }));
 
   expect(await within(criteria).findByText('쓴 초대 코드는 다시 쓰지 못한다')).toBeInTheDocument();
@@ -557,6 +567,7 @@ test('수용 기준 줄을 더하면 있던 줄 뒤에 붙어 새 버전으로 �
   // 새 줄의 줄 ID와 번호는 서버가 매긴다 — 화면은 보내지 않는다
   expect(lines[1]).toEqual({
     ...newCriteriaLine('쓴 초대 코드는 다시 쓰지 못한다'),
+    'aci.release': 2,
     verify_methods: ['시연'],
   });
   expect(lines[1].line_id).toBeUndefined();
@@ -756,7 +767,7 @@ test('목차의 [그 마디만 보기]는 그 기능 영역으로 거르고 다�
 
 test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 서버 조건으로 보낸다', async () => {
   renderApp(
-    '/projects/p1/requirements?q=초대&class=기능&page=3&size=25&state=초안&release=R1&moscow=필수&only=검증 방법 없음&include_discarded=true&sort=-no&area=area-x',
+    '/projects/p1/requirements?q=초대&class=기능&page=3&size=25&state=초안&release=1&moscow=필수&only=검증 방법 없음&include_discarded=true&sort=-no&area=area-x',
   );
   await screen.findByRole('button', { name: '초대로만 가입한다' });
   expect(screen.getByLabelText('검색어')).toBeEnabled();
@@ -772,7 +783,7 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
     q: '초대',
     class: '기능',
     state: '초안',
-    release: 'R1',
+    release: '1',
     moscow: '필수',
     only: '검증 방법 없음',
     include_discarded: 'true',
@@ -791,8 +802,20 @@ test('검색·거르기·정렬·쪽과 기능 영역(그 마디만 보기)을 �
   ).toBe(true);
   expect(screen.getByRole('button', { name: '검증 방법 없음 7' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /^조건 더 보기/ }));
-  for (const label of ['분류', '기록 상태', '릴리스', '줄 등급', '빠진 것만'])
+  for (const label of ['분류', '기록 상태', '우선순위', '중요도', '빠진 것만'])
     expect(screen.getByLabelText(label)).toBeEnabled();
+  // 우선순위 거르기는 1 · 2 · 3 · 미정으로 닫는다. 두 거르기는 「그 값의 줄이 든 요구」를 찾는다
+  const order = screen.getByRole('combobox', { name: '우선순위' });
+  expect(
+    within(order)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toEqual(['전부', '1', '2', '3', '미정']);
+  expect(order).toHaveAttribute('title', '그 우선순위의 줄이 든 요구');
+  expect(screen.getByRole('combobox', { name: '중요도' })).toHaveAttribute(
+    'title',
+    '그 중요도의 줄이 든 요구',
+  );
   fireEvent.click(screen.getByRole('button', { name: '거르기 풀기' }));
   expect(screen.getByLabelText('검색어')).toHaveValue('');
   await waitFor(() =>
@@ -899,7 +922,7 @@ test('설명 · 바깥 링크는 바꾼 것만 보내고 입력 변경 뒤 취�
   }
 });
 
-test('수용 기준 문장 편집은 줄 ID와 검증 방법·등급·릴리스를 보존한다', async () => {
+test('수용 기준 문장 편집은 줄 ID와 검증 방법·중요도·우선순위를 보존한다', async () => {
   (store[0].field_values.aci_lines as Array<Record<string, unknown>>)[0].verify_methods = [
     'inspection',
   ];
@@ -917,9 +940,48 @@ test('수용 기준 문장 편집은 줄 ID와 검증 방법·등급·릴리스�
       line_id: 1,
       verify_methods: ['inspection'],
       'aci.moscow': '필수',
-      'aci.release': 'R1',
+      'aci.release': 1,
     }),
   ]);
+});
+
+test('줄의 우선순위는 줄 안에서 1 · 2 · 3 가운데 고른다 — 「미정」은 고를 거리에 없다', async () => {
+  renderApp('/projects/p1/requirements/r1?tab=criteria');
+  const table = await screen.findByRole('table', { name: /^수용 기준(?: \d+)?$/ });
+  const sent = () =>
+    (bodyOf('PUT /api/v1/records/r1').field_values as Record<string, unknown>).aci_lines as Array<
+      Record<string, unknown>
+    >;
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 편집' }));
+  const select = within(table).getByRole('combobox', { name: '수용 기준 1 우선순위' });
+  expect(select).toHaveValue('1');
+  expect(within(select).queryByRole('option', { name: '미정' })).toBeNull();
+  fireEvent.change(select, { target: { value: '3' } });
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 저장' }));
+  await waitFor(() => expect(sent()[0]).toMatchObject({ line_id: 1, 'aci.release': 3 }));
+  await waitFor(() => expect(within(table).queryByRole('button', { name: '취소' })).toBeNull());
+});
+
+test('우선순위를 비운 줄은 「미정」으로 보이고, 편집해 저장하려면 골라야 한다', async () => {
+  const stored = (store[0].field_values.aci_lines as Array<Record<string, unknown>>)[0];
+  delete stored['aci.release'];
+  // 검증 방법이 빈 칸도 「미정」이라 채워 두고 우선순위 칸만 본다
+  stored.verify_methods = ['시험'];
+  renderApp('/projects/p1/requirements/r1?tab=criteria');
+  const table = await screen.findByRole('table', { name: /^수용 기준(?: \d+)?$/ });
+  expect(within(table).getByText('미정')).toBeInTheDocument();
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 편집' }));
+  const select = within(table).getByRole('combobox', { name: '수용 기준 1 우선순위' });
+  expect(select).toHaveValue('');
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 저장' }));
+  expect(await within(table).findByText('우선순위를 고르세요')).toBeInTheDocument();
+  fireEvent.change(select, { target: { value: '2' } });
+  fireEvent.click(within(table).getByRole('button', { name: '수용 기준 1 저장' }));
+  await waitFor(() =>
+    expect(
+      (bodyOf('PUT /api/v1/records/r1').field_values as Record<string, unknown>).aci_lines,
+    ).toEqual([expect.objectContaining({ line_id: 1, 'aci.release': 2 })]),
+  );
 });
 
 test('검증 방법은 줄 안에서 고르고 줄 빼기는 표 아래에서 한 번 확인한다', async () => {
@@ -960,6 +1022,9 @@ test('업무 규칙은 수용 기준과 나눠 보이고 같은 기록의 새 �
   type('새 업무 규칙 줄', '회원은 초대로만 가입한다');
   // 업무 규칙에는 검증 방법 칸이 없다
   expect(screen.queryByRole('checkbox', { name: '시험' })).toBeNull();
+  // 업무 규칙 줄에는 중요도 칸이 없고, 우선순위는 골라야 저장된다
+  expect(screen.queryByRole('combobox', { name: '중요도' })).toBeNull();
+  fireEvent.change(screen.getByRole('combobox', { name: '우선순위' }), { target: { value: '3' } });
   fireEvent.click(screen.getByRole('button', { name: '업무 규칙 저장' }));
   expect(
     await within(screen.getByRole('table', { name: '업무 규칙' })).findByText(
@@ -1223,7 +1288,7 @@ test('결재할 일 — 기능 영역 요청 줄을 누르면 기능 영역 편�
   expect(seen.some((item) => item.call === `PUT /api/v1/records/${AREA}`)).toBe(false);
 });
 
-test('요구 표 — 우선순위(계산) · 담당(물려받음 표시) 열, 상위 요구는 열 고르기, 찾으면 찾은 곳', async () => {
+test('요구 표 — 중요도(계산) · 담당(물려받음 표시) 열, 상위 요구는 열 고르기, 찾으면 찾은 곳', async () => {
   store[0].assignee = { member_id: 'm-2', source_record_id: AREA, inherited: true };
   store.push({
     id: 'r2',
@@ -1242,7 +1307,7 @@ test('요구 표 — 우선순위(계산) · 담당(물려받음 표시) 열, �
   )!;
   expect(within(first).getByText('필수')).toHaveAttribute(
     'title',
-    expect.stringContaining('릴리스 R1에 든 수용 기준 줄'),
+    expect.stringContaining('수용 기준 줄 가운데 가장 높은 값'),
   );
   expect(await within(first).findByText('김결재 · 물려받음')).toBeInTheDocument();
   const second = within(table)
@@ -1637,9 +1702,12 @@ test('빠른 줄 — 이름 · 분류 · 기능 영역만 넣고 더하면 후�
   // 기능 영역은 목차에서 고른 영역이 없으면 공통이 처음 값
   await waitFor(() => expect(within(form).getByLabelText('새 요구 기능 영역')).toHaveValue(AREA));
   fireEvent.change(name, { target: { value: '비밀번호를 다시 정한다' } });
+  // 분류를 고르지 않으면 「미정」 — 이름과 기능 영역만 있으면 더할 수 있다
+  expect(within(form).getByLabelText('새 요구 분류')).toHaveDisplayValue('미정');
   fireEvent.submit(form);
-  expect(await within(form).findByText('분류를 고르세요')).toBeInTheDocument();
-  expect(seen.some((item) => item.call === 'POST /api/v1/projects/p1/records')).toBe(false);
+  expect(await within(form).findByText('더했습니다')).toBeInTheDocument();
+  expect(bodyOf('POST /api/v1/projects/p1/records').field_values).not.toHaveProperty(['req.class']);
+  fireEvent.change(name, { target: { value: '비밀번호를 다시 정한다' } });
   fireEvent.change(within(form).getByLabelText('새 요구 분류'), { target: { value: '기능' } });
   fireEvent.submit(form);
   expect(await within(form).findByText('더했습니다')).toBeInTheDocument();

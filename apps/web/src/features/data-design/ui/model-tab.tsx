@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { Button } from '../../../shared/ui/base/button';
@@ -17,7 +17,9 @@ import { DesignWritePanel } from './design-write';
 import { erdNotation } from './erd-notation';
 import {
   columnDetail,
+  columnName,
   erdGraph,
+  foreignKeyFinder,
   levelOf,
   LEVELS,
   parentNeed,
@@ -31,6 +33,7 @@ import {
   type SubjectLink,
   type TableRecord,
 } from '../model/data-design';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 /** 큰 영역에서 한 줄에 놓는 상자 수 — 가장 큰 영역(68)도 화면 몇 폭 안에 든다 */
 const WRAP = 6;
@@ -48,7 +51,7 @@ interface RelationRow {
  * 그림 면(확대 · 맞춤 · 고름 · 강조)과 배치는 공통 관계 그림 부품이 하고, 이 화면은 ERD 표기와 지도 · 보기 단계 · 이름 · 찾기만 한다.
  */
 export function ModelTab({ projectId }: { projectId: string }) {
-  const [search, setSearch] = useSearchParams();
+  const [search, setSearch] = useConditionParams();
   const base = '/projects/' + encodeURIComponent(projectId);
   const areas = search.getAll('area');
   const areaKey = areas.join('\u0000');
@@ -87,6 +90,18 @@ export function ModelTab({ projectId }: { projectId: string }) {
     areas.length === 1 ? areas[0] : undefined,
     columnsMode,
     columnsMode !== '없음' && areas.length > 0,
+  );
+  // 관계 표의 FK 컬럼 — 영역 하나면 그 영역과 이웃 테이블의 컬럼, 아니면 프로젝트의 컬럼을 읽어 계산한다
+  const relationTable = areas.length > 0 || asTable;
+  const keyColumns = useModel(
+    projectId,
+    areas.length === 1 ? areas[0] : undefined,
+    '모두',
+    relationTable,
+  );
+  const findKeys = useMemo(
+    () => (keyColumns.data ? foreignKeyFinder(keyColumns.data.columns) : undefined),
+    [keyColumns.data],
   );
   const tables = useMemo(() => whole.data?.tables ?? [], [whole.data]);
   const relations = useMemo(() => whole.data?.relations ?? [], [whole.data]);
@@ -490,6 +505,30 @@ export function ModelTab({ projectId }: { projectId: string }) {
                 cell: (row) => tableCell(row.relation.field_values?.['trl.child']),
               },
               {
+                key: 'fk',
+                header: 'FK 컬럼',
+                className: 'min-w-32',
+                cell: (row) => {
+                  if (!findKeys)
+                    return keyColumns.isError ? (
+                      <span className="text-text-muted">읽지 못함</span>
+                    ) : (
+                      <span className="text-text-muted">읽는 중…</span>
+                    );
+                  const keys = findKeys(row.relation);
+                  return keys.length ? (
+                    keys.map((key) => columnName(key, physical)).join(', ')
+                  ) : (
+                    <span
+                      className="text-text-muted"
+                      title="자식 테이블의 컬럼에 「가리키는 컬럼」을 적으면 보입니다"
+                    >
+                      미정
+                    </span>
+                  );
+                },
+              },
+              {
                 key: 'card',
                 header: '카디널리티',
                 className: 'font-mono',
@@ -503,6 +542,8 @@ export function ModelTab({ projectId }: { projectId: string }) {
               {
                 key: 'ident',
                 header: '식별',
+                // 「비식별」이 「비식 / 별」로 끊기지 않게
+                className: 'whitespace-nowrap',
                 cell: (row) => (row.relation.field_values?.['trl.ident'] ? '식별' : '비식별'),
               },
               {

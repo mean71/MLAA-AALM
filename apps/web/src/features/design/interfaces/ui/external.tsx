@@ -6,6 +6,8 @@ import { HttpError } from '../../../../shared/api/http-error';
 import { canDoIn, useProjectPermissions } from '../../../../shared/api/use-project-permissions';
 import { Button } from '../../../../shared/ui/base/button';
 import { SelectField } from '../../../../shared/ui/base/field';
+import { StatusBadge } from '../../../../shared/ui/base/status-badge';
+import { Tabs } from '../../../../shared/ui/base/tabs';
 import {
   createRecord,
   deleteRecords,
@@ -17,10 +19,13 @@ import {
   useRecordWriteRefresh,
   valuesOf,
 } from '../../../foundation/records';
+import { RecordHistoryPanel } from '../../../overview';
 import { useAllRecords } from '../../api/all-records';
 import { choicesOf, KindTab } from '../../ui/kind-tab';
 import { swapOrder } from '../api/message-fields';
 import { externalScreen, messageFieldScreen } from '../model/external';
+import { stateTone } from '../model/interfaces';
+import { LinkCount, LinkTable } from './trace-tables';
 
 const text = (record: RecordView, key: string) => {
   const found = valuesOf(record)[key];
@@ -190,6 +195,126 @@ function MessageFields({
   );
 }
 
+/** 이력 탭(공통 이력 틀)의 자리마다 이 화면의 설계 항목 */
+const HISTORY_IDS = {
+  kind: 'PG-DSN-33:st',
+  open: 'PG-DSN-33:t-open',
+  stem: 'PG-DSN-33:t-ver',
+  compare: 'PG-DSN-33:t-diff',
+  diff: 'PG-DSN-33:n-diff',
+  changes: 'PG-DSN-33:t-cr',
+  rechecks: 'PG-DSN-33:t-rf',
+  audit: 'PG-DSN-33:t-log',
+} as const;
+
+/** 연계 하나의 추적 — 위쪽(따르는 요구 · 결정 · 조회 정의) · 아래쪽(그 밖 — 상대 시스템 · 화면 · 시험 · 작업). 읽기만 */
+function ExternalLinks({ projectId, recordId }: { projectId: string; recordId: string }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <LinkCount recordId={recordId} designId="PG-DSN-33:n-lk" />
+      <p className="text-sm text-text-muted">
+        잇고 끊는 곳은 요구 · 결정 · 화면 · 시험 · 작업의 추적 링크 탭입니다 — 여기서는 읽기만
+        합니다
+      </p>
+      <LinkTable
+        projectId={projectId}
+        recordId={recordId}
+        side="up"
+        designId="PG-DSN-33:t-lkup"
+        text={{
+          heading: '따르는 것(요구 · 결정 · 조회 정의)',
+          empty:
+            '따르는 요구가 없습니다 — 요구 · 결정 · 조회 정의의 추적 링크 탭에서 이 연계와 잇습니다',
+          out: '이 연계가 가리킴',
+          in: '이 연계를 가리킴',
+        }}
+      />
+      <LinkTable
+        projectId={projectId}
+        recordId={recordId}
+        side="down"
+        designId="PG-DSN-33:t-lkdown"
+        text={{
+          heading: '쓰는 것(화면 · 시험 · 작업 등)',
+          empty: '이 연계를 쓰는 화면 · 시험 · 작업이 없습니다',
+          out: '이 연계가 가리킴',
+          in: '이 연계를 가리킴',
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * 펼친 연계 — 탭 셋(전문 항목 · 추적 링크 · 이력). 추적과 이력은 그 탭을 고를 때 이 연계 것만 읽는다
+ * (목록을 열 때는 읽지 않는다)
+ */
+function ExternalExpanded({
+  projectId,
+  external,
+  all,
+  columns,
+  canWrite,
+  names,
+}: {
+  projectId: string;
+  external: RecordView;
+  all: readonly RecordView[] | undefined;
+  columns: readonly RecordView[];
+  canWrite: boolean;
+  names: ReadonlyMap<string, string>;
+}) {
+  const [tab, setTab] = useState<'msg' | 'links' | 'history'>('msg');
+  const count = all ? all.filter((field) => text(field, 'exf.ext') === external.id).length : null;
+  return (
+    <div data-design-id="PG-DSN-33:tab" className="mt-2">
+      <Tabs
+        label={external.no + '의 탭'}
+        items={[
+          { id: 'msg', label: count === null ? '전문 항목' : '전문 항목 ' + count },
+          { id: 'links', label: '추적 링크' },
+          { id: 'history', label: '이력' },
+        ]}
+        value={tab}
+        onChange={setTab}
+      >
+        {tab === 'msg' ? (
+          <MessageFields
+            projectId={projectId}
+            external={external}
+            all={all}
+            columns={columns}
+            canWrite={canWrite}
+          />
+        ) : tab === 'links' ? (
+          <ExternalLinks projectId={projectId} recordId={external.id} />
+        ) : (
+          <RecordHistoryPanel
+            recordId={external.id}
+            projectId={projectId}
+            kind="외부 연계"
+            screen={externalScreen(names)}
+            designIds={HISTORY_IDS}
+          />
+        )}
+      </Tabs>
+    </div>
+  );
+}
+
+/** 지금 상태와 버전 — 승인본이 따로 있으면 그 버전도 함께 */
+function StateCell({ record }: { record: RecordView }) {
+  const approved =
+    record.approved_version !== undefined && record.approved_version !== record.version
+      ? ' (승인본 ' + record.approved_version + ')'
+      : '';
+  return (
+    <StatusBadge tone={stateTone(record.state)}>
+      {record.state + ' · 버전 ' + record.version + approved}
+    </StatusBadge>
+  );
+}
+
 /** 외부 연계 — 이 앱이 바깥 서비스를 부르는 것. 연계마다 전문 항목을 차례로 적는다 */
 export function ExternalPanel({ projectId }: { projectId: string }) {
   const permissions = useProjectPermissions(projectId);
@@ -267,16 +392,18 @@ export function ExternalPanel({ projectId }: { projectId: string }) {
                 ? fields.data.filter((field) => text(field, 'exf.ext') === r.id).length
                 : '…',
           },
+          { key: 'state', header: '상태 · 버전', cell: (r) => <StateCell record={r} /> },
         ]}
         emptyText="적힌 외부 연계가 없습니다 — 메일 · 결제 · 저장소처럼 이 앱이 바깥 서비스를 부르면 여기에 한 줄씩 적습니다"
         extra={(record) => (
-          <MessageFields
+          <ExternalExpanded
             key={record.id}
             projectId={projectId}
             external={record}
             all={fields.data}
             columns={columns.data ?? []}
             canWrite={canWrite}
+            names={names}
           />
         )}
         designIds={{

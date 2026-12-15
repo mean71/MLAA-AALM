@@ -15,6 +15,7 @@ const record = (id: string, no: string, title: string, field_values: object) => 
   no,
   title,
   version: 1,
+  state: '초안',
   field_values,
 });
 const RECORDS: Record<string, object[]> = {
@@ -39,11 +40,13 @@ const RECORDS: Record<string, object[]> = {
 const originalAdapter = client.defaults.adapter;
 let actions: string[] = [];
 let posted: { url: string; body: unknown }[] = [];
+let read: string[] = [];
 const adapter: AxiosAdapter = (config) => {
   const path = (config.url ?? '').split('?')[0];
   const params = (config.params ?? {}) as { kind?: string };
   const kind = params.kind ?? new URL(config.url ?? '', 'http://x').searchParams.get('kind') ?? '';
   let data: unknown = { items: [], total: 0, page: 1, size: 100 };
+  if (config.method !== 'post') read.push(path);
   if (config.method === 'post') {
     posted.push({ url: path, body: JSON.parse(String(config.data)) });
     data = {};
@@ -56,6 +59,7 @@ const adapter: AxiosAdapter = (config) => {
 beforeEach(() => {
   actions = ['P-VIEW-CONTENT', 'P-INTERFACE-WRITE'];
   posted = [];
+  read = [];
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -107,4 +111,29 @@ test('바깥 시스템 요소가 없으면 고를 목록에 다른 요소를 넣
     RECORDS['아키텍처 요소'] = keep;
     RECORDS['외부 연계'] = keepExternals;
   }
+});
+
+test('펼친 연계는 탭 셋을 두고 추적 · 이력은 그 탭을 고를 때 그 연계 것만 읽는다', async () => {
+  open(external);
+  const row = await screen.findByRole('button', { name: '메일 보내기' });
+  expect(screen.getByText('초안 · 버전 1')).toBeTruthy();
+  fireEvent.click(row);
+  await screen.findByRole('region', { name: '전문 항목' });
+  const tabs = screen.getByRole('tablist', { name: 'EXT-0001의 탭' });
+  expect(
+    within(tabs)
+      .getAllByRole('tab')
+      .map((tab) => tab.textContent),
+  ).toEqual(['전문 항목 2', '추적 링크', '이력']);
+  const traced = () => read.filter((path) => path.includes('/interface/links'));
+  const history = () => read.filter((path) => path.includes('/versions'));
+  expect(traced()).toEqual([]);
+  expect(history()).toEqual([]);
+  fireEvent.click(within(tabs).getByRole('tab', { name: '추적 링크' }));
+  await screen.findByRole('region', { name: '위쪽 표' });
+  expect(new Set(traced())).toEqual(new Set(['/api/v1/records/e1/interface/links']));
+  expect(history()).toEqual([]);
+  fireEvent.click(within(tabs).getByRole('tab', { name: '이력' }));
+  await waitFor(() => expect(history().length).toBeGreaterThan(0));
+  expect(history().every((path) => path.startsWith('/api/v1/records/e1/'))).toBe(true);
 });

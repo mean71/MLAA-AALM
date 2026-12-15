@@ -29,7 +29,7 @@ export {
   RecordSection,
   type RecordDetailFrameProps,
 } from './ui/record-detail-frame';
-export { RecordEditor, type SaveMore } from './ui/record-editor';
+export { RecordEditor, type FieldInputProps, type SaveMore } from './ui/record-editor';
 export { RecordConflict } from './ui/record-conflict';
 export { RecordVersionDiff } from './ui/record-version-diff';
 export { TrashConfirm, TrashList, trashSummary, type TrashTarget } from './ui/record-trash';

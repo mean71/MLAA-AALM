@@ -32,7 +32,7 @@ import {
   kindName,
   lineLookup,
   statusTone,
-  valueText,
+  changedValueText,
   type ChangeTarget,
   type LineLookup,
   recordPath,
@@ -56,8 +56,8 @@ function diffRows(
   const rows = target.changes.map((change) => ({
     id: `${change.path.array ?? ''}#${change.path.line_id ?? change.path.client_line_key ?? ''}#${change.path.field ?? ''}`,
     label: changeFieldName(change, t, lines),
-    before: valueText(change.old, names),
-    after: valueText(change.new_value, names),
+    before: changedValueText(change.path.field, change.old, names),
+    after: changedValueText(change.path.field, change.new_value, names),
     line: change.path.array ? 1 : 0,
   }));
   // 머리의 칸이 먼저, 줄은 줄 이름 차례

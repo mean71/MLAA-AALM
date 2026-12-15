@@ -45,10 +45,10 @@ class PublicFaceTests {
           new Face("docs", DocumentViews.class));
 
   /**
-   * 에이전트 도구가 부를 서비스 메서드 수 — 기록 읽기 6 · 쓰기 4 · 일괄 1 · 변경 요청 3 · 추적 2 · 결정 1 · 작업 3 · 의존 4 · 담당 2 ·
-   * 구성원 1 · 문서 1 = 28
+   * 에이전트 도구가 부를 서비스 메서드 수 — 기록 읽기 6 · 쓰기 5 · 일괄 1 · 변경 요청 3 · 추적 2 · 결정 1 · 작업 3 · 의존 4 · 담당 2 ·
+   * 구성원 1 · 문서 1 = 29
    */
-  private static final int METHODS = 28;
+  private static final int METHODS = 29;
 
   record Face(String module, Class<?> type) {}
 

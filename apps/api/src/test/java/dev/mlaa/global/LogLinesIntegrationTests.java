@@ -83,6 +83,9 @@ class LogLinesIntegrationTests {
     assertThat(LogLines.field(line, LogFields.DURATION_MS)).matches("[0-9]+");
     assertThat(LogLines.field(line, LogFields.REQUEST_ID)).isEqualTo(requestId);
     assertThat(LogLines.field(line, LogFields.ACTOR_KIND)).isEqualTo(LogFields.ACTOR_NONE);
+    // 서버 ID 값이 없으면 칸을 빈 글로 찍지 않고 아예 내지 않는다
+    assertThat(LogLines.field(line, "service.name")).isNotBlank();
+    assertThat(LogLines.field(line, "service.node.name")).isNull();
   }
 
   @Test

@@ -6,6 +6,7 @@ import dev.mlaa.agent.gateway.ToolCall;
 import dev.mlaa.agent.gateway.ToolResult;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.common.RedactedFailure;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpStatelessServerHandler;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -118,7 +119,7 @@ final class McpHandler implements McpStatelessServerHandler {
     } catch (MlaaException e) {
       return ok(request, error(ToolErrors.of(e)));
     } catch (RuntimeException e) {
-      LOG.error("에이전트 도구 호출이 실패했다: {}", name, e);
+      LOG.error("에이전트 도구 호출이 실패했다: {}", name, RedactedFailure.of(e));
       return ok(request, error(ToolErrors.internal()));
     }
   }

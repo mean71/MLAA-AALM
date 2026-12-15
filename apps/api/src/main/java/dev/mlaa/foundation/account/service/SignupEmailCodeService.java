@@ -117,7 +117,7 @@ public class SignupEmailCodeService {
     // 출발지 제한을 먼저 본다 — 남이 그 주소의 제한을 다 쓰지 못하게 주소 제한은 조용히 보내지 않는 것으로 처리한다
     if (mapper.hit("인증번호 보내기(출발지)", hasher.keyed("rate-source", source), window)
         > limits.sendsPerSource()) {
-      throw new MlaaException(ErrorCode.RATE_LIMITED);
+      throw hourlyLimit(now, window);
     }
     if (gates.codeLimitReachedToday()) {
       throw codeLimitReached();
@@ -168,8 +168,18 @@ public class SignupEmailCodeService {
     }
   }
 
-  private static MlaaException codeLimitReached() {
-    return new MlaaException(ErrorCode.RATE_LIMITED, "오늘 가입 인증번호 상한에 닿았습니다");
+  /** 하루 상한 — 다시 할 수 있는 때는 서비스 날짜가 바뀌는 때 */
+  private MlaaException codeLimitReached() {
+    return new MlaaException(ErrorCode.RATE_LIMITED, "오늘 가입 인증번호 상한에 닿았습니다")
+        .retryAfter(
+            Duration.between(OffsetDateTime.now(clock), gates.startOfToday().plusDays(1))
+                .toSeconds());
+  }
+
+  /** 한 시간 창의 한도 — 다시 할 수 있는 때는 그 창이 끝나는 때 */
+  private static MlaaException hourlyLimit(OffsetDateTime now, OffsetDateTime window) {
+    return new MlaaException(ErrorCode.RATE_LIMITED)
+        .retryAfter(Duration.between(now, window.plusHours(1)).toSeconds());
   }
 
   /** 첫 접속(활성화): 활성화 코드가 가리키는 구성원의 지금 등록 주소로만 보낸다 */
@@ -201,7 +211,7 @@ public class SignupEmailCodeService {
       // 가리키는 계정이 없거나 쓸 수 없는 코드는 출발지 한도로 센다 — 코드를 이것저것 넣어 보는 시도를 막는다
       if (mapper.hit("인증번호 보내기(출발지)", hasher.keyed("rate-source", source), window)
           > limits.sendsPerSource()) {
-        throw new MlaaException(ErrorCode.RATE_LIMITED);
+        throw hourlyLimit(now, window);
       }
       return new Sent(response, null);
     }
@@ -209,7 +219,7 @@ public class SignupEmailCodeService {
     if (mapper.hit(
             "인증번호 보내기(계정)", hasher.keyed("rate-account", target.memberId().toString()), window)
         > limits.sendsPerAccount()) {
-      throw new MlaaException(ErrorCode.RATE_LIMITED);
+      throw hourlyLimit(now, window);
     }
     scope.organization(target.organizationId());
     String address = mapper.memberEmail(target.memberId());

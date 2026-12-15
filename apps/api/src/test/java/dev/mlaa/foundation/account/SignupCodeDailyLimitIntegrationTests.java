@@ -2,6 +2,7 @@ package dev.mlaa.foundation.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -84,6 +85,8 @@ class SignupCodeDailyLimitIntegrationTests {
 
     sendSignupCode("c@example.test")
         .andExpect(status().isTooManyRequests())
+        // 다시 할 수 있는 때(초) — 서비스 날짜가 바뀔 때까지
+        .andExpect(header().exists("Retry-After"))
         .andExpect(jsonPath("$.type").value(RATE_LIMITED));
 
     assertThat(outbox.messages()).hasSize(2);

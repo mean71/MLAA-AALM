@@ -3,6 +3,7 @@ package dev.mlaa.foundation.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -260,6 +261,8 @@ class SignupEmailCodeIntegrationTests {
                 "/api/v1/auth/email-codes",
                 "{\"purpose\":\"가입\",\"email\":\"source100@example.test\"}"))
         .andExpect(status().isTooManyRequests())
+        // 다시 할 수 있는 때(초) — 한 시간 창이 끝날 때까지
+        .andExpect(header().exists("Retry-After"))
         .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/rate_limited"));
     assertThat(outbox.messages()).hasSize(100);
 

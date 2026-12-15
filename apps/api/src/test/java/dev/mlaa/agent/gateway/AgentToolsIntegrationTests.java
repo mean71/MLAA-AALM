@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -325,6 +326,80 @@ class AgentToolsIntegrationTests {
         .andExpect(status().isOk());
     confirm(writer, "record_restore", "eq-restore", Map.of("record_id", b, "base_version", after));
     assertThat(norm(human(b))).isEqualTo(norm(human(a)));
+  }
+
+  /** 같은 두 판(제목만 다름)을 사람 길로 쌓은 요구 — 되돌리기 시험의 준비 */
+  private String twoVersions(String title) throws Exception {
+    String id = humanCreate(req(title, 1));
+    Map<String, Object> edit =
+        Map.of(
+            "base_version",
+            1,
+            "title",
+            title + " 고침",
+            "field_values",
+            Map.of("req.class", "기능", "req.status", "후보", "req.group", area, "req.order", 1));
+    mvc.perform(flows.put("/api/v1/records/" + id, JSON.writeValueAsString(edit), admin))
+        .andExpect(status().isOk());
+    return id;
+  }
+
+  @Test
+  @DisplayName("[0023 11-23] 이 판으로 되돌리기는 사람 길과 업무 결과가 같고 새 판으로 쌓이며 출처 연결만 다르다")
+  void 되돌리기는_사람_길과_업무_결과가_같다() throws Exception {
+    String a = twoVersions("되돌릴 요구");
+    String b = twoVersions("되돌릴 요구");
+    mvc.perform(
+            flows.write(
+                "/api/v1/records/" + a + "/revert", "{\"base_version\":2,\"to_version\":1}", admin))
+        .andExpect(status().isOk());
+    ToolResult viaTool =
+        confirm(
+            writer,
+            "record_revert",
+            "eq-revert",
+            Map.of("record_id", b, "base_version", 2, "to_version", 1));
+    assertThat(norm(human(b))).isEqualTo(norm(human(a)));
+    assertThat(human(b).path("version").asInt()).isEqualTo(3);
+    assertThat(human(b).path("title").asString()).isEqualTo("되돌릴 요구");
+    assertThat(viaTool.targetVersion()).isEqualTo(3);
+    assertThat(versions(b, "MCP", true)).isOne();
+  }
+
+  @Test
+  @DisplayName("[0023 11-22] 되돌리기 미리보기는 판을 쌓지 않고 바뀔 것을 돌려준다")
+  void 되돌리기_미리보기는_저장하지_않는다() throws Exception {
+    String id = twoVersions("미리 볼 요구");
+    JsonNode body =
+        json(
+            preview(
+                writer,
+                "record_revert",
+                Map.of("record_id", id, "base_version", 2, "to_version", 1)));
+    assertThat(body.path("valid").asBoolean()).isTrue();
+    assertThat(body.path("changes").size()).isPositive();
+    assertThat(human(id).path("version").asInt()).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("[0023 11-23] 승인된 기록의 되돌리기는 422로 거절하고 업무 변화가 없다")
+  void 승인된_기록의_되돌리기는_거절한다() throws Exception {
+    String id = twoVersions("승인된 요구");
+    approve(id, 2);
+    JsonNode before = human(id);
+    assertThatThrownBy(() ->
+            confirm(
+                writer,
+                "record_revert",
+                "rv-approved",
+                Map.of("record_id", id, "base_version", 2, "to_version", 1)))
+        .isInstanceOfSatisfying(
+            MlaaException.class,
+            e -> {
+              assertThat(e.errorCode().status().value()).isEqualTo(422);
+              assertThat(e.getMessage()).contains("승인된 기록은 변경 요청으로만 바꿉니다");
+            });
+    assertThat(human(id)).isEqualTo(before);
   }
 
   @Test
@@ -682,6 +757,7 @@ class AgentToolsIntegrationTests {
             "record_update",
             "record_delete",
             "record_restore",
+            "record_revert",
             "records_batch",
             "change_request_create",
             "trace_link_create",

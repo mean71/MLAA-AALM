@@ -113,8 +113,8 @@ export async function problemReportFlow(page: Page, browser: Browser) {
   await owner.getByRole('button', { name: '문제 보고', exact: true }).click();
   await dialog.getByLabel('제목').fill('버릴 글');
   await owner.keyboard.press('Escape');
-  await expect(dialog.getByRole('group', { name: '적은 것을 버릴까요?' })).toBeVisible();
-  await dialog.getByRole('button', { name: '버리기' }).click();
+  await expect(dialog.getByText('저장하지 않은 내용이 있습니다')).toBeVisible();
+  await dialog.getByRole('button', { name: '버리고 나가기' }).click();
   await expect(dialog).toBeHidden();
   await context.close();
 

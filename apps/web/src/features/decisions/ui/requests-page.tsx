@@ -38,6 +38,7 @@ import {
 import { DecisionsHub } from './decisions-hub';
 import { RequestPanel } from './request-panel';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 /** 결정 요청 — 사람의 답이 필요한 물음. 줄을 펼쳐 선택지와 근거를 보고, 닫거나 답으로 결정 기록을 쓴다 */
 export function RequestsPage({ projectId }: { projectId: string }) {
@@ -319,6 +320,7 @@ function RequestDetail({
   const navigate = useNavigate();
   const [close, setClose] = useState('');
   const [reason, setReason] = useState('');
+  useEditGuard(close !== '' || reason.trim() !== '');
   const values = fieldsOf(item);
   const noReason = values['ji.noreco_reason'];
   const closeReason = values['ji.close_reason'];

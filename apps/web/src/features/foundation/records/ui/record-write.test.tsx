@@ -259,11 +259,11 @@ test('바뀐 것이 있으면 취소는 한 번 묻고, 서버의 칸 오류는 
   expect(screen.getAllByRole('alert').map((node) => node.textContent)).toContain('경로가 겹칩니다');
   fireEvent.click(screen.getByRole('button', { name: '취소' }));
   expect(close).not.toHaveBeenCalled();
-  expect(screen.getByText(/적은 것을 버리고 닫을까요/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '계속 쓰기' }));
+  expect(screen.getByText('저장하지 않은 내용이 있습니다')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '계속 편집' }));
   expect(screen.getByLabelText('이름')).toHaveValue('새 경로');
   fireEvent.click(screen.getByRole('button', { name: '취소' }));
-  fireEvent.click(screen.getByRole('button', { name: '버리고 닫기' }));
+  fireEvent.click(screen.getByRole('button', { name: '버리고 나가기' }));
   expect(close).toHaveBeenCalledTimes(1);
 });
 

@@ -360,11 +360,11 @@ test('적은 값이 있을 때 취소하면 한 번 묻는다', async () => {
   const card = await openGive();
   fireEvent.click(await within(card).findByRole('checkbox', { name: '조직 관리자' }));
   fireEvent.click(within(card).getByRole('button', { name: '취소' }));
-  expect(within(card).getByText('적은 것을 버릴까요?')).toBeInTheDocument();
-  fireEvent.click(within(card).getByRole('button', { name: '계속 적기' }));
+  expect(within(card).getByText('저장하지 않은 내용이 있습니다')).toBeInTheDocument();
+  fireEvent.click(within(card).getByRole('button', { name: '계속 편집' }));
   expect(within(card).getByRole('checkbox', { name: '조직 관리자' })).toBeChecked();
   fireEvent.click(within(card).getByRole('button', { name: '취소' }));
-  fireEvent.click(within(card).getByRole('button', { name: '버리기' }));
+  fireEvent.click(within(card).getByRole('button', { name: '버리고 나가기' }));
   expect(screen.queryByRole('region', { name: '역할 주기' })).toBeNull();
 });
 

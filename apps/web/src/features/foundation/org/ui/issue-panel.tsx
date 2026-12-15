@@ -21,6 +21,7 @@ import {
 } from '../model/accounts';
 import { issueAccount } from '../api/accounts';
 import { PermissionOptions } from './permission-options';
+import { LeaveConfirm } from '../../../../shared/ui/edit-guard/edit-guard';
 
 interface FormValues {
   name: string;
@@ -201,17 +202,7 @@ export function IssuePanel({
           })}
         />
         {asking ? (
-          <div
-            role="group"
-            aria-label={t('common.discardAsk')}
-            className="mt-3 flex flex-wrap items-center justify-end gap-2"
-          >
-            <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
-            <Button variant="danger" onClick={onClose}>
-              {t('common.discard')}
-            </Button>
-            <Button onClick={() => setAsking(false)}>{t('common.keepEditing')}</Button>
-          </div>
+          <LeaveConfirm onDiscard={onClose} onStay={() => setAsking(false)} />
         ) : (
           <div className="mt-3 flex flex-wrap justify-end gap-2">
             <Button

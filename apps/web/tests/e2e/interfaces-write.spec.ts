@@ -277,10 +277,7 @@ test('오류 코드를 만들고, API에서 고르고, 대응을 채우고, 휴�
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(panel.getByText('같은 코드가 이미 있습니다', { exact: false })).toBeVisible();
     await panel.getByRole('button', { name: '취소' }).click();
-    await panel
-      .getByRole('group', { name: '적은 것을 버릴까요' })
-      .getByRole('button', { name: '버리고 닫기' })
-      .click();
+    await panel.getByRole('button', { name: '버리고 나가기' }).click();
     await expect(panel).toHaveCount(0);
     await expect(table.getByRole('row', { name: /stale_version/i })).toHaveCount(1);
   });

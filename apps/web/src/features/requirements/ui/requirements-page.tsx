@@ -60,6 +60,7 @@ import {
   type Grouping,
 } from '../model/requirement-groups';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 const PANEL = 'new-requirement';
 const AREA_PANEL = 'new-area';
@@ -145,6 +146,12 @@ function InlineRequirementField({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [requestKey] = useState(() => crypto.randomUUID());
+  const guard = useEditGuard(
+    value !==
+      (field === 'title'
+        ? (row.title ?? '')
+        : String(readFieldValues(fieldValuesOf(row))[field] ?? '')),
+  );
   const values = readFieldValues(record.data ? fieldValuesOf(record.data) : undefined);
   const stale = record.data && record.data.version !== row.version;
   const save = async () => {
@@ -245,7 +252,7 @@ function InlineRequirementField({
         <Button type="submit" busy={busy} disabled={!record.data || !!stale || record.isError}>
           저장
         </Button>
-        <Button disabled={busy} onClick={onClose}>
+        <Button disabled={busy} onClick={() => guard.leave(onClose)}>
           취소
         </Button>
       </div>

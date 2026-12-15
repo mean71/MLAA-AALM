@@ -12,6 +12,7 @@ public class MlaaException extends RuntimeException {
   private final @Nullable String detail;
   private boolean audited;
   private List<FieldIssue> errors = List.of();
+  private @Nullable Long retryAfterSeconds;
 
   /** 원천 JSON 입력 칸을 가리키는 오류. */
   public record FieldIssue(String field, String code, String message) {}
@@ -42,6 +43,16 @@ public class MlaaException extends RuntimeException {
 
   public boolean isAudited() {
     return audited;
+  }
+
+  /** 한도에 걸린 거부에 다시 할 수 있는 때(초)를 싣는다 — 응답의 Retry-After 머리로 나간다. 1초보다 작으면 1초 */
+  public MlaaException retryAfter(long seconds) {
+    retryAfterSeconds = Math.max(1, seconds);
+    return this;
+  }
+
+  public @Nullable Long waitSeconds() {
+    return retryAfterSeconds;
   }
 
   public MlaaException(ErrorCode errorCode) {

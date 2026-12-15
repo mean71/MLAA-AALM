@@ -47,7 +47,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     if (!ex.errors().isEmpty()) {
       body.setProperty("errors", ex.errors());
     }
-    return ResponseEntity.status(ex.errorCode().status()).body(body);
+    ResponseEntity.BodyBuilder reply = ResponseEntity.status(ex.errorCode().status());
+    Long retryAfter = ex.waitSeconds();
+    if (retryAfter != null) {
+      reply.header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter));
+    }
+    return reply.body(body);
   }
 
   @ExceptionHandler(AuthenticationException.class)

@@ -174,7 +174,7 @@ public class ApprovalService {
     } else if (request.approvalRequestId() != null) {
       // 결재 요청에서 연 승인 — 대상 · 버전은 요청 줄에서 읽고, 따로 보냈으면 요청 줄과 같아야 한다
       ApprovalTarget target = requestedTarget(current, request);
-      requireSelfApprovalAllowed(current, target.authorId());
+      requireSelfApprovalAllowed(current, authored(current, target));
       targetId = target.recordId();
       projectId = target.projectId();
       version = target.latestVersion();
@@ -182,13 +182,13 @@ public class ApprovalService {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "대상이 필요합니다");
     } else if (request.targetKind().equals(CHANGE_REQUEST)) {
       ChangeRequestTarget changeRequest = approvableChangeRequest(current, request.targetId());
-      requireSelfApprovalAllowed(current, changeRequest.requesterId());
+      requireSelfApprovalAllowed(current, changeRequest.requesterId().equals(current.accountId()));
       projectId = changeRequest.projectId();
       version = 1;
       digest = impactDigest(request.targetId(), request.impactFingerprint());
     } else if (RECORD_KINDS.contains(request.targetKind())) {
       ApprovalTarget target = approvable(current, request.targetId(), request.version());
-      requireSelfApprovalAllowed(current, target.authorId());
+      requireSelfApprovalAllowed(current, authored(current, target));
       projectId = target.projectId();
       version = target.latestVersion();
     } else {
@@ -245,7 +245,7 @@ public class ApprovalService {
     boolean management = MANAGEMENT.contains(row.targetKind());
     String action = ACTION;
     ApprovalTarget target = null;
-    UUID authorId;
+    boolean self;
     if (management) {
       UUID projectId = row.projectId().equals(current.organizationId()) ? null : row.projectId();
       if (request.roleId() != null && !row.targetKind().equals("역할 할당")) {
@@ -254,11 +254,14 @@ public class ApprovalService {
       action =
           managementPermission(
               current, row.targetKind(), row.targetId(), request.roleId(), projectId);
-      authorId = current.accountId();
+      self = true;
     } else if (row.targetId() == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED);
     } else if (changeRequest) {
-      authorId = approvableChangeRequest(current, row.targetId()).requesterId();
+      self =
+          approvableChangeRequest(current, row.targetId())
+              .requesterId()
+              .equals(current.accountId());
     } else {
       target = approvable(current, row.targetId(), row.targetVersion());
       UUID requestId = row.requestId();
@@ -266,18 +269,17 @@ public class ApprovalService {
         // 도전값을 요청에서 열었으면 요청의 대상 · 버전이 도전값과 같은지 다시 본다(요청은 따로 닫지 않는다)
         requests.requireOpen(requestId, row.targetId(), row.targetVersion(), target.projectId());
       }
-      authorId = target.authorId();
+      self = authored(current, target);
     }
     if (!management) {
       // 화면을 연 뒤 조직 정책이 바뀌었을 수 있다 — 실행 직전에 다시 본다
-      requireSelfApprovalAllowed(current, authorId);
+      requireSelfApprovalAllowed(current, self);
     }
     if (!passkeys.confirm(
         current, request.challengeId(), json.writeValueAsString(request.credential()))) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "패스키 확인에 실패했습니다");
     }
     UUID approvalId = Ids.next();
-    boolean self = authorId.equals(current.accountId());
     mapper.insertApproval(
         approvalId,
         current.organizationId(),
@@ -316,11 +318,18 @@ public class ApprovalService {
    * 요청자 = 승인자 — 조직 정책 「요청자 = 승인자 허용」이 꺼져 있으면 자기가 쓰거나 올린 것을 자기가 승인하지 못한다. 켜져 있으면 승인하고 승인 기록에 자기 승인으로
    * 남는다.
    */
-  private void requireSelfApprovalAllowed(CurrentAccount current, UUID authorId) {
-    if (authorId.equals(current.accountId())
-        && !mapper.selfApprovalAllowed(current.organizationId())) {
+  private void requireSelfApprovalAllowed(CurrentAccount current, boolean self) {
+    if (self && !mapper.selfApprovalAllowed(current.organizationId())) {
       throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED, "조직 정책상 자기가 올린 것은 다른 사람이 승인합니다");
     }
+  }
+
+  /**
+   * 기록의 승인이 자기 승인인가 — 마지막 승인본 다음 판부터 지금 판까지를 쓴 계정 가운데 승인자가 있으면 자기 승인이다. 지금 판을 쓴 한 사람만 보면 남이 한 글자만
+   * 고친 뒤 자기 글을 자기가 승인할 수 있다.
+   */
+  private boolean authored(CurrentAccount current, ApprovalTarget target) {
+    return mapper.authoredSinceApproved(target.recordId(), current.accountId());
   }
 
   private @Nullable ChallengeRow attemptedChallenge(ApprovalCreate request) {

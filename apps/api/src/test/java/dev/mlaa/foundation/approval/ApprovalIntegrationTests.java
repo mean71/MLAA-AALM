@@ -311,6 +311,93 @@ class ApprovalIntegrationTests {
         .andExpect(jsonPath("$.self_approval").value(false));
   }
 
+  /** 프로젝트 관리자 역할과 승인자 역할을 받은 둘째 사람 — 기록을 고치고 승인할 수 있다 */
+  private Cookie secondEditor() throws Exception {
+    Cookie second = flows.workSession(owner, "second@example.test", Seeds.ORG_ADMIN_ROLE);
+    String secondAccount =
+        flows.body(mvc.perform(get("/api/v1/me").cookie(second))).path("id").asString();
+    mvc.perform(
+            flows.write(
+                "/api/v1/org/role-grants",
+                flows.grantWithApproval(
+                    """
+                    {"subject_id":"%s","role_id":"%s","role_ver":1,"scope_kind":"프로젝트","scope_prj_id":"%s"}
+                    """
+                        .formatted(secondAccount, Seeds.PROJECT_ADMIN_ROLE, project),
+                    owner),
+                owner))
+        .andExpect(status().isCreated());
+    flows.grantApprover(postgres, second, project);
+    return second;
+  }
+
+  private void turnSelfApprovalOff() throws Exception {
+    Seeds.run(
+        postgres,
+        """
+        insert into mlaa.org_policy_version (org_id, ver, selfapprove, session_ttl, idle_ttl, groupview, conn_kinds)
+        select org_id, ver + 1, false, session_ttl, idle_ttl, groupview, conn_kinds
+          from mlaa.org_policy_version order by ver desc limit 1;
+        """);
+  }
+
+  @Test
+  void 남이_한_글자만_고친_뒤에도_앞_판을_쓴_사람은_정책이_꺼져_있으면_승인하지_못한다() throws Exception {
+    // 판 1은 admin이 썼고, 둘째 사람이 제목만 고쳐 판 2를 만든다 — 지금 판을 쓴 사람은 둘째 사람이다
+    Cookie second = secondEditor();
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record,
+                requirement("첫 요구.").replace("{\"kind\":\"요구\",", "{\"base_version\":1,"),
+                second))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.version").value(2));
+    turnSelfApprovalOff();
+
+    // 승인 범위(마지막 승인본 다음 판 ~ 지금 판)에 자기가 쓴 판이 있으면 둘 다 자기 승인이다
+    open(admin, 2)
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/action_not_permitted"));
+    open(second, 2).andExpect(status().isForbidden());
+    assertThat(count("select count(*) from mlaa.approval where action_id = 'P-BASELINE-CHANGE'"))
+        .isZero();
+
+    // 그 범위에 쓴 판이 없는 사람은 승인한다
+    JsonNode theirs = flows.body(open(owner, 2).andExpect(status().isCreated()));
+    approve(owner, theirs, ownerDevice)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.self_approval").value(false));
+
+    // 승인본 다음 판부터 다시 센다 — 승인된 판 2 뒤에는 아무도 쓰지 않았다
+    assertThat(
+            count(
+                "select count(*) from mlaa.record_version v where v.rec_id = '"
+                    + record
+                    + "' and v.approval_id is not null"))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void 남이_한_글자만_고친_뒤_앞_판을_쓴_사람이_승인하면_정책이_켜져_있을_때_자기_승인으로_남는다() throws Exception {
+    Cookie second = secondEditor();
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record,
+                requirement("첫 요구.").replace("{\"kind\":\"요구\",", "{\"base_version\":1,"),
+                second))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.version").value(2));
+
+    JsonNode challenge = flows.body(open(admin, 2).andExpect(status().isCreated()));
+    approve(admin, challenge, adminDevice)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.self_approval").value(true));
+    assertThat(
+            count(
+                "select count(*) from mlaa.approval where self and action_id = 'P-BASELINE-CHANGE'"))
+        .isEqualTo(1);
+  }
+
   @Test
   void 승인은_승인_행위가_있는_계정만_한다() throws Exception {
     Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);

@@ -52,6 +52,10 @@ logging:
     json:
       add:
         env: ${MK1_ENV}
+    ecs:
+      service:
+        # 서버 ID — 배포 대본이 넘긴다(로그 흐름 이름과 같은 값). 서버가 여럿일 때 줄이 어느 서버에서 났는지. 비면 칸이 없다
+        node-name: ${MLAA_SERVER_ID:}
 
 management:
   metrics:

@@ -3,6 +3,7 @@ package dev.mlaa.global.error;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.LogFields;
 import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.common.RedactedFailure;
 import java.sql.SQLException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -73,14 +74,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     if (lockFailureState(ex)) {
       return lockConflict(ex);
     }
+    // 예외의 글에는 입력 값이 실릴 수 있다(DB 오류의 키 값 · SQL 문, 그 밖 예외가 이어 붙인 값) — 예외 종류 · SQL 상태 값과 글을 가린 스택만 남긴다
     SQLException sql = sqlCause(ex);
     if (sql == null) {
       log.atError()
           .addKeyValue(LogFields.ERROR_CLASS, ex.getClass().getName())
-          .setCause(ex)
+          .setCause(RedactedFailure.of(ex))
           .log("처리하지 못한 오류");
     } else {
-      // DB가 낸 글(유일 제약 위반의 키 값 · SQL 문)에는 입력 값이 실린다 — 예외 종류 · SQL 상태 값과 글을 가린 스택만 남긴다
       log.atError()
           .addKeyValue(LogFields.ERROR_CLASS, ex.getClass().getName())
           .addKeyValue(LogFields.SQL_STATE, String.valueOf(sql.getSQLState()))

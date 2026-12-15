@@ -7,9 +7,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.mlaa.foundation.auth.config.AgentOAuthProperties;
+import dev.mlaa.global.common.LogFields;
 import dev.mlaa.global.port.AgentSecurityPort;
 import dev.mlaa.global.testing.CapturingMail;
 import dev.mlaa.global.testing.LocalContainers;
+import dev.mlaa.global.testing.LogLines;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
@@ -152,6 +154,21 @@ class AgentAuthorizationIntegrationTests {
         .doesNotContain("\"isError\":true");
     assertThat(count("select count(*) from mlaa.agent_access_log where result = '허용'"))
         .isPositive();
+    // 에이전트가 부른 요청 한 줄 로그에는 연결 ID가 실린다 — 접근 기록의 연결 칸과 같은 값이라 둘을 잇는다. 사람의 줄에는 없다
+    String connection =
+        text("select distinct conn_id::text from mlaa.agent_access_log where result = '허용'");
+    List<JsonNode> accessLines = LogLines.accessLines(output.getAll());
+    assertThat(accessLines)
+        .filteredOn(
+            line -> LogFields.ACTOR_AGENT.equals(LogLines.field(line, LogFields.ACTOR_KIND)))
+        .isNotEmpty()
+        .allSatisfy(line ->
+            assertThat(LogLines.field(line, LogFields.CONNECTION_ID)).isEqualTo(connection));
+    assertThat(accessLines)
+        .filteredOn(
+            line -> LogFields.ACTOR_HUMAN.equals(LogLines.field(line, LogFields.ACTOR_KIND)))
+        .isNotEmpty()
+        .allSatisfy(line -> assertThat(LogLines.field(line, LogFields.CONNECTION_ID)).isNull());
 
     // 대상이 다른 주소 · 쿠키만 · 사람 API · 다른 출처
     assertThat(mcp(otherProject, access, "tools/list", Map.of()).getStatus()).isEqualTo(401);

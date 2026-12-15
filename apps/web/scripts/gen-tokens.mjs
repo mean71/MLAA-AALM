@@ -67,11 +67,26 @@ function bodySplit() {
 `;
 }
 
+/** 색 테마 — 덮는 값이 있는 것만 모양마다 선택자 하나. 기본 색 테마는 덮는 값이 없어 나가지 않는다 */
+function paletteBlocks() {
+  const options = data.palettes?.options ?? {};
+  return Object.entries(options)
+    .filter(([, option]) => Object.keys(option.light).length > 0)
+    .map(
+      ([id, option]) =>
+        block(`:root[data-palette='${id}']`, option.light) +
+        '\n' +
+        block(`.dark[data-palette='${id}']`, option.dark),
+    )
+    .join('\n');
+}
+
 export function render() {
   return [
     '/* 생성물 — scripts/gen-tokens.mjs가 design/tokens.json에서 만든다. 손으로 고치지 않는다 */',
     block(':root', data.base),
     block('.dark', data.dark),
+    paletteBlocks(),
     `@media (prefers-reduced-motion: reduce) {\n${block(':root', data.reducedMotion).replace(/^/gm, '  ')}}\n`,
     shadcnVars(),
     tailwindTheme(),
@@ -103,6 +118,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       '// 토큰 생성물 — 직접 고치지 않는다.\nexport const layoutTokens = ' +
         JSON.stringify({ sizes, screens }, null, 2) +
         ' as const;\n',
+    );
+    const palettes = data.palettes ?? { default: 'default', order: [], options: {} };
+    writeFileSync(
+      resolve(dirname(out), 'palettes.ts'),
+      '// 토큰 생성물 — 직접 고치지 않는다.\nexport const PALETTES = ' +
+        JSON.stringify(
+          palettes.order.map((id) => ({ id, name: palettes.options[id].name })),
+          null,
+          2,
+        ) +
+        ' as const;\nexport const DEFAULT_PALETTE = ' +
+        JSON.stringify(palettes.default) +
+        ';\n',
     );
     console.log(`토큰 CSS ${Object.keys(data.base).length}개 → ${out}`);
   }

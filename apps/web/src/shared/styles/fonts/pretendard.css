@@ -1,0 +1,11 @@
+/*
+ * 글꼴 Pretendard(SIL Open Font License 1.1 — 같은 폴더의 Pretendard-LICENSE.txt).
+ * 가변 글꼴 파일 하나를 우리 출처에서 준다(바깥에서 받지 않는다). 굵기는 100 ~ 900을 한 파일이 맡는다.
+ */
+@font-face {
+  font-family: Pretendard;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./PretendardVariable.woff2') format('woff2-variations');
+}

@@ -1564,6 +1564,9 @@ export const messages = {
   'chg.again': '다시 올리기',
   'chg.again.help':
     '대상 기록이 그새 바뀌어 반영할 수 없습니다 — 지금 버전에서 변경 요청으로 다시 올립니다',
+  'chg.again.open': '대상 기록 열기',
+  'chg.again.elsewhere':
+    '대상 기록이 그새 바뀌어 반영할 수 없습니다 — 대상 기록의 화면에서 변경 요청으로 다시 올립니다',
   'apr.list.at': '승인한 때',
   'apr.list.who': '승인한 사람',
   'apr.list.self': '자기 승인',

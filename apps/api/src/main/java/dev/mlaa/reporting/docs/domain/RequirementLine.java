@@ -40,11 +40,8 @@ public record RequirementLine(
     int staleLinks,
     @Nullable String domain) {
 
-  /** 보이는 요구 상태 — 요구 목록 · 상세와 같은 식: 보류 · 폐기는 고른 값 그대로, 지금 버전이 승인본이면 승인, 그 밖은 후보 */
+  /** 보이는 요구 상태 — 요구 목록 · 상세 · 추적표와 같은 식({@link RequirementState}) */
   public String display() {
-    if ("폐기".equals(status) || "보류".equals(status)) {
-      return status;
-    }
-    return approved ? "승인" : "후보";
+    return RequirementState.display(status, approved);
   }
 }

@@ -23,6 +23,7 @@ import {
 const ROLE = process.env.MLAA_E2E_MEMBER_ROLE ?? '조직 관리자';
 
 /** 목록 맨 위 카드로 작업 하나를 만든다 */
+// 작업 이름 링크는 본문에서 찾는다 — 넓은 화면은 에이전트 패널의 「지금 시작할 수 있는 일」에도 같은 링크가 있다
 async function addWork(
   page: Page,
   work: {
@@ -265,7 +266,9 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await member.getByRole('button', { name: '선행 더하기' }).click();
     await member.getByLabel(/^앞 작업 찾기/).fill('패스키 등록');
     await member.getByRole('button', { name: '앞 작업으로 잇기' }).click();
-    await expect(member.getByRole('link', { name: /패스키 등록 화면$/ })).toBeVisible();
+    await expect(
+      member.locator('#main').getByRole('link', { name: /패스키 등록 화면$/ }),
+    ).toBeVisible();
     await expect(member.getByText('끝나지 않음')).toBeVisible();
     await shot(member, '작업-상세-선후-작업');
     checked['작업 상세 — 선후 작업'] = await unnamed(member);
@@ -284,10 +287,13 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await expect(member.getByText(/^기다리는 것\(앞 작업\): /)).toBeVisible();
 
     // 앞 작업 쪽에서 이 작업을 다시 앞 작업으로 이으려 하면 거부된다
-    await member.getByRole('link', { name: /패스키 등록 화면$/ }).click();
+    await member
+      .locator('#main')
+      .getByRole('link', { name: /패스키 등록 화면$/ })
+      .click();
     await expect(member.getByRole('heading', { name: '1.1 패스키 등록 화면' })).toBeVisible();
     await member.getByRole('tab', { name: '선후 작업' }).click();
-    await expect(member.getByRole('link', { name: /로그인 화면$/ })).toBeVisible();
+    await expect(member.locator('#main').getByRole('link', { name: /로그인 화면$/ })).toBeVisible();
     await member.getByRole('button', { name: '선행 더하기' }).click();
     await member.getByLabel(/^앞 작업 찾기/).fill('로그인 화면');
     await member.getByRole('button', { name: '앞 작업으로 잇기' }).click();
@@ -297,6 +303,8 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
 
   await test.step('다음 작업 — 앞 작업이 끝나기 전에는 앞 작업만 나온다', async () => {
     // 목록 화면이 한 번 열릴 때 부르는 조회를 센다 — 작업 수가 늘어도 늘지 않아야 한다
+    // 에이전트 패널의 묶음 조회는 이 화면의 것이 아니다 — 패널을 닫아 둔 채로 잰다
+    await member.evaluate(() => localStorage.setItem('mlaa.agent.open', '0'));
     const reads: string[] = [];
     const count = (request: { method(): string; url(): string }) => {
       const path = new URL(request.url()).pathname;
@@ -319,7 +327,11 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
 
   await test.step('진행을 고친다 — 앞 작업을 완료로 바꾸면 뒤 작업이 풀린다', async () => {
     await member.getByRole('button', { name: '하위 작업 펼치기' }).click();
-    await member.getByRole('link', { name: '패스키 등록 화면', exact: true }).first().click();
+    await member
+      .locator('#main')
+      .getByRole('link', { name: '패스키 등록 화면', exact: true })
+      .first()
+      .click();
     await expect(member.getByRole('heading', { name: '1.1 패스키 등록 화면' })).toBeVisible();
     await member.getByLabel('상태 고르기').selectOption('진행 중');
     await expect(member.getByText('상태를 바꿨습니다')).toBeVisible();
@@ -645,7 +657,10 @@ test('작업을 지우고 휴지통에서 복원하고, 승인된 작업은 변�
     await member.getByRole('button', { name: '앞 작업으로 잇기' }).click();
     await expect(member.getByText('준비 안 됨', { exact: true })).toBeVisible();
 
-    await member.getByRole('link', { name: /지울 작업$/ }).click();
+    await member
+      .locator('#main')
+      .getByRole('link', { name: /지울 작업$/ })
+      .click();
     await expect(member.getByRole('heading', { name: '1 지울 작업' })).toBeVisible();
     firstPath = new URL(member.url()).pathname;
     await expect(member.getByText('삭제 — 할 수 있음(휴지통으로 · 복원할 수 있음)')).toBeVisible();

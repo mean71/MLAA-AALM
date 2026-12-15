@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Button } from '../base/button';
+import { Button, IconButton } from '../base/button';
+import { Icon } from '../icon/icon';
 import { Sheet } from './sheet';
 export function SidePanel({
   title,
@@ -31,7 +32,7 @@ export function SidePanel({
       onClose={onClose}
       region={kind}
       returnFocus={opener}
-      className={'shell-panel shell-panel-' + mode}
+      className={'shell-panel shell-panel-' + mode + (kind === 'agent' ? ' shell-panel-agent' : '')}
       style={{ width, gridColumn: mode === 'docked' ? (kind === 'side' ? 3 : 4) : '1 / -1' }}
     >
       <header className="flex flex-wrap items-center gap-2 border-b border-surface-border p-3">
@@ -39,9 +40,15 @@ export function SidePanel({
           {title}
         </h2>
         {actions}
-        <Button aria-label={title + ' 닫기'} onClick={onClose}>
-          닫기
-        </Button>
+        {kind === 'agent' ? (
+          <IconButton label={title + ' 닫기'} onClick={onClose}>
+            <Icon name="close" />
+          </IconButton>
+        ) : (
+          <Button aria-label={title + ' 닫기'} onClick={onClose}>
+            닫기
+          </Button>
+        )}
       </header>
       <div className="shell-panel-content p-4">{children}</div>
     </Sheet>

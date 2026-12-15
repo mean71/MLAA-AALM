@@ -50,6 +50,8 @@ beforeEach(() => {
   meStatus = 200;
   logoutFails = false;
   window.localStorage.clear();
+  // jsdom은 창 폭이 1024인데 미디어 질의는 모두 맞다고 답한다 — 넓은 화면의 첫 열림이 좁은 폭의 덮개로 열리지 않게 닫아 둔 기억을 둔다
+  window.localStorage.setItem('mlaa.agent.open', '0');
   client.defaults.adapter = adapter;
 });
 
@@ -147,18 +149,19 @@ test('메뉴 단추는 메뉴를 접고 펴며 이름이 상태를 따라 바뀌
   expect(window.localStorage.getItem('mlaa.menu.collapsed')).toBe('1');
 });
 
-test('밝게 · 어둡게 바꾸기는 문서 뿌리의 모양을 바꾸고 기억한다', async () => {
+test('테마 고르기에서 모양을 고르면 문서 뿌리의 모양이 바뀌고 기억한다', async () => {
   renderShell();
   await screen.findByText('본문');
 
   // 고른 적이 없으면 어두운 모양으로 시작한다
   await waitFor(() => expect(document.documentElement).toHaveClass('dark'));
 
-  screen.getByRole('button', { name: '밝게 바꾸기' }).click();
+  screen.getByRole('button', { name: '테마 고르기' }).click();
+  (await screen.findByRole('radio', { name: '밝게' })).click();
   await waitFor(() => expect(document.documentElement).not.toHaveClass('dark'));
   expect(window.localStorage.getItem('mlaa.appearance')).toBe('light');
 
-  screen.getByRole('button', { name: '어둡게 바꾸기' }).click();
+  screen.getByRole('radio', { name: '어둡게' }).click();
   await waitFor(() => expect(document.documentElement).toHaveClass('dark'));
   expect(window.localStorage.getItem('mlaa.appearance')).toBe('dark');
 });

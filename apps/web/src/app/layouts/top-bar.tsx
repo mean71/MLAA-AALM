@@ -1,8 +1,6 @@
 import { Link, useMatches } from 'react-router';
 import { isServiceAdmin, type Me } from '../../features/foundation/auth';
 import { t } from '../../shared/i18n/t';
-import { useTheme } from '../../shared/theme/use-theme';
-import { toggledAppearance } from '../../shared/theme/theme-resolver';
 import { IconButton } from '../../shared/ui/base/button';
 import { Icon } from '../../shared/ui/icon/icon';
 import { AccountMenu } from './account-menu';
@@ -11,6 +9,7 @@ import { CreateMenu } from './create-menu';
 import { HelpMenu } from './help-menu';
 import { crumbs } from './nav';
 import { ProjectSwitchButton } from './project-switcher';
+import { ThemeMenu } from './theme-menu';
 
 export interface TopBarProps {
   /** 왼쪽 메뉴가 펴져 있는가 — 메뉴 단추의 이름이 따라 바뀐다 */
@@ -64,7 +63,6 @@ function Breadcrumb() {
 
 /** 상단 바 — 왼쪽은 조직과 지금 있는 곳, 오른쪽은 프로필 */
 export function TopBar({ menuOpen, onToggleMenu, me }: TopBarProps) {
-  const { applied, setAppearance } = useTheme();
   // 왼쪽 위는 조직의 정체성이다 — 조직 이름과 이름에서 만든 글자 표지. 아직 모르면 서비스 이름
   const appName = me?.org_name ?? t('app.name');
   // 서비스 관리자 계정의 화면에는 조직의 프로젝트와 에이전트가 나오지 않는다
@@ -103,13 +101,7 @@ export function TopBar({ menuOpen, onToggleMenu, me }: TopBarProps) {
       <div className="ml-auto flex shrink-0 items-center gap-1">
         {member ? <CreateMenu /> : null}
         {member ? <AgentPanelButton /> : null}
-        <IconButton
-          label={t(applied === 'dark' ? 'shell.theme.toLight' : 'shell.theme.toDark')}
-          data-design-id="PG-COM-01:b-theme"
-          onClick={() => setAppearance(toggledAppearance(applied))}
-        >
-          <Icon name={applied === 'dark' ? 'sun' : 'moon'} />
-        </IconButton>
+        <ThemeMenu />
         <HelpMenu />
         <AccountMenu me={me} />
       </div>

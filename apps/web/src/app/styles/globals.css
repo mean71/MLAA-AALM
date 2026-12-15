@@ -226,6 +226,29 @@ body:has(.app-shell) {
 .shell-agent-rail button {
   white-space: normal;
 }
+/* 에이전트 패널 — 목업대로 틀 위에 떠 있는 카드. 색 · 모서리 · 그림자는 토큰으로만 */
+.shell-panel-agent {
+  border: 1px solid var(--mlaa-color-surface-border);
+  border-radius: var(--mlaa-radius-panel);
+  background: linear-gradient(var(--mlaa-color-frame-raised), var(--mlaa-color-frame-bg) 30%);
+  box-shadow: var(--mlaa-shadow-panel);
+  overflow: hidden;
+}
+.shell-panel-agent.shell-panel-overlay {
+  inset: var(--mlaa-space-2) var(--mlaa-space-2) var(--mlaa-space-2) auto;
+  height: auto;
+}
+/* 휴대폰은 전체 폭 시트 — 카드 둘레 없이 화면을 채운다 */
+.shell-panel-agent.shell-panel-sheet {
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+.shell-agent-rail {
+  align-items: center;
+  gap: var(--mlaa-space-2);
+  padding-top: var(--mlaa-space-2);
+}
 .shell-agent-resize {
   position: absolute;
   inset: 0 auto 0 0;
@@ -241,4 +264,75 @@ body:has(.app-shell) {
   padding: var(--mlaa-space-2);
   background: var(--mlaa-color-surface-raised);
   border: 1px solid var(--mlaa-color-surface-border);
+}
+
+/* 정체성 카드 — 조직 · 프로젝트 · 에이전트의 표지 카드. 색은 종류마다 토큰 세 개(시작 · 가운데 · 끝)로만 그린다 */
+.identity-card {
+  position: relative;
+  overflow: hidden;
+  color: var(--mlaa-color-identity-on);
+  border: 1px solid color-mix(in srgb, var(--mlaa-color-identity-on) 14%, transparent);
+  background-image: linear-gradient(
+    135deg,
+    var(--identity-from),
+    var(--identity-via) 55%,
+    var(--identity-to)
+  );
+}
+.identity-card > * {
+  position: relative;
+}
+.identity-card::before {
+  content: '';
+  position: absolute;
+  top: -2.25rem;
+  right: -1.875rem;
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--mlaa-color-identity-on) 18%, transparent);
+  box-shadow:
+    0 0 0 14px color-mix(in srgb, var(--mlaa-color-identity-on) 4%, transparent),
+    0 0 0 30px color-mix(in srgb, var(--mlaa-color-identity-on) 3%, transparent);
+  pointer-events: none;
+}
+button.identity-card:hover,
+a.identity-card:hover {
+  filter: brightness(1.1);
+}
+.identity-card-sub {
+  color: var(--mlaa-color-identity-on-muted);
+}
+.identity-card-org {
+  --identity-from: var(--mlaa-color-identity-org-from);
+  --identity-via: var(--mlaa-color-identity-org-via);
+  --identity-to: var(--mlaa-color-identity-org-to);
+}
+.identity-card-project {
+  --identity-from: var(--mlaa-color-identity-project-from);
+  --identity-via: var(--mlaa-color-identity-project-via);
+  --identity-to: var(--mlaa-color-identity-project-to);
+}
+.identity-card-agent {
+  --identity-from: var(--mlaa-color-identity-agent-from);
+  --identity-via: var(--mlaa-color-identity-agent-via);
+  --identity-to: var(--mlaa-color-identity-agent-to);
+}
+.identity-mark {
+  background: var(--mlaa-color-identity-on);
+}
+.identity-mark-org {
+  color: var(--mlaa-color-identity-org-from);
+}
+.identity-mark-project {
+  color: var(--mlaa-color-identity-project-from);
+}
+.identity-mark-agent {
+  color: var(--mlaa-color-identity-agent-via);
+}
+/* 정체성 카드 끝 */
+
+/* 테마 고르기의 색 견본 — 값은 토큰 생성물이 색 테마마다 낸다 */
+.palette-swatch {
+  background-image: linear-gradient(135deg, var(--palette-swatch-from), var(--palette-swatch-to));
 }

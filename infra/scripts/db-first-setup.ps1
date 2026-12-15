@@ -7,6 +7,7 @@
 # 교체 배포에 새 변경 파일이 있으면 배포 전에 -Stage migrate 만 다시 돌린다.
 # 기본은 미리보기(AWS 읽기만, DB 접속 없음). -Execute 를 붙여야 바꾼다.
 # 필요: AWS 명령줄 v2 · 세션 관리 플러그인 · psql 15 이상 · Java 21 · 게시한 지문과 같은 커밋으로 빌드한 서버 jar
+# 작업 자리(jar 풀기 · 포트 포워딩 로그): -WorkRoot → 환경 변수 MLAA_WORK_ROOT → 시스템 임시 폴더. 쓸 수 없으면 포트 포워딩을 열기 전에 멈춘다.
 # 예) powershell -NoProfile -File infra/scripts/db-first-setup.ps1 -Env test -Profile <관리자 프로필> -AccountLast4 1234 -Jar <서버 jar>
 [CmdletBinding()]
 param(
@@ -17,6 +18,7 @@ param(
     [ValidateSet('all', 'roles', 'migrate', 'marker')][string]$Stage = 'all',
     [string]$JavaHome,
     [ValidateRange(1024, 65535)][int]$LocalPort = 15432,
+    [string]$WorkRoot,
     [switch]$Execute
 )
 $ErrorActionPreference = 'Stop'
@@ -24,7 +26,7 @@ $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 . (Join-Path $PSScriptRoot 'lib/demo-common.ps1')
 
 $script:RolesSql = 'apps/api/src/test/resources/db/bootstrap/roles.sql'
-$script:WorkRoot = 'D:/mlaa-work/tmp/db-first-setup'
+$script:WorkRoot = $null   # 실행 때 Resolve-DemoWorkRoot 가 정한다(드라이브를 박아 두지 않는다)
 $script:PgSslMode = 'require'   # RDS는 암호화 연결만 받는다. 로컬 시험 컨테이너에서만 바꾼다
 
 function Get-JarMigrations([string]$JarPath) {
@@ -103,10 +105,10 @@ function Get-SecretValue {
 
 # 흔한 설치 위치 — 설치 직후 이 터미널의 PATH가 옛것이라 못 찾는 일이 잦다(그때는 위치와 한 줄 고침을 알린다)
 $script:ToolCandidates = @{
-    aws = @('C:\Program Files\Amazon\AWSCLIV2\aws.exe')
-    'session-manager-plugin' = @('C:\Program Files\Amazon\SessionManagerPlugin\bin\session-manager-plugin.exe')
-    psql = @('C:\Program Files\PostgreSQL\*\bin\psql.exe')
-    java = @('C:\Program Files\Eclipse Adoptium\jdk-21*\bin\java.exe', 'C:\Program Files\Microsoft\jdk-21*\bin\java.exe', 'C:\Program Files\Java\jdk-21*\bin\java.exe')
+    aws = @("$env:ProgramFiles\Amazon\AWSCLIV2\aws.exe")
+    'session-manager-plugin' = @("$env:ProgramFiles\Amazon\SessionManagerPlugin\bin\session-manager-plugin.exe")
+    psql = @("$env:ProgramFiles\PostgreSQL\*\bin\psql.exe")
+    java = @("$env:ProgramFiles\Eclipse Adoptium\jdk-21*\bin\java.exe", "$env:ProgramFiles\Microsoft\jdk-21*\bin\java.exe", "$env:ProgramFiles\Java\jdk-21*\bin\java.exe")
 }
 
 function Assert-Tools {
@@ -239,7 +241,8 @@ function Invoke-DbFirstSetup {
     Show-DbSetupPlan $plan $Options.Execute
     if (-not $Options.Execute) { return $plan }
     $java = Assert-Tools $Options
-    New-Item -ItemType Directory -Force -Path $script:WorkRoot | Out-Null
+    $script:WorkRoot = Resolve-DemoWorkRoot $Options.WorkRoot 'tmp/db-first-setup'
+    Write-Host "작업 자리: $($script:WorkRoot)"
     $tunnel = Start-DbTunnel $plan
     try {
         $migratorPw = Get-SecretValue $plan 'db-migrator-password'
@@ -264,6 +267,6 @@ function Invoke-DbFirstSetup {
 if ($MyInvocation.InvocationName -ne '.') {
     $null = Invoke-DbFirstSetup @{
         RepoRoot = $repoRoot; Environment = $Environment; Profile = $Profile; AccountLast4 = $AccountLast4
-        Jar = $Jar; Stage = $Stage; JavaHome = $JavaHome; LocalPort = $LocalPort; Execute = [bool]$Execute
+        Jar = $Jar; Stage = $Stage; JavaHome = $JavaHome; LocalPort = $LocalPort; WorkRoot = $WorkRoot; Execute = [bool]$Execute
     }
 }

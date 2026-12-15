@@ -138,6 +138,7 @@ export function ReportsPage() {
         <input
           type="checkbox"
           className="checkbox size-4"
+          data-design-id="PG-ADM-11:c-sel"
           aria-label={t('ops.rep.pickAll')}
           disabled={shownIds.length === 0}
           checked={shownIds.length > 0 && pickedHere.length === shownIds.length}
@@ -258,7 +259,7 @@ export function ReportsPage() {
                   <span className="pb-2 text-md font-semibold text-text-strong">
                     {t('ops.rep.picked', { n: pickedHere.length })}
                   </span>
-                  <div className="w-40">
+                  <div data-design-id="PG-ADM-11:f-bulk-st" className="w-40">
                     <SelectField
                       label={t('ops.rep.status')}
                       value={bulkStatus}
@@ -273,6 +274,7 @@ export function ReportsPage() {
                     </SelectField>
                   </div>
                   <Button
+                    data-design-id="PG-ADM-11:b-bulk"
                     variant="primary"
                     busy={busy}
                     busyLabel={t('ops.rep.change.busy')}

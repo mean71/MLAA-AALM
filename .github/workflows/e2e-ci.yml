@@ -82,8 +82,10 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('apps/api/gradle.lockfile', 'apps/api/gradle/wrapper/gradle-wrapper.properties', 'apps/api/build.gradle.kts') }}
+          # 앞머리 v2 — 서버 검사가 전체 빌드 뒤에 저장한 캐시만 딱 맞는 것으로 본다(옛 앞머리는 출발점으로만)
+          key: gradle-v2-${{ runner.os }}-${{ hashFiles('apps/api/gradle.lockfile', 'apps/api/gradle/wrapper/gradle-wrapper.properties', 'apps/api/build.gradle.kts') }}
           restore-keys: |
+            gradle-v2-${{ runner.os }}-
             gradle-${{ runner.os }}-
       - name: 의존성 설치(잠금 파일 그대로)
         run: pnpm install --frozen-lockfile

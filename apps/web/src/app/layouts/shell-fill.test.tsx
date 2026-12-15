@@ -132,6 +132,7 @@ test('프로젝트 바꾸기는 이름으로 좁히고, 지금 프로젝트에 �
 
 test('에이전트 패널은 단추로 열고 닫으며, 연결이 없으면 연결하는 법을 알린다', async () => {
   // 한 번 닫아 둔 사람 — 넓은 화면의 첫 열림은 agent-body 시험에서 본다
+  actions = ['P-MCP-CONN'];
   window.localStorage.setItem('mlaa.agent.open', '0');
   renderProject();
   const button = await screen.findByRole('button', { name: '에이전트 패널' });

@@ -152,7 +152,18 @@ function ConnectState({
         {t('shell.agent.connect.pickProject')}
       </p>
     );
-  const { connected, connections } = turns;
+  const { connected, connections, canConnect, permissions } = turns;
+  // 권한을 아직 모르면 기다린다 — 권한이 없으면 연결 조회를 부르지 않고 안내와 요청할 곳만
+  if (!permissions.data) return null;
+  if (!canConnect)
+    return (
+      <>
+        <p data-design-id="PG-COM-22:title" className="leading-body text-text-strong">
+          {t('shell.agent.connect.intro')}
+        </p>
+        <p className="text-sm text-text-muted">{t('shell.agent.connect.noPermission')}</p>
+      </>
+    );
   if (connections.isError && !connections.data)
     return (
       <GroupError

@@ -24,6 +24,7 @@ let actions: string[] = [];
 let nextFails = false;
 let nextCalls = 0;
 let connections: unknown[] = [];
+let connectionCalls = 0;
 
 const NEXT = {
   items: [
@@ -100,7 +101,10 @@ const adapter: AxiosAdapter = (config) => {
     nextCalls += 1;
     return nextFails ? fail(500) : ok(NEXT);
   }
-  if (url === '/api/v1/projects/p1/agent-connections') return ok({ items: connections });
+  if (url === '/api/v1/projects/p1/agent-connections') {
+    connectionCalls += 1;
+    return actions.includes('P-MCP-CONN') ? ok({ items: connections }) : fail(403);
+  }
   if (url === '/api/v1/projects/p1/work-items') {
     const status = new URLSearchParams(query).getAll('filter').join(',');
     return ok(
@@ -117,6 +121,7 @@ beforeEach(() => {
   nextFails = false;
   nextCalls = 0;
   connections = [];
+  connectionCalls = 0;
   window.localStorage.clear();
   client.defaults.adapter = adapter;
 });
@@ -225,6 +230,7 @@ test('패널의 접기 · 닫기는 이름 있는 아이콘 단추다', async ()
 });
 
 test('연결이 없으면 머리에 연결 안내와 세 단계, 연결하는 법으로 가는 길을 보이고 짓지 않은 자리는 없다', async () => {
+  actions = [...actions, 'P-MCP-CONN'];
   renderProject();
   const panel = await screen.findByRole('dialog', { name: '에이전트' });
   expect(
@@ -269,6 +275,7 @@ test('연결이 있으면 머리에 연결 수와 마지막으로 허락한 때�
       revoked_at: '2026-12-02T08:04:00Z',
     },
   ];
+  actions = [...actions, 'P-MCP-CONN'];
   renderProject();
   const panel = await screen.findByRole('dialog', { name: '에이전트' });
   expect(
@@ -289,4 +296,23 @@ test('패널을 닫았다 다시 펼치면 묶음을 새로 읽는다', async ()
   fireEvent.click(screen.getByRole('button', { name: '에이전트 패널' }));
   await screen.findByRole('dialog', { name: '에이전트' });
   await waitFor(() => expect(nextCalls).toBeGreaterThan(before));
+});
+
+test('연결 권한이 없는 구성원은 연결 조회를 부르지 않고, 안내와 권한을 요청할 곳을 본다', async () => {
+  renderProject();
+  const panel = await screen.findByRole('dialog', { name: '에이전트' });
+  expect(
+    await within(panel).findByText(
+      '에이전트를 연결할 권한이 없습니다 — 소유자 계정이나 역할을 줄 수 있는 관리자에게 이 프로젝트의 「에이전트 연결 맺기 · 끊기」 권한을 요청하세요',
+    ),
+  ).toBeInTheDocument();
+  expect(
+    within(panel).getByText(
+      '내 PC의 AI 도구를 이 프로젝트에 연결하면, AI가 일정의 작업을 받아 초안 · 링크 · 상태를 기록하고 여기에 보입니다',
+    ),
+  ).toBeInTheDocument();
+  expect(within(panel).queryByRole('link', { name: '연결하는 법' })).toBeNull();
+  await within(panel).findByRole('table', { name: '지금 시작할 수 있는 일' });
+  expect(within(panel).queryByText('이 묶음을 불러오지 못했습니다')).toBeNull();
+  expect(connectionCalls).toBe(0);
 });

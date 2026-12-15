@@ -51,6 +51,8 @@ export const messages = {
   'shell.agent.connect.step2': 'AI 도구에 등록',
   'shell.agent.connect.step3': '브라우저에서 허락',
   'shell.agent.connect.howto': '연결하는 법',
+  'shell.agent.connect.noPermission':
+    '에이전트를 연결할 권한이 없습니다 — 소유자 계정이나 역할을 줄 수 있는 관리자에게 이 프로젝트의 「에이전트 연결 맺기 · 끊기」 권한을 요청하세요',
   'shell.agent.connect.pickProject': '프로젝트를 열면 연결할 수 있습니다',
   'shell.agent.connected': '연결 {n} · 마지막으로 허락한 때 {time}',
   'shell.agent.flow': '진행',

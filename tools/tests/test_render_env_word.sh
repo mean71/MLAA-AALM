@@ -31,4 +31,10 @@ FAKE_MODE=denied; expect "읽기 오류 → 멈춤" 1 ""
 grep -q '^  echo "MLAA_AGENT_MCP_ENABLED=${agent_entry}"$' "$src" || { echo "실패: 환경 파일에 켜기 줄이 없다" >&2; exit 1; }
 grep -q '^\[ -n "\$agent_entry" \] || agent_entry="false"$' "$src" || { echo "실패: 값이 없을 때 false를 적지 않는다" >&2; exit 1; }
 passed=$((passed + 2))
+# 문제 보고의 서비스 버전 — 이미지 지문 앞 12자를 환경 파일에 적는다(본문과 같은 줄을 그대로 돌려 본다)
+grep -q '^  echo "MLAA_OPERATOR_REPORT_SERVICE_VERSION=${service_version}"$' "$src" || { echo "실패: 환경 파일에 서비스 버전 줄이 없다" >&2; exit 1; }
+IMAGE="000000000000.dkr.ecr.ap-northeast-2.amazonaws.com/mk1-test-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+eval "$(grep -E '^service_version=' "$src")"
+[ "$service_version" = "0123456789ab" ] || { echo "실패: 서비스 버전이 지문 앞 12자가 아니다('$service_version')" >&2; exit 1; }
+passed=$((passed + 2))
 echo "환경 파일 낱말 값 검사: 통과 ${passed}, 실패 0 (AWS 호출 없음)"

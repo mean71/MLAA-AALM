@@ -97,6 +97,9 @@ signup_per_account="$(get_optional_number signup-sends-per-account)" || exit "$P
 # 에이전트 입구 켜기(설정 값 목록 S-87) — 낱말 true · false만, 없으면 꺼짐. 끄고 켜기는 SSM 값만 바꾸고 같은 지문으로 다시 띄운다
 agent_entry="$(get_optional_word agent-mcp-enabled true false)" || exit "$PRE_FAIL"
 [ -n "$agent_entry" ] || agent_entry="false"
+# 문제 보고에 붙는 서비스 버전(설정 값 목록 S-93) — 이 배포의 이미지 지문 앞 12자. 배포 기록의 지문과 견주어 어느 출시에서 온 보고인지 가른다
+service_version="${IMAGE##*@sha256:}"
+service_version="${service_version:0:12}"
 admin_name=""; admin_email=""
 if [ "$MODE" != "deploy" ]; then
   # 담당이 넣는 개인 값 — 없으면 설치하지 않는다(서버도 빈 값이면 멈추지만 여기서 까닭을 먼저 알린다)
@@ -117,6 +120,7 @@ fi
   if [ -n "$signup_per_source" ]; then echo "MLAA_SIGNUP_CODE_SENDS_PER_SOURCE=${signup_per_source}"; fi
   if [ -n "$signup_per_account" ]; then echo "MLAA_SIGNUP_CODE_SENDS_PER_ACCOUNT=${signup_per_account}"; fi
   echo "MLAA_AGENT_MCP_ENABLED=${agent_entry}"
+  echo "MLAA_OPERATOR_REPORT_SERVICE_VERSION=${service_version}"
   echo "MLAA_SERVER_ID=${SERVER_ID}"
   if [ "$MODE" != "deploy" ]; then
     echo "MLAA_BOOTSTRAP_RUN=first-admin"

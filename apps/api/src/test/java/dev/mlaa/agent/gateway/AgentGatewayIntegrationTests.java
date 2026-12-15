@@ -2,6 +2,7 @@ package dev.mlaa.agent.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -43,6 +44,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** 에이전트 관문 — 도구는 시험 대역으로 두고 관문이 지키는 것(프로젝트 고정 · 행위 허용 · 접근 기록 · 한도)을 본다. */
@@ -52,7 +55,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "mlaa.agent.per-organization=100",
       "mlaa.agent.heavy-per-connection=2",
       "mlaa.agent.concurrent-per-connection=1",
-      "mlaa.agent.concurrent-total=2"
+      "mlaa.agent.concurrent-total=2",
+      "mlaa.agent.statement-timeout=300ms"
     })
 @AutoConfigureMockMvc
 @Import({LocalContainers.class, CapturingMail.class, AgentGatewayIntegrationTests.Tools.class})
@@ -211,6 +215,20 @@ class AgentGatewayIntegrationTests {
     }
 
     @Bean
+    ToolDefinition sleepRead(JdbcTemplate jdbc) {
+      return new Fake(
+          "sleep_read",
+          "P-VIEW-CONTENT",
+          false,
+          false,
+          call -> null,
+          (c, call) -> {
+            jdbc.queryForObject("select pg_sleep(2)::text", String.class);
+            return ToolResult.of(Map.of("ok", true));
+          });
+    }
+
+    @Bean
     ToolDefinition failTool() {
       return new Fake(
           "fail_tool",
@@ -230,6 +248,8 @@ class AgentGatewayIntegrationTests {
   @Autowired AuthProperties auth;
   @Autowired SessionProperties sessionProperties;
   @Autowired AgentGateway gateway;
+  @Autowired JdbcTemplate jdbc;
+  @Autowired PlatformTransactionManager transactions;
 
   private PasskeyFlows flows;
   private Cookie owner;
@@ -558,6 +578,31 @@ class AgentGatewayIntegrationTests {
         .isInstanceOf(IllegalStateException.class);
 
     assertThat(rows(c)).containsExactly("fail_tool|P-VIEW-CONTENT|실패|-|-");
+  }
+
+  @Test
+  void 도구의_DB_문이_시간_상한을_넘으면_DB가_멈추고_실패_한_줄을_남기며_다음_트랜잭션에는_남지_않는다() throws Exception {
+    AgentConnection c = connection(admin, project, true);
+
+    Throwable thrown = catchThrowable(() -> gateway.call(c, call("sleep_read", Map.of())));
+
+    assertThat(sqlStates(thrown)).contains("57014");
+    assertThat(rows(c)).containsExactly("sleep_read|P-VIEW-CONTENT|실패|-|-");
+    // 상한은 그 트랜잭션에만 — 같은 연결 풀의 다음 트랜잭션(사람 요청)은 오래 걸리는 문도 끝까지 돈다
+    String slept =
+        new TransactionTemplate(transactions)
+            .execute(status -> jdbc.queryForObject("select pg_sleep(0.6)::text", String.class));
+    assertThat(slept).isNotNull();
+  }
+
+  private static List<String> sqlStates(Throwable e) {
+    List<String> states = new java.util.ArrayList<>();
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t instanceof java.sql.SQLException sql) {
+        states.add(sql.getSQLState());
+      }
+    }
+    return states;
   }
 
   @Test

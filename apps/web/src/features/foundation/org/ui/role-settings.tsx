@@ -39,6 +39,7 @@ import {
 } from '../model/roles';
 import { keepsRequestKey, serverReason } from './server-reason';
 import { formatWhen } from '../../../../shared/lib/when';
+import { LeaveConfirm, useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 const FILTERS = ['all', 'product', 'org', 'scope-org', 'scope-project', 'approver'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -184,6 +185,25 @@ export function RoleSettings({
   const role = all.find((item) => item.id === selected) ?? null;
   const productCount = all.filter((item) => item.product_role).length;
 
+  const dirty = (() => {
+    if (!editing) {
+      return false;
+    }
+    if (editing.roleId === null) {
+      return editing.name.trim() !== '' || editing.allowed.size > 0 || editing.grantable.size > 0;
+    }
+    if (!role) {
+      return true;
+    }
+    const a = diff(allowedOf(role), editing.allowed);
+    const g = diff(new Set(role.grantable_actions ?? []), editing.grantable);
+    return (
+      a.added.length + a.removed.length + g.added.length + g.removed.length > 0 ||
+      editing.name !== role.name
+    );
+  })();
+  useEditGuard(dirty);
+
   if (roles.isError || catalog.isError) {
     return (
       <ErrorState
@@ -242,24 +262,6 @@ export function RoleSettings({
     setFailure(null);
     setNameError(null);
   };
-
-  const dirty = (() => {
-    if (!editing) {
-      return false;
-    }
-    if (editing.roleId === null) {
-      return editing.name.trim() !== '' || editing.allowed.size > 0 || editing.grantable.size > 0;
-    }
-    if (!role) {
-      return true;
-    }
-    const a = diff(allowedOf(role), editing.allowed);
-    const g = diff(new Set(role.grantable_actions ?? []), editing.grantable);
-    return (
-      a.added.length + a.removed.length + g.added.length + g.removed.length > 0 ||
-      editing.name !== role.name
-    );
-  })();
 
   // 칸이 바뀌면 펼친 확인은 닫는다 — 다시 확인해야 저장한다
   const changed = (next: Editing) => {
@@ -899,17 +901,7 @@ export function RoleSettings({
                     ) : null}
                     <div className="flex flex-wrap justify-end gap-2">
                       {asking === 'discard' ? (
-                        <div
-                          role="group"
-                          aria-label={t('common.discardAsk')}
-                          className="flex flex-wrap items-center gap-2"
-                        >
-                          <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
-                          <Button variant="danger" onClick={closeEdit}>
-                            {t('common.discard')}
-                          </Button>
-                          <Button onClick={() => setAsking(null)}>{t('common.keepEditing')}</Button>
-                        </div>
+                        <LeaveConfirm onDiscard={closeEdit} onStay={() => setAsking(null)} />
                       ) : (
                         <>
                           <Button

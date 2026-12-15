@@ -1,6 +1,7 @@
 package dev.mlaa.agent.gateway;
 
 import dev.mlaa.agent.policy.AgentLimits;
+import dev.mlaa.agent.policy.AgentProperties;
 import dev.mlaa.agent.policy.AgentRejection;
 import dev.mlaa.foundation.audit.toolcall.ToolCallLog;
 import dev.mlaa.foundation.audit.toolcall.ToolCallLog.Refusal;
@@ -38,6 +39,7 @@ public class AgentGateway {
   private final RecordAccess records;
   private final ToolCallLog log;
   private final AgentLimits limits;
+  private final AgentProperties properties;
   private final DbScope scope;
   private final Clock clock;
   private final PlatformTransactionManager transactions;
@@ -48,6 +50,7 @@ public class AgentGateway {
       RecordAccess records,
       ToolCallLog log,
       AgentLimits limits,
+      AgentProperties properties,
       DbScope scope,
       Clock clock,
       PlatformTransactionManager transactions) {
@@ -56,6 +59,7 @@ public class AgentGateway {
     this.records = records;
     this.log = log;
     this.limits = limits;
+    this.properties = properties;
     this.scope = scope;
     this.clock = clock;
     this.transactions = transactions;
@@ -222,6 +226,8 @@ public class AgentGateway {
     template.setReadOnly(!tool.writes());
     return template.execute(status -> {
       scope.organization(connection.organizationId());
+      // 도구 하나가 DB를 오래 붙잡지 않게 — 넘는 문은 DB가 멈추고 호출은 실패로 남는다(사람 요청에는 걸지 않는다)
+      scope.statementTimeout(properties.statementTimeout());
       ToolResult result = tool.run(connection, call);
       if (preview) {
         status.setRollbackOnly();

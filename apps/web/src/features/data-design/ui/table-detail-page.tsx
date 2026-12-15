@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Link, useBlocker, useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
@@ -23,7 +23,13 @@ import {
 } from '../../foundation/records';
 import { RecordHistoryPanel } from '../../overview';
 import { TraceLinksPanel } from '../../trace';
-import { useDataDesignStale, useIncoming, useModel, useTableDetail } from '../api/data-design';
+import {
+  useDataDesignStale,
+  useIncoming,
+  useModel,
+  useStoreNames,
+  useTableDetail,
+} from '../api/data-design';
 import {
   columnList,
   parentNeed,
@@ -42,6 +48,7 @@ import { ChangeRequestPanel } from './change-request-panel';
 import { DesignWritePanel } from './design-write';
 import { LineHistory, type LineKind } from './line-history';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 /** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 · 제약 · 색인 하나(새로 · 고침) */
 type Editing =
@@ -77,6 +84,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   const detail = useTableDetail(tableId, !gone);
   const record = useRecord({ path: { record_id: tableId } }, { retry: false, enabled: !gone });
   const model = useModel(projectId);
+  const storeId = detail.data?.table?.field_values?.['tbl.store'] ?? '';
+  const storeName = useStoreNames(storeId ? [storeId] : []);
   const incoming = useIncoming(tableId, !gone);
   const navigate = useNavigate();
   const stale = useDataDesignStale(projectId);
@@ -95,17 +104,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   const [staged, setStaged] = useState<StagedChange[] | null>(null);
   const refresh = useRecordWriteRefresh(projectId);
   const holding = (staged?.length ?? 0) > 0;
-  // 담은 바뀜이 있는데 화면을 뜨면 사라진다 — 다른 화면으로 가기 전에 한 번 묻는다(같은 화면의 탭 · 거르기는 묻지 않음)
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      holding && currentLocation.pathname !== nextLocation.pathname,
-  );
-  useEffect(() => {
-    if (!holding) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [holding]);
+  // 담은 바뀜이 있는데 화면을 뜨면 사라진다 — 공통 틀이 다른 화면으로 가기 전에 한 번 묻는다
+  const holdGuard = useEditGuard(holding);
   const names = new Map(
     (model.data?.tables ?? []).map((table) => [
       table.id,
@@ -198,6 +198,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
     opened?.kind === kind && rows.some((row) => row.id === opened.id) ? (
       <LineHistory
         projectId={projectId}
+        canWrite={canWrite}
         kind={kind}
         recordId={opened.id}
         name={name(opened.id)}
@@ -362,6 +363,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                 // 같은 범위는 낡음만 표시하고 정의서로 간다(옮겨 간 화면이 열리며 새로 읽는다)
                 flushSync(() => setGone(true));
                 void stale();
+                // 테이블을 옮겼으니 담아 둔 바뀜은 갈 곳이 없다 — 정의서로 묻지 않고 간다
+                holdGuard.release();
                 void navigate(tabPath(base, 'tables'));
                 return;
               }
@@ -392,21 +395,6 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
             </>
           ) : null}
         </p>
-      ) : null}
-      {blocker.state === 'blocked' ? (
-        <div
-          role="group"
-          aria-label="담은 바뀜을 두고 떠날까요"
-          className="mb-3 flex flex-col gap-2 rounded-lg border border-tone-warning-border bg-tone-warning-bg p-3"
-        >
-          <p>담은 바뀜이 아직 올라가지 않았습니다 — 떠나면 사라집니다</p>
-          <div className="flex gap-2">
-            <Button variant="danger" onClick={() => blocker.proceed()}>
-              떠나기
-            </Button>
-            <Button onClick={() => blocker.reset()}>머물기</Button>
-          </div>
-        </div>
       ) : null}
       {proposing ? (
         <ChangeRequestPanel
@@ -492,7 +480,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                 <RecordFieldRow
                   designId="PG-DSN-22-T1:f-store"
                   label="저장 위치"
-                  value={values?.['tbl.store'] ? '이어짐' : '미정'}
+                  value={values?.['tbl.store'] ? storeName(values['tbl.store']) : '미정'}
                 />
                 <RecordFieldRow
                   designId="PG-DSN-22-T1:f-schema"
@@ -955,6 +943,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
         />
       ) : (
         <RecordHistoryPanel
+          canWrite={canWrite}
           key={tableId}
           projectId={projectId}
           recordId={tableId}

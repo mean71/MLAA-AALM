@@ -77,6 +77,8 @@ final class AuditBasisText {
         words.add("패스키 승인");
       } else if (part.startsWith("줄=") && pairs.containsKey("내보내기")) {
         words.add(part.substring(at + 1) + "줄");
+      } else if (part.startsWith("되돌린 버전=")) {
+        words.add("버전 " + part.substring(at + 1) + "(으)로 되돌림");
       } else if (part.startsWith("설치 명령")) {
         words.add("설치 명령");
       }

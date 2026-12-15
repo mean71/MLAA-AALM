@@ -12136,7 +12136,7 @@
     },
     "x-mlaa-checks": [
      "칸 값은 미리 정한 형식만(형식이 아니면 이유를 보이고 저장 안 함)",
-     "비밀값 모양은 저장 막음 / 경로 원문·코드 조각은 경고 뒤 사람이 확인하면 저장",
+     "비밀값 모양은 저장 막음 / 경로 원문·코드 조각은 경고 뒤 사람이 확인하면 저장 ※ 지금 구현: 비밀값 모양 검사는 에이전트 쓰기와 문제 보고에서만 막는다 — 사람이 웹에서 하는 이 쓰기에는 아직 없다",
      "본 버전 = 지금 버전이 아니면 저장하지 않고 충돌로 보임(덮어쓰지 않음)",
      "초안 고치기는 그 기록 종류의 쓰기 권한이 있으면 됨 — 담당 조건 없음(만들기도 권한만), 승인본은 변경 요청으로만(0023 3-2-a)",
      "같은 요청 ID는 한 번만 적용(주체가 다르면 다른 요청)",
@@ -12164,7 +12164,7 @@
      "열린 결정 요청·수정 요청의 검토 의존 범위 안에서 바뀐 것이 있으면(그 대상·항목 종류·조회 범위 안의 바뀜·추가·삭제 — 범위가 비면 그 대상 전체) 같은 처리에서 그 요청에 재확인 대상을 만듦(원인 = 바뀐 기록·버전·항목) — 판정 데이터 \"재확인 제외 칸\"에 든 칸만 바뀌었으면 만들지 않음, 같은 원인·대상의 열린 항목이 있으면 더하지 않음. 승인·발행은 이 규칙 밖(대상 버전 고정 그대로)",
      "그 기록의 프로젝트가 보관 상태면 거부 — 보관한 프로젝트는 읽기만 되고 복원해야 다시 고친다(거부도 감사에 남김)",
      "휴지통에 있거나 영구 삭제된 기록에는 쓰지 못함 — 휴지통의 기록은 복원한 뒤에",
-     "7판: 설명은 공통 입력(종류 무관, 20000자 — 업무 글자 수). 비밀값 모양 검사는 다른 글 칸과 같음",
+     "7판: 설명은 공통 입력(종류 무관, 20000자 — 업무 글자 수). 비밀값 모양 검사는 다른 글 칸과 같음 ※ 지금 구현: 비밀값 모양 검사는 에이전트 쓰기와 문제 보고에서만 막는다 — 사람이 웹에서 하는 이 쓰기에는 아직 없다",
      "7판: 요구사항 문서 — rg.no를 보내면 422 schema_violation(번호는 서버가 매기고 응답 · 조회의 no로). rg.status 생략 = 후보, 승인을 보내면 422 value_check_failed(승인은 사람 승인으로만)",
      "7판: 요구 — rqa.area는 코드(데이터 · 보안 · 성능) 겹침 없이 여럿, 생략 = []. req.driver는 독립 boolean(생략 = false). 다루는 요소 · 결정 링크와 무관",
      "7판: 프로젝트의 공통 기능 영역은 프로젝트 만들기가 만든다 — 이 연산으로 공통 영역을 따로 만들지 않음"
@@ -12559,7 +12559,7 @@
     },
     "x-mlaa-checks": [
      "칸 값은 미리 정한 형식만(형식이 아니면 이유를 보이고 저장 안 함)",
-     "비밀값 모양은 저장 막음 / 경로 원문·코드 조각은 경고 뒤 사람이 확인하면 저장",
+     "비밀값 모양은 저장 막음 / 경로 원문·코드 조각은 경고 뒤 사람이 확인하면 저장 ※ 지금 구현: 비밀값 모양 검사는 에이전트 쓰기와 문제 보고에서만 막는다 — 사람이 웹에서 하는 이 쓰기에는 아직 없다",
      "본 버전 = 지금 버전이 아니면 저장하지 않고 충돌로 보임(덮어쓰지 않음)",
      "초안 고치기는 그 기록 종류의 쓰기 권한이 있으면 됨 — 담당 조건 없음(만들기도 권한만), 승인본은 변경 요청으로만(0023 3-2-a)",
      "같은 요청 ID는 한 번만 적용(주체가 다르면 다른 요청)",
@@ -13436,6 +13436,217 @@
      "승인본 기록이면 직접 되살리지 않고 변경 요청으로",
      "그 기록의 프로젝트가 보관 상태면 거부 — 보관한 프로젝트는 읽기만 되고 복원해야 다시 고친다(거부도 감사에 남김)",
      "휴지통 복원은 그 기록 종류의 쓰기 권한이 있는 사람 · 휴지통 보존 기간 안(영구 삭제 전)일 때만(0023 11-6)"
+    ],
+    "parameters": [
+     {
+      "name": "record_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     },
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ]
+   }
+  },
+  "/api/v1/records/{record_id}/revert": {
+   "post": {
+    "operationId": "post_records_record_id_revert",
+    "tags": [
+     "기록 엔진"
+    ],
+    "summary": "이 판으로 되돌리기 — 지난 버전 하나의 내용(제목 · 본문 · 저장소 주소 · 칸 값 · 딸린 줄)으로 새 버전(지금 버전 + 1)을 쌓는다. 사이의 버전과 옛 버전은 그대로 두고, 감사 기록에 어느 버전으로 되돌렸는지 남긴다(거부도 남김). 지움의 되돌림(휴지통에서 꺼내기 · 폐기 복원)은 복원 연산(post_records_record_id_restore)으로 한다(0023 11-22)",
+    "x-mlaa-definition": "CMD-0023-14",
+    "x-mlaa-action": "P-*-WRITE",
+    "x-mlaa-wave": 1,
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "version": {
+           "type": "integer"
+          },
+          "line_keys": {
+           "$ref": "#/components/schemas/LineKeyMap"
+          }
+         },
+         "description": "바뀐 대상의 ID와 새 버전 번호(버전이 없는 대상은 id만)"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "409": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "version_conflict",
+       "request_in_progress"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "x-mlaa-action-note": "P-*-WRITE(고치기와 같은 행위 — 0023 3-4)",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "base_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "내가 본 버전 — 지금 버전과 다르면 409 version_conflict",
+          "x-mlaa-item": "DI-268"
+         },
+         "to_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "되돌릴 버전 — 이 버전의 내용으로 새 버전을 쌓는다. 없는 버전은 404, 지금 버전이거나 내용이 지금과 같으면 422",
+          "x-mlaa-item": "DI-145"
+         }
+        },
+        "required": [
+         "base_version",
+         "to_version"
+        ]
+       }
+      }
+     }
+    },
+    "x-mlaa-checks": [
+     "고치기와 같은 권한(그 기록 종류의 쓰기 행위) — 다른 행위로 판정하는 칸이 달라지면 그 행위의 권한도 함께 봄(쓰기 권한은 늘 봄)",
+     "본 버전 = 지금 버전이 아니면 저장하지 않고 충돌로 보임(409 version_conflict — 덮어쓰지 않음)",
+     "지금 버전이 승인본이면 직접 되돌리지 않고 변경 요청으로(422)",
+     "휴지통에 있는 기록이면 거부(먼저 꺼냄) · 지금 버전이나 되돌릴 버전이 폐기 상태면 거부(범위에서 빼기 · 복원은 지우기 · 복원 연산으로) · 되돌릴 버전의 상태 칸이 승인인데 지금은 아니면 거부(승인은 승인 절차로만)",
+     "되돌릴 버전이 없으면 404 · 되돌릴 버전이 지금 버전이거나 내용이 지금 버전과 같으면 새 버전을 만들지 않고 422",
+     "되돌릴 버전의 내용을 지금 종류 정의 · 가리키는 기록 검사에 다시 통과시킴 — 지금은 받지 않는 값이거나 가리키던 기록이 휴지통에 있으면 422와 까닭",
+     "딸린 줄은 되돌릴 버전의 줄 ID 그대로 — 걷어냈던 줄이 같은 줄 ID · 같은 번호로 돌아온다",
+     "그 기록의 프로젝트가 보관 상태면 거부 — 보관한 프로젝트는 읽기만 되고 복원해야 다시 고친다(거부도 감사에 남김)",
+     "같은 요청 ID는 한 번만 적용(주체가 다르면 다른 요청)",
+     "에이전트 연결도 같은 연산 · 같은 판정(0023 11-23)"
     ],
     "parameters": [
      {
@@ -14452,7 +14663,7 @@
     "x-mlaa-checks": [
      "대상마다 그 기록 종류의 쓰기 권한(제안자는 그 종류의 쓰기 권한자 누구나) — 보기 권한만으로는 제안하지 못함",
      "대상마다 제안의 본 버전이 그 기록의 지금 버전인지 · 같은 대상을 두 번 넣지 않음(INV-185)",
-     "새 버전 내용의 칸을 사전 검사(형식·비밀값 모양)",
+     "새 버전 내용의 칸을 사전 검사(형식·비밀값 모양) ※ 지금 구현: 비밀값 모양 검사는 에이전트 쓰기와 문제 보고에서만 막는다 — 사람이 웹에서 하는 이 쓰기에는 아직 없다",
      "승인본을 직접 고치려 하면 거부하고 변경 요청으로 안내",
      "에이전트 주체: 바뀌는 칸의 새 값은 글 칸을 허용하되 결정 요청 글과 같은 검사(칸별 길이 상한·비밀값·코드·경로 모양 거부·평문 표시·MCP 도구 출력에만 글 출처 표지), 그 밖의 칸은 열거형·ID·해시·숫자만",
      "에이전트 주체는 승인·반려를 하지 못함 — 승인본은 변경 요청까지만",
@@ -15481,7 +15692,7 @@
     },
     "x-mlaa-checks": [
      "반려 권한(P-BASELINE-REJECT)이 없으면 거부하고 감사에 남김",
-     "반려 사유 글은 값 검사 — 비밀값 모양이면 저장하지 않음(요구 줄 없음 —, 스펙에 없는 경우로 넘김)",
+     "반려 사유 글은 값 검사 — 비밀값 모양이면 저장하지 않음(요구 줄 없음 —, 스펙에 없는 경우로 넘김) ※ 지금 구현: 비밀값 모양 검사는 에이전트 쓰기와 문제 보고에서만 막는다 — 사람이 웹에서 하는 이 쓰기에는 아직 없다",
      "7판: 반려 사유는 선택 — 생략 · null · 빈 글이어도 반려됨(빈 글은 비움으로 저장). 옛 사유 원문은 그대로"
     ],
     "parameters": [
@@ -19897,7 +20108,7 @@
     "tags": [
      "기록 엔진(물결 1에 더함)"
     ],
-    "summary": "기록 여러 건을 한 처리로 만들기 · 고치기 · 범위에서 빼기 · 휴지통으로 옮기기(ERD 편집 · 여러 줄 한 번에 — 요구 0023 11-12 · 11-13). 일부만 성공할 수 있으니 201이어도 건마다 status를 본다",
+    "summary": "기록 여러 건을 한 처리로 만들기 · 고치기 · 범위에서 빼기 · 휴지통으로 옮기기(ERD 편집 · 여러 줄 한 번에 — 요구 0023 11-12 · 11-13). 지금은 한 건이라도 거부되면 아무것도 저장하지 않는다(422) — 건마다 status는 「되는 것만」을 연 뒤에 갈린다",
     "x-mlaa-definition": "CMD-0023-01",
     "x-mlaa-action": "P-*-WRITE",
     "x-mlaa-wave": 1,
@@ -20195,9 +20406,10 @@
      "7판: 건마다 권한 · 기준 버전 · 승인본 분기를 따로 판정. 설명 · Git 링크 · 경고 확인은 기록 만들기 · 고치기와 같은 형 · 생략 규칙",
      "7판: 공통 기능 영역을 휴지통 · 범위에서 빼기 · 폐기로 보내는 건은 거부(그 건 status 거부)",
      "일괄 규칙: 지금은 mode 「전부 아니면 없음」만 받는다 — 「되는 것만」은 다음 릴리스에 열고 그 전에는 422 value_check_failed(값은 계약에 남겨 둠)",
+     "일괄 규칙: 지금은 op 「만들기」 · 「고치기」만 받는다 — 「범위에서 빼기」 · 「휴지통으로」 · 「칸 고치기」는 다음 릴리스에 열고 그 전에는 그 건 때문에 요청 전부 422(값은 계약에 남겨 둠). 지우기는 기록마다 지우기 연산(post_records_record_id_delete)으로, 칸만 고칠 때는 「고치기」로 값 묶음을 통째 보낸다",
      "일괄 규칙: 승인본이 대상인 건이 하나라도 있으면 요청 전부 422(승인본은 변경 요청으로 — 결과 상태 「변경 요청으로」는 「되는 것만」을 열 때 함께 쓴다). 「되는 것만」을 연 뒤에도 서로 가리키는 건(새 기록을 가리키는 칸 · 상위 · 링크) · 승인본 대상 건이 있는 요청은 언제나 전부 되돌린다",
      "일괄 규칙: 고치기 · 칸 고치기는 건마다 base_version 필수 — 지금 버전과 다르면 그 건은 409",
-     "일괄 규칙: 칸 고치기는 changes(칸 경로 → 새 값 — 변경 요청의 바뀌는 칸과 같은 꼴)로 바꿀 칸만 보낸다. field_values는 보내지 않는다(보내면 422). 한 건 안에서 같은 경로를 두 번 쓰거나 줄을 빼면서 그 줄의 칸을 고치면 422",
+     "일괄 규칙(「칸 고치기」를 연 뒤): 칸 고치기는 changes(칸 경로 → 새 값 — 변경 요청의 바뀌는 칸과 같은 꼴)로 바꿀 칸만 보낸다. field_values는 보내지 않는다(보내면 422). 한 건 안에서 같은 경로를 두 번 쓰거나 줄을 빼면서 그 줄의 칸을 고치면 422",
      "일괄 규칙: 오류의 칸 경로는 /items/<순번>/…(요청 차례, 0부터) — 건의 problem.errors[].field와 전부 되돌린 422의 errors[].field가 같은 꼴",
      "일괄 규칙: 한 요청 최대 500건(정책 값 — 계약 상한). 감사는 묶음 한 줄 + 건마다 대상"
     ]
@@ -28120,6 +28332,441 @@
     "x-mlaa-hand": true
    }
   },
+  "/api/v1/ops/reports": {
+   "get": {
+    "operationId": "get_ops_reports",
+    "tags": [
+     "서비스 관리"
+    ],
+    "x-mlaa-wave": 3,
+    "summary": "서비스 관리 — 문제 보고 접수 목록(새로 온 것이 위)과 처리 상태마다 건수",
+    "x-mlaa-definition": "Q-0040-01",
+    "x-mlaa-definition-note": "결과 칸 가운데 문의 ID · 종류 · 제목 · 내용 · 버전 정보 · 작성자 · 작성 시각 · 처리 상태만(답변 · 결과 통지 칸은 아직) · 종류는 일반 문의 · 개선 의견 · 조건은 처리 상태 하나 — 조회 정의 원천 보완 대상",
+    "x-mlaa-action": "P-OP-REPORT-HANDLE",
+    "parameters": [
+     {
+      "name": "filter",
+      "in": "query",
+      "required": false,
+      "description": "상태 하나 — status:열린 것(닫힘이 아닌 것) · status:접수됨 · status:확인 중 · status:답함 · status:닫힘. 없으면 모두",
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     {
+      "$ref": "#/components/parameters/page"
+     },
+     {
+      "$ref": "#/components/parameters/size"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OpsReportPage"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "x-mlaa-checks": [
+     "계정 종류가 서비스 관리자가 아니면 404 not_visible(없는 주소와 같은 답)",
+     "판정은 계정 종류가 서비스 관리자이고 범위가 서비스인 역할 할당이 P-OP-REPORT-HANDLE을 허용할 때만(둘 다 봄) — 할당을 회수하면 다음 판정부터 403",
+     "앱 DB 계정은 다른 조직의 보고를 직접 읽지 않음 — 접수 목록 · 건수 · 상태 바꾸기는 DB 함수(계정 종류 · 서비스 범위 할당을 표에서 다시 확인)로만",
+     "조직의 기획 내용은 싣지 않음 — 보낸 글 · 버전 정보 · 보낸 사람의 표시 이름뿐"
+    ],
+    "x-mlaa-hand": true
+   }
+  },
+  "/api/v1/ops/reports/status": {
+   "post": {
+    "operationId": "post_ops_reports_status",
+    "tags": [
+     "서비스 관리"
+    ],
+    "x-mlaa-wave": 3,
+    "summary": "서비스 관리 — 문제 보고의 처리 상태를 바꾼다(여러 건을 한 번에 · 바꿈마다 조직 밖 사건 한 줄)",
+    "x-mlaa-definition": "CMD-0040-01",
+    "x-mlaa-definition-note": "처리 상태 바꾸기만(답변 등록 · 보고자 통지는 아직) · 여러 건을 한 번에 — 쓰기 정의 원천 보완 대상",
+    "x-mlaa-action": "P-OP-REPORT-HANDLE",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OpsReportStatusChange"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "성공 — 이미 그 상태이거나 없는 보고는 바꾸지 않고 수로 알림",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OpsReportStatusChanged"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "description": "다시 할 수 있을 때까지 초",
+        "schema": {
+         "type": "integer"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "x-mlaa-checks": [
+     "계정 종류가 서비스 관리자가 아니면 404 not_visible(없는 주소와 같은 답)",
+     "판정은 계정 종류가 서비스 관리자이고 범위가 서비스인 역할 할당이 P-OP-REPORT-HANDLE을 허용할 때만(둘 다 봄) — 할당을 회수하면 다음 판정부터 403",
+     "앱 DB 계정은 다른 조직의 보고를 직접 읽지 않음 — 접수 목록 · 건수 · 상태 바꾸기는 DB 함수(계정 종류 · 서비스 범위 할당을 표에서 다시 확인)로만",
+     "조직의 기획 내용은 싣지 않음 — 보낸 글 · 버전 정보 · 보낸 사람의 표시 이름뿐",
+     "바뀐 보고마다 조직 밖 사건 「문제 보고 상태 바꿈」 한 줄(바꾼 계정 · 시각 · 앞 상태 → 새 상태)"
+    ],
+    "x-mlaa-hand": true
+   }
+  },
+  "/api/v1/reports": {
+   "post": {
+    "operationId": "post_reports",
+    "tags": [
+     "문제 보고"
+    ],
+    "x-mlaa-wave": 3,
+    "summary": "문제 보고 · 개선 의견을 보낸다(로그인한 사람 — 제목 · 내용과 보던 화면의 주소 · 버전 정보가 서비스 관리의 접수 목록에 쌓인다)",
+    "x-mlaa-definition": "CMD-0009-01",
+    "x-mlaa-definition-note": "종류는 일반 문의 · 개선 의견 둘만 받음(개인정보 요청 · 조직 폐쇄 · 이의제기는 아직) · 요청 ID는 본문의 request_id(보고 ID가 됨) — 쓰기 정의 원천 보완 대상",
+    "x-mlaa-action": "P-REPORT-SUBMIT",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReportSubmit"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "만듦 — 같은 request_id로 다시 보내면 처음 것과 같은 답(새 줄 없음)",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReportSubmitted"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "description": "다시 할 수 있을 때까지 초",
+        "schema": {
+         "type": "integer"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "x-mlaa-checks": [
+     "사람 세션만 — 프로젝트 연결(에이전트)은 403",
+     "보고는 보낸 사람의 조직 줄로 쌓임 — 다른 조직 사람과 같은 조직의 다른 구성원은 읽지 못함",
+     "한 계정이 하루(서비스 날짜)에 보낼 수 있는 수를 넘으면 429 rate_limited와 Retry-After(다음 날까지 남은 초)",
+     "제목 · 내용 · 화면 주소에 비밀값 모양(키 · 토큰 · 개인 키 꼴)이 있으면 422 value_check_failed",
+     "저장하는 내용은 내용 뒤에 「보던 화면: <주소>」 한 줄을 더한 전송본 — 더한 길이가 20,000자를 넘으면 422",
+     "화면 주소는 /로 시작하는 경로와 물음표 뒤만 — # 뒤는 받지 않음"
+    ],
+    "x-mlaa-hand": true
+   }
+  },
   "/api/v1/ops/legal-documents": {
    "post": {
     "operationId": "post_ops_legal_documents",
@@ -28852,7 +29499,7 @@
      "항목마다 보내는 순간의 항목 버전이 item_version과 같아야 함 — 다르면 그 항목은 기록하지 않고 결과 「물음이 바뀜 — 다시 보기」",
      "항목마다 보낸 사람이 그 항목을 결정할 권한(그 항목이 가리키는 기록의 승인권자)이 있어야 함 — 없으면 그 항목만 거부됨(이유와 함께)",
      "답은 고른 선택지(선택지 줄 ID)로만 — 종류 수정 요청만 글 답(choice 없이 utterance, 대상 기록의 쓰기 권한자). 글 안의 「승인」은 답이 아님",
-     "원천 발언은 값 검사(비밀값 모양 막음 · 경로 · 코드 조각은 경고 뒤 확인)",
+     "원천 발언은 값 검사(비밀값 모양 막음 · 경로 · 코드 조각은 경고 뒤 확인) ※ 지금 구현: 비밀값 모양 검사는 에이전트 쓰기와 문제 보고에서만 막는다 — 사람이 웹에서 하는 이 쓰기에는 아직 없다",
      "사람만 — 에이전트 주체 · 소유자 계정은 403. 유효한 로그인 세션으로(패스키 다시 확인 없음). 답한 세션 · 계정은 서버가 기록",
      "답 기록은 승인 증명으로 쓰지 않음 — 승인이 필요한 확정 · 실행은 따로 승인",
      "같은 요청 ID는 한 번만 적용(처음 결과를 다시 준다). 같은 처리에서 감사"
@@ -45041,6 +45688,278 @@
       }
      }
     }
+   },
+   "ReportSubmit": {
+    "type": "object",
+    "description": "문제 보고 보내기",
+    "properties": {
+     "request_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "요청 번호 — 보고 ID가 된다. 같은 번호로 다시 보내면 처음 것과 같은 답"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "일반 문의",
+       "개선 의견"
+      ],
+      "description": "종류(선택) — 일반 문의(화면 글 「문제 보고」) · 개선 의견. 없으면 일반 문의"
+     },
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "제목 — 무슨 일인지 한 줄"
+     },
+     "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000,
+      "description": "내용 — 비밀값(키 · 토큰)은 적지 않는다"
+     },
+     "page": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "보던 화면의 주소(선택) — /로 시작하는 경로와 물음표 뒤, # 뒤는 싣지 않는다"
+     },
+     "web_version": {
+      "type": "string",
+      "maxLength": 100,
+      "description": "화면 버전(선택)"
+     },
+     "region": {
+      "type": "string",
+      "maxLength": 100,
+      "description": "지역(선택) — 브라우저의 언어 · 지역 값"
+     }
+    },
+    "required": [
+     "request_id",
+     "title",
+     "body"
+    ]
+   },
+   "ReportSubmitted": {
+    "type": "object",
+    "description": "보낸 문제 보고",
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "보고 ID"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "접수됨"
+      ],
+      "description": "처리 상태 — 보낸 직후는 접수됨"
+     },
+     "sent_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "보낸 시각"
+     }
+    },
+    "required": [
+     "id",
+     "status",
+     "sent_at"
+    ]
+   },
+   "OpsReport": {
+    "type": "object",
+    "description": "접수 목록의 문제 보고 한 줄 — 보낸 글과 버전 정보뿐(조직의 것은 없다)",
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "보고 ID"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "일반 문의",
+       "개선 의견"
+      ],
+      "description": "종류 — 일반 문의(화면 글 「문제 보고」) · 개선 의견"
+     },
+     "title": {
+      "type": "string",
+      "description": "제목"
+     },
+     "body": {
+      "type": "string",
+      "description": "내용 — 보낸 전송본 그대로(끝줄에 보던 화면의 주소)"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "접수됨",
+       "확인 중",
+       "답함",
+       "닫힘"
+      ],
+      "description": "처리 상태"
+     },
+     "sent_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "작성 시각"
+     },
+     "reporter_name": {
+      "type": "string",
+      "description": "보낸 사람의 표시 이름 — 읽지 못하면 칸이 없음"
+     },
+     "service_version": {
+      "type": "string",
+      "description": "서비스 버전"
+     },
+     "web_version": {
+      "type": "string",
+      "description": "화면 버전 — 없으면 칸이 없음"
+     },
+     "browser": {
+      "type": "string",
+      "description": "브라우저 — 없으면 칸이 없음"
+     },
+     "region": {
+      "type": "string",
+      "description": "지역 — 없으면 칸이 없음"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "status",
+     "sent_at",
+     "service_version"
+    ]
+   },
+   "OpsReportStatusCount": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "접수됨",
+       "확인 중",
+       "답함",
+       "닫힘"
+      ]
+     },
+     "total": {
+      "type": "integer",
+      "description": "그 상태의 보고 수"
+     }
+    },
+    "required": [
+     "status",
+     "total"
+    ]
+   },
+   "OpsReportPage": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/OpsReport"
+      }
+     },
+     "total": {
+      "type": "integer",
+      "description": "조건에 맞는 전체 수"
+     },
+     "page": {
+      "type": "integer"
+     },
+     "size": {
+      "type": "integer"
+     },
+     "counts": {
+      "type": "array",
+      "description": "처리 상태마다 보고 수 — 조건과 상관없이 네 상태 모두",
+      "items": {
+       "$ref": "#/components/schemas/OpsReportStatusCount"
+      }
+     }
+    },
+    "required": [
+     "items",
+     "total",
+     "page",
+     "size",
+     "counts"
+    ]
+   },
+   "OpsReportStatusChange": {
+    "type": "object",
+    "properties": {
+     "ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "description": "바꿀 보고"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "접수됨",
+       "확인 중",
+       "답함",
+       "닫힘"
+      ],
+      "description": "바꿀 상태"
+     }
+    },
+    "required": [
+     "ids",
+     "status"
+    ]
+   },
+   "OpsReportStatusChanged": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "접수됨",
+       "확인 중",
+       "답함",
+       "닫힘"
+      ],
+      "description": "바꾼 상태"
+     },
+     "changed": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "description": "바뀐 보고"
+     },
+     "unchanged": {
+      "type": "integer",
+      "description": "바뀌지 않은 수 — 이미 그 상태이거나 없는 보고"
+     },
+     "changed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "바꾼 시각"
+     }
+    },
+    "required": [
+     "status",
+     "changed",
+     "unchanged",
+     "changed_at"
+    ]
    }
   },
   "securitySchemes": {

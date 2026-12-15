@@ -432,3 +432,38 @@ export function columnName(column: ColumnRecord, physical: boolean): string {
   const logical = column.field_values?.['col.lname'] || column.title || column.no;
   return physical ? column.field_values?.['col.pname'] || logical : logical;
 }
+
+/** 저장 위치 하나와 그곳에 담는 테이블 수 */
+export interface StoreBand {
+  storeId: string;
+  count: number;
+}
+
+/**
+ * 저장 위치마다 담는 테이블 수 — 테이블의 저장 위치 칸으로 센다(많은 순, 같으면 ID 순).
+ * 저장 위치가 빈 테이블은 none으로 따로 센다.
+ */
+export function storeBands(tables: readonly TableRecord[]): { bands: StoreBand[]; none: number } {
+  const counts = new Map<string, number>();
+  let none = 0;
+  for (const table of tables) {
+    const store = table.field_values?.['tbl.store'];
+    if (store) counts.set(store, (counts.get(store) ?? 0) + 1);
+    else none += 1;
+  }
+  const bands = [...counts.entries()]
+    .map(([storeId, count]) => ({ storeId, count }))
+    .sort((a, b) => b.count - a.count || a.storeId.localeCompare(b.storeId));
+  return { bands, none };
+}
+
+/** 머리 한 줄 — 저장 위치가 하나도 없으면 「저장 위치 미정」, 있으면 저장 위치마다 이름과 테이블 수(빈 테이블은 끝에 미정 n) */
+export function storeSummary(
+  stores: { bands: readonly StoreBand[]; none: number },
+  nameOf: (storeId: string) => string,
+): string {
+  if (stores.bands.length === 0) return '저장 위치 미정';
+  const parts = stores.bands.map((band) => `${nameOf(band.storeId)} ${band.count}`);
+  if (stores.none > 0) parts.push(`미정 ${stores.none}`);
+  return `저장 위치 ${parts.join(' · ')}`;
+}

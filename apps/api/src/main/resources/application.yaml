@@ -52,6 +52,10 @@ logging:
     json:
       add:
         env: ${MK1_ENV}
+    ecs:
+      service:
+        # 서버 ID — 배포 대본이 넘긴다(로그 흐름 이름과 같은 값). 서버가 여럿일 때 줄이 어느 서버에서 났는지. 비면 칸이 없다
+        node-name: ${MLAA_SERVER_ID:}
 
 management:
   metrics:
@@ -80,6 +84,8 @@ mlaa:
     concurrent-per-connection: 2
     concurrent-total: 5
     busy-retry-after: 1s
+    # 도구 호출이 DB에서 문 하나를 돌릴 수 있는 시간 — 넘으면 멈추고 호출은 실패(시작 값, 측정 뒤 조정)
+    statement-timeout: 5s
     mcp:
       # 원격 MCP 끝점 — 기본 꺼짐
       enabled: false
@@ -104,8 +110,20 @@ mlaa:
     sends-per-source: 100
     # 계정이 있는 구성원의 첫 접속 인증번호 다시 받기는 출발지가 아니라 계정별로 센다 (설정 값 목록 S-88, 값은 가설)
     sends-per-account: 10
+  auth:
+    login-limit:
+      # 출발지 하나가 1분에 로그인을 시작(패스키 도전값 발급)할 수 있는 수 — 넘으면 429 (설정 값 목록 S-90, 값은 가설)
+      starts-per-source: 120
+      # 서버가 한꺼번에 맡아 두는 패스키 도전값의 수 — 닿으면 가장 오래된 것부터 버린다 (설정 값 목록 S-91, 값은 가설)
+      ceremony-capacity: 10000
+  operator:
+    report:
+      # 한 계정이 하루(서비스 날짜)에 보낼 수 있는 문제 보고 수 — 넘으면 429 (설정 값 목록 S-92, 값은 가설)
+      per-account-day: 20
+      # 문제 보고에 붙이는 서비스 버전 — 배포의 환경 파일 스크립트가 이미지 지문 앞 12자를 넣는다. test · prod에서 dev면 뜨지 않는다 (설정 값 목록 S-93)
+      service-version: dev
   ops-session:
     # 서비스 관리자 계정의 세션 상한 — 조직 정책 값과 견주어 짧은 쪽을 쓴다 (설정 값 목록 S-84 · S-85, 값은 가설)
     max: 2h
     idle: 15m
-  # 나머지(http · session · auth · mail · seed · payment · storage 버킷)는 환경 파일에만 둔다 — 공통에 두면 환경이 섞인다
+  # 나머지(http · session · auth의 주소 값 · mail · seed · payment · storage 버킷)는 환경 파일에만 둔다 — 공통에 두면 환경이 섞인다

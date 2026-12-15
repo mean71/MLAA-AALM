@@ -29,6 +29,9 @@ PREV="mlaa-api-prev"
 OUT="/run/mlaa/api.env"            # 메모리 파일 시스템 — 디스크에 남지 않는다
 LOG_GROUP="/mlaa/${ENV_NAME}/api"
 HEALTH_TRIES=90                    # 2초 간격 — 최대 3분
+# 서버 ID — 로그 흐름 이름과 로그 줄의 서버 칸(service.node.name)에 넣는다. 서버가 두 대가 되어 같은 초에 떠도 흐름이 겹치지 않고, 한 그룹을 질의해도 어느 서버의 줄인지 안다
+SERVER_ID="$(hostname -s 2>/dev/null | tr -cd 'A-Za-z0-9-')"
+SERVER_ID="${SERVER_ID:-server}"
 mkdir -p /run/mlaa
 umask 077
 
@@ -94,6 +97,9 @@ signup_per_account="$(get_optional_number signup-sends-per-account)" || exit "$P
 # 에이전트 입구 켜기(설정 값 목록 S-87) — 낱말 true · false만, 없으면 꺼짐. 끄고 켜기는 SSM 값만 바꾸고 같은 지문으로 다시 띄운다
 agent_entry="$(get_optional_word agent-mcp-enabled true false)" || exit "$PRE_FAIL"
 [ -n "$agent_entry" ] || agent_entry="false"
+# 문제 보고에 붙는 서비스 버전(설정 값 목록 S-93) — 이 배포의 이미지 지문 앞 12자. 배포 기록의 지문과 견주어 어느 출시에서 온 보고인지 가른다
+service_version="${IMAGE##*@sha256:}"
+service_version="${service_version:0:12}"
 admin_name=""; admin_email=""
 if [ "$MODE" != "deploy" ]; then
   # 담당이 넣는 개인 값 — 없으면 설치하지 않는다(서버도 빈 값이면 멈추지만 여기서 까닭을 먼저 알린다)
@@ -114,6 +120,8 @@ fi
   if [ -n "$signup_per_source" ]; then echo "MLAA_SIGNUP_CODE_SENDS_PER_SOURCE=${signup_per_source}"; fi
   if [ -n "$signup_per_account" ]; then echo "MLAA_SIGNUP_CODE_SENDS_PER_ACCOUNT=${signup_per_account}"; fi
   echo "MLAA_AGENT_MCP_ENABLED=${agent_entry}"
+  echo "MLAA_OPERATOR_REPORT_SERVICE_VERSION=${service_version}"
+  echo "MLAA_SERVER_ID=${SERVER_ID}"
   if [ "$MODE" != "deploy" ]; then
     echo "MLAA_BOOTSTRAP_RUN=first-admin"
     if [ "$MODE" = "bootstrap-resend" ]; then echo "MLAA_BOOTSTRAP_RESEND=true"; else echo "MLAA_BOOTSTRAP_RESEND=false"; fi
@@ -133,7 +141,7 @@ if [ "$MODE" != "deploy" ]; then
   set +e
   docker run --rm --name mlaa-bootstrap --env-file "$OUT" \
     --log-driver awslogs --log-opt "awslogs-group=${LOG_GROUP}" --log-opt "awslogs-region=${REGION}" \
-    --log-opt "awslogs-stream=bootstrap-$(date -u +%Y%m%dT%H%M%SZ)" "$IMAGE" > "$RUN_OUT" 2>&1
+    --log-opt "awslogs-stream=bootstrap-${SERVER_ID}-$(date -u +%Y%m%dT%H%M%SZ)" "$IMAGE" > "$RUN_OUT" 2>&1
   code=$?
   set -e
   rm -f "$OUT"
@@ -181,7 +189,7 @@ restore() {
 # --env-file 이라 `ps`에 값이 보이지 않는다
 docker run -d --name "$NAME" --restart unless-stopped --env-file "$OUT" -p 127.0.0.1:8080:8080 \
   --log-driver awslogs --log-opt "awslogs-group=${LOG_GROUP}" --log-opt "awslogs-region=${REGION}" \
-  --log-opt "awslogs-stream=api-$(date -u +%Y%m%dT%H%M%SZ)" "$IMAGE" >/dev/null || restore
+  --log-opt "awslogs-stream=api-${SERVER_ID}-$(date -u +%Y%m%dT%H%M%SZ)" "$IMAGE" >/dev/null || restore
 
 for _ in $(seq 1 "$HEALTH_TRIES"); do
   if curl -fsS http://127.0.0.1:8080/actuator/health 2>/dev/null | grep -q '"status":"UP"'; then

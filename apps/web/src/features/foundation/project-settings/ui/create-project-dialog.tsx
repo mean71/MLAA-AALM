@@ -1,5 +1,6 @@
 import { createProject } from '../api/projects';
 import { validProjectName } from '../model/project';
+import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 export { validProjectName } from '../model/project';
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -26,6 +27,7 @@ export function CreateProjectDialog({
   onCreated: (projectId: string) => void;
 }) {
   const form = useForm<{ name: string }>({ mode: 'onBlur', defaultValues: { name: '' } });
+  const guard = useEditGuard(form.formState.isDirty);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const requestKey = useRef<string | null>(null);
@@ -35,7 +37,9 @@ export function CreateProjectDialog({
     setFailure(null);
     requestKey.current ??= crypto.randomUUID();
     try {
-      onCreated(await createProject(name, requestKey.current));
+      const madeId = await createProject(name, requestKey.current);
+      guard.release();
+      onCreated(madeId);
     } catch (error) {
       if (error instanceof HttpError && error.status !== 0) {
         requestKey.current = null;

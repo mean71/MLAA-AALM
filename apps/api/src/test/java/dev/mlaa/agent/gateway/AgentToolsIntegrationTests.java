@@ -987,6 +987,70 @@ class AgentToolsIntegrationTests {
     assertThat(second.path("total").asInt()).isEqualTo(ids.size());
   }
 
+  /** 그 연결 · 도구의 마지막 허용 줄 — 「호출 대상|돌려준 대상 수」 */
+  private String lastAllowedTarget(AgentConnection c, String tool) throws Exception {
+    try (Connection db = DbAccounts.connectAsAdmin(postgres);
+        PreparedStatement statement =
+            db.prepareStatement(
+                "select coalesce(l.target_id::text, '-') || '|' || (select count(*) from"
+                    + " mlaa.agent_access_target t where t.org_id = l.org_id and t.id = l.id)"
+                    + " from mlaa.agent_access_log l where l.conn_id = ? and l.tool = ?"
+                    + " and l.result = '허용' order by l.at desc, l.id desc limit 1")) {
+      statement.setObject(1, c.connectionId());
+      statement.setString(2, tool);
+      try (ResultSet row = statement.executeQuery()) {
+        assertThat(row.next()).as(tool + " 허용 줄").isTrue();
+        return row.getString(1);
+      }
+    }
+  }
+
+  @Test
+  void 의존_끊기_담당_정하기_구성원_읽기의_접근_기록_대상은_닿은_작업_기록뿐이다() throws Exception {
+    String before = humanCreate(work("앞 작업", 1));
+    String after = humanCreate(work("뒤 작업", 2));
+    String dependency = link(after, before);
+    confirm(
+        writer,
+        "work_dependency_end",
+        "tg-1",
+        Map.of("dependency_id", dependency, "base_version", human(after).path("version").asInt()));
+    // 의존 줄은 기록이 아니다 — 대상은 그 의존의 뒤 작업 하나
+    assertThat(lastAllowedTarget(writer, "work_dependency_end")).isEqualTo(after + "|0");
+
+    String task = humanCreate(work("맡길 작업", 3));
+    confirm(writer, "assignment_set", "tg-2", assign(task, memberOf("admin@example.test"), null));
+    // 담당 줄도 기록이 아니다 — 대상은 그 작업 하나
+    assertThat(lastAllowedTarget(writer, "assignment_set")).isEqualTo(task + "|0");
+
+    read("project_members", Map.of());
+    // 구성원 줄은 기록이 아니다 — 호출 줄만 남고 돌려준 대상은 없다
+    assertThat(lastAllowedTarget(writer, "project_members")).isEqualTo("-|0");
+  }
+
+  @Test
+  void 값_칸이_다른_프로젝트_기록을_가리키면_없는_기록과_같은_글로_거절한다() throws Exception {
+    String foreignArea = flows.functionArea(admin, project2);
+    java.util.function.Function<String, Map<String, Object>> requirement =
+        group ->
+            Map.of(
+                "kind",
+                "요구",
+                "title",
+                "영역 참조",
+                "field_values",
+                Map.of("req.class", "기능", "req.status", "후보", "req.group", group, "req.order", 1));
+
+    MlaaException other = refused("record_create", "vf-1", requirement.apply(foreignArea));
+    MlaaException none =
+        refused("record_create", "vf-2", requirement.apply(UUID.randomUUID().toString()));
+
+    assertThat(other).as("다른 프로젝트 영역").isNotNull();
+    assertThat(none).as("없는 영역").isNotNull();
+    assertThat(other.errorCode()).isEqualTo(none.errorCode());
+    assertThat(other.getMessage()).isEqualTo(none.getMessage());
+  }
+
   // ------------------------------------------------------------------ 호출이 가리킨 모든 기록 · 행위 정하기
 
   /** 둘째 프로젝트의 승인된 요구 — 연결(첫 프로젝트)에서는 없는 기록이어야 한다 */

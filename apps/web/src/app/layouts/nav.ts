@@ -3,7 +3,11 @@ import {
   type RouteAccess,
   type RouteId,
 } from '../../shared/config/route-guards.generated';
-import { OPS_CONTROLS_PATH, OPS_ENTRY_PATH } from '../../features/foundation/admin';
+import {
+  OPS_CONTROLS_PATH,
+  OPS_ENTRY_PATH,
+  OPS_REPORTS_PATH,
+} from '../../features/foundation/admin';
 import type { MessageKey } from '../../shared/i18n/t';
 import type { IconName } from '../../shared/ui/icon/icon';
 
@@ -176,6 +180,10 @@ export const OPS_NAV: NavTree = {
       label: 'nav.group.opsAccount',
       items: [{ id: 'PG-ADM-01', label: 'nav.opsControls', icon: 'key', to: OPS_CONTROLS_PATH }],
     },
+    {
+      label: 'nav.group.opsSupport',
+      items: [{ id: 'PG-ADM-11', label: 'nav.opsReports', icon: 'document', to: OPS_REPORTS_PATH }],
+    },
   ],
   bottom: null,
 };
@@ -227,6 +235,7 @@ const ROUTE_TITLES: Readonly<Record<string, MessageKey>> = {
   'PG-HOME-01': 'page.projects.title',
   'PG-ADM-00': 'page.ops.title',
   'PG-ADM-01': 'page.opsControls.title',
+  'PG-ADM-11': 'page.opsReports.title',
   'PG-ORG-07': 'page.orgAudit.title',
   'PG-PRJ-02': 'page.projectAudit.title',
   'PG-ORG-01': 'page.orgUsers.title',

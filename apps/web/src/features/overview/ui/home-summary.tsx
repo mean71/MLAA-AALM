@@ -71,7 +71,7 @@ export function HomeSummaryPanels({ summary }: { summary: HomeSummary }) {
         designId="PG-HOME-01:c-pend"
         note="내가 승인하거나 닫을 수 있는 열린 일"
       >
-        <p className="text-md text-text-body">
+        <p className="text-md text-text-default">
           <b data-design-id="PG-HOME-01:n-todo" className="text-3xl text-text-strong">
             {pending.total}
           </b>

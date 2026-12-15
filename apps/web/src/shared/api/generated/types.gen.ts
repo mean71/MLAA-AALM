@@ -6065,6 +6065,160 @@ export type ArchitectureStack = {
 };
 
 /**
+ * 문제 보고 보내기
+ */
+export type ReportSubmit = {
+    /**
+     * 요청 번호 — 보고 ID가 된다. 같은 번호로 다시 보내면 처음 것과 같은 답
+     */
+    request_id: string;
+    /**
+     * 종류(선택) — 일반 문의(화면 글 「문제 보고」) · 개선 의견. 없으면 일반 문의
+     */
+    kind?: '일반 문의' | '개선 의견';
+    /**
+     * 제목 — 무슨 일인지 한 줄
+     */
+    title: string;
+    /**
+     * 내용 — 비밀값(키 · 토큰)은 적지 않는다
+     */
+    body: string;
+    /**
+     * 보던 화면의 주소(선택) — /로 시작하는 경로와 물음표 뒤, # 뒤는 싣지 않는다
+     */
+    page?: string;
+    /**
+     * 화면 버전(선택)
+     */
+    web_version?: string;
+    /**
+     * 지역(선택) — 브라우저의 언어 · 지역 값
+     */
+    region?: string;
+};
+
+/**
+ * 보낸 문제 보고
+ */
+export type ReportSubmitted = {
+    /**
+     * 보고 ID
+     */
+    id: string;
+    /**
+     * 처리 상태 — 보낸 직후는 접수됨
+     */
+    status: '접수됨';
+    /**
+     * 보낸 시각
+     */
+    sent_at: string;
+};
+
+/**
+ * 접수 목록의 문제 보고 한 줄 — 보낸 글과 버전 정보뿐(조직의 것은 없다)
+ */
+export type OpsReport = {
+    /**
+     * 보고 ID
+     */
+    id: string;
+    /**
+     * 종류 — 일반 문의(화면 글 「문제 보고」) · 개선 의견
+     */
+    kind: '일반 문의' | '개선 의견';
+    /**
+     * 제목
+     */
+    title?: string;
+    /**
+     * 내용 — 보낸 전송본 그대로(끝줄에 보던 화면의 주소)
+     */
+    body?: string;
+    /**
+     * 처리 상태
+     */
+    status: '접수됨' | '확인 중' | '답함' | '닫힘';
+    /**
+     * 작성 시각
+     */
+    sent_at: string;
+    /**
+     * 보낸 사람의 표시 이름 — 읽지 못하면 칸이 없음
+     */
+    reporter_name?: string;
+    /**
+     * 서비스 버전
+     */
+    service_version: string;
+    /**
+     * 화면 버전 — 없으면 칸이 없음
+     */
+    web_version?: string;
+    /**
+     * 브라우저 — 없으면 칸이 없음
+     */
+    browser?: string;
+    /**
+     * 지역 — 없으면 칸이 없음
+     */
+    region?: string;
+};
+
+export type OpsReportStatusCount = {
+    status: '접수됨' | '확인 중' | '답함' | '닫힘';
+    /**
+     * 그 상태의 보고 수
+     */
+    total: number;
+};
+
+export type OpsReportPage = {
+    items: Array<OpsReport>;
+    /**
+     * 조건에 맞는 전체 수
+     */
+    total: number;
+    page: number;
+    size: number;
+    /**
+     * 처리 상태마다 보고 수 — 조건과 상관없이 네 상태 모두
+     */
+    counts: Array<OpsReportStatusCount>;
+};
+
+export type OpsReportStatusChange = {
+    /**
+     * 바꿀 보고
+     */
+    ids: Array<string>;
+    /**
+     * 바꿀 상태
+     */
+    status: '접수됨' | '확인 중' | '답함' | '닫힘';
+};
+
+export type OpsReportStatusChanged = {
+    /**
+     * 바꾼 상태
+     */
+    status: '접수됨' | '확인 중' | '답함' | '닫힘';
+    /**
+     * 바뀐 보고
+     */
+    changed: Array<string>;
+    /**
+     * 바뀌지 않은 수 — 이미 그 상태이거나 없는 보고
+     */
+    unchanged: number;
+    /**
+     * 바꾼 시각
+     */
+    changed_at: string;
+};
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export type RecordViewWritable = {
@@ -13141,6 +13295,84 @@ export type PostRecordsRecordIdRestoreResponses = {
 
 export type PostRecordsRecordIdRestoreResponse = PostRecordsRecordIdRestoreResponses[keyof PostRecordsRecordIdRestoreResponses];
 
+export type PostRecordsRecordIdRevertData = {
+    body: {
+        /**
+         * 내가 본 버전 — 지금 버전과 다르면 409 version_conflict
+         */
+        base_version: number;
+        /**
+         * 되돌릴 버전 — 이 버전의 내용으로 새 버전을 쌓는다. 없는 버전은 404, 지금 버전이거나 내용이 지금과 같으면 422
+         */
+        to_version: number;
+    };
+    headers: {
+        /**
+         * 같은 요청을 한 번만 적용하는 요청 ID(요청 기록 — 주체 × 요청 ID). 처리 중이면 409 request_in_progress, 끝났으면 처음 결과를 다시 준다 — 7판: 한 번 처리 · 처음 결과 다시 주기의 대상은 기록 계열 쓰기(기록 만들기 · 고치기 · 지우기 · 되살리기 · 일괄 · 추적 링크 잇기 · 끊기 · 담당 쓰기 · 결재 요청 올리기 · 변경 요청 올리기 · 반영 · 반려 · 재확인 닫기)와 승인을 쓰는 역할 주기 · 거두기 · 바꾸기. 처음 결과는 그 연산 응답의 ID · 버전 · 줄 열쇠 · 건별 상태(비밀값 없음)로 다시 만든다. 다시 받을 때도 인증 · 권한을 다시 판정한다. 같은 주체 · 같은 요청 ID로 내용(연산 · 경로 값 · 본문)이 다르면 422 value_check_failed(errors[].field = Idempotency-Key) — 처음 요청은 그대로. 그 밖의 연산(인증 · 가입 · 패스키 · 승인 의식 · 계정 · 조직 관리 · 프로젝트)은 이번 판에서 결과를 보관하지 않는다
+         */
+        'Idempotency-Key': string;
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path: {
+        record_id: string;
+    };
+    query?: never;
+    url: '/api/v1/records/{record_id}/revert';
+};
+
+export type PostRecordsRecordIdRevertErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    409: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostRecordsRecordIdRevertError = PostRecordsRecordIdRevertErrors[keyof PostRecordsRecordIdRevertErrors];
+
+export type PostRecordsRecordIdRevertResponses = {
+    /**
+     * 바뀐 대상의 ID와 새 버전 번호(버전이 없는 대상은 id만)
+     */
+    200: {
+        id?: string;
+        version?: number;
+        line_keys?: LineKeyMap;
+    };
+};
+
+export type PostRecordsRecordIdRevertResponse = PostRecordsRecordIdRevertResponses[keyof PostRecordsRecordIdRevertResponses];
+
 export type PostApprovalChallengesData = {
     body: {
         /**
@@ -19184,6 +19416,164 @@ export type PostOpsInvitationsInvitationIdRevokeResponses = {
 };
 
 export type PostOpsInvitationsInvitationIdRevokeResponse = PostOpsInvitationsInvitationIdRevokeResponses[keyof PostOpsInvitationsInvitationIdRevokeResponses];
+
+export type GetOpsReportsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 상태 하나 — status:열린 것(닫힘이 아닌 것) · status:접수됨 · status:확인 중 · status:답함 · status:닫힘. 없으면 모두
+         */
+        filter?: Array<string>;
+        page?: number;
+        size?: 25 | 50 | 100;
+    };
+    url: '/api/v1/ops/reports';
+};
+
+export type GetOpsReportsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type GetOpsReportsError = GetOpsReportsErrors[keyof GetOpsReportsErrors];
+
+export type GetOpsReportsResponses = {
+    /**
+     * 성공
+     */
+    200: OpsReportPage;
+};
+
+export type GetOpsReportsResponse = GetOpsReportsResponses[keyof GetOpsReportsResponses];
+
+export type PostOpsReportsStatusData = {
+    body: OpsReportStatusChange;
+    headers: {
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/ops/reports/status';
+};
+
+export type PostOpsReportsStatusErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    404: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostOpsReportsStatusError = PostOpsReportsStatusErrors[keyof PostOpsReportsStatusErrors];
+
+export type PostOpsReportsStatusResponses = {
+    /**
+     * 성공 — 이미 그 상태이거나 없는 보고는 바꾸지 않고 수로 알림
+     */
+    200: OpsReportStatusChanged;
+};
+
+export type PostOpsReportsStatusResponse = PostOpsReportsStatusResponses[keyof PostOpsReportsStatusResponses];
+
+export type PostReportsData = {
+    body: ReportSubmit;
+    headers: {
+        /**
+         * 위조 방지 값 — 서버가 쿠키 XSRF-TOKEN으로 내린 값을 그대로 되돌려 보낸다(로그인 전 쓰기도 같다). 없거나 다르면 403. 로그인 · 로그아웃 뒤에는 쿠키가 바뀌니 다음 쓰기 전에 새 값을 읽는다
+         */
+        'X-XSRF-TOKEN': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports';
+};
+
+export type PostReportsErrors = {
+    /**
+     * 실패 — 문제 응답
+     */
+    400: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    401: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    403: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    422: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    429: Problem;
+    /**
+     * 실패 — 문제 응답
+     */
+    503: Problem;
+};
+
+export type PostReportsError = PostReportsErrors[keyof PostReportsErrors];
+
+export type PostReportsResponses = {
+    /**
+     * 만듦 — 같은 request_id로 다시 보내면 처음 것과 같은 답(새 줄 없음)
+     */
+    201: ReportSubmitted;
+};
+
+export type PostReportsResponse = PostReportsResponses[keyof PostReportsResponses];
 
 export type PostOpsLegalDocumentsData = {
     body: OpsLegalDocumentPublish;

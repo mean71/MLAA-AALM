@@ -121,7 +121,7 @@ function useWrite(after: () => Promise<unknown>) {
 
 function Failure({ text }: { text: string | null }) {
   return text ? (
-    <p role="alert" className="mb-2 text-md text-status-danger">
+    <p role="alert" className="mb-2 text-md text-tone-danger-fg">
       {text}
     </p>
   ) : null;
@@ -784,7 +784,7 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
       notices={
         <>
           {note ? (
-            <p role="status" className="mb-2 text-md text-status-success">
+            <p role="status" className="mb-2 text-md text-tone-success-fg">
               {note}
             </p>
           ) : null}
@@ -1143,6 +1143,7 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
       {tab === 'history' ? (
         <div data-design-id="PG-SCH-04-T4:t-stem">
           <RecordHistoryPanel
+            canWrite={canWrite}
             projectId={projectId}
             key={workId}
             recordId={workId}

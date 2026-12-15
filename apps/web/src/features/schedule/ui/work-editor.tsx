@@ -15,6 +15,7 @@ import {
   type DraftErrors,
   type WorkDraft,
 } from '../model/work';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 /**
  * 작업의 입력 카드 — 새 작업은 목록 맨 위에, 고치기는 작업 상세 본문에 펼친다(대화 상자를 띄우지 않는다).
@@ -59,6 +60,9 @@ export function WorkEditor({
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
+  const guard = useEditGuard(
+    JSON.stringify(draft) !== JSON.stringify(initial) || reason.trim() !== '',
+  );
   const card = useRef<HTMLElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const set = (patch: Partial<WorkDraft>) => setDraft((before) => ({ ...before, ...patch }));
@@ -83,9 +87,11 @@ export function WorkEditor({
     if (Object.keys(found).length || noReason) return;
     saving.current = true;
     setBusy(true);
+    guard.release();
     try {
       await onSave(draft, reason);
     } catch (error) {
+      guard.hold();
       // 서버가 칸을 짚어 거부하면 그 칸 아래에, 아니면 카드 위에 까닭을 보인다
       const fromServer: DraftErrors = {};
       if (error instanceof HttpError)
@@ -109,7 +115,7 @@ export function WorkEditor({
     >
       <h2 className="text-xl font-semibold text-text-strong">{title}</h2>
       {failure ? (
-        <p role="alert" className="text-md text-status-danger">
+        <p role="alert" className="text-md text-tone-danger-fg">
           {failure}
         </p>
       ) : null}
@@ -274,7 +280,11 @@ export function WorkEditor({
         >
           {submitLabel}
         </Button>
-        <Button data-design-id={designIds?.cancel} disabled={busy} onClick={onClose}>
+        <Button
+          data-design-id={designIds?.cancel}
+          disabled={busy}
+          onClick={() => guard.leave(onClose)}
+        >
           취소
         </Button>
       </div>

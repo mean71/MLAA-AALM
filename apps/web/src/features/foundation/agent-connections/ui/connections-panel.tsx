@@ -148,7 +148,7 @@ export function AgentConnectionsPanel({
       <label className="flex items-center gap-2 self-start" data-design-id="PG-SET-01-T3:q">
         <span>{t('agent.col.state')}</span>
         <select
-          className="rounded-control border border-surface-border bg-surface-raised px-2 py-1"
+          className="rounded-md border border-surface-border bg-surface-raised px-2 py-1"
           value={state}
           onChange={(event) => setState(event.target.value)}
         >

@@ -22,9 +22,24 @@ let approvalStatus = 200;
 let holdClosed = false;
 let slowCause = false;
 let holdCause = false;
+/** 기록 읽기의 답 — 없으면 예전처럼 다른 갈래로 흘린다 */
+let recordView: Record<string, unknown> | null = null;
+let reverts: unknown[] = [];
 const adapter: AxiosAdapter = async (config) => {
   const url = new URL(config.url ?? '', 'http://localhost');
   seen.push(url);
+  if (url.pathname.endsWith('/records/r1/revert')) {
+    reverts.push(JSON.parse(String(config.data)));
+    return Promise.resolve({
+      status: 200,
+      statusText: '',
+      data: { id: 'r1', version: 27 },
+      headers: {},
+      config,
+    });
+  }
+  if (recordView && url.pathname.endsWith('/records/r1') && !url.searchParams.has('version'))
+    return Promise.resolve({ status: 200, statusText: '', data: recordView, headers: {}, config });
   const versions = url.pathname.endsWith('/versions');
   const permission = url.pathname.endsWith('/me/permissions');
   const approval = url.pathname.endsWith('/approvals');
@@ -188,7 +203,7 @@ const adapter: AxiosAdapter = async (config) => {
             approved: true,
           },
         ],
-        total: 26,
+        total: 26 + reverts.length,
         page,
         size: 25,
       }
@@ -249,6 +264,8 @@ const adapter: AxiosAdapter = async (config) => {
 };
 beforeEach(() => {
   seen = [];
+  recordView = null;
+  reverts = [];
   auditStatus = 200;
   versionStatus = 200;
   empty = false;
@@ -577,4 +594,52 @@ test('원인 쪽 조회가 오지 않아도 이 기록이 다시 봐야 할 줄(
   const table = await screen.findByRole('table', { name: '이 기록의 재확인 대상' });
   expect(await within(table).findByRole('link', { name: 'REQ-9 기록 9' })).toBeInTheDocument();
   expect(within(table).queryByRole('status', { name: '불러오는 중…' })).toBeNull();
+});
+
+test('지난 버전 비교에서 확인을 한 번 받고 이 버전으로 되돌린다 — 본 버전과 되돌릴 버전을 보낸다', async () => {
+  recordView = { id: 'r1', version: 26, state: '초안' };
+  show(
+    <RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" canWrite />,
+    '/?history=versions',
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '이 버전으로 되돌리기' }));
+  expect(
+    await screen.findByText('버전 25의 내용으로 새 버전을 만듭니다 — 사이 버전은 그대로 남습니다'),
+  ).toBeInTheDocument();
+  expect(reverts).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: '되돌리기' }));
+  expect(
+    await screen.findByText('버전 25의 내용으로 버전 27을(를) 만들었습니다'),
+  ).toBeInTheDocument();
+  expect(reverts).toEqual([{ base_version: 26, to_version: 25 }]);
+  // 새 버전이 생겨 비교가 다시 그려져도 결과 글은 남고, 지금 버전이 27이 된다
+  await waitFor(() => expect(screen.getByLabelText('뒤 버전')).toHaveValue('27'));
+  expect(screen.getByText('버전 25의 내용으로 버전 27을(를) 만들었습니다')).toBeInTheDocument();
+});
+
+test('쓸 수 없으면 되돌리기 단추가 없고, 승인본이면 변경 요청 안내를 보인다', async () => {
+  recordView = { id: 'r1', version: 26, state: '승인' };
+  show(
+    <RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" canWrite />,
+    '/?history=versions',
+  );
+  expect(await screen.findByText('승인된 기록은 변경 요청으로 고칩니다')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '이 버전으로 되돌리기' })).toBeNull();
+});
+
+test('휴지통에 있는 기록은 이력에 옮긴 때와 옮긴 사람을 한 줄로 보이고 되돌리기 단추가 없다', async () => {
+  recordView = {
+    id: 'r1',
+    version: 26,
+    state: '초안',
+    trashed_at: '2026-12-15T05:00:00Z',
+    trashed_by_id: 'actor-id',
+  };
+  show(
+    <RecordHistoryPanel recordId="r1" kind="요구" projectId="p1" canWrite />,
+    '/?history=versions',
+  );
+  expect(await screen.findByText(/^휴지통에 있습니다 — /)).toBeInTheDocument();
+  await screen.findByRole('table', { name: '버전 이력' });
+  expect(screen.queryByRole('button', { name: '이 버전으로 되돌리기' })).toBeNull();
 });

@@ -8,6 +8,7 @@ import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.audit.mapper.AuditLogMapper;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.Ids;
+import dev.mlaa.global.common.RedactedFailure;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -76,7 +77,7 @@ class AuditLogWriter implements AuditLog {
               write.run();
             } catch (RuntimeException e) {
               // 원래 오류 응답은 그대로 두고, 감사를 남기지 못한 것은 서버 오류로 드러낸다
-              log.error("거부 감사를 남기지 못했다 — 행위 {}", entry.actionId(), e);
+              log.error("거부 감사를 남기지 못했다 — 행위 {}", entry.actionId(), RedactedFailure.of(e));
             }
           }
         });

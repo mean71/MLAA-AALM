@@ -155,6 +155,8 @@ class DocumentAndAuditIntegrationTests {
         .andExpect(jsonPath("$.sections[0].rows[0].cells.release").value("1"))
         .andExpect(jsonPath("$.sections[0].rows[0].cells.criteria").value("2"))
         .andExpect(jsonPath("$.sections[0].rows[0].cells.version").value("1"))
+        // 상태는 계산 값 — 승인본이 아니면 후보
+        .andExpect(jsonPath("$.sections[0].rows[0].cells.status").value("후보"))
         // 칸마다 그 값이 온 기록 · 버전 · 칸
         .andExpect(jsonPath("$.sections[0].rows[0].sources.title[0].record_id").value(first))
         .andExpect(jsonPath("$.sections[0].rows[0].sources.title[0].no").value("REQ-0001"))
@@ -183,6 +185,9 @@ class DocumentAndAuditIntegrationTests {
         .andExpect(jsonPath("$.review_copy").value(true))
         .andExpect(jsonPath("$.summary['승인된 요구 수']").value(1))
         .andExpect(jsonPath("$.sections[0].rows[0].sources.title[0].approved").value(true))
+        // 승인된 요구는 저장 값이 후보여도 「승인」으로 보인다 — 승인되지 않은 요구는 그대로 후보
+        .andExpect(jsonPath("$.sections[0].rows[0].cells.status").value("승인"))
+        .andExpect(jsonPath("$.sections[0].rows[1].cells.status").value("후보"))
         .andExpect(jsonPath("$.sections[0].rows[1].cells.title").value("로그아웃한다(고침)"))
         .andExpect(jsonPath("$.sections[0].rows[1].cells.version").value("2"));
 

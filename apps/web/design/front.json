@@ -140,6 +140,16 @@
       "actions": ["P-OP-SERVICE-CONTROL", "P-OP-INVITE", "P-OP-LEGAL-DOC"]
     },
     {
+      "id": "PG-ADM-11",
+      "path": "/ops/reports",
+      "file": "pages/foundation/admin/pg-adm-11.route.tsx",
+      "layout": "app",
+      "access": ["P-OP-REPORT-HANDLE"],
+      "queries": ["Q-0040-01"],
+      "ownerQueries": ["Q-0040-01"],
+      "actions": ["P-OP-REPORT-HANDLE"]
+    },
+    {
       "id": "PG-EXT-01",
       "path": "/agent-consent",
       "file": "pages/foundation/agent/pg-ext-01.route.tsx",
@@ -1384,6 +1394,34 @@
     {
       "id": "CMD-0023-12",
       "entities": ["AUD", "BSLI", "CPF", "CPT", "FILE", "PSRC", "REC", "RV", "RVF"],
+      "aggregate": false
+    },
+    {
+      "id": "CMD-0023-14",
+      "entities": [
+        "ACI",
+        "ACIV",
+        "ASG",
+        "AUD",
+        "CIT",
+        "DCL",
+        "DEC",
+        "DEP",
+        "GRP",
+        "IMP",
+        "JI",
+        "JIS",
+        "LNKR",
+        "NFMT",
+        "PRJ",
+        "REC",
+        "REQ",
+        "REQL",
+        "RG",
+        "RQA",
+        "RV",
+        "WBS"
+      ],
       "aggregate": false
     },
     {

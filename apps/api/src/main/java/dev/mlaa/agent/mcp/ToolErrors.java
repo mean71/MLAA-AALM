@@ -36,6 +36,14 @@ final class ToolErrors {
     return Map.of("error", error);
   }
 
+  /** 문 시간 상한에 닿아 멈춘 호출 — 범위를 좁혀 다시 부르게 한다 */
+  static Map<String, Object> timedOut() {
+    return Map.of(
+        "error",
+        Map.of(
+            "code", "statement_timeout", "message", "요청이 오래 걸려 멈췄습니다 — 거르기나 쪽 크기로 범위를 좁혀 다시 부르세요"));
+  }
+
   static Map<String, Object> internal() {
     return Map.of("error", Map.of("code", "internal_error", "message", "서버에서 처리하지 못했습니다"));
   }

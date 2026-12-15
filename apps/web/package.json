@@ -22,7 +22,7 @@
     "test:demo-seed": "node --test scripts/demo-seed.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm gen:tokens && pnpm gen:front:check && pnpm test:front && pnpm gen:tour:check && pnpm test:tour && pnpm check:design-ids && pnpm test:design-ids && pnpm test:demo-seed && pnpm test:csp && pnpm format:check && pnpm lint && pnpm depcheck && pnpm test && pnpm build && pnpm check:no-stub",
+    "check": "pnpm gen:tokens && pnpm gen:front:check && pnpm test:front && pnpm gen:tour:check && pnpm test:tour && pnpm check:design-ids && pnpm test:design-ids && pnpm check:token-names && pnpm test:token-names && pnpm check:edit-guard && pnpm test:edit-guard && pnpm test:demo-seed && pnpm test:csp && pnpm format:check && pnpm lint && pnpm depcheck && pnpm test && pnpm build && pnpm check:no-stub",
     "gen:front": "node scripts/gen-front.mjs",
     "gen:front:check": "node scripts/gen-front.mjs --check",
     "test:front": "node --test scripts/gen-front.test.mjs",
@@ -30,7 +30,11 @@
     "gen:tour:check": "node scripts/gen-tour.mjs --check",
     "test:tour": "node --test scripts/gen-tour.test.mjs",
     "check:design-ids": "node scripts/check-design-ids.mjs",
-    "test:design-ids": "node --test scripts/check-design-ids.test.mjs"
+    "test:design-ids": "node --test scripts/check-design-ids.test.mjs",
+    "check:token-names": "node scripts/check-token-names.mjs",
+    "test:token-names": "node --test scripts/check-token-names.test.mjs",
+    "check:edit-guard": "node scripts/check-edit-guard.mjs",
+    "test:edit-guard": "node --test scripts/check-edit-guard.test.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "5.107.1",

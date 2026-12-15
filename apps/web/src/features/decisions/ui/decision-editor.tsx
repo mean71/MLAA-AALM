@@ -17,6 +17,7 @@ import {
   type DecisionDraft,
   type StoredStatus,
 } from '../model/decisions';
+import { LeaveConfirm, useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 export interface DecisionEditorProps {
   projectId: string;
@@ -58,6 +59,7 @@ export function DecisionEditor({
   const set = <Key extends keyof DecisionDraft>(key: Key, value: DecisionDraft[Key]) =>
     setDraft((old) => ({ ...old, [key]: value }));
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || clauseText.trim() !== '';
+  const guard = useEditGuard(dirty);
 
   const addClause = () => {
     const text = clauseText.trim();
@@ -98,14 +100,14 @@ export function DecisionEditor({
           setFailure('바뀐 것이 없습니다');
           return;
         }
-        onSaved(
-          await proposeChange(
-            projectId,
-            { target_id: editing.id, seen_ver: editing.version, changes },
-            reason,
-            requestKey.current,
-          ),
+        const changeId = await proposeChange(
+          projectId,
+          { target_id: editing.id, seen_ver: editing.version, changes },
+          reason,
+          requestKey.current,
         );
+        guard.release();
+        onSaved(changeId);
       } else if (editing) {
         await saveDecision(
           editing.id,
@@ -114,11 +116,17 @@ export function DecisionEditor({
           toFieldValues(draft, editing.status),
           requestKey.current,
         );
+        guard.release();
         onSaved(editing.id);
       } else {
-        onSaved(
-          await createDecision(projectId, draft.title, toFieldValues(draft), requestKey.current),
+        const madeId = await createDecision(
+          projectId,
+          draft.title,
+          toFieldValues(draft),
+          requestKey.current,
         );
+        guard.release();
+        onSaved(madeId);
       }
       requestKey.current = null;
     } catch (error) {
@@ -352,17 +360,7 @@ export function DecisionEditor({
           />
         ) : null}
         {discarding ? (
-          <div
-            role="group"
-            aria-label={t('common.discardAsk')}
-            className="flex flex-wrap items-center gap-2 rounded-card border border-tone-warning-border bg-tone-warning-bg p-3"
-          >
-            <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
-            <Button variant="danger" onClick={onCancel}>
-              {t('common.discard')}
-            </Button>
-            <Button onClick={() => setDiscarding(false)}>{t('common.keepEditing')}</Button>
-          </div>
+          <LeaveConfirm onDiscard={onCancel} onStay={() => setDiscarding(false)} />
         ) : (
           <div className="flex gap-2">
             <Button data-design-id="PG-DEC-04:b-save" type="submit" variant="primary" busy={busy}>

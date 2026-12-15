@@ -3212,6 +3212,90 @@ export const zArchitectureStack = z.object({
 });
 
 /**
+ * 문제 보고 보내기
+ */
+export const zReportSubmit = z.object({
+    request_id: z.uuid(),
+    kind: z.enum(['일반 문의', '개선 의견']).optional(),
+    title: z.string().min(1).max(500),
+    body: z.string().min(1).max(20000),
+    page: z.string().max(500).optional(),
+    web_version: z.string().max(100).optional(),
+    region: z.string().max(100).optional()
+});
+
+/**
+ * 보낸 문제 보고
+ */
+export const zReportSubmitted = z.object({
+    id: z.uuid(),
+    status: z.enum(['접수됨']),
+    sent_at: z.iso.datetime()
+});
+
+/**
+ * 접수 목록의 문제 보고 한 줄 — 보낸 글과 버전 정보뿐(조직의 것은 없다)
+ */
+export const zOpsReport = z.object({
+    id: z.uuid(),
+    kind: z.enum(['일반 문의', '개선 의견']),
+    title: z.string().optional(),
+    body: z.string().optional(),
+    status: z.enum([
+        '접수됨',
+        '확인 중',
+        '답함',
+        '닫힘'
+    ]),
+    sent_at: z.iso.datetime(),
+    reporter_name: z.string().optional(),
+    service_version: z.string(),
+    web_version: z.string().optional(),
+    browser: z.string().optional(),
+    region: z.string().optional()
+});
+
+export const zOpsReportStatusCount = z.object({
+    status: z.enum([
+        '접수됨',
+        '확인 중',
+        '답함',
+        '닫힘'
+    ]),
+    total: z.int()
+});
+
+export const zOpsReportPage = z.object({
+    items: z.array(zOpsReport),
+    total: z.int(),
+    page: z.int(),
+    size: z.int(),
+    counts: z.array(zOpsReportStatusCount)
+});
+
+export const zOpsReportStatusChange = z.object({
+    ids: z.array(z.uuid()).min(1).max(100),
+    status: z.enum([
+        '접수됨',
+        '확인 중',
+        '답함',
+        '닫힘'
+    ])
+});
+
+export const zOpsReportStatusChanged = z.object({
+    status: z.enum([
+        '접수됨',
+        '확인 중',
+        '답함',
+        '닫힘'
+    ]),
+    changed: z.array(z.uuid()),
+    unchanged: z.int(),
+    changed_at: z.iso.datetime()
+});
+
+/**
  * 기록 하나 = 한 줄(그 버전). 추적 링크 · 파일 · 버전 목록은 저마다의 연산으로 읽는다
  */
 export const zRecordViewWritable = z.object({
@@ -5931,6 +6015,29 @@ export const zPostRecordsRecordIdRestoreResponse = z.object({
     version: z.int().optional()
 });
 
+export const zPostRecordsRecordIdRevertBody = z.object({
+    base_version: z.int().gte(1),
+    to_version: z.int().gte(1)
+});
+
+export const zPostRecordsRecordIdRevertHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostRecordsRecordIdRevertPath = z.object({
+    record_id: z.uuid()
+});
+
+/**
+ * 바뀐 대상의 ID와 새 버전 번호(버전이 없는 대상은 id만)
+ */
+export const zPostRecordsRecordIdRevertResponse = z.object({
+    id: z.uuid().optional(),
+    version: z.int().optional(),
+    line_keys: zLineKeyMap.optional()
+});
+
 export const zPostApprovalChallengesBody = z.object({
     target_kind: z.enum([
         '변경 요청',
@@ -8542,6 +8649,43 @@ export const zPostOpsInvitationsInvitationIdRevokePath = z.object({
  * 성공
  */
 export const zPostOpsInvitationsInvitationIdRevokeResponse = zOpsInvitationRevoked;
+
+export const zGetOpsReportsQuery = z.object({
+    filter: z.array(z.string()).optional(),
+    page: z.int().gte(1).optional().default(1),
+    size: z.union([
+        z.literal(25),
+        z.literal(50),
+        z.literal(100)
+    ]).optional().default(50)
+});
+
+/**
+ * 성공
+ */
+export const zGetOpsReportsResponse = zOpsReportPage;
+
+export const zPostOpsReportsStatusBody = zOpsReportStatusChange;
+
+export const zPostOpsReportsStatusHeaders = z.object({
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 성공 — 이미 그 상태이거나 없는 보고는 바꾸지 않고 수로 알림
+ */
+export const zPostOpsReportsStatusResponse = zOpsReportStatusChanged;
+
+export const zPostReportsBody = zReportSubmit;
+
+export const zPostReportsHeaders = z.object({
+    'X-XSRF-TOKEN': z.string()
+});
+
+/**
+ * 만듦 — 같은 request_id로 다시 보내면 처음 것과 같은 답(새 줄 없음)
+ */
+export const zPostReportsResponse = zReportSubmitted;
 
 export const zPostOpsLegalDocumentsBody = zOpsLegalDocumentPublish;
 

@@ -213,7 +213,8 @@ test('아키텍처 정의서를 열어 뷰를 보고, 상자를 눌러 이웃을
     await expect(page).toHaveURL(/\/architecture$/);
     const toc = page.getByRole('navigation', { name: '정의서 목차 — 절 12개' });
     await expect(toc.getByRole('button')).toHaveCount(13);
-    await expect(page.getByRole('table')).toContainText('그림 — 맥락 뷰');
+    // 본문의 표만 — 넓은 화면은 에이전트 패널(차례 표)이 함께 열려 있다
+    await expect(page.locator('#main').getByRole('table')).toContainText('그림 — 맥락 뷰');
     await shot(page, '아키텍처-정의서-개요');
     checked['정의서'] = await unnamed(page);
     await toc.getByRole('button', { name: /3 맥락과 범위/ }).click();
@@ -232,7 +233,7 @@ test('아키텍처 정의서를 열어 뷰를 보고, 상자를 눌러 이웃을
     await page.getByRole('group', { name: '뷰' }).getByRole('button', { name: '배포' }).click();
     await expect(page).toHaveURL(/\/views\/deployment$/);
     await expect(page.getByRole('button', { name: /^서버 — 배포 노드: 서버/ })).toBeVisible();
-    await expect(page.getByRole('table').last()).toContainText('JDBC');
+    await expect(page.locator('#main').getByRole('table').last()).toContainText('JDBC');
     await shot(page, '아키텍처-뷰-배포');
     await page.getByRole('group', { name: '보기' }).getByRole('button', { name: '표' }).click();
     await expect(page.getByRole('heading', { name: /요소 표/ })).toBeVisible();

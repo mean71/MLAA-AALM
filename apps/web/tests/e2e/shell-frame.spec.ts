@@ -15,6 +15,11 @@ const expected = [
 ];
 async function start(page: Page, width: number, rail = false) {
   await page.setViewportSize({ width, height: 900 });
+  // 넓은 화면은 처음 들어오면 에이전트 패널이 열린다 — 틀 시험은 패널 상태를 스스로 열고 닫아 정하므로 한 번 닫아 둔 기억에서 시작한다
+  await page.addInitScript(() => {
+    if (localStorage.getItem('mlaa.agent.open') === null)
+      localStorage.setItem('mlaa.agent.open', '0');
+  });
   await page.route('**' + fixture, (route) =>
     route.fulfill({
       contentType: 'text/html',

@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 export const MEDIA = {
   tablet: `(min-width: ${layoutTokens.screens.tablet}px)`,
   desktop: `(min-width: ${layoutTokens.screens.desktop}px)`,
+  wide: `(min-width: ${layoutTokens.screens.wide}px)`,
 } as const;
 
 /** 미디어 질의가 지금 맞는지 — 창 크기가 바뀌면 다시 그린다 */

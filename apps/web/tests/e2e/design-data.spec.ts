@@ -911,3 +911,249 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
   expect(failures.filter((failure) => !failure.startsWith('422 '))).toEqual([]);
   await memberContext.close();
 });
+
+/** 기록 한 건을 패스키로 승인한다 — 그 창의 가상 인증기로 서명해 승인 기록을 남긴다(데이터 설계 화면에는 승인 단추가 없다) */
+async function approveRecord(page: Page, projectId: string, recordId: string, version: number) {
+  const status = await page.evaluate(
+    async ({ projectId, recordId, version }) => {
+      const xsrf = decodeURIComponent(
+        document.cookie
+          .split('; ')
+          .find((part) => part.startsWith('XSRF-TOKEN='))
+          ?.slice('XSRF-TOKEN='.length) ?? '',
+      );
+      const post = (url: string, body: unknown) =>
+        fetch(url, {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': crypto.randomUUID(),
+            'X-XSRF-TOKEN': xsrf,
+          },
+          body: JSON.stringify(body),
+        });
+      const bytes = (text: string) => {
+        const base64 = text.replaceAll('-', '+').replaceAll('_', '/');
+        const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='));
+        return Uint8Array.from(binary, (char) => char.charCodeAt(0)).buffer;
+      };
+      const text = (buffer: ArrayBuffer) =>
+        btoa(String.fromCharCode(...new Uint8Array(buffer)))
+          .replaceAll('+', '-')
+          .replaceAll('/', '_')
+          .replaceAll('=', '');
+      const opened = await post('/api/v1/approval-challenges', {
+        target_kind: '기록(종류 무관)',
+        target_id: recordId,
+        target_version: version,
+        project_id: projectId,
+      });
+      if (opened.status !== 201) return `도전값 ${opened.status} ${await opened.text()}`;
+      const challenge = await opened.json();
+      const options = challenge.public_key;
+      const credential = (await navigator.credentials.get({
+        publicKey: {
+          challenge: bytes(options.challenge),
+          rpId: options.rpId,
+          timeout: options.timeout,
+          userVerification: options.userVerification,
+          allowCredentials: options.allowCredentials?.map((item: { type: string; id: string }) => ({
+            type: item.type,
+            id: bytes(item.id),
+          })),
+        },
+      })) as PublicKeyCredential;
+      const response = credential.response as AuthenticatorAssertionResponse;
+      const approved = await post('/api/v1/approvals', {
+        challenge_id: challenge.id,
+        credential: {
+          id: credential.id,
+          rawId: text(credential.rawId),
+          type: 'public-key',
+          response: {
+            clientDataJSON: text(response.clientDataJSON),
+            authenticatorData: text(response.authenticatorData),
+            signature: text(response.signature),
+            userHandle: response.userHandle ? text(response.userHandle) : undefined,
+          },
+          clientExtensionResults: {},
+        },
+      });
+      return approved.status === 201 ? 'ok' : `승인 ${approved.status} ${await approved.text()}`;
+    },
+    { projectId, recordId, version },
+  );
+  expect(status).toBe('ok');
+}
+
+test('승인된 테이블을 변경 요청으로 고친다 — 테이블 칸과 컬럼을 한 건에 담아 올리고, 승인되면 새 버전이 된다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const tag = String(Date.now());
+  const { member, memberContext, projectId } = await memberProject(page, context, browser, tag);
+  const failures = collectFailures(member);
+  const ids = await load(member, memberContext, projectId);
+  const base = `/projects/${projectId}/design/data`;
+  const detail = `${base}/tables/${ids.account}`;
+  const columns = (
+    await (await member.request.get(`/api/v1/records/${ids.account}/table-detail`)).json()
+  ).columns as { id: string; title?: string }[];
+  const idColumn = columns.find((column) => column.title === '계정 ID')!;
+  const reason = '물리 이름과 키 컬럼 형을 DB에 맞춤';
+  let changePath = '';
+
+  await test.step('소유자가 테이블 하나와 컬럼 하나를 승인한다(메일 컬럼은 초안으로 둔다)', async () => {
+    await page.goto(`/projects/${projectId}`);
+    await approveRecord(page, projectId, ids.account, 1);
+    await approveRecord(page, projectId, idColumn.id, 1);
+  });
+
+  await test.step('승인본 머리에는 편집 대신 [변경 요청으로 올리기]가 있고, 승인본 컬럼은 바로 고치지 않는다', async () => {
+    await member.goto(detail);
+    await expect(member.getByRole('heading', { name: /^TBL-\d+ 계정$/ })).toBeVisible();
+    await expect(member.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
+    await expect(member.getByRole('button', { name: '삭제', exact: true })).toHaveCount(0);
+    await expect(member.getByRole('button', { name: '변경 요청으로 올리기' })).toBeVisible();
+    const table = member.getByRole('table', { name: '컬럼 표' });
+    await expect(table.getByRole('button', { name: '계정 ID 편집' })).toHaveCount(0);
+    await expect(table.getByRole('button', { name: '계정 ID 삭제' })).toHaveCount(0);
+    await expect(table.getByRole('button', { name: '메일 삭제' })).toBeVisible();
+    await expect(table).toContainText('테이블의 변경 요청으로 고칩니다');
+    await expect(table.getByRole('button', { name: '메일 편집' })).toBeVisible();
+    await shot(member, '승인본-머리-변경-요청');
+  });
+
+  await test.step('테이블 칸과 승인본 컬럼을 담고 까닭을 적어 변경 요청 한 건으로 올린다', async () => {
+    await member.getByRole('button', { name: '변경 요청으로 올리기' }).click();
+    const tablePanel = member.getByRole('complementary', { name: /^TBL-\d+ 변경 요청에 담기$/ });
+    await expect(tablePanel.getByLabel(/^설명/)).toHaveCount(0);
+    await tablePanel.getByLabel(/^물리 이름/).fill('accounts');
+    await tablePanel.getByRole('button', { name: '바뀌는 것에 담기' }).click();
+    await expect(tablePanel).toBeHidden();
+    await member.getByRole('button', { name: '계정 ID 편집' }).click();
+    const columnPanel = member.getByRole('complementary', {
+      name: '컬럼 계정 ID 변경 요청에 담기',
+    });
+    await columnPanel.getByLabel(/^물리 데이터 타입/).fill('uuid');
+    await shot(member, '변경-요청-편집-컬럼');
+    await columnPanel.getByRole('button', { name: '바뀌는 것에 담기' }).click();
+    const panel = member.getByRole('complementary', { name: '변경 요청으로 올리기' });
+    const rows = panel.getByRole('table', { name: '바뀌는 것' });
+    await expect(rows).toContainText('accounts');
+    await expect(rows).toContainText('uuid');
+    await expect(panel).toContainText('기록 2개 · 칸 2개가 변경 요청 한 건에 담깁니다');
+    await panel.getByLabel(/^올리는 까닭/).fill(reason);
+    expect(await unnamed(member)).toEqual([]);
+    await shot(member, '변경-요청-올리기-전-확인');
+    const sent = member.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === `/api/v1/projects/${projectId}/change-requests`,
+    );
+    await panel.getByRole('button', { name: '올리기' }).click();
+    const response = await sent;
+    expect(response.status(), await response.text()).toBe(201);
+    const body = response.request().postDataJSON();
+    expect(body.targets).toEqual([
+      {
+        target_id: ids.account,
+        seen_ver: 1,
+        changes: [{ path: { field: 'tbl.pname' }, new_value: 'accounts' }],
+      },
+      {
+        target_id: idColumn.id,
+        seen_ver: 1,
+        changes: [{ path: { field: 'col.ptype' }, new_value: 'uuid' }],
+      },
+    ]);
+    expect(body.reason).toBe(reason);
+    changePath = `/projects/${projectId}/changes/${(await response.json()).id}`;
+    await expect(member.getByText('변경 요청으로 올렸습니다')).toBeVisible();
+    await expect(member.getByRole('link', { name: '변경 요청 보기' })).toHaveAttribute(
+      'href',
+      changePath,
+    );
+    // 승인되기 전에는 승인본 그대로
+    await expect(member.getByRole('table', { name: '컬럼 표' })).not.toContainText('uuid');
+    await member.getByRole('tab', { name: '이력' }).click();
+    await expect(member.getByRole('table', { name: '지금 열린 것' })).toContainText(reason);
+    await shot(member, '변경-요청-올린-뒤-이력');
+  });
+
+  await test.step('같은 승인본에서 다른 바뀜을 담아 둔 사이 첫 요청이 반영된다', async () => {
+    await member.getByRole('tab', { name: '본문' }).click();
+    await member.getByRole('button', { name: '변경 요청으로 올리기' }).click();
+    const tablePanel = member.getByRole('complementary', { name: /^TBL-\d+ 변경 요청에 담기$/ });
+    await tablePanel.getByLabel(/^스키마/).fill('auth');
+    await tablePanel.getByRole('button', { name: '바뀌는 것에 담기' }).click();
+
+    await page.goto(changePath);
+    await expect(page.getByRole('table', { name: '바뀌는 것 비교' })).toBeVisible();
+    // 승인하는 사람은 두 대상(테이블 · 컬럼)의 비교를 모두 본다
+    const targets = page.getByRole('table', { name: '대상 기록' });
+    await expect(targets.getByRole('button', { name: '이 기록의 비교 보기' })).toHaveCount(2);
+    await targets.getByRole('button', { name: '이 기록의 비교 보기' }).nth(1).click();
+    await expect(page.getByText(/아직 보지 않은 대상 기록/)).toHaveCount(0);
+    const applied = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname.endsWith('/apply'),
+    );
+    await page.getByRole('button', { name: '승인', exact: true }).click();
+    await page
+      .getByRole('group', { name: '승인할 것' })
+      .getByRole('button', { name: '패스키로 승인' })
+      .click();
+    const result = await applied;
+    expect(result.status(), await result.text()).toBe(200);
+    await expect(page.getByText(/^승인했습니다/)).toBeVisible();
+  });
+
+  await test.step('본 버전이 낡은 요청은 거부되고, 새로 불러오면 승인된 새 버전이 보인다', async () => {
+    const panel = member.getByRole('complementary', { name: '변경 요청으로 올리기' });
+    await panel.getByRole('button', { name: '올리기' }).click();
+    await expect(panel.getByRole('alert')).toContainText(
+      '그 사이 다른 사람이 이 테이블이나 컬럼을 고쳤습니다',
+    );
+    await shot(member, '변경-요청-본-버전-낡음');
+    await panel.getByRole('button', { name: '그만두기' }).click();
+    await member
+      .getByRole('group', { name: '담은 바뀜을 버릴까요' })
+      .getByRole('button', { name: '버리기' })
+      .click();
+    await member.reload();
+    await expect(member.getByRole('table', { name: '컬럼 표' })).toContainText('uuid');
+    await expect(member.getByText('버전 2', { exact: false }).first()).toBeVisible();
+    const table = await (await member.request.get(`/api/v1/records/${ids.account}`)).json();
+    expect(table.version).toBe(2);
+    expect(table.field_values['tbl.pname']).toBe('accounts');
+    const column = await (await member.request.get(`/api/v1/records/${idColumn.id}`)).json();
+    expect(column.version).toBe(2);
+    expect(column.field_values['col.ptype']).toBe('uuid');
+  });
+
+  await test.step('데이터 설계를 쓸 수 없는 계정에는 단추가 없다', async () => {
+    const viewerAccount = await issueMember(
+      page,
+      `${tag}-v`,
+      '조회자',
+      `데이터 설계 ${tag.slice(-6)}`,
+    );
+    const viewerContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const viewer = await viewerContext.newPage();
+    await addVirtualAuthenticator(viewerContext, viewer);
+    await activateMember(viewer, viewerAccount, { standInForCheck: false });
+    await viewer.goto(detail);
+    await expect(viewer.getByRole('heading', { name: /^TBL-\d+ 계정$/ })).toBeVisible();
+    await expect(viewer.getByRole('button', { name: '변경 요청으로 올리기' })).toHaveCount(0);
+    await expect(viewer.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
+    await viewerContext.close();
+  });
+
+  expect(failures.filter((failure) => !failure.startsWith('409 '))).toEqual([]);
+  await memberContext.close();
+});

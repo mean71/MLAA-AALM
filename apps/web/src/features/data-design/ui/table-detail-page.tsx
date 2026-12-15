@@ -97,7 +97,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   const refresh = useRecordWriteRefresh(projectId);
   const holding = (staged?.length ?? 0) > 0;
   // 담은 바뀜이 있는데 화면을 뜨면 사라진다 — 공통 틀이 다른 화면으로 가기 전에 한 번 묻는다
-  useEditGuard(holding);
+  const holdGuard = useEditGuard(holding);
   const names = new Map(
     (model.data?.tables ?? []).map((table) => [
       table.id,
@@ -355,6 +355,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                 // 같은 범위는 낡음만 표시하고 정의서로 간다(옮겨 간 화면이 열리며 새로 읽는다)
                 flushSync(() => setGone(true));
                 void stale();
+                // 테이블을 옮겼으니 담아 둔 바뀜은 갈 곳이 없다 — 정의서로 묻지 않고 간다
+                holdGuard.release();
                 void navigate(tabPath(base, 'tables'));
                 return;
               }

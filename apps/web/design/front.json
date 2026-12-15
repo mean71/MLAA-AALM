@@ -1397,6 +1397,34 @@
       "aggregate": false
     },
     {
+      "id": "CMD-0023-14",
+      "entities": [
+        "ACI",
+        "ACIV",
+        "ASG",
+        "AUD",
+        "CIT",
+        "DCL",
+        "DEC",
+        "DEP",
+        "GRP",
+        "IMP",
+        "JI",
+        "JIS",
+        "LNKR",
+        "NFMT",
+        "PRJ",
+        "REC",
+        "REQ",
+        "REQL",
+        "RG",
+        "RQA",
+        "RV",
+        "WBS"
+      ],
+      "aggregate": false
+    },
+    {
       "id": "CMD-0026-01",
       "entities": [
         "APIT",

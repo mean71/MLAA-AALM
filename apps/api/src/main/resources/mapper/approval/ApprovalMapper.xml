@@ -64,6 +64,16 @@
     where r.id = #{recordId} and r.purged_at is null
   </select>
 
+  <!-- 자기 승인 판정의 범위 — 마지막 승인본 다음 판부터 지금 판까지(승인본이 없으면 첫 판부터)를 쓴 계정 가운데 이 계정이 있는가.
+       남이 한 글자만 고친 판이 끝에 있어도 그 앞 판을 쓴 사람은 자기 것을 승인하는 것이다 -->
+  <select id="authoredSinceApproved" resultType="boolean">
+    select exists (
+      select 1 from mlaa.record_version w
+       where w.rec_id = #{recordId} and w.acc_id = #{accountId}
+         and w.ver > coalesce((select max(v.ver) from mlaa.record_version v
+                                where v.rec_id = #{recordId} and <include refid="versionApproved"/>), 0))
+  </select>
+
   <select id="changeRequest" resultType="dev.mlaa.foundation.approval.domain.ChangeRequestTarget">
     select id, project_id as projectId, acc_id as requesterId,
            (approval_id is null and rejected_at is null) as open

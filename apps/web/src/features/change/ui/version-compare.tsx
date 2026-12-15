@@ -1,6 +1,6 @@
 import { useQ } from '../../../shared/api/queries.generated';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { t } from '../../../shared/i18n/t';
 import { SelectField } from '../../../shared/ui/base/field';
@@ -23,9 +23,12 @@ export function VersionCompare({
   latest,
   projectId,
   designIds,
+  extra,
 }: {
   recordId: string;
   latest: number;
+  /** 고른 두 버전에 곁들이는 것(예: 되돌리기 단추) — 비교 줄 아래에 놓인다 */
+  extra?: (from: number, to: number) => ReactNode;
   /** 값에 든 기록 ID(기능 영역)를 이름으로 바꿀 때 — 모르면 이름 대신 갈음 글 */
   projectId?: string;
   /** 쓰는 화면의 설계 항목 ID(비교 구간 · 바뀐 것 수) — 없으면 요구 상세의 것 */
@@ -100,6 +103,7 @@ export function VersionCompare({
           </span>
         ) : null}
       </div>
+      {extra?.(from, to)}
       {!ready ? (
         <p className="text-md text-text-muted">{t('history.compare.pick')}</p>
       ) : diff.isError && !diff.data ? (

@@ -24,6 +24,7 @@ import {
 import { createRequirement, saveRequirementVersion } from '../api/requirements';
 import { useQ } from '../../../shared/api/queries.generated';
 import { AssignmentField } from './assignment-field';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 export interface EditingRequirement {
   id: string;
@@ -109,6 +110,7 @@ export function RequirementEditor({
   const driverChanged = () =>
     form.getFieldState('driver').isDirty || (!!proposal && 'req.driver' in proposal.values);
   const { errors, isDirty } = formState;
+  const guard = useEditGuard(isDirty);
   const draft = watch();
   // 선택지가 늦게 도착해도 목차에서 넘긴 초기 선택을 잃지 않는다. 사용자가 바꾼 칸은 건드리지 않는다.
   // 목차에서 보던 영역이 없으면 공통 영역이 기본이다.
@@ -151,14 +153,14 @@ export function RequirementEditor({
           setFailure(t('req.propose.nothing'));
           return;
         }
-        onSaved(
-          await proposeChange(
-            projectId,
-            { target_id: editing.id, seen_ver: editing.version, changes },
-            reason,
-            requestKey.current,
-          ),
+        const changeId = await proposeChange(
+          projectId,
+          { target_id: editing.id, seen_ver: editing.version, changes },
+          reason,
+          requestKey.current,
         );
+        guard.release();
+        onSaved(changeId);
       } else if (editing) {
         await saveRequirementVersion(
           editing.id,
@@ -176,6 +178,7 @@ export function RequirementEditor({
             ...(value.warnAck ? { warn_ack: true } : {}),
           },
         );
+        guard.release();
         onSaved(editing.id);
       } else {
         const id = created ?? (await createRequirement(projectId, value, requestKey.current));
@@ -193,6 +196,7 @@ export function RequirementEditor({
             return;
           }
         }
+        guard.release();
         onSaved(id);
       }
     } catch (error) {
@@ -542,7 +546,7 @@ export function RequirementEditor({
             data-design-id="PG-REQ-04:b-cancel"
             disabled={busy}
             onClick={() => {
-              if (!isDirty || window.confirm('적은 것을 버릴까요?')) onClose();
+              guard.leave(onClose);
             }}
           >
             {t('common.cancel')}

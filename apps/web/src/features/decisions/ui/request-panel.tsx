@@ -19,6 +19,7 @@ import {
   type OptionDraft,
   type RequestDraft,
 } from '../model/requests';
+import { LeaveConfirm, useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 export interface RequestPanelProps {
   projectId: string;
@@ -43,6 +44,7 @@ export function RequestPanel({ projectId, initial, editing, onClose, onSaved }: 
   const [workKeyword, setWorkKeyword] = useState('');
   const works = useBlockingWorks(projectId, workKeyword);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const guard = useEditGuard(dirty);
   const title = editing ? `${editing.no} 고치기` : '결정 요청 올리기';
 
   const set = <Key extends keyof RequestDraft>(key: Key, value: RequestDraft[Key]) =>
@@ -79,6 +81,7 @@ export function RequestPanel({ projectId, initial, editing, onClose, onSaved }: 
       if (editing) await saveRequest(editing.id, editing.version, values, requestKey.current);
       else await createRequest(projectId, values, requestKey.current);
       requestKey.current = null;
+      guard.release();
       onSaved();
     } catch (error) {
       if (error instanceof HttpError && error.status !== 0) requestKey.current = null;
@@ -357,15 +360,7 @@ export function RequestPanel({ projectId, initial, editing, onClose, onSaved }: 
             {failure}
           </p>
         ) : null}
-        {leaving ? (
-          <div role="alert" className="flex flex-wrap items-center gap-2">
-            <span>저장하지 않은 내용을 버리고 닫을까요?</span>
-            <Button variant="danger" onClick={onClose}>
-              버리고 닫기
-            </Button>
-            <Button onClick={() => setLeaving(false)}>계속 쓰기</Button>
-          </div>
-        ) : null}
+        {leaving ? <LeaveConfirm onDiscard={onClose} onStay={() => setLeaving(false)} /> : null}
         <footer className="flex gap-2">
           <Button
             data-design-id="PG-DEC-12:b-save"

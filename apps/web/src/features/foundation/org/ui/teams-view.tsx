@@ -13,6 +13,7 @@ import { ErrorState } from '../../../../shared/ui/state/state-panel';
 import { archiveTeam, saveTeam } from '../api/teams';
 import { parentChoices, teamLines, validTeamName, type Team, type TeamLine } from '../model/teams';
 import { keepsRequestKey, serverReason, type Permission } from './server-reason';
+import { LeaveConfirm, useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 const PAGE_SIZES = [25, 50, 100] as const;
 type PageSize = (typeof PAGE_SIZES)[number];
@@ -26,15 +27,7 @@ interface TeamForm {
 
 /** 적은 것을 버릴까요 — 적은 값이 있을 때 취소하면 한 번 묻는다 */
 function DiscardAsk({ onDiscard, onKeep }: { onDiscard: () => void; onKeep: () => void }) {
-  return (
-    <div role="group" aria-label={t('common.discardAsk')} className="flex items-center gap-2">
-      <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
-      <Button variant="danger" onClick={onDiscard}>
-        {t('common.discard')}
-      </Button>
-      <Button onClick={onKeep}>{t('common.keepEditing')}</Button>
-    </div>
-  );
+  return <LeaveConfirm onDiscard={onDiscard} onStay={onKeep} />;
 }
 
 /**
@@ -57,6 +50,7 @@ function TeamCard({
     defaultValues: { name: team?.name ?? '', parentId: team?.parent_id ?? '' },
   });
   const errors = form.formState.errors;
+  const guard = useEditGuard(form.formState.isDirty);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -71,6 +65,7 @@ function TeamCard({
     try {
       await saveTeam(values, requestKey.current, team?.id);
       requestKey.current = null;
+      guard.release();
       await onSaved();
     } catch (error) {
       if (!keepsRequestKey(error)) {

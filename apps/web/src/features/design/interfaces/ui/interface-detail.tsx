@@ -543,6 +543,7 @@ export function InterfaceDetailPanel({
                 </>
               ) : tab === 'history' ? (
                 <RecordHistoryPanel
+                  canWrite={canWrite}
                   recordId={recordId}
                   projectId={projectId}
                   kind="API"

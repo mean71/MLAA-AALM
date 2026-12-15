@@ -1,0 +1,21 @@
+{
+  "뜻": "입력 칸과 저장이 함께 있지만 편집 공통 틀을 부르지 않아도 되는 소스와 그 까닭 — 검사(check-edit-guard)가 읽는다",
+  "exempt": {
+    "src/features/architecture/ui/definition-page.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/architecture/ui/driver-write.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/architecture/ui/drivers-page.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/architecture/ui/element-write.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/architecture/ui/stack-page.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/architecture/ui/views-page.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/data-design/ui/compare-tab.tsx": "붙여 넣은 정의 글은 저장하는 값이 아니다 — 이 창에 남아 다른 화면에 갔다 와도 그대로다",
+    "src/features/data-design/ui/tables-tab.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/design/interfaces/ui/api-field-write.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/design/interfaces/ui/external.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/design/interfaces/ui/interfaces-page.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/design/ui/authz-matrix-page.tsx": "읽는 화면 — 입력은 거르기뿐이고 「저장」은 버전을 저장한 때를 보이는 글이다",
+    "src/features/design/ui/detailed-design-page.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/design/ui/kind-tab.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/design/ui/screen-design-page.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
+    "src/features/schedule/ui/work-detail-page.tsx": "카드 편집은 공통 틀을 쓰는 작업 편집기가 맡는다 — 나머지 입력은 하나를 골라 바로 보내는 칸(담당 · 의존 · 상태)과 찾기"
+  }
+}

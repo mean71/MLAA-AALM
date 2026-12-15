@@ -33,6 +33,14 @@ public interface RecordWrites {
       int baseVersion,
       RequestLedgerPort.@Nullable Key requestKey);
 
+  /** 이 판으로 되돌리기 — 지난 버전의 내용으로 새 버전 */
+  Saved revert(
+      CurrentAccount current,
+      UUID recordId,
+      int baseVersion,
+      int toVersion,
+      RequestLedgerPort.@Nullable Key requestKey);
+
   /** 되살리기 */
   Moved restore(
       CurrentAccount current,

@@ -24,6 +24,7 @@ import {
   CHANGE_STATUSES,
   changeCount,
   changeFieldName,
+  recordPath,
   statusTone,
   type ChangeRequest,
   type ChangeTarget,
@@ -77,6 +78,51 @@ export function TargetName({
         <span className="ml-1 text-text-muted">{t('chg.list.moreTargets', { n: more })}</span>
       ) : null}
     </span>
+  );
+}
+
+/**
+ * 다시 올리기 — 낡은 요청을 대상 기록의 주인 화면에서 다시 올린다. 요구는 요구 상세가 낡은 요청의 값을 채워 연다.
+ * 그 밖의 종류는 값을 채워 여는 화면이 없어 단추를 두지 않고, 여는 화면이 있으면 그 화면으로 가는 길만 둔다.
+ */
+function AgainLink({
+  projectId,
+  requestId,
+  target,
+}: {
+  projectId: string;
+  requestId: string;
+  target: ChangeTarget;
+}) {
+  const record = useRecord({ path: { record_id: target.target_id } });
+  if (!record.data) {
+    return null;
+  }
+  const to = recordPath(projectId, record.data.kind, target.target_id);
+  if (record.data.kind === '요구' && to) {
+    return (
+      <>
+        <Link
+          to={`${to}?propose=1&again=${encodeURIComponent(requestId)}`}
+          className={OPEN_LINK}
+          data-action-id="b-again"
+          data-design-id="PG-CHG-01:b-again"
+        >
+          {t('chg.again')}
+        </Link>
+        <span className="text-md text-text-muted">{t('chg.again.help')}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      {to ? (
+        <Link to={to} className={OPEN_LINK} data-design-id="PG-CHG-01:b-again">
+          {t('chg.again.open')}
+        </Link>
+      ) : null}
+      <span className="text-md text-text-muted">{t('chg.again.elsewhere')}</span>
+    </>
   );
 }
 
@@ -550,17 +596,7 @@ export function ChangeRequestsPage({ projectId }: { projectId: string }) {
                       {t('chg.list.open')}
                     </Link>
                     {row.status === '낡음' && canPropose && row.targets[0] ? (
-                      <>
-                        <Link
-                          to={`/projects/${projectId}/requirements/${row.targets[0].target_id}?propose=1&again=${encodeURIComponent(row.id)}`}
-                          className={OPEN_LINK}
-                          data-action-id="b-again"
-                          data-design-id="PG-CHG-01:b-again"
-                        >
-                          {t('chg.again')}
-                        </Link>
-                        <span className="text-md text-text-muted">{t('chg.again.help')}</span>
-                      </>
+                      <AgainLink projectId={projectId} requestId={row.id} target={row.targets[0]} />
                     ) : null}
                   </div>
                 </div>

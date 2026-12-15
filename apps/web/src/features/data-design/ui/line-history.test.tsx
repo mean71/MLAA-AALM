@@ -29,6 +29,7 @@ test('고른 줄의 기록으로 이력을 읽고, 제목에 초점을 두고, �
       Component: () => (
         <LineHistory
           projectId="p1"
+          canWrite={false}
           kind="column"
           recordId="c1"
           name="메일"

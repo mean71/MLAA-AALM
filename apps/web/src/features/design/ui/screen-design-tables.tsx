@@ -25,6 +25,7 @@ import {
 import { dropLine, putLine } from '../model/screen-write';
 import { DeleteConfirm, RowActions } from './line-actions';
 import type { LineTarget } from './screen-panels';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 /** 한 쪽에 보이는 줄 — 이보다 많으면 쪽을 나눈다 */
 const PAGE_SIZE = 50;
@@ -167,6 +168,7 @@ export function ScreenDesignTables({
   const record = useScreenDesignRecord(designId);
   const [removing, setRemoving] = useState<{ array: string; key: string } | null>(null);
   const [inline, setInline] = useState<InlineDraft | null>(null);
+  useEditGuard(inline !== null && Object.values(inline.values).some((value) => value !== ''));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ array: string; text: string } | null>(null);
 
@@ -357,9 +359,11 @@ export function ScreenDesignTables({
     },
     {
       key: 'target',
-      header: '대상',
+      header: '보이는 것 / 할 수 있는 것',
       cell: (row) =>
-        inline?.key === row.key ? input('scp.target', '대상') : orUnset(row.target, '적지 않음'),
+        inline?.key === row.key
+          ? input('scp.target', '보이는 것 / 할 수 있는 것')
+          : orUnset(row.target, '적지 않음'),
     },
     {
       key: 'allowed',
@@ -378,12 +382,12 @@ export function ScreenDesignTables({
               })
             }
           >
-            <option value="">대상에 풀어 적음</option>
+            <option value="">미정</option>
             <option value="예">예</option>
             <option value="아니오">아니오</option>
           </select>
         ) : row.allowed === null ? (
-          <Unset>대상에 풀어 적음</Unset>
+          <Unset>미정</Unset>
         ) : row.allowed ? (
           '예'
         ) : (

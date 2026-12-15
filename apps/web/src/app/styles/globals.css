@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '../../shared/styles/generated/tokens.css';
+@import '../../shared/styles/fonts/pretendard.css';
 
 /* 어두운 모양은 문서 뿌리의 클래스로 건다 — 값은 토큰이 가진다. 이 파일에는 값을 적지 않는다 */
 @custom-variant dark (&:where(.dark, .dark *));

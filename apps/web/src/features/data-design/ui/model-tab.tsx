@@ -11,7 +11,7 @@ import { RelationGraph } from '../../../shared/ui/relation-graph';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { TrashConfirm, trashSummary } from '../../foundation/records';
 import { cn } from '../../../shared/lib/cn';
-import { useModel } from '../api/data-design';
+import { useModel, useStoreNames } from '../api/data-design';
 import { canWriteDesign, newValues } from '../model/forms';
 import { DesignWritePanel } from './design-write';
 import { erdNotation } from './erd-notation';
@@ -23,6 +23,8 @@ import {
   levelOf,
   LEVELS,
   parentNeed,
+  storeBands,
+  storeSummary,
   subjectMap,
   subjectOf,
   tableName,
@@ -107,6 +109,8 @@ export function ModelTab({ projectId }: { projectId: string }) {
   const relations = useMemo(() => whole.data?.relations ?? [], [whole.data]);
   const map = useMemo(() => subjectMap(tables, relations), [tables, relations]);
   const names = useMemo(() => new Map(tables.map((table) => [table.id, table])), [tables]);
+  const stores = useMemo(() => storeBands(tables), [tables]);
+  const storeName = useStoreNames(stores.bands.map((band) => band.storeId));
   const detail = useMemo(
     () =>
       columnsMode === '없음' || !detailed.data
@@ -204,7 +208,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
         <span className="text-md text-text-muted">
           주제 영역 {map.subjects.length} · 테이블 {tables.length} · 관계 {relations.length} ·{' '}
           <span data-design-id="PG-DSN-20:model">모델 목표</span> ·{' '}
-          <span data-design-id="PG-DSN-20:store">저장 위치 미정</span>
+          <span data-design-id="PG-DSN-20:store">{storeSummary(stores, storeName)}</span>
         </span>
         <span className="ml-auto">
           <LinkButton data-design-id="PG-DSN-20:l-doc" to={tabPath(base, 'documents')}>

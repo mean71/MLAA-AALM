@@ -7,6 +7,8 @@ import {
   nextStep,
   relationFrom,
   steps,
+  storeBands,
+  storeSummary,
   subjectMap,
   tableName,
   tabPath,
@@ -234,5 +236,52 @@ describe('관계의 FK 컬럼', () => {
 
   it('물리로 보아도 물리 이름이 비면 논리 이름', () => {
     expect(columnName(column('x', 't', 1), true)).toBe('칸x');
+  });
+});
+
+describe('저장 위치마다 담는 테이블 수', () => {
+  const table = (id: string, store?: string): TableRecord => ({
+    id,
+    no: id,
+    title: id,
+    version: 1,
+    state: '초안',
+    field_values: {
+      'tbl.lname': id,
+      'tbl.type': '기본',
+      'tbl.view': '둘 다',
+      ...(store ? { 'tbl.store': store } : {}),
+    },
+  });
+  const names: Record<string, string> = { main: '주 DB', log: '로그 DB' };
+  const nameOf = (id: string) => names[id] ?? id;
+
+  it('저장 위치가 하나도 없으면 띠가 없고 모두 미정으로 센다', () => {
+    const stores = storeBands([table('a'), table('b')]);
+    expect(stores).toEqual({ bands: [], none: 2 });
+    expect(storeSummary(stores, nameOf)).toBe('저장 위치 미정');
+  });
+
+  it('저장 위치가 있는 테이블과 없는 테이블이 섞이면 저장 위치마다 세고 빈 것은 끝에 미정으로 센다', () => {
+    const stores = storeBands([
+      table('a', 'log'),
+      table('b', 'main'),
+      table('c', 'main'),
+      table('d'),
+    ]);
+    expect(stores).toEqual({
+      bands: [
+        { storeId: 'main', count: 2 },
+        { storeId: 'log', count: 1 },
+      ],
+      none: 1,
+    });
+    expect(storeSummary(stores, nameOf)).toBe('저장 위치 주 DB 2 · 로그 DB 1 · 미정 1');
+  });
+
+  it('모든 테이블에 저장 위치가 있으면 미정을 적지 않는다', () => {
+    const stores = storeBands([table('a', 'main'), table('b', 'main')]);
+    expect(stores.none).toBe(0);
+    expect(storeSummary(stores, nameOf)).toBe('저장 위치 주 DB 2');
   });
 });

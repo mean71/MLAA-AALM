@@ -23,7 +23,13 @@ import {
 } from '../../foundation/records';
 import { RecordHistoryPanel } from '../../overview';
 import { TraceLinksPanel } from '../../trace';
-import { useDataDesignStale, useIncoming, useModel, useTableDetail } from '../api/data-design';
+import {
+  useDataDesignStale,
+  useIncoming,
+  useModel,
+  useStoreNames,
+  useTableDetail,
+} from '../api/data-design';
 import {
   columnList,
   parentNeed,
@@ -78,6 +84,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   const detail = useTableDetail(tableId, !gone);
   const record = useRecord({ path: { record_id: tableId } }, { retry: false, enabled: !gone });
   const model = useModel(projectId);
+  const storeId = detail.data?.table?.field_values?.['tbl.store'] ?? '';
+  const storeName = useStoreNames(storeId ? [storeId] : []);
   const incoming = useIncoming(tableId, !gone);
   const navigate = useNavigate();
   const stale = useDataDesignStale(projectId);
@@ -472,7 +480,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                 <RecordFieldRow
                   designId="PG-DSN-22-T1:f-store"
                   label="저장 위치"
-                  value={values?.['tbl.store'] ? '이어짐' : '미정'}
+                  value={values?.['tbl.store'] ? storeName(values['tbl.store']) : '미정'}
                 />
                 <RecordFieldRow
                   designId="PG-DSN-22-T1:f-schema"

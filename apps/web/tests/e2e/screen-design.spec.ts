@@ -2,9 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   addVirtualAuthenticator,
   collectFailures,
+  enterRequirements,
+  pickTheme,
   shot,
   signupOwnerAndLogin,
-  enterRequirements,
 } from './helpers';
 
 // 진짜 서버로 도는 줄 — 화면과 화면 설계서를 일괄 쓰기(로그인한 계정의 쓰기 길)로 싣고 →
@@ -208,7 +209,7 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await expect(
     page.getByText(/화면 설계 v1 · 대응표 판 1 · 토큰 판 3 · 어두운 테마/),
   ).toBeVisible();
-  await page.getByRole('button', { name: '밝게 바꾸기' }).click();
+  await pickTheme(page, '밝게');
   await expect(page.getByText(/화면 설계 v1 · 대응표 판 1 · 토큰 판 3 · 밝은 테마/)).toBeVisible();
   // 실제 크기로 보면 대체 글도 실제 크기 — 다시 폭에 맞춤
   await page.getByRole('button', { name: '실제 크기' }).click();
@@ -218,7 +219,7 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await shot(page, 'm12-PG-DSN-12-밝음');
 
   // 테마를 바꾸면 그림도 같은 토큰으로 다시 칠해지고 근거에 테마가 바뀐다
-  await page.getByRole('button', { name: '어둡게 바꾸기' }).click();
+  await pickTheme(page, '어둡게');
   await expect(page.getByText(/토큰 판 3 · 어두운 테마/)).toBeVisible();
   await shot(page, 'm12-PG-DSN-12-어두움');
 
@@ -264,7 +265,7 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await shot(page, 'm12-PG-DSN-12-T1-읽기-표-어두움');
 
   // 키보드만으로 — 목록에서 Tab으로 이름 링크에 가 Enter, 표의 줄에서 Enter · Esc
-  await page.getByRole('button', { name: '밝게 바꾸기' }).click();
+  await pickTheme(page, '밝게');
   await page.goto(`/projects/${projectId}/design/screens`);
   const link = page.getByRole('link', { name: '요구 목록' });
   await expect(link).toBeVisible();

@@ -10,6 +10,7 @@ import {
 } from 'react-router';
 import { AppProviders } from './app/providers/app-providers';
 import { ZOD_JITLESS_SCRIPT } from './shared/config/zod-jitless';
+import { PALETTE_BOOT_SCRIPT } from './shared/theme/palette-boot';
 import { t } from './shared/i18n/t';
 import { EditGuardProvider } from './shared/ui/edit-guard/edit-guard';
 import { ErrorState, NotFoundState } from './shared/ui/state/state-panel';
@@ -30,6 +31,8 @@ export function Layout({ children }: { children: ReactNode }) {
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         {/* 묶음보다 먼저 실행돼야 하는 설정 — 고정 글이며 내용 보안 정책의 해시는 빌드가 계산한다 */}
         <script dangerouslySetInnerHTML={{ __html: ZOD_JITLESS_SCRIPT }} />
+        {/* 첫 그림 전에 기억한 색 테마를 건다 — 고정 글, 해시는 빌드가 계산한다 */}
+        <script dangerouslySetInnerHTML={{ __html: PALETTE_BOOT_SCRIPT }} />
         <Meta />
         <Links />
       </head>

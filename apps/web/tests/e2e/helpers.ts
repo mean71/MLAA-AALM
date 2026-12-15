@@ -322,3 +322,10 @@ export async function enterRequirements(page: Page) {
   await page.getByRole('link', { name: '요구사항', exact: true }).first().click();
   await expect(page).toHaveURL(/\/projects\/[^/]+\/requirements$/);
 }
+
+/** 위 막대의 테마 고르기에서 모양(밝게 · 어둡게 · 기기 따름)이나 색 테마를 고르고 닫는다 */
+export async function pickTheme(page: Page, label: string) {
+  await page.getByRole('button', { name: '테마 고르기', exact: true }).click();
+  await page.getByRole('radio', { name: label, exact: true }).check({ force: true });
+  await page.keyboard.press('Escape');
+}

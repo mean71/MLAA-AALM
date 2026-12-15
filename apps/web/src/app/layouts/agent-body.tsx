@@ -2,8 +2,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { MEDIA, useMediaQuery } from '../../shared/hooks/use-media-query';
 import { t, type MessageKey } from '../../shared/i18n/t';
+import { cn } from '../../shared/lib/cn';
 import { IconButton } from '../../shared/ui/base/button';
 import { Icon } from '../../shared/ui/icon/icon';
+import { identityCard, identityMark } from './identity-card';
 import { useShellPanels } from '../../shared/ui/shell/panels';
 
 /** 열어 둔 패널과 펴 둔 묶음 — 이 기기의 화면 취향이다 */
@@ -82,14 +84,17 @@ function AgentBody() {
   const base = '/projects/' + encodeURIComponent(projectId);
   return (
     <div className="flex min-h-full flex-col gap-3">
-      <div className="flex items-center gap-3 rounded-card border border-surface-border bg-surface-bg p-3">
+      <div className={cn('flex items-center gap-3 rounded-card p-3', identityCard('agent'))}>
         <span
           aria-hidden="true"
-          className="grid size-10 shrink-0 place-items-center rounded-md bg-brand-primary text-brand-on-primary"
+          className={cn(
+            'grid size-10 shrink-0 place-items-center rounded-md',
+            identityMark('agent'),
+          )}
         >
           <Icon name="agent" />
         </span>
-        <p data-design-id="PG-COM-22:title" className="text-lg font-bold text-text-strong">
+        <p data-design-id="PG-COM-22:title" className="text-lg font-bold">
           {t('shell.agent.none')}
         </p>
       </div>

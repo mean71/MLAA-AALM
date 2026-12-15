@@ -315,6 +315,21 @@ describe('감시 — 로그에서 세는 알람', () => {
     const targets = new Set(alarms.map((a) => JSON.stringify(a.Properties.AlarmActions)));
     expect(targets.size).toBe(1);
   });
+
+  test('감시 묶음의 자원은 정해진 것뿐이다 — 로그 알람이 권한(IAM)을 더하지 않는다', () => {
+    const counts: Record<string, number> = {};
+    for (const r of Object.values(build().toJSON().Resources) as any[]) counts[r.Type] = (counts[r.Type] ?? 0) + 1;
+    expect(counts).toEqual({
+      'AWS::Logs::LogGroup': 1,
+      'AWS::Logs::MetricFilter': 2,
+      'AWS::SNS::Topic': 1,
+      'AWS::SNS::Subscription': 1,
+      'AWS::CloudWatch::Alarm': 3,
+      'AWS::IAM::Role': 1, // 만료 알림을 보내는 역할 하나(전부터 있음)
+      'AWS::IAM::Policy': 1,
+      'AWS::Scheduler::Schedule': 1,
+    });
+  });
 });
 
 describe('만료 알림', () => {

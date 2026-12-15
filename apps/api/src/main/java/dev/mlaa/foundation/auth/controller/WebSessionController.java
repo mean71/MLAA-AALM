@@ -6,9 +6,12 @@ import dev.mlaa.foundation.auth.dto.MeResponse;
 import dev.mlaa.foundation.auth.dto.PermissionsResponse;
 import dev.mlaa.foundation.auth.dto.SessionCreateRequest;
 import dev.mlaa.foundation.auth.dto.SessionResponse;
+import dev.mlaa.foundation.auth.service.LoginStartLimiter;
 import dev.mlaa.foundation.auth.service.PasskeyService;
 import dev.mlaa.foundation.auth.service.WebSessionService;
 import dev.mlaa.global.common.CurrentAccount;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.common.SessionCookies;
 import dev.mlaa.global.port.RequestLedgerPort;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,24 +41,32 @@ import org.springframework.web.bind.annotation.RestController;
 class WebSessionController {
 
   private final PasskeyService passkeys;
+  private final LoginStartLimiter loginStarts;
   private final WebSessionService sessions;
   private final SessionCookies cookies;
   private final CsrfTokenRepository csrfTokens;
 
   WebSessionController(
       PasskeyService passkeys,
+      LoginStartLimiter loginStarts,
       WebSessionService sessions,
       SessionCookies cookies,
       CsrfTokenRepository csrfTokens) {
     this.passkeys = passkeys;
+    this.loginStarts = loginStarts;
     this.sessions = sessions;
     this.cookies = cookies;
     this.csrfTokens = csrfTokens;
   }
 
-  /** 로그인 시작(계약: post_auth_sessions_options) */
+  /** 로그인 시작(계약: post_auth_sessions_options) — 출발지 한도를 넘으면 429와 다시 할 수 있는 때 */
   @PostMapping("/api/v1/auth/sessions/options")
-  CeremonyResponse options() {
+  CeremonyResponse options(HttpServletRequest http, HttpServletResponse response) {
+    long waitSeconds = loginStarts.waitSeconds(http.getRemoteAddr());
+    if (waitSeconds > 0) {
+      response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(waitSeconds));
+      throw new MlaaException(ErrorCode.RATE_LIMITED, "로그인 시작 요청이 너무 잦습니다");
+    }
     return passkeys.startLogin();
   }
 

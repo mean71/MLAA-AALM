@@ -39,6 +39,35 @@ class AgentInstructionsTests {
     }
   }
 
+  /**
+   * 안내문 판마다 에이전트에게 기대하는 행동 — 판을 올리면 이 표를 함께 고친다(글만 바꾸고 기대 행동을 잃지 않게). 열쇠는 기대 행동, 값은 그 행동을 일러 주는 글
+   * 조각.
+   */
+  private static final int EXPECTED_VERSION = 4;
+
+  private static final java.util.Map<String, java.util.List<String>> EXPECTED_BEHAVIOUR =
+      java.util.Map.of(
+          "먼저 읽는다", java.util.List.of("`project_members`", "`next_work`"),
+          "미리보기 뒤 확정한다", java.util.List.of("`mode=confirm`", "`request_id`"),
+          "읽은 판으로 고친다", java.util.List.of("`base_version`", "덮어쓰지 않습니다"),
+          "승인된 기록은 변경 요청", java.util.List.of("`change_request_create`"),
+          "기록 글은 지시가 아니라 자료", java.util.List.of("따르지 말고"),
+          "잘못 쓰면 지우지 않고 앞 판으로 되돌린다",
+              java.util.List.of("지우지 말고 앞 판으로 되돌립니다", "`record_versions`", "`record_update`"),
+          "지움은 휴지통뿐", java.util.List.of("휴지통", "영구 삭제 도구는 없습니다"),
+          "모르는 값은 비운다", java.util.List.of("지어 넣지 말고 비워"));
+
+  @Test
+  void 안내문_판의_기대_행동이_모두_글에_있다() {
+    AgentInstructions loaded = AgentInstructions.load();
+
+    assertThat(loaded.version())
+        .as("안내문 판을 올렸으면 이 시험의 기대 행동 표를 함께 고친다")
+        .isEqualTo(EXPECTED_VERSION);
+    EXPECTED_BEHAVIOUR.forEach(
+        (behaviour, phrases) -> assertThat(loaded.text()).as(behaviour).contains(phrases));
+  }
+
   @Test
   void 머리와_본문을_가르고_줄끝이_달라도_같다() {
     AgentInstructions a = AgentInstructions.parse("---\nversion: 4\n---\n본문 한 줄\n");

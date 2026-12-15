@@ -140,6 +140,16 @@
       "actions": ["P-OP-SERVICE-CONTROL", "P-OP-INVITE", "P-OP-LEGAL-DOC"]
     },
     {
+      "id": "PG-ADM-11",
+      "path": "/ops/reports",
+      "file": "pages/foundation/admin/pg-adm-11.route.tsx",
+      "layout": "app",
+      "access": ["P-OP-REPORT-HANDLE"],
+      "queries": ["Q-0040-01"],
+      "ownerQueries": ["Q-0040-01"],
+      "actions": ["P-OP-REPORT-HANDLE"]
+    },
+    {
       "id": "PG-EXT-01",
       "path": "/agent-consent",
       "file": "pages/foundation/agent/pg-ext-01.route.tsx",

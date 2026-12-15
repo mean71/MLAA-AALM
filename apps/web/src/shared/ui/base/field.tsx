@@ -62,14 +62,18 @@ export function TextareaField({
   label,
   error,
   optional,
+  hint,
   ...rest
 }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
   label: string;
   error?: string;
   optional?: boolean;
+  /** 칸 아래의 도움 글 */
+  hint?: ReactNode;
   ref?: Ref<HTMLTextAreaElement>;
 }) {
   const id = useId();
+  const hintId = id + '-hint';
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-md font-semibold text-text-strong">
@@ -82,9 +86,14 @@ export function TextareaField({
         {...rest}
         id={id}
         aria-invalid={!!error || undefined}
-        aria-describedby={error ? id + '-error' : undefined}
-        className="input rounded-md border border-surface-border-strong bg-surface-raised p-2 text-text-strong"
+        aria-describedby={cn(hint ? hintId : null, error ? id + '-error' : null) || undefined}
+        className="input rounded-md border border-surface-border-strong bg-surface-raised p-2 text-text-strong read-only:bg-state-disabled-bg read-only:text-text-muted"
       />
+      {hint ? (
+        <p id={hintId} className="text-md text-text-muted">
+          {hint}
+        </p>
+      ) : null}
       <FieldError id={id + '-error'} message={error} />
     </div>
   );

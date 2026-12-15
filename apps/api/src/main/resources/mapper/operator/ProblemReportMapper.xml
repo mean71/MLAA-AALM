@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="dev.mlaa.admin.operator.mapper.ProblemReportMapper">
+
+  <select id="hit" resultType="int" affectData="true">
+    insert into mlaa.rate_counter (bucket, key_hash, window_start, hits)
+    values (#{bucket}, #{keyHash}, #{windowStart}, 1)
+    on conflict (bucket, key_hash, window_start) do update set hits = mlaa.rate_counter.hits + 1
+    returning hits
+  </select>
+
+  <select id="sentAt" resultType="java.time.OffsetDateTime">
+    select at from mlaa.problem_report where id = #{id} and reporter_id = #{reporterId}
+  </select>
+
+  <!-- 보낸 사람의 조직 맥락에서 넣는다 — 종류는 일반 문의 또는 개선 의견, 접수 경로는 계정, 상태는 접수됨 -->
+  <insert id="insert">
+    insert into mlaa.problem_report
+      (org_id, id, reporter_id, subject_mem_id, title, text, svc_ver, web_ver, browser, region,
+       status, kind, channel, at)
+    values
+      (#{organizationId}, #{id}, #{reporterId}, #{memberId}, #{title}, #{text}, #{serviceVersion},
+       #{webVersion,jdbcType=VARCHAR}, #{browser,jdbcType=VARCHAR}, #{region,jdbcType=VARCHAR},
+       '접수됨', #{kind}, '계정', #{at})
+    on conflict (id) do nothing
+  </insert>
+
+  <resultMap id="row" type="dev.mlaa.admin.operator.domain.ProblemReportRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kind" javaType="string"/>
+      <arg column="title" javaType="string"/>
+      <arg column="body" javaType="string"/>
+      <arg column="svc_ver" javaType="string"/>
+      <arg column="web_ver" javaType="string"/>
+      <arg column="browser" javaType="string"/>
+      <arg column="region" javaType="string"/>
+      <arg column="status" javaType="string"/>
+      <arg column="at" javaType="java.time.OffsetDateTime"/>
+      <arg column="reporter_name" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="count" type="dev.mlaa.admin.operator.domain.ProblemReportCount">
+    <constructor>
+      <arg column="status" javaType="string"/>
+      <arg column="total" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
+  <select id="page" resultMap="row" flushCache="true" useCache="false">
+    select id, kind, title, body, svc_ver, web_ver, browser, region, status, at, reporter_name
+    from mlaa.problem_report_page(#{operatorId}, #{status,jdbcType=VARCHAR}, #{limit}, #{offset})
+  </select>
+
+  <select id="counts" resultMap="count" flushCache="true" useCache="false">
+    select status, total from mlaa.problem_report_counts(#{operatorId})
+  </select>
+
+  <select id="setStatus" resultType="java.util.UUID" affectData="true">
+    select id
+    from mlaa.problem_report_set_status(#{operatorId}, string_to_array(#{ids}, ',')::uuid[], #{status}, #{at})
+  </select>
+
+</mapper>

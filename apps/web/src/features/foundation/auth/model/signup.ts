@@ -1,3 +1,4 @@
+import { t } from '../../../../shared/i18n/t';
 import type { PostAuthSignupData } from '../../../../shared/api/generated/types.gen';
 import { zPostAuthSignupBody } from '../../../../shared/api/generated/zod.gen';
 
@@ -70,4 +71,30 @@ export interface SignupInput {
 export function readFragmentCode(hash: string): string | null {
   const value = decodeURIComponent(hash.startsWith('#') ? hash.slice(1) : hash).trim();
   return value.length > 0 && value.length <= 200 ? value : null;
+}
+
+/**
+ * 운영 고지의 본문에서 문의 주소를 읽는다 — 「문의: …」 줄의 메일 주소나 웹 주소.
+ * 운영 고지는 서비스 관리자가 게시한 글이라 그 줄이 없을 수 있다: 없으면 null(지어내지 않는다).
+ */
+export function contactAddress(noticeBody: string | undefined | null): string | null {
+  if (typeof noticeBody !== 'string') return null;
+  for (const line of noticeBody.split('\n')) {
+    const found = /^[\s>*-]*문의[^:：]*[:：]\s*(.+)$/.exec(line);
+    if (!found) continue;
+    const address = /[^\s<>()[\]]+@[^\s<>()[\]]+\.[^\s<>()[\]]+|https?:\/\/[^\s<>()[\]]+/.exec(
+      found[1],
+    );
+    return address ? address[0].replace(/[.,;]+$/, '') : null;
+  }
+  return null;
+}
+
+/**
+ * 패스키를 모두 잃었을 때의 안내 — 지금은 스스로 복구하는 길이 없어 문의 주소로 받는다.
+ * 문의 주소는 운영 고지에서 읽고, 읽지 못했거나 없으면 주소 없이 공개 페이지를 가리킨다.
+ */
+export function passkeyLossText(noticeBody: string | undefined | null): string {
+  const address = contactAddress(noticeBody);
+  return address ? t('signup.passkey.lost', { address }) : t('signup.passkey.lost.noAddress');
 }

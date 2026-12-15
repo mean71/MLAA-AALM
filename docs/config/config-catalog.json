@@ -322,6 +322,20 @@
   "fail": false
  },
  {
+  "id": "S-15d",
+  "area": "서버",
+  "key": "mybatis.configuration.log-impl",
+  "env": "—",
+  "mean": "SQL 매퍼의 로그 — 끔(SQL 문 · 매개변수 값을 로그에 찍지 않음)",
+  "local": "org.apache.ibatis.logging.nologging.NoLoggingImpl",
+  "test": "같음",
+  "prod": "같음",
+  "kind": "공개 설정",
+  "who": "저장소(공통 파일)",
+  "missing": "우리 코드가 DEBUG인 local에서 SQL 매개변수 값(이메일 등 입력 값)이 로그에 찍힘 — 로그 위생 시험이 막음",
+  "fail": false
+ },
+ {
   "id": "S-16",
   "area": "서버",
   "key": "mlaa.env.marker-check",

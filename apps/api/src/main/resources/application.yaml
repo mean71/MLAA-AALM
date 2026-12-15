@@ -29,6 +29,8 @@ mybatis:
     # 같은 트랜잭션 안에서도 조회 결과를 붙들지 않는다 — 조직 맥락 · 인증 범위를 트랜잭션 중간에 걸기 때문에,
     # 범위를 걸기 전의 결과(0줄 · 빈 칸)가 그대로 돌아오면 안 된다 (설정 값 목록 S-15c)
     local-cache-scope: statement
+    # SQL 문 · 매개변수 값을 로그에 찍지 않는다 — 우리 코드가 DEBUG인 로컬에서도 입력 값(이메일 등)이 로그에 남지 않게
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
 
 server:
   port: 8080

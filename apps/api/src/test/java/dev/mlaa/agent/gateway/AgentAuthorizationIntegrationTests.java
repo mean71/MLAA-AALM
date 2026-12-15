@@ -167,15 +167,18 @@ class AgentAuthorizationIntegrationTests {
                 .getResponse()
                 .getStatus())
         .isEqualTo(401);
-    assertThat(
-            mvc.perform(
-                    mcpRequest(project, "tools/list", Map.of())
-                        .header("Authorization", "Bearer " + access)
-                        .header("Origin", "https://evil.example"))
-                .andReturn()
-                .getResponse()
-                .getStatus())
-        .isEqualTo(403);
+    MockHttpServletResponse otherOrigin =
+        mvc.perform(
+                mcpRequest(project, "tools/list", Map.of())
+                    .header("Authorization", "Bearer " + access)
+                    .header("Origin", "https://evil.example"))
+            .andReturn()
+            .getResponse();
+    // 필터가 끊는 거절도 다른 실패와 같은 문제 응답(권한 없음)
+    assertThat(otherOrigin.getStatus()).isEqualTo(403);
+    assertThat(otherOrigin.getContentType()).startsWith("application/problem+json");
+    assertThat(body(otherOrigin).path("type").asString())
+        .isEqualTo("https://mlaa.dev/problems/action_not_permitted");
 
     // 새로 고침과 철회까지 돌린 뒤 어디에도 원문이 없다
     JsonNode next = body(token(refreshGrant(refresh)));

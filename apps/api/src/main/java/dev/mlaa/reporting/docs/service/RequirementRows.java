@@ -42,7 +42,7 @@ class RequirementRows implements FormRows {
       cells.put("domain", line.domain());
       cells.put("moscow", line.moscow());
       cells.put("release", line.release());
-      cells.put("status", line.status());
+      cells.put("status", line.display());
       cells.put("version", String.valueOf(line.version()));
       cells.put("criteria", String.valueOf(line.criteria()));
       cells.put("tasks", null);

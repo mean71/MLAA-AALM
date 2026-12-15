@@ -116,7 +116,8 @@ class RecordRevertIntegrationTests {
 
   private ResultActions update(String id, int base, String rest) throws Exception {
     return mvc.perform(
-        flows.put("/api/v1/records/" + id, "{\"base_version\":%d,%s}".formatted(base, rest), admin));
+        flows.put(
+            "/api/v1/records/" + id, "{\"base_version\":%d,%s}".formatted(base, rest), admin));
   }
 
   private ResultActions revert(String id, int base, int to, Cookie session) throws Exception {
@@ -249,8 +250,7 @@ class RecordRevertIntegrationTests {
         .andExpect(status().isUnprocessableContent())
         .andExpect(jsonPath("$.errors[0].field").value("/to_version"));
     revert(id, 2, 1, viewer).andExpect(status().isForbidden());
-    mvc.perform(
-            flows.write("/api/v1/records/" + id + "/revert", "{\"base_version\":2}", admin))
+    mvc.perform(flows.write("/api/v1/records/" + id + "/revert", "{\"base_version\":2}", admin))
         .andExpect(status().isBadRequest());
     assertThat(versions(id)).isEqualTo(2);
     assertThat(count("select count(*) from mlaa.audit_log where decision <> '허용'"))
@@ -397,8 +397,7 @@ class RecordRevertIntegrationTests {
     // 사이 버전은 그대로이고 머리 표에도 버전마다 한 줄
     mvc.perform(get("/api/v1/records/" + id).param("version", "2").cookie(admin))
         .andExpect(jsonPath("$.field_values['col.pname']").value("order_no"));
-    assertThat(
-            count("select count(*) from mlaa.data_column_version where rec_id = '" + id + "'"))
+    assertThat(count("select count(*) from mlaa.data_column_version where rec_id = '" + id + "'"))
         .isEqualTo(3);
   }
 }

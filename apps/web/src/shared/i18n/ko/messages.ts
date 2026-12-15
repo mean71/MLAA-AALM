@@ -256,7 +256,7 @@ export const messages = {
   'signup.recovery.title': '복구 코드 보관',
   'signup.recovery.code': '복구 코드',
   'signup.recovery.how':
-    '인쇄하거나 안전한 곳에 적어 두세요. 패스키를 모두 잃었을 때 이 복구 코드와 등록 이메일 확인이 둘 다 있어야 복구됩니다 — 하나를 잃으면 복구할 수 없습니다. 이 화면을 떠나면 복구 코드는 다시 보이지 않습니다',
+    '인쇄하거나 안전한 곳에 적어 두세요. 패스키를 모두 잃으면 지금은 스스로 복구할 수 없어 문의 주소로 연락해야 합니다. 이 복구 코드는 복구 기능이 열리면 등록 이메일 확인과 함께 쓰입니다. 이 화면을 떠나면 복구 코드는 다시 보이지 않습니다',
   'signup.recovery.print': '인쇄',
   'signup.recovery.kept': '복구 코드를 보관했습니다',
   'signup.recovery.kept.required': '복구 코드를 보관했는지 확인해 주세요',

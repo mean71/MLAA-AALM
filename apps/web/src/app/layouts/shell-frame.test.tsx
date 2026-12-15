@@ -154,11 +154,12 @@ test('밝게 · 어둡게 바꾸기는 문서 뿌리의 모양을 바꾸고 기�
   // 고른 적이 없으면 어두운 모양으로 시작한다
   await waitFor(() => expect(document.documentElement).toHaveClass('dark'));
 
-  screen.getByRole('button', { name: '밝게 바꾸기' }).click();
+  screen.getByRole('button', { name: '테마 고르기' }).click();
+  (await screen.findByRole('radio', { name: '밝게' })).click();
   await waitFor(() => expect(document.documentElement).not.toHaveClass('dark'));
   expect(window.localStorage.getItem('mlaa.appearance')).toBe('light');
 
-  screen.getByRole('button', { name: '어둡게 바꾸기' }).click();
+  screen.getByRole('radio', { name: '어둡게' }).click();
   await waitFor(() => expect(document.documentElement).toHaveClass('dark'));
   expect(window.localStorage.getItem('mlaa.appearance')).toBe('dark');
 });

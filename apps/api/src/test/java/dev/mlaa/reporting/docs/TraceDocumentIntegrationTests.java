@@ -168,7 +168,8 @@ class TraceDocumentIntegrationTests {
         .isEqualTo(second);
     // 이을 종류의 기록이 아직 없는 열은 지어 채우지 않는다
     assertThat(firstRow.path("empty_reasons").path("screen").asString()).isEqualTo("미연결");
-    assertThat(firstRow.path("cells").path("state").asString()).isEqualTo("초안 — 승인 전");
+    assertThat(firstRow.path("cells").path("state").asString()).isEqualTo("후보");
+    assertThat(firstRow.path("cells").path("approved_ver").asString()).isEqualTo("없음 — 승인 전");
 
     // 둘째 요구를 고쳐 버전 2로 승인한다
     edit(second, 1, "둘째 요구(고침)");
@@ -182,6 +183,7 @@ class TraceDocumentIntegrationTests {
     assertThat(stale.path("cells").path("related").asString()).contains("낡음(지금 v2)");
     assertThat(stale.path("cells").path("note").asString()).contains("낡은 버전 참조 1");
     assertThat(row(after, second).path("cells").path("state").asString()).isEqualTo("승인");
+    assertThat(row(after, second).path("cells").path("approved_ver").asString()).isEqualTo("v2");
 
     // 기록의 낡은 링크 — 그 상대가 원인인 열린 재확인 대상 표지와 함께
     mvc.perform(get("/api/v1/records/" + first + "/stale-links").cookie(admin))

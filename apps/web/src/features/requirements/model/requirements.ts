@@ -159,16 +159,20 @@ export function requirementPriority(
   return best === undefined ? undefined : PRIORITY_ORDER[best];
 }
 
-/** 요구 상태 — 입력 값은 후보 · 보류 · 폐기, 「승인」은 승인본이 있다는 사실의 계산(기록의 초안 · 승인 상태와 다르다) */
+/**
+ * 요구 상태 — 입력 값은 후보 · 보류 · 폐기, 「승인」은 지금 버전이 승인본이라는 사실의 계산(저장하지 않는다).
+ * 요구 목록 · 상세 · 요구사항 정의서 · 요구사항 추적표가 같은 식으로 보인다.
+ */
 export type RequirementState = '후보' | '승인' | '보류' | '폐기';
 
 export function requirementState(row: {
+  version: number | null | undefined;
   approved_version?: number | null;
   field_values?: unknown;
 }): RequirementState {
   const status = readFieldValues(fieldValuesOf(row))['req.status'];
   if (status === '보류' || status === '폐기') return status;
-  return row.approved_version != null ? '승인' : '후보';
+  return row.approved_version != null && row.approved_version === row.version ? '승인' : '후보';
 }
 
 /** 요구 상태의 색 — 글과 함께 보인다(색만으로 가르지 않는다) */

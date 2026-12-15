@@ -72,6 +72,7 @@ class TraceDocument {
           new Column("no", "요구"),
           new Column("title", "요구 이름"),
           new Column("state", "상태"),
+          new Column("approved_ver", "승인본 판"),
           new Column("moscow", "중요도"),
           new Column("criteria", "수용 기준 줄"),
           new Column("verify", "검증 방법"),
@@ -179,8 +180,8 @@ class TraceDocument {
     Map<String, String> cells = new LinkedHashMap<>();
     Map<String, List<Source>> sources = new LinkedHashMap<>();
     Map<String, String> empty = new LinkedHashMap<>();
-    boolean approved = line.approvedVersion() != null && line.approvedVersion() == line.version();
-    Source self = new Source(line.id(), REQUIREMENT, line.no(), line.version(), approved, null);
+    Source self =
+        new Source(line.id(), REQUIREMENT, line.no(), line.version(), line.approved(), null);
     for (String key : UNLINKED) {
       cells.put(key, "");
       empty.put(key, NOT_LINKED);
@@ -188,8 +189,10 @@ class TraceDocument {
     cells.put("no", line.no() + " v" + line.version());
     sources.put("no", List.of(self));
     put(cells, sources, empty, "title", line.title(), self, "title");
-    cells.put("state", state(line));
+    cells.put("state", line.display());
     sources.put("state", List.of(self));
+    cells.put("approved_ver", approvedVersion(line));
+    sources.put("approved_ver", List.of(self));
     put(cells, sources, empty, "moscow", line.moscow(), self, null);
     cells.put("criteria", Integer.toString(line.criteria()));
     sources.put("criteria", List.of(self));
@@ -237,16 +240,10 @@ class TraceDocument {
     return new Row(cells, sources, empty);
   }
 
-  /** 지금 판의 승인 상태(요구 목록과 같은 말) — 승인본이 한 번도 없는 요구는 「승인 전」 표지 */
-  private static String state(TraceLine line) {
+  /** 승인본 판 — 승인본이 한 번도 없는 요구는 「없음 — 승인 전」, 지금 버전보다 앞선 승인본이면 그 판 번호 그대로 */
+  private static String approvedVersion(TraceLine line) {
     Integer approved = line.approvedVersion();
-    if (approved == null) {
-      return "초안 — 승인 전";
-    }
-    if (approved == line.version()) {
-      return "승인";
-    }
-    return "초안(승인본 v" + approved + ")";
+    return approved == null ? "없음 — 승인 전" : "v" + approved;
   }
 
   private static void put(

@@ -274,7 +274,7 @@ Assert-Throws { ConvertTo-ConfigValue 'alarm-email' 'a@mlaa.dev,b@mlaa.dev' } '�
 Assert-Throws { Invoke-PutConfigValue (New-PvOpts @{ Environment = 'prod' }) } '시연\(test\) 전용' '값 넣기: 운영 거부'
 
 # ---- 도구 찾기 ----
-$toolDir = Join-Path 'D:/mlaa-work/tmp' ('tool-' + [Guid]::NewGuid().ToString('N'))
+$toolDir = Resolve-DemoWorkRoot $null ('tmp/tool-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path (Join-Path $toolDir '17/bin') | Out-Null
 Set-Content -LiteralPath (Join-Path $toolDir '17/bin/no-such-tool-x.exe') -Value 'x'
 Assert-Throws { Find-DemoTool -Command 'no-such-tool-x' -Label '가짜 도구' -Candidates @((Join-Path $toolDir '*/bin/no-such-tool-x.exe')) } '(?s)다시 열거나.*\$env:Path \+=' '도구 찾기: 설치 위치를 찾으면 다시 열기 · 한 줄 고침을 알린다'
@@ -283,8 +283,7 @@ Assert-True ((Find-DemoTool -Command 'powershell' -Label 'PowerShell' -Candidate
 Remove-Item -LiteralPath $toolDir -Recurse -Force -ErrorAction SilentlyContinue
 
 # ---- DB 첫 준비 ----
-$tmpRoot = 'D:/mlaa-work/tmp/test-demo-deploy'
-New-Item -ItemType Directory -Force -Path $tmpRoot | Out-Null
+$tmpRoot = Resolve-DemoWorkRoot $null ('tmp/test-demo-deploy-' + [Guid]::NewGuid().ToString('N'))
 function New-FakeJar([string]$Path, [bool]$WithMarker) {
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     if (Test-Path $Path) { Remove-Item $Path -Force }
@@ -317,6 +316,41 @@ Assert-Throws { Invoke-DbFirstSetup (New-DbOpts @{ Environment = 'prod' }) } '�
 $rolesSql = Get-RolesSql $repo
 Assert-True ($rolesSql -match "PASSWORD :'app_pw'" -and $rolesSql -match '\\getenv app_pw MLAA_APP_PW') 'DB: 비밀번호는 psql 변수(환경변수)로만'
 Assert-True ($script:MarkerInsertSql -match 'ON CONFLICT \(one\) DO NOTHING') 'DB: 표지는 없을 때만 넣고 덮어쓰지 않음'
+
+# ---- 작업 자리(임시 폴더) — 드라이브를 박아 두지 않는다 ----
+$savedRoot = $env:MLAA_WORK_ROOT
+try {
+    $env:MLAA_WORK_ROOT = Join-Path $tmpRoot 'from-env'
+    $argRoot = Join-Path $tmpRoot 'from-arg'
+    Assert-True ((Resolve-DemoWorkRoot $argRoot 'x') -eq (Join-Path $argRoot 'x')) '작업 자리: 인자가 먼저'
+    Assert-True ((Resolve-DemoWorkRoot $null 'x') -eq (Join-Path $env:MLAA_WORK_ROOT 'x')) '작업 자리: 인자가 없으면 환경 변수'
+    Assert-True (Test-Path -LiteralPath (Join-Path $argRoot 'x') -PathType Container) '작업 자리: 폴더를 만들어 둠'
+    Remove-Item Env:MLAA_WORK_ROOT
+    $sysRoot = Join-Path ([IO.Path]::GetTempPath()) 'mlaa-work'
+    Assert-True ((Resolve-DemoWorkRoot $null 'tmp/probe') -eq (Join-Path $sysRoot 'tmp/probe')) '작업 자리: 둘 다 없으면 시스템 임시 폴더'
+    Remove-Item -LiteralPath (Join-Path $sysRoot 'tmp/probe') -Recurse -Force -ErrorAction SilentlyContinue
+    # 쓸 수 없는 자리(파일 아래를 폴더로 달라고 함 — 없는 드라이브와 같은 실패)
+    $blocker = Join-Path $tmpRoot 'not-a-folder'; Set-Content -LiteralPath $blocker -Value 'x'
+    Assert-Throws { Resolve-DemoWorkRoot $blocker 'x' } '작업 자리.*-WorkRoot.*MLAA_WORK_ROOT' '작업 자리: 쓸 수 없으면 고치는 법과 함께 멈춤'
+    # DB 첫 준비 — 작업 자리를 못 쓰면 포트 포워딩을 열기 전에 멈춘다
+    Reset-World
+    $realTools = ${function:Assert-Tools}; $realTunnel = ${function:Start-DbTunnel}
+    function Assert-Tools { return 'java' }
+    function Start-DbTunnel { $script:calls.Add('TUNNEL'); throw '시험: 포트 포워딩까지 왔다' }
+    try {
+        Assert-Throws { Invoke-DbFirstSetup (New-DbOpts @{ Execute = $true; WorkRoot = $blocker }) } '작업 자리' 'DB: 작업 자리를 못 쓰면 멈춤'
+        Assert-True (-not ($script:calls -contains 'TUNNEL')) 'DB: 작업 자리 확인이 포트 포워딩보다 먼저'
+        Assert-True ((Get-Writes).Count -eq 0) 'DB: 작업 자리에서 멈추면 쓰기 0'
+    } finally { ${function:Assert-Tools} = $realTools; ${function:Start-DbTunnel} = $realTunnel }
+} finally { if ($null -ne $savedRoot) { $env:MLAA_WORK_ROOT = $savedRoot } else { Remove-Item Env:MLAA_WORK_ROOT -ErrorAction SilentlyContinue } }
+# 스크립트 · 안내 글에 드라이브 글자가 박힌 경로가 없다(다른 PC · 드라이브 고장에서 멈추지 않게)
+$drive = '(?<![A-Za-z])[A-Za-z]:[/\\]'
+$scanned = @(Get-ChildItem -LiteralPath (Join-Path $repo 'infra/scripts') -Recurse -File) +
+    @(Get-ChildItem -LiteralPath (Join-Path $repo 'tools') -Recurse -File -Include '*.ps1', '*.sh') +
+    @(Get-Item -LiteralPath (Join-Path $repo 'docs/로컬-시연.md'))
+$hits = @($scanned | Select-String -Pattern $drive -Encoding UTF8 | ForEach-Object { "$($_.Path | Split-Path -Leaf):$($_.LineNumber)" })
+Assert-True ($scanned.Count -gt 10) '드라이브 글자: 볼 파일을 찾음'
+Assert-True ($hits.Count -eq 0) "드라이브 글자가 박힌 경로 없음 — 걸린 곳: $($hits -join ', ')"
 
 # ---- 서버 첫 준비 ----
 Reset-World

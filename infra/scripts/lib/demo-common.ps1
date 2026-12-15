@@ -180,3 +180,20 @@ function Assert-CommittedFile([string]$RepoRoot, [string]$RelPath) {
     }
     if (-not $tracked) { throw "$RelPath 가 저장소에 없다" }
 }
+
+# 작업 자리(임시 파일 · 로그) — 드라이브를 박아 두지 않는다. 고르는 차례: 인자 → 환경 변수 MLAA_WORK_ROOT → 시스템 임시 폴더.
+# 만들어 보고 쓸 수 없으면 여기서 멈춘다 — 바깥 연결(포트 포워딩 등)을 열기 전에 부른다.
+function Resolve-DemoWorkRoot {
+    param([string]$WorkRoot, [string]$Leaf)
+    $base = if ($WorkRoot) { $WorkRoot } elseif ($env:MLAA_WORK_ROOT) { $env:MLAA_WORK_ROOT } else { Join-Path ([IO.Path]::GetTempPath()) 'mlaa-work' }
+    $path = if ($Leaf) { Join-Path $base $Leaf } else { $base }
+    try {
+        New-Item -ItemType Directory -Force -Path $path -ErrorAction Stop | Out-Null
+        $probe = Join-Path $path ('.probe-' + [Guid]::NewGuid().ToString('N'))
+        [IO.File]::WriteAllText($probe, 'x')
+        Remove-Item -LiteralPath $probe -Force
+    } catch {
+        throw "작업 자리를 쓸 수 없다($path) — 쓸 수 있는 폴더를 -WorkRoot 인자나 환경 변수 MLAA_WORK_ROOT 로 준다"
+    }
+    return $path
+}

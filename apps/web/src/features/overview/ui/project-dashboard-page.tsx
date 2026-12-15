@@ -113,7 +113,7 @@ export function ProjectDashboardPage({ projectId }: { projectId: string }) {
           className="desktop:col-span-4"
         >
           <p className="flex items-baseline gap-2">
-            <b className="text-4xl text-text-strong">{openTotal ?? '…'}</b>
+            <b className="text-3xl text-text-strong">{openTotal ?? '…'}</b>
             <span className="text-md text-text-muted">건 · 주인 화면에서 처리합니다</span>
           </p>
           <div className="flex flex-col gap-1">

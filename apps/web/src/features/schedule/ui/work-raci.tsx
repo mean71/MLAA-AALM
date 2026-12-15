@@ -155,7 +155,7 @@ export function WorkRaci({
             return held ? (
               <span
                 aria-label={label}
-                className={cn('font-bold', gap ? 'text-status-warning' : 'text-text-strong')}
+                className={cn('font-bold', gap ? 'text-tone-warning-fg' : 'text-text-strong')}
               >
                 {mark}
               </span>
@@ -176,7 +176,7 @@ export function WorkRaci({
                 'min-h-8 min-w-10 rounded-sm border px-2 font-bold',
                 held
                   ? gap
-                    ? 'border-status-warning bg-state-selected text-status-warning'
+                    ? 'border-tone-warning-border bg-state-selected text-tone-warning-fg'
                     : 'border-brand-primary bg-state-selected text-text-strong'
                   : 'border-transparent text-text-subtle hover:border-surface-border hover:bg-state-hover',
               )}
@@ -261,7 +261,7 @@ export function WorkRaci({
         <span
           className={cn(
             'rounded-md border border-surface-border bg-surface-raised px-2 py-1',
-            gapCount > 0 && 'border-status-warning',
+            gapCount > 0 && 'border-tone-warning-border',
           )}
         >
           <b className="text-text-strong">{rows ? gapCount : '…'}</b> 담당인데 편집 권한 없음
@@ -276,7 +276,7 @@ export function WorkRaci({
       {gaps.size ? (
         <div
           data-design-id="PG-SCH-06:t-gap"
-          className="rounded-md border border-status-warning bg-surface-raised p-2 text-md"
+          className="rounded-md border border-tone-warning-border bg-surface-raised p-2 text-md"
         >
           <p className="font-semibold text-text-strong">담당인데 편집 권한이 없는 구성원</p>
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
@@ -309,12 +309,12 @@ export function WorkRaci({
         </p>
       ) : null}
       {note ? (
-        <p role="status" className="text-md text-status-success">
+        <p role="status" className="text-md text-tone-success-fg">
           {note}
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-md text-status-danger">
+        <p role="alert" className="text-md text-tone-danger-fg">
           {error}
         </p>
       ) : null}

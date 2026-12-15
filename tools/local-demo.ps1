@@ -1,4 +1,5 @@
-﻿# 로컬 시연 전용. 실행 결과와 DB 사본은 저장소 밖 D 드라이브에 둔다.
+﻿# 로컬 시연 전용. 실행 결과와 DB 사본은 저장소 밖 작업 자리에 둔다.
+# 작업 자리: -WorkRoot → 환경 변수 MLAA_WORK_ROOT → 시스템 임시 폴더(그 아래 mlaa-work). 자리를 따로 준 때만 임시 폴더 · Gradle 홈도 그 아래로 옮긴다.
 [CmdletBinding()]
 param(
     [ValidateSet('db', 'api', 'web', 'up', 'down', 'open-signup', 'bootstrap', 'snapshot', 'restore', 'reset', 'run-api', 'run-web')]
@@ -10,17 +11,22 @@ param(
     [ValidateRange(1024, 65535)][int]$DbPort = 5432,
     [ValidateRange(1024, 65535)][int]$ApiPort = 8080,
     [ValidateRange(1024, 65535)][int]$WebPort = 5173,
+    [string]$WorkRoot,
     [switch]$ConfirmReset,
     [switch]$ConfirmRestore
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
-$env:TEMP = 'D:/mlaa-work/tmp'
-$env:TMP = $env:TEMP
-$env:GRADLE_USER_HOME = 'D:/mlaa-work/gradle-home'
+. (Join-Path $repoRoot 'infra/scripts/lib/demo-common.ps1')
+$workRoot = Resolve-DemoWorkRoot $WorkRoot ''
+if ($WorkRoot -or $env:MLAA_WORK_ROOT) {
+    $env:TEMP = Resolve-DemoWorkRoot $workRoot 'tmp'
+    $env:TMP = $env:TEMP
+    if (-not $env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME = Join-Path $workRoot 'gradle-home' }
+}
 $hash = [Security.Cryptography.SHA256]::Create()
 $key = ([BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($repoRoot.ToLowerInvariant())))).Replace('-', '').Substring(0, 12).ToLowerInvariant()
-$runtimeRoot = Join-Path $env:TEMP "local-demo/$key"
+$runtimeRoot = Join-Path $workRoot "tmp/local-demo/$key"
 $container = "mlaa-local-demo-$key"
 $volume = "$container-data"
 $ownerLabel = "mlaa.local-demo=$key"

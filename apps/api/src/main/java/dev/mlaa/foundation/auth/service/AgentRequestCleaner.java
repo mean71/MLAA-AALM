@@ -1,5 +1,7 @@
 package dev.mlaa.foundation.auth.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -9,6 +11,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 @EnableScheduling
 class AgentRequestCleaner {
 
+  private static final Logger log = LoggerFactory.getLogger(AgentRequestCleaner.class);
+
   private final AgentGrantService grants;
 
   AgentRequestCleaner(AgentGrantService grants) {
@@ -17,6 +21,9 @@ class AgentRequestCleaner {
 
   @Scheduled(initialDelayString = "PT5M", fixedDelayString = "PT5M")
   void purge() {
-    grants.purgeExpiredRequests();
+    int purged = grants.purgeExpiredRequests();
+    if (purged > 0) {
+      log.info("기한이 지난 인가 요청을 지움 — {}건", purged);
+    }
   }
 }

@@ -588,6 +588,20 @@
   "fail": false
  },
  {
+  "id": "S-52b",
+  "area": "서버",
+  "key": "logging.structured.ecs.service.node-name",
+  "env": "MLAA_SERVER_ID(서버 환경 파일 스크립트가 서버 이름으로 넣음 — 로그 흐름 이름과 같은 값)",
+  "mean": "로그 줄마다 서버 ID 칸(service.node.name) — 서버가 여럿일 때 어느 서버의 줄인지",
+  "local": "(없음 — 칸 없음)",
+  "test": "서버 이름",
+  "prod": "같음",
+  "kind": "공개 설정",
+  "who": "배포 대본(서버 환경 파일)",
+  "missing": "칸이 빠짐 — 서버 한 대일 때는 영향 없고, 두 대부터 줄의 서버를 가리지 못함",
+  "fail": false
+ },
+ {
   "id": "S-53",
   "area": "서버",
   "key": "management.endpoints.web.exposure.include",
@@ -809,6 +823,34 @@
   "kind": "공개 설정",
   "who": "코드(yaml)",
   "missing": "기본 — 목록이 비면 어떤 머리도 믿지 않아 출발지가 앞단 주소 하나로 셈",
+  "fail": false
+ },
+ {
+  "id": "S-92",
+  "area": "서버",
+  "key": "mlaa.operator.report.per-account-day",
+  "env": "—",
+  "mean": "한 계정이 하루(서비스 날짜 — 서울 자정에 바뀜)에 보낼 수 있는 문제 보고 수 — 넘으면 429와 Retry-After. 한 사람이 하루에 보내는 수를 많아야 서너 건으로 보고 그 다섯 배인 20(가설) (환경변수 이름은 설정 키의 느슨한 규칙 MLAA_OPERATOR_REPORT_PER_ACCOUNT_DAY — 본보기 파일에는 두지 않음: 빈 값이 숫자 칸을 깨뜨릴 수 있음)",
+  "local": "20",
+  "test": "20",
+  "prod": "20",
+  "kind": "공개 설정",
+  "who": "코드(yaml)",
+  "missing": "기본 20",
+  "fail": false
+ },
+ {
+  "id": "S-93",
+  "area": "서버",
+  "key": "mlaa.operator.report.service-version",
+  "env": "—",
+  "mean": "문제 보고에 자동으로 붙는 서비스 버전 — 배포가 그 출시의 이름(태그 · 이미지 지문 앞자리)을 넣는다. 넣지 않으면 dev로 남아 어느 출시에서 온 보고인지 알 수 없음 (환경변수 이름은 설정 키의 느슨한 규칙 MLAA_OPERATOR_REPORT_SERVICE_VERSION — 본보기 파일에는 두지 않음)",
+  "local": "dev",
+  "test": "배포가 넣음(출시 이름)",
+  "prod": "배포가 넣음(출시 이름)",
+  "kind": "공개 설정",
+  "who": "코드(yaml) · 배포",
+  "missing": "기본 dev",
   "fail": false
  },
  {

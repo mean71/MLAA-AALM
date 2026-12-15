@@ -1,5 +1,6 @@
 package dev.mlaa.global.common;
 
+import java.util.UUID;
 import org.slf4j.MDC;
 
 /**
@@ -50,6 +51,12 @@ public final class LogFields {
   /** 아직 누구인지 확인하지 못한 요청 */
   public static final String ACTOR_NONE = "none";
 
+  /** 요청 없이 서버가 스스로 돈 일(주기 일 · 뒤처리 일꾼) */
+  public static final String ACTOR_SERVER = "server";
+
+  /** 에이전트 호출의 연결 ID — 프로젝트 연결 주체일 때만. 에이전트 접근 기록 표의 연결 칸과 같은 값이라 요청 한 줄과 접근 기록을 잇는다 */
+  public static final String CONNECTION_ID = "connection_id";
+
   private LogFields() {}
 
   /** 요청을 시작할 때 — 요청 번호를 넣고 주체는 「없음」으로 둔다 */
@@ -63,6 +70,16 @@ public final class LogFields {
     MDC.put(ACCOUNT_ID, account.accountId().toString());
     MDC.put(ORGANIZATION_ID, account.organizationId().toString());
     MDC.put(ACTOR_KIND, account.human() ? ACTOR_HUMAN : ACTOR_AGENT);
+    UUID connectionId = account.connectionId();
+    if (connectionId != null) {
+      MDC.put(CONNECTION_ID, connectionId.toString());
+    }
+  }
+
+  /** 요청 없이 도는 일을 한 번 시작할 때 — 새 요청 번호를 넣고 주체는 「서버」로 둔다. 끝나면 {@link #close()} */
+  public static void openBackground() {
+    MDC.put(REQUEST_ID, UUID.randomUUID().toString());
+    MDC.put(ACTOR_KIND, ACTOR_SERVER);
   }
 
   /** 요청이 끝날 때 — 이 요청이 넣은 칸을 모두 지운다(같은 스레드의 다음 요청에 새지 않게) */
@@ -71,5 +88,6 @@ public final class LogFields {
     MDC.remove(ACCOUNT_ID);
     MDC.remove(ORGANIZATION_ID);
     MDC.remove(ACTOR_KIND);
+    MDC.remove(CONNECTION_ID);
   }
 }

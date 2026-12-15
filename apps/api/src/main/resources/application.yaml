@@ -52,6 +52,10 @@ logging:
     json:
       add:
         env: ${MK1_ENV}
+    ecs:
+      service:
+        # 서버 ID — 배포 대본이 넘긴다(로그 흐름 이름과 같은 값). 서버가 여럿일 때 줄이 어느 서버에서 났는지. 비면 칸이 없다
+        node-name: ${MLAA_SERVER_ID:}
 
 management:
   metrics:
@@ -106,6 +110,12 @@ mlaa:
     sends-per-source: 100
     # 계정이 있는 구성원의 첫 접속 인증번호 다시 받기는 출발지가 아니라 계정별로 센다 (설정 값 목록 S-88, 값은 가설)
     sends-per-account: 10
+  operator:
+    report:
+      # 한 계정이 하루(서비스 날짜)에 보낼 수 있는 문제 보고 수 — 넘으면 429 (설정 값 목록 S-92, 값은 가설)
+      per-account-day: 20
+      # 문제 보고에 붙이는 서비스 버전 — 배포가 넣는다 (설정 값 목록 S-93)
+      service-version: dev
   ops-session:
     # 서비스 관리자 계정의 세션 상한 — 조직 정책 값과 견주어 짧은 쪽을 쓴다 (설정 값 목록 S-84 · S-85, 값은 가설)
     max: 2h

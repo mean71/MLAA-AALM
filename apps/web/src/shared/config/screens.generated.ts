@@ -55,6 +55,11 @@ export const SCREEN_DATA = {
     ownerQueries: ['Q-0040-04', 'Q-0040-02'],
     actions: ['P-OP-SERVICE-CONTROL', 'P-OP-INVITE', 'P-OP-LEGAL-DOC'],
   },
+  'PG-ADM-11': {
+    queries: ['Q-0040-01'],
+    ownerQueries: ['Q-0040-01'],
+    actions: ['P-OP-REPORT-HANDLE'],
+  },
   'PG-EXT-01': {
     queries: [],
     ownerQueries: [],

@@ -6,6 +6,9 @@ import { Button } from '../../../shared/ui/base/button';
 import { Dialog } from '../../../shared/ui/base/dialog';
 import { revertRecord, useRecordWriteRefresh } from '../../foundation/records';
 
+/** 되돌리기의 결과 글 — 됨 · 안 됨 */
+export type RevertResult = { ok: boolean; text: string };
+
 /** 지금 기록의 상태에서 되돌리기를 어떻게 보일지 — 단추 · 승인본 안내 · 없음 */
 export function revertMode(
   record: { state?: string; trashed_at?: string } | undefined,
@@ -35,9 +38,12 @@ export function RevertControl({
   canWrite,
   latest,
   target,
+  onResult,
 }: {
   recordId: string;
   projectId: string;
+  /** 결과 글 — 새 버전이 생기면 비교가 다시 그려지므로 글은 부르는 쪽이 들고 보인다 */
+  onResult: (result: RevertResult | null) => void;
   record: { state?: string; trashed_at?: string } | undefined;
   canWrite: boolean;
   /** 지금 버전 */
@@ -48,31 +54,31 @@ export function RevertControl({
   const refresh = useRecordWriteRefresh(projectId);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
   const requestKey = useRef<string | null>(null);
   const mode = revertMode(record, canWrite, latest, target);
 
   const run = async () => {
     setBusy(true);
-    setFailure(null);
+    onResult(null);
     requestKey.current ??= crypto.randomUUID();
     try {
       const made = await revertRecord(recordId, latest, target, requestKey.current);
       requestKey.current = null;
       setAsking(false);
-      setDone(t('history.revert.done', { n: target, m: made ?? latest + 1 }));
+      onResult({ ok: true, text: t('history.revert.done', { n: target, m: made ?? latest + 1 }) });
       await refresh();
     } catch (error) {
       if (error instanceof HttpError && error.status !== 0) requestKey.current = null;
       setAsking(false);
       if (error instanceof HttpError && problemShape(error) === 'stale-version') {
-        setFailure(t('history.revert.stale'));
+        onResult({ ok: false, text: t('history.revert.stale') });
         await refresh();
       } else
-        setFailure(
-          error instanceof HttpError && error.detail ? error.detail : t('history.revert.failed'),
-        );
+        onResult({
+          ok: false,
+          text:
+            error instanceof HttpError && error.detail ? error.detail : t('history.revert.failed'),
+        });
     } finally {
       setBusy(false);
     }
@@ -82,9 +88,9 @@ export function RevertControl({
     <div className="flex flex-wrap items-center gap-2">
       {mode === 'button' ? (
         <Button
+          data-design-id="PG-COM-18:b-revert"
           onClick={() => {
-            setDone(null);
-            setFailure(null);
+            onResult(null);
             setAsking(true);
           }}
         >
@@ -92,16 +98,6 @@ export function RevertControl({
         </Button>
       ) : mode === 'approved' ? (
         <p className="text-md text-text-muted">{t('history.revert.approved')}</p>
-      ) : null}
-      {done ? (
-        <p role="status" className="text-md text-text-default">
-          {done}
-        </p>
-      ) : null}
-      {failure ? (
-        <p role="alert" className="text-md text-tone-danger-fg">
-          {failure}
-        </p>
       ) : null}
       <Dialog
         open={asking}

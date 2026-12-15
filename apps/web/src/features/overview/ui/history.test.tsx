@@ -203,7 +203,7 @@ const adapter: AxiosAdapter = async (config) => {
             approved: true,
           },
         ],
-        total: 26,
+        total: 26 + reverts.length,
         page,
         size: 25,
       }
@@ -612,6 +612,9 @@ test('지난 버전 비교에서 확인을 한 번 받고 이 버전으로 되�
     await screen.findByText('버전 25의 내용으로 버전 27을(를) 만들었습니다'),
   ).toBeInTheDocument();
   expect(reverts).toEqual([{ base_version: 26, to_version: 25 }]);
+  // 새 버전이 생겨 비교가 다시 그려져도 결과 글은 남고, 지금 버전이 27이 된다
+  await waitFor(() => expect(screen.getByLabelText('뒤 버전')).toHaveValue('27'));
+  expect(screen.getByText('버전 25의 내용으로 버전 27을(를) 만들었습니다')).toBeInTheDocument();
 });
 
 test('쓸 수 없으면 되돌리기 단추가 없고, 승인본이면 변경 요청 안내를 보인다', async () => {

@@ -5574,7 +5574,7 @@ export type InterfaceLinkItem = {
     link_id: string;
     link_kind: string;
     /**
-     * out = 이 API가 가리킴, in = 상대가 이 API를 가리킴
+     * out = 이 기록(API · 외부 연계)이 가리킴, in = 상대가 이 기록을 가리킴
      */
     direction: 'out' | 'in';
     id: string;

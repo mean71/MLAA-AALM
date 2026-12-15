@@ -250,7 +250,8 @@
     from d
   </select>
 
-  <!-- ── 이어진 기록 — 나가는 · 들어오는 살아 있는 추적 링크의 상대를 위쪽 · 아래쪽 종류로 가른다(상대 하나마다 다시 묻지 않는다) ── -->
+  <!-- ── 이어진 기록 — 나가는 · 들어오는 살아 있는 추적 링크의 상대를 위쪽 · 아래쪽 종류로 가른다(상대 하나마다 다시 묻지 않는다).
+       딸린 줄(API 칸 · 전문 항목)은 같은 펼친 자리의 본문 · 전문 항목이 보이므로 뺀다 ── -->
   <sql id="linkRows">
     select l.id as link_id, l.kind as link_kind, l.dir, o.id, o.no, o.kind, ov.ver, ov.title, a.approved_ver
       from (select t.id, t.kind, t.to_id as other, 'out' as dir
@@ -265,7 +266,7 @@
       join mlaa.record_version ov
         on ov.rec_id = o.id and ov.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = o.id)
       left join mlaa.v_record_approved a on a.rec_id = o.id
-     where o.kind &lt;&gt; 'API 칸'
+     where o.kind not in ('API 칸', '전문 항목')
        and <if test="!up">not</if> (o.kind in ('요구', '결정', '조회 정의', '요구사항 문서'))
   </sql>
 

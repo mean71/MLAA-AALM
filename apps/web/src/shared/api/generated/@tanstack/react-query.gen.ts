@@ -4503,7 +4503,7 @@ export const getRecordsRecordIdInterfaceOptions = (options: Options<GetRecordsRe
 export const getRecordsRecordIdInterfaceLinksQueryKey = (options: Options<GetRecordsRecordIdInterfaceLinksData>) => createQueryKey('getRecordsRecordIdInterfaceLinks', options);
 
 /**
- * 인터페이스 하나의 이어진 기록 — 위쪽(요구 · 결정 · 조회 정의 · 요구사항 문서) · 아래쪽(그 밖 — 화면 · 시험 · 작업 등), 쪽 나누기
+ * 인터페이스(API) · 외부 연계 하나의 이어진 기록 — 위쪽(요구 · 결정 · 조회 정의 · 요구사항 문서) · 아래쪽(그 밖 — 화면 · 시험 · 작업 등), 쪽 나누기
  */
 export const getRecordsRecordIdInterfaceLinksOptions = (options: Options<GetRecordsRecordIdInterfaceLinksData>) => queryOptions<GetRecordsRecordIdInterfaceLinksResponse, AxiosError<GetRecordsRecordIdInterfaceLinksError>, GetRecordsRecordIdInterfaceLinksResponse, ReturnType<typeof getRecordsRecordIdInterfaceLinksQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -4521,7 +4521,7 @@ export const getRecordsRecordIdInterfaceLinksOptions = (options: Options<GetReco
 export const getRecordsRecordIdInterfaceLinksInfiniteQueryKey = (options: Options<GetRecordsRecordIdInterfaceLinksData>): QueryKey<Options<GetRecordsRecordIdInterfaceLinksData>> => createQueryKey('getRecordsRecordIdInterfaceLinks', options, true);
 
 /**
- * 인터페이스 하나의 이어진 기록 — 위쪽(요구 · 결정 · 조회 정의 · 요구사항 문서) · 아래쪽(그 밖 — 화면 · 시험 · 작업 등), 쪽 나누기
+ * 인터페이스(API) · 외부 연계 하나의 이어진 기록 — 위쪽(요구 · 결정 · 조회 정의 · 요구사항 문서) · 아래쪽(그 밖 — 화면 · 시험 · 작업 등), 쪽 나누기
  */
 export const getRecordsRecordIdInterfaceLinksInfiniteOptions = (options: Options<GetRecordsRecordIdInterfaceLinksData>) => {
     const opts = infiniteQueryOptions<GetRecordsRecordIdInterfaceLinksResponse, AxiosError<GetRecordsRecordIdInterfaceLinksError>, InfiniteData<GetRecordsRecordIdInterfaceLinksResponse>, QueryKey<Options<GetRecordsRecordIdInterfaceLinksData>>, number | Pick<QueryKey<Options<GetRecordsRecordIdInterfaceLinksData>>[0], 'body' | 'headers' | 'path' | 'query'>>(

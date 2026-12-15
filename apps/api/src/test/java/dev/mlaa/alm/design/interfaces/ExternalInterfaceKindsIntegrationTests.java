@@ -1,5 +1,6 @@
 package dev.mlaa.alm.design.interfaces;
 
+import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -142,5 +143,57 @@ class ExternalInterfaceKindsIntegrationTests {
             flows.write(
                 "/api/v1/projects/" + project + "/records", body("외부 연계", "x", values), viewer))
         .andExpect(status().isForbidden());
+  }
+
+  private JsonNode links(String id, String side) throws Exception {
+    return flows.body(
+        mvc.perform(
+                get("/api/v1/records/" + id + "/interface/links")
+                    .param("side", side)
+                    .cookie(viewer))
+            .andExpect(status().isOk()));
+  }
+
+  @Test
+  void 외부_연계의_이어진_기록은_위아래로_가르고_전문_항목은_빼고_읽는다() throws Exception {
+    String partner = create("아키텍처 요소", "메일 서비스", "\"ael.kind\":\"바깥 시스템\",\"ael.phase\":\"현행\"");
+    String ext =
+        create(
+            "외부 연계",
+            "메일 보내기",
+            "\"ext.partner\":\"" + partner + "\",\"ext.dir\":\"보냄\",\"ext.method\":\"API\"");
+    create(
+        "전문 항목",
+        "받는 주소",
+        "\"exf.ext\":\""
+            + ext
+            + "\",\"exf.order\":1,\"exf.name\":\"받는 주소\",\"exf.type\":\"문자\",\"exf.required\":true");
+    String query =
+        create("조회 정의", "메일 보낼 계정", "\"qry.purpose\":\"인증 메일을 받을 계정\",\"qry.scope\":\"그 계정만\"");
+    mvc.perform(
+            flows.write(
+                "/api/v1/trace-links",
+                "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":1,\"kind\":\"관련\"}"
+                    .formatted(ext, query),
+                admin))
+        .andExpect(status().isCreated());
+
+    String path = "/api/v1/records/" + ext + "/interface/links";
+    mvc.perform(get(path).param("side", "up").cookie(viewer))
+        .andExpect(responseSchema("/api/v1/records/{record_id}/interface/links"));
+    // 위쪽 — 따르는 조회 정의, 이 연계가 가리킴
+    JsonNode up = links(ext, "up");
+    assertThat(up.path("total").asInt()).isEqualTo(1);
+    assertThat(up.path("items").get(0).path("id").asString()).isEqualTo(query);
+    assertThat(up.path("items").get(0).path("direction").asString()).isEqualTo("out");
+    // 아래쪽 — 상대 시스템 요소는 남고, 연계에 딸린 전문 항목은 빠진다
+    JsonNode down = links(ext, "down");
+    assertThat(down.path("total").asInt()).isEqualTo(1);
+    assertThat(down.path("items").get(0).path("id").asString()).isEqualTo(partner);
+    // 인터페이스 하나(본문)는 여전히 API만 — 외부 연계는 422, 다른 종류의 이어진 기록도 422
+    mvc.perform(get("/api/v1/records/" + ext + "/interface").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
+    mvc.perform(get("/api/v1/records/" + query + "/interface/links").cookie(admin))
+        .andExpect(status().isUnprocessableContent());
   }
 }

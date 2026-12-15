@@ -138,6 +138,17 @@ test('인터페이스를 만들고 고치고, 충돌을 풀고, 버전을 견주
     );
   });
 
+  await test.step('오류 코드 표 위의 [오류 코드 고르기]는 편집 패널을 오류 코드 줄 자리로 연다', async () => {
+    const detail = member.getByRole('region', { name: /^API-\d+ 기록 고치기$/ });
+    await detail.getByRole('button', { name: '오류 코드 고르기' }).click();
+    const panel = member.getByRole('complementary', { name: '인터페이스 고치기' });
+    const errors = panel.getByRole('group', { name: /^오류 코드/ });
+    await expect(errors.getByRole('checkbox').first()).toBeFocused();
+    await shot(member, 'write-pick-errors');
+    await panel.getByRole('button', { name: '취소' }).click();
+    await expect(panel).toHaveCount(0);
+  });
+
   await test.step('이력의 버전에서 두 버전을 나란히 견주고 바뀐 곳 사이를 옮긴다', async () => {
     const detail = member.getByRole('region', { name: /^API-\d+ 기록 고치기$/ });
     await detail.getByRole('tab', { name: '이력' }).click();

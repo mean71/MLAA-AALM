@@ -181,8 +181,7 @@ class EnvironmentValidationTests {
 
   @ParameterizedTest
   @CsvSource({"test,dev", "prod,dev", "test,''", "prod,''"})
-  void 배포_환경에서_문제_보고의_서비스_버전이_개발용_기본값이면_잡는다(String env, String value)
-      throws IOException {
+  void 배포_환경에서_문제_보고의_서비스_버전이_개발용_기본값이면_잡는다(String env, String value) throws IOException {
     assertThat(check(env, Map.of("mlaa.operator.report.service-version", value), NO_VARIABLES))
         .singleElement()
         .asString()

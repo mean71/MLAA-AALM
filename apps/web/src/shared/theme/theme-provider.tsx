@@ -8,10 +8,10 @@ import {
   type AppliedAppearance,
   type Palette,
 } from './theme-resolver';
+import { PALETTE_KEY } from './palette-boot';
 
 /** 브라우저에 두는 것은 화면 취향뿐이다 — 서버 상태는 두지 않는다 */
 const STORAGE_KEY = 'mlaa.appearance';
-const PALETTE_KEY = 'mlaa.palette';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 export interface ThemeValue {

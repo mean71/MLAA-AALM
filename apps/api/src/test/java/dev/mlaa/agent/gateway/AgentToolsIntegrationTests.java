@@ -437,6 +437,119 @@ class AgentToolsIntegrationTests {
   }
 
   @Test
+  void 추적_링크_끊기는_줄을_남기고_끊은_때를_적으며_대상은_출발_기록이다() throws Exception {
+    String from = humanCreate(req("끊을 출발", 1));
+    String to = humanCreate(req("끊을 상대", 2));
+    String linkId =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/trace-links",
+                            "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":1,\"kind\":\"관련\"}"
+                                .formatted(from, to),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    int version = human(from).path("version").asInt();
+    Map<String, Object> args = Map.of("trace_link_id", linkId, "base_version", version);
+
+    // 미리보기는 끊지 않는다
+    preview(writer, "trace_link_end", args);
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.trace_link where id = ?::uuid and ended_at is null",
+                linkId))
+        .isOne();
+
+    confirm(writer, "trace_link_end", "tl-end-1", args);
+    // 줄은 남고 끊은 때만 적힌다 — 사람 화면의 끊긴 것 포함 목록에 보인다
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.trace_link where id = ?::uuid and ended_at is not null",
+                linkId))
+        .isOne();
+    assertThat(humanGet("/api/v1/records/" + from + "/trace-links").path("items").toString())
+        .doesNotContain(linkId);
+    assertThat(
+            humanGet("/api/v1/records/" + from + "/trace-links?include=ended")
+                .path("items")
+                .toString())
+        .contains(linkId);
+    // 접근 기록의 대상은 링크의 출발 기록(링크 줄은 기록이 아니다)
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.agent_access_log where tool = 'trace_link_end'"
+                    + " and result = '허용' and target_id = ?::uuid",
+                from))
+        .isOne();
+    // 이미 끊은 링크 · 없는 링크는 끊지 못한다
+    assertThatThrownBy(() -> confirm(writer, "trace_link_end", "tl-end-2", args))
+        .isInstanceOf(MlaaException.class);
+    assertThatThrownBy(() ->
+            confirm(
+                writer,
+                "trace_link_end",
+                "tl-end-3",
+                Map.of("trace_link_id", UUID.randomUUID().toString(), "base_version", 1)))
+        .isInstanceOf(MlaaException.class);
+  }
+
+  @Test
+  void 결정은_에이전트가_제안으로_적을_수_있다() throws Exception {
+    Map<String, Object> decision =
+        Map.of(
+            "kind",
+            "결정",
+            "title",
+            "로그는 90일 보관",
+            "field_values",
+            Map.of(
+                "dec.date", "2026-12-15",
+                "dec.owner", memberOf("admin@example.test"),
+                "dec.status", "제안"));
+    String id = idOf(confirm(writer, "record_create", "dec-1", decision));
+    assertThat(human(id).path("kind").asString()).isEqualTo("결정");
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.record_version where rec_id = ?::uuid and origin = 'MCP'",
+                id))
+        .isOne();
+  }
+
+  @Test
+  void 결정_요청은_에이전트가_올릴_수_있고_사람_목록에_보인다() throws Exception {
+    Map<String, Object> question =
+        Map.of(
+            "kind",
+            "결정 요청",
+            "title",
+            "로그 보관 기간",
+            "field_values",
+            Map.of(
+                "ji.question",
+                "운영 로그를 얼마나 보관할까요",
+                "ji.class",
+                "환경·비용",
+                "ji.kind",
+                "비용",
+                "ji.noreco_reason",
+                "보관 비용을 아직 재지 않았습니다",
+                "opt_lines",
+                List.of(
+                    Map.of("client_line_key", "o1", "opt.name", "30일", "opt.effect", "비용이 적다"),
+                    Map.of("client_line_key", "o2", "opt.name", "1년", "opt.effect", "추적이 길다"))));
+    String id = idOf(confirm(writer, "record_create", "dq-1", question));
+    assertThat(human(id).path("kind").asString()).isEqualTo("결정 요청");
+    assertThat(
+            scalar(
+                "select count(*) from mlaa.record_version where rec_id = ?::uuid and origin = 'MCP'",
+                id))
+        .isOne();
+  }
+
+  @Test
   void 작업_의존_잇기는_사람_길과_업무_결과가_같다() throws Exception {
     String before = humanCreate(work("앞 작업", 1));
     String a = humanCreate(work("뒤 작업", 2));
@@ -594,7 +707,7 @@ class AgentToolsIntegrationTests {
             .findFirst()
             .orElseThrow();
     String schema = JSON.valueToTree(create.inputSchema()).toString();
-    assertThat(schema).contains("요구사항 문서").contains("WBS 요소");
+    assertThat(schema).contains("요구사항 문서").contains("WBS 요소").contains("결정 요청");
     // 설계 종류의 쓰기 행위는 아직 열려 있지 않다
     assertThat(schema).doesNotContain("화면 설계");
   }

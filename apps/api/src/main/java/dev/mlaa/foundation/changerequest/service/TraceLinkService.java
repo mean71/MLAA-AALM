@@ -289,6 +289,14 @@ public class TraceLinkService implements FieldReferences, TraceLinks {
 
   // ---------------------------------------------------------------- 끊기
 
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public @Nullable UUID sourceOf(UUID id) {
+    TraceLinkRow link = mapper.find(id);
+    return link == null ? null : link.fromId();
+  }
+
+  @Override
   @Transactional
   public Ended end(
       CurrentAccount current, UUID id, End request, RequestLedgerPort.@Nullable Key requestKey) {

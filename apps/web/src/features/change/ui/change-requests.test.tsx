@@ -31,6 +31,8 @@ let listQueries: URLSearchParams[] = [];
 let previews: Array<Record<string, unknown> | null> = [];
 let previewCalls = 0;
 let impactConflict = false;
+/** 낡은 요청 하나를 목록에 더한다 — 대상 기록 ID */
+let staleTarget: string | null = null;
 
 const PREVIEW = (over: Record<string, unknown> = {}) => ({
   fingerprint: 'f'.repeat(64),
@@ -195,6 +197,23 @@ const adapter: AxiosAdapter = (config) => {
         REQUEST(),
         { ...REQUEST(), id: 'cr-2', status: '반영됨', reason: '반영한 요청' },
         { ...REQUEST(), id: 'cr-0', status: '반려됨', reason: '옛 요청' },
+        ...(staleTarget
+          ? [
+              {
+                ...REQUEST(),
+                id: 'cr-s',
+                status: '낡음',
+                reason: '낡은 요청',
+                targets: [
+                  {
+                    target_id: staleTarget,
+                    seen_ver: 1,
+                    changes: [{ path: { field: 'title' }, old: '가', new_value: '나' }],
+                  },
+                ],
+              },
+            ]
+          : []),
       ]
         .filter((row) => !query.get('status') || row.status === query.get('status'))
         .filter((row) => !query.get('q') || row.reason.includes(query.get('q')!))
@@ -217,6 +236,16 @@ const adapter: AxiosAdapter = (config) => {
       );
       return ok(200, { items, total: items.length, page: 1, size: 100 });
     }
+    case 'GET /api/v1/records/a1':
+      return ok(200, {
+        id: 'a1',
+        kind: '요구사항 문서',
+        no: 'RQA-0001',
+        title: '가입',
+        version: 2,
+      });
+    case 'GET /api/v1/records/t1':
+      return ok(200, { id: 't1', kind: '테이블', no: 'TBL-0001', title: '주문', version: 2 });
     case 'GET /api/v1/records/r3':
       return ok(200, { id: 'r3', kind: '요구', no: 'REQ-0003', title: '다', version: 2 });
     case 'GET /api/v1/change-requests/cr-1':
@@ -279,6 +308,7 @@ beforeEach(() => {
   previews = [PREVIEW()];
   previewCalls = 0;
   impactConflict = false;
+  staleTarget = null;
   client.defaults.adapter = adapter;
 });
 
@@ -382,6 +412,42 @@ test('줄을 누르면 그 줄 아래에 요약을 펴고 비교 · 승인으로
     '/projects/p1/changes/cr-1',
   );
 });
+
+test.each([
+  // 요구는 요구 상세가 낡은 요청의 값을 채워 연다
+  { target: 'r1', again: '/projects/p1/requirements/r1?propose=1&again=cr-s', open: null },
+  // 기능 영역은 값을 채워 여는 화면이 없다 — 그 영역을 편집하는 요구사항 목록으로 가는 길만
+  { target: 'a1', again: null, open: '/projects/p1/requirements' },
+  // 여는 화면이 없는 종류는 길을 두지 않고 안내만
+  { target: 't1', again: null, open: null },
+])(
+  '낡은 요청의 다시 올리기는 대상 종류에 맞는 화면으로만 간다 — $target',
+  async ({ target, again, open }) => {
+    staleTarget = target;
+    renderAt('/projects/p1/changes');
+    const table = await screen.findByRole('table', { name: '변경 요청 표' });
+    fireEvent.change(screen.getByLabelText('상태'), { target: { value: '낡음' } });
+    expect(await within(table).findByText('낡은 요청')).toBeInTheDocument();
+    fireEvent.click(await within(table).findByRole('button', { name: '요약 펴기' }));
+    if (again) {
+      expect(await within(table).findByRole('link', { name: '다시 올리기' })).toHaveAttribute(
+        'href',
+        again,
+      );
+      return;
+    }
+    expect(
+      await within(table).findByText(/대상 기록의 화면에서 변경 요청으로 다시 올립니다/),
+    ).toBeInTheDocument();
+    expect(within(table).queryByRole('link', { name: '다시 올리기' })).not.toBeInTheDocument();
+    const link = within(table).queryByRole('link', { name: '대상 기록 열기' });
+    if (open) {
+      expect(link).toHaveAttribute('href', open);
+    } else {
+      expect(link).not.toBeInTheDocument();
+    }
+  },
+);
 
 test('상세는 대상 기록 표와 칸마다 이전 값 · 새 값을 보이고, 사유를 비워도 반려된다', async () => {
   renderAt('/projects/p1/changes/cr-1');

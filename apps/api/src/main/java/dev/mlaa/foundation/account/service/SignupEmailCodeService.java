@@ -44,6 +44,9 @@ public class SignupEmailCodeService {
   /** 정책 값(가설 — 측정 뒤 다시 정함) */
   static final Duration LIFETIME = Duration.ofMinutes(10);
 
+  /** 인증번호 메일에 늘 싣는 줄 — 다른 사람이 이 주소를 넣었을 때 받는 사람이 할 일 */
+  static final String NOT_REQUESTED_NOTICE = "요청하지 않았다면 이 메일을 무시하세요. 인증번호를 넣지 않으면 아무 일도 일어나지 않습니다.";
+
   static final Duration RESEND_AFTER = Duration.ofMinutes(1);
   static final int MAX_TRIES = 5;
   static final int SENDS_PER_ADDRESS = 5;
@@ -140,12 +143,7 @@ public class SignupEmailCodeService {
         now,
         Ids.next(),
         flowHash);
-    return new Sent(
-        response,
-        new MailPort.Message(
-            address,
-            "MLAA 가입 인증번호",
-            "인증번호는 " + code + " 입니다. " + LIFETIME.toMinutes() + "분 안에 가입 화면에 넣어 주세요."));
+    return new Sent(response, codeMail(address, "MLAA 가입 인증번호", code, "가입 화면"));
   }
 
   /**
@@ -232,12 +230,7 @@ public class SignupEmailCodeService {
         now,
         Ids.next(),
         flowHash);
-    return new Sent(
-        response,
-        new MailPort.Message(
-            address,
-            "MLAA 첫 접속 인증번호",
-            "인증번호는 " + code + " 입니다. " + LIFETIME.toMinutes() + "분 안에 첫 접속 화면에 넣어 주세요."));
+    return new Sent(response, codeMail(address, "MLAA 첫 접속 인증번호", code, "첫 접속 화면"));
   }
 
   /** 가입 문이 열렸거나, 초대만일 때 유효한 초대를 냈는가 */
@@ -325,5 +318,27 @@ public class SignupEmailCodeService {
     scope.authLookup(activationHash);
     ActivationTarget target = mapper.activationTarget(activationHash, now);
     return target != null && target.usable() && target.memberId().equals(memberId);
+  }
+
+  /**
+   * 인증번호 메일 한 통 — 번호 · 넣는 곳 · 쓸 수 있는 시간, 그리고 요청하지 않은 사람이 받았을 때 할 일.
+   *
+   * @param address 받는 주소
+   * @param subject 제목
+   * @param code 인증번호
+   * @param where 번호를 넣는 화면 이름
+   */
+  static MailPort.Message codeMail(String address, String subject, String code, String where) {
+    return new MailPort.Message(
+        address,
+        subject,
+        "인증번호는 "
+            + code
+            + " 입니다. "
+            + LIFETIME.toMinutes()
+            + "분 안에 "
+            + where
+            + "에 넣어 주세요.\n\n"
+            + NOT_REQUESTED_NOTICE);
   }
 }

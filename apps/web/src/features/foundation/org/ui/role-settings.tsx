@@ -39,7 +39,7 @@ import {
 } from '../model/roles';
 import { keepsRequestKey, serverReason } from './server-reason';
 import { formatWhen } from '../../../../shared/lib/when';
-import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
+import { LeaveConfirm, useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 const FILTERS = ['all', 'product', 'org', 'scope-org', 'scope-project', 'approver'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -901,17 +901,7 @@ export function RoleSettings({
                     ) : null}
                     <div className="flex flex-wrap justify-end gap-2">
                       {asking === 'discard' ? (
-                        <div
-                          role="group"
-                          aria-label={t('common.discardAsk')}
-                          className="flex flex-wrap items-center gap-2"
-                        >
-                          <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
-                          <Button variant="danger" onClick={closeEdit}>
-                            {t('common.discard')}
-                          </Button>
-                          <Button onClick={() => setAsking(null)}>{t('common.keepEditing')}</Button>
-                        </div>
+                        <LeaveConfirm onDiscard={closeEdit} onStay={() => setAsking(null)} />
                       ) : (
                         <>
                           <Button

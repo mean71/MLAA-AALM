@@ -30,7 +30,7 @@ import {
   type SortKey,
   type VersionRow,
 } from '../model/legal';
-import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
+import { LeaveConfirm, useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 const PAGE_SIZES = [25, 50, 100] as const;
 
@@ -453,13 +453,7 @@ function PublishForm({
       <WhatHappens draft={draft} next={next} />
       <div className="flex flex-wrap justify-end gap-2">
         {asking ? (
-          <div role="group" aria-label={t('common.discardAsk')} className="flex items-center gap-2">
-            <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
-            <Button variant="danger" onClick={() => onClose(null)}>
-              {t('common.discard')}
-            </Button>
-            <Button onClick={() => setAsking(false)}>{t('common.keepEditing')}</Button>
-          </div>
+          <LeaveConfirm onDiscard={() => onClose(null)} onStay={() => setAsking(false)} />
         ) : (
           <>
             <Button

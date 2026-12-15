@@ -22,6 +22,7 @@ import {
   type ReportContext,
   type ReportDraft,
 } from '../model/report';
+import { LeaveConfirm } from '../../../../shared/ui/edit-guard/edit-guard';
 
 const EMPTY: ReportDraft = { kind: REPORT_KINDS[0], title: '', body: '' };
 
@@ -254,19 +255,7 @@ export function ReportDialog({ onClose }: { onClose: (sent: boolean) => void }) 
         )}
         <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
           {asking ? (
-            <div
-              role="group"
-              aria-label={t('common.discardAsk')}
-              className="flex flex-wrap items-center justify-end gap-2"
-            >
-              <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
-              <Button variant="danger" onClick={() => onClose(false)}>
-                {t('common.discard')}
-              </Button>
-              <Button autoFocus onClick={() => setAsking(false)}>
-                {t('common.keepEditing')}
-              </Button>
-            </div>
+            <LeaveConfirm onDiscard={() => onClose(false)} onStay={() => setAsking(false)} />
           ) : (
             <>
               <Button data-design-id="PG-COM-05:b-cancel" disabled={busy} onClick={cancel}>

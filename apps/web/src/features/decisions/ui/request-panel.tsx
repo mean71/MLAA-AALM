@@ -19,7 +19,7 @@ import {
   type OptionDraft,
   type RequestDraft,
 } from '../model/requests';
-import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
+import { LeaveConfirm, useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 export interface RequestPanelProps {
   projectId: string;
@@ -360,15 +360,7 @@ export function RequestPanel({ projectId, initial, editing, onClose, onSaved }: 
             {failure}
           </p>
         ) : null}
-        {leaving ? (
-          <div role="alert" className="flex flex-wrap items-center gap-2">
-            <span>저장하지 않은 내용을 버리고 닫을까요?</span>
-            <Button variant="danger" onClick={onClose}>
-              버리고 닫기
-            </Button>
-            <Button onClick={() => setLeaving(false)}>계속 쓰기</Button>
-          </div>
-        ) : null}
+        {leaving ? <LeaveConfirm onDiscard={onClose} onStay={() => setLeaving(false)} /> : null}
         <footer className="flex gap-2">
           <Button
             data-design-id="PG-DEC-12:b-save"

@@ -33,7 +33,7 @@ import {
 } from '../model/grants';
 import { grantRole, revokeGrant } from '../api/grants';
 import { PermissionOptions } from './permission-options';
-import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
+import { LeaveConfirm, useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 function failureText(error: unknown, forbidden: string, failed: string): string {
   return error instanceof HttpError && problemShape(error) === 'action-blocked'
@@ -43,15 +43,7 @@ function failureText(error: unknown, forbidden: string, failed: string): string 
 
 /** 적은 것을 버릴까요 — 적은 값이 있을 때 취소하면 한 번 묻는다 */
 function DiscardAsk({ onDiscard, onKeep }: { onDiscard: () => void; onKeep: () => void }) {
-  return (
-    <div role="group" aria-label={t('common.discardAsk')} className="flex items-center gap-2">
-      <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
-      <Button variant="danger" onClick={onDiscard}>
-        {t('common.discard')}
-      </Button>
-      <Button onClick={onKeep}>{t('common.keepEditing')}</Button>
-    </div>
-  );
+  return <LeaveConfirm onDiscard={onDiscard} onStay={onKeep} />;
 }
 
 /**

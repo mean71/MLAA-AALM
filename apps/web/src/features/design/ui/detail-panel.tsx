@@ -21,7 +21,7 @@ import {
   type RecordSnapshot,
 } from '../../foundation/records';
 import { needsRequest, writeDetail, type WriteOutcome } from '../api/detailed-writes';
-import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
+import { LeaveConfirm, useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 /**
  * 상세 설계 편집 옆 패널의 틀 — 저장 · 취소(바뀐 것이 있으면 한 번 묻기) · 저장 충돌(두 판을 나란히) · 휴지통으로 옮기기(단추 ID가 있을 때만).
@@ -199,21 +199,7 @@ export function DetailPanel({
           </p>
         ) : null}
         {asking === 'close' ? (
-          <div
-            role="group"
-            aria-label="적은 것을 버릴까요"
-            className="flex flex-col gap-2 rounded-lg border border-tone-warning-border bg-tone-warning-bg p-3"
-          >
-            <p className="text-md font-semibold text-text-strong">
-              바뀐 것이 있습니다 — 적은 것을 버리고 닫을까요?
-            </p>
-            <div className="flex gap-2">
-              <Button variant="danger" onClick={onClose}>
-                버리고 닫기
-              </Button>
-              <Button onClick={() => setAsking(null)}>계속 쓰기</Button>
-            </div>
-          </div>
+          <LeaveConfirm onDiscard={onClose} onStay={() => setAsking(null)} />
         ) : null}
         <div className="flex flex-wrap gap-2">
           <Button

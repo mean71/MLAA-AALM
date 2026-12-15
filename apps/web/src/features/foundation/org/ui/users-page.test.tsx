@@ -286,11 +286,11 @@ test('적은 값이 있을 때 취소하면 버릴지 한 번 묻는다', async 
   await screen.findByRole('heading', { name: '사용자 발급' });
   type('구성원 이름', '김작성');
   fireEvent.click(screen.getByRole('button', { name: '취소' }));
-  expect(screen.getByText('적은 것을 버릴까요?')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '계속 적기' }));
+  expect(screen.getByText('저장하지 않은 내용이 있습니다')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '계속 편집' }));
   expect(screen.getByLabelText('구성원 이름')).toHaveValue('김작성');
   fireEvent.click(screen.getByRole('button', { name: '취소' }));
-  fireEvent.click(screen.getByRole('button', { name: '버리기' }));
+  fireEvent.click(screen.getByRole('button', { name: '버리고 나가기' }));
   await waitFor(() => expect(screen.queryByRole('heading', { name: '사용자 발급' })).toBeNull());
 });
 

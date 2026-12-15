@@ -31,7 +31,7 @@ import {
 } from '../model/gate';
 import { InvitationsSection } from './invitations-section';
 import { LegalDocumentsSection } from './legal-documents-section';
-import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
+import { LeaveConfirm, useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 type Section = 'door' | 'invitations' | 'documents';
 
@@ -417,13 +417,7 @@ function DoorEditor({
       <WhatHappens changes={changes} />
       <div className="flex flex-wrap justify-end gap-2">
         {asking ? (
-          <div role="group" aria-label={t('common.discardAsk')} className="flex items-center gap-2">
-            <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
-            <Button variant="danger" onClick={() => onClose(false)}>
-              {t('common.discard')}
-            </Button>
-            <Button onClick={() => setAsking(false)}>{t('common.keepEditing')}</Button>
-          </div>
+          <LeaveConfirm onDiscard={() => onClose(false)} onStay={() => setAsking(false)} />
         ) : (
           <>
             <Button

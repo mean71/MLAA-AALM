@@ -24,7 +24,7 @@ import {
   type RecordSnapshot,
 } from '../model/record-draft';
 import { RecordConflict } from './record-conflict';
-import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
+import { LeaveConfirm, useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 type Choices = ReadonlyArray<readonly [string, string]>;
 
@@ -549,23 +549,7 @@ export function RecordEditor({
             {failure}
           </p>
         ) : null}
-        {asking ? (
-          <div
-            role="group"
-            aria-label="적은 것을 버릴까요"
-            className="flex flex-col gap-2 rounded-lg border border-tone-warning-border bg-tone-warning-bg p-3"
-          >
-            <p className="text-md font-semibold text-text-strong">
-              바뀐 것이 있습니다 — 적은 것을 버리고 닫을까요?
-            </p>
-            <div className="flex gap-2">
-              <Button variant="danger" onClick={onClose}>
-                버리고 닫기
-              </Button>
-              <Button onClick={() => setAsking(false)}>계속 쓰기</Button>
-            </div>
-          </div>
-        ) : null}
+        {asking ? <LeaveConfirm onDiscard={onClose} onStay={() => setAsking(false)} /> : null}
         <div className="flex gap-2">
           <Button
             data-design-id={designIds?.save}

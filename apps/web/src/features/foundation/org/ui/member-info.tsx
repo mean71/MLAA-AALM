@@ -15,7 +15,7 @@ import { localPhone, validMemberEmail, validMemberName, validPhone } from '../mo
 import type { AccountDetail } from '../model/grants';
 import { keepsRequestKey, serverReason, type Permission } from './server-reason';
 import { formatDay } from '../../../../shared/lib/when';
-import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
+import { LeaveConfirm, useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 type Membership = AccountDetail['team_memberships'][number];
 
@@ -226,17 +226,7 @@ function MemberSection({
           />
           <div className="flex flex-wrap justify-end gap-2">
             {asking ? (
-              <div
-                role="group"
-                aria-label={t('common.discardAsk')}
-                className="flex items-center gap-2"
-              >
-                <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
-                <Button variant="danger" onClick={close}>
-                  {t('common.discard')}
-                </Button>
-                <Button onClick={() => setAsking(false)}>{t('common.keepEditing')}</Button>
-              </div>
+              <LeaveConfirm onDiscard={close} onStay={() => setAsking(false)} />
             ) : (
               <>
                 <Button

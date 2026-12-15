@@ -26,7 +26,7 @@ import {
   type RecordSnapshot,
 } from '../../../foundation/records';
 import { checkErrorCode, CODE_KEY, codeOf, ERROR_CODE_SCREEN } from '../model/error-code-screen';
-import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
+import { LeaveConfirm, useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 /** 오류 코드를 쓸 수 있는가 — 종류의 쓰기 행위가 내 유효 행위에 있을 때. 모르면 거짓 */
 export function useCanWriteErrorCode(projectId: string): boolean {
@@ -308,23 +308,7 @@ function ErrorCodeForm({
             {failure}
           </p>
         ) : null}
-        {asking ? (
-          <div
-            role="group"
-            aria-label="적은 것을 버릴까요"
-            className="flex flex-col gap-2 rounded-lg border border-tone-warning-border bg-tone-warning-bg p-3"
-          >
-            <p className="text-md font-semibold text-text-strong">
-              바뀐 것이 있습니다 — 적은 것을 버리고 닫을까요?
-            </p>
-            <div className="flex gap-2">
-              <Button variant="danger" onClick={onClose}>
-                버리고 닫기
-              </Button>
-              <Button onClick={() => setAsking(false)}>계속 쓰기</Button>
-            </div>
-          </div>
-        ) : null}
+        {asking ? <LeaveConfirm onDiscard={onClose} onStay={() => setAsking(false)} /> : null}
         <div className="flex gap-2">
           <Button type="submit" variant="primary" busy={busy} disabled={!!conflict}>
             저장

@@ -29,6 +29,35 @@ function useUnloadWarning(on: boolean) {
   }, [on]);
 }
 
+/** 떠날 때 확인 대화 상자 — 다른 화면으로 갈 때와 패널을 닫을 때 같은 것을 쓴다 */
+export function LeaveConfirm({
+  open = true,
+  onStay,
+  onDiscard,
+}: {
+  open?: boolean;
+  onStay: () => void;
+  onDiscard: () => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      title={t('common.leave.title')}
+      onClose={onStay}
+      actions={
+        <>
+          <Button onClick={onStay}>{t('common.leave.stay')}</Button>
+          <Button variant="danger" onClick={onDiscard}>
+            {t('common.leave.discard')}
+          </Button>
+        </>
+      }
+    >
+      <p>{t('common.leave.body')}</p>
+    </Dialog>
+  );
+}
+
 /**
  * 편집 공통 틀 — 화면에 「바뀐 것 있음」이 하나라도 켜져 있으면 떠날 때 한 번 묻는다.
  * 다른 화면으로 가기 · 새로 고침 · 창 닫기는 여기서, 같은 화면 안에서 닫기 · 옮기기는 useEditGuard의 leave로 묻는다.
@@ -72,21 +101,7 @@ export function EditGuardProvider({ children }: { children: ReactNode }) {
   return (
     <GuardContext.Provider value={guard}>
       {children}
-      <Dialog
-        open={blocked || pending !== null}
-        title={t('common.leave.title')}
-        onClose={stay}
-        actions={
-          <>
-            <Button onClick={stay}>{t('common.leave.stay')}</Button>
-            <Button variant="danger" onClick={discard}>
-              {t('common.leave.discard')}
-            </Button>
-          </>
-        }
-      >
-        <p>{t('common.leave.body')}</p>
-      </Dialog>
+      <LeaveConfirm open={blocked || pending !== null} onStay={stay} onDiscard={discard} />
     </GuardContext.Provider>
   );
 }

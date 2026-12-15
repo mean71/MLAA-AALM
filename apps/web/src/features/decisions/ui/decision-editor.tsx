@@ -17,7 +17,7 @@ import {
   type DecisionDraft,
   type StoredStatus,
 } from '../model/decisions';
-import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
+import { LeaveConfirm, useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 export interface DecisionEditorProps {
   projectId: string;
@@ -360,17 +360,7 @@ export function DecisionEditor({
           />
         ) : null}
         {discarding ? (
-          <div
-            role="group"
-            aria-label={t('common.discardAsk')}
-            className="flex flex-wrap items-center gap-2 rounded-card border border-tone-warning-border bg-tone-warning-bg p-3"
-          >
-            <span className="text-md text-text-strong">{t('common.discardAsk')}</span>
-            <Button variant="danger" onClick={onCancel}>
-              {t('common.discard')}
-            </Button>
-            <Button onClick={() => setDiscarding(false)}>{t('common.keepEditing')}</Button>
-          </div>
+          <LeaveConfirm onDiscard={onCancel} onStay={() => setDiscarding(false)} />
         ) : (
           <div className="flex gap-2">
             <Button data-design-id="PG-DEC-04:b-save" type="submit" variant="primary" busy={busy}>

@@ -64,6 +64,15 @@ test('에이전트 패널은 넓은 화면에서 처음부터 열려 차례 자�
   );
   await expect(shown.getByText('준비된 일 있음 — 1')).toBeVisible();
   await expect(shown.getByText(/^기준 /)).toBeVisible();
+  // 연결이 아직 없다 — 무엇이 되는지와 세 단계, 연결하는 법으로 가는 길. 짓지 않은 자리(대화 · 역할 · 모델)는 없다
+  await expect(shown.getByRole('list', { name: '연결하는 차례' }).getByRole('listitem')).toHaveText(
+    ['연결 주소 복사', 'AI 도구에 등록', '브라우저에서 허락'],
+  );
+  await expect(shown.getByRole('link', { name: '연결하는 법' })).toHaveAttribute(
+    'href',
+    /\/settings\?tab=agents$/,
+  );
+  await expect(shown).not.toContainText('모델');
   await shown.getByRole('button', { name: /^내 차례/ }).click();
   await expect(shown.getByRole('table', { name: '답할 결정 요청' })).toBeVisible();
   await expect(shown.getByText('답할 결정 요청이 없습니다')).toBeVisible();

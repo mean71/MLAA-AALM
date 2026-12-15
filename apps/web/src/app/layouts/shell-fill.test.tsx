@@ -49,6 +49,7 @@ const adapter: AxiosAdapter = (config) => {
     return ok({ items, total: items.length, page: 1, size: 50 });
   }
   if (url === '/api/v1/projects/p1') return ok(PROJECTS[0]);
+  if (url === '/api/v1/projects/p1/agent-connections') return ok({ items: [] });
   if (url === '/api/v1/projects/p1/change-requests')
     return ok({ items: [], total: 6, page: 1, size: 25 });
   if (url === '/api/v1/projects/p1/recheck-targets')
@@ -129,7 +130,7 @@ test('프로젝트 바꾸기는 이름으로 좁히고, 지금 프로젝트에 �
   expect(asked.some((url) => url.includes('q=%EC%9E%AC%EA%B3%A0'))).toBe(true);
 });
 
-test('에이전트 패널은 단추로 열고 닫으며, 연결된 에이전트가 없다고 알린다', async () => {
+test('에이전트 패널은 단추로 열고 닫으며, 연결이 없으면 연결하는 법을 알린다', async () => {
   // 한 번 닫아 둔 사람 — 넓은 화면의 첫 열림은 agent-body 시험에서 본다
   window.localStorage.setItem('mlaa.agent.open', '0');
   renderProject();
@@ -138,8 +139,7 @@ test('에이전트 패널은 단추로 열고 닫으며, 연결된 에이전트�
   button.click();
 
   const panel = await screen.findByRole('dialog', { name: '에이전트' });
-  expect(panel).toHaveTextContent('연결된 에이전트가 없습니다');
-  expect(panel).toHaveTextContent('아직 맡은 세션이 없습니다');
+  expect(await within(panel).findByRole('link', { name: '연결하는 법' })).toBeInTheDocument();
   expect(panel).toHaveTextContent('원문은 에이전트를 돌린 PC에 있습니다');
   expect(screen.getByRole('button', { name: '에이전트 패널' })).toHaveAttribute(
     'aria-expanded',
@@ -147,9 +147,10 @@ test('에이전트 패널은 단추로 열고 닫으며, 연결된 에이전트�
   );
   expect(window.localStorage.getItem('mlaa.agent.open')).toBe('1');
   // 묶음은 접고 펼 수 있고, 펴 둔 것을 기억한다
-  within(panel).getByRole('button', { name: '대화' }).click();
-  expect(await within(panel).findByText('아직 주고받은 말이 없습니다')).toBeInTheDocument();
-  expect(window.localStorage.getItem('mlaa.agent.groups')).toBe('flow,chat');
+  within(panel)
+    .getByRole('button', { name: /^내 차례/ })
+    .click();
+  await waitFor(() => expect(window.localStorage.getItem('mlaa.agent.groups')).toBe('flow,mine'));
 
   screen.getByRole('button', { name: '에이전트 패널' }).click();
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '에이전트' })).toBeNull());

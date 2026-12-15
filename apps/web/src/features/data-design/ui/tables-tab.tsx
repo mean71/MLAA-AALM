@@ -9,8 +9,15 @@ import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { type Column } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { RecordListFrame } from '../../foundation/records';
-import { useModel, useTables } from '../api/data-design';
-import { NO_SUBJECT, subjectMap, tablePath, tabPath, type TableRecord } from '../model/data-design';
+import { useModel, useStoreNames, useTables } from '../api/data-design';
+import {
+  NO_SUBJECT,
+  storeBands,
+  subjectMap,
+  tablePath,
+  tabPath,
+  type TableRecord,
+} from '../model/data-design';
 import { canWriteDesign, newValues } from '../model/forms';
 import { DesignWritePanel } from './design-write';
 import { DesignTrash } from './trash-panel';
@@ -81,6 +88,8 @@ export function TablesTab({ projectId }: { projectId: string }) {
   const model = useModel(projectId);
   const map = model.data ? subjectMap(model.data.tables, model.data.relations) : undefined;
   const total = model.data?.tables.length;
+  const stores = storeBands(model.data?.tables ?? []);
+  const storeName = useStoreNames(stores.bands.map((band) => band.storeId));
   const gaps = list.data?.gaps ?? {};
   const physical = query.view === '물리';
   const nameOf = (row: TableRecord) =>
@@ -286,16 +295,31 @@ export function TablesTab({ projectId }: { projectId: string }) {
             />
           ) : null}
           {panel === 'trash' ? <DesignTrash projectId={projectId} canWrite={canWrite} /> : null}
-          <p
+          <div
             data-design-id="PG-DSN-21:t-db"
             className="rounded-md border border-dashed border-surface-border-strong px-3 py-1 text-md text-text-muted"
           >
-            <span data-design-id="PG-DSN-21:model">모델 목표</span> · 저장 위치 미정 — 테이블{' '}
-            {total ?? '…'}
-            <span className="ml-2 text-text-subtle">
-              저장 위치는 아키텍처의 데이터 저장소를 이을 때 정해집니다
-            </span>
-          </p>
+            <span data-design-id="PG-DSN-21:model">모델 목표</span>
+            {stores.bands.length === 0 ? (
+              <>
+                {' '}
+                · 저장 위치 미정 — 테이블 {total ?? '…'}
+                <span className="ml-2 text-text-subtle">
+                  저장 위치는 아키텍처의 데이터 저장소를 이을 때 정해집니다
+                </span>
+              </>
+            ) : (
+              <ul className="mt-1" aria-label="저장 위치마다 담는 테이블 수">
+                {stores.bands.map((band) => (
+                  <li key={band.storeId}>
+                    <span className="text-text-strong">{storeName(band.storeId)}</span> — 테이블{' '}
+                    {band.count}
+                  </li>
+                ))}
+                {stores.none > 0 ? <li>저장 위치 미정 — 테이블 {stores.none}</li> : null}
+              </ul>
+            )}
+          </div>
           <div
             role="group"
             aria-label="살필 것 — 걸린 수(0이 좋은 수)"

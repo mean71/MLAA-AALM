@@ -69,9 +69,12 @@ class ProblemProbeController {
     throw new MlaaException(ErrorCode.NOT_VISIBLE);
   }
 
+  /** 예상 못 한 예외의 글 — 응답에도 로그에도 나가면 안 된다 */
+  static final String BOOM_TEXT = "내부 사정 — 응답에 나가면 안 되는 글";
+
   @GetMapping("/probe/boom")
   String boom() {
-    throw new IllegalStateException("내부 사정 — 응답에 나가면 안 되는 글");
+    throw new IllegalStateException(BOOM_TEXT);
   }
 
   @PostMapping("/probe/input")

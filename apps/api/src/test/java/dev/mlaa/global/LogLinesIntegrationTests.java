@@ -17,10 +17,17 @@ import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
 import dev.mlaa.global.web.RequestContextFilter;
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -28,6 +35,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
@@ -49,6 +57,7 @@ class LogLinesIntegrationTests {
   @Autowired CapturingMail.Outbox outbox;
   @Autowired AuthProperties auth;
   @Autowired SessionProperties sessionProperties;
+  @Autowired TaskScheduler scheduler;
 
   private static JsonNode onlyAccessLine(CapturedOutput output) {
     List<JsonNode> lines = LogLines.accessLines(output.getAll());
@@ -74,6 +83,9 @@ class LogLinesIntegrationTests {
     assertThat(LogLines.field(line, LogFields.DURATION_MS)).matches("[0-9]+");
     assertThat(LogLines.field(line, LogFields.REQUEST_ID)).isEqualTo(requestId);
     assertThat(LogLines.field(line, LogFields.ACTOR_KIND)).isEqualTo(LogFields.ACTOR_NONE);
+    // 서버 ID 값이 없으면 칸을 빈 글로 찍지 않고 아예 내지 않는다
+    assertThat(LogLines.field(line, "service.name")).isNotBlank();
+    assertThat(LogLines.field(line, "service.node.name")).isNull();
   }
 
   @Test
@@ -163,6 +175,54 @@ class LogLinesIntegrationTests {
     assertThat(LogLines.field(error, LogFields.ERROR_CLASS))
         .isEqualTo(IllegalStateException.class.getName());
     assertThat(LogLines.field(error, LogFields.REQUEST_ID)).matches(UUID_SHAPE);
+  }
+
+  @Test
+  void DB_밖_예외의_글도_로그에_싣지_않고_종류와_스택_자리는_남긴다(CapturedOutput output) throws Exception {
+    mvc.perform(get("/probe/boom").with(user("someone")))
+        .andExpect(status().isInternalServerError());
+
+    List<JsonNode> lines = LogLines.parse(output.getAll());
+    assertThat(lines)
+        .as("서버 로그 줄 어디에도 예외의 글이 없다")
+        .noneSatisfy(
+            line -> assertThat(line.toString()).contains(ProblemProbeController.BOOM_TEXT));
+    JsonNode error =
+        lines.stream()
+            .filter(line -> "ERROR".equals(LogLines.field(line, "log.level")))
+            .findFirst()
+            .orElseThrow();
+    assertThat(LogLines.field(error, "error.stack_trace"))
+        .contains(IllegalStateException.class.getName() + " (글 가림)")
+        .contains("ProblemProbeController.boom");
+  }
+
+  @Test
+  void 주기_일은_돌_때마다_새_요청_번호와_서버_주체로_로그를_남긴다() throws Exception {
+    List<Map<String, String>> runs = new CopyOnWriteArrayList<>();
+    CountDownLatch twice = new CountDownLatch(2);
+    ScheduledFuture<?> job =
+        scheduler.scheduleWithFixedDelay(
+            () -> {
+              Map<String, String> fields = MDC.getCopyOfContextMap();
+              runs.add(fields == null ? Map.of() : fields);
+              twice.countDown();
+            },
+            Duration.ofMillis(20));
+    try {
+      assertThat(twice.await(10, TimeUnit.SECONDS)).as("두 번 돎").isTrue();
+    } finally {
+      job.cancel(false);
+    }
+
+    Map<String, String> first = runs.get(0);
+    Map<String, String> second = runs.get(1);
+    assertThat(first.get(LogFields.REQUEST_ID)).matches(UUID_SHAPE);
+    assertThat(second.get(LogFields.REQUEST_ID))
+        .matches(UUID_SHAPE)
+        .isNotEqualTo(first.get(LogFields.REQUEST_ID));
+    assertThat(first.get(LogFields.ACTOR_KIND)).isEqualTo(LogFields.ACTOR_SERVER);
+    assertThat(first).doesNotContainKeys(LogFields.ACCOUNT_ID, LogFields.ORGANIZATION_ID);
   }
 
   @Test

@@ -13,6 +13,7 @@ const originalCredentials = navigator.credentials;
 let seen: Array<{ call: string; body: Record<string, unknown> }> = [];
 let valid = true;
 let fail: Record<string, number> = {};
+let retryAfter: string | null = null;
 
 /** 계약 모양의 대역 응답 — 활성화 확인 · 인증번호 · 패스키 등록 */
 const adapter: AxiosAdapter = (config) => {
@@ -26,7 +27,7 @@ const adapter: AxiosAdapter = (config) => {
         status: fail[call],
         statusText: '',
         data: {},
-        headers: new AxiosHeaders(),
+        headers: new AxiosHeaders(retryAfter ? { 'Retry-After': retryAfter } : {}),
         config,
       }),
     );
@@ -76,6 +77,7 @@ beforeEach(() => {
   seen = [];
   valid = true;
   fail = {};
+  retryAfter = null;
   client.defaults.adapter = adapter;
   window.history.replaceState(null, '', '/activate#ACT-CODE-1');
   Object.defineProperty(navigator, 'credentials', {
@@ -202,4 +204,24 @@ test('번호가 틀리면 칸 아래에 알리고 패스키 단계로 넘어가�
 
   expect(await screen.findByText('번호가 틀립니다')).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: '패스키 등록' })).toBeNull();
+});
+
+test('[0019 16-3] 인증번호 다시 받기 한도 429는 몇 분 뒤 다시 받을 수 있는지 알린다', async () => {
+  fail['POST /api/v1/auth/email-codes'] = 429;
+  retryAfter = '1500';
+  renderActivation();
+  (await screen.findByRole('button', { name: '다음' })).click();
+  (await screen.findByRole('button', { name: '번호 받기' })).click();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('25분 뒤에 다시 시도');
+  expect(screen.getByRole('alert')).not.toHaveTextContent('1500');
+});
+
+test('[0019 16-3] 인증번호 다시 받기 429에 다시 할 수 있는 때가 없으면 지금 글 그대로 알린다', async () => {
+  fail['POST /api/v1/auth/email-codes'] = 429;
+  renderActivation();
+  (await screen.findByRole('button', { name: '다음' })).click();
+  (await screen.findByRole('button', { name: '번호 받기' })).click();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('잠시 뒤 다시 시도해 주세요');
 });

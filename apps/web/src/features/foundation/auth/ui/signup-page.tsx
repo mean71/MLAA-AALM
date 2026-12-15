@@ -16,6 +16,7 @@ import { Icon } from '../../../../shared/ui/icon/icon';
 import { ErrorState } from '../../../../shared/ui/state/state-panel';
 import { registerFirstPasskey } from '../api/passkey';
 import {
+  passkeyLossText,
   readFragmentCode,
   validDisplayName,
   validEmail,
@@ -397,6 +398,12 @@ function PasskeyStep({
 }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // 문의 주소는 공개 바닥과 같은 조회(운영 고지)에서 읽는다 — 읽지 못하면 주소 없는 글
+  const notice = useQ(
+    'Q-0010-01',
+    { query: { kind: '운영 고지' } },
+    { retry: false, staleTime: 5 * 60_000 },
+  );
 
   const onRegister = async () => {
     setBusy(true);
@@ -418,6 +425,9 @@ function PasskeyStep({
       </p>
       <p data-design-id="PG-AUTH-02-D1:d-pk-info" className="text-md leading-body text-text-muted">
         {t('signup.passkey.info')}
+      </p>
+      <p className="text-md leading-body break-words text-text-muted">
+        {passkeyLossText(notice.data?.body)}
       </p>
       {failure ? <Alert designId="PG-AUTH-02-D1:e-code">{failure}</Alert> : null}
       <Button

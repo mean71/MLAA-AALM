@@ -510,12 +510,26 @@
   "env": "—",
   "mean": "보내는 주소",
   "local": "no-reply@localhost",
-  "test": "no-reply@test.kr.mlaa.dev(제안)",
+  "test": "no-reply@test.kr.mlaa.dev",
   "prod": "no-reply@mlaa.dev",
   "kind": "공개 설정",
   "who": "코드(yaml)",
   "missing": "시동 실패 — mode=ses인데 없으면",
   "fail": true
+ },
+ {
+  "id": "S-94",
+  "area": "서버",
+  "key": "mlaa.mail.from-name",
+  "env": "—",
+  "mean": "보내는 이 이름 — 보낸이가 「이름 <주소>」로 나간다. 비우면 주소만. 영문 · 숫자 · 빈칸 · 점 · 밑줄 · 붙임표 밖의 글자는 머리 인코딩해 보낸다",
+  "local": "MLAA",
+  "test": "MLAA",
+  "prod": "MLAA",
+  "kind": "공개 설정",
+  "who": "코드(yaml)",
+  "missing": "기본 MLAA",
+  "fail": false
  },
  {
   "id": "S-42",

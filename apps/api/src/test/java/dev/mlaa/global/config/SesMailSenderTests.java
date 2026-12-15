@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -72,7 +73,8 @@ class SesMailSenderTests {
 
   private SesMailSender sender(
       @Nullable List<String> allowlist, @Nullable String configurationSet) {
-    return new SesMailSender(new MailProperties("ses", FROM, allowlist, configurationSet), ses);
+    return new SesMailSender(
+        new MailProperties("ses", FROM, "MLAA", allowlist, configurationSet), ses);
   }
 
   private static MailPort.Message message(String to) {
@@ -80,11 +82,12 @@ class SesMailSenderTests {
   }
 
   @Test
+  @DisplayName("[0013 10-2] 보낸이는 서비스 이름과 보내는 주소 — 받는 주소 하나 · 제목 · 본문을 UTF-8로 보낸다")
   void 보내는_주소_받는_주소_하나_제목_본문을_UTF8로_보낸다() {
     sender(null).send(message("someone@example.test"));
 
     SendEmailRequest sent = ses.requests.getFirst();
-    assertThat(sent.fromEmailAddress()).isEqualTo(FROM);
+    assertThat(sent.fromEmailAddress()).isEqualTo("MLAA <" + FROM + ">");
     assertThat(sent.destination().toAddresses()).containsExactly("someone@example.test");
     assertThat(sent.destination().ccAddresses()).isEmpty();
     assertThat(sent.destination().bccAddresses()).isEmpty();
@@ -93,6 +96,34 @@ class SesMailSenderTests {
     assertThat(sent.content().simple().body().text().data()).contains(CODE, LINK);
     assertThat(sent.content().simple().body().text().charset()).isEqualTo("UTF-8");
     assertThat(sent.content().simple().body().html()).isNull();
+  }
+
+  @Test
+  @DisplayName("[0013 10-2] 본문 끝에 답장을 받지 않는다는 줄과 문의하는 곳이 붙는다")
+  void 본문_끝에_답장_안내가_붙는다() {
+    sender(null).send(message("someone@example.test"));
+
+    String body = ses.requests.getFirst().content().simple().body().text().data();
+    assertThat(body).startsWith("인증번호는 " + CODE).endsWith("\n\n" + MailEnvelope.NO_REPLY_NOTICE);
+    assertThat(MailEnvelope.NO_REPLY_NOTICE).contains("답장을 받지 않습니다", "문제 보고");
+  }
+
+  @Test
+  @DisplayName("[0013 10-2] 보내는 이 이름이 비면 보낸이는 주소만이다")
+  void 이름이_비면_주소만_보낸다() {
+    new SesMailSender(new MailProperties("ses", FROM, " ", null, null), ses)
+        .send(message("someone@example.test"));
+
+    assertThat(ses.requests.getFirst().fromEmailAddress()).isEqualTo(FROM);
+  }
+
+  @Test
+  @DisplayName("[0013 10-2] 한글 이름은 머리 인코딩해 보내고 줄바꿈이 든 이름은 받지 않는다")
+  void 한글_이름은_인코딩하고_줄바꿈은_막는다() {
+    assertThat(MailEnvelope.from("엠라", FROM)).isEqualTo("=?UTF-8?B?7Jeg6528?= <" + FROM + ">");
+    assertThat(MailEnvelope.from("MLAA Test-1", FROM)).isEqualTo("MLAA Test-1 <" + FROM + ">");
+    assertThatThrownBy(() -> MailEnvelope.from("MLAA\r\nBcc: x@example.test", FROM))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test

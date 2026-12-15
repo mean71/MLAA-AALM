@@ -59,7 +59,7 @@ class SesMailSender implements MailPort, DisposableBean {
   private static final String CHARSET = "UTF-8";
 
   private final SesV2Client client;
-  private final String fromAddress;
+  private final String from;
   private final Set<String> allowlist;
   private final @Nullable String configurationSet;
 
@@ -71,7 +71,7 @@ class SesMailSender implements MailPort, DisposableBean {
   /** 시험이 가짜 클라이언트를 넣는 자리 */
   SesMailSender(MailProperties mail, SesV2Client client) {
     this.client = client;
-    this.fromAddress = mail.fromAddress().strip();
+    this.from = MailEnvelope.from(mail.fromName(), mail.fromAddress());
     List<String> given = mail.recipientAllowlist();
     this.allowlist =
         given == null
@@ -139,12 +139,14 @@ class SesMailSender implements MailPort, DisposableBean {
   private SendEmailRequest request(String to, Message message) {
     SendEmailRequest.Builder builder =
         SendEmailRequest.builder()
-            .fromEmailAddress(fromAddress)
+            .fromEmailAddress(from)
             .destination(d -> d.toAddresses(to))
             .content(c ->
                 c.simple(m ->
                     m.subject(s -> s.data(message.subject()).charset(CHARSET))
-                        .body(b -> b.text(t -> t.data(message.body()).charset(CHARSET)))));
+                        .body(b ->
+                            b.text(
+                                t -> t.data(MailEnvelope.body(message.body())).charset(CHARSET)))));
     if (configurationSet != null) {
       builder.configurationSetName(configurationSet);
     }

@@ -4,7 +4,7 @@ import type { NextWorkItem, WorkItem } from '../../shared/api/generated/types.ge
 import { MEDIA, useMediaQuery } from '../../shared/hooks/use-media-query';
 import { t, type MessageKey } from '../../shared/i18n/t';
 import { cn } from '../../shared/lib/cn';
-import { formatDay, formatTime } from '../../shared/lib/when';
+import { formatDay, formatTime, formatWhen } from '../../shared/lib/when';
 import { IconButton } from '../../shared/ui/base/button';
 import { StatusBadge } from '../../shared/ui/base/status-badge';
 import { DataTable } from '../../shared/ui/data-grid/data-table';
@@ -46,7 +46,7 @@ export function shouldOpenAtStart(
   return stored === '1' && screen.desktop;
 }
 
-type GroupId = 'chat' | 'flow' | 'mine' | 'role';
+type GroupId = 'flow' | 'mine';
 
 function Group({
   id,
@@ -133,6 +133,64 @@ function More({ total, to, where }: { total: number | undefined; to: string; whe
 
 const linkClass = 'rounded-sm text-text-link underline';
 
+/**
+ * 머리 카드 — 연결이 없으면 무엇이 되는지와 세 단계 · 연결하는 법으로 가는 길, 있으면 연결 수와 마지막으로 허락한 때.
+ * 마지막으로 부른 때는 연결 조회에 없어 보이지 않는다.
+ */
+function ConnectState({
+  projectId,
+  turns,
+  base,
+}: {
+  projectId: string;
+  turns: ReturnType<typeof useAgentTurns>;
+  base: string;
+}) {
+  if (!projectId)
+    return (
+      <p data-design-id="PG-COM-22:title" className="font-semibold text-text-strong">
+        {t('shell.agent.connect.pickProject')}
+      </p>
+    );
+  const { connected, connections } = turns;
+  if (connections.isError && !connections.data)
+    return (
+      <GroupError
+        error={connections.error}
+        onRetry={() => void connections.refetch()}
+        retrying={connections.isFetching}
+      />
+    );
+  if (!connected) return null;
+  if (connected.n > 0)
+    return (
+      <p data-design-id="PG-COM-22:title" className="font-semibold text-text-strong">
+        {t('shell.agent.connected', { n: connected.n, time: formatWhen(connected.lastAt) })}
+      </p>
+    );
+  return (
+    <>
+      <p data-design-id="PG-COM-22:title" className="leading-body text-text-strong">
+        {t('shell.agent.connect.intro')}
+      </p>
+      <ol
+        aria-label={t('shell.agent.connect.steps')}
+        className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-muted"
+      >
+        {(['step1', 'step2', 'step3'] as const).map((step, index) => (
+          <li key={step} className="flex items-center gap-2">
+            {index > 0 ? <Icon name="chevronRight" size="sm" /> : null}
+            <span>{t(`shell.agent.connect.${step}`)}</span>
+          </li>
+        ))}
+      </ol>
+      <Link to={base + '/settings?tab=agents'} className={cn(linkClass, 'self-start')}>
+        {t('shell.agent.connect.howto')}
+      </Link>
+    </>
+  );
+}
+
 /** 에이전트 패널의 안쪽 — 머리 카드 · 모드 상태 · 묶음 넷 · 바닥(기준 시각 · 원문 안내) */
 function AgentBody() {
   const { projectId = '' } = useParams();
@@ -145,6 +203,16 @@ function AgentBody() {
     setOpened(next);
   };
   const turns = useAgentTurns(projectId);
+  // 접혀 있거나 닫혀 있던 패널이 다시 보이면 새로 읽는다 — 그 사이 에이전트가 쓴 것을 놓치지 않게
+  const slot = useShellPanels().slots.agent;
+  const shown = !!slot?.open && !slot.collapsed;
+  const { refresh } = turns;
+  const [wasShown, setWasShown] = useState(shown);
+  useEffect(() => {
+    if (shown && !wasShown) refresh();
+    setWasShown(shown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown]);
   const group = (id: GroupId) => ({ id, open: opened.includes(id), onToggle: toggle });
   const base = '/projects/' + encodeURIComponent(projectId);
   const { ready, waiting, changes, form, questions, mode } = turns;
@@ -160,9 +228,9 @@ function AgentBody() {
         >
           <Icon name="agent" />
         </span>
-        <p data-design-id="PG-COM-22:title" className="text-lg font-bold">
-          {t('shell.agent.none')}
-        </p>
+        <div className="flex min-w-0 flex-col gap-2">
+          <ConnectState projectId={projectId} turns={turns} base={base} />
+        </div>
       </div>
       {mode ? (
         <p
@@ -179,11 +247,8 @@ function AgentBody() {
           </span>
         </p>
       ) : null}
-      <Group label="shell.agent.chat" {...group('chat')}>
-        <p>{t('shell.agent.chat.empty')}</p>
-      </Group>
-      <Group label="shell.agent.flow" {...group('flow')}>
-        {projectId ? (
+      {projectId ? (
+        <Group label="shell.agent.flow" {...group('flow')}>
           <>
             <h4 className="font-semibold text-text-default">{t('shell.agent.ready')}</h4>
             <p className="text-sm">{t('shell.agent.ready.scope')}</p>
@@ -275,10 +340,8 @@ function AgentBody() {
             )}
             <More total={waiting.data?.total} to={base + '/work'} where={t('nav.work')} />
           </>
-        ) : null}
-        <p>{t('shell.agent.flow.empty')}</p>
-        <p>{t('shell.agent.flow.outside')}</p>
-      </Group>
+        </Group>
+      ) : null}
       <Group label="shell.agent.mine" count={turns.mine} {...group('mine')}>
         {projectId ? (
           <>
@@ -368,9 +431,6 @@ function AgentBody() {
         ) : (
           <p>{t('shell.agent.mine.pickProject')}</p>
         )}
-      </Group>
-      <Group label="shell.agent.role" {...group('role')}>
-        <p>{t('shell.agent.role.empty')}</p>
       </Group>
       <div className="mt-auto flex flex-col gap-1 border-t border-surface-border pt-3 text-sm leading-body text-text-subtle">
         {turns.updatedAt > 0 ? (

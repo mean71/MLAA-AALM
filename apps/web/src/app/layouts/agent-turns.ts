@@ -34,6 +34,18 @@ export function useAgentTurns(projectId: string) {
     { retry: false, enabled: enabled && canApprove },
   );
   const form = useQ('Q-0026-02', { path }, { retry: false, enabled });
+  // 내가 이 프로젝트에 이은 연결 — 머리 카드의 안내 · 연결 줄
+  const connections = useQ('Q-0019-11', { path }, { retry: false, enabled });
+  const live = connections.data?.items.filter((item) => item.state === '유효');
+  const connected = live
+    ? {
+        n: live.length,
+        lastAt: live
+          .map((item) => item.connected_at)
+          .sort()
+          .at(-1),
+      }
+    : undefined;
 
   // 묶음이 빠진 응답(빈 양식)은 답할 것 0으로 본다 — 패널 하나 때문에 화면 전체가 무너지지 않게
   const questions = form.data
@@ -62,5 +74,27 @@ export function useAgentTurns(projectId: string) {
     changes.dataUpdatedAt,
     form.dataUpdatedAt,
   );
-  return { ready, waiting, changes, form, questions, canApprove, mine, mode, updatedAt };
+  /** 패널을 펼칠 때 다시 읽는다 — 머리줄 단추가 같은 조회를 들고 있어 펼치는 것만으로는 새로 읽지 않는다 */
+  const refresh = () => {
+    if (!enabled) return;
+    void ready.refetch();
+    void waiting.refetch();
+    if (canApprove) void changes.refetch();
+    void form.refetch();
+    void connections.refetch();
+  };
+  return {
+    ready,
+    waiting,
+    changes,
+    form,
+    questions,
+    canApprove,
+    mine,
+    mode,
+    updatedAt,
+    connections,
+    connected,
+    refresh,
+  };
 }

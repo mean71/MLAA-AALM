@@ -157,7 +157,7 @@ export function RequirementDetailPage({
   const lineForm = useForm<{ text: string; reason: string; importanceReason: string }>({
     defaultValues: { text: '', reason: '', importanceReason: '' },
   });
-  useEditGuard(lineDraft !== null && lineForm.formState.isDirty);
+  const lineGuard = useEditGuard(lineDraft !== null && lineForm.formState.isDirty);
   // 빼려고 고른 줄 — 줄 아래에서 한 번 확인받고(창을 띄우지 않음) 빼거나 빼는 변경 요청을 올린다
   const [lineRemoving, setLineRemoving] = useState<number | null>(null);
   const [lineBusy, setLineBusy] = useState(false);
@@ -373,6 +373,8 @@ export function RequirementDetailPage({
           lineKey.current,
         );
         lineKey.current = null;
+        // 올리기가 됐으니 적던 줄은 더 지킬 것이 없다 — 올린 변경 요청으로 묻지 않고 간다
+        lineGuard.release();
         void navigate(`/projects/${projectId}/changes/${created}`);
         return;
       }

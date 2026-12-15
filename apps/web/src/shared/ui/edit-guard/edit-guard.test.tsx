@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { Link, Outlet, RouterProvider, createMemoryRouter } from 'react-router';
+import { Link, Outlet, RouterProvider, createMemoryRouter, useNavigate } from 'react-router';
 import { expect, test } from 'vitest';
 import { EditGuardProvider, useEditGuard } from './edit-guard';
 
@@ -8,6 +8,7 @@ function Editor() {
   const [text, setText] = useState('');
   const [open, setOpen] = useState(true);
   const guard = useEditGuard(text !== '');
+  const navigate = useNavigate();
   return (
     <div>
       {open ? (
@@ -22,6 +23,14 @@ function Editor() {
         <p>닫힘</p>
       )}
       <Link to="/other">다른 화면</Link>
+      <button
+        onClick={() => {
+          guard.release();
+          void navigate('/other');
+        }}
+      >
+        올리기
+      </button>
     </div>
   );
 }
@@ -77,4 +86,12 @@ test('취소도 같은 물음을 거친다', async () => {
   expect(screen.queryByText('닫힘')).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: '버리고 나가기' }));
   expect(await screen.findByText('닫힘')).toBeTruthy();
+});
+
+test('쓰기가 성공해 틀을 푼 뒤 화면이 스스로 옮기는 이동은 묻지 않는다', async () => {
+  show();
+  fireEvent.change(screen.getByLabelText('이름'), { target: { value: '올릴 값' } });
+  fireEvent.click(screen.getByRole('button', { name: '올리기' }));
+  expect(await screen.findByText('다른 화면에 옴')).toBeInTheDocument();
+  expect(screen.queryByText('저장하지 않은 내용이 있습니다')).toBeNull();
 });

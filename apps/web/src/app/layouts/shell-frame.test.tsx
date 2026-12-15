@@ -50,6 +50,8 @@ beforeEach(() => {
   meStatus = 200;
   logoutFails = false;
   window.localStorage.clear();
+  // jsdom은 창 폭이 1024인데 미디어 질의는 모두 맞다고 답한다 — 넓은 화면의 첫 열림이 좁은 폭의 덮개로 열리지 않게 닫아 둔 기억을 둔다
+  window.localStorage.setItem('mlaa.agent.open', '0');
   client.defaults.adapter = adapter;
 });
 

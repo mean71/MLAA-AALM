@@ -1,6 +1,8 @@
 import { useCallback, useRef } from 'react';
 import { layoutTokens } from '../../styles/generated/layout-tokens';
-import { Button } from '../base/button';
+import { t } from '../../i18n/t';
+import { Button, IconButton } from '../base/button';
+import { Icon } from '../icon/icon';
 import { SidePanel } from './side-panel';
 import { useShellPanels } from './panels';
 export function AgentPanel({
@@ -29,12 +31,12 @@ export function AgentPanel({
     <>
       {slot.open && slot.collapsed && mode === 'docked' ? (
         <aside data-shell-region="agent" className="shell-agent-rail" style={{ gridColumn: 4 }}>
-          <Button onClick={panels.expand} aria-label="에이전트 패널 펴기">
-            펴기
-          </Button>
-          <Button onClick={close} aria-label="에이전트 패널 닫기">
-            닫기
-          </Button>
+          <IconButton label={t('shell.agent.expand')} onClick={panels.expand}>
+            <Icon name="chevronLeft" />
+          </IconButton>
+          <IconButton label={t('shell.agent.close')} onClick={close}>
+            <Icon name="close" />
+          </IconButton>
         </aside>
       ) : null}
       <SidePanel
@@ -53,9 +55,12 @@ export function AgentPanel({
                 {panels.slots.side?.request.title}로 전환
               </Button>
             ) : null}
-            <Button onClick={panels.collapse} aria-label="에이전트 패널 접기">
-              접기
-            </Button>
+            {mode !== 'sheet' ? (
+              // 휴대폰 시트에는 접힌 줄이 없다 — 닫기만
+              <IconButton label={t('shell.agent.collapse')} onClick={panels.collapse}>
+                <Icon name="chevronRight" />
+              </IconButton>
+            ) : null}
           </>
         }
       >

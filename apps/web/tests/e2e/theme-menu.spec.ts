@@ -127,7 +127,11 @@ test('표지 카드 — 조직 · 프로젝트 · 에이전트가 종류마다 �
   await expect(card('project')).toHaveCSS('background-image', /linear-gradient/);
   await shot(page, '어두움-민트-프로젝트');
 
-  await page.getByRole('button', { name: '에이전트 패널', exact: true }).click();
+  // 넓은 화면(1440)은 처음 들어오면 에이전트 패널이 열려 있다(디자인 시스템 「기본 열림」)
+  await expect(page.getByRole('button', { name: '에이전트 패널', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
   await expect(card('agent')).toBeVisible();
   await expect(card('agent')).toHaveCSS('background-image', /linear-gradient/);
   await shot(page, '어두움-민트-에이전트');

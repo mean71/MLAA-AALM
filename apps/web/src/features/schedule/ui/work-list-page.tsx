@@ -440,12 +440,12 @@ function SelectedEdit({
         </>
       )}
       {note ? (
-        <p role="status" className="text-md text-status-success">
+        <p role="status" className="text-md text-tone-success-fg">
           {note}
         </p>
       ) : null}
       {failure ? (
-        <p role="alert" className="text-md text-status-danger">
+        <p role="alert" className="text-md text-tone-danger-fg">
           {failure}
         </p>
       ) : null}
@@ -515,7 +515,7 @@ function SelectedWork({
       ) : null}
       <SelectedEdit projectId={projectId} workId={workId} canWrite={canWrite} />
       {waiting ? (
-        <p data-design-id="PG-SCH-01:s-block" className="text-md text-status-warning">
+        <p data-design-id="PG-SCH-01:s-block" className="text-md text-tone-warning-fg">
           끝나지 않은 선행 {waiting}건
         </p>
       ) : null}
@@ -562,7 +562,7 @@ function SelectedWork({
         {!before.length ? (
           <p className="text-md text-text-subtle">선행이 없어 견줄 작업이 없습니다</p>
         ) : parallel.failed ? (
-          <p role="alert" className="text-md text-status-danger">
+          <p role="alert" className="text-md text-tone-danger-fg">
             함께 시작할 수 있는 작업을 읽지 못했습니다
           </p>
         ) : parallel.loading ? (
@@ -832,7 +832,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
           작업 {everything.data?.total ?? '…'}
         </span>
         {note ? (
-          <span role="status" className="text-md text-status-success">
+          <span role="status" className="text-md text-tone-success-fg">
             {note}
           </span>
         ) : null}

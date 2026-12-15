@@ -109,7 +109,7 @@ export function WorkEditor({
     >
       <h2 className="text-xl font-semibold text-text-strong">{title}</h2>
       {failure ? (
-        <p role="alert" className="text-md text-status-danger">
+        <p role="alert" className="text-md text-tone-danger-fg">
           {failure}
         </p>
       ) : null}

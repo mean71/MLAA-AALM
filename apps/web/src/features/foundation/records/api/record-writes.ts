@@ -6,6 +6,7 @@ import {
   postProjectsProjectIdRecords,
   postRecordsRecordIdDelete,
   postRecordsRecordIdRestore,
+  postRecordsRecordIdRevert,
   putRecordsRecordId,
 } from '../../../../shared/api/generated/sdk.gen';
 import { getProjectsProjectIdRecordsOptions } from '../../../../shared/api/generated/@tanstack/react-query.gen';
@@ -94,6 +95,7 @@ export function useRecordWriteRefresh(projectId: string) {
       'put_records_record_id',
       'post_records_record_id_delete',
       'post_records_record_id_restore',
+      'post_records_record_id_revert',
     ],
     { project_id: projectId },
   );
@@ -191,4 +193,20 @@ export async function restoreRecord(id: string, version: number): Promise<void> 
     body: { base_version: version },
     throwOnError: true,
   });
+}
+
+/** 이 버전으로 되돌리기 — 지난 버전의 내용으로 새 버전을 만든다(사이 버전은 그대로). 새 버전 번호를 돌려준다 */
+export async function revertRecord(
+  id: string,
+  baseVersion: number,
+  toVersion: number,
+  requestKey: string,
+): Promise<number | undefined> {
+  const { data } = await postRecordsRecordIdRevert({
+    headers: writeHeaders(requestKey),
+    path: { record_id: id },
+    body: { base_version: baseVersion, to_version: toVersion },
+    throwOnError: true,
+  });
+  return data.version;
 }

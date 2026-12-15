@@ -1143,6 +1143,7 @@ export function WorkDetailPage({ projectId, workId }: { projectId: string; workI
       {tab === 'history' ? (
         <div data-design-id="PG-SCH-04-T4:t-stem">
           <RecordHistoryPanel
+            canWrite={canWrite}
             projectId={projectId}
             key={workId}
             recordId={workId}

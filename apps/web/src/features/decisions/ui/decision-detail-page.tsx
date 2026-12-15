@@ -633,6 +633,7 @@ export function DecisionDetailPage({
       ) : null}
       {tab === 'history' ? (
         <RecordHistoryPanel
+          canWrite={canWrite}
           key={decisionId}
           projectId={projectId}
           recordId={decisionId}

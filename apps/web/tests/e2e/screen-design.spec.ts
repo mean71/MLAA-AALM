@@ -254,9 +254,7 @@ test('화면 설계를 열어 자료에서 그린 그림을 보고, 번호로 �
   await expect(states.getByRole('row').nth(2)).toContainText(/불러오는 중.*적지 않음/);
   await expect(states.getByRole('row').nth(3)).toContainText(/오류.*다시 시도.*문구에 들어 있음/);
   const roles = page.getByRole('table', { name: '권한별 차이 표' });
-  await expect(roles.getByRole('row').nth(1)).toContainText(
-    /보기 권한만.*전부 \/ 읽기.*대상에 풀어 적음/,
-  );
+  await expect(roles.getByRole('row').nth(1)).toContainText(/보기 권한만.*전부 \/ 읽기.*미정/);
   await expect(roles.getByRole('row').nth(2)).toContainText(/쓰기 권한.*요구 만들기.*예/);
   // 동작의 구성요소 → 그림의 번호 · 구성요소 표의 그 줄
   await actions.getByRole('button', { name: '3 요구 만들기' }).click();

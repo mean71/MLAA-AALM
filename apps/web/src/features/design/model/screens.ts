@@ -222,7 +222,7 @@ export interface RoleRow {
   key: string;
   role: string;
   target: string;
-  /** 허용 — 적지 않았으면 null(대상 글에 풀어 적은 줄) */
+  /** 허용 — 정하지 않았으면 null(화면은 「미정」으로 보인다) */
   allowed: boolean | null;
 }
 

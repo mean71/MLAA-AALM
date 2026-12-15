@@ -359,9 +359,11 @@ export function ScreenDesignTables({
     },
     {
       key: 'target',
-      header: '대상',
+      header: '보이는 것 / 할 수 있는 것',
       cell: (row) =>
-        inline?.key === row.key ? input('scp.target', '대상') : orUnset(row.target, '적지 않음'),
+        inline?.key === row.key
+          ? input('scp.target', '보이는 것 / 할 수 있는 것')
+          : orUnset(row.target, '적지 않음'),
     },
     {
       key: 'allowed',
@@ -380,12 +382,12 @@ export function ScreenDesignTables({
               })
             }
           >
-            <option value="">대상에 풀어 적음</option>
+            <option value="">미정</option>
             <option value="예">예</option>
             <option value="아니오">아니오</option>
           </select>
         ) : row.allowed === null ? (
-          <Unset>대상에 풀어 적음</Unset>
+          <Unset>미정</Unset>
         ) : row.allowed ? (
           '예'
         ) : (

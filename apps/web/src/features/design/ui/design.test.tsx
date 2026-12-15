@@ -380,9 +380,9 @@ test('본문의 읽기 표 넷 — 동작 · 검증과 문구 · 상태 · 권�
     within(roles)
       .getAllByRole('columnheader')
       .map((th) => th.textContent),
-  ).toEqual(['누가', '대상', '허용']);
+  ).toEqual(['누가', '보이는 것 / 할 수 있는 것', '허용']);
   expect(cells(roles)).toEqual([
-    ['보기 권한만', '전부 / 읽기', '대상에 풀어 적음'],
+    ['보기 권한만', '전부 / 읽기', '미정'],
     ['쓰기 권한', '요구 만들기', '예'],
     ['손님', '요구 만들기', '아니오'],
   ]);

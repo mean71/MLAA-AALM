@@ -13,8 +13,19 @@ class LoggingMailSender implements MailPort {
 
   private static final Logger log = LoggerFactory.getLogger(LoggingMailSender.class);
 
+  private final String from;
+
+  LoggingMailSender(MailProperties mail) {
+    this.from = MailEnvelope.from(mail.fromName(), mail.fromAddress());
+  }
+
   @Override
   public void send(Message message) {
-    log.info("메일(보내지 않음) 받는 주소={} 제목={} 본문={}", message.to(), message.subject(), message.body());
+    log.info(
+        "메일(보내지 않음) 보낸이={} 받는 주소={} 제목={} 본문={}",
+        from,
+        message.to(),
+        message.subject(),
+        MailEnvelope.body(message.body()));
   }
 }

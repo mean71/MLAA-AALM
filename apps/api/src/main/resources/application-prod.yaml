@@ -45,6 +45,8 @@ mlaa:
   mail:
     mode: ses
     from-address: no-reply@mlaa.dev
+    # 보내는 이 이름 — 보낸이가 「이름 <주소>」로 나간다. 비우면 주소만 (설정 값 목록 S-94)
+    from-name: MLAA
   seed:
     # 운영에는 시험 자료를 넣지 않는다 — true이면 시동 실패 (설정 값 목록 S-17 ✱)
     enabled: false

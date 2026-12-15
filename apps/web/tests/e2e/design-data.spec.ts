@@ -1198,10 +1198,12 @@ test('[0048 5-1] 저장 위치가 있는 테이블과 없는 테이블이 섞이
           'ael.tech': 'PostgreSQL 18',
         },
       },
-      table(org, '조직', db),
-      table(account, '구성원 계정', db),
-      table(log, '접속 기록'),
     ],
+  });
+  // 한 요청의 건은 모두 같은 쓰기 행위여야 한다 — 아키텍처 쓰기와 데이터 설계 쓰기를 요청 둘로 나눈다
+  await write(member.request, memberContext, `/api/v1/projects/${projectId}/records:batch`, {
+    mode: '전부 아니면 없음',
+    items: [table(org, '조직', db), table(account, '구성원 계정', db), table(log, '접속 기록')],
   });
 
   await test.step('테이블 정의서 — 저장 위치마다 한 줄, 빈 테이블은 끝에 미정 한 줄', async () => {

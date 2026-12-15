@@ -1157,3 +1157,76 @@ test('승인된 테이블을 변경 요청으로 고친다 — 테이블 칸과 
   expect(failures.filter((failure) => !failure.startsWith('409 '))).toEqual([]);
   await memberContext.close();
 });
+
+test('[0048 5-1] 저장 위치가 있는 테이블과 없는 테이블이 섞이면 세 화면이 실린 값을 보인다', async ({
+  page,
+  context,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const tag = String(Date.now());
+  const { member, memberContext, projectId } = await memberProject(page, context, browser, tag);
+  const failures = collectFailures(member);
+  const base = `/projects/${projectId}/design/data`;
+  const [db, org, account, log] = [uuid7(), uuid7(), uuid7(), uuid7()];
+  const table = (id: string, name: string, store?: string) => ({
+    op: '만들기',
+    client_key: id,
+    record_id: id,
+    kind: '테이블',
+    title: name,
+    field_values: {
+      'tbl.lname': name,
+      'tbl.type': '기본',
+      'tbl.view': '둘 다',
+      ...(store ? { 'tbl.store': store } : {}),
+    },
+  });
+  await write(member.request, memberContext, `/api/v1/projects/${projectId}/records:batch`, {
+    mode: '전부 아니면 없음',
+    items: [
+      {
+        op: '만들기',
+        client_key: db,
+        record_id: db,
+        kind: '아키텍처 요소',
+        title: '주 DB',
+        field_values: {
+          'ael.kind': '배포 노드',
+          'ael.phase': '목표',
+          'ael.env': '운영',
+          'ael.tech': 'PostgreSQL 18',
+        },
+      },
+    ],
+  });
+  // 한 요청의 건은 모두 같은 쓰기 행위여야 한다 — 아키텍처 쓰기와 데이터 설계 쓰기를 요청 둘로 나눈다
+  await write(member.request, memberContext, `/api/v1/projects/${projectId}/records:batch`, {
+    mode: '전부 아니면 없음',
+    items: [table(org, '조직', db), table(account, '구성원 계정', db), table(log, '접속 기록')],
+  });
+
+  await test.step('테이블 정의서 — 저장 위치마다 한 줄, 빈 테이블은 끝에 미정 한 줄', async () => {
+    await member.goto(`${base}?tab=tables`);
+    const band = member.locator('[data-design-id="PG-DSN-21:t-db"]');
+    await expect(band).toContainText('주 DB — 테이블 2');
+    await expect(band).toContainText('저장 위치 미정 — 테이블 1');
+  });
+
+  await test.step('관계 모델 머리 — 저장 위치의 이름과 테이블 수, 미정 수', async () => {
+    await member.goto(`${base}?tab=erd`);
+    await expect(member.locator('[data-design-id="PG-DSN-20:store"]')).toHaveText(
+      '저장 위치 주 DB 2 · 미정 1',
+    );
+  });
+
+  await test.step('테이블 상세 — 저장 위치는 그 기록의 이름, 없으면 미정', async () => {
+    await member.goto(`${base}/tables/${org}`);
+    await expect(member.locator('[data-design-id="PG-DSN-22-T1:f-store"]')).toContainText('주 DB');
+    await member.goto(`${base}/tables/${log}`);
+    await expect(member.locator('[data-design-id="PG-DSN-22-T1:f-store"]')).toContainText('미정');
+  });
+
+  expect(failures).toEqual([]);
+  await memberContext.close();
+});

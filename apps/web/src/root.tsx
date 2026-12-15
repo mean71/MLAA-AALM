@@ -11,6 +11,7 @@ import {
 import { AppProviders } from './app/providers/app-providers';
 import { ZOD_JITLESS_SCRIPT } from './shared/config/zod-jitless';
 import { t } from './shared/i18n/t';
+import { EditGuardProvider } from './shared/ui/edit-guard/edit-guard';
 import { ErrorState, NotFoundState } from './shared/ui/state/state-panel';
 import './app/styles/globals.css';
 
@@ -61,7 +62,9 @@ export function ErrorBoundary() {
 export default function Root() {
   return (
     <AppProviders>
-      <Outlet />
+      <EditGuardProvider>
+        <Outlet />
+      </EditGuardProvider>
     </AppProviders>
   );
 }

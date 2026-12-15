@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Link, useBlocker, useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../shared/api/http-error';
 import { problemShape } from '../../../shared/api/problem-display';
@@ -42,6 +42,7 @@ import { ChangeRequestPanel } from './change-request-panel';
 import { DesignWritePanel } from './design-write';
 import { LineHistory, type LineKind } from './line-history';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 /** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 · 제약 · 색인 하나(새로 · 고침) */
 type Editing =
@@ -95,17 +96,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   const [staged, setStaged] = useState<StagedChange[] | null>(null);
   const refresh = useRecordWriteRefresh(projectId);
   const holding = (staged?.length ?? 0) > 0;
-  // 담은 바뀜이 있는데 화면을 뜨면 사라진다 — 다른 화면으로 가기 전에 한 번 묻는다(같은 화면의 탭 · 거르기는 묻지 않음)
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      holding && currentLocation.pathname !== nextLocation.pathname,
-  );
-  useEffect(() => {
-    if (!holding) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [holding]);
+  // 담은 바뀜이 있는데 화면을 뜨면 사라진다 — 공통 틀이 다른 화면으로 가기 전에 한 번 묻는다
+  useEditGuard(holding);
   const names = new Map(
     (model.data?.tables ?? []).map((table) => [
       table.id,
@@ -392,21 +384,6 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
             </>
           ) : null}
         </p>
-      ) : null}
-      {blocker.state === 'blocked' ? (
-        <div
-          role="group"
-          aria-label="담은 바뀜을 두고 떠날까요"
-          className="mb-3 flex flex-col gap-2 rounded-lg border border-tone-warning-border bg-tone-warning-bg p-3"
-        >
-          <p>담은 바뀜이 아직 올라가지 않았습니다 — 떠나면 사라집니다</p>
-          <div className="flex gap-2">
-            <Button variant="danger" onClick={() => blocker.proceed()}>
-              떠나기
-            </Button>
-            <Button onClick={() => blocker.reset()}>머물기</Button>
-          </div>
-        </div>
       ) : null}
       {proposing ? (
         <ChangeRequestPanel

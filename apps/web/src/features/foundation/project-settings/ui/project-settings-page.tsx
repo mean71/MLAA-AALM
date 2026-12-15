@@ -17,6 +17,7 @@ import { TextField } from '../../../../shared/ui/base/field';
 import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import { PageHead } from '../../../../shared/ui/page-head/page-head';
 import { ErrorState } from '../../../../shared/ui/state/state-panel';
+import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 const TYPES = ['공공', '제품 회사'] as const;
 type ProjectType = (typeof TYPES)[number];
@@ -55,6 +56,10 @@ export function ProjectSettingsPage({
   );
   const [nameError, setNameError] = useState<string | null>(null);
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
+  useEditGuard(
+    (name !== null && name !== project.data?.name) ||
+      (type !== null && type !== project.data?.type),
+  );
 
   if (project.isError) {
     return (

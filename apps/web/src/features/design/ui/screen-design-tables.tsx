@@ -25,6 +25,7 @@ import {
 import { dropLine, putLine } from '../model/screen-write';
 import { DeleteConfirm, RowActions } from './line-actions';
 import type { LineTarget } from './screen-panels';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 /** 한 쪽에 보이는 줄 — 이보다 많으면 쪽을 나눈다 */
 const PAGE_SIZE = 50;
@@ -167,6 +168,7 @@ export function ScreenDesignTables({
   const record = useScreenDesignRecord(designId);
   const [removing, setRemoving] = useState<{ array: string; key: string } | null>(null);
   const [inline, setInline] = useState<InlineDraft | null>(null);
+  useEditGuard(inline !== null && Object.values(inline.values).some((value) => value !== ''));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ array: string; text: string } | null>(null);
 

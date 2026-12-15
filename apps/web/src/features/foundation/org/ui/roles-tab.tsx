@@ -33,6 +33,7 @@ import {
 } from '../model/grants';
 import { grantRole, revokeGrant } from '../api/grants';
 import { PermissionOptions } from './permission-options';
+import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 function failureText(error: unknown, forbidden: string, failed: string): string {
   return error instanceof HttpError && problemShape(error) === 'action-blocked'
@@ -96,6 +97,7 @@ function GiveCard({
   const requestKeys = useRef(new Map<string, string>());
   const row = rows[0] ?? firstRow;
   const dirty = orgOn.size > 0 || row.roleIds.length > 0 || row.projectId !== firstRow.projectId;
+  useEditGuard(dirty);
   const title = t('org.grant.give');
 
   const onSave = async () => {
@@ -247,6 +249,7 @@ function EditCard({
   const requestKey = useRef<string | null>(null);
   const role = options.find((option) => option.id === roleId);
   const dirty = roleId !== firstRole || projectId !== firstProject;
+  useEditGuard(dirty);
   const title = t('org.grant.edit.title');
 
   const onSave = async () => {

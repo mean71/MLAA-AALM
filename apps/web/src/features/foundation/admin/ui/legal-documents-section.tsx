@@ -30,6 +30,7 @@ import {
   type SortKey,
   type VersionRow,
 } from '../model/legal';
+import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 const PAGE_SIZES = [25, 50, 100] as const;
 
@@ -336,6 +337,7 @@ function PublishForm({
   const before = latest[draft.kind];
   const next = (before?.version ?? 0) + 1;
   const dirty = draft.summary.trim() !== '' || draft.body.trim() !== '';
+  const guard = useEditGuard(dirty);
 
   if (confirming) {
     return (
@@ -346,9 +348,10 @@ function PublishForm({
           setServerError(message);
           setConfirming(false);
         }}
-        onDone={(version) =>
-          onClose(t('ops.legal.done', { kind: draft.kind, version, date: draft.effectiveDate }))
-        }
+        onDone={(version) => {
+          guard.release();
+          onClose(t('ops.legal.done', { kind: draft.kind, version, date: draft.effectiveDate }));
+        }}
       />
     );
   }

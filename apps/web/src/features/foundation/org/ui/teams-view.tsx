@@ -13,6 +13,7 @@ import { ErrorState } from '../../../../shared/ui/state/state-panel';
 import { archiveTeam, saveTeam } from '../api/teams';
 import { parentChoices, teamLines, validTeamName, type Team, type TeamLine } from '../model/teams';
 import { keepsRequestKey, serverReason, type Permission } from './server-reason';
+import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 const PAGE_SIZES = [25, 50, 100] as const;
 type PageSize = (typeof PAGE_SIZES)[number];
@@ -57,6 +58,7 @@ function TeamCard({
     defaultValues: { name: team?.name ?? '', parentId: team?.parent_id ?? '' },
   });
   const errors = form.formState.errors;
+  const guard = useEditGuard(form.formState.isDirty);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -71,6 +73,7 @@ function TeamCard({
     try {
       await saveTeam(values, requestKey.current, team?.id);
       requestKey.current = null;
+      guard.release();
       await onSaved();
     } catch (error) {
       if (!keepsRequestKey(error)) {

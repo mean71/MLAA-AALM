@@ -17,6 +17,7 @@ import {
   type DecisionDraft,
   type StoredStatus,
 } from '../model/decisions';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 export interface DecisionEditorProps {
   projectId: string;
@@ -58,6 +59,7 @@ export function DecisionEditor({
   const set = <Key extends keyof DecisionDraft>(key: Key, value: DecisionDraft[Key]) =>
     setDraft((old) => ({ ...old, [key]: value }));
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || clauseText.trim() !== '';
+  const guard = useEditGuard(dirty);
 
   const addClause = () => {
     const text = clauseText.trim();
@@ -98,14 +100,14 @@ export function DecisionEditor({
           setFailure('바뀐 것이 없습니다');
           return;
         }
-        onSaved(
-          await proposeChange(
-            projectId,
-            { target_id: editing.id, seen_ver: editing.version, changes },
-            reason,
-            requestKey.current,
-          ),
+        const changeId = await proposeChange(
+          projectId,
+          { target_id: editing.id, seen_ver: editing.version, changes },
+          reason,
+          requestKey.current,
         );
+        guard.release();
+        onSaved(changeId);
       } else if (editing) {
         await saveDecision(
           editing.id,
@@ -114,11 +116,17 @@ export function DecisionEditor({
           toFieldValues(draft, editing.status),
           requestKey.current,
         );
+        guard.release();
         onSaved(editing.id);
       } else {
-        onSaved(
-          await createDecision(projectId, draft.title, toFieldValues(draft), requestKey.current),
+        const madeId = await createDecision(
+          projectId,
+          draft.title,
+          toFieldValues(draft),
+          requestKey.current,
         );
+        guard.release();
+        onSaved(madeId);
       }
       requestKey.current = null;
     } catch (error) {

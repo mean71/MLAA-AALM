@@ -11,6 +11,7 @@ import type { FieldValues, KindScreen } from '../../foundation/records';
 import { conflictRows, reapply, TITLE_KEY, type RecordSnapshot } from '../../foundation/records';
 import { needsRequest, type WriteMore } from '../api/screen-writes';
 import type { Errors } from '../model/screen-write';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 export interface PanelField {
   key: string;
@@ -79,16 +80,10 @@ export function WritePanel({
   const heading = useRef<HTMLHeadingElement>(null);
   const radios = useId();
   const dirty = JSON.stringify(draft) !== JSON.stringify(base.values);
+  const guard = useEditGuard(dirty);
   const proposing = needsRequest(base.record);
 
   useEffect(() => heading.current?.focus(), []);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-
   const set = (key: string, value: unknown) => {
     requestKey.current = null;
     let next: FieldValues = { ...draft, [key]: value };
@@ -123,8 +118,10 @@ export function WritePanel({
         return;
       }
       requestKey.current ??= crypto.randomUUID();
+      guard.release();
       await onSave(draft, base, { requestKey: requestKey.current, reason });
     } catch (error) {
+      guard.hold();
       const shape = error instanceof HttpError ? problemShape(error) : null;
       if (error instanceof HttpError && error.status !== 0) requestKey.current = null;
       if (shape === 'stale-version' && readLatest) {

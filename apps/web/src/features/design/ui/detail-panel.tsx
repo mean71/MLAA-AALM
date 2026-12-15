@@ -21,6 +21,7 @@ import {
   type RecordSnapshot,
 } from '../../foundation/records';
 import { needsRequest, writeDetail, type WriteOutcome } from '../api/detailed-writes';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 /**
  * 상세 설계 편집 옆 패널의 틀 — 저장 · 취소(바뀐 것이 있으면 한 번 묻기) · 저장 충돌(두 판을 나란히) · 휴지통으로 옮기기(단추 ID가 있을 때만).
@@ -76,15 +77,9 @@ export function DetailPanel({
   const head = useRef<HTMLHeadingElement>(null);
   const sent = useRef('');
   const proposing = needsRequest(base);
+  const guard = useEditGuard(dirty);
 
   useEffect(() => head.current?.focus(), []);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-
   const save = async () => {
     setFailure(null);
     if (!check()) return;
@@ -105,6 +100,7 @@ export function DetailPanel({
         reason,
       });
       await refresh();
+      guard.release();
       onSaved(outcome);
     } catch (error) {
       const shape = error instanceof HttpError ? problemShape(error) : null;

@@ -15,6 +15,7 @@ import { localPhone, validMemberEmail, validMemberName, validPhone } from '../mo
 import type { AccountDetail } from '../model/grants';
 import { keepsRequestKey, serverReason, type Permission } from './server-reason';
 import { formatDay } from '../../../../shared/lib/when';
+import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 type Membership = AccountDetail['team_memberships'][number];
 
@@ -99,6 +100,7 @@ function MemberSection({
   const form = useForm<MemberForm>({ mode: 'onBlur', defaultValues: saved });
   const errors = form.formState.errors;
   const busy = form.formState.isSubmitting;
+  useEditGuard(editing && form.formState.isDirty);
   // 소유자 계정에 이은 구성원의 이메일은 여기서 바꾸지 않는다(서버도 거부) — 읽기 칸과 까닭
   const ownerEmail = account.kind === '소유자';
   const emailChanged = form.watch('email').trim().toLowerCase() !== saved.email.toLowerCase();

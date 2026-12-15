@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { HttpError } from '../../../../shared/api/http-error';
 import { problemShape } from '../../../../shared/api/problem-display';
@@ -24,6 +24,7 @@ import {
   type RecordSnapshot,
 } from '../model/record-draft';
 import { RecordConflict } from './record-conflict';
+import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 type Choices = ReadonlyArray<readonly [string, string]>;
 
@@ -337,16 +338,9 @@ export function RecordEditor({
   const [asking, setAsking] = useState(false);
   const requestKey = useRef<string | null>(null);
   const dirty = changedKeys(screen, start, draft).length > 0;
+  const guard = useEditGuard(dirty);
   const shownOf = (values: FieldValues) =>
     shows ? { ...screen, fields: screen.fields.filter((f) => shows(f.key, values)) } : screen;
-
-  // 바뀐 것이 있는 채로 창을 닫거나 새로 고치면 브라우저가 한 번 묻는다
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
 
   const set = (key: string, value: unknown) => {
     requestKey.current = null;
@@ -390,6 +384,7 @@ export function RecordEditor({
     setBusy(true);
     setFailure(null);
     requestKey.current ??= crypto.randomUUID();
+    guard.release();
     try {
       await onSave(sent.title.trim(), sent.values, {
         description: draft.description,
@@ -398,6 +393,7 @@ export function RecordEditor({
         requestKey: requestKey.current,
       });
     } catch (error) {
+      guard.hold();
       const shape = error instanceof HttpError ? problemShape(error) : null;
       if (error instanceof HttpError && error.status !== 0) requestKey.current = null;
       if (shape === 'stale-version' && readLatest) {

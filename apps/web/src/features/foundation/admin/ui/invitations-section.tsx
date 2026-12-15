@@ -25,6 +25,7 @@ import {
   type Invitation,
   type InvitationStatus,
 } from '../model/invitation';
+import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 const SIZES = [25, 50, 100] as const;
 
@@ -228,6 +229,7 @@ function MakeForm({
   const [memo, setMemo] = useState('');
   const [due, setDue] = useState(() => serviceDate(DEFAULT_DUE_DAYS));
   const [dueError, setDueError] = useState<string | undefined>();
+  const guard = useEditGuard(memo.trim() !== '');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -241,6 +243,7 @@ function MakeForm({
     setFailure(null);
     try {
       const created = await createInvitation({ memo, expiresOn: due });
+      guard.release();
       await onDone({ link: created.invitation_link, code: created.invitation_code });
     } catch (error) {
       setFailure(reasonOf(error));
@@ -288,7 +291,11 @@ function MakeForm({
       </div>
       <p className="text-md text-text-muted">{t('ops.inv.make.note')}</p>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button data-design-id="PG-ADM-01:b-icancel" disabled={busy} onClick={onCancel}>
+        <Button
+          data-design-id="PG-ADM-01:b-icancel"
+          disabled={busy}
+          onClick={() => guard.leave(onCancel)}
+        >
           {t('common.cancel')}
         </Button>
         <Button

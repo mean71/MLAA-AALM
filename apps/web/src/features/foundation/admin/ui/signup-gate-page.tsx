@@ -31,6 +31,7 @@ import {
 } from '../model/gate';
 import { InvitationsSection } from './invitations-section';
 import { LegalDocumentsSection } from './legal-documents-section';
+import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 type Section = 'door' | 'invitations' | 'documents';
 
@@ -325,6 +326,7 @@ function DoorEditor({
   const [asking, setAsking] = useState(false);
   const changes = changesOf(data, draft);
   const dirty = changes.length > 0 || draft.reason.trim() !== '';
+  const guard = useEditGuard(dirty);
 
   const check = (): boolean => {
     const next: Partial<Record<keyof Draft, string>> = {};
@@ -343,7 +345,10 @@ function DoorEditor({
         changes={changes}
         reason={draft.reason.trim()}
         onBack={() => setConfirming(false)}
-        onDone={() => onClose(true)}
+        onDone={() => {
+          guard.release();
+          onClose(true);
+        }}
       />
     );
   }

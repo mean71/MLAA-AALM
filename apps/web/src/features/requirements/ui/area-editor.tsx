@@ -1,6 +1,7 @@
 import { useAreas } from '../api/areas';
 
 import { useRef, useState } from 'react';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 import { useForm } from 'react-hook-form';
 import { applyFormErrors } from '../../../shared/api/form-errors';
 import { HttpError } from '../../../shared/api/http-error';
@@ -60,6 +61,7 @@ export function AreaEditor({
     formState: { errors, isDirty },
     watch,
   } = form;
+  const guard = useEditGuard(isDirty);
   const common = editing?.is_common === true;
   const status = watch('status');
   const [busy, setBusy] = useState(false);
@@ -135,8 +137,13 @@ export function AreaEditor({
       }
       if (editing) {
         await saveArea(editing, draft, requestKey.current);
+        guard.release();
         onSaved(editing.id);
-      } else onSaved(await createArea(projectId, draft, requestKey.current));
+      } else {
+        const madeId = await createArea(projectId, draft, requestKey.current);
+        guard.release();
+        onSaved(madeId);
+      }
     } catch (error) {
       applyFormErrors(error, form.setError, {
         '/title': 'name',
@@ -378,7 +385,7 @@ export function AreaEditor({
             data-design-id="PG-REQ-06-D1:b-cancel"
             disabled={busy}
             onClick={() => {
-              if (!isDirty || window.confirm(t('area.discard'))) onClose();
+              guard.leave(onClose);
             }}
           >
             {readOnly ? t('area.close') : t('common.cancel')}

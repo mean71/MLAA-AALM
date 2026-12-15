@@ -588,6 +588,20 @@
   "fail": false
  },
  {
+  "id": "S-52b",
+  "area": "서버",
+  "key": "logging.structured.ecs.service.node-name",
+  "env": "MLAA_SERVER_ID(서버 환경 파일 스크립트가 서버 이름으로 넣음 — 로그 흐름 이름과 같은 값)",
+  "mean": "로그 줄마다 서버 ID 칸(service.node.name) — 서버가 여럿일 때 어느 서버의 줄인지",
+  "local": "(없음 — 칸 없음)",
+  "test": "서버 이름",
+  "prod": "같음",
+  "kind": "공개 설정",
+  "who": "배포 대본(서버 환경 파일)",
+  "missing": "칸이 빠짐 — 서버 한 대일 때는 영향 없고, 두 대부터 줄의 서버를 가리지 못함",
+  "fail": false
+ },
+ {
   "id": "S-53",
   "area": "서버",
   "key": "management.endpoints.web.exposure.include",

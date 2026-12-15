@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { pickTheme } from './helpers';
 
 // 테마 고르기 — 고르기 → 새로 고침 뒤 유지 → 키보드. 화면 취향은 기기에만 두므로 서버가 필요 없다:
 // 로그인 · 목록은 대역 응답으로 준비한다(틀 전용 시험과 같은 방식). 화면 개발 서버(5173)만 띄우면 돈다.
@@ -46,11 +47,7 @@ async function start(page: Page) {
 }
 
 const root = (page: Page) => page.locator('html');
-const pick = async (page: Page, label: string) => {
-  await page.getByRole('button', { name: '테마 고르기', exact: true }).click();
-  await page.getByRole('radio', { name: label, exact: true }).check({ force: true });
-  await page.keyboard.press('Escape');
-};
+const pick = pickTheme;
 
 async function shot(page: Page, name: string) {
   if (!SHOTS) return;

@@ -147,7 +147,7 @@ test('메뉴 단추는 메뉴를 접고 펴며 이름이 상태를 따라 바뀌
   expect(window.localStorage.getItem('mlaa.menu.collapsed')).toBe('1');
 });
 
-test('밝게 · 어둡게 바꾸기는 문서 뿌리의 모양을 바꾸고 기억한다', async () => {
+test('테마 고르기에서 모양을 고르면 문서 뿌리의 모양이 바뀌고 기억한다', async () => {
   renderShell();
   await screen.findByText('본문');
 

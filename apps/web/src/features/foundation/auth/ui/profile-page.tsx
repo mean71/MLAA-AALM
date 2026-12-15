@@ -12,6 +12,7 @@ import { ErrorState } from '../../../../shared/ui/state/state-panel';
 import { MeFrame } from './me-frame';
 import { useSession } from '../model/session';
 import { renameSelf, useRenameSelfRefresh } from '../api/rename-self';
+import { useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 /** 한 번에 싣는 프로젝트 수 — 프로젝트 바꾸기와 같은 크기 */
 const SIZE = 50;
@@ -36,6 +37,7 @@ export function ProfilePage() {
   const [saved, setSaved] = useState(false);
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const editing = draft !== null;
+  useEditGuard(draft !== null && draft !== (me?.member_name ?? ''));
 
   const close = () => {
     setDraft(null);

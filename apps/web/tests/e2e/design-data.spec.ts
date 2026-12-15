@@ -814,7 +814,7 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(panel).toContainText('기본 키가 이미 있습니다');
     await panel.getByRole('button', { name: '취소' }).click();
-    await panel.getByRole('button', { name: '버리고 닫기' }).click();
+    await panel.getByRole('button', { name: '버리고 나가기' }).click();
     await expect(panel).toBeHidden();
   });
 

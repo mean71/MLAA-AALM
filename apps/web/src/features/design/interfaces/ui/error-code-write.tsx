@@ -26,6 +26,7 @@ import {
   type RecordSnapshot,
 } from '../../../foundation/records';
 import { checkErrorCode, CODE_KEY, codeOf, ERROR_CODE_SCREEN } from '../model/error-code-screen';
+import { LeaveConfirm, useEditGuard } from '../../../../shared/ui/edit-guard/edit-guard';
 
 /** 오류 코드를 쓸 수 있는가 — 종류의 쓰기 행위가 내 유효 행위에 있을 때. 모르면 거짓 */
 export function useCanWriteErrorCode(projectId: string): boolean {
@@ -126,16 +127,9 @@ function ErrorCodeForm({
   const title = recordId ? '오류 코드 고치기' : '오류 코드 더하기';
   // 이름은 저장할 때 코드로 맞추므로 바뀐 칸을 셀 때는 뺀다
   const dirty = changedKeys(screen, start, draft).some((key) => key !== TITLE_KEY);
+  const guard = useEditGuard(dirty);
 
   useEffect(() => first.current?.focus(), []);
-  // 바뀐 것이 있는 채로 창을 닫거나 새로 고치면 브라우저가 한 번 묻는다
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-
   const set = (key: string, text: string) => {
     requestKey.current = null;
     const values = { ...draft.values };
@@ -167,10 +161,12 @@ function ErrorCodeForm({
       if (recordId && version !== undefined) {
         await saveRecord(recordId, version, out, start, requestKey.current);
         await refresh();
+        guard.release();
         onSaved(recordId);
       } else {
         const made = await createRecord(projectId, '오류 코드', out, requestKey.current);
         await refresh();
+        guard.release();
         onSaved(made.id);
       }
     } catch (error) {
@@ -312,23 +308,7 @@ function ErrorCodeForm({
             {failure}
           </p>
         ) : null}
-        {asking ? (
-          <div
-            role="group"
-            aria-label="적은 것을 버릴까요"
-            className="flex flex-col gap-2 rounded-lg border border-tone-warning-border bg-tone-warning-bg p-3"
-          >
-            <p className="text-md font-semibold text-text-strong">
-              바뀐 것이 있습니다 — 적은 것을 버리고 닫을까요?
-            </p>
-            <div className="flex gap-2">
-              <Button variant="danger" onClick={onClose}>
-                버리고 닫기
-              </Button>
-              <Button onClick={() => setAsking(false)}>계속 쓰기</Button>
-            </div>
-          </div>
-        ) : null}
+        {asking ? <LeaveConfirm onDiscard={onClose} onStay={() => setAsking(false)} /> : null}
         <div className="flex gap-2">
           <Button type="submit" variant="primary" busy={busy} disabled={!!conflict}>
             저장

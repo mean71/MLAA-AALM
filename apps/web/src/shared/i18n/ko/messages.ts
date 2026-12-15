@@ -303,9 +303,11 @@ export const messages = {
   'org.users.workAccount.link': '내 업무 계정 만들기',
 
   'common.cancel': '취소',
-  'common.discardAsk': '적은 것을 버릴까요?',
-  'common.discard': '버리기',
   'common.keepEditing': '계속 적기',
+  'common.leave.title': '저장하지 않은 내용이 있습니다',
+  'common.leave.body': '나가면 적은 내용이 사라집니다',
+  'common.leave.stay': '계속 편집',
+  'common.leave.discard': '버리고 나가기',
   'grid.count': '{total}건',
   'grid.prev': '앞 쪽',
   'grid.next': '다음 쪽',

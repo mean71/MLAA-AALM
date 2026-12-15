@@ -215,18 +215,14 @@ test('취소는 적은 값이 없으면 바로 닫고, 있으면 버릴지 한 �
   fireEvent.change(screen.getByLabelText('제목'), { target: { value: '적던 것' } });
   fireEvent.click(screen.getByRole('button', { name: '취소' }));
   expect(onClose).not.toHaveBeenCalled();
-  const ask = screen.getByRole('group', { name: '적은 것을 버릴까요?' });
-  fireEvent.click(within(ask).getByRole('button', { name: '계속 적기' }));
+  expect(screen.getByText('저장하지 않은 내용이 있습니다')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '계속 편집' }));
   expect(screen.getByLabelText('제목')).toHaveValue('적던 것');
   expect(onClose).not.toHaveBeenCalled();
 
   // Esc도 같은 물음을 거친다
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(onClose).not.toHaveBeenCalled();
-  fireEvent.click(
-    within(screen.getByRole('group', { name: '적은 것을 버릴까요?' })).getByRole('button', {
-      name: '버리기',
-    }),
-  );
+  fireEvent.click(screen.getByRole('button', { name: '버리고 나가기' }));
   expect(onClose).toHaveBeenCalledWith(false);
 });

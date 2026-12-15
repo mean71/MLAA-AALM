@@ -11,6 +11,7 @@ import type { FieldValues, KindScreen } from '../../foundation/records';
 import { conflictRows, reapply, TITLE_KEY, type RecordSnapshot } from '../../foundation/records';
 import { needsRequest, type WriteMore } from '../api/screen-writes';
 import type { Errors } from '../model/screen-write';
+import { LeaveConfirm, useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 export interface PanelField {
   key: string;
@@ -79,16 +80,10 @@ export function WritePanel({
   const heading = useRef<HTMLHeadingElement>(null);
   const radios = useId();
   const dirty = JSON.stringify(draft) !== JSON.stringify(base.values);
+  const guard = useEditGuard(dirty);
   const proposing = needsRequest(base.record);
 
   useEffect(() => heading.current?.focus(), []);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-
   const set = (key: string, value: unknown) => {
     requestKey.current = null;
     let next: FieldValues = { ...draft, [key]: value };
@@ -123,8 +118,10 @@ export function WritePanel({
         return;
       }
       requestKey.current ??= crypto.randomUUID();
+      guard.release();
       await onSave(draft, base, { requestKey: requestKey.current, reason });
     } catch (error) {
+      guard.hold();
       const shape = error instanceof HttpError ? problemShape(error) : null;
       if (error instanceof HttpError && error.status !== 0) requestKey.current = null;
       if (shape === 'stale-version' && readLatest) {
@@ -324,23 +321,7 @@ export function WritePanel({
             {failure}
           </p>
         ) : null}
-        {asking ? (
-          <div
-            role="group"
-            aria-label="적은 것을 버릴까요"
-            className="flex flex-col gap-2 rounded-lg border border-tone-warning-border bg-tone-warning-bg p-3"
-          >
-            <p className="text-md font-semibold text-text-strong">
-              바뀐 것이 있습니다 — 적은 것을 버리고 닫을까요?
-            </p>
-            <div className="flex gap-2">
-              <Button variant="danger" onClick={onClose}>
-                버리고 닫기
-              </Button>
-              <Button onClick={() => setAsking(false)}>계속 쓰기</Button>
-            </div>
-          </div>
-        ) : null}
+        {asking ? <LeaveConfirm onDiscard={onClose} onStay={() => setAsking(false)} /> : null}
         <div className="flex gap-2">
           <Button
             data-design-id={proposing ? 'PG-DSN-12:b-cr' : designIds?.save}

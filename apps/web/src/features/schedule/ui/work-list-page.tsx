@@ -49,6 +49,7 @@ import { WorkDiagram } from './work-diagram';
 import { WorkEditor } from './work-editor';
 import { WorkRaci } from './work-raci';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
+import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
 const SCREEN = 'PG-SCH-01';
 const PAGE_SIZES = [25, 50, 100] as const;
@@ -255,6 +256,7 @@ function SelectedEdit({
   const refresh = useWorkRefresh();
   const [start, setStart] = useState<string | null>(null);
   const [due, setDue] = useState<string | null>(null);
+  useEditGuard(start !== null || due !== null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);

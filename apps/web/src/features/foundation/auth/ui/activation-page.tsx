@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { useLocation, useNavigate } from 'react-router';
 
 import { HttpError } from '../../../../shared/api/http-error';
+import { formatWait } from '../../../../shared/lib/wait';
 import { problemShape } from '../../../../shared/api/problem-display';
 
 import { t } from '../../../../shared/i18n/t';
@@ -39,7 +40,7 @@ function failureText(error: unknown, fallback: string): string {
   if (error instanceof HttpError && problemShape(error) === 'rate-limited') {
     return error.retryAfterSeconds === null
       ? t('auth.rateLimitedNoTime')
-      : t('auth.rateLimited', { seconds: error.retryAfterSeconds });
+      : t('auth.rateLimited', { wait: formatWait(error.retryAfterSeconds) });
   }
   return fallback;
 }

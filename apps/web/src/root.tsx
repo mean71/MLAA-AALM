@@ -27,6 +27,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         {/* 시연 기간에는 어느 주소도 검색에 싣지 않는다 — 운영 환경을 열 때 공개 화면만 허용으로 바꾼다 */}
         <meta name="robots" content="noindex" />
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         {/* 묶음보다 먼저 실행돼야 하는 설정 — 고정 글이며 내용 보안 정책의 해시는 빌드가 계산한다 */}
         <script dangerouslySetInnerHTML={{ __html: ZOD_JITLESS_SCRIPT }} />
         <Meta />

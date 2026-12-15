@@ -414,6 +414,36 @@ test('가입 하루 상한 429는 서버의 이유·재시도 시간을 알리�
   expect(screen.queryByRole('heading', { name: '소유자 계정 패스키 등록' })).toBeNull();
 });
 
+test('[0019 16-3] 가입 하루 상한 429의 기다림이 길면 초가 아니라 시간 · 분으로 알린다', async () => {
+  await readyJoin();
+  fail['POST /api/v1/auth/signup'] = 429;
+  problem = { type: 'https://mlaa.dev/problems/rate_limited' };
+  retryAfter = '45000';
+  fireEvent.click(screen.getByRole('button', { name: '가입' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('12시간 30분 뒤에 다시 시도');
+  expect(screen.getByRole('alert')).not.toHaveTextContent('45000');
+});
+
+test('[0019 16-3] 인증번호 보내기 한도 429는 몇 분 뒤 다시 받을 수 있는지 알린다', async () => {
+  renderSignup();
+  await screen.findByLabelText('이메일');
+  type('초대 코드', 'INVITE-ABC');
+  type('이메일', 'haram@example.com');
+  fail['POST /api/v1/auth/email-codes'] = 429;
+  problem = { type: 'https://mlaa.dev/problems/rate_limited' };
+  retryAfter = '1500';
+  fireEvent.click(screen.getByRole('button', { name: '번호 받기' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('25분 뒤에 다시 시도');
+});
+
+test('[0019 16-3] 429에 다시 할 수 있는 때가 없으면 지금 글 그대로 알린다', async () => {
+  await readyJoin();
+  fail['POST /api/v1/auth/signup'] = 429;
+  problem = { type: 'https://mlaa.dev/problems/rate_limited' };
+  fireEvent.click(screen.getByRole('button', { name: '가입' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('잠시 뒤 다시 시도해 주세요');
+});
+
 test('가입 503은 잠시 뒤 재시도를 안내하고 입력을 남긴다', async () => {
   await readyJoin();
   fail['POST /api/v1/auth/signup'] = 503;

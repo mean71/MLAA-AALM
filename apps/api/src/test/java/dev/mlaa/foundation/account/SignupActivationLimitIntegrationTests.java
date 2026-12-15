@@ -2,6 +2,7 @@ package dev.mlaa.foundation.account;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -118,6 +119,7 @@ class SignupActivationLimitIntegrationTests {
     // 같은 계정은 출발지를 바꿔도 막힌다
     resend(first, "198.51.100.200")
         .andExpect(status().isTooManyRequests())
+        .andExpect(header().exists("Retry-After"))
         .andExpect(jsonPath("$.type").value("https://mlaa.dev/problems/rate_limited"));
     // 같은 출발지의 다른 계정은 자기 몫을 그대로 쓴다
     resend(second, "198.51.100.1").andExpect(status().isAccepted());

@@ -10,6 +10,7 @@ import dev.mlaa.global.common.RedactedFailure;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpStatelessServerHandler;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,12 +37,17 @@ final class McpHandler implements McpStatelessServerHandler {
   private static final Logger LOG = LoggerFactory.getLogger(McpHandler.class);
   private static final List<String> VERSIONS = List.of("2025-06-18", "2025-03-26", "2024-11-05");
 
+  /** DB가 문 시간 상한으로 멈춘 문의 상태 코드 */
+  private static final String QUERY_CANCELED = "57014";
+
   private final AgentGateway gateway;
   private final JacksonMcpMapper json;
+  private final AgentInstructions instructions;
 
-  McpHandler(AgentGateway gateway, JacksonMcpMapper json) {
+  McpHandler(AgentGateway gateway, JacksonMcpMapper json, AgentInstructions instructions) {
     this.gateway = gateway;
     this.json = json;
+    this.instructions = instructions;
   }
 
   @Override
@@ -84,8 +90,8 @@ final class McpHandler implements McpStatelessServerHandler {
         new McpSchema.ServerCapabilities(
             null, null, null, null, null, new McpSchema.ServerCapabilities.ToolCapabilities(false)),
         new McpSchema.Implementation("mlaa", "1"),
-        "프로젝트의 요구 · 결정 · 일정을 읽고, 내 권한 안에서 초안을 씁니다. 쓰기는 mode를 빼면 저장 없이 미리보기만 하고, "
-            + "저장하려면 mode=confirm과 request_id를 줍니다. 승인된 기록은 change_request_create로 올립니다.");
+        instructions.text(),
+        Map.of("instructions_version", instructions.version()));
   }
 
   private McpSchema.ListToolsResult list(AgentConnection connection) {
@@ -98,6 +104,7 @@ final class McpHandler implements McpStatelessServerHandler {
     }
     Map<String, Object> meta = new LinkedHashMap<>();
     meta.put("source_version", catalog.sourceVersion());
+    meta.put("instructions_version", instructions.version());
     return new McpSchema.ListToolsResult(tools, null, meta);
   }
 
@@ -119,6 +126,10 @@ final class McpHandler implements McpStatelessServerHandler {
     } catch (MlaaException e) {
       return ok(request, error(ToolErrors.of(e)));
     } catch (RuntimeException e) {
+      if (timedOut(e)) {
+        LOG.warn("에이전트 도구 호출이 문 시간 상한에 닿았다: {}", name);
+        return ok(request, error(ToolErrors.timedOut()));
+      }
       LOG.error("에이전트 도구 호출이 실패했다: {}", name, RedactedFailure.of(e));
       return ok(request, error(ToolErrors.internal()));
     }
@@ -208,5 +219,15 @@ final class McpHandler implements McpStatelessServerHandler {
 
   private static MlaaException bad(String field, String message) {
     return MlaaException.field(ErrorCode.SCHEMA_VIOLATION, field, message);
+  }
+
+  /** DB가 문 시간 상한으로 멈췄는가 — 원인 사슬에서 그 상태 코드를 찾는다 */
+  static boolean timedOut(Throwable e) {
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t instanceof SQLException sql && QUERY_CANCELED.equals(sql.getSQLState())) {
+        return true;
+      }
+    }
+    return false;
   }
 }

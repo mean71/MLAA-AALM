@@ -175,7 +175,7 @@ export function Kind({
   return (
     <li>
       <Link to={to} className="flex items-center gap-3 rounded-md py-1 hover:bg-state-hover">
-        <span className="w-28 shrink-0 text-md text-text-body">{label}</span>
+        <span className="w-28 shrink-0 text-md text-text-default">{label}</span>
         <span aria-hidden className="h-2 flex-1 overflow-hidden rounded-full bg-surface-sunken">
           <span
             className={cn('block h-full rounded-full', tone)}

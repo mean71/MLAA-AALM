@@ -79,6 +79,10 @@
 .lp-term-dim {
   color: var(--lp-term-dim);
 }
+/* 모형 안의 가는 구분선 — 모형 글자 색을 옅게 */
+.lp-term-rule {
+  border-color: color-mix(in srgb, var(--lp-term-fg) 10%, transparent);
+}
 
 /* 마지막 권유 — 그라데이션 테두리 */
 .lp-end {

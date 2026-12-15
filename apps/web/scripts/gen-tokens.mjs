@@ -81,12 +81,29 @@ function paletteBlocks() {
     .join('\n');
 }
 
+/** 테마 고르기의 색 견본 — 색 테마마다 그 테마의 브랜드 색 둘(모양마다). 견본은 고르기 전의 색도 보여야 해 따로 낸다 */
+function swatchBlocks() {
+  const options = data.palettes?.options ?? {};
+  const pair = (theme, over) => {
+    const tokens = { ...theme, ...over };
+    return `--palette-swatch-from: ${tokens['color.brand.primary']}; --palette-swatch-to: ${tokens['color.brand.signal-2']};`;
+  };
+  return Object.entries(options)
+    .map(
+      ([id, option]) =>
+        `[data-palette-swatch='${id}'] { ${pair(data.base, option.light)} }\n` +
+        `.dark [data-palette-swatch='${id}'] { ${pair({ ...data.base, ...data.dark }, option.dark)} }\n`,
+    )
+    .join('');
+}
+
 export function render() {
   return [
     '/* 생성물 — scripts/gen-tokens.mjs가 design/tokens.json에서 만든다. 손으로 고치지 않는다 */',
     block(':root', data.base),
     block('.dark', data.dark),
     paletteBlocks(),
+    swatchBlocks(),
     `@media (prefers-reduced-motion: reduce) {\n${block(':root', data.reducedMotion).replace(/^/gm, '  ')}}\n`,
     shadcnVars(),
     tailwindTheme(),

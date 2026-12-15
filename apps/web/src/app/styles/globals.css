@@ -308,3 +308,8 @@ a.identity-card:hover {
   color: var(--mlaa-color-identity-agent-via);
 }
 /* 정체성 카드 끝 */
+
+/* 테마 고르기의 색 견본 — 값은 토큰 생성물이 색 테마마다 낸다 */
+.palette-swatch {
+  background-image: linear-gradient(135deg, var(--palette-swatch-from), var(--palette-swatch-to));
+}

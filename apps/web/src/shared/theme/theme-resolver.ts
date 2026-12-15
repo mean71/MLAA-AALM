@@ -30,11 +30,6 @@ export function resolveAppearance(
   return setting;
 }
 
-/** 상단 바의 단추 — 지금 보이는 모양의 반대를 고른다 */
-export function toggledAppearance(applied: AppliedAppearance): Appearance {
-  return applied === 'dark' ? 'light' : 'dark';
-}
-
 /** 사용자가 고르는 색 테마 — 목록과 기본값은 토큰 데이터에서 온다 */
 export type Palette = (typeof PALETTES)[number]['id'];
 

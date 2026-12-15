@@ -1016,9 +1016,12 @@ test('승인된 테이블을 변경 요청으로 고친다 — 테이블 칸과 
     await member.goto(detail);
     await expect(member.getByRole('heading', { name: /^TBL-\d+ 계정$/ })).toBeVisible();
     await expect(member.getByRole('button', { name: '편집', exact: true })).toHaveCount(0);
+    await expect(member.getByRole('button', { name: '삭제', exact: true })).toHaveCount(0);
     await expect(member.getByRole('button', { name: '변경 요청으로 올리기' })).toBeVisible();
     const table = member.getByRole('table', { name: '컬럼 표' });
     await expect(table.getByRole('button', { name: '계정 ID 편집' })).toHaveCount(0);
+    await expect(table.getByRole('button', { name: '계정 ID 삭제' })).toHaveCount(0);
+    await expect(table.getByRole('button', { name: '메일 삭제' })).toBeVisible();
     await expect(table).toContainText('테이블의 변경 요청으로 고칩니다');
     await expect(table.getByRole('button', { name: '메일 편집' })).toBeVisible();
     await shot(member, '승인본-머리-변경-요청');

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   changeRows,
   fieldChanges,
+  isApproved,
   MAX_TARGETS,
   proposalTargets,
   stage,
@@ -111,5 +112,13 @@ describe('변경 요청 본문 만들기', () => {
         after: '예',
       },
     ]);
+  });
+});
+
+describe('isApproved', () => {
+  it('승인본 버전이 있으면 승인본 — 편집 · 삭제 단추 대신 변경 요청으로', () => {
+    expect(isApproved({ approved_version: 1 })).toBe(true);
+    expect(isApproved({ approved_version: null })).toBe(false);
+    expect(isApproved({})).toBe(false);
   });
 });

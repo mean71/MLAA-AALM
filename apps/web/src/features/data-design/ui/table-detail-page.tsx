@@ -36,7 +36,7 @@ import {
   type IndexRecord,
   type RelationRecord,
 } from '../model/data-design';
-import { stage, type StagedChange } from '../model/change-request';
+import { isApproved, stage, type StagedChange } from '../model/change-request';
 import { canWriteDesign, newValues, nextOrder } from '../model/forms';
 import { ChangeRequestPanel } from './change-request-panel';
 import { DesignWritePanel } from './design-write';
@@ -154,9 +154,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
     (column) =>
       [column.id, column.field_values?.['col.lname'] || column.title || column.no] as const,
   );
-  const tableApproved = table.approved_version !== undefined && table.approved_version !== null;
-  const approved = (row: { approved_version?: number | null }) =>
-    row.approved_version !== undefined && row.approved_version !== null;
+  const tableApproved = isApproved(table);
+  const approved = isApproved;
   /** 변경 요청으로 올릴 것이 있는가 — 테이블이나 그 컬럼 가운데 승인본이 있다 */
   const canPropose = canWrite && (tableApproved || data.columns.some(approved));
   const proposing = staged !== null;
@@ -213,6 +212,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
     name: string,
     /** 편집을 여는 일 — 글이면 단추 대신 그 글(승인본 컬럼은 테이블의 변경 요청으로) */
     edit: (() => void) | string,
+    /** 승인본 줄 — 삭제 단추를 두지 않는다 */
+    locked = false,
   ) => (
     <span className="flex flex-wrap gap-1">
       <Button
@@ -233,15 +234,18 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
               편집
             </Button>
           )}
-          <Button
-            aria-label={`${name} 삭제`}
-            onClick={() => {
-              setNotice(null);
-              setRemoving({ id: row.id, no: row.no, title: name, version: row.version });
-            }}
-          >
-            삭제
-          </Button>
+          {/* 승인본은 지우지 않는다 — 서버가 거부하고 변경 요청에는 삭제가 없다 */}
+          {locked ? null : (
+            <Button
+              aria-label={`${name} 삭제`}
+              onClick={() => {
+                setNotice(null);
+                setRemoving({ id: row.id, no: row.no, title: name, version: row.version });
+              }}
+            >
+              삭제
+            </Button>
+          )}
         </>
       ) : null}
     </span>
@@ -299,20 +303,23 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                   편집
                 </Button>
               )}
-              <Button
-                data-design-id="PG-DSN-22:b-del"
-                onClick={() => {
-                  setNotice(null);
-                  setRemoving({
-                    id: table.id,
-                    no: table.no,
-                    title: table.title ?? '',
-                    version: table.version,
-                  });
-                }}
-              >
-                삭제
-              </Button>
+              {/* 승인본 테이블은 지우지 않는다 — 서버가 거부하고 변경 요청에는 삭제가 없다 */}
+              {tableApproved ? null : (
+                <Button
+                  data-design-id="PG-DSN-22:b-del"
+                  onClick={() => {
+                    setNotice(null);
+                    setRemoving({
+                      id: table.id,
+                      no: table.no,
+                      title: table.title ?? '',
+                      version: table.version,
+                    });
+                  }}
+                >
+                  삭제
+                </Button>
+              )}
             </>
           ) : null}
           <LinkButton
@@ -652,6 +659,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                             : proposing
                               ? () => setEditing({ kind: 'column', column: row, propose: true })
                               : '테이블의 변경 요청으로 고칩니다',
+                          approved(row),
                         ),
                     },
                   ]}

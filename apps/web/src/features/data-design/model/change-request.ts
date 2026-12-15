@@ -5,6 +5,11 @@ import { designScreen, NAME_FIELD, type Names } from './forms';
 /** 한 번에 올릴 수 있는 대상 기록 수 — 서버의 변경 요청 한 건이 받는 대상 수와 같다 */
 export const MAX_TARGETS = 50;
 
+/** 승인본이 있는 기록 — 바로 고치지 · 지우지 않고 변경 요청으로만 바꾼다(서버가 승인본의 바로 쓰기 · 삭제를 거부) */
+export function isApproved(record: { approved_version?: number | null }): boolean {
+  return record.approved_version !== undefined && record.approved_version !== null;
+}
+
 /** 변경 요청에 담는 기록의 종류 — 승인본이 생기는 테이블과 그 테이블의 컬럼 */
 export type StagedKind = 'table' | 'column';
 

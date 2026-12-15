@@ -826,6 +826,34 @@
   "fail": false
  },
  {
+  "id": "S-90",
+  "area": "서버",
+  "key": "mlaa.auth.login-limit.starts-per-source",
+  "env": "—",
+  "mean": "출발지 하나가 1분에 로그인을 시작(패스키 도전값 발급)할 수 있는 수 — 넘으면 429와 Retry-After. 같은 장소 청중이 한 공인 주소를 나눠 쓰는 행사를 견디도록 120(가설 — 50명이 1분에 두 번씩 시작해도 100번). 출발지는 가입 인증번호 한도(S-86)와 같은 값을 쓴다 (환경변수 이름은 설정 키의 느슨한 규칙 MLAA_AUTH_LOGIN_LIMIT_STARTS_PER_SOURCE — 본보기 파일에는 두지 않음: 빈 값이 숫자 칸을 깨뜨릴 수 있음)",
+  "local": "120 (bootTestRun 실행만 10000)",
+  "test": "120",
+  "prod": "120",
+  "kind": "공개 설정",
+  "who": "코드(yaml)",
+  "missing": "기본 120",
+  "fail": false
+ },
+ {
+  "id": "S-91",
+  "area": "서버",
+  "key": "mlaa.auth.login-limit.ceremony-capacity",
+  "env": "—",
+  "mean": "서버가 한꺼번에 맡아 두는 패스키 도전값(등록 · 로그인 · 다시 확인이 함께 씀)의 수 — 수명 5분이 지난 것은 버리고, 이 수에 닿으면 가장 오래된 것부터 버린다. 시작만 거듭 부르는 요청이 메모리를 채우지 못하게 10000(가설 — 한 출발지가 5분 동안 만들 수 있는 600개의 열여섯 배 남짓) (환경변수 이름은 설정 키의 느슨한 규칙 MLAA_AUTH_LOGIN_LIMIT_CEREMONY_CAPACITY — 본보기 파일에는 두지 않음: 빈 값이 숫자 칸을 깨뜨릴 수 있음)",
+  "local": "10000",
+  "test": "10000",
+  "prod": "10000",
+  "kind": "공개 설정",
+  "who": "코드(yaml)",
+  "missing": "기본 10000",
+  "fail": false
+ },
+ {
   "id": "S-92",
   "area": "서버",
   "key": "mlaa.operator.report.per-account-day",

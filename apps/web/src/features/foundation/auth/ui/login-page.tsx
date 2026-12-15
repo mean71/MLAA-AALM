@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { t } from '../../../../shared/i18n/t';
+import { formatWait } from '../../../../shared/lib/wait';
 import { Button } from '../../../../shared/ui/base/button';
 import { StatusBadge } from '../../../../shared/ui/base/status-badge';
 import { Icon } from '../../../../shared/ui/icon/icon';
@@ -10,7 +11,7 @@ export function loginFailureText(failure: LoginFailure): string {
   if (failure.kind === 'rate-limited') {
     return failure.seconds === null
       ? t('auth.rateLimitedNoTime')
-      : t('auth.rateLimited', { seconds: failure.seconds });
+      : t('auth.rateLimited', { wait: formatWait(failure.seconds) });
   }
   return t('login.failed');
 }

@@ -812,6 +812,56 @@
    "heavy": false
   },
   {
+   "name": "record_revert",
+   "mode": "write",
+   "actions": [
+    "@kinds"
+   ],
+   "operation": "post_records_record_id_revert",
+   "service": "RecordWrites.revert",
+   "description": "이 판으로 되돌리기 — 지난 버전 하나의 내용으로 새 버전을 쌓습니다(사이의 버전은 그대로 남습니다). to_version은 record_versions로 고릅니다. 승인된 기록은 change_request_create로 올리고, 휴지통에 있는 기록은 먼저 record_restore로 꺼냅니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "record_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "기록 ID"
+     },
+     "base_version": {
+      "type": "integer",
+      "description": "읽은 지금 버전",
+      "minimum": 1
+     },
+     "to_version": {
+      "type": "integer",
+      "description": "되돌릴 버전 — 이 버전의 내용으로 새 버전",
+      "minimum": 1
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "preview",
+       "confirm"
+      ],
+      "description": "preview(기본) — 저장 없이 결과만 · confirm — 저장(request_id 필요)"
+     },
+     "request_id": {
+      "type": "string",
+      "description": "확정할 때 필요한 요청 ID(1~200자) — 같은 ID로 다시 부르면 처음 결과를 돌려줍니다",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "record_id",
+     "base_version",
+     "to_version"
+    ]
+   },
+   "optional": false,
+   "heavy": false
+  },
+  {
    "name": "records_batch",
    "mode": "write",
    "heavy": true,
@@ -1044,6 +1094,50 @@
     ]
    },
    "optional": false,
+   "heavy": false
+  },
+  {
+   "name": "trace_link_end",
+   "mode": "write",
+   "optional": false,
+   "actions": [
+    "@kinds"
+   ],
+   "operation": "post_trace_links_trace_link_id_end",
+   "service": "TraceLinks.end",
+   "description": "추적 링크 끊기 — 링크 줄은 지우지 않고 끊은 때를 남깁니다. 링크 ID는 trace_links에서, 출발 기록의 버전은 record_get에서 얻습니다. 값 칸이 가리켜서 생긴 링크는 그 칸을 고쳐서 끊습니다.",
+   "input": {
+    "type": "object",
+    "properties": {
+     "trace_link_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "추적 링크 ID"
+     },
+     "base_version": {
+      "type": "integer",
+      "description": "내가 본 출발 기록의 버전",
+      "minimum": 1
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "preview",
+       "confirm"
+      ],
+      "description": "preview(기본) — 저장 없이 결과만 · confirm — 저장(request_id 필요)"
+     },
+     "request_id": {
+      "type": "string",
+      "description": "확정할 때 필요한 요청 ID(1~200자) — 같은 ID로 다시 부르면 처음 결과를 돌려줍니다",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "trace_link_id",
+     "base_version"
+    ]
+   },
    "heavy": false
   },
   {

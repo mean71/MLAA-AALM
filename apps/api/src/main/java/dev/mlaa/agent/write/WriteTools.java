@@ -18,6 +18,8 @@ import dev.mlaa.alm.planning.api.WorkDtos.DependencyEnded;
 import dev.mlaa.foundation.changerequest.api.ChangeRequests;
 import dev.mlaa.foundation.changerequest.api.TraceLinks;
 import dev.mlaa.foundation.changerequest.dto.ChangeRequestDtos.Create;
+import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.End;
+import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Ended;
 import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos.Write;
 import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.api.RecordBatchWrites;
@@ -30,6 +32,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.BaseVersion;
 import dev.mlaa.foundation.records.dto.RecordDtos.Moved;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
+import dev.mlaa.foundation.records.dto.RecordDtos.RevertTo;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionItem;
 import dev.mlaa.global.common.ErrorCode;
@@ -298,6 +301,42 @@ class WriteTools {
         .refusing((c, call) -> snapshot(recordId(call)).trashed() ? null : RESTORE_REFUSAL);
   }
 
+  @Bean
+  ToolDefinition recordRevert() {
+    return SpecTool.of(
+            registry.get("record_revert"),
+            kinds,
+            (c, call) -> {
+              Args a = new Args(call.arguments());
+              UUID id = a.uuid("record_id");
+              RevertTo request =
+                  a.dto(a.only(Set.of("base_version", "to_version")), RevertTo.class, validator);
+              Saved saved =
+                  writes.revert(
+                      c.account(),
+                      id,
+                      request.baseVersion(),
+                      request.toVersion(),
+                      key(call, "post_records_record_id_revert", 200, id, request));
+              Map<String, Object> body = body(call);
+              if (confirm(call)) {
+                body.put("id", saved.id());
+                body.put("version", saved.version());
+                body.put("line_keys", saved.lineKeys());
+                return ToolResult.of(body, saved.id(), saved.version());
+              }
+              body.put("valid", true);
+              body.put("base_version", request.baseVersion());
+              // 같은 트랜잭션 안에서 지금 판과 되돌린 내용을 견준다 — 되돌려지므로 저장되지 않는다
+              body.put(
+                  "changes",
+                  reads.compare(c.account(), id, request.baseVersion(), saved.version()).changes());
+              return ToolResult.of(body);
+            })
+        .onRecord(WriteTools::recordId)
+        .actionBy(call -> snapshot(recordId(call)).writeAction());
+  }
+
   private static ToolResult moved(ToolCall call, Moved moved, String what) {
     Map<String, Object> body = body(call);
     body.put("id", moved.id());
@@ -467,6 +506,43 @@ class WriteTools {
           return List.of(a.uuid("from_id"), a.uuid("to_id"));
         })
         .actionBy(call -> snapshot(new Args(call.arguments()).uuid("from_id")).writeAction());
+  }
+
+  @Bean
+  ToolDefinition traceLinkEnd() {
+    return SpecTool.of(
+            registry.get("trace_link_end"),
+            kinds,
+            (c, call) -> {
+              Args a = new Args(call.arguments());
+              UUID link = a.uuid("trace_link_id");
+              End request = new End(a.requiredInteger("base_version"));
+              Ended ended =
+                  traces.end(
+                      c.account(),
+                      link,
+                      request,
+                      key(call, "post_trace_links_trace_link_id_end", 200, link, request));
+              Map<String, Object> body = body(call);
+              body.put("id", ended.id());
+              UUID from = traces.sourceOf(link);
+              if (!confirm(call) || from == null) {
+                body.put("valid", true);
+                body.put("would", "end");
+                return ToolResult.of(body);
+              }
+              body.put("ended_at", ended.endedAt());
+              return ToolResult.of(body, from, snapshot(from).version());
+            })
+        // 링크의 출발 기록이 연결의 프로젝트 것인지 관문이 보고, 행위는 출발 기록 종류의 쓰기 행위다(잇기와 같음)
+        .onRecord(call -> traces.sourceOf(new Args(call.arguments()).uuid("trace_link_id")))
+        .actionBy(call -> {
+          UUID from = traces.sourceOf(new Args(call.arguments()).uuid("trace_link_id"));
+          if (from == null) {
+            throw new MlaaException(ErrorCode.NOT_VISIBLE);
+          }
+          return snapshot(from).writeAction();
+        });
   }
 
   @Bean

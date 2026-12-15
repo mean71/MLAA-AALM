@@ -31,7 +31,7 @@ INSERT INTO ref_action VALUES
   ('P-IMPACT-CLOSE', '일반', '재확인 대상 닫기', '요구와 결정', false, false, '바뀐 기록 때문에 다시 볼 곳을 「고침 · 영향 없음」으로 닫는다', '6'),
   ('P-INTERFACE-WRITE', '일반', '인터페이스 문서 쓰기', '설계 문서', false, false, 'API · 외부 연계 초안을 쓴다', '19'),
   ('P-JUDGMENT-ANSWER', '일반', '결정 요청에 답하기', '승인과 판단', false, false, '올라온 물음에 답해 일을 잇는다', '14'),
-  ('P-JUDGMENT-DRAFT', '일반', '결정 요청 올리기', '승인과 판단', true, false, '사람의 판단이 필요한 물음을 올린다', '13'),
+  ('P-JUDGMENT-DRAFT', '일반', '결정 요청 올리기', '승인과 판단', true, true, '사람의 판단이 필요한 물음을 올린다', '13'),
   ('P-MCP-CONN', '일반', '에이전트 연결 맺기 · 끊기', '연결', false, false, '에이전트 도구가 내 권한 안에서 이 프로젝트에 접속하게 한다', '35'),
   ('P-MEMBER-WRITE', '일반', '구성원 정보 쓰기', '계정과 구성원', false, false, '구성원의 이름 등 정보를 등록하고 고친다 — 연락처 빼고', '26'),
   ('P-OP-ENTITLEMENT', '서비스', '조직 상한 변경(증액·감액·되돌림 — 서비스 관리자)', NULL, false, false, NULL, NULL),

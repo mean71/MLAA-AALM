@@ -85,4 +85,8 @@ public interface ApprovalMapper {
 
   /** 조직 정책의 지금 판 「요청자 = 승인자 허용」(정책 판이 없으면 거짓 — 모르면 막는다) */
   boolean selfApprovalAllowed(@Param("organizationId") UUID organizationId);
+
+  /** 마지막 승인본 다음 판부터 지금 판까지를 쓴 계정 가운데 이 계정이 있는가 — 자기 승인 판정의 범위 */
+  boolean authoredSinceApproved(
+      @Param("recordId") UUID recordId, @Param("accountId") UUID accountId);
 }

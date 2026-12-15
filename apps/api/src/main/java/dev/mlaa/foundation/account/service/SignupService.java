@@ -165,7 +165,8 @@ public class SignupService {
             .toOffsetDateTime();
     if (mapper.takeDailySlot(hasher.plain("signup-daily"), start) > limit) {
       audit.signupLimitReached();
-      throw new MlaaException(ErrorCode.RATE_LIMITED, "오늘 가입 상한에 닿았습니다");
+      throw new MlaaException(ErrorCode.RATE_LIMITED, "오늘 가입 상한에 닿았습니다")
+          .retryAfter(Duration.between(clock.instant(), start.plusDays(1).toInstant()).toSeconds());
     }
   }
 

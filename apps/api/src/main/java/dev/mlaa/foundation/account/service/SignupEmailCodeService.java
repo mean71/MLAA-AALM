@@ -44,6 +44,9 @@ public class SignupEmailCodeService {
   /** 정책 값(가설 — 측정 뒤 다시 정함) */
   static final Duration LIFETIME = Duration.ofMinutes(10);
 
+  /** 인증번호 메일에 늘 싣는 줄 — 다른 사람이 이 주소를 넣었을 때 받는 사람이 할 일 */
+  static final String NOT_REQUESTED_NOTICE = "요청하지 않았다면 이 메일을 무시하세요. 인증번호를 넣지 않으면 아무 일도 일어나지 않습니다.";
+
   static final Duration RESEND_AFTER = Duration.ofMinutes(1);
   static final int MAX_TRIES = 5;
   static final int SENDS_PER_ADDRESS = 5;
@@ -114,7 +117,7 @@ public class SignupEmailCodeService {
     // 출발지 제한을 먼저 본다 — 남이 그 주소의 제한을 다 쓰지 못하게 주소 제한은 조용히 보내지 않는 것으로 처리한다
     if (mapper.hit("인증번호 보내기(출발지)", hasher.keyed("rate-source", source), window)
         > limits.sendsPerSource()) {
-      throw new MlaaException(ErrorCode.RATE_LIMITED);
+      throw hourlyLimit(now, window);
     }
     if (gates.codeLimitReachedToday()) {
       throw codeLimitReached();
@@ -140,12 +143,7 @@ public class SignupEmailCodeService {
         now,
         Ids.next(),
         flowHash);
-    return new Sent(
-        response,
-        new MailPort.Message(
-            address,
-            "MLAA 가입 인증번호",
-            "인증번호는 " + code + " 입니다. " + LIFETIME.toMinutes() + "분 안에 가입 화면에 넣어 주세요."));
+    return new Sent(response, codeMail(address, "MLAA 가입 인증번호", code, "가입 화면"));
   }
 
   /**
@@ -170,8 +168,18 @@ public class SignupEmailCodeService {
     }
   }
 
-  private static MlaaException codeLimitReached() {
-    return new MlaaException(ErrorCode.RATE_LIMITED, "오늘 가입 인증번호 상한에 닿았습니다");
+  /** 하루 상한 — 다시 할 수 있는 때는 서비스 날짜가 바뀌는 때 */
+  private MlaaException codeLimitReached() {
+    return new MlaaException(ErrorCode.RATE_LIMITED, "오늘 가입 인증번호 상한에 닿았습니다")
+        .retryAfter(
+            Duration.between(OffsetDateTime.now(clock), gates.startOfToday().plusDays(1))
+                .toSeconds());
+  }
+
+  /** 한 시간 창의 한도 — 다시 할 수 있는 때는 그 창이 끝나는 때 */
+  private static MlaaException hourlyLimit(OffsetDateTime now, OffsetDateTime window) {
+    return new MlaaException(ErrorCode.RATE_LIMITED)
+        .retryAfter(Duration.between(now, window.plusHours(1)).toSeconds());
   }
 
   /** 첫 접속(활성화): 활성화 코드가 가리키는 구성원의 지금 등록 주소로만 보낸다 */
@@ -203,7 +211,7 @@ public class SignupEmailCodeService {
       // 가리키는 계정이 없거나 쓸 수 없는 코드는 출발지 한도로 센다 — 코드를 이것저것 넣어 보는 시도를 막는다
       if (mapper.hit("인증번호 보내기(출발지)", hasher.keyed("rate-source", source), window)
           > limits.sendsPerSource()) {
-        throw new MlaaException(ErrorCode.RATE_LIMITED);
+        throw hourlyLimit(now, window);
       }
       return new Sent(response, null);
     }
@@ -211,7 +219,7 @@ public class SignupEmailCodeService {
     if (mapper.hit(
             "인증번호 보내기(계정)", hasher.keyed("rate-account", target.memberId().toString()), window)
         > limits.sendsPerAccount()) {
-      throw new MlaaException(ErrorCode.RATE_LIMITED);
+      throw hourlyLimit(now, window);
     }
     scope.organization(target.organizationId());
     String address = mapper.memberEmail(target.memberId());
@@ -232,12 +240,7 @@ public class SignupEmailCodeService {
         now,
         Ids.next(),
         flowHash);
-    return new Sent(
-        response,
-        new MailPort.Message(
-            address,
-            "MLAA 첫 접속 인증번호",
-            "인증번호는 " + code + " 입니다. " + LIFETIME.toMinutes() + "분 안에 첫 접속 화면에 넣어 주세요."));
+    return new Sent(response, codeMail(address, "MLAA 첫 접속 인증번호", code, "첫 접속 화면"));
   }
 
   /** 가입 문이 열렸거나, 초대만일 때 유효한 초대를 냈는가 */
@@ -325,5 +328,27 @@ public class SignupEmailCodeService {
     scope.authLookup(activationHash);
     ActivationTarget target = mapper.activationTarget(activationHash, now);
     return target != null && target.usable() && target.memberId().equals(memberId);
+  }
+
+  /**
+   * 인증번호 메일 한 통 — 번호 · 넣는 곳 · 쓸 수 있는 시간, 그리고 요청하지 않은 사람이 받았을 때 할 일.
+   *
+   * @param address 받는 주소
+   * @param subject 제목
+   * @param code 인증번호
+   * @param where 번호를 넣는 화면 이름
+   */
+  static MailPort.Message codeMail(String address, String subject, String code, String where) {
+    return new MailPort.Message(
+        address,
+        subject,
+        "인증번호는 "
+            + code
+            + " 입니다. "
+            + LIFETIME.toMinutes()
+            + "분 안에 "
+            + where
+            + "에 넣어 주세요.\n\n"
+            + NOT_REQUESTED_NOTICE);
   }
 }

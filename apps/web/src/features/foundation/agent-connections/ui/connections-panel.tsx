@@ -15,6 +15,39 @@ const when = (value?: string) =>
     ? new Date(value).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
     : '—';
 
+/** 연결하는 법 판의 묶음 — 글 열쇠의 앞부분과 줄 수. 도구 이름 · 수는 적지 않는다(도구 목록이 정본) */
+const GUIDE = [
+  ['agent.guide.connect', 5],
+  ['agent.guide.tools', 6],
+  ['agent.guide.order', 6],
+] as const;
+
+/** 연결하는 법 — 연결이 없으면 펼치고, 하나라도 있으면 접힌 한 줄로 둔다 */
+function ConnectGuide({ open }: { open: boolean }) {
+  return (
+    <details
+      open={open}
+      className="min-w-0 self-start rounded-card border border-surface-border bg-surface-sunken p-3"
+    >
+      <summary className="cursor-pointer font-semibold text-text-strong">
+        {t('agent.guide')}
+      </summary>
+      <div className="mt-2 flex flex-col gap-3">
+        {GUIDE.map(([key, count]) => (
+          <section key={key} className="flex flex-col gap-1">
+            <h3 className="font-semibold text-text-strong">{t(key)}</h3>
+            <ol className="list-decimal pl-5 text-md text-text-muted">
+              {Array.from({ length: count }, (_, i) => (
+                <li key={i}>{t(`${key}.${i + 1}` as Parameters<typeof t>[0])}</li>
+              ))}
+            </ol>
+          </section>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 /** 내 에이전트 연결 — 이 프로젝트의 연결 주소를 복사하고, 맺은 연결을 보고 끊는다 */
 export function AgentConnectionsPanel({
   projectId,
@@ -122,23 +155,26 @@ export function AgentConnectionsPanel({
       <section
         aria-label={t('agent.address')}
         data-design-id="PG-SET-01-T3:d-new"
-        className="flex flex-col gap-2 rounded-card border border-surface-border bg-surface-raised p-4"
+        className="grid gap-4 rounded-card border border-surface-border bg-surface-raised p-4 desktop:grid-cols-2"
       >
-        <h2 className="font-semibold text-text-strong">{t('agent.address')}</h2>
-        {data?.mcp_url ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="min-w-0 break-all">{data.mcp_url}</code>
-            <Button data-design-id="PG-SET-01-T3:b-copy" onClick={() => void copy(data.mcp_url!)}>
-              {t('agent.copy')}
-            </Button>
-          </div>
-        ) : data ? (
-          <p>{t('agent.closed')}</p>
-        ) : null}
-        <p className="text-md text-text-muted">{t('agent.how')}</p>
-        <p data-design-id="PG-SET-01-T3:d-stop" className="text-md text-text-muted">
-          {t('agent.stop')}
-        </p>
+        <div className="flex min-w-0 flex-col gap-2">
+          <h2 className="font-semibold text-text-strong">{t('agent.address')}</h2>
+          {data?.mcp_url ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="min-w-0 break-all">{data.mcp_url}</code>
+              <Button data-design-id="PG-SET-01-T3:b-copy" onClick={() => void copy(data.mcp_url!)}>
+                {t('agent.copy')}
+              </Button>
+            </div>
+          ) : data ? (
+            <p>{t('agent.closed')}</p>
+          ) : null}
+          <p className="text-md text-text-muted">{t('agent.how')}</p>
+          <p data-design-id="PG-SET-01-T3:d-stop" className="text-md text-text-muted">
+            {t('agent.stop')}
+          </p>
+        </div>
+        {data ? <ConnectGuide open={data.items.length === 0} /> : null}
       </section>
       {done ? (
         <p role="status" className="text-tone-success-fg">

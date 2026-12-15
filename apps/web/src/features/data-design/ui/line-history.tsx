@@ -17,9 +17,12 @@ export function LineHistory({
   recordId,
   name,
   columns,
+  canWrite,
   onClose,
 }: {
   projectId: string;
+  /** 이 줄을 쓸 수 있는가 — 이력의 되돌리기 단추에 넘긴다 */
+  canWrite: boolean;
   kind: LineKind;
   recordId: string;
   name: string;
@@ -44,6 +47,7 @@ export function LineHistory({
         </Button>
       </div>
       <RecordHistoryPanel
+        canWrite={canWrite}
         key={recordId}
         recordId={recordId}
         kind={KINDS[kind]}

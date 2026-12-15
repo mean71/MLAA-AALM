@@ -1319,6 +1319,7 @@ export function RequirementDetailPage({
       ) : null}
       {tab === 'history' ? (
         <RecordHistoryPanel
+          canWrite={canWrite}
           projectId={projectId}
           key={requirementId}
           recordId={requirementId}

@@ -8,6 +8,7 @@ import {
   signupOwnerAndLogin,
 } from './helpers';
 import { invitationFlow } from './invitation-flow';
+import { problemReportFlow } from './problem-report-flow';
 
 // 첫 서비스 관리자 — 로컬 실행 서버가 시동 뒤 설치 명령과 같은 서비스로 운영 조직과 서비스 관리자 계정을 만들고
 // 첫 접속 링크를 설정 주소(로컬 가짜 주소)로 「보낸」다(로그에 찍힘). 그 링크로 기존 첫 접속 화면에서
@@ -72,7 +73,11 @@ test('설치가 낸 첫 접속 링크로 서비스 관리자가 로그인해 한
   await expect(page.getByRole('heading', { name: '최근 운영 사건' })).toBeVisible();
   // 메뉴는 서비스 관리의 것뿐이고, 맨 위 줄(입구)과 운영 제어 · 가입 초대는 다른 화면이다
   const menu = page.getByRole('navigation', { name: '왼쪽 메뉴' });
-  await expect(menu.getByRole('link')).toHaveText(['서비스 관리 한눈에', '운영 제어·가입 초대']);
+  await expect(menu.getByRole('link')).toHaveText([
+    '서비스 관리 한눈에',
+    '운영 제어·가입 초대',
+    '문제 보고 처리',
+  ]);
   await shot(page, '설치-02a-서비스-관리-한눈에');
   await page.getByRole('link', { name: '가입 문 · 상한 바꾸기' }).click();
   await expect(page).toHaveURL(/\/ops\/invitations$/);
@@ -279,6 +284,9 @@ test('설치가 낸 첫 접속 링크로 서비스 관리자가 로그인해 한
 
   // 서비스 관리는 프로젝트 목록을 묻지 않는다
   expect(asked).not.toContain('/api/v1/projects');
+
+  // 문제 보고 — 소유자가 계정 메뉴에서 보내고, 서비스 관리자가 접수 목록에서 처리 상태를 바꾼다(가입 문이 열려 있을 때)
+  await problemReportFlow(page, browser);
 
   // 가입 초대 — 초대만으로 낮추고, 만든 초대로 받은 사람이 가입하고, 쓴 · 회수한 초대는 거부된다
   await invitationFlow(page, browser);

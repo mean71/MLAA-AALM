@@ -6,6 +6,9 @@ export const OPS_ENTRY_PATH = '/ops';
 /** 운영 제어 · 가입 초대의 주소 */
 export const OPS_CONTROLS_PATH = '/ops/invitations';
 
+/** 문제 보고 처리의 주소 */
+export const OPS_REPORTS_PATH = '/ops/reports';
+
 /** 입구 요약이 싣는 최근 운영 사건 줄 수 */
 export const RECENT_EVENTS = 5;
 

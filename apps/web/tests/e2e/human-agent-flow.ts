@@ -21,8 +21,7 @@ export const SAY = {
   draft: `그 작업을 위한 요구 초안을 써 줘. 먼저 요구사항 문서 「주문 조회」(상태 후보)를 만들고, 그 아래에 요구 「${REQ}」(기능 · 후보 · 차례 1, 수용 기준 한 줄 「${AC}」 — 필수 · 정리 전)를 저장해. 그다음 「${WORK}」 작업에서 그 요구로 「관련」 추적 링크를 이어 줘.`,
   status: `「${WORK}」 작업의 상태를 「진행 중」으로 고쳐 줘.`,
   question: `한 쪽에 보일 줄 수는 사람이 정해야 해. 「${WORK}」 작업을 막는 결정 요청을 올려 줘 — 제목 「주문 목록의 한 쪽 줄 수」, 물음 「${QUESTION}」, 분류 화면, 종류 제품 동작, 선택지 1 「25줄」(한 화면에 들어온다) · 2 「100줄」(넘기기가 줄지만 느려진다), 추천 1, 근거 1 「다른 목록 화면은 25줄씩 보인다」(확인함).`,
-  answer:
-    '방금 올린 결정 요청에 사람이 답했는지 읽어 보고, 답에 맞춰 다음에 할 일을 짧게 정리해 줘.',
+  answer: '결정 답했어, 이어가',
   resume:
     '새 세션이야. 앞 대화는 없어. next_work와 work_status로 이 프로젝트에서 내가 하던 일과 그 작업이 무엇을 기다리는지 이어 받아 줘.',
 };
@@ -537,14 +536,17 @@ export async function humanAgentFlow(
   await page.getByRole('button', { name: '보내기' }).click();
   await expect(page.getByRole('heading', { name: '보낸 결과' })).toBeVisible();
 
-  timer.start('⑪ 에이전트가 답을 읽음');
-  await scene('AI-답-읽음', '에이전트가 결정 요청을 다시 읽어 사람의 답을 받고 이어 간다');
+  // 사람이 터미널에서 한 줄로 알리면, 에이전트는 다음 일에서 막힘이 풀린 작업을 다시 받아 이어 간다
+  timer.start('⑪ 알림을 받아 이어 감');
+  await scene(
+    '알림-받아-이어-감',
+    '사람이 「결정 답했어, 이어가」라고 알리고, 에이전트가 next_work로 막힘이 풀린 작업을 다시 받는다',
+  );
   let answered: unknown;
   if (agent) answered = said.answer = await agent.ask(SAY.answer);
   else {
-    const list = await call('record_list', { kind: '결정 요청' });
-    const id = JSON.stringify(list).match(/"id":"([0-9a-f-]{36})"/)?.[1];
-    answered = id ? await call('record_get', { record_id: id }) : list;
+    answered = await call('next_work', {});
+    expect(JSON.stringify(answered)).toContain(workId);
   }
 
   // ⑫ 끊겼다 다시 붙음 — 세션이 끝나고 새로 붙어도 서버의 작업 줄 · 결정 요청에서 이어 받는다

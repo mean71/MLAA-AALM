@@ -6,6 +6,8 @@ import { Skeleton } from '../base/skeleton';
 export interface Column<Row> {
   key: string;
   header: string;
+  /** 열 머리 칸에 글 대신 놓는 것(모두 고르기 체크박스 같은 것) — 좁은 폭 카드의 칸 이름은 header 그대로 */
+  headerNode?: ReactNode;
   /** 열 머리에 올리면 보이는 도움말 */
   headerTitle?: string;
   cell: (row: Row) => ReactNode;
@@ -130,7 +132,9 @@ export function DataTable<Row>({
                   scope="col"
                   className="border-b border-table-border bg-table-header-bg px-3 py-2 text-left text-sm font-bold whitespace-nowrap text-text-muted"
                 >
-                  {column.headerTitle ? (
+                  {column.headerNode !== undefined ? (
+                    column.headerNode
+                  ) : column.headerTitle ? (
                     <span title={column.headerTitle}>{column.header}</span>
                   ) : (
                     column.header

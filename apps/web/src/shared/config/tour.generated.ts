@@ -93,6 +93,20 @@ export const TOUR = {
       ],
     },
     {
+      id: 'PG-ADM-11',
+      title: '문제 보고 처리',
+      path: '/ops/reports',
+      open: 'direct',
+      who: 'service-admin',
+      feature: 'account',
+      try: [
+        '오른쪽 위 내 이름 › [문제 보고]에서 종류를 고르고 제목과 내용을 적어 [전송본 보기]로 나가는 글을 그대로 본 뒤 [보내기]',
+        '서비스 관리자 계정의 왼쪽 메뉴 [문제 보고 처리]에서 처리 상태 탭마다 건수를 보고, 줄을 펼쳐 보고된 내용과 버전 정보를 본다',
+        '펼친 줄의 [편집]으로 처리 상태를 바꾸거나, 여러 줄을 골라 표 위에서 한 번에 바꾼다',
+      ],
+      notYet: ['답변 등록 · 보고한 사람에게 알리기', '개인정보 요청 처리', '처리 이력'],
+    },
+    {
       id: 'PG-EXT-01',
       title: '에이전트 연결 동의',
       path: '/agent-consent',
@@ -1088,7 +1102,7 @@ export const TOUR = {
   ],
   planned: {
     total: 168,
-    open: 45,
+    open: 46,
     groups: [
       {
         name: '로그인 전',
@@ -1295,8 +1309,8 @@ export const TOUR = {
       {
         name: '서비스 관리 — 조직 지원',
         total: 4,
-        open: 0,
-        titles: ['조직 밖 감사 로그', '문제 보고 처리', '조직 한도 조정', '조직 정지·삭제'],
+        open: 1,
+        titles: ['조직 밖 감사 로그', '조직 한도 조정', '조직 정지·삭제'],
       },
       {
         name: '공개 페이지',

@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
  * @param approved 그 버전이 승인본인가
  * @param title 제목
  * @param requirementClass 분류
- * @param status 요구 상태
+ * @param status 저장된 요구 상태(후보 · 보류 · 폐기 — 승인은 저장하지 않고 {@link #display()}가 계산한다)
  * @param areaId 기능 영역(요구사항 문서)
  * @param at 마지막 갱신
  * @param criteria 수용 기준 수
@@ -38,4 +38,10 @@ public record RequirementLine(
     @Nullable String release,
     int openChangeRequests,
     int staleLinks,
-    @Nullable String domain) {}
+    @Nullable String domain) {
+
+  /** 보이는 요구 상태 — 요구 목록 · 상세 · 추적표와 같은 식({@link RequirementState}) */
+  public String display() {
+    return RequirementState.display(status, approved);
+  }
+}

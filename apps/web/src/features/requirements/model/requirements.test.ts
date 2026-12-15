@@ -30,18 +30,26 @@ test('요구의 중요도 — 수용 기준 줄 중요도의 가장 높은 것. 
   expect(requirementPriority(undefined)).toBeUndefined();
 });
 
-test('요구 상태 — 보류 · 폐기는 입력 값, 그 밖은 승인본이 있으면 승인 · 없으면 후보', () => {
-  expect(requirementState({ field_values: { 'req.status': '후보' } })).toBe('후보');
-  expect(requirementState({ approved_version: 2, field_values: { 'req.status': '후보' } })).toBe(
-    '승인',
-  );
-  expect(requirementState({ approved_version: 2, field_values: { 'req.status': '보류' } })).toBe(
-    '보류',
-  );
-  expect(requirementState({ approved_version: null, field_values: { 'req.status': '폐기' } })).toBe(
-    '폐기',
-  );
-  expect(requirementState({})).toBe('후보');
+test('요구 상태 — 보류 · 폐기는 입력 값, 그 밖은 지금 버전이 승인본이면 승인 · 아니면 후보', () => {
+  expect(requirementState({ version: 1, field_values: { 'req.status': '후보' } })).toBe('후보');
+  expect(
+    requirementState({ version: 2, approved_version: 2, field_values: { 'req.status': '후보' } }),
+  ).toBe('승인');
+  // 승인본이 앞선 버전에만 있으면 지금 버전은 승인이 아니다
+  expect(
+    requirementState({ version: 3, approved_version: 2, field_values: { 'req.status': '후보' } }),
+  ).toBe('후보');
+  expect(
+    requirementState({ version: 2, approved_version: 2, field_values: { 'req.status': '보류' } }),
+  ).toBe('보류');
+  expect(
+    requirementState({
+      version: 1,
+      approved_version: null,
+      field_values: { 'req.status': '폐기' },
+    }),
+  ).toBe('폐기');
+  expect(requirementState({ version: undefined })).toBe('후보');
 });
 
 test('줄의 우선순위 고를 거리 — 1 · 2 · 3, 그 밖의 순번을 이미 가진 줄은 그 값도 든다', () => {

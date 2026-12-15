@@ -23,7 +23,8 @@ import org.junit.jupiter.api.Test;
 class McpHandlerTests {
 
   private final AgentGateway gateway = mock(AgentGateway.class);
-  private final McpHandler handler = new McpHandler(gateway, new JacksonMcpMapper());
+  private final AgentInstructions instructions = AgentInstructions.load();
+  private final McpHandler handler = new McpHandler(gateway, new JacksonMcpMapper(), instructions);
   private final AgentConnection connection =
       new AgentConnection(
           CurrentAccount.projectConnection(
@@ -70,6 +71,57 @@ class McpHandlerTests {
         ((McpSchema.TextContent) first.content().get(0)).text()
             + ((McpSchema.TextContent) rest.content().get(0)).text();
     assertThat(joined).hasSize(((Number) first.meta().get("total_chars")).intValue());
+  }
+
+  @Test
+  void 초기화는_안내문_파일의_본문과_판을_준다() {
+    McpSchema.JSONRPCResponse response =
+        send("initialize", Map.of("protocolVersion", "2025-06-18"));
+    McpSchema.InitializeResult result =
+        new JacksonMcpMapper().convertValue(response.result(), McpSchema.InitializeResult.class);
+
+    assertThat(result.instructions()).isEqualTo(instructions.text());
+    assertThat(result.instructions()).doesNotStartWith("---").contains("request_id");
+    assertThat(result.meta()).containsEntry("instructions_version", instructions.version());
+  }
+
+  @Test
+  void 도구_목록에도_안내문의_판을_싣는다() {
+    when(gateway.catalog(any())).thenReturn(new AgentGateway.ToolCatalog(List.of(), 3));
+    McpSchema.ListToolsResult result =
+        new JacksonMcpMapper()
+            .convertValue(send("tools/list", Map.of()).result(), McpSchema.ListToolsResult.class);
+
+    assertThat(result.meta())
+        .containsEntry("source_version", 3)
+        .containsEntry("instructions_version", instructions.version());
+  }
+
+  @Test
+  void DB가_문_시간_상한으로_멈추면_범위를_좁히라는_오류를_준다() {
+    when(gateway.call(any(), any()))
+        .thenThrow(
+            new org.springframework.dao.QueryTimeoutException(
+                "멈춤", new java.sql.SQLException("canceling statement", "57014")));
+    McpSchema.CallToolResult result = call(Map.of("record_id", "x"));
+
+    assertThat(result.isError()).isTrue();
+    assertThat(((McpSchema.TextContent) result.content().get(0)).text())
+        .contains("statement_timeout")
+        .contains("범위를 좁혀");
+  }
+
+  @Test
+  void 다른_DB_실패는_시간_상한으로_읽지_않는다() {
+    when(gateway.call(any(), any()))
+        .thenThrow(
+            new org.springframework.dao.DataIntegrityViolationException(
+                "어긋남", new java.sql.SQLException("violates", "23505")));
+    McpSchema.CallToolResult result = call(Map.of("record_id", "x"));
+
+    assertThat(((McpSchema.TextContent) result.content().get(0)).text())
+        .contains("internal_error")
+        .doesNotContain("statement_timeout");
   }
 
   @Test

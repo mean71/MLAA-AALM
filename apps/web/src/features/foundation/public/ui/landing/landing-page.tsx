@@ -314,7 +314,7 @@ function Next() {
             aria-hidden="true"
             className="lp-term overflow-hidden rounded-card font-mono text-sm"
           >
-            <div className="lp-term-dim border-b border-white/10 px-4 py-2 text-xs">
+            <div className="lp-term-dim lp-term-rule border-b px-4 py-2 text-xs">
               {NEXT.connect.termTitle}
             </div>
             <pre className="overflow-x-auto px-4 py-3 leading-relaxed whitespace-pre">

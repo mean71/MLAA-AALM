@@ -80,6 +80,8 @@ mlaa:
     concurrent-per-connection: 2
     concurrent-total: 5
     busy-retry-after: 1s
+    # 도구 호출이 DB에서 문 하나를 돌릴 수 있는 시간 — 넘으면 멈추고 호출은 실패(시작 값, 측정 뒤 조정)
+    statement-timeout: 5s
     mcp:
       # 원격 MCP 끝점 — 기본 꺼짐
       enabled: false

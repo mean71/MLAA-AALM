@@ -2210,7 +2210,7 @@ export const postMePasskeysAuthenticatorIdRemoveMutation = (options?: Partial<Op
 };
 
 /**
- * 기록 여러 건을 한 처리로 만들기 · 고치기 · 범위에서 빼기 · 휴지통으로 옮기기(ERD 편집 · 여러 줄 한 번에 — 요구 0023 11-12 · 11-13). 일부만 성공할 수 있으니 201이어도 건마다 status를 본다
+ * 기록 여러 건을 한 처리로 만들기 · 고치기 · 범위에서 빼기 · 휴지통으로 옮기기(ERD 편집 · 여러 줄 한 번에 — 요구 0023 11-12 · 11-13). 지금은 한 건이라도 거부되면 아무것도 저장하지 않는다(422) — 건마다 status는 「되는 것만」을 연 뒤에 갈린다
  */
 export const postProjectsProjectIdRecordsBatchMutation = (options?: Partial<Options<PostProjectsProjectIdRecordsBatchData>>): UseMutationOptions<PostProjectsProjectIdRecordsBatchResponse, AxiosError<PostProjectsProjectIdRecordsBatchError>, Options<PostProjectsProjectIdRecordsBatchData>> => {
     const mutationOptions: UseMutationOptions<PostProjectsProjectIdRecordsBatchResponse, AxiosError<PostProjectsProjectIdRecordsBatchError>, Options<PostProjectsProjectIdRecordsBatchData>> = {

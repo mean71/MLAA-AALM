@@ -5931,6 +5931,29 @@ export const zPostRecordsRecordIdRestoreResponse = z.object({
     version: z.int().optional()
 });
 
+export const zPostRecordsRecordIdRevertBody = z.object({
+    base_version: z.int().gte(1),
+    to_version: z.int().gte(1)
+});
+
+export const zPostRecordsRecordIdRevertHeaders = z.object({
+    'Idempotency-Key': z.string().max(200),
+    'X-XSRF-TOKEN': z.string()
+});
+
+export const zPostRecordsRecordIdRevertPath = z.object({
+    record_id: z.uuid()
+});
+
+/**
+ * 바뀐 대상의 ID와 새 버전 번호(버전이 없는 대상은 id만)
+ */
+export const zPostRecordsRecordIdRevertResponse = z.object({
+    id: z.uuid().optional(),
+    version: z.int().optional(),
+    line_keys: zLineKeyMap.optional()
+});
+
 export const zPostApprovalChallengesBody = z.object({
     target_kind: z.enum([
         '변경 요청',

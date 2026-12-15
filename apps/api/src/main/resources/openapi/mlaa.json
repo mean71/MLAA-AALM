@@ -13456,6 +13456,217 @@
     ]
    }
   },
+  "/api/v1/records/{record_id}/revert": {
+   "post": {
+    "operationId": "post_records_record_id_revert",
+    "tags": [
+     "기록 엔진"
+    ],
+    "summary": "이 판으로 되돌리기 — 지난 버전 하나의 내용(제목 · 본문 · 저장소 주소 · 칸 값 · 딸린 줄)으로 새 버전(지금 버전 + 1)을 쌓는다. 사이의 버전과 옛 버전은 그대로 두고, 감사 기록에 어느 버전으로 되돌렸는지 남긴다(거부도 남김). 지움의 되돌림(휴지통에서 꺼내기 · 폐기 복원)은 복원 연산(post_records_record_id_restore)으로 한다(0023 11-22)",
+    "x-mlaa-definition": "CMD-0023-14",
+    "x-mlaa-action": "P-*-WRITE",
+    "x-mlaa-wave": 1,
+    "responses": {
+     "200": {
+      "description": "성공",
+      "headers": {
+       "X-Request-Id": {
+        "$ref": "#/components/headers/X-Request-Id"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "format": "uuid"
+          },
+          "version": {
+           "type": "integer"
+          },
+          "line_keys": {
+           "$ref": "#/components/schemas/LineKeyMap"
+          }
+         },
+         "description": "바뀐 대상의 ID와 새 버전 번호(버전이 없는 대상은 id만)"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "malformed_request"
+      ]
+     },
+     "401": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "unauthenticated"
+      ]
+     },
+     "403": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "action_not_permitted"
+      ]
+     },
+     "404": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "not_visible"
+      ]
+     },
+     "409": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "version_conflict",
+       "request_in_progress"
+      ]
+     },
+     "422": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "schema_violation",
+       "value_check_failed"
+      ]
+     },
+     "429": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "rate_limited"
+      ],
+      "headers": {
+       "Retry-After": {
+        "$ref": "#/components/headers/Retry-After"
+       }
+      }
+     },
+     "503": {
+      "description": "실패 — 문제 응답",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "x-mlaa-problems": [
+       "temporarily_unavailable"
+      ]
+     }
+    },
+    "x-mlaa-action-note": "P-*-WRITE(고치기와 같은 행위 — 0023 3-4)",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "base_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "내가 본 버전 — 지금 버전과 다르면 409 version_conflict",
+          "x-mlaa-item": "DI-268"
+         },
+         "to_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "되돌릴 버전 — 이 버전의 내용으로 새 버전을 쌓는다. 없는 버전은 404, 지금 버전이거나 내용이 지금과 같으면 422",
+          "x-mlaa-item": "DI-145"
+         }
+        },
+        "required": [
+         "base_version",
+         "to_version"
+        ]
+       }
+      }
+     }
+    },
+    "x-mlaa-checks": [
+     "고치기와 같은 권한(그 기록 종류의 쓰기 행위) — 다른 행위로 판정하는 칸이 달라지면 그 행위의 권한도 함께 봄(쓰기 권한은 늘 봄)",
+     "본 버전 = 지금 버전이 아니면 저장하지 않고 충돌로 보임(409 version_conflict — 덮어쓰지 않음)",
+     "지금 버전이 승인본이면 직접 되돌리지 않고 변경 요청으로(422)",
+     "휴지통에 있는 기록이면 거부(먼저 꺼냄) · 지금 버전이나 되돌릴 버전이 폐기 상태면 거부(범위에서 빼기 · 복원은 지우기 · 복원 연산으로) · 되돌릴 버전의 상태 칸이 승인인데 지금은 아니면 거부(승인은 승인 절차로만)",
+     "되돌릴 버전이 없으면 404 · 되돌릴 버전이 지금 버전이거나 내용이 지금 버전과 같으면 새 버전을 만들지 않고 422",
+     "되돌릴 버전의 내용을 지금 종류 정의 · 가리키는 기록 검사에 다시 통과시킴 — 지금은 받지 않는 값이거나 가리키던 기록이 휴지통에 있으면 422와 까닭",
+     "딸린 줄은 되돌릴 버전의 줄 ID 그대로 — 걷어냈던 줄이 같은 줄 ID · 같은 번호로 돌아온다",
+     "그 기록의 프로젝트가 보관 상태면 거부 — 보관한 프로젝트는 읽기만 되고 복원해야 다시 고친다(거부도 감사에 남김)",
+     "같은 요청 ID는 한 번만 적용(주체가 다르면 다른 요청)",
+     "에이전트 연결도 같은 연산 · 같은 판정(0023 11-23)"
+    ],
+    "parameters": [
+     {
+      "name": "record_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     },
+     {
+      "$ref": "#/components/parameters/X-XSRF-TOKEN"
+     }
+    ]
+   }
+  },
   "/api/v1/approval-challenges": {
    "post": {
     "operationId": "post_approval_challenges",

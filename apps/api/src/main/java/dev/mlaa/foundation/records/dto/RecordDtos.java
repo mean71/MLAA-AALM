@@ -338,6 +338,16 @@ public final class RecordDtos {
   public record BaseVersion(@JsonProperty("base_version") @Min(1) int baseVersion) {}
 
   /**
+   * 이 판으로 되돌리기.
+   *
+   * @param baseVersion 화면이 본 버전(지금 버전과 다르면 하지 않는다)
+   * @param toVersion 되돌릴 버전 — 이 버전의 내용으로 새 버전을 쌓는다
+   */
+  public record RevertTo(
+      @JsonProperty("base_version") @Min(1) int baseVersion,
+      @JsonProperty("to_version") @Min(1) int toVersion) {}
+
+  /**
    * 이 기록을 가리키는 기록 한 줄 — 추적 링크나 본문 인용.
    *
    * @param fromId 가리키는 기록

@@ -1113,6 +1113,150 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
         });
   }
 
+  /**
+   * 이 판으로 되돌리기 — 지난 버전 하나의 내용(제목 · 본문 · 저장소 주소 · 칸 값 · 딸린 줄)으로 새 버전을 쌓는다. 사이의 버전은 그대로 두고, 감사에 되돌린
+   * 버전을 남긴다. 휴지통에서 꺼내기 · 폐기 복원은 복원이 한다. 옛 내용은 지금 종류 정의와 가리키는 기록 검사를 다시 지난다 — 딸린 줄은 그 버전의 줄 ID
+   * 그대로라 걷어냈던 줄이 같은 번호로 돌아온다.
+   */
+  @Override
+  @Transactional
+  public Saved revert(
+      CurrentAccount current,
+      UUID recordId,
+      int baseVersion,
+      int toVersion,
+      RequestLedgerPort.@Nullable Key requestKey) {
+    scope.organization(current.organizationId());
+    RecordRow row = visible(current, recordId, null);
+    KindDefinition definition = kinds.find(row.kind());
+    KindRule rule = mapper.kindRule(row.projectId(), row.kind());
+    if (definition == null || rule == null) {
+      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
+    }
+    // 없는 버전은 없는 것으로 답한다(404)
+    RecordRow target = visible(current, recordId, toVersion);
+    Map<String, Object> old = new LinkedHashMap<>(view(target, true).fieldValues());
+    // 다른 행위로 판정하는 칸이 달라지면 그 행위의 권한도 함께 본다 — 쓰기 권한은 늘 본다
+    KindChecks.Judged judged =
+        judgedAs(row, new RecordUpdate(baseVersion, target.title(), old), null);
+    return writes.execute(
+        new WriteCommand(current, row.projectId(), rule.action(), recordId, requestKey),
+        new WriteStep<Saved>() {
+          private RecordRow latest = row;
+          private KindValidator.@Nullable Validated checked;
+
+          @Override
+          public void checkVersion() {
+            if (row.trashedAt() != null) {
+              throw new MlaaException(
+                  ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 되돌리지 못합니다 — 먼저 휴지통에서 꺼내세요");
+            }
+            mapper.lineSeqForUpdate(recordId);
+            latest = visible(current, recordId, null);
+            if (latest.latestVersion() != baseVersion) {
+              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+            }
+            Integer approved = latest.approvedVersion();
+            if (approved != null && approved == latest.latestVersion()) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 바꿉니다");
+            }
+          }
+
+          @Override
+          public void validate() {
+            if (toVersion == latest.latestVersion()) {
+              throw MlaaException.field(
+                  ErrorCode.VALUE_CHECK_FAILED, "/to_version", "지금 버전입니다 — 지난 버전을 고르세요");
+            }
+            Map<String, Object> now = view(latest, true).fieldValues();
+            for (KindDefinition.Field field : definition.fields()) {
+              List<String> values = field.values();
+              if (!field.key().endsWith(".status") || values == null) {
+                continue;
+              }
+              Object before = old.get(field.key());
+              Object present = now.get(field.key());
+              if (values.contains("폐기") && "폐기".equals(present)) {
+                throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "범위에서 뺀 기록은 복원으로 되돌립니다");
+              }
+              if (values.contains("폐기") && "폐기".equals(before)) {
+                throw MlaaException.field(
+                    ErrorCode.VALUE_CHECK_FAILED,
+                    "/to_version",
+                    "범위에서 뺀 버전으로는 되돌리지 않습니다 — 범위에서 빼려면 지우기를 쓰세요");
+              }
+              if ("승인".equals(before) && !"승인".equals(present)) {
+                throw MlaaException.field(
+                    ErrorCode.VALUE_CHECK_FAILED,
+                    "/to_version",
+                    "승인 상태인 버전으로는 되돌리지 않습니다 — 승인은 승인 절차로만 됩니다");
+              }
+            }
+            requireCommonKept(recordId, latest.kind(), old);
+            KindValidator.Validated values = KindValidator.validate(definition, old);
+            if (Objects.equals(target.title(), latest.title())
+                && Objects.equals(target.description(), latest.description())
+                && Objects.equals(target.gitLink(), latest.gitLink())
+                && KindValidator.validate(definition, now).equals(values)) {
+              throw MlaaException.field(
+                  ErrorCode.VALUE_CHECK_FAILED, "/to_version", "지금 버전과 내용이 같습니다 — 새 버전을 만들지 않습니다");
+            }
+            requireRefs(latest.projectId(), definition, values);
+            requireKindChecks(current, latest.projectId(), recordId, definition, values);
+            if (judged != null) {
+              if (current.principalKind() != PrincipalKind.HUMAN_SESSION
+                  && !permissions.agentCallable(judged.actionId())) {
+                throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED);
+              }
+              permissions.require(current, judged.actionId(), latest.projectId(), recordId);
+            }
+            checked = values;
+          }
+
+          @Override
+          public Saved apply() {
+            int version = latest.latestVersion() + 1;
+            List<LineKey> keys =
+                writeVersion(
+                    current,
+                    recordId,
+                    version,
+                    title(target.title()),
+                    definition,
+                    Objects.requireNonNull(checked),
+                    null,
+                    target.description(),
+                    target.gitLink());
+            return new Saved(recordId, version, keys);
+          }
+
+          @Override
+          public UUID targetId(Saved result) {
+            return result.id();
+          }
+
+          @Override
+          public Integer baseVersion() {
+            return latest.latestVersion();
+          }
+
+          @Override
+          public Integer newVersion(Saved result) {
+            return result.version();
+          }
+
+          @Override
+          public String auditNote() {
+            return "되돌림;되돌린 버전=" + toVersion;
+          }
+
+          @Override
+          public Class<Saved> resultType() {
+            return Saved.class;
+          }
+        });
+  }
+
   private static boolean hasLines(KindDefinition definition) {
     return definition.lineArrays() != null && !definition.lineArrays().isEmpty();
   }

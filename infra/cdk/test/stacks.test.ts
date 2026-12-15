@@ -14,7 +14,7 @@ import { DnsStack } from '../lib/stacks/dns-stack';
 import { ServerStack } from '../lib/stacks/server-stack';
 import { WebCertStack } from '../lib/stacks/web-cert-stack';
 import { WebStack, WebStackProps } from '../lib/stacks/web-stack';
-import { reminderAt } from '../lib/stacks/monitoring-stack';
+import { LOG_ALARM_THRESHOLD, MonitoringStack, reminderAt } from '../lib/stacks/monitoring-stack';
 import { MailStack, mailEventsConfigSetName } from '../lib/stacks/mail-stack';
 
 const ACCOUNT = '111111111111'; // 시험용 가짜 계정 ID
@@ -274,6 +274,46 @@ describe('저장소의 test 환경 값 — 계속 운영', () => {
   });
   test('만료 하루 전 알림은 그 값에서 저절로 옮겨진다', () => {
     expect(reminderAt(real['mk1:expires'])).toBe('at(2027-01-30T09:00:00)');
+  });
+});
+
+describe('감시 — 로그에서 세는 알람', () => {
+  const build = () => {
+    const app = new cdk.App();
+    const net = new NetworkStack(app, 'net', { ctx: testCtx, env });
+    const reg = new RegistryStack(app, 'reg', { ctx: testCtx, env });
+    const dns = new DnsStack(app, 'dns', { ctx: testCtx, env, crossRegionReferences: true });
+    const server = new ServerStack(app, 'server', { ctx: testCtx, env, network: net, registry: reg, dns });
+    return Template.fromStack(new MonitoringStack(app, 'monitoring', { ctx: testCtx, env, server }));
+  };
+
+  test('지표 거르기는 둘 — 5xx 응답과 ERROR 줄, 서버 로그의 정해진 칸으로 센다', () => {
+    const t = build();
+    t.resourceCountIs('AWS::Logs::MetricFilter', 2);
+    const filters = Object.values(t.findResources('AWS::Logs::MetricFilter')) as any[];
+    expect(filters.map((f) => f.Properties.FilterPattern).sort()).toEqual(['{ $.http.status >= 500 }', '{ $.log.level = "ERROR" }']);
+    for (const f of filters) {
+      expect(f.Properties.MetricTransformations).toHaveLength(1);
+      expect(f.Properties.MetricTransformations[0].MetricNamespace).toBe('mk1/test/api');
+      expect(f.Properties.MetricTransformations[0].MetricValue).toBe('1');
+    }
+  });
+
+  test('알람은 셋 — 서버 상태 하나에 로그 알람 둘, 모두 같은 알림 주제 하나로 간다', () => {
+    const t = build();
+    t.resourceCountIs('AWS::CloudWatch::Alarm', 3);
+    t.resourceCountIs('AWS::SNS::Topic', 1);
+    const alarms = Object.values(t.findResources('AWS::CloudWatch::Alarm')) as any[];
+    const fromLogs = alarms.filter((a) => a.Properties.Namespace === 'mk1/test/api');
+    expect(fromLogs.map((a) => a.Properties.MetricName).sort()).toEqual(['ErrorLineCount', 'Http5xxCount']);
+    for (const a of fromLogs) {
+      expect(a.Properties.Threshold).toBe(LOG_ALARM_THRESHOLD);
+      expect(a.Properties.Period).toBe(300);
+      expect(a.Properties.Statistic).toBe('Sum');
+      expect(a.Properties.TreatMissingData).toBe('notBreaching'); // 조용한 시간에 울리지 않는다
+    }
+    const targets = new Set(alarms.map((a) => JSON.stringify(a.Properties.AlarmActions)));
+    expect(targets.size).toBe(1);
   });
 });
 

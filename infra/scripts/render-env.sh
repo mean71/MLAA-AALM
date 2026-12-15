@@ -29,6 +29,9 @@ PREV="mlaa-api-prev"
 OUT="/run/mlaa/api.env"            # 메모리 파일 시스템 — 디스크에 남지 않는다
 LOG_GROUP="/mlaa/${ENV_NAME}/api"
 HEALTH_TRIES=90                    # 2초 간격 — 최대 3분
+# 서버 ID — 로그 흐름 이름과 로그 줄의 서버 칸(service.node.name)에 넣는다. 서버가 두 대가 되어 같은 초에 떠도 흐름이 겹치지 않고, 한 그룹을 질의해도 어느 서버의 줄인지 안다
+SERVER_ID="$(hostname -s 2>/dev/null | tr -cd 'A-Za-z0-9-')"
+SERVER_ID="${SERVER_ID:-server}"
 mkdir -p /run/mlaa
 umask 077
 
@@ -114,6 +117,7 @@ fi
   if [ -n "$signup_per_source" ]; then echo "MLAA_SIGNUP_CODE_SENDS_PER_SOURCE=${signup_per_source}"; fi
   if [ -n "$signup_per_account" ]; then echo "MLAA_SIGNUP_CODE_SENDS_PER_ACCOUNT=${signup_per_account}"; fi
   echo "MLAA_AGENT_MCP_ENABLED=${agent_entry}"
+  echo "MLAA_SERVER_ID=${SERVER_ID}"
   if [ "$MODE" != "deploy" ]; then
     echo "MLAA_BOOTSTRAP_RUN=first-admin"
     if [ "$MODE" = "bootstrap-resend" ]; then echo "MLAA_BOOTSTRAP_RESEND=true"; else echo "MLAA_BOOTSTRAP_RESEND=false"; fi
@@ -133,7 +137,7 @@ if [ "$MODE" != "deploy" ]; then
   set +e
   docker run --rm --name mlaa-bootstrap --env-file "$OUT" \
     --log-driver awslogs --log-opt "awslogs-group=${LOG_GROUP}" --log-opt "awslogs-region=${REGION}" \
-    --log-opt "awslogs-stream=bootstrap-$(date -u +%Y%m%dT%H%M%SZ)" "$IMAGE" > "$RUN_OUT" 2>&1
+    --log-opt "awslogs-stream=bootstrap-${SERVER_ID}-$(date -u +%Y%m%dT%H%M%SZ)" "$IMAGE" > "$RUN_OUT" 2>&1
   code=$?
   set -e
   rm -f "$OUT"
@@ -181,7 +185,7 @@ restore() {
 # --env-file 이라 `ps`에 값이 보이지 않는다
 docker run -d --name "$NAME" --restart unless-stopped --env-file "$OUT" -p 127.0.0.1:8080:8080 \
   --log-driver awslogs --log-opt "awslogs-group=${LOG_GROUP}" --log-opt "awslogs-region=${REGION}" \
-  --log-opt "awslogs-stream=api-$(date -u +%Y%m%dT%H%M%SZ)" "$IMAGE" >/dev/null || restore
+  --log-opt "awslogs-stream=api-${SERVER_ID}-$(date -u +%Y%m%dT%H%M%SZ)" "$IMAGE" >/dev/null || restore
 
 for _ in $(seq 1 "$HEALTH_TRIES"); do
   if curl -fsS http://127.0.0.1:8080/actuator/health 2>/dev/null | grep -q '"status":"UP"'; then

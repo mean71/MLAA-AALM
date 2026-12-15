@@ -2,6 +2,7 @@ package dev.mlaa.global.security;
 
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.LogFields;
+import dev.mlaa.global.common.RedactedFailure;
 import dev.mlaa.global.port.SessionPort;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -44,7 +45,7 @@ final class SessionCookieFilter extends OncePerRequestFilter {
       try {
         account = sessions.resolve(token);
       } catch (RuntimeException e) {
-        log.warn("세션을 확인하지 못했다 — 로그인하지 않은 요청으로 다룬다", e);
+        log.warn("세션을 확인하지 못했다 — 로그인하지 않은 요청으로 다룬다", RedactedFailure.of(e));
       }
       if (account.isPresent()) {
         SecurityContext context = SecurityContextHolder.createEmptyContext();

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 
 import type { GraphBand, GraphEdge, GraphNode } from './layout';
-import { RelationGraph } from './relation-graph';
+import { placeShortLabels, RelationGraph, SHORT_MAX } from './relation-graph';
 
 const bands: GraphBand[] = [0, 1, 2, 3].map((g) => ({ id: 'g' + g, label: '묶음 ' + g }));
 
@@ -169,4 +169,23 @@ test('선 위 짧은 글은 배율 90% 이상 · 선이 적을 때만 번호 옆
   fireEvent.click(screen.getByRole('button', { name: '작게' }));
   fireEvent.click(screen.getByRole('button', { name: '작게' }));
   expect(screen.queryAllByText('HTTPS 443')).toHaveLength(0);
+});
+
+test('선 위 이름은 상자 · 알약 · 다른 이름과 겹치지 않는 자리에만 — 못 두면 빼고, 12자 넘으면 줄임', () => {
+  const boxes = [{ x: 100, y: 90, w: 80, h: 40 }];
+  const spots = placeShortLabels(
+    [
+      { id: 'a', number: 1, short: '조직이 구성원을 둔다', at: [50, 50] },
+      { id: 'b', number: 2, short: '겹치는 이름', at: [52, 52] },
+      { id: 'c', number: 3, short: '상자 위', at: [120, 110] },
+    ],
+    boxes,
+  );
+  expect(spots.has('a')).toBe(true);
+  expect(spots.has('c')).toBe(false);
+  const a = spots.get('a')!;
+  const b = spots.get('b');
+  if (b)
+    expect(b.x + b.w <= a.x || a.x + a.w <= b.x || b.y + b.h <= a.y || a.y + a.h <= b.y).toBe(true);
+  expect(SHORT_MAX).toBe(12);
 });

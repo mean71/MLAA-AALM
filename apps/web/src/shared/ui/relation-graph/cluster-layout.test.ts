@@ -3,7 +3,10 @@ import { describe, expect, test } from 'vitest';
 import {
   clusterLayout,
   startClusterLayout,
+  TAG_GAP,
   TAG_LINE,
+  TAG_LINES_MAX,
+  packTags,
   type ClusterEdge,
   type ClusterInput,
   type ClusterLayout,
@@ -325,7 +328,7 @@ describe('clusterLayout', () => {
     expect(shape(last)).toEqual(shape(clusterLayout(input)));
   });
 
-  test('꼬리표 — 글이 들게 상자를 넓히고 줄 수만큼 높인다', () => {
+  test('꼬리표 — 상자 폭은 본문대로 두고(긴 글은 그릴 때 줄임) 줄 수만큼 높인다', () => {
     const input = withHub();
     const long = {
       ...input,
@@ -335,8 +338,9 @@ describe('clusterLayout', () => {
     };
     const layout = clusterLayout({ ...long, measure: (text) => text.length * 10 });
     const c1 = layout.nodes.find((n) => n.id === 'c1')!;
-    expect(c1.w).toBeGreaterThanOrEqual('↑ 아주 긴 허브 이름입니다'.length * 10);
-    expect(c1.h).toBe(64 + TAG_LINE);
+    expect(layout.tags.c1).toEqual(['↑ 아주 긴 허브 이름입니다']);
+    expect(layout.tagsAll.c1).toEqual(['↑ 아주 긴 허브 이름입니다']);
+    expect(c1.h).toBe(64 + TAG_LINE + TAG_GAP);
   });
   test('전체 보기 칩 — 무리를 넘는 선은 잇지 않고 무리 머리 칩으로 센다', () => {
     const input = sample();
@@ -376,5 +380,25 @@ describe('clusterLayout', () => {
     expect(layout.tags['G-01-1']?.at(-1)).toBe('↑ 바깥 부모 · 영역 다');
     const box = layout.nodes.find((n) => n.id === 'G-01-1')!;
     expect(box.w).toBeGreaterThanOrEqual('↑ 바깥 부모 · 영역 다'.length * 10);
+  });
+});
+
+describe('꼬리표 줄 이어 쓰기', () => {
+  const w = (text: string) => text.length * 10;
+  test('폭 안에 가로로 잇고 줄 둘까지, 남는 항목은 끝 줄 「+n」', () => {
+    const items = ['→ 가', '→ 나', '→ 다', '→ 라', '→ 마', '→ 바', '→ 사', '→ 아'];
+    const lines = packTags(items, 140, w);
+    expect(lines.length).toBeLessThanOrEqual(TAG_LINES_MAX);
+    expect(lines[0]).toBe('→ 가  → 나  → 다');
+    expect(lines.at(-1)).toMatch(/\+\d+$/);
+    const shown = lines
+      .join('  ')
+      .split('  ')
+      .filter((p) => !p.startsWith('+')).length;
+    expect(shown + Number(lines.at(-1)!.match(/\+(\d+)$/)![1])).toBe(items.length);
+    for (const line of lines) expect(w(line)).toBeLessThanOrEqual(140);
+  });
+  test('다 들면 「+n」 없음', () => {
+    expect(packTags(['→ 가', '→ 나'], 200, w)).toEqual(['→ 가  → 나']);
   });
 });

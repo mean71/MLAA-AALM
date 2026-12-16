@@ -172,7 +172,16 @@ function toGraphLayout(
       tone: 'fold',
     };
     const tags = result.tags[p.id];
-    return { ...base, ...(tags ? { tags } : {}), x: p.x, y: p.y, w: p.w, h: p.h };
+    const all = result.tagsAll[p.id];
+    return {
+      ...base,
+      ...(tags ? { tags } : {}),
+      ...(all && all.length ? { tagsAll: all } : {}),
+      x: p.x,
+      y: p.y,
+      w: p.w,
+      h: p.h,
+    };
   });
   const placedEdges = result.edges.map((e) => {
     // 접은 묶음으로 합친 선은 번호가 없다(짝 표의 줄이 여럿)
@@ -232,6 +241,51 @@ export function pathOf(points: ReadonlyArray<readonly [number, number]>, r: numb
 
 /** 선 번호 알약 폭 — 자릿수에 맞춤 */
 const pillWidth = (n: number) => 10 + 7 * String(n).length;
+/** 선 위 이름 — 이 글자 수를 넘으면 줄임표 */
+export const SHORT_MAX = 12;
+const shortText = (text: string) =>
+  text.length > SHORT_MAX ? text.slice(0, SHORT_MAX - 1) + '…' : text;
+/** 작은 글(11px) 폭 어림 — 한글 한 칸, 나머지 0.6칸 */
+const smallWidth = (text: string) => {
+  let w = 0;
+  for (const ch of text) w += (ch.codePointAt(0) ?? 0) > 0x2e80 ? 11 : 6.6;
+  return w;
+};
+type Rect = { x: number; y: number; w: number; h: number };
+const overlaps = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * 선 위 이름을 둘 자리 — 수 알약 오른쪽(안 되면 왼쪽)에 두되, 상자 · 다른 알약 · 먼저 둔 이름과 겹치면 두지 않는다.
+ * 두지 못한 이름은 그 선에 마우스를 올리거나 이웃을 고를 때만 보인다(알약은 늘)
+ */
+export function placeShortLabels(
+  edges: readonly { id: string; number: number; short?: string; at: readonly [number, number] }[],
+  boxes: readonly Rect[],
+): Map<string, Rect> {
+  const pills: Rect[] = edges
+    .filter((e) => e.number)
+    .map((e) => ({
+      x: e.at[0] - pillWidth(e.number) / 2,
+      y: e.at[1] - 8,
+      w: pillWidth(e.number),
+      h: 16,
+    }));
+  const taken: Rect[] = [...boxes, ...pills];
+  const placed = new Map<string, Rect>();
+  for (const e of edges) {
+    if (!e.short) continue;
+    const w = smallWidth(shortText(e.short)) + 4;
+    const half = e.number ? pillWidth(e.number) / 2 : 0;
+    const right = { x: e.at[0] + half + 3, y: e.at[1] - 7, w, h: 14 };
+    const left = { x: e.at[0] - half - 3 - w, y: e.at[1] - 7, w, h: 14 };
+    const spot = [right, left].find((r) => !taken.some((t) => overlaps(r, t)));
+    if (!spot) continue;
+    placed.set(e.id, spot);
+    taken.push(spot);
+  }
+  return placed;
+}
 
 /** 작은 지도 크기 상한 */
 const MINIMAP_W = 180;
@@ -446,6 +500,8 @@ export function RelationGraph({
     });
   };
   useEffect(readView, [scale, content]); // 배율 · 내용이 바뀔 때 다시 읽음
+  /** 작은 지도를 접었나 — 접으면 단추만 남아 그림 오른쪽 아래를 가리지 않는다 */
+  const [mapFolded, setMapFolded] = useState(false);
   const mapOn =
     minimap && view.w > 0 && (layout.width + 16 > view.w + 1 || layout.height + 16 > view.h + 1);
   const mapScale = Math.min(MINIMAP_W / (layout.width + 16), MINIMAP_H / (layout.height + 16));
@@ -470,6 +526,12 @@ export function RelationGraph({
   const showShort =
     detail === 'full' && scale >= SHORT_LABELS.scale && edges.length <= SHORT_LABELS.edges;
   const near = useMemo(() => neighborhood(edges, selected), [edges, selected]);
+  /** 마우스를 올린 선 — 자리가 없어 감춘 이름도 그 선은 보인다 */
+  const [hoverEdge, setHoverEdge] = useState<string | null>(null);
+  const labelSpots = useMemo(
+    () => (showShort ? placeShortLabels(layout.edges, layout.nodes) : new Map<string, Rect>()),
+    [showShort, layout],
+  );
   const groupColor = useMemo(
     () =>
       new Map((cluster?.groups ?? []).flatMap((g) => (g.color ? [[g.id, g.color] as const] : []))),
@@ -707,7 +769,12 @@ export function RelationGraph({
                     const dim = (selected !== null && !on) || (emphasis !== undefined && !stressed);
                     const width = (on ? 2 : 1.25) + Math.min(4, Math.log2(edge.weight ?? 1));
                     return (
-                      <g key={edge.id} opacity={dim ? 0.25 : 1}>
+                      <g
+                        key={edge.id}
+                        opacity={dim ? 0.25 : 1}
+                        onMouseEnter={edge.short ? () => setHoverEdge(edge.id) : undefined}
+                        onMouseLeave={edge.short ? () => setHoverEdge(null) : undefined}
+                      >
                         <path
                           data-graph-edge={edge.id}
                           d={pathOf(edge.points, curve ? 10 : 0)}
@@ -757,9 +824,15 @@ export function RelationGraph({
                             </text>
                           </>
                         ) : null}
-                        {showShort && edge.short ? (
+                        {showShort &&
+                        edge.short &&
+                        (labelSpots.has(edge.id) || on || hoverEdge === edge.id) ? (
                           <text
-                            x={edge.at[0] + 12}
+                            data-graph-edge-name={labelSpots.has(edge.id) ? 'placed' : 'shown'}
+                            x={
+                              labelSpots.get(edge.id)?.x ??
+                              edge.at[0] + (edge.number ? pillWidth(edge.number) / 2 : 0) + 3
+                            }
                             y={edge.at[1] + 4}
                             fontSize="var(--mlaa-font-size-xs)"
                             fill="var(--mlaa-color-text-default)"
@@ -767,7 +840,7 @@ export function RelationGraph({
                             strokeWidth={3}
                             paintOrder="stroke"
                           >
-                            {edge.short.length > 16 ? edge.short.slice(0, 15) + '…' : edge.short}
+                            {shortText(edge.short)}
                           </text>
                         ) : null}
                       </g>
@@ -825,7 +898,7 @@ export function RelationGraph({
                       data-graph-node={node.id}
                       tabIndex={node.id === current ? 0 : -1}
                       aria-pressed={on}
-                      aria-label={`${node.label} — ${node.kind}${node.sub ? ' · ' + node.sub : ''}${node.mark ? ' · ' + node.mark : ''}${node.tags?.length ? ' · ' + node.tags.join(' · ') : ''}`}
+                      aria-label={`${node.label} — ${node.kind}${node.sub ? ' · ' + node.sub : ''}${node.mark ? ' · ' + node.mark : ''}${(node.tagsAll ?? node.tags)?.length ? ' · ' + (node.tagsAll ?? node.tags)!.join(' · ') : ''}`}
                       onClick={(event) =>
                         choose(on && !event.shiftKey ? null : node.id, { shift: event.shiftKey })
                       }
@@ -833,7 +906,7 @@ export function RelationGraph({
                       onFocus={() => setFocus(node.id)}
                       onKeyDown={(event) => onKey(event, node.id)}
                       className={cn(
-                        'absolute flex flex-col items-start gap-0.5 overflow-hidden rounded-md border px-2 py-1 text-left shadow-sm transition-opacity',
+                        'absolute flex flex-col items-start gap-0.5 overflow-hidden rounded-md border px-2 py-1 text-left shadow-sm transition-opacity *:shrink-0',
                         renderBody ? 'justify-start' : 'justify-center',
                         TONE[node.tone ?? 'plain'],
                         on && 'border-brand-primary',
@@ -887,17 +960,19 @@ export function RelationGraph({
                       )}
                       {detail === 'full' && node.tags?.length ? (
                         clusterView ? (
-                          node.tags.map((tag, index) => (
-                            <small
-                              key={tag}
-                              className={cn(
-                                'w-full whitespace-nowrap text-xs leading-4 text-text-muted',
-                                index === 0 && 'border-t border-dotted border-surface-divider',
-                              )}
-                            >
-                              {tag}
-                            </small>
-                          ))
+                          <span
+                            data-graph-tags=""
+                            className="flex w-full flex-col border-t border-dotted border-surface-divider"
+                          >
+                            {node.tags.map((tag) => (
+                              <small
+                                key={tag}
+                                className="w-full truncate text-xs leading-4 whitespace-nowrap text-text-muted"
+                              >
+                                {tag}
+                              </small>
+                            ))}
+                          </span>
                         ) : (
                           <small className="w-full truncate text-xs text-text-muted">
                             {node.tags.join(' · ')}
@@ -907,18 +982,52 @@ export function RelationGraph({
                     </button>
                   );
                 })}
+                {/* 꼬리표를 「+n」으로 줄인 상자를 고르면 — 이어진 영역 전부를 상자 아래에 펼침 */}
+                {layout.nodes.map((node) =>
+                  node.id === selected &&
+                  detail === 'full' &&
+                  node.tagsAll &&
+                  node.tags &&
+                  / \+\d+$/.test(node.tags.at(-1) ?? '') ? (
+                    <div
+                      key={`all-${node.id}`}
+                      role="list"
+                      aria-label={`${node.label} — 이어진 것 전부`}
+                      data-graph-tags-all=""
+                      className="absolute z-10 flex max-w-80 flex-wrap gap-x-3 gap-y-0.5 rounded-md border border-surface-border-strong bg-surface-raised px-2 py-1 text-xs text-text-default shadow-md"
+                      style={{ left: node.x, top: node.y + node.h + 4, minWidth: node.w }}
+                    >
+                      {node.tagsAll.map((tag) => (
+                        <span key={tag} role="listitem" className="whitespace-nowrap">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null,
+                )}
               </div>
             </div>
           </div>
         </div>
         {mapOn ? (
+          <button
+            type="button"
+            aria-expanded={!mapFolded}
+            onClick={() => setMapFolded((on) => !on)}
+            className="absolute right-2 bottom-2 z-10 rounded-sm border border-surface-border bg-surface-raised px-1.5 text-xs text-text-muted hover:bg-state-hover"
+            style={mapFolded ? undefined : { bottom: (layout.height + 16) * mapScale + 12 }}
+          >
+            {mapFolded ? '작은 지도 ▴' : '작은 지도 접기 ▾'}
+          </button>
+        ) : null}
+        {mapOn && !mapFolded ? (
           <svg
             role="img"
             aria-label="작은 지도 — 누르면 그 자리로 옮김"
             data-graph-minimap=""
             width={(layout.width + 16) * mapScale}
             height={(layout.height + 16) * mapScale}
-            className="absolute right-2 bottom-2 cursor-pointer rounded-md border border-surface-border bg-surface-raised shadow-sm"
+            className="absolute right-2 bottom-2 cursor-pointer rounded-md border border-surface-border bg-surface-raised opacity-60 shadow-sm transition-opacity hover:opacity-100"
             onClick={(event) => {
               const box = event.currentTarget.getBoundingClientRect();
               moveTo((event.clientX - box.left) / mapScale, (event.clientY - box.top) / mapScale);

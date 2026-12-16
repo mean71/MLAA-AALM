@@ -58,14 +58,14 @@ describe('ERD 상자 — 표 모양', () => {
     expect(all.map((r) => r.optional)).toEqual([false, true, false]);
   });
 
-  test('이름만 — 머리만(높이 46)', () => {
-    expect(erdBoxLayout(node, head, rows, '논리', '이름만').h).toBe(46);
+  test('이름만 — 머리만(높이 49)', () => {
+    expect(erdBoxLayout(node, head, rows, '논리', '이름만').h).toBe(49);
   });
 
-  test('높이 — 머리 46 + 칸 머리 16 + 줄 18씩 + 6, 그 모델에 없는 컬럼은 뺀다', () => {
+  test('높이 — 머리 49 + 칸 머리 16 + 줄 18씩 + 3, 그 모델에 없는 컬럼은 뺀다', () => {
     expect(visibleRows(rows, '논리')).toHaveLength(3);
-    expect(erdBoxLayout(node, head, rows, '논리', '전체').h).toBe(46 + 16 + 3 * 18 + 6);
-    expect(erdBoxLayout(node, head, rows, '둘다', '전체').h).toBe(46 + 16 + 4 * 18 + 6);
+    expect(erdBoxLayout(node, head, rows, '논리', '전체').h).toBe(49 + 16 + 3 * 18 + 3);
+    expect(erdBoxLayout(node, head, rows, '둘다', '전체').h).toBe(49 + 16 + 4 * 18 + 3);
   });
 
   test('둘 다 — 칸 다섯, 상자 폭은 칸 합 이상', () => {

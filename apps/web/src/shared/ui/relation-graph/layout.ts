@@ -36,6 +36,8 @@ export interface GraphNode {
   mark?: string;
   /** 상자 아래쪽 꼬리표 글(예: 접은 허브 「↑ 기록」) — 판정 · 선 빼기는 쓰는 화면이 하고 부품은 글만 그린다 */
   tags?: readonly string[];
+  /** 꼬리표 항목 전부 — tags가 줄로 이어 쓰고 「+n」으로 줄였을 때, 고르면 펼쳐 보이는 목록(무리 배치가 채움) */
+  tagsAll?: readonly string[];
   /** 상자 위 3px 띠의 색(CSS 값 — 토큰 변수) — 종류를 색으로도 보일 때. 글(kind)은 늘 함께 */
   stripe?: string;
   /** 상자 바깥 점선 고리의 색(CSS 값 — 토큰 변수) — 덜 끝난 상자(예: 물리에 없음) */

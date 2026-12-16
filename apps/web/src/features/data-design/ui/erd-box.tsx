@@ -54,10 +54,11 @@ export interface ErdLayout {
   rows: ErdRow[];
 }
 
-const HEAD = 46;
+/** 머리 — 이름 줄 18 + 틈 2 + 둘째 줄 17 + 안 여백 8 + 위 띠 3 · 아래 테두리 1 (브라우저에서 잰 값) */
+const HEAD = 49;
 const COL_HEAD = 16;
 const ROW = 18;
-const PAD_Y = 6;
+const PAD_Y = 3;
 /** 상자 테두리 · 안 여백 */
 const FRAME = 18;
 const KEY = 24;
@@ -108,7 +109,7 @@ export function visibleRows(rows: readonly ErdRow[], mode: NameMode): ErdRow[] {
 /** 한쪽 모델에만 있음 띠 — 머리 바로 아래 한 줄 */
 const BAND = 18;
 
-/** 상자 칸 폭 · 크기 — 높이 = 머리 46(이름 · 둘째 줄) + (한쪽에만 있으면 띠 18) + (줄이 있으면 칸 머리 16 + 줄 수 × 18 + 6) */
+/** 상자 칸 폭 · 크기 — 높이 = 머리 49(이름 · 둘째 줄) + (한쪽에만 있으면 띠 18) + (줄이 있으면 칸 머리 16 + 줄 수 × 18 + 3) */
 export function erdBoxLayout(
   node: GraphNode,
   head: ErdHead,

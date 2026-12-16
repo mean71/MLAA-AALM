@@ -128,8 +128,10 @@ export interface ClusterLayout {
   edges: ClusterPlacedEdge[];
   /** 허브로 판정한 상자 */
   hubs: string[];
-  /** 상자 id → 꼬리표 글(「↑ 허브」 — 셋을 넘으면 둘 + 「외 n」) */
+  /** 상자 id → 꼬리표 줄(가로로 이어 쓴 줄, 둘까지 — 넘치면 끝 줄 「+n」) */
   tags: Record<string, string[]>;
+  /** 상자 id → 꼬리표 항목 전부(「↑ 허브」 — 셋을 넘으면 둘 + 「외 n」, 「→ 영역」) — 고르면 펼쳐 보임 */
+  tagsAll: Record<string, string[]>;
   /** 꼬리표로 접은 선 */
   tagged: string[];
   /** 무리 머리 칩으로 센 선(무리를 넘는 선 — `across: 'chip'`) */
@@ -169,6 +171,47 @@ const HUB_DEFAULT = 10;
 /** 꼬리표 한 줄 높이 · 좌우 여백 */
 export const TAG_LINE = 16;
 const TAG_PAD = 20;
+/** 꼬리표 묶음과 본문 사이 틈(2) + 묶음 위 점선(1) */
+export const TAG_GAP = 3;
+/** 꼬리표 줄 수 상한 — 넘치는 항목은 끝 줄 「+n」 */
+export const TAG_LINES_MAX = 2;
+/** 꼬리표 항목 사이 */
+const TAG_SEP = '  ';
+
+/**
+ * 꼬리표 항목을 폭 안에 가로로 이어 줄로 — 줄 둘까지, 남는 항목은 끝 줄 끝에 「+n」.
+ * 한 항목이 폭보다 길면 그 항목 하나로 한 줄(그리는 쪽이 줄임표로 자름)
+ */
+export function packTags(
+  items: readonly string[],
+  width: number,
+  measure: (text: string) => number,
+): string[] {
+  const lines: string[] = [];
+  let i = 0;
+  while (i < items.length && lines.length < TAG_LINES_MAX) {
+    let line = items[i]!;
+    i++;
+    while (i < items.length && measure(line + TAG_SEP + items[i]) <= width) {
+      line += TAG_SEP + items[i];
+      i++;
+    }
+    lines.push(line);
+  }
+  if (i < items.length) {
+    // 끝 줄에 「+n」이 들도록 끝 항목을 덜어 냄(적어도 한 항목은 남김)
+    let last = lines.pop()!;
+    let parts = last.split(TAG_SEP);
+    const more = () => `+${items.length - i}`;
+    while (parts.length > 1 && measure(last + TAG_SEP + more()) > width) {
+      parts = parts.slice(0, -1);
+      i--;
+      last = parts.join(TAG_SEP);
+    }
+    lines.push(last + TAG_SEP + more());
+  }
+  return lines;
+}
 /** 그림 둘레 여백 — 무리 밖 배선 길(거터 가운데)이 늘 그림 안에 들게. 선을 나중에 그어도 상자가 움직이지 않는다 */
 const MARGIN = GUTTER / 2 + 8;
 
@@ -1013,6 +1056,7 @@ export function startClusterLayout(input: ClusterInput): ClusterRun {
   // 꼬리표 — 상자 아래 줄마다 하나. 글이 들게 상자를 넓히고 줄 수만큼 높인다(본문은 쓰는 화면이 넘긴 크기 그대로)
   const measure = input.measure ?? roughWidth;
   const tags: Record<string, string[]> = {};
+  const tagsAll: Record<string, string[]> = {};
   const givenTags = new Map(
     input.nodes.filter((n) => n.tags?.length).map((n) => [n.id, [...n.tags!]]),
   );
@@ -1021,10 +1065,17 @@ export function startClusterLayout(input: ClusterInput): ClusterRun {
     if (!shown.has(id)) continue;
     const hubList = tagNames.get(id);
     const text = [...(hubList ? tagText(hubList) : []), ...(givenTags.get(id) ?? [])];
-    tags[id] = text;
+    tagsAll[id] = text;
     const b = box.get(id)!;
-    b.w = Math.max(b.w, Math.ceil(Math.max(...text.map(measure)) + TAG_PAD));
-    b.h += TAG_LINE * text.length;
+    // 상자 폭은 본문이 정한 그대로 — 꼬리표는 그 안에 가로로 이어 쓰고 줄 둘까지(긴 세로 목록으로 상자가 늘지 않게)
+    const lines = packTags(text, Math.max(b.w - TAG_PAD, 120), measure);
+    tags[id] = lines;
+    b.w = Math.max(
+      b.w,
+      Math.min(Math.ceil(Math.max(...lines.map(measure)) + TAG_PAD), 120 + TAG_PAD),
+    );
+    // 줄 높이 × 줄 수 + 본문과의 틈 2 + 위 점선 1 — 그리는 쪽의 꼬리표 묶음 높이와 같게
+    b.h += TAG_LINE * lines.length + TAG_GAP;
   }
   const tPrepare = now();
 
@@ -1234,6 +1285,7 @@ export function startClusterLayout(input: ClusterInput): ClusterRun {
       edges,
       hubs: hubList,
       tags,
+      tagsAll,
       tagged: taggedList,
       chipped: [...chipped].sort(compareKey),
       unrouted: [...unrouted].sort(compareKey),

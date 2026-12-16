@@ -1009,53 +1009,55 @@ export function RelationGraph({
             </div>
           </div>
         </div>
-        {mapOn ? (
+      </div>
+      {/* 작은 지도 — 그림 밖 아래 줄(그림의 상자를 덮지 않음) */}
+      {mapOn ? (
+        <div className="flex items-end justify-end gap-2 pt-2">
           <button
             type="button"
             aria-expanded={!mapFolded}
             onClick={() => setMapFolded((on) => !on)}
-            className="absolute right-2 bottom-2 z-10 rounded-sm border border-surface-border bg-surface-raised px-1.5 text-xs text-text-muted hover:bg-state-hover"
-            style={mapFolded ? undefined : { bottom: (layout.height + 16) * mapScale + 12 }}
+            className="rounded-sm border border-surface-border bg-surface-raised px-1.5 text-xs text-text-muted hover:bg-state-hover"
           >
             {mapFolded ? '작은 지도 ▴' : '작은 지도 접기 ▾'}
           </button>
-        ) : null}
-        {mapOn && !mapFolded ? (
-          <svg
-            role="img"
-            aria-label="작은 지도 — 누르면 그 자리로 옮김"
-            data-graph-minimap=""
-            width={(layout.width + 16) * mapScale}
-            height={(layout.height + 16) * mapScale}
-            className="absolute right-2 bottom-2 cursor-pointer rounded-md border border-surface-border bg-surface-raised opacity-60 shadow-sm transition-opacity hover:opacity-100"
-            onClick={(event) => {
-              const box = event.currentTarget.getBoundingClientRect();
-              moveTo((event.clientX - box.left) / mapScale, (event.clientY - box.top) / mapScale);
-            }}
-          >
-            {layout.nodes.map((n) => (
+          {!mapFolded ? (
+            <svg
+              role="img"
+              aria-label="작은 지도 — 누르면 그 자리로 옮김"
+              data-graph-minimap=""
+              width={(layout.width + 16) * mapScale}
+              height={(layout.height + 16) * mapScale}
+              className="cursor-pointer rounded-md border border-surface-border bg-surface-raised shadow-sm"
+              onClick={(event) => {
+                const box = event.currentTarget.getBoundingClientRect();
+                moveTo((event.clientX - box.left) / mapScale, (event.clientY - box.top) / mapScale);
+              }}
+            >
+              {layout.nodes.map((n) => (
+                <rect
+                  key={n.id}
+                  x={(n.x + 8) * mapScale}
+                  y={(n.y + 8) * mapScale}
+                  width={Math.max(1, n.w * mapScale)}
+                  height={Math.max(1, n.h * mapScale)}
+                  fill="var(--mlaa-color-text-muted)"
+                  fillOpacity={0.5}
+                />
+              ))}
               <rect
-                key={n.id}
-                x={(n.x + 8) * mapScale}
-                y={(n.y + 8) * mapScale}
-                width={Math.max(1, n.w * mapScale)}
-                height={Math.max(1, n.h * mapScale)}
-                fill="var(--mlaa-color-text-muted)"
-                fillOpacity={0.5}
+                x={view.x * mapScale}
+                y={view.y * mapScale}
+                width={view.w * mapScale}
+                height={view.h * mapScale}
+                fill="none"
+                stroke="var(--mlaa-color-brand-primary)"
+                strokeWidth={1.5}
               />
-            ))}
-            <rect
-              x={view.x * mapScale}
-              y={view.y * mapScale}
-              width={view.w * mapScale}
-              height={view.h * mapScale}
-              fill="none"
-              stroke="var(--mlaa-color-brand-primary)"
-              strokeWidth={1.5}
-            />
-          </svg>
-        ) : null}
-      </div>
+            </svg>
+          ) : null}
+        </div>
+      ) : null}
     </figure>
   );
 }

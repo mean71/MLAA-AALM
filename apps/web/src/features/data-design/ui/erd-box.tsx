@@ -107,7 +107,8 @@ export function visibleRows(rows: readonly ErdRow[], mode: NameMode): ErdRow[] {
 }
 
 /** 한쪽 모델에만 있음 띠 — 머리 바로 아래 한 줄 */
-const BAND = 18;
+/** 띠 18 + 위 틈 2 */
+const BAND = 20;
 
 /** 상자 칸 폭 · 크기 — 높이 = 머리 49(이름 · 둘째 줄) + (한쪽에만 있으면 띠 18) + (줄이 있으면 칸 머리 16 + 줄 수 × 18 + 3) */
 export function erdBoxLayout(

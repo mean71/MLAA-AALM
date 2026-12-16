@@ -1,0 +1,145 @@
+/**
+ * 데이터 설계 현황의 셈 — 순수 함수. 열 때마다 지금 자료(ERD 조회의 테이블 · 컬럼 · 관계)로 세고 저장하지 않는다.
+ * 엔티티 = 「물리만」이 아닌 테이블 기록, 테이블 = 「논리만」이 아닌 테이블 기록(한 기록이 논리 · 물리를 함께 진다 — 표시 칸).
+ * 속성 = 「물리만」이 아닌 컬럼 기록.
+ */
+import type { ColumnRecord, RelationRecord, TableRecord } from './data-design';
+
+const NO_AREA = '주제 영역 없음';
+
+const tableView = (table: TableRecord) => table.field_values?.['tbl.view'] || '둘 다';
+const columnView = (column: ColumnRecord) => column.field_values?.['col.view'] || '둘 다';
+export const isEntity = (table: TableRecord) => tableView(table) !== '물리만';
+export const isPhysical = (table: TableRecord) => tableView(table) !== '논리만';
+const areaOf = (table: TableRecord) => table.field_values?.['tbl.subject'] || NO_AREA;
+
+/** 주제 영역 표의 한 줄 */
+export interface AreaRow {
+  name: string;
+  entities: number;
+  attributes: number;
+  tables: number;
+  inner: number;
+  cross: number;
+  pii: number;
+}
+
+/** 주제 영역마다의 규모 — 엔티티가 많은 순(같으면 이름 순) */
+export function areaRows(
+  tables: readonly TableRecord[],
+  columns: readonly ColumnRecord[],
+  relations: readonly RelationRecord[],
+): AreaRow[] {
+  const area = new Map(tables.map((table) => [table.id, areaOf(table)]));
+  const rows = new Map<string, AreaRow>();
+  const ensure = (name: string) => {
+    let row = rows.get(name);
+    if (!row) {
+      row = { name, entities: 0, attributes: 0, tables: 0, inner: 0, cross: 0, pii: 0 };
+      rows.set(name, row);
+    }
+    return row;
+  };
+  for (const table of tables) {
+    const row = ensure(areaOf(table));
+    if (isEntity(table)) row.entities += 1;
+    if (isPhysical(table)) row.tables += 1;
+  }
+  for (const column of columns) {
+    const name = area.get(column.field_values?.['col.table'] ?? '');
+    if (!name) continue;
+    const row = ensure(name);
+    if (columnView(column) !== '물리만') row.attributes += 1;
+    if (column.field_values?.['col.pii']) row.pii += 1;
+  }
+  for (const relation of relations) {
+    const parent = area.get(relation.field_values?.['trl.parent'] ?? '');
+    const child = area.get(relation.field_values?.['trl.child'] ?? '');
+    if (!parent || !child) continue;
+    if (parent === child) ensure(parent).inner += 1;
+    else {
+      ensure(parent).cross += 1;
+      ensure(child).cross += 1;
+    }
+  }
+  return [...rows.values()].sort(
+    (a, b) => b.entities - a.entities || a.name.localeCompare(b.name, 'ko'),
+  );
+}
+
+/** 자식 관계가 많은 엔티티 — 부모 쪽 관계 수가 많은 순으로 몇 개(자기 참조는 세지 않음, 0은 뺌) */
+export function hubEntities(
+  tables: readonly TableRecord[],
+  relations: readonly RelationRecord[],
+  limit = 8,
+): { table: TableRecord; children: number }[] {
+  const count = new Map<string, number>();
+  for (const relation of relations) {
+    const parent = relation.field_values?.['trl.parent'] ?? '';
+    if (!parent || parent === relation.field_values?.['trl.child']) continue;
+    count.set(parent, (count.get(parent) ?? 0) + 1);
+  }
+  return tables
+    .filter((table) => isEntity(table) && (count.get(table.id) ?? 0) > 0)
+    .map((table) => ({ table, children: count.get(table.id) ?? 0 }))
+    .sort((a, b) => b.children - a.children || a.table.no.localeCompare(b.table.no))
+    .slice(0, limit);
+}
+
+/** 컬럼이 많은 테이블 — 컬럼 수가 많은 순으로 몇 개(물리 테이블만, 컬럼 0은 뺌) */
+export function bigTables(
+  tables: readonly TableRecord[],
+  columns: readonly ColumnRecord[],
+  limit = 8,
+): { table: TableRecord; columns: number }[] {
+  const count = new Map<string, number>();
+  for (const column of columns) {
+    const owner = column.field_values?.['col.table'] ?? '';
+    if (columnView(column) === '논리만') continue;
+    count.set(owner, (count.get(owner) ?? 0) + 1);
+  }
+  return tables
+    .filter((table) => isPhysical(table) && (count.get(table.id) ?? 0) > 0)
+    .map((table) => ({ table, columns: count.get(table.id) ?? 0 }))
+    .sort((a, b) => b.columns - a.columns || a.table.no.localeCompare(b.table.no))
+    .slice(0, limit);
+}
+
+/** 논리 ↔ 물리 대조 한 줄 — 만들지 않기로 한 것을 셀 자료가 없으면 undefined */
+export interface ReflectRow {
+  label: string;
+  value: number;
+  total: number;
+  skipped?: number;
+}
+
+/**
+ * 엔티티 → 테이블: 엔티티 가운데 테이블도 있는 것(표시 「둘 다」), 만들지 않기로 한 것 = 「논리만」.
+ * 관계 → 외래 키: 컬럼 짝(적힌 것 · 참조 컬럼에서 계산한 것)이 있는 관계.
+ * 불변식 → 강제 위치: 강제 위치가 있는 무결성 규칙(규칙 수와 「강제 위치 없음」 수는 서버가 셈).
+ */
+export function reflectRows(
+  tables: readonly TableRecord[],
+  relations: readonly RelationRecord[],
+  rules: { total: number; noPlace: number },
+): ReflectRow[] {
+  const entities = tables.filter(isEntity);
+  return [
+    {
+      label: '엔티티 → 테이블',
+      value: entities.filter((table) => tableView(table) === '둘 다').length,
+      total: entities.length,
+      skipped: entities.filter((table) => tableView(table) === '논리만').length,
+    },
+    {
+      label: '관계 → 외래 키',
+      value: relations.filter((relation) => (relation.column_pairs ?? []).length > 0).length,
+      total: relations.length,
+    },
+    {
+      label: '불변식 → 강제 위치',
+      value: rules.total - rules.noPlace,
+      total: rules.total,
+    },
+  ];
+}

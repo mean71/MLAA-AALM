@@ -95,7 +95,7 @@ export function DataDesignHub({
           {TABS.map((item) => (
             <li key={item.id}>
               <NavLink
-                // 스키마 비교 탭 — 테이블 정의서 · 관계 모델의 「스키마 비교」 링크 자리(따로 링크를 두지 않음)
+                // 설계 ↔ 실제 DB 탭 — 테이블 정의서 · 관계 모델의 대조 링크 자리(따로 링크를 두지 않음)
                 data-design-id={item.id === 'compare' ? 'PG-DSN-21:l-cmp' : undefined}
                 to={tabPath(base, item.id)}
                 aria-current={item.id === tab ? 'page' : undefined}

@@ -52,7 +52,8 @@ const column = (id: string, order: number, view = '둘 다'): ColumnRecord => ({
   } as ColumnRecord['field_values'],
 });
 const COLUMNS: ColumnRecord[] = [
-  ...Array.from({ length: 59 }, (_, index) => column('c' + index, index + 1)),
+  { ...column('c0', 1), key_role: 'PK' },
+  ...Array.from({ length: 58 }, (_, index) => column('c' + (index + 1), index + 2)),
   column('p', 60, '물리만'),
 ];
 const RELATIONS: RelationRecord[] = [
@@ -210,18 +211,35 @@ describe('[0048 5-1] 테이블 정의서 — 대상 넷 · 둘 다', () => {
     ).toEqual(['테이블', '컬럼', '인덱스', '제약 조건']);
   });
 
+  test('테이블 대상은 기본 키(컬럼 이름) · 외래 키(자식인 관계 수) 열을 보인다', async () => {
+    spec('/?view=물리');
+    const grid = await screen.findByRole('table', { name: '테이블 표' });
+    const headers = within(grid)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent);
+    expect(headers).toContain('기본 키');
+    expect(headers).toContain('외래 키');
+    const row = (await within(grid).findByText('account')).closest('tr')!;
+    expect(await within(row).findByText('col_c0')).toBeTruthy();
+    const child = within(grid).getByText('account_role').closest('tr')!;
+    // 기본 키 없음 · 관련 요구 없음, 외래 키 1(계정 → 계정 역할)
+    expect(within(child).getAllByText('없음')).toHaveLength(2);
+    expect(within(child).getByText('1')).toBeTruthy();
+  });
+
   test('[0048 5-13] 「컬럼」 대상에서 둘 다면 왼쪽 논리 이름 · 도메인, 오른쪽 물리 이름 · 데이터 타입', async () => {
     spec('/?sub=컬럼&view=둘다');
     const grid = await screen.findByRole('table', { name: '컬럼 표' });
     const headers = within(grid)
       .getAllByRole('columnheader')
       .map((cell) => cell.textContent);
-    expect(headers.slice(0, 5)).toEqual([
+    expect(headers.slice(0, 6)).toEqual([
       '테이블',
+      '키',
       '논리 이름',
-      '도메인',
+      '논리 자료형(도메인)',
       '물리 이름',
-      '데이터 타입',
+      '물리 데이터 타입',
     ]);
   });
 
@@ -247,9 +265,23 @@ describe('[0048 5-1] 테이블 정의서 — 대상 넷 · 둘 다', () => {
 });
 
 describe('[0048 7-8] 데이터 설계 현황 — 분류를 드러냄', () => {
-  test('주제 영역 미정 1 · 큰 주제 영역 1(주문 16)이 손댈 것에 보인다', async () => {
+  test('주제 영역 표(엔티티 많은 순) · 허브 엔티티 · 컬럼이 많은 테이블 · 논리 ↔ 물리 표가 보인다', async () => {
     open(() => <DataDesignOverview projectId="p1" />, '/');
-    const todo = await screen.findByRole('table', { name: '손댈 것 표' });
+    const areas = await screen.findByRole('table', { name: '주제 영역 표' });
+    await within(areas).findByRole('link', { name: '주문 — 그 영역의 관계 모델' });
+    expect(within(areas).getAllByRole('row')[1].textContent).toContain('주문');
+    expect(within(areas).getByRole('link', { name: '계정 — 그 영역의 관계 모델' })).toBeTruthy();
+    const hub = screen.getByRole('table', { name: '허브 엔티티 표' });
+    expect(await within(hub).findByText('테이블a1')).toBeTruthy();
+    const big = screen.getByRole('table', { name: '컬럼이 많은 테이블 표' });
+    expect(await within(big).findByText('60')).toBeTruthy(); // 둘 다 59 + 물리만 1
+    const reflect = screen.getByRole('table', { name: '논리 ↔ 물리 표' });
+    expect(await within(reflect).findByText('엔티티 → 테이블')).toBeTruthy();
+  });
+
+  test('주제 영역 미정 1 · 큰 주제 영역 1(주문 16)이 점검 목록에 걸린 수가 많은 차례로 보인다', async () => {
+    open(() => <DataDesignOverview projectId="p1" />, '/');
+    const todo = await screen.findByRole('list', { name: '점검 목록' });
     expect(await within(todo).findByText('주제 영역 미정')).toBeTruthy();
     expect(within(todo).getByText('큰 주제 영역')).toBeTruthy();
     expect(within(todo).getByText(/주문 16/)).toBeTruthy();

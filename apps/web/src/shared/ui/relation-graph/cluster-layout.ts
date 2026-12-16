@@ -54,6 +54,8 @@ export interface ClusterPolicy {
   hub?: number;
   /** 상자 수 상한 — 넘으면 이웃 무리를 무리마다 하나로 접는다 */
   cap?: number;
+  /** 무리를 넘는 선 — 'route'(기본) = 장애물을 피해 잇는다, 'chip' = 잇지 않고 무리 머리 칩 「↔ 이웃 영역 n」으로 센다(전체 보기) */
+  across?: 'route' | 'chip';
 }
 
 export interface ClusterInput {
@@ -63,6 +65,8 @@ export interface ClusterInput {
   /** 중심 보기의 중심 — 이웃 1단계만 놓고, 허브여도 선을 그린다 */
   focus?: string | null;
   policy?: ClusterPolicy;
+  /** 글 폭 재기(꼬리표 글이 상자에 들게 상자를 넓힌다) — 없으면 글자 수로 어림 */
+  measure?: (text: string) => number;
 }
 
 export interface ClusterPlacedNode {
@@ -85,6 +89,16 @@ export interface ClusterFrame {
   y: number;
   w: number;
   h: number;
+  /** 틀 안 상자 수(접은 묶음은 하나로) */
+  count: number;
+  /** 머리 높이 — 칩 줄이 있으면 한 줄 더 */
+  head: number;
+  /** 무리를 넘는 선 대신 보이는 이웃 무리(선 수 많은 차례) — `across: 'chip'`일 때 */
+  links: Array<{ id: string; label: string; count: number }>;
+  /** 상한을 넘어 이 무리에서 접은 상자 수 */
+  folded: number;
+  /** 선 없는 상자 칸의 머리 자리(틀 위에서부터) · 상자 수 — 없으면 없음 */
+  loose?: { y: number; count: number };
 }
 
 export interface ClusterPlacedEdge {
@@ -114,6 +128,8 @@ export interface ClusterLayout {
   tags: Record<string, string[]>;
   /** 꼬리표로 접은 선 */
   tagged: string[];
+  /** 무리 머리 칩으로 센 선(무리를 넘는 선 — `across: 'chip'`) */
+  chipped: string[];
   /** 배선하지 못한 선 — 그리지 않고 센다 */
   unrouted: string[];
   /** 상한을 넘어 접었는데도 넘음 */
@@ -138,12 +154,26 @@ const HEAD = 26;
 const GUTTER = 56;
 const LOOSE_GAP = 28;
 const LOOSE_HEAD = 42;
+/** 무리 머리 칩 줄 */
+const CHIP_ROW = 20;
 const PORT = 6;
 const INFLATE = 3;
 const BEND = 30;
 const CROSS = 160;
 const HEUR = 3;
 const HUB_DEFAULT = 10;
+/** 꼬리표 한 줄 높이 · 좌우 여백 */
+export const TAG_LINE = 16;
+const TAG_PAD = 20;
+/** 그림 둘레 여백 — 무리 밖 배선 길(거터 가운데)이 늘 그림 안에 들게. 선을 나중에 그어도 상자가 움직이지 않는다 */
+const MARGIN = GUTTER / 2 + 8;
+
+/** 글 폭 어림 — 한글 · 한자는 한 칸, 나머지는 0.6칸(글 크기 12) */
+function roughWidth(text: string): number {
+  let w = 0;
+  for (const ch of text) w += (ch.codePointAt(0) ?? 0) > 0x2e80 ? 12 : 7.2;
+  return w;
+}
 
 type Key = string | number;
 const now = () => globalThis.performance?.now() ?? 0;
@@ -349,6 +379,8 @@ interface Inner {
   w: number;
   h: number;
   paths: Map<string, Array<[number, number]>>;
+  /** 선 없는 상자 칸 머리의 자리(본문 위에서부터) · 수 */
+  loose?: { y: number; count: number };
 }
 
 /** 무리 안 — 덩이로 가르고 덩이마다 층 배치, 덩이를 선반에 채우고 선 없는 상자는 아래 칸에 */
@@ -430,6 +462,7 @@ function inner(ids: string[], edges: ClusterEdge[], box: Map<string, Prepared>):
       1,
       Math.min(loose.length, Math.max(fit, Math.ceil(Math.sqrt(loose.length)))),
     );
+    const looseAt = h ? h + 12 : 0;
     let yy = h ? h + LOOSE_HEAD : 18;
     for (let k = 0; k < loose.length; k += n) {
       const line = loose.slice(k, k + n);
@@ -438,6 +471,7 @@ function inner(ids: string[], edges: ClusterEdge[], box: Map<string, Prepared>):
     }
     w = Math.max(w, n * (cellW + LOOSE_GAP) - LOOSE_GAP);
     h = yy - 20;
+    return { pos, w, h, paths, loose: { y: looseAt, count: loose.length } };
   }
   return { pos, w, h, paths };
 }
@@ -802,7 +836,27 @@ function router(boxes: Map<string, Rect>, frames: Map<string, Rect>, groupOf: Ma
   };
 }
 
+/**
+ * 나눠 그리기 — 상자 · 틀 · 무리 안 선을 먼저 놓고(`current()`), 무리를 넘는 선은 `step`마다 정해진 시간만큼 잇는다.
+ * 선을 이어도 상자 자리는 바뀌지 않는다. 다 이으면 `clusterLayout`과 같은 결과
+ */
+export interface ClusterRun {
+  /** 지금까지의 결과 */
+  current(): ClusterLayout;
+  /** 남은 선을 잇는다 — `budget`ms를 넘으면 멈춤. 다 이었으면 true */
+  step(budget?: number): boolean;
+  /** 이을 선 수 · 이은 수 */
+  readonly total: number;
+  readonly done: number;
+}
+
 export function clusterLayout(input: ClusterInput): ClusterLayout {
+  const run = startClusterLayout(input);
+  while (!run.step(Number.POSITIVE_INFINITY));
+  return run.current();
+}
+
+export function startClusterLayout(input: ClusterInput): ClusterRun {
   const t0 = now();
   const hubLimit = input.policy?.hub ?? HUB_DEFAULT;
   const givenGroups = new Map((input.groups ?? []).map((g) => [g.id, g]));
@@ -913,6 +967,32 @@ export function clusterLayout(input: ClusterInput): ClusterLayout {
     lines.push({ ...e, id, from, to });
   }
 
+  // 전체 보기 — 무리를 넘는 선은 잇지 않고 칩으로 센다
+  const chipMode = input.policy?.across === 'chip';
+  const chipped: string[] = [];
+  const chipCount = new Map<string, Map<string, number>>();
+  if (chipMode) {
+    const keep: ClusterEdge[] = [];
+    for (const e of lines) {
+      const a = box.get(e.from)!.group;
+      const b = box.get(e.to)!.group;
+      if (a === b) {
+        keep.push(e);
+        continue;
+      }
+      chipped.push(e.id);
+      for (const [g, o] of [
+        [a, b],
+        [b, a],
+      ]) {
+        const m = chipCount.get(g) ?? new Map<string, number>();
+        m.set(o, (m.get(o) ?? 0) + 1);
+        chipCount.set(g, m);
+      }
+    }
+    lines.length = 0;
+    lines.push(...keep);
+  }
   const lineById = new Map(lines.map((l) => [l.id, l]));
   // 무리 가르기
   const members = new Map<string, string[]>();
@@ -924,6 +1004,19 @@ export function clusterLayout(input: ClusterInput): ClusterLayout {
   const openNames = groupNames.filter((g) => members.get(g)!.some((id) => inside.has(id)));
   const nearNames = groupNames.filter((g) => !openNames.includes(g));
   const groupOf = new Map([...shown].map((id) => [id, box.get(id)!.group]));
+  const labelOf = (g: string) =>
+    givenGroups.get(g)?.label ?? (g === CLUSTER_NONE ? '분류 없음' : g);
+  // 꼬리표 — 상자 아래 줄마다 하나. 글이 들게 상자를 넓히고 줄 수만큼 높인다(본문은 쓰는 화면이 넘긴 크기 그대로)
+  const measure = input.measure ?? roughWidth;
+  const tags: Record<string, string[]> = {};
+  for (const [id, list] of [...tagNames].sort((a, b) => compareKey(a[0], b[0]))) {
+    if (!shown.has(id)) continue;
+    const text = tagText(list);
+    tags[id] = text;
+    const b = box.get(id)!;
+    b.w = Math.max(b.w, Math.ceil(Math.max(...text.map(measure)) + TAG_PAD));
+    b.h += TAG_LINE * text.length;
+  }
   const tPrepare = now();
 
   // 무리 안
@@ -931,7 +1024,18 @@ export function clusterLayout(input: ClusterInput): ClusterLayout {
   for (const g of openNames) innerOf.set(g, inner(members.get(g)!, lines, box));
   const tLayers = now();
 
-  const frameSize = (i: Inner): [number, number] => [i.w + 2 * PAD, i.h + 2 * PAD + HEAD];
+  const foldedIn = new Map<string, number>();
+  for (const id of shown) {
+    const m = box.get(id)!.members;
+    if (m) foldedIn.set(box.get(id)!.group, (foldedIn.get(box.get(id)!.group) ?? 0) + m.length);
+  }
+  const headOf = (g: string) => HEAD + (chipCount.get(g)?.size || foldedIn.get(g) ? CHIP_ROW : 0);
+  const heads = new Map(groupNames.map((g) => [g, headOf(g)]));
+  const headFor = (i: Inner) => {
+    for (const [g, v] of innerOf) if (v === i) return heads.get(g)!;
+    return HEAD;
+  };
+  const frameSize = (i: Inner): [number, number] => [i.w + 2 * PAD, i.h + 2 * PAD + headFor(i)];
   const at = new Map<string, [number, number]>();
   const links = new Map<string, number>();
   for (const e of lines) {
@@ -946,7 +1050,8 @@ export function clusterLayout(input: ClusterInput): ClusterLayout {
   const absolute = (g: string, origin: [number, number]) => {
     const i = innerOf.get(g)!;
     const out = new Map<string, number>();
-    for (const [id, [, y]] of i.pos) out.set(id, origin[1] + PAD + HEAD + y + box.get(id)!.h / 2);
+    for (const [id, [, y]] of i.pos)
+      out.set(id, origin[1] + PAD + heads.get(g)! + y + box.get(id)!.h / 2);
     return out;
   };
   if (nearNames.length) {
@@ -1012,14 +1117,33 @@ export function clusterLayout(input: ClusterInput): ClusterLayout {
   const paths: ClusterPlacedEdge[] = [];
   for (const g of groupNames) {
     const i = innerOf.get(g)!;
-    const [ox, oy] = at.get(g)!;
+    const [ax, ay] = at.get(g)!;
+    const ox = ax + MARGIN;
+    const oy = ay + MARGIN;
     const [fw, fh] = frameSize(i);
-    const label = givenGroups.get(g)?.label ?? (g === CLUSTER_NONE ? '분류 없음' : g);
-    frames.push({ id: g, label, open: openNames.includes(g), x: ox, y: oy, w: fw, h: fh });
+    const label = labelOf(g);
+    const head = heads.get(g)!;
+    const chips = [...(chipCount.get(g) ?? new Map<string, number>())]
+      .sort((a, b) => b[1] - a[1] || compareKey(a[0], b[0]))
+      .map(([id, count]) => ({ id, label: labelOf(id), count }));
+    frames.push({
+      id: g,
+      label,
+      open: openNames.includes(g),
+      x: ox,
+      y: oy,
+      w: fw,
+      h: fh,
+      count: i.pos.size,
+      head,
+      links: chips,
+      folded: foldedIn.get(g) ?? 0,
+      ...(i.loose ? { loose: { y: PAD + head + i.loose.y, count: i.loose.count } } : {}),
+    });
     frameRects.set(g, { x: ox, y: oy, w: fw, h: fh });
     for (const [id, [x, y]] of i.pos) {
       const b = box.get(id)!;
-      const rect = { x: ox + PAD + x, y: oy + PAD + HEAD + y, w: b.w, h: b.h };
+      const rect = { x: ox + PAD + x, y: oy + PAD + head + y, w: b.w, h: b.h };
       boxes.set(id, rect);
       placed.push({
         id,
@@ -1036,13 +1160,13 @@ export function clusterLayout(input: ClusterInput): ClusterLayout {
         from: e.from,
         to: e.to,
         across: false,
-        points: pts.map(([x, y]) => [ox + PAD + x, oy + PAD + HEAD + y]),
+        points: pts.map(([x, y]) => [ox + PAD + x, oy + PAD + head + y]),
       });
     }
   }
   const tPlace = now();
 
-  // 자기 참조 · 무리를 넘는 선
+  // 자기 참조 — 상자 오른쪽 고리
   const unrouted: string[] = [];
   const route = router(boxes, frameRects, groupOf);
   const selfCount = new Map<string, number>();
@@ -1071,56 +1195,71 @@ export function clusterLayout(input: ClusterInput): ClusterLayout {
     }
     pending.push(e);
   }
+  // 무리를 넘는 선 — 짧은 선부터
   const span = (e: ClusterEdge) => {
     const a = boxes.get(e.from)!;
     const b = boxes.get(e.to)!;
     return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
   };
   pending.sort((a, b) => span(a) - span(b) || edgeOrder(a, b));
-  for (const e of pending) {
-    const pts = route(e.from, e.to);
-    if (!pts) unrouted.push(e.id);
-    else paths.push({ id: e.id, from: e.from, to: e.to, across: true, points: pts });
-  }
-  paths.sort((a, b) => compareKey(a.id, b.id));
-  const tRoute = now();
+  let next = 0;
+  let routeTime = 0;
+  const frameRight = Math.max(0, ...frames.map((f) => f.x + f.w)) + MARGIN;
+  const frameBottom = Math.max(0, ...frames.map((f) => f.y + f.h)) + MARGIN;
+  const sortedNodes = placed.sort((a, b) => compareKey(a.id, b.id));
+  const hubList = [...hubs].sort(compareKey);
+  const taggedList = tagged.sort(compareKey);
 
-  const corners = paths.flatMap((p) => p.points);
-  const width = Math.max(0, ...frames.map((f) => f.x + f.w), ...corners.map((p) => p[0] + 4));
-  const height = Math.max(0, ...frames.map((f) => f.y + f.h), ...corners.map((p) => p[1] + 4));
-  const minX = Math.min(0, ...frames.map((f) => f.x), ...corners.map((p) => p[0] - 4));
-  const minY = Math.min(0, ...frames.map((f) => f.y), ...corners.map((p) => p[1] - 4));
-  if (minX < 0 || minY < 0) {
-    for (const n of placed) {
-      n.x -= minX;
-      n.y -= minY;
-    }
-    for (const f of frames) {
-      f.x -= minX;
-      f.y -= minY;
-    }
-    for (const p of paths) p.points = p.points.map(([x, y]) => [x - minX, y - minY]);
-  }
-  const tags: Record<string, string[]> = {};
-  for (const [id, list] of [...tagNames].sort((a, b) => compareKey(a[0], b[0])))
-    if (shown.has(id)) tags[id] = tagText(list);
+  const current = (): ClusterLayout => {
+    const edges = [...paths].sort((a, b) => compareKey(a.id, b.id));
+    let width = frameRight;
+    let height = frameBottom;
+    for (const p of edges)
+      for (const [x, y] of p.points) {
+        if (x + 4 > width) width = x + 4;
+        if (y + 4 > height) height = y + 4;
+      }
+    return {
+      nodes: sortedNodes,
+      frames,
+      edges,
+      hubs: hubList,
+      tags,
+      tagged: taggedList,
+      chipped: [...chipped].sort(compareKey),
+      unrouted: [...unrouted].sort(compareKey),
+      over,
+      width,
+      height,
+      timings: {
+        prepare: tPrepare - t0,
+        layers: tLayers - tPrepare,
+        place: tPlace - tLayers,
+        route: routeTime,
+        total: tPlace - t0 + routeTime,
+      },
+    };
+  };
+
   return {
-    nodes: placed.sort((a, b) => compareKey(a.id, b.id)),
-    frames,
-    edges: paths,
-    hubs: [...hubs].sort(compareKey),
-    tags,
-    tagged: tagged.sort(compareKey),
-    unrouted: unrouted.sort(compareKey),
-    over,
-    width: width - minX,
-    height: height - minY,
-    timings: {
-      prepare: tPrepare - t0,
-      layers: tLayers - tPrepare,
-      place: tPlace - tLayers,
-      route: tRoute - tPlace,
-      total: tRoute - t0,
+    current,
+    step(budget = 12) {
+      const start = now();
+      while (next < pending.length) {
+        const e = pending[next++];
+        const pts = route(e.from, e.to);
+        if (!pts) unrouted.push(e.id);
+        else paths.push({ id: e.id, from: e.from, to: e.to, across: true, points: pts });
+        if (now() - start >= budget) break;
+      }
+      routeTime += now() - start;
+      return next >= pending.length;
+    },
+    get total() {
+      return pending.length;
+    },
+    get done() {
+      return next;
     },
   };
 }

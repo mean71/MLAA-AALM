@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest';
 
 import {
   clusterLayout,
+  startClusterLayout,
+  TAG_LINE,
   type ClusterEdge,
   type ClusterInput,
   type ClusterLayout,
@@ -307,5 +309,62 @@ describe('clusterLayout', () => {
     const ratio = layout.width / layout.height;
     expect(ratio).toBeGreaterThanOrEqual(0.6);
     expect(ratio).toBeLessThanOrEqual(1.8);
+  });
+  test('나눠 그리기 — 상자가 먼저 놓이고, 선을 이어도 상자는 제자리, 끝 결과는 한 번에 한 것과 같음', () => {
+    const input = sample();
+    const run = startClusterLayout(input);
+    const first = run.current();
+    expect(first.nodes.length).toBe(clusterLayout(input).nodes.length);
+    expect(first.edges.every((e) => !e.across)).toBe(true);
+    let rounds = 0;
+    while (!run.step(0)) rounds++;
+    expect(rounds).toBeGreaterThan(0);
+    expect(run.done).toBe(run.total);
+    const last = run.current();
+    expect(last.nodes).toEqual(first.nodes);
+    expect(shape(last)).toEqual(shape(clusterLayout(input)));
+  });
+
+  test('꼬리표 — 글이 들게 상자를 넓히고 줄 수만큼 높인다', () => {
+    const input = withHub();
+    const long = {
+      ...input,
+      nodes: input.nodes.map((n) =>
+        n.id === 'hub' ? { ...n, label: '아주 긴 허브 이름입니다' } : n,
+      ),
+    };
+    const layout = clusterLayout({ ...long, measure: (text) => text.length * 10 });
+    const c1 = layout.nodes.find((n) => n.id === 'c1')!;
+    expect(c1.w).toBeGreaterThanOrEqual('↑ 아주 긴 허브 이름입니다'.length * 10);
+    expect(c1.h).toBe(64 + TAG_LINE);
+  });
+  test('전체 보기 칩 — 무리를 넘는 선은 잇지 않고 무리 머리 칩으로 센다', () => {
+    const input = sample();
+    const layout = clusterLayout({ ...input, policy: { across: 'chip' } });
+    expect(layout.chipped.sort()).toEqual(['x1', 'x2', 'x3']);
+    expect(layout.edges.some((e) => e.across)).toBe(false);
+    const g1 = layout.frames.find((f) => f.id === 'G-01')!;
+    expect(g1.links.map((l) => [l.id, l.count])).toEqual([
+      ['G-02', 1],
+      ['G-03', 1],
+    ]);
+    expect(g1.head).toBeGreaterThan(layout.frames.length ? 26 : 0);
+    const accounted = [
+      ...layout.edges.map((e) => e.id),
+      ...layout.tagged,
+      ...layout.chipped,
+      ...layout.unrouted,
+    ].sort();
+    expect(accounted).toEqual(input.edges.map((e) => e.id).sort());
+    expect(overlapCount(layout)).toBe(0);
+  });
+
+  test('틀 — 상자 수 · 선 없는 상자 칸 자리', () => {
+    const layout = clusterLayout(sample());
+    const g1 = layout.frames.find((f) => f.id === 'G-01')!;
+    expect(g1.count).toBe(8);
+    expect(g1.loose?.count).toBe(2);
+    const loose = layout.nodes.filter((n) => ['G-01-7', 'G-01-8'].includes(n.id));
+    for (const n of loose) expect(n.y).toBeGreaterThan(g1.y + g1.loose!.y);
   });
 });

@@ -23,6 +23,13 @@ import {
   type GraphTone,
   type Orientation,
 } from './layout';
+import {
+  startClusterLayout,
+  type ClusterFrame,
+  type ClusterGroup,
+  type ClusterLayout,
+  type ClusterPolicy,
+} from './cluster-layout';
 import { openScale } from './view';
 
 /** 상자 종류마다 바탕 · 테두리 — 디자인 토큰만. 색만으로 가르지 않게 상자에 종류 글을 늘 함께 적는다 */
@@ -67,6 +74,124 @@ export const DETAIL_STEPS = { labelOnly: 0.6, boxOnly: 0.35 } as const;
 /** 선 위 짧은 글을 보이는 조건[가설 — 실측 뒤 고침] */
 export const SHORT_LABELS = { scale: 0.9, edges: 40 } as const;
 
+/** 무리 배치 — 상자 크기 · 무리 · 정책을 넘기면 띠 배치 대신 무리 배치로 그린다 */
+export interface GraphCluster {
+  /** 무리(상자의 `band`가 무리 열쇠). `open`이 하나라도 있으면 그 무리만 연 범위 */
+  groups?: readonly ClusterGroup[];
+  policy?: ClusterPolicy;
+  /** 중심 보기의 중심 */
+  focus?: string | null;
+  /** 상자 크기 — 본문 줄 수로 쓰는 화면이 계산(없으면 184 × 64) */
+  size?: (node: GraphNode) => { w: number; h: number };
+  /** 무리 머리 칩을 누르면 — 두 무리만 연 보기로 */
+  onOpenGroups?: (ids: [string, string]) => void;
+}
+
+/** 선 없는 상자 칸의 머리 글 */
+export const LOOSE_TITLE = '이 영역 안의 선 없음 — 서브타입 · 영역 밖과만 이어짐';
+/** 배선을 틈마다 나눠 하는 시간(ms) — 화면이 멈추지 않게 */
+const ROUTE_SLICE = 12;
+
+interface ClusterView {
+  layout: GraphLayout;
+  frames: ClusterFrame[];
+  unrouted: string[];
+  total: number;
+  done: number;
+}
+
+/** 무리 배치를 틈마다 나눠 계산 — 상자 · 틀은 처음 그림부터, 무리를 넘는 선은 이어지는 대로 */
+function useClusterView(
+  cluster: GraphCluster | undefined,
+  nodes: readonly GraphNode[],
+  edges: readonly GraphEdge[],
+): ClusterView | null {
+  const run = useMemo(() => {
+    if (!cluster) return null;
+    const run = startClusterLayout({
+      nodes: nodes.map((n) => {
+        const size = cluster.size?.(n);
+        return { id: n.id, key: n.key, label: n.label, group: n.band, w: size?.w, h: size?.h };
+      }),
+      edges: edges.map((e) => ({ id: e.id, from: e.from, to: e.to, number: e.number })),
+      groups: cluster.groups,
+      focus: cluster.focus,
+      policy: cluster.policy,
+    });
+    run.step(ROUTE_SLICE);
+    return run;
+  }, [cluster, nodes, edges]);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!run || run.done >= run.total) return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const go = () => {
+      if (!alive) return;
+      const finished = run.step(ROUTE_SLICE);
+      setTick((n) => n + 1);
+      if (!finished) timer = setTimeout(go, 0);
+    };
+    timer = setTimeout(go, 0);
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [run]);
+  return useMemo(() => {
+    if (!run) return null;
+    void tick;
+    return { ...toGraphLayout(run.current(), nodes, edges), total: run.total, done: run.done };
+  }, [run, tick, nodes, edges]);
+}
+
+/** 무리 배치 결과를 그림 면이 그리는 꼴로 — 상자 · 선은 받은 것의 뜻을 그대로 잇고 자리만 더함 */
+function toGraphLayout(
+  result: ClusterLayout,
+  nodes: readonly GraphNode[],
+  edges: readonly GraphEdge[],
+): Omit<ClusterView, 'total' | 'done'> {
+  const nodeById = new Map(nodes.map((n) => [n.id, n]));
+  const edgeById = new Map(edges.map((e) => [e.id, e]));
+  const placed = result.nodes.map((p) => {
+    const given = nodeById.get(p.id);
+    const base: GraphNode = given ?? {
+      id: p.id,
+      label: p.label,
+      kind: '접은 묶음',
+      band: p.group,
+      tone: 'fold',
+    };
+    const tags = result.tags[p.id];
+    return { ...base, ...(tags ? { tags } : {}), x: p.x, y: p.y, w: p.w, h: p.h };
+  });
+  const placedEdges = result.edges.map((e) => {
+    // 접은 묶음으로 합친 선은 번호가 없다(짝 표의 줄이 여럿)
+    const base: GraphEdge = edgeById.get(e.id) ?? { id: e.id, from: e.from, to: e.to, number: 0 };
+    const mid = Math.max(0, Math.floor((e.points.length - 1) / 2));
+    const a = e.points[mid];
+    const b = e.points[Math.min(e.points.length - 1, mid + 1)];
+    return {
+      ...base,
+      from: e.from,
+      to: e.to,
+      points: e.points,
+      at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as [number, number],
+    };
+  });
+  return {
+    layout: {
+      nodes: placed,
+      bands: [],
+      edges: placedEdges,
+      width: result.width,
+      height: result.height,
+    },
+    frames: result.frames,
+    unrouted: result.unrouted,
+  };
+}
+
 const KEYS: Record<string, Direction> = {
   ArrowUp: 'up',
   ArrowDown: 'down',
@@ -98,6 +223,8 @@ export function RelationGraph({
   onZoom,
   layout: givenLayout,
   notation,
+  cluster,
+  renderBody,
 }: {
   /** 그림 이름 — 대체 글의 머리 */
   title: string;
@@ -120,11 +247,32 @@ export function RelationGraph({
   layout?: GraphLayout;
   /** ③ 표기 — 선 끝 표지 */
   notation?: GraphNotation;
+  /** 무리 배치 — 주면 띠 배치 대신 무리 배치(무리 틀 · 꼬리표 · 배선 못 한 선) */
+  cluster?: GraphCluster;
+  /** 상자 본문 — 머리 아래 칸(줄 · 구획)을 쓰는 화면이 그린다. 본문 안에 단추를 두지 않는다 */
+  renderBody?: (node: GraphNode, detail: 'box' | 'label' | 'full') => ReactNode;
 }) {
-  const layout = useMemo(
-    () => givenLayout ?? layoutGraph(nodes, edges, bands ?? [], { orientation, boxWidth, wrap }),
-    [givenLayout, nodes, edges, bands, orientation, boxWidth, wrap],
+  const clusterView = useClusterView(cluster, nodes, edges);
+  const banded = useMemo(
+    () =>
+      clusterView || givenLayout
+        ? null
+        : layoutGraph(nodes, edges, bands ?? [], { orientation, boxWidth, wrap }),
+    [clusterView, givenLayout, nodes, edges, bands, orientation, boxWidth, wrap],
   );
+  const layout = clusterView?.layout ?? givenLayout ?? banded!;
+  const [showUnrouted, setShowUnrouted] = useState(false);
+  const unroutedEnds = useMemo(() => {
+    const ends = new Set<string>();
+    if (!clusterView) return ends;
+    const lost = new Set(clusterView.unrouted);
+    for (const e of edges)
+      if (lost.has(e.id)) {
+        ends.add(e.from);
+        ends.add(e.to);
+      }
+    return ends;
+  }, [clusterView, edges]);
   const uid = useId().replace(/:/g, '');
   const markerId = (name: string, on: boolean) => `rg-${uid}-${name}${on ? '-on' : ''}`;
   const markerUrl = (name: string | null | undefined, on: boolean) =>
@@ -227,7 +375,15 @@ export function RelationGraph({
   const near = useMemo(() => neighborhood(edges, selected), [edges, selected]);
   const names = useMemo(() => new Map(nodes.map((n) => [n.id, n.label])), [nodes]);
   const current = focus ?? selected ?? layout.nodes[0]?.id ?? null;
-  const alt = `${title} — 상자 ${nodes.length} · 선 ${edges.length}`;
+  const unroutedCount = clusterView?.unrouted.length ?? 0;
+  const routing = clusterView !== null && clusterView.done < clusterView.total;
+  const alt = `${title} — 상자 ${nodes.length} · 선 ${edges.length}${unroutedCount ? ` · 배선 못 한 선 ${unroutedCount}` : ''}`;
+  // 찾은 상자로 화면을 옮긴다(무리 배치 — 큰 그림)
+  const firstHit = highlight && highlight.size ? [...highlight][0] : null;
+  useEffect(() => {
+    if (!cluster || !firstHit) return;
+    boxes.current.get(firstHit)?.scrollIntoView?.({ block: 'center', inline: 'center' });
+  }, [cluster, firstHit]);
 
   const choose = (id: string | null) => {
     onSelect(id);
@@ -304,6 +460,21 @@ export function RelationGraph({
             · 그림이 칸보다 큼 — 끌어 옮기거나 [화면에 맞춤]으로 전체를 봅니다
           </span>
         ) : null}
+        {routing ? (
+          <span className="text-text-muted" role="status">
+            선 잇는 중 {clusterView.done}/{clusterView.total}
+          </span>
+        ) : null}
+        {!routing && unroutedCount > 0 ? (
+          <button
+            type="button"
+            aria-pressed={showUnrouted}
+            onClick={() => setShowUnrouted((on) => !on)}
+            className="rounded-md border border-tone-warning-border bg-tone-warning-bg px-2 text-tone-warning-fg aria-pressed:border-2"
+          >
+            배선 못 한 선 {unroutedCount}
+          </button>
+        ) : null}
       </div>
       <div
         ref={frame}
@@ -344,6 +515,39 @@ export function RelationGraph({
                     color: 'var(--mlaa-color-brand-primary)',
                   })}
                 </defs>
+                {clusterView?.frames.map((f) => (
+                  <g key={f.id || 'none'}>
+                    <rect
+                      x={f.x + 0.5}
+                      y={f.y + 0.5}
+                      width={f.w - 1}
+                      height={f.h - 1}
+                      rx={8}
+                      fill="var(--mlaa-color-frame-raised)"
+                      stroke="var(--mlaa-color-surface-border)"
+                      strokeDasharray={f.open ? undefined : '6 4'}
+                    />
+                    <text
+                      x={f.x + 12}
+                      y={f.y + 18}
+                      fill="var(--mlaa-color-text-muted)"
+                      fontSize="var(--mlaa-font-size-sm)"
+                      fontWeight={700}
+                    >
+                      {f.label} · {f.count}
+                    </text>
+                    {f.loose ? (
+                      <text
+                        x={f.x + 16}
+                        y={f.y + f.loose.y + 14}
+                        fill="var(--mlaa-color-text-muted)"
+                        fontSize="var(--mlaa-font-size-xs)"
+                      >
+                        {LOOSE_TITLE}
+                      </text>
+                    ) : null}
+                  </g>
+                ))}
                 {layout.bands.map((band) => (
                   <g key={band.id || 'none'}>
                     <rect
@@ -386,24 +590,30 @@ export function RelationGraph({
                           on,
                         )}
                       />
-                      <circle
-                        cx={edge.at[0]}
-                        cy={edge.at[1]}
-                        r={9}
-                        fill="var(--mlaa-color-surface-raised)"
-                        stroke={
-                          on ? 'var(--mlaa-color-brand-primary)' : 'var(--mlaa-color-text-muted)'
-                        }
-                      />
-                      <text
-                        x={edge.at[0]}
-                        y={edge.at[1] + 3.5}
-                        textAnchor="middle"
-                        fontSize="var(--mlaa-font-size-xs)"
-                        fill="var(--mlaa-color-text-default)"
-                      >
-                        {edge.number}
-                      </text>
+                      {edge.number ? (
+                        <>
+                          <circle
+                            cx={edge.at[0]}
+                            cy={edge.at[1]}
+                            r={9}
+                            fill="var(--mlaa-color-surface-raised)"
+                            stroke={
+                              on
+                                ? 'var(--mlaa-color-brand-primary)'
+                                : 'var(--mlaa-color-text-muted)'
+                            }
+                          />
+                          <text
+                            x={edge.at[0]}
+                            y={edge.at[1] + 3.5}
+                            textAnchor="middle"
+                            fontSize="var(--mlaa-font-size-xs)"
+                            fill="var(--mlaa-color-text-default)"
+                          >
+                            {edge.number}
+                          </text>
+                        </>
+                      ) : null}
                       {showShort && edge.short ? (
                         <text
                           x={edge.at[0] + 12}
@@ -421,11 +631,43 @@ export function RelationGraph({
                   );
                 })}
               </svg>
+              {clusterView?.frames.map((f) =>
+                f.links.length || f.folded ? (
+                  <div
+                    key={`chips-${f.id}`}
+                    className="absolute flex flex-wrap items-center gap-1 text-xs text-text-muted"
+                    style={{ left: f.x + 12, top: f.y + 24, maxWidth: f.w - 24 }}
+                  >
+                    {f.folded ? <span>접은 상자 {f.folded}</span> : null}
+                    {f.links.slice(0, 3).map((link) =>
+                      cluster?.onOpenGroups ? (
+                        <button
+                          key={link.id}
+                          type="button"
+                          onClick={() => cluster.onOpenGroups?.([f.id, link.id])}
+                          className="rounded-sm border border-surface-border bg-surface-raised px-1 hover:bg-state-hover"
+                        >
+                          ↔ {link.label} {link.count}
+                        </button>
+                      ) : (
+                        <span
+                          key={link.id}
+                          className="rounded-sm border border-surface-border bg-surface-raised px-1"
+                        >
+                          ↔ {link.label} {link.count}
+                        </span>
+                      ),
+                    )}
+                    {f.links.length > 3 ? <span>외 {f.links.length - 3}</span> : null}
+                  </div>
+                ) : null,
+              )}
               {layout.nodes.map((node) => {
                 const on = node.id === selected;
                 const neighbor = near.nodes.has(node.id);
                 const dim = selected !== null && !on && !neighbor;
-                const hit = highlight?.has(node.id) ?? false;
+                const hit =
+                  (highlight?.has(node.id) ?? false) || (showUnrouted && unroutedEnds.has(node.id));
                 return (
                   <button
                     key={node.id}
@@ -442,7 +684,8 @@ export function RelationGraph({
                     onFocus={() => setFocus(node.id)}
                     onKeyDown={(event) => onKey(event, node.id)}
                     className={cn(
-                      'absolute flex flex-col items-start justify-center gap-0.5 overflow-hidden rounded-md border px-2 py-1 text-left shadow-sm transition-opacity',
+                      'absolute flex flex-col items-start gap-0.5 overflow-hidden rounded-md border px-2 py-1 text-left shadow-sm transition-opacity',
+                      renderBody ? 'justify-start' : 'justify-center',
                       TONE[node.tone ?? 'plain'],
                       on && 'ring-2 ring-brand-primary',
                       hit && 'border-2 border-tone-warning-border',
@@ -460,20 +703,37 @@ export function RelationGraph({
                         ) : null}
                       </span>
                     )}
-                    {detail === 'full' ? (
-                      <small className="w-full truncate text-sm text-text-muted">
-                        [{node.kind}]
-                      </small>
-                    ) : null}
-                    {detail === 'full' && node.sub ? (
-                      <small className="w-full truncate text-sm text-text-default">
-                        {node.sub}
-                      </small>
-                    ) : null}
+                    {renderBody ? (
+                      renderBody(node, detail)
+                    ) : (
+                      <>
+                        {detail === 'full' ? (
+                          <small className="w-full truncate text-sm text-text-muted">
+                            [{node.kind}]
+                          </small>
+                        ) : null}
+                        {detail === 'full' && node.sub ? (
+                          <small className="w-full truncate text-sm text-text-default">
+                            {node.sub}
+                          </small>
+                        ) : null}
+                      </>
+                    )}
                     {detail === 'full' && node.tags?.length ? (
-                      <small className="w-full truncate text-xs text-text-muted">
-                        {node.tags.join(' · ')}
-                      </small>
+                      clusterView ? (
+                        node.tags.map((tag) => (
+                          <small
+                            key={tag}
+                            className="w-full whitespace-nowrap text-xs leading-4 text-text-muted"
+                          >
+                            {tag}
+                          </small>
+                        ))
+                      ) : (
+                        <small className="w-full truncate text-xs text-text-muted">
+                          {node.tags.join(' · ')}
+                        </small>
+                      )
                     ) : null}
                   </button>
                 );

@@ -396,6 +396,13 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     await expect(
       member.getByRole('button', { name: '단계 개발 — 작업 0건 펼치기' }),
     ).toBeDisabled();
+    // 개요 수준 [0046 6-6] — 「단계」는 단계 머리줄만, 「전체」로 돌리면 작업 줄이 다시 보인다
+    const outline = member.getByRole('group', { name: '개요 수준' });
+    await outline.getByRole('radio', { name: '단계' }).check();
+    await expect(row).toHaveCount(0);
+    await expect(member.getByRole('button', { name: '단계 설계 — 작업 3건 펼치기' })).toBeVisible();
+    await outline.getByRole('radio', { name: '전체' }).check();
+    await expect(row.first()).toBeVisible();
     // 임계 경로 — 끝 날짜를 정하는 가장 긴 줄기
     await member.getByLabel('임계 경로').check();
     await expect(member.getByText(/가장 긴 줄기 — 작업 2건/)).toBeVisible();

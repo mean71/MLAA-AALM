@@ -16,6 +16,54 @@ let trashedAt: string | undefined;
 /** 책임 배정에서 정한 담당 — 연결된 업무 계정이 없는 구성원이면 서버가 담당으로 보이지 않는다 */
 let assignedTo: string | null = null;
 let linked = true;
+/** 작업이 많은 프로젝트 — 있으면 작업 목록을 이것에서 쪽으로 잘라 준다(상태 거르기만 알아듣는다) */
+let big: Array<Record<string, unknown>> | null = null;
+
+/** 요약 셋 · 작업 패키지 240(요약마다 80) — 같은 요약 안은 앞 패키지를 기다리고, 2.1은 1.80을 기다린다 */
+function bigProject(): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = [];
+  for (let s = 1; s <= 3; s += 1) {
+    out.push({
+      ...TOP,
+      id: `s${s}`,
+      no: `WBS-S${s}`,
+      title: `요약 ${s}`,
+      wbs_no: String(s),
+      phase: '설계',
+      field_values: { 'wbs.name': `요약 ${s}`, 'wbs.level': '요약' },
+      overdue: false,
+      children_done: 0,
+      children_left: 80,
+      actual_start: undefined,
+    });
+    for (let n = 1; n <= 80; n += 1) {
+      const day = String(1 + ((n + s * 3) % 27)).padStart(2, '0');
+      out.push({
+        ...CHILD,
+        id: `p${s}-${n}`,
+        no: `WBS-${s}-${n}`,
+        title: `패키지 ${s}-${n}`,
+        wbs_no: `${s}.${n}`,
+        phase: '설계',
+        status: s === 1 && n === 5 ? '진행 중' : '다음 예정',
+        field_values: {
+          'wbs.name': `패키지 ${s}-${n}`,
+          'wbs.level': '작업 패키지',
+          'wbs.parent': `s${s}`,
+          'wbs.start_plan': `2026-12-${day}`,
+          'wbs.due': `2026-12-${day}`,
+        },
+        predecessors:
+          n > 1
+            ? [{ id: `p${s}-${n - 1}`, wbs_no: `${s}.${n - 1}`, kind: '실행 선행' }]
+            : s === 2
+              ? [{ id: 'p1-80', wbs_no: '1.80', kind: '실행 선행' }]
+              : [],
+      });
+    }
+  }
+  return out;
+}
 
 const TOP = {
   id: 'w1',
@@ -92,7 +140,16 @@ const adapter: AxiosAdapter = (config) => {
       { id: 'a1', mem_id: 'm1', member_name: '한지우' },
       { id: 'a2', mem_id: 'm2', member_name: '박서연' },
     ]);
-  else if (path === '/api/v1/projects/p1/work-items') {
+  else if (path === '/api/v1/projects/p1/work-items' && big) {
+    const status = query
+      .getAll('filter')
+      .find((rule) => rule.startsWith('status:eq:'))
+      ?.slice('status:eq:'.length);
+    const rows = status ? big.filter((row) => row.status === status) : big;
+    const size = Number(query.get('size') ?? 50);
+    const at = (Number(query.get('page') ?? 1) - 1) * size;
+    data = { items: rows.slice(at, at + size), total: rows.length, page: 1, size };
+  } else if (path === '/api/v1/projects/p1/work-items') {
     const filter = query.getAll('filter');
     if (filter.includes('parent:eq:none')) data = page([TOP]);
     else if (filter.includes('parent:eq:w1')) data = page([CHILD]);
@@ -163,6 +220,7 @@ beforeEach(() => {
   trashedAt = undefined;
   assignedTo = null;
   linked = true;
+  big = null;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -449,8 +507,8 @@ test('보기 — 보기 값 없이 열면 간트로 열리고, 계층을 접지 
   expect(read?.query.get('page')).toBe('1');
   // 착수한 작업에는 실제 시작부터 오늘까지의 진한 막대가 따로 놓인다
   expect(view.container.querySelectorAll('[data-progress]')).toHaveLength(1);
-  // 기간이 빈 작업은 막대 대신 글로
-  expect(screen.getByText('날짜 없음')).toBeInTheDocument();
+  // 기간이 빈 작업은 막대 대신 글로 — 그 작업에 닿는 의존 수도 함께(선을 그릴 막대가 없다)
+  expect(screen.getByText('날짜 없음 · 의존 1')).toBeInTheDocument();
   // 묶음 머리를 접으면 하위 작업 줄이 빠진다
   fireEvent.click(screen.getByRole('button', { name: '1 로그인 묶음 접기' }));
   expect(screen.queryByRole('button', { name: /로그인 시험 · 시작 예정/ })).not.toBeInTheDocument();
@@ -473,6 +531,55 @@ test('보기 — 주소의 view=net으로 열면 네트워크가 작업을 상�
   expect(screen.queryByRole('table', { name: '작업 표' })).not.toBeInTheDocument();
   fireEvent.click(within(figure).getByRole('button', { name: /^1 로그인 —/ }));
   expect(await screen.findByRole('complementary', { name: '고른 작업' })).toBeInTheDocument();
+});
+
+test('[0046 6-6] 그림 — 작업이 200을 넘어도 쪽으로 나누지 않고 끝까지 읽어, 개요 수준 「요약 작업」으로 연다', async () => {
+  big = bigProject();
+  show('/projects/p1/work');
+  await waitFor(() => expect(screen.getByRole('radio', { name: '요약 작업' })).toBeChecked());
+  // 쪽 1 · 2 · 3을 100건씩 읽어 합친다
+  await screen.findByRole('button', { name: '1 요약 1 묶음 펼치기' });
+  const pages = listCalls()
+    .filter((call) => call.query.get('size') === '100')
+    .map((call) => call.query.get('page'));
+  expect([...new Set(pages)].sort()).toEqual(['1', '2', '3']);
+  // 장 넘김 · 내부 사정 글은 없다
+  expect(screen.queryByRole('button', { name: '다음 장' })).not.toBeInTheDocument();
+  for (const text of [/그리지 않았습니다/, /한 장에/, /이 장에서/, /\d+장 —/])
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+  // 의존 238은 모두 어딘가에 보인다 — 요약 안끼리는 묶음 안, 1.80 → 2.1은 묶음 막대 사이 선
+  expect(
+    screen.getByText(/의존 238 — 선 1 · 그 가운데 접힌 묶음으로 1 · 접힌 묶음 안 237/),
+  ).toBeInTheDocument();
+  expect(screen.getAllByText('안쪽 의존 79')).toHaveLength(3);
+  // 개요 수준 「전체」 — 작업 줄이 펼쳐진다
+  fireEvent.click(
+    within(screen.getByRole('group', { name: '개요 수준' })).getByRole('radio', { name: '전체' }),
+  );
+  expect(
+    (await screen.findAllByRole('button', { name: /^1\.1 패키지 1-1 · 시작 예정/ }))[0],
+  ).toBeInTheDocument();
+  expect(screen.getByText(/의존 238 — 선 238$|의존 238 — 선 238\./)).toBeInTheDocument();
+});
+
+test('[0046 6-7] 그림 — 거르기로 빠진 작업으로 가는 의존은 줄 끝 표지로 남고, 누르면 그 작업을 고른다', async () => {
+  big = bigProject();
+  show('/projects/p1/work');
+  await screen.findByRole('button', { name: '1 요약 1 묶음 펼치기' });
+  fireEvent.click(screen.getByRole('button', { name: /조건 더 보기/ }));
+  fireEvent.change(screen.getByRole('combobox', { name: '상태' }), {
+    target: { value: '진행 중' },
+  });
+  const edge = await screen.findByRole('button', {
+    name: '앞 작업 1 · 뒤 작업 1 — 보이지 않는 작업 보기',
+  });
+  fireEvent.click(edge);
+  const region = screen.getByRole('region', { name: '지금 줄에 없는 앞 · 뒤 작업' });
+  fireEvent.click(within(region).getByRole('button', { name: '1.4 패키지 1-4' }));
+  expect(await screen.findByRole('complementary', { name: '고른 작업' })).toBeInTheDocument();
+  // 임계 경로는 거르기와 상관없이 모든 작업으로 셈한다
+  fireEvent.click(screen.getByLabelText('임계 경로'));
+  expect(screen.getByText(/가장 긴 줄기 — 작업 \d+건/)).toBeInTheDocument();
 });
 
 test('책임 배정 — 작업 × 구성원 행렬에서 칸을 눌러 담당을 정하고, 담당인 칸은 한 번 확인한 뒤 해제한다', async () => {

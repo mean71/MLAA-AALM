@@ -45,7 +45,16 @@ import {
   toFieldValues,
   type WorkDraft,
 } from '../model/work';
+import {
+  DATE_WINDOWS,
+  firstOutline,
+  OUTLINE_LEVELS,
+  type DateWindow,
+  type OutlineLevel,
+} from '../model/diagram';
+import { RadioRow } from './diagram-options';
 import { WorkDiagram } from './work-diagram';
+import { LENSES, SCALES, type Lens, type Scale } from './work-gantt';
 import { WorkEditor } from './work-editor';
 import { WorkRaci } from './work-raci';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
@@ -688,6 +697,11 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const [phase, setPhase] = useState('');
   const [overdue, setOverdue] = useState(false);
   const [mine, setMine] = useState(false);
+  // 그림 보기의 보이는 범위 · 막대 색 · 눈금 — 개요 수준은 고르기 전까지 작업 수로 정한다
+  const [outlinePicked, setOutline] = useState<OutlineLevel | null>(null);
+  const [dateWindow, setDateWindow] = useState<DateWindow>('전체');
+  const [lens, setLens] = useState<Lens>('담당');
+  const [scale, setScale] = useState<Scale>('일');
   const [moreOpen, setMoreOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(50);
@@ -767,6 +781,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const list = useWorkItems(projectId, query, !trash && view === 'table');
   // 전체 작업 수 — 거르기 없이 건수만 본다(쪽 크기와 무관하게 한 번)
   const everything = useWorkItems(projectId, { page: 1, size: 25 });
+  const outline = outlinePicked ?? firstOutline(everything.data?.total ?? 0);
   const openIds = flat ? [] : [...expanded];
   const children = useWorkChildren(projectId, openIds);
   const parents = useWorkItems(
@@ -940,6 +955,42 @@ export function WorkListPage({ projectId }: { projectId: string }) {
         }
         tools={
           <>
+            {drawing ? (
+              <>
+                <RadioRow
+                  label="개요 수준"
+                  designId="PG-SCH-01:lvl"
+                  options={OUTLINE_LEVELS}
+                  value={outline}
+                  onChange={setOutline}
+                />
+                {view === 'gantt' ? (
+                  <>
+                    <RadioRow
+                      label="기간 창"
+                      designId="PG-SCH-01:win"
+                      options={DATE_WINDOWS}
+                      value={dateWindow}
+                      onChange={setDateWindow}
+                    />
+                    <RadioRow
+                      label="막대 색"
+                      designId="PG-SCH-01:lens"
+                      options={LENSES}
+                      value={lens}
+                      onChange={setLens}
+                    />
+                    <RadioRow
+                      label="눈금"
+                      designId="PG-SCH-01:scale"
+                      options={SCALES}
+                      value={scale}
+                      onChange={setScale}
+                    />
+                  </>
+                ) : null}
+              </>
+            ) : null}
             {view !== 'table' ? null : (
               <SelectField
                 label="정렬"
@@ -1103,6 +1154,10 @@ export function WorkListPage({ projectId }: { projectId: string }) {
                     phase: phase || undefined,
                     overdue,
                   }}
+                  {...(outlinePicked ? { outline: outlinePicked } : {})}
+                  dateWindow={dateWindow}
+                  lens={lens}
+                  scale={scale}
                   members={members}
                   mineId={mine ? myMemberId : undefined}
                   selectedId={selectedId}

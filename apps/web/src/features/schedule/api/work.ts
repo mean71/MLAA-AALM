@@ -43,50 +43,57 @@ function filters(query: WorkListQuery): string[] {
   return rules;
 }
 
-/** 작업 목록 한 쪽 — 한 번에 쪽 크기만큼만 읽는다 */
-export function useWorkItems(projectId: string, query: WorkListQuery, enabled = true) {
+/** 작업 목록 조회의 인자 */
+function listArgs(projectId: string, query: WorkListQuery) {
   const rules = filters(query);
-  return useQ(
-    'Q-0012-01',
-    {
-      path: { project_id: projectId },
-      query: {
-        ...(query.keyword ? { q: query.keyword } : {}),
-        ...(rules.length ? { filter: rules } : {}),
-        ...(query.sort ? { sort: query.sort } : {}),
-        page: query.page,
-        size: query.size as 25 | 50 | 100,
-      },
+  return {
+    path: { project_id: projectId },
+    query: {
+      ...(query.keyword ? { q: query.keyword } : {}),
+      ...(rules.length ? { filter: rules } : {}),
+      ...(query.sort ? { sort: query.sort } : {}),
+      page: query.page,
+      size: query.size as 25 | 50 | 100,
     },
-    { enabled },
-  );
+  };
 }
 
-/** 그림 한 장의 작업 — 계층을 접지 않고 WBS 번호 순으로 200건(100건씩 두 번)만 읽는다. 앞 작업은 줄에 실려 온다 */
-export function useWorkChunk(
+/** 작업 목록 한 쪽 — 한 번에 쪽 크기만큼만 읽는다 */
+export function useWorkItems(projectId: string, query: WorkListQuery, enabled = true) {
+  return useQ('Q-0012-01', listArgs(projectId, query), { enabled });
+}
+
+/** 목록 조회 한 번에 읽는 가장 많은 작업 수 */
+const READ_SIZE = 100;
+
+/**
+ * 조건에 맞는 작업 전부 — 목록 조회를 쪽 1부터 끝까지 나란히 읽어 WBS 번호 순으로 합친다.
+ * 첫 쪽에서 모두 몇 건인지 알고 나머지 쪽을 한꺼번에 부른다. 앞 작업은 줄에 실려 온다
+ */
+export function useAllWork(
   projectId: string,
   query: Omit<WorkListQuery, 'page' | 'size' | 'sort' | 'parent'>,
-  chunk: number,
   enabled = true,
 ) {
-  const firstPage = chunk * 2 - 1;
-  const first = useWorkItems(projectId, { ...query, page: firstPage, size: 100 }, enabled);
+  const first = useWorkItems(projectId, { ...query, page: 1, size: READ_SIZE }, enabled);
   const total = first.data?.total ?? 0;
-  const more = total > firstPage * 100;
-  const second = useWorkItems(
-    projectId,
-    { ...query, page: firstPage + 1, size: 100 },
-    enabled && more,
-  );
-  const ready = !!first.data && (!more || !!second.data);
+  const pages = Math.max(1, Math.ceil(total / READ_SIZE));
+  const rest = useQueries({
+    queries: Array.from({ length: first.data ? pages - 1 : 0 }, (_, at) => ({
+      ...qOptions('Q-0012-01', listArgs(projectId, { ...query, page: at + 2, size: READ_SIZE })),
+      enabled,
+    })),
+  });
+  const ready = !!first.data && rest.every((result) => !!result.data);
+  const failed = [first, ...rest].find((result) => result.isError);
   return {
     items: ready
-      ? [...(first.data?.items ?? []), ...(more ? (second.data?.items ?? []) : [])]
+      ? [...(first.data?.items ?? []), ...rest.flatMap((result) => result.data?.items ?? [])]
       : undefined,
     total,
-    isError: first.isError || second.isError,
-    error: first.error ?? second.error,
-    refetch: () => Promise.all([first.refetch(), more ? second.refetch() : null]),
+    isError: !!failed,
+    error: failed?.error ?? null,
+    refetch: () => Promise.all([first.refetch(), ...rest.map((result) => result.refetch())]),
   };
 }
 

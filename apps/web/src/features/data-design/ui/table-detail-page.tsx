@@ -903,26 +903,24 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
           </div>
           <div className="min-w-0 desktop:col-span-5">
             <RecordSection title={`걸린 무결성 규칙 ${incoming.data ? rules.length : ''}`}>
-              {incoming.data ? (
-                rules.length ? (
-                  <p className="text-md">
-                    이 테이블을 대상으로 한 규칙 {rules.length}개 —{' '}
-                    <Link to="?tab=trace" className="text-text-link underline">
-                      추적 링크에서 하나씩 열기
-                    </Link>{' '}
-                    ·{' '}
-                    <Link to={tabPath(base, 'integrity')} className="text-text-link underline">
-                      무결성 탭
-                    </Link>
-                  </p>
+              <div data-design-id="PG-DSN-22-T1:d-intr">
+                {incoming.data ? (
+                  rules.length ? (
+                    <p className="text-md">
+                      이 테이블을 대상으로 한 규칙 {rules.length}개 —{' '}
+                      <Link to="?tab=trace" className="text-text-link underline">
+                        추적 링크에서 하나씩 열기
+                      </Link>
+                    </p>
+                  ) : (
+                    <p className="text-md text-text-muted">걸린 규칙 없음</p>
+                  )
                 ) : (
-                  <p className="text-md text-text-muted">걸린 규칙 없음</p>
-                )
-              ) : (
-                <p role="status" className="text-md text-text-muted">
-                  세는 중…
-                </p>
-              )}
+                  <p role="status" className="text-md text-text-muted">
+                    세는 중…
+                  </p>
+                )}
+              </div>
             </RecordSection>
           </div>
           <div className="min-w-0 desktop:col-span-12">

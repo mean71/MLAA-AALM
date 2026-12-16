@@ -15,9 +15,10 @@ import { useModel, useStoreNames } from '../api/data-design';
 import { canWriteDesign, newValues } from '../model/forms';
 import { DesignWritePanel } from './design-write';
 import { erdNotation } from './erd-notation';
-import { ERD_HUB, ErdBoxBody, erdBoxSize } from './erd-box';
+import { ERD_HUB, ErdBoxBody, ErdBoxHead, erdBoxLayout, erdRows, type ErdLayout } from './erd-box';
+import { scopeToOpenAreas } from '../model/erd-scope';
+import { AreaMap } from './area-map';
 import {
-  boxRows,
   columnDetail,
   columnName,
   erdGraph,
@@ -118,12 +119,13 @@ export function ModelTab({ projectId }: { projectId: string }) {
   const names = useMemo(() => new Map(tables.map((table) => [table.id, table])), [tables]);
   const stores = useMemo(() => storeBands(tables), [tables]);
   const storeName = useStoreNames(stores.bands.map((band) => band.storeId));
+  // 상자 둘째 줄의 컬럼 요약 — 전체 수준의 「컬럼 n」만(키 컬럼은 상자 줄로 보이므로 둘째 줄에 되풀이하지 않음)
   const detail = useMemo(
     () =>
-      columnsMode === '없음' || !detailed.data
+      level !== '전체' || !detailed.data
         ? undefined
         : columnDetail(detailed.data.columns, level, mode),
-    [columnsMode, detailed.data, level, mode],
+    [detailed.data, level, mode],
   );
   const graph = useMemo(
     () =>
@@ -135,21 +137,46 @@ export function ModelTab({ projectId }: { projectId: string }) {
   );
   const rows = useMemo(
     () =>
-      columnsMode === '없음' || !detailed.data ? undefined : boxRows(detailed.data.columns, level),
+      columnsMode === '없음' || !detailed.data ? undefined : erdRows(detailed.data.columns, level),
     [columnsMode, detailed.data, level],
   );
-  // 무리 배치 — 무리 = 주제 영역(연 영역 실선 · 이웃 점선), 허브는 꼬리표로, 상자 크기는 표시 수준 · 이름 모드로
+  // 그림에는 연 영역의 테이블만 — 영역 밖과의 관계는 상자 꼬리표로(관계 목록 · 고른 테이블 패널은 graph 그대로)
+  const drawn = useMemo(() => scopeToOpenAreas(graph), [graph]);
+  // 상자마다 칸 폭 · 크기 — 같은 자료면 같은 크기(배치가 바뀌지 않음)
+  const heads = useMemo(
+    () =>
+      new Map(
+        drawn.boxes.map((box) => {
+          const table = names.get(box.id);
+          return [
+            box.id,
+            {
+              logical: table ? tableName(table, '논리') : box.label,
+              physical: table ? tableName(table, '물리') : '',
+            },
+          ];
+        }),
+      ),
+    [drawn.boxes, names],
+  );
+  const layouts = useMemo(
+    () =>
+      new Map<string, ErdLayout>(
+        drawn.boxes.map((box) => [
+          box.id,
+          erdBoxLayout(box, heads.get(box.id)!, rows?.get(box.id), mode, level),
+        ]),
+      ),
+    [drawn.boxes, heads, rows, mode, level],
+  );
+  // 무리 배치 — 무리 = 연 주제 영역, 허브는 꼬리표로, 상자 크기는 표시 수준 · 이름 모드로
   const cluster = useMemo<GraphCluster>(
     () => ({
-      groups: graph.bands.map((band) => ({
-        id: band.id,
-        label: band.id,
-        open: areaKey.split('\u0000').includes(band.id),
-      })),
+      groups: (areaKey ? areaKey.split('\u0000') : []).map((id) => ({ id, label: id, open: true })),
       policy: { hub: ERD_HUB },
-      size: (node) => erdBoxSize(node, rows?.get(node.id), mode, level),
+      size: (node) => layouts.get(node.id) ?? { w: 184, h: 40 },
     }),
-    [graph.bands, areaKey, rows, mode, level],
+    [areaKey, layouts],
   );
   if (whole.isError && !whole.data) {
     return (
@@ -359,8 +386,8 @@ export function ModelTab({ projectId }: { projectId: string }) {
       ) : null}
       <p data-design-id="PG-DSN-20:d-legend" className="mb-3 text-md text-text-muted">
         {level === '영역'
-          ? '상자 = 주제 영역(테이블 수 · 영역 안 관계 수) · 「건넘」 = 다른 영역과 잇는 관계 수 · 상자를 누르면 영역을 열고(여럿), 다시 누르면 닫습니다'
-          : '진한 상자 = 연 영역의 테이블 · 흐린 상자 = 관계로 이어진 다른 영역 테이블 · 선 끝: 한 줄 = 하나 · 갈래 = 여럿 · 빈 동그라미 = 부모 없이 있을 수 있음 · 점선 = 비식별 · 상자 오른쪽 고리 = 자기 참조 · 「← 슈퍼타입 이름」 = 서브타입 · 선의 번호 = 아래 관계 목록의 번호'}
+          ? '상자 = 주제 영역(테이블 수 · 영역 안 관계 수 · 다른 영역과 잇는 관계 수)'
+          : '상자 = 연 영역의 테이블 · 「↑ 이름 · 영역」 = 영역 밖 부모 · 「↓ 영역 자식 n」 = 영역 밖 자식 · 선 끝: 한 줄 = 하나 · 갈래 = 여럿 · 빈 동그라미 = 부모 없이 있을 수 있음 · 점선 = 비식별 · 상자 오른쪽 고리 = 자기 참조 · 「← 슈퍼타입 이름」 = 서브타입 · 선의 번호 = 아래 관계 목록의 번호'}
       </p>
       {level === '영역' && !asTable ? (
         <section aria-label="주제 영역 지도" data-design-id="PG-DSN-20:d-map">
@@ -369,43 +396,13 @@ export function ModelTab({ projectId }: { projectId: string }) {
               그리는 중…
             </p>
           ) : (
-            <ul className="grid gap-3 tablet:grid-cols-2 desktop:grid-cols-4">
-              {map.subjects.map((subject) => {
-                const isOpen = areas.includes(subject.name);
-                const neighbor = linked.get(subject.name);
-                const dim =
-                  (areas.length > 0 && !isOpen && !neighbor) ||
-                  (keyword && !hitAreas.has(subject.name));
-                return (
-                  <li key={subject.name}>
-                    <button
-                      type="button"
-                      aria-pressed={isOpen}
-                      aria-label={`${subject.name} — 테이블 ${subject.tables} · 영역 안 관계 ${subject.inner} · 건너는 관계 ${subject.cross}${neighbor ? ` · 연 영역과 관계 ${neighbor}` : ''}`}
-                      onClick={() => toggleArea(subject.name)}
-                      className={cn(
-                        'flex w-full flex-col gap-1 rounded-card border-2 bg-surface-raised p-3 text-left transition-opacity hover:bg-state-hover',
-                        isOpen ? 'border-brand-primary' : 'border-surface-border',
-                        dim && 'opacity-40',
-                      )}
-                    >
-                      <span className="flex items-baseline justify-between gap-2">
-                        <b className="min-w-0 text-lg text-text-strong">{subject.name}</b>
-                        <b className="font-mono text-xl text-text-strong">{subject.tables}</b>
-                      </span>
-                      <span className="text-md text-text-muted">
-                        영역 안 관계 {subject.inner} · 건넘 {subject.cross}
-                      </span>
-                      {neighbor ? (
-                        <span className="text-md font-semibold text-tone-info-fg">
-                          연 영역과 관계 {neighbor}
-                        </span>
-                      ) : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <AreaMap
+              subjects={map.subjects}
+              links={map.links}
+              opened={areas}
+              {...(keyword ? { hits: hitAreas } : {})}
+              onToggle={toggleArea}
+            />
           )}
         </section>
       ) : null}
@@ -421,20 +418,27 @@ export function ModelTab({ projectId }: { projectId: string }) {
             <RelationGraph
               designId="PG-DSN-20:d-erd"
               title={`${areaLabel} ERD`}
-              nodes={graph.boxes}
-              edges={graph.lines}
+              nodes={drawn.boxes}
+              edges={drawn.lines}
               cluster={cluster}
+              renderHead={(node) => (
+                <ErdBoxHead
+                  node={node}
+                  head={heads.get(node.id)!}
+                  layout={layouts.get(node.id)!}
+                  mode={mode}
+                />
+              )}
               renderBody={(node, detailLevel) => (
                 <ErdBoxBody
                   node={node}
-                  rows={rows?.get(node.id)}
+                  layout={layouts.get(node.id)!}
                   mode={mode}
-                  level={level}
                   detail={detailLevel}
                 />
               )}
               notation={erdNotation}
-              selected={selected && graph.boxes.some((b) => b.id === selected) ? selected : null}
+              selected={selected && drawn.boxes.some((b) => b.id === selected) ? selected : null}
               onSelect={(id) => set('sel', id ?? '')}
               {...(shownHits ? { highlight: shownHits } : {})}
             />

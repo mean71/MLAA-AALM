@@ -367,4 +367,14 @@ describe('clusterLayout', () => {
     const loose = layout.nodes.filter((n) => ['G-01-7', 'G-01-8'].includes(n.id));
     for (const n of loose) expect(n.y).toBeGreaterThan(g1.y + g1.loose!.y);
   });
+  test('화면이 단 꼬리표 — 허브 꼬리표 뒤에 붙고 상자 크기에 든다', () => {
+    const input = sample();
+    const nodes = input.nodes.map((n) =>
+      n.id === 'G-01-1' ? { ...n, tags: ['↑ 바깥 부모 · 영역 다'] } : n,
+    );
+    const layout = clusterLayout({ ...input, nodes, measure: (t) => t.length * 10 });
+    expect(layout.tags['G-01-1']?.at(-1)).toBe('↑ 바깥 부모 · 영역 다');
+    const box = layout.nodes.find((n) => n.id === 'G-01-1')!;
+    expect(box.w).toBeGreaterThanOrEqual('↑ 바깥 부모 · 영역 다'.length * 10);
+  });
 });

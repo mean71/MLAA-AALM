@@ -111,7 +111,15 @@ function useClusterView(
     const run = startClusterLayout({
       nodes: nodes.map((n) => {
         const size = cluster.size?.(n);
-        return { id: n.id, key: n.key, label: n.label, group: n.band, w: size?.w, h: size?.h };
+        return {
+          id: n.id,
+          key: n.key,
+          label: n.label,
+          group: n.band,
+          w: size?.w,
+          h: size?.h,
+          ...(n.tags?.length ? { tags: n.tags } : {}),
+        };
       }),
       edges: edges.map((e) => ({ id: e.id, from: e.from, to: e.to, number: e.number })),
       groups: cluster.groups,
@@ -224,6 +232,7 @@ export function RelationGraph({
   layout: givenLayout,
   notation,
   cluster,
+  renderHead,
   renderBody,
 }: {
   /** 그림 이름 — 대체 글의 머리 */
@@ -249,6 +258,8 @@ export function RelationGraph({
   notation?: GraphNotation;
   /** 무리 배치 — 주면 띠 배치 대신 무리 배치(무리 틀 · 꼬리표 · 배선 못 한 선) */
   cluster?: GraphCluster;
+  /** 상자 머리 — 주면 기본 머리(이름 · 미정 표지) 대신 쓰는 화면이 그린다(예: 논리 ‖ 물리 좌우) */
+  renderHead?: (node: GraphNode) => ReactNode;
   /** 상자 본문 — 머리 아래 칸(줄 · 구획)을 쓰는 화면이 그린다. 본문 안에 단추를 두지 않는다 */
   renderBody?: (node: GraphNode, detail: 'box' | 'label' | 'full') => ReactNode;
 }) {
@@ -693,7 +704,9 @@ export function RelationGraph({
                     )}
                     style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
                   >
-                    {detail === 'box' ? null : (
+                    {detail === 'box' ? null : renderHead ? (
+                      renderHead(node)
+                    ) : (
                       <span className="flex w-full items-center gap-1">
                         <b className="truncate text-md text-text-strong">{node.label}</b>
                         {node.mark ? (

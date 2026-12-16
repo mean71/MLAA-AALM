@@ -30,6 +30,8 @@ export interface ClusterNode {
   h?: number;
   /** 슈퍼타입 — 같은 무리면 그 뒤 기둥에 놓는다(그리는 선은 아님) */
   super?: string;
+  /** 쓰는 화면이 단 꼬리표(예: 영역 밖 부모) — 허브 꼬리표 뒤에 줄마다 하나, 상자 폭 · 높이에 넣는다 */
+  tags?: readonly string[];
 }
 
 export interface ClusterEdge {
@@ -1009,9 +1011,14 @@ export function startClusterLayout(input: ClusterInput): ClusterRun {
   // 꼬리표 — 상자 아래 줄마다 하나. 글이 들게 상자를 넓히고 줄 수만큼 높인다(본문은 쓰는 화면이 넘긴 크기 그대로)
   const measure = input.measure ?? roughWidth;
   const tags: Record<string, string[]> = {};
-  for (const [id, list] of [...tagNames].sort((a, b) => compareKey(a[0], b[0]))) {
+  const givenTags = new Map(
+    input.nodes.filter((n) => n.tags?.length).map((n) => [n.id, [...n.tags!]]),
+  );
+  const tagIds = [...new Set([...tagNames.keys(), ...givenTags.keys()])].sort(compareKey);
+  for (const id of tagIds) {
     if (!shown.has(id)) continue;
-    const text = tagText(list);
+    const hubList = tagNames.get(id);
+    const text = [...(hubList ? tagText(hubList) : []), ...(givenTags.get(id) ?? [])];
     tags[id] = text;
     const b = box.get(id)!;
     b.w = Math.max(b.w, Math.ceil(Math.max(...text.map(measure)) + TAG_PAD));

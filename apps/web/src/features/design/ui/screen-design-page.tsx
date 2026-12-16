@@ -10,9 +10,12 @@ import { Button } from '../../../shared/ui/base/button';
 import { Checkbox } from '../../../shared/ui/base/field';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { Tabs } from '../../../shared/ui/base/tabs';
+import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 import { ErrorState, StatePanel } from '../../../shared/ui/state/state-panel';
 import { TrashConfirm, trashSummary, useRecordWriteRefresh } from '../../foundation/records';
 import { linesOf, valuesOf } from '../../foundation/records';
+import { RecordHistoryPanel } from '../../overview';
+import { TraceLinksPanel } from '../../trace';
 import { needsRequest, writeDesign, type WriteOutcome } from '../api/screen-writes';
 import { useDrawingModel, useScreenDesignRecord } from '../api/screens';
 import type { DrawingModel } from '../drawing/model/drawing';
@@ -24,6 +27,28 @@ import { ScreenDesignTables } from './screen-design-tables';
 import { LinePanel, ScreenHeadPanel, type LineTarget } from './screen-panels';
 
 type Panel = LineTarget | { kind: 'screen' };
+
+const TABS = [
+  { id: 'body', label: '본문' },
+  { id: 'trace', label: '추적 링크' },
+  { id: 'history', label: '이력' },
+] as const;
+type Tab = (typeof TABS)[number]['id'];
+
+const HISTORY_IDS = {
+  kind: 'PG-DSN-12-T3:kind',
+  open: 'PG-DSN-12-T3:t-open',
+  stem: 'PG-DSN-12-T3:t-stem',
+  compare: 'PG-DSN-12-T3:d-cmp',
+  diff: 'PG-DSN-12-T3:n-diff',
+  only: 'PG-DSN-12-T3:only',
+  prev: 'PG-DSN-12-T3:b-prev',
+  next: 'PG-DSN-12-T3:b-next',
+  changes: 'PG-DSN-12-T3:t-cr',
+  rechecks: 'PG-DSN-12-T3:t-rf',
+  audit: 'PG-DSN-12-T3:t-aud',
+  toAudit: 'PG-DSN-12-T3:b-aud',
+} as const;
 
 /**
  * 화면 상세 설계 — 머리(화면 번호와 이름 · 상태 · 작성 책임) · 본문 탭: 의도 · 자료에서 그린 화면 그림 · 구성요소 표 ·
@@ -200,7 +225,18 @@ function ScreenDesignBody({
 
   const [showNumbers, setShowNumbers] = useState(true);
   const [highlight, setHighlight] = useState<string | null>(null);
-  const [tab, setTab] = useState<'body'>('body');
+  const [search, setSearch] = useConditionParams();
+  const tab: Tab = TABS.find((item) => item.id === search.get('tab'))?.id ?? 'body';
+  // 이력은 화면 설계서(본문 탭의 줄)를 먼저 보이고, 화면 머리(이름 · 의도)의 이력으로 바꿔 볼 수 있다
+  const historyOf = search.get('of') === 'screen' || !designRecordId ? 'screen' : 'design';
+  const param = (changes: Record<string, string | undefined>) => {
+    const next = new URLSearchParams(search);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value === undefined) next.delete(name);
+      else next.set(name, value);
+    }
+    setSearch(next, { replace: true });
+  };
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
   const title = screenName(model.head);
   useEffect(() => {
@@ -336,232 +372,276 @@ function ScreenDesignBody({
           <div data-design-id="PG-DSN-12:tabs" className="w-full min-w-0 flex-1">
             <Tabs
               label="화면 설계"
-              items={[{ id: 'body', label: '본문' }]}
+              items={TABS}
               value={tab}
-              onChange={setTab}
+              onChange={(value) =>
+                param({
+                  tab: value === 'body' ? undefined : value,
+                  history: undefined,
+                  of: undefined,
+                })
+              }
             >
-              <div className="grid gap-4">
-                <section
-                  aria-label="의도"
-                  className="grid gap-3 rounded-md border border-surface-border bg-surface-raised p-4 tablet:grid-cols-2"
-                >
-                  <div data-design-id="PG-DSN-12-T1:it-job">
-                    <p className="text-sm text-text-muted">하러 오는 일</p>
-                    {jobs.length > 1 ? (
-                      <ol className="list-decimal space-y-0.5 pl-5 text-text-default">
-                        {jobs.map((job, index) => (
-                          <li key={index}>{job}</li>
-                        ))}
-                      </ol>
-                    ) : (
-                      <p className="whitespace-pre-wrap text-text-default">
-                        {jobs[0] ?? '적지 않음'}
-                      </p>
-                    )}
-                  </div>
-                  <div data-design-id="PG-DSN-12-T1:it-done">
-                    <p className="text-sm text-text-muted">끝나면</p>
-                    <p className="whitespace-pre-wrap text-text-default">
-                      {model.head.done || '적지 않음'}
-                    </p>
-                  </div>
-                </section>
-                <div className="grid gap-4">
-                  <section aria-label="화면 그림" className="min-w-0">
-                    <div className="mb-2 flex flex-wrap items-center gap-3">
-                      <h2 className="text-lg font-bold text-text-strong">화면 그림</h2>
-                      <label
-                        data-design-id="PG-DSN-12-T1:width"
-                        className="flex items-center gap-2 text-sm text-text-muted"
-                      >
-                        화면 폭
-                        <select
-                          className="input h-8 rounded-md border border-surface-border-strong bg-surface-raised px-2 text-text-strong"
-                          value="PC"
-                          onChange={() => undefined}
-                        >
-                          <option value="PC">PC</option>
-                        </select>
-                      </label>
-                      <span data-design-id="PG-DSN-12-T1:nums">
-                        <Checkbox
-                          label="번호 보이기"
-                          checked={showNumbers}
-                          onChange={(event) => setShowNumbers(event.target.checked)}
-                        />
-                      </span>
-                    </div>
-                    <ScreenDrawing
-                      model={model}
-                      showNumbers={showNumbers}
-                      highlight={highlight}
-                      onNumber={toRow}
-                      theme={applied === 'dark' ? 'dark' : 'light'}
-                    />
-                  </section>
-                  <section aria-label="구성요소" className="min-w-0">
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-lg font-bold text-text-strong">
-                        구성요소 {rows.filter((r) => !r.group).length}
-                      </h2>
-                      {editing && ready ? (
-                        <Button
-                          data-design-id="PG-DSN-12-T1:b-add"
-                          onClick={() => open({ kind: 'item' })}
-                        >
-                          구성요소 더하기
-                        </Button>
-                      ) : null}
-                    </div>
-                    {removing && removal && removal.children.length ? (
-                      <p role="alert" className="mb-2 text-tone-danger-fg">
-                        이 영역에 구성요소가 {removal.children.length}개 있어 지울 수 없습니다 —
-                        구성요소를 먼저 옮기거나 지워 주세요
-                      </p>
-                    ) : removing && removal ? (
-                      <DeleteConfirm
-                        text={`${removing} ${String(lineOf(removing)?.['sci.name'] ?? '')} — 지울까요? 함께 지울 것: 동작 ${removal.actions.length} · 검증 ${removal.validations.length}`}
-                        busy={busy}
-                        request={needsRequest(design)}
-                        onCancel={() => setRemoving(null)}
-                        onConfirm={() => void removeItem(removing)}
-                      />
-                    ) : null}
-                    {rows.length ? (
-                      <div className="overflow-x-auto rounded-md border border-table-border">
-                        <table data-design-id="PG-DSN-12-T1:t-items" className="w-full text-sm">
-                          <caption className="sr-only">
-                            구성요소 표 — 줄에서 Enter를 누르면 화면 그림의 그 번호가 강조되고 Esc로
-                            풀립니다
-                          </caption>
-                          <thead className="bg-table-header-bg text-left text-text-strong">
-                            <tr>
-                              <th scope="col" className="whitespace-nowrap px-2 py-2">
-                                번호
-                              </th>
-                              <th scope="col" className="px-2 py-2">
-                                이름
-                              </th>
-                              <th scope="col" className="whitespace-nowrap px-2 py-2">
-                                유형
-                              </th>
-                              <th scope="col" className="px-2 py-2">
-                                값
-                              </th>
-                              <th scope="col" className="whitespace-nowrap px-2 py-2">
-                                필수
-                              </th>
-                              {editing && ready ? (
-                                <th scope="col" className="px-2 py-2">
-                                  <span className="sr-only">편집</span>
-                                </th>
-                              ) : null}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {rows.map((row) => {
-                              const no = row.group ? row.area.no : row.item.no;
-                              const selected = highlight === no;
-                              // 다른 화면(탭의 부모)에서 온 줄은 여기서 고치지 않는다
-                              const lineId = lineOf(no)?.line_id;
-                              const actions =
-                                editing && ready ? (
-                                  <td
-                                    className="px-2 py-1"
-                                    onClick={(event) => event.stopPropagation()}
-                                    onKeyDown={(event) => event.stopPropagation()}
-                                  >
-                                    {lineId !== undefined ? (
-                                      <RowActions
-                                        name={`${row.group ? '영역' : '구성요소'} ${no}`}
-                                        onEdit={() =>
-                                          open({ kind: row.group ? 'area' : 'item', lineId })
-                                        }
-                                        onDelete={() => {
-                                          setPanel(null);
-                                          setRemoving(no);
-                                        }}
-                                      />
-                                    ) : null}
-                                  </td>
-                                ) : null;
-                              return (
-                                <tr
-                                  key={(row.group ? 'a' : 'i') + no}
-                                  ref={(el) => {
-                                    if (el) rowRefs.current.set(no, el);
-                                    else rowRefs.current.delete(no);
-                                  }}
-                                  tabIndex={0}
-                                  aria-selected={selected}
-                                  data-row-no={no}
-                                  className={`cursor-pointer border-t border-table-border focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                                    selected
-                                      ? 'bg-state-selected'
-                                      : row.group
-                                        ? 'bg-surface-sunken'
-                                        : 'hover:bg-table-row-hover'
-                                  }`}
-                                  onClick={() => setHighlight(selected ? null : no)}
-                                  onKeyDown={(event) => {
-                                    if (event.key === 'Enter' || event.key === ' ') {
-                                      event.preventDefault();
-                                      setHighlight(no);
-                                    } else if (event.key === 'Escape') {
-                                      setHighlight(null);
-                                    }
-                                  }}
-                                >
-                                  <td className="whitespace-nowrap px-2 py-2 font-mono">{no}</td>
-                                  {row.group ? (
-                                    <td
-                                      colSpan={4}
-                                      className="px-2 py-2 font-semibold text-text-strong"
-                                    >
-                                      {row.area.name}
-                                    </td>
-                                  ) : (
-                                    <>
-                                      <td className="min-w-24 px-2 py-2 text-text-strong">
-                                        {row.item.name}
-                                      </td>
-                                      <td className="whitespace-nowrap px-2 py-2 text-text-muted">
-                                        {row.item.ui_type || '적지 않음'}
-                                      </td>
-                                      <td className="px-2 py-2">{itemValue(row.item)}</td>
-                                      <td className="whitespace-nowrap px-2 py-2">
-                                        {row.item.required ? '필수' : ''}
-                                      </td>
-                                    </>
-                                  )}
-                                  {actions}
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    ) : (
-                      <p className="text-text-muted">
-                        구성요소가 아직 없습니다
-                        {editing ? ' — [구성요소 더하기]로 시작합니다' : ''}
-                      </p>
-                    )}
-                    <p role="status" className="sr-only">
-                      {highlight ? `구성요소 ${highlight}을 그림에서 강조함` : ''}
-                    </p>
-                  </section>
+              {tab === 'trace' ? (
+                <div data-screen-id="PG-DSN-12-T2">
+                  <TraceLinksPanel
+                    key={screenRecordId}
+                    projectId={projectId}
+                    recordId={screenRecordId}
+                    designIds={{ up: 'PG-DSN-12-T2:t-up', down: 'PG-DSN-12-T2:t-down' }}
+                  />
                 </div>
-                <ScreenDesignTables
-                  model={model}
-                  onItem={toRow}
-                  edit={
-                    editing && ready
-                      ? { projectId, screen, open, done: (o) => void done(o) }
-                      : undefined
-                  }
-                />
-              </div>
+              ) : tab === 'history' ? (
+                <div data-screen-id="PG-DSN-12-T3" className="grid gap-3">
+                  {designRecordId ? (
+                    <div role="group" aria-label="이력을 볼 기록" className="flex flex-wrap gap-2">
+                      <Button
+                        aria-pressed={historyOf === 'design'}
+                        onClick={() => param({ of: undefined, history: undefined })}
+                      >
+                        화면 설계(본문의 줄)
+                      </Button>
+                      <Button
+                        aria-pressed={historyOf === 'screen'}
+                        onClick={() => param({ of: 'screen', history: undefined })}
+                      >
+                        화면 이름 · 의도
+                      </Button>
+                    </div>
+                  ) : null}
+                  <RecordHistoryPanel
+                    key={historyOf}
+                    canWrite={canWrite}
+                    projectId={projectId}
+                    recordId={historyOf === 'design' ? designRecordId : screenRecordId}
+                    kind={historyOf === 'design' ? '화면 설계서' : '화면'}
+                    designIds={HISTORY_IDS}
+                  />
+                </div>
+              ) : (
+                <div className="grid gap-4">
+                  <section
+                    aria-label="의도"
+                    className="grid gap-3 rounded-md border border-surface-border bg-surface-raised p-4 tablet:grid-cols-2"
+                  >
+                    <div data-design-id="PG-DSN-12-T1:it-job">
+                      <p className="text-sm text-text-muted">하러 오는 일</p>
+                      {jobs.length > 1 ? (
+                        <ol className="list-decimal space-y-0.5 pl-5 text-text-default">
+                          {jobs.map((job, index) => (
+                            <li key={index}>{job}</li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p className="whitespace-pre-wrap text-text-default">
+                          {jobs[0] ?? '적지 않음'}
+                        </p>
+                      )}
+                    </div>
+                    <div data-design-id="PG-DSN-12-T1:it-done">
+                      <p className="text-sm text-text-muted">끝나면</p>
+                      <p className="whitespace-pre-wrap text-text-default">
+                        {model.head.done || '적지 않음'}
+                      </p>
+                    </div>
+                  </section>
+                  <div className="grid gap-4">
+                    <section aria-label="화면 그림" className="min-w-0">
+                      <div className="mb-2 flex flex-wrap items-center gap-3">
+                        <h2 className="text-lg font-bold text-text-strong">화면 그림</h2>
+                        <label
+                          data-design-id="PG-DSN-12-T1:width"
+                          className="flex items-center gap-2 text-sm text-text-muted"
+                        >
+                          화면 폭
+                          <select
+                            className="input h-8 rounded-md border border-surface-border-strong bg-surface-raised px-2 text-text-strong"
+                            value="PC"
+                            onChange={() => undefined}
+                          >
+                            <option value="PC">PC</option>
+                          </select>
+                        </label>
+                        <span data-design-id="PG-DSN-12-T1:nums">
+                          <Checkbox
+                            label="번호 보이기"
+                            checked={showNumbers}
+                            onChange={(event) => setShowNumbers(event.target.checked)}
+                          />
+                        </span>
+                      </div>
+                      <ScreenDrawing
+                        model={model}
+                        showNumbers={showNumbers}
+                        highlight={highlight}
+                        onNumber={toRow}
+                        theme={applied === 'dark' ? 'dark' : 'light'}
+                      />
+                    </section>
+                    <section aria-label="구성요소" className="min-w-0">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-lg font-bold text-text-strong">
+                          구성요소 {rows.filter((r) => !r.group).length}
+                        </h2>
+                        {editing && ready ? (
+                          <Button
+                            data-design-id="PG-DSN-12-T1:b-add"
+                            onClick={() => open({ kind: 'item' })}
+                          >
+                            구성요소 더하기
+                          </Button>
+                        ) : null}
+                      </div>
+                      {removing && removal && removal.children.length ? (
+                        <p role="alert" className="mb-2 text-tone-danger-fg">
+                          이 영역에 구성요소가 {removal.children.length}개 있어 지울 수 없습니다 —
+                          구성요소를 먼저 옮기거나 지워 주세요
+                        </p>
+                      ) : removing && removal ? (
+                        <DeleteConfirm
+                          text={`${removing} ${String(lineOf(removing)?.['sci.name'] ?? '')} — 지울까요? 함께 지울 것: 동작 ${removal.actions.length} · 검증 ${removal.validations.length}`}
+                          busy={busy}
+                          request={needsRequest(design)}
+                          onCancel={() => setRemoving(null)}
+                          onConfirm={() => void removeItem(removing)}
+                        />
+                      ) : null}
+                      {rows.length ? (
+                        <div className="overflow-x-auto rounded-md border border-table-border">
+                          <table data-design-id="PG-DSN-12-T1:t-items" className="w-full text-sm">
+                            <caption className="sr-only">
+                              구성요소 표 — 줄에서 Enter를 누르면 화면 그림의 그 번호가 강조되고
+                              Esc로 풀립니다
+                            </caption>
+                            <thead className="bg-table-header-bg text-left text-text-strong">
+                              <tr>
+                                <th scope="col" className="whitespace-nowrap px-2 py-2">
+                                  번호
+                                </th>
+                                <th scope="col" className="px-2 py-2">
+                                  이름
+                                </th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-2">
+                                  유형
+                                </th>
+                                <th scope="col" className="px-2 py-2">
+                                  값
+                                </th>
+                                <th scope="col" className="whitespace-nowrap px-2 py-2">
+                                  필수
+                                </th>
+                                {editing && ready ? (
+                                  <th scope="col" className="px-2 py-2">
+                                    <span className="sr-only">편집</span>
+                                  </th>
+                                ) : null}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {rows.map((row) => {
+                                const no = row.group ? row.area.no : row.item.no;
+                                const selected = highlight === no;
+                                // 다른 화면(탭의 부모)에서 온 줄은 여기서 고치지 않는다
+                                const lineId = lineOf(no)?.line_id;
+                                const actions =
+                                  editing && ready ? (
+                                    <td
+                                      className="px-2 py-1"
+                                      onClick={(event) => event.stopPropagation()}
+                                      onKeyDown={(event) => event.stopPropagation()}
+                                    >
+                                      {lineId !== undefined ? (
+                                        <RowActions
+                                          name={`${row.group ? '영역' : '구성요소'} ${no}`}
+                                          onEdit={() =>
+                                            open({ kind: row.group ? 'area' : 'item', lineId })
+                                          }
+                                          onDelete={() => {
+                                            setPanel(null);
+                                            setRemoving(no);
+                                          }}
+                                        />
+                                      ) : null}
+                                    </td>
+                                  ) : null;
+                                return (
+                                  <tr
+                                    key={(row.group ? 'a' : 'i') + no}
+                                    ref={(el) => {
+                                      if (el) rowRefs.current.set(no, el);
+                                      else rowRefs.current.delete(no);
+                                    }}
+                                    tabIndex={0}
+                                    aria-selected={selected}
+                                    data-row-no={no}
+                                    className={`cursor-pointer border-t border-table-border focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                                      selected
+                                        ? 'bg-state-selected'
+                                        : row.group
+                                          ? 'bg-surface-sunken'
+                                          : 'hover:bg-table-row-hover'
+                                    }`}
+                                    onClick={() => setHighlight(selected ? null : no)}
+                                    onKeyDown={(event) => {
+                                      if (event.key === 'Enter' || event.key === ' ') {
+                                        event.preventDefault();
+                                        setHighlight(no);
+                                      } else if (event.key === 'Escape') {
+                                        setHighlight(null);
+                                      }
+                                    }}
+                                  >
+                                    <td className="whitespace-nowrap px-2 py-2 font-mono">{no}</td>
+                                    {row.group ? (
+                                      <td
+                                        colSpan={4}
+                                        className="px-2 py-2 font-semibold text-text-strong"
+                                      >
+                                        {row.area.name}
+                                      </td>
+                                    ) : (
+                                      <>
+                                        <td className="min-w-24 px-2 py-2 text-text-strong">
+                                          {row.item.name}
+                                        </td>
+                                        <td className="whitespace-nowrap px-2 py-2 text-text-muted">
+                                          {row.item.ui_type || '적지 않음'}
+                                        </td>
+                                        <td className="px-2 py-2">{itemValue(row.item)}</td>
+                                        <td className="whitespace-nowrap px-2 py-2">
+                                          {row.item.required ? '필수' : ''}
+                                        </td>
+                                      </>
+                                    )}
+                                    {actions}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <p className="text-text-muted">
+                          구성요소가 아직 없습니다
+                          {editing ? ' — [구성요소 더하기]로 시작합니다' : ''}
+                        </p>
+                      )}
+                      <p role="status" className="sr-only">
+                        {highlight ? `구성요소 ${highlight}을 그림에서 강조함` : ''}
+                      </p>
+                    </section>
+                  </div>
+                  <ScreenDesignTables
+                    model={model}
+                    onItem={toRow}
+                    edit={
+                      editing && ready
+                        ? { projectId, screen, open, done: (o) => void done(o) }
+                        : undefined
+                    }
+                  />
+                </div>
+              )}
             </Tabs>
           </div>
           {panel?.kind === 'screen' ? (

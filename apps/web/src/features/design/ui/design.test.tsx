@@ -288,6 +288,31 @@ test('화면 상세 — 제목 · 상태 · 구성요소 표, 줄에서 Enter면
   expect(calls.filter((c) => c.endsWith('/drawing-model'))).toHaveLength(1);
 });
 
+test('화면 상세의 탭 셋 — 추적 링크는 화면 기록의 링크를, 이력은 화면 설계서와 화면 머리의 이력을 읽는다', async () => {
+  show('/projects/p1/design/screens/' + ME);
+  await screen.findByRole('heading', { level: 1, name: 'PG-REQ-01 요구 목록' });
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+    '본문',
+    '추적 링크',
+    '이력',
+  ]);
+  fireEvent.click(screen.getByRole('tab', { name: '추적 링크' }));
+  await waitFor(() => expect(calls).toContain(`/api/v1/records/${ME}/trace-links`));
+  expect(document.querySelector('[data-screen-id="PG-DSN-12-T2"]')).toBeTruthy();
+  expect(screen.queryByRole('table', { name: /^구성요소 표/ })).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: '이력' }));
+  await waitFor(() => expect(calls).toContain(`/api/v1/records/${DESIGN}/versions`));
+  const design = screen.getByRole('button', { name: '화면 설계(본문의 줄)' });
+  expect(design.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: '화면 이름 · 의도' }));
+  await waitFor(() => expect(calls).toContain(`/api/v1/records/${ME}/versions`));
+  expect(
+    screen.getByRole('button', { name: '화면 이름 · 의도' }).getAttribute('aria-pressed'),
+  ).toBe('true');
+  fireEvent.click(screen.getByRole('tab', { name: '본문' }));
+  expect(await screen.findByRole('table', { name: /^구성요소 표/ })).toBeTruthy();
+});
+
 test('그릴 수 없는 까닭 띠의 구성요소를 누르면 표의 그 줄로 간다', async () => {
   show('/projects/p1/design/screens/' + ME);
   await screen.findByRole('table', { name: /^구성요소 표/ });

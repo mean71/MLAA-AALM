@@ -10926,6 +10926,42 @@
           "status": "구현"
         },
         {
+          "id": "b-kadd",
+          "name": "제약 줄 더하기",
+          "type": "버튼",
+          "status": "구현"
+        },
+        {
+          "id": "f-kkind",
+          "name": "제약 종류",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "f-kname",
+          "name": "제약 이름",
+          "type": "입력 필드",
+          "status": "구현"
+        },
+        {
+          "id": "f-kcol",
+          "name": "제약의 컬럼과 순서",
+          "type": "드롭다운",
+          "status": "구현"
+        },
+        {
+          "id": "f-kexpr",
+          "name": "CHECK 식",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
+          "id": "f-iwhy",
+          "name": "둔 까닭",
+          "type": "여러 줄 입력",
+          "status": "구현"
+        },
+        {
           "id": "t-rel",
           "name": "이 테이블의 관계",
           "type": "표(그리드)",

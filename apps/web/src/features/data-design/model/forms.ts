@@ -124,8 +124,16 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
           type: 'code',
           options: ['기본 키', '유일 키', 'CHECK'],
           required: true,
+          designId: 'PG-DSN-22-T1:f-kkind',
         },
-        { key: 'tcn.expr', label: 'CHECK 식', type: 'text', multiline: true, max: 20000 },
+        {
+          key: 'tcn.expr',
+          label: 'CHECK 식',
+          type: 'text',
+          multiline: true,
+          max: 20000,
+          designId: 'PG-DSN-22-T1:f-kexpr',
+        },
       ];
     case 'index':
       return [
@@ -141,7 +149,14 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
           type: 'code',
           options: ['조회 성능', '유일성·무결성', '외래 키 지원', '기타'],
         },
-        { key: 'idx.queries', label: '둔 까닭', type: 'text', multiline: true, max: 20000 },
+        {
+          key: 'idx.queries',
+          label: '둔 까닭',
+          type: 'text',
+          multiline: true,
+          max: 20000,
+          designId: 'PG-DSN-22-T1:f-iwhy',
+        },
       ];
     case 'relation':
       return [
@@ -251,7 +266,7 @@ function columnLines(kind: DesignKind, names: Names): KindScreen['lineArrays'] {
         field,
         required: true,
         ordered: true,
-        ...(kind === 'index' ? { designId: 'PG-DSN-22-T1:f-icol' } : {}),
+        designId: kind === 'index' ? 'PG-DSN-22-T1:f-icol' : 'PG-DSN-22-T1:f-kcol',
       },
     },
   ];
@@ -268,7 +283,7 @@ export const EDITOR_IDS: Record<DesignKind, { name?: string; save?: string; canc
     cancel: 'PG-DSN-22-T1:b-cancel',
   },
   column: {},
-  constraint: {},
+  constraint: { name: 'PG-DSN-22-T1:f-kname' },
   index: { name: 'PG-DSN-22-T1:f-iname' },
   relation: { name: 'PG-DSN-20:f-rname', save: 'PG-DSN-20:b-rsave', cancel: 'PG-DSN-20:b-rcancel' },
   rule: { save: 'PG-DSN-27-T2:b-save' },

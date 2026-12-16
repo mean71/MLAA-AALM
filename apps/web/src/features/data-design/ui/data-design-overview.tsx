@@ -10,6 +10,7 @@ import {
   steps,
   subjectTodo,
   tablePath,
+  inBar,
   tabPath,
   type Step,
   type TableRecord,
@@ -67,7 +68,8 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
   const todo: ReadonlyArray<{
     label: string;
     count?: number;
-    to: string;
+    /** 고치는 곳 — 그 탭이 탭 줄에 없으면 없음(수만 보임) */
+    to?: string;
     place: string;
     note?: string;
   }> = [
@@ -127,13 +129,11 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
     {
       label: '강제 위치 없는 무결성 규칙',
       count: counts?.ruleGaps['강제 위치 없음'],
-      to: tabPath(base, 'integrity', { only: '강제 위치 없음' }),
       place: '무결성',
     },
     {
       label: 'DB 밖에서만 지키는 무결성 규칙',
       count: counts?.ruleGaps['DB 밖에서만 지킴'],
-      to: tabPath(base, 'integrity', { only: 'DB 밖에서만 지킴' }),
       place: '무결성',
     },
   ];
@@ -147,7 +147,8 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
   const reflectTo = [
     tabPath(base, 'tables'),
     tabPath(base, 'erd', { view: '표' }),
-    tabPath(base, 'integrity', { only: '강제 위치 없음' }),
+    // 불변식 → 강제 위치를 맡은 무결성 탭은 탭 줄에 없음 — 줄 동작 없음
+    undefined,
   ];
   const areas = full.data
     ? areaRows(full.data.tables, full.data.columns, full.data.relations)
@@ -208,15 +209,18 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
               {
                 key: 'go',
                 header: '줄 동작',
-                cell: (row) => (
-                  <Link
-                    to={tabPath(base, row.to.tab, row.to.params)}
-                    aria-label={`가기 — ${row.label}`}
-                    className="text-text-link underline"
-                  >
-                    가기
-                  </Link>
-                ),
+                cell: (row) =>
+                  inBar(row.to.tab) ? (
+                    <Link
+                      to={tabPath(base, row.to.tab, row.to.params)}
+                      aria-label={`가기 — ${row.label}`}
+                      className="text-text-link underline"
+                    >
+                      가기
+                    </Link>
+                  ) : (
+                    <span className="text-text-subtle">—</span>
+                  ),
               },
             ]}
           />
@@ -242,28 +246,42 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
                 .sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
                 .map((row) => {
                   const count = row.count ?? 0;
+                  const body = (
+                    <>
+                      <b
+                        className={
+                          'w-10 shrink-0 text-right font-mono ' +
+                          (count ? 'text-tone-danger-fg' : 'text-tone-success-fg')
+                        }
+                      >
+                        {count.toLocaleString('ko-KR')}
+                      </b>
+                      <span className={count ? 'text-text-strong' : 'text-text-subtle'}>
+                        {row.label}
+                        {row.note ? (
+                          <span className="block text-sm text-text-muted">{row.note}</span>
+                        ) : null}
+                      </span>
+                    </>
+                  );
                   return (
                     <li key={row.label}>
-                      <Link
-                        to={row.to}
-                        title={`고치는 곳 — ${row.place}`}
-                        className="flex items-baseline gap-2 rounded-sm py-0.5 hover:bg-surface-sunken"
-                      >
-                        <b
-                          className={
-                            'w-10 shrink-0 text-right font-mono ' +
-                            (count ? 'text-tone-danger-fg' : 'text-tone-success-fg')
-                          }
+                      {row.to ? (
+                        <Link
+                          to={row.to}
+                          title={`고치는 곳 — ${row.place}`}
+                          className="flex items-baseline gap-2 rounded-sm py-0.5 hover:bg-surface-sunken"
                         >
-                          {count.toLocaleString('ko-KR')}
-                        </b>
-                        <span className={count ? 'text-text-strong' : 'text-text-subtle'}>
-                          {row.label}
-                          {row.note ? (
-                            <span className="block text-sm text-text-muted">{row.note}</span>
-                          ) : null}
-                        </span>
-                      </Link>
+                          {body}
+                        </Link>
+                      ) : (
+                        <div
+                          title={`고치는 곳 — ${row.place}`}
+                          className="flex items-baseline gap-2 py-0.5"
+                        >
+                          {body}
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -333,15 +351,20 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
                 key: 'go',
                 header: '줄 동작',
                 className: 'whitespace-nowrap',
-                cell: (row) => (
-                  <Link
-                    to={reflectTo[reflect.indexOf(row)] ?? tabPath(base, 'tables')}
-                    aria-label={`그 대조로 보기 — ${row.label}`}
-                    className="text-text-link underline"
-                  >
-                    그 대조로 보기
-                  </Link>
-                ),
+                cell: (row) => {
+                  const to = reflectTo[reflect.indexOf(row)];
+                  return to ? (
+                    <Link
+                      to={to}
+                      aria-label={`그 대조로 보기 — ${row.label}`}
+                      className="text-text-link underline"
+                    >
+                      그 대조로 보기
+                    </Link>
+                  ) : (
+                    <span className="text-text-subtle">—</span>
+                  );
+                },
               },
             ]}
           />

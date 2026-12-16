@@ -311,8 +311,11 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
     await expect(member.getByRole('region', { name: '주제 영역 지도' })).toBeVisible();
   });
 
-  await test.step('무결성 탭에서 강제 위치로 거른다', async () => {
-    await member.getByRole('link', { name: '무결성 규칙 · 강제 위치' }).click();
+  await test.step('무결성 화면에서 강제 위치로 거른다(탭 줄에는 없음 — 주소로 연다)', async () => {
+    await expect(
+      member.getByRole('navigation', { name: '데이터 설계의 탭' }).getByRole('link'),
+    ).toHaveCount(4);
+    await member.goto(`/projects/${projectId}/design/data?tab=integrity`);
     await expect(member.getByRole('tab', { name: '사용자 정의 무결성 1' })).toBeVisible();
     await member.getByRole('tab', { name: '도메인 무결성 1' }).click();
     await expect(member.getByRole('table', { name: '규칙 표' })).toContainText('DB 제약 + 서비스');
@@ -509,7 +512,7 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
   });
 
   await test.step('규칙을 더하고 고치고 휴지통에 옮기고 복원한다', async () => {
-    await member.goto(`${base}?tab=integrity`);
+    await member.goto(`/projects/${projectId}/design/data?tab=integrity`);
     await member.getByRole('button', { name: '규칙 더하기' }).click();
     const panel = member.getByRole('complementary', { name: '규칙 더하기' });
     await panel.getByLabel('이름', { exact: true }).fill('주문의 계정 필수');
@@ -532,7 +535,7 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     await moveToTrash(member);
     await expect(rules).not.toContainText('주문은 계정 없이 남지 않는다');
     await restore(member, base, '무결성 규칙', /주문의 계정 필수/);
-    await member.goto(`${base}?tab=integrity`);
+    await member.goto(`/projects/${projectId}/design/data?tab=integrity`);
     await expect(member.getByRole('table', { name: '규칙 표' })).toContainText(
       '주문은 계정 없이 남지 않는다',
     );

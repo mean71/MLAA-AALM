@@ -46,19 +46,30 @@ const TONE_COLOR: Record<StatusTone, string> = {
 
 /** 단계 색 — 단계 여섯마다 하나. 단계 머리줄의 띠 · 줄 왼쪽 끝의 띠 · 막대 색 「단계」가 같은 색을 쓴다 */
 export const PHASE_COLORS: Record<(typeof PHASES)[number], string> = {
-  '기획·요구': 'var(--color-phase-1)',
-  설계: 'var(--color-phase-2)',
-  개발: 'var(--color-phase-3)',
-  시험: 'var(--color-phase-4)',
-  '배포·운영': 'var(--color-phase-5)',
-  관리: 'var(--color-phase-6)',
+  '기획·요구': 'var(--mlaa-color-phase-1)',
+  설계: 'var(--mlaa-color-phase-2)',
+  개발: 'var(--mlaa-color-phase-3)',
+  시험: 'var(--mlaa-color-phase-4)',
+  '배포·운영': 'var(--mlaa-color-phase-5)',
+  관리: 'var(--mlaa-color-phase-6)',
 };
 const NO_COLOR = 'var(--color-surface-border-strong)';
 export const phaseColor = (phase: string | undefined) =>
   (phase && PHASE_COLORS[phase as keyof typeof PHASE_COLORS]) || NO_COLOR;
 
 /** 담당 색 — 프로젝트 구성원 차례대로 분류 색(color.category 1 ~ 10)을 돌려 쓴다 */
-const ASSIGNEE_COLORS = Array.from({ length: 10 }, (_, at) => `var(--color-category-${at + 1})`);
+const ASSIGNEE_COLORS = [
+  'var(--mlaa-color-category-1)',
+  'var(--mlaa-color-category-2)',
+  'var(--mlaa-color-category-3)',
+  'var(--mlaa-color-category-4)',
+  'var(--mlaa-color-category-5)',
+  'var(--mlaa-color-category-6)',
+  'var(--mlaa-color-category-7)',
+  'var(--mlaa-color-category-8)',
+  'var(--mlaa-color-category-9)',
+  'var(--mlaa-color-category-10)',
+] as const;
 /** 도구줄의 정사각 아이콘 단추(size.control.sm) */
 const ICON_BUTTON =
   'inline-flex size-[var(--mlaa-size-control-sm)] items-center justify-center rounded-sm text-md font-semibold text-text-strong hover:bg-state-hover disabled:opacity-40 disabled:hover:bg-transparent';
@@ -770,7 +781,7 @@ function GanttLine({
                 className="inline-flex h-3.5 items-center rounded-[4px] px-1 text-sm leading-none font-bold"
                 style={{
                   background: phaseColor(row.phaseHead.phase),
-                  color: 'var(--color-phase-on)',
+                  color: 'var(--mlaa-color-phase-on)',
                 }}
               >
                 {row.phaseHead.label.slice(0, 1)}

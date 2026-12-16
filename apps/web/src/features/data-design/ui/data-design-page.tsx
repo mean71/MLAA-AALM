@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router';
 import { TABS, type HubTab } from '../model/data-design';
 import { DataDesignHub } from './data-design-hub';
 import { DataDesignOverview } from './data-design-overview';
-import { DocumentsTab } from './documents-tab';
+import { DocumentsTab, type DocumentParts } from './documents-tab';
 import { CompareTab } from './compare-tab';
 import { IntegrityTab } from './integrity-tab';
 import { ModelTab } from './model-tab';
@@ -17,17 +17,14 @@ import { TablesTab } from './tables-tab';
 export function DataDesignPage({
   projectId,
   orgName,
-  exportTools,
-  signBox,
+  renderDocument,
   tableSpec,
 }: {
   projectId: string;
   /** 문서 표지 · 데이터베이스 정의서의 기관명 */
   orgName: string;
-  /** 문서 탭의 내보내기 도구 */
-  exportTools?: (projectName: string) => ReactNode;
-  /** 공용 문서 보기의 승인란 */
-  signBox?: ReactNode;
+  /** 문서 탭 — 공용 문서 보기에 싣기 */
+  renderDocument: (parts: DocumentParts) => ReactNode;
   /** 구성 「테이블 정의서」의 공통 문서 보기 */
   tableSpec: ReactNode;
 }) {
@@ -49,7 +46,7 @@ export function DataDesignPage({
       ) : search.get('form') === 'table-spec' ? (
         tableSpec
       ) : (
-        <DocumentsTab projectId={projectId} orgName={orgName} tools={exportTools} sign={signBox} />
+        <DocumentsTab projectId={projectId} orgName={orgName} renderDocument={renderDocument} />
       )}
     </DataDesignHub>
   );

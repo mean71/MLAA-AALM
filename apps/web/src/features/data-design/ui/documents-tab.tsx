@@ -3,7 +3,6 @@ import { flushSync } from 'react-dom';
 
 import { useQ } from '../../../shared/api/queries.generated';
 import { Button } from '../../../shared/ui/base/button';
-import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { SelectField } from '../../../shared/ui/base/select-field';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { RelationGraph } from '../../../shared/ui/relation-graph';
@@ -113,17 +112,26 @@ function BlockView({ block, full, about }: { block: Block; full: boolean; about:
  * 문서 탭 — 「데이터베이스 설계서」 한 부. 왼쪽에서 넣을 장과 범위를 고르면 오른쪽 종이에 모아 보인다. 화면의 표와 같은 기록에서 만들고, 인쇄와
  * Markdown이 같은 장 차례 · 같은 열을 쓴다. 다른 내보내기 도구는 화면 자리(라우트)가 엮어 넘긴다.
  */
+/** 공용 문서 보기에 싣는 조각 — 틀은 문서 모듈의 것이고 화면 엮기가 잇는다 */
+export interface DocumentParts {
+  projectName: string;
+  title: string;
+  composition: ReactNode;
+  facts: [string, string][];
+  actions: ReactNode;
+  toc: ReactNode;
+  paper: ReactNode;
+  signed: boolean;
+}
+
 export function DocumentsTab({
   projectId,
   orgName,
-  tools,
-  sign,
+  renderDocument,
 }: {
   projectId: string;
   orgName: string;
-  tools?: (projectName: string) => ReactNode;
-  /** 공용 문서 보기의 승인란 */
-  sign?: ReactNode;
+  renderDocument: (parts: DocumentParts) => ReactNode;
 }) {
   const [include, setInclude] = useState<ReadonlySet<ChapterId>>(
     () => new Set(CHAPTERS.filter((chapter) => chapter.on).map((chapter) => chapter.id)),
@@ -215,22 +223,12 @@ export function DocumentsTab({
   const scope = document.cover.pairs.find(([name]) => name === '범위')?.[1] ?? '전체';
   const about = `${stores.map((item) => item.name).join(' · ') || '저장 위치 미정'} · 조회 ${new Date(form.data.generated_at).toLocaleString('ko-KR')}`;
 
-  return (
-    <div className="grid items-start gap-4 wide:grid-cols-[15rem_minmax(0,1fr)] print:block">
-      <aside aria-label="문서 도구" className="flex flex-col gap-4 print:hidden">
-        <header className="flex flex-col gap-2">
-          <h2 className="text-xl font-bold text-text-strong">데이터베이스 설계서</h2>
-          <p>
-            <StatusBadge tone="warning">검토본 — 확정 아님</StatusBadge>
-          </p>
-        </header>
+  return renderDocument({
+    projectName,
+    title: '데이터베이스 설계서',
+    composition: (
+      <>
         <DocumentPicker />
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-md">
-          <dt className="text-text-muted">범위</dt>
-          <dd className="text-text-strong">{scope}</dd>
-          <dt className="text-text-muted">버전</dt>
-          <dd className="text-text-strong">지금 값</dd>
-        </dl>
         {stores.length > 1 ? (
           <SelectField label="저장 위치" value={store} onChange={(e) => setStore(e.target.value)}>
             <option value="">전체</option>
@@ -249,36 +247,42 @@ export function DocumentsTab({
             </option>
           ))}
         </SelectField>
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={print}>인쇄 미리보기</Button>
-          <Button onClick={download}>Markdown</Button>
-        </div>
-        {tools ? tools(projectName) : null}
-        <fieldset className="flex flex-col gap-1">
-          <legend className="mb-1 text-lg font-bold text-text-strong">절 차례</legend>
-          {CHAPTERS.map((chapter) => (
-            <div key={chapter.id} className="flex items-center gap-2 text-md">
-              <input
-                type="checkbox"
-                aria-label={chapter.label + ' 넣기'}
-                checked={include.has(chapter.id)}
-                onChange={() => {
-                  const next = new Set(include);
-                  if (!next.delete(chapter.id)) next.add(chapter.id);
-                  setInclude(next);
-                }}
-              />
-              <a href={'#document-' + chapter.id} className="text-text-link underline">
-                {chapter.label}
-              </a>
-            </div>
-          ))}
-        </fieldset>
-      </aside>
-      <article
-        aria-label="데이터베이스 설계서"
-        className="min-w-0 border border-paper-border bg-paper-bg p-5 text-paper-text tablet:p-8 print:border-0 print:p-0"
-      >
+      </>
+    ),
+    facts: [
+      ['범위', scope],
+      ['버전', '지금 값'],
+      ['조회', new Date(form.data.generated_at).toLocaleString('ko-KR')],
+    ],
+    actions: (
+      <>
+        <Button onClick={print}>인쇄 미리보기</Button>
+        <Button onClick={download}>Markdown</Button>
+      </>
+    ),
+    toc: (
+      <ul className="space-y-2">
+        {CHAPTERS.map((chapter) => (
+          <li key={chapter.id} className="flex items-center gap-2 text-md">
+            <input
+              type="checkbox"
+              aria-label={chapter.label + ' 넣기'}
+              checked={include.has(chapter.id)}
+              onChange={() => {
+                const next = new Set(include);
+                if (!next.delete(chapter.id)) next.add(chapter.id);
+                setInclude(next);
+              }}
+            />
+            <a href={'#document-' + chapter.id} className="text-text-link underline">
+              {chapter.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    ),
+    paper: (
+      <>
         {cover ? (
           <section id="document-cover" aria-label="표지" className="flex flex-col gap-3">
             <h2 className="text-2xl font-bold">데이터베이스 설계서</h2>
@@ -337,8 +341,8 @@ export function DocumentsTab({
             <p>{BASIS}</p>
           </section>
         ) : null}
-        {include.size ? sign : null}
-      </article>
-    </div>
-  );
+      </>
+    ),
+    signed: include.size > 0,
+  });
 }

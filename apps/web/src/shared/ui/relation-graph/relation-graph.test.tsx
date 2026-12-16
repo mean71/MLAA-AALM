@@ -51,7 +51,7 @@ test('상자 64 · 선 300을 그리고, + · - · 0 키와 단추로 배율을 
   console.info(`그리기(jsdom) 상자 64 · 선 300: ${(performance.now() - started).toFixed(0)}ms`);
   expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(64);
   expect(screen.getByRole('button', { name: /상자 0 — 표 · ↑ 기록/ })).toBeTruthy();
-  const lines = document.querySelectorAll('polyline');
+  const lines = document.querySelectorAll('[data-graph-edge]');
   expect(lines).toHaveLength(300);
   // 표기는 쓰는 화면이 준 표지 — 선이 그 이름을 부르고, 표지가 그림 안에 있다
   const byNumber = (n: number) =>
@@ -60,7 +60,7 @@ test('상자 64 · 선 300을 그리고, + · - · 0 키와 단추로 배율을 
   expect(end).toMatch(/^url\(#rg-.+-fork\)$/);
   expect(document.getElementById(end.slice(5, -1))).not.toBeNull();
   expect(byNumber(2).getAttribute('marker-start')).toMatch(/-bar\)$/);
-  expect(byNumber(2).getAttribute('stroke-dasharray')).toBe('6 4');
+  expect(byNumber(2).getAttribute('stroke-dasharray')).toBe('5 4');
   expect(byNumber(1).getAttribute('marker-end')).toMatch(/-arrow\)$/);
 
   const box = screen.getByRole('button', { name: /상자 1 — 표/ });
@@ -69,7 +69,7 @@ test('상자 64 · 선 300을 그리고, + · - · 0 키와 단추로 배율을 
   fireEvent.keyDown(box, { key: '-' });
   fireEvent.keyDown(box, { key: '-' });
   expect(screen.getByText('90%')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '100%' }));
+  fireEvent.click(screen.getByRole('button', { name: '원래 크기로' }));
   expect(screen.getByText('100%', { selector: 'span' })).toBeTruthy();
   fireEvent.keyDown(box, { key: '0' });
   expect(screen.getByRole('status').textContent).toMatch(/^배율 \d+%$/);
@@ -91,8 +91,8 @@ test('배율을 쓰는 화면이 쥐면 그 값을 따르고 바뀐 값을 알�
     />,
   );
   expect(screen.getByText('250%')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '확대' }));
-  fireEvent.click(screen.getByRole('button', { name: '축소' }));
+  fireEvent.click(screen.getByRole('button', { name: '크게' }));
+  fireEvent.click(screen.getByRole('button', { name: '작게' }));
   expect(seen).toEqual([2.5, 2.4]);
 });
 
@@ -132,22 +132,20 @@ test('처음 열 때 화면에 맞춤으로 열고(맞춤 단추 눌림), 사람
     const wide = big(24, 10);
     const props = { title: '넓은 그림', bands, selected: null, onSelect: () => undefined };
     const view = render(<RelationGraph {...props} nodes={wide.nodes} edges={wide.edges} />);
-    const fitButton = screen.getByRole('button', { name: '화면에 맞춤' });
+    const fitButton = screen.getByRole('button', { name: '맞춤' });
     expect(fitButton.getAttribute('aria-pressed')).toBe('true');
     const opened = Number(
       screen.getByText(/^\d+%$/, { selector: 'span' }).textContent!.replace('%', ''),
     );
     expect(opened).toBeLessThan(100);
-    fireEvent.click(screen.getByRole('button', { name: '확대' }));
+    fireEvent.click(screen.getByRole('button', { name: '크게' }));
     expect(fitButton.getAttribute('aria-pressed')).toBe('false');
     view.rerender(<RelationGraph {...props} nodes={[...wide.nodes]} edges={wide.edges} />);
     expect(screen.getByText(`${opened + 10}%`, { selector: 'span' })).toBeTruthy();
     const small = big(3, 1);
     view.rerender(<RelationGraph {...props} nodes={small.nodes} edges={small.edges} />);
     expect(screen.getByText('100%', { selector: 'span' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '화면에 맞춤' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
+    expect(screen.getByRole('button', { name: '맞춤' }).getAttribute('aria-pressed')).toBe('true');
   } finally {
     if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width);
     else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
@@ -168,7 +166,7 @@ test('선 위 짧은 글은 배율 90% 이상 · 선이 적을 때만 번호 옆
     />,
   );
   expect(screen.getAllByText('HTTPS 443')).toHaveLength(3);
-  fireEvent.click(screen.getByRole('button', { name: '축소' }));
-  fireEvent.click(screen.getByRole('button', { name: '축소' }));
+  fireEvent.click(screen.getByRole('button', { name: '작게' }));
+  fireEvent.click(screen.getByRole('button', { name: '작게' }));
   expect(screen.queryAllByText('HTTPS 443')).toHaveLength(0);
 });

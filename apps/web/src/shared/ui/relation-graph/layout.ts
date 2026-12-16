@@ -36,6 +36,10 @@ export interface GraphNode {
   mark?: string;
   /** 상자 아래쪽 꼬리표 글(예: 접은 허브 「↑ 기록」) — 판정 · 선 빼기는 쓰는 화면이 하고 부품은 글만 그린다 */
   tags?: readonly string[];
+  /** 상자 위 3px 띠의 색(CSS 값 — 토큰 변수) — 종류를 색으로도 보일 때. 글(kind)은 늘 함께 */
+  stripe?: string;
+  /** 상자 바깥 점선 고리의 색(CSS 값 — 토큰 변수) — 덜 끝난 상자(예: 물리에 없음) */
+  ring?: string;
 }
 
 export interface GraphEdge {
@@ -53,6 +57,12 @@ export interface GraphEdge {
    * 표기(까마귀발 등)의 모양은 부품이 갖지 않는다 — 그림 종류의 모듈이 짓는다
    */
   marks?: { start?: string; end?: string | null; dashed?: boolean };
+  /** 선 굵기의 무게(예: 두 영역 사이 관계 수) — 없으면 1 */
+  weight?: number;
+  /** 어긋남 표지(예: 외래 키 없는 관계) — 경고 색 점선 */
+  warn?: boolean;
+  /** 선 색(CSS 값 — 토큰 변수) — 쓰는 화면이 선을 색으로 가를 때. 고름 · 경고가 먼저 */
+  color?: string;
 }
 
 export interface GraphBand {

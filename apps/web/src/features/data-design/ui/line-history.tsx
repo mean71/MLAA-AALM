@@ -6,10 +6,10 @@ import { useDesignChoices } from './design-write';
 /** 이력을 따로 보는 줄 — 테이블과 버전을 따로 가진다 */
 export type LineKind = 'column' | 'constraint' | 'index';
 
-const WORDS: Record<LineKind, string> = { column: '컬럼', constraint: '제약', index: '색인' };
+const WORDS: Record<LineKind, string> = { column: '컬럼', constraint: '제약', index: '인덱스' };
 
 /**
- * 고른 줄(컬럼 · 제약 · 색인) 하나의 이력 — 누른 표 아래에 연다. 기록 이력의 공통 틀을 그 줄의 기록으로 쓴다
+ * 고른 줄(컬럼 · 제약 · 인덱스) 하나의 이력 — 누른 표 아래에 연다. 기록 이력의 공통 틀을 그 줄의 기록으로 쓴다
  */
 export function LineHistory({
   projectId,
@@ -26,7 +26,7 @@ export function LineHistory({
   kind: LineKind;
   recordId: string;
   name: string;
-  /** 이 테이블의 컬럼(ID와 이름) — 제약 · 색인의 컬럼 줄을 이름으로 보인다 */
+  /** 이 테이블의 컬럼(ID와 이름) — 제약 · 인덱스의 컬럼 줄을 이름으로 보인다 */
   columns: readonly (readonly [string, string])[];
   onClose: () => void;
 }) {

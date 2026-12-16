@@ -1,7 +1,7 @@
 /**
- * PostgreSQL 정의 글(DDL) 읽개 — 순수 함수. `pg_dump --schema-only` 글이나 변경 파일을 차례대로 이어 붙인 글을 읽어 지금 구조를 낸다.
+ * PostgreSQL DDL 읽개 — 순수 함수. `pg_dump --schema-only` 글이나 변경 파일을 차례대로 이어 붙인 글을 읽어 지금 구조를 낸다.
  * 읽는 것: 테이블 만들기 · 고치기(컬럼 더하기 · 빼기 · 형 · 널 · 기본값 · 이름 바꾸기, 제약 더하기 · 빼기) · 지우기 · 설명 달기.
- * 그 밖의 문(함수 · 트리거 · 색인 · 권한 · DO 블록 등)은 건너뛰고 수만 센다. 저장하지 않는다 — 계산에만 쓴다.
+ * 그 밖의 문(함수 · 트리거 · 인덱스 · 권한 · DO 블록 등)은 건너뛰고 수만 센다. 저장하지 않는다 — 계산에만 쓴다.
  */
 
 export interface DbColumn {
@@ -461,7 +461,7 @@ class Reader {
   }
 }
 
-/** 정의 글을 읽어 지금 구조를 낸다 — 같은 글이면 같은 결과(테이블은 「스키마.이름」 차례) */
+/** DDL을 읽어 지금 구조를 낸다 — 같은 글이면 같은 결과(테이블은 「스키마.이름」 차례) */
 export function parseDdl(text: string): DbSchema {
   const reader = new Reader();
   const statements = splitStatements(text);

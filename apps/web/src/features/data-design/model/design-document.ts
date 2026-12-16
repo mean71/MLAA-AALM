@@ -214,11 +214,11 @@ export function buildDocument(source: Source, options: Options): DesignDocument 
         usePhysical ? physicalColumns(table.id) : logicalColumns(table.id),
       ),
       '키',
-      usePhysical,
+      usePhysical ? '물리' : '논리',
     );
     const drawn = subjectMap(shown, relations).subjects.map((subject): Block => {
       const graph = erdGraph(source.tables, source.relations, [subject.name], {
-        physical: usePhysical,
+        mode: usePhysical ? '물리' : '논리',
         detail,
       });
       return { kind: 'figure', figure: { name: subject.name, ...graph } };
@@ -270,7 +270,7 @@ export function buildDocument(source: Source, options: Options): DesignDocument 
         relation.field_values?.['trl.child'] === child &&
         relation.field_values?.['trl.parent'] === parent,
     );
-  /** FK 컬럼 — 가리키는 컬럼과 그 테이블까지 */
+  /** FK 컬럼 — 참조 컬럼과 그 테이블까지 */
   const references = (table: TableRecord) =>
     physicalColumns(table.id).flatMap((column) => {
       const target = columnById.get(column.field_values?.['col.fk'] ?? '');

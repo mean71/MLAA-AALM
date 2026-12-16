@@ -19,6 +19,9 @@ public final class DataDesignDtos {
    * @param description 설명(테이블 목록만)
    * @param columnCount 컬럼 수(테이블 목록만)
    * @param reqCount 이어진 요구 수(테이블 목록만)
+   * @param keyRole 키 역할 PK · FK · PK+FK(ERD의 컬럼만, 키가 아니면 빠짐)
+   * @param columnPairs 컬럼 짝(ERD의 관계만 — 짝이 없으면 빈 목록)
+   * @param pairSource 짝의 출처 「기록」(관계에 적힌 짝) · 「계산」(참조 컬럼에서 계산) — 짝이 없으면 빠짐
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record DesignItem(
@@ -31,7 +34,41 @@ public final class DataDesignDtos {
       @JsonProperty("field_values") Map<String, Object> fieldValues,
       @Nullable String description,
       @JsonProperty("column_count") @Nullable Integer columnCount,
-      @JsonProperty("req_count") @Nullable Integer reqCount) {}
+      @JsonProperty("req_count") @Nullable Integer reqCount,
+      @JsonProperty("key_role") @Nullable String keyRole,
+      @JsonProperty("column_pairs") @Nullable List<PairItem> columnPairs,
+      @JsonProperty("pair_source") @Nullable String pairSource) {
+
+    /** 같은 기록에 컬럼 짝을 붙인 것 */
+    public DesignItem withPairs(List<PairItem> pairs, @Nullable String source) {
+      return new DesignItem(
+          id,
+          no,
+          title,
+          version,
+          state,
+          approvedVersion,
+          fieldValues,
+          description,
+          columnCount,
+          reqCount,
+          keyRole,
+          pairs,
+          source);
+    }
+  }
+
+  /**
+   * 관계의 컬럼 짝 한 줄.
+   *
+   * @param order 차례(0부터)
+   * @param parentColumn 부모 쪽 컬럼
+   * @param childColumn 자식 쪽 컬럼
+   */
+  public record PairItem(
+      int order,
+      @JsonProperty("parent_column") UUID parentColumn,
+      @JsonProperty("child_column") UUID childColumn) {}
 
   /**
    * 목록 한 쪽.
@@ -78,10 +115,10 @@ public final class DataDesignDtos {
       @JsonProperty("column_referrers") List<Referrer> columnReferrers) {}
 
   /**
-   * ERD — 테이블 · 관계와 고른 만큼의 컬럼. 저장한 그림 배치가 없으면 layout은 빠진다(자동 배치).
+   * ERD — 테이블 · 관계와 고른 만큼의 컬럼. 배치는 화면이 규칙으로 정한다(위치를 저장하지 않음).
    *
    * @param tables 테이블(주제 영역을 고르면 그 영역의 테이블)
-   * @param columns 컬럼(키 · 모두 · 없음)
+   * @param columns 컬럼(키 = 기본 키 ∪ 외래 키, 테이블마다 기본 키 먼저 · 모두 · 없음) — 컬럼마다 키 역할
    * @param relations 관계(고른 영역의 테이블이 부모나 자식인 것 — 이웃 영역의 테이블은 tables에 함께)
    */
   public record Erd(

@@ -3,6 +3,6 @@ export {
   DecisionsDocumentPage,
   DocumentFormPage,
   RequirementsDocumentPage,
-  SignBox,
   TraceDocumentPage,
 } from './ui/requirements-document-page';
+export { DocumentShell } from './ui/document-shell';

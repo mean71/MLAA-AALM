@@ -130,7 +130,7 @@ export function untypedColumns(
   return out;
 }
 
-/** 채우기 — 형 미정 컬럼의 빈 형 칸을 DB 형으로, 기본값이 비고 DB에 있으면 기본값도. 길이 · 값 필수는 쓰지 않는다 */
+/** 채우기 — 형 미정 컬럼의 빈 형 칸을 DB 형으로, 기본값이 비고 DB에 있으면 기본값도. 길이 · 필수(NOT NULL)는 쓰지 않는다 */
 export function planFill(
   result: CompareResult,
   columns: readonly ColumnRecord[],

@@ -8,7 +8,14 @@ import {
 import { shouldInvalidate, useWriteInvalidation } from '../../../shared/api/invalidation';
 import { qOptions } from '../../../shared/api/queries.generated';
 import { writeHeaders } from '../../../shared/api/write-headers';
-import type { ColumnRecord, RelationRecord, RuleRecord, TableRecord } from '../model/data-design';
+import type {
+  ColumnRecord,
+  ConstraintRecord,
+  IndexRecord,
+  RelationRecord,
+  RuleRecord,
+  TableRecord,
+} from '../model/data-design';
 import type { BatchItem, ImportPlan } from '../model/import';
 
 export interface TableListQuery {
@@ -40,7 +47,7 @@ export function useTables(projectId: string, query: TableListQuery, enabled = tr
   });
 }
 
-/** 테이블 하나의 본문 — 컬럼 · 관계 · 칸 역조회를 한 번에 */
+/** 테이블 하나의 본문 — 컬럼 · 관계 · 쓰는 곳를 한 번에 */
 export function useTableDetail(recordId: string, enabled = true) {
   return useQuery({
     ...qOptions('Q-0048-06', { path: { record_id: recordId } }),
@@ -130,6 +137,24 @@ export function useRules(projectId: string, query: RuleListQuery, enabled = true
   });
 }
 
+/** 강제 위치마다 규칙 수 — 위치로 거른 가장 작은 쪽(25줄)을 위치마다 한 번 읽어 전체 수만 쓴다 */
+export function useRulePlaceCounts(projectId: string, places: readonly string[]) {
+  const results = useQueries({
+    queries: places.map((where) =>
+      qOptions('Q-0048-21', {
+        path: { project_id: projectId },
+        query: { where, page: 1, size: 25 },
+      }),
+    ),
+  });
+  if (results.some((result) => result.isError)) return { error: true as const };
+  if (results.some((result) => !result.data)) return { error: false as const };
+  return {
+    error: false as const,
+    counts: places.map((name, index) => ({ name, count: results[index]?.data?.total ?? 0 })),
+  };
+}
+
 /** 수만 읽는 조회 — 가장 작은 쪽(25줄) 한 번, 전체 수와 빠진 것만 쓴다 */
 export function useRuleTotal(projectId: string, kind = '') {
   const query = useRules(projectId, { keyword: '', kind, where: '', only: '', page: 1, size: 25 });
@@ -163,6 +188,60 @@ export function useKindTotal(projectId: string, kind: '컬럼' | '테이블 제�
     retry: false,
   });
   return query.data?.total;
+}
+
+/** 한 종류의 기록 목록(인덱스 · 제약 조건) — 딸린 컬럼 줄까지, 서버 쪽 찾기 · 쪽 나누기(번호 차례) */
+export function useKindList(
+  projectId: string,
+  kind: '색인' | '테이블 제약',
+  query: { keyword: string; page: number; size: 25 | 50 | 100 },
+  enabled = true,
+) {
+  return useQuery({
+    ...qOptions('Q-0023-01', 'get_projects_project_id_records', {
+      path: { project_id: projectId },
+      query: {
+        kind,
+        include: 'lines',
+        sort: 'no',
+        ...(query.keyword.trim() ? { q: query.keyword.trim() } : {}),
+        page: query.page,
+        size: query.size,
+      },
+    }),
+    enabled,
+    placeholderData: (previous) => previous,
+    select: (data) => ({
+      ...data,
+      items: data.items as (IndexRecord | ConstraintRecord)[],
+    }),
+  });
+}
+
+/** 한 종류의 기록 전부(딸린 컬럼 줄까지) — 100줄 쪽을 첫 쪽의 전체 수만큼 읽는다. 다 읽기 전에는 items 없음 */
+export function useAllKind(projectId: string, kind: '색인' | '테이블 제약', enabled = true) {
+  const page = (number: number) =>
+    qOptions('Q-0023-01', 'get_projects_project_id_records', {
+      path: { project_id: projectId },
+      query: { kind, include: 'lines', sort: 'no', page: number, size: 100 },
+    });
+  const head = useQuery({ ...page(1), enabled, retry: false });
+  const pages = head.data ? Math.ceil(head.data.total / 100) : 0;
+  const rest = useQueries({
+    queries: Array.from({ length: Math.max(0, pages - 1) }, (_, index) => ({
+      ...page(index + 2),
+      enabled,
+      retry: false,
+    })),
+  });
+  const error = head.isError || rest.some((result) => result.isError);
+  if (!head.data || rest.some((result) => !result.data)) return { error };
+  return {
+    error,
+    items: [head.data, ...rest.map((result) => result.data!)].flatMap(
+      (data) => data.items as (IndexRecord | ConstraintRecord)[],
+    ),
+  };
 }
 
 /** 이 테이블에 이어진 기록 — 들어오는 링크(무결성 규칙의 「무결성 대상」 등) 한 번 */
@@ -213,7 +292,7 @@ export function useDataDesignStale(projectId: string) {
     });
 }
 
-/** 정의 들이기 실행 — 만들기 묶음을 차례로(묶음마다 전부 아니면 없음), 그다음 외래 키 잇기. 거부가 나면 거기서 멈추고 까닭을 낸다 */
+/** 초안으로 가져오기 실행 — 만들기 묶음을 차례로(묶음마다 전부 아니면 없음), 그다음 외래 키 잇기. 거부가 나면 거기서 멈추고 까닭을 낸다 */
 export async function runImport(
   projectId: string,
   plan: ImportPlan,

@@ -2863,7 +2863,7 @@ export const getRecordsRecordIdDrawingModelOptions = (options: Options<GetRecord
 export const getProjectsProjectIdDataDesignErdQueryKey = (options: Options<GetProjectsProjectIdDataDesignErdData>) => createQueryKey('getProjectsProjectIdDataDesignErd', options);
 
 /**
- * ERD — 테이블 · 관계 · 그림 배치
+ * ERD — 테이블 · 관계(컬럼 짝) · 키 컬럼
  */
 export const getProjectsProjectIdDataDesignErdOptions = (options: Options<GetProjectsProjectIdDataDesignErdData>) => queryOptions<GetProjectsProjectIdDataDesignErdResponse, AxiosError<GetProjectsProjectIdDataDesignErdError>, GetProjectsProjectIdDataDesignErdResponse, ReturnType<typeof getProjectsProjectIdDataDesignErdQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

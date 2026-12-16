@@ -13,6 +13,7 @@ import { ArchitectureViewsPage } from './views-page';
 const originalAdapter = client.defaults.adapter;
 let paths: string[] = [];
 let writable = false;
+let posts: string[] = [];
 
 const element = (id: string, title: string, kind: string, extra: object = {}) => ({
   id,
@@ -68,6 +69,13 @@ const sections = Array.from({ length: 12 }, (_, i) => ({
       : { columns: [{ key: 'no', title: '번호' }], rows: [] }),
 }));
 
+/** 목록 조회의 종류 — 주소의 질의나 axios 질의 값 어디에 있어도 읽는다 */
+function wantsKind(config: Parameters<AxiosAdapter>[0], kind: string): boolean {
+  const query = new URLSearchParams(decodeURIComponent((config.url ?? '').split('?')[1] ?? ''));
+  const params = config.params as Record<string, unknown> | undefined;
+  return query.get('kind') === kind || String(params?.kind ?? '') === kind;
+}
+
 const adapter: AxiosAdapter = (config) => {
   const path = decodeURIComponent((config.url ?? '').split('?')[0]);
   paths.push(path);
@@ -75,7 +83,11 @@ const adapter: AxiosAdapter = (config) => {
   if (path.endsWith('/me/permissions'))
     data = {
       actions: writable ? ['P-ARCH-WRITE', 'P-VIEW-CONTENT'] : ['P-VIEW-CONTENT'],
-      record_kind_actions: { '아키텍처 요소': 'P-ARCH-WRITE' },
+      record_kind_actions: {
+        '아키텍처 요소': 'P-ARCH-WRITE',
+        제약: 'P-ARCH-WRITE',
+        '품질 속성 시나리오': 'P-ARCH-WRITE',
+      },
       project_archived: false,
     };
   else if (path.endsWith('/architecture/views/context')) data = CONTEXT;
@@ -103,11 +115,44 @@ const adapter: AxiosAdapter = (config) => {
           requirements: [{ id: 'q9', no: 'REQ-0009', title: '목록 응답' }],
         },
       ],
-      constraints: [],
+      constraints: [
+        {
+          id: 'c1',
+          no: 'CNS-0001',
+          title: '사내 망에서만 연다',
+          version: 3,
+          approved: false,
+          field_values: { 'cns.kind': '기술', 'cns.driver': false },
+          decisions: [],
+          requirements: [],
+        },
+      ],
       decisions: [
         { id: 'd1', no: 'DEC-0001', title: '한 서버로 시작', state: '제안', targets: [] },
       ],
       risks: [],
+    };
+  else if (config.method === 'post' && /\/records\/[^/]+\/(delete|restore)$/.test(path)) {
+    posts.push(path + ' ' + String(config.data));
+    data = { id: path.split('/')[path.split('/').length - 2] };
+  } else if (path.endsWith('/referrers')) data = { items: [], page: 1, size: 100, total: 0 };
+  else if (path.endsWith('/projects/p1/records'))
+    data = {
+      items: wantsKind(config, '제약')
+        ? [
+            {
+              id: 'c2',
+              no: 'CNS-0002',
+              title: '옛 망 규칙',
+              kind: '제약',
+              version: 2,
+              trashed_at: '2026-12-16T00:00:00Z',
+            },
+          ]
+        : [],
+      page: 1,
+      size: 25,
+      total: wantsKind(config, '제약') ? 1 : 0,
     };
   else if (path.endsWith('/documents/아키텍처 정의서'))
     data = {
@@ -126,6 +171,7 @@ const adapter: AxiosAdapter = (config) => {
 
 beforeEach(() => {
   paths = [];
+  posts = [];
   writable = false;
   client.defaults.adapter = adapter;
 });
@@ -261,4 +307,25 @@ test('드라이버 — 쓰는 중에 「무엇을 적나」를 바꿔도 이름�
   fireEvent.click(screen.getByRole('radio', { name: '제약' }));
   expect(screen.getByLabelText('이름')).toHaveValue('한국어 화면');
   expect(screen.queryByLabelText(/자극원/)).toBeNull();
+});
+
+test('드라이버 — 제약을 휴지통으로 옮기면 그 자리에서 되돌리고, 휴지통 보기에서 그 탭의 제약을 복원할 수 있다', async () => {
+  writable = true;
+  show('/projects/p1/architecture/drivers?view=제약');
+  fireEvent.click(await screen.findByText('사내 망에서만 연다'));
+  const side = screen.getByRole('complementary', { name: /CNS-0001/ });
+  fireEvent.click(within(side).getByRole('button', { name: '삭제' }));
+  const confirm = await screen.findByRole('group', { name: '휴지통으로 옮기기' });
+  fireEvent.click(await within(confirm).findByRole('button', { name: /옮기기/ }));
+  fireEvent.click(await screen.findByRole('button', { name: '되돌리기' }));
+  expect(await screen.findByText(/되돌렸습니다/)).toBeInTheDocument();
+  expect(posts.some((p) => p.includes('/records/c1/delete'))).toBe(true);
+  expect(
+    posts.some((p) => p.includes('/records/c1/restore') && p.includes('"base_version":3')),
+  ).toBe(true);
+
+  fireEvent.click(screen.getByRole('button', { name: '휴지통' }));
+  expect(await screen.findByText('옛 망 규칙')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '복원 — CNS-0002' })).toBeInTheDocument();
+  expect(screen.queryByText('사내 망에서만 연다')).not.toBeInTheDocument();
 });

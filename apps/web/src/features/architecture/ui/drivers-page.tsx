@@ -11,10 +11,11 @@ import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { Tabs } from '../../../shared/ui/base/tabs';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { TrashConfirm, trashSummary } from '../../foundation/records';
+import { TrashConfirm, TrashList, trashSummary } from '../../foundation/records';
 import { useArchitectureDrivers } from '../api/architecture';
 import { useCanWriteArchitecture } from '../api/write';
 import { DriverWritePanel, type DriverKind } from './driver-write';
+import { NoticeLine, trashNotice, type TrashNotice } from './trash-undo';
 import { DRIVER_TABS, type DriverTab } from '../model/architecture';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
@@ -76,6 +77,7 @@ function Links({
 /**
  * 드라이버 · 결정 · 위험 — 구조를 정하게 만든 품질 속성 시나리오와 제약, 그 드라이버 · 요소에 이은 결정과 위험. 줄을 고르면 옆 상세에서 이은 요구 ·
  * 결정으로 건너간다. 쓰기 권한이 있으면 시나리오 · 제약 줄마다 [편집] · [삭제](휴지통)가 있다.
+ * 옮긴 직후에는 알림의 [되돌리기]로, 그 뒤에는 [휴지통]에서 그 탭 종류의 기록을 복원한다(뷰 탭의 요소 · 관계와 같은 휴지통 보기).
  */
 export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
   const [params, setParams] = useConditionParams();
@@ -93,7 +95,15 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
     title: string;
     version: number;
   } | null>(null);
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [notice, setNotice] = useState<TrashNotice | null>(null);
+  // 휴지통 보기 — 주소에 남아 새로 고침 · 뒤로 가기에 그대로다(뷰 탭과 같음)
+  const bin = params.get('bin') === '1';
+  const setBin = (on: boolean) => {
+    const p = new URLSearchParams(params);
+    if (on) p.set('bin', '1');
+    else p.delete('bin');
+    setParams(p, { replace: true });
+  };
   /** 새 패널을 열 때 앞 저장의 알림을 지운다 */
   const openWriting = (next: { kind: DriverKind; id?: string }) => {
     setNotice(null);
@@ -149,6 +159,7 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
     const p = new URLSearchParams(params);
     if (next === '품질 시나리오') p.delete('view');
     else p.set('view', next);
+    if (next !== '품질 시나리오' && next !== '제약') p.delete('bin');
     setParams(p, { replace: true });
     setPicked(null);
   };
@@ -222,16 +233,26 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
               >
                 시나리오 · 제약 더하기
               </button>
+              <button
+                type="button"
+                data-design-id="PG-DSN-09:b-bin"
+                aria-pressed={bin}
+                onClick={() => {
+                  setWriting(null);
+                  setRemoving(null);
+                  setPicked(null);
+                  setBin(!bin);
+                }}
+                className={cn(
+                  'ml-2 rounded-md border border-surface-border-strong bg-surface-raised px-3 py-1 text-md hover:bg-state-hover',
+                  bin && 'bg-state-selected',
+                )}
+              >
+                휴지통{bin ? ' 닫기' : ''}
+              </button>
             </div>
           ) : null}
-          {notice ? (
-            <p
-              role={notice.ok ? 'status' : 'alert'}
-              className={cn('mb-3', notice.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
-            >
-              {notice.text}
-            </p>
-          ) : null}
+          <NoticeLine projectId={projectId} notice={notice} onChange={setNotice} />
           {removing ? (
             <div className="mb-3">
               <TrashConfirm
@@ -241,12 +262,7 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
                 onDone={(results) => {
                   setRemoving(null);
                   setPicked(null);
-                  const summary = trashSummary(results);
-                  setNotice(
-                    summary.failed
-                      ? { ok: false, text: summary.failed }
-                      : { ok: true, text: summary.done ?? '' },
-                  );
+                  setNotice(trashNotice(trashSummary(results), results, [removing]));
                 }}
               />
             </div>
@@ -257,6 +273,18 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
               title="드라이버를 불러오지 못했습니다"
               onRetry={() => void query.refetch()}
               retrying={query.isFetching}
+            />
+          ) : bin && (tab === '품질 시나리오' || tab === '제약') ? (
+            <TrashList
+              key={tab}
+              projectId={projectId}
+              designId="PG-DSN-09:t-bin"
+              kind={tab === '제약' ? '제약' : '품질 속성 시나리오'}
+              label={tab === '제약' ? '휴지통의 제약' : '휴지통의 품질 속성 시나리오'}
+              canWrite={canWrite}
+              page={1}
+              size={25}
+              onPage={() => undefined}
             />
           ) : !data ? (
             <div role="status" aria-label="불러오는 중">

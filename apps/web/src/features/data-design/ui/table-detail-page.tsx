@@ -586,12 +586,13 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     {
                       key: 'lname',
                       header: '논리 이름',
-                      className: 'font-semibold text-text-strong',
+                      className: 'font-semibold whitespace-nowrap text-text-strong',
                       cell: (row) => row.field_values?.['col.lname'] ?? '',
                     },
                     {
                       key: 'pname',
                       header: '물리 이름',
+                      className: 'font-mono whitespace-nowrap',
                       cell: (row) =>
                         row.field_values?.['col.pname'] || (
                           <span className="text-text-muted">미정</span>
@@ -605,6 +606,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     {
                       key: 'type',
                       header: '물리 데이터 타입',
+                      className: 'font-mono whitespace-nowrap',
                       cell: (row) =>
                         row.field_values?.['col.ptype'] || (
                           <span className="text-text-muted">미정</span>
@@ -625,6 +627,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     {
                       key: 'pii',
                       header: '개인정보',
+                      className: 'whitespace-nowrap',
                       cell: (row) =>
                         row.field_values?.['col.pii'] ? (
                           <StatusBadge tone="warning">개인정보</StatusBadge>
@@ -635,6 +638,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     {
                       key: 'enc',
                       header: '암호화',
+                      className: 'whitespace-nowrap',
                       cell: (row) => yesNo(row.field_values?.['col.enc']),
                     },
                     {
@@ -646,6 +650,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     {
                       key: 'act',
                       header: canWrite ? '고치기' : '이력',
+                      className: 'whitespace-nowrap',
                       cell: (row: ColumnRecord) =>
                         rowActions(
                           'column',

@@ -652,7 +652,9 @@ export function ModelTab({ projectId }: { projectId: string }) {
         </p>
       ) : null}
       {drawing && !asTable ? (
-        <div className="grid gap-3 desktop:grid-cols-[minmax(0,1fr)_18rem]">
+        <div
+          className={`grid gap-3 ${editTable ? 'desktop:grid-cols-[minmax(0,1fr)_32rem]' : 'desktop:grid-cols-[minmax(0,1fr)_18rem]'}`}
+        >
           <section aria-label={`${areaLabel} ERD`} className="min-w-0">
             <div
               data-design-id="PG-DSN-20:n-rule"

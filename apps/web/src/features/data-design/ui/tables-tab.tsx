@@ -516,7 +516,7 @@ export function TablesTab({ projectId }: { projectId: string }) {
           <span
             data-design-id="PG-DSN-21:view"
             role="group"
-            aria-label="데이터 모델 — 논리 · 물리를 함께 켤 수 있음"
+            aria-label="읽는 이름 — 논리 · 물리를 함께 켤 수 있음"
             className="flex"
           >
             {(['논리', '물리'] as const).map((side) => {
@@ -640,11 +640,9 @@ export function TablesTab({ projectId }: { projectId: string }) {
             data-design-id="PG-DSN-21:t-db"
             className="rounded-md border border-dashed border-surface-border-strong px-3 py-1 text-md text-text-muted"
           >
-            <span data-design-id="PG-DSN-21:model">목표 모델</span>
             {stores.bands.length === 0 ? (
               <>
-                {' '}
-                · 저장 위치 미정 — 테이블 {total ?? '…'}
+                저장 위치 미정 — 테이블 {total ?? '…'}
                 <span className="ml-2 text-text-subtle">
                   저장 위치는 아키텍처의 데이터 저장소를 이을 때 정해집니다
                 </span>

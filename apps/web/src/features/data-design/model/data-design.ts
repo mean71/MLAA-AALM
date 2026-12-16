@@ -181,7 +181,7 @@ export interface Counts {
  */
 export function steps(counts: Counts): Step[] {
   const noColumns = counts.tables > 0 && counts.columns === 0 ? counts.tables : 0;
-  return [
+  const all: Step[] = [
     {
       id: 'tables',
       label: '테이블 정의',
@@ -225,6 +225,8 @@ export function steps(counts: Counts): Step[] {
       to: { tab: 'tables', params: { state: '초안' } },
     },
   ];
+  // 탭 줄에 없는 탭을 가리키는 단계는 거른다 — 갈 곳 없는 「가기」를 두지 않고 다음 할 일이 할 수 없는 단계에 멈추지 않게
+  return all.filter((step) => inBar(step.to.tab));
 }
 
 /** 다음 할 일 — 완료되지 않은 첫 단계(모두 완료면 없음) */

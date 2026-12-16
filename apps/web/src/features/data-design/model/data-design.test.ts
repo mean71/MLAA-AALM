@@ -98,6 +98,8 @@ describe('단계와 다음 할 일', () => {
       tab: 'tables',
       params: { only: '개인정보인데 암호화하지 않은 컬럼' },
     });
+    // 탭 줄에 없는 무결성을 가리키는 단계는 단계 표에 없다
+    expect(list.map((step) => step.id)).not.toContain('integrity');
     const done = steps({ ...counts, tableGaps: {}, approved: 3 });
     expect(nextStep(done)).toBeUndefined();
   });

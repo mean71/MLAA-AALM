@@ -10,7 +10,6 @@ import {
   steps,
   subjectTodo,
   tablePath,
-  inBar,
   tabPath,
   type Step,
   type TableRecord,
@@ -209,18 +208,15 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
               {
                 key: 'go',
                 header: '줄 동작',
-                cell: (row) =>
-                  inBar(row.to.tab) ? (
-                    <Link
-                      to={tabPath(base, row.to.tab, row.to.params)}
-                      aria-label={`가기 — ${row.label}`}
-                      className="text-text-link underline"
-                    >
-                      가기
-                    </Link>
-                  ) : (
-                    <span className="text-text-subtle">—</span>
-                  ),
+                cell: (row) => (
+                  <Link
+                    to={tabPath(base, row.to.tab, row.to.params)}
+                    aria-label={`가기 — ${row.label}`}
+                    className="text-text-link underline"
+                  >
+                    가기
+                  </Link>
+                ),
               },
             ]}
           />

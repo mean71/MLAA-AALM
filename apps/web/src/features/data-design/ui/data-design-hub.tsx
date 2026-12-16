@@ -77,15 +77,13 @@ export function DataDesignHub({
           <>
             <span className="font-semibold text-text-strong">{next.label}</span>
             <span className="min-w-0 text-md text-text-muted">{next.value}</span>
-            {inBar(next.to.tab) ? (
-              <Link
-                data-design-id="PG-DSN-27:b-next"
-                to={tabPath(base, next.to.tab, next.to.params)}
-                className="rounded-md border border-surface-border-strong bg-surface-raised px-3 py-1 text-md font-semibold text-text-strong hover:bg-state-hover"
-              >
-                가기 ›
-              </Link>
-            ) : null}
+            <Link
+              data-design-id="PG-DSN-27:b-next"
+              to={tabPath(base, next.to.tab, next.to.params)}
+              className="rounded-md border border-surface-border-strong bg-surface-raised px-3 py-1 text-md font-semibold text-text-strong hover:bg-state-hover"
+            >
+              가기 ›
+            </Link>
           </>
         ) : (
           <span className="text-text-strong">손댈 것이 없습니다</span>

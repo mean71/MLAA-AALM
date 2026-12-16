@@ -15,6 +15,7 @@ import {
   progressOf,
   ganttAxis,
   ganttRows,
+  lateDays,
   neighborGraph,
   networkGraph,
   spanOf,
@@ -452,4 +453,17 @@ test('기간 창 — 오늘 둘레는 앞 2주 · 뒤 4주, 다음 마일스톤�
     start: today - 14,
     end: (spanOf(all.find((one) => one.id === 'm1') as WorkItem) as { end: number }).end + 3,
   });
+});
+
+test('[0046 6-14] 지연 일수 — 마감 지남과 같은 셈: 끝나지 않고 마감이 지났으면 오늘 − 마감, 아니면 0', () => {
+  const today = D('2026-12-17');
+  const late = {
+    ...dated('a', '1', '2026-12-01', '2026-12-14'),
+    overdue: true,
+    status: '진행 중',
+  } as WorkItem;
+  expect(lateDays(late, today)).toBe(3);
+  expect(lateDays({ ...late, overdue: false }, today)).toBe(0);
+  expect(lateDays({ ...late, status: '완료' } as WorkItem, today)).toBe(0);
+  expect(lateDays({ ...item('b', '2'), overdue: true } as WorkItem, today)).toBe(0);
 });

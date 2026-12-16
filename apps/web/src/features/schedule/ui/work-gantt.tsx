@@ -10,6 +10,7 @@ import {
   axisMonths,
   dayParts,
   ganttAxis,
+  lateDays,
   lineKind,
   type DrawnLine,
   type GanttRow,
@@ -83,12 +84,12 @@ const day = (value: unknown) => formatDay(dayIso(value)) || '미정';
 const WAITING = new Set(['준비 안 됨', '다음 예정']);
 
 /** 줄 · 막대의 읽는 이름 — 번호 이름 · 기간 · 담당 · 상태(owner: undefined = 담당을 읽지 않음, '' = 담당 없음) */
-function rowLabel(row: GanttRow, owner?: string): string {
+function rowLabel(row: GanttRow, owner?: string, late = 0): string {
   const values = valuesOf(row.item);
   const actual =
     (row.item.actual_start ? ` · 실제 시작 ${formatDay(row.item.actual_start)}` : '') +
     (row.item.actual_end ? ` · 실제 끝 ${formatDay(row.item.actual_end)}` : '');
-  return `${row.item.wbs_no ?? ''} ${row.item.title ?? ''} · 시작 예정 ${day(values['wbs.start_plan'])} · 마감 ${day(values['wbs.due'])}${actual}${owner === undefined ? '' : owner ? ` · 담당 ${owner}` : ' · 담당 없음'} · ${row.item.status}`;
+  return `${row.item.wbs_no ?? ''} ${row.item.title ?? ''} · 시작 예정 ${day(values['wbs.start_plan'])} · 마감 ${day(values['wbs.due'])}${actual}${owner === undefined ? '' : owner ? ` · 담당 ${owner}` : ' · 담당 없음'} · ${row.item.status}${late ? ` · 지연 ${late}일` : ''}`;
 }
 
 /** 줄 끝 표지의 글 — 보이지 않는 앞 작업 · 뒤 작업의 수 */
@@ -302,14 +303,15 @@ export function WorkGantt({
             연한 막대는 계획(시작 예정 ~ 마감), 진한 막대는 실제 — 착수한 날부터 오늘까지, 끝났으면
             끝난 날까지입니다. 진한 막대가 연한 막대 밖으로 나가면 계획보다 일찍 시작했거나 늦게
             끝난 것입니다. 막대 색은 「막대 색」에서 고른 것(담당 · 상태 · 단계)이고 색마다 뜻은
-            간트 아래에 있습니다. 붉은 테두리는 마감 지남, 마름모는 마일스톤, 가는 막대는 묶음(하위
-            작업의 기간), 세로 선은 오늘, 화살표는 앞 작업 → 뒤 작업입니다. 화살표의 실선은 실행
-            선행, 긴 점선은 산출물 의존, 짧은 점선은 검증 의존입니다. 접힌 묶음 안의 작업으로 가는
-            화살표는 그 묶음 막대에 닿고, 여러 의존을 모은 화살표는 굵고 옆에 수가 붙습니다. 지금
-            줄에 없는 작업(거르기 · 기간 창으로 빠짐)으로 가는 의존은 줄의 「앞 작업 n · 뒤 작업 n」
-            표지로 남고, 누르면 그 작업들을 고를 수 있습니다. 단계 머리줄과 줄 왼쪽 끝의 띠 색은
-            단계이고, 임계 경로를 켜면 끝 날짜를 정하는 가장 긴 줄기의 막대와 화살표가 붉고 굵게
-            보입니다. 날짜는 줄을 고른 뒤 옆 상자에서 고칩니다.
+            간트 아래에 있습니다. 붉은 테두리는 마감 지남(마감 뒤 오늘까지 빗금 · 「지연 n일」),
+            마름모는 마일스톤, 가는 막대는 묶음(하위 작업의 기간), 세로 선은 오늘, 화살표는 앞 작업
+            → 뒤 작업입니다. 화살표의 실선은 실행 선행, 긴 점선은 산출물 의존, 짧은 점선은 검증
+            의존입니다. 접힌 묶음 안의 작업으로 가는 화살표는 그 묶음 막대에 닿고, 여러 의존을 모은
+            화살표는 굵고 옆에 수가 붙습니다. 지금 줄에 없는 작업(거르기 · 기간 창으로 빠짐)으로
+            가는 의존은 줄의 「앞 작업 n · 뒤 작업 n」 표지로 남고, 누르면 그 작업들을 고를 수
+            있습니다. 단계 머리줄과 줄 왼쪽 끝의 띠 색은 단계이고, 임계 경로를 켜면 끝 날짜를 정하는
+            가장 긴 줄기의 막대와 화살표가 붉고 굵게 보입니다. 날짜는 줄을 고른 뒤 옆 상자에서
+            고칩니다.
           </p>
         </div>
       </details>
@@ -424,6 +426,7 @@ export function WorkGantt({
                       }
                     : null
                 }
+                today={today}
                 selected={row.item.id === selectedId}
                 onSelect={onSelect}
                 onFold={onFold}
@@ -524,6 +527,7 @@ function GanttLine({
   dim,
   edges,
   owner,
+  today,
   selected,
   onSelect,
   onFold,
@@ -540,13 +544,17 @@ function GanttLine({
   edges: RowEdges | undefined;
   /** 담당 — 없으면 null */
   owner: { name: string; color: string } | null;
+  /** 오늘(날짜 수) — 지연 구간을 오늘까지 늘린다 */
+  today: number;
   selected: boolean;
   onSelect: (id: string) => void;
   onFold: (id: string) => void;
   onReveal: (row: string) => void;
 }) {
   const reveal = edges ? edgeText(edges) : '';
-  const label = rowLabel(row, owner ? owner.name : '');
+  const late =
+    row.span && !row.milestone && !row.group && !row.phaseHead ? lateDays(row.item, today) : 0;
+  const label = rowLabel(row, owner ? owner.name : '', late);
   const done = row.item.status === '완료';
   // 접힌 묶음 안의 의존 — 왼쪽 칸에 둔다(막대 끝 뒤에 두면 오늘 둘레에 모인 선 · 막대와 겹친다)
   const inside = edges?.inside ? (
@@ -663,6 +671,30 @@ function GanttLine({
         ✓
       </span>
     ) : null;
+  // 지연 — 계획 끝 다음 날부터 오늘까지 빗금 · 빨간 테두리, 그 뒤에 「지연 n일」
+  const overrun =
+    late && row.span ? (
+      <>
+        <span
+          aria-hidden="true"
+          data-late={late}
+          className="pointer-events-none absolute top-2 h-4 rounded-r-sm border border-l-0 border-tone-danger-fg"
+          style={{
+            left: left(row.span.end + 1),
+            width: late * width,
+            backgroundImage:
+              'repeating-linear-gradient(135deg, var(--color-tone-danger-fg) 0 2px, transparent 2px 6px)',
+          }}
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1.5 text-sm font-bold whitespace-nowrap text-tone-danger-fg"
+          style={{ left: left(row.span.end + 1) + late * width + 6 }}
+        >
+          지연 {late}일
+        </span>
+      </>
+    ) : null;
   return (
     <div
       className={cn(
@@ -767,6 +799,7 @@ function GanttLine({
       <div className="relative shrink-0 grow">
         {bar}
         {progress}
+        {overrun}
         {check}
       </div>
     </div>

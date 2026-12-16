@@ -63,6 +63,16 @@ export function spanOf(item: WorkItem): Span | null {
  * 진한 막대의 기간 — 실제로 착수한 날부터 오늘(끝났으면 끝난 날)까지.
  * 착수 전이면 null. 완료인데 실제 날짜를 읽지 못하면 계획 기간 전부
  */
+/**
+ * 지연 일수 — 「마감 지남」과 같은 셈: 끝나지 않았고 마감이 지난 작업이면 오늘 − 마감, 아니면 0
+ * (마감 지남 표지는 서버가 정한 값을 따르고, 일수만 오늘과 마감에서 센다)
+ */
+export function lateDays(item: WorkItem, today: number): number {
+  if (!item.overdue || item.status === '완료') return 0;
+  const due = dayNumber(valuesOf(item)['wbs.due']);
+  return due === null ? 0 : Math.max(0, today - due);
+}
+
 export function progressOf(item: WorkItem, span: Span | null, today: number): Span | null {
   const start = dayNumber(item.actual_start);
   const end = dayNumber(item.actual_end);

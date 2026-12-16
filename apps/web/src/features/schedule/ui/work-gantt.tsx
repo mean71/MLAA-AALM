@@ -239,14 +239,19 @@ export function WorkGantt({
     const y1 = fromAt * ROW + ROW / 2;
     const x2 = left(to.span.start);
     const y2 = toAt * ROW + ROW / 2;
+    // 묶음 · 단계 줄끼리 기간이 겹치면(뒤 줄이 앞 줄 끝보다 먼저 시작) 끝에서 꺾지 않고 뒤 줄 시작 바로 앞에서
+    // 세로로 잇는다 — 묶음 끝이 모두 오늘 둘레에 모여도 선은 뒤 줄 시작마다 흩어진다
+    const summary = !!(from.group || from.phaseHead || to.group || to.phaseHead);
+    const tie = summary && x2 < x1 + 9;
+    const xs = tie ? Math.max(0, x2 - 8) : x1 + 5;
     return [
       {
         key: `${line.from}>${line.to}`,
-        d: `M${x1} ${y1}h5V${y2}H${Math.max(x2, x1 + 9)}`,
+        d: tie ? `M${xs} ${y1}V${y2}H${x2}` : `M${x1} ${y1}h5V${y2}H${Math.max(x2, x1 + 9)}`,
         dash: LINE_DASH[lineKind(line)],
         hot: !!critical && line.deps.some((dep) => critical.has(dep.from) && critical.has(dep.to)),
         many: line.deps.length,
-        mid: { x: x1 + 8, y: (y1 + y2) / 2 },
+        mid: { x: xs + 3, y: (y1 + y2) / 2 },
       },
     ];
   });
@@ -543,14 +548,11 @@ function GanttLine({
   const reveal = edges ? edgeText(edges) : '';
   const label = rowLabel(row, owner ? owner.name : '');
   const done = row.item.status === '완료';
-  // 접힌 묶음 안의 의존 — 막대가 있으면 막대 끝 뒤에, 없으면 왼쪽 칸에 (이름 칸을 좁히지 않게)
+  // 접힌 묶음 안의 의존 — 왼쪽 칸에 둔다(막대 끝 뒤에 두면 오늘 둘레에 모인 선 · 막대와 겹친다)
   const inside = edges?.inside ? (
     <span
-      className={cn(
-        'shrink-0 text-sm font-normal whitespace-nowrap text-text-muted',
-        row.span && 'absolute top-1.5',
-      )}
-      style={row.span ? { left: left(row.span.end) + width + 6 } : undefined}
+      title={`접힌 묶음 안 작업끼리 잇는 의존 ${edges.inside}`}
+      className="shrink-0 text-sm font-normal whitespace-nowrap text-text-muted"
     >
       안쪽 의존 {edges.inside}
     </span>
@@ -569,7 +571,7 @@ function GanttLine({
           {reveal}
         </button>
       ) : null}
-      {edges?.inside && !row.span ? inside : null}
+      {inside}
     </>
   );
   const bar = row.span ? (
@@ -766,7 +768,6 @@ function GanttLine({
         {bar}
         {progress}
         {check}
-        {row.span ? inside : null}
       </div>
     </div>
   );

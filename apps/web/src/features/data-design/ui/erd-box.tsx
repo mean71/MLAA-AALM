@@ -28,6 +28,8 @@ export interface ErdRow extends ColumnSides {
 export interface ErdHead {
   logical: string;
   physical: string;
+  /** 한쪽 모델에만 있는 테이블의 표지 */
+  missing?: '물리 테이블 없음' | '논리 테이블 없음';
 }
 
 /** 상자의 칸 폭(둘 다 = 키 · 논리 이름 · 도메인 · 물리 컬럼 · 타입, 한쪽 = 키 · 이름 · 도메인 또는 타입)과 크기 */
@@ -116,7 +118,7 @@ export function erdBoxLayout(
     c4 = c4 ? fit(c4, 150, 16) : 0;
     // 머리 좌우가 아래 칸 경계에 들도록 넓힘
     const left = textWidth(head.logical, 14) + 16;
-    const right = textWidth(head.physical || '물리 이름 미정', 13) + 16;
+    const right = textWidth(head.missing ?? (head.physical || '물리 이름 미정'), 13) + 16;
     if (left > KEY + c1 + c2) c1 += Math.ceil(left - KEY - c1 - c2);
     if (right > c3 + c4) c3 += Math.ceil(right - c3 - c4);
     cols = [KEY, c1, c2, c3, c4];
@@ -130,7 +132,8 @@ export function erdBoxLayout(
     }
     cols = [KEY, fit(c1, 230, 14), c2 ? fit(c2, 150, 16) : 0];
   }
-  const label = textWidth(node.label, 14) + (node.mark ? 48 : 0) + 8;
+  const badge = head.missing ? textWidth(head.missing, 11) + 16 : node.mark ? 48 : 0;
+  const label = textWidth(node.label, 14) + (mode === '둘다' ? 0 : badge) + 8;
   const sub = textWidth(`${node.key ?? ''} · ${node.sub ?? node.kind}`, 12) + 8;
   const table = rows.length ? cols.reduce((a, b) => a + b, 0) : 0;
   const w = Math.max(WIDTH_MIN, Math.ceil(Math.max(table, label, sub) + FRAME));
@@ -157,7 +160,11 @@ export function ErdBoxHead({
     return (
       <span className="flex w-full items-center gap-1">
         <b className="truncate text-md text-text-strong">{node.label}</b>
-        {node.mark ? (
+        {head.missing ? (
+          <span className="ml-auto shrink-0 rounded-sm border border-tone-warning-border bg-tone-warning-bg px-1 text-xs text-tone-warning-fg">
+            {head.missing}
+          </span>
+        ) : node.mark ? (
           <span className="ml-auto shrink-0 rounded-sm border border-tone-warning-border bg-tone-warning-bg px-1 text-xs text-tone-warning-fg">
             미정
           </span>
@@ -172,7 +179,11 @@ export function ErdBoxHead({
       style={{ gridTemplateColumns: `${key + c1 + c2}px minmax(0,1fr)` }}
     >
       <b className="truncate text-md text-text-strong">{head.logical}</b>
-      {head.physical ? (
+      {head.missing ? (
+        <span className="truncate border-l border-dashed border-tone-warning-border pl-1 text-sm text-tone-warning-fg">
+          {head.missing}
+        </span>
+      ) : head.physical ? (
         <b className="truncate border-l border-surface-divider pl-1 font-mono text-sm text-text-strong">
           {head.physical}
         </b>

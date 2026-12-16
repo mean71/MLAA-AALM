@@ -53,6 +53,10 @@ export interface GraphEdge {
    * 표기(까마귀발 등)의 모양은 부품이 갖지 않는다 — 그림 종류의 모듈이 짓는다
    */
   marks?: { start?: string; end?: string | null; dashed?: boolean };
+  /** 선 굵기의 무게(예: 두 영역 사이 관계 수) — 없으면 1 */
+  weight?: number;
+  /** 어긋남 표지(예: 외래 키 없는 관계) — 경고 색 점선 */
+  warn?: boolean;
 }
 
 export interface GraphBand {

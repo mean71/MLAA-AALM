@@ -17,6 +17,7 @@ import { DesignWritePanel } from './design-write';
 import { erdNotation } from './erd-notation';
 import { ERD_HUB, ErdBoxBody, ErdBoxHead, erdBoxLayout, erdRows, type ErdLayout } from './erd-box';
 import { scopeToOpenAreas } from '../model/erd-scope';
+import { erdChecks, ruleSummary, RULE_TOTAL } from '../model/erd-checks';
 import { AreaMap } from './area-map';
 import {
   columnDetail,
@@ -142,6 +143,42 @@ export function ModelTab({ projectId }: { projectId: string }) {
   );
   // 그림에는 연 영역의 테이블만 — 영역 밖과의 관계는 상자 꼬리표로(관계 목록 · 고른 테이블 패널은 graph 그대로)
   const drawn = useMemo(() => scopeToOpenAreas(graph), [graph]);
+  // 설계 규칙 걸림 · 차이 — 그린 테이블에서 화면이 센다. 컬럼이 드는 규칙은 컬럼을 다 읽었을 때만(아니면 셀 수 없음)
+  const checks = useMemo(
+    () =>
+      erdChecks({
+        scope: new Set(drawn.boxes.map((box) => box.id)),
+        tables,
+        columns: keyColumns.data?.columns,
+        relations: keyColumns.data?.relations ?? relations,
+      }),
+    [drawn.boxes, tables, keyColumns.data, relations],
+  );
+  const curve = search.get('line') !== '직각';
+  const diff = search.get('diff') === '1';
+  const ruleName = search.get('rule');
+  const emphasis = useMemo(() => {
+    if (diff) {
+      const lines = drawn.lines.filter((line) => checks.noKeyLines.has(line.relation.id));
+      if (!lines.length && !checks.looseKeyTables.size) return undefined;
+      return {
+        nodes: new Set([
+          ...checks.looseKeyTables,
+          ...lines.flatMap((line) => [line.from, line.to]),
+        ]),
+        edges: new Set(lines.map((line) => line.id)),
+      };
+    }
+    const rule = checks.rules.find((item) => item.name === ruleName);
+    return rule?.tables ? { nodes: rule.tables } : undefined;
+  }, [diff, ruleName, checks, drawn.lines]);
+  const edges = useMemo(
+    () =>
+      drawn.lines.map((line) =>
+        checks.noKeyLines.has(line.relation.id) ? { ...line, warn: true } : line,
+      ),
+    [drawn.lines, checks],
+  );
   // 상자마다 칸 폭 · 크기 — 같은 자료면 같은 크기(배치가 바뀌지 않음)
   const heads = useMemo(
     () =>
@@ -153,6 +190,11 @@ export function ModelTab({ projectId }: { projectId: string }) {
             {
               logical: table ? tableName(table, '논리') : box.label,
               physical: table ? tableName(table, '물리') : '',
+              ...(table?.field_values?.['tbl.view'] === '논리만'
+                ? { missing: '물리 테이블 없음' as const }
+                : table?.field_values?.['tbl.view'] === '물리만'
+                  ? { missing: '논리 테이블 없음' as const }
+                  : {}),
             },
           ];
         }),
@@ -327,6 +369,47 @@ export function ModelTab({ projectId }: { projectId: string }) {
             );
           })}
         </span>
+        {level !== '영역' && !asTable ? (
+          <>
+            <span
+              data-design-id="PG-DSN-20:line"
+              role="radiogroup"
+              aria-label="선 모양"
+              className="flex pb-1"
+            >
+              {(['곡선', '직각'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={curve === (value === '곡선')}
+                  onClick={() => set('line', value === '곡선' ? '' : value)}
+                  className={pill(curve === (value === '곡선'))}
+                >
+                  {value}
+                </button>
+              ))}
+            </span>
+            <span className="pb-1">
+              <button
+                type="button"
+                data-design-id="PG-DSN-20:b-diff"
+                aria-pressed={diff}
+                title="논리 관계와 물리 외래 키가 어긋난 것(외래 키 없는 관계 · 관계 없는 외래 키)을 강조하고 나머지를 흐립니다"
+                onClick={() =>
+                  change((next) => {
+                    next.delete('rule');
+                    if (diff) next.delete('diff');
+                    else next.set('diff', '1');
+                  })
+                }
+                className={pill(diff)}
+              >
+                차이 보기
+              </button>
+            </span>
+          </>
+        ) : null}
         <div className="w-56" data-design-id="PG-DSN-20:subj">
           <SelectField
             label="주제 영역 더하기"
@@ -387,7 +470,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
       <p data-design-id="PG-DSN-20:d-legend" className="mb-3 text-md text-text-muted">
         {level === '영역'
           ? '상자 = 주제 영역(테이블 수 · 영역 안 관계 수 · 다른 영역과 잇는 관계 수)'
-          : '상자 = 연 영역의 테이블 · 「↑ 이름 · 영역」 = 영역 밖 부모 · 「↓ 영역 자식 n」 = 영역 밖 자식 · 선 끝: 한 줄 = 하나 · 갈래 = 여럿 · 빈 동그라미 = 부모 없이 있을 수 있음 · 점선 = 비식별 · 상자 오른쪽 고리 = 자기 참조 · 「← 슈퍼타입 이름」 = 서브타입 · 선의 번호 = 아래 관계 목록의 번호'}
+          : '상자 = 연 영역의 테이블 · 「→ 영역 이름」 = 영역 밖과 이어진 관계(이어진 영역마다 한 줄) · 경고 색 점선 = 외래 키 없는 관계 · 선 끝: 한 줄 = 하나 · 갈래 = 여럿 · 빈 동그라미 = 부모 없이 있을 수 있음 · 점선 = 비식별 · 상자 오른쪽 고리 = 자기 참조 · 「← 슈퍼타입 이름」 = 서브타입 · 선의 번호 = 아래 관계 목록의 번호'}
       </p>
       {level === '영역' && !asTable ? (
         <section aria-label="주제 영역 지도" data-design-id="PG-DSN-20:d-map">
@@ -402,6 +485,14 @@ export function ModelTab({ projectId }: { projectId: string }) {
               opened={areas}
               {...(keyword ? { hits: hitAreas } : {})}
               onToggle={toggleArea}
+              onOpen={(name) =>
+                change((next) => {
+                  next.delete('area');
+                  next.delete('sel');
+                  next.append('area', name);
+                  next.set('lv', openingLevel(tables, [name]));
+                })
+              }
             />
           )}
         </section>
@@ -415,12 +506,65 @@ export function ModelTab({ projectId }: { projectId: string }) {
       {drawing && !asTable ? (
         <div className="grid gap-3 desktop:grid-cols-[minmax(0,1fr)_18rem]">
           <section aria-label={`${areaLabel} ERD`} className="min-w-0">
+            <div
+              data-design-id="PG-DSN-20:n-rule"
+              role="group"
+              aria-label="설계 규칙 걸림"
+              className="mb-2 flex flex-wrap items-center gap-1 text-md"
+            >
+              <b
+                className={
+                  checks.noKeyLines.size || checks.rules.some((r) => r.tables?.size)
+                    ? 'text-tone-warning-fg'
+                    : 'text-text-muted'
+                }
+              >
+                {ruleSummary(checks)}
+              </b>
+              {checks.rules.map((rule) =>
+                rule.tables === null ? (
+                  <span
+                    key={rule.name}
+                    className="rounded-sm border border-dashed border-surface-border px-1.5 text-sm text-text-muted"
+                    title="응답에 이 규칙을 셀 칸(인덱스 · 유일 제약)이 없어 세지 않습니다 — 0이 아닙니다"
+                  >
+                    {rule.name} · 셀 수 없음
+                  </span>
+                ) : rule.tables.size ? (
+                  <button
+                    key={rule.name}
+                    type="button"
+                    aria-pressed={ruleName === rule.name}
+                    title="걸린 상자만 강조하고 나머지를 흐립니다 — 다시 누르면 풂 · 고치는 곳: 테이블 정의서"
+                    onClick={() =>
+                      change((next) => {
+                        next.delete('diff');
+                        if (ruleName === rule.name) next.delete('rule');
+                        else next.set('rule', rule.name);
+                      })
+                    }
+                    className={pill(ruleName === rule.name)}
+                  >
+                    {rule.name} {rule.tables.size}
+                    {rule.partial ? ' 이상' : ''}
+                  </button>
+                ) : null,
+              )}
+              {diff && !emphasis ? (
+                <span role="status" className="text-sm text-text-muted">
+                  · 논리 관계와 물리 외래 키가 어긋난 것 없음
+                </span>
+              ) : null}
+              <span className="sr-only">설계 규칙 {RULE_TOTAL}개 가운데 걸린 것만 보입니다</span>
+            </div>
             <RelationGraph
               designId="PG-DSN-20:d-erd"
               title={`${areaLabel} ERD`}
               nodes={drawn.boxes}
-              edges={drawn.lines}
+              edges={edges}
               cluster={cluster}
+              curve={curve}
+              {...(emphasis ? { emphasis } : {})}
               renderHead={(node) => (
                 <ErdBoxHead
                   node={node}

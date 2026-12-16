@@ -51,7 +51,7 @@ test('상자 64 · 선 300을 그리고, + · - · 0 키와 단추로 배율을 
   console.info(`그리기(jsdom) 상자 64 · 선 300: ${(performance.now() - started).toFixed(0)}ms`);
   expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(64);
   expect(screen.getByRole('button', { name: /상자 0 — 표 · ↑ 기록/ })).toBeTruthy();
-  const lines = document.querySelectorAll('polyline');
+  const lines = document.querySelectorAll('[data-graph-edge]');
   expect(lines).toHaveLength(300);
   // 표기는 쓰는 화면이 준 표지 — 선이 그 이름을 부르고, 표지가 그림 안에 있다
   const byNumber = (n: number) =>

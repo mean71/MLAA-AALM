@@ -200,6 +200,35 @@ function toGraphLayout(
   };
 }
 
+/** 꺾은선을 그리는 길 — r > 0이면 꺾는 자리를 둥글린다(곡선), 0이면 직각 */
+export function pathOf(points: ReadonlyArray<readonly [number, number]>, r: number): string {
+  if (!points.length) return '';
+  let d = `M${points[0][0]} ${points[0][1]}`;
+  for (let i = 1; i < points.length; i++) {
+    const [ax, ay] = points[i - 1];
+    const [bx, by] = points[i];
+    const next = points[i + 1];
+    if (!next || r <= 0) {
+      d += `L${bx} ${by}`;
+      continue;
+    }
+    const [cx, cy] = next;
+    const q = Math.min(
+      r,
+      (Math.abs(bx - ax) + Math.abs(by - ay)) / 2,
+      (Math.abs(cx - bx) + Math.abs(cy - by)) / 2,
+    );
+    if (q < 1) {
+      d += `L${bx} ${by}`;
+      continue;
+    }
+    d +=
+      `L${bx - Math.sign(bx - ax) * q} ${by - Math.sign(by - ay) * q}` +
+      `Q${bx} ${by} ${bx + Math.sign(cx - bx) * q} ${by + Math.sign(cy - by) * q}`;
+  }
+  return d;
+}
+
 const KEYS: Record<string, Direction> = {
   ArrowUp: 'up',
   ArrowDown: 'down',
@@ -232,6 +261,9 @@ export function RelationGraph({
   layout: givenLayout,
   notation,
   cluster,
+  curve,
+  emphasis,
+  onOpen,
   renderHead,
   renderBody,
 }: {
@@ -243,7 +275,8 @@ export function RelationGraph({
   bands?: readonly GraphBand[];
   orientation?: Orientation;
   selected: string | null;
-  onSelect: (id: string | null) => void;
+  /** 고름 — Shift를 누른 채 누르면 `shift`가 참(여럿 고르기는 쓰는 화면이 정함) */
+  onSelect: (id: string | null, how?: { shift: boolean }) => void;
   highlight?: ReadonlySet<string>;
   designId?: string;
   boxWidth?: number;
@@ -258,6 +291,12 @@ export function RelationGraph({
   notation?: GraphNotation;
   /** 무리 배치 — 주면 띠 배치 대신 무리 배치(무리 틀 · 꼬리표 · 배선 못 한 선) */
   cluster?: GraphCluster;
+  /** 선 모양 — 참이면 꺾는 자리를 둥글린 곡선, 아니면 직각 */
+  curve?: boolean;
+  /** 강조 — 이 상자(와 선)만 진하게, 나머지는 흐림(예: 규칙에 걸린 것 · 차이 보기). 선을 주지 않으면 양끝이 든 선 */
+  emphasis?: { nodes: ReadonlySet<string>; edges?: ReadonlySet<string> };
+  /** 열기 — 상자를 두 번 누르거나 고른 상자에서 Enter */
+  onOpen?: (id: string) => void;
   /** 상자 머리 — 주면 기본 머리(이름 · 미정 표지) 대신 쓰는 화면이 그린다(예: 논리 ‖ 물리 좌우) */
   renderHead?: (node: GraphNode) => ReactNode;
   /** 상자 본문 — 머리 아래 칸(줄 · 구획)을 쓰는 화면이 그린다. 본문 안에 단추를 두지 않는다 */
@@ -396,8 +435,8 @@ export function RelationGraph({
     boxes.current.get(firstHit)?.scrollIntoView?.({ block: 'center', inline: 'center' });
   }, [cluster, firstHit]);
 
-  const choose = (id: string | null) => {
-    onSelect(id);
+  const choose = (id: string | null, how?: { shift: boolean }) => {
+    onSelect(id, how);
     if (id) {
       const count = neighborhood(edges, id).nodes.size;
       setSaid(`${names.get(id) ?? ''} 고름 — 이웃 ${count}`);
@@ -418,6 +457,9 @@ export function RelationGraph({
     } else if (event.key === 'Escape') {
       event.preventDefault();
       choose(null);
+    } else if (event.key === 'Enter' && onOpen && id === selected) {
+      event.preventDefault();
+      onOpen(id);
     }
   };
 
@@ -584,17 +626,27 @@ export function RelationGraph({
                 ))}
                 {layout.edges.map((edge) => {
                   const on = near.edges.has(edge.id);
-                  const dim = selected !== null && !on;
+                  const stressed = emphasis
+                    ? (emphasis.edges?.has(edge.id) ??
+                      (emphasis.nodes.has(edge.from) && emphasis.nodes.has(edge.to)))
+                    : false;
+                  const dim = (selected !== null && !on) || (emphasis !== undefined && !stressed);
+                  const width = (on ? 2 : 1.25) + Math.min(4, Math.log2(edge.weight ?? 1));
                   return (
                     <g key={edge.id} opacity={dim ? 0.25 : 1}>
-                      <polyline
-                        points={edge.points.map((p) => p.join(',')).join(' ')}
+                      <path
+                        data-graph-edge={edge.id}
+                        d={pathOf(edge.points, curve ? 10 : 0)}
                         fill="none"
                         stroke={
-                          on ? 'var(--mlaa-color-brand-primary)' : 'var(--mlaa-color-text-muted)'
+                          on
+                            ? 'var(--mlaa-color-brand-primary)'
+                            : edge.warn
+                              ? 'var(--mlaa-color-tone-warning-fg)'
+                              : 'var(--mlaa-color-text-muted)'
                         }
-                        strokeWidth={on ? 2 : 1.25}
-                        strokeDasharray={edge.marks?.dashed ? '6 4' : undefined}
+                        strokeWidth={width}
+                        strokeDasharray={edge.marks?.dashed || edge.warn ? '6 4' : undefined}
                         markerStart={markerUrl(edge.marks?.start, on)}
                         markerEnd={markerUrl(
                           edge.marks?.end === undefined ? 'arrow' : edge.marks.end,
@@ -676,7 +728,9 @@ export function RelationGraph({
               {layout.nodes.map((node) => {
                 const on = node.id === selected;
                 const neighbor = near.nodes.has(node.id);
-                const dim = selected !== null && !on && !neighbor;
+                const dim =
+                  (selected !== null && !on && !neighbor) ||
+                  (emphasis !== undefined && !emphasis.nodes.has(node.id));
                 const hit =
                   (highlight?.has(node.id) ?? false) || (showUnrouted && unroutedEnds.has(node.id));
                 return (
@@ -691,7 +745,10 @@ export function RelationGraph({
                     tabIndex={node.id === current ? 0 : -1}
                     aria-pressed={on}
                     aria-label={`${node.label} — ${node.kind}${node.sub ? ' · ' + node.sub : ''}${node.mark ? ' · ' + node.mark : ''}${node.tags?.length ? ' · ' + node.tags.join(' · ') : ''}`}
-                    onClick={() => choose(on ? null : node.id)}
+                    onClick={(event) =>
+                      choose(on && !event.shiftKey ? null : node.id, { shift: event.shiftKey })
+                    }
+                    onDoubleClick={onOpen ? () => onOpen(node.id) : undefined}
                     onFocus={() => setFocus(node.id)}
                     onKeyDown={(event) => onKey(event, node.id)}
                     className={cn(

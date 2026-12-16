@@ -11,7 +11,8 @@ const WRAP = 6;
 /**
  * 영역 개요 — 주제 영역을 참조 방향의 층으로 놓은 그림. 위가 기반, 아래로 갈수록 그 위에 얹힌 영역.
  * 상자 = 영역(테이블 수 · 영역 안 관계 · 다른 영역과 관계), 화살표 = 위 영역을 아래 영역이 참조(숫자 = 두 영역 사이 관계 수).
- * 건너뛰는 참조는 기본으로 접고 「모든 선」으로 편다. 상자를 누르면 그 영역을 열고(여럿), 다시 누르면 닫는다
+ * 건너뛰는 참조는 기본으로 접고 「모든 선」으로 편다. 선 굵기 = 관계 수.
+ * 한 번 누르면 그 영역에 닿는 선만 남고 나머지는 흐려진다 · 두 번 누르면(고른 상자에서 Enter) 그 영역을 연다 · Shift를 누른 채 누르면 여럿 고르기(연 영역에 넣고 뺌)
  */
 export function AreaMap({
   subjects,
@@ -19,15 +20,20 @@ export function AreaMap({
   opened,
   hits,
   onToggle,
+  onOpen,
 }: {
   subjects: readonly SubjectSummary[];
   links: readonly SubjectLink[];
   opened: readonly string[];
   /** 찾은 테이블이 있는 영역 — 강조 */
   hits?: ReadonlySet<string>;
+  /** Shift를 누른 채 누름 — 연 영역에 넣고 뺌 */
   onToggle: (name: string) => void;
+  /** 두 번 누름 — 그 영역 하나를 연다 */
+  onOpen: (name: string) => void;
 }) {
   const [allLines, setAllLines] = useState(false);
+  const [chosen, setChosen] = useState<string | null>(null);
   const shape = useMemo(() => areaLayers(subjects, links), [subjects, links]);
   const skipped = shape.edges.filter((edge) => edge.skip).length;
   const bands = useMemo(
@@ -64,6 +70,7 @@ export function AreaMap({
           from: edge.from,
           to: edge.to,
           number: edge.count,
+          weight: edge.count,
           ...(edge.back ? { label: `반대 방향 ${edge.back}` } : {}),
         })),
     [shape, allLines],
@@ -75,7 +82,8 @@ export function AreaMap({
       <div className="flex flex-wrap items-center gap-2 text-md text-text-muted">
         <span>
           위가 기반, 아래로 갈수록 그 위에 얹힌 영역 · 화살표 = 위 영역을 아래 영역이 참조 · 선의
-          숫자 = 두 영역 사이 관계 수 · 상자를 누르면 그 영역을 열고(여럿), 다시 누르면 닫습니다
+          숫자 · 굵기 = 두 영역 사이 관계 수 · 한 번 누르면 그 영역의 선만, 두 번 누르면 그 영역을
+          엶 · Shift를 누른 채 누르면 여럿 골라 「연 영역을 ERD로 보기」
         </span>
         {skipped ? (
           <button
@@ -96,10 +104,12 @@ export function AreaMap({
         bands={bands}
         orientation="rows"
         wrap={WRAP}
-        selected={null}
-        onSelect={(id) => {
-          if (id) onToggle(id);
+        selected={chosen}
+        onSelect={(id, how) => {
+          if (id && how?.shift) onToggle(id);
+          else setChosen(id);
         }}
+        onOpen={onOpen}
         {...(hits && hits.size ? { highlight: hits } : {})}
       />
       <p className="text-md text-text-muted">

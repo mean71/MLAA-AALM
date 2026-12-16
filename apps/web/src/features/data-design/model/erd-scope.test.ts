@@ -38,9 +38,9 @@ describe('연 영역만 그리기', () => {
     expect(drawn.folded).toBe(3);
   });
 
-  test('영역 밖 부모는 자식에 「↑ 이름 · 영역」, 영역 밖 자식은 부모에 영역마다 수', () => {
+  test('영역 밖과 이어진 상자 아래 「→ 영역 이름」 — 이어진 영역마다 한 줄', () => {
     const drawn = scopeToOpenAreas(graph);
-    expect(drawn.boxes.find((b) => b.id === 'a')?.tags).toEqual(['↑ 테이블 p · 계정']);
-    expect(drawn.boxes.find((b) => b.id === 'b')?.tags).toEqual(['↓ 배송 자식 2']);
+    expect(drawn.boxes.find((b) => b.id === 'a')?.tags).toEqual(['→ 계정']);
+    expect(drawn.boxes.find((b) => b.id === 'b')?.tags).toEqual(['→ 배송']);
   });
 });

@@ -64,6 +64,11 @@ describe('설계 규칙 걸림 · 차이', () => {
     expect(none.rules.find((r) => r.name === '기본 키가 없는 테이블')?.tables).toBeNull();
   });
 
+  test('외래 키 없는 선은 그린 선만 센다 — 한쪽이 영역 밖인 관계(꼬리표)는 빼고', () => {
+    const open = erdChecks({ scope: new Set(['b']), tables, columns, relations });
+    expect(open.noKeyLines.size).toBe(0);
+  });
+
   test('짝 칸이 없는 응답은 외래 키 없는 선으로 세지 않음', () => {
     const old = erdChecks({
       scope: new Set(['a', 'b']),

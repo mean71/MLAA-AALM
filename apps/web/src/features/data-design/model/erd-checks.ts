@@ -51,6 +51,8 @@ export function erdChecks(input: {
   // 외래 키 없는 관계 · 관계 없는 외래 키
   const noKeyLines = new Set(
     scopedRelations
+      // 그린 선만 — 한쪽이 영역 밖인 관계는 선이 아니라 상자 꼬리표다
+      .filter((relation) => scope.has(parentOf(relation)) && scope.has(childOf(relation)))
       // 짝 칸이 아예 없는 응답(옛 판)은 셀 수 없음 — 빈 목록일 때만 「외래 키 없음」
       .filter((relation) => relation.column_pairs !== undefined && !relation.column_pairs.length)
       .map((relation) => relation.id),

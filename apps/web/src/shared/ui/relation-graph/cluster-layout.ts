@@ -149,13 +149,13 @@ const BOX_H = 64;
 const ROW_GAP = 12;
 const DUMMY_H = 8;
 const DUMMY_GAP = 6;
-const LANE = 6;
-const CHANNEL = 16;
+const LANE = 4;
+const CHANNEL = 12;
 const DUMMY_COL = 24;
 const BLOCK_GAP = 28;
 const PAD = 16;
 const HEAD = 26;
-const GUTTER = 56;
+const GUTTER = 40;
 const LOOSE_GAP = 28;
 const LOOSE_HEAD = 42;
 /** 무리 머리 칩 줄 */

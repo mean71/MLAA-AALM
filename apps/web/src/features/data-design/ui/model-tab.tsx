@@ -445,6 +445,9 @@ export function ModelTab({ projectId }: { projectId: string }) {
             </span>
           </>
         ) : null}
+        <LinkButton data-design-id="PG-DSN-20:l-cmp" to={tabPath(base, 'compare')} className="mb-1">
+          설계 ↔ 실제 DB ›
+        </LinkButton>
         <div className="w-56" data-design-id="PG-DSN-20:subj">
           <SelectField
             label="주제 영역 더하기"

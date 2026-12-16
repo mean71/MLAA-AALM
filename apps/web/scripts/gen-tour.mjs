@@ -142,6 +142,8 @@ export function build({ front, plan, tour, specs }) {
     for (const field of ['name', 'headline', 'body'])
       if (typeof f[field] !== 'string' || !f[field].trim())
         problems.push(`기능 묶음 ${field} 없음: ${f.key}`);
+    if ('closed' in f)
+      problems.push('기능 묶음의 열림은 화면에서 계산한다 — closed를 적지 않는다: ' + f.key);
     if (!Array.isArray(f.screens) || !f.screens.length)
       problems.push('기능 묶음에 화면이 없음: ' + f.key);
     for (const id of f.screens ?? [])
@@ -198,7 +200,7 @@ export function build({ front, plan, tour, specs }) {
     else flow.title = name;
   }
   // 묶음의 상태: 그 묶음을 여는 화면이 하나라도 열렸으면 지금 쓸 수 있음(open), 없으면 준비 중.
-  // 화면은 있어도 서버에서 기본으로 꺼 둔 기능(closed)은 켤 때까지 준비 중이다.
+  // 손으로 적는 「닫힘」 표지는 받지 않는다 — 기능을 켠 뒤에도 표지가 남아 공개 화면이 사실과 달라진다.
   // 시연 안내에서 갈 곳 — 그 묶음으로 나눈 화면이 있으면 그 묶음, 없으면 그 묶음을 여는 첫 화면이 든 묶음(준비 중이면 없음)
   const features = tour.features.map((f) => {
     const opened = (f.screens ?? []).filter((id) => openIds.has(id));
@@ -210,7 +212,7 @@ export function build({ front, plan, tour, specs }) {
       name: f.name,
       headline: f.headline,
       body: f.body,
-      open: !f.closed && opened.length > 0,
+      open: opened.length > 0,
       anchor,
     };
   });

@@ -5,9 +5,9 @@ import { createRoutesStub } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { client } from '../../../../../shared/api/client';
 import { createQueryClient } from '../../../../../shared/api/query-client';
-import { TOUR } from '../../../../../shared/config/tour.generated';
 import * as CONTENT from '../../model/landing';
-import { LandingPage, isPlanned } from './landing-page';
+import { LandingPage } from './landing-page';
+import { Planned } from './planned';
 
 const originalAdapter = client.defaults.adapter;
 let noticeStatus = 404;
@@ -111,15 +111,28 @@ test('자리를 고르면 그 자리의 앞 · 뒤가 한 장으로 바뀐다', 
 });
 
 test('준비 중 표지는 아직 열리지 않은 묶음에만 — 지금 되는 것에는 없다', () => {
-  expect(isPlanned('agent')).toBe(!TOUR.features.find((f) => f.key === 'agent')!.open);
-  expect(isPlanned('approval')).toBe(false);
-  expect(isPlanned(undefined)).toBe(false);
   renderLanding();
   const trust = screen.getByRole('region', { name: CONTENT.TRUST.title });
   expect(within(trust).queryByText('준비 중')).toBeNull();
-  const next = screen.getByRole('region', { name: /앞으로/ });
-  expect(within(next).getAllByText('준비 중').length).toBeGreaterThan(0);
   expect(screen.queryByText('지금 쓸 수 있음')).toBeNull();
+});
+
+test('에이전트 연결은 지금 쓸 수 있다 — 첫 문장 · 제품 창 · 에이전트 구간에 준비 중이 없고 연결하는 차례로 간다', () => {
+  renderLanding();
+  const hero = screen.getByRole('region', { name: /사람은 목표를/ });
+  expect(hero).toHaveTextContent(CONTENT.HERO.bodyAgent);
+  expect(hero).not.toHaveTextContent('준비 중');
+  const next = screen.getByRole('region', { name: CONTENT.NEXT.title });
+  expect(within(next).queryByText('준비 중')).toBeNull();
+  expect(within(next).getByRole('link', { name: CONTENT.NEXT.connect.try })).toHaveAttribute(
+    'href',
+    '/about/tour#agent',
+  );
+});
+
+test('묶음이 닫혀 있으면 준비 중 표지를 단다', () => {
+  render(<Planned feature="agent" features={[{ key: 'agent', open: false }]} />);
+  expect(screen.getByText('준비 중')).toBeInTheDocument();
 });
 
 test('운영 고지는 맨 아래 작은 영역 — 없으면 준비 중 문장', async () => {

@@ -3,9 +3,10 @@ import { cn } from '../../../../../shared/lib/cn';
 import { StatusBadge } from '../../../../../shared/ui/base/status-badge';
 import { Icon } from '../../../../../shared/ui/icon/icon';
 import type { ShotKey } from '../../model/landing';
+import { Planned } from './planned';
 
 // 제품 모형 — 지금 열리는 화면의 실제 모양(메뉴 · 탭 · 칸 · 단추 이름)을 줄여 그린다. 그림이라 읽어 주지 않는다(aria-hidden).
-// 자료는 예시이고 내부 번호를 쓰지 않는다. 아직 없는 기능(에이전트)은 그림 안에서도 「준비 중」으로 보인다.
+// 자료는 예시이고 내부 번호를 쓰지 않는다. 아직 열리지 않은 묶음은 그림 안에서도 「준비 중」으로 보인다(생성 자료로 계산).
 
 /** 모형 안의 단추 — 진짜 단추와 같은 모양, 누를 수 없음 */
 function MockButton({ children, primary = false }: { children: ReactNode; primary?: boolean }) {
@@ -185,7 +186,7 @@ function MockSideMenu({ active }: { active: string }) {
   );
 }
 
-/** 접힌 에이전트 칸 — 아직 없는 기능 */
+/** 접힌 에이전트 칸 */
 function MockAgentRail() {
   return (
     <div className="hidden w-32 shrink-0 flex-col gap-2 border-l border-surface-border bg-frame-bg p-3 text-sm desktop:flex">
@@ -193,7 +194,7 @@ function MockAgentRail() {
         <Icon name="agent" size="sm" />
         에이전트
       </span>
-      <StatusBadge tone="neutral">준비 중</StatusBadge>
+      <Planned feature="agent" />
       <span className="text-xs leading-body text-text-subtle">
         쓰던 에이전트를 연결하면 여기서 진행을 봅니다
       </span>

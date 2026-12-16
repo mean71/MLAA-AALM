@@ -134,6 +134,24 @@ export function useRules(projectId: string, query: RuleListQuery, enabled = true
   });
 }
 
+/** 강제 위치마다 규칙 수 — 위치로 거른 가장 작은 쪽(25줄)을 위치마다 한 번 읽어 전체 수만 쓴다 */
+export function useRulePlaceCounts(projectId: string, places: readonly string[]) {
+  const results = useQueries({
+    queries: places.map((where) =>
+      qOptions('Q-0048-21', {
+        path: { project_id: projectId },
+        query: { where, page: 1, size: 25 },
+      }),
+    ),
+  });
+  if (results.some((result) => result.isError)) return { error: true as const };
+  if (results.some((result) => !result.data)) return { error: false as const };
+  return {
+    error: false as const,
+    counts: places.map((name, index) => ({ name, count: results[index]?.data?.total ?? 0 })),
+  };
+}
+
 /** 수만 읽는 조회 — 가장 작은 쪽(25줄) 한 번, 전체 수와 빠진 것만 쓴다 */
 export function useRuleTotal(projectId: string, kind = '') {
   const query = useRules(projectId, { keyword: '', kind, where: '', only: '', page: 1, size: 25 });

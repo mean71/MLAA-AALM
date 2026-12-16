@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { useModel, useKindTotal } from '../api/data-design';
+import { useModel, useKindTotal, useRulePlaceCounts } from '../api/data-design';
 import {
   BIG_SUBJECT,
   NO_SUBJECT,
@@ -16,6 +16,10 @@ import {
 } from '../model/data-design';
 import {
   areaRows,
+  entityTypeParts,
+  NO_PLACE,
+  RULE_PLACES,
+  type BandPart,
   bigTables,
   hubEntities,
   reflectRows,
@@ -28,7 +32,7 @@ import { useDesignCounts } from './data-design-hub';
 const AREA_PAGE = 50;
 
 /**
- * 데이터 설계 현황 — 규모 · 단계 · 점검 · 논리 ↔ 물리 · 주제 영역 · 허브 엔티티 · 컬럼이 많은 테이블. 수는 열 때마다 지금 자료로 센다(저장하지 않음). 조회 넷은 머리 띠와 함께 쓴다.
+ * 데이터 설계 현황 — 규모 · 단계 · 점검 · 논리 ↔ 물리(불변식 위치 · 엔티티 유형 띠) · 주제 영역 · 허브 엔티티 · 컬럼이 많은 테이블. 수는 열 때마다 지금 자료로 센다(저장하지 않음). 조회 넷은 머리 띠와 함께 쓴다.
  */
 export function DataDesignOverview({ projectId }: { projectId: string }) {
   const base = '/projects/' + encodeURIComponent(projectId);
@@ -39,6 +43,7 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
   const counts = useDesignCounts(projectId);
   const constraints = useKindTotal(projectId, '테이블 제약');
   const indexes = useKindTotal(projectId, '색인');
+  const places = useRulePlaceCounts(projectId, RULE_PLACES);
   if (model.isError && !model.data) {
     return (
       <ErrorState
@@ -50,6 +55,11 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
     );
   }
   const list = counts ? steps(counts) : undefined;
+  const placeParts: BandPart[] | undefined =
+    places.counts && counts
+      ? [...places.counts, { name: NO_PLACE, count: counts.ruleGaps[NO_PLACE] ?? 0 }]
+      : undefined;
+  const typeParts = full.data ? entityTypeParts(full.data.tables) : undefined;
   const subjects = model.data ? subjectTodo(model.data.tables) : undefined;
   const todo: ReadonlyArray<{
     label: string;
@@ -317,6 +327,26 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
             ]}
           />
         </div>
+        <div data-design-id="PG-DSN-27:d-inv" className="mt-4">
+          <Band
+            label="불변식을 어디서 지키나"
+            note="무결성 규칙의 강제 위치"
+            parts={placeParts}
+            error={places.error}
+            empty="규칙 없음"
+            colors={PLACE_COLORS}
+          />
+        </div>
+        <div data-design-id="PG-DSN-27:d-type" className="mt-3">
+          <Band
+            label="엔티티 유형"
+            note="테이블 상세의 유형 칸"
+            parts={typeParts}
+            error={full.isError}
+            empty="엔티티 없음"
+            colors={TYPE_COLORS}
+          />
+        </div>
       </section>
       <section
         aria-labelledby="dm-hub"
@@ -513,6 +543,86 @@ const nameOf = (table: TableRecord) => table.field_values?.['tbl.lname'] || tabl
 
 /** 「주제 영역 없음」 줄 — 관계 모델에 거를 영역이 없어 전체를 연다 */
 const NO_SUBJECT_NAME = '주제 영역 없음';
+
+/** 띠의 칸 색 — DB에서 지킬수록 끝남 색 쪽, 지키는 곳이 없으면 막힘 색 */
+const PLACE_COLORS: Readonly<Record<string, string>> = {
+  'DB 제약': 'bg-chart-done',
+  'DB 제약 + 서비스': 'bg-chart-progress',
+  트리거: 'bg-chart-seq-4',
+  서비스: 'bg-chart-review',
+  검사기: 'bg-chart-agent',
+  [NO_PLACE]: 'bg-chart-blocked',
+};
+const TYPE_COLORS: Readonly<Record<string, string>> = {
+  기본: 'bg-chart-progress',
+  이력: 'bg-chart-done',
+  행위: 'bg-chart-review',
+  연관: 'bg-chart-agent',
+  코드: 'bg-chart-seq-4',
+};
+
+/** 쌓은 막대 한 줄 — 칸마다 몫, 아래에 칸 이름과 수(읽는 장치는 목록을 읽는다). 모두 0이면 막대 대신 빈 글 */
+function Band({
+  label,
+  note,
+  parts,
+  error,
+  empty,
+  colors,
+}: {
+  label: string;
+  note: string;
+  parts: readonly BandPart[] | undefined;
+  error: boolean;
+  empty: string;
+  colors: Readonly<Record<string, string>>;
+}) {
+  const total = (parts ?? []).reduce((sum, part) => sum + part.count, 0);
+  return (
+    <div>
+      <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-md">
+        <span className="font-semibold text-text-strong">{label}</span>
+        <span className="text-text-muted">{note}</span>
+      </p>
+      {error ? (
+        <p className="text-md text-tone-danger-fg">수를 읽지 못했습니다</p>
+      ) : !parts ? (
+        <p className="text-md text-text-muted">세는 중…</p>
+      ) : total === 0 ? (
+        <p className="text-md text-text-muted">{empty}</p>
+      ) : (
+        <>
+          <span
+            aria-hidden
+            className="flex h-3 w-full overflow-hidden rounded-full bg-surface-divider"
+          >
+            {parts
+              .filter((part) => part.count > 0)
+              .map((part) => (
+                <span
+                  key={part.name}
+                  title={`${part.name} ${part.count}`}
+                  className={colors[part.name] ?? 'bg-chart-wait'}
+                  style={{ width: `${(part.count / total) * 100}%` }}
+                />
+              ))}
+          </span>
+          <ul aria-label={label} className="mt-1 flex flex-wrap gap-x-3 text-md">
+            {parts.map((part) => (
+              <li key={part.name} className="flex items-center gap-1">
+                <span
+                  aria-hidden
+                  className={`inline-block size-2 rounded-full ${colors[part.name] ?? 'bg-chart-wait'}`}
+                />
+                {part.name} <span className="font-mono text-text-strong">{part.count}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** 막대 — 바탕 위에 채운 몫. 반영 막대는 다 차면 끝남 색, plain이면 늘 진행 색. 수는 옆 글이 말하므로 읽는 장치에 숨긴다 */
 function Meter({

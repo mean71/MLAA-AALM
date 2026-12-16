@@ -143,3 +143,35 @@ export function reflectRows(
     },
   ];
 }
+
+/** 띠 한 칸 — 이름과 수 */
+export interface BandPart {
+  name: string;
+  count: number;
+}
+
+/** 엔티티 유형 차례(테이블 유형 칸의 고르는 값 차례) — 적지 않은 것은 「유형 없음」으로 끝에 */
+export const ENTITY_TYPES = ['기본', '이력', '행위', '연관', '코드'] as const;
+export const NO_TYPE = '유형 없음';
+
+/** 엔티티 유형별 수 — 엔티티(「물리만」이 아닌 테이블 기록)의 유형 칸을 센다. 0인 유형은 띠에서 뺀다 */
+export function entityTypeParts(tables: readonly TableRecord[]): BandPart[] {
+  const counts = new Map<string, number>();
+  for (const table of tables.filter(isEntity)) {
+    const type = table.field_values?.['tbl.type'] || NO_TYPE;
+    counts.set(type, (counts.get(type) ?? 0) + 1);
+  }
+  const known: string[] = [...ENTITY_TYPES];
+  const order = [
+    ...known,
+    ...[...counts.keys()].filter((name) => !known.includes(name) && name !== NO_TYPE).sort(),
+    NO_TYPE,
+  ];
+  return order
+    .map((name) => ({ name, count: counts.get(name) ?? 0 }))
+    .filter((part) => part.count > 0);
+}
+
+/** 규칙의 강제 위치 차례(규칙 편집 칸의 고르는 값 차례, 「없음」 뺌 — 그것은 「강제 위치 없음」으로 서버가 센다) */
+export const RULE_PLACES = ['DB 제약', 'DB 제약 + 서비스', '트리거', '서비스', '검사기'] as const;
+export const NO_PLACE = '강제 위치 없음';

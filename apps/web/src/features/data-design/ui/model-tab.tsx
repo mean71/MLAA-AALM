@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { Button } from '../../../shared/ui/base/button';
-import { SelectField, TextField } from '../../../shared/ui/base/field';
+import { SelectField } from '../../../shared/ui/base/field';
 import { LinkButton } from '../../../shared/ui/base/link-button';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
@@ -248,6 +248,16 @@ export function ModelTab({ projectId }: { projectId: string }) {
     }),
     [areaKey, layouts, areaNames],
   );
+  /** 그린 상자 가운데 한쪽 모델에만 있는 수 — 규칙 줄 앞의 셈 */
+  const missingCount = useMemo(() => {
+    let physical = 0;
+    let logical = 0;
+    for (const head of heads.values()) {
+      if (head.missing === '물리에 없음') physical += 1;
+      else if (head.missing === '논리에 없음') logical += 1;
+    }
+    return { physical, logical };
+  }, [heads]);
   // 상자 꼴 — 위 띠 = 테이블 유형 색, 한쪽 모델에만 있으면 바깥 점선 고리
   const boxes = useMemo(
     () =>
@@ -466,45 +476,51 @@ export function ModelTab({ projectId }: { projectId: string }) {
               ))}
           </SelectField>
         </div>
-        <div className="w-64" data-design-id="PG-DSN-20:kw">
-          <TextField
-            label="테이블 찾기"
-            value={search.get('q') ?? ''}
-            maxLength={200}
-            onChange={(event) => set('q', event.target.value)}
-          />
-        </div>
+        {areas.length ? (
+          <ul className="mb-1 flex flex-wrap items-center gap-1" aria-label="연 주제 영역">
+            {areas.map((name) => (
+              <li key={name}>
+                <span className="inline-flex items-center gap-1 rounded-full border border-brand-primary bg-state-selected py-0.5 pr-1 pl-2 text-md">
+                  {name}
+                  <button
+                    type="button"
+                    aria-label={`${name} 닫기`}
+                    onClick={() => toggleArea(name)}
+                    className="rounded-full px-1 leading-none text-text-muted hover:bg-state-hover hover:text-text-strong"
+                  >
+                    ×
+                  </button>
+                </span>
+              </li>
+            ))}
+            {level === '영역' ? (
+              <li>
+                <button
+                  type="button"
+                  data-design-id="PG-DSN-20:b-open"
+                  onClick={() => set('lv', openingLevel(tables, areas))}
+                  className="rounded-md border border-surface-border-strong bg-surface-raised px-3 py-0.5 text-md font-semibold hover:bg-state-hover"
+                >
+                  연 영역을 ERD로 보기
+                </button>
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
+        <input
+          data-design-id="PG-DSN-20:kw"
+          type="search"
+          aria-label="테이블 찾기"
+          placeholder="이름 · 코드로 찾기"
+          value={search.get('q') ?? ''}
+          maxLength={200}
+          onChange={(event) => set('q', event.target.value)}
+          className="input mb-1 w-48 rounded-md border border-surface-border-strong bg-surface-raised px-2 py-1 text-md text-text-default"
+        />
         <p role="status" data-design-id="PG-DSN-20:n-hit" className="pb-2 text-md text-text-muted">
           {keyword ? `찾은 테이블 ${hits.length} / ${tables.length} · 영역 ${hitAreas.size}` : ''}
         </p>
       </div>
-      {areas.length ? (
-        <ul className="mb-3 flex flex-wrap items-center gap-2" aria-label="연 주제 영역">
-          {areas.map((name) => (
-            <li key={name}>
-              <button
-                type="button"
-                onClick={() => toggleArea(name)}
-                className="rounded-md border border-brand-primary bg-state-selected px-2 py-0.5 text-md"
-              >
-                {name} 닫기
-              </button>
-            </li>
-          ))}
-          {level === '영역' ? (
-            <li>
-              <button
-                type="button"
-                data-design-id="PG-DSN-20:b-open"
-                onClick={() => set('lv', openingLevel(tables, areas))}
-                className="rounded-md border border-surface-border-strong bg-surface-raised px-3 py-0.5 text-md font-semibold hover:bg-state-hover"
-              >
-                연 영역을 ERD로 보기
-              </button>
-            </li>
-          ) : null}
-        </ul>
-      ) : null}
       <details
         data-design-id="PG-DSN-20:d-legend"
         hidden={level === '영역'}
@@ -555,6 +571,19 @@ export function ModelTab({ projectId }: { projectId: string }) {
               aria-label="설계 규칙 걸림"
               className="mb-2 flex flex-wrap items-center gap-1 text-md"
             >
+              <span className="text-text-muted">
+                엔티티 {drawn.boxes.length} · 선 {edges.length}
+              </span>
+              {missingCount.physical ? (
+                <span className="rounded-sm border border-tone-review-border bg-tone-review-bg px-1.5 text-sm font-bold text-tone-review-fg">
+                  물리에 없음 {missingCount.physical}
+                </span>
+              ) : null}
+              {missingCount.logical ? (
+                <span className="rounded-sm border border-tone-review-border bg-tone-review-bg px-1.5 text-sm font-bold text-tone-review-fg">
+                  논리에 없음 {missingCount.logical}
+                </span>
+              ) : null}
               <button
                 type="button"
                 aria-expanded={rulesOpen}

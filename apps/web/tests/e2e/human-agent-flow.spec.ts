@@ -11,9 +11,7 @@ test('사람이 가입해 작업을 만들고 에이전트를 잇고, 에이전�
   const table = result.timings.map(
     (row) => `${row.step}\t호출 ${row.calls}\t${Math.round(row.serverMs)}ms`,
   );
-  const read = JSON.stringify(result.answered);
-  console.log('AI가 읽은 결정 요청', read.slice(0, 1500));
-  console.log('AI가 고른 답을 읽을 수 있는가', /decision_answer|choice|utterance/.test(read));
+  console.log('알림 뒤 next_work', JSON.stringify(result.answered).slice(0, 800));
   console.log('다시 붙은 뒤 next_work', JSON.stringify(result.resumed).slice(0, 800));
   console.log('다시 붙은 뒤 work_status', JSON.stringify(result.status).slice(0, 800));
   console.log('버전 이력 표', result.origin.slice(0, 600));

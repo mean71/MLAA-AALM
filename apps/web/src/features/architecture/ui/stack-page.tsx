@@ -9,6 +9,7 @@ import { Button } from '../../../shared/ui/base/button';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { TrashConfirm, trashSummary } from '../../foundation/records';
+import { NoticeLine, trashNotice, type TrashNotice } from './trash-undo';
 import { useTechStack, useViewWithTech } from '../api/architecture';
 import { useCanWriteArchitecture } from '../api/write';
 import { stackOf } from '../model/stack';
@@ -43,7 +44,7 @@ export function ArchitectureStackPage({ projectId }: { projectId: string }) {
   const [only, setOnly] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [removing, setRemoving] = useState<TechStackSelection | null>(null);
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [notice, setNotice] = useState<TrashNotice | null>(null);
   const stack = query.data;
   const open = (next: Panel) => {
     setNotice(null);
@@ -138,14 +139,7 @@ export function ArchitectureStackPage({ projectId }: { projectId: string }) {
           요소 {apps.total} · 기술이 빈 요소 {apps.missing}
         </p>
       ) : null}
-      {notice ? (
-        <p
-          role={notice.ok ? 'status' : 'alert'}
-          className={cn('mb-3', notice.ok ? 'text-tone-success-fg' : 'text-tone-danger-fg')}
-        >
-          {notice.text}
-        </p>
-      ) : null}
+      <NoticeLine projectId={projectId} notice={notice} onChange={setNotice} />
       {removing ? (
         <div className="mb-3">
           <TrashConfirm
@@ -162,11 +156,12 @@ export function ArchitectureStackPage({ projectId }: { projectId: string }) {
             onDone={(results) => {
               setRemoving(null);
               void query.refetch();
-              const summary = trashSummary(results);
+              // 기술 선택은 요소 종류 「기술」인 아키텍처 요소 — 나중에는 뷰 탭의 [휴지통] › 휴지통의 요소에서 복원한다
+              const next = trashNotice(trashSummary(results), results, [removing]);
               setNotice(
-                summary.failed
-                  ? { ok: false, text: summary.failed }
-                  : { ok: true, text: summary.done ?? '' },
+                next.ok
+                  ? { ...next, text: next.text + ' — 나중에는 뷰 탭의 휴지통에서 복원합니다' }
+                  : next,
               );
             }}
           />

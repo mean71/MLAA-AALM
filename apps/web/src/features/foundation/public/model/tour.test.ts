@@ -1,6 +1,12 @@
 import { expect, test } from 'vitest';
 import { TOUR } from '../../../../shared/config/tour.generated';
-import { allPlannedOpen, orderedFeatures, screensByFeature, type TourData } from './tour';
+import {
+  allPlannedOpen,
+  isPlanned,
+  orderedFeatures,
+  screensByFeature,
+  type TourData,
+} from './tour';
 
 const data = {
   screens: [
@@ -43,4 +49,13 @@ test('설계만 된 화면이 0이면 모두 열림', () => {
 test('생성 자료에 지금 쓸 수 있는 묶음과 준비 중 묶음이 모두 있다', () => {
   expect(TOUR.features.some((f) => f.open)).toBe(true);
   expect(TOUR.features.some((f) => !f.open)).toBe(true);
+});
+
+test('에이전트 묶음은 동의 화면이 열려 있어 지금 쓸 수 있고, 시연 안내의 제 묶음으로 간다', () => {
+  const agent = TOUR.features.find((f) => f.key === 'agent')!;
+  expect([agent.open, agent.anchor]).toEqual([true, 'agent']);
+  expect(isPlanned('agent')).toBe(false);
+  expect(isPlanned('agent', [{ key: 'agent', open: false }])).toBe(true);
+  expect(isPlanned('agent', [])).toBe(true);
+  expect(isPlanned(undefined)).toBe(false);
 });

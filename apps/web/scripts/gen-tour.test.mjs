@@ -258,3 +258,9 @@ test('같은 입력을 두 번 내면 같은 글이고, 대조 실행은 어긋�
   await assert.rejects(generate({ root, check: true }), /생성물 불일치/);
   await fs.rm(root, { recursive: true, force: true });
 });
+
+test('기능 묶음에 손으로 닫힘을 적으면 멈춘다 — 열림은 화면에서만 계산한다', () => {
+  const value = input();
+  value.tour.features[0].closed = true;
+  assert.throws(() => build(value), /closed를 적지 않는다: account/);
+});

@@ -1,12 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { TOUR } from '../../../../../shared/config/tour.generated';
 import { t } from '../../../../../shared/i18n/t';
 import { cn } from '../../../../../shared/lib/cn';
 import { Button } from '../../../../../shared/ui/base/button';
 import { LinkButton } from '../../../../../shared/ui/base/link-button';
 import { Skeleton } from '../../../../../shared/ui/base/skeleton';
-import { StatusBadge } from '../../../../../shared/ui/base/status-badge';
 import { Tabs } from '../../../../../shared/ui/base/tabs';
 import { Icon, type IconName } from '../../../../../shared/ui/icon/icon';
 import { useLegalDocument } from '../../api/notice';
@@ -22,22 +20,11 @@ import {
   WHO,
   type ShotKey,
 } from '../../model/landing';
-import type { FeatureKey } from '../../model/tour';
+import { isPlanned } from '../../model/tour';
 import { HeroWindow, ShotScreen } from './mock-screens';
+import { Planned } from './planned';
 import { useReveal } from './use-reveal';
 import './landing.css';
-
-/** 그 묶음이 아직 열리지 않았는가 — 생성 자료로 계산(모르는 묶음이면 열린 것으로 보지 않는다) */
-export function isPlanned(feature: FeatureKey | undefined, features = TOUR.features): boolean {
-  if (!feature) return false;
-  return !features.find((f) => f.key === feature)?.open;
-}
-
-/** 준비 중 표지 — 아직 열리지 않은 것에만, 작게 */
-function Planned({ feature }: { feature?: FeatureKey }) {
-  if (!isPlanned(feature)) return null;
-  return <StatusBadge tone="neutral">{t('about.state.planned')}</StatusBadge>;
-}
 
 const WRAP = 'mx-auto w-full max-w-(--mlaa-size-content-max) px-4 tablet:px-8';
 
@@ -117,7 +104,7 @@ function Hero() {
           {HERO.titleTail}
         </h1>
         <p className="mb-8 max-w-2xl text-lg leading-body break-keep text-text-muted tablet:text-xl">
-          {HERO.body} {HERO.bodyPlanned}
+          {HERO.body} {HERO.bodyAgent} <Planned feature="agent" />
         </p>
         <div className="mb-4 flex w-full flex-col items-stretch gap-3 tablet:w-auto tablet:flex-row tablet:items-center">
           <LinkButton to="/signup" variant="primary" size="lg" className="lp-press h-12 px-6">
@@ -310,6 +297,15 @@ function Next() {
               </li>
             ))}
           </ul>
+          {isPlanned(NEXT.feature) ? null : (
+            <Link
+              to={`/about/tour#${NEXT.feature}`}
+              className="inline-flex items-center gap-1 self-start text-md text-text-link hover:underline"
+            >
+              {NEXT.connect.try}
+              <Icon name="arrowRight" size="sm" />
+            </Link>
+          )}
           <div
             aria-hidden="true"
             className="lp-term overflow-hidden rounded-card font-mono text-sm"
@@ -531,7 +527,7 @@ function End() {
 
 /**
  * 메인 페이지 — 로그인하지 않고 첫 주소로 온 사람에게. 이게 무엇인지(첫 화면) → 왜 필요한지(문제) →
- * 어떻게 생겼는지(화면 둘러보기) → 일하는 차례 → 자리별로 달라지는 것 → 앞으로(준비 중) →
+ * 어떻게 생겼는지(화면 둘러보기) → 일하는 차례 → 자리별로 달라지는 것 → 에이전트 연결 →
  * 믿어도 되는 까닭 → 시범 운영 조건 → 시작하기.
  */
 export function LandingPage() {

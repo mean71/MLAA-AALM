@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 
 import { formatDay } from '../../../shared/lib/when';
 import { cn } from '../../../shared/lib/cn';
-import { Button } from '../../../shared/ui/base/button';
 import { StatusBadge, type StatusTone } from '../../../shared/ui/base/status-badge';
 import { valuesOf } from '../../foundation/records';
 import {
@@ -19,10 +18,11 @@ import {
 } from '../model/diagram';
 import { dayIso, PHASES, phaseLabel, statusTone } from '../model/work';
 
-const ROW = 32;
-const HEAD = 48;
-/** 확대 단계마다 하루 · 한 주의 칸 너비 */
-const DAY_WIDTHS = [6, 10, 16, 24, 36] as const;
+/** 줄 높이 · 날짜 머리 높이 — 디자인 시스템 시간선(size.timeline.row · head) */
+const ROW = 22;
+const HEAD = 44;
+/** 확대 단계마다 하루 · 한 주의 칸 너비 — 가운데(처음) 단계가 size.timeline.day 18 */
+const DAY_WIDTHS = [8, 12, 18, 26, 36] as const;
 const WEEK_WIDTHS = [28, 42, 56, 84, 112] as const;
 /** 보이는 줄 위아래로 더 그려 두는 줄 수 — 밀 때 빈 곳이 덜 보이게 */
 const OVERSCAN = 12;
@@ -46,28 +46,22 @@ const TONE_COLOR: Record<StatusTone, string> = {
 
 /** 단계 색 — 단계 여섯마다 하나. 단계 머리줄의 띠 · 줄 왼쪽 끝의 띠 · 막대 색 「단계」가 같은 색을 쓴다 */
 export const PHASE_COLORS: Record<(typeof PHASES)[number], string> = {
-  '기획·요구': '#8B7BFF',
-  설계: '#4C8DFF',
-  개발: '#FF8A4C',
-  시험: '#F472B6',
-  '배포·운영': '#2BE4A7',
-  관리: '#9AA7BD',
+  '기획·요구': 'var(--color-phase-1)',
+  설계: 'var(--color-phase-2)',
+  개발: 'var(--color-phase-3)',
+  시험: 'var(--color-phase-4)',
+  '배포·운영': 'var(--color-phase-5)',
+  관리: 'var(--color-phase-6)',
 };
 const NO_COLOR = 'var(--color-surface-border-strong)';
 export const phaseColor = (phase: string | undefined) =>
   (phase && PHASE_COLORS[phase as keyof typeof PHASE_COLORS]) || NO_COLOR;
 
-/** 담당 색 — 프로젝트 구성원 차례대로 돌려 쓴다 */
-const ASSIGNEE_COLORS = [
-  '#4C8DFF',
-  '#FF8A4C',
-  '#2BE4A7',
-  '#F472B6',
-  '#8B7BFF',
-  '#F5B83D',
-  '#38BDF8',
-  '#A3E635',
-] as const;
+/** 담당 색 — 프로젝트 구성원 차례대로 분류 색(color.category 1 ~ 10)을 돌려 쓴다 */
+const ASSIGNEE_COLORS = Array.from({ length: 10 }, (_, at) => `var(--color-category-${at + 1})`);
+/** 도구줄의 정사각 아이콘 단추(size.control.sm) */
+const ICON_BUTTON =
+  'inline-flex size-[var(--mlaa-size-control-sm)] items-center justify-center rounded-sm text-md font-semibold text-text-strong hover:bg-state-hover disabled:opacity-40 disabled:hover:bg-transparent';
 
 /** 선의 모양 — 의존 종류마다 다르다(색만으로 가르지 않는다) */
 const LINE_DASH: Record<string, string | undefined> = {
@@ -153,6 +147,7 @@ export function WorkGantt({
   emptyText,
   toolSlot,
   lensPicker,
+  scalePicker,
 }: {
   rows: readonly GanttRow[];
   lines: readonly DrawnLine[];
@@ -181,6 +176,8 @@ export function WorkGantt({
   toolSlot?: HTMLElement | null;
   /** 범례를 펼친 곳에 놓을 막대 색 고르기 */
   lensPicker?: ReactNode;
+  /** 확대 묶음 끝에 놓을 눈금 고르기(주 · 일) */
+  scalePicker?: ReactNode;
 }) {
   const [step, setStep] = useState(2);
   const weekly = scale === '주';
@@ -278,25 +275,45 @@ export function WorkGantt({
 
   const tools = (
     <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="간트 보기 크기">
-      <Button
-        data-design-id="PG-SCH-01:b-zout"
-        disabled={step === 0}
-        onClick={() => setStep((before) => Math.max(0, before - 1))}
-      >
-        축소
-      </Button>
-      <Button
-        data-design-id="PG-SCH-01:b-zin"
-        disabled={step === DAY_WIDTHS.length - 1}
-        onClick={() => setStep((before) => Math.min(DAY_WIDTHS.length - 1, before + 1))}
-      >
-        확대
-      </Button>
-      <Button data-design-id="PG-SCH-01:b-today" onClick={toToday}>
-        오늘로
-      </Button>
+      <span className="inline-flex h-[var(--mlaa-size-control-md)] items-center gap-px rounded-sm border border-surface-border bg-surface-raised p-px">
+        <button
+          type="button"
+          data-design-id="PG-SCH-01:b-zout"
+          aria-label="축소"
+          title="축소"
+          className={ICON_BUTTON}
+          disabled={step === 0}
+          onClick={() => setStep((before) => Math.max(0, before - 1))}
+        >
+          <span aria-hidden="true">−</span>
+        </button>
+        <button
+          type="button"
+          data-design-id="PG-SCH-01:b-zin"
+          aria-label="확대"
+          title="확대"
+          className={ICON_BUTTON}
+          disabled={step === DAY_WIDTHS.length - 1}
+          onClick={() => setStep((before) => Math.min(DAY_WIDTHS.length - 1, before + 1))}
+        >
+          <span aria-hidden="true">＋</span>
+        </button>
+        <button
+          type="button"
+          data-design-id="PG-SCH-01:b-today"
+          aria-label="오늘로"
+          title="오늘로"
+          className={ICON_BUTTON}
+          onClick={toToday}
+        >
+          <span aria-hidden="true">◎</span>
+        </button>
+        {scalePicker}
+      </span>
       <details data-design-id="PG-SCH-01:key" className="relative text-md text-text-muted">
-        <summary className="cursor-pointer text-text-link">범례</summary>
+        <summary className="inline-flex h-[var(--mlaa-size-control-md)] cursor-pointer items-center rounded-sm border border-surface-border px-2.5 font-semibold text-text-strong hover:bg-state-hover">
+          범례
+        </summary>
         <div className="absolute right-0 z-dropdown mt-1 grid w-[min(36rem,80vw)] gap-2 rounded-md border border-surface-border bg-surface-popover p-3 shadow-md">
           {lensPicker}
           <p>
@@ -349,7 +366,7 @@ export function WorkGantt({
                 className="shrink-0 border-b border-surface-border bg-surface-raised text-sm text-text-muted"
                 style={{ width: axis.days * width }}
               >
-                <div className="flex h-1/2">
+                <div className="relative flex h-1/2 leading-[22px]">
                   {months.map((month) => (
                     <span
                       key={month.label}
@@ -359,6 +376,14 @@ export function WorkGantt({
                       {month.days * width >= 56 ? month.label : ''}
                     </span>
                   ))}
+                  {today >= axis.from && today < axis.from + axis.days ? (
+                    <span
+                      className="absolute top-1 -translate-x-1/2 rounded-sm bg-brand-primary px-1 text-sm leading-4 font-semibold text-brand-on-primary"
+                      style={{ left: left(today) + width / 2 }}
+                    >
+                      오늘
+                    </span>
+                  ) : null}
                 </div>
                 <div className="flex h-1/2">
                   {weekly
@@ -368,7 +393,7 @@ export function WorkGantt({
                           <span
                             key={at}
                             style={{ width: cell }}
-                            className="shrink-0 border-r border-surface-border text-center"
+                            className="shrink-0 border-r border-surface-border text-center font-mono leading-[22px]"
                           >
                             {parts.month}/{parts.date}
                           </span>
@@ -377,11 +402,16 @@ export function WorkGantt({
                     : Array.from({ length: axis.days }, (_, at) => {
                         const parts = dayParts(axis.from + at);
                         const weekend = parts.week === 0 || parts.week === 6;
+                        const now = axis.from + at === today;
                         return (
                           <span
                             key={at}
                             style={{ width }}
-                            className={cn('shrink-0 text-center', weekend && 'bg-surface-sunken')}
+                            className={cn(
+                              'shrink-0 text-center font-mono leading-[22px]',
+                              weekend && 'bg-surface-sunken',
+                              now && 'font-bold text-text-strong',
+                            )}
                           >
                             {width >= 16 || parts.week === 1 ? parts.date : ''}
                           </span>
@@ -485,9 +515,14 @@ export function WorkGantt({
             </svg>
             <div
               aria-hidden="true"
+              className="pointer-events-none absolute bottom-0 bg-[color-mix(in_srgb,var(--color-brand-primary)_9%,transparent)]"
+              style={{ left: lead + left(today), width, top: HEAD }}
+            />
+            <div
+              aria-hidden="true"
               title="오늘"
-              className="pointer-events-none absolute bottom-0 z-[5] w-0.5 bg-tone-success-fg"
-              style={{ left: lead + left(today) + width / 2, top: HEAD }}
+              className="pointer-events-none absolute bottom-0 z-[5] w-0.5 bg-brand-primary"
+              style={{ left: lead + left(today) + width / 2 - 1, top: HEAD }}
             />
           </div>
         </div>
@@ -586,7 +621,7 @@ function GanttLine({
     row.phaseHead || row.group ? (
       <span
         aria-hidden="true"
-        className="absolute top-3 h-2 rounded-sm"
+        className="absolute top-[8px] h-[var(--mlaa-size-timeline-summary)] rounded-sm"
         style={{
           left: left(row.span.start),
           width: (row.span.end - row.span.start + 1) * width,
@@ -600,9 +635,9 @@ function GanttLine({
         tabIndex={-1}
         aria-label={label}
         title={label}
-        className="absolute top-2 size-4 rotate-45 rounded-sm"
+        className="absolute top-1 size-3.5 rotate-45 rounded-[3px]"
         style={{
-          left: left(row.span.end) + width / 2 - 8,
+          left: left(row.span.end) + width / 2 - 7,
           background: color,
           boxShadow: hot ? `0 0 0 3px ${CRITICAL}` : undefined,
         }}
@@ -617,8 +652,8 @@ function GanttLine({
         data-design-id="PG-SCH-01:g-bar"
         data-bar={done ? 'done' : WAITING.has(row.item.status) ? 'wait' : undefined}
         className={cn(
-          'absolute top-2 h-4 overflow-hidden rounded-sm border',
-          WAITING.has(row.item.status) && 'border-dashed',
+          'absolute top-[2px] h-[var(--mlaa-size-timeline-bar)] overflow-hidden rounded-[3px] border-[1.5px]',
+          !done && 'border-dashed',
         )}
         style={{
           left: left(row.span.start),
@@ -636,7 +671,7 @@ function GanttLine({
     )
   ) : row.phaseHead ? null : (
     <span
-      className="sticky inline-block text-sm leading-8 text-text-subtle"
+      className="sticky inline-block text-sm leading-[22px] text-text-subtle"
       style={{ left: lead + 8 }}
     >
       날짜 없음{edges?.undated ? ` · 의존 ${edges.undated}` : ''}
@@ -647,7 +682,7 @@ function GanttLine({
       <span
         aria-hidden="true"
         data-progress=""
-        className="pointer-events-none absolute top-2 h-4 rounded-sm"
+        className="pointer-events-none absolute top-[2px] h-[var(--mlaa-size-timeline-bar)] rounded-[3px]"
         style={{
           left: left(row.progress.start),
           width: (row.progress.end - row.progress.start + 1) * width,
@@ -657,16 +692,21 @@ function GanttLine({
     ) : null;
   const check =
     done && row.span && !row.group && !row.phaseHead ? (
+      // 끝남 — 막대 안 가운데(마일스톤은 마름모 뒤)
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-1 text-md font-bold text-tone-success-fg"
-        style={{
-          left:
-            left(row.milestone ? row.span.end : row.span.start) +
-            (row.milestone
-              ? width / 2 + 10
-              : Math.max(width, (row.span.end - row.span.start + 1) * width) + 3),
-        }}
+        className={cn(
+          'pointer-events-none absolute top-0 text-center text-md leading-[22px] font-bold',
+          row.milestone ? 'text-tone-success-fg' : 'text-surface-bg',
+        )}
+        style={
+          row.milestone
+            ? { left: left(row.span.end) + width / 2 + 10 }
+            : {
+                left: left(row.span.start),
+                width: Math.max(width, (row.span.end - row.span.start + 1) * width),
+              }
+        }
       >
         ✓
       </span>
@@ -678,7 +718,7 @@ function GanttLine({
         <span
           aria-hidden="true"
           data-late={late}
-          className="pointer-events-none absolute top-2 h-4 rounded-r-sm border border-l-0 border-tone-danger-fg"
+          className="pointer-events-none absolute top-[2px] h-[var(--mlaa-size-timeline-bar)] rounded-r-[3px] border-[1.5px] border-l-0 border-tone-danger-fg"
           style={{
             left: left(row.span.end + 1),
             width: late * width,
@@ -688,7 +728,7 @@ function GanttLine({
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-1.5 text-sm font-bold whitespace-nowrap text-tone-danger-fg"
+          className="pointer-events-none absolute top-0 text-sm leading-[22px] font-bold whitespace-nowrap text-tone-danger-fg"
           style={{ left: left(row.span.end + 1) + late * width + 6 }}
         >
           지연 {late}일
@@ -718,13 +758,27 @@ function GanttLine({
             className="min-w-0 flex-1 truncate rounded-sm px-1 text-left hover:bg-state-hover disabled:hover:bg-transparent"
             onClick={() => onFold(row.item.id)}
           >
-            <span aria-hidden="true">
-              {row.phaseHead.count === 0 ? '·' : row.phaseHead.folded ? '▸' : '▾'}
-            </span>{' '}
-            {row.phaseHead.label}
-            <span className="font-normal text-text-muted">
-              {' '}
-              · {row.phaseHead.count ? `${row.phaseHead.done}/${row.phaseHead.count}` : '없음'}
+            <span aria-hidden="true" className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 text-text-muted">
+                {row.phaseHead.count === 0 ? '·' : row.phaseHead.folded ? '▸' : '▾'}
+              </span>
+              <span className="min-w-4 font-mono text-text-muted">
+                {PHASES.indexOf(row.phaseHead.phase as (typeof PHASES)[number]) + 1 || '–'}
+              </span>
+              <span
+                title={row.phaseHead.label}
+                className="inline-flex h-3.5 items-center rounded-[4px] px-1 text-sm leading-none font-bold"
+                style={{
+                  background: phaseColor(row.phaseHead.phase),
+                  color: 'var(--color-phase-on)',
+                }}
+              >
+                {row.phaseHead.label.slice(0, 1)}
+              </span>
+              <span className="truncate">{row.phaseHead.label}</span>
+              <span className="font-mono font-normal text-text-muted">
+                {row.phaseHead.count ? `${row.phaseHead.done}/${row.phaseHead.count}` : '없음'}
+              </span>
             </span>
           </button>
           {marks}
@@ -781,7 +835,7 @@ function GanttLine({
               data-design-id="PG-SCH-01:g-row"
               title={owner.name}
               aria-hidden="true"
-              className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-sm font-bold text-text-inverse"
+              className="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-sm leading-none font-bold text-surface-bg"
               style={{ background: owner.color }}
             >
               {owner.name.slice(0, 1)}

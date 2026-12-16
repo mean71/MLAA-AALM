@@ -2,7 +2,6 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { Button } from '../../../shared/ui/base/button';
-import { Checkbox } from '../../../shared/ui/base/field';
 import { RelationGraph } from '../../../shared/ui/relation-graph';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { useAllWork, type WorkListQuery } from '../api/work';
@@ -21,6 +20,7 @@ import {
   type OutlineLevel,
 } from '../model/diagram';
 import { PHASES, phaseLabel } from '../model/work';
+import { ToggleButton } from './diagram-options';
 import { edgeText, WorkGantt, type Lens, type Scale } from './work-gantt';
 
 /** 그림 부품이 처음 열 때 고르는 가장 작은 배율과, 그 대신 여는 읽히는 배율 */
@@ -53,6 +53,7 @@ export function WorkDiagram({
   emptyText,
   toolSlot,
   lensPicker,
+  scalePicker,
 }: {
   projectId: string;
   view: 'gantt' | 'net';
@@ -80,6 +81,8 @@ export function WorkDiagram({
   toolSlot?: HTMLElement | null;
   /** 범례를 펼친 곳에 놓을 막대 색 고르기 */
   lensPicker?: ReactNode;
+  /** 간트 확대 묶음 끝에 놓을 눈금 고르기 */
+  scalePicker?: ReactNode;
 }) {
   const [folds, setFolds] = useState<{ outline: OutlineLevel; set: ReadonlySet<string> } | null>(
     null,
@@ -194,12 +197,9 @@ export function WorkDiagram({
       <div className="flex flex-wrap items-center gap-3 text-md">
         {(() => {
           const box = (
-            <Checkbox
-              data-design-id="PG-SCH-01:crit"
-              label="임계 경로"
-              checked={crit}
-              onChange={(event) => setCrit(event.target.checked)}
-            />
+            <ToggleButton designId="PG-SCH-01:crit" pressed={crit} onChange={setCrit}>
+              임계 경로
+            </ToggleButton>
           );
           return toolSlot ? createPortal(box, toolSlot) : box;
         })()}
@@ -267,6 +267,7 @@ export function WorkDiagram({
           emptyText={emptyText}
           toolSlot={toolSlot}
           lensPicker={lensPicker}
+          scalePicker={scalePicker}
         />
       ) : graph ? (
         <>

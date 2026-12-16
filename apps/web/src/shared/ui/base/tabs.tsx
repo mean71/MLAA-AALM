@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '../../lib/cn';
 
 export interface TabItem<Id extends string> {
@@ -13,13 +14,15 @@ export interface TabItem<Id extends string> {
  * - line: 밑줄 탭(기본 — 화면 안 탭)
  * - pills: 둥근 칩(고르면 아래 한 장이 바뀌는 곳)
  * - list: 왼쪽 세로 목록 + 오른쪽 패널(넓은 폭). 좁은 폭에서는 위 가로 칩으로 바뀐다
+ * - seg: 작은 탭(분절) — 도구줄 첫 칸에 놓는 보기 바꾸기(바깥 28 · 칸 26 · 글 12 굵게)
  */
-export type TabsVariant = 'line' | 'pills' | 'list';
+export type TabsVariant = 'line' | 'pills' | 'list' | 'seg';
 
 const LIST_CLASS: Record<TabsVariant, string> = {
   line: 'mb-4 flex overflow-x-auto border-b border-surface-border',
   pills: 'mb-4 flex flex-wrap gap-2',
   list: 'flex gap-2 overflow-x-auto pb-1 desktop:flex-col desktop:overflow-visible desktop:pb-0',
+  seg: 'inline-flex h-[var(--mlaa-size-control-md)] shrink-0 items-center rounded-sm border border-surface-border bg-surface-raised p-px',
 };
 
 function tabClass(variant: TabsVariant, selected: boolean): string {
@@ -27,6 +30,14 @@ function tabClass(variant: TabsVariant, selected: boolean): string {
     return selected
       ? 'border-b-2 border-brand-primary px-3 py-2 font-semibold whitespace-nowrap text-text-strong'
       : 'px-3 py-2 whitespace-nowrap text-text-muted';
+  }
+  if (variant === 'seg') {
+    return cn(
+      'h-[var(--mlaa-size-control-sm)] rounded-sm px-2.5 text-md font-semibold whitespace-nowrap',
+      selected
+        ? 'bg-[color-mix(in_srgb,var(--color-brand-primary)_14%,transparent)] text-text-strong'
+        : 'text-text-muted hover:bg-state-hover hover:text-text-strong',
+    );
   }
   return cn(
     'rounded-full border px-4 py-2 text-left font-semibold whitespace-nowrap transition-colors',
@@ -46,6 +57,7 @@ export function Tabs<Id extends string>({
   children,
   variant = 'line',
   panelClassName,
+  tablistSlot,
 }: {
   label: string;
   items: readonly TabItem<Id>[];
@@ -54,6 +66,8 @@ export function Tabs<Id extends string>({
   children: ReactNode;
   variant?: TabsVariant;
   panelClassName?: string;
+  /** 탭 줄을 다른 자리(도구줄 첫 칸 등)에 놓는다 — 없으면 패널 바로 위 */
+  tablistSlot?: HTMLElement | null;
 }) {
   const id = useId();
   const visible = items.filter((item) => !item.hidden);
@@ -127,7 +141,7 @@ export function Tabs<Id extends string>({
   }
   return (
     <>
-      {tabs}
+      {tablistSlot ? createPortal(tabs, tablistSlot) : tabs}
       {panel}
     </>
   );

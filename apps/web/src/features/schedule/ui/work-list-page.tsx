@@ -52,7 +52,7 @@ import {
   type DateWindow,
   type OutlineLevel,
 } from '../model/diagram';
-import { RadioRow } from './diagram-options';
+import { RadioRow, ToggleButton } from './diagram-options';
 import { WorkDiagram } from './work-diagram';
 import { WorkNextBand } from './work-next-band';
 import { LENSES, SCALES, type Lens, type Scale } from './work-gantt';
@@ -706,6 +706,8 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const [moreOpen, setMoreOpen] = useState(false);
   // 그림 보기의 도구(임계 경로 · 크기 · 오늘로 · 범례)가 들어올 도구줄 자리
   const [toolSlot, setToolSlot] = useState<HTMLElement | null>(null);
+  // 그림 보기에서는 보기 탭을 도구줄 첫 칸(작은 탭)에 놓는다 — 따로 탭 줄을 두지 않음
+  const [tabSlot, setTabSlot] = useState<HTMLElement | null>(null);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(50);
   const [sort, setSort] = useState('wbs_no');
@@ -911,27 +913,20 @@ export function WorkListPage({ projectId }: { projectId: string }) {
         <form
           role="search"
           aria-label="작업 찾기"
-          className="relative z-30 mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-surface-border bg-surface-raised px-3 py-2 text-md [&_.flex-col]:flex-row [&_.flex-col]:items-center [&_.flex-col]:gap-2 [&_label]:text-md [&_label]:font-regular [&_label]:text-text-muted [&_label>span.block]:sr-only [&_select]:h-9"
+          className="relative z-30 mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-surface-border bg-surface-raised px-3 py-2 text-md [&_.flex-col]:flex-row [&_.flex-col]:items-center [&_.flex-col]:gap-2 [&_label]:text-md [&_label]:font-regular [&_label]:text-text-muted [&_label>span.block]:sr-only [&_select]:h-[var(--mlaa-size-control-md)] [&_select]:py-0 [&_select]:text-md"
           onSubmit={(event) => event.preventDefault()}
         >
-          <Checkbox
-            data-design-id="PG-SCH-01:mine"
-            label="내 담당"
+          <span ref={setTabSlot} className="contents" />
+          <ToggleButton
+            designId="PG-SCH-01:mine"
             title="그림에서는 거르지 않고 내 작업을 도드라지게 합니다"
             disabled={!myMemberId}
-            checked={mine}
-            onChange={() => firstPage(setMine)(!mine)}
-          />
+            pressed={mine}
+            onChange={(next) => firstPage(setMine)(next)}
+          >
+            내 담당
+          </ToggleButton>
           <div ref={setToolSlot} className="flex flex-wrap items-center gap-2" />
-          {view === 'gantt' ? (
-            <RadioRow
-              label="눈금"
-              designId="PG-SCH-01:scale"
-              options={SCALES}
-              value={scale}
-              onChange={setScale}
-            />
-          ) : null}
           <SelectField
             data-design-id="PG-SCH-01:phase-f"
             label="단계"
@@ -948,7 +943,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
           <details data-design-id="PG-SCH-01:f-more" className="relative">
             <summary
               aria-label={`거르기 — 걸린 조건 ${foldedCount}개`}
-              className="cursor-pointer rounded-md border border-surface-border-strong px-3 py-1 font-semibold text-text-strong hover:bg-state-hover"
+              className="inline-flex h-[var(--mlaa-size-control-md)] cursor-pointer items-center rounded-sm border border-surface-border px-2.5 font-semibold text-text-strong hover:bg-state-hover"
             >
               거르기{foldedCount ? ` ${foldedCount}` : ''}
             </summary>
@@ -1023,7 +1018,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
             maxLength={200}
             value={keyword}
             onChange={(event) => firstPage(setKeyword)(event.target.value)}
-            className="input h-9 w-48 min-w-0 rounded-md border border-surface-border-strong bg-surface-bg px-3 text-text-strong"
+            className="input h-[var(--mlaa-size-control-md)] w-48 min-w-0 rounded-sm border border-surface-border bg-surface-bg px-2.5 text-md text-text-strong"
           />
         </form>
       ) : (
@@ -1198,7 +1193,14 @@ export function WorkListPage({ projectId }: { projectId: string }) {
               ]}
             />
           ) : (
-            <Tabs label="보기" items={VIEWS} value={view} onChange={setView}>
+            <Tabs
+              label="보기"
+              items={VIEWS}
+              value={view}
+              onChange={setView}
+              variant={drawing ? 'seg' : 'line'}
+              tablistSlot={drawing ? tabSlot : undefined}
+            >
               {view === 'table' ? (
                 <div data-design-id="PG-SCH-01:t-wbs">
                   {list.isError ? (
@@ -1278,6 +1280,18 @@ export function WorkListPage({ projectId }: { projectId: string }) {
                       value={lens}
                       onChange={setLens}
                     />
+                  }
+                  scalePicker={
+                    view === 'gantt' ? (
+                      <RadioRow
+                        label="눈금"
+                        designId="PG-SCH-01:scale"
+                        options={SCALES}
+                        value={scale}
+                        onChange={setScale}
+                        bare
+                      />
+                    ) : null
                   }
                   scale={scale}
                   members={members}

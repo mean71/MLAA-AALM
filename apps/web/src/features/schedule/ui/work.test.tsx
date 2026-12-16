@@ -548,8 +548,10 @@ test('[0046 6-11 · 6-12 · 6-13] 간트 — 도구는 찾기 줄 한 줄에, �
   const view = show('/projects/p1/work');
   await screen.findAllByRole('button', { name: /로그인 시험 · 시작 예정/ });
   const bar = screen.getByRole('search', { name: '작업 찾기' });
+  // 보기 탭은 도구줄 첫 칸의 작은 탭 — 따로 탭 줄이 없다. 내 담당 · 임계 경로는 켜고 끄는 단추
+  expect(within(bar).getByRole('tablist', { name: '보기' })).toBeInTheDocument();
   for (const name of ['임계 경로', '내 담당'])
-    expect(within(bar).getByRole('checkbox', { name })).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name, pressed: false })).toBeInTheDocument();
   for (const name of ['축소', '확대', '오늘로'])
     expect(within(bar).getByRole('button', { name })).toBeInTheDocument();
   expect(within(bar).getByText('범례')).toBeInTheDocument();
@@ -622,7 +624,7 @@ test('[0046 6-7] 그림 — 거르기로 빠진 작업으로 가는 의존은 �
   fireEvent.click(within(region).getByRole('button', { name: '1.4 패키지 1-4' }));
   expect(await screen.findByRole('complementary', { name: '고른 작업' })).toBeInTheDocument();
   // 임계 경로는 거르기와 상관없이 모든 작업으로 셈한다
-  fireEvent.click(screen.getByLabelText('임계 경로'));
+  fireEvent.click(screen.getByRole('button', { name: '임계 경로' }));
   expect(screen.getByText(/가장 긴 줄기 — 작업 \d+건/)).toBeInTheDocument();
 });
 

@@ -61,6 +61,8 @@ export interface GraphEdge {
   weight?: number;
   /** 어긋남 표지(예: 외래 키 없는 관계) — 경고 색 점선 */
   warn?: boolean;
+  /** 선 색(CSS 값 — 토큰 변수) — 쓰는 화면이 선을 색으로 가를 때. 고름 · 경고가 먼저 */
+  color?: string;
 }
 
 export interface GraphBand {

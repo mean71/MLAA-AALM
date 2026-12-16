@@ -194,6 +194,31 @@ describe('[0048 5-7] ERD 보기 묶음 — 보기 · 데이터 모델 · 표시 
     expect(address()).toContain('lv=키');
   });
 
+  test('[0048 5-28] 보기 옵션 — 색 기준 · 관계 이름 · 허브 접기를 주소에 적는다', async () => {
+    erd('/?area=계정&lv=키');
+    fireEvent.click(await screen.findByRole('button', { name: /^보기 ▾/ }));
+    const options = screen.getByRole('group', { name: '보기 옵션' });
+    fireEvent.change(within(options).getByRole('combobox', { name: /색 기준/ }), {
+      target: { value: '식별 · 비식별' },
+    });
+    expect(address()).toContain('color=식별+·+비식별');
+    fireEvent.click(within(options).getByRole('checkbox', { name: '관계 이름 보이기' }));
+    expect(address()).toContain('rname=1');
+    const hub = within(options).getByRole('checkbox', { name: /허브 접기/ });
+    expect(hub).toBeChecked();
+    fireEvent.click(hub);
+    expect(address()).toContain('hub=0');
+  });
+
+  test('[0048 5-28] 중심 보기 — 고른 테이블에서 열고 머리에 이웃 수, 끝내기로 풂', async () => {
+    erd('/?area=계정&lv=이름만&sel=a1');
+    fireEvent.click(await screen.findByRole('button', { name: '이 테이블 중심으로 보기' }));
+    expect(address()).toContain('focus=a1');
+    expect(await screen.findByText(/중심: .* · 이웃 1/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '중심 보기 끝내기 ×' }));
+    expect(address()).not.toContain('focus=a1');
+  });
+
   test('[0048 7-12] 규칙 걸림은 한 줄로 접혀 있고 누르면 규칙 목록을 펼친다', async () => {
     erd('/?area=계정&lv=키');
     const head = await screen.findByRole('button', { name: /설계 규칙/ });

@@ -269,6 +269,7 @@ export function RelationGraph({
   openAt,
   minimap,
   lane,
+  toolIds,
   layout: givenLayout,
   notation,
   cluster,
@@ -298,6 +299,8 @@ export function RelationGraph({
   onZoom?: (value: number) => void;
   /** 처음 여는 배율의 아래 한계 — 그림이 칸보다 커도 이 배율 밑으로 맞추지 않는다(예: 1 = 글이 읽히는 100%로 열고 끌어 봄). 없으면 이름이 읽히는 배율 */
   openAt?: number;
+  /** 배율 단추의 설계 항목 ID(쓰는 화면의 화면 항목 목록과 잇기) */
+  toolIds?: { fit?: string; zin?: string; zout?: string };
   /** 띠 사이 간격(띠 배치) — 없으면 72 */
   lane?: number;
   /** 그림이 칸보다 크면 오른쪽 아래에 작은 지도(지금 보이는 자리 · 누르면 그리로) */
@@ -530,6 +533,7 @@ export function RelationGraph({
         <button
           type="button"
           onClick={fit}
+          data-design-id={toolIds?.fit}
           aria-pressed={fitOn}
           className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover aria-pressed:border-brand-primary aria-pressed:bg-state-selected"
         >
@@ -538,6 +542,7 @@ export function RelationGraph({
         <button
           type="button"
           onClick={() => zoom(scale + 0.1)}
+          data-design-id={toolIds?.zin}
           className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover"
         >
           크게
@@ -545,6 +550,7 @@ export function RelationGraph({
         <button
           type="button"
           onClick={() => zoom(scale - 0.1)}
+          data-design-id={toolIds?.zout}
           className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover"
         >
           작게
@@ -711,7 +717,7 @@ export function RelationGraph({
                               ? 'var(--mlaa-color-brand-primary)'
                               : edge.warn
                                 ? 'var(--mlaa-color-tone-review-fg)'
-                                : 'var(--mlaa-color-text-muted)'
+                                : (edge.color ?? 'var(--mlaa-color-text-muted)')
                           }
                           strokeWidth={width}
                           strokeDasharray={

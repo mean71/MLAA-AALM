@@ -71,6 +71,10 @@ interface RelationRow {
  * 조회: 지도 · 이름만은 컬럼 없는 ERD 한 번(지도 요약은 화면이 셈), 키 · 전체는 연 영역이 하나면 그 영역만 · 여럿이면 전체를 컬럼과 함께 한 번 더.
  * 그림 면(크게 · 맞춤 · 고름 · 강조)과 배치는 공통 관계 그림 부품이 하고, 이 화면은 ERD 표기와 지도 · 자세함 · 이름 · 찾기만 한다.
  */
+/** 색 기준 — 상자 위 띠(유형 · 주제 영역) 또는 선의 색(식별 · 비식별) */
+const COLOR_BY = ['유형', '주제 영역', '식별 · 비식별'] as const;
+type ColorBy = (typeof COLOR_BY)[number];
+
 export function ModelTab({ projectId }: { projectId: string }) {
   const [search, setSearch] = useConditionParams();
   const base = '/projects/' + encodeURIComponent(projectId);
@@ -82,6 +86,12 @@ export function ModelTab({ projectId }: { projectId: string }) {
   const selected = search.get('sel');
   /** 그림 옆에서 편집으로 연 테이블 — 상자를 두 번 눌러 연다 */
   const editTable = search.get('edit');
+  /** 보기 옵션 — 색 기준(유형 · 주제 영역 · 식별 · 비식별), 관계 이름 보이기, 허브 접기(처음 켬), 중심 보기 */
+  const colorBy: ColorBy = COLOR_BY.find((value) => value === search.get('color')) ?? '유형';
+  const relationNames = search.get('rname') === '1';
+  const hubOn = search.get('hub') !== '0';
+  const focusId = search.get('focus');
+  const [optionsOpen, setOptionsOpen] = useState(false);
   /** 규칙 걸림 목록 — 한 줄 요약으로 접어 두고, 규칙을 고른 주소로 오면 펼침 */
   const [rulesOpen, setRulesOpen] = useState(() => Boolean(search.get('rule')));
   const keyword = (search.get('q') ?? '').trim();
@@ -196,10 +206,19 @@ export function ModelTab({ projectId }: { projectId: string }) {
   }, [diff, ruleName, checks, drawn.lines]);
   const edges = useMemo(
     () =>
-      drawn.lines.map((line) =>
-        checks.noKeyLines.has(line.relation.id) ? { ...line, warn: true } : line,
-      ),
-    [drawn.lines, checks],
+      drawn.lines.map((line) => ({
+        ...line,
+        ...(checks.noKeyLines.has(line.relation.id) ? { warn: true } : {}),
+        ...(relationNames && line.relation.title ? { short: line.relation.title } : {}),
+        ...(colorBy === '식별 · 비식별'
+          ? {
+              color: line.relation.field_values?.['trl.ident']
+                ? 'var(--mlaa-color-chart-progress)'
+                : 'var(--mlaa-color-chart-review)',
+            }
+          : {}),
+      })),
+    [drawn.lines, checks, relationNames, colorBy],
   );
   // 상자마다 칸 폭 · 크기 — 같은 자료면 같은 크기(배치가 바뀌지 않음)
   const heads = useMemo(
@@ -243,11 +262,22 @@ export function ModelTab({ projectId }: { projectId: string }) {
         open: true,
         color: areaColor(id, areaNames),
       })),
-      policy: { hub: ERD_HUB },
+      policy: { hub: hubOn ? ERD_HUB : Number.POSITIVE_INFINITY },
+      ...(focusId && names.has(focusId) ? { focus: focusId } : {}),
       size: (node) => layouts.get(node.id) ?? { w: 184, h: 40 },
     }),
-    [areaKey, layouts, areaNames],
+    [areaKey, layouts, areaNames, hubOn, focusId, names],
   );
+  /** 중심 보기의 이웃 수 — 중심이 부모이거나 자식인 관계의 반대쪽 테이블(겹치지 않게) */
+  const focusNeighbors = useMemo(() => {
+    if (!focusId) return 0;
+    const other = new Set<string>();
+    for (const line of drawn.lines) {
+      if (line.from === focusId && line.to !== focusId) other.add(line.to);
+      if (line.to === focusId && line.from !== focusId) other.add(line.from);
+    }
+    return other.size;
+  }, [drawn.lines, focusId]);
   /** 그린 상자 가운데 한쪽 모델에만 있는 수 — 규칙 줄 앞의 셈 */
   const missingCount = useMemo(() => {
     let physical = 0;
@@ -265,11 +295,14 @@ export function ModelTab({ projectId }: { projectId: string }) {
         const table = names.get(box.id);
         return {
           ...box,
-          stripe: tableTypeColor(table?.field_values?.['tbl.type']),
+          stripe:
+            colorBy === '주제 영역'
+              ? areaColor(table ? subjectOf(table) : '', areaNames)
+              : tableTypeColor(table?.field_values?.['tbl.type']),
           ...(heads.get(box.id)?.missing ? { ring: 'var(--mlaa-color-tone-review-fg)' } : {}),
         };
       }),
-    [drawn.boxes, names, heads],
+    [drawn.boxes, names, heads, colorBy, areaNames],
   );
   if (whole.isError && !whole.data) {
     return (
@@ -455,6 +488,62 @@ export function ModelTab({ projectId }: { projectId: string }) {
             </span>
           </>
         ) : null}
+        {level !== '영역' && !asTable ? (
+          <span className="relative mb-1">
+            <button
+              type="button"
+              data-design-id="PG-DSN-20:b-vopt"
+              aria-expanded={optionsOpen}
+              onClick={() => setOptionsOpen((on) => !on)}
+              className={pill(optionsOpen)}
+            >
+              보기 {optionsOpen ? '▴' : '▾'}
+            </button>
+            {optionsOpen ? (
+              <span
+                role="group"
+                aria-label="보기 옵션"
+                className="absolute top-full left-0 z-10 mt-1 flex w-72 flex-col gap-2 rounded-card border border-surface-border bg-surface-raised p-3 text-md shadow-sm"
+              >
+                <label className="flex items-center justify-between gap-2">
+                  색 기준
+                  <select
+                    data-design-id="PG-DSN-20:color"
+                    value={colorBy}
+                    onChange={(event) =>
+                      set('color', event.target.value === '유형' ? '' : event.target.value)
+                    }
+                    className="input rounded-md border border-surface-border-strong bg-surface-raised px-2 py-1 text-text-default"
+                  >
+                    {COLOR_BY.map((value) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    data-design-id="PG-DSN-20:rname"
+                    type="checkbox"
+                    checked={relationNames}
+                    onChange={(event) => set('rname', event.target.checked ? '1' : '')}
+                  />
+                  관계 이름 보이기
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    data-design-id="PG-DSN-20:hub"
+                    type="checkbox"
+                    checked={hubOn}
+                    onChange={(event) => set('hub', event.target.checked ? '' : '0')}
+                  />
+                  허브 접기(자식 관계 {ERD_HUB}개 이상인 테이블의 선을 꼬리표로)
+                </label>
+              </span>
+            ) : null}
+          </span>
+        ) : null}
         <LinkButton data-design-id="PG-DSN-20:l-cmp" to={tabPath(base, 'compare')} className="mb-1">
           설계 ↔ 실제 DB ›
         </LinkButton>
@@ -634,6 +723,26 @@ export function ModelTab({ projectId }: { projectId: string }) {
               ) : null}
               <span className="sr-only">설계 규칙 {RULE_TOTAL}개 가운데 걸린 것만 보입니다</span>
             </div>
+            {focusId && names.has(focusId) ? (
+              <p
+                role="status"
+                data-design-id="PG-DSN-20:d-focus"
+                className="mb-2 flex items-center gap-2 text-md"
+              >
+                <b className="text-text-strong">
+                  중심: {tableName(names.get(focusId)!, mode === '물리' ? '물리' : '논리')} · 이웃{' '}
+                  {focusNeighbors}
+                </b>
+                <button
+                  type="button"
+                  data-design-id="PG-DSN-20:b-focusx"
+                  onClick={() => set('focus', '')}
+                  className="rounded-md border border-surface-border-strong bg-surface-raised px-2 py-0.5 hover:bg-state-hover"
+                >
+                  중심 보기 끝내기 ×
+                </button>
+              </p>
+            ) : null}
             <RelationGraph
               designId="PG-DSN-20:d-erd"
               title={`${areaLabel} ERD`}
@@ -662,6 +771,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
               notation={erdNotation}
               openAt={1}
               minimap
+              toolIds={{ fit: 'PG-DSN-20:b-fit', zin: 'PG-DSN-20:b-zin', zout: 'PG-DSN-20:b-zout' }}
               selected={selected && drawn.boxes.some((b) => b.id === selected) ? selected : null}
               onSelect={(id) => set('sel', id ?? '')}
               // 두 번 누름(고른 상자에서 Enter) — 그림 옆에 그 테이블 카드를 편집으로 연다
@@ -692,6 +802,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
                   names={names}
                   mode={mode}
                   href={tablePath(base, chosen.id)}
+                  onFocusView={() => set('focus', chosen.id)}
                 />
               ) : (
                 <p className="text-text-muted">
@@ -955,12 +1066,15 @@ function ChosenTable({
   names,
   mode,
   href,
+  onFocusView,
 }: {
   table: TableRecord;
   lines: readonly ErdLine[];
   names: ReadonlyMap<string, TableRecord>;
   mode: NameMode;
   href: string;
+  /** 이 테이블 중심 보기로 */
+  onFocusView: () => void;
 }) {
   const values = table.field_values;
   const parent = values?.['tbl.super'] ? names.get(values['tbl.super']) : undefined;
@@ -970,6 +1084,13 @@ function ChosenTable({
       <h3 className="text-lg font-semibold text-text-strong">
         {tableName(table, mode) || `${table.no} (물리 이름 미정)`}
       </h3>
+      <button
+        type="button"
+        onClick={onFocusView}
+        className="self-start rounded-md border border-surface-border-strong bg-surface-raised px-2 py-0.5 text-md hover:bg-state-hover"
+      >
+        이 테이블 중심으로 보기
+      </button>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         <dt className="text-text-muted">주제 영역</dt>
         <dd>{subjectOf(table)}</dd>

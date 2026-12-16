@@ -105,6 +105,20 @@ export function useStoreNames(ids: readonly string[]): (id: string) => string {
   };
 }
 
+/** 저장 위치(아키텍처의 데이터 저장소)의 현행 · 목표 — 테이블은 따로 적지 않고 저장 위치의 표시를 따른다. 저장 위치가 없으면 목표 */
+export function useStorePhase(storeId: string): '현행' | '목표' | undefined {
+  const query = useQuery({
+    ...getRecordsRecordIdOptions({ path: { record_id: storeId } }),
+    enabled: Boolean(storeId),
+    retry: false,
+  });
+  if (!storeId) return '목표';
+  if (!query.data) return undefined;
+  // 기록 조회의 형에는 칸 값이 없지만 응답에는 실린다 — 아키텍처 편집 화면과 같은 읽기
+  const values = (query.data as { field_values?: Record<string, unknown> }).field_values;
+  return values?.['ael.phase'] === '현행' ? '현행' : '목표';
+}
+
 export interface RuleListQuery {
   keyword: string;
   kind: string;

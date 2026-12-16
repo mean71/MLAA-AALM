@@ -175,3 +175,38 @@ export function entityTypeParts(tables: readonly TableRecord[]): BandPart[] {
 /** 규칙의 강제 위치 차례(규칙 편집 칸의 고르는 값 차례, 「없음」 뺌 — 그것은 「강제 위치 없음」으로 서버가 센다) */
 export const RULE_PLACES = ['DB 제약', 'DB 제약 + 서비스', '트리거', '서비스', '검사기'] as const;
 export const NO_PLACE = '강제 위치 없음';
+
+/**
+ * 인덱스가 받쳐 주지 않는 외래 키 — 참조 컬럼(외래 키)이 적힌 물리 컬럼 가운데, 같은 테이블의 인덱스나
+ * 기본 키 · 유일 키 제약의 첫 컬럼이 아닌 것. 부모를 지우거나 고칠 때와 자식 목록을 읽을 때 그 컬럼으로 찾으므로
+ * 첫 컬럼에 둔 인덱스가 있어야 받친다(둘째 이하 컬럼은 받치지 못한다).
+ */
+export function unbackedForeignKeys(
+  columns: readonly ColumnRecord[],
+  indexes: readonly { field_values?: unknown }[],
+  constraints: readonly { field_values?: unknown }[],
+): ColumnRecord[] {
+  const values = (record: { field_values?: unknown }) =>
+    (record.field_values ?? {}) as Record<string, unknown>;
+  const first = (lines: unknown, key: string) =>
+    Array.isArray(lines)
+      ? ((lines[0] as Record<string, unknown> | undefined)?.[key] as string | undefined)
+      : undefined;
+  const backed = new Set<string>();
+  for (const index of indexes) {
+    const column = first(values(index).idxc_lines, 'idc.col');
+    if (column) backed.add(column);
+  }
+  for (const constraint of constraints) {
+    const kind = values(constraint)['tcn.kind'];
+    if (kind !== '기본 키' && kind !== '유일 키') continue;
+    const column = first(values(constraint).tcnc_lines, 'tcc.col');
+    if (column) backed.add(column);
+  }
+  return columns.filter(
+    (column) =>
+      Boolean(column.field_values?.['col.fk']) &&
+      columnView(column) !== '논리만' &&
+      !backed.has(column.id),
+  );
+}

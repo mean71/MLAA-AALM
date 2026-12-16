@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ColumnRecord, RelationRecord, TableRecord } from './data-design';
-import { areaRows, bigTables, entityTypeParts, hubEntities, reflectRows } from './overview';
+import {
+  areaRows,
+  bigTables,
+  entityTypeParts,
+  hubEntities,
+  reflectRows,
+  unbackedForeignKeys,
+} from './overview';
 
 const table = (id: string, subject: string, view = '둘 다'): TableRecord =>
   ({
@@ -108,5 +115,28 @@ describe('[0048] 현황 — 엔티티 유형 띠', () => {
       { name: '행위', count: 2 },
       { name: '유형 없음', count: 1 },
     ]);
+  });
+});
+
+describe('[0048] 현황 점검 — 인덱스가 받쳐 주지 않는 외래 키', () => {
+  it('외래 키 컬럼이 인덱스 · 기본 키 · 유일 키의 첫 컬럼이면 받침, 둘째 이하이거나 CHECK면 걸림, 논리만은 세지 않음', () => {
+    const column = (id: string, values: Record<string, unknown>) =>
+      ({ id, no: id, title: id, version: 1, state: '초안', field_values: values }) as never;
+    const hits = unbackedForeignKeys(
+      [
+        column('a', { 'col.fk': 'p1' }),
+        column('b', { 'col.fk': 'p2' }),
+        column('c', { 'col.fk': 'p3' }),
+        column('d', { 'col.fk': 'p4' }),
+        column('e', { 'col.fk': 'p5', 'col.view': '논리만' }),
+        column('f', {}),
+      ],
+      [{ field_values: { idxc_lines: [{ 'idc.col': 'a' }, { 'idc.col': 'b' }] } }],
+      [
+        { field_values: { 'tcn.kind': '유일 키', tcnc_lines: [{ 'tcc.col': 'c' }] } },
+        { field_values: { 'tcn.kind': 'CHECK', tcnc_lines: [{ 'tcc.col': 'd' }] } },
+      ],
+    );
+    expect(hits.map((hit: { id: string }) => hit.id)).toEqual(['b', 'd']);
   });
 });

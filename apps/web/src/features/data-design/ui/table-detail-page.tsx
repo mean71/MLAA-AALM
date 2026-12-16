@@ -675,6 +675,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
               {canWrite ? (
                 <div className="mb-2">
                   <Button
+                    data-design-id="PG-DSN-22-T1:b-kadd"
                     disabled={editing !== null}
                     onClick={() => setEditing({ kind: 'constraint' })}
                   >

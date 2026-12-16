@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
-import { useModel, useKindTotal, useRulePlaceCounts } from '../api/data-design';
+import { useAllKind, useModel, useKindTotal, useRulePlaceCounts } from '../api/data-design';
 import {
   BIG_SUBJECT,
   NO_SUBJECT,
@@ -17,6 +17,7 @@ import {
 import {
   areaRows,
   entityTypeParts,
+  unbackedForeignKeys,
   NO_PLACE,
   RULE_PLACES,
   type BandPart,
@@ -44,6 +45,8 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
   const constraints = useKindTotal(projectId, '테이블 제약');
   const indexes = useKindTotal(projectId, '색인');
   const places = useRulePlaceCounts(projectId, RULE_PLACES);
+  const allIndexes = useAllKind(projectId, '색인');
+  const allConstraints = useAllKind(projectId, '테이블 제약');
   if (model.isError && !model.data) {
     return (
       <ErrorState
@@ -93,6 +96,16 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
           },
         ]
       : []),
+    {
+      label: '인덱스가 받쳐 주지 않는 외래 키',
+      count:
+        full.data && allIndexes.items && allConstraints.items
+          ? unbackedForeignKeys(full.data.columns, allIndexes.items, allConstraints.items).length
+          : undefined,
+      to: tabPath(base, 'tables', { sub: '인덱스' }),
+      place: '테이블 정의서',
+      note: '외래 키 컬럼이 같은 테이블 인덱스 · 기본 키 · 유일 키의 첫 컬럼이 아님',
+    },
     {
       label: '개인정보인데 암호화하지 않은 컬럼',
       count: counts?.tableGaps['개인정보인데 암호화하지 않은 컬럼'],

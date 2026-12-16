@@ -215,6 +215,32 @@ export function useKindList(
   });
 }
 
+/** 한 종류의 기록 전부(딸린 컬럼 줄까지) — 100줄 쪽을 첫 쪽의 전체 수만큼 읽는다. 다 읽기 전에는 items 없음 */
+export function useAllKind(projectId: string, kind: '색인' | '테이블 제약', enabled = true) {
+  const page = (number: number) =>
+    qOptions('Q-0023-01', 'get_projects_project_id_records', {
+      path: { project_id: projectId },
+      query: { kind, include: 'lines', sort: 'no', page: number, size: 100 },
+    });
+  const head = useQuery({ ...page(1), enabled, retry: false });
+  const pages = head.data ? Math.ceil(head.data.total / 100) : 0;
+  const rest = useQueries({
+    queries: Array.from({ length: Math.max(0, pages - 1) }, (_, index) => ({
+      ...page(index + 2),
+      enabled,
+      retry: false,
+    })),
+  });
+  const error = head.isError || rest.some((result) => result.isError);
+  if (!head.data || rest.some((result) => !result.data)) return { error };
+  return {
+    error,
+    items: [head.data, ...rest.map((result) => result.data!)].flatMap(
+      (data) => data.items as (IndexRecord | ConstraintRecord)[],
+    ),
+  };
+}
+
 /** 이 테이블에 이어진 기록 — 들어오는 링크(무결성 규칙의 「무결성 대상」 등) 한 번 */
 export function useIncoming(recordId: string, enabled = true) {
   return useQuery({

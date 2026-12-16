@@ -33,6 +33,7 @@ import {
 import { canWriteDesign, newValues } from '../model/forms';
 import { DesignWritePanel } from './design-write';
 import { DesignTrash } from './trash-panel';
+import { KeyMark } from './key-mark';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 
 const SIZES = [25, 50, 100] as const;
@@ -256,6 +257,12 @@ export function TablesTab({ projectId }: { projectId: string }) {
       header: '테이블',
       className: 'whitespace-nowrap',
       cell: (row) => tableLink(row.table),
+    },
+    {
+      key: 'key',
+      header: '키',
+      // 키 역할은 서버가 기본 키 제약 · 참조 컬럼에서 계산해 준다(PK · FK · PK+FK)
+      cell: (row) => <KeyMark role={row.column.key_role} />,
     },
     ...(shows(mode, '논리')
       ? [

@@ -216,8 +216,9 @@ describe('[0048 5-1] 테이블 정의서 — 대상 넷 · 둘 다', () => {
     const headers = within(grid)
       .getAllByRole('columnheader')
       .map((cell) => cell.textContent);
-    expect(headers.slice(0, 5)).toEqual([
+    expect(headers.slice(0, 6)).toEqual([
       '테이블',
+      '키',
       '논리 이름',
       '도메인',
       '물리 이름',
@@ -247,9 +248,9 @@ describe('[0048 5-1] 테이블 정의서 — 대상 넷 · 둘 다', () => {
 });
 
 describe('[0048 7-8] 데이터 설계 현황 — 분류를 드러냄', () => {
-  test('주제 영역 미정 1 · 큰 주제 영역 1(주문 16)이 손댈 것에 보인다', async () => {
+  test('주제 영역 미정 1 · 큰 주제 영역 1(주문 16)이 점검 목록에 걸린 수가 많은 차례로 보인다', async () => {
     open(() => <DataDesignOverview projectId="p1" />, '/');
-    const todo = await screen.findByRole('table', { name: '손댈 것 표' });
+    const todo = await screen.findByRole('list', { name: '점검 목록' });
     expect(await within(todo).findByText('주제 영역 미정')).toBeTruthy();
     expect(within(todo).getByText('큰 주제 영역')).toBeTruthy();
     expect(within(todo).getByText(/주문 16/)).toBeTruthy();

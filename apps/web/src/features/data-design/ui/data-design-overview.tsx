@@ -103,6 +103,27 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
       place: '무결성',
     },
   ];
+  // 논리 ↔ 물리 반영 — 우리 자료로 셀 수 있는 것만(테이블의 물리 이름 · 관계의 컬럼 짝 · 무결성 규칙의 강제 위치)
+  const relations = model.data?.relations ?? [];
+  const reflect = counts
+    ? [
+        {
+          label: '테이블 — 물리 이름 있음',
+          value: counts.tables - (counts.tableGaps['물리 이름 미정'] ?? 0),
+          total: counts.tables,
+        },
+        {
+          label: '관계 — 컬럼 짝 있음',
+          value: relations.filter((relation) => (relation.column_pairs ?? []).length > 0).length,
+          total: relations.length,
+        },
+        {
+          label: '무결성 규칙 — 강제 위치 있음',
+          value: counts.rules - (counts.ruleGaps['강제 위치 없음'] ?? 0),
+          total: counts.rules,
+        },
+      ]
+    : [];
   const sizes = counts
     ? [
         ['테이블', counts.tables],
@@ -185,46 +206,86 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
         aria-labelledby="dm-todo"
         className="rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-6"
       >
-        <h2 id="dm-todo" className="mb-3 text-lg font-semibold">
-          지금 손댈 것 <span className="text-md font-regular text-text-muted">0이 좋은 수</span>
+        <h2
+          id="dm-todo"
+          className="mb-3 flex flex-wrap items-baseline gap-x-3 text-lg font-semibold"
+        >
+          점검
+          <span className="text-md font-regular text-text-muted">
+            걸린 것이 많은 순 · 누르면 그 화면에서 그것만
+          </span>
         </h2>
         <div data-design-id="PG-DSN-27:t-todo">
-          <DataTable
-            label="손댈 것 표"
-            rows={counts ? todo : undefined}
-            rowKey={(row) => row.label}
-            emptyText="세는 중…"
-            columns={[
-              {
-                key: 'label',
-                header: '조건',
-                cell: (row) => (
-                  <>
-                    {row.label}
-                    {row.note ? (
-                      <span className="block text-sm text-text-muted">{row.note}</span>
-                    ) : null}
-                  </>
-                ),
-              },
-              {
-                key: 'count',
-                header: '걸린 수',
-                className: 'text-right font-mono',
-                cell: (row) => (row.count ?? 0).toLocaleString('ko-KR'),
-              },
-              {
-                key: 'place',
-                header: '고치는 곳',
-                cell: (row) => (
-                  <Link to={row.to} className="text-text-link underline">
-                    {row.place}
-                  </Link>
-                ),
-              },
-            ]}
-          />
+          {counts ? (
+            <ul aria-label="점검 목록" className="grid gap-x-6 gap-y-1 tablet:grid-cols-2">
+              {[...todo]
+                .sort((a, b) => (b.count ?? 0) - (a.count ?? 0))
+                .map((row) => {
+                  const count = row.count ?? 0;
+                  return (
+                    <li key={row.label}>
+                      <Link
+                        to={row.to}
+                        title={`고치는 곳 — ${row.place}`}
+                        className="flex items-baseline gap-2 rounded-sm py-0.5 hover:bg-surface-sunken"
+                      >
+                        <b
+                          className={
+                            'w-10 shrink-0 text-right font-mono ' +
+                            (count ? 'text-tone-danger-fg' : 'text-tone-success-fg')
+                          }
+                        >
+                          {count.toLocaleString('ko-KR')}
+                        </b>
+                        <span className={count ? 'text-text-strong' : 'text-text-subtle'}>
+                          {row.label}
+                          {row.note ? (
+                            <span className="block text-sm text-text-muted">{row.note}</span>
+                          ) : null}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+            </ul>
+          ) : (
+            <p role="status" className="text-md text-text-muted">
+              세는 중…
+            </p>
+          )}
         </div>
+      </section>
+      <section
+        aria-labelledby="dm-reflect"
+        className="rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-12"
+      >
+        <h2
+          id="dm-reflect"
+          className="mb-3 flex flex-wrap items-baseline gap-x-3 text-lg font-semibold"
+        >
+          논리 ↔ 물리
+          <span className="text-md font-regular text-text-muted">
+            논리 설계가 물리 설계에 얼마나 반영됐나
+          </span>
+        </h2>
+        {counts && model.data ? (
+          <ul aria-label="논리 ↔ 물리 반영" className="flex flex-col gap-1">
+            {reflect.map((row) => (
+              <li key={row.label} className="grid grid-cols-[14rem_1fr_7rem] items-center gap-3">
+                <span>{row.label}</span>
+                <Meter value={row.value} total={row.total} label={row.label} />
+                <span className="font-mono">
+                  <b className="text-text-strong">{row.value.toLocaleString('ko-KR')}</b>
+                  <span className="text-text-muted"> / {row.total.toLocaleString('ko-KR')}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p role="status" className="text-md text-text-muted">
+            세는 중…
+          </p>
+        )}
       </section>
       <section
         aria-labelledby="dm-prog"
@@ -320,5 +381,22 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
         </div>
       </section>
     </div>
+  );
+}
+
+/** 반영 막대 — 바탕 위에 채운 몫, 다 차면 끝남 색. 수는 옆 글이 말하므로 막대는 읽는 장치에 숨긴다 */
+function Meter({ value, total, label }: { value: number; total: number; label: string }) {
+  const share = total ? Math.min(1, value / total) : 0;
+  return (
+    <span
+      aria-hidden
+      title={`${label} ${value} / ${total}`}
+      className="flex h-2 w-full overflow-hidden rounded-full bg-surface-sunken"
+    >
+      <span
+        className={share >= 1 ? 'bg-chart-done' : 'bg-chart-progress'}
+        style={{ width: `${share * 100}%` }}
+      />
+    </span>
   );
 }

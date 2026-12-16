@@ -285,12 +285,19 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
     await shot(member, '무결성');
   });
 
-  await test.step('문서로 본다 — 테이블 목록과 주제 영역마다 컬럼 정의', async () => {
+  await test.step('문서로 본다 — 표지 · 주제 영역 ERD · 테이블 한 장씩 · 관계 정의서', async () => {
     await member.getByRole('link', { name: '문서 보기 · 내보내기' }).click();
-    await expect(member.getByRole('heading', { name: '테이블 목록 (4)' })).toBeVisible();
-    await expect(member.getByRole('heading', { name: '그룹·계정 — 컬럼 정의 (4)' })).toBeVisible();
-    await expect(member.getByRole('columnheader', { name: '데이터 타입' }).first()).toBeVisible();
-    await expect(member.getByRole('heading', { name: '관계 (3)' })).toBeVisible();
+    await expect(member.getByRole('heading', { name: '테이블 정의서', level: 2 })).toBeVisible();
+    await expect(member.getByRole('list', { name: '목차' })).toContainText('테이블 정의서 — 4장');
+    await expect(member.getByRole('region', { name: '주제 영역별 ERD' })).toContainText(
+      '그룹·계정',
+    );
+    await member.getByRole('button', { name: '10장 더 보기' }).click();
+    await expect(member.getByRole('region', { name: /^테이블 정의서 — / })).toHaveCount(4);
+    await member.getByRole('checkbox', { name: '관계 정의서' }).check();
+    await expect(member.getByRole('table', { name: '관계 정의서' }).getByRole('row')).toHaveCount(
+      4,
+    );
     await shot(member, '테이블-정의서-문서');
   });
 
@@ -793,11 +800,13 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
     );
   });
 
-  await test.step('문서의 키와 제약 · 색인 절과 컬럼 정의의 키 열에 만든 것이 보인다', async () => {
+  await test.step('문서의 테이블 한 장과 인덱스 정의서에 만든 것이 보인다', async () => {
     await member.goto(`${base}?tab=tables`);
     await member.getByRole('link', { name: '문서 보기 · 내보내기' }).click();
-    await expect(member.getByRole('heading', { name: '키와 제약 (3)' })).toBeVisible();
-    await expect(member.getByRole('heading', { name: '색인 (2)' })).toBeVisible();
+    await member.getByRole('checkbox', { name: '인덱스 정의서' }).check();
+    await expect(member.getByRole('table', { name: '인덱스 정의서' }).getByRole('row')).toHaveCount(
+      3,
+    );
     await expect(
       member.getByRole('row').filter({ hasText: 'ix_account__email_id' }).first(),
     ).toContainText('메일, 계정 ID');

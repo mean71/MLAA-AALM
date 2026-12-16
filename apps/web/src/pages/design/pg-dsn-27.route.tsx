@@ -1,23 +1,22 @@
 import { useParams } from 'react-router';
 
-import { DataDesignPage, dataDesignTabPath, TABLE_SPEC_FORM } from '../../features/data-design';
-import { DocumentFormPage } from '../../features/documents';
+import { DataDesignPage } from '../../features/data-design';
+import { ProjectExportItem } from '../../features/documents';
 
-/** 데이터 설계 — 현황 · 문서 · 관계 모델 · 테이블 정의서 · 무결성. 문서 탭의 문서 보기는 이 자리에서 엮는다 */
+/** 데이터 설계 — 현황 · 문서 · 관계 모델 · 테이블 정의서 · 무결성. 문서 탭의 내보내기 도구는 이 자리에서 엮는다 */
 export default function DataDesignRoute() {
   const { projectId = '' } = useParams();
-  const base = '/projects/' + encodeURIComponent(projectId);
   return (
     <DataDesignPage
       key={projectId}
       projectId={projectId}
-      documents={
-        <DocumentFormPage
+      exportTools={(projectName) => (
+        <ProjectExportItem
           projectId={projectId}
-          form={TABLE_SPEC_FORM}
-          back={{ to: dataDesignTabPath(base, 'tables'), label: '테이블 정의서로' }}
+          projectName={projectName}
+          designId="PG-REQ-12:b-exp"
         />
-      }
+      )}
     />
   );
 }

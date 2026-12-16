@@ -341,7 +341,11 @@ export function TableEditPanel({
         />
       ) : null}
       <div className="overflow-x-auto">
-        <table aria-label={`${tableName}의 컬럼`} className="w-full text-left">
+        {/* 옆 자리가 좁아도 칸 글을 꺾지 않는다 — 표가 카드 안에서 가로로 구른다 */}
+        <table
+          aria-label={`${tableName}의 컬럼`}
+          className="w-full text-left whitespace-nowrap [&_td]:pr-3 [&_th]:pr-3"
+        >
           <thead>
             <tr className="text-text-muted">
               <th scope="col">#</th>
@@ -399,7 +403,7 @@ export function TableEditPanel({
                       {locked && !proposing ? (
                         <span className="text-text-subtle">변경 요청으로</span>
                       ) : (
-                        <span className="flex flex-wrap gap-1">
+                        <span className="flex gap-1">
                           <Button
                             aria-label={`${name} 편집`}
                             disabled={editing !== null || removing !== null}

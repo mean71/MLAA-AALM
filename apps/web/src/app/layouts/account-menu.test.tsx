@@ -28,11 +28,16 @@ const me = {
 } as unknown as Me;
 
 function renderMenu(value: Me | null = me) {
-  const Stub = createRoutesStub([{ path: '/', Component: () => (
-    <QueryClientProvider client={createQueryClient()}>
-      <AccountMenu me={value} />
-    </QueryClientProvider>
-  ) }]);
+  const Stub = createRoutesStub([
+    {
+      path: '/',
+      Component: () => (
+        <QueryClientProvider client={createQueryClient()}>
+          <AccountMenu me={value} />
+        </QueryClientProvider>
+      ),
+    },
+  ]);
   return render(<Stub initialEntries={['/']} />);
 }
 const byId = (c: HTMLElement, id: string) => c.querySelector(`[data-design-id="${id}"]`);

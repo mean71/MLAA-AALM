@@ -27,11 +27,16 @@ afterEach(() => {
 });
 
 function renderPanel() {
-  const Stub = createRoutesStub([{ path: '/', Component: () => (
-    <QueryClientProvider client={createQueryClient()}>
-      <RecordHistoryPanel recordId="r1" projectId="p1" kind={'요구' as never} />
-    </QueryClientProvider>
-  ) }]);
+  const Stub = createRoutesStub([
+    {
+      path: '/',
+      Component: () => (
+        <QueryClientProvider client={createQueryClient()}>
+          <RecordHistoryPanel recordId="r1" projectId="p1" kind={'요구' as never} />
+        </QueryClientProvider>
+      ),
+    },
+  ]);
   return render(<Stub initialEntries={['/']} />);
 }
 

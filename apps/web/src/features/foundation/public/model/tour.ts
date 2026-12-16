@@ -42,6 +42,15 @@ export function orderedFeatures(data: Pick<TourData, 'features'>): TourFeature[]
   return [...data.features.filter((f) => f.open), ...data.features.filter((f) => !f.open)];
 }
 
+/** 그 묶음이 아직 열리지 않았는가 — 생성 자료로 계산(모르는 묶음이면 열린 것으로 보지 않는다) */
+export function isPlanned(
+  feature: FeatureKey | undefined,
+  features: readonly { key: string; open: boolean }[] = TOUR.features,
+): boolean {
+  if (!feature) return false;
+  return !features.find((f) => f.key === feature)?.open;
+}
+
 /** 설계만 된 화면이 하나도 없는가 */
 export function allPlannedOpen(data: Pick<TourData, 'planned'>): boolean {
   return data.planned.groups.every((g) => g.titles.length === 0);

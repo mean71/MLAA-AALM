@@ -15,7 +15,8 @@ export const HERO = {
   titleLead: '그 사이의 모든 기록',
   titleTail: '은 MLAA가.',
   body: '요구부터 승인 · 변경까지, 프로젝트의 기록을 버전으로 잇고 누가 언제 정했는지 남깁니다.',
-  bodyPlanned: '같은 기록을 에이전트가 읽고 쓰는 연결은 준비 중입니다.',
+  /** 에이전트 묶음에 기대는 문장 — 그 묶음이 열리지 않았으면 뒤에 「준비 중」 */
+  bodyAgent: '쓰던 에이전트를 연결하면 같은 기록을 내 권한 안에서 읽고 씁니다.',
   start: '무료로 시작하기',
   tour: '화면 둘러보기',
   sub: '패스키로 로그인 · 비밀번호 없음',
@@ -85,8 +86,8 @@ export const HOW = {
       body: '무엇을 만들지와 어디까지가 완성인지를 수용 기준으로 적습니다.',
     },
     {
-      title: '에이전트가 초안과 검토안을 냅니다',
-      body: '설계와 시험의 초안을 쓰고, 다른 모델이 검토하고 추천을 붙입니다.',
+      title: '에이전트가 초안을 냅니다',
+      body: '요구와 설계의 초안을 쓰고, 이미 승인된 것은 변경 요청으로 올립니다.',
       feature: 'agent' as FeatureKey,
     },
     {
@@ -146,16 +147,16 @@ export const WHO = {
       here: '주소 한 줄이면 요구·설계·결정을 직접 읽습니다. 쓰던 도구 그대로.',
       feature: 'agent',
       lines: [
-        { text: '내 권한 안에서만 읽습니다', feature: 'agent' },
-        { text: '고칠 때는 변경 요청으로 제안합니다', feature: 'agent' },
-        { text: '다른 모델이 검토하고 추천과 근거를 붙입니다', feature: 'agent' },
+        { text: '내 권한 안에서만 읽고 씁니다', feature: 'agent' },
+        { text: '초안은 바로 쓰고, 승인된 것은 변경 요청으로 올립니다', feature: 'agent' },
+        { text: '에이전트가 쓴 것은 버전 기록에 출처가 남습니다', feature: 'agent' },
       ],
     },
     {
       role: '1인 개발 · 창업',
-      title: '혼자여도, 설계 순서와 검토자가 있습니다',
+      title: '혼자여도, 설계 순서와 거들 손이 있습니다',
       now: '설계 없이 만들다가 뒤엎습니다. 봐 줄 사람이 없습니다.',
-      here: '무엇을 정해야 하는지 양식이 알려 주고, 다른 모델이 검토자 역할을 합니다.',
+      here: '무엇을 정해야 하는지 양식이 알려 주고, 연결한 에이전트가 같은 기록을 읽고 초안을 냅니다.',
       feature: 'agent',
       lines: [
         { text: '칸을 채우면 요구사항 정의서와 의사결정 기록이 문서로 나옵니다', feature: 'forms' },
@@ -192,49 +193,51 @@ export const WHO = {
 } as const;
 
 export const NEXT = {
-  title: '앞으로 — 에이전트가 같은 기록을 읽고 씁니다',
+  title: '에이전트가 같은 기록을 읽고 씁니다',
   lead: '쓰던 에이전트를 연결하면, 사람이 화면에서 하는 일을 같은 권한으로 돕습니다.',
   feature: 'agent' as FeatureKey,
   connect: {
     title: '쓰던 에이전트 그대로, 연결만 합니다',
     lines: [
       '요구 · 설계 · 결정을 내 권한 안에서만 읽습니다',
-      '고칠 것은 변경 요청으로 제안하고, 승인은 사람이 합니다',
+      '초안은 바로 쓰고, 승인된 것은 변경 요청으로 올립니다 — 승인은 사람이 합니다',
       '모델 키를 받지 않습니다 — 실행도 요금도 내 환경에서',
       '누가 무엇을 읽었는지 접근 기록이 남습니다',
+      '연결은 업무 계정으로, 프로젝트마다 따로 합니다',
     ],
+    try: '시연 안내에서 연결하는 차례 보기',
     termTitle: '연결 한 줄',
     term: [
       ['$', '에이전트 설정에 주소 더하기'],
-      ['', 'https://(서비스 주소)/mcp'],
+      ['', 'https://(서비스 주소)/api/mcp/p/(프로젝트)'],
       ['→', '읽는 것  요구 · 설계 · 결정'],
-      ['←', '남기는 것  진행 · 변경 요청 · 승인 요청'],
+      ['←', '남기는 것  초안 · 변경 요청 · 결정 요청'],
       ['✕', '받지 않는 것  모델 키'],
     ],
   },
   flow: {
-    title: '누가 계획하고, 만들고, 검토했는지 블록으로',
+    title: '에이전트는 초안과 변경 요청까지, 정하는 것은 사람',
     lanes: [
-      { name: '계획', blocks: [{ kind: 'plan', from: 1, to: 5, text: '일 둘로 나눔' }] },
+      { name: '읽기', blocks: [{ kind: 'plan', from: 1, to: 5, text: '요구 · 결정' }] },
       {
-        name: '작성',
+        name: '초안',
         blocks: [
           { kind: 'write', from: 5, to: 11, text: '요구 초안' },
           { kind: 'write', from: 5, to: 9, text: '결정 초안' },
         ],
       },
       {
-        name: '검토',
+        name: '올림',
         blocks: [
-          { kind: 'review', from: 11, to: 14, text: '누락 0' },
-          { kind: 'review', from: 9, to: 12, text: '누락 2' },
+          { kind: 'review', from: 11, to: 14, text: '결정 요청' },
+          { kind: 'review', from: 9, to: 12, text: '변경 요청' },
         ],
       },
       {
         name: '사람',
         blocks: [
-          { kind: 'human', from: 14, to: 17, text: '승인' },
-          { kind: 'human', from: 12, to: 16, text: '수정 요청' },
+          { kind: 'human', from: 14, to: 17, text: '답함' },
+          { kind: 'human', from: 12, to: 16, text: '승인 · 반영' },
         ],
       },
     ],

@@ -42,6 +42,7 @@ import {
   type IndexRecord,
   type RelationRecord,
 } from '../model/data-design';
+import { uniqueKeyMarks } from '../model/keys';
 import { isApproved, stage, type StagedChange } from '../model/change-request';
 import { canWriteDesign, newValues, nextOrder } from '../model/forms';
 import { ChangeRequestPanel } from './change-request-panel';
@@ -176,6 +177,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
     setStaged([]);
     setEditing(tableApproved ? { kind: 'table', propose: true } : null);
   };
+  const uniqueMarks = uniqueKeyMarks(data.constraints);
   const hasPrimaryKey = data.constraints.some(
     (item) => item.field_values?.['tcn.kind'] === '기본 키',
   );
@@ -597,7 +599,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     },
                     {
                       key: 'domain',
-                      header: '도메인',
+                      header: '논리 자료형(도메인)',
                       cell: (row) => row.field_values?.['col.ldomain'] || '미정',
                     },
                     {
@@ -610,8 +612,15 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     },
                     {
                       key: 'notnull',
-                      header: '필수',
+                      header: '필수(NOT NULL)',
                       cell: (row) => yesNo(row.field_values?.['col.notnull']),
+                    },
+                    {
+                      key: 'ak',
+                      header: '유일(AK)',
+                      className: 'font-mono whitespace-nowrap',
+                      // 키 · 제약의 유일 키 줄에서 계산 — 들지 않으면 비움
+                      cell: (row) => uniqueMarks.get(row.id) ?? '',
                     },
                     {
                       key: 'pii',
@@ -852,7 +861,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     },
                     {
                       key: 'role',
-                      header: '이 테이블은',
+                      header: '이 테이블은 부모 / 자식',
                       cell: (row) => relationFrom(row, table.id).role,
                     },
                     {
@@ -863,13 +872,29 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     },
                     {
                       key: 'opt',
-                      header: '자식의 부모',
+                      header: '선택성(부모 쪽)',
                       cell: (row) => parentNeed(row.field_values),
                     },
                     {
                       key: 'ident',
-                      header: '식별',
+                      header: '식별 여부',
                       cell: (row) => (row.field_values?.['trl.ident'] ? '식별' : '비식별'),
+                    },
+                    {
+                      key: 'go',
+                      header: '줄 동작',
+                      cell: (row) => (
+                        <Link
+                          to={tabPath(base, 'erd', {
+                            area: subject,
+                            sel: relationFrom(row, table.id).other,
+                          })}
+                          aria-label={`관계 모델에서 보기 — ${row.title ?? ''}`}
+                          className="text-text-link underline"
+                        >
+                          관계 모델에서 보기
+                        </Link>
+                      ),
                     },
                   ]}
                 />

@@ -640,11 +640,9 @@ export function TablesTab({ projectId }: { projectId: string }) {
             data-design-id="PG-DSN-21:t-db"
             className="rounded-md border border-dashed border-surface-border-strong px-3 py-1 text-md text-text-muted"
           >
-            <span data-design-id="PG-DSN-21:model">목표 모델</span>
             {stores.bands.length === 0 ? (
               <>
-                {' '}
-                · 저장 위치 미정 — 테이블 {total ?? '…'}
+                저장 위치 미정 — 테이블 {total ?? '…'}
                 <span className="ml-2 text-text-subtle">
                   저장 위치는 아키텍처의 데이터 저장소를 이을 때 정해집니다
                 </span>

@@ -30,6 +30,20 @@ export interface ErdHead {
   physical: string;
   /** 한쪽 모델에만 있는 테이블의 표지 */
   missing?: '물리에 없음' | '논리에 없음';
+  /** 이 테이블이 걸린 설계 규칙 이름 — 머리 오른쪽 점(누르면 규칙 줄에서 강조) */
+  rules?: readonly string[];
+}
+
+/** 규칙 걸림 점 — 머리 오른쪽 7px 점, 이름은 풀이 글로 */
+function RuleDot({ rules }: { rules?: readonly string[] }) {
+  if (!rules?.length) return null;
+  return (
+    <span
+      className="ml-1 inline-block size-[7px] shrink-0 rounded-full bg-tone-danger-fg"
+      title={`설계 규칙에 걸림 — ${rules.join(' · ')}`}
+      data-erd-rule-dot=""
+    />
+  );
 }
 
 /** 상자의 칸 폭(둘 다 = 키 · 논리 이름 · 도메인 · 물리 컬럼 · 타입, 한쪽 = 키 · 이름 · 도메인 또는 타입)과 크기 */
@@ -118,7 +132,10 @@ export function erdBoxLayout(
     c4 = c4 ? fit(c4, 150, 16) : 0;
     // 머리 좌우가 아래 칸 경계에 들도록 넓힘
     const left = textWidth(head.logical, 14) + 16;
-    const right = textWidth(head.missing ?? (head.physical || '물리 이름 미정'), 13) + 16;
+    const right =
+      textWidth(head.missing ?? (head.physical || '물리 이름 미정'), 13) +
+      16 +
+      (head.rules?.length ? 12 : 0);
     if (left > KEY + c1 + c2) c1 += Math.ceil(left - KEY - c1 - c2);
     if (right > c3 + c4) c3 += Math.ceil(right - c3 - c4);
     cols = [KEY, c1, c2, c3, c4];
@@ -133,7 +150,8 @@ export function erdBoxLayout(
     cols = [KEY, fit(c1, 230, 14), c2 ? fit(c2, 150, 16) : 0];
   }
   const badge = head.missing ? textWidth(head.missing, 11) + 16 : node.mark ? 48 : 0;
-  const label = textWidth(node.label, 14) + (mode === '둘다' ? 0 : badge) + 8;
+  const dot = head.rules?.length ? 12 : 0;
+  const label = textWidth(node.label, 14) + (mode === '둘다' ? 0 : badge + dot) + 8;
   const sub = textWidth(`${node.key ?? ''} · ${node.sub ?? node.kind}`, 12) + 8;
   const table = rows.length ? cols.reduce((a, b) => a + b, 0) : 0;
   const w = Math.max(WIDTH_MIN, Math.ceil(Math.max(table, label, sub) + FRAME));
@@ -161,7 +179,7 @@ export function ErdBoxHead({
       <span className="flex w-full items-center gap-1">
         <b className="truncate text-md text-text-strong">{node.label}</b>
         {head.missing ? (
-          <span className="ml-auto shrink-0 rounded-sm border border-tone-warning-border bg-tone-warning-bg px-1 text-xs text-tone-warning-fg">
+          <span className="ml-auto shrink-0 rounded-sm border border-tone-review-border bg-tone-review-bg px-1 text-xs font-bold text-tone-review-fg">
             {head.missing}
           </span>
         ) : node.mark ? (
@@ -169,6 +187,7 @@ export function ErdBoxHead({
             미정
           </span>
         ) : null}
+        <RuleDot {...(head.rules ? { rules: head.rules } : {})} />
       </span>
     );
   }
@@ -176,11 +195,13 @@ export function ErdBoxHead({
   return (
     <span
       className="grid w-full items-center"
-      style={{ gridTemplateColumns: `${key + c1 + c2}px minmax(0,1fr)` }}
+      style={{
+        gridTemplateColumns: `${key + c1 + c2}px minmax(0,1fr)${head.rules?.length ? ' 12px' : ''}`,
+      }}
     >
       <b className="truncate text-md text-text-strong">{head.logical}</b>
       {head.missing ? (
-        <span className="truncate border-l border-dashed border-tone-warning-border pl-1 text-sm text-tone-warning-fg">
+        <span className="truncate border-l border-dashed border-tone-review-border pl-1 text-sm font-bold text-tone-review-fg">
           {head.missing}
         </span>
       ) : head.physical ? (
@@ -192,6 +213,7 @@ export function ErdBoxHead({
           물리 이름 미정
         </span>
       )}
+      <RuleDot {...(head.rules ? { rules: head.rules } : {})} />
     </span>
   );
 }
@@ -263,12 +285,18 @@ export function ErdBoxBody({
                     key={i}
                     className={cn(
                       'truncate',
-                      i === 0 && 'font-semibold text-text-muted',
+                      i === 0 && 'font-mono font-bold',
+                      i === 0 &&
+                        (row.key.startsWith('P')
+                          ? 'text-tone-review-fg'
+                          : row.key === 'FK'
+                            ? 'text-tone-progress-fg'
+                            : 'text-text-subtle'),
                       mono(i) && 'font-mono',
                       (i === 2 || i === 4) && 'text-text-muted',
                       both && i === 3 && 'border-l border-surface-divider pl-1',
                       missing && 'text-text-muted',
-                      row.key.startsWith('P') && nameCell(i) && 'font-semibold',
+                      row.key.startsWith('P') && nameCell(i) && 'font-semibold text-text-strong',
                     )}
                   >
                     {text}

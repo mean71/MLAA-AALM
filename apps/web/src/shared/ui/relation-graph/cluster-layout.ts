@@ -49,6 +49,8 @@ export interface ClusterGroup {
   label: string;
   /** 연 범위인지 — 아니면 이웃 무리(연 범위 상자와 이어진 상자만 놓인다) */
   open?: boolean;
+  /** 무리 색(CSS 값 — 분류 색 토큰 변수) — 틀 선 40% · 채움 7% · 이름 글. 없으면 회색 틀 */
+  color?: string;
 }
 
 export interface ClusterPolicy {

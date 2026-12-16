@@ -15,8 +15,17 @@ import { useModel, useStoreNames } from '../api/data-design';
 import { canWriteDesign, newValues } from '../model/forms';
 import { DesignWritePanel } from './design-write';
 import { erdNotation } from './erd-notation';
-import { ERD_HUB, ErdBoxBody, ErdBoxHead, erdBoxLayout, erdRows, type ErdLayout } from './erd-box';
+import {
+  ERD_HUB,
+  ErdBoxBody,
+  ErdBoxHead,
+  erdBoxLayout,
+  erdRows,
+  type ErdHead,
+  type ErdLayout,
+} from './erd-box';
 import { scopeToOpenAreas } from '../model/erd-scope';
+import { areaColor, tableTypeColor } from '../model/area-color';
 import { erdChecks, ruleSummary, RULE_TOTAL } from '../model/erd-checks';
 import { AreaMap } from './area-map';
 import { TableEditPanel } from './table-edit-panel';
@@ -157,6 +166,14 @@ export function ModelTab({ projectId }: { projectId: string }) {
       }),
     [drawn.boxes, tables, keyColumns.data, relations],
   );
+  /** 테이블마다 걸린 규칙 이름 — 상자 머리의 점 */
+  const rulesOf = useMemo(() => {
+    const out = new Map<string, string[]>();
+    for (const rule of checks.rules)
+      for (const id of rule.tables ?? []) out.set(id, [...(out.get(id) ?? []), rule.name]);
+    return out;
+  }, [checks]);
+  const areaNames = useMemo(() => map.subjects.map((s) => s.name), [map.subjects]);
   const curve = search.get('line') !== '직각';
   const diff = search.get('diff') === '1';
   const ruleName = search.get('rule');
@@ -185,7 +202,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
   // 상자마다 칸 폭 · 크기 — 같은 자료면 같은 크기(배치가 바뀌지 않음)
   const heads = useMemo(
     () =>
-      new Map(
+      new Map<string, ErdHead>(
         drawn.boxes.map((box) => {
           const table = names.get(box.id);
           return [
@@ -198,11 +215,12 @@ export function ModelTab({ projectId }: { projectId: string }) {
                 : table?.field_values?.['tbl.view'] === '물리만'
                   ? { missing: '논리에 없음' as const }
                   : {}),
+              ...(rulesOf.get(box.id) ? { rules: rulesOf.get(box.id)! } : {}),
             },
           ];
         }),
       ),
-    [drawn.boxes, names],
+    [drawn.boxes, names, rulesOf],
   );
   const layouts = useMemo(
     () =>
@@ -217,11 +235,29 @@ export function ModelTab({ projectId }: { projectId: string }) {
   // 무리 배치 — 무리 = 연 주제 영역, 허브는 꼬리표로, 상자 크기는 자세함 · 이름 모드로
   const cluster = useMemo<GraphCluster>(
     () => ({
-      groups: (areaKey ? areaKey.split('\u0000') : []).map((id) => ({ id, label: id, open: true })),
+      groups: (areaKey ? areaKey.split('\u0000') : []).map((id) => ({
+        id,
+        label: id,
+        open: true,
+        color: areaColor(id, areaNames),
+      })),
       policy: { hub: ERD_HUB },
       size: (node) => layouts.get(node.id) ?? { w: 184, h: 40 },
     }),
-    [areaKey, layouts],
+    [areaKey, layouts, areaNames],
+  );
+  // 상자 꼴 — 위 띠 = 테이블 유형 색, 한쪽 모델에만 있으면 바깥 점선 고리
+  const boxes = useMemo(
+    () =>
+      drawn.boxes.map((box) => {
+        const table = names.get(box.id);
+        return {
+          ...box,
+          stripe: tableTypeColor(table?.field_values?.['tbl.type']),
+          ...(heads.get(box.id)?.missing ? { ring: 'var(--mlaa-color-tone-review-fg)' } : {}),
+        };
+      }),
+    [drawn.boxes, names, heads],
   );
   if (whole.isError && !whole.data) {
     return (
@@ -557,7 +593,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
             <RelationGraph
               designId="PG-DSN-20:d-erd"
               title={`${areaLabel} ERD`}
-              nodes={drawn.boxes}
+              nodes={boxes}
               edges={edges}
               cluster={cluster}
               curve={curve}

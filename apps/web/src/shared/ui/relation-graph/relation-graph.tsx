@@ -229,6 +229,9 @@ export function pathOf(points: ReadonlyArray<readonly [number, number]>, r: numb
   return d;
 }
 
+/** 선 번호 알약 폭 — 자릿수에 맞춤 */
+const pillWidth = (n: number) => 10 + 7 * String(n).length;
+
 const KEYS: Record<string, Direction> = {
   ArrowUp: 'up',
   ArrowDown: 'down',
@@ -423,6 +426,11 @@ export function RelationGraph({
   const showShort =
     detail === 'full' && scale >= SHORT_LABELS.scale && edges.length <= SHORT_LABELS.edges;
   const near = useMemo(() => neighborhood(edges, selected), [edges, selected]);
+  const groupColor = useMemo(
+    () =>
+      new Map((cluster?.groups ?? []).flatMap((g) => (g.color ? [[g.id, g.color] as const] : []))),
+    [cluster?.groups],
+  );
   const names = useMemo(() => new Map(nodes.map((n) => [n.id, n.label])), [nodes]);
   const current = focus ?? selected ?? layout.nodes[0]?.id ?? null;
   const unroutedCount = clusterView?.unrouted.length ?? 0;
@@ -568,39 +576,56 @@ export function RelationGraph({
                     color: 'var(--mlaa-color-brand-primary)',
                   })}
                 </defs>
-                {clusterView?.frames.map((f) => (
-                  <g key={f.id || 'none'}>
-                    <rect
-                      x={f.x + 0.5}
-                      y={f.y + 0.5}
-                      width={f.w - 1}
-                      height={f.h - 1}
-                      rx={8}
-                      fill="var(--mlaa-color-frame-raised)"
-                      stroke="var(--mlaa-color-surface-border)"
-                      strokeDasharray={f.open ? undefined : '6 4'}
-                    />
-                    <text
-                      x={f.x + 12}
-                      y={f.y + 18}
-                      fill="var(--mlaa-color-text-muted)"
-                      fontSize="var(--mlaa-font-size-sm)"
-                      fontWeight={700}
-                    >
-                      {f.label} · {f.count}
-                    </text>
-                    {f.loose ? (
+                {clusterView?.frames.map((f) => {
+                  const color = f.open ? groupColor.get(f.id) : undefined;
+                  return (
+                    <g key={f.id || 'none'}>
+                      <rect
+                        x={f.x + 0.5}
+                        y={f.y + 0.5}
+                        width={f.w - 1}
+                        height={f.h - 1}
+                        rx={8}
+                        fill="var(--mlaa-color-frame-raised)"
+                        stroke="var(--mlaa-color-surface-border)"
+                        strokeDasharray={f.open ? undefined : '6 4'}
+                      />
+                      {color ? (
+                        <rect
+                          x={f.x + 0.6}
+                          y={f.y + 0.6}
+                          width={f.w - 1.2}
+                          height={f.h - 1.2}
+                          rx={8}
+                          fill={color}
+                          fillOpacity={0.07}
+                          stroke={color}
+                          strokeOpacity={0.4}
+                          strokeWidth={1.2}
+                        />
+                      ) : null}
                       <text
-                        x={f.x + 16}
-                        y={f.y + f.loose.y + 14}
-                        fill="var(--mlaa-color-text-muted)"
-                        fontSize="var(--mlaa-font-size-xs)"
+                        x={f.x + 12}
+                        y={f.y + 18}
+                        fill={color ?? 'var(--mlaa-color-text-muted)'}
+                        fontSize="var(--mlaa-font-size-sm)"
+                        fontWeight={700}
                       >
-                        {LOOSE_TITLE}
+                        {f.label} · {f.count}
                       </text>
-                    ) : null}
-                  </g>
-                ))}
+                      {f.loose ? (
+                        <text
+                          x={f.x + 16}
+                          y={f.y + f.loose.y + 14}
+                          fill="var(--mlaa-color-text-muted)"
+                          fontSize="var(--mlaa-font-size-xs)"
+                        >
+                          {LOOSE_TITLE}
+                        </text>
+                      ) : null}
+                    </g>
+                  );
+                })}
                 {layout.bands.map((band) => (
                   <g key={band.id || 'none'}>
                     <rect
@@ -642,11 +667,12 @@ export function RelationGraph({
                           on
                             ? 'var(--mlaa-color-brand-primary)'
                             : edge.warn
-                              ? 'var(--mlaa-color-tone-warning-fg)'
+                              ? 'var(--mlaa-color-tone-review-fg)'
                               : 'var(--mlaa-color-text-muted)'
                         }
                         strokeWidth={width}
-                        strokeDasharray={edge.marks?.dashed || edge.warn ? '6 4' : undefined}
+                        strokeDasharray={edge.warn ? '2 5' : edge.marks?.dashed ? '5 4' : undefined}
+                        strokeLinecap={edge.warn ? 'round' : undefined}
                         markerStart={markerUrl(edge.marks?.start, on)}
                         markerEnd={markerUrl(
                           edge.marks?.end === undefined ? 'arrow' : edge.marks.end,
@@ -655,10 +681,12 @@ export function RelationGraph({
                       />
                       {edge.number ? (
                         <>
-                          <circle
-                            cx={edge.at[0]}
-                            cy={edge.at[1]}
-                            r={9}
+                          <rect
+                            x={edge.at[0] - pillWidth(edge.number) / 2}
+                            y={edge.at[1] - 8}
+                            width={pillWidth(edge.number)}
+                            height={16}
+                            rx={8}
                             fill="var(--mlaa-color-surface-raised)"
                             stroke={
                               on
@@ -671,6 +699,7 @@ export function RelationGraph({
                             y={edge.at[1] + 3.5}
                             textAnchor="middle"
                             fontSize="var(--mlaa-font-size-xs)"
+                            fontWeight={700}
                             fill="var(--mlaa-color-text-default)"
                           >
                             {edge.number}
@@ -755,11 +784,26 @@ export function RelationGraph({
                       'absolute flex flex-col items-start gap-0.5 overflow-hidden rounded-md border px-2 py-1 text-left shadow-sm transition-opacity',
                       renderBody ? 'justify-start' : 'justify-center',
                       TONE[node.tone ?? 'plain'],
-                      on && 'ring-2 ring-brand-primary',
-                      hit && 'border-2 border-tone-warning-border',
-                      dim && 'opacity-40',
+                      on && 'border-brand-primary',
+                      hit && 'border-2 border-tone-review-border',
+                      dim && 'opacity-30',
                     )}
-                    style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
+                    style={{
+                      left: node.x,
+                      top: node.y,
+                      width: node.w,
+                      height: node.h,
+                      ...(node.stripe ? { borderTop: `3px solid ${node.stripe}` } : {}),
+                      ...(node.ring
+                        ? { outline: `1.5px dashed ${node.ring}`, outlineOffset: 2 }
+                        : {}),
+                      ...(on
+                        ? {
+                            boxShadow:
+                              '0 0 0 2px color-mix(in srgb, var(--mlaa-color-brand-primary) 35%, transparent)',
+                          }
+                        : {}),
+                    }}
                   >
                     {detail === 'box' ? null : renderHead ? (
                       renderHead(node)
@@ -791,10 +835,13 @@ export function RelationGraph({
                     )}
                     {detail === 'full' && node.tags?.length ? (
                       clusterView ? (
-                        node.tags.map((tag) => (
+                        node.tags.map((tag, index) => (
                           <small
                             key={tag}
-                            className="w-full whitespace-nowrap text-xs leading-4 text-text-muted"
+                            className={cn(
+                              'w-full whitespace-nowrap text-xs leading-4 text-text-muted',
+                              index === 0 && 'border-t border-dotted border-surface-divider',
+                            )}
                           >
                             {tag}
                           </small>

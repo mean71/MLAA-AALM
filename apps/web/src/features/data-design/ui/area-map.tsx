@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 
 import { RelationGraph } from '../../../shared/ui/relation-graph';
 import type { GraphEdge, GraphNode } from '../../../shared/ui/relation-graph/layout';
+import { areaColor } from '../model/area-color';
 import { areaLayers, layerLabel } from '../model/area-layers';
 import type { SubjectLink, SubjectSummary } from '../model/data-design';
 
@@ -47,6 +48,7 @@ export function AreaMap({
   );
   const nodes = useMemo<GraphNode[]>(() => {
     const byName = new Map(subjects.map((s) => [s.name, s]));
+    const names = subjects.map((s) => s.name);
     return shape.layers.flatMap((layer, index) =>
       layer.map((name) => {
         const s = byName.get(name)!;
@@ -58,6 +60,7 @@ export function AreaMap({
           sub: `영역 안 관계 ${s.inner} · 다른 영역과 ${s.cross}`,
           band: `L${index}`,
           tone: opened.includes(name) ? 'system' : 'plain',
+          stripe: areaColor(name, names),
         };
       }),
     );
@@ -112,7 +115,12 @@ export function AreaMap({
         }}
         onOpen={onOpen}
         renderHead={(node) => (
-          <span className="flex w-full items-baseline gap-2">
+          <span className="flex w-full items-center gap-2">
+            <span
+              aria-hidden
+              className="inline-block size-2 shrink-0 rounded-full"
+              style={{ background: node.stripe }}
+            />
             <b className="truncate text-md text-text-strong">{node.label}</b>
             <b className="ml-auto shrink-0 text-md text-text-strong" title="테이블 수">
               {counts.get(node.id)}

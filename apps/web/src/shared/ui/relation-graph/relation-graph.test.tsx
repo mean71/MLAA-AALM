@@ -60,7 +60,7 @@ test('상자 64 · 선 300을 그리고, + · - · 0 키와 단추로 배율을 
   expect(end).toMatch(/^url\(#rg-.+-fork\)$/);
   expect(document.getElementById(end.slice(5, -1))).not.toBeNull();
   expect(byNumber(2).getAttribute('marker-start')).toMatch(/-bar\)$/);
-  expect(byNumber(2).getAttribute('stroke-dasharray')).toBe('6 4');
+  expect(byNumber(2).getAttribute('stroke-dasharray')).toBe('5 4');
   expect(byNumber(1).getAttribute('marker-end')).toMatch(/-arrow\)$/);
 
   const box = screen.getByRole('button', { name: /상자 1 — 표/ });

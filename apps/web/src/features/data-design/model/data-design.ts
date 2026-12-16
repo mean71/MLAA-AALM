@@ -19,6 +19,11 @@ export interface DesignRecord<Values> {
   description?: string;
   column_count?: number;
   req_count?: number;
+  /** 키 역할 — ERD의 컬럼만(서버가 기본 키 제약 · 참조 컬럼에서 계산). 키가 아니면 없음 */
+  key_role?: string; /** 컬럼 짝 — ERD의 관계만(짝이 없으면 빈 목록) */
+  column_pairs?: { order: number; parent_column: string; child_column: string }[];
+  /** 짝의 출처 — 기록 · 계산(짝이 없으면 없음) */
+  pair_source?: string;
 }
 
 export type TableRecord = DesignRecord<FieldValuesTbl>;
@@ -443,7 +448,15 @@ export function erdGraph(
   return { boxes, lines, bands };
 }
 
-/** 상자 둘째 줄의 컬럼 글 — 키: 외래 키 컬럼 이름(둘까지 + 외 n) · 전체: 컬럼 수. 그 모델에서 빠지는 컬럼은 세지 않는다 */
+/** 컬럼의 키 표시 — 서버가 준 키 역할(PK · FK · PK+FK), 없으면 참조 컬럼이 있을 때 FK */
+export function keyMark(column: ColumnRecord): string {
+  return column.key_role ?? (column.field_values?.['col.fk'] ? 'FK' : '');
+}
+
+/**
+ * 상자 둘째 줄의 컬럼 글 — 키: 키 컬럼을 응답 차례(기본 키 먼저)로 「PK 이름 · FK 이름」(둘까지 + 외 n) · 전체: 컬럼 수.
+ * 그 모델에서 빠지는 컬럼은 세지 않는다
+ */
 export function columnDetail(
   columns: readonly ColumnRecord[],
   level: Level,
@@ -461,50 +474,48 @@ export function columnDetail(
       result.set(table, `컬럼 ${list.length}`);
       continue;
     }
-    const names = list.map((column) => columnName(column, mode) || '물리 이름 미정');
+    const keys = list.filter((column) => keyMark(column));
+    if (keys.length === 0) continue;
+    const names = keys.map(
+      (column) => `${keyMark(column)} ${columnName(column, mode) || '(물리 이름 미정)'}`,
+    );
     result.set(
       table,
-      `FK ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` 외 ${names.length - 2}` : ''}`,
+      `${names.slice(0, 2).join(' · ')}${names.length > 2 ? ` 외 ${names.length - 2}` : ''}`,
     );
   }
   return result;
 }
 
-/**
- * 관계의 FK 컬럼 찾기 — 자식 테이블의 컬럼 가운데 「참조 컬럼」이 부모 테이블의 컬럼인 것(컬럼 순서대로).
- * 관계 기록에는 FK 칸이 없어 컬럼에서 계산한다. 컬럼 목록을 한 번 묶어 두고 관계마다 부른다
- */
-export function foreignKeyFinder(columns: readonly ColumnRecord[]) {
-  const tableOf = new Map(columns.map((column) => [column.id, column.field_values?.['col.table']]));
-  const byChild = new Map<string, ColumnRecord[]>();
-  for (const column of columns) {
-    const owner = column.field_values?.['col.table'];
-    if (!owner || !column.field_values?.['col.fk']) continue;
-    byChild.set(owner, [...(byChild.get(owner) ?? []), column]);
-  }
-  for (const list of byChild.values())
-    list.sort(
-      (a, b) =>
-        (a.field_values?.['col.order'] ?? Number.MAX_SAFE_INTEGER) -
-        (b.field_values?.['col.order'] ?? Number.MAX_SAFE_INTEGER),
-    );
-  return (relation: RelationRecord): ColumnRecord[] => {
-    const parent = relation.field_values?.['trl.parent'];
-    const child = relation.field_values?.['trl.child'];
-    if (!parent || !child) return [];
-    return (byChild.get(child) ?? []).filter(
-      (column) => tableOf.get(column.field_values?.['col.fk'] ?? '') === parent,
-    );
+/** 관계의 컬럼 짝 — 서버가 관계에 적힌 짝(「기록」), 없으면 참조 컬럼에서 계산한 짝(「계산」)을 준다. 짝이 없으면 빈 목록 */
+export interface RelationPairs {
+  /** 자식 쪽 컬럼(짝 차례대로) — 읽은 컬럼에 없으면 빠진다 */
+  children: ColumnRecord[];
+  /** 서버가 참조 컬럼에서 계산한 짝인가 */
+  computed: boolean;
+}
+
+/** 관계의 자식 쪽 컬럼 찾기 — 컬럼 목록을 한 번 묶어 두고 관계마다 부른다 */
+export function pairFinder(columns: readonly ColumnRecord[]) {
+  const byId = new Map(columns.map((column) => [column.id, column]));
+  return (relation: RelationRecord): RelationPairs => {
+    const pairs = [...(relation.column_pairs ?? [])].sort((a, b) => a.order - b.order);
+    return {
+      children: pairs
+        .map((pair) => byId.get(pair.child_column))
+        .filter((column): column is ColumnRecord => column !== undefined),
+      computed: relation.pair_source === '계산',
+    };
   };
 }
 
-/** 컬럼 이름 — 논리 모델: 논리 이름, 물리 모델: 물리 이름(비면 빈 글), 둘 다: 「논리 ‖ 물리」(물리가 비면 논리만) */
+/** 컬럼 이름 — 논리 모델: 논리 이름, 물리 모델: 물리 이름(비면 빈 글), 둘 다: 「논리 ‖ 물리」(물리가 비면 「논리 ‖ —」 — 논리 이름으로 채우지 않음) */
 export function columnName(column: ColumnRecord, mode: NameMode): string {
   const logical = column.field_values?.['col.lname'] || column.title || column.no;
   const physical = column.field_values?.['col.pname'] ?? '';
   if (mode === '논리') return logical;
   if (mode === '물리') return physical;
-  return physical ? `${logical} ‖ ${physical}` : logical;
+  return `${logical} ‖ ${physical || '—'}`;
 }
 
 /** 컬럼 한 줄의 좌우 칸 — 왼쪽 논리(이름 · 도메인), 오른쪽 물리(이름 · 데이터 타입). 「물리만」이면 논리 쪽이, 「논리만」이면 물리 쪽이 「—」 */
@@ -521,7 +532,7 @@ export function columnSides(column: ColumnRecord): ColumnSides {
   const noLogical = view === '물리만';
   const noPhysical = view === '논리만';
   return {
-    key: values?.['col.fk'] ? 'FK' : '',
+    key: keyMark(column),
     logical: noLogical ? '—' : values?.['col.lname'] || column.title || column.no,
     domain: noLogical ? '—' : (values?.['col.ldomain'] ?? ''),
     physical: noPhysical ? '—' : (values?.['col.pname'] ?? ''),
@@ -531,18 +542,21 @@ export function columnSides(column: ColumnRecord): ColumnSides {
 
 /**
  * 둘 다일 때 상자 안 줄 — 줄마다 다섯 칸(키 표시 · 논리 이름 · 도메인 ‖ 물리 컬럼 · 타입), 컬럼 순서대로.
- * 키 수준은 키 표시가 있는 줄만. 기본 키 표지는 지금 ERD 응답에 없어 외래 키만 표시한다
+ * 키 수준은 키 표시가 있는 줄만 — 응답 차례 그대로(기본 키 먼저). 전체는 컬럼 순서
  */
 export function boxRows(
   columns: readonly ColumnRecord[],
   level: Level,
 ): Map<string, ColumnSides[]> {
   const result = new Map<string, ColumnSides[]>();
-  const ordered = [...columns].sort(
-    (a, b) =>
-      (a.field_values?.['col.order'] ?? Number.MAX_SAFE_INTEGER) -
-      (b.field_values?.['col.order'] ?? Number.MAX_SAFE_INTEGER),
-  );
+  const ordered =
+    level === '키'
+      ? columns
+      : [...columns].sort(
+          (a, b) =>
+            (a.field_values?.['col.order'] ?? Number.MAX_SAFE_INTEGER) -
+            (b.field_values?.['col.order'] ?? Number.MAX_SAFE_INTEGER),
+        );
   for (const column of ordered) {
     const table = column.field_values?.['col.table'];
     if (!table) continue;

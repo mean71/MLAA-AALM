@@ -1680,7 +1680,7 @@ export const getRecordsRecordIdDrawingModel = <ThrowOnError extends boolean = fa
 });
 
 /**
- * ERD — 테이블 · 관계 · 그림 배치
+ * ERD — 테이블 · 관계(컬럼 짝) · 키 컬럼
  */
 export const getProjectsProjectIdDataDesignErd = <ThrowOnError extends boolean = false>(options: Options<GetProjectsProjectIdDataDesignErdData, ThrowOnError>): RequestResult<GetProjectsProjectIdDataDesignErdResponses, GetProjectsProjectIdDataDesignErdErrors, ThrowOnError> => (options.client ?? client).get<GetProjectsProjectIdDataDesignErdResponses, GetProjectsProjectIdDataDesignErdErrors, ThrowOnError>({
     responseType: 'json',

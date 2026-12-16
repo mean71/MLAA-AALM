@@ -17,7 +17,7 @@ import {
   type TableRecord,
   columnList,
   columnName,
-  foreignKeyFinder,
+  pairFinder,
   boxRows,
   BIG_SUBJECT,
   columnRows,
@@ -201,7 +201,20 @@ describe('ERD 표기', () => {
       } as ColumnRecord['field_values'],
     });
     const columns = ['1', '2', '3'].map((id) => column(id, 'c'));
-    expect(columnDetail(columns, '키', '논리').get('c')).toBe('FK 칸1, 칸2 외 1');
+    // 키 역할이 없는 컬럼은 키 줄에 오르지 않는다
+    expect(columnDetail(columns, '키', '논리').has('c')).toBe(false);
+    // 서버가 준 차례(기본 키 먼저)와 역할을 그대로 쓴다
+    const keyed = [
+      { ...column('2', 'c'), key_role: 'PK' },
+      { ...column('3', 'c'), key_role: 'PK+FK' },
+      { ...column('1', 'c'), key_role: 'FK' },
+    ];
+    expect(columnDetail(keyed, '키', '논리').get('c')).toBe('PK 칸2 · PK+FK 칸3 외 1');
+    expect(
+      boxRows(keyed, '키')
+        .get('c')
+        ?.map((row) => `${row.key} ${row.logical}`),
+    ).toEqual(['PK 칸2', 'PK+FK 칸3', 'FK 칸1']);
     expect(columnDetail(columns, '전체', '논리').get('c')).toBe('컬럼 3');
   });
 });
@@ -244,29 +257,42 @@ describe('관계의 FK 컬럼', () => {
     } as ColumnRecord['field_values'],
   });
 
-  it('자식 테이블의 컬럼 가운데 부모 테이블의 컬럼을 가리키는 것만 컬럼 순서대로 낸다', () => {
+  it('서버가 준 컬럼 짝의 자식 쪽 컬럼을 차례대로 — 계산한 짝은 표지, 짝이 없으면 빈 목록', () => {
     const columns = [
       column('p1', 'parent', 1),
-      column('p2', 'parent', 2),
-      column('o1', 'other', 1),
-      column('c3', 'child', 3, 'p2', 'parent_code'),
+      column('c3', 'child', 3, 'p1', 'parent_code'),
       column('c1', 'child', 1, 'p1', 'parent_id'),
-      column('c2', 'child', 2, 'o1'),
-      column('c4', 'child', 4),
     ];
-    const find = foreignKeyFinder(columns);
-    const keys = find(relation('r', 'parent', 'child'));
-    expect(keys.map((key) => key.id)).toEqual(['c1', 'c3']);
-    expect(keys.map((key) => columnName(key, '물리'))).toEqual(['parent_id', 'parent_code']);
-    expect(find(relation('r2', 'other', 'child')).map((key) => key.id)).toEqual(['c2']);
-    // 참조 컬럼이 없는 관계 · 자식 쪽 컬럼을 읽지 않은 관계는 빈 목록
-    expect(find(relation('r3', 'child', 'parent'))).toEqual([]);
+    const find = pairFinder(columns);
+    const stored = {
+      ...relation('r', 'parent', 'child'),
+      column_pairs: [
+        { order: 1, parent_column: 'p1', child_column: 'c3' },
+        { order: 0, parent_column: 'p1', child_column: 'c1' },
+      ],
+      pair_source: '기록',
+    };
+    expect(find(stored).children.map((key) => key.id)).toEqual(['c1', 'c3']);
+    expect(find(stored).computed).toBe(false);
+    expect(find(stored).children.map((key) => columnName(key, '물리'))).toEqual([
+      'parent_id',
+      'parent_code',
+    ]);
+    const computed = {
+      ...relation('r2', 'parent', 'child'),
+      column_pairs: [{ order: 0, parent_column: 'p1', child_column: 'c1' }],
+      pair_source: '계산',
+    };
+    expect(find(computed).computed).toBe(true);
+    // 짝이 없는 관계 · 짝을 받지 않은 관계는 빈 목록(참조 컬럼으로 짐작해 채우지 않음)
+    expect(find({ ...relation('r3', 'child', 'parent'), column_pairs: [] }).children).toEqual([]);
+    expect(find(relation('r4', 'child', 'parent')).children).toEqual([]);
   });
 
   it('[0048 5-13] 물리 모델에서 물리 이름이 비면 빈 글(논리 이름으로 채우지 않음) · 둘 다면 「논리 ‖ 물리」', () => {
     expect(columnName(column('x', 't', 1), '물리')).toBe('');
     expect(columnName(column('x', 't', 1, undefined, 'x_id'), '둘다')).toBe('칸x ‖ x_id');
-    expect(columnName(column('x', 't', 1), '둘다')).toBe('칸x');
+    expect(columnName(column('x', 't', 1), '둘다')).toBe('칸x ‖ —');
   });
 });
 

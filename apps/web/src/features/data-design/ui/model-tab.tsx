@@ -19,7 +19,7 @@ import {
   columnDetail,
   columnName,
   erdGraph,
-  foreignKeyFinder,
+  pairFinder,
   LEVEL_LABEL,
   LEVEL_NOTE,
   levelOf,
@@ -101,7 +101,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
     columnsMode,
     columnsMode !== '없음' && areas.length > 0,
   );
-  // 관계 목록의 FK 컬럼 — 영역 하나면 그 영역과 이웃 테이블의 컬럼, 아니면 프로젝트의 컬럼을 읽어 계산한다
+  // 관계 목록의 FK 컬럼 — 짝은 서버가 주고, 이름을 보이려고 영역 하나면 그 영역과 이웃 테이블의 컬럼, 아니면 프로젝트의 컬럼을 읽는다
   const relationTable = areas.length > 0 || asTable;
   const keyColumns = useModel(
     projectId,
@@ -110,7 +110,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
     relationTable,
   );
   const findKeys = useMemo(
-    () => (keyColumns.data ? foreignKeyFinder(keyColumns.data.columns) : undefined),
+    () => (keyColumns.data ? pairFinder(keyColumns.data.columns) : undefined),
     [keyColumns.data],
   );
   const tables = useMemo(() => whole.data?.tables ?? [], [whole.data]);
@@ -536,15 +536,27 @@ export function ModelTab({ projectId }: { projectId: string }) {
                     ) : (
                       <span className="text-text-muted">읽는 중…</span>
                     );
-                  const keys = findKeys(row.relation);
-                  return keys.length ? (
-                    keys.map((key) => columnName(key, mode) || '물리 이름 미정').join(', ')
+                  const pairs = findKeys(row.relation);
+                  return pairs.children.length ? (
+                    <>
+                      {pairs.children
+                        .map((key) => columnName(key, mode) || '(물리 이름 미정)')
+                        .join(', ')}
+                      {pairs.computed && (
+                        <span
+                          className="ml-1 text-text-muted"
+                          title="관계에 적힌 짝이 없어 자식 컬럼의 「참조 컬럼」에서 계산했습니다"
+                        >
+                          (계산)
+                        </span>
+                      )}
+                    </>
                   ) : (
                     <span
                       className="text-text-muted"
                       title="자식 테이블의 컬럼에 「참조 컬럼」을 적으면 보입니다"
                     >
-                      미정
+                      컬럼 짝 없음
                     </span>
                   );
                 },

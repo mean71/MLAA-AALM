@@ -404,13 +404,16 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     const more = member.locator('[data-design-id="PG-SCH-01:f-more"] > summary');
     await more.click();
     const outline = member.getByRole('group', { name: '개요 수준' });
-    await outline.getByRole('radio', { name: '단계' }).check();
+    // 고르기는 묶음 단추 꼴 — 사람처럼 글자를 눌러 고른다
+    await outline.getByText('단계', { exact: true }).click();
+    await expect(outline.getByRole('radio', { name: '단계' })).toBeChecked();
     await expect(row).toHaveCount(0);
     await expect(
       member.getByRole('button', { name: '단계 설계 — 작업 3건 가운데 끝남 1건 펼치기' }),
     ).toBeVisible();
     await expect(more).toHaveText('거르기 1');
-    await outline.getByRole('radio', { name: '전체' }).check();
+    await outline.getByText('전체', { exact: true }).click();
+    await expect(outline.getByRole('radio', { name: '전체' })).toBeChecked();
     await more.click();
     await expect(row.first()).toBeVisible();
     // 다음 할 일 띠 [0012 14-22] — 차례 일곱 가운데 끝난 수

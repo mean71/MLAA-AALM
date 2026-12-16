@@ -911,7 +911,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
         <form
           role="search"
           aria-label="작업 찾기"
-          className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-surface-border bg-surface-raised px-3 py-2 text-md [&_.flex-col]:flex-row [&_.flex-col]:items-center [&_.flex-col]:gap-2 [&_label]:text-md [&_label]:font-regular [&_label]:text-text-muted [&_label>span.block]:sr-only [&_select]:h-9"
+          className="relative z-30 mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-surface-border bg-surface-raised px-3 py-2 text-md [&_.flex-col]:flex-row [&_.flex-col]:items-center [&_.flex-col]:gap-2 [&_label]:text-md [&_label]:font-regular [&_label]:text-text-muted [&_label>span.block]:sr-only [&_select]:h-9"
           onSubmit={(event) => event.preventDefault()}
         >
           <Checkbox

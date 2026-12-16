@@ -32,7 +32,7 @@ export function RadioRow<T extends string>({
               checked={value === option}
               onChange={() => onChange(option)}
             />
-            <span className="block px-2 py-1 whitespace-nowrap text-text-muted peer-checked:bg-state-selected peer-checked:font-semibold peer-checked:text-text-strong peer-focus-visible:outline-2 peer-focus-visible:outline-focus-ring">
+            <span className="inline-block px-2 py-1 whitespace-nowrap text-text-muted peer-checked:bg-state-selected peer-checked:font-semibold peer-checked:text-text-strong peer-focus-visible:outline-2 peer-focus-visible:outline-focus-ring">
               {option}
             </span>
           </label>

@@ -48,7 +48,7 @@ export function columnList(ids: readonly string[], columns: readonly ColumnRecor
 export const TABS = [
   { id: 'overview', label: '현황', note: '진척 · 채울 것' },
   { id: 'documents', label: '문서', note: '보기 · 내보내기' },
-  { id: 'erd', label: '관계 모델', note: 'ERD · 관계 목록' },
+  { id: 'erd', label: '관계 모델', note: 'ERD · 관계 표' },
   { id: 'tables', label: '테이블 정의서', note: '테이블 · 컬럼' },
   { id: 'integrity', label: '무결성', note: '규칙 · 강제 위치' },
   { id: 'compare', label: '설계 ↔ 실제 DB', note: '실제 DB의 DDL과 견줌' },
@@ -257,19 +257,19 @@ export function parentNeed(values: FieldValuesTrl | undefined) {
 export const yesNo = (value: boolean | undefined) =>
   value === undefined ? '미정' : value ? '예' : '아니오';
 
-/** ERD 표시 수준 — 주소 값은 영역 · 이름만 · 키 · 전체(옛 주소가 그대로 열리게 값은 두고 단추 글만 실무 낱말로) */
+/** ERD 자세함 — 주소 값은 영역 · 이름만 · 키 · 전체(옛 주소가 그대로 열리게 값은 두고 단추 글만 실무 낱말로) */
 export const LEVELS = ['영역', '이름만', '키', '전체'] as const;
 export type Level = (typeof LEVELS)[number];
 export const levelOf = (value: string | null): Level =>
   (LEVELS as readonly string[]).includes(value ?? '') ? (value as Level) : '영역';
-/** 표시 수준 단추 글 */
+/** 자세함 단추 글(승인 목업 낱말) */
 export const LEVEL_LABEL: Readonly<Record<Level, string>> = {
-  영역: '주제 영역',
-  이름만: '개념',
+  영역: '영역',
+  이름만: '이름만',
   키: '키',
   전체: '전체',
 };
-/** 표시 수준 풀이 — 단추의 설명 */
+/** 자세함 풀이 — 단추의 설명 */
 export const LEVEL_NOTE: Readonly<Record<Level, string>> = {
   영역: '주제 영역마다 상자 하나와 영역 사이 관계 수',
   이름만: '엔티티 · 테이블 이름과 관계만',
@@ -280,7 +280,7 @@ export const LEVEL_NOTE: Readonly<Record<Level, string>> = {
 /** 한 주제 영역의 테이블이 이 수보다 많으면 「큰 주제 영역」 — 정책 값 자리(설정으로 옮길 수 있게 한 곳에 둔다) */
 export const BIG_SUBJECT = 15;
 
-/** 그리기를 처음 열 때의 표시 수준 — 연 영역의 테이블 합이 큰 주제 영역 기준을 넘으면 한 칸 낮춘다(키 → 개념) */
+/** 그리기를 처음 열 때의 자세함 — 연 영역의 테이블 합이 큰 주제 영역 기준을 넘으면 한 칸 낮춘다(키 → 이름만) */
 export function openingLevel(tables: readonly TableRecord[], areas: readonly string[]): Level {
   const opened = new Set(areas);
   const count = tables.filter((table) => opened.has(subjectOf(table))).length;
@@ -364,8 +364,8 @@ export interface ErdLine {
 
 /**
  * ERD 표기 — 연 영역의 테이블(진하게) · 관계로 이어진 바깥 테이블(흐린 이웃)과 그 사이 관계를 그림 자료로 바꾼다. 이웃끼리의 관계는 넣지 않는다.
- * 선의 번호는 관계 목록의 번호와 같다(ERD ↔ 관계 목록 짝). 끝 모양: 부모 쪽 하나 · 자식 쪽 1:1이면 하나 · 1:N이면 여럿, 자식이 부모 없이 있을 수 있으면 빈
- * 동그라미, 비식별 관계는 점선. 서브타입은 상자 둘째 줄의 「← 슈퍼타입 이름」 이름표만. 자기 참조는 부품이 고리로 그린다.
+ * 선의 번호는 관계 표의 번호와 같다(ERD ↔ 관계 표 짝). 끝 모양: 부모 쪽 하나 · 자식 쪽 1:1이면 하나 · 1:N이면 여럿, 자식이 부모 없이 있을 수 있으면 빈
+ * 동그라미, 비식별 관계는 점선. 하위 유형은 상자 둘째 줄의 「← 상위 유형 이름」 이름표만. 자기 참조는 부품이 고리로 그린다.
  * 「물리만」 테이블은 논리 모델에서, 「논리만」 테이블은 물리 모델에서 빠진다.
  */
 export function erdGraph(
@@ -404,7 +404,7 @@ export function erdGraph(
     const values = table.field_values;
     const parent = values?.['tbl.super'] ? byId.get(values['tbl.super']) : undefined;
     const sub = [
-      parent ? `← 슈퍼타입 ${tableName(parent, options.mode) || parent.no}` : '',
+      parent ? `← 상위 유형 ${tableName(parent, options.mode) || parent.no}` : '',
       options.detail?.get(table.id) ?? '',
     ]
       .filter(Boolean)

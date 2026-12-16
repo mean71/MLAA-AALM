@@ -115,7 +115,7 @@ export function TablesTab({ projectId }: { projectId: string }) {
   const model = useModel(projectId);
   // 테이블 대상의 기본 키 · 외래 키 열 — ERD 키 단계와 같은 조회(서버가 기본 키 먼저, 컬럼마다 키 역할을 실음)
   const keyModel = useModel(projectId, undefined, '키', target === '테이블');
-  // 컬럼 · 인덱스 · 제약 조건 대상은 프로젝트의 컬럼을 한 번 읽는다(관계 목록의 FK 컬럼과 같은 조회 — 캐시를 함께 씀)
+  // 컬럼 · 인덱스 · 제약 조건 대상은 프로젝트의 컬럼을 한 번 읽는다(관계 표의 FK 컬럼과 같은 조회 — 캐시를 함께 씀)
   const allColumns = useModel(projectId, undefined, '모두', target !== '테이블');
   const lines = useKindList(
     projectId,

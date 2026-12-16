@@ -127,56 +127,56 @@ const pressed = (group: string) =>
     .map((button) => button.textContent);
 
 describe('[0048 5-7] ERD 보기 묶음 — 보기 · 데이터 모델 · 표시 수준', () => {
-  test('보기 단추는 「ERD」 · 「관계 목록」이고, 관계 목록을 누르면 관계마다 한 줄', async () => {
+  test('보기 단추는 「ERD」 · 「관계 표」이고, 관계 표를 누르면 관계마다 한 줄', async () => {
     erd('/');
     const view = screen.getByRole('group', { name: '보기' });
     expect(
       within(view)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['ERD', '관계 목록']);
-    fireEvent.click(within(view).getByRole('button', { name: '관계 목록' }));
-    const rows = await screen.findByRole('table', { name: '관계 목록' });
+    ).toEqual(['ERD', '관계 표']);
+    fireEvent.click(within(view).getByRole('button', { name: '관계 표' }));
+    const rows = await screen.findByRole('table', { name: '관계 표' });
     expect(await within(rows).findByText('계정의 역할')).toBeTruthy();
     expect(address()).toContain('view=표');
   });
 
   test('[0048 5-13] 논리 모델 · 물리 모델을 따로 켜 셋을 오가고, 켜진 하나는 끌 수 없다', () => {
     erd('/');
-    const group = '데이터 모델 — 논리 · 물리를 함께 켤 수 있음';
-    expect(pressed(group)).toEqual(['논리 모델']);
-    fireEvent.click(screen.getByRole('button', { name: '물리 모델' }));
-    expect(pressed(group)).toEqual(['논리 모델', '물리 모델']);
+    const group = '읽는 이름 — 논리 · 물리를 함께 켤 수 있음';
+    expect(pressed(group)).toEqual(['논리']);
+    fireEvent.click(screen.getByRole('button', { name: '물리' }));
+    expect(pressed(group)).toEqual(['논리', '물리']);
     expect(address()).toContain('nm=둘다');
-    fireEvent.click(screen.getByRole('button', { name: '논리 모델' }));
-    expect(pressed(group)).toEqual(['물리 모델']);
+    fireEvent.click(screen.getByRole('button', { name: '논리' }));
+    expect(pressed(group)).toEqual(['물리']);
     expect(address()).toContain('nm=물리');
-    fireEvent.click(screen.getByRole('button', { name: '물리 모델' }));
-    expect(pressed(group)).toEqual(['물리 모델']);
+    fireEvent.click(screen.getByRole('button', { name: '물리' }));
+    expect(pressed(group)).toEqual(['물리']);
   });
 
   test('[0048 5-13] 옛 주소 nm=물리가 그대로 열린다', () => {
     erd('/?nm=물리');
-    expect(pressed('데이터 모델 — 논리 · 물리를 함께 켤 수 있음')).toEqual(['물리 모델']);
+    expect(pressed('읽는 이름 — 논리 · 물리를 함께 켤 수 있음')).toEqual(['물리']);
   });
 
-  test('표시 수준 단추 넷과 「개념」 풀이 — 주소 값은 옛 값 그대로', () => {
+  test('표시 수준 단추 넷과 「이름만」 풀이 — 주소 값은 옛 값 그대로', () => {
     erd('/');
-    const group = screen.getByRole('group', { name: '표시 수준' });
+    const group = screen.getByRole('group', { name: '자세함' });
     expect(
       within(group)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['주제 영역', '개념', '키', '전체']);
-    const concept = within(group).getByRole('button', { name: '개념' });
+    ).toEqual(['영역', '이름만', '키', '전체']);
+    const concept = within(group).getByRole('button', { name: '이름만' });
     expect(concept.getAttribute('title')).toBe('엔티티 · 테이블 이름과 관계만');
     fireEvent.click(concept);
     expect(address()).toContain('lv=이름만');
   });
 
-  test('모델은 「목표 모델」로 읽힌다', () => {
+  test('현행 · 목표 고름은 보이지 않는다(승인 판에 없음)', () => {
     erd('/');
-    expect(screen.getByText('목표 모델')).toBeTruthy();
+    expect(screen.queryByText('목표 모델')).toBeNull();
   });
 
   test('[0048 7-8] 큰 주제 영역(16)을 열면 처음 표시 수준이 한 칸 낮고, 작은 영역은 키', async () => {
@@ -196,7 +196,7 @@ describe('[0048 5-7] ERD 보기 묶음 — 보기 · 데이터 모델 · 표시 
 
   test('[0048 7-8] 사람이 고른 수준이 주소에 있으면 큰 영역이어도 그대로', () => {
     erd('/?area=주문&lv=전체');
-    expect(pressed('표시 수준')).toEqual(['전체']);
+    expect(pressed('자세함')).toEqual(['전체']);
   });
 });
 

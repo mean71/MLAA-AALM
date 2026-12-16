@@ -255,12 +255,12 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
 
   await test.step('관계 모델의 주제 영역 지도에서 영역을 연다', async () => {
     await member.getByRole('link', { name: '데이터 설계' }).click();
-    await member.getByRole('link', { name: '관계 모델 ERD · 관계 목록' }).click();
+    await member.getByRole('link', { name: '관계 모델 ERD · 관계 표' }).click();
     const map = member.getByRole('region', { name: '주제 영역 지도' });
     await map
       .getByRole('button', { name: /^그룹·계정 — 테이블 2/ })
       .click({ modifiers: ['Shift'] }); // 한 번 누름은 고르기 · Shift 누름이 연 영역에 더함
-    await expect(member.getByRole('table', { name: '그룹·계정 영역의 관계 목록' })).toContainText(
+    await expect(member.getByRole('table', { name: '그룹·계정 영역의 관계 표' })).toContainText(
       '조직이 기록을 가진다',
     );
     expect(await unnamed(member)).toEqual([]);
@@ -279,22 +279,22 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
     await shot(member, '관계-그림');
   });
 
-  await test.step('[0048 5-13] 논리 · 물리를 둘 다 켜고 관계 목록 → 테이블 정의서 컬럼 → 테이블 상세에서 ERD로 돌아온다', async () => {
-    const models = member.getByRole('group', { name: /^데이터 모델/ });
-    await models.getByRole('button', { name: '물리 모델' }).click();
-    await expect(models.getByRole('button', { name: '논리 모델' })).toHaveAttribute(
+  await test.step('[0048 5-13] 논리 · 물리를 둘 다 켜고 관계 표 → 테이블 정의서 컬럼 → 테이블 상세에서 ERD로 돌아온다', async () => {
+    const models = member.getByRole('group', { name: /^읽는 이름/ });
+    await models.getByRole('button', { name: '물리' }).click();
+    await expect(models.getByRole('button', { name: '논리' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    await expect(models.getByRole('button', { name: '물리 모델' })).toHaveAttribute(
+    await expect(models.getByRole('button', { name: '물리' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
     await member
       .getByRole('group', { name: '보기' })
-      .getByRole('button', { name: '관계 목록' })
+      .getByRole('button', { name: '관계 표' })
       .click();
-    await expect(member.getByRole('table', { name: '그룹·계정 영역의 관계 목록' })).toContainText(
+    await expect(member.getByRole('table', { name: '그룹·계정 영역의 관계 표' })).toContainText(
       '조직이 기록을 가진다',
     );
     expect(await unnamed(member)).toEqual([]);
@@ -488,7 +488,7 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     await pick(panel, /^부모 테이블/, '계정');
     await pick(panel, /^자식 테이블/, '주문');
     await panel.getByRole('button', { name: '저장' }).click();
-    const relations = member.getByRole('table', { name: '관계 목록' });
+    const relations = member.getByRole('table', { name: '관계 표' });
     await expect(relations).toContainText('계정이 주문을 낸다');
     await member.getByRole('button', { name: '계정이 주문을 낸다 편집' }).click();
     const edit = member.getByRole('complementary', { name: '관계 편집' });
@@ -505,7 +505,7 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     await expect(relations).not.toContainText('계정이 주문을 낸다');
     await restore(member, base, '테이블 관계', /계정이 주문을 낸다/);
     await member.goto(`${base}?tab=erd&view=표`);
-    await expect(member.getByRole('table', { name: '관계 목록' })).toContainText(
+    await expect(member.getByRole('table', { name: '관계 표' })).toContainText(
       '계정이 주문을 낸다',
     );
   });

@@ -480,37 +480,37 @@ export function RelationGraph({
       >
         <button
           type="button"
-          onClick={() => zoom(scale - 0.1)}
-          className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover"
+          onClick={fit}
+          aria-pressed={fitOn}
+          className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover aria-pressed:border-brand-primary aria-pressed:bg-state-selected"
         >
-          축소
+          맞춤
         </button>
         <button
           type="button"
           onClick={() => zoom(scale + 0.1)}
           className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover"
         >
-          확대
+          크게
         </button>
         <button
           type="button"
-          onClick={fit}
-          aria-pressed={fitOn}
-          className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover aria-pressed:border-brand-primary aria-pressed:bg-state-selected"
+          onClick={() => zoom(scale - 0.1)}
+          className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover"
         >
-          화면에 맞춤
+          작게
         </button>
         <button
           type="button"
           onClick={() => zoom(1)}
           className="rounded-md border border-surface-border bg-surface-raised px-2 hover:bg-state-hover"
         >
-          100%
+          원래 크기로
         </button>
         <span className="text-text-muted">{Math.round(scale * 100)}%</span>
         {!fitOn && scale > fitted.fit + 0.005 ? (
           <span className="text-text-muted">
-            · 그림이 칸보다 큼 — 끌어 옮기거나 [화면에 맞춤]으로 전체를 봅니다
+            · 그림이 칸보다 큼 — 끌어 옮기거나 [맞춤]으로 전체를 봅니다
           </span>
         ) : null}
         {routing ? (

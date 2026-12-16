@@ -147,7 +147,7 @@ describe('ERD 표기', () => {
       ['3', 2],
     ]);
     expect(graph.bands.map((band) => band.label)).toEqual(['계정', '기록 (이웃)']);
-    expect(graph.boxes[1].sub).toBe('← 슈퍼타입 a');
+    expect(graph.boxes[1].sub).toBe('← 상위 유형 a');
   });
 
   it('끝 모양 — 부모 하나 · 1:N 여럿 · 비식별 점선, 자기 참조는 부모 = 자식', () => {
@@ -438,7 +438,7 @@ describe('[0048 7-8] 분류를 드러냄 — 주제 영역 미정 · 큰 주제 
     const todo = subjectTodo([...many('주문', 16), ...many('계정', 15), ...many('코드', 3)]);
     expect(todo.big).toEqual([{ name: '주문', tables: 16 }]);
   });
-  it('연 영역의 테이블 합이 기준을 넘으면 처음 표시 수준이 키에서 개념으로 한 칸 낮다', () => {
+  it('연 영역의 테이블 합이 기준을 넘으면 처음 표시 수준이 키에서 이름만으로 한 칸 낮다', () => {
     const tables = [...many('주문', 16), ...many('계정', 15)];
     expect(openingLevel(tables, ['계정'])).toBe('키');
     expect(openingLevel(tables, ['주문'])).toBe('이름만');

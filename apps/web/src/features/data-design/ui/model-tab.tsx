@@ -55,11 +55,11 @@ interface RelationRow {
 }
 
 /**
- * 관계 모델 — 보기(ERD · 관계 목록) · 데이터 모델(논리 모델 · 물리 모델, 둘 다 켤 수 있음) · 표시 수준 넷(주제 영역 · 개념 · 키 · 전체).
+ * 관계 모델 — 보기(ERD · 관계 표) · 읽는 이름([논리] [물리], 함께 켤 수 있음) · 자세함 넷(영역 · 이름만 · 키 · 전체).
  * 「주제 영역」은 주제 영역 지도(영역마다 상자 하나 · 테이블 수 · 영역 안 관계 수 · 건너는 관계 수), 지도에서 영역을 여럿 고르면 나머지 수준에서
- * 그 영역의 테이블(진하게)과 관계로 이어진 이웃 테이블(흐리게)을 ERD와 관계 목록(같은 번호)으로 본다.
- * 조회: 지도 · 개념은 컬럼 없는 ERD 한 번(지도 요약은 화면이 셈), 키 · 전체는 연 영역이 하나면 그 영역만 · 여럿이면 전체를 컬럼과 함께 한 번 더.
- * 그림 면(확대 · 맞춤 · 고름 · 강조)과 배치는 공통 관계 그림 부품이 하고, 이 화면은 ERD 표기와 지도 · 표시 수준 · 이름 · 찾기만 한다.
+ * 그 영역의 테이블(진하게)과 관계로 이어진 이웃 테이블(흐리게)을 ERD와 관계 표(같은 번호)으로 본다.
+ * 조회: 지도 · 이름만은 컬럼 없는 ERD 한 번(지도 요약은 화면이 셈), 키 · 전체는 연 영역이 하나면 그 영역만 · 여럿이면 전체를 컬럼과 함께 한 번 더.
+ * 그림 면(크게 · 맞춤 · 고름 · 강조)과 배치는 공통 관계 그림 부품이 하고, 이 화면은 ERD 표기와 지도 · 자세함 · 이름 · 찾기만 한다.
  */
 export function ModelTab({ projectId }: { projectId: string }) {
   const [search, setSearch] = useConditionParams();
@@ -102,7 +102,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
     columnsMode,
     columnsMode !== '없음' && areas.length > 0,
   );
-  // 관계 목록의 FK 컬럼 — 짝은 서버가 주고, 이름을 보이려고 영역 하나면 그 영역과 이웃 테이블의 컬럼, 아니면 프로젝트의 컬럼을 읽는다
+  // 관계 표의 FK 컬럼 — 짝은 서버가 주고, 이름을 보이려고 영역 하나면 그 영역과 이웃 테이블의 컬럼, 아니면 프로젝트의 컬럼을 읽는다
   const relationTable = areas.length > 0 || asTable;
   const keyColumns = useModel(
     projectId,
@@ -141,7 +141,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
       columnsMode === '없음' || !detailed.data ? undefined : erdRows(detailed.data.columns, level),
     [columnsMode, detailed.data, level],
   );
-  // 그림에는 연 영역의 테이블만 — 영역 밖과의 관계는 상자 꼬리표로(관계 목록 · 고른 테이블 패널은 graph 그대로)
+  // 그림에는 연 영역의 테이블만 — 영역 밖과의 관계는 상자 꼬리표로(관계 표 · 고른 테이블 패널은 graph 그대로)
   const drawn = useMemo(() => scopeToOpenAreas(graph), [graph]);
   // 설계 규칙 걸림 · 차이 — 그린 테이블에서 화면이 센다. 컬럼이 드는 규칙은 컬럼을 다 읽었을 때만(아니면 셀 수 없음)
   const checks = useMemo(
@@ -191,9 +191,9 @@ export function ModelTab({ projectId }: { projectId: string }) {
               logical: table ? tableName(table, '논리') : box.label,
               physical: table ? tableName(table, '물리') : '',
               ...(table?.field_values?.['tbl.view'] === '논리만'
-                ? { missing: '물리 테이블 없음' as const }
+                ? { missing: '물리에 없음' as const }
                 : table?.field_values?.['tbl.view'] === '물리만'
-                  ? { missing: '논리 테이블 없음' as const }
+                  ? { missing: '논리에 없음' as const }
                   : {}),
             },
           ];
@@ -211,7 +211,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
       ),
     [drawn.boxes, heads, rows, mode, level],
   );
-  // 무리 배치 — 무리 = 연 주제 영역, 허브는 꼬리표로, 상자 크기는 표시 수준 · 이름 모드로
+  // 무리 배치 — 무리 = 연 주제 영역, 허브는 꼬리표로, 상자 크기는 자세함 · 이름 모드로
   const cluster = useMemo<GraphCluster>(
     () => ({
       groups: (areaKey ? areaKey.split('\u0000') : []).map((id) => ({ id, label: id, open: true })),
@@ -301,7 +301,6 @@ export function ModelTab({ projectId }: { projectId: string }) {
         </h2>
         <span className="text-md text-text-muted">
           주제 영역 {map.subjects.length} · 테이블 {tables.length} · 관계 {relations.length} ·{' '}
-          <span data-design-id="PG-DSN-20:model">목표 모델</span> ·{' '}
           <span data-design-id="PG-DSN-20:store">{storeSummary(stores, storeName)}</span>
         </span>
         <span className="ml-auto">
@@ -311,12 +310,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
         </span>
       </div>
       <div className="mb-3 flex flex-wrap items-end gap-3">
-        <span
-          data-design-id="PG-DSN-20:lv"
-          role="group"
-          aria-label="표시 수준"
-          className="flex pb-1"
-        >
+        <span data-design-id="PG-DSN-20:lv" role="group" aria-label="자세함" className="flex pb-1">
           {LEVELS.map((value) => (
             <button
               key={value}
@@ -339,14 +333,14 @@ export function ModelTab({ projectId }: { projectId: string }) {
               onClick={() => set('view', value === '표' ? '표' : '')}
               className={pill(asTable === (value === '표'))}
             >
-              {value === 'ERD' ? 'ERD' : '관계 목록'}
+              {value === 'ERD' ? 'ERD' : '관계 표'}
             </button>
           ))}
         </span>
         <span
           data-design-id="PG-DSN-20:nm"
           role="group"
-          aria-label="데이터 모델 — 논리 · 물리를 함께 켤 수 있음"
+          aria-label="읽는 이름 — 논리 · 물리를 함께 켤 수 있음"
           className="flex pb-1"
         >
           {(['논리', '물리'] as const).map((side) => {
@@ -364,7 +358,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
                 }}
                 className={pill(on)}
               >
-                {side} 모델
+                {side}
               </button>
             );
           })}
@@ -470,7 +464,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
       <p data-design-id="PG-DSN-20:d-legend" className="mb-3 text-md text-text-muted">
         {level === '영역'
           ? '상자 = 주제 영역(테이블 수 · 영역 안 관계 수 · 다른 영역과 잇는 관계 수)'
-          : '상자 = 연 영역의 테이블 · 「→ 영역 이름」 = 영역 밖과 이어진 관계(이어진 영역마다 한 줄) · 경고 색 점선 = 외래 키 없는 관계 · 선 끝: 한 줄 = 하나 · 갈래 = 여럿 · 빈 동그라미 = 부모 없이 있을 수 있음 · 점선 = 비식별 · 상자 오른쪽 고리 = 자기 참조 · 「← 슈퍼타입 이름」 = 서브타입 · 선의 번호 = 아래 관계 목록의 번호'}
+          : '상자 = 연 영역의 테이블 · 「→ 영역 이름」 = 영역 밖과 이어진 관계(이어진 영역마다 한 줄) · 경고 색 점선 = 외래 키 없는 관계 · 선 끝: 한 줄 = 하나 · 갈래 = 여럿 · 빈 동그라미 = 부모 없이 있을 수 있음 · 점선 = 비식별 · 상자 오른쪽 고리 = 자기 참조 · 「← 상위 유형 이름」 = 하위 유형 · 선의 번호 = 아래 관계 표의 번호'}
       </p>
       {level === '영역' && !asTable ? (
         <section aria-label="주제 영역 지도" data-design-id="PG-DSN-20:d-map">
@@ -499,8 +493,8 @@ export function ModelTab({ projectId }: { projectId: string }) {
       ) : null}
       {level !== '영역' && !areas.length ? (
         <p role="status" className="mb-3 rounded-card border border-surface-border p-3 text-md">
-          그릴 주제 영역을 고릅니다 — 「주제 영역 더하기」에서 고르거나 표시 수준 「주제 영역」의
-          지도에서 상자를 누릅니다(여럿 고를 수 있음)
+          그릴 주제 영역을 고릅니다 — 「주제 영역 더하기」에서 고르거나 자세함 「영역」의 지도에서
+          상자를 누릅니다(여럿 고를 수 있음)
         </p>
       ) : null}
       {drawing && !asTable ? (
@@ -607,7 +601,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
           </aside>
         </div>
       ) : null}
-      <section aria-label="관계 목록" className="mt-4" data-design-id="PG-DSN-20:t-rel">
+      <section aria-label="관계 표" className="mt-4" data-design-id="PG-DSN-20:t-rel">
         {canWrite ? (
           <div className="mb-2 flex flex-col gap-2">
             <span>
@@ -669,7 +663,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
         ) : null}
         {areas.length || asTable ? (
           <DataTable<RelationRow>
-            label={areas.length ? `${areaLabel} 영역의 관계 목록` : '관계 목록'}
+            label={areas.length ? `${areaLabel} 영역의 관계 표` : '관계 표'}
             rows={relationRows}
             rowKey={(row) => row.id}
             emptyText="맞는 관계가 없습니다 — 영역을 바꾸거나 찾기를 비웁니다"
@@ -852,7 +846,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
   );
 }
 
-/** 옆 패널 — 고른 테이블의 영역 · 유형 · 슈퍼타입과 ERD에 보이는 관계(번호 = 관계 목록) */
+/** 옆 패널 — 고른 테이블의 영역 · 유형 · 상위 유형과 ERD에 보이는 관계(번호 = 관계 표) */
 function ChosenTable({
   table,
   lines,
@@ -879,7 +873,7 @@ function ChosenTable({
         <dd>{subjectOf(table)}</dd>
         <dt className="text-text-muted">유형</dt>
         <dd>{values?.['tbl.type'] ?? '미정'}</dd>
-        <dt className="text-text-muted">슈퍼타입</dt>
+        <dt className="text-text-muted">상위 유형</dt>
         <dd>{parent ? tableName(parent, mode) || parent.no : '없음'}</dd>
         <dt className="text-text-muted">ERD의 관계</dt>
         <dd>{mine.length}</dd>

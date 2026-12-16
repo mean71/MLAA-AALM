@@ -6,7 +6,7 @@ export type ScopedBox = ErdBox & { tags?: string[] };
 /**
  * 연 영역만 그리기 — 연 주제 영역의 테이블만 상자로 두고, 영역 밖 테이블과의 관계는 선 대신 이어진 상자 아래 꼬리표 「→ 영역 이름」으로 적는다
  * (부모 · 자식 어느 쪽이든 이어진 영역마다 한 줄, 영역 이름 차례).
- * 관계 목록 · 고른 테이블 패널은 원래 그림 자료(이웃 포함)를 그대로 쓴다 — 여기서는 그림에 놓을 것만 고른다
+ * 관계 표 · 고른 테이블 패널은 원래 그림 자료(이웃 포함)를 그대로 쓴다 — 여기서는 그림에 놓을 것만 고른다
  */
 export function scopeToOpenAreas(graph: { boxes: readonly ErdBox[]; lines: readonly ErdLine[] }): {
   boxes: ScopedBox[];

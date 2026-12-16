@@ -51,7 +51,7 @@ describe('설계 규칙 걸림 · 차이', () => {
     expect([...checks.looseKeyTables]).toEqual(['b']);
   });
 
-  test('규칙 — 기본 키 없음 · 물리 테이블 없음 · 타입 다름', () => {
+  test('규칙 — 기본 키 없음 · 물리 테이블이 없는 엔티티 · 타입 다름', () => {
     expect([...hit('기본 키가 없는 테이블')!]).toEqual(['c']);
     expect([...hit('물리 테이블이 없는 엔티티')!]).toEqual(['c']);
     expect([...hit('외래 키와 부모 키의 타입이 다름')!]).toEqual(['b']);

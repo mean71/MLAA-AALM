@@ -626,7 +626,7 @@ test('빌드한 화면의 내용 보안 정책이 가입부터 그림 · 내려�
   await step('데이터 설계 — ERD 그림', member, async () => {
     await member.goto(at('/design/data'));
     await expect(member.getByRole('heading', { name: '데이터 설계', level: 1 })).toBeVisible();
-    await member.getByRole('link', { name: '관계 모델 ERD · 관계 목록' }).click();
+    await member.getByRole('link', { name: '관계 모델 ERD · 관계 표' }).click();
     await member
       .getByRole('region', { name: '주제 영역 지도' })
       .getByRole('button', { name: /^그룹·계정 — 테이블 2/ })

@@ -630,7 +630,7 @@ test('빌드한 화면의 내용 보안 정책이 가입부터 그림 · 내려�
     await member
       .getByRole('region', { name: '주제 영역 지도' })
       .getByRole('button', { name: /^그룹·계정 — 테이블 2/ })
-      .click();
+      .click({ modifiers: ['Shift'] }); // 한 번 누름은 고르기 · Shift 누름이 연 영역에 더함
     await member.getByRole('button', { name: '연 영역을 그림으로 보기' }).click();
     const figure = member.getByRole('group', { name: /^그룹·계정 ERD — 상자 \d+ · 선 \d+$/ });
     await expect(figure).toBeVisible();

@@ -34,6 +34,7 @@ export function AreaMap({
 }) {
   const [allLines, setAllLines] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
+  const counts = new Map(subjects.map((s) => [s.name, s.tables]));
   const shape = useMemo(() => areaLayers(subjects, links), [subjects, links]);
   const skipped = shape.edges.filter((edge) => edge.skip).length;
   const bands = useMemo(
@@ -110,6 +111,19 @@ export function AreaMap({
           else setChosen(id);
         }}
         onOpen={onOpen}
+        renderHead={(node) => (
+          <span className="flex w-full items-baseline gap-2">
+            <b className="truncate text-md text-text-strong">{node.label}</b>
+            <b className="ml-auto shrink-0 text-md text-text-strong" title="테이블 수">
+              {counts.get(node.id)}
+            </b>
+          </span>
+        )}
+        renderBody={(node, detail) =>
+          detail === 'full' && node.sub ? (
+            <small className="w-full truncate text-sm text-text-muted">{node.sub}</small>
+          ) : null
+        }
         {...(hits && hits.size ? { highlight: hits } : {})}
       />
       <p className="text-md text-text-muted">

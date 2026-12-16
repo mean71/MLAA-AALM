@@ -256,7 +256,9 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
     await member.getByRole('link', { name: '데이터 설계' }).click();
     await member.getByRole('link', { name: '관계 모델 ERD · 관계 목록' }).click();
     const map = member.getByRole('region', { name: '주제 영역 지도' });
-    await map.getByRole('button', { name: /^그룹·계정 — 테이블 2/ }).click();
+    await map
+      .getByRole('button', { name: /^그룹·계정 — 테이블 2/ })
+      .click({ modifiers: ['Shift'] }); // 한 번 누름은 고르기 · Shift 누름이 연 영역에 더함
     await expect(member.getByRole('table', { name: '그룹·계정 영역의 관계 목록' })).toContainText(
       '조직이 기록을 가진다',
     );

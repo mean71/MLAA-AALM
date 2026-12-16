@@ -212,9 +212,10 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
     await expect(member.getByRole('region', { name: '다음 할 일' })).toContainText(
       '개인정보 살피기',
     );
-    await expect(
-      member.getByRole('table', { name: '주제 영역마다의 진행 — 세로 주제 영역, 가로 상태' }),
-    ).toContainText('그룹·계정');
+    await expect(member.getByRole('table', { name: '주제 영역 표' })).toContainText('그룹·계정');
+    await expect(member.getByRole('table', { name: '논리 ↔ 물리 표' })).toContainText(
+      '엔티티 → 테이블',
+    );
     expect(await unnamed(member)).toEqual([]);
     await shot(member, '데이터-설계-현황');
   });
@@ -323,7 +324,9 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
     await member.getByRole('link', { name: '문서 보기 · 내보내기' }).click();
     await expect(member.getByRole('heading', { name: '테이블 목록 (4)' })).toBeVisible();
     await expect(member.getByRole('heading', { name: '그룹·계정 — 컬럼 정의 (4)' })).toBeVisible();
-    await expect(member.getByRole('columnheader', { name: '물리 데이터 타입' }).first()).toBeVisible();
+    await expect(
+      member.getByRole('columnheader', { name: '물리 데이터 타입' }).first(),
+    ).toBeVisible();
     await expect(member.getByRole('heading', { name: '관계 (3)' })).toBeVisible();
     await shot(member, '테이블-정의서-문서');
   });

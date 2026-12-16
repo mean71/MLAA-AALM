@@ -1,6 +1,6 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 
-import { formatWhen } from '../../../shared/lib/when';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { useModel, useKindTotal } from '../api/data-design';
@@ -8,22 +8,34 @@ import {
   BIG_SUBJECT,
   NO_SUBJECT,
   steps,
-  subjectMap,
   subjectTodo,
+  tablePath,
   tabPath,
   type Step,
+  type TableRecord,
 } from '../model/data-design';
+import {
+  areaRows,
+  bigTables,
+  hubEntities,
+  reflectRows,
+  type AreaRow,
+  type ReflectRow,
+} from '../model/overview';
 import { useDesignCounts } from './data-design-hub';
 
-/** 진행 행렬의 열 — 상태마다 테이블 수(끝남으로 세는 것은 승인뿐) */
-const STATES = ['초안', '승인 뒤 고침', '승인'] as const;
+/** 주제 영역 표의 쪽 크기 */
+const AREA_PAGE = 50;
 
 /**
- * 데이터 설계 현황 — 규모 · 단계 · 손댈 것 · 주제 영역마다의 진행. 수는 열 때마다 지금 자료로 센다(저장하지 않음). 조회 넷은 머리 띠와 함께 쓴다.
+ * 데이터 설계 현황 — 규모 · 단계 · 점검 · 논리 ↔ 물리 · 주제 영역 · 허브 엔티티 · 컬럼이 많은 테이블. 수는 열 때마다 지금 자료로 센다(저장하지 않음). 조회 넷은 머리 띠와 함께 쓴다.
  */
 export function DataDesignOverview({ projectId }: { projectId: string }) {
   const base = '/projects/' + encodeURIComponent(projectId);
   const model = useModel(projectId);
+  // 속성 · 개인정보 · 컬럼 수는 컬럼까지 실은 ERD 조회 한 번으로(관계 모델 · 정의서와 같은 조회 — 캐시를 함께 씀)
+  const full = useModel(projectId, undefined, '모두');
+  const [areaPage, setAreaPage] = useState(1);
   const counts = useDesignCounts(projectId);
   const constraints = useKindTotal(projectId, '테이블 제약');
   const indexes = useKindTotal(projectId, '색인');
@@ -38,7 +50,6 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
     );
   }
   const list = counts ? steps(counts) : undefined;
-  const map = model.data ? subjectMap(model.data.tables, model.data.relations) : undefined;
   const subjects = model.data ? subjectTodo(model.data.tables) : undefined;
   const todo: ReadonlyArray<{
     label: string;
@@ -103,27 +114,23 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
       place: '무결성',
     },
   ];
-  // 논리 ↔ 물리 반영 — 우리 자료로 셀 수 있는 것만(테이블의 물리 이름 · 관계의 컬럼 짝 · 무결성 규칙의 강제 위치)
-  const relations = model.data?.relations ?? [];
-  const reflect = counts
-    ? [
-        {
-          label: '테이블 — 물리 이름 있음',
-          value: counts.tables - (counts.tableGaps['물리 이름 미정'] ?? 0),
-          total: counts.tables,
-        },
-        {
-          label: '관계 — 컬럼 짝 있음',
-          value: relations.filter((relation) => (relation.column_pairs ?? []).length > 0).length,
-          total: relations.length,
-        },
-        {
-          label: '무결성 규칙 — 강제 위치 있음',
-          value: counts.rules - (counts.ruleGaps['강제 위치 없음'] ?? 0),
+  const reflect: ReflectRow[] =
+    counts && model.data
+      ? reflectRows(model.data.tables, model.data.relations, {
           total: counts.rules,
-        },
-      ]
-    : [];
+          noPlace: counts.ruleGaps['강제 위치 없음'] ?? 0,
+        })
+      : [];
+  const reflectTo = [
+    tabPath(base, 'tables'),
+    tabPath(base, 'erd', { view: '표' }),
+    tabPath(base, 'integrity', { only: '강제 위치 없음' }),
+  ];
+  const areas = full.data
+    ? areaRows(full.data.tables, full.data.columns, full.data.relations)
+    : undefined;
+  const hubs = model.data ? hubEntities(model.data.tables, model.data.relations) : undefined;
+  const big = full.data ? bigTables(full.data.tables, full.data.columns) : undefined;
   const sizes = counts
     ? [
         ['테이블', counts.tables],
@@ -134,12 +141,6 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
         ['무결성 규칙', counts.rules],
       ]
     : [];
-  const totals = Object.fromEntries(
-    STATES.map((state) => [
-      state,
-      map?.subjects.reduce((sum, s) => sum + (s.states[state] ?? 0), 0),
-    ]),
-  );
   return (
     <div className="grid gap-4 desktop:grid-cols-12">
       <section
@@ -153,10 +154,6 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
             <span className="text-md text-text-muted">{label}</span>
           </p>
         ))}
-        <p data-design-id="PG-DSN-27:asof" className="ml-auto text-md text-text-muted">
-          {model.dataUpdatedAt ? formatWhen(new Date(model.dataUpdatedAt).toISOString()) : ''} 계산
-          — 열 때마다 지금 자료로 셉니다
-        </p>
       </section>
       <section
         aria-labelledby="dm-steps"
@@ -215,7 +212,7 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
             걸린 것이 많은 순 · 누르면 그 화면에서 그것만
           </span>
         </h2>
-        <div data-design-id="PG-DSN-27:t-todo">
+        <div data-design-id="PG-DSN-27:chk">
           {counts ? (
             <ul aria-label="점검 목록" className="grid gap-x-6 gap-y-1 tablet:grid-cols-2">
               {[...todo]
@@ -257,7 +254,7 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
       </section>
       <section
         aria-labelledby="dm-reflect"
-        className="rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-12"
+        className="rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-6"
       >
         <h2
           id="dm-reflect"
@@ -268,115 +265,242 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
             논리 설계가 물리 설계에 얼마나 반영됐나
           </span>
         </h2>
-        {counts && model.data ? (
-          <ul aria-label="논리 ↔ 물리 반영" className="flex flex-col gap-1">
-            {reflect.map((row) => (
-              <li key={row.label} className="grid grid-cols-[14rem_1fr_7rem] items-center gap-3">
-                <span>{row.label}</span>
-                <Meter value={row.value} total={row.total} label={row.label} />
-                <span className="font-mono">
-                  <b className="text-text-strong">{row.value.toLocaleString('ko-KR')}</b>
-                  <span className="text-text-muted"> / {row.total.toLocaleString('ko-KR')}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p role="status" className="text-md text-text-muted">
-            세는 중…
-          </p>
-        )}
+        <div data-design-id="PG-DSN-27:t-lp">
+          <DataTable<ReflectRow>
+            label="논리 ↔ 물리 표"
+            rows={counts && model.data ? reflect : undefined}
+            rowKey={(row) => row.label}
+            emptyText="세는 중…"
+            columns={[
+              { key: 'label', header: '대조', cell: (row) => row.label },
+              {
+                key: 'value',
+                header: '반영 수 / 전체',
+                className: 'min-w-48',
+                cell: (row) => (
+                  <span className="grid grid-cols-[1fr_auto] items-center gap-3">
+                    <Meter value={row.value} total={row.total} label={row.label} />
+                    <span className="font-mono">
+                      <b className="text-text-strong">{row.value.toLocaleString('ko-KR')}</b>
+                      <span className="text-text-muted">
+                        {' '}
+                        / {row.total.toLocaleString('ko-KR')}
+                      </span>
+                    </span>
+                  </span>
+                ),
+              },
+              {
+                key: 'skipped',
+                header: '만들지 않기로 한 것',
+                className: 'text-right font-mono',
+                cell: (row) =>
+                  row.skipped === undefined ? (
+                    <span className="text-text-subtle">—</span>
+                  ) : (
+                    row.skipped.toLocaleString('ko-KR')
+                  ),
+              },
+              {
+                key: 'go',
+                header: '줄 동작',
+                cell: (row) => (
+                  <Link
+                    to={reflectTo[reflect.indexOf(row)] ?? tabPath(base, 'tables')}
+                    aria-label={`그 대조로 보기 — ${row.label}`}
+                    className="text-text-link underline"
+                  >
+                    그 대조로 보기
+                  </Link>
+                ),
+              },
+            ]}
+          />
+        </div>
+      </section>
+      <section
+        aria-labelledby="dm-hub"
+        className="rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-3"
+      >
+        <h2 id="dm-hub" className="mb-1 text-lg font-semibold">
+          허브 엔티티
+        </h2>
+        <p className="mb-3 text-md text-text-muted">자식 관계가 많은 엔티티 — 바꾸면 영향이 큼</p>
+        <div data-design-id="PG-DSN-27:d-hub">
+          <DataTable<{ table: TableRecord; children: number }>
+            label="허브 엔티티 표"
+            rows={hubs}
+            rowKey={(row) => row.table.id}
+            emptyText="관계 없음"
+            columns={[
+              {
+                key: 'name',
+                header: '엔티티',
+                cell: (row) => (
+                  <Link
+                    to={tabPath(base, 'erd', {
+                      area: row.table.field_values?.['tbl.subject'] ?? '',
+                      sel: row.table.id,
+                    })}
+                    className="text-text-link underline"
+                  >
+                    {nameOf(row.table)}
+                  </Link>
+                ),
+              },
+              {
+                key: 'children',
+                header: '자식 관계 수',
+                className: 'text-right font-mono',
+                cell: (row) => row.children.toLocaleString('ko-KR'),
+              },
+            ]}
+          />
+        </div>
+      </section>
+      <section
+        aria-labelledby="dm-big"
+        className="rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-3"
+      >
+        <h2 id="dm-big" className="mb-1 text-lg font-semibold">
+          컬럼이 많은 테이블
+        </h2>
+        <p className="mb-3 text-md text-text-muted">나눌지 살펴볼 것</p>
+        <div data-design-id="PG-DSN-27:d-big">
+          <DataTable<{ table: TableRecord; columns: number }>
+            label="컬럼이 많은 테이블 표"
+            rows={big}
+            rowKey={(row) => row.table.id}
+            emptyText="테이블 없음"
+            columns={[
+              {
+                key: 'name',
+                header: '테이블',
+                cell: (row) => (
+                  <Link to={tablePath(base, row.table.id)} className="text-text-link underline">
+                    {nameOf(row.table)}
+                  </Link>
+                ),
+              },
+              {
+                key: 'columns',
+                header: '컬럼 수',
+                className: 'text-right font-mono',
+                cell: (row) => row.columns.toLocaleString('ko-KR'),
+              },
+            ]}
+          />
+        </div>
       </section>
       <section
         aria-labelledby="dm-prog"
         className="rounded-card border border-surface-border bg-surface-raised p-4 desktop:col-span-12"
       >
-        <h2 id="dm-prog" className="mb-1 text-lg font-semibold">
-          주제 영역마다의 진행
+        <h2
+          id="dm-prog"
+          className="mb-3 flex flex-wrap items-baseline gap-x-3 text-lg font-semibold"
+        >
+          주제 영역
+          <span className="text-md font-regular text-text-muted">
+            엔티티가 많은 순 · 줄을 누르면 그 영역의 관계 모델
+          </span>
         </h2>
-        <p className="mb-3 text-md text-text-muted">
-          칸마다 테이블 수 — 끝남으로 세는 것은 승인뿐입니다. 칸을 누르면 그 영역과 상태로 거른
-          테이블 정의서가 열립니다
-        </p>
-        <div data-design-id="PG-DSN-27:d-prog" className="overflow-x-auto">
-          {!map ? (
-            <p role="status" className="text-md text-text-muted">
-              세는 중…
-            </p>
+        <div data-design-id="PG-DSN-27:d-prog">
+          {areas && areas.length === 0 ? (
+            <p className="text-md text-text-muted">아직 테이블이 없습니다 — 첫 테이블을 만드세요</p>
           ) : (
-            <table
-              aria-label="주제 영역마다의 진행 — 세로 주제 영역, 가로 상태"
-              className="w-full border-collapse text-md"
-            >
-              <thead>
-                <tr className="border-b border-surface-border text-left text-text-muted">
-                  <th scope="col" className="py-2 pr-3 font-semibold">
-                    주제 영역
-                  </th>
-                  {STATES.map((state) => (
-                    <th key={state} scope="col" className="px-3 py-2 text-right font-semibold">
-                      {state}
-                    </th>
-                  ))}
-                  <th scope="col" className="w-2/5 py-2 pl-3 font-semibold">
-                    승인된 몫
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {map.subjects.map((subject) => (
-                  <tr key={subject.name} className="border-b border-surface-border">
-                    <th scope="row" className="py-1 pr-3 text-left font-regular text-text-strong">
-                      {subject.name}
-                    </th>
-                    {STATES.map((state) => (
-                      <td key={state} className="px-3 py-1 text-right font-mono">
-                        {subject.states[state] ? (
-                          <Link
-                            to={tabPath(base, 'tables', {
-                              subject: subject.name,
-                              state: state === '승인 뒤 고침' ? '' : state,
-                            })}
-                            aria-label={`${subject.name} ${state} ${subject.states[state]}`}
-                            className="text-text-link underline"
-                          >
-                            {subject.states[state]}
-                          </Link>
-                        ) : (
-                          <span className="text-text-subtle">0</span>
-                        )}
-                      </td>
-                    ))}
-                    <td className="py-1 pl-3">
-                      <span
-                        aria-hidden
-                        className="flex h-2 w-full overflow-hidden rounded-full bg-surface-sunken"
-                      >
+            <DataTable<AreaRow>
+              label="주제 영역 표"
+              rows={areas?.slice((areaPage - 1) * AREA_PAGE, areaPage * AREA_PAGE)}
+              rowKey={(row) => row.name}
+              emptyText="세는 중…"
+              paging={
+                areas && areas.length > AREA_PAGE
+                  ? {
+                      page: areaPage,
+                      size: AREA_PAGE,
+                      total: areas.length,
+                      onPage: setAreaPage,
+                    }
+                  : undefined
+              }
+              columns={[
+                {
+                  key: 'name',
+                  header: '주제 영역',
+                  className: 'whitespace-nowrap',
+                  cell: (row) => (
+                    <Link
+                      to={tabPath(base, 'erd', {
+                        area: row.name === NO_SUBJECT_NAME ? '' : row.name,
+                      })}
+                      aria-label={`${row.name} — 그 영역의 관계 모델`}
+                      className="text-text-link underline"
+                    >
+                      {row.name}
+                    </Link>
+                  ),
+                },
+                {
+                  key: 'entities',
+                  header: '엔티티',
+                  className: 'min-w-48',
+                  cell: (row) => (
+                    <span className="grid grid-cols-[2.5rem_1fr] items-center gap-2">
+                      <b className="text-right font-mono">{row.entities}</b>
+                      <Meter
+                        value={row.entities}
+                        total={areas?.[0]?.entities || 1}
+                        label={`${row.name} 엔티티`}
+                        plain
+                      />
+                    </span>
+                  ),
+                },
+                {
+                  key: 'attributes',
+                  header: '속성',
+                  className: 'text-right font-mono',
+                  cell: (row) => row.attributes.toLocaleString('ko-KR'),
+                },
+                {
+                  key: 'tables',
+                  header: '테이블',
+                  className: 'text-right font-mono whitespace-nowrap',
+                  cell: (row) => (
+                    <>
+                      {row.tables}
+                      {row.tables < row.entities ? (
                         <span
-                          className="bg-tone-success-fg"
-                          style={{
-                            width: `${(100 * (subject.states['승인'] ?? 0)) / subject.tables}%`,
-                          }}
-                        />
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="font-semibold">
-                  <th scope="row" className="py-2 pr-3 text-left">
-                    합계
-                  </th>
-                  {STATES.map((state) => (
-                    <td key={state} className="px-3 py-2 text-right font-mono">
-                      {totals[state] ?? 0}
-                    </td>
-                  ))}
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
+                          className="ml-1 text-tone-danger-fg"
+                          title="엔티티보다 모자란 테이블 수"
+                        >
+                          −{row.entities - row.tables}
+                        </span>
+                      ) : null}
+                    </>
+                  ),
+                },
+                {
+                  key: 'inner',
+                  header: '안쪽 관계',
+                  className: 'text-right font-mono',
+                  cell: (row) => row.inner,
+                },
+                {
+                  key: 'cross',
+                  header: '다른 영역과',
+                  className: 'text-right font-mono',
+                  cell: (row) => row.cross,
+                },
+                {
+                  key: 'pii',
+                  header: '개인정보',
+                  className: 'text-right font-mono',
+                  cell: (row) => row.pii || <span className="text-text-subtle">·</span>,
+                },
+              ]}
+            />
           )}
         </div>
       </section>
@@ -384,17 +508,33 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
   );
 }
 
-/** 반영 막대 — 바탕 위에 채운 몫, 다 차면 끝남 색. 수는 옆 글이 말하므로 막대는 읽는 장치에 숨긴다 */
-function Meter({ value, total, label }: { value: number; total: number; label: string }) {
+/** 테이블 이름 — 논리 이름, 없으면 제목 · 번호 */
+const nameOf = (table: TableRecord) => table.field_values?.['tbl.lname'] || table.title || table.no;
+
+/** 「주제 영역 없음」 줄 — 관계 모델에 거를 영역이 없어 전체를 연다 */
+const NO_SUBJECT_NAME = '주제 영역 없음';
+
+/** 막대 — 바탕 위에 채운 몫. 반영 막대는 다 차면 끝남 색, plain이면 늘 진행 색. 수는 옆 글이 말하므로 읽는 장치에 숨긴다 */
+function Meter({
+  value,
+  total,
+  label,
+  plain = false,
+}: {
+  value: number;
+  total: number;
+  label: string;
+  plain?: boolean;
+}) {
   const share = total ? Math.min(1, value / total) : 0;
   return (
     <span
       aria-hidden
       title={`${label} ${value} / ${total}`}
-      className="flex h-2 w-full overflow-hidden rounded-full bg-surface-sunken"
+      className="flex h-2 w-full overflow-hidden rounded-full bg-surface-divider"
     >
       <span
-        className={share >= 1 ? 'bg-chart-done' : 'bg-chart-progress'}
+        className={!plain && share >= 1 ? 'bg-chart-done' : 'bg-chart-progress'}
         style={{ width: `${share * 100}%` }}
       />
     </span>

@@ -265,6 +265,20 @@ describe('[0048 5-1] 테이블 정의서 — 대상 넷 · 둘 다', () => {
 });
 
 describe('[0048 7-8] 데이터 설계 현황 — 분류를 드러냄', () => {
+  test('주제 영역 표(엔티티 많은 순) · 허브 엔티티 · 컬럼이 많은 테이블 · 논리 ↔ 물리 표가 보인다', async () => {
+    open(() => <DataDesignOverview projectId="p1" />, '/');
+    const areas = await screen.findByRole('table', { name: '주제 영역 표' });
+    await within(areas).findByRole('link', { name: '주문 — 그 영역의 관계 모델' });
+    expect(within(areas).getAllByRole('row')[1].textContent).toContain('주문');
+    expect(within(areas).getByRole('link', { name: '계정 — 그 영역의 관계 모델' })).toBeTruthy();
+    const hub = screen.getByRole('table', { name: '허브 엔티티 표' });
+    expect(await within(hub).findByText('테이블a1')).toBeTruthy();
+    const big = screen.getByRole('table', { name: '컬럼이 많은 테이블 표' });
+    expect(await within(big).findByText('60')).toBeTruthy(); // 둘 다 59 + 물리만 1
+    const reflect = screen.getByRole('table', { name: '논리 ↔ 물리 표' });
+    expect(await within(reflect).findByText('엔티티 → 테이블')).toBeTruthy();
+  });
+
   test('주제 영역 미정 1 · 큰 주제 영역 1(주문 16)이 점검 목록에 걸린 수가 많은 차례로 보인다', async () => {
     open(() => <DataDesignOverview projectId="p1" />, '/');
     const todo = await screen.findByRole('list', { name: '점검 목록' });

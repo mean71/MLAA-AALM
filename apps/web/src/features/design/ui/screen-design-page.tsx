@@ -392,16 +392,18 @@ function ScreenDesignBody({
                   />
                 </div>
               ) : tab === 'history' ? (
-                <div data-screen-id="PG-DSN-12-T3" className="grid gap-3">
+                <div data-screen-id="PG-DSN-12-T3" className="grid grid-cols-1 gap-3">
                   {designRecordId ? (
                     <div role="group" aria-label="이력을 볼 기록" className="flex flex-wrap gap-2">
                       <Button
+                        variant={historyOf === 'design' ? 'primary' : 'secondary'}
                         aria-pressed={historyOf === 'design'}
                         onClick={() => param({ of: undefined, history: undefined })}
                       >
                         화면 설계(본문의 줄)
                       </Button>
                       <Button
+                        variant={historyOf === 'screen' ? 'primary' : 'secondary'}
                         aria-pressed={historyOf === 'screen'}
                         onClick={() => param({ of: 'screen', history: undefined })}
                       >

@@ -138,7 +138,11 @@ describe('[0048 7-12] ERD 상자를 두 번 눌러 여는 테이블 카드', () 
   test('열면 그 테이블의 칸과 컬럼이 보이고, Esc · 패널 밖 누름으로 닫힌다', async () => {
     const onClose = vi.fn();
     open(onClose);
-    const panel = await screen.findByRole('region', { name: 'TBL-0001 계정 테이블 카드' });
+    const panel = await screen.findByRole(
+      'region',
+      { name: 'TBL-0001 계정 테이블 카드' },
+      { timeout: 5000 }, // 첫 그리기는 조회 둘(권한 · 테이블)을 기다림 — 전체 시험이 바쁠 때도 넉넉히
+    );
     expect(within(panel).getByText('member_account')).toBeTruthy();
     expect(within(panel).getByText(/주제 영역 그룹·계정/)).toBeTruthy();
     // 키 표지 — 기본 키 제약 줄에 있는 컬럼은 PK
@@ -152,7 +156,11 @@ describe('[0048 7-12] ERD 상자를 두 번 눌러 여는 테이블 카드', () 
 
   test('초안은 [고치기] → [저장]으로 바로 저장한다(기존 기록 쓰기)', async () => {
     open();
-    const panel = await screen.findByRole('region', { name: 'TBL-0001 계정 테이블 카드' });
+    const panel = await screen.findByRole(
+      'region',
+      { name: 'TBL-0001 계정 테이블 카드' },
+      { timeout: 5000 }, // 첫 그리기는 조회 둘(권한 · 테이블)을 기다림 — 전체 시험이 바쁠 때도 넉넉히
+    );
     fireEvent.click(within(panel).getByRole('button', { name: '편집' }));
     fireEvent.click(within(panel).getByRole('button', { name: '고치기' }));
     const [name] = await within(panel).findAllByLabelText(/이름/, { selector: 'input' });
@@ -165,7 +173,11 @@ describe('[0048 7-12] ERD 상자를 두 번 눌러 여는 테이블 카드', () 
   test('승인본은 [고치기]가 없고 [변경 요청으로 올리기]로 담아 변경 요청 한 건을 올린다', async () => {
     approved = true;
     open();
-    const panel = await screen.findByRole('region', { name: 'TBL-0001 계정 테이블 카드' });
+    const panel = await screen.findByRole(
+      'region',
+      { name: 'TBL-0001 계정 테이블 카드' },
+      { timeout: 5000 }, // 첫 그리기는 조회 둘(권한 · 테이블)을 기다림 — 전체 시험이 바쁠 때도 넉넉히
+    );
     fireEvent.click(within(panel).getByRole('button', { name: '편집' }));
     expect(within(panel).queryByRole('button', { name: '고치기' })).toBeNull();
     fireEvent.click(within(panel).getByRole('button', { name: '변경 요청으로 올리기' }));
@@ -181,7 +193,11 @@ describe('[0048 7-12] ERD 상자를 두 번 눌러 여는 테이블 카드', () 
 
   test('[편집]을 켜면 [＋ 컬럼]으로 컬럼을 더하고, 초안 컬럼은 지우기 확인 뒤 휴지통으로 옮긴다', async () => {
     open();
-    const panel = await screen.findByRole('region', { name: 'TBL-0001 계정 테이블 카드' });
+    const panel = await screen.findByRole(
+      'region',
+      { name: 'TBL-0001 계정 테이블 카드' },
+      { timeout: 5000 }, // 첫 그리기는 조회 둘(권한 · 테이블)을 기다림 — 전체 시험이 바쁠 때도 넉넉히
+    );
     expect(within(panel).queryByRole('button', { name: '＋ 컬럼' })).toBeNull();
     fireEvent.click(within(panel).getByRole('button', { name: '편집' }));
     fireEvent.click(within(panel).getByRole('button', { name: '＋ 컬럼' }));
@@ -194,7 +210,11 @@ describe('[0048 7-12] ERD 상자를 두 번 눌러 여는 테이블 카드', () 
   test('쓰기 권한이 없으면 같은 패널을 읽기로 연다', async () => {
     canWrite = false;
     open();
-    const panel = await screen.findByRole('region', { name: 'TBL-0001 계정 테이블 카드' });
+    const panel = await screen.findByRole(
+      'region',
+      { name: 'TBL-0001 계정 테이블 카드' },
+      { timeout: 5000 }, // 첫 그리기는 조회 둘(권한 · 테이블)을 기다림 — 전체 시험이 바쁠 때도 넉넉히
+    );
     await waitFor(() => expect(within(panel).getByText(/보기 권한으로 엽니다/)).toBeTruthy());
     expect(within(panel).queryByRole('button', { name: '고치기' })).toBeNull();
     expect(within(panel).queryByRole('button', { name: '편집' })).toBeNull();

@@ -71,9 +71,9 @@ const HISTORY_BUTTON = {
 } as const;
 
 /**
- * 테이블 상세 — 테이블 하나의 칸 · 컬럼 · 키와 제약 · 관계 · 인덱스 · 칸 역조회 · 걸린 무결성 규칙을 읽고, 관계로 이어진 테이블 · 무결성 규칙 · 추적
+ * 테이블 상세 — 테이블 하나의 칸 · 컬럼 · 키 · 제약 · 관계 · 인덱스 · 쓰는 곳 보기 · 걸린 무결성 규칙을 읽고, 관계로 이어진 테이블 · 무결성 규칙 · 추적
  * 링크로 건너간다. 조회는 본문 하나(컬럼 · 관계 한 번에)와 이름 찾기 하나(테이블 · 관계 — 목록과 함께 쓰는 캐시), 걸린 규칙 하나.
- * 쓰기: 테이블 칸 편집 · 삭제, 컬럼 · 키와 제약 · 인덱스 더하기 · 편집 · 삭제 — 공통 편집 틀의 옆 패널과 공통 휴지통 확인(그 자리 한 번). 삭제한 것은 테이블 정의서의 휴지통에서 복원한다.
+ * 쓰기: 테이블 칸 편집 · 삭제, 컬럼 · 키 · 제약 · 인덱스 더하기 · 편집 · 삭제 — 공통 편집 틀의 옆 패널과 공통 휴지통 확인(그 자리 한 번). 삭제한 것은 테이블 정의서의 휴지통에서 복원한다.
  */
 export function TableDetailPage({ projectId, tableId }: { projectId: string; tableId: string }) {
   const [search, setSearch] = useConditionParams();
@@ -469,7 +469,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                   value={subject || '미정'}
                 />
                 <div className="flex gap-3 py-1 text-lg" data-design-id="PG-DSN-22-T1:f-super">
-                  <dt className="w-24 shrink-0 text-text-muted">슈퍼타입</dt>
+                  <dt className="w-24 shrink-0 text-text-muted">상위 유형</dt>
                   <dd className="min-w-0">{superId ? otherTable(superId) : '해당 없음'}</dd>
                 </div>
                 <RecordFieldRow
@@ -662,7 +662,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
             </RecordSection>
           </div>
           <div className="min-w-0 desktop:col-span-12">
-            <RecordSection title={`키와 제약 ${data.constraints.length}`}>
+            <RecordSection title={`키 · 제약 ${data.constraints.length}`}>
               {canWrite ? (
                 <div className="mb-2">
                   <Button
@@ -692,10 +692,10 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
               ) : null}
               <div data-design-id="PG-DSN-22-T1:t-key">
                 <DataTable<ConstraintRecord>
-                  label="키와 제약"
+                  label="키 · 제약"
                   rows={data.constraints}
                   rowKey={(row) => row.id}
-                  emptyText="키와 제약이 없습니다 — 기본 키 없음"
+                  emptyText="키 · 제약이 없습니다 — 기본 키 없음"
                   stack
                   columns={[
                     {
@@ -901,10 +901,10 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
             </RecordSection>
           </div>
           <div className="min-w-0 desktop:col-span-12">
-            <RecordSection title={`칸 역조회 ${data.referrers.length}`}>
+            <RecordSection title={`쓰는 곳 보기 ${data.referrers.length}`}>
               <div data-design-id="PG-DSN-22-T1:t-use">
                 <DataTable
-                  label="칸 역조회"
+                  label="쓰는 곳 보기"
                   rows={data.referrers}
                   rowKey={(row) => `${row.column_id}:${row.from_id}:${row.from_field ?? ''}`}
                   emptyText="이 테이블의 컬럼을 쓰는 곳이 아직 이어지지 않았습니다"

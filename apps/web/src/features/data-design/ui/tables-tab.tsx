@@ -13,6 +13,7 @@ import { useKindList, useModel, useStoreNames, useTables } from '../api/data-des
 import {
   columnList,
   columnRows,
+  columnName,
   columnSides,
   nameModeOf,
   NO_SUBJECT,
@@ -112,6 +113,8 @@ export function TablesTab({ projectId }: { projectId: string }) {
     target === '테이블',
   );
   const model = useModel(projectId);
+  // 테이블 대상의 기본 키 · 외래 키 열 — ERD 키 단계와 같은 조회(서버가 기본 키 먼저, 컬럼마다 키 역할을 실음)
+  const keyModel = useModel(projectId, undefined, '키', target === '테이블');
   // 컬럼 · 인덱스 · 제약 조건 대상은 프로젝트의 컬럼을 한 번 읽는다(관계 목록의 FK 컬럼과 같은 조회 — 캐시를 함께 씀)
   const allColumns = useModel(projectId, undefined, '모두', target !== '테이블');
   const lines = useKindList(
@@ -175,6 +178,21 @@ export function TablesTab({ projectId }: { projectId: string }) {
       : []),
   ];
 
+  const primaryNames = new Map<string, string[]>();
+  for (const column of keyModel.data?.columns ?? []) {
+    if (!column.key_role?.startsWith('PK')) continue;
+    const owner = column.field_values?.['col.table'] ?? '';
+    primaryNames.set(owner, [
+      ...(primaryNames.get(owner) ?? []),
+      columnName(column, mode === '논리' ? '논리' : '물리') || '(물리 이름 미정)',
+    ]);
+  }
+  // 외래 키 하나 = 이 테이블이 자식인 관계 하나
+  const foreignCounts = new Map<string, number>();
+  for (const relation of model.data?.relations ?? []) {
+    const child = relation.field_values?.['trl.child'] ?? '';
+    foreignCounts.set(child, (foreignCounts.get(child) ?? 0) + 1);
+  }
   const columns: Column<TableRecord>[] = [
     {
       key: 'no',
@@ -206,6 +224,29 @@ export function TablesTab({ projectId }: { projectId: string }) {
       header: '컬럼',
       className: 'text-right font-mono',
       cell: (row) => String(row.column_count ?? 0),
+    },
+    {
+      key: 'pk',
+      header: '기본 키',
+      className: 'min-w-28',
+      cell: (row) => {
+        if (!keyModel.data) return <span className="text-text-muted">…</span>;
+        const names = primaryNames.get(row.id);
+        return names?.length ? (
+          <span className="font-mono">{names.join(', ')}</span>
+        ) : (
+          <span className="text-tone-danger-fg">없음</span>
+        );
+      },
+    },
+    {
+      key: 'fk',
+      header: '외래 키',
+      className: 'text-right font-mono',
+      cell: (row) => {
+        const count = foreignCounts.get(row.id) ?? 0;
+        return count ? String(count) : <span className="text-text-subtle">·</span>;
+      },
     },
     {
       key: 'req',
@@ -281,7 +322,7 @@ export function TablesTab({ projectId }: { projectId: string }) {
           },
           {
             key: 'domain',
-            header: '도메인',
+            header: '논리 자료형(도메인)',
             cell: (row: ColumnRow) => columnSides(row.column).domain || missing(),
           },
         ]
@@ -303,7 +344,7 @@ export function TablesTab({ projectId }: { projectId: string }) {
           },
           {
             key: 'ptype',
-            header: '데이터 타입',
+            header: '물리 데이터 타입',
             className: 'font-mono',
             cell: (row: ColumnRow) => columnSides(row.column).type || missing(),
           },
@@ -311,7 +352,7 @@ export function TablesTab({ projectId }: { projectId: string }) {
       : []),
     {
       key: 'nn',
-      header: '필수',
+      header: '필수(NOT NULL)',
       cell: (row) => (row.column.field_values?.['col.notnull'] ? '예' : '아니오'),
     },
     {
@@ -750,7 +791,7 @@ export function TablesTab({ projectId }: { projectId: string }) {
       emptyText:
         target === '인덱스'
           ? '인덱스가 없습니다 — 테이블 상세의 인덱스 표에서 더합니다'
-          : '제약 조건이 없습니다 — 테이블 상세의 키와 제약 표에서 더합니다',
+          : '제약 조건이 없습니다 — 테이블 상세의 키 · 제약 표에서 더합니다',
       emptyDesignId: 'PG-DSN-21:empty',
       paging,
     });

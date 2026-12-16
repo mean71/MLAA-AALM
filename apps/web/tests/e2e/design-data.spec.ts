@@ -323,7 +323,7 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
     await member.getByRole('link', { name: '문서 보기 · 내보내기' }).click();
     await expect(member.getByRole('heading', { name: '테이블 목록 (4)' })).toBeVisible();
     await expect(member.getByRole('heading', { name: '그룹·계정 — 컬럼 정의 (4)' })).toBeVisible();
-    await expect(member.getByRole('columnheader', { name: '데이터 타입' }).first()).toBeVisible();
+    await expect(member.getByRole('columnheader', { name: '물리 데이터 타입' }).first()).toBeVisible();
     await expect(member.getByRole('heading', { name: '관계 (3)' })).toBeVisible();
     await shot(member, '테이블-정의서-문서');
   });
@@ -429,7 +429,7 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     await expect(panel.getByLabel(/^순서/)).toHaveValue('1');
     await panel.getByLabel('이름', { exact: true }).fill('주문 ID');
     await panel.getByLabel(/^물리 이름/).fill('id');
-    await panel.getByLabel('값 필수').check();
+    await panel.getByLabel('필수(NOT NULL)').check();
     await panel.getByRole('button', { name: '저장' }).click();
     const columns = member.getByRole('table', { name: '컬럼 표' });
     await expect(columns).toContainText('주문 ID');
@@ -445,7 +445,7 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     await member.getByRole('button', { name: '주문 ID 편집' }).click();
     const edit = member.getByRole('complementary', { name: '컬럼 주문 ID 편집' });
     await expect(edit.getByLabel(/^물리 이름/)).toHaveValue('id');
-    await expect(edit.getByLabel('값 필수')).toBeChecked();
+    await expect(edit.getByLabel('필수(NOT NULL)')).toBeChecked();
     await edit.getByLabel(/^물리 데이터 타입/).fill('uuid');
     await edit.getByRole('button', { name: '저장' }).click();
     await expect(edit).toBeHidden();
@@ -603,28 +603,30 @@ test('실제 DB의 정의 글을 읽어 설계와 견주고, 짝을 손으로 �
     await member.goto(`${base}?tab=compare`);
     await member.getByLabel('DDL', { exact: true }).fill(DB_DDL);
     await member.getByRole('button', { name: '읽기' }).click();
-    await expect(member.getByRole('heading', { name: '스키마 비교', level: 2 })).toBeFocused();
-    const compare = member.getByRole('region', { name: '스키마 비교' });
+    await expect(member.getByRole('heading', { name: '설계 ↔ 실제 DB', level: 2 })).toBeFocused();
+    const compare = member.getByRole('region', { name: '설계 ↔ 실제 DB' });
     await expect(compare).toContainText(
       /짝이 맞은 테이블 1\(이름 짝 1 · 추정 짝 0\) · 짝 없는 테이블 5\(설계에만 3 · DB에만 2\)/,
     );
-    const table = member.getByRole('table', { name: '스키마 비교 표' });
+    const table = member.getByRole('table', { name: '설계 ↔ 실제 DB 표' });
     await expect(table.getByRole('row', { name: /organization/ })).toContainText('정의가 다름');
     expect(await unnamed(member)).toEqual([]);
     await shot(member, '스키마-비교');
   });
 
   await test.step('DB에만 있는 테이블을 설계 초안으로 들이면 짝 없는 수가 준다', async () => {
-    await member.getByRole('button', { name: 'DB에만 있는 테이블 2을(를) 설계로 들이기' }).click();
     await member
-      .getByRole('group', { name: '들이기 확인' })
-      .getByRole('button', { name: '들이기' })
+      .getByRole('button', { name: 'DB에만 있는 테이블 2을(를) 초안으로 가져오기' })
+      .click();
+    await member
+      .getByRole('group', { name: '초안으로 가져오기' })
+      .getByRole('button', { name: '초안으로 가져오기' })
       .click();
     // 일괄 쓰기 두 번(만들기 · 외래 키 잇기)을 기다린다 — 로컬 실측 6테이블 약 7초
     await expect(member.getByText(/테이블 2 · 컬럼 4을 초안으로 들였습니다/)).toBeVisible({
       timeout: 60_000,
     });
-    const compare = member.getByRole('region', { name: '스키마 비교' });
+    const compare = member.getByRole('region', { name: '설계 ↔ 실제 DB' });
     await expect(compare).toContainText(
       /짝이 맞은 테이블 3\(이름 짝 3 · 추정 짝 0\) · 짝 없는 테이블 3\(설계에만 3 · DB에만 0\)/,
     );
@@ -700,7 +702,7 @@ test('DB 값을 설계에 적는다 — 추정 짝을 물리 이름으로 적으
       column(account, 2, 'email'),
     ],
   });
-  const compare = member.getByRole('region', { name: '스키마 비교' });
+  const compare = member.getByRole('region', { name: '설계 ↔ 실제 DB' });
 
   await test.step('정의 글을 읽으면 추정 짝 줄에 고르기 칸과 [이 짝으로 적기]가 있다', async () => {
     await member.goto(`${base}?tab=compare`);
@@ -726,9 +728,9 @@ test('DB 값을 설계에 적는다 — 추정 짝을 물리 이름으로 적으
     await viewer.goto(`${base}?tab=compare`);
     await viewer.getByLabel('DDL', { exact: true }).fill(VALUE_DDL);
     await viewer.getByRole('button', { name: '읽기' }).click();
-    const seen = viewer.getByRole('region', { name: '스키마 비교' });
+    const seen = viewer.getByRole('region', { name: '설계 ↔ 실제 DB' });
     await expect(seen).toContainText(/짝이 맞은 테이블 2\(이름 짝 1 · 추정 짝 1\)/);
-    await expect(seen.getByRole('table', { name: '스키마 비교 표' })).toContainText('추정 짝');
+    await expect(seen.getByRole('table', { name: '설계 ↔ 실제 DB 표' })).toContainText('추정 짝');
     await expect(seen.getByRole('checkbox')).toHaveCount(0);
     await expect(seen.getByRole('button', { name: /적기/ })).toHaveCount(0);
     await expect(seen.getByRole('button', { name: /채우기/ })).toHaveCount(0);
@@ -788,7 +790,7 @@ test('키와 제약 · 인덱스를 만들고 고치고 휴지통에 옮기고 �
     .click();
   await expect(member.getByRole('heading', { name: /^TBL-\d+ 계정$/ })).toBeVisible();
   const detailUrl = member.url();
-  const keys = member.getByRole('table', { name: '키와 제약' });
+  const keys = member.getByRole('table', { name: '키 · 제약' });
   const indexes = member.getByRole('table', { name: '인덱스' });
 
   const addConstraint = async (name: string, kind: string, column?: RegExp, expr?: string) => {
@@ -870,7 +872,7 @@ test('키와 제약 · 인덱스를 만들고 고치고 휴지통에 옮기고 �
     const column = member.getByRole('complementary', { name: '컬럼 메일 편집' });
     // 적는 동안에는 이력을 열지 않는다
     await expect(member.getByRole('button', { name: '메일 이력' })).toBeDisabled();
-    await column.getByLabel('도메인').fill('메일 주소');
+    await column.getByLabel('논리 자료형(도메인)').fill('메일 주소');
     await column.getByRole('button', { name: '저장' }).click();
     await expect(column).toBeHidden();
     await member.getByRole('button', { name: 'uq_account__email 편집' }).click();
@@ -930,12 +932,12 @@ test('키와 제약 · 인덱스를 만들고 고치고 휴지통에 옮기고 �
     await expect(keys).not.toContainText('pk_account');
     await member.goto(`${base}?tab=overview`);
     const size = member.getByRole('region', { name: '규모' });
-    await expect(size).toContainText(/2\s*키와 제약/);
+    await expect(size).toContainText(/2\s*키 · 제약/);
     await expect(size).toContainText(/1\s*인덱스/);
     await restore(member, base, '테이블 제약', /pk_account/);
     await restore(member, base, '인덱스', /ix_account__email/);
     await member.goto(`${base}?tab=overview`);
-    await expect(size).toContainText(/3\s*키와 제약/);
+    await expect(size).toContainText(/3\s*키 · 제약/);
     await expect(size).toContainText(/2\s*인덱스/);
     await member.goto(detailUrl);
     await expect(keys).toContainText('pk_account');

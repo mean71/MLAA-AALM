@@ -52,7 +52,8 @@ const column = (id: string, order: number, view = '둘 다'): ColumnRecord => ({
   } as ColumnRecord['field_values'],
 });
 const COLUMNS: ColumnRecord[] = [
-  ...Array.from({ length: 59 }, (_, index) => column('c' + index, index + 1)),
+  { ...column('c0', 1), key_role: 'PK' },
+  ...Array.from({ length: 58 }, (_, index) => column('c' + (index + 1), index + 2)),
   column('p', 60, '물리만'),
 ];
 const RELATIONS: RelationRecord[] = [
@@ -210,6 +211,22 @@ describe('[0048 5-1] 테이블 정의서 — 대상 넷 · 둘 다', () => {
     ).toEqual(['테이블', '컬럼', '인덱스', '제약 조건']);
   });
 
+  test('테이블 대상은 기본 키(컬럼 이름) · 외래 키(자식인 관계 수) 열을 보인다', async () => {
+    spec('/?view=물리');
+    const grid = await screen.findByRole('table', { name: '테이블 표' });
+    const headers = within(grid)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent);
+    expect(headers).toContain('기본 키');
+    expect(headers).toContain('외래 키');
+    const row = (await within(grid).findByText('account')).closest('tr')!;
+    expect(await within(row).findByText('col_c0')).toBeTruthy();
+    const child = within(grid).getByText('account_role').closest('tr')!;
+    // 기본 키 없음 · 관련 요구 없음, 외래 키 1(계정 → 계정 역할)
+    expect(within(child).getAllByText('없음')).toHaveLength(2);
+    expect(within(child).getByText('1')).toBeTruthy();
+  });
+
   test('[0048 5-13] 「컬럼」 대상에서 둘 다면 왼쪽 논리 이름 · 도메인, 오른쪽 물리 이름 · 데이터 타입', async () => {
     spec('/?sub=컬럼&view=둘다');
     const grid = await screen.findByRole('table', { name: '컬럼 표' });
@@ -220,9 +237,9 @@ describe('[0048 5-1] 테이블 정의서 — 대상 넷 · 둘 다', () => {
       '테이블',
       '키',
       '논리 이름',
-      '도메인',
+      '논리 자료형(도메인)',
       '물리 이름',
-      '데이터 타입',
+      '물리 데이터 타입',
     ]);
   });
 

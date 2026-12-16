@@ -128,7 +128,7 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
     ? [
         ['테이블', counts.tables],
         ['컬럼', counts.columns],
-        ...(constraints === undefined ? [] : [['키와 제약', constraints] as const]),
+        ...(constraints === undefined ? [] : [['키 · 제약', constraints] as const]),
         ...(indexes === undefined ? [] : [['인덱스', indexes] as const]),
         ['관계', counts.relations],
         ['무결성 규칙', counts.rules],

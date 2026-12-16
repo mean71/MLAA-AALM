@@ -16,6 +16,7 @@ export type DesignKind = keyof typeof KINDS;
 /** 종류를 화면에 부르는 이름 — 기록 엔진의 종류 이름(KINDS)은 계약 값이라 두고, 화면 글만 실무 낱말로 */
 export const KIND_LABELS: Readonly<Record<DesignKind, string>> = {
   ...KINDS,
+  constraint: '키 · 제약',
   index: '인덱스',
 };
 
@@ -52,7 +53,7 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
           key: 'tbl.pname',
           label: '물리 이름',
           type: 'text',
-          hint: 'DB의 테이블 이름 — 스키마 비교가 이 이름으로 짝을 맞춥니다',
+          hint: 'DB의 테이블 이름 — 설계 ↔ 실제 DB 대조가 이 이름으로 짝을 맞춥니다',
           designId: 'PG-DSN-22-T1:f-pname',
         },
         {
@@ -66,7 +67,7 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
         { key: 'tbl.subject', label: '주제 영역', type: 'text', designId: 'PG-DSN-22-T1:f-subj' },
         {
           key: 'tbl.super',
-          label: '슈퍼타입',
+          label: '상위 유형',
           type: 'id',
           empty: '없음',
           format: named(names),
@@ -87,14 +88,19 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
       return [
         { key: 'col.pname', label: '물리 이름', type: 'text' },
         { key: 'col.order', label: '순서', type: 'integer', required: true },
-        { key: 'col.ldomain', label: '도메인', type: 'text', designId: 'PG-DSN-22-T1:f-dom' },
+        {
+          key: 'col.ldomain',
+          label: '논리 자료형(도메인)',
+          type: 'text',
+          designId: 'PG-DSN-22-T1:f-dom',
+        },
         {
           key: 'col.ptype',
           label: '물리 데이터 타입',
           type: 'text',
           hint: '예: text · uuid · timestamptz · numeric(12,2)',
         },
-        { key: 'col.notnull', label: '값 필수', type: 'boolean' },
+        { key: 'col.notnull', label: '필수(NOT NULL)', type: 'boolean' },
         { key: 'col.default', label: '기본값', type: 'text' },
         { key: 'col.len', label: '길이', type: 'text', hint: '예: 200 · 12,2' },
         {

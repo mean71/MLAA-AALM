@@ -44,7 +44,7 @@ export function useTables(projectId: string, query: TableListQuery, enabled = tr
   });
 }
 
-/** 테이블 하나의 본문 — 컬럼 · 관계 · 칸 역조회를 한 번에 */
+/** 테이블 하나의 본문 — 컬럼 · 관계 · 쓰는 곳를 한 번에 */
 export function useTableDetail(recordId: string, enabled = true) {
   return useQuery({
     ...qOptions('Q-0048-06', { path: { record_id: recordId } }),
@@ -245,7 +245,7 @@ export function useDataDesignStale(projectId: string) {
     });
 }
 
-/** 정의 들이기 실행 — 만들기 묶음을 차례로(묶음마다 전부 아니면 없음), 그다음 외래 키 잇기. 거부가 나면 거기서 멈추고 까닭을 낸다 */
+/** 초안으로 가져오기 실행 — 만들기 묶음을 차례로(묶음마다 전부 아니면 없음), 그다음 외래 키 잇기. 거부가 나면 거기서 멈추고 까닭을 낸다 */
 export async function runImport(
   projectId: string,
   plan: ImportPlan,

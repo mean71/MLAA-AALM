@@ -108,7 +108,7 @@ const column = (id: string, tableId: string, values: Record<string, unknown>): C
 describe('설계 ↔ DB 대조', () => {
   const db = parseDdl(DDL);
 
-  it('물리 이름으로 짝짓고 컬럼마다 형 · 값 필수 · 외래 키를 견준다', () => {
+  it('물리 이름으로 짝짓고 컬럼마다 형 · 필수(NOT NULL) · 외래 키를 견준다', () => {
     const tables = [table('acc', 'account', 'app'), table('ord', 'orders')];
     const columns = [
       column('c1', 'acc', {
@@ -144,7 +144,7 @@ describe('설계 ↔ DB 대조', () => {
     const ord = result.rows.find((r) => r.designId === 'ord')!;
     expect(ord.verdict).toBe('정의가 다름');
     expect(ord.columns.find((c) => c.name === 'account_id')!.diffs).toEqual([
-      '값 필수: 설계 아니오 · DB 예',
+      '필수(NOT NULL): 설계 아니오 · DB 예',
     ]);
     expect(ord.columns.find((c) => c.name === '쿠폰')).toMatchObject({
       verdict: '설계에만',
@@ -199,7 +199,7 @@ describe('설계 ↔ DB 대조', () => {
   });
 });
 
-describe('정의 들이기', () => {
+describe('초안으로 가져오기', () => {
   it('DB에만 있는 테이블을 테이블 · 컬럼 초안으로, 외래 키는 만든 뒤 고치기로 잇는다', () => {
     let n = 0;
     const plan = planImport(parseDdl(DDL).tables, [], () => `id-${++n}`);

@@ -36,5 +36,20 @@ export {
   type GridOptions,
   type HubFold,
 } from './network';
+// ② 배치기 — 무리 배치(분류 · 규칙만으로 놓음, 무리를 넘는 선은 장애물 피해 배선)
+export {
+  CLUSTER_NONE,
+  clusterLayout,
+  type ClusterEdge,
+  type ClusterFrame,
+  type ClusterGroup,
+  type ClusterInput,
+  type ClusterLayout,
+  type ClusterNode,
+  type ClusterPlacedEdge,
+  type ClusterPlacedNode,
+  type ClusterPolicy,
+  type ClusterTimings,
+} from './cluster-layout';
 // ② 배치기 — 나무
 export { treeLayout, type TreeOptions } from './tree';

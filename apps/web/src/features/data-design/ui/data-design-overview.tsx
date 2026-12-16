@@ -32,7 +32,7 @@ import { useDesignCounts } from './data-design-hub';
 const AREA_PAGE = 50;
 
 /**
- * 데이터 설계 현황 — 규모 · 단계(불변식 위치 · 엔티티 유형 띠) · 점검 · 논리 ↔ 물리 · 주제 영역 · 허브 엔티티 · 컬럼이 많은 테이블. 수는 열 때마다 지금 자료로 센다(저장하지 않음). 조회 넷은 머리 띠와 함께 쓴다.
+ * 데이터 설계 현황 — 규모 · 단계 · 점검 · 논리 ↔ 물리(불변식 위치 · 엔티티 유형 띠) · 주제 영역 · 허브 엔티티 · 컬럼이 많은 테이블. 수는 열 때마다 지금 자료로 센다(저장하지 않음). 조회 넷은 머리 띠와 함께 쓴다.
  */
 export function DataDesignOverview({ projectId }: { projectId: string }) {
   const base = '/projects/' + encodeURIComponent(projectId);
@@ -208,26 +208,6 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
             ]}
           />
         </div>
-        <div data-design-id="PG-DSN-27:d-inv" className="mt-4">
-          <Band
-            label="불변식을 어디서 지키나"
-            note="무결성 규칙의 강제 위치"
-            parts={placeParts}
-            error={places.error}
-            empty="규칙 없음"
-            colors={PLACE_COLORS}
-          />
-        </div>
-        <div data-design-id="PG-DSN-27:d-type" className="mt-3">
-          <Band
-            label="엔티티 유형"
-            note="테이블 상세의 유형 칸"
-            parts={typeParts}
-            error={full.isError}
-            empty="엔티티 없음"
-            colors={TYPE_COLORS}
-          />
-        </div>
       </section>
       <section
         aria-labelledby="dm-todo"
@@ -345,6 +325,26 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
                 ),
               },
             ]}
+          />
+        </div>
+        <div data-design-id="PG-DSN-27:d-inv" className="mt-4">
+          <Band
+            label="불변식을 어디서 지키나"
+            note="무결성 규칙의 강제 위치"
+            parts={placeParts}
+            error={places.error}
+            empty="규칙 없음"
+            colors={PLACE_COLORS}
+          />
+        </div>
+        <div data-design-id="PG-DSN-27:d-type" className="mt-3">
+          <Band
+            label="엔티티 유형"
+            note="테이블 상세의 유형 칸"
+            parts={typeParts}
+            error={full.isError}
+            empty="엔티티 없음"
+            colors={TYPE_COLORS}
           />
         </div>
       </section>

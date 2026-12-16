@@ -848,7 +848,7 @@ test('키와 제약 · 인덱스를 만들고 고치고 휴지통에 옮기고 �
     await member.getByRole('button', { name: '제약 더하기' }).click();
     const panel = member.getByRole('complementary', { name: '제약 더하기' });
     await panel.getByLabel('이름', { exact: true }).fill('pk_account2');
-    await panel.getByLabel(/^종류/).selectOption('기본 키');
+    await panel.getByLabel(/^제약 종류/).selectOption('기본 키');
     await panel.getByRole('checkbox', { name: /^메일/ }).check();
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(panel).toContainText('기본 키가 이미 있습니다');

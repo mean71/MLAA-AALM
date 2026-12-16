@@ -286,6 +286,7 @@ export function RecordEditor({
   nameLabel = '이름',
   nameFor,
   fieldInputs,
+  number,
 }: {
   screen: KindScreen;
   /** 패널 제목 */
@@ -302,8 +303,15 @@ export function RecordEditor({
   submitLabel: string;
   onSave: (title: string, values: FieldValues, more: SaveMore) => Promise<void>;
   onClose: () => void;
-  /** 화면 설계 항목 ID — 이름 칸 · 저장 · 취소 */
-  designIds?: { name?: string; body?: string; save?: string; cancel?: string };
+  /** 화면 설계 항목 ID — 패널 제목 · 번호 · 이름 칸 · 설명 · 저장 · 취소 */
+  designIds?: {
+    heading?: string;
+    no?: string;
+    name?: string;
+    body?: string;
+    save?: string;
+    cancel?: string;
+  };
   /** 이름 칸 바로 아래에 넣는 칸 — 아래 칸의 구성을 바꾸는 고르기처럼 화면 정의 밖의 것. 함수면 지금 값을 받는다 */
   afterName?: ReactNode | ((values: FieldValues) => ReactNode);
   /** 설명을 꼭 적어야 하는 화면 — 「선택」을 붙이지 않는다(검사는 저장하는 쪽이 한다) */
@@ -321,6 +329,8 @@ export function RecordEditor({
    * 넘기지 않은 칸은 기본 입력
    */
   fieldInputs?: Record<string, (props: FieldInputProps) => ReactNode>;
+  /** 고치는 기록의 번호 — 시스템이 매긴 것, 패널 제목 끝에 보인다 */
+  number?: string;
 }) {
   const withBody = screen.detailFields.includes(BODY_KEY);
   const [start, setStart] = useState<RecordSnapshot>({
@@ -445,7 +455,14 @@ export function RecordEditor({
       className="sticky top-0 max-h-[calc(100dvh-7rem)] w-full shrink-0 overflow-y-auto rounded-card border border-surface-border bg-surface-raised p-4"
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="text-xl font-bold text-text-strong">{title}</h2>
+        <h2 data-design-id={designIds?.heading} className="text-xl font-bold text-text-strong">
+          {title}
+          {number ? (
+            <span data-design-id={designIds?.no} className="ml-2 font-mono text-md text-text-muted">
+              {number}
+            </span>
+          ) : null}
+        </h2>
         <Button onClick={close} aria-label="편집 닫기">
           ×
         </Button>

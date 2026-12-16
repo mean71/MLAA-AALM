@@ -90,7 +90,14 @@ export function DriverWritePanel({
             readLatest={recordId ? () => readLatestRecord(recordId) : undefined}
             submitLabel="저장"
             bodyRequired={!scenario}
-            designIds={{ name: DRIVER_IDS.title, save: DRIVER_IDS.save, cancel: DRIVER_IDS.cancel }}
+            number={recordId ? (record as { no?: string } | undefined)?.no : undefined}
+            designIds={{
+              no: DRIVER_IDS.no,
+              name: DRIVER_IDS.title,
+              body: DRIVER_IDS.desc,
+              save: DRIVER_IDS.save,
+              cancel: DRIVER_IDS.cancel,
+            }}
             onClose={onClose}
             onSave={async (name, values, more) => {
               if (scenario) {

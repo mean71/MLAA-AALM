@@ -324,9 +324,7 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
     await member.getByRole('link', { name: '문서 보기 · 내보내기' }).click();
     await expect(member.getByRole('heading', { name: '테이블 목록 (4)' })).toBeVisible();
     await expect(member.getByRole('heading', { name: '그룹·계정 — 컬럼 정의 (4)' })).toBeVisible();
-    await expect(
-      member.getByRole('columnheader', { name: '물리 데이터 타입' }).first(),
-    ).toBeVisible();
+    await expect(member.getByRole('columnheader', { name: '데이터 타입' }).first()).toBeVisible();
     await expect(member.getByRole('heading', { name: '관계 (3)' })).toBeVisible();
     await shot(member, '테이블-정의서-문서');
   });
@@ -418,7 +416,7 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     await expect(panel.getByText('이름을 적어 주세요')).toBeVisible();
     await panel.getByLabel('이름', { exact: true }).fill('주문');
     await panel.getByLabel(/^물리 이름/).fill('orders');
-    await panel.getByLabel(/^유형/).selectOption('행위');
+    await panel.getByLabel(/^테이블 유형/).selectOption('행위');
     await panel.getByLabel(/^주제 영역/).fill('그룹·계정');
     expect(await unnamed(member)).toEqual([]);
     await shot(member, '테이블-만들기');
@@ -441,8 +439,8 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     await expect(second.getByLabel(/^순서/)).toHaveValue('2');
     await second.getByLabel('이름', { exact: true }).fill('주문한 계정');
     // 참조 컬럼은 테이블을 먼저 고르고 그 테이블의 컬럼을 고른다
-    await pick(second, /^참조 컬럼 — 테이블/, '계정');
-    await pick(second, /^참조 컬럼 — 컬럼/, '계정 ID');
+    await pick(second, /^FK 참조 컬럼 — 테이블/, '계정');
+    await pick(second, /^FK 참조 컬럼 — 컬럼/, '계정 ID');
     await second.getByRole('button', { name: '저장' }).click();
     await expect(columns).toContainText('주문한 계정');
     await member.getByRole('button', { name: '주문 ID 편집' }).click();
@@ -800,7 +798,7 @@ test('키와 제약 · 인덱스를 만들고 고치고 휴지통에 옮기고 �
     await member.getByRole('button', { name: '제약 더하기' }).click();
     const panel = member.getByRole('complementary', { name: '제약 더하기' });
     await panel.getByLabel('이름', { exact: true }).fill(name);
-    await panel.getByLabel(/^종류/).selectOption(kind);
+    await panel.getByLabel(/^제약 종류/).selectOption(kind);
     if (expr) await panel.getByLabel(/^CHECK 식/).fill(expr);
     if (column) await panel.getByRole('checkbox', { name: column }).check();
     if (kind === 'CHECK') await shot(member, '데이터-설계-제약-패널');
@@ -812,7 +810,7 @@ test('키와 제약 · 인덱스를 만들고 고치고 휴지통에 옮기고 �
     await member.getByRole('button', { name: '인덱스 더하기' }).click();
     const panel = member.getByRole('complementary', { name: '인덱스 더하기' });
     await panel.getByLabel('이름', { exact: true }).fill(name);
-    await panel.getByLabel(/^목적/).selectOption('조회 성능');
+    await panel.getByLabel(/^인덱스 목적/).selectOption('조회 성능');
     await panel.getByLabel(/^둔 까닭/).fill(why);
     for (const column of columns) await panel.getByRole('checkbox', { name: column }).check();
     if (columns.length > 1) await shot(member, '데이터-설계-인덱스-패널');
@@ -937,7 +935,7 @@ test('키와 제약 · 인덱스를 만들고 고치고 휴지통에 옮기고 �
     const size = member.getByRole('region', { name: '규모' });
     await expect(size).toContainText(/2\s*키 · 제약/);
     await expect(size).toContainText(/1\s*인덱스/);
-    await restore(member, base, '테이블 제약', /pk_account/);
+    await restore(member, base, '키 · 제약', /pk_account/);
     await restore(member, base, '인덱스', /ix_account__email/);
     await member.goto(`${base}?tab=overview`);
     await expect(size).toContainText(/3\s*키 · 제약/);

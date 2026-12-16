@@ -58,7 +58,7 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
         },
         {
           key: 'tbl.type',
-          label: '유형',
+          label: '테이블 유형',
           type: 'code',
           options: ['기본', '행위', '연관', '이력', '코드'],
           required: true,
@@ -105,7 +105,7 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
         { key: 'col.len', label: '길이', type: 'text', hint: '예: 200 · 12,2' },
         {
           key: 'col.fk',
-          label: '참조 컬럼',
+          label: 'FK 참조 컬럼',
           type: 'id',
           empty: '없음',
           format: named(names),
@@ -120,7 +120,7 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
       return [
         {
           key: 'tcn.kind',
-          label: '종류',
+          label: '제약 종류',
           type: 'code',
           options: ['기본 키', '유일 키', 'CHECK'],
           required: true,
@@ -137,7 +137,7 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
         },
         {
           key: 'idx.purpose',
-          label: '목적',
+          label: '인덱스 목적',
           type: 'code',
           options: ['조회 성능', '유일성·무결성', '외래 키 지원', '기타'],
         },
@@ -244,7 +244,7 @@ function columnLines(kind: DesignKind, names: Names): KindScreen['lineArrays'] {
   return [
     {
       name: COLUMN_LINES[kind],
-      label: '컬럼',
+      label: kind === 'index' ? '인덱스의 컬럼과 순서' : '제약의 컬럼과 순서',
       columns: [{ key: field, label: '컬럼', format: named(names) }],
       emptyText: '이 테이블에 컬럼이 없습니다 — 컬럼을 먼저 더하세요',
       pick: {

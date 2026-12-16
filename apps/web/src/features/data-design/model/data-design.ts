@@ -54,6 +54,12 @@ export const TABS = [
   { id: 'compare', label: '설계 ↔ 실제 DB', note: '실제 DB의 DDL과 견줌' },
 ] as const;
 export type HubTab = (typeof TABS)[number]['id'];
+/**
+ * 탭 줄에 여는 탭 — 무결성은 탭 줄에 두지 않고, 설계 ↔ 실제 DB는 관계 모델 · 테이블 정의서 보기 줄 끝의 링크로 간다.
+ * 탭 줄에 없는 탭으로 가는 줄 동작은 그리지 않는다(갈 곳이 없음). 옛 주소로 열면 화면은 그대로 열린다.
+ */
+export const BAR_TABS: readonly HubTab[] = ['overview', 'documents', 'erd', 'tables'];
+export const inBar = (tab: HubTab) => BAR_TABS.includes(tab);
 
 export const RULE_KINDS = ['사용자 정의', '개체', '참조', '도메인'] as const;
 export const WHERES = [

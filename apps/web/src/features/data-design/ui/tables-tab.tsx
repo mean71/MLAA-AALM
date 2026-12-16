@@ -542,6 +542,10 @@ export function TablesTab({ projectId }: { projectId: string }) {
           <LinkButton data-design-id="PG-DSN-21:l-doc" to={tabPath(base, 'documents')}>
             문서로 보기
           </LinkButton>
+          {/* 설계 ↔ 실제 DB는 탭이 아니라 보기 줄 끝의 링크로 간다 */}
+          <LinkButton data-design-id="PG-DSN-21:l-cmp" to={tabPath(base, 'compare')}>
+            설계 ↔ 실제 DB ›
+          </LinkButton>
           <Button
             data-design-id="PG-DSN-21:del"
             aria-pressed={panel === 'trash'}

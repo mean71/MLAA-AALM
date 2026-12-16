@@ -84,11 +84,22 @@ export function AreaMap({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2 text-md text-text-muted">
-        <span>
+        <details className="min-w-0 flex-1">
+          <summary className="cursor-pointer select-none">범례</summary>
           위가 기반, 아래로 갈수록 그 위에 얹힌 영역 · 화살표 = 위 영역을 아래 영역이 참조 · 선의
           숫자 · 굵기 = 두 영역 사이 관계 수 · 한 번 누르면 그 영역의 선만, 두 번 누르면 그 영역을
-          엶 · Shift를 누른 채 누르면 여럿 골라 「연 영역을 ERD로 보기」
-        </span>
+          엶 · Shift를 누른 채 누르면 여럿 골라 「연 영역을 ERD로 보기」 · 층은 참조 방향에서
+          계산합니다 — 한 영역이 다른 영역을 참조하면 참조되는 쪽이 위입니다.
+          {skipped
+            ? ` 건너뛰는 참조(A → C인데 A → B → C로도 이어진 것) ${skipped}개는 접어 둡니다.`
+            : ''}
+          {pairs
+            ? ` 서로 참조하는 영역 쌍 ${pairs}개는 많은 쪽을 방향으로 삼았습니다(선의 이름에 반대 방향 수).`
+            : ''}
+          {rising
+            ? ` 위로 오르는 화살표 ${rising}개 = 영역끼리 돌아가며 참조하는 고리 — 관계가 적은 쪽을 거스르는 선으로 두었습니다.`
+            : ''}
+        </details>
         {skipped ? (
           <button
             type="button"
@@ -114,6 +125,9 @@ export function AreaMap({
           else setChosen(id);
         }}
         onOpen={onOpen}
+        openAt={1}
+        minimap
+        lane={44}
         renderHead={(node) => (
           <span className="flex w-full items-center gap-2">
             <span
@@ -129,23 +143,13 @@ export function AreaMap({
         )}
         renderBody={(node, detail) =>
           detail === 'full' && node.sub ? (
-            <small className="w-full truncate text-sm text-text-muted">{node.sub}</small>
+            <small className="line-clamp-2 w-full text-sm leading-4 text-text-muted">
+              {node.sub}
+            </small>
           ) : null
         }
         {...(hits && hits.size ? { highlight: hits } : {})}
       />
-      <p className="text-md text-text-muted">
-        층은 참조 방향에서 계산합니다 — 한 영역이 다른 영역을 참조하면 참조되는 쪽이 위입니다.
-        {skipped
-          ? ` 건너뛰는 참조(A → C인데 A → B → C로도 이어진 것) ${skipped}개는 접어 둡니다.`
-          : ''}
-        {pairs
-          ? ` 서로 참조하는 영역 쌍 ${pairs}개는 많은 쪽을 방향으로 삼았습니다(선의 이름에 반대 방향 수).`
-          : ''}
-        {rising
-          ? ` 위로 오르는 화살표 ${rising}개 = 영역끼리 돌아가며 참조하는 고리 — 관계가 적은 쪽을 거스르는 선으로 두었습니다.`
-          : ''}
-      </p>
     </div>
   );
 }

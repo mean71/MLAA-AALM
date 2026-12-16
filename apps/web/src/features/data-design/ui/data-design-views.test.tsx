@@ -194,6 +194,16 @@ describe('[0048 5-7] ERD 보기 묶음 — 보기 · 데이터 모델 · 표시 
     expect(address()).toContain('lv=키');
   });
 
+  test('[0048 7-12] 규칙 걸림은 한 줄로 접혀 있고 누르면 규칙 목록을 펼친다', async () => {
+    erd('/?area=계정&lv=키');
+    const head = await screen.findByRole('button', { name: /설계 규칙/ });
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText(/셀 수 없음/)).toBeNull();
+    fireEvent.click(head);
+    expect(head.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getAllByText(/셀 수 없음/).length).toBeGreaterThan(0);
+  });
+
   test('[0048 7-12] 상자를 두 번 누르면 그 테이블을 고르고 그림 옆에 편집으로 연다', async () => {
     erd('/?area=계정&lv=이름만');
     const box = await screen.findByRole('button', { name: /^테이블a1 — / });

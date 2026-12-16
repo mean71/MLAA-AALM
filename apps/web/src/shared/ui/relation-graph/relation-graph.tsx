@@ -60,8 +60,9 @@ function Arrow({ id, color }: { id: string; color: string }) {
       viewBox="0 0 10 10"
       refX="9"
       refY="5"
-      markerWidth="7"
-      markerHeight="7"
+      markerWidth="10"
+      markerHeight="10"
+      markerUnits="userSpaceOnUse"
       orient="auto-start-reverse"
     >
       <path d="M0,0 L10,5 L0,10 z" fill={color} />
@@ -232,6 +233,10 @@ export function pathOf(points: ReadonlyArray<readonly [number, number]>, r: numb
 /** 선 번호 알약 폭 — 자릿수에 맞춤 */
 const pillWidth = (n: number) => 10 + 7 * String(n).length;
 
+/** 작은 지도 크기 상한 */
+const MINIMAP_W = 180;
+const MINIMAP_H = 120;
+
 const KEYS: Record<string, Direction> = {
   ArrowUp: 'up',
   ArrowDown: 'down',
@@ -261,6 +266,9 @@ export function RelationGraph({
   wrap,
   zoom: zoomValue,
   onZoom,
+  openAt,
+  minimap,
+  lane,
   layout: givenLayout,
   notation,
   cluster,
@@ -288,6 +296,12 @@ export function RelationGraph({
   /** 배율(0.25 ~ 2.5) — 주면 쓰는 화면이 쥐고, 없으면 부품이 쥔다(처음 100%) */
   zoom?: number;
   onZoom?: (value: number) => void;
+  /** 처음 여는 배율의 아래 한계 — 그림이 칸보다 커도 이 배율 밑으로 맞추지 않는다(예: 1 = 글이 읽히는 100%로 열고 끌어 봄). 없으면 이름이 읽히는 배율 */
+  openAt?: number;
+  /** 띠 사이 간격(띠 배치) — 없으면 72 */
+  lane?: number;
+  /** 그림이 칸보다 크면 오른쪽 아래에 작은 지도(지금 보이는 자리 · 누르면 그리로) */
+  minimap?: boolean;
   /** 다른 배치기(묶음 격자 · 나무 · 흐름)로 계산한 자리 — 주면 띠 배치를 하지 않는다 */
   layout?: GraphLayout;
   /** ③ 표기 — 선 끝 표지 */
@@ -310,8 +324,13 @@ export function RelationGraph({
     () =>
       clusterView || givenLayout
         ? null
-        : layoutGraph(nodes, edges, bands ?? [], { orientation, boxWidth, wrap }),
-    [clusterView, givenLayout, nodes, edges, bands, orientation, boxWidth, wrap],
+        : layoutGraph(nodes, edges, bands ?? [], {
+            orientation,
+            boxWidth,
+            wrap,
+            ...(lane !== undefined ? { lane } : {}),
+          }),
+    [clusterView, givenLayout, nodes, edges, bands, orientation, boxWidth, wrap, lane],
   );
   const layout = clusterView?.layout ?? givenLayout ?? banded!;
   const [showUnrouted, setShowUnrouted] = useState(false);
@@ -379,7 +398,7 @@ export function RelationGraph({
   const open = () => {
     const size = frameSize();
     if (size.width <= 0) return;
-    const next = openScale(layout, size, DETAIL_STEPS.labelOnly);
+    const next = openScale(layout, size, openAt ?? DETAIL_STEPS.labelOnly);
     setFitted({ fit: next.fit, cut: next.cut });
     setScale(next.scale);
   };
@@ -411,6 +430,28 @@ export function RelationGraph({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 칸 크기만 본다
   }, [content]);
   const fitOn = Math.abs(scale - fitted.fit) < 0.005;
+  /** 작은 지도 — 지금 보이는 칸 자리(그림 좌표) */
+  const [view, setView] = useState({ x: 0, y: 0, w: 0, h: 0 });
+  const readView = () => {
+    const el = frame.current;
+    if (!el) return;
+    setView({
+      x: el.scrollLeft / scale,
+      y: el.scrollTop / scale,
+      w: el.clientWidth / scale,
+      h: el.clientHeight / scale,
+    });
+  };
+  useEffect(readView, [scale, content]); // 배율 · 내용이 바뀔 때 다시 읽음
+  const mapOn =
+    minimap && view.w > 0 && (layout.width + 16 > view.w + 1 || layout.height + 16 > view.h + 1);
+  const mapScale = Math.min(MINIMAP_W / (layout.width + 16), MINIMAP_H / (layout.height + 16));
+  const moveTo = (x: number, y: number) => {
+    const el = frame.current;
+    if (!el) return;
+    el.scrollLeft = x * scale - el.clientWidth / 2;
+    el.scrollTop = y * scale - el.clientHeight / 2;
+  };
   /** 그림 안 어디서든 + · - · 0(맞춤) */
   const onZoomKey = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === '+' || event.key === '=') zoom(scale + 0.1);
@@ -537,327 +578,368 @@ export function RelationGraph({
           </button>
         ) : null}
       </div>
-      <div
-        ref={frame}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        className="max-h-[80vh] cursor-grab overflow-auto active:cursor-grabbing rounded-card border border-surface-border bg-surface-sunken"
-      >
-        <div style={{ width: (layout.width + 16) * scale, height: (layout.height + 16) * scale }}>
-          <div
-            role="group"
-            aria-label={alt}
-            className="relative origin-top-left"
-            style={{
-              width: layout.width + 16,
-              height: layout.height + 16,
-              padding: 8,
-              transform: `scale(${scale})`,
-            }}
-          >
-            <div className="relative" style={{ width: layout.width, height: layout.height }}>
-              <svg
-                aria-hidden="true"
-                width={layout.width}
-                height={layout.height}
-                className="absolute top-0 left-0"
-              >
-                <defs>
-                  <Arrow id={markerId('arrow', false)} color="var(--mlaa-color-text-muted)" />
-                  <Arrow id={markerId('arrow', true)} color="var(--mlaa-color-brand-primary)" />
-                  {notation?.({
-                    id: (name) => markerId(name, false),
-                    color: 'var(--mlaa-color-text-muted)',
+      <div className="relative">
+        <div
+          ref={frame}
+          onScroll={minimap ? readView : undefined}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          className="max-h-[80vh] cursor-grab overflow-auto active:cursor-grabbing rounded-card border border-surface-border bg-surface-sunken"
+        >
+          <div style={{ width: (layout.width + 16) * scale, height: (layout.height + 16) * scale }}>
+            <div
+              role="group"
+              aria-label={alt}
+              className="relative origin-top-left"
+              style={{
+                width: layout.width + 16,
+                height: layout.height + 16,
+                padding: 8,
+                transform: `scale(${scale})`,
+              }}
+            >
+              <div className="relative" style={{ width: layout.width, height: layout.height }}>
+                <svg
+                  aria-hidden="true"
+                  width={layout.width}
+                  height={layout.height}
+                  className="absolute top-0 left-0"
+                >
+                  <defs>
+                    <Arrow id={markerId('arrow', false)} color="var(--mlaa-color-text-muted)" />
+                    <Arrow id={markerId('arrow', true)} color="var(--mlaa-color-brand-primary)" />
+                    {notation?.({
+                      id: (name) => markerId(name, false),
+                      color: 'var(--mlaa-color-text-muted)',
+                    })}
+                    {notation?.({
+                      id: (name) => markerId(name, true),
+                      color: 'var(--mlaa-color-brand-primary)',
+                    })}
+                  </defs>
+                  {clusterView?.frames.map((f) => {
+                    const color = f.open ? groupColor.get(f.id) : undefined;
+                    return (
+                      <g key={f.id || 'none'}>
+                        <rect
+                          x={f.x + 0.5}
+                          y={f.y + 0.5}
+                          width={f.w - 1}
+                          height={f.h - 1}
+                          rx={8}
+                          fill="var(--mlaa-color-frame-raised)"
+                          stroke="var(--mlaa-color-surface-border)"
+                          strokeDasharray={f.open ? undefined : '6 4'}
+                        />
+                        {color ? (
+                          <rect
+                            x={f.x + 0.6}
+                            y={f.y + 0.6}
+                            width={f.w - 1.2}
+                            height={f.h - 1.2}
+                            rx={8}
+                            fill={color}
+                            fillOpacity={0.07}
+                            stroke={color}
+                            strokeOpacity={0.4}
+                            strokeWidth={1.2}
+                          />
+                        ) : null}
+                        <text
+                          x={f.x + 12}
+                          y={f.y + 18}
+                          fill={color ?? 'var(--mlaa-color-text-muted)'}
+                          fontSize="var(--mlaa-font-size-sm)"
+                          fontWeight={700}
+                        >
+                          {f.label} · {f.count}
+                        </text>
+                        {f.loose ? (
+                          <text
+                            x={f.x + 16}
+                            y={f.y + f.loose.y + 14}
+                            fill="var(--mlaa-color-text-muted)"
+                            fontSize="var(--mlaa-font-size-xs)"
+                          >
+                            {LOOSE_TITLE}
+                          </text>
+                        ) : null}
+                      </g>
+                    );
                   })}
-                  {notation?.({
-                    id: (name) => markerId(name, true),
-                    color: 'var(--mlaa-color-brand-primary)',
-                  })}
-                </defs>
-                {clusterView?.frames.map((f) => {
-                  const color = f.open ? groupColor.get(f.id) : undefined;
-                  return (
-                    <g key={f.id || 'none'}>
+                  {layout.bands.map((band) => (
+                    <g key={band.id || 'none'}>
                       <rect
-                        x={f.x + 0.5}
-                        y={f.y + 0.5}
-                        width={f.w - 1}
-                        height={f.h - 1}
+                        x={band.x + 0.5}
+                        y={band.y + 0.5}
+                        width={band.w - 1}
+                        height={band.h - 1}
                         rx={8}
                         fill="var(--mlaa-color-frame-raised)"
-                        stroke="var(--mlaa-color-surface-border)"
-                        strokeDasharray={f.open ? undefined : '6 4'}
+                        stroke="var(--mlaa-color-surface-border-strong)"
+                        strokeDasharray="6 4"
                       />
-                      {color ? (
-                        <rect
-                          x={f.x + 0.6}
-                          y={f.y + 0.6}
-                          width={f.w - 1.2}
-                          height={f.h - 1.2}
-                          rx={8}
-                          fill={color}
-                          fillOpacity={0.07}
-                          stroke={color}
-                          strokeOpacity={0.4}
-                          strokeWidth={1.2}
-                        />
-                      ) : null}
                       <text
-                        x={f.x + 12}
-                        y={f.y + 18}
-                        fill={color ?? 'var(--mlaa-color-text-muted)'}
-                        fontSize="var(--mlaa-font-size-sm)"
+                        x={band.x + 12}
+                        y={band.y + 18}
+                        fill="var(--mlaa-color-text-muted)"
+                        fontSize="var(--mlaa-font-size-md)"
                         fontWeight={700}
                       >
-                        {f.label} · {f.count}
+                        {band.label}
                       </text>
-                      {f.loose ? (
-                        <text
-                          x={f.x + 16}
-                          y={f.y + f.loose.y + 14}
-                          fill="var(--mlaa-color-text-muted)"
-                          fontSize="var(--mlaa-font-size-xs)"
-                        >
-                          {LOOSE_TITLE}
-                        </text>
-                      ) : null}
                     </g>
-                  );
-                })}
-                {layout.bands.map((band) => (
-                  <g key={band.id || 'none'}>
-                    <rect
-                      x={band.x + 0.5}
-                      y={band.y + 0.5}
-                      width={band.w - 1}
-                      height={band.h - 1}
-                      rx={8}
-                      fill="var(--mlaa-color-frame-raised)"
-                      stroke="var(--mlaa-color-surface-border-strong)"
-                      strokeDasharray="6 4"
-                    />
-                    <text
-                      x={band.x + 12}
-                      y={band.y + 18}
-                      fill="var(--mlaa-color-text-muted)"
-                      fontSize="var(--mlaa-font-size-md)"
-                      fontWeight={700}
-                    >
-                      {band.label}
-                    </text>
-                  </g>
-                ))}
-                {layout.edges.map((edge) => {
-                  const on = near.edges.has(edge.id);
-                  const stressed = emphasis
-                    ? (emphasis.edges?.has(edge.id) ??
-                      (emphasis.nodes.has(edge.from) && emphasis.nodes.has(edge.to)))
-                    : false;
-                  const dim = (selected !== null && !on) || (emphasis !== undefined && !stressed);
-                  const width = (on ? 2 : 1.25) + Math.min(4, Math.log2(edge.weight ?? 1));
-                  return (
-                    <g key={edge.id} opacity={dim ? 0.25 : 1}>
-                      <path
-                        data-graph-edge={edge.id}
-                        d={pathOf(edge.points, curve ? 10 : 0)}
-                        fill="none"
-                        stroke={
-                          on
-                            ? 'var(--mlaa-color-brand-primary)'
-                            : edge.warn
-                              ? 'var(--mlaa-color-tone-review-fg)'
-                              : 'var(--mlaa-color-text-muted)'
-                        }
-                        strokeWidth={width}
-                        strokeDasharray={edge.warn ? '2 5' : edge.marks?.dashed ? '5 4' : undefined}
-                        strokeLinecap={edge.warn ? 'round' : undefined}
-                        markerStart={markerUrl(edge.marks?.start, on)}
-                        markerEnd={markerUrl(
-                          edge.marks?.end === undefined ? 'arrow' : edge.marks.end,
-                          on,
-                        )}
-                      />
-                      {edge.number ? (
-                        <>
-                          <rect
-                            x={edge.at[0] - pillWidth(edge.number) / 2}
-                            y={edge.at[1] - 8}
-                            width={pillWidth(edge.number)}
-                            height={16}
-                            rx={8}
-                            fill="var(--mlaa-color-surface-raised)"
-                            stroke={
-                              on
-                                ? 'var(--mlaa-color-brand-primary)'
+                  ))}
+                  {layout.edges.map((edge) => {
+                    const on = near.edges.has(edge.id);
+                    const stressed = emphasis
+                      ? (emphasis.edges?.has(edge.id) ??
+                        (emphasis.nodes.has(edge.from) && emphasis.nodes.has(edge.to)))
+                      : false;
+                    const dim = (selected !== null && !on) || (emphasis !== undefined && !stressed);
+                    const width = (on ? 2 : 1.25) + Math.min(4, Math.log2(edge.weight ?? 1));
+                    return (
+                      <g key={edge.id} opacity={dim ? 0.25 : 1}>
+                        <path
+                          data-graph-edge={edge.id}
+                          d={pathOf(edge.points, curve ? 10 : 0)}
+                          fill="none"
+                          stroke={
+                            on
+                              ? 'var(--mlaa-color-brand-primary)'
+                              : edge.warn
+                                ? 'var(--mlaa-color-tone-review-fg)'
                                 : 'var(--mlaa-color-text-muted)'
-                            }
-                          />
+                          }
+                          strokeWidth={width}
+                          strokeDasharray={
+                            edge.warn ? '2 5' : edge.marks?.dashed ? '5 4' : undefined
+                          }
+                          strokeLinecap={edge.warn ? 'round' : undefined}
+                          markerStart={markerUrl(edge.marks?.start, on)}
+                          markerEnd={markerUrl(
+                            edge.marks?.end === undefined ? 'arrow' : edge.marks.end,
+                            on,
+                          )}
+                        />
+                        {edge.number ? (
+                          <>
+                            <rect
+                              x={edge.at[0] - pillWidth(edge.number) / 2}
+                              y={edge.at[1] - 8}
+                              width={pillWidth(edge.number)}
+                              height={16}
+                              rx={8}
+                              fill="var(--mlaa-color-surface-raised)"
+                              stroke={
+                                on
+                                  ? 'var(--mlaa-color-brand-primary)'
+                                  : 'var(--mlaa-color-text-muted)'
+                              }
+                            />
+                            <text
+                              x={edge.at[0]}
+                              y={edge.at[1] + 3.5}
+                              textAnchor="middle"
+                              fontSize="var(--mlaa-font-size-xs)"
+                              fontWeight={700}
+                              fill="var(--mlaa-color-text-default)"
+                            >
+                              {edge.number}
+                            </text>
+                          </>
+                        ) : null}
+                        {showShort && edge.short ? (
                           <text
-                            x={edge.at[0]}
-                            y={edge.at[1] + 3.5}
-                            textAnchor="middle"
+                            x={edge.at[0] + 12}
+                            y={edge.at[1] + 4}
                             fontSize="var(--mlaa-font-size-xs)"
-                            fontWeight={700}
                             fill="var(--mlaa-color-text-default)"
+                            stroke="var(--mlaa-color-surface-sunken)"
+                            strokeWidth={3}
+                            paintOrder="stroke"
                           >
-                            {edge.number}
+                            {edge.short.length > 16 ? edge.short.slice(0, 15) + '…' : edge.short}
                           </text>
+                        ) : null}
+                      </g>
+                    );
+                  })}
+                </svg>
+                {clusterView?.frames.map((f) =>
+                  f.links.length || f.folded ? (
+                    <div
+                      key={`chips-${f.id}`}
+                      className="absolute flex flex-wrap items-center gap-1 text-xs text-text-muted"
+                      style={{ left: f.x + 12, top: f.y + 24, maxWidth: f.w - 24 }}
+                    >
+                      {f.folded ? <span>접은 상자 {f.folded}</span> : null}
+                      {f.links.slice(0, 3).map((link) =>
+                        cluster?.onOpenGroups ? (
+                          <button
+                            key={link.id}
+                            type="button"
+                            onClick={() => cluster.onOpenGroups?.([f.id, link.id])}
+                            className="rounded-sm border border-surface-border bg-surface-raised px-1 hover:bg-state-hover"
+                          >
+                            ↔ {link.label} {link.count}
+                          </button>
+                        ) : (
+                          <span
+                            key={link.id}
+                            className="rounded-sm border border-surface-border bg-surface-raised px-1"
+                          >
+                            ↔ {link.label} {link.count}
+                          </span>
+                        ),
+                      )}
+                      {f.links.length > 3 ? <span>외 {f.links.length - 3}</span> : null}
+                    </div>
+                  ) : null,
+                )}
+                {layout.nodes.map((node) => {
+                  const on = node.id === selected;
+                  const neighbor = near.nodes.has(node.id);
+                  const dim =
+                    (selected !== null && !on && !neighbor) ||
+                    (emphasis !== undefined && !emphasis.nodes.has(node.id));
+                  const hit =
+                    (highlight?.has(node.id) ?? false) ||
+                    (showUnrouted && unroutedEnds.has(node.id));
+                  return (
+                    <button
+                      key={node.id}
+                      ref={(el) => {
+                        if (el) boxes.current.set(node.id, el);
+                        else boxes.current.delete(node.id);
+                      }}
+                      type="button"
+                      data-graph-node={node.id}
+                      tabIndex={node.id === current ? 0 : -1}
+                      aria-pressed={on}
+                      aria-label={`${node.label} — ${node.kind}${node.sub ? ' · ' + node.sub : ''}${node.mark ? ' · ' + node.mark : ''}${node.tags?.length ? ' · ' + node.tags.join(' · ') : ''}`}
+                      onClick={(event) =>
+                        choose(on && !event.shiftKey ? null : node.id, { shift: event.shiftKey })
+                      }
+                      onDoubleClick={onOpen ? () => onOpen(node.id) : undefined}
+                      onFocus={() => setFocus(node.id)}
+                      onKeyDown={(event) => onKey(event, node.id)}
+                      className={cn(
+                        'absolute flex flex-col items-start gap-0.5 overflow-hidden rounded-md border px-2 py-1 text-left shadow-sm transition-opacity',
+                        renderBody ? 'justify-start' : 'justify-center',
+                        TONE[node.tone ?? 'plain'],
+                        on && 'border-brand-primary',
+                        hit && 'border-2 border-tone-review-border',
+                        dim && 'opacity-30',
+                      )}
+                      style={{
+                        left: node.x,
+                        top: node.y,
+                        width: node.w,
+                        height: node.h,
+                        ...(node.stripe ? { borderTop: `3px solid ${node.stripe}` } : {}),
+                        ...(node.ring
+                          ? { outline: `1.5px dashed ${node.ring}`, outlineOffset: 2 }
+                          : {}),
+                        ...(on
+                          ? {
+                              boxShadow:
+                                '0 0 0 2px color-mix(in srgb, var(--mlaa-color-brand-primary) 35%, transparent)',
+                            }
+                          : {}),
+                      }}
+                    >
+                      {detail === 'box' ? null : renderHead ? (
+                        renderHead(node)
+                      ) : (
+                        <span className="flex w-full items-center gap-1">
+                          <b className="truncate text-md text-text-strong">{node.label}</b>
+                          {node.mark ? (
+                            <span className="ml-auto shrink-0 rounded-sm border border-tone-warning-border bg-tone-warning-bg px-1 text-xs text-tone-warning-fg">
+                              미정
+                            </span>
+                          ) : null}
+                        </span>
+                      )}
+                      {renderBody ? (
+                        renderBody(node, detail)
+                      ) : (
+                        <>
+                          {detail === 'full' ? (
+                            <small className="w-full truncate text-sm text-text-muted">
+                              [{node.kind}]
+                            </small>
+                          ) : null}
+                          {detail === 'full' && node.sub ? (
+                            <small className="w-full truncate text-sm text-text-default">
+                              {node.sub}
+                            </small>
+                          ) : null}
                         </>
+                      )}
+                      {detail === 'full' && node.tags?.length ? (
+                        clusterView ? (
+                          node.tags.map((tag, index) => (
+                            <small
+                              key={tag}
+                              className={cn(
+                                'w-full whitespace-nowrap text-xs leading-4 text-text-muted',
+                                index === 0 && 'border-t border-dotted border-surface-divider',
+                              )}
+                            >
+                              {tag}
+                            </small>
+                          ))
+                        ) : (
+                          <small className="w-full truncate text-xs text-text-muted">
+                            {node.tags.join(' · ')}
+                          </small>
+                        )
                       ) : null}
-                      {showShort && edge.short ? (
-                        <text
-                          x={edge.at[0] + 12}
-                          y={edge.at[1] + 4}
-                          fontSize="var(--mlaa-font-size-xs)"
-                          fill="var(--mlaa-color-text-default)"
-                          stroke="var(--mlaa-color-surface-sunken)"
-                          strokeWidth={3}
-                          paintOrder="stroke"
-                        >
-                          {edge.short.length > 16 ? edge.short.slice(0, 15) + '…' : edge.short}
-                        </text>
-                      ) : null}
-                    </g>
+                    </button>
                   );
                 })}
-              </svg>
-              {clusterView?.frames.map((f) =>
-                f.links.length || f.folded ? (
-                  <div
-                    key={`chips-${f.id}`}
-                    className="absolute flex flex-wrap items-center gap-1 text-xs text-text-muted"
-                    style={{ left: f.x + 12, top: f.y + 24, maxWidth: f.w - 24 }}
-                  >
-                    {f.folded ? <span>접은 상자 {f.folded}</span> : null}
-                    {f.links.slice(0, 3).map((link) =>
-                      cluster?.onOpenGroups ? (
-                        <button
-                          key={link.id}
-                          type="button"
-                          onClick={() => cluster.onOpenGroups?.([f.id, link.id])}
-                          className="rounded-sm border border-surface-border bg-surface-raised px-1 hover:bg-state-hover"
-                        >
-                          ↔ {link.label} {link.count}
-                        </button>
-                      ) : (
-                        <span
-                          key={link.id}
-                          className="rounded-sm border border-surface-border bg-surface-raised px-1"
-                        >
-                          ↔ {link.label} {link.count}
-                        </span>
-                      ),
-                    )}
-                    {f.links.length > 3 ? <span>외 {f.links.length - 3}</span> : null}
-                  </div>
-                ) : null,
-              )}
-              {layout.nodes.map((node) => {
-                const on = node.id === selected;
-                const neighbor = near.nodes.has(node.id);
-                const dim =
-                  (selected !== null && !on && !neighbor) ||
-                  (emphasis !== undefined && !emphasis.nodes.has(node.id));
-                const hit =
-                  (highlight?.has(node.id) ?? false) || (showUnrouted && unroutedEnds.has(node.id));
-                return (
-                  <button
-                    key={node.id}
-                    ref={(el) => {
-                      if (el) boxes.current.set(node.id, el);
-                      else boxes.current.delete(node.id);
-                    }}
-                    type="button"
-                    data-graph-node={node.id}
-                    tabIndex={node.id === current ? 0 : -1}
-                    aria-pressed={on}
-                    aria-label={`${node.label} — ${node.kind}${node.sub ? ' · ' + node.sub : ''}${node.mark ? ' · ' + node.mark : ''}${node.tags?.length ? ' · ' + node.tags.join(' · ') : ''}`}
-                    onClick={(event) =>
-                      choose(on && !event.shiftKey ? null : node.id, { shift: event.shiftKey })
-                    }
-                    onDoubleClick={onOpen ? () => onOpen(node.id) : undefined}
-                    onFocus={() => setFocus(node.id)}
-                    onKeyDown={(event) => onKey(event, node.id)}
-                    className={cn(
-                      'absolute flex flex-col items-start gap-0.5 overflow-hidden rounded-md border px-2 py-1 text-left shadow-sm transition-opacity',
-                      renderBody ? 'justify-start' : 'justify-center',
-                      TONE[node.tone ?? 'plain'],
-                      on && 'border-brand-primary',
-                      hit && 'border-2 border-tone-review-border',
-                      dim && 'opacity-30',
-                    )}
-                    style={{
-                      left: node.x,
-                      top: node.y,
-                      width: node.w,
-                      height: node.h,
-                      ...(node.stripe ? { borderTop: `3px solid ${node.stripe}` } : {}),
-                      ...(node.ring
-                        ? { outline: `1.5px dashed ${node.ring}`, outlineOffset: 2 }
-                        : {}),
-                      ...(on
-                        ? {
-                            boxShadow:
-                              '0 0 0 2px color-mix(in srgb, var(--mlaa-color-brand-primary) 35%, transparent)',
-                          }
-                        : {}),
-                    }}
-                  >
-                    {detail === 'box' ? null : renderHead ? (
-                      renderHead(node)
-                    ) : (
-                      <span className="flex w-full items-center gap-1">
-                        <b className="truncate text-md text-text-strong">{node.label}</b>
-                        {node.mark ? (
-                          <span className="ml-auto shrink-0 rounded-sm border border-tone-warning-border bg-tone-warning-bg px-1 text-xs text-tone-warning-fg">
-                            미정
-                          </span>
-                        ) : null}
-                      </span>
-                    )}
-                    {renderBody ? (
-                      renderBody(node, detail)
-                    ) : (
-                      <>
-                        {detail === 'full' ? (
-                          <small className="w-full truncate text-sm text-text-muted">
-                            [{node.kind}]
-                          </small>
-                        ) : null}
-                        {detail === 'full' && node.sub ? (
-                          <small className="w-full truncate text-sm text-text-default">
-                            {node.sub}
-                          </small>
-                        ) : null}
-                      </>
-                    )}
-                    {detail === 'full' && node.tags?.length ? (
-                      clusterView ? (
-                        node.tags.map((tag, index) => (
-                          <small
-                            key={tag}
-                            className={cn(
-                              'w-full whitespace-nowrap text-xs leading-4 text-text-muted',
-                              index === 0 && 'border-t border-dotted border-surface-divider',
-                            )}
-                          >
-                            {tag}
-                          </small>
-                        ))
-                      ) : (
-                        <small className="w-full truncate text-xs text-text-muted">
-                          {node.tags.join(' · ')}
-                        </small>
-                      )
-                    ) : null}
-                  </button>
-                );
-              })}
+              </div>
             </div>
           </div>
         </div>
+        {mapOn ? (
+          <svg
+            role="img"
+            aria-label="작은 지도 — 누르면 그 자리로 옮김"
+            data-graph-minimap=""
+            width={(layout.width + 16) * mapScale}
+            height={(layout.height + 16) * mapScale}
+            className="absolute right-2 bottom-2 cursor-pointer rounded-md border border-surface-border bg-surface-raised shadow-sm"
+            onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              moveTo((event.clientX - box.left) / mapScale, (event.clientY - box.top) / mapScale);
+            }}
+          >
+            {layout.nodes.map((n) => (
+              <rect
+                key={n.id}
+                x={(n.x + 8) * mapScale}
+                y={(n.y + 8) * mapScale}
+                width={Math.max(1, n.w * mapScale)}
+                height={Math.max(1, n.h * mapScale)}
+                fill="var(--mlaa-color-text-muted)"
+                fillOpacity={0.5}
+              />
+            ))}
+            <rect
+              x={view.x * mapScale}
+              y={view.y * mapScale}
+              width={view.w * mapScale}
+              height={view.h * mapScale}
+              fill="none"
+              stroke="var(--mlaa-color-brand-primary)"
+              strokeWidth={1.5}
+            />
+          </svg>
+        ) : null}
       </div>
     </figure>
   );

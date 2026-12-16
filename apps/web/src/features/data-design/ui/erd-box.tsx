@@ -105,7 +105,10 @@ export function visibleRows(rows: readonly ErdRow[], mode: NameMode): ErdRow[] {
   return [...rows];
 }
 
-/** 상자 칸 폭 · 크기 — 높이 = 머리 46(이름 · 둘째 줄) + (줄이 있으면 칸 머리 16 + 줄 수 × 18 + 6) */
+/** 한쪽 모델에만 있음 띠 — 머리 바로 아래 한 줄 */
+const BAND = 18;
+
+/** 상자 칸 폭 · 크기 — 높이 = 머리 46(이름 · 둘째 줄) + (한쪽에만 있으면 띠 18) + (줄이 있으면 칸 머리 16 + 줄 수 × 18 + 6) */
 export function erdBoxLayout(
   node: GraphNode,
   head: ErdHead,
@@ -133,7 +136,7 @@ export function erdBoxLayout(
     // 머리 좌우가 아래 칸 경계에 들도록 넓힘
     const left = textWidth(head.logical, 14) + 16;
     const right =
-      textWidth(head.missing ?? (head.physical || '물리 이름 미정'), 13) +
+      textWidth(head.missing ? head.physical || '—' : head.physical || '물리 이름 미정', 13) +
       16 +
       (head.rules?.length ? 12 : 0);
     if (left > KEY + c1 + c2) c1 += Math.ceil(left - KEY - c1 - c2);
@@ -149,13 +152,14 @@ export function erdBoxLayout(
     }
     cols = [KEY, fit(c1, 230, 14), c2 ? fit(c2, 150, 16) : 0];
   }
-  const badge = head.missing ? textWidth(head.missing, 11) + 16 : node.mark ? 48 : 0;
+  const badge = node.mark ? 48 : 0;
   const dot = head.rules?.length ? 12 : 0;
   const label = textWidth(node.label, 14) + (mode === '둘다' ? 0 : badge + dot) + 8;
   const sub = textWidth(`${node.key ?? ''} · ${node.sub ?? node.kind}`, 12) + 8;
   const table = rows.length ? cols.reduce((a, b) => a + b, 0) : 0;
   const w = Math.max(WIDTH_MIN, Math.ceil(Math.max(table, label, sub) + FRAME));
-  const h = HEAD + (rows.length ? COL_HEAD + rows.length * ROW + PAD_Y : 0);
+  const h =
+    HEAD + (head.missing ? BAND : 0) + (rows.length ? COL_HEAD + rows.length * ROW + PAD_Y : 0);
   return { cols, w, h, rows };
 }
 
@@ -178,11 +182,7 @@ export function ErdBoxHead({
     return (
       <span className="flex w-full items-center gap-1">
         <b className="truncate text-md text-text-strong">{node.label}</b>
-        {head.missing ? (
-          <span className="ml-auto shrink-0 rounded-sm border border-tone-review-border bg-tone-review-bg px-1 text-xs font-bold text-tone-review-fg">
-            {head.missing}
-          </span>
-        ) : node.mark ? (
+        {node.mark ? (
           <span className="ml-auto shrink-0 rounded-sm border border-tone-warning-border bg-tone-warning-bg px-1 text-xs text-tone-warning-fg">
             미정
           </span>
@@ -200,9 +200,9 @@ export function ErdBoxHead({
       }}
     >
       <b className="truncate text-md text-text-strong">{head.logical}</b>
-      {head.missing ? (
-        <span className="truncate border-l border-dashed border-tone-review-border pl-1 text-sm font-bold text-tone-review-fg">
-          {head.missing}
+      {head.missing === '물리에 없음' ? (
+        <span className="truncate border-l border-surface-divider pl-1 text-sm text-text-muted">
+          —
         </span>
       ) : head.physical ? (
         <b className="truncate border-l border-surface-divider pl-1 font-mono text-sm text-text-strong">
@@ -224,11 +224,14 @@ export function ErdBoxBody({
   layout,
   mode,
   detail,
+  missing,
 }: {
   node: GraphNode;
   layout: ErdLayout;
   mode: NameMode;
   detail: 'box' | 'label' | 'full';
+  /** 한쪽 모델에만 있음 — 머리 바로 아래 주황 띠 */
+  missing?: '물리에 없음' | '논리에 없음' | undefined;
 }) {
   if (detail !== 'full') return null;
   const both = mode === '둘다';
@@ -252,6 +255,14 @@ export function ErdBoxBody({
         {node.key ? `${node.key} · ` : ''}
         {node.sub ?? node.kind}
       </small>
+      {missing ? (
+        <span
+          data-erd-missing=""
+          className="-mx-2 h-[18px] w-[calc(100%+1rem)] border-y border-tone-review-border bg-tone-review-bg px-2 text-xs leading-4 font-bold text-tone-review-fg"
+        >
+          {missing}
+        </span>
+      ) : null}
       {layout.rows.length ? (
         <span className="-mx-2 flex w-[calc(100%+1rem)] flex-col border-t border-surface-divider text-xs">
           <span

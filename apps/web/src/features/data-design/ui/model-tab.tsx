@@ -82,6 +82,8 @@ export function ModelTab({ projectId }: { projectId: string }) {
   const selected = search.get('sel');
   /** 그림 옆에서 편집으로 연 테이블 — 상자를 두 번 눌러 연다 */
   const editTable = search.get('edit');
+  /** 규칙 걸림 목록 — 한 줄 요약으로 접어 두고, 규칙을 고른 주소로 오면 펼침 */
+  const [rulesOpen, setRulesOpen] = useState(() => Boolean(search.get('rule')));
   const keyword = (search.get('q') ?? '').trim();
   const change = (apply: (next: URLSearchParams) => void, replace = false) => {
     const next = new URLSearchParams(search);
@@ -349,6 +351,19 @@ export function ModelTab({ projectId }: { projectId: string }) {
         </span>
       </div>
       <div className="mb-3 flex flex-wrap items-end gap-3">
+        <span data-design-id="PG-DSN-20:view" role="group" aria-label="보기" className="flex pb-1">
+          {(['ERD', '표'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={asTable === (value === '표')}
+              onClick={() => set('view', value === '표' ? '표' : '')}
+              className={pill(asTable === (value === '표'))}
+            >
+              {value === 'ERD' ? 'ERD' : '관계 표'}
+            </button>
+          ))}
+        </span>
         <span data-design-id="PG-DSN-20:lv" role="group" aria-label="자세함" className="flex pb-1">
           {LEVELS.map((value) => (
             <button
@@ -360,19 +375,6 @@ export function ModelTab({ projectId }: { projectId: string }) {
               className={pill(level === value)}
             >
               {LEVEL_LABEL[value]}
-            </button>
-          ))}
-        </span>
-        <span data-design-id="PG-DSN-20:view" role="group" aria-label="보기" className="flex pb-1">
-          {(['ERD', '표'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={asTable === (value === '표')}
-              onClick={() => set('view', value === '표' ? '표' : '')}
-              className={pill(asTable === (value === '표'))}
-            >
-              {value === 'ERD' ? 'ERD' : '관계 표'}
             </button>
           ))}
         </span>
@@ -500,11 +502,16 @@ export function ModelTab({ projectId }: { projectId: string }) {
           ) : null}
         </ul>
       ) : null}
-      <p data-design-id="PG-DSN-20:d-legend" className="mb-3 text-md text-text-muted">
+      <details
+        data-design-id="PG-DSN-20:d-legend"
+        hidden={level === '영역'}
+        className="mb-3 text-md text-text-muted"
+      >
+        <summary className="cursor-pointer select-none">범례</summary>
         {level === '영역'
           ? '상자 = 주제 영역(테이블 수 · 영역 안 관계 수 · 다른 영역과 잇는 관계 수)'
           : '상자 = 연 영역의 테이블 · 「→ 영역 이름」 = 영역 밖과 이어진 관계(이어진 영역마다 한 줄) · 경고 색 점선 = 외래 키 없는 관계 · 선 끝: 한 줄 = 하나 · 갈래 = 여럿 · 빈 동그라미 = 부모 없이 있을 수 있음 · 점선 = 비식별 · 상자 오른쪽 고리 = 자기 참조 · 「← 상위 유형 이름」 = 하위 유형 · 선의 번호 = 아래 관계 표의 번호'}
-      </p>
+      </details>
       {level === '영역' && !asTable ? (
         <section aria-label="주제 영역 지도" data-design-id="PG-DSN-20:d-map">
           {!whole.data ? (
@@ -545,44 +552,49 @@ export function ModelTab({ projectId }: { projectId: string }) {
               aria-label="설계 규칙 걸림"
               className="mb-2 flex flex-wrap items-center gap-1 text-md"
             >
-              <b
-                className={
+              <button
+                type="button"
+                aria-expanded={rulesOpen}
+                onClick={() => setRulesOpen((on) => !on)}
+                className={cn(
+                  'rounded-md px-1 font-bold hover:bg-state-hover',
                   checks.noKeyLines.size || checks.rules.some((r) => r.tables?.size)
                     ? 'text-tone-warning-fg'
-                    : 'text-text-muted'
-                }
+                    : 'text-text-muted',
+                )}
               >
-                {ruleSummary(checks)}
-              </b>
-              {checks.rules.map((rule) =>
-                rule.tables === null ? (
-                  <span
-                    key={rule.name}
-                    className="rounded-sm border border-dashed border-surface-border px-1.5 text-sm text-text-muted"
-                    title="응답에 이 규칙을 셀 칸(인덱스 · 유일 제약)이 없어 세지 않습니다 — 0이 아닙니다"
-                  >
-                    {rule.name} · 셀 수 없음
-                  </span>
-                ) : rule.tables.size ? (
-                  <button
-                    key={rule.name}
-                    type="button"
-                    aria-pressed={ruleName === rule.name}
-                    title="걸린 상자만 강조하고 나머지를 흐립니다 — 다시 누르면 풂 · 고치는 곳: 테이블 정의서"
-                    onClick={() =>
-                      change((next) => {
-                        next.delete('diff');
-                        if (ruleName === rule.name) next.delete('rule');
-                        else next.set('rule', rule.name);
-                      })
-                    }
-                    className={pill(ruleName === rule.name)}
-                  >
-                    {rule.name} {rule.tables.size}
-                    {rule.partial ? ' 이상' : ''}
-                  </button>
-                ) : null,
-              )}
+                {ruleSummary(checks)} {rulesOpen ? '▴' : '▾'}
+              </button>
+              {rulesOpen &&
+                checks.rules.map((rule) =>
+                  rule.tables === null ? (
+                    <span
+                      key={rule.name}
+                      className="rounded-sm border border-dashed border-surface-border px-1.5 text-sm text-text-muted"
+                      title="응답에 이 규칙을 셀 칸(인덱스 · 유일 제약)이 없어 세지 않습니다 — 0이 아닙니다"
+                    >
+                      {rule.name} · 셀 수 없음
+                    </span>
+                  ) : rule.tables.size ? (
+                    <button
+                      key={rule.name}
+                      type="button"
+                      aria-pressed={ruleName === rule.name}
+                      title="걸린 상자만 강조하고 나머지를 흐립니다 — 다시 누르면 풂 · 고치는 곳: 테이블 정의서"
+                      onClick={() =>
+                        change((next) => {
+                          next.delete('diff');
+                          if (ruleName === rule.name) next.delete('rule');
+                          else next.set('rule', rule.name);
+                        })
+                      }
+                      className={pill(ruleName === rule.name)}
+                    >
+                      {rule.name} {rule.tables.size}
+                      {rule.partial ? ' 이상' : ''}
+                    </button>
+                  ) : null,
+                )}
               {diff && !emphasis ? (
                 <span role="status" className="text-sm text-text-muted">
                   · 논리 관계와 물리 외래 키가 어긋난 것 없음
@@ -612,9 +624,12 @@ export function ModelTab({ projectId }: { projectId: string }) {
                   layout={layouts.get(node.id)!}
                   mode={mode}
                   detail={detailLevel}
+                  missing={heads.get(node.id)?.missing}
                 />
               )}
               notation={erdNotation}
+              openAt={1}
+              minimap
               selected={selected && drawn.boxes.some((b) => b.id === selected) ? selected : null}
               onSelect={(id) => set('sel', id ?? '')}
               // 두 번 누름(고른 상자에서 Enter) — 그림 옆에 그 테이블 카드를 편집으로 연다
@@ -791,12 +806,12 @@ export function ModelTab({ projectId }: { projectId: string }) {
               },
               {
                 key: 'opt',
-                header: '자식의 부모',
+                header: '선택성(부모 쪽)',
                 cell: (row) => parentNeed(row.relation.field_values),
               },
               {
                 key: 'ident',
-                header: '식별',
+                header: '식별 여부',
                 // 「비식별」이 「비식 / 별」로 끊기지 않게
                 className: 'whitespace-nowrap',
                 cell: (row) => (row.relation.field_values?.['trl.ident'] ? '식별' : '비식별'),

@@ -241,6 +241,8 @@ export function ArchitectureDriversPage({ projectId }: { projectId: string }) {
                   setWriting(null);
                   setRemoving(null);
                   setPicked(null);
+                  // 휴지통 보기에서 복원할 수 있으니 앞 알림의 [되돌리기]는 거둔다(같은 기록을 두 번 꺼내지 않게)
+                  setNotice(null);
                   setBin(!bin);
                 }}
                 className={cn(

@@ -328,4 +328,5 @@ test('드라이버 — 제약을 휴지통으로 옮기면 그 자리에서 되�
   expect(await screen.findByText('옛 망 규칙')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '복원 — CNS-0002' })).toBeInTheDocument();
   expect(screen.queryByText('사내 망에서만 연다')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '되돌리기' })).not.toBeInTheDocument();
 });

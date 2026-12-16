@@ -295,11 +295,16 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
             rowKey={(row) => row.label}
             emptyText="세는 중…"
             columns={[
-              { key: 'label', header: '대조', cell: (row) => row.label },
+              {
+                key: 'label',
+                header: '대조',
+                className: 'whitespace-nowrap',
+                cell: (row) => row.label,
+              },
               {
                 key: 'value',
                 header: '반영 수 / 전체',
-                className: 'min-w-48',
+                className: 'w-full min-w-28',
                 cell: (row) => (
                   <span className="grid grid-cols-[1fr_auto] items-center gap-3">
                     <Meter value={row.value} total={row.total} label={row.label} />
@@ -327,6 +332,7 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
               {
                 key: 'go',
                 header: '줄 동작',
+                className: 'whitespace-nowrap',
                 cell: (row) => (
                   <Link
                     to={reflectTo[reflect.indexOf(row)] ?? tabPath(base, 'tables')}

@@ -128,9 +128,10 @@ const RECORD_PATHS: Readonly<Record<string, string>> = {
 };
 
 /** 잇기 칸의 화면 설계 항목 ID(종류 · 이을 기록 · 잇기 단추) — 쓰는 화면이 준다 */
+/** 잇기 칸의 설계 표지 — 화면 설계에 그 칸이 따로 없으면(종류 · 대상) 비워 둔다 */
 interface LinkFormIds {
-  kind: string;
-  target: string;
+  kind?: string;
+  target?: string;
   link: string;
 }
 

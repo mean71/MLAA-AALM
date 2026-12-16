@@ -194,6 +194,15 @@ describe('[0048 5-7] ERD 보기 묶음 — 보기 · 데이터 모델 · 표시 
     expect(address()).toContain('lv=키');
   });
 
+  test('[0048 7-12] 상자를 두 번 누르면 그 테이블을 고르고 그림 옆에 편집으로 연다', async () => {
+    erd('/?area=계정&lv=이름만');
+    const box = await screen.findByRole('button', { name: /^테이블a1 — / });
+    fireEvent.doubleClick(box);
+    expect(address()).toMatch(/sel=a1/);
+    expect(address()).toMatch(/edit=a1/);
+    expect(screen.queryByRole('complementary', { name: '고른 테이블' })).toBeNull();
+  });
+
   test('[0048 7-8] 사람이 고른 수준이 주소에 있으면 큰 영역이어도 그대로', () => {
     erd('/?area=주문&lv=전체');
     expect(pressed('자세함')).toEqual(['전체']);

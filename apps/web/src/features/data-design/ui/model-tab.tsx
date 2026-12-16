@@ -19,6 +19,7 @@ import { ERD_HUB, ErdBoxBody, ErdBoxHead, erdBoxLayout, erdRows, type ErdLayout 
 import { scopeToOpenAreas } from '../model/erd-scope';
 import { erdChecks, ruleSummary, RULE_TOTAL } from '../model/erd-checks';
 import { AreaMap } from './area-map';
+import { TableEditPanel } from './table-edit-panel';
 import {
   columnDetail,
   columnName,
@@ -70,6 +71,8 @@ export function ModelTab({ projectId }: { projectId: string }) {
   const mode: NameMode = nameModeOf(search.get('nm'));
   const asTable = search.get('view') === '표';
   const selected = search.get('sel');
+  /** 그림 옆에서 편집으로 연 테이블 — 상자를 두 번 눌러 연다 */
+  const editTable = search.get('edit');
   const keyword = (search.get('q') ?? '').trim();
   const change = (apply: (next: URLSearchParams) => void, replace = false) => {
     const next = new URLSearchParams(search);
@@ -578,27 +581,43 @@ export function ModelTab({ projectId }: { projectId: string }) {
               notation={erdNotation}
               selected={selected && drawn.boxes.some((b) => b.id === selected) ? selected : null}
               onSelect={(id) => set('sel', id ?? '')}
+              // 두 번 누름(고른 상자에서 Enter) — 그림 옆에 그 테이블 카드를 편집으로 연다
+              onOpen={(id) =>
+                change((next) => {
+                  next.set('sel', id);
+                  next.set('edit', id);
+                })
+              }
               {...(shownHits ? { highlight: shownHits } : {})}
             />
           </section>
-          <aside
-            aria-label="고른 테이블"
-            className="rounded-card border border-surface-border bg-surface-raised p-3 text-md"
-          >
-            {chosen ? (
-              <ChosenTable
-                table={chosen}
-                lines={graph.lines}
-                names={names}
-                mode={mode}
-                href={tablePath(base, chosen.id)}
-              />
-            ) : (
-              <p className="text-text-muted">
-                상자를 누르거나 화살표로 옮겨 Enter를 누르면 그 테이블의 관계를 여기서 봅니다
-              </p>
-            )}
-          </aside>
+          {editTable && names.has(editTable) ? (
+            <TableEditPanel
+              projectId={projectId}
+              tableId={editTable}
+              onClose={() => set('edit', '')}
+            />
+          ) : (
+            <aside
+              aria-label="고른 테이블"
+              className="rounded-card border border-surface-border bg-surface-raised p-3 text-md"
+            >
+              {chosen ? (
+                <ChosenTable
+                  table={chosen}
+                  lines={graph.lines}
+                  names={names}
+                  mode={mode}
+                  href={tablePath(base, chosen.id)}
+                />
+              ) : (
+                <p className="text-text-muted">
+                  상자를 누르거나 화살표로 옮겨 Enter를 누르면 그 테이블의 관계를, 두 번 누르면
+                  테이블 카드 편집을 여기서 봅니다
+                </p>
+              )}
+            </aside>
+          )}
         </div>
       ) : null}
       <section aria-label="관계 표" className="mt-4" data-design-id="PG-DSN-20:t-rel">

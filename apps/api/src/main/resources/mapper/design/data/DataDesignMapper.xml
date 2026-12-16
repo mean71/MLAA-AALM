@@ -16,6 +16,40 @@
     </constructor>
   </resultMap>
 
+  <!-- ERD의 컬럼 — row에 키 역할을 더한 꼴 -->
+  <resultMap id="keyedRow" type="dev.mlaa.alm.design.data.domain.DesignRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="no" javaType="string"/>
+      <arg column="ver" javaType="_int"/>
+      <arg column="approved_ver" javaType="java.lang.Integer"/>
+      <arg column="title" javaType="string"/>
+      <arg column="field_values" javaType="string"/>
+      <arg column="description" javaType="string"/>
+      <arg column="column_count" javaType="java.lang.Integer"/>
+      <arg column="req_count" javaType="java.lang.Integer"/>
+      <arg column="key_role" javaType="string"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="storedPair" type="dev.mlaa.alm.design.data.domain.StoredPair">
+    <constructor>
+      <arg column="rec_id" javaType="java.util.UUID"/>
+      <arg column="sort_order" javaType="_int"/>
+      <arg column="parent_id" javaType="java.util.UUID"/>
+      <arg column="child_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="referencePair" type="dev.mlaa.alm.design.data.domain.ReferencePair">
+    <constructor>
+      <arg column="child_table" javaType="java.util.UUID"/>
+      <arg column="parent_table" javaType="java.util.UUID"/>
+      <arg column="parent_id" javaType="java.util.UUID"/>
+      <arg column="child_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
   <resultMap id="gap" type="dev.mlaa.alm.design.data.domain.GapCount">
     <constructor>
       <arg column="name" javaType="string"/>
@@ -258,9 +292,57 @@
         d.table_id in
         <foreach collection="tableIds" item="tid" open="(" separator="," close=")">#{tid}</foreach>
       </if>
-      <if test="onlyForeign">and d.fk_id is not null</if>
     </where>
     order by d.table_id::text, d.sort_order, d.no
+  </select>
+
+  <!-- ERD의 컬럼 — 컬럼마다 키 역할(PK는 그 테이블의 기본 키 제약 줄에서, FK는 참조 컬럼에서 계산 · 저장하지 않음).
+       키만이면 기본 키 ∪ 외래 키를 테이블마다 기본 키 먼저(제약의 컬럼 순서) → 나머지는 컬럼 순서 -->
+  <select id="erdColumns" resultMap="keyedRow">
+    with pk as (
+      select l.col_id, min(l.sort_order) as pos
+        from (<include refid="currentConstraints"/>) c
+        join mlaa.table_constraint_column l on l.rec_id = c.id and l.ver = c.ver
+       where c.constraint_kind = '기본 키'
+       group by l.col_id)
+    select d.id, d.no, d.ver, d.approved_ver, d.title, d.field_values::text as field_values, d.description,
+           null::int as column_count, null::int as req_count,
+           case when pk.pos is not null and d.fk_id is not null then 'PK+FK'
+                when pk.pos is not null then 'PK'
+                when d.fk_id is not null then 'FK' end as key_role
+    from (<include refid="currentColumns"/>) d
+    left join pk on pk.col_id = d.id
+    <where>
+      <if test="tableIds != null">
+        d.table_id in
+        <foreach collection="tableIds" item="tid" open="(" separator="," close=")">#{tid}</foreach>
+      </if>
+      <if test="onlyKeys">and (d.fk_id is not null or pk.pos is not null)</if>
+    </where>
+    order by d.table_id::text,
+    <if test="onlyKeys">(pk.pos is null), pk.pos,</if>
+    d.sort_order, d.no
+  </select>
+
+  <!-- 관계의 지금 버전에 적힌 컬럼 짝 -->
+  <select id="storedPairs" resultMap="storedPair">
+    select l.rec_id, l.sort_order, l.parent_id, l.child_id
+    from mlaa.table_relation_column l
+    where l.rec_id in
+      <foreach collection="relationIds" item="rid" open="(" separator="," close=")">#{rid}</foreach>
+      and l.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = l.rec_id)
+    order by l.rec_id, l.sort_order
+  </select>
+
+  <!-- 참조 컬럼에서 계산하는 컬럼 짝의 재료 — 참조 컬럼이 휴지통에 있으면 빠진다 -->
+  <select id="referencePairs" resultMap="referencePair">
+    with c as (<include refid="currentColumns"/>)
+    select ch.table_id as child_table, p.table_id as parent_table, p.id as parent_id, ch.id as child_id
+    from c ch
+    join c p on p.id = ch.fk_id
+    where ch.table_id in
+      <foreach collection="tableIds" item="tid" open="(" separator="," close=")">#{tid}</foreach>
+    order by ch.table_id, ch.sort_order, ch.no
   </select>
 
   <select id="relations" resultMap="row">

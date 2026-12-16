@@ -5,7 +5,14 @@ import { postProjectsProjectIdRecordsBatch } from '../../../shared/api/generated
 import { shouldInvalidate, useWriteInvalidation } from '../../../shared/api/invalidation';
 import { qOptions } from '../../../shared/api/queries.generated';
 import { writeHeaders } from '../../../shared/api/write-headers';
-import type { ColumnRecord, RelationRecord, RuleRecord, TableRecord } from '../model/data-design';
+import type {
+  ColumnRecord,
+  ConstraintRecord,
+  IndexRecord,
+  RelationRecord,
+  RuleRecord,
+  TableRecord,
+} from '../model/data-design';
 import type { BatchItem, ImportPlan } from '../model/import';
 
 export interface TableListQuery {
@@ -160,6 +167,34 @@ export function useKindTotal(projectId: string, kind: '컬럼' | '테이블 제�
     retry: false,
   });
   return query.data?.total;
+}
+
+/** 한 종류의 기록 목록(인덱스 · 제약 조건) — 딸린 컬럼 줄까지, 서버 쪽 찾기 · 쪽 나누기(번호 차례) */
+export function useKindList(
+  projectId: string,
+  kind: '색인' | '테이블 제약',
+  query: { keyword: string; page: number; size: 25 | 50 | 100 },
+  enabled = true,
+) {
+  return useQuery({
+    ...qOptions('Q-0023-01', 'get_projects_project_id_records', {
+      path: { project_id: projectId },
+      query: {
+        kind,
+        include: 'lines',
+        sort: 'no',
+        ...(query.keyword.trim() ? { q: query.keyword.trim() } : {}),
+        page: query.page,
+        size: query.size,
+      },
+    }),
+    enabled,
+    placeholderData: (previous) => previous,
+    select: (data) => ({
+      ...data,
+      items: data.items as (IndexRecord | ConstraintRecord)[],
+    }),
+  });
 }
 
 /** 이 테이블에 이어진 기록 — 들어오는 링크(무결성 규칙의 「무결성 대상」 등) 한 번 */

@@ -516,7 +516,7 @@ export function TablesTab({ projectId }: { projectId: string }) {
           <span
             data-design-id="PG-DSN-21:view"
             role="group"
-            aria-label="데이터 모델 — 논리 · 물리를 함께 켤 수 있음"
+            aria-label="읽는 이름 — 논리 · 물리를 함께 켤 수 있음"
             className="flex"
           >
             {(['논리', '물리'] as const).map((side) => {

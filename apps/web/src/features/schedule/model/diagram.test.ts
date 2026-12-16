@@ -10,6 +10,7 @@ import {
   lineKind,
   outlineFolds,
   phaseCounts,
+  phaseDone,
   phaseKey,
   progressOf,
   ganttAxis,
@@ -190,6 +191,19 @@ test('단계 머리줄 — 단계 차례대로 끼우고 빈 단계는 접힌 �
   ]);
   expect(withHeads[0].phaseHead).toMatchObject({ count: 0, folded: true });
   expect(withHeads[3].phaseHead).toMatchObject({ count: 1, folded: true });
+  // [0046 6-12] 머리줄은 끝난(상태 완료) 작업 수 / 전체
+  const finished = [{ ...items[1], status: '완료' as const }, ...items];
+  const heads = withPhaseHeads(
+    ganttRows(finished, new Set(), 0),
+    phaseCounts(finished),
+    new Set(),
+    new Map(),
+    phaseDone(finished),
+  );
+  expect(heads.find((row) => row.phaseHead?.phase === '설계')?.phaseHead).toMatchObject({
+    count: 2,
+    done: 1,
+  });
   const plain = ganttRows([items[2]], new Set(), 0);
   expect(withPhaseHeads(plain, phaseCounts([items[2]]), new Set())).toEqual(plain);
 });

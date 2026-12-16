@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 import { Button } from '../../../shared/ui/base/button';
 import { Checkbox } from '../../../shared/ui/base/field';
@@ -50,6 +51,8 @@ export function WorkDiagram({
   onTable,
   onPhase,
   emptyText,
+  toolSlot,
+  lensPicker,
 }: {
   projectId: string;
   view: 'gantt' | 'net';
@@ -73,6 +76,10 @@ export function WorkDiagram({
   onPhase: (phase: string) => void;
   /** 그릴 작업이 없을 때의 글 — 조건을 걸었는지, 작업을 더할 수 있는지에 따라 다르다 */
   emptyText: string;
+  /** 화면 도구줄의 자리 — 있으면 임계 경로 · 크기 · 범례를 그 한 줄에 놓는다 */
+  toolSlot?: HTMLElement | null;
+  /** 범례를 펼친 곳에 놓을 막대 색 고르기 */
+  lensPicker?: ReactNode;
 }) {
   const [folds, setFolds] = useState<{ outline: OutlineLevel; set: ReadonlySet<string> } | null>(
     null,
@@ -185,12 +192,17 @@ export function WorkDiagram({
         {workRows}줄 보임
       </p>
       <div className="flex flex-wrap items-center gap-3 text-md">
-        <Checkbox
-          data-design-id="PG-SCH-01:crit"
-          label="임계 경로"
-          checked={crit}
-          onChange={(event) => setCrit(event.target.checked)}
-        />
+        {(() => {
+          const box = (
+            <Checkbox
+              data-design-id="PG-SCH-01:crit"
+              label="임계 경로"
+              checked={crit}
+              onChange={(event) => setCrit(event.target.checked)}
+            />
+          );
+          return toolSlot ? createPortal(box, toolSlot) : box;
+        })()}
         {crit ? (
           <span className="text-text-muted" role="status">
             {critical.size
@@ -253,6 +265,8 @@ export function WorkDiagram({
           onReveal={(row) => setRevealed((before) => (before === row ? null : row))}
           today={today}
           emptyText={emptyText}
+          toolSlot={toolSlot}
+          lensPicker={lensPicker}
         />
       ) : graph ? (
         <>

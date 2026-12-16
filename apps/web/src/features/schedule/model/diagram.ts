@@ -86,7 +86,7 @@ export interface GanttRow {
   progress: Span | null;
   milestone: boolean;
   /** 단계 머리줄 — 이 줄은 작업이 아니라 단계다(item은 자리만 채운다) */
-  phaseHead?: { phase: string; label: string; count: number; folded: boolean };
+  phaseHead?: { phase: string; label: string; count: number; done: number; folded: boolean };
   /** 이 줄이 든 단계(없으면 빔) */
   phase?: string;
 }
@@ -104,6 +104,7 @@ export function withPhaseHeads(
   counts: ReadonlyMap<string, number>,
   folded: ReadonlySet<string>,
   spans: ReadonlyMap<string, Span> = new Map(),
+  done: ReadonlyMap<string, number> = new Map(),
 ): GanttRow[] {
   if (![...counts.keys()].some((phase) => phase !== NO_PHASE)) return [...rows];
   const out: GanttRow[] = [];
@@ -120,11 +121,26 @@ export function withPhaseHeads(
       progress: null,
       milestone: false,
       phase,
-      phaseHead: { phase, label: phaseLabel(phase || undefined), count, folded: closed },
+      phaseHead: {
+        phase,
+        label: phaseLabel(phase || undefined),
+        count,
+        done: done.get(phase) ?? 0,
+        folded: closed,
+      },
     });
     if (!closed) out.push(...rows.filter((row) => (row.phase ?? NO_PHASE) === phase));
   }
   return out;
+}
+
+/** 단계마다 끝난(상태가 완료인) 작업 수 */
+export function phaseDone(items: readonly WorkItem[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const item of items)
+    if (item.status === '완료')
+      counts.set(item.phase ?? NO_PHASE, (counts.get(item.phase ?? NO_PHASE) ?? 0) + 1);
+  return counts;
 }
 
 /** 단계마다 읽은 작업 수 */
@@ -344,6 +360,7 @@ export function ganttView({
     phaseCounts(base),
     folded,
     phaseSpans,
+    phaseDone(base),
   );
   const byRow = new Map(rows.map((row) => [row.item.id, row]));
   const anchor = (id: string): string | null => {

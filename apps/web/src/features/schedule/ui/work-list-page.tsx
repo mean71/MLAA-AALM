@@ -54,6 +54,7 @@ import {
 } from '../model/diagram';
 import { RadioRow } from './diagram-options';
 import { WorkDiagram } from './work-diagram';
+import { WorkNextBand } from './work-next-band';
 import { LENSES, SCALES, type Lens, type Scale } from './work-gantt';
 import { WorkEditor } from './work-editor';
 import { WorkRaci } from './work-raci';
@@ -703,6 +704,8 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const [lens, setLens] = useState<Lens>('담당');
   const [scale, setScale] = useState<Scale>('일');
   const [moreOpen, setMoreOpen] = useState(false);
+  // 그림 보기의 도구(임계 경로 · 크기 · 오늘로 · 범례)가 들어올 도구줄 자리
+  const [toolSlot, setToolSlot] = useState<HTMLElement | null>(null);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(50);
   const [sort, setSort] = useState('wbs_no');
@@ -766,6 +769,24 @@ export function WorkListPage({ projectId }: { projectId: string }) {
   const filterCount =
     Number(!!status) + Number(!!level) + Number(!!phase) + Number(overdue) + Number(mine);
   const flat = !!keyword.trim() || filterCount > 0 || sort !== 'wbs_no';
+  // 그림 보기의 [거르기]에 접힌 조건 가운데 처음 값과 다른 것의 수
+  const foldedCount =
+    Number(!!status) +
+    Number(!!level) +
+    Number(overdue) +
+    Number(outlinePicked !== null) +
+    Number(dateWindow !== '전체');
+  const clearAll = () => {
+    setKeyword('');
+    setStatus('');
+    setLevel('');
+    setPhase('');
+    setOverdue(false);
+    setMine(false);
+    setOutline(null);
+    setDateWindow('전체');
+    setPage(1);
+  };
   const query: WorkListQuery = {
     keyword: keyword.trim() || undefined,
     parent: flat ? undefined : 'none',
@@ -779,8 +800,8 @@ export function WorkListPage({ projectId }: { projectId: string }) {
     size,
   };
   const list = useWorkItems(projectId, query, !trash && view === 'table');
-  // 전체 작업 수 — 거르기 없이 건수만 본다(쪽 크기와 무관하게 한 번)
-  const everything = useWorkItems(projectId, { page: 1, size: 25 });
+  // 전체 작업 수 — 거르기 없이 건수만 본다(쪽 크기와 무관하게 한 번). 다음 할 일 띠 · 그림이 모든 작업을 읽는 첫 쪽과 같은 조회라 한 번만 부른다
+  const everything = useWorkItems(projectId, { page: 1, size: 100 });
   const outline = outlinePicked ?? firstOutline(everything.data?.total ?? 0);
   const openIds = flat ? [] : [...expanded];
   const children = useWorkChildren(projectId, openIds);
@@ -878,161 +899,246 @@ export function WorkListPage({ projectId }: { projectId: string }) {
           ) : null}
         </div>
       </header>
-      <ListConditionBar
-        applying={list.isLoading && (filterCount > 0 || keyword !== '')}
-        label="작업 찾기"
-        keyword={{
-          value: keyword,
-          onChange: (value) => firstPage(setKeyword)(value),
-          designId: 'PG-SCH-01:kw',
-        }}
-        filterCount={filterCount}
-        open={moreOpen}
-        onToggle={() => setMoreOpen((before) => !before)}
-        onClear={() => {
-          setKeyword('');
-          setStatus('');
-          setLevel('');
-          setPhase('');
-          setOverdue(false);
-          setMine(false);
-          setPage(1);
-        }}
-        filters={
-          <>
-            <SelectField
-              label="상태"
-              value={status}
-              onChange={(event) => firstPage(setStatus)(event.target.value)}
-            >
-              <option value="">모든 상태</option>
-              {SHOWN_STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField
-              label="계층"
-              value={level}
-              onChange={(event) => firstPage(setLevel)(event.target.value)}
-            >
-              <option value="">모든 계층</option>
-              {LEVELS.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField
-              data-design-id="PG-SCH-01:phase-f"
-              label="단계"
-              value={phase}
-              onChange={(event) => firstPage(setPhase)(event.target.value)}
-            >
-              <option value="">모든 단계</option>
-              {PHASES.map((value) => (
-                <option key={value} value={value}>
-                  {phaseLabel(value)}
-                </option>
-              ))}
-            </SelectField>
-            <Checkbox
-              data-design-id="PG-SCH-01:mine"
-              label="내 담당"
-              hint={drawing ? '그림에서는 거르지 않고 내 작업을 도드라지게 합니다' : undefined}
-              disabled={!myMemberId}
-              checked={mine}
-              onChange={() => firstPage(setMine)(!mine)}
-            />
-            <Checkbox
-              data-design-id="PG-SCH-01:late"
-              label="마감 지난 것만"
-              checked={overdue}
-              onChange={() => firstPage(setOverdue)(!overdue)}
-            />
-          </>
+      <WorkNextBand
+        projectId={projectId}
+        onGo={(go) =>
+          setView(
+            go === 'raci' ? 'raci' : go === 'net' ? 'net' : go === 'gantt' ? 'gantt' : 'table',
+          )
         }
-        tools={
-          <>
-            {drawing ? (
-              <>
-                <RadioRow
-                  label="개요 수준"
-                  designId="PG-SCH-01:lvl"
-                  options={OUTLINE_LEVELS}
-                  value={outline}
-                  onChange={setOutline}
+      />
+      {drawing ? (
+        <form
+          role="search"
+          aria-label="작업 찾기"
+          className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-surface-border bg-surface-raised px-3 py-2 text-md [&_.flex-col]:flex-row [&_.flex-col]:items-center [&_.flex-col]:gap-2 [&_label]:text-md [&_label]:font-regular [&_label]:text-text-muted [&_label>span.block]:sr-only [&_select]:h-9"
+          onSubmit={(event) => event.preventDefault()}
+        >
+          <Checkbox
+            data-design-id="PG-SCH-01:mine"
+            label="내 담당"
+            title="그림에서는 거르지 않고 내 작업을 도드라지게 합니다"
+            disabled={!myMemberId}
+            checked={mine}
+            onChange={() => firstPage(setMine)(!mine)}
+          />
+          <div ref={setToolSlot} className="flex flex-wrap items-center gap-2" />
+          {view === 'gantt' ? (
+            <RadioRow
+              label="눈금"
+              designId="PG-SCH-01:scale"
+              options={SCALES}
+              value={scale}
+              onChange={setScale}
+            />
+          ) : null}
+          <SelectField
+            data-design-id="PG-SCH-01:phase-f"
+            label="단계"
+            value={phase}
+            onChange={(event) => firstPage(setPhase)(event.target.value)}
+          >
+            <option value="">모든 단계</option>
+            {PHASES.map((value) => (
+              <option key={value} value={value}>
+                {phaseLabel(value)}
+              </option>
+            ))}
+          </SelectField>
+          <details data-design-id="PG-SCH-01:f-more" className="relative">
+            <summary
+              aria-label={`거르기 — 걸린 조건 ${foldedCount}개`}
+              className="cursor-pointer rounded-md border border-surface-border-strong px-3 py-1 font-semibold text-text-strong hover:bg-state-hover"
+            >
+              거르기{foldedCount ? ` ${foldedCount}` : ''}
+            </summary>
+            <div className="absolute left-0 z-dropdown mt-1 grid w-max max-w-[min(40rem,90vw)] gap-3 rounded-md border border-surface-border bg-surface-popover p-3 shadow-md">
+              <div className="flex flex-wrap items-end gap-3">
+                <SelectField
+                  label="상태"
+                  value={status}
+                  onChange={(event) => firstPage(setStatus)(event.target.value)}
+                >
+                  <option value="">모든 상태</option>
+                  {SHOWN_STATUSES.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </SelectField>
+                <SelectField
+                  label="계층"
+                  value={level}
+                  onChange={(event) => firstPage(setLevel)(event.target.value)}
+                >
+                  <option value="">모든 계층</option>
+                  {LEVELS.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Checkbox
+                  data-design-id="PG-SCH-01:late"
+                  label="마감 지난 것만"
+                  checked={overdue}
+                  onChange={() => firstPage(setOverdue)(!overdue)}
                 />
-                {view === 'gantt' ? (
-                  <>
-                    <RadioRow
-                      label="기간 창"
-                      designId="PG-SCH-01:win"
-                      options={DATE_WINDOWS}
-                      value={dateWindow}
-                      onChange={setDateWindow}
-                    />
-                    <RadioRow
-                      label="막대 색"
-                      designId="PG-SCH-01:lens"
-                      options={LENSES}
-                      value={lens}
-                      onChange={setLens}
-                    />
-                    <RadioRow
-                      label="눈금"
-                      designId="PG-SCH-01:scale"
-                      options={SCALES}
-                      value={scale}
-                      onChange={setScale}
-                    />
-                  </>
-                ) : null}
-              </>
-            ) : null}
-            {view !== 'table' ? null : (
+                <Checkbox
+                  data-design-id="PG-SCH-01:trash"
+                  label="휴지통"
+                  hint="켜면 삭제한 작업만 보입니다"
+                  checked={trash}
+                  onChange={(event) => showTrash(event.target.checked)}
+                />
+              </div>
+              <RadioRow
+                label="개요 수준"
+                designId="PG-SCH-01:lvl"
+                options={OUTLINE_LEVELS}
+                value={outline}
+                onChange={setOutline}
+              />
+              {view === 'gantt' ? (
+                <RadioRow
+                  label="기간 창"
+                  designId="PG-SCH-01:win"
+                  options={DATE_WINDOWS}
+                  value={dateWindow}
+                  onChange={setDateWindow}
+                />
+              ) : null}
+              <div>
+                <Button onClick={clearAll}>거르기 풀기</Button>
+              </div>
+            </div>
+          </details>
+          <input
+            data-design-id="PG-SCH-01:kw"
+            aria-label="검색어"
+            placeholder="번호나 제목으로 찾기"
+            type="search"
+            maxLength={200}
+            value={keyword}
+            onChange={(event) => firstPage(setKeyword)(event.target.value)}
+            className="input h-9 w-48 min-w-0 rounded-md border border-surface-border-strong bg-surface-bg px-3 text-text-strong"
+          />
+        </form>
+      ) : (
+        <ListConditionBar
+          applying={list.isLoading && (filterCount > 0 || keyword !== '')}
+          label="작업 찾기"
+          keyword={{
+            value: keyword,
+            onChange: (value) => firstPage(setKeyword)(value),
+            designId: 'PG-SCH-01:kw',
+          }}
+          filterCount={filterCount}
+          open={moreOpen}
+          onToggle={() => setMoreOpen((before) => !before)}
+          onClear={clearAll}
+          filters={
+            <>
               <SelectField
-                label="정렬"
-                value={sort}
-                onChange={(e) => firstPage(setSort)(e.target.value)}
+                label="상태"
+                value={status}
+                onChange={(event) => firstPage(setStatus)(event.target.value)}
               >
-                {SORTS.map(([value, label]) => (
+                <option value="">모든 상태</option>
+                {SHOWN_STATUSES.map((value) => (
                   <option key={value} value={value}>
-                    {label}
+                    {value}
                   </option>
                 ))}
               </SelectField>
-            )}
-            <Checkbox
-              data-design-id="PG-SCH-01:trash"
-              label="휴지통"
-              hint="켜면 삭제한 작업만 보입니다"
-              checked={trash}
-              onChange={(event) => showTrash(event.target.checked)}
-            />
-            <details className={view !== 'table' ? 'hidden' : 'relative'}>
-              <summary className="cursor-pointer text-md text-text-link">열 고르기</summary>
-              <div className="absolute right-0 z-dropdown mt-1 grid w-max max-w-80 gap-2 rounded-md border border-surface-border bg-surface-popover p-3 shadow-md">
-                {optional.map((col) => (
-                  <Checkbox
-                    key={col.key}
-                    label={col.header}
-                    checked={chosen.includes(col.key)}
-                    onChange={() =>
-                      setChosen((before) =>
-                        before.includes(col.key)
-                          ? before.filter((item) => item !== col.key)
-                          : [...before, col.key],
-                      )
-                    }
-                  />
+              <SelectField
+                label="계층"
+                value={level}
+                onChange={(event) => firstPage(setLevel)(event.target.value)}
+              >
+                <option value="">모든 계층</option>
+                {LEVELS.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
                 ))}
-              </div>
-            </details>
-          </>
-        }
-      />
+              </SelectField>
+              <SelectField
+                data-design-id="PG-SCH-01:phase-f"
+                label="단계"
+                value={phase}
+                onChange={(event) => firstPage(setPhase)(event.target.value)}
+              >
+                <option value="">모든 단계</option>
+                {PHASES.map((value) => (
+                  <option key={value} value={value}>
+                    {phaseLabel(value)}
+                  </option>
+                ))}
+              </SelectField>
+              <Checkbox
+                data-design-id="PG-SCH-01:mine"
+                label="내 담당"
+                hint={drawing ? '그림에서는 거르지 않고 내 작업을 도드라지게 합니다' : undefined}
+                disabled={!myMemberId}
+                checked={mine}
+                onChange={() => firstPage(setMine)(!mine)}
+              />
+              <Checkbox
+                data-design-id="PG-SCH-01:late"
+                label="마감 지난 것만"
+                checked={overdue}
+                onChange={() => firstPage(setOverdue)(!overdue)}
+              />
+            </>
+          }
+          tools={
+            <>
+              {view !== 'table' ? null : (
+                <SelectField
+                  label="정렬"
+                  value={sort}
+                  onChange={(e) => firstPage(setSort)(e.target.value)}
+                >
+                  {SORTS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </SelectField>
+              )}
+              <Checkbox
+                data-design-id="PG-SCH-01:trash"
+                label="휴지통"
+                hint="켜면 삭제한 작업만 보입니다"
+                checked={trash}
+                onChange={(event) => showTrash(event.target.checked)}
+              />
+              <details className={view !== 'table' ? 'hidden' : 'relative'}>
+                <summary className="cursor-pointer text-md text-text-link">열 고르기</summary>
+                <div className="absolute right-0 z-dropdown mt-1 grid w-max max-w-80 gap-2 rounded-md border border-surface-border bg-surface-popover p-3 shadow-md">
+                  {optional.map((col) => (
+                    <Checkbox
+                      key={col.key}
+                      label={col.header}
+                      checked={chosen.includes(col.key)}
+                      onChange={() =>
+                        setChosen((before) =>
+                          before.includes(col.key)
+                            ? before.filter((item) => item !== col.key)
+                            : [...before, col.key],
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              </details>
+            </>
+          }
+        />
+      )}
       {creating ? (
         <WorkEditor
           title="새 작업"
@@ -1057,7 +1163,13 @@ export function WorkListPage({ projectId }: { projectId: string }) {
           }}
         />
       ) : null}
-      <div className="grid items-start gap-4 desktop:grid-cols-[minmax(0,1fr)_17rem]">
+      <div
+        className={
+          drawing && !selectedId
+            ? 'grid items-start gap-4'
+            : 'grid items-start gap-4 desktop:grid-cols-[minmax(0,1fr)_17rem]'
+        }
+      >
         <div className="min-w-0" data-design-id="PG-SCH-01:view">
           {trash ? (
             <TrashList
@@ -1157,6 +1269,16 @@ export function WorkListPage({ projectId }: { projectId: string }) {
                   {...(outlinePicked ? { outline: outlinePicked } : {})}
                   dateWindow={dateWindow}
                   lens={lens}
+                  toolSlot={toolSlot}
+                  lensPicker={
+                    <RadioRow
+                      label="막대 색"
+                      designId="PG-SCH-01:lens"
+                      options={LENSES}
+                      value={lens}
+                      onChange={setLens}
+                    />
+                  }
                   scale={scale}
                   members={members}
                   mineId={mine ? myMemberId : undefined}
@@ -1182,7 +1304,7 @@ export function WorkListPage({ projectId }: { projectId: string }) {
             canWrite={canWrite}
             onClose={() => setSelectedId(null)}
           />
-        ) : (
+        ) : drawing ? null : (
           <NextWork projectId={projectId} />
         )}
       </div>

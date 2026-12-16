@@ -4769,6 +4769,12 @@
           "status": "구현"
         },
         {
+          "id": "nx",
+          "name": "다음 할 일",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
           "id": "view",
           "name": "보기",
           "type": "탭",
@@ -4899,6 +4905,12 @@
           "status": "구현"
         },
         {
+          "id": "f-more",
+          "name": "거르기",
+          "type": "펼침 단추",
+          "status": "구현"
+        },
+        {
           "id": "n-late",
           "name": "마감 지남",
           "type": "표시 값",
@@ -4916,6 +4928,24 @@
           "id": "d-gantt",
           "name": "간트",
           "type": "다이어그램",
+          "status": "구현"
+        },
+        {
+          "id": "g-row",
+          "name": "간트 줄",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "g-bar",
+          "name": "막대 읽는 법",
+          "type": "표시 값",
+          "status": "구현"
+        },
+        {
+          "id": "now",
+          "name": "오늘 선",
+          "type": "표시 값",
           "status": "구현"
         },
         {

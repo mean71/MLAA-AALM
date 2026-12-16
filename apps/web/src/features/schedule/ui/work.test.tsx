@@ -250,8 +250,9 @@ test('목록 — 맨 위 작업만 한 쪽 읽고, 담당은 구성원 이름으
   show('/projects/p1/work?view=table');
   const table = await screen.findByRole('table', { name: '작업 표' });
   await within(table).findByRole('link', { name: '로그인' });
-  expect(listCalls()[0].query.getAll('filter')).toEqual(['parent:eq:none']);
-  expect(listCalls()[0].query.get('size')).toBe('50');
+  // 표의 읽기 — 다음 할 일 띠는 따로 모든 작업을 100건씩 읽는다
+  const tableCall = listCalls().find((call) => call.query.get('size') === '50');
+  expect(tableCall?.query.getAll('filter')).toEqual(['parent:eq:none']);
   expect(await within(table).findByText('한지우')).toBeInTheDocument();
   expect(within(table).getByText('마감 지남')).toBeInTheDocument();
   expect(within(table).getByText('REQ-0001')).toBeInTheDocument();
@@ -499,7 +500,7 @@ test('보기 — 보기 값 없이 열면 간트로 열리고, 계층을 접지 
   ]);
   const names = await screen.findAllByRole('button', { name: /로그인 시험 · 시작 예정/ });
   expect(names[0]).toHaveAccessibleName(
-    '1.2 로그인 시험 · 시작 예정 26. 12. 11. · 마감 26. 12. 15. · 실제 시작 26. 12. 11. · 다음 예정',
+    '1.2 로그인 시험 · 시작 예정 26. 12. 11. · 마감 26. 12. 15. · 실제 시작 26. 12. 11. · 담당 없음 · 다음 예정',
   );
   expect(screen.getByRole('tab', { name: '간트' })).toHaveAttribute('aria-selected', 'true');
   const read = listCalls().find((call) => call.query.get('size') === '100');
@@ -521,6 +522,48 @@ test('보기 — 보기 값 없이 열면 간트로 열리고, 계층을 접지 
   expect(await screen.findByRole('table', { name: '작업 표' })).toBeInTheDocument();
   // 보기를 바꿔도 고른 작업은 남는다
   expect(screen.getByRole('complementary', { name: '고른 작업' })).toBeInTheDocument();
+});
+
+test('[0012 14-22] 다음 할 일 — 끝나지 않은 첫 차례와 까닭의 수, 펼치면 차례 일곱의 완료 · 미완과 완료 기준', async () => {
+  show('/projects/p1/work');
+  const band = await screen.findByRole('region', { name: '다음 할 일' });
+  // 맨 위 작업 「로그인」에 단계가 없다 — 첫 차례 단계 정하기가 끝나지 않음
+  expect(await within(band).findByText('단계 정하기')).toBeInTheDocument();
+  expect(within(band).getByText('단계가 빈 맨 위 작업 1')).toBeInTheDocument();
+  // 작업 나누기(작업 3) · 앞뒤 잇기(요약 줄 빼고 모두 이어짐)만 끝남
+  expect(within(band).getByText(/2 \/ 7 차례 완료/)).toBeInTheDocument();
+  fireEvent.click(within(band).getByRole('button', { name: '차례 펼치기' }));
+  const steps = within(band).getAllByRole('listitem');
+  expect(steps).toHaveLength(7);
+  expect(steps[3]).toHaveTextContent('미완담당 정하기담당 없는 작업 패키지 2');
+  // 차례의 [가기]는 그 차례를 하는 보기로 — 담당 정하기는 책임 배정
+  fireEvent.click(within(steps[3]).getByRole('button', { name: '가기 ›' }));
+  expect(await screen.findByRole('tab', { name: '책임 배정' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
+test('[0046 6-11 · 6-12 · 6-13] 간트 — 도구는 찾기 줄 한 줄에, 옆 상자 없이 본문 폭 전부, 손대지 않은 막대는 점선', async () => {
+  const view = show('/projects/p1/work');
+  await screen.findAllByRole('button', { name: /로그인 시험 · 시작 예정/ });
+  const bar = screen.getByRole('search', { name: '작업 찾기' });
+  for (const name of ['임계 경로', '내 담당'])
+    expect(within(bar).getByRole('checkbox', { name })).toBeInTheDocument();
+  for (const name of ['축소', '확대', '오늘로'])
+    expect(within(bar).getByRole('button', { name })).toBeInTheDocument();
+  expect(within(bar).getByText('범례')).toBeInTheDocument();
+  // 상태 · 계층 · 개요 수준 · 기간 창은 [거르기]를 펼친 곳 — 막대 색은 범례를 펼친 곳
+  expect(within(bar).getByText('거르기').closest('details')).toContainElement(
+    within(bar).getByRole('group', { name: '개요 수준' }),
+  );
+  expect(within(bar).getByText('범례').closest('details')).toContainElement(
+    within(bar).getByRole('group', { name: '막대 색' }),
+  );
+  // 그림 보기에는 다음 작업 상자가 없다
+  expect(screen.queryByRole('complementary', { name: '다음 작업' })).not.toBeInTheDocument();
+  // 담당이 정해진 줄에는 머리글자 동그라미, 아직 손대지 않은 작업의 막대는 점선
+  expect(view.container.querySelectorAll('[data-bar="wait"]').length).toBeGreaterThan(0);
 });
 
 test('보기 — 주소의 view=net으로 열면 네트워크가 작업을 상자로, 앞 작업을 화살표로 그린다', async () => {
@@ -566,7 +609,8 @@ test('[0046 6-7] 그림 — 거르기로 빠진 작업으로 가는 의존은 �
   big = bigProject();
   show('/projects/p1/work');
   await screen.findByRole('button', { name: '1 요약 1 묶음 펼치기' });
-  fireEvent.click(screen.getByRole('button', { name: /조건 더 보기/ }));
+  // 그림 보기의 상태 · 계층 · 개요 수준 · 기간 창은 도구줄 [거르기]를 펼친 곳에 [0046 6-11]
+  fireEvent.click(screen.getByText('거르기'));
   fireEvent.change(screen.getByRole('combobox', { name: '상태' }), {
     target: { value: '진행 중' },
   });

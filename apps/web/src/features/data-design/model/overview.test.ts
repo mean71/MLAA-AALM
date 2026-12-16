@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ColumnRecord, RelationRecord, TableRecord } from './data-design';
-import { areaRows, bigTables, hubEntities, reflectRows } from './overview';
+import { areaRows, bigTables, entityTypeParts, hubEntities, reflectRows } from './overview';
 
 const table = (id: string, subject: string, view = '둘 다'): TableRecord =>
   ({
@@ -87,6 +87,26 @@ describe('[0048 5-33] 현황 — 주제 영역 · 허브 · 큰 테이블 · 논
       { label: '엔티티 → 테이블', value: 4, total: 5, skipped: 1 },
       { label: '관계 → 외래 키', value: 2, total: 4 },
       { label: '불변식 → 강제 위치', value: 3, total: 5 },
+    ]);
+  });
+});
+
+describe('[0048] 현황 — 엔티티 유형 띠', () => {
+  it('엔티티(「물리만」이 아닌 것)만 유형 차례로 세고, 적지 않은 것은 「유형 없음」으로 끝에 둔다', () => {
+    const table = (id: string, values: Record<string, string>) =>
+      ({ id, no: id, title: id, version: 1, state: '초안', field_values: values }) as never;
+    expect(
+      entityTypeParts([
+        table('a', { 'tbl.type': '행위' }),
+        table('b', { 'tbl.type': '기본' }),
+        table('c', { 'tbl.type': '기본', 'tbl.view': '물리만' }),
+        table('d', {}),
+        table('e', { 'tbl.type': '행위', 'tbl.view': '논리만' }),
+      ]),
+    ).toEqual([
+      { name: '기본', count: 1 },
+      { name: '행위', count: 2 },
+      { name: '유형 없음', count: 1 },
     ]);
   });
 });

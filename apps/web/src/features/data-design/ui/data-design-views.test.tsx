@@ -83,6 +83,15 @@ const adapter: AxiosAdapter = async (config) => {
     };
   else if (url.pathname.endsWith('/data-design/tables'))
     data = { items: TABLES.slice(0, 25), total: TABLES.length, page: 1, size: 50, gaps: {} };
+  else if (url.pathname.endsWith('/data-design/integrity-rules'))
+    // 규칙 4 — DB 제약 3 · 강제 위치 없음 1
+    data = {
+      items: [],
+      total: params.where ? (params.where === 'DB 제약' ? 3 : 0) : 4,
+      page: 1,
+      size: 25,
+      gaps: { '강제 위치 없음': 1 },
+    };
   else if (url.pathname.endsWith('/me/permissions'))
     data = { actions: [], record_kind_actions: {} };
   return { status: 200, statusText: '', headers: {}, config, data };
@@ -285,5 +294,14 @@ describe('[0048 7-8] 데이터 설계 현황 — 분류를 드러냄', () => {
     expect(await within(todo).findByText('주제 영역 미정')).toBeTruthy();
     expect(within(todo).getByText('큰 주제 영역')).toBeTruthy();
     expect(within(todo).getByText(/주문 16/)).toBeTruthy();
+  });
+
+  test('불변식 위치 · 엔티티 유형을 한 띠씩 — 칸 이름과 수를 목록으로 읽는다', async () => {
+    open(() => <DataDesignOverview projectId="p1" />, '/');
+    const types = await screen.findByRole('list', { name: '엔티티 유형' });
+    expect(within(types).getAllByRole('listitem').length).toBeGreaterThan(0);
+    const places = await screen.findByRole('list', { name: '불변식을 어디서 지키나' });
+    expect(within(places).getByText(/DB 제약$/).textContent).toBe('DB 제약 3');
+    expect(within(places).getByText(/강제 위치 없음/).textContent).toBe('강제 위치 없음 1');
   });
 });

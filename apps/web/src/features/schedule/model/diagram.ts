@@ -10,8 +10,8 @@ import {
 import { valuesOf } from '../../foundation/records';
 import { hasChildren, PHASES, phaseLabel } from './work';
 
-/** 그림 한 장에 올리는 작업 수 — 넘으면 다음 장으로 나누고 묶음은 접은 채 연다 */
-export const CHUNK = 200;
+/** 작업이 이보다 많으면 개요 수준을 「요약 작업」으로 연다 */
+export const OUTLINE_OPEN_LIMIT = 200;
 /** 네트워크의 상자 수 상한 — 넘으면 선이 없는 작업을 상자 하나로 접는다 */
 export const NETWORK_LIMIT = 120;
 /** 간트의 날짜 축 상한(일) — 넘는 기간은 축에서 잘린다 */
@@ -86,7 +86,7 @@ export interface GanttRow {
   progress: Span | null;
   milestone: boolean;
   /** 단계 머리줄 — 이 줄은 작업이 아니라 단계다(item은 자리만 채운다) */
-  phaseHead?: { phase: string; label: string; count: number; folded: boolean };
+  phaseHead?: { phase: string; label: string; count: number; done: number; folded: boolean };
   /** 이 줄이 든 단계(없으면 빔) */
   phase?: string;
 }
@@ -103,6 +103,8 @@ export function withPhaseHeads(
   rows: readonly GanttRow[],
   counts: ReadonlyMap<string, number>,
   folded: ReadonlySet<string>,
+  spans: ReadonlyMap<string, Span> = new Map(),
+  done: ReadonlyMap<string, number> = new Map(),
 ): GanttRow[] {
   if (![...counts.keys()].some((phase) => phase !== NO_PHASE)) return [...rows];
   const out: GanttRow[] = [];
@@ -115,15 +117,30 @@ export function withPhaseHeads(
       depth: 0,
       group: true,
       folded: closed,
-      span: null,
+      span: spans.get(phase) ?? null,
       progress: null,
       milestone: false,
       phase,
-      phaseHead: { phase, label: phaseLabel(phase || undefined), count, folded: closed },
+      phaseHead: {
+        phase,
+        label: phaseLabel(phase || undefined),
+        count,
+        done: done.get(phase) ?? 0,
+        folded: closed,
+      },
     });
     if (!closed) out.push(...rows.filter((row) => (row.phase ?? NO_PHASE) === phase));
   }
   return out;
+}
+
+/** 단계마다 끝난(상태가 완료인) 작업 수 */
+export function phaseDone(items: readonly WorkItem[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const item of items)
+    if (item.status === '완료')
+      counts.set(item.phase ?? NO_PHASE, (counts.get(item.phase ?? NO_PHASE) ?? 0) + 1);
+  return counts;
 }
 
 /** 단계마다 읽은 작업 수 */
@@ -139,38 +156,26 @@ const parentOf = (item: WorkItem) => {
   return typeof parent === 'string' ? parent : undefined;
 };
 
-/** 읽은 작업 가운데 처음부터 접어 둘 묶음 — 맨 위 묶음 */
-export function topGroups(items: readonly WorkItem[]): Set<string> {
-  const ids = new Set(items.map((item) => item.id));
-  return new Set(
-    items
-      .filter((item) => hasChildren(item) && !ids.has(parentOf(item) ?? ''))
-      .map((item) => item.id),
-  );
+/** 작업의 조상(가까운 것부터) — 받은 작업 안에서만 */
+function ancestorsIn(byId: ReadonlyMap<string, WorkItem>, item: WorkItem): string[] {
+  const chain: string[] = [];
+  let up = parentOf(item);
+  while (up && byId.has(up) && !chain.includes(up)) {
+    chain.push(up);
+    up = parentOf(byId.get(up) as WorkItem);
+  }
+  return chain;
 }
 
-/** 간트의 줄 — 받은 차례(WBS 번호 순) 그대로, 접은 묶음의 하위는 뺀다 */
-export function ganttRows(
-  items: readonly WorkItem[],
-  folded: ReadonlySet<string>,
-  today: number,
-): GanttRow[] {
+/** 작업마다 그릴 기간 — 제 날짜가 없는 묶음은 하위 작업의 기간을 합친 것 */
+export function rowSpans(items: readonly WorkItem[]): Map<string, Span | null> {
   const byId = new Map(items.map((item) => [item.id, item]));
-  const ancestors = (item: WorkItem): string[] => {
-    const chain: string[] = [];
-    let up = parentOf(item);
-    while (up && byId.has(up) && !chain.includes(up)) {
-      chain.push(up);
-      up = parentOf(byId.get(up) as WorkItem);
-    }
-    return chain;
-  };
   const own = new Map<string, Span | null>(items.map((item) => [item.id, spanOf(item)]));
   const below = new Map<string, Span>();
   for (const item of items) {
     const span = own.get(item.id);
     if (!span) continue;
-    for (const up of ancestors(item)) {
+    for (const up of ancestorsIn(byId, item)) {
       const before = below.get(up);
       below.set(up, {
         start: Math.min(before?.start ?? span.start, span.start),
@@ -178,11 +183,77 @@ export function ganttRows(
       });
     }
   }
+  return new Map(
+    items.map((item) => [
+      item.id,
+      own.get(item.id) ?? (hasChildren(item) ? (below.get(item.id) ?? null) : null),
+    ]),
+  );
+}
+
+/** 개요 수준 — 간트 · 네트워크에 어느 깊이까지 줄을 펼칠지 */
+export const OUTLINE_LEVELS = ['단계', '요약 작업', '작업 패키지', '전체'] as const;
+export type OutlineLevel = (typeof OUTLINE_LEVELS)[number];
+
+/** 처음 여는 개요 수준 — 작업이 많으면 요약 작업까지만 */
+export const firstOutline = (total: number): OutlineLevel =>
+  total > OUTLINE_OPEN_LIMIT ? '요약 작업' : '전체';
+
+/** 묶음의 깊이 — 계층 값(요약 1 · 작업 패키지 2), 없으면 WBS 번호의 마디 수 */
+function outlineDepth(item: WorkItem): number {
+  const level = valuesOf(item)['wbs.level'];
+  if (level === '요약') return 1;
+  if (level === '작업 패키지') return 2;
+  return (item.wbs_no ?? '').split('.').length;
+}
+
+/** 개요 수준에 맞춰 접어 둘 묶음 — 고른 깊이부터 아래 묶음은 모두 접는다(「단계」는 단계 머리줄까지 접는다) */
+export function outlineFolds(items: readonly WorkItem[], level: OutlineLevel): Set<string> {
+  const folds = new Set<string>();
+  if (level === '전체') return folds;
+  if (level === '단계') for (const phase of [...PHASES, NO_PHASE]) folds.add(phaseKey(phase));
+  const from = level === '작업 패키지' ? 2 : 1;
+  for (const item of items) if (hasChildren(item) && outlineDepth(item) >= from) folds.add(item.id);
+  return folds;
+}
+
+/** 기간 창 — 간트의 날짜 축을 어디까지 보일지 */
+export const DATE_WINDOWS = ['전체', '오늘 둘레', '다음 마일스톤까지'] as const;
+export type DateWindow = (typeof DATE_WINDOWS)[number];
+/** 오늘 둘레 — 앞 2주 · 뒤 4주 */
+const AROUND_BEFORE = 14;
+const AROUND_AFTER = 28;
+
+/** 기간 창의 날 범위 — 「전체」면 없음. 다음 마일스톤이 없으면 오늘 둘레와 같다 */
+export function windowRange(
+  items: readonly WorkItem[],
+  window: DateWindow,
+  today: number,
+): Span | null {
+  if (window === '전체') return null;
+  const start = today - AROUND_BEFORE;
+  if (window === '오늘 둘레') return { start, end: today + AROUND_AFTER };
+  const next = items
+    .filter((item) => valuesOf(item)['wbs.level'] === '마일스톤')
+    .map((item) => spanOf(item)?.end)
+    .filter((end): end is number => end !== undefined && end >= today)
+    .sort((a, b) => a - b)[0];
+  return { start, end: next === undefined ? today + AROUND_AFTER : next + 3 };
+}
+
+/** 간트의 줄 — 받은 차례(WBS 번호 순) 그대로, 접은 묶음의 하위는 뺀다. 묶음의 기간은 spans(없으면 받은 작업)에서 */
+export function ganttRows(
+  items: readonly WorkItem[],
+  folded: ReadonlySet<string>,
+  today: number,
+  spans: ReadonlyMap<string, Span | null> = rowSpans(items),
+): GanttRow[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
   const rows: GanttRow[] = [];
   for (const item of items) {
-    if (ancestors(item).some((up) => folded.has(up))) continue;
+    if (ancestorsIn(byId, item).some((up) => folded.has(up))) continue;
     const group = hasChildren(item);
-    const span = own.get(item.id) ?? (group ? (below.get(item.id) ?? null) : null);
+    const span = spans.get(item.id) ?? null;
     rows.push({
       item,
       depth: Math.max(0, (item.wbs_no ?? '').split('.').length - 1),
@@ -197,11 +268,176 @@ export function ganttRows(
   return rows;
 }
 
+/** 줄마다 보이지 않는 끝으로 가는 선의 표지 */
+export interface RowEdges {
+  /** 지금 줄에 없는(거르기 · 기간 창으로 빠진) 앞 작업 */
+  before: string[];
+  /** 지금 줄에 없는 뒤 작업 */
+  after: string[];
+  /** 접힌 이 묶음 안의 작업끼리 잇는 선 수 */
+  inside: number;
+  /** 날짜가 없어 막대 대신 「날짜 없음」 표지에 닿은 선 수 */
+  undated: number;
+}
+
+/**
+ * 잇는 선 하나 — 끝이 접힌 묶음 안이면 그 묶음 줄로 옮겨 잇고, 같은 두 줄을 잇는 의존은 하나로 모은다.
+ * 한쪽 줄에 날짜가 없으면 간트는 그리지 않고 「날짜 없음」 표지가 받는다(네트워크는 그린다)
+ */
+export interface DrawnLine {
+  /** 앞 줄 · 뒤 줄의 ID(작업 · 묶음 · 단계 머리줄) */
+  from: string;
+  to: string;
+  kinds: string[];
+  /** 모은 의존(앞 작업 → 뒤 작업) */
+  deps: Array<{ from: string; to: string }>;
+}
+
+/** 의존마다 어디에 보이나 — 합이 의존 수와 같아야 한다(버린 선 0) */
+export interface LineTally {
+  total: number;
+  /** 두 작업 막대 사이 선 */
+  drawn: number;
+  /** 한쪽이라도 접힌 묶음 · 단계로 옮겨 그린 선 */
+  grouped: number;
+  /** 한쪽이 빠져 줄 끝 표지에 남은 선 */
+  edge: number;
+  /** 한쪽이라도 날짜가 없어 「날짜 없음」 표지에 닿은 선 */
+  undated: number;
+  /** 두 끝이 같은 접힌 묶음 안 */
+  inside: number;
+  /** 두 끝이 모두 거르기 · 기간 창으로 빠짐 — 화면에 둘 줄이 없다 */
+  unseen: number;
+}
+
+export interface GanttView {
+  rows: GanttRow[];
+  lines: DrawnLine[];
+  edges: Map<string, RowEdges>;
+  tally: LineTally;
+  /** 작업이 지금 보이는 줄 — 그 줄 자신, 접혀 있으면 묶음 · 단계 머리줄, 빠졌으면 없음 */
+  anchor: (id: string) => string | null;
+}
+
+/**
+ * 간트에 보일 줄과 선 — 읽은 모든 작업에서 거르기(shown) · 기간 창 · 접기로 줄을 고르고, 의존마다
+ * 선 · 묶음으로 옮긴 선 · 줄 끝 표지 · 날짜 없음 표지 · 묶음 안 가운데 하나로 둔다. 버리는 의존은 없다
+ */
+export function ganttView({
+  all,
+  shown,
+  folded,
+  window,
+  today,
+}: {
+  all: readonly WorkItem[];
+  /** 거르기에 맞는 작업 — 거르기가 없으면 null */
+  shown: ReadonlySet<string> | null;
+  folded: ReadonlySet<string>;
+  window: Span | null;
+  today: number;
+}): GanttView {
+  const spans = rowSpans(all);
+  const inWindow = (item: WorkItem) => {
+    const span = spans.get(item.id);
+    return !window || !span || (span.end >= window.start && span.start <= window.end);
+  };
+  const base = all.filter((item) => (!shown || shown.has(item.id)) && inWindow(item));
+  const baseById = new Map(base.map((item) => [item.id, item]));
+  const phaseSpans = new Map<string, Span>();
+  for (const item of base) {
+    const span = spans.get(item.id);
+    const phase = item.phase ?? NO_PHASE;
+    const before = phaseSpans.get(phase);
+    if (span)
+      phaseSpans.set(phase, {
+        start: Math.min(before?.start ?? span.start, span.start),
+        end: Math.max(before?.end ?? span.end, span.end),
+      });
+  }
+  const rows = withPhaseHeads(
+    ganttRows(base, folded, today, spans),
+    phaseCounts(base),
+    folded,
+    phaseSpans,
+    phaseDone(base),
+  );
+  const byRow = new Map(rows.map((row) => [row.item.id, row]));
+  const anchor = (id: string): string | null => {
+    if (byRow.has(id)) return id;
+    const item = baseById.get(id);
+    if (!item) return null;
+    const up = ancestorsIn(baseById, item)
+      .reverse()
+      .find((at) => byRow.has(at));
+    if (up) return up;
+    const head = phaseKey(item.phase ?? NO_PHASE);
+    return byRow.has(head) ? head : null;
+  };
+  const edges = new Map<string, RowEdges>();
+  const mark = (row: string) => {
+    const found = edges.get(row);
+    if (found) return found;
+    const fresh: RowEdges = { before: [], after: [], inside: 0, undated: 0 };
+    edges.set(row, fresh);
+    return fresh;
+  };
+  const tally: LineTally = {
+    total: 0,
+    drawn: 0,
+    grouped: 0,
+    edge: 0,
+    undated: 0,
+    inside: 0,
+    unseen: 0,
+  };
+  const lines = new Map<string, DrawnLine>();
+  for (const item of all)
+    for (const before of item.predecessors ?? []) {
+      tally.total += 1;
+      const from = anchor(before.id);
+      const to = anchor(item.id);
+      if (!from && !to) tally.unseen += 1;
+      else if (!from || !to) {
+        const list = from ? mark(from).after : mark(to as string).before;
+        const other = from ? item.id : before.id;
+        if (!list.includes(other)) list.push(other);
+        tally.edge += 1;
+      } else if (from === to) {
+        mark(from).inside += 1;
+        tally.inside += 1;
+      } else {
+        // 날짜가 없는 줄은 간트에 막대가 없어 「날짜 없음」 표지가 받는다 — 네트워크는 그대로 화살표를 그린다
+        if (!byRow.get(from)?.span || !byRow.get(to)?.span) {
+          for (const row of [from, to]) if (!byRow.get(row)?.span) mark(row).undated += 1;
+          tally.undated += 1;
+        } else if (from === before.id && to === item.id) tally.drawn += 1;
+        else tally.grouped += 1;
+        const key = `${from}>${to}`;
+        const line = lines.get(key);
+        if (line) {
+          if (!line.kinds.includes(before.kind)) line.kinds.push(before.kind);
+          line.deps.push({ from: before.id, to: item.id });
+        } else
+          lines.set(key, {
+            from,
+            to,
+            kinds: [before.kind],
+            deps: [{ from: before.id, to: item.id }],
+          });
+      }
+    }
+  return { rows, lines: [...lines.values()], edges, tally, anchor };
+}
+
 /** 날짜 축 — 막대와 오늘이 모두 들게 앞 3일 · 뒤 7일을 둔다. 막대가 없으면 오늘 둘레 4주 */
 export function ganttAxis(
   rows: readonly GanttRow[],
   today: number,
+  window: Span | null = null,
 ): { from: number; days: number } {
+  if (window)
+    return { from: window.start, days: Math.min(MAX_DAYS, window.end - window.start + 1) };
   const spans = rows.flatMap((row) => [
     ...(row.span && !row.phaseHead ? [row.span] : []),
     ...(row.progress ? [row.progress] : []),
@@ -321,9 +557,28 @@ export function criticalPath(
   return path;
 }
 
-/** 네트워크 — 작업은 상자, 의존은 화살표. 앞 작업이 없는 작업이 첫 줄, 그 뒤는 가장 긴 길의 줄 */
+/** 임계 경로의 작업과 의존으로 이어졌는데 날짜가 없어 셈에 들지 못한 작업 수 — 있으면 경로 셈이 덜 된 것 */
+export function undatedNearPath(items: readonly WorkItem[], path: ReadonlySet<string>): number {
+  if (!path.size) return 0;
+  const undated = new Set(
+    items.filter((item) => !hasChildren(item) && !spanOf(item)).map((item) => item.id),
+  );
+  const near = new Set<string>();
+  for (const item of items)
+    for (const before of item.predecessors ?? []) {
+      if (path.has(before.id) && undated.has(item.id)) near.add(item.id);
+      if (path.has(item.id) && undated.has(before.id)) near.add(before.id);
+    }
+  return near.size;
+}
+
+/**
+ * 네트워크 — 간트와 같은 줄(개요 수준 · 거르기 · 접기)을 상자로, 같은 선을 화살표로 그린다.
+ * 앞 작업이 없는 상자가 첫 줄, 그 뒤는 가장 긴 길의 줄. 상자가 상한을 넘으면 선이 없는 상자를 하나로 접는다
+ */
 export function networkGraph(
-  items: readonly WorkItem[],
+  rows: readonly GanttRow[],
+  lines: readonly DrawnLine[],
   members: ReadonlyMap<string, string>,
   open: ReadonlySet<string>,
 ): {
@@ -333,25 +588,43 @@ export function networkGraph(
   /** 접은 상자 id → 든 작업 id */
   folded: Map<string, string[]>;
   over: boolean;
-  outside: number;
 } {
-  const { lines, outside } = dependencyLines(items);
-  const boxes: GraphNode[] = items.map((item) => ({
-    id: item.id,
-    key: item.wbs_no ?? item.no,
-    label: `${item.wbs_no ?? ''} ${item.title ?? ''}`.trim(),
-    kind: item.status,
-    sub: item.assignee ? members.get(item.assignee.member_id) || '이름을 읽지 못함' : '담당 없음',
-    band: '',
-    tone: item.status === '진행 중' ? 'container' : item.status === '완료' ? 'external' : 'plain',
-  }));
+  // 펼친 단계 · 빈 단계의 머리줄은 상자가 아니다 — 접힌 단계만 상자 하나
+  const shown = rows.filter(
+    (row) => !row.phaseHead || (row.phaseHead.folded && row.phaseHead.count),
+  );
+  const boxes: GraphNode[] = shown.map(({ item, phaseHead, folded }) =>
+    phaseHead
+      ? {
+          id: item.id,
+          key: phaseHead.label,
+          label: `단계 ${phaseHead.label}`,
+          kind: `작업 ${phaseHead.count}건`,
+          sub: '접힌 단계',
+          band: '',
+          tone: 'plain',
+        }
+      : {
+          id: item.id,
+          key: item.wbs_no ?? item.no,
+          label: `${item.wbs_no ?? ''} ${item.title ?? ''}`.trim(),
+          kind: item.status,
+          sub:
+            (item.assignee
+              ? members.get(item.assignee.member_id) || '이름을 읽지 못함'
+              : '담당 없음') + (folded ? ' · 접힌 묶음' : ''),
+          band: '',
+          tone:
+            item.status === '진행 중' ? 'container' : item.status === '완료' ? 'external' : 'plain',
+        },
+  );
   const names = new Map(boxes.map((box) => [box.id, box.label]));
   const arrows: GraphEdge[] = lines.map((line, index) => ({
     id: `${line.from}>${line.to}`,
     from: line.from,
     to: line.to,
     number: index + 1,
-    label: `${names.get(line.from)} → ${names.get(line.to)} (${line.kinds.join(' · ')})`,
+    label: `${names.get(line.from)} → ${names.get(line.to)} (${line.kinds.join(' · ')}${line.deps.length > 1 ? ` · 의존 ${line.deps.length}` : ''})`,
     ...(lineKind(line) === '실행 선행'
       ? {}
       : { short: lineKind(line).replace(' 의존', ''), marks: { dashed: true } }),
@@ -371,7 +644,6 @@ export function networkGraph(
     edges: capped.edges,
     folded: capped.folded,
     over: capped.over,
-    outside,
   };
 }
 

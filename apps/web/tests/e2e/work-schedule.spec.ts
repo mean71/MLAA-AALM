@@ -392,10 +392,34 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
     );
     await expect(row.first()).toBeVisible();
     // 단계 머리줄 — 작업이 있는 단계는 펼쳐지고 없는 단계는 접힌 채 「없음」
-    await expect(member.getByRole('button', { name: '단계 설계 — 작업 3건 접기' })).toBeVisible();
+    // 단계 머리는 끝난 작업 수 / 전체 [0046 6-12] — 앞에서 「패스키 등록 화면」을 완료로 바꿨다
+    await expect(
+      member.getByRole('button', { name: '단계 설계 — 작업 3건 가운데 끝남 1건 접기' }),
+    ).toBeVisible();
     await expect(
       member.getByRole('button', { name: '단계 개발 — 작업 0건 펼치기' }),
     ).toBeDisabled();
+    // 개요 수준 [0046 6-6] — 「단계」는 단계 머리줄만, 「전체」로 돌리면 작업 줄이 다시 보인다
+    // 자리는 도구줄 [거르기]를 펼친 곳 [0046 6-11]
+    const more = member.locator('[data-design-id="PG-SCH-01:f-more"] > summary');
+    await more.click();
+    const outline = member.getByRole('group', { name: '개요 수준' });
+    // 고르기는 묶음 단추 꼴 — 사람처럼 글자를 눌러 고른다
+    await outline.getByText('단계', { exact: true }).click();
+    await expect(outline.getByRole('radio', { name: '단계' })).toBeChecked();
+    await expect(row).toHaveCount(0);
+    await expect(
+      member.getByRole('button', { name: '단계 설계 — 작업 3건 가운데 끝남 1건 펼치기' }),
+    ).toBeVisible();
+    await expect(more).toHaveText('거르기 1');
+    await outline.getByText('전체', { exact: true }).click();
+    await expect(outline.getByRole('radio', { name: '전체' })).toBeChecked();
+    await more.click();
+    await expect(row.first()).toBeVisible();
+    // 다음 할 일 띠 [0012 14-22] — 차례 일곱 가운데 끝난 수
+    await expect(
+      member.getByRole('region', { name: '다음 할 일' }).getByText(/\d \/ 7 차례 완료/),
+    ).toBeVisible();
     // 임계 경로 — 끝 날짜를 정하는 가장 긴 줄기
     await member.getByLabel('임계 경로').check();
     await expect(member.getByText(/가장 긴 줄기 — 작업 2건/)).toBeVisible();

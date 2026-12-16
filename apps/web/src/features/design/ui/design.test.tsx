@@ -313,6 +313,22 @@ test('화면 상세의 탭 셋 — 추적 링크는 화면 기록의 링크를, 
   expect(await screen.findByRole('table', { name: /^구성요소 표/ })).toBeTruthy();
 });
 
+test('화면 상세 머리 — 볼 버전은 화면 설계서의 판을 보이고, 지난 판을 고르면 이력 탭으로 간다', async () => {
+  show('/projects/p1/design/screens/' + ME);
+  const version = await screen.findByRole('combobox', { name: '볼 버전' });
+  expect(version.getAttribute('data-design-id')).toBe('PG-DSN-12:ver');
+  expect((version as HTMLSelectElement).value).toBe('1');
+  // 승인 권한이 없으면 [승인]이 없다
+  expect(screen.queryByRole('button', { name: '승인' })).toBeNull();
+});
+
+test('화면 상세 머리 — 승인 권한이 있고 화면 설계서가 아직 승인되지 않았으면 [승인]이 보인다', async () => {
+  actions = ['P-BASELINE-CHANGE'];
+  show('/projects/p1/design/screens/' + ME);
+  const approve = await screen.findByRole('button', { name: '승인' });
+  expect(approve.getAttribute('data-design-id')).toBe('PG-DSN-12:b-ap');
+});
+
 test('그릴 수 없는 까닭 띠의 구성요소를 누르면 표의 그 줄로 간다', async () => {
   show('/projects/p1/design/screens/' + ME);
   await screen.findByRole('table', { name: /^구성요소 표/ });

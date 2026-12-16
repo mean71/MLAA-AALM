@@ -397,7 +397,7 @@ function PaperHead({ data, screenId }: { data: DocumentView; screenId: ScreenId 
 }
 
 /** 승인란 — 작성 · 검토 · 승인. 확정본을 낼 때 찍히므로 검토본에서는 비어 있다 */
-function SignBox({ screenId }: { screenId: ScreenId }) {
+export function SignBox({ screenId }: { screenId: ScreenId }) {
   return (
     <table
       aria-label={t('doc.sign')}
@@ -521,6 +521,7 @@ export function DocumentFormPage({
   back,
   screenId = 'PG-REQ-12',
   figure,
+  composition,
 }: {
   projectId: string;
   /** 양식(서버 양식의 이름) */
@@ -531,6 +532,8 @@ export function DocumentFormPage({
   screenId?: ScreenId;
   /** 절마다 종이에 함께 그릴 그림(양식이 그림 절을 가질 때) */
   figure?: (section: Section) => ReactNode;
+  /** 문서 도구 맨 위의 「구성」 고름 */
+  composition?: ReactNode;
 }) {
   const ids = IDS[screenId];
   const trace = screenId === 'PG-TRC-02';
@@ -595,6 +598,7 @@ export function DocumentFormPage({
           }
         >
           <aside aria-label={t('doc.tools')} className="flex w-full shrink-0 flex-col gap-4">
+            {composition}
             <header className="flex flex-col gap-2">
               <h1 data-design-id={ids.title} className="text-2xl font-bold text-text-strong">
                 {data.form_name}

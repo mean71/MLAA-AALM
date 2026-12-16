@@ -1,7 +1,10 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { getRecordsRecordIdOptions } from '../../../shared/api/generated/@tanstack/react-query.gen';
-import { postProjectsProjectIdRecordsBatch } from '../../../shared/api/generated/sdk.gen';
+import {
+  getProjectsProjectIdRecords,
+  postProjectsProjectIdRecordsBatch,
+} from '../../../shared/api/generated/sdk.gen';
 import { shouldInvalidate, useWriteInvalidation } from '../../../shared/api/invalidation';
 import { qOptions } from '../../../shared/api/queries.generated';
 import { writeHeaders } from '../../../shared/api/write-headers';
@@ -275,4 +278,35 @@ export async function runEdits(
     onProgress?.(index + 1, batches.length);
   }
   return saved;
+}
+
+/** 제약 · 인덱스는 프로젝트 전체를 100줄씩 끝까지 읽는다(컬럼 줄 포함) */
+export function useAllRecords<T>(projectId: string, kind: '테이블 제약' | '색인') {
+  return useQuery({
+    queryKey: ['data-design-document', projectId, kind],
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const items: unknown[] = [];
+      for (let page = 1; ; page += 1) {
+        const { data } = await getProjectsProjectIdRecords({
+          path: { project_id: projectId },
+          query: { kind, include: 'lines', page, size: 100 },
+          signal,
+          throwOnError: true,
+        });
+        items.push(...data.items);
+        if (!data.items.length || items.length >= data.total) return items as T[];
+      }
+    },
+  });
+}
+
+/** 저장 위치 기록 — 설계서의 데이터베이스 정의서가 읽는다 */
+export function useStoreRecords(ids: string[]) {
+  return useQueries({
+    queries: ids.map((id) => ({
+      ...getRecordsRecordIdOptions({ path: { record_id: id } }),
+      retry: false,
+    })),
+  });
 }

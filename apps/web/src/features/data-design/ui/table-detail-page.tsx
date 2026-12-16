@@ -29,6 +29,7 @@ import {
   useModel,
   useStoreNames,
   useTableDetail,
+  useStorePhase,
 } from '../api/data-design';
 import {
   columnList,
@@ -86,6 +87,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   const record = useRecord({ path: { record_id: tableId } }, { retry: false, enabled: !gone });
   const model = useModel(projectId);
   const storeId = detail.data?.table?.field_values?.['tbl.store'] ?? '';
+  // 현행 / 목표는 저장 위치의 표시를 따른다(테이블에 적지 않음)
+  const phase = useStorePhase(storeId);
   const storeName = useStoreNames(storeId ? [storeId] : []);
   const incoming = useIncoming(tableId, !gone);
   const navigate = useNavigate();
@@ -489,7 +492,11 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                   label="스키마"
                   value={values?.['tbl.schema'] || '미정'}
                 />
-                <RecordFieldRow designId="PG-DSN-22-T1:d-model" label="모델" value="목표 모델" />
+                <RecordFieldRow
+                  designId="PG-DSN-22-T1:d-model"
+                  label="현행 / 목표"
+                  value={phase ?? '…'}
+                />
                 <RecordFieldRow
                   designId="PG-DSN-22-T1:f-rows"
                   label="예상 건수"

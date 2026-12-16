@@ -50,7 +50,7 @@ import { LineHistory, type LineKind } from './line-history';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
-/** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 · 제약 · 색인 하나(새로 · 고침) */
+/** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 · 제약 · 인덱스 하나(새로 · 고침) */
 type Editing =
   | { kind: 'table'; propose?: boolean }
   | { kind: 'column'; column?: ColumnRecord; propose?: boolean }
@@ -71,9 +71,9 @@ const HISTORY_BUTTON = {
 } as const;
 
 /**
- * 테이블 상세 — 테이블 하나의 칸 · 컬럼 · 키와 제약 · 관계 · 색인 · 칸 역조회 · 걸린 무결성 규칙을 읽고, 관계로 이어진 테이블 · 무결성 규칙 · 추적
+ * 테이블 상세 — 테이블 하나의 칸 · 컬럼 · 키와 제약 · 관계 · 인덱스 · 칸 역조회 · 걸린 무결성 규칙을 읽고, 관계로 이어진 테이블 · 무결성 규칙 · 추적
  * 링크로 건너간다. 조회는 본문 하나(컬럼 · 관계 한 번에)와 이름 찾기 하나(테이블 · 관계 — 목록과 함께 쓰는 캐시), 걸린 규칙 하나.
- * 쓰기: 테이블 칸 편집 · 삭제, 컬럼 · 키와 제약 · 색인 더하기 · 편집 · 삭제 — 공통 편집 틀의 옆 패널과 공통 휴지통 확인(그 자리 한 번). 삭제한 것은 테이블 정의서의 휴지통에서 복원한다.
+ * 쓰기: 테이블 칸 편집 · 삭제, 컬럼 · 키와 제약 · 인덱스 더하기 · 편집 · 삭제 — 공통 편집 틀의 옆 패널과 공통 휴지통 확인(그 자리 한 번). 삭제한 것은 테이블 정의서의 휴지통에서 복원한다.
  */
 export function TableDetailPage({ projectId, tableId }: { projectId: string; tableId: string }) {
   const [search, setSearch] = useConditionParams();
@@ -206,7 +206,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
         onClose={() => showHistory(null)}
       />
     ) : null;
-  /** 줄의 [이력] · [편집] · [삭제] — 컬럼 · 제약 · 색인 표가 같이 쓴다. 이력은 보기 권한만으로 */
+  /** 줄의 [이력] · [편집] · [삭제] — 컬럼 · 제약 · 인덱스 표가 같이 쓴다. 이력은 보기 권한만으로 */
   const rowActions = (
     kind: LineKind,
     row: { id: string; no: string; version: number },
@@ -327,7 +327,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
             data-design-id="PG-DSN-22:b-erd"
             to={tabPath(base, 'erd', { area: subject, focus: table.id })}
           >
-            그림에서 보기
+            ERD에서 보기
           </LinkButton>
         </span>
       }
@@ -469,7 +469,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                   value={subject || '미정'}
                 />
                 <div className="flex gap-3 py-1 text-lg" data-design-id="PG-DSN-22-T1:f-super">
-                  <dt className="w-24 shrink-0 text-text-muted">상위 유형</dt>
+                  <dt className="w-24 shrink-0 text-text-muted">슈퍼타입</dt>
                   <dd className="min-w-0">{superId ? otherTable(superId) : '해당 없음'}</dd>
                 </div>
                 <RecordFieldRow
@@ -487,7 +487,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                   label="스키마"
                   value={values?.['tbl.schema'] || '미정'}
                 />
-                <RecordFieldRow designId="PG-DSN-22-T1:d-model" label="현행 / 목표" value="목표" />
+                <RecordFieldRow designId="PG-DSN-22-T1:d-model" label="모델" value="목표 모델" />
                 <RecordFieldRow
                   designId="PG-DSN-22-T1:f-rows"
                   label="예상 건수"
@@ -597,7 +597,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     },
                     {
                       key: 'domain',
-                      header: '논리 자료형',
+                      header: '도메인',
                       cell: (row) => row.field_values?.['col.ldomain'] || '미정',
                     },
                     {
@@ -743,7 +743,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
             </RecordSection>
           </div>
           <div className="min-w-0 desktop:col-span-12">
-            <RecordSection title={`색인 ${data.indexes.length}`}>
+            <RecordSection title={`인덱스 ${data.indexes.length}`}>
               {canWrite ? (
                 <div className="mb-2">
                   <Button
@@ -751,7 +751,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     disabled={editing !== null}
                     onClick={() => setEditing({ kind: 'index' })}
                   >
-                    색인 더하기
+                    인덱스 더하기
                   </Button>
                 </div>
               ) : null}
@@ -761,7 +761,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     projectId={projectId}
                     kind="index"
                     recordId={editing.record?.id}
-                    title={editing.record ? `${editing.record.no} 편집` : '색인 더하기'}
+                    title={editing.record ? `${editing.record.no} 편집` : '인덱스 더하기'}
                     initialValues={newValues('index', { 'idx.table': table.id })}
                     columns={columnChoices}
                     onSaved={saved}
@@ -771,10 +771,10 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
               ) : null}
               <div data-design-id="PG-DSN-22-T1:t-idx">
                 <DataTable<IndexRecord>
-                  label="색인"
+                  label="인덱스"
                   rows={data.indexes}
                   rowKey={(row) => row.id}
-                  emptyText="색인이 없습니다"
+                  emptyText="인덱스가 없습니다"
                   stack
                   columns={[
                     {

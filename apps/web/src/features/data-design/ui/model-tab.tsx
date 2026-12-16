@@ -20,8 +20,12 @@ import {
   columnName,
   erdGraph,
   foreignKeyFinder,
+  LEVEL_LABEL,
+  LEVEL_NOTE,
   levelOf,
   LEVELS,
+  nameModeOf,
+  openingLevel,
   parentNeed,
   storeBands,
   storeSummary,
@@ -30,7 +34,10 @@ import {
   tableName,
   tablePath,
   tabPath,
+  toggleNameMode,
+  shows,
   type ErdLine,
+  type NameMode,
   type RelationRecord,
   type SubjectLink,
   type TableRecord,
@@ -47,10 +54,11 @@ interface RelationRow {
 }
 
 /**
- * 관계 모델(ERD) — 보기 단계 넷(영역 · 이름만 · 키 · 전체). 「영역」은 주제 영역 지도(영역마다 상자 하나 · 테이블 수 · 영역 안 관계 수 · 건너는 관계 수),
- * 지도에서 영역을 여럿 고르면 나머지 단계에서 그 영역의 테이블(진하게)과 관계로 이어진 이웃 테이블(흐리게)을 그림과 짝 표(같은 번호)로 본다.
- * 조회: 지도 · 이름만은 컬럼 없는 ERD 한 번(지도 요약은 화면이 셈), 키 · 전체는 연 영역이 하나면 그 영역만 · 여럿이면 전체를 컬럼과 함께 한 번 더.
- * 그림 면(확대 · 맞춤 · 고름 · 강조)과 배치는 공통 관계 그림 부품이 하고, 이 화면은 ERD 표기와 지도 · 보기 단계 · 이름 · 찾기만 한다.
+ * 관계 모델 — 보기(ERD · 관계 목록) · 데이터 모델(논리 모델 · 물리 모델, 둘 다 켤 수 있음) · 표시 수준 넷(주제 영역 · 개념 · 키 · 전체).
+ * 「주제 영역」은 주제 영역 지도(영역마다 상자 하나 · 테이블 수 · 영역 안 관계 수 · 건너는 관계 수), 지도에서 영역을 여럿 고르면 나머지 수준에서
+ * 그 영역의 테이블(진하게)과 관계로 이어진 이웃 테이블(흐리게)을 ERD와 관계 목록(같은 번호)으로 본다.
+ * 조회: 지도 · 개념은 컬럼 없는 ERD 한 번(지도 요약은 화면이 셈), 키 · 전체는 연 영역이 하나면 그 영역만 · 여럿이면 전체를 컬럼과 함께 한 번 더.
+ * 그림 면(확대 · 맞춤 · 고름 · 강조)과 배치는 공통 관계 그림 부품이 하고, 이 화면은 ERD 표기와 지도 · 표시 수준 · 이름 · 찾기만 한다.
  */
 export function ModelTab({ projectId }: { projectId: string }) {
   const [search, setSearch] = useConditionParams();
@@ -58,7 +66,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
   const areas = search.getAll('area');
   const areaKey = areas.join('\u0000');
   const level = levelOf(search.get('lv'));
-  const physical = search.get('nm') === '물리';
+  const mode: NameMode = nameModeOf(search.get('nm'));
   const asTable = search.get('view') === '표';
   const selected = search.get('sel');
   const keyword = (search.get('q') ?? '').trim();
@@ -93,7 +101,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
     columnsMode,
     columnsMode !== '없음' && areas.length > 0,
   );
-  // 관계 표의 FK 컬럼 — 영역 하나면 그 영역과 이웃 테이블의 컬럼, 아니면 프로젝트의 컬럼을 읽어 계산한다
+  // 관계 목록의 FK 컬럼 — 영역 하나면 그 영역과 이웃 테이블의 컬럼, 아니면 프로젝트의 컬럼을 읽어 계산한다
   const relationTable = areas.length > 0 || asTable;
   const keyColumns = useModel(
     projectId,
@@ -115,16 +123,16 @@ export function ModelTab({ projectId }: { projectId: string }) {
     () =>
       columnsMode === '없음' || !detailed.data
         ? undefined
-        : columnDetail(detailed.data.columns, level, physical),
-    [columnsMode, detailed.data, level, physical],
+        : columnDetail(detailed.data.columns, level, mode),
+    [columnsMode, detailed.data, level, mode],
   );
   const graph = useMemo(
     () =>
       erdGraph(tables, relations, areaKey ? areaKey.split('\u0000') : [], {
-        physical,
+        mode,
         ...(detail ? { detail } : {}),
       }),
-    [tables, relations, areaKey, physical, detail],
+    [tables, relations, areaKey, mode, detail],
   );
   if (whole.isError && !whole.data) {
     return (
@@ -169,7 +177,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
         to={tablePath(base, table.id)}
         className={cn('underline', outside ? 'text-text-muted' : 'text-text-link')}
       >
-        {tableName(table, physical)}
+        {tableName(table, mode) || <span className="text-text-muted">물리 이름 미정</span>}
         {outside ? <span className="ml-1 text-sm">({subjectOf(table)})</span> : null}
       </Link>
     );
@@ -207,7 +215,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
         </h2>
         <span className="text-md text-text-muted">
           주제 영역 {map.subjects.length} · 테이블 {tables.length} · 관계 {relations.length} ·{' '}
-          <span data-design-id="PG-DSN-20:model">모델 목표</span> ·{' '}
+          <span data-design-id="PG-DSN-20:model">목표 모델</span> ·{' '}
           <span data-design-id="PG-DSN-20:store">{storeSummary(stores, storeName)}</span>
         </span>
         <span className="ml-auto">
@@ -220,7 +228,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
         <span
           data-design-id="PG-DSN-20:lv"
           role="group"
-          aria-label="보기 단계"
+          aria-label="표시 수준"
           className="flex pb-1"
         >
           {LEVELS.map((value) => (
@@ -228,15 +236,16 @@ export function ModelTab({ projectId }: { projectId: string }) {
               key={value}
               type="button"
               aria-pressed={level === value}
+              title={LEVEL_NOTE[value]}
               onClick={() => set('lv', value === '영역' ? '' : value)}
               className={pill(level === value)}
             >
-              {value}
+              {LEVEL_LABEL[value]}
             </button>
           ))}
         </span>
         <span data-design-id="PG-DSN-20:view" role="group" aria-label="보기" className="flex pb-1">
-          {(['그림', '표'] as const).map((value) => (
+          {(['ERD', '표'] as const).map((value) => (
             <button
               key={value}
               type="button"
@@ -244,27 +253,35 @@ export function ModelTab({ projectId }: { projectId: string }) {
               onClick={() => set('view', value === '표' ? '표' : '')}
               className={pill(asTable === (value === '표'))}
             >
-              {value === '그림' ? '그림' : '관계 표'}
+              {value === 'ERD' ? 'ERD' : '관계 목록'}
             </button>
           ))}
         </span>
         <span
           data-design-id="PG-DSN-20:nm"
           role="group"
-          aria-label="읽는 이름"
+          aria-label="데이터 모델 — 논리 · 물리를 함께 켤 수 있음"
           className="flex pb-1"
         >
-          {(['논리', '물리'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={physical === (value === '물리')}
-              onClick={() => set('nm', value === '물리' ? '물리' : '')}
-              className={pill(physical === (value === '물리'))}
-            >
-              {value} 이름
-            </button>
-          ))}
+          {(['논리', '물리'] as const).map((side) => {
+            const on = shows(mode, side);
+            const next = toggleNameMode(mode, side);
+            return (
+              <button
+                key={side}
+                type="button"
+                aria-pressed={on}
+                aria-disabled={next === mode ? true : undefined}
+                title={next === mode ? '하나는 켜 두어야 합니다' : undefined}
+                onClick={() => {
+                  if (next !== mode) set('nm', next === '논리' ? '' : next);
+                }}
+                className={pill(on)}
+              >
+                {side} 모델
+              </button>
+            );
+          })}
         </span>
         <div className="w-56" data-design-id="PG-DSN-20:subj">
           <SelectField
@@ -314,10 +331,10 @@ export function ModelTab({ projectId }: { projectId: string }) {
               <button
                 type="button"
                 data-design-id="PG-DSN-20:b-open"
-                onClick={() => set('lv', '이름만')}
+                onClick={() => set('lv', openingLevel(tables, areas))}
                 className="rounded-md border border-surface-border-strong bg-surface-raised px-3 py-0.5 text-md font-semibold hover:bg-state-hover"
               >
-                연 영역을 그림으로 보기
+                연 영역을 ERD로 보기
               </button>
             </li>
           ) : null}
@@ -326,7 +343,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
       <p data-design-id="PG-DSN-20:d-legend" className="mb-3 text-md text-text-muted">
         {level === '영역'
           ? '상자 = 주제 영역(테이블 수 · 영역 안 관계 수) · 「건넘」 = 다른 영역과 잇는 관계 수 · 상자를 누르면 영역을 열고(여럿), 다시 누르면 닫습니다'
-          : '진한 상자 = 연 영역의 테이블 · 흐린 상자 = 관계로 이어진 다른 영역 테이블 · 선 끝: 한 줄 = 하나 · 갈래 = 여럿 · 빈 동그라미 = 부모 없이 있을 수 있음 · 점선 = 비식별 · 상자 오른쪽 고리 = 자기 참조 · 「← 이름」 = 상위 유형 · 선의 번호 = 아래 관계 표의 번호'}
+          : '진한 상자 = 연 영역의 테이블 · 흐린 상자 = 관계로 이어진 다른 영역 테이블 · 선 끝: 한 줄 = 하나 · 갈래 = 여럿 · 빈 동그라미 = 부모 없이 있을 수 있음 · 점선 = 비식별 · 상자 오른쪽 고리 = 자기 참조 · 「← 슈퍼타입 이름」 = 서브타입 · 선의 번호 = 아래 관계 목록의 번호'}
       </p>
       {level === '영역' && !asTable ? (
         <section aria-label="주제 영역 지도" data-design-id="PG-DSN-20:d-map">
@@ -377,13 +394,13 @@ export function ModelTab({ projectId }: { projectId: string }) {
       ) : null}
       {level !== '영역' && !areas.length ? (
         <p role="status" className="mb-3 rounded-card border border-surface-border p-3 text-md">
-          그릴 주제 영역을 고릅니다 — 「주제 영역 더하기」에서 고르거나 보기 단계 「영역」의
+          그릴 주제 영역을 고릅니다 — 「주제 영역 더하기」에서 고르거나 표시 수준 「주제 영역」의
           지도에서 상자를 누릅니다(여럿 고를 수 있음)
         </p>
       ) : null}
       {drawing && !asTable ? (
         <div className="grid gap-3 desktop:grid-cols-[minmax(0,1fr)_18rem]">
-          <section aria-label={`${areaLabel} 관계 그림`} className="min-w-0">
+          <section aria-label={`${areaLabel} ERD`} className="min-w-0">
             <RelationGraph
               designId="PG-DSN-20:d-erd"
               title={`${areaLabel} ERD`}
@@ -406,7 +423,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
                 table={chosen}
                 lines={graph.lines}
                 names={names}
-                physical={physical}
+                mode={mode}
                 href={tablePath(base, chosen.id)}
               />
             ) : (
@@ -417,7 +434,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
           </aside>
         </div>
       ) : null}
-      <section aria-label="관계 표" className="mt-4" data-design-id="PG-DSN-20:t-rel">
+      <section aria-label="관계 목록" className="mt-4" data-design-id="PG-DSN-20:t-rel">
         {canWrite ? (
           <div className="mb-2 flex flex-col gap-2">
             <span>
@@ -479,7 +496,7 @@ export function ModelTab({ projectId }: { projectId: string }) {
         ) : null}
         {areas.length || asTable ? (
           <DataTable<RelationRow>
-            label={areas.length ? `${areaLabel} 영역의 관계 표` : '관계 표'}
+            label={areas.length ? `${areaLabel} 영역의 관계 목록` : '관계 목록'}
             rows={relationRows}
             rowKey={(row) => row.id}
             emptyText="맞는 관계가 없습니다 — 영역을 바꾸거나 찾기를 비웁니다"
@@ -521,11 +538,11 @@ export function ModelTab({ projectId }: { projectId: string }) {
                     );
                   const keys = findKeys(row.relation);
                   return keys.length ? (
-                    keys.map((key) => columnName(key, physical)).join(', ')
+                    keys.map((key) => columnName(key, mode) || '물리 이름 미정').join(', ')
                   ) : (
                     <span
                       className="text-text-muted"
-                      title="자식 테이블의 컬럼에 「가리키는 컬럼」을 적으면 보입니다"
+                      title="자식 테이블의 컬럼에 「참조 컬럼」을 적으면 보입니다"
                     >
                       미정
                     </span>
@@ -650,18 +667,18 @@ export function ModelTab({ projectId }: { projectId: string }) {
   );
 }
 
-/** 옆 패널 — 고른 테이블의 영역 · 유형 · 상위 유형과 그림에 보이는 관계(번호 = 관계 표) */
+/** 옆 패널 — 고른 테이블의 영역 · 유형 · 슈퍼타입과 ERD에 보이는 관계(번호 = 관계 목록) */
 function ChosenTable({
   table,
   lines,
   names,
-  physical,
+  mode,
   href,
 }: {
   table: TableRecord;
   lines: readonly ErdLine[];
   names: ReadonlyMap<string, TableRecord>;
-  physical: boolean;
+  mode: NameMode;
   href: string;
 }) {
   const values = table.field_values;
@@ -669,15 +686,17 @@ function ChosenTable({
   const mine = lines.filter((line) => line.from === table.id || line.to === table.id);
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-lg font-semibold text-text-strong">{tableName(table, physical)}</h3>
+      <h3 className="text-lg font-semibold text-text-strong">
+        {tableName(table, mode) || `${table.no} (물리 이름 미정)`}
+      </h3>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         <dt className="text-text-muted">주제 영역</dt>
         <dd>{subjectOf(table)}</dd>
         <dt className="text-text-muted">유형</dt>
         <dd>{values?.['tbl.type'] ?? '미정'}</dd>
-        <dt className="text-text-muted">상위 유형</dt>
-        <dd>{parent ? tableName(parent, physical) : '없음'}</dd>
-        <dt className="text-text-muted">그림의 관계</dt>
+        <dt className="text-text-muted">슈퍼타입</dt>
+        <dd>{parent ? tableName(parent, mode) || parent.no : '없음'}</dd>
+        <dt className="text-text-muted">ERD의 관계</dt>
         <dd>{mine.length}</dd>
       </dl>
       {mine.length ? (
@@ -689,7 +708,7 @@ function ChosenTable({
               <li key={line.id}>
                 <span className="font-mono">{line.number}</span>{' '}
                 {self ? '자기 참조' : line.from === table.id ? '자식' : '부모'}
-                {!self && target ? ' ' + tableName(target, physical) : ''}
+                {!self && target ? ' ' + (tableName(target, mode) || target.no) : ''}
               </li>
             );
           })}

@@ -39,7 +39,7 @@ import {
 
 const PAGE = 50;
 
-/** 읽은 정의 글 — 이 창에만 둔다(서버에 저장하지 않음). 다른 탭 · 상세에 갔다 와도 남게 프로젝트마다 하나 */
+/** 읽은 DDL — 이 창에만 둔다(서버에 저장하지 않음). 다른 탭 · 상세에 갔다 와도 남게 프로젝트마다 하나 */
 const loaded = new Map<string, { name: string; schema: DbSchema }>();
 
 const VERDICT_TONE: Record<Verdict, 'success' | 'warning' | 'info' | 'neutral'> = {
@@ -86,7 +86,7 @@ function Chips<T extends string>({
 }
 
 /**
- * 스키마 비교 — 실제 DB의 정의 글(DDL)을 붙여 넣거나 파일로 올려 읽고, 설계의 테이블 · 컬럼과 견준다. 읽은 글과 결과는 저장하지 않는다(열 때마다 셈).
+ * 스키마 비교 — 실제 DB의 DDL을 붙여 넣거나 파일로 올려 읽고, 설계의 테이블 · 컬럼과 견준다. 읽은 글과 결과는 저장하지 않는다(열 때마다 셈).
  * 먼저 짝이 맞은 수 · 짝 없는 수를 보이고, 줄마다 같음 · 정의가 다름 · 설계에만 · DB에만으로 가른다. 설계 줄은 테이블 상세로 가서 그 자리에서 고친다.
  * DB에만 있는 테이블은 [설계로 들이기]로 초안(테이블 · 컬럼)을 만든다 — 휴지통에서 복원할 수 있다.
  * 쓰기 권한이 있으면 추정 짝을 설계의 물리 이름으로 적고, 이름 짝의 형 미정 컬럼을 DB 값으로 채운다 — 그 자리 확인 줄의 [적기]에서 쓰고,
@@ -149,7 +149,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
     setNote(null);
     const schema = parseDdl(body);
     if (!schema.tables.length) {
-      setReadError('테이블 만들기 문을 찾지 못했습니다 — CREATE TABLE이 든 정의 글인지 봐 주세요');
+      setReadError('테이블 만들기 문을 찾지 못했습니다 — CREATE TABLE이 든 DDL인지 봐 주세요');
       return;
     }
     const next = { name, schema };
@@ -170,12 +170,12 @@ export function CompareTab({ projectId }: { projectId: string }) {
           스키마 비교
         </h2>
         <p data-design-id="PG-DSN-21-D1:d-note" className="text-md text-text-muted">
-          실제 DB의 정의 글을 읽어 설계와 견줍니다. PostgreSQL이면{' '}
-          <code>pg_dump --schema-only</code>의 글이나 변경 파일을 차례대로 이은 글을 붙여 넣습니다.
-          읽은 글은 이 창에서 계산에만 쓰고 저장하지 않습니다.
+          실제 DB의 DDL을 읽어 설계와 견줍니다. PostgreSQL이면 <code>pg_dump --schema-only</code>의
+          글이나 변경 파일을 차례대로 이은 글을 붙여 넣습니다. 읽은 글은 이 창에서 계산에만 쓰고
+          저장하지 않습니다.
         </p>
         <TextareaField
-          label="정의 글(DDL)"
+          label="DDL"
           rows={10}
           value={text}
           onChange={(event) => setText(event.target.value)}

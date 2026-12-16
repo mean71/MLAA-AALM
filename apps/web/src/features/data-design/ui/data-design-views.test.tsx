@@ -1,0 +1,257 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { AxiosAdapter } from 'axios';
+import { createRoutesStub, useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { client } from '../../../shared/api/client';
+import { createQueryClient } from '../../../shared/api/query-client';
+import type { ColumnRecord, RelationRecord, TableRecord } from '../model/data-design';
+import { DataDesignOverview } from './data-design-overview';
+import { ModelTab } from './model-tab';
+import { TablesTab } from './tables-tab';
+
+/** 테이블 — 주문 영역 16 · 계정 영역 2(물리 이름 있음) · 주제 영역 미정 1 */
+const table = (id: string, subject: string, pname = ''): TableRecord => ({
+  id,
+  no: 'TBL-' + id,
+  title: '테이블' + id,
+  version: 1,
+  state: '초안',
+  field_values: {
+    'tbl.lname': '테이블' + id,
+    'tbl.type': '기본',
+    'tbl.view': '둘 다',
+    'tbl.subject': subject,
+    ...(pname ? { 'tbl.pname': pname } : {}),
+  },
+});
+const TABLES: TableRecord[] = [
+  ...Array.from({ length: 16 }, (_, index) => table('o' + index, '주문')),
+  table('a1', '계정', 'account'),
+  table('a2', '계정', 'account_role'),
+  table('x1', ''),
+];
+/** 컬럼 60 — 계정 테이블 a1에 59(한 쪽 50줄보다 많음) + 물리만 하나 */
+const column = (id: string, order: number, view = '둘 다'): ColumnRecord => ({
+  id,
+  no: 'COL-' + id,
+  title: '컬럼' + id,
+  version: 1,
+  state: '초안',
+  field_values: {
+    'col.table': 'a1',
+    'col.order': order,
+    'col.lname': '컬럼' + id,
+    'col.pname': 'col_' + id,
+    'col.ldomain': '이름',
+    'col.ptype': 'text',
+    'col.notnull': true,
+    'col.pii': false,
+    'col.enc': false,
+    'col.view': view,
+  } as ColumnRecord['field_values'],
+});
+const COLUMNS: ColumnRecord[] = [
+  ...Array.from({ length: 59 }, (_, index) => column('c' + index, index + 1)),
+  column('p', 60, '물리만'),
+];
+const RELATIONS: RelationRecord[] = [
+  {
+    id: 'r1',
+    no: 'TRL-1',
+    title: '계정의 역할',
+    version: 1,
+    state: '초안',
+    field_values: { 'trl.parent': 'a1', 'trl.child': 'a2', 'trl.card': '1:N' },
+  } as RelationRecord,
+];
+
+const original = client.defaults.adapter;
+const adapter: AxiosAdapter = async (config) => {
+  const url = new URL(config.url ?? '', 'http://localhost');
+  const params = {
+    ...Object.fromEntries(url.searchParams),
+    ...((config.params ?? {}) as Record<string, unknown>),
+  };
+  let data: unknown = { items: [], total: 0, page: 1, size: 25 };
+  if (url.pathname.endsWith('/data-design/erd'))
+    data = {
+      tables: TABLES,
+      relations: RELATIONS,
+      columns: params.columns && params.columns !== '없음' ? COLUMNS : [],
+    };
+  else if (url.pathname.endsWith('/data-design/tables'))
+    data = { items: TABLES.slice(0, 25), total: TABLES.length, page: 1, size: 50, gaps: {} };
+  else if (url.pathname.endsWith('/me/permissions'))
+    data = { actions: [], record_kind_actions: {} };
+  return { status: 200, statusText: '', headers: {}, config, data };
+};
+beforeEach(() => {
+  client.defaults.adapter = adapter;
+});
+afterEach(() => {
+  client.defaults.adapter = original;
+});
+
+/** 주소의 질의를 보이는 탐침 — 단추가 주소 값을 어떻게 바꾸는지 본다 */
+function Probe() {
+  return <output aria-label="주소">{useLocation().search}</output>;
+}
+const open = (Screen: () => React.ReactElement, entry: string) => {
+  const Stub = createRoutesStub([
+    {
+      path: '/',
+      Component: () => (
+        <>
+          <Screen />
+          <Probe />
+        </>
+      ),
+    },
+  ]);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <Stub initialEntries={[entry]} />
+    </QueryClientProvider>,
+  );
+};
+const erd = (entry: string) => open(() => <ModelTab projectId="p1" />, entry);
+const spec = (entry: string) => open(() => <TablesTab projectId="p1" />, entry);
+const address = () =>
+  decodeURIComponent(screen.getByRole('status', { name: '주소' }).textContent ?? '');
+const pressed = (group: string) =>
+  within(screen.getByRole('group', { name: group }))
+    .getAllByRole('button')
+    .filter((button) => button.getAttribute('aria-pressed') === 'true')
+    .map((button) => button.textContent);
+
+describe('[0048 5-7] ERD 보기 묶음 — 보기 · 데이터 모델 · 표시 수준', () => {
+  test('보기 단추는 「ERD」 · 「관계 목록」이고, 관계 목록을 누르면 관계마다 한 줄', async () => {
+    erd('/');
+    const view = screen.getByRole('group', { name: '보기' });
+    expect(
+      within(view)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['ERD', '관계 목록']);
+    fireEvent.click(within(view).getByRole('button', { name: '관계 목록' }));
+    const rows = await screen.findByRole('table', { name: '관계 목록' });
+    expect(await within(rows).findByText('계정의 역할')).toBeTruthy();
+    expect(address()).toContain('view=표');
+  });
+
+  test('[0048 5-13] 논리 모델 · 물리 모델을 따로 켜 셋을 오가고, 켜진 하나는 끌 수 없다', () => {
+    erd('/');
+    const group = '데이터 모델 — 논리 · 물리를 함께 켤 수 있음';
+    expect(pressed(group)).toEqual(['논리 모델']);
+    fireEvent.click(screen.getByRole('button', { name: '물리 모델' }));
+    expect(pressed(group)).toEqual(['논리 모델', '물리 모델']);
+    expect(address()).toContain('nm=둘다');
+    fireEvent.click(screen.getByRole('button', { name: '논리 모델' }));
+    expect(pressed(group)).toEqual(['물리 모델']);
+    expect(address()).toContain('nm=물리');
+    fireEvent.click(screen.getByRole('button', { name: '물리 모델' }));
+    expect(pressed(group)).toEqual(['물리 모델']);
+  });
+
+  test('[0048 5-13] 옛 주소 nm=물리가 그대로 열린다', () => {
+    erd('/?nm=물리');
+    expect(pressed('데이터 모델 — 논리 · 물리를 함께 켤 수 있음')).toEqual(['물리 모델']);
+  });
+
+  test('표시 수준 단추 넷과 「개념」 풀이 — 주소 값은 옛 값 그대로', () => {
+    erd('/');
+    const group = screen.getByRole('group', { name: '표시 수준' });
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['주제 영역', '개념', '키', '전체']);
+    const concept = within(group).getByRole('button', { name: '개념' });
+    expect(concept.getAttribute('title')).toBe('엔티티 · 테이블 이름과 관계만');
+    fireEvent.click(concept);
+    expect(address()).toContain('lv=이름만');
+  });
+
+  test('모델은 「목표 모델」로 읽힌다', () => {
+    erd('/');
+    expect(screen.getByText('목표 모델')).toBeTruthy();
+  });
+
+  test('[0048 7-8] 큰 주제 영역(16)을 열면 처음 표시 수준이 한 칸 낮고, 작은 영역은 키', async () => {
+    erd('/?area=주문');
+    // 영역 지도가 그려진 뒤(테이블 수를 안 뒤) 연다
+    await screen.findByRole('button', { name: /^주문 — 테이블 16/ });
+    fireEvent.click(screen.getByRole('button', { name: '연 영역을 ERD로 보기' }));
+    expect(address()).toContain('lv=이름만');
+  });
+
+  test('[0048 7-8] 작은 영역은 처음 표시 수준이 키 · 주소에 수준이 있으면 그대로', async () => {
+    erd('/?area=계정');
+    await screen.findByRole('button', { name: /^계정 — 테이블 2/ });
+    fireEvent.click(screen.getByRole('button', { name: '연 영역을 ERD로 보기' }));
+    expect(address()).toContain('lv=키');
+  });
+
+  test('[0048 7-8] 사람이 고른 수준이 주소에 있으면 큰 영역이어도 그대로', () => {
+    erd('/?area=주문&lv=전체');
+    expect(pressed('표시 수준')).toEqual(['전체']);
+  });
+});
+
+describe('[0048 5-1] 테이블 정의서 — 대상 넷 · 둘 다', () => {
+  test('대상은 테이블 · 컬럼 · 인덱스 · 제약 조건', () => {
+    spec('/');
+    const group = screen.getByRole('group', { name: '대상' });
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['테이블', '컬럼', '인덱스', '제약 조건']);
+  });
+
+  test('[0048 5-13] 「컬럼」 대상에서 둘 다면 왼쪽 논리 이름 · 도메인, 오른쪽 물리 이름 · 데이터 타입', async () => {
+    spec('/?sub=컬럼&view=둘다');
+    const grid = await screen.findByRole('table', { name: '컬럼 표' });
+    const headers = within(grid)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent);
+    expect(headers.slice(0, 5)).toEqual([
+      '테이블',
+      '논리 이름',
+      '도메인',
+      '물리 이름',
+      '데이터 타입',
+    ]);
+  });
+
+  test('[0048 5-13] 논리 모델이면 물리 쪽 열과 「물리만」 컬럼이 빠진다', async () => {
+    spec('/?sub=컬럼');
+    const grid = await screen.findByRole('table', { name: '컬럼 표' });
+    const headers = within(grid)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent);
+    expect(headers).not.toContain('물리 이름');
+    expect(await screen.findByText('컬럼 59')).toBeTruthy();
+  });
+
+  test('「컬럼」 대상은 모든 컬럼을 쪽으로 나누고, 줄의 테이블을 누르면 그 테이블 상세', async () => {
+    spec('/?sub=컬럼&view=둘다&page=2');
+    expect(await screen.findByText('컬럼 60')).toBeTruthy();
+    const grid = screen.getByRole('table', { name: '컬럼 표' });
+    // 한 쪽 50줄 — 둘째 쪽에 남은 10줄(머리 줄 하나 더)
+    expect(within(grid).getAllByRole('row')).toHaveLength(11);
+    const link = within(grid).getAllByRole('link')[0];
+    expect(link.getAttribute('href')).toBe('/projects/p1/design/data/tables/a1');
+  });
+});
+
+describe('[0048 7-8] 데이터 설계 현황 — 분류를 드러냄', () => {
+  test('주제 영역 미정 1 · 큰 주제 영역 1(주문 16)이 손댈 것에 보인다', async () => {
+    open(() => <DataDesignOverview projectId="p1" />, '/');
+    const todo = await screen.findByRole('table', { name: '손댈 것 표' });
+    expect(await within(todo).findByText('주제 영역 미정')).toBeTruthy();
+    expect(within(todo).getByText('큰 주제 영역')).toBeTruthy();
+    expect(within(todo).getByText(/주문 16/)).toBeTruthy();
+  });
+});

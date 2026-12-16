@@ -4,7 +4,15 @@ import { formatWhen } from '../../../shared/lib/when';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { useModel, useKindTotal } from '../api/data-design';
-import { steps, subjectMap, tabPath, type Step } from '../model/data-design';
+import {
+  BIG_SUBJECT,
+  NO_SUBJECT,
+  steps,
+  subjectMap,
+  subjectTodo,
+  tabPath,
+  type Step,
+} from '../model/data-design';
 import { useDesignCounts } from './data-design-hub';
 
 /** 진행 행렬의 열 — 상태마다 테이블 수(끝남으로 세는 것은 승인뿐) */
@@ -31,7 +39,39 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
   }
   const list = counts ? steps(counts) : undefined;
   const map = model.data ? subjectMap(model.data.tables, model.data.relations) : undefined;
-  const todo: ReadonlyArray<{ label: string; count?: number; to: string; place: string }> = [
+  const subjects = model.data ? subjectTodo(model.data.tables) : undefined;
+  const todo: ReadonlyArray<{
+    label: string;
+    count?: number;
+    to: string;
+    place: string;
+    note?: string;
+  }> = [
+    // 분류가 나쁘면 ERD 배치가 나빠진다 — 주제 영역이 빈 테이블(0이면 줄 없음)
+    ...(subjects?.noSubject
+      ? [
+          {
+            label: '주제 영역 미정',
+            count: subjects.noSubject,
+            to: tabPath(base, 'tables', { subject: NO_SUBJECT }),
+            place: '테이블 정의서',
+          },
+        ]
+      : []),
+    // 한 영역에 테이블이 기준보다 많으면 ERD가 읽기 어렵다 — 영역을 나눌 후보(0이면 줄 없음)
+    ...(subjects?.big.length
+      ? [
+          {
+            label: '큰 주제 영역',
+            count: subjects.big.length,
+            to: tabPath(base, 'erd'),
+            place: '관계 모델',
+            note: `테이블 ${BIG_SUBJECT}개 넘음 — ${subjects.big
+              .map((item) => `${item.name} ${item.tables}`)
+              .join(' · ')}`,
+          },
+        ]
+      : []),
     {
       label: '개인정보인데 암호화하지 않은 컬럼',
       count: counts?.tableGaps['개인정보인데 암호화하지 않은 컬럼'],
@@ -68,7 +108,7 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
         ['테이블', counts.tables],
         ['컬럼', counts.columns],
         ...(constraints === undefined ? [] : [['키와 제약', constraints] as const]),
-        ...(indexes === undefined ? [] : [['색인', indexes] as const]),
+        ...(indexes === undefined ? [] : [['인덱스', indexes] as const]),
         ['관계', counts.relations],
         ['무결성 규칙', counts.rules],
       ]
@@ -155,7 +195,18 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
             rowKey={(row) => row.label}
             emptyText="세는 중…"
             columns={[
-              { key: 'label', header: '조건', cell: (row) => row.label },
+              {
+                key: 'label',
+                header: '조건',
+                cell: (row) => (
+                  <>
+                    {row.label}
+                    {row.note ? (
+                      <span className="block text-sm text-text-muted">{row.note}</span>
+                    ) : null}
+                  </>
+                ),
+              },
               {
                 key: 'count',
                 header: '걸린 수',

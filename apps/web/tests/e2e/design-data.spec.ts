@@ -254,26 +254,60 @@ test('데이터 설계에서 테이블을 찾아 상세로 가고, 관계 · 규
 
   await test.step('관계 모델의 주제 영역 지도에서 영역을 연다', async () => {
     await member.getByRole('link', { name: '데이터 설계' }).click();
-    await member.getByRole('link', { name: '관계 모델 ERD · 관계 표' }).click();
+    await member.getByRole('link', { name: '관계 모델 ERD · 관계 목록' }).click();
     const map = member.getByRole('region', { name: '주제 영역 지도' });
     await map.getByRole('button', { name: /^그룹·계정 — 테이블 2/ }).click();
-    await expect(member.getByRole('table', { name: '그룹·계정 영역의 관계 표' })).toContainText(
+    await expect(member.getByRole('table', { name: '그룹·계정 영역의 관계 목록' })).toContainText(
       '조직이 기록을 가진다',
     );
     expect(await unnamed(member)).toEqual([]);
     await shot(member, '관계-모델');
-    // 연 영역을 그림으로 — 상자 · 선 수를 읽어 주고, 상자를 고르면 옆 패널에 관계가 보인다
-    await member.getByRole('button', { name: '연 영역을 그림으로 보기' }).click();
+    // 연 영역을 ERD로 — 상자 · 선 수를 읽어 주고, 상자를 고르면 옆 패널에 관계가 보인다
+    await member.getByRole('button', { name: '연 영역을 ERD로 보기' }).click();
     const figure = member.getByRole('group', { name: /^그룹·계정 ERD — 상자 \d+ · 선 \d+$/ });
     await expect(figure).toBeVisible();
     await figure.getByRole('button', { name: /^조직 — 테이블/ }).click();
     await expect(member.getByRole('complementary', { name: '고른 테이블' })).toContainText(
-      '그림의 관계',
+      'ERD의 관계',
     );
     await member.getByRole('button', { name: '전체', exact: true }).click();
     await expect(figure).toContainText('컬럼 2');
     expect(await unnamed(member)).toEqual([]);
     await shot(member, '관계-그림');
+  });
+
+  await test.step('[0048 5-13] 논리 · 물리를 둘 다 켜고 관계 목록 → 테이블 정의서 컬럼 → 테이블 상세에서 ERD로 돌아온다', async () => {
+    const models = member.getByRole('group', { name: /^데이터 모델/ });
+    await models.getByRole('button', { name: '물리 모델' }).click();
+    await expect(models.getByRole('button', { name: '논리 모델' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(models.getByRole('button', { name: '물리 모델' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await member
+      .getByRole('group', { name: '보기' })
+      .getByRole('button', { name: '관계 목록' })
+      .click();
+    await expect(member.getByRole('table', { name: '그룹·계정 영역의 관계 목록' })).toContainText(
+      '조직이 기록을 가진다',
+    );
+    expect(await unnamed(member)).toEqual([]);
+    await shot(member, '관계-목록-둘-다');
+    await member.getByRole('link', { name: '테이블 정의서 테이블 · 컬럼' }).click();
+    await member.getByRole('group', { name: '대상' }).getByRole('button', { name: '컬럼' }).click();
+    const columns = member.getByRole('table', { name: '컬럼 표' });
+    const row = columns.getByRole('row').filter({ hasText: '계정 ID' }).first();
+    await expect(row).toBeVisible();
+    expect(await unnamed(member)).toEqual([]);
+    await shot(member, '테이블-정의서-컬럼');
+    await row.getByRole('link').first().click();
+    await expect(member.getByRole('heading', { name: /^TBL-\d+ 계정$/ })).toBeVisible();
+    await member.getByRole('link', { name: 'ERD에서 보기' }).click();
+    await expect(member).toHaveURL(/tab=erd/);
+    await expect(member.getByRole('region', { name: '주제 영역 지도' })).toBeVisible();
   });
 
   await test.step('무결성 탭에서 강제 위치로 거른다', async () => {
@@ -403,9 +437,9 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     const second = member.getByRole('complementary', { name: '컬럼 더하기' });
     await expect(second.getByLabel(/^순서/)).toHaveValue('2');
     await second.getByLabel('이름', { exact: true }).fill('주문한 계정');
-    // 가리키는 컬럼은 테이블을 먼저 고르고 그 테이블의 컬럼을 고른다
-    await pick(second, /^가리키는 컬럼 — 테이블/, '계정');
-    await pick(second, /^가리키는 컬럼 — 컬럼/, '계정 ID');
+    // 참조 컬럼은 테이블을 먼저 고르고 그 테이블의 컬럼을 고른다
+    await pick(second, /^참조 컬럼 — 테이블/, '계정');
+    await pick(second, /^참조 컬럼 — 컬럼/, '계정 ID');
     await second.getByRole('button', { name: '저장' }).click();
     await expect(columns).toContainText('주문한 계정');
     await member.getByRole('button', { name: '주문 ID 편집' }).click();
@@ -451,7 +485,7 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     await pick(panel, /^부모 테이블/, '계정');
     await pick(panel, /^자식 테이블/, '주문');
     await panel.getByRole('button', { name: '저장' }).click();
-    const relations = member.getByRole('table', { name: '관계 표' });
+    const relations = member.getByRole('table', { name: '관계 목록' });
     await expect(relations).toContainText('계정이 주문을 낸다');
     await member.getByRole('button', { name: '계정이 주문을 낸다 편집' }).click();
     const edit = member.getByRole('complementary', { name: '관계 편집' });
@@ -468,7 +502,7 @@ test('데이터 설계를 화면에서 쓴다 — 테이블 · 컬럼 · 관계 
     await expect(relations).not.toContainText('계정이 주문을 낸다');
     await restore(member, base, '테이블 관계', /계정이 주문을 낸다/);
     await member.goto(`${base}?tab=erd&view=표`);
-    await expect(member.getByRole('table', { name: '관계 표' })).toContainText(
+    await expect(member.getByRole('table', { name: '관계 목록' })).toContainText(
       '계정이 주문을 낸다',
     );
   });
@@ -567,7 +601,7 @@ test('실제 DB의 정의 글을 읽어 설계와 견주고, 짝을 손으로 �
 
   await test.step('정의 글을 붙여 넣어 읽으면 짝이 맞은 수와 짝 없는 수를 먼저 본다', async () => {
     await member.goto(`${base}?tab=compare`);
-    await member.getByLabel('정의 글(DDL)').fill(DB_DDL);
+    await member.getByLabel('DDL', { exact: true }).fill(DB_DDL);
     await member.getByRole('button', { name: '읽기' }).click();
     await expect(member.getByRole('heading', { name: '스키마 비교', level: 2 })).toBeFocused();
     const compare = member.getByRole('region', { name: '스키마 비교' });
@@ -670,7 +704,7 @@ test('DB 값을 설계에 적는다 — 추정 짝을 물리 이름으로 적으
 
   await test.step('정의 글을 읽으면 추정 짝 줄에 고르기 칸과 [이 짝으로 적기]가 있다', async () => {
     await member.goto(`${base}?tab=compare`);
-    await member.getByLabel('정의 글(DDL)').fill(VALUE_DDL);
+    await member.getByLabel('DDL', { exact: true }).fill(VALUE_DDL);
     await member.getByRole('button', { name: '읽기' }).click();
     await expect(compare).toContainText(/짝이 맞은 테이블 2\(이름 짝 1 · 추정 짝 1\)/);
     await expect(
@@ -690,7 +724,7 @@ test('DB 값을 설계에 적는다 — 추정 짝을 물리 이름으로 적으
     await addVirtualAuthenticator(viewerContext, viewer);
     await activateMember(viewer, issued, { standInForCheck: false });
     await viewer.goto(`${base}?tab=compare`);
-    await viewer.getByLabel('정의 글(DDL)').fill(VALUE_DDL);
+    await viewer.getByLabel('DDL', { exact: true }).fill(VALUE_DDL);
     await viewer.getByRole('button', { name: '읽기' }).click();
     const seen = viewer.getByRole('region', { name: '스키마 비교' });
     await expect(seen).toContainText(/짝이 맞은 테이블 2\(이름 짝 1 · 추정 짝 1\)/);
@@ -734,7 +768,7 @@ test('DB 값을 설계에 적는다 — 추정 짝을 물리 이름으로 적으
   await memberContext.close();
 });
 
-test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복원하면 수가 따라온다', async ({
+test('키와 제약 · 인덱스를 만들고 고치고 휴지통에 옮기고 복원하면 수가 따라온다', async ({
   page,
   context,
   browser,
@@ -755,7 +789,7 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
   await expect(member.getByRole('heading', { name: /^TBL-\d+ 계정$/ })).toBeVisible();
   const detailUrl = member.url();
   const keys = member.getByRole('table', { name: '키와 제약' });
-  const indexes = member.getByRole('table', { name: '색인' });
+  const indexes = member.getByRole('table', { name: '인덱스' });
 
   const addConstraint = async (name: string, kind: string, column?: RegExp, expr?: string) => {
     await member.getByRole('button', { name: '제약 더하기' }).click();
@@ -770,19 +804,19 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
     await expect(keys).toContainText(name);
   };
   const addIndex = async (name: string, columns: RegExp[], why: string) => {
-    await member.getByRole('button', { name: '색인 더하기' }).click();
-    const panel = member.getByRole('complementary', { name: '색인 더하기' });
+    await member.getByRole('button', { name: '인덱스 더하기' }).click();
+    const panel = member.getByRole('complementary', { name: '인덱스 더하기' });
     await panel.getByLabel('이름', { exact: true }).fill(name);
     await panel.getByLabel(/^목적/).selectOption('조회 성능');
     await panel.getByLabel(/^둔 까닭/).fill(why);
     for (const column of columns) await panel.getByRole('checkbox', { name: column }).check();
-    if (columns.length > 1) await shot(member, '데이터-설계-색인-패널');
+    if (columns.length > 1) await shot(member, '데이터-설계-인덱스-패널');
     await panel.getByRole('button', { name: '저장' }).click();
     await expect(panel).toBeHidden();
     await expect(indexes).toContainText(name);
   };
 
-  await test.step('기본 키 · 유일 키 · CHECK 하나씩과 색인 둘을 만든다', async () => {
+  await test.step('기본 키 · 유일 키 · CHECK 하나씩과 인덱스 둘을 만든다', async () => {
     await addConstraint('pk_account', '기본 키', /^계정 ID/);
     await addConstraint('uq_account__email', '유일 키', /^메일/);
     await addConstraint('ck_account__email', 'CHECK', undefined, "email like '%@%'");
@@ -793,7 +827,7 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
     );
   });
 
-  await test.step('문서의 키와 제약 · 색인 절과 컬럼 정의의 키 열에 만든 것이 보인다', async () => {
+  await test.step('문서의 키와 제약 · 인덱스 절과 컬럼 정의의 키 열에 만든 것이 보인다', async () => {
     await member.goto(`${base}?tab=tables`);
     await member.getByRole('link', { name: '문서 보기 · 내보내기' }).click();
     await expect(member.getByRole('heading', { name: '키와 제약 (3)' })).toBeVisible();
@@ -801,7 +835,7 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
     await expect(
       member.getByRole('row').filter({ hasText: 'ix_account__email_id' }).first(),
     ).toContainText('메일, 계정 ID');
-    await shot(member, '테이블-정의서-키와-색인');
+    await shot(member, '테이블-정의서-키와-인덱스');
     await member.goto(detailUrl);
   });
 
@@ -818,7 +852,7 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
     await expect(panel).toBeHidden();
   });
 
-  await test.step('색인의 컬럼 순서를 고친다', async () => {
+  await test.step('인덱스의 컬럼 순서를 고친다', async () => {
     await member.getByRole('button', { name: 'ix_account__email_id 편집' }).click();
     const panel = member.getByRole('complementary', { name: /^IDX-\d+ 편집$/ });
     await panel.getByRole('checkbox', { name: /^메일/ }).uncheck();
@@ -828,15 +862,15 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
     await expect(indexes.getByRole('row', { name: /ix_account__email_id/ })).toContainText(
       '1. 계정 ID · 2. 메일',
     );
-    await shot(member, '데이터-설계-색인-제약');
+    await shot(member, '데이터-설계-인덱스-제약');
   });
 
-  await test.step('컬럼 · 제약 · 색인을 고친 것을 그 줄의 이력에서 본다', async () => {
+  await test.step('컬럼 · 제약 · 인덱스를 고친 것을 그 줄의 이력에서 본다', async () => {
     await member.getByRole('button', { name: '메일 편집' }).click();
     const column = member.getByRole('complementary', { name: '컬럼 메일 편집' });
     // 적는 동안에는 이력을 열지 않는다
     await expect(member.getByRole('button', { name: '메일 이력' })).toBeDisabled();
-    await column.getByLabel('논리 자료형').fill('메일 주소');
+    await column.getByLabel('도메인').fill('메일 주소');
     await column.getByRole('button', { name: '저장' }).click();
     await expect(column).toBeHidden();
     await member.getByRole('button', { name: 'uq_account__email 편집' }).click();
@@ -848,7 +882,7 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
     for (const [button, title, changed, file] of [
       ['메일 이력', '컬럼 메일 이력', '메일 주소', '컬럼-이력'],
       ['uq_account__email 이력', '제약 uq_account__email 이력', '계정 ID', '제약-이력'],
-      ['ix_account__email_id 이력', '색인 ix_account__email_id 이력', '계정 ID', '색인-이력'],
+      ['ix_account__email_id 이력', '인덱스 ix_account__email_id 이력', '계정 ID', '인덱스-이력'],
     ] as const) {
       await member.getByRole('button', { name: button, exact: true }).click();
       const opened = member.getByRole('region', { name: title });
@@ -861,7 +895,7 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
       expect(await unnamed(member)).toEqual([]);
     }
     // 이력 틀의 나머지 종류도 줄 기록으로 답한다
-    const lineFrame = member.getByRole('region', { name: '색인 ix_account__email_id 이력' });
+    const lineFrame = member.getByRole('region', { name: '인덱스 ix_account__email_id 이력' });
     await lineFrame.getByRole('tab', { name: '모두' }).click();
     await expect(lineFrame.getByRole('table', { name: '이력 줄기' })).toContainText('버전 2');
     await lineFrame.getByRole('tab', { name: '감사' }).click();
@@ -870,7 +904,7 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
       'true',
     );
     await expect(lineFrame.getByText('불러오는 중')).toHaveCount(0);
-    await shot(member, '데이터-설계-색인-이력-감사');
+    await shot(member, '데이터-설계-인덱스-이력-감사');
     // 한 번에 한 줄 — 앞서 연 것은 닫혔다
     await expect(member.getByRole('region', { name: '컬럼 메일 이력' })).toBeHidden();
     await member.setViewportSize({ width: 390, height: 844 });
@@ -890,19 +924,19 @@ test('키와 제약 · 색인을 만들고 고치고 휴지통에 옮기고 복�
   await test.step('휴지통에 옮기고 복원하면 본문과 현황의 수가 따라온다', async () => {
     await member.getByRole('button', { name: 'ix_account__email 삭제', exact: true }).click();
     await moveToTrash(member);
-    await expect(member.getByRole('heading', { name: '색인 1' })).toBeVisible();
+    await expect(member.getByRole('heading', { name: '인덱스 1' })).toBeVisible();
     await member.getByRole('button', { name: 'pk_account 삭제', exact: true }).click();
     await moveToTrash(member);
     await expect(keys).not.toContainText('pk_account');
     await member.goto(`${base}?tab=overview`);
     const size = member.getByRole('region', { name: '규모' });
     await expect(size).toContainText(/2\s*키와 제약/);
-    await expect(size).toContainText(/1\s*색인/);
+    await expect(size).toContainText(/1\s*인덱스/);
     await restore(member, base, '테이블 제약', /pk_account/);
-    await restore(member, base, '색인', /ix_account__email/);
+    await restore(member, base, '인덱스', /ix_account__email/);
     await member.goto(`${base}?tab=overview`);
     await expect(size).toContainText(/3\s*키와 제약/);
-    await expect(size).toContainText(/2\s*색인/);
+    await expect(size).toContainText(/2\s*인덱스/);
     await member.goto(detailUrl);
     await expect(keys).toContainText('pk_account');
     await expect(indexes).toContainText('ix_account__email');

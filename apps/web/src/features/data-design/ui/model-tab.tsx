@@ -7,7 +7,7 @@ import { SelectField, TextField } from '../../../shared/ui/base/field';
 import { LinkButton } from '../../../shared/ui/base/link-button';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
-import { RelationGraph } from '../../../shared/ui/relation-graph';
+import { RelationGraph, type GraphCluster } from '../../../shared/ui/relation-graph';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
 import { TrashConfirm, trashSummary } from '../../foundation/records';
 import { cn } from '../../../shared/lib/cn';
@@ -15,7 +15,9 @@ import { useModel, useStoreNames } from '../api/data-design';
 import { canWriteDesign, newValues } from '../model/forms';
 import { DesignWritePanel } from './design-write';
 import { erdNotation } from './erd-notation';
+import { ERD_HUB, ErdBoxBody, erdBoxSize } from './erd-box';
 import {
+  boxRows,
   columnDetail,
   columnName,
   erdGraph,
@@ -43,9 +45,6 @@ import {
   type TableRecord,
 } from '../model/data-design';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
-
-/** 큰 영역에서 한 줄에 놓는 상자 수 — 가장 큰 영역(68)도 화면 몇 폭 안에 든다 */
-const WRAP = 6;
 
 interface RelationRow {
   id: string;
@@ -133,6 +132,24 @@ export function ModelTab({ projectId }: { projectId: string }) {
         ...(detail ? { detail } : {}),
       }),
     [tables, relations, areaKey, mode, detail],
+  );
+  const rows = useMemo(
+    () =>
+      columnsMode === '없음' || !detailed.data ? undefined : boxRows(detailed.data.columns, level),
+    [columnsMode, detailed.data, level],
+  );
+  // 무리 배치 — 무리 = 주제 영역(연 영역 실선 · 이웃 점선), 허브는 꼬리표로, 상자 크기는 표시 수준 · 이름 모드로
+  const cluster = useMemo<GraphCluster>(
+    () => ({
+      groups: graph.bands.map((band) => ({
+        id: band.id,
+        label: band.id,
+        open: areaKey.split('\u0000').includes(band.id),
+      })),
+      policy: { hub: ERD_HUB },
+      size: (node) => erdBoxSize(node, rows?.get(node.id), mode, level),
+    }),
+    [graph.bands, areaKey, rows, mode, level],
   );
   if (whole.isError && !whole.data) {
     return (
@@ -406,8 +423,16 @@ export function ModelTab({ projectId }: { projectId: string }) {
               title={`${areaLabel} ERD`}
               nodes={graph.boxes}
               edges={graph.lines}
-              bands={graph.bands}
-              wrap={WRAP}
+              cluster={cluster}
+              renderBody={(node, detailLevel) => (
+                <ErdBoxBody
+                  node={node}
+                  rows={rows?.get(node.id)}
+                  mode={mode}
+                  level={level}
+                  detail={detailLevel}
+                />
+              )}
               notation={erdNotation}
               selected={selected && graph.boxes.some((b) => b.id === selected) ? selected : null}
               onSelect={(id) => set('sel', id ?? '')}

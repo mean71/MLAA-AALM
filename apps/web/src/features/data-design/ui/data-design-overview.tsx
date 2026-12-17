@@ -192,7 +192,12 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
             rowKey={(row) => row.id}
             emptyText="세는 중…"
             columns={[
-              { key: 'label', header: '단계', cell: (row) => row.label },
+              {
+                key: 'label',
+                header: '단계',
+                className: 'whitespace-nowrap',
+                cell: (row) => row.label,
+              },
               {
                 key: 'done',
                 header: '완료 / 미완',

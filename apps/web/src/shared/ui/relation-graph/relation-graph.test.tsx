@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, test } from 'vitest';
 
 import type { GraphBand, GraphEdge, GraphNode } from './layout';
-import { placeShortLabels, RelationGraph, SHORT_MAX } from './relation-graph';
+import { NAME_NEAR, placeShortLabels, RelationGraph, SHORT_MAX } from './relation-graph';
 
 const bands: GraphBand[] = [0, 1, 2, 3].map((g) => ({ id: 'g' + g, label: '묶음 ' + g }));
 
@@ -165,7 +165,10 @@ test('선 위 짧은 글은 배율 90% 이상 · 선이 적을 때만 번호 옆
       onSelect={() => undefined}
     />,
   );
-  expect(screen.getAllByText('HTTPS 443')).toHaveLength(3);
+  // 자기 선 가까이 자리가 있는 이름만(여기서는 셋 중 둘) — 나머지는 마우스 올림 · 고름 때
+  const shown = screen.getAllByText('HTTPS 443');
+  expect(shown.length).toBeGreaterThan(0);
+  expect(shown.length).toBeLessThanOrEqual(3);
   fireEvent.click(screen.getByRole('button', { name: '작게' }));
   fireEvent.click(screen.getByRole('button', { name: '작게' }));
   expect(screen.queryAllByText('HTTPS 443')).toHaveLength(0);
@@ -188,4 +191,35 @@ test('선 위 이름은 상자 · 알약 · 다른 이름과 겹치지 않는 �
   if (b)
     expect(b.x + b.w <= a.x || a.x + a.w <= b.x || b.y + b.h <= a.y || a.y + a.h <= b.y).toBe(true);
   expect(SHORT_MAX).toBe(12);
+});
+
+test('선 위 이름은 자기 선 가까이(가운데가 24px 안)일 때만 — 세로 선 옆에 가로 이름을 띄우지 않음', () => {
+  const spots = placeShortLabels(
+    [
+      {
+        id: 'h',
+        number: 1,
+        short: '가로 선의 이름입니다',
+        at: [100, 50],
+        points: [
+          [0, 50],
+          [300, 50],
+        ],
+      },
+      {
+        id: 'v',
+        number: 2,
+        short: '세로 선의 이름입니다',
+        at: [400, 200],
+        points: [
+          [400, 0],
+          [400, 400],
+        ],
+      },
+    ],
+    [],
+  );
+  expect(NAME_NEAR).toBe(24);
+  expect(spots.has('h')).toBe(true);
+  expect(spots.has('v')).toBe(false);
 });

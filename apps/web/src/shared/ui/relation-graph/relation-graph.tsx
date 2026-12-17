@@ -255,14 +255,41 @@ type Rect = { x: number; y: number; w: number; h: number };
 const overlaps = (a: Rect, b: Rect) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+/** 선 위 이름이 자기 선에서 떨어져도 되는 거리 — 이름 가운데에서 선까지 */
+export const NAME_NEAR = 24;
+/** 점에서 꺾은선까지 가장 가까운 거리 */
+export function distanceToLine(
+  p: readonly [number, number],
+  points: readonly (readonly [number, number])[],
+) {
+  let best = Infinity;
+  for (let i = 1; i < points.length; i++) {
+    const [ax, ay] = points[i - 1]!;
+    const [bx, by] = points[i]!;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / len)) : 0;
+    best = Math.min(best, Math.hypot(p[0] - (ax + t * dx), p[1] - (ay + t * dy)));
+  }
+  return best;
+}
+
 /**
- * 선 위 이름을 둘 자리 — 수 알약 오른쪽(안 되면 왼쪽)에 두되, 상자 · 다른 알약 · 먼저 둔 이름과 겹치면 두지 않는다.
+ * 선 위 이름을 둘 자리 — 자기 선의 수 알약 바로 오른쪽(안 되면 왼쪽)이고, 이름 가운데가 자기 선에서 24px 안일 때만.
+ * 상자 · 다른 알약 · 먼저 둔 이름과 겹쳐도 두지 않는다(세로로 가는 선 옆에 가로 글을 띄우지 않음).
  * 두지 못한 이름은 그 선에 마우스를 올리거나 이웃을 고를 때만 보인다(알약은 늘)
  */
 export function placeShortLabels(
-  edges: readonly { id: string; number: number; short?: string; at: readonly [number, number] }[],
+  edges: readonly {
+    id: string;
+    number: number;
+    short?: string;
+    at: readonly [number, number];
+    points?: readonly (readonly [number, number])[];
+  }[],
   boxes: readonly Rect[],
-): Map<string, Rect> {
+): Map<string, Rect & { side: 'right' | 'left' }> {
   const pills: Rect[] = edges
     .filter((e) => e.number)
     .map((e) => ({
@@ -272,14 +299,16 @@ export function placeShortLabels(
       h: 16,
     }));
   const taken: Rect[] = [...boxes, ...pills];
-  const placed = new Map<string, Rect>();
+  const placed = new Map<string, Rect & { side: 'right' | 'left' }>();
   for (const e of edges) {
     if (!e.short) continue;
     const w = smallWidth(shortText(e.short)) + 4;
     const half = e.number ? pillWidth(e.number) / 2 : 0;
-    const right = { x: e.at[0] + half + 3, y: e.at[1] - 7, w, h: 14 };
-    const left = { x: e.at[0] - half - 3 - w, y: e.at[1] - 7, w, h: 14 };
-    const spot = [right, left].find((r) => !taken.some((t) => overlaps(r, t)));
+    const right = { x: e.at[0] + half + 3, y: e.at[1] - 7, w, h: 14, side: 'right' as const };
+    const left = { x: e.at[0] - half - 3 - w, y: e.at[1] - 7, w, h: 14, side: 'left' as const };
+    const onLine = (r: Rect) =>
+      !e.points || distanceToLine([r.x + r.w / 2, r.y + r.h / 2], e.points) <= NAME_NEAR;
+    const spot = [right, left].find((r) => onLine(r) && !taken.some((t) => overlaps(r, t)));
     if (!spot) continue;
     placed.set(e.id, spot);
     taken.push(spot);
@@ -529,7 +558,10 @@ export function RelationGraph({
   /** 마우스를 올린 선 — 자리가 없어 감춘 이름도 그 선은 보인다 */
   const [hoverEdge, setHoverEdge] = useState<string | null>(null);
   const labelSpots = useMemo(
-    () => (showShort ? placeShortLabels(layout.edges, layout.nodes) : new Map<string, Rect>()),
+    () =>
+      showShort
+        ? placeShortLabels(layout.edges, layout.nodes)
+        : new Map<string, Rect & { side: 'right' | 'left' }>(),
     [showShort, layout],
   );
   const groupColor = useMemo(
@@ -829,9 +861,12 @@ export function RelationGraph({
                         (labelSpots.has(edge.id) || on || hoverEdge === edge.id) ? (
                           <text
                             data-graph-edge-name={labelSpots.has(edge.id) ? 'placed' : 'shown'}
+                            data-graph-edge-of={edge.id}
+                            textAnchor={labelSpots.get(edge.id)?.side === 'left' ? 'end' : 'start'}
                             x={
-                              labelSpots.get(edge.id)?.x ??
-                              edge.at[0] + (edge.number ? pillWidth(edge.number) / 2 : 0) + 3
+                              labelSpots.get(edge.id)?.side === 'left'
+                                ? edge.at[0] - (edge.number ? pillWidth(edge.number) / 2 : 0) - 3
+                                : edge.at[0] + (edge.number ? pillWidth(edge.number) / 2 : 0) + 3
                             }
                             y={edge.at[1] + 4}
                             fontSize="var(--mlaa-font-size-xs)"

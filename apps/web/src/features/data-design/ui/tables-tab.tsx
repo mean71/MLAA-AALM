@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 
 import { useProjectPermissions } from '../../../shared/api/use-project-permissions';
 import { Button } from '../../../shared/ui/base/button';
+import { Icon } from '../../../shared/ui/icon/icon';
 import { SelectField } from '../../../shared/ui/base/field';
 import { LinkButton } from '../../../shared/ui/base/link-button';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
@@ -78,10 +79,14 @@ function readQuery(search: URLSearchParams) {
 
 /**
  * 테이블 정의서 — 대상(테이블 · 컬럼 · 인덱스 · 제약 조건)과 데이터 모델(논리 모델 · 물리 모델, 둘 다 켤 수 있음)을 고른다.
- * 둘 다면 이름 칸이 왼쪽 논리 · 오른쪽 물리로 나란히 선다. 테이블을 이름 · 번호로 찾고, 주제 영역 · 상태로 거르고, 살필 것의 수를 본다. 왼쪽 목차는 주제 영역마다의 테이블 수(누르면 그
- * 영역만). 줄을 누르면 테이블 상세(컬럼 · 관계 · 무결성 · 추적 링크)로 간다. [테이블 만들기]는 옆 패널에서 만들고 그 상세로 간다.
+ * 둘 다면 이름 칸이 왼쪽 논리 · 오른쪽 물리로 나란히 선다. 테이블을 이름 · 번호로 찾고, 주제 영역 · 상태로 거르고, 살필 것의 수를 본다.
+ * 주제 영역 고르기의 항목에 영역마다의 테이블 수가 붙는다. 줄을 누르면 테이블 상세(컬럼 · 관계 · 무결성 · 추적 링크)로 간다. [테이블 만들기]는 옆 패널에서 만들고 그 상세로 간다.
  * [휴지통]은 휴지통에 옮긴 테이블 · 컬럼 · 관계 · 규칙을 보고 복원한다(공통 휴지통 목록).
  */
+/** 주제 영역 고르기의 풀이 — 영역은 따로 만드는 목록이 아니라 테이블마다 적는 칸 */
+const SUBJECT_HELP =
+  '주제 영역 = 테이블마다 적는 칸(테이블 편집의 주제 영역). 수는 지금 테이블에서 셈 — 영역 이름을 바꾸려면 테이블을 고침';
+
 export function TablesTab({ projectId }: { projectId: string }) {
   const [search, setSearch, following, changed] = useConditionParams();
   const base = '/projects/' + encodeURIComponent(projectId);
@@ -583,18 +588,35 @@ export function TablesTab({ projectId }: { projectId: string }) {
       conditionsDesignId="PG-DSN-21:q"
       conditions={
         <>
-          <SelectField
-            label="주제 영역"
-            value={query.subject}
-            onChange={(event) => update('subject', event.target.value)}
-          >
-            <option value="">전체</option>
-            {(map?.subjects ?? []).map((subject) => (
-              <option key={subject.name} value={subject.name}>
-                {subject.name}
-              </option>
-            ))}
-          </SelectField>
+          <span className="flex items-end gap-2">
+            <SelectField
+              label="주제 영역"
+              value={query.subject}
+              onChange={(event) => update('subject', event.target.value)}
+            >
+              <option value="">전체{total === undefined ? '' : ' ' + total}</option>
+              {/* 테이블이 많은 차례 — 수는 지금 테이블의 주제 영역 칸에서 셈 */}
+              {(map?.subjects ?? []).map((subject) => (
+                <option key={subject.name} value={subject.name}>
+                  {subject.name} {subject.tables}
+                </option>
+              ))}
+            </SelectField>
+            <span
+              role="img"
+              aria-label={'풀이 — ' + SUBJECT_HELP}
+              title={SUBJECT_HELP}
+              className="mb-2.5 cursor-help text-text-muted"
+            >
+              <Icon name="help" size="sm" />
+            </span>
+            <Link
+              to={tabPath(base, 'overview') + '#dm-prog'}
+              className="mb-2.5 text-md whitespace-nowrap text-text-link underline"
+            >
+              영역 한눈에 ›
+            </Link>
+          </span>
           <SelectField
             label="상태"
             value={query.state}
@@ -703,46 +725,6 @@ export function TablesTab({ projectId }: { projectId: string }) {
             </p>
           ) : null}
         </div>
-      }
-      toc={
-        <nav aria-label="주제 영역" className="text-md">
-          <h3 className="mb-2 font-semibold text-text-muted">주제 영역</h3>
-          <ul className="flex flex-col">
-            <li>
-              <button
-                type="button"
-                aria-current={query.subject === '' ? 'true' : undefined}
-                onClick={() => update('subject', '')}
-                className={
-                  'flex w-full justify-between rounded-md px-2 py-1 text-left hover:bg-state-hover ' +
-                  (query.subject === '' ? 'bg-state-selected font-semibold text-text-strong' : '')
-                }
-              >
-                전체 <span className="font-mono">{total ?? ''}</span>
-              </button>
-            </li>
-            {(map?.subjects ?? []).map((subject) => (
-              <li key={subject.name}>
-                <button
-                  type="button"
-                  aria-current={query.subject === subject.name ? 'true' : undefined}
-                  onClick={() => update('subject', subject.name)}
-                  className={
-                    'flex w-full justify-between gap-2 rounded-md px-2 py-1 text-left hover:bg-state-hover ' +
-                    (query.subject === subject.name
-                      ? 'bg-state-selected font-semibold text-text-strong'
-                      : '')
-                  }
-                >
-                  <span className="min-w-0">
-                    {subject.name === NO_SUBJECT ? '미정' : subject.name}
-                  </span>
-                  <span className="font-mono">{subject.tables}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
       }
       body={
         failed ? (

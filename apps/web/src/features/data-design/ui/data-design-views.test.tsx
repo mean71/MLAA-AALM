@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AxiosAdapter } from 'axios';
 import { createRoutesStub, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -218,6 +218,24 @@ describe('[0048 5-1] 테이블 정의서 — 대상 넷 · 둘 다', () => {
         .getAllByRole('button')
         .map((b) => b.textContent),
     ).toEqual(['테이블', '컬럼', '인덱스', '제약 조건']);
+  });
+
+  test('주제 영역은 거르기 줄의 고르기 하나 — 항목에 테이블 수, 왼쪽 목차 없음, 풀이 · 현황 링크', async () => {
+    spec('/');
+    const select = screen.getByLabelText('주제 영역');
+    await waitFor(() => expect(within(select).getAllByRole('option').length).toBeGreaterThan(1));
+    const options = within(select)
+      .getAllByRole('option')
+      .map((option) => option.textContent ?? '');
+    // 「전체」 다음은 영역 이름 뒤에 그 영역의 테이블 수
+    expect(options.slice(1).every((text) => /\s\d+$/.test(text))).toBe(true);
+    expect(screen.queryByRole('navigation', { name: '주제 영역' })).toBeNull();
+    expect(
+      screen.getByRole('img', { name: /^풀이 — 주제 영역 = 테이블마다 적는 칸/ }),
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: '영역 한눈에 ›' }).getAttribute('href')).toContain(
+      '#dm-prog',
+    );
   });
 
   test('테이블 대상은 기본 키(컬럼 이름) · 외래 키(자식인 관계 수) 열을 보인다', async () => {

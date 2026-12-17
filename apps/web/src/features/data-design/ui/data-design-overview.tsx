@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router';
 
 import { DataTable } from '../../../shared/ui/data-grid/data-table';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
@@ -47,6 +47,12 @@ export function DataDesignOverview({ projectId }: { projectId: string }) {
   const places = useRulePlaceCounts(projectId, RULE_PLACES);
   const allIndexes = useAllKind(projectId, '색인');
   const allConstraints = useAllKind(projectId, '테이블 제약');
+  // 다른 화면의 「영역 한눈에 ›」처럼 #절로 들어오면 그 절로 내린다 — 절은 자료가 온 뒤에 그려지므로 자료를 기다림
+  const { hash } = useLocation();
+  const loaded = Boolean(full.data);
+  useEffect(() => {
+    if (hash && loaded) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, loaded]);
   if (model.isError && !model.data) {
     return (
       <ErrorState

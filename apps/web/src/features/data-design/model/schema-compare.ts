@@ -1,6 +1,6 @@
 /**
- * 설계 ↔ 실제 DB 대조 — 순수 함수. 설계의 테이블 · 컬럼(물리 이름 · 물리 형 · 길이 · 값 필수 · 기본값 · 가리키는 컬럼)과
- * 정의 글을 읽은 구조(ddl.ts)를 견줘 줄마다 가름을 낸다. 저장하지 않는다 — 열 때마다 센다.
+ * 설계 ↔ 실제 DB 대조 — 순수 함수. 설계의 테이블 · 컬럼(물리 이름 · 물리 형 · 길이 · 필수(NOT NULL) · 기본값 · 참조 컬럼)과
+ * DDL을 읽은 구조(ddl.ts)를 견줘 줄마다 가름을 낸다. 저장하지 않는다 — 열 때마다 센다.
  *
  * 짝 맞추기:
  *  - 이름 짝 = 설계 테이블의 물리 이름이 DB 테이블 이름과 같음(스키마가 적혀 있으면 스키마까지)
@@ -82,7 +82,9 @@ function compareColumn(
   if (!type) notes.push(`형 미정(DB ${db.type})`);
   const notNull = column.field_values?.['col.notnull'] === true;
   if (notNull !== db.notNull)
-    diffs.push(`값 필수: 설계 ${notNull ? '예' : '아니오'} · DB ${db.notNull ? '예' : '아니오'}`);
+    diffs.push(
+      `필수(NOT NULL): 설계 ${notNull ? '예' : '아니오'} · DB ${db.notNull ? '예' : '아니오'}`,
+    );
   const def = column.field_values?.['col.default'];
   if (def && (!db.default || !sameDefault(String(def), db.default)))
     diffs.push(`기본값: 설계 ${String(def)} · DB ${db.default ?? '없음'}`);
@@ -235,7 +237,7 @@ export function compareSchema(
         cols.push({
           name: c.name,
           verdict: 'DB에만',
-          diffs: [`DB ${c.type}${c.notNull ? ' · 값 필수' : ''}`],
+          diffs: [`DB ${c.type}${c.notNull ? ' · 필수(NOT NULL)' : ''}`],
         });
     for (const c of cols) columnCounts[c.verdict] += 1;
     const off = cols.filter((c) => c.verdict !== '같음');

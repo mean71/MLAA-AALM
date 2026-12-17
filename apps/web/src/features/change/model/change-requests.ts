@@ -279,7 +279,9 @@ export function pathOf(text: string): FieldPath {
 
 /** 기록 종류의 화면 이름 — 요구사항 문서(데이터 정의의 이름)는 화면에서 기능 영역이다 */
 export function kindName(kind: string): string {
-  return kind === '요구사항 문서' ? t('req.field.area') : kind;
+  if (kind === '요구사항 문서') return t('req.field.area');
+  // 기록 종류 이름 「색인」은 계약 값 — 화면 글은 실무 낱말 「인덱스」
+  return kind === '색인' ? '인덱스' : kind;
 }
 
 /** 줄 ID로 줄을 찾는 함수 — 대상 기록의 본 버전 · 지금 버전에서 찾는다 */

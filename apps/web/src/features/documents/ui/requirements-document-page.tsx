@@ -10,6 +10,7 @@ import { problemShape } from '../../../shared/api/problem-display';
 import { t } from '../../../shared/i18n/t';
 import { Button } from '../../../shared/ui/base/button';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
+import { DocumentHeading, DocumentLayout, DocumentPaper } from './document-frame';
 import { ProjectExportItem } from './project-export-item';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { ErrorState, NotFoundState } from '../../../shared/ui/state/state-panel';
@@ -397,7 +398,7 @@ function PaperHead({ data, screenId }: { data: DocumentView; screenId: ScreenId 
 }
 
 /** 승인란 — 작성 · 검토 · 승인. 확정본을 낼 때 찍히므로 검토본에서는 비어 있다 */
-function SignBox({ screenId }: { screenId: ScreenId }) {
+export function SignBox({ screenId }: { screenId: ScreenId }) {
   return (
     <table
       aria-label={t('doc.sign')}
@@ -521,6 +522,7 @@ export function DocumentFormPage({
   back,
   screenId = 'PG-REQ-12',
   figure,
+  composition,
 }: {
   projectId: string;
   /** 양식(서버 양식의 이름) */
@@ -531,6 +533,8 @@ export function DocumentFormPage({
   screenId?: ScreenId;
   /** 절마다 종이에 함께 그릴 그림(양식이 그림 절을 가질 때) */
   figure?: (section: Section) => ReactNode;
+  /** 문서 도구 맨 위의 「구성」 고름 */
+  composition?: ReactNode;
 }) {
   const ids = IDS[screenId];
   const trace = screenId === 'PG-TRC-02';
@@ -586,23 +590,12 @@ export function DocumentFormPage({
           </Link>
         ) : null}
       </p>
-      <div className={dense ? 'mt-2' : 'body-split mt-2'}>
-        <div
-          className={
-            dense
-              ? 'grid items-start gap-4 wide:grid-cols-[13rem_minmax(0,1fr)]'
-              : 'split-pair split-toc'
-          }
-        >
-          <aside aria-label={t('doc.tools')} className="flex w-full shrink-0 flex-col gap-4">
-            <header className="flex flex-col gap-2">
-              <h1 data-design-id={ids.title} className="text-2xl font-bold text-text-strong">
-                {data.form_name}
-              </h1>
-              <p data-design-id={ids.mark}>
-                <StatusBadge tone="warning">{t('doc.review')}</StatusBadge>
-              </p>
-            </header>
+      <DocumentLayout
+        dense={dense}
+        tools={
+          <>
+            <DocumentHeading title={data.form_name} titleId={ids.title} markId={ids.mark} />
+            {composition}
             <dl
               data-design-id={ids.ident}
               className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-md"
@@ -716,78 +709,95 @@ export function DocumentFormPage({
                 </Link>
               </p>
             )}
-          </aside>
-          <div className="flex min-w-0 flex-col gap-4">
-            {trace ? <TraceSummary data={data} projectId={projectId} /> : null}
-            <article
-              aria-label={data.form_name}
-              className={
-                asTable
-                  ? 'w-full min-w-0 rounded-card border border-surface-border bg-surface-raised p-4 text-text-default'
-                  : 'w-full min-w-0 border border-paper-border bg-paper-bg p-5 text-paper-text shadow-sm ' +
-                    (dense ? 'tablet:p-4' : 'max-w-5xl tablet:p-8')
-              }
+          </>
+        }
+      >
+        {trace ? <TraceSummary data={data} projectId={projectId} /> : null}
+        <Paper asTable={asTable} label={data.form_name} dense={dense}>
+          {asTable ? null : <PaperHead data={data} screenId={screenId} />}
+          {data.sections.length ? (
+            <div data-design-id={ids.body}>
+              {data.sections.map((section) => (
+                <DocumentSection
+                  key={section.id + ':' + data.generated_at}
+                  initial={section}
+                  projectId={projectId}
+                  form={form}
+                  optional={trace ? optional : undefined}
+                  figure={figure}
+                  dense={dense}
+                />
+              ))}
+            </div>
+          ) : (
+            <p>{t('doc.unwritten')}</p>
+          )}
+          {dense && hasPriority ? (
+            <p className="mt-2 text-sm">
+              일러두기 — 중요도: 필수 · 권장 · 선택 · 제외. 수용 기준 줄 가운데 가장 높은 것
+            </p>
+          ) : null}
+          {asTable ? null : <SignBox screenId={screenId} />}
+        </Paper>
+        <section
+          id="document-ready"
+          aria-label={t('doc.ready')}
+          className="max-w-5xl scroll-mt-4 rounded-card border border-surface-border bg-surface-raised p-4"
+        >
+          <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.ready')}</h2>
+          <p className="mb-2 text-md" data-design-id={ids.missing}>
+            {t('doc.missing', { n: missing })}
+          </p>
+          {checks.length ? (
+            <ul
+              aria-label={t('doc.need')}
+              data-design-id={ids.need}
+              className="flex flex-col gap-1 text-md"
             >
-              {asTable ? null : <PaperHead data={data} screenId={screenId} />}
-              {data.sections.length ? (
-                <div data-design-id={ids.body}>
-                  {data.sections.map((section) => (
-                    <DocumentSection
-                      key={section.id + ':' + data.generated_at}
-                      initial={section}
-                      projectId={projectId}
-                      form={form}
-                      optional={trace ? optional : undefined}
-                      figure={figure}
-                      dense={dense}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <p>{t('doc.unwritten')}</p>
-              )}
-              {dense && hasPriority ? (
-                <p className="mt-2 text-sm">
-                  일러두기 — 중요도: 필수 · 권장 · 선택 · 제외. 수용 기준 줄 가운데 가장 높은 것
-                </p>
-              ) : null}
-              {asTable ? null : <SignBox screenId={screenId} />}
-            </article>
-            <section
-              id="document-ready"
-              aria-label={t('doc.ready')}
-              className="max-w-5xl scroll-mt-4 rounded-card border border-surface-border bg-surface-raised p-4"
-            >
-              <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.ready')}</h2>
-              <p className="mb-2 text-md" data-design-id={ids.missing}>
-                {t('doc.missing', { n: missing })}
-              </p>
-              {checks.length ? (
-                <ul
-                  aria-label={t('doc.need')}
-                  data-design-id={ids.need}
-                  className="flex flex-col gap-1 text-md"
-                >
-                  {checks.map((check, index) => (
-                    <li key={index}>
-                      {check.source
-                        ? t('doc.source', { no: check.source.no, version: check.source.version }) +
-                          ' · '
-                        : ''}
-                      {check.message ?? t('doc.emptyCell')}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-md text-text-muted" data-design-id={ids.need}>
-                  {t('doc.need.none')}
-                </p>
-              )}
-            </section>
-          </div>
-        </div>
-      </div>
+              {checks.map((check, index) => (
+                <li key={index}>
+                  {check.source
+                    ? t('doc.source', { no: check.source.no, version: check.source.version }) +
+                      ' · '
+                    : ''}
+                  {check.message ?? t('doc.emptyCell')}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-md text-text-muted" data-design-id={ids.need}>
+              {t('doc.need.none')}
+            </p>
+          )}
+        </section>
+      </DocumentLayout>
     </div>
+  );
+}
+
+/** 표 보기는 화면 면, 문서 보기는 공용 종이 */
+function Paper({
+  asTable,
+  label,
+  dense,
+  children,
+}: {
+  asTable: boolean;
+  label: string;
+  dense: boolean;
+  children: ReactNode;
+}) {
+  return asTable ? (
+    <article
+      aria-label={label}
+      className="w-full min-w-0 rounded-card border border-surface-border bg-surface-raised p-4 text-text-default"
+    >
+      {children}
+    </article>
+  ) : (
+    <DocumentPaper label={label} dense={dense}>
+      {children}
+    </DocumentPaper>
   );
 }
 

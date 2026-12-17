@@ -29,6 +29,7 @@ import {
   useModel,
   useStoreNames,
   useTableDetail,
+  useStorePhase,
 } from '../api/data-design';
 import {
   columnList,
@@ -42,6 +43,7 @@ import {
   type IndexRecord,
   type RelationRecord,
 } from '../model/data-design';
+import { uniqueKeyMarks } from '../model/keys';
 import { isApproved, stage, type StagedChange } from '../model/change-request';
 import { canWriteDesign, newValues, nextOrder } from '../model/forms';
 import { ChangeRequestPanel } from './change-request-panel';
@@ -50,7 +52,7 @@ import { LineHistory, type LineKind } from './line-history';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 import { useEditGuard } from '../../../shared/ui/edit-guard/edit-guard';
 
-/** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 · 제약 · 색인 하나(새로 · 고침) */
+/** 이 화면에서 연 편집 — 테이블 칸 · 컬럼 · 제약 · 인덱스 하나(새로 · 고침) */
 type Editing =
   | { kind: 'table'; propose?: boolean }
   | { kind: 'column'; column?: ColumnRecord; propose?: boolean }
@@ -71,9 +73,9 @@ const HISTORY_BUTTON = {
 } as const;
 
 /**
- * 테이블 상세 — 테이블 하나의 칸 · 컬럼 · 키와 제약 · 관계 · 색인 · 칸 역조회 · 걸린 무결성 규칙을 읽고, 관계로 이어진 테이블 · 무결성 규칙 · 추적
+ * 테이블 상세 — 테이블 하나의 칸 · 컬럼 · 키 · 제약 · 관계 · 인덱스 · 쓰는 곳 보기 · 걸린 무결성 규칙을 읽고, 관계로 이어진 테이블 · 무결성 규칙 · 추적
  * 링크로 건너간다. 조회는 본문 하나(컬럼 · 관계 한 번에)와 이름 찾기 하나(테이블 · 관계 — 목록과 함께 쓰는 캐시), 걸린 규칙 하나.
- * 쓰기: 테이블 칸 편집 · 삭제, 컬럼 · 키와 제약 · 색인 더하기 · 편집 · 삭제 — 공통 편집 틀의 옆 패널과 공통 휴지통 확인(그 자리 한 번). 삭제한 것은 테이블 정의서의 휴지통에서 복원한다.
+ * 쓰기: 테이블 칸 편집 · 삭제, 컬럼 · 키 · 제약 · 인덱스 더하기 · 편집 · 삭제 — 공통 편집 틀의 옆 패널과 공통 휴지통 확인(그 자리 한 번). 삭제한 것은 테이블 정의서의 휴지통에서 복원한다.
  */
 export function TableDetailPage({ projectId, tableId }: { projectId: string; tableId: string }) {
   const [search, setSearch] = useConditionParams();
@@ -85,6 +87,8 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
   const record = useRecord({ path: { record_id: tableId } }, { retry: false, enabled: !gone });
   const model = useModel(projectId);
   const storeId = detail.data?.table?.field_values?.['tbl.store'] ?? '';
+  // 현행 / 목표는 저장 위치의 표시를 따른다(테이블에 적지 않음)
+  const phase = useStorePhase(storeId);
   const storeName = useStoreNames(storeId ? [storeId] : []);
   const incoming = useIncoming(tableId, !gone);
   const navigate = useNavigate();
@@ -176,6 +180,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
     setStaged([]);
     setEditing(tableApproved ? { kind: 'table', propose: true } : null);
   };
+  const uniqueMarks = uniqueKeyMarks(data.constraints);
   const hasPrimaryKey = data.constraints.some(
     (item) => item.field_values?.['tcn.kind'] === '기본 키',
   );
@@ -206,7 +211,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
         onClose={() => showHistory(null)}
       />
     ) : null;
-  /** 줄의 [이력] · [편집] · [삭제] — 컬럼 · 제약 · 색인 표가 같이 쓴다. 이력은 보기 권한만으로 */
+  /** 줄의 [이력] · [편집] · [삭제] — 컬럼 · 제약 · 인덱스 표가 같이 쓴다. 이력은 보기 권한만으로 */
   const rowActions = (
     kind: LineKind,
     row: { id: string; no: string; version: number },
@@ -216,7 +221,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
     /** 승인본 줄 — 삭제 단추를 두지 않는다 */
     locked = false,
   ) => (
-    <span className="flex flex-wrap gap-1">
+    <span className="flex gap-1 whitespace-nowrap">
       <Button
         id={historyId(row.id)}
         data-design-id={HISTORY_BUTTON[kind]}
@@ -327,7 +332,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
             data-design-id="PG-DSN-22:b-erd"
             to={tabPath(base, 'erd', { area: subject, focus: table.id })}
           >
-            그림에서 보기
+            ERD에서 보기
           </LinkButton>
         </span>
       }
@@ -487,7 +492,11 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                   label="스키마"
                   value={values?.['tbl.schema'] || '미정'}
                 />
-                <RecordFieldRow designId="PG-DSN-22-T1:d-model" label="현행 / 목표" value="목표" />
+                <RecordFieldRow
+                  designId="PG-DSN-22-T1:d-model"
+                  label="현행 / 목표"
+                  value={phase ?? '…'}
+                />
                 <RecordFieldRow
                   designId="PG-DSN-22-T1:f-rows"
                   label="예상 건수"
@@ -584,12 +593,13 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     {
                       key: 'lname',
                       header: '논리 이름',
-                      className: 'font-semibold text-text-strong',
+                      className: 'font-semibold whitespace-nowrap text-text-strong',
                       cell: (row) => row.field_values?.['col.lname'] ?? '',
                     },
                     {
                       key: 'pname',
                       header: '물리 이름',
+                      className: 'font-mono whitespace-nowrap',
                       cell: (row) =>
                         row.field_values?.['col.pname'] || (
                           <span className="text-text-muted">미정</span>
@@ -597,12 +607,13 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     },
                     {
                       key: 'domain',
-                      header: '논리 자료형',
+                      header: '논리 자료형(도메인)',
                       cell: (row) => row.field_values?.['col.ldomain'] || '미정',
                     },
                     {
                       key: 'type',
                       header: '물리 데이터 타입',
+                      className: 'font-mono whitespace-nowrap',
                       cell: (row) =>
                         row.field_values?.['col.ptype'] || (
                           <span className="text-text-muted">미정</span>
@@ -610,12 +621,20 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     },
                     {
                       key: 'notnull',
-                      header: '필수',
+                      header: '필수(NOT NULL)',
                       cell: (row) => yesNo(row.field_values?.['col.notnull']),
+                    },
+                    {
+                      key: 'ak',
+                      header: '유일(AK)',
+                      className: 'font-mono whitespace-nowrap',
+                      // 키 · 제약의 유일 키 줄에서 계산 — 들지 않으면 비움
+                      cell: (row) => uniqueMarks.get(row.id) ?? '',
                     },
                     {
                       key: 'pii',
                       header: '개인정보',
+                      className: 'whitespace-nowrap',
                       cell: (row) =>
                         row.field_values?.['col.pii'] ? (
                           <StatusBadge tone="warning">개인정보</StatusBadge>
@@ -626,6 +645,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     {
                       key: 'enc',
                       header: '암호화',
+                      className: 'whitespace-nowrap',
                       cell: (row) => yesNo(row.field_values?.['col.enc']),
                     },
                     {
@@ -637,6 +657,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     {
                       key: 'act',
                       header: canWrite ? '고치기' : '이력',
+                      className: 'whitespace-nowrap',
                       cell: (row: ColumnRecord) =>
                         rowActions(
                           'column',
@@ -662,10 +683,11 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
             </RecordSection>
           </div>
           <div className="min-w-0 desktop:col-span-12">
-            <RecordSection title={`키와 제약 ${data.constraints.length}`}>
+            <RecordSection title={`키 · 제약 ${data.constraints.length}`}>
               {canWrite ? (
                 <div className="mb-2">
                   <Button
+                    data-design-id="PG-DSN-22-T1:b-kadd"
                     disabled={editing !== null}
                     onClick={() => setEditing({ kind: 'constraint' })}
                   >
@@ -692,10 +714,10 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
               ) : null}
               <div data-design-id="PG-DSN-22-T1:t-key">
                 <DataTable<ConstraintRecord>
-                  label="키와 제약"
+                  label="키 · 제약"
                   rows={data.constraints}
                   rowKey={(row) => row.id}
-                  emptyText="키와 제약이 없습니다 — 기본 키 없음"
+                  emptyText="키 · 제약이 없습니다 — 기본 키 없음"
                   stack
                   columns={[
                     {
@@ -743,7 +765,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
             </RecordSection>
           </div>
           <div className="min-w-0 desktop:col-span-12">
-            <RecordSection title={`색인 ${data.indexes.length}`}>
+            <RecordSection title={`인덱스 ${data.indexes.length}`}>
               {canWrite ? (
                 <div className="mb-2">
                   <Button
@@ -751,7 +773,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     disabled={editing !== null}
                     onClick={() => setEditing({ kind: 'index' })}
                   >
-                    색인 더하기
+                    인덱스 더하기
                   </Button>
                 </div>
               ) : null}
@@ -761,7 +783,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     projectId={projectId}
                     kind="index"
                     recordId={editing.record?.id}
-                    title={editing.record ? `${editing.record.no} 편집` : '색인 더하기'}
+                    title={editing.record ? `${editing.record.no} 편집` : '인덱스 더하기'}
                     initialValues={newValues('index', { 'idx.table': table.id })}
                     columns={columnChoices}
                     onSaved={saved}
@@ -771,10 +793,10 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
               ) : null}
               <div data-design-id="PG-DSN-22-T1:t-idx">
                 <DataTable<IndexRecord>
-                  label="색인"
+                  label="인덱스"
                   rows={data.indexes}
                   rowKey={(row) => row.id}
-                  emptyText="색인이 없습니다"
+                  emptyText="인덱스가 없습니다"
                   stack
                   columns={[
                     {
@@ -852,7 +874,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     },
                     {
                       key: 'role',
-                      header: '이 테이블은',
+                      header: '이 테이블은 부모 / 자식',
                       cell: (row) => relationFrom(row, table.id).role,
                     },
                     {
@@ -863,13 +885,29 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
                     },
                     {
                       key: 'opt',
-                      header: '자식의 부모',
+                      header: '선택성(부모 쪽)',
                       cell: (row) => parentNeed(row.field_values),
                     },
                     {
                       key: 'ident',
-                      header: '식별',
+                      header: '식별 여부',
                       cell: (row) => (row.field_values?.['trl.ident'] ? '식별' : '비식별'),
+                    },
+                    {
+                      key: 'go',
+                      header: '줄 동작',
+                      cell: (row) => (
+                        <Link
+                          to={tabPath(base, 'erd', {
+                            area: subject,
+                            sel: relationFrom(row, table.id).other,
+                          })}
+                          aria-label={`관계 모델에서 보기 — ${row.title ?? ''}`}
+                          className="text-text-link underline"
+                        >
+                          관계 모델에서 보기
+                        </Link>
+                      ),
                     },
                   ]}
                 />
@@ -878,33 +916,31 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
           </div>
           <div className="min-w-0 desktop:col-span-5">
             <RecordSection title={`걸린 무결성 규칙 ${incoming.data ? rules.length : ''}`}>
-              {incoming.data ? (
-                rules.length ? (
-                  <p className="text-md">
-                    이 테이블을 대상으로 한 규칙 {rules.length}개 —{' '}
-                    <Link to="?tab=trace" className="text-text-link underline">
-                      추적 링크에서 하나씩 열기
-                    </Link>{' '}
-                    ·{' '}
-                    <Link to={tabPath(base, 'integrity')} className="text-text-link underline">
-                      무결성 탭
-                    </Link>
-                  </p>
+              <div data-design-id="PG-DSN-22-T1:d-intr">
+                {incoming.data ? (
+                  rules.length ? (
+                    <p className="text-md">
+                      이 테이블을 대상으로 한 규칙 {rules.length}개 —{' '}
+                      <Link to="?tab=trace" className="text-text-link underline">
+                        추적 링크에서 하나씩 열기
+                      </Link>
+                    </p>
+                  ) : (
+                    <p className="text-md text-text-muted">걸린 규칙 없음</p>
+                  )
                 ) : (
-                  <p className="text-md text-text-muted">걸린 규칙 없음</p>
-                )
-              ) : (
-                <p role="status" className="text-md text-text-muted">
-                  세는 중…
-                </p>
-              )}
+                  <p role="status" className="text-md text-text-muted">
+                    세는 중…
+                  </p>
+                )}
+              </div>
             </RecordSection>
           </div>
           <div className="min-w-0 desktop:col-span-12">
-            <RecordSection title={`칸 역조회 ${data.referrers.length}`}>
+            <RecordSection title={`쓰는 곳 보기 ${data.referrers.length}`}>
               <div data-design-id="PG-DSN-22-T1:t-use">
                 <DataTable
-                  label="칸 역조회"
+                  label="쓰는 곳 보기"
                   rows={data.referrers}
                   rowKey={(row) => `${row.column_id}:${row.from_id}:${row.from_field ?? ''}`}
                   emptyText="이 테이블의 컬럼을 쓰는 곳이 아직 이어지지 않았습니다"

@@ -16,6 +16,54 @@ let trashedAt: string | undefined;
 /** 책임 배정에서 정한 담당 — 연결된 업무 계정이 없는 구성원이면 서버가 담당으로 보이지 않는다 */
 let assignedTo: string | null = null;
 let linked = true;
+/** 작업이 많은 프로젝트 — 있으면 작업 목록을 이것에서 쪽으로 잘라 준다(상태 거르기만 알아듣는다) */
+let big: Array<Record<string, unknown>> | null = null;
+
+/** 요약 셋 · 작업 패키지 240(요약마다 80) — 같은 요약 안은 앞 패키지를 기다리고, 2.1은 1.80을 기다린다 */
+function bigProject(): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = [];
+  for (let s = 1; s <= 3; s += 1) {
+    out.push({
+      ...TOP,
+      id: `s${s}`,
+      no: `WBS-S${s}`,
+      title: `요약 ${s}`,
+      wbs_no: String(s),
+      phase: '설계',
+      field_values: { 'wbs.name': `요약 ${s}`, 'wbs.level': '요약' },
+      overdue: false,
+      children_done: 0,
+      children_left: 80,
+      actual_start: undefined,
+    });
+    for (let n = 1; n <= 80; n += 1) {
+      const day = String(1 + ((n + s * 3) % 27)).padStart(2, '0');
+      out.push({
+        ...CHILD,
+        id: `p${s}-${n}`,
+        no: `WBS-${s}-${n}`,
+        title: `패키지 ${s}-${n}`,
+        wbs_no: `${s}.${n}`,
+        phase: '설계',
+        status: s === 1 && n === 5 ? '진행 중' : '다음 예정',
+        field_values: {
+          'wbs.name': `패키지 ${s}-${n}`,
+          'wbs.level': '작업 패키지',
+          'wbs.parent': `s${s}`,
+          'wbs.start_plan': `2026-12-${day}`,
+          'wbs.due': `2026-12-${day}`,
+        },
+        predecessors:
+          n > 1
+            ? [{ id: `p${s}-${n - 1}`, wbs_no: `${s}.${n - 1}`, kind: '실행 선행' }]
+            : s === 2
+              ? [{ id: 'p1-80', wbs_no: '1.80', kind: '실행 선행' }]
+              : [],
+      });
+    }
+  }
+  return out;
+}
 
 const TOP = {
   id: 'w1',
@@ -92,7 +140,16 @@ const adapter: AxiosAdapter = (config) => {
       { id: 'a1', mem_id: 'm1', member_name: '한지우' },
       { id: 'a2', mem_id: 'm2', member_name: '박서연' },
     ]);
-  else if (path === '/api/v1/projects/p1/work-items') {
+  else if (path === '/api/v1/projects/p1/work-items' && big) {
+    const status = query
+      .getAll('filter')
+      .find((rule) => rule.startsWith('status:eq:'))
+      ?.slice('status:eq:'.length);
+    const rows = status ? big.filter((row) => row.status === status) : big;
+    const size = Number(query.get('size') ?? 50);
+    const at = (Number(query.get('page') ?? 1) - 1) * size;
+    data = { items: rows.slice(at, at + size), total: rows.length, page: 1, size };
+  } else if (path === '/api/v1/projects/p1/work-items') {
     const filter = query.getAll('filter');
     if (filter.includes('parent:eq:none')) data = page([TOP]);
     else if (filter.includes('parent:eq:w1')) data = page([CHILD]);
@@ -163,6 +220,7 @@ beforeEach(() => {
   trashedAt = undefined;
   assignedTo = null;
   linked = true;
+  big = null;
   client.defaults.adapter = adapter;
 });
 afterEach(() => {
@@ -192,8 +250,9 @@ test('목록 — 맨 위 작업만 한 쪽 읽고, 담당은 구성원 이름으
   show('/projects/p1/work?view=table');
   const table = await screen.findByRole('table', { name: '작업 표' });
   await within(table).findByRole('link', { name: '로그인' });
-  expect(listCalls()[0].query.getAll('filter')).toEqual(['parent:eq:none']);
-  expect(listCalls()[0].query.get('size')).toBe('50');
+  // 표의 읽기 — 다음 할 일 띠는 따로 모든 작업을 100건씩 읽는다
+  const tableCall = listCalls().find((call) => call.query.get('size') === '50');
+  expect(tableCall?.query.getAll('filter')).toEqual(['parent:eq:none']);
   expect(await within(table).findByText('한지우')).toBeInTheDocument();
   expect(within(table).getByText('마감 지남')).toBeInTheDocument();
   expect(within(table).getByText('REQ-0001')).toBeInTheDocument();
@@ -441,7 +500,7 @@ test('보기 — 보기 값 없이 열면 간트로 열리고, 계층을 접지 
   ]);
   const names = await screen.findAllByRole('button', { name: /로그인 시험 · 시작 예정/ });
   expect(names[0]).toHaveAccessibleName(
-    '1.2 로그인 시험 · 시작 예정 26. 12. 11. · 마감 26. 12. 15. · 실제 시작 26. 12. 11. · 다음 예정',
+    '1.2 로그인 시험 · 시작 예정 26. 12. 11. · 마감 26. 12. 15. · 실제 시작 26. 12. 11. · 담당 없음 · 다음 예정',
   );
   expect(screen.getByRole('tab', { name: '간트' })).toHaveAttribute('aria-selected', 'true');
   const read = listCalls().find((call) => call.query.get('size') === '100');
@@ -449,8 +508,8 @@ test('보기 — 보기 값 없이 열면 간트로 열리고, 계층을 접지 
   expect(read?.query.get('page')).toBe('1');
   // 착수한 작업에는 실제 시작부터 오늘까지의 진한 막대가 따로 놓인다
   expect(view.container.querySelectorAll('[data-progress]')).toHaveLength(1);
-  // 기간이 빈 작업은 막대 대신 글로
-  expect(screen.getByText('날짜 없음')).toBeInTheDocument();
+  // 기간이 빈 작업은 막대 대신 글로 — 그 작업에 닿는 의존 수도 함께(선을 그릴 막대가 없다)
+  expect(screen.getByText('날짜 없음 · 의존 1')).toBeInTheDocument();
   // 묶음 머리를 접으면 하위 작업 줄이 빠진다
   fireEvent.click(screen.getByRole('button', { name: '1 로그인 묶음 접기' }));
   expect(screen.queryByRole('button', { name: /로그인 시험 · 시작 예정/ })).not.toBeInTheDocument();
@@ -465,6 +524,50 @@ test('보기 — 보기 값 없이 열면 간트로 열리고, 계층을 접지 
   expect(screen.getByRole('complementary', { name: '고른 작업' })).toBeInTheDocument();
 });
 
+test('[0012 14-22] 다음 할 일 — 끝나지 않은 첫 차례와 까닭의 수, 펼치면 차례 일곱의 완료 · 미완과 완료 기준', async () => {
+  show('/projects/p1/work');
+  const band = await screen.findByRole('region', { name: '다음 할 일' });
+  // 맨 위 작업 「로그인」에 단계가 없다 — 첫 차례 단계 정하기가 끝나지 않음
+  expect(await within(band).findByText('단계 정하기')).toBeInTheDocument();
+  expect(within(band).getByText('단계가 빈 맨 위 작업 1')).toBeInTheDocument();
+  // 작업 나누기(작업 3) · 앞뒤 잇기(요약 줄 빼고 모두 이어짐)만 끝남
+  expect(within(band).getByText(/2 \/ 7 차례 완료/)).toBeInTheDocument();
+  fireEvent.click(within(band).getByRole('button', { name: '차례 펼치기' }));
+  const steps = within(band).getAllByRole('listitem');
+  expect(steps).toHaveLength(7);
+  expect(steps[3]).toHaveTextContent('미완담당 정하기담당 없는 작업 패키지 2');
+  // 차례의 [가기]는 그 차례를 하는 보기로 — 담당 정하기는 책임 배정
+  fireEvent.click(within(steps[3]).getByRole('button', { name: '가기 ›' }));
+  expect(await screen.findByRole('tab', { name: '책임 배정' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
+test('[0046 6-11 · 6-12 · 6-13] 간트 — 도구는 찾기 줄 한 줄에, 옆 상자 없이 본문 폭 전부, 손대지 않은 막대는 점선', async () => {
+  const view = show('/projects/p1/work');
+  await screen.findAllByRole('button', { name: /로그인 시험 · 시작 예정/ });
+  const bar = screen.getByRole('search', { name: '작업 찾기' });
+  // 보기 탭은 도구줄 첫 칸의 작은 탭 — 따로 탭 줄이 없다. 내 담당 · 임계 경로는 켜고 끄는 단추
+  expect(within(bar).getByRole('tablist', { name: '보기' })).toBeInTheDocument();
+  for (const name of ['임계 경로', '내 담당'])
+    expect(within(bar).getByRole('button', { name, pressed: false })).toBeInTheDocument();
+  for (const name of ['축소', '확대', '오늘로'])
+    expect(within(bar).getByRole('button', { name })).toBeInTheDocument();
+  expect(within(bar).getByText('범례')).toBeInTheDocument();
+  // 상태 · 계층 · 개요 수준 · 기간 창은 [거르기]를 펼친 곳 — 막대 색은 범례를 펼친 곳
+  expect(within(bar).getByText('거르기').closest('details')).toContainElement(
+    within(bar).getByRole('group', { name: '개요 수준' }),
+  );
+  expect(within(bar).getByText('범례').closest('details')).toContainElement(
+    within(bar).getByRole('group', { name: '막대 색' }),
+  );
+  // 그림 보기에는 다음 작업 상자가 없다
+  expect(screen.queryByRole('complementary', { name: '다음 작업' })).not.toBeInTheDocument();
+  // 담당이 정해진 줄에는 머리글자 동그라미, 아직 손대지 않은 작업의 막대는 점선
+  expect(view.container.querySelectorAll('[data-bar="wait"]').length).toBeGreaterThan(0);
+});
+
 test('보기 — 주소의 view=net으로 열면 네트워크가 작업을 상자로, 앞 작업을 화살표로 그린다', async () => {
   show('/projects/p1/work?view=net');
   const figure = await screen.findByRole('group', { name: '작업 네트워크 — 상자 3 · 선 1' });
@@ -473,6 +576,56 @@ test('보기 — 주소의 view=net으로 열면 네트워크가 작업을 상�
   expect(screen.queryByRole('table', { name: '작업 표' })).not.toBeInTheDocument();
   fireEvent.click(within(figure).getByRole('button', { name: /^1 로그인 —/ }));
   expect(await screen.findByRole('complementary', { name: '고른 작업' })).toBeInTheDocument();
+});
+
+test('[0046 6-6] 그림 — 작업이 200을 넘어도 쪽으로 나누지 않고 끝까지 읽어, 개요 수준 「요약 작업」으로 연다', async () => {
+  big = bigProject();
+  show('/projects/p1/work');
+  await waitFor(() => expect(screen.getByRole('radio', { name: '요약 작업' })).toBeChecked());
+  // 쪽 1 · 2 · 3을 100건씩 읽어 합친다
+  await screen.findByRole('button', { name: '1 요약 1 묶음 펼치기' });
+  const pages = listCalls()
+    .filter((call) => call.query.get('size') === '100')
+    .map((call) => call.query.get('page'));
+  expect([...new Set(pages)].sort()).toEqual(['1', '2', '3']);
+  // 장 넘김 · 내부 사정 글은 없다
+  expect(screen.queryByRole('button', { name: '다음 장' })).not.toBeInTheDocument();
+  for (const text of [/그리지 않았습니다/, /한 장에/, /이 장에서/, /\d+장 —/])
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+  // 의존 238은 모두 어딘가에 보인다 — 요약 안끼리는 묶음 안, 1.80 → 2.1은 묶음 막대 사이 선
+  expect(
+    screen.getByText(/의존 238 — 선 1 · 그 가운데 접힌 묶음으로 1 · 접힌 묶음 안 237/),
+  ).toBeInTheDocument();
+  expect(screen.getAllByText('안쪽 의존 79')).toHaveLength(3);
+  // 개요 수준 「전체」 — 작업 줄이 펼쳐진다
+  fireEvent.click(
+    within(screen.getByRole('group', { name: '개요 수준' })).getByRole('radio', { name: '전체' }),
+  );
+  expect(
+    (await screen.findAllByRole('button', { name: /^1\.1 패키지 1-1 · 시작 예정/ }))[0],
+  ).toBeInTheDocument();
+  expect(screen.getByText(/의존 238 — 선 238$|의존 238 — 선 238\./)).toBeInTheDocument();
+});
+
+test('[0046 6-7] 그림 — 거르기로 빠진 작업으로 가는 의존은 줄 끝 표지로 남고, 누르면 그 작업을 고른다', async () => {
+  big = bigProject();
+  show('/projects/p1/work');
+  await screen.findByRole('button', { name: '1 요약 1 묶음 펼치기' });
+  // 그림 보기의 상태 · 계층 · 개요 수준 · 기간 창은 도구줄 [거르기]를 펼친 곳에 [0046 6-11]
+  fireEvent.click(screen.getByText('거르기'));
+  fireEvent.change(screen.getByRole('combobox', { name: '상태' }), {
+    target: { value: '진행 중' },
+  });
+  const edge = await screen.findByRole('button', {
+    name: '앞 작업 1 · 뒤 작업 1 — 보이지 않는 작업 보기',
+  });
+  fireEvent.click(edge);
+  const region = screen.getByRole('region', { name: '지금 줄에 없는 앞 · 뒤 작업' });
+  fireEvent.click(within(region).getByRole('button', { name: '1.4 패키지 1-4' }));
+  expect(await screen.findByRole('complementary', { name: '고른 작업' })).toBeInTheDocument();
+  // 임계 경로는 거르기와 상관없이 모든 작업으로 셈한다
+  fireEvent.click(screen.getByRole('button', { name: '임계 경로' }));
+  expect(screen.getByText(/가장 긴 줄기 — 작업 \d+건/)).toBeInTheDocument();
 });
 
 test('책임 배정 — 작업 × 구성원 행렬에서 칸을 눌러 담당을 정하고, 담당인 칸은 한 번 확인한 뒤 해제한다', async () => {

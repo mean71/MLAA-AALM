@@ -16,7 +16,10 @@ import { LeaveConfirm, useEditGuard } from '../../../shared/ui/edit-guard/edit-g
 export interface PanelField {
   key: string;
   label: string;
-  input: 'text' | 'textarea' | 'select' | 'radio' | 'check';
+  /** show — 고치지 않는 칸: 다른 칸에서 정해지는 값을 글로 보인다(저장하지 않음) */
+  input: 'text' | 'textarea' | 'select' | 'radio' | 'check' | 'show';
+  /** input이 show일 때 보일 글 */
+  show?: string;
   options?: ReadonlyArray<readonly [string, string]>;
   /** 글 칸에 곁들이는 고를 거리 — 목록에 없는 값도 적을 수 있다 */
   suggestions?: readonly string[];
@@ -99,7 +102,7 @@ export function WritePanel({
     kind: '',
     noun: '',
     fields: shown
-      .filter((field) => field.key !== TITLE_KEY)
+      .filter((field) => field.key !== TITLE_KEY && field.input !== 'show')
       .map((field) => ({ key: field.key, label: field.label, type: 'text' as const })),
     peekFields: [],
     detailFields: [],
@@ -222,6 +225,13 @@ export function WritePanel({
             error: errors[field.key],
             'data-design-id': field.designId,
           };
+          if (field.input === 'show')
+            return (
+              <p key={field.key} data-design-id={field.designId} className="text-md">
+                <span className="font-semibold text-text-strong">{field.label}</span>{' '}
+                <span className="text-text-muted">{field.show}</span>
+              </p>
+            );
           if (field.input === 'select')
             return (
               <SelectField

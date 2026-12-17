@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { cn } from '../../../shared/lib/cn';
+import { LinkButton } from '../../../shared/ui/base/link-button';
 import { Skeleton } from '../../../shared/ui/base/skeleton';
 import { Tabs } from '../../../shared/ui/base/tabs';
 import { ErrorState } from '../../../shared/ui/state/state-panel';
@@ -106,6 +107,14 @@ export function ArchitectureStructurePage({ projectId }: { projectId: string }) 
             onChange={(event) => setKeyword(event.target.value)}
           />
         </label>
+        {/* 구조에서 정할 것이 생기면 결정 요청으로 올린다 — 결정 상세의 같은 단추와 같은 곳(결정 요청 새로 쓰기) */}
+        <LinkButton
+          data-design-id="PG-DSN-03:b-dq"
+          className="ml-auto"
+          to={'/projects/' + encodeURIComponent(projectId) + '/decision-requests?new=1'}
+        >
+          결정 요청 올리기
+        </LinkButton>
       </div>
       {query.isError && !data ? (
         <ErrorState

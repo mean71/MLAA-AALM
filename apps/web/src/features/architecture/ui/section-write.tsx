@@ -80,7 +80,12 @@ export function SectionWritePanel({
           : undefined
       }
       submitLabel="저장"
-      designIds={{ save: SECTION_IDS.save, cancel: SECTION_IDS.cancel }}
+      designIds={{
+        heading: SECTION_IDS.title,
+        body: SECTION_IDS.text,
+        save: SECTION_IDS.save,
+        cancel: SECTION_IDS.cancel,
+      }}
       onClose={onClose}
       onSave={async (name, values, more) => {
         const reason =

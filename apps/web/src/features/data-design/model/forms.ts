@@ -13,6 +13,12 @@ export const KINDS = {
   rule: '무결성 규칙',
 } as const;
 export type DesignKind = keyof typeof KINDS;
+/** 종류를 화면에 부르는 이름 — 기록 엔진의 종류 이름(KINDS)은 계약 값이라 두고, 화면 글만 실무 낱말로 */
+export const KIND_LABELS: Readonly<Record<DesignKind, string>> = {
+  ...KINDS,
+  constraint: '키 · 제약',
+  index: '인덱스',
+};
 
 const WRITE_ACTION = 'P-DATA-DESIGN-WRITE';
 
@@ -47,12 +53,12 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
           key: 'tbl.pname',
           label: '물리 이름',
           type: 'text',
-          hint: 'DB의 테이블 이름 — 스키마 비교가 이 이름으로 짝을 맞춥니다',
+          hint: 'DB의 테이블 이름 — 설계 ↔ 실제 DB 대조가 이 이름으로 짝을 맞춥니다',
           designId: 'PG-DSN-22-T1:f-pname',
         },
         {
           key: 'tbl.type',
-          label: '유형',
+          label: '테이블 유형',
           type: 'code',
           options: ['기본', '행위', '연관', '이력', '코드'],
           required: true,
@@ -82,19 +88,24 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
       return [
         { key: 'col.pname', label: '물리 이름', type: 'text' },
         { key: 'col.order', label: '순서', type: 'integer', required: true },
-        { key: 'col.ldomain', label: '논리 자료형', type: 'text', designId: 'PG-DSN-22-T1:f-dom' },
+        {
+          key: 'col.ldomain',
+          label: '논리 자료형(도메인)',
+          type: 'text',
+          designId: 'PG-DSN-22-T1:f-dom',
+        },
         {
           key: 'col.ptype',
           label: '물리 데이터 타입',
           type: 'text',
           hint: '예: text · uuid · timestamptz · numeric(12,2)',
         },
-        { key: 'col.notnull', label: '값 필수', type: 'boolean' },
+        { key: 'col.notnull', label: '필수(NOT NULL)', type: 'boolean' },
         { key: 'col.default', label: '기본값', type: 'text' },
         { key: 'col.len', label: '길이', type: 'text', hint: '예: 200 · 12,2' },
         {
           key: 'col.fk',
-          label: '가리키는 컬럼',
+          label: 'FK 참조 컬럼',
           type: 'id',
           empty: '없음',
           format: named(names),
@@ -109,12 +120,20 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
       return [
         {
           key: 'tcn.kind',
-          label: '종류',
+          label: '제약 종류',
           type: 'code',
           options: ['기본 키', '유일 키', 'CHECK'],
           required: true,
+          designId: 'PG-DSN-22-T1:f-kkind',
         },
-        { key: 'tcn.expr', label: 'CHECK 식', type: 'text', multiline: true, max: 20000 },
+        {
+          key: 'tcn.expr',
+          label: 'CHECK 식',
+          type: 'text',
+          multiline: true,
+          max: 20000,
+          designId: 'PG-DSN-22-T1:f-kexpr',
+        },
       ];
     case 'index':
       return [
@@ -126,11 +145,18 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
         },
         {
           key: 'idx.purpose',
-          label: '목적',
+          label: '인덱스 목적',
           type: 'code',
           options: ['조회 성능', '유일성·무결성', '외래 키 지원', '기타'],
         },
-        { key: 'idx.queries', label: '둔 까닭', type: 'text', multiline: true, max: 20000 },
+        {
+          key: 'idx.queries',
+          label: '둔 까닭',
+          type: 'text',
+          multiline: true,
+          max: 20000,
+          designId: 'PG-DSN-22-T1:f-iwhy',
+        },
       ];
     case 'relation':
       return [
@@ -206,7 +232,7 @@ function fieldsOf(kind: DesignKind, names: Names): FieldScreen[] {
 
 /**
  * 종류마다 공통 편집 틀(RecordEditor)에 넣을 화면 정의. 이름은 공통 틀의 「이름」 칸이 맡는다
- * (테이블 · 컬럼은 논리 이름, 제약은 제약 이름, 색인은 색인 이름, 관계는 관계 이름, 규칙은 규칙을 부르는 짧은 이름).
+ * (테이블 · 컬럼은 논리 이름, 제약은 제약 이름, 인덱스는 인덱스 이름, 관계는 관계 이름, 규칙은 규칙을 부르는 짧은 이름).
  */
 export function designScreen(
   kind: DesignKind,
@@ -217,7 +243,7 @@ export function designScreen(
   const withBody = (kind === 'table' || kind === 'column') && options.body !== false;
   return {
     kind: KINDS[kind],
-    noun: KINDS[kind],
+    noun: KIND_LABELS[kind],
     fields: fieldsOf(kind, names),
     peekFields: [],
     detailFields: withBody ? ['@description'] : [],
@@ -226,21 +252,21 @@ export function designScreen(
   };
 }
 
-/** 색인 · 제약의 컬럼 줄 — 이 테이블의 컬럼에서 고른다(고른 차례가 순서) */
+/** 인덱스 · 제약의 컬럼 줄 — 이 테이블의 컬럼에서 고른다(고른 차례가 순서) */
 function columnLines(kind: DesignKind, names: Names): KindScreen['lineArrays'] {
   if (kind !== 'index' && kind !== 'constraint') return [];
   const field = kind === 'index' ? 'idc.col' : 'tcc.col';
   return [
     {
       name: COLUMN_LINES[kind],
-      label: '컬럼',
+      label: kind === 'index' ? '인덱스의 컬럼과 순서' : '제약의 컬럼과 순서',
       columns: [{ key: field, label: '컬럼', format: named(names) }],
       emptyText: '이 테이블에 컬럼이 없습니다 — 컬럼을 먼저 더하세요',
       pick: {
         field,
         required: true,
         ordered: true,
-        ...(kind === 'index' ? { designId: 'PG-DSN-22-T1:f-icol' } : {}),
+        designId: kind === 'index' ? 'PG-DSN-22-T1:f-icol' : 'PG-DSN-22-T1:f-kcol',
       },
     },
   ];
@@ -257,7 +283,7 @@ export const EDITOR_IDS: Record<DesignKind, { name?: string; save?: string; canc
     cancel: 'PG-DSN-22-T1:b-cancel',
   },
   column: {},
-  constraint: {},
+  constraint: { name: 'PG-DSN-22-T1:f-kname' },
   index: { name: 'PG-DSN-22-T1:f-iname' },
   relation: { name: 'PG-DSN-20:f-rname', save: 'PG-DSN-20:b-rsave', cancel: 'PG-DSN-20:b-rcancel' },
   rule: { save: 'PG-DSN-27-T2:b-save' },

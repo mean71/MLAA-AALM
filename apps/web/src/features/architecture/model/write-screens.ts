@@ -27,6 +27,8 @@ export const CONTAINER_KINDS = ['웹 앱', '서버 앱', 'DB', '큐', '파일 �
 
 /** 화면 설계 항목 ID — 요소 편집 */
 export const ELEMENT_IDS = {
+  title: 'PG-DSN-02-D1:title',
+  desc: 'PG-DSN-02-D1:desc',
   name: 'PG-DSN-02-D1:name',
   kind: 'PG-DSN-02-D1:kind',
   phase: 'PG-DSN-02-D1:phase',
@@ -58,6 +60,8 @@ export const RELATION_IDS = {
 
 /** 화면 설계 항목 ID — 절 글 편집 */
 export const SECTION_IDS = {
+  title: 'PG-DSN-01-D1:title',
+  text: 'PG-DSN-01-D1:text',
   sec: 'PG-DSN-01-D1:sec',
   na: 'PG-DSN-01-D1:na',
   why: 'PG-DSN-01-D1:why',
@@ -67,6 +71,8 @@ export const SECTION_IDS = {
 
 /** 화면 설계 항목 ID — 시나리오 · 제약 편집 */
 export const DRIVER_IDS = {
+  no: 'PG-DSN-09-D1:no',
+  desc: 'PG-DSN-09-D1:desc',
   title: 'PG-DSN-09-D1:title',
   kind: 'PG-DSN-09-D1:kind',
   qa: 'PG-DSN-09-D1:qa',

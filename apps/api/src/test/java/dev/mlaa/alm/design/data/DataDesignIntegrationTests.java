@@ -253,6 +253,222 @@ class DataDesignIntegrationTests {
         .andExpect(status().isUnprocessableContent());
   }
 
+  private static String raw(UUID id, String kind, String title, String values) {
+    return """
+    {"op":"만들기","client_key":"%s","record_id":"%s","kind":"%s","title":"%s","field_values":{%s}}
+    """
+        .formatted(id, id, kind, title, values);
+  }
+
+  private static String erdColumn(UUID id, UUID table, int order, String name, String extra) {
+    return raw(
+        id,
+        "컬럼",
+        name,
+        """
+        "col.table":"%s","col.order":%d,"col.lname":"%s","col.ldomain":"식별자","col.notnull":true,
+        "col.pii":false,"col.enc":false%s\
+        """
+            .formatted(table, order, name, extra));
+  }
+
+  @Test
+  void ERD의_키_단계는_기본_키_먼저_PK와_FK를_내고_컬럼마다_키_역할을_싣는다() throws Exception {
+    UUID customer = Ids.next();
+    UUID order = Ids.next();
+    UUID draft = Ids.next();
+    UUID customerId = Ids.next();
+    UUID memo = Ids.next();
+    UUID orderNo = Ids.next();
+    UUID orderCustomer = Ids.next();
+    UUID physicalOnly = Ids.next();
+    batch(
+        List.of(
+            raw(
+                customer,
+                "테이블",
+                "고객",
+                "\"tbl.lname\":\"고객\",\"tbl.type\":\"기본\",\"tbl.view\":\"둘 다\",\"tbl.subject\":\"고객\""),
+            raw(
+                order,
+                "테이블",
+                "주문",
+                "\"tbl.lname\":\"주문\",\"tbl.type\":\"기본\",\"tbl.view\":\"둘 다\",\"tbl.subject\":\"주문\""),
+            raw(
+                draft,
+                "테이블",
+                "임시 주문",
+                "\"tbl.lname\":\"임시 주문\",\"tbl.type\":\"기본\",\"tbl.view\":\"논리만\",\"tbl.subject\":\"주문\"")));
+    batch(
+        List.of(
+            erdColumn(customerId, customer, 1, "고객 ID", ",\"col.view\":\"둘 다\""),
+            erdColumn(memo, order, 1, "메모", ",\"col.view\":\"둘 다\""),
+            erdColumn(orderNo, order, 2, "주문 번호", ",\"col.view\":\"둘 다\""),
+            erdColumn(
+                orderCustomer,
+                order,
+                3,
+                "고객 키",
+                ",\"col.view\":\"둘 다\",\"col.fk\":\"%s\"".formatted(customerId)),
+            erdColumn(physicalOnly, order, 4, "갱신 표시", ",\"col.view\":\"물리만\"")));
+    batch(
+        List.of(
+            relation(customer, order, "1:N", true),
+            raw(
+                Ids.next(),
+                "테이블 제약",
+                "pk_order",
+                """
+                "tcn.table":"%s","tcn.kind":"기본 키","tcn.pname":"pk_order",
+                "tcnc_lines":[{"tcc.col":"%s"},{"tcc.col":"%s"}]\
+                """
+                    .formatted(order, orderNo, orderCustomer)),
+            raw(
+                Ids.next(),
+                "테이블 제약",
+                "pk_customer",
+                """
+                "tcn.table":"%s","tcn.kind":"기본 키","tcn.pname":"pk_customer",
+                "tcnc_lines":[{"tcc.col":"%s"}]\
+                """
+                    .formatted(customer, customerId))));
+    String erd = "/api/v1/projects/" + project + "/data-design/erd";
+    mvc.perform(get(erd).cookie(admin).param("subject", "주문")).andExpect(responseSchema(ERD));
+
+    // 키 = 기본 키 ∪ 외래 키 — 주문은 기본 키의 컬럼 순서(주문 번호 → 고객 키), 메모는 빠진다
+    JsonNode keys = read(erd, "subject", "주문", "columns", "키", "view", "둘다");
+    List<String> roles = new ArrayList<>();
+    for (JsonNode column : keys.path("columns")) {
+      roles.add(
+          column.path("field_values").path("col.lname").asString()
+              + ":"
+              + column.path("key_role").asString());
+    }
+    assertThat(roles)
+        .containsExactlyInAnyOrder("고객 ID:PK", "주문 번호:PK", "고객 키:PK+FK")
+        .containsSubsequence("주문 번호:PK", "고객 키:PK+FK");
+    assertThat(keys.has("layout")).isFalse();
+
+    // 모든 컬럼 — 키가 아닌 컬럼은 키 역할이 빠지고, 컬럼 순서대로
+    JsonNode all = read(erd, "subject", "주문", "columns", "모두");
+    List<String> plain = new ArrayList<>();
+    for (JsonNode column : all.path("columns")) {
+      if (!column.has("key_role")) {
+        plain.add(column.path("id").asString());
+      }
+    }
+    assertThat(plain).containsExactlyInAnyOrder(memo.toString(), physicalOnly.toString());
+    assertThat(all.path("tables")).hasSize(3);
+    assertThat(all.path("columns")).hasSize(5);
+
+    // 보기 — 논리 모델은 「물리만」을, 물리 모델은 「논리만」을 뺀다
+    JsonNode logical = read(erd, "subject", "주문", "columns", "모두", "view", "논리");
+    assertThat(logical.path("tables")).hasSize(3);
+    assertThat(logical.path("columns")).hasSize(4);
+    JsonNode physical = read(erd, "subject", "주문", "columns", "모두", "view", "물리");
+    assertThat(physical.path("tables")).hasSize(2);
+    assertThat(physical.path("columns")).hasSize(5);
+    mvc.perform(get(erd).cookie(admin).param("view", "개념"))
+        .andExpect(status().isUnprocessableContent());
+  }
+
+  private static String tableOf(UUID id, String name) {
+    return raw(
+        id,
+        "테이블",
+        name,
+        "\"tbl.lname\":\"%s\",\"tbl.type\":\"기본\",\"tbl.view\":\"둘 다\",\"tbl.subject\":\"짝\""
+            .formatted(name));
+  }
+
+  private static String relationOf(UUID id, UUID parent, UUID child) {
+    return raw(
+        id,
+        "테이블 관계",
+        "관계",
+        """
+        "trl.parent":"%s","trl.child":"%s","trl.card":"1:N","trl.optional":false,
+        "trl.ident":false,"trl.on_delete":"막음","trl.deferrable":"지연 불가"\
+        """
+            .formatted(parent, child));
+  }
+
+  @Test
+  void ERD의_관계는_적힌_컬럼_짝을_먼저_없으면_참조_컬럼에서_계산하고_둘_다_없으면_빈_목록() throws Exception {
+    UUID parent = Ids.next();
+    UUID computed = Ids.next();
+    UUID stored = Ids.next();
+    UUID none = Ids.next();
+    UUID parentKey = Ids.next();
+    UUID computedRef = Ids.next();
+    UUID storedRef = Ids.next();
+    UUID storedOther = Ids.next();
+    UUID toComputed = Ids.next();
+    UUID toStored = Ids.next();
+    UUID toNone = Ids.next();
+    batch(
+        List.of(
+            tableOf(parent, "부모"),
+            tableOf(computed, "계산 자식"),
+            tableOf(stored, "적힌 자식"),
+            tableOf(none, "짝 없는 자식")));
+    batch(
+        List.of(
+            erdColumn(parentKey, parent, 1, "부모 ID", ",\"col.view\":\"둘 다\""),
+            erdColumn(
+                computedRef,
+                computed,
+                1,
+                "부모 키",
+                ",\"col.view\":\"둘 다\",\"col.fk\":\"%s\"".formatted(parentKey)),
+            erdColumn(
+                storedRef,
+                stored,
+                1,
+                "부모 키",
+                ",\"col.view\":\"둘 다\",\"col.fk\":\"%s\"".formatted(parentKey)),
+            erdColumn(storedOther, stored, 2, "다른 칸", ",\"col.view\":\"둘 다\"")));
+    batch(
+        List.of(
+            relationOf(toComputed, parent, computed),
+            relationOf(toStored, parent, stored),
+            relationOf(toNone, parent, none)));
+    // 관계에 적힌 짝(쓰는 길은 아직 없어 시험 자료로 넣는다) — 참조 컬럼과 다른 컬럼을 짝으로 적어 계산과 갈린다
+    Seeds.run(
+        postgres,
+        """
+        insert into mlaa.table_relation_column (rec_id, ver, sort_order, org_id, child_id, parent_id)
+        select r.id, 1, 0, r.org_id, '%s', '%s' from mlaa.record r where r.id = '%s';
+        """
+            .formatted(storedOther, parentKey, toStored));
+
+    String erd = "/api/v1/projects/" + project + "/data-design/erd";
+    mvc.perform(get(erd).cookie(admin).param("subject", "짝")).andExpect(responseSchema(ERD));
+    JsonNode relations = read(erd, "subject", "짝", "columns", "없음").path("relations");
+    assertThat(relations).hasSize(3);
+    for (JsonNode relation : relations) {
+      String id = relation.path("id").asString();
+      JsonNode pairs = relation.path("column_pairs");
+      if (id.equals(toStored.toString())) {
+        assertThat(relation.path("pair_source").asString()).isEqualTo("기록");
+        assertThat(pairs).hasSize(1);
+        assertThat(pairs.get(0).path("child_column").asString()).isEqualTo(storedOther.toString());
+        assertThat(pairs.get(0).path("parent_column").asString()).isEqualTo(parentKey.toString());
+      } else if (id.equals(toComputed.toString())) {
+        assertThat(relation.path("pair_source").asString()).isEqualTo("계산");
+        assertThat(pairs).hasSize(1);
+        assertThat(pairs.get(0).path("order").asInt()).isZero();
+        assertThat(pairs.get(0).path("child_column").asString()).isEqualTo(computedRef.toString());
+        assertThat(pairs.get(0).path("parent_column").asString()).isEqualTo(parentKey.toString());
+      } else {
+        assertThat(id).isEqualTo(toNone.toString());
+        assertThat(pairs.isArray()).isTrue();
+        assertThat(pairs).isEmpty();
+        assertThat(relation.has("pair_source")).isFalse();
+      }
+    }
+  }
+
   private String rulesPath() {
     return "/api/v1/projects/" + project + "/data-design/integrity-rules";
   }

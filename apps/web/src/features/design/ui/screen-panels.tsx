@@ -323,6 +323,17 @@ export function LinePanel({
           hint: '목록에서 고르거나 직접 적습니다',
           designId: 'PG-DSN-12-D1:type',
         },
+        ...(str(values['sci.ui_type']).trim()
+          ? ([
+              {
+                key: 'sci.kind',
+                label: '값의 갈래',
+                input: 'show',
+                show: `${itemKindOf(str(values['sci.ui_type']).trim())} — UI 유형에서 정해집니다`,
+                designId: 'PG-DSN-12-D1:vkind',
+              },
+            ] satisfies PanelField[])
+          : []),
         {
           key: 'sci.parent',
           label: '영역',

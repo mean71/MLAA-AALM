@@ -3,15 +3,22 @@ import { Link, useLocation, useNavigate } from 'react-router';
 
 import type { RecordView } from '../../../shared/api/generated/types.gen';
 import { HttpError } from '../../../shared/api/http-error';
-import { canWriteKind, useProjectPermissions } from '../../../shared/api/use-project-permissions';
+import {
+  APPROVE_ACTION,
+  canDoIn,
+  canWriteKind,
+  useProjectPermissions,
+} from '../../../shared/api/use-project-permissions';
+import { t } from '../../../shared/i18n/t';
 import { useRecord } from '../../../shared/api/use-record';
 import { useTheme } from '../../../shared/theme/use-theme';
 import { Button } from '../../../shared/ui/base/button';
-import { Checkbox } from '../../../shared/ui/base/field';
+import { Checkbox, SelectField } from '../../../shared/ui/base/field';
 import { StatusBadge } from '../../../shared/ui/base/status-badge';
 import { Tabs } from '../../../shared/ui/base/tabs';
 import { useConditionParams } from '../../../shared/ui/list-conditions/use-condition-params';
 import { ErrorState, StatePanel } from '../../../shared/ui/state/state-panel';
+import { approveWithPasskey } from '../../foundation/auth';
 import { TrashConfirm, trashSummary, useRecordWriteRefresh } from '../../foundation/records';
 import { linesOf, valuesOf } from '../../foundation/records';
 import { RecordHistoryPanel } from '../../overview';
@@ -168,6 +175,36 @@ function ScreenDesignBody({
   const ready = !settling && (!designRecordId || designRecord.data !== undefined);
   const design = designRecordId ? (designRecord.data as RecordView | undefined) : undefined;
   const screenView = screenRecord.data;
+  // 승인 — 아직 승인되지 않은 화면 설계서(초안)를 승인본으로. 승인된 뒤의 고침은 변경 요청으로 올리고 그 승인은 변경 요청 상세에서
+  const [approving, setApproving] = useState(false);
+  const canApprove =
+    !!design &&
+    !design.trashed_at &&
+    design.approved_version !== design.version &&
+    canDoIn(permissions.data, APPROVE_ACTION);
+  const approve = async () => {
+    if (!design) return;
+    setApproving(true);
+    setNote(null);
+    try {
+      await approveWithPasskey({
+        target_kind: '기록(종류 무관)',
+        target_id: design.id,
+        target_version: design.version,
+        project_id: projectId,
+      });
+      setNote({ ok: true, text: `승인했습니다 — 버전 ${design.version}이 승인본입니다` });
+      await refresh();
+      await Promise.all([reload(), designRecord.refetch()]);
+    } catch (error) {
+      setNote({
+        ok: false,
+        text: error instanceof HttpError && error.detail ? error.detail : '승인하지 못했습니다',
+      });
+    } finally {
+      setApproving(false);
+    }
+  };
 
   const done = async (outcome: WriteOutcome) => {
     setPanel(null);
@@ -266,6 +303,33 @@ function ScreenDesignBody({
         <span data-design-id="PG-DSN-12:owner" className="text-md text-text-muted">
           작성 책임 <span className="text-text-default">정하지 않음</span>
         </span>
+        {design ? (
+          <span className="flex flex-wrap items-center gap-3 text-md text-text-muted">
+            {/* 볼 버전 — 지난 버전을 고르면 이력 탭에서 그 판과 견준다(테이블 · 결정 상세와 같은 틀) */}
+            <SelectField
+              data-design-id="PG-DSN-12:ver"
+              label={t('req.detail.viewVersion')}
+              value={String(design.version)}
+              onChange={(event) => {
+                if (Number(event.target.value) !== design.version)
+                  param({ tab: 'history', of: undefined, history: undefined });
+              }}
+            >
+              {Array.from({ length: design.version }, (_, index) => design.version - index).map(
+                (value) => (
+                  <option key={value} value={value}>
+                    {value === design.version
+                      ? t('req.detail.version.latest', { version: value })
+                      : t('req.detail.version.option', { version: value })}
+                  </option>
+                ),
+              )}
+            </SelectField>
+            {design.approved_version ? (
+              <span>{t('req.detail.approvedVersion', { version: design.approved_version })}</span>
+            ) : null}
+          </span>
+        ) : null}
         <span className="ml-auto flex flex-wrap items-center gap-2">
           {canWrite ? (
             <Button
@@ -298,6 +362,16 @@ function ScreenDesignBody({
                 </Button>
               )}
             </>
+          ) : null}
+          {canApprove ? (
+            <Button
+              data-design-id="PG-DSN-12:b-ap"
+              busy={approving}
+              busyLabel="패스키 확인 중…"
+              onClick={() => void approve()}
+            >
+              승인
+            </Button>
           ) : null}
           <Link
             data-design-id="PG-DSN-12:parent"
@@ -386,6 +460,7 @@ function ScreenDesignBody({
                 <div data-screen-id="PG-DSN-12-T2">
                   <TraceLinksPanel
                     key={screenRecordId}
+                    formIds={{ link: 'PG-DSN-12-T2:b-link' }}
                     projectId={projectId}
                     recordId={screenRecordId}
                     designIds={{ up: 'PG-DSN-12-T2:t-up', down: 'PG-DSN-12-T2:t-down' }}

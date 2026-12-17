@@ -630,21 +630,21 @@ test('빌드한 화면의 내용 보안 정책이 가입부터 그림 · 내려�
     await member
       .getByRole('region', { name: '주제 영역 지도' })
       .getByRole('button', { name: /^그룹·계정 — 테이블 2/ })
-      .click();
-    await member.getByRole('button', { name: '연 영역을 그림으로 보기' }).click();
+      .click({ modifiers: ['Shift'] }); // 한 번 누름은 고르기 · Shift 누름이 연 영역에 더함
+    await member.getByRole('button', { name: '연 영역을 ERD로 보기' }).click();
     const figure = member.getByRole('group', { name: /^그룹·계정 ERD — 상자 \d+ · 선 \d+$/ });
     await expect(figure).toBeVisible();
     await expect(figure.getByRole('button', { name: /^조직 — 테이블/ })).toBeVisible();
     await picture(member, '그림-ERD');
   });
 
-  await step('데이터 설계 — 스키마 비교', member, async () => {
+  await step('데이터 설계 — 설계 ↔ 실제 DB', member, async () => {
     await member.goto(at('/design/data?tab=compare'));
     await member
-      .getByLabel('정의 글(DDL)')
+      .getByLabel('DDL', { exact: true })
       .fill('create table app.organization (id uuid primary key);');
     await member.getByRole('button', { name: '읽기' }).click();
-    await expect(member.getByRole('table', { name: '스키마 비교 표' })).toBeVisible();
+    await expect(member.getByRole('table', { name: '설계 ↔ 실제 DB 표' })).toBeVisible();
   });
 
   await step('화면 설계 — 목록 · 화면 그림 · 동작 표', member, async () => {

@@ -5,9 +5,12 @@ import dev.mlaa.alm.design.data.domain.DesignQuery;
 import dev.mlaa.alm.design.data.domain.DesignRow;
 import dev.mlaa.alm.design.data.domain.GapCount;
 import dev.mlaa.alm.design.data.domain.RecordHead;
+import dev.mlaa.alm.design.data.domain.ReferencePair;
+import dev.mlaa.alm.design.data.domain.StoredPair;
 import dev.mlaa.alm.design.data.dto.DataDesignDtos.DesignItem;
 import dev.mlaa.alm.design.data.dto.DataDesignDtos.DesignPage;
 import dev.mlaa.alm.design.data.dto.DataDesignDtos.Erd;
+import dev.mlaa.alm.design.data.dto.DataDesignDtos.PairItem;
 import dev.mlaa.alm.design.data.dto.DataDesignDtos.Referrer;
 import dev.mlaa.alm.design.data.dto.DataDesignDtos.TableDetail;
 import dev.mlaa.alm.design.data.mapper.DataDesignMapper;
@@ -25,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,7 +48,10 @@ public class DataDesignService {
   private static final String TABLE = "테이블";
 
   private static final Set<Integer> SIZES = Set.of(25, 50, 100);
-  private static final Set<String> VIEWS = Set.of("논리", "물리");
+
+  /** ERD 보기 — 논리 모델이면 「물리만」, 물리 모델이면 「논리만」 표지가 붙은 테이블 · 컬럼을 뺀다. 둘다(또는 빈 값)는 모두 */
+  private static final Set<String> VIEWS = Set.of("논리", "물리", "둘다");
+
   private static final Set<String> STATES = Set.of("초안", "승인", "폐기");
   private static final Set<String> RULE_KINDS = Set.of("개체", "참조", "사용자 정의", "도메인");
   private static final Set<String> WHERES =
@@ -142,7 +149,7 @@ public class DataDesignService {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
     List<UUID> ids = List.of(recordId);
-    List<DesignItem> columns = items(mapper.columns(head.projectId(), ids, false));
+    List<DesignItem> columns = items(mapper.columns(head.projectId(), ids));
     List<Referrer> referrers = new ArrayList<>();
     if (!columns.isEmpty()) {
       for (ColumnReferrer ref : mapper.referrers(columns.stream().map(DesignItem::id).toList())) {
@@ -181,7 +188,13 @@ public class DataDesignService {
     oneOf(columns, COLUMN_MODES, "/columns");
     String mode = columns == null ? "키" : columns;
     String area = blankToNull(subject);
-    List<DesignItem> tables = items(mapper.erdTables(projectId, area));
+    @Nullable String hidden = "논리".equals(view) ? "물리만" : "물리".equals(view) ? "논리만" : null;
+    List<DesignItem> tables =
+        items(mapper.erdTables(projectId, area)).stream()
+            .filter(table -> hidden == null || !hidden.equals(table.fieldValues().get("tbl.view")))
+            .toList();
+    Set<String> tableIds =
+        tables.stream().map(table -> table.id().toString()).collect(Collectors.toSet());
     // 영역을 고르면 관계는 그 영역의 테이블에 닿는 것만 — 이웃 테이블끼리의 관계는 싣지 않는다
     @Nullable List<UUID> inArea =
         area == null
@@ -191,14 +204,79 @@ public class DataDesignService {
                 .map(DesignItem::id)
                 .toList();
     List<DesignItem> relations =
-        inArea != null && inArea.isEmpty() ? List.of() : items(mapper.relations(projectId, inArea));
+        inArea != null && inArea.isEmpty()
+            ? List.of()
+            : items(mapper.relations(projectId, inArea)).stream()
+                .filter(relation ->
+                    tableIds.contains(String.valueOf(relation.fieldValues().get("trl.parent")))
+                        && tableIds.contains(
+                            String.valueOf(relation.fieldValues().get("trl.child"))))
+                .toList();
     @Nullable List<UUID> shownTables =
         area == null ? null : tables.stream().map(DesignItem::id).toList();
     List<DesignItem> shown =
         mode.equals("없음") || (shownTables != null && shownTables.isEmpty())
             ? List.of()
-            : items(mapper.columns(projectId, shownTables, mode.equals("키")));
-    return new Erd(tables, shown, relations);
+            : items(mapper.erdColumns(projectId, shownTables, mode.equals("키"))).stream()
+                .filter(column ->
+                    tableIds.contains(String.valueOf(column.fieldValues().get("col.table")))
+                        && (hidden == null || !hidden.equals(column.fieldValues().get("col.view"))))
+                .toList();
+    return new Erd(tables, shown, withPairs(projectId, relations));
+  }
+
+  /**
+   * 관계마다 컬럼 짝 — 관계에 적힌 짝이 있으면 그것(「기록」), 없으면 자식 테이블의 컬럼 가운데 참조 컬럼이 부모 테이블의 컬럼인 것을 컬럼 순서대로(「계산」), 그것도
+   * 없으면 빈 목록. 저장하지 않는다
+   */
+  private List<DesignItem> withPairs(UUID projectId, List<DesignItem> relations) {
+    if (relations.isEmpty()) {
+      return relations;
+    }
+    Map<UUID, List<PairItem>> stored = new LinkedHashMap<>();
+    for (StoredPair pair : mapper.storedPairs(relations.stream().map(DesignItem::id).toList())) {
+      stored
+          .computeIfAbsent(pair.relationId(), id -> new ArrayList<>())
+          .add(new PairItem(pair.order(), pair.parentColumn(), pair.childColumn()));
+    }
+    List<UUID> children =
+        relations.stream()
+            .map(relation -> id(relation.fieldValues().get("trl.child")))
+            .filter(java.util.Objects::nonNull)
+            .distinct()
+            .toList();
+    List<ReferencePair> references =
+        children.isEmpty() ? List.of() : mapper.referencePairs(projectId, children);
+    List<DesignItem> result = new ArrayList<>(relations.size());
+    for (DesignItem relation : relations) {
+      List<PairItem> own = stored.get(relation.id());
+      if (own != null) {
+        result.add(relation.withPairs(own, "기록"));
+        continue;
+      }
+      @Nullable UUID parent = id(relation.fieldValues().get("trl.parent"));
+      @Nullable UUID child = id(relation.fieldValues().get("trl.child"));
+      List<PairItem> computed = new ArrayList<>();
+      for (ReferencePair reference : references) {
+        if (reference.childTable().equals(child) && reference.parentTable().equals(parent)) {
+          computed.add(
+              new PairItem(computed.size(), reference.parentColumn(), reference.childColumn()));
+        }
+      }
+      result.add(relation.withPairs(computed, computed.isEmpty() ? null : "계산"));
+    }
+    return result;
+  }
+
+  private static @Nullable UUID id(@Nullable Object value) {
+    if (value == null) {
+      return null;
+    }
+    try {
+      return UUID.fromString(value.toString());
+    } catch (IllegalArgumentException notId) {
+      return null;
+    }
   }
 
   /** 무결성 규칙(계약: get_projects_project_id_data_design_integrity_rules) */
@@ -263,7 +341,10 @@ public class DataDesignService {
         values,
         row.columnCount() == null ? null : row.description(),
         row.columnCount(),
-        row.reqCount());
+        row.reqCount(),
+        row.keyRole(),
+        null,
+        null);
   }
 
   private static Map<String, Integer> gaps(List<GapCount> counts) {

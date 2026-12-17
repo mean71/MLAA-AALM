@@ -1,6 +1,7 @@
 {
   "뜻": "입력 칸과 저장이 함께 있지만 편집 공통 틀을 부르지 않아도 되는 소스와 그 까닭 — 검사(check-edit-guard)가 읽는다",
   "exempt": {
+    "src/features/data-design/ui/documents-tab.tsx": "읽기 전용 문서 — 입력은 저장 위치 · 주제 영역 거르기와 절 차례 켜고 끄기뿐, 저장은 파일 내려받기",
     "src/features/architecture/ui/definition-page.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
     "src/features/architecture/ui/driver-write.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",
     "src/features/architecture/ui/drivers-page.tsx": "편집은 공통 틀을 쓰는 편집 부품(기록 편집기 · 쓰기 패널)이 맡는다 — 이 소스의 입력은 고르기 · 거르기뿐",

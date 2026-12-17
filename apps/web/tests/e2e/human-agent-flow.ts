@@ -242,6 +242,8 @@ export async function humanAgentFlow(
   await card.getByLabel('작업 이름').fill(WORK);
   await card.getByLabel('완료 기준').fill('주문을 날짜 차례로 보고, 상태로 거른다');
   await card.getByRole('button', { name: '저장' }).click();
+  // 넓은 화면은 간트로 열린다 — 간트 · 네트워크에는 작업 이름 링크가 없으니(줄을 고르면 옆 상자) 표 보기에서 연다
+  await page.getByRole('tab', { name: '표', exact: true }).click();
   await page.locator('#main').getByRole('link', { name: WORK }).first().click();
   await page.getByRole('button', { name: '담당 지정' }).click();
   // 나 = 구성원이 나 하나인 새 프로젝트의 담당 후보

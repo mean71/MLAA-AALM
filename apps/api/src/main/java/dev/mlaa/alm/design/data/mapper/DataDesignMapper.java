@@ -5,6 +5,8 @@ import dev.mlaa.alm.design.data.domain.DesignQuery;
 import dev.mlaa.alm.design.data.domain.DesignRow;
 import dev.mlaa.alm.design.data.domain.GapCount;
 import dev.mlaa.alm.design.data.domain.RecordHead;
+import dev.mlaa.alm.design.data.domain.ReferencePair;
+import dev.mlaa.alm.design.data.domain.StoredPair;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Mapper;
@@ -37,9 +39,20 @@ public interface DataDesignMapper {
 
   /** 테이블들의 컬럼(테이블마다 컬럼 순서) — 테이블을 주지 않으면 프로젝트 전부 */
   List<DesignRow> columns(
+      @Param("projectId") UUID projectId, @Param("tableIds") @Nullable List<UUID> tableIds);
+
+  /** ERD의 컬럼 — 컬럼마다 키 역할, 키만이면 기본 키 ∪ 외래 키(기본 키 먼저) */
+  List<DesignRow> erdColumns(
       @Param("projectId") UUID projectId,
       @Param("tableIds") @Nullable List<UUID> tableIds,
-      @Param("onlyForeign") boolean onlyForeign);
+      @Param("onlyKeys") boolean onlyKeys);
+
+  /** 관계들의 지금 버전에 적힌 컬럼 짝(관계마다 차례대로) */
+  List<StoredPair> storedPairs(@Param("relationIds") List<UUID> relationIds);
+
+  /** 테이블들의 컬럼 가운데 참조 컬럼이 있는 것 — 자식 컬럼 · 참조 컬럼과 두 테이블(자식 테이블 · 컬럼 순서) */
+  List<ReferencePair> referencePairs(
+      @Param("projectId") UUID projectId, @Param("tableIds") List<UUID> tableIds);
 
   /** 테이블들이 부모나 자식인 관계 — 테이블을 주지 않으면 프로젝트 전부 */
   List<DesignRow> relations(

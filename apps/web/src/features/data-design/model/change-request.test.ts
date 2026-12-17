@@ -107,7 +107,7 @@ describe('변경 요청 본문 만들기', () => {
       {
         key: 'c1:col.notnull',
         record: 'TBL-001 회원 · c1',
-        field: '값 필수',
+        field: '필수(NOT NULL)',
         before: '아니오',
         after: '예',
       },

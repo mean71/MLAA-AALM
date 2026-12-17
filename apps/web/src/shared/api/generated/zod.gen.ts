@@ -8104,7 +8104,11 @@ export const zGetProjectsProjectIdDataDesignErdQuery = z.object({
         '모두',
         '없음'
     ]).optional(),
-    view: z.string().optional()
+    view: z.enum([
+        '논리',
+        '물리',
+        '둘다'
+    ]).optional()
 });
 
 /**
@@ -8127,7 +8131,12 @@ export const zGetProjectsProjectIdDataDesignErdResponse = z.object({
         version: z.int(),
         state: z.string().readonly(),
         approved_version: z.int().optional(),
-        field_values: zFieldValuesCol.optional()
+        field_values: zFieldValuesCol.optional(),
+        key_role: z.enum([
+            'PK',
+            'FK',
+            'PK+FK'
+        ]).readonly().optional()
     })).optional(),
     relations: z.array(z.object({
         id: z.uuid(),
@@ -8136,17 +8145,14 @@ export const zGetProjectsProjectIdDataDesignErdResponse = z.object({
         version: z.int(),
         state: z.string().readonly(),
         approved_version: z.int().optional(),
-        field_values: zFieldValuesTrl.optional()
-    })).optional(),
-    layout: z.object({
-        id: z.uuid(),
-        no: z.string(),
-        title: z.string().optional(),
-        version: z.int(),
-        state: z.string().readonly(),
-        approved_version: z.int().optional(),
-        field_values: zFieldValuesDgm.optional()
-    }).optional()
+        field_values: zFieldValuesTrl.optional(),
+        column_pairs: z.array(z.object({
+            order: z.int(),
+            parent_column: z.uuid(),
+            child_column: z.uuid()
+        })).readonly().optional(),
+        pair_source: z.enum(['기록', '계산']).readonly().optional()
+    })).optional()
 });
 
 export const zGetProjectsProjectIdDataDesignLoadOrderPath = z.object({

@@ -318,7 +318,7 @@ test('키보드만으로 정의서의 절을 고르고, 그림의 상자를 옮�
     await page.goto(`/projects/${projectId}/architecture/views/${view}`);
     const group = page.getByRole('group', { name: /뷰 그림 — 상자/ });
     await expect(group).toBeVisible();
-    await expect(page.getByRole('button', { name: '화면에 맞춤' })).toHaveAttribute(
+    await expect(page.getByRole('button', { name: '맞춤' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );

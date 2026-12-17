@@ -183,7 +183,7 @@ describe('형 미정 칸을 DB 값으로 채우기', () => {
     expect(plan.batches.flat().some((i) => i.record_id === 'a2')).toBe(false);
   });
 
-  it('설계 기본값이 비고 DB에 있으면 기본값도 채운다 · 길이와 값 필수는 쓰지 않는다', () => {
+  it('설계 기본값이 비고 DB에 있으면 기본값도 채운다 · 길이와 필수(NOT NULL)는 쓰지 않는다', () => {
     const bare = [column('a3', 'acc', { 'col.pname': 'created_at', 'col.notnull': false })];
     const plan = planFill(compareSchema(tables, bare, db), bare, db);
     expect(plan.defaults).toBe(1);

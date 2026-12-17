@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { TrashList } from '../../foundation/records';
 import { useDataDesignRefresh } from '../api/data-design';
-import { KINDS, type DesignKind } from '../model/forms';
+import { KIND_LABELS, KINDS, type DesignKind } from '../model/forms';
 
 /** 종류마다 복원 자리의 화면 설계 항목 ID(설계에 복원 자리가 있는 종류만 — 나머지는 공통 휴지통 목록의 ID) */
 const RESTORE_IDS: Partial<Record<DesignKind, string>> = {
@@ -11,7 +11,7 @@ const RESTORE_IDS: Partial<Record<DesignKind, string>> = {
 };
 
 /**
- * 데이터 설계의 휴지통 — 옮긴 테이블 · 컬럼 · 키와 제약 · 색인 · 관계 · 규칙을 종류마다 보고 복원한다(공통 휴지통 목록, 옮긴 때가 늦은 것부터 25줄씩).
+ * 데이터 설계의 휴지통 — 옮긴 테이블 · 컬럼 · 키 · 제약 · 인덱스 · 관계 · 규칙을 종류마다 보고 복원한다(공통 휴지통 목록, 옮긴 때가 늦은 것부터 25줄씩).
  * 공통 목록은 종류 하나를 받으므로 종류 고르기는 이 화면이 둔다.
  */
 export function DesignTrash({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {
@@ -37,7 +37,7 @@ export function DesignTrash({ projectId, canWrite }: { projectId: string; canWri
                 : 'border-surface-border bg-surface-raised text-text-muted hover:bg-state-hover')
             }
           >
-            {KINDS[value]}
+            {KIND_LABELS[value]}
           </button>
         ))}
       </div>
@@ -49,7 +49,7 @@ export function DesignTrash({ projectId, canWrite }: { projectId: string; canWri
         page={page}
         size={25}
         onPage={setPage}
-        label={`휴지통의 ${KINDS[kind]}`}
+        label={`휴지통의 ${KIND_LABELS[kind]}`}
         designId={RESTORE_IDS[kind]}
         onRestored={() => void refresh()}
       />

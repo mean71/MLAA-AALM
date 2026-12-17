@@ -575,23 +575,23 @@ export type FieldValuesReq = {
          */
         'aci.line_kind': '수용 기준' | '업무 규칙' | '설계 결정' | '추적 연결' | '메모';
         /**
-         * 줄 릴리스 — 1부터 순번, 비우면 미정
+         * 우선순위(구현 차례) — 1 먼저 · 2 다음 · 3 그 뒤, 비면 미정
          */
         'aci.release'?: number;
         /**
-         * 줄 MoSCoW 우선순위
+         * 중요도 — 서열 필수 > 권장 > 선택 > 제외
          */
         'aci.moscow': '필수' | '권장' | '선택' | '제외';
         /**
-         * 정리 상태
+         * 쓰지 않음 — 발표 뒤 삭제
          */
         'aci.cleanup': '정리됨' | '정리 전';
         /**
-         * 릴리스 배정 이유
+         * 우선순위(구현 차례)를 정한 이유
          */
         'aci.release_reason'?: string;
         /**
-         * 등급 판단 이유
+         * 중요도 판단 이유
          */
         'aci.moscow_reason'?: string;
         /**
@@ -1975,7 +1975,7 @@ export type ApprovalRequestItem = {
  */
 export type RequirementDerived = {
     /**
-     * 우선순위 — 그 판의 R1 수용 기준 줄의 가장 높은 등급. 대상 줄이 없으면 빔
+     * 중요도 — 수용 기준 줄 중요도 가운데 가장 높은 것(구현 차례 조건 없음). 대상 줄이 없으면 빔
      */
     'req.moscow'?: '필수' | '권장' | '선택' | '제외';
     /**
@@ -6326,23 +6326,23 @@ export type FieldValuesReqWritable = {
          */
         'aci.line_kind': '수용 기준' | '업무 규칙' | '설계 결정' | '추적 연결' | '메모';
         /**
-         * 줄 릴리스 — 1부터 순번, 비우면 미정
+         * 우선순위(구현 차례) — 1 먼저 · 2 다음 · 3 그 뒤, 비면 미정
          */
         'aci.release'?: number;
         /**
-         * 줄 MoSCoW 우선순위
+         * 중요도 — 서열 필수 > 권장 > 선택 > 제외
          */
         'aci.moscow': '필수' | '권장' | '선택' | '제외';
         /**
-         * 정리 상태
+         * 쓰지 않음 — 발표 뒤 삭제
          */
         'aci.cleanup': '정리됨' | '정리 전';
         /**
-         * 릴리스 배정 이유
+         * 우선순위(구현 차례)를 정한 이유
          */
         'aci.release_reason'?: string;
         /**
-         * 등급 판단 이유
+         * 중요도 판단 이유
          */
         'aci.moscow_reason'?: string;
         /**
@@ -12559,7 +12559,7 @@ export type GetProjectsProjectIdRecordsData = {
          */
         group?: string;
         /**
-         * 조건 — 줄 릴리스(1부터 순번, 미정이면 비운 줄)
+         * 조건 — 줄의 우선순위(구현 차례 — 1 먼저 · 2 다음 · 3 그 뒤, 미정이면 비운 줄)
          */
         release?: string;
         /**
@@ -14975,7 +14975,7 @@ export type GetProjectsProjectIdTraceMatrixData = {
          */
         group?: string;
         /**
-         * 조건 — 줄 릴리스(1부터 순번, 미정이면 비운 줄)
+         * 조건 — 줄의 우선순위(구현 차례 — 1 먼저 · 2 다음 · 3 그 뒤, 미정이면 비운 줄)
          */
         release?: string;
         /**
@@ -16231,7 +16231,7 @@ export type GetProjectsProjectIdRequirementsData = {
          */
         area_id?: string;
         /**
-         * 줄 릴리스 — 1부터 순번, 미정이면 비운 줄
+         * 우선순위(구현 차례) — 1 먼저 · 2 다음 · 3 그 뒤, 미정이면 비운 줄
          */
         release?: string;
         /**
@@ -17638,13 +17638,13 @@ export type GetProjectsProjectIdDataDesignErdData = {
          */
         subject?: string;
         /**
-         * 키 컬럼만 / 모든 컬럼 / 컬럼 없이(테이블과 관계만 — 주제 영역 지도)
+         * 키 컬럼만(기본 키 ∪ 외래 키 — 테이블마다 기본 키 먼저) / 모든 컬럼 / 컬럼 없이(테이블과 관계만 — 주제 영역 지도)
          */
         columns?: '키' | '모두' | '없음';
         /**
-         * 논리 / 물리 보기
+         * 논리 모델(「물리만」 표지 테이블 · 컬럼을 뺌) / 물리 모델(「논리만」을 뺌) / 둘 다(빼지 않음, 빈 값과 같음)
          */
-        view?: string;
+        view?: '논리' | '물리' | '둘다';
     };
     url: '/api/v1/projects/{project_id}/data-design/erd';
 };
@@ -17718,6 +17718,10 @@ export type GetProjectsProjectIdDataDesignErdResponses = {
              */
             approved_version?: number;
             field_values?: FieldValuesCol;
+            /**
+             * 키 역할(계산) — PK는 그 테이블의 기본 키 제약 줄, FK는 참조 컬럼에서. 키가 아니면 빠짐
+             */
+            readonly key_role?: 'PK' | 'FK' | 'PK+FK';
         }>;
         relations?: Array<{
             id: string;
@@ -17736,25 +17740,28 @@ export type GetProjectsProjectIdDataDesignErdResponses = {
              */
             approved_version?: number;
             field_values?: FieldValuesTrl;
+            /**
+             * 컬럼 짝 — 관계에 적힌 짝, 없으면 자식 컬럼의 참조 컬럼에서 계산, 그것도 없으면 빈 목록
+             */
+            readonly column_pairs?: Array<{
+                /**
+                 * 차례(0부터)
+                 */
+                order: number;
+                /**
+                 * 부모 쪽 컬럼
+                 */
+                parent_column: string;
+                /**
+                 * 자식 쪽 컬럼
+                 */
+                child_column: string;
+            }>;
+            /**
+             * 짝의 출처 — 관계에 적힌 것 · 참조 컬럼에서 계산한 것. 짝이 없으면 빠짐
+             */
+            readonly pair_source?: '기록' | '계산';
         }>;
-        layout?: {
-            id: string;
-            /**
-             * 기록 번호
-             */
-            no: string;
-            title?: string;
-            version: number;
-            /**
-             * 초안 · 승인 · 폐기(계산)
-             */
-            readonly state: string;
-            /**
-             * 승인본 버전(없으면 빔)
-             */
-            approved_version?: number;
-            field_values?: FieldValuesDgm;
-        };
     };
 };
 

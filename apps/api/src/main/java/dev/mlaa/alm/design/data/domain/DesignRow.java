@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
  * @param description 설명(없으면 null)
  * @param columnCount 컬럼 수(테이블 목록만 — 그 밖은 null)
  * @param reqCount 이어진 요구 수(테이블 목록만 — 그 밖은 null)
+ * @param keyRole 키 역할 PK · FK · PK+FK(ERD의 컬럼만 — 키가 아니거나 그 밖은 null). PK는 그 테이블의 기본 키 제약 줄에서 계산
  */
 public record DesignRow(
     UUID id,
@@ -25,4 +26,30 @@ public record DesignRow(
     String fieldValues,
     @Nullable String description,
     @Nullable Integer columnCount,
-    @Nullable Integer reqCount) {}
+    @Nullable Integer reqCount,
+    @Nullable String keyRole) {
+
+  /** 키 역할을 계산하지 않는 조회(ERD의 컬럼 밖 모두) */
+  public DesignRow(
+      UUID id,
+      String no,
+      int version,
+      @Nullable Integer approvedVersion,
+      @Nullable String title,
+      String fieldValues,
+      @Nullable String description,
+      @Nullable Integer columnCount,
+      @Nullable Integer reqCount) {
+    this(
+        id,
+        no,
+        version,
+        approvedVersion,
+        title,
+        fieldValues,
+        description,
+        columnCount,
+        reqCount,
+        null);
+  }
+}

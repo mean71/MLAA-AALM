@@ -39,7 +39,7 @@ import {
 
 const PAGE = 50;
 
-/** 읽은 정의 글 — 이 창에만 둔다(서버에 저장하지 않음). 다른 탭 · 상세에 갔다 와도 남게 프로젝트마다 하나 */
+/** 읽은 DDL — 이 창에만 둔다(서버에 저장하지 않음). 다른 탭 · 상세에 갔다 와도 남게 프로젝트마다 하나 */
 const loaded = new Map<string, { name: string; schema: DbSchema }>();
 
 const VERDICT_TONE: Record<Verdict, 'success' | 'warning' | 'info' | 'neutral'> = {
@@ -86,9 +86,9 @@ function Chips<T extends string>({
 }
 
 /**
- * 스키마 비교 — 실제 DB의 정의 글(DDL)을 붙여 넣거나 파일로 올려 읽고, 설계의 테이블 · 컬럼과 견준다. 읽은 글과 결과는 저장하지 않는다(열 때마다 셈).
+ * 설계 ↔ 실제 DB — 실제 DB의 DDL을 붙여 넣거나 파일로 올려 읽고, 설계의 테이블 · 컬럼과 견준다. 읽은 글과 결과는 저장하지 않는다(열 때마다 셈).
  * 먼저 짝이 맞은 수 · 짝 없는 수를 보이고, 줄마다 같음 · 정의가 다름 · 설계에만 · DB에만으로 가른다. 설계 줄은 테이블 상세로 가서 그 자리에서 고친다.
- * DB에만 있는 테이블은 [설계로 들이기]로 초안(테이블 · 컬럼)을 만든다 — 휴지통에서 복원할 수 있다.
+ * DB에만 있는 테이블은 [초안으로 가져오기]로 초안(테이블 · 컬럼)을 만든다 — 휴지통에서 복원할 수 있다.
  * 쓰기 권한이 있으면 추정 짝을 설계의 물리 이름으로 적고, 이름 짝의 형 미정 컬럼을 DB 값으로 채운다 — 그 자리 확인 줄의 [적기]에서 쓰고,
  * 값이 이미 있는 칸 · 승인본은 건드리지 않는다. 적은 뒤 설계를 다시 읽어 대조를 다시 계산한다.
  */
@@ -149,7 +149,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
     setNote(null);
     const schema = parseDdl(body);
     if (!schema.tables.length) {
-      setReadError('테이블 만들기 문을 찾지 못했습니다 — CREATE TABLE이 든 정의 글인지 봐 주세요');
+      setReadError('테이블 만들기 문을 찾지 못했습니다 — CREATE TABLE이 든 DDL인지 봐 주세요');
       return;
     }
     const next = { name, schema };
@@ -165,17 +165,17 @@ export function CompareTab({ projectId }: { projectId: string }) {
 
   if (!current) {
     return (
-      <section aria-label="정의 가져오기" className="flex max-w-3xl flex-col gap-3">
+      <section aria-label="DDL 가져오기" className="flex max-w-3xl flex-col gap-3">
         <h2 data-design-id="PG-DSN-21-D1:title" className="text-xl font-bold text-text-strong">
-          스키마 비교
+          설계 ↔ 실제 DB
         </h2>
         <p data-design-id="PG-DSN-21-D1:d-note" className="text-md text-text-muted">
-          실제 DB의 정의 글을 읽어 설계와 견줍니다. PostgreSQL이면{' '}
-          <code>pg_dump --schema-only</code>의 글이나 변경 파일을 차례대로 이은 글을 붙여 넣습니다.
-          읽은 글은 이 창에서 계산에만 쓰고 저장하지 않습니다.
+          실제 DB의 DDL을 읽어 설계와 견줍니다. PostgreSQL이면 <code>pg_dump --schema-only</code>의
+          글이나 변경 파일을 차례대로 이은 글을 붙여 넣습니다. 읽은 글은 이 창에서 계산에만 쓰고
+          저장하지 않습니다.
         </p>
         <TextareaField
-          label="정의 글(DDL)"
+          label="DDL"
           rows={10}
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -196,7 +196,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
               data-design-id="PG-DSN-21-D1:f-file"
               type="file"
               accept=".sql,.txt,text/plain"
-              aria-label="정의 파일 고르기"
+              aria-label="파일 고르기"
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (file) void file.text().then((body) => read(file.name, body));
@@ -417,10 +417,10 @@ export function CompareTab({ projectId }: { projectId: string }) {
   );
 
   return (
-    <section aria-label="스키마 비교" className="flex flex-col gap-3">
+    <section aria-label="설계 ↔ 실제 DB" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 ref={heading} tabIndex={-1} className="text-xl font-bold text-text-strong">
-          스키마 비교
+          설계 ↔ 실제 DB
         </h2>
         <span data-design-id="PG-DSN-21-D1:t-skip" className="text-md text-text-muted">
           {current.name} — 테이블 {current.schema.tables.length} · 읽은 문{' '}
@@ -466,7 +466,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
           {confirming ? (
             <div
               role="group"
-              aria-label="들이기 확인"
+              aria-label="초안으로 가져오기"
               className="flex flex-wrap items-center gap-2 rounded-md border border-tone-warning-border bg-tone-warning-bg p-2 text-md"
             >
               <span>
@@ -478,7 +478,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
                 variant="primary"
                 onClick={() => void startImport()}
               >
-                들이기
+                초안으로 가져오기
               </Button>
               <Button data-design-id="PG-DSN-21-D1:b-cancel" onClick={() => setConfirming(false)}>
                 {t('common.cancel')}
@@ -486,7 +486,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
             </div>
           ) : (
             <Button disabled={Boolean(importing)} onClick={() => setConfirming(true)}>
-              {importing ?? `DB에만 있는 테이블 ${dbOnly.length}을(를) 설계로 들이기`}
+              {importing ?? `DB에만 있는 테이블 ${dbOnly.length}을(를) 초안으로 가져오기`}
             </Button>
           )}
         </div>
@@ -604,7 +604,7 @@ export function CompareTab({ projectId }: { projectId: string }) {
         </p>
       ) : null}
       <DataTable<TableRow>
-        label="스키마 비교 표"
+        label="설계 ↔ 실제 DB 표"
         rows={result ? shown : undefined}
         rowKey={(row) => row.key}
         emptyText="맞는 줄이 없습니다 — 거르기를 풉니다"

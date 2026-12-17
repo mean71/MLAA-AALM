@@ -221,7 +221,7 @@ export function TableDetailPage({ projectId, tableId }: { projectId: string; tab
     /** 승인본 줄 — 삭제 단추를 두지 않는다 */
     locked = false,
   ) => (
-    <span className="flex flex-wrap gap-1">
+    <span className="flex gap-1 whitespace-nowrap">
       <Button
         id={historyId(row.id)}
         data-design-id={HISTORY_BUTTON[kind]}

@@ -6,7 +6,7 @@ export function KeyMark({ role }: { role: string | undefined }) {
   if (!role) return null;
   const parts = role === 'PK+FK' ? ['PK', 'FK'] : [role];
   return (
-    <span className="inline-flex gap-0.5">
+    <span className="inline-flex gap-0.5 whitespace-nowrap">
       {parts.map((part) => (
         <i
           key={part}

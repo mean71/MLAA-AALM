@@ -38,7 +38,7 @@ export function DocumentShell({
       tools={
         <>
           <DocumentHeading title={title} />
-          {composition}
+          <div className="flex flex-col gap-4 print:hidden">{composition}</div>
           <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-md">
             {facts.map(([name, value]) => (
               <div key={name} className="contents">
@@ -47,13 +47,13 @@ export function DocumentShell({
               </div>
             ))}
           </dl>
-          <div className="flex flex-wrap items-center gap-2">{actions}</div>
+          <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>
           <ProjectExportItem
             projectId={projectId}
             projectName={projectName}
             designId="PG-REQ-12:b-exp"
           />
-          <nav aria-label={t('doc.toc')}>
+          <nav aria-label={t('doc.toc')} className="print:hidden">
             <h2 className="mb-2 text-lg font-bold text-text-strong">{t('doc.toc')}</h2>
             {toc}
           </nav>

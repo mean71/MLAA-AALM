@@ -18,14 +18,11 @@ export function DocumentLayout({
       <div
         className={
           dense
-            ? 'grid items-start gap-4 wide:grid-cols-[13rem_minmax(0,1fr)] print:block'
+            ? 'grid items-start gap-4 wide:grid-cols-[13rem_minmax(0,1fr)]'
             : 'split-pair split-toc'
         }
       >
-        <aside
-          aria-label={t('doc.tools')}
-          className="flex w-full shrink-0 flex-col gap-4 print:hidden"
-        >
+        <aside aria-label={t('doc.tools')} className="flex w-full shrink-0 flex-col gap-4">
           {tools}
         </aside>
         <div className="flex min-w-0 flex-col gap-4">{children}</div>
@@ -68,7 +65,7 @@ export function DocumentPaper({
     <article
       aria-label={label}
       className={
-        'w-full min-w-0 border border-paper-border bg-paper-bg p-5 text-paper-text shadow-sm print:border-0 print:p-0 print:shadow-none ' +
+        'w-full min-w-0 border border-paper-border bg-paper-bg p-5 text-paper-text shadow-sm ' +
         (dense ? 'tablet:p-4' : 'max-w-5xl tablet:p-8')
       }
     >

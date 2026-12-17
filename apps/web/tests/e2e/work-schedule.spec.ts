@@ -421,10 +421,11 @@ test('요구를 작업으로 나누고, 담당과 기간을 정하고, 선후를
       member.getByRole('region', { name: '다음 할 일' }).getByText(/\d \/ 7 차례 완료/),
     ).toBeVisible();
     // 임계 경로 — 끝 날짜를 정하는 가장 긴 줄기
-    await member.getByLabel('임계 경로').check();
+    // 임계 경로는 켜고 끄는 단추(눌림 상태로 읽는다)
+    await member.getByRole('button', { name: '임계 경로', pressed: false }).click();
     await expect(member.getByText(/가장 긴 줄기 — 작업 2건/)).toBeVisible();
     await shot(member, '작업-간트-임계-경로');
-    await member.getByLabel('임계 경로').uncheck();
+    await member.getByRole('button', { name: '임계 경로', pressed: true }).click();
     // 줄을 고르면 옆 상자에서 기간을 고친다 — 작업 상세에서 고치는 것과 같은 쓰기
     await row.first().click();
     const side = member.getByRole('complementary', { name: '고른 작업' });

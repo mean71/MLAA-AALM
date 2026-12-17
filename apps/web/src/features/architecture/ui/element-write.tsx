@@ -187,7 +187,13 @@ function ElementForm({
           .map((element) => [element.id, `${element.no} ${element.title}`.trim()] as const),
       }}
       submitLabel="저장"
-      designIds={{ name: ELEMENT_IDS.name, save: ELEMENT_IDS.save, cancel: ELEMENT_IDS.cancel }}
+      designIds={{
+        heading: ELEMENT_IDS.title,
+        name: ELEMENT_IDS.name,
+        body: ELEMENT_IDS.desc,
+        save: ELEMENT_IDS.save,
+        cancel: ELEMENT_IDS.cancel,
+      }}
       onClose={onClose}
       onSave={async (name, values, more) => {
         const others = elements.filter((element) => element.id !== recordId);

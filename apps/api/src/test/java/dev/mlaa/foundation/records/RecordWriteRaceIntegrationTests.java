@@ -22,9 +22,14 @@ import dev.mlaa.global.testing.Seeds;
 import jakarta.servlet.http.Cookie;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -44,6 +49,7 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -76,6 +82,11 @@ class RecordWriteRaceIntegrationTests {
   private static final ThreadLocal<Hold> HOLDING = new ThreadLocal<>();
   private static final ThreadLocal<Later> LATER = new ThreadLocal<>();
   private final List<Hold> holds = new ArrayList<>();
+
+  /** 응답마다 그 요청의 결과 — 409의 원인(처리한 예외)을 요청별로 보려고 남긴다 */
+  private final Map<MockHttpServletResponse, MvcResult> results =
+      Collections.synchronizedMap(new IdentityHashMap<>());
+
   private PasskeyFlows flows;
   private Cookie owner;
   private Cookie admin;
@@ -294,25 +305,25 @@ class RecordWriteRaceIntegrationTests {
 
   /** 요구가 가리키는 기능 영역을 바꾼다 */
   private MockHttpServletResponse move(String record, int base, String group) throws Exception {
-    return mvc.perform(
-            flows.put(
-                "/api/v1/records/" + record,
-                "{\"base_version\":%d,\"title\":\"옮긴 요구\",\"field_values\":%s}"
-                    .formatted(base, requirementValues(group)),
-                admin))
-        .andReturn()
-        .getResponse();
+    return kept(
+        mvc.perform(
+                flows.put(
+                    "/api/v1/records/" + record,
+                    "{\"base_version\":%d,\"title\":\"옮긴 요구\",\"field_values\":%s}"
+                        .formatted(base, requirementValues(group)),
+                    admin))
+            .andReturn());
   }
 
   /** 일괄 쓰기(전부 아니면 없음) */
   private MockHttpServletResponse batch(List<String> items) throws Exception {
-    return mvc.perform(
-            flows.write(
-                "/api/v1/projects/" + project + "/records:batch",
-                "{\"mode\":\"전부 아니면 없음\",\"items\":[%s]}".formatted(String.join(",", items)),
-                admin))
-        .andReturn()
-        .getResponse();
+    return kept(
+        mvc.perform(
+                flows.write(
+                    "/api/v1/projects/" + project + "/records:batch",
+                    "{\"mode\":\"전부 아니면 없음\",\"items\":[%s]}".formatted(String.join(",", items)),
+                    admin))
+            .andReturn());
   }
 
   private static String editAreaItem(String key, String record, int base) {
@@ -321,21 +332,27 @@ class RecordWriteRaceIntegrationTests {
         .formatted(key, record, base);
   }
 
-  /** 이 DB에서 PostgreSQL이 끊은 교착(40P01)의 수 */
-  private long deadlocks() throws Exception {
-    return count("select deadlocks from pg_stat_database where datname = current_database()");
+  private MockHttpServletResponse kept(MvcResult result) {
+    results.put(result.getResponse(), result);
+    return result.getResponse();
   }
 
-  /** 그 수 뒤로 교착이 하나 이상 났는지 — 통계는 조금 늦게 보일 수 있어 5초까지 본다(잠금 시간 초과 55P03은 세지 않는다) */
-  private boolean deadlockedSince(long before) throws Exception {
-    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-    while (System.nanoTime() < deadline) {
-      if (deadlocks() > before) {
-        return true;
+  /** 응답 가운데 409가 하나이고, 그 요청이 처리한 예외의 원인 사슬에 교착(40P01)이 있다 — 잠금 시간 초과(55P03)와 가른다 */
+  private void lostToDeadlock(MockHttpServletResponse... responses) {
+    List<MockHttpServletResponse> conflicts =
+        Arrays.stream(responses).filter(response -> response.getStatus() == 409).toList();
+    assertThat(conflicts).as("409인 요청 하나").hasSize(1);
+    MvcResult result = results.get(conflicts.get(0));
+    assertThat(result).as("그 요청의 결과를 남김").isNotNull();
+    List<String> states = new ArrayList<>();
+    Throwable cause = result.getResolvedException();
+    while (cause != null) {
+      if (cause instanceof SQLException sql && sql.getSQLState() != null) {
+        states.add(sql.getSQLState());
       }
-      Thread.sleep(100);
+      cause = cause.getCause();
     }
-    return false;
+    assertThat(states).as("409의 원인이 교착(40P01)").contains("40P01");
   }
 
   /** 살아 있는 기록에서 휴지통의 기록으로 가는 열린 추적 링크의 수 */
@@ -363,43 +380,43 @@ class RecordWriteRaceIntegrationTests {
   }
 
   private MockHttpServletResponse edit(String record, int base, String title) throws Exception {
-    return mvc.perform(
-            flows.put(
-                "/api/v1/records/" + record,
-                "{\"base_version\":%d,\"title\":\"%s\"}".formatted(base, title),
-                admin))
-        .andReturn()
-        .getResponse();
+    return kept(
+        mvc.perform(
+                flows.put(
+                    "/api/v1/records/" + record,
+                    "{\"base_version\":%d,\"title\":\"%s\"}".formatted(base, title),
+                    admin))
+            .andReturn());
   }
 
   private MockHttpServletResponse remove(String record, int base) throws Exception {
-    return mvc.perform(
-            flows.write(
-                "/api/v1/records/" + record + "/delete",
-                "{\"base_version\":%d}".formatted(base),
-                admin))
-        .andReturn()
-        .getResponse();
+    return kept(
+        mvc.perform(
+                flows.write(
+                    "/api/v1/records/" + record + "/delete",
+                    "{\"base_version\":%d}".formatted(base),
+                    admin))
+            .andReturn());
   }
 
   private MockHttpServletResponse restore(String record, int base) throws Exception {
-    return mvc.perform(
-            flows.write(
-                "/api/v1/records/" + record + "/restore",
-                "{\"base_version\":%d}".formatted(base),
-                admin))
-        .andReturn()
-        .getResponse();
+    return kept(
+        mvc.perform(
+                flows.write(
+                    "/api/v1/records/" + record + "/restore",
+                    "{\"base_version\":%d}".formatted(base),
+                    admin))
+            .andReturn());
   }
 
   private MockHttpServletResponse revert(String record, int base, int to) throws Exception {
-    return mvc.perform(
-            flows.write(
-                "/api/v1/records/" + record + "/revert",
-                "{\"base_version\":%d,\"to_version\":%d}".formatted(base, to),
-                admin))
-        .andReturn()
-        .getResponse();
+    return kept(
+        mvc.perform(
+                flows.write(
+                    "/api/v1/records/" + record + "/revert",
+                    "{\"base_version\":%d,\"to_version\":%d}".formatted(base, to),
+                    admin))
+            .andReturn());
   }
 
   // ---------------------------------------------------------------- 시험
@@ -574,7 +591,6 @@ class RecordWriteRaceIntegrationTests {
     Hold hold = new Hold(true);
     Future<MockHttpServletResponse> batching =
         held(hold, () -> batch(List.of(editAreaItem("area", target, 1), editRecord)));
-    long before = deadlocks();
     Later restoring = later(() -> restore(record, 1));
     boolean waited = waitsOn(hold, restoring);
     hold.release.countDown();
@@ -586,7 +602,7 @@ class RecordWriteRaceIntegrationTests {
     assertThat(List.of(restored.getStatus(), batched.getStatus()))
         .as("%s / %s", restored.getContentAsString(), batched.getContentAsString())
         .isIn(List.of(200, 409), List.of(409, 422));
-    assertThat(deadlockedSince(before)).as("409의 원인이 교착(40P01)").isTrue();
+    lostToDeadlock(restored, batched);
     assertThat(latest(target)).as("일괄은 전부 되돌림").isEqualTo(1);
     assertThat(latest(record)).isEqualTo(1);
     assertThat(trashed(record)).isEqualTo(restored.getStatus() != 200);
@@ -601,14 +617,14 @@ class RecordWriteRaceIntegrationTests {
 
   private MockHttpServletResponse decide(
       String record, int base, String member, String state, Cookie who) throws Exception {
-    return mvc.perform(
-            flows.put(
-                "/api/v1/records/" + record,
-                "{\"base_version\":%d,\"title\":\"겹친 결정\",\"field_values\":%s}"
-                    .formatted(base, decisionValues(member, state)),
-                who))
-        .andReturn()
-        .getResponse();
+    return kept(
+        mvc.perform(
+                flows.put(
+                    "/api/v1/records/" + record,
+                    "{\"base_version\":%d,\"title\":\"겹친 결정\",\"field_values\":%s}"
+                        .formatted(base, decisionValues(member, state)),
+                    who))
+            .andReturn());
   }
 
   @Test
@@ -674,14 +690,14 @@ class RecordWriteRaceIntegrationTests {
   /** 그 종류의 기록을 만들고 응답을 돌려준다 */
   private MockHttpServletResponse createRecord(String kind, String title, String values)
       throws Exception {
-    return mvc.perform(
-            flows.write(
-                "/api/v1/projects/" + project + "/records",
-                "{\"kind\":\"%s\",\"title\":\"%s\",\"field_values\":{%s}}"
-                    .formatted(kind, title, values),
-                admin))
-        .andReturn()
-        .getResponse();
+    return kept(
+        mvc.perform(
+                flows.write(
+                    "/api/v1/projects/" + project + "/records",
+                    "{\"kind\":\"%s\",\"title\":\"%s\",\"field_values\":{%s}}"
+                        .formatted(kind, title, values),
+                    admin))
+            .andReturn());
   }
 
   private String created(String kind, String title, String values) throws Exception {
@@ -790,7 +806,6 @@ class RecordWriteRaceIntegrationTests {
     Hold hold = new Hold(true);
     Future<MockHttpServletResponse> batching =
         held(hold, () -> batch(List.of(editElement, editSequence)));
-    long before = deadlocks();
     // 고치기는 참여자를 E로 바꾼다 — 새로 가리키는 줄 대상만 잠근다
     Later editing =
         later(() -> editSequence(sequence, 1, sequenceValues(parts[0], parts[1], parts[2])));
@@ -804,7 +819,7 @@ class RecordWriteRaceIntegrationTests {
     assertThat(List.of(edited.getStatus(), batched.getStatus()))
         .as("%s / %s", edited.getContentAsString(), batched.getContentAsString())
         .isIn(List.of(200, 409), List.of(409, 201));
-    assertThat(deadlockedSince(before)).as("409의 원인이 교착(40P01)").isTrue();
+    lostToDeadlock(edited, batched);
     assertThat(latest(parts[0]))
         .as("일괄은 전부 되돌리거나 전부 남김")
         .isEqualTo(batched.getStatus() == 201 ? 2 : 1);
@@ -814,25 +829,25 @@ class RecordWriteRaceIntegrationTests {
   /** 시퀀스를 그 값으로 고친다 */
   private MockHttpServletResponse editSequence(String record, int base, String values)
       throws Exception {
-    return mvc.perform(
-            flows.put(
-                "/api/v1/records/" + record,
-                "{\"base_version\":%d,\"title\":\"고친 흐름\",\"field_values\":{%s}}"
-                    .formatted(base, values),
-                admin))
-        .andReturn()
-        .getResponse();
+    return kept(
+        mvc.perform(
+                flows.put(
+                    "/api/v1/records/" + record,
+                    "{\"base_version\":%d,\"title\":\"고친 흐름\",\"field_values\":{%s}}"
+                        .formatted(base, values),
+                    admin))
+            .andReturn());
   }
 
   private MockHttpServletResponse link(String from, String to) throws Exception {
-    return mvc.perform(
-            flows.write(
-                "/api/v1/trace-links",
-                "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":1,\"kind\":\"관련\"}"
-                    .formatted(from, to),
-                admin))
-        .andReturn()
-        .getResponse();
+    return kept(
+        mvc.perform(
+                flows.write(
+                    "/api/v1/trace-links",
+                    "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":1,\"kind\":\"관련\"}"
+                        .formatted(from, to),
+                    admin))
+            .andReturn());
   }
 
   @Test
@@ -884,7 +899,6 @@ class RecordWriteRaceIntegrationTests {
     Hold hold = new Hold(true);
     Future<MockHttpServletResponse> saving =
         held(hold, () -> editSequence(sequence, 1, sequenceValues(parts[0], joined, parts[2])));
-    long before = deadlocks();
     Later linking = later(() -> link(joined, sequence));
     boolean waited = waitsOn(hold, linking);
     hold.release.countDown();
@@ -896,7 +910,7 @@ class RecordWriteRaceIntegrationTests {
     assertThat(List.of(saved.getStatus(), linked.getStatus()))
         .as("%s / %s", saved.getContentAsString(), linked.getContentAsString())
         .isIn(List.of(200, 409), List.of(409, 201));
-    assertThat(deadlockedSince(before)).as("409의 원인이 교착(40P01)").isTrue();
+    lostToDeadlock(saved, linked);
     assertThat(latest(sequence)).isEqualTo(saved.getStatus() == 200 ? 2 : 1);
     assertThat(
             count(
@@ -906,5 +920,70 @@ class RecordWriteRaceIntegrationTests {
                     + sequence
                     + "' and ended_at is null"))
         .isEqualTo(linked.getStatus() == 201 ? 1 : 0);
+  }
+
+  private static String tableItem(String name) {
+    return "\"tbl.lname\":\"%s\",\"tbl.type\":\"기본\",\"tbl.view\":\"둘 다\"".formatted(name);
+  }
+
+  private static String columnItem(String table, int order, String name) {
+    return ("\"col.table\":\"%s\",\"col.order\":%d,\"col.lname\":\"%s\",\"col.notnull\":true,"
+            + "\"col.pii\":false,\"col.enc\":false,\"col.view\":\"둘 다\"")
+        .formatted(table, order, name);
+  }
+
+  private static String constraintItem(String table, String kind, String name, String column) {
+    return "\"tcn.table\":\"%s\",\"tcn.kind\":\"%s\",\"tcn.pname\":\"%s\",\"tcnc_lines\":[{\"tcc.col\":\"%s\"}]"
+        .formatted(table, kind, name, column);
+  }
+
+  private static String editItem(String key, String record, String title, String values) {
+    return ("{\"op\":\"고치기\",\"client_key\":\"%s\",\"record_id\":\"%s\",\"base_version\":1,"
+            + "\"title\":\"%s\",\"field_values\":{%s}}")
+        .formatted(key, record, title, values);
+  }
+
+  @Test
+  @DisplayName("[0023 11-16] 제약 꺼내기와 다른 제약 · 그 컬럼을 고치는 일괄 쓰기가 교착하면 한쪽은 409이고 일괄은 전부 되돌린다")
+  void 제약_꺼내기와_일괄_고치기의_교착() throws Exception {
+    String table = created("테이블", "주문", tableItem("주문"));
+    String column = created("컬럼", "주문 ID", columnItem(table, 1, "주문 ID"));
+    String otherColumn = created("컬럼", "주문 번호", columnItem(table, 2, "주문 번호"));
+    String primary =
+        created("테이블 제약", "pk_order", constraintItem(table, "기본 키", "pk_order", column));
+    String unique =
+        created("테이블 제약", "uq_order", constraintItem(table, "유일 키", "uq_order", otherColumn));
+    assertThat(remove(primary, 1).getStatus()).isEqualTo(200);
+    // 일괄: 제약 D 고치기(종류 검사가 프로젝트 구조 잠금) → 컬럼 K 고치기(K 배타 잠금)
+    Hold hold = new Hold(true);
+    Future<MockHttpServletResponse> batching =
+        held(
+            hold,
+            () ->
+                batch(
+                    List.of(
+                        editItem(
+                            "uq",
+                            unique,
+                            "uq_order",
+                            constraintItem(table, "유일 키", "uq_order", otherColumn)),
+                        editItem("col", column, "주문 ID", columnItem(table, 1, "주문 아이디")))));
+    // 꺼내기: 제약 C 잠금 → 줄 대상 K 공유 잠금 → 종류 검사의 프로젝트 구조 잠금에서 일괄을 기다림
+    Later restoring = later(() -> restore(primary, 1));
+    boolean waited = waitsOn(hold, restoring);
+    hold.release.countDown();
+    MockHttpServletResponse batched = batching.get(60, TimeUnit.SECONDS);
+    MockHttpServletResponse restored = restoring.get(60, TimeUnit.SECONDS);
+
+    assertThat(waited).as("꺼내기가 일괄 쓰기의 프로젝트 구조 잠금을 기다림").isTrue();
+    // 꺼내기가 이기면 200 · 일괄 409, 일괄이 이기면 꺼내기 409 · 일괄 201
+    assertThat(List.of(restored.getStatus(), batched.getStatus()))
+        .as("%s / %s", restored.getContentAsString(), batched.getContentAsString())
+        .isIn(List.of(200, 409), List.of(409, 201));
+    lostToDeadlock(restored, batched);
+    int expected = batched.getStatus() == 201 ? 2 : 1;
+    assertThat(latest(unique)).as("일괄은 전부 되돌리거나 전부 남김").isEqualTo(expected);
+    assertThat(latest(column)).as("일괄은 전부 되돌리거나 전부 남김").isEqualTo(expected);
+    assertThat(trashed(primary)).isEqualTo(restored.getStatus() != 200);
   }
 }

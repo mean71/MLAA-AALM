@@ -13,6 +13,7 @@ import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.changerequest.service.TraceLinkService;
 import dev.mlaa.global.config.AuthProperties;
 import dev.mlaa.global.config.SessionProperties;
+import dev.mlaa.global.port.ProjectStatePort;
 import dev.mlaa.global.testing.CapturingMail;
 import dev.mlaa.global.testing.DbAccounts;
 import dev.mlaa.global.testing.LocalContainers;
@@ -22,6 +23,7 @@ import jakarta.servlet.http.Cookie;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -64,9 +66,12 @@ class RecordWriteRaceIntegrationTests {
   @Autowired DataSource dataSource;
   @MockitoSpyBean AuditLog audit;
   @MockitoSpyBean TraceLinkService links;
+  @MockitoSpyBean ProjectStatePort projectState;
 
   private final ExecutorService pool = Executors.newFixedThreadPool(2);
   private static final ThreadLocal<Hold> HOLDING = new ThreadLocal<>();
+  private static final ThreadLocal<Later> LATER = new ThreadLocal<>();
+  private final List<Hold> holds = new ArrayList<>();
   private PasskeyFlows flows;
   private Cookie owner;
   private Cookie admin;
@@ -89,6 +94,29 @@ class RecordWriteRaceIntegrationTests {
     final CountDownLatch reached = new CountDownLatch(1);
     final CountDownLatch release = new CountDownLatch(1);
     volatile int pid;
+  }
+
+  /** 뒤에 보낸 요청(B) — 그 요청의 DB 연결 번호를 트랜잭션 첫머리(보관 확인)에서 적는다 */
+  private static final class Later {
+    volatile int pid;
+    final Future<MockHttpServletResponse> future;
+
+    Later(ExecutorService pool, Callable<MockHttpServletResponse> call) {
+      Later self = this;
+      this.future =
+          pool.submit(() -> {
+            LATER.set(self);
+            try {
+              return call.call();
+            } finally {
+              LATER.remove();
+            }
+          });
+    }
+
+    MockHttpServletResponse get(long timeout, TimeUnit unit) throws Exception {
+      return future.get(timeout, unit);
+    }
   }
 
   @BeforeEach
@@ -129,6 +157,19 @@ class RecordWriteRaceIntegrationTests {
                     })
                 .when(links)
                 .sync(any(), any(), anyInt(), any()));
+    // 보관 확인은 쓰기 트랜잭션의 첫머리(잠금 앞)다 — 뒤에 보낸 요청의 스레드에서만 연결 번호를 적는다
+    new TransactionTemplate(transactions)
+        .executeWithoutResult(status ->
+            doAnswer(
+                    invocation -> {
+                      Later later = LATER.get();
+                      if (later != null && later.pid == 0) {
+                        later.pid = backendPid();
+                      }
+                      return invocation.callRealMethod();
+                    })
+                .when(projectState)
+                .requireWritable(any()));
   }
 
   /** 이 스레드가 세울 요청이고 그 자리이면 처음 한 번 선다 */
@@ -137,13 +178,18 @@ class RecordWriteRaceIntegrationTests {
     if (hold != null && hold.atSync == atSync && hold.reached.getCount() > 0) {
       hold.pid = backendPid();
       hold.reached.countDown();
-      hold.release.await(30, TimeUnit.SECONDS);
+      if (!hold.release.await(30, TimeUnit.SECONDS)) {
+        throw new AssertionError("세워 둔 요청의 빗장이 30초 안에 풀리지 않음");
+      }
     }
   }
 
   @AfterEach
-  void stop() {
+  void stop() throws Exception {
+    // 시험이 중간에 실패해도 세워 둔 요청을 풀어 준다(빗장 해제의 finally) — 다음 시험의 초기화와 겹치지 않게 끝까지 기다린다
+    holds.forEach(hold -> hold.release.countDown());
     pool.shutdownNow();
+    assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).as("남은 요청이 끝남").isTrue();
   }
 
   // ---------------------------------------------------------------- 도우미
@@ -163,6 +209,7 @@ class RecordWriteRaceIntegrationTests {
   /** 요청을 다른 스레드에서 보내고, 본 처리 뒤 커밋 전에 세운다 */
   private Future<MockHttpServletResponse> held(Hold hold, Callable<MockHttpServletResponse> call)
       throws Exception {
+    holds.add(hold);
     Future<MockHttpServletResponse> future =
         pool.submit(() -> {
           HOLDING.set(hold);
@@ -172,22 +219,41 @@ class RecordWriteRaceIntegrationTests {
             HOLDING.remove();
           }
         });
-    assertThat(hold.reached.await(30, TimeUnit.SECONDS)).as("먼저 온 요청이 커밋 앞에 섬").isTrue();
+    boolean reached = hold.reached.await(30, TimeUnit.SECONDS);
+    if (!reached && future.isDone()) {
+      MockHttpServletResponse early = future.get();
+      assertThat(reached)
+          .as("먼저 온 요청이 서기 전에 끝남: %d %s", early.getStatus(), early.getContentAsString())
+          .isTrue();
+    }
+    assertThat(reached).as("먼저 온 요청이 커밋 앞에 섬").isTrue();
     return future;
   }
 
-  /** 뒤에 온 요청이 세워 둔 요청의 잠금을 기다리면 true, 기다리지 않고 끝나면 false */
-  private boolean waitsOn(Hold hold, Future<?> later) throws Exception {
-    for (int i = 0; i < 200; i++) {
-      if (later.isDone()) {
+  /** 뒤에 보낸 요청을 다른 스레드에서 보낸다 */
+  private Later later(Callable<MockHttpServletResponse> call) {
+    return new Later(pool, call);
+  }
+
+  /**
+   * 뒤에 보낸 요청(B)이 세워 둔 요청(A)의 잠금을 기다리면 true — 두 연결을 번호로 특정한다(다른 연결이 A를 기다려도 세지 않는다). B가 먼저 끝나거나
+   * 10초(경과 시간)가 지나면 false
+   */
+  private boolean waitsOn(Hold hold, Later later) throws Exception {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (System.nanoTime() < deadline) {
+      if (later.future.isDone()) {
         return false;
       }
-      if (count(
-              "select count(*) from pg_stat_activity where datname = current_database()"
-                  + " and wait_event_type = 'Lock' and "
-                  + hold.pid
-                  + " = any(pg_blocking_pids(pid))")
-          > 0) {
+      int pid = later.pid;
+      if (pid != 0
+          && count(
+                  "select count(*) from pg_stat_activity where pid = "
+                      + pid
+                      + " and wait_event_type = 'Lock' and "
+                      + hold.pid
+                      + " = any(pg_blocking_pids(pid))")
+              > 0) {
         return true;
       }
       Thread.sleep(50);
@@ -323,7 +389,7 @@ class RecordWriteRaceIntegrationTests {
     String record = requirement("넣을 요구");
     Hold hold = new Hold();
     Future<MockHttpServletResponse> removing = held(hold, () -> remove(record, 1));
-    Future<MockHttpServletResponse> editing = pool.submit(() -> edit(record, 1, "고친 제목"));
+    Later editing = later(() -> edit(record, 1, "고친 제목"));
     boolean waited = waitsOn(hold, editing);
     hold.release.countDown();
     MockHttpServletResponse removed = removing.get(30, TimeUnit.SECONDS);
@@ -344,7 +410,7 @@ class RecordWriteRaceIntegrationTests {
     assertThat(edit(record, 1, "둘째 판").getStatus()).isEqualTo(200);
     Hold hold = new Hold();
     Future<MockHttpServletResponse> removing = held(hold, () -> remove(record, 2));
-    Future<MockHttpServletResponse> reverting = pool.submit(() -> revert(record, 2, 1));
+    Later reverting = later(() -> revert(record, 2, 1));
     boolean waited = waitsOn(hold, reverting);
     hold.release.countDown();
     MockHttpServletResponse removed = removing.get(30, TimeUnit.SECONDS);
@@ -365,7 +431,7 @@ class RecordWriteRaceIntegrationTests {
     assertThat(remove(record, 1).getStatus()).isEqualTo(200);
     Hold hold = new Hold();
     Future<MockHttpServletResponse> restoring = held(hold, () -> restore(record, 1));
-    Future<MockHttpServletResponse> editing = pool.submit(() -> edit(record, 1, "꺼낸 뒤 고친 제목"));
+    Later editing = later(() -> edit(record, 1, "꺼낸 뒤 고친 제목"));
     boolean waited = waitsOn(hold, editing);
     hold.release.countDown();
     MockHttpServletResponse restored = restoring.get(30, TimeUnit.SECONDS);
@@ -385,7 +451,7 @@ class RecordWriteRaceIntegrationTests {
     String record = requirement("옮길 요구");
     Hold hold = new Hold();
     Future<MockHttpServletResponse> removing = held(hold, () -> remove(target, 1));
-    Future<MockHttpServletResponse> moving = pool.submit(() -> move(record, 1, target));
+    Later moving = later(() -> move(record, 1, target));
     boolean waited = waitsOn(hold, moving);
     hold.release.countDown();
     MockHttpServletResponse removed = removing.get(30, TimeUnit.SECONDS);
@@ -407,7 +473,7 @@ class RecordWriteRaceIntegrationTests {
     assertThat(remove(record, 1).getStatus()).isEqualTo(200);
     Hold hold = new Hold();
     Future<MockHttpServletResponse> removing = held(hold, () -> remove(target, 1));
-    Future<MockHttpServletResponse> restoring = pool.submit(() -> restore(record, 1));
+    Later restoring = later(() -> restore(record, 1));
     boolean waited = waitsOn(hold, restoring);
     hold.release.countDown();
     MockHttpServletResponse removed = removing.get(30, TimeUnit.SECONDS);
@@ -429,7 +495,7 @@ class RecordWriteRaceIntegrationTests {
     assertThat(remove(record, 1).getStatus()).isEqualTo(200);
     Hold hold = new Hold();
     Future<MockHttpServletResponse> restoring = held(hold, () -> restore(record, 1));
-    Future<MockHttpServletResponse> removing = pool.submit(() -> remove(target, 1));
+    Later removing = later(() -> remove(target, 1));
     boolean waited = waitsOn(hold, removing);
     hold.release.countDown();
     MockHttpServletResponse restored = restoring.get(30, TimeUnit.SECONDS);
@@ -453,8 +519,8 @@ class RecordWriteRaceIntegrationTests {
     Hold hold = new Hold(true);
     Future<MockHttpServletResponse> batching =
         held(hold, () -> batch(List.of(create, editAreaItem("area", target, 1))));
-    Future<MockHttpServletResponse> creating =
-        pool.submit(() ->
+    Later creating =
+        later(() ->
             mvc.perform(
                     flows.write(
                         "/api/v1/projects/" + project + "/records",
@@ -487,7 +553,7 @@ class RecordWriteRaceIntegrationTests {
     Hold hold = new Hold(true);
     Future<MockHttpServletResponse> batching =
         held(hold, () -> batch(List.of(editAreaItem("area", target, 1), editRecord)));
-    Future<MockHttpServletResponse> restoring = pool.submit(() -> restore(record, 1));
+    Later restoring = later(() -> restore(record, 1));
     boolean waited = waitsOn(hold, restoring);
     hold.release.countDown();
     MockHttpServletResponse batched = batching.get(60, TimeUnit.SECONDS);
@@ -558,8 +624,7 @@ class RecordWriteRaceIntegrationTests {
     Hold hold = new Hold();
     Future<MockHttpServletResponse> lifting =
         held(hold, () -> decide(record, 2, member, "제안", admin));
-    Future<MockHttpServletResponse> rejecting =
-        pool.submit(() -> decide(record, 3, member, "반려", writer));
+    Later rejecting = later(() -> decide(record, 3, member, "반려", writer));
     boolean waited = waitsOn(hold, rejecting);
     hold.release.countDown();
     MockHttpServletResponse lifted = lifting.get(30, TimeUnit.SECONDS);
@@ -653,9 +718,8 @@ class RecordWriteRaceIntegrationTests {
     String[] parts = sequenceParts();
     Hold hold = new Hold();
     Future<MockHttpServletResponse> removing = held(hold, () -> remove(parts[2], 1));
-    Future<MockHttpServletResponse> creating =
-        pool.submit(
-            () -> createRecord("시퀀스", "주문 흐름", sequenceValues(parts[0], parts[1], parts[2])));
+    Later creating =
+        later(() -> createRecord("시퀀스", "주문 흐름", sequenceValues(parts[0], parts[1], parts[2])));
     boolean waited = waitsOn(hold, creating);
     hold.release.countDown();
     MockHttpServletResponse removed = removing.get(30, TimeUnit.SECONDS);
@@ -675,7 +739,7 @@ class RecordWriteRaceIntegrationTests {
     assertThat(remove(sequence, 1).getStatus()).isEqualTo(200);
     Hold hold = new Hold();
     Future<MockHttpServletResponse> removing = held(hold, () -> remove(parts[2], 1));
-    Future<MockHttpServletResponse> restoring = pool.submit(() -> restore(sequence, 1));
+    Later restoring = later(() -> restore(sequence, 1));
     boolean waited = waitsOn(hold, restoring);
     hold.release.countDown();
     MockHttpServletResponse removed = removing.get(30, TimeUnit.SECONDS);
@@ -702,7 +766,7 @@ class RecordWriteRaceIntegrationTests {
     Hold hold = new Hold(true);
     Future<MockHttpServletResponse> batching =
         held(hold, () -> batch(List.of(editElement, editSequence)));
-    Future<MockHttpServletResponse> editing = pool.submit(() -> edit(sequence, 1, "고친 흐름"));
+    Later editing = later(() -> edit(sequence, 1, "고친 흐름"));
     boolean waited = waitsOn(hold, editing);
     hold.release.countDown();
     MockHttpServletResponse batched = batching.get(60, TimeUnit.SECONDS);

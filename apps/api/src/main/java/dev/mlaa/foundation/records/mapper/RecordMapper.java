@@ -143,6 +143,12 @@ public interface RecordMapper {
   @Nullable UUID refExistsForShare(
       @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("kind") String kind);
 
+  /** 이 기록이 이은 열린 링크(칸이 만든 것 빼고)의 상대 — ID 차례 */
+  List<UUID> openLinkTargets(@Param("recordId") UUID recordId);
+
+  /** 그 기록을 공유 잠금으로 잡고 그 ID를, 휴지통에 있으면 null(잠그지 않음) */
+  @Nullable UUID liveForShare(@Param("id") UUID id);
+
   /** 이 조직의 구성원인가(떠난 구성원도 구성원이다 — 옛 기록이 가리킨 채 남는다) */
   boolean memberExists(@Param("memberId") UUID memberId);
 

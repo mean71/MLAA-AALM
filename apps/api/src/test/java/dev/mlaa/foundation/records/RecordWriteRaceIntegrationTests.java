@@ -580,4 +580,142 @@ class RecordWriteRaceIntegrationTests {
                 .asString())
         .isEqualTo("제안");
   }
+
+  // ---------------------------------------------------------------- 결함 ②의 남은 길 — 수동 링크 · 딸린 줄
+
+  /** 그 종류의 기록을 만들고 응답을 돌려준다 */
+  private MockHttpServletResponse createRecord(String kind, String title, String values)
+      throws Exception {
+    return mvc.perform(
+            flows.write(
+                "/api/v1/projects/" + project + "/records",
+                "{\"kind\":\"%s\",\"title\":\"%s\",\"field_values\":{%s}}"
+                    .formatted(kind, title, values),
+                admin))
+        .andReturn()
+        .getResponse();
+  }
+
+  private String created(String kind, String title, String values) throws Exception {
+    MockHttpServletResponse response = createRecord(kind, title, values);
+    assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(201);
+    java.util.regex.Matcher id =
+        java.util.regex.Pattern.compile("\"id\":\"([^\"]+)\"")
+            .matcher(response.getContentAsString());
+    assertThat(id.find()).isTrue();
+    return id.group(1);
+  }
+
+  /** 시퀀스 — 참여자 둘과, 그 API를 가리키는 메시지 하나 */
+  private static String sequenceValues(String person, String server, String api) {
+    return ("\"sqp_lines\":[{\"sqp.no\":\"1\",\"sqp.el\":\"%s\"},{\"sqp.no\":\"2\",\"sqp.el\":\"%s\"}],"
+            + "\"sqm_lines\":[{\"sqm.no\":\"1\",\"sqm.from\":\"1\",\"sqm.to\":\"2\",\"sqm.text\":\"주문\","
+            + "\"sqm.api\":\"%s\",\"sqm.sync\":true,\"sqm.reply\":false}],\"sqf_lines\":[]")
+        .formatted(person, server, api);
+  }
+
+  /** 시퀀스에 쓸 참여자 둘과 API 하나 */
+  private String[] sequenceParts() throws Exception {
+    String person = created("아키텍처 요소", "고객", "\"ael.kind\":\"사람\",\"ael.phase\":\"목표\"");
+    String server = created("아키텍처 요소", "주문 서버", "\"ael.kind\":\"컨테이너\",\"ael.phase\":\"목표\"");
+    String api = created("API", "주문 받기", "\"api.method\":\"POST\",\"api.path\":\"/orders\"");
+    return new String[] {person, server, api};
+  }
+
+  @Test
+  @DisplayName("[0023 11-4] 휴지통의 요구를 꺼낼 때 그 요구가 이은 링크가 휴지통의 영역을 가리키면 꺼내지 않는다")
+  void 수동_링크가_휴지통_영역을_가리키는_요구_꺼내기() throws Exception {
+    String other = flows.functionArea(admin, project);
+    String record = requirement("링크를 건 요구");
+    mvc.perform(
+            flows.write(
+                "/api/v1/trace-links",
+                "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":1,\"kind\":\"관련\"}"
+                    .formatted(record, other),
+                admin))
+        .andExpect(status().isCreated());
+    assertThat(remove(record, latest(record)).getStatus()).isEqualTo(200);
+    // 휴지통의 요구는 가리키는 요구로 세지 않는다 — 영역은 휴지통에 간다
+    MockHttpServletResponse areaRemoved = remove(other, 1);
+    assertThat(areaRemoved.getStatus()).as(areaRemoved.getContentAsString()).isEqualTo(200);
+
+    MockHttpServletResponse restored = restore(record, latest(record));
+
+    assertThat(restored.getStatus()).as(restored.getContentAsString()).isEqualTo(422);
+    assertThat(restored.getContentAsString()).contains("휴지통에 있는 기록으로 이은 링크가 있어 꺼내지 못합니다");
+    assertThat(trashed(record)).isTrue();
+    assertThat(liveToTrashed()).isZero();
+  }
+
+  @Test
+  @DisplayName("[0023 11-4] API를 휴지통에 넣는 중에 그 API를 메시지 줄로 가리키는 시퀀스는 만들지 않는다")
+  void API를_휴지통에_넣는_중에_가리키는_시퀀스_만들기() throws Exception {
+    String[] parts = sequenceParts();
+    Hold hold = new Hold();
+    Future<MockHttpServletResponse> removing = held(hold, () -> remove(parts[2], 1));
+    Future<MockHttpServletResponse> creating =
+        pool.submit(
+            () -> createRecord("시퀀스", "주문 흐름", sequenceValues(parts[0], parts[1], parts[2])));
+    boolean waited = waitsOn(hold, creating);
+    hold.release.countDown();
+    MockHttpServletResponse removed = removing.get(30, TimeUnit.SECONDS);
+    MockHttpServletResponse made = creating.get(30, TimeUnit.SECONDS);
+
+    assertThat(removed.getStatus()).as(removed.getContentAsString()).isEqualTo(200);
+    assertThat(made.getStatus()).as(made.getContentAsString()).isEqualTo(422);
+    assertThat(waited).as("만들기가 API 잠금을 기다림").isTrue();
+    assertThat(count("select count(*) from mlaa.record where kind = '시퀀스'")).isZero();
+  }
+
+  @Test
+  @DisplayName("[0023 11-4] API를 휴지통에 넣는 중에 그 API를 메시지 줄로 가리키는 시퀀스를 꺼내지 않는다")
+  void API를_휴지통에_넣는_중에_가리키는_시퀀스_꺼내기() throws Exception {
+    String[] parts = sequenceParts();
+    String sequence = created("시퀀스", "주문 흐름", sequenceValues(parts[0], parts[1], parts[2]));
+    assertThat(remove(sequence, 1).getStatus()).isEqualTo(200);
+    Hold hold = new Hold();
+    Future<MockHttpServletResponse> removing = held(hold, () -> remove(parts[2], 1));
+    Future<MockHttpServletResponse> restoring = pool.submit(() -> restore(sequence, 1));
+    boolean waited = waitsOn(hold, restoring);
+    hold.release.countDown();
+    MockHttpServletResponse removed = removing.get(30, TimeUnit.SECONDS);
+    MockHttpServletResponse restored = restoring.get(30, TimeUnit.SECONDS);
+
+    assertThat(removed.getStatus()).as(removed.getContentAsString()).isEqualTo(200);
+    assertThat(restored.getStatus()).as(restored.getContentAsString()).isEqualTo(422);
+    assertThat(waited).as("꺼내기가 API 잠금을 기다림").isTrue();
+    assertThat(trashed(sequence)).isTrue();
+  }
+
+  @Test
+  @DisplayName("[0023 11-16] 시퀀스 고치기와 그 참여자 · 시퀀스를 고치는 일괄 쓰기가 교착하면 한쪽은 409이고 일괄은 전부 되돌린다")
+  void 시퀀스_고치기와_일괄_고치기의_교착() throws Exception {
+    String[] parts = sequenceParts();
+    String sequence = created("시퀀스", "주문 흐름", sequenceValues(parts[0], parts[1], parts[2]));
+    String editElement =
+        ("{\"op\":\"고치기\",\"client_key\":\"el\",\"record_id\":\"%s\",\"base_version\":1,\"title\":\"고친 참여자\","
+                + "\"field_values\":{\"ael.kind\":\"사람\",\"ael.phase\":\"목표\"}}")
+            .formatted(parts[0]);
+    String editSequence =
+        "{\"op\":\"고치기\",\"client_key\":\"seq\",\"record_id\":\"%s\",\"base_version\":1,\"title\":\"일괄로 고친 흐름\",\"field_values\":{%s}}"
+            .formatted(sequence, sequenceValues(parts[0], parts[1], parts[2]));
+    Hold hold = new Hold(true);
+    Future<MockHttpServletResponse> batching =
+        held(hold, () -> batch(List.of(editElement, editSequence)));
+    Future<MockHttpServletResponse> editing = pool.submit(() -> edit(sequence, 1, "고친 흐름"));
+    boolean waited = waitsOn(hold, editing);
+    hold.release.countDown();
+    MockHttpServletResponse batched = batching.get(60, TimeUnit.SECONDS);
+    MockHttpServletResponse edited = editing.get(60, TimeUnit.SECONDS);
+
+    // 시퀀스 고치기가 이기면 200 · 일괄 409, 일괄이 이기면 고치기 409 · 일괄 201
+    assertThat(waited).as("시퀀스 고치기가 일괄 쓰기의 참여자 잠금을 기다림").isTrue();
+    assertThat(List.of(edited.getStatus(), batched.getStatus()))
+        .as("%s / %s", edited.getContentAsString(), batched.getContentAsString())
+        .isIn(List.of(200, 409), List.of(409, 201));
+    assertThat(latest(parts[0]))
+        .as("일괄은 전부 되돌리거나 전부 남김")
+        .isEqualTo(batched.getStatus() == 201 ? 2 : 1);
+    assertThat(latest(sequence)).isEqualTo(2);
+  }
 }

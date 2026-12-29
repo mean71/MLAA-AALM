@@ -730,6 +730,29 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
   private void requireRefsAfterLink(
       UUID projectId, KindDefinition definition, KindValidator.Validated values) {
     requireRefs(projectId, definition, values);
+    // 딸린 줄이 가리키는 기록은 참조 맞추기가 잇지 않는다 — 여기서 공유 잠금으로 잡으며 본다
+    requireLineRefsLocked(projectId, definition, values);
+  }
+
+  /** 딸린 줄의 칸이 가리키는 기록을 줄 차례대로 공유 잠금으로 잡으며 본다 — 칸과 같은 조건(같은 프로젝트 · 정해진 종류 · 휴지통에 없음) */
+  private void requireLineRefsLocked(
+      UUID projectId, KindDefinition definition, KindValidator.Validated values) {
+    for (KindDefinition.LineArray array : definition.arrays()) {
+      List<Map<String, Object>> lines = values.lines().getOrDefault(array.name(), List.of());
+      for (int i = 0; i < lines.size(); i++) {
+        for (KindDefinition.Field field : array.fields()) {
+          String refKind = field.refKind();
+          if (refKind != null
+              && lines.get(i).get(field.key()) instanceof String id
+              && mapper.refExistsForShare(projectId, UUID.fromString(id), refKind) == null) {
+            throw MlaaException.field(
+                ErrorCode.VALUE_CHECK_FAILED,
+                "/field_values/" + array.name() + "/" + i + "/" + field.key(),
+                "이 프로젝트의 " + refKind + " 기록이어야 합니다");
+          }
+        }
+      }
+    }
   }
 
   /** 휴지통 꺼내기의 참조 확인 — 가리키는 대상을 칸 차례대로 공유 잠금으로 잡으며 본다(꺼내는 중에 대상이 휴지통에 가지 못한다) */
@@ -1085,6 +1108,15 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
               untrash = true;
               KindValidator.Validated kept = KindValidator.validate(definition, values);
               requireRefsLocked(latest.projectId(), definition, kept);
+              requireLineRefsLocked(latest.projectId(), definition, kept);
+              // 꺼내면 이 기록이 이은 링크도 다시 산다 — 새로 잇기처럼 상대를 공유 잠금으로 잡으며 휴지통에 없음을 본다
+              for (UUID target : mapper.openLinkTargets(recordId)) {
+                if (mapper.liveForShare(target) == null) {
+                  throw new MlaaException(
+                      ErrorCode.VALUE_CHECK_FAILED,
+                      "휴지통에 있는 기록으로 이은 링크가 있어 꺼내지 못합니다 — 그 링크를 끊거나 상대를 먼저 꺼내세요");
+                }
+              }
               requireKindChecks(current, latest.projectId(), recordId, definition, kept);
               return;
             }

@@ -50,6 +50,18 @@
     for share
   </select>
 
+  <select id="openLinkTargets" resultType="java.util.UUID">
+    select distinct to_id from mlaa.trace_link
+    where from_id = #{recordId} and from_field is null and ended_at is null and to_id &lt;&gt; #{recordId}
+    order by to_id
+  </select>
+
+  <!-- 잠근 뒤 다시 본다 — 휴지통에 넣는 중이면 그 커밋을 기다렸다가 조건에서 빠진다 -->
+  <select id="liveForShare" resultType="java.util.UUID">
+    select id from mlaa.record where id = #{id} and trashed_at is null
+    for share
+  </select>
+
   <select id="memberExists" resultType="boolean">
     select exists (select 1 from mlaa.member where id = #{memberId})
   </select>

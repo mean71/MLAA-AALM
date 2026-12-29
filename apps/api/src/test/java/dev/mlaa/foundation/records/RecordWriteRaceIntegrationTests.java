@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.mlaa.foundation.audit.api.AuditActor;
@@ -13,6 +14,7 @@ import dev.mlaa.foundation.changerequest.service.TraceLinkService;
 import dev.mlaa.global.config.AuthProperties;
 import dev.mlaa.global.config.SessionProperties;
 import dev.mlaa.global.testing.CapturingMail;
+import dev.mlaa.global.testing.DbAccounts;
 import dev.mlaa.global.testing.LocalContainers;
 import dev.mlaa.global.testing.PasskeyFlows;
 import dev.mlaa.global.testing.Seeds;
@@ -66,6 +68,7 @@ class RecordWriteRaceIntegrationTests {
   private final ExecutorService pool = Executors.newFixedThreadPool(2);
   private static final ThreadLocal<Hold> HOLDING = new ThreadLocal<>();
   private PasskeyFlows flows;
+  private Cookie owner;
   private Cookie admin;
   private String project;
   private String area;
@@ -95,7 +98,7 @@ class RecordWriteRaceIntegrationTests {
     Seeds.gate(postgres, "열림");
     flows =
         new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
-    Cookie owner = flows.ownerSession("owner@example.test", "겹침 조직");
+    owner = flows.ownerSession("owner@example.test", "겹침 조직");
     admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
     project =
         flows
@@ -499,5 +502,82 @@ class RecordWriteRaceIntegrationTests {
     assertThat(latest(record)).isEqualTo(1);
     assertThat(trashed(record)).isEqualTo(restored.getStatus() != 200);
     assertThat(liveToTrashed()).isZero();
+  }
+
+  /** 결정의 값 — 상태만 바꿔 보낸다(나머지 칸은 만들 때 그대로) */
+  private static String decisionValues(String member, String state) {
+    return "{\"dec.date\":\"2026-12-03\",\"dec.owner\":\"%s\",\"dec.status\":\"%s\"}"
+        .formatted(member, state);
+  }
+
+  private MockHttpServletResponse decide(
+      String record, int base, String member, String state, Cookie who) throws Exception {
+    return mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record,
+                "{\"base_version\":%d,\"title\":\"겹친 결정\",\"field_values\":%s}"
+                    .formatted(base, decisionValues(member, state)),
+                who))
+        .andReturn()
+        .getResponse();
+  }
+
+  @Test
+  @DisplayName("[0023 10-31] 아직 없는 다음 판을 기준으로 보낸 고치기는 앞 판으로 판정받지 않고 충돌로 돌려보낸다")
+  void 앞질러_보낸_기준_판으로_반려하기() throws Exception {
+    flows.grantApprover(postgres, admin, project);
+    // 쓰기 권한만 — 프로젝트 편집자(결정 쓰기는 있고 승인은 없음)
+    Cookie writer = flows.workSession(owner, "writer@example.test", Seeds.MEMBER_ROLE);
+    flows.grantProjectRole(admin, writer, Seeds.PROJECT_MEMBER_ROLE, project);
+    String member;
+    try (var connection = DbAccounts.connectAsAdmin(postgres);
+        var statement = connection.createStatement();
+        var row =
+            statement.executeQuery(
+                "select id::text from mlaa.member where email = 'admin@example.test'")) {
+      assertThat(row.next()).isTrue();
+      member = row.getString(1);
+    }
+    String record =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            "{\"kind\":\"결정\",\"title\":\"겹친 결정\",\"field_values\":{\"dec.date\":\"2026-12-03\",\"dec.owner\":\"%s\"}}"
+                                .formatted(member),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    // 판 2 = 승인 권한자가 반려
+    MockHttpServletResponse rejected = decide(record, 1, member, "반려", admin);
+    assertThat(rejected.getStatus()).as(rejected.getContentAsString()).isEqualTo(200);
+
+    // 승인 권한자가 반려를 걷는 고치기(판 3)를 커밋 앞에 세우고, 쓰기 권한만 가진 계정이 아직 없는 판 3을 기준으로 반려를 보낸다
+    Hold hold = new Hold();
+    Future<MockHttpServletResponse> lifting =
+        held(hold, () -> decide(record, 2, member, "제안", admin));
+    Future<MockHttpServletResponse> rejecting =
+        pool.submit(() -> decide(record, 3, member, "반려", writer));
+    boolean waited = waitsOn(hold, rejecting);
+    hold.release.countDown();
+    MockHttpServletResponse lifted = lifting.get(30, TimeUnit.SECONDS);
+    MockHttpServletResponse late = rejecting.get(30, TimeUnit.SECONDS);
+
+    assertThat(lifted.getStatus()).as(lifted.getContentAsString()).isEqualTo(200);
+    assertThat(late.getStatus()).as(late.getContentAsString()).isEqualTo(409);
+    assertThat(waited).as("뒤 요청이 앞 요청의 기록 잠금을 기다림").isTrue();
+    assertThat(late.getContentAsString()).contains("version_conflict");
+    assertThat(latest(record)).isEqualTo(3);
+    assertThat(
+            flows
+                .body(
+                    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+                        .andExpect(status().isOk()))
+                .path("field_values")
+                .path("dec.status")
+                .asString())
+        .isEqualTo("제안");
   }
 }

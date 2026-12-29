@@ -538,6 +538,10 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             if (latest.trashedAt() != null) {
               throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 고치지 못합니다");
             }
+            // 행위 판정은 잠그기 전에 읽은 판으로 했다 — 그사이 판이 바뀌었으면 그 판정을 쓰지 않는다
+            if (latest.latestVersion() != row.latestVersion()) {
+              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
+            }
             if (latest.latestVersion() != request.baseVersion()) {
               throw new MlaaException(ErrorCode.VERSION_CONFLICT);
             }
@@ -1189,6 +1193,10 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             if (latest.trashedAt() != null) {
               throw new MlaaException(
                   ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 되돌리지 못합니다 — 먼저 휴지통에서 꺼내세요");
+            }
+            // 행위 판정은 잠그기 전에 읽은 판으로 했다 — 그사이 판이 바뀌었으면 그 판정을 쓰지 않는다
+            if (latest.latestVersion() != row.latestVersion()) {
+              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
             }
             if (latest.latestVersion() != baseVersion) {
               throw new MlaaException(ErrorCode.VERSION_CONFLICT);

@@ -2,6 +2,7 @@ package dev.mlaa.foundation.records.service;
 
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.spi.KindSource;
+import dev.mlaa.global.common.MlaaException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -283,8 +284,22 @@ public class KindRegistry {
       throw new IllegalStateException(at + ": 승인 전용 값은 코드 칸의 코드 값 가운데 하나로 적는다");
     }
     Object fallback = field.defaultValue();
+    // 승인 전용 값을 서버가 넣으면 쓰기 권한만으로 승인 값이 저장된다
+    if (approvalOnly != null
+        && (approvalOnly.equals(fallback) || approvalOnly.equals(field.initial()))) {
+      throw new IllegalStateException(at + ": 승인 전용 값은 기본값 · 처음 값으로 쓰지 못한다");
+    }
     if (fallback != null && (field.initial() != null || !fits(field, fallback))) {
       throw new IllegalStateException(at + ": 기본값은 칸 형에 맞게 적고 처음 값과 함께 못 쓴다");
+    }
+    if (fallback != null) {
+      // 저장할 때와 같은 값 하나 검사(없는 날짜 · 최솟값 · 길이 · 겹침 · 빈 글)
+      try {
+        KindValidator.checkValue(field, fallback);
+      } catch (MlaaException e) {
+        throw new IllegalStateException(
+            at + ": 기본값이 칸 검사에 걸린다 — " + e.errors().getFirst().message(), e);
+      }
     }
     String omit = field.onUpdateOmit();
     if (omit != null

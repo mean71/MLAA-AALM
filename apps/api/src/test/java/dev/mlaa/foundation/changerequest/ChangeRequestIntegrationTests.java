@@ -430,6 +430,35 @@ class ChangeRequestIntegrationTests {
   }
 
   @Test
+  void 변경_요청_반영은_칸_속성을_걸지_않고_제안한_칸만_바꾼다() throws Exception {
+    // 분야 · 드라이버가 없는 옛 판 — 반영해도 기본값이 들어가지 않는다
+    Seeds.run(
+        postgres,
+        "set session_replication_role = replica; update mlaa.record_version set field_values ="
+            + " field_values - 'rqa.area' - 'req.driver' where rec_id = '"
+            + record
+            + "'; set session_replication_role = origin;");
+    approval(admin, adminDevice, "요구", record, 1);
+    Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
+    grantProjectRole(member, Seeds.PROJECT_MEMBER_ROLE);
+    String request =
+        flows
+            .body(propose(member, 1, titleChange("다듬은 요구")).andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    apply(admin, request, approval(admin, adminDevice, "변경 요청", request, 0))
+        .andExpect(status().isOk());
+    assertThat(
+            count(
+                "select count(*) from mlaa.record_version where rec_id = '"
+                    + record
+                    + "' and ver = 2 and title = '다듬은 요구'"
+                    + " and not jsonb_exists(field_values, 'rqa.area')"
+                    + " and not jsonb_exists(field_values, 'req.driver')"))
+        .isEqualTo(1);
+  }
+
+  @Test
   void 제안이_본_버전이_지금_버전과_다르면_받지도_반영하지도_않는다() throws Exception {
     String request =
         flows

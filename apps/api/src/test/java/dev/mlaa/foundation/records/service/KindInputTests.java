@@ -246,6 +246,52 @@ class KindInputTests {
     // 고칠 때 생략 default인데 기본값 없음 · 모르는 값
     rejected(field("a.text", "text", null, null, null, null, KindInput.OMIT_DEFAULT));
     rejected(field("a.text", "text", null, null, null, null, "drop"));
+    // 승인 전용 값을 기본값 · 처음 값으로 — 쓰기 권한만으로 승인 값이 저장되는 길
+    rejected(field("a.st", "code", codes, null, "승인", "승인", null));
+    rejected(
+        new KindDefinition.Field(
+            "a.st", "code", false, codes, null, null, null, null, null, "승인", null, "승인", null,
+            null));
+    // 기본값도 저장할 때와 같은 값 검사 — 없는 날짜 · 최솟값 밖 · 길이 초과 · 겹침 금지 목록의 겹침 · 빈 글
+    rejected(field("a.day", "date", null, null, null, "2026-02-30", null));
+    rejected(
+        new KindDefinition.Field(
+            "a.n", "integer", false, null, null, 1, null, null, null, null, null, null, 0, null));
+    rejected(
+        new KindDefinition.Field(
+            "a.text", "text", false, null, 2, null, null, null, null, null, null, null, "글자셋",
+            null));
+    rejected(
+        new KindDefinition.Field(
+            "a.list",
+            "code-list",
+            false,
+            codes,
+            null,
+            null,
+            null,
+            null,
+            true,
+            null,
+            null,
+            null,
+            List.of("후보", "후보"),
+            null));
+    rejected(field("a.text", "text", null, null, null, " ", null));
+    // 검사를 지나는 기본값은 받는다
+    KindRegistry.check(
+        new KindDefinition(
+            "시험 종류",
+            "1",
+            List.of(
+                field("a.day", "date", null, null, null, "2026-02-28", null),
+                field("a.st", "code", codes, null, "승인", "후보", KindInput.OMIT_KEEP)),
+            null,
+            null,
+            null,
+            null,
+            null),
+        "시험");
     // 줄 배열 칸의 기본값
     KindDefinition.Field line = field("l.text", "text", null, null, null, "글", null);
     KindDefinition withLine =

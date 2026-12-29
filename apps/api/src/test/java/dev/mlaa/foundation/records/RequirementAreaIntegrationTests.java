@@ -200,4 +200,112 @@ class RequirementAreaIntegrationTests {
     mvc.perform(get(url).param("use", "모름").cookie(admin))
         .andExpect(status().isUnprocessableContent());
   }
+
+  /** 저장된 판의 칸 값을 바로 바꾼다 — 판 줄을 막는 트리거를 잠깐 풀고(사람 승인으로 든 값 · 옛 자료의 모양) */
+  private void storedValues(String id, String expression) throws Exception {
+    Seeds.run(
+        postgres,
+        "set session_replication_role = replica; update mlaa.record_version set field_values = "
+            + expression
+            + " where rec_id = '"
+            + id
+            + "'; set session_replication_role = origin;");
+  }
+
+  private int latest(String id) throws Exception {
+    return (int) count("select max(ver) from mlaa.record_version where rec_id = '" + id + "'");
+  }
+
+  /** 그 판의 칸 값이 조건에 맞으면 1 */
+  private long version(String id, int ver, String condition) throws Exception {
+    return count(
+        "select count(*) from mlaa.record_version v join mlaa.record r on r.id = v.rec_id"
+            + " where v.rec_id = '"
+            + id
+            + "' and v.ver = "
+            + ver
+            + " and "
+            + condition);
+  }
+
+  private void post(String id, String action, String body) throws Exception {
+    mvc.perform(flows.write("/api/v1/records/" + id + "/" + action, body, admin))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void 되돌리기와_지우기와_꺼내기는_칸_속성을_걸지_않고_앞_판_값을_그대로_옮긴다() throws Exception {
+    JsonNode created = project("옮기기 프로젝트");
+    String project = created.path("id").asString();
+    String common = created.path("common_area_id").asString();
+
+    // 영역 — 되돌리기는 번호 칸을 실어 옮겨도 「서버가 채우는 칸」 거부를 걸지 않고 번호가 그대로
+    String area =
+        flows.body(area(project, "{}").andExpect(status().isCreated())).path("id").asString();
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + area,
+                "{\"base_version\":1,\"field_values\":{\"rg.status\":\"보류\"}}",
+                admin))
+        .andExpect(status().isOk());
+    post(area, "revert", "{\"base_version\":2,\"to_version\":1}");
+    assertThat(
+            version(
+                area,
+                3,
+                "v.field_values ->> 'rg.status' = '후보' and v.field_values ->> 'rg.no' = r.no"))
+        .isEqualTo(1);
+    // 상태가 승인(사람 승인으로 든 값)인 판도 지우기 · 꺼내기는 거부하지 않고 번호 · 상태를 그대로 옮긴다
+    storedValues(area, "jsonb_set(field_values, '{rg.status}', '\"승인\"')");
+    String kept = "v.field_values ->> 'rg.status' = '승인' and v.field_values ->> 'rg.no' = r.no";
+    post(area, "delete", "{\"base_version\":3}");
+    assertThat(version(area, latest(area), kept)).isEqualTo(1);
+    post(area, "restore", "{\"base_version\":%d}".formatted(latest(area)));
+    assertThat(version(area, latest(area), kept)).isEqualTo(1);
+
+    // 요구 — 분야 · 드라이버가 없는 옛 판을 옮겨도 기본값이 들어가지 않는다
+    String requirement =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            """
+                            {"kind":"요구","title":"옛 요구","field_values":{"req.class":"기능",
+                             "req.status":"후보","req.group":"%s","req.order":1}}
+                            """
+                                .formatted(common),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    storedValues(requirement, "field_values - 'rqa.area' - 'req.driver'");
+    mvc.perform(
+            flows.put(
+                "/api/v1/records/" + requirement,
+                """
+                {"base_version":1,"field_values":{"req.class":"기능","req.status":"후보",
+                 "req.group":"%s","req.order":2}}
+                """
+                    .formatted(common),
+                admin))
+        .andExpect(status().isOk());
+    // 값 묶음 고치기는 속성이 걸린다 — 분야는 빈 목록, 드라이버는 앞 판에 없어 없는 채
+    assertThat(
+            version(
+                requirement,
+                2,
+                "v.field_values -> 'rqa.area' = '[]'::jsonb"
+                    + " and not jsonb_exists(v.field_values, 'req.driver')"))
+        .isEqualTo(1);
+    String bare =
+        "not jsonb_exists(v.field_values, 'rqa.area')"
+            + " and not jsonb_exists(v.field_values, 'req.driver')";
+    post(requirement, "revert", "{\"base_version\":2,\"to_version\":1}");
+    assertThat(version(requirement, 3, bare)).isEqualTo(1);
+    post(requirement, "delete", "{\"base_version\":3}");
+    assertThat(version(requirement, latest(requirement), bare)).isEqualTo(1);
+    post(requirement, "restore", "{\"base_version\":%d}".formatted(latest(requirement)));
+    assertThat(version(requirement, latest(requirement), bare)).isEqualTo(1);
+  }
 }

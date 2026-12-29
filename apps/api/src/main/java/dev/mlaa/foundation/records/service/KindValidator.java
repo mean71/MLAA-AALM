@@ -192,6 +192,18 @@ final class KindValidator {
     return result;
   }
 
+  /**
+   * 정의에 적힌 값 하나(기본값)를 저장할 때와 같은 개별 값 검사에 — 빈 글은 저장 때 없는 값으로 빠지므로 여기서 거부
+   *
+   * @throws MlaaException 칸 검사에 걸릴 때
+   */
+  static Object checkValue(KindDefinition.Field field, Object value) {
+    if (value instanceof String text && text.isBlank()) {
+      throw invalid(pointerPart(field.key()), "빈 글은 값이 아닙니다");
+    }
+    return value(field, value, "");
+  }
+
   private static Object value(KindDefinition.Field field, Object value, String where) {
     String at = where + pointerPart(field.key());
     List<String> codes = field.values() == null ? List.of() : field.values();

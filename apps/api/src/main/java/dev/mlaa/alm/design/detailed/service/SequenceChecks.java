@@ -7,6 +7,7 @@ import dev.mlaa.global.common.MlaaException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -38,6 +39,11 @@ class SequenceChecks implements KindChecks {
   @Override
   public void check(UUID projectId, @Nullable UUID recordId, Map<String, Object> values) {
     // 머리 칸의 가리킴은 기록 엔진이 본다
+  }
+
+  @Override
+  public Set<String> trashCheckedLineFields() {
+    return Set.of("sqp.el", "sqm.api");
   }
 
   @Override

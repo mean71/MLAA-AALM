@@ -7,6 +7,7 @@ import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.ProjectLockPort;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -68,6 +69,11 @@ class TableConstraintChecks implements KindChecks {
         throw field(NAME, "이 테이블의 다른 제약이 같은 이름을 씁니다 — " + other);
       }
     }
+  }
+
+  @Override
+  public Set<String> trashCheckedLineFields() {
+    return Set.of("tcc.col");
   }
 
   @Override

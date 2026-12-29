@@ -50,6 +50,15 @@ public interface KindChecks {
       UUID projectId, @Nullable UUID recordId, Map<String, List<Map<String, Object>>> lines) {}
 
   /**
+   * 줄 검사가 가리키는 기록이 휴지통에 없음을 보는 줄 칸의 키 — 엔진은 저장 · 꺼내기에서 이 칸이 새로 가리키는 대상을 공유 잠금한 뒤 {@link
+   * #checkLines} · {@link #checkWithLines}를 다시 부른다(대상을 휴지통에 넣는 중이면 그 커밋 뒤 값으로 본다). 휴지통을 거부하지 않는 줄
+   * 칸은 넣지 않는다. 기본은 없음
+   */
+  default Set<String> trashCheckedLineFields() {
+    return Set.of();
+  }
+
+  /**
    * 머리의 칸과 딸린 줄이 얽힌 규칙(줄이 가리키는 것이 머리의 칸이 고른 것에 속해야 함 같은 것)을 본다. 기본은 보지 않는다.
    *
    * @param projectId 프로젝트

@@ -60,6 +60,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -89,6 +90,12 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
 
   /** 요구 — 적용 분야(코드 여럿)와 드라이버 지정(사람이 고르는 독립 값) */
   private static final String REQUIREMENT = "요구";
+
+  /**
+   * 휴지통 넣기가 가리키는 기록을 세어 막는 짝 — 대상 종류 → 가리키는 종류(칸 · 수동 링크 모두). 휴지통 넣기의 지킴과 꺼내기의 링크 검사가 이 표 하나를 읽는다 —
+   * 이 짝만 「먼저 잇고 뒤에 대상을 휴지통에 넣는」 차례로도 생기지 않는 상태라 꺼낼 때 막는다
+   */
+  private static final Map<String, String> TRASH_GUARDS = Map.of(AREA, REQUIREMENT);
 
   private static final String QUALITY_AREAS = "rqa.area";
 
@@ -730,29 +737,71 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
   private void requireRefsAfterLink(
       UUID projectId, KindDefinition definition, KindValidator.Validated values) {
     requireRefs(projectId, definition, values);
-    // 딸린 줄이 가리키는 기록은 참조 맞추기가 잇지 않는다 — 여기서 공유 잠금으로 잡으며 본다
-    requireLineRefsLocked(projectId, definition, values);
   }
 
-  /** 딸린 줄의 칸이 가리키는 기록을 줄 차례대로 공유 잠금으로 잡으며 본다 — 칸과 같은 조건(같은 프로젝트 · 정해진 종류 · 휴지통에 없음) */
-  private void requireLineRefsLocked(
-      UUID projectId, KindDefinition definition, KindValidator.Validated values) {
+  /** 그 종류를 가리키는 쪽으로 둔 짝의 대상 종류 — 꺼낼 때 이 기록이 이은 링크 가운데 이 종류의 상대만 본다 */
+  private static List<String> guardedKinds(String kind) {
+    return TRASH_GUARDS.entrySet().stream()
+        .filter(guard -> guard.getValue().equals(kind))
+        .map(Map.Entry::getKey)
+        .sorted()
+        .toList();
+  }
+
+  /**
+   * 딸린 줄이 휴지통 검사를 받는 칸(종류 훅이 밝힌 칸)으로 가리키는 대상 가운데 앞 판(previous — null이면 전부)에 없던 것을 한 번씩 공유 잠금한다. 잡은
+   * 것이 있으면 true — 부르는 쪽이 그 종류의 줄 검사를 잠근 뒤 값으로 다시 본다
+   */
+  private boolean lockNewLineTargets(
+      KindDefinition definition,
+      KindChecks check,
+      KindValidator.Validated values,
+      @Nullable Map<String, List<Map<String, Object>>> previous) {
+    Set<String> fields = check.trashCheckedLineFields();
+    if (fields.isEmpty()) {
+      return false;
+    }
+    Set<String> before = previous == null ? Set.of() : lineTargets(definition, fields, previous);
+    Set<UUID> targets = new TreeSet<>();
+    for (String target : lineTargets(definition, fields, values.lines())) {
+      if (!before.contains(target)) {
+        targets.add(UUID.fromString(target.substring(target.indexOf('\u0001') + 1)));
+      }
+    }
+    for (UUID target : targets) {
+      mapper.lockShared(target);
+    }
+    return !targets.isEmpty();
+  }
+
+  /** 휴지통 검사를 받는 줄 칸이 가리키는 (칸 키, 대상 ID) */
+  private static Set<String> lineTargets(
+      KindDefinition definition, Set<String> fields, Map<String, List<Map<String, Object>>> lines) {
+    Set<String> found = new HashSet<>();
     for (KindDefinition.LineArray array : definition.arrays()) {
-      List<Map<String, Object>> lines = values.lines().getOrDefault(array.name(), List.of());
-      for (int i = 0; i < lines.size(); i++) {
-        for (KindDefinition.Field field : array.fields()) {
-          String refKind = field.refKind();
-          if (refKind != null
-              && lines.get(i).get(field.key()) instanceof String id
-              && mapper.refExistsForShare(projectId, UUID.fromString(id), refKind) == null) {
-            throw MlaaException.field(
-                ErrorCode.VALUE_CHECK_FAILED,
-                "/field_values/" + array.name() + "/" + i + "/" + field.key(),
-                "이 프로젝트의 " + refKind + " 기록이어야 합니다");
+      for (Map<String, Object> line : lines.getOrDefault(array.name(), List.of())) {
+        for (String key : fields) {
+          Object target = line.get(key);
+          if (target != null) {
+            found.add(key + '\u0001' + target);
           }
         }
       }
     }
+    return found;
+  }
+
+  /** 앞 판의 줄 — 휴지통 검사를 받는 칸이 든 배열만 읽는다 */
+  private Map<String, List<Map<String, Object>>> storedLines(
+      KindDefinition definition, KindChecks check, UUID recordId, int version) {
+    Set<String> fields = check.trashCheckedLineFields();
+    Map<String, List<Map<String, Object>>> lines = new LinkedHashMap<>();
+    for (KindDefinition.LineArray array : definition.arrays()) {
+      if (array.fields().stream().anyMatch(field -> fields.contains(field.key()))) {
+        lines.put(array.name(), lineStores.read(array, recordId, version));
+      }
+    }
+    return lines;
   }
 
   /** 휴지통 꺼내기의 참조 확인 — 가리키는 대상을 칸 차례대로 공유 잠금으로 잡으며 본다(꺼내는 중에 대상이 휴지통에 가지 못한다) */
@@ -856,6 +905,18 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     references.sync(current.organizationId(), recordId, version, refs);
     // 새로 잇는 대상은 참조 맞추기가 공유 잠금으로 잡았다 — 그 아래서 휴지통에 가지 않았는지 다시 본다
     requireRefsAfterLink(projectId, definition, values);
+    // 딸린 줄은 참조 맞추기가 잇지 않는다 — 휴지통 검사를 받는 줄 칸이 새로 가리키는 대상만 공유 잠금하고, 잡았으면 그 종류의 줄 검사를 다시 부른다
+    KindChecks lineCheck = checks.get(definition.kind());
+    if (lineCheck != null
+        && lockNewLineTargets(
+            definition,
+            lineCheck,
+            values,
+            version > 1 ? storedLines(definition, lineCheck, recordId, version - 1) : null)) {
+      UUID checked = version > 1 ? recordId : null;
+      lineCheck.checkLines(projectId, checked, values.lines());
+      lineCheck.checkWithLines(projectId, checked, values.scalars(), values.lines());
+    }
     // 재확인 대상은 판이 승인본이 될 때만 연다(직접 승인 · 승인본 변경 반영 — approved). 초안 고치기는 만들지 않는다
     // 딸린 줄 — 줄 배열마다 종류 정의가 적은 줄 표에 넣는다. 줄 ID는 기록 하나에 한 차례(배열과 무관)로 매긴다
     List<LineKey> keys = new ArrayList<>();
@@ -989,9 +1050,10 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             Integer approved = latest.approvedVersion();
             if (approved == null) {
               // 요구가 가리키는 기능 영역은 휴지통에 넣지 못한다 — 가리키는 요구를 먼저 옮기거나 풀어야 한다
-              if (latest.kind().equals(AREA)) {
+              String pointingKind = TRASH_GUARDS.get(latest.kind());
+              if (pointingKind != null) {
                 int pointing =
-                    mapper.countReferrersOfKind(recordId, latest.projectId(), null, REQUIREMENT);
+                    mapper.countReferrersOfKind(recordId, latest.projectId(), null, pointingKind);
                 if (pointing > 0) {
                   throw new MlaaException(
                       ErrorCode.VALUE_CHECK_FAILED,
@@ -1108,9 +1170,15 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
               untrash = true;
               KindValidator.Validated kept = KindValidator.validate(definition, values);
               requireRefsLocked(latest.projectId(), definition, kept);
-              requireLineRefsLocked(latest.projectId(), definition, kept);
-              // 꺼내면 이 기록이 이은 링크도 다시 산다 — 새로 잇기처럼 상대를 공유 잠금으로 잡으며 휴지통에 없음을 본다
-              for (UUID target : mapper.openLinkTargets(recordId)) {
+              // 딸린 줄이 휴지통 검사를 받는 칸으로 가리키는 대상은 전부 공유 잠금 — 아래 종류 검사가 잠근 뒤 값으로 본다
+              KindChecks lineCheck = checks.get(definition.kind());
+              if (lineCheck != null) {
+                lockNewLineTargets(definition, lineCheck, kept, null);
+              }
+              // 꺼내면 이 기록이 이은 링크도 다시 산다 — 휴지통 넣기가 세어 막는 짝의 상대만 공유 잠금으로 잡으며 휴지통에 없음을 본다
+              List<String> guarded = guardedKinds(latest.kind());
+              for (UUID target :
+                  guarded.isEmpty() ? List.<UUID>of() : mapper.openLinkTargets(recordId, guarded)) {
                 if (mapper.liveForShare(target) == null) {
                   throw new MlaaException(
                       ErrorCode.VALUE_CHECK_FAILED,

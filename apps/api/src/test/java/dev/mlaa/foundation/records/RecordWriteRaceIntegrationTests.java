@@ -52,7 +52,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * 같은 기록에 두 쓰기가 겹칠 때 — 먼저 온 요청을 본 처리 뒤 커밋 전(허용 감사 자리)에 세워 두고, 다른 요청이 그 기록의 잠금을 기다리게 한 뒤 놓는다. 판정은 잠근
  * 뒤 다시 읽은 값으로 해야 한다. 기다림은 세워 둔 요청의 DB 연결 번호(PID)가 막고 있는 연결이 있는지로 본다.
  */
-@SpringBootTest
+@SpringBootTest(
+    properties =
+        // 잠금 제한은 기다림 관찰 마감(10초)과 빗장 해제보다 넉넉하게 — 교착 대신 잠금 시간 초과(55P03)로 409가 나지 않게
+        "spring.datasource.hikari.connection-init-sql="
+            + "SET lock_timeout = '20s'; SET statement_timeout = '40s'")
 @AutoConfigureMockMvc
 @Import({LocalContainers.class, CapturingMail.class})
 class RecordWriteRaceIntegrationTests {
@@ -317,6 +321,23 @@ class RecordWriteRaceIntegrationTests {
         .formatted(key, record, base);
   }
 
+  /** 이 DB에서 PostgreSQL이 끊은 교착(40P01)의 수 */
+  private long deadlocks() throws Exception {
+    return count("select deadlocks from pg_stat_database where datname = current_database()");
+  }
+
+  /** 그 수 뒤로 교착이 하나 이상 났는지 — 통계는 조금 늦게 보일 수 있어 5초까지 본다(잠금 시간 초과 55P03은 세지 않는다) */
+  private boolean deadlockedSince(long before) throws Exception {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+    while (System.nanoTime() < deadline) {
+      if (deadlocks() > before) {
+        return true;
+      }
+      Thread.sleep(100);
+    }
+    return false;
+  }
+
   /** 살아 있는 기록에서 휴지통의 기록으로 가는 열린 추적 링크의 수 */
   private long liveToTrashed() throws Exception {
     return count(
@@ -553,6 +574,7 @@ class RecordWriteRaceIntegrationTests {
     Hold hold = new Hold(true);
     Future<MockHttpServletResponse> batching =
         held(hold, () -> batch(List.of(editAreaItem("area", target, 1), editRecord)));
+    long before = deadlocks();
     Later restoring = later(() -> restore(record, 1));
     boolean waited = waitsOn(hold, restoring);
     hold.release.countDown();
@@ -564,6 +586,7 @@ class RecordWriteRaceIntegrationTests {
     assertThat(List.of(restored.getStatus(), batched.getStatus()))
         .as("%s / %s", restored.getContentAsString(), batched.getContentAsString())
         .isIn(List.of(200, 409), List.of(409, 422));
+    assertThat(deadlockedSince(before)).as("409의 원인이 교착(40P01)").isTrue();
     assertThat(latest(target)).as("일괄은 전부 되돌림").isEqualTo(1);
     assertThat(latest(record)).isEqualTo(1);
     assertThat(trashed(record)).isEqualTo(restored.getStatus() != 200);
@@ -755,7 +778,8 @@ class RecordWriteRaceIntegrationTests {
   @DisplayName("[0023 11-16] 시퀀스 고치기와 그 참여자 · 시퀀스를 고치는 일괄 쓰기가 교착하면 한쪽은 409이고 일괄은 전부 되돌린다")
   void 시퀀스_고치기와_일괄_고치기의_교착() throws Exception {
     String[] parts = sequenceParts();
-    String sequence = created("시퀀스", "주문 흐름", sequenceValues(parts[0], parts[1], parts[2]));
+    String other = created("아키텍처 요소", "점원", "\"ael.kind\":\"사람\",\"ael.phase\":\"목표\"");
+    String sequence = created("시퀀스", "주문 흐름", sequenceValues(other, parts[1], parts[2]));
     String editElement =
         ("{\"op\":\"고치기\",\"client_key\":\"el\",\"record_id\":\"%s\",\"base_version\":1,\"title\":\"고친 참여자\","
                 + "\"field_values\":{\"ael.kind\":\"사람\",\"ael.phase\":\"목표\"}}")
@@ -766,7 +790,10 @@ class RecordWriteRaceIntegrationTests {
     Hold hold = new Hold(true);
     Future<MockHttpServletResponse> batching =
         held(hold, () -> batch(List.of(editElement, editSequence)));
-    Later editing = later(() -> edit(sequence, 1, "고친 흐름"));
+    long before = deadlocks();
+    // 고치기는 참여자를 E로 바꾼다 — 새로 가리키는 줄 대상만 잠근다
+    Later editing =
+        later(() -> editSequence(sequence, 1, sequenceValues(parts[0], parts[1], parts[2])));
     boolean waited = waitsOn(hold, editing);
     hold.release.countDown();
     MockHttpServletResponse batched = batching.get(60, TimeUnit.SECONDS);
@@ -777,9 +804,107 @@ class RecordWriteRaceIntegrationTests {
     assertThat(List.of(edited.getStatus(), batched.getStatus()))
         .as("%s / %s", edited.getContentAsString(), batched.getContentAsString())
         .isIn(List.of(200, 409), List.of(409, 201));
+    assertThat(deadlockedSince(before)).as("409의 원인이 교착(40P01)").isTrue();
     assertThat(latest(parts[0]))
         .as("일괄은 전부 되돌리거나 전부 남김")
         .isEqualTo(batched.getStatus() == 201 ? 2 : 1);
     assertThat(latest(sequence)).isEqualTo(2);
+  }
+
+  /** 시퀀스를 그 값으로 고친다 */
+  private MockHttpServletResponse editSequence(String record, int base, String values)
+      throws Exception {
+    return mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record,
+                "{\"base_version\":%d,\"title\":\"고친 흐름\",\"field_values\":{%s}}"
+                    .formatted(base, values),
+                admin))
+        .andReturn()
+        .getResponse();
+  }
+
+  private MockHttpServletResponse link(String from, String to) throws Exception {
+    return mvc.perform(
+            flows.write(
+                "/api/v1/trace-links",
+                "{\"from_id\":\"%s\",\"to_id\":\"%s\",\"to_ver\":1,\"kind\":\"관련\"}"
+                    .formatted(from, to),
+                admin))
+        .andReturn()
+        .getResponse();
+  }
+
+  @Test
+  @DisplayName("[0023 11-4] 서로 수동 링크로 이은 휴지통의 요구 둘은 어느 쪽이든 꺼낼 수 있다")
+  void 서로_이은_휴지통_요구_꺼내기() throws Exception {
+    String first = requirement("앞 요구");
+    String second = requirement("뒤 요구");
+    assertThat(link(first, second).getStatus()).isEqualTo(201);
+    assertThat(link(second, first).getStatus()).isEqualTo(201);
+    assertThat(remove(first, latest(first)).getStatus()).isEqualTo(200);
+    assertThat(remove(second, latest(second)).getStatus()).isEqualTo(200);
+
+    MockHttpServletResponse restored = restore(first, latest(first));
+
+    // 요구 → 요구 링크는 휴지통 넣기가 세어 막는 짝이 아니다 — 먼저 잇고 뒤에 상대를 휴지통에 넣어도 생기는 상태라 꺼낼 때 막지 않는다
+    assertThat(restored.getStatus()).as(restored.getContentAsString()).isEqualTo(200);
+    MockHttpServletResponse other = restore(second, latest(second));
+    assertThat(other.getStatus()).as(other.getContentAsString()).isEqualTo(200);
+  }
+
+  @Test
+  @DisplayName("[0023 11-4] 휴지통의 오류 코드를 오류 줄로 가리키는 API 만들기는 지금처럼 받는다")
+  void 휴지통_오류_코드를_가리키는_API_만들기() throws Exception {
+    String error =
+        created(
+            "오류 코드",
+            "볼 수 없음",
+            "\"erc.code\":\"not_visible\",\"erc.http\":\"404\",\"erc.message\":\"찾을 수 없습니다\"");
+    assertThat(remove(error, 1).getStatus()).isEqualTo(200);
+
+    MockHttpServletResponse made =
+        createRecord(
+            "API",
+            "볼 수 없는 경로",
+            "\"api.method\":\"GET\",\"api.path\":\"/hidden\",\"ape_lines\":[{\"ape.err\":\"%s\"}]"
+                .formatted(error));
+
+    // 오류 코드 줄은 만들 때도 휴지통을 거부하지 않는다(검사가 없음 — 기존 동작). 잠금 재확인도 그 동작을 바꾸지 않는다
+    assertThat(made.getStatus()).as(made.getContentAsString()).isEqualTo(201);
+  }
+
+  @Test
+  @DisplayName("[0023 11-16] 시퀀스 저장과 그 참여자에서 시퀀스로 잇기가 교착하면 한쪽은 409이고 반쪽 저장이 없다")
+  void 시퀀스_저장과_참여자에서_잇기의_교착() throws Exception {
+    // ID 차례가 참여자 < 시퀀스여야 잇기가 참여자를 먼저 잡는다 — 참여자를 먼저 만든다
+    String joined = created("아키텍처 요소", "결제 서버", "\"ael.kind\":\"컨테이너\",\"ael.phase\":\"목표\"");
+    String[] parts = sequenceParts();
+    String sequence = created("시퀀스", "주문 흐름", sequenceValues(parts[0], parts[1], parts[2]));
+    Hold hold = new Hold(true);
+    Future<MockHttpServletResponse> saving =
+        held(hold, () -> editSequence(sequence, 1, sequenceValues(parts[0], joined, parts[2])));
+    long before = deadlocks();
+    Later linking = later(() -> link(joined, sequence));
+    boolean waited = waitsOn(hold, linking);
+    hold.release.countDown();
+    MockHttpServletResponse saved = saving.get(60, TimeUnit.SECONDS);
+    MockHttpServletResponse linked = linking.get(60, TimeUnit.SECONDS);
+
+    assertThat(waited).as("잇기가 저장의 시퀀스 잠금을 기다림").isTrue();
+    // 저장이 이기면 200 · 잇기 409, 잇기가 이기면 저장 409 · 잇기 201
+    assertThat(List.of(saved.getStatus(), linked.getStatus()))
+        .as("%s / %s", saved.getContentAsString(), linked.getContentAsString())
+        .isIn(List.of(200, 409), List.of(409, 201));
+    assertThat(deadlockedSince(before)).as("409의 원인이 교착(40P01)").isTrue();
+    assertThat(latest(sequence)).isEqualTo(saved.getStatus() == 200 ? 2 : 1);
+    assertThat(
+            count(
+                "select count(*) from mlaa.trace_link where from_id = '"
+                    + joined
+                    + "' and to_id = '"
+                    + sequence
+                    + "' and ended_at is null"))
+        .isEqualTo(linked.getStatus() == 201 ? 1 : 0);
   }
 }

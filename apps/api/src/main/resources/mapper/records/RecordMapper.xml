@@ -51,9 +51,15 @@
   </select>
 
   <select id="openLinkTargets" resultType="java.util.UUID">
-    select distinct to_id from mlaa.trace_link
-    where from_id = #{recordId} and from_field is null and ended_at is null and to_id &lt;&gt; #{recordId}
-    order by to_id
+    select distinct l.to_id from mlaa.trace_link l
+    join mlaa.record t on t.id = l.to_id
+    where l.from_id = #{recordId} and l.from_field is null and l.ended_at is null and l.to_id &lt;&gt; #{recordId}
+      and t.kind in <foreach collection="kinds" item="kind" open="(" separator="," close=")">#{kind}</foreach>
+    order by l.to_id
+  </select>
+
+  <select id="lockShared" resultType="java.lang.Integer">
+    select 1 from mlaa.record where id = #{id} for share
   </select>
 
   <!-- 잠근 뒤 다시 본다 — 휴지통에 넣는 중이면 그 커밋을 기다렸다가 조건에서 빠진다 -->

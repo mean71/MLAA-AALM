@@ -143,8 +143,11 @@ public interface RecordMapper {
   @Nullable UUID refExistsForShare(
       @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("kind") String kind);
 
-  /** 이 기록이 이은 열린 링크(칸이 만든 것 빼고)의 상대 — ID 차례 */
-  List<UUID> openLinkTargets(@Param("recordId") UUID recordId);
+  /** 이 기록이 이은 열린 링크(칸이 만든 것 빼고) 가운데 그 종류인 상대 — ID 차례 */
+  List<UUID> openLinkTargets(@Param("recordId") UUID recordId, @Param("kinds") List<String> kinds);
+
+  /** 그 기록을 공유 잠금한다(휴지통 여부와 무관 — 잠근 뒤 검사는 부르는 쪽이 한다) */
+  @Nullable Integer lockShared(@Param("id") UUID id);
 
   /** 그 기록을 공유 잠금으로 잡고 그 ID를, 휴지통에 있으면 null(잠그지 않음) */
   @Nullable UUID liveForShare(@Param("id") UUID id);

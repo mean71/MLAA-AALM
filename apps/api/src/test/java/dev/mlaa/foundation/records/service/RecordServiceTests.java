@@ -64,6 +64,8 @@ class RecordServiceTests {
   private final RequestLedger ledger = mock(RequestLedger.class);
   private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
   private final TransactionStatus status = mock(TransactionStatus.class);
+  private final LineStores lineStores = mock(LineStores.class);
+  private final HeadStores headStores = mock(HeadStores.class);
   private final RecordService records =
       new RecordService(
           mapper,
@@ -80,10 +82,18 @@ class RecordServiceTests {
               manager),
           scope,
           Clock.systemUTC(),
-          audit,
           mock(AssignmentReader.class),
-          mock(LineStores.class),
-          mock(HeadStores.class),
+          lineStores,
+          headStores,
+          new RecordVisibility(mapper, permissions, audit),
+          new RecordViews(kinds, lineStores, headStores),
+          new RecordQueryService(
+              mapper,
+              kinds,
+              scope,
+              audit,
+              new RecordVisibility(mapper, permissions, audit),
+              new RecordViews(kinds, lineStores, headStores)),
           java.util.List.of());
 
   @BeforeEach

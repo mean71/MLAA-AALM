@@ -16,6 +16,7 @@ import dev.mlaa.foundation.records.dto.RecordDtos.RevertTo;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.service.RecordBatchService;
+import dev.mlaa.foundation.records.service.RecordQueryService;
 import dev.mlaa.foundation.records.service.RecordService;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.ErrorCode;
@@ -52,10 +53,12 @@ class RecordController {
   private static final Set<Integer> REFERRER_SIZES = Set.of(25, 50, 100);
 
   private final RecordService records;
+  private final RecordQueryService queries;
   private final RecordBatchService batches;
 
-  RecordController(RecordService records, RecordBatchService batches) {
+  RecordController(RecordService records, RecordQueryService queries, RecordBatchService batches) {
     this.records = records;
+    this.queries = queries;
     this.batches = batches;
   }
 
@@ -171,7 +174,7 @@ class RecordController {
     if (page < 1 || !REFERRER_SIZES.contains(size)) {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "쪽 · 쪽 크기의 값이 맞지 않습니다");
     }
-    return records.referrers(
+    return queries.referrers(
         current, recordId, ListConditions.of(search, filter, sort, group, page, size, Set.of()));
   }
 
@@ -219,7 +222,7 @@ class RecordController {
     unsupported.put("area", area);
     unsupported.put("trashed_at", trashedAt);
     unsupported.put("purged_at", purgedAt);
-    return records.list(
+    return queries.list(
         current,
         projectId,
         kind,
@@ -278,7 +281,7 @@ class RecordController {
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("recordId") UUID recordId,
       @RequestParam(name = "version", required = false) @Nullable @Min(1) Integer version) {
-    return records.get(current, recordId, version);
+    return queries.get(current, recordId, version);
   }
 
   /** 기능 영역 목록(계약: get_projects_project_id_requirement_areas) */
@@ -298,7 +301,7 @@ class RecordController {
       @PathVariable("recordId") UUID recordId,
       @RequestParam(name = "from_version") @Min(1) int fromVersion,
       @RequestParam(name = "to_version") @Min(1) int toVersion) {
-    return records.compare(current, recordId, fromVersion, toVersion);
+    return queries.compare(current, recordId, fromVersion, toVersion);
   }
 
   /** 버전 목록(계약: get_records_record_id_versions) */
@@ -313,7 +316,7 @@ class RecordController {
       @RequestParam(name = "group", required = false) @Nullable String group,
       @RequestParam(name = "page", defaultValue = "1") int page,
       @RequestParam(name = "size", defaultValue = "50") int size) {
-    return records.versions(
+    return queries.versions(
         current, recordId, versionRecordId, search, filter, sort, group, page, size);
   }
 }

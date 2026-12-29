@@ -1,7 +1,5 @@
 package dev.mlaa.foundation.records.service;
 
-import dev.mlaa.foundation.audit.api.AuditLog;
-import dev.mlaa.foundation.audit.api.DenyReason;
 import dev.mlaa.foundation.records.api.FieldChanges;
 import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.api.RecordReads;
@@ -13,7 +11,6 @@ import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
 import dev.mlaa.foundation.records.domain.RecordVersionKey;
-import dev.mlaa.foundation.records.domain.ReferrerRow;
 import dev.mlaa.foundation.records.domain.RequirementExtra;
 import dev.mlaa.foundation.records.domain.RequirementQuery;
 import dev.mlaa.foundation.records.dto.RecordDtos.AreaItem;
@@ -26,13 +23,10 @@ import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
-import dev.mlaa.foundation.records.dto.RecordDtos.Referrer;
-import dev.mlaa.foundation.records.dto.RecordDtos.ReferrerPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RequirementItem;
 import dev.mlaa.foundation.records.dto.RecordDtos.RequirementPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.ShownAssignee;
-import dev.mlaa.foundation.records.dto.RecordDtos.VersionItem;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
 import dev.mlaa.foundation.records.spi.AssignmentReader;
@@ -43,7 +37,6 @@ import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
-import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.common.PrincipalKind;
 import dev.mlaa.global.port.AuthorizationPort;
@@ -68,7 +61,6 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -117,13 +109,6 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
   /** Git 링크는 웹 주소만(DB 검사와 같은 식) */
   private static final Pattern GIT_LINK = Pattern.compile("^https?://.*", Pattern.DOTALL);
 
-  /** 기록 목록에서 정렬할 수 있는 열 */
-  private static final Set<String> RECORD_SORT =
-      Set.of("no", "title", "version", "kind", "trashed_at");
-
-  /** 버전 목록에서 정렬할 수 있는 열 */
-  private static final Set<String> VERSION_SORT = Set.of("ver", "record_version_at", "origin");
-
   private static final Duration CLIENT_ID_SKEW = Duration.ofDays(1);
 
   private final RecordMapper mapper;
@@ -134,10 +119,12 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
   private final WriteTemplate writes;
   private final DbScope scope;
   private final Clock clock;
-  private final AuditLog audit;
   private final AssignmentReader assignments;
   private final LineStores lineStores;
   private final HeadStores headStores;
+  private final RecordVisibility visibility;
+  private final RecordViews recordViews;
+  private final RecordQueryService queries;
   private final Map<String, KindChecks> checks = new LinkedHashMap<>();
   private final JsonMapper json = JsonMapper.builder().build();
 
@@ -150,10 +137,12 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       WriteTemplate writes,
       DbScope scope,
       Clock clock,
-      AuditLog audit,
       AssignmentReader assignments,
       LineStores lineStores,
       HeadStores headStores,
+      RecordVisibility visibility,
+      RecordViews recordViews,
+      RecordQueryService queries,
       List<KindChecks> checks) {
     checks.forEach(check -> this.checks.put(check.kind(), check));
     this.mapper = mapper;
@@ -164,10 +153,12 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     this.writes = writes;
     this.scope = scope;
     this.clock = clock;
-    this.audit = audit;
     this.assignments = assignments;
     this.lineStores = lineStores;
     this.headStores = headStores;
+    this.visibility = visibility;
+    this.recordViews = recordViews;
+    this.queries = queries;
   }
 
   // ---------------------------------------------------------------- 쓰기
@@ -331,7 +322,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       RecordCreate request,
       RequestLedgerPort.@Nullable Key requestKey) {
     scope.organization(current.organizationId());
-    requireVisible(current, projectId);
+    visibility.requireVisible(current, projectId);
     KindDefinition definition = kinds.find(request.kind());
     KindRule rule = definition == null ? null : kindRule(current, projectId, definition);
     if (definition == null || rule == null) {
@@ -452,7 +443,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
           ErrorCode.SCHEMA_VIOLATION, "/field_values", "값 묶음과 칸 경로 변경을 함께 보낼 수 없습니다");
     }
     scope.organization(current.organizationId());
-    RecordRow row = visible(current, recordId, null);
+    RecordRow row = visibility.visible(current, recordId, null);
     if (expectedProject != null && !expectedProject.equals(row.projectId())) {
       throw new MlaaException(ErrorCode.NOT_VISIBLE);
     }
@@ -477,7 +468,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             String givenTitle = request.title() == null ? latest.title() : request.title();
             Map<String, Object> given =
                 request.fieldValues() == null
-                    ? view(latest, true).fieldValues()
+                    ? recordViews.view(latest, true).fieldValues()
                     : request.fieldValues();
             if (changes != null) {
               // 칸 경로 변경 — 잠근 지금 값에 얹는다(변경 요청과 같은 꼴)
@@ -491,7 +482,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
               given = requirementInput(definition, request.fieldValues());
               // 드라이버 지정 생략 = 앞 버전 값 그대로 — 앞 버전에도 없으면 없는 채(미확인을 아니오로 바꾸지 않는다)
               if (hasField(definition, DRIVER) && !given.containsKey(DRIVER)) {
-                Object kept = view(latest, false).fieldValues().get(DRIVER);
+                Object kept = recordViews.view(latest, false).fieldValues().get(DRIVER);
                 if (kept != null) {
                   given.put(DRIVER, kept);
                 }
@@ -499,7 +490,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             }
             if (latest.kind().equals(AREA) && request.fieldValues() != null) {
               Map<String, Object> area = areaInput(request.fieldValues(), false);
-              area.put(AREA_NO, view(latest, false).fieldValues().get(AREA_NO));
+              area.put(AREA_NO, recordViews.view(latest, false).fieldValues().get(AREA_NO));
               given = area;
             }
             requireCommonKept(recordId, latest.kind(), given);
@@ -525,7 +516,8 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
                 && !permissions.agentCallable(action)) {
               throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED);
             }
-            Map<String, Object> kept = new LinkedHashMap<>(view(latest, true).fieldValues());
+            Map<String, Object> kept =
+                new LinkedHashMap<>(recordViews.view(latest, true).fieldValues());
             other.fields().forEach(key -> kept.put(key, checkedValues.scalars().get(key)));
             boolean more =
                 !Objects.equals(checkedTitle, latest.title())
@@ -541,7 +533,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
           public void checkVersion() {
             // 줄 ID와 생략된 칸은 잠근 최신 기록에서 읽는다. 휴지통 판정도 잠근 뒤 값으로 한다 — 그사이 옮기거나 꺼낸 것을 본다
             mapper.lineSeqForUpdate(recordId);
-            latest = visible(current, recordId, null);
+            latest = visibility.visible(current, recordId, null);
             if (latest.trashedAt() != null) {
               throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 고치지 못합니다");
             }
@@ -605,7 +597,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     if (check == null || (changes == null && request.fieldValues() == null)) {
       return null;
     }
-    Map<String, Object> before = view(row, true).fieldValues();
+    Map<String, Object> before = recordViews.view(row, true).fieldValues();
     Map<String, Object> after = request.fieldValues();
     if (changes != null) {
       try {
@@ -1017,7 +1009,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       int baseVersion,
       RequestLedgerPort.@Nullable Key requestKey) {
     scope.organization(current.organizationId());
-    RecordRow row = visible(current, recordId, null);
+    RecordRow row = visibility.visible(current, recordId, null);
     KindDefinition definition = kinds.find(row.kind());
     KindRule rule = mapper.kindRule(row.projectId(), row.kind());
     if (definition == null || rule == null) {
@@ -1033,7 +1025,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
           @Override
           public void checkVersion() {
             mapper.lineSeqForUpdate(recordId);
-            latest = visible(current, recordId, null);
+            latest = visibility.visible(current, recordId, null);
             if (latest.trashedAt() != null) {
               throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 휴지통에 있는 기록입니다");
             }
@@ -1069,7 +1061,8 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
               throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 범위에서 뺍니다");
             }
             String status = statusField(definition);
-            Map<String, Object> values = view(latest, hasLines(definition)).fieldValues();
+            Map<String, Object> values =
+                recordViews.view(latest, hasLines(definition)).fieldValues();
             if ("폐기".equals(values.get(status))) {
               throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 범위에서 뺀 기록입니다");
             }
@@ -1141,7 +1134,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       int baseVersion,
       RequestLedgerPort.@Nullable Key requestKey) {
     scope.organization(current.organizationId());
-    RecordRow row = visible(current, recordId, null);
+    RecordRow row = visibility.visible(current, recordId, null);
     KindDefinition definition = kinds.find(row.kind());
     KindRule rule = mapper.kindRule(row.projectId(), row.kind());
     if (definition == null || rule == null) {
@@ -1157,7 +1150,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
           @Override
           public void checkVersion() {
             mapper.lineSeqForUpdate(recordId);
-            latest = visible(current, recordId, null);
+            latest = visibility.visible(current, recordId, null);
             if (latest.latestVersion() != baseVersion) {
               throw new MlaaException(ErrorCode.VERSION_CONFLICT);
             }
@@ -1165,7 +1158,8 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
 
           @Override
           public void validate() {
-            Map<String, Object> values = view(latest, hasLines(definition)).fieldValues();
+            Map<String, Object> values =
+                recordViews.view(latest, hasLines(definition)).fieldValues();
             if (latest.trashedAt() != null) {
               untrash = true;
               KindValidator.Validated kept = KindValidator.validate(definition, values);
@@ -1267,15 +1261,15 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       int toVersion,
       RequestLedgerPort.@Nullable Key requestKey) {
     scope.organization(current.organizationId());
-    RecordRow row = visible(current, recordId, null);
+    RecordRow row = visibility.visible(current, recordId, null);
     KindDefinition definition = kinds.find(row.kind());
     KindRule rule = mapper.kindRule(row.projectId(), row.kind());
     if (definition == null || rule == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
     }
     // 없는 버전은 없는 것으로 답한다(404)
-    RecordRow target = visible(current, recordId, toVersion);
-    Map<String, Object> old = new LinkedHashMap<>(view(target, true).fieldValues());
+    RecordRow target = visibility.visible(current, recordId, toVersion);
+    Map<String, Object> old = new LinkedHashMap<>(recordViews.view(target, true).fieldValues());
     // 다른 행위로 판정하는 칸이 달라지면 그 행위의 권한도 함께 본다 — 쓰기 권한은 늘 본다
     KindChecks.Judged judged =
         judgedAs(row, new RecordUpdate(baseVersion, target.title(), old), null);
@@ -1289,7 +1283,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
           public void checkVersion() {
             // 휴지통 판정은 잠근 뒤 값으로 한다
             mapper.lineSeqForUpdate(recordId);
-            latest = visible(current, recordId, null);
+            latest = visibility.visible(current, recordId, null);
             if (latest.trashedAt() != null) {
               throw new MlaaException(
                   ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 되돌리지 못합니다 — 먼저 휴지통에서 꺼내세요");
@@ -1313,7 +1307,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
               throw MlaaException.field(
                   ErrorCode.VALUE_CHECK_FAILED, "/to_version", "지금 버전입니다 — 지난 버전을 고르세요");
             }
-            Map<String, Object> now = view(latest, true).fieldValues();
+            Map<String, Object> now = recordViews.view(latest, true).fieldValues();
             for (KindDefinition.Field field : definition.fields()) {
               List<String> values = field.values();
               if (!field.key().endsWith(".status") || values == null) {
@@ -1433,86 +1427,12 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     throw new IllegalStateException("상태 칸에 폐기 아닌 값이 없다 — " + key);
   }
 
-  /** 이 기록을 추적 링크나 본문 인용으로 가리키는 같은 프로젝트의 지금 기록(휴지통 빼고) — 지우기 확인에 보인다 */
-  @Transactional(readOnly = true)
-  public ReferrerPage referrers(CurrentAccount current, UUID recordId, ListConditions conditions) {
-    return AuditLog.attempt(
-        audit,
-        current,
-        "P-VIEW-CONTENT",
-        recordId,
-        () -> {
-          scope.organization(current.organizationId());
-          RecordRow row = visible(current, recordId, null);
-          String search = conditions.search();
-          List<Referrer> items =
-              mapper
-                  .referrers(
-                      recordId, row.projectId(), search, conditions.size(), conditions.offset())
-                  .stream()
-                  .map(RecordService::referrer)
-                  .toList();
-          return new ReferrerPage(
-              items,
-              mapper.countReferrers(recordId, row.projectId(), search),
-              conditions.page(),
-              conditions.size());
-        });
-  }
-
-  private static Referrer referrer(ReferrerRow row) {
-    return new Referrer(
-        row.fromId(),
-        row.kind(),
-        row.no(),
-        row.title(),
-        row.linkKind(),
-        row.field(),
-        row.toVersion(),
-        row.toClause(),
-        row.targetItem(),
-        row.targetVersion(),
-        row.recheckTargetId(),
-        row.close());
-  }
-
   // ---------------------------------------------------------------- 다른 모듈이 쓰는 면
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public void lock(UUID recordId) {
     mapper.lineSeqForUpdate(recordId);
-  }
-
-  @Override
-  @Transactional(propagation = Propagation.MANDATORY)
-  public @Nullable Snapshot find(UUID recordId, @Nullable Integer version) {
-    RecordRow row = mapper.record(recordId, version);
-    KindRule rule = row == null ? null : mapper.kindRule(row.projectId(), row.kind());
-    if (row == null || rule == null) {
-      return null;
-    }
-    RecordView view = view(row, true);
-    return new Snapshot(
-        row.id(),
-        row.projectId(),
-        row.kind(),
-        row.version(),
-        row.latestVersion(),
-        row.approvedVersion(),
-        row.trashedAt() != null,
-        row.title(),
-        view.fieldValues(),
-        rule.action(),
-        row.description(),
-        row.gitLink());
-  }
-
-  @Override
-  public @Nullable HeadTable headTable(String kind) {
-    KindDefinition definition = kinds.find(kind);
-    KindDefinition.HeadStore store = definition == null ? null : definition.store();
-    return store == null ? null : new HeadTable(store.table(), store.columns());
   }
 
   @Override
@@ -1614,30 +1534,6 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     }
   }
 
-  @Override
-  public @Nullable KindTraits kindTraits(String kind) {
-    KindDefinition definition = kinds.find(kind);
-    return definition == null
-        ? null
-        : new KindTraits(definition.canAssign(), definition.canRequestApproval());
-  }
-
-  @Override
-  @Transactional(propagation = Propagation.MANDATORY)
-  public List<LastChange> lastChanges(
-      UUID projectId, @Nullable String kind, @Nullable OffsetDateTime after, int limit) {
-    return mapper.lastChanges(projectId, kind, after, Math.max(1, Math.min(limit, 500))).stream()
-        .map(row ->
-            new LastChange(
-                row.id(),
-                row.kind(),
-                row.no(),
-                row.latestVersion(),
-                row.changedAt(),
-                row.trashed()))
-        .toList();
-  }
-
   /** 종류 규칙 한 줄과 번호 발급 줄을 넣는다 — 이미 있으면 그대로 */
   private void insertRule(
       UUID organizationId, UUID projectId, String kind, KindDefinition.Rule rule) {
@@ -1674,7 +1570,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
   public AreaPage areas(
       CurrentAccount current, UUID projectId, boolean includeDiscarded, @Nullable String use) {
     scope.organization(current.organizationId());
-    requireVisible(current, projectId);
+    visibility.requireVisible(current, projectId);
     Set<String> shown = use == null ? null : AREA_USES.get(use);
     if (use != null && shown == null) {
       throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/use", "목록 조건의 값이 맞지 않습니다");
@@ -1690,7 +1586,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
         assignments.current(rows.stream().map(RecordRow::id).toList());
     List<AreaItem> items = new ArrayList<>();
     for (RecordRow row : rows) {
-      RecordView view = view(row, false);
+      RecordView view = recordViews.view(row, false);
       Object status = view.fieldValues().get(AREA_STATUS);
       boolean approvedHere =
           row.approvedVersion() != null && row.approvedVersion() == row.version();
@@ -1717,77 +1613,6 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
               assigned.containsKey(row.id()) ? assigned.get(row.id()).memberId() : null));
     }
     return new AreaPage(items, items.size(), 1, Math.max(items.size(), 1));
-  }
-
-  @Transactional(readOnly = true)
-  public RecordView get(CurrentAccount current, UUID recordId) {
-    return get(current, recordId, null);
-  }
-
-  /** 지금 버전(version이 없으면)이나 그 버전 하나 — 없는 버전은 404. 승인본 버전은 기록의 것 그대로 */
-  @Override
-  @Transactional(readOnly = true)
-  public RecordView get(CurrentAccount current, UUID recordId, @Nullable Integer version) {
-    return AuditLog.attempt(
-        audit, current, "P-VIEW-CONTENT", recordId, () -> getWork(current, recordId, version));
-  }
-
-  private RecordView getWork(CurrentAccount current, UUID recordId, @Nullable Integer version) {
-    scope.organization(current.organizationId());
-    return view(visible(current, recordId, version), true);
-  }
-
-  /** 두 판 비교(from → to) — 없는 버전은 404 */
-  @Override
-  @Transactional(readOnly = true)
-  public Comparison compare(CurrentAccount current, UUID recordId, int fromVersion, int toVersion) {
-    return AuditLog.attempt(
-        audit,
-        current,
-        "P-VIEW-CONTENT",
-        recordId,
-        () -> {
-          scope.organization(current.organizationId());
-          RecordView from = view(visible(current, recordId, fromVersion), true);
-          RecordView to = view(visible(current, recordId, toVersion), true);
-          return new Comparison(
-              VersionDiff.between(from, to), fromVersion, toVersion, to.approvedVersion());
-        });
-  }
-
-  @Override
-  @Transactional(readOnly = true)
-  public RecordPage list(
-      CurrentAccount current,
-      UUID projectId,
-      @Nullable String kind,
-      boolean withLines,
-      boolean trash,
-      Map<String, @Nullable String> unsupported,
-      @Nullable String search,
-      @Nullable List<String> filter,
-      @Nullable String sort,
-      @Nullable String group,
-      int page,
-      int size) {
-    scope.organization(current.organizationId());
-    requireVisible(current, projectId);
-    // 계약에 있으나 아직 서버가 거르지 않는 조건은 거른 것처럼 보이지 않게 거부한다
-    for (Map.Entry<String, @Nullable String> condition : unsupported.entrySet()) {
-      String value = condition.getValue();
-      if (value != null && !value.isBlank()) {
-        throw MlaaException.field(
-            ErrorCode.VALUE_CHECK_FAILED, "/" + condition.getKey(), "이 목록에서 아직 지원하지 않는 조건입니다");
-      }
-    }
-    ListConditions conditions =
-        ListConditions.of(search, filter, sort, group, page, size, RECORD_SORT);
-    List<RecordView> items = views(mapper.records(projectId, kind, trash, conditions), withLines);
-    return new RecordPage(
-        items,
-        mapper.countRecords(projectId, kind, trash, conditions),
-        conditions.page(),
-        conditions.size());
   }
 
   @Override
@@ -1848,7 +1673,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       List<String> qualityAreas,
       @Nullable UUID parentId) {
     scope.organization(current.organizationId());
-    requireVisible(current, projectId);
+    visibility.requireVisible(current, projectId);
     choice(classification, Set.of("기능", "비기능", "미정"));
     releaseChoice(release);
     choice(moscow, Set.of("필수", "권장", "선택", "제외"));
@@ -1936,20 +1761,20 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     String needle = search == null || search.isBlank() ? null : search.toLowerCase(Locale.ROOT);
     // 줄 · 줄 수는 쪽의 줄을 모아 줄 표마다 한 번씩 읽는다(찾기의 찾은 곳도 같은 줄로)
     Map<RecordVersionKey, Map<String, List<Map<String, Object>>>> loaded =
-        withLines || needle != null ? lineSets(rows) : Map.of();
+        withLines || needle != null ? recordViews.lineSets(rows) : Map.of();
     Map<RecordVersionKey, Map<String, Integer>> counts =
-        withLines || needle != null ? sizes(loaded) : lineCounts(rows);
-    Map<RecordVersionKey, Map<String, Object>> heads = headValues(rows);
+        withLines || needle != null ? RecordViews.sizes(loaded) : recordViews.lineCounts(rows);
+    Map<RecordVersionKey, Map<String, Object>> heads = recordViews.headValues(rows);
     List<RecordView> views =
         rows.stream()
             .map(row ->
                 requirementView(
                     row,
-                    view(
+                    recordViews.view(
                         row,
                         withLines,
-                        counts.getOrDefault(key(row), Map.of()),
-                        withLines ? loaded.getOrDefault(key(row), Map.of()) : null,
+                        counts.getOrDefault(RecordViews.key(row), Map.of()),
+                        withLines ? loaded.getOrDefault(RecordViews.key(row), Map.of()) : null,
                         heads)))
             .toList();
     Set<UUID> assigned = new LinkedHashSet<>(ids);
@@ -1999,7 +1824,9 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
                   ? null
                   : matches(
                       row,
-                      loaded.getOrDefault(key(row), Map.of()).getOrDefault(LINES, List.of()),
+                      loaded
+                          .getOrDefault(RecordViews.key(row), Map.of())
+                          .getOrDefault(LINES, List.of()),
                       needle)));
     }
     return items;
@@ -2065,6 +1892,55 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
         item.trashedById());
   }
 
+  // ---------------------------------------------------------------- 종류 무관 읽기(읽기 입구에 넘김)
+
+  @Transactional(readOnly = true)
+  public RecordView get(CurrentAccount current, UUID recordId) {
+    return queries.get(current, recordId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public RecordView get(CurrentAccount current, UUID recordId, @Nullable Integer version) {
+    return queries.get(current, recordId, version);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Comparison compare(CurrentAccount current, UUID recordId, int fromVersion, int toVersion) {
+    return queries.compare(current, recordId, fromVersion, toVersion);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public RecordPage list(
+      CurrentAccount current,
+      UUID projectId,
+      @Nullable String kind,
+      boolean withLines,
+      boolean trash,
+      Map<String, @Nullable String> unsupported,
+      @Nullable String search,
+      @Nullable List<String> filter,
+      @Nullable String sort,
+      @Nullable String group,
+      int page,
+      int size) {
+    return queries.list(
+        current,
+        projectId,
+        kind,
+        withLines,
+        trash,
+        unsupported,
+        search,
+        filter,
+        sort,
+        group,
+        page,
+        size);
+  }
+
   @Override
   @Transactional(readOnly = true)
   public VersionPage versions(
@@ -2077,173 +1953,30 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       @Nullable String group,
       int page,
       int size) {
-    scope.organization(current.organizationId());
-    visible(current, recordId, null);
-    if (versionRecordId != null && !versionRecordId.equals(recordId)) {
-      throw MlaaException.field(ErrorCode.VALUE_CHECK_FAILED, "/rec_id", "버전의 기록은 경로의 기록과 같아야 합니다");
-    }
-    ListConditions conditions =
-        ListConditions.of(search, filter, sort, group, page, size, VERSION_SORT);
-    List<VersionItem> items =
-        mapper.versions(recordId, conditions).stream()
-            .map(row ->
-                new VersionItem(
-                    row.version(),
-                    row.accountId(),
-                    row.at(),
-                    row.origin(),
-                    row.proposalId(),
-                    row.importRunId(),
-                    row.approved(),
-                    row.archived()))
-            .toList();
-    return new VersionPage(
-        items, mapper.countVersions(recordId, conditions), conditions.page(), conditions.size());
+    return queries.versions(
+        current, recordId, versionRecordId, search, filter, sort, group, page, size);
   }
 
-  /** 기록이 든 프로젝트의 내용을 볼 수 없으면 없는 것으로 답한다 */
-  private RecordRow visible(CurrentAccount current, UUID recordId, @Nullable Integer version) {
-    RecordRow row = mapper.record(recordId, version);
-    if (row == null || !permissions.allowed(current, "P-VIEW-CONTENT", row.projectId())) {
-      audit.denied(current, "P-VIEW-CONTENT", recordId, DenyReason.NOT_VISIBLE);
-      throw new MlaaException(ErrorCode.NOT_VISIBLE).audited();
-    }
-    return row;
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public @Nullable Snapshot find(UUID recordId, @Nullable Integer version) {
+    return queries.find(recordId, version);
   }
 
-  /** 프로젝트가 이 조직에 없거나 내용을 볼 수 없으면 없는 것으로 답한다 */
-  private void requireVisible(CurrentAccount current, UUID projectId) {
-    if (!mapper.projectExists(projectId)
-        || !permissions.allowed(current, "P-VIEW-CONTENT", projectId)) {
-      audit.denied(current, "P-VIEW-CONTENT", projectId, DenyReason.NOT_VISIBLE);
-      throw new MlaaException(ErrorCode.NOT_VISIBLE).audited();
-    }
+  @Override
+  public @Nullable HeadTable headTable(String kind) {
+    return queries.headTable(kind);
   }
 
-  private RecordView view(RecordRow row, boolean withLines) {
-    return view(row, withLines, null, null, headValues(List.of(row)));
+  @Override
+  public @Nullable KindTraits kindTraits(String kind) {
+    return queries.kindTraits(kind);
   }
 
-  /** 기록 한 버전의 보기 — 미리 센 줄 수(counted)나 미리 읽은 줄(loaded)이 있으면 그것을 쓴다. 머리 표 값(heads)은 늘 미리 읽어 준다 */
-  private RecordView view(
-      RecordRow row,
-      boolean withLines,
-      @Nullable Map<String, Integer> counted,
-      @Nullable Map<String, List<Map<String, Object>>> loaded,
-      Map<RecordVersionKey, Map<String, Object>> heads) {
-    Map<String, Object> values =
-        new LinkedHashMap<>(json.readValue(row.fieldValues(), new TypeReference<>() {}));
-    KindDefinition definition = kinds.find(row.kind());
-    if (definition != null) {
-      // 머리 표가 있는 종류 — 머리 표의 값을 붙여 값 묶음 하나로 돌려준다
-      values = HeadStores.merged(definition, key(row), values, heads);
-    }
-    Map<String, Integer> counts = new LinkedHashMap<>();
-    if (definition != null) {
-      for (KindDefinition.LineArray array : definition.arrays()) {
-        if (withLines) {
-          List<Map<String, Object>> lines =
-              loaded != null
-                  ? loaded.getOrDefault(array.name(), List.of())
-                  : lineStores.read(array, row.id(), row.version());
-          values.put(array.name(), lines);
-          counts.put(array.name(), lines.size());
-        } else if (counted != null) {
-          counts.put(array.name(), counted.getOrDefault(array.name(), 0));
-        }
-      }
-      if (!withLines && counted == null && !definition.arrays().isEmpty()) {
-        counts.putAll(lineCounts(List.of(row)).getOrDefault(key(row), Map.of()));
-      }
-    }
-    Integer approved = row.approvedVersion();
-    String state = "초안";
-    if (approved != null) {
-      state = approved == row.latestVersion() ? "승인" : "승인 뒤 고침";
-    }
-    return new RecordView(
-        row.id(),
-        row.kind(),
-        row.no(),
-        row.title(),
-        row.version(),
-        approved,
-        state,
-        values,
-        row.at(),
-        row.accountId(),
-        counts,
-        row.description(),
-        row.gitLink(),
-        row.trashedAt(),
-        row.trashedById());
-  }
-
-  private static RecordVersionKey key(RecordRow row) {
-    return new RecordVersionKey(row.id(), row.version());
-  }
-
-  /** 여러 기록 버전의 딸린 줄 수 — 줄 표마다 한 번씩 센다(그 종류에 줄 배열이 있을 때만 싣는다) */
-  private Map<RecordVersionKey, Map<String, Integer>> lineCounts(List<RecordRow> rows) {
-    List<Map.Entry<RecordVersionKey, KindDefinition>> versions = new ArrayList<>();
-    for (RecordRow row : rows) {
-      KindDefinition definition = kinds.find(row.kind());
-      if (definition != null && !definition.arrays().isEmpty()) {
-        versions.add(Map.entry(key(row), definition));
-      }
-    }
-    return versions.isEmpty() ? Map.of() : lineStores.counts(versions);
-  }
-
-  /** 여러 기록 버전의 머리 표 값 — 머리 표마다 한 번씩 읽는다(머리 표가 있는 종류만) */
-  private Map<RecordVersionKey, Map<String, Object>> headValues(List<RecordRow> rows) {
-    List<Map.Entry<RecordVersionKey, KindDefinition>> versions = new ArrayList<>();
-    for (RecordRow row : rows) {
-      KindDefinition definition = kinds.find(row.kind());
-      if (definition != null && definition.store() != null) {
-        versions.add(Map.entry(key(row), definition));
-      }
-    }
-    return versions.isEmpty() ? Map.of() : headStores.read(versions);
-  }
-
-  /** 여러 기록 버전의 딸린 줄 — 줄 표마다 한 번씩 읽는다 */
-  private Map<RecordVersionKey, Map<String, List<Map<String, Object>>>> lineSets(
-      List<RecordRow> rows) {
-    List<Map.Entry<RecordVersionKey, KindDefinition>> versions = new ArrayList<>();
-    for (RecordRow row : rows) {
-      KindDefinition definition = kinds.find(row.kind());
-      if (definition != null && !definition.arrays().isEmpty()) {
-        versions.add(Map.entry(key(row), definition));
-      }
-    }
-    return versions.isEmpty() ? Map.of() : lineStores.readMany(versions);
-  }
-
-  /** 읽은 줄에서 배열마다 줄 수 */
-  private static Map<RecordVersionKey, Map<String, Integer>> sizes(
-      Map<RecordVersionKey, Map<String, List<Map<String, Object>>>> loaded) {
-    Map<RecordVersionKey, Map<String, Integer>> sizes = new LinkedHashMap<>();
-    loaded.forEach((key, arrays) -> {
-      Map<String, Integer> counts = new LinkedHashMap<>();
-      arrays.forEach((name, lines) -> counts.put(name, lines.size()));
-      sizes.put(key, counts);
-    });
-    return sizes;
-  }
-
-  /** 여러 줄의 보기 — 줄 수나 줄을 줄 표마다 한 번에 읽는다(쪽 크기만큼 질의하지 않는다) */
-  private List<RecordView> views(List<RecordRow> rows, boolean withLines) {
-    Map<RecordVersionKey, Map<String, Object>> heads = headValues(rows);
-    if (withLines) {
-      Map<RecordVersionKey, Map<String, List<Map<String, Object>>>> lines = lineSets(rows);
-      return rows.stream()
-          .map(row -> view(row, true, null, lines.getOrDefault(key(row), Map.of()), heads))
-          .toList();
-    }
-    Map<RecordVersionKey, Map<String, Integer>> counts = lineCounts(rows);
-    return rows.stream()
-        .map(row -> view(row, false, counts.getOrDefault(key(row), Map.of()), null, heads))
-        .toList();
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public List<LastChange> lastChanges(
+      UUID projectId, @Nullable String kind, @Nullable OffsetDateTime after, int limit) {
+    return queries.lastChanges(projectId, kind, after, limit);
   }
 }

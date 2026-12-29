@@ -35,6 +35,9 @@ final class RecordViews {
     return view(row, withLines, null, null, headValues(List.of(row)));
   }
 
+  // 요구 · 기능 영역 읽기를 기록 엔진 밖으로 옮긴 뒤 view · views만 남기고 좁힌다
+  // (아래 넓은 면 — 미리 읽은 맵을 받는 view · key · lineCounts · headValues · lineSets · sizes)
+
   /** 기록 한 버전의 보기 — 미리 센 줄 수(counted)나 미리 읽은 줄(loaded)이 있으면 그것을 쓴다. 머리 표 값(heads)은 늘 미리 읽어 준다 */
   RecordView view(
       RecordRow row,

@@ -2,12 +2,14 @@ package dev.mlaa.foundation.records;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.mlaa.foundation.audit.api.AuditActor;
 import dev.mlaa.foundation.audit.api.AuditEntry;
 import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.changerequest.service.TraceLinkService;
 import dev.mlaa.global.config.AuthProperties;
 import dev.mlaa.global.config.SessionProperties;
 import dev.mlaa.global.testing.CapturingMail;
@@ -18,6 +20,7 @@ import jakarta.servlet.http.Cookie;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -58,6 +61,7 @@ class RecordWriteRaceIntegrationTests {
   @Autowired PlatformTransactionManager transactions;
   @Autowired DataSource dataSource;
   @MockitoSpyBean AuditLog audit;
+  @MockitoSpyBean TraceLinkService links;
 
   private final ExecutorService pool = Executors.newFixedThreadPool(2);
   private static final ThreadLocal<Hold> HOLDING = new ThreadLocal<>();
@@ -68,6 +72,17 @@ class RecordWriteRaceIntegrationTests {
 
   /** 세워 둘 요청 하나 — 본 처리를 마치고 커밋하기 전에 선다 */
   private static final class Hold {
+    /** 참 = 첫 참조 맞추기 호출 앞에 선다(일괄 쓰기의 중간), 거짓 = 허용 감사 자리(본 처리 뒤 · 커밋 전) */
+    final boolean atSync;
+
+    Hold() {
+      this(false);
+    }
+
+    Hold(boolean atSync) {
+      this.atSync = atSync;
+    }
+
     final CountDownLatch reached = new CountDownLatch(1);
     final CountDownLatch release = new CountDownLatch(1);
     volatile int pid;
@@ -96,16 +111,31 @@ class RecordWriteRaceIntegrationTests {
             doAnswer(
                     invocation -> {
                       invocation.callRealMethod();
-                      Hold hold = HOLDING.get();
-                      if (hold != null && hold.reached.getCount() > 0) {
-                        hold.pid = backendPid();
-                        hold.reached.countDown();
-                        hold.release.await(30, TimeUnit.SECONDS);
-                      }
+                      stand(false);
                       return null;
                     })
                 .when(audit)
                 .allowed(any(AuditActor.class), any(AuditEntry.class)));
+    // 참조 맞추기는 트랜잭션 안에서만 불린다(MANDATORY) — 심기도 트랜잭션 안에서 한다
+    new TransactionTemplate(transactions)
+        .executeWithoutResult(status ->
+            doAnswer(
+                    invocation -> {
+                      stand(true);
+                      return invocation.callRealMethod();
+                    })
+                .when(links)
+                .sync(any(), any(), anyInt(), any()));
+  }
+
+  /** 이 스레드가 세울 요청이고 그 자리이면 처음 한 번 선다 */
+  private void stand(boolean atSync) throws Exception {
+    Hold hold = HOLDING.get();
+    if (hold != null && hold.atSync == atSync && hold.reached.getCount() > 0) {
+      hold.pid = backendPid();
+      hold.reached.countDown();
+      hold.release.await(30, TimeUnit.SECONDS);
+    }
   }
 
   @AfterEach
@@ -163,6 +193,11 @@ class RecordWriteRaceIntegrationTests {
   }
 
   private String requirement(String title) throws Exception {
+    return requirement(title, area);
+  }
+
+  /** 그 기능 영역을 가리키는 요구 */
+  private String requirement(String title, String group) throws Exception {
     return flows
         .body(
             mvc.perform(
@@ -172,11 +207,53 @@ class RecordWriteRaceIntegrationTests {
                         {"kind":"요구","title":"%s","field_values":{"req.class":"기능","req.status":"후보",
                          "req.group":"%s","req.order":1}}
                         """
-                            .formatted(title, area),
+                            .formatted(title, group),
                         admin))
                 .andExpect(status().isCreated()))
         .path("id")
         .asString();
+  }
+
+  private static String requirementValues(String group) {
+    return "{\"req.class\":\"기능\",\"req.status\":\"후보\",\"req.group\":\"%s\",\"req.order\":1}"
+        .formatted(group);
+  }
+
+  /** 요구가 가리키는 기능 영역을 바꾼다 */
+  private MockHttpServletResponse move(String record, int base, String group) throws Exception {
+    return mvc.perform(
+            flows.put(
+                "/api/v1/records/" + record,
+                "{\"base_version\":%d,\"title\":\"옮긴 요구\",\"field_values\":%s}"
+                    .formatted(base, requirementValues(group)),
+                admin))
+        .andReturn()
+        .getResponse();
+  }
+
+  /** 일괄 쓰기(전부 아니면 없음) */
+  private MockHttpServletResponse batch(List<String> items) throws Exception {
+    return mvc.perform(
+            flows.write(
+                "/api/v1/projects/" + project + "/records:batch",
+                "{\"mode\":\"전부 아니면 없음\",\"items\":[%s]}".formatted(String.join(",", items)),
+                admin))
+        .andReturn()
+        .getResponse();
+  }
+
+  private static String editAreaItem(String key, String record, int base) {
+    return ("{\"op\":\"고치기\",\"client_key\":\"%s\",\"record_id\":\"%s\",\"base_version\":%d,"
+            + "\"title\":\"고친 영역\",\"field_values\":{\"rg.status\":\"후보\"}}")
+        .formatted(key, record, base);
+  }
+
+  /** 살아 있는 기록에서 휴지통의 기록으로 가는 열린 추적 링크의 수 */
+  private long liveToTrashed() throws Exception {
+    return count(
+        "select count(*) from mlaa.trace_link l join mlaa.record f on f.id = l.from_id"
+            + " join mlaa.record t on t.id = l.to_id where l.ended_at is null"
+            + " and f.trashed_at is null and t.trashed_at is not null");
   }
 
   private long count(String sql) throws Exception {
@@ -296,5 +373,131 @@ class RecordWriteRaceIntegrationTests {
     assertThat(waited).as("고치기가 꺼내기의 잠금을 기다림").isTrue();
     assertThat(latest(record)).isEqualTo(2);
     assertThat(trashed(record)).isFalse();
+  }
+
+  @Test
+  @DisplayName("[0023 11-4] 기능 영역을 휴지통에 넣는 중에 그 영역을 가리키게 고친 요구는 저장하지 않는다")
+  void 영역을_휴지통에_넣는_중에_가리키게_고치기() throws Exception {
+    String target = flows.functionArea(admin, project);
+    String record = requirement("옮길 요구");
+    Hold hold = new Hold();
+    Future<MockHttpServletResponse> removing = held(hold, () -> remove(target, 1));
+    Future<MockHttpServletResponse> moving = pool.submit(() -> move(record, 1, target));
+    boolean waited = waitsOn(hold, moving);
+    hold.release.countDown();
+    MockHttpServletResponse removed = removing.get(30, TimeUnit.SECONDS);
+    MockHttpServletResponse moved = moving.get(30, TimeUnit.SECONDS);
+
+    assertThat(removed.getStatus()).as(removed.getContentAsString()).isEqualTo(200);
+    assertThat(waited).as("고치기가 영역 잠금을 기다림").isTrue();
+    assertThat(moved.getStatus()).as(moved.getContentAsString()).isEqualTo(422);
+    assertThat(moved.getContentAsString()).contains("이 프로젝트의 요구사항 문서 기록이어야 합니다");
+    assertThat(latest(record)).isEqualTo(1);
+    assertThat(liveToTrashed()).isZero();
+  }
+
+  @Test
+  @DisplayName("[0023 11-4] 기능 영역을 휴지통에 넣는 중에 그 영역을 가리키는 요구를 꺼내지 않는다")
+  void 영역을_휴지통에_넣는_중에_가리키는_요구_꺼내기() throws Exception {
+    String target = flows.functionArea(admin, project);
+    String record = requirement("꺼낼 요구", target);
+    assertThat(remove(record, 1).getStatus()).isEqualTo(200);
+    Hold hold = new Hold();
+    Future<MockHttpServletResponse> removing = held(hold, () -> remove(target, 1));
+    Future<MockHttpServletResponse> restoring = pool.submit(() -> restore(record, 1));
+    boolean waited = waitsOn(hold, restoring);
+    hold.release.countDown();
+    MockHttpServletResponse removed = removing.get(30, TimeUnit.SECONDS);
+    MockHttpServletResponse restored = restoring.get(30, TimeUnit.SECONDS);
+
+    assertThat(removed.getStatus()).as(removed.getContentAsString()).isEqualTo(200);
+    assertThat(restored.getStatus()).as(restored.getContentAsString()).isEqualTo(422);
+    assertThat(waited).as("꺼내기가 영역 잠금을 기다림").isTrue();
+    assertThat(restored.getContentAsString()).contains("이 프로젝트의 요구사항 문서 기록이어야 합니다");
+    assertThat(trashed(record)).isTrue();
+    assertThat(liveToTrashed()).isZero();
+  }
+
+  @Test
+  @DisplayName("[0023 11-4] 요구를 휴지통에서 꺼내는 중에 그 요구가 가리키는 영역을 휴지통에 넣지 않는다")
+  void 요구를_꺼내는_중에_가리키는_영역_넣기() throws Exception {
+    String target = flows.functionArea(admin, project);
+    String record = requirement("꺼낼 요구", target);
+    assertThat(remove(record, 1).getStatus()).isEqualTo(200);
+    Hold hold = new Hold();
+    Future<MockHttpServletResponse> restoring = held(hold, () -> restore(record, 1));
+    Future<MockHttpServletResponse> removing = pool.submit(() -> remove(target, 1));
+    boolean waited = waitsOn(hold, removing);
+    hold.release.countDown();
+    MockHttpServletResponse restored = restoring.get(30, TimeUnit.SECONDS);
+    MockHttpServletResponse removed = removing.get(30, TimeUnit.SECONDS);
+
+    assertThat(restored.getStatus()).as(restored.getContentAsString()).isEqualTo(200);
+    assertThat(removed.getStatus()).as(removed.getContentAsString()).isEqualTo(422);
+    assertThat(waited).as("영역 넣기가 꺼내기의 영역 잠금을 기다림").isTrue();
+    assertThat(removed.getContentAsString()).contains("가리키는 요구 1건");
+    assertThat(trashed(target)).isFalse();
+    assertThat(liveToTrashed()).isZero();
+  }
+
+  @Test
+  @DisplayName("[0023 11-14] 일괄 쓰기의 앞 건이 번호를 쥔 동안 영역을 가리키는 요구 만들기는 기다렸다 둘 다 저장한다")
+  void 일괄_쓰기_중간에_영역을_가리키는_요구_만들기() throws Exception {
+    String target = flows.functionArea(admin, project);
+    String create =
+        "{\"op\":\"만들기\",\"client_key\":\"new\",\"kind\":\"요구\",\"title\":\"일괄 요구\",\"field_values\":%s}"
+            .formatted(requirementValues(area));
+    Hold hold = new Hold(true);
+    Future<MockHttpServletResponse> batching =
+        held(hold, () -> batch(List.of(create, editAreaItem("area", target, 1))));
+    Future<MockHttpServletResponse> creating =
+        pool.submit(() ->
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/projects/" + project + "/records",
+                        "{\"kind\":\"요구\",\"title\":\"영역을 가리키는 요구\",\"field_values\":%s}"
+                            .formatted(requirementValues(target)),
+                        admin))
+                .andReturn()
+                .getResponse());
+    boolean waited = waitsOn(hold, creating);
+    hold.release.countDown();
+    MockHttpServletResponse batched = batching.get(30, TimeUnit.SECONDS);
+    MockHttpServletResponse created = creating.get(30, TimeUnit.SECONDS);
+
+    assertThat(waited).as("만들기가 일괄 쓰기의 번호 잠금을 기다림").isTrue();
+    assertThat(batched.getStatus()).as(batched.getContentAsString()).isEqualTo(201);
+    assertThat(created.getStatus()).as(created.getContentAsString()).isEqualTo(201);
+    assertThat(latest(target)).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("[0023 11-16] 꺼내기와 같은 두 기록을 고치는 일괄 쓰기가 교착하면 한쪽은 409이고 일괄은 전부 되돌린다")
+  void 꺼내기와_일괄_고치기의_교착() throws Exception {
+    String target = flows.functionArea(admin, project);
+    String record = requirement("꺼낼 요구", target);
+    assertThat(remove(record, 1).getStatus()).isEqualTo(200);
+    String editRecord =
+        ("{\"op\":\"고치기\",\"client_key\":\"req\",\"record_id\":\"%s\",\"base_version\":1,"
+                + "\"title\":\"고친 요구\",\"field_values\":%s}")
+            .formatted(record, requirementValues(target));
+    Hold hold = new Hold(true);
+    Future<MockHttpServletResponse> batching =
+        held(hold, () -> batch(List.of(editAreaItem("area", target, 1), editRecord)));
+    Future<MockHttpServletResponse> restoring = pool.submit(() -> restore(record, 1));
+    boolean waited = waitsOn(hold, restoring);
+    hold.release.countDown();
+    MockHttpServletResponse batched = batching.get(60, TimeUnit.SECONDS);
+    MockHttpServletResponse restored = restoring.get(60, TimeUnit.SECONDS);
+
+    assertThat(waited).as("꺼내기가 일괄 쓰기의 영역 잠금을 기다림").isTrue();
+    // 꺼내기가 이기면 꺼냄 200 · 일괄 409, 일괄이 이기면 꺼내기 409 · 일괄은 휴지통의 요구라 422
+    assertThat(List.of(restored.getStatus(), batched.getStatus()))
+        .as("%s / %s", restored.getContentAsString(), batched.getContentAsString())
+        .isIn(List.of(200, 409), List.of(409, 422));
+    assertThat(latest(target)).as("일괄은 전부 되돌림").isEqualTo(1);
+    assertThat(latest(record)).isEqualTo(1);
+    assertThat(trashed(record)).isEqualTo(restored.getStatus() != 200);
+    assertThat(liveToTrashed()).isZero();
   }
 }

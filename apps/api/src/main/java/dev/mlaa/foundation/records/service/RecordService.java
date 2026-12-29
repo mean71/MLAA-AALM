@@ -389,6 +389,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             List<LineKey> keys =
                 writeVersion(
                     current,
+                    projectId,
                     id,
                     1,
                     checkedTitle,
@@ -552,6 +553,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             List<LineKey> keys =
                 writeVersion(
                     current,
+                    latest.projectId(),
                     recordId,
                     version,
                     checkedTitle,
@@ -720,6 +722,35 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     }
   }
 
+  /** 참조 맞추기 뒤 다시 확인 — 검증 단계와 같은 검사를 대상이 잠긴 뒤에 한 번 더 한다(그사이 휴지통에 간 대상을 막는다) */
+  private void requireRefsAfterLink(
+      UUID projectId, KindDefinition definition, KindValidator.Validated values) {
+    requireRefs(projectId, definition, values);
+  }
+
+  /** 휴지통 꺼내기의 참조 확인 — 가리키는 대상을 칸 차례대로 공유 잠금으로 잡으며 본다(꺼내는 중에 대상이 휴지통에 가지 못한다) */
+  private void requireRefsLocked(
+      UUID projectId, KindDefinition definition, KindValidator.Validated values) {
+    for (KindDefinition.Field field : definition.fields()) {
+      String refKind = field.refKind();
+      Object value = values.scalars().get(field.key());
+      if (field.type().equals("member")
+          && value instanceof String memberId
+          && !mapper.memberExists(UUID.fromString(memberId))) {
+        throw MlaaException.field(
+            ErrorCode.VALUE_CHECK_FAILED, "/field_values/" + field.key(), "이 조직의 구성원이어야 합니다");
+      }
+      if (refKind != null
+          && value instanceof String id
+          && mapper.refExistsForShare(projectId, UUID.fromString(id), refKind) == null) {
+        throw MlaaException.field(
+            ErrorCode.VALUE_CHECK_FAILED,
+            "/field_values/" + field.key(),
+            "이 프로젝트의 " + refKind + " 기록이어야 합니다");
+      }
+    }
+  }
+
   /** 그 종류의 고유 검사(있으면) — 가리키는 칸의 검사를 지난 값에만 부른다. 보낸 계정이 없는 길(미리 검증 · 승인된 변경 요청의 반영)은 값 검사만 한다. */
   private void requireKindChecks(
       @Nullable CurrentAccount current,
@@ -763,6 +794,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
   /** 버전 한 줄과 그 버전의 머리 표 줄 · 딸린 줄을 넣는다 — 새 줄의 짝을 돌려준다 */
   private List<LineKey> writeVersion(
       CurrentAccount current,
+      UUID projectId,
       UUID recordId,
       int version,
       String title,
@@ -795,6 +827,8 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       }
     }
     references.sync(current.organizationId(), recordId, version, refs);
+    // 새로 잇는 대상은 참조 맞추기가 공유 잠금으로 잡았다 — 그 아래서 휴지통에 가지 않았는지 다시 본다
+    requireRefsAfterLink(projectId, definition, values);
     // 재확인 대상은 판이 승인본이 될 때만 연다(직접 승인 · 승인본 변경 반영 — approved). 초안 고치기는 만들지 않는다
     // 딸린 줄 — 줄 배열마다 종류 정의가 적은 줄 표에 넣는다. 줄 ID는 기록 하나에 한 차례(배열과 무관)로 매긴다
     List<LineKey> keys = new ArrayList<>();
@@ -967,6 +1001,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             int version = latest.latestVersion() + 1;
             writeVersion(
                 current,
+                latest.projectId(),
                 recordId,
                 version,
                 title(latest.title()),
@@ -1045,7 +1080,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             if (latest.trashedAt() != null) {
               untrash = true;
               KindValidator.Validated kept = KindValidator.validate(definition, values);
-              requireRefs(latest.projectId(), definition, kept);
+              requireRefsLocked(latest.projectId(), definition, kept);
               requireKindChecks(current, latest.projectId(), recordId, definition, kept);
               return;
             }
@@ -1075,6 +1110,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             int version = latest.latestVersion() + 1;
             writeVersion(
                 current,
+                latest.projectId(),
                 recordId,
                 version,
                 title(latest.title()),
@@ -1220,6 +1256,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
             List<LineKey> keys =
                 writeVersion(
                     current,
+                    latest.projectId(),
                     recordId,
                     version,
                     title(target.title()),
@@ -1417,6 +1454,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     // 변경 요청이 바꾸지 않는 버전 칸(설명 · Git 링크)은 앞 버전 그대로
     writeVersion(
         current,
+        latest.projectId(),
         recordId,
         version,
         title(title),
@@ -1445,6 +1483,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     values.put(AREA_STATUS, "후보");
     writeVersion(
         current,
+        projectId,
         id,
         1,
         "공통",

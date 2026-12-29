@@ -139,6 +139,10 @@ public interface RecordMapper {
   boolean refExists(
       @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("kind") String kind);
 
+  /** {@link #refExists}와 같은 조건의 기록을 공유 잠금으로 잡고 그 ID를, 없거나 휴지통에 있으면 null(잠그지 않음) */
+  @Nullable UUID refExistsForShare(
+      @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("kind") String kind);
+
   /** 이 조직의 구성원인가(떠난 구성원도 구성원이다 — 옛 기록이 가리킨 채 남는다) */
   boolean memberExists(@Param("memberId") UUID memberId);
 

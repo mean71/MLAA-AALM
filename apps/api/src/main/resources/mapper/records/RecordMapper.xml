@@ -43,6 +43,13 @@
       where id = #{id} and project_id = #{projectId} and kind = #{kind} and trashed_at is null)
   </select>
 
+  <!-- 잠근 뒤 다시 본다 — 휴지통에 넣는 중이면 그 커밋을 기다렸다가 조건에서 빠진다 -->
+  <select id="refExistsForShare" resultType="java.util.UUID">
+    select id from mlaa.record
+    where id = #{id} and project_id = #{projectId} and kind = #{kind} and trashed_at is null
+    for share
+  </select>
+
   <select id="memberExists" resultType="boolean">
     select exists (select 1 from mlaa.member where id = #{memberId})
   </select>

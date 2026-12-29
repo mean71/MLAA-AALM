@@ -93,6 +93,7 @@ final class EditStep implements WriteStep<Saved> {
         request.fieldValues() == null
             ? views.view(latest, true).fieldValues()
             : request.fieldValues();
+    Map<String, Object> base = given;
     if (changes != null) {
       // 칸 경로 변경 — 잠근 지금 값에 얹는다(변경 요청과 같은 꼴)
       FieldChanges.Applied applied =
@@ -101,6 +102,9 @@ final class EditStep implements WriteStep<Saved> {
       given = applied.values();
     }
     checkedTitle = KindInput.title(givenTitle);
+    if (changes != null) {
+      input.forChangesUpdate(definition, given, base);
+    }
     if (request.fieldValues() != null) {
       given =
           input.forValuesUpdate(

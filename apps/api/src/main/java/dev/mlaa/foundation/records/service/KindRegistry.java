@@ -105,6 +105,14 @@ public class KindRegistry {
           throw new IllegalStateException(
               where + ": 줄의 칸에는 처음 값 · 날짜 · 구성원 형을 쓰지 않는다 — " + field.key());
         }
+        // 새 줄은 처음 값을 미리 넣지 않는다 — 칸 속성은 값 묶음의 칸에만
+        if (field.fill() != null
+            || field.approvalOnly() != null
+            || field.defaultValue() != null
+            || field.onUpdateOmit() != null) {
+          throw new IllegalStateException(
+              where + ": 줄의 칸에는 칸 속성(채움 · 승인 전용 · 기본값 · 고칠 때 생략)을 쓰지 않는다 — " + field.key());
+        }
       }
       checkStore(array, where);
     }
@@ -253,6 +261,53 @@ public class KindRegistry {
           && values.stream().anyMatch(value -> value.contains(","))) {
         throw new IllegalStateException(where + ": 코드 여럿 칸의 값에는 쉼표를 쓰지 않는다 — " + field.key());
       }
+      checkAttributes(field, where);
     }
+  }
+
+  /** 칸 속성 — 서버가 채우는 칸 · 승인 전용 값 · 기본값 · 고칠 때 생략의 뜻 */
+  private static void checkAttributes(KindDefinition.Field field, String where) {
+    String at = where + " · " + field.key();
+    List<String> values = field.values();
+    String fill = field.fill();
+    if (fill != null
+        && (!fill.equals(KindInput.RECORD_NO)
+            || !field.type().equals("text")
+            || field.initial() != null
+            || field.defaultValue() != null)) {
+      throw new IllegalStateException(at + ": 서버가 채우는 칸은 record_no 하나, 글 칸이고 처음 값 · 기본값과 함께 못 쓴다");
+    }
+    String approvalOnly = field.approvalOnly();
+    if (approvalOnly != null
+        && (!field.type().equals("code") || values == null || !values.contains(approvalOnly))) {
+      throw new IllegalStateException(at + ": 승인 전용 값은 코드 칸의 코드 값 가운데 하나로 적는다");
+    }
+    Object fallback = field.defaultValue();
+    if (fallback != null && (field.initial() != null || !fits(field, fallback))) {
+      throw new IllegalStateException(at + ": 기본값은 칸 형에 맞게 적고 처음 값과 함께 못 쓴다");
+    }
+    String omit = field.onUpdateOmit();
+    if (omit != null
+        && !(omit.equals(KindInput.OMIT_KEEP)
+            || (omit.equals(KindInput.OMIT_DEFAULT) && fallback != null))) {
+      throw new IllegalStateException(at + ": 고칠 때 생략은 keep이거나, 기본값이 있을 때 default로 적는다");
+    }
+  }
+
+  /** 기본값이 칸 형에 맞는가 — 코드는 코드 값 가운데, 코드 여럿은 코드 값의 글 목록 */
+  private static boolean fits(KindDefinition.Field field, Object value) {
+    List<String> values = field.values();
+    return switch (field.type()) {
+      case "text", "date" -> value instanceof String;
+      case "integer" -> value instanceof Integer;
+      case "boolean" -> value instanceof Boolean;
+      case "code" -> value instanceof String code && values != null && values.contains(code);
+      case "code-list" ->
+          value instanceof List<?> list
+              && values != null
+              && list.stream()
+                  .allMatch(item -> item instanceof String code && values.contains(code));
+      default -> false;
+    };
   }
 }

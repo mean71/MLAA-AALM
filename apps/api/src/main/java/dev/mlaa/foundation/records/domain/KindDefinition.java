@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.records.domain;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,10 @@ public record KindDefinition(
    * @param linkKind 이 칸이 가리켜서 생기는 추적 링크의 종류(형이 id일 때)
    * @param uniqueItems 코드 여럿이 겹치면 안 되는가(형이 code-list일 때)
    * @param initial 새 기록의 처음 값 — 만들 때 서버가 넣고, 다른 값을 실어 보내면 받지 않는다(형이 code일 때, 없으면 보낸 값 그대로)
+   * @param fill 서버가 채우는 칸 — 지금은 "record_no"(기록 번호) 하나. 값 묶음에 열쇠가 있으면 받지 않는다(없으면 보낸 값 그대로)
+   * @param approvalOnly 사람 승인으로만 갖는 값 — 이 값을 실어 보내면 받지 않는다(형이 code일 때, 없으면 가리지 않는다)
+   * @param defaultValue 만들 때 생략하거나 null이면 넣는 값(없으면 생략 그대로)
+   * @param onUpdateOmit 값 묶음으로 고칠 때 생략하면 — "default"(기본값) · "keep"(앞 판 값). 없으면 생략 그대로
    */
   public record Field(
       String key,
@@ -66,7 +71,45 @@ public record KindDefinition(
       @JsonProperty("ref_kind") @Nullable String refKind,
       @JsonProperty("link_kind") @Nullable String linkKind,
       @JsonProperty("unique_items") @Nullable Boolean uniqueItems,
-      @Nullable String initial) {}
+      @Nullable String initial,
+      @Nullable String fill,
+      @JsonProperty("approval_only") @Nullable String approvalOnly,
+      @JsonProperty("default") @Nullable Object defaultValue,
+      @JsonProperty("on_update_omit") @Nullable String onUpdateOmit) {
+
+    /** 정본 — 종류 정의 파일은 이 생성자로 읽는다 */
+    @JsonCreator
+    public Field {}
+
+    /** 칸 속성 없는 꼴 — 칸 속성 넷은 null */
+    public Field(
+        String key,
+        String type,
+        boolean required,
+        @Nullable List<String> values,
+        @Nullable Integer max,
+        @Nullable Integer min,
+        @Nullable String refKind,
+        @Nullable String linkKind,
+        @Nullable Boolean uniqueItems,
+        @Nullable String initial) {
+      this(
+          key,
+          type,
+          required,
+          values,
+          max,
+          min,
+          refKind,
+          linkKind,
+          uniqueItems,
+          initial,
+          null,
+          null,
+          null,
+          null);
+    }
+  }
 
   /**
    * 딸린 줄 배열.

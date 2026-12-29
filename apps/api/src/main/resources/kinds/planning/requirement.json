@@ -62,12 +62,16 @@
     "데이터",
     "보안",
     "성능"
-   ]
+   ],
+   "default": [],
+   "on_update_omit": "default"
   },
   {
    "key": "req.driver",
    "type": "boolean",
-   "required": false
+   "required": false,
+   "default": false,
+   "on_update_omit": "keep"
   }
  ],
  "line_arrays": [

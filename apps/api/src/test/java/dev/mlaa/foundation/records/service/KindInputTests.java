@@ -1,0 +1,316 @@
+package dev.mlaa.foundation.records.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+import dev.mlaa.foundation.audit.api.AuditLog;
+import dev.mlaa.foundation.records.api.WriteTemplate;
+import dev.mlaa.foundation.records.domain.KindDefinition;
+import dev.mlaa.foundation.records.mapper.RecordMapper;
+import dev.mlaa.foundation.records.spi.AssignmentReader;
+import dev.mlaa.foundation.records.spi.FieldReferences;
+import dev.mlaa.foundation.records.spi.VersionFollowers;
+import dev.mlaa.global.common.DbScope;
+import dev.mlaa.global.common.ErrorCode;
+import dev.mlaa.global.common.MlaaException;
+import dev.mlaa.global.port.AuthorizationPort;
+import java.io.IOException;
+import java.time.Clock;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+/** 칸 속성 넷 — 서버가 채우는 칸 · 승인 전용 값 · 기본값 · 고칠 때 생략의 뜻이 지금까지의 요구 · 기능 영역 입력 준비와 같게 걸린다 */
+class KindInputTests {
+
+  private static KindRegistry registry;
+  private static KindDefinition area;
+  private static KindDefinition requirement;
+
+  private final KindInput input = new KindInput();
+
+  @BeforeAll
+  static void 정의_읽기() throws IOException {
+    registry = new KindRegistry(List.of());
+    area = registry.find(KindInput.AREA);
+    requirement = registry.find(KindInput.REQUIREMENT);
+  }
+
+  // ---------------------------------------------------------------- 기능 영역
+
+  @Test
+  void 영역_만들기_번호_열쇠만_보내도_거부() {
+    Map<String, Object> given = new HashMap<>();
+    given.put("rg.no", null);
+    refused(() -> input.forCreate(area, given), ErrorCode.SCHEMA_VIOLATION, "/field_values/rg.no");
+  }
+
+  @Test
+  void 영역_만들기_상태_승인은_거부() {
+    refused(
+        () -> input.forCreate(area, Map.of("rg.status", "승인")),
+        ErrorCode.VALUE_CHECK_FAILED,
+        "/field_values/rg.status");
+  }
+
+  @Test
+  void 영역_만들기_번호와_승인을_함께_보내면_번호_거부가_먼저() {
+    refused(
+        () -> input.forCreate(area, Map.of("rg.status", "승인", "rg.no", "RG-1")),
+        ErrorCode.SCHEMA_VIOLATION,
+        "/field_values/rg.no");
+  }
+
+  @Test
+  void 영역_만들기_상태_생략_null은_후보_값은_그대로() {
+    assertThat(input.forCreate(area, null)).containsEntry("rg.status", "후보");
+    Map<String, Object> blank = new HashMap<>();
+    blank.put("rg.status", null);
+    assertThat(input.forCreate(area, blank)).containsEntry("rg.status", "후보");
+    assertThat(input.forCreate(area, Map.of("rg.status", "보류"))).containsEntry("rg.status", "보류");
+  }
+
+  @Test
+  void 영역_만들기_번호는_자리_값으로_검증하고_번호를_매긴_뒤_바꾼다() {
+    Map<String, Object> values = input.forCreate(area, Map.of());
+    assertThat(values).containsEntry("rg.no", "-");
+    KindValidator.validate(area, values);
+    assertThat(input.filled(area, values, "RG-0001")).containsEntry("rg.no", "RG-0001");
+  }
+
+  @Test
+  void 영역_고치기_번호는_앞_판_값_상태는_기본값을_넣지_않는다() {
+    Map<String, Object> values =
+        input.forValuesUpdate(area, Map.of("rg.abbr", "약칭"), () -> Map.of("rg.no", "RG-0007"));
+    assertThat(values).containsEntry("rg.no", "RG-0007").doesNotContainKey("rg.status");
+    refused(
+        () -> input.forValuesUpdate(area, Map.of("rg.no", "RG-9"), Map::of),
+        ErrorCode.SCHEMA_VIOLATION,
+        "/field_values/rg.no");
+    refused(
+        () -> input.forValuesUpdate(area, Map.of("rg.status", "승인"), Map::of),
+        ErrorCode.VALUE_CHECK_FAILED,
+        "/field_values/rg.status");
+  }
+
+  // ---------------------------------------------------------------- 요구
+
+  @Test
+  void 요구_만들기_분야_생략_null은_빈_목록_드라이버_생략_null은_아니오() {
+    Map<String, Object> omitted = input.forCreate(requirement, null);
+    assertThat(omitted).containsEntry("rqa.area", List.of()).containsEntry("req.driver", false);
+    Map<String, Object> blank = new HashMap<>();
+    blank.put("rqa.area", null);
+    blank.put("req.driver", null);
+    assertThat(input.forCreate(requirement, blank))
+        .containsEntry("rqa.area", List.of())
+        .containsEntry("req.driver", false);
+    assertThat(input.forCreate(requirement, Map.of("rqa.area", List.of("보안"), "req.driver", true)))
+        .containsEntry("rqa.area", List.of("보안"))
+        .containsEntry("req.driver", true);
+  }
+
+  @Test
+  void 요구_고치기_분야_생략_null은_빈_목록() {
+    assertThat(input.forValuesUpdate(requirement, Map.of(), Map::of))
+        .containsEntry("rqa.area", List.of());
+    Map<String, Object> blank = new HashMap<>();
+    blank.put("rqa.area", null);
+    assertThat(input.forValuesUpdate(requirement, blank, Map::of))
+        .containsEntry("rqa.area", List.of());
+  }
+
+  @Test
+  void 요구_고치기_드라이버_생략은_앞_판_값_앞_판에도_없으면_없는_채() {
+    assertThat(input.forValuesUpdate(requirement, Map.of(), () -> Map.of("req.driver", true)))
+        .containsEntry("req.driver", true);
+    assertThat(input.forValuesUpdate(requirement, Map.of(), Map::of))
+        .doesNotContainKey("req.driver");
+  }
+
+  @Test
+  void 요구_고치기_드라이버_null은_null이_검증으로_가고_앞_판은_읽지_않는다() {
+    AtomicInteger reads = new AtomicInteger();
+    Supplier<Map<String, Object>> previous =
+        () -> {
+          reads.incrementAndGet();
+          return Map.of("req.driver", true);
+        };
+    Map<String, Object> blank = new HashMap<>();
+    blank.put("req.driver", null);
+    Map<String, Object> values = input.forValuesUpdate(requirement, blank, previous);
+    assertThat(values).containsKey("req.driver");
+    assertThat(values.get("req.driver")).isNull();
+    assertThat(reads).hasValue(0);
+  }
+
+  @Test
+  void 칸_속성_없는_종류는_보낸_값_묶음_그대로() {
+    KindDefinition plain = registry.find("결정");
+    Map<String, Object> given = Map.of("dec.date", "2026-12-03");
+    assertThat(input.forValuesUpdate(plain, given, Map::of)).isSameAs(given);
+    assertThat(input.filled(plain, new LinkedHashMap<>(given), "D-1")).isNull();
+  }
+
+  // ---------------------------------------------------------------- 칸 경로
+
+  @Test
+  void 칸_경로_번호가_바뀌면_거부_승인이_새로_들어오면_거부_그대로면_통과() {
+    Map<String, Object> before = Map.of("rg.no", "RG-0001", "rg.status", "후보");
+    refused(
+        () -> input.forChangesUpdate(area, Map.of("rg.no", "RG-9", "rg.status", "후보"), before),
+        ErrorCode.SCHEMA_VIOLATION,
+        "/field_values/rg.no");
+    refused(
+        () -> input.forChangesUpdate(area, Map.of("rg.no", "RG-0001", "rg.status", "승인"), before),
+        ErrorCode.VALUE_CHECK_FAILED,
+        "/field_values/rg.status");
+    input.forChangesUpdate(area, before, before);
+    Map<String, Object> approved = Map.of("rg.no", "RG-0001", "rg.status", "승인");
+    input.forChangesUpdate(area, approved, approved);
+  }
+
+  // ---------------------------------------------------------------- 걸리지 않는 길
+
+  @Test
+  void 미리_검증은_칸_속성을_걸지_않는다() {
+    KindInput unused = mock(KindInput.class);
+    RecordMapper mapper = mock(RecordMapper.class);
+    AuthorizationPort permissions = mock(AuthorizationPort.class);
+    AuditLog audit = mock(AuditLog.class);
+    DbScope scope = mock(DbScope.class);
+    LineStores lineStores = mock(LineStores.class);
+    HeadStores headStores = mock(HeadStores.class);
+    RecordViews views = new RecordViews(registry, lineStores, headStores);
+    RecordVisibility visibility = new RecordVisibility(mapper, permissions, audit);
+    KindRules rules = new KindRules(mapper, lineStores, views, List.of());
+    RecordService records =
+        new RecordService(
+            mapper,
+            registry,
+            mock(VersionFollowers.class),
+            permissions,
+            mock(WriteTemplate.class),
+            scope,
+            Clock.systemUTC(),
+            mock(AssignmentReader.class),
+            visibility,
+            views,
+            new RecordQueryService(mapper, registry, scope, audit, visibility, views),
+            unused,
+            rules,
+            new VersionWriter(mapper, headStores, lineStores, mock(FieldReferences.class), rules));
+    // 번호 · 승인을 실어 보내도 미리 검증은 값 검사만 한다(지금과 같음)
+    records.validate(
+        UUID.randomUUID(), KindInput.AREA, "영역", Map.of("rg.no", "RG-1", "rg.status", "승인"));
+    verifyNoInteractions(unused);
+  }
+
+  // ---------------------------------------------------------------- 정의 검사
+
+  @Test
+  void 제품_정의는_칸_속성_검사를_지난다() {
+    assertThat(area.fields())
+        .anySatisfy(field -> assertThat(field.fill()).isEqualTo(KindInput.RECORD_NO));
+    assertThat(requirement.fields())
+        .anySatisfy(field -> assertThat(field.onUpdateOmit()).isEqualTo(KindInput.OMIT_KEEP));
+  }
+
+  @Test
+  void 어긋난_칸_속성은_기동_거부() {
+    List<String> codes = List.of("후보", "승인");
+    // 서버가 채우는 칸은 record_no만
+    rejected(field("a.no", "text", null, "번호", null, null, null));
+    // 서버가 채우는 칸은 글 칸만
+    rejected(field("a.no", "integer", null, KindInput.RECORD_NO, null, null, null));
+    // 승인 전용 값은 코드 값 가운데
+    rejected(field("a.st", "code", codes, null, "확정", null, null));
+    // 기본값은 칸 형에 맞게
+    rejected(field("a.st", "code", codes, null, null, "없음", null));
+    rejected(field("a.flag", "boolean", null, null, null, "예", null));
+    rejected(field("a.list", "code-list", codes, null, null, List.of("없음"), null));
+    // 처음 값과 기본값을 함께
+    rejected(
+        new KindDefinition.Field(
+            "a.st", "code", false, codes, null, null, null, null, null, "후보", null, null, "후보",
+            null));
+    // 고칠 때 생략 default인데 기본값 없음 · 모르는 값
+    rejected(field("a.text", "text", null, null, null, null, KindInput.OMIT_DEFAULT));
+    rejected(field("a.text", "text", null, null, null, null, "drop"));
+    // 줄 배열 칸의 기본값
+    KindDefinition.Field line = field("l.text", "text", null, null, null, "글", null);
+    KindDefinition withLine =
+        new KindDefinition(
+            "시험 종류",
+            "1",
+            List.of(),
+            List.of(
+                new KindDefinition.LineArray(
+                    "l_lines",
+                    null,
+                    List.of(line),
+                    new KindDefinition.LineStore("l_line", Map.of("l.text", "text"), null, null),
+                    null,
+                    null)),
+            null,
+            null,
+            null,
+            null);
+    assertThatThrownBy(() -> KindRegistry.check(withLine, "시험"))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  private static KindDefinition.Field field(
+      String key,
+      String type,
+      List<String> values,
+      String fill,
+      String approvalOnly,
+      Object defaultValue,
+      String onUpdateOmit) {
+    return new KindDefinition.Field(
+        key,
+        type,
+        false,
+        values,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        fill,
+        approvalOnly,
+        defaultValue,
+        onUpdateOmit);
+  }
+
+  private static void rejected(KindDefinition.Field field) {
+    KindDefinition definition =
+        new KindDefinition("시험 종류", "1", List.of(field), null, null, null, null, null);
+    assertThatThrownBy(() -> KindRegistry.check(definition, "시험"))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  private static void refused(ThrowingCallable call, ErrorCode code, String path) {
+    assertThatThrownBy(call)
+        .isInstanceOfSatisfying(
+            MlaaException.class,
+            e -> {
+              assertThat(e.errorCode()).isEqualTo(code);
+              assertThat(e.errors())
+                  .first()
+                  .extracting(MlaaException.FieldIssue::field)
+                  .isEqualTo(path);
+            });
+  }
+}

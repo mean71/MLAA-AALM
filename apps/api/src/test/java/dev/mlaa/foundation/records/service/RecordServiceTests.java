@@ -70,7 +70,6 @@ class RecordServiceTests {
       new RecordService(
           mapper,
           kinds,
-          references,
           followers,
           permissions,
           new WriteTemplateService(
@@ -83,8 +82,6 @@ class RecordServiceTests {
           scope,
           Clock.systemUTC(),
           mock(AssignmentReader.class),
-          lineStores,
-          headStores,
           new RecordVisibility(mapper, permissions, audit),
           new RecordViews(kinds, lineStores, headStores),
           new RecordQueryService(
@@ -94,7 +91,16 @@ class RecordServiceTests {
               audit,
               new RecordVisibility(mapper, permissions, audit),
               new RecordViews(kinds, lineStores, headStores)),
-          java.util.List.of());
+          new KindInput(),
+          new KindRules(
+              mapper, lineStores, new RecordViews(kinds, lineStores, headStores), List.of()),
+          new VersionWriter(
+              mapper,
+              headStores,
+              lineStores,
+              references,
+              new KindRules(
+                  mapper, lineStores, new RecordViews(kinds, lineStores, headStores), List.of())));
 
   @BeforeEach
   void 준비() {

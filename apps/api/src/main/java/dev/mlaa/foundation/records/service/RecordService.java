@@ -5,7 +5,6 @@ import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.api.RecordReads;
 import dev.mlaa.foundation.records.api.RecordWrites;
 import dev.mlaa.foundation.records.api.WriteCommand;
-import dev.mlaa.foundation.records.api.WriteStep;
 import dev.mlaa.foundation.records.api.WriteTemplate;
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
@@ -16,7 +15,6 @@ import dev.mlaa.foundation.records.domain.RequirementQuery;
 import dev.mlaa.foundation.records.dto.RecordDtos.AreaItem;
 import dev.mlaa.foundation.records.dto.RecordDtos.AreaPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Comparison;
-import dev.mlaa.foundation.records.dto.RecordDtos.LineKey;
 import dev.mlaa.foundation.records.dto.RecordDtos.Match;
 import dev.mlaa.foundation.records.dto.RecordDtos.Moved;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
@@ -30,7 +28,6 @@ import dev.mlaa.foundation.records.dto.RecordDtos.ShownAssignee;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
 import dev.mlaa.foundation.records.spi.AssignmentReader;
-import dev.mlaa.foundation.records.spi.FieldReferences;
 import dev.mlaa.foundation.records.spi.KindChecks;
 import dev.mlaa.foundation.records.spi.VersionFollowers;
 import dev.mlaa.global.common.CurrentAccount;
@@ -38,31 +35,22 @@ import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
-import dev.mlaa.global.common.PrincipalKind;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.RequestLedgerPort;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 기록 엔진 — 종류가 달라도 같은 틀로 쓴다: 권한 판정 → 종류 정의로 검증 → 새 버전 넣기 → 감사.
@@ -78,26 +66,13 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
   private static final String LINES = "aci_lines";
 
   /** 기능 영역(요구사항 문서) — 번호는 서버가 매기고, 상태 승인은 사람 승인으로만 */
-  private static final String AREA = "요구사항 문서";
-
-  /** 요구 — 적용 분야(코드 여럿)와 드라이버 지정(사람이 고르는 독립 값) */
-  private static final String REQUIREMENT = "요구";
-
-  /**
-   * 휴지통 넣기가 가리키는 기록을 세어 막는 짝 — 대상 종류 → 가리키는 종류(칸 · 수동 링크 모두). 휴지통 넣기의 지킴과 꺼내기의 링크 검사가 이 표 하나를 읽는다 —
-   * 이 짝만 「먼저 잇고 뒤에 대상을 휴지통에 넣는」 차례로도 생기지 않는 상태라 꺼낼 때 막는다
-   */
-  private static final Map<String, String> TRASH_GUARDS = Map.of(AREA, REQUIREMENT);
-
-  private static final String QUALITY_AREAS = "rqa.area";
+  private static final String AREA = KindInput.AREA;
 
   /** 요구가 든 기능 영역의 칸 */
   private static final String GROUP = "req.group";
 
-  private static final String DRIVER = "req.driver";
-
-  private static final String AREA_NO = "rg.no";
-  private static final String AREA_STATUS = "rg.status";
+  private static final String AREA_NO = KindInput.AREA_NO;
+  private static final String AREA_STATUS = KindInput.AREA_STATUS;
 
   /** 기능 영역 목록의 쓰임 — 보이는 상태의 집합 */
   private static final Map<String, Set<String>> AREA_USES =
@@ -106,59 +81,50 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
           "review-document", Set.of("후보", "승인"),
           "approved-document", Set.of("승인"));
 
-  /** Git 링크는 웹 주소만(DB 검사와 같은 식) */
-  private static final Pattern GIT_LINK = Pattern.compile("^https?://.*", Pattern.DOTALL);
-
-  private static final Duration CLIENT_ID_SKEW = Duration.ofDays(1);
-
   private final RecordMapper mapper;
   private final KindRegistry kinds;
-  private final FieldReferences references;
   private final VersionFollowers followers;
   private final AuthorizationPort permissions;
   private final WriteTemplate writes;
   private final DbScope scope;
   private final Clock clock;
   private final AssignmentReader assignments;
-  private final LineStores lineStores;
-  private final HeadStores headStores;
   private final RecordVisibility visibility;
   private final RecordViews recordViews;
   private final RecordQueryService queries;
-  private final Map<String, KindChecks> checks = new LinkedHashMap<>();
-  private final JsonMapper json = JsonMapper.builder().build();
+  private final KindInput input;
+  private final KindRules rules;
+  private final VersionWriter versions;
 
   RecordService(
       RecordMapper mapper,
       KindRegistry kinds,
-      FieldReferences references,
       VersionFollowers followers,
       AuthorizationPort permissions,
       WriteTemplate writes,
       DbScope scope,
       Clock clock,
       AssignmentReader assignments,
-      LineStores lineStores,
-      HeadStores headStores,
       RecordVisibility visibility,
       RecordViews recordViews,
       RecordQueryService queries,
-      List<KindChecks> checks) {
-    checks.forEach(check -> this.checks.put(check.kind(), check));
+      KindInput input,
+      KindRules rules,
+      VersionWriter versions) {
     this.mapper = mapper;
     this.kinds = kinds;
-    this.references = references;
     this.followers = followers;
     this.permissions = permissions;
     this.writes = writes;
     this.scope = scope;
     this.clock = clock;
     this.assignments = assignments;
-    this.lineStores = lineStores;
-    this.headStores = headStores;
     this.visibility = visibility;
     this.recordViews = recordViews;
     this.queries = queries;
+    this.input = input;
+    this.rules = rules;
+    this.versions = versions;
   }
 
   // ---------------------------------------------------------------- 쓰기
@@ -331,89 +297,8 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     return writes.execute(
         // 새 기록은 아직 커밋되지 않았으므로 대상으로 넘기지 않는다(거부 감사는 프로젝트를 대상으로 남긴다).
         new WriteCommand(current, projectId, rule.action(), null, requestKey),
-        new WriteStep<Saved>() {
-          private String checkedTitle;
-          private KindValidator.Validated checkedValues;
-          private UUID id;
-
-          private @Nullable Map<String, Object> areaValues;
-
-          @Override
-          public void validate() {
-            checkedTitle = title(request.title());
-            Map<String, Object> given = request.fieldValues();
-            if (request.kind().equals(REQUIREMENT)) {
-              // 분야 생략 = 없음(빈 목록), 드라이버 생략 = 아니오
-              given = requirementInput(definition, request.fieldValues());
-              if (hasField(definition, DRIVER)) {
-                given.putIfAbsent(DRIVER, false);
-              }
-            }
-            if (request.kind().equals(AREA)) {
-              // 번호는 서버가 매긴다 — 검증은 자리 값으로 하고 저장 직전에 기록 번호로 바꾼다
-              areaValues = areaInput(request.fieldValues(), true);
-              areaValues.put(AREA_NO, "-");
-              given = areaValues;
-            }
-            given = withInitial(definition, given);
-            checkedValues = KindValidator.validate(definition, given);
-            requireRefs(projectId, definition, checkedValues);
-            requireKindChecks(current, projectId, null, definition, checkedValues);
-            id = newId(request.id());
-          }
-
-          @Override
-          public void checkVersion() {
-            // 새 기록에는 비교할 앞 버전이 없다.
-          }
-
-          @Override
-          public Saved apply() {
-            Integer number = mapper.takeNumber(projectId, request.kind());
-            if (number == null) {
-              throw new IllegalStateException("번호 발급 줄이 없다 — " + request.kind());
-            }
-            String no =
-                rule.prefix() + String.format("%0" + Math.max(rule.digits(), 1) + "d", number);
-            if (areaValues != null) {
-              areaValues.put(AREA_NO, no);
-              checkedValues = KindValidator.validate(definition, areaValues);
-            }
-            try {
-              mapper.insertRecord(id, current.organizationId(), request.kind(), projectId, no);
-            } catch (DuplicateKeyException e) {
-              throw new MlaaException(ErrorCode.ID_UNAVAILABLE);
-            }
-            List<LineKey> keys =
-                writeVersion(
-                    current,
-                    projectId,
-                    id,
-                    1,
-                    checkedTitle,
-                    definition,
-                    checkedValues,
-                    null,
-                    blankToNull(request.description()),
-                    null);
-            return new Saved(id, 1, keys);
-          }
-
-          @Override
-          public UUID targetId(Saved result) {
-            return result.id();
-          }
-
-          @Override
-          public Integer newVersion(Saved result) {
-            return result.version();
-          }
-
-          @Override
-          public Class<Saved> resultType() {
-            return Saved.class;
-          }
-        });
+        new CreateStep(
+            mapper, input, rules, versions, clock, current, projectId, request, definition, rule));
   }
 
   @Transactional
@@ -452,547 +337,26 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     if (definition == null || rule == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 프로젝트에서 쓰지 않는 기록 종류입니다");
     }
-    KindChecks.Judged judged = judgedAs(row, request, changes);
+    KindChecks.Judged judged = rules.judgedAs(row, request, changes);
     String action = judged == null ? rule.action() : judged.actionId();
     return writes.execute(
         new WriteCommand(current, row.projectId(), action, recordId, requestKey),
-        new WriteStep<Saved>() {
-          private RecordRow latest = row;
-          private String checkedTitle;
-          private KindValidator.Validated checkedValues;
-          private @Nullable String checkedDescription;
-          private @Nullable String checkedGitLink;
-
-          @Override
-          public void validate() {
-            String givenTitle = request.title() == null ? latest.title() : request.title();
-            Map<String, Object> given =
-                request.fieldValues() == null
-                    ? recordViews.view(latest, true).fieldValues()
-                    : request.fieldValues();
-            if (changes != null) {
-              // 칸 경로 변경 — 잠근 지금 값에 얹는다(변경 요청과 같은 꼴)
-              FieldChanges.Applied applied =
-                  FieldChanges.apply(givenTitle, given, FieldChanges.keyed(changes));
-              givenTitle = applied.title();
-              given = applied.values();
-            }
-            checkedTitle = title(givenTitle);
-            if (latest.kind().equals(REQUIREMENT) && request.fieldValues() != null) {
-              given = requirementInput(definition, request.fieldValues());
-              // 드라이버 지정 생략 = 앞 버전 값 그대로 — 앞 버전에도 없으면 없는 채(미확인을 아니오로 바꾸지 않는다)
-              if (hasField(definition, DRIVER) && !given.containsKey(DRIVER)) {
-                Object kept = recordViews.view(latest, false).fieldValues().get(DRIVER);
-                if (kept != null) {
-                  given.put(DRIVER, kept);
-                }
-              }
-            }
-            if (latest.kind().equals(AREA) && request.fieldValues() != null) {
-              Map<String, Object> area = areaInput(request.fieldValues(), false);
-              area.put(AREA_NO, recordViews.view(latest, false).fieldValues().get(AREA_NO));
-              given = area;
-            }
-            requireCommonKept(recordId, latest.kind(), given);
-            checkedValues = KindValidator.validate(definition, given);
-            requireRefs(latest.projectId(), definition, checkedValues);
-            requireKindChecks(current, latest.projectId(), recordId, definition, checkedValues);
-            // 생략 = 그대로, null = 비움
-            checkedDescription =
-                optionalText(request.description(), latest.description(), "/description", 20000);
-            checkedGitLink = optionalText(request.gitLink(), latest.gitLink(), "/git_link", 2048);
-            if (checkedGitLink != null && !GIT_LINK.matcher(checkedGitLink).matches()) {
-              throw MlaaException.field(
-                  ErrorCode.VALUE_CHECK_FAILED, "/git_link", "http:// 또는 https:// 주소여야 합니다");
-            }
-            if (judged != null) {
-              requireJudged(judged);
-            }
-          }
-
-          // 다른 행위로 판정한 고치기 — 에이전트가 부를 수 없는 행위면 연결에서는 거부하고, 그 행위의 칸 밖을 바꾸면 쓰기 권한도 본다
-          private void requireJudged(KindChecks.Judged other) {
-            if (current.principalKind() != PrincipalKind.HUMAN_SESSION
-                && !permissions.agentCallable(action)) {
-              throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED);
-            }
-            Map<String, Object> kept =
-                new LinkedHashMap<>(recordViews.view(latest, true).fieldValues());
-            other.fields().forEach(key -> kept.put(key, checkedValues.scalars().get(key)));
-            boolean more =
-                !Objects.equals(checkedTitle, latest.title())
-                    || !Objects.equals(checkedDescription, latest.description())
-                    || !Objects.equals(checkedGitLink, latest.gitLink())
-                    || !KindValidator.validate(definition, kept).equals(checkedValues);
-            if (more) {
-              permissions.require(current, rule.action(), latest.projectId(), recordId);
-            }
-          }
-
-          @Override
-          public void checkVersion() {
-            // 줄 ID와 생략된 칸은 잠근 최신 기록에서 읽는다. 휴지통 판정도 잠근 뒤 값으로 한다 — 그사이 옮기거나 꺼낸 것을 본다
-            mapper.lineSeqForUpdate(recordId);
-            latest = visibility.visible(current, recordId, null);
-            if (latest.trashedAt() != null) {
-              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 고치지 못합니다");
-            }
-            // 행위 판정은 잠그기 전에 읽은 판으로 했다 — 그사이 판이 바뀌었으면 그 판정을 쓰지 않는다
-            if (latest.latestVersion() != row.latestVersion()) {
-              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
-            }
-            if (latest.latestVersion() != request.baseVersion()) {
-              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
-            }
-            Integer approved = latest.approvedVersion();
-            if (approved != null && approved == latest.latestVersion()) {
-              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 바꿉니다");
-            }
-          }
-
-          @Override
-          public Saved apply() {
-            int version = latest.latestVersion() + 1;
-            List<LineKey> keys =
-                writeVersion(
-                    current,
-                    latest.projectId(),
-                    recordId,
-                    version,
-                    checkedTitle,
-                    definition,
-                    checkedValues,
-                    null,
-                    checkedDescription,
-                    checkedGitLink);
-            return new Saved(recordId, version, keys);
-          }
-
-          @Override
-          public UUID targetId(Saved result) {
-            return result.id();
-          }
-
-          @Override
-          public Integer baseVersion() {
-            return latest.latestVersion();
-          }
-
-          @Override
-          public Integer newVersion(Saved result) {
-            return result.version();
-          }
-
-          @Override
-          public Class<Saved> resultType() {
-            return Saved.class;
-          }
-        });
-  }
-
-  /** 이 고치기를 쓰기 행위 대신 다른 행위로 판정해야 하는가 — 종류가 정한다. 칸 경로 변경이 어긋난 꼴이면 여기서는 넘기고 검증에서 거부한다 */
-  private KindChecks.@Nullable Judged judgedAs(
-      RecordRow row, RecordUpdate request, @Nullable List<FieldChanges.Change> changes) {
-    KindChecks check = checks.get(row.kind());
-    if (check == null || (changes == null && request.fieldValues() == null)) {
-      return null;
-    }
-    Map<String, Object> before = recordViews.view(row, true).fieldValues();
-    Map<String, Object> after = request.fieldValues();
-    if (changes != null) {
-      try {
-        after = FieldChanges.apply(row.title(), before, FieldChanges.keyed(changes)).values();
-      } catch (MlaaException e) {
-        return null;
-      }
-    }
-    return after == null ? null : check.judgedAs(before, after);
-  }
-
-  /**
-   * 기능 영역의 입력 칸 — 번호(rg.no)는 받지 않고(422 schema_violation), 상태 승인은 사람 승인으로만(422 value_check_failed).
-   * 만들 때 상태를 생략하면 후보.
-   */
-  private static Map<String, Object> areaInput(
-      @Nullable Map<String, Object> given, boolean creating) {
-    Map<String, Object> values = given == null ? new LinkedHashMap<>() : new LinkedHashMap<>(given);
-    if (values.containsKey(AREA_NO)) {
-      throw MlaaException.field(
-          ErrorCode.SCHEMA_VIOLATION, "/field_values/" + AREA_NO, "번호는 서버가 매깁니다");
-    }
-    if ("승인".equals(values.get(AREA_STATUS))) {
-      throw MlaaException.field(
-          ErrorCode.VALUE_CHECK_FAILED, "/field_values/" + AREA_STATUS, "승인은 사람 승인으로만 합니다");
-    }
-    if (creating) {
-      values.putIfAbsent(AREA_STATUS, "후보");
-    }
-    return values;
-  }
-
-  /** 새 기록의 처음 값 — 종류 정의가 처음 값을 적은 칸은 서버가 넣는다(다른 값을 실어 보내면 받지 않는다) */
-  private static @Nullable Map<String, Object> withInitial(
-      KindDefinition definition, @Nullable Map<String, Object> given) {
-    Map<String, Object> values = null;
-    for (KindDefinition.Field field : definition.fields()) {
-      String initial = field.initial();
-      if (initial == null) {
-        continue;
-      }
-      if (values == null) {
-        values = given == null ? new LinkedHashMap<>() : new LinkedHashMap<>(given);
-      }
-      Object sent = values.get(field.key());
-      if (sent != null && !initial.equals(sent)) {
-        throw MlaaException.field(
-            ErrorCode.VALUE_CHECK_FAILED,
-            "/field_values/" + field.key(),
-            "새 기록은 「" + initial + "」(으)로 시작합니다");
-      }
-      values.put(field.key(), initial);
-    }
-    return values == null ? given : values;
-  }
-
-  /** 요구의 입력 칸 — 적용 분야를 생략하면 빈 목록 */
-  private static Map<String, Object> requirementInput(
-      KindDefinition definition, @Nullable Map<String, Object> given) {
-    Map<String, Object> values = given == null ? new LinkedHashMap<>() : new LinkedHashMap<>(given);
-    if (hasField(definition, QUALITY_AREAS)) {
-      values.putIfAbsent(QUALITY_AREAS, List.of());
-    }
-    return values;
-  }
-
-  private static boolean hasField(KindDefinition definition, String key) {
-    return definition.fields().stream().anyMatch(field -> field.key().equals(key));
-  }
-
-  /** 공통 기능 영역은 폐기하지 못한다 — 직접 고치기 · 변경 요청 반영이 같은 검사를 지난다 */
-  private void requireCommonKept(UUID recordId, String kind, @Nullable Map<String, Object> values) {
-    if (kind.equals(AREA)
-        && values != null
-        && "폐기".equals(values.get(AREA_STATUS))
-        && mapper.isCommonArea(recordId)) {
-      throw MlaaException.field(
-          ErrorCode.VALUE_CHECK_FAILED, "/field_values/" + AREA_STATUS, "공통 기능 영역은 폐기하지 못합니다");
-    }
-  }
-
-  /** 생략(null)이면 앞 값, JSON null이면 비움, 글이면 그 글(빈 글은 비움) — 글이 아니거나 너무 길면 422 */
-  private static @Nullable String optionalText(
-      @Nullable JsonNode given, @Nullable String previous, String pointer, int max) {
-    if (given == null) {
-      return previous;
-    }
-    if (given.isNull()) {
-      return null;
-    }
-    if (!given.isString()) {
-      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, pointer, "글이어야 합니다");
-    }
-    String text = given.asString();
-    if (text.length() > max) {
-      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, pointer, "너무 깁니다(최대 " + max + "자)");
-    }
-    return blankToNull(text);
-  }
-
-  private static @Nullable String blankToNull(@Nullable String value) {
-    return value == null || value.isBlank() ? null : value;
-  }
-
-  /** 다른 기록을 가리키는 칸은 같은 프로젝트의, 정해진 종류의, 휴지통에 없는 기록이어야 하고, 구성원을 가리키는 칸은 이 조직의 구성원이어야 한다 */
-  private void requireRefs(
-      UUID projectId, KindDefinition definition, KindValidator.Validated values) {
-    for (KindDefinition.Field field : definition.fields()) {
-      String refKind = field.refKind();
-      Object value = values.scalars().get(field.key());
-      if (field.type().equals("member")
-          && value instanceof String memberId
-          && !mapper.memberExists(UUID.fromString(memberId))) {
-        throw MlaaException.field(
-            ErrorCode.VALUE_CHECK_FAILED, "/field_values/" + field.key(), "이 조직의 구성원이어야 합니다");
-      }
-      if (refKind != null
-          && value instanceof String id
-          && !mapper.refExists(projectId, UUID.fromString(id), refKind)) {
-        throw MlaaException.field(
-            ErrorCode.VALUE_CHECK_FAILED,
-            "/field_values/" + field.key(),
-            "이 프로젝트의 " + refKind + " 기록이어야 합니다");
-      }
-    }
-  }
-
-  /** 참조 맞추기 뒤 다시 확인 — 검증 단계와 같은 검사를 대상이 잠긴 뒤에 한 번 더 한다(그사이 휴지통에 간 대상을 막는다) */
-  private void requireRefsAfterLink(
-      UUID projectId, KindDefinition definition, KindValidator.Validated values) {
-    requireRefs(projectId, definition, values);
-  }
-
-  /** 그 종류를 가리키는 쪽으로 둔 짝의 대상 종류 — 꺼낼 때 이 기록이 이은 링크 가운데 이 종류의 상대만 본다 */
-  private static List<String> guardedKinds(String kind) {
-    return TRASH_GUARDS.entrySet().stream()
-        .filter(guard -> guard.getValue().equals(kind))
-        .map(Map.Entry::getKey)
-        .sorted()
-        .toList();
-  }
-
-  /**
-   * 딸린 줄이 휴지통 검사를 받는 칸(종류 훅이 밝힌 칸)으로 가리키는 대상 가운데 앞 판(previous — null이면 전부)에 없던 것을 한 번씩 공유 잠금한다. 잡은
-   * 것이 있으면 true — 부르는 쪽이 그 종류의 줄 검사를 잠근 뒤 값으로 다시 본다
-   */
-  private boolean lockNewLineTargets(
-      KindDefinition definition,
-      KindChecks check,
-      KindValidator.Validated values,
-      @Nullable Map<String, List<Map<String, Object>>> previous) {
-    Set<String> fields = check.trashCheckedLineFields();
-    if (fields.isEmpty()) {
-      return false;
-    }
-    Set<String> before = previous == null ? Set.of() : lineTargets(definition, fields, previous);
-    Set<UUID> targets = new TreeSet<>();
-    for (String target : lineTargets(definition, fields, values.lines())) {
-      if (!before.contains(target)) {
-        targets.add(UUID.fromString(target.substring(target.indexOf('\u0001') + 1)));
-      }
-    }
-    for (UUID target : targets) {
-      mapper.lockShared(target);
-    }
-    return !targets.isEmpty();
-  }
-
-  /** 휴지통 검사를 받는 줄 칸이 가리키는 (칸 키, 대상 ID) */
-  private static Set<String> lineTargets(
-      KindDefinition definition, Set<String> fields, Map<String, List<Map<String, Object>>> lines) {
-    Set<String> found = new HashSet<>();
-    for (KindDefinition.LineArray array : definition.arrays()) {
-      for (Map<String, Object> line : lines.getOrDefault(array.name(), List.of())) {
-        for (String key : fields) {
-          Object target = line.get(key);
-          if (target != null) {
-            found.add(key + '\u0001' + target);
-          }
-        }
-      }
-    }
-    return found;
-  }
-
-  /** 앞 판의 줄 — 휴지통 검사를 받는 칸이 든 배열만 읽는다 */
-  private Map<String, List<Map<String, Object>>> storedLines(
-      KindDefinition definition, KindChecks check, UUID recordId, int version) {
-    Set<String> fields = check.trashCheckedLineFields();
-    Map<String, List<Map<String, Object>>> lines = new LinkedHashMap<>();
-    for (KindDefinition.LineArray array : definition.arrays()) {
-      if (array.fields().stream().anyMatch(field -> fields.contains(field.key()))) {
-        lines.put(array.name(), lineStores.read(array, recordId, version));
-      }
-    }
-    return lines;
-  }
-
-  /** 휴지통 꺼내기의 참조 확인 — 가리키는 대상을 칸 차례대로 공유 잠금으로 잡으며 본다(꺼내는 중에 대상이 휴지통에 가지 못한다) */
-  private void requireRefsLocked(
-      UUID projectId, KindDefinition definition, KindValidator.Validated values) {
-    for (KindDefinition.Field field : definition.fields()) {
-      String refKind = field.refKind();
-      Object value = values.scalars().get(field.key());
-      if (field.type().equals("member")
-          && value instanceof String memberId
-          && !mapper.memberExists(UUID.fromString(memberId))) {
-        throw MlaaException.field(
-            ErrorCode.VALUE_CHECK_FAILED, "/field_values/" + field.key(), "이 조직의 구성원이어야 합니다");
-      }
-      if (refKind != null
-          && value instanceof String id
-          && mapper.refExistsForShare(projectId, UUID.fromString(id), refKind) == null) {
-        throw MlaaException.field(
-            ErrorCode.VALUE_CHECK_FAILED,
-            "/field_values/" + field.key(),
-            "이 프로젝트의 " + refKind + " 기록이어야 합니다");
-      }
-    }
-  }
-
-  /** 그 종류의 고유 검사(있으면) — 가리키는 칸의 검사를 지난 값에만 부른다. 보낸 계정이 없는 길(미리 검증 · 승인된 변경 요청의 반영)은 값 검사만 한다. */
-  private void requireKindChecks(
-      @Nullable CurrentAccount current,
-      UUID projectId,
-      @Nullable UUID recordId,
-      KindDefinition definition,
-      KindValidator.Validated values) {
-    KindChecks check = checks.get(definition.kind());
-    if (check != null) {
-      if (current == null) {
-        check.check(projectId, recordId, values.scalars());
-      } else {
-        check.check(current, projectId, recordId, values.scalars());
-      }
-      check.checkLines(projectId, recordId, values.lines());
-      check.checkWithLines(projectId, recordId, values.scalars(), values.lines());
-      check.arrange(current, projectId, recordId, values.scalars(), values.lines());
-    }
-  }
-
-  private static String title(@Nullable String title) {
-    if (title == null || title.isBlank()) {
-      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/title", "제목이 필요합니다");
-    }
-    return title.strip();
-  }
-
-  /** 화면이 정한 ID는 시각이 앞에 든 꼴(v7)이고 그 시각이 지금에서 하루 안이어야 한다 */
-  private UUID newId(@Nullable UUID requested) {
-    if (requested == null) {
-      return Ids.next();
-    }
-    long millis = requested.getMostSignificantBits() >>> 16;
-    long skew = Math.abs(clock.millis() - millis);
-    if (requested.version() != 7 || skew > CLIENT_ID_SKEW.toMillis()) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "새 기록의 ID가 맞는 꼴이 아닙니다");
-    }
-    return requested;
-  }
-
-  /** 버전 한 줄과 그 버전의 머리 표 줄 · 딸린 줄을 넣는다 — 새 줄의 짝을 돌려준다 */
-  private List<LineKey> writeVersion(
-      CurrentAccount current,
-      UUID projectId,
-      UUID recordId,
-      int version,
-      String title,
-      KindDefinition definition,
-      KindValidator.Validated values,
-      @Nullable UUID changeRequestId,
-      @Nullable String description,
-      @Nullable String gitLink) {
-    mapper.insertVersion(
-        recordId,
-        version,
-        current.organizationId(),
-        title,
-        definition.defVer(),
-        current.accountId(),
-        json.writeValueAsString(HeadStores.kept(definition, values.scalars())),
-        changeRequestId,
-        description,
-        gitLink,
-        current.principalKind().origin(),
-        current.connectionId());
-    // 머리 표가 있는 종류 — 그 칸의 값은 머리 표에만 둔다(버전마다 한 줄, 같은 트랜잭션)
-    headStores.insert(definition, current.organizationId(), recordId, version, values.scalars());
-    // 칸이 다른 기록을 가리키면 그것도 추적 링크다 — 같은 트랜잭션에서 맞춘다
-    List<FieldReferences.Reference> refs = new ArrayList<>();
-    for (KindDefinition.Field field : definition.fields()) {
-      String linkKind = field.linkKind();
-      if (linkKind != null && values.scalars().get(field.key()) instanceof String id) {
-        refs.add(new FieldReferences.Reference(field.key(), UUID.fromString(id), linkKind));
-      }
-    }
-    references.sync(current.organizationId(), recordId, version, refs);
-    // 새로 잇는 대상은 참조 맞추기가 공유 잠금으로 잡았다 — 그 아래서 휴지통에 가지 않았는지 다시 본다
-    requireRefsAfterLink(projectId, definition, values);
-    // 딸린 줄은 참조 맞추기가 잇지 않는다 — 휴지통 검사를 받는 줄 칸이 새로 가리키는 대상만 공유 잠금하고, 잡았으면 그 종류의 줄 검사를 다시 부른다
-    KindChecks lineCheck = checks.get(definition.kind());
-    if (lineCheck != null
-        && lockNewLineTargets(
+        new EditStep(
+            mapper,
+            visibility,
+            recordViews,
+            input,
+            rules,
+            versions,
+            permissions,
+            current,
+            row,
+            request,
+            changes,
             definition,
-            lineCheck,
-            values,
-            version > 1 ? storedLines(definition, lineCheck, recordId, version - 1) : null)) {
-      UUID checked = version > 1 ? recordId : null;
-      lineCheck.checkLines(projectId, checked, values.lines());
-      lineCheck.checkWithLines(projectId, checked, values.scalars(), values.lines());
-    }
-    // 재확인 대상은 판이 승인본이 될 때만 연다(직접 승인 · 승인본 변경 반영 — approved). 초안 고치기는 만들지 않는다
-    // 딸린 줄 — 줄 배열마다 종류 정의가 적은 줄 표에 넣는다. 줄 ID는 기록 하나에 한 차례(배열과 무관)로 매긴다
-    List<LineKey> keys = new ArrayList<>();
-    if (values.lines().values().stream().allMatch(List::isEmpty)) {
-      return keys;
-    }
-    Integer seq = mapper.lineSeqForUpdate(recordId);
-    if (seq == null) {
-      throw new IllegalStateException("기록 줄이 없다");
-    }
-    int next = seq;
-    Map<KindDefinition.LineArray, List<Integer>> ids = new LinkedHashMap<>();
-    for (KindDefinition.LineArray array : definition.arrays()) {
-      List<Map<String, Object>> lines = values.lines().getOrDefault(array.name(), List.of());
-      if (lines.isEmpty()) {
-        continue;
-      }
-      if (array.store() != null && array.store().position() != null) {
-        ids.put(array, positions(array, lines, keys));
-        continue;
-      }
-      Set<Integer> known = new HashSet<>(lineStores.lineIdsEver(array, recordId));
-      List<Integer> lineIds = new ArrayList<>();
-      for (Map<String, Object> line : lines) {
-        Object given = line.get(KindValidator.LINE_ID);
-        if (given instanceof Integer id) {
-          // 이미 있던 줄만 같은 ID로 온다 — 쓰지 않은 번호나 앞으로 매길 번호는 받지 않는다
-          if (!known.contains(id)) {
-            throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "없는 줄 ID입니다 — " + id);
-          }
-          lineIds.add(id);
-        } else {
-          int lineId = next++;
-          lineIds.add(lineId);
-          Object clientKey = line.get(KindValidator.CLIENT_KEY);
-          if (clientKey instanceof String key) {
-            keys.add(new LineKey(array.name(), key, lineId));
-          }
-        }
-      }
-      ids.put(array, lineIds);
-    }
-    if (next != seq) {
-      // 다음 줄 ID를 먼저 올리고 줄을 넣는다(DB가 「줄 ID < 다음 줄 ID」를 본다)
-      mapper.setLineSeq(recordId, next);
-    }
-    for (Map.Entry<KindDefinition.LineArray, List<Integer>> entry : ids.entrySet()) {
-      KindDefinition.LineArray array = entry.getKey();
-      // 번호 없이 온 새 줄의 번호는 여기서 매긴다(기록을 잠근 뒤라 겹치지 않는다) — 걷어낸 번호는 다시 쓰지 않는다
-      int reused = lineStores.number(array, recordId, values.lines().get(array.name()));
-      if (reused >= 0) {
-        KindDefinition.LineNumber number = Objects.requireNonNull(array.number());
-        throw MlaaException.field(
-            ErrorCode.SCHEMA_VIOLATION,
-            "/field_values/"
-                + array.name()
-                + "/"
-                + reused
-                + "/"
-                + number.field().replace("~", "~0").replace("/", "~1"),
-            "이 기록에서 이미 쓴 번호는 새 줄에 다시 쓰지 않습니다 — 번호를 비워 보내면 서버가 매깁니다");
-      }
-      lineStores.insert(
-          array,
-          current.organizationId(),
-          recordId,
-          version,
-          values.lines().get(array.name()),
-          entry.getValue());
-    }
-    return keys;
-  }
-
-  /** 차례가 곧 줄 ID인 줄 배열 — 받은 line_id는 보지 않고 보낸 차례(0부터)로 다시 매긴다. 줄 ID 번호를 쓰지 않는다 */
-  private static List<Integer> positions(
-      KindDefinition.LineArray array, List<Map<String, Object>> lines, List<LineKey> keys) {
-    List<Integer> positions = new ArrayList<>();
-    for (int i = 0; i < lines.size(); i++) {
-      if (lines.get(i).get(KindValidator.CLIENT_KEY) instanceof String key) {
-        keys.add(new LineKey(array.name(), key, i));
-      }
-      positions.add(i);
-    }
-    return positions;
+            rule,
+            judged,
+            action));
   }
 
   // ---------------------------------------------------------------- 지우기 · 복원
@@ -1017,109 +381,16 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     }
     return writes.execute(
         new WriteCommand(current, row.projectId(), rule.action(), recordId, requestKey),
-        new WriteStep<Moved>() {
-          private RecordRow latest = row;
-          private boolean trash;
-          private KindValidator.@Nullable Validated discarded;
-
-          @Override
-          public void checkVersion() {
-            mapper.lineSeqForUpdate(recordId);
-            latest = visibility.visible(current, recordId, null);
-            if (latest.trashedAt() != null) {
-              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 휴지통에 있는 기록입니다");
-            }
-            if (latest.latestVersion() != baseVersion) {
-              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
-            }
-          }
-
-          @Override
-          public void validate() {
-            if (mapper.isCommonArea(recordId)) {
-              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "공통 기능 영역은 지우지 못합니다");
-            }
-            Integer approved = latest.approvedVersion();
-            if (approved == null) {
-              // 요구가 가리키는 기능 영역은 휴지통에 넣지 못한다 — 가리키는 요구를 먼저 옮기거나 풀어야 한다
-              String pointingKind = TRASH_GUARDS.get(latest.kind());
-              if (pointingKind != null) {
-                int pointing =
-                    mapper.countReferrersOfKind(recordId, latest.projectId(), null, pointingKind);
-                if (pointing > 0) {
-                  throw new MlaaException(
-                      ErrorCode.VALUE_CHECK_FAILED,
-                      "이 기능 영역을 가리키는 요구 "
-                          + pointing
-                          + "건이 있어 휴지통에 넣지 못합니다 — 그 요구를 다른 기능 영역으로 옮기거나 휴지통에 넣은 뒤 다시 하세요");
-                }
-              }
-              trash = true;
-              return;
-            }
-            if (approved == latest.latestVersion()) {
-              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 범위에서 뺍니다");
-            }
-            String status = statusField(definition);
-            Map<String, Object> values =
-                recordViews.view(latest, hasLines(definition)).fieldValues();
-            if ("폐기".equals(values.get(status))) {
-              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 범위에서 뺀 기록입니다");
-            }
-            values.put(status, "폐기");
-            discarded = KindValidator.validate(definition, values);
-            requireRefs(latest.projectId(), definition, discarded);
-            requireKindChecks(current, latest.projectId(), recordId, definition, discarded);
-          }
-
-          @Override
-          public Moved apply() {
-            if (trash) {
-              if (mapper.trash(recordId, current.accountId()) != 1) {
-                throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이미 휴지통에 있는 기록입니다");
-              }
-              return new Moved(recordId, latest.latestVersion());
-            }
-            int version = latest.latestVersion() + 1;
-            writeVersion(
-                current,
-                latest.projectId(),
-                recordId,
-                version,
-                title(latest.title()),
-                definition,
-                Objects.requireNonNull(discarded),
-                null,
-                latest.description(),
-                latest.gitLink());
-            return new Moved(recordId, version);
-          }
-
-          @Override
-          public UUID targetId(Moved result) {
-            return result.id();
-          }
-
-          @Override
-          public Integer baseVersion() {
-            return latest.latestVersion();
-          }
-
-          @Override
-          public @Nullable Integer newVersion(Moved result) {
-            return trash ? null : result.version();
-          }
-
-          @Override
-          public @Nullable String auditNote() {
-            return trash ? "휴지통으로" : null;
-          }
-
-          @Override
-          public Class<Moved> resultType() {
-            return Moved.class;
-          }
-        });
+        new DeleteStep(
+            mapper,
+            visibility,
+            recordViews,
+            rules,
+            versions,
+            current,
+            row,
+            baseVersion,
+            definition));
   }
 
   /**
@@ -1142,109 +413,16 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     }
     return writes.execute(
         new WriteCommand(current, row.projectId(), rule.action(), recordId, requestKey),
-        new WriteStep<Moved>() {
-          private RecordRow latest = row;
-          private boolean untrash;
-          private KindValidator.@Nullable Validated restored;
-
-          @Override
-          public void checkVersion() {
-            mapper.lineSeqForUpdate(recordId);
-            latest = visibility.visible(current, recordId, null);
-            if (latest.latestVersion() != baseVersion) {
-              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
-            }
-          }
-
-          @Override
-          public void validate() {
-            Map<String, Object> values =
-                recordViews.view(latest, hasLines(definition)).fieldValues();
-            if (latest.trashedAt() != null) {
-              untrash = true;
-              KindValidator.Validated kept = KindValidator.validate(definition, values);
-              requireRefsLocked(latest.projectId(), definition, kept);
-              // 딸린 줄이 휴지통 검사를 받는 칸으로 가리키는 대상은 전부 공유 잠금 — 아래 종류 검사가 잠근 뒤 값으로 본다
-              KindChecks lineCheck = checks.get(definition.kind());
-              if (lineCheck != null) {
-                lockNewLineTargets(definition, lineCheck, kept, null);
-              }
-              // 꺼내면 이 기록이 이은 링크도 다시 산다 — 휴지통 넣기가 세어 막는 짝의 상대만 공유 잠금으로 잡으며 휴지통에 없음을 본다
-              List<String> guarded = guardedKinds(latest.kind());
-              for (UUID target :
-                  guarded.isEmpty() ? List.<UUID>of() : mapper.openLinkTargets(recordId, guarded)) {
-                if (mapper.liveForShare(target) == null) {
-                  throw new MlaaException(
-                      ErrorCode.VALUE_CHECK_FAILED,
-                      "휴지통에 있는 기록으로 이은 링크가 있어 꺼내지 못합니다 — 그 링크를 끊거나 상대를 먼저 꺼내세요");
-                }
-              }
-              requireKindChecks(current, latest.projectId(), recordId, definition, kept);
-              return;
-            }
-            String status = statusField(definition);
-            if (!"폐기".equals(values.get(status))) {
-              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있거나 범위에서 뺀 기록만 복원합니다");
-            }
-            Integer approved = latest.approvedVersion();
-            if (approved != null && approved == latest.latestVersion()) {
-              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 복원합니다");
-            }
-            String before = mapper.lastStatusBeforeDiscard(recordId, status);
-            values.put(status, before == null ? firstNotDiscarded(definition, status) : before);
-            restored = KindValidator.validate(definition, values);
-            requireRefs(latest.projectId(), definition, restored);
-            requireKindChecks(current, latest.projectId(), recordId, definition, restored);
-          }
-
-          @Override
-          public Moved apply() {
-            if (untrash) {
-              if (mapper.untrash(recordId) != 1) {
-                throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 없는 기록입니다");
-              }
-              return new Moved(recordId, latest.latestVersion());
-            }
-            int version = latest.latestVersion() + 1;
-            writeVersion(
-                current,
-                latest.projectId(),
-                recordId,
-                version,
-                title(latest.title()),
-                definition,
-                Objects.requireNonNull(restored),
-                null,
-                latest.description(),
-                latest.gitLink());
-            return new Moved(recordId, version);
-          }
-
-          @Override
-          public UUID targetId(Moved result) {
-            return result.id();
-          }
-
-          @Override
-          public Integer baseVersion() {
-            return latest.latestVersion();
-          }
-
-          @Override
-          public @Nullable Integer newVersion(Moved result) {
-            return untrash ? null : result.version();
-          }
-
-          @Override
-          public @Nullable String auditNote() {
-            return untrash ? "휴지통에서 꺼냄" : null;
-          }
-
-          @Override
-          public Class<Moved> resultType() {
-            return Moved.class;
-          }
-        });
+        new RestoreStep(
+            mapper,
+            visibility,
+            recordViews,
+            rules,
+            versions,
+            current,
+            row,
+            baseVersion,
+            definition));
   }
 
   /**
@@ -1272,159 +450,24 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     Map<String, Object> old = new LinkedHashMap<>(recordViews.view(target, true).fieldValues());
     // 다른 행위로 판정하는 칸이 달라지면 그 행위의 권한도 함께 본다 — 쓰기 권한은 늘 본다
     KindChecks.Judged judged =
-        judgedAs(row, new RecordUpdate(baseVersion, target.title(), old), null);
+        rules.judgedAs(row, new RecordUpdate(baseVersion, target.title(), old), null);
     return writes.execute(
         new WriteCommand(current, row.projectId(), rule.action(), recordId, requestKey),
-        new WriteStep<Saved>() {
-          private RecordRow latest = row;
-          private KindValidator.@Nullable Validated checked;
-
-          @Override
-          public void checkVersion() {
-            // 휴지통 판정은 잠근 뒤 값으로 한다
-            mapper.lineSeqForUpdate(recordId);
-            latest = visibility.visible(current, recordId, null);
-            if (latest.trashedAt() != null) {
-              throw new MlaaException(
-                  ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 되돌리지 못합니다 — 먼저 휴지통에서 꺼내세요");
-            }
-            // 행위 판정은 잠그기 전에 읽은 판으로 했다 — 그사이 판이 바뀌었으면 그 판정을 쓰지 않는다
-            if (latest.latestVersion() != row.latestVersion()) {
-              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
-            }
-            if (latest.latestVersion() != baseVersion) {
-              throw new MlaaException(ErrorCode.VERSION_CONFLICT);
-            }
-            Integer approved = latest.approvedVersion();
-            if (approved != null && approved == latest.latestVersion()) {
-              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "승인된 기록은 변경 요청으로만 바꿉니다");
-            }
-          }
-
-          @Override
-          public void validate() {
-            if (toVersion == latest.latestVersion()) {
-              throw MlaaException.field(
-                  ErrorCode.VALUE_CHECK_FAILED, "/to_version", "지금 버전입니다 — 지난 버전을 고르세요");
-            }
-            Map<String, Object> now = recordViews.view(latest, true).fieldValues();
-            for (KindDefinition.Field field : definition.fields()) {
-              List<String> values = field.values();
-              if (!field.key().endsWith(".status") || values == null) {
-                continue;
-              }
-              Object before = old.get(field.key());
-              Object present = now.get(field.key());
-              if (values.contains("폐기") && "폐기".equals(present)) {
-                throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "범위에서 뺀 기록은 복원으로 되돌립니다");
-              }
-              if (values.contains("폐기") && "폐기".equals(before)) {
-                throw MlaaException.field(
-                    ErrorCode.VALUE_CHECK_FAILED,
-                    "/to_version",
-                    "범위에서 뺀 버전으로는 되돌리지 않습니다 — 범위에서 빼려면 지우기를 쓰세요");
-              }
-              if ("승인".equals(before) && !"승인".equals(present)) {
-                throw MlaaException.field(
-                    ErrorCode.VALUE_CHECK_FAILED,
-                    "/to_version",
-                    "승인 상태인 버전으로는 되돌리지 않습니다 — 승인은 승인 절차로만 됩니다");
-              }
-            }
-            requireCommonKept(recordId, latest.kind(), old);
-            KindValidator.Validated values = KindValidator.validate(definition, old);
-            if (Objects.equals(target.title(), latest.title())
-                && Objects.equals(target.description(), latest.description())
-                && Objects.equals(target.gitLink(), latest.gitLink())
-                && KindValidator.validate(definition, now).equals(values)) {
-              throw MlaaException.field(
-                  ErrorCode.VALUE_CHECK_FAILED, "/to_version", "지금 버전과 내용이 같습니다 — 새 버전을 만들지 않습니다");
-            }
-            requireRefs(latest.projectId(), definition, values);
-            requireKindChecks(current, latest.projectId(), recordId, definition, values);
-            if (judged != null) {
-              if (current.principalKind() != PrincipalKind.HUMAN_SESSION
-                  && !permissions.agentCallable(judged.actionId())) {
-                throw new MlaaException(ErrorCode.ACTION_NOT_PERMITTED);
-              }
-              permissions.require(current, judged.actionId(), latest.projectId(), recordId);
-            }
-            checked = values;
-          }
-
-          @Override
-          public Saved apply() {
-            int version = latest.latestVersion() + 1;
-            List<LineKey> keys =
-                writeVersion(
-                    current,
-                    latest.projectId(),
-                    recordId,
-                    version,
-                    title(target.title()),
-                    definition,
-                    Objects.requireNonNull(checked),
-                    null,
-                    target.description(),
-                    target.gitLink());
-            return new Saved(recordId, version, keys);
-          }
-
-          @Override
-          public UUID targetId(Saved result) {
-            return result.id();
-          }
-
-          @Override
-          public Integer baseVersion() {
-            return latest.latestVersion();
-          }
-
-          @Override
-          public Integer newVersion(Saved result) {
-            return result.version();
-          }
-
-          @Override
-          public String auditNote() {
-            return "되돌림;되돌린 버전=" + toVersion;
-          }
-
-          @Override
-          public Class<Saved> resultType() {
-            return Saved.class;
-          }
-        });
-  }
-
-  private static boolean hasLines(KindDefinition definition) {
-    return definition.lineArrays() != null && !definition.lineArrays().isEmpty();
-  }
-
-  /** 범위에서 빼기에 쓰는 상태 칸 — 「폐기」 값을 가진 상태 칸. 없으면 그 종류는 범위에서 빼지 않는다 */
-  private static String statusField(KindDefinition definition) {
-    for (KindDefinition.Field field : definition.fields()) {
-      List<String> values = field.values();
-      if (field.key().endsWith(".status") && values != null && values.contains("폐기")) {
-        return field.key();
-      }
-    }
-    throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "이 종류는 범위에서 빼지 않습니다");
-  }
-
-  /** 앞 상태를 찾지 못했을 때 — 상태 칸의 첫 값(폐기 아닌 것) */
-  private static String firstNotDiscarded(KindDefinition definition, String key) {
-    for (KindDefinition.Field field : definition.fields()) {
-      List<String> values = field.values();
-      if (field.key().equals(key) && values != null) {
-        for (String value : values) {
-          if (!value.equals("폐기")) {
-            return value;
-          }
-        }
-      }
-    }
-    throw new IllegalStateException("상태 칸에 폐기 아닌 값이 없다 — " + key);
+        new RevertStep(
+            mapper,
+            visibility,
+            recordViews,
+            rules,
+            versions,
+            permissions,
+            current,
+            row,
+            target,
+            old,
+            baseVersion,
+            toVersion,
+            definition,
+            judged));
   }
 
   // ---------------------------------------------------------------- 다른 모듈이 쓰는 면
@@ -1449,10 +492,10 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     if (definition == null) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "쓰지 않는 기록 종류입니다");
     }
-    title(title);
+    KindInput.title(title);
     KindValidator.Validated validated = KindValidator.validate(definition, values);
-    requireRefs(projectId, definition, validated);
-    requireKindChecks(null, projectId, null, definition, validated);
+    rules.requireRefs(projectId, definition, validated);
+    rules.requireKindChecks(null, projectId, null, definition, validated);
   }
 
   @Override
@@ -1474,18 +517,18 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       throw new MlaaException(ErrorCode.VERSION_CONFLICT);
     }
     int version = latest.latestVersion() + 1;
-    requireCommonKept(recordId, latest.kind(), values);
+    rules.requireCommonKept(recordId, latest.kind(), values);
     KindValidator.Validated validated = KindValidator.validate(definition, values);
-    requireRefs(latest.projectId(), definition, validated);
+    rules.requireRefs(latest.projectId(), definition, validated);
     // 승인된 변경 요청의 반영 — 「누가 고르나」 규칙은 승인이 이미 판단했으므로 값 검사만 한다
-    requireKindChecks(null, latest.projectId(), recordId, definition, validated);
+    rules.requireKindChecks(null, latest.projectId(), recordId, definition, validated);
     // 변경 요청이 바꾸지 않는 버전 칸(설명 · Git 링크)은 앞 버전 그대로
-    writeVersion(
+    versions.write(
         current,
         latest.projectId(),
         recordId,
         version,
-        title(title),
+        KindInput.title(title),
         definition,
         validated,
         changeRequestId,
@@ -1509,7 +552,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     Map<String, Object> values = new LinkedHashMap<>();
     values.put(AREA_NO, no);
     values.put(AREA_STATUS, "후보");
-    writeVersion(
+    versions.write(
         current,
         projectId,
         id,

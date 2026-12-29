@@ -531,12 +531,12 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
 
           @Override
           public void checkVersion() {
-            if (row.trashedAt() != null) {
-              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 고치지 못합니다");
-            }
-            // 줄 ID와 생략된 칸은 잠근 최신 기록에서 읽는다.
+            // 줄 ID와 생략된 칸은 잠근 최신 기록에서 읽는다. 휴지통 판정도 잠근 뒤 값으로 한다 — 그사이 옮기거나 꺼낸 것을 본다
             mapper.lineSeqForUpdate(recordId);
             latest = visible(current, recordId, null);
+            if (latest.trashedAt() != null) {
+              throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 고치지 못합니다");
+            }
             if (latest.latestVersion() != request.baseVersion()) {
               throw new MlaaException(ErrorCode.VERSION_CONFLICT);
             }
@@ -1147,12 +1147,13 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
 
           @Override
           public void checkVersion() {
-            if (row.trashedAt() != null) {
+            // 휴지통 판정은 잠근 뒤 값으로 한다
+            mapper.lineSeqForUpdate(recordId);
+            latest = visible(current, recordId, null);
+            if (latest.trashedAt() != null) {
               throw new MlaaException(
                   ErrorCode.VALUE_CHECK_FAILED, "휴지통에 있는 기록은 되돌리지 못합니다 — 먼저 휴지통에서 꺼내세요");
             }
-            mapper.lineSeqForUpdate(recordId);
-            latest = visible(current, recordId, null);
             if (latest.latestVersion() != baseVersion) {
               throw new MlaaException(ErrorCode.VERSION_CONFLICT);
             }

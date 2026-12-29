@@ -685,6 +685,82 @@ class RecordWriteRaceIntegrationTests {
         .isEqualTo("제안");
   }
 
+  @Test
+  @DisplayName("[0023 10-31] 아직 없는 다음 판을 기준으로 보낸 되돌리기는 앞 판으로 판정받지 않고 충돌로 돌려보낸다")
+  void 앞질러_보낸_기준_판으로_반려판_되돌리기() throws Exception {
+    flows.grantApprover(postgres, admin, project);
+    // 쓰기 권한만 — 프로젝트 편집자(결정 쓰기는 있고 승인은 없음)
+    Cookie writer = flows.workSession(owner, "revert-writer@example.test", Seeds.MEMBER_ROLE);
+    flows.grantProjectRole(admin, writer, Seeds.PROJECT_MEMBER_ROLE, project);
+    String member;
+    try (var connection = DbAccounts.connectAsAdmin(postgres);
+        var statement = connection.createStatement();
+        var row =
+            statement.executeQuery(
+                "select id::text from mlaa.member where email = 'admin@example.test'")) {
+      assertThat(row.next()).isTrue();
+      member = row.getString(1);
+    }
+    String record =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            "{\"kind\":\"결정\",\"title\":\"되돌릴 결정\",\"field_values\":{\"dec.date\":\"2026-12-03\",\"dec.owner\":\"%s\"}}"
+                                .formatted(member),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    // 판 2 = 승인 권한자가 반려
+    MockHttpServletResponse rejected = decide(record, 1, member, "반려", admin);
+    assertThat(rejected.getStatus()).as(rejected.getContentAsString()).isEqualTo(200);
+
+    // 승인 권한자가 반려를 걷는 고치기(판 3 = 제안)를 커밋 앞에 세우고, 쓰기 권한만 가진 계정이 아직 없는 판 3을 기준으로 반려 판 2로 되돌린다.
+    // 잠그기 전에 읽은 판 2에서는 상태가 반려 그대로라 쓰기 행위로 판정된다 — 잠근 뒤 판 3이면 반려로 바꾸는 승인 행위다
+    Hold hold = new Hold();
+    Future<MockHttpServletResponse> lifting =
+        held(hold, () -> decide(record, 2, member, "제안", admin));
+    Later reverting =
+        later(() ->
+            kept(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/records/" + record + "/revert",
+                            "{\"base_version\":3,\"to_version\":2}",
+                            writer))
+                    .andReturn()));
+    boolean waited = waitsOn(hold, reverting);
+    hold.release.countDown();
+    MockHttpServletResponse lifted = lifting.get(30, TimeUnit.SECONDS);
+    MockHttpServletResponse late = reverting.get(30, TimeUnit.SECONDS);
+
+    assertThat(lifted.getStatus()).as(lifted.getContentAsString()).isEqualTo(200);
+    assertThat(late.getStatus()).as(late.getContentAsString()).isEqualTo(409);
+    assertThat(waited).as("뒤 요청이 앞 요청의 기록 잠금을 기다림").isTrue();
+    assertThat(late.getContentAsString()).contains("version_conflict");
+    // 새 판 없음 — 반려를 걷은 판 3이 그대로
+    assertThat(latest(record)).isEqualTo(3);
+    assertThat(
+            flows
+                .body(
+                    mvc.perform(get("/api/v1/records/" + record).cookie(admin))
+                        .andExpect(status().isOk()))
+                .path("field_values")
+                .path("dec.status")
+                .asString())
+        .isEqualTo("제안");
+    // 충돌 감사 — 잠근 뒤 확인한 판 3을 남기고 새 판은 없다
+    assertThat(
+            count(
+                "select count(*) from mlaa.audit_log where target_id = '"
+                    + record
+                    + "' and decision = '버전 불일치' and reason = '버전 불일치'"
+                    + " and from_ver = 3 and to_ver is null"))
+        .isEqualTo(1);
+  }
+
   // ---------------------------------------------------------------- 결함 ②의 남은 길 — 수동 링크 · 딸린 줄
 
   /** 그 종류의 기록을 만들고 응답을 돌려준다 */

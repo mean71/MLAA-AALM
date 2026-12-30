@@ -1,0 +1,115 @@
+{
+  "_설명": "다른 이름공간의 SQL 조각 include · 결과 대응 참조의 허용 목록과 조각마다 사용 계약. 더하려면 리뷰를 거쳐 이 목록과 모듈 표를 함께 고친다",
+  "uses": {
+    "resources/mapper/approval/RecordApprovalRequestMapper.xml": [
+      "dev.mlaa.foundation.approval.mapper.ApprovalMapper.versionApproved"
+    ],
+    "resources/mapper/docs/DocumentMapper.xml": [
+      "dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoCase",
+      "dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoDesign",
+      "dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoVerify",
+      "dev.mlaa.alm.planning.work.mapper.WorkMapper.tree",
+      "dev.mlaa.foundation.records.mapper.RecordMapper.versionApproved"
+    ],
+    "resources/mapper/planning/requirement/RequirementMapper.xml": [
+      "dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoCase",
+      "dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoDesign",
+      "dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoVerify",
+      "dev.mlaa.foundation.records.mapper.RecordMapper.headColumns",
+      "dev.mlaa.foundation.records.mapper.RecordMapper.headFrom",
+      "dev.mlaa.foundation.records.mapper.RecordMapper.numberOrder",
+      "dev.mlaa.foundation.records.mapper.RecordMapper.row"
+    ]
+  },
+  "fragments": {
+    "dev.mlaa.foundation.records.mapper.RecordMapper.headColumns": {
+      "requires": [
+        "r",
+        "v",
+        "a"
+      ],
+      "provides": [],
+      "params": [],
+      "place": "SELECT 열 — headFrom과 함께, 결과는 RecordMapper.row"
+    },
+    "dev.mlaa.foundation.records.mapper.RecordMapper.headFrom": {
+      "requires": [],
+      "provides": [
+        "r",
+        "v",
+        "a"
+      ],
+      "params": [],
+      "place": "FROM — r = mlaa.record, v = 최신 판 mlaa.record_version, a = mlaa.v_record_approved"
+    },
+    "dev.mlaa.foundation.records.mapper.RecordMapper.numberOrder": {
+      "requires": [
+        "r"
+      ],
+      "provides": [],
+      "params": [],
+      "place": "ORDER BY 식(r.no)"
+    },
+    "dev.mlaa.foundation.records.mapper.RecordMapper.versionApproved": {
+      "requires": [
+        "v"
+      ],
+      "provides": [],
+      "params": [],
+      "place": "참거짓 식(SELECT 열 · WHERE) — v = mlaa.record_version"
+    },
+    "dev.mlaa.foundation.records.mapper.RecordMapper.row": {
+      "requires": [],
+      "provides": [],
+      "params": [],
+      "place": "결과 대응(resultMap) — 열은 headColumns"
+    },
+    "dev.mlaa.foundation.approval.mapper.ApprovalMapper.versionApproved": {
+      "requires": [
+        "v"
+      ],
+      "provides": [],
+      "params": [],
+      "place": "참거짓 식(SELECT 열 · WHERE) — v = mlaa.record_version"
+    },
+    "dev.mlaa.alm.planning.work.mapper.WorkMapper.tree": {
+      "requires": [],
+      "provides": [
+        "w",
+        "s",
+        "t"
+      ],
+      "params": [
+        "projectId"
+      ],
+      "place": "문 맨 앞(WITH 절, 앞에 다른 WITH 없음) — s = 작업 줄, t = 계층 길"
+    },
+    "dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoVerify": {
+      "requires": [
+        "r",
+        "v"
+      ],
+      "provides": [],
+      "params": [],
+      "place": "참거짓 식(SELECT 열 · WHERE) — r = 요구 mlaa.record, v = 그 요구의 mlaa.record_version"
+    },
+    "dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoCase": {
+      "requires": [
+        "r",
+        "v"
+      ],
+      "provides": [],
+      "params": [],
+      "place": "참거짓 식(SELECT 열 · WHERE) — r = 요구 mlaa.record, v = 그 요구의 mlaa.record_version"
+    },
+    "dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoDesign": {
+      "requires": [
+        "r",
+        "v"
+      ],
+      "provides": [],
+      "params": [],
+      "place": "참거짓 식(SELECT 열 · WHERE) — r = 요구 mlaa.record, v = 그 요구의 mlaa.record_version"
+    }
+  }
+}

@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 기록의 담당 읽기 — 담당을 가진 모듈이 채운다. 기록 엔진의 목록(기능 영역 · 요구)이 직접 담당과 보이는 담당을 실을 때 쓴다.
+ * 기록의 담당 읽기 — 담당을 가진 모듈이 채운다. 종류 모듈의 목록 · 미리보기가 직접 담당과 보이는 담당을 실을 때 쓴다.
  *
  * <p>담당은 권한을 주지 않고 기록 버전과 생애가 다르다. 보이는 담당은 저장하지 않고 계산한다 — {@link #shown}.
  */
@@ -26,7 +26,7 @@ public interface AssignmentReader {
    * 보이는 담당(계산).
    *
    * @param memberId 담당 구성원
-   * @param sourceRecordId 담당을 가져온 기록(자기 자신 또는 소속 기능 영역)
+   * @param sourceRecordId 담당을 가져온 기록(자기 자신 또는 담당을 물려주는 상위 기록)
    * @param inherited 물려받음 표지
    */
   record Shown(UUID memberId, UUID sourceRecordId, boolean inherited) {}
@@ -35,11 +35,11 @@ public interface AssignmentReader {
   Map<UUID, Current> current(Collection<UUID> recordIds);
 
   /**
-   * 보이는 담당 — 직접 담당이 있으면 그것, 없으면 소속 기능 영역의 직접 담당을 물려받는다. 담당 구성원의 연결이 끊겼으면 「담당 없음 — 재지정 필요」로 보아
+   * 보이는 담당 — 직접 담당이 있으면 그것, 없으면 상위 기록(종류가 정함)의 직접 담당을 물려받는다. 담당 구성원의 연결이 끊겼으면 「담당 없음 — 재지정 필요」로 보아
    * 비운다(직접 담당이 있으면 물려받지도 않는다).
    *
    * @param direct 그 기록의 지금 담당(없으면 null)
-   * @param area 소속 기능 영역의 지금 담당(없거나 영역이 없으면 null)
+   * @param area 상위 기록의 지금 담당(없거나 상위가 없으면 null)
    */
   static @Nullable Shown shown(@Nullable Current direct, @Nullable Current area) {
     if (direct != null) {

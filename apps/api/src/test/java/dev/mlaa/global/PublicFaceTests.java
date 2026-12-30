@@ -1,5 +1,6 @@
 package dev.mlaa.global;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.mlaa.alm.planning.api.Assignments;
@@ -10,6 +11,7 @@ import dev.mlaa.alm.planning.api.WorkItemReads;
 import dev.mlaa.foundation.changerequest.api.ChangeRequests;
 import dev.mlaa.foundation.changerequest.api.TraceLinks;
 import dev.mlaa.foundation.project.api.ProjectMembers;
+import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.api.RecordBatchWrites;
 import dev.mlaa.foundation.records.api.RecordReads;
 import dev.mlaa.foundation.records.api.RecordWrites;
@@ -22,6 +24,7 @@ import java.lang.reflect.WildcardType;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -53,6 +56,53 @@ class PublicFaceTests {
   private static final int METHODS = 31;
 
   record Face(String module, Class<?> type) {}
+
+  /**
+   * 엔진의 모듈 사이 면(RecordAccess) — 메서드가 늘면 리뷰를 거쳐 이 목록을 고친다. 쓰기는 씨앗(prepareProject) · 잠금 · 승인 표시 · 변경
+   * 요청 반영뿐이고, 프로젝트 씨앗은 프로젝트 모듈만 만든다
+   */
+  private static final Set<String> RECORD_ACCESS =
+      new TreeSet<>(
+          List.of(
+              "find",
+              "prepareProject",
+              "seedLinks",
+              "kindTraits",
+              "headTable",
+              "lastChanges",
+              "referrerCount",
+              "views",
+              "requireProjectVisible",
+              "lock",
+              "approved",
+              "validate",
+              "writeFromChangeRequest"));
+
+  @Test
+  void 엔진의_모듈_사이_면이_정한_메서드만_가진다() {
+    Set<String> names = new TreeSet<>();
+    for (Method m : RecordAccess.class.getDeclaredMethods()) {
+      if (!m.isSynthetic()) {
+        names.add(m.getName());
+      }
+    }
+    assertThat(names).isEqualTo(RECORD_ACCESS);
+  }
+
+  @Test
+  void 프로젝트_씨앗은_프로젝트_모듈만_만든다() {
+    noClasses()
+        .that()
+        .resideOutsideOfPackages("dev.mlaa.foundation.project..", "dev.mlaa.foundation.records..")
+        .should()
+        .callMethodWhere(
+            com.tngtech.archunit.base.DescribedPredicate.describe(
+                "RecordAccess.prepareProject",
+                call ->
+                    call.getTarget().getName().equals("prepareProject")
+                        && call.getTarget().getOwner().isAssignableTo(RecordAccess.class)))
+        .check(LayerRulesTests.CLASSES);
+  }
 
   @Test
   void 도구가_부를_메서드가_모두_공개_면에_있다() {

@@ -35,6 +35,11 @@ import org.springframework.core.io.Resource;
 /** 칸 속성 넷 — 서버가 채우는 칸 · 승인 전용 값 · 기본값 · 고칠 때 생략의 뜻이 지금까지의 요구 · 기능 영역 입력 준비와 같게 걸린다 */
 class KindInputTests {
 
+  /** 시험이 쓰는 종류 — 엔진은 종류 이름을 모른다 */
+  private static final String AREA = "요구사항 문서";
+
+  private static final String REQUIREMENT = "요구";
+
   private static KindRegistry registry;
   private static KindDefinition area;
   private static KindDefinition requirement;
@@ -44,8 +49,8 @@ class KindInputTests {
   @BeforeAll
   static void 정의_읽기() throws IOException {
     registry = new KindRegistry(List.of());
-    area = registry.find(KindInput.AREA);
-    requirement = registry.find(KindInput.REQUIREMENT);
+    area = registry.find(AREA);
+    requirement = registry.find(REQUIREMENT);
   }
 
   // ---------------------------------------------------------------- 기능 영역
@@ -212,8 +217,7 @@ class KindInputTests {
             rules,
             new VersionWriter(mapper, headStores, lineStores, mock(FieldReferences.class), rules));
     // 번호 · 승인을 실어 보내도 미리 검증은 값 검사만 한다(지금과 같음)
-    records.validate(
-        UUID.randomUUID(), KindInput.AREA, "영역", Map.of("rg.no", "RG-1", "rg.status", "승인"));
+    records.validate(UUID.randomUUID(), AREA, "영역", Map.of("rg.no", "RG-1", "rg.status", "승인"));
     verifyNoInteractions(unused);
   }
 

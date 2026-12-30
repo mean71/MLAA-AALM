@@ -1,4 +1,4 @@
-package dev.mlaa.foundation.records;
+package dev.mlaa.alm.planning.requirement;
 
 import static dev.mlaa.global.testing.OpenApiResponses.responseSchema;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;

@@ -1,0 +1,25 @@
+{
+  "_설명": "주인 모듈 밖의 종류 리터럴 수(파일 → 수). 늘면 손 코드를, 줄면 이 목록을 고친다 — 자리를 더하는 것은 리뷰 대상",
+  "owners": {
+    "요구": "planning.requirement",
+    "요구사항 문서": "planning.requirement"
+  },
+  "removed": {},
+  "outside": {
+    "java/dev/mlaa/alm/design/architecture/service/ArchitectureService.java": 2,
+    "java/dev/mlaa/alm/planning/api/RequirementDtos.java": 1,
+    "java/dev/mlaa/alm/planning/work/service/AssignmentService.java": 1,
+    "java/dev/mlaa/foundation/approval/service/ApprovalService.java": 1,
+    "java/dev/mlaa/foundation/changerequest/service/TraceLinkService.java": 1,
+    "java/dev/mlaa/foundation/records/dto/RecordDtos.java": 1,
+    "java/dev/mlaa/reporting/docs/service/RequirementRows.java": 1,
+    "java/dev/mlaa/reporting/docs/service/TraceDocument.java": 4,
+    "resources/mapper/changerequest/ImpactPreviewMapper.xml": 1,
+    "resources/mapper/design/architecture/ArchitectureMapper.xml": 1,
+    "resources/mapper/design/data/DataDesignMapper.xml": 1,
+    "resources/mapper/design/interfaces/InterfaceMapper.xml": 2,
+    "resources/mapper/docs/DocumentMapper.xml": 14,
+    "resources/mapper/planning/decision/DecisionMapper.xml": 1,
+    "resources/mapper/planning/work/WorkMapper.xml": 2
+  }
+}

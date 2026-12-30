@@ -19,15 +19,6 @@ import tools.jackson.databind.JsonNode;
 @Component
 final class KindInput {
 
-  /** 기능 영역(요구사항 문서) */
-  static final String AREA = "요구사항 문서";
-
-  /** 요구 */
-  static final String REQUIREMENT = "요구";
-
-  static final String AREA_NO = "rg.no";
-  static final String AREA_STATUS = "rg.status";
-
   /** 서버가 채우는 칸의 값 — 기록 번호 */
   static final String RECORD_NO = "record_no";
 

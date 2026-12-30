@@ -64,7 +64,7 @@ final class DeleteStep implements WriteStep<Moved> {
   public void validate() {
     UUID recordId = seen.id();
     Integer approved = latest.approvedVersion();
-    // 종류의 지우기 앞 검사(공통 기능 영역 · 가리키는 요구 같은 것) — 값 검사 · 승인본 판정보다 먼저
+    // 종류의 지우기 앞 검사(종류 모듈이 KindChecks로 건다) — 값 검사 · 승인본 판정보다 먼저
     rules.beforeDelete(definition, latest.projectId(), recordId, approved == null);
     if (approved == null) {
       trash = true;

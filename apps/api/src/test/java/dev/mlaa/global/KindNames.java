@@ -43,12 +43,19 @@ final class KindNames {
     return names;
   }
 
-  /** 파일 안의 글자 리터럴 — Java는 주석 줄을 뺀 큰따옴표 글, SQL은 작은따옴표 글 */
+  /**
+   * 파일 안의 글자 리터럴 — Java는 주석 줄(*, //, /* 로 시작)을 뺀 한 줄 안의 큰따옴표 글 전체, SQL(매퍼 XML)은 작은따옴표 글.
+   *
+   * <p>한계(시험이 고정): Java 텍스트 블록(세 큰따옴표) 안의 글과 Java 문자열 속 SQL의 작은따옴표 글은 세지 않는다 — 큰따옴표 글 전체가 이름과 같을 때만
+   * 잡는다. 이어 붙인 글 · 상수 조합 · 줄 끝 주석 뒤의 글도 못 잡는다(리뷰 몫)
+   */
   static List<String> literals(Path file) {
-    boolean xml = file.toString().endsWith(".xml");
+    return literals(read(file), file.toString().endsWith(".xml"));
+  }
+
+  static List<String> literals(String text, boolean xml) {
     Pattern pattern = xml ? SQL_LITERAL : JAVA_LITERAL;
-    return read(file)
-        .lines()
+    return text.lines()
         .filter(line -> xml || !isComment(line))
         .flatMap(line -> {
           Matcher matcher = pattern.matcher(line);

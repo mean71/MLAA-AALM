@@ -1,25 +1,63 @@
 {
-  "_설명": "주인 모듈 밖의 종류 리터럴 수(파일 → 수). 늘면 손 코드를, 줄면 이 목록을 고친다 — 자리를 더하는 것은 리뷰 대상",
+  "_설명": "요구 이동의 회귀선 — 요구 · 요구사항 문서 종류의 이름이 주인 모듈 밖 파일에 (파일, 리터럴)마다 나오는 수. 늘면 손 코드를, 줄면 이 목록을 고친다 — 자리를 더하는 것은 리뷰 대상",
   "owners": {
     "요구": "planning.requirement",
     "요구사항 문서": "planning.requirement"
   },
   "removed": {},
   "outside": {
-    "java/dev/mlaa/alm/design/architecture/service/ArchitectureService.java": 2,
-    "java/dev/mlaa/alm/planning/api/RequirementDtos.java": 1,
-    "java/dev/mlaa/alm/planning/work/service/AssignmentService.java": 1,
-    "java/dev/mlaa/foundation/approval/service/ApprovalService.java": 1,
-    "java/dev/mlaa/foundation/changerequest/service/TraceLinkService.java": 1,
-    "java/dev/mlaa/foundation/records/dto/RecordDtos.java": 1,
-    "java/dev/mlaa/reporting/docs/service/RequirementRows.java": 1,
-    "java/dev/mlaa/reporting/docs/service/TraceDocument.java": 4,
-    "resources/mapper/changerequest/ImpactPreviewMapper.xml": 1,
-    "resources/mapper/design/architecture/ArchitectureMapper.xml": 1,
-    "resources/mapper/design/data/DataDesignMapper.xml": 1,
-    "resources/mapper/design/interfaces/InterfaceMapper.xml": 2,
-    "resources/mapper/docs/DocumentMapper.xml": 14,
-    "resources/mapper/planning/decision/DecisionMapper.xml": 1,
-    "resources/mapper/planning/work/WorkMapper.xml": 2
+    "java/dev/mlaa/alm/design/architecture/service/ArchitectureService.java": {
+      "요구": 2
+    },
+    "java/dev/mlaa/alm/planning/api/RequirementDtos.java": {
+      "aci_lines": 1
+    },
+    "java/dev/mlaa/alm/planning/work/service/AssignmentService.java": {
+      "req.group": 1
+    },
+    "java/dev/mlaa/foundation/approval/service/ApprovalService.java": {
+      "요구": 1
+    },
+    "java/dev/mlaa/foundation/changerequest/service/TraceLinkService.java": {
+      "요구": 1
+    },
+    "java/dev/mlaa/foundation/records/dto/RecordDtos.java": {
+      "aci_lines": 1
+    },
+    "java/dev/mlaa/reporting/docs/service/RequirementRows.java": {
+      "요구": 1
+    },
+    "java/dev/mlaa/reporting/docs/service/TraceDocument.java": {
+      "rg.status": 1,
+      "요구": 2,
+      "요구사항 문서": 1
+    },
+    "resources/mapper/changerequest/ImpactPreviewMapper.xml": {
+      "req.group": 1
+    },
+    "resources/mapper/design/architecture/ArchitectureMapper.xml": {
+      "요구": 1
+    },
+    "resources/mapper/design/data/DataDesignMapper.xml": {
+      "요구": 1
+    },
+    "resources/mapper/design/interfaces/InterfaceMapper.xml": {
+      "요구": 1,
+      "요구사항 문서": 1
+    },
+    "resources/mapper/docs/DocumentMapper.xml": {
+      "req.class": 1,
+      "req.group": 2,
+      "req.status": 3,
+      "rqa.area": 2,
+      "요구": 5,
+      "요구사항 문서": 1
+    },
+    "resources/mapper/planning/decision/DecisionMapper.xml": {
+      "요구": 1
+    },
+    "resources/mapper/planning/work/WorkMapper.xml": {
+      "요구": 2
+    }
   }
 }

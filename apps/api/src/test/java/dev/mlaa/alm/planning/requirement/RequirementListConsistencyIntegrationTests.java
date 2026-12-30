@@ -69,6 +69,7 @@ class RequirementListConsistencyIntegrationTests {
 
   private static final ThreadLocal<Hold> HOLDING = new ThreadLocal<>();
   private final ExecutorService pool = Executors.newSingleThreadExecutor();
+  private final List<Hold> holds = new java.util.concurrent.CopyOnWriteArrayList<>();
 
   private PasskeyFlows flows;
   private Cookie admin;
@@ -132,8 +133,11 @@ class RequirementListConsistencyIntegrationTests {
   }
 
   @AfterEach
-  void stop() {
+  void stop() throws Exception {
+    // 시험이 중간에 실패해도 세워 둔 요청을 풀어 준다 — 다음 시험의 초기화와 겹치지 않게 끝까지 기다린다
+    holds.forEach(hold -> hold.release.countDown());
     pool.shutdownNow();
+    assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).as("남은 요청이 끝남").isTrue();
   }
 
   @Test
@@ -173,6 +177,7 @@ class RequirementListConsistencyIntegrationTests {
   /** 요청을 다른 스레드에서 보내 보기 붙이기 앞에 세우고, 그사이 고른 요구를 폐기한 판을 커밋한 뒤 놓는다 */
   private <T> T held(Callable<T> call) throws Exception {
     Hold hold = new Hold();
+    holds.add(hold);
     Future<T> answer =
         pool.submit(() -> {
           HOLDING.set(hold);
@@ -182,17 +187,20 @@ class RequirementListConsistencyIntegrationTests {
             HOLDING.remove();
           }
         });
-    assertThat(hold.reached.await(30, TimeUnit.SECONDS)).as("요청이 보기 붙이기 앞에 섬").isTrue();
-    Seeds.run(
-        postgres,
-        """
-        insert into mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values)
-        select rec_id, 2, org_id, false, title, origin, clock_timestamp(), def_ver, acc_id,
-               jsonb_set(field_values, '{req.status}', '"폐기"')
-        from mlaa.record_version where rec_id = '%s' and ver = 1
-        """
-            .formatted(requirement));
-    hold.release.countDown();
+    try {
+      assertThat(hold.reached.await(30, TimeUnit.SECONDS)).as("요청이 보기 붙이기 앞에 섬").isTrue();
+      Seeds.run(
+          postgres,
+          """
+          insert into mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values)
+          select rec_id, 2, org_id, false, title, origin, clock_timestamp(), def_ver, acc_id,
+                 jsonb_set(field_values, '{req.status}', '"폐기"')
+          from mlaa.record_version where rec_id = '%s' and ver = 1
+          """
+              .formatted(requirement));
+    } finally {
+      hold.release.countDown();
+    }
     return answer.get(30, TimeUnit.SECONDS);
   }
 

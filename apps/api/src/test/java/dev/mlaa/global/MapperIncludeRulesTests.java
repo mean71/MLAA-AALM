@@ -275,7 +275,8 @@ class MapperIncludeRulesTests {
 
   private static final Pattern TABLE_ALIAS =
       Pattern.compile("(?:mlaa\\.\\w+|\\))\\s+(?:as\\s+)?([a-z]\\w*)\\b", Pattern.CASE_INSENSITIVE);
-  private static final Pattern CTE_ALIAS = Pattern.compile("\\b([a-z]\\w*)\\s+as\\s*\\(");
+  private static final Pattern CTE_ALIAS =
+      Pattern.compile("\\b([a-z]\\w*)\\s+as\\s*\\(", Pattern.CASE_INSENSITIVE);
 
   /** 글에서 만들어지는 별칭 — 표 뒤 · 괄호 뒤의 이름, WITH의 이름 */
   private static Set<String> aliases(String text) {
@@ -287,6 +288,12 @@ class MapperIncludeRulesTests {
       }
     }
     return found;
+  }
+
+  @Test
+  void 표본_대문자_AS로_만든_별칭도_읽는다() {
+    assertThat(aliases("WITH w AS (select 1), s As(select 2) select * FROM mlaa.record AS r"))
+        .contains("w", "s", "r");
   }
 
   // ---------------------------------------------------------------- 놓치기 쉬운 꼴을 고정하는 표본

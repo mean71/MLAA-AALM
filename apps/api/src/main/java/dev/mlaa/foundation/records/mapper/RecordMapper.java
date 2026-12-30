@@ -155,9 +155,6 @@ public interface RecordMapper {
   /** 이 조직의 구성원인가(떠난 구성원도 구성원이다 — 옛 기록이 가리킨 채 남는다) */
   boolean memberExists(@Param("memberId") UUID memberId);
 
-  /** 그 기록이 어느 프로젝트의 공통 기능 영역인가 */
-  boolean isCommonArea(@Param("recordId") UUID recordId);
-
   /** 프로젝트의 공통 기능 영역(없으면 null) */
   @Nullable UUID commonArea(@Param("projectId") UUID projectId);
 

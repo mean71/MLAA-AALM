@@ -116,7 +116,7 @@ final class RevertStep implements WriteStep<Saved> {
             "승인 상태인 버전으로는 되돌리지 않습니다 — 승인은 승인 절차로만 됩니다");
       }
     }
-    rules.requireCommonKept(recordId, latest.kind(), old);
+    rules.beforeValues(definition, latest.projectId(), recordId, old);
     KindValidator.Validated values = KindValidator.validate(definition, old);
     if (Objects.equals(target.title(), latest.title())
         && Objects.equals(target.description(), latest.description())

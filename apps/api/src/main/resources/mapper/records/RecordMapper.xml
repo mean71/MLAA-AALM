@@ -392,10 +392,6 @@
     select count(*) <include refid="requirementFrom"/>
   </select>
 
-  <select id="isCommonArea" resultType="boolean">
-    select exists (select 1 from mlaa.project p where p.common_area_id = #{recordId})
-  </select>
-
   <select id="commonArea" resultType="java.util.UUID">
     select common_area_id from mlaa.project where id = #{projectId}
   </select>

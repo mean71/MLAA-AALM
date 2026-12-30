@@ -23,13 +23,6 @@ import org.springframework.stereotype.Component;
 @Component
 final class KindRules {
 
-  /**
-   * 휴지통 넣기가 가리키는 기록을 세어 막는 짝 — 대상 종류 → 가리키는 종류(칸 · 수동 링크 모두). 휴지통 넣기의 지킴과 꺼내기의 링크 검사가 이 표 하나를 읽는다 —
-   * 이 짝만 「먼저 잇고 뒤에 대상을 휴지통에 넣는」 차례로도 생기지 않는 상태라 꺼낼 때 막는다
-   */
-  private static final Map<String, String> TRASH_GUARDS =
-      Map.of(KindInput.AREA, KindInput.REQUIREMENT);
-
   private final RecordMapper mapper;
   private final LineStores lineStores;
   private final RecordViews views;
@@ -114,16 +107,23 @@ final class KindRules {
     }
   }
 
-  /** 공통 기능 영역은 폐기하지 못한다 — 직접 고치기 · 변경 요청 반영이 같은 검사를 지난다 */
-  void requireCommonKept(UUID recordId, String kind, @Nullable Map<String, Object> values) {
-    if (kind.equals(KindInput.AREA)
-        && values != null
-        && "폐기".equals(values.get(KindInput.AREA_STATUS))
-        && mapper.isCommonArea(recordId)) {
-      throw MlaaException.field(
-          ErrorCode.VALUE_CHECK_FAILED,
-          "/field_values/" + KindInput.AREA_STATUS,
-          "공통 기능 영역은 폐기하지 못합니다");
+  /** 그 종류의 입력 앞 훅(있으면) — 고치기 · 되돌리기 · 변경 요청 반영이 정의 검증 앞에서 같은 검사를 지난다 */
+  void beforeValues(
+      KindDefinition definition,
+      UUID projectId,
+      UUID recordId,
+      @Nullable Map<String, Object> values) {
+    KindChecks check = checks.get(definition.kind());
+    if (check != null && values != null) {
+      check.beforeValues(projectId, recordId, values);
+    }
+  }
+
+  /** 그 종류의 지우기 앞 훅(있으면) — 값 검사 · 승인본 판정보다 먼저 */
+  void beforeDelete(KindDefinition definition, UUID projectId, UUID recordId, boolean toTrash) {
+    KindChecks check = checks.get(definition.kind());
+    if (check != null) {
+      check.beforeDelete(projectId, recordId, toTrash);
     }
   }
 
@@ -146,16 +146,14 @@ final class KindRules {
     return after == null ? null : check.judgedAs(before, after);
   }
 
-  /** 휴지통 넣기를 막는 짝의 가리키는 종류(없으면 null) */
-  static @Nullable String pointingKind(String kind) {
-    return TRASH_GUARDS.get(kind);
-  }
-
-  /** 그 종류를 가리키는 쪽으로 둔 짝의 대상 종류 — 꺼낼 때 이 기록이 이은 링크 가운데 이 종류의 상대만 본다 */
-  static List<String> guardedKinds(String kind) {
-    return TRASH_GUARDS.entrySet().stream()
-        .filter(guard -> guard.getValue().equals(kind))
-        .map(Map.Entry::getKey)
+  /**
+   * 그 종류를 가리키는 쪽으로 둔 휴지통 짝의 대상 종류 — 꺼낼 때 이 기록이 이은 링크 가운데 이 종류의 상대만 본다. 짝은 대상 종류의 훅({@link
+   * KindChecks#trashGuardedBy})이 밝힌 것 하나 — 휴지통 넣기의 지킴(그 훅의 지우기 앞 검사)과 같은 원천
+   */
+  List<String> guardedKinds(String kind) {
+    return checks.values().stream()
+        .filter(check -> kind.equals(check.trashGuardedBy()))
+        .map(KindChecks::kind)
         .sorted()
         .toList();
   }

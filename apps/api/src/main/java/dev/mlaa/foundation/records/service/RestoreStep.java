@@ -74,7 +74,7 @@ final class RestoreStep implements WriteStep<Moved> {
       // 딸린 줄이 휴지통 검사를 받는 칸으로 가리키는 대상은 전부 공유 잠금 — 아래 종류 검사가 잠근 뒤 값으로 본다
       rules.lockLineTargets(definition, kept);
       // 꺼내면 이 기록이 이은 링크도 다시 산다 — 휴지통 넣기가 세어 막는 짝의 상대만 공유 잠금으로 잡으며 휴지통에 없음을 본다
-      List<String> guarded = KindRules.guardedKinds(latest.kind());
+      List<String> guarded = rules.guardedKinds(latest.kind());
       for (UUID target :
           guarded.isEmpty() ? List.<UUID>of() : mapper.openLinkTargets(recordId, guarded)) {
         if (mapper.liveForShare(target) == null) {

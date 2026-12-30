@@ -474,6 +474,12 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
+  public int referrerCount(UUID recordId, UUID projectId, String fromKind) {
+    return mapper.countReferrersOfKind(recordId, projectId, null, fromKind);
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
   public void lock(UUID recordId) {
     mapper.lineSeqForUpdate(recordId);
   }
@@ -517,7 +523,7 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       throw new MlaaException(ErrorCode.VERSION_CONFLICT);
     }
     int version = latest.latestVersion() + 1;
-    rules.requireCommonKept(recordId, latest.kind(), values);
+    rules.beforeValues(definition, latest.projectId(), recordId, values);
     KindValidator.Validated validated = KindValidator.validate(definition, values);
     rules.requireRefs(latest.projectId(), definition, validated);
     // 승인된 변경 요청의 반영 — 「누가 고르나」 규칙은 승인이 이미 판단했으므로 값 검사만 한다

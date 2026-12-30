@@ -63,24 +63,10 @@ final class DeleteStep implements WriteStep<Moved> {
   @Override
   public void validate() {
     UUID recordId = seen.id();
-    if (mapper.isCommonArea(recordId)) {
-      throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "공통 기능 영역은 지우지 못합니다");
-    }
     Integer approved = latest.approvedVersion();
+    // 종류의 지우기 앞 검사(공통 기능 영역 · 가리키는 요구 같은 것) — 값 검사 · 승인본 판정보다 먼저
+    rules.beforeDelete(definition, latest.projectId(), recordId, approved == null);
     if (approved == null) {
-      // 요구가 가리키는 기능 영역은 휴지통에 넣지 못한다 — 가리키는 요구를 먼저 옮기거나 풀어야 한다
-      String pointingKind = KindRules.pointingKind(latest.kind());
-      if (pointingKind != null) {
-        int pointing =
-            mapper.countReferrersOfKind(recordId, latest.projectId(), null, pointingKind);
-        if (pointing > 0) {
-          throw new MlaaException(
-              ErrorCode.VALUE_CHECK_FAILED,
-              "이 기능 영역을 가리키는 요구 "
-                  + pointing
-                  + "건이 있어 휴지통에 넣지 못합니다 — 그 요구를 다른 기능 영역으로 옮기거나 휴지통에 넣은 뒤 다시 하세요");
-        }
-      }
       trash = true;
       return;
     }

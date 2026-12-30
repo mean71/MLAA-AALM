@@ -109,6 +109,9 @@ public interface RecordAccess {
   List<LastChange> lastChanges(
       UUID projectId, @Nullable String kind, @Nullable OffsetDateTime after, int limit);
 
+  /** 이 기록을 가리키는 같은 프로젝트의 지금 기록 가운데 그 종류의 수(휴지통 빼고) — 칸 · 수동 링크 모두. 부르는 쪽 트랜잭션 안에서 */
+  int referrerCount(UUID recordId, UUID projectId, String fromKind);
+
   /** 기록을 현재 트랜잭션이 끝날 때까지 잠근다. 여러 대상은 ID 순서로 모두 잠근 뒤 읽고 판정한다. */
   void lock(UUID recordId);
 

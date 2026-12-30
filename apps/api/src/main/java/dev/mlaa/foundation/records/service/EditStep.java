@@ -110,7 +110,7 @@ final class EditStep implements WriteStep<Saved> {
           input.forValuesUpdate(
               definition, request.fieldValues(), () -> views.view(latest, false).fieldValues());
     }
-    rules.requireCommonKept(recordId, latest.kind(), given);
+    rules.beforeValues(definition, latest.projectId(), recordId, given);
     checkedValues = KindValidator.validate(definition, given);
     rules.requireRefs(latest.projectId(), definition, checkedValues);
     rules.requireKindChecks(current, latest.projectId(), recordId, definition, checkedValues);

@@ -822,6 +822,30 @@ class AgentToolsIntegrationTests {
     assertThat(accessRows(writer)).contains("record_delete|거부");
   }
 
+  @Test
+  void 지우기_미리보기도_공통_영역과_요구가_가리키는_영역을_실제_지우기처럼_거부한다() throws Exception {
+    String common = null;
+    for (JsonNode item : humanGet("/api/v1/projects").path("items")) {
+      if (item.path("id").asString().equals(project)) {
+        common = item.path("common_area_id").asString();
+      }
+    }
+    String commonArea = common;
+    assertThat(commonArea).isNotNull();
+    humanCreate(req("가리키는 요구", 1));
+    assertThatThrownBy(() ->
+            preview(writer, "record_delete", Map.of("record_id", commonArea, "base_version", 1)))
+        .isInstanceOf(MlaaException.class)
+        .hasMessageContaining("공통 기능 영역은 지우지 못합니다");
+    assertThatThrownBy(
+            () -> preview(writer, "record_delete", Map.of("record_id", area, "base_version", 1)))
+        .isInstanceOf(MlaaException.class)
+        .hasMessageContaining("가리키는 요구 1건");
+    // 미리보기 거부는 아무것도 옮기지 않는다
+    human(commonArea);
+    human(area);
+  }
+
   // ------------------------------------------------------------------ 거절
 
   @Test

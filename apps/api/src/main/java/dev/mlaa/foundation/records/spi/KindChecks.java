@@ -89,6 +89,34 @@ public interface KindChecks {
       Map<String, List<Map<String, Object>>> lines) {}
 
   /**
+   * 있는 기록의 새 값 묶음을 정의 검증 앞에서 본다 — 고치기(값 묶음 · 칸 경로) · 되돌리기 · 변경 요청 반영이 부른다. 다른 표를 봐야 하는 거부를 검증 오류보다
+   * 먼저 내야 할 때만 쓴다(공통 기능 영역 폐기 거부의 오류 차례 같은 것). 기본은 보지 않는다.
+   *
+   * @param projectId 프로젝트
+   * @param recordId 고치는 기록
+   * @param values 넣으려는 값 묶음(아직 검증 전)
+   */
+  default void beforeValues(UUID projectId, UUID recordId, Map<String, Object> values) {}
+
+  /**
+   * 지우기 앞 — 값 검사 · 승인본 판정보다 먼저 부른다. 에이전트 지우기 도구의 미리보기 길도 같은 단계를 지난다. 기본은 보지 않는다.
+   *
+   * @param projectId 프로젝트
+   * @param recordId 지우는 기록
+   * @param toTrash 승인된 적이 없어 휴지통으로 가는가(아니면 상태 「폐기」의 새 버전)
+   */
+  default void beforeDelete(UUID projectId, UUID recordId, boolean toTrash) {}
+
+  /**
+   * 이 종류를 휴지통에 넣을 때 세어 막는, 이 종류를 가리키는 종류(없으면 null) — 휴지통 짝의 원천은 이것 하나다. 이 종류의 {@link
+   * #beforeDelete}가 이 종류로 가리키는 기록을 세어 막고, 엔진은 가리키는 종류의 기록을 휴지통에서 꺼낼 때 그 기록이 이 종류로 이은 링크의 상대를 공유
+   * 잠금하며 휴지통에 없음을 본다. 이 짝만 「먼저 잇고 뒤에 대상을 휴지통에 넣는」 차례로도 생기지 않는 상태라 꺼낼 때 막는다. 기본은 없음
+   */
+  default @Nullable String trashGuardedBy() {
+    return null;
+  }
+
+  /**
    * 이 고치기를 종류의 쓰기 행위가 아닌 다른 행위로 판정해야 하면 그것(결정의 반려처럼 승인하는 사람의 일). 없으면 null — 종류의 쓰기 행위로 판정한다. 기본은
    * 없음.
    *

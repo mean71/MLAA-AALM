@@ -57,8 +57,10 @@ class AreaChecks implements KindChecks {
     if (recordId.equals(projects.commonAreaId(projectId))) {
       throw new MlaaException(ErrorCode.VALUE_CHECK_FAILED, "공통 기능 영역은 지우지 못합니다");
     }
-    if (toTrash) {
-      int pointing = records.referrerCount(recordId, projectId, RequirementKinds.REQUIREMENT);
+    // 휴지통 짝은 trashGuardedBy() 하나가 원천 — 꺼내기의 링크 검사와 같은 값을 읽는다
+    String pointingKind = trashGuardedBy();
+    if (toTrash && pointingKind != null) {
+      int pointing = records.referrerCount(recordId, projectId, pointingKind);
       if (pointing > 0) {
         throw new MlaaException(
             ErrorCode.VALUE_CHECK_FAILED,

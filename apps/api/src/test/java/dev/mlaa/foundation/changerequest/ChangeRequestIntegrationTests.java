@@ -459,6 +459,39 @@ class ChangeRequestIntegrationTests {
   }
 
   @Test
+  void 변경_요청으로_기능_영역을_승인_상태로_반영해도_번호와_승인_값을_거부하지_않는다() throws Exception {
+    // 칸 속성(서버가 채우는 번호 · 승인 전용 값)은 변경 요청 반영에 걸지 않는다 — 승인이 이미 판단했다
+    approval(admin, adminDevice, "기록(종류 무관)", area, 1);
+    Cookie member = flows.workSession(owner, "member@example.test", Seeds.MEMBER_ROLE);
+    grantProjectRole(member, Seeds.PROJECT_MEMBER_ROLE);
+    String request =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/change-requests",
+                            """
+                            {"reason":"영역을 승인 상태로","targets":[{"target_id":"%s","seen_ver":1,
+                             "changes":[{"path":{"field":"rg.status"},"new_value":"승인"}]}]}
+                            """
+                                .formatted(area),
+                            member))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    apply(admin, request, approval(admin, adminDevice, "변경 요청", request, 0))
+        .andExpect(status().isOk());
+    assertThat(
+            count(
+                "select count(*) from mlaa.record_version v join mlaa.record r on r.id = v.rec_id"
+                    + " where v.rec_id = '"
+                    + area
+                    + "' and v.ver = 2 and v.field_values ->> 'rg.status' = '승인'"
+                    + " and v.field_values ->> 'rg.no' = r.no"))
+        .isEqualTo(1);
+  }
+
+  @Test
   void 제안이_본_버전이_지금_버전과_다르면_받지도_반영하지도_않는다() throws Exception {
     String request =
         flows

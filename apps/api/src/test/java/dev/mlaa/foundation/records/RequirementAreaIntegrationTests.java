@@ -38,6 +38,7 @@ class RequirementAreaIntegrationTests {
 
   private PasskeyFlows flows;
   private Cookie admin;
+  private com.webauthn4j.test.client.ClientPlatform adminDevice;
 
   @BeforeEach
   void seed() throws Exception {
@@ -48,6 +49,7 @@ class RequirementAreaIntegrationTests {
         new PasskeyFlows(mvc, outbox, auth.allowedOrigins().get(0), sessionProperties.cookieName());
     Cookie owner = flows.ownerSession("owner@example.test", "시연 조직");
     admin = flows.workSession(owner, "admin@example.test", Seeds.ORG_ADMIN_ROLE);
+    adminDevice = flows.lastDevice();
   }
 
   private long count(String sql) throws Exception {
@@ -307,5 +309,94 @@ class RequirementAreaIntegrationTests {
     assertThat(version(requirement, latest(requirement), bare)).isEqualTo(1);
     post(requirement, "restore", "{\"base_version\":%d}".formatted(latest(requirement)));
     assertThat(version(requirement, latest(requirement), bare)).isEqualTo(1);
+  }
+
+  /** 판 1을 사람 승인으로 승인본으로 만든다 */
+  private void approve(String id) throws Exception {
+    JsonNode challenge =
+        flows.body(
+            mvc.perform(
+                    flows.write(
+                        "/api/v1/approval-challenges",
+                        "{\"target_kind\":\"기록(종류 무관)\",\"target_id\":\"%s\",\"target_version\":1}"
+                            .formatted(id),
+                        admin))
+                .andExpect(status().isCreated()));
+    mvc.perform(
+            flows.write(
+                "/api/v1/approvals",
+                "{\"challenge_id\":\"%s\",\"credential\":%s}"
+                    .formatted(
+                        challenge.path("id").asString(),
+                        flows.assertion(adminDevice, challenge.path("public_key"))),
+                admin))
+        .andExpect(status().isCreated());
+  }
+
+  /** 승인 뒤 고친 초안 판(판 2)을 판 1의 값에 식을 걸어 넣는다 */
+  private void draftAfterApproval(String id, String expression) throws Exception {
+    Seeds.run(
+        postgres,
+        """
+        insert into mlaa.record_version (rec_id, ver, org_id, archived, title, origin, at, def_ver, acc_id, field_values)
+        select rec_id, 2, org_id, false, title, origin, clock_timestamp(), def_ver, acc_id, %s
+        from mlaa.record_version where rec_id = '%s' and ver = 1
+        """
+            .formatted(expression, id));
+  }
+
+  @Test
+  void 승인된_적_있는_기록의_폐기와_폐기_복원은_칸_속성을_걸지_않고_새_판에_앞_판_값을_옮긴다() throws Exception {
+    JsonNode created = project("폐기 프로젝트");
+    String project = created.path("id").asString();
+    String common = created.path("common_area_id").asString();
+    flows.grantApprover(postgres, admin, project);
+
+    // 영역 — 승인 뒤 초안의 상태가 승인이어도 폐기 · 복원 판은 거부되지 않고 번호가 그대로, 복원은 승인 상태로 돌아온다
+    String area =
+        flows.body(area(project, "{}").andExpect(status().isCreated())).path("id").asString();
+    approve(area);
+    draftAfterApproval(area, "jsonb_set(field_values, '{rg.status}', '\"승인\"')");
+    post(area, "delete", "{\"base_version\":2}");
+    assertThat(
+            version(
+                area,
+                3,
+                "v.field_values ->> 'rg.status' = '폐기' and v.field_values ->> 'rg.no' = r.no"))
+        .isEqualTo(1);
+    post(area, "restore", "{\"base_version\":3}");
+    assertThat(
+            version(
+                area,
+                4,
+                "v.field_values ->> 'rg.status' = '승인' and v.field_values ->> 'rg.no' = r.no"))
+        .isEqualTo(1);
+
+    // 요구 — 분야 · 드라이버가 없는 초안을 폐기 · 복원해도 기본값이 들어가지 않는다
+    String requirement =
+        flows
+            .body(
+                mvc.perform(
+                        flows.write(
+                            "/api/v1/projects/" + project + "/records",
+                            """
+                            {"kind":"요구","title":"승인 요구","field_values":{"req.class":"기능",
+                             "req.status":"후보","req.group":"%s","req.order":1}}
+                            """
+                                .formatted(common),
+                            admin))
+                    .andExpect(status().isCreated()))
+            .path("id")
+            .asString();
+    approve(requirement);
+    draftAfterApproval(requirement, "field_values - 'rqa.area' - 'req.driver'");
+    String bare =
+        "not jsonb_exists(v.field_values, 'rqa.area')"
+            + " and not jsonb_exists(v.field_values, 'req.driver')";
+    post(requirement, "delete", "{\"base_version\":2}");
+    assertThat(version(requirement, 3, bare + " and v.field_values ->> 'req.status' = '폐기'"))
+        .isEqualTo(1);
+    post(requirement, "restore", "{\"base_version\":3}");
+    assertThat(version(requirement, 4, bare)).isEqualTo(1);
   }
 }

@@ -48,5 +48,10 @@
    "type": "integer",
    "required": false
   }
- ]
+ ],
+ "project_seed": {
+  "link": "common_area",
+  "title": "공통",
+  "values": {}
+ }
 }

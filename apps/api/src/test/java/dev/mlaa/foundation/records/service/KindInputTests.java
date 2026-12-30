@@ -315,6 +315,85 @@ class KindInputTests {
         .isInstanceOf(IllegalStateException.class);
   }
 
+  // ---------------------------------------------------------------- 프로젝트 씨앗
+
+  @Test
+  void 제품_씨앗은_만들기와_같은_입력_준비를_지나야_검증을_통과한다() {
+    KindDefinition.ProjectSeed seed = area.projectSeed();
+    assertThat(seed).isNotNull();
+    assertThat(seed.link()).isEqualTo("common_area");
+    // 준비 차례(기본값 → 처음 값 → 서버가 채우는 칸의 자리 값) 뒤 검증 — 상태 후보 · 번호 자리 값
+    Map<String, Object> prepared = input.forCreate(area, seed.values());
+    assertThat(prepared).containsEntry("rg.status", "후보").containsEntry("rg.no", "-");
+    KindValidator.validate(area, prepared);
+    // 준비 없이 원본만 검증하면 필수 칸에서 걸린다 — 차례를 빼먹은 구현을 잡는다
+    assertThatThrownBy(() -> KindValidator.validate(area, seed.values()))
+        .isInstanceOf(MlaaException.class);
+  }
+
+  @Test
+  void 어긋난_프로젝트_씨앗은_기동_거부() {
+    KindDefinition.Field status =
+        new KindDefinition.Field(
+            "a.st",
+            "code",
+            true,
+            List.of("후보", "승인"),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
+    KindDefinition.Rule rule = area.rule();
+    // 번호 규칙 없는 종류의 씨앗
+    assertThatThrownBy(() ->
+            KindRegistry.check(
+                seeded(status, null, new KindDefinition.ProjectSeed("a", "씨앗", Map.of())), "시험"))
+        .isInstanceOf(IllegalStateException.class);
+    // 빈 제목 · 빈 연결 이름
+    assertThatThrownBy(() ->
+            KindRegistry.check(
+                seeded(status, rule, new KindDefinition.ProjectSeed("a", " ", Map.of())), "시험"))
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() ->
+            KindRegistry.check(
+                seeded(status, rule, new KindDefinition.ProjectSeed("", "씨앗", Map.of())), "시험"))
+        .isInstanceOf(IllegalStateException.class);
+    // 값이 준비 뒤에도 검증에 걸림(필수 칸 없음 · 없는 칸)
+    assertThatThrownBy(() ->
+            KindRegistry.check(
+                seeded(status, rule, new KindDefinition.ProjectSeed("a", "씨앗", Map.of())), "시험"))
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() ->
+            KindRegistry.check(
+                seeded(
+                    status,
+                    rule,
+                    new KindDefinition.ProjectSeed("a", "씨앗", Map.of("a.st", "후보", "a.none", "x"))),
+                "시험"))
+        .isInstanceOf(IllegalStateException.class);
+    // 맞는 씨앗은 지난다
+    KindRegistry.check(
+        seeded(status, rule, new KindDefinition.ProjectSeed("a", "씨앗", Map.of("a.st", "후보"))),
+        "시험");
+    // 연결 이름이 종류 사이에서 겹침
+    KindDefinition one =
+        seeded(status, rule, new KindDefinition.ProjectSeed("겹침", "하나", Map.of("a.st", "후보")));
+    assertThatThrownBy(() -> KindRegistry.checkSeedLinks(List.of(one, one)))
+        .isInstanceOf(IllegalStateException.class);
+    KindRegistry.checkSeedLinks(registry.all());
+  }
+
+  private static KindDefinition seeded(
+      KindDefinition.Field field, KindDefinition.Rule rule, KindDefinition.ProjectSeed seed) {
+    return new KindDefinition("시험 종류", "1", List.of(field), null, rule, null, null, null, seed);
+  }
+
   private static KindDefinition.Field field(
       String key,
       String type,

@@ -73,6 +73,40 @@ final class CreateStep implements WriteStep<Saved> {
     id = newId(request.id());
   }
 
+  /**
+   * 프로젝트 준비의 씨앗 기록 — 만들기 단계와 같은 몸(입력 준비 · 정의 검증 · 가리키는 칸 · 종류 검사 · 번호 · 버전 쓰기). 쓰기 틀 밖에서 부르는 쪽의
+   * 트랜잭션 · 권한 · 감사 안에서 돈다
+   */
+  static UUID seed(
+      RecordMapper mapper,
+      KindInput input,
+      KindRules rules,
+      VersionWriter versions,
+      Clock clock,
+      CurrentAccount current,
+      UUID projectId,
+      KindDefinition definition,
+      KindRule rule) {
+    KindDefinition.ProjectSeed seed = definition.projectSeed();
+    if (seed == null) {
+      throw new IllegalStateException("프로젝트 씨앗이 없는 종류다 — " + definition.kind());
+    }
+    CreateStep step =
+        new CreateStep(
+            mapper,
+            input,
+            rules,
+            versions,
+            clock,
+            current,
+            projectId,
+            new RecordCreate(null, definition.kind(), seed.title(), seed.values()),
+            definition,
+            rule);
+    step.validate();
+    return step.apply().id();
+  }
+
   @Override
   public void checkVersion() {
     // 새 기록에는 비교할 앞 버전이 없다.

@@ -4,6 +4,7 @@ import dev.mlaa.global.common.CurrentAccount;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -48,16 +49,16 @@ public interface RecordAccess {
   @Nullable Snapshot find(UUID recordId, @Nullable Integer version);
 
   /**
-   * 프로젝트의 공통 기능 영역(요구사항 문서, 제목 「공통」, 상태 후보)을 만든다 — 프로젝트 만들기와 같은 트랜잭션에서 부른다. 권한 · 감사는 프로젝트 만들기가 한다.
-   * 새 기록 ID를 돌려준다
-   */
-  UUID createCommonArea(CurrentAccount current, UUID projectId);
-
-  /**
    * 새 프로젝트에 종류 규칙과 번호 발급 줄을 넣는다 — 종류 정의마다 적힌 규칙대로. 프로젝트 만들기와 같은 트랜잭션에서 부른다. 프로젝트를 만든 뒤 더한 종류는 그 종류의
-   * 첫 기록을 쓸 때 같은 규칙으로 채워진다.
+   * 첫 기록을 쓸 때 같은 규칙으로 채워진다. 종류 정의의 프로젝트 씨앗대로 기록도 만든다 — 만들기 단계와 같은 부품(번호 · 입력 준비 · 정의 검증 · 가리키는 칸 검사
+   * · 종류 검사 · 버전 쓰기)으로. 권한 · 감사는 프로젝트 만들기가 한다.
+   *
+   * @return 연결 이름(씨앗의 link) → 만든 기록. 씨앗이 없으면 빈 묶음
    */
-  void prepareProject(CurrentAccount current, UUID projectId);
+  Map<String, UUID> prepareProject(CurrentAccount current, UUID projectId);
+
+  /** 프로젝트 씨앗의 연결 이름 모음 — 읽기, 트랜잭션 없음. 프로젝트 모듈의 기동 확인용 */
+  Set<String> seedLinks();
 
   /**
    * 종류마다 정한 쓰임 — 종류 정의에서 읽는다.

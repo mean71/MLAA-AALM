@@ -16,6 +16,8 @@ import org.jspecify.annotations.Nullable;
  * @param rule 프로젝트에 넣는 종류 규칙(없으면 프로젝트에 넣지 않는다 — 쓰지 못하는 종류)
  * @param assignable 담당을 둘 수 있는 종류인가
  * @param approvalRequest 결재를 요청할 수 있는 종류인가
+ * @param store 머리 표 저장(없으면 값 묶음에만)
+ * @param projectSeed 프로젝트를 만들 때 함께 만드는 기록(없으면 null)
  */
 public record KindDefinition(
     String kind,
@@ -25,7 +27,34 @@ public record KindDefinition(
     @Nullable Rule rule,
     @Nullable Boolean assignable,
     @JsonProperty("approval_request") @Nullable Boolean approvalRequest,
-    @Nullable HeadStore store) {
+    @Nullable HeadStore store,
+    @JsonProperty("project_seed") @Nullable ProjectSeed projectSeed) {
+
+  /** 정본 — 종류 정의 파일은 이 생성자로 읽는다 */
+  @JsonCreator
+  public KindDefinition {}
+
+  /** 옛 꼴(씨앗 없음) — 코드로 정의를 만드는 곳(시험)이 쓴다 */
+  public KindDefinition(
+      String kind,
+      String defVer,
+      List<Field> fields,
+      @Nullable List<LineArray> lineArrays,
+      @Nullable Rule rule,
+      @Nullable Boolean assignable,
+      @Nullable Boolean approvalRequest,
+      @Nullable HeadStore store) {
+    this(kind, defVer, fields, lineArrays, rule, assignable, approvalRequest, store, null);
+  }
+
+  /**
+   * 프로젝트를 만들 때 함께 만드는 기록.
+   *
+   * @param link 프로젝트가 이 기록을 고정할 때 쓰는 연결 이름(프로젝트 모듈이 안다)
+   * @param title 첫 버전의 제목
+   * @param values 첫 버전의 값 묶음 — 만들기와 같은 입력 준비(기본값 · 처음 값 · 서버가 채우는 칸)를 지난다
+   */
+  public record ProjectSeed(String link, String title, Map<String, Object> values) {}
 
   /** 담당을 둘 수 있는가 */
   public boolean canAssign() {

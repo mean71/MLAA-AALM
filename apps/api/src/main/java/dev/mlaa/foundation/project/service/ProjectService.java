@@ -23,7 +23,9 @@ import dev.mlaa.global.common.ListConditions;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.RequestLedgerPort;
+import jakarta.annotation.PostConstruct;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -48,6 +50,9 @@ public class ProjectService implements ProjectMembers {
   /** 프로젝트 만들기 — 조직 범위의 행위. 설정 · 보관(P-PROJECT)과 다른 행위라 만들기만 가진 계정은 남의 프로젝트를 고치지 못한다 */
   private static final String CREATE = "P-PROJECT-CREATE";
 
+  /** 공통 기능 영역 — 프로젝트 표의 common_area_id가 고정하는 씨앗의 연결 이름 */
+  private static final String COMMON_AREA = "common_area";
+
   private final ProjectMapper mapper;
   private final AuthorizationPort permissions;
   private final AuditLog audit;
@@ -68,6 +73,14 @@ public class ProjectService implements ProjectMembers {
     this.scope = scope;
     this.records = records;
     this.ledger = ledger;
+  }
+
+  /** 종류 정의에 공통 기능 영역 씨앗이 없으면 서버가 뜨지 않는다(프로젝트 만들기마다 실패하는 대신) */
+  @PostConstruct
+  void requireCommonAreaSeed() {
+    if (!records.seedLinks().contains(COMMON_AREA)) {
+      throw new IllegalStateException("종류 정의에 공통 기능 영역 씨앗(" + COMMON_AREA + ")이 없다");
+    }
   }
 
   @Transactional
@@ -105,11 +118,11 @@ public class ProjectService implements ProjectMembers {
           Integer.parseInt(role[1]),
           projectId);
     }
-    // 기록 종류 규칙과 번호 발급 줄 — 종류 정의마다 적힌 규칙대로(종류가 늘면 종류 정의 파일만 더한다)
-    records.prepareProject(current, projectId);
-    // 공통 기능 영역 — 같은 처리에서 만들고 고정한다. 하나라도 실패하면 프로젝트도 남지 않는다
-    UUID commonArea = records.createCommonArea(current, projectId);
-    if (mapper.setCommonArea(projectId, commonArea) != 1) {
+    // 기록 종류 규칙과 번호 발급 줄, 종류 정의의 프로젝트 씨앗 기록 — 종류 정의대로(종류가 늘면 종류 정의 파일만 더한다)
+    Map<String, UUID> seeded = records.prepareProject(current, projectId);
+    // 공통 기능 영역 — 같은 처리에서 만든 씨앗을 고정한다. 하나라도 실패하면 프로젝트도 남지 않는다
+    UUID commonArea = seeded.get(COMMON_AREA);
+    if (commonArea == null || mapper.setCommonArea(projectId, commonArea) != 1) {
       throw new IllegalStateException("공통 기능 영역을 고정하지 못했다");
     }
     audit.allowed(current, CREATE, projectId);

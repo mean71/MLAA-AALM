@@ -33,7 +33,6 @@ import dev.mlaa.foundation.records.spi.VersionFollowers;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
-import dev.mlaa.global.common.Ids;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import dev.mlaa.global.port.RequestLedgerPort;
@@ -65,13 +64,9 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
   /** 요구의 딸린 줄(수용 기준 · 업무 규칙) — 요구 목록의 찾은 곳 계산에만 */
   private static final String LINES = "aci_lines";
 
-  /** 기능 영역(요구사항 문서) — 번호는 서버가 매기고, 상태 승인은 사람 승인으로만 */
-  private static final String AREA = KindInput.AREA;
-
   /** 요구가 든 기능 영역의 칸 */
   private static final String GROUP = "req.group";
 
-  private static final String AREA_NO = KindInput.AREA_NO;
   private static final String AREA_STATUS = KindInput.AREA_STATUS;
 
   /** 기능 영역 목록의 쓰임 — 보이는 상태의 집합 */
@@ -545,42 +540,41 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
-  public UUID createCommonArea(CurrentAccount current, UUID projectId) {
-    KindDefinition definition = kinds.find(AREA);
-    KindRule rule = mapper.kindRule(projectId, AREA);
-    Integer number = mapper.takeNumber(projectId, AREA);
-    if (definition == null || rule == null || number == null) {
-      throw new IllegalStateException("기능 영역 종류 규칙이 없다");
-    }
-    String no = rule.prefix() + String.format("%0" + Math.max(rule.digits(), 1) + "d", number);
-    UUID id = Ids.next();
-    mapper.insertRecord(id, current.organizationId(), AREA, projectId, no);
-    Map<String, Object> values = new LinkedHashMap<>();
-    values.put(AREA_NO, no);
-    values.put(AREA_STATUS, "후보");
-    versions.write(
-        current,
-        projectId,
-        id,
-        1,
-        "공통",
-        definition,
-        KindValidator.validate(definition, values),
-        null,
-        null,
-        null);
-    return id;
-  }
-
-  @Override
-  @Transactional(propagation = Propagation.MANDATORY)
-  public void prepareProject(CurrentAccount current, UUID projectId) {
+  public Map<String, UUID> prepareProject(CurrentAccount current, UUID projectId) {
     for (KindDefinition definition : kinds.all()) {
       KindDefinition.Rule rule = definition.rule();
       if (rule != null) {
         insertRule(current.organizationId(), projectId, definition.kind(), rule);
       }
     }
+    Map<String, UUID> seeded = new LinkedHashMap<>();
+    for (KindDefinition definition : kinds.all()) {
+      KindDefinition.ProjectSeed seed = definition.projectSeed();
+      if (seed == null) {
+        continue;
+      }
+      KindRule rule = mapper.kindRule(projectId, definition.kind());
+      if (rule == null) {
+        throw new IllegalStateException("씨앗 종류의 규칙이 없다 — " + definition.kind());
+      }
+      seeded.put(
+          seed.link(),
+          CreateStep.seed(
+              mapper, input, rules, versions, clock, current, projectId, definition, rule));
+    }
+    return seeded;
+  }
+
+  @Override
+  public Set<String> seedLinks() {
+    Set<String> links = new LinkedHashSet<>();
+    for (KindDefinition definition : kinds.all()) {
+      KindDefinition.ProjectSeed seed = definition.projectSeed();
+      if (seed != null) {
+        links.add(seed.link());
+      }
+    }
+    return links;
   }
 
   /** 종류 규칙 한 줄과 번호 발급 줄을 넣는다 — 이미 있으면 그대로 */

@@ -77,6 +77,7 @@ public class KindRegistry {
         throw new IllegalStateException("기록 종류 정의가 겹친다 — " + definition.kind());
       }
     }
+    checkSeedLinks(kinds.values());
   }
 
   public @Nullable KindDefinition find(String kind) {
@@ -88,11 +89,23 @@ public class KindRegistry {
     return Collections.unmodifiableCollection(kinds.values());
   }
 
+  /** 프로젝트 씨앗의 연결 이름은 종류 사이에서 겹치지 않는다 */
+  static void checkSeedLinks(Collection<KindDefinition> definitions) {
+    Set<String> links = new HashSet<>();
+    for (KindDefinition definition : definitions) {
+      KindDefinition.ProjectSeed seed = definition.projectSeed();
+      if (seed != null && !links.add(seed.link())) {
+        throw new IllegalStateException("프로젝트 씨앗의 연결 이름이 겹친다 — " + seed.link());
+      }
+    }
+  }
+
   static void check(KindDefinition definition, String file) {
     if (definition.kind() == null || definition.defVer() == null || definition.fields() == null) {
       throw new IllegalStateException(file + ": 종류 · 정의 버전 · 칸이 있어야 한다");
     }
     checkFields(definition.fields(), file);
+    checkSeed(definition, file);
     checkHead(definition, file);
     Set<String> arrayNames = new HashSet<>();
     for (KindDefinition.LineArray array : definition.arrays()) {
@@ -263,6 +276,33 @@ public class KindRegistry {
         throw new IllegalStateException(where + ": 코드 여럿 칸의 값에는 쉼표를 쓰지 않는다 — " + field.key());
       }
       checkAttributes(field, where);
+    }
+  }
+
+  /**
+   * 프로젝트 씨앗 — 연결 이름 · 제목이 있고, 번호 규칙이 있는 종류이며(없으면 프로젝트 만들기마다 실패), 값은 만들기와 같은 입력 준비(기본값 → 처음 값 → 서버가
+   * 채우는 칸의 자리 값)를 지나 정의 검증을 통과한다(기동 때 한 번 — 실제 번호는 만들 때 매긴다)
+   */
+  private static void checkSeed(KindDefinition definition, String file) {
+    KindDefinition.ProjectSeed seed = definition.projectSeed();
+    if (seed == null) {
+      return;
+    }
+    String at = file + " · 프로젝트 씨앗";
+    if (seed.link() == null
+        || seed.link().isBlank()
+        || seed.title() == null
+        || seed.title().isBlank()
+        || seed.values() == null) {
+      throw new IllegalStateException(at + ": 연결 이름 · 제목 · 값 묶음이 있어야 한다");
+    }
+    if (definition.rule() == null) {
+      throw new IllegalStateException(at + ": 씨앗이 있는 종류는 번호 규칙이 있어야 한다");
+    }
+    try {
+      KindValidator.validate(definition, new KindInput().forCreate(definition, seed.values()));
+    } catch (MlaaException e) {
+      throw new IllegalStateException(at + ": 값이 정의 검증에 걸린다 — " + e.getMessage(), e);
     }
   }
 

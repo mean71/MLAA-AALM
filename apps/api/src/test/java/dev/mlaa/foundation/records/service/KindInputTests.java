@@ -11,12 +11,14 @@ import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
 import dev.mlaa.foundation.records.spi.AssignmentReader;
 import dev.mlaa.foundation.records.spi.FieldReferences;
+import dev.mlaa.foundation.records.spi.KindSource;
 import dev.mlaa.foundation.records.spi.VersionFollowers;
 import dev.mlaa.global.common.DbScope;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
 import dev.mlaa.global.port.AuthorizationPort;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -28,6 +30,8 @@ import java.util.function.Supplier;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 
 /** 칸 속성 넷 — 서버가 채우는 칸 · 승인 전용 값 · 기본값 · 고칠 때 생략의 뜻이 지금까지의 요구 · 기능 영역 입력 준비와 같게 걸린다 */
 class KindInputTests {
@@ -350,33 +354,20 @@ class KindInputTests {
             null,
             null);
     KindDefinition.Rule rule = area.rule();
-    // 번호 규칙 없는 종류의 씨앗
-    assertThatThrownBy(() ->
-            KindRegistry.check(
-                seeded(status, null, new KindDefinition.ProjectSeed("a", "씨앗", Map.of())), "시험"))
-        .isInstanceOf(IllegalStateException.class);
+    Map<String, Object> fine = Map.of("a.st", "후보");
+    // 번호 규칙 없는 종류의 씨앗 — 나머지 입력은 맞게 두어 이 검사만 걸리게 한다
+    refused(seeded(status, null, new KindDefinition.ProjectSeed("a", "씨앗", fine)), "번호 규칙");
     // 빈 제목 · 빈 연결 이름
-    assertThatThrownBy(() ->
-            KindRegistry.check(
-                seeded(status, rule, new KindDefinition.ProjectSeed("a", " ", Map.of())), "시험"))
-        .isInstanceOf(IllegalStateException.class);
-    assertThatThrownBy(() ->
-            KindRegistry.check(
-                seeded(status, rule, new KindDefinition.ProjectSeed("", "씨앗", Map.of())), "시험"))
-        .isInstanceOf(IllegalStateException.class);
+    refused(seeded(status, rule, new KindDefinition.ProjectSeed("a", " ", fine)), "연결 이름 · 제목");
+    refused(seeded(status, rule, new KindDefinition.ProjectSeed("", "씨앗", fine)), "연결 이름 · 제목");
     // 값이 준비 뒤에도 검증에 걸림(필수 칸 없음 · 없는 칸)
-    assertThatThrownBy(() ->
-            KindRegistry.check(
-                seeded(status, rule, new KindDefinition.ProjectSeed("a", "씨앗", Map.of())), "시험"))
-        .isInstanceOf(IllegalStateException.class);
-    assertThatThrownBy(() ->
-            KindRegistry.check(
-                seeded(
-                    status,
-                    rule,
-                    new KindDefinition.ProjectSeed("a", "씨앗", Map.of("a.st", "후보", "a.none", "x"))),
-                "시험"))
-        .isInstanceOf(IllegalStateException.class);
+    refused(seeded(status, rule, new KindDefinition.ProjectSeed("a", "씨앗", Map.of())), "정의 검증");
+    refused(
+        seeded(
+            status,
+            rule,
+            new KindDefinition.ProjectSeed("a", "씨앗", Map.of("a.st", "후보", "a.none", "x"))),
+        "정의 검증");
     // 맞는 씨앗은 지난다
     KindRegistry.check(
         seeded(status, rule, new KindDefinition.ProjectSeed("a", "씨앗", Map.of("a.st", "후보"))),
@@ -385,8 +376,46 @@ class KindInputTests {
     KindDefinition one =
         seeded(status, rule, new KindDefinition.ProjectSeed("겹침", "하나", Map.of("a.st", "후보")));
     assertThatThrownBy(() -> KindRegistry.checkSeedLinks(List.of(one, one)))
-        .isInstanceOf(IllegalStateException.class);
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("연결 이름이 겹친다");
     KindRegistry.checkSeedLinks(registry.all());
+  }
+
+  private static void refused(KindDefinition definition, String reason) {
+    assertThatThrownBy(() -> KindRegistry.check(definition, "시험"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining(reason);
+  }
+
+  @Test
+  void 씨앗은_정의를_읽은_차례와_상관없이_연결_이름_차례로_만든다() throws IOException {
+    List<String> forward = seededLinks(List.of(seedKind("씨앗 종류 갑", "a"), seedKind("씨앗 종류 을", "b")));
+    List<String> backward =
+        seededLinks(List.of(seedKind("씨앗 종류 을", "b"), seedKind("씨앗 종류 갑", "a")));
+    assertThat(forward).containsSubsequence("a", "b").isEqualTo(backward);
+  }
+
+  private static List<String> seededLinks(List<String> definitions) throws IOException {
+    KindSource source =
+        () ->
+            definitions.stream()
+                .<Resource>map(json -> new ByteArrayResource(json.getBytes(StandardCharsets.UTF_8)))
+                .toList();
+    return new KindRegistry(List.of(source))
+        .seeded().stream()
+            .map(definition -> definition.projectSeed().link())
+            .filter(link -> link.length() == 1)
+            .toList();
+  }
+
+  private static String seedKind(String kind, String link) {
+    return """
+    {"kind":"%s","def_ver":"1",
+     "rule":{"prefix":"S-","digits":2,"action":"P-REQ","approvable":false},
+     "fields":[{"key":"s.st","type":"code","required":true,"values":["후보"]}],
+     "project_seed":{"link":"%s","title":"씨앗","values":{"s.st":"후보"}}}
+    """
+        .formatted(kind, link);
   }
 
   private static KindDefinition seeded(

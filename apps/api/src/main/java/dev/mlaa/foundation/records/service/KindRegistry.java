@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -82,6 +83,14 @@ public class KindRegistry {
 
   public @Nullable KindDefinition find(String kind) {
     return kinds.get(kind);
+  }
+
+  /** 프로젝트 씨앗이 있는 종류 — 연결 이름 차례(자원을 읽은 차례와 상관없이 만드는 차례가 정해진다) */
+  public List<KindDefinition> seeded() {
+    return kinds.values().stream()
+        .filter(definition -> definition.projectSeed() != null)
+        .sorted(Comparator.comparing(definition -> definition.projectSeed().link()))
+        .toList();
   }
 
   /** 등록된 종류 전부(읽은 차례) */

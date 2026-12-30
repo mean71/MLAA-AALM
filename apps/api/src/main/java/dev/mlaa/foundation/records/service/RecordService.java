@@ -44,6 +44,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -547,12 +548,10 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
         insertRule(current.organizationId(), projectId, definition.kind(), rule);
       }
     }
+    // 씨앗은 연결 이름 차례로 만든다 — 번호 · 버전 줄 · 돌려주는 묶음의 차례가 자원 읽은 차례에 흔들리지 않는다
     Map<String, UUID> seeded = new LinkedHashMap<>();
-    for (KindDefinition definition : kinds.all()) {
-      KindDefinition.ProjectSeed seed = definition.projectSeed();
-      if (seed == null) {
-        continue;
-      }
+    for (KindDefinition definition : kinds.seeded()) {
+      KindDefinition.ProjectSeed seed = Objects.requireNonNull(definition.projectSeed());
       KindRule rule = mapper.kindRule(projectId, definition.kind());
       if (rule == null) {
         throw new IllegalStateException("씨앗 종류의 규칙이 없다 — " + definition.kind());
@@ -568,11 +567,8 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
   @Override
   public Set<String> seedLinks() {
     Set<String> links = new LinkedHashSet<>();
-    for (KindDefinition definition : kinds.all()) {
-      KindDefinition.ProjectSeed seed = definition.projectSeed();
-      if (seed != null) {
-        links.add(seed.link());
-      }
+    for (KindDefinition definition : kinds.seeded()) {
+      links.add(Objects.requireNonNull(definition.projectSeed()).link());
     }
     return links;
   }

@@ -1,5 +1,6 @@
 package dev.mlaa.foundation.records.api;
 
+import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
 import dev.mlaa.global.common.CurrentAccount;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -112,6 +113,16 @@ public interface RecordAccess {
 
   /** 이 기록을 가리키는 같은 프로젝트의 지금 기록 가운데 그 종류의 수(휴지통 빼고) — 칸 · 수동 링크 모두. 부르는 쪽 트랜잭션 안에서 */
   int referrerCount(UUID recordId, UUID projectId, String fromKind);
+
+  /**
+   * 고른 기록 줄의 보기 — 종류 모듈이 자기 조건 SQL로 고르면서 엔진 조각(headColumns · headFrom)과 결과 대응(RecordMapper.row)으로
+   * 함께 읽은 줄을 받아, 머리 표 값 · 줄 수(withLines면 줄도)를 표마다 한 번에 붙인다. 기록 · 버전을 다시 읽지 않는다. 받은 차례 그대로. 줄을 실어 받은
+   * 뒤 응답에서 빼려면 RecordView.withoutLines(). projectId 밖의 줄이 섞이면 IllegalStateException. 부르는 쪽 트랜잭션 안에서
+   */
+  List<RecordView> views(UUID projectId, List<RecordHead> rows, boolean withLines);
+
+  /** 프로젝트 읽기 판정 — 프로젝트가 없거나 볼 권한이 없으면 거부 감사 한 줄을 남기고 404 not_visible. 부르는 쪽 트랜잭션 안에서 */
+  void requireProjectVisible(CurrentAccount current, UUID projectId);
 
   /** 기록을 현재 트랜잭션이 끝날 때까지 잠근다. 여러 대상은 ID 순서로 모두 잠근 뒤 읽고 판정한다. */
   void lock(UUID recordId);

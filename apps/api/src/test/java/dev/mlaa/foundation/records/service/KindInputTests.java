@@ -9,7 +9,6 @@ import dev.mlaa.foundation.audit.api.AuditLog;
 import dev.mlaa.foundation.records.api.WriteTemplate;
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
-import dev.mlaa.foundation.records.spi.AssignmentReader;
 import dev.mlaa.foundation.records.spi.FieldReferences;
 import dev.mlaa.foundation.records.spi.KindSource;
 import dev.mlaa.foundation.records.spi.VersionFollowers;
@@ -206,7 +205,6 @@ class KindInputTests {
             mock(WriteTemplate.class),
             scope,
             Clock.systemUTC(),
-            mock(AssignmentReader.class),
             visibility,
             views,
             new RecordQueryService(mapper, registry, scope, audit, visibility, views),

@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  요구 · 기능 영역 목록 — 고르는 조건과 정렬만 이 매퍼가 쓰고, 기록 머리 줄의 열 · FROM · 결과 대응은 기록 엔진 매퍼의 조각을 쓴다
+  (고른 조건과 응답 상태의 재료를 한 SQL에서 함께 읽는다)
+-->
+<mapper namespace="dev.mlaa.alm.planning.requirement.mapper.RequirementMapper">
+
+  <sql id="requirementState">
+    case when v.field_values ->> 'req.status' = '폐기' then '폐기'
+         when a.approved_ver = v.ver then '승인' else '초안' end
+  </sql>
+  <sql id="requirementFrom">
+    <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.headFrom"/>
+    where r.project_id = #{projectId} and r.kind = '요구'
+      and r.trashed_at is null and r.purged_at is null
+    <choose>
+      <when test="query.classification == '미정'">and coalesce(v.field_values ->> 'req.class', '') = ''</when>
+      <when test="query.classification != null">and v.field_values ->> 'req.class' = #{query.classification}</when>
+    </choose>
+    <choose>
+      <when test="query.state != null">and (<include refid="requirementState"/>) = #{query.state}</when>
+      <when test="!query.includeDiscarded">and v.field_values ->> 'req.status' is distinct from '폐기'</when>
+    </choose>
+    <if test="query.release != null or query.moscow != null">
+      and exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
+        <choose>
+          <when test="query.release == '미정'">and c.release is null</when>
+          <when test="query.release != null">and c.release = #{query.release}::integer</when>
+        </choose>
+        <if test="query.moscow != null">and c.moscow = #{query.moscow}</if>)
+    </if>
+    <if test="!query.qualityAreas.isEmpty()">
+      and exists (select 1 from jsonb_array_elements_text(coalesce(v.field_values -> 'rqa.area', '[]'::jsonb)) qa(code)
+                   where qa.code in
+        <foreach collection="query.qualityAreas" item="code" open="(" separator="," close=")">#{code}</foreach>)
+    </if>
+    <if test="query.areaId != null">and v.field_values ->> 'req.group' = #{query.areaId}::text</if>
+    <if test="query.parentId != null">
+      and exists (select 1 from mlaa.trace_link pl where pl.from_id = r.id and pl.kind = '상위'
+                   and pl.ended_at is null and pl.to_id = #{query.parentId})
+    </if>
+    <if test="query.search != null and query.search != ''">
+      and (strpos(lower(concat_ws(' ', r.no, v.title, v.description, v.field_values ->> 'req.class',
+             v.field_values ->> 'req.status', v.field_values ->> 'req.order',
+             (<include refid="requirementState"/>))), lower(#{query.search})) > 0
+        or exists (select 1 from mlaa.acceptance_criterion c where c.rec_id = r.id and c.ver = v.ver
+          and strpos(lower(concat_ws(' ', c.text, c.line_no, c.line_kind, c.release, c.moscow,
+                        array_to_string(c.verify_methods, ' '))), lower(#{query.search})) > 0))
+    </if>
+    <if test="query.only == '검증 방법 없음'">and <include refid="dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoVerify"/></if>
+    <if test="query.only == '시험 케이스 없음'">and <include refid="dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoCase"/></if>
+    <if test="query.only == '받은 설계 없음'">and <include refid="dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoDesign"/></if>
+  </sql>
+
+  <select id="requirements" resultMap="dev.mlaa.foundation.records.mapper.RecordMapper.row">
+    select <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.headColumns"/>
+    <include refid="requirementFrom"/>
+    order by
+    <foreach collection="query.orders" item="order" separator=",">
+      <choose>
+        <when test="order.field == 'no'"><include refid="dev.mlaa.foundation.records.mapper.RecordMapper.numberOrder"/></when>
+        <when test="order.field == 'title'">v.title</when>
+        <when test="order.field == 'version'">v.ver</when>
+        <when test="order.field == 'state'"><include refid="requirementState"/></when>
+        <when test="order.field == 'req.class'">v.field_values ->> 'req.class'</when>
+        <!-- 기능 영역 — 그 영역 기록의 번호 차례(목차와 같은 차례). 묶어 보기가 영역끼리 붙여 쪽을 나눈다 -->
+        <when test="order.field == 'req.group'">
+          (select array(select case when part[1] ~ '^[0-9]+$' then lpad(part[1], 500, '0') else part[1] end
+                        from regexp_matches(ar.no, '([0-9]+|[^0-9]+)', 'g') parts(part))
+             from mlaa.record ar where ar.id::text = v.field_values ->> 'req.group')
+        </when>
+        <when test="order.field == 'req.status'">v.field_values ->> 'req.status'</when>
+        <when test="order.field == 'req.order'">(v.field_values ->> 'req.order')::integer</when>
+        <otherwise>v.at</otherwise>
+      </choose>
+      <choose><when test="order.descending">desc</when><otherwise>asc</otherwise></choose>
+    </foreach>, r.id
+    limit #{limit} offset #{offset}
+  </select>
+  <!-- 요구 목록의 계산 재료 — 지금 상위, 지금 판의 수용 기준 줄 가운데 가장 높은 중요도(필수 > 권장 > 선택 > 제외) -->
+  <select id="requirementExtras" resultType="dev.mlaa.alm.planning.requirement.domain.RequirementExtra">
+    select r.id,
+           (select l.to_id from mlaa.trace_link l
+             where l.from_id = r.id and l.kind = '상위' and l.ended_at is null limit 1) as parentId,
+           (select c.moscow from mlaa.acceptance_criterion c
+             where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준'
+             order by array_position(array['필수', '권장', '선택', '제외']::text[], c.moscow) limit 1) as moscow
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+     and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.id in
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+
+  <select id="countRequirements" resultType="int">
+    select count(*) <include refid="requirementFrom"/>
+  </select>
+
+  <select id="areas" resultMap="dev.mlaa.foundation.records.mapper.RecordMapper.row">
+    select <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.headColumns"/>
+    <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.headFrom"/>
+    where r.project_id = #{projectId} and r.kind = '요구사항 문서'
+      and r.trashed_at is null and r.purged_at is null
+    order by <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.numberOrder"/>, r.id
+  </select>
+
+  <select id="requirementCounts" resultType="string">
+    select (v.field_values ->> 'req.group') || ':' || count(*)
+    from mlaa.record r
+    join mlaa.record_version v on v.rec_id = r.id
+     and v.ver = (select max(x.ver) from mlaa.record_version x where x.rec_id = r.id)
+    where r.project_id = #{projectId} and r.kind = '요구'
+      and r.trashed_at is null and r.purged_at is null
+      and v.field_values ->> 'req.group' is not null
+    group by v.field_values ->> 'req.group'
+  </select>
+
+</mapper>

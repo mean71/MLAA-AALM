@@ -25,6 +25,7 @@ import org.jspecify.annotations.Nullable;
  * @param gitLink 그 버전의 Git 링크
  * @param trashedById 휴지통에 넣은 계정
  */
+@org.springframework.modulith.NamedInterface("api")
 public record RecordRow(
     UUID id,
     UUID projectId,

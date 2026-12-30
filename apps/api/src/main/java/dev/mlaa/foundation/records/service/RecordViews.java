@@ -14,8 +14,8 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 기록 보기 만들기 — 값 묶음에 머리 표 값을 붙이고, 줄 수나 줄을 싣는다. 여러 줄은 머리 표 · 줄 표마다 한 번씩 읽는다. 읽기 입구와 쓰기 입구가 같이 쓴다(요구
- * 목록은 줄 수 · 줄 · 머리 표 값을 미리 읽어 같은 보기를 만든다)
+ * 기록 보기 만들기 — 값 묶음에 머리 표 값을 붙이고, 줄 수나 줄을 싣는다. 여러 줄은 머리 표 · 줄 표마다 한 번씩 읽는다. 읽기 입구와 쓰기 입구가 같이 쓰고, 종류
+ * 모듈이 고른 줄은 RecordAccess.views로 들어온다
  */
 @Component
 final class RecordViews {
@@ -35,11 +35,8 @@ final class RecordViews {
     return view(row, withLines, null, null, headValues(List.of(row)));
   }
 
-  // 요구 · 기능 영역 읽기를 기록 엔진 밖으로 옮긴 뒤 view · views만 남기고 좁힌다
-  // (아래 넓은 면 — 미리 읽은 맵을 받는 view · key · lineCounts · headValues · lineSets · sizes)
-
   /** 기록 한 버전의 보기 — 미리 센 줄 수(counted)나 미리 읽은 줄(loaded)이 있으면 그것을 쓴다. 머리 표 값(heads)은 늘 미리 읽어 준다 */
-  RecordView view(
+  private RecordView view(
       RecordRow row,
       boolean withLines,
       @Nullable Map<String, Integer> counted,
@@ -93,12 +90,12 @@ final class RecordViews {
         row.trashedById());
   }
 
-  static RecordVersionKey key(RecordRow row) {
+  private static RecordVersionKey key(RecordRow row) {
     return new RecordVersionKey(row.id(), row.version());
   }
 
   /** 여러 기록 버전의 딸린 줄 수 — 줄 표마다 한 번씩 센다(그 종류에 줄 배열이 있을 때만 싣는다) */
-  Map<RecordVersionKey, Map<String, Integer>> lineCounts(List<RecordRow> rows) {
+  private Map<RecordVersionKey, Map<String, Integer>> lineCounts(List<RecordRow> rows) {
     List<Map.Entry<RecordVersionKey, KindDefinition>> versions = new ArrayList<>();
     for (RecordRow row : rows) {
       KindDefinition definition = kinds.find(row.kind());
@@ -110,7 +107,7 @@ final class RecordViews {
   }
 
   /** 여러 기록 버전의 머리 표 값 — 머리 표마다 한 번씩 읽는다(머리 표가 있는 종류만) */
-  Map<RecordVersionKey, Map<String, Object>> headValues(List<RecordRow> rows) {
+  private Map<RecordVersionKey, Map<String, Object>> headValues(List<RecordRow> rows) {
     List<Map.Entry<RecordVersionKey, KindDefinition>> versions = new ArrayList<>();
     for (RecordRow row : rows) {
       KindDefinition definition = kinds.find(row.kind());
@@ -122,7 +119,8 @@ final class RecordViews {
   }
 
   /** 여러 기록 버전의 딸린 줄 — 줄 표마다 한 번씩 읽는다 */
-  Map<RecordVersionKey, Map<String, List<Map<String, Object>>>> lineSets(List<RecordRow> rows) {
+  private Map<RecordVersionKey, Map<String, List<Map<String, Object>>>> lineSets(
+      List<RecordRow> rows) {
     List<Map.Entry<RecordVersionKey, KindDefinition>> versions = new ArrayList<>();
     for (RecordRow row : rows) {
       KindDefinition definition = kinds.find(row.kind());
@@ -131,18 +129,6 @@ final class RecordViews {
       }
     }
     return versions.isEmpty() ? Map.of() : lineStores.readMany(versions);
-  }
-
-  /** 읽은 줄에서 배열마다 줄 수 */
-  static Map<RecordVersionKey, Map<String, Integer>> sizes(
-      Map<RecordVersionKey, Map<String, List<Map<String, Object>>>> loaded) {
-    Map<RecordVersionKey, Map<String, Integer>> sizes = new LinkedHashMap<>();
-    loaded.forEach((key, arrays) -> {
-      Map<String, Integer> counts = new LinkedHashMap<>();
-      arrays.forEach((name, lines) -> counts.put(name, lines.size()));
-      sizes.put(key, counts);
-    });
-    return sizes;
   }
 
   /** 여러 줄의 보기 — 줄 수나 줄을 줄 표마다 한 번에 읽는다(쪽 크기만큼 질의하지 않는다) */

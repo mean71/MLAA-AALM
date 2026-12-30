@@ -1,4 +1,4 @@
-package dev.mlaa.foundation.records.domain;
+package dev.mlaa.alm.planning.requirement.domain;
 
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

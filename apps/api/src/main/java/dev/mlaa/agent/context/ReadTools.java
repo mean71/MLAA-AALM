@@ -13,6 +13,9 @@ import dev.mlaa.alm.planning.api.AssignmentDtos.AssignmentView;
 import dev.mlaa.alm.planning.api.Assignments;
 import dev.mlaa.alm.planning.api.DecisionDtos.DecisionPage;
 import dev.mlaa.alm.planning.api.DecisionReads;
+import dev.mlaa.alm.planning.api.RequirementDtos.AreaPage;
+import dev.mlaa.alm.planning.api.RequirementDtos.RequirementPage;
+import dev.mlaa.alm.planning.api.RequirementReads;
 import dev.mlaa.alm.planning.api.WorkDependencies;
 import dev.mlaa.alm.planning.api.WorkDtos.NextWorkPage;
 import dev.mlaa.alm.planning.api.WorkDtos.WorkItemPage;
@@ -25,10 +28,8 @@ import dev.mlaa.foundation.changerequest.dto.TraceLinkDtos;
 import dev.mlaa.foundation.project.api.ProjectMembers;
 import dev.mlaa.foundation.records.api.RecordAccess;
 import dev.mlaa.foundation.records.api.RecordReads;
-import dev.mlaa.foundation.records.dto.RecordDtos.AreaPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
-import dev.mlaa.foundation.records.dto.RecordDtos.RequirementPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.ListConditions;
@@ -57,6 +58,7 @@ class ReadTools {
   private final ToolRegistry registry;
   private final KindCatalog kinds;
   private final RecordReads reads;
+  private final RequirementReads requirements;
   private final RecordAccess access;
   private final TraceLinks traces;
   private final ChangeRequests changeRequests;
@@ -71,6 +73,7 @@ class ReadTools {
       ToolRegistry registry,
       KindCatalog kinds,
       RecordReads reads,
+      RequirementReads requirements,
       RecordAccess access,
       TraceLinks traces,
       ChangeRequests changeRequests,
@@ -83,6 +86,7 @@ class ReadTools {
     this.registry = registry;
     this.kinds = kinds;
     this.reads = reads;
+    this.requirements = requirements;
     this.access = access;
     this.traces = traces;
     this.changeRequests = changeRequests;
@@ -110,7 +114,7 @@ class ReadTools {
         (c, call) -> {
           Args a = args(call);
           RequirementPage page =
-              reads.requirements(
+              requirements.requirements(
                   c.account(),
                   c.projectId(),
                   a.text("class"),
@@ -138,7 +142,7 @@ class ReadTools {
         (c, call) -> {
           Args a = args(call);
           AreaPage page =
-              reads.areas(
+              requirements.areas(
                   c.account(), c.projectId(), a.bool("include_discarded", false), a.text("use"));
           return ToolResult.list(
               page, page.items().stream().map(i -> new Target(i.id(), i.version())).toList());

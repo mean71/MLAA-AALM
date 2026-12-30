@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.mlaa.alm.planning.api.Assignments;
 import dev.mlaa.alm.planning.api.DecisionReads;
+import dev.mlaa.alm.planning.api.RequirementReads;
 import dev.mlaa.alm.planning.api.WorkDependencies;
 import dev.mlaa.alm.planning.api.WorkItemReads;
 import dev.mlaa.foundation.changerequest.api.ChangeRequests;
@@ -37,6 +38,7 @@ class PublicFaceTests {
           new Face("records", RecordBatchWrites.class),
           new Face("changerequest", ChangeRequests.class),
           new Face("changerequest", TraceLinks.class),
+          new Face("planning", RequirementReads.class),
           new Face("planning", DecisionReads.class),
           new Face("planning", WorkItemReads.class),
           new Face("planning", WorkDependencies.class),
@@ -45,8 +47,8 @@ class PublicFaceTests {
           new Face("docs", DocumentViews.class));
 
   /**
-   * 에이전트 도구가 부를 서비스 메서드 수 — 기록 읽기 6 · 쓰기 5 · 일괄 1 · 변경 요청 3 · 추적 4 · 결정 1 · 작업 3 · 의존 4 · 담당 2 ·
-   * 구성원 1 · 문서 1 = 31(추적에 끊기 · 출발 기록 찾기 — 결정 167 ③)
+   * 에이전트 도구가 부를 서비스 메서드 수 — 기록 읽기 4 · 요구 읽기 2 · 쓰기 5 · 일괄 1 · 변경 요청 3 · 추적 4 · 결정 1 · 작업 3 · 의존 4 ·
+   * 담당 2 · 구성원 1 · 문서 1 = 31(추적에 끊기 · 출발 기록 찾기 — 결정 167 ③)
    */
   private static final int METHODS = 31;
 

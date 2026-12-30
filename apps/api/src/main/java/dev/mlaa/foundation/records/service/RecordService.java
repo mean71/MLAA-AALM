@@ -2,32 +2,19 @@ package dev.mlaa.foundation.records.service;
 
 import dev.mlaa.foundation.records.api.FieldChanges;
 import dev.mlaa.foundation.records.api.RecordAccess;
-import dev.mlaa.foundation.records.api.RecordReads;
+import dev.mlaa.foundation.records.api.RecordHead;
 import dev.mlaa.foundation.records.api.RecordWrites;
 import dev.mlaa.foundation.records.api.WriteCommand;
 import dev.mlaa.foundation.records.api.WriteTemplate;
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
-import dev.mlaa.foundation.records.domain.RecordVersionKey;
-import dev.mlaa.foundation.records.domain.RequirementExtra;
-import dev.mlaa.foundation.records.domain.RequirementQuery;
-import dev.mlaa.foundation.records.dto.RecordDtos.AreaItem;
-import dev.mlaa.foundation.records.dto.RecordDtos.AreaPage;
-import dev.mlaa.foundation.records.dto.RecordDtos.Comparison;
-import dev.mlaa.foundation.records.dto.RecordDtos.Match;
 import dev.mlaa.foundation.records.dto.RecordDtos.Moved;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
-import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
-import dev.mlaa.foundation.records.dto.RecordDtos.RequirementItem;
-import dev.mlaa.foundation.records.dto.RecordDtos.RequirementPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
-import dev.mlaa.foundation.records.dto.RecordDtos.ShownAssignee;
-import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
-import dev.mlaa.foundation.records.spi.AssignmentReader;
 import dev.mlaa.foundation.records.spi.KindChecks;
 import dev.mlaa.foundation.records.spi.VersionFollowers;
 import dev.mlaa.global.common.CurrentAccount;
@@ -42,7 +29,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -60,22 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 않는다.
  */
 @Service
-public class RecordService implements RecordAccess, RecordReads, RecordWrites {
-
-  /** 요구의 딸린 줄(수용 기준 · 업무 규칙) — 요구 목록의 찾은 곳 계산에만 */
-  private static final String LINES = "aci_lines";
-
-  /** 요구가 든 기능 영역의 칸 */
-  private static final String GROUP = "req.group";
-
-  private static final String AREA_STATUS = KindInput.AREA_STATUS;
-
-  /** 기능 영역 목록의 쓰임 — 보이는 상태의 집합 */
-  private static final Map<String, Set<String>> AREA_USES =
-      Map.of(
-          "select", Set.of("후보", "승인"),
-          "review-document", Set.of("후보", "승인"),
-          "approved-document", Set.of("승인"));
+public class RecordService implements RecordAccess, RecordWrites {
 
   private final RecordMapper mapper;
   private final KindRegistry kinds;
@@ -84,7 +55,6 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
   private final WriteTemplate writes;
   private final DbScope scope;
   private final Clock clock;
-  private final AssignmentReader assignments;
   private final RecordVisibility visibility;
   private final RecordViews recordViews;
   private final RecordQueryService queries;
@@ -100,7 +70,6 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
       WriteTemplate writes,
       DbScope scope,
       Clock clock,
-      AssignmentReader assignments,
       RecordVisibility visibility,
       RecordViews recordViews,
       RecordQueryService queries,
@@ -114,7 +83,6 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     this.writes = writes;
     this.scope = scope;
     this.clock = clock;
-    this.assignments = assignments;
     this.visibility = visibility;
     this.recordViews = recordViews;
     this.queries = queries;
@@ -601,399 +569,43 @@ public class RecordService implements RecordAccess, RecordReads, RecordWrites {
     return rule;
   }
 
-  // ---------------------------------------------------------------- 읽기
+  // ---------------------------------------------------------------- 다른 모듈이 쓰는 읽기 면(읽기 입구에 넘김)
 
-  /** 기능 영역 목록(평면) — 쓰임별 보이는 상태 집합, 공통 표지, 직접 속한 요구 수 */
   @Override
-  @Transactional(readOnly = true)
-  public AreaPage areas(
-      CurrentAccount current, UUID projectId, boolean includeDiscarded, @Nullable String use) {
-    scope.organization(current.organizationId());
-    visibility.requireVisible(current, projectId);
-    Set<String> shown = use == null ? null : AREA_USES.get(use);
-    if (use != null && shown == null) {
-      throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/use", "목록 조건의 값이 맞지 않습니다");
-    }
-    UUID common = mapper.commonArea(projectId);
-    Map<String, Integer> counts = new LinkedHashMap<>();
-    for (String line : mapper.requirementCounts(projectId)) {
-      int cut = line.lastIndexOf(':');
-      counts.put(line.substring(0, cut), Integer.valueOf(line.substring(cut + 1)));
-    }
-    List<RecordRow> rows = mapper.areas(projectId);
-    Map<UUID, AssignmentReader.Current> assigned =
-        assignments.current(rows.stream().map(RecordRow::id).toList());
-    List<AreaItem> items = new ArrayList<>();
-    for (RecordRow row : rows) {
-      RecordView view = recordViews.view(row, false);
-      Object status = view.fieldValues().get(AREA_STATUS);
-      boolean approvedHere =
-          row.approvedVersion() != null && row.approvedVersion() == row.version();
-      String display =
-          "폐기".equals(status) || "보류".equals(status)
-              ? String.valueOf(status)
-              : approvedHere || "승인".equals(status) ? "승인" : "후보";
-      if (shown != null ? !shown.contains(display) : !includeDiscarded && display.equals("폐기")) {
-        continue;
+  @Transactional(propagation = Propagation.MANDATORY)
+  public List<RecordView> views(UUID projectId, List<RecordHead> rows, boolean withLines) {
+    List<RecordRow> own = new ArrayList<>(rows.size());
+    for (RecordHead row : rows) {
+      if (!row.projectId().equals(projectId)) {
+        throw new IllegalStateException("다른 프로젝트의 기록 줄이 섞였다 — " + row.id());
       }
-      String state = display.equals("폐기") ? "폐기" : approvedHere ? "승인" : "초안";
-      items.add(
-          new AreaItem(
+      own.add(
+          new RecordRow(
               row.id(),
+              row.projectId(),
+              row.kind(),
               row.no(),
-              row.title(),
+              row.trashedAt(),
               row.version(),
-              state,
+              row.latestVersion(),
               row.approvedVersion(),
-              view.fieldValues(),
-              display,
-              row.id().equals(common),
-              counts.getOrDefault(row.id().toString(), 0),
-              assigned.containsKey(row.id()) ? assigned.get(row.id()).memberId() : null));
+              row.title(),
+              row.fieldValues(),
+              row.at(),
+              row.accountId(),
+              row.origin(),
+              row.approved(),
+              row.description(),
+              row.gitLink(),
+              row.trashedById()));
     }
-    return new AreaPage(items, items.size(), 1, Math.max(items.size(), 1));
+    return recordViews.views(own, withLines);
   }
 
   @Override
-  @Transactional(readOnly = true)
-  public RequirementPage requirements(
-      CurrentAccount current,
-      UUID projectId,
-      @Nullable String classification,
-      @Nullable String areaId,
-      @Nullable String release,
-      @Nullable String moscow,
-      @Nullable String state,
-      boolean includeDiscarded,
-      @Nullable String only,
-      @Nullable String include,
-      @Nullable String search,
-      @Nullable String sort,
-      int page,
-      int size) {
-    return requirements(
-        current,
-        projectId,
-        classification,
-        areaId,
-        release,
-        moscow,
-        state,
-        includeDiscarded,
-        only,
-        include,
-        search,
-        sort,
-        page,
-        size,
-        List.of(),
-        null);
-  }
-
-  /**
-   * 요구 목록 — 계산 값(우선순위) · 직접 담당 · 보이는 담당(물려받음) · 지금 상위 · 찾은 곳을 함께 낸다. 계산하지 못한 값은 빔(0 · 아니오로 채우지 않음).
-   */
-  @Transactional(readOnly = true)
-  public RequirementPage requirements(
-      CurrentAccount current,
-      UUID projectId,
-      @Nullable String classification,
-      @Nullable String areaId,
-      @Nullable String release,
-      @Nullable String moscow,
-      @Nullable String state,
-      boolean includeDiscarded,
-      @Nullable String only,
-      @Nullable String include,
-      @Nullable String search,
-      @Nullable String sort,
-      int page,
-      int size,
-      List<String> qualityAreas,
-      @Nullable UUID parentId) {
-    scope.organization(current.organizationId());
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void requireProjectVisible(CurrentAccount current, UUID projectId) {
     visibility.requireVisible(current, projectId);
-    choice(classification, Set.of("기능", "비기능", "미정"));
-    releaseChoice(release);
-    choice(moscow, Set.of("필수", "권장", "선택", "제외"));
-    choice(state, Set.of("초안", "승인", "폐기"));
-    choice(include, Set.of("lines"));
-    choice(only, Set.of("검증 방법 없음", "시험 케이스 없음", "받은 설계 없음"));
-    for (String code : qualityAreas) {
-      choice(code, Set.of("데이터", "보안", "성능"));
-    }
-    UUID area = null;
-    if (areaId != null) {
-      try {
-        area = UUID.fromString(areaId);
-      } catch (IllegalArgumentException e) {
-        throw MlaaException.field(ErrorCode.SCHEMA_VIOLATION, "/area_id", "기능 영역 ID의 꼴이 맞지 않습니다");
-      }
-    }
-    if (page < 1
-        || !Set.of(25, 50, 100).contains(size)
-        || (search != null && search.length() > 200)) {
-      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "목록 조건의 값이 맞지 않습니다");
-    }
-    List<RequirementQuery.Order> orders = new ArrayList<>();
-    for (String value : (sort == null || sort.isBlank() ? "no" : sort).split(",", -1)) {
-      boolean descending = value.startsWith("-");
-      String field = descending ? value.substring(1) : value;
-      choice(
-          field,
-          Set.of(
-              "no",
-              "title",
-              "version",
-              "state",
-              "req.class",
-              "req.group",
-              "req.status",
-              "req.order",
-              "record_version_at"));
-      orders.add(new RequirementQuery.Order(field, descending));
-    }
-    List<String> areas = List.copyOf(new LinkedHashSet<>(qualityAreas));
-    RequirementQuery query =
-        new RequirementQuery(
-            classification,
-            release,
-            moscow,
-            state,
-            includeDiscarded,
-            only,
-            search,
-            orders,
-            areas,
-            parentId,
-            area);
-    List<RecordRow> rows = mapper.requirements(projectId, query, size, (long) (page - 1) * size);
-    List<RequirementItem> items = requirementItems(rows, "lines".equals(include), search);
-    Map<String, Integer> gaps = new LinkedHashMap<>();
-    for (String gap : List.of("검증 방법 없음", "시험 케이스 없음", "받은 설계 없음")) {
-      RequirementQuery condition =
-          new RequirementQuery(
-              classification,
-              release,
-              moscow,
-              state,
-              includeDiscarded,
-              gap,
-              search,
-              orders,
-              areas,
-              parentId,
-              area);
-      gaps.put(gap, mapper.countRequirements(projectId, condition));
-    }
-    return new RequirementPage(items, mapper.countRequirements(projectId, query), page, size, gaps);
-  }
-
-  /** 요구 줄에 계산 값 · 담당 · 상위 · 찾은 곳을 붙인다 — 한 쪽의 줄을 모아 한 번씩 읽는다 */
-  private List<RequirementItem> requirementItems(
-      List<RecordRow> rows, boolean withLines, @Nullable String search) {
-    List<UUID> ids = rows.stream().map(RecordRow::id).toList();
-    Map<UUID, RequirementExtra> extras = new LinkedHashMap<>();
-    if (!ids.isEmpty()) {
-      mapper.requirementExtras(ids).forEach(extra -> extras.put(extra.id(), extra));
-    }
-    String needle = search == null || search.isBlank() ? null : search.toLowerCase(Locale.ROOT);
-    // 줄 · 줄 수는 쪽의 줄을 모아 줄 표마다 한 번씩 읽는다(찾기의 찾은 곳도 같은 줄로)
-    Map<RecordVersionKey, Map<String, List<Map<String, Object>>>> loaded =
-        withLines || needle != null ? recordViews.lineSets(rows) : Map.of();
-    Map<RecordVersionKey, Map<String, Integer>> counts =
-        withLines || needle != null ? RecordViews.sizes(loaded) : recordViews.lineCounts(rows);
-    Map<RecordVersionKey, Map<String, Object>> heads = recordViews.headValues(rows);
-    List<RecordView> views =
-        rows.stream()
-            .map(row ->
-                requirementView(
-                    row,
-                    recordViews.view(
-                        row,
-                        withLines,
-                        counts.getOrDefault(RecordViews.key(row), Map.of()),
-                        withLines ? loaded.getOrDefault(RecordViews.key(row), Map.of()) : null,
-                        heads)))
-            .toList();
-    Set<UUID> assigned = new LinkedHashSet<>(ids);
-    for (RecordView view : views) {
-      if (view.fieldValues().get(GROUP) instanceof String area) {
-        assigned.add(UUID.fromString(area));
-      }
-    }
-    Map<UUID, AssignmentReader.Current> current = assignments.current(assigned);
-    List<RequirementItem> items = new ArrayList<>();
-    for (int i = 0; i < rows.size(); i++) {
-      RecordRow row = rows.get(i);
-      RecordView view = views.get(i);
-      RequirementExtra extra = extras.get(row.id());
-      Map<String, Object> derived = new LinkedHashMap<>();
-      if (extra != null && extra.moscow() != null) {
-        derived.put("req.moscow", extra.moscow());
-      }
-      AssignmentReader.Current direct = current.get(row.id());
-      AssignmentReader.Current area =
-          view.fieldValues().get(GROUP) instanceof String areaId
-              ? current.get(UUID.fromString(areaId))
-              : null;
-      AssignmentReader.Shown shown = AssignmentReader.shown(direct, area);
-      items.add(
-          new RequirementItem(
-              view.id(),
-              view.kind(),
-              view.no(),
-              view.title(),
-              view.version(),
-              view.approvedVersion(),
-              view.state(),
-              view.fieldValues(),
-              view.at(),
-              view.accountId(),
-              view.lineCounts(),
-              view.description(),
-              view.gitLink(),
-              derived,
-              direct == null ? null : direct.memberId(),
-              shown == null
-                  ? null
-                  : new ShownAssignee(shown.memberId(), shown.sourceRecordId(), shown.inherited()),
-              extra == null ? null : extra.parentId(),
-              needle == null
-                  ? null
-                  : matches(
-                      row,
-                      loaded
-                          .getOrDefault(RecordViews.key(row), Map.of())
-                          .getOrDefault(LINES, List.of()),
-                      needle)));
-    }
-    return items;
-  }
-
-  /** 찾기로 일치한 곳 — 제목 · 설명 · 줄 본문(줄이면 줄 ID). 대소문자는 가리지 않는다 */
-  private static List<Match> matches(
-      RecordRow row, List<Map<String, Object>> lines, String needle) {
-    List<Match> found = new ArrayList<>();
-    if (contains(row.title(), needle)) {
-      found.add(new Match("title", null));
-    }
-    if (contains(row.description(), needle)) {
-      found.add(new Match("description", null));
-    }
-    for (Map<String, Object> line : lines) {
-      if (line.get("aci.text") instanceof String text
-          && contains(text, needle)
-          && line.get(KindValidator.LINE_ID) instanceof Integer lineId) {
-        found.add(new Match("aci.text", lineId));
-      }
-    }
-    return found;
-  }
-
-  private static boolean contains(@Nullable String text, String needle) {
-    return text != null && text.toLowerCase(Locale.ROOT).contains(needle);
-  }
-
-  /** 릴리스 조건은 1부터의 순번이거나 비운 줄을 뜻하는 '미정'이다. */
-  private static void releaseChoice(@Nullable String value) {
-    if (value != null && !value.matches("[1-9][0-9]{0,8}|미정")) {
-      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "목록 조건의 값이 맞지 않습니다");
-    }
-  }
-
-  private static void choice(@Nullable String value, Set<String> allowed) {
-    if (value != null && !allowed.contains(value)) {
-      throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "목록 조건의 값이 맞지 않습니다");
-    }
-  }
-
-  private static RecordView requirementView(RecordRow row, RecordView item) {
-    String state =
-        "폐기".equals(item.fieldValues().get("req.status"))
-            ? "폐기"
-            : row.approvedVersion() != null && row.approvedVersion() == row.version() ? "승인" : "초안";
-    return new RecordView(
-        item.id(),
-        item.kind(),
-        item.no(),
-        item.title(),
-        item.version(),
-        item.approvedVersion(),
-        state,
-        item.fieldValues(),
-        item.at(),
-        item.accountId(),
-        item.lineCounts(),
-        item.description(),
-        item.gitLink(),
-        item.trashedAt(),
-        item.trashedById());
-  }
-
-  // ---------------------------------------------------------------- 종류 무관 읽기(읽기 입구에 넘김)
-
-  @Transactional(readOnly = true)
-  public RecordView get(CurrentAccount current, UUID recordId) {
-    return queries.get(current, recordId);
-  }
-
-  @Override
-  @Transactional(readOnly = true)
-  public RecordView get(CurrentAccount current, UUID recordId, @Nullable Integer version) {
-    return queries.get(current, recordId, version);
-  }
-
-  @Override
-  @Transactional(readOnly = true)
-  public Comparison compare(CurrentAccount current, UUID recordId, int fromVersion, int toVersion) {
-    return queries.compare(current, recordId, fromVersion, toVersion);
-  }
-
-  @Override
-  @Transactional(readOnly = true)
-  public RecordPage list(
-      CurrentAccount current,
-      UUID projectId,
-      @Nullable String kind,
-      boolean withLines,
-      boolean trash,
-      Map<String, @Nullable String> unsupported,
-      @Nullable String search,
-      @Nullable List<String> filter,
-      @Nullable String sort,
-      @Nullable String group,
-      int page,
-      int size) {
-    return queries.list(
-        current,
-        projectId,
-        kind,
-        withLines,
-        trash,
-        unsupported,
-        search,
-        filter,
-        sort,
-        group,
-        page,
-        size);
-  }
-
-  @Override
-  @Transactional(readOnly = true)
-  public VersionPage versions(
-      CurrentAccount current,
-      UUID recordId,
-      @Nullable UUID versionRecordId,
-      @Nullable String search,
-      @Nullable List<String> filter,
-      @Nullable String sort,
-      @Nullable String group,
-      int page,
-      int size) {
-    return queries.versions(
-        current, recordId, versionRecordId, search, filter, sort, group, page, size);
   }
 
   @Override

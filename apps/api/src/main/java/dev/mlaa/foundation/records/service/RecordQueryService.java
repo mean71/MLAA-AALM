@@ -5,6 +5,7 @@ import dev.mlaa.foundation.records.api.RecordAccess.HeadTable;
 import dev.mlaa.foundation.records.api.RecordAccess.KindTraits;
 import dev.mlaa.foundation.records.api.RecordAccess.LastChange;
 import dev.mlaa.foundation.records.api.RecordAccess.Snapshot;
+import dev.mlaa.foundation.records.api.RecordReads;
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.RecordRow;
@@ -37,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 바뀜). 쓰기 입구(RecordService)를 받지 않는다 — 넘기는 방향은 쓰기 입구 → 여기 하나
  */
 @Service
-public class RecordQueryService {
+public class RecordQueryService implements RecordReads {
 
   /** 기록 목록에서 정렬할 수 있는 열 */
   private static final Set<String> RECORD_SORT =
@@ -74,6 +75,7 @@ public class RecordQueryService {
   }
 
   /** 지금 버전(version이 없으면)이나 그 버전 하나 — 없는 버전은 404. 승인본 버전은 기록의 것 그대로 */
+  @Override
   @Transactional(readOnly = true)
   public RecordView get(CurrentAccount current, UUID recordId, @Nullable Integer version) {
     return AuditLog.attempt(
@@ -86,6 +88,7 @@ public class RecordQueryService {
   }
 
   /** 두 판 비교(from → to) — 없는 버전은 404 */
+  @Override
   @Transactional(readOnly = true)
   public Comparison compare(CurrentAccount current, UUID recordId, int fromVersion, int toVersion) {
     return AuditLog.attempt(
@@ -102,6 +105,7 @@ public class RecordQueryService {
         });
   }
 
+  @Override
   @Transactional(readOnly = true)
   public RecordPage list(
       CurrentAccount current,
@@ -137,6 +141,7 @@ public class RecordQueryService {
         conditions.size());
   }
 
+  @Override
   @Transactional(readOnly = true)
   public VersionPage versions(
       CurrentAccount current,

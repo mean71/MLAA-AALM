@@ -579,27 +579,31 @@ public class RecordService implements RecordAccess, RecordWrites {
       if (!row.projectId().equals(projectId)) {
         throw new IllegalStateException("다른 프로젝트의 기록 줄이 섞였다 — " + row.id());
       }
-      own.add(
-          new RecordRow(
-              row.id(),
-              row.projectId(),
-              row.kind(),
-              row.no(),
-              row.trashedAt(),
-              row.version(),
-              row.latestVersion(),
-              row.approvedVersion(),
-              row.title(),
-              row.fieldValues(),
-              row.at(),
-              row.accountId(),
-              row.origin(),
-              row.approved(),
-              row.description(),
-              row.gitLink(),
-              row.trashedById()));
+      own.add(row(row));
     }
     return recordViews.views(own, withLines);
+  }
+
+  /** 공개 면의 머리 줄을 기록 줄로 — 칸이 같다(계층 규칙 때문에 형식만 다름) */
+  static RecordRow row(RecordHead head) {
+    return new RecordRow(
+        head.id(),
+        head.projectId(),
+        head.kind(),
+        head.no(),
+        head.trashedAt(),
+        head.version(),
+        head.latestVersion(),
+        head.approvedVersion(),
+        head.title(),
+        head.fieldValues(),
+        head.at(),
+        head.accountId(),
+        head.origin(),
+        head.approved(),
+        head.description(),
+        head.gitLink(),
+        head.trashedById());
   }
 
   @Override

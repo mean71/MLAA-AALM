@@ -323,7 +323,7 @@ public class RequirementQueryService implements RequirementReads {
   }
 
   /** 매퍼가 읽은 기록 줄을 공개 면의 머리 줄로 — 칸이 같다(계층 규칙 때문에 형식만 다름) */
-  private static List<RecordHead> heads(List<RecordRow> rows) {
+  static List<RecordHead> heads(List<RecordRow> rows) {
     List<RecordHead> heads = new ArrayList<>(rows.size());
     for (RecordRow row : rows) {
       heads.add(

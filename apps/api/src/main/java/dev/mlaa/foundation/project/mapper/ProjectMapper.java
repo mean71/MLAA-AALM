@@ -46,6 +46,9 @@ public interface ProjectMapper {
   /** 공통 기능 영역을 고정한다 — 바뀐 줄 수 */
   int setCommonArea(@Param("projectId") UUID projectId, @Param("areaId") UUID areaId);
 
+  /** 프로젝트의 공통 기능 영역 기록(없으면 null) */
+  @Nullable UUID commonAreaId(@Param("projectId") UUID projectId);
+
   /** 프로젝트 한 줄(이 조직의 것만 — 없으면 null) */
   @Nullable ProjectRow one(@Param("projectId") UUID projectId);
 

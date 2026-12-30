@@ -6,6 +6,7 @@ import dev.mlaa.global.common.ErrorCode;
 import dev.mlaa.global.common.MlaaException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -30,6 +31,11 @@ class DataIndexChecks implements KindChecks {
   @Override
   public void check(UUID projectId, @Nullable UUID recordId, Map<String, Object> values) {
     // 머리의 칸만으로 볼 것은 없다 — 형 · 필수 · 코드 값 · 가리키는 테이블은 기록 엔진이 본다
+  }
+
+  @Override
+  public Set<String> trashCheckedLineFields() {
+    return Set.of("idc.col");
   }
 
   @Override

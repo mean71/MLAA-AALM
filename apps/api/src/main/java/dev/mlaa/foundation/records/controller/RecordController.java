@@ -2,7 +2,6 @@ package dev.mlaa.foundation.records.controller;
 
 import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchRequest;
 import dev.mlaa.foundation.records.dto.RecordBatchDtos.BatchResult;
-import dev.mlaa.foundation.records.dto.RecordDtos.AreaPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.BaseVersion;
 import dev.mlaa.foundation.records.dto.RecordDtos.Comparison;
 import dev.mlaa.foundation.records.dto.RecordDtos.Moved;
@@ -11,11 +10,11 @@ import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
 import dev.mlaa.foundation.records.dto.RecordDtos.ReferrerPage;
-import dev.mlaa.foundation.records.dto.RecordDtos.RequirementPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RevertTo;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.foundation.records.service.RecordBatchService;
+import dev.mlaa.foundation.records.service.RecordQueryService;
 import dev.mlaa.foundation.records.service.RecordService;
 import dev.mlaa.global.common.CurrentAccount;
 import dev.mlaa.global.common.ErrorCode;
@@ -44,7 +43,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 기록 — 만들기 · 고치기(새 버전) · 목록 · 상세 · 버전 목록, 그리고 요구 목록 */
+/** 기록 — 만들기 · 고치기(새 버전) · 목록 · 상세 · 버전 목록 */
 @RestController
 @Validated
 class RecordController {
@@ -52,10 +51,12 @@ class RecordController {
   private static final Set<Integer> REFERRER_SIZES = Set.of(25, 50, 100);
 
   private final RecordService records;
+  private final RecordQueryService queries;
   private final RecordBatchService batches;
 
-  RecordController(RecordService records, RecordBatchService batches) {
+  RecordController(RecordService records, RecordQueryService queries, RecordBatchService batches) {
     this.records = records;
+    this.queries = queries;
     this.batches = batches;
   }
 
@@ -171,7 +172,7 @@ class RecordController {
     if (page < 1 || !REFERRER_SIZES.contains(size)) {
       throw new MlaaException(ErrorCode.SCHEMA_VIOLATION, "쪽 · 쪽 크기의 값이 맞지 않습니다");
     }
-    return records.referrers(
+    return queries.referrers(
         current, recordId, ListConditions.of(search, filter, sort, group, page, size, Set.of()));
   }
 
@@ -219,7 +220,7 @@ class RecordController {
     unsupported.put("area", area);
     unsupported.put("trashed_at", trashedAt);
     unsupported.put("purged_at", purgedAt);
-    return records.list(
+    return queries.list(
         current,
         projectId,
         kind,
@@ -234,61 +235,13 @@ class RecordController {
         size);
   }
 
-  /** 요구 목록 — 요구와 수용 기준 줄 수(계약: get_projects_project_id_requirements) */
-  @GetMapping("/api/v1/projects/{projectId}/requirements")
-  RequirementPage requirements(
-      @AuthenticationPrincipal CurrentAccount current,
-      @PathVariable("projectId") UUID projectId,
-      @RequestParam(name = "class", required = false) @Nullable String classification,
-      @RequestParam(name = "area_id", required = false) @Nullable String areaId,
-      @RequestParam(name = "release", required = false) @Nullable String release,
-      @RequestParam(name = "moscow", required = false) @Nullable String moscow,
-      @RequestParam(name = "state", required = false) @Nullable String state,
-      @RequestParam(name = "include_discarded", defaultValue = "false") boolean includeDiscarded,
-      @RequestParam(name = "only", required = false) @Nullable String only,
-      @RequestParam(name = "include", required = false) @Nullable String include,
-      @RequestParam(name = "q", required = false) @Nullable String search,
-      @RequestParam(name = "sort", required = false) @Nullable String sort,
-      @RequestParam(name = "page", defaultValue = "1") int page,
-      @RequestParam(name = "size", defaultValue = "50") int size,
-      @RequestParam(name = "rqa_area", required = false) @Nullable List<String> qualityAreas,
-      @RequestParam(name = "parent_id", required = false) @Nullable UUID parentId) {
-    return records.requirements(
-        current,
-        projectId,
-        classification,
-        areaId,
-        release,
-        moscow,
-        state,
-        includeDiscarded,
-        only,
-        include,
-        search,
-        sort,
-        page,
-        size,
-        qualityAreas == null ? List.of() : qualityAreas,
-        parentId);
-  }
-
   /** 기록 상세(계약: get_records_record_id) */
   @GetMapping("/api/v1/records/{recordId}")
   RecordView get(
       @AuthenticationPrincipal CurrentAccount current,
       @PathVariable("recordId") UUID recordId,
       @RequestParam(name = "version", required = false) @Nullable @Min(1) Integer version) {
-    return records.get(current, recordId, version);
-  }
-
-  /** 기능 영역 목록(계약: get_projects_project_id_requirement_areas) */
-  @GetMapping("/api/v1/projects/{projectId}/requirement-areas")
-  AreaPage areas(
-      @AuthenticationPrincipal CurrentAccount current,
-      @PathVariable("projectId") UUID projectId,
-      @RequestParam(name = "include_discarded", defaultValue = "false") boolean includeDiscarded,
-      @RequestParam(name = "use", required = false) @Nullable String use) {
-    return records.areas(current, projectId, includeDiscarded, use);
+    return queries.get(current, recordId, version);
   }
 
   /** 두 판 비교(계약: get_records_record_id_versions_compare) */
@@ -298,7 +251,7 @@ class RecordController {
       @PathVariable("recordId") UUID recordId,
       @RequestParam(name = "from_version") @Min(1) int fromVersion,
       @RequestParam(name = "to_version") @Min(1) int toVersion) {
-    return records.compare(current, recordId, fromVersion, toVersion);
+    return queries.compare(current, recordId, fromVersion, toVersion);
   }
 
   /** 버전 목록(계약: get_records_record_id_versions) */
@@ -313,7 +266,7 @@ class RecordController {
       @RequestParam(name = "group", required = false) @Nullable String group,
       @RequestParam(name = "page", defaultValue = "1") int page,
       @RequestParam(name = "size", defaultValue = "50") int size) {
-    return records.versions(
+    return queries.versions(
         current, recordId, versionRecordId, search, filter, sort, group, page, size);
   }
 }

@@ -4,8 +4,6 @@ import dev.mlaa.foundation.records.domain.KindRule;
 import dev.mlaa.foundation.records.domain.LastChangeRow;
 import dev.mlaa.foundation.records.domain.RecordRow;
 import dev.mlaa.foundation.records.domain.ReferrerRow;
-import dev.mlaa.foundation.records.domain.RequirementExtra;
-import dev.mlaa.foundation.records.domain.RequirementQuery;
 import dev.mlaa.foundation.records.domain.VersionRow;
 import dev.mlaa.global.common.ListConditions;
 import java.util.List;
@@ -123,14 +121,6 @@ public interface RecordMapper {
       @Param("search") @Nullable String search,
       @Param("kind") String kind);
 
-  List<RecordRow> requirements(
-      @Param("projectId") UUID projectId,
-      @Param("query") RequirementQuery query,
-      @Param("limit") int limit,
-      @Param("offset") long offset);
-
-  int countRequirements(@Param("projectId") UUID projectId, @Param("query") RequirementQuery query);
-
   List<VersionRow> versions(@Param("id") UUID id, @Param("conditions") ListConditions conditions);
 
   int countVersions(@Param("id") UUID id, @Param("conditions") ListConditions conditions);
@@ -139,21 +129,19 @@ public interface RecordMapper {
   boolean refExists(
       @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("kind") String kind);
 
+  /** {@link #refExists}와 같은 조건의 기록을 공유 잠금으로 잡고 그 ID를, 없거나 휴지통에 있으면 null(잠그지 않음) */
+  @Nullable UUID refExistsForShare(
+      @Param("projectId") UUID projectId, @Param("id") UUID id, @Param("kind") String kind);
+
+  /** 이 기록이 이은 열린 링크(칸이 만든 것 빼고) 가운데 그 종류인 상대 — ID 차례 */
+  List<UUID> openLinkTargets(@Param("recordId") UUID recordId, @Param("kinds") List<String> kinds);
+
+  /** 그 기록을 공유 잠금한다(휴지통 여부와 무관 — 잠근 뒤 검사는 부르는 쪽이 한다) */
+  @Nullable Integer lockShared(@Param("id") UUID id);
+
+  /** 그 기록을 공유 잠금으로 잡고 그 ID를, 휴지통에 있으면 null(잠그지 않음) */
+  @Nullable UUID liveForShare(@Param("id") UUID id);
+
   /** 이 조직의 구성원인가(떠난 구성원도 구성원이다 — 옛 기록이 가리킨 채 남는다) */
   boolean memberExists(@Param("memberId") UUID memberId);
-
-  /** 그 기록이 어느 프로젝트의 공통 기능 영역인가 */
-  boolean isCommonArea(@Param("recordId") UUID recordId);
-
-  /** 프로젝트의 공통 기능 영역(없으면 null) */
-  @Nullable UUID commonArea(@Param("projectId") UUID projectId);
-
-  /** 프로젝트의 기능 영역(요구사항 문서) — 휴지통 · 영구 삭제 빼고, 지금 판 */
-  List<RecordRow> areas(@Param("projectId") UUID projectId);
-
-  /** 영역마다 그 영역을 가리키는 요구 수(휴지통 · 영구 삭제 빼고, 지금 판) — 「영역 ID:수」 */
-  List<String> requirementCounts(@Param("projectId") UUID projectId);
-
-  /** 요구 목록 줄의 계산 재료 — 지금 상위와 수용 기준 줄의 가장 높은 중요도 */
-  List<RequirementExtra> requirementExtras(@Param("ids") List<UUID> ids);
 }

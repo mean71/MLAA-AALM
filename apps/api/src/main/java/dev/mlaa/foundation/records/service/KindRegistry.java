@@ -2,12 +2,14 @@ package dev.mlaa.foundation.records.service;
 
 import dev.mlaa.foundation.records.domain.KindDefinition;
 import dev.mlaa.foundation.records.spi.KindSource;
+import dev.mlaa.global.common.MlaaException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -76,10 +78,19 @@ public class KindRegistry {
         throw new IllegalStateException("기록 종류 정의가 겹친다 — " + definition.kind());
       }
     }
+    checkSeedLinks(kinds.values());
   }
 
   public @Nullable KindDefinition find(String kind) {
     return kinds.get(kind);
+  }
+
+  /** 프로젝트 씨앗이 있는 종류 — 연결 이름 차례(자원을 읽은 차례와 상관없이 만드는 차례가 정해진다) */
+  public List<KindDefinition> seeded() {
+    return kinds.values().stream()
+        .filter(definition -> definition.projectSeed() != null)
+        .sorted(Comparator.comparing(definition -> definition.projectSeed().link()))
+        .toList();
   }
 
   /** 등록된 종류 전부(읽은 차례) */
@@ -87,11 +98,23 @@ public class KindRegistry {
     return Collections.unmodifiableCollection(kinds.values());
   }
 
+  /** 프로젝트 씨앗의 연결 이름은 종류 사이에서 겹치지 않는다 */
+  static void checkSeedLinks(Collection<KindDefinition> definitions) {
+    Set<String> links = new HashSet<>();
+    for (KindDefinition definition : definitions) {
+      KindDefinition.ProjectSeed seed = definition.projectSeed();
+      if (seed != null && !links.add(seed.link())) {
+        throw new IllegalStateException("프로젝트 씨앗의 연결 이름이 겹친다 — " + seed.link());
+      }
+    }
+  }
+
   static void check(KindDefinition definition, String file) {
     if (definition.kind() == null || definition.defVer() == null || definition.fields() == null) {
       throw new IllegalStateException(file + ": 종류 · 정의 버전 · 칸이 있어야 한다");
     }
     checkFields(definition.fields(), file);
+    checkSeed(definition, file);
     checkHead(definition, file);
     Set<String> arrayNames = new HashSet<>();
     for (KindDefinition.LineArray array : definition.arrays()) {
@@ -104,6 +127,14 @@ public class KindRegistry {
         if (field.initial() != null || Set.of("date", "member").contains(field.type())) {
           throw new IllegalStateException(
               where + ": 줄의 칸에는 처음 값 · 날짜 · 구성원 형을 쓰지 않는다 — " + field.key());
+        }
+        // 새 줄은 처음 값을 미리 넣지 않는다 — 칸 속성은 값 묶음의 칸에만
+        if (field.fill() != null
+            || field.approvalOnly() != null
+            || field.defaultValue() != null
+            || field.onUpdateOmit() != null) {
+          throw new IllegalStateException(
+              where + ": 줄의 칸에는 칸 속성(채움 · 승인 전용 · 기본값 · 고칠 때 생략)을 쓰지 않는다 — " + field.key());
         }
       }
       checkStore(array, where);
@@ -253,6 +284,94 @@ public class KindRegistry {
           && values.stream().anyMatch(value -> value.contains(","))) {
         throw new IllegalStateException(where + ": 코드 여럿 칸의 값에는 쉼표를 쓰지 않는다 — " + field.key());
       }
+      checkAttributes(field, where);
     }
+  }
+
+  /**
+   * 프로젝트 씨앗 — 연결 이름 · 제목이 있고, 번호 규칙이 있는 종류이며(없으면 프로젝트 만들기마다 실패), 값은 만들기와 같은 입력 준비(기본값 → 처음 값 → 서버가
+   * 채우는 칸의 자리 값)를 지나 정의 검증을 통과한다(기동 때 한 번 — 실제 번호는 만들 때 매긴다)
+   */
+  private static void checkSeed(KindDefinition definition, String file) {
+    KindDefinition.ProjectSeed seed = definition.projectSeed();
+    if (seed == null) {
+      return;
+    }
+    String at = file + " · 프로젝트 씨앗";
+    if (seed.link() == null
+        || seed.link().isBlank()
+        || seed.title() == null
+        || seed.title().isBlank()
+        || seed.values() == null) {
+      throw new IllegalStateException(at + ": 연결 이름 · 제목 · 값 묶음이 있어야 한다");
+    }
+    if (definition.rule() == null) {
+      throw new IllegalStateException(at + ": 씨앗이 있는 종류는 번호 규칙이 있어야 한다");
+    }
+    try {
+      KindValidator.validate(definition, new KindInput().forCreate(definition, seed.values()));
+    } catch (MlaaException e) {
+      throw new IllegalStateException(at + ": 값이 정의 검증에 걸린다 — " + e.getMessage(), e);
+    }
+  }
+
+  /** 칸 속성 — 서버가 채우는 칸 · 승인 전용 값 · 기본값 · 고칠 때 생략의 뜻 */
+  private static void checkAttributes(KindDefinition.Field field, String where) {
+    String at = where + " · " + field.key();
+    List<String> values = field.values();
+    String fill = field.fill();
+    if (fill != null
+        && (!fill.equals(KindInput.RECORD_NO)
+            || !field.type().equals("text")
+            || field.initial() != null
+            || field.defaultValue() != null)) {
+      throw new IllegalStateException(at + ": 서버가 채우는 칸은 record_no 하나, 글 칸이고 처음 값 · 기본값과 함께 못 쓴다");
+    }
+    String approvalOnly = field.approvalOnly();
+    if (approvalOnly != null
+        && (!field.type().equals("code") || values == null || !values.contains(approvalOnly))) {
+      throw new IllegalStateException(at + ": 승인 전용 값은 코드 칸의 코드 값 가운데 하나로 적는다");
+    }
+    Object fallback = field.defaultValue();
+    // 승인 전용 값을 서버가 넣으면 쓰기 권한만으로 승인 값이 저장된다
+    if (approvalOnly != null
+        && (approvalOnly.equals(fallback) || approvalOnly.equals(field.initial()))) {
+      throw new IllegalStateException(at + ": 승인 전용 값은 기본값 · 처음 값으로 쓰지 못한다");
+    }
+    if (fallback != null && (field.initial() != null || !fits(field, fallback))) {
+      throw new IllegalStateException(at + ": 기본값은 칸 형에 맞게 적고 처음 값과 함께 못 쓴다");
+    }
+    if (fallback != null) {
+      // 저장할 때와 같은 값 하나 검사(없는 날짜 · 최솟값 · 길이 · 겹침 · 빈 글)
+      try {
+        KindValidator.checkValue(field, fallback);
+      } catch (MlaaException e) {
+        throw new IllegalStateException(
+            at + ": 기본값이 칸 검사에 걸린다 — " + e.errors().getFirst().message(), e);
+      }
+    }
+    String omit = field.onUpdateOmit();
+    if (omit != null
+        && !(omit.equals(KindInput.OMIT_KEEP)
+            || (omit.equals(KindInput.OMIT_DEFAULT) && fallback != null))) {
+      throw new IllegalStateException(at + ": 고칠 때 생략은 keep이거나, 기본값이 있을 때 default로 적는다");
+    }
+  }
+
+  /** 기본값이 칸 형에 맞는가 — 코드는 코드 값 가운데, 코드 여럿은 코드 값의 글 목록 */
+  private static boolean fits(KindDefinition.Field field, Object value) {
+    List<String> values = field.values();
+    return switch (field.type()) {
+      case "text", "date" -> value instanceof String;
+      case "integer" -> value instanceof Integer;
+      case "boolean" -> value instanceof Boolean;
+      case "code" -> value instanceof String code && values != null && values.contains(code);
+      case "code-list" ->
+          value instanceof List<?> list
+              && values != null
+              && list.stream()
+                  .allMatch(item -> item instanceof String code && values.contains(code));
+      default -> false;
+    };
   }
 }

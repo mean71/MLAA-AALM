@@ -1,9 +1,11 @@
 package dev.mlaa.foundation.records.api;
 
+import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
 import dev.mlaa.global.common.CurrentAccount;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -48,16 +50,16 @@ public interface RecordAccess {
   @Nullable Snapshot find(UUID recordId, @Nullable Integer version);
 
   /**
-   * 프로젝트의 공통 기능 영역(요구사항 문서, 제목 「공통」, 상태 후보)을 만든다 — 프로젝트 만들기와 같은 트랜잭션에서 부른다. 권한 · 감사는 프로젝트 만들기가 한다.
-   * 새 기록 ID를 돌려준다
-   */
-  UUID createCommonArea(CurrentAccount current, UUID projectId);
-
-  /**
    * 새 프로젝트에 종류 규칙과 번호 발급 줄을 넣는다 — 종류 정의마다 적힌 규칙대로. 프로젝트 만들기와 같은 트랜잭션에서 부른다. 프로젝트를 만든 뒤 더한 종류는 그 종류의
-   * 첫 기록을 쓸 때 같은 규칙으로 채워진다.
+   * 첫 기록을 쓸 때 같은 규칙으로 채워진다. 종류 정의의 프로젝트 씨앗대로 기록도 만든다 — 만들기 단계와 같은 부품(번호 · 입력 준비 · 정의 검증 · 가리키는 칸 검사
+   * · 종류 검사 · 버전 쓰기)으로. 권한 · 감사는 프로젝트 만들기가 한다.
+   *
+   * @return 연결 이름(씨앗의 link) → 만든 기록. 씨앗이 없으면 빈 묶음
    */
-  void prepareProject(CurrentAccount current, UUID projectId);
+  Map<String, UUID> prepareProject(CurrentAccount current, UUID projectId);
+
+  /** 프로젝트 씨앗의 연결 이름 모음 — 읽기, 트랜잭션 없음. 프로젝트 모듈의 기동 확인용 */
+  Set<String> seedLinks();
 
   /**
    * 종류마다 정한 쓰임 — 종류 정의에서 읽는다.
@@ -108,6 +110,19 @@ public interface RecordAccess {
    */
   List<LastChange> lastChanges(
       UUID projectId, @Nullable String kind, @Nullable OffsetDateTime after, int limit);
+
+  /** 이 기록을 가리키는 같은 프로젝트의 지금 기록 가운데 그 종류의 수(휴지통 빼고) — 칸 · 수동 링크 모두. 부르는 쪽 트랜잭션 안에서 */
+  int referrerCount(UUID recordId, UUID projectId, String fromKind);
+
+  /**
+   * 고른 기록 줄의 보기 — 종류 모듈이 자기 조건 SQL로 고르면서 엔진 조각(headColumns · headFrom)과 결과 대응(RecordMapper.row)으로
+   * 함께 읽은 줄을 받아, 머리 표 값 · 줄 수(withLines면 줄도)를 표마다 한 번에 붙인다. 기록 · 버전을 다시 읽지 않는다. 받은 차례 그대로. 줄을 실어 받은
+   * 뒤 응답에서 빼려면 RecordView.withoutLines(). projectId 밖의 줄이 섞이면 IllegalStateException. 부르는 쪽 트랜잭션 안에서
+   */
+  List<RecordView> views(UUID projectId, List<RecordHead> rows, boolean withLines);
+
+  /** 프로젝트 읽기 판정 — 프로젝트가 없거나 볼 권한이 없으면 거부 감사 한 줄을 남기고 404 not_visible. 부르는 쪽 트랜잭션 안에서 */
+  void requireProjectVisible(CurrentAccount current, UUID projectId);
 
   /** 기록을 현재 트랜잭션이 끝날 때까지 잠근다. 여러 대상은 ID 순서로 모두 잠근 뒤 읽고 판정한다. */
   void lock(UUID recordId);

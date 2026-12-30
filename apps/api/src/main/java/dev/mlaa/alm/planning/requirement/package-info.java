@@ -4,10 +4,12 @@
     id = "planning.requirement",
     displayName = "요구·동인",
     allowedDependencies = {
+      "planning :: api",
       "records :: api",
       "records :: spi",
       "project :: api",
       "permission :: api",
-      "approval :: api"
+      "global :: common",
+      "global :: port"
     })
 package dev.mlaa.alm.planning.requirement;

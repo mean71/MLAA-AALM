@@ -2,7 +2,7 @@ package dev.mlaa.global.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.mlaa.foundation.records.domain.RequirementQuery;
+import dev.mlaa.alm.planning.requirement.domain.RequirementQuery;
 import dev.mlaa.global.common.ListConditions;
 import java.io.InputStream;
 import java.util.HashMap;
@@ -28,6 +28,9 @@ class MapperDefinitionTests {
         List.of(
             // 문서 매퍼가 작업 매퍼의 계층 번호 토막을 가져다 쓰므로 먼저 읽는다
             "mapper/planning/work/WorkMapper.xml",
+            // 문서 매퍼와 요구 매퍼가 요구의 빈칸 조각을, 요구 매퍼가 기록 머리 줄 조각을 가져다 쓴다
+            "mapper/planning/requirement/RequirementGaps.xml",
+            "mapper/planning/requirement/RequirementMapper.xml",
             "mapper/docs/DocumentMapper.xml",
             "mapper/audit/AuditLogMapper.xml",
             "mapper/records/RecordMapper.xml")) {
@@ -74,9 +77,15 @@ class MapperDefinitionTests {
   @Test
   void 요구_목록의_모든_정렬과_조건은_드라이버가_파싱하고_매개변수를_보존한다() throws Exception {
     Configuration configuration = configuration();
-    String resource = "mapper/records/RecordMapper.xml";
-    try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource)) {
-      new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments()).parse();
+    for (String resource :
+        List.of(
+            "mapper/records/RecordMapper.xml",
+            "mapper/planning/requirement/RequirementGaps.xml",
+            "mapper/planning/requirement/RequirementMapper.xml")) {
+      try (InputStream input = getClass().getClassLoader().getResourceAsStream(resource)) {
+        new XMLMapperBuilder(input, configuration, resource, configuration.getSqlFragments())
+            .parse();
+      }
     }
     // 드라이버는 실행 시 의존성이므로 반사로 부른다. DB 연결 없이 실제 드라이버의 문자열 검사를 거친다.
     var parser =
@@ -115,7 +124,7 @@ class MapperDefinitionTests {
             var bound =
                 configuration
                     .getMappedStatement(
-                        "dev.mlaa.foundation.records.mapper.RecordMapper." + statement)
+                        "dev.mlaa.alm.planning.requirement.mapper.RequirementMapper." + statement)
                     .getBoundSql(params);
             List<?> parsed =
                 (List<?>)

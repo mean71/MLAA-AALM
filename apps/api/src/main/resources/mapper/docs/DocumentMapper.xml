@@ -444,9 +444,9 @@
                       from mlaa.acceptance_criterion c, unnest(c.verify_methods) as u(method)
                      where c.rec_id = r.id and c.ver = v.ver and c.line_kind = '수용 기준'
                      group by u.method) m) as verify,
-           <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoVerify"/> as no_verify,
-           <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoCase"/> as no_case,
-           <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoDesign"/> as no_design,
+           <include refid="dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoVerify"/> as no_verify,
+           <include refid="dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoCase"/> as no_case,
+           <include refid="dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoDesign"/> as no_design,
            <include refid="staleOut"/> as stale_links
     <include refid="traceFrom"/>
     <choose>
@@ -479,9 +479,9 @@
     from (
       select coalesce(a.approved_ver = v.ver, false) as approved,
              <include refid="criteriaCount"/> as criteria,
-             <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoVerify"/> as no_verify,
-             <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoCase"/> as no_case,
-             <include refid="dev.mlaa.foundation.records.mapper.RecordMapper.gapNoDesign"/> as no_design,
+             <include refid="dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoVerify"/> as no_verify,
+             <include refid="dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoCase"/> as no_case,
+             <include refid="dev.mlaa.alm.planning.requirement.mapper.RequirementGaps.gapNoDesign"/> as no_design,
              <include refid="staleOut"/> as stale
       <include refid="traceFrom"/>
     ) t

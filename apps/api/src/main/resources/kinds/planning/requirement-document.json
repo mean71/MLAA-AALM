@@ -14,7 +14,8 @@
    "key": "rg.no",
    "type": "text",
    "required": true,
-   "max": 50
+   "max": 50,
+   "fill": "record_no"
   },
   {
    "key": "rg.status",
@@ -25,7 +26,9 @@
     "승인",
     "보류",
     "폐기"
-   ]
+   ],
+   "default": "후보",
+   "approval_only": "승인"
   },
   {
    "key": "rg.abbr",
@@ -45,5 +48,10 @@
    "type": "integer",
    "required": false
   }
- ]
+ ],
+ "project_seed": {
+  "link": "common_area",
+  "title": "공통",
+  "values": {}
+ }
 }

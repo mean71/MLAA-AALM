@@ -27,7 +27,6 @@ import dev.mlaa.foundation.records.dto.RecordDtos.RecordCreate;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordUpdate;
 import dev.mlaa.foundation.records.dto.RecordDtos.Saved;
 import dev.mlaa.foundation.records.mapper.RecordMapper;
-import dev.mlaa.foundation.records.spi.AssignmentReader;
 import dev.mlaa.foundation.records.spi.FieldReferences;
 import dev.mlaa.foundation.records.spi.RequestLedger;
 import dev.mlaa.foundation.records.spi.VersionFollowers;
@@ -64,11 +63,12 @@ class RecordServiceTests {
   private final RequestLedger ledger = mock(RequestLedger.class);
   private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
   private final TransactionStatus status = mock(TransactionStatus.class);
+  private final LineStores lineStores = mock(LineStores.class);
+  private final HeadStores headStores = mock(HeadStores.class);
   private final RecordService records =
       new RecordService(
           mapper,
           kinds,
-          references,
           followers,
           permissions,
           new WriteTemplateService(
@@ -80,11 +80,25 @@ class RecordServiceTests {
               manager),
           scope,
           Clock.systemUTC(),
-          audit,
-          mock(AssignmentReader.class),
-          mock(LineStores.class),
-          mock(HeadStores.class),
-          java.util.List.of());
+          new RecordVisibility(mapper, permissions, audit),
+          new RecordViews(kinds, lineStores, headStores),
+          new RecordQueryService(
+              mapper,
+              kinds,
+              scope,
+              audit,
+              new RecordVisibility(mapper, permissions, audit),
+              new RecordViews(kinds, lineStores, headStores)),
+          new KindInput(),
+          new KindRules(
+              mapper, lineStores, new RecordViews(kinds, lineStores, headStores), List.of()),
+          new VersionWriter(
+              mapper,
+              headStores,
+              lineStores,
+              references,
+              new KindRules(
+                  mapper, lineStores, new RecordViews(kinds, lineStores, headStores), List.of())));
 
   @BeforeEach
   void 준비() {

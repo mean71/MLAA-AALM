@@ -1,10 +1,8 @@
 package dev.mlaa.foundation.records.api;
 
-import dev.mlaa.foundation.records.dto.RecordDtos.AreaPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.Comparison;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.RecordView;
-import dev.mlaa.foundation.records.dto.RecordDtos.RequirementPage;
 import dev.mlaa.foundation.records.dto.RecordDtos.VersionPage;
 import dev.mlaa.global.common.CurrentAccount;
 import java.util.List;
@@ -47,25 +45,4 @@ public interface RecordReads {
       @Nullable String group,
       int page,
       int size);
-
-  /** 요구 목록 */
-  RequirementPage requirements(
-      CurrentAccount current,
-      UUID projectId,
-      @Nullable String classification,
-      @Nullable String areaId,
-      @Nullable String release,
-      @Nullable String moscow,
-      @Nullable String state,
-      boolean includeDiscarded,
-      @Nullable String only,
-      @Nullable String include,
-      @Nullable String search,
-      @Nullable String sort,
-      int page,
-      int size);
-
-  /** 기능 영역 목록 */
-  AreaPage areas(
-      CurrentAccount current, UUID projectId, boolean includeDiscarded, @Nullable String use);
 }

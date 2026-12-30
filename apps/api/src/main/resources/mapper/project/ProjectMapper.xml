@@ -102,6 +102,10 @@
     update mlaa.project set common_area_id = #{areaId} where id = #{projectId} and common_area_id is null
   </update>
 
+  <select id="commonAreaId" resultType="java.util.UUID">
+    select common_area_id from mlaa.project where id = #{projectId}
+  </select>
+
   <select id="one" resultMap="project">
     select p.id, p.name, p.type, p.ver, p.common_area_id, p.archived from mlaa.project p where p.id = #{projectId}
   </select>
